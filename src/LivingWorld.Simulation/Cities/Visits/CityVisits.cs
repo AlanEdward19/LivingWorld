@@ -89,11 +89,10 @@ public static class CityVisits
 
     private static CityVisit Arrive(WorldState world, TickContext ctx, Npc npc, CityVisit v, long now)
     {
-        v = v with { Phase = VisitPhase.There, ArrivedTick = now };
         var ledger = world.Ground!.Visits!;
-        ledger.Put(v);
         ledger.Earn(v.To, YearOf(world), visitors: 1);
-        ctx.LogEvent(WorldEventKind.VisitorArrived, string.Create(CultureInfo.InvariantCulture, $"{v.Npc}|{v.From}|{v.To}|{v.X}|{v.Y}|{now - v.StartTick}"), Source);
+        long evt = ctx.LogEvent(WorldEventKind.VisitorArrived, string.Create(CultureInfo.InvariantCulture, $"{v.Npc}|{v.From}|{v.To}|{v.X}|{v.Y}|{now - v.StartTick}"), Source);
+        ledger.Put(v = v with { Phase = VisitPhase.There, ArrivedTick = now, ArrivedEvent = evt });
         return v;
     }
 
@@ -130,8 +129,7 @@ public static class CityVisits
     /// <summary>Sai da cidade visitada: o evento tem o lugar, o que gastou e o motivo.</summary>
     private static ActionType Leave(WorldState world, TickContext ctx, Npc npc, CityVisit v, Household home, long now, string why)
     {
-        ctx.LogEvent(WorldEventKind.VisitorLeft, string.Create(CultureInfo.InvariantCulture,
-            $"{v.Npc}|{v.From}|{v.To}|{npc.CurrentLocation.X}|{npc.CurrentLocation.Y}|{now - v.ArrivedTick}|{v.Nights}|{v.Lodging}|{v.Market}|{why}"), Source);
+        Left(ctx, npc, v, now, why);
         world.Ground!.Visits!.Remember(new PastVisit(v.Npc, v.To, now, why is "tempo" or "trabalho"));
         return Walk(world, v with { Phase = VisitPhase.Returning }, home.Location);
     }
@@ -146,11 +144,15 @@ public static class CityVisits
     private static ActionType End(WorldState world, TickContext ctx, Npc npc, CityVisit v, long now, string why, ActionType candidate)
     {
         if (v.Phase == VisitPhase.There)
-            ctx.LogEvent(WorldEventKind.VisitorLeft, string.Create(CultureInfo.InvariantCulture,
-                $"{v.Npc}|{v.From}|{v.To}|{npc.CurrentLocation.X}|{npc.CurrentLocation.Y}|{now - v.ArrivedTick}|{v.Nights}|{v.Lodging}|{v.Market}|{why}"), Source);
+            Left(ctx, npc, v, now, why);
         world.Ground!.Visits!.Now.RemoveAt(world.Ground.Visits.IndexOf(v.Npc));
         return candidate;
     }
+
+    private static void Left(TickContext ctx, Npc npc, CityVisit v, long now, string why) =>
+        ctx.LogEvent(WorldEventKind.VisitorLeft, string.Create(CultureInfo.InvariantCulture,
+            $"{v.Npc}|{v.From}|{v.To}|{npc.CurrentLocation.X}|{npc.CurrentLocation.Y}|{now - v.ArrivedTick}|{v.Nights}|{v.Lodging}|{v.Market}|{why}"),
+            Source, v.ArrivedEvent);
 
     /// <summary>Quem morreu ou sumiu na viagem sai da lista; a lembrança velha demais para contar também.</summary>
     private static void Prune(WorldState world, VisitLedger ledger, long now)

@@ -64,12 +64,14 @@ public static class CausalPolicy
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,
         WorldEventKind.HouseDestroyed, // #688: vem do impacto
+        WorldEventKind.VisitorLeft, // #204: causa = a chegada
     ];
 
     private static readonly WorldEventKind[] Roots =
     [
         WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.GridFailure, WorldEventKind.WorldEnded, // #688: vem do céu
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,
+        WorldEventKind.VisitorArrived, // #204: a pessoa decidiu ir
         WorldEventKind.CourtshipStarted, WorldEventKind.CourtshipRejected,
         WorldEventKind.AffairStarted, WorldEventKind.VocationChosen, WorldEventKind.UnwedPregnancy,
         WorldEventKind.ResourceLost, WorldEventKind.Minted, WorldEventKind.Destroyed,
