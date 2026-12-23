@@ -3,6 +3,7 @@ using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Players;
@@ -49,16 +50,48 @@ public static partial class PowerMobility
         ForceDown(world, ctx, npc);
     }
 
-    /// <summary>Põe já no chão aberto quem está no ar ou num telhado.</summary>
+    /// <summary>Põe já no chão seguro mais perto quem está no ar ou num telhado.</summary>
     internal static void Land(WorldState world, TickContext ctx, Npc npc)
     {
         if (AirOf(world, npc) is null) return;
         var (x, y) = PlayerCombat.Where(world, npc);
         var here = new CellCoord((int)Math.Floor(x), (int)Math.Floor(y));
-        bool open = OpenGround(world, here);
+        var spot = new LandingGround(world, here).Spot;
         var carrier = world.CarrierOf(npc.Id)!;
         PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { Air = null } });
-        Place(world, ctx, npc, open ? here : NearestOpen(world, here), open ? ((long)Math.Round(x * FinePose.PerCell), (long)Math.Round(y * FinePose.PerCell)) : null);
+        Place(world, ctx, npc, spot, spot == here ? ((long)Math.Round(x * FinePose.PerCell), (long)Math.Round(y * FinePose.PerCell)) : null);
+    }
+
+    /// <summary>#984: quem vai sair deste universo desce antes, até a rua: do telhado, da parede, do ar ou do meio de uma viagem voando.</summary>
+    internal static void StepDown(WorldState world, TickContext ctx, Npc npc)
+    {
+        StopFlight(world, ctx, npc);
+        Land(world, ctx, npc);
+    }
+
+    /// <summary>#984: o corpo que ficou aqui (<paramref name="left"/>) estava na rua? O que cobre a célula dele pode ter sido erguido depois que ele saiu.
+    /// Num mundo salvo antes de <see cref="StepDown"/> ele ainda está por cima da casa. <paramref name="inAddedRoom"/>: ao sair, <see cref="InAddedRoom"/>.</summary>
+    internal static bool LeftOutdoors(WorldState world, Npc left, bool inAddedRoom)
+    {
+        if (world.CarrierOf(left.Id)?.Runtime?.Air is not null || BuildingGroundIndex.Covering(world, left.CurrentLocation) is not { Position: { } at } building) return true;
+        if (left.AwaySinceMs is { } since && building.CompletedAtTick > WorldMillis.ToHourFloor(since)) return true;
+        // a célula é do que o morador acrescentou à casa, e ele não estava dentro dela
+        return !inAddedRoom && left.Interior is null && !BuildingLayoutCache.BaseOf(building).CoversGround(new CellCoord(left.CurrentLocation.X - at.X, left.CurrentLocation.Y - at.Y));
+    }
+
+    /// <summary>#984: está dentro de um prédio, num cômodo que o morador acrescentou à planta dele?</summary>
+    internal static bool InAddedRoom(WorldState world, Npc npc)
+    {
+        var here = PlayerGround.PoseOf(world, npc);
+        return BuildingGroundIndex.Covering(world, here) is { Position: { } at } building && PlayerGround.InsideBuilding(world, npc) == building.Id.Value
+            && !BuildingLayoutCache.BaseOf(building).CoversGround(new CellCoord(here.X - at.X, here.Y - at.Y));
+    }
+
+    /// <summary>#984: de volta à rua que deixou; se algo se ergueu ali ou a cercou, ou se é água, ao chão seguro mais perto.</summary>
+    internal static void ToTheStreet(WorldState world, TickContext ctx, Npc npc)
+    {
+        var spot = new LandingGround(world, npc.CurrentLocation).Spot;
+        if (spot != npc.CurrentLocation) Place(world, ctx, npc, spot, null);
     }
 
     /// <summary>Está no ar, por salto, teia ou voo, ou no trecho alto de uma viagem voando.</summary>

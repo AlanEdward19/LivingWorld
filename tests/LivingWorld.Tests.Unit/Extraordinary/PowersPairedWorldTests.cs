@@ -57,7 +57,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
         root["Seed"] = seed;
         root["Multiverse"] = new JsonObject(); // nas três vilas, para o par só diferir no extraordinário; as primitivas de travessia pedem o bloco
-        if (enabled is { } on)
+        if (enabled is null) root.Remove("Extraordinary"); // #697: a vila do menu já tem os poderes dela; aqui, o bloco que nunca foi escrito
+        else if (enabled is { } on)
             root["Extraordinary"] = new JsonObject
             {
                 ["Enabled"] = on,
@@ -179,6 +180,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["body.native"] = ("PowerBody: o corpo de outra gravidade ou estrela", typeof(PowerOriginsTests)),
         ["combat.danger-sense"] = ("PowerCombat: esquiva do que vem", typeof(PowerCombatTests)),
         ["combat.resist"] = ("PowerCombat: a parte do dano que não entra", typeof(PowerCombatTests)),
+        ["perception.see-through"] = ("PowerWitness: quem enxerga o poder e o crime por trás da parede", typeof(PowerSightTests)),
         ["fauna.dominate:"] = ("FaunaPowerSystem: o animal que segue", typeof(FaunaMechanicTests)),
         ["fauna.infect-vector:"] = ("FaunaPowerSystem: o animal que leva a doença", typeof(FaunaMechanicTests)),
         ["flora.growth-rate:"] = ("FloraLifecycleSystem: o quanto a planta cresce", typeof(FloraMechanicTests)),
@@ -222,6 +224,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             var alive = world.Npcs.Where(n => n.IsAlive && n.Household is not null).ToList();
             var (carrier, target) = (alive[i % alive.Count], alive[(i + alive.Count / 2) % alive.Count]);
             if (Catalog[i].Prefix == "soul.hold-age") target = alive.First(n => n.Id != carrier.Id && n.AgeYears(world.CurrentDate) is > 26 and < 60); // só segura quem passou da idade
+            // quem sorteou o sentido de perigo se esquiva sozinho: o golpe que aqui tem de ferir vai em quem não o tem
+            for (int next = 1; token.StartsWith("combat.", StringComparison.Ordinal) && Dodges(world, target); next++) target = alive[(i + alive.Count / 2 + next) % alive.Count];
             // o que a primitiva pede do mundo: necessidade para pagar, habilidade para copiar, fantasma para comungar, chão livre
             foreach (var stat in NpcStatAccessors.All)
             {
@@ -233,6 +237,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             target.SetCurrentAction(ActionType.Idle, tick - 1); // a ação forçada começa agora, não no mesmo tick da que já fazia
             target.SetHealth(80); // nem no teto nem perto da morte: ferir e curar aparecem
             target.SetHunger(80, tick); // quem já está no teto da fome não mostra que ela subiu
+            foreach (var stat in NpcStatAccessors.All) if (stat.Read(target, tick) > 90) stat.Write(target, 90, tick); // nem o da sede, do sono ou da companhia
             if (token is "mind.commune" or "soul.release") target.BecomeGhost();
             var ctx = new TickContext(world, world.Rng, world.Scheduler);
             var field = OpenField(world, wall: Catalog[i].Prefix == ClimbMechanic.Key); // escalar pede uma parede ao lado
@@ -298,6 +303,16 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             // quem volta da morte já não tem o emprego que tinha, e sente a perda: só então mudam
             if (targetBefore["DeathDate"] != "" && targetBefore["Employer"] != "" && target is { IsAlive: true, Employer: null })
                 targetNow = string.Join(",", targetNow.Split(',').Where(f => f is not ("Employer" or "Psyche")));
+            // quem traz de volta alguém que conhecia vê o morto de pé e reage (alegria ou medo): então a psique tem de mudar, e por isso; a de quem traz um desconhecido, não
+            if (Catalog[i].Prefix is "soul.restore" or "soul.restore-within" && Knew(world, target, carrier))
+            {
+                onCarrier = string.Join(",", onCarrier.Split(',').Append("Psyche").Order(StringComparer.Ordinal));
+                if (!Startled(carrier, target)) wrong.Add($"{token}: quem usou conhecia o morto e não guardou a volta dele");
+            }
+            // e sabe que voltou: é uma história que ele tem para contar (#144), e nada mais na mente dele muda
+            if (target.Psyche is { Heard: [{ What: WorldEventKind.DeadReturned }] } mind && targetBefore.GetValueOrDefault("Psyche", "") == ""
+                && mind with { Heard = null } == LivingWorld.Domain.Cognition.PsycheState.Empty with { AffectTick = mind.AffectTick, CalmFromTick = mind.CalmFromTick, Memories = mind.Memories } && mind.Memories.Count == 0)
+                targetNow = string.Join(",", targetNow.Split(',').Where(f => f != "Psyche"));
             if ((carrierNow, targetNow) != (onCarrier, onTarget)) wrong.Add($"{token} mudou em quem usa [{carrierNow}] e em quem recebe [{targetNow}]; o declarado é [{onCarrier}] e [{onTarget}]");
             if (money != Money(world)) wrong.Add($"{token} mudou o dinheiro da vila");
             if (Catalog[i].Target != "household" && stock != Stock(world)) wrong.Add($"{token} mudou o estoque da vila");
@@ -307,6 +322,45 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         }
         Assert.True(wrong.Count == 0, string.Join(Environment.NewLine, wrong));
     }
+
+    /// <summary>A quem a volta de <paramref name="dead"/> diz respeito: a família, a casa, quem lhe queria bem e quem ele conhecia (os que <c>ReturnNews</c> avisa).</summary>
+    private static bool Knew(WorldState world, Npc dead, Npc other) =>
+        world.RelationshipTargetsOf(dead.Id).Contains(other.Id) || LivingWorld.Simulation.Players.Disappearance.CloseBonds(world, dead, world.Players).Any(b => b.Id == other.Id);
+
+    private static bool Startled(Npc npc, Npc dead) => npc.Psyche?.Memories.Any(m => m.Kind == LivingWorld.Domain.Cognition.LifeEventKind.DeadReturned && m.Other == dead.Id.Value) == true;
+
+    /// <summary>A reação de quem devolve a alma é de quem conhecia o morto, não do poder: o mesmo par, o mesmo uso, e só o laço muda. No teste do catálogo o par sai da
+    /// vila, e se os dois se conhecem depende de como ela viveu; aqui os dois casos sempre acontecem.</summary>
+    [Theory]
+    [InlineData("soul.restore", true)]
+    [InlineData("soul.restore", false)]
+    [InlineData("soul.restore-within", true)]
+    [InlineData("soul.restore-within", false)]
+    public void Who_brings_back_the_dead_is_moved_only_by_someone_known(string prefix, bool known)
+    {
+        var (world, _, _) = Load(1, true, only: t => t.StartsWith("soul.restore", StringComparison.Ordinal));
+        long tick = world.CurrentDate.TotalHours;
+        string id = Tokens[Catalog.ToList().FindIndex(p => p.Prefix == prefix)].Id;
+        var alive = world.Npcs.Where(n => n.IsAlive && n.Household is not null && n.AgeYears(world.CurrentDate) >= 18).ToList();
+        var (user, dead) = (from a in alive from b in alive where a.Id != b.Id && !Knew(world, a, b) && !Knew(world, b, a) select (a, b)).First();
+        if (known) world.GetOrCreateRelationship(new LivingWorld.Domain.Population.Family.RelationshipKey(dead.Id, user.Id), tick);
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, user.Id, id).IsSuccess);
+        NpcDeath.Apply(world, ctx, dead, WorldEventKind.Accident);
+        TeleportMechanic.Move(dead, user.CurrentLocation, tick);
+        var before = Traits(user);
+
+        var result = ExtraordinaryInvocationEngine.Invoke(world, ctx, new ExtraordinaryInvocation(1, user.Id, id, dead.Id));
+
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.True(dead.IsAlive);
+        Assert.Equal(known, Knew(world, dead, user));
+        Assert.Equal(known, Changed(before, Traits(user)).Split(',').Contains("Psyche"));
+        Assert.Equal(known, Startled(user, dead));
+    }
+
+    private static bool Dodges(WorldState world, Npc npc) =>
+        world.CarrierOf(npc.Id) is { } power && Tokens.Any(t => power.PowerIds.Contains(t.Id) && t.Token.StartsWith("combat.danger-sense", StringComparison.Ordinal));
 
     /// <summary>O chão livre mais longe de todo mundo: quem não é da dupla não está perto por acaso.</summary>
     /// <remarks>E com a linha livre: o raio atinge todos nela até uma parede.</remarks>

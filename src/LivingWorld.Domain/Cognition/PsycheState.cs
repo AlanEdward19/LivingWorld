@@ -74,6 +74,9 @@ public enum LifeEventKind : byte
     /// <summary>ADR-0073: viu alguém mostrar um poder (o impacto vem da reação da cultura de quem viu; <c>Other</c> é o portador).</summary>
     SawPower = 41,
 
+    /// <summary>#176: viu uma peça inventada em uso ou exposta; <c>Other</c> é o design com o sinal trocado (nunca uma pessoa).</summary>
+    SawDesign = 43,
+
     /// <summary>#217: alguém que tinha morrido está vivo outra vez (impacto em <c>AfterlifeRules</c>).</summary>
     DeadReturned = 44,
 

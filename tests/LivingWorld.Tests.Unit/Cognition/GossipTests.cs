@@ -373,7 +373,7 @@ public class GossipTests
             Person(world, 2, Square);
             Person(world, 3, Square);
             Ctx(world).LogEvent(WorldEventKind.Birth, "1|2|3", sourceSystem: source);
-            Assert.NotEmpty(world.Facts);
+            Assert.Equal(known, world.Facts.Count > 0); // #898: a cria não tem pessoa nenhuma, e pesa pouco para o registro
             Assert.Equal(known, mother.Psyche?.Heard is { Count: 1 });
         }
     }

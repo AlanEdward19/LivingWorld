@@ -8,6 +8,7 @@ ligada nos cenários; desligada (ou num snapshot antigo), vale o prazo de antes.
 1. **colher**: cada material onde ele nasce. O da água na margem mais perto, o resto na mata (o mesmo ponto
    da busca de madeira das obras). O que a casa já guarda é gasto antes e poupa a coleta na mesma proporção.
    Acima de `FootCarryKg`, cada carga a mais soma uma ida e volta pelo caminho de verdade.
+   Com o [material físico](invention-cargo.md) (#176), só o que veio da natureza pede estas horas, e o gasto é um só.
 2. **montar**: na oficina de quem é dono, na margem para o que flutua, senão em casa.
 
 A soma das etapas é o `BuildMinutes` que a física já dava, mais as viagens a mais.
