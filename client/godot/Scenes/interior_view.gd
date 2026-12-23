@@ -968,6 +968,8 @@ const WALL_MODE_TEXT := ["Paredes: cortadas do lado da câmera", "Paredes: intei
 var wall_mode := WALLS_CUT
 var _last_fade_at := Vector3(INF, INF, INF)
 var _last_chest := Vector3(INF, INF, INF)
+var also_seen: Node3D = null ## #665: quem conversa com o corpo: parede e móvel entre a câmera e ele também ficam translúcidos
+var _last_also := Vector3.INF
 const WALL_BETWEEN := 0.88 ## `transparency` da parede entre a câmera e o corpo
 const CUT_BEHIND_COS := -0.35 ## #453: no corte, a parede fica inteira só se o ponto dela mais perto do corpo está atrás dele (cosseno corpo→parede × corpo→câmera abaixo disto)
 const CUT_HYSTERESIS := 0.12 ## e a parede que já caiu só volta inteira com esta folga a mais (andar rente a ela não a faz piscar)
@@ -1070,12 +1072,18 @@ func update_near(camera_pos: Vector3) -> void:
 	if _adopted != null and is_instance_valid(_adopted) and _adopted.is_inside_tree():
 		chest = to_local(_adopted.global_position) + Vector3(0, wall_height() * 0.55, 0)
 	var feet := chest - Vector3(0, wall_height() * 0.5, 0) if chest != Vector3.INF else Vector3.INF
+	var also := Vector3.INF
+	if chest != Vector3.INF and is_instance_valid(also_seen) and also_seen.is_inside_tree():
+		also = to_local(also_seen.global_position) + Vector3(0, wall_height() * 0.55, 0)
+	var also_feet := also - Vector3(0, wall_height() * 0.5, 0) if also != Vector3.INF else Vector3.INF
+	var same_also: bool = also == _last_also or (also != Vector3.INF and _last_also != Vector3.INF and also.distance_to(_last_also) < 0.01)
 	var same_chest: bool = (chest == Vector3.INF and _last_chest == Vector3.INF) \
 		or (chest != Vector3.INF and _last_chest != Vector3.INF and _last_chest.distance_to(chest) < 0.01)
-	if same_chest and _last_fade_at.distance_to(at) < 0.01:
+	if same_chest and same_also and _last_fade_at.distance_to(at) < 0.01:
 		return
 	_last_fade_at = at
 	_last_chest = chest
+	_last_also = also
 	for wall in _walls:
 		var node: MeshInstance3D = wall.node
 		if wall.get("lintel", false):
@@ -1085,17 +1093,20 @@ func update_near(camera_pos: Vector3) -> void:
 		_set_wall_low(wall, low)
 		var half: Vector3 = (wall.mesh as BoxMesh).size * 0.5
 		if low: # baixa e opaca: lê-se a planta e vê-se por cima; #453: só translúcida se ainda tapa os pés do corpo encostado nela
-			_wall_fade(wall, WALL_BETWEEN if feet != Vector3.INF and _segment_hits_box(at, feet, node.position, half) else 0.0)
+			_wall_fade(wall, WALL_BETWEEN if (feet != Vector3.INF and _segment_hits_box(at, feet, node.position, half))
+				or (also != Vector3.INF and _segment_hits_box(at, also_feet, node.position, half)) else 0.0)
 			continue
 		var closest := Vector3(clampf(at.x, node.position.x - half.x, node.position.x + half.x), clampf(at.y, node.position.y - half.y, node.position.y + half.y),
 			clampf(at.z, node.position.z - half.z, node.position.z + half.z))
 		var fade := 1.0 - smoothstep(FADE_WALL_NEAR, FADE_WALL_FAR, closest.distance_to(at))
 		if chest != Vector3.INF and (_segment_hits_box(at, chest, node.position, half) or _segment_hits_box(at, feet, node.position, half)):
 			fade = maxf(fade, WALL_BETWEEN) # entre a câmera e o corpo: translúcida (não some: ainda se lê a planta)
+		if also != Vector3.INF and (_segment_hits_box(at, also, node.position, half) or _segment_hits_box(at, also_feet, node.position, half)):
+			fade = maxf(fade, WALL_BETWEEN)
 		if chest != Vector3.INF:
 			fade = maxf(fade, WALL_BETWEEN * _camera_side(at, chest, node.position))
 		_wall_fade(wall, fade)
-	_fade_pieces(at, chest)
+	_fade_pieces(at, chest, also)
 	if ceiling != null:
 		for lid in ceiling.get_children():
 			var node := lid as MeshInstance3D
@@ -1127,7 +1138,7 @@ static func _camera_side(at: Vector3, chest: Vector3, wall: Vector3) -> float:
 
 
 ## #250: móvel entre a câmera e o corpo (ou colado na câmera) fica translúcido como a parede; nada opaco cobre a tela.
-func _fade_pieces(at: Vector3, chest: Vector3) -> void:
+func _fade_pieces(at: Vector3, chest: Vector3, also: Vector3 = Vector3.INF) -> void:
 	for piece in _pieces:
 		var node: Node3D = piece.node
 		if not is_instance_valid(node):
@@ -1137,7 +1148,7 @@ func _fade_pieces(at: Vector3, chest: Vector3) -> void:
 		var local_at := inverse * at
 		var closest := Vector3(clampf(local_at.x, box.position.x, box.end.x), clampf(local_at.y, box.position.y, box.end.y), clampf(local_at.z, box.position.z, box.end.z))
 		var fade := 1.0 - smoothstep(FADE_WALL_NEAR, FADE_WALL_FAR, ((piece.xf as Transform3D) * closest).distance_to(at))
-		if chest != Vector3.INF and box.intersects_segment(local_at, inverse * chest) != null:
+		if (chest != Vector3.INF and box.intersects_segment(local_at, inverse * chest) != null) or (also != Vector3.INF and box.intersects_segment(local_at, inverse * also) != null):
 			fade = maxf(fade, WALL_BETWEEN)
 		if absf(fade - float(piece.fade)) > 0.01:
 			piece.fade = fade

@@ -583,6 +583,8 @@ func _process(delta: float) -> void:
 		_player_view_effects()
 	elif not _eye_hidden.is_empty() or _marked != -1:
 		_player_view_effects()
+	else:
+		_cover_followed()
 	if time_label != null and day_cycle != null:
 		_update_time_label()
 	_update_house_lights()
@@ -2024,6 +2026,18 @@ func _seek_body() -> void:
 	_seeking_body = false
 
 
+## #641: o observador que segue alguém em 3ª pessoa: só as peças entre a câmera e o corpo seguido são recortadas (com a janela e a porta
+## presas nelas), como para quem joga; antes o prédio inteiro esmaecia e as janelas acesas ficavam no ar.
+func _cover_followed() -> void:
+	if world_view == null or world_view.buildings == null or rig == null:
+		return
+	var body: Node3D = rig.following if rig.mode == rig.THIRD and rig.following != null and is_instance_valid(rig.following) else null
+	if body != null and rig.camera.is_inside_tree():
+		world_view.buildings.set_cover_segment(rig.camera.global_position, body.position + Vector3(0, rig.eye_height() * 0.55, 0))
+	else:
+		world_view.buildings.clear_cover_segment()
+
+
 func _player_view_effects() -> void:
 	_keep_the_body()
 	_follow_body_scope()
@@ -2100,20 +2114,39 @@ func camera_blockers() -> Array:
 		out.append([-1, stage.interior_view.floor_box(), stage.interior_view.floor_box(), stage.interior_view.wall_boxes(), true, stage.interior_view.room_boxes()])
 	if world_view == null or world_view.buildings == null:
 		return out
+	out.append_array(_near_buildings())
+	return out
+
+
+## #641: a câmera pede os prédios a cada quadro (o braço, a rede de segurança e a translucidez): a lista dos de perto é guardada e só
+## refeita quando um prédio muda (`revision`), a casa em foco muda ou o alvo anda mais que a folga. Antes varria a cidade toda por quadro.
+const NEAR_SLACK_M := 6.0
+var _near_list: Array = []
+var _near_key: Array = []
+
+
+func _near_buildings() -> Array:
 	var near: Vector3 = rig.target
+	var covered: int = stage.covered_building if stage != null and stage.active else -2
+	var slack: float = Grid.units(NEAR_SLACK_M)
+	if _near_key.size() == 3 and int(_near_key[0]) == world_view.buildings.revision and int(_near_key[1]) == covered \
+			and near.distance_to(_near_key[2]) < slack:
+		return _near_list
+	_near_key = [world_view.buildings.revision, covered, near]
+	_near_list = []
 	for id in world_view.buildings.nodes:
-		if stage != null and stage.active and id == stage.covered_building:
+		if id == covered:
 			continue # a casa em foco substitui este prédio
 		var node: Node = world_view.buildings.nodes[id]
 		var box: AABB = node.get_meta("box", AABB())
 		if box.size == Vector3.ZERO:
 			continue
 		var center := box.get_center()
-		var reach: float = rig.third_distance() + box.size.length() * 0.5 + 1.0
+		var reach: float = rig.third_distance() * rig.THIRD_SCALE_MAX + box.size.length() * 0.5 + 1.0 + slack
 		if absf(center.x - near.x) > reach or absf(center.z - near.z) > reach:
 			continue
-		out.append([id, box, node.get_meta("shell", box.grow(Grid.units(0.3))), node.get_meta("walls", [])]) # AD-197s: [id, caixa (onde o corpo está), casca (o que a câmera não toca), paredes (AD-197s2)]
-	return out
+		_near_list.append([id, box, node.get_meta("shell", box.grow(Grid.units(0.3))), node.get_meta("walls", [])]) # AD-197s: [id, caixa (onde o corpo está), casca (o que a câmera não toca), paredes (AD-197s2)]
+	return _near_list
 
 
 var side_panel: Control ## AD-197p: inspetor e ficha (lado direito do espectador)
@@ -2156,7 +2189,6 @@ func talk_to(id: int) -> void:
 	await conversation.start(id, registry.person_name(id))
 
 
-const TALK_TURN := deg_to_rad(50.0) ## #631: a 3ª pessoa olha o par de lado (50° do eixo entre os dois): os dois corpos inteiros, nenhum atrás do outro
 var _talk_framed := false
 
 
@@ -2169,20 +2201,6 @@ func talk_actor(id: int) -> Node3D:
 	return _actor_by_id(id)
 
 
-## #631: o rumo da câmera para a conversa: na 1ª pessoa, o olhar em quem fala; na 3ª, o par visto de lado (TALK_TURN do eixo do corpo ao
-## outro, para o lado mais perto do olhar de agora; só na rua: dentro de casa quem escolhe é `CameraRig.frame_talk`). `own` e `other` em x/z do mundo.
-static func talk_yaw(own: Vector2, other: Vector2, current: float, first: bool) -> float:
-	var toward := other - own
-	if toward.length() < 0.001:
-		return current
-	var straight := yaw_toward(toward)
-	if first:
-		return straight
-	var left := straight + TALK_TURN
-	var right := straight - TALK_TURN
-	return left if absf(wrapf(left - current, -PI, PI)) <= absf(wrapf(right - current, -PI, PI)) else right
-
-
 ## #631: a conversa do corpo abre com os dois no quadro: a câmera mira o meio do par e gira para vê-los de lado (na 1ª pessoa, olha para quem fala).
 func frame_conversation(id: int) -> void:
 	var own := player_actor()
@@ -2191,13 +2209,11 @@ func frame_conversation(id: int) -> void:
 		return
 	var own_at := Vector2(own.position.x, own.position.z)
 	var other_at := Vector2(other.position.x, other.position.z)
-	if rig.mode == rig.THIRD and stage != null and stage.active: # #665: a câmera de cômodo gira o que falta para os dois aparecerem inteiros, sem se afastar
-		rig.frame_talk(other, _talk_covers)
-	else:
-		rig.set_scene_framing(true, other)
-		rig.yaw = talk_yaw(own_at, other_at, rig.yaw, rig.mode == rig.FIRST)
+	rig.frame_talk(other, _talk_covers, _talk_framed and not _talk_pair.is_empty() and rig.mode != _talk_pair[3])
+	if stage != null:
+		stage.interior_view.also_seen = other
 	_talk_framed = true
-	_talk_pair = [other, own_at, other_at]
+	_talk_pair = [other, own_at, other_at, rig.mode]
 
 
 ## O que cobre a tela durante a conversa: a coluna dela e o cartão do corpo.
@@ -2224,7 +2240,7 @@ func _keep_talk_framed(id: int) -> void:
 	var moved: bool = stage != null and stage.active and not _talk_pair.is_empty() \
 			and (Vector2(own.position.x, own.position.z).distance_to(_talk_pair[1]) >= TALK_MOVED
 			or Vector2(other.position.x, other.position.z).distance_to(_talk_pair[2]) >= TALK_MOVED)
-	if _talk_framed and not _talk_pair.is_empty() and other == _talk_pair[0] and not moved:
+	if _talk_framed and not _talk_pair.is_empty() and other == _talk_pair[0] and not moved and rig.mode == _talk_pair[3]: # C troca de pessoa: outra conta
 		return
 	frame_conversation(id)
 
@@ -2234,6 +2250,8 @@ func _unframe_conversation() -> void:
 		return
 	_talk_framed = false
 	_talk_pair = []
+	if stage != null:
+		stage.interior_view.also_seen = null
 	if rig != null:
 		rig.set_scene_framing(false) # solta o par; se o corpo está num uso, a cena volta a ser a dele
 		if player_hud != null and player_hud.busy.active():
