@@ -31,7 +31,7 @@ public static class WakeCostRatio
             large.RunTurn();
         }
 
-        double smallMicros = small.MedianMicros(), largeMicros = large.MedianMicros();
+        double smallMicros = small.FastestMicros(), largeMicros = large.FastestMicros();
         return new Sample(
             Math.Round(largeMicros / smallMicros, 3), Math.Round(large.MedianBytes() / small.MedianBytes(), 3),
             Math.Round(smallMicros, 2), Math.Round(largeMicros, 2));
@@ -84,9 +84,9 @@ public static class WakeCostRatio
         }
 
         // a mediana dos dias: a tabela que dobra de tamanho num deles não conta como custo de cada despertar
-        public double MedianBytes() => Median(_bytes);
-        public double MedianMicros() => Median(_micros);
+        public double MedianBytes() => _bytes.Order().ElementAt(_bytes.Count / 2);
 
-        private static double Median(List<double> days) => days.Order().ElementAt(days.Count / 2);
+        // o dia mais rápido: outro processo na máquina só atrasa, e a mediana ia de 1,61 a 1,93 na mesma árvore
+        public double FastestMicros() => _micros.Min();
     }
 }
