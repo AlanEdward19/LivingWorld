@@ -2066,7 +2066,9 @@ func _player_view_effects() -> void:
 			_eye_hidden[id] = true
 	if own != null: # #224: em 1ª pessoa o corpo olha para onde a câmera olha (as mãos entram no quadro); correr vem do motor
 		if rig.mode == rig.FIRST:
-			own.rotation.y = rig.yaw + PI
+			own.aim(rig.yaw + PI)
+		else:
+			own.aimed = false
 		own.running = player_hud.running and own.is_moving()
 	if own != null and not inside and rig.mode == rig.THIRD and rig.camera.is_inside_tree(): # #227: a translucidez só no que fica entre a câmera e o corpo
 		world_view.buildings.set_cover_segment(rig.camera.global_position, own.position + Vector3(0, rig.eye_height() * 0.55, 0))
