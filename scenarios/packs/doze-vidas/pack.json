@@ -1,0 +1,1094 @@
+{
+  "format": 1,
+  "id": "doze-vidas",
+  "version": 1,
+  "name": "Doze Vidas",
+  "description": "Um relógio velho escolheu um morador e guarda doze corpos: barro, vento, maré, seda, trovão e outros. Cada corpo dura três minutos e tem o poder dele. Há quem cace o relógio, e o que ele aprende dos caçadores vira a décima terceira vida.",
+  "blocks": {
+    "Invention": {"Enabled": true},
+    "Crime": {"Enabled": true},
+    "Extraordinary": {
+      "Enabled": true,
+      "Descriptors": [
+        {
+          "Id": "relogio-das-doze-vidas",
+          "Source": "relógio das doze vidas",
+          "Effects": ["attribute.reaction-speed:1.1"],
+          "Mode": "Passive",
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Energy": {"Max": 100, "Regen": ["base:300"], "ChargePerSecond": 2, "MasteryScale": 1},
+          "Forms": [
+            {
+              "Id": "barro-antigo",
+              "EffectId": "vira-barro-antigo",
+              "Effects": ["attribute.strength:4", "combat.resist:impact:50"],
+              "Powers": ["punho-de-barro"],
+              "Costs": ["energy.spend:12"],
+              "Loss": ["asleep", "health:12"],
+              "Scale": 2,
+              "DurationMs": 180000,
+              "CooldownMs": 12000
+            },
+            {
+              "Id": "vento-fino",
+              "EffectId": "vira-vento-fino",
+              "Effects": ["movement.sprint:20", "attribute.reaction-speed:2"],
+              "Powers": ["rajada-fina"],
+              "Costs": ["energy.spend:12"],
+              "Loss": ["asleep", "health:12"],
+              "Scale": 0.95,
+              "DurationMs": 180000,
+              "CooldownMs": 12000
+            },
+            {
+              "Id": "asa-de-ardosia",
+              "EffectId": "vira-asa-de-ardosia",
+              "Effects": ["attribute.strength:1.4", "combat.resist:frio:40"],
+              "Powers": ["voo-de-ardosia"],
+              "Costs": ["energy.spend:12"],
+              "Loss": ["asleep", "health:12"],
+              "Scale": 1.2,
+              "DurationMs": 180000,
+              "CooldownMs": 12000
+            },
+            {
+              "Id": "casco-de-mare",
+              "EffectId": "vira-casco-de-mare",
+              "Effects": ["combat.resist:all:65", "attribute.strength:2"],
+              "Powers": ["jato-de-mare"],
+              "Costs": ["energy.spend:12"],
+              "Loss": ["asleep", "health:12"],
+              "Scale": 1.4,
+              "DurationMs": 180000,
+              "CooldownMs": 12000
+            },
+            {
+              "Id": "lume-errante",
+              "EffectId": "vira-lume-errante",
+              "Effects": ["combat.resist:calor:90"],
+              "Powers": ["bola-de-lume"],
+              "Costs": ["energy.spend:12"],
+              "Loss": ["asleep", "health:12"],
+              "DurationMs": 180000,
+              "CooldownMs": 12000
+            },
+            {
+              "Id": "mola-do-brejo",
+              "EffectId": "vira-mola-do-brejo",
+              "Effects": ["attribute.reaction-speed:1.8"],
+              "Powers": ["lingua-de-brejo", "salto-de-mola"],
+              "Costs": ["energy.spend:12"],
+              "Loss": ["asleep", "health:12"],
+              "Scale": 0.7,
+              "DurationMs": 180000,
+              "CooldownMs": 12000
+            },
+            {
+              "Id": "fiandeira-lunar",
+              "EffectId": "vira-fiandeira-lunar",
+              "Effects": ["attribute.reaction-speed:1.5", "combat.danger-sense:12"],
+              "Powers": ["balanco-de-seda", "casulo-de-seda"],
+              "Costs": ["energy.spend:12"],
+              "Loss": ["asleep", "health:12"],
+              "Scale": 1.1,
+              "DurationMs": 180000,
+              "CooldownMs": 12000
+            },
+            {
+              "Id": "geodo-rosa",
+              "EffectId": "vira-geodo-rosa",
+              "Effects": ["combat.resist:impact:60", "combat.resist:luz:80"],
+              "Powers": ["raio-de-quartzo"],
+              "Costs": ["energy.spend:12"],
+              "Loss": ["asleep", "health:12"],
+              "Scale": 1.5,
+              "DurationMs": 180000,
+              "CooldownMs": 12000
+            },
+            {
+              "Id": "sussurro",
+              "EffectId": "vira-sussurro",
+              "Effects": ["combat.danger-sense:25", "attribute.perception:6"],
+              "Powers": ["zunido"],
+              "Costs": ["energy.spend:12"],
+              "Loss": ["asleep", "health:12"],
+              "Scale": 0.45,
+              "DurationMs": 180000,
+              "CooldownMs": 12000
+            },
+            {
+              "Id": "raiz-mansa",
+              "EffectId": "vira-raiz-mansa",
+              "Effects": ["attribute.strength:2.2", "combat.resist:impact:30"],
+              "Powers": ["abraco-de-raiz", "seiva"],
+              "Costs": ["energy.spend:12"],
+              "Loss": ["asleep", "health:12"],
+              "Scale": 1.6,
+              "DurationMs": 180000,
+              "CooldownMs": 12000
+            },
+            {
+              "Id": "trovao-oco",
+              "EffectId": "vira-trovao-oco",
+              "Effects": ["attribute.strength:1.8", "combat.resist:som:90"],
+              "Powers": ["trovoada"],
+              "Costs": ["energy.spend:12"],
+              "Loss": ["asleep", "health:12"],
+              "Scale": 1.3,
+              "DurationMs": 180000,
+              "CooldownMs": 12000
+            },
+            {
+              "Id": "noite-liquida",
+              "EffectId": "vira-noite-liquida",
+              "Effects": ["movement.speed-multiplier:1.5", "combat.resist:all:35"],
+              "Powers": ["agulha-de-noite"],
+              "Costs": ["energy.spend:12"],
+              "Loss": ["asleep", "health:12"],
+              "DurationMs": 180000,
+              "CooldownMs": 12000
+            },
+            {
+              "Id": "vidro-lido",
+              "EffectId": "vira-vidro-lido",
+              "Effects": ["attribute.reaction-speed:1.6", "combat.resist:luz:60"],
+              "Powers": ["estilhaco"],
+              "Costs": ["energy.spend:12"],
+              "Loss": ["asleep", "health:12"],
+              "Scale": 1.15,
+              "DurationMs": 180000,
+              "CooldownMs": 12000,
+              "Learn": ["contact:cacador-de-vidro"]
+            }
+          ]
+        },
+        {
+          "Id": "punho-de-barro",
+          "Source": "barro antigo",
+          "Effects": ["combat.burst:impact:4:5:30"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:8"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "barro-estoura", "WindupMs": 500, "DurationMs": 900, "CooldownMs": 2500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "rajada-fina",
+          "Source": "vento fino",
+          "Effects": ["combat.projectile:vento:40:30:9"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:4"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "vento-lamina", "WindupMs": 100, "DurationMs": 400, "CooldownMs": 500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "voo-de-ardosia",
+          "Source": "asa de ardósia",
+          "Effects": ["movement.ascend:50:10"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:4"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "ardosia-rastro", "WindupMs": 200, "DurationMs": 0, "CooldownMs": 1000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "jato-de-mare",
+          "Source": "casco de maré",
+          "Effects": ["combat.beam:agua:22:16"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:8"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "mare-jato", "WindupMs": 400, "DurationMs": 1200, "CooldownMs": 2500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "bola-de-lume",
+          "Source": "lume errante",
+          "Effects": ["combat.projectile:calor:24:35:18"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:7"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "lume-bola", "WindupMs": 250, "DurationMs": 600, "CooldownMs": 1000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "lingua-de-brejo",
+          "Source": "mola do brejo",
+          "Effects": ["combat.grab:9:4000"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:6"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "brejo-lingua", "WindupMs": 200, "DurationMs": 600, "CooldownMs": 3000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "salto-de-mola",
+          "Source": "mola do brejo",
+          "Effects": ["movement.leap:26:9"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:3"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "brejo-chao", "WindupMs": 150, "DurationMs": 700, "CooldownMs": 900},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "balanco-de-seda",
+          "Source": "fiandeira lunar",
+          "Effects": ["movement.tether:45:5:15"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:3"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "seda-fio", "WindupMs": 150, "DurationMs": 800, "CooldownMs": 700},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "casulo-de-seda",
+          "Source": "fiandeira lunar",
+          "Effects": ["combat.grab:14:9000"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:9"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "seda-casulo", "WindupMs": 300, "DurationMs": 900, "CooldownMs": 5000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "raio-de-quartzo",
+          "Source": "geodo rosa",
+          "Effects": ["combat.beam:luz:50:28"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:14"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "quartzo-raio", "WindupMs": 700, "DurationMs": 1200, "CooldownMs": 4000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "zunido",
+          "Source": "sussurro",
+          "Effects": ["combat.burst:som:4:4:6"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:3"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "sussurro-anel", "WindupMs": 100, "DurationMs": 500, "CooldownMs": 900},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "abraco-de-raiz",
+          "Source": "raiz mansa",
+          "Effects": ["combat.grab:12:10000"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:8"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "raiz-cresce", "WindupMs": 400, "DurationMs": 1200, "CooldownMs": 6000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "seiva",
+          "Source": "raiz mansa",
+          "Effects": ["npc.health:+25"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:15"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["mão que cura"],
+          "Cast": {"EffectId": "raiz-seiva", "WindupMs": 500, "DurationMs": 1200, "CooldownMs": 8000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "trovoada",
+          "Source": "trovão oco",
+          "Effects": ["combat.burst:som:7:20:24"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:14"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "trovao-cai", "WindupMs": 600, "DurationMs": 900, "CooldownMs": 4500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "agulha-de-noite",
+          "Source": "noite líquida",
+          "Effects": ["combat.projectile:frio:34:30:14"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:6"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "noite-agulha", "WindupMs": 150, "DurationMs": 500, "CooldownMs": 800},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "estilhaco",
+          "Source": "caçadores de vidro",
+          "Effects": ["combat.projectile:luz:36:35:16"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:8"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["pele de vidro"],
+          "Cast": {"EffectId": "vidro-lasca", "WindupMs": 250, "DurationMs": 500, "CooldownMs": 1300},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "caca-de-vidro",
+          "Source": "caçadores de vidro",
+          "Effects": ["combat.projectile:luz:30:30:12"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:8"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["pele de vidro"],
+          "Cast": {"EffectId": "vidro-lasca", "WindupMs": 300, "DurationMs": 500, "CooldownMs": 1500},
+          "Energy": {"Max": 60, "Regen": ["base:60"], "ChargePerSecond": 2},
+          "Forms": [
+            {
+              "Id": "cacador-de-vidro",
+              "EffectId": "vira-vidro",
+              "Effects": ["attribute.reaction-speed:1.5", "combat.resist:luz:50"],
+              "Costs": ["energy.spend:10"],
+              "Loss": ["asleep", "health:20"],
+              "Scale": 1.15,
+              "DurationMs": 600000,
+              "CooldownMs": 60000
+            }
+          ],
+          "Genetics": {"Mode": "Dominant", "AlleleFrequency": 0.05, "Penetrance": 0.9, "OnsetAgeMeanYears": 15, "OnsetAgeStdDevYears": 2}
+        }
+      ],
+      "CulturalResponses": [
+        {
+          "CultureId": 1,
+          "Manifestation": "corpo que não é o seu",
+          "Response": "as pessoas se afastam e comentam que não era ele",
+          "Reaction": "fear:35"
+        },
+        {"CultureId": 1, "Manifestation": "mão que cura", "Response": "trazem os doentes à porta", "Reaction": "awe:60"},
+        {"CultureId": 1, "Manifestation": "pele de vidro", "Response": "apedrejam quem tem pele de vidro", "Reaction": "hostility:40"}
+      ],
+      "Origins": {
+        "Artifacts": [
+          {
+            "Id": "relogio-das-doze-vidas",
+            "Parts": [
+              {"Shape": "Cylinder", "LengthMm": 55, "WidthMm": 55, "HeightMm": 18, "WallMm": 4, "Material": 5},
+              {"Shape": "Box", "LengthMm": 190, "WidthMm": 24, "HeightMm": 4, "WallMm": 0, "Material": 3}
+            ],
+            "Powers": ["relogio-das-doze-vidas"],
+            "Bond": "touch",
+            "LifeHours": 1752000,
+            "WearHoursPerUse": 2,
+            "Value": 4000
+          }
+        ]
+      }
+    },
+    "Presentation": {
+      "effects": [
+        {
+          "id": "vira-barro-antigo",
+          "kind": "transform",
+          "colors": ["b4703a", "6b3f1d", "e8c39a"],
+          "scale": 2,
+          "intensity": 2.6,
+          "noise": 0.4,
+          "light": 7,
+          "durationMs": 1100,
+          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
+          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
+        },
+        {
+          "id": "vira-vento-fino",
+          "kind": "transform",
+          "colors": ["bfeee6", "4fb3a3", "ffffff"],
+          "scale": 1,
+          "intensity": 2.6,
+          "noise": 0.4,
+          "light": 7,
+          "durationMs": 1100,
+          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
+          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
+        },
+        {
+          "id": "vira-asa-de-ardosia",
+          "kind": "transform",
+          "colors": ["6d7f99", "2f3d55", "c9d8ee"],
+          "scale": 1.3,
+          "intensity": 2.6,
+          "noise": 0.4,
+          "light": 7,
+          "durationMs": 1100,
+          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
+          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
+        },
+        {
+          "id": "vira-casco-de-mare",
+          "kind": "transform",
+          "colors": ["2fa8c9", "0f4f73", "c8f4ff"],
+          "scale": 1.5,
+          "intensity": 2.6,
+          "noise": 0.4,
+          "light": 7,
+          "durationMs": 1100,
+          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
+          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
+        },
+        {
+          "id": "vira-lume-errante",
+          "kind": "transform",
+          "colors": ["ffb13b", "ff5a1f", "fff3cf"],
+          "scale": 1,
+          "intensity": 2.6,
+          "noise": 0.4,
+          "light": 7,
+          "durationMs": 1100,
+          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
+          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
+        },
+        {
+          "id": "vira-mola-do-brejo",
+          "kind": "transform",
+          "colors": ["8fc93a", "3d6b14", "eaffb8"],
+          "scale": 1,
+          "intensity": 2.6,
+          "noise": 0.4,
+          "light": 7,
+          "durationMs": 1100,
+          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
+          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
+        },
+        {
+          "id": "vira-fiandeira-lunar",
+          "kind": "transform",
+          "colors": ["efe2ff", "a27be0", "ffffff"],
+          "scale": 1.2,
+          "intensity": 2.6,
+          "noise": 0.4,
+          "light": 7,
+          "durationMs": 1100,
+          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
+          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
+        },
+        {
+          "id": "vira-geodo-rosa",
+          "kind": "transform",
+          "colors": ["ff9fd6", "b0408a", "fff0fa"],
+          "scale": 1.6,
+          "intensity": 2.6,
+          "noise": 0.4,
+          "light": 7,
+          "durationMs": 1100,
+          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
+          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
+        },
+        {
+          "id": "vira-sussurro",
+          "kind": "transform",
+          "colors": ["fff2a8", "c9a227", "ffffff"],
+          "scale": 1,
+          "intensity": 2.6,
+          "noise": 0.4,
+          "light": 7,
+          "durationMs": 1100,
+          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
+          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
+        },
+        {
+          "id": "vira-raiz-mansa",
+          "kind": "transform",
+          "colors": ["6fae5a", "2f5a2a", "d9f2c4"],
+          "scale": 1.7,
+          "intensity": 2.6,
+          "noise": 0.4,
+          "light": 7,
+          "durationMs": 1100,
+          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
+          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
+        },
+        {
+          "id": "vira-trovao-oco",
+          "kind": "transform",
+          "colors": ["ffe14d", "5a55d6", "ffffff"],
+          "scale": 1.4,
+          "intensity": 2.6,
+          "noise": 0.4,
+          "light": 7,
+          "durationMs": 1100,
+          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
+          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
+        },
+        {
+          "id": "vira-noite-liquida",
+          "kind": "transform",
+          "colors": ["4b3b8f", "120d2e", "a99bff"],
+          "scale": 1,
+          "intensity": 2.6,
+          "noise": 0.4,
+          "light": 7,
+          "durationMs": 1100,
+          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
+          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
+        },
+        {
+          "id": "vira-vidro-lido",
+          "kind": "transform",
+          "colors": ["a8fff0", "1f8f86", "ffffff"],
+          "scale": 1.2,
+          "intensity": 2.6,
+          "noise": 0.4,
+          "light": 7,
+          "durationMs": 1100,
+          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
+          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
+        },
+        {
+          "id": "vira-vidro",
+          "kind": "transform",
+          "colors": ["a8fff0", "1f8f86", "ffffff"],
+          "scale": 1.2,
+          "intensity": 2.6,
+          "noise": 0.4,
+          "light": 7,
+          "durationMs": 1100,
+          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
+          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
+        },
+        {
+          "id": "barro-estoura",
+          "kind": "burst",
+          "colors": ["b4703a", "6b3f1d", "e8c39a"],
+          "scale": 2.6,
+          "intensity": 2.2,
+          "noise": 0.7,
+          "light": 3,
+          "durationMs": 900,
+          "sound": {"wave": "sine", "baseHz": 48, "sweep": -0.6, "noise": 0.7, "gain": 1.1},
+          "camera": {"shake": 0.6, "fov": 6, "hitStopMs": 80}
+        },
+        {
+          "id": "vento-lamina",
+          "kind": "projectile",
+          "colors": ["bfeee6", "4fb3a3", "ffffff"],
+          "width": 0.25,
+          "scale": 1.2,
+          "intensity": 1.8,
+          "noise": 0.2,
+          "light": 2,
+          "durationMs": 400,
+          "sound": {"wave": "noise", "baseHz": 700, "sweep": -1, "noise": 0.8, "gain": 0.4}
+        },
+        {
+          "id": "ardosia-rastro",
+          "kind": "trail",
+          "colors": ["6d7f99", "2f3d55", "c9d8ee"],
+          "width": 0.6,
+          "scale": 1.3,
+          "intensity": 1.6,
+          "noise": 0.2,
+          "light": 2,
+          "durationMs": 0,
+          "sound": {"wave": "noise", "baseHz": 150, "sweep": 0.2, "noise": 0.7, "gain": 0.3}
+        },
+        {
+          "id": "mare-jato",
+          "kind": "beam",
+          "colors": ["2fa8c9", "0f4f73", "c8f4ff"],
+          "width": 0.9,
+          "scale": 1.2,
+          "intensity": 2,
+          "noise": 0.7,
+          "light": 4,
+          "durationMs": 1200,
+          "sound": {"wave": "noise", "baseHz": 240, "sweep": 0.4, "noise": 0.9, "gain": 0.8},
+          "camera": {"shake": 0.25, "fov": 4, "hitStopMs": 30}
+        },
+        {
+          "id": "lume-bola",
+          "kind": "projectile",
+          "colors": ["ffb13b", "ff5a1f", "fff3cf"],
+          "width": 0.5,
+          "scale": 1.3,
+          "intensity": 2.8,
+          "noise": 0.6,
+          "light": 6,
+          "durationMs": 600,
+          "sound": {"wave": "saw", "baseHz": 300, "sweep": -1, "noise": 0.4, "gain": 0.7},
+          "camera": {"shake": 0.2, "fov": 3, "hitStopMs": 40}
+        },
+        {
+          "id": "brejo-lingua",
+          "kind": "tether",
+          "colors": ["8fc93a", "3d6b14", "eaffb8"],
+          "width": 0.12,
+          "scale": 1,
+          "intensity": 1.2,
+          "noise": 0.1,
+          "light": 1,
+          "durationMs": 600,
+          "sound": {"wave": "sine", "baseHz": 380, "sweep": 1.8, "noise": 0.1, "gain": 0.5}
+        },
+        {
+          "id": "brejo-chao",
+          "kind": "ground",
+          "colors": ["8fc93a", "3d6b14", "eaffb8"],
+          "scale": 1.4,
+          "intensity": 1.4,
+          "noise": 0.5,
+          "light": 2,
+          "durationMs": 800,
+          "sound": {"wave": "sine", "baseHz": 160, "sweep": 1.4, "noise": 0.2, "gain": 0.6},
+          "camera": {"shake": 0.15, "fov": 2, "hitStopMs": 10}
+        },
+        {
+          "id": "seda-fio",
+          "kind": "tether",
+          "colors": ["efe2ff", "a27be0", "ffffff"],
+          "width": 0.08,
+          "scale": 1,
+          "intensity": 2,
+          "noise": 0.05,
+          "light": 2,
+          "durationMs": 800,
+          "sound": {"wave": "triangle", "baseHz": 620, "sweep": 0.8, "noise": 0.2, "gain": 0.45}
+        },
+        {
+          "id": "seda-casulo",
+          "kind": "shield",
+          "colors": ["efe2ff", "a27be0", "ffffff"],
+          "width": 0.4,
+          "scale": 1,
+          "intensity": 1.6,
+          "noise": 0.3,
+          "light": 2,
+          "durationMs": 900,
+          "sound": {"wave": "triangle", "baseHz": 300, "sweep": -0.6, "noise": 0.3, "gain": 0.5}
+        },
+        {
+          "id": "quartzo-raio",
+          "kind": "beam",
+          "colors": ["ff9fd6", "b0408a", "fff0fa"],
+          "width": 0.6,
+          "scale": 1.2,
+          "intensity": 3,
+          "noise": 0.15,
+          "light": 7,
+          "durationMs": 1200,
+          "sound": {"wave": "square", "baseHz": 330, "sweep": 0.8, "noise": 0.1, "gain": 0.8},
+          "camera": {"shake": 0.35, "fov": 7, "hitStopMs": 60}
+        },
+        {
+          "id": "sussurro-anel",
+          "kind": "burst",
+          "colors": ["fff2a8", "c9a227", "ffffff"],
+          "scale": 1.6,
+          "intensity": 1.4,
+          "noise": 0.1,
+          "light": 2,
+          "durationMs": 500,
+          "sound": {"wave": "sine", "baseHz": 1200, "sweep": 0.6, "noise": 0.05, "gain": 0.4}
+        },
+        {
+          "id": "raiz-cresce",
+          "kind": "ground",
+          "colors": ["6fae5a", "2f5a2a", "d9f2c4"],
+          "scale": 2.2,
+          "intensity": 1.6,
+          "noise": 0.8,
+          "light": 2,
+          "durationMs": 1200,
+          "sound": {"wave": "noise", "baseHz": 70, "sweep": 0.4, "noise": 0.8, "gain": 0.7},
+          "camera": {"shake": 0.25, "fov": 2, "hitStopMs": 20}
+        },
+        {
+          "id": "raiz-seiva",
+          "kind": "aura",
+          "colors": ["6fae5a", "2f5a2a", "d9f2c4"],
+          "width": 0.6,
+          "scale": 1.2,
+          "intensity": 2.2,
+          "noise": 0.2,
+          "light": 5,
+          "durationMs": 1200,
+          "sound": {"wave": "sine", "baseHz": 260, "sweep": 0.5, "noise": 0.1, "gain": 0.6}
+        },
+        {
+          "id": "trovao-cai",
+          "kind": "sky",
+          "colors": ["ffe14d", "5a55d6", "ffffff"],
+          "width": 0.5,
+          "scale": 3,
+          "intensity": 3.4,
+          "noise": 0.8,
+          "light": 8,
+          "durationMs": 900,
+          "sound": {"wave": "noise", "baseHz": 60, "sweep": -1.6, "noise": 0.9, "gain": 1.3},
+          "camera": {"shake": 0.7, "fov": 10, "hitStopMs": 100}
+        },
+        {
+          "id": "noite-agulha",
+          "kind": "projectile",
+          "colors": ["4b3b8f", "120d2e", "a99bff"],
+          "width": 0.2,
+          "scale": 1.4,
+          "intensity": 2,
+          "noise": 0.3,
+          "light": 1.5,
+          "durationMs": 500,
+          "sound": {"wave": "sine", "baseHz": 520, "sweep": -1.8, "noise": 0.2, "gain": 0.5}
+        },
+        {
+          "id": "vidro-lasca",
+          "kind": "projectile",
+          "colors": ["a8fff0", "1f8f86", "ffffff"],
+          "width": 0.25,
+          "scale": 1.1,
+          "intensity": 2.4,
+          "noise": 0.1,
+          "light": 4,
+          "durationMs": 500,
+          "sound": {"wave": "square", "baseHz": 900, "sweep": -1.2, "noise": 0.2, "gain": 0.5},
+          "camera": {"shake": 0.12, "fov": 2, "hitStopMs": 30}
+        },
+        {
+          "id": "lume-aura",
+          "kind": "aura",
+          "colors": ["ffb13b", "ff5a1f", "fff3cf"],
+          "width": 0.6,
+          "scale": 1.2,
+          "intensity": 2,
+          "noise": 0.7,
+          "light": 5,
+          "durationMs": 0,
+          "sound": {"wave": "noise", "baseHz": 90, "sweep": 0.1, "noise": 0.6, "gain": 0.3}
+        },
+        {
+          "id": "trovao-aura",
+          "kind": "aura",
+          "colors": ["ffe14d", "5a55d6", "ffffff"],
+          "width": 0.5,
+          "scale": 1.2,
+          "intensity": 2,
+          "noise": 1,
+          "light": 4,
+          "durationMs": 0,
+          "sound": {"wave": "square", "baseHz": 55, "sweep": 0.1, "noise": 0.6, "gain": 0.25}
+        },
+        {
+          "id": "noite-aura",
+          "kind": "aura",
+          "colors": ["4b3b8f", "120d2e", "a99bff"],
+          "width": 0.8,
+          "scale": 1.2,
+          "intensity": 1.4,
+          "noise": 0.6,
+          "light": 1,
+          "durationMs": 0,
+          "sound": {"wave": "sine", "baseHz": 50, "sweep": 0.1, "noise": 0.3, "gain": 0.3}
+        },
+        {
+          "id": "vidro-aura",
+          "kind": "aura",
+          "colors": ["a8fff0", "1f8f86", "ffffff"],
+          "width": 0.3,
+          "scale": 1.05,
+          "intensity": 1.6,
+          "noise": 0.1,
+          "light": 3,
+          "durationMs": 0,
+          "sound": {"wave": "sine", "baseHz": 700, "sweep": 0.05, "noise": 0.05, "gain": 0.2}
+        }
+      ],
+      "forms": [
+        {
+          "id": "barro-antigo",
+          "name": "Barro antigo",
+          "scale": 2,
+          "tint": "9a6236",
+          "hair": {"color": "5a3a1c", "style": "crest"},
+          "eyes": "ffcf7a",
+          "outfit": "6b3f1d",
+          "parts": [
+            {"shape": "box", "anchor": "handR", "size": [0.17, 0.2, 0.17], "at": [0, -0.04, 0], "color": "8a5429", "mirror": true},
+            {"shape": "sphere", "anchor": "back", "size": [0.28, 0.2, 0.2], "at": [0, 0.1, -0.08], "color": "7a4a24"},
+            {"shape": "box", "anchor": "torso", "size": [0.3, 0.1, 0.2], "at": [0, 0.13, 0], "color": "6b3f1d"},
+            {"shape": "cylinder", "anchor": "head", "size": [0.2, 0.05, 0.2], "at": [0, 0.12, 0], "color": "4f6b2a"}
+          ]
+        },
+        {
+          "id": "vento-fino",
+          "name": "Vento fino",
+          "scale": 0.95,
+          "tint": "cfeee8",
+          "hair": {"color": "bfeee6", "style": "mane", "lift": 0.4, "glow": 0.4},
+          "eyes": "ffffff",
+          "outfit": {"color": "2c6f66", "glow": 0.2},
+          "parts": [
+            {
+              "shape": "blade",
+              "anchor": "footL",
+              "size": [0.03, 0.14, 0.08],
+              "at": [0.03, 0.05, -0.05],
+              "color": "bfeee6",
+              "glow": 0.8,
+              "mirror": true
+            },
+            {"shape": "cone", "anchor": "head", "size": [0.07, 0.2, 0.07], "at": [0, 0.06, -0.12], "rot": [-110, 0, 0], "color": "4fb3a3"}
+          ]
+        },
+        {
+          "id": "asa-de-ardosia",
+          "name": "Asa de ardósia",
+          "scale": 1.2,
+          "tint": "7d8da6",
+          "hair": {"color": "2f3d55", "style": "crest", "lift": 0.2},
+          "eyes": "ffd76a",
+          "outfit": "3a4a63",
+          "parts": [
+            {
+              "shape": "blade",
+              "anchor": "back",
+              "size": [0.5, 0.26, 0.03],
+              "at": [0.3, 0.14, -0.1],
+              "rot": [0, 20, 20],
+              "color": "6d7f99",
+              "mirror": true
+            },
+            {"shape": "cone", "anchor": "head", "size": [0.06, 0.1, 0.06], "at": [0, 0, 0.13], "rot": [90, 0, 0], "color": "c9a24a"},
+            {"shape": "blade", "anchor": "waist", "size": [0.18, 0.22, 0.02], "at": [0, -0.12, -0.14], "rot": [30, 0, 0], "color": "2f3d55"}
+          ]
+        },
+        {
+          "id": "casco-de-mare",
+          "name": "Casco de maré",
+          "scale": 1.4,
+          "tint": "3a9bb5",
+          "hair": {"color": "0f4f73", "style": "crest"},
+          "eyes": "e8ffff",
+          "outfit": "0f4f73",
+          "parts": [
+            {"shape": "sphere", "anchor": "back", "size": [0.4, 0.46, 0.22], "at": [0, 0.02, -0.1], "color": "1c6a86"},
+            {"shape": "ring", "anchor": "back", "size": [0.36, 0.05, 0.36], "at": [0, 0.02, -0.12], "rot": [90, 0, 0], "color": "c8f4ff", "glow": 0.6},
+            {"shape": "box", "anchor": "handR", "size": [0.1, 0.18, 0.06], "at": [0, -0.04, 0], "color": "2fa8c9", "glow": 0.2, "mirror": true}
+          ]
+        },
+        {
+          "id": "lume-errante",
+          "name": "Lume errante",
+          "scale": 1,
+          "tint": "ff9a4a",
+          "hair": {"color": "ffb13b", "style": "flame", "lift": 0.7, "glow": 2.6},
+          "eyes": "fff3cf",
+          "glow": {"color": "ff7a2a", "strength": 1.4},
+          "outfit": {"color": "7a2410", "glow": 0.8},
+          "auraId": "lume-aura",
+          "parts": [{"shape": "sphere", "anchor": "handR", "size": [0.09, 0.09, 0.09], "at": [0, -0.03, 0], "color": "ffcf6a", "glow": 3, "mirror": true}]
+        },
+        {
+          "id": "mola-do-brejo",
+          "name": "Mola do brejo",
+          "scale": 0.7,
+          "tint": "8fbf4a",
+          "hair": {"color": "3d6b14", "style": "crest"},
+          "eyes": "ffdf5a",
+          "outfit": "4f7a22",
+          "parts": [
+            {
+              "shape": "sphere",
+              "anchor": "head",
+              "size": [0.09, 0.09, 0.09],
+              "at": [0.08, 0.12, 0.04],
+              "color": "eaffb8",
+              "glow": 0.3,
+              "mirror": true
+            },
+            {"shape": "box", "anchor": "footL", "size": [0.12, 0.03, 0.2], "at": [0, 0, 0.05], "color": "6fa32c", "mirror": true},
+            {"shape": "sphere", "anchor": "torso", "size": [0.22, 0.2, 0.16], "at": [0, -0.03, 0.05], "color": "d6e8a0"}
+          ]
+        },
+        {
+          "id": "fiandeira-lunar",
+          "name": "Fiandeira lunar",
+          "scale": 1.1,
+          "tint": "d9cdf0",
+          "hair": {"color": "efe2ff", "style": "mane", "glow": 0.5},
+          "eyes": "a27be0",
+          "outfit": {"color": "4b3a7a", "glow": 0.2},
+          "parts": [
+            {
+              "shape": "capsule",
+              "anchor": "back",
+              "size": [0.03, 0.4, 0.03],
+              "at": [0.16, 0.18, -0.12],
+              "rot": [-30, 0, -50],
+              "color": "a27be0",
+              "glow": 0.4,
+              "mirror": true
+            },
+            {
+              "shape": "capsule",
+              "anchor": "back",
+              "size": [0.03, 0.34, 0.03],
+              "at": [0.18, -0.02, -0.12],
+              "rot": [-30, 0, -110],
+              "color": "a27be0",
+              "glow": 0.4,
+              "mirror": true
+            },
+            {"shape": "ring", "anchor": "waist", "size": [0.24, 0.03, 0.24], "at": [0, 0, 0], "color": "efe2ff", "glow": 1}
+          ]
+        },
+        {
+          "id": "geodo-rosa",
+          "name": "Geodo rosa",
+          "scale": 1.5,
+          "tint": "8a7f8c",
+          "hair": {"color": "ff9fd6", "style": "spikes", "glow": 1},
+          "eyes": "fff0fa",
+          "glow": {"color": "ff9fd6", "strength": 0.5},
+          "outfit": "5a4a60",
+          "parts": [
+            {
+              "shape": "cone",
+              "anchor": "back",
+              "size": [0.1, 0.32, 0.1],
+              "at": [0.1, 0.16, -0.08],
+              "rot": [-35, 0, -20],
+              "color": "ff9fd6",
+              "glow": 1.4,
+              "mirror": true
+            },
+            {"shape": "cone", "anchor": "torso", "size": [0.08, 0.16, 0.08], "at": [0, 0.06, 0.12], "rot": [90, 0, 0], "color": "ffd0ec", "glow": 2},
+            {
+              "shape": "box",
+              "anchor": "handR",
+              "size": [0.13, 0.14, 0.13],
+              "at": [0, -0.03, 0],
+              "rot": [20, 30, 0],
+              "color": "6b5a70",
+              "mirror": true
+            }
+          ]
+        },
+        {
+          "id": "sussurro",
+          "name": "Sussurro",
+          "scale": 0.45,
+          "tint": "f2e2a0",
+          "hair": {"color": "c9a227", "style": "crest", "lift": 0.3},
+          "eyes": "3a2a00",
+          "outfit": "7a5f14",
+          "parts": [
+            {
+              "shape": "blade",
+              "anchor": "back",
+              "size": [0.34, 0.3, 0.01],
+              "at": [0.2, 0.14, -0.08],
+              "rot": [0, 25, 25],
+              "color": "fff8d0",
+              "glow": 1.2,
+              "mirror": true
+            },
+            {
+              "shape": "capsule",
+              "anchor": "head",
+              "size": [0.015, 0.16, 0.015],
+              "at": [0.04, 0.16, 0.04],
+              "rot": [20, 0, -20],
+              "color": "c9a227",
+              "glow": 0.4,
+              "mirror": true
+            }
+          ]
+        },
+        {
+          "id": "raiz-mansa",
+          "name": "Raiz mansa",
+          "scale": 1.6,
+          "tint": "7a6a44",
+          "hair": {"color": "6fae5a", "style": "mane", "lift": 0.5},
+          "eyes": "d9f2c4",
+          "outfit": "3f5a2c",
+          "parts": [
+            {"shape": "cylinder", "anchor": "torso", "size": [0.26, 0.28, 0.2], "at": [0, 0, 0], "color": "5f4a2a"},
+            {"shape": "sphere", "anchor": "head", "size": [0.3, 0.18, 0.3], "at": [0, 0.14, 0], "color": "5f9a48"},
+            {"shape": "capsule", "anchor": "handR", "size": [0.05, 0.24, 0.05], "at": [0, -0.08, 0], "color": "6b5530", "mirror": true},
+            {"shape": "cone", "anchor": "footL", "size": [0.12, 0.1, 0.12], "at": [0, 0, 0], "color": "5f4a2a", "mirror": true}
+          ]
+        },
+        {
+          "id": "trovao-oco",
+          "name": "Trovão oco",
+          "scale": 1.3,
+          "tint": "6a66b0",
+          "hair": {"color": "ffe14d", "style": "spikes", "lift": 0.8, "glow": 1.6},
+          "eyes": "ffffff",
+          "glow": {"color": "5a55d6", "strength": 0.6},
+          "outfit": {"color": "25235a", "glow": 0.3},
+          "auraId": "trovao-aura",
+          "parts": [
+            {"shape": "ring", "anchor": "torso", "size": [0.24, 0.07, 0.24], "at": [0, 0.05, 0.08], "rot": [90, 0, 0], "color": "ffe14d", "glow": 1.4},
+            {"shape": "cylinder", "anchor": "back", "size": [0.16, 0.3, 0.16], "at": [0, 0.06, -0.14], "color": "3a388a"}
+          ]
+        },
+        {
+          "id": "noite-liquida",
+          "name": "Noite líquida",
+          "scale": 1,
+          "tint": "2a2350",
+          "hair": {"color": "4b3b8f", "style": "mane", "lift": 0.3, "glow": 0.4},
+          "eyes": "a99bff",
+          "glow": {"color": "4b3b8f", "strength": 0.5},
+          "outfit": "120d2e",
+          "auraId": "noite-aura",
+          "parts": [{"shape": "cape", "anchor": "back", "size": [0.36, 0.5, 0.03], "at": [0, -0.05, -0.1], "color": "1a1440", "glow": 0.1}]
+        },
+        {
+          "id": "vidro-lido",
+          "name": "Vidro lido",
+          "scale": 1.15,
+          "tint": "a8e6dc",
+          "hair": {"color": "a8fff0", "style": "crest", "glow": 1},
+          "eyes": "ffffff",
+          "glow": {"color": "a8fff0", "strength": 0.6},
+          "outfit": {"color": "1f5f5a", "glow": 0.3},
+          "auraId": "vidro-aura",
+          "parts": [
+            {"shape": "blade", "anchor": "handR", "size": [0.05, 0.26, 0.02], "at": [0, 0.08, 0], "color": "d8fffa", "glow": 1.6, "mirror": true},
+            {
+              "shape": "cone",
+              "anchor": "back",
+              "size": [0.06, 0.24, 0.06],
+              "at": [0.1, 0.14, -0.08],
+              "rot": [-30, 0, -25],
+              "color": "a8fff0",
+              "glow": 1.2,
+              "mirror": true
+            }
+          ]
+        },
+        {
+          "id": "cacador-de-vidro",
+          "name": "Caçador de vidro",
+          "scale": 1.15,
+          "tint": "7fbdb4",
+          "hair": {"color": "1f8f86", "style": "spikes", "glow": 0.4},
+          "eyes": "ff6a5a",
+          "outfit": "0f3a38",
+          "auraId": "vidro-aura",
+          "parts": [
+            {"shape": "blade", "anchor": "handR", "size": [0.05, 0.3, 0.02], "at": [0, 0.1, 0], "color": "a8fff0", "glow": 1},
+            {"shape": "box", "anchor": "head", "size": [0.18, 0.05, 0.04], "at": [0, 0.03, 0.09], "color": "1f8f86", "glow": 0.6}
+          ]
+        }
+      ]
+    }
+  }
+}
