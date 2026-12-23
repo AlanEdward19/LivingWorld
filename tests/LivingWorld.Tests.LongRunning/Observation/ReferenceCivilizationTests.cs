@@ -80,6 +80,35 @@ public class ReferenceCivilizationTests
             Assert.Equal(expected!.GetValue<double>(), diversity["byMetric"]![name]!.GetValue<double>(), 12);
     }
 
+    /// <summary>#141: o mapa e o passo do cenário são os do motor (1,5 m por célula, 1,4 m/s). Com a célula de 0,3 h da escala antiga o
+    /// adulto passava 10 h por dia andando dentro da própria vila.</summary>
+    [Fact]
+    public void Reference_scenario_uses_the_engine_scale()
+    {
+        var (world, _) = ScenarioLoaderV2.LoadWorld(File.ReadAllText(Path.Combine(Root(), "scenarios", "test-civilization.json"))).Value;
+        Assert.Equal(LivingWorld.Domain.Geography.WorldScale.CellBaseHours, world.Map.Cost.Base, 6);
+        Assert.True(world.Map.Width * LivingWorld.Domain.Geography.WorldScale.CellMeters >= 200, "o mapa não cabe três vilas de casas em metros");
+    }
+
+    /// <summary>#141: na vila de referência ninguém troca de cidade todo dia (antes, com o mapa cheio, as 42 casas mudavam as 30 vezes do mês).</summary>
+    [Fact]
+    public void Families_of_the_reference_scenario_do_not_move_every_day()
+    {
+        var (world, clock) = ScenarioLoaderV2.LoadWorld(File.ReadAllText(Path.Combine(Root(), "scenarios", "test-civilization.json"))).Value;
+        const int days = 60;
+        var moving = new HashSet<long>();
+        int moves = 0;
+        for (int hour = 0; hour < days * world.Calendar.HoursPerDay; hour++)
+        {
+            clock.Run(world, 1);
+            foreach (var h in world.Households)
+                if (h.PendingRelocationCity is null) moving.Remove(h.Id.Value);
+                else if (moving.Add(h.Id.Value)) moves++;
+        }
+        int houseDays = world.Households.Count(h => !h.IsEmpty) * days; // com o mapa cheio era uma mudança por casa e por dia
+        Assert.True(moves * 10 < houseDays, $"{moves} mudanças em {houseDays} dias de casa");
+    }
+
     // ---- pares de mutação (rápidos, sem Heavy): cada verificação aceita o estado são e reprova o estado quebrado ----
 
     private static WorldYearSample Sample(params double[] populations) => new(
