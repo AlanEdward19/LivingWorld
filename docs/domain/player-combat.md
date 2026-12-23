@@ -26,8 +26,11 @@ relativa, propensão a briga e cuidado pelo agressor (`PossessionWill.CareFor`);
   `RetaliateWindupMs` (600 ms; 0,5x impulsivo a 1,5x calmo); o NPC desperta na hora e golpeia pelo mesmo
   caminho (`Fight` com `defense`, sem abrir caso novo) se o agressor ainda está ao alcance, senão erra.
 - **Quem acha que você está possuído** (#954): se é violento e não gosta da pessoa, bate só ao alcance do braço, no mesmo andar e sem
-  parede. Longe, vai até o corpo a pé, pelas portas e pela escada, atrás de onde o vê (`PossessionPursuit`). Se o perde de vista e não
-  o acha onde o viu por último, ou passa de `Players.Possession.PursuitMinutesValue` (10 min), desiste e fica de vigia.
+  parede. Longe, vai até o corpo a pé, pelas portas e pela escada, atrás de onde o vê (`PossessionPursuit`). Sem vê-lo, só usa o que sabe
+  (#1059): onde o viu ou lhe contaram no boato, se há até `Players.Possession.SightingMinutesValue` (60 min); senão o trabalho ou a
+  casa, conforme a hora; num prédio, sobe os andares. Não achando, ou passados `PursuitMinutesValue` (10 min), fica de vigia. Se o
+  corpo morre, muda de cidade ou sai para o turno longe da vista, ele só o descobre ao chegar. O boato só alcança quem mora com
+  ele e está acordado e junto; os outros ouvem ao se encontrarem.
 - **Fugir** (fraco, assustado, ferido): afasta-se até 2 células pelas regras de chão do passo do jogador.
   Com extroversão >= 40 e quem se importa por perto (`HelpCare`), **pede ajuda**: o amigo marca revide.
 - **Recuar** (apego ou hesitação): 1 célula. Dentro de prédio o NPC não se afasta.
