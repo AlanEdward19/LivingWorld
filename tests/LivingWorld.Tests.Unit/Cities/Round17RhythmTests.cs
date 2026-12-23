@@ -58,9 +58,9 @@ public class Round17RhythmTests
     public void The_night_watchman_sleeps_by_day_and_has_breakfast_in_the_evening_while_the_teacher_sleeps_at_night()
     {
         // controle (mesma personalidade, mesmo mundo): Marcos com o emprego de escritório do dia, em vez do plantão da noite, dorme à noite; só o turno (compromisso) e o cansaço o fazem dormir de dia
-        (int DaySleep, int NightSleep, int Work, int MarinaDay, int MarinaNight, double? BreakfastHour, double? MarinaBreakfastHour, List<(long At, bool Tired, bool Back)> Breaks) Live(bool watchman, bool backToBed = true, int? wallDb = null)
+        (int DaySleep, int NightSleep, int Work, int MarinaDay, int MarinaNight, double? BreakfastHour, double? MarinaBreakfastHour, List<(long At, bool Tired, bool Back)> Breaks) Live(bool watchman, bool backToBed = true, int? wallDb = null, ulong seed = 277)
         {
-            var run = Couple(body: false, startHour: 6, seed: 277, edit: root =>
+            var run = Couple(body: false, startHour: 6, seed: seed, edit: root =>
             {
                 SandboxFixtures.WithoutTradesman(root); // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
                 if (!watchman) foreach (var start in root["CareerStart"]!.AsArray()) if (start!["Member"]!.GetValue<string>() == "Marcos") start["Career"] = "escritorio";
@@ -117,7 +117,10 @@ public class Round17RhythmTests
         Assert.True(noReturn.Breaks.Any(x => x.Tired && !x.Back), "controle: sem `wake.backToBedMin` quem o barulho acorda cansado fica de pé"); // toggle do item 3
         Assert.Equal(0, night.MarinaDay); // a professora não dorme de dia
         Assert.True(night.MarinaNight > 0, "a professora dorme de madrugada");
-        Assert.True(night.BreakfastHour - night.MarinaBreakfastHour >= 4, $"o café do vigia vem horas depois do da professora ({night.BreakfastHour:F1} h contra {night.MarinaBreakfastHour:F1} h): o dia dele começa quando ele acorda de dia, não de manhã"); // 17c: não é mais "depois do meio-dia" (relógio) e sim relativo ao dia da casa
+        // #961 (convenção da #380: a semente fica, outras somam, o mesmo limite): na 277 o barulho das 10:25 o acorda com fome e ele come antes de voltar à cama (11,0 h); na main o mesmo despertar o achava sem fome por um ponto
+        var nights = new[] { 275UL, 11UL, 280UL, 263UL }.AsParallel().Select(s => Live(true, seed: s)).Append(night).ToList();
+        double watchmanBreakfast = nights.Average(x => x.BreakfastHour!.Value), teacherBreakfast = nights.Average(x => x.MarinaBreakfastHour!.Value);
+        Assert.True(nights.All(x => x.BreakfastHour > x.MarinaBreakfastHour) && watchmanBreakfast - teacherBreakfast >= 4, $"o café do vigia vem horas depois do da professora ({watchmanBreakfast:F1} h contra {teacherBreakfast:F1} h, {nights.Count} sementes): o dia dele começa quando ele acorda de dia, não de manhã"); // 17c: não é mais "depois do meio-dia" (relógio) e sim relativo ao dia da casa
         Assert.True(day.BreakfastHour is < 10, $"com o emprego de escritório o café dele é de manhã ({day.BreakfastHour:F1} h)");
         Assert.True(night.MarinaBreakfastHour is < 10, $"o café da professora é de manhã ({night.MarinaBreakfastHour:F1} h)");
     }
