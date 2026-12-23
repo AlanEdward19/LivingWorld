@@ -18,7 +18,7 @@ novo, sem mudar ordem de nada. Sem assinante o laço não projeta (`TickLoopServ
 | `buildings[]` | `floors`, `groundFootprint[]`, `value`, `lodging` | planta completa: prédio novo desenha pelo delta |
 | `npcs[]` (AD-185) | `routeDepartedTick`, `routeOver[]` (índices em `route`) | saída da viagem; células por cima (escada, laje, telhado) |
 | `buildings[].lot` (AD-185) | `accessCells[]`, `accessViaBuildingId`, `accessState` (`reserved`/`planned`/`trodden`) | geometria do acesso |
-| `buildingStates[]` | `typeName`, `function`, `workplaceId`, `locationTypeId/Name`, `ownerId`, `householdIds`, `residentIds`, `workerIds`, `stock[]`, `pantryUnits`, `closed`, `lit` (AD-189) | função e ocupação; aceso = gente acordada dentro depois do pôr do sol |
+| `buildingStates[]` | `typeName`, `function`, `workplaceId`, `locationTypeId/Name`, `ownerId`, `householdIds`, `residentIds`, `workerIds`, `stock[]`, `pantryUnits`, `closed`, `lit` (AD-189), `heated`, `firewoodUnits`, `lampUnits` (#189, `heated-home.md`) | função e ocupação; aceso = gente acordada dentro depois do pôr do sol |
 | `crops[]` | `plot`, `resourceId/Name`, `status`, `stage`, `fraction`, `thirsty`, `sownHectares`, `arableHectares`, `standing`, `farmId`, `ownerId`, `expectedHarvest` | lavoura |
 | `animals[]` (Cidade) | `species`, `position`, `energy`, `carriesDisease`, `predatorOf` | fauna individual |
 | `faunaGroups[]` (Mundo) | `species`, `regionId`, `count`, `center` | fauna agregada |
