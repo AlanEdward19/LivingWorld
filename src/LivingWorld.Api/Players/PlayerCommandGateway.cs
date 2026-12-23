@@ -17,6 +17,9 @@ public sealed record PlayerCommandRequest(PlayerCommandKind Kind, long? NpcId = 
     long? Quantity = null, Guid? CityId = null, long? SampleNumber = null, CharacterFilter? Filter = null, int? Count = null,
     CharacterSpec? Spec = null, bool Run = false, int Seq = 0, int? Speed = null, bool UntilReturn = false, int? X = null, int? Y = null, long? BuildingId = null, string? Label = null, bool? On = null, double? Z = null);
 
+/// <summary>O que a interação fez, com a sessão de conversa aberta e a pose.</summary>
+public sealed record InteractedView(string Kind, long Id, string Verb, long Quantity, long Value, long? SessionId, PlayerPose? Pose, string? Outcome, string? Note);
+
 /// <summary>AD-197c: o tempo visto pelo jogador. <c>Rhythm</c>: Fast, RealTime, Accelerated ou Manual; <c>CanSkip</c>: pode dormir
 /// acelerado ou acelerar (só quem joga sozinho); <c>Skipping</c>/<c>Sleeping</c>/<c>UntilMs</c>: o pulo em curso;
 /// <c>LastWakeReason</c>: o que encerrou o último (golpe, fogo, fome, sede, chamado, hora, descansado, outro jogador, comando).
@@ -446,7 +449,7 @@ public sealed partial class PlayerCommandGateway(
             session = conversations.StartConversation(other, world.NeedsRules, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules,
                 null, ctx, LivingWorld.Api.Conversation.ConversationEndpoints.ExpireAfterTicks).Session?.SessionId;
         }
-        return new { done.Kind, done.Id, done.Verb, done.Quantity, done.Value, sessionId = session, pose = PoseOf(world, playerId), done.Outcome, done.Note };
+        return new InteractedView(done.Kind, done.Id, done.Verb, done.Quantity, done.Value, session, PoseOf(world, playerId), done.Outcome, done.Note);
     }
 
     /// <summary>#243: as árvores tocadas (cortadas em parte ou até o toco) com a madeira que cada uma tem agora: o que o cliente desenha em

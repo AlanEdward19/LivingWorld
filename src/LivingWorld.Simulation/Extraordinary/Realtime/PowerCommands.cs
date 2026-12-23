@@ -63,6 +63,7 @@ public static class PowerCommands
     internal static string? Refusal(WorldState world, TickContext ctx, Npc npc, string powerId, NpcId? target, CellCoord? cell, double? heightM)
     {
         if (Steering(world, npc, powerId) is { } ascend) return PowerMobility.HeightRefusal(world, npc, ascend, heightM ?? 0);
+        if (PowerMobility.Climbing(world, npc, powerId) is not null) return PowerMobility.ClimbRefusal(world, npc, cell, heightM ?? 0);
         if (UseRefusal(world, ctx, npc, powerId) is { } refused) return refused;
         if (target is { } wanted && world.FindNpc(wanted) is not { IsAlive: true }) return $"{PlayerCommands.NotFound} npcId: alvo ausente ou morto";
         if (cell is { } at && !world.Map.TryGetCell(at, out _)) return "x, y: fora do mapa";
@@ -77,6 +78,11 @@ public static class PowerCommands
         if (Steering(world, npc, powerId) is not null) // já voa por este poder: só muda de altura (sem altura, desce), sem pagar nem recarregar de novo
         {
             PowerMobility.ChangeHeight(world, ctx, npc, heightM ?? 0);
+            return Result<PowerUseResult>.Ok(new PowerUseResult(powerId, true, null, 0));
+        }
+        if (PowerMobility.Climbing(world, npc, powerId) is { } climb) // já está na parede ou no telhado por este poder: sobe, desce ou passa a beira
+        {
+            PowerMobility.ClimbTo(world, ctx, npc, climb, cell, heightM ?? 0);
             return Result<PowerUseResult>.Ok(new PowerUseResult(powerId, true, null, 0));
         }
         PowerEmissions.Refresh(world, ctx, npc);
@@ -113,6 +119,7 @@ public static class PowerCommands
         if (PowerEnergy.NowMilli(world, carrier) >= PowerEnergy.MaxMilli(world, carrier))
             return Result<Unit>.Fail($"{PlayerCommands.Conflict} energy: a reserva está cheia");
         PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { ChargeFromMs = world.CurrentDate.TotalMilliseconds } });
+        PowerForms.PlanTraining(world, npc);
         PowerForms.Reschedule(world, ctx, npc);
         return Result<Unit>.Ok(Unit.Value);
     }
