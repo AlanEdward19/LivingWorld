@@ -13,6 +13,14 @@ public static class SandboxFixtures
         return dir ?? throw new InvalidOperationException("LivingWorld.sln não encontrado");
     }
 
+    /// <summary>#341: o tempo de antes, uma região a cada 5 células (7,5 m) em vez de uma para o bairro: o controle do frio de dentro de casa, e o mundo dos testes que precisam de duas soleiras com tempo
+    /// diferente ou cujo achado (uma manhã fria, um dia de chuva da semente) é do tempo que aquelas regiões sorteavam.</summary>
+    public static JsonObject RegionalWeather(JsonObject root)
+    {
+        root["RegionSize"] = 5;
+        return root;
+    }
+
     public static JsonObject Parse() =>
         JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", "sandbox-casal.json")))!.AsObject();
 
