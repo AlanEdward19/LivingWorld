@@ -25,6 +25,7 @@ var ash: MultiMeshInstance3D
 var light: OmniLight3D
 var fire: Dictionary = {}
 var burning: Array = [] ## células (locais) em chamas no andar à vista, na ordem em que o fogo chegou
+var drawn := {"flames": [], "smoke": []} ## o que foi para os lotes ([[Transform3D, Color]]): o teste mede a geometria daqui
 var _order: Array = [] ## [Vector3i(x, y, andar)] na ordem em que o fogo chega
 var _steps: Dictionary = {} ## Vector3i -> passos desde o começo
 var _open: Dictionary = {} ## andar -> {célula: [vãos livres, um bit por direção de DIRS]}
@@ -228,6 +229,7 @@ func _rebuild() -> void:
 		if cell not in _bodies:
 			for i in each:
 				tongues.append(_tongue(cell, i, base, heat))
+	drawn.flames = tongues
 	Shaders.fill(flames, tongues, MAX_FLAMES)
 	var marks: Array = []
 	for cell: Vector2i in charred:
@@ -235,7 +237,8 @@ func _rebuild() -> void:
 		var at := Vector3((view.origin.x + cell.x + 0.5) * Grid.CELL, base + 0.065, (view.origin.y + cell.y + 0.5) * Grid.CELL)
 		marks.append([Transform3D(Basis(Vector3.RIGHT * size, Vector3.FORWARD * size, Vector3.UP), at + Vector3.BACK * size * 0.5), Color(_roll(cell, 0, 17), _roll(cell, 0, 18), 0, 0)])
 	Shaders.fill(ash, marks, MAX_CHAR)
-	Shaders.fill(smoke, _boxes(level, heat, burnt), MAX_SMOKE)
+	drawn.smoke = _boxes(level, heat, burnt)
+	Shaders.fill(smoke, drawn.smoke, MAX_SMOKE)
 	_light(level, heat, base)
 
 

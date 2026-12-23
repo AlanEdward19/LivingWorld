@@ -171,6 +171,7 @@ func bind(p_store, p_labels) -> void:
 	store.crops_changed.connect(_rebuild_crops)
 	store.fauna_changed.connect(_rebuild_fauna)
 	store.items_changed.connect(_rebuild_items)
+	fires.building_nodes = func(id: int): return buildings.nodes.get(id) # #869: as janelas de onde sai o clarão
 	store.fires_changed.connect(fires.rebuild)
 	store.climate_changed.connect(_apply_climate)
 	store.npc_changed.connect(npcs.on_changed)

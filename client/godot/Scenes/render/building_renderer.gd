@@ -724,6 +724,9 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 					center + Vector3(0, lintel_y - pane / 2.0, 0) + face * (thickness / 2.0 + (0.012 if attic else 0.005)), window_mat)
 				window.name = "Window"
 				windows.append(window)
+				if not root.has_meta("panes"): # #869: onde estão os vidros, para o clarão do fogo (sobrevive à junção das peças)
+					root.set_meta("panes", [])
+				root.get_meta("panes").append([window.position, face, pane, level])
 	for opening in WallPanels.openings(info.doors, cells, info.cell):
 		var span: Rect2 = opening.rect
 		var cell: Vector2i = opening.cell

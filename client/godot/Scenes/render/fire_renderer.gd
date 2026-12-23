@@ -1,5 +1,5 @@
 extends Node3D
-## #210: o incêndio que o motor diz (`livingState.fires`: o que queima, onde, a força das chamas) e o que ele deixou no prédio (`burntPm` do estado
+## #210/#869: o incêndio que o motor diz (`livingState.fires`: o que queima, onde, a força das chamas) e o que ele deixou no prédio (`burntPm` do estado
 ## do prédio). Chamas, fumaça e fuligem são três MultiMesh: uma chamada de desenho cada, animadas no shader (nenhum script por quadro), com teto fixo
 ## (`MAX_FLAMES`, `MAX_SMOKE`, `MAX_SOOT`); a luz é de no máximo `MAX_LIGHTS` focos, sem sombra. Sem fogo e sem estrago nada disso existe: os nós
 ## nascem no primeiro foco e somem com o último.
@@ -9,11 +9,13 @@ const Dress := preload("res://Scenes/render/building_dress.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
 const Buildings := preload("res://Scenes/render/building_renderer.gd")
 const Look := preload("res://Scenes/render/weather_look.gd")
+const Shaders := preload("res://Scenes/render/fire_shaders.gd")
 
 const MAX_FLAMES := 320
 const MAX_SMOKE := 220
 const MAX_SOOT := 600
 const MAX_LIGHTS := 3
+const MAX_PANES := 96 ## #869: vidros acesos e manchas de claridade no chão da rua (dois por janela)
 const FLAMES_FULL := 26.0 ## chamas de um foco no auge
 const SMOKE_FULL := 14.0
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
@@ -22,6 +24,10 @@ var store
 var flames: MultiMeshInstance3D
 var smoke: MultiMeshInstance3D
 var soot: MultiMeshInstance3D
+var panes: MultiMeshInstance3D ## #869: o clarão do cômodo em chamas nas janelas e no chão da rua em frente
+var building_nodes: Callable = Callable() ## id do prédio -> o nó dele (para achar as janelas)
+var covered := -1 ## #869: a casa aberta em foco: o fogo dela é o de dentro (`house_fire.gd`)
+var _dark := 0.0
 var lights: Array[OmniLight3D] = []
 var _burnt: Dictionary = {} ## prédio -> milésimos com fuligem desenhada
 var _soot_key := 0
@@ -37,6 +43,22 @@ func rebuild() -> void:
 	_rebuild_soot()
 
 
+## #869: a casa aberta mostra o fogo por dentro; aqui ele some (volta igual ao sair).
+func cover(id: int) -> void:
+	if id != covered:
+		covered = id
+		_soot_key = 0
+		if store != null:
+			rebuild()
+
+
+## #869: 0 de dia, 1 de noite: de dia o clarão quase não se vê na rua.
+func set_daylight(light: float) -> void:
+	_dark = clampf(1.0 - light, 0.0, 1.0)
+	if panes != null:
+		(panes.material_override as ShaderMaterial).set_shader_parameter("dark", _dark)
+
+
 ## Estado novo de prédio: a fuligem só é refeita se algum deles tem (ou tinha) marca de fogo.
 func scorch(ids: Array) -> void:
 	for id in ids:
@@ -46,9 +68,9 @@ func scorch(ids: Array) -> void:
 
 
 func _rebuild_fires() -> void:
-	var fires: Array = store.fires.values() if store != null and store.kind != "Interior" else []
+	var fires: Array = store.fires.values().filter(func(fire): return covered < 0 or int(fire.building_id) != covered) if store != null and store.kind != "Interior" else []
 	if fires.is_empty():
-		for node in [flames, smoke]:
+		for node in [flames, smoke, panes]:
 			if node != null:
 				node.visible = false
 				node.multimesh.instance_count = 0
@@ -58,8 +80,10 @@ func _rebuild_fires() -> void:
 		set_process(false)
 		return
 	if flames == null:
-		flames = _multi("Flames", FLAME_CODE, 1)
-		smoke = _multi("Smoke", SMOKE_CODE, 2)
+		flames = _lot("Flames", Shaders.FLAME_CODE, 1)
+		smoke = _lot("Smoke", Shaders.SMOKE_CODE, 2)
+		panes = _lot("Panes", Shaders.PANE_CODE, 1)
+		set_daylight(1.0 - _dark)
 	fires.sort_custom(func(a, b): return int(a.heat) > int(b.heat) if a.heat != b.heat else int(a.id) < int(b.id))
 	var tongues: Array = []
 	var puffs: Array = []
@@ -71,10 +95,54 @@ func _rebuild_fires() -> void:
 		if tongues.size() >= MAX_FLAMES:
 			break
 		_burn(fire, thin, tongues, puffs)
-	_fill(flames, tongues, MAX_FLAMES)
-	_fill(smoke, puffs, MAX_SMOKE)
+	Shaders.fill(flames, tongues, MAX_FLAMES)
+	Shaders.fill(smoke, puffs, MAX_SMOKE)
+	Shaders.fill(panes, _glows(fires), MAX_PANES)
 	_light(fires)
 	apply_wind(store.weather_at(fires[0].rect.position) if store.has_method("weather_at") else {})
+
+
+func _lot(node_name: String, code: String, priority: int) -> MultiMeshInstance3D:
+	var lot := Shaders.multi(node_name, code, priority)
+	lot.extra_cull_margin = 10.0 # o shader levanta a fumaça e dobra a chama para fora da caixa do lote
+	add_child(lot)
+	return lot
+
+
+## #869: as janelas da casa em chamas acesas por dentro, primeiro as do andar onde o fogo começou, e a claridade delas no chão em frente.
+func _glows(fires: Array) -> Array:
+	var out: Array = []
+	if not building_nodes.is_valid():
+		return out
+	for fire in fires:
+		if int(fire.building_id) < 0:
+			continue
+		var node = building_nodes.call(int(fire.building_id))
+		if node == null or not is_instance_valid(node):
+			continue
+		var heat := clampf(float(fire.heat) / 1000.0, 0.0, 1.0)
+		var seat_level := int(fire.get("seat", {}).get("level", 0))
+		var number := 0
+		for pane: Array in node.get_meta("panes", []):
+			number += 1
+			var far := absi(int(pane[3]) - seat_level)
+			var force := clampf(heat * 1.7 - far * 0.45 - _roll(fire, number, 31) * (1.0 - heat) * 0.7, 0.0, 1.0)
+			if force < 0.08:
+				continue
+			if out.size() + 2 > MAX_PANES:
+				return out
+			var face: Vector3 = pane[1]
+			var along := Vector3(face.z, 0, -face.x)
+			var size: float = pane[2]
+			var at: Vector3 = pane[0]
+			var seed_x := _roll(fire, number, 32)
+			var seed_y := _roll(fire, number, 33)
+			out.append([Transform3D(Basis(along * size * 0.96, Vector3.UP * size * 0.96, face), at + face * 0.035 - Vector3.UP * size * 0.48), Color(seed_x, seed_y, 0.0, force)])
+			if int(pane[3]) == 0: # só a do térreo clareia o chão em frente
+				var reach := 1.6 + 2.2 * force
+				var foot := Vector3(at.x, 0.07, at.z) + face * 0.03
+				out.append([Transform3D(Basis(along * size * 2.4, face * reach, Vector3.UP), foot), Color(seed_x, seed_y, 1.0, force)])
+	return out
 
 
 ## O vento do motor leva a fumaça (chega com o tempo, não por quadro).
@@ -180,7 +248,7 @@ func _rebuild_soot() -> void:
 			_ash(fire, marks)
 	for id in burnt:
 		var info = store.buildings.get(int(id))
-		if info != null and not info.footprint.is_empty() and info.get("work", {}).is_empty():
+		if int(id) != covered and info != null and not info.footprint.is_empty() and info.get("work", {}).is_empty():
 			_char(int(id), _shape_of(info), float(burnt[id]) / 1000.0, marks)
 	if marks.is_empty():
 		if soot != null:
@@ -188,8 +256,8 @@ func _rebuild_soot() -> void:
 			soot.multimesh.instance_count = 0
 		return
 	if soot == null:
-		soot = _multi("Soot", SOOT_CODE, 0)
-	_fill(soot, marks, MAX_SOOT)
+		soot = _lot("Soot", Shaders.SOOT_CODE, 0)
+	Shaders.fill(soot, marks, MAX_SOOT)
 
 
 static func _char(id: int, shape: Dictionary, damage: float, marks: Array) -> void:

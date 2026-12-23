@@ -33,6 +33,7 @@ const WorldView := preload("res://Scenes/world_view.gd")
 const CameraRig := preload("res://Scenes/camera_rig.gd")
 const SkyLife := preload("res://Scenes/sky_life.gd")
 const Ambience := preload("res://Scenes/ambience.gd")
+const FireSound := preload("res://Scenes/fire_sound.gd")
 const DayCycle := preload("res://Scenes/day_cycle.gd")
 const EventTimeline := preload("res://Scenes/event_timeline.gd")
 const PauseMenu := preload("res://Scenes/pause_menu.gd")
@@ -808,6 +809,13 @@ static func build_scene(app) -> void:
 	app.ambience = Ambience.new()
 	app.ambience.catalog = app.catalog
 	app.add_child(app.ambience)
+	app.fire_sound = FireSound.new() # #869
+	app.fire_sound.store = app.store
+	app.fire_sound.muted = func() -> bool: return app.ambience.muted
+	app.fire_sound.ear = func() -> Dictionary: return app.Soundscape.ear(app)
+	app.add_child(app.fire_sound)
+	if app.store != null:
+		app.store.fires_changed.connect(app.fire_sound.rebuild)
 	app.day_cycle = DayCycle.new()
 	app.add_child(app.day_cycle)
 	app.day_cycle.lamp_glow = app.world_view.buildings.glow

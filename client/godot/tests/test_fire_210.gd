@@ -87,7 +87,7 @@ func test_a_city_on_fire_stays_inside_the_fixed_ceiling() -> void:
 	check(fires.flames.multimesh.instance_count <= FireRenderer.MAX_FLAMES, "teto de chamas")
 	check(fires.smoke.multimesh.instance_count <= FireRenderer.MAX_SMOKE, "teto de fumaça")
 	eq(fires.lights.size(), FireRenderer.MAX_LIGHTS, "teto de luzes")
-	eq(fires.get_child_count(), 3 + FireRenderer.MAX_LIGHTS, "chamas, fumaça, fuligem e as luzes: o número de nós não cresce com o fogo")
+	eq(fires.get_child_count(), 4 + FireRenderer.MAX_LIGHTS, "chamas, fumaça, fuligem, janelas (#869) e as luzes: o número de nós não cresce com o fogo")
 
 
 func test_the_mark_of_the_fire_stays_until_the_engine_says_it_was_repaired() -> void:

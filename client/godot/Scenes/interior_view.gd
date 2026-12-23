@@ -81,6 +81,8 @@ var _lit_snapshot := false ## #258: se o retrato da casa diz que a luz da peça 
 var _pieces: Array = [] ## #250: [{node, bounds, xf, meshes, fade}] cada peça de mobília: o que fica entre a câmera e o corpo vira translúcido
 var _center := Vector3.ZERO
 var _span := 0.0
+var walls_by_level: Dictionary = {} ## #869: nível -> [{a, b}] (as paredes do motor, de fora e de dentro): por onde o fogo e a fumaça não passam
+var rooms_by_level: Dictionary = {} ## #869: nível -> [[células locais de um cômodo]]
 var _plans: Dictionary = {} ## nível -> {célula local: material} (a planta do motor, para saber se uma célula é parede)
 var _panels: Dictionary = {} ## nível -> [Rect2] painéis finos de parede (células absolutas) para a colisão do corpo (#226)
 var _view_dir := Vector3.ZERO
@@ -139,7 +141,9 @@ func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: 
 		for entry in floor_layout.cells:
 			plan[Vector2i(int(entry.cell.x), int(entry.cell.y))] = int(entry.material)
 			_add_cell(node, entry, level)
-		_add_panels(node, plan, level, _walls_of(floor_layout, info, level), _doors_of(floor_layout, info, level))
+		walls_by_level[level] = _walls_of(floor_layout, info, level)
+		rooms_by_level[level] = _rooms_of(info, level).get("rooms", []).map(func(room): return room.get("cells", []).map(func(cell): return Vector2i(int(cell.x), int(cell.y))))
+		_add_panels(node, plan, level, walls_by_level[level], _doors_of(floor_layout, info, level))
 		add_child(node)
 		floor_nodes[level] = node
 	roof = Node3D.new()
@@ -927,6 +931,8 @@ func _clear() -> void:
 	_lit_key = ""
 	_panels.clear()
 	_plans.clear()
+	walls_by_level.clear()
+	rooms_by_level.clear()
 	_view_dir = Vector3.ZERO
 	_immersive_applied = false
 	_last_fade_at = Vector3(INF, INF, INF)

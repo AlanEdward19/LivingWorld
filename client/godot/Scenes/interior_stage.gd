@@ -5,6 +5,7 @@ extends Control
 ## andares acima do corpo ficam de fora, paredes do lado da câmera baixas ou translúcidas) e quem está dentro é desenhado pela casa.
 
 const InteriorView := preload("res://Scenes/interior_view.gd")
+const HouseFire := preload("res://Scenes/render/house_fire.gd")
 
 var interior_view
 var active := false
@@ -19,7 +20,9 @@ var popup_open: Callable = Callable() ## #658: verdadeiro com um popup aberto (a
 
 const HELP_BAND := 40.0 ## #595: px da base ocupados pela linha de ajuda do observador (o rótulo do andar fica acima, nunca sobre ela)
 
+var house_fire: HouseFire = null ## #869: o incêndio da casa aberta, visto por dentro; só existe enquanto ela queima
 var _source: Camera3D
+var _daylight := 1.0
 
 
 func _init() -> void:
@@ -42,8 +45,8 @@ func enter(info: Dictionary, origin: Vector2i, labels, source_camera: Camera3D, 
 	_source = source_camera
 	interior_view.show_interior(info, origin, labels, building_type, lodging_units)
 	covered_building = building_id
-	_cover_building()
 	active = true
+	_cover_building()
 	_update_floor_label()
 	_sync_camera()
 
@@ -57,6 +60,41 @@ func _cover_building() -> void:
 	if node != null and node.visible:
 		node.visible = false
 	_dim_lamps(covered_building, node)
+	_show_fire()
+
+
+## #869: a casa aberta em chamas mostra o fogo por dentro, e o desenho de fora dela sai. Sem fogo nela, nenhum nó.
+func _show_fire() -> void:
+	if not ("fires" in world) or world.fires == null:
+		return
+	world.fires.cover(covered_building)
+	var burning: Dictionary = {}
+	if active and world.store != null and not world.store.fires.is_empty():
+		for fire in world.store.fires.values():
+			if int(fire.building_id) == covered_building:
+				burning = fire
+				break
+	if burning.is_empty():
+		_drop_fire()
+		return
+	if house_fire == null:
+		house_fire = HouseFire.new(interior_view)
+		interior_view.add_child(house_fire)
+		house_fire.set_daylight(_daylight)
+	house_fire.set_inside(interior_view.immersive or (eye_in_body.is_valid() and bool(eye_in_body.call())))
+	house_fire.show_fire(burning)
+
+
+func _drop_fire() -> void:
+	if house_fire != null:
+		house_fire.queue_free()
+		house_fire = null
+
+
+func set_daylight(light: float) -> void:
+	_daylight = light
+	if house_fire != null:
+		house_fire.set_daylight(light)
 
 
 ## #540: a luz do lampião da rua não entra na casa aberta.
@@ -68,6 +106,9 @@ func _dim_lamps(id: int, node) -> void:
 
 
 func _uncover_building() -> void:
+	_drop_fire()
+	if world != null and is_instance_valid(world) and "fires" in world and world.fires != null:
+		world.fires.cover(-1)
 	if covered_building >= 0 and world != null and is_instance_valid(world) and "buildings" in world:
 		var node = world.buildings.nodes.get(covered_building)
 		if node != null:
