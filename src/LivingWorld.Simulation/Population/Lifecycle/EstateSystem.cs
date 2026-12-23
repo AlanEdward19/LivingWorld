@@ -62,6 +62,34 @@ public static class EstateSystem
         if (norm is not null && heirs.Count >= 2) Disputes(world, ctx, dead, heirs, shares, son, wallet, norm);
     }
 
+    /// <summary>#677: os bens de quem a justiça tirou do mundo (já fora dele, ainda na casa). Como no espólio, os credores recebem
+    /// primeiro. A moeda vai a <paramref name="keeper"/> (quem fica na casa ou o herdeiro); sem ninguém, é confiscada para o caixa da
+    /// cidade, menos <paramref name="bundle"/>, o que cabe na trouxa. A oficina passa ao filho homem mais velho ou ao herdeiro, senão
+    /// ao oficial que trabalha nela, senão fica da cidade. Nada é criado nem destruído. Devolve a moeda confiscada.</summary>
+    internal static long Forfeit(WorldState world, TickContext ctx, Npc gone, Npc? keeper, long bundle)
+    {
+        LivingWorld.Simulation.Economy.Credit.CreditEstate.PayDebts(world, ctx, gone);
+        var owned = OwnedWorkplaces(world, gone);
+        if (owned.Count > 0)
+        {
+            var norm = world.CrimeRules?.Inheritance;
+            var heirs = norm is null ? HeirsOf(world, gone) : NormHeirs(world, gone);
+            if (heirs.Count == 0 && keeper is not null) heirs = [keeper];
+            var son = norm is { WorkplaceToEldestSon: true } ? EldestSon(gone, heirs) : null;
+            TransferWorkplaces(world, owned, son is null ? heirs : [son]);
+        }
+
+        long wallet = gone.Wallet.Amount;
+        if (keeper is not null)
+        {
+            if (wallet > 0 && gone.TryDebitWallet(new Money(wallet)).IsSuccess) keeper.CreditWallet(new Money(wallet));
+            return 0;
+        }
+
+        long seized = wallet - Math.Max(0, bundle);
+        return seized > 0 ? PayCity(world, gone, seized) : 0;
+    }
+
     /// <summary>Herdeiros pela norma (AD-150): cônjuge vivo e filhos vivos juntos (cônjuge primeiro, filhos por id); sem
     /// nenhum dos dois, pais e depois irmãos, como antes.</summary>
     internal static List<Npc> NormHeirs(WorldState world, Npc dead)
