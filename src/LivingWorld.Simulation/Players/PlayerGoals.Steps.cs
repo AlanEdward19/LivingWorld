@@ -93,7 +93,7 @@ public static partial class PlayerGoals
     {
         if (Offered(c, "bed", "sleep") is { } bed) return Use(c, bed, "sleep", "Dormir na sua cama");
         if (c.KnownHome is { IsHomeless: false } home)
-            return Go(c, "Sua cama", c.World.BedOf(home.Id)?.Location ?? home.Location);
+            return Go(c, home.LostHome ? "Seu abrigo" : "Sua cama", c.World.BedOf(home.Id)?.Location ?? home.Location);
         return Act(c, ActionType.Sleep, "Dormir onde der");
     }
 

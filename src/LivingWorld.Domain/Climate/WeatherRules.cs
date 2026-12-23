@@ -170,6 +170,14 @@ public sealed record WeatherRules
     public double RoughSleepVulnerableFactor { get; init; } = 3;
     public double RoughSleepHealthPerDegNight { get; init; } = 1;
 
+    /// <summary>#831: quantos graus a noite no abrigo improvisado é mais quente que fora (além de cortar o vento e a chuva). Nulo = os
+    /// <see cref="DefaultShelterWarmthC"/> de sempre, fora do snapshot.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? ShelterWarmthC { get; init; }
+
+    /// <summary>Menos que os ~7 °C medidos em abrigo de neve (Colby-Sawyer): o de galhos deixa passar ar (estimativa).</summary>
+    public const double DefaultShelterWarmthC = 5;
+
     /// <summary>Seca: a fonte natural dá só esta fração da água por dia de seca severa (a fração de chuva sobre o limiar).</summary>
     public double DroughtSpringFloor { get; init; } = 0.2;
 

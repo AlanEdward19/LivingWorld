@@ -114,7 +114,7 @@ public sealed class WeatherSystem : ISimulationSystem
 
     /// <summary>A noite ao relento (AD-180): quem não tem casa dorme onde está; numa noite abaixo de zero (sensação, com o vento) o
     /// risco de morrer de frio cresce com os graus abaixo de zero, maior para criança pequena e velho. Só nas noites de geada, e só
-    /// quem não tem teto: a casa (sem lenha nem roupa no motor) é o abrigo.</summary>
+    /// quem não tem casa: a casa (sem lenha nem roupa no motor) protege de todo, o abrigo improvisado (#831) em parte.</summary>
     private static void Exposure(WorldState world, TickContext ctx, Domain.Climate.WeatherRules rules, WeatherLedger ledger, long day)
     {
         if (rules.RoughSleepDeathPerDegNight <= 0) return;
@@ -127,9 +127,12 @@ public sealed class WeatherSystem : ISimulationSystem
         for (int i = 0; i < alive.Count; i++)
         {
             var npc = alive[i];
-            if (npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false }) continue;
+            var home = npc.Household is { } h ? world.FindHousehold(h) : null;
+            if (home is { LostHome: false }) continue;
             if (WeatherNow.RowAt(world, npc.CurrentLocation) is not { } row) continue;
-            double night = WeatherNow.ApparentC(row.MinCenti / 100.0, row) + LivingWorld.Simulation.Objects.Wardrobe.BestWarmthC(world, npc); // #316: o agasalho que a pessoa tem esquenta a noite fora
+            // #831: no abrigo improvisado não há vento nem chuva e a noite é alguns graus mais quente; ainda é mais fria que uma casa
+            double night = (home is { ShelterSinceTick: not null } && npc.CurrentLocation == home.Location ? row.MinCenti / 100.0 + (rules.ShelterWarmthC ?? Domain.Climate.WeatherRules.DefaultShelterWarmthC) : WeatherNow.ApparentC(row.MinCenti / 100.0, row))
+                + LivingWorld.Simulation.Objects.Wardrobe.BestWarmthC(world, npc); // #316: o agasalho que a pessoa tem esquenta a noite fora
             if (night >= 0) continue;
             double age = Math.Max(0, ctx.CurrentTick - npc.BirthDate.TotalHours) / (double)world.Calendar.HoursPerYear;
             double p = rules.RoughSleepDeathPerDegNight * -night * (age < 5 || age >= 60 ? rules.RoughSleepVulnerableFactor : 1);

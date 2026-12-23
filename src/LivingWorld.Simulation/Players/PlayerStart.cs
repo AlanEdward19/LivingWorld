@@ -70,7 +70,7 @@ public static class PlayerStartQuery
             if (open is not null) vacancy = new StartPlace(open.Location.X, open.Location.Y, Dist(open.Location), open.LocationType.Id);
         }
 
-        return new PlayerStart(stage == LifeStage.Child, household is null || household.IsHomeless, home, job, vacancy, NearestWild(world, pose), Pressing(world, npc, works),
+        return new PlayerStart(stage == LifeStage.Child, household is null || household.LostHome, home, job, vacancy, NearestWild(world, pose), Pressing(world, npc, works),
             npc.Wallet.Amount, retired, retired && pension, FacingOf(world, npc, pose), lost ? true : null);
     }
 

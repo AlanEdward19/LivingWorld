@@ -1,0 +1,196 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Climate;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Behavior.Resolvers;
+using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Climate;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Market;
+using LivingWorld.Simulation.Economy.Supply;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Tests.Unit.Cities;
+
+/// <summary>#831: quem perde a casa, por qualquer causa, levanta um abrigo, volta a ele para dormir e beber, e a vila segue viva.</summary>
+public sealed class Shelter831Tests
+{
+    private static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler);
+
+    /// <summary>Tira a casa das famílias como a queda de uma casa tira (a despensa se perde, quem estava dentro sai).</summary>
+    private static void Raze(WorldState world, Func<Household, bool>? which = null)
+    {
+        var working = world.Workplaces.Where(w => w.Building is not null).Select(w => w.Building!.Value).ToHashSet();
+        foreach (var home in world.Households.Where(h => h.Dwelling is not null && !working.Contains(h.Dwelling.Value) && (which?.Invoke(h) ?? true)).ToList())
+        {
+            if (home.Dwelling is not { } id) continue;
+            foreach (var tenant in world.Households.Where(h => h.Dwelling == id))
+            {
+                foreach (var (resource, amount) in tenant.Stock.ToList()) tenant.Withdraw(resource, amount);
+                tenant.Evict(world.CurrentDate.TotalHours);
+            }
+            foreach (var npc in world.AliveNpcIndex.Alive) if (npc.Interior?.Building == id) npc.ExitBuilding();
+            world.RemoveBuilding(world.FindBuilding(id)!);
+            world.TouchBuildings();
+        }
+    }
+
+    private static (WorldState World, WorldClock Clock, Household Home) OneFamilyWithoutHome(ClimateRules? climate = null)
+    {
+        var (world, clock) = ScenarioRunner.Create(seed: 7, initialPopulation: 40, climateRules: climate);
+        var home = world.Households.First(h => h.Members.Count >= 2 && h.Members.Any(m => world.FindNpc(m)!.AgeYears(world.CurrentDate) is >= 20 and < 50));
+        Raze(world, h => h == home);
+        return (world, clock, home);
+    }
+
+    private static void BuildShelter(WorldState world, Household home)
+    {
+        home.Evict(world.CurrentDate.TotalHours - ShelterSystem.BuildHours); // a casa caiu há mais tempo do que leva levantar o abrigo
+        new ShelterSystem().Tick(world, Ctx(world));
+    }
+
+    [Fact]
+    public void A_family_without_a_home_raises_a_shelter_on_its_own_lot_and_sleeps_there()
+    {
+        var (world, _, home) = OneFamilyWithoutHome();
+        var lot = home.Location;
+        new ShelterSystem().Tick(world, Ctx(world));
+        Assert.True(home.IsHomeless); // acabou de perder a casa: ainda não deu tempo
+
+        BuildShelter(world, home);
+
+        Assert.False(home.IsHomeless);
+        Assert.True(home.LostHome);
+        Assert.Equal(lot, home.Location);
+        var away = world.FindNpc(home.Head)!;
+        away.MoveTo(new CellCoord(lot.X > 5 ? lot.X - 3 : lot.X + 3, lot.Y), world.CurrentDate.TotalHours);
+        Assert.Equal((RestPlaceKind.Ground, lot), (RestPlaceResolver.Resolve(world, away).Kind, RestPlaceResolver.Resolve(world, away).Location));
+    }
+
+    [Fact]
+    public void The_shelter_is_gone_when_the_family_has_a_home_again()
+    {
+        var (world, _, home) = OneFamilyWithoutHome();
+        BuildShelter(world, home);
+
+        home.MoveIn(world.Buildings[0].Id, world.Buildings[0].Position!.Value);
+
+        Assert.Null(home.ShelterSinceTick);
+        Assert.False(home.LostHome);
+    }
+
+    [Fact]
+    public void A_family_put_out_of_a_house_that_still_stands_takes_shelter_in_a_work_building()
+    {
+        var (world, _) = ScenarioRunner.Create(seed: 7, initialPopulation: 40);
+        var home = world.Households.First(h => h.Dwelling is not null && !h.IsEmpty);
+        Assert.Contains(world.Workplaces, w => w.Building is not null);
+
+        BuildShelter(world, home);
+
+        Assert.False(home.IsHomeless);
+        Assert.Contains(world.Workplaces, w => w.Building is not null && w.Location == home.Location);
+    }
+
+    [Fact]
+    public void A_family_in_a_shelter_goes_for_water_like_any_other()
+    {
+        var (world, _, home) = OneFamilyWithoutHome();
+        var adult = home.Members.Select(m => world.FindNpc(m)!).First(n => n.AgeYears(world.CurrentDate) is >= 20 and < 50);
+        adult.MoveTo(home.Location, world.CurrentDate.TotalHours);
+        Assert.True(WaterFetch.On(world));
+        Assert.False(WaterFetch.WantsToFetch(world, adult, world.CurrentDate.TotalHours));
+
+        BuildShelter(world, home);
+
+        Assert.True(WaterFetch.HomeNeedsWater(world, adult));
+        Assert.True(WaterFetch.WantsToFetch(world, adult, world.CurrentDate.TotalHours));
+    }
+
+    [Fact]
+    public void A_freezing_night_costs_less_in_a_shelter_than_in_the_open_and_nothing_at_home()
+    {
+        int Lost(bool homeless, bool shelter)
+        {
+            var (world, _, home) = OneFamilyWithoutHome(ClimateRules.Default with
+            {
+                Weather = WeatherRules.Default with { RoughSleepDeathPerDegNight = 0.000001, MeanTempC = Enumerable.Repeat(-8.0, 12).ToList() },
+            });
+            if (!homeless) home.MoveIn(world.Buildings[0].Id, home.Location);
+            else if (shelter) BuildShelter(world, home);
+            var npc = world.FindNpc(home.Head)!;
+            npc.MoveTo(home.Location, world.CurrentDate.TotalHours);
+            int before = npc.Health;
+            new WeatherSystem().Tick(world, Ctx(world));
+            return before - npc.Health;
+        }
+
+        int open = Lost(homeless: true, shelter: false), sheltered = Lost(homeless: true, shelter: true), housed = Lost(homeless: false, shelter: false);
+        Assert.True(open > sheltered && sheltered > 0 && housed == 0, $"relento {open}, abrigo {sheltered}, casa {housed}");
+    }
+
+    [Fact]
+    public void Whoever_has_nowhere_to_flee_keeps_doing_what_the_body_asks_next_to_a_dying_person()
+    {
+        // antes: a fuga sem destino, refeita a cada despertar, prendia a pessoa "em viagem" ao lado do doente até morrer de sede com água consigo
+        var (world, made) = ScenarioRunner.Create(seed: 7, initialPopulation: 40);
+        var clock = new WorldClock(made.Systems.Where(x => x is not ShelterSystem).ToList()); // sem abrigo: ninguém tem para onde fugir
+        clock.Run(world, 24);
+        Raze(world);
+        var alive = world.AliveNpcIndex.Alive.ToList();
+        var sick = alive[0];
+        var work = world.Workplaces.First(w => w.Building is not null).Location;
+        foreach (var npc in alive) npc.MoveTo(work, world.CurrentDate.TotalHours);
+        var stuck = alive.ToDictionary(n => n.Id, _ => 0); // horas seguidas "em viagem" para lugar nenhum
+        int longest = 0;
+        for (int h = 0; h < 2 * 24; h++)
+        {
+            sick.SetHealth(1);
+            clock.Run(world, 1);
+            var market = MarketIndex.BuildForTick(world);
+            foreach (var n in alive.Where(n => n.IsAlive))
+            {
+                bool nowhere = n.CurrentAction == ActionType.Travel
+                    && (BehaviorDecisionSystem.TravelDestinationFor(world, n, market) ?? n.CurrentLocation) == n.CurrentLocation;
+                longest = Math.Max(longest, stuck[n.Id] = nowhere ? stuck[n.Id] + 1 : 0);
+            }
+        }
+
+        Assert.True(longest <= 6, $"{longest} horas seguidas em viagem para lugar nenhum"); // quem acabou de chegar decide no próximo despertar (medido: 4 h; antes do conserto, 17)
+    }
+
+    [Fact]
+    public void The_shelter_survives_saving_and_a_world_without_one_does_not_write_it()
+    {
+        var (world, _, home) = OneFamilyWithoutHome();
+        Assert.DoesNotContain("ShelterSinceTick", WorldSnapshot.Serialize(world), StringComparison.Ordinal);
+
+        BuildShelter(world, home);
+
+        var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        Assert.Equal(home.ShelterSinceTick, reopened.FindHousehold(home.Id)!.ShelterSinceTick);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+    }
+
+    [Theory]
+    [Trait("Category", "Scenario")]
+    [InlineData(2)]
+    [InlineData(9)]
+    [InlineData(13)]
+    public void A_village_that_loses_every_home_before_winter_keeps_most_of_its_people_and_rebuilds(ulong seed)
+    {
+        var (world, clock) = ScenarioRunner.Create(seed: seed, initialPopulation: 100);
+        clock.Run(world, 300 * 24);
+        int before = world.AliveNpcIndex.Alive.Count;
+        Raze(world);
+        clock.Run(world, 360 * 24);
+
+        int after = world.AliveNpcIndex.Alive.Count, families = world.Households.Count(h => !h.IsEmpty), housed = world.Households.Count(h => h is { IsEmpty: false, Dwelling: not null });
+        Assert.True(after >= before * 0.75, $"semente {seed}: {before} → {after}");
+        Assert.True(housed >= families * 0.75, $"semente {seed}: {housed} de {families} famílias com casa");
+    }
+}

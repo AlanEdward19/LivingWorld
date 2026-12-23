@@ -344,7 +344,7 @@ public static class EntityInspectionQuery
             foreach (var member in home.Members) links.Add(Person("member", member.Value));
             return new EntityInspection("household", id.ToString(), HouseName(home.Head.Value) ?? "Casa",
                 new HouseholdEntityState(id, home.City.ToString(), home.Location, home.Head.Value,
-                    new ValueList<long>(home.Members.Select(m => m.Value).ToArray()), home.Dwelling?.Value, home.IsHomeless, Stock(home.Stock)),
+                    new ValueList<long>(home.Members.Select(m => m.Value).ToArray()), home.Dwelling?.Value, home.LostHome, Stock(home.Stock)),
                 links, Events(e => e.HouseholdId == id));
         }
 

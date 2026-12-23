@@ -118,7 +118,7 @@ public static partial class PlayerGoals
             goals.Add(new PlayerGoal("money.rent-arrears",
                 $"O aluguel está atrasado há {home.RentArrearsMonths} {(home.RentArrearsMonths == 1 ? "mês" : "meses")}",
                 Math.Min(95, 50 + 15 * home.RentArrearsMonths), WorkStep(c)));
-        if (c.Household is null || c.Household.IsHomeless)
+        if (c.Household is null || c.Household.LostHome)
             goals.Add(new PlayerGoal("home.homeless", "Você está sem teto", 70, WorkStep(c)));
         if (adult && npc.Wallet.Amount == 0 && world.EconomyRules.Enabled)
             goals.Add(new PlayerGoal("money.broke", "Você está sem dinheiro", 45, WorkStep(c)));

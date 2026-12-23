@@ -17,6 +17,8 @@ public static class RestPlaceResolver
         var catalog = world.RestPlaceCatalog;
         if (npc.Household is { } householdId && world.FindHousehold(householdId) is { IsHomeless: false } household)
         {
+            if (household.ShelterSinceTick is not null) // #831: volta ao abrigo e dorme no chão dele
+                return new RestPlaceRef(RestPlaceKind.Ground, 0, household.Location, catalog.GroundEfficiency);
             if (GuestLodging.Exists(world) && GuestLodging.FindRoom(world, npc, household.Location) is { } room)
                 return new RestPlaceRef(RestPlaceKind.Lodging, room.Building.Id.Value, room.Cell, catalog.EfficiencyOf(RestPlaceKind.Lodging));
 

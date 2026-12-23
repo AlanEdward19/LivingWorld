@@ -134,7 +134,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
         foreach (var adult in adults)
         {
             if (groupIds.Contains(adult.Id.Value) || !adult.IsAlive || adult.Household is not { } hid) continue;
-            if (world.FindHousehold(hid) is not { IsHomeless: false } home || group.Any(g => g.Household == hid)) continue;
+            if (world.FindHousehold(hid) is not { LostHome: false } home || group.Any(g => g.Household == hid)) continue;
             double bond;
             string name;
             if (bonds.TryGetValue(adult.Id.Value, out var b)) (bond, name) = b;

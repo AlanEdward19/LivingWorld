@@ -133,7 +133,7 @@ public sealed class MigrationSystem : ISimulationSystem
         WorldState world, CityRules rules, Household household, Npc head, bool landScarce,
         IReadOnlyList<City> activeCities, Dictionary<CityId, (long Population, CityBounds Bounds)> grownBounds)
     {
-        if (landScarce || household.IsHomeless)
+        if (landScarce || household.LostHome)
             return true;
 
         long aliveMembers = household.Members.Count(id => world.FindNpc(id) is { IsAlive: true });

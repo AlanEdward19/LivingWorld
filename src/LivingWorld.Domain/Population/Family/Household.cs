@@ -59,14 +59,25 @@ public sealed class Household
     /// Despejado e sem <see cref="Dwelling"/> = sem teto.</summary>
     public long? EvictedAtTick { get; private set; }
 
+    /// <summary>#831: tick em que a família sem casa levantou o abrigo improvisado, em <see cref="Location"/>; <c>null</c> sem abrigo
+    /// (e fora do snapshot, para o mundo sem ninguém nessa situação seguir igual).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? ShelterSinceTick { get; private set; }
+
+    /// <summary>Perdeu a casa e ainda não tem outra, com ou sem abrigo.</summary>
     [JsonIgnore]
-    public bool IsHomeless => EvictedAtTick is not null && Dwelling is null;
+    public bool LostHome => EvictedAtTick is not null && Dwelling is null;
+
+    /// <summary>Sem casa nem abrigo: a família não tem lugar, está onde estiver. No abrigo (#831) ela tem para onde voltar: dorme,
+    /// guarda água e come ali, como em casa.</summary>
+    [JsonIgnore]
+    public bool IsHomeless => LostHome && ShelterSinceTick is null;
 
     public Household(
         HouseholdId id, CellCoord location, NpcId head, IReadOnlyList<NpcId> members,
         IReadOnlyDictionary<ResourceType, long>? stock = null, CityId city = default, CityId? pendingRelocationCity = null,
         BuildingId? dwelling = null, int rentArrearsMonths = 0, long? evictedAtTick = null,
-        long foodStallRetryTick = 0, int foodStallEmptyVisits = 0)
+        long foodStallRetryTick = 0, int foodStallEmptyVisits = 0, long? shelterSinceTick = null)
     {
         if (!members.Contains(head))
             throw new ArgumentException("Head precisa estar entre os Members", nameof(head));
@@ -81,6 +92,7 @@ public sealed class Household
         Dwelling = dwelling;
         RentArrearsMonths = rentArrearsMonths;
         EvictedAtTick = evictedAtTick;
+        ShelterSinceTick = shelterSinceTick;
         FoodStallRetryTick = foodStallRetryTick;
         FoodStallEmptyVisits = foodStallEmptyVisits;
     }
@@ -122,6 +134,17 @@ public sealed class Household
         Dwelling = null;
         RentArrearsMonths = 0;
         EvictedAtTick = tick;
+        ShelterSinceTick = null;
+    }
+
+    /// <summary>#831: sem casa, passa a viver no abrigo levantado em <paramref name="place"/>.</summary>
+    public void TakeShelter(CellCoord place, long tick)
+    {
+        if (!LostHome) return;
+        ShelterSinceTick = tick;
+        if (place == Location) return;
+        Location = place;
+        TouchLocationVersion();
     }
 
     /// <summary>Passa a morar em <paramref name="building"/>, dormindo em <paramref name="interior"/>; encerra o despejo.</summary>
@@ -132,6 +155,7 @@ public sealed class Household
         TouchLocationVersion();
         RentArrearsMonths = 0;
         EvictedAtTick = null;
+        ShelterSinceTick = null;
     }
 
     /// <summary>Sem capacidade declarada nesta fase — devolve sempre 0 de perda
@@ -164,6 +188,7 @@ public sealed class Household
     {
         City = city;
         Location = residence;
+        ShelterSinceTick = null; // o abrigo ficou para trás
         TouchLocationVersion();
     }
 
@@ -191,6 +216,7 @@ public sealed class Household
     {
         City = destination;
         Location = residence;
+        ShelterSinceTick = null;
         TouchLocationVersion();
         PendingRelocationCity = null;
     }

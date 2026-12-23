@@ -106,6 +106,7 @@ public static partial class ScenarioRunner
         new LivingWorld.Simulation.Cities.Works.BuildWorksSystem(), // AD-184: casa e oficina são obra
         new LivingWorld.Simulation.Cities.Works.WorkHaulSystem(), // AD-195: quem traz o material anda de verdade
         new LodgingSystem(),
+        new ShelterSystem(), // #831: quem ficou sem casa levanta um abrigo improvisado
         new CityGrowthSystem(),
         new ConstructionDemandSystem(),
         new ConstructionSystem(),
