@@ -26,7 +26,7 @@ public class WorkMaterialTests
     {
         var (world, clock) = ScenarioRunner.Create(3, cityLayout: CityLayoutRules.Default with { Streets = streets },
             costWeights: regional ? ScenarioRunner.RegionalCostWeights : null); // AD-197o2: a caminhada só pesa nas horas no mapa de região
-        clock.Run(world, 24);
+        clock.Run(world, 24 + 10); // de manhã: ninguém sai para cortar no escuro (#205)
         var sink = new Sink();
         var ctx = new TickContext(world, world.Rng, world.Scheduler, sink);
         var city = world.ActiveCities().First();
