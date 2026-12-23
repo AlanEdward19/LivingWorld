@@ -108,7 +108,11 @@ public sealed class Household
         FoodStallRetryTick = 0;
     }
 
-    public void LiveIn(BuildingId building) => Dwelling = building;
+    public void LiveIn(BuildingId building)
+    {
+        Dwelling = building;
+        TouchLocationVersion();
+    }
 
     /// <summary>Aluguel pago: zera o atraso.</summary>
     public void PayRent() => RentArrearsMonths = 0;
@@ -120,6 +124,7 @@ public sealed class Household
     public void Evict(long tick)
     {
         Dwelling = null;
+        TouchLocationVersion();
         RentArrearsMonths = 0;
         EvictedAtTick = tick;
     }
