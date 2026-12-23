@@ -240,17 +240,21 @@ public class Pregnancy323Tests
     [Trait("Speed", "Slow")]
     public void The_partner_cooks_for_her_when_she_is_hungry()
     {
-        static int Cooked(Action<JsonObject>? edit)
+        static int Cooked(ulong seed, Action<JsonObject>? edit)
         {
-            var run = Couple(body: false, 18, 275, root => { SandboxFixtures.WithoutHaulChoice(root); SandboxFixtures.WithoutFoodKinds505(root); SandboxFixtures.RegionalWeather(root); edit?.Invoke(root); }); // #341: e o tempo das regiões de 7,5 m; #505 (AD-365): a agenda em que o achado foi medido: com a comida por tipo a semana dela muda (tirando um campo por vez, só sem o bloco Spoilage.diet inteiro ele cozinha) e a fome com a casa sem refeição pronta não cai com ele em casa nestes 7 dias // #422: as duas pontas sem a busca do móvel (a ida dela à loja no dia 0 muda a refeição pronta da casa)
+            var run = Couple(body: false, 18, seed, root => { SandboxFixtures.WithoutHaulChoice(root); SandboxFixtures.WithoutFoodKinds505(root); SandboxFixtures.RegionalWeather(root); edit?.Invoke(root); }); // #341: e o tempo das regiões de 7,5 m; #505 (AD-365): a agenda em que o achado foi medido: com a comida por tipo a semana dela muda (tirando um campo por vez, só sem o bloco Spoilage.diet inteiro ele cozinha) e a fome com a casa sem refeição pronta não cai com ele em casa nestes 7 dias // #422: as duas pontas sem a busca do móvel (a ida dela à loja no dia 0 muda a refeição pronta da casa)
             Pregnant(run, 20, prenatalWeek: 20);
             var told = new List<CareerNotice>();
             For(run, 7 * 24, w => Symptoms320Tests.Collect(w, told));
             return told.Count(n => n.Npc == run.Rafael.Id.Value && n.Kind == "pregnancy-cooked");
         }
 
-        Assert.True(Cooked(null) >= 1, "Rafael não cozinhou para ela");
-        Assert.Equal(0, Cooked(Edit(p => p.Remove("partner"))));
+        // #614: a soma de quatro sementes, a 275 entre elas. Numa semente só o achado é raro (0 a 3 vezes na semana, na 275 era 1) e qualquer mudança de segundos na agenda o tirava; em 12 sementes a soma é a
+        // mesma antes e depois da #614 (18 e 18), e sem o dado é sempre 0
+        ulong[] seeds = [275, 4, 6, 7];
+        int cooked = seeds.Sum(s => Cooked(s, null));
+        Assert.True(cooked >= 3, $"Rafael cozinhou para ela {cooked} vezes em {seeds.Length} semanas");
+        Assert.Equal(0, seeds.Sum(s => Cooked(s, Edit(p => p.Remove("partner")))));
     }
 
     /// <summary>Determinismo (rules/simulation-determinism.md): a mesma semente com a gravidez dá o mesmo mundo; outra semente, outro.</summary>
