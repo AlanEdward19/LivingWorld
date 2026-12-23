@@ -5,6 +5,7 @@ extends Node3D
 ## NÃO conhece transporte: navegar nunca fala com o servidor. Só pede troca de escopo por sinal.
 
 signal scope_requested(kind: String, ref_id: String)
+signal beyond() ## #689: afastar além do mapa inteiro (a porta do cosmos)
 signal mode_changed(mode: String) ## AD-197j: o app mostra a mira no centro e solta o cursor ao voltar à isométrica
 signal see_through(ids: Dictionary) ## AD-197p: prédios entre a câmera da 3ª pessoa e o corpo (o app os deixa translúcidos)
 signal opened(ids: Dictionary) ## AD-197s: prédios em que o corpo está (o telhado some de vez; a câmera olha de cima)
@@ -16,8 +17,6 @@ const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: sensibilidade,
 
 const ISO_PITCH := deg_to_rad(-35.264)
 const ISO := "iso"
-const ISO_REACH := 80.0 ## a que distância do alvo fica a câmera isométrica (na ortogonal não muda o tamanho de nada)
-const FAR := 400.0
 const HILL_TREE_M := 15.0 ## #308: a mata em cima do morro mais alto
 const THIRD := "third"
 const FIRST := "first"
@@ -192,19 +191,10 @@ func _init() -> void:
 	add_child(_pivot)
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.far = FAR
-	camera.position = Vector3(0, 0, ISO_REACH)
+	camera.far = 400.0
+	camera.position = Vector3(0, 0, 80)
 	_pivot.add_child(camera)
 	_apply()
-
-
-## #308: a distância da câmera isométrica ao alvo: a de sempre no mundo plano; com relevo, recua até a borda de baixo da tela passar por cima
-## do morro mais alto (antes a serra da frente era cortada e se via o fundo por dentro dela). Só desloca no eixo do olhar: a imagem não muda.
-func iso_reach() -> float:
-	if not Grid.hilly():
-		return ISO_REACH
-	var over := Grid.hill_top + Grid.units(HILL_TREE_M) - target.y + zoom_size * 0.5 * cos(iso_pitch)
-	return maxf(ISO_REACH, over / sin(-iso_pitch))
 
 
 func _apply() -> void:
@@ -230,10 +220,7 @@ func _apply() -> void:
 		position = target
 		rotation = Vector3(0, yaw, 0)
 		_pivot.rotation = Vector3(iso_pitch, 0, 0)
-		camera.size = zoom_size
-		if Grid.hilly() or camera.far != FAR: # #308: o morro da frente não é cortado pela câmera
-			camera.position = Vector3(0, 0, iso_reach())
-			camera.far = maxf(FAR, camera.position.z + zoom_size * 0.5 / tan(-iso_pitch) + ISO_REACH) if Grid.hilly() else FAR
+		frame_iso(zoom_size)
 		return
 	position = view_target
 	rotation = Vector3(0, view_yaw + (_swing if mode == THIRD else 0.0), 0)
@@ -490,7 +477,7 @@ func set_mode(value: String) -> void:
 			opened.emit({})
 		set_cursor_captured(false)
 		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-		camera.position = Vector3(0, 0, iso_reach())
+		camera.position = Vector3(0, 0, 80)
 		camera.rotation = Vector3.ZERO
 		camera.near = 0.05
 		_pivot.position = Vector3.ZERO
@@ -581,6 +568,30 @@ func orbit(delta_yaw: float) -> void:
 	_apply()
 
 
+const ISO_BACK := 80.0 ## distância da câmera isométrica ao foco (unidades)
+const ISO_FAR := 400.0
+
+
+## #689: a vista de cima mostra `size` unidades de altura. Inclinada, o chão do pé da tela fica mais perto da câmera que o foco: com um mapa
+## grande ele passava para trás dela e sumia num corte reto. Ela recua o que for preciso (na ortogonal isso não muda o enquadramento).
+func frame_iso(size: float) -> void:
+	camera.size = size
+	camera.position.z = maxf(iso_back(size, iso_pitch), over_hills(size))
+	camera.far = maxf(ISO_FAR, camera.position.z * 2.0 + ISO_BACK)
+
+
+## #308: com relevo, o recuo que leva a borda de baixo da tela por cima do morro mais alto e da mata dele (antes a serra da frente era cortada e
+## se via o fundo por dentro dela). 0 no mundo plano.
+func over_hills(size: float) -> float:
+	if not Grid.hilly():
+		return 0.0
+	return (Grid.hill_top + Grid.units(HILL_TREE_M) - target.y + size * 0.5 * cos(iso_pitch)) / maxf(sin(-iso_pitch), 0.2)
+
+
+static func iso_back(size: float, pitch: float = ISO_PITCH) -> float:
+	return maxf(ISO_BACK, size * 0.5 / maxf(tan(-pitch), 0.2) + 30.0)
+
+
 ## Alcance do zoom acompanha o tamanho do mapa: tudo visível no máximo; a bolha começa em 60% dele.
 func fit_to_map(map_cells: int) -> void:
 	max_size = maxf(48.0, map_cells * 1.4)
@@ -595,6 +606,8 @@ func zoom_by(factor: float) -> void:
 
 ## Roda do mouse: soma ao alvo e o `_process` aproxima o zoom devagar (zoom contínuo, sem saltos).
 func zoom_smooth(factor: float) -> void:
+	if factor > 1.0 and scope_kind == "World" and zoom_size >= max_size * 0.995:
+		beyond.emit()
 	_zoom_goal = clampf(_zoom_goal * factor, min_size, max_size)
 
 

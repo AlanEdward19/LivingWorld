@@ -7,6 +7,7 @@
 | Ação | Tecla / mouse |
 | --- | --- |
 | Mover / girar / zoom | botão direito arrasta · Shift+arrasta · roda · WASD/setas · Q/E |
+| Subir ao espaço (#689) | afastar a roda além do fim do mapa, ou **Espaço ▲** · Esc volta para casa ([cosmos.md](cosmos.md)) |
 | Entrar na cidade | zoom até a escala de cidade, ou duplo clique na cidade · sair: afastar ou ◀ Mapa do mundo (antes: Esc, que agora abre a pausa) |
 | Prédio | clique abre a ficha (tipo, andares, preço, quem está dentro) · duplo clique ou botão Entrar entra (andares: PgUp/PgDn) · Esc sai |
 | Pessoas | L abre a lista (segue a cidade em foco) · clique num NPC, também dentro do interior |
@@ -34,4 +35,5 @@
 | Relógio | pausa, passo, +1 ano e velocidades 1× a 200× na barra (só admin); o céu segue a hora do mundo |
 | Poderes (#692) | só com poder no corpo: **X** + 1–8 usa · **H** segura para carregar · **N** segura e abre a roda de formas · voando, **Espaço** segurado sobe e **Y** desce (soltar fica na altura); sem poder, X, H e N seguem as do espectador ([poderes](poderes.md)) |
 | Viajar no tempo (#695) | **F6**, "Tempo ⟲" na barra ou "Viajar no tempo" na pausa, em mundo criado com "Linhas do tempo" · na régua: clique ou arraste, roda = zoom, ←/→ um dia gravado, PgUp/PgDn um fato, Home/End · Enter pede a volta, Esc fecha · ver [multiverso](multiverso.md) |
+| Tela na luta (#929) | golpe dado ou recebido, guarda, poder em uso ou forma que acaba: ficam só saúde, necessidade na linha vermelha, poderes, mira, relógio e avisos; 10 s depois do último, volta tudo · **F2** mostra tudo até a luta acabar · Opções > Geral desliga (`Scenes/fight_focus.gd`) |
 | Teclas trocadas (#574) | Opções > Controles troca as teclas do jogador (andar, correr, pular, E, mochila, metas, carreira, comprar, paredes, golpe, bloquear, câmera, ombro, cursor, G, U, T): tecla de outra ação troca as duas e diz isso; Esc, F1, F10, Tab, setas, números e zoom são reservados; "Restaurar teclas padrão" volta tudo. A faixa de teclas, a dica do E e a ajuda F1 dizem as teclas de agora (`Scenes/play_prefs.gd`) |

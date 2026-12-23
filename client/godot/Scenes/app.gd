@@ -44,6 +44,7 @@ const MenuSteps := preload("res://Scenes/menu/menu_steps.gd")
 const CityReading := preload("res://Scenes/city_reading.gd")
 const RoadSync := preload("res://Scenes/road_sync.gd")
 const RoadBook := preload("res://Store/road_book.gd")
+const CosmosGate := preload("res://Scenes/cosmos/cosmos_gate.gd")
 
 var transport
 var api ## WorldReader: a camada única de leitura (todo painel recebe este objeto)
@@ -89,6 +90,7 @@ var economy
 var technology
 var timeline ## linha do tempo dos acontecimentos (EventTimeline)
 var reading ## CityReading (AD-177): pilha sob o cursor (Tab), raio-x (X) e planta (P)
+var cosmos ## #689: CosmosGate, a porta do mapa para o planeta, o sistema, a galáxia e o multiverso
 var road_sync ## RoadSync: relê a camada `Roads` sem recarregar a cena
 var period_id := "" ## período de origem do mundo em andamento (GET /world/info); vazio se desconhecido
 var admin_enabled := OS.get_environment("LW_ADMIN_TOKEN") != "" ## sem token o console nem aparece e o tempo fica travado
@@ -244,6 +246,9 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	world_view.registry = registry
 	reading = CityReading.new(self)
 	reading.build(_ui)
+	if cosmos != null:
+		cosmos.shutdown()
+	cosmos = CosmosGate.new(self) # #689: nada nasce aqui; a visão só existe quando a câmera passa do mapa
 	size_windows()
 	observer = ScopeObserver.new()
 	observer.api = api
@@ -628,6 +633,8 @@ static func weather_min_width(label: Label, weather: Dictionary) -> float:
 
 func _exit_tree() -> void:
 	NpcActor.frozen = false # o estado pausado é do servidor, não deve vazar para o próximo mundo
+	if cosmos != null:
+		cosmos.shutdown()
 
 
 ## #243: as árvores cortadas vêm do motor (`GET /world/trees`) a cada TREES_EVERY s (e logo que uma unidade de madeira sai); só reaplica
@@ -1007,7 +1014,7 @@ func hover_held(mouse: Vector2) -> bool:
 
 
 func _update_hover(delta: float) -> void:
-	if player_mode: # AD-197p: a mira diz o que o E alcançaria; a dica grande do espectador não aparece
+	if player_mode or (cosmos != null and cosmos.active()): # AD-197p: a mira diz o que o E alcançaria; a dica grande do espectador não aparece
 		tooltip.visible = false
 		return
 	if underground != null and underground.is_open(): # #308: o painel do corte diz o que está sob o mouse
