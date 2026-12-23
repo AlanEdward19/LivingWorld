@@ -60,6 +60,17 @@ public sealed class EconomyTally(WorldState world)
             forgeAlive, forgeWorkers, sold));
     }
 
+    /// <summary>#168: linha <c>moeda seed=...</c>, chave=valor, uma posição por década: a parte (%) da moeda em cada lugar, o Gini dos
+    /// adultos e o total, para parear braços por seed e registrar a faixa em <c>tests/baselines/</c>.</summary>
+    public string Line(ulong seed)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        long Total(Sample x) => x.Wallets + x.Farm + x.Forge + x.Other + x.Cities;
+        string Row(Func<Sample, double> f, string format) => string.Join('/', Samples.Select(x => f(x).ToString(format, inv)));
+        string Share(Func<Sample, long> part) => Row(x => Total(x) <= 0 ? 0 : 100.0 * part(x) / Total(x), "F1");
+        return string.Create(inv, $"moeda seed={seed} anos={Row(x => x.Year, "F0")} carteiras={Share(x => x.Wallets)} fazenda={Share(x => x.Farm)} ferraria={Share(x => x.Forge)} outras={Share(x => x.Other)} cidade={Share(x => x.Cities)} gini={Row(x => x.GiniAdults, "F3")} gini_casas={Row(x => x.GiniHouseholds, "F3")} viva={Row(x => x.ForgeAlive ? 1 : 0, "F0")} pop={Row(x => x.Alive, "F0")} total={Row(x => Total(x), "F0")}");
+    }
+
     /// <summary>Média entre seeds, por década: parte da moeda em cada lugar, Gini, ferraria viva (contagem de seeds).</summary>
     public static string Summarize(IReadOnlyList<EconomyTally> runs)
     {

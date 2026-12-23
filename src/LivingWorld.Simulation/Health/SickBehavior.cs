@@ -35,7 +35,8 @@ public static class SickBehavior
             if (!hungry && !thirsty) return ActionType.Sleep;
             return HasAtHome(world, npc, hungry, thirsty) ? ActionType.Eat : ActionType.Buy; // sem nada em casa, vai buscar
         }
-        if (action == ActionType.Work && world.IsCaregiver(npc.Id) && IsCareDay(world, npc.Id, now))
+        if (action == ActionType.Work && world.IsCaregiver(npc.Id) && IsCareDay(world, npc.Id, now)
+            && !LivingWorld.Simulation.Economy.Labor.Daily.DayWork.HelpAtHome(world, npc)) // #172: com alguém pago em casa, o ganha-pão vai trabalhar
             return ActionType.Idle;
         return action;
     }

@@ -1,0 +1,280 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Health;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities.Streets;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Labor;
+using LivingWorld.Simulation.Economy.Labor.Daily;
+using LivingWorld.Simulation.Economy.Supply;
+using LivingWorld.Simulation.Health;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared;
+
+namespace LivingWorld.Tests.Unit.Economy;
+
+/// <summary>#172: quem perde o emprego vende o dia, procura fora e sente o tempo parado. Pares da mesma seed, com e sem a regra.</summary>
+public sealed class DayLabourTests
+{
+    private const int Day = 24, Month = 30 * Day, Year = 12 * Month;
+    private const int Seeds = 20, Needed = 18, Dismissed = 10;
+
+    private sealed class Sink : IWorldEventSink
+    {
+        public List<WorldEvent> Events { get; } = [];
+        public void Record(WorldEvent evt) => Events.Add(evt);
+    }
+
+    private static (WorldState World, WorldClock Clock, Sink Sink) Create(DayLabourRules? rules, ulong seed = 5, int people = 40)
+    {
+        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: ScenarioRunner.DefaultEconomyRules with { DayLabour = rules });
+        var sink = new Sink();
+        return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
+    }
+
+    private static long Coin(WorldState world) => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount)
+        + world.Cities.Sum(c => c.Treasury.Amount) + (world.Ground?.Builds.Sum(b => b.Escrow) ?? 0);
+
+    /// <summary>A vila cheia: <paramref name="count"/> empregados perdem o lugar e cada oficina fica com as vagas que já ocupa. Devolve o
+    /// mundo com as vagas cortadas (pelo snapshot) e quem saiu.</summary>
+    private static (WorldState World, List<NpcId> Gone) DismissFromAFullVillage(WorldState world, int count)
+    {
+        var gone = new List<NpcId>();
+        foreach (var npc in world.Npcs.Where(n => n.IsAlive && n.Employer is not null && !world.Workplaces.Any(w => w.Owner == n.Id)
+            && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Adult).OrderBy(n => n.Id.Value).Take(count).ToList())
+        {
+            world.FindWorkplace(npc.Employer!.Value)!.Fire(npc.Id);
+            npc.Fire();
+            gone.Add(npc.Id);
+        }
+        var node = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        foreach (var shop in node["Workplaces"]!.AsArray()) shop!["MaxVacancies"] = Math.Max(1, shop["Employees"]!.AsArray().Count);
+        return (WorldSnapshot.Deserialize(node.ToJsonString()), gone);
+    }
+
+    /// <summary>Trabalha de verdade: emprego, obra ou trato por dia (sem nada disso a ação "trabalhar" é ficar parado).</summary>
+    private static bool Working(WorldState world, Npc npc) => npc.Employer is not null || SiteWork.WorkOf(world, npc) is not null || DayWork.JobOf(world, npc) is not null;
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void In_a_full_village_the_dismissed_work_again_within_a_year_and_without_the_rule_they_do_not()
+    {
+        var arms = ParallelSeeds.Map(1, Seeds, seed =>
+        {
+            (int Back, int Days, int Jobs, bool Coin) Run(DayLabourRules? rules)
+            {
+                var (world, clock, sink) = Create(rules, seed);
+                clock.Run(world, 6 * Month);
+                long coin = Coin(world);
+                bool same = true;
+                (world, var gone) = DismissFromAFullVillage(world, Dismissed);
+                var hours = gone.ToDictionary(n => n, _ => 0);
+                for (int h = 0; h < Year; h++)
+                {
+                    clock.Run(world, 1);
+                    foreach (var id in gone)
+                        if (world.FindNpc(id) is { IsAlive: true, CurrentAction: ActionType.Work } npc && Working(world, npc)) hours[id]++;
+                    if (h % Day == 0) same &= Coin(world) == coin;
+                }
+                return (hours.Count(p => p.Value >= 8), hours.Values.Sum() / 8, sink.Events.Count(e => e.Kind == WorldEventKind.DayJobTaken), same);
+            }
+            return (On: Run(DayLabourRules.Default), Off: Run(null));
+        });
+        string text = string.Join(" ", arms.Select(a => $"{a.On.Back}/{a.Off.Back}({a.On.Days}/{a.Off.Days})"));
+        Assert.All(arms, a => Assert.True(a.On.Coin && a.Off.Coin, "moeda"));
+        Assert.True(arms.Count(a => a.On.Back > a.Off.Back) >= Needed, text);
+        Assert.True(arms.Count(a => a.On.Days > a.Off.Days) >= Needed, text);
+        Assert.All(arms, a => Assert.Equal(0, a.Off.Jobs));
+    }
+
+    // ---------------------------------------------------------------- peças
+
+    private static TickContext Ctx(WorldState world, Sink sink) => new(world, world.Rng, world.Scheduler, sink);
+    private static DayLabourSystem System() => new(ScenarioRunner.DefaultSkillsRules);
+    private static Npc Alive(WorldState world, NpcId id) => world.FindNpc(id)!;
+
+    /// <summary>Um mundo cheio com <paramref name="count"/> sem trabalho e uma casa rica, em que todo crescido trabalha, que os chama.</summary>
+    private static (WorldState World, Household Rich, List<Npc> Free) RichHouse(int count = 6, ulong seed = 5)
+    {
+        var (world, clock, _) = Create(DayLabourRules.Default, seed);
+        clock.Run(world, 5 * Day);
+        (world, var gone) = DismissFromAFullVillage(world, count);
+        var free = gone.Select(id => Alive(world, id)).ToList();
+        var rich = world.Households.First(h => !h.IsEmpty && !h.IsHomeless && h.Members.All(m => Alive(world, m).Employer is not null)
+            && WaterFetch.SourceFor(world, h.Location) is { } source && source.Cell != h.Location);
+        // a folga vem de quem já tem: a moeda muda de mão, não nasce
+        var from = world.Workplaces.OrderByDescending(w => w.Treasury.Amount).First();
+        Assert.True(from.TryDebitTreasury(new Money(20_000)).IsSuccess);
+        Alive(world, rich.Members[0]).CreditWallet(new Money(20_000));
+        // o pote no fim: há água por buscar
+        var water = new ResourceType(world.EconomyRules.WaterResourceId);
+        rich.Withdraw(water, rich.Stock.GetValueOrDefault(water) - rich.Members.Count);
+        return (world, rich, free);
+    }
+
+    private static void RunUntil(WorldState world, Sink sink, Func<bool> done, int days)
+    {
+        var clock = ScenarioRunner.Create(5, initialPopulation: 2).Clock;
+        var run = new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink);
+        for (int h = 0; h < days * Day && !done(); h++) run.Run(world, 1);
+    }
+
+    [Fact]
+    public void A_house_with_nobody_free_calls_help_who_walks_to_the_well_and_is_paid_from_the_house()
+    {
+        var (world, rich, _) = RichHouse();
+        long coin = Coin(world);
+        var sink = new Sink();
+        var water = new ResourceType(world.EconomyRules.WaterResourceId);
+        DayJob? job = null;
+        bool delivered = false;
+        long before = 0;
+        RunUntil(world, sink, () =>
+        {
+            job ??= world.DayLabour?.Jobs.FirstOrDefault(j => j.Kind == DayJobKind.Service && j.Payer == rich.Id.Value);
+            bool walking = job is not null && world.Invention?.WaterTrips?.Any(t => t.NpcId == job.Npc && t.HouseholdId == rich.Id.Value && t.Returning) == true;
+            if (!walking && before > 0) delivered |= rich.Stock.GetValueOrDefault(water) >= before;
+            before = walking ? rich.Stock.GetValueOrDefault(water) + 1 : 0;
+            return delivered && job!.Paid > 0;
+        }, days: 21);
+        Assert.NotNull(job);
+        Assert.True(delivered, "a água não chegou à casa");
+        Assert.True(job!.Paid > 0 && job.Hours > 0);
+        Assert.Equal(coin, Coin(world));
+    }
+
+    [Fact]
+    public void With_help_at_home_the_breadwinner_who_cares_for_the_sick_goes_to_work()
+    {
+        var (world, rich, free) = RichHouse();
+        var patient = Alive(world, rich.Members[^1]);
+        var carer = Alive(world, rich.Members[0]);
+        long now = world.CurrentDate.TotalHours;
+        world.AddInfection(new Infection(patient.Id, 1, now + 100 * Day) { Symptomatic = true, Bedridden = true, Caregiver = carer.Id });
+        long careDay = Enumerable.Range(0, 60).Select(d => now + d * Day).First(t => SickBehavior.IsCareDay(world, carer.Id, t));
+        Assert.Equal(ActionType.Idle, SickBehavior.Constrain(world, carer, ActionType.Work, careDay));
+        world.DayLabourBook.Add(new DayJob { Npc = free[0].Id.Value, Kind = DayJobKind.Service, Payer = rich.Id.Value, UntilTick = now + 7 * Day });
+        Assert.Equal(ActionType.Work, SickBehavior.Constrain(world, carer, ActionType.Work, careDay));
+    }
+
+    [Fact]
+    public void The_house_calls_the_one_it_knows_first()
+    {
+        var (world, rich, free) = RichHouse();
+        var friend = free[^1];
+        var bond = world.GetOrCreateRelationship(new RelationshipKey(rich.Members[0], friend.Id), world.CurrentDate.TotalHours);
+        for (int i = 0; i < 20; i++) bond.ApplyEvent(RelationshipEventType.Help, world.FamilyRules);
+        foreach (var npc in free.SkipLast(1)) Assert.True(Acquaintance.OfHouse(world, rich, npc) < Acquaintance.OfHouse(world, rich, friend));
+        var sink = new Sink();
+        for (int d = 0; d < 7 && world.DayLabour?.Jobs.Any(j => j.Payer == rich.Id.Value) != true; d++)
+        {
+            System().Tick(world, Ctx(world, sink));
+            new WorldClock([]).Run(world, Day);
+        }
+        Assert.Equal(friend.Id.Value, world.DayLabour!.Jobs.First(j => j.Payer == rich.Id.Value).Npc);
+    }
+
+    [Fact]
+    public void A_ripe_field_with_few_hands_calls_reapers_by_the_day_until_the_reaping_ends()
+    {
+        var (world, _, free) = RichHouse();
+        var farm = world.Workplaces.First(w => w.LocationType.Id == 1);
+        var field = world.FindCropAt(farm.Location)!;
+        field.Ripen(world.CurrentDate.TotalHours, 1_000_000);
+        var sink = new Sink();
+        System().Tick(world, Ctx(world, sink));
+        var reapers = world.DayLabour!.Jobs.Where(j => j.Kind == DayJobKind.Harvest).ToList();
+        Assert.NotEmpty(reapers);
+        var one = Alive(world, new NpcId(reapers[0].Npc));
+        Assert.Equal(farm.Location, DayWork.PlaceOf(world, reapers[0]));
+        one.MoveTo(farm.Location, world.CurrentDate.TotalHours);
+        one.SetCurrentAction(ActionType.Work, world.CurrentDate.TotalHours);
+        Assert.Contains(one, DayWork.WithReapers(world, farm, []));
+        long farmCoin = farm.Treasury.Amount, wallet = one.Wallet.Amount;
+        DayWork.PayHours(world, Ctx(world, sink), one, reapers[0], 8);
+        Assert.Equal(DayWork.DayPay(world), one.Wallet.Amount - wallet);
+        Assert.Equal(DayWork.DayPay(world), farmCoin - farm.Treasury.Amount);
+        field.LayFallow();
+        System().Tick(world, Ctx(world, sink));
+        Assert.DoesNotContain(world.DayLabour?.Jobs ?? [], j => j.Kind == DayJobKind.Harvest);
+        Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.DayJobEnded && e.Payload.Contains("fim-da-ceifa", StringComparison.Ordinal));
+        Assert.Equal(6, free.Count);
+    }
+
+    [Fact]
+    public void Idle_for_months_weighs_on_the_mind_and_sends_the_household_to_a_vacancy_in_another_city()
+    {
+        var rules = DayLabourRules.Default with { HouseComfort = 1_000 }; // ninguém chama por dia: só o tempo parado
+        var (world, clock, sink) = Create(rules);
+        clock.Run(world, 5 * Day);
+        (world, var gone) = DismissFromAFullVillage(world, 6);
+        var node = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        node["CityRules"]!["Enabled"] = true; // um mundo de mais de uma cidade
+        world = WorldSnapshot.Deserialize(node.ToJsonString());
+        var home = world.Cities.First();
+        var away = new City(world.NextCityId(), new CellCoord(home.Location.X + 3, home.Location.Y), 0, null, AggregatePopulationPool.Empty);
+        world.AddCity(away);
+        var here = world.Workplaces.First(w => w.LocationType.Id == 1);
+        var shop = new Workplace(new WorkplaceId(900), here.LocationType, away.Location, 20, [], new Dictionary<ResourceType, long>(), Money.Zero, here.Prices, away.Id);
+        Assert.True(here.TryDebitTreasury(new Money(100_000)).IsSuccess);
+        shop.CreditTreasury(new Money(100_000));
+        world.AddWorkplace(shop);
+        var system = System();
+        var free = gone.Select(id => Alive(world, id)).ToList();
+        int remembered = free.Sum(n => n.Psyche?.Memories.Count(m => m.Kind == LivingWorld.Domain.Cognition.LifeEventKind.Fired) ?? 0);
+        for (int d = 0; d < 100; d++)
+        {
+            system.Tick(world, Ctx(world, sink));
+            new WorldClock([]).Run(world, Day);
+        }
+        var moved = sink.Events.Where(e => e.Kind == WorldEventKind.MovedForWork).ToList();
+        Assert.NotEmpty(moved);
+        Assert.All(moved, e => Assert.Equal(away.Id.Value.ToString(), e.Payload.Split('|')[1]));
+        var first = Alive(world, new NpcId(long.Parse(moved[0].Payload.Split('|')[0], global::System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Equal(away.Id, world.FindHousehold(first.Household!.Value)!.PendingRelocationCity);
+        Assert.True(free.Sum(n => n.Psyche?.Memories.Count(m => m.Kind == LivingWorld.Domain.Cognition.LifeEventKind.Fired && m.Tick >= world.CurrentDate.TotalHours - 40 * Day) ?? 0) > 0
+            || free.Sum(n => n.Psyche?.Memories.Count(m => m.Kind == LivingWorld.Domain.Cognition.LifeEventKind.Fired) ?? 0) > remembered);
+    }
+
+    [Fact]
+    public void A_saved_world_with_day_jobs_goes_on_the_same()
+    {
+        var (world, _, _) = RichHouse();
+        var sink = new Sink();
+        RunUntil(world, sink, () => world.DayLabour?.Jobs.Count > 0, 14);
+        Assert.NotEmpty(world.DayLabour!.Jobs);
+        var copy = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(copy));
+        RunUntil(world, sink, () => false, 5);
+        RunUntil(copy, new Sink(), () => false, 5);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(copy));
+    }
+
+    [Fact]
+    public void Without_the_rule_nothing_new_is_written()
+    {
+        var (world, clock, _) = Create(null);
+        clock.Run(world, Month);
+        Assert.Null(world.DayLabour);
+        var node = JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
+        Assert.False(node.ContainsKey("DayLabour"));
+        Assert.False(node["EconomyRules"]!.AsObject().ContainsKey("DayLabour"));
+    }
+
+    [Fact]
+    public void A_rule_out_of_its_domain_is_named()
+    {
+        Assert.Null(DayLabourRules.Default.Invalid());
+        Assert.Equal("ContractDays", (DayLabourRules.Default with { ContractDays = 0 }).Invalid());
+        Assert.Equal("PayShare", (DayLabourRules.Default with { PayShare = 0 }).Invalid());
+        Assert.Equal("AcquaintedEase", (DayLabourRules.Default with { AcquaintedEase = 2 }).Invalid());
+    }
+}

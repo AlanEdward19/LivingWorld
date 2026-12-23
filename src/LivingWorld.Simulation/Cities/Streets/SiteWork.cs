@@ -152,6 +152,7 @@ public static class SiteWork
     {
         CellCoord? cell = WorkOf(world, npc) is { } site ? HaulTarget(site, npc) ?? SiteOf(world, site)
             : HelpingNow(world, npc) && HelpOf(world, npc) is { } build ? HaulTarget(build, npc) ?? new CellCoord(build.X, build.Y) : null;
+        if (cell is null) return LivingWorld.Simulation.Economy.Labor.Daily.DayWork.DestinationOf(world, npc); // #172: a fazenda ou a casa que o chamou por dia
         return cell is { } c && LivingWorld.Simulation.Climate.WeatherNow.OutdoorWorkable(world, c) ? c : null;
     }
 
@@ -251,6 +252,9 @@ public static class SiteWork
     internal static double OfferFor(WorldState world, Npc npc)
     {
         if (npc.Employer is not null || !world.StreetsOn) return 0;
+        if (LivingWorld.Simulation.Economy.Labor.Daily.DayWork.JobOf(world, npc) is { } day) // #172
+            return LivingWorld.Simulation.Economy.Labor.Daily.DayWork.PlaceOf(world, day) is { } place
+                ? LivingWorld.Simulation.Economy.Labor.Daily.DayWork.OfferValue(world, npc, place) : 0;
         var ground = world.Ground!;
         if (ground.Works.Count == 0 && ground.Builds.Count == 0 && !(world.StreetRules.BuildNeedsCrew && world.CityRules.Enabled)) return 0;
         if (WorkOf(world, npc) is { } mine) return OfferValue(world, npc, mine);
@@ -440,6 +444,7 @@ public static class SiteWork
     {
         if (WorkOf(world, npc) is not { } site)
         {
+            if (LivingWorld.Simulation.Economy.Labor.Daily.DayWork.Clock(world, ctx, npc, startedAt, now)) return; // #172
             // AD-195: o ajudante na fonte da viagem de material (despensa, mata) também está na obra: a hora conta como andamento
             if (HelpOf(world, npc) is { } help && (npc.CurrentLocation == new CellCoord(help.X, help.Y) || WorkHaul.AtSource(help, npc))
                 && LivingWorld.Simulation.Climate.WeatherNow.OutdoorWorkable(world, npc.CurrentLocation)) // AD-180: dia perdido

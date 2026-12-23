@@ -418,4 +418,13 @@ public enum WorldEventKind
     /// <summary>#63 (AD-366): alguém que dava falta de quem voltou soube que ele está vivo — viu com os próprios olhos ou ouviu de quem
     /// sabia (crença, não verdade) — payload: <c>quemSoubeId|quemVoltouId|como (viu, ouviu)|deQuemOuviuId (-1 se viu)|diasSumido</c>.</summary>
     LearnedAlive,
+
+    /// <summary>#172: alguém sem emprego foi chamado por dia — payload: <c>npcId|tipo (ceifa, casa)|oficinaId ou casaId|jornal</c>.</summary>
+    DayJobTaken,
+
+    /// <summary>#172: o trato por dia acabou — payload: <c>npcId|tipo|oficinaId ou casaId|motivo|horas|pago</c>.</summary>
+    DayJobEnded,
+
+    /// <summary>#172: parado há muito, alguém achou vaga em outra cidade e partiu com a casa — payload: <c>npcId|cidadeId|oficinaId|moradores</c>.</summary>
+    MovedForWork,
 }

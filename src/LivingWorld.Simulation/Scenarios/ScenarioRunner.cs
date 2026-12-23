@@ -270,6 +270,7 @@ public static partial class ScenarioRunner
         PresenceNeedsWork = true, // AD-144: o lucro acima de 12 folhas sai todo mês; AD-149: só lavra quem trabalha (E1)
         Venture = VentureRules.Default with { LocationTypeIds = [2], EquipmentResourceId = 4, EquipmentUnits = 40 }, // AD-152: o ferreiro abre a forja dele
         Credit = CreditRules.Default, // AD-155: empréstimo em moeda que existe, capital de giro e falência
+        DayLabour = DayLabourRules.Default, // #172: trabalho por dia e volta ao trabalho
     };
 
     /// <summary>Invenção dos cenários (código e JSON), num lugar só. AD-157b: a carga pessoal (`PantryNeedsPresence`) ligada, com a

@@ -75,12 +75,15 @@ public sealed class EmploymentSystem : ISimulationSystem
             if (world.LifeStageRules.LifeStageOf(age) != LifeStage.Adult || !world.PopulationRules.IsTradeAge(age)) continue; // #532 (AD-375)
             seekers.Add(npc);
         }
-        if (!world.FamilyRules.Names.ReputationHiringOrder || seekers.Count < 2 || (world.Honor is null && !world.CrimeOn)) return seekers;
+        double referral = world.EconomyRules.DayLabour?.ReferralWeight ?? 0; // #172: quem tem conhecido no ofício é indicado
+        bool names = world.FamilyRules.Names.ReputationHiringOrder && (world.Honor is not null || world.CrimeOn);
+        if (seekers.Count < 2 || (!names && referral <= 0)) return seekers;
         long now = world.CurrentDate.TotalHours;
         var regard = new double[seekers.Count];
         bool any = false;
         for (int i = 0; i < seekers.Count; i++)
-            any |= (regard[i] = LivingWorld.Simulation.Population.Naming.Honor.RegardOf(world, seekers[i], now)) != 0;
+            any |= (regard[i] = (names ? LivingWorld.Simulation.Population.Naming.Honor.RegardOf(world, seekers[i], now) : 0)
+                + (referral > 0 ? referral * Daily.Acquaintance.InTrade(world, seekers[i]) : 0)) != 0;
         if (!any) return seekers;
         return Enumerable.Range(0, seekers.Count).OrderByDescending(i => regard[i]).Select(i => seekers[i]).ToList();
     }
