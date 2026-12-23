@@ -1,0 +1,41 @@
+# O calendário social, o turno que segue a luz e os costumes (#149)
+
+O ritmo de cada pessoa ([large-world-rhythm.md](large-world-rhythm.md)) já dava cronotipo, turno, folga do lugar e cama. Faltava o que é **de todos ao mesmo
+tempo**: o dia de descanso, a feira, a festa, e o casamento ou a morte que junta gente. E a jornada da roça era de 8 h o ano inteiro: no inverno trabalhava-se
+no escuro, no verão parava-se às 14 h. O Estatuto dos Artífices de 1563 manda trabalhar do amanhecer à noite no inverno e das 5 h às 19 h no verão.
+
+## O dado (`Rhythm.Calendar`, `Rhythm.Shifts[].Season`)
+Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte o de antes. O carregador recusa o que não vale, nomeando o campo.
+- **`Season`** `{DaylightShare, MinHours, MaxHours}`: a jornada do turno é essa parte do dia claro, entre os limites. Nos mundos do menu a roça usa 0,66, de 6 a
+  11 h; a ferraria trabalha à luz do fogo e fica nas 8 h.
+- **`Calendar.Days[]`** `{Id, Name, Weekdays | DaysOfMonth + Month?, CultureIds?, Works, FromHour, ToHour, Square, Market, Friend, Home}`: em que dias cai, para que
+  culturas (ausente: todas), se há turno, e quanto soma a cada destino do tempo livre entre `FromHour` e `ToHour`. A semana e o mês são os do `WorldCalendar`.
+- **`Calendar.Customs[]`** `{Kind, AfterDays, FromHour, Hours, Place, MinAffection, NeighborCells, MaxGuests}`: `Wedding`, `Funeral` ou `Christening`.
+- O menu tem o sétimo dia de descanso, a feira do dia 15, quatro festas no ano e os três costumes (`ScenarioRunner.DefaultSocialCalendar`). O preset já gravado
+  ganha o calendário numa versão nova; o turno só muda se ainda for o do código.
+
+## A conta
+- **Sem turno** (`Works: false`): o dia é de folga para todo ofício (`PersonalRhythm.Fill`), com o acordar mais tarde da folga.
+- **A rua chama**: num dia que soma peso a largo, feira ou conhecido, a janela de companhia abre em `FromHour`, também para o idoso; o largo entra na escolha até
+  três vezes mais longe que de costume; quem está em casa não fica só porque já está lá, nem porque a família está na sala.
+- **Costume** (`Customs.Call`): o casamento, a morte e o nascimento chamam os da casa e os parentes de primeiro grau, depois quem gosta deles
+  (`MinAffection`), depois os vizinhos (`NeighborCells`), até `MaxGuests`. Criança não é chamada (vai quem a leva). Cada um guarda `Npc.Invitation`; na hora
+  marcada a rotina é estar lá e conversar, e o turno espera. Quem já tem convite na mesma hora não é chamado de novo.
+- **O corpo vem antes**: a rotina é só o termo de hábito da decisão; fome, sede, sono e doença passam na frente, na festa como no turno.
+- **Mutirão** ([building-sites.md](building-sites.md)): com folga semanal no calendário, a casa se levanta nela, todos juntos. Sem calendário, o dia de cada um
+  sai do id, como antes. Na semeadura e na ceifa continua não havendo.
+- **A colheita segue a luz** (AD-180): o rendimento por hora já era escalado pela luz do dia, então a jornada nova não muda a conta da terra.
+
+## Histórico
+`CustomCalled` (`npcId|costume|chamados|tick|x|y`), com causa no casamento, na morte ou no nascimento. Significância baixa: o fato que fica é o que convocou.
+
+## Custo
+Nenhum despertar novo: os limites do dia entram nas bordas do plano que a pessoa já faz. A lista dos dias de hoje é calculada uma vez por dia; a busca de
+convidados corre só no fato que convoca.
+
+## O que o dono decide
+O calendário é do período. `CultureIds` já deixa um dia valer só para uma cultura, sem mudar formato. Religião como sistema fica fora: aqui há data e costume.
+
+## Testes
+`SocialCalendar149Tests` (desligado = igual, cada parte muda o hash, folga, cultura, datas, recusas, velório, gravação, mutirão) e `RoutineYearTests` (um ano, 20
+seeds: pico de partida, conscienciosos mais cedo, festa, verão e inverno, comida do ano em `tests/baselines/routine-year.json`, convidados que vão).

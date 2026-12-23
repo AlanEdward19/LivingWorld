@@ -25,6 +25,7 @@ public static class SignificanceCalculator
             [WorldEventKind.HouseDestroyed] = 0.6,
             [WorldEventKind.GridFailure] = 0.8,
             [WorldEventKind.WorldEnded] = 1.0,
+            [WorldEventKind.CustomCalled] = 0.1, // #149: o fato que fica é o que convocou
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,
             [WorldEventKind.PossessionConcluded] = 0.7,

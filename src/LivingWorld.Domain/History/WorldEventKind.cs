@@ -435,4 +435,8 @@ public enum WorldEventKind
 
     /// <summary>#688: o planeta do mundo, ou a estrela dele, acabou — payload: <c>eventoId|causa</c>.</summary>
     WorldEnded,
+
+    /// <summary>#149: um casamento, uma morte ou um nascimento chamou família e vizinhos — payload:
+    /// <c>npcId (quem recebe)|costume (Wedding, Funeral, Christening)|chamados|tick em que começa|x|y</c>. Vem do fato que o convocou.</summary>
+    CustomCalled,
 }

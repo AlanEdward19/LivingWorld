@@ -128,14 +128,15 @@ public static class SiteWork
     {
         long day = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
         int slot = world.Calendar.WeekdayOf(npc.Id.Value + day); // AD-293: a semana do calendário
+        bool? shared = LivingWorld.Simulation.Behavior.Needs.SocialDays.RestToday(world, npc); // #149: com a folga no calendário, o mutirão é nela, todos juntos
         var agri = world.AgricultureRules;
         if (agri.Enabled && npc.Employer is { } id && world.FindWorkplace(id) is { } place && world.FindCropAt(place.Location) is not null)
         {
             int month = world.CurrentDate.Month;
             bool peak = agri.IsSowingMonth(month) || (month >= agri.EarliestRipeningMonth && month <= agri.ExpectedHarvestMonth + 1);
-            return !peak && (slot == 0 || slot == 3);
+            return !peak && (shared ?? (slot == 0 || slot == 3));
         }
-        return slot == 0;
+        return shared ?? slot == 0;
     }
 
     /// <summary>A célula onde a turma trabalha: a primeira do trecho, ou o lote do prédio.</summary>

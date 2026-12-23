@@ -64,6 +64,7 @@ public static class CausalPolicy
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,
         WorldEventKind.HouseDestroyed, // #688: vem do impacto
+        WorldEventKind.CustomCalled, // #149: vem do casamento, da morte ou do nascimento
     ];
 
     private static readonly WorldEventKind[] Roots =

@@ -46,7 +46,8 @@ public static class MarriageSystem
         BeginUnion(world, spouseA);
         BeginUnion(world, spouseB);
 
-        ctx.LogEvent(WorldEventKind.Marriage, $"{spouseA.Id.Value}|{spouseB.Id.Value}", sourceSystem: "MarriageSystem");
+        long wedding = ctx.LogEvent(WorldEventKind.Marriage, $"{spouseA.Id.Value}|{spouseB.Id.Value}", sourceSystem: "MarriageSystem");
+        LivingWorld.Simulation.Behavior.Needs.Customs.Call(world, ctx, LivingWorld.Domain.Behavior.CustomKind.Wedding, spouseA, spouseB, household, wedding); // #149
     }
 
     /// <summary>A parte de quem sai de casa para casar: tudo, se mora sozinho; senão a parte dele (estoque ÷ moradores
