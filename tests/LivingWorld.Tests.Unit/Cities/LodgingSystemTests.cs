@@ -338,8 +338,9 @@ public class LodgingSystemTests
     public void A_homeless_household_is_treated_as_needing_to_migrate_and_a_housed_one_is_not()
     {
         var root = DefaultRoot();
-        // Só o emprego pesa e a cidade de origem não emprega ninguém no tick 0: a outra sempre pontua melhor, então
-        // o que decide se há mudança é só a necessidade (o despejo), nunca a pontuação.
+        // Só o emprego pesa, a cidade de origem não emprega ninguém no tick 0 e a outra tem vagas de sobra (num ofício que nenhuma das
+        // duas casas exerce, para a vaga não virar necessidade): a outra sempre pontua melhor, então o que decide se há mudança é só a
+        // necessidade (o despejo), nunca a pontuação. Vazia e sem vaga, ela não atrai ninguém (#141).
         root["MigrationEmploymentWeight"] = 10.0;
         root["MigrationFoodWeight"] = 0.0;
         root["MigrationSecurityWeight"] = 0.0;
@@ -366,7 +367,11 @@ public class LodgingSystemTests
         housed.Deposit(food, 100);
         Assert.True(bounds.Contains(evicted.Location));
         Assert.True(evicted.IsHomeless);
-        Assert.DoesNotContain(world.Workplaces, workplace => workplace.City == elsewhere.Id);
+        const int unknownTrade = 9_999;
+        Assert.DoesNotContain(unknownTrade, world.EconomyCatalog.LocationTypeByProfession.Values);
+        world.AddWorkplace(new Workplace(
+            new WorkplaceId(9_999), new LocationType(unknownTrade), elsewhere.Location, maxVacancies: 100, [],
+            new Dictionary<ResourceType, long>(), Money.Zero, new Dictionary<ResourceType, long>(), city: elsewhere.Id));
 
         new MigrationSystem().Tick(world, new TickContext(world, world.Rng, world.Scheduler));
 
