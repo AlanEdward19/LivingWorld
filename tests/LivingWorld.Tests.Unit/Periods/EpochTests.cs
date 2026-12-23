@@ -1,0 +1,124 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Api.Periods;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Periods;
+using LivingWorld.Simulation.Population.Lifecycle;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Tests.Shared.Cities;
+
+namespace LivingWorld.Tests.Unit.Periods;
+
+/// <summary>#183: a época é um arquivo de dado que declara tudo o que muda dela; o motor não conhece nenhuma pelo nome.</summary>
+public class EpochTests
+{
+    private static JsonObject Root(string id) => JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id)!)!.AsObject();
+
+    public static TheoryData<string> Ids() => [.. DefaultPeriodSeeder.DataPeriodIds.Where(id => Epochs.Declared(Root(id)))];
+
+    [Fact]
+    public void Catalog_brings_at_least_two_whole_epochs_and_every_embedded_period_loads()
+    {
+        Assert.True(Ids().Count >= 2);
+        Assert.All(DefaultPeriodSeeder.DataPeriodIds, id => Assert.True(PeriodDefinitionValidator.Validate(DefaultPeriodSeeder.DataPayloadFor(id)!).IsSuccess, id));
+    }
+
+    [Theory]
+    [MemberData(nameof(Ids))]
+    public void An_epoch_missing_any_mandatory_module_is_refused_by_name(string id)
+    {
+        foreach (var (module, decides) in Epochs.Modules)
+        {
+            var root = Root(id);
+            Assert.True(root.Remove(module), $"{id} não traz {module}");
+            var refused = PeriodDefinitionValidator.Validate(root.ToJsonString());
+            Assert.False(refused.IsSuccess, module);
+            Assert.Contains($"{module} ({decides})", refused.Error);
+            Assert.False(ScenarioLoaderV2.LoadWorld(root.ToJsonString()).IsSuccess, module);
+        }
+    }
+
+    [Fact]
+    public void A_period_that_does_not_call_itself_an_epoch_still_takes_the_defaults()
+    {
+        var root = Root(DefaultPeriodSeeder.DataPeriodIds.First(id => Epochs.Declared(Root(id))));
+        root.Remove(Epochs.Key);
+        foreach (var module in new[] { "Family", "Unions", "Crime", "Theft", "Disease", "Climate", "Invention" }) root.Remove(module);
+        Assert.True(ScenarioLoaderV2.LoadWorld(root.ToJsonString()).IsSuccess);
+    }
+
+    [Theory]
+    [MemberData(nameof(Ids))]
+    public void A_field_nobody_reads_is_refused_in_an_epoch(string id)
+    {
+        foreach (var module in new[] { "Family", "Unions", "Crime", "Invention", "CropYear", "Reproduction" })
+        {
+            var root = Root(id);
+            root[module]!["CampoErrado"] = 1;
+            var refused = PeriodDefinitionValidator.Validate(root.ToJsonString());
+            Assert.False(refused.IsSuccess, module);
+            Assert.Contains("CampoErrado", refused.Error);
+        }
+    }
+
+    /// <summary>O que a época já sabe nasce adotado e tem efeito: a mulher jovem adia o primeiro filho, e sem a técnica não.</summary>
+    [Fact]
+    public void Known_contraception_protects_the_young_from_the_first_day_and_only_where_it_is_known()
+    {
+        string id = DefaultPeriodSeeder.DataPeriodIds.First(i => Root(i)["Emergence"]?["Known"] is JsonArray { Count: > 0 });
+        double Protected(bool known)
+        {
+            var root = Root(id);
+            if (!known) root["Emergence"]!["Known"] = new JsonArray();
+            var world = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World;
+            var young = world.AliveNpcIndex.Alive.Where(n => n.Sex == Sex.Female && n.AgeYears(world.CurrentDate) is >= 15 and < 25).ToList();
+            Assert.NotEmpty(young);
+            return young.Average(n => NatalitySystem.ContraceptiveProtection(world, n));
+        }
+        Assert.True(Protected(known: true) > 0.7);
+        Assert.Equal(0, Protected(known: false));
+    }
+
+    [Theory]
+    [InlineData("""[{"Axes":[1,1,1]}]""", "Emergence.Known[0].Category")]
+    [InlineData("""[{"Category":"paving","Axes":[1]}]""", "Emergence.Known[0].Axes")]
+    [InlineData("""[{"Category":"paving","Axes":[1,1,999]}]""", "Emergence.Known[0].Axes[2]")]
+    [InlineData("3", "Emergence.Known")]
+    public void A_broken_known_technique_is_refused_with_its_place(string known, string at)
+    {
+        var root = Root(DefaultPeriodSeeder.DataPeriodIds.First(id => Epochs.Declared(Root(id))));
+        root["Emergence"]!["Known"] = JsonNode.Parse(known);
+        var refused = PeriodDefinitionValidator.Validate(root.ToJsonString());
+        Assert.False(refused.IsSuccess);
+        Assert.StartsWith(at, refused.Error);
+    }
+
+    /// <summary>Épica #687: o mundo gravado antes do adiamento não tem o campo, reabre com o mesmo hash e ninguém adia.</summary>
+    [Fact]
+    public void A_world_saved_before_the_postponement_reopens_with_the_same_hash()
+    {
+        var (world, _) = MenuWorlds.Load("vila-pequena", 1);
+        string saved = WorldSnapshot.Serialize(world);
+        Assert.DoesNotContain(nameof(ContraceptionRules.PostponeUntilAgeYears), saved);
+        var reopened = WorldSnapshot.Deserialize(saved);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+        Assert.Null(reopened.PopulationRules.Fertility.Contraception.PostponeUntilAgeYears);
+    }
+
+    [Theory]
+    [MemberData(nameof(Ids))]
+    public void Same_seed_same_epoch_and_the_saved_world_goes_on_the_same(string id)
+    {
+        string Hash(bool reopen)
+        {
+            var (world, clock) = ScenarioLoaderV2.LoadWorld(DefaultPeriodSeeder.DataPayloadFor(id)!).Value;
+            clock.Run(world, 24 * 20);
+            if (reopen) world = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+            clock.Run(world, 24 * 10);
+            return WorldSnapshot.CanonicalHash(world);
+        }
+        Assert.Equal(Hash(reopen: false), Hash(reopen: false));
+        Assert.Equal(Hash(reopen: false), Hash(reopen: true));
+    }
+}
