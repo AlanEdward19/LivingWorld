@@ -630,9 +630,9 @@ func world_create_job(status_url: String) -> Dictionary:
 	return await _fetch(status_url, "world-create-job")
 
 
-## Sem pacote escolhido o pedido é o de sempre.
+## Sem pacote escolhido o pedido é o de sempre. #812: num período que já pede pacotes vai a lista mesmo vazia: o jogador tirou todos.
 func _with_packs(body: Dictionary, pack_ids: Array[String]) -> Dictionary:
-	if not pack_ids.is_empty():
+	if not pack_ids.is_empty() or JsonRaw.member(String(body.scenarioJson), "Packs") != "":
 		body["packIds"] = pack_ids
 	return body
 
