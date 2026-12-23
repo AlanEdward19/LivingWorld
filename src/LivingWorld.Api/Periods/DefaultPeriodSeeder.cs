@@ -132,10 +132,10 @@ public static class DefaultPeriodSeeder
             // #209: o preset gravado sem o bloco do jogador ganha o que o possuidor não sabe (versão nova)
             bool allKnowing = !stored.ContainsKey("Players");
             if (allKnowing) stored["Players"] = PlayersOf();
-            // #688: o preset gravado sem o universo ganha o padrão (versão nova), só se for o do código sem uma vírgula mudada: o que alguém
-            // editou fica como está. Mundo já criado tem a cópia dele e também não muda.
-            bool skyless = !stored.ContainsKey(CosmosKey) && UneditedButForTheSky(stored, preset);
-            if (skyless) stored[CosmosKey] = new JsonObject();
+            // #688: o preset gravado sem o universo, ou com o primeiro que ele teve (vazio: tudo da semente), ganha o de hoje (versão nova), só se
+            // for o do código sem uma vírgula mudada: o que alguém editou fica como está. Mundo já criado tem a cópia dele e também não muda.
+            bool skyless = (!stored.ContainsKey(CosmosKey) || stored[CosmosKey] is JsonObject { Count: 0 }) && UneditedButForTheSky(stored, preset);
+            if (skyless) stored[CosmosKey] = CosmosOf();
             if (!allKnowing && !skyless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
@@ -149,6 +149,8 @@ public static class DefaultPeriodSeeder
     {
         var code = JsonNode.Parse(BuildPayload(preset))!.AsObject();
         code.Remove(CosmosKey);
+        stored = stored.DeepClone().AsObject();
+        stored.Remove(CosmosKey);
         // #469: até o AD-346 o próprio preset saía com regiões de 5 células; quem ainda as tem não editou nada (e continua com elas)
         if (stored["RegionSize"] is JsonValue region && region.TryGetValue<int>(out int cells) && cells == OldRegionCells) code["RegionSize"] = OldRegionCells;
         return JsonNode.DeepEquals(code, stored);
@@ -290,6 +292,14 @@ public static class DefaultPeriodSeeder
         return list;
     }
 
+    /// <summary>#688: o universo padrão, com a taxa real de cada evento do céu; o sistema de casa (cinturão de asteroides, gigante com anéis,
+    /// cinturão de gelo) e um buraco negro com disco a 39 anos-luz são dado (<c>scenarios/cosmos/menu.json</c>, embutido).</summary>
+    private static JsonNode CosmosOf()
+    {
+        using var stream = typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceStream("cosmos.menu.json")!;
+        return JsonNode.Parse(stream)![CosmosKey]!.DeepClone();
+    }
+
     private static string BuildPayload(Preset preset) => BuildPayloadNode(preset).ToJsonString();
 
     /// <summary>#209: quem possui não sabe o nome, a casa nem o ofício da pessoa; pesos e textos são os padrões da regra.</summary>
@@ -304,7 +314,7 @@ public static class DefaultPeriodSeeder
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
-            [CosmosKey] = new JsonObject(), // #688: o universo padrão, com a taxa real de cada evento do céu
+            [CosmosKey] = CosmosOf(),
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),
             ["Height"] = SideOf(preset),
