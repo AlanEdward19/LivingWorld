@@ -86,8 +86,7 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   Com o olho no corpo a casa não esmaece parede nem móvel perto dele (`InteriorStage.eye_in_body`): a parede encostada é opaca.
 - **Ferramenta** (#673, AD-424; `render/swing_room.gd`, `tests/test_swing_room.gd`): quem trabalha junto de cerca, parede, poste ou enfeite de fachada vira
   para onde o golpe inteiro cabe, senão dá um passo na célula do motor, senão golpeia curto; vira antes de levantar a ferramenta. O
-  alcance é medido da peça desenhada; a conta é na chegada e na troca de ação, não por quadro.
-- **Com o rumo dado** (#678, `test_tool_room.gd`; 1ª pessoa, bigorna, balcão): golpe inteiro, curto ou ferramenta de lado, pelo que cabe; no canto, um passo de lado.
+  alcance é medido da peça desenhada, na chegada e na troca de ação. Com o rumo dado (#678, `test_tool_room.gd`; 1ª pessoa, bigorna, balcão): golpe inteiro, curto ou de lado, pelo que cabe; no canto, um passo de lado.
 
 ## Custo
 
