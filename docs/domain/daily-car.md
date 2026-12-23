@@ -32,7 +32,9 @@ para o turno antes da volta, com `slackMin` (10) de folga.
 ## A ida
 `HomeEdit.Trip` (`CarTrip`) guarda quem dirige, a hora de sair e de voltar, a rota pelas ruas e o tempo por célula
 (`streetMps`, 4 m/s). A posição é conta do relógio sobre a rota, então olhar não muda o mundo e um mundo salvo com o carro na
-rua continua igual. Quem dirige vai na mesma célula do carro. Destino sem ponto no mapa: o carro deixa o bairro em linha.
+rua continua igual. Quem dirige vai na mesma célula do carro. Destino sem ponto no mapa: o carro deixa o bairro em linha,
+até a borda da cidade. A rota desvia da vaga e do carro parado das outras casas (a pegada de `sizeM`); quem só vai deixar o bairro e
+teria de dar a volta nele sai pelo outro lado. A busca do móvel usa o mesmo desvio.
 Se quem dirigia não volta (morreu, mudou de casa), o carro está na vaga um minuto depois da hora marcada.
 
 - Quem dirige chega seco na chuva; a cabine abriga do frio como um prédio, também na busca do móvel.
@@ -46,5 +48,5 @@ as células que o motor deu; nada decide. O carro que busca móvel segue em `hom
 Para ver: passo `streetcar` em `--steps` (`streetcar:wait` espera um carro andar; `streetcar:4,4` segue o da casa 4 a 4 m).
 
 ## Limites
-- Um carro por casa e uma pessoa por ida: não há carona nem congestionamento.
+- Um carro por casa e uma pessoa por ida: não há carona nem congestionamento (dois carros andando ao mesmo tempo não se esperam).
 - O jogador não escolhe ir a pé quando o carro está livre: a regra é a mesma do NPC.

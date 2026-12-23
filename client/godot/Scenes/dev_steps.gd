@@ -260,7 +260,7 @@ static func run(app: Node, steps: Array) -> void:
 						print("streetcar: ", app.player_frame.clock_label.text, " voltas em (min): ", app.store.cars.values().filter(func(c): return not c.trip.is_empty()).map(func(c): return snappedf((c.trip.home - clock.tick) * 60.0, 0.1)))
 						await app.player_hud.set_speed(10)
 						for i in 3000:
-							if app.store.cars.values().any(func(c): return not c.trip.is_empty() and c.trip.home > clock.tick and c.trip.home - clock.tick < 0.015): # menos de um minuto para a volta
+							if app.store.cars.values().any(func(c): return not c.trip.is_empty() and c.trip.home > clock.tick and c.trip.home - clock.tick < 0.1): # poucos minutos para a volta (um quadro lento a 10× anda minutos)
 								break
 							await app.get_tree().create_timer(0.05).timeout
 						await app.player_hud.set_speed(1) # a 1× a volta na rua dura uns segundos

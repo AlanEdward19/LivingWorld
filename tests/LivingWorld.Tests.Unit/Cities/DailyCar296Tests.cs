@@ -166,6 +166,36 @@ public class DailyCar296Tests
         Assert.Equal((trip.Route[0], (CarTripVisual?)null), (back.Location, back.Trip)); // na vaga de casa
     }
 
+    /// <summary>Nenhuma ida atravessa o carro parado de outra casa: do meio de um ao meio do outro sobra a pegada dos dois, em qualquer rumo (o carro tem 4,2 × 1,8 m e a célula 1,5 m). E toda ida anda.</summary>
+    [Theory]
+    [Trait("Speed", "Slow")]
+    [InlineData(275UL)]
+    [InlineData(11UL)]
+    [InlineData(280UL)]
+    public void No_car_drives_through_the_parked_car_of_another_house(ulong seed)
+    {
+        var run = Couple(body: false, 7, seed);
+        var parked = DailyCar.InCity(run.World, run.World.Cities.First().Id);
+        Assert.True(parked.Count >= 4);
+        var routes = new HashSet<string>();
+        Live(run, 14, w =>
+        {
+            foreach (var b in w.Buildings)
+            {
+                if (b.Edit?.Trip is not { } trip || !routes.Add($"{b.Id.Value}:{string.Join(" ", trip.Route)}")) continue;
+                Assert.True(trip.Route.Count > 3, $"a casa {b.Id.Value} não saiu da vaga");
+                foreach (var other in parked.Where(p => p.Home != b.Id.Value))
+                    foreach (var c in trip.Route)
+                    {
+                        double x = Math.Abs(c.X - other.Cell.X) * 1.5, y = Math.Abs(c.Y - other.Cell.Y) * 1.5;
+                        double nearX = other.HeadX != 0 ? 4.2 : 3.0, nearY = other.HeadX != 0 ? 3.0 : 4.2; // meia pegada de cada um: 2,1 no comprimento, 0,9 na largura
+                        Assert.True(x >= nearX || y >= nearY, $"o carro da casa {b.Id.Value} passa em {c}, em cima do da casa {other.Home}, parado em {other.Cell}");
+                    }
+            }
+        });
+        Assert.True(routes.Count >= 4);
+    }
+
     [Fact]
     public void The_drawn_point_is_the_engines_clock_over_the_route_both_ways()
     {

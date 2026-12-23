@@ -85,7 +85,7 @@ public static class DailyCar
     internal static void Depart(WorldState world, TickContext ctx, Npc npc, Workplace? to, long goMs, long backMs, long nowMs)
     {
         if (RulesOf(world) is not { } rule || HomeLife.HomeOf(world, npc) is not { } home || HomeFreight.FrontOf(world, home) is not { } front) return;
-        var (route, off) = RouteTo(world, npc, front.Park, to);
+        var (route, off) = RouteTo(world, npc, home, front.Park, to);
         long cellMs = Math.Max(1, (long)(Math.Max(0.1, world.Players.CellM) / rule.StreetMps * 1000));
         if (route.Count > 1) cellMs = Math.Max(1, Math.Min(cellMs, goMs / (route.Count - 1))); // na chegada marcada o carro já está lá
         var edit = home.Edit ??= new HomeEdit();
@@ -141,25 +141,68 @@ public static class DailyCar
         Noise.Outside(world, ctx, home, trip.Route[0], trip.Driver, Noise.EventCar, world.CurrentDate.TotalMilliseconds);
     }
 
-    /// <summary>A rota do carro da vaga ao lugar (a vaga em frente a ele, ou o ponto por onde se deixa o mapa) e se ele some no fim. Sem lugar ou sem caminho, a reta mais comprida de chão livre a partir da vaga.</summary>
-    private static (IReadOnlyList<CellCoord> Route, bool Off) RouteTo(WorldState world, Npc npc, CellCoord park, Workplace? to)
+    /// <summary>A rota do carro da vaga ao lugar (a vaga em frente a ele, ou o ponto por onde se deixa o mapa), desviando dos carros parados, e se ele some no fim. Sem lugar ou sem caminho, a reta mais comprida
+    /// de chão livre a partir da vaga.</summary>
+    private static (IReadOnlyList<CellCoord> Route, bool Off) RouteTo(WorldState world, Npc npc, Building home, CellCoord park, Workplace? to)
     {
+        var parked = Parked(world, home);
         if (to is not null)
         {
             var goal = to.Building is null ? to.Location : HomeFreight.ShopFront(world, to).Park;
-            if (goal != park && Math.Max(Math.Abs(goal.X - park.X), Math.Abs(goal.Y - park.Y)) <= RouteCells && HomeFreight.Path(world, npc, park, goal) is { Count: > 0 } path)
-                return ([park, .. path], to.Building is null);
+            int far = Math.Max(Math.Abs(goal.X - park.X), Math.Abs(goal.Y - park.Y));
+            if (far is > 0 and <= RouteCells && HomeFreight.Path(world, npc, park, goal, parked) is { Count: > 0 } path && (to.Building is not null || path.Count <= 2 * far)) // quem só deixa o mapa não dá a volta no bairro: sai por outro lado
+                return to.Building is null ? (InSight([park, .. path]), true) : ([park, .. path], false);
         }
 
         List<CellCoord> best = [park];
         foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
         {
             List<CellCoord> line = [park];
-            for (int i = 1; i <= LeaveCells && new CellCoord(park.X + dx * i, park.Y + dy * i) is var c && PlayerGround.Walkable(world, c) && PlayerGround.At(world, c) is null; i++) line.Add(c);
+            for (int i = 1; i <= LeaveCells && new CellCoord(park.X + dx * i, park.Y + dy * i) is var c && !parked.Contains(c) && PlayerGround.Walkable(world, c) && PlayerGround.At(world, c) is null; i++) line.Add(c);
             if (line.Count > best.Count) best = line;
         }
 
-        return (best, true);
+        return (InSight(best), true);
+
+        // até a borda da cidade: além dela a pessoa sai do retrato, e o carro andaria sem ninguém
+        List<CellCoord> InSight(List<CellCoord> route)
+        {
+            if (world.FindCity(home.City) is not { } city) return route;
+            var bounds = Cities.CityOccupancy.ResolveGrownBounds(world, city, Cities.Queries.CityPopulationQuery.Population(world, city.Id)).Bounds;
+            int seen = 1;
+            while (seen < route.Count && bounds.Contains(route[seen])) seen++;
+            return seen > 1 ? route[..seen] : route;
+        }
+    }
+
+    /// <summary>Os carros parados no caminho de quem dirige agora (a busca do móvel, #422; o corpo do jogador ao volante, #265); nulo para quem anda a pé e sem o bloco no dado, em que o carro dos outros não aparece.</summary>
+    internal static IReadOnlySet<CellCoord>? ParkedAhead(WorldState world, Npc npc) =>
+        npc.BodyTask is { Action: HomeFreight.DriveAction or HomeHaulTrip.RideAction, Building: { } id } && RulesOf(world) is not null && world.FindBuilding(new BuildingId(id)) is { } home ? Parked(world, home) : null;
+
+    /// <summary>As células em que o meio do carro de <paramref name="home"/> não passa sem encostar num carro parado (ou na vaga) de outra casa, em qualquer rumo (a pegada de <c>sizeM</c> dos dois).</summary>
+    private static HashSet<CellCoord> Parked(WorldState world, Building home)
+    {
+        var blocked = new HashSet<CellCoord>();
+        if (HomeFreight.HaulOf(world) is not { } haul || HomeFreight.VehicleOf(haul) is not { SizeM: { Count: >= 2 } size }) return blocked;
+        double cell = Math.Max(0.1, world.Players.CellM), half = size[0] / cell / 2, side = size[1] / cell / 2;
+        long now = world.CurrentDate.TotalMilliseconds;
+        foreach (var car in InCity(world, home.City))
+        {
+            if (car.Home == home.Id.Value) continue;
+            if (car.Trip is not { } trip) { Cover(car.Cell, car.HeadX); continue; }
+            Cover(trip.Route[0], world.FindBuilding(new BuildingId(car.Home)) is { } other ? HomeFreight.HeadingAt(other).X : 1); // a vaga dele: ele pode voltar antes
+            if (!trip.Off && Spot(trip, now) is null) Cover(car.Cell, car.HeadX); // parado no destino
+        }
+
+        return blocked;
+
+        void Cover(CellCoord at, int headX)
+        {
+            double alongX = half + (headX != 0 ? half : side), alongY = half + (headX != 0 ? side : half);
+            for (int dy = -(int)alongY; dy <= (int)alongY; dy++)
+                for (int dx = -(int)alongX; dx <= (int)alongX; dx++)
+                    if (Math.Abs(dx) < alongX && Math.Abs(dy) < alongY) blocked.Add(new CellCoord(at.X + dx, at.Y + dy));
+        }
     }
 
     // ---------------- onde o carro está ----------------
