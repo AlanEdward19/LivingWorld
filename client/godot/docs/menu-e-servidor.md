@@ -35,6 +35,7 @@ maior; Personalizar rola por dentro e cabe em 1280, 1600 e 1920. Passos de teste
 
 **#106 (ADR-0070)**: no passo Começo, os pacotes de dado do servidor (`GET /packs`; `pack_picker.gd`): escolher um traz os que ele exige, o que
 tem erro fica desligado com o motivo, e a prévia e a criação levam `packIds`. Servidor sem pacotes: a fileira não aparece. Sair do mapa larga a prévia em andamento (`droppable_request.gd`). Passo `pack:<id>`.
+**#812**: os pacotes do período (`Packs` no cenário dele) começam marcados, no assistente e no início rápido; tirar todos manda `packIds` vazio. A fileira de lugares rola quando não cabe.
 
 **#537 (AD-401)**: Criar mundo (assistente) pede 1× ao servidor logo depois de criar (só com o token da sessão; sem isso o mundo
 corria no ritmo ocioso durante a entrada e abria de madrugada) e a primeira tela já é a vila por dentro, enquadrada inteira, sob a
