@@ -25,12 +25,12 @@ public class PlayerAbsenceTests
     internal sealed record Arm(WorldState World, WorldClock Clock, AllEvents Sink, TickContext Ctx);
 
     internal static Arm Village(ulong seed, PlayerRules? rules = null, int initialPopulation = ScenarioRunner.DefaultInitialPopulation,
-        IReadOnlyList<ISimulationSystem>? systems = null)
+        IReadOnlyList<ISimulationSystem>? systems = null, LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null)
     {
-        var (world, _) = ScenarioRunner.Create(seed, initialPopulation: initialPopulation);
+        var (world, _) = ScenarioRunner.Create(seed, initialPopulation: initialPopulation, extraordinary: extraordinary);
         world.UsePlayers(rules);
         var sink = new AllEvents();
-        var clock = new WorldClock(systems ?? ScenarioRunner.DefaultSystems(), sink: sink);
+        var clock = new WorldClock(systems ?? ScenarioRunner.DefaultSystems(extraordinary: extraordinary), sink: sink);
         clock.Run(world, 96); // contratações acontecem nos primeiros dias
         sink.Events.Clear();
         return new Arm(world, clock, sink, new TickContext(world, world.Rng, world.Scheduler, sink));

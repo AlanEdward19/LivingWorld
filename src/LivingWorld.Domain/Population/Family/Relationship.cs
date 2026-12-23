@@ -217,10 +217,11 @@ public sealed class Relationship
 }
 
 /// <summary>Versão monotônica das relações de um dono: avança em toda criação, remoção ou mudança de eixo de uma relação
-/// dele. Derivada, nunca persistida. O tick é serial por mundo, então o incremento não precisa ser atômico.</summary>
-public sealed class RelationshipAxesStamp
+/// dele. Derivada, nunca persistida. O tick é serial por mundo, então o incremento não precisa ser atômico.
+/// <paramref name="start"/>: de onde a conta parte (quem volta ao mundo não repete uma versão da vida anterior, #525).</summary>
+public sealed class RelationshipAxesStamp(long start = 0)
 {
-    public long Version { get; private set; }
+    public long Version { get; private set; } = start;
 
     public void Touch() => Version++;
 }
