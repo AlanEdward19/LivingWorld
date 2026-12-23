@@ -231,6 +231,13 @@ static func sky_look(light: float, night: bool, background: Color, sky_now: Dict
 
 const CLEAR_COVER := 0.38 ## nuvens soltas com o tempo limpo
 var _haze := Look.CLEAR_REACH
+var _flash := 0.0
+
+
+## #540: o clarão do raio (0..1) ilumina o chão, as casas e as nuvens juntos.
+func set_flash(level: float) -> void:
+	_flash = level
+	_apply()
 
 
 func _apply() -> void:
@@ -258,7 +265,7 @@ func _apply() -> void:
 		environment.background_color = environment.background_color.lerp(Color("e9a56d"), (1.0 - light / 0.6) * 0.45)
 	environment.background_color = environment.background_color.lerp(Color("5d6670"), float(sky.dim) * light) # céu encoberto
 	environment.ambient_light_color = Color(0.35, 0.42, 0.7).lerp(Color(0.78, 0.82, 0.9) * Color(look.tint), light)
-	environment.ambient_light_energy = lerpf(0.55, 0.5, light) # a noite fica como era (claridade mínima, #225)
+	environment.ambient_light_energy = lerpf(0.55, 0.5, light) + _flash * 1.1 # a noite fica como era (claridade mínima, #225)
 	# #225: ao meio-dia (neve e chão claro) a cena estourava e a placa da cidade sumia; a exposição desce com a luz do dia e a noite
 	# fica como era (a claridade mínima da noite é do motor, #225 motor). #452: saturação e contraste leves pela hora e estação.
 	var graded := grade(light, night, season)
@@ -273,4 +280,5 @@ func _apply() -> void:
 		var drawn := sky_look(light, night, environment.background_color, sky, sun.basis, sun.light_color, sun.light_energy,
 			environment.ambient_light_color, environment.ambient_light_energy)
 		drawn.haze_reach = _haze
+		drawn.flash = _flash * 0.5
 		backdrop.apply(drawn)

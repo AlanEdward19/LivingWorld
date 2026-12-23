@@ -62,8 +62,13 @@ func test_the_backdrop_covers_every_pixel_of_every_view() -> void:
 func test_the_land_goes_on_past_the_edge_with_the_colors_of_the_map() -> void:
 	var app = await S.city_app(tree)
 	var backdrop = app.day_cycle.backdrop
-	check(await wait_until(func(): return not app.world_view.terrain._surface.is_empty()), "o chão do fixture foi montado (nasce numa tarefa)")
+	var land := {}
+	for y in 9:
+		for x in 14:
+			land[Vector2i(x, y)] = 1 if x + y < 11 else 6
+	app.world_view.terrain.rebuild({"terrain": land, "rivers": {}, "cities": {}, "terrain_rev": 900, "map_size": Vector2i(14, 9), "climate": {"season_key": "autumn"}})
 	var surface: Dictionary = app.world_view.terrain._surface
+	check(surface.has("lo"), "o chão foi montado")
 	eq(backdrop.map_rect, Rect2(Vector2(surface.lo), Vector2(surface.nx - 1, surface.ny - 1)), "a borda do fundo é a borda do mapa")
 	var edge: Image = (backdrop.material.get_shader_parameter("edge_colors") as Texture2D).get_image()
 	eq(edge.get_size(), Vector2i(surface.nx, surface.ny), "uma cor por canto de célula")

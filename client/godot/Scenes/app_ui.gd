@@ -792,6 +792,8 @@ static func build_scene(app) -> void:
 	app.day_cycle.backdrop = app.sky_life.backdrop # #540: céu e horizonte pela mesma hora, estação e tempo da luz
 	app.world_view.terrain.land_drawn.connect(app.sky_life.backdrop.set_land)
 	app.world_view.terrain.season_drawn.connect(app.sky_life.backdrop.set_season)
+	app.sky_life.lightning.connect(app.day_cycle.set_flash)
+	app.sky_life.struck.connect(app.ambience.thunder)
 	app.day_cycle.bind(app._sun, app._environment, app.world_view.window_material, app.world_view.lamp_material)
 	app.world_view.weather_changed.connect(app._on_weather) # AD-180: sol do motor e indicador do tempo
 	FrameCost.add("app.build_scene", started)

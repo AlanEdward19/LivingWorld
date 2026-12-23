@@ -4,6 +4,7 @@ extends Node
 ## Módulos: Session (escopos), Selection (clique e dica), Inspector (ficha), WindowRouter (janelas que convivem),
 ## FollowDirector (seguir), AppUi (montagem da interface), WorldView (um renderizador por tipo).
 const NpcLook := preload("res://Scenes/npc_look.gd")
+const Soundscape := preload("res://Scenes/soundscape.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
@@ -61,6 +62,7 @@ var minimap
 var toasts
 var sky_life
 var ambience
+var _soundscape_clock := 0.0
 var catalog = AssetCatalog.load_default()
 var clock_panel
 var list_panel
@@ -510,6 +512,7 @@ func _on_weather(weather: Dictionary) -> void:
 	day_cycle.set_season(Season.season_key(store.climate) if store != null else "") # #452: a luz do sol pela estação do motor
 	day_cycle.set_weather(weather)
 	sky_life.set_weather(weather)
+	ambience.set_weather(weather)
 	last_weather = weather
 	_show_weather()
 	weather_label.tooltip_text = WeatherLook.tooltip(weather)
@@ -587,6 +590,10 @@ func _process(delta: float) -> void:
 	if time_label != null and day_cycle != null:
 		_update_time_label()
 	_update_house_lights()
+	_soundscape_clock += delta
+	if _soundscape_clock >= Soundscape.EVERY and ambience != null:
+		_soundscape_clock = 0.0
+		ambience.place = Soundscape.read(self) # #540: o rio, as pessoas e a casa em volta do ponto de vista
 	if world_view != null and rig != null:
 		world_view.view_center = rig.target
 		world_view.view_radius = rig.zoom_size * 1.5

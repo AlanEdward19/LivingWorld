@@ -100,8 +100,8 @@ void fragment() {
 		vec3 rock = average * ground_light * vec3(0.75, 0.85, 0.95);
 		col = mix(col, mix(horizon.rgb, rock, 0.22), smoothstep(ridge + 0.0015, ridge - 0.0015, up));
 		col = mix(col, mix(horizon.rgb, rock, 0.42), smoothstep(near_ridge + 0.0015, near_ridge - 0.0015, up) * smoothstep(-0.004, 0.006, up));
+		col += vec3(0.55, 0.6, 0.75) * flash * (0.4 + 0.6 * body); // o raio acende a nuvem; o chão clareia pela luz (`ground_light`)
 	}
-	col += vec3(0.55, 0.6, 0.75) * flash;
 	ALBEDO = col + (hash(FRAGCOORD.xy) - 0.5) / 255.0; // quebra as faixas do degradê
 }
 """
@@ -178,10 +178,6 @@ func apply(look: Dictionary) -> void:
 
 func set_drift(offset: Vector2) -> void:
 	material.set_shader_parameter("drift", offset)
-
-
-func set_flash(amount: float) -> void:
-	material.set_shader_parameter("flash", amount)
 
 
 ## O ruído das nuvens: 128×128, repete sem emenda, sempre o mesmo (semente fixa).
