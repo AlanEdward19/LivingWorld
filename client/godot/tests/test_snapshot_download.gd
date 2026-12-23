@@ -178,6 +178,24 @@ func test_a_big_snapshot_is_checked_against_the_contract_off_the_frame_it_arrive
 	eq(bad_errors.size(), 1, "e o erro de contrato é anunciado")
 
 
+## #798: a tarefa pode acabar antes de o fio principal perguntar por ela (a máquina ocupada tira o processador dele bem ali). Trabalho
+## vazio, muitas vezes no mesmo quadro, faz isso acontecer de propósito: nenhuma espera pode terminar no quadro em que começou.
+func test_a_read_that_ends_at_once_still_enters_on_a_later_frame() -> void:
+	var stream = CursorStream.new(FakeTransport.new(), tree)
+	var asked := Engine.get_process_frames()
+	var ended: Array[int] = []
+	var wait_for_read := func() -> void:
+		await stream._joined_off_frame(func() -> void: pass)
+		ended.append(Engine.get_process_frames())
+	const READS := 2000
+	for i in READS:
+		wait_for_read.call()
+	eq(ended.size(), 0, "de %d leituras, as que entraram no próprio quadro da resposta:" % READS)
+	check(await wait_until(func(): return ended.size() == READS), "todas as leituras terminam")
+	check(ended.all(func(frame): return frame > asked), "e cada uma num quadro depois do pedido")
+	stream.close()
+
+
 ## Resposta mínima fiel ao contrato (como em test_shape_validator.gd).
 static func _sample_for(shape: Variant) -> Variant:
 	if shape is Dictionary:

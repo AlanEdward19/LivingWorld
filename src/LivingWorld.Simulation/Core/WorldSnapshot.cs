@@ -132,6 +132,18 @@ public static class WorldSnapshot
         var buildings = node["Buildings"].Deserialize<List<Building>>(JsonOptions)!;
         var nextBuildingId = node["NextBuildingId"]!.Deserialize<long>();
         var cityRules = node["CityRules"].Deserialize<CityRules>(JsonOptions)!;
+        // #659 (AD-421): na planta gravada antes destes campos eles ficam nulos, e não no padrão de hoje: a casa sem posição gravada segue no
+        // mesmo lugar e o mundo reaberto dá o mesmo hash canônico (o campo nulo não é escrito)
+        if (cityRules.Layout is { } layout && node["CityRules"]!["Layout"] is JsonObject saved)
+            cityRules = cityRules with
+            {
+                Layout = layout with
+                {
+                    LaneWidthCells = saved.ContainsKey(nameof(layout.LaneWidthCells)) ? layout.LaneWidthCells : null,
+                    RowGapCells = saved.ContainsKey(nameof(layout.RowGapCells)) ? layout.RowGapCells : null,
+                    SquareMapShare = saved.ContainsKey(nameof(layout.SquareMapShare)) ? layout.SquareMapShare : null,
+                },
+            };
         var cityCatalog = node["CityCatalog"].Deserialize<CityCatalog>(JsonOptions)!;
         var perfRules = node.TryGetPropertyValue("PerfRules", out var perfNode) && perfNode is not null
             ? perfNode.Deserialize<PerfRules>(JsonOptions)!
@@ -353,6 +365,11 @@ public static class WorldSnapshot
         rehydrated.RestoreHonor( // AD-183: ausente = ninguém fez nada de que se fale
             node.TryGetPropertyValue("Honor", out var honorNode) && honorNode is not null
                 ? honorNode.Deserialize<LivingWorld.Simulation.Population.Naming.HonorLedger>(JsonOptions) : null);
+        rehydrated.UsePresence( // #68: ausente = nenhuma mecânica exige encontro
+            node.TryGetPropertyValue("PresenceRules", out var presenceNode) && presenceNode is not null
+                ? presenceNode.Deserialize<LivingWorld.Domain.Population.Presence.PresenceRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Encounters", out var encountersNode) && encountersNode is not null
+                ? encountersNode.Deserialize<LivingWorld.Simulation.Population.Presence.EncounterLedger>(JsonOptions) : null);
         rehydrated.RestoreCredit( // AD-155: ausente = nunca houve crédito
             node.TryGetPropertyValue("Credit", out var creditNode) && creditNode is not null
                 ? creditNode.Deserialize<LivingWorld.Simulation.Economy.Credit.CreditLedger>(JsonOptions) : null);
@@ -365,6 +382,9 @@ public static class WorldSnapshot
         rehydrated.RestoreTrees( // #243: ausente = nenhuma árvore foi cortada
             node.TryGetPropertyValue("Trees", out var treesNode) && treesNode is not null
                 ? treesNode.Deserialize<LivingWorld.Simulation.Players.TreeLedger>(JsonOptions) : null);
+        rehydrated.SetPowerOrigins( // ADR-0073: ausente = nenhuma origem declarada
+            node.TryGetPropertyValue("PowerOrigins", out var originsNode) && originsNode is not null
+                ? originsNode.Deserialize<LivingWorld.Domain.Extraordinary.PowerOriginState>(JsonOptions) : null);
         rehydrated.RestoreLights( // #258: ausente = nenhuma luz de catálogo ligada
             node.TryGetPropertyValue("Lights", out var lightsNode) && lightsNode is not null
                 ? lightsNode.Deserialize<LivingWorld.Simulation.Objects.LightLedger>(JsonOptions) : null);

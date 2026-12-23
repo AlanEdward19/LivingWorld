@@ -73,17 +73,31 @@ internal static class Violence
     {
         if (!aggressor.IsAlive || !victim.IsAlive || aggressor.Id == victim.Id) return (0, false);
         var rules = world.CrimeRules!.Violence;
-        long now = ctx.CurrentTick;
         double strength = Math.Clamp((aggressor.MuscleMass + 5) / Math.Max(5.0, victim.MuscleMass + 5), 0.4, 2.5);
-        int harm = Math.Max(1, (int)Math.Round(rules.HarmMean * strength * damageFactor * (1 + rules.HarmSpread * (2 * rng.NextDouble() - 1))));
+        double spread = 1 + rules.HarmSpread * (2 * rng.NextDouble() - 1);
+        // ADR-0073: a força e a resistência que um poder (ou a forma) dá valem no golpe; sem poder, as duas são 1
+        double passes = LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Passes(world, victim, LivingWorld.Simulation.Extraordinary.Mechanics.ResistMechanic.Impact);
+        strength *= LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, aggressor) * passes;
+        int harm = passes <= 0 ? 0 : Math.Max(1, (int)Math.Round(rules.HarmMean * strength * damageFactor * spread));
         // o golpe que deixaria a saúde no piso de "perigo observável" (≤ 1) mata: ferido vivo nunca fica ali, onde quem está
         // perto foge sem parar (AD-150: a vila fugia de um ferido até morrer de sede com água em casa)
         bool lethal = rng.NextDouble() < rules.LethalChance * strength || victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
+        Wound(world, ctx, aggressor, victim, motive, harm, lethal, rng, defense);
+        return (harm, lethal);
+    }
+
+    /// <summary>O ferimento já medido (pela briga ou por um poder, ADR-0073) e as consequências dele: caso, mágoa, vingança, morte.</summary>
+    internal static void Wound(WorldState world, TickContext ctx, Npc aggressor, Npc victim, string motive, int harm, bool lethal, WorldRng rng,
+        bool defense, bool victimKnows = false)
+    {
+        var rules = world.CrimeRules!.Violence;
+        long now = ctx.CurrentTick;
+        if (!defense) defense = LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.NoteAttack(world, aggressor, victim, world.CurrentDate.TotalMilliseconds); // ADR-0073
         var where = victim.CurrentLocation;
         var outcome = defense
             ? new CrimeOutcome(-1, 0, -1)
             : Justice.OnCrime(world, ctx, lethal ? CrimeKind.Homicide : CrimeKind.Assault, aggressor, victim,
-                victim.Id.Value, where, harm, "corpo", motive, caught: false, rng);
+                victim.Id.Value, where, harm, "corpo", motive, caught: false, rng, victimKnows);
         ctx.LogEvent(WorldEventKind.Assault,
             $"{aggressor.Id.Value}|{victim.Id.Value}|{motive}|{harm}|{(lethal ? "morto" : "ferido")}|{outcome.Seers}|{outcome.CaseId}",
             Theft.SourceName);
@@ -101,21 +115,22 @@ internal static class Violence
             foreach (var kin in KinOf(world, victim))
             {
                 AddGrudge(world, kin.Id.Value, aggressor.Id.Value, "vinganca", rules.KinKilledGrudge, now);
-                if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, kin, LifeEventKind.KinMurdered, aggressor.Id.Value, now);
+                if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, kin, LifeEventKind.KinMurdered, aggressor.Id.Value, now, place: where);
             }
-            return (harm, true);
+            return;
         }
 
         victim.SetHealth(victim.Health - harm);
         var bond = world.GetOrCreateRelationship(new RelationshipKey(victim.Id, aggressor.Id), now);
         bond.ApplyEvent(RelationshipEventType.Betrayal, world.FamilyRules);
         bond.MarkContact(now);
-        if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, victim, LifeEventKind.Violence, aggressor.Id.Value, now);
+        if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, victim, LifeEventKind.Violence, aggressor.Id.Value, now, place: where);
         AddGrudge(world, victim.Id.Value, aggressor.Id.Value, "agressao", rules.AssaultGrudge, now);
         if (harm >= 2 * rules.HarmMean)
             foreach (var kin in KinOf(world, victim))
                 AddGrudge(world, kin.Id.Value, aggressor.Id.Value, "vinganca", rules.KinWoundedGrudge, now);
-        return (harm, false);
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Wounded(world, ctx, victim);
+        if (!defense) LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.OnWounded(world, ctx, aggressor, victim);
     }
 
     /// <summary>Parentes vivos próximos (cônjuge, pais, filhos, irmãos), em ordem de id. Uma passada pelos vivos: só em briga.</summary>
