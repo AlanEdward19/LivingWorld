@@ -2,7 +2,6 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
-using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Players;

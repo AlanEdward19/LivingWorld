@@ -1,10 +1,8 @@
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
-using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
@@ -42,8 +40,13 @@ public class PowerAbsenceTests
             var world = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));
             a = new PowerArena
             {
-                World = world, Clock = a.Clock, Sink = a.Sink, Service = a.Service, Ctx = new TickContext(world, world.Rng, world.Scheduler, a.Sink),
-                Hero = world.FindNpc(a.Hero.Id)!, Other = world.FindNpc(a.Other.Id)!,
+                World = world,
+                Clock = a.Clock,
+                Sink = a.Sink,
+                Service = a.Service,
+                Ctx = new TickContext(world, world.Rng, world.Scheduler, a.Sink),
+                Hero = world.FindNpc(a.Hero.Id)!,
+                Other = world.FindNpc(a.Other.Id)!,
             };
         }
         Assert.True((reopen ? a.Service.ReleaseDead(a.World, "alan") : a.Service.Logout(a.World, "alan")).IsSuccess);

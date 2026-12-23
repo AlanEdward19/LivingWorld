@@ -1,7 +1,6 @@
-using LivingWorld.Simulation.Population.Lifecycle;
-using LivingWorld.Domain.History;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.History;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
@@ -10,6 +9,7 @@ using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Population.Lifecycle;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
 
