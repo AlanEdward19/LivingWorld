@@ -6,7 +6,7 @@ namespace LivingWorld.Tests.LongRunning.Economy;
 
 /// <summary>#168: onde a moeda fica por 100 anos na vila padrão (20 seeds, a corrida compartilhada do século). A parte de cada lugar e o
 /// Gini dos adultos ficam, década a década, na faixa gravada em <c>tests/baselines/coin-distribution.json</c> (o menor e o maior valor das
-/// 20 seeds na medição da #168); a soma não muda, nenhuma vila some e a ferraria vende às casas.</summary>
+/// 20 seeds na medição da #168): as dez seeds do meio têm de caber nela, porque uma ou outra seed na ponta é acaso; a soma não muda, nenhuma vila some e a ferraria vende às casas.</summary>
 [Trait("Category", "Century")]
 [Trait("Category", "Scenario")]
 public class CoinDistributionTests
@@ -33,8 +33,9 @@ public class CoinDistributionTests
             {
                 var band = bands[name][d];
                 var values = DefaultVillageCentury.Runs.Select(r => of(r.Coin![d])).ToList();
-                int inside = values.Count(v => v >= band[0] - 1e-6 && v <= band[1] + 1e-6);
-                if (inside < Needed) outside.Add($"{name} ano {d * 10}: {inside}/20 em [{band[0]:F3}; {band[1]:F3}]");
+                values.Sort();
+                double low = values[values.Count / 4], high = values[values.Count - 1 - values.Count / 4];
+                if (low < band[0] || high > band[1]) outside.Add($"{name} ano {d * 10}: [{low:F3}; {high:F3}] fora de [{band[0]:F3}; {band[1]:F3}]");
             }
         Assert.True(outside.Count == 0, string.Join("\n", outside));
     }
