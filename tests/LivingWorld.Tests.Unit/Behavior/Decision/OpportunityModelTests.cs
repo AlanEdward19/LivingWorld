@@ -1,4 +1,4 @@
-using LivingWorld.Domain.Llm;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
@@ -14,8 +14,8 @@ public class OpportunityModelTests
 
     private static DecisionContext Ctx(
         int hunger = 100,
-        IReadOnlyList<NpcMemory>? memories = null,
-        IReadOnlyList<string>? beliefs = null,
+        IReadOnlyList<Knowledge>? memories = null,
+        IReadOnlyList<Knowledge>? beliefs = null,
         IReadOnlyList<RelationshipFact>? relationships = null,
         IReadOnlyList<PowerOpportunity>? powers = null,
         Personality? personality = null) =>
@@ -47,7 +47,7 @@ public class OpportunityModelTests
     {
         var opportunities = OpportunityModel.DeriveOpportunities(Ctx(
             hunger: 20,
-            beliefs: ["the market has food stock today"]));
+            beliefs: [new Knowledge(KnowledgeKind.FoodMarket)]));
 
         var food = Assert.Single(opportunities, o => o.Kind == OpportunityModel.FoodAtMarket);
         Assert.True(food.Attractiveness > 40);
@@ -92,7 +92,7 @@ public class OpportunityModelTests
     public void Job_belief_yields_NearbyJob_and_is_deterministic()
     {
         var ctx = Ctx(
-            beliefs: ["there is a vacancy for mill work"],
+            beliefs: [new Knowledge(KnowledgeKind.JobOpening)],
             personality: Personality.Create(50, 50, 50, 50, 50, ambition: 70, 50, 50, 50, 50).Value!);
 
         var a = OpportunityModel.DeriveOpportunities(ctx);

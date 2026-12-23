@@ -95,6 +95,7 @@ public class PackBlockCoverageTests
         ["Objects"] = new("""[{"id":"banco-pequeno","category":"seat","shape":[{"shape":"box","size":[0.4,0.4,0.4],"color":"8a6a43"}]}]""", Sandbox: true),
         ["Furnishings"] = new("""{"default":["chair"]}""", Sandbox: true),
         ["FurnishingsLeftOut"] = new("""{"-1":{"bathtub":"não coube"}}""", "\"FurnishingsLeftOut.-1.bathtub\"", Sandbox: true),
+        ["FamilyBeds"] = new("""{"3":{"object":"bed","max":2}}""", Sandbox: true),
         ["Rooms"] = new("""{"kinds":[{"id":"adega","weight":0.2}]}""", Sandbox: true),
         ["Needs"] = new("""[{"id":"calma","name":"Calma","start":80,"decayPerHour":1,"urgentBelow":20}]""", Sandbox: true),
         ["NeedStartJitter"] = new("""{"hunger":3}""", "\"NeedStartJitter.hunger\"", Sandbox: true),
