@@ -17,10 +17,7 @@ const TalkProbe := preload("res://Scenes/dev/talk_probe.gd") ## #631: a conversa
 
 
 static func parse(args: PackedStringArray) -> Array:
-	for i in args.size():
-		if args[i] == "--steps" and i + 1 < args.size():
-			return args[i + 1].split(";", false)
-	return []
+	return preload("res://Scenes/dev/step_args.gd").parse(args)
 
 
 static func _print_warning(text: String) -> void:
