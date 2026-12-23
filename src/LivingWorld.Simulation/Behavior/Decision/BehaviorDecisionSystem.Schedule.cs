@@ -217,7 +217,8 @@ public sealed partial class BehaviorDecisionSystem
             ? ActionType.Travel
         : LivingWorld.Simulation.Invention.FishingOuting.HomewardOf(world, npc) is not null // #176: o peixe não espera
             ? ActionType.Travel
-        : LivingWorld.Simulation.Economy.Supply.Freight.OnTheWay(world, npc) ? ActionType.Work // #179: o portador na estrada segue
+        : LivingWorld.Simulation.Economy.Supply.Freight.OnTheWay(world, npc) // #179: o portador na estrada segue
+            ? ActionType.Work
         // #68: o encontro marcado vai no tempo livre; o que não pode esperar (ou já começou) passa à frente do turno e do sono
         : LivingWorld.Simulation.Population.Presence.Encounters.WantsToGo(world, npc, world.CurrentDate.TotalHours, urgentOnly: routineAction is ActionType.Work or ActionType.Sleep)
             ? ActionType.Travel
