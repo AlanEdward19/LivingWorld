@@ -1232,7 +1232,8 @@ func set_route(cells: Array, start: float, arrival: float, heights: Dictionary =
 	if walk != null and walk.same(cells, start, arrival):
 		return true
 	var next = RouteWalk.new()
-	if not next.setup(cells, start, arrival, position, heights):
+	var via: PackedVector3Array = walk.tail_to(cells) if walk != null and cells.size() > 1 else PackedVector3Array() # #838: acaba a perna de antes; em linha reta cortava as paredes
+	if not next.setup(cells, start, arrival, position, heights, via):
 		walk = null
 		return false
 	walk = next
