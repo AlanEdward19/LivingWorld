@@ -34,7 +34,7 @@ public static class DiseaseNaming
             if (other.Id != id && other.Profile.Name == name) return true;
         foreach (var gone in book.Extinct)
             if (gone.Name == name) return true;
-        return false;
+        return world.IsDiseaseNameInHistory(name); // a que já saiu do livro
     }
 
     private static string Roman(int n)

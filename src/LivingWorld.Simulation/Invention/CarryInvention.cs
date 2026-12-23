@@ -26,8 +26,8 @@ internal static class CarryInvention
             {
                 // AD-157b: o que sai do mundo com a pessoa vai ao razão de consumido (antes sumia da conta: conservação)
                 var load = ledger.Carried[i];
-                world.RecordResourceConsumed(new LivingWorld.Domain.Geography.ResourceType(load.ResourceId), load.Quantity);
-                ledger.Carry(load.NpcId, load.ResourceId, -load.Quantity);
+                if (load.Owner != Hands.Work) world.RecordResourceConsumed(new LivingWorld.Domain.Geography.ResourceType(load.ResourceId), load.Quantity);
+                ledger.Carry(load.NpcId, load.ResourceId, -load.Quantity, load.Owner);
             }
         Minds(world, ctx, now);
         Knowers(world, ctx, now);
@@ -64,7 +64,13 @@ internal static class CarryInvention
             // superá-lo; sem isso, para no recipiente preso ao corpo como antes
             var hauler = rules.LandVehicles ? ledger.BestHauler(home.Value, rules) : default;
             if (hauler.Exists ? !rules.ImproveCarrier : carrier.Exists && ((carrier.Worn && !rules.LandVehicles) || !rules.ImproveCarrier)) continue;
-            int improveOn = hauler.Exists ? hauler.DesignId : carrier.Exists ? carrier.DesignId : 0;
+            // #176: quem perdeu o que derrama ou estraga procura fechar o recipiente que tem (o veículo não resolve isso)
+            if (mind.NeedsClosed && ledger.HasClosed(home.Value, rules))
+            {
+                current = current with { NeedsClosed = false };
+                ledger.PutCarryMind(current);
+            }
+            int improveOn = current.NeedsClosed ? carrier.DesignId : hauler.Exists ? hauler.DesignId : carrier.Exists ? carrier.DesignId : 0;
 
             var rng = ctx.OneShot($"invent-carry-{npc.Id.Value}-{now}");
             double skill = InventionSystem.Skill(npc, rules);
@@ -75,11 +81,13 @@ internal static class CarryInvention
                 * (0.5 + skill / 100.0);
             if (rng.NextDouble() >= chance) continue;
 
-            if (improveOn > 0)
+            if (improveOn > 0 && current.NeedsClosed && FirstKnown(world, npc.Id.Value, rules, closed: true) is { } lidded)
+                InventionSystem.StartBuild(world, npc, lidded, current, now, onCarryMind: true); // já sabe fazer um que fecha
+            else if (improveOn > 0)
                 StartInvention(world, ctx, npc, current, skill, rng, now, improveOn);
-            else if (FirstKnown(world, npc.Id.Value, rules) is { } known)
+            else if (FirstKnown(world, npc.Id.Value, rules, current.NeedsClosed) is { } known)
                 InventionSystem.StartBuild(world, npc, known, current, now, onCarryMind: true);
-            else if (current.SeenDesignId > 0 && ledger.FindDesign(current.SeenDesignId) is { } seen
+            else if (DesignSights.InMind(world, npc, current.SeenDesignId, carry: true) is { } seen
                      && rng.NextDouble() < rules.CopyPreferencePm / 1000.0)
                 StartCopy(world, ctx, npc, seen, current, skill, rng, now);
             else
@@ -88,13 +96,18 @@ internal static class CarryInvention
     }
 
     /// <summary>O que a pessoa já sabe fazer para levar: o veículo de terra primeiro (resolve mais, AD-153), senão o recipiente.</summary>
-    private static KnownDesign? FirstKnown(WorldState world, long npcId, InventionRules rules)
+    private static KnownDesign? FirstKnown(WorldState world, long npcId, InventionRules rules, bool closed = false)
     {
         var ledger = world.Invention!;
         KnownDesign? carrier = null;
         foreach (var k in ledger.KnownBy(npcId))
         {
             byte f = ledger.FunctionOf(k.DesignId);
+            if (closed)
+            {
+                if (f == Function && ledger.FindDesign(k.DesignId) is { } d && ledger.ContainmentOf(d, rules).ClosedMl > 0) return k;
+                continue;
+            }
             if (f == HaulInvention.Function && rules.LandVehicles) return k;
             if (f == Function) carrier ??= k;
         }
@@ -113,7 +126,7 @@ internal static class CarryInvention
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
         bool nearWater = InventionSystem.NearWater(world, npc);
-        var usable = rules.Materials.Where(m => (nearWater || !m.NeedsWaterNearby) && m.Id != mind.DistrustedMaterial).ToList();
+        var usable = rules.Materials.Where(m => (nearWater || !m.NeedsWaterNearby) && m.Id != mind.DistrustedMaterial && RawMaterials.Within(world, npc, m)).ToList();
         var known = ledger.KnownBy(npc.Id.Value).Where(k => IsCarryFamily(ledger.FunctionOf(k.DesignId)))
             .Select(k => ledger.FindDesign(k.DesignId)?.Parts).OfType<IReadOnlyList<DesignPart>>().ToList();
         var seeds = new List<IReadOnlyList<DesignPart>>();
@@ -129,7 +142,7 @@ internal static class CarryInvention
         foreach (var m in usable)
             if (!m.CoatingOnly && NeedSized(m, needMl) is { } piece) seeds.Add([piece]);
         // AD-153: o que não cabe nos braços pode ir no chão: um tabuleiro do tamanho da carga, de cada material que conhece
-        if (rules.LandVehicles)
+        if (rules.LandVehicles && !mind.NeedsClosed)
             foreach (var m in usable)
                 if (!m.CoatingOnly && HaulInvention.NeedDeck(m, needMl, rules) is { } deck) seeds.Add([deck]);
         if (seeds.Count == 0) { ledger.PutCarryMind(mind with { Attempts = mind.Attempts + 1 }); return; }
@@ -140,7 +153,7 @@ internal static class CarryInvention
         for (int v = 0; v < rules.VariantsPerAttempt; v++)
         {
             var seed = seeds[v == 0 && mind.LastTried is not null ? 0 : (int)(rng.NextDouble() * seeds.Count)];
-            var variant = DesignSearch.Variant(seed, known, usable, mind.LastFailure, rng, ground: rules.LandVehicles);
+            var variant = DesignSearch.Variant(seed, known, usable, mind.LastFailure, rng, ground: rules.LandVehicles && !mind.NeedsClosed, cover: mind.NeedsClosed);
             long score = HaulInvention.Judge(variant, mind, rules, belief).Score;
             if (score > bestScore) { bestScore = score; best = variant; }
         }
@@ -184,15 +197,17 @@ internal static class CarryInvention
     {
         var perf = PhysicsEvaluator.Contain(parts, world.InventionRules!);
         long hours = Math.Max(1, perf.BuildMinutes / 60);
+        bool ready = InventionSystem.PrototypeMaterial(world, npc, parts, ref hours, out var got);
+        long until = now + InventionSystem.DurationTicks(world, npc, hours);
+        if (!ready) { world.Invention!.PutCarryMind(mind with { BusyUntilTick = until }); return; }
         world.InventionTally.CarryAttempts++;
         string payload = $"C|{npc.Id.Value}|{(int)origin}|{parent}|0|0|{Design.Encode(parts)}";
         if (PrototypeBench.On(world)) // #196: anda pelas horas de quem está na bancada
         {
             world.Invention!.PutCarryMind(mind);
-            PrototypeBench.Open(world, ctx, npc, payload, parts, perf.BuildMinutes, floats: false);
+            PrototypeBench.Open(world, ctx, npc, payload, parts, perf.BuildMinutes, floats: false, got.Picked);
             return;
         }
-        long until = now + InventionSystem.DurationTicks(world, npc, hours);
         world.Invention!.PutCarryMind(mind with { BusyUntilTick = until });
         ctx.ScheduleEvent(until, InventionSystem.SystemName, payload);
     }
@@ -214,6 +229,7 @@ internal static class CarryInvention
         if (!judged.Works)
         {
             if (haul) world.InventionTally.HaulPrototypeFailures++;
+            if (RawMaterials.On(world)) DesignWorkshop.Salvage(world, npc, intended);
             Fail(world, ctx, npc, mind, judged.Failure, built);
             return 0;
         }
@@ -225,7 +241,13 @@ internal static class CarryInvention
         else if (ledger.FunctionOf(design.Id) != HaulInvention.Function) ledger.MarkCarryDesign(design.Id);
         ledger.Learn(new KnownDesign(npc.Id.Value, design.Id, 1000, origin, now));
         InventionSystem.AddItem(world, npc, design, skill, now);
-        ledger.PutCarryMind(mind with { FrustrationMinutes = 0, LastTried = null, LastFailure = FailureMode.None });
+        ledger.PutCarryMind(mind with
+        {
+            FrustrationMinutes = 0,
+            LastTried = null,
+            LastFailure = FailureMode.None,
+            NeedsClosed = mind.NeedsClosed && ledger.ContainmentOf(design, rules).ClosedMl == 0
+        });
         if (isNew && origin == DesignOrigin.Invented)
         {
             if (haul) world.InventionTally.HaulInventions++;
@@ -278,6 +300,7 @@ internal static class CarryInvention
             FailureMode.None => InventionSystem.WorksScore
                 + Math.Min(c.CapacityG, needG) * 10
                 + (mind.NeedsLiquid ? Math.Min(c.WatertightMl, needG) * 10 : 0)
+                + (mind.NeedsClosed ? Math.Min(c.ClosedMl, needG) * 20 : 0)
                 + (c.Worn ? rules.HandsVolumeMl * 10L : 0)
                 - c.MassG * 5 - c.BuildMinutes * 20L,
             FailureMode.Breaks => 300_000 + c.CapacityG,
@@ -322,7 +345,8 @@ internal static class CarryInvention
                 || PrototypeBench.Busy(world, teacher.Id.Value);
             bool needs = mindIndex >= 0 && ledger.CarryMinds[mindIndex].FrustrationMinutes > 0;
             if (busy || teacher.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) continue;
-            bool hasOne = function == HaulInvention.Function ? ledger.BestHauler(home.Value, rules).Exists : ledger.BestCarrier(home.Value, rules).Exists;
+            bool hasOne = function == HaulInvention.Function ? ledger.BestHauler(home.Value, rules).Exists
+                : needs && ledger.CarryMinds[mindIndex].NeedsClosed ? ledger.HasClosed(home.Value, rules) : ledger.BestCarrier(home.Value, rules).Exists;
             if (needs && !hasOne && rng.NextDouble() < rules.BuildChancePm / 1000.0)
                 builders.Add((teacher, known, null));
             else if (open.GetValueOrDefault((teacher.City, function)) > 0 && rng.NextDouble() < rules.BuildChancePm / 1000.0

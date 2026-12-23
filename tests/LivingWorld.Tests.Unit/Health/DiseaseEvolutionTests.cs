@@ -267,6 +267,17 @@ public class DiseaseEvolutionTests
     }
 
     [Fact]
+    public void A_new_disease_never_takes_the_name_of_a_forgotten_one()
+    {
+        var world = NewWorld(Rules(Quiet, Cough));
+        string Name() => DiseaseNaming.For(world, new DiseaseStrain(9, Cough with { Id = 9 }, DiseaseOrigin.Animal, null, 9, 0, default) { Species = "wolf" }, default, Quiet);
+        string first = Name();
+        world.AddFact(new Fact(new FactId(1), 0, WorldEventKind.DiseaseEmerged, [], null, 0.7, $"7|{first}|Animal||wolf|1"));
+        world.RestoreDiseases(new DiseaseLedger(9, 0, [], []) { Forgotten = new(1, 1, 1, 0, 1, 4, 1) });
+        Assert.Equal($"{first} II", Name());
+    }
+
+    [Fact]
     public void A_lineage_that_keeps_circulating_becomes_endemic_and_the_people_name_it()
     {
         var world = NewWorld(Rules(Quiet with { EndemicAfterDays = 90 }, Cough));
@@ -326,17 +337,16 @@ public class DiseaseEvolutionTests
     [Fact]
     public void A_disease_event_is_never_a_fact_of_the_person_or_house_with_the_same_number()
     {
+        var world = NewWorld(Rules(Quiet, Cough));
+        for (int i = 0; i < 9; i++) Add(world);
         IReadOnlyList<long> People(WorldEventKind kind, string payload) =>
-            LivingWorld.Simulation.History.SignificanceCalculator.PeopleOf(new WorldEvent(0, kind, payload)).Select(p => p.Value).ToList();
+            LivingWorld.Simulation.History.EventPeople.Of(new WorldEvent(0, kind, payload), world).Select(p => p.Value).ToList();
         string city = Guid.Empty.ToString();
         Assert.Empty(People(WorldEventKind.DiseaseEmerged, $"7|febre|Mutation|1||{city}"));
         Assert.Empty(People(WorldEventKind.DiseaseBecameEndemic, "7|febre|40|3"));
         Assert.Empty(People(WorldEventKind.DiseaseExtinct, "7|febre|40|3|900"));
         Assert.Equal([11L, 12L], People(WorldEventKind.DiseaseIntroduced, $"7|febre|{city}|11,12"));
         Assert.Equal([21L, 22L], People(WorldEventKind.HouseholdQuarantined, "7|21|22|3"));
-
-        var world = NewWorld(Rules(Quiet, Cough));
-        for (int i = 0; i < 9; i++) Add(world);
         var born = new Guid(5, 5, 5, new byte[8]);
         var fact = LivingWorld.Simulation.History.SignificanceCalculator.TryRecord(new WorldEvent(10, WorldEventKind.DiseaseEmerged, $"7|febre|Animal||wolf|{born}"),
             world, LivingWorld.Domain.History.HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 });

@@ -15,13 +15,14 @@ public sealed record OnlyHere(NpcId Id, string Name, int AgeYears, string Elsewh
 /// <summary>O que uma comparação precisa de um mundo, copiado: lê-se o mundo aberto num instante e compara-se depois, sem segurá-lo.</summary>
 public sealed class LineDigest
 {
-    private sealed record Person(string Name, WorldDate Birth, bool Alive, bool Dead);
+    private sealed record Person(string Name, WorldDate Birth, bool Alive, bool Dead, long? Mother);
 
     private readonly ulong _seed;
     private readonly UniverseLineage? _lineage;
     private readonly WorldDate _now;
     private readonly Dictionary<long, Person> _people;
     private readonly Dictionary<long, WorldDate> _archived;
+    private readonly Dictionary<(long Mother, string Name), Person> _children = [];
     private readonly Fact[] _facts;
     private readonly long[] _births, _deaths;
     private readonly long _population, _wealth;
@@ -30,12 +31,14 @@ public sealed class LineDigest
     public LineDigest(WorldState world)
     {
         (_seed, _lineage, _now) = (world.Seed, world.Multiverse?.Lineage, world.CurrentDate);
-        _people = world.Npcs.ToDictionary(n => n.Id.Value, n => new Person(n.Name, n.BirthDate, n.IsAlive, n.DeathDate is not null));
-        var archive = world.ColdArchive.AllNpcSummaries;
+        _people = world.Npcs.ToDictionary(n => n.Id.Value, n => new Person(n.Name, n.BirthDate, n.IsAlive, n.DeathDate is not null, n.MotherId?.Value));
+        foreach (var child in _people.Values.Where(p => p.Mother is not null)) _children[(child.Mother!.Value, child.Name)] = child;
+        // o arquivo dos mortos é um só para a linha inteira: num instante antigo ele já traz quem ainda vai morrer
+        var archive = world.ColdArchive.AllNpcSummaries.Where(e => e.Value.DeathDate is not { } death || death <= _now).ToArray();
         _archived = archive.ToDictionary(e => e.Key, e => e.Value.BirthDate);
-        _facts = [.. world.Facts];
-        _births = [.. world.Npcs.Select(n => n.BirthDate.TotalMilliseconds), .. archive.Values.Select(n => n.BirthDate.TotalMilliseconds)];
-        _deaths = [.. world.Npcs.Select(n => n.DeathDate).Concat(archive.Values.Select(n => n.DeathDate)).OfType<WorldDate>().Select(d => d.TotalMilliseconds)];
+        _facts = [.. world.Facts.Where(f => world.HistoryIndex.Reads(f.Id))];
+        _births = [.. world.Npcs.Select(n => n.BirthDate.TotalMilliseconds), .. archive.Select(e => e.Value.BirthDate.TotalMilliseconds)];
+        _deaths = [.. world.Npcs.Select(n => n.DeathDate).Concat(archive.Select(e => e.Value.DeathDate)).OfType<WorldDate>().Select(d => d.TotalMilliseconds)];
         _population = world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => (long)c.AggregatePool.Count);
         _wealth = world.ActiveCities().Sum(c => CityPopulationQuery.Wealth(world, c.Id));
         (_cities, _technologies) = (world.ActiveCities().Count(), world.Technologies.Count);
@@ -43,6 +46,9 @@ public sealed class LineDigest
 
     public long NowMs => _now.TotalMilliseconds;
     public int Alive => _people.Values.Count(p => p.Alive);
+
+    /// <summary>Quem tem este id aqui é essa pessoa: casar pode trocar o nome, e viajar troca a data de nascimento, mas não os dois.</summary>
+    public bool Has(long id, string name, WorldDate birth) => _people.TryGetValue(id, out var person) && (person.Name == name || person.Birth == birth);
 
     public static long? SharedUntilMs(LineDigest a, LineDigest b) =>
         UniverseLineage.SharedUntilMs(a._seed, a._lineage, b._seed, b._lineage) is { } until
@@ -61,8 +67,8 @@ public sealed class LineDigest
         static (long, WorldEventKind, string) Words(Fact fact) => (fact.Tick, fact.Kind, fact.Payload);
     }
 
-    /// <summary>Quem vive aqui e não lá. A mesma pessoa é a de mesmo id nascida antes da separação; id igual de quem nasceu depois é
-    /// coincidência de contagem. <paramref name="oneLine"/>: a mesma linha em dois instantes, o id basta: quem viajou e voltou envelheceu fora e traz outra data de
+    /// <summary>Quem vive aqui e não lá. A mesma pessoa é a de mesmo id nascida antes da separação; depois dela, o id igual é
+    /// coincidência de contagem, e a mesma criança é a de mesma mãe e mesmo nome (a gravidez já era das duas histórias). <paramref name="oneLine"/>: a mesma linha em dois instantes, o id basta: quem viajou e voltou envelheceu fora e traz outra data de
     /// nascimento, e quem chegou já nascido estava em outro lugar.</summary>
     public List<OnlyHere> PeopleNotIn(LineDigest there, long since, bool oneLine = false)
     {
@@ -70,15 +76,17 @@ public sealed class LineDigest
         foreach (var (id, person) in _people.Where(p => p.Value.Alive))
         {
             bool common = oneLine || person.Birth.TotalMilliseconds <= since;
-            var other = common ? there._people.GetValueOrDefault(id) : null;
-            if (!oneLine && other is not null && other.Birth != person.Birth) other = null; // o viajante traz a idade de lá num id daqui
+            var other = common ? there._people.GetValueOrDefault(id)
+                : person.Mother is { } mother && there._children.GetValueOrDefault((mother, person.Name)) is { } child && child.Birth.TotalMilliseconds > since ? child : null;
+            // quem viajou e voltou guarda o id e o nome, com outra data de nascimento; quem veio de fora usa um id que lá é de outra pessoa
+            if (common && !oneLine && other is not null && other.Birth != person.Birth && other.Name != person.Name) other = null;
             if (other is { Alive: true }) continue;
             string elsewhere = other switch
             {
                 { Dead: false } => "away",
                 { } => "dead",
                 null => common && there._archived.TryGetValue(id, out var born) && (oneLine || born == person.Birth) ? "dead"
-                    : oneLine && person.Birth.TotalMilliseconds <= there.NowMs ? "away" : "neverBorn",
+                    : person.Birth.TotalMilliseconds <= (oneLine ? there.NowMs : since) ? "away" : "neverBorn", // já vivia: chegou de outra linha
             };
             only.Add(new OnlyHere(new NpcId(id), person.Name, (int)((_now.TotalHours - person.Birth.TotalHours) / _now.Calendar.HoursPerYear), elsewhere));
         }
