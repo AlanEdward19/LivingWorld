@@ -60,7 +60,7 @@ public static class PlayerAway
     internal static void LeaveHome(WorldState world, TickContext ctx, Npc npc)
     {
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } household) return;
-        household.RemoveMember(npc.Id);
+        HouseholdHead.Leave(world, household, npc);
         npc.LeaveHousehold(world.CurrentDate);
         if (!household.IsEmpty && !HouseholdRedistribution.HasLivingAdultOrElder(world, household, world.LifeStageRules, world.CurrentDate))
             HouseholdRedistribution.HandleOrphaned(world, ctx, household, world.LifeStageRules, world.CurrentDate);

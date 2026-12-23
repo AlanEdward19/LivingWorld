@@ -270,6 +270,7 @@ public class DefaultPeriodSeederTests
     [InlineData("Cosmos")]
     [InlineData("Presence")]
     [InlineData("Marriage")]
+    [InlineData("PoolLife")]
     public void SeedIfEmpty_gives_every_preset_the_new_block_and_upgrades_a_stored_one_without_it(string block)
     {
         Assert.All(SeededPayloads(), json => Assert.NotNull(JsonNode.Parse(json)![block]));
@@ -384,14 +385,14 @@ public class DefaultPeriodSeederTests
         Assert.Equal(2, repository.FindLatestVersion(FirstPresetId())!.Version);
     }
 
-    /// <summary>#202: o preset gravado antes do universo, do planeta e do bloco Presence ganha os três numa partida só.</summary>
+    /// <summary>#202 e seguintes: o preset gravado antes do universo, do planeta e dos blocos que vieram depois ganha todos numa partida só.</summary>
     [Fact]
     public void SeedIfEmpty_gives_a_stored_preset_every_missing_block_at_once()
     {
         var (repository, _) = EmptyRepository();
         var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
         var old = today.DeepClone().AsObject();
-        Assert.True(old.Remove("Cosmos") && old.Remove("Presence") && old["Climate"]!["Weather"]!.AsObject().Remove("Planet"), "o preset de hoje traz os três");
+        Assert.True(old.Remove("Cosmos") && old.Remove("Presence") && old.Remove("PoolLife") && old["Climate"]!["Weather"]!.AsObject().Remove("Planet"), "o preset de hoje traz todos");
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {
             PeriodId = FirstPresetId(),
@@ -441,6 +442,7 @@ public class DefaultPeriodSeederTests
     [Theory]
     [InlineData("Cosmos")]
     [InlineData("Presence")]
+    [InlineData("PoolLife")]
     public void SeedIfEmpty_does_not_give_the_new_block_to_a_preset_someone_edited(string block)
     {
         var (repository, _) = EmptyRepository();
