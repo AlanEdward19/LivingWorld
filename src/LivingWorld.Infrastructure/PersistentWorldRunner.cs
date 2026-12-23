@@ -261,8 +261,8 @@ public sealed class PersistentWorldRunner(
     public static IReadOnlyList<Fact> FactsOf(SnapshotBlocks blocks)
     {
         if (blocks.Record.Binary is not { } block) return [];
-        T? Read<T>(string name) => PositionalSnapshot.ReadProperty(block, blocks.Record.BaseTick, _ => blocks.Base, name) is { } node
-            ? node.Deserialize<T>(WorldSnapshot.PersistedJson) : default;
+        var tree = PositionalSnapshot.ReadTree(block, blocks.Record.BaseTick, _ => blocks.Base);
+        T? Read<T>(string name) => tree[name] is { } node ? node.Deserialize<T>(WorldSnapshot.PersistedJson) : default;
         var facts = Read<List<Fact>>(nameof(WorldState.Facts)) ?? [];
         Dictionary<long, long?>? people = null;
         PeopleHistory.Life Life(long id)
