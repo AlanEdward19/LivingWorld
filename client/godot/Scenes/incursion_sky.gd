@@ -201,7 +201,7 @@ func _build(one: Dictionary) -> void:
 	for node: GeometryInstance3D in [_rift, _city, _debris]:
 		add_child(node)
 		_feed(node, {"rift": _tint, "toward": _toward, "side": across, "over": over, "shard_seed": float(luck) * 0.37})
-	_feed(_rift, {"other_land": land, "other_sea": Color.from_hsv(fposmod(_tint.h * 0.4 + 0.36, 1.0), 0.65, 0.3)})
+	_feed(_rift, {"other_sky": Color.from_hsv(fposmod(_tint.h - 0.2, 1.0), 0.55, 1.0), "other_land": land, "other_sea": Color.from_hsv(fposmod(_tint.h * 0.4 + 0.36, 1.0), 0.65, 0.3)})
 	_feed(_debris, {"soil": Color(ground.x, ground.y, ground.z).lerp(Color("6b5a48"), 0.6)})
 	_city.build(luck)
 	_city.basis = Basis(across, over, _toward)
@@ -307,7 +307,8 @@ func _draw(reach: float, burst: float, veil: float) -> void:
 	var look := {"reach": reach, "burst": burst, "rich": rich, "dark": dark, "ground_light": cycle.backdrop.material.get_shader_parameter("ground_light"),
 		"star_dir": cycle.sun.basis.z.normalized()}
 	_feed(_rift, look)
-	_feed(_rift, {"planet_d": far, "clock": _clock, "pulse": pulse, "veil": veil})
+	_feed(_rift, {"planet_d": far, "clock": _clock, "pulse": pulse, "veil": veil,
+		"horizon": cycle.environment.background_color, "drift": app.sky_life._drift, "cover_here": float(cycle.sky.get("cover", cycle.CLEAR_COVER))})
 	var eye: Camera3D = get_viewport().get_camera_3d()
 	var street: bool = eye != null and eye.projection == Camera3D.PROJECTION_PERSPECTIVE
 	_city.visible = rich and street and far - Rift.PLANET_R < City.NEAR and reach > 0.0 and _city.ready_to_draw()

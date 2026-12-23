@@ -58,6 +58,10 @@ render_mode unshaded, blend_mix, cull_disabled, shadows_disabled, fog_disabled, 
 uniform sampler2D cloud_noise : filter_linear_mipmap, repeat_enable;
 uniform float planet_d = 4000.0; // distância do centro do outro mundo
 uniform vec4 rift : source_color = vec4(0.6, 0.35, 1.0, 1.0); // a luz que sai da rachadura
+uniform vec4 other_sky : source_color = vec4(0.4, 0.7, 0.9, 1.0); // o céu de lá, que tinge a borda dos cacos
+uniform vec4 horizon : source_color = vec4(0.66, 0.78, 0.85, 1.0); // a névoa e as nuvens de cá
+uniform float cover_here = 0.38;
+uniform vec2 drift = vec2(0.0);
 uniform vec4 other_land : source_color = vec4(0.4, 0.45, 0.3, 1.0);
 uniform vec4 other_sea : source_color = vec4(0.1, 0.25, 0.4, 1.0);
 uniform vec3 ground_light = vec3(1.0);
@@ -108,17 +112,23 @@ vec3 other_world(vec3 dir) {
 	vec3 lamps = vec3(0.0);
 	if (rich) {
 		town = smoothstep(0.55, 0.63, field(uv * 0.31 + 0.7)) * land;
-		vec2 g = uv * 34.0;
-		vec2 near = abs(fract(g) - 0.5);
-		float street = smoothstep(0.38, 0.47, max(near.x, near.y));
-		vec2 lot = shard_hash(floor(g));
-		col = mix(col, mix(vec3(0.34, 0.33, 0.34) * (0.6 + 0.8 * lot.x), vec3(0.16), street), town * 0.8);
-		vec2 lit = shard_hash(floor(uv * 190.0));
+		// bairros de forma, ângulo e quarteirão próprios; a avenida é a divisa entre eles
+		vec2 bent = uv * 4.6 + vec2(field(uv * 0.9), field(uv * 0.9 + 0.5)) * 1.6;
+		vec2 ward = shard_hash(floor(bent));
+		vec2 rim = 0.5 - abs(fract(bent) - 0.5);
+		float avenue = smoothstep(0.045, 0.008, min(rim.x, rim.y));
+		float turned = ward.x * 1.57;
+		vec2 g = mat2(vec2(cos(turned), sin(turned)), vec2(-sin(turned), cos(turned))) * uv * mix(24.0, 52.0, ward.y);
+		vec2 lot = shard_hash(floor(g) + ward * 31.0);
+		float built = town * step(lot.y, town * 1.25); // na borda os quarteirões rareiam
+		float roof = 0.24 + 0.16 * lot.x + 0.1 * fine;
+		col = mix(col, vec3(roof, roof * 0.98, roof * 0.96), built * 0.7);
+		float glint = step(0.93, lot.x) * built * smoothstep(0.55, 0.95, facing); // um telhado ou outro devolve o sol
+		col += vec3(0.5) * glint * (1.0 - dark);
+		vec2 lit = shard_hash(floor(g * 5.0));
 		float crowd = smoothstep(0.35, 0.75, field(uv * 2.3 + 0.4)); // bairros cheios e vazios
-		vec2 wide = abs(fract(g / 5.0) - 0.5);
-		float avenue = smoothstep(0.4, 0.47, max(wide.x, wide.y));
-		lamps = vec3(1.0, 0.56, 0.2) * (avenue * 0.9 + street * 0.12 + step(1.0 - 0.35 * crowd, lit.x) * 1.3 * (1.0 - street));
-		lamps *= town * (0.25 + 0.95 * crowd) * smoothstep(0.12, 0.5, facing);
+		lamps = vec3(1.0, 0.56, 0.2) * (avenue * 1.5 * town + step(1.0 - 0.3 * crowd, lit.x) * (0.5 + 1.3 * lit.y) * built);
+		lamps *= (0.3 + 0.9 * crowd) * smoothstep(0.12, 0.5, facing);
 	}
 	float cloud = smoothstep(0.52, 0.76, field(uv * 0.19 + vec2(clock * 0.0009, 0.0)) * 0.65 + field(uv * 0.6 - vec2(clock * 0.0014, 0.0)) * 0.35);
 	col = mix(col, vec3(0.86), cloud * 0.75);
@@ -157,13 +167,21 @@ void fragment() {
 	float edge_light = max(k.y, bolt * 0.9 * (1.0 - k.x)) + hair * 0.35 + (burst > 0.0 ? sin(gone * 3.14159) * 0.8 : 0.0);
 	float shard = smoothstep(-0.3, 0.0, k.w) * (1.0 - k.x) * (0.05 + 0.2 * k.z); // o caco solto reflete um pouco da luz de lá
 	float cover = max(max(k.x, shard), clamp(edge_light, 0.0, 1.0)) * (1.0 - gone);
-	cover = max(cover, veil) * smoothstep(0.004, 0.06, dir.y);
+	cover = max(cover, veil) * smoothstep(0.004, 0.2, dir.y); // a névoa de cá cobre a parte de baixo: o outro mundo está atrás dela
 	if (cover < 0.004) {
 		discard;
 	}
 	vec3 col = k.x > 0.004 ? other_world(dir) : rift.rgb * 0.5;
 	col = mix(rift.rgb * 0.5, col, k.x);
-	col += (rift.rgb * 2.6 + 0.7) * edge_light * (1.0 + pulse * 1.6);
+	if (k.x > 0.004) { // as nuvens daqui passam na frente dele
+		vec2 sheet = dir.xz / (dir.y + 0.12);
+		float puff = field(sheet * 0.09 + drift) * 0.68 + field(sheet * 0.31 + drift * 1.7) * 0.32;
+		float here = smoothstep(0.92 - cover_here, 1.2 - cover_here, puff + 0.18 * cover_here) * smoothstep(0.05, 0.25, dir.y);
+		col = mix(col, horizon.rgb * 0.75 + ground_light * 0.25, here * 0.8 * k.x);
+	}
+	float near_touch = smoothstep(0.55, 0.05, dir.y) * smoothstep(0.75, 0.1, r); // junto da linha em que os mundos se tocam, a borda queima
+	vec3 hot = mix(mix(rift.rgb, other_sky.rgb, clamp(0.25 + r * 1.1 + (k.z - 0.5) * 0.5, 0.0, 1.0)), vec3(1.0, 0.42, 0.12), near_touch * 0.85);
+	col += (hot * 2.7 + 0.45) * edge_light * (1.0 + pulse * 1.6);
 	col += rift.rgb * pulse * 0.25;
 	ALBEDO = mix(col, vec3(1.5) + rift.rgb * 0.6, veil);
 	ALPHA = cover;
