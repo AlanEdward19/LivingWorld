@@ -1,7 +1,5 @@
 using System.Globalization;
-using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Tenure;
 

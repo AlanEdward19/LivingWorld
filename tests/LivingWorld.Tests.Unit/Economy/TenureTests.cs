@@ -3,10 +3,8 @@ using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Credit;
 using LivingWorld.Simulation.Economy.Tenure;
@@ -279,8 +277,14 @@ public sealed class TenureTests
 
     private static Loan Lend(WorldState world, Npc lender, Npc borrower, long balance, long installment) => world.CreditBook.Add(new Loan
     {
-        Lender = lender.Id.Value, Borrower = borrower.Id.Value, Purpose = LoanPurpose.Founding, Principal = balance, Balance = balance,
-        Installment = installment, ChargeCap = 0, StartTick = world.CurrentDate.TotalHours,
+        Lender = lender.Id.Value,
+        Borrower = borrower.Id.Value,
+        Purpose = LoanPurpose.Founding,
+        Principal = balance,
+        Balance = balance,
+        Installment = installment,
+        ChargeCap = 0,
+        StartTick = world.CurrentDate.TotalHours,
     });
 
     [Fact]
