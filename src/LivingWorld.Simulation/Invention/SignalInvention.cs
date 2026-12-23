@@ -138,7 +138,11 @@ internal static class SignalInvention
         invention.Learn(new KnownDesign(npc.Id.Value, design.Id, 1000, origin, now));
         InventionSystem.AddItem(world, npc, design, skill, now);
         ledger.Put(mind with { FrustrationMinutes = 0, LastFailure = FailureMode.None, BusyUntilTick = now });
-        if (isNew && origin == DesignOrigin.Derived) world.InventionTally.SignalInventions++;
+        if (isNew && origin == DesignOrigin.Derived)
+        {
+            world.InventionTally.SignalInventions++;
+            world.InventionTally.SignalChain = Math.Max(world.InventionTally.SignalChain, DesignQuery.Lineage(invention, design)?.Count ?? 1);
+        }
         ctx.LogEvent(WorldEventKind.DesignPrototyped, string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{design.Id}|{(int)origin}|{design.ParentId}|0"), InventionSystem.SystemName);
     }
 
