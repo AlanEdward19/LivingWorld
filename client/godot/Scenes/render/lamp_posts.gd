@@ -168,6 +168,15 @@ func put(id: int, lamps: PackedVector2Array, rects: Array = [], face := Vector3(
 			moved[cell] = true
 
 
+## A cidade saiu da vista (mapa-múndi): nenhum poste fica.
+func clear() -> void:
+	for cell in by_cell:
+		moved[cell] = true
+	for index: Dictionary in [by_cell, props, faces, _of, _lamps]:
+		index.clear()
+	lamps_moved = true
+
+
 func drop(id: int) -> void:
 	lamps_moved = _lamps.erase(id) or lamps_moved
 	faces.erase(id)

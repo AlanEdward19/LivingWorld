@@ -122,6 +122,8 @@ func set_weather(p_weather: Dictionary) -> void:
 
 ## #540: o relâmpago de agora; o trovão chega depois, mais tarde e mais surdo quanto mais longe (`far` 0..1, até ~3 km).
 func thunder(far: float) -> void:
+	if muted:
+		return # ligar o som depois não traz um trovão atrasado
 	_thunder_far = far
 	_thunder_in = 0.4 + far * 7.0
 

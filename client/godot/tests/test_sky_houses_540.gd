@@ -7,6 +7,7 @@ const S := preload("res://tests/test_street_life.gd")
 const W := preload("res://tests/test_weather.gd")
 const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
 const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
+const Dress := preload("res://Scenes/render/building_dress.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
 const Look := preload("res://Scenes/render/weather_look.gd")
 const DayCycle := preload("res://Scenes/day_cycle.gd")
@@ -340,18 +341,31 @@ func test_the_horizon_edge_is_made_with_the_terrain_off_the_main_thread() -> voi
 	app.queue_free()
 
 
-## Às 18h a parede de madeira virada para a câmera (só a luz do céu, a lua vem de trás) saía quase preta e só as janelas apareciam.
-func test_at_night_the_walls_turned_away_from_the_moon_can_be_read() -> void:
+## Às 18h a parede virada para a câmera (só a luz do céu, a lua vem de trás) saía quase preta e só as janelas apareciam. Vale para a cor de
+## toda parede que o jogo desenha: cada forma de casa, cada função, madeira e pedra. O enxaimel é escuro de propósito, sobre reboco claro.
+func test_at_night_every_wall_turned_away_from_the_moon_can_be_read() -> void:
+	var colors := {}
+	for id in range(1, 41):
+		for finish: String in ["planks", "plaster", "timber", "modern", "plain"]:
+			for key: int in BuildingRenderer.WALL_COLORS:
+				colors[BuildingRenderer.wall_color_of({"wall": null}, key, finish, id)] = "casa %s" % finish
+	for style: String in Dress.BODIES:
+		for key: int in BuildingRenderer.WALL_COLORS:
+			colors[BuildingRenderer.wall_color_of(Dress.BODIES[style], key, "", 1)] = style
+	check(colors.size() > 20, "%d cores" % colors.size())
 	var app = await S.city_app(tree)
-	var wood: Color = BuildingRenderer.WALL_COLORS[1].srgb_to_linear()
-	var seen := {}
+	var darkest := {}
 	for hour: float in [18.5, 21.0, 0.0, 12.0]:
 		app.day_cycle.hold(hour)
 		var sky_light: Color = app._environment.ambient_light_color.srgb_to_linear() * app._environment.ambient_light_energy * app._environment.tonemap_exposure
-		seen[hour] = Color(wood.r * sky_light.r, wood.g * sky_light.g, wood.b * sky_light.b).linear_to_srgb().get_luminance()
+		for color: Color in colors:
+			var wall := color.srgb_to_linear()
+			var seen := Color(wall.r * sky_light.r, wall.g * sky_light.g, wall.b * sky_light.b).linear_to_srgb().get_luminance()
+			if seen < darkest.get(hour, [INF])[0]:
+				darkest[hour] = [seen, colors[color]]
 	for hour: float in [18.5, 21.0, 0.0]:
-		check(seen[hour] > 0.21, "às %.1f h a parede na sombra da lua tem %.3f de luminância (antes, 0,16 a 0,19)" % [hour, seen[hour]])
-	check(seen[21.0] < seen[12.0], "a sombra da noite é mais escura que a do meio-dia: %s" % [seen])
+		check(darkest[hour][0] > 0.195, "às %.1f h a parede mais escura (%s) tem %.3f de luminância (antes, menos de 0,14)" % [hour, darkest[hour][1], darkest[hour][0]])
+	check(darkest[21.0][0] < darkest[12.0][0], "a sombra da noite é mais escura que a do meio-dia: %s" % [darkest])
 	app.queue_free()
 
 
@@ -368,16 +382,86 @@ func test_the_lamps_light_the_street_at_night_in_one_draw() -> void:
 	eq(glow.visible, false, "de dia não se desenha nada")
 	glow.set_level(1.0)
 	glow._process(0.0)
-	eq([glow.visible, glow.multimesh.instance_count], [true, lamps.size() * 2], "à noite, uma mancha no chão e outra na parede por lampião, num só draw")
-	var spots: Array[Transform3D] = glow.places()
-	for i in lamps.size():
-		var ground: Vector3 = spots[i * 2].origin
-		var wall: Vector3 = spots[i * 2 + 1].origin
-		check(Vector2(wall.x, wall.z).distance_to(lamps[i]) < 0.2, "a da parede fica atrás do poste")
-		check(Vector2(ground.x, ground.z).distance_to(lamps[i]) < 1.0 and ground.y > 0.0, "a do chão, em volta dele")
+	eq([glow.visible, glow.multimesh.instance_count, glow.multimesh.mesh.get_surface_count()], [true, lamps.size(), 1], "à noite, uma mancha por lampião, num só draw")
 	renderer.remove(1)
 	glow._process(0.0)
-	eq(glow.multimesh.instance_count, renderer.posts.all().size() * 2, "a casa que saiu leva a luz dela")
+	eq(glow.multimesh.instance_count, renderer.posts.all().size(), "a casa que saiu leva a luz dela")
 	glow.in_city = false
 	eq(glow.visible, false, "no mapa-múndi não há lampião")
+	renderer.free()
+
+
+## A mancha do chão passava 0,93 unidade para trás da fachada, por cima do piso da casa aberta.
+func test_the_lamp_light_never_enters_the_open_house() -> void:
+	var renderer := BuildingRenderer.new()
+	tree.root.add_child(renderer)
+	var glow = renderer.glow
+	for id in range(1, 9):
+		renderer.upsert(house(id, 4, 6), HOME)
+	var points: PackedVector3Array = glow.multimesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var spots: Array[Transform3D] = glow.places()
+	eq(spots.size(), renderer.posts.all().size(), "todas à vista")
+	var plan: AABB = renderer.nodes[1].get_meta("box") # as oito casas têm a mesma planta
+	var ahead := 0.0
+	for spot in spots:
+		for point in points:
+			var at: Vector3 = spot * point
+			ahead = maxf(ahead, maxf(maxf(plan.position.x - at.x, at.x - plan.end.x), maxf(plan.position.z - at.z, at.z - plan.end.z)))
+			check(not (at.x > plan.position.x and at.x < plan.end.x and at.z > plan.position.z and at.z < plan.end.z), "%s dentro da casa %s" % [at, plan])
+	check(ahead > 1.0, "e a rua na frente fica acesa (%.2f)" % ahead)
+	glow.cover(1, Rect2(500, 500, 4, 4))
+	eq(glow.places().size(), spots.size() - 1, "o lampião da casa aberta some com ela")
+	eq(renderer.posts.lamps_moved, true, "e o desenho se refaz")
+	glow.cover(99, Rect2(plan.position.x - 30, plan.position.z - 30, 60, 60))
+	eq(glow.places().size(), 0, "nem o do vizinho em frente joga luz no piso dela")
+	glow.cover(-1)
+	eq(glow.places().size(), spots.size(), "fechada, tudo volta")
+	renderer.free()
+
+
+func test_opening_a_house_dims_its_lamp_and_closing_it_brings_it_back() -> void:
+	var app = await S.city_app(tree)
+	var renderer = app.world_view.buildings
+	var id: int = renderer.posts._lamps.keys()[0]
+	app.stage.covered_building = id
+	app.stage._cover_building()
+	eq(renderer.glow.covered, id, "aberta")
+	app.stage._uncover_building()
+	eq(renderer.glow.covered, -1, "fechada")
+	app.queue_free()
+
+
+## Da cidade ao mapa-múndi: os postes ficavam, e a luz de uma cidade (ou de casa demolida) aparecia na próxima.
+func test_leaving_the_city_takes_its_lamps_away() -> void:
+	var renderer := BuildingRenderer.new()
+	tree.root.add_child(renderer)
+	renderer.upsert(house(1, 4, 6), HOME)
+	check(not renderer.posts.all().is_empty() and not renderer.posts.by_cell.is_empty(), "a casa tem poste")
+	renderer.rebuild({"kind": "World", "buildings": {}, "building_states": {}})
+	eq([renderer.posts.all().size(), renderer.posts.by_cell.size(), renderer.glow.places().size()], [0, 0, 0], "nada da cidade anterior")
+	renderer.free()
+
+
+## O #762 põe os centros das células de água depois dos cantos: a borda continua a do mapa, não a cor de capim.
+func test_extra_vertices_after_the_corners_do_not_erase_the_horizon() -> void:
+	var colors := PackedColorArray()
+	for i in 12:
+		colors.append(Color(0.1 + i * 0.05, 0.3, 0.2))
+	var plain: Dictionary = Backdrop.land_of(colors, 4, 3)
+	colors.append_array([Color.RED, Color.RED])
+	var more: Dictionary = Backdrop.land_of(colors, 4, 3)
+	eq([more.image.get_size(), more.middle], [Vector2i(4, 3), plain.middle], "com vértices a mais")
+	eq(Backdrop.land_of(colors.slice(0, 11), 4, 3).image.get_size(), Vector2i(1, 1), "faltando canto, a cor de capim")
+
+
+func test_the_camera_shell_covers_the_eave_of_every_form() -> void:
+	var renderer := BuildingRenderer.new()
+	tree.root.add_child(renderer)
+	renderer.merged = false
+	for id in range(1, 17):
+		var node: Node3D = renderer.upsert(house(id, 4, 6), HOME)
+		var shell: AABB = node.get_meta("shell")
+		for roof: MeshInstance3D in node.find_children("Roof", "MeshInstance3D", true, false):
+			var box: AABB = roof.transform * roof.mesh.get_aabb()
+			check(shell.grow(0.001).encloses(box), "casa %d: casca %s, telhado %s" % [id, shell, box])
 	renderer.free()

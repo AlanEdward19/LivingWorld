@@ -1,5 +1,5 @@
 extends MultiMeshInstance3D
-## #540: a luz dos lampiões na rua: uma mancha morna no chão e outra na parede atrás de cada poste, todas num só draw. Só à noite; de dia
+## #540: a luz dos lampiões na rua: uma mancha morna no chão e na parede atrás de cada poste, todas num só draw. Só à noite; de dia
 ## nem é desenhada. É pintura somada à cena, não luz de verdade: o custo não cresce com o número de casas acesas.
 
 const Grid := preload("res://Scenes/grid.gd")
@@ -19,6 +19,8 @@ var in_city := false: ## no mapa-múndi não há prédio desenhado
 	set(value):
 		in_city = value
 		_show()
+var covered := -1 ## o prédio que a casa aberta substitui (`interior_stage.gd`): some do desenho, e a luz dele também
+var covered_plan := Rect2()
 var _level := 0.0
 var _material := StandardMaterial3D.new()
 
@@ -31,11 +33,10 @@ func _init() -> void:
 	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_material.albedo_texture = UseFx._soft_dot()
 	_material.disable_fog = true
-	var quad := QuadMesh.new()
-	quad.material = _material
+	_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.mesh = quad
+	multimesh.mesh = _patch()
 	_show()
 
 
@@ -45,6 +46,14 @@ func set_level(level: float) -> void:
 		_level = level
 		_material.albedo_color = Color(COLOR, STRENGTH * level)
 		_show()
+
+
+## A casa `id` abriu (-1 = fechou); `plan` = a planta dela (unidades).
+func cover(id: int, plan := Rect2()) -> void:
+	if id != covered or plan != covered_plan:
+		covered = id
+		covered_plan = plan
+		posts.lamps_moved = true
 
 
 func _show() -> void:
@@ -66,14 +75,48 @@ func refresh() -> void:
 		multimesh.set_instance_transform(i, spots[i])
 
 
-## Por poste, a mancha do chão e a da parede.
+## Um lugar por poste. Fica de fora o da casa aberta (`covered`) e o de quem jogaria luz no chão dela.
 func places() -> Array[Transform3D]:
 	var out: Array[Transform3D] = []
 	for id in posts._lamps:
+		if id == covered:
+			continue
 		var face: Vector3 = posts.faces.get(id, Vector3(0, 0, 1))
 		for at: Vector2 in posts._lamps[id]:
-			var foot := Vector3(at.x, 0, at.y)
-			out.append(Transform3D(Basis(Vector3.RIGHT, -PI / 2.0).scaled(Vector3.ONE * GROUND), foot + face * GROUND * 0.2 + Vector3(0, GROUND_Y, 0)))
-			var wall := foot - face * Grid.units(LampPosts.WALL_GAP_M - WALL_OUT_M)
-			out.append(Transform3D(Basis(Vector3.UP, atan2(face.x, face.z)).scaled(Vector3.ONE * WALL), wall + Vector3(0, BULB_Y, 0)))
+			if covered < 0 or not reach(at, face).intersects(covered_plan):
+				out.append(Transform3D(Basis(Vector3.UP, atan2(face.x, face.z)), Vector3(at.x, 0, at.y)))
 	return out
+
+
+## A planta da mancha do chão do poste em `at`: da face da parede para fora.
+static func reach(at: Vector2, face: Vector3) -> Rect2:
+	var out := Vector2(face.x, face.z)
+	var side := Vector2(face.z, face.x).abs() * GROUND / 2.0
+	var back := at - out * behind()
+	return Rect2(back - side, Vector2.ZERO).expand(back + side).expand(at + out * GROUND * 0.7 + side)
+
+
+## Do eixo do poste até onde a luz vai para trás: um fio antes da face da parede.
+static func behind() -> float:
+	return Grid.units(LampPosts.WALL_GAP_M - WALL_OUT_M)
+
+
+## A mancha de um poste (z = para onde a fachada olha): a do chão, cortada na parede, e a que sobe por ela. Uma malha, um draw para todas.
+func _patch() -> ArrayMesh:
+	var half := GROUND / 2.0
+	var ahead := GROUND * 0.2 # o meio da mancha fica à frente do poste
+	var back := -behind()
+	var cut := (back - ahead + half) / GROUND # onde a parede corta o disco (0 = a borda de trás)
+	var low := BULB_Y - WALL / 2.0
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for quad: Array in [
+		[Vector3(-half, GROUND_Y, back), Vector3(half, GROUND_Y, back), Vector3(half, GROUND_Y, ahead + half), Vector3(-half, GROUND_Y, ahead + half), cut, 1.0],
+		[Vector3(-WALL / 2.0, low + WALL, back), Vector3(WALL / 2.0, low + WALL, back), Vector3(WALL / 2.0, low, back), Vector3(-WALL / 2.0, low, back), 0.0, 1.0]]:
+		var uv := [Vector2(0, quad[4]), Vector2(1, quad[4]), Vector2(1, quad[5]), Vector2(0, quad[5])]
+		for i: int in [0, 1, 2, 0, 2, 3]:
+			tool.set_uv(uv[i])
+			tool.add_vertex(quad[i])
+	var mesh := tool.commit()
+	mesh.surface_set_material(0, _material)
+	return mesh

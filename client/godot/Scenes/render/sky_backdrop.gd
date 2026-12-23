@@ -145,7 +145,7 @@ func _init() -> void:
 static func land_of(colors: PackedColorArray, nx: int, ny: int) -> Dictionary:
 	var image: Image
 	var middle := Palette.earthy(Palette.GRASS)
-	if colors.is_empty() or nx * ny != colors.size():
+	if colors.is_empty() or colors.size() < nx * ny: # depois dos cantos podem vir outros vértices (o meio das células de água)
 		image = Image.create(1, 1, false, Image.FORMAT_RGBA8)
 		image.fill(middle)
 	else:

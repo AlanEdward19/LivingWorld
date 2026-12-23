@@ -64,6 +64,7 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 		nodes.clear()
 		_info_signature.clear()
 		batches.clear()
+		posts.clear() # #540: a luz e o esbarrão dos postes desta cidade não ficam para a próxima
 		return
 	for id in nodes.keys():
 		if not store.buildings.has(id):
@@ -463,6 +464,19 @@ const WALL_COLORS := { # #452: da paleta única (render/palette.gd)
 const ROOF_COLORS: Array[Color] = Palette.ROOFS
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
+const NIGHT_LUMINANCE := 0.25 ## #540: parede mais escura que isto some à noite; sobe até aqui, na mesma cor
+
+
+## A cor da parede de material `key`: a da casa (`finish`) ou a da função (`form`, `building_dress.body_of`).
+static func wall_color_of(form: Dictionary, key: int, finish: String, id: int) -> Color:
+	var color: Color = WALL_COLORS[key]
+	if finish != "":
+		color = Forms.wall_color(finish, color, key == 0, id)
+	elif form.wall != null:
+		color = Palette.muted(color.lerp(Color(form.wall), 0.55))
+	return Palette.at_least(color, NIGHT_LUMINANCE)
+
+
 var window_material: StandardMaterial3D = _make_window_material()
 var dark_window_material: StandardMaterial3D = _flat_material(Color("2b3a4a")) ## janela sem ninguém dentro (AD-188)
 var lamp_material: StandardMaterial3D = _make_lamp_material()
@@ -520,9 +534,9 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 		if home:
 			roof_color = Forms.toned(made.roof, int(info.id), 1)
 	for key in WALL_COLORS:
-		wall_materials[key] = _shared_flat(WALL_COLORS[key] if form.wall == null else Palette.muted(Color(WALL_COLORS[key]).lerp(Color(form.wall), 0.55)))
+		wall_materials[key] = _shared_flat(wall_color_of(form, key, "", int(info.id)))
 		if home and not made.is_empty():
-			wall_materials[key] = _shared_flat(Forms.wall_color(made.finish, WALL_COLORS[key], key == 0, int(info.id)))
+			wall_materials[key] = _shared_flat(wall_color_of(form, key, made.finish, int(info.id)))
 	var windows: Array = []
 	var door_at := Vector3.INF
 	var door_out := Vector3(0, 0, 1)
@@ -643,7 +657,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	root.set_meta("solid", solid)
 	# AD-197s: a casca que a câmera não toca: o beiral do telhado (0,2 de cada lado) e a cumeeira (acima da caixa nos telhados altos)
 	var roof_top: float = (float(made.wall_top) + float(made.rise) + float(made.thick) * 2.4) if rectangular else height + 0.62
-	var eave_shell := Grid.units(ROOF_EAVE_M)
+	var eave_shell := maxf(Grid.units(ROOF_EAVE_M), float(made.get("eave", 0.0))) # #540: a palha e as quatro águas saem mais
 	root.set_meta("shell", AABB(Vector3(min_cell.x - eave_shell, 0, min_cell.y - eave_shell), Vector3(span.x + eave_shell * 2.0, maxf(height + Dress.u(0.9), roof_top + Dress.u(0.1)), span.y + eave_shell * 2.0)))
 	return root
 

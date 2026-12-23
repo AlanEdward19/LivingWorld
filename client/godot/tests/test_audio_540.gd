@@ -172,6 +172,12 @@ func test_lightning_only_in_the_storm_of_the_engine_and_thunder_comes_after() ->
 	eq(app.ambience._thunder.playing, false, "o trovão não chega junto com a luz")
 	app.ambience._process(0.5)
 	eq(app.ambience._thunder.playing, true, "chega depois")
+	app.ambience.set_muted(true)
+	app.ambience.thunder(0.5) # raio com o som desligado
+	app.ambience.set_muted(false)
+	for i in 50:
+		app.ambience._process(0.1)
+	eq(app.ambience._thunder.playing, false, "ligar o som depois não traz um trovão atrasado")
 	app.queue_free()
 
 
