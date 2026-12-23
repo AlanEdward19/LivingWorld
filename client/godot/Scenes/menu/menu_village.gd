@@ -15,6 +15,8 @@ const BUNDLED := "res://Scenes/menu/title_village.json"
 const HALF := 36 ## metade da janela, em células, em volta do centro da vila
 const MAX_BUILDINGS := 48 ## os mais perto do centro (a vila que cabe na vista)
 const REACH := Vector2(11.0, 24.0) ## raio da vila enquadrado pela câmera: mínimo e máximo, em células
+const WIDEST_HALF := 1.25 ## a mesma tangente numa tela de 32:9: mais para o lado que isto nada se vê
+const CROWN_ROOM := 7.0 ## a maior copa (unidades), que entra na vista antes do tronco
 const LENS_HALF := 0.72 ## tangente da meia largura da vista (16:9): o que está dentro dela, entre a câmera e a vila, é campina
 const GLADE := 0.3 ## a campina começa a esta fração do raio da vila, para o lado da câmera
 const LENS_ROOM := 3.0 ## células entre a copa e a câmera
@@ -242,6 +244,16 @@ static func clearing(focus: Vector2, reach: float, angle: float) -> Array:
 
 
 ## A árvore em `away` (do meio da vila), de copa `wide`, tapa a vila, o sol ou a câmera que olha do rumo `angle`?
+## O que fica em `away` (do centro da vila) entra na vista em algum ponto da passada da câmera? Folga para a copa e para telas de até 32:9.
+static func in_view(away: Vector2, angle: float, reach: float) -> bool:
+	for turn: float in [-SWAY, 0.0, SWAY]:
+		var toward := Vector2(sin(angle + turn), cos(angle + turn))
+		var ahead := eye(reach).z - away.dot(toward)
+		if ahead > -CROWN_ROOM and absf(away.cross(toward)) < maxf(ahead, 0.0) * WIDEST_HALF + CROWN_ROOM:
+			return true
+	return false
+
+
 static func _covers(away: Vector2, wide: float, angle: float, reach: float) -> bool:
 	var from := eye(reach).z
 	var toward := Vector2(sin(angle), cos(angle))

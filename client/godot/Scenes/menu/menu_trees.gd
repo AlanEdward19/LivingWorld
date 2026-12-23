@@ -8,7 +8,7 @@ const R := Scenery.CROWN_RADIUS
 const H := Scenery.CROWN_HEIGHT
 const TIERS := 5
 const SIDES := 9
-const PUFFS := [[Vector3(0, -0.08, 0), 0.74], [Vector3(0.42, -0.2, 0.16), 0.5], [Vector3(-0.38, -0.12, 0.26), 0.52], [Vector3(0.02, -0.2, -0.44), 0.5], [Vector3(0.1, 0.34, 0.04), 0.52]]
+const PUFFS := [[Vector3(0, -0.08, 0), 0.74], [Vector3(0.42, -0.2, 0.16), 0.5], [Vector3(-0.38, -0.12, 0.26), 0.52], [Vector3(0.1, 0.34, 0.04), 0.52], [Vector3(0.02, -0.2, -0.44), 0.5]]
 
 static var _made: Dictionary = {}
 
@@ -35,23 +35,27 @@ static func conifer() -> ArrayMesh:
 	return _made.conifer
 
 
-static func broadleaf() -> ArrayMesh:
-	if not _made.has("broadleaf"):
+## `far`: a de longe, com menos faces no mesmo contorno (a névoa come o detalhe): quase toda a mata do quadro.
+static func broadleaf(far := false) -> ArrayMesh:
+	var key_name := "broadleaf_far" if far else "broadleaf"
+	if not _made.has(key_name):
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var ball := SphereMesh.new()
-		ball.radial_segments = 8
-		ball.rings = 4
+		ball.radial_segments = 6 if far else 8
+		ball.rings = 3 if far else 4
 		var arrays := ball.get_mesh_arrays()
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-		for p in PUFFS.size():
+		for p in PUFFS.size() - (1 if far else 0):
 			var at: Vector3 = PUFFS[p][0]
 			var size: float = PUFFS[p][1]
 			var made: Array[Vector3] = []
 			for v in points:
 				var key := Vector2i(roundi(v.x * 90), roundi(v.z * 90) + roundi(v.y * 90) * 7)
 				var rough := 1.7 + Scenery.cell_hash(key, p) * 0.55 # a esfera do motor tem raio 0,5: irregular, senão vira balão
+				if far and absf(v.y) > 0.45: # com poucas faces o polo vira ponta: abaixa o topo
+					rough *= 0.88
 				var q := at + v * rough * size
 				made.append(Vector3(q.x * R, q.y * H * 0.55, q.z * R))
 			for t in range(0, index.size(), 3):
@@ -61,8 +65,8 @@ static func broadleaf() -> ArrayMesh:
 				if (b - a).cross(c - a).length() > 0.000001:
 					var shade := clampf(0.72 + (a.y + b.y + c.y) / 3.0 / H * 0.75, 0.4, 1.0)
 					_face(tool, a, b, c, shade, shade)
-		_made.broadleaf = tool.commit()
-	return _made.broadleaf
+		_made[key_name] = tool.commit()
+	return _made[key_name]
 
 
 ## Um triângulo de face chata; a cor do vértice é sombra própria (a da árvore vem da instância).

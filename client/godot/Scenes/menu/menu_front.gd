@@ -41,7 +41,6 @@ func _add(title: String, mesh: ArrayMesh) -> void:
 	node.name = title
 	node.mesh = mesh
 	node.material_override = material()
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 
 

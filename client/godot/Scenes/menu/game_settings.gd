@@ -28,6 +28,7 @@ const RENDER_SCALES: Array[float] = [1.0, 0.85, 0.75, 0.67, 0.5]
 const SENSITIVITY_MIN := 0.25
 const SENSITIVITY_MAX := 3.0
 const SUBTITLE_SCALES: Array[float] = [0.85, 1.0, 1.25, 1.5]
+const NO_SHADOW_META := "lw_no_shadow" ## #575: um sol sem sombra por escolha da cena (o do título): o nível das Opções não a liga
 const SUN_DISTANCE_META := "lw_shadow_distance" ## a distância de sombra que a cena deu ao sol (os níveis são frações dela)
 
 var path := DEFAULT_PATH ## os testes apontam para um arquivo próprio
@@ -196,6 +197,8 @@ func apply_shadows(root: Viewport) -> void:
 
 ## #574: o sol `light` no nível de sombras de agora. A distância é fração da que a cena deu (guardada na 1ª vez).
 func apply_light(light: DirectionalLight3D) -> void:
+	if light.has_meta(NO_SHADOW_META):
+		return
 	if not light.has_meta(SUN_DISTANCE_META):
 		light.set_meta(SUN_DISTANCE_META, light.directional_shadow_max_distance)
 	var level: Dictionary = SHADOW_LEVELS[clampi(shadows, 0, SHADOW_HIGH)]

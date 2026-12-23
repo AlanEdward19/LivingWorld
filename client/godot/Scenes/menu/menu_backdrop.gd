@@ -1,8 +1,9 @@
 extends Node3D
-## Fundo vivo do menu (#575): um lugar do jogo com a arte do jogo, girando devagar no fim da tarde. Abre na vila que vem com o jogo
+## Fundo vivo do menu (#575): um lugar do jogo com a arte do jogo, no pôr do sol, com a câmera passando devagar. Abre na vila que vem com o jogo
 ## (`menu_village.gd`); com mundo para continuar, vira a vila dele (`show_world`); no Novo mundo, a planta de `/worlds/preview`
 ## (`show_map`). Cada lugar é lido fora do quadro, montado escondido em partes (`menu_stage.gd`, os renderizadores do `world_view`) e trocado
-## atrás de um véu da cor do céu, sem mexer em nada da interface. Sair do título nunca espera uma leitura: ela é cancelada. A luz é a do jogo (`day_cycle.gd`) presa numa hora antes do pôr do sol daquele dia.
+## atrás de um véu da cor do céu, sem mexer em nada da interface. Sair do título nunca espera uma leitura: ela é cancelada. A luz e o céu são os
+## do jogo (`day_cycle.gd`, `sky_backdrop.gd`), presos no fim da tarde daquele dia, com a cor escolhida (`_sunset`).
 
 const DayCycle := preload("res://Scenes/day_cycle.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
@@ -10,9 +11,9 @@ const Grid := preload("res://Scenes/grid.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const LateFree := preload("res://Contract/late_free.gd")
 
+signal _frame() ## o quadro deste fundo: quem espera por ele não acorda num fundo que já saiu
 ## #546: o que monta um lugar (os renderizadores do jogo, ~10 mil linhas) é lido em segundo plano, atrás da imagem parada: a partida até o
 ## título não espera por ele (`test_boot_start_546` percorre os `preload`).
-signal _frame() ## o quadro deste fundo: quem espera por ele não acorda num fundo que já saiu
 const STAGE := "res://Scenes/menu/menu_stage.gd"
 const SWAY_SECONDS := 84.0 ## uma ida e volta da câmera
 const LOOK_AT := 4.6 ## altura (unidades) do ponto que a câmera olha: o horizonte fica no terço de cima
@@ -62,9 +63,8 @@ func _ready() -> void:
 	_pivot.add_child(camera)
 	camera.current = true
 	var sun := DirectionalLight3D.new()
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 80.0
+	sun.shadow_enabled = false # o sol entra rasante por trás das casas: a sombra só apagava o chão, e custava um quinto do quadro
+	sun.set_meta(GameSettings.NO_SHADOW_META, true)
 	add_child(sun)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR

@@ -17,7 +17,7 @@ const Front := preload("res://Scenes/menu/menu_front.gd")
 const Warm := preload("res://Scenes/menu/menu_warm.gd")
 const ShapeValidator := preload("res://Contract/shape_validator.gd")
 
-const SHADE_REACH := 0.7 ## só a copa dentro desta fração do raio da vila faz sombra: com o sol baixo, a da mata cobriria a vila inteira
+const FAR_LEAVES := 46.0 ## daqui em diante (unidades) a folhosa é a de poucas faces
 const HEARTHS := 7 ## chaminés com fumaça: as mais perto da câmera
 const LAST := 7 ## a última parte da montagem
 
@@ -123,15 +123,14 @@ func _exit_tree() -> void:
 
 
 ## A mata do fundo é fixa: a árvore que a campina tirou (tamanho zero) sai de vez e a placa não a calcula mais. A copa ganha o contorno do
-## fundo (`menu_trees.gd`). E a sombra é o que mais pesa: só projetam os prédios, a gente e a copa dentro da vila.
+## fundo (`menu_trees.gd`). Nada nele faz sombra (o sol do título não a tem).
 func _dress_woods() -> void:
-	for node: GeometryInstance3D in terrain.find_children("*", "GeometryInstance3D", true, false):
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for name in ["Crowns", "Trunks", "Rocks"]:
 		for woods: MultiMeshInstance3D in terrain.find_children(name, "MultiMeshInstance3D", true, false):
 			var shown: Array[int] = []
 			for i in woods.multimesh.instance_count:
-				if woods.multimesh.get_instance_transform(i).basis.y.length() >= 0.01:
+				var at := woods.multimesh.get_instance_transform(i)
+				if at.basis.y.length() >= 0.01 and Village.in_view(Vector2(at.origin.x - focus().x, at.origin.z - focus().z), place.angle, place.reach):
 					shown.append(i)
 			if name == "Crowns":
 				_split_crowns(woods, shown)
@@ -142,25 +141,23 @@ func _dress_woods() -> void:
 				woods.multimesh.mesh.radial_segments = 6
 
 
-## Cada copa na malha da espécie dela; as de dentro da vila, com sombra, num desenho à parte.
+## Cada copa na malha da espécie dela.
 func _split_crowns(woods: MultiMeshInstance3D, shown: Array[int]) -> void:
-	var groups := {"Firs": [], "Leaves": [], "Shade": []}
+	var groups := {"Firs": [], "Leaves": [], "FarLeaves": []}
+	var lens := focus() + Vector3(sin(place.angle), 0.0, cos(place.angle)) * Village.eye(place.reach).z
 	for i in shown:
 		var at := woods.multimesh.get_instance_transform(i).origin
 		var cell := Grid.to_cell(at)
-		groups["Firs" if Trees.is_conifer(cell) else "Leaves"].append(i)
-		if Vector2(at.x - focus().x, at.z - focus().z).length() < float(place.reach) * SHADE_REACH:
-			groups.Shade.append(i)
+		var far := Vector2(at.x - lens.x, at.z - lens.z).length() > FAR_LEAVES
+		groups["Firs" if Trees.is_conifer(cell) else ("FarLeaves" if far else "Leaves")].append(i)
 	for name: String in groups:
 		if groups[name].is_empty():
 			continue
 		var node := MultiMeshInstance3D.new()
 		node.name = name
 		node.multimesh = _picked(woods.multimesh, groups[name])
-		if name != "Shade":
-			node.multimesh.mesh = Trees.conifer() if name == "Firs" else Trees.broadleaf()
+		node.multimesh.mesh = Trees.conifer() if name == "Firs" else Trees.broadleaf(name == "FarLeaves")
 		node.material_override = woods.material_override
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if name == "Shade" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		woods.add_sibling(node)
 	woods.queue_free()
 

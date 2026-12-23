@@ -58,7 +58,7 @@ func test_first_place_is_a_real_village_in_the_games_art() -> void:
 	check(backdrop.stage.settled(), "tudo montado de uma vez: nenhuma casa brota depois")
 	eq(backdrop.stage.buildings.batches.batched_count(), backdrop.stage.place.buildings.size(), "todos os prédios desenhados")
 	var trees := 0
-	for kind in ["Firs", "Leaves"]:
+	for kind in ["Firs", "Leaves", "FarLeaves"]:
 		for node in backdrop.stage.terrain.find_children(kind, "MultiMeshInstance3D", true, false):
 			trees += node.multimesh.instance_count
 	check(trees > 100, "a mata em volta: %d árvores" % trees)
@@ -518,6 +518,7 @@ func test_scale_chosen_in_the_title_is_the_one_of_the_world() -> void:
 		eq(snappedf(tree.root.scaling_3d_scale, 0.001), 0.85, "o fundo sai a 85%")
 		settings.volume = 0.4
 		settings.apply(tree)
+		check(not backdrop.day.sun.shadow_enabled, "nem liga a sombra do sol dele")
 		eq(snappedf(tree.root.scaling_3d_scale, 0.001), 0.85, "mexer no volume não muda o fundo")
 		settings.render_scale = chosen
 		settings.apply(tree)
@@ -527,16 +528,20 @@ func test_scale_chosen_in_the_title_is_the_one_of_the_world() -> void:
 	GameSettings.new().apply(tree)
 
 
-## Só o que se vê sai para a placa: nenhuma árvore de tamanho zero, e só os prédios, a gente e a copa dentro da vila fazem sombra.
+## Só o que se vê sai para a placa: nenhuma árvore de tamanho zero nem fora do leque da câmera, e nenhuma sombra.
 func test_woods_cost_only_what_is_seen() -> void:
 	var backdrop := _backdrop()
 	var terrain = backdrop.stage.terrain
 	for woods: MultiMeshInstance3D in terrain.find_children("*", "MultiMeshInstance3D", true, false):
-		if String(woods.name) in ["Firs", "Leaves", "Trunks", "Rocks"]:
+		if String(woods.name) in ["Firs", "Leaves", "FarLeaves", "Trunks", "Rocks"]:
 			for i in woods.multimesh.instance_count:
 				check(woods.multimesh.get_instance_transform(i).basis.y.length() > 0.01, "%s %d escondida ainda custa" % [woods.name, i])
-	var casting: Array = terrain.find_children("*", "GeometryInstance3D", true, false).filter(func(n): return n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and not n.is_queued_for_deletion())
-	check(casting.all(func(n): return String(n.name) == "Shade"), "só a copa dentro da vila projeta: %s" % [casting.map(func(n): return String(n.name))])
+	check(not backdrop.day.sun.shadow_enabled, "o sol rasante do título não paga a passada de sombra")
+	var place: Dictionary = backdrop.stage.place
+	for woods: MultiMeshInstance3D in terrain.find_children("*eaves", "MultiMeshInstance3D", true, false):
+		for i in woods.multimesh.instance_count:
+			var at: Vector3 = woods.multimesh.get_instance_transform(i).origin - backdrop.stage.focus()
+			check(Village.in_view(Vector2(at.x, at.z), place.angle, place.reach), "%s %d atrás da câmera ainda custa" % [woods.name, i])
 	backdrop.free()
 
 
