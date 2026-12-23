@@ -555,6 +555,8 @@ class ClockPanel extends HBoxContainer:
 	var show_status_text := true ## falso: a linha de estado vai só na dica (barra estreita)
 	signal changed()
 	signal status_changed(status: Dictionary)
+	signal released() ## #1033: o tempo estava parado e voltou a andar sem este jogo pedir (o prazo venceu ou outra pessoa soltou)
+	var asked := false ## #1033: este jogo pediu para o tempo andar
 
 	var play_button: Button ## #222: um botão só: ▶ quando pausado, ⏸ quando rodando
 	var speed_picker: OptionButton ## #222: a velocidade num seletor (cabia mal em cinco botões)
@@ -619,6 +621,7 @@ class ClockPanel extends HBoxContainer:
 			return
 		await api.observer_speed(rung)
 		if bool(status.get("isPaused", false)):
+			asked = true
 			await api.clock_command("resume")
 		await refresh()
 		changed.emit()
@@ -652,6 +655,7 @@ class ClockPanel extends HBoxContainer:
 	func command(action: String) -> void:
 		if not can_control:
 			return
+		asked = action == "resume"
 		await api.clock_command(action)
 		await refresh()
 		changed.emit()
@@ -667,7 +671,12 @@ class ClockPanel extends HBoxContainer:
 		if not response.ok:
 			status_text = "sem conexão"
 		else:
+			var was_paused := bool(status.get("isPaused", false))
 			status = response.body
+			if not bool(status.isPaused):
+				if was_paused and not asked:
+					released.emit()
+				asked = false
 			status_text = "%s · %s ticks/s · tick %d · %s%s" % [
 				"PAUSADO" if status.isPaused else "rodando", str(status.ticksPerSecond), preload("res://Contract/world_time.gd").hours_of(status, "atMs"), CalendarText.year_text(int(status.year), false),
 				"" if can_control else " · tempo: só admin"]

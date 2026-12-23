@@ -324,11 +324,12 @@ public static class ObjectUsage
 
         long duration = npc.BodyTask is { PlannedMs: > 0 } planned ? planned.PlannedMs : DurationMs(world, npc, use, now); // #295: o trecho da sessão do passatempo já diz quanto dura
         if (FurnitureWear.EffectOf(world, target.Building.Id.Value, target.Piece, use.Id) is { Slow: not 1.0 } worn) duration = Math.Max(MinuteMs, (long)Math.Round(duration * worn.Slow)); // #424: o fogão gasto cozinha mais devagar; o banho frio é rápido
-        long until = now + duration;
-        npc.Step(until, 0, now);
+        long start = world.FineTime ? now : Doors.TurnMs(world, npc, target, now); // #922: de hora em hora, a vez dela no banheiro vem quando o outro acaba, minutos depois da hora cheia
+        long until = start + duration;
+        npc.Step(until, 0, start);
         bool wasAuto = npc.BodyTask is { Auto: true }; // o passatempo por vontade continua por vontade ao chegar na peça (o corpo do jogador anda até ela): o comando do jogador ainda o interrompe
-        npc.SetBodyTask(new BodyTask(Action, now, until) { Use = use.Id, Building = target.Building.Id.Value, Piece = target.Piece, Doing = true, LastMs = now, Auto = wasAuto });
-        ScheduleSlice(ctx, npc, now, until, duration);
+        npc.SetBodyTask(new BodyTask(Action, start, until) { Use = use.Id, Building = target.Building.Id.Value, Piece = target.Piece, Doing = true, LastMs = start, Auto = wasAuto });
+        ScheduleSlice(ctx, npc, start, until, duration);
         Noise.Keep(world, ctx, npc, use.Id, now, until); // #283: a TV e o chuveiro seguem tocando: o sorteio volta quando o sono de quem dorme muda de faixa
         return Result<Unit>.Ok(Unit.Value);
     }

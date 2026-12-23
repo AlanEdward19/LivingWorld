@@ -75,9 +75,11 @@ public static class ExtraordinaryScenarioLoader
 
         var origins = PowerOriginLoader.Load(block, descriptors); // ADR-0073: opcional
         if (!origins.IsSuccess) return Fail(origins.Error!);
+        var conduct = PowerConductLoader.Load(block); // #825: opcional
+        if (!conduct.IsSuccess) return Fail(conduct.Error!);
 
         return Result<ExtraordinaryScenarioData>.Ok(
-            new ExtraordinaryScenarioData(enabled, descriptors, culturalResponses.Value, prevalence, genetics.Value) { Origins = origins.Value, Afterlife = afterlife });
+            new ExtraordinaryScenarioData(enabled, descriptors, culturalResponses.Value, prevalence, genetics.Value) { Origins = origins.Value, Afterlife = afterlife, Conduct = conduct.Value });
     }
 
     /// <summary>#305: o bloco <c>Extraordinary</c> dos catálogos embutidos que o cenário estende (<c>CatalogExtends</c>): sem bloco próprio, vale o do catálogo; com ele, entram os poderes que ele ainda não tem, pelo id

@@ -54,8 +54,8 @@ func test_a_card_that_does_not_measure_never_goes_above_the_interface() -> void:
 func test_the_view_follows_the_real_window() -> void:
 	var v = await Kit.view(tree)
 	v.host.card_ms = 1.0
-	Kit.put(v, 1.0)
-	Kit.put(v, 1.0)
+	for i in v.WARM_FRAMES + 2: # a vista só ouve a placa depois da montagem; quantos quadros a abertura já desenhou depende da pressa da máquina
+		Kit.put(v, 1.0)
 	var planet: ShaderMaterial = v.bodies.nodes[v.model.body_id].material_override
 	var small: Vector2i = v.port_size()
 	var fine: float = planet.get_shader_parameter("pixel")
