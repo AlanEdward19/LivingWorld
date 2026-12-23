@@ -52,3 +52,11 @@ Código: `Domain/Cities/Buildings/` (`BuildingFootprintGenerator`, `BuildingLayo
   Quem não acha lugar põe mais uma ao deitar. O lugar das `max` camas é planejado de uma vez, depois da mobília da casa (quarto de baixo primeiro, o resto em cima), então a cama nova não muda peça nem índice.
 - `Building.FamilyBeds` (canônico, omitido com 0) conta as camas postas; só cresce: a cama fica quando alguém sai de casa.
 - O cliente deita a pessoa na peça cuja pegada contém a célula que o motor deu (`interior_view.gd::_slot_under`).
+
+## Quem não tem leito (#182)
+- Com `FamilyBeds` no dado, a casa que já tem todas as camas que cabem e ainda tem gente de sobra deixa alguém sem leito (`FamilyBeds.Lacks`). Essa pessoa dorme no chão da própria casa.
+- **Descanso**: vale o do chão, que o cenário já declara (`HomelessSleepEfficiency` ou `RestPlaces.ground`), no lugar do da moradia (`RestPlaceResolver`). Quem tem leito descansa como antes.
+- **Contágio**: a parte dos moradores que dorme no chão conta como aperto na sujeira da casa (`Quarter.HomeSqualor`, que pesa em `OutbreakSystem`), se for maior que o aperto de gente por andar.
+- **Cliente**: quem dorme no chão vem sem `usingObject`, para não aparecer deitado na cama de outro.
+- Sem o bloco `FamilyBeds`, descanso, contágio e hash são os de antes.
+- O lugar de cada peça é o mesmo em dois processos (`furniture-digest <arquivo do cenário>` nos Workers) e continua dentro da planta depois de dez anos (`FurnitureTenYears182Tests`).

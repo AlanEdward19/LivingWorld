@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Periods;
+using LivingWorld.Api.Visual.Projection;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Population;
@@ -72,6 +73,27 @@ public class BedlessRest182Tests
         Assert.Empty(Bedless(world, family));
         Assert.All(family.Members, id => Assert.Equal(RestPlaceKind.Dwelling, RestPlaceResolver.Resolve(world, world.FindNpc(id)!).Kind));
         Assert.Equal(0, FamilyBeds.FloorShare(world, home));
+    }
+
+    /// <summary>O que o cliente recebe: cada um na peça sob o corpo, e quem dorme no chão sem peça nenhuma (antes, aparecia deitado na cama do casal).</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void The_client_never_draws_who_sleeps_on_the_floor_on_the_bed_of_another()
+    {
+        var (world, clock, family, home) = Crowded(7);
+        var bedless = Bedless(world, family).Select(n => n.Id).ToHashSet();
+        int floor = 0, bed = 0;
+        for (int hour = 0; hour < 5 * 24; hour++)
+        {
+            clock.Tick(world);
+            foreach (var occupant in InteriorProjector.Build(world, home.Id).Value!.Occupants.Where(o => o.Action == ActionType.Sleep && family.Members.Contains(o.Npc)))
+            {
+                if (bedless.Contains(occupant.Npc)) { floor++; Assert.Null(occupant.UsingObject); }
+                else if (occupant.UsingObject is not null) bed++;
+            }
+        }
+
+        Assert.True(floor > 20 && bed > 20, $"no chão {floor}, na cama {bed}: o teste não pode passar vazio");
     }
 
     /// <summary>Consumidor causal fora do sono: a casa em que se dorme no chão conta como apinhada na higiene que pesa no contágio (<c>OutbreakSystem</c>) e na aversão ao bairro.</summary>
