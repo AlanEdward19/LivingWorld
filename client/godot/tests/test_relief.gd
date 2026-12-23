@@ -288,7 +288,7 @@ func test_the_spoil_heap_is_drawn_where_the_engine_reserved_it() -> void:
 	var cut := {"x": 10, "y": 10, "depthMeters": 4.5, "dug": 1000, "left": 5, "resourceId": 6, "resourceName": "Ferro", "shaft": true, "heap": null}
 	var renderer := MineRenderer.new()
 	var mine := {"workplaceId": 7, "spent": true, "mouth": {"x": 10, "y": 10}, "cuts": [cut]}
-	renderer.show_mines([mine])
+	renderer.show_mines([mine.duplicate(true)]) # como na leitura do motor: cada resposta é outra lista
 	var bare: AABB = renderer._mesh.mesh.get_aabb()
 	check(bare.end.x < 13.0, "sem monte do motor, só o poço: %s" % bare)
 	cut.heap = {"x": 20, "y": 10, "radiusMeters": 3.0, "heightMeters": 2.1}
