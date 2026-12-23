@@ -15,6 +15,7 @@ const BodyPose := preload("res://Scenes/body_pose.gd")
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
+const PowerBody := preload("res://Scenes/power/power_body.gd")
 
 const LEG_X := 0.08
 ## #237: o corpo deitado fica centrado na origem do ator (a pose antiga ia de z -1,43 a -0,28: com a origem na cama, o corpo cruzava a parede de trás)
@@ -125,6 +126,7 @@ var _use_w := 0.0 ## #315: peso das mãos no alvo do uso (sobe ao chegar, sem es
 var use_bed := false ## o interior liga: cama só dentro de casa
 var _selected := false
 var _hovered := false
+var power = null ## #692: `PowerBody` (forma e pose de poder); null em quem não tem poder à vista: nada a mais
 var spec: Dictionary = {} ## aparência derivada do estado (Look.spec_of); vazio = corpo base
 var near_detail := false ## LOD "perto": ferramenta, objeto em uso e rosto
 var face_point := Vector3.INF ## alvo da ação (pessoa com quem conversa, oficina): o NPC parado vira para lá
@@ -241,6 +243,8 @@ func apply_outfit(outfit: Variant) -> void:
 	if _hat != null:
 		_hat.visible = String(worn.get("kind", "")) != "sleep" # de pijama, sem chapéu
 		_fit_hair()
+	if power != null:
+		power.dress()
 
 
 ## Uma peça do motor como a figura a guarda (sujeira e conservação em degraus de 10); vazia se não há peça.
@@ -666,6 +670,8 @@ func apply_observable(obs: Dictionary, catalog = null) -> void:
 	if spec.is_empty():
 		return
 	_apply_look(before)
+	if power != null: # #692: a forma de poder por cima do que o motor vestiu
+		power.dress()
 	if _first_person: # #538: o chapéu, o rosto e a barba refeitos agora também ficam fora da 1ª pessoa
 		_own_head_layers()
 
@@ -1359,6 +1365,11 @@ func pose_now() -> void:
 	_anim_accum = 0.0
 
 
+## #692: de onde sai o efeito de poder ("hands", "chest", "eyes"), no mundo e relativo ao corpo.
+func power_socket(socket: String) -> Vector3:
+	return PowerBody.socket(self, socket)
+
+
 ## Postura pela emoção e pela doença, por cima da pose da ação: cabeça baixa, encolhido, duro ou leve.
 func _apply_posture(effective: String) -> void:
 	if effective == "sleep":
@@ -1851,5 +1862,7 @@ func _animate(dt: float) -> void:
 	_drawn_rig = rig_on
 	if rig_on:
 		_rig.finalize(self, effective == "sleep" or UseMotion.lying(effective))
+	if power != null: # #692: a pose de poder sai da de sempre e volta a ela
+		power.apply(dt)
 	if _ring != null and (_selected or _hovered):
 		_ring.rotation.y = _clock * 1.5

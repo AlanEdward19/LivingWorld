@@ -305,9 +305,10 @@ public class ChemistryTests(ITestOutputHelper output)
     /// <summary>Em casa há quem faça bem o que pouco ajuda (ou o que faz mal) e quem faça pior o que ajuda mais: vale o efeito percebido, como sai
     /// das mãos, menos o mal percebido.</summary>
     [Theory]
-    [InlineData(300, 0)] // pouco efeito, mão perfeita
-    [InlineData(900, 700)] // muito efeito e muito mal
-    public void The_choice_weighs_the_perceived_effect_the_hand_and_the_harm(int priorPm, int harmPm)
+    [InlineData(300, 1000, 0)] // pouco efeito, mão perfeita
+    [InlineData(900, 1000, 700)] // muito efeito e muito mal
+    [InlineData(900, 200, 0)] // muito efeito, mão ruim
+    public void The_choice_weighs_the_perceived_effect_the_hand_and_the_harm(int priorPm, short fidelityPm, int harmPm)
     {
         var world = World(new ChemistryRules());
         var sick = Person(world);
@@ -319,7 +320,7 @@ public class ChemistryTests(ITestOutputHelper output)
         var better = Preparation.Create(Flux, Clay, other.Id.Value, 0, 0);
         ledger.Add(worse);
         ledger.Add(better);
-        ledger.Learn(new KnownPreparation(skilled.Id.Value, worse.Id, 1000, DesignOrigin.Invented, 0, priorPm, harmPm, Confirmed: true));
+        ledger.Learn(new KnownPreparation(skilled.Id.Value, worse.Id, fidelityPm, DesignOrigin.Invented, 0, priorPm, harmPm, Confirmed: true));
         ledger.Learn(new KnownPreparation(other.Id.Value, better.Id, 700, DesignOrigin.Taught, 0, 800, Confirmed: true));
 
         Assert.Equal(better.Id, ChemistryInvention.Treat(world, HormonesTests.Ctx(world), sick, Flux)!.Value.Preparation.Id);

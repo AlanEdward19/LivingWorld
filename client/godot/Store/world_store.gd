@@ -267,6 +267,9 @@ func _load_city(payload: Dictionary) -> void:
 	for marker in payload.buildings:
 		var id: int = id_of(marker.id)
 		buildings[id] = _building(id, marker)
+	for raw in _list(living, "buildings") if living is Dictionary else []: # #692: o marcador da cidade não traz a ferida; o estado vivo, sim
+		if buildings.has(id_of(raw.get("id"))):
+			buildings[id_of(raw.id)].damage_pm = Parse._i(raw, "damagePm", 0)
 	_load_processes(living if living != null else {})
 	_load_observable(living if living is Dictionary else {})
 	if living is Dictionary and living.get("roads") is Array: # servidor antigo: ficam as ruas do retrato do mundo
@@ -347,6 +350,11 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 		npc.intent = int(visual.intent) if visual.get("intent") != null else -1
 		npc.intent_target = String(visual.intentTarget) if visual.get("intentTarget") != null else ""
 		npc.started = WorldTime.hours_of(visual, "actionStartedAtMs", -1)
+	var before_power: Dictionary = previous.get("power", {}) if previous is Dictionary else {}
+	if visual.get("power") is Dictionary: # #692: o poder à vista; quem não porta poder não tem a chave
+		npc["power"] = Parse.power(visual.power)
+	else:
+		npc.erase("power")
 	npc.route = Parse.route(visual.get("route")) # AD-176: rota de quem viaja (ausente = não viaja)
 	# #597 (AD-406): chegada e saída com a fração da hora (o motor manda o ms da perna): no piso da hora, a ida de um minuto era
 	# desenhada numa hora inteira e o boneco cruzava o resto da rota correndo na chegada de verdade
@@ -356,7 +364,7 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 	npc.route_over = Parse.route_over(visual.get("routeOver"), npc.route.size())
 	if npc.obs.has("name") and String(npc.obs.name) != "":
 		names[int(npc.id)] = String(npc.obs.name)
-	return npc.obs != before or npc.target != before_target
+	return npc.obs != before or npc.target != before_target or npc.get("power", {}) != before_power
 
 
 func _load_interior(payload: Dictionary) -> void:
@@ -410,6 +418,7 @@ func _building_of(id: int, marker: Dictionary, footprint: Array) -> Dictionary:
 		"orientation": Parse._i(marker, "orientation", 0), "floors": Parse._i(marker, "floors", 1),
 		"footprint": footprint, "value": Parse._i(marker, "value", 0), "lodging": marker.get("lodging"),
 		"walls": segments(marker.get("groundWalls")), "doors": segments(marker.get("groundDoors")), ## #226: paredes de fora nas arestas e a abertura da porta
+		"damage_pm": Parse._i(marker, "damagePm", 0), ## #692: quanto da estrutura está destruído, em milésimos (só o prédio ferido o traz)
 		"lot": Ground.lot(marker.get("lot")), ## AD-173: quintal, caminho da porta e rua da frente; {} = sem lote
 		"work": _work_view(marker.get("work")), ## AD-184/193: canteiro (obra em curso no lote); {} = prédio pronto
 	}
@@ -472,6 +481,7 @@ func apply_delta(envelope: Dictionary) -> void:
 			npc_removed.emit(id)
 	var changed_buildings: Array = []
 	var work_only: Array = []
+	var hurt_only: Array = []
 	for upsert in delta.get("buildingUpserts", []):
 		var id: int = id_of(upsert.id)
 		var known = buildings.get(id)
@@ -481,6 +491,10 @@ func apply_delta(envelope: Dictionary) -> void:
 		if known != null and _same_but_work(known, fresh):
 			known.work = fresh.work # AD-193: só a obra andou (fração, turma): a obra redesenha pelo `works_changed`
 			work_only.append(int(fresh.work.id))
+			continue
+		if known != null and _same_but("damage_pm", known, fresh):
+			known.damage_pm = fresh.damage_pm # #692: só a ferida mudou: ela se veste por cima, sem redesenhar a casa
+			hurt_only.append(id)
 			continue
 		buildings[id] = fresh
 		if buildings[id].footprint.is_empty() and known != null: # servidor antigo, só posição: vale o que o snapshot trouxe
@@ -500,6 +514,8 @@ func apply_delta(envelope: Dictionary) -> void:
 		burst.tell(self, &"buildings_changed", changed_buildings)
 	if not work_only.is_empty():
 		burst.tell(self, &"works_changed", work_only)
+	if not hurt_only.is_empty():
+		burst.tell(self, &"building_states_changed", hurt_only)
 	for removed in delta.get("buildingRemoved", []):
 		var id: int = id_of(removed)
 		if buildings.erase(id):
@@ -555,8 +571,12 @@ func apply_delta(envelope: Dictionary) -> void:
 static func _same_but_work(known: Dictionary, fresh: Dictionary) -> bool:
 	if known.get("work", {}).is_empty() or fresh.work.is_empty():
 		return false
+	return _same_but("work", known, fresh)
+
+
+static func _same_but(what: String, known: Dictionary, fresh: Dictionary) -> bool:
 	for key in fresh:
-		if key != "work" and known.get(key) != fresh[key]:
+		if key != what and known.get(key) != fresh[key]:
 			return false
 	return true
 

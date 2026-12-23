@@ -51,6 +51,9 @@ public sealed class TechDiscoverySystem : ISimulationSystem
             var resource = new ResourceType(rules.PrototypeResourceId);
             long stock = city.Stock.GetValueOrDefault(resource);
             if (stock < rules.PrototypeResourceCost) continue;
+            bool bench = LivingWorld.Simulation.Invention.PrototypeBench.On(world);
+            var maker = bench ? Maker(world, people) : null;
+            if (bench && maker is null) continue;
 
             if (rules.PrototypeResourceCost > 0)
             {
@@ -60,9 +63,17 @@ public sealed class TechDiscoverySystem : ISimulationSystem
 
             var vector = Compose(rules, pressure.MeanTicks, bestSkill, stock, ctx.OneShot($"emergence-{city.Id.Value}-{year}"));
             var culture = people[0].Culture;
-            ctx.ScheduleEvent(
-                ctx.CurrentTick + rules.PrototypeTicks, SystemName,
-                $"{city.Id.Value}|{culture.Id.ToString(CultureInfo.InvariantCulture)}|{vector.Key}");
+            string payload = $"{city.Id.Value}|{culture.Id.ToString(CultureInfo.InvariantCulture)}|{vector.Key}";
+            // #196: com a invenção no mundo, o mais hábil da cidade faz o protótipo na bancada dele, com o material do largo; o prazo vira as
+            // horas que ele daria nesse tempo
+            if (maker is not null)
+            {
+                long days = Math.Max(1, rules.PrototypeTicks / world.Calendar.HoursPerDay);
+                LivingWorld.Simulation.Invention.PrototypeBench.OpenTechnique(world, ctx, maker, $"M|{maker.Id.Value}|{payload}", city.Location,
+                    days * world.InventionRules!.FreeHoursEmployed * 60);
+                continue;
+            }
+            ctx.ScheduleEvent(ctx.CurrentTick + rules.PrototypeTicks, SystemName, payload);
         }
 
         // AD-176: a técnica de calçar entra pelo mesmo caminho (pressão da rua de terra batida, habilidade, trecho de teste)
@@ -81,7 +92,35 @@ public sealed class TechDiscoverySystem : ISimulationSystem
             return;
         }
 
-        var parts = evt.Payload.Split('|');
+        Discover(world, ctx, evt.Payload);
+    }
+
+    /// <summary>#196: quem faz o protótipo da cidade: o adulto com mais habilidade × horas livres por dia (as da rotina menos a ida e a
+    /// volta do emprego), sem outro na bancada (empate: o de menor id). O mais hábil que trabalha longe não tem hora para a peça.</summary>
+    private static LivingWorld.Domain.Population.Npc? Maker(WorldState world, List<LivingWorld.Domain.Population.Npc> people)
+    {
+        LivingWorld.Domain.Population.Npc? best = null;
+        double top = -1;
+        foreach (var npc in people)
+        {
+            if (npc.Household is null || npc.AgeYears(world.CurrentDate) < world.InventionRules!.MinInventorAgeYears
+                || LivingWorld.Simulation.Invention.PrototypeBench.Busy(world, npc.Id.Value)) continue;
+            double skill = 0;
+            foreach (var value in npc.Skills.Values.Values) if (value > skill) skill = value;
+            double free = world.InventionRules!.FreeHoursIdle;
+            if (npc.Employer is { } job && world.FindWorkplace(job) is { } work && world.FindHousehold(npc.Household.Value) is { } home)
+                free = world.InventionRules.FreeHoursEmployed - 2.0 * LivingWorld.Simulation.Economy.Market.TravelTicksCache.Between(world.Map, home.Location, work.Location);
+            if (free <= 0) continue;
+            skill = (1 + skill) * free;
+            if (skill > top || (skill == top && npc.Id.Value < best!.Id.Value)) { top = skill; best = npc; }
+        }
+        return best;
+    }
+
+    internal static void Discover(WorldState world, TickContext ctx, string payload)
+    {
+        var rules = world.EmergenceRules;
+        var parts = payload.Split('|');
         if (parts.Length != 3) return;
         var cityId = new CityId(Guid.Parse(parts[0]));
         var culture = new CultureId(int.Parse(parts[1], CultureInfo.InvariantCulture));
@@ -169,6 +208,8 @@ public sealed class TechDiscoverySystem : ISimulationSystem
             if (evt.SystemName == SystemName && evt.Payload is { } payload
                 && !payload.StartsWith(LivingWorld.Simulation.Cities.Streets.PavingTechnique.PayloadPrefix, StringComparison.Ordinal))
                 cities.Add(new CityId(Guid.Parse(payload.Split('|')[0])));
+        if (world.Invention?.Prototypes is { } benches) // #196: o protótipo da cidade na bancada de alguém
+            foreach (var work in benches) if (work.Payload.StartsWith("M|", StringComparison.Ordinal)) cities.Add(new CityId(work.City));
         return cities;
     }
 
