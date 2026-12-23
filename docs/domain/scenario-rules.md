@@ -61,6 +61,7 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `PlantSpecies` | — | da vila | = | = | = | = | = | = | = | = |
 | `Player` | `Players` | sem jogador | = | = | = | = | próprio | próprio | próprio | próprio |
 | `Population` | `LifeTableBrackets` | a tabela é obrigatória | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
+| `Presence` | `Presence` | desligada | = | desligado | desligado | desligado | = | = | = | = |
 | `Theft` | `Theft` | ligado | = | próprio | = | = | = | = | = | = |
 
 O que salta aos olhos: **a doença só existe na vila de código e nos cenários de teste**. Os mundos do menu têm o clima do

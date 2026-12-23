@@ -60,7 +60,7 @@ public static class ScenarioPackBlocks
         .. Group(PeriodDefinitionValidator.Validate, ScenarioRules.BlockId), // #162: qualquer regra do mundo, conferida por cima do cenário inteiro
         .. Group(json => NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Naming"),
         .. Group(json => AppearanceScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Appearance"),
-        .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut Rooms Needs[] NeedStartJitter "
+        .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter "
             + "NeedStartCurve NeedCritical AutoLight DayPlan Symptoms Clothes Social Moods Careers Home Spoilage Shopping Illness Pregnancy Wear Repair"),
         new ScenarioPackBlock("Players", Shapes("Players"), root => Players(root["Players"])),
         .. Names("Invention Brain NaturalWater CropYear").Select(id => new ScenarioPackBlock(id, Shapes(id), root => Toggle(root, id))),

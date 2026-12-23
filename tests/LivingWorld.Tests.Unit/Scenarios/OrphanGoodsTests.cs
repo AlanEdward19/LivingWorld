@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Periods;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Unit.Scenarios;
@@ -27,7 +28,12 @@ public sealed class OrphanGoodsTests
 
     private static WorldState World(string json)
     {
-        var loaded = ScenarioLoaderV2.LoadWorld(json);
+        var asked = PeriodPacks.Split(json); // o período que já liga pacotes (#812): somados como na criação do mundo
+        Assert.True(asked.IsSuccess, asked.Error);
+        var packs = asked.Value.Ids.Select(id => WorldPack.Parse(File.ReadAllText(Path.Combine(Root(), "packs", id, "pack.json")), label: id).Value!).ToList();
+        var merged = WorldPackMerger.Apply(asked.Value.Json, packs);
+        Assert.True(merged.IsSuccess, merged.Error);
+        var loaded = ScenarioLoaderV2.LoadWorld(merged.Value!.Json);
         Assert.True(loaded.IsSuccess, loaded.Error);
         return loaded.Value!.World;
     }

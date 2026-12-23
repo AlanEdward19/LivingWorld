@@ -95,6 +95,10 @@ public class ColdExit388Tests
         Assert.False(CallsHome(-30, coatOn: false)); // controle: dia ameno, fica
     }
 
+    /// <summary>#349: quem dirige ou vai no carro da casa (a busca do móvel, #422) está na cabine, um abrigo como o do prédio, não na rua: na semente 5 a Marina voltava da loja ao volante a 15 °C, com o
+    /// agasalho secando.</summary>
+    private static bool InCar(Npc n) => n.BodyTask is { Action: HomeFreight.DriveAction or HomeHaulTrip.RideAction };
+
     internal sealed record Away(int Cold, int ColdBare, int NoCoat, int CoatOutside);
 
     /// <summary>21 dias, a cada 10 min: acordados, fora do turno fora do mapa e fora do prédio de casa, no frio (a sensação + o abrigo do prédio): quantas amostras, quantas sem o agasalho entre quem tem um,
@@ -118,7 +122,7 @@ public class ColdExit388Tests
                 var inside = PlayerGround.InsideBuilding(w, n);
                 if (HomeLife.HomeOf(w, n) is { } home && inside == home.Id.Value) continue;
                 if (wr.Over is not null) outside++;
-                if (Wardrobe.ApparentAt(w, n.CurrentLocation) is not { } feel || feel + (inside is null ? 0 : rules.Moments.IndoorC) >= rules.Moments.ColdBelowC) continue;
+                if (Wardrobe.ApparentAt(w, n.CurrentLocation) is not { } feel || feel + (inside is null && !InCar(n) ? 0 : rules.Moments.IndoorC) >= rules.Moments.ColdBelowC) continue;
                 cold++;
                 if (!wr.Items.Any(g => g.Kind == rules.Moments.Cold)) none++;
                 else if (wr.Over is null) bare++;

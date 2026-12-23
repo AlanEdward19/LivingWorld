@@ -64,10 +64,14 @@ public class TechDiscoveryTests
         clock.Run(world, world.Calendar.HoursPerYear + 1);
         Assert.Empty(world.Technologies); // protótipo em curso: ainda não é tecnologia
         Assert.Equal(before - Pressured.PrototypeResourceCost, city.Stock[Iron]);
-        Assert.Contains(world.Scheduler.Snapshot(), e => e.SystemName == TechDiscoverySystem.SystemName);
+        // #196: quem o faz é uma pessoa, na bancada: nada corre sozinho no agendador, e a técnica sai com as horas dela
+        Assert.DoesNotContain(world.Scheduler.Snapshot(), e => e.SystemName == TechDiscoverySystem.SystemName);
+        var work = Assert.Single(world.Invention!.Prototypes!, w => w.Payload.StartsWith("M|", StringComparison.Ordinal));
+        long asked = work.MinutesWorked + work.Steps.Sum(s => s.MinutesLeft);
 
-        clock.Run(world, Pressured.PrototypeTicks);
+        for (int days = 0; days < 180 && world.Technologies.Count == 0; days++) clock.Run(world, world.Calendar.HoursPerDay);
         Assert.NotEmpty(world.Technologies);
+        Assert.True(work.MinutesWorked >= asked / 2, $"{work.MinutesWorked} min de {asked}"); // a força muda o ritmo, não dispensa o trabalho
         Assert.Equal(before - world.Technologies.Count * Pressured.PrototypeResourceCost, city.Stock[Iron]);
     }
 
@@ -98,6 +102,7 @@ public class TechDiscoveryTests
 
         Assert.Empty(world.Technologies);
         Assert.DoesNotContain(world.Scheduler.Snapshot(), e => e.SystemName == TechDiscoverySystem.SystemName);
+        Assert.DoesNotContain(world.Invention?.Prototypes ?? [], w => w.Payload.StartsWith("M|", StringComparison.Ordinal));
     }
 
     [Trait("Speed", "Slow")]

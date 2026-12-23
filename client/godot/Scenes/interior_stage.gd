@@ -5,6 +5,7 @@ extends Control
 ## andares acima do corpo ficam de fora, paredes do lado da câmera baixas ou translúcidas) e quem está dentro é desenhado pela casa.
 
 const InteriorView := preload("res://Scenes/interior_view.gd")
+const PartyWalls := preload("res://Scenes/render/party_walls.gd")
 
 var interior_view
 var active := false
@@ -26,6 +27,8 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	interior_view = InteriorView.new()
+	interior_view.beside_of = func(id: int) -> Dictionary: # #913: da store, que já tem a cidade quando o desenho dela ainda está chegando
+		return PartyWalls.near(id, world.store.buildings) if world != null and is_instance_valid(world) and "store" in world and world.store != null else {}
 	add_child(interior_view)
 	floor_label = Label.new()
 	floor_label.visible = false
@@ -56,6 +59,15 @@ func _cover_building() -> void:
 	var node = world.buildings.nodes.get(covered_building)
 	if node != null and node.visible:
 		node.visible = false
+	_dim_lamps(covered_building, node)
+
+
+## #540: a luz do lampião da rua não entra na casa aberta.
+func _dim_lamps(id: int, node) -> void:
+	if not ("glow" in world.buildings):
+		return
+	var box: AABB = node.get_meta("box", AABB()) if node != null else AABB()
+	world.buildings.glow.cover(id, Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
 
 
 func _uncover_building() -> void:
@@ -63,6 +75,7 @@ func _uncover_building() -> void:
 		var node = world.buildings.nodes.get(covered_building)
 		if node != null:
 			node.visible = true
+		_dim_lamps(-1, null)
 	covered_building = -1
 	if world != null and is_instance_valid(world) and "npcs" in world:
 		world.npcs.set_interior_hidden({})

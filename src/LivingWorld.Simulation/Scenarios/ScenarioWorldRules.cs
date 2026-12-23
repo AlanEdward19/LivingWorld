@@ -12,19 +12,20 @@ using LivingWorld.Domain.Performance;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Population.Presence;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Scenarios;
 
 /// <summary>As regras do mundo que não têm bloco próprio no cenário, ou cujo bloco só liga e desliga (#162): o padrão de sempre, os interruptores
-/// (<c>CropYear</c>, <c>NaturalWater</c>, <c>Invention</c>, <c>Brain</c>, <c>Players</c>, <c>Naming</c>, <c>Cosmos</c>) e, por cima, o bloco <c>Rules</c>.</summary>
+/// (<c>CropYear</c>, <c>NaturalWater</c>, <c>Invention</c>, <c>Brain</c>, <c>Players</c>, <c>Naming</c>, <c>Cosmos</c>, <c>Presence</c>) e, por cima, o bloco <c>Rules</c>.</summary>
 public sealed record ScenarioWorldRules(
     FamilyRules Family, LifeStageRules LifeStage, BodyRules Body, PerfRules Perf, HistoryRules History,
     IReadOnlyList<AnimalSpeciesRules> AnimalSpecies, IReadOnlyList<PlantSpeciesRules> PlantSpecies,
     IReadOnlyList<BiomeSeasonTemperatureRules> BiomeSeasonTemperature, CombatRules Combat,
     AgricultureRules Agriculture, NaturalWaterRules NaturalWater,
-    InventionRules? Invention, BrainRules? Brain, PlayerRules? Player, CosmosRules? Cosmos)
+    InventionRules? Invention, BrainRules? Brain, PlayerRules? Player, CosmosRules? Cosmos, PresenceRules? Presence)
 {
     private static readonly string[] Switches = ["CropYear", "NaturalWater", "Invention", "Brain"];
 
@@ -55,11 +56,16 @@ public sealed record ScenarioWorldRules(
                 return Result<ScenarioWorldRules>.Fail("Players.Possession: não pode ser nulo; tire o campo para o padrão");
             if (players?.Possession.Knowledge?.Validate() is { IsSuccess: false } invalid) // #209
                 return Result<ScenarioWorldRules>.Fail(invalid.Error!);
+            if (players?.Possession.Mind?.Validate() is { IsSuccess: false } mute) // #207
+                return Result<ScenarioWorldRules>.Fail(mute.Error!);
         }
 
         // #688 (ADR-0067): o universo do mundo; bloco opcional Cosmos, ausente = desligado
         var cosmos = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Load(json);
         if (!cosmos.IsSuccess) return Result<ScenarioWorldRules>.Fail(cosmos.Error!);
+
+        var presence = LivingWorld.Simulation.Population.Presence.PresenceScenarioBlock.Read(json); // #68
+        if (!presence.IsSuccess) return Result<ScenarioWorldRules>.Fail(presence.Error!);
 
         var world = new ScenarioWorldRules(
             rules.Over(nameof(WorldState.FamilyRules), family.Value!),
@@ -83,7 +89,8 @@ public sealed record ScenarioWorldRules(
             // AD-160b: cérebro ligado por padrão, como o cenário de código
             rules.Over<BrainRules?>(nameof(WorldState.BrainRules), Off(root, "Brain") ? null : BrainRules.Default, offBy: "Brain"),
             rules.Over(nameof(WorldState.PlayerRules), players),
-            rules.Over(nameof(WorldState.CosmosRules), cosmos.Value, offBy: "Cosmos"));
+            rules.Over(nameof(WorldState.CosmosRules), cosmos.Value, offBy: "Cosmos"),
+            rules.Over(nameof(WorldState.PresenceRules), presence.Value));
         return rules.Error is { } wrong ? Result<ScenarioWorldRules>.Fail(wrong) : Result<ScenarioWorldRules>.Ok(world);
     }
 

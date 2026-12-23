@@ -16,6 +16,7 @@ using LivingWorld.Domain.Performance;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Population.Presence;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
 
@@ -80,6 +81,7 @@ public sealed class ScenarioRulesTests
         ["Crime"] = CrimeRules.Default with { Court = CourtRulesInCode },
         ["Invention"] = InventionRules.Default with { PantryNeedsPresence = false },
         ["Player"] = new PlayerRules { DeclareDeadAfterDays = 900 },
+        ["Presence"] = PresenceRules.Default,
     };
 
     private static WorldState Loaded(string? json = null)

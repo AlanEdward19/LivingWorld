@@ -1,7 +1,9 @@
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Llm;
@@ -32,6 +34,9 @@ public sealed class ConversationEffectsApplier
 
     public void Apply(WorldState world, Npc npc, long tick, ValidatedLlmTurn turn)
     {
+        // #145: o tipo vem da intenção validada e só vale se a pessoa conhece mesmo um perigo; o lugar e quem são os do que ela sabe,
+        // nunca do texto da LLM
+        var warned = KnowledgeCatalog.OfIntent(turn.Intent) == KnowledgeKind.Danger ? KnowledgeMechanic.StrongestDanger(world, npc, tick) : null;
         world.AddNpcMemory(
             ownerId: npc.Id,
             category: MemoryCategory.Episodic,
@@ -39,8 +44,10 @@ public sealed class ConversationEffectsApplier
             importance: ConversationMemoryImportance,
             originTick: tick,
             participants: [PlayerNpcId],
-            location: npc.CurrentLocation,
-            canonicalImportanceThreshold: _llmRules.CanonicalMemoryImportanceThreshold);
+            location: warned?.Place ?? npc.CurrentLocation,
+            canonicalImportanceThreshold: _llmRules.CanonicalMemoryImportanceThreshold,
+            kind: warned is { Place: not null } ? KnowledgeKind.Danger : KnowledgeKind.None,
+            subject: warned is { Place: not null, Person: >= 0 } known ? new NpcId(known.Person) : null);
 
         var relationship = world.GetOrCreateRelationship(new RelationshipKey(npc.Id, PlayerNpcId), tick);
         relationship.ApplyEvent(RelationshipEventType.Conversation, world.FamilyRules);

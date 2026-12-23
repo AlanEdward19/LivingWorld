@@ -200,10 +200,10 @@ public class NightShiftSleep387Tests
     {
         // #443/#475 (AD-347): o corpo livre agora faz a compra devida pela mesma regra do NPC; na 275 ele vai ao mercado na manhã do dia 1 e, na volta do turno do dia 2, o banho de antes da
         // cama (25 min), a roupa e a refeição levam 1,58 h. A regra se mede por construção (a chegada no mesmo ponto, como o controle acima), com o mesmo limite; as voltas da agenda de 5 dias,
-        // com o mesmo limite, ficam como controle a mais no mundo de antes da #443
+        // com o mesmo limite, ficam como controle a mais no mundo de antes da #443 (e, com ele, de antes da comida de fora, #349: a fila do banheiro da manhã muda)
         double built = AwakeAfterArrival(_ => { }, 275, player: true);
         Assert.True(built <= 1.5, $"o corpo livre do vigia deita logo depois de chegar do turno da noite: {built:F2} h");
-        var run = Couple(body: false, 7, 275, root => EatBeforeCare443Tests.Pre443(root));
+        var run = Couple(body: false, 7, 275, root => { EatBeforeCare443Tests.Pre443(root); SandboxFixtures.WithoutMealsOut349(root); });
         var marcos = run.World.Npcs.Single(n => n.Name == "Marcos");
         Assert.True(run.Service.Incarnate(run.World, marcos.Id, "alan", PossessionMode.Full).IsSuccess);
         CriticalNeeds.SetFreeWill(run.World, marcos, true);

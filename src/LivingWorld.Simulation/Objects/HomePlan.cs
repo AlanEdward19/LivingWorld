@@ -531,6 +531,7 @@ public static class HomePlan
             double weight = item.Weight + (item.Need is null ? 0 : item.PerDeficit * Math.Max(0, 100 - (HomeLife.Value(world, npc, item.Need, nowMs) ?? 100)));
             if (session is { } open && item.HasSession && item.Id != open.Item) continue; // #295: no meio da sessão (a TV) a pessoa não zapeia para outro lazer; conversa, visita e afazer seguem no sorteio
             if (session is not null && item.AfterSession) continue; // #295: o afazer espera o fim do programa (a louça fica para depois do filme)
+            if (item.AfterMeal && MealsOut.ChoresWait(world, npc)) continue; // #349: alguém da casa está cozinhando agora
             if (item.AfterMeal && (MealAtHand(world, npc, nowMs) || item.ReadyWithinMin > 0 && FoodSpoilage.ReadySince(world, npc, nowMs - item.ReadyWithinMin * 60_000L))) continue; // #397: e com a comida pronta feita há pouco (`readyWithinMin`) à espera da mesa; #289 (AD-321): com a refeição da casa para começar (a comida no fogão, o cônjuge chegando à mesa) a louça espera o fim dela: lava-se uma vez, depois de comer
             if (item.Taste is { } taste) weight += Taste(world, npc, taste); // #297: o caráter, a aspiração e a prática pesam o gosto (nunca portão)
             if (session?.Item == item.Id) weight += pt.SessionWeight; // continuar o programa pesa mais que levantar

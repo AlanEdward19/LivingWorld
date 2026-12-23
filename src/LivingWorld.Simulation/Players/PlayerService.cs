@@ -169,6 +169,9 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     private static string ErrandPlace(string kind, string? place) => kind switch
     {
         "market" => "no mercado",
+        "fair" => "na feira", // #349
+        "store" => place is { } shop ? $"nas compras ({shop})" : "nas compras",
+        "meal" => place is { } eatery ? $"comendo fora ({eatery})" : "comendo fora",
         "doctor" => place is { } name ? $"no {name}" : "no médico",
         "remedy" => "comprando remédio",
         "clothes" => "na loja de roupa",

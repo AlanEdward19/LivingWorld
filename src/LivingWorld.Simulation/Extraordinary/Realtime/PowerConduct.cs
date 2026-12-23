@@ -172,7 +172,7 @@ public static class PowerConduct
     }
 
     /// <summary>Entre os oito rumos, a mira que faz pousar mais longe de quem ataca (o arco pode parar antes, num prédio); nula se
-    /// nenhuma o afasta.</summary>
+    /// nenhuma o afasta. A mira nunca sai do mapa: perto da borda ela para na última célula, porque o uso recusa mirar fora (e a pessoa não fugia).</summary>
     private static CellCoord? Farthest(WorldState world, Npc npc, Npc from, double meters, Func<CellCoord, Result<PowerLaunch>> plan)
     {
         var here = PlayerGround.PoseOf(world, npc);
@@ -185,6 +185,8 @@ public static class PowerConduct
             {
                 if (dx == 0 && dy == 0) continue;
                 int cells = (int)(meters / world.Players.CellM / (dx != 0 && dy != 0 ? Math.Sqrt(2) : 1));
+                while (cells > 0 && !world.Map.TryGetCell(new CellCoord(here.X + dx * cells, here.Y + dy * cells), out _)) cells--;
+                if (cells <= 0) continue;
                 var cell = new CellCoord(here.X + dx * cells, here.Y + dy * cells);
                 if (plan(cell) is { IsSuccess: true, Value.Landing: { } landing } && Gap(landing) > best) (best, aim) = (Gap(landing), cell);
             }

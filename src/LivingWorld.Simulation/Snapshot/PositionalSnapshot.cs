@@ -25,11 +25,61 @@ public sealed class SnapshotBase
     /// da base sobrescreveria a base gravada).</summary>
     public bool Fits(WorldState world) =>
         World.TryGetTarget(out var w) && ReferenceEquals(w, world) && world.CurrentDate.TotalHours > Tick;
+
+    /// <summary>A base é da linha-mãe (ADR-0068): um diff no próprio tick dela não a sobrescreve, porque vai para outro ramo.</summary>
+    public bool FitsBranch(WorldState world) =>
+        World.TryGetTarget(out var w) && ReferenceEquals(w, world) && world.CurrentDate.TotalHours >= Tick;
 }
 
 /// <summary>Uma gravação inteira: o bloco (completo ou diff), os dois hashes do mundo e, se o bloco é completo, a base
 /// nova para os diffs seguintes.</summary>
 public sealed record SnapshotWrite(byte[] Block, string CanonicalHash, string VolatileHash, SnapshotBase? NewBase);
+
+/// <summary>Um mundo congelado num tick, à espera da parte cara da gravação (#156). Congelar roda na thread do relógio;
+/// <see cref="Encode"/> trabalha só sobre a cópia, em qualquer thread, uma vez.</summary>
+public sealed class FrozenSnapshot : IDisposable
+{
+    private readonly WorldJsonCapture _capture;
+    private readonly SnapshotBase? _deltaBase;
+    private readonly SnapshotWorkMeter? _meter;
+
+    internal FrozenSnapshot(WorldJsonCapture capture, SnapshotBase? deltaBase, SnapshotWorkMeter? meter)
+    {
+        _capture = capture;
+        _deltaBase = deltaBase;
+        _meter = meter;
+    }
+
+    /// <summary>Horas de mundo do tick congelado.</summary>
+    public long Tick => _capture.Tick;
+
+    /// <summary>Bloco e hashes do tick congelado. Os hashes correm ao lado do bloco (leem os mesmos bytes, nenhum escreve);
+    /// com <paramref name="parallel"/> falso tudo corre nesta thread, para medir.</summary>
+    public SnapshotWrite Encode(bool parallel = true)
+    {
+        (string Canonical, string Volatile) Hashes() => (_capture.CanonicalHash(), _capture.VolatileHash());
+
+        var hashing = parallel ? Task.Run(Hashes) : null;
+        SnapshotBase? fresh = null;
+        byte[] block;
+        try
+        {
+            block = _deltaBase is null
+                ? PositionalSnapshot.EncodeFull(_capture, out fresh, _meter)
+                : PositionalSnapshot.EncodeDelta(_capture, _deltaBase, null, _meter);
+        }
+        catch
+        {
+            hashing?.ContinueWith(static t => _ = t.Exception, TaskScheduler.Default).Wait(); // não solta os buffers sob o hash
+            throw;
+        }
+
+        var (canonical, vol) = hashing?.GetAwaiter().GetResult() ?? Hashes();
+        return new SnapshotWrite(block, canonical, vol, fresh);
+    }
+
+    public void Dispose() => _capture.Dispose();
+}
 
 /// <summary>Formato binário posicional v2 do snapshot (door 1): <c>LWSNAP2\0</c>, um byte de tipo (0 base completa,
 /// 1 diff sobre uma base) e o corpo do <see cref="PositionalTreeCodec"/>. O hash canônico do mundo não depende do
@@ -68,26 +118,32 @@ public static class PositionalSnapshot
     /// chamados um a um (#156).</summary>
     public static SnapshotWrite Write(WorldState world, SnapshotBase? deltaBase)
     {
-        using var capture = WorldJsonCapture.Of(world);
-        SnapshotBase? fresh = null;
-        var block = deltaBase is null ? EncodeFull(capture, out fresh) : EncodeDelta(capture, deltaBase, null);
-        return new SnapshotWrite(block, capture.CanonicalHash(), capture.VolatileHash(), fresh);
+        using var frozen = Freeze(world, deltaBase);
+        return frozen.Encode();
     }
 
-    private static byte[] EncodeFull(WorldJsonCapture capture, out SnapshotBase snapshotBase)
+    /// <summary>Copia o mundo do tick atual (texto de cada propriedade) e devolve a gravação por terminar. A parte cara
+    /// (<see cref="FrozenSnapshot.Encode"/>) não lê mais o mundo: pode correr noutra thread enquanto o relógio segue, e o
+    /// bloco e os hashes são os deste tick.</summary>
+    public static FrozenSnapshot Freeze(WorldState world, SnapshotBase? deltaBase) => Freeze(world, deltaBase, null);
+
+    internal static FrozenSnapshot Freeze(WorldState world, SnapshotBase? deltaBase, SnapshotWorkMeter? meter) =>
+        new(WorldJsonCapture.Of(world, meter).Freeze(), deltaBase, meter);
+
+    internal static byte[] EncodeFull(WorldJsonCapture capture, out SnapshotBase snapshotBase, SnapshotWorkMeter? meter = null)
     {
         var root = capture.Properties;
-        snapshotBase = new SnapshotBase(
-            SnapshotFingerprint.Of(root, capture.Artifacts), capture.World.CurrentDate.TotalHours, capture.World);
+        snapshotBase = new SnapshotBase(SnapshotFingerprint.Of(root, capture.Artifacts), capture.Tick, capture.World);
         using var body = new PooledBufferWriter(1 << 20);
-        PositionalTreeCodec.EncodeTo(root, body, capture.Artifacts);
+        PositionalTreeCodec.EncodeTo(root, body, capture.Artifacts, meter);
         return Wrap(KindFull, body.WrittenSpan);
     }
 
-    private static byte[] EncodeDelta(WorldJsonCapture capture, SnapshotBase snapshotBase, IReadOnlySet<long>? dirtyNpcIds)
+    internal static byte[] EncodeDelta(
+        WorldJsonCapture capture, SnapshotBase snapshotBase, IReadOnlySet<long>? dirtyNpcIds, SnapshotWorkMeter? meter = null)
     {
         using var deltaJson = new PooledBufferWriter();
-        SnapshotTreeDiff.Diff(capture.Properties, snapshotBase.Fingerprint, dirtyNpcIds, deltaJson, capture.Artifacts);
+        SnapshotTreeDiff.Diff(capture.Properties, snapshotBase.Fingerprint, dirtyNpcIds, deltaJson, capture.Artifacts, meter);
         using var delta = JsonDocument.Parse(deltaJson.WrittenMemory);
         using var body = new PooledBufferWriter();
         PositionalTreeCodec.EncodeTo(delta.RootElement, body);
@@ -113,6 +169,32 @@ public static class PositionalSnapshot
         var world = WorldSnapshot.FromNode(SnapshotTreeDiff.Apply(baseTree, DecodeTree(data, KindDelta)));
         snapshotBase = new SnapshotBase(SnapshotFingerprint.Of(baseTree), baseTick.Value, world);
         return world;
+    }
+
+    /// <summary>Abre uma linha derivada (ADR-0068): reconstrói o mundo gravado, com <paramref name="rewrite"/> trocando a identidade dele
+    /// (ramo, seed, linhagem) antes de montar. A base devolvida é a <b>da mãe</b>: a primeira gravação da filha é um diff sobre ela, e o
+    /// disco só paga pelo que divergiu.</summary>
+    public static WorldState DecodeFork(
+        byte[] data, long tick, long? baseTick, Func<long, byte[]?> loadBase, Action<JsonObject> rewrite, out SnapshotBase snapshotBase)
+    {
+        var baseData = baseTick is { } at
+            ? loadBase(at) ?? throw new InvalidDataException($"base do snapshot no tick {at} não encontrada")
+            : data;
+        var baseTree = DecodeTree(baseData, KindFull);
+        var fingerprint = SnapshotFingerprint.Of(baseTree);
+        var tree = baseTick is null ? baseTree : SnapshotTreeDiff.Apply(baseTree, DecodeTree(data, KindDelta));
+        rewrite(tree);
+        var world = WorldSnapshot.FromNode(tree);
+        snapshotBase = new SnapshotBase(fingerprint, baseTick ?? tick, world);
+        return world;
+    }
+
+    /// <summary>Uma propriedade do mundo gravado, sem montar o mundo (a linha do tempo de um universo dormente lê só os fatos).</summary>
+    public static JsonNode? ReadProperty(byte[] data, long? baseTick, Func<long, byte[]?> loadBase, string name)
+    {
+        if (baseTick is not { } at) return DecodeTree(data, KindFull)[name];
+        var baseData = loadBase(at) ?? throw new InvalidDataException($"base do snapshot no tick {at} não encontrada");
+        return SnapshotTreeDiff.Apply(DecodeTree(baseData, KindFull), DecodeTree(data, KindDelta))[name];
     }
 
     public static WorldState DecodeFull(byte[] data) => WorldSnapshot.FromNode(DecodeTree(data, KindFull));
