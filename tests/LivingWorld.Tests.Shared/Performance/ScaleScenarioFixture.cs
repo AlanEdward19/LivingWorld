@@ -118,7 +118,8 @@ public static class ScaleScenarioFixture
 
     public static (WorldState World, WorldClock Clock) CreateWorld(
         ulong seed, int initialPopulation, HistoryRules? historyRules = null, LivingWorld.Domain.Objects.ObjectCatalog? objectCatalog = null,
-        LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null, LivingWorld.Domain.Behavior.NeedsRules? needsRules = null)
+        LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null, LivingWorld.Domain.Behavior.NeedsRules? needsRules = null,
+        LivingWorld.Domain.Climate.ClimateRules? climateRules = null)
     {
         int vacancyMult = Math.Max(1, initialPopulation / 100);
         var scenario = ScenarioRunner.Create(
@@ -156,6 +157,7 @@ public static class ScaleScenarioFixture
             needsRules: needsRules ?? (Environment.GetEnvironmentVariable("LW_MEASURE_NEEDS") == "1"
                 ? LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.ApplyTo(ScenarioRunner.DefaultNeedsRules) : null),
             extraordinary: extraordinary,
+            climateRules: climateRules,
             naturalWaterRules: Ad185Off ? LivingWorld.Domain.Economy.NaturalWaterRules.Default with { Fetch = LivingWorld.Domain.Economy.WaterFetchRules.Off } : null);
 
         // PERF-01 mede custo e estabilidade demográfica, não a capacidade de um único mercado

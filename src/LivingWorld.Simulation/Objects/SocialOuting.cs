@@ -196,12 +196,20 @@ public static class SocialOuting
             // o despertar marcado antes da desistência fica; sem despertar marcado, a pessoa está no lote desta hora e se reagenda pela desistência ao decidir
             if (world.FineTime)
             {
-                if (world.PendingWakeMsOf(stays.Id.Value) is { } pendingMs && pendingMs > due) world.ReplaceNpcWakeAtMs(stays.Id.Value, due);
+                if (world.PendingWakeMsOf(stays.Id.Value) is { } pendingMs && pendingMs > due)
+                {
+                    world.ReplaceNpcWakeAtMs(stays.Id.Value, due);
+                    world.WakeCounters.ForgetCause(stays.Id.Value);
+                }
             }
             else if (world.PendingWakeTickOf(stays.Id.Value) is { } pendingTick)
             {
                 long tick = Math.Max(world.CurrentDate.TotalHours + 1, WorldMillis.ToHourCeiling(due));
-                if (pendingTick > tick) world.ReplaceNpcWake(stays.Id.Value, tick);
+                if (pendingTick > tick)
+                {
+                    world.ReplaceNpcWake(stays.Id.Value, tick);
+                    world.WakeCounters.ForgetCause(stays.Id.Value);
+                }
             }
         }
         around.Clear();
