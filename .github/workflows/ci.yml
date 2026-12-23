@@ -1,12 +1,21 @@
 name: ci
 
-# Gate de rotina e integração (job próprio, #515) em todo push/PR; completo toda noite (cenários, integração, LongRunning e Heavy).
+# Gate de rotina e integração (job próprio, #515) em todo PR e em todo push na main; completo toda noite (cenários, integração,
+# LongRunning e Heavy). #749: `push` só na main, porque o `pull_request` já testa cada commit do PR juntado com a main. Branch sem PR não
+# roda CI: abra o PR em rascunho, ou use o `workflow_dispatch`.
 on:
   push:
+    branches: [main]
   pull_request:
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
+
+# #749: o commit novo de um PR cancela a execução do anterior. Fora de PR o grupo é a própria execução: num grupo dividido o GitHub cancela a
+# que está na fila mesmo com `cancel-in-progress: false`, e a da main, a da noite e a manual nunca podem ser canceladas por outra.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   gate:
@@ -32,6 +41,9 @@ jobs:
           dotnet-version: 10.0.x
       - run: bash scripts/build.sh
       - run: bash scripts/test.sh --project integration --no-build
+      # #583: os baselines exatos do mundo que só a noite conferia (~1 min): o PR que muda o mundo fica vermelho nele mesmo.
+      - if: ${{ !cancelled() }}
+        run: bash scripts/world-baselines.sh --no-build
 
   client:
     # Cliente Godot (ADR-0022): fora do gate .NET; roda os testes headless do GDScript.
