@@ -1,7 +1,5 @@
 using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Simulation.Cities;
-using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Tests.Shared.Cities;
 
