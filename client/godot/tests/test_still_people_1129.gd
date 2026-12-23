@@ -140,6 +140,7 @@ func _settled_body() -> Counted:
 	var actor := _body()
 	NpcActor.world_skips = false
 	NpcActor.world_leaps = false
+	NpcActor.world_rate = 0.0 # sem relógio: um segundo de quadro é um segundo de mundo
 	actor.ground_zone = {}
 	actor.ground_probe = func(_at: Vector3) -> float: return NAN
 	_run(actor, 3)
