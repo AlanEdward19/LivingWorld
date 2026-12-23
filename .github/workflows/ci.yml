@@ -27,6 +27,13 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: bash scripts/verify.sh
+      - name: TEMPORÁRIO (#158) mede o custo por sistema na máquina da CI
+        if: ${{ !cancelled() }}
+        run: |
+          rm tests/baselines/system-costs.json
+          DOTNET_TieredCompilation=0 LW_RECORD_SYSTEM_COSTS=bytes bash scripts/test.sh --project longrunning --no-build --filter Record_system_costs
+          LW_RECORD_SYSTEM_COSTS=1 bash scripts/test.sh --project longrunning --no-build --filter Record_system_costs
+          grep -m1 "model name" /proc/cpuinfo; grep -m1 "cache size" /proc/cpuinfo; cat tests/baselines/system-costs.json
 
   integration:
     # #515 (AD-370): a integração (host, banco, contratos do fio) reprova o PR. Job próprio, em paralelo ao gate: o verify.sh
@@ -44,6 +51,13 @@ jobs:
       # #583: os baselines exatos do mundo que só a noite conferia (~1 min): o PR que muda o mundo fica vermelho nele mesmo.
       - if: ${{ !cancelled() }}
         run: bash scripts/world-baselines.sh --no-build
+      - name: TEMPORÁRIO (#158) mede o custo por sistema na máquina da CI
+        if: ${{ !cancelled() }}
+        run: |
+          rm tests/baselines/system-costs.json
+          DOTNET_TieredCompilation=0 LW_RECORD_SYSTEM_COSTS=bytes bash scripts/test.sh --project longrunning --no-build --filter Record_system_costs
+          LW_RECORD_SYSTEM_COSTS=1 bash scripts/test.sh --project longrunning --no-build --filter Record_system_costs
+          grep -m1 "model name" /proc/cpuinfo; grep -m1 "cache size" /proc/cpuinfo; cat tests/baselines/system-costs.json
 
   client:
     # Cliente Godot (ADR-0022): fora do gate .NET; roda os testes headless do GDScript.
