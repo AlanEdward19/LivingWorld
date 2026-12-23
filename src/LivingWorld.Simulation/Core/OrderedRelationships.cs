@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Simulation.Core;
 
