@@ -5,6 +5,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Observation;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared;
+using LivingWorld.Tests.Shared.Performance;
 using LivingWorld.Tests.Shared.Population;
 
 namespace LivingWorld.Tests.LongRunning.Population;
@@ -27,7 +28,11 @@ public static class DefaultVillageCentury
     public sealed record Run(
         ulong Seed, int[] Alive, double[] VitalityCv, int[] LaborMoves,
         double GateVitalityDifference, double GateOpennessDifference, string GateHash, double CenturySelfDifference, double CenturyOpennessSelfDifference,
-        FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60, MindOutcome Mind);
+        FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60, MindOutcome Mind)
+    {
+        /// <summary>#156: o tamanho de cada seção do snapshot a cada <see cref="SnapshotPlateau.SampleYears"/> anos.</summary>
+        public SnapshotPlateau.Sample[] Snapshot { get; init; } = [];
+    }
 
     /// <summary>#163: o que a mente faz com a vila em cem anos: mortes de fome e de sede por pessoa-ano e, no primeiro dia de cada mês,
     /// que parte das horas das pessoas passa em fome crítica (<see cref="NeedDistressTally.Critical"/>).</summary>
@@ -157,6 +162,7 @@ public static class DefaultVillageCentury
         var moves = new int[CenturyYears + 1];
         alive[0] = real.Npcs.Count(n => n.IsAlive);
         cv[0] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
+        var snapshot = new List<SnapshotPlateau.Sample>();
         double gateVitality = 0, gateOpenness = 0;
         string gateHash = "";
         double hours = 0, hungry = 0;
@@ -176,6 +182,7 @@ public static class DefaultVillageCentury
             alive[year] = real.Npcs.Count(n => n.IsAlive);
             cv[year] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
             moves[year] = counter.Moves;
+            if (year % SnapshotPlateau.SampleYears == 0) snapshot.Add(SnapshotPlateau.Observe(real, year));
             if (year == SkillByAgeScenarioTests.Years && seed <= SkillByAgeScenarioTests.Seeds)
                 skill = SkillByAgeScenarioTests.CurveOf(real, start);
             if (year == DefaultVillageSeed42.GenerationsYears)
@@ -196,7 +203,8 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60, new MindOutcome(counter.Starved, alive.Skip(1).Zip(alive, (a, b) => (a + b) / 2.0).Sum(), hungry / hours));
+            skill, children60, employed60, new MindOutcome(counter.Starved, alive.Skip(1).Zip(alive, (a, b) => (a + b) / 2.0).Sum(), hungry / hours))
+        { Snapshot = snapshot.ToArray() };
 
         void RunMonth()
         {
