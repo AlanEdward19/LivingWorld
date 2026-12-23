@@ -99,7 +99,7 @@ public class DefaultPeriodSeederTests
         {
             var catalog = ScenarioLoaderV2.LoadWorld(json).Value.World.ObjectCatalog;
             Assert.NotNull(catalog);
-            Assert.Equal(9, catalog.Objects.Count(o => o.ResourceId is null));
+            Assert.Equal(11, catalog.Objects.Count(o => o.ResourceId is null)); // #516: mais a cama de casal e a enxerga
             Assert.Equal(["bed", "bed", "table", "chest"], catalog.FurnishingFor(10));
             Assert.Equal(["table", "bench", "crate"], catalog.FurnishingFor(999));
         }
