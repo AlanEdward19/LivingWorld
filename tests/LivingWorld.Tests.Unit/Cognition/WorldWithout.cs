@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared.Baselines;
