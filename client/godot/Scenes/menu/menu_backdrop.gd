@@ -4,14 +4,12 @@ extends Node3D
 ## (`show_map`). Cada lugar é um `menu_stage.gd` (os renderizadores do `world_view`), montado escondido e trocado por um véu da cor do
 ## céu, sem mexer em nada da interface. A luz é a do jogo (`day_cycle.gd`) presa numa hora antes do pôr do sol daquele dia.
 
-const Village := preload("res://Scenes/menu/menu_village.gd")
-const Stage := preload("res://Scenes/menu/menu_stage.gd")
 const DayCycle := preload("res://Scenes/day_cycle.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const ShapeValidator := preload("res://Contract/shape_validator.gd")
 const LateFree := preload("res://Contract/late_free.gd")
-const WorldStore := preload("res://Store/world_store.gd")
+const STAGE := "res://Scenes/menu/menu_stage.gd" ## #546: puxa os renderizadores do mundo (~0,5 s de compilação): lido depois do título na tela
 
 const ORBIT_SPEED := 0.03 ## radianos por segundo
 const START_ANGLE := 0.9 ## de onde a câmera começa: o sol da tarde de lado, com sombra comprida
@@ -22,12 +20,13 @@ const SHAPE_SAMPLE := 40 ## itens conferidos por lista do retrato (como o canal 
 var camera: Camera3D
 var veil: ColorRect
 var day: DayCycle
-var stage: Stage ## o lugar à vista
+var stage: Node3D ## (menu_stage.gd) o lugar à vista
 var map_size := Vector2i.ZERO ## tamanho do mapa à vista (testável)
 var showing := "" ## "title" (a vila do jogo), "world" (o mundo do Continuar) ou "map" (a planta)
 var spinning := true
 var _pivot: Node3D
-var _next: Stage ## o lugar que ainda monta, escondido
+var _stage_gd: GDScript ## menu_stage.gd, e por ele menu_village.gd (`Village`)
+var _next: Node3D ## o lugar que ainda monta, escondido
 var _asked := "" ## o último lugar pedido (à vista ou ainda montando)
 var _home: Dictionary = {} ## o lugar do título (a vila do jogo ou o mundo do Continuar): a volta da planta o mostra de novo
 var _home_name := "title"
@@ -82,10 +81,17 @@ func _ready() -> void:
 	_first()
 
 
+## Os scripts que montam um lugar, lidos na primeira vez.
+func _parts() -> GDScript:
+	if _stage_gd == null:
+		_stage_gd = load(STAGE)
+	return _stage_gd
+
+
 ## A vila que vem com o jogo, se nada chegou antes dela.
 func _first() -> void:
 	if _home.is_empty():
-		_home = Village.bundled()
+		_home = _parts().Village.bundled()
 	if stage == null and _next == null:
 		_show(_home, _home_name)
 
@@ -99,7 +105,7 @@ func _process(delta: float) -> void:
 
 ## A planta do Novo mundo (o mesmo mapa da prévia 2D).
 func show_map(body: Dictionary) -> void:
-	_show(Village.from_preview(body), "map")
+	_show(_parts().Village.from_preview(body), "map")
 
 
 ## O lugar do título de novo (a planta sai).
@@ -111,18 +117,19 @@ func show_home() -> void:
 ## A vila do mundo do Continuar: os retratos (corpos de `/visual/subscribe`) conferidos e lidos fora do quadro. false = não serviu
 ## (fora do contrato, sem prédio): o fundo de agora fica.
 func show_world(world: Dictionary, city: Dictionary, trees: Dictionary, scale: Dictionary, validate := true) -> bool:
+	var village = _parts().Village
 	var shapes: Array = [ShapeValidator.load_shape("world-subscribe"), ShapeValidator.load_shape("city-subscribe")]
 	var box: Array = [{}]
 	var reads: Array = []
 	for body in [world, city]:
 		if not body.get("payload") is Dictionary:
 			return false
-		reads.append(WorldStore.new().prepare_snapshot(body))
+		reads.append(village.WorldStore.new().prepare_snapshot(body))
 	var work := func() -> void:
 		for i in 2:
 			if validate and shapes[i] != null and not ShapeValidator.validate([world, city][i], shapes[i], "$", SHAPE_SAMPLE).is_empty():
 				return
-		box[0] = Village.from_engine([reads[0].call(), reads[1].call()], trees, scale)
+		box[0] = village.from_engine([reads[0].call(), reads[1].call()], trees, scale)
 	if FrameCost.unbounded_slices:
 		work.call()
 	else:
@@ -159,7 +166,7 @@ func _show(place: Dictionary, name: String) -> void:
 		_next.queue_free()
 		_next = null
 	_use_scale(place.scale)
-	var made := Stage.new(place)
+	var made: Node3D = _parts().new(place)
 	add_child(made)
 	_next = made
 	_asked = name
@@ -202,11 +209,12 @@ func _place() -> void:
 	veil.color = env.background_color
 	var reach: float = stage.place.reach
 	_pivot.position = stage.focus()
-	var eye := Village.eye(reach)
+	var village = _parts().Village
+	var eye: Vector3 = village.eye(reach)
 	camera.position = eye
 	camera.look_at_from_position(_pivot.position + _pivot.basis * eye, _pivot.position + Vector3(0, 1.0, 0), Vector3.UP)
 	env.fog_depth_begin = eye.length() + reach * 0.4
-	env.fog_depth_end = eye.length() + Village.HALF * 0.95
+	env.fog_depth_end = eye.length() + village.HALF * 0.95
 
 
 ## As medidas do motor (andar, porta, árvore) valem para o desenho do fundo; ao sair, volta o que havia, se ninguém as trocou.
