@@ -70,7 +70,34 @@ static func body_of(state: Dictionary) -> Dictionary:
 	if not state.is_empty():
 		people = (state.get("workers", []) as Array).size() if style not in ["dwelling", "lodging", ""] else (state.get("residents", []) as Array).size()
 	body.people = people
+	return crafted(body, state.get("fabric", {}))
+
+
+## #218: a técnica muda o corpo do prédio pelo que ela é (parede, telhado, janela, chaminé, calha), nunca por época: a parede vai do barro
+## ao rebocado claro, o telhado da palha à telha e à lousa (mais deitado: telha não precisa da água íngreme da palha), a janela cresce.
+const WALL_CRAFT := [Color("b99a72"), Color("a8624a"), Color("d8d2c4")]
+const ROOF_CRAFT := [Color("8d6b45"), Color("a8502f"), Color("4c5563")]
+static func crafted(body: Dictionary, fabric: Dictionary) -> Dictionary:
+	var wall := clampi(int(fabric.get("wall", 0)), 0, WALL_CRAFT.size())
+	if wall > 0:
+		body.wall = WALL_CRAFT[wall - 1]
+	var roof := clampi(int(fabric.get("roof", 0)), 0, ROOF_CRAFT.size())
+	if roof > 0:
+		body.roof = ROOF_CRAFT[roof - 1]
+		body.pitch = float(body.pitch) * (1.0 - 0.12 * roof)
+	body.pane = 1.0 + 0.12 * int(fabric.get("window", 0))
+	body.hearth = int(fabric.get("hearth", 0))
+	body.drain = int(fabric.get("drain", 0))
 	return body
+
+
+## #218: a assinatura da técnica desenhada (um dígito por parte): muda só quando a obra acaba.
+static func craft_key(state: Dictionary) -> String:
+	var fabric: Dictionary = state.get("fabric", {})
+	var key := ""
+	for look in ["wall", "roof", "window", "hearth", "drain"]:
+		key += str(clampi(int(fabric.get(look, 0)), 0, 9))
+	return key
 
 
 ## AD-189: janelas acesas só quando o motor diz que o prédio está iluminado (`lit`: gente acordada dentro depois do pôr do
@@ -79,8 +106,18 @@ static func lit_windows(state: Dictionary, windows: int) -> int:
 	return windows if bool(state.get("lit", false)) else 0
 
 
+## #186: o que se vê de fora do uso do prédio: mesa para quem vem (banco na fachada e lanterna) e cama de aluguel (lanterna). Pelo que
+## ele tem, nunca pelo nome.
+static func use_key(state: Dictionary) -> String:
+	var use: Dictionary = state.get("use", {})
+	return "%d%d" % [int(int(use.get("seats", 0)) > 0), int(int(use.get("beds", 0)) > 0)]
+
+
 ## Texto da placa: nome do tipo de local (oficina) ou do tipo de prédio; "Fechado" quando fechado.
 static func sign_text(state: Dictionary) -> String:
+	var given := String(state.get("use", {}).get("name", ""))
+	if given != "": # #186: a placa da casa aberta traz o nome que o povo lhe deu
+		return given
 	var name := String(state.get("location_type_name", ""))
 	if name == "":
 		name = String(state.get("type_name", ""))
@@ -181,6 +218,16 @@ static func dress(root: Node3D, state: Dictionary, top: Vector3, door: Vector3, 
 			Props.part(dressing, Props._cylinder(0.0, u(0.3), u(0.8), 4), Color("e0d6b8"), top + Vector3(0, u(0.6), 0))
 		"shop":
 			_stand(dressing, Props._box(_size(0.5, 0.42, DEPTH)), Color("a27b52"), door, outward, _middle(LampPosts.take(runs, 0.4, 0.5)), 0.21, DEPTH)
+	var use := use_key(state)
+	if use != "00" and style != "lodging":
+		Props.part(dressing, Props._sphere(0.09), Color("ffd27a"), door + outward * 0.1 + LampPosts.side_of(outward) * -0.45 + Vector3(0, lintel + 0.1, 0)).name = "UseLamp"
+	if use.begins_with("1"): # o banco comprido encostado na parede: assento e dois pés
+		var bench := LampPosts.take(runs, 0.7, 1.2)
+		var seat := _stand(dressing, Props._box(_size(1.1, 0.06, DEPTH)), Color("8a6a43"), door, outward, _middle(bench), 0.42, DEPTH)
+		if seat != null:
+			seat.name = "UseBench"
+			for side in [-0.45, 0.45]:
+				_stand(dressing, Props._box(_size(0.08, 0.4, DEPTH - 0.04)), Color("6e5034"), door, outward, _middle(bench) + side, 0.2, DEPTH - 0.02)
 	if closed:
 		for angle in [0.7, -0.7]:
 			Props.part(dressing, Props._box(Vector3(0.62, 0.05, 0.03)), Color("2a1d16"), door + outward * 0.07 + Vector3(0, 0.4, 0),

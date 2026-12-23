@@ -24,9 +24,11 @@ public static class GuestLodging
     private static ConditionalWeakTable<WorldState, PriceCache>? Caches;
 
     /// <summary>Flag derivada no bootstrap: nenhuma varredura nem cache é alocado na consulta sem diária.</summary>
-    public static bool Exists(WorldState world) => world.CityCatalog.HasNightlyLodging;
+    /// #186: ou alguma casa aberta tem cama (o prédio não precisa ser declarado hospedagem).
+    public static bool Exists(WorldState world) => world.CityCatalog.HasNightlyLodging || Houses.OpenHouses.AnyBed(world);
 
-    public readonly record struct Room(Building Building, Workplace Landlord, long Nightly, CellCoord Cell);
+    /// <summary>O quarto: quem recebe a diária é o locador (a oficina do prédio) ou, na casa aberta (#186), quem a mantém.</summary>
+    public readonly record struct Room(Building Building, Workplace? Landlord, long Nightly, CellCoord Cell);
 
     /// <summary>Quarto que o NPC usaria esta noite, ou <c>null</c> (perto de casa, sem hospedagem, sem vaga ou sem dinheiro).</summary>
     public static Room? FindRoom(WorldState world, Npc npc, CellCoord home)
@@ -36,7 +38,7 @@ public static class GuestLodging
 
         Room? best = null;
         long bestDistance = long.MaxValue;
-        foreach (var building in world.Buildings)
+        if (world.CityCatalog.HasNightlyLodging) foreach (var building in world.Buildings)
         {
             if (building.Position is not { } position || !recipes.TryGetValue(building.BuildingTypeId, out var recipe)
                 || recipe.Lodging is not { NightlyRate: > 0 } terms) continue;
@@ -54,14 +56,24 @@ public static class GuestLodging
             best = new Room(building, landlord, nightly, DwellingCapacity.InteriorCellOf(building, position));
             bestDistance = distance;
         }
-        return best;
+        return Houses.OpenHouses.BedFor(world, npc, homeDistance, bestDistance) ?? best;
     }
 
     /// <summary>Cobra a diária do NPC e credita o locador; <c>false</c> se não paga (então dorme sem quarto).</summary>
-    public static bool TryCharge(Npc npc, Room room)
+    public static bool TryCharge(WorldState world, Npc npc, Room room)
     {
+        var keeper = room.Landlord is null && room.Building.Open is { } open ? world.FindNpc(new NpcId(open.Keeper)) : null;
+        if (room.Landlord is null && keeper is not { IsAlive: true }) return false;
         if (!npc.TryDebitWallet(new Money(room.Nightly)).IsSuccess) return false;
-        room.Landlord.CreditTreasury(new Money(room.Nightly));
+        if (room.Landlord is { } landlord) landlord.CreditTreasury(new Money(room.Nightly));
+        else
+        {
+            keeper!.CreditWallet(new Money(room.Nightly));
+            world.TouchBuildings();
+            room.Building.Open!.Earn(HouseAct.Bed, room.Nightly);
+            room.Building.Open.Served++;
+            room.Building.Open.ServedTotal++;
+        }
         return true;
     }
 

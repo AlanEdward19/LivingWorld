@@ -610,7 +610,7 @@ public class LodgingSystemTests
         var room = GuestLodging.FindRoom(world, npc, home)!.Value;
         long before = TotalMoney(world);
         long treasury = Landlord(world).Treasury.Amount;
-        Assert.True(GuestLodging.TryCharge(npc, room));
+        Assert.True(GuestLodging.TryCharge(world, npc, room));
         Assert.Equal(40, Landlord(world).Treasury.Amount - treasury);
         Assert.Equal(before, TotalMoney(world));
     }

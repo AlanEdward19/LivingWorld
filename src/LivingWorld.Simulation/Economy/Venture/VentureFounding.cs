@@ -28,9 +28,12 @@ internal static class VentureFounding
 
         var calendar = world.CurrentDate.Calendar;
         long minWage = world.EconomyRules.WageByProfession.Count == 0 ? 0 : world.EconomyRules.WageByProfession.Values.Min();
-        long plotFee = (long)Math.Ceiling(rules.PlotFeeWageMonths * trade.Wage);
+        // #186: antes de levantar outro prédio, o piso que sobra num que já existe (a frente da própria casa não paga foro)
+        var room = LivingWorld.Simulation.Cities.Houses.SpareRoom.For(world, founder, rules.MaxVacancies);
+        int insidePm = room is null ? 1000 : world.StreetRules.OpenHouses!.InsideHoursPm;
+        long plotFee = room is { PayTo: < 0 } ? 0 : (long)Math.Ceiling(rules.PlotFeeWageMonths * trade.Wage);
         var builders = Builders(world, rules, founder);
-        long buildCost = builders.Count == 0 ? 0 : rules.BuildPersonDays * Math.Max(1, minWage / calendar.DaysPerMonth);
+        long buildCost = builders.Count == 0 ? 0 : rules.BuildPersonDays * Math.Max(1, minWage / calendar.DaysPerMonth) * insidePm / 1000;
         var sellers = world.Workplaces.Where(w => w.City == city.Id).OrderBy(w => w.Id.Value).ToList();
         var equipment = Quote(world, sellers, rules.EquipmentResourceId, rules.EquipmentUnits);
         long imported = rules.EquipmentResourceId == 0 ? 0 : rules.EquipmentUnits - equipment.Sum(q => q.Units);
@@ -45,15 +48,19 @@ internal static class VentureFounding
 
         if (needed <= 0 || VentureCapital.Raise(world, rules, founder, needed, plan: plan, tradeSkill: trade.Skill) is not { } capital) return null;
         var shape = LivingWorld.Simulation.Cities.BuildingSizes.For(world, new BuildingId(world.NextBuildingId), buildingType, rules.MaxVacancies); // #214
-        if (Place(world, city, buildingType, ref shape) is not { } site)
+        (CellCoord Position, int Orientation) site;
+        if (room is { } inside) site = (inside.Building.Position!.Value, inside.Building.Orientation ?? 0);
+        else if (Place(world, city, buildingType, ref shape) is { } lot) site = lot;
+        else
         {
             world.VentureProbe?.Mark("sem_lote");
             return null;
         }
 
         long inherited = capital.Take(world, ctx);
-        city.CreditTreasury(new Money(plotFee + importCost));
-        world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: plotFee + importCost, spending: 0);
+        long toCity = importCost + (room is { } paid && LivingWorld.Simulation.Cities.Houses.SpareRoom.PayOwner(world, paid, plotFee) ? 0 : plotFee);
+        city.CreditTreasury(new Money(toCity));
+        world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: toCity, spending: 0);
         // AD-184: com obra de verdade, a oficina não nasce no mês: o fundador guarda o resto do capital e a obra começa no lote
         bool asWork = world.StreetsOn && world.StreetRules.VentureIsWork;
         if (!asWork) PayBuilders(builders, buildCost);
@@ -67,7 +74,7 @@ internal static class VentureFounding
         }
         if (asWork)
         {
-            StartWorkshop(world, ctx, city, rules, trade, plan, founder, buildingType, site, capital, needed, spent, buildCost, inherited, shape);
+            StartWorkshop(world, ctx, city, rules, trade, plan, founder, buildingType, site, capital, needed, spent, buildCost, inherited, shape, room?.Building);
             return null;
         }
 
@@ -103,11 +110,17 @@ internal static class VentureFounding
     /// correm com a carência de sempre, mesmo sem a oficina abrir). A oficina abre em <see cref="OpenBuilt"/>.</summary>
     private static void StartWorkshop(WorldState world, TickContext ctx, LivingWorld.Domain.Cities.City city, VentureRules rules, VentureTrade trade,
         VenturePlan plan, Npc founder, int buildingType, (CellCoord Position, int Orientation) site, VentureCapital capital, long needed,
-        long spent, long buildCost, long inherited, BuildingShape? shape)
+        long spent, long buildCost, long inherited, BuildingShape? shape, Building? inside)
     {
-        long hours = (long)rules.BuildPersonDays * world.StreetRules.CrewHoursPerDay;
+        long hours = (long)rules.BuildPersonDays * world.StreetRules.CrewHoursPerDay * (inside is null ? 1000 : world.StreetRules.OpenHouses!.InsideHoursPm) / 1000;
         string partners = capital.Partners.Count == 0 ? "-" : string.Join(',', capital.Partners.Select(p => $"{p.Npc.Id.Value}:{p.Amount}"));
-        var work = LivingWorld.Simulation.Cities.Works.BuildWorks.Open(world, ctx, city, LivingWorld.Simulation.Cities.Works.BuildKind.Workshop,
+        long payer = founder.Household?.Value ?? -1;
+        var work = inside is not null
+            ? LivingWorld.Simulation.Cities.Works.BuildWorks.OpenInside(world, ctx, city, inside, site.Position, payer, founder.Id.Value, hours,
+                world.StreetRules.HouseMaterialUnits * world.StreetRules.OpenHouses!.InsideHoursPm / 1000,
+                new LivingWorld.Simulation.Cities.Houses.HouseFit { Why = "oficio" }, $"{founder.Id.Value}|{hours}|0|{spent}",
+                LivingWorld.Simulation.Cities.Works.BuildKind.Workshop)
+            : LivingWorld.Simulation.Cities.Works.BuildWorks.Open(world, ctx, city, LivingWorld.Simulation.Cities.Works.BuildKind.Workshop,
             buildingType, site.Position, site.Orientation, 0, founder.Household?.Value ?? -1, founder.Id.Value, hours, spent,
             $"{founder.Id.Value}|{hours}|0|{spent}", shape);
         work.Escrow = needed - spent;

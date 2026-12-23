@@ -110,7 +110,9 @@ public static class PavingTechnique
         long year = ctx.CurrentTick / world.Calendar.HoursPerYear;
         foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
         {
-            if (BestSurface(world, city.Id) != GroundSurface.None || pendingPayloads.Contains(city.Id.Value.ToString())) continue;
+            var knows = BestSurface(world, city.Id);
+            bool improves = knows == GroundSurface.Gravel && world.StreetRules.Crafts is not null; // #218: quem já calça pode chegar à pedra
+            if ((knows != GroundSurface.None && !improves) || pendingPayloads.Contains(city.Id.Value.ToString())) continue;
             if (ground.Works.Any(w => w.Prototype is not null && w.City == city.Id.Value)) continue; // AD-184: o trecho de teste já está em obra
             if (!residents.TryGetValue(city.Id, out var people)) continue;
             var bounds = CityOccupancy.ResolveGrownBounds(world, city, people.Count).Bounds;
@@ -128,11 +130,18 @@ public static class PavingTechnique
                     if (value > bestSkill) bestSkill = value;
             if (bestSkill < rules.MinSkill) continue;
             var rng = ctx.OneShot($"paving-{city.Id.Value}-{year}");
+            if (improves)
+            {
+                double needs = world.StreetRules.StoneSkillAxis * 100.0 / Math.Max(1, rules.AxisMax);
+                int masters = people.Count(n => n.Skills.Values.Values.Any(v => v >= needs));
+                if (rng.NextDouble() >= world.StreetRules.Crafts!.IdeaPerMasterYear * masters) continue;
+            }
             int max = rules.AxisMax;
             int[] levels = [Math.Min(max, dirt * max / (4 * Math.Max(1, world.StreetRules.PavingDirtCells))), (int)Math.Min(max, bestSkill * max / 100.0), max / 2];
             var axes = new int[rules.AxisCount];
             for (int i = 0; i < axes.Length; i++)
                 axes[i] = Math.Clamp(levels[i % levels.Length] + (int)Math.Floor(rng.NextDouble() * 5) - 2, 0, max);
+            if (improves && axes.Length > 1) axes[1] = Math.Max(axes[1], Math.Min(max, world.StreetRules.StoneSkillAxis));
             var culture = people[0].Culture;
             string trial = $"{culture.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)}|{string.Join('.', axes)}";
             // AD-184: o trecho de teste é obra com turma no trecho mais passado (o tesouro paga o jornal); sem a regra, o prazo de antes
@@ -153,7 +162,8 @@ public static class PavingTechnique
         var culture = new LivingWorld.Domain.Population.CultureId(int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture));
         var vector = new TechnologyVector(parts[2].Split('.').Select(a => int.Parse(a, System.Globalization.CultureInfo.InvariantCulture)).ToArray());
         var adopter = world.FindActiveCity(cityId)?.Id ?? cityId;
-        if (BestSurface(world, adopter) != GroundSurface.None) return;
+        var knows = BestSurface(world, adopter);
+        if (knows == GroundSurface.Stone || (knows != GroundSurface.None && (vector.Axes.Length < 2 || vector.Axes[1] < world.StreetRules.StoneSkillAxis))) return;
         world.AddTechnology(new Technology(culture, Category, vector, ctx.CurrentTick, cityId, null, [adopter]));
         ctx.LogEvent(WorldEventKind.TechnologyDiscovered, $"{cityId.Value}|{culture.Id}|{vector.Key}|", sourceSystem: "tech-discovery");
     }

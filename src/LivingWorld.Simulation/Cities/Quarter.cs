@@ -143,7 +143,8 @@ internal static class Quarter
         double crowd = rules.CrowdPersonsPerFloor <= 0 ? 0 : Math.Clamp((perFloor - rules.CrowdPersonsPerFloor) / rules.CrowdPersonsPerFloor, 0, 1);
         if (rules.CrowdPersonsPerFloor > 0) crowd = Math.Max(crowd, LivingWorld.Simulation.Objects.FamilyBeds.FloorShare(world, house)); // #182: gente dormindo no chão também é aperto
         double weights = rules.SqualorCloseWeight + rules.SqualorDrainWeight + rules.SqualorWaterWeight + rules.SqualorCrowdWeight;
-        return PlaceSqualor(world, house) + (weights <= 0 ? 0 : rules.SqualorCrowdWeight * crowd / weights);
+        double all = PlaceSqualor(world, house) + (weights <= 0 ? 0 : rules.SqualorCrowdWeight * crowd / weights);
+        return house.Fabric is null ? all : all * (1 - Crafts.BuildingCraft.Air(world, house)); // #218
     }
 
     /// <summary>Fator da higiene sobre os casos do ambiente: 1 + ganho × (sujeira − referência), entre o piso e o teto.</summary>

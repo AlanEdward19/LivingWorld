@@ -158,6 +158,9 @@ static func text_for(building: Dictionary, state: Dictionary, registry) -> Strin
 		var known := String(registry.entity_names.get("building:%d" % id, ""))
 		if known != "":
 			return known
+	var use: Dictionary = state.get("use", {})
+	if String(use.get("name", "")) != "": # #186
+		return String(use.name)
 	if String(state.get("location_type_name", "")) != "":
 		return String(state.location_type_name)
 	if registry != null and int(building.get("type", -1)) >= 0:

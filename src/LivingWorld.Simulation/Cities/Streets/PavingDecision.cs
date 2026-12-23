@@ -25,7 +25,7 @@ internal static class PavingDecision
             if (ground.Works.Any(w => w.City == city.Id.Value)) continue; // uma obra por cidade por vez
             var best = PavingTechnique.BestSurface(world, city.Id);
             if (best == GroundSurface.None) continue;
-            TryRepair(world, ctx, city);
+            TryRepair(world, ctx, city, best);
             if (ground.Works.Any(w => w.City == city.Id.Value)) continue;
             TryPave(world, ctx, city, best);
         }
@@ -35,7 +35,7 @@ internal static class PavingDecision
     private static LivingWorld.Domain.Cities.Spatial.CityBounds BoundsOf(WorldState world, City city) =>
         CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
 
-    private static void TryRepair(WorldState world, TickContext ctx, City city)
+    private static void TryRepair(WorldState world, TickContext ctx, City city, GroundSurface best)
     {
         var ground = world.Ground!;
         var rules = world.StreetRules;
@@ -50,6 +50,7 @@ internal static class PavingDecision
         if (cells.Count == 0) return;
         var surface = ground.PavingAt(cells[0]);
         cells.RemoveAll(c => ground.PavingAt(c) != surface);
+        if (rules.Crafts is not null && best > surface && Better(world, ctx, city, cells, surface, best)) return; // #218
         var material = MaterialFor(world, city, surface, cells.Count);
         if (material is null) return;
         long hours = 0;
@@ -63,6 +64,28 @@ internal static class PavingDecision
         int worn = cells.Sum(c => 1000 - ground.ConditionAt(c));
         var part = material.Value with { Units = (material.Value.Units * worn + cells.Count * 1000 - 1) / Math.Max(1, cells.Count * 1000) };
         Open(world, ctx, city, surface, cells, hours, repair: true, part);
+    }
+
+    /// <summary>#218: a rua gasta refeita com a técnica melhor que a cidade aprendeu, se as horas que ela poupa a quem passa pagam a obra.</summary>
+    private static bool Better(WorldState world, TickContext ctx, City city, List<int> cells, GroundSurface now, GroundSurface best)
+    {
+        var rules = world.StreetRules;
+        if (MaterialFor(world, city, best, cells.Count) is not { } material) return false;
+        var state = StreetRoutes.StateOf(world);
+        double gain = StreetRoutes.FactorOf(rules, now) - StreetRoutes.FactorOf(rules, best), saved = 0;
+        long hours = 0;
+        foreach (int c in cells)
+        {
+            long h = HoursFor(world, world.Ground!.CellOf(c), best, material.Source);
+            if (h < 0) return false;
+            hours += h;
+            saved += world.Ground.PassesAt(c) * 12.0 * state.Base * state.Terrain[c] * gain;
+        }
+        long dayWage = DayWage(world);
+        if (saved * rules.PaybackYears * dayWage / Math.Max(1, rules.CrewHoursPerDay) < CostOf(hours, dayWage, rules) + material.Units * material.Price) return false;
+        int before = world.Ground!.Works.Count;
+        Open(world, ctx, city, best, cells, hours, repair: false, material);
+        return world.Ground.Works.Count > before;
     }
 
     private static void TryPave(WorldState world, TickContext ctx, City city, GroundSurface best)

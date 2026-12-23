@@ -307,6 +307,9 @@ public sealed partial class BehaviorDecisionSystem
         }
         if (best is not null) return best;
         // #426: longe de casa, sem conhecido nem largo com gente, volta para casa se mora com alguém (a família está lá): antes conversava sozinho no posto
+        // #186: sem conhecido em casa, a mesa aberta de alguém (há gente lá, é para isso que ela existe)
+        if (LivingWorld.Simulation.Cities.Houses.OpenHouses.TableNear(world, npc, home.Location) is { } table && table != here
+            && (!byBelief || LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, table, nowMs) >= 1)) return table;
         CellCoord? homeward = here != home.Location && home.Members.Count > 1 && !home.IsHomeless ? home.Location : null;
         if (world.FindCity(npc.City) is not { } city || city.Location == here || KnowledgeMechanic.Shuns(world, npc, city.Location, world.CurrentDate.TotalHours) // #145
             || Math.Max(Math.Abs(city.Location.X - home.Location.X), Math.Abs(city.Location.Y - home.Location.Y)) > psyche.SeekCompanyMaxCells

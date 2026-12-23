@@ -76,7 +76,42 @@ public sealed record BuildingStateVisual(
     IReadOnlyList<StockLine> Stock,
     long PantryUnits,
     bool Closed,
-    bool Lit = false);
+    bool Lit = false)
+{
+    /// <summary>#186: o que o prédio faz para quem é de fora, lido do que rende nele; ausente quando ele só tem a função de sempre.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BuildingUseVisual? Use { get; init; }
+
+    /// <summary>#218: as partes feitas com técnica inventada; ausente na casa de sempre.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<BuildingPartVisual>? Fabric { get; init; }
+}
+
+/// <summary>#218: uma parte do prédio. <c>Look</c> é o que o cliente desenha (<c>wall</c>, <c>roof</c>, <c>window</c>, <c>hearth</c>,
+/// <c>drain</c>); <c>Level</c>, quão boa é a técnica; <c>Tech</c>, a tecnologia de que veio.</summary>
+public sealed record BuildingPartVisual(string Part, string Look, int Level, string Tech, long DoneTick);
+
+/// <summary>#186: o uso emergente do prédio. <c>Label</c> compõe-se do que rende, do maior para o menor (mesa, pouso, venda, ofício); não há
+/// lista de estabelecimentos. <c>Name</c> é o que o povo dá à casa aberta, na língua de quem atende. O cliente desenha pelo que há
+/// (<c>Seats</c>, <c>Beds</c>, <c>Trades</c>), nunca pelo nome.</summary>
+public sealed record BuildingUseVisual(string Label, string? Name, int Trades)
+{
+    public long? KeeperId { get; init; }
+    public int Seats { get; init; }
+    public int Beds { get; init; }
+    /// <summary>Domicílios que moram de aluguel aqui.</summary>
+    public IReadOnlyList<long> GuestHouseholdIds { get; init; } = [];
+    public long MealPrice { get; init; }
+    public long BedRent { get; init; }
+    /// <summary>Moeda que cada verbo rendeu no último ano (refeições, comida levada, camas).</summary>
+    public long MealIncome { get; init; }
+    public long GoodsIncome { get; init; }
+    public long BedIncome { get; init; }
+    public long SinceTick { get; init; }
+    /// <summary>A falta que levou a abrir (<c>companhia:N</c>, <c>cama:N</c>) e o evento da abertura.</summary>
+    public string? Why { get; init; }
+    public long? CauseEventId { get; init; }
+}
 
 /// <summary>Uma linha de estoque resumido: até 10 unidades exato, acima disso dois algarismos significativos.</summary>
 public sealed record StockLine(int ResourceId, long Quantity, string? ResourceName = null);

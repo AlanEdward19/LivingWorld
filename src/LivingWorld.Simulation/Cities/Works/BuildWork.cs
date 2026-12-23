@@ -1,8 +1,9 @@
 namespace LivingWorld.Simulation.Cities.Works;
 
 /// <summary>O que a obra levanta (AD-184): a casa de uma família ou a oficina de quem empreende. ADR-0073: ou o reparo de um prédio
-/// danificado, que segue de pé e em uso.</summary>
-public enum BuildKind : byte { House = 0, Workshop = 1, Repair = 2 }
+/// danificado, que segue de pé e em uso. #186: <see cref="Refit"/> é a reforma dentro de um prédio pronto, que segue em uso enquanto
+/// ela anda (3 e 4 são da obra de água, #194).</summary>
+public enum BuildKind : byte { House = 0, Workshop = 1, Repair = 2, Refit = 5 }
 
 /// <summary>AD-195: uma viagem de material de alguém da obra: vai à fonte (a despensa da casa, a banca de quem vende ou a mata), pega
 /// a carga nas mãos e volta ao lote. <see cref="Stage"/> 0 = indo à fonte, 1 = voltando com a carga.</summary>
@@ -112,4 +113,12 @@ public sealed class BuildWork
     public long Loan { get; set; }
     /// <summary>Texto da origem do capital para o evento de abertura (<c>origem|necessario|proprio|herdado</c>).</summary>
     public string? Origin { get; set; }
+
+    /// <summary>#186: o que a reforma prepara (<see cref="BuildKind.Refit"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Houses.HouseFit? Fit { get; set; }
+
+    /// <summary>#218: a técnica com que a casa nova está sendo feita.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<LivingWorld.Domain.Cities.Buildings.FabricPart>? Fabric { get; set; }
 }

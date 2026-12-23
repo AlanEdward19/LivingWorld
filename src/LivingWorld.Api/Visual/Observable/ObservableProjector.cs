@@ -278,10 +278,13 @@ public static class ObservableProjector
             workplaceOf.TryAdd(building.Id, null);
         }
 
+        Dictionary<BuildingId, int>? trades = null; // #186: ofícios abertos em cada prédio visível
         foreach (var workplace in world.Workplaces)
-            if (workplace.Building is { } at && workplaceOf.TryGetValue(at, out var current)
-                && (current is null || workplace.Id.Value < current.Id.Value))
-                workplaceOf[at] = workplace;
+            if (workplace.Building is { } at && workplaceOf.TryGetValue(at, out var current))
+            {
+                if (!workplace.Closed) (trades ??= [])[at] = trades.GetValueOrDefault(at) + 1;
+                if (current is null || workplace.Id.Value < current.Id.Value) workplaceOf[at] = workplace;
+            }
 
         var recipes = world.CityCatalog.BuildingRecipes;
         var result = new BuildingStateVisual[visible.Count];
@@ -334,6 +337,8 @@ public static class ObservableProjector
             string? typeName = ctx.Names.BuildingType(building.BuildingTypeId);
             string? locationName = workplace is null ? null : ctx.Names.LocationType(workplace.LocationType.Id);
             bool closed = workplace?.Closed ?? false;
+            var fabric = FabricOf(world, building, previous?.Fabric);
+            var use = UseOf(world, building, trades?.GetValueOrDefault(building.Id) ?? 0, previous?.Use);
             bool lit = night && (LivingWorld.Simulation.Objects.RoomLighting.LampOn(world, building) ?? LivingWorld.Simulation.Objects.RoomLighting.SomeoneAwakeIn(world, building));
             result[index] = previous is not null && ReferenceEquals(previous.HouseholdIds, households)
                 && ReferenceEquals(previous.ResidentIds, people) && ReferenceEquals(previous.WorkerIds, staff)
@@ -342,14 +347,61 @@ public static class ObservableProjector
                 && previous.WorkplaceId == workplace?.Id.Value && previous.LocationTypeId == workplace?.LocationType.Id
                 && previous.LocationTypeName == locationName && previous.OwnerId == workplace?.Owner?.Value
                 && previous.PantryUnits == pantry && previous.Closed == closed && previous.Lit == lit
+                && ReferenceEquals(previous.Use, use) && ReferenceEquals(previous.Fabric, fabric)
                 ? previous
                 : new BuildingStateVisual(
                     building.Id.Value, building.BuildingTypeId, typeName, function,
                     workplace?.Id.Value, workplace?.LocationType.Id, locationName, workplace?.Owner?.Value,
-                    households, people, staff, lines, pantry, closed, lit);
+                    households, people, staff, lines, pantry, closed, lit)
+                { Use = use, Fabric = fabric };
         }
 
         return result;
+    }
+
+    /// <summary>#218: as partes feitas com técnica; a lista anterior quando nada mudou.</summary>
+    private static IReadOnlyList<BuildingPartVisual>? FabricOf(WorldState world, Building building, IReadOnlyList<BuildingPartVisual>? previous)
+    {
+        if (building.Fabric is not { Parts.Count: > 0 } fabric) return null;
+        bool same = previous is not null && previous.Count == fabric.Parts.Count;
+        for (int i = 0; same && i < fabric.Parts.Count; i++)
+            same = previous![i].Part == fabric.Parts[i].Part && previous[i].DoneTick == fabric.Parts[i].DoneTick && previous[i].Level == fabric.Parts[i].Level;
+        if (same) return previous;
+        var list = new BuildingPartVisual[fabric.Parts.Count];
+        for (int i = 0; i < list.Length; i++)
+        {
+            var made = fabric.Parts[i];
+            string look = "";
+            foreach (var part in world.StreetRules.Crafts?.Parts ?? [])
+                if (part.Key == made.Part) look = part.Look;
+            list[i] = new BuildingPartVisual(made.Part, look, made.Level, made.Tech, made.DoneTick);
+        }
+        return list;
+    }
+
+    /// <summary>#186: o uso emergente do prédio (a casa aberta, vários ofícios, ofício numa casa); o anterior quando nada mudou.</summary>
+    private static BuildingUseVisual? UseOf(WorldState world, Building building, int trades, BuildingUseVisual? previous)
+    {
+        if (building.Open is null && trades == 0) return null;
+        string label = LivingWorld.Simulation.Cities.Houses.HouseNaming.Describe(world, building, trades);
+        if (label.Length == 0) return null;
+        var use = building.Open is not { } open ? new BuildingUseVisual(label, null, trades)
+            : new BuildingUseVisual(label, open.Name, trades)
+            {
+                KeeperId = open.Keeper,
+                Seats = open.Seats,
+                Beds = open.Beds,
+                GuestHouseholdIds = ValueList<long>.Of(open.Guests),
+                MealPrice = open.MealPrice,
+                BedRent = open.BedRent,
+                MealIncome = open.Year[(int)HouseAct.Meal],
+                GoodsIncome = open.Year[(int)HouseAct.Goods],
+                BedIncome = open.Year[(int)HouseAct.Bed],
+                SinceTick = open.SinceTick,
+                Why = open.Why,
+                CauseEventId = open.Cause > 0 ? open.Cause : null,
+            };
+        return use.Equals(previous) ? previous : use;
     }
 
     /// <summary>AD-189: escuro dentro de casa agora, com minutos (a mesma conta da luz que acende sozinha, #274): de um pouco antes do pôr até um pouco depois do

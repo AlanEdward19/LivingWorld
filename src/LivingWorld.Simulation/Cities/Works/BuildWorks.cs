@@ -99,6 +99,7 @@ public static class BuildWorks
     /// registrado uma vez por episódio, e a volta quando o tempo abre.</summary>
     private static void WeatherDay(WorldState world, TickContext ctx, BuildWork work)
     {
+        if (work.Fit is not null) return; // #186: debaixo de telhado
         var site = new CellCoord(work.X, work.Y);
         bool workable = LivingWorld.Simulation.Climate.WeatherNow.OutdoorWorkable(world, site);
         if (!workable && !work.WeatherLost && (work.Crew.Count > 0 || work.Helpers.Count > 0))
@@ -114,7 +115,13 @@ public static class BuildWorks
         }
     }
 
-    internal static string TypeOf(BuildWork work) => work.Kind switch { BuildKind.House => "casa", BuildKind.Repair => "reparo", _ => "oficina" };
+    internal static string TypeOf(BuildWork work) => work.Kind switch
+    {
+        BuildKind.House => "casa",
+        BuildKind.Repair => "reparo",
+        BuildKind.Refit => "reforma",
+        _ => "oficina",
+    };
 
     /// <summary>Ninguém responde pela obra. O reparo o idoso também encomenda: ele mora ali e paga.</summary>
     internal static bool OwnerGone(WorldState world, BuildWork work)
@@ -129,7 +136,7 @@ public static class BuildWorks
         return true;
     }
 
-    private static bool IsAdult(WorldState world, Npc npc) =>
+    internal static bool IsAdult(WorldState world, Npc npc) =>
         world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Adult;
 
     // ---------------------------------------------------------------- casa nova
@@ -150,7 +157,7 @@ public static class BuildWorks
                 tenants = DwellingCapacity.TenantsByBuilding(world);
                 host = [];
                 foreach (var h in world.Households)
-                    if (h.Dwelling is { } d && !h.IsEmpty && (!host.TryGetValue(d, out long first) || h.Id.Value < first)) host[d] = h.Id.Value;
+                    if (h.Dwelling is { } d && !h.IsEmpty && Houses.OpenHouses.GuestOf(world, h) is null && (!host.TryGetValue(d, out long first) || h.Id.Value < first)) host[d] = h.Id.Value;
                 building = [];
                 foreach (var w in world.Ground!.Builds) if (w.Kind == BuildKind.House) building.Add(w.Household);
             }
@@ -175,6 +182,7 @@ public static class BuildWorks
     internal static bool NeedsHouse(WorldState world, Household household, Dictionary<BuildingId, int> tenants, Dictionary<BuildingId, long> host)
     {
         if (household.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { } house) return true;
+        if (!IsCouple(world, household) && Houses.OpenHouses.GuestOf(world, household) is not null) return false; // #186: tem a cama que alugou
         if (host.GetValueOrDefault(dwelling, household.Id.Value) == household.Id.Value) return false;
         int count = tenants.GetValueOrDefault(dwelling);
         if (count > DwellingCapacity.Of(world, house)) return true;
@@ -209,7 +217,8 @@ public static class BuildWorks
             if (tenants.GetValueOrDefault(b.Id) > 0 || LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id)) continue;
             places ??= HomePlaces.Of(world, city.Id, members);
             quarter ??= QuarterYearly(world, city, bounds, members);
-            double cost = places.YearlyCost(world, b.Position.Value) + quarter.Value * Quarter.PlaceSqualor(world, b);
+            double cost = places.YearlyCost(world, b.Position.Value) + quarter.Value * Quarter.PlaceSqualor(world, b)
+                - Crafts.BuildingCraftWorks.Worth(world, b, members.Count); // #218: a casa bem feita vale a ida mais longa
             if (cost >= bestCost) continue;
             best = b;
             bestCost = cost;
@@ -291,8 +300,15 @@ public static class BuildWorks
         // AD-194: com o material no canteiro, ele chega carga por carga pelas horas da obra; sem a regra, vira horas na abertura
         var (materialHours, spent) = rules.MaterialOnSite ? (0L, 0L) : Material(world, ctx, city, household, site.Position, budget - fee);
         long hours = rules.HouseHours + (long)croftArea * rules.CroftHoursPerCell + materialHours;
-        Open(world, ctx, city, BuildKind.House, typeId, site.Position, site.Orientation, site.Croft, household.Id.Value,
+        var craft = Crafts.BuildingCraftWorks.ForNewHouse(world, city, site.Position, members.Count, budget - fee - spent); // #218
+        hours += craft.Hours;
+        var work = Open(world, ctx, city, BuildKind.House, typeId, site.Position, site.Orientation, site.Croft, household.Id.Value,
             household.Head.Value, hours, spent + fee, $"{household.Id.Value}|{hours}|{croftArea}|{spent + fee}", shape);
+        if (craft.Parts.Count > 0)
+        {
+            work.Fabric = craft.Parts;
+            if (work.MaterialNeeded > 0) work.MaterialNeeded += craft.Units;
+        }
         return true;
     }
 
@@ -304,7 +320,7 @@ public static class BuildWorks
         var tenants = DwellingCapacity.TenantsByBuilding(world);
         var host = new Dictionary<BuildingId, long>();
         foreach (var h in world.Households)
-            if (h.Dwelling is { } d && !h.IsEmpty && (!host.TryGetValue(d, out long first) || h.Id.Value < first)) host[d] = h.Id.Value;
+            if (h.Dwelling is { } d && !h.IsEmpty && Houses.OpenHouses.GuestOf(world, h) is null && (!host.TryGetValue(d, out long first) || h.Id.Value < first)) host[d] = h.Id.Value;
         if (!NeedsHouse(world, household, tenants, host)) return "nao-precisa";
         if (world.FindActiveCity(household.City) is not { } city) return "sem-cidade";
         var members = household.Members.Select(world.FindNpc).Where(n => n is { IsAlive: true }).Cast<Npc>().ToList();
@@ -444,12 +460,44 @@ public static class BuildWorks
     internal static BuildWork Register(WorldState world, TickContext ctx, BuildWork work, string payload)
     {
         WorkMaterial.Plan(world, work); // AD-194
+        Begin(world, ctx, work, payload);
+        return work;
+    }
+
+    /// <summary>#186: abre uma obra dentro de um prédio pronto: sem canteiro nem lote novo, e o prédio segue em uso.</summary>
+    internal static BuildWork OpenInside(WorldState world, TickContext ctx, City city, Building building, CellCoord at, long household, long owner,
+        long hours, long units, Houses.HouseFit fit, string payload, BuildKind kind = BuildKind.Refit)
+    {
+        long now = ctx.CurrentTick;
+        var work = new BuildWork
+        {
+            Id = world.Ground!.NextWorkId++,
+            City = city.Id.Value,
+            Kind = kind,
+            Building = building.Id.Value,
+            X = at.X,
+            Y = at.Y,
+            Household = household,
+            Owner = owner,
+            HoursTotal = Math.Max(1, hours),
+            HoursLeft = Math.Max(1, hours),
+            StartTick = now,
+            LastProgressTick = now,
+            Fit = fit,
+        };
+        WorkMaterial.Plan(world, work);
+        if (work.MaterialNeeded > 0) work.MaterialNeeded = units;
+        Begin(world, ctx, work, payload);
+        return work;
+    }
+
+    private static void Begin(WorldState world, TickContext ctx, BuildWork work, string payload)
+    {
         world.Ground!.Builds.Add(work);
         work.StartEventId = WorkEvents.Log(ctx, WorldEventKind.BuildWorkStarted, work.Id, work.City, TypeOf(work), work.X, work.Y, payload);
         if (world.StreetRules.HelpersBuild) RefreshHelpers(world, work);
         SiteWork.Touch(world);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
-        return work;
     }
 
     // ---------------------------------------------------------------- quem trabalha
@@ -617,17 +665,20 @@ public static class BuildWorks
         SiteWork.Touch(world);
         if (world.FindBuilding(new BuildingId(work.Building)) is not { } building) return;
         if (work.Kind == BuildKind.Repair) RepairWorks.Finish(world, building, work);
-        else building.Complete(now);
-        Streets.StreetGroundSystem.Occupied(world, now); // AD-192 (08d 182)
+        else if (work.Fit is null) building.Complete(now);
+        if (work.Fit is null) Streets.StreetGroundSystem.Occupied(world, now); // AD-192 (08d 182)
         if (work.Kind == BuildKind.House)
         {
             if (world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home)
                 world.MoveHousehold(home, building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
         }
         else if (work.Kind == BuildKind.Workshop) LivingWorld.Simulation.Economy.Venture.VentureFounding.OpenBuilt(world, ctx, work, building);
-        WorkEvents.Log(ctx, WorldEventKind.BuildWorkDone, work.Id, work.City, TypeOf(work), work.X, work.Y,
+        long done = WorkEvents.Log(ctx, WorldEventKind.BuildWorkDone, work.Id, work.City, TypeOf(work), work.X, work.Y,
             $"{building.Id.Value}|{work.HoursByCrew}|{work.HoursByHelpers}|{work.Paid}|{(now - work.StartTick) / world.Calendar.HoursPerDay}",
             cause: work.StartEventId);
+        if (work.Fit?.Part is not null) Crafts.BuildingCraftWorks.Finished(world, ctx, work, building, done); // #218
+        else if (work.Kind == BuildKind.Refit) Houses.OpenHouseWorks.Finished(world, ctx, work, building, done); // #186
+        else Crafts.BuildingCraftWorks.Built(world, ctx, work, building, done);
     }
 
     /// <summary>Obra abandonada (sem mão por meses, sem dono, cidade desfeita): o canteiro sai e o lote volta a ser livre; o que o
@@ -641,6 +692,11 @@ public static class BuildWorks
         WorkHaul.Release(world, work);
         SiteWork.Touch(world);
         if (world.FindBuilding(new BuildingId(work.Building)) is { UnderWork: not null } canteiro) world.RemoveBuilding(canteiro);
+        if (work.Kind == BuildKind.Refit && world.FindBuilding(new BuildingId(work.Building))?.Open is { } open)
+        {
+            open.Growing = false;
+            world.TouchBuildings();
+        }
         if (work.Escrow > 0) Refund(world, ctx, work);
         foreach (long id in work.Crew)
             ctx.LogEvent(WorldEventKind.SiteWorkLeft, $"{id}|{work.Id}|desfeita", sourceSystem: SiteWork.SourceSystem);

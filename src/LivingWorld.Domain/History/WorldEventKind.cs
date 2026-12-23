@@ -527,4 +527,21 @@ public enum WorldEventKind
 
     /// <summary>#317: o vendaval feriu quem estava na rua — payload: <c>npcId|ventoEmDécimosDeMetroPorSegundo|saúdePerdida</c>.</summary>
     GaleInjury,
+
+    /// <summary>#186: uma casa passou a atender gente de fora — payload: <c>prédioId|casaId|quemAtendeId|lugares|camas|falta|nome</c>
+    /// (falta: <c>companhia:N</c> e <c>cama:N</c>, a que levou a isso). Vem da obra que a preparou.</summary>
+    HouseOpened,
+
+    /// <summary>#186: a casa deixou de atender — payload: <c>prédioId|casaId|motivo (sem-gente, sem-dono)|atendidos|nome</c>.</summary>
+    HouseClosed,
+
+    /// <summary>#186: alguém alugou uma cama numa casa aberta — payload: <c>npcId|prédioId|casaNovaId|aluguel|motivo (aperto, sem-teto)</c>.</summary>
+    BedTaken,
+
+    /// <summary>#186: o hóspede deixou a cama — payload: <c>casaId|prédioId|motivo (saiu, atraso)</c>.</summary>
+    BedLeft,
+
+    /// <summary>#218: uma parte de um prédio passou a ser feita com a técnica da cidade — payload:
+    /// <c>prédioId|casaId|parte|nível|tecnologia|como (tentativa, reforma, casa-nova)</c>.</summary>
+    BuildingImproved,
 }

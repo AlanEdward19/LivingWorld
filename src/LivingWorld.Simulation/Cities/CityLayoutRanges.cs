@@ -20,6 +20,9 @@ internal static class CityLayoutRanges
         ["FarmerCroftCells"] = (0, 16),
         ["ArtisanCroftCells"] = (0, 16),
         ["HistoryRounds"] = (0, 12),
+        // #186: só se comparam com uma distância; nunca viram laço
+        ["ReachCells"] = (0, 10_000),
+        ["LodgeCells"] = (0, 10_000),
         // o custo de andar em cada chão: zero ou menos deixaria a busca de rota sem fim
         ["TrailPm"] = (1, 10_000),
         ["DirtPm"] = (1, 10_000),
@@ -36,7 +39,7 @@ internal static class CityLayoutRanges
         CityLayoutRules? layout;
         try
         {
-            layout = node.Deserialize<CityLayoutRules>();
+            layout = CityScenarioLoader.OverDefaultStreets(node).Deserialize<CityLayoutRules>();
         }
         catch (JsonException e)
         {

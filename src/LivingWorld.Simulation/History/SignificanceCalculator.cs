@@ -53,6 +53,11 @@ public static class SignificanceCalculator
             [WorldEventKind.PossessionConcluded] = 0.7,
             [WorldEventKind.PossessionConfronted] = 0.6,
             [WorldEventKind.HouseSold] = 0.6, // AD-197d
+            [WorldEventKind.HouseOpened] = 0.4, // #186
+            [WorldEventKind.HouseClosed] = 0.35,
+            [WorldEventKind.BedTaken] = 0.3,
+            [WorldEventKind.BedLeft] = 0.2,
+            [WorldEventKind.BuildingImproved] = 0.3, // #218
             [WorldEventKind.ChildAbandoned] = 0.8,
             [WorldEventKind.Death] = 0.90,
             [WorldEventKind.Starvation] = 0.75,

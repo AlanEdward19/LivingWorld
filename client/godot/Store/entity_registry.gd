@@ -142,6 +142,9 @@ func building_type_name(type_id: int) -> String:
 func building_name(id: int, server_name: String = "") -> String:
 	var state: Dictionary = store.building_states.get(id, {}) if store != null else {}
 	var building = store.buildings.get(id) if store != null else null
+	var use: Dictionary = state.get("use", {})
+	if String(use.get("name", "")) != "": # #186: o nome que o povo deu à casa aberta
+		return String(use.name)
 	if String(state.get("location_type_name", "")) != "":
 		return String(state.location_type_name)
 	var typed := String(state.get("type_name", ""))
@@ -347,7 +350,7 @@ func work_kind_text(kind: String) -> String:
 	if kind.begins_with("predio-"):
 		var name := building_type_name(kind.trim_prefix("predio-").to_int())
 		return name.to_lower() if name != "" else "prédio da cidade"
-	return {"casa": "casa", "oficina": "oficina", "calcamento": "calçamento", "desfeita": "obra desfeita",
+	return {"casa": "casa", "oficina": "oficina", "reforma": "reforma", "calcamento": "calçamento", "desfeita": "obra desfeita",
 		"sem-pagamento": "sem pagamento", "emprego": "voltou ao emprego"}.get(kind, kind.replace("-", " "))
 
 
