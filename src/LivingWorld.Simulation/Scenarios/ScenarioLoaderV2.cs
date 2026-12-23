@@ -156,6 +156,8 @@ public static class ScenarioLoaderV2
                 return Result<(WorldState, WorldClock)>.Fail("Players.Possession: não pode ser nulo; tire o campo para o padrão");
             if (players?.Possession.Knowledge?.Validate() is { IsSuccess: false } invalid) // #209
                 return Result<(WorldState, WorldClock)>.Fail(invalid.Error!);
+            if (players?.Possession.Mind?.Validate() is { IsSuccess: false } mute) // #207
+                return Result<(WorldState, WorldClock)>.Fail(mute.Error!);
             world.UsePlayers(players);
         }
 
@@ -311,6 +313,8 @@ public static class ScenarioLoaderV2
                 var workplace = world.Workplaces.Skip(member.Workplace!.Value).FirstOrDefault();
                 if (npc is null || workplace is null)
                     return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds: Workplace {member.Workplace} não existe em Workplaces[]");
+                if (definition.Economy.Workplaces[member.Workplace.Value].NoBuilding)
+                    return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds: Workplace {member.Workplace} não tem prédio (NoBuilding): ninguém trabalha nele");
                 if (workplace.Hire(npc.Id).IsSuccess) npc.Hire(workplace.Id);
             }
         }

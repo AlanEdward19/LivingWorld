@@ -103,12 +103,16 @@ func test_the_ground_height_is_the_drawn_mesh() -> void:
 	var app = await _app()
 	var terrain = app.world_view.terrain
 	var data: Dictionary = terrain._surface
-	var vertices: PackedVector3Array = Surface.mesh_of(data).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var arrays := Surface.mesh_of(data).surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var drawn: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] # o mapa e a saia além da borda (#540), onde o rio a alcança
+	check(drawn.size() > data.indices.size(), "a saia está na malha")
+	check(_floor(app.world_view, Vector3(-0.3, 0, 5.0)) < -0.15, "logo além da borda, o chão ainda é quase o leito")
 	var worst := 0.0
-	for k in range(0, data.indices.size(), 3):
-		var a: Vector3 = vertices[data.indices[k]]
-		var b: Vector3 = vertices[data.indices[k + 1]]
-		var c: Vector3 = vertices[data.indices[k + 2]]
+	for k in range(0, drawn.size(), 3):
+		var a: Vector3 = vertices[drawn[k]]
+		var b: Vector3 = vertices[drawn[k + 1]]
+		var c: Vector3 = vertices[drawn[k + 2]]
 		check((b - a).cross(c - a).y < 0.0, "a face olha para cima (%s)" % a)
 		for w in [Vector3(0.34, 0.33, 0.33), Vector3(0.8, 0.1, 0.1), Vector3(0.1, 0.8, 0.1), Vector3(0.1, 0.1, 0.8)]:
 			var p: Vector3 = a * w.x + b * w.y + c * w.z

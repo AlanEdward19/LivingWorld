@@ -6,12 +6,16 @@ const Grid := preload("res://Scenes/grid.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Surface := preload("res://Scenes/render/terrain_surface.gd")
+const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const TERRAIN_COLORS: Array[Color] = [
 	Color("6aa84f"), Color("c9b777"), Color("7a8a5a"), Color("8a8f98"), Color("4a7fa8"), Color("a67c52"),
 ]
+
+signal land_drawn(land: Dictionary, rect: Rect2) ## #540: chão novo na cena (o horizonte continua a borda dele)
+signal season_drawn(tint: Array) ## #540: a estação do chão mudou
 
 var store
 var terrain_root: Node3D
@@ -131,7 +135,8 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		made_scenery.trees_state = trees
 		made_scenery.clear_zones = zones
 		made_scenery.build(cells, rivers, rects)
-		return {"root": root, "ground": ground, "data": data, "material": made_material, "water": made_water, "scenery": made_scenery}
+		return {"root": root, "ground": ground, "data": data, "material": made_material, "water": made_water, "scenery": made_scenery,
+			"land": Backdrop.land_of(data.colors, data.nx, data.ny) if not data.is_empty() else {}} # #540: a borda do horizonte, fora do fio principal
 
 
 func _drop_root() -> void:
@@ -176,6 +181,8 @@ func _attach(made: Dictionary) -> void:
 		scenery.apply_trees(trees_state)
 	_season_key = "-"
 	_cut_signature = ""
+	if not _surface.is_empty():
+		land_drawn.emit(made.land, Rect2(Vector2(_surface.lo) * Grid.CELL, Vector2(_surface.nx - 1, _surface.ny - 1) * Grid.CELL))
 	apply_season(store.climate)
 	attached.emit()
 
@@ -217,12 +224,15 @@ func fit_shore(built: Callable) -> void:
 
 
 ## #589: a altura do chão de terreno desenhado no ponto (unidades do mundo), pelos mesmos triângulos da malha (`Surface.height_in`); NAN
-## fora das células com relevo (lá o chão é o plano 0).
+## fora das células com relevo (lá o chão é o plano 0). Além da borda do mapa, só onde o rio chega a ela.
 func height_at(point: Vector3) -> float:
 	var cell := Grid.to_cell(point)
-	if not relief.has(cell):
+	if relief.has(cell):
+		return Surface.height_in(_surface, cell, point.x / Grid.CELL - cell.x, point.z / Grid.CELL - cell.y)
+	if relief.is_empty() or Rect2i(_surface.lo, Vector2i(_surface.nx - 1, _surface.ny - 1)).has_point(cell):
 		return NAN
-	return Surface.height_in(_surface, cell, point.x / Grid.CELL - cell.x, point.z / Grid.CELL - cell.y)
+	var beyond := Surface.skirt_height(_surface, Vector2(point.x, point.z) / Grid.CELL - Vector2(_surface.lo)) # #611: a saia do #540
+	return beyond if beyond < 0.0 else NAN
 
 
 ## #243: as árvores cortadas, como o motor diz (`GET /world/trees`); o terreno refeito as reaplica.
@@ -262,6 +272,7 @@ func apply_season(climate: Dictionary) -> void:
 	tint = Surface.season_tint(climate)
 	ground_material.set_shader_parameter("tint_scale", tint[0])
 	ground_material.set_shader_parameter("tint_offset", tint[1])
+	season_drawn.emit(tint)
 	if water != null:
 		water.apply_climate(climate)
 	if scenery != null:

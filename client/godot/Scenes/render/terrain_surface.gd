@@ -336,15 +336,118 @@ static func mesh_of(data: Dictionary) -> ArrayMesh:
 		vertices[i] = Vector3((cell.x + 0.5) * Grid.CELL, heights[i], (cell.y + 0.5) * Grid.CELL)
 		normals[i] = Vector3(heights[at] + heights[at + nx] - heights[at + 1] - heights[at + nx + 1], 2.0 * Grid.CELL,
 			heights[at] + heights[at + 1] - heights[at + nx] - heights[at + nx + 1]).normalized()
+	var tints: PackedColorArray = data.colors.duplicate()
+	var indices: PackedInt32Array = data.indices.duplicate()
+	_skirt(data, vertices, normals, tints, indices)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = data.colors
-	arrays[Mesh.ARRAY_INDEX] = data.indices
+	arrays[Mesh.ARRAY_COLOR] = tints
+	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+
+## #540: o chão passa `SKIRT` unidades da borda do mapa, na mesma malha (nenhum desenho a mais): a sombra das árvores e casas da borda
+## cai nele em vez de ser cortada em linha reta. A cor vai da borda para a média dela, na mesma conta do horizonte
+## (`sky_backdrop.gd`, que continua daqui em diante). Só desenho: não há célula do motor ali, e o clique não pega.
+const SKIRT := 10.0
+const SKIRT_RINGS: Array[float] = [2.5, 5.0, 7.5, 10.0]
+const BLEND := 16.0 ## unidades além da borda em que a cor já é a média
+
+
+## Os cantos da borda do mapa (uma vez cada), sem passar pelos de dentro: 29 mil na metrópole, 680 na borda.
+static func edge_indices(nx: int, ny: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for y in ny:
+		for x in range(0, nx, 1 if y == 0 or y == ny - 1 else maxi(nx - 1, 1)):
+			out.append(y * nx + x)
+	return out
+
+
+## A cor média da borda seca do mapa.
+static func edge_average(colors: PackedColorArray, nx: int, ny: int) -> Color:
+	var sum := Vector3.ZERO
+	var dry := 0
+	for i in edge_indices(nx, ny):
+		if colors[i].a > 0.99:
+			sum += Vector3(colors[i].r, colors[i].g, colors[i].b)
+			dry += 1
+	return Color(sum.x / dry, sum.y / dry, sum.z / dry) if dry > 0 else Palette.earthy(Palette.GRASS)
+
+
+static func _skirt(data: Dictionary, vertices: PackedVector3Array, normals: PackedVector3Array, tints: PackedColorArray, indices: PackedInt32Array) -> void:
+	var nx: int = data.nx
+	var ny: int = data.ny
+	if nx < 2 or ny < 2:
+		return
+	var lo: Vector2i = data.lo
+	var average := edge_average(data.colors, nx, ny)
+	var rings := SKIRT_RINGS.size()
+	var wide := nx + rings * 2
+	var tall := ny + rings * 2
+	var index := PackedInt32Array()
+	index.resize(wide * tall)
+	for gy in tall:
+		for gx in wide:
+			var x := clampi(gx - rings, 0, nx - 1)
+			var y := clampi(gy - rings, 0, ny - 1)
+			var out := Vector2(_beyond(gx - rings, nx), _beyond(gy - rings, ny))
+			var edge := y * nx + x
+			if out == Vector2.ZERO:
+				index[gy * wide + gx] = edge
+				continue
+			index[gy * wide + gx] = vertices.size()
+			var far := smoothstep(0.0, BLEND, out.length())
+			vertices.append(Vector3((lo.x + x) * Grid.CELL + out.x, 0.0, (lo.y + y) * Grid.CELL + out.y))
+			normals.append(Vector3.UP)
+			tints.append(Color(data.colors[edge]).lerp(Color(average, 1.0), far))
+	for gy in tall - 1:
+		for gx in wide - 1:
+			if gx >= rings and gx < rings + nx - 1 and gy >= rings and gy < rings + ny - 1:
+				continue # o miolo já é o chão do mapa
+			var a := index[gy * wide + gx]
+			var b := index[gy * wide + gx + 1]
+			var c := index[(gy + 1) * wide + gx]
+			var d := index[(gy + 1) * wide + gx + 1]
+			indices.append_array(PackedInt32Array([a, b, c, b, d, c]))
+
+
+## #611: a altura do chão além da borda do mapa (`at` em células desde `lo`), pelos triângulos de `_skirt`: onde o rio chega à borda, a
+## saia sobe do leito ao plano no primeiro anel. 0 dali em diante.
+static func skirt_height(data: Dictionary, at: Vector2) -> float:
+	var x := _skirt_axis(at.x, data.nx)
+	var y := _skirt_axis(at.y, data.ny)
+	if x.z < 0.0 or x.z > 1.0 or y.z < 0.0 or y.z > 1.0:
+		return 0.0
+	var h := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	for corner in 4:
+		var column := int(x[corner & 1])
+		var line := int(y[corner >> 1])
+		if column >= 0 and line >= 0:
+			h[corner] = data.heights[line * int(data.nx) + column]
+	if x.z + y.z <= 1.0: # a diagonal vai de (1,0) a (0,1), como em `_skirt`
+		return h[0] + x.z * (h[1] - h[0]) + y.z * (h[2] - h[0])
+	return h[3] + (1.0 - x.z) * (h[2] - h[3]) + (1.0 - y.z) * (h[1] - h[3])
+
+
+## O canto de antes, o de depois (-1 = o primeiro anel, fora do mapa) e a fração entre eles.
+static func _skirt_axis(p: float, count: int) -> Vector3:
+	var ring := SKIRT_RINGS[0] / Grid.CELL
+	if p < 0.0:
+		return Vector3(-1.0, 0.0, 1.0 + p / ring)
+	if p >= count - 1:
+		return Vector3(count - 1, -1.0, (p - (count - 1)) / ring)
+	return Vector3(floorf(p), floorf(p) + 1.0, p - floorf(p))
+
+
+## Quantas unidades além da borda fica a coluna (ou linha) `at` da grade estendida (negativo = antes do começo).
+static func _beyond(at: int, count: int) -> float:
+	if at < 0:
+		return -SKIRT_RINGS[-at - 1]
+	return SKIRT_RINGS[at - count] if at >= count else 0.0
 
 
 static var _shader: Shader ## compilado uma vez por execução
