@@ -32,8 +32,8 @@ lados, nada se traduz: chega sem ofício, sem habilidades e sem carga, como semp
 
 - **Nada some calado.** A resposta da travessia diz o que ficou (`detail`: "Não existe aqui e ficou para trás: o ofício (lavoura);
   4 de Ferro."), e o fato da chegada o registra.
-- **O que a pessoa sabe e aqui não existe espera com ela** (`TravelerLink.Waiting`) e volta a valer onde existir: em casa ou num
-  terceiro mundo que conheça a palavra.
+- **O que a pessoa sabe e aqui não existe espera com ela** (`MultiverseState.Waiting`), visitante ou de volta em casa, e volta a
+  valer onde existir: em casa ou num terceiro mundo que conheça a palavra.
 - **Ir e voltar não ensina sozinho.** Do parecido, só conta como aprendido o que cresceu depois da chegada: quem emprestou 50 de
   forja à solda e praticou até 56 volta sabendo 50 de forja e 6 de solda.
 - De volta ao próprio corpo, o ofício é o que a pessoa tinha em casa.

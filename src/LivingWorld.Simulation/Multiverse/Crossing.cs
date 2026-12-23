@@ -40,7 +40,7 @@ public static class Crossing
         var powers = PowersOf(world, npc.Id);
         var capsule = new TravelerCapsule(crossing, link?.HomeSeed ?? world.Seed, link?.Home ?? npc.Id, world.Seed, npc.Id, world.PeriodId,
             world.CurrentDate.TotalMilliseconds, npc.Wallet.Amount, TravelerBody.Of(npc), MemoriesOf(world, npc.Id), BondsOf(world, npc.Id), PowerAbsence.Leaving(world, npc.Id),
-            link is null ? state.Lineage : link.HomeLineage, state.Lineage, link?.SplitAt, powers, state.Rules.Words, link?.Waiting);
+            link is null ? state.Lineage : link.HomeLineage, state.Lineage, link?.SplitAt, powers, state.Rules.Words, state.WaitingOf(npc.Id));
 
         var coin = npc.Wallet;
         if (coin.Amount > 0 && npc.TryDebitWallet(coin).IsSuccess) world.BurnCirculatingMoney(ctx, coin, "multiverse-departure");
@@ -94,7 +94,8 @@ public static class Crossing
         NpcId? counterpart = Counterpart(world, capsule);
         bool atHome = capsule.HomeSeed == world.Seed && capsule.SplitAt is null;
         if (atHome) state.CameBack(capsule.Home); // o corpo de casa foi retomado sem ele: a ausência acabou aqui, e ele é, daqui em diante, este corpo
-        state.Arrived(new TravelerLink(body.Id, capsule.CrossingId, capsule.HomeSeed, atHome ? body.Id : capsule.Home, world.CurrentDate.TotalMilliseconds, counterpart, capsule.HomeLineage, capsule.SplitAt, waiting));
+        state.Arrived(new TravelerLink(body.Id, capsule.CrossingId, capsule.HomeSeed, atHome ? body.Id : capsule.Home, world.CurrentDate.TotalMilliseconds, counterpart, capsule.HomeLineage, capsule.SplitAt));
+        state.Awaits(body.Id, waiting);
         Told(world, ctx, body, capsule, counterpart, lost);
         return body;
     }
@@ -118,7 +119,8 @@ public static class Crossing
         Remember(world, capsule, body, samePerson);
         Settled(world, ctx, body, capsule, own, lost);
         state.CameBack(own.Id);
-        if (state.LinkOf(own.Id) is { } link) state.Arrived(link with { CrossingId = capsule.CrossingId, ArrivedAtMs = world.CurrentDate.TotalMilliseconds, Waiting = waiting });
+        if (state.LinkOf(own.Id) is { } link) state.Arrived(link with { CrossingId = capsule.CrossingId, ArrivedAtMs = world.CurrentDate.TotalMilliseconds });
+        state.Awaits(own.Id, waiting);
         Told(world, ctx, body, capsule, state.LinkOf(own.Id)?.Counterpart, lost);
         LateReturn.Apply(world, ctx, body, LateReturn.ByPlayer);
         body.Reappear();

@@ -103,7 +103,7 @@ public partial class TravelerTests
         using var station = World("estacao", Station, 77);
         var npc = Smith(home, 1, 1);
         var (body, _, _) = Cross(home, npc, station);
-        Assert.Equal(new KeptSkill("forja", 50), Assert.Single(station.World.Multiverse!.LinkOf(body.Id)!.Waiting!.Kept));
+        Assert.Equal(new KeptSkill("forja", 50), Assert.Single(station.World.Multiverse!.WaitingOf(body.Id)!.Kept));
         body.GainSkill(new SkillType(8), 6, 100);
         var (back, lost, _) = Cross(station, body, home);
         Assert.Equal(npc.Id, back.Id);
@@ -121,7 +121,35 @@ public partial class TravelerTests
         var (body, _, _) = Cross(home, Smith(home, 1, 1), station);
         var (there, _, _) = Cross(station, body, third);
         Assert.Equal(50.0, there.Skills.Get(new SkillType(5)));
-        Assert.Equal([new KeptSkill("lavoura", 20)], third.World.Multiverse!.LinkOf(there.Id)!.Waiting!.Kept);
+        Assert.Equal([new KeptSkill("lavoura", 20)], third.World.Multiverse!.WaitingOf(there.Id)!.Kept);
+    }
+
+    /// <summary>Quem volta ao próprio corpo continua sabendo o que a vila não usa, e o que lá era emprestado continua emprestado.</summary>
+    [Fact]
+    public void Knowledge_learned_abroad_waits_at_home_too_and_reaches_a_third_world()
+    {
+        using var home = World("vila", Village with { Skills = [new(Farm, "lavoura"), new(Forge, "forja", "Forja", ["solda"])] }, 690);
+        using var station = World("estacao", new CatalogWords { Skills = [new(8, "solda")] }, 77);
+        using var third = World("outra", new CatalogWords { Skills = [new(5, "forja"), new(6, "solda")] }, 78);
+        var (abroad, _, _) = Cross(home, Smith(home, 1, 1), station);
+        abroad.GainSkill(new SkillType(8), 80, 100);
+        var (back, _, _) = Cross(station, abroad, home);
+        Assert.Null(home.World.Multiverse!.LinkOf(back.Id)); // é daqui: não há vínculo que guarde
+        Assert.Equal(80.0, back.Skills.Get(new SkillType(Forge))); // a solda empresta à forja
+        Assert.Equal([new KeptSkill("solda", 80)], home.World.Multiverse!.WaitingOf(back.Id)!.Kept);
+        home.Live(1);
+        var saved = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(home.World));
+        Assert.Equal([new KeptSkill("solda", 80)], saved.Multiverse!.WaitingOf(back.Id)!.Kept);
+
+        home.Service.Jump(home.World.CurrentDate.TotalMilliseconds, true, null, "admin");
+        Assert.Equal([new KeptSkill("solda", 80)], home.World.Multiverse!.WaitingOf(back.Id)!.Kept); // a linha que nasce daqui sabe o mesmo
+
+        var copy = home.World.FindNpc(back.Id)!;
+        double practiced = copy.Skills.Get(new SkillType(Forge)) - 80;
+        var (there, _, _) = Cross(home, copy, third);
+
+        Assert.Equal(80.0, there.Skills.Get(new SkillType(6)));
+        Assert.Equal(50.0 + Math.Max(0, practiced), there.Skills.Get(new SkillType(5)), 6);
     }
 
     /// <summary>Sem a correspondência nos dois lados, tudo é como antes: nem o fato da chegada muda. Mas quem viajou fica sabendo.</summary>
@@ -134,7 +162,7 @@ public partial class TravelerTests
         using var station = World("estacao", homeHasThem ? null : Station, 77);
         var (body, lost, told) = Cross(home, Smith(home, 1, 4), station);
         Assert.Equal((ProfessionType.None, 0L, true), (body.Profession, body.CarriedQuantity, body.Skills.Values.Count == 0));
-        Assert.Null(station.World.Multiverse!.LinkOf(body.Id)!.Waiting);
+        Assert.Null(station.World.Multiverse!.WaitingOf(body.Id));
         Assert.Equal(4, told.Split('|').Length);
         Assert.Equal("Não existe aqui e ficou para trás: o ofício; 2 habilidades; a carga (4).", LeftBehind.Tell(lost));
     }
