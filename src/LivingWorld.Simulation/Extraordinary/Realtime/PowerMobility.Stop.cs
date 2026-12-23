@@ -3,6 +3,7 @@ using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Players;
@@ -59,6 +60,29 @@ public static partial class PowerMobility
         var carrier = world.CarrierOf(npc.Id)!;
         PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { Air = null } });
         Place(world, ctx, npc, open ? here : NearestOpen(world, here), open ? ((long)Math.Round(x * FinePose.PerCell), (long)Math.Round(y * FinePose.PerCell)) : null);
+    }
+
+    /// <summary>#984: quem vai sair deste universo desce antes, até a rua: do telhado, da parede, do ar ou do meio de uma viagem voando.</summary>
+    internal static void StepDown(WorldState world, TickContext ctx, Npc npc)
+    {
+        StopFlight(world, ctx, npc);
+        Land(world, ctx, npc);
+    }
+
+    /// <summary>#984: o corpo que ficou aqui (<paramref name="left"/>) estava na rua? O que cobre a célula dele pode ter sido erguido depois que ele saiu.
+    /// Num mundo salvo antes de <see cref="StepDown"/> ele ainda está por cima da casa.</summary>
+    internal static bool LeftOutdoors(WorldState world, Npc left)
+    {
+        if (world.CarrierOf(left.Id)?.Runtime?.Air is not null || BuildingGroundIndex.Covering(world, left.CurrentLocation) is not { Position: { } at } building) return true;
+        if (left.AwaySinceMs is { } since && building.CompletedAtTick > WorldMillis.ToHourFloor(since)) return true;
+        // a célula é do que o morador acrescentou à casa, e ele não estava dentro dela
+        return left.Interior is null && !BuildingLayoutCache.BaseOf(building).CoversGround(new CellCoord(left.CurrentLocation.X - at.X, left.CurrentLocation.Y - at.Y));
+    }
+
+    /// <summary>#984: de volta à rua que deixou; se algo se ergueu ali, à célula aberta mais perto.</summary>
+    internal static void ToTheStreet(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (!OpenGround(world, npc.CurrentLocation)) Place(world, ctx, npc, NearestOpen(world, npc.CurrentLocation), null);
     }
 
     /// <summary>Está no ar, por salto, teia ou voo, ou no trecho alto de uma viagem voando.</summary>
