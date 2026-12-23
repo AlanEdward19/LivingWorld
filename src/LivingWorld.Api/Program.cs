@@ -322,6 +322,7 @@ app.MapDecisionSandboxEndpoints(worldHost);
 app.MapBrainEndpoints(worldHost); // AD-160b: ler o cérebro
 app.MapObservationScopeEndpoints(worldHost);
 app.MapAdminEndpoints(worldHost, simulationHost);
+app.MapAdminDiseaseEndpoints(); // #166: soltar doença e o "e se" em cópia
 simulationHost.OnPauseExpired = pause =>
 {
     using var scope = app.Services.CreateScope();

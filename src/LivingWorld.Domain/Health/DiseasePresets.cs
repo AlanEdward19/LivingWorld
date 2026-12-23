@@ -105,5 +105,14 @@ public static class DiseasePresets
         CareWorkShare = 0.5,
         CaregiverExposureMultiplier = 2.0,
         UncaredLethalityMultiplier = 1.3,
+        Evolution = DiseaseEvolutionRules.Default, // #166: doença nova surge por mutação e por salto de bicho
+    };
+
+    /// <summary>#166: a convivência da vila sem nenhum perfil, para o mundo sem doença no cenário em que alguém solta uma.</summary>
+    public static DiseaseRules OnlyIntroduced { get; } = PreIndustrial with
+    {
+        Diseases = [],
+        BaselineShareByAge = null,
+        Evolution = null,
     };
 }

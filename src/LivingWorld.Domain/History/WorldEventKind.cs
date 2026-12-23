@@ -418,4 +418,21 @@ public enum WorldEventKind
     /// <summary>#63 (AD-366): alguém que dava falta de quem voltou soube que ele está vivo — viu com os próprios olhos ou ouviu de quem
     /// sabia (crença, não verdade) — payload: <c>quemSoubeId|quemVoltouId|como (viu, ouviu)|deQuemOuviuId (-1 se viu)|diasSumido</c>.</summary>
     LearnedAlive,
+
+    /// <summary>#166: o povo reconheceu uma doença que não existia (terceiro caso) — payload:
+    /// <c>doencaId|nome|origem|maeId (vazio = nenhuma)|especie (vazio = nenhuma)|cidadeId</c> (origem: Mutation, Animal).</summary>
+    DiseaseEmerged,
+
+    /// <summary>#166: a doença nova circula há anos: é da terra — payload: <c>doencaId|nome|casos|mortes</c>.</summary>
+    DiseaseBecameEndemic,
+
+    /// <summary>#166: uma doença que o mundo criou deixou de existir — payload: <c>doencaId|nome|casos|mortes|diasQueDurou</c>.</summary>
+    DiseaseExtinct,
+
+    /// <summary>#166: alguém de fora do mundo (console, cenário) soltou uma doença nele — payload:
+    /// <c>doencaId|nome|cidadeId|npcId,npcId…</c>.</summary>
+    DiseaseIntroduced,
+
+    /// <summary>#166: por medo da doença, uma casa com doente se fechou — payload: <c>casaId|quemDecidiuId|doenteId|doencaId</c>.</summary>
+    HouseholdQuarantined,
 }

@@ -25,7 +25,7 @@ public static class SickBehavior
     /// comprar comida ou chorar (o bebê pede de comer) vira ficar deitado; quem cuida de um doente deixa o trabalho em parte dos dias e fica por perto.</summary>
     public static ActionType Constrain(WorldState world, Npc npc, ActionType action, long now)
     {
-        if (world.Infections.Count == 0 || !world.DiseaseRules.Enabled) return action;
+        if (world.Infections.Count == 0 || !world.DiseaseRulesNow.Enabled) return action;
         if (IsBedridden(world, npc.Id))
         {
             if (action is ActionType.Eat or ActionType.Sleep or ActionType.Buy or ActionType.Cry) return action;
@@ -37,6 +37,8 @@ public static class SickBehavior
         }
         if (action == ActionType.Work && world.IsCaregiver(npc.Id) && IsCareDay(world, npc.Id, now))
             return ActionType.Idle;
+        // #166: a casa fechada por medo da doença não vai ao trabalho nem à conversa; buscar comida e água continua
+        if (action is ActionType.Work or ActionType.Socialize && world.IsHouseClosed(npc.Household)) return ActionType.Idle;
         return action;
     }
 
@@ -57,7 +59,7 @@ public static class SickBehavior
         z = unchecked((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL);
         z = unchecked((z ^ (z >> 27)) * 0x94D049BB133111EBUL);
         z ^= z >> 31;
-        return (z >> 11) * (1.0 / (1UL << 53)) < world.DiseaseRules.CareWorkShare;
+        return (z >> 11) * (1.0 / (1UL << 53)) < world.DiseaseRulesNow.CareWorkShare;
     }
 
     /// <summary>Quem da casa cuida do doente: a mãe, se mora junto; senão o cônjuge; senão a primeira mulher da casa com idade para
@@ -102,7 +104,7 @@ public static class SickBehavior
             }
 
             if (infection.Bedridden && infection.Caregiver is { } who && world.FindNpc(who) is { IsAlive: true, Employer: not null })
-                care += world.DiseaseRules.CareWorkShare;
+                care += world.DiseaseRulesNow.CareWorkShare;
         }
 
         return (lost, care, workers);

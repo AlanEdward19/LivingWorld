@@ -1,0 +1,277 @@
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Health;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Health;
+
+/// <summary>Doença que muda (#166): a filha que surge num caso novo, a que salta do bicho, o que cada linhagem deixa no meio, quem a
+/// reconhece, a que fica e a que some. Chamado só pelo <see cref="OutbreakSystem"/>, e só com <see cref="DiseaseRules.Evolution"/>
+/// (ou com uma doença solta à mão). Custo por caso e por linhagem viva, nunca por NPC.</summary>
+internal static class DiseaseEvolution
+{
+    /// <summary>Chave de sorteio por base (pessoa, dia) e doença: igual à de sempre para ids do cenário (&lt; 64); acima disso, sem
+    /// cair na chave da pessoa vizinha.</summary>
+    public static long Key(long basis, int disease) =>
+        unchecked(basis * 64 + disease + (disease >> 6) * 0x1E37_79B9_7F4A_7C15L);
+
+    /// <summary>A linhagem do caso novo: quase sempre a de quem passou; às vezes uma filha que acabou de mudar.</summary>
+    public static DiseaseProfile MaybeMutate(WorldState world, DiseaseRules rules, DiseaseProfile parent, CityId city, long now, WorldRng rng)
+    {
+        if (rules.Evolution is not { } evolution || rng.NextDouble() >= evolution.MutationPerCase) return parent;
+        if (world.Diseases is { } book && book.Living.Count >= evolution.MaxLivingStrains) return parent;
+        int id = world.NextDiseaseId;
+        var (root, antigen) = world.DiseaseFamily(parent.Id);
+        double step = rng.NextDouble() * evolution.AntigenicStep * (rng.NextDouble() < 0.5 ? -1 : 1);
+        var profile = DiseaseForge.Mutate(parent, id, evolution, rng);
+        world.AddStrain(new DiseaseStrain(id, profile, DiseaseOrigin.Mutation, parent.Id, root, now, city)
+        { Antigen = Math.Round(antigen + step, 7), LastCaseTick = now });
+        return profile;
+    }
+
+    /// <summary>De qual linhagem da família é o caso que vem do meio ou de fora: a do cenário pesa 1, cada filha, o que deixou.
+    /// Sem filha viva não sorteia nada.</summary>
+    public static DiseaseProfile PickFromFamily(WorldState world, DiseaseProfile root, WorldRng rng)
+    {
+        if (world.Diseases is not { } book) return root;
+        double total = 1;
+        foreach (var strain in book.Living)
+            if (strain.RootId == root.Id && strain.Id != root.Id) total += strain.Reservoir;
+        if (total <= 1) return root;
+        double at = rng.NextDouble() * total - 1;
+        if (at < 0) return root;
+        foreach (var strain in book.Living)
+        {
+            if (strain.RootId != root.Id || strain.Id == root.Id) continue;
+            at -= strain.Reservoir;
+            if (at < 0) return strain.Profile;
+        }
+
+        return root;
+    }
+
+    /// <summary>A imunidade a uma parente protege em parte; e ninguém tem duas da mesma família ao mesmo tempo.</summary>
+    public static bool ProtectedByFamily(WorldState world, DiseaseProfile profile, Npc npc, long now)
+    {
+        if (world.Diseases is null) return false;
+        var (root, antigen) = world.DiseaseFamily(profile.Id);
+        var infections = world.Infections;
+        for (int i = world.FirstInfectionIndex(npc.Id); i >= 0 && i < infections.Count && infections[i].Npc == npc.Id; i++)
+            if (world.DiseaseFamily(infections[i].Disease).Root == root) return true;
+
+        double protection = 0;
+        var immunities = world.Immunities;
+        for (int i = world.FirstImmunityIndex(npc.Id); i >= 0 && i < immunities.Count && immunities[i].Npc == npc.Id; i++)
+        {
+            if (immunities[i].Disease == profile.Id || immunities[i].UntilTick <= now) continue;
+            var (family, other) = world.DiseaseFamily(immunities[i].Disease);
+            if (family == root) protection = Math.Max(protection, DiseaseForge.CrossProtection(antigen, other));
+        }
+
+        // quem já existia no começo do mundo teve a doença-mãe na infância
+        if (root != profile.Id && world.DiseaseRules.Find(root) is { FounderImmunityByAge: not null } mother
+            && OutbreakSystem.HadAsFounder(world, mother, npc, now))
+            protection = Math.Max(protection, DiseaseForge.CrossProtection(antigen, 0));
+        return protection > 0 && world.Rng.DrawFor("disease-cross", Key(npc.Id.Value, profile.Id)) < protection;
+    }
+
+    /// <summary>Medo da doença na cidade: o do perfil do cenário ou, na que nasceu no mundo, a parte dos doentes que o povo viu morrer.</summary>
+    public static double Fear(WorldState world, DiseaseProfile profile)
+    {
+        if (world.FindStrain(profile.Id) is not { } strain) return profile.Avoidance;
+        if (!strain.Recognized || strain.Cases == 0) return profile.Avoidance;
+        var evolution = world.DiseaseRules.Evolution ?? DiseaseEvolutionRules.Default;
+        return Math.Max(profile.Avoidance, Math.Min(evolution.MaxFear, evolution.FearPerFatality * strain.Deaths / strain.Cases));
+    }
+
+    /// <summary>O maior medo de doença na cidade agora (surto conhecido: dois doentes com sintoma). 0 sem regra de evolução.</summary>
+    public static double CityFear(WorldState world, CityId city)
+    {
+        if (world.DiseaseRules.Evolution is null || world.Infections.Count == 0) return 0;
+        double fear = 0;
+        SortedDictionary<int, int>? sick = null;
+        foreach (var infection in world.Infections)
+            if (infection.Symptomatic && world.FindNpc(infection.Npc)?.City == city)
+            {
+                sick ??= [];
+                int cases = sick[infection.Disease] = sick.GetValueOrDefault(infection.Disease) + 1;
+                if (cases == 2 && world.FindDisease(infection.Disease) is { } profile) fear = Math.Max(fear, Fear(world, profile));
+            }
+        return fear;
+    }
+
+    /// <summary>Um caso novo de uma linhagem do mundo: conta, abre onda se ela andava sumida e, no terceiro, o povo a reconhece.</summary>
+    public static void CountCase(WorldState world, TickContext ctx, Infection infection, long now)
+    {
+        if (world.FindStrain(infection.Disease) is not { } strain) return;
+        var evolution = world.DiseaseRules.Evolution ?? DiseaseEvolutionRules.Default;
+        bool wave = strain.Cases > 0 && now - strain.LastCaseTick >= (long)evolution.WaveGapDays * world.Calendar.HoursPerDay;
+        strain = strain with { Cases = strain.Cases + 1, LastCaseTick = now, Waves = strain.Waves + (wave ? 1 : 0) };
+        if (!strain.Recognized && strain.Cases >= evolution.RecognizedAtCases)
+        {
+            strain = strain with { Recognized = true, Profile = strain.Profile with { Name = DiseaseNaming.For(world, strain, evolution) } };
+            ctx.LogEvent(WorldEventKind.DiseaseEmerged, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"{strain.Id}|{strain.Profile.Name}|{strain.Origin}|{strain.ParentId}|{strain.Species}|{strain.BornCity.Value}"),
+                sourceSystem: OutbreakSystem.SystemName);
+        }
+
+        world.ReplaceStrain(strain);
+    }
+
+    public static void CountDeath(WorldState world, int disease)
+    {
+        if (world.FindStrain(disease) is { } strain) world.ReplaceStrain(strain with { Deaths = strain.Deaths + 1 });
+    }
+
+    /// <summary>Salto do bicho: um sorteio por dia pela quantidade de fauna; só no caso raro procura um animal e quem vive perto dele.</summary>
+    public static void Spillover(WorldState world, TickContext ctx, DiseaseRules rules, long now, long day)
+    {
+        if (rules.Evolution is not { SpilloverPerAnimalYear: > 0 } evolution || world.Fauna.Count == 0) return;
+        double daysPerYear = world.Calendar.DaysPerMonth * (double)world.Calendar.MonthsPerYear;
+        double chance = world.Fauna.Count * evolution.SpilloverPerAnimalYear / daysPerYear;
+        if (ctx.DrawFor("disease-spillover", day) >= chance) return;
+
+        var rng = ctx.StreamFor("disease-spillover-case", day);
+        var animal = world.Fauna[Math.Min(world.Fauna.Count - 1, (int)(rng.NextDouble() * world.Fauna.Count))];
+        if (!animal.IsAlive) return;
+        var near = new List<Npc>();
+        foreach (var npc in world.AliveNpcIndex.Alive)
+            if (Within(npc.CurrentLocation, animal.Position, evolution.SpilloverRadiusCells)) near.Add(npc);
+        if (near.Count == 0) return;
+        var person = near[Math.Min(near.Count - 1, (int)(rng.NextDouble() * near.Count))];
+
+        var strain = CarriedBy(world, animal, rng);
+        if (strain is null)
+        {
+            if (world.Diseases is { } book && book.Living.Count >= evolution.MaxLivingStrains) return;
+            int id = world.NextDiseaseId;
+            strain = new DiseaseStrain(id, DiseaseForge.FromAnimal(id, evolution.Spillover, rng), DiseaseOrigin.Animal, null, id, now, person.City)
+            { Species = animal.Species, LastCaseTick = now, Reservoir = 1 };
+            world.AddStrain(strain);
+        }
+
+        if (animal.VectorDisease is null) world.ReplaceAnimal(animal with { VectorDisease = Label(strain.Id) });
+        if (!OutbreakSystem.IsSusceptible(world, strain.Profile, person.Id, now)) return;
+        var infection = OutbreakSystem.NewInfection(world, rules, strain.Profile, person.Id, now, rng, now, person.City);
+        world.AddInfection(infection);
+        CountCase(world, ctx, infection, now);
+        ctx.LogEvent(WorldEventKind.OutbreakStarted, $"{strain.Id}|{person.Id.Value}|{person.City.Value}", sourceSystem: OutbreakSystem.SystemName);
+    }
+
+    /// <summary>A doença que este animal já leva, ou a que circula na espécie na proporção do que resta dela; nulo = uma nova.</summary>
+    private static DiseaseStrain? CarriedBy(WorldState world, LivingWorld.Domain.Fauna.Animal animal, WorldRng rng)
+    {
+        if (world.Diseases is not { } book) return null;
+        double total = 1;
+        foreach (var strain in book.Living)
+        {
+            if (strain.Origin != DiseaseOrigin.Animal || strain.Species != animal.Species) continue;
+            if (animal.VectorDisease == Label(strain.Id)) return strain;
+            total += strain.Reservoir;
+        }
+
+        if (total <= 1) return null;
+        double at = rng.NextDouble() * total - 1;
+        if (at < 0) return null;
+        foreach (var strain in book.Living)
+        {
+            if (strain.Origin != DiseaseOrigin.Animal || strain.Species != animal.Species) continue;
+            at -= strain.Reservoir;
+            if (at < 0) return strain;
+        }
+
+        return null;
+    }
+
+    private static string Label(int disease) => $"disease-{disease.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+
+    internal static bool Within(CellCoord a, CellCoord b, int radius) =>
+        Math.Abs(a.X - b.X) <= radius && Math.Abs(a.Y - b.Y) <= radius;
+
+    /// <summary>O dia das linhagens: o que os contagiosos deixaram entra no meio, o que havia se desfaz, e cada uma fica (endêmica)
+    /// ou some. <paramref name="infectious"/> traz (linhagem, doentes contagiosos do dia).</summary>
+    public static void EndOfDay(WorldState world, TickContext ctx, List<(int Disease, int Sick)> infectious, long now)
+    {
+        if (world.Diseases is not { Living.Count: > 0 } book) return;
+        var evolution = world.DiseaseRules.Evolution ?? DiseaseEvolutionRules.Default;
+        long hoursPerDay = world.Calendar.HoursPerDay;
+        int people = Math.Max(1, world.AliveNpcIndex.Alive.Count);
+        var living = new List<DiseaseStrain>(book.Living.Count);
+        List<ExtinctDisease>? extinct = null;
+        foreach (var before in book.Living)
+        {
+            var strain = before;
+            var root = strain.RootId == strain.Id ? null : world.FindDisease(strain.RootId);
+            if (root is not null && !HasOwnSource(root)) root = null; // família sem lugar no meio nem fora: só de gente para gente
+            int sick = 0;
+            foreach (var (disease, count) in infectious)
+                if (disease == strain.Id) sick = count;
+            // o do meio (água, casa) se desfaz em meses; a que corre fora da vila ou no bicho dura anos
+            double halfLife = root?.EnvironmentalIncidenceByAge is not null ? evolution.ReservoirHalfLifeDays : evolution.AbroadHalfLifeDays;
+            double shed = sick * evolution.ReservoirPerInfectiousDay / people * Vigour(strain, root);
+            double level = Math.Min(evolution.ReservoirMax, strain.Reservoir * DeterministicMath.Exp(-DeterministicMath.Log(2) / halfLife) + shed);
+            bool hasPlace = root is not null || strain.Origin == DiseaseOrigin.Animal;
+            bool active = HasOwnSource(strain.Profile) || (hasPlace && level >= evolution.ExtinctBelow) || HasCase(world, strain.Id);
+            if (!active)
+            {
+                extinct ??= [.. book.Extinct];
+                extinct.Add(new ExtinctDisease(strain.Id, strain.Profile.Name, strain.Origin, strain.ParentId, strain.RootId, strain.Antigen,
+                    strain.BornTick, now, strain.Cases, strain.Deaths, strain.Waves, strain.Recognized, strain.Endemic));
+                if (strain.Recognized)
+                    ctx.LogEvent(WorldEventKind.DiseaseExtinct,
+                        $"{strain.Id}|{strain.Profile.Name}|{strain.Cases}|{strain.Deaths}|{(now - strain.BornTick) / hoursPerDay}", sourceSystem: OutbreakSystem.SystemName);
+                continue;
+            }
+
+            strain = strain with { Reservoir = Math.Round(level, 9) };
+            if (!strain.Endemic && strain.Recognized && strain.LastCaseTick - strain.BornTick >= evolution.EndemicAfterDays * hoursPerDay)
+            {
+                strain = strain with { Endemic = true };
+                ctx.LogEvent(WorldEventKind.DiseaseBecameEndemic, $"{strain.Id}|{strain.Profile.Name}|{strain.Cases}|{strain.Deaths}", sourceSystem: OutbreakSystem.SystemName);
+            }
+
+            living.Add(strain);
+        }
+
+        world.RestoreDiseases(book with { Living = living, Extinct = extinct ?? book.Extinct });
+    }
+
+    /// <summary>Quanto ela se espalha em relação à doença-mãe do cenário: quem contagia mais deixa mais no meio.</summary>
+    private static double Vigour(DiseaseStrain strain, DiseaseProfile? root) =>
+        root is { ContagionPerContactDay: > 0 } ? strain.Profile.ContagionPerContactDay / root.ContagionPerContactDay : 1;
+
+    internal static bool HasOwnSource(DiseaseProfile profile) => profile.EnvironmentalIncidenceByAge is not null || profile.ImportAnnualChance > 0;
+
+    private static bool HasCase(WorldState world, int disease)
+    {
+        foreach (var infection in world.Infections)
+            if (infection.Disease == disease) return true;
+        return false;
+    }
+
+    /// <summary>Quarentena decidida por quem tem medo: o chefe da casa (ou o adulto mais velho de pé) fecha a porta quando há doente
+    /// de cama de uma doença temida e conhecida na cidade. Chance = medo × (0,5 + aversão a risco).</summary>
+    public static NpcId? DecidesQuarantine(WorldState world, TickContext ctx, DiseaseRules rules, DiseaseProfile profile, Infection infection, Npc sick, long now)
+    {
+        if (rules.Evolution is not { } evolution || sick.Household is not { } homeId || world.FindHousehold(homeId) is not { } home) return null;
+        if (home.Members.Count < 2 || world.IsHouseClosed(homeId)) return null;
+        double fear = Fear(world, profile);
+        if (fear < evolution.QuarantineFear || !OutbreakSystem.KnownInCity(world, infection, sick)) return null;
+        Npc? decider = null;
+        foreach (var id in home.Members)
+        {
+            if (world.FindNpc(id) is not { IsAlive: true } member || SickBehavior.IsBedridden(world, id)) continue;
+            if (world.LifeStageRules.LifeStageOf(member.AgeYears(world.CurrentDate)) == LifeStage.Child) continue;
+            if (id == home.Head) { decider = member; break; }
+            if (decider is null || member.BirthDate.TotalHours < decider.BirthDate.TotalHours) decider = member;
+        }
+
+        if (decider is null) return null;
+        double chance = fear * (0.5 + decider.Personality.RiskAversion / 100.0);
+        return ctx.DrawFor("disease-quarantine", Key(unchecked(sick.Id.Value * 1_000_003L + now), profile.Id)) < chance ? decider.Id : null;
+    }
+}
