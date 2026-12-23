@@ -131,7 +131,7 @@ public static class RealtimeEndpoints
         lock (library.Gate)
         {
             var world = host.Current;
-            return WithProjectedPayload(gateway.Snapshot(scope, mode).Value!, world, playerNpcId, names.For(world.PeriodId));
+            return WithProjectedPayload(gateway.Snapshot(scope, mode).Value!, world, playerNpcId, names.For(world));
         }
     }
 
