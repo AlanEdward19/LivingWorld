@@ -104,7 +104,7 @@ public static class CriticalNeeds
     {
         if (npc.ControllerId is null || npc.ExtraNeeds is null || RulesOf(world) is not { } rules) return long.MaxValue;
         long due = npc.Combat is { } fight && fight.FightUntilMs > nowMs ? fight.FightUntilMs : long.MaxValue;
-        if (PowerCommands.FullAtMs(world, npc) is { } full) due = Math.Min(due, Math.Max(full, nowMs + 1));
+        if (PowerCommands.FullAtMs(world, npc) is { } full && full > nowMs) due = Math.Min(due, full); // já cheia com o corpo ocupado (um uso, uma visita): a carga acaba no próximo OnWake, sem despertar a cada tique até lá
         bool off = !FreeWillOn(world, npc);
         if (!off && !PlayerStance.HeldByPower(world, npc)) return due;
         foreach (var (id, crit) in rules.Below)

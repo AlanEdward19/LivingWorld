@@ -205,6 +205,42 @@ public class FreeWillInFight958Tests
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
     }
 
+    /// <summary>A reserva que enche no meio de um uso não acorda o corpo a cada tique: ele desperta no fim do uso, e aí a carga acaba. Salvo e reaberto no meio, o próximo despertar é o mesmo.</summary>
+    [Fact]
+    public void A_reserve_that_fills_during_a_use_waits_for_the_end_of_it()
+    {
+        var (world, clock, who, _) = Load();
+        Set(world, who, "fun", 5);
+        Assert.True(Wakes(world, who));
+        Assert.True(Serves(world, who, "fun"));
+        for (int i = 0; i < 60 && who.BodyTask is { Doing: false }; i++) clock.Tick(world, 1000); // a ida até a peça
+        long ends = who.BodyTask!.UntilMs;
+        Assert.True(PowerCommands.Charge(world, Ctx(world), who, true).IsSuccess);
+        long full = PowerCommands.FullAtMs(world, who)!.Value;
+        Assert.InRange(full, Ms(world) + 1, ends - 60_000);
+
+        while (Ms(world) < full + 2000) clock.Tick(world, 1000);
+        PowerRuntime Runtime() => world.CarrierOf(who.Id)!.Runtime!;
+        long max = PowerEnergy.MaxMilli(world, world.CarrierOf(who.Id)!), wake = world.PendingWakeMsOf(who.Id.Value)!.Value;
+        Assert.True(ObjectUsage.Active(who));
+        Assert.NotNull(Runtime().ChargeFromMs);
+        Assert.Equal(max, PowerEnergy.NowMilli(world, world.CarrierOf(who.Id)!));
+        Assert.InRange(wake, Ms(world) + 1001, ends); // além do tique seguinte
+        foreach (var reopened in new[] { WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)), PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)) })
+            Assert.Equal(wake, reopened.PendingWakeMsOf(who.Id.Value));
+
+        int wakes = 0;
+        for (long seen = wake; Ms(world) < ends + 2000 && Runtime().ChargeFromMs is not null;)
+        {
+            clock.Tick(world, 1000);
+            Assert.True(PowerEnergy.NowMilli(world, world.CarrierOf(who.Id)!) <= max);
+            if (world.PendingWakeMsOf(who.Id.Value) is { } next && next != seen) (seen, wakes) = (next, wakes + 1);
+        }
+        Assert.Null(Runtime().ChargeFromMs);
+        Assert.InRange(Ms(world), ends, ends + 2000);
+        Assert.InRange(wakes, 1, 5); // o laço dava um por tique
+    }
+
     /// <summary>Parado há mais horas do que dura o "à toa", o corpo segue olhando na hora marcada (o fim da luta, a reserva cheia), mesmo depois de outro despertar no meio, e não de hora em hora.</summary>
     [Theory]
     [InlineData(true)]
