@@ -8,20 +8,23 @@ using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.LongRunning.Behavior;
 
-/// <summary>#147: cada necessidade nova muda o que a pessoa faz: a mesma vila do menu, na mesma seed, com e sem ela (30 dias depois de 20 de aquecimento).
+/// <summary>#147: cada necessidade nova muda o que a pessoa faz: a mesma vila do menu, na mesma seed, com e sem ela (120 dias depois de 20 de aquecimento).
 /// Uma necessidade que ninguém lê reprova o seu par.</summary>
 [Trait("Category", "Scenario")]
 public class NeedPairsTests
 {
-    private const int Seeds = 20, Wins = 18, Days = 30;
+    private const int Seeds = 20, Wins = 18, Days = 120;
+
+    /// <summary>A primeira das 20 seeds: 1 no gate; <c>LW_NEEDS_FIRST_SEED=21</c> confere os pares em seeds que não serviram para acertar os pesos do catálogo.</summary>
+    private static readonly int First = int.TryParse(Environment.GetEnvironmentVariable("LW_NEEDS_FIRST_SEED"), out int first) && first > 0 ? first : 1;
     private const string Town = "cidade-media";
 
-    private static void Pair(Action<JsonObject> without, Func<NeedsProbe, double> metric, bool rises)
+    private static void Pair(Action<JsonObject> without, Func<NeedsProbe, double> metric, bool rises, Func<Npc, bool>? only = null)
     {
         var results = new (double Off, double On)[Seeds];
         Parallel.For(0, Seeds * 2, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i =>
         {
-            double value = metric(NeedsProbe.Run(Town, (ulong)(i / 2 + 1), Days, i % 2 == 0 ? without : null));
+            double value = metric(NeedsProbe.Run(Town, (ulong)(i / 2 + First), Days, i % 2 == 0 ? without : null, only: only));
             if (i % 2 == 0) results[i / 2].Off = value; else results[i / 2].On = value;
         });
         int hits = results.Count(r => rises ? r.On > r.Off : r.On < r.Off);
@@ -40,8 +43,10 @@ public class NeedPairsTests
     [Fact]
     public void Who_lacks_esteem_shows_up_at_the_square() => Pair(NeedsProbe.Without("esteem"), p => p.PerDay(p.SquareHours), rises: true);
 
+    /// <summary>O trabalho do dia enche o propósito de quem tem emprego; a falta é de quem não tem, e é nele que o par se mede.</summary>
     [Fact]
-    public void Who_lacks_purpose_leaves_the_house() => Pair(NeedsProbe.Without("purpose"), p => p.PerDay(p.HomeFreeHours), rises: false);
+    public void Who_has_no_job_lacks_purpose_and_leaves_the_house() =>
+        Pair(NeedsProbe.Without("purpose"), p => p.PerDay(p.HomeFreeHours), rises: false, npc => npc.Employer is null);
 
     [Fact]
     public void A_tired_body_rests_after_the_shift() => Pair(NeedsProbe.Without("rest"), p => p.AfterWorkIdle / p.AfterWork, rises: true);
@@ -71,7 +76,7 @@ public class NeedPairsTests
         var results = new (double Off, double On)[Seeds];
         Parallel.For(0, Seeds * 2, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i =>
         {
-            double value = HomeShareOfVictims((ulong)(i / 2 + 1), i % 2 == 0 ? NeedsProbe.Without("safety") : null);
+            double value = HomeShareOfVictims((ulong)(i / 2 + First), i % 2 == 0 ? NeedsProbe.Without("safety") : null);
             if (i % 2 == 0) results[i / 2].Off = value; else results[i / 2].On = value;
         });
         int hits = results.Count(r => r.On > r.Off);

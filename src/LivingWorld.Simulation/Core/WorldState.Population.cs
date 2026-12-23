@@ -35,6 +35,17 @@ public sealed partial class WorldState
     internal List<Relationship>? RelationshipsFrom(NpcId from) =>
         _relationshipsByFrom.TryGetValue(from, out var owned) && owned.Relations.Count > 0 ? owned.Relations : null;
 
+    /// <summary>#147 (custo): a pessoa do outro lado desta relação, sem buscar pelo id a cada volta pelos conhecidos.</summary>
+    internal Npc? OtherOf(Relationship relationship) => relationship.Other ??= FindNpc(relationship.To);
+
+    /// <summary>#147 (custo): a relação de <paramref name="from"/> com <paramref name="to"/> pela lista ordenada do dono, sem o hash do par; nula se não há.</summary>
+    internal Relationship? RelationshipBetween(NpcId from, NpcId to)
+    {
+        if (!_relationshipsByFrom.TryGetValue(from, out var owned)) return null;
+        int at = SlotOf(owned.Targets, to);
+        return at < owned.Targets.Count && owned.Targets[at] == to ? owned.Relations[at] : null;
+    }
+
     /// <summary>Põe a relação no índice do dono e avança o carimbo dele (o conjunto de relações dele mudou).</summary>
     private void IndexRelationship(RelationshipKey key, Relationship relationship)
     {
@@ -43,7 +54,10 @@ public sealed partial class WorldState
         owned.Targets.Insert(at, key.To);
         owned.Relations.Insert(at, relationship);
         relationship.OwnerStamp = owned.Stamp;
+        relationship.To = key.To;
+        relationship.Other = null;
         owned.Stamp.Touch();
+        owned.Stamp.ListChanged(relationship);
     }
 
     /// <summary>Onde <paramref name="to"/> está (ou entraria) na lista ordenada por id.</summary>
@@ -63,17 +77,16 @@ public sealed partial class WorldState
     internal long RelationshipAxesVersionOf(NpcId from) =>
         _relationshipsByFrom.TryGetValue(from, out var owned) ? owned.Stamp.Version : 0;
 
-    /// <summary>#147: o índice (em <see cref="RelationshipTargetsOf"/>) de quem <paramref name="from"/> mais gosta, afeto acima de zero, empate pelo menor id; -1 sem ninguém.</summary>
-    internal int DearestIndexOf(NpcId from)
+    /// <summary>#147: a relação com quem <paramref name="from"/> mais gosta, afeto acima de zero, empate pelo menor id; nula sem ninguém.</summary>
+    internal Relationship? DearestOf(NpcId from)
     {
-        if (!_relationshipsByFrom.TryGetValue(from, out var row)) return -1;
-        var (stamp, owned) = (row.Stamp, row.Relations);
-        if (stamp.DearestVersion == stamp.Version) return stamp.DearestIndex;
-        int best = -1;
-        double most = 0;
+        if (!_relationshipsByFrom.TryGetValue(from, out var row)) return null;
+        if (row.Stamp.DearestKnown) return row.Stamp.Dearest;
+        var owned = row.Relations;
+        Relationship? best = null;
         for (int i = 0; i < owned.Count; i++)
-            if (owned[i].Affection > most) (best, most) = (i, owned[i].Affection); // em ordem de id: no empate fica o primeiro
-        (stamp.DearestIndex, stamp.DearestVersion) = (best, stamp.Version);
+            if (owned[i].Affection > (best?.Affection ?? 0)) best = owned[i]; // em ordem de id: no empate fica o primeiro
+        row.Stamp.SetDearest(best);
         return best;
     }
 
@@ -83,6 +96,7 @@ public sealed partial class WorldState
         owned.Stamp.Touch();
         int index = SlotOf(owned.Targets, key.To);
         if (index == owned.Targets.Count || owned.Targets[index] != key.To) return;
+        owned.Stamp.ListChanged(owned.Relations[index]);
         owned.Targets.RemoveAt(index);
         owned.Relations.RemoveAt(index);
     }
@@ -206,6 +220,9 @@ public sealed partial class WorldState
             AliveNpcIndex.OnDied(npc);
         _npcs.RemoveAll(n => n.Id == id);
         _npcById.Remove(id);
+        // quem o conhece não segue apontando para a linha que saiu (a relação pode ficar: a pessoa desmaterializada volta com o mesmo id)
+        foreach (var owned in _relationshipsByFrom.Values)
+            if (SlotOf(owned.Targets, id) is var slot && slot < owned.Targets.Count && owned.Targets[slot] == id) owned.Relations[slot].Other = null;
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
 

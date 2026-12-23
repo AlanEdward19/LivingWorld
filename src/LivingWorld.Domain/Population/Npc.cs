@@ -970,6 +970,7 @@ public sealed class Npc
         if (deathDate < BirthDate)
             throw new ArgumentOutOfRangeException(nameof(deathDate), deathDate, "DeathDate não pode ser anterior a BirthDate");
         DeathDate = deathDate;
+        Memo = null; // o que a simulação guardava do dia de quem vivia
         TouchCanonical();
     }
 
@@ -1198,6 +1199,10 @@ public sealed class Npc
         (ExtraNeeds ??= new SortedDictionary<string, LazyNeed>(StringComparer.Ordinal))[id] = need;
         TouchCanonical();
     }
+
+    /// <summary>#147 (custo): o que a simulação já calculou desta pessoa e segue valendo; derivado, fora do snapshot e do hash.</summary>
+    [JsonIgnore]
+    public object? Memo { get; set; }
 
     /// <summary>#147: os níveis das necessidades de dentro (segurança, pertencer, estima...) do catálogo do cenário (<c>NeedCatalog</c>), acertados quando a
     /// pessoa desperta. Nulo sem catálogo ou antes da idade (fora do snapshot e do hash).</summary>

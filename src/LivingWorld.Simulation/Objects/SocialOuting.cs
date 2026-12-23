@@ -70,7 +70,7 @@ public static class SocialOuting
         if (targets.Count == 0) return false;
         var owned = world.RelationshipsFrom(npc.Id);
         for (int i = 0; i < targets.Count; i++)
-            if (owned![i].Affection > 0 && world.FindNpc(targets[i]) is { IsAlive: true, Household: { } fh }
+            if (owned![i].Affection > 0 && world.OtherOf(owned[i]) is { IsAlive: true, Household: { } fh }
                 && world.FindHousehold(fh) is { IsHomeless: false } friendHome && friendHome.Location == cell)
                 return true;
         return false;

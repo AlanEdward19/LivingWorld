@@ -46,7 +46,7 @@
       { "Id": "social", "DecayPerHour": 0.5, "SatisfiedBy": [{ "Action": "Socialize" }] },
       {
         "Id": "open-space", "DecayPerHour": 1.0, "Low": 50,
-        "SatisfiedBy": [{ "Place": "Venue", "PerHour": 15 }, { "Action": "Idle", "Place": "Elsewhere", "PerHour": 5 }],
+        "SatisfiedBy": [{ "Place": "Venue", "PerHour": 15 }, { "Action": "Idle", "PerHour": 6 }],
         "Places": { "Venue": 200, "Stroll": 60 },
         "Variety": 30,
         "Mood": { "Emotion": "Anger", "PerDay": 0.005 }

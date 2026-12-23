@@ -33,9 +33,9 @@ public sealed partial class BehaviorDecisionSystem
         // viagem (de uma hora inteira no passo de hora cheia) comeria a janela da conversa; o resto da gente vai aonde a escolha mandou
         // #378: com a saída para ver gente no dado, "gente por perto" é o que a pessoa vê ao alcance da conversa (o mesmo andar, os dois fora ou no mesmo prédio), não quem está na loja ao lado
         if (candidate == ActionType.Socialize && world.FamilyRules.Bonds is { } bonds
-            && (LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is null ? SomeoneWithin(world, npc, npc.CurrentLocation, bonds.SocializeRadius) : LivingWorld.Simulation.Objects.SocialInteractions.AnyoneInReach(world, npc))
             && world.Rng.DrawFor("outing-stay", unchecked(npc.Id.Value * 1_000_003L + world.CurrentDate.TotalHours / Math.Max(1, world.StreetRules.OutingBlockHours)))
-               < world.StreetRules.OutingStayWithCompany)
+               < world.StreetRules.OutingStayWithCompany // #147 (custo): o sorteio antes da varredura: a mesma resposta, sem olhar em volta quando ele já decidiu
+            && (LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is null ? SomeoneWithin(world, npc, npc.CurrentLocation, bonds.SocializeRadius) : LivingWorld.Simulation.Objects.SocialInteractions.AnyoneInReach(world, npc)))
             return null;
         return LeisureDestinationOf(world, npc, marketIndex);
     }
@@ -136,6 +136,14 @@ public sealed partial class BehaviorDecisionSystem
             : LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.HoursToBed(world, npc, rhythm, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)), now) <= rhythm.HomewardBeforeBedHours;
         double outside = rhythm is not null && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.IsDark(world, rhythm, now) ? rhythm.DarkOutingFactor : 1;
 
+        long key = unchecked(npc.Id.Value * 1_000_003L + now / Math.Max(1, rules.OutingBlockHours));
+        // quem já está num dos lugares de folga (em casa, no largo, na casa do conhecido) fica, na maior parte das vezes, até o bloco virar:
+        // trocar de lugar a cada despertar é andar o dia todo (e, de hora em hora, uma hora de viagem cada)
+        bool stays = world.Rng.DrawFor("outing-stay2", key) < rules.OutingStayWithCompany;
+        var here = npc.CurrentLocation;
+        // #147 (custo): em casa e no largo a resposta sai antes de procurar os outros lugares, que ela não olha
+        if (stays && (home is { IsHomeless: false } && here == home.Location || world.FindCity(npc.City) is { } mine && here == mine.Location && Near(here, anchor, maxCells))) return null;
+
         Span<(LeisureKind Kind, CellCoord Cell, double Weight)> options = stackalloc (LeisureKind, CellCoord, double)[6];
         int count = 0;
         if (home is { IsHomeless: false }) options[count++] = (LeisureKind.Home, home.Location, 20 + tired / 2 + (evening ? 30 : 0));
@@ -150,7 +158,6 @@ public sealed partial class BehaviorDecisionSystem
         if (FriendHome(world, npc, anchor, maxCells) is { } friendHome && friendHome != anchor)
             options[count++] = (LeisureKind.Friend, friendHome, (10 + lonely / 2 - (evening ? 6 : 0)) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, friendHome, world.CurrentDate.TotalMilliseconds)); // #398: a casa que achou vazia a essa hora pesa menos
 
-        long key = unchecked(npc.Id.Value * 1_000_003L + now / Math.Max(1, rules.OutingBlockHours));
         if (!evening && StrollTarget(world, npc, anchor, key) is { } stroll)
             options[count++] = (LeisureKind.Stroll, stroll, 6 * outside);
 
@@ -164,11 +171,8 @@ public sealed partial class BehaviorDecisionSystem
         }
 
         if (count == 0) return null;
-        // quem já está num dos lugares de folga (em casa, no largo, na casa do conhecido) fica, na maior parte das vezes, até o bloco virar:
-        // trocar de lugar a cada despertar é andar o dia todo (e, de hora em hora, uma hora de viagem cada)
-        for (int i = 0; i < count; i++)
-            if (options[i].Cell == npc.CurrentLocation && options[i].Kind != LeisureKind.Stroll
-                && world.Rng.DrawFor("outing-stay2", key) < rules.OutingStayWithCompany) return null;
+        for (int i = 0; stays && i < count; i++)
+            if (options[i].Cell == here && options[i].Kind != LeisureKind.Stroll) return null;
         double total = 0;
         for (int i = 0; i < count; i++) total += options[i].Weight;
         double pick = world.Rng.DrawFor("outing", key) * total;
@@ -205,9 +209,9 @@ public sealed partial class BehaviorDecisionSystem
     {
         if (DoorbellVisits(world)) return null; // #286: com visitas de verdade, a casa do conhecido é pela campainha (Visits), não um lugar de folga onde se entra e fica
         var targets = world.RelationshipTargetsOf(npc.Id);
-        int dearest = world.DearestIndexOf(npc.Id); // #147: quase sempre o de quem mais gosta serve; só se não (morreu, mudou, mora longe) olha os outros
-        if (dearest < 0) return null;
-        if (HomeOfFriend(world, npc, targets[dearest], anchor, maxCells) is { } first) return first;
+        if (world.DearestOf(npc.Id) is not { } dearest) return null;
+        // #147: quase sempre o de quem mais gosta serve; só se não (morreu, mudou, mora longe) olha os outros
+        if (HomeOfFriend(world, npc, world.OtherOf(dearest), anchor, maxCells) is { } first) return first;
         var owned = world.RelationshipsFrom(npc.Id);
         CellCoord? best = null;
         double bestAffection = 0;
@@ -216,20 +220,31 @@ public sealed partial class BehaviorDecisionSystem
         {
             double affection = owned![i].Affection;
             if (affection <= 0 || affection < bestAffection || (affection == bestAffection && targets[i].Value > bestId)) continue;
-            if (HomeOfFriend(world, npc, targets[i], anchor, maxCells) is not { } theirs) continue;
+            if (HomeOfFriend(world, npc, world.OtherOf(owned[i]), anchor, maxCells) is not { } theirs) continue;
             (best, bestAffection, bestId) = (theirs, affection, targets[i].Value);
         }
         return best;
     }
 
-    /// <summary>A casa de <paramref name="id"/>, se está vivo, na mesma cidade e a até <paramref name="maxCells"/> da casa da pessoa.</summary>
-    private static CellCoord? HomeOfFriend(WorldState world, Npc npc, NpcId id, CellCoord anchor, int maxCells) =>
-        world.FindNpc(id) is { IsAlive: true, Household: { } fh } friend && friend.City == npc.City
+    /// <summary>A casa de <paramref name="other"/>, se está vivo, na mesma cidade e a até <paramref name="maxCells"/> da casa da pessoa.</summary>
+    private static CellCoord? HomeOfFriend(WorldState world, Npc npc, Npc? other, CellCoord anchor, int maxCells) =>
+        other is { IsAlive: true, Household: { } fh } friend && friend.City == npc.City
             && world.FindHousehold(fh) is { IsHomeless: false } home && Near(home.Location, anchor, maxCells) ? home.Location : null;
 
     /// <summary>O passeio curto: uma célula a de <c>OutingStrollMinCells</c> a <c>OutingStrollMaxCells</c> da casa, numa das oito direções
     /// (a primeira que o mapa deixa), alcançável a pé. Sem sorteio guardado: sai da chave da pessoa e do bloco.</summary>
     private static CellCoord? StrollTarget(WorldState world, Npc npc, CellCoord anchor, long key)
+    {
+        // #147 (custo): o bloco inteiro dá a mesma célula enquanto os prédios não mudam (o mapa não muda): fica guardada na pessoa
+        if (world.StreetRules is not { CompanyLeavingWakes: true } || world.FineTime || world.ExtraordinaryConstructs.Count > 0) return FindStroll(world, npc, anchor, key);
+        var cover = LivingWorld.Simulation.Cities.BuildingGroundIndex.Current(world);
+        var memo = NpcMemo.Of(npc);
+        if (memo.StrollKey != key || memo.StrollFrom != anchor || !ReferenceEquals(memo.StrollCover, cover) || memo.StrollRules != world.StreetRules)
+            (memo.StrollKey, memo.StrollFrom, memo.StrollCover, memo.StrollRules, memo.Stroll) = (key, anchor, cover, world.StreetRules, FindStroll(world, npc, anchor, key));
+        return memo.Stroll;
+    }
+
+    private static CellCoord? FindStroll(WorldState world, Npc npc, CellCoord anchor, long key)
     {
         var rules = world.StreetRules;
         int min = Math.Max(1, rules.OutingStrollMinCells), max = Math.Max(min, rules.OutingStrollMaxCells);

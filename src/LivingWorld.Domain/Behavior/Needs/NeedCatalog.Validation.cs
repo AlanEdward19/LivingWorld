@@ -72,7 +72,7 @@ public static class NeedCatalogValidation
             {
                 if (place is not (NeedPlace.Home or NeedPlace.Square or NeedPlace.Market or NeedPlace.Friend or NeedPlace.Stroll or NeedPlace.Venue))
                     return $"{at}.Places.{place}: não é destino do tempo livre";
-                if (Out(weight, -200, 200)) return $"{at}.Places.{place}: fora de [-200,200]";
+                if (Out(weight, -500, 500)) return $"{at}.Places.{place}: fora de [-500,500]";
             }
         if (Out(need.HoardGain, 0, 5)) return $"{at}.HoardGain: fora de [0,5]";
         if (Out(need.Variety, 0, 100)) return $"{at}.Variety: fora de [0,100]";

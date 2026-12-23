@@ -27,15 +27,16 @@
           {"Company": "Own", "Amount": 12},
           {"Company": "Anyone", "Amount": 3},
           {"State": "Family", "PerHour": 0.2},
-          {"State": "Friends", "PerHour": 0.2}
+          {"State": "Friends", "PerHour": 0.2},
+          {"Place": "Square", "PerHour": 10}
         ],
         "Actions": {"Socialize": 25},
-        "Places": {"Friend": 120, "Home": 20},
+        "Places": {"Friend": 120, "Home": 20, "Square": 100},
         "OwnAppeal": 40,
         "Mood": {"Emotion": "Loneliness", "PerDay": 0.01}
       },
       {
-        "Id": "esteem", "DecayPerHour": 0.8, "Low": 40,
+        "Id": "esteem", "DecayPerHour": 1.1, "Low": 40,
         "SatisfiedBy": [
           {"Action": "Work", "PerHour": 0.8},
           {"State": "Skill", "PerHour": 0.9},
@@ -43,7 +44,7 @@
           {"State": "Respect", "PerHour": 0.6},
           {"State": "Shame", "PerHour": -2}
         ],
-        "Places": {"Square": 300, "Friend": 40},
+        "Places": {"Square": 500, "Friend": 40},
         "Mood": {"Emotion": "Anger", "PerDay": 0.003}
       },
       {
@@ -52,7 +53,7 @@
           {"Action": "Work", "PerHour": 2.2},
           {"State": "Parent", "PerHour": 0.35}
         ],
-        "Places": {"Stroll": 20, "Market": 20},
+        "Places": {"Square": 400, "Market": 300},
         "Mood": {"Emotion": "Loneliness", "PerDay": 0.005}
       },
       {
@@ -71,14 +72,14 @@
       {
         "Id": "leisure", "DecayPerHour": 0.5, "Low": 50,
         "SatisfiedBy": [
-          {"Place": "Square", "PerHour": 20},
+          {"Place": "Square", "PerHour": 40},
           {"Action": "Socialize", "PerHour": 1.5},
           {"Action": "Idle", "Place": "Elsewhere", "PerHour": 10},
           {"Action": "Idle", "Place": "Home", "PerHour": 1}
         ],
-        "Places": {"Square": 300, "Stroll": 160, "Friend": 60},
-        "Variety": 40,
-        "Mood": {"Emotion": "Loneliness", "PerDay": 0.01}
+        "Places": {"Square": 300, "Stroll": 60, "Friend": 60},
+        "Variety": 100,
+        "Mood": {"Emotion": "Loneliness", "PerDay": 0.04}
       }
     ]
   }

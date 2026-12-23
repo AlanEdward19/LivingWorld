@@ -27,7 +27,7 @@ internal static class PersonalRhythm
 {
     private const int Days = 4; // dia anterior, o de agora e dois à frente: cobre "horas até mudar" de um dia inteiro
 
-    private sealed class Plan
+    internal sealed class Plan
     {
         public long Npc = -1, BaseDay, Spouse, Now = long.MinValue, Employer, SpouseRaw;
         public int Tired, Daylight, Profession;
@@ -49,11 +49,9 @@ internal static class PersonalRhythm
         public readonly long[] SocialEnd = new long[Days];
     }
 
-    private const int NotTired = int.MinValue, MaxPlans = 1 << 16;
+    private const int NotTired = int.MinValue;
 
-    // por thread (cada mundo roda numa): os planos do mundo da vez; outro mundo na mesma thread esvazia (os objetos voltam ao estoque)
-    [ThreadStatic] private static Dictionary<long, Plan>? _plans;
-    [ThreadStatic] private static Stack<Plan>? _spare;
+    // por thread (cada mundo roda numa): o último plano lido
     [ThreadStatic] private static WorldState? _plansWorld;
     [ThreadStatic] private static Plan? _last;
 
@@ -217,27 +215,10 @@ internal static class PersonalRhythm
         var mateStage = mate is null ? default : world.LifeStageRules.LifeStageOf(mate.AgeYears(world.CurrentDate));
         var shift = stage == LifeStage.Adult ? ShiftOf(world, npc, r, profession) : null;
         int tired = r.TiredPullHours > 0 && r.TiredBelow > 0 && sleep < r.TiredBelow ? sleep : NotTired; // acima da linha o sono não entra na conta
-        var plans = _plans ??= [];
-        if (!ReferenceEquals(_plansWorld, world) || plans.Count >= MaxPlans)
-        {
-            var spare = _spare ??= new Stack<Plan>();
-            foreach (var old in plans.Values)
-            {
-                if (spare.Count >= 4096) break;
-                old.Npc = -1; old.Rules = null; old.Shift = null; old.Personality = old.MatePersonality = null; old.MateRef = null;
-                spare.Push(old);
-            }
-            plans.Clear();
-            _plansWorld = world;
-            _last = null;
-        }
-        // dois planos por pessoa (dia par e ímpar): a mesma decisão pergunta por hoje e por amanhã, e um não desfaz o outro
-        long slot = unchecked(id * 2 + (baseDay & 1));
-        if (!plans.TryGetValue(slot, out plan))
-        {
-            plan = _spare is { Count: > 0 } stock ? stock.Pop() : new Plan();
-            plans.Add(slot, plan);
-        }
+        if (!ReferenceEquals(_plansWorld, world)) (_plansWorld, _last) = (world, null);
+        // dois planos por pessoa (dia par e ímpar): a mesma decisão pergunta por hoje e por amanhã, e um não desfaz o outro.
+        var own = NpcMemo.Of(npc);
+        plan = (baseDay & 1) == 0 ? own.Even : own.Odd;
         _last = plan;
         // o que só a leitura usa (quem já dormia segue dormindo; a ação padrão) e a chave da hora acompanham sem refazer o plano
         plan.Asleep = asleep; plan.SleepStart = sleepStart; plan.Default = world.ActionCatalog.DefaultAction;

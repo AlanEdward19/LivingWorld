@@ -33,6 +33,9 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     // canteiros ocupados a cada um que chega. Só vale enquanto a lotação só cresce: quem esvazia um posto zera a marca
     private readonly Dictionary<CellCoord[], int> _taken = [];
 
+    private WorldState? _seenWorld;
+    private long _seenBuildings;
+
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Hourly;
 
@@ -44,6 +47,8 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
         var npcs = arrivalsOnly ? world.NpcWakeBatch : world.Npcs;
         Dictionary<CellCoord, int>? crowd = null; // quantos em cada célula do chão (mundo); só montado se alguém entra para trabalhar
         _taken.Clear();
+        bool sameBuildings = ReferenceEquals(_seenWorld, world) && _seenBuildings == world.BuildingsStamp; // nenhum prédio mudou desde a última volta: quem está num segue num que existe
+        (_seenWorld, _seenBuildings) = (world, world.BuildingsStamp);
         for (int i = 0; i < npcs.Count; i++)
         {
             var npc = npcs[i];
@@ -54,6 +59,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
             // AD-197j: o jogador que subiu a escada fica no andar em que andou (só sai pelos próprios pés)
             if (npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle && npc.Interior is { Floor.Value: > 0 }) continue;
 
+            if (sameBuildings && AlreadyThere(world, npc)) continue; // #147 (custo): a noite inteira na mesma cama, o turno no mesmo posto
             var target = TargetBuilding(world, npc);
             if (target is null)
             {
@@ -133,6 +139,20 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
         if (!crowd.TryGetValue(at, out int count)) return;
         crowd[at] = Math.Max(0, count - 1);
         if (count <= 1) _taken.Clear(); // um posto vagou: a marca de "todos ocupados até aqui" deixa de valer
+    }
+
+    /// <summary>Já está no prédio em que dorme ou trabalha: o mesmo que <see cref="TargetBuilding"/> diria, sem buscar o prédio.</summary>
+    private static bool AlreadyThere(WorldState world, Npc npc)
+    {
+        if (npc.Interior is not { } inside || !npc.IsAlive) return false;
+        return npc.CurrentAction switch
+        {
+            ActionType.Sleep => npc.ExtraNeeds is null && npc.Household is { } home && world.FindHousehold(home) is { Dwelling: { } dwelling } household
+                && dwelling == inside.Building && npc.CurrentLocation == household.Location,
+            ActionType.Work => npc.Employer is { } employer && world.FindWorkplace(employer) is { Building: { } building } workplace
+                && building == inside.Building && npc.CurrentLocation == workplace.Location,
+            _ => false,
+        };
     }
 
     private static (Building Building, bool GroundOnly, Workplace? Workplace)? TargetBuilding(WorldState world, Npc npc)

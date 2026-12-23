@@ -163,7 +163,7 @@ public class NeedCatalogTests
         Assert.False(tables.PlaceMatters(ActionType.Travel) && tables.Rates(ActionType.Travel, NeedPlace.Elsewhere)[leisure] > 0);
     }
 
-    /// <summary>O lazer não mata de fome: com o tédio sempre no zero e um puxão absurdo por conversar e ficar à toa, a vila come e bebe como sempre
+    /// <summary>O lazer não mata de fome: com o tédio sempre no zero e um maior puxão que o dado aceita por conversar e ficar à toa, a vila come e bebe como sempre
     /// (o corpo crítico passa na frente, <c>CriticalBodyOverridesLeisure</c>).</summary>
     [Fact]
     public void Endless_boredom_starves_nobody()
@@ -172,7 +172,7 @@ public class NeedCatalogTests
         {
             var leisure = Need(root[DefaultNeeds.Block]!["Needs"]!.AsArray(), "leisure");
             leisure["DecayPerHour"] = 100;
-            leisure["Actions"] = new JsonObject { ["Socialize"] = 100_000, ["Idle"] = 100_000 };
+            leisure["Actions"] = new JsonObject { ["Socialize"] = 100, ["Idle"] = 100 };
         });
         int bored = 0, starved = 0;
         for (int day = 0; day < 40; day++)
@@ -201,8 +201,9 @@ public class NeedCatalogTests
         Assert.Empty(station.Inner.Select(n => n.Id).Intersect(town.Inner.Select(n => n.Id)));
         Assert.True(station.HasVenues);
         clock.Run(world, 10 * world.Calendar.HoursPerDay);
-        var levels = world.AliveNpcIndex.Alive.Where(n => n.InnerNeeds is not null).Select(n => n.InnerNeeds!.Values[0]).ToList();
-        Assert.True(levels.Distinct().Count() > 1, "todos no mesmo nível: ninguém viveu nada diferente");
+        for (int need = 0; need < station.Inner.Length; need++)
+            Assert.True(world.AliveNpcIndex.Alive.Where(n => n.InnerNeeds is not null).Select(n => n.InnerNeeds!.Values[need]).Distinct().Count() > 1,
+                $"{station.Inner[need].Id}: todos no mesmo nível, ninguém viveu nada diferente");
     }
 
     private static string RepoRoot()

@@ -40,9 +40,12 @@ public static partial class InnerNeeds
         var stateRate = state.StateRates();
         int[] line = tables.Low;
         int low = 0;
+        long hours = elapsed / WorldMillis.PerHour;
+        bool whole = hours * WorldMillis.PerHour == elapsed; // de hora em hora a conta não precisa da divisão por necessidade
         for (int i = 0; i < rates.Length; i++)
         {
-            long next = level[i] + (rates[i] + stateRate[i]) * elapsed / WorldMillis.PerHour;
+            long rate = rates[i] + stateRate[i];
+            long next = level[i] + (whole ? rate * hours : rate * elapsed / WorldMillis.PerHour);
             int value = (int)Math.Clamp(next, 0, NeedLevels.Full);
             level[i] = value;
             if (value < line[i]) low |= 1 << i;

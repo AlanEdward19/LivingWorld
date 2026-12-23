@@ -49,11 +49,11 @@ public sealed class NeedsProbe
             if (needs[i]!["Id"]!.ToString() is var id && (ids.Length == 0 ? !NeedCatalog.IsBody(id) : ids.Contains(id))) needs.RemoveAt(i);
     };
 
-    public static NeedsProbe Run(string period, ulong seed, int days, Action<JsonObject>? edit = null, int warmupDays = 20)
+    public static NeedsProbe Run(string period, ulong seed, int days, Action<JsonObject>? edit = null, int warmupDays = 20, Func<Npc, bool>? only = null)
     {
         var (world, clock) = MenuWorlds.Load(period, seed, edit);
         clock.Run(world, warmupDays * world.Calendar.HoursPerDay);
-        return Measure(world, clock, days);
+        return Measure(world, clock, days, only);
     }
 
     public static NeedsProbe Measure(WorldState world, WorldClock clock, int days, Func<Npc, bool>? only = null)
