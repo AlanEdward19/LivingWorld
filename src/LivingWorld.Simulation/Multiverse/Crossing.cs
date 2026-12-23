@@ -14,6 +14,7 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Lifecycle;
@@ -40,13 +41,15 @@ public static class Crossing
         var link = state.LinkOf(npc.Id);
         var carrier = world.CarrierOf(npc.Id);
         var powers = PowersOf(world, npc.Id);
+        bool counted = Hands.OwnerOf(world, npc) != Hands.Work; // o material de obra saiu da conta ao ser pego
+        if (!npc.IsCarrying && Hands.Take(world, npc) is { Quantity: > 0 } held) npc.PickUp(new ResourceType(held.ResourceId), held.Quantity, held.Quantity); // vai no corpo, qualquer que seja o inventário daqui (#176)
         var capsule = new TravelerCapsule(crossing, link?.HomeSeed ?? world.Seed, link?.Home ?? npc.Id, world.Seed, npc.Id, world.PeriodId,
             world.CurrentDate.TotalMilliseconds, npc.Wallet.Amount, TravelerBody.Of(npc), MemoriesOf(world, npc.Id), BondsOf(world, npc.Id), PowerAbsence.Leaving(world, npc.Id),
             link is null ? state.Lineage : link.HomeLineage, state.Lineage, link?.SplitAt, powers, state.Rules.Words, state.WaitingOf(npc.Id));
 
         var coin = npc.Wallet;
         if (coin.Amount > 0 && npc.TryDebitWallet(coin).IsSuccess) world.BurnCirculatingMoney(ctx, coin, "multiverse-departure");
-        if (npc.TakeCarried() is { Quantity: > 0 } carried) world.RecordResourceConsumed(new ResourceType(carried.ResourceId), carried.Quantity);
+        if (npc.TakeCarried() is { Quantity: > 0 } carried && counted) world.RecordResourceConsumed(new ResourceType(carried.ResourceId), carried.Quantity);
         foreach (var kept in carrier?.DimensionalPocket ?? []) world.RecordResourceConsumed(new ResourceType(kept.ResourceId), kept.Quantity);
         if (carrier?.DimensionalPocket is not null) world.UpsertExtraordinaryCarrier(carrier with { DimensionalPocket = null });
         npc.SetWardrobe(null);
@@ -139,7 +142,12 @@ public static class Crossing
             world.Mint(ctx, new Money(capsule.Coin), "multiverse-arrival");
             body.CreditWallet(new Money(capsule.Coin));
         }
-        if (body.IsCarrying) world.RecordResourceProduced(new ResourceType(body.CarriedResourceId), body.CarriedQuantity);
+        if (body.TakeCarried() is { Quantity: > 0 } load)
+        {
+            var resource = new ResourceType(load.ResourceId);
+            world.RecordResourceProduced(resource, load.Quantity);
+            if (!Hands.PickUp(world, body, resource, load.Quantity, load.Quantity).IsSuccess) body.PickUp(resource, load.Quantity, load.Quantity);
+        }
         Powers(world, ctx, capsule, body, own, lost);
         body.ConfigureNeedDecay(world.NeedsRules, ctx.CurrentTick);
         HomeLife.Seed(world, body);

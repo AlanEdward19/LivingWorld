@@ -3,14 +3,17 @@ using LivingWorld.Api.Multiverse;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Integration.Multiverse;
 
@@ -79,6 +82,60 @@ public partial class TravelerTests
         station.Live(3);
         Assert.Equal(WorldSnapshot.CanonicalHash(station.World), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(station.World))));
     }
+
+    /// <summary>Com <c>Invention.Cargo</c>, o que vai nas mãos é uma linha do inventário, e não o campo do corpo (#176).</summary>
+    [Theory]
+    [InlineData(true, true, Hands.Own)]
+    [InlineData(true, false, Hands.Own)]
+    [InlineData(false, true, Hands.Own)]
+    [InlineData(true, true, Hands.Work)] // o material de obra já saiu da conta ao ser pego
+    public void Cargo_kept_in_the_one_inventory_crosses_like_any_other(bool homeCargo, bool stationCargo, byte owner)
+    {
+        using var home = World("vila", Village, 690);
+        using var station = World("estacao", Station, 77);
+        if (homeCargo) OneInventory(home.World);
+        if (stationCargo) OneInventory(station.World);
+        var npc = Smith(home, resource: 1, quantity: 4);
+        if (homeCargo)
+        {
+            npc.TakeCarried();
+            Assert.True(Hands.PickUp(home.World, npc, new ResourceType(1), 4, 10, owner).IsSuccess);
+        }
+        long there = Made(station, 2), spent = Spent(home, 1);
+        var (body, lost, _) = Cross(home, npc, station);
+        Assert.Equal((0, 0L), Hands.Of(home.World, npc)); // não fica uma cópia em casa
+        Assert.Equal(spent + (owner == Hands.Work ? 0 : 4), Spent(home, 1));
+        Assert.Equal((2, 4L), Hands.Of(station.World, body));
+        Assert.Equal(!stationCargo, body.IsCarrying); // chega no inventário que vale lá
+        Assert.Equal(there + 4, Made(station, 2));
+        Assert.Empty(lost);
+
+        var back = Cross(station, body, home).Body; // e de volta ao próprio corpo
+        Assert.Equal((npc.Id, (1, 4L)), (back.Id, Hands.Of(home.World, back)));
+        Assert.Equal((0, 0L), Hands.Of(station.World, body));
+    }
+
+    [Fact]
+    public void Key_kept_in_the_one_inventory_opens_the_way_and_is_spent()
+    {
+        using var host = new MultiverseHost(rules: Easy with { Artifacts = [new TravelArtifact(Relic, Consumed: true)] });
+        host.Live(2);
+        OneInventory(host.World);
+        var npc = Adult(host.World);
+        Hands.Take(host.World, npc);
+        Assert.Null(CrossingMeans.Of(host.World, npc, jump: true));
+        Assert.True(Hands.PickUp(host.World, npc, new ResourceType(Relic), 2, 10).IsSuccess);
+        var means = CrossingMeans.Of(host.World, npc, jump: true);
+        Assert.Equal(Relic, means!.Artifact!.ResourceId);
+
+        Assert.True(means.Use(host.World, Context(host.World), npc, DayMs, out var paid).IsSuccess);
+        Assert.Equal((Relic, 1L), Hands.Of(host.World, npc));
+        CrossingRoll.CallOff(host.World, Context(host.World), npc, paid); // a passagem recusada devolve o que custou
+        Assert.Equal((Relic, 2L), Hands.Of(host.World, npc));
+        Assert.False(npc.IsCarrying);
+    }
+
+    private static void OneInventory(WorldState world) => world.UseInvention(new CargoRules().ApplyTo(ScenarioRunner.DefaultInventionRules));
 
     [Fact]
     public void What_has_no_pair_stays_behind_and_the_result_says_so()
@@ -213,5 +270,6 @@ public partial class TravelerTests
         Assert.Contains("Multiverse.Words.Professions[1].Id: 999 não existe", host.Service.CreateForeign(new(scenario.ToJsonString(), "Errado")).Error);
     }
 
+    private static long Spent(MultiverseHost host, int resource) => host.World.ResourceConsumed.GetValueOrDefault(new ResourceType(resource));
     private static long Made(MultiverseHost host, int resource) => host.World.ResourceProduced.GetValueOrDefault(new ResourceType(resource));
 }
