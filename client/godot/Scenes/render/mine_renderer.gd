@@ -4,6 +4,7 @@ extends Node3D
 ## não tem nenhuma. Só mostra o que o motor diz; nada aqui muda o mundo.
 
 const Grid := preload("res://Scenes/grid.gd")
+const NumText := preload("res://Scenes/num_text.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 
 const HOLE := Color("08080a")
@@ -96,8 +97,8 @@ func describe(id: int) -> String:
 	if bool(mine.spent):
 		return "Mina esgotada · %d frentes abertas" % mine.cuts.size()
 	if int(face.dug) < 1000:
-		return "Mina de %s · cavando até o veio (%d%%), a %.1f m" % [ore, int(face.dug) / 10, float(face.depthMeters)]
-	return "Mina de %s · %d frentes abertas · a de agora a %.1f m, com %d por tirar" % [ore, mine.cuts.size(), float(face.depthMeters), int(face.left)]
+		return "Mina de %s · cavando até o veio (%d%%), a %s m" % [ore, int(face.dug) / 10, NumText.decimal(float(face.depthMeters))]
+	return "Mina de %s · %d frentes abertas · a de agora a %s m, com %d por tirar" % [ore, mine.cuts.size(), NumText.decimal(float(face.depthMeters)), int(face.left)]
 
 
 ## A boca da gruta: o vão escuro entre pedras, virado para baixo da encosta.

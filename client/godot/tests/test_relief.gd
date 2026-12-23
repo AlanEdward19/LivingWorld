@@ -141,14 +141,14 @@ func test_the_section_mesh_has_no_gap_between_layers_nor_columns() -> void:
 
 func test_the_mine_cut_is_drawn_only_near_the_section() -> void:
 	Grid.cell_meters = M
-	var cut := {"x": 2, "y": 3, "depthMeters": 4.0, "dug": 1000, "left": 5, "resourceId": 6, "resourceName": "Minério de ferro", "shaft": true}
+	var cut := {"x": 2, "y": 3, "depthMeters": 4.5, "dug": 1000, "left": 5, "resourceId": 6, "resourceName": "Minério de ferro", "shaft": true}
 	var far := cut.duplicate()
 	far.y = 9
 	eq(Strata.mine_arrays(_section(), [{"cuts": [cut]}]).vertices.size(), 8, "o vão e a escora")
 	eq(Strata.mine_arrays(_section(), [{"cuts": [far]}]).vertices.size(), 0, "a lavra de outra linha não entra no corte")
 	var renderer := MineRenderer.new()
 	renderer.mine_list = [{"workplaceId": 7, "spent": false, "mouth": {"x": 2, "y": 3}, "cuts": [cut]}]
-	check("Minério de ferro" in renderer.describe(7) and "4.0 m" in renderer.describe(7), "a dica diz o que se tira e a que fundura: %s" % renderer.describe(7))
+	check("Minério de ferro" in renderer.describe(7) and "4,5 m" in renderer.describe(7), "a dica diz o que se tira e a que fundura: %s" % renderer.describe(7))
 	eq(renderer.line_of(7), 3, "o corte que mostra a frente")
 	renderer.free()
 

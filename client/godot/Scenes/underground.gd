@@ -5,6 +5,7 @@ extends Node3D
 ## motor diz que são gruta. É leitura de quem assiste: não move corpo nenhum. Custo zero fechado (nem processa, nem pede nada).
 
 const Grid := preload("res://Scenes/grid.gd")
+const NumText := preload("res://Scenes/num_text.gd")
 const Strata := preload("res://Scenes/render/strata.gd")
 const CaveMesh := preload("res://Scenes/render/cave_mesh.gd")
 
@@ -201,7 +202,7 @@ func reading_at(screen: Vector2) -> String:
 	if found.is_empty():
 		return "%s · chão a %.0f m" % ["Ar" if meters > float(column.heightMeters) else "Rocha funda", float(column.heightMeters)]
 	var wet := " · molhada" if float(found.depth) >= float(column.waterTableMeters) else ""
-	return "%s · %.1f m embaixo do chão%s" % [Strata.name_of(found.layer, ore_name(found.layer)), float(found.depth), wet]
+	return "%s · %s m embaixo do chão%s" % [Strata.name_of(found.layer, ore_name(found.layer)), NumText.decimal(float(found.depth)), wet]
 
 
 func move_cut(steps: int) -> void:
