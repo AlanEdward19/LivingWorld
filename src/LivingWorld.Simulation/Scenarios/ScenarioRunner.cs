@@ -457,9 +457,10 @@ public static partial class ScenarioRunner
     public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string scenario = "default")
     {
         if (scenario is not ("default" or DiseaseEvolutionOff or HouseholdCareOff)) throw new ArgumentException($"cena desconhecida: {scenario}");
+        // cada cena desligada desliga também a regra que veio depois da dela: o hash gravado segue provando o mundo de antes dela
         var (world, clock) = Create(seed,
             diseaseRules: scenario == DiseaseEvolutionOff ? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null } : null,
-            familyRules: scenario == HouseholdCareOff ? DefaultFamilyRules with { Care = null } : null);
+            familyRules: scenario is HouseholdCareOff or DiseaseEvolutionOff ? DefaultFamilyRules with { Care = null } : null);
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }

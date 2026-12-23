@@ -27,13 +27,13 @@
     "Scenario": "disease-evolution-off",
     "Seed": 42,
     "Ticks": 3650,
-    "CanonicalHash": "9f32dc6bbb9cb49445fdaea703c694fac0f0ce011d34f5ad65aebcefcf1d7c4b"
+    "CanonicalHash": "4e2ff772ff20aae224ac74f793d39f4d56e9581a618790767612eeb42eab8f0a"
   },
   {
     "Scenario": "disease-evolution-off",
     "Seed": 42,
     "Ticks": 17280,
-    "CanonicalHash": "44ba938afcea83b1e5524ec88266d125a168bd606830796e9182cd3a6ea1beb1"
+    "CanonicalHash": "176ce860bb3fe3f93a09eb141e49ddefab26d316ca9582231c9e4bee548934b4"
   },
   {
     "Scenario": "household-care-off",
