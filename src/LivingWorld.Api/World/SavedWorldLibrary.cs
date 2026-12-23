@@ -125,6 +125,7 @@ public sealed class SavedWorldLibrary : IDisposable
     {
         lock (Gate)
         {
+            FinishDailySave(wait: true); // o cartão pendente leva o nome de antes
             if (!_info.TryGetValue(id, out var info)) return RenameOutcome.NotFound;
             if (_info.Values.Any(w => w.WorldId != id && string.Equals(w.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)))
                 return RenameOutcome.Duplicate;
@@ -147,6 +148,7 @@ public sealed class SavedWorldLibrary : IDisposable
     {
         lock (Gate)
         {
+            FinishDailySave(wait: true);
             var id = WorldIdentity.WorldIdFor(world.Seed);
             Open(id);
             _current = id;
@@ -155,18 +157,58 @@ public sealed class SavedWorldLibrary : IDisposable
         }
     }
 
-    private void RecordInfo(WorldState world, string? origin = null)
+    /// <summary>#156: o save diário do laço. O tick só espera o mundo ser congelado; o bloco e os hashes são codificados ao lado e
+    /// <see cref="FinishDailySave"/>, chamado a cada ciclo na mesma thread, grava no banco e só depois no catálogo.</summary>
+    public void SaveDaily(WorldState world)
+    {
+        lock (Gate)
+        {
+            FinishDailySave(wait: true);
+            var id = WorldIdentity.WorldIdFor(world.Seed);
+            Open(id);
+            _current = id;
+            var runner = Runner;
+            runner.SnapshotBehind(world, _sink);
+            _dailySave = (runner, InfoOf(world));
+        }
+    }
+
+    private (PersistentWorldRunner Runner, SavedWorldInfo Info)? _dailySave;
+
+    /// <summary>Confirma o save diário que terminou de codificar; com <paramref name="wait"/>, espera por ele.</summary>
+    public void FinishDailySave(bool wait = false)
+    {
+        lock (Gate)
+        {
+            if (_dailySave is not { } save) return;
+            try
+            {
+                if (!save.Runner.CommitFinished(wait)) return;
+            }
+            catch
+            {
+                _dailySave = null; // a falha do banco sobe uma vez, e o catálogo não anuncia o que não foi gravado
+                throw;
+            }
+
+            _dailySave = null;
+            Write(save.Info);
+        }
+    }
+
+    private void RecordInfo(WorldState world, string? origin = null) => Write(InfoOf(world, origin));
+
+    private SavedWorldInfo InfoOf(WorldState world, string? origin = null)
     {
         var id = WorldIdentity.WorldIdFor(world.Seed);
         var now = DateTimeOffset.UtcNow;
         _info.TryGetValue(id, out var previous);
         if (string.IsNullOrWhiteSpace(world.Name)) // #225: nada de "Mundo sem nome": o nome guardado ou a cidade e o dia em que nasceu
             world.Rename(previous is { } known && !string.IsNullOrWhiteSpace(known.Name) ? known.Name : DefaultName(world, id, now));
-        var info = new SavedWorldInfo(id, world.Name, world.Seed, 0, world.CurrentDate.TotalHours,
+        return new SavedWorldInfo(id, world.Name, world.Seed, 0, world.CurrentDate.TotalHours,
                 world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => c.AggregatePool.Count), now,
                 world.PeriodId, world.CurrentDate.Year,
                 origin ?? previous?.Origin ?? (world.Seed == BootstrapSeed ? AutomaticOrigin : PlayerOrigin), now);
-        Write(info);
     }
 
     /// <summary>#225: nome de um mundo que nasceu sem nome (o inicial da API, um criado por fora do jogo): a primeira cidade e o dia
@@ -297,6 +339,7 @@ public sealed class SavedWorldLibrary : IDisposable
     }
     public void Dispose()
     {
+        FinishDailySave(wait: true);
         foreach (var entry in _entries.Values) { entry.Context.Dispose(); entry.Connection.Dispose(); }
     }
 }

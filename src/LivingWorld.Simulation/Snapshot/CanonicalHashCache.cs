@@ -50,11 +50,28 @@ internal sealed class CanonicalHashCache
 }
 
 /// <summary>Derivados de uma propriedade fria, válidos enquanto os bytes dela no cache valem (<see cref="Bytes"/> é o
-/// próprio array guardado): o documento sobre esses bytes, o trecho já codificado pelo codec posicional e a impressão.</summary>
-internal sealed class CachedProperty(byte[] bytes, JsonElement element)
+/// próprio array guardado): o documento sobre esses bytes, o trecho já codificado pelo codec posicional e a impressão.
+/// Cada derivado nasce no primeiro uso e é publicado uma vez só: a codificação roda fora da thread do tick (#156), e quem
+/// chegar junto fica com o mesmo objeto (o diff compara impressões por referência).</summary>
+internal sealed class CachedProperty(byte[] bytes)
 {
+    private JsonDocument? _document;
+    private PositionalTreeCodec.Segment? _encoded;
+    private object? _print;
+
     public byte[] Bytes { get; } = bytes;
-    public JsonElement Element { get; } = element;
-    public PositionalTreeCodec.Segment? Encoded { get; set; }
-    public object? Print { get; set; }
+
+    /// <summary>O documento fica com o cache, sobre os mesmos bytes (sem cópia), enquanto eles valerem.</summary>
+    public JsonElement Element => (Volatile.Read(ref _document) ?? Publish(ref _document, JsonDocument.Parse(Bytes))).RootElement;
+
+    public PositionalTreeCodec.Segment Encoded =>
+        Volatile.Read(ref _encoded) ?? Publish(ref _encoded, PositionalTreeCodec.Segment.Of(Element));
+
+    /// <summary>A impressão, se alguma gravação já a calculou.</summary>
+    public object? Print => Volatile.Read(ref _print);
+
+    public object PrintOr(Func<JsonElement, object> compute) => Print ?? Publish(ref _print, compute(Element));
+
+    private static T Publish<T>(ref T? slot, T value) where T : class =>
+        Interlocked.CompareExchange(ref slot, value, null) ?? value;
 }

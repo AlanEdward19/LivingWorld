@@ -1,0 +1,66 @@
+using LivingWorld.Tests.Shared.Performance;
+
+namespace LivingWorld.Tests.Unit.Snapshot;
+
+/// <summary>#156: a conta do sensor de platô, sem simular um século: seção parada passa, seção que cresce com a idade do mundo
+/// reprova com o nome dela, e população que cresce sozinha não conta como idade.</summary>
+public class SnapshotPlateauVerdictTests
+{
+    private static SnapshotPlateau.Sample[] Run(Func<int, int> alive, Func<int, int, long> section, Func<int, int, int>? pairs = null) =>
+        Enumerable.Range(1, 20).Select(i => i * SnapshotPlateau.SampleYears).Select(year => new SnapshotPlateau.Sample(
+            year, alive(year), 0, 0, pairs?.Invoke(year, alive(year)) ?? 20 * alive(year),
+            new Dictionary<string, long> { ["Livro"] = section(year, alive(year)) })).ToArray();
+
+    [Fact]
+    public void A_section_that_follows_the_population_is_a_plateau()
+    {
+        var measured = SnapshotPlateau.Summarize([Run(year => 200 + year, (_, alive) => 50L * alive)]);
+
+        Assert.Equal(0, measured.Sections["Livro"].SlopePerYear);
+        Assert.Empty(SnapshotPlateau.Verdict(measured, measured));
+    }
+
+    [Fact]
+    public void A_section_that_grows_with_the_age_of_the_world_fails_and_is_named()
+    {
+        var steady = SnapshotPlateau.Summarize([Run(_ => 200, (_, alive) => 50L * alive)]);
+        var growing = SnapshotPlateau.Summarize([Run(_ => 200, (year, alive) => 50L * alive + 100L * (year - 75))]);
+
+        var failure = Assert.Single(SnapshotPlateau.Verdict(growing, steady));
+        Assert.StartsWith("Livro cresce com a idade do mundo", failure);
+        Assert.Empty(SnapshotPlateau.Verdict(growing, growing));
+    }
+
+    [Fact]
+    public void A_new_growing_section_and_a_doubled_section_fail()
+    {
+        var steady = SnapshotPlateau.Summarize([Run(_ => 200, (_, alive) => 50L * alive)]);
+        var none = steady with { Sections = [] };
+        var growing = SnapshotPlateau.Summarize([Run(_ => 200, (year, _) => 100L * year)]);
+        var doubled = SnapshotPlateau.Summarize([Run(_ => 200, (_, alive) => 100L * alive)]);
+
+        Assert.Contains(SnapshotPlateau.Verdict(growing, none), f => f.StartsWith("Livro cresce", StringComparison.Ordinal));
+        Assert.StartsWith("Livro pesa mais", Assert.Single(SnapshotPlateau.Verdict(doubled, steady)));
+    }
+
+    [Fact]
+    public void Relationships_that_pile_up_per_living_person_fail()
+    {
+        var steady = SnapshotPlateau.Summarize([Run(_ => 200, (_, alive) => 50L * alive)]);
+        var piling = SnapshotPlateau.Summarize([Run(_ => 200, (_, alive) => 50L * alive, (year, alive) => (10 + year / 5) * alive)]);
+
+        Assert.StartsWith("Relações por pessoa viva crescem", Assert.Single(SnapshotPlateau.Verdict(piling, steady)));
+    }
+
+    [Fact]
+    public void A_section_that_varies_between_seeds_gets_the_slack_its_own_noise_asks_for()
+    {
+        SnapshotPlateau.Sample[] Tilted(int slope) => Run(_ => 200, (year, alive) => 50L * alive + slope * (year - 75L));
+        var noisy = SnapshotPlateau.Summarize([Tilted(-60), Tilted(60), Tilted(0)]);
+        var quiet = SnapshotPlateau.Summarize([Tilted(0), Tilted(0), Tilted(0)]);
+        var measured = SnapshotPlateau.Summarize([Tilted(40)]);
+
+        Assert.Empty(SnapshotPlateau.Verdict(measured, noisy));
+        Assert.NotEmpty(SnapshotPlateau.Verdict(measured, quiet));
+    }
+}
