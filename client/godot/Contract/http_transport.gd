@@ -102,7 +102,7 @@ func request(method: String, path: String, body: Variant = null, extra_headers: 
 		# #548: o HTTPRequest no fio principal lê UM pedaço por quadro: escrito aos poucos pelo Kestrel (Transfer-Encoding: chunked,
 		# ~4 KB) o mundo da metrópole (4 MB) levava ~1000 quadros (> 17 s) e a cidade média 3 s. Numa thread o download corre fora do
 		# quadro; e o snapshot agora vem com Content-Length, lido em blocos de até 1 MB. A sonda segue no quadro (o limite dela, #432).
-		http.use_threads = true
+		http.use_threads = not _is_loose(path)
 		http.download_chunk_size = DOWNLOAD_CHUNK_BYTES
 	add_child(http)
 	if http.request(base_url + path, headers, verbs[method], payload) != OK:
@@ -122,6 +122,24 @@ func request(method: String, path: String, body: Variant = null, extra_headers: 
 	var read: Array = await _read(bytes)
 	Cost.add("parse_http", started)
 	return {"status": int(done[1]), "body": read[1], "text": read[0]}
+
+
+## #575: caminhos (começo) que quem pede pode largar no meio (`drop_loose`). Correm sem thread: com ela, `cancel_request` espera o
+## servidor responder antes de voltar; sem ela, fecha a conexão na hora.
+var loose_paths: Array = []
+
+
+func _is_loose(path: String) -> bool:
+	return loose_paths.any(func(start: String) -> bool: return path.begins_with(start))
+
+
+## Larga os pedidos soltos em andamento: quem os esperava recebe status 0 na hora. Daqui em diante nenhum caminho é solto.
+func drop_loose() -> void:
+	for watch in _downloads.duplicate():
+		if not watch[0].use_threads and _is_loose(watch[1]):
+			watch[0].cancel_request()
+			watch[0].request_completed.emit(HTTPRequest.RESULT_REQUEST_FAILED, 0, PackedStringArray(), PackedByteArray())
+	loose_paths = []
 
 
 const THREAD_PARSE_BYTES := 120000 ## #249: corpo maior que isto (snapshot de cidade ou mundo) é lido fora do quadro

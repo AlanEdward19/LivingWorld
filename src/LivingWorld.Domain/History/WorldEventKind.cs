@@ -459,6 +459,18 @@ public enum WorldEventKind
     /// <summary>#196: o protótipo acabou — payload: <c>npcId|cidadeId|etapa|x|y|como|designId|dias</c> (como: funcionou, falhou, morte, mudou,
     /// largou; designId 0 = nenhum).</summary>
     PrototypeEnded,
+
+    /// <summary>#690 (ADR-0068): alguém deixou este universo (para quem fica, sumiu) — payload: <c>npcId|travessia</c>.</summary>
+    TravelerDeparted,
+
+    /// <summary>#690 (ADR-0068): alguém de outro universo (ou de volta a este) está aqui — payload:
+    /// <c>npcId|travessia|contraparteId (-1 = ninguém daqui é a mesma pessoa)|dinheiro</c>.</summary>
+    TravelerArrived,
+
+    /// <summary>#690 (ADR-0068): uma travessia não saiu como se queria — payload:
+    /// <c>npcId|resultado (PartialSuccess, Failure, CriticalFailure)|saúde perdida</c>.</summary>
+    CrossingWentWrong,
+
     /// <summary>#115: a cidade ficou anos seguidos longe demais da referência da própria cultura e quem vive nela passou a se
     /// reconhecer como outro povo — payload: <c>culturaNovaId|cidadeId|culturaMaeId|distancia (pontos)|pessoas</c>.</summary>
     CultureEmerged,

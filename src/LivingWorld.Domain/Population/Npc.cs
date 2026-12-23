@@ -273,8 +273,9 @@ public sealed class Npc
     [JsonIgnore]
     public bool IsAway => AwaySinceMs is not null;
 
-    /// <summary>#63: marca a pessoa como personagem próprio de <paramref name="playerId"/> (criada por ele).</summary>
-    public void MarkPlayerCharacter(string playerId)
+    /// <summary>#63: marca a pessoa como personagem próprio de <paramref name="playerId"/> (criada por ele). Nulo: deixa de ser (#690: o
+    /// jogador chegou em outro corpo da mesma pessoa).</summary>
+    public void MarkPlayerCharacter(string? playerId)
     {
         PlayerCharacterOf = playerId;
         TouchCanonical();

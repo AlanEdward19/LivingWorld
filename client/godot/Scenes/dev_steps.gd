@@ -14,6 +14,7 @@ const FrameClock := preload("res://Scenes/dev/frame_clock.gd") ## #794: a medida
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
 const ReelSteps := preload("res://Scenes/dev/reel_steps.gd") ## #591: os passos da gravação de gameplay (rec, cut, snap, orbit...)
+const BankScene := preload("res://Scenes/dev/bank_scene.gd") ## #611: gente na beira do rio (captura e varredura)
 const TalkProbe := preload("res://Scenes/dev/talk_probe.gd") ## #631: a conversa do corpo medida na tela
 
 
@@ -225,6 +226,23 @@ static func run(app: Node, steps: Array) -> void:
 					print("carview: em ", car_node.position, " rot=", snappedf(rad_to_deg(car_node.rotation.y), 0.1), " tamanho(m)=", car_box.size * Grid.cell_meters)
 				else:
 					print("carview: sem carro")
+			"fairview": # #788: `fairview[:barraca[,distância]]` põe uma câmera (só captura) no largo, de frente para a barraca da feira aberta; imprime as barracas e quem está nelas
+				if arg in ["on", "off"]: # `fairview:off` esconde as barracas, para contar desenhos com e sem elas na mesma câmera
+					app.world_view.fairs.visible = arg == "on"
+				elif app.store.fairs.is_empty():
+					print("fairview: sem feira")
+				else:
+					var stalls: Array = app.store.fairs.values()[0].stalls
+					var pose: Transform3D = app.world_view.fairs.place(stalls[clampi(int(arg.get_slice(",", 0)), 0, stalls.size() - 1)])
+					var away := float(arg.get_slice(",", 1)) if arg.contains(",") else 4.0
+					var eye: Camera3D = app.get_node_or_null("FairEye")
+					if eye == null:
+						eye = Camera3D.new()
+						eye.name = "FairEye"
+						app.add_child(eye)
+					eye.look_at_from_position(pose * Vector3(away * 0.35, 1.9, away), pose * Vector3(0, 1.1, 0.2))
+					eye.current = true
+					print("fairview: ", stalls, " compradores=", app.store.npcs.values().filter(func(n): return n.get("target") is Dictionary and n.target.get("kind") == "stall").map(func(n): return [n.get("name"), n.cell]))
 			"zoom":
 				app.rig.zoom_by(float(arg))
 			"yaw":
@@ -894,6 +912,11 @@ static func run(app: Node, steps: Array) -> void:
 				if light_args.size() > 1:
 					app.store.climate = app.store.climate.duplicate()
 					app.store.climate.season_key = light_args[1]
+					var dressed: Dictionary = (app.store.climate.get("weather", {}) as Dictionary).duplicate() # #871: e a folhagem da estação (a foto de verão numa semente em janeiro saía cinza)
+					dressed.foliage = {"winter": {"fraction": 0.0, "phase": "bare", "turning": 0.0}, "spring": {"fraction": 1.0, "phase": "full", "turning": 0.0},
+						"summer": {"fraction": 1.0, "phase": "full", "turning": 0.0}, "autumn": {"fraction": 0.8, "phase": "turning", "turning": 0.8}}.get(light_args[1], {})
+					if dressed.size() > 1: # mundo sem o tempo do motor segue sem tempo
+						app.store.climate.weather = dressed
 					if light_args.size() > 2 and light_args[2] == "clear": # céu limpo e chão seco, nascer 6 h e pôr 18 h (mesma cena antes/depois)
 						var clear_sky: Dictionary = (app.store.climate.get("weather", {}) as Dictionary).duplicate()
 						clear_sky.merge({"precipitation": "none", "intensity": "", "storm": false, "ground": "dry", "snow_cm": 0.0, "frost": false, "sunrise": 6.0, "sunset": 18.0}, true)
@@ -905,6 +928,7 @@ static func run(app: Node, steps: Array) -> void:
 						app.world_view._mark_ground()
 					app.store.climate_changed.emit()
 				app.day_cycle.hold(float(light_args[0]))
+				print("light: janelas acesas=", _window_light(app), " de ", app.store.buildings.size())
 				print("light: hora=", app.day_cycle.hour, " estação=", app.day_cycle.season, " fase=", app.day_cycle.phase_name(), " exposição=", snappedf(app.day_cycle.environment.tonemap_exposure, 0.01))
 			"sky": # #269: o céu que o cliente usa agora (hora, nascer e pôr do sol, fase, luz) e o tempo do motor que chegou
 				var cycle = app.day_cycle
@@ -1305,6 +1329,8 @@ static func run(app: Node, steps: Array) -> void:
 					clip_elapsed += app.get_process_delta_time()
 					watch.sample(app)
 				print(watch.report(clip_parts[1] if clip_parts.size() > 1 else ""))
+			"bank": # #611: `bank:x,y[,zoom]` põe na beira do rio em (x, y), só no desenho, gente do escopo andando da trilha à água, parada nela, na quina e dormindo na margem, com uma trilha até a água e dois objetos; a câmera vai junto (captura e `clipwatch`)
+				BankScene.start(app, arg)
 			"drawstat": # #527: o que cada camada do mundo põe no quadro (geometrias visíveis, superfícies, com sombra)
 				print(draw_report(app.world_view))
 				var kinds := {}
@@ -2383,6 +2409,29 @@ static func _creator_set(app: Node, text: String) -> void:
 
 
 ## #637: o prédio mais perto do corpo a `min_m` metros ou mais (a âncora do prédio); 0 se o corpo não está na cena.
+## #540: a hora presa é só do desenho: o motor segue no relógio dele e, de dia, manda toda janela apagada (a foto das 21 h saía com a cidade preta e gente em
+## casa). Com a hora presa na noite, a janela acende onde há gente acordada debaixo do teto agora, a regra do motor (`ObservableProjector.AwakeInside`).
+static func _window_light(app) -> int:
+	var held: bool = app.day_cycle._night()
+	var awake := {}
+	for id in app.store.npcs:
+		var npc: Dictionary = app.store.npcs[id]
+		if held and int(npc.action if npc.action != null else 0) != 1: # 1 = dormir
+			awake[npc.cell] = true
+	var lit := 0
+	var changed: Array = []
+	for id in app.store.building_states:
+		var on := false
+		var info: Dictionary = app.store.buildings.get(id, {})
+		for part in info.get("footprint", []):
+			on = on or awake.has(info.cell + part.cell)
+		app.store.building_states[id].lit = on
+		changed.append(id)
+		lit += 1 if on else 0
+	app.store.building_states_changed.emit(changed)
+	return lit
+
+
 static func _building_away(app, min_m: float) -> int:
 	var Grid := preload("res://Scenes/grid.gd")
 	var body = app.world_view.npc_nodes.get(app.player_hud.npc_id) if app.world_view != null else null
