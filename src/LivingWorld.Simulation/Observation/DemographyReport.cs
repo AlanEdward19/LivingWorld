@@ -139,9 +139,10 @@ public static class DemographyReport
         Func<LivingWorld.Simulation.Scheduling.ISimulationSystem, LivingWorld.Simulation.Scheduling.ISimulationSystem>? swapSystem = null,
         LivingWorld.Domain.Ontogeny.OntogenyRules? ontogenyRules = null, LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null,
         LivingWorld.Domain.Climate.ClimateRules? climateRules = null,
-        LivingWorld.Domain.Economy.NaturalWaterRules? naturalWaterRules = null)
+        LivingWorld.Domain.Economy.NaturalWaterRules? naturalWaterRules = null,
+        (WorldState World, WorldClock Clock)? create = null) // #162: o mundo de um cenário JSON no lugar da vila de código
     {
-        var (world, baseClock) = ScenarioRunner.Create(seed, familyRules: familyRules, needsRules: needsRules, inventionRules: inventionRules,
+        var (world, baseClock) = create ?? ScenarioRunner.Create(seed, familyRules: familyRules, needsRules: needsRules, inventionRules: inventionRules,
             agricultureRules: agricultureRules, economyRules: economyRules, crimeRules: crimeRules, extraordinary: extraordinary, ontogenyRules: ontogenyRules,
             cityLayout: cityLayout, climateRules: climateRules, naturalWaterRules: naturalWaterRules);
         if (brain is not null) world.UseBrain(brain); // AD-160b: nulo = o do cenário (ligado); BrainRules.Off desliga
