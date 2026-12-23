@@ -72,12 +72,13 @@ cada quadro. Contado na vila de 150 pessoas (1109 quadros): 0,73 ms por quadro i
 assentado no plano não refaz conta nem reescreve a transformação (`NpcActor._calm`), a rota acabada não é recalculada
 (`RouteWalk.done_at`) e o esmaecer troca as peças em 8 degraus. Na margem do rio o chão segue medido todo quadro.
 
-Contra a `f1a34b08`, pares alternados, 8 s sem limite de quadros, RTX 3050 (razão da mediana; 1,00 = igual):
+Contra a `f1a34b08`, pares alternados, 8 s sem limite de quadros, RTX 3050 (razão da mediana; 1,00 = igual). O "antes" é a `main`
+978a5a100, da mesma tarde; a `main` de onde o conserto saiu (6bd6b7fdb) não foi medida sozinha:
 
 | Cena | Passe `npcs` antes | depois | FPS médio antes | depois |
 |---|---|---|---|---|
-| Vila a 1 h/s (4 pares) | 1,84 | 1,30 | 0,841 | 0,913 |
-| Vila, 12h30 (3 pares) | não medido | 1,15 | 0,895 | 0,917 |
-| Rua da metrópole, 17 h (3 pares) | não medido | 1,24 | não medido | 1,168 |
+| Vila a 1 h/s (6 e 4 pares) | 1,92 | 1,30 | 0,779 | 0,913 |
+| Vila, 12h30 (6 e 3 pares) | 1,30 | 1,15 | 0,895 | 0,917 |
+| Rua da metrópole, 17 h (3 e 3 pares) | 1,77 | 1,24 | 1,036 | 1,168 |
 
 O que ainda falta na vila (0,45 ms por quadro): 0,17 no passe `npcs`, ~0,2 na CPU do desenho e o resto sem dono.
