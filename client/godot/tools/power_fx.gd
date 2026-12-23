@@ -297,6 +297,10 @@ func _shot(name: String) -> void:
 func _damaged() -> void:
 	for child in get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and n.mesh is BoxMesh and n.mesh.size.y > 0.21):
 		child.visible = false
+	layer.clear()
+	for body in [caster, foe]:
+		if body != null:
+			body.visible = false
 	var town := preload("res://Scenes/render/building_renderer.gd").new()
 	add_child(town)
 	var pms := [120, 380, 650, 1000]

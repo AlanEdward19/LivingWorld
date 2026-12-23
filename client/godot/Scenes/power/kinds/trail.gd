@@ -9,7 +9,6 @@ const BOUNDS := 8.0
 const POINTS := 16
 const GAP := 0.20 ## u entre dois pontos guardados
 const LINGER := 0.70 ## s que um ponto dura; apaga aos poucos nesse tempo
-
 const MIDDLE := 0.52 ## o meio da fita, em alturas do corpo
 const HALF := 0.44 ## e a meia altura dela correndo: do tornozelo ao alto da cabeça, sem tocar o chão
 

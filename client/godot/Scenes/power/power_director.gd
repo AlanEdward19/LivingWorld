@@ -34,6 +34,7 @@ const DEV_ID := -2 ## quem os passos de desenvolvimento mexem, sem uso no motor
 
 var layer
 var woke := Callable() ## (há alguém com poder à vista): avisado só quando muda; o resto do jogo não pergunta a cada quadro
+var _told := false
 var _people: Dictionary = {} ## id -> estado de quem tem poder à vista
 
 
@@ -46,8 +47,10 @@ func busy() -> bool:
 
 
 func _tell() -> void:
-	if woke.is_valid():
-		woke.call(busy())
+	if _told != busy():
+		_told = busy()
+		if woke.is_valid():
+			woke.call(_told)
 
 
 ## O observável de uma pessoa chegou ou mudou. `now_ms` = o relógio do mundo (o uso que já acabou não toca quando ela entra na cena).
