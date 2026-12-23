@@ -65,7 +65,7 @@ public sealed class SkillSet
 
         public static Table CopyOf(IReadOnlyDictionary<int, double> source)
         {
-            if (source is Table table) return new Table(table._ids, (double[])table._values.Clone());
+            if (source is Table table) return new Table(table._ids, table._values.AsSpan().ToArray());
             var ids = new int[source.Count];
             var values = new double[source.Count];
             int i = 0;

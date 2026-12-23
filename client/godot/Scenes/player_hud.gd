@@ -2121,6 +2121,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "mind") and rpg and is_active and not popup_open() and not typing():
 		get_viewport().set_input_as_handled()
 		mind_requested.emit() # #207: a mente da pessoa possuída
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "show_all") and rpg and is_active and not typing() and frame != null and frame.focus.toggle():
+		get_viewport().set_input_as_handled() # #929: na luta, mostra tudo (ou recolhe de novo)
 	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "free_will") and rpg and not popup_open() and not typing() and free_will != null:
 		get_viewport().set_input_as_handled()
 		toggle_free_will() # #268: livre-arbítrio do corpo sem ordem
@@ -2202,10 +2204,10 @@ func latency_median_ms() -> float:
 const OBJECT_TEXT := {"table": "Mesa", "bench": "Banco", "crate": "Caixote", "barrel": "Barril", "counter": "Balcão", "shelf": "Prateleira",
 	"bed": "Cama", "chest": "Baú", "anvil": "Bigorna"}
 const KIND_TEXT := {"counter": "Balcão", "door": "Porta", "stock": "Despensa", "stall": "Banca", "bed": "Cama", "person": "", "house": "Sua casa",
-	"stairs": "Escada", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "visit": "Visita", "loan": "Empréstimo"}
+	"stairs": "Escada", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "visit": "Visita", "loan": "Empréstimo", "fallen": "Quem caiu do céu"}
 const VERB_TEXT := {"enter": "Entrar", "exit": "Sair", "take": "Pegar", "deposit": "Guardar o que leva", "buy": "Comprar",
 	"sell": "Vender", "sleep": "Dormir", "talk": "Conversar", "strike": "Bater", "abandon": "Abandonar", "up": "Subir",
-	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "gather": "Cortar lenha", "steal": "Furtar", "return": "Devolver", "eat": "Comer",
+	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "carry": "Levar nos braços", "gather": "Cortar lenha", "steal": "Furtar", "return": "Devolver", "eat": "Comer",
 	"socialize": "Conversar", "idle": "Descansar", "home": "Entrar como quem mora aqui", "make": "Fazer"} # #209: a porta e o serviço para quem não sabe a vida da pessoa
 
 
@@ -2797,6 +2799,7 @@ func strike(target: int) -> void:
 		if not swung:
 			struck.emit(target) # sem previsão: o braço sobe quando o motor aceita
 		combat.note_strike(int(body.get("readyInMs", 0)), Time.get_ticks_msec())
+		note_fight()
 		if body.get("pose") is Dictionary:
 			note_combat(body.pose)
 		struck_hit.emit(target)
@@ -2815,9 +2818,16 @@ func strike(target: int) -> void:
 func note_combat(pose: Dictionary) -> void:
 	for event in combat.note_pose(pose, Time.get_ticks_msec()):
 		incoming.emit(String(event.outcome), int(event.damage), int(event.by))
+		note_fight()
 		if event.outcome == "Hit":
 			_body_clock = BODY_EVERY # a saúde mudou: a barra lê já
 	_sync_guard()
+
+
+## #929: o motor disse que o corpo está lutando: a interface se recolhe (`fight_focus.gd`).
+func note_fight() -> void:
+	if frame != null and is_active:
+		frame.focus.note()
 
 
 ## A guarda que vale agora no corpo ("" quando a janela do motor acabou); avisa o app só quando muda.
@@ -2856,6 +2866,7 @@ func _defend(kind: String) -> void:
 		var body: Dictionary = response.body
 		note_combat(body.get("pose", body) if body.get("pose", body) is Dictionary else body)
 		defended.emit("Block" if kind == "block" else "Dodge")
+		note_fight()
 	elif response.status == 404:
 		_lost("Você não controla mais %s." % npc_name)
 	else:
@@ -2902,6 +2913,7 @@ func _reset_combat() -> void:
 		guard_changed.emit("")
 	if frame != null:
 		frame.set_combat(0, "", 0)
+		frame.focus.reset()
 
 
 ## Segurando a guarda: quando a janela acaba e o motor deixa, renova (o corpo continua protegido enquanto o jogador segura).
