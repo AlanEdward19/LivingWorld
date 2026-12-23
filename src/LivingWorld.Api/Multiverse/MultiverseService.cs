@@ -315,7 +315,7 @@ public sealed partial class MultiverseService
         lock (_library.Gate)
         {
             if (Registry() is not { } registry) return Outcome<UniverseView>.Refuse(409, OffError);
-            if (world.Multiverse is null) world.UseMultiverse(_host.Current.Multiverse!.Rules); // de dentro dele também se volta
+            if (world.Multiverse is null) world.UseMultiverse(_host.Current.Multiverse!.Rules with { Words = null }); // de dentro dele também se volta; o que os números dele querem dizer, só ele diria
             if (_library.Contains(world.Seed)) return Outcome<UniverseView>.Refuse(409, "Já existe um universo com esta seed.");
             if (Full(registry, _host.Current.Multiverse!.Rules) is { } full) return Outcome<UniverseView>.Refuse(409, full);
             world.Rename(UniqueName(string.IsNullOrWhiteSpace(request.Name) ? $"Universo {registry.Universes.Count + 1}" : request.Name.Trim()));
