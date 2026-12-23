@@ -350,6 +350,9 @@ public static class WorldSnapshot
                 ? crimeRulesNode.Deserialize<LivingWorld.Domain.Crime.CrimeRules>(JsonOptions) : null,
             node.TryGetPropertyValue("Crime", out var crimeNode) && crimeNode is not null
                 ? crimeNode.Deserialize<LivingWorld.Simulation.Crime.CrimeLedger>(JsonOptions) : null);
+        rehydrated.RestoreDiseases( // #166: ausente = nenhuma doença nasceu no mundo
+            node.TryGetPropertyValue("Diseases", out var diseasesNode) && diseasesNode is not null
+                ? diseasesNode.Deserialize<DiseaseLedger>(JsonOptions) : null);
         rehydrated.RestoreHouseholdCare( // #151: ausente = ninguém precisa de cuidado
             node.TryGetPropertyValue("HouseholdCare", out var careNode) && careNode is not null
                 ? careNode.Deserialize<LivingWorld.Simulation.Population.Family.CareLedger>(JsonOptions) : null);

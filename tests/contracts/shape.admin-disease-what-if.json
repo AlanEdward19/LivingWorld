@@ -1,0 +1,24 @@
+{
+  "days": "number",
+  "introduced": {
+    "diseaseId": "number",
+    "name": "string",
+    "npcIds": [
+      "number"
+    ]
+  },
+  "with": {
+    "alive": "number",
+    "cases": "number",
+    "deaths": "number",
+    "diseaseDeaths": "number",
+    "sickNow": "number"
+  },
+  "without": {
+    "alive": "number",
+    "cases": "number",
+    "deaths": "number",
+    "diseaseDeaths": "number",
+    "sickNow": "number"
+  }
+}
