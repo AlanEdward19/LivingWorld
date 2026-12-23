@@ -86,6 +86,7 @@ public sealed class TickLoopService(
 
     private void RunLockedCycle()
     {
+        library.FinishDailySave(); // #156: o save diário já codificado entra no banco aqui, também com o mundo em pausa
         if (simulationHost.IsPaused)
         {
             simulationHost.CountPausedCycle();
@@ -115,7 +116,7 @@ public sealed class TickLoopService(
         if (world.CurrentDate.MillisecondOfHour == 0 || ++_cycles % every == 0)
             PublishDeltas(world);
         if (world.CurrentDate.MillisecondOfHour == 0 && world.CurrentDate.TotalHours % 24 == 0)
-            library.Save(world);
+            library.SaveDaily(world);
     }
 
     /// <summary>Publica o delta dos escopos com assinante para o estado atual do mundo. Público para que
