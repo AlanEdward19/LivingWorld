@@ -145,6 +145,37 @@ public class TownHistoryTests
         Assert.Equal([nameof(WorldEventKind.CityMerged), nameof(WorldEventKind.Starvation)], t.Tales(t.Mother).Select(x => x.Kind).Order());
     }
 
+    /// <summary>Quatro mortos em vinte são fome, ainda que a cidade que absorveu a aldeia seja grande; quatro numa cidade grande não são, ainda que
+    /// quem a absorveu seja pequena.</summary>
+    [Theory]
+    [InlineData(0, 400, true)]
+    [InlineData(400, 0, false)]
+    public void The_famine_of_an_absorbed_town_is_measured_by_its_own_people(int inDaughter, int inMother, bool told)
+    {
+        var t = new Town();
+        t.Daughter.AbsorbPool(new AggregatePopulationPool(inDaughter, 0, 0), []);
+        t.Mother.AbsorbPool(new AggregatePopulationPool(inMother, 0, 0), []);
+        t.Starve(0, 4);
+        t.World.MergeCityInto(t.Daughter, t.Mother);
+        var loaded = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(t.World));
+        Assert.Equal(t.World.TownYear, loaded.TownYear); // o número guardado na fusão também é salvo
+        t.Pass(t.Year + 1);
+        Assert.Equal(told, t.Tales(t.Mother).Any(x => x.Milestone == SocietyMilestones.Famine));
+        if (told) Assert.Equal(0.75 + 0.25 * 4 / 20, t.Yearly("famine").Significance, 9);
+    }
+
+    /// <summary>O hash guardado não esconde o que a cidade passou a sofrer depois dele.</summary>
+    [Fact]
+    public void The_hash_follows_the_year_of_the_town()
+    {
+        var t = new Town();
+        t.Leave(0, 1);
+        string before = WorldSnapshot.CanonicalHash(t.World);
+        t.Leave(1, 1);
+        Assert.NotEqual(before, WorldSnapshot.CanonicalHash(t.World));
+        Assert.Equal(WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(t.World))), WorldSnapshot.CanonicalHash(t.World));
+    }
+
     /// <summary>A morte no meio da hora (o jogador, o passo fino) cai depois da passada da hora: o relato não pode se perder.</summary>
     [Fact]
     public void What_happens_between_two_hours_is_told_in_the_next_one()
@@ -300,6 +331,11 @@ public class TownHistoryTests
         })
             Assert.Contains(field, TownHistoryScenarioBlock.Read("{\"TownHistory\":{\"Events\":" + events + "}}").Error!, StringComparison.Ordinal);
         string root = LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot();
+        string village = File.ReadAllText(Path.Combine(root, "scenarios", "default.json")); // e o mundo criado leva o que o cenário diz
+        Assert.Equal(TownHistoryRules.Default.Events, ScenarioLoaderV2.LoadWorld(village).Value!.World.HistoryRules.Towns!.Events);
+        var without = System.Text.Json.Nodes.JsonNode.Parse(village)!.AsObject();
+        Assert.True(without.Remove("TownHistory"));
+        Assert.Null(ScenarioLoaderV2.LoadWorld(without.ToJsonString()).Value!.World.HistoryRules.Towns);
         foreach (string json in new[] { "scenarios", "scenarios/periods" }.SelectMany(d => Directory.GetFiles(Path.Combine(root, d), "*.json")).Select(File.ReadAllText))
             if (json.Contains("\"CitiesEnabled\": true", StringComparison.Ordinal)) // todo cenário da casa com cidades liga
                 Assert.Equal(TownHistoryRules.Default.Events, TownHistoryScenarioBlock.Read(json).Value!.Events);

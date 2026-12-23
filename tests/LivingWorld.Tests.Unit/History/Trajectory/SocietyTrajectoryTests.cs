@@ -362,6 +362,15 @@ public class SocietyTrajectoryTests
         Assert.False(FactPeople.AreRight(Evicted(world.Npcs.First(n => !AtHome(n))), world));
     }
 
+    /// <summary>A correção começa pelo número do fato corrigido, e as pessoas dela quem corrigiu disse: vale também quando os números coincidem.</summary>
+    [Fact]
+    public void A_correction_keeps_its_people_even_when_the_corrected_fact_has_the_same_number()
+    {
+        var world = ScenarioRunner.Create(5, initialPopulation: 12).World;
+        var who = world.Npcs[^1];
+        Assert.True(FactPeople.AreRight(new Fact(new FactId(99), 5, WorldEventKind.CompensatingCorrection, [who.Id], who.City, 0.5, $"{who.Id.Value}|x|motivo"), world));
+    }
+
     [Fact]
     public void A_real_death_written_with_only_the_number_is_still_told()
     {

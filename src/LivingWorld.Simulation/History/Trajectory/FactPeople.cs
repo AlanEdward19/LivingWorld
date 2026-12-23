@@ -15,6 +15,8 @@ public static class FactPeople
     {
         switch (fact.Kind)
         {
+            case WorldEventKind.CompensatingCorrection:
+                return true; // o número é o do fato corrigido, e as pessoas quem corrigiu disse
             case var kind when EventPeople.OfHouse(kind) && LivesInTheHouse(fact, world):
                 return true; // quem mora só na casa de mesmo número que o seu
             case var kind when StartsWithAnotherNumber(kind):

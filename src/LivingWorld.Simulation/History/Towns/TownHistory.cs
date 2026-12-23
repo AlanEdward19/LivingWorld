@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
@@ -10,8 +11,10 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.History.Towns;
 
-/// <summary>O que a cidade vem sofrendo no ano: quantos casos do marco <see cref="Milestone"/>, do primeiro ao último.</summary>
-public sealed record TownSeries(CityId City, string Milestone, WorldEventKind Kind, int Count, long FirstTick, long LastTick);
+/// <summary>O que a cidade vem sofrendo no ano: quantos casos do marco <see cref="Milestone"/>, do primeiro ao último. <see cref="Left"/>: quantos
+/// moradores restavam quando outra cidade a absorveu; nulo enquanto ela existe.</summary>
+public sealed record TownSeries(CityId City, string Milestone, WorldEventKind Kind, int Count, long FirstTick, long LastTick,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Left = null);
 
 /// <summary>O que acontece com uma cidade vira fato histórico, e os moradores dela passam a contar (issue #827). O marco e a cidade saem do mesmo
 /// registro da trajetória (<see cref="SocietyMilestones"/>); o peso e o corte, de <see cref="TownHistoryRules"/>.
@@ -42,7 +45,7 @@ internal static class TownHistory
     }
 
     /// <summary>Fecha o ano: cada série que chegou ao mínimo vira um fato só, com a contagem. A cidade absorvida no meio do ano não tem mais quem
-    /// conte; a que a absorveu conta por ela.</summary>
+    /// conte; a que a absorveu conta por ela, e a parte atingida é a dos moradores de lá.</summary>
     public static void CloseYear(WorldState world, TickContext ctx)
     {
         if (world.TownYear is not { } year) return;
@@ -50,12 +53,20 @@ internal static class TownHistory
             foreach (var series in year.OrderBy(s => s.City.Value).ThenBy(s => s.Milestone, StringComparer.Ordinal))
             {
                 if (rules.Of(series.Milestone) is not { } rule || series.Count < rule.MinPerYear || Heir(world, series.City) is not { } teller) continue;
-                double hit = (double)series.Count / (series.Count + CityPopulationQuery.Population(world, teller));
+                double hit = (double)series.Count / (series.Count + (series.Left ?? CityPopulationQuery.Population(world, teller)));
                 if (hit < rule.MinShare) continue;
                 Record(world, ctx, series.Kind, series.LastTick, teller, null, rule.Weight + (1 - rule.Weight) * hit, string.Create(
                     CultureInfo.InvariantCulture, $"{series.Milestone}|{series.City.Value}|{series.Count}|{series.FirstTick}|{series.LastTick}"));
             }
         world.SetTownYear(null);
+    }
+
+    /// <summary>A cidade vai ser absorvida: as séries dela guardam quantos moradores restam, antes que se misturem aos da outra.</summary>
+    public static void BeforeMerge(WorldState world, CityId city)
+    {
+        if (world.TownYear is not { } year || !year.Any(s => s.City == city)) return;
+        long left = CityPopulationQuery.Population(world, city);
+        world.SetTownYear(year.Select(s => s.City == city ? s with { Left = left } : s).ToList());
     }
 
     /// <summary>O marco de um fato que resume o ano de uma cidade; nulo no fato de uma pessoa ou de um dia.</summary>

@@ -28,7 +28,7 @@ testemunha.
 2. Par de mutação: sem `Towns`, nada disso é contado.
 3. A fome do ano é um fato só, com contagem e datas; menos que o mínimo, em número ou em parte da cidade, não é fome; o ano seguinte começa do zero.
 4. Surto e técnica entram uma vez; o surto cita o primeiro doente, e não a pessoa de número igual ao da doença.
-5. Cidade absorvida no meio da fome: quem a absorveu conta, e o fato guarda onde foi.
+5. Cidade absorvida no meio da fome: quem a absorveu conta, o fato guarda onde foi, e a parte atingida é a dos moradores de lá.
 6. A fundação entra na biografia de quem fundou, e a cidade não a conta duas vezes quando essa pessoa morre.
 7. Cânone cheio despeja o relato mais leve.
 8. O que acontece no meio da hora também é contado.
