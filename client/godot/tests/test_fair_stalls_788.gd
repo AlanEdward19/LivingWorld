@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 ## #788: a feira de rua que o motor diz aberta (`livingState.fairs`, `fairUpserts`/`fairRemoved`) vira barracas no largo e some quando ela fecha.
 
 const Sites := preload("res://tests/test_work_sites.gd")
+const Validator := preload("res://Contract/shape_validator.gd")
 const FairBook := preload("res://Store/fair_book.gd")
 const FairStalls := preload("res://Scenes/render/fair_stalls.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
@@ -12,6 +13,13 @@ static func fair(quantity := 120) -> Dictionary:
 	return {"id": 7, "name": "feira", "location": {"x": 1, "y": 1}, "opensAtMs": 0, "closesAtMs": 21600000,
 		"stalls": [{"cell": {"x": 0, "y": 2}, "side": 0}, {"cell": {"x": 1, "y": 2}, "side": 0}, {"cell": {"x": 2, "y": 3}, "side": 1}, {"cell": {"x": 1, "y": 4}, "side": 2}],
 		"goods": [{"resourceId": 1, "name": "comida", "quantity": quantity, "price": 2}]}
+
+
+func test_fixtures_follow_the_contract_shapes() -> void:
+	eq(Validator.validate([fair()], Validator.load_shape("city-subscribe").payload.livingState["fairs?"]), [], "feiras do retrato")
+	var shape: Dictionary = Validator.load_shape("visual-delta").payload
+	eq(Validator.validate([fair(0)], shape["fairUpserts?"]), [], "fairUpserts")
+	eq(Validator.validate([7], shape["fairRemoved?"]), [], "fairRemoved")
 
 
 func _nodes(app) -> int:
