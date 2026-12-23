@@ -40,7 +40,7 @@ class Motor:
 		var name := String(command.command)
 		seen.append(name)
 		if paused and name != "hold":
-			return {"seq": command.seq, "ok": false, "status": 409, "body": {"error": "conflict: mundo pausado pelo admin"}}
+			return {"seq": command.seq, "ok": false, "status": 409, "error": "conflict: mundo pausado pelo admin"} # o formato do canal
 		var body: Dictionary = {"npcId": 7, "playerId": "p-1"}
 		match name:
 			"hold":
