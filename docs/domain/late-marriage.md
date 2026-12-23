@@ -14,8 +14,8 @@ Tudo em `MarriageCustom` (`FamilyRules.Marriage`; nulo = desligado, mundo idênt
 - **Casa** (`OwnHome`): a que um dos dois chefia, uma vaga na cidade, ou o que a obra custa (as horas de trabalho e de material
   de `StreetRules`, pagas ao jornal do mundo). A obra em si é a do AD-184, com tempo, material e braço reais.
 - **Enxoval** (`SetupMonths`): meses de gasto de uma casa de dois.
-- **Dote** (`DowryShare`, `DowryReserveMonths`): no casamento os pais completam o que falta, só do que têm acima da reserva da
-  casa deles. A moeda muda de mão, nenhuma é criada (`DowryPaid`).
+- **Dote** (`DowryShare`, `DowryReserveMonths`): no casamento os pais põem o enxoval, até o que montar casa custa, só do que têm
+  acima da reserva da casa deles. A moeda muda de mão, nenhuma é criada (`DowryPaid`).
 - **Ano ruim** (`LeanYearWeight`): o celeiro comum curto tira vontade de casar. Ver "O estoque comum".
 
 O casal que se quer mas ainda não pode espera prometido até `BetrothalMonths`; depois desiste (`CourtshipRejected`, `SemMeios` ou
@@ -39,7 +39,7 @@ Bloco opcional; cultura sem costume próprio usa o comum, e erro cita o campo. `
 
 ```json
 "Marriage": {
-  "Common": { "UsualAgeWomen": 24, "UsualAgeMen": 26 },
+  "Common": { "UsualAgeWomen": 25, "UsualAgeMen": 27 },
   "Cultures": [ { "Culture": 2, "UsualAgeWomen": 17, "OwnHome": false, "Service": null } ]
 }
 ```

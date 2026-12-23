@@ -50,11 +50,11 @@ public sealed record MarriageCustom
 
     /// <summary>Idade em que a vizinhança acha a mulher e o homem em idade de casar. Antes dela a vontade de cada um cai, na
     /// proporção do que falta desde a maioridade.</summary>
-    public int UsualAgeWomen { get; init; } = 24;
-    public int UsualAgeMen { get; init; } = 26;
+    public int UsualAgeWomen { get; init; } = 25;
+    public int UsualAgeMen { get; init; } = 27;
 
     /// <summary>Quanto casar cedo demais tira da vontade (0 = ninguém repara na idade). Pesa mais no prudente que no impulsivo.</summary>
-    public double AgeNormWeight { get; init; } = 0.8;
+    public double AgeNormWeight { get; init; } = 0.85;
 
     /// <summary>O casal tem de ter casa: a que um dos dois chefia, uma vazia da cidade, ou o que a obra da casa custa em dias de
     /// salário. Falso = mora com os pais (família extensa) e casa sem casa própria.</summary>
@@ -65,10 +65,10 @@ public sealed record MarriageCustom
 
     /// <summary>Meses de gasto de uma casa de dois que o enxoval custa (móveis, panela, roupa de cama, a despensa até a colheita).
     /// 0 = sem enxoval.</summary>
-    public double SetupMonths { get; init; } = 6;
+    public double SetupMonths { get; init; } = 9;
 
     /// <summary>Parte do que os pais têm acima da reserva deles (<see cref="DowryReserveMonths"/>) que vai com o filho ou a filha
-    /// no casamento, até completar o que falta ao casal. 0 = sem dote.</summary>
+    /// no casamento, até somar o que montar casa custa ao casal. 0 = sem dote.</summary>
     public double DowryShare { get; init; } = 0.3;
 
     /// <summary>Meses de gasto da própria casa que os pais guardam antes de dar o dote.</summary>
