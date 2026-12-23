@@ -260,6 +260,21 @@ static func run(app: Node, steps: Array) -> void:
 			"player":
 				await app.select_npc(int(arg))
 				await app.incarnate(int(arg))
+			"mind": # #207: `mind` abre ou fecha a mente da pessoa possuída; `mind:texto` fala com ela e espera a resposta; `perf:S,mente` mede com ela aberta
+				if app.player_frame != null and app.player_frame.guide.visible:
+					app.player_frame.guide.close() # o guia do primeiro corpo ocupa a mesma coluna
+				if arg == "" or not app.mind.is_open:
+					await app.mind.toggle()
+				if arg != "":
+					await app.mind.send(arg)
+					var asked := Time.get_ticks_msec()
+					while app.mind.waiting and Time.get_ticks_msec() - asked < 13000:
+						await app.get_tree().process_frame
+				print("mind: aberta=", app.mind.is_open, " linhas=", app.mind.lines.map(func(l): return "%s: %s" % [l.kind, l.text]), " estado=", app.mind.status_text)
+			"mindact": # #207: `mindact:Eat` ordena a ação ao corpo e imprime o pensamento que ela provocou
+				var ordered: Dictionary = await app.api.player_action(app.player_hud.player_id, arg)
+				await app.get_tree().create_timer(0.4).timeout
+				print("mindact: ", arg, " ok=", ordered.ok, " pensou=", app.mind.lines[-1] if not app.mind.lines.is_empty() else {}, " aviso=", app.toasts.history.slice(-1))
 			"balloons": # #271: o balão de cada pessoa desenhada: o que o motor disse que faz e o humor
 				var said := []
 				for bid in app.world_view.npc_nodes:
