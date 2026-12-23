@@ -278,6 +278,33 @@ public class DefaultPeriodSeederTests
         Assert.Equal([], current.Select(p => p.Key).Union(now.Select(p => p.Key)).Where(key => !JsonNode.DeepEquals(current[key], now[key]))); // o preset gravado fica igual ao de agora
     }
 
+    /// <summary>#182: o preset gravado com a cama de cada um e sem o descanso do chão ganha o do dado, numa versão nova; com o bloco editado, fica como está.</summary>
+    [Theory]
+    [InlineData(8, 2)]
+    [InlineData(5, 1)]
+    public void SeedIfEmpty_gives_the_floor_rest_only_to_a_stored_preset_nobody_edited(int max, int version)
+    {
+        var (repository, _) = EmptyRepository();
+        var current = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!;
+        var old = current.DeepClone();
+        old["FamilyBeds"]!["-1"]!.AsObject().Remove("floorRest");
+        old["FamilyBeds"]!["-1"]!["max"] = max;
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(version, latest.Version);
+        if (version == 2) Assert.True(JsonNode.DeepEquals(current, JsonNode.Parse(latest.PayloadJson)));
+    }
+
     /// <summary>#516: a mobília que alguém editou não é trocada pela do código para ganhar as camas.</summary>
     [Fact]
     public void SeedIfEmpty_does_not_replace_the_furniture_someone_edited_to_give_the_family_beds()

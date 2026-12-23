@@ -72,7 +72,7 @@ public sealed class NeedsDecaySystem : ISimulationSystem
     {
         if (rules.ThirstDecayPerHour <= 0) return;
         if (npc.ThirstNeed.TicksAtZero(now) >= ThirstSurvivalHours(rules))
-            NpcDeath.Apply(world, ctx, npc, WorldEventKind.Dehydration);
+            NpcDeath.Apply(world, ctx, npc, WorldEventKind.Dehydration, $"sede|{npc.City.Value}"); // #125: a cidade em que morreu
     }
 
     /// <summary>Sono em 0 por mais que o tempo de 100 a 0 tira 2 de saúde por hora, até o piso da exaustão. O sono restaurado (necessidade &gt; 0) interrompe a perda — a saúde volta pelos meios de sempre.</summary>
@@ -116,7 +116,7 @@ public sealed class NeedsDecaySystem : ISimulationSystem
         if (rules.HungerDecayPerHour <= 0) return;
 
         if (now - npc.HungerZeroSinceTick.Value >= StarvationTicksFor(world, npc, rules, now))
-            NpcDeath.Apply(world, ctx, npc, WorldEventKind.Starvation);
+            NpcDeath.Apply(world, ctx, npc, WorldEventKind.Starvation, $"fome|{npc.City.Value}");
     }
 
     /// <summary>Jejum que mata: o do cenário vezes o fator da idade (AD-134: criança e idoso aguentam menos). Só calculado

@@ -30,7 +30,7 @@
           {"State": "Friends", "PerHour": 0.2},
           {"Place": "Square", "PerHour": 10}
         ],
-        "Actions": {"Socialize": 25},
+        "Actions": {"Socialize": 45},
         "Places": {"Friend": 120, "Home": 20, "Square": 100},
         "OwnAppeal": 40,
         "Mood": {"Emotion": "Loneliness", "PerDay": 0.01}
