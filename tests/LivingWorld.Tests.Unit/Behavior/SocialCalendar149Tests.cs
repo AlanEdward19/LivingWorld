@@ -176,6 +176,8 @@ public class SocialCalendar149Tests
             var idle = world.AliveNpcIndex.Alive.Where(n => n.Employer is null).Take(20).ToList(); // quem foi contratado para a roça tem um dia a mais na entressafra
             Assert.NotEmpty(idle);
             Assert.All(idle, n => Assert.Equal(rest, SiteWork.MutiraoToday(world, n)));
+            // a família da casa em obra vai na folga e guarda também o dia de semana dela
+            Assert.All(idle, n => Assert.Equal(rest || world.Calendar.WeekdayOf(n.Id.Value + world.CurrentDate.TotalHours / 24) == 0, SiteWork.MutiraoToday(world, n, ownHouse: true)));
             clock.Run(world, 24);
         }
         var (plain, _) = MenuWorlds.Load(Village, 5, RoutineProbe.WithoutCalendar);

@@ -26,7 +26,7 @@ Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte
   marcada a rotina é estar lá e conversar, e o turno espera. Quem já tem convite na mesma hora não é chamado de novo.
 - **O corpo vem antes**: a rotina é só o termo de hábito da decisão; fome, sede, sono e doença passam na frente, na festa como no turno.
 - **Mutirão** ([build-works.md](build-works.md)): com folga semanal no calendário, a casa se levanta nela, todos juntos, com até `Builders` (12 no menu)
-  parentes e vizinhos além dos de sempre (quem lavra dá mais um dia por semana na
+  parentes e vizinhos além dos de sempre; a família da casa guarda também o dia de semana que já tirava para a obra (quem lavra dá mais um dia por semana na
   entressafra, como antes). Sem calendário, o dia de cada um sai do id. Ninguém larga um dia de turno por ele na semeadura nem na ceifa.
 - **A colheita segue a luz** (AD-180): o rendimento por hora já era escalado pela luz do dia, então a jornada nova não muda a conta da terra.
 

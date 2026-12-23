@@ -117,7 +117,7 @@ public static class SiteWork
         // AD-185: a casa sem água bastante manda primeiro à fonte (quem ajuda na obra é quem iria buscá-la)
         if (LivingWorld.Simulation.Economy.Supply.WaterFetch.HomeNeedsWater(world, npc)) return false;
         if (npc.Employer is null) return true;
-        if (world.StreetRules.MutiraoDays && work.Mutirao.Contains(npc.Id.Value) && MutiraoToday(world, npc)) return true; // AD-195
+        if (world.StreetRules.MutiraoDays && work.Mutirao.Contains(npc.Id.Value) && MutiraoToday(world, npc, ownHouse: npc.Household?.Value == work.Household)) return true; // AD-195
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
         return LivingWorld.Simulation.Careers.CareerRoutine.Now(world, npc, world.ActionCatalog, profession, stage)
@@ -126,20 +126,22 @@ public static class SiteWork
 
     /// <summary>AD-195: hoje é o dia de mutirão deste ajudante empregado: um dia por semana (o dia da semana dele, pelo id), dois na
     /// entressafra de quem lavra, nunca na semeadura nem na ceifa de quem lavra (a roça não espera). Sem dia de descanso no
-    /// calendário do cenário, o dia da semana de cada um faz as vezes dele.</summary>
-    internal static bool MutiraoToday(WorldState world, Npc npc)
+    /// calendário do cenário, o dia da semana de cada um faz as vezes dele; com ele (#149) os de fora vão todos na folga, e a família da casa
+    /// (<paramref name="ownHouse"/>) guarda também o dia de semana que já tirava para a obra dela.</summary>
+    internal static bool MutiraoToday(WorldState world, Npc npc, bool ownHouse = false)
     {
         long day = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
         int slot = world.Calendar.WeekdayOf(npc.Id.Value + day); // AD-293: a semana do calendário
         bool? shared = LivingWorld.Simulation.Behavior.Needs.SocialDays.RestToday(world, npc); // #149: com a folga no calendário, o mutirão é nela, todos juntos
+        bool today = shared is { } rest ? rest || ownHouse && slot == 0 : slot == 0;
         var agri = world.AgricultureRules;
         if (agri.Enabled && npc.Employer is { } id && world.FindWorkplace(id) is { } place && world.FindCropAt(place.Location) is not null)
         {
             int month = world.SeasonDate().Month;
             bool peak = agri.IsSowingMonth(month) || (month >= agri.EarliestRipeningMonth && month <= agri.ExpectedHarvestMonth + 1);
-            return !peak && ((shared ?? slot == 0) || slot == 3);
+            return !peak && (today || slot == 3);
         }
-        return shared ?? slot == 0;
+        return today;
     }
 
     /// <summary>A célula onde a turma trabalha: a primeira do trecho, ou o lote do prédio.</summary>
