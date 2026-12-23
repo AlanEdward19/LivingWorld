@@ -2,7 +2,6 @@ using LivingWorld.Api.Visual.Projection;
 using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Cities;
@@ -121,6 +120,27 @@ public class Fair788Tests
         Assert.Equal(before, WorldSnapshot.Serialize(WorldSnapshot.Deserialize(before)));
     }
 
+    /// <summary>O sábado gravado no meio de uma ida à feira, sem a barraca escolhida no JSON (como antes do campo): reabre com o mesmo hash canônico do mundo com o campo nulo.</summary>
+    [Fact]
+    public void A_saturday_saved_in_the_middle_of_a_trip_without_the_chosen_stall_reopens_the_same()
+    {
+        var run = Couple(body: false, 7, 275);
+        var world = run.World;
+        while (world.Food?.Houses.Any(h => h.Trip?.Stall is not null) != true)
+        {
+            Assert.True(world.CurrentDate.TotalMilliseconds < 6 * Day, "ninguém foi à feira");
+            run.Host.Cycle(run.Service);
+        }
+
+        string now = WorldSnapshot.Serialize(world), before = System.Text.RegularExpressions.Regex.Replace(now, ",\"Stall\":\\d+", "");
+        Assert.NotEqual(now, before);
+        var reopened = WorldSnapshot.Deserialize(before);
+        foreach (var house in world.Food!.Houses.Where(h => h.Trip is not null)) house.Trip!.Stall = null;
+        world.FoodChanged();
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened)); // só a barraca saiu do mundo
+        foreach (var npc in world.Npcs) Assert.Equal(FairGround.StallOf(world, npc), FairGround.StallOf(reopened, reopened.FindNpc(npc.Id)!)); // a ida antiga usa a conta pelo id
+    }
+
     private static Workplace FairOf(WorldState world) => world.Workplaces.Single(w => w.LocationType.Id == 7);
 
     private static void Until(Run run, long ms)
@@ -180,6 +200,41 @@ public class Fair788Tests
     });
 
     private static int Cheb(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
+
+    /// <summary>De cada casa se chega a pé a cada barraca e ao ponto da feira, e com quatro pessoas comprando ninguém divide a célula com ninguém nem está dentro de um prédio.</summary>
+    [Theory]
+    [InlineData(275)]
+    [InlineData(11)]
+    [InlineData(280)]
+    public void Every_stall_is_reached_on_foot_from_every_home_and_nobody_stands_on_anyone(ulong seed)
+    {
+        var run = Couple(body: false, 7, seed);
+        Until(run, 5 * Day + 8 * Hour);
+        var world = run.World;
+        var store = FairOf(world);
+        var stalls = FairGround.StallsOf(world, store);
+        Assert.Equal(4, stalls.Count);
+        Assert.DoesNotContain(store.Location, stalls.Select(s => s.Cell)); // no ponto para quem vem ver gente
+        foreach (var home in world.Households)
+        {
+            var door = PlayerGround.DoorOf(world.FindBuilding(home.Dwelling!.Value)!)!.Value.Doorstep;
+            var who = world.FindNpc(home.Members[0])!;
+            foreach (var goal in stalls.Select(s => s.Cell).Append(store.Location))
+                Assert.True(goal == door || PlayerWalk.Route(world, who, 0, door, goal, c => PlayerGround.At(world, c)) is { Count: > 0 }, $"de {door} não se chega a {goal}");
+        }
+
+        while (world.CurrentDate.TotalMilliseconds < 5 * Day + 13 * Hour)
+        {
+            run.Host.Cycle(run.Service);
+            var there = world.Npcs.Where(n => FairGround.StallOf(world, n) is not null).Select(n => FairGround.StallOf(world, n)!.Value.Cell).ToList();
+            if (there.Count <= stalls.Count) Assert.Equal(there.Count, there.Distinct().Count());
+            foreach (var cell in there)
+            {
+                Assert.Null(PlayerGround.BuildingIdAt(world, cell));
+                Assert.DoesNotContain(world.Npcs, n => n.IsAlive && !CareerWork.IsAway(world, n) && n.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Travel && n.Interior is null && PlayerGround.PoseOf(world, n) == cell);
+            }
+        }
+    }
 
     /// <summary>Em frente a qualquer barraca o jogador tem "comprar", também na que fica longe do ponto da feira; fora do alcance delas, não.</summary>
     [Fact]

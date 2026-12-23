@@ -86,12 +86,12 @@ public static class FairGround
             if (network.Count > 0) shut.UnionWith(CityStreets.PassagesOf(world, city));
         }
 
-        var free = new List<CellCoord>();
+        var free = new List<CellCoord>(); // menos o ponto: ali para quem vem ao largo ver gente
         for (int y = center.Y - reach; y <= center.Y + reach; y++)
             for (int x = center.X - reach; x <= center.X + reach; x++)
             {
                 var cell = new CellCoord(x, y);
-                if (PlayerGround.Walkable(world, cell) && !BuildingGroundIndex.Covered(world, cell) && !shut.Contains(cell) && !streets.Contains(cell)) free.Add(cell);
+                if (cell != center && PlayerGround.Walkable(world, cell) && !BuildingGroundIndex.Covered(world, cell) && !shut.Contains(cell) && !streets.Contains(cell)) free.Add(cell);
             }
 
         long Far(CellCoord c) => (long)(c.X - center.X) * (c.X - center.X) + (long)(c.Y - center.Y) * (c.Y - center.Y);
@@ -101,7 +101,7 @@ public static class FairGround
             for (int side = 0; side < Sides.Length && stalls.Count < count; side++)
                 if (BuildingGroundIndex.Covered(world, new CellCoord(cell.X + Sides[side].X, cell.Y + Sides[side].Y))) { stalls.Add(new FairStall(cell, side)); break; }
         foreach (var cell in ordered) // sem parede que chegue: no aberto, de costas para fora
-            if (stalls.Count < count && cell != center && !stalls.Exists(s => s.Cell == cell)) stalls.Add(new FairStall(cell, Outward(center, cell)));
+            if (stalls.Count < count && !stalls.Exists(s => s.Cell == cell)) stalls.Add(new FairStall(cell, Outward(center, cell)));
         return stalls;
     }
 
