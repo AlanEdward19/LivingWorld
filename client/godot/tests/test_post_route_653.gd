@@ -130,7 +130,7 @@ func test_who_reaches_the_workplace_at_the_end_of_a_time_skip_does_not_get_stuck
 	_run(npcs, 60, 5.0)
 	var started: float = npcs.nodes[60].position.x
 	check(started > 7.0, "já a caminho (%.1f)" % started)
-	npcs.clock.set_status(11.0, ONE_X, false)
+	npcs.clock.set_status(11.0 + 5.0 * ONE_X, ONE_X, false) # o motor também andou 5 s: com a mesma hora de antes, o relógio mediria um motor parado e iria a meio passo
 	check(npcs.clock.jumped == -INF, "o relógio volta ao motor")
 	var got := _run(npcs, 60, 26.0)
 	check(got.hop < 0.12, "sem salto quando o relógio volta: %.2f m" % got.hop)
