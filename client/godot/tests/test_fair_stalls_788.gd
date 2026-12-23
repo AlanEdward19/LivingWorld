@@ -47,6 +47,7 @@ func test_the_stalls_appear_when_the_fair_opens_and_go_when_it_closes_in_one_nod
 	app.stream.delta_applied.emit(Sites.delta(14, {"fairRemoved": [7]}))
 	eq(layer.get_child_count(), 0, "fechou: sem barraca")
 	check(app.world_view.buildings.posts.props.keys().all(func(id): return int(id) >= 0), "e ninguém mais desvia dela")
+	app.free()
 
 
 func test_who_walks_through_the_square_does_not_touch_a_table() -> void:
@@ -67,6 +68,7 @@ func test_who_walks_through_the_square_does_not_touch_a_table() -> void:
 func test_who_is_at_a_stall_looks_at_its_table() -> void:
 	var app = await Sites.city_app(tree)
 	eq(app.world_view.npcs.target_point({"target": {"kind": "stall", "id": "2,1"}}), Grid.to_world(Vector2i(2, 1)), "o alvo é a célula da mesa")
+	app.free()
 
 
 func test_a_burst_of_deltas_tells_the_fair_once() -> void: # #838
@@ -80,6 +82,7 @@ func test_a_burst_of_deltas_tells_the_fair_once() -> void: # #838
 	app.store.burst.hold(app.store, false)
 	eq(told[0], 1, "um aviso no fim dela")
 	eq(app.world_view.fairs.get_child_count(), 1, "a feira está montada")
+	app.free()
 
 
 const SIDES: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
@@ -125,3 +128,4 @@ func test_who_buys_stands_in_line_in_the_scene_and_who_stops_there_goes_behind()
 	for id in ids:
 		app.store.npcs[id].target = {"kind": "stall", "id": "3,2"}
 	eq(npcs.stall_offsets(cell, ids), NpcRenderer.queue_offsets(ids, [], Vector2i(0, -1)), "a fila de frente para a mesa")
+	app.free()
