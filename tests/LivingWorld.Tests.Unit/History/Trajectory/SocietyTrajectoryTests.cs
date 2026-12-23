@@ -13,6 +13,7 @@ using LivingWorld.Simulation.History.Queries;
 using LivingWorld.Simulation.History.Trajectory;
 using LivingWorld.Simulation.Narrative;
 using LivingWorld.Simulation.Observation;
+using LivingWorld.Simulation.Population.Archive;
 using LivingWorld.Simulation.Population.Naming;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -372,6 +373,35 @@ public class SocietyTrajectoryTests
             HistoryRules.Default with { SkeletonSignificanceThreshold = 0 }).Value!;
         Assert.True(FactPeople.AreRight(fact, s.World));
         Assert.False(FactPeople.AreRight(fact with { Tick = fact.Tick + 1 }, s.World));
+    }
+
+    /// <summary>A pessoa morreu e foi para o arquivo frio; dois anos depois morreu a planta de mesmo número. Só a primeira morte é dela. No mundo reaberto sem
+    /// o arquivo, vale o peso: fato escrito com alguém vivo não é a morte de ninguém, e número que ainda não foi de pessoa também não.</summary>
+    [Fact]
+    public void After_the_dead_go_to_the_archive_only_their_own_death_is_theirs()
+    {
+        var s = new Story();
+        long year = s.World.Calendar.HoursPerYear, id = s.Founder.Id.Value;
+        var free = HistoryRules.Default with { SkeletonSignificanceThreshold = 0 };
+        Fact Number(long tick, long number) => SignificanceCalculator.TryRecord(new WorldEvent(tick, WorldEventKind.Death, $"{number}"), s.World, free).Value!;
+        var whileAlive = Number(s.World.CurrentDate.TotalHours, id);
+        s.World.CurrentDate = s.World.CurrentDate.AddHours(24);
+        s.Founder.Die(s.World.CurrentDate);
+        var own = Number(s.World.CurrentDate.TotalHours, id);
+        var plant = Number(s.World.CurrentDate.TotalHours + 2 * year, id);
+        s.World.CurrentDate = s.World.CurrentDate.AddHours(3 * year);
+
+        var ctx = new TickContext(s.World, s.World.Rng, s.World.Scheduler);
+        s.World.AliveNpcIndex.OnDied(s.Founder);
+        // nada pode segurá-la fora do arquivo: casa, trabalho ou parente vivo
+        foreach (var home in s.World.Households.Where(h => h.Members.Contains(s.Founder.Id))) home.RemoveMember(s.Founder.Id);
+        foreach (var npc in s.World.AliveNpcIndex.Alive.ToList()) { npc.Die(s.World.CurrentDate); s.World.AliveNpcIndex.OnDied(npc); }
+        Assert.True(s.World.ColdArchive.TryArchive(s.World, ctx, s.Founder, s.World.CurrentDate.TotalHours, s.World.PerfRules with { ColdArchiveAfterYears = 1 }));
+        Assert.Equal((true, false, false), (FactPeople.AreRight(own, s.World), FactPeople.AreRight(plant, s.World), FactPeople.AreRight(whileAlive, s.World)));
+
+        s.World.ColdArchive.RestoreNpcSummaries(new Dictionary<long, ColdTierArchive.NpcSummary>());
+        Assert.Equal((true, false), (FactPeople.AreRight(own, s.World), FactPeople.AreRight(whileAlive, s.World)));
+        Assert.False(FactPeople.AreRight(own with { Payload = $"{s.World.NextNpcId + 5}" }, s.World));
     }
 
     [Fact]

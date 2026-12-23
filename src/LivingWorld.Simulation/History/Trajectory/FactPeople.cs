@@ -24,7 +24,8 @@ public static class FactPeople
             case WorldEventKind.Death or WorldEventKind.Starvation
                 when long.TryParse(fact.Payload, NumberStyles.None, CultureInfo.InvariantCulture, out long id):
                 if (world.FindNpc(new NpcId(id)) is { } npc) return npc.DeathDate?.TotalHours == fact.Tick;
-                // já no arquivo frio: quem morreu pesa menos que quem vivia, e o peso do fato guarda qual dos dois ele era
+                if (world.ColdArchive.Lookup(id) is { DeathDate: { } died }) return died.TotalHours == fact.Tick;
+                // Mundo reaberto sem o arquivo frio, que não vai no snapshot: quem morreu pesa menos que quem vivia, e o peso do fato guarda qual dos dois era.
                 return id < world.NextNpcId
                     && fact.Significance <= SignificanceCalculator.Compute(new WorldEvent(fact.Tick, fact.Kind, fact.Payload), world, world.HistoryRules) + 1e-9;
             default:
