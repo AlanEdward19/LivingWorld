@@ -122,8 +122,8 @@ public static class SiteWork
     }
 
     /// <summary>AD-195: hoje é o dia de mutirão deste ajudante empregado: um dia por semana (o dia da semana dele, pelo id), dois na
-    /// entressafra de quem lavra, nunca na semeadura nem na ceifa de quem lavra (a roça não espera). O motor não tem dia de descanso no
-    /// calendário: o dia da semana de cada um faz as vezes dele.</summary>
+    /// entressafra de quem lavra, nunca na semeadura nem na ceifa de quem lavra (a roça não espera). Sem dia de descanso no
+    /// calendário do cenário, o dia da semana de cada um faz as vezes dele.</summary>
     internal static bool MutiraoToday(WorldState world, Npc npc)
     {
         long day = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
@@ -134,7 +134,7 @@ public static class SiteWork
         {
             int month = world.CurrentDate.Month;
             bool peak = agri.IsSowingMonth(month) || (month >= agri.EarliestRipeningMonth && month <= agri.ExpectedHarvestMonth + 1);
-            return !peak && (shared ?? (slot == 0 || slot == 3));
+            return !peak && ((shared ?? slot == 0) || slot == 3);
         }
         return shared ?? slot == 0;
     }

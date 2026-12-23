@@ -242,6 +242,13 @@ public static partial class ScenarioRunner
         ],
     };
 
+    /// <summary>#149: o ritmo com o ano dentro: a roça segue a luz do dia, e há folga, feira, festa e costume.</summary>
+    public static LivingRhythmRules OfTheYear(LivingRhythmRules rhythm) => rhythm with
+    {
+        Shifts = [.. rhythm.Shifts.Select(s => s.FromSunrise ? s with { Season = DefaultFieldSeason } : s)],
+        Calendar = DefaultSocialCalendar,
+    };
+
     // Durações máximas das ações do cenário medieval. #282: a rotina não é mais uma tabela por hora (RoutineSlots): é o ritmo de cada
     // pessoa (DefaultLivingRhythm); fora do trabalho, da companhia e da cama, Idle (DefaultAction).
     public static readonly ActionCatalog DefaultActionCatalog = (ActionCatalog.Create(

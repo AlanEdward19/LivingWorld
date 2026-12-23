@@ -16,7 +16,7 @@ public sealed class RoutineProbe : IWorldEventSink
     public sealed class DayRow
     {
         public int Month, DateOfMonth, Weekday, Adults, SquarePeak, DeparturePeak;
-        public double WorkHours, SquareHours, SocialHours, MarketHours;
+        public double WorkHours, SquareHours, SocialHours, HelpHours;
         public long Produced;
     }
 
@@ -37,7 +37,7 @@ public sealed class RoutineProbe : IWorldEventSink
             case WorldEventKind.CustomCalled: Customs++; break;
             case WorldEventKind.BuildWorkDone:
                 var f = evt.Payload.Split('|');
-                if (f.Length > 9 && long.TryParse(f[9], out long days)) HouseDays.Add(days);
+                if (f.Length > 9 && f[2] == "casa" && long.TryParse(f[9], out long days)) HouseDays.Add(days);
                 break;
         }
     }
@@ -68,6 +68,7 @@ public sealed class RoutineProbe : IWorldEventSink
         var worked = new HashSet<long>();
         var present = new Dictionary<long, (Invitation Invitation, bool Came)>();
         long produced = Food(world);
+        var helped = new Dictionary<long, long>();
         for (int d = 0; d < days; d++)
         {
             long day = world.CurrentDate.TotalHours / hpd;
@@ -76,6 +77,11 @@ public sealed class RoutineProbe : IWorldEventSink
             for (int h = 0; h < hpd; h++)
             {
                 clock.Run(world, 1);
+                foreach (var work in world.Ground?.Builds ?? [])
+                {
+                    row.HelpHours += work.HoursByHelpers - helped.GetValueOrDefault(work.Id);
+                    helped[work.Id] = work.HoursByHelpers;
+                }
                 int departures = 0, square = 0, adults = 0;
                 foreach (var npc in world.AliveNpcIndex.Alive)
                 {

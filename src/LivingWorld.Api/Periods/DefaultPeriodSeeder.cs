@@ -221,10 +221,7 @@ public static class DefaultPeriodSeeder
     /// <summary>#282 (ADR-0065): o ritmo pessoal dos mundos do menu, o mesmo da vila de código, sem o turno do diarista (os períodos do menu
     /// nunca tiveram trabalho para o adulto sem ofício).</summary>
     private static JsonObject RhythmOf() =>
-        System.Text.Json.JsonSerializer.SerializeToNode(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultLivingRhythm with { DayLabour = null, Outdoors = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultOutdoors,
-            // #149: a roça segue a luz do dia, e há folga, feira, festa e costume
-            Shifts = [.. LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultLivingRhythm.Shifts.Select(s => s.FromSunrise ? s with { Season = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultFieldSeason } : s)],
-            Calendar = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSocialCalendar }, RhythmJson)!.AsObject();
+        System.Text.Json.JsonSerializer.SerializeToNode(LivingWorld.Simulation.Scenarios.ScenarioRunner.OfTheYear(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultLivingRhythm) with { DayLabour = null, Outdoors = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultOutdoors }, RhythmJson)!.AsObject();
 
     private static readonly System.Text.Json.JsonSerializerOptions RhythmJson = new()
     {

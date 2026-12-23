@@ -130,6 +130,9 @@ public static class ScaleScenarioFixture
             populationRules: ScalePopulationRules,
             perfRules: PerfRules.ScaleSensorInitial,
             workplaceVacancyMultiplier: vacancyMult,
+            // #149: LW_MEASURE_YEAR=1 mede com o calendário e o turno que segue a luz, como nos mundos do menu
+            actionCatalog: Environment.GetEnvironmentVariable("LW_MEASURE_YEAR") == "1"
+                ? ScenarioRunner.DefaultActionCatalog with { Rhythm = ScenarioRunner.OfTheYear(ScenarioRunner.DefaultLivingRhythm) } : null,
             // AD-173: LW_CITY_LAYOUT=off mede o custo do código com a colocação de antes (separa custo de código de mundo diferente)
             // AD-176: LW_STREETS=off mede sem a rua de verdade (linha reta, sem pisoteio)
             cityLayout: Ad192((Environment.GetEnvironmentVariable("LW_CITY_LAYOUT") == "off", Environment.GetEnvironmentVariable("LW_STREETS") == "off") switch

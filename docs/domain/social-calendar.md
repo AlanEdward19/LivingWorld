@@ -22,8 +22,8 @@ Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte
   (`MinAffection`), depois os vizinhos (`NeighborCells`), até `MaxGuests`. Criança não é chamada (vai quem a leva). Cada um guarda `Npc.Invitation`; na hora
   marcada a rotina é estar lá e conversar, e o turno espera. Quem já tem convite na mesma hora não é chamado de novo.
 - **O corpo vem antes**: a rotina é só o termo de hábito da decisão; fome, sede, sono e doença passam na frente, na festa como no turno.
-- **Mutirão** ([building-sites.md](building-sites.md)): com folga semanal no calendário, a casa se levanta nela, todos juntos. Sem calendário, o dia de cada um
-  sai do id, como antes. Na semeadura e na ceifa continua não havendo.
+- **Mutirão** ([build-works.md](build-works.md)): com folga semanal no calendário, a casa se levanta nela, todos juntos (quem lavra dá mais um dia por semana na
+  entressafra, como antes). Sem calendário, o dia de cada um sai do id. Ninguém larga um dia de turno por ele na semeadura nem na ceifa.
 - **A colheita segue a luz** (AD-180): o rendimento por hora já era escalado pela luz do dia, então a jornada nova não muda a conta da terra.
 
 ## Histórico
