@@ -38,6 +38,7 @@ Teto de `MaxLivingStrains` linhagens vivas, para limitar o custo.
 No terceiro caso (`RecognizedAtCases`) o povo a reconhece. O nome sai dos sinais, que saem dos parâmetros (via, duração,
 prostração), com as palavras de `SignWords`: "tosse brava de Vila", "febre de lobo". A LLM pode renomear, nunca criar.
 Eventos: `DiseaseEmerged`, `DiseaseBecameEndemic`, `DiseaseExtinct`, `DiseaseIntroduced`, `HouseholdQuarantined`.
+`DiseaseIntroduced` diz a doença, a cidade e as pessoas. Mundo salvo antes desta regra reabre sem ela, com o mesmo hash.
 
 ## O que as pessoas fazem
 

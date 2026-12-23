@@ -53,7 +53,7 @@ public static class DiseaseIntroductions
         }
 
         string name = world.DiseaseName(id);
-        ctx.LogEvent(WorldEventKind.DiseaseIntroduced, $"{id}|{name}|{string.Join(',', chosen.Select(n => n.Id.Value))}", sourceSystem: OutbreakSystem.SystemName);
+        ctx.LogEvent(WorldEventKind.DiseaseIntroduced, $"{id}|{name}|{chosen[0].City.Value}|{string.Join(',', chosen.Select(n => n.Id.Value))}", sourceSystem: OutbreakSystem.SystemName);
         CityId? opened = null;
         foreach (var npc in chosen)
         {

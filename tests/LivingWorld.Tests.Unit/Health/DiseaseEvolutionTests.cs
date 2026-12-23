@@ -325,6 +325,39 @@ public class DiseaseEvolutionTests
         Assert.DoesNotContain(outsiders, npc => world.IsInfected(npc.Id, 1));
     }
 
+    // ---------- mundo salvo ----------
+
+    /// <summary>O mundo gravado antes da #166 (sem os campos novos no JSON) reabre com o mesmo hash, sem ganhar a regra, e segue igual.</summary>
+    [Fact]
+    public void A_world_saved_before_the_evolution_reopens_with_the_same_hash_and_goes_on_the_same()
+    {
+        var (today, _) = ScenarioRunner.Create(seed: 7);
+        var (before, clock) = ScenarioRunner.Create(seed: 7, diseaseRules: DiseasePresets.PreIndustrial with { Evolution = null, Introductions = null });
+        var stripped = JsonNode.Parse(WorldSnapshot.Serialize(today))!;
+        Assert.True(Strip(stripped) > 0);
+        Assert.Equal(WorldSnapshot.CanonicalHash(before), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(stripped.ToJsonString())));
+
+        clock.Run(before, 24 * 200);
+        Assert.NotEmpty(before.Infections); // há doente na hora de gravar
+        string saved = WorldSnapshot.Serialize(before);
+        Assert.Equal(0, Strip(JsonNode.Parse(saved)));
+        var reopened = WorldSnapshot.Deserialize(saved);
+        Assert.Equal(WorldSnapshot.CanonicalHash(before), WorldSnapshot.CanonicalHash(reopened));
+        clock.Run(before, 24 * 20);
+        new WorldClock(ScenarioRunner.DefaultSystems()).Run(reopened, 24 * 20);
+        Assert.Equal(WorldSnapshot.CanonicalHash(before), WorldSnapshot.CanonicalHash(reopened));
+    }
+
+    private static int Strip(JsonNode? node)
+    {
+        int removed = 0;
+        if (node is JsonArray list) foreach (var child in list) removed += Strip(child);
+        if (node is not JsonObject o) return removed;
+        foreach (string field in new[] { "Evolution", "Introductions", "ClosedHouse" }) if (o.Remove(field)) removed++;
+        foreach (var (_, child) in o.ToList()) removed += Strip(child);
+        return removed;
+    }
+
     // ---------- intervenção e "e se" ----------
 
     [Fact]
@@ -347,7 +380,8 @@ public class DiseaseEvolutionTests
 
         var (hash, sink, world) = Run();
         Assert.Equal(hash, Run().Hash);
-        Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.DiseaseIntroduced);
+        var introduced = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.DiseaseIntroduced);
+        Assert.Equal($"2|{world.DiseaseName(2)}|{world.FindNpc(new NpcId(3))!.City.Value}|3", introduced.Payload); // id|nome|cidade|pessoas
         Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.OutbreakStarted);
         Assert.True(world.FindStrain(2)!.Cases > 5);
     }

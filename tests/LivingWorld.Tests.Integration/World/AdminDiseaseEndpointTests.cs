@@ -61,7 +61,9 @@ public class AdminDiseaseEndpointTests : IClassFixture<LivingWorldApiFactory>
         int disease = body["diseaseId"]!.GetValue<int>();
         Assert.True(World.IsInfected(new LivingWorld.Domain.Shared.NpcId(person), disease));
         var events = _factory.Services.GetRequiredService<BufferingWorldEventSink>().DrainAll();
-        Assert.Single(events, e => e.Kind == WorldEventKind.DiseaseIntroduced);
+        var introduced = Assert.Single(events, e => e.Kind == WorldEventKind.DiseaseIntroduced);
+        var city = World.FindNpc(new LivingWorld.Domain.Shared.NpcId(person))!.City;
+        Assert.Equal(city.Value.ToString(), LivingWorld.Api.Visual.Observable.EventInvolvementReader.Read(World, introduced).CityId); // o evento diz onde
         Assert.Contains("disease.introduce", await admin.GetStringAsync("/admin/audit"));
         ApiContractTests.AssertMatchesContract("shape.admin-disease.json", ApiContractTests.ShapeOf(body));
     }
