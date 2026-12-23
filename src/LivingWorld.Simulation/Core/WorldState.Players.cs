@@ -39,7 +39,7 @@ public sealed partial class WorldState
         public AliveNpcIndex? Index;
 
         public (long Obstacles, int Surfaces, bool Ford) Stamp;
-        public Dictionary<(LivingWorld.Domain.Geography.CellCoord, LivingWorld.Domain.Geography.CellCoord), IReadOnlyList<LivingWorld.Domain.Geography.CellCoord>> Paths { get; } = new();
+        public Dictionary<(LivingWorld.Domain.Geography.CellCoord, LivingWorld.Domain.Geography.CellCoord, bool Stairs), IReadOnlyList<LivingWorld.Domain.Geography.CellCoord>> Paths { get; } = new();
     }
 
     internal readonly record struct PoseStep(long StartMs, LivingWorld.Domain.Geography.CellCoord From, LivingWorld.Domain.Geography.CellCoord To,

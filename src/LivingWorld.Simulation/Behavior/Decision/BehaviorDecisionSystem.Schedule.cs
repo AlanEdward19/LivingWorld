@@ -66,12 +66,18 @@ public sealed partial class BehaviorDecisionSystem
         var departed = _departure;
         bool known = ReferenceEquals(departed.World, world) && departed.Npc == npc.Id.Value && departed.Tick == now && departed.From == npc.CurrentLocation && departed.Purpose == npc.TravelPurpose;
         var destination = known ? departed.Destination : TravelDestinationOf(world, npc, marketIndex) ?? npc.CurrentLocation;
+        if (destination != npc.CurrentLocation && OnHourlyLegTo(npc, destination)) return (destination, npc.TravelLegEndMs);
         if (reserve) LivingWorld.Simulation.Cities.StandReservation.Hold(world, npc, destination);
         if (destination == npc.CurrentLocation) return null;
         var end = LivingWorld.Simulation.Cities.StandReservation.EndOf(world, npc, destination);
         return (end, npc.ActionStartedAtMs
             + LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.CurrentLocation, end)); // ADR-0073: a de quem voa ou corre por poder também é em ms
     }
+
+    /// <summary>#660: quem saiu de hora em hora e segue para o mesmo lugar termina a ida que foi gravada (<see cref="TravelPose.HourlyLeg"/>),
+    /// também depois de o mundo passar ao passo fino. Refazer a conta em ms quando a pessoa acorda no meio do caminho trocava a chegada e
+    /// a forma da rota: ela saltava.</summary>
+    private static bool OnHourlyLegTo(Npc npc, CellCoord destination) => npc.TravelLegTo == destination && TravelPose.HourlyLeg(npc);
 
     /// <summary>AD-197i: a perna calculada só do estado canônico (sem a memória da última saída do processo): para quem já viajava
     /// quando o mundo passou ao passo fino.</summary>

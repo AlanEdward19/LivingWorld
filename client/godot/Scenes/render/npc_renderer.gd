@@ -11,6 +11,7 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 const NpcFigure := preload("res://Scenes/npc_figure.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const RouteClock := preload("res://Scenes/route_clock.gd")
+const RouteWalk := preload("res://Scenes/route_walk.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
 const FarMerge := preload("res://Scenes/render/npc_far_merge.gd")
@@ -18,6 +19,8 @@ const PoseLod := preload("res://Scenes/render/pose_lod.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
+const SideRoom := preload("res://Scenes/render/side_room.gd")
+const GiveWay := preload("res://Scenes/render/give_way.gd")
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
@@ -62,13 +65,41 @@ var _springs_key := -1
 const PERSONAL_M := 0.9 ## AD-197r: distância mínima entre dois corpos parados desenhados (a largura do boneco com os braços); AD-197s4: em metros do motor
 const AVOID_RADIUS_M := 1.05 ## quem anda contorna o parado que passa a menos disto (metros)
 const AVOID_MAX_M := 1.2
+const REACT_CELLS := 0.13 ## #660: em células de desvio, o tempo entre duas olhadas (STEER_EVERY quadros a 30 qps, 0,27 s, a AVOID_MPS)
 static func personal() -> float: return Grid.units(PERSONAL_M)
 static func avoid_radius() -> float: return Grid.units(AVOID_RADIUS_M)
 static func avoid_max() -> float: return Grid.units(AVOID_MAX_M)
+const SETTLE := 0.3 ## #653: células que o corpo ainda anda enquanto acaba de chegar ao desvio (o fim dele é amortecido)
 const STILL_EVERY := 16 ## quadros entre refazer o índice de quem está parado
 const STEER_EVERY := 8 ## cada pessoa andando reavalia o desvio a cada tantos quadros (escalonado por id)
 var _ids: Array = [] ## ids na hora de refazer o índice (a fatia de cada quadro)
 var _still: Dictionary = {} ## (célula de 0,5) -> [posições de quem está parado e desenhado]
+const PASS_M := 0.7 ## #653: quem anda no mesmo rumo a menos disto (m) de outro passa pela esquerda dele (menos que FILE_M: a fila não se abre)
+const BODY_M := 0.45 ## #653: a largura de um corpo com folga: com outro à frente nesta faixa, espera abrir FOLLOW_M antes de seguir
+const FOLLOW_M := 0.8
+const OVERTAKE_M := 1.1 ## #653: quem é mesmo mais rápido (5%) começa a passar antes de FOLLOW_M: senão seguia atrás para sempre
+const PASS_LEFT_M := 0.55 ## ... para o meio da rua: a faixa da direita (LANE) menos isto ainda é dentro da própria célula
+const LEVEL_M := 1.5 ## quem está mais alto ou mais baixo que isto (o telhado, a laje, quem voa) não é estorvo nem fila
+const ONCOMING_M := 20.0 ## até onde se olha quem vem de frente antes de tomar a faixa dele, e a folga (m) para voltar à sua
+const ONCOMING_SPARE_M := 3.0
+const PASS_BUCKET := 2.0 ## células: o balde de quem anda (maior que PASS_M: quase sempre só um ou dois a olhar)
+static var _blocker := INF ## #653: de quem o último `steer_away` desviou: a que distância de lado e à frente está (INF = ninguém), e quem é
+static var _blocker_along := 0.0
+static var _blocker_id := -1
+const ASIDE_M := 0.55 ## #653: quem dá passagem fica a isto (m) do caminho de quem passa: o corpo com folga
+const ASIDE_NEAR := 2.5 ## ... e só volta quando ninguém que ainda vai passar pelo lugar dele está a menos disto (células)
+const ASIDE_AGAIN := 64 ## quadros até procurar lugar de novo para quem não tinha para onde ir
+const LOOK_S := 0.27 ## segundos reais entre duas olhadas de quem anda (STEER_EVERY quadros a 30 qps)
+const REACT_MAX := 3.0 ## células: até onde o ritmo do mundo alonga o olhar (a 10×, 2,5); mais depressa que isso o corpo salta metros por quadro
+const STAND_S := 0.6 ## quem espera fica de pé este tanto (s reais) a cada olhada: cobre a próxima mesmo a 15 qps
+var _aside: Dictionary = {} ## #653: id -> o lugar (Vector2) de quem deu um passo para o lado
+var _no_aside: Dictionary = {} ## id -> quadro em que se volta a procurar
+var _view_center := Vector3.ZERO ## a vista deste quadro (`_in_view`)
+var _view_radius := INF
+var _walkers: Dictionary = {} ## #653: balde de PASS_BUCKET -> bonecos que andam por rota (refeito com `_still`)
+const FILE_M := 0.9 ## #653: entre duas pessoas que saem juntas da mesma porta (m): um corpo e meio
+var _leaving: Dictionary = {} ## #653: porta e instante da saída -> ids que ganharam rota neste quadro, para entrarem na fila (`_line_up`)
+var _files: Dictionary = {} ## #653: porta e instante da saída -> a caminhada do último da fila (quem chega depois vai atrás dele)
 var _finishing: Dictionary = {} ## #597: id -> célula de chegada de quem o motor já pôs no destino e ainda anda o fim da rota no passo dele
 var ground_probe := Callable() ## #611: (ponto do mundo) -> altura do chão desenhado ou NAN (o plano); o world_view liga
 var ground_zone = null ## #611: as células com relevo: fora delas ninguém pergunta o chão
@@ -204,12 +235,24 @@ static func _key(x: float, z: float) -> Vector2i:
 func _separate() -> void:
 	if _frame % STILL_EVERY == 0:
 		_still.clear()
+		_walkers.clear()
 		_ids = nodes.keys()
 		for id in _ids:
 			var actor = nodes[id]
+			if actor.aloft: # quem está no ar não é estorvo de quem anda
+				continue
 			if actor.driven or not (actor._t < 1.0 or (actor.walk != null and not actor.walk.done)):
 				_still.get_or_add(_key(actor.position.x, actor.position.z), []).append(Vector4(actor.position.x, 0.0, actor.position.z, float(id)))
-	if _still.is_empty():
+			elif actor.walk == null: # #653: no meio de um passo curto: é onde está e onde vai ficar. Fora das duas listas, ninguém se desviava dele
+				_still.get_or_add(_key(actor.position.x, actor.position.z), []).append(Vector4(actor.position.x, 0.0, actor.position.z, float(id)))
+				_still.get_or_add(_key(actor._to.x, actor._to.z), []).append(Vector4(actor._to.x, 0.0, actor._to.z, float(id)))
+			else:
+				_walkers.get_or_add(Vector2i(floori(actor.position.x / PASS_BUCKET), floori(actor.position.z / PASS_BUCKET)), []).append(actor)
+				if actor.walk.waiting: # #653: de pé, à espera da vez de sair: quem passa contorna
+					_still.get_or_add(_key(actor.position.x, actor.position.z), []).append(Vector4(actor.position.x, 0.0, actor.position.z, float(id)))
+		if not _aside.is_empty():
+			_return_aside()
+	if _still.is_empty() and _walkers.is_empty():
 		return
 	var i := _frame % STEER_EVERY # uma fatia dos moradores por quadro (sem varrer todos todo quadro)
 	var count := _ids.size()
@@ -219,39 +262,271 @@ func _separate() -> void:
 		i += STEER_EVERY
 		if actor == null:
 			continue
-		if actor.driven or not (actor._t < 1.0 or (actor.walk != null and not actor.walk.done)):
+		if actor.aloft and actor.walk != null:
+			actor.walk.give = 0.0
+		if actor.aloft or actor.driven or not (actor._t < 1.0 or (actor.walk != null and not actor.walk.done)):
 			if actor.avoid_goal != Vector3.ZERO:
 				actor.avoid_goal = Vector3.ZERO
 			continue
-		actor.avoid_goal = steer_away(actor.base_position(), actor.heading_now(), _still, id, posts)
+		if actor.walk != null and (actor.aside_goal != Vector3.ZERO or actor.aside.length() > 0.02): # deu passagem: só segue de volta à linha
+			actor.walk.stand(_stand_hours())
+			actor.avoid_goal = Vector3.ZERO
+			continue
+		var lead := float(_pace.get(id, WALK_MPS)) / NpcActor.AVOID_MPS
+		var react := _react(lead)
+		actor.avoid_goal = _fit(actor, steer_away(actor.base_position(), actor.heading_now(), _still, id, posts, _passing(id, actor), lead, react), lead, react)
+
+
+## #653: o desvio `goal` no que cabe (`SideRoom`) entre as paredes, as cercas e os postes de todo o caminho até o desvio acabar, e não só ao
+## lado de onde a pessoa está: na boca da viela e na quina ele começa na rua aberta e ainda está de lado quando a parede começa. Se o
+## limite tira a folga de quem está parado, passa pelo outro lado, se lá cabe melhor. Se não cabe dos dois (o vão da porta), quem está
+## parado dá passagem (`_give_way`) e quem chega espera de pé (`RouteWalk.stand`) o tempo que for: ninguém atravessa ninguém à vista.
+func _fit(actor, goal: Vector3, lead: float, react: float) -> Vector3:
+	if goal == Vector3.ZERO or (room.walls.is_empty() and room.fences.is_empty()):
+		return goal
+	var walk = actor.walk if actor.walk != null and not actor.walk.done else null
+	var heading: Vector3 = actor.heading_now()
+	var ahead := Vector3(heading.x, 0, heading.z).normalized()
+	var right := Vector3(-ahead.z, 0, ahead.x)
+	var best := goal.dot(right)
+	var span := absf(best) * lead + react + SETTLE # o que anda enquanto volta para a linha
+	if _blocker != INF:
+		span += maxf(_blocker_along, 0.0) + avoid_radius()
+	var base: Vector3 = actor.base_position()
+	var way: PackedVector3Array
+	var shift := 0.0
+	if walk != null:
+		way = walk.ahead(span)
+		shift = (base - way[0]).dot(right)
+	else:
+		way = PackedVector3Array([base, base + ahead * minf(span, (actor._to - base).length())])
+	var half := Grid.units(BODY_M) * 0.5
+	var limit := SideRoom.limits(way, shift, half, avoid_max(), room)
+	var kept := clampf(best, limit.x, limit.y)
+	if kept == best or _blocker == INF:
+		return right * kept
+	var body := Grid.units(BODY_M) - 0.001
+	if absf(kept - _blocker) < body: # só troca de lado se deste não cabe: por pouca folga a mais, trocava tarde e passava por dentro dele
+		var other := clampf(_blocker + (avoid_radius() if best < _blocker else -avoid_radius()), maxf(limit.x, -avoid_max()), minf(limit.y, avoid_max()))
+		if absf(other - _blocker) > absf(kept - _blocker):
+			kept = other
+	if walk != null and absf(kept - _blocker) < body and _blocker_along > 0.0 \
+			and walk.left() > _blocker_along + avoid_radius(): # quem está no fim da ida chega ao lugar dele na célula, não passa por ninguém
+		_make_room(actor, nodes.get(_blocker_id), _blocker_along, react)
+	return right * kept
+
+
+## #653: `actor` não cabe ao lado de `standing`, `along` células à frente: pede passagem e, perto dele, espera.
+func _make_room(actor, standing, along: float, react: float) -> void:
+	if standing != null:
+		var its = standing.walk if standing.walk != null and not standing.walk.done else null
+		if its == null:
+			_give_way(standing, actor)
+		elif its.waiting and its.halt <= 0.0: # espera a vez de sair da porta: é ele quem espera por mim
+			return
+		elif its.halt > 0.0 and actor.heading_now().dot(its.heading) < 0.0: # os dois a esperar, de frente um para o outro: um só se afasta
+			var second = standing if standing.npc_id > actor.npc_id else actor
+			var first = actor if second == standing else standing
+			if not _give_way(second, first):
+				_give_way(first, second)
+	if along <= Grid.units(FOLLOW_M) + react and _in_view(actor, _view_center, _view_radius):
+		actor.walk.stand(_stand_hours())
+
+
+## #653: quantas células quem anda faz até a próxima olhada, no ritmo do mundo de agora. Com o alcance de 1×, a 10× passava a 0,02–0,4 m de
+## quem estava parado: só o via já ao lado. Olha mais longe, e não mais vezes (o custo por quadro é o mesmo).
+func _react(lead: float) -> float:
+	return maxf(lead * REACT_CELLS, minf(Grid.units(lead * NpcActor.AVOID_MPS) * _world_rate() * 3600.0 * LOOK_S, REACT_MAX))
+
+
+## Horas de mundo por segundo real; 0 pausado ou sem leitura do motor (o ritmo do relógio ainda é o de fábrica).
+func _world_rate() -> float:
+	return clock.rate if clock.server_at >= 0.0 and not clock.paused else 0.0
+
+
+func _stand_hours() -> float:
+	return maxf(_world_rate(), 1.0 / 3600.0) * STAND_S
+
+
+## #653: `standing` dá um passo para o ponto livre mais perto fora do caminho de `walker`, e volta em `_return_aside`. False se não pode (dorme,
+## está sentado, é o corpo do jogador) ou não tem para onde.
+func _give_way(standing, walker) -> bool:
+	if standing.aside_goal != Vector3.ZERO:
+		return true
+	var id: int = standing.npc_id
+	if not standing.can_step_aside() or int(_no_aside.get(id, 0)) > _frame:
+		return false
+	_no_aside.erase(id)
+	var home := Vector2(standing.position.x - standing.aside.x, standing.position.z - standing.aside.z)
+	var far := home.distance_to(Vector2(walker.position.x, walker.position.z)) + ASIDE_NEAR
+	var others := PackedVector2Array()
+	var at := _key(home.x, home.y)
+	for kx in range(at.x - 3, at.x + 4):
+		for kz in range(at.y - 3, at.y + 4):
+			for other in _still.get(Vector2i(kx, kz), []):
+				if int(other.w) != id and int(other.w) != walker.npc_id:
+					others.append(Vector2(other.x, other.z))
+	var spot := GiveWay.spot(home, walker.walk.ahead(far, true), walker.walk.lane, Grid.units(ASIDE_M), others, Grid.units(BODY_M) * 0.5, room,
+		store.rivers if store != null else {})
+	if spot == Vector2.INF:
+		_no_aside[id] = _frame + ASIDE_AGAIN
+		return false
+	standing.aside_goal = Vector3(spot.x - home.x, 0, spot.y - home.y)
+	_aside[id] = home
+	return true
+
+
+## #653: quem deu passagem volta ao lugar quando ninguém por perto ainda vai passar por ele.
+func _return_aside() -> void:
+	for id in _aside.keys():
+		var actor = nodes.get(id)
+		if actor == null or actor.aside_goal == Vector3.ZERO:
+			_aside.erase(id)
+		elif not _wanted(_aside[id], actor):
+			actor.aside_goal = Vector3.ZERO
+			_aside.erase(id)
+
+
+func _wanted(home: Vector2, but) -> bool:
+	for bx in range(floori((home.x - ASIDE_NEAR) / PASS_BUCKET), floori((home.x + ASIDE_NEAR) / PASS_BUCKET) + 1):
+		for bz in range(floori((home.y - ASIDE_NEAR) / PASS_BUCKET), floori((home.y + ASIDE_NEAR) / PASS_BUCKET) + 1):
+			for other in _walkers.get(Vector2i(bx, bz), []):
+				if other == but or other.aside_goal != Vector3.ZERO or (other.walk.waiting and other.walk.halt <= 0.0):
+					continue
+				if GiveWay.off(other.walk.ahead(ASIDE_NEAR, true), other.walk.lane, home) < Grid.units(ASIDE_M):
+					return true
+	return false
+
+
+## #653: o lado (células, + = direita) por que `actor` passa por quem anda no mesmo rumo, em cima dele: só o mais rápido (no empate, o de id
+## maior) sai da linha, antes, durante e depois de passar; o outro segue reto. Sem isto, quem vinha de casas diferentes para a mesma roça
+## andava um dentro do outro por vários segundos. Passa-se só pela esquerda (à direita está a parede), e só com ela livre: com alguém já
+## nela ou vindo de frente por ela, espera atrás. 0 = ninguém.
+func _passing(id: int, actor) -> float:
+	var walk = actor.walk
+	if walk == null or walk.waiting:
+		return 0.0
+	var base: Vector3 = walk.position
+	var near := Grid.units(PASS_M)
+	var reach := Grid.units(FOLLOW_M)
+	var wide := Grid.units(OVERTAKE_M)
+	var body := Grid.units(BODY_M)
+	var level := Grid.units(LEVEL_M)
+	var room := reach # o espaço livre à frente, na faixa em que está desenhado
+	var ahead := Vector3.ZERO
+	var right := Vector3.ZERO
+	var past := -1.0 # quanto falta andar a mais que o outro para acabar de passar (o maior), em horas de mundo; -1 = ninguém a passar
+	var left_taken := false
+	for bx in range(floori((base.x - wide) / PASS_BUCKET), floori((base.x + wide) / PASS_BUCKET) + 1):
+		for bz in range(floori((base.z - wide) / PASS_BUCKET), floori((base.z + wide) / PASS_BUCKET) + 1):
+			var there = _walkers.get(Vector2i(bx, bz))
+			if there == null:
+				continue
+			for other in there:
+				if other == actor or not is_instance_valid(other) or other.walk == null:
+					continue
+				var its = other.walk
+				if its.waiting or absf(other.position.x - actor.position.x) >= wide or absf(other.position.z - actor.position.z) >= wide \
+						or absf(other.position.y - actor.position.y) >= level:
+					continue
+				if ahead == Vector3.ZERO:
+					ahead = Vector3(walk.heading.x, 0, walk.heading.z).normalized()
+					right = Vector3(-ahead.z, 0, ahead.x)
+				var facing: float = ahead.dot(its.heading) / maxf(its.heading.length(), 0.001)
+				var rel: Vector3 = other.position - actor.position
+				var along := rel.dot(ahead)
+				var before: bool = along > 0.05 or (along > -0.05 and other.npc_id < id)
+				if facing > -0.3 and before and absf(rel.dot(right)) < body: # quem vem de frente passa pela outra faixa
+					if facing > 0.5 or other.npc_id < id or not _has_ahead(its.heading, -rel, body): # no cruzamento só um dos dois cede
+						room = minf(room, maxf(along, 0.0))
+				if facing <= 0.5:
+					continue
+				var side: float = other.avoid_goal.dot(right)
+				if side < -0.05 and before and absf(rel.x) < wide and absf(rel.z) < wide:
+					left_taken = true
+				var side_by := wide if walk.pace > its.pace * 1.05 else near
+				if side < -0.05 or absf(its.position.x - base.x) >= side_by or absf(its.position.z - base.z) >= side_by \
+						or its.pace > walk.pace or (its.pace == walk.pace and other.npc_id > id):
+					continue
+				past = maxf(past, (maxf(along + reach, 0.0)) / maxf(walk.pace - its.pace, walk.pace * 0.01))
+	walk.give = (reach - room) / walk.pace
+	if past < 0.0 or left_taken or _oncoming(actor, ahead, right, past * walk.pace):
+		return 0.0
+	return -Grid.units(PASS_LEFT_M)
+
+
+## #653: quem anda no rumo `heading` tem à sua frente, na sua faixa, quem está a `rel` dele (no cruzamento, os dois podem ter-se à frente).
+static func _has_ahead(heading: Vector3, rel: Vector3, body: float) -> bool:
+	var its := Vector3(heading.x, 0, heading.z).normalized()
+	return rel.dot(its) > 0.05 and absf(rel.dot(Vector3(-its.z, 0, its.x))) < body
+
+
+## #653: vem alguém de frente pela faixa da esquerda, perto o bastante para se encontrarem antes de `actor` acabar de passar (`run`: as
+## células que ele anda até lá)? A faixa de passar fica a 0,13 m da de quem vem: sem isto, quem passava atravessava quem vinha. Só quem
+## tem alguém para passar pergunta (a maioria não olha além do próprio balde).
+func _oncoming(actor, ahead: Vector3, right: Vector3, run: float) -> bool:
+	var walk = actor.walk
+	var body := Grid.units(BODY_M)
+	var level := Grid.units(LEVEL_M)
+	var lane := -Grid.units(PASS_LEFT_M)
+	var far := minf(run * 2.0 + Grid.units(ONCOMING_SPARE_M), Grid.units(ONCOMING_M)) # os dois andam: encontram-se a meio
+	var base: Vector3 = walk.position
+	var tip := base + ahead * far
+	for bx in range(floori((minf(base.x, tip.x) - 1.0) / PASS_BUCKET), floori((maxf(base.x, tip.x) + 1.0) / PASS_BUCKET) + 1):
+		for bz in range(floori((minf(base.z, tip.z) - 1.0) / PASS_BUCKET), floori((maxf(base.z, tip.z) + 1.0) / PASS_BUCKET) + 1):
+			var there = _walkers.get(Vector2i(bx, bz))
+			if there == null:
+				continue
+			for other in there:
+				if other == actor or not is_instance_valid(other) or other.walk == null or other.walk.done:
+					continue
+				var rel: Vector3 = other.position - base
+				var along := rel.dot(ahead)
+				if along < -body or along > far or absf(rel.y) >= level or absf(rel.dot(right) - lane) >= body:
+					continue
+				if other.walk.waiting or ahead.dot(other.walk.heading) < -0.3 * other.walk.heading.length():
+					return true
+	return false
 
 
 ## Desvio lateral de quem anda: `base` é o ponto do trecho SEM o desvio, `heading` o rumo. Cada parado perto do caminho (um alcance à frente,
 ## `AVOID_RADIUS` atrás e dos lados) pede para passar com `AVOID_RADIUS` de folga, do lado oposto ao dele (no meio da linha, pela direita).
 ## Alimentação à frente, sem realimentar a posição desenhada: o mesmo caminho dá o mesmo desvio. ZERO se ninguém está perto.
 ## #636: com `posts` (LampPosts), o desvio nunca leva o corpo até o poste de lampião: fica do lado do poste em que a rota está.
-static func steer_away(base: Vector3, heading: Vector3, still: Dictionary, self_id: int = -1, posts = null) -> Vector3:
+## #660: `lead` é quantas células a pessoa anda enquanto o corpo sai uma de lado (o desvio não muda mais depressa que AVOID_MPS): começa a
+## desviar tão antes quanto precisa sair. Com o alcance fixo, a 1,4 m/s o corpo passava a 0,39 m de quem estava parado.
+## `react`: as que anda até a próxima vez que olha (`_react`). #653: a parede, a cerca e o batente adiante são com `_fit`.
+static func steer_away(base: Vector3, heading: Vector3, still: Dictionary, self_id: int = -1, posts = null, passing := 0.0, lead := 0.0, react := 0.0) -> Vector3:
+	_blocker = INF
 	if heading.length_squared() < 0.0001:
 		return Vector3.ZERO
 	var ahead := Vector3(heading.x, 0, heading.z).normalized()
 	var right := Vector3(-ahead.z, 0, ahead.x)
-	var key := _key(base.x, base.z)
 	var radius := avoid_radius() # uma conversão por chamada, não uma por vizinho (caminho quente)
+	var tip := base + ahead * maxf(radius * lead + react - radius, 0.0)
+	var low := _key(minf(base.x, tip.x) - radius, minf(base.z, tip.z) - radius)
+	var high := _key(maxf(base.x, tip.x) + radius, maxf(base.z, tip.z) + radius)
 	var best := 0.0
-	for dx in [-1, 0, 1]:
-		for dz in [-1, 0, 1]:
-			for other in still.get(key + Vector2i(dx, dz), []):
+	for kx in range(low.x, high.x + 1):
+		for kz in range(low.y, high.y + 1):
+			var there = still.get(Vector2i(kx, kz))
+			if there == null:
+				continue
+			for other in there:
 				if int(other.w) == self_id: # a própria posição de antes de sair não é obstáculo
 					continue
 				var rel := Vector3(other.x - base.x, 0, other.z - base.z)
 				var along := rel.dot(ahead)
 				var lat := rel.dot(right)
-				if along < -radius or along > radius or absf(lat) >= radius:
+				if along < -radius or absf(lat) >= radius or along > maxf(radius, (radius - absf(lat)) * lead + react):
 					continue
 				var need := (1.0 if lat <= 0.0 else -1.0) * (radius - absf(lat))
 				if absf(need) > absf(best):
 					best = need
-	best = clampf(best, -avoid_max(), avoid_max())
+					_blocker = lat
+					_blocker_along = along
+					_blocker_id = int(other.w)
+	best = clampf(best, -avoid_max(), avoid_max()) if best != 0.0 else passing # o parado no caminho manda; sem ele, o lado de quem passa (#653)
 	if posts != null and best != 0.0:
 		var clear := LampPosts.clearance()
 		for post: Vector2 in posts.near(Vector2(base.x, base.z)):
@@ -263,7 +538,25 @@ static func steer_away(base: Vector3, heading: Vector3, still: Dictionary, self_
 	return right * best
 
 
+var _departing: Dictionary = {} ## #653: id -> célula de quem já tem rota e ainda espera nela a vez de sair: continua a contar ali, e quem chega fica ao lado
+
+
+## #653: quem começou a andar deixa o lugar que ocupava na célula de partida.
+func _let_go() -> void:
+	for id in _departing.keys():
+		var actor = nodes.get(id)
+		if actor == null or actor.walk == null or clock.tick >= actor.walk.from_tick:
+			var cell: Vector2i = _departing[id]
+			_departing.erase(id)
+			_leave(id, cell)
+
+
 func _join(id: int, cell: Vector2i) -> void:
+	if _departing.has(id): # a saída foi desfeita antes de andar
+		var from: Vector2i = _departing[id]
+		_departing.erase(id)
+		if from != cell:
+			_leave(id, from)
 	var members: Array = cell_members.get_or_add(cell, [])
 	if not members.has(id):
 		members.append(id)
@@ -318,6 +611,7 @@ func _respread(cell: Vector2i) -> void:
 func use_edges(ground) -> void:
 	room.fences = ground.fences
 	room.walls = ground.walls
+	room.forget()
 	room.posts = posts
 	if posts != null:
 		posts.moved.clear() # todos conferem agora
@@ -522,6 +816,7 @@ func spawn(info: Dictionary) -> void:
 		actor.set_display_name(store.names[info.id])
 	nodes[info.id] = actor
 	if not _apply_route(actor, info):
+		actor.post_way = info.get("post_route", []) # #653: quem abre o mundo já no posto aparece nele e sai por este caminho
 		_join(int(info.id), info.cell)
 	else: # entrou no escopo no meio da viagem: já no ponto da rota pelo tempo decorrido, sem passar pela célula de partida
 		actor.walk.step(clock.tick)
@@ -687,25 +982,74 @@ func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) ->
 	if action != actor.action:
 		actor.set_action(action, labels)
 		_aim(actor, store.npcs[id])
-	var walking: bool = actor.walk != null
+	var was = actor.walk
+	var old_cell: Vector2i = actor.cell
+	var member: bool = was == null or _finishing.has(id) # conta no espalhamento da célula (quem vai pela rua, não)
 	if _apply_route(actor, store.npcs[id], true):
-		if not walking:
-			_leave(id, actor.cell) # na rua: fora do espalhamento da célula de partida
+		if member:
+			_departing[id] = old_cell # deixa a célula quando começar a andar (`_let_go`)
 		actor.cell = to_cell
 		return
-	if walking: # chegou (ou a viagem acabou): entra na célula que o motor diz, saindo de onde está desenhado
-		_join(id, to_cell)
-		if actor.walk != null: # #597: ainda no caminho: termina a rota andando no passo dela, sem correr até a chegada
+	if was == null and to_cell == old_cell:
+		return
+	if member and old_cell != to_cell:
+		_leave(id, old_cell)
+	_join(id, to_cell) # chegou, a viagem acabou ou trocou de célula: o lugar na célula nova, antes de ir até ele
+	if actor.walk != null: # #597: ainda no caminho: termina a rota andando no passo dela, sem correr até a chegada
+		actor.cell = to_cell
+		_finishing[id] = to_cell
+		if actor.walk.cells[-1] == to_cell: # #772: a rota do motor já acaba no posto: sai dele pelo caminho até a entrada (`set_route`)
+			actor.post_way = store.npcs[id].get("post_route", [])
+		return
+	_go(id, actor, was, to_cell)
+
+
+const STEP_CELLS := 1.5 ## #653: até aqui vai-se num passo; mais longe, por um caminho
+
+
+## #653: `actor` vai para `to_cell` sem rota do motor. Mais longe que um passo, anda por um caminho como quem viaja: desvia, dá passagem e
+## segue as paredes. Antes era um passo só, em linha reta: quem chegava à roça ia assim 9–47 m até o posto, por dentro de quem estivesse no
+## meio. `was`: a caminhada que ele fazia. Com o mundo parado, aparece lá.
+func _go(id: int, actor, was, to_cell: Vector2i) -> void:
+	_follow_jump() # como em `_apply_route`: o relógio já voltou; a perna nova nasce na hora certa e não é acertada outra vez no quadro
+	var post: Array = store.npcs[id].get("post_route", [])
+	var goal: Vector3 = Grid.to_world(to_cell) + actor.spread
+	if _world_rate() > 0.0 and not actor.driven and not actor.aloft and ground_meters(actor.position, goal) > STEP_CELLS * Grid.cell_meters:
+		var way := _way_to(actor, was, post, to_cell)
+		var length := 0.0
+		for i in range(1, way.size()):
+			length += Vector2(way[i] - way[i - 1]).length()
+		var hours := length * Grid.cell_meters / float(_pace.get(id, WALK_MPS)) / 3600.0
+		actor.walk = was # a perna que ele ainda andava: acaba-a, ou volta por ela
+		if actor.set_route(way, clock.tick, clock.tick + hours):
+			actor.walk.own = true
 			actor.cell = to_cell
+			actor.post_way = post
 			_finishing[id] = to_cell
 			return
-		actor.move_to(to_cell, walk_seconds(actor, to_cell))
-		return
-	if to_cell != actor.cell:
-		var old_cell: Vector2i = actor.cell
-		_leave(id, old_cell)
-		_join(id, to_cell) # define o lugar na célula nova antes do passo
-		actor.move_to(to_cell, walk_seconds(actor, to_cell))
+	actor.walk = null
+	actor.move_to(to_cell, walk_seconds(actor, to_cell))
+	actor.post_way = post
+
+
+## #653: as células até `to_cell`: da entrada do trabalho ao posto (`post`, do motor), de volta à entrada por onde veio, ou a direito.
+func _way_to(actor, was, post: Array, to_cell: Vector2i) -> Array:
+	if post.size() >= 2 and post[post.size() - 1] == to_cell:
+		return post
+	if was != null and was.cells[0] == to_cell:
+		var back: Array = was.passed_cells()
+		if back.size() >= 2:
+			return back
+	elif actor.post_way.size() >= 2 and actor.post_way[0] == to_cell:
+		var out: Array = actor.post_way.duplicate()
+		out.reverse()
+		return out
+	var at := Grid.to_cell(actor.position)
+	var line: Array = [at]
+	while at != to_cell:
+		at += Vector2i(signi(to_cell.x - at.x), signi(to_cell.y - at.y))
+		line.append(at)
+	return line if line.size() < 3 else line.slice(1) # sem voltar ao centro da célula de onde sai
 
 
 ## #695: o primeiro delta depois de entrar num mundo pode trazer a vila inteira (~50 ms num quadro): passada a fatia, o resto entra na fila
@@ -777,10 +1121,15 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 	if actor.walk != null and actor.walk.same(cells, start, arrival):
 		return true # AD-189: a mesma rota em curso: nem procura as alturas de novo (varria todos os prédios)
 	_finishing.erase(int(info.id))
+	_follow_jump() # o relógio já voltou (o aviso chegou antes do quadro): acerta quem anda antes da perna nova, que já nasce na hora certa
 	if not actor.set_route(cells, start, arrival, over_heights(cells, info.get("route_over", [])) if not flies else flight_heights(air.route_heights)):
 		return false
+	_lift(actor, info)
+	actor.walk.lane = actor.walk.lane_goal # a rota nova sai de onde o corpo está desenhado: nada a mudar aos poucos
 	if hold:
 		actor.walk.hold(clock.tick)
+	if not actor.aloft:
+		note_leaving(actor, start)
 	_pace[int(info.id)] = actor.walk.pace_mps()
 	return true
 
@@ -788,6 +1137,79 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 ## #653: no ar ou no chão, como o motor diz agora, com rota nova ou não.
 func _lift(actor, info: Dictionary) -> void:
 	actor.aloft = bool(info.get("aloft", false))
+	if actor.walk != null:
+		actor.walk.lane_goal = 0.0 if actor.aloft else RouteWalk.LANE
+
+
+## #653: `actor` ganhou rota neste quadro: entra na fila de quem sai da mesma porta no mesmo segundo e à mesma altura (quem voa, ou vai por
+## cima dos telhados, não espera quem vai pelo chão).
+func note_leaving(actor, start: float) -> void:
+	var top := 0.0
+	for point in actor.walk.points:
+		top = maxf(top, point.y)
+	var door: Vector2i = actor.walk.cells[0]
+	_leaving.get_or_add(Vector4i(door.x, door.y, roundi(start * 3600.0), roundi(top / Grid.units(LEVEL_M))), []).append(actor.npc_id)
+
+
+## Desenhado na tela neste quadro (sem câmera, no raio da vista).
+func _in_view(actor, center: Vector3, radius: float) -> bool:
+	if radius < 0.0:
+		return false
+	if pose_lod.active:
+		return pose_lod.screen_frac(actor.position, actor.scale.y) > 0.0
+	return actor.position.distance_squared_to(center) <= radius * radius
+
+
+## #653: a volta do relógio que ainda não foi acertada (`RouteClock.jumped`), uma vez só: no quadro, ou antes de uma perna nova.
+func _follow_jump() -> void:
+	if clock.jumped == 0.0:
+		return
+	var by: float = clock.jumped
+	clock.jumped = 0.0
+	_keep_place(by, func(actor) -> bool: return _in_view(actor, _view_center, _view_radius))
+
+
+## #653: o relógio do mundo foi `by` horas para o motor de uma vez (`RouteClock.jumped`; negativo = voltou). Quem está à vista (`seen`) não
+## salta: segue de onde está, no passo dele, chega ao fim da perna esse tanto antes do motor e espera ali. Quem está fora da vista é acertado
+## na hora. Quando o relógio volta a adiantar, quem estava à frente do motor gasta primeiro a dianteira.
+func _keep_place(by: float, seen: Callable) -> void:
+	for id in nodes:
+		var walk = nodes[id].walk
+		if walk == null:
+			continue
+		if walk.own and (by == -INF or (by < 0.0 and not seen.call(nodes[id]))): # a perna que o cliente criou não tem hora no motor
+			walk.resume(clock.tick)
+		elif by == -INF:
+			walk.rewind()
+		elif by > 0.0:
+			var spent := minf(walk.early, by)
+			walk.from_tick += spent
+			walk.early -= spent
+		elif seen.call(nodes[id]):
+			walk.from_tick += by
+			walk.early -= by
+		else:
+			walk.rewind()
+
+
+## #653: quem sai da mesma porta no mesmo segundo vai em fila, o mais rápido na frente (ninguém alcança ninguém), cada um a FILE_M do
+## anterior: na abertura da Vila, 26 pares da mesma família faziam a mesma rota um dentro do outro. A linha andada não muda (nem parede, nem
+## porta, nem poste novos no caminho) e o último chega segundos de mundo depois do motor, como o fim da rota da #597.
+func _line_up() -> void:
+	for door in _files.keys():
+		if _files[door].done or _files[door].end_tick + 1.0 < clock.tick: # chegou, ou a rota foi trocada no meio (nunca termina)
+			_files.erase(door)
+	for door in _leaving:
+		var ids: Array = _leaving[door].filter(func(id): return nodes.has(id) and nodes[id].walk != null)
+		ids.sort_custom(func(a, b): return nodes[a].walk.pace > nodes[b].walk.pace if not is_equal_approx(nodes[a].walk.pace, nodes[b].walk.pace) else a < b)
+		for k in ids.size():
+			var walk = nodes[ids[k]].walk
+			if ids.size() > 1 and walk.lead == 0.0 and walk.start_offset.length() < 0.01: # a cidade abriu com eles já de saída: todos no mesmo ponto da porta
+				walk.start_offset = slot_point(ids.size(), k)
+			if _files.has(door) and _files[door] != walk:
+				walk.leave_after(_files[door], Grid.units(FILE_M) / Grid.CELL)
+			_files[door] = walk
+	_leaving.clear()
 
 
 ## #597: quem o motor já pôs no destino e terminou de andar o fim da rota entra no lugar da célula (um passo curto, no passo dele).
@@ -837,7 +1259,10 @@ func on_removed(id: int) -> void:
 	if actor != null:
 		if powers != null:
 			powers.forget(id)
-		if actor.walk == null or _finishing.has(id):
+		if _departing.has(id):
+			_leave(id, _departing[id])
+			_departing.erase(id)
+		elif actor.walk == null or _finishing.has(id):
 			_leave(id, actor.cell)
 		if actor.is_visible_in_tree():
 			_left[id] = actor.position
@@ -915,6 +1340,8 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	var person_view := pose_lod.active and not pose_lod.ortho
 	var crowded := nodes.size() > 150
 	var far_iso := far_zoom and crowded and not person_view
+	_view_center = view_center
+	_view_radius = view_radius if not bubble_zoom else -1.0 # na bolha ninguém está à vista
 	if not bubble_zoom and not far_iso:
 		var steered := Time.get_ticks_usec()
 		_separate()
@@ -924,7 +1351,13 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	if store != null:
 		clock.observe(int(store.last_tick))
 	clock.advance(delta)
+	_follow_jump()
 	NpcActor.world_tick = clock.tick
+	NpcActor.world_rate = _world_rate() # #653/#660 (AD-418): o passo sem rota no tempo do mundo
+	if not _leaving.is_empty():
+		_line_up()
+	if not _departing.is_empty():
+		_let_go()
 	_skip_left = SkipVeil.tail(clock, _skip_left, delta) # #782
 	NpcActor.world_skips = _skip_left > 0.0
 	NpcActor.world_leaps = NpcActor.world_skips or clock.leapt

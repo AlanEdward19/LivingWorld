@@ -1,7 +1,12 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Spatial;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Tests.Shared.Cities;
 
@@ -54,6 +59,46 @@ public class WalkToPost772Tests
         Assert.True(atField >= atLeast, $"só {atField} chegadas a posto no campo");
         Assert.True(jumps == 0, $"{jumps} saltos na chegada, o maior de {worst:F0} células em 2 s: {worstOf}");
         Assert.True(crowded == 1, $"{crowded} lavradores no mesmo canteiro"); // #253: um por canteiro
+    }
+
+    /// <summary>#660 + #772: o chão de dentro do lote do trabalho entra uma vez só no tempo da ida. O tempo da perna sem o da rota de rua é o do trecho desenhado da porta ao posto, medido célula a célula;
+    /// ao posto fora do prédio (o canteiro) não há esse trecho, e o tempo é o da rua.</summary>
+    [Fact]
+    public void The_ground_inside_the_workplace_counts_once_on_the_way_to_the_post()
+    {
+        var (world, clock) = MenuWorlds.Load("cidade-media", 4242);
+        clock.Run(world, 24);
+        while (world.CurrentDate.Hour != 5) clock.Run(world, 1);
+        var seen = new HashSet<(long, long)>();
+        int inside = 0, outside = 0;
+        for (int t = 0; t < 6 * 1800; t++)
+        {
+            clock.Run(world, 1, Delta);
+            foreach (var npc in world.AliveNpcIndex.Travellers())
+            {
+                if (npc.TravelStand is not { } stand || npc.TravelLegTo != stand || !seen.Add((npc.Id.Value, npc.ActionStartedAtMs))) continue;
+                double body = BodyMechanic.MovementCostMultiplier(world, npc);
+                long whole = Mobility.TravelMs(world, npc, npc.CurrentLocation, stand, body), street = Mobility.TravelMs(world, npc, npc.CurrentLocation, stand, body, step: true);
+                if (street <= 1000 || LotOf(world, npc.CurrentLocation) is { } home && home == LotOf(world, stand)) continue; // o mínimo de um segundo, ou nem sai do prédio
+                var path = StreetRoutes.PathOf(world, npc.CurrentLocation, stand);
+                int sill = path.Count - 1; // a soleira: a última célula da rota antes do lote do posto
+                if (LotOf(world, stand) is { } lot)
+                    while (sill > 0 && LotOf(world, path[sill]) == lot) sill--;
+                double drawn = path[sill] == stand ? 0 : MovementCost.Between(world.Map, path[sill], stand) * body * WorldMillis.PerHour;
+                Assert.True(Math.Abs(whole - street - drawn) <= Math.Max(2, drawn * 0.05), $"{npc.Id} {npc.CurrentLocation}→{stand}: {whole - street} ms dentro do lote, desenhados {drawn:F0}");
+                if (drawn > 0) inside++;
+                else outside++;
+            }
+        }
+
+        Assert.True(inside >= 4 && outside >= 20, $"idas a posto dentro {inside}, fora {outside}");
+    }
+
+    private static long? LotOf(WorldState world, CellCoord cell)
+    {
+        foreach (var building in world.Buildings)
+            if (building.Position is { } origin && BuildingLayoutCache.Of(building).CoversGround(new CellCoord(cell.X - origin.X, cell.Y - origin.Y))) return building.Id.Value;
+        return null;
     }
 
     /// <summary>O posto guardado é do mundo, não da memória do processo: salvo com gente a caminho e reaberto, cada um chega ao mesmo posto na mesma hora. E o mundo salvo antes do campo existir abre igual.</summary>

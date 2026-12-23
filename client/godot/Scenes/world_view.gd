@@ -169,7 +169,7 @@ func bind(p_store, p_labels) -> void:
 	store.roads_changed.connect(_mark_ground)
 	store.building_removed.connect(_on_building_gone)
 	npcs.building_point = building_center
-	ground.edges_changed.connect(npcs.use_edges.bind(ground)) # #673: a ferramenta de quem trabalha não atravessa cerca nem parede
+	ground.edges_changed.connect(npcs.use_edges.bind(ground)) # #673: a ferramenta de quem trabalha não atravessa cerca nem parede; #653: nem quem desvia de alguém
 	route_line.target_of = npcs.goal_point
 	store.reloaded.connect(_on_reloaded)
 	store.npc_observed.connect(npcs.apply_observable)
