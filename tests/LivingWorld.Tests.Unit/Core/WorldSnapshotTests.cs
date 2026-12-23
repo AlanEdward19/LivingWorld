@@ -174,6 +174,8 @@ public class WorldSnapshotTests
         var credit = new LivingWorld.Simulation.Economy.Credit.CreditLedger();
         credit.Add(new LivingWorld.Simulation.Economy.Credit.Loan { Lender = 1, Borrower = 2, Principal = 10, Balance = 11, Installment = 1 });
         world.RestoreCredit(credit);
+        world.AssignPacks([new LivingWorld.Simulation.Packs.AppliedPack("exemplo", 1, "Exemplo")]); // #106: sem pacote some do snapshot
+        world.UsePresentation(new LivingWorld.Simulation.Packs.Presentation.WorldPresentation([], [new("forma", "Forma", 1, null, null, null, null, null, [], null)])); // #106: sem o bloco some do snapshot
         // AD-183: um feito no livro da honra, para o mutador ter folha em Honor.
         world.RestoreHonor(new LivingWorld.Simulation.Population.Naming.HonorLedger
         {
