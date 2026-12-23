@@ -6,6 +6,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Multiverse.Incursions;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Multiverse.Incursions;
@@ -565,6 +566,7 @@ public class IncursionHostTests
             var line = Forgotten(host, 40);
             Ordered(host, with: line);
             host.LiveWaiting(days, () => host.Service.Universes(), paced, deltaMs); // olhar o registro no meio não muda nada
+            host.Library.Closing!(); // a fatia chamada na última virada acaba antes da conta
             var view = Only(host);
             return $"{view.OutcomeKind} {view.EndedMs} {WorldSnapshot.CanonicalHash(host.World)} {string.Join(',', host.Service.Universes().Select(u => $"{u.Seed}:{u.SimulatedToMs}:{u.Ended?.Dead}"))}";
         }
@@ -608,7 +610,7 @@ public class IncursionHostTests
         }
     }
 
-    /// <summary>Fechar, cair no meio da fatia do dia, ou cair entre gravar o universo e gravar o registro: a colisão vem no mesmo dia, com o mesmo mundo.</summary>
+    /// <summary>Fechar, cair no meio da fatia do dia (na virada, ou às dez da manhã depois de um save), ou cair entre gravar o universo e gravar o registro: a colisão vem no mesmo dia, com o mesmo mundo.</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void Closing_or_crashing_during_a_slice_ends_the_same_as_never_closing()
@@ -636,16 +638,26 @@ public class IncursionHostTests
                         host.Library.Save(host.World);
                         before = File.ReadAllText(file);
                         Assert.Contains("\"Slices\"", before, StringComparison.Ordinal);
-                        if (how == "queda") host.Library.Dispose();
+                        if (how == "dez horas")
+                        {
+                            for (int hour = 0; hour < 10; hour++) Hour(host);
+                            host.Library.Save(host.World);
+                        }
+                        if (how is "queda" or "dez horas") host.Library.Dispose();
                     }
                     host.Library.Closing!();
-                    if (how != "queda")
+                    if (how is "fechado" or "registro")
                     {
                         Assert.DoesNotContain("\"Slices\"", File.ReadAllText(file), StringComparison.Ordinal);
                         host.Library.Close(host.World, error => throw error);
                     }
                     if (how == "registro") File.WriteAllText(file, before);
                     host = new MultiverseHost(directory, rules);
+                    if (how == "dez horas")
+                    {
+                        while (host.World.CurrentDate.TotalHours % MultiverseHost.Day != 0) Hour(host);
+                        host.Library.Save(host.World);
+                    }
                 }
                 for (int day = 0; day < 40 && Only(host) is { EndedMs: null }; day++) host.LiveWaiting(1);
                 var view = Only(host);
@@ -662,7 +674,7 @@ public class IncursionHostTests
         }
 
         string open = Tell("aberto");
-        foreach (string how in new[] { "fechado", "queda", "registro" }) Assert.Equal($"{how}: {open}", $"{how}: {Tell(how)}");
+        foreach (string how in new[] { "fechado", "queda", "dez horas", "registro" }) Assert.Equal($"{how}: {open}", $"{how}: {Tell(how)}");
     }
 
     // --- salvar no meio e determinismo ---

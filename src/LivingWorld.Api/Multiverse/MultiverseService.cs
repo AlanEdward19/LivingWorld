@@ -89,12 +89,12 @@ public sealed partial class MultiverseService
     }
 
     /// <param name="turning">A virada do dia, que acerta o relógio sempre. Fora dela ele espera a fatia em curso: o que o parado vive não pode depender de quem olhou o registro
-    /// no meio.</param>
+    /// no meio, nem da hora do save de que uma fatia interrompida vai ser retomada.</param>
     private MultiverseRegistry? Sync(Guid id, WorldState world, bool turning = false)
     {
         if (world.Multiverse is null) return null;
         var registry = _store.Of(id) ?? Rebuild(id, world);
-        if (turning || !Slicing) registry.Sync(id, world.CurrentDate.TotalMilliseconds);
+        if (turning || (!Slicing && (registry.Slices is null || registry.ActiveId != id))) registry.Sync(id, world.CurrentDate.TotalMilliseconds);
         registry.Rename(id, world.Name);
         registry.Describe(id, world);
         Prune(registry, keep: id);
