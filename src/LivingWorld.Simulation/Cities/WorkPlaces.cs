@@ -33,28 +33,29 @@ internal static class WorkPlaces
         return false;
     });
 
-    /// <summary>O lote da obra nova: o de menor custo entre os que se comparam; sem regra, ou sem lote de rua a comparar, o de sempre
+    /// <summary>O lote da obra nova: o de menor custo entre o de sempre e os outros que se comparam; sem regra, o de sempre
     /// (<see cref="BuildingPlacementResolver.ResolveSized"/>).</summary>
     internal static ((CellCoord Position, int Orientation, bool IsDerived, int Croft) Lot, BuildingShape? Shape)? Resolve(
         Building candidate, City city, WorldState world, CityBounds bounds, int? locationType, int crew, Npc? founder)
     {
-        if (locationType is { } type && candidate.Position is null && On(world) && Choose(candidate, city, world, bounds, type, crew, founder) is { } lot)
-            return (lot, candidate.Shape);
-        return BuildingPlacementResolver.ResolveSized(candidate, city, world, bounds, chooseOrientation: true);
+        var usual = BuildingPlacementResolver.ResolveSized(candidate, city, world, bounds, chooseOrientation: true);
+        return locationType is { } type && candidate.Position is null && On(world) && Choose(candidate, city, world, bounds, type, crew, founder, usual?.Lot.Position) is { } lot
+            ? (lot, candidate.Shape)
+            : usual;
     }
 
     private static (CellCoord Position, int Orientation, bool IsDerived, int Croft)? Choose(
-        Building candidate, City city, WorldState world, CityBounds bounds, int locationType, int crew, Npc? founder)
+        Building candidate, City city, WorldState world, CityBounds bounds, int locationType, int crew, Npc? founder, CellCoord? usual)
     {
         var rules = world.StreetRules.Places!;
         var needs = Needs.Of(world, city, bounds, locationType, Math.Max(1, crew), founder);
-        (CellCoord, int, bool, int)? best = null;
-        double bestCost = double.MaxValue;
+        (CellCoord, int, bool, int)? best = null; // nulo no fim: nenhum dos outros sai mais barato que o lote de sempre
+        double bestCost = usual is { } square ? needs.YearlyCost(world, square) : double.MaxValue;
         foreach (var lot in CityOccupancy.CandidateLots(world, city, bounds, candidate.Id, candidate.BuildingTypeId, 0,
                      Layout.LotProfile.Workshop, 0, rules.LotChoices, needs.Anchors, candidate.Shape))
         {
             double cost = needs.YearlyCost(world, lot.Origin);
-            if (cost >= bestCost) continue; // empate: o primeiro (o mais perto do largo)
+            if (cost >= bestCost) continue; // empate: o de sempre, ou o primeiro (o mais perto do largo)
             bestCost = cost;
             best = (lot.Origin, lot.Orientation, true, lot.Croft);
         }

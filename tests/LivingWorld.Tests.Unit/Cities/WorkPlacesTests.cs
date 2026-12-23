@@ -3,6 +3,7 @@ using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Construction;
@@ -85,14 +86,19 @@ public class WorkPlacesTests
         {
             var (at, world, _) = Place(seed, Forge, on: true, p => p with { NuisanceByLocationType = new Dictionary<int, double>() });
             var (old, _, _) = Place(seed, Forge, on: false);
-            // quem compra a ferramenta é a lavoura, e a turma é a gente sem ofício mais perto
-            double Walk(CellCoord cell) => world.Workplaces.Where(w => w.LocationType.Id == Farm).Min(w => StreetRoutes.CostOf(world, w.Location, cell).Cost)
-                + world.Households.Where(h => !h.IsEmpty).Select(h => StreetRoutes.CostOf(world, h.Location, cell).Cost).Order().Take(4).Average();
+            // as horas de caminho num ano: a turma (quatro adultos sem ofício, os mais perto) vem todo dia; a lavoura que compra a ferramenta, uma vez por mês
+            double days = world.Calendar.DaysPerMonth * world.Calendar.MonthsPerYear;
+            var idle = world.Households.Where(h => !h.IsEmpty).SelectMany(h => h.Members.Select(m => world.FindNpc(m))
+                .Where(n => n is { IsAlive: true, Employer: null } && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Adult)
+                .Select(_ => h.Location)).ToList();
+            Assert.True(idle.Count >= 4, $"semente {seed}: {idle.Count} sem ofício");
+            double Walk(CellCoord cell) => days * idle.Select(home => StreetRoutes.CostOf(world, home, cell).Cost).Order().Take(4).Sum()
+                + world.Calendar.MonthsPerYear * world.Workplaces.Where(w => w.LocationType.Id == Farm).Min(w => StreetRoutes.CostOf(world, w.Location, cell).Cost);
             sumOn += Walk(at);
             sumOff += Walk(old);
             if (Walk(at) <= Walk(old)) better++;
         }
-        Assert.True(better >= 8 && sumOn < sumOff, $"caminho menor ou igual em {better} de {Seeds.Length}: {sumOn:F4} contra {sumOff:F4} h");
+        Assert.True(better >= 9 && sumOn < sumOff, $"caminho menor ou igual em {better} de {Seeds.Length}: {sumOn:F1} contra {sumOff:F1} h por ano\n");
     }
 
     [Fact]
