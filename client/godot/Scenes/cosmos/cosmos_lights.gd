@@ -58,7 +58,7 @@ func update(model, camera, screen: Vector2, clock: float, map_light: float) -> v
 		var spot: Vector3 = camera.seen(M.add(at, M.from3(up, radius * 1.002)))
 		multi.set_instance_transform(shown, Transform3D(Basis.IDENTITY, spot))
 		multi.set_instance_color(shown, Color(1.0, 0.18, 0.60))
-		multi.set_instance_custom_data(shown, Color(radius * 0.09 * camera.unit, 8.0, 1.0, show * smoothstep(0.45, 0.8, u) * (0.75 + 0.25 * sin(clock * 2.0))))
+		multi.set_instance_custom_data(shown, Color(radius * 0.05 * camera.unit, 8.0, 1.0, 0.6 * show * smoothstep(0.45, 0.8, u) * (0.75 + 0.25 * sin(clock * 2.0))))
 		shown += 1
 	multi.visible_instance_count = shown
 	_node.visible = shown > 0

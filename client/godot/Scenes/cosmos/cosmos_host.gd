@@ -3,15 +3,18 @@ extends RefCounted
 ## mapa parado enquanto está coberto) é desfeito em `release_map`.
 
 const Grid := preload("res://Scenes/grid.gd")
-const Palette_ := preload("res://Scenes/render/palette.gd")
+const Season := preload("res://Scenes/render/season_palette.gd")
 const WorldView := preload("res://Scenes/world_view.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const HOUR_MS := 3.6e6
+const WATER := 4 ## a cor da água em TERRAIN_COLORS
 
 var app
 var base_ms := NAN ## hora do universo quando ele foi lido, e o tique do jogo naquele momento
 var base_tick := 0.0
+var set_hour := NAN ## só os passos de captura: segura a hora do mapa
 var _held := false
+var _help := true
 var _covered := false
 var _tasks: Array[int] = []
 
@@ -37,11 +40,11 @@ func now_ms() -> float:
 
 
 func hour() -> float:
-	return app.day_cycle.hour
+	return app.day_cycle.hour if is_nan(set_hour) else set_hour
 
 
 func daylight() -> float:
-	return app.day_cycle.daylight()
+	return app.day_cycle.daylight() if is_nan(set_hour) else clampf(1.0 - absf(set_hour - 12.0) / 8.0, 0.0, 1.0)
 
 
 func muted() -> bool:
@@ -89,6 +92,9 @@ func hold_map(_u: float, height_m: float, covered: bool) -> void:
 		_held = true
 		app.rig.set_process(false)
 		app.rig.set_process_unhandled_input(false)
+		if app.help_label != null: # a vista tem a própria linha de ajuda no mesmo lugar
+			_help = app.help_label.visible
+			app.help_label.visible = false
 	if not covered:
 		app.rig.camera.size = maxf(height_m / Grid.cell_meters, 0.01)
 	if covered != _covered:
@@ -112,19 +118,22 @@ func release_map() -> void:
 			layer.process_mode = Node.PROCESS_MODE_INHERIT
 	app.rig.set_process(true)
 	app.rig.set_process_unhandled_input(true)
+	if app.help_label != null:
+		app.help_label.visible = _help
 	app.rig.camera.size = app.rig.zoom_size
 
 
-## O mapa visto do alto, pintado fora do quadro: as cores do terreno do jogo e os rios, para o chão não trocar de cara na passagem.
+## O mapa visto do alto, pintado fora do quadro: as cores do terreno do jogo na estação de agora e os rios, para o chão não trocar de cara na passagem.
 func paint_ground(done: Callable) -> void:
 	var size: Vector2i = app.store.map_size
 	var terrain: Dictionary = app.store.terrain
 	var rivers: Dictionary = app.store.rivers
+	var climate: Dictionary = app.store.climate.duplicate(true)
 	if size.x <= 0 or size.y <= 0 or terrain.is_empty():
 		return
 	var box: Array = [null, null]
 	var task := WorkerThreadPool.add_task(func() -> void:
-		var painted := paint(size, terrain, rivers)
+		var painted := paint(size, terrain, rivers, climate)
 		box[0] = painted[0]
 		box[1] = painted[1])
 	while not WorkerThreadPool.is_task_completed(task):
@@ -135,10 +144,10 @@ func paint_ground(done: Callable) -> void:
 
 
 ## [imagem sRGB com mipmaps, cor média linear].
-static func paint(size: Vector2i, terrain: Dictionary, rivers: Dictionary) -> Array:
+static func paint(size: Vector2i, terrain: Dictionary, rivers: Dictionary, climate := {}) -> Array:
 	var colors: Array[Color] = []
 	for c in WorldView.TERRAIN_COLORS:
-		colors.append(Palette_.earthy(c))
+		colors.append(Season.ground(c, climate, false, colors.size() == WATER))
 	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGB8)
 	image.fill(colors[0])
 	for cell in terrain:
@@ -147,7 +156,7 @@ static func paint(size: Vector2i, terrain: Dictionary, rivers: Dictionary) -> Ar
 			image.set_pixel(cell.x, cell.y, base * (0.94 + 0.12 * float(posmod(hash(cell), 97)) / 97.0))
 	for cell in rivers:
 		if cell is Vector2i and cell.x >= 0 and cell.y >= 0 and cell.x < size.x and cell.y < size.y:
-			image.set_pixel(cell.x, cell.y, colors[4])
+			image.set_pixel(cell.x, cell.y, colors[WATER])
 	var tiny: Image = image.duplicate()
 	tiny.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
 	var side := Vector2i(clampi(size.x * 3, 16, Textures.MAP_SIDE), clampi(size.y * 3, 16, Textures.MAP_SIDE))

@@ -1,12 +1,12 @@
 extends RefCounted
 ## #689: passos de captura e medida do cosmos (`--steps "cosmos:planeta;shot:..."`). Sem as rotas no servidor, usam o exemplo do contrato.
 ## `cosmos:<lugar>[,chave=valor…]`; lugares: regiao, planeta, noite, sistema, cinturao, estrela, buraco, aneis, estrelas, galaxia, multiverso,
-## casa (volta e fecha), viagem (sobe tudo e volta, medindo cada quadro). Chaves: yaw e pitch (graus), nivel.
+## cometa, gigante, casa (volta e fecha), viagem (sobe tudo e volta, medindo cada quadro). Chaves: yaw e pitch (graus), nivel, hora.
 
 const PLACES := {
-	"regiao": {"level": 0.28}, "planeta": {"level": 1.0}, "sistema": {"level": 1.95, "yaw": 25.0}, "estrelas": {"level": 2.5}, "galaxia": {"level": 3.0}, "multiverso": {"level": 4.0},
-	"noite": {"level": 0.98, "night": true}, "estrela": {"level": 1.05, "find": "star"}, "aneis": {"level": 1.05, "find": "rings", "yaw": 35.0, "pitch": 34.0},
-	"gigante": {"level": 1.0, "find": "gasGiant", "pitch": 40.0}, "buraco": {"level": 1.0, "system": "blackHole", "pitch": 38.0}, "cinturao": {"level": 1.72, "pitch": 20.0}, "cometa": {"level": 1.5, "find": "comet"}}
+	"regiao": {"level": 0.28}, "planeta": {"level": 1.0, "hora": 10.0}, "sistema": {"level": 1.95, "yaw": 25.0}, "estrelas": {"level": 2.5}, "galaxia": {"level": 3.0}, "multiverso": {"level": 4.0},
+	"noite": {"level": 0.64, "hora": 20.5}, "estrela": {"level": 1.05, "find": "star"}, "aneis": {"level": 1.05, "find": "rings", "yaw": 35.0, "pitch": 34.0},
+	"gigante": {"level": 1.0, "find": "gasGiant", "pitch": 40.0}, "buraco": {"level": 1.0, "system": "blackHole", "pitch": 38.0}, "cinturao": {"level": 1.87, "pitch": 6.0, "yaw": 150.0}, "cometa": {"level": 1.5, "find": "comet"}}
 const SETTLE_LIMIT_S := 40.0
 
 
@@ -38,7 +38,7 @@ static func run(app, arg: String) -> void:
 		push_error("cosmos: lugar desconhecido '%s'" % place)
 		return
 	await go(app, view, PLACES[place].merged(extra, true))
-	print("cosmos: %s nivel=%.2f altura=%s desenhos=%d textura=%.1f MiB erros=%d" % [place, view.camera.level, view.hud._measure.text, view.draw_count(), view.texture_bytes() / 1048576.0, gate.data.errors.size()])
+	print("cosmos: %s nivel=%.2f altura=%s geometrias=%d draw_calls=%d textura=%.1f MiB erros=%d" % [place, view.camera.level, view.hud._measure.text, view.draw_count(), view.draw_calls(), view.texture_bytes() / 1048576.0, gate.data.errors.size()])
 
 
 ## Leva a câmera direto ao lugar (sem esperar a viagem: a captura é da chegada) e deixa assentar.
@@ -65,12 +65,9 @@ static func go(app, view, look: Dictionary) -> void:
 	view.camera.goal = view.camera.level
 	view.camera.user_yaw = deg_to_rad(look.get("yaw", 0.0))
 	view.camera.user_pitch = deg_to_rad(look.get("pitch", 0.0))
-	if look.get("night", false): # gira até o lado escuro ficar de frente
-		view.camera.place(view.now_ms, view.hour)
-		var sun: Vector3 = -Vector3(view.model.positions[body][0], view.model.positions[body][1], view.model.positions[body][2]).normalized()
-		var local: Vector3 = view.camera.frame.inverse() * -sun
-		view.camera.user_yaw = atan2(local.x, local.z) + 0.75
-		view.camera.user_pitch = 0.60
+	view.host.set_hour = look.get("hora", NAN)
+	view.camera.forget_spin()
+	view.camera.place(view.now_ms, view.host.hour())
 	view.camera.yaw_goal = view.camera.user_yaw
 	view.camera.pitch_goal = view.camera.user_pitch
 	for _i in 12:
@@ -82,6 +79,7 @@ static func _tour(app, view) -> void:
 	var worst := 0.0
 	var times: Array[float] = []
 	var draws := 0
+	var calls := 0
 	view.camera.goal = 4.0
 	for leg in 2:
 		var limit := Time.get_ticks_msec() + 30000
@@ -95,9 +93,10 @@ static func _tour(app, view) -> void:
 			worst = maxf(worst, absf(view.camera.level - last))
 			last = view.camera.level
 			draws = maxi(draws, view.draw_count())
+			calls = maxi(calls, view.draw_calls())
 		if is_instance_valid(view):
 			view.camera.goal = 0.0
 	times.sort()
 	if not times.is_empty():
-		print("cosmos: viagem quadros=%d ms_medio=%.2f ms_p95=%.2f ms_pior=%.2f desenhos_max=%d passo_max=%.4f" % [times.size(), times.reduce(func(a, b): return a + b) / times.size(),
-			times[int(times.size() * 0.95)], times[-1], draws, worst])
+		print("cosmos: viagem quadros=%d ms_medio=%.2f ms_p95=%.2f ms_pior=%.2f geometrias_max=%d draw_calls_max=%d passo_max=%.4f" % [times.size(), times.reduce(func(a, b): return a + b) / times.size(),
+			times[int(times.size() * 0.95)], times[-1], draws, calls, worst])

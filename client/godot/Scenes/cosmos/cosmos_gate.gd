@@ -100,4 +100,4 @@ func open_with_sample() -> void:
 			var body: Variant = Sample.answer(path, app.day_cycle._tick * 3.6e6)
 			return {"status": 200 if body != null else 404, "body": body})
 		await data.open()
-	raise(0.0)
+	raise(1.0)

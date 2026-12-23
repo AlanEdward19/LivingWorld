@@ -262,7 +262,7 @@ void fragment() {
 		float shore = max(fwidth(height), 0.02);
 		float is_land = smoothstep(-shore, shore, height);
 		float dry = 1.0 - land.a;
-		vec3 ground_col = max(mix(vec3(dot(land.rgb, vec3(0.3, 0.6, 0.1))), land.rgb, 1.28), vec3(0.002)) * 0.74 * (1.0 + det.x * 1.1);
+		vec3 ground_col = max(mix(vec3(dot(land.rgb, vec3(0.3, 0.6, 0.1))), land.rgb, mix(1.28, 0.72, close_up)), vec3(0.002)) * 0.74 * (1.0 + det.x * 1.1);
 		ground_col = mix(ground_col, ground_col * vec3(1.18, 1.02, 0.80), clamp(dry * 0.6 - 0.2 + det.y * 0.25, 0.0, 1.0));
 		ground_col = mix(ground_col, vec3(0.235, 0.205, 0.175) * (1.0 + det.x), smoothstep(1.6, 3.6, height) * 0.85); // rocha no alto
 		float beach = smoothstep(0.16, 0.0, height) * is_land * (1.0 - smoothstep(4.0, -4.0, relief.g));
@@ -301,8 +301,13 @@ void fragment() {
 			albedo = mix(albedo, mix(map_ground, around, map_fade) * mix(vec3(1.0), vec3(0.42, 0.55, 0.42), woods) * (1.0 + det.x * 0.7), wide * 0.92);
 			if (map_rect.z > 0.0) {
 				vec2 m = (vec2(dot(q, anchor_east), dot(q, anchor_south)) - map_rect.xy) / map_rect.zw;
-				vec2 rim = smoothstep(vec2(0.0), vec2(0.07), m) * smoothstep(vec2(1.0), vec2(0.93), m);
-				float inside = rim.x * rim.y;
+				// o mapa tem um cinturão de mata em volta e acaba nele: por fora a mata segue e rareia, e a borda é rasgada, não um losango
+				vec2 past = max(abs(m - 0.5) - 0.5, vec2(0.0));
+				float torn = noise1(vec3(m * 5.0, 0.7)) * 0.9 + noise1(vec3(m * 17.0, 4.1)) * 0.5;
+				float belt = smoothstep(0.95, 0.10, length(past) + torn * 0.45) * smoothstep(0.0, 0.05, max(past.x, past.y) + 0.02);
+				albedo = mix(albedo, map_ground * vec3(0.34, 0.46, 0.34) * (0.85 + 0.6 * noise1(vec3(m * 60.0, 2.0))), belt * 0.85 * map_blend * (1.0 - 0.6 * map_fade));
+				vec2 edge = 0.5 - abs(m - 0.5);
+				float inside = smoothstep(0.0, 0.05 + 0.16 * map_fade, min(edge.x, edge.y) + torn * (0.05 + 0.12 * map_fade) - 0.02 - 0.06 * map_fade);
 				if (inside > 0.0)
 					albedo = mix(albedo, texture(map_tex, m).rgb * mix(1.0, 0.55, map_fade) * (1.0 + det.x * 0.25), inside * map_blend);
 			}
@@ -314,8 +319,8 @@ void fragment() {
 		float lambert = max(dot(nn, sun_dir), 0.0) * smoothstep(-0.03, 0.06, mu);
 		vec3 light = sun_color * through * lambert * sun_vis * 2.0;
 		vec3 sky_fill = (air_color * 0.6 + 0.12) * smoothstep(-0.18, 0.45, mu) * 0.085 * (0.35 + air * 0.65);
-		vec3 night = vec3(0.35, 0.50, 1.0) * 0.060;
-		light += sky_fill * sun_color * mix(sun_vis, 1.0, 0.25) + night;
+		vec3 night = vec3(0.35, 0.50, 1.0) * mix(0.060, 0.75, smoothstep(0.30, 0.004, cam_alt)); // de perto o olho se acostuma: luar
+		light += sky_fill * sun_color * mix(sun_vis, 1.0, 0.25) ;
 
 		// sombra das nuvens
 		float cloud_far = 1.0 - close_up;
@@ -323,7 +328,7 @@ void fragment() {
 			vec3 lifted = normalize(n + (sun_dir - n * mu) * CLOUD_H * 1.4 / max(mu, 0.22));
 			light *= 1.0 - 0.62 * cloud_field(lifted, max(foot, 0.0012)) * cloud_far;
 		}
-		vec3 lit = albedo * light;
+		vec3 lit = albedo * light + mix(vec3(dot(albedo, vec3(0.3, 0.6, 0.1))), albedo, 0.3) * night; // à noite o olho quase não vê cor
 		// brilho do sol no mar: largo pela ondulação, com o miolo intenso
 		if (is_land < 0.99 && mu > -0.02) {
 			vec3 wave = noise4(q * 900.0 + vec3(clock * 0.05)).yzw * 0.018 * smoothstep(0.004, 0.0002, foot);

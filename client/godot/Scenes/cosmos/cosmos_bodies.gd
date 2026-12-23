@@ -67,7 +67,7 @@ static func look_of(b: Dictionary, has_surface: bool) -> String:
 func _make(look: String) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = _quad
-	node.extra_cull_margin = 16384.0
+	node.custom_aabb = AABB(Vector3.ONE * -1e6, Vector3.ONE * 2e6) # perto do mapa o centro do planeta fica a 40 mil unidades: sem isto a placa o descarta
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var material := ShaderMaterial.new()
 	material.shader = SHADERS[look]

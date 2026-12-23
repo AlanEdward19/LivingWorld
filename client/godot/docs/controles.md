@@ -7,6 +7,7 @@
 | Ação | Tecla / mouse |
 | --- | --- |
 | Mover / girar / zoom | botão direito arrasta · Shift+arrasta · roda · WASD/setas · Q/E |
+| Subir ao espaço (#689) | afastar a roda além do fim do mapa, ou **Espaço ▲** · Esc volta para casa ([cosmos.md](cosmos.md)) |
 | Entrar na cidade | zoom até a escala de cidade, ou duplo clique na cidade · sair: afastar ou ◀ Mapa do mundo (antes: Esc, que agora abre a pausa) |
 | Prédio | clique abre a ficha (tipo, andares, preço, quem está dentro) · duplo clique ou botão Entrar entra (andares: PgUp/PgDn) · Esc sai |
 | Pessoas | L abre a lista (segue a cidade em foco) · clique num NPC, também dentro do interior |

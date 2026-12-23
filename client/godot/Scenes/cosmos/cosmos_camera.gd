@@ -145,6 +145,12 @@ func step(delta: float, t_ms: float, hour: float) -> void:
 	place(t_ms, hour)
 
 
+## Volta a olhar o lugar do mapa de frente (a hora mudou por fora: um passo de captura).
+func forget_spin() -> void:
+	_slip = 0.0
+	_last_spin = NAN
+
+
 ## Refaz o quadro para o nível de agora.
 func place(t_ms: float, hour: float) -> void:
 	_t_ms = t_ms

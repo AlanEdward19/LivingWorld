@@ -397,6 +397,11 @@ func draw_count() -> int:
 	return count
 
 
+## Chamadas de desenho que a placa recebeu pela vista no último quadro (0 em headless): objetos, céu e brilho.
+func draw_calls() -> int:
+	return RenderingServer.viewport_get_render_info(_port.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
+
+
 func _exit_tree() -> void:
 	if _noise_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_noise_task)

@@ -1,0 +1,55 @@
+# Cliente Godot: a visão do cosmos (#689)
+
+> Parte do [README](../README.md). Decisão: [ADR-0074](../../../docs/adr/ADR-0074-visao-continua-do-cosmos.md).
+
+Do mapa, continue afastando a câmera (ou **Espaço ▲** na barra, que aparece depois da primeira vez): planeta, sistema, estrelas
+vizinhas, galáxia, multiverso. Aproximar desfaz o caminho até a casa. Sem as rotas do cosmos no servidor, o zoom só para no fim.
+
+| Ação | Como |
+| --- | --- |
+| Aproximar e afastar | roda, + −, pinça |
+| Girar | arrastar, WASD ou setas |
+| Ver os dados e viajar | clique num corpo, estrela, universo ou luz de cidade |
+| Ir a uma escala | botões à direita |
+| Voltar para casa | Esc ou Home |
+
+## O que alimenta a tela
+
+| Rota | Vira |
+| --- | --- |
+| `/cosmos/universe`, `/cosmos/systems` | galáxia (braços, passo, bojo), estrelas com a cor da temperatura |
+| `/cosmos/systems/{id}` | corpos na posição de agora (Kepler com precessão), eixo, ar, anéis, cinturões, disco do buraco negro |
+| `/planet/{id}/surface` | relevo, mar, neve, deserto e mata do planeta |
+| `/planet/{id}/weather` | nuvens, furacões e raios |
+| `/cosmos/events` | aurora e erupção, chuva de meteoros, choque com clarão e cratera, supernova |
+| `/multiverse/universes`, `/multiverse/incursions` | bolhas e linhas; o outro planeta no céu e o ponto de contato |
+| estado do mapa | luzes à noite: as cidades do mundo, no lugar e no tamanho delas |
+
+Só a primeira é obrigatória (com o sistema da casa); cada uma que falta tira só a parte dela. Dado ruim sai da tela com um aviso no log
+que diz a rota e o campo. As cores do chão saem do que o corpo é (densidade, frio, ar), por regra única em `cosmos_tones.gd`.
+
+## Peças (`Scenes/cosmos/`)
+
+| Arquivo | Papel |
+| --- | --- |
+| `cosmos_gate.gd` | a única peça viva na cidade: escuta o fim do zoom, pergunta ao servidor, abre e fecha |
+| `cosmos_view.gd`, `cosmos_host.gd` | a vista e a cola com o jogo (relógio, mapa, cidades) |
+| `cosmos_scale.gd`, `cosmos_camera.gd` | a escada de escalas e a câmera; viagem entre corpos |
+| `cosmos_data.gd`, `cosmos_read.gd`, `cosmos_model.gd`, `cosmos_math.gd` | pedir, validar, pôr no lugar |
+| `cosmos_bodies.gd`, `_orbits`, `_heavens`, `_multiverse`, `_lights` | as camadas do desenho; shaders em `shaders/cosmos/` |
+| `cosmos_hud.gd`, `cosmos_card.gd`, `cosmos_sound.gd` | título, escada, rótulos, cartão e um som por escala |
+
+## Memória
+Teto declarado de 48 MiB para todas as texturas (`Textures.CEILING`): no máximo dois planetas com relevo (1024 × 512), o céu, a galáxia,
+o ruído e o mapa pintado. Fechar a vista solta tudo; os testes conferem o pior caso e a soltura.
+
+## Capturas e medida
+Passo `cosmos:<lugar>[,yaw=graus][,pitch=graus][,nivel=N][,hora=H]`; lugares: `regiao`, `planeta`, `noite`, `sistema`, `cinturao`,
+`cometa`, `estrela`, `gigante`, `aneis`, `buraco`, `estrelas`, `galaxia`, `multiverso`, `casa` (volta e fecha) e `viagem` (sobe e volta
+medindo cada quadro). Sem a rota, os passos usam o exemplo do contrato. FPS por escala, em placa de verdade:
+
+```bash
+bash scripts/godot-dev.sh --path client/godot --resolution 1600x900 -- --steps "wait:3;cosmos:planeta;perf:5,planeta;cosmos:sistema;perf:5,sistema;cosmos:buraco;perf:5,buraco;cosmos:galaxia;perf:5,galaxia;cosmos:multiverso;perf:5,multiverso;cosmos:viagem;quit"
+```
+
+E a vila, antes e depois (nada do cosmos existe nela): `--steps "wait:2;stress:500;quit"`.
