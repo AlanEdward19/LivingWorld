@@ -36,7 +36,14 @@ public sealed partial class WorldState
     /// <summary>Restaura do snapshot.</summary>
     internal void RestorePossession(PossessionLedger? ledger)
     {
-        Possession = ledger is { Suspicions.Count: > 0 } or { Lore.Count: > 0 } ? ledger : null;
+        Possession = ledger;
+        TrimPossession();
+    }
+
+    /// <summary>Livro vazio não fica (ninguém reparou, ninguém aprendeu): o mundo salvo não o traz, e o hash seria outro ao reabrir (#1059).</summary>
+    internal void TrimPossession()
+    {
+        if (Possession is not ({ Suspicions.Count: > 0 } or { Lore.Count: > 0 })) Possession = null;
         CanonicalHashCache.MarkPropertyDirty(nameof(Possession));
     }
 }

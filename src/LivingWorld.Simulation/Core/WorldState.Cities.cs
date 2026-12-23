@@ -46,6 +46,33 @@ public sealed partial class WorldState
     /// <summary>#496 (custo): a foto do índice de células de prédio (<see cref="LivingWorld.Simulation.Cities.BuildingGroundIndex"/>). Derivada, fora do estado canônico; trocada inteira (quem lê em paralelo não trava).</summary>
     internal LivingWorld.Simulation.Cities.BuildingGroundIndex.Snapshot? GroundCover;
 
+    /// <summary>#1059 (custo): os caminhos guardados de quem persegue um corpo possuído. Derivados, fora do estado canônico; nulo enquanto ninguém persegue.</summary>
+    internal LivingWorld.Simulation.Players.PursuitPaths? PursuitPaths;
+
+    private CityBuildings? _buildingsByCity;
+
+    /// <summary>#921: os prédios da cidade, em ordem de id. Índice refeito quando o conjunto de prédios ou a cidade de algum muda (<see cref="BuildingsStamp"/>,
+    /// <see cref="Building.LayoutVersion"/>). Volátil: sai do estado canônico.</summary>
+    internal IReadOnlyList<Building> BuildingsIn(CityId city)
+    {
+        long stamp = BuildingsStamp, layout = Building.LayoutVersion; // lidos antes de montar: a mudança no meio da montagem refaz na próxima pergunta
+        var index = _buildingsByCity;
+        if (index is null || index.Stamp != stamp || index.Layout != layout)
+        {
+            var byCity = new Dictionary<CityId, List<Building>>();
+            foreach (var building in _buildings.OrderBy(b => b.Id.Value))
+            {
+                if (!byCity.TryGetValue(building.City, out var list)) byCity[building.City] = list = [];
+                list.Add(building);
+            }
+            _buildingsByCity = index = new CityBuildings(stamp, layout, byCity);
+        }
+
+        return index.ByCity.TryGetValue(city, out var found) ? found : [];
+    }
+
+    private sealed record CityBuildings(long Stamp, long Layout, Dictionary<CityId, List<Building>> ByCity);
+
     /// <summary>AD-184: o canteiro de uma obra abandonada sai do mundo (o lote volta a ser livre).</summary>
     internal void RemoveBuilding(Building building)
     {

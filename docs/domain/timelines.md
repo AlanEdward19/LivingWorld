@@ -59,7 +59,7 @@ esperam em disco e vivem o que faltou quando alguém os visita. O passado gravad
 | `jump` | volta a um instante gravado e abre a linha; para a frente, vive o tempo que falta |
 | `enter` | vai a outro universo, simulando antes o que ele deve (andamento em `jobs/{id}` ou `jobs/current`; `DELETE` cancela) |
 | `DELETE universes/{id}`, `collect` | apaga uma linha, ou todas as que nada segura (admin) |
-| `diff` | duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado |
+| `diff`, `preview` | duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado (`playerId`: marca os conhecidos dele); o que se acha num instante, o custo e o risco de ir |
 
 O viajante chega como um corpo novo, com vínculo para quem ele é lá; em casa consta como sumido e, na volta, retoma
 o próprio corpo. Quem conduz um personagem precisa de um poder ou de um artefato; o admin manda sem rolar. Ramificar uma
@@ -89,10 +89,10 @@ E o passado continua não sendo confiável — dentro de cada linha, a história
 degradando em relato. Um viajante que volta a uma linha 50 anos depois encontra livros que
 contradizem a própria memória, e não tem como provar nada.
 
-Conquistadores que operam entre linhas, artefatos que ramificam ao serem usados e cultos
-que veneram uma linha perdida saem tudo do mesmo mecanismo.
+Conquistadores entre linhas, artefatos que ramificam ao serem usados e cultos de uma linha perdida saem do mesmo mecanismo.
 
 ## Ver também
+- [timelines-words.md](timelines-words.md) — ofício, habilidade e carga de quem vem de outro período
 - [historical-memory.md](historical-memory.md) — inércia histórica e degradação do passado
 - [powers.md](powers.md) — custo, rolagem e falha valem para qualquer potência
 - [time-and-ticks.md](time-and-ticks.md) — relógio, snapshot e agendamento

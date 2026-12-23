@@ -36,6 +36,10 @@ public sealed class Npc
     [JsonIgnore]
     public Action<Npc, BuildingId?>? InteriorObserver { get; set; }
 
+    /// <summary>#921: avisa quem acompanha os vivos por cidade (índice dos vivos, ligado só pela projeção) quando o NPC muda de cidade, com a cidade de antes.</summary>
+    [JsonIgnore]
+    public Action<Npc, CityId>? CityObserver { get; set; }
+
     /// <summary>AD-197l: avisa quem acompanha os viajantes (índice dos vivos, só no passo fino) quando o NPC começa ou deixa de viajar.</summary>
     [JsonIgnore]
     public Action<Npc>? TravelObserver { get; set; }
@@ -287,6 +291,7 @@ public sealed class Npc
     {
         Disappear(tick);
         AwaySinceMs = nowMs;
+        LivingWorld.Domain.Population.Family.Household.TouchResidents();
         TouchCanonical();
     }
 
@@ -298,6 +303,7 @@ public sealed class Npc
         if (AwaySinceMs is not { } since) return 0;
         long away = Math.Max(0, nowMs - since);
         AwaySinceMs = null;
+        LivingWorld.Domain.Population.Family.Household.TouchResidents();
         if (away > 0)
         {
             BirthDate = BirthDate.AddMilliseconds(away);
@@ -989,6 +995,7 @@ public sealed class Npc
         if (deathDate < BirthDate)
             throw new ArgumentOutOfRangeException(nameof(deathDate), deathDate, "DeathDate não pode ser anterior a BirthDate");
         DeathDate = deathDate;
+        LivingWorld.Domain.Population.Family.Household.TouchResidents();
         TouchCanonical();
     }
 
@@ -1556,6 +1563,7 @@ public sealed class Npc
     public void Marry(NpcId spouse)
     {
         Spouse = spouse;
+        LivingWorld.Domain.Population.Family.Household.TouchResidents();
         TouchCanonical();
     }
 
@@ -1583,7 +1591,9 @@ public sealed class Npc
     /// <summary>Muda a cidade do NPC — espelha <see cref="JoinHousehold"/>.</summary>
     public void JoinCity(CityId city)
     {
+        var before = City;
         City = city;
+        if (before != city) CityObserver?.Invoke(this, before);
         TouchCanonical();
     }
 
@@ -1696,6 +1706,7 @@ public sealed class Npc
     {
         if (Spouse is null) return;
         Spouse = null;
+        LivingWorld.Domain.Population.Family.Household.TouchResidents();
         TouchCanonical();
     }
 }

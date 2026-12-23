@@ -16,7 +16,7 @@ using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
 namespace LivingWorld.Tests.Unit.Players;
 
 /// <summary>#954: quem conclui a possessão e é violento só bate ao alcance do braço e sem parede; longe, vai a pé até o corpo.</summary>
-public sealed class PossessionPursuit954Tests
+public sealed partial class PossessionPursuit954Tests
 {
     /// <summary>O corpo conduzido e, <paramref name="apart"/> células a leste, uma pessoa da casa dele.</summary>
     private static PowerArena Scene(int apart, ulong seed = 3, Func<PlayerRules, PlayerRules>? rules = null)
@@ -180,6 +180,7 @@ public sealed class PossessionPursuit954Tests
         a.Other.EnterBuilding(house.Id, new FloorLevel(0), down);
         Awake(a, a.Other);
 
+        Book(a).Seen = new BodySighting(house.Position.Value.X + up.X, house.Position.Value.Y + up.Y, 1, house.Id.Value, w.CurrentDate.TotalMilliseconds); // viu-o subir
         React(a);
         Assert.Empty(Blows(a)); // embaixo dele, no outro andar
         Until(a, () => Ends(a).Count > 0);
@@ -265,13 +266,13 @@ public sealed class PossessionPursuit954Tests
         a.Fast(200);
         Assert.Equal(60_000, a.Other.BodyTask!.UntilMs - a.Other.BodyTask.StartedAtMs);
 
-        foreach (int minutes in new[] { 0, 61 })
+        foreach (var (field, minutes) in new[] { ("PursuitMinutesValue", 0), ("PursuitMinutesValue", 61), ("SightingMinutesValue", 0), ("SightingMinutesValue", 1441) })
         {
             var root = SandboxFixtures.Parse();
-            root["Players"]!["Possession"] = new JsonObject { ["PursuitMinutesValue"] = minutes };
+            root["Players"]!["Possession"] = new JsonObject { [field] = minutes };
             var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
             Assert.False(loaded.IsSuccess);
-            Assert.Contains("Players.Possession.PursuitMinutesValue", loaded.Error, StringComparison.Ordinal);
+            Assert.Contains($"Players.Possession.{field}", loaded.Error, StringComparison.Ordinal);
         }
     }
 }
