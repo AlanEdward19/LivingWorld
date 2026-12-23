@@ -213,10 +213,23 @@ public sealed record DiseaseSightings(CityId City, int Sick, int Deaths, IReadOn
     public const int KeptDead = 16;
 }
 
-/// <summary>Uma linhagem que acabou: o bastante para a história e para a imunidade de quem a teve valer contra as parentes.</summary>
+/// <summary>Uma linhagem que acabou: o bastante para a imunidade de quem a teve valer contra as parentes. Fica no livro enquanto alguém
+/// vivo ainda é imune a ela e a família ainda corre; depois entra em <see cref="ForgottenDiseases"/>.</summary>
 public sealed record ExtinctDisease(
     int Id, string Name, DiseaseOrigin Origin, int? ParentId, int RootId, double Antigen, long BornTick, long ExtinctTick, int Cases, int Deaths,
     int Waves, bool Recognized, bool WasEndemic);
 
 /// <summary>Livro das doenças que nasceram no mundo, em ordem de id (a ordem em que surgiram). Nulo enquanto nenhuma nasceu.</summary>
-public sealed record DiseaseLedger(int NextId, int Interventions, IReadOnlyList<DiseaseStrain> Living, IReadOnlyList<ExtinctDisease> Extinct);
+public sealed record DiseaseLedger(int NextId, int Interventions, IReadOnlyList<DiseaseStrain> Living, IReadOnlyList<ExtinctDisease> Extinct)
+{
+    /// <summary>A soma das extintas que ninguém mais lembra no corpo. Nulo enquanto nenhuma foi esquecida.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ForgottenDiseases? Forgotten { get; init; }
+}
+
+/// <summary>As extintas que saíram do livro, só em total: o tamanho não cresce com a idade do mundo. A história de cada uma continua nos fatos.</summary>
+public sealed record ForgottenDiseases(int Count, int FromAnimals, int Recognized, int Endemic, int Waves, int Cases, int Deaths)
+{
+    public ForgottenDiseases With(ExtinctDisease gone) => new(Count + 1, FromAnimals + (gone.Origin == DiseaseOrigin.Animal ? 1 : 0),
+        Recognized + (gone.Recognized ? 1 : 0), Endemic + (gone.WasEndemic ? 1 : 0), Waves + gone.Waves, Cases + gone.Cases, Deaths + gone.Deaths);
+}

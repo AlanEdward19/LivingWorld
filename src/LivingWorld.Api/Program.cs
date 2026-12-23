@@ -177,13 +177,16 @@ builder.Services.AddScoped<AdminAuditStore>();
 // aberto (no Windows, preso) até o processo sair.
 builder.Services.AddHostedService(sp => new WorldShutdown(() =>
 {
-    lock (savedWorlds.Gate)
+    try
     {
-        try { savedWorlds.Save(worldHost.Current); }
-        finally { savedWorlds.Dispose(); }
+        savedWorlds.Close(worldHost.Current, error => sp.GetRequiredService<ILogger<WorldShutdown>>()
+            .LogError(error, "O save do dia não entrou no banco; tentando o save final"));
     }
-    worldRepositoryContext.Dispose();
-    worldDatabase.Dispose();
+    finally
+    {
+        worldRepositoryContext.Dispose();
+        worldDatabase.Dispose();
+    }
 }, sp.GetRequiredService<ILogger<WorldShutdown>>()));
 
 var app = builder.Build();

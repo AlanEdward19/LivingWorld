@@ -239,9 +239,10 @@ internal static class DiseaseEvolution
     /// ou some. <paramref name="infectious"/> traz (linhagem, doentes contagiosos do dia).</summary>
     public static void EndOfDay(WorldState world, TickContext ctx, List<(int Disease, int Sick)> infectious, long now)
     {
+        long hoursPerDay = world.Calendar.HoursPerDay;
+        if (world.Diseases is { Extinct.Count: > 0 } && now / hoursPerDay % ForgetEveryDays == 0) Forget(world);
         if (world.Diseases is not { Living.Count: > 0 } book) return;
         var evolution = world.DiseaseRules.Evolution ?? DiseaseEvolutionRules.Default;
-        long hoursPerDay = world.Calendar.HoursPerDay;
         int people = Math.Max(1, world.AliveNpcIndex.Alive.Count);
         var living = new List<DiseaseStrain>(book.Living.Count);
         List<ExtinctDisease>? extinct = null;
@@ -281,6 +282,36 @@ internal static class DiseaseEvolution
         }
 
         world.RestoreDiseases(book with { Living = living, Extinct = extinct ?? book.Extinct });
+    }
+
+    internal const int ForgetEveryDays = 30;
+
+    /// <summary>Tira do livro a extinta que não muda mais nada: ninguém vivo é imune a ela, ou não sobrou parente contra quem essa
+    /// imunidade valha (ninguém volta a nascer de família que acabou). Sem isto o livro crescia para sempre com a idade do mundo.</summary>
+    internal static void Forget(WorldState world)
+    {
+        var book = world.Diseases!;
+        var kept = new List<ExtinctDisease>(book.Extinct.Count);
+        var forgotten = book.Forgotten;
+        foreach (var gone in book.Extinct)
+            if (FamilyRuns(world, book, gone.RootId) && SomeoneImmune(world, gone.Id)) kept.Add(gone);
+            else forgotten = (forgotten ?? new ForgottenDiseases(0, 0, 0, 0, 0, 0, 0)).With(gone);
+        if (kept.Count < book.Extinct.Count) world.RestoreDiseases(book with { Extinct = kept, Forgotten = forgotten });
+    }
+
+    private static bool FamilyRuns(WorldState world, DiseaseLedger book, int root)
+    {
+        if (world.DiseaseRules.Find(root) is not null) return true;
+        foreach (var strain in book.Living)
+            if (strain.RootId == root) return true;
+        return false;
+    }
+
+    private static bool SomeoneImmune(WorldState world, int disease)
+    {
+        foreach (var immunity in world.Immunities)
+            if (immunity.Disease == disease) return true;
+        return false;
     }
 
     /// <summary>Quanto ela se espalha em relação à doença-mãe do cenário: quem contagia mais deixa mais no meio.</summary>

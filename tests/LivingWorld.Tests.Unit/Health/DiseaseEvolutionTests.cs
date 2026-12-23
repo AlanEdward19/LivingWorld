@@ -198,8 +198,13 @@ public class DiseaseEvolutionTests
                 Village(world, 40);
                 var profile = new DiseaseProfile(0, 0.02, lethality, 20, 20) { Name = "fixture" };
                 Assert.True(DiseaseIntroductions.Apply(world, Ctx(world), new DiseaseIntroduction { Profile = profile, Region = new(1, 1, 0), Cases = 10 }).IsSuccess);
-                Days(world, 720);
-                long last = world.Diseases!.Living.Select(s => s.LastCaseTick).Concat(world.Diseases.Extinct.Select(e => e.ExtinctTick)).Max();
+                long last = 0;
+                for (int day = 0; day < 720 && world.Diseases!.Living.Count > 0; day++)
+                {
+                    last = world.Diseases.Living.Max(s => s.LastCaseTick);
+                    Days(world, 1);
+                }
+
                 return last;
             }
 
@@ -224,6 +229,41 @@ public class DiseaseEvolutionTests
         Assert.Equal(("febre curta", 1, 0), (gone.Name, gone.Cases, gone.Deaths));
         Assert.Contains(events, e => e.Kind == WorldEventKind.DiseaseExtinct);
         Assert.Equal("febre curta", world.DiseaseName(gone.Id));
+    }
+
+    /// <summary>O livro não cresce com a idade do mundo: a extinta só fica enquanto a imunidade de alguém vivo ainda a usa contra uma parente.</summary>
+    [Fact]
+    public void An_extinct_lineage_leaves_the_ledger_when_no_ones_immunity_uses_it_any_more()
+    {
+        var world = NewWorld(Rules(Quiet, Cough));
+        var immune = Add(world);
+        ExtinctDisease Gone(int id, int root) => new(id, $"febre {id}", DiseaseOrigin.Mutation, root, root, 1, 0, 24, 5, 2, 1, true, false);
+        world.RestoreDiseases(new DiseaseLedger(6, 0, [], [Gone(2, 1), Gone(3, 1), Gone(4, 4)]));
+        world.SetImmunity(immune.Id, 2, 24 * 45); // parente da doença do cenário: a imunidade ainda vale
+        world.SetImmunity(immune.Id, 4, 24 * 900); // a família da 4 acabou: não há contra quem valer
+
+        DiseaseEvolution.Forget(world);
+        Assert.Equal([2], world.Diseases!.Extinct.Select(e => e.Id));
+        Assert.Equal((2, 10, 4), (world.Diseases.Forgotten!.Count, world.Diseases.Forgotten.Cases, world.Diseases.Forgotten.Deaths));
+        Assert.Equal((1, 1.0), world.DiseaseFamily(2));
+        var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        Assert.Equal(world.Diseases.Forgotten, reopened.Diseases!.Forgotten);
+
+        Days(world, 60); // a imunidade à 2 acaba no dia 45, e a varredura é mensal
+        Assert.Empty(world.Diseases.Extinct);
+        Assert.Equal(3, world.Diseases.Forgotten!.Count);
+        var count = LivingWorld.Simulation.Observation.WorldDiseaseCount.Of(world);
+        Assert.Equal((3, 3, 15, 6), (count.Extinct, count.RecognizedExtinct, count.Cases, count.Deaths));
+    }
+
+    [Fact]
+    public void A_forgotten_disease_keeps_its_name_in_history()
+    {
+        var world = NewWorld(Rules(Quiet, Cough));
+        world.AddFact(new Fact(new FactId(1), 0, WorldEventKind.DiseaseEmerged, [], null, 0.7, "7|tosse de Pedra|Mutation|1||1"));
+        world.RestoreDiseases(new DiseaseLedger(8, 0, [], []) { Forgotten = new(1, 0, 1, 0, 1, 4, 1) });
+        Assert.Equal("tosse de Pedra", world.DiseaseName(7));
+        Assert.Equal("6", world.DiseaseName(6));
     }
 
     [Fact]
