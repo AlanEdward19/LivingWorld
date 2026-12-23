@@ -68,6 +68,7 @@ public class ReferenceCivilizationTests
         var violations = results.SelectMany(r => r.Violations).ToList();
         Assert.True(violations.Count == 0, string.Join("\n", violations.OrderBy(v => v).Take(20)));
         var diversity = JsonNode.Parse(json)!["summary"]!["diversity"]!;
+        Assert.True(baseline["Diversity"] is not null, "baseline sem Reference.Diversity: bash scripts/refresh-reference.sh <pasta das corridas>");
         Assert.Equal(baseline["Diversity"]!["Index"]!.GetValue<double>(), diversity["index"]!.GetValue<double>(), 12);
         foreach (var (name, expected) in baseline["Diversity"]!["ByMetric"]!.AsObject())
             Assert.Equal(expected!.GetValue<double>(), diversity["byMetric"]![name]!.GetValue<double>(), 12);
