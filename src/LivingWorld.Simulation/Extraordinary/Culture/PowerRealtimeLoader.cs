@@ -30,16 +30,16 @@ internal static class PowerRealtimeLoader
 
     private static string At(string id, string field) => $"Extraordinary.Descriptors[{id}].{field}";
 
-    internal static Result<(PowerEnergyDescriptor? Energy, IReadOnlyList<PowerFormDescriptor>? Forms, PowerCastDescriptor? Cast)> Load(JsonObject item, string id)
+    internal static Result<(PowerEnergyDescriptor? Energy, IReadOnlyList<PowerFormDescriptor>? Forms, PowerCastDescriptor? Cast, string? Name)> Load(JsonObject item, string id)
     {
         try
         {
-            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?)>.Ok(
-                (Energy(item["Energy"], At(id, "Energy")), Forms(item["Forms"], id), Cast(item["Cast"], At(id, "Cast"))));
+            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?, string?)>.Ok(
+                (Energy(item["Energy"], At(id, "Energy")), Forms(item["Forms"], id), Cast(item["Cast"], At(id, "Cast")), Text(item, $"Extraordinary.Descriptors[{id}]", "Name")));
         }
         catch (FieldError error)
         {
-            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?)>.Fail(error.Message);
+            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?, string?)>.Fail(error.Message);
         }
     }
 
@@ -86,7 +86,7 @@ internal static class PowerRealtimeLoader
         foreach (var entry in array)
         {
             string any = At(id, "Forms[]");
-            var block = Object(entry, any, "Id", "Effects", "Powers", "Costs", "Learn", "Loss", "DrainPerSecond", "DurationMs", "CooldownMs", "Scale", "EnergyFactor", "EffectId");
+            var block = Object(entry, any, "Id", "Effects", "Powers", "Costs", "Learn", "Loss", "DrainPerSecond", "DurationMs", "CooldownMs", "Scale", "EnergyFactor", "EffectId", "Name");
             string formId = Text(block, any, "Id") ?? throw new FieldError($"{any}.Id: campo obrigatório ausente");
             string at = At(id, $"Forms[{formId}]");
             forms.Add(new PowerFormDescriptor(
@@ -103,7 +103,8 @@ internal static class PowerRealtimeLoader
                 Whole(block, at, "CooldownMs"),
                 Number(block, at, "Scale", 1, 0.1, 20),
                 Number(block, at, "EnergyFactor", 1, 0.01, 1000),
-                Text(block, at, "EffectId")));
+                Text(block, at, "EffectId"),
+                Text(block, at, "Name")));
         }
         return forms;
     }

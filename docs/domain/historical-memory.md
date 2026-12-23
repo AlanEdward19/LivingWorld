@@ -15,7 +15,8 @@ distorcida a cada boca por onde passa. O motor sabe a verdade; ninguém no mundo
 | **Registro escrito** | livro, crônica, inscrição | congela no erro do autor | queima, apodrece, se perde |
 | **Mito** | a cultura inteira | quase nada do fato | a cultura morre |
 
-O NPC age sobre a **crença**, nunca sobre o fato. Essa é a regra que dá sentido a tudo.
+O NPC age sobre a **crença**, nunca sobre o fato. Essa é a regra que dá sentido a tudo. O relato carrega o **tipo** do fato
+pela distorção (#145): é ele que a decisão lê; o texto distorcido é só apresentação.
 
 ## Meios de transmissão
 

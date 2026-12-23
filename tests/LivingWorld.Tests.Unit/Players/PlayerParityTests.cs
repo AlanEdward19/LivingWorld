@@ -1,5 +1,6 @@
 using System.Reflection;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
@@ -54,7 +55,7 @@ public class PlayerParityTests
         world.AddNpc(npc);
         world.AdvanceNpcIdTo(2);
         world.AddNpcMemory(npc.Id, MemoryCategory.Social, "foi traído por X na colheita", importance: 90, originTick: 1,
-            participants: [npc.Id], location: npc.CurrentLocation, canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold);
+            participants: [npc.Id], location: npc.CurrentLocation, canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold, kind: KnowledgeKind.Betrayal);
         var sink = new AllEvents();
         return (world, new TickContext(world, world.Rng, world.Scheduler, sink), npc, sink);
     }
