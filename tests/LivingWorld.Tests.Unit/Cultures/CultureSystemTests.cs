@@ -186,6 +186,7 @@ public class CultureSystemTests
     private static readonly CultureRules Harsh = Rules with
     {
         SplitYears = 3,
+        SplitMinResidents = 20,
         MaxExperiencePerYear = 12,
         Experiences = [new CultureExperience("OutbreakStarted", "city:2", new Dictionary<string, double> { [Religiosity] = 12, ["abertura"] = -12, ["tradicao"] = 8 }),
         ],
