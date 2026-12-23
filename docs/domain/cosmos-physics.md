@@ -46,4 +46,4 @@ Nada de `Math.Sin/Exp/Log/Pow` (variam por plataforma): seno e cosseno de `Deter
 logaritmo por série curta com redução exata, arco-tangente por série. Só + − × ÷ e raiz, então o mesmo universo em toda máquina.
 
 ## Custo
-Setor mais denso (3.896 estrelas): ~1,1 ms (aceite: 5 ms). Um milhão de estrelas percorridas com menos de 50 MB alocados.
+Setor mais denso (no teto, 4.000 estrelas): ~1 ms (aceite: 5 ms). Um milhão de estrelas percorridas com menos de 50 MB alocados.
