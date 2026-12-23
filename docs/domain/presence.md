@@ -16,7 +16,7 @@ quando, e se aperta. Ela não é uma ação nova: é uma viagem, e disputa a hor
 - **Morreu no caminho**: a ida acaba, e o que levava fica no chão, como o de qualquer morto.
 - **Passou do prazo**: acaba sem efeito.
 
-Quem o jogador conduz não recebe idas do motor.
+Enquanto o jogador diz o que a pessoa faz, ela não sai em ida do motor nem recebe uma nova.
 
 ## A água entre casas
 Com a água do lugar ligada ([city-layout.md](city-layout.md)), cada casa busca a sua. Antes, a casa que não tinha quem fosse

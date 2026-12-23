@@ -65,7 +65,7 @@ internal static class WaterErrand
     }
 
     /// <summary>Quem da casa pode levar: o que quis ajudar, se pode andar com o cântaro; senão um livre da casa, senão um empregado. Fora quem o
-    /// jogador conduz, quem está longe de casa e quem já tem uma ida marcada.</summary>
+    /// jogador está mandando fazer algo, quem está longe de casa e quem já tem uma ida marcada.</summary>
     internal static Npc? BearerOf(WorldState world, Household from, Npc? willing = null)
     {
         if (willing is not null && CanBear(world, from, willing)) return willing;
@@ -80,7 +80,7 @@ internal static class WaterErrand
     }
 
     private static bool CanBear(WorldState world, Household from, Npc npc) =>
-        npc.ControllerId is null && WaterFetch.CanFetch(world, npc) && WaterFetch.NearHome(world, npc, from)
+        npc.ControlledAction is null && WaterFetch.CanFetch(world, npc) && WaterFetch.NearHome(world, npc, from)
         && Encounters.Current(world, npc.Id.Value) is null && world.Invention!.WaterTripIndex(npc.Id.Value) < 0;
 
     /// <summary>De onde sai a água de quem ajuda: a sobra de casa, ou a fonte ao alcance.</summary>

@@ -37,7 +37,7 @@ public static class Encounters
     /// escolha virar a viagem. <paramref name="urgentOnly"/>: em hora de trabalho, de sono ou de necessidade própria, só a urgente ou a já começada.</summary>
     internal static bool WantsToGo(WorldState world, Npc npc, long now, bool urgentOnly)
     {
-        if (Current(world, npc.Id.Value) is not { } e || npc.ControllerId is not null) return false;
+        if (Current(world, npc.Id.Value) is not { } e || npc.ControlledAction is not null) return false;
         if (e.Stage == EncounterStage.Waiting && (e.NotBeforeTick > now || (urgentOnly && !e.Urgent))) return false;
         if (PlaceOf(world, e) is null || !WaterErrand.StillNeeded(world, e)) { world.EncounterBook.Remove(e); return false; }
         if (e.Stage != EncounterStage.Carrying && !WaterErrand.TakeLoad(world, npc, e, now)) return false;
