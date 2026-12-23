@@ -15,7 +15,7 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>Onde o NPC trabalha: a oficina do emprego; sem emprego, a obra em que é diarista (AD-179) ou ajuda; com emprego, a
     /// obra da casa ou do parente nas horas livres de dia (AD-184).</summary>
     private static CellCoord? WorkDestinationOf(WorldState world, Npc npc) =>
-        LivingWorld.Simulation.Objects.HomeRepair.CallDestinationOf(world, npc) ?? (npc.Employer is { } workplaceId
+        LivingWorld.Simulation.Objects.HomeRepair.CallDestinationOf(world, npc) ?? LivingWorld.Simulation.Invention.FishingOuting.ShoreNow(world, npc) ?? (npc.Employer is { } workplaceId
             ? LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
                 ? LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc)
                 : world.FindWorkplace(workplaceId)?.Location
@@ -74,6 +74,8 @@ public sealed partial class BehaviorDecisionSystem
         // AD-185: a ida à fonte (e a volta com a água) vem antes de tudo, até da mudança de cidade: quem tem sede bebe primeiro
         : LivingWorld.Simulation.Economy.Supply.WaterFetch.ErrandDestination(world, npc) is { } water && water != npc.CurrentLocation
             ? water
+        : LivingWorld.Simulation.Invention.FishingOuting.HomewardOf(world, npc) is { } withFish
+            ? withFish // #176: com o peixe na mão, para casa
         : LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != npc.CurrentLocation
             ? meeting // #68: a ida ao encontro
         : RelocationDestinationOf(world, npc) is { } relocationDest
@@ -105,8 +107,9 @@ public sealed partial class BehaviorDecisionSystem
                 : world.Workplaces.FirstOrDefault(w => w.Location == refuge) is { } roof ? Key("workplace", roof.Id.Value) : CellKey("site", refuge);
         if (LivingWorld.Simulation.Economy.Supply.WaterFetch.ErrandDestination(world, npc) is { } water && water != here)
             return HomeOf(world, npc) is { } home && home.Location == water ? Key("household", home.Id.Value) : CellKey("water", water);
+        if (LivingWorld.Simulation.Invention.FishingOuting.HomewardOf(world, npc) is not null) return Key("household", npc.Household!.Value.Value); // #176
         if (LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != here)
-            return LivingWorld.Simulation.Population.Presence.Encounters.Bound(world, npc) is { } bound
+            return LivingWorld.Simulation.Cosmos.Landings.Target(world, npc) is { } fallen ? fallen : LivingWorld.Simulation.Population.Presence.Encounters.Bound(world, npc) is { } bound
                 ? bound.Person >= 0 ? Key("npc", bound.Person) : Key("household", bound.House) : CellKey("water", meeting);
         if (RelocationDestinationOf(world, npc) is not null)
             return world.FindHousehold(npc.Household!.Value)?.PendingRelocationCity is { } city ? "city:" + city.Value.ToString() : null;
@@ -139,6 +142,7 @@ public sealed partial class BehaviorDecisionSystem
 
     private static string? WorkKey(WorldState world, Npc npc)
     {
+        if (LivingWorld.Simulation.Invention.FishingOuting.ShoreNow(world, npc) is { } shore) return shore == npc.CurrentLocation ? null : HomeOf(world, npc)?.Location == shore ? Key("household", npc.Household!.Value.Value) : CellKey("water", shore); // #176
         if (npc.Employer is { } employer)
             return world.FindWorkplace(employer) is { } work && work.Location != npc.CurrentLocation ? Key("workplace", employer.Value) : null;
         return LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc) is { } site && site != npc.CurrentLocation ? CellKey("site", site) : null;

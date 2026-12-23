@@ -84,6 +84,8 @@ public static class PeriodDescriptorsLoader
                 return Result<IReadOnlyList<CatalogDescriptor>>.Fail($"Descriptors.{field}[].Id: campo obrigatório ausente ou inválido");
             if (!TryGetString(item, "Name", out var name) || string.IsNullOrWhiteSpace(name))
                 return Result<IReadOnlyList<CatalogDescriptor>>.Fail($"Descriptors.{field}[].Name: campo obrigatório ausente ou inválido");
+            if (CatalogName.Problem(name) is { } wrong)
+                return Result<IReadOnlyList<CatalogDescriptor>>.Fail($"Descriptors.{field}[].Name: {wrong}");
             if (!TryGetOptionalString(item, "Explanation", out var explanation))
                 return Result<IReadOnlyList<CatalogDescriptor>>.Fail($"Descriptors.{field}[].Explanation: campo inválido");
             if (!TryGetOptionalString(item, "Unit", out var unit))
