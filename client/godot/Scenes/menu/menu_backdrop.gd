@@ -4,18 +4,22 @@ extends Node3D
 ## (`show_map`). Cada lugar é lido fora do quadro, montado escondido em partes (`menu_stage.gd`, os renderizadores do `world_view`) e trocado
 ## atrás de um véu da cor do céu, sem mexer em nada da interface. Sair do título nunca espera uma leitura: ela é cancelada. A luz é a do jogo (`day_cycle.gd`) presa numa hora antes do pôr do sol daquele dia.
 
-const Village := preload("res://Scenes/menu/menu_village.gd")
-const Stage := preload("res://Scenes/menu/menu_stage.gd")
 const DayCycle := preload("res://Scenes/day_cycle.gd")
+const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
-const ShapeValidator := preload("res://Contract/shape_validator.gd")
 const LateFree := preload("res://Contract/late_free.gd")
-const WorldStore := preload("res://Store/world_store.gd")
 
-const ORBIT_SPEED := 0.03 ## radianos por segundo
-const START_ANGLE := 0.9 ## de onde a câmera começa: o sol da tarde de lado, com sombra comprida
-const DUSK_HOURS := 3.0 ## horas antes do pôr do sol em que a luz fica presa
+## #546: o que monta um lugar (os renderizadores do jogo, ~10 mil linhas) é lido em segundo plano, atrás da imagem parada: a partida até o
+## título não espera por ele (`test_boot_start_546` percorre os `preload`).
+signal _frame() ## o quadro deste fundo: quem espera por ele não acorda num fundo que já saiu
+const STAGE := "res://Scenes/menu/menu_stage.gd"
+const SWAY_SECONDS := 84.0 ## uma ida e volta da câmera
+const LOOK_AT := 4.6 ## altura (unidades) do ponto que a câmera olha: o horizonte fica no terço de cima
+const HORIZON := Color("dd8d62")
+const MIST_COLOR := Color("a3717a")
+const SUN_HIGH := 0.13 ## altura do sol (radianos)
+const MIST := 0.72 ## quanto a névoa do fundo toma a mata mais longe
 const VEIL_SECONDS := 0.45 ## o véu fecha e abre neste tempo (cada)
 const DRAW_SCALE := 0.85 ## o 3D do fundo sai um pouco menor que a tela: fica atrás do sombreado do menu, e a interface (2D) não muda
 const STILL := "res://Scenes/menu/title_still.webp" ## a vila do título parada, no ângulo de partida (`tools/title_still.gd` a refaz)
@@ -25,28 +29,33 @@ var camera: Camera3D
 var veil: ColorRect
 var still: TextureRect ## a vila parada que cobre a montagem da primeira; some quando a viva abre
 var day: DayCycle
-var stage: Stage ## o lugar à vista
+var stage ## menu_stage.gd: o lugar à vista
 var map_size := Vector2i.ZERO ## tamanho do mapa à vista (testável)
 var showing := "" ## "title" (a vila do jogo), "world" (o mundo do Continuar) ou "map" (a planta)
 var spinning := true
+var settings ## GameSettings do menu: a escala 3D do jogador, que o fundo multiplica e devolve
+var sky ## o céu e o horizonte do jogo (`render/sky_backdrop.gd`), criado com o primeiro lugar
+var _stage_gd: GDScript
 var _pivot: Node3D
+var _swing := 0.0 ## segundos de câmera andando
 var _frames := 0
-var _next: Stage ## o lugar que ainda monta, escondido
+var _next ## o lugar que ainda monta, escondido
 var _asked := "" ## o último lugar pedido (à vista ou ainda montando)
 var _home: Dictionary = {} ## o lugar do título (a vila do jogo ou o mundo do Continuar): a volta da planta o mostra de novo
 var _home_name := "title"
 var _jobs := {} ## origem ("title", "world", "map") -> {task, stop}: a leitura em segundo plano de cada uma
 var _old_scale: Array = []
-var _full_scale := 1.0 ## a escala 3D do jogador (Opções), que volta ao sair
 var _screen: Viewport
 
 
 func _ready() -> void:
 	_screen = get_viewport()
-	_full_scale = _screen.scaling_3d_scale
-	_screen.scaling_3d_scale = _full_scale * DRAW_SCALE
+	if settings == null: # sem menu (testes, `tools/title_still.gd`)
+		settings = GameSettings.new()
+		settings.render_scale = _screen.scaling_3d_scale
+	settings.scene_scale = DRAW_SCALE
+	settings.apply_render_scale(_screen)
 	_pivot = Node3D.new()
-	_pivot.rotation.y = START_ANGLE
 	add_child(_pivot)
 	camera = Camera3D.new()
 	camera.fov = 38
@@ -63,8 +72,9 @@ func _ready() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.fog_enabled = true # a borda da janela de terreno some no céu
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_density = 1.0
-	env.fog_sky_affect = 1.0 # céu e névoa da mesma cor: a borda não vira uma linha
+	env.fog_density = MIST
+	env.fog_height = Grid.units(2.2) # a névoa da tarde, rente ao chão
+	env.fog_height_density = 0.12
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
@@ -78,7 +88,7 @@ func _ready() -> void:
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(veil)
-	day.hold(day.sunset - DUSK_HOURS)
+	day.hold(day.sunset - 1.2) # o véu, antes de haver lugar
 	env.adjustment_enabled = false # a gradação leve do jogo some atrás do sombreado do menu, e custa uma passada de tela
 	env.fog_light_color = env.background_color
 	veil.color = env.background_color # fechado até o primeiro lugar entrar
@@ -95,9 +105,32 @@ func _ready() -> void:
 		_first()
 
 
+## Os scripts que montam um lugar, já (testes, ou quem não pode esperar).
+func _parts() -> GDScript:
+	if _stage_gd == null:
+		_stage_gd = ResourceLoader.load_threaded_get(STAGE) if _reading() else load(STAGE)
+	return _stage_gd
+
+
+static func _reading() -> bool:
+	return ResourceLoader.load_threaded_get_status(STAGE) in [ResourceLoader.THREAD_LOAD_IN_PROGRESS, ResourceLoader.THREAD_LOAD_LOADED]
+
+
+## Espera os scripts sem prender o quadro.
+func read_parts() -> void:
+	if _stage_gd == null and not FrameCost.unbounded_slices and not ResourceLoader.has_cached(STAGE):
+		if not _reading():
+			ResourceLoader.load_threaded_request(STAGE)
+		while _stage_gd == null and ResourceLoader.load_threaded_get_status(STAGE) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await _frame
+	_parts()
+
+
 ## A vila que vem com o jogo, se nada chegou antes dela.
 func _first() -> void:
-	var place: Dictionary = await _work("title", func(_stop: Array) -> Dictionary: return Village.bundled())
+	await read_parts()
+	var village = _parts().Village
+	var place: Dictionary = await _work("title", func(_stop: Array) -> Dictionary: return village.bundled())
 	if _home.is_empty() and not place.is_empty():
 		_home = place
 		if _asked == "":
@@ -105,18 +138,26 @@ func _first() -> void:
 
 
 func _process(delta: float) -> void:
+	_frame.emit()
 	_frames += 1
 	if _frames == 2: # o título aparece já, sobre o céu; a vila monta depois
 		_first()
 	if spinning and (still == null or still.modulate.a < 1.0): # parada enquanto a imagem parada a cobre: as duas casam
-		_pivot.rotate_y(ORBIT_SPEED * delta)
+		_swing += delta
+		_aim()
 	_step_veil(delta)
+
+
+## A câmera no ponto da volta em que está.
+func _aim() -> void:
+	if stage != null:
+		_pivot.rotation.y = stage.place.angle + _parts().Village.SWAY * sin(_swing * TAU / SWAY_SECONDS)
 
 
 ## O véu fecha quando há um lugar pronto para entrar e só abre com o lugar à vista inteiro. Sem `Tween`: um pedido novo no meio da troca
 ## só muda o alvo (o véu volta de onde está) e nunca entra um lugar pela metade.
 func _step_veil(delta: float) -> void:
-	var ready := _next != null and _next.settled()
+	var ready: bool = _next != null and _next.settled()
 	if ready and veil.modulate.a >= 1.0:
 		_place()
 		while still == null and not stage.reveal(): # os shaders já existem desde a primeira vila: o véu fica fechado um quadro só
@@ -143,7 +184,11 @@ func _drop_still() -> void:
 ## A planta do Novo mundo (o mesmo mapa da prévia 2D).
 func show_map(body: Dictionary) -> void:
 	_asked = "map"
-	var place: Dictionary = await _work("map", func(_stop: Array) -> Dictionary: return Village.from_preview(body))
+	await read_parts()
+	if _asked != "map":
+		return
+	var village = _parts().Village
+	var place: Dictionary = await _work("map", func(_stop: Array) -> Dictionary: return village.from_preview(body))
 	if not place.is_empty() and _asked == "map":
 		_show(place, "map")
 
@@ -167,20 +212,24 @@ func show_home() -> void:
 ## A vila do mundo do Continuar: os retratos (corpos de `/visual/subscribe`) conferidos e lidos fora do quadro. false = não serviu
 ## (fora do contrato, sem prédio, cancelado): o fundo de agora fica. Só lê os retratos (o do mundo pode seguir para o jogo).
 func show_world(world: Dictionary, city: Dictionary, trees: Dictionary, scale: Dictionary, validate := true) -> bool:
-	var shapes: Array = [ShapeValidator.load_shape("world-subscribe"), ShapeValidator.load_shape("city-subscribe")]
+	await read_parts()
+	var parts := _parts()
+	var checker = parts.ShapeValidator
+	var village = parts.Village
+	var shapes: Array = [checker.load_shape("world-subscribe"), checker.load_shape("city-subscribe")]
 	var bodies: Array = [world, city]
 	var reads: Array = []
 	for body in bodies:
 		if not body.get("payload") is Dictionary:
 			return false
-		reads.append(WorldStore.new().prepare_snapshot(body))
+		reads.append(parts.WorldStore.new().prepare_snapshot(body))
 	var place: Dictionary = await _work("world", func(stop: Array) -> Dictionary:
 		var drafts: Array = []
 		for i in 2:
-			if stop[0] or (validate and shapes[i] != null and not ShapeValidator.validate(bodies[i], shapes[i], "$", SHAPE_SAMPLE).is_empty()):
+			if stop[0] or (validate and shapes[i] != null and not checker.validate(bodies[i], shapes[i], "$", SHAPE_SAMPLE).is_empty()):
 				return {}
 			drafts.append(reads[i].call())
-		return {} if stop[0] else Village.from_engine(drafts, trees, scale))
+		return {} if stop[0] else village.from_engine(drafts, trees, scale))
 	LateFree.drop([world, city])
 	if place.is_empty() or place.buildings.is_empty():
 		return false
@@ -201,7 +250,7 @@ func _work(origin: String, make: Callable) -> Dictionary:
 	var task := WorkerThreadPool.add_task(func() -> void: box[0] = make.call(stop))
 	_jobs[origin] = {"task": task, "stop": stop}
 	while not stop[0] and not WorkerThreadPool.is_task_completed(task):
-		await get_tree().process_frame
+		await _frame
 	if stop[0]:
 		return {} # quem cancelou já entregou a tarefa ao `LateFree`
 	_jobs.erase(origin)
@@ -237,7 +286,7 @@ func _show(place: Dictionary, name: String) -> void:
 		return
 	_drop_next()
 	_use_scale(place.scale)
-	_next = Stage.new(place)
+	_next = _parts().new(place)
 	_next.visible = false
 	add_child(_next)
 	_asked = name
@@ -260,22 +309,54 @@ func _place() -> void:
 	stage.visible = true
 	map_size = stage.place.map_size
 	var climate: Dictionary = stage.place.climate
+	var village = _parts().Village
 	var weather: Dictionary = climate.get("weather", {})
 	day.window_material = stage.buildings.window_material
 	day.lamp_material = stage.buildings.lamp_material
 	day.set_season(String(climate.get("season_key", "")))
 	day.set_weather({"sunrise": weather.get("sunrise", -1.0), "sunset": weather.get("sunset", -1.0)}) # só a hora: o céu do título é limpo
-	day.hold(day.sunset - DUSK_HOURS)
+	day.lamp_glow = stage.buildings.glow
+	if sky == null:
+		sky = _parts().SkyBackdrop.new()
+		add_child(sky)
+		day.backdrop = sky
+		# o céu é um desenho no fundo de tudo, com a névoa dele. Com fundo de cor e névoa ligada o motor pinta por cima; ele cobre a tela toda
+		day.environment.background_mode = Environment.BG_KEEP
+	if not stage.land.is_empty():
+		sky.set_land(stage.land[0], stage.land[1])
+	if not stage.season.is_empty():
+		sky.set_season(stage.season)
+	day.hold(village.dusk(climate))
+	_sunset()
 	var env := day.environment
-	env.fog_light_color = env.background_color
-	veil.color = env.background_color
 	var reach: float = stage.place.reach
+	_swing = 0.0
+	_aim()
 	_pivot.position = stage.focus()
-	var eye := Village.eye(reach)
+	var eye: Vector3 = village.eye(reach)
 	camera.position = eye
-	camera.look_at_from_position(_pivot.position + _pivot.basis * eye, _pivot.position + Vector3(0, 1.0, 0), Vector3.UP)
-	env.fog_depth_begin = eye.length() + reach * 0.4
-	env.fog_depth_end = eye.length() + Village.HALF * 0.95
+	camera.look_at_from_position(_pivot.position + _pivot.basis * eye, _pivot.position + Vector3(0, LOOK_AT, 0), Vector3.UP)
+	env.fog_depth_begin = eye.length()
+	env.fog_depth_end = eye.length() + village.HALF * 1.1
+
+
+## O pôr do sol do título, por cima da luz daquela hora (`day_cycle.gd`): é uma cena só, sempre a mesma, então a cor é escolhida e não
+## calculada. O sol entra na vista à direita dos botões; o horizonte e a névoa ficam da cor dele, o alto do céu e a sombra, azuis.
+func _sunset() -> void:
+	var env := day.environment
+	var sun := day.sun
+	sun.rotation = Vector3(-SUN_HIGH, stage.place.angle + PI - _parts().Village.SUN_SIDE, 0.0)
+	sun.light_color = Color(1.0, 0.66, 0.38)
+	sun.light_energy = 1.25
+	env.background_color = HORIZON
+	env.ambient_light_color = Color(0.56, 0.56, 0.78)
+	env.ambient_light_energy = 0.55
+	env.tonemap_exposure = 0.8
+	env.fog_light_color = MIST_COLOR
+	env.fog_sun_scatter = 0.12
+	veil.color = MIST_COLOR
+	sky.apply({"horizon": HORIZON, "zenith": Color("2f4577"), "glow": Color(0.85, 0.36, 0.12), "cloud_color": Color("8d5c74"), "cover": 0.5,
+		"star_dir": sun.basis.z.normalized(), "moon": 0.0, "stars": 0.0, "haze_reach": 30.0, "ground_light": Vector3(0.33, 0.23, 0.37)})
 
 
 ## As medidas do motor (andar, porta, árvore) valem para o desenho do fundo; ao sair, volta o que havia, se ninguém as trocou.
@@ -292,8 +373,8 @@ func _use_scale(scale: Dictionary) -> void:
 
 func _exit_tree() -> void:
 	cancel_all()
-	if is_equal_approx(_screen.scaling_3d_scale, _full_scale * DRAW_SCALE): # as Opções abertas no título podem ter trocado
-		_screen.scaling_3d_scale = _full_scale
+	settings.scene_scale = 1.0 # a escala que o jogador escolheu, também a trocada nas Opções com o título aberto
+	settings.apply_render_scale(_screen)
 	if not _old_scale.is_empty() and is_same(Grid.trees, _old_scale[1]):
 		Grid.use_scale(_old_scale[0])
 	_old_scale = []

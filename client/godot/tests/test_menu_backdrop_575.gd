@@ -13,6 +13,10 @@ const MenuTest := preload("res://tests/test_main_menu.gd")
 const TerrainRenderer := preload("res://Scenes/render/terrain_renderer.gd")
 const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
 
+const Stage := preload("res://Scenes/menu/menu_stage.gd")
+const People := preload("res://Scenes/menu/menu_people.gd")
+const GameSettings := preload("res://Scenes/menu/game_settings.gd")
+const OptionsScreen := preload("res://Scenes/menu/options_screen.gd")
 const HttpTransport := preload("res://Contract/http_transport.gd")
 const CursorStream := preload("res://Contract/cursor_stream.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
@@ -54,11 +58,67 @@ func test_first_place_is_a_real_village_in_the_games_art() -> void:
 	check(backdrop.stage.settled(), "tudo montado de uma vez: nenhuma casa brota depois")
 	eq(backdrop.stage.buildings.batches.batched_count(), backdrop.stage.place.buildings.size(), "todos os prédios desenhados")
 	var trees := 0
-	for node in backdrop.stage.terrain.find_children("Crowns", "MultiMeshInstance3D", true, false):
-		trees += node.multimesh.instance_count
+	for kind in ["Firs", "Leaves"]:
+		for node in backdrop.stage.terrain.find_children(kind, "MultiMeshInstance3D", true, false):
+			trees += node.multimesh.instance_count
 	check(trees > 100, "a mata em volta: %d árvores" % trees)
 	check(backdrop.day.hour > 12.0 and backdrop.day.hour < backdrop.day.sunset, "luz de fim de tarde")
-	eq(backdrop.day.environment.fog_light_color, backdrop.day.environment.background_color, "a borda some no céu, sem linha")
+	backdrop.free()
+
+
+## O que o dono pediu do título: fim de tarde com o sol na vista, lume nas janelas, fumaça nas chaminés, gente na rua e um primeiro plano.
+func test_the_title_is_a_living_evening() -> void:
+	var backdrop := _backdrop()
+	var stage = backdrop.stage
+	var frame := Plane(-backdrop.camera.global_basis.z, backdrop.camera.global_position)
+	var sun: Vector3 = backdrop.day.sun.global_basis.z.normalized()
+	var ahead: float = rad_to_deg(sun.angle_to(frame.normal))
+	check(ahead > 12.0 and ahead < 30.0, "o sol está na vista, ao lado dos botões: %d graus do meio" % int(ahead))
+	check(sun.y > 0.0 and sun.y < 0.3, "e baixo")
+	eq(backdrop.day.environment.background_mode, Environment.BG_KEEP, "o céu do jogo é o fundo (a névoa do motor não o cobre)")
+	var lit: int = stage.place.buildings.keys().filter(func(id): return stage.buildings.lit_count(id) > 0).size()
+	check(lit >= stage.place.buildings.size() / 2 and lit < stage.place.buildings.size(), "lume na maioria das casas: %d" % lit)
+	var smoke: Array = stage.buildings.find_children("*", "GPUParticles3D", true, false).filter(func(n): return not n.is_queued_for_deletion())
+	eq(smoke.map(func(n): return String(n.name)), ["Hearths"], "a fumaça das chaminés num sistema só")
+	check(smoke[0].process_material.emission_point_count in range(3, Stage.HEARTHS + 1), "algumas chaminés")
+	eq(stage.front.get_child_count(), 2, "o primeiro plano: cerca e capim")
+	eq(stage.people.walkers.size(), People.COUNT, "gente na rua")
+	var before: Array = stage.people.walkers.map(func(w): return w.actor.position)
+	for _i in 100:
+		stage.people.step(0.1)
+	var walked := 0
+	for i in before.size():
+		var actor = stage.people.walkers[i].actor
+		walked += 1 if actor.position.distance_to(before[i]) > 1.0 else 0
+		check(stage.people._free.has(Grid.to_cell(actor.position)), "ninguém entra na parede")
+	check(walked >= People.COUNT / 2, "andando: %d de %d" % [walked, People.COUNT])
+	backdrop.free()
+
+
+func test_people_step_no_further_than_a_walk() -> void:
+	var backdrop := _backdrop()
+	for _i in 300:
+		var before: Array = backdrop.stage.people.walkers.map(func(w): return w.actor.position)
+		backdrop.stage.people.step(0.05)
+		for i in before.size():
+			var step: float = backdrop.stage.people.walkers[i].actor.position.distance_to(before[i])
+			if step > Grid.units(People.PACE_M) * 0.05 * 2.0:
+				check(false, "um passo de %d cm num quadro" % int(step * Grid.cell_meters * 100.0))
+				backdrop.free()
+				return
+	check(true, "ninguém salta")
+	backdrop.free()
+
+
+## A câmera vai e volta diante da vila, sem dar a volta nela: o sol e o primeiro plano ficam na vista.
+func test_camera_sways_in_front_of_the_village() -> void:
+	var backdrop := _backdrop()
+	var home: float = backdrop.stage.place.angle
+	var widest := 0.0
+	for _i in 200:
+		backdrop._process(0.5)
+		widest = maxf(widest, absf(angle_difference(backdrop._pivot.rotation.y, home)))
+	check(widest > Village.SWAY * 0.9 and widest <= Village.SWAY + 0.0001, "vai e volta: %d centésimos de radiano" % int(widest * 100.0))
 	backdrop.free()
 
 
@@ -66,7 +126,8 @@ func test_title_shows_before_the_village_is_built() -> void:
 	FrameCost.unbounded_slices = false
 	var backdrop := _backdrop()
 	eq(backdrop.stage, null, "o 1º quadro do título não espera a vila")
-	if not await wait_until(func() -> bool: return backdrop.stage != null, 30):
+	eq(backdrop._stage_gd, null, "nem os scripts que a montam")
+	if not await wait_until(func() -> bool: return backdrop.stage != null, 1200):
 		check(false, "a vila entra logo depois")
 		return
 	check(backdrop.stage.settled(), "e entra inteira")
@@ -128,7 +189,7 @@ func test_continue_world_becomes_the_background() -> void:
 func test_late_world_does_not_cover_the_plan() -> void:
 	FrameCost.unbounded_slices = false
 	var backdrop := _backdrop()
-	await wait_until(func() -> bool: return backdrop.stage != null, 30)
+	await wait_until(func() -> bool: return backdrop.stage != null, 1200)
 	backdrop.show_map(_plan()) # ainda monta quando o retrato do mundo chega
 	check(await backdrop.show_world(_world(), Obs.city(), {}, {}, false), "o retrato serviu")
 	check(await wait_until(func() -> bool: return backdrop.showing != "title", 600), "a troca aconteceu")
@@ -177,7 +238,7 @@ func test_cost_does_not_grow_with_the_world() -> void:
 	eq(place.reach, Village.REACH.y, "a câmera não se afasta sem fim")
 
 
-## Nenhuma árvore do motor (até 25 m) entra entre a câmera e a vila, em nenhum ponto da volta.
+## Nenhuma árvore do motor (até 25 m) entra entre a câmera e a vila, nem diante do sol, de uma ponta à outra da passada da câmera.
 func test_no_tree_covers_the_village() -> void:
 	var backdrop := _backdrop()
 	var place: Dictionary = backdrop.stage.place
@@ -186,16 +247,22 @@ func test_no_tree_covers_the_village() -> void:
 		for y in int(zone.h):
 			for x in int(zone.w):
 				cleared[Vector2i(int(zone.x) + x, int(zone.y) + y)] = true
-	var eye: Vector3 = Village.eye(place.reach)
 	var tall := 0
+	var hiding := 0
 	for cell: Vector2i in place.terrain:
 		if Scenery.cell_hash(cell) >= Scenery.TREE_CHANCE:
 			continue
-		var away: float = (Vector2(cell) - place.focus).length()
 		tall += 1 if Village.tree_top(cell) > 8.0 else 0
-		if away < eye.z - 1.0 and not cleared.has(cell):
-			check(Village.tree_top(cell) <= eye.y * maxf(away - place.reach * 0.5, 0.0) / (eye.z - place.reach * 0.5) + 0.6,
-				"árvore de %.1f a %.0f células do centro corta a vista" % [Village.tree_top(cell), away])
+		if cleared.has(cell):
+			continue
+		for turn: float in [-Village.SWAY, 0.0, Village.SWAY]:
+			var toward := Vector2(sin(place.angle + turn), cos(place.angle + turn))
+			var lens: Vector2 = place.focus + toward * Village.eye(place.reach).z
+			var way := Vector2(cell) - lens
+			var ahead := way.dot(-toward)
+			if ahead > 0.0 and ahead < Village.eye(place.reach).z - place.reach * Village.GLADE and absf(way.cross(toward)) < ahead * 0.55:
+				hiding += 1
+	eq(hiding, 0, "árvores entre a câmera e a vila")
 	check(tall > 100, "as medidas do motor valem no fundo (árvore alta): %d" % tall)
 	backdrop.free()
 
@@ -228,7 +295,6 @@ func test_first_village_is_mounted_in_parts_behind_the_still() -> void:
 	FrameCost.unbounded_slices = false
 	var backdrop := _backdrop()
 	check(backdrop.still != null and backdrop.still.texture.get_height() >= 720, "o 1º quadro já mostra a vila")
-	var angle: float = backdrop._pivot.rotation.y
 	var built := 0
 	var shown := 0
 	for _i in 600:
@@ -238,10 +304,10 @@ func test_first_village_is_mounted_in_parts_behind_the_still() -> void:
 			check(not backdrop._next.visible, "montada escondida")
 			built = backdrop._next._built
 		elif backdrop.stage != null and backdrop.still != null and backdrop.still.modulate.a >= 1.0:
-			var parts := [backdrop.stage.terrain, backdrop.stage.ground, backdrop.stage.buildings].filter(func(n): return n.visible).size()
+			var parts: int = backdrop.stage.parts().filter(func(n): return n.visible).size()
 			check(parts - shown <= 1, "e mostrada uma por quadro")
 			shown = parts
-			eq(backdrop._pivot.rotation.y, angle, "a câmera espera no ângulo da imagem parada")
+			check(absf(angle_difference(backdrop._pivot.rotation.y, backdrop.stage.place.angle)) < 0.0001, "a câmera espera no ângulo da imagem parada")
 		if backdrop.stage != null and backdrop.still == null:
 			break
 	check(built >= 5 and shown >= 2, "passou pelas partes (%d, %d)" % [built, shown])
@@ -367,6 +433,27 @@ func test_continue_does_not_download_the_world_twice() -> void:
 	made[1]._done(menu)
 
 
+## O retrato do mundo (dezenas de MB na metrópole) só serve ao Continuar enquanto é novo: passado o prazo do jogo, o título o solta.
+func test_the_title_lets_go_of_an_old_picture() -> void:
+	var transport = MenuTest.new()._transport(true, [MenuTest.world_item("a", "Aldeia")])
+	transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": _world()})
+	transport.on("GET /visual/subscribe?scope=City", {"status": 200, "body": Obs.city()})
+	transport.on("GET /world/trees", {"status": 200, "body": {"clear": []}})
+	var test = MenuTest.new()
+	test.tree = tree
+	var menu = test._menu(transport)
+	menu.picture_ttl = 0.3
+	await menu.refresh_server()
+	check(await wait_until(func() -> bool: return menu.backdrop.showing == "world", 60), "a vila do Continuar entrou")
+	var slot: Dictionary = menu._world_picture
+	check(not slot.is_empty(), "o retrato espera o Continuar")
+	await tree.create_timer(0.5).timeout
+	eq(menu._world_picture, {}, "passado o prazo, o título não segura mais nada")
+	eq(slot.response, {}, "nem o pedido")
+	eq(menu.backdrop.showing, "world", "e a vila dele continua no fundo")
+	test._done(menu)
+
+
 func test_another_world_does_not_get_the_picture() -> void:
 	var made := await _continue_menu("a")
 	made[0]._on_continue()
@@ -416,24 +503,40 @@ func test_screen_scale_returns_when_the_menu_leaves() -> void:
 	check(tree.root.scaling_3d_scale < 0.74, "o 3D do fundo sai menor")
 	backdrop.free()
 	eq(snappedf(tree.root.scaling_3d_scale, 0.001), 0.75, "a escolha do jogador volta")
-	backdrop = _backdrop()
-	tree.root.scaling_3d_scale = 0.5 # trocada nas Opções, com o título aberto
-	backdrop.free()
-	eq(snappedf(tree.root.scaling_3d_scale, 0.001), 0.5, "a troca feita no título fica")
 	tree.root.scaling_3d_scale = 1.0
 
 
-## Só o que se vê sai para a placa: nenhuma árvore de tamanho zero, e só os prédios e a copa perto da vila fazem sombra.
+## A escala trocada nas Opções com o título aberto vale ao entrar no mundo, mesmo quando é igual à do fundo (85%); e mexer em qualquer
+## opção (o volume chama o mesmo `apply`) não desfaz a do fundo.
+func test_scale_chosen_in_the_title_is_the_one_of_the_world() -> void:
+	for chosen: float in [0.85, 0.5, 1.0]:
+		var settings := GameSettings.new()
+		settings.path = "user://teste_575.cfg"
+		var backdrop := Backdrop.new()
+		backdrop.settings = settings
+		tree.root.add_child(backdrop)
+		eq(snappedf(tree.root.scaling_3d_scale, 0.001), 0.85, "o fundo sai a 85%")
+		settings.volume = 0.4
+		settings.apply(tree)
+		eq(snappedf(tree.root.scaling_3d_scale, 0.001), 0.85, "mexer no volume não muda o fundo")
+		settings.render_scale = chosen
+		settings.apply(tree)
+		check(absf(tree.root.scaling_3d_scale - chosen * 0.85) < 0.001, "a escolha aparece já no fundo")
+		backdrop.free()
+		eq(snappedf(tree.root.scaling_3d_scale, 0.001), chosen, "e o mundo abre na escala escolhida")
+	GameSettings.new().apply(tree)
+
+
+## Só o que se vê sai para a placa: nenhuma árvore de tamanho zero, e só os prédios, a gente e a copa dentro da vila fazem sombra.
 func test_woods_cost_only_what_is_seen() -> void:
 	var backdrop := _backdrop()
 	var terrain = backdrop.stage.terrain
 	for woods: MultiMeshInstance3D in terrain.find_children("*", "MultiMeshInstance3D", true, false):
-		if woods.name in ["Crowns", "Trunks", "Rocks"]:
+		if String(woods.name) in ["Firs", "Leaves", "Trunks", "Rocks"]:
 			for i in woods.multimesh.instance_count:
 				check(woods.multimesh.get_instance_transform(i).basis.y.length() > 0.01, "%s %d escondida ainda custa" % [woods.name, i])
-	var casting: Array = terrain.find_children("*", "GeometryInstance3D", true, false).filter(func(n): return n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-	eq(casting.map(func(n): return String(n.name)), ["CrownShade"], "só a copa perto projeta")
-	check(backdrop.stage.buildings.find_children("*", "GPUParticles3D", true, false).all(func(n): return n.is_queued_for_deletion()), "sem partículas")
+	var casting: Array = terrain.find_children("*", "GeometryInstance3D", true, false).filter(func(n): return n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and not n.is_queued_for_deletion())
+	check(casting.all(func(n): return String(n.name) == "Shade"), "só a copa dentro da vila projeta: %s" % [casting.map(func(n): return String(n.name))])
 	backdrop.free()
 
 

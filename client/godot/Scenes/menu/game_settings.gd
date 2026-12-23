@@ -47,6 +47,7 @@ var guide_seen: PackedStringArray = [] ## #238: mundos em que o guia da primeira
 var resolution := DEFAULT_RESOLUTION ## #574: tamanho da janela fora da tela cheia
 var shadows := SHADOW_HIGH ## #574: índice em SHADOW_NAMES
 var render_scale := 1.0 ## #574: escala da imagem 3D
+var scene_scale := 1.0 ## #575: fator da cena em curso sobre a escolha do jogador (o fundo do título desenha menor); nunca é gravado
 var mouse_sensitivity := 1.0 ## #574: multiplica a velocidade do olhar da câmera
 var invert_y := false ## #574
 var subtitle_scale := 1.0 ## #574: tamanho das falas da conversa
@@ -167,8 +168,9 @@ func apply(tree: SceneTree) -> void:
 ## #574: a escala 3D na janela (a interface 2D não muda). FSR 1 abaixo de 100%; a 100%, nada a reamostrar.
 func apply_render_scale(viewport: Viewport) -> void:
 	var mode := Viewport.SCALING_3D_MODE_FSR if render_scale < 0.999 else Viewport.SCALING_3D_MODE_BILINEAR
-	if not is_equal_approx(viewport.scaling_3d_scale, render_scale) or viewport.scaling_3d_mode != mode: # sem refazer os buffers à toa (o volume chama apply)
-		viewport.scaling_3d_scale = render_scale
+	var scale := render_scale * scene_scale
+	if not is_equal_approx(viewport.scaling_3d_scale, scale) or viewport.scaling_3d_mode != mode: # sem refazer os buffers à toa (o volume chama apply)
+		viewport.scaling_3d_scale = scale
 		viewport.scaling_3d_mode = mode
 
 

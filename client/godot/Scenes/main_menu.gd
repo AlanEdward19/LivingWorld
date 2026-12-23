@@ -8,6 +8,7 @@ signal quit_requested()
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const UiTheme := preload("res://Scenes/ui_theme.gd")
+const LateFree := preload("res://Contract/late_free.gd")
 const CursorStream := preload("res://Contract/cursor_stream.gd")
 const Backdrop := preload("res://Scenes/menu/menu_backdrop.gd")
 const TitleScreen := preload("res://Scenes/menu/title_screen.gd")
@@ -57,11 +58,12 @@ func _ready() -> void:
 	if settings == null:
 		settings = GameSettings.load_from()
 	backdrop = Backdrop.new()
+	backdrop.settings = settings
 	add_child(backdrop)
 	var shade := TextureRect.new() # escurece as bordas para o texto ler bem sobre o mundo girando
 	var gradient := Gradient.new()
-	gradient.set_color(0, Color(0.03, 0.05, 0.1, 0.18))
-	gradient.set_color(1, Color(0.03, 0.05, 0.1, 0.55))
+	gradient.set_color(0, Color(0.03, 0.05, 0.1, 0.1))
+	gradient.set_color(1, Color(0.03, 0.05, 0.1, 0.42))
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.fill = GradientTexture2D.FILL_RADIAL
@@ -319,6 +321,8 @@ func _show_continue_place() -> void:
 	_world_picture = picture
 	while not picture.done and _place_world == id:
 		await get_tree().process_frame
+	if picture.done:
+		get_tree().create_timer(picture_ttl).timeout.connect(_forget_picture.bind(picture))
 	var city_id := largest_city(picture.response.get("body")) if _place_world == id else ""
 	if city_id == "":
 		_forget_place(id)
@@ -330,6 +334,18 @@ func _show_continue_place() -> void:
 		return
 	var scale = info.body.get("scale")
 	await backdrop.show_world(picture.response.body.duplicate(), city.body, trees.body if trees.ok else {}, scale if scale is Dictionary else {}, api.validate_shapes)
+
+
+var picture_ttl := CursorStream.PREFETCH_TTL_MS / 1000.0 ## segundos em que o retrato ainda serve ao jogo; os testes encurtam
+
+
+## O retrato do mundo só serve ao Continuar enquanto é novo (o jogo descarta o que passou do prazo): dezenas de MB na metrópole que o
+## título não segura além disso. Solto fora do fio principal.
+func _forget_picture(picture: Dictionary) -> void:
+	if is_same(_world_picture, picture):
+		_world_picture = {}
+		LateFree.drop(picture.response)
+		picture.response = {}
 
 
 func _forget_place(id: String) -> void:

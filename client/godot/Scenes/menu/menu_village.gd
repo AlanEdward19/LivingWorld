@@ -15,11 +15,15 @@ const BUNDLED := "res://Scenes/menu/title_village.json"
 const HALF := 36 ## metade da janela, em células, em volta do centro da vila
 const MAX_BUILDINGS := 48 ## os mais perto do centro (a vila que cabe na vista)
 const REACH := Vector2(11.0, 24.0) ## raio da vila enquadrado pela câmera: mínimo e máximo, em células
-const CAMERA_ROOM := 6.0 ## células sem árvore além da volta da câmera
-const SIGHT_FOOT := 0.6 ## a linha de visão que a árvore não corta chega ao chão a esta fração do raio da vila
-const EDGE_TREES := 0.4 ## fração das árvores que fica longe da vila (mais de FAR_WOOD além dela), já meio na névoa: cada uma custa no mapa de sombra
-const FAR_WOOD := 9.0
-const LENS_ROOM := 3.0 ## folga entre a copa e a câmera que passa por cima dela
+const LENS_HALF := 0.72 ## tangente da meia largura da vista (16:9): o que está dentro dela, entre a câmera e a vila, é campina
+const GLADE := 0.3 ## a campina começa a esta fração do raio da vila, para o lado da câmera
+const LENS_ROOM := 3.0 ## células entre a copa e a câmera
+const SWAY := 0.09 ## radianos para cada lado: a câmera passa devagar diante da vila e volta, sempre com o sol e o primeiro plano na vista
+const DUSK_HOURS := 1.2 ## horas antes do pôr do sol em que a luz fica presa
+const SUN_SIDE := 0.36 ## radianos entre o rumo da câmera e o do sol, que entra na vista, à direita dos botões
+const SUN_GAP := 0.17 ## meia abertura (radianos) da clareira na mata por onde o sol se põe
+const SIDES := 16 ## rumos provados para achar o melhor lado da vila
+const LIT := 0.8 ## fração das casas com lume nas janelas
 const HOUSE := Vector2i(4, 3) ## casa da planta (o servidor diz os locais de trabalho; as casas nascem na criação)
 const CITY := "title" ## id da cidade do fundo (o chão filtra as ruas por ele)
 const RIVER := "~"
@@ -158,7 +162,8 @@ static func _framed(terrain: Dictionary, rivers: Dictionary, city, clear: Array,
 		if maxf(away.x, away.y) > HALF - 6:
 			continue
 		buildings[id] = city.buildings[id]
-		states[id] = city.building_states.get(id, {})
+		states[id] = city.building_states.get(id, {}).duplicate() # o retrato do mundo pode seguir para o jogo: não se mexe nele
+		states[id]["lit"] = Scenery.cell_hash(buildings[id].cell, 575) < LIT # a tarde do título é uma cena: o lume aceso não vem do motor
 		reach = maxf(reach, away.length() + 3.0)
 	var center := Vector2i(focus.round())
 	var window := Rect2i(center - Vector2i(HALF, HALF), Vector2i(HALF, HALF) * 2 + Vector2i.ONE)
@@ -176,36 +181,83 @@ static func _framed(terrain: Dictionary, rivers: Dictionary, city, clear: Array,
 		if window.has_point(cell):
 			roads[cell] = city.roads[cell]
 	reach = clampf(reach, REACH.x, REACH.y)
-	return {"map_size": hi + Vector2i.ONE, "terrain": shown, "rivers": water, "roads": roads, "city": city.city, "buildings": buildings,
+	return {"angle": view_angle(buildings, roads, focus, reach), "map_size": hi + Vector2i.ONE, "terrain": shown, "rivers": water, "roads": roads, "city": city.city, "buildings": buildings,
 		"building_states": states, "climate": city.climate, "clear": clear,
 		"focus": focus, "reach": reach, "scale": scale}
 
 
-## A que distância da vila a câmera gira (no chão) e a que altura, em células, para uma vila de raio `reach`.
+## A que distância da vila a câmera fica (no chão) e a que altura, em células, para uma vila de raio `reach`: rente aos telhados.
 static func eye(reach: float) -> Vector3:
-	return Vector3(0.0, reach * 0.85 + 7.0, reach * 1.45 + 9.0)
+	return Vector3(0.0, reach * 0.13 + 3.0, reach * 1.2 + 10.0)
 
 
-## As árvores que tapariam a vila saem (as do motor chegam a 25 m, mais altas que a câmera de uma vila pequena): fica a que está toda
-## abaixo da linha entre a câmera e o miolo da vila, em qualquer ponto da volta. A mata alta fecha o fundo. Usa as medidas do motor em
-## vigor (`Grid.use_scale`), as mesmas com que `scenery.gd` desenha a árvore.
-static func clearing(focus: Vector2, reach: float) -> Array:
+## A hora em que a luz do lugar fica presa: o fim da tarde de lá.
+static func dusk(climate: Dictionary) -> float:
+	var weather: Dictionary = climate.get("weather", {}) if climate.get("weather") is Dictionary else {}
+	var rise := float(weather.get("sunrise", -1.0))
+	var down := float(weather.get("sunset", -1.0))
+	return (down if rise >= 0.0 and down > rise else 19.0) - DUSK_HOURS # sem o tempo do motor, as 19 h de `day_cycle.gd`
+
+
+## De que lado da vila a câmera olha (0 = sul): o que mostra mais rua à frente e menos parede em cima da câmera.
+static func view_angle(buildings: Dictionary, roads: Dictionary, focus: Vector2, reach: float) -> float:
+	var best := 0.9
+	var top := -INF
+	for i in SIDES:
+		var angle := TAU * i / SIDES
+		var toward := Vector2(sin(angle), cos(angle))
+		var score := 0.0
+		for cell: Vector2i in roads:
+			var away := Vector2(cell) - focus
+			var along := away.dot(toward)
+			if along > 0.0 and absf(away.cross(toward)) < reach * 0.6:
+				score += 1.0
+		for id in buildings:
+			var away := _middle(buildings[id]) - focus
+			var along := away.dot(toward)
+			if along > reach * 0.35:
+				score -= (along / reach) * buildings[id].footprint.size() * (1.5 if absf(away.cross(toward)) < reach * 0.5 else 0.3)
+		if score > top:
+			top = score
+			best = angle
+	return best
+
+
+## As árvores que tapariam a vila saem: as que estão dentro da vista, entre a câmera e a vila (a campina), e as que ficam atrás da câmera,
+## que ninguém vê. As dos lados ficam e emolduram; a mata atrás da vila fecha o fundo contra o céu.
+static func clearing(focus: Vector2, reach: float, angle: float) -> Array:
 	var out: Array = []
-	var from := eye(reach)
-	var near := reach * SIGHT_FOOT
 	var span := HALF + 1
 	for y in range(-span, span + 1):
 		for x in range(-span, span + 1):
 			var cell := Vector2i(focus.round()) + Vector2i(x, y)
-			var away := Vector2(x, y).length()
 			if Scenery.cell_hash(cell) >= Scenery.TREE_CHANCE:
 				continue
-			var line := from.y * clampf((away - near) / (from.z - near), 0.0, 1.0)
-			var lens := LENS_ROOM if absf(away - from.z) < CAMERA_ROOM else 0.0
-			var thinned := away > reach + FAR_WOOD and Scenery.cell_hash(cell, 31) > EDGE_TREES
-			if thinned or (away < from.z + CAMERA_ROOM and tree_top(cell) > line - lens):
-				out.append({"x": cell.x, "y": cell.y, "w": 1, "h": 1})
+			for turn: float in [-SWAY, 0.0, SWAY]: # os dois cantos e o meio da passada da câmera
+				if _covers(Vector2(cell) - focus, crown_reach(cell), angle + turn, reach):
+					out.append({"x": cell.x, "y": cell.y, "w": 1, "h": 1})
+					break
 	return out
+
+
+## A árvore em `away` (do meio da vila), de copa `wide`, tapa a vila, o sol ou a câmera que olha do rumo `angle`?
+static func _covers(away: Vector2, wide: float, angle: float, reach: float) -> bool:
+	var from := eye(reach).z
+	var toward := Vector2(sin(angle), cos(angle))
+	var along := away.dot(toward)
+	var aside := absf(away.cross(toward))
+	if along > from + 1.0 or Vector2(along - from, aside).length() < wide + LENS_ROOM:
+		return true
+	if along > reach * GLADE:
+		return aside - wide * 0.7 < (from - along) * LENS_HALF
+	var bearing := atan2(-toward.cross(away - toward * from), from - along) # 0 = para onde a câmera olha, + = direita
+	return along < 0.0 and absf(bearing - SUN_SIDE) < SUN_GAP
+
+
+## O raio da copa da árvore da célula, em células (a conta de `Scenery.tree_transforms`).
+static func crown_reach(cell: Vector2i) -> float:
+	var conifer := bool(Scenery.tree_species(Scenery.cell_hash(cell, 7)).get("conifer", false))
+	return tree_top(cell) * (Scenery.CONIFER_SPREAD if conifer else Scenery.BROADLEAF_SPREAD)
 
 
 ## A altura da árvore da célula em unidades da cena (sem as medidas do motor, a da árvore de antes).

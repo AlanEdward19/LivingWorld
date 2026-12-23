@@ -155,14 +155,13 @@ static func _scaled(template: Array, size: Vector3) -> Array:
 
 ## Lê da placa (o caminho lento; só a forma que não tem molde nem lista guardada). Todas as superfícies, numa lista só.
 static func _read(mesh: Mesh) -> Array:
-	readbacks += 0 if mesh is PrimitiveMesh else 1
+	readbacks += 1
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
 	var loose_surface := false
 	for surface in mesh.get_surface_count():
-		# #575: a forma primitiva entrega as listas que a montaram (`get_mesh_arrays`), sem parar a placa; só malha pronta é lida de volta
-		var arrays: Array = (mesh as PrimitiveMesh).get_mesh_arrays() if mesh is PrimitiveMesh else mesh.surface_get_arrays(surface)
+		var arrays := mesh.surface_get_arrays(surface)
 		var base := vertices.size()
 		var source: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		vertices.append_array(source)
