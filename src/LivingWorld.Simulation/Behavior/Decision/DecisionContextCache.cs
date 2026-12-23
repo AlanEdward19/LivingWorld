@@ -94,6 +94,7 @@ public static class DecisionContextCache
         }
 
         var dirty = entry.Dirty;
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Shifts(world, npc)) dirty |= DecisionContextCategory.Capabilities; // ADR-0073: a recarga e quem olha mudam sem marcar
         if (dirty == DecisionContextCategory.None)
         {
             var foresightOnly = ForesightMechanic.PreviewsFor(world, npc.Id, tick);

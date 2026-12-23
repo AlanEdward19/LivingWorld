@@ -58,6 +58,9 @@ public sealed class DimensionMechanic : ExtraordinaryMechanic
 
     internal static void ApplyPortals(WorldState world, TickContext ctx)
     {
+        bool any = false;
+        foreach (var carrier in world.ExtraordinaryCarriers) any |= carrier.DimensionalPortals is { Count: > 0 };
+        if (!any) return; // toda hora: sem portal aberto não monta a consulta
         var portals = world.ExtraordinaryCarriers
             .Where(carrier => carrier.IsManifested && carrier.DimensionalPortals is { Count: > 0 })
             .SelectMany(carrier => carrier.DimensionalPortals!.Select(portal => (carrier.CarrierId, portal)))
