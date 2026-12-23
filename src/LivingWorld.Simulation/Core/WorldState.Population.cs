@@ -35,12 +35,15 @@ public sealed partial class WorldState
     /// chave: quem só precisa varrer os eixos do dono (<c>"tem vínculo forte?"</c>) não paga um hash por relação.</summary>
     internal List<Relationship>? RelationshipsFrom(NpcId from) => _relationshipsByFrom.GetValueOrDefault(from);
 
+    /// <summary>Quantos conhecidos cabem antes de a lista crescer: quase todos passam disto no primeiro mês (#144), e crescer de 4 em 4 alocava à toa.</summary>
+    private const int FirstAcquaintances = 16;
+
     private void IndexRelationshipTarget(RelationshipKey key, Relationship relationship)
     {
         if (!_relationshipTargetsByFrom.TryGetValue(key.From, out var targets))
         {
-            _relationshipTargetsByFrom[key.From] = targets = [];
-            _relationshipsByFrom[key.From] = [];
+            _relationshipTargetsByFrom[key.From] = targets = new List<NpcId>(FirstAcquaintances);
+            _relationshipsByFrom[key.From] = new List<Relationship>(FirstAcquaintances);
         }
         int lo = 0, hi = targets.Count;
         while (lo < hi)
