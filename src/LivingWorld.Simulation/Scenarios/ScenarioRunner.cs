@@ -127,7 +127,7 @@ public static partial class ScenarioRunner
         vitalityMortalitySelectionEnabled: true,
         personalityHeritability: 0.7,
         bonds: SocialBondRules.Default).Value is { } familyDefaults
-        ? familyDefaults with { Pressure = PopulationPressureRules.Measured } // AD-148: freios preventivos ligados (backlog 08, item 38)
+        ? familyDefaults with { Pressure = PopulationPressureRules.Measured, SmallChild = SmallChildRules.Default } // AD-148: freios preventivos ligados (backlog 08, item 38)
         : throw new InvalidOperationException("family rules default inválida — bug no cenário, não no gerador");
 
     private static Dictionary<(RelationshipEventType, RelationshipAxis), double> BuildDefaultRelationshipDeltas()

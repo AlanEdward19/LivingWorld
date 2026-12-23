@@ -275,7 +275,8 @@ public static class WaterFetch
         bool due = thirst <= line || (chosen == ActionType.Sleep && thirst - world.NeedsRules.ThirstDecayPerHour * nightHours <= line);
         if (!due || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home || npc.CurrentLocation != home.Location
             || PotWater(world, home) <= 0) return false;
-        if (npc.AgeYears(world.CurrentDate) < world.NaturalWaterRules.Fetch.SelfDrinkAgeYears && !CarerHome(world, home, npc)) return false;
+        if (npc.AgeYears(world.CurrentDate) < world.NaturalWaterRules.Fetch.SelfDrinkAgeYears && !CarerHome(world, home, npc)
+            && !(100 - thirst > world.NeedsRules.UrgencyThreshold && LivingWorld.Simulation.Population.Family.ChildCare.CryWakes(world, home, npc))) return false;
         DrinkFromPantry(world, npc, now);
         if (npc.ThirstAt(now) <= thirst) return false;
         // com o copo, a fome já na hora da refeição come da despensa (com apetite só, comia antes da hora e a cidade comia o celeiro) (antes era a sede que levava à refeição: sem ela, a fome ficava para a crítica)
@@ -471,7 +472,7 @@ public static class WaterFetch
         if (world.NaturalWaterRules.Fetch.NoEmptyTrips)
         {
             // AD-191: o recipiente da casa pesado demais (cheio passa do peso a pé) fica em casa: leva o cântaro simples, no peso do corpo
-            long bareWeight = inv.FootCarryKg * 1000L - loadedG;
+            long bareWeight = inv.FootCarryKg * 1000L - (npc.Arms?.Grams ?? 0) - loadedG;
             long bareVolume = world.NaturalWaterRules.Fetch.VesselMl - (long)carried * inv.UnitMlOf(water.Id);
             n = Math.Max(n, Math.Min(want, Math.Min(Math.Max(0, bareVolume) / inv.UnitMlOf(water.Id), Math.Max(0, bareWeight) / inv.UnitGramsOf(water.Id))));
         }

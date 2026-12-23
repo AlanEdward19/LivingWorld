@@ -59,6 +59,7 @@ public static class Lactation
     {
         if (!Enabled(world) || !IsNursling(world, baby, tick)) return false;
         if (FindCaregiver(world, baby, tick) is not { } caregiver) return false;
+        if (world.FamilyRules.SmallChild is { MilkNeedsPresence: true } && caregiver.CurrentLocation != baby.CurrentLocation) return false; // #201
         baby.MarkNursed(tick);
         caregiver.MarkLactation(tick);
         return true;
