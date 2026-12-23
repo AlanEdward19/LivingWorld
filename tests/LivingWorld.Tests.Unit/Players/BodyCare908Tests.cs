@@ -211,9 +211,9 @@ public class BodyCare908Tests(ITestOutputHelper output)
         Leave(left, TenDays, $"recém-chegada {scenario}/{seed}");
 
         Assert.True(npc.IsAlive, $"morreu: {BodyPeril.LossOf(world, "bia")?.Text}");
-        var home = world.FindHousehold(npc.Household!.Value)!; // nem casa própria, nem família, nem mudança que ela não pediu (no máximo o quarto da pensão)
+        var home = world.FindHousehold(npc.Household!.Value)!; // nem obra, nem família, nem mudança de cidade que ela não pediu (no máximo o quarto da pensão ou uma casa vazia)
         Assert.Equal([npc.Id], home.Members);
-        Assert.Equal(home.Dwelling is not null, PlayerHome.LodgingOf(world, npc) is not null);
+        Assert.DoesNotContain(world.Ground?.Builds ?? [], w => w.Household == home.Id.Value);
         Assert.Null(home.PendingRelocationCity);
         Assert.Null(npc.Spouse);
         Assert.Equal(city.Id, npc.City);

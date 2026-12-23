@@ -519,14 +519,27 @@ public class BuildWorksTests
         if (conducted) Assert.Equal(before, b.Wallet.Amount);
     }
 
-    /// <summary>#923, #908: se todo adulto da família é conduzido, a obra (o dinheiro da casa) espera a escolha dele; uma casa vazia a acolhe sozinha, e ninguém fica na rua.</summary>
-    [Fact]
-    public void The_homeless_household_whose_only_adults_are_conducted_takes_a_vacant_house_but_never_orders_one()
+    /// <summary>#923, #908: se todo adulto da família é conduzido, a obra (o dinheiro da casa) espera a escolha dele; uma casa vazia a acolhe sozinha, sem custo. O mesmo para quem vive só.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_homeless_household_whose_only_adults_are_conducted_takes_a_vacant_house_but_never_orders_one(bool alone)
     {
         var (world, clock, _) = World(streets: StreetRules.Default with { HouseHours = 60, HouseGatherHours = 0, HouseMaterialUnits = 0 });
         bool Child(Npc n) => world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Child;
         var family = world.Households.OrderBy(h => h.Id.Value).First(h => h.Dwelling is { } d && world.Households.Count(o => !o.IsEmpty && o.Dwelling == d) == 1
             && h.Members.Select(world.FindNpc).Any(n => n is { IsAlive: true } && Child(n)) && h.Members.Select(world.FindNpc).Any(n => n is { IsAlive: true } && Adult(world, n)));
+        if (alone)
+        {
+            var kin = world.Households.OrderBy(h => h.Id.Value).First(h => h != family && !h.IsEmpty && h.Dwelling is not null); // os outros vão morar com outra família
+            var stays = family.Members.Select(m => world.FindNpc(m)!).Where(n => n.IsAlive && Adult(world, n)).OrderBy(n => n.Id.Value).First();
+            foreach (var id in family.Members.Where(m => m != stays.Id).ToList())
+            {
+                family.RemoveMember(id);
+                kin.AddMember(id);
+                world.FindNpc(id)!.JoinHousehold(kin.Id);
+            }
+        }
         var people = family.Members.Select(m => world.FindNpc(m)!).Where(n => n.IsAlive).ToList();
         foreach (var grown in people.Where(n => !Child(n)))
         {
@@ -545,11 +558,17 @@ public class BuildWorksTests
 
         foreach (var b in world.Buildings) if (b.UnderWork == Closed) b.UnderWork = null; // agora há casa vazia: a que era deles, pelo menos
         Assert.Null(old.UnderWork);
-        for (int h = 0; h < 24 * 8 && family.Dwelling is null; h++) HourFed(world, clock, family, closeVacant: false);
+        long money = 0;
+        for (int h = 0; h < 24 * 8 && family.Dwelling is null; h++)
+        {
+            money = people.Sum(n => n.Wallet.Amount);
+            HourFed(world, clock, family, closeVacant: false);
+        }
 
         Assert.NotNull(family.Dwelling);
         Assert.False(family.IsHomeless);
         Assert.False(HasWork(world, family));
+        Assert.True(people.Sum(n => n.Wallet.Amount) >= money, "a mudança para a casa vazia não custa nada");
         Assert.All(people, n => Assert.True(n.IsAlive));
     }
 

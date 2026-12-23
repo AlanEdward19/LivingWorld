@@ -10,7 +10,6 @@ using LivingWorld.Simulation.Cities.Layout;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cities.Works;
@@ -137,7 +136,7 @@ public static class BuildWorks
 
     /// <summary>Casas que precisam de moradia, em ordem de id, uma vez por semana cada (pelo id e pelo dia): muda para uma casa vazia
     /// da cidade se houver; senão abre a obra. #923: a casa onde mora um adulto conduzido por um jogador não troca de teto nem encomenda casa sozinha;
-    /// a família que está sem teto procura um como qualquer outra (#908), e ele vai junto. A obra só abre se outro adulto a encomenda e paga (<see cref="OrdererOf"/>).</summary>
+    /// a família que está sem teto, ou ele só, ocupa uma casa vazia como qualquer outra (#908), sem pagar nada. A obra só abre se outro adulto a encomenda e paga (<see cref="OrdererOf"/>).</summary>
     private static void StartHouses(WorldState world, TickContext ctx)
     {
         long day = ctx.CurrentTick / world.Calendar.HoursPerDay;
@@ -156,7 +155,7 @@ public static class BuildWorks
                 building = [];
                 foreach (var w in world.Ground!.Builds) if (w.Kind == BuildKind.House) building.Add(w.Household);
             }
-            if (building!.Contains(household.Id.Value) || !NeedsHouse(world, household, tenants, host!) || SoloHousehold.IsConductedAlone(world, household)) continue;
+            if (building!.Contains(household.Id.Value) || !NeedsHouse(world, household, tenants, host!)) continue;
             if (world.FindActiveCity(household.City) is not { } city) continue;
             var members = new List<Npc>();
             bool adult = false;
