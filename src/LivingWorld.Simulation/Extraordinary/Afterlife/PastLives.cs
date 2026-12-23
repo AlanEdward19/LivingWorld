@@ -37,11 +37,11 @@ internal static class PastLives
             .OrderBy(b => b.Person).ToList();
         if (memories == 0) return new PastLifeKept(ties, [], []);
         var traces = world.AfterlifeRulesNow.RecallTraces;
-        var told = traces.Select(t => Tell(world, npc, t)).OfType<string>().Take(most).Select(t => new KeptMemory(t, memories)).ToList();
-        // sem o nome de ninguém: o que passa é o dia vivido, não com quem
+        var told = traces.Select(t => Had(world, npc, t, memories)).OfType<KeptMemory>().Take(most).ToList();
+        // sem o nome de ninguém nem o lugar: o que passa é o dia vivido, não com quem
         var lived = npc.Psyche is null ? [] : npc.Psyche.Memories.Where(m => TraceOf(m.Kind) is { } t && traces.Contains(t))
             .OrderByDescending(m => m.Salience).ThenBy(m => m.Tick).ThenBy(m => m.Kind).Take(most)
-            .Select(m => m with { Other = 0, Salience = m.Salience * memories / 100 }).Where(m => m.Salience > 0).ToList();
+            .Select(m => new EpisodicMemory(m.Kind, 0, m.Tick, m.Salience * memories / 100, m.RehearsedTick)).Where(m => m.Salience > 0).ToList();
         return new PastLifeKept(ties, told, lived);
     }
 
@@ -63,7 +63,7 @@ internal static class PastLives
     private static bool Siblings(Npc a, Npc b) =>
         a.MotherId is { } m && b.MotherId == m || a.FatherId is { } f && b.FatherId == f;
 
-    /// <summary>A lembrança vivida que cada traço permite; qualquer outro tipo não tem traço e fica com o morto.</summary>
+    /// <summary>O traço permitido de cada tipo de vivência. Tipo sem traço, sem valor ou que o motor ainda não conhece fica com o morto.</summary>
     private static PastLifeTrace? TraceOf(LifeEventKind kind) => kind switch
     {
         LifeEventKind.Hired or LifeEventKind.InventionWorked => PastLifeTrace.Trade,
@@ -71,19 +71,34 @@ internal static class PastLives
         _ => null,
     };
 
-    /// <summary>O que a criança conta, dito pelo motor a partir do estado. Nunca o texto das lembranças do morto, que pode trazer conversa,
-    /// boato ou o que não se conta a uma criança. Nulo = o morto não tinha isso.</summary>
-    private static string? Tell(WorldState world, Npc npc, PastLifeTrace trace) => trace switch
+    /// <summary>O que o morto tinha deste tipo; nulo = nada. Lê o estado e o tipo do que ele viveu, nunca o texto das lembranças dele, que pode
+    /// trazer conversa, boato ou o que não se conta a uma criança.</summary>
+    private static KeptMemory? Had(WorldState world, Npc npc, PastLifeTrace trace, int importance) => trace switch
     {
-        PastLifeTrace.Place => world.FindCity(npc.City) is { Name.Length: > 0 } city ? $"as ruas de {city.Name}" : null,
-        PastLifeTrace.Trade => npc.Employer is not null || npc.Psyche?.Memories.Any(m => TraceOf(m.Kind) == PastLifeTrace.Trade) == true
-            ? "um trabalho que as mãos ainda sabem fazer" : null,
-        PastLifeTrace.Mother => npc.MotherId is { } id && world.FindNpc(id) is { } mother ? $"o rosto da mãe, {mother.Name}" : null,
-        PastLifeTrace.Sibling => ClosestSibling(world, npc) is { } kin
-            ? $"o rosto {Gendered.Pick("do irmão", "da irmã", kin.Sex)}, {kin.Name}" : null,
-        PastLifeTrace.Sky => npc.Psyche?.Memories.Any(m => TraceOf(m.Kind) == PastLifeTrace.Sky) == true ? "uma luz estranha no céu" : null,
+        PastLifeTrace.Place => world.FindCity(npc.City) is { Name.Length: > 0 } ? new(trace, importance) : null,
+        PastLifeTrace.Trade => npc.Employer is not null || Lived(npc, trace) ? new(trace, importance) : null,
+        PastLifeTrace.Mother => npc.MotherId is { } id && world.FindNpc(id) is not null ? new(trace, importance, id.Value) : null,
+        PastLifeTrace.Sibling => ClosestSibling(world, npc) is { } kin ? new(trace, importance, kin.Id.Value) : null,
+        PastLifeTrace.Sky => Lived(npc, trace) ? new(trace, importance) : null,
         _ => null,
     };
+
+    private static bool Lived(Npc npc, PastLifeTrace trace) => npc.Psyche?.Memories.Any(m => TraceOf(m.Kind) == trace) == true;
+
+    /// <summary>A frase do motor para um tipo permitido; nula para o tipo que ele não conhece.</summary>
+    private static string? Words(WorldState world, Npc donor, KeptMemory memory)
+    {
+        var person = memory.Person is { } id ? world.FindNpc(new NpcId(id)) : null;
+        return memory.Trace switch
+        {
+            PastLifeTrace.Place => world.FindCity(donor.City) is { Name.Length: > 0 } city ? $"as ruas de {city.Name}" : null,
+            PastLifeTrace.Trade => "um trabalho que as mãos ainda sabem fazer",
+            PastLifeTrace.Mother when person is not null => $"o rosto da mãe, {person.Name}",
+            PastLifeTrace.Sibling when person is not null => $"o rosto {Gendered.Pick("do irmão", "da irmã", person.Sex)}, {person.Name}",
+            PastLifeTrace.Sky => "uma luz estranha no céu",
+            _ => null,
+        };
+    }
 
     private static Npc? ClosestSibling(WorldState world, Npc npc) => world.Relationships
         .Where(r => r.Key.From == npc.Id && r.Value.Affection > 0 && world.FindNpc(r.Key.To) is { } other && other.Id != npc.Id
@@ -133,7 +148,7 @@ internal static class PastLives
     {
         world.AfterlifeBook();
         life.PlaceKnown = true;
-        Awaken(world, ctx, life, child);
+        Awaken(world, ctx, life, child, donor);
         Remember(world, ctx, child, $"{child.Name} conhece este lugar de outra vida, a de {donor.Name}", donor.Id);
         Log(ctx, child, donor, -1, "lugar");
     }
@@ -145,7 +160,7 @@ internal static class PastLives
         var other = world.FindNpc(new NpcId(bond.Person))!;
         world.AfterlifeBook();
         life.Kept = life.Kept with { Bonds = life.Kept.Bonds.Where(b => b.Person != bond.Person).ToList() };
-        Awaken(world, ctx, life, child);
+        Awaken(world, ctx, life, child, donor);
 
         // o que sobrou do vínculo desperta na criança, sem descer do que ela já sente por essa pessoa
         var felt = world.GetOrCreateRelationship(new RelationshipKey(child.Id, other.Id), now);
@@ -172,12 +187,12 @@ internal static class PastLives
     }
 
     /// <summary>O primeiro reconhecimento traz as lembranças que sobraram: as contadas e as vividas (que pesam na decisão, AD-138).</summary>
-    private static void Awaken(WorldState world, TickContext ctx, PastLifeEntry life, Npc child)
+    private static void Awaken(WorldState world, TickContext ctx, PastLifeEntry life, Npc child, Npc donor)
     {
         var kept = life.Kept;
         foreach (var memory in kept.Memories)
-            if (memory.Importance > 0)
-                world.AddNpcMemory(child.Id, MemoryCategory.Episodic, $"De outra vida: {memory.Content}", memory.Importance, ctx.CurrentTick, [child.Id],
+            if (memory.Importance > 0 && Words(world, donor, memory) is { } words)
+                world.AddNpcMemory(child.Id, MemoryCategory.Episodic, $"De outra vida: {words}", memory.Importance, ctx.CurrentTick, [child.Id],
                     child.CurrentLocation, LlmRules.Default.CanonicalMemoryImportanceThreshold);
         foreach (var memory in kept.Lived)
             PsycheMechanic.Remember(world, child, memory.Kind, memory.Other, ctx.CurrentTick, memory.Salience);

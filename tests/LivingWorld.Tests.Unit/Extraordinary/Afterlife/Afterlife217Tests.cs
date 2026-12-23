@@ -476,7 +476,7 @@ public sealed class Afterlife217Tests
         var kept = life.Kept.Bonds.Single(b => b.Person == kin.Id.Value);
         Assert.Equal((40.0, 45.0), (kept.Trust, kept.Affection)); // metade, a perda que o poder declara
         string streets = $"as ruas de {arm.World.FindCity(donor.City)!.Name}";
-        Assert.Contains(life.Kept.Memories, m => m.Content == streets && m.Importance == 50);
+        Assert.Contains(new KeptMemory(PastLifeTrace.Place, 50), life.Kept.Memories);
 
         life.PlaceKnown = true;
         var known = arm.World.GetOrCreateRelationship(new RelationshipKey(child.Id, kin.Id), arm.Now);
@@ -507,19 +507,21 @@ public sealed class Afterlife217Tests
         var arm = Village();
         var (donor, _, child, spouse) = RebornIn(arm, (donor, spouse) =>
         {
-            foreach (var kind in Enum.GetValues<LifeEventKind>().Where(k => k != LifeEventKind.None))
+            foreach (var kind in Enum.GetValues<LifeEventKind>().Append((LifeEventKind)250)) // com o tipo vazio e um que ninguém conhece
                 donor.SetPsyche((donor.Psyche ?? PsycheState.Empty) with
                 {
-                    Memories = [.. donor.Psyche?.Memories ?? [], new EpisodicMemory(kind, spouse.Id.Value, arm.Now, 100, arm.Now)],
+                    Memories = [.. donor.Psyche?.Memories ?? [], new EpisodicMemory(kind, spouse.Id.Value, arm.Now, 100, arm.Now, donor.CurrentLocation, arm.Now)],
                 });
-            arm.World.AddNpcMemory(donor.Id, MemoryCategory.Episodic, secret, 100, arm.Now, [spouse.Id], donor.CurrentLocation, 50);
+            foreach (var kind in Enum.GetValues<KnowledgeKind>()) // a memória com texto, de cada tipo e sem tipo
+                arm.World.AddNpcMemory(donor.Id, MemoryCategory.Episodic, secret, 100, arm.Now, [spouse.Id], donor.CurrentLocation, 50, kind, spouse.Id);
         });
         var kept = arm.World.Afterlife!.PastLifeOf(child.Id.Value)!.Kept;
         Assert.Equal([LifeEventKind.Hired, LifeEventKind.InventionWorked, LifeEventKind.SkySign, LifeEventKind.SkyStruck],
             kept.Lived.Select(m => m.Kind).Distinct().Order());
-        Assert.All(kept.Lived, m => Assert.Equal(0, m.Other));
+        Assert.All(kept.Lived, m => Assert.Equal((0L, null, null), (m.Other, m.Place, m.MarkedTick)));
         Assert.NotEmpty(kept.Memories);
-        Assert.DoesNotContain(kept.Memories, m => m.Content.Contains(secret, StringComparison.Ordinal) || m.Content.Contains(spouse.Name, StringComparison.Ordinal));
+        Assert.All(kept.Memories, m => Assert.True(Enum.IsDefined(m.Trace) && m.Person != spouse.Id.Value));
+        var known = arm.World.CanonicalMemories.Concat(arm.World.VolatileMemories).Where(m => m.OwnerId == child.Id).Select(m => m.Id).ToHashSet();
 
         var had = child.Psyche?.Memories.Select(m => m.Kind).ToHashSet() ?? [];
         while (child.AgeYears(arm.World.CurrentDate) > 9) child.HoldAge(arm.World.Calendar.HoursPerYear);
@@ -528,8 +530,9 @@ public sealed class Afterlife217Tests
         Assert.Single(arm.Of(WorldEventKind.PastLifeRecalled));
         Assert.Subset(new HashSet<LifeEventKind>(had) { LifeEventKind.Hired, LifeEventKind.InventionWorked, LifeEventKind.SkySign, LifeEventKind.SkyStruck },
             child.Psyche!.Memories.Select(m => m.Kind).ToHashSet());
-        Assert.DoesNotContain(arm.World.CanonicalMemories.Concat(arm.World.VolatileMemories),
-            m => m.OwnerId == child.Id && m.Content.Contains(secret, StringComparison.Ordinal));
+        var woke = arm.World.CanonicalMemories.Concat(arm.World.VolatileMemories).Where(m => m.OwnerId == child.Id && !known.Contains(m.Id)).ToList();
+        Assert.Equal(kept.Memories.Count + 1, woke.Count); // uma por tipo permitido, mais a do lugar reconhecido
+        Assert.All(woke, m => Assert.True(m.Kind is null && !m.Content.Contains(secret, StringComparison.Ordinal) && !m.Content.Contains(spouse.Name, StringComparison.Ordinal)));
     }
 
     /// <summary>O par do morto (cônjuge, ex, amante, namoro), quem lhe fez mal e quem não é parente de sangue não passam, por maior que seja o afeto.</summary>
