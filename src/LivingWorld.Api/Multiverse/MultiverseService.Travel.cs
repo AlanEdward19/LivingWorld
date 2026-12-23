@@ -265,7 +265,7 @@ public sealed partial class MultiverseService
                     giveBack?.Invoke();
                 }
             }
-            finally { _library.KeepOpen(null); }
+            finally { if (sink is not null) _library.KeepOpen(null); } // só o parado tem arquivo preso; o do aberto não é daqui, e pode ser o de uma fatia
         });
     }
 
@@ -289,7 +289,7 @@ public sealed partial class MultiverseService
             if (!InstantGrid.IsDayTurn(world.Calendar, tick)) continue;
             long at = world.CurrentDate.TotalMilliseconds;
             double progress = Math.Round((double)(at - job.FromMs) / Math.Max(1, job.ToMs - job.FromMs), 4);
-            if (aside) _slice = job with { AtMs = at, Progress = progress };
+            if (aside) (_slice, _sliceLived) = (job with { AtMs = at, Progress = progress }, _sliceLived + 1);
             else _job = _job! with { AtMs = at, Progress = progress };
             if (at < job.ToMs && ((aside ? _sliceStop : _cancel) || (sink is null && _calledAway))) // cancelado, ou quem joga abriu uma passagem no caminho
             {

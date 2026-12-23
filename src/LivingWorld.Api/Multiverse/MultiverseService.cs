@@ -35,8 +35,9 @@ public sealed partial class MultiverseService
         (_host, _library, _simulation, _players, _packs, _clockFor) = (host, library, simulation, players, packs, clockFor);
         _store = new MultiverseStore(library.WorldsDirectory);
         library.Saved = OnSaved;
-        library.Moving = () => Busy || _moving > 0 || Interrupted() ? BusyError : null;
-        library.Waits = () => Busy || _waiting > 0 || Slicing && LastHour(_host.Current);
+        library.Moving = () => Busy || _moving > 0 || Slicing ? BusyError : null;
+        library.Waits = () => Busy || _waiting > 0 || Behind(_host.Current);
+        library.Settling = Quiet;
         library.Opened = LeaveEnded;
         library.Held = HeldBy;
         library.Deleted = OnDeleted;

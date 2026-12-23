@@ -42,8 +42,8 @@ começo, mesmo com o multiverso cheio.
 **Queda no meio.** O desfecho, quem perde e quem joga são gravados antes de alguém partir; cada etapa seguinte é repetível. Aberto num universo que
 acabou (queda antes da troca, ou save dele pelo menu), o hospedeiro leva quem joga ao refúgio, achado pela seed; se for na virada do dia, também.
 
-**A dívida do universo parado.** Vive-se em fatias de um dia de etapa, com teto e em segundo plano; só a virada do dia do aberto espera a fatia, e o que
-se pede ao registro também, para a história ser a mesma em qualquer máquina. O que não cabe no prazo adia a colisão (`Debt`).
+**A dívida do universo parado.** Vive-se em fatias durante as etapas, em segundo plano. O tamanho é dado (dias vezes pessoas), nunca o relógio, e a virada do
+dia do aberto só vem depois da fatia: a história é a mesma em qualquer máquina. A espera, se houver, é repartida pelas horas do dia. O que não cabe no prazo adia a colisão (`Debt`).
 
 **Ligada no mundo normal.** `"Multiverse": {}` já traz as causas padrão. Save anterior à #691 não tem o campo: fica
 desligado e com o mesmo hash. `"Incursions": {"Enabled": false}` desliga.

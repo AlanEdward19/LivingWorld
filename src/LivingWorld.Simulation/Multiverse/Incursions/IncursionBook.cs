@@ -11,8 +11,8 @@ namespace LivingWorld.Simulation.Multiverse.Incursions;
 public sealed record IncursionSide(Guid Universe, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CellCoord? Spot = null);
 
 /// <summary>Um jogador do universo que acaba, até retomar o corpo com que chegou ao refúgio. <paramref name="Mode"/> nulo: é o personagem dele, que ele não conduzia então.
-/// <paramref name="CrossingId"/>: a travessia do corpo, quando ele parte.</summary>
-public sealed record IncursionRider(string PlayerId, NpcId Body, bool Own,
+/// <paramref name="CrossingId"/>: a travessia do corpo, quando ele parte. <paramref name="Away"/>: o dono estava fora do jogo, e o personagem fora do mundo.</summary>
+public sealed record IncursionRider(string PlayerId, NpcId Body, bool Own, bool Away,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PossessionMode? Mode = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CrossingId = null);
 
@@ -143,18 +143,31 @@ public sealed class IncursionBook
 
     public static double PressureOf(UniverseRecord a, UniverseRecord b) => (a.Strain + b.Strain) / 2;
 
-    /// <summary>Quantos dias o universo parado vive hoje para chegar ao prazo devendo no máximo <see cref="IncursionDebt.WaitDays"/> (até <paramref name="most"/>); 0 = nada.
+    /// <summary>Quantos dias o universo parado vive hoje, em partes iguais, para chegar ao prazo devendo no máximo <see cref="IncursionDebt.WaitDays"/> (até <paramref name="most"/>); 0 = nada.
     /// No prazo, um número maior que 0 diz que ele ainda deve demais: a colisão espera.</summary>
-    public static long DaysToLive(MultiverseRegistry registry, IncursionRecord record, Guid universe, IncursionRules rules, long dayMs, int most)
+    public static long DaysToLive(MultiverseRegistry registry, IncursionRecord record, Guid universe, IncursionRules rules, long dayMs, long most)
     {
         var parked = registry.Find(universe)!;
         long lived = parked.SimulatedToMs - parked.OffsetMs, now = registry.ElapsedMs;
         long over = Ceil(record.DeadlineElapsedMs - lived) - rules.Debt.WaitDays;
         if (over <= 0) return 0;
         long left = Ceil(record.DeadlineElapsedMs - now), owed = Math.Max(0, now - lived) / dayMs;
-        return Math.Min(most, Math.Min(owed, left <= 0 ? owed : (over + left - 1) / left));
+        if (left <= 0) return Math.Min(most, owed);
+        long slice = Math.Max(rules.Debt.WaitDays, (over + left - 1) / left);
+        return owed < slice ? 0 : Math.Min(most, slice);
 
         long Ceil(long ms) => ms <= 0 ? 0 : (ms + dayMs - 1) / dayMs;
+    }
+
+    /// <summary>Quantos dias faltam para a colisão: até o prazo, ou até quem está parado alcançar o relógio com fatias de <paramref name="slice"/> dias, o que for mais longe.</summary>
+    public static long DaysLeft(MultiverseRegistry registry, IncursionRecord record, IncursionRules rules, long dayMs, Func<Guid, long> slice)
+    {
+        if (record.Over) return 0;
+        long days = Math.Max(0, record.DeadlineElapsedMs - registry.ElapsedMs + dayMs - 1) / dayMs;
+        foreach (var side in new[] { record.A.Universe, record.B.Universe })
+            if (side != registry.ActiveId && registry.Find(side) is { Ended: null } parked && registry.DebtMs(parked) / dayMs - rules.Debt.WaitDays is > 0 and var over)
+                days = Math.Max(days, (over + slice(side) - 2) / (slice(side) - 1));
+        return days;
     }
 
     /// <summary>Quem deve tempo demais só entra na conta se não houver outro.</summary>
