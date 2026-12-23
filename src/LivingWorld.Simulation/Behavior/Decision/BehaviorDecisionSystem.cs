@@ -353,6 +353,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     : sickAware == ActionType.Buy && ConstrainByDevelopment(world, npc, ActionType.Buy) != ActionType.Buy
                         ? ConstrainByDevelopment(world, npc, ActionType.Eat)
                         : ConstrainByDevelopment(world, npc, sickAware);
+                // #151: último terço da gestação, resguardo, velhice e dia de cuidar tiram do trabalho
+                if (candidate == ActionType.Work && npc.ControlledAction is null && LivingWorld.Simulation.Population.Family.HouseholdCare.KeepsFromWork(world, npc, now)) candidate = ActionType.Idle;
                 // #298: a casa do sandbox compra pela ida ao mercado (Groceries); a ida à banca da vila (AD-148) a deixava em Buy sem fim
                 // #404: e quem está na cama ou a caminho dela segue para a cama (a compra é do OnWake, com o mercado aberto): com a despensa vazia e a fome urgente, o "à toa" tirava da cama, hora após hora, quem não tinha como comprar
                 if (candidate == ActionType.Buy && npc.ControlledAction is null && LivingWorld.Simulation.Objects.Groceries.Handles(world, npc))

@@ -74,6 +74,7 @@ public static partial class ScenarioRunner
         new NatalitySystem(),
         new LivingWorld.Simulation.Ontogeny.MilestoneProgressSystem(),
         new OrphanCareSystem(),
+        new HouseholdCareSystem(), // #151: quem cobre a gestante e quem cuida do velho
         new NeedsDecaySystem(),
         new PhysiologySystem(),
         new LivingWorld.Simulation.Population.Body.GrowthSystem(),

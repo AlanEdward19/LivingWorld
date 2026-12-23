@@ -78,6 +78,14 @@ public static class WaterFetch
         return false;
     }
 
+    private static bool AnotherCanFetch(WorldState world, Household home, Npc except)
+    {
+        var members = home.Members;
+        for (int i = 0; i < members.Count; i++)
+            if (members[i] != except.Id && world.FindNpc(members[i]) is { } m && CanFetch(world, m) && NearHome(world, m, home)) return true;
+        return false;
+    }
+
     /// <summary>Unidades de água da casa por morador abaixo de <paramref name="days"/> dias.</summary>
     private static bool Below(WorldState world, Household home, int days)
     {
@@ -155,6 +163,8 @@ public static class WaterFetch
         var rules = world.NaturalWaterRules.Fetch;
         // o caso comum primeiro (a água da casa ainda dá): uma leitura de estoque, sem olhar corpo nem fonte
         if (!Below(world, home, rules.RefillBelowDays) || !CanFetch(world, npc) || !NearHome(world, npc, home)) return false;
+        // #151: a gestante no fim, a parida e o velho dependente deixam a ida a quem mais da casa possa ir
+        if (LivingWorld.Simulation.Population.Family.HouseholdCare.Spared(world, npc, now) && AnotherCanFetch(world, home, npc)) return false;
         bool employed = Employed(world, npc);
         if (employed && !Below(world, home, rules.EmployedBelowDays) && FreeMemberCanGo(world, home, npc)) return false;
         // um vai por todos; com a água abaixo de um dia, vai mais de um (a sede não espera a volta do primeiro)

@@ -418,4 +418,10 @@ public enum WorldEventKind
     /// <summary>#63 (AD-366): alguém que dava falta de quem voltou soube que ele está vivo — viu com os próprios olhos ou ouviu de quem
     /// sabia (crença, não verdade) — payload: <c>quemSoubeId|quemVoltouId|como (viu, ouviu)|deQuemOuviuId (-1 se viu)|diasSumido</c>.</summary>
     LearnedAlive,
+
+    /// <summary>#151: o corpo não dá mais para o trabalho pesado e a pessoa larga o ofício — payload: <c>npcId|capacidade (0–100)</c>.</summary>
+    RetiredFromWork,
+
+    /// <summary>#151: um idoso que depende de cuidado foi morar com quem cuide dele — payload: <c>idosoId|acolhedorId|casaId|laco</c>.</summary>
+    ElderTakenIn,
 }

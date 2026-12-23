@@ -31,6 +31,9 @@ public class GoldenHashesTests
             new("default", 43, 3650, ScenarioRunner.RunAndHash(43, 3650).Item1),
             new("default", 42, 100, ScenarioRunner.RunAndHash(42, 100).Item1),
             new("default", 42, 17280, ScenarioRunner.RunAndHash(42, 17280).Item1), // 2 anos
+            // #151: com a regra dela desligada o mundo é o de antes: gravado com o hash que a main tinha no default
+            new(ScenarioRunner.HouseholdCareOff, 42, 3650, ScenarioRunner.RunAndHash(42, 3650, ScenarioRunner.HouseholdCareOff).Item1),
+            new(ScenarioRunner.HouseholdCareOff, 42, 17280, ScenarioRunner.RunAndHash(42, 17280, ScenarioRunner.HouseholdCareOff).Item1),
         };
         File.WriteAllText(GoldenPath, JsonSerializer.Serialize(entries, new JsonSerializerOptions { WriteIndented = true }));
     }
@@ -52,9 +55,7 @@ public class GoldenHashesTests
 
     private static void AssertHashMatches(GoldenEntry entry)
     {
-        Assert.Equal("default", entry.Scenario); // única cena implementada nesta fase
-
-        var (canonical, _) = ScenarioRunner.RunAndHash(entry.Seed, entry.Ticks);
+        var (canonical, _) = ScenarioRunner.RunAndHash(entry.Seed, entry.Ticks, entry.Scenario);
 
         Assert.Equal(entry.CanonicalHash, canonical);
     }

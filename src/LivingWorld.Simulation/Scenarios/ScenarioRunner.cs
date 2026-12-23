@@ -127,7 +127,11 @@ public static partial class ScenarioRunner
         vitalityMortalitySelectionEnabled: true,
         personalityHeritability: 0.7,
         bonds: SocialBondRules.Default).Value is { } familyDefaults
-        ? familyDefaults with { Pressure = PopulationPressureRules.Measured } // AD-148: freios preventivos ligados (backlog 08, item 38)
+        ? familyDefaults with
+        {
+            Pressure = PopulationPressureRules.Measured, // AD-148: freios preventivos ligados (backlog 08, item 38)
+            Care = HouseholdCareRules.PreIndustrial, // #151: gestação, resguardo e velhice na rotina da casa
+        }
         : throw new InvalidOperationException("family rules default inválida — bug no cenário, não no gerador");
 
     private static Dictionary<(RelationshipEventType, RelationshipAxis), double> BuildDefaultRelationshipDeltas()
@@ -429,9 +433,18 @@ public static partial class ScenarioRunner
         return (world, new WorldClock(DefaultSystems(extraordinary: extraordinary), maxIterationsPerTick));
     }
 
-    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks)
+    /// <summary>#151: a cena do golden sem gestação, resguardo e velhice na rotina: o mundo de antes, byte a byte.</summary>
+    public const string HouseholdCareOff = "household-care-off";
+
+    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string scenario = "default")
     {
-        var (world, clock) = Create(seed);
+        var family = scenario switch
+        {
+            "default" => null,
+            HouseholdCareOff => DefaultFamilyRules with { Care = null },
+            _ => throw new ArgumentException($"cena desconhecida: {scenario}"),
+        };
+        var (world, clock) = Create(seed, familyRules: family);
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }

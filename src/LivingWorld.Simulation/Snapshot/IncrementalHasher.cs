@@ -46,6 +46,7 @@ public static class IncrementalHasher
         nameof(WorldState.Weather),
         nameof(WorldState.Credit),
         nameof(WorldState.Honor),
+        nameof(WorldState.HouseholdCare),
         nameof(WorldState.Facts),
         nameof(WorldState.Reports),
         nameof(WorldState.Books),

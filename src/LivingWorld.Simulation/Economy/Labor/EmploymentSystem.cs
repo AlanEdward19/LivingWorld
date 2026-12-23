@@ -72,7 +72,7 @@ public sealed class EmploymentSystem : ISimulationSystem
         {
             if (npc.Employer is not null || !npc.IsAlive) continue;
             int age = npc.AgeYears(world.CurrentDate);
-            if (world.LifeStageRules.LifeStageOf(age) != LifeStage.Adult || !world.PopulationRules.IsTradeAge(age)) continue; // #532 (AD-375)
+            if (!LivingWorld.Simulation.Population.Family.HouseholdCare.CanBeHired(world, npc, world.LifeStageRules.LifeStageOf(age)) || !world.PopulationRules.IsTradeAge(age)) continue; // #532 (AD-375)
             seekers.Add(npc);
         }
         if (!world.FamilyRules.Names.ReputationHiringOrder || seekers.Count < 2 || (world.Honor is null && !world.CrimeOn)) return seekers;

@@ -25,6 +25,7 @@ public sealed class GrowthSystem : ISimulationSystem
         bool growth = BodyGrowth.Enabled(world);
         bool lactation = Lactation.Enabled(world);
         bool hormones = Endocrine.Enabled(world);
+        var care = LivingWorld.Simulation.Population.Family.HouseholdCare.Rules(world);
         if (!growth && !lactation && !hormones) return;
         long window = (Lactation.Rules(world).WeaningEndDays + world.Calendar.DaysPerMonth) * world.Calendar.HoursPerDay;
         var alive = world.AliveNpcIndex.Alive; // em ordem de id
@@ -32,6 +33,7 @@ public sealed class GrowthSystem : ISimulationSystem
         {
             var npc = alive[i];
             if (growth) BodyGrowth.MonthlyUpdate(world, npc, now);
+            if (care is not null) LivingWorld.Simulation.Population.Family.HouseholdCareSystem.OnMonthlyBody(world, ctx, care, npc, now); // #151
             if (hormones) Endocrine.MonthlyUpkeep(world, npc, now); // AD-139: puberdade e anemia da menstruação
             if (lactation && npc.Sex == Sex.Female && npc.Reproduction?.LastBirthTick is { } birth && now - birth < window)
                 Lactation.RefreshHungerCost(world, npc, now);
