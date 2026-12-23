@@ -71,7 +71,8 @@ public sealed class PresentationNameResolver(IServiceScopeFactory scopes)
         var repository = scope.ServiceProvider.GetService<IPeriodTemplateRepository>();
         var template = repository?.FindLatestVersion(periodId);
         if (template is null) return PresentationNames.None;
-        var validation = PeriodDefinitionValidator.Validate(template.PayloadJson);
+        var opened = scope.ServiceProvider.GetService<LivingWorld.Api.Packs.PackLibrary>()?.Open(template.PayloadJson); // #812: com os nomes dos pacotes do período
+        var validation = PeriodDefinitionValidator.Validate(opened?.IsSuccess == true ? opened.Value.Value! : template.PayloadJson);
         return validation.IsSuccess ? PresentationNames.From(PeriodCatalog.From(validation.Value!)) : PresentationNames.None;
     }
 }
