@@ -451,4 +451,32 @@ public class UnionLifeTests
         Assert.EndsWith(outcome, Assert.Single(sink.Events, e => e.Kind == WorldEventKind.AffairDiscovered).Payload);
         Assert.Equal((conducted, conducted, true), (wife.Spouse == husband.Id, husband.Health == 100, wife.Union!.Grievance > 0));
     }
+
+    /// <summary>#923: meses conduzido não empilham casamentos vencidos: há sempre um só marcado, à frente, e solto o corpo ele acontece dentro de um mês.</summary>
+    [Fact]
+    public void After_months_conducted_one_wedding_is_pending_and_it_happens_within_a_month_of_letting_go()
+    {
+        var world = World();
+        var bride = Person(world, Sex.Female, 20);
+        var groom = Person(world, Sex.Male, 23);
+        Home(world, bride);
+        Home(world, groom);
+        bride.StartCourtship(groom.Id);
+        groom.StartCourtship(bride.Id);
+        Assert.True(groom.Incarnate("alan").IsSuccess);
+        var ctx = Ctx(world);
+        ctx.ScheduleEvent(ctx.CurrentTick + 240, CourtshipSystem.SystemName, $"{bride.Id.Value}|{groom.Id.Value}");
+        var clock = new WorldClock([new CourtshipSystem()]);
+
+        clock.Run(world, 6 * Calendar.HoursPerMonth);
+
+        Assert.Null(bride.Spouse);
+        var pending = Assert.Single(world.Scheduler.Snapshot(), e => e.SystemName == CourtshipSystem.SystemName);
+        Assert.InRange(pending.TargetTick, world.CurrentDate.TotalHours, world.CurrentDate.TotalHours + Calendar.HoursPerMonth);
+        groom.ReleaseController();
+        Assert.Null(bride.Spouse); // soltar não casa ninguém na hora
+        clock.Run(world, Calendar.HoursPerMonth);
+        Assert.Equal((NpcId?)groom.Id, bride.Spouse);
+        Assert.DoesNotContain(world.Scheduler.Snapshot(), e => e.SystemName == CourtshipSystem.SystemName);
+    }
 }

@@ -402,4 +402,28 @@ public class PreventiveCheckTests
         Assert.Equal(0, Leaves(conducted: true));
         Assert.True(Leaves(conducted: false) >= 5);
     }
+
+    /// <summary>#923: solto depois de cinco anos, o corpo volta ao sorteio do mês sem dívida: ninguém parte por atraso no dia da volta, e a vida segue como a dos outros.</summary>
+    [Fact]
+    public void Letting_go_after_years_does_not_make_the_postponed_departure_fire_at_once()
+    {
+        const int conductedMonths = 60;
+        var left = new List<int>();
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            var (world, youth, _, _) = EmigrationScene(openSlots: 0, seed: seed);
+            Assert.True(youth.Incarnate("alan").IsSuccess);
+            for (int m = 0; m < 2 * conductedMonths && youth.IsAlive; m++)
+            {
+                if (m == conductedMonths) youth.ReleaseController();
+                world.CurrentDate = WorldDate.Epoch(Calendar).AddYears(40).AddHours(m * Calendar.HoursPerMonth);
+                new EmigrationSystem().Tick(world, Ctx(world));
+                if (!youth.IsAlive) left.Add(m);
+            }
+        }
+
+        Assert.NotEmpty(left);
+        Assert.All(left, m => Assert.True(m >= conductedMonths));
+        Assert.InRange(left.Count(m => m == conductedMonths), 0, 4); // a chance de um mês qualquer, não a dos cinco anos acumulados
+    }
 }
