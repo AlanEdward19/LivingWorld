@@ -24,6 +24,9 @@ public static class EventPeople
             or WorldEventKind.ProfitDrawn or WorldEventKind.VentureFounded or WorldEventKind.WorkplaceBankrupt // oficina|dono
             or WorldEventKind.LoanRepaid or WorldEventKind.LoanDefaulted // empréstimo|tomador
             or WorldEventKind.LeavingsLeft or WorldEventKind.LeavingsCollected => Second, // espólio|morto ou quem recolheu
+        WorldEventKind.PropertyTransferred => [2, 3], // #171: bem|id|de quem|para quem (-1 = a comuna, que não é ninguém)
+        WorldEventKind.HouseOccupied => [2], // prédio|família|dono
+        WorldEventKind.LandRentPaid or WorldEventKind.DebtJudged => Second, // parcela|dono; empréstimo|tomador
         WorldEventKind.SettlementFounded => [2], // cidade|mãe|fundador
         WorldEventKind.LoanGranted or WorldEventKind.StructureDamaged => [3], // tomador; autor do dano
         WorldEventKind.WorkMaterialArrived => [7], // quem trouxe a carga
@@ -88,6 +91,7 @@ public static class EventPeople
             or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
             or WorldEventKind.WorkMaterialShort => 1,
         WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed => 2,
+        WorldEventKind.PropertyTransferred => 6, // #171
         _ => -1,
     };
 

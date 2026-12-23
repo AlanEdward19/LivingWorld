@@ -539,6 +539,6 @@ public enum WorldEventKind
     /// <summary>#171: a fazenda pagou a renda do ano ao dono da parcela — payload: <c>parcelaId|donoId|fazendaId|moeda|grão|como</c>.</summary>
     LandRentPaid,
 
-    /// <summary>#171: a corte mandou pagar uma dívida em parcelas — payload: <c>empréstimoId|devedorId|credor|saldo|parcela|decisão</c>.</summary>
+    /// <summary>#171: a corte mandou pagar uma dívida em parcelas — payload: <c>emprestimoId|tomadorId|credor|saldo|parcela|decisão</c>.</summary>
     DebtJudged,
 }
