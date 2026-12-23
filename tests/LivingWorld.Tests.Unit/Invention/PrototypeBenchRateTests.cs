@@ -1,6 +1,4 @@
 using System.Text.Json;
-using LivingWorld.Domain.Invention;
-using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Unit.Observation;

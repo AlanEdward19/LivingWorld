@@ -127,7 +127,12 @@ public static class PrototypeBench
         var ledger = world.Invention!;
         var work = new PrototypeWork
         {
-            NpcId = npc.Id.Value, Payload = payload, City = npc.City.Value, Steps = steps, StartTick = ctx.CurrentTick, LastProgressTick = ctx.CurrentTick,
+            NpcId = npc.Id.Value,
+            Payload = payload,
+            City = npc.City.Value,
+            Steps = steps,
+            StartTick = ctx.CurrentTick,
+            LastProgressTick = ctx.CurrentTick,
         };
         var list = ledger.Prototypes ??= [];
         int i = Index(list, work.NpcId);

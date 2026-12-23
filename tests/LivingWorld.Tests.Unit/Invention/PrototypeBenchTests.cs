@@ -5,12 +5,10 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
-using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Invention;
 
