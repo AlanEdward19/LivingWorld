@@ -117,7 +117,7 @@ static var _noise: ImageTexture
 
 var material: ShaderMaterial
 var map_rect := Rect2(0, 0, 30, 30)
-var _look := "" ## o último céu mandado à placa: parado, custo zero por quadro
+var _look := {} ## o último céu mandado à placa: parado, custo zero por quadro
 
 
 func _init() -> void:
@@ -170,12 +170,11 @@ func set_season(tint: Array) -> void:
 
 ## O céu de agora (`day_cycle.sky_look`): só vai à placa o que mudou desde o último.
 func apply(look: Dictionary) -> void:
-	var key := str(look)
-	if key == _look:
-		return
-	_look = key
 	for name_of in look:
-		material.set_shader_parameter(name_of, look[name_of])
+		var value: Variant = look[name_of]
+		if _look.get(name_of) != value:
+			_look[name_of] = value
+			material.set_shader_parameter(name_of, value)
 
 
 func set_drift(offset: Vector2) -> void:
