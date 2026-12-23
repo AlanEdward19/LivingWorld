@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Objects;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
@@ -43,14 +45,52 @@ public class CareBeforeLeaving508Tests
         Assert.False(HomeLife.UrgentHomeServes(world, tomas, now + (SocialOuting.RulesOf(world)!.WorthMin is > 0 and var w ? w : 60) * 60_000L));
     }
 
+    /// <summary>56 dias do sandbox: o pior dia do Seu Tomás no largo (chegadas e saídas) e quantas idas de casa ao largo, de todos os moradores, voltaram para casa menos de <paramref name="soonMin"/> min depois de chegar
+    /// (o vaivém do vaso e do café: a saída que não valeu a pena).</summary>
+    private static (int WorstDay, int TurnedBack) Square(ulong seed, Action<JsonObject> edit, int soonMin = 15)
+    {
+        var run = Couple(body: false, 7, seed, edit);
+        var tomas = run.World.Npcs.Single(n => n.Name == "Seu Tomás");
+        var square = new CellCoord(12, 12);
+        var perDay = new Dictionary<long, int>();
+        var at = new Dictionary<NpcId, CellCoord>();
+        var arrived = new Dictionary<NpcId, long>();
+        int turnedBack = 0;
+        Live(run, 56, world =>
+        {
+            long now = world.CurrentDate.TotalMilliseconds;
+            foreach (var npc in world.Npcs)
+            {
+                if (!npc.IsAlive) continue;
+                var here = npc.CurrentLocation;
+                bool known = at.TryGetValue(npc.Id, out var before);
+                at[npc.Id] = here;
+                if (!known || before == here) continue;
+                if (npc == tomas && (here == square || before == square))
+                {
+                    long day = now / WorldMillis.PerHour / 24;
+                    perDay[day] = perDay.GetValueOrDefault(day) + 1;
+                }
+
+                var home = npc.Household is { } hid ? world.FindHousehold(hid)?.Location : null;
+                if (here == square && before == home) arrived[npc.Id] = now;
+                else if (before == square && arrived.Remove(npc.Id, out long since) && here == home && now - since < soonMin * 60_000L) turnedBack++;
+            }
+        });
+        return (perDay.Count == 0 ? 0 : perDay.Values.Max(), turnedBack);
+    }
+
     [Fact]
     [Trait("Speed", "Slow")]
     public void Without_the_data_the_square_morning_goes_back_and_forth_for_the_toilet_and_breakfast()
     {
         // #505 (AD-365): as duas pontas sem a comida por tipo, a agenda em que o vaivém foi achado (com ela o controle da 99 ficou em 2 contra 2: a manhã do Seu Tomás mudou)
-        int with = SquareOutingTurnedBack493Tests.WorstDay(99, 56, r => SandboxFixtures.WithoutFoodKinds505(r));
-        int without = SquareOutingTurnedBack493Tests.WorstDay(99, 56, r => { WithoutWorth(r); SandboxFixtures.WithoutFoodKinds505(r); });
-        Assert.True(with <= 4, $"com o dado, pior dia: {with} idas e voltas ao largo");
-        Assert.True(without > with, $"sem o dado o vaivém do vaso e do café volta: {without} contra {with}"); // controle: é o worthMin que segura a saída
+        // #607: a medida é o próprio vaivém (chegou ao largo e voltou para casa em menos de 15 min), de todos os moradores. Antes era o pior dia de um só, um dia em 56 (6 contra 2): quem viaja com uma necessidade já
+        // urgente passou a chegar na hora e aquele dia sumiu (2 contra 2), com a regra intacta. Em 8 sementes (99 e 1 a 7): 1 volta com o dado contra 30 sem ele; na 99, 0 contra 5
+        var with = Square(99, r => SandboxFixtures.WithoutFoodKinds505(r));
+        var without = Square(99, r => { WithoutWorth(r); SandboxFixtures.WithoutFoodKinds505(r); });
+        Assert.True(with.WorstDay <= 4, $"com o dado, pior dia: {with.WorstDay} idas e voltas ao largo");
+        Assert.True(with.TurnedBack <= 1, $"com o dado, {with.TurnedBack} idas ao largo voltaram em menos de 15 min");
+        Assert.True(without.TurnedBack >= with.TurnedBack + 3, $"sem o dado o vaivém do vaso e do café volta: {without.TurnedBack} contra {with.TurnedBack}"); // controle: é o worthMin que segura a saída
     }
 }
