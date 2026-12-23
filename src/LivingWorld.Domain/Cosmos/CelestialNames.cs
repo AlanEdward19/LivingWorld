@@ -28,8 +28,7 @@ public static class CelestialNames
     public static string Body(CosmosWorld cosmos, PlanetarySystem system, CelestialBody body)
     {
         if (body.Name is { } declared) return declared;
-        if (body.Kind == BodyKind.Comet) return $"Cometa {Proper(cosmos, body.Id)}";
-        if (system.Id == cosmos.Home.Id) return Proper(cosmos, body.Id);
+        if (system.Id == cosmos.Home.Id || body.Kind == BodyKind.Comet) return Own(cosmos, system, body);
         int place = 1; // a posição entre os irmãos do mesmo pai
         foreach (var other in system.Bodies)
         {
@@ -38,6 +37,19 @@ public static class CelestialNames
         }
         return body.ParentId is { } parent && system.Find(parent) is { } planet ? $"{Body(cosmos, system, planet)} {(char)('a' + place - 1)}"
             : $"{System(cosmos, system.Star.Address)} {Roman(place)}";
+    }
+
+    /// <summary>Nome próprio, sem repetir o da estrela nem o de outro corpo do sistema: quem vem depois na lista sorteia de novo.</summary>
+    private static string Own(CosmosWorld cosmos, PlanetarySystem system, CelestialBody body)
+    {
+        var used = system.Bodies.Where(b => b.Name is not null).Select(b => b.Name!).Append(System(cosmos, system.Star.Address)).ToHashSet();
+        foreach (var other in system.Bodies.Where(b => b.Name is null && (b.Kind == BodyKind.Comet || system.Id == cosmos.Home.Id)))
+        {
+            string prefix = other.Kind == BodyKind.Comet ? "Cometa " : "", id = other.Id, name;
+            while (!used.Add(name = prefix + Proper(cosmos, id))) id += "'";
+            if (other.Id == body.Id) return name;
+        }
+        throw new ArgumentException($"{body.Id} não é do sistema {system.Id}");
     }
 
     /// <summary>A estrela que se destaca no céu de casa, a de casa e as declaradas aparecem com nome na lista; as outras têm nome ao abrir o sistema.</summary>

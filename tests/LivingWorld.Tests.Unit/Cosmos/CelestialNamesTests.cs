@@ -44,6 +44,20 @@ public sealed class CelestialNamesTests
         Assert.StartsWith("Coração de ", CelestialNames.System(cosmos, cosmos.FindSystem(CosmosWorld.CoreId)!.Star.Address));
     }
 
+    /// <summary>As sílabas dão poucos milhares de nomes: sem o cuidado, uns mundos em cem teriam dois astros de casa com o mesmo.</summary>
+    [Fact]
+    public void No_two_bodies_of_a_home_share_a_name()
+    {
+        var rules = MenuWorlds.Load("vila-pequena", 7).World.CosmosRules!;
+        var repeated = Enumerable.Range(1, 600).Where(seed =>
+        {
+            var cosmos = Of(rules, (ulong)seed);
+            var names = cosmos.Home.Bodies.Select(b => CelestialNames.Body(cosmos, cosmos.Home, b)).Append("Sol").ToList();
+            return names.Distinct().Count() != names.Count;
+        });
+        Assert.Empty(repeated);
+    }
+
     [Fact]
     public void In_other_systems_the_planet_takes_the_name_of_the_star_and_the_moon_the_name_of_the_planet()
     {

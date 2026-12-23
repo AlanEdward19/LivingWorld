@@ -17,6 +17,8 @@
   },
   "home": {
     "bodyId": "string",
+    "lat": "number",
+    "lon": "number",
     "pos": [
       "number"
     ],

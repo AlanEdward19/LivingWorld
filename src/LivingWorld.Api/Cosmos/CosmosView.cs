@@ -1,5 +1,6 @@
 using System.Globalization;
 using LivingWorld.Domain.Cosmos;
+using LivingWorld.Simulation.Climate;
 
 namespace LivingWorld.Api.Cosmos;
 
@@ -7,7 +8,8 @@ namespace LivingWorld.Api.Cosmos;
 /// massa, raio e luminosidade de estrela em unidades do Sol.</summary>
 public static class CosmosView
 {
-    public sealed record HomeRef(string SystemId, string BodyId, double[] Pos);
+    /// <param name="Lat">Latitude e longitude (graus) em que o mapa do mundo está no planeta dele (#311).</param>
+    public sealed record HomeRef(string SystemId, string BodyId, double[] Pos, double Lat, double Lon);
 
     public sealed record GalaxyShape(
         string Kind, double RadiusLy, double DiskScaleLy, double DiskHeightLy, double BulgeRadiusLy, int Arms, double ArmPitchDeg, double ArmContrast,
@@ -46,13 +48,13 @@ public static class CosmosView
         string Id, string? Name, StarView Star, double AgeGyr, BlackHoleView? BlackHole, ZoneView HabitableZone, IReadOnlyList<BodyView> Bodies,
         IReadOnlyList<AsteroidBelt> Belts);
 
-    public static UniverseView Universe(CosmosWorld cosmos, long timeMs)
+    public static UniverseView Universe(CosmosWorld cosmos, long timeMs, WorldPlace place)
     {
         var g = cosmos.Rules.Galaxy;
         return new UniverseView(cosmos.UniverseId, CelestialNames.Universe(cosmos), cosmos.Seed.ToString(CultureInfo.InvariantCulture), timeMs,
             new GalaxyShape(g.Kind, g.RadiusLy, g.DiskScaleLy, g.DiskHeightLy, g.BulgeRadiusLy, g.Arms, g.ArmPitchDeg, g.ArmContrast, g.ReferenceRadiusLy,
                 g.SectorLy, g.MaxQueryRadius, Domain.Cosmos.Galaxy.EstimatedStars(g), g.CentralBlackHoleSolarMasses > 0 ? CosmosWorld.CoreId : null, CelestialNames.Galaxy(cosmos)),
-            new HomeRef(cosmos.Home.Id, cosmos.WorldBodyId, Pos(cosmos.Home.Star.PosLy)));
+            new HomeRef(cosmos.Home.Id, cosmos.WorldBodyId, Pos(cosmos.Home.Star.PosLy), Math.Round(place.LatitudeDeg, 4), Math.Round(place.LongitudeDeg, 4)));
     }
 
     /// <summary>As estrelas do setor e dos vizinhos até <paramref name="radius"/>, do mais perto para o mais longe; ao passar do teto do dado

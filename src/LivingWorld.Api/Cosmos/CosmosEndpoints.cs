@@ -10,7 +10,7 @@ public static class CosmosEndpoints
     public static void MapCosmosEndpoints(this WebApplication app, WorldHost host)
     {
         app.MapGet("/cosmos/universe", () =>
-            host.Current is { Cosmos: { } cosmos } world ? Results.Ok(CosmosView.Universe(cosmos, world.CurrentDate.TotalMilliseconds)) : Off());
+            host.Current is { Cosmos: { } cosmos } world ? Results.Ok(CosmosView.Universe(cosmos, world.CurrentDate.TotalMilliseconds, world.Place)) : Off());
 
         app.MapGet("/cosmos/systems", (int? sx, int? sy, int? sz, int? r, double? minLuminosity) =>
         {
