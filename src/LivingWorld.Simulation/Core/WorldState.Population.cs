@@ -49,6 +49,9 @@ public sealed partial class WorldState
     internal IReadOnlyList<NpcId> RelationshipTargetsOf(NpcId from) =>
         _relationshipsByFrom.TryGetValue(from, out var owned) ? owned.Targets : [];
 
+    /// <summary>Quantas pessoas têm lugar no índice de relações (para testes): só quem está no mundo.</summary>
+    internal int RelationshipOwnerCount => _relationshipsByFrom.Count;
+
     /// <summary>As relações de <paramref name="from"/> na mesma ordem de <see cref="RelationshipTargetsOf"/>, sem busca por
     /// chave: quem só precisa varrer os eixos do dono (<c>"tem vínculo forte?"</c>) não paga um hash por relação.</summary>
     internal List<Relationship>? RelationshipsFrom(NpcId from) =>
@@ -225,18 +228,14 @@ public sealed partial class WorldState
         int removed = 0;
         if (_relationshipsByFrom.TryGetValue(id, out var mine))
             foreach (var to in mine.Targets.ToArray())
-            {
-                var key = new RelationshipKey(id, to);
-                if (RemoveRelationship(key)) removed++;
-            }
+                if (RemoveRelationship(new RelationshipKey(id, to))) removed++;
+        _relationshipsByFrom.Remove(id); // #525: quem saiu do mundo não deixa dono vazio: o índice cresce com quem está, não com quem já viveu
 
-        // Quem tinha relação com ele: a ordem não importa (cada remoção só mexe no próprio par), mas vai ordenada por Id.
-        var owners = _relationshipsByFrom.Keys.ToArray();
-        Array.Sort(owners, (a, b) => a.Value.CompareTo(b.Value));
-        foreach (var from in owners)
+        // Quem tinha relação com ele, em qualquer ordem: cada remoção só mexe no próprio par, e nenhuma tira dono do índice.
+        foreach (var (from, owned) in _relationshipsByFrom)
         {
-            var key = new RelationshipKey(from, id);
-            if (RemoveRelationship(key)) removed++;
+            int at = FirstTarget(owned.Targets, id);
+            if (at < owned.Targets.Count && owned.Targets[at] == id && RemoveRelationship(new RelationshipKey(from, id))) removed++;
         }
         return removed;
     }

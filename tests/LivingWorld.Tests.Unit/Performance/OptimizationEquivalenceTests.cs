@@ -193,6 +193,7 @@ public class OptimizationEquivalenceTests
             Assert.NotNull(world.FindNpc(key.To));
         });
         AssertRelationshipIndexMatchesDictionary(world);
+        Assert.InRange(world.RelationshipOwnerCount, 1, world.Npcs.Count); // #525: quem foi arquivado não deixa dono vazio no índice
     }
 
     [Fact]
@@ -205,7 +206,9 @@ public class OptimizationEquivalenceTests
         int others = world.Relationships.Count - expected;
         Assert.True(expected > 2);
 
+        int owners = world.RelationshipOwnerCount;
         Assert.Equal(expected, world.RemoveRelationshipsOf(gone));
+        Assert.Equal(owners - 1, world.RelationshipOwnerCount);
 
         Assert.Equal(others, world.Relationships.Count);
         Assert.DoesNotContain(world.Relationships.Keys, k => k.From == gone || k.To == gone);

@@ -143,4 +143,23 @@ public class NpcWakeQueueTests
 
         Assert.NotEqual(WorldSnapshot.CanonicalHash(early), WorldSnapshot.CanonicalHash(late));
     }
+
+    /// <summary>#525: a memória da fila acompanha quem tem despertar, não todo id já nascido: mil gerações de cem pessoas não deixam página para trás.</summary>
+    [Fact]
+    public void Pages_of_the_departed_are_given_back()
+    {
+        var queue = new NpcWakeQueue();
+        var due = new List<long>();
+        for (long hour = 1, id = 0, sequence = 0; hour <= 1_000; hour++)
+        {
+            for (int k = 0; k < 100; k++) queue.Schedule(id++, hour * WorldMillis.PerHour, sequence++);
+            Assert.InRange(queue.PageCount, 1, 2);
+            queue.TakeDue(hour * WorldMillis.PerHour, due);
+            Assert.Equal(100, due.Count);
+            Assert.Equal(0, queue.PageCount);
+        }
+
+        queue.Schedule(3, 2_000L * WorldMillis.PerHour, 200_000); // a página reaproveitada volta limpa
+        Assert.Equal([new PendingNpcWake(3, 2_000L * WorldMillis.PerHour, 200_000)], queue.Snapshot());
+    }
 }

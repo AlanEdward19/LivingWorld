@@ -266,7 +266,7 @@ internal static class PositionalTreeCodec
                         return;
                     }
                 default:
-                    throw new InvalidDataException($"tag binária desconhecida: {tag}");
+                    throw UnknownFormat("tag", tag);
             }
         }
 
@@ -597,9 +597,13 @@ internal static class PositionalTreeCodec
             case TagColumns:
                 return new JsonArray(ReadColumns(data, ref pos, strings, (int)ReadVar(data, ref pos)));
             default:
-                throw new InvalidDataException($"tag binária desconhecida: {tag}");
+                throw UnknownFormat("tag", tag);
         }
     }
+
+    /// <summary>#522: o save tem uma forma que este programa não conhece. O caso comum é save novo em programa antigo: a mensagem diz o que fazer.</summary>
+    private static InvalidDataException UnknownFormat(string what, int code) => new(
+        $"este mundo foi salvo por uma versão mais nova do Living World (ou o arquivo está corrompido): atualize o programa para abri-lo ({what} binária desconhecida: {code})");
 
     private static long ReadZigzag(ReadOnlySpan<byte> data, ref int pos)
     {
@@ -637,7 +641,7 @@ internal static class PositionalTreeCodec
                     for (int r = 0; r < rows; r++) ((JsonObject)objects[r]!).Add(keys[c], inner[r]);
                     break;
                 default:
-                    throw new InvalidDataException($"coluna binária desconhecida: {kind}");
+                    throw UnknownFormat("coluna", kind);
             }
         }
 
