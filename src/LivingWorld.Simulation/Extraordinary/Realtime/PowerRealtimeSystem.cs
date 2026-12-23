@@ -24,7 +24,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
             PowerEmissions.Expose(world, ctx, origins);
             PowerEmissions.RefreshAll(world, ctx, origins);
         }
-        foreach (var (state, npc) in world.LivingCarriers().ToList())
+        foreach (var (state, npc) in world.LivingCarriers())
         {
             if (!npc.IsAlive || !Uses(world, state)) continue;
             if (state.Runtime is { EnergyMilli: not null } or { ChargeFromMs: not null })
@@ -45,8 +45,8 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
     private static bool Uses(WorldState world, LivingWorld.Domain.Extraordinary.ExtraordinaryCarrierState state)
     {
         if (state.Runtime is not null) return true;
-        foreach (string id in state.PowerIds)
-            if (PowerEffects.Find(world, id) is { Forms.Count: > 0 }) return true;
+        for (int i = 0; i < state.PowerIds.Count; i++)
+            if (PowerEffects.Find(world, state.PowerIds[i]) is { Forms.Count: > 0 }) return true;
         return false;
     }
 

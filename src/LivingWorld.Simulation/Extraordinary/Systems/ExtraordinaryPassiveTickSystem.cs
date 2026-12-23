@@ -20,8 +20,11 @@ public sealed class ExtraordinaryPassiveTickSystem : ISimulationSystem
     public void Tick(WorldState world, TickContext ctx)
     {
         if (!world.Extraordinary.Enabled) return;
+        bool any = false;
+        foreach (var descriptor in world.Extraordinary.Descriptors) any |= descriptor.Mode == "Passive";
+        if (!any) return; // nenhum poder deste mundo age sozinho: a hora não lista os poderes de cada portador
 
-        foreach (var (carrierState, npc) in world.LivingCarriers().ToList()) // AD-156: só vivos, ordem de id
+        foreach (var (carrierState, npc) in world.LivingCarriers()) // AD-156: só vivos, ordem de id
         {
             if (!carrierState.IsManifested) continue;
             if (!npc.IsAlive) continue;

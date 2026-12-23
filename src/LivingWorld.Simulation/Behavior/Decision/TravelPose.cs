@@ -38,7 +38,7 @@ public static class TravelPose
         long startMs = npc.ActionStartedAtMs;
         if (to == npc.CurrentLocation || atMs <= startMs || endMs <= startMs) return npc.CurrentLocation;
         if (atMs >= endMs) return to;
-        var path = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.FlightLine(world, npc, npc.CurrentLocation, to) ?? PathOf(world, npc.CurrentLocation, to); // ADR-0073: quem voa vai em linha reta
+        var path = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripCells(world, npc, npc.CurrentLocation, to); // ADR-0073: quem voa vai por cima
         if (path.Count == 0) return npc.CurrentLocation;
         long index = (path.Count - 1) * (atMs - startMs) / (endMs - startMs);
         return path[(int)Math.Clamp(index, 0, path.Count - 1)];
@@ -127,7 +127,7 @@ public static class TravelPose
         if (to == npc.CurrentLocation || endMs <= startMs) return (npc.CurrentLocation, long.MaxValue);
         if (atMs <= startMs) return (npc.CurrentLocation, startMs + 1);
         if (atMs >= endMs) return (to, long.MaxValue);
-        var path = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.FlightLine(world, npc, npc.CurrentLocation, to) ?? PathOf(world, npc.CurrentLocation, to); // ADR-0073: quem voa vai em linha reta
+        var path = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripCells(world, npc, npc.CurrentLocation, to); // ADR-0073: quem voa vai por cima
         if (path.Count < 2) return (path.Count == 0 ? npc.CurrentLocation : path[0], endMs);
         long span = endMs - startMs, segments = path.Count - 1;
         long index = Math.Clamp(segments * (atMs - startMs) / span, 0, segments);

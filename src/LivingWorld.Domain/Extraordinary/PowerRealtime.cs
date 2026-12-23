@@ -66,6 +66,11 @@ public sealed record PowerAir(string PowerId, string Kind, long StartMs, long En
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double EnergyPerSecond { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? AnchorBuilding { get; init; }
 
+    /// <summary>O ponto da borda do prédio em que o fio prende: milésimos de célula e centímetros de altura.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long AnchorX { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long AnchorY { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int AnchorCm { get; init; }
+
     /// <summary>O próximo instante marcado (pouso ou fim da energia); 0 = nenhum.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long DueMs { get; init; }
 }

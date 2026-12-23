@@ -25,21 +25,12 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
 
     public void Tick(WorldState world, TickContext ctx)
     {
-        foreach (var construct in world.ExtraordinaryConstructs
-                     .Where(item => item.ExpiresAtTick <= ctx.CurrentTick)
-                     .OrderBy(item => item.Id).ToList())
-        {
-            world.RemoveExtraordinaryConstruct(construct.Id);
-            ctx.LogEvent(
-                WorldEventKind.ExtraordinaryConstructRemoved,
-                $"{construct.CreatorId.Value}|{construct.SourceInvocationId}|{construct.Id}|expired", sourceSystem: SystemName);
-        }
-
+        if (world.ExtraordinaryConstructs.Count > 0) ExpireConstructs(world, ctx);
         ControlMechanic.ApplyPossessionResistance(world, ctx);
 
-        foreach (var (carrier, npc) in world.LivingCarriers().ToList()) // AD-156: só vivos, ordem de id
+        foreach (var (carrier, npc) in world.LivingCarriers()) // AD-156: só vivos, ordem de id
         {
-            if (!npc.IsAlive) continue;
+            if (!npc.IsAlive || Settled(world, npc, carrier)) continue;
             var resolved = Resolve(world, npc, carrier.PowerIds);
             if (carrier.IsManifested && !resolved.IsManifested)
             {
@@ -59,6 +50,50 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
             }
             world.UpsertExtraordinaryCarrier(resolved);
         }
+    }
+
+    private static void ExpireConstructs(WorldState world, TickContext ctx)
+    {
+        foreach (var construct in world.ExtraordinaryConstructs
+                     .Where(item => item.ExpiresAtTick <= ctx.CurrentTick)
+                     .OrderBy(item => item.Id).ToList())
+        {
+            world.RemoveExtraordinaryConstruct(construct.Id);
+            ctx.LogEvent(
+                WorldEventKind.ExtraordinaryConstructRemoved,
+                $"{construct.CreatorId.Value}|{construct.SourceInvocationId}|{construct.Id}|expired", sourceSystem: SystemName);
+        }
+    }
+
+    /// <summary>Nada mudou para o portador nesta hora (mesmos poderes agindo, mesma aparência, mesmo ritmo)? É a conta de <see cref="Resolve"/>
+    /// sem alocar: o portador parado, que é quase todos em quase toda hora, não é regravado.</summary>
+    private static bool Settled(WorldState world, Npc npc, ExtraordinaryCarrierState carrier)
+    {
+        if (carrier.DimensionalPortals is not null) return false;
+        PowerDescriptor? looks = null, need = null;
+        double senescence = 1;
+        bool any = false;
+        var all = world.Extraordinary.Descriptors;
+        for (int i = 0; i < all.Count; i++)
+        {
+            var descriptor = all[i];
+            if (!Holds(carrier.PowerIds, descriptor.Id) || !ExtraordinaryManifestationCondition.IsMet(descriptor.ManifestationCondition, world, npc)) continue;
+            senescence = any ? Math.Min(senescence, descriptor.SenescenceRateMultiplier) : descriptor.SenescenceRateMultiplier;
+            any = true;
+            if (descriptor.Appearance is not null && (looks is null || string.CompareOrdinal(descriptor.Id, looks.Id) < 0)) looks = descriptor;
+            if (descriptor.NeedSubstitution is not null && (need is null || string.CompareOrdinal(descriptor.Id, need.Id) < 0)) need = descriptor;
+        }
+        double form = PowerEffects.ActiveForm(world, carrier)?.Scale ?? 1;
+        return carrier.IsManifested == any && carrier.SenescenceRateMultiplier == senescence && Equals(carrier.NeedSubstitution, need?.NeedSubstitution)
+            && carrier.Appearance is { } shown && shown.ScaleMultiplier == (looks?.Appearance!.ScaleMultiplier ?? 1) * form
+            && shown.SkinTint == (looks?.Appearance!.SkinTint ?? "") && shown.MovementTrail == (looks?.Appearance!.MovementTrail ?? "");
+    }
+
+    private static bool Holds(IReadOnlyList<string> ids, string id)
+    {
+        for (int i = 0; i < ids.Count; i++)
+            if (string.Equals(ids[i], id, StringComparison.Ordinal)) return true;
+        return false;
     }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)

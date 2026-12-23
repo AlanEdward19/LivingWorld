@@ -5,11 +5,15 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Realtime;
 
-/// <summary>Um poder do corpo: o que declara, em quanto tempo volta a sair e por que não sai agora (<c>Refusal</c>, omitido se sai).</summary>
+/// <summary>Um poder do corpo: o que declara, em quanto tempo volta a sair e por que não sai agora (<c>Refusal</c>, omitido se sai).
+/// <c>Aim</c>, <c>RangeM</c> e <c>NeedsTarget</c> são a mira (<see cref="PowerAim"/>).</summary>
 public sealed record PowerView(
     string Id, string Mode, IReadOnlyList<string> Effects, IReadOnlyList<string> Costs, bool FromForm, long ReadyInMs, bool Usable,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EffectId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Refusal);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Refusal,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Aim,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? RangeM,
+    bool NeedsTarget);
 
 /// <summary>Uma forma: se já a sabe, como se aprende, se está ativa, em quanto tempo volta a valer e por que não vale agora.</summary>
 public sealed record PowerFormView(
@@ -42,8 +46,9 @@ public sealed record PowersView(
             PowerEffects.Powers(world, carrier).Select(power =>
             {
                 string? refusal = PowerCommands.UseRefusal(world, ctx, npc, power.Id);
+                var aim = PowerAim.Of(power);
                 return new PowerView(power.Id, power.Mode, power.Effects, power.Costs, !carrier.PowerIds.Contains(power.Id, StringComparer.Ordinal),
-                    PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(power.Id)), refusal is null, power.Cast?.EffectId, refusal);
+                    PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(power.Id)), refusal is null, power.Cast?.EffectId, refusal, aim.Kind, aim.RangeM, aim.Required);
             }).ToList(),
             PowerForms.All(world, carrier).Select(found =>
             {

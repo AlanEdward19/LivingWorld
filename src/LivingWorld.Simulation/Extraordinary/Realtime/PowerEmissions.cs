@@ -71,7 +71,7 @@ internal static class PowerEmissions
     {
         if (rules.Emitters.Count == 0) return;
         List<(PowerEmitter, List<CellCoord>)>? sources = null;
-        foreach (var (_, npc) in world.LivingCarriers().ToList()) Refresh(world, ctx, npc, sources ??= Sources(world, rules, _ => true));
+        foreach (var (_, npc) in world.LivingCarriers()) Refresh(world, ctx, npc, sources ??= Sources(world, rules, _ => true));
     }
 
     /// <summary>Grava se o portador está enfraquecido agora; a forma e o voo que não se sustentam caem.</summary>

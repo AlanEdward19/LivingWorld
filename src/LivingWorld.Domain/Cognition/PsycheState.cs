@@ -64,7 +64,7 @@ public enum LifeEventKind : byte
     Social = 38,
 
     /// <summary>ADR-0073: viu alguém mostrar um poder (o impacto vem da reação da cultura de quem viu; <c>Other</c> é o portador).</summary>
-    SawPower = 39,
+    SawPower = 40,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),

@@ -1,8 +1,6 @@
-using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Players;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
@@ -162,25 +160,6 @@ public class PowerMobilityTests
         for (int i = 0; i < 22; i++) { Assert.True(a.Service.Walk(a.World, "alan", i % 2 == 0 ? 1000 : -1000, 0, run: true).IsSuccess); a.Fast(50); }
         Assert.Equal(0, a.Energy, 1);
         Assert.True(PlayerWalk.SpeedMps(a.World, a.Hero, from, new CellCoord(from.X + 1, from.Y), running: true) < run / 2);
-    }
-
-    [Fact]
-    public void An_npc_that_flies_travels_in_a_straight_line_faster_and_in_the_air()
-    {
-        var flyer = Of(3, Wings, "asas", player: false);
-        var (_, before, after, _) = Crossing(flyer);
-        long walk = LivingWorld.Simulation.Emergence.Mobility.TravelMs(flyer.World, flyer.Hero, before, after,
-            LivingWorld.Simulation.Behavior.Needs.BodyMechanic.MovementCostMultiplier(flyer.World, flyer.Hero));
-        Assert.InRange(PowerMobility.TripMs(flyer.World, flyer.Hero, before, after), 1000, Math.Max(1000, walk / 3));
-        var line = PowerMobility.FlightLine(flyer.World, flyer.Hero, before, after)!;
-        Assert.Equal(after.X - before.X + 1, line.Count);
-
-        Place(flyer.World, flyer.Hero, before);
-        flyer.Fast(50);
-        flyer.Hero.SetCurrentActionAtMs(ActionType.Travel, flyer.World.CurrentDate.TotalMilliseconds);
-        flyer.Hero.SetTravelLeg(after, flyer.World.CurrentDate.TotalMilliseconds + 10_000);
-        long mid = flyer.World.CurrentDate.TotalMilliseconds + 5000;
-        Assert.Equal(line[(line.Count - 1) / 2], TravelPose.CellAt(flyer.World, flyer.Hero, mid));
     }
 
     [Theory]

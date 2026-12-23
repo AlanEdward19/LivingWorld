@@ -196,7 +196,8 @@ public static partial class PlayerWalk
         if (nx == x && ny == y) return false;
         var from = new CellCoord((int)Math.Floor(x / (double)FinePose.PerCell), (int)Math.Floor(y / (double)FinePose.PerCell));
         var to = new CellCoord((int)Math.Floor(nx / (double)FinePose.PerCell), (int)Math.Floor(ny / (double)FinePose.PerCell));
-        if (to != from && !(Airborne(world, npc, to) ?? PlayerGround.Step(world, npc, from, to).IsSuccess)) return false;
+        var drifts = Airborne(world, npc, x, y, nx, ny);
+        if (drifts == false || drifts is null && to != from && !PlayerGround.Step(world, npc, from, to).IsSuccess) return false;
         x = nx;
         y = ny;
         return true;
@@ -208,9 +209,10 @@ public static partial class PlayerWalk
         if (nx == x && ny == y) return false;
         var from = new CellCoord((int)Math.Floor(x / (double)FinePose.PerCell), (int)Math.Floor(y / (double)FinePose.PerCell));
         var to = new CellCoord((int)Math.Floor(nx / (double)FinePose.PerCell), (int)Math.Floor(ny / (double)FinePose.PerCell));
-        if (to != from && Airborne(world, npc, to) is { } clears) // ADR-0073: no ar, nem porta nem gente: só o que é mais alto que o corpo barra
+        var drifts = Airborne(world, npc, x, y, nx, ny);
+        if (drifts == false) return false;
+        if (to != from && drifts == true) // ADR-0073: no ar, nem porta nem gente: só o que é mais alto que o corpo barra
         {
-            if (!clears) return false;
             PlayerCommands.TakeTheWheel(world, npc);
             npc.MoveTo(to, ctx.CurrentTick);
         }
@@ -228,10 +230,9 @@ public static partial class PlayerWalk
         return true;
     }
 
-    /// <summary>ADR-0073: quem voa passa por cima da célula? Nulo para quem está no chão (vale a regra do chão).</summary>
-    private static bool? Airborne(WorldState world, Npc npc, CellCoord to) =>
-        PowerMobility.AirOf(world, npc) is null ? null
-            : PowerMobility.Clears(world, to, PowerMobility.HeightM(world, npc));
+    /// <summary>ADR-0073: o corpo no ar cabe neste trecho? Nulo para quem está no chão (vale a regra do chão).</summary>
+    private static bool? Airborne(WorldState world, Npc npc, long x, long y, long nx, long ny) =>
+        PowerMobility.Drifts(world, npc, (x / (double)FinePose.PerCell, y / (double)FinePose.PerCell), (nx / (double)FinePose.PerCell, ny / (double)FinePose.PerCell));
 
     private static (int X, int Y) Normalized(int dx, int dy)
     {

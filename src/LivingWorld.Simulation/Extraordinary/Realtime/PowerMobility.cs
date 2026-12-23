@@ -17,7 +17,8 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 public readonly record struct PowerLaunch(PowerAir Air, CellCoord? Landing);
 
 /// <summary>ADR-0073: o corpo fora do chão, igual para jogador e NPC. A altura e o ponto no ar são conta sobre o instante (nada por
-/// tick); o pouso é um evento em ms. Prédio mais alto que o corpo barra: quem voa não entra na célula, quem salta pousa antes dela.
+/// tick); o pouso é um evento em ms. O corpo tem folga: nada mais alto que ele
+/// chega perto (parede, beiral, telhado): quem voa para antes, quem salta pousa antes.
 /// Pousar é sempre em chão aberto.</summary>
 public static partial class PowerMobility
 {
@@ -30,13 +31,12 @@ public static partial class PowerMobility
     public static double HeightM(WorldState world, Npc npc)
     {
         if (!world.Extraordinary.Enabled || !npc.IsAlive || world.CarrierOf(npc.Id) is not { } carrier) return 0;
-        return carrier.Runtime?.Air is { } air ? HeightM(air, world.CurrentDate.TotalMilliseconds) : CruiseM(world, npc, carrier);
+        return carrier.Runtime?.Air is { } air ? HeightM(air, world.CurrentDate.TotalMilliseconds) : CruiseM(world, npc);
     }
 
     internal static double HeightM(PowerAir air, long now)
     {
-        double t = Fraction(air, now);
-        return (air.FromCm + (air.ToCm - air.FromCm) * t + 4 * air.ApexCm * t * (1 - t)) / 100.0;
+        return ArcM(air.FromCm, air.ToCm, air.ApexCm, Fraction(air, now)) / 100.0;
     }
 
     private static double Fraction(PowerAir air, long now) =>
@@ -100,7 +100,7 @@ public static partial class PowerMobility
         if (Anchor(world, npc, tether, target!.Value) is not { } anchor)
             return Result<PowerLaunch>.Fail(string.Create(CultureInfo.InvariantCulture,
                 $"movement: nenhum prédio de ao menos {tether.MinHeightM} m ao alcance do fio"));
-        return Arc(world, npc, powerId, PowerAir.Tether, target.Value, HeightM(anchor) / 2, meters => meters / tether.Mps, anchor);
+        return Arc(world, npc, powerId, PowerAir.Tether, target.Value, anchor.HeightM / 2, meters => meters / tether.Mps, anchor);
     }
 
     private const double StandardGravity = 9.81;
@@ -116,66 +116,37 @@ public static partial class PowerMobility
         return meters <= rangeM ? null : string.Create(CultureInfo.InvariantCulture, $"x, y: longe demais (a {meters:0.0} m; alcança {rangeM:0.0} m)");
     }
 
-    /// <summary>O prédio em que o fio prende: alcança o corpo e o alvo e tem a altura; o mais alto, e o de menor id no empate.</summary>
-    private static Building? Anchor(WorldState world, Npc npc, PowerTether tether, CellCoord target)
-    {
-        var (x, y) = PlayerCombat.Where(world, npc);
-        double range = tether.RangeM / world.Players.CellM;
-        long hour = world.CurrentDate.TotalHours;
-        Building? best = null;
-        double bestHeight = 0;
-        foreach (var building in world.Buildings)
-        {
-            if (building.Position is not { } at || building.CompletedAtTick > hour) continue;
-            var door = PlayerGround.DoorOf(building)!.Value.Door;
-            if (Squared(door, x, y) > range * range || Squared(door, target.X + 0.5, target.Y + 0.5) > range * range) continue;
-            double height = HeightM(building);
-            if (height < tether.MinHeightM || height < bestHeight || height == bestHeight && best is not null && best.Id.Value < building.Id.Value) continue;
-            best = building;
-            bestHeight = height;
-        }
-        return best;
-
-        static double Squared(CellCoord cell, double px, double py) => (cell.X + 0.5 - px) * (cell.X + 0.5 - px) + (cell.Y + 0.5 - py) * (cell.Y + 0.5 - py);
-    }
-
-    /// <summary>O arco até o alvo: em cada quarto de célula, o que está de pé ali e passa da altura do corpo o barra, e ele pousa na última
-    /// célula aberta antes; sem nenhuma, não sai.</summary>
+    /// <summary>O arco até o alvo. Se o corpo tocaria em algo no caminho (parede, beiral, telhado; o prédio do fio também), ele pousa antes, na célula
+    /// aberta mais perto do alvo cujo arco passa livre; sem nenhuma, não sai.</summary>
     private static Result<PowerLaunch> Arc(WorldState world, Npc npc, string powerId, string kind, CellCoord target, double apexM,
-        Func<double, double> seconds, Building? anchor)
+        Func<double, double> seconds, ThreadHold? hold)
     {
-        var (sx, sy) = PlayerCombat.Where(world, npc);
-        var start = new CellCoord((int)Math.Floor(sx), (int)Math.Floor(sy));
-        double dx = target.X + 0.5 - sx, dy = target.Y + 0.5 - sy;
-        double length = Math.Sqrt(dx * dx + dy * dy);
-        int steps = Math.Max(1, (int)Math.Ceiling(length * 4));
-        CellCoord landing = start;
-        double landed = 0;
-        for (int i = 1; i <= steps; i++)
+        var (wx, wy) = PlayerCombat.Where(world, npc);
+        var from = Eased(world, npc, wx, wy, 0);
+        var start = new CellCoord((int)Math.Floor(from.X), (int)Math.Floor(from.Y));
+        double dx = target.X + 0.5 - from.X, dy = target.Y + 0.5 - from.Y;
+        int steps = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(dx * dx + dy * dy) * 4));
+        CellCoord? tried = null;
+        for (int i = steps; i > 0; i--)
         {
             double t = i / (double)steps;
-            var cell = new CellCoord((int)Math.Floor(sx + dx * t), (int)Math.Floor(sy + dy * t));
-            if (!world.Map.TryGetCell(cell, out _)) break;
-            double obstacle = ObstacleM(world, cell);
-            if (obstacle <= 0) (landing, landed) = (cell, t);
-            else if (anchor is null || BuildingGroundIndex.Covering(world, cell)?.Id != anchor.Id)
+            var landing = new CellCoord((int)Math.Floor(from.X + dx * t), (int)Math.Floor(from.Y + dy * t));
+            if (landing == start) break;
+            if (landing == tried) continue;
+            tried = landing;
+            if (!OpenGround(world, landing) || !Swept(world, npc, from, (landing.X + 0.5, landing.Y + 0.5), 0, apexM)) continue;
+            double lx = landing.X + 0.5 - from.X, ly = landing.Y + 0.5 - from.Y;
+            long ms = (long)Math.Round(seconds(Math.Sqrt(lx * lx + ly * ly) * world.Players.CellM) * 1000);
+            var air = ArcAir(powerId, kind, world.CurrentDate.TotalMilliseconds, ms, from, landing, 0, apexM);
+            return Result<PowerLaunch>.Ok(new(hold is not { } at ? air : air with
             {
-                if (4 * apexM * t * (1 - t) <= obstacle) break;
-            }
+                AnchorBuilding = at.Building.Id.Value,
+                AnchorX = (long)Math.Round(at.X * FinePose.PerCell),
+                AnchorY = (long)Math.Round(at.Y * FinePose.PerCell),
+                AnchorCm = Cm(at.HeightM),
+            }, landing));
         }
-        if (landing == start) return Result<PowerLaunch>.Fail("movement: sem espaço para o arco (prédio ou borda no caminho)");
-        long now = world.CurrentDate.TotalMilliseconds;
-        double meters = length * landed * world.Players.CellM;
-        long ms = Math.Max(100, (long)Math.Round(seconds(meters) * 1000));
-        return Result<PowerLaunch>.Ok(new(new PowerAir(powerId, kind, now, now + ms, 0, 0)
-        {
-            ApexCm = Cm(apexM),
-            FromX = (long)Math.Round(sx * FinePose.PerCell),
-            FromY = (long)Math.Round(sy * FinePose.PerCell),
-            ToX = landing.X * FinePose.PerCell + 500,
-            ToY = landing.Y * FinePose.PerCell + 500,
-            AnchorBuilding = anchor?.Id.Value,
-        }, landing));
+        return Result<PowerLaunch>.Fail("movement: sem espaço para o arco (prédio ou borda no caminho)");
     }
 
     /// <summary>O corpo sai do chão: para de andar (no arco) e o pouso fica marcado.</summary>
@@ -189,6 +160,7 @@ public static partial class PowerMobility
             if (npc.CurrentAction == ActionType.Travel && npc.ControllerId is null) npc.SetCurrentActionAtMs(ActionType.Idle, now);
             if (npc.Fine is { } pose) npc.SetFine(pose with { HeadingX = 0, HeadingY = 0, Run = false, AtMs = now });
         }
+        else Ease(world, npc, 0);
         PowerForms.Reschedule(world, ctx, npc);
     }
 
@@ -200,7 +172,7 @@ public static partial class PowerMobility
         if (AirOf(world, npc) is not { Kind: PowerAir.Flight } air) return Result<Unit>.Fail($"{PlayerCommands.Conflict} z: {npc.Name} não está voando");
         if (heightM < 0 || heightM > ascend.MaxM)
             return Result<Unit>.Fail(string.Create(CultureInfo.InvariantCulture, $"z: a altura vai de 0 a {ascend.MaxM} m"));
-        double under = ObstacleM(world, PlayerGround.PoseOf(world, npc));
+        double under = TopM(world, PlayerGround.PoseOf(world, npc));
         if (under > 0 && heightM <= under)
             return Result<Unit>.Fail(string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} z: há um prédio de {under} m embaixo"));
         Turn(world, ctx, npc, air, heightM, air.EnergyPerSecond);
@@ -211,6 +183,7 @@ public static partial class PowerMobility
     {
         long now = world.CurrentDate.TotalMilliseconds;
         double from = HeightM(air, now);
+        if (heightM < from) Ease(world, npc, heightM);
         var carrier = world.CarrierOf(npc.Id)!;
         world.UpsertExtraordinaryCarrier(carrier with
         {
@@ -230,12 +203,20 @@ public static partial class PowerMobility
         PowerForms.Reschedule(world, ctx, npc);
     }
 
-    /// <summary>O voo não se sustenta (sem energia, sem o poder, dormiu): desce no chão aberto mais perto.</summary>
+    /// <summary>O voo não se sustenta (sem energia, sem o poder, dormiu): desce ali ou, por cima de um prédio, cai em arco no chão aberto mais perto.</summary>
     internal static void ForceDown(WorldState world, TickContext ctx, Npc npc)
     {
         if (AirOf(world, npc) is not { Kind: PowerAir.Flight, ToCm: > 0 } air) return;
         var here = PlayerGround.PoseOf(world, npc);
-        if (!OpenGround(world, here)) Place(world, ctx, npc, NearestOpen(world, here), null);
+        if (!OpenGround(world, here))
+        {
+            if (Fall(world, npc, air) is { } fall)
+            {
+                Begin(world, ctx, npc, fall);
+                return;
+            }
+            Place(world, ctx, npc, NearestOpen(world, here), null);
+        }
         Turn(world, ctx, npc, air, 0, 0);
     }
 
