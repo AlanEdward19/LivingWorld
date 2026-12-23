@@ -35,6 +35,8 @@ public sealed class NpcWakeCounters
 
     private readonly long[] _scheduledBy = new long[Causes];
     private readonly long[] _scheduledByAction = new long[Causes * Actions];
+    private Dictionary<(WakeCause? Cause, ActionType? Before, ActionType? After, bool WithoutEffect), long>? _transitions;
+    private Dictionary<long, WakeCause>? _pendingCause;
 
     /// <summary>Despertares processados por <c>BehaviorDecisionSystem</c>.</summary>
     public long Wakes { get; private set; }
@@ -53,19 +55,38 @@ public sealed class NpcWakeCounters
     private static int Index(WakeCause cause, ActionType? during) =>
         (int)cause * Actions + (during is { } action ? (int)action : Actions - 1);
 
-    internal void RecordWake(bool withoutEffect)
+    /// <summary>A tabela "ação antes → depois" (#152): despertares por causa, ação em curso ao acordar, ação que saiu da decisão e
+    /// se foi sem efeito. Vazia até <see cref="TrackTransitions"/> (o perfil liga; o mundo que corre não paga por ela).</summary>
+    public IReadOnlyDictionary<(WakeCause? Cause, ActionType? Before, ActionType? After, bool WithoutEffect), long> Transitions =>
+        _transitions ?? [];
+
+    public void TrackTransitions()
+    {
+        _transitions ??= [];
+        _pendingCause ??= [];
+    }
+
+    internal void RecordWake(long npcId, ActionType? before, ActionType? after, bool withoutEffect)
     {
         Wakes++;
         if (withoutEffect) WakesWithoutEffect++;
+        if (_transitions is null) return;
+        WakeCause? cause = _pendingCause!.Remove(npcId, out var scheduled) ? scheduled : null; // nulo: ninguém calculou este despertar (chegou na mesma hora, nasceu, ou outra pessoa o adiantou)
+        var key = (cause, before, after, withoutEffect);
+        _transitions[key] = _transitions.GetValueOrDefault(key) + 1;
     }
 
     internal void RecordSameHourArrival() => SameHourArrivals++;
 
-    internal void RecordScheduled(WakeCause cause, ActionType? during)
+    internal void RecordScheduled(long npcId, WakeCause cause, ActionType? during)
     {
+        if (_pendingCause is { } pending) lock (pending) pending[npcId] = cause; // RescheduleBatchParallel calcula em paralelo
         _scheduledBy[(int)cause]++;
         _scheduledByAction[Index(cause, during)]++;
     }
+
+    /// <summary>O despertar marcado foi adiantado por outra pessoa: a causa guardada já não é a dele.</summary>
+    internal void ForgetCause(long npcId) => _pendingCause?.Remove(npcId);
 
     public void Reset()
     {
@@ -74,5 +95,6 @@ public sealed class NpcWakeCounters
         SameHourArrivals = 0;
         Array.Clear(_scheduledBy);
         Array.Clear(_scheduledByAction);
+        _transitions?.Clear();
     }
 }
