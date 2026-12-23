@@ -34,6 +34,7 @@ var music_label: Label
 var sfx_label: Label ## #539: o efeito diz a porcentagem como o volume
 var shake_check: CheckButton
 var flash_check: CheckButton ## #692
+var fight_check: CheckButton ## #929
 var fullscreen_check: CheckButton
 var vsync_check: CheckButton
 var language_pick: OptionButton
@@ -43,6 +44,7 @@ var resolution_pick: OptionButton
 var resolution_note: Label
 var shadows_pick: OptionButton
 var render_scale_pick: OptionButton
+var space_pick: OptionButton
 var sensitivity_slider: HSlider
 var sensitivity_label: Label
 var invert_check: CheckButton
@@ -122,6 +124,9 @@ func _build_general(page: VBoxContainer) -> void:
 	flash_check = _check(settings.reduce_flash, func(on: bool): settings.reduce_flash = on; _changed())
 	flash_check.tooltip_text = "Efeitos de poder sem clarão nem tremor (sensibilidade à luz)"
 	_line(page, "Reduzir clarões", flash_check)
+	fight_check = _check(settings.fight_focus, func(on: bool): settings.fight_focus = on; _changed())
+	fight_check.tooltip_text = "Durante a luta ficam só a saúde, os poderes, o relógio e os avisos; %s mostra tudo" % PlayPrefs.label("show_all")
+	_line(page, "Recolher a interface na luta", fight_check)
 	language_pick = OptionButton.new()
 	language_pick.add_item("Português (Brasil)")
 	language_pick.disabled = true
@@ -158,6 +163,12 @@ func _build_graphics(page: VBoxContainer) -> void:
 	render_scale_pick.select(_nearest(GameSettings.RENDER_SCALES, settings.render_scale))
 	render_scale_pick.item_selected.connect(func(i: int): settings.render_scale = GameSettings.RENDER_SCALES[i]; _changed())
 	_line(page, "Escala da imagem 3D", render_scale_pick)
+	space_pick = OptionButton.new()
+	for name in GameSettings.Space.NAMES:
+		space_pick.add_item(name)
+	space_pick.select(clampi(settings.space, 0, GameSettings.Space.HIGH))
+	space_pick.item_selected.connect(func(i: int): settings.space = i; _changed())
+	_line(page, "Detalhe do espaço", space_pick)
 	Kit.text(GRAPHICS_NOTE, page, 14)
 
 

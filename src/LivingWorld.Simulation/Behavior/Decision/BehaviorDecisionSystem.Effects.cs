@@ -531,53 +531,8 @@ public sealed partial class BehaviorDecisionSystem
 
         // Desconhecidos: uma amostra pequena de quem está por perto, escolhida pelo menor hash (não depende da ordem dos
         // baldes do índice espacial, que muda ao reidratar). Numa multidão ninguém avalia a multidão inteira.
-        Span<long> sampleIds = stackalloc long[StrangersConsidered];
-        Span<ulong> sampleKeys = stackalloc ulong[StrangersConsidered];
-        int sampled = 0;
-        void Sample(Npc other, Span<long> sampleIds, Span<ulong> sampleKeys)
-        {
-            if (other.Id == npc.Id || other.City != npc.City) return;
-            ulong key = LivingWorld.Domain.Cities.Spatial.StableHash.Mix(other.Id.Value ^ (long)salt);
-            if (sampled < StrangersConsidered)
-            {
-                sampleIds[sampled] = other.Id.Value;
-                sampleKeys[sampled++] = key;
-                return;
-            }
-
-            int worst = 0;
-            for (int k = 1; k < sampled; k++)
-                if (sampleKeys[k] > sampleKeys[worst] || (sampleKeys[k] == sampleKeys[worst] && sampleIds[k] > sampleIds[worst])) worst = k;
-            if (key < sampleKeys[worst] || (key == sampleKeys[worst] && other.Id.Value < sampleIds[worst]))
-            {
-                sampleIds[worst] = other.Id.Value;
-                sampleKeys[worst] = key;
-            }
-        }
-
-        // AD-167: a amostra é a dos menores (chave, id) da janela, então não depende da ordem de visita. Com poucos vivos, varrer a
-        // lista deles custa menos que as (2r+1)² consultas ao índice por célula (a vila padrão: ~130 vivos contra 49 células)
-        var everyone = world.AliveNpcIndex.Alive;
-        int side = 2 * radius + 1;
-        if (everyone.Count <= 2 * side * side)
-        {
-            var here = npc.CurrentLocation;
-            for (int i = 0; i < everyone.Count; i++)
-            {
-                var other = everyone[i];
-                if (Math.Abs(other.CurrentLocation.X - here.X) <= radius && Math.Abs(other.CurrentLocation.Y - here.Y) <= radius)
-                    Sample(other, sampleIds, sampleKeys);
-            }
-        }
-        else
-        {
-            for (int dy = -radius; dy <= radius; dy++)
-                for (int dx = -radius; dx <= radius; dx++)
-                {
-                    var bucket = world.AliveNpcIndex.At(new CellCoord(npc.CurrentLocation.X + dx, npc.CurrentLocation.Y + dy));
-                    for (int i = 0; i < bucket.Count; i++) Sample(bucket[i], sampleIds, sampleKeys);
-                }
-        }
+        var strangers = new NearbySample.People();
+        int sampled = NearbySample.Of(world, npc, salt, radius, strangers);
 
         Npc? best = null;
         double bestAppeal = double.NegativeInfinity;
@@ -597,15 +552,14 @@ public sealed partial class BehaviorDecisionSystem
         }
 
         for (int k = 0; k < sampled; k++)
-            if (world.FindNpc(new NpcId(sampleIds[k])) is { } stranger)
-                Consider(stranger, world.Relationships.TryGetValue(
-                    new LivingWorld.Domain.Population.Family.RelationshipKey(npc.Id, stranger.Id), out var known) ? known.Affection : 0.0);
+            Consider(strangers[k]!, world.FindRelationship(npc.Id, strangers[k]!.Id)?.Affection ?? 0.0);
 
         // Conhecidos que estão por perto entram sempre: quem tem amigo ao lado conversa com o amigo.
         var targets = world.RelationshipTargetsOf(npc.Id);
         var owned = world.RelationshipsFrom(npc.Id);
         for (int i = 0; i < targets.Count; i++)
-            if (world.FindNpc(targets[i]) is { IsAlive: true } friend && friend.City == npc.City
+            if (world.AliveNpcIndex.MayBeWithin(targets[i], npc.CurrentLocation, radius)
+                && world.FindNpc(targets[i]) is { IsAlive: true } friend && friend.City == npc.City
                 && Math.Abs(friend.CurrentLocation.X - npc.CurrentLocation.X) <= radius
                 && Math.Abs(friend.CurrentLocation.Y - npc.CurrentLocation.Y) <= radius)
                 Consider(friend, owned![i].Affection);
@@ -632,8 +586,6 @@ public sealed partial class BehaviorDecisionSystem
         }
         return true;
     }
-
-    private const int StrangersConsidered = 8;
 
     /// <summary>Registra a compra que fechou: soma ao agregado do dia da oficina, e o comprador passa a ter relação de
     /// negócio com quem atende (Trade). O primeiro contato do par vira evento, na hora seguinte, pelo

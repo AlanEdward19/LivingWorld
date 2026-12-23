@@ -117,7 +117,12 @@ public static partial class SocialInteractions
         // da planta, pela lista dos que estão dentro. A resposta é a da varredura de todos os vivos (a pergunta é "há alguém", sem ordem).
         // #496 (custo): as células com gente vêm dos blocos de 8×8 que a janela toca (até 4), não de 49 perguntas por célula
         var groups = index.InteriorGroups(); // antes das células: liga o acompanhamento de quem entra e sai de prédio (as listas de fora de cada célula)
-        for (int by = AliveNpcIndex.BlockOf(at.Y - 3), byEnd = AliveNpcIndex.BlockOf(at.Y + 3); by <= byEnd; by++)
+        // #525 (custo): o que a célula já decide vem antes de olhar a multidão dela (o turno inteiro da lavoura numa célula, varrido por cada um que parte ou chega, crescia com o
+        // quadrado da população). Quem está na rua está no térreo: de um andar de cima ninguém ali está ao alcance; e com um dos dois em cômodo ou no posto, InReach exige o mesmo prédio
+        bool sameBuilding = npc.Interior is not null || npc.CurrentAction == ActionType.Work || mode == Mode.OnShift;
+        bool street = PlayerGround.FloorOf(npc) == 0;
+        LivingWorld.Domain.Geography.CellCoord? square = mode == Mode.Waiting && places is not null ? world.FindCity(npc.City)?.Location : null;
+        for (int by = AliveNpcIndex.BlockOf(at.Y - 3), byEnd = AliveNpcIndex.BlockOf(at.Y + 3); street && by <= byEnd; by++)
             for (int bx = AliveNpcIndex.BlockOf(at.X - 3), bxEnd = AliveNpcIndex.BlockOf(at.X + 3); bx <= bxEnd; bx++)
             {
                 var cells = index.OccupiedInBlock(bx, by);
@@ -128,9 +133,21 @@ public static partial class SocialInteractions
                     if (Math.Abs(cell.X - at.X) > 3 || Math.Abs(cell.Y - at.Y) > 3) continue;
                     // #496: só quem está fora de prédio (quem está dentro vem pelo grupo); quem fica fora do turno tem a lista dele (o turno da lavoura inteiro não)
                     var bucket = offShiftOnly ? occupied.OutsideOffShift : occupied.Outside;
+                    if (bucket.Count == 0) continue;
                     if (maybeAlone && TwoStaying(bucket, npc)) continue;
+                    if (sameBuilding)
+                    {
+                        if (!insideKnown) (inside, insideKnown) = (PlayerGround.InsideBuilding(world, npc), true);
+                        if (PlayerGround.BuildingIdAt(world, cell) != inside) continue;
+                    }
+                    // #525 (custo): sem casa nem mercado na célula e fora do largo da cidade de quem parte (a de quem está ao alcance é a mesma), só o fim de um passeio serve
+                    bool outingOnly = places is not null && mode == Mode.Waiting && cell != square && !world.MayBeHomeAt(cell) && !places.IsMarketAt(cell);
                     for (int i = 0; i < bucket.Count; i++)
-                        if (Hit(bucket[i], ref insideKnown, ref inside)) return true;
+                    {
+                        var o = bucket[i];
+                        if (outingOnly && (o.IntentTarget is null || o.CurrentIntent != ActionType.Socialize)) continue;
+                        if (Hit(o, ref insideKnown, ref inside)) return true;
+                    }
                 }
             }
         var bounds = index.InteriorBounds();
