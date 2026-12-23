@@ -171,6 +171,18 @@ public class TownHistoryTests
     }
 
     [Fact]
+    public void A_founder_who_dies_before_the_story_is_out_does_not_make_the_town_tell_it_twice()
+    {
+        var t = new Town();
+        t.At(t.Year + 10);
+        Founders.Record(t.World, t.Ctx, t.Daughter, t.Mother, t.People[0], "lugar");
+        NpcDeath.Apply(t.World, t.Ctx, t.People[0], WorldEventKind.OldAge); // na mesma hora
+        t.Pass(3);
+        Assert.Single(t.Tales(t.Daughter), x => x.Kind == nameof(WorldEventKind.SettlementFounded));
+        Assert.Single(t.World.Reports, r => r.OriginFactId == t.Facts(WorldEventKind.SettlementFounded)[0].Id);
+    }
+
+    [Fact]
     public void The_town_does_not_tell_twice_when_its_founder_dies_and_forgets_the_lightest_when_full()
     {
         var t = new Town(HistoryRules.Default with { CanonSizePerCommunity = 2 });

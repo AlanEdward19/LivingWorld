@@ -68,6 +68,7 @@ public sealed class FactToReportConversionScheduler : ISimulationSystem
         var fact = world.FindFact(factId);
         var city = world.FindCity(communityId);
         if (fact is null || city is null) return;
+        if (world.HistoryRules.Towns is not null && IsTold(world, communityId, factId)) return; // #827: agendado duas vezes na mesma hora, pela cidade e por quem morreu
 
         var report = new ReportState(
             world.NextReportIdAndAdvance(),

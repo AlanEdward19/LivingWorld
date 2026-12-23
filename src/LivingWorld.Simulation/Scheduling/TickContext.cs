@@ -30,10 +30,9 @@ public sealed class TickContext(WorldState world, WorldRngRegistry rng, EventSch
         // Record before witness-loss handling, even when there is no external sink.
         if (world.HistoryRules.Enabled && kind is not (WorldEventKind.FactRecorded
             or WorldEventKind.ReportConverted or WorldEventKind.CompensatingCorrection
-            or WorldEventKind.PossessionResisted or WorldEventKind.NpcInstantiated)
-            && !PeopleHistory.IsOfCreature(sourceSystem))
+            or WorldEventKind.PossessionResisted or WorldEventKind.NpcInstantiated))
         {
-            bool ofTown = world.HistoryRules.Towns is not null && SocietyMilestones.EventKinds.Contains(kind) // #827: o que é da cidade pesa por ela
+            bool ofTown = world.HistoryRules.Towns is not null && !SignificanceCalculator.IsOfNature(sourceSystem) && SocietyMilestones.EventKinds.Contains(kind) // #827: o que é da cidade pesa por ela
                 && TownHistory.OnEvent(world, this, new WorldEvent(CurrentTick, kind, payload, eventId, causeEventId, sourceSystem));
             if (!ofTown && SignificanceCalculator.CanMeetThreshold(kind, world.HistoryRules))
                 SignificanceCalculator.TryRecord(

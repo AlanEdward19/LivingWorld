@@ -2,21 +2,16 @@ using System.Globalization;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Ecology;
 using LivingWorld.Simulation.Observation;
 
 namespace LivingWorld.Simulation.History;
 
 /// <summary>A história é de gente (#856). Bicho e planta têm numeração própria: o animal 7 não é a pessoa 7, e a cria de um não pode entrar
-/// na vida do outro. O evento deles fica no log; não vira <see cref="Fact"/>.</summary>
+/// na vida do outro. Hoje o fato deles diz de que ser é (<see cref="Fact.Beings"/>, #898); aqui se reconhecem os gravados antes disso.</summary>
 public static class PeopleHistory
 {
     /// <summary>O que se sabe de um número de gente: se dá para saber, e a hora em que a vida dela acabou (nulo = não acabou).</summary>
     public readonly record struct Life(bool Known, long? EndTick);
-
-    /// <summary>O evento fala de bicho ou de planta: os números dele não são de gente.</summary>
-    public static bool IsOfCreature(string sourceSystem) =>
-        sourceSystem is FaunaLifecycleSystem.SystemName or FloraLifecycleSystem.SystemName;
 
     /// <summary>Os fatos de bicho e de planta de um mundo salvo antes da #856.</summary>
     internal static HashSet<FactId> OfCreatures(IEnumerable<Fact> facts, WorldState world) =>
@@ -37,7 +32,7 @@ public static class PeopleHistory
         var doubts = new List<(Fact Fact, long Id)>();
         var births = new List<(long Id, long Tick)>();
         var certain = new List<(Fact Fact, long Id)>();
-        foreach (var fact in facts)
+        foreach (var fact in facts.Where(f => f.Beings is null))
         {
             if (IsBreeding(fact)) creatures.Add(fact.Id);
             else if (fact.Kind == WorldEventKind.Birth)
@@ -80,8 +75,8 @@ public static class PeopleHistory
         return creatures;
     }
 
-    /// <summary>O fato pode ser de bicho: só a forma do registro, sem olhar ninguém.</summary>
-    internal static bool MayBeOfCreature(Fact fact) => IsBreeding(fact) || IsBareDeath(fact);
+    /// <summary>O fato antigo pode ser de bicho: só a forma do registro, sem olhar ninguém. O de hoje (#898) já diz de que bicho é.</summary>
+    internal static bool MayBeOfCreature(Fact fact) => fact.Beings is null && (IsBreeding(fact) || IsBareDeath(fact));
 
     private static bool IsBreeding(Fact fact) => fact.Kind == WorldEventKind.Birth && fact.Payload.Count(c => c == '|') is (1 or 2);
 
