@@ -1527,12 +1527,28 @@ const SETTLE_S := 1.0
 func _pose_still() -> void:
 	_last_effective = ""
 	_blend = 1.0
+	_face_now()
 	if _has_probe:
 		_on_ground()
 	_animate(0.0 if is_moving() or power != null else SETTLE_S)
 	if _has_probe and _lies(_last_effective): # deitado, o corpo assenta onde a malha encosta: só com a pose pronta
 		_on_ground()
 	_pose_due = false
+
+
+## #1002: em pausa não há quadros para virar aos poucos: o corpo parado já fica no rumo a que `_animate` o levaria.
+func _face_now() -> void:
+	var still := base_pose()
+	if is_moving():
+		return
+	if not is_nan(rest_yaw):
+		rotation.y = rest_yaw
+	elif still == "work" and not is_nan(work_yaw):
+		rotation.y = work_yaw
+	elif face_point != Vector3.INF and still != "sleep" and String(spec.get("sick_pose", "")) != "bed":
+		var to := face_point - position
+		if to.length() > 0.2:
+			rotation.y = atan2(to.x, to.z)
 
 
 func advance(dt: float) -> void:

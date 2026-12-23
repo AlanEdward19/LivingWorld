@@ -374,7 +374,7 @@ func _sync_floor(id: int) -> void:
 	boards.mesh = tool.commit()
 	boards.material_override = _floor_material
 	boards.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	boards.position.y = FLOOR_Y
+	boards.position.y = (nodes[id].get_meta("box", AABB()) as AABB).position.y + FLOOR_Y # no patamar do lote, como as paredes
 	add_child(boards)
 	_floors[id] = boards
 

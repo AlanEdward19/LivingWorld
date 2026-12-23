@@ -35,6 +35,29 @@ func test_building_names_do_not_show_through_walls_in_the_street_view_998() -> v
 	app.queue_free()
 
 
+## A rua que encosta na casa (trilha irregular, terra, cascalho, pedra, bloco pisado) acaba na parede: nenhuma peça passa para dentro.
+func test_the_street_next_to_a_house_stops_at_the_wall_1002() -> void:
+	FrameCost.unbounded_slices = true
+	var around := []
+	for y in range(0, 4):
+		for x in range(0, 4):
+			around.append(G.road(x, y, 0 if y == 0 else (1 if x == 0 else (x + y) % 4), 9, x == 0, false, {"useBand": 4, "wear": 0})) # à esquerda, a rua principal de terra, larga e com capim
+	var app = await G.city_app(tree, G.transport(G.world_with_roads(around)))
+	var ground = app.world_view.ground
+	var inside := Rect2(1, 1, 2, 2).grow(-0.001)
+	var seen := 0
+	for cell in ground._cell_cache:
+		var data: PackedFloat32Array = ground._cell_cache[cell].data
+		for i in range(0, data.size(), 16):
+			seen += 1
+			var half := Vector2(absf(data[i]) + absf(data[i + 1]) + absf(data[i + 2]), absf(data[i + 8]) + absf(data[i + 9]) + absf(data[i + 10])) * 0.5
+			var box := Rect2(Vector2(data[i + 3], data[i + 11]) - half, half * 2.0)
+			var cut := box.intersection(inside)
+			check(minf(cut.size.x, cut.size.y) < 0.02, "peça da rua %s entra na casa: %s" % [cell, cut])
+	check(seen > 20, "há rua em volta (%d peças)" % seen)
+	app.queue_free()
+
+
 func _floor_of(app: Node) -> MeshInstance3D:
 	return app.world_view.buildings.get_node_or_null("OpenFloor_4")
 
@@ -62,9 +85,17 @@ func test_the_open_house_has_a_floor_of_its_own_1002() -> void:
 	eq(_floor_of(app), floor_node, "a mesma casa aberta não refaz o piso")
 	renderer.upsert(app.store.buildings[4], app.store.building_states.get(4, {}))
 	check(_floor_of(app) != null, "redesenhar o prédio aberto não tira o piso")
+	var info: Dictionary = app.store.buildings[4]
+	info.footprint.append({"cell": Vector2i(2, 0), "material": 1}) # um cômodo a mais: a planta deixa de ser um retângulo
+	renderer.upsert(info, app.store.building_states.get(4, {}))
+	eq((_floor_of(app).mesh as ArrayMesh).surface_get_array_len(0), info.footprint.size() * 6, "o piso cobre o cômodo novo, e só as células da casa")
 	renderer.set_opened({})
 	check(_floor_of(app) == null, "fechou: o piso sai")
+	var raised: AABB = renderer.nodes[4].get_meta("box")
+	raised.position.y = 1.5 # o lote nivelado na encosta: o prédio e a caixa dele sobem
+	renderer.nodes[4].set_meta("box", raised)
 	renderer.set_opened({4: true})
+	check(absf(_floor_of(app).position.y - 1.5) < 0.03, "o piso sobe com o prédio (%.3f)" % _floor_of(app).position.y)
 	renderer.remove(4)
 	check(_floor_of(app) == null, "o prédio saiu: o piso sai com ele")
 	app.queue_free()
@@ -112,3 +143,29 @@ func test_with_the_world_paused_a_sleeper_lies_down_1002() -> void:
 	eq(actor._clock, clock, "o tempo da animação não anda em pausa")
 	NpcActor.frozen = false
 	actor.free()
+
+
+## Em pausa a pose sai uma vez: o corpo já nasce virado para o que faz, e outra pose não o gira mais.
+func test_with_the_world_paused_people_already_face_what_they_do_1002() -> void:
+	var labels := ActionLabels.new()
+	NpcActor.frozen = true
+	for case in [["conversa", 3, "", Vector3(4.0, 0, 1.5), NAN, NAN, PI / 2.0], ["trabalha", 2, "", Vector3(1.5, 0, -2.0), NAN, NAN, PI],
+			["trabalha junto da cerca", 2, "", Vector3(1.5, 0, -2.0), 0.7, NAN, 0.7], ["senta", IDLE, "sit", Vector3(4.0, 0, 1.5), NAN, -1.1, -1.1]]:
+		var actor := NpcActor.new()
+		tree.root.add_child(actor)
+		actor.setup(3, Vector2i(1, 1), int(case[1]), labels)
+		actor.set_action(int(case[1]), labels, String(case[2]))
+		actor.face_point = case[3]
+		actor.work_yaw = case[4]
+		actor.rest_yaw = case[5]
+		actor.set_detail(true)
+		actor.advance(0.02)
+		check(absf(angle_difference(actor.rotation.y, float(case[6]))) < 0.01, "%s: virado de todo (%.2f, pede %.2f)" % [case[0], actor.rotation.y, case[6]])
+		eq(actor._last_effective, String(case[2]) if String(case[2]) != "" else {2: "work", 3: "socialize"}[int(case[1])], "%s: na pose" % case[0])
+		var yaw: float = actor.rotation.y
+		actor.set_far(true)
+		actor.set_far(false)
+		actor.advance(0.02)
+		check(absf(angle_difference(actor.rotation.y, yaw)) < 0.001, "%s: outra pose não o gira mais" % case[0])
+		actor.free()
+	NpcActor.frozen = false

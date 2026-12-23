@@ -181,7 +181,7 @@ func step(delta: float) -> void:
 
 func set_heat(on: bool) -> void:
 	heat = on
-	_draw_roads()
+	_draw_roads(_lots_pass.is_empty()) # #1002: as ruas leem `walls`: com os quintais ainda montando, depois deles
 
 
 ## #536: as peças de cada célula de rua ficam guardadas (já no formato do buffer da MultiMesh) e só são refeitas quando o que a célula
@@ -269,7 +269,11 @@ func _near(cell: Vector2i) -> Array:
 	for dir in DIRS:
 		var next := cell + dir
 		out.append(float(_shown.get(next, [-1.0])[0]) if drawn_roads.has(next) else (1.0 if fords.has(next) or lot_cells.get(next, {}).get("kind", "") == "path" else 0.0))
-	out.append(float(_trodden_mask(cell)))
+	var mask := _trodden_mask(cell)
+	for k in DIRS.size():
+		if walls.has(cell + DIRS[k]): # #1002: o braço acaba na parede da casa que nasceu ali
+			mask |= 16 << k
+	out.append(float(mask))
 	return out
 
 
@@ -322,7 +326,7 @@ func _road_cell(cell: Vector2i, style: Dictionary) -> void:
 			if not drawn_roads.has(next) and not fords.has(next) and not (lot_cells.get(next, {}).get("kind", "") == "path"):
 				continue
 			var other := w if not drawn_roads.has(next) else minf(w, float(_shown.get(next, [w])[0]))
-			_arm(center, cell, dir, other, color, ROAD_Y)
+			_arm(center, cell, dir, other, color, ROAD_Y, walls.has(next))
 		var open := _trodden_mask(cell) # #673: chão pisado em bloco: o miolo entre quatro trilhas também é terra, não um ladrilho de capim
 		if open == 15:
 			_piece(Grid.to_world(cell, ROAD_Y - 0.003) + Vector3(0.5, 0, 0.5), Vector3(1.0, 0.02, 1.0), color)
@@ -362,10 +366,14 @@ func _trodden_mask(cell: Vector2i) -> int:
 
 
 ## Braço do centro da célula até a borda na direção `dir` (rua ou caminho contínuo de uma célula à outra).
-func _arm(center: Vector3, cell: Vector2i, dir: Vector2i, width: float, color: Color, y: float) -> void:
+## `to_wall`: do outro lado há casa.
+func _arm(center: Vector3, cell: Vector2i, dir: Vector2i, width: float, color: Color, y: float, to_wall: bool) -> void:
 	var edge := Grid.to_world(cell, y) + Vector3(dir.x, 0, dir.y) * 0.5
 	var mid := (center + edge) / 2.0
 	var length := maxf(absf(edge.x - center.x) if dir.x != 0 else absf(edge.z - center.z), 0.05) + width * 0.25
+	if to_wall: # #1002: acaba na parede, sem a sobra de `width / 8` que emenda com a rua seguinte (saía por cima do piso)
+		length -= width * 0.125
+		mid -= Vector3(dir.x, 0, dir.y) * width * 0.0625
 	var size := Vector3(length, 0.02, width) if dir.x != 0 else Vector3(width, 0.02, length)
 	_piece(Vector3(mid.x, y, mid.z), size, color)
 
@@ -451,7 +459,7 @@ func _lot(building: Dictionary) -> void:
 		for dir in DIRS:
 			var next: Vector2i = cell + dir
 			if path.has(next) or footprint.has(next) or (street != null and next == street) or drawn_roads.has(next):
-				_arm(center, cell, dir, 0.34, Style.PATH_COLOR, PATH_Y)
+				_arm(center, cell, dir, 0.34, Style.PATH_COLOR, PATH_Y, _lots_pass.walls.has(next))
 	Pieces.access(_add_in_yard, building, store.buildings.get(int(parcel.get("access_via", -1)), {}))
 
 
