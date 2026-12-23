@@ -106,3 +106,29 @@ func test_steps_are_read_from_the_command_line_without_the_dev_script() -> void:
 	eq(StepArgs.parse(["--steps", "menu;wait:1"]), ["menu", "wait:1"], "o roteiro")
 	eq(StepArgs.parse(["--x"]), [], "sem roteiro")
 	eq(preload("res://Scenes/dev_steps.gd").parse(["--steps", "a;b"]), ["a", "b"], "o dev_steps lê o mesmo")
+
+
+class FakeReel extends RefCounted:
+	var asked: Array = []
+
+	func run_menu_step(_boot: Node, name: String, _arg: String) -> bool:
+		asked.append(name)
+		return false
+
+
+## #1032: `client-open.sh` mede com `menu;opened;quit`: o `menu` não pode ler o roteiro de gravação, que o jogador não lê.
+func test_the_menu_step_does_not_read_the_recording_script() -> void:
+	var steps = load("res://Scenes/menu/menu_steps.gd")
+	var boot = load(BOOT).new()
+	var kept: Callable = steps.reel
+	var reel := FakeReel.new()
+	var reads: Array = [0]
+	steps.reel = func():
+		reads[0] += 1
+		return reel
+	await steps.run(boot, ["menu"])
+	eq(reads[0], 0, "leituras do roteiro de gravação no passo `menu`")
+	await steps.run(boot, ["menu", "cut"])
+	eq(reel.asked, ["cut"], "o passo da gravação ainda chega a ele")
+	steps.reel = kept
+	boot.free()

@@ -31,19 +31,20 @@ public static class LivingScopeProjector
     {
         var world = frame.World;
         var observable = frame.Observable;
-        var cityBounds = frame.CityBounds;
         CityId? focusedCity = scope.Kind == VisualScopeKind.City && Guid.TryParse(scope.RefId, out var cityGuid)
             ? new CityId(cityGuid)
             : null;
         bool isWorld = scope.Kind == VisualScopeKind.World;
+        // #921: o escopo de uma cidade não monta os limites nem as pessoas das outras
+        var focusedBounds = focusedCity is { } focus ? frame.BoundsOf(focus) : null;
+        var cityBounds = isWorld ? frame.CityBounds : null;
 
         var npcs = new List<NpcVisual>();
         var rest = new List<ProcessVisual>();
         var eat = new List<ProcessVisual>();
         var carry = new List<ProcessVisual>();
-        foreach (var scoped in frame.Npcs)
+        foreach (var scoped in focusedCity is { } id ? frame.NpcsIn(id) : isWorld ? frame.NpcsInWorld : [])
         {
-            if (!(focusedCity is { } id ? scoped.InCity(id) : isWorld && scoped.InWorld)) continue;
             var npc = scoped.Npc;
             npcs.Add(frame.NpcVisualOf(scoped, NpcVisualOf));
             if (npc.CurrentAction == ActionType.Sleep)
@@ -77,7 +78,7 @@ public static class LivingScopeProjector
             var densities = frame.Densities;
             foreach (var city in world.ActiveCities().OrderBy(city => city.Id.Value))
             {
-                var bounds = cityBounds[city.Id];
+                var bounds = cityBounds![city.Id];
                 cities.Add(new CityVisual(
                     city.Id, city.Name, city.Location, frame.PopulationOf(city.Id),
                     new CellBounds(bounds.Origin.X, bounds.Origin.Y, bounds.Width, bounds.Height),
@@ -112,7 +113,7 @@ public static class LivingScopeProjector
                 processes.Add(new ProcessVisual(-1_000_000 - work.Id, "build-work", work.Id, work.Progress, work.Kind, Location: work.Location));
 
         foreach (var construct in world.ExtraordinaryConstructs
-            .Where(construct => IsCellInScope(construct.Origin, focusedCity, isWorld, cityBounds))
+            .Where(construct => InScope(construct.Origin))
             .OrderBy(construct => construct.Id))
             processes.Add(new ProcessVisual(
                 -construct.Id - 1,
@@ -130,7 +131,8 @@ public static class LivingScopeProjector
             ? BuildIndicators(CityPopulationQuery.Indicators(world, indicatorCity))
             : [];
 
-        bool InScope(CellCoord cell) => IsCellInScope(cell, focusedCity, isWorld, cityBounds);
+        // a cidade: dentro dos limites dela; o Mundo: fora dos de todas
+        bool InScope(CellCoord cell) => focusedBounds is { } mine ? mine.Contains(cell) : cityBounds is not null && !cityBounds.Values.Any(bounds => bounds.Contains(cell));
         var climateCell = focusedCity is { } climateCity && world.FindCity(climateCity) is { } focused
             ? focused.Location
             : new CellCoord(world.Map.Width / 2, world.Map.Height / 2);
@@ -276,12 +278,11 @@ public static class LivingScopeProjector
         var world = frame.World;
         var result = new List<BuildingVisual>();
         var city = world.FindActiveCity(cityId);
-        if (city is null || !frame.CityBounds.TryGetValue(cityId, out var bounds)) return result;
+        if (city is null || frame.BoundsOf(cityId) is not { } bounds) return result;
         var recipes = world.CityCatalog.BuildingRecipes;
         bool pricesBuildings = recipes.Values.Any(r => r.Pricing is not null || r.Lodging is not null);
         var valuation = pricesBuildings ? new ValuationContext(world, city) : null;
-        var tenants = valuation is not null ? DwellingCapacity.TenantsByBuilding(world) : null;
-        foreach (var building in world.Buildings.Where(building => building.City == cityId).OrderBy(building => building.Id.Value))
+        foreach (var building in world.BuildingsIn(cityId)) // por id; #921
         {
             // null = escassez de terra pra este prédio agora — excluído desta resposta em vez de derrubar o escopo; nunca persistido.
             if (BuildingPlacementResolver.ResolveLot(building, city, world, bounds) is not { } resolved) continue;
@@ -295,7 +296,7 @@ public static class LivingScopeProjector
                 value = BuildingValuation.ValueOf(valuation, building, recipe);
                 if (recipe.Lodging is not null)
                     lodging = new LodgingMarker(
-                        DwellingCapacity.Of(world, building), tenants!.GetValueOrDefault(building.Id),
+                        DwellingCapacity.Of(world, building), world.HouseholdsIn(building.Id).Count,
                         BuildingValuation.RentOf(valuation, building, recipe), BuildingValuation.NightlyOf(valuation, building, recipe));
             }
 
@@ -335,7 +336,7 @@ public static class LivingScopeProjector
                 var involved = EventInvolvementReader.Read(world, evt);
                 return new NotableVisualEvent(
                     evt.Tick, evt.Kind, CrimeEventNarrator.Describe(world, evt) ?? LivingEventPresentationCatalog.Describe(evt.Kind),
-                    EventInvolvementReader.LocationOf(world, evt, involved) ?? LocationOf(world, evt))
+                    EventInvolvementReader.LocationOf(world, evt, involved))
                 { Involved = involved, EventId = evt.EventId };
             });
         var founding = world.ActiveCities()
@@ -351,22 +352,6 @@ public static class LivingScopeProjector
             .DistinctBy(evt => (evt.Tick, evt.Kind, evt.Label))
             .OrderBy(evt => evt.Tick).ThenBy(evt => evt.Kind)
             .ToList();
-    }
-
-    private static bool IsCellInScope(CellCoord cell, CityId? focusedCity, bool isWorld, IReadOnlyDictionary<CityId, CityBounds> cityBounds)
-    {
-        if (focusedCity is { } city) return cityBounds.TryGetValue(city, out var bounds) && bounds.Contains(cell);
-        if (!isWorld) return false;
-        foreach (var bounds in cityBounds.Values)
-            if (bounds.Contains(cell)) return false;
-        return true;
-    }
-
-    private static CellCoord? LocationOf(WorldState world, WorldEvent evt)
-    {
-        var first = evt.Payload.Split('|')[0];
-        if (!long.TryParse(first, out var npcValue)) return null;
-        return world.Npcs.FirstOrDefault(npc => npc.Id.Value == npcValue)?.CurrentLocation;
     }
 
     private static IReadOnlyList<IndicatorUpdate> BuildIndicators(CityIndicatorValues values) =>
