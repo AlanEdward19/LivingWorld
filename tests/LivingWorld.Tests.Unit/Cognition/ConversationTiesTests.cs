@@ -14,9 +14,9 @@ public class ConversationTiesTests
     private static readonly Lazy<TieWatch.Ties[]> WithoutPartner = new(() => ParallelSeeds.Map(1, DefaultVillageDecade.Seeds, seed =>
     {
         var ties = new TieWatch();
-        var family = ScenarioRunner.DefaultFamilyRules;
+        var needs = ScenarioRunner.DefaultNeedsRules;
         DemographyReport.Run(seed, DefaultVillageDecade.Years, warmupYears: 0,
-            familyRules: family with { Bonds = family.Bonds! with { TalkWithoutPartner = true } },
+            needsRules: needs with { Psyche = needs.Psyche with { Gossip = GossipRules.Default with { TalkWithoutPartner = true } } },
             afterMonth: (world, month) =>
             {
                 ties.AfterMonth(world);
@@ -63,18 +63,21 @@ public class ConversationTiesTests
     }
 
     /// <summary>O consumidor é real: com história ligada, o que se ouve muda o que as pessoas fazem. Compara onde estão, o que têm e quem
-    /// vive (nada do que guarda a própria conversa).</summary>
+    /// vive (nada do que guarda a própria conversa). Só pesa onde houve perigo ou fome para contar: a vila em paz vive igual.</summary>
     [Fact]
     [Trait("Category", "Scenario")]
     public void Turning_the_topic_off_changes_the_world_in_ten_years()
     {
-        var arms = ParallelSeeds.Map(0, 1, arm => Lived(arm == 0 ? GossipRules.Default : GossipRules.Default with { Topic = false }));
-        Assert.NotEqual(arms[0], arms[1]);
+        const int Seeds = 12;
+        var arms = ParallelSeeds.Map(1, 2 * Seeds, i => Lived((i + 1) / 2, topic: i % 2 == 0));
+        int changed = Enumerable.Range(0, Seeds).Count(s => arms[2 * s] != arms[2 * s + 1]);
+        Assert.True(changed >= Seeds / 4, $"{changed}/{Seeds}");
 
-        static string Lived(GossipRules rules)
+        static string Lived(ulong seed, bool topic)
         {
             var needs = ScenarioRunner.DefaultNeedsRules;
-            var (world, clock) = ScenarioRunner.Create(4, historyRules: HistoryRules.Default, needsRules: needs with { Psyche = needs.Psyche with { Gossip = rules } });
+            var (world, clock) = ScenarioRunner.Create(seed, historyRules: HistoryRules.Default,
+                needsRules: needs with { Psyche = needs.Psyche with { Gossip = GossipRules.Default with { Topic = topic } } });
             clock.Run(world, 10 * world.Calendar.HoursPerYear);
             return string.Join(";", world.Npcs.Select(n => $"{n.Id.Value}:{n.IsAlive}:{n.CurrentLocation}:{n.Wallet.Amount}"));
         }

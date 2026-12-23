@@ -209,7 +209,7 @@ public static class PsycheMechanic
             {
                 // reforço: a lembrança volta à força de agora mais o reforço, sem passar de 100
                 int boosted = (int)Math.Min(100, Math.Round(Math.Max(strength, salience) + rules.RehearsalBoost));
-                kept.Add(memory with { Salience = boosted, RehearsedTick = tick, Place = where ?? memory.Place });
+                kept.Add(memory with { Salience = boosted, RehearsedTick = tick, Place = where ?? memory.Place, MarkedTick = (where ?? memory.Place) is null ? null : tick });
                 merged = true;
                 continue;
             }
@@ -226,7 +226,7 @@ public static class PsycheMechanic
 
         if (!merged)
         {
-            var fresh = new EpisodicMemory(kind, other, tick, salience, tick, where);
+            var fresh = new EpisodicMemory(kind, other, tick, salience, tick, where, where is not null && salience >= rules.ImprintSalience ? tick : null);
             if (kept.Count >= rules.MemoryCapacity) beliefs = KnowledgeMechanic.Fuse(world, kept, beliefs, tick) ?? beliefs;
             if (kept.Count < rules.MemoryCapacity)
                 kept.Add(fresh);

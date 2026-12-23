@@ -12,7 +12,7 @@ public readonly record struct HeardFact(
     public Knowledge ToKnowledge() => new(Kind, Who, Place, Magnitude, When);
 }
 
-/// <summary>#144: o assunto da conversa, a testemunha imperfeita e a notícia da morte. Nulo em <see cref="PsycheRules"/> = <see cref="Default"/>.
+/// <summary>#144: com quem se conversa, o assunto da conversa, a testemunha imperfeita e a notícia da morte. Nulo em <see cref="PsycheRules"/> = <see cref="Default"/>.
 /// O assunto só existe onde a história está ligada. A chance de ver e a de trocar a pessoa são as do crime (<c>JusticeRules</c>, AD-150), e
 /// a distorção de cada passagem é a da tradição oral (Fase 10). Números sem fonte direta são escolha do modelo.</summary>
 public sealed record GossipRules
@@ -25,6 +25,17 @@ public sealed record GossipRules
 
     /// <summary>A morte longe de casa só é sabida quando a notícia chega.</summary>
     public bool DeathNews { get; init; } = true;
+
+    /// <summary>Quanto um desconhecido atrai a mais (o mais extrovertido) ou a menos (o menos) numa conversa, em pontos de afeto; quem está no
+    /// meio da escala não muda.</summary>
+    public double StrangerPull { get; init; } = 30;
+
+    /// <summary>Chance de o mais extrovertido puxar conversa também com um desconhecido que está por perto; cai a zero no meio da escala.</summary>
+    public double GreetChance { get; init; } = 0.5;
+
+    /// <summary>Conversar sem alvo: atende a necessidade, não faz vínculo nem leva notícia. Só para medir o que a conversa com alguém faz
+    /// pelo mundo.</summary>
+    public bool TalkWithoutPartner { get; init; }
 
     /// <summary>Relatos que uma pessoa guarda; o mais fraco dá lugar.</summary>
     public int Capacity { get; init; } = 6;
@@ -67,10 +78,13 @@ public sealed record GossipRules
 
     public static GossipRules Default { get; } = new();
 
-    public static GossipRules Disabled { get; } = new() { Topic = false, WitnessError = false, DeathNews = false };
+    /// <summary>A vila de antes: conversa sem assunto, testemunha exata, morte sabida na hora e a mesma escolha de com quem falar.</summary>
+    public static GossipRules Disabled { get; } = new() { Topic = false, WitnessError = false, DeathNews = false, StrangerPull = 0, GreetChance = 0 };
 
     public string? Validate()
     {
+        if (StrangerPull is not (>= 0 and <= 100)) return "Psyche.Gossip.StrangerPull: fora de [0,100]";
+        if (GreetChance is not (>= 0 and <= 1)) return "Psyche.Gossip.GreetChance: fora de [0,1]";
         if (Capacity < 0) return "Psyche.Gossip.Capacity: deve ser >= 0";
         if (MaxWitnesses < 0) return "Psyche.Gossip.MaxWitnesses: deve ser >= 0";
         if (TellBase is < 0 or > 1 || TellPerAffection is < 0 or > 1) return "Psyche.Gossip: a chance de contar deve estar em [0,1]";

@@ -231,4 +231,15 @@ public class BiasTests
         });
         for (int i = 1; i < arms.Length; i++) Assert.True(hashes[0] != hashes[i], $"braço {i} igual ao padrão");
     }
+
+    // ---------------- mundo salvo antes ----------------
+
+    [Fact]
+    public void A_world_saved_without_biases_opens_with_the_same_hash() =>
+        SavedWorld.OpensWithout((world, npc) =>
+        {
+            world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Biases = BiasRules.Default } };
+            npc.SetPsyche(npc.Psyche! with { Prices = [new KnownPrice(1, 2, 3, 4)] });
+            npc.SetHabits(5);
+        }, "NeedsRules.Psyche.Biases", "Npcs.0.Psyche.Prices", "Npcs.0.Habits");
 }

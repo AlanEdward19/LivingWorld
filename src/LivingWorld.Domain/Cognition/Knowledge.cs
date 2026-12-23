@@ -124,6 +124,8 @@ public sealed record KnowledgeRules
     public string? Validate() =>
         DangerCells < 0 ? "Psyche.Knowledge.DangerCells: deve ser >= 0"
         : DangerAvoidance is < 0 or > 1 ? "Psyche.Knowledge.DangerAvoidance: deve estar em 0..1"
+        : DangerRefuses is not (>= 0 and <= 1) ? "Psyche.Knowledge.DangerRefuses: deve estar em 0..1"
+        : FleeFrom is not (>= 0 and <= 1) ? "Psyche.Knowledge.FleeFrom: deve estar em 0..1"
         : PlaceFearHalfLifeDays <= 0 || LastingFearFactor <= 0 || AlarmHalfLifeHours <= 0 ? "Psyche.Knowledge: meia-vida do medo deve ser > 0"
         : BeliefCapacity < 0 ? "Psyche.Knowledge.BeliefCapacity: deve ser >= 0"
         : BeliefHalfLifeFactor <= 0 ? "Psyche.Knowledge.BeliefHalfLifeFactor: deve ser > 0"

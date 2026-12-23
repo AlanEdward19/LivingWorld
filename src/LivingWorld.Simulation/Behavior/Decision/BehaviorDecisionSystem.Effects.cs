@@ -525,7 +525,9 @@ public sealed partial class BehaviorDecisionSystem
     /// quem mais combina. É assim que gente de oficinas e casas diferentes passa a se conhecer. Ninguém por perto: nada.</summary>
     private static bool? SocializeWithSomeoneNearby(WorldState world, Npc npc, long tick, TickContext ctx)
     {
-        if (world.FamilyRules.Bonds is not { TalkWithoutPartner: false } bonds) return null;
+        if (world.FamilyRules.Bonds is not { } bonds) return null;
+        var gossip = world.NeedsRules.Psyche.GossipOrDefault;
+        if (gossip.TalkWithoutPartner) return null;
 
         ulong salt = (ulong)(ctx.DrawFor("socialize", unchecked(npc.Id.Value * 1_000_003L + tick)) * (1UL << 53));
         int radius = bonds.SocializeRadius;
@@ -594,7 +596,7 @@ public sealed partial class BehaviorDecisionSystem
                 + 50.0 * LivingWorld.Domain.Population.Family.SocialBondRules.Likability(npc.Personality, other.Personality)
                 + 20.0 * chance
                 + leaning.AppealToward(world, npc, other, affection, tick)
-                + (stranger ? bonds.StrangerPullOrDefault * outgoing : 0.0);
+                + (stranger ? gossip.StrangerPull * outgoing : 0.0);
             if (stranger && (appeal > newFaceAppeal || (appeal == newFaceAppeal && newFace is not null && other.Id.Value < newFace.Id.Value)))
             {
                 newFaceAppeal = appeal;
@@ -642,7 +644,7 @@ public sealed partial class BehaviorDecisionSystem
             LivingWorld.Simulation.Objects.HomeLife.WeighBond(world, best, npc, nowMs);
         }
         if (outgoing > 0 && newFace is not null && newFace.Id != best.Id
-            && (LivingWorld.Domain.Cities.Spatial.StableHash.Mix(npc.Id.Value ^ (long)(salt >> 1)) >> 11) * (1.0 / (1UL << 53)) < outgoing * bonds.GreetChanceOrDefault)
+            && (LivingWorld.Domain.Cities.Spatial.StableHash.Mix(npc.Id.Value ^ (long)(salt >> 1)) >> 11) * (1.0 / (1UL << 53)) < outgoing * gossip.GreetChance)
         {
             LivingWorld.Simulation.Population.Family.RelationshipSystem.Bond(world, world.FamilyRules, bonds, tick, npc, newFace, sameHousehold: false, type);
             LivingWorld.Simulation.Population.Family.RelationshipSystem.Bond(world, world.FamilyRules, bonds, tick, newFace, npc, sameHousehold: false, type);

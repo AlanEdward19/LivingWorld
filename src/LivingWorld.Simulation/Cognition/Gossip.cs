@@ -64,10 +64,10 @@ internal static class Gossip
         if (DeathNews.PassOn(world, ctx, speaker, listener)) return;
         if (BiasMechanic.TellPrice(world, speaker, listener, tick) || BiasMechanic.TellPrice(world, listener, speaker, tick)) return; // #163
         if ((speaker.Psyche?.Heard ?? listener.Psyche?.Heard) is null || !On(world, out var rules)) return;
-        if (!Tell(world, speaker, listener, tick, rules)) Tell(world, listener, speaker, tick, rules);
+        if (!Tell(world, speaker, listener, tick, rules, ctx)) Tell(world, listener, speaker, tick, rules, ctx);
     }
 
-    private static bool Tell(WorldState world, Npc teller, Npc hearer, long tick, GossipRules rules)
+    private static bool Tell(WorldState world, Npc teller, Npc hearer, long tick, GossipRules rules, Scheduling.TickContext ctx)
     {
         if (teller.Psyche?.Heard is not { Count: > 0 } known || !world.HistoryRules.MediumFidelityByType.TryGetValue(TransmissionMediumType.OralTradition, out var oral)) return false;
         double affection = world.Relationships.TryGetValue(new RelationshipKey(teller.Id, hearer.Id), out var bond) ? Math.Clamp(bond.Affection, 0, 100) : 0;
@@ -84,8 +84,22 @@ internal static class Gossip
             if (score > bestScore) { bestScore = score; best = i; }
         }
         if (best < 0) return false;
-        Learn(world, hearer, Retold(world, teller, hearer, known[best], tick), rules);
+        var told = Retold(world, teller, hearer, known[best], tick);
+        Learn(world, hearer, told, rules);
+        if (IsDeath(told.What)) DeathNews.HeardOf(world, ctx, told.Who, hearer, teller.Id.Value); // o nome que chegou, certo ou trocado
         return true;
+    }
+
+    private static bool IsDeath(WorldEventKind kind) => kind is WorldEventKind.Death or WorldEventKind.Starvation or WorldEventKind.Dehydration
+        or WorldEventKind.Exhaustion or WorldEventKind.Disease or WorldEventKind.MaternalDeath or WorldEventKind.Homicide or WorldEventKind.Executed
+        or WorldEventKind.Accident or WorldEventKind.OldAge;
+
+    /// <summary>Fazia parte do fato da morte que acaba de entrar na história: sabe já.</summary>
+    internal static bool KnowsOfDeath(Npc npc, long dead, long tick)
+    {
+        if (npc.Psyche?.Heard is not { } heard) return false;
+        for (int i = 0; i < heard.Count; i++) if (heard[i].Who == dead && heard[i].Tick == tick && IsDeath(heard[i].What)) return true;
+        return false;
     }
 
     /// <summary>O que vale a pena contar: a gravidade, o quanto ainda é novidade, o quanto toca quem conta (lembrança dele com a pessoa) e se

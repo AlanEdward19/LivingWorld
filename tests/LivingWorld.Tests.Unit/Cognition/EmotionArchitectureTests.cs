@@ -101,4 +101,11 @@ public class EmotionArchitectureTests
         while (dir is not null && !File.Exists(Path.Combine(dir, "LivingWorld.sln"))) dir = Directory.GetParent(dir)?.FullName;
         return dir ?? throw new InvalidOperationException("raiz do repositório não encontrada");
     }
+
+    [Fact]
+    public void A_world_saved_without_grief_by_affection_opens_with_the_same_hash() =>
+        SavedWorld.OpensWithout((world, _) => world.NeedsRules = world.NeedsRules with
+        {
+            Psyche = world.NeedsRules.Psyche with { GriefByAffection = 0.6, GriefReferenceAffection = 70 },
+        }, "NeedsRules.Psyche.GriefByAffection", "NeedsRules.Psyche.GriefReferenceAffection");
 }
