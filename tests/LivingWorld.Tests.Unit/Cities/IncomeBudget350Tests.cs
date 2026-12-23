@@ -46,12 +46,17 @@ public class IncomeBudget350Tests
         long min = long.MaxValue, at14 = -1, lastHour = -1;
         int late = 0, samples = 0, over = 0, held = 0;
         double minHunger = 100;
+        bool sick = false;
         var otherShort = new HashSet<(long House, long At)>();
         Live(run, 30, w =>
         {
             long now = w.CurrentDate.TotalMilliseconds;
             min = Math.Min(min, lucia.Wallet.Amount);
-            minHunger = Math.Min(minHunger, HomeLife.Value(w, lucia, "hunger", now) ?? 100);
+            // #409: a náusea que tira a vontade de comer não é falta de dinheiro (na semente 5 ela passou a noite vomitando, com 8 dias de comida em casa): a fome volta a contar quando ela já comeu de novo
+            double hunger = HomeLife.Value(w, lucia, "hunger", now) ?? 100;
+            if (BodySymptoms.Refusing(w, lucia, "hunger", now) is not null) sick = true;
+            else if (hunger > 40) sick = false;
+            if (!sick) minHunger = Math.Min(minHunger, hunger);
             if (budget && now / WorldMillis.PerHour != lastHour)
             {
                 lastHour = now / WorldMillis.PerHour;

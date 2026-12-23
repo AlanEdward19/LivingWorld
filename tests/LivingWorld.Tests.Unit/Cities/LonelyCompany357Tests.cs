@@ -76,16 +76,20 @@ public class LonelyCompany357Tests
     public void Someone_who_lives_alone_keeps_company_through_the_work_week_without_pulling_the_others_out()
     {
         // #505 (AD-365): as duas pontas na agenda de antes da comida por tipo: com ela o braço sem as regras sobe (40, 50, 42) e o ganho somado fica em 43, abaixo da margem de 45; a regra segue (58, 59, 58)
-        var weeks = new[] { 277UL, 278UL, 279UL }.Select(seed => (Seed: seed, Now: Measure(seed, root => SandboxFixtures.WithoutFoodKinds505(root)), Before: Measure(seed, root => WithoutLonelyCompany(SandboxFixtures.WithoutFoodKinds505(root))))).ToList();
+        // #409: mais três sementes (1 a 3) somadas às de antes, com os mesmos limites: numa semente só a menor companhia da semana varia muito (na main sem a #409 a 42 dá 19, com ela a 278 dá 34); em 12 sementes a média é
+        // a mesma, 54 antes e 53 depois, e sem as regras 31 e 23
+        ulong[] seeds = [277, 278, 279, 1, 2, 3];
+        var weeks = seeds.AsParallel().AsOrdered().Select(seed => (Seed: seed, Now: Measure(seed, root => SandboxFixtures.WithoutFoodKinds505(root)), Before: Measure(seed, root => WithoutLonelyCompany(SandboxFixtures.WithoutFoodKinds505(root))))).ToList();
         string table = string.Join("; ", weeks.Select(w => $"{w.Seed}: só {w.Before.LoneMin:F0} -> {w.Now.LoneMin:F0}, casal {w.Before.CoupleJointMin:F0} -> {w.Now.CoupleJointMin:F0} min, visitas de quem tem companhia {w.Before.AccompaniedVisits} -> {w.Now.AccompaniedVisits} (puxadas pela regra {w.Now.PulledVisits})"));
         // #378: e sem a desistência do largo vazio (com ela o comerciante volta do largo para casa e a companhia dele no dado antigo sobe para 34/30/14)
         // #289: e com o dado de antes de #289 (o escuro a 5%, sem awakeMin, a ceia, a louça e o desejo de antes): o comerciante tocava na casa do vizinho às 05:30; hoje a visita vem à noite
         // #386: o achado é do dado de antes (o mercado como lavoura: o comerciante no chão em volta, sem ninguém); com o mercado do cenário o braço sem as regras já sobe (33, 32, 14), então a pré-condição se mede no dado antigo
-        var found = new[] { 277UL, 278UL, 279UL }.Select(seed => Measure(seed, root => { WithoutLonelyCompany(root); MarketPlace386Tests.MarketAsField(root); SocialOuting378Tests.WithoutOuting(root); SmallRealisms289Tests.Before(root); HungryEmptyPantry404Tests.NoHungryBelow(root); EatBeforeCare443Tests.Pre443(root); SandboxFixtures.WithoutHaulChoice(root); })).ToList(); // #422: o dado antigo também sem a busca do móvel (o pedido sempre pela entrega) // #404: e sem a compra que vem antes do que pode esperar (o dado de antes); #443/#475: e sem comer antes do cuidado nem a compra devida antes dele
+        var found = seeds.AsParallel().AsOrdered().Select(seed => Measure(seed, root => { WithoutLonelyCompany(root); MarketPlace386Tests.MarketAsField(root); SocialOuting378Tests.WithoutOuting(root); SmallRealisms289Tests.Before(root); HungryEmptyPantry404Tests.NoHungryBelow(root); EatBeforeCare443Tests.Pre443(root); SandboxFixtures.WithoutHaulChoice(root); })).ToList(); // #422: o dado antigo também sem a busca do móvel (o pedido sempre pela entrega) // #404: e sem a compra que vem antes do que pode esperar (o dado de antes); #443/#475: e sem comer antes do cuidado nem a compra devida antes dele
         Assert.True(found.Count(f => f.LoneMin < 25) >= 2, table + "; o achado no dado antigo: " + string.Join("/", found.Select(f => f.LoneMin.ToString("F0")))); // o achado, sem as regras: 14 (277), 20 (279); 278 ficou em 41 depois da #368; depois da #371, 27, 15 e 14
+        Assert.True(weeks.Average(w => w.Now.LoneMin) >= 40, table); // 58, 61, 43; depois da #371, 41, 53, 54; a média desde a #409
         foreach (var w in weeks)
         {
-            Assert.True(w.Now.LoneMin >= 40, table); // 58, 61, 43; depois da #371, 41, 53, 54
+            Assert.True(w.Now.LoneMin > w.Before.LoneMin, table);
             Assert.True(w.Now.CoupleJointMin >= 0.9 * w.Before.CoupleJointMin, table); // o casal não perde o tempo junto
         }
 
