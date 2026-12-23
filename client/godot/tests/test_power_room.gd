@@ -64,9 +64,9 @@ func test_the_solid_roof_is_the_one_on_screen() -> void:
 		made.add_child(house)
 		var solid: Array = Room.solids_of(house).filter(func(one: Array) -> bool: return one[1] == Room.ROOF)[0]
 		var ridge: MeshInstance3D = house.get_node("Roof")
-		for v in (ridge.mesh as Mesh).get_faces():
-			var p: Vector3 = ridge.global_transform * v
-			check(absf(Room._top(solid, p, p) - p.y) < 0.01, "%s: o vértice %s está na água do telhado (%.2f)" % [size, p, Room._top(solid, p, p)])
+		for face in Room.slopes(ridge.mesh, ridge.global_transform):
+			for p in face.points:
+				check(absf(Room._top(solid, p, p) - p.y) < 0.01, "%s: o vértice %s está na água do telhado (%.2f)" % [size, p, Room._top(solid, p, p)])
 		made.free()
 
 
@@ -235,4 +235,33 @@ func test_the_whole_thread_stays_out_of_the_building_during_the_swing() -> void:
 		director.clear()
 		actor.free()
 		layer.free()
+	tall.get_parent().free()
+
+
+## Levado para onde nenhum ponto serviria (o outro lado do prédio), o fio se solta: não fica atravessado na casa.
+func test_a_thread_that_loses_its_line_lets_go() -> void:
+	NpcActor.frozen = false
+	var tall := _house(_block(Vector2i(10, 10)), 3)
+	var layer := PowerLayer.new()
+	layer.catalog = Presentation.parse(JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/power_presentation.json")))
+	tree.root.add_child(layer)
+	layer.process_mode = Node.PROCESS_MODE_DISABLED
+	var director := PowerDirector.new(layer)
+	director.thread_of = func(id: int, path: Array, wish: Variant) -> Dictionary: return Room.thread({5: tall}, id, path, wish)
+	var actor := _actor()
+	actor.position = Vector3(15, 0, 8.5)
+	director.observe(1, actor, {"manifested": true, "form": "", "charge": 0.0, "energy": 1.0, "energy_max": 1.0,
+		"air": {"kind": "tether", "height": 0.0, "start": 1000.0, "end": 9000.0, "apex": 1.0, "anchor": 5, "hold": null, "to": Vector2i(17, 8), "route": []},
+		"casts": [{"effect": "fio-seda", "start": 1000, "duration": 8000.0, "release": 0.0, "hit": 0.0, "hit_at": null, "target": -1, "cell": Vector2i(17, 8), "has_cell": true}]}, 1000.0)
+	for i in 60:
+		if i == 20:
+			eq(layer.active(), 1, "do lado certo, o fio está preso")
+			actor.position = Vector3(15, 0, 21.5)
+		director.step(1.0 / 60.0, 1000.0 + i * 16.0)
+		actor.advance(1.0 / 60.0)
+		layer.advance(1.0 / 60.0)
+	eq(layer.active(), 0, "sem linha livre, solta")
+	director.clear()
+	actor.free()
+	layer.free()
 	tall.get_parent().free()

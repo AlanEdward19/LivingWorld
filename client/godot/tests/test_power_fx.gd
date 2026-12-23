@@ -267,6 +267,10 @@ func test_calm_turned_on_midway_reaches_what_is_already_lit_and_the_landing() ->
 	layer.shake_cb = func(amount: float) -> void: shakes.append(amount)
 	layer.thump(Vector3.ZERO, 0.4)
 	eq(shakes.size(), 1, "o pouso treme")
+	on[0] = true
+	layer.thump(Vector3.ZERO, 0.4)
+	eq(shakes.size(), 1, "ligada com a tela vazia, o pouso seguinte já não treme")
+	on[0] = false
 	var aura = layer.find(layer.play("aura-brasa", {"from": Vector3.ZERO, "loop": true}))
 	_run(layer, 1.0)
 	var bright: float = (_param(aura.parts[0], "fx") as Vector4).w

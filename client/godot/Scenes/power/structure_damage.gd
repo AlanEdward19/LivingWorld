@@ -1,7 +1,7 @@
 extends RefCounted
 ## #692 (ADR-0075): o prédio ferido por poder. O motor diz quanto da estrutura está destruído (`damagePm`, milésimos); aqui viram trincas,
 ## fuligem e buracos na parede e no telhado e entulho rente ao pé dela. Só o prédio ferido ganha peças (parede, telhado, entulho); quando o
-## degrau muda trocam só as malhas (quem guarda as peças do prédio segue com as mesmas); nada roda por quadro. O mesmo prédio tem sempre as mesmas feridas (semente = id).
+## degrau muda, ou no conserto, trocam só as malhas (quem guarda as peças do prédio segue com as mesmas); nada roda por quadro. O mesmo prédio tem sempre as mesmas feridas (semente = id).
 
 const Room := preload("res://Scenes/power/power_room.gd")
 const WOUND := preload("res://shaders/power/structure_wound.gdshader")
@@ -29,9 +29,8 @@ static func dress(node: Node3D, state: Dictionary, colors: Dictionary = {}) -> b
 	node.set_meta("damage", now)
 	var root := node.get_node_or_null(NODE) as Node3D
 	if now == 0 or not node.has_meta("roof"):
-		if root != null:
-			node.remove_child(root)
-			root.queue_free()
+		for part in root.get_children() if root != null else []:
+			part.mesh = null # consertada: as peças ficam, vazias (nenhum desenho), para quem as guardou
 		return false
 	var born := root == null
 	if born:

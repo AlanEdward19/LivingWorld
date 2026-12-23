@@ -14,7 +14,7 @@
 | `structure_damage.gd` | o prédio ferido (`damagePm`): trincas, reboco caído, rombos e entulho |
 | `power_synth.gd` · `power_sound.gd` | gera as camadas de som do dado; toca no lugar do efeito |
 | `power_hud.gd` · `power_play.gd` · `power_icons.gd` | painel e roda; teclas e pedidos ao motor; ícones por tipo |
-| `power_wire.gd` | única ligação com o app; sem o bloco não cria nada |
+| `power_wire.gd` | única ligação com o app; sem o bloco só ergue quem o motor põe no ar |
 
 Rotas lidas: `GET /extraordinary/presentation` (o bloco), `GET /players/{id}/powers` e `POST …/powers/{use,charge,form}` (ADR-0073).
 
@@ -30,10 +30,10 @@ Rotas lidas: `GET /extraordinary/presentation` (o bloco), `GET /players/{id}/pow
   color, glow, mirror}` na escala do boneco de 1,15 u: peças `box`, `cylinder`, `sphere`, `capsule`, `cone`, `blade`, `ring`, `cape`; âncoras
   `head`, `torso`, `back`, `waist`, `handL`, `handR`, `footL`, `footR`. Faixas e nomes são os do validador do motor (#106).
 - `power.air` (ADR-0073): `flight` sobe à altura do motor e paira ou voa pela velocidade; `leap` e `tether` seguem o arco dele pelo relógio do
-  mundo (o fio prende no ponto `anchor`, na borda do prédio); NPC que viaja voando segue `route` com `routeHeights`; ao sair do ar o corpo bate no chão. Quem corre além de 6,75 m/s de tela usa a pose de corrida.
+  mundo (o fio prende na borda do prédio, no ponto mais perto de `anchor` de onde não corta parede em todo o balanço; sem linha livre, se solta); NPC que viaja voando segue `route` com `routeHeights`; ao sair do ar o corpo bate no chão. Quem corre além de 6,75 m/s de tela usa a pose de corrida.
 
-- `casts[]`: preparo até `releaseMs`; o golpe chega em `hitMs` no ponto `hitAt {x, y, h}`, pelo relógio do mundo. Sem esses campos, chega no
-  fim do uso, no alvo. Som, tremor e queda por distância saem do ponto do estouro.
+- `casts[]`: preparo até `releaseMs`; o golpe chega em `hitMs` no ponto `hitAt {x, y, h}`, pelo relógio do mundo. Sem esses campos, tudo o que
+  bate (projétil, explosão, marca no chão, feixe) chega no fim do uso, no alvo. Som, tremor e queda por distância saem do ponto do estouro.
 - Junto de parede o corpo se afasta só no desenho e dobra braço e cotovelo; sem espaço para o corpo deitado, paira.
 
 ## Teclas (só com poder no corpo; trocáveis em Opções > Controles)
@@ -41,7 +41,8 @@ Rotas lidas: `GET /extraordinary/presentation` (o bloco), `GET /players/{id}/pow
 **X** segurada + **1–8** usa o poder; X sozinha repete o último; X+9 vira a página · **H** segurada carrega · **N** segurada abre a roda de
 formas (mouse ou 1–9; Esc cancela) · voando, **Espaço** segurado sobe, **Y** desce, soltar fica na altura. Painel aberto, texto, janela sem
 foco ou corpo largado soltam tudo. A mira segue `aim`, `rangeM` e `needsTarget` do poder: além do alcance, vai até ele; o que não precisa de
-alvo (explosão) sai em volta de si. O motor decide; a recusa aparece no painel. Opções > Vídeo: **Reduzir clarões**.
+alvo (explosão) sai em volta de si. O motor decide; a recusa aparece no painel. Opções > Vídeo: **Reduzir clarões** vale na hora, também
+no que já está aceso, na troca de forma e no pouso. Quem já usava X, H, N ou Y fica com a tecla; a ação nova vai para uma livre.
 
 ## Ver e medir sem jogar
 
@@ -52,6 +53,8 @@ alvo (explosão) sai em volta de si. O motor decide; a recusa aparece no painel.
 
 ## Orçamento
 
-64 efeitos, 200 desenhos, 8 luzes, 10 vozes de som e 5 sustentações. 50 efeitos do exemplo: 184 desenhos (`tests/test_power_fx.gd` barra o teto).
+64 efeitos, 200 desenhos, 8 luzes, 10 vozes de som e 5 sustentações. 50 efeitos do exemplo com a câmera perto: 185 desenhos e 193 nós;
+além de 34 u, onde ficam só as peças principais: 100 e 108. ~0,4 a 0,5 ms de script por quadro em CPU de nuvem (`tests/test_power_fx.gd` barra o teto).
 Lotado, sai o mais longe da câmera e todo efeito vivo mantém ao menos 1 desenho; o do jogador entra sempre, inteiro. As sustentações são as
-mais próximas, com a do jogador garantida. Prédio ferido: até 3 desenhos, nada por quadro.
+mais próximas, com a do jogador garantida. Prédio ferido: até 3 desenhos, nada por quadro; as peças
+ficam no prédio e só a malha troca, seguindo o telhado e a parede que ele desenhou.

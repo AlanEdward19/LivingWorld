@@ -41,7 +41,9 @@ func test_a_wounded_building_wears_its_wounds_without_being_drawn_again() -> voi
 	town.upsert(info, _state(900))
 	check((town.nodes[5] as Node3D).has_node(Damage.NODE), "redesenhada, segue ferida")
 	town.restyle(info, _state(0))
-	eq((town.nodes[5] as Node3D).get_node_or_null(Damage.NODE), null, "consertada: some")
+	check((town.nodes[5] as Node3D).get_node(Damage.NODE).get_children().all(func(part: Node) -> bool: return part.mesh == null), "consertada: nada a desenhar")
+	town.restyle(info, _state(400))
+	check((town.nodes[5] as Node3D).get_node(Damage.NODE + "/Wall").mesh != null, "ferida de novo, volta")
 	town.free()
 
 
@@ -113,8 +115,8 @@ func test_wounds_are_as_see_through_as_the_house_they_are_on() -> void:
 	town.set_opened({5: true})
 	for pm in [300, 900, 0, 1000]:
 		town.restyle(info, _state(pm))
-		var roof: GeometryInstance3D = house.get_node_or_null(Damage.NODE + "/Roof")
-		check(roof == null if pm == 0 else roof.transparency >= 0.9, "casa aberta, dano %d: o telhado ferido não tapa quem está dentro" % pm)
+		var roof: MeshInstance3D = house.get_node(Damage.NODE + "/Roof")
+		check(roof.mesh == null if pm == 0 else roof.transparency >= 0.9, "casa aberta, dano %d: o telhado ferido não tapa quem está dentro" % pm)
 	town.set_opened({})
 	check(house.get_node(Damage.NODE + "/Roof").transparency < 0.01, "fechada: volta")
 	town.set_xray(true)
