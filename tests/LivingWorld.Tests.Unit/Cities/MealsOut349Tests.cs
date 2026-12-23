@@ -362,6 +362,81 @@ public class MealsOut349Tests
         }
     }
 
+    /// <summary>A refeição guardada para a filha não trava a mesa do pai: ele come da despensa ou cozinha a dele, também no lanche de antes de deitar, e a dela segue guardada.</summary>
+    [Theory]
+    [InlineData(18)]
+    [InlineData(23)]
+    public void The_meal_kept_for_the_child_does_not_stop_the_others_from_eating_what_is_in_the_pantry(int hour)
+    {
+        var (run, home, food) = House(hour: hour, edit: WithChild);
+        var (world, rafael) = (run.World, run.Rafael);
+        var bia = world.Npcs.Single(n => n.Name == "Bia");
+        long now = world.CurrentDate.TotalMilliseconds;
+        EmptyPantry(world, home);
+        FoodSpoilage.Stash(world, home, Food.Id, 6, 12, freshOnly: true, 2, now);
+        FoodSpoilage.Stash(world, home, Meal.Id, 1, 9, freshOnly: true, 2, now);
+        food.Held = [new MealHeld(bia.Id.Value, now + 120 * 60_000L)];
+        Assert.Equal(hour == 23, Rhythm.WantsBed(world, rafael, now));
+        var uses = world.ObjectCatalog!.Objects.SelectMany(o => o.Uses ?? []).Where(u => u.Consumes?.Any(c => c.Resource == Food.Id) == true).ToList();
+        Assert.Contains(uses, u => u.Produces is null);
+        Assert.Contains(uses, u => u.Produces is not null);
+        Assert.All(uses, u => Assert.Null(ObjectUsage.Shortage(world, rafael, u)));
+        Assert.Contains(uses, u => FoodSpoilage.Served(world, bia, u, now).Consumes!.Any(c => c.Resource == Meal.Id)); // a dela vai no prato dela
+        if (hour == 23) return;
+        SetHunger(world, bia, 100);
+        SetHunger(world, run.Marina, 100);
+        SetHunger(world, rafael, 25);
+        RunUntil(run, () => (HomeLife.Value(world, rafael, "hunger", world.CurrentDate.TotalMilliseconds) ?? 0) > 60, hours: 2);
+        Assert.Contains(food.Held ?? [], h => h.Npc == bia.Id.Value);
+        Assert.True(home.Stock.GetValueOrDefault(Meal) >= 1);
+    }
+
+    /// <summary>Sábado de manhã, a feira aberta e a Marina livre em casa, com comida até a renda e dinheiro só para parte da lista da feira.</summary>
+    private static (Run Run, Household Home, HouseFood Food) SaturdayShort(bool body, double days)
+    {
+        var (run, home, food) = House(hour: 8, body: body);
+        var world = run.World;
+        RunUntil(run, () => world.CurrentDate.TotalMilliseconds >= (5 * 24 + 8) * (long)WorldMillis.PerHour && food.Trip is null && CriticalNeeds.AtHomeNow(world, run.Marina) && !CareerWork.IsAway(world, run.Marina), hours: 200);
+        long now = world.CurrentDate.TotalMilliseconds, price = world.Workplaces.Single(w => w.LocationType.Id == Fair).Prices[Food];
+        EmptyPantry(world, home);
+        food.FairDay = 0;
+        food.LastRunMs = 0;
+        var g = Groceries.RulesOf(world)!.Groceries!;
+        FoodSpoilage.Stash(world, home, Food.Id, (long)Math.Ceiling(days * Groceries.PerDay(g, home)), 8, freshOnly: true, 2, now);
+        foreach (var id in home.Members) { var n = world.FindNpc(id)!; n.TryDebitWallet(n.Wallet); SetHunger(world, n, 90); }
+        long list = Groceries.StoreOffers(world, run.Marina, now).Single(o => o.Type == Fair).List;
+        run.Marina.CreditWallet(new Money(price * (list * 2 / 3)));
+        return (run, home, food);
+    }
+
+    [Fact]
+    public void The_player_who_chooses_a_store_brings_what_the_wallet_pays_even_with_food_until_the_income()
+    {
+        var (run, home, food) = SaturdayShort(body: true, days: 2);
+        var (world, marina) = (run.World, run.Marina);
+        long wallet = marina.Wallet.Amount;
+        var went = PlayerInteractions.Interact(world, Ctx(world), marina, PlayerInteractions.ErrandsKind, home.Id.Value, PlayerInteractions.StorePrefix + Fair);
+        Assert.True(went.IsSuccess, went.Error);
+        var trip = food.Trip!;
+        Assert.True(trip.Units > 0); // a lista da casa vale como pedido
+        RunUntil(run, () => trip.Done);
+        Assert.InRange(trip.Carried, 1, trip.Units);
+        Assert.True(marina.Wallet.Amount < wallet && marina.Wallet.Amount >= 0);
+    }
+
+    /// <summary>A mesma manhã de sábado, com e sem dinheiro: sem ele ninguém sai para a feira (nem ela conta como feita); com ele, vão.</summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(500, true)]
+    public void Nobody_walks_to_the_fair_to_come_back_with_nothing_when_the_food_lasts_until_the_income(long extra, bool goes)
+    {
+        var (run, _, food) = SaturdayShort(body: false, days: 1.5);
+        run.Marina.CreditWallet(new Money(extra));
+        RunUntil(run, () => food.FairDay != 0 || run.World.CurrentDate.TotalMilliseconds >= (5 * 24 + 13) * (long)WorldMillis.PerHour, hours: 8);
+        Assert.Equal(goes, food.FairDay != 0);
+        Assert.Equal(goes, food.Trip is { Fair: true });
+    }
+
     [Fact]
     public void The_lunch_of_the_shift_leaves_the_food_money_of_the_house_alone()
     {
