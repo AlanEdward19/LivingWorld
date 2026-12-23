@@ -184,13 +184,20 @@ public sealed record WeatherRules
 
     public static WeatherRules Off { get; } = new() { Enabled = false };
 
+    /// <summary>Ao sul do equador a estação está meio ano à frente do calendário: janeiro é verão.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SouthernSeasons => LatitudeDeg < 0;
+
+    /// <summary>O dia do ano contado do meio do inverno do lugar (janeiro no norte, julho no sul).</summary>
+    public double SeasonalDay(double dayOfYear, int daysInYear) => SouthernSeasons ? (dayOfYear + daysInYear / 2.0) % daysInYear : dayOfYear;
+
     /// <summary>Valor do mês pelo dia do ano (0..diasNoAno-1), interpolado entre os meios dos meses: a estação muda aos poucos,
     /// não em degrau. O hemisfério sul desloca seis meses.</summary>
     public double Interpolate(IReadOnlyList<double> monthly, double dayOfYear, int daysPerMonth, int monthsPerYear)
     {
         int n = monthly.Count;
         if (n == 0) return 0;
-        double month = dayOfYear / daysPerMonth - 0.5 + (LatitudeDeg < 0 ? monthsPerYear / 2.0 : 0);
+        double month = dayOfYear / daysPerMonth - 0.5 + (SouthernSeasons ? monthsPerYear / 2.0 : 0);
         double scaled = month * n / monthsPerYear;
         int lo = (int)Math.Floor(scaled);
         double t = scaled - lo;

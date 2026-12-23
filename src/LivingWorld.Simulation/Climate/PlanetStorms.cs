@@ -50,18 +50,20 @@ public static class PlanetStorms
 
     /// <summary>Por mês do ano do calendário: parte dos dias com ciclone das latitudes médias sobre o lugar e a chuva que os furacões trazem
     /// num dia médio (mm).</summary>
-    public static (double[] CycloneShare, double[] TropicalRainMm) Expected(PlanetWeather weather, StormRules rules, PlanetSite site, WorldCalendar calendar)
+    /// <param name="Days">O que passou pelo lugar em cada dia sorteado, a partir de 1º de janeiro: <see cref="ShareYears"/> anos.</param>
+    public static (double[] CycloneShare, double[] TropicalRainMm, (bool CycloneNear, double RainMm, double WindMs)[] Days) Expected(PlanetWeather weather, StormRules rules, PlanetSite site, WorldCalendar calendar)
     {
         double[] days = new double[12], rain = new double[12];
         int year = calendar.DaysPerMonth * calendar.MonthsPerYear, total = ShareYears * year;
+        var passed = new (bool CycloneNear, double RainMm, double WindMs)[total];
         for (int day = 0; day < total; day++)
         {
-            var (near, mm, _) = Passing(weather, rules, site, day, calendar.HoursPerDay);
+            var (near, mm, _) = passed[day] = Passing(weather, rules, site, day, calendar.HoursPerDay);
             int m = (int)(day % year * 12L / year);
             if (near) days[m]++;
             rain[m] += mm;
         }
         for (int m = 0; m < 12; m++) { days[m] /= total / 12.0; rain[m] /= total / 12.0; }
-        return (days, rain);
+        return (days, rain, passed);
     }
 }
