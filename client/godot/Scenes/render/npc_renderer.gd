@@ -682,7 +682,7 @@ func target_point(npc: Dictionary) -> Vector3:
 func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) -> void:
 	var actor = nodes.get(id)
 	if actor == null:
-		spawn(store.npcs[id])
+		_be_born(id)
 		return
 	if action != actor.action:
 		actor.set_action(action, labels)
@@ -706,6 +706,25 @@ func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) ->
 		_leave(id, old_cell)
 		_join(id, to_cell) # define o lugar na célula nova antes do passo
 		actor.move_to(to_cell, walk_seconds(actor, to_cell))
+
+
+## #695: o primeiro delta depois de entrar num mundo pode trazer a vila inteira (~50 ms num quadro): passada a fatia, o resto entra na fila
+## de nascimento, que segue nos próximos quadros.
+func _be_born(id: int) -> void:
+	var frame := Engine.get_process_frames()
+	if frame != _born_frame:
+		_born_frame = frame
+		_born_usec = 0
+	if _born_usec >= SPAWN_SLICE_MS * 1000.0 and not FrameCost.unbounded_slices:
+		_spawn_queue.append(id)
+		return
+	var started := Time.get_ticks_usec()
+	spawn(store.npcs[id])
+	_born_usec += Time.get_ticks_usec() - started
+
+
+var _born_frame := -1
+var _born_usec := 0
 
 
 ## #597 (AD-406): segundos REAIS do passo até `to_cell` no passo da pessoa (a última perna; sem ela, o de referência) e no ritmo do

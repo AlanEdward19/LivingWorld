@@ -1,60 +1,73 @@
 # Verificação independente: trajetória da sociedade, fatias A e D (issue #125)
 
-**Veredito: PASS.** Commit `22a30473`. A primeira passada desta verificação, em `b6f34750`, reprovou só por falta de teste: quatro comportamentos
-novos podiam ser apagados sem que nenhum teste reprovasse. O commit novo muda só `SocietyTrajectoryTests.cs` (`git diff b6f34750 22a30473 --stat`),
-e as seis mutações que sobreviviam agora reprovam. O defeito da verificação anterior (cidade-filha sem marco de fundação) está resolvido.
+**Veredito: PASS.** Commit `057ea2fb`. Esta passada conferiu só o que mudou desde `b60a8121`, que reprovou por falta de teste em duas linhas de
+`FactText.cs`. As duas agora têm teste (`FactTextTests.cs`), e apagar qualquer uma reprova. O que não mudou vale do parecer em `b60a8121`.
+
+## Critérios
 
 | Critério | Resultado | Evidência (`SocietyTrajectoryTests.cs`, salvo indicação) |
 |---|---|---|
-| 1. Fundação, fome e emigração em ordem, com a cadeia | PASS | `A_daughter_city_tells…`; reprova com um elo só e sem o par filha e mãe |
-| 2. Ler não muda os hashes | PASS | `Reading_the_three_views…`; reprova se gasta um id; igual nos mundos reais abaixo |
-| 3. Moradores não contam o que ninguém dali conta | PASS | `The_tales_never_carry…`; reprova lendo o cânone de outra cidade |
-| 4. Sem escopo, recusados | PASS | `The_truth_needs…`; reprova sem cada checagem |
-| 5. Antes e depois cercam o marco | PASS | `Indicators_before_and_after…` e, na fundação sem evento, `An_untold_founding…`; reprovam sem cada lado |
-| 6. Fundida: herdeira e técnicas passadas | PASS | `A_merged_city…`; reprova sem herdeira, sem a marca e marcando a técnica vinda de outra fusão |
-| 7. Linhagem com pais e avós arquivados | PASS | `Descendants_are_counted…`, `The_founders_line…`; reprovam sem fatos e sem pais |
-| 8. Log antigo situa quem morreu ou saiu | PASS | `A_log_without_the_city…`; reprova sem o recurso à cidade da pessoa |
-| 9. Bicho fora da fome e da linhagem | PASS | `An_animal_that_dies…`, `The_birth_record…`; reprovam sem os filtros |
-| 10. Absorvida guarda só o que viveu | PASS | `A_city_keeps…`; reprova sem o corte de antes e no tick da fusão |
-| 11. Toda filha tem o marco, uma vez, nela e na mãe | PASS | dois testes novos; reprovam sem a fundação, duplicada, só na mãe, só na filha e no tick 0 |
+| 1 a 11 | PASS | os testes continuam passando; as mutações deles são do parecer em `22a30473` e não foram repetidas |
+| 12. Fato preso à pessoa errada fora dos relatos, da biografia e do diário | PASS | `The_tales_leave_out…`, `Every_kind_heavy_enough…`, `After_the_dead_go_to_the_archive…`, `The_death_of_who_came_back…`; corridas abaixo |
+| 13. Crônica e biografia em frase, sem registro cru | PASS | `Biography_and_chronicle_say…` e os dois de `FactTextTests.cs` (integração): data, registro cru, crime sem nome, fato alheio sem nome e arquivado com nome |
 
-## Fundação no mundo real (corrida em `b6f34750`)
+O diário não tem teste próprio do filtro: ele lê `NpcBiographyQuery.Timeline` (`PlayerDiary.cs:44`), e é lá que o filtro está provado.
 
-`default.json` (sementes 1, 2, 3 e 42), `test-civilization.json` e `test-living-village.json`, 40 anos cada, conferidos a cada ano: das 46
-cidades-filhas, 6 têm o evento no log. **Todas têm um marco só**, no tick e com a mãe que a cidade guarda, e a mãe lista exatamente as
-filhas do mundo e do legado. Nenhum em cidade sem mãe, nenhum duplicado ou fora de ordem. Na semente 2, com 3 anos e a série real, o antes e o depois estão certos; o marco é igual com o mundo salvo e
-relido, e com o log cortado no último ano.
+## Falhas das passadas anteriores, resolvidas
 
-## As quatro falhas da primeira passada
+- `3ebdcc75`: a morte de bicho ou planta passava a ser da pessoa de mesmo número depois que ela ia para o arquivo frio. Vale agora a data guardada no
+  arquivo; o teste reprova as sete mutações do ramo.
+- `b60a8121`: nome em fato alheio e nome de quem foi arquivado, sem teste. Resolvido.
+- `057ea2fb`, com a #217: quem morreu e voltou à vida mantém a morte de antes. A conta dos dias é a mesma de quem emite (`Resurrection.cs:118`).
 
-| Mutação que passava | Teste que reprova agora | As asserções são honestas? |
-|---|---|---|
-| Sem antes; sem depois (`SocietyTrajectoryQuery.cs:77`, `:79`) | `An_untold_founding…` | sim: 30 e 24 diferem entre si e da outra cidade (-1) |
-| `LastTick` 0; `Count` 0 (`:79`) | `An_untold_founding…` | sim: a cidade nasce no tick 8690, não no 0 |
-| Data verdadeira no relato (`SocietyTaleQuery.cs:25`) | `A_tale_carries_the_distorted_date…` | sim: exige um relato com a data errada, então não aprova vazio |
-| Passada por qualquer causa (`SocietyLegacyQuery.cs:62`) | `A_merged_city…` | sim: há fusão no log, e a técnica veio da fusão de uma terceira cidade |
+## Lista de tipos, conferida no enum e em quem emite
 
-Li a mensagem de quatro das seis reprovações: cada uma cai na asserção que devia (sem o antes, por valor nulo). Na data, só 1 dos 13 relatos sai
-com a data errada; se a distorção mudar, o teste reprova em vez de passar calado.
+- Todo tipo que alcança 0,4 está do lado certo: os que começam por outro número estão na lista, 28 são emitidos com o id da pessoa primeiro, e
+  `CompensatingCorrection` começa pelo id do fato, mas é gravada já com as pessoas certas.
+- `SkySign`, `WindStorm` e `OutbreakEnded` chegam no máximo a 0,39: hoje não viram fato, e estar na lista é só precaução.
+- Os ids do céu são texto (`impact-…`, `storm-…`, `end-…`), então o fato do céu sai sem pessoa nenhuma. O caso "impacto 9 = pessoa 9" não acontece hoje.
+- Os seis tipos de poder que estavam na lista por engano saíram dela.
+- Tipos da #217: `DeadReturned` (alcança 0,4), `EstateReclaimed`, `GhostNoticed`, `GhostDeparted` e `PastLifeRecalled` começam por pessoa, e
+  `HouseAbandoned`, pela casa: todos do lado certo. Fora `DeadReturned`, nenhum chega a 0,4 (no máximo 0,39).
 
-## Mutações
+## Corridas (em `b60a8121`)
 
-46, ligadas por variável de ambiente numa compilação só (as 44 de antes e duas novas: tamanho verdadeiro no relato e nenhuma técnica passada): 45
-reprovam. Sobrevive a troca da ordem das filhas em `UntoldFoundings`, que não muda nada (a lista é reordenada depois).
+Cada fato comparado com o sistema que o emitiu, a cada 5 anos, com limiar 0,4:
 
-## Comandos
+| Mundo | Fatos | De outro dono | Errado que passou | Certo cortado | Registro cru |
+|---|---|---|---|---|---|
+| vila de código, semente 1, 25 anos, com bicho e planta, 59 arquivados | 1283 | 833 | 0 | 0 | 0 |
+| `default.json`, semente 42, 15 anos, 4 arquivados | 32 | 0 | 0 | 0 | 0 |
+
+Nenhum relato veio de fato errado. `default.json` não tem bicho nem planta; só a vila de código os semeia. Nenhuma das duas teve evento do céu.
+
+## Mutações (uma compilação, ligadas por variável de ambiente; todas desfeitas)
+
+- **Reprovam, em `b60a8121`:** `AreRight` sempre verdadeiro; sem filtro no relato; sem filtro na biografia; morto sem conferir a data; no arquivo frio,
+  sem consultar, sempre verdadeiro e sempre falso; sem o arquivo, sempre verdadeiro, sempre falso, sem `NextNpcId` e sem o peso; dia, mês e ano;
+  crime com nome; sem nomes; registro cru na afirmação e na prosa.
+- **Reprovam, em `3ebdcc75` (trecho igual):** tirar da lista `SkySign`, `AsteroidImpact`, `GridFailure`, `WorldEnded`, `WindStorm`, `OutbreakStarted`,
+  `OutbreakEnded`, `Evicted` e `FactRecorded`; a lista sempre errada; sem comparar o número; sem o caso doença = doente; cria, ninhada e muda; morto sempre certo.
+- **Reprovam, em `057ea2fb`:** as duas linhas de `FactText.cs`; sem a volta à vida; volta sem conferir os dias.
+- **Sobrevive por ser redundante:** volta sem conferir quem. `HistoryIndex.ByEntity` já só devolve as voltas daquela pessoa.
+- **Sobrevivem sem efeito hoje:** tirar da lista `VentureFounded`, `WorkplaceBankrupt`, `RentUnpaid` e `LoanDefaulted` (não
+  alcançam 0,4); não juntar nomes repetidos.
+
+## Comandos (sem mutação)
 
 | Comando | Commit | Resultado |
 |---|---|---|
-| `bash scripts/test.sh --no-build --filter "FullyQualifiedName~SocietyTrajectory"` | `22a30473` | EXIT=0; 38 passaram |
-| `bash scripts/build.sh`; `bash scripts/lint.sh` | `22a30473` | EXIT=0 nos dois; lint OK em 17 arquivos |
-| `bash scripts/verify.sh` | `b6f34750` | EXIT=0; lint OK; Unit: 7504 passaram, 0 falharam, 5 pulados |
-| `bash scripts/world-baselines.sh --no-build` | `b6f34750` | EXIT=0; 2 + 6 passaram |
+| `bash scripts/build.sh` | `057ea2fb` | EXIT=0 |
+| `bash scripts/test.sh --no-build`, filtro SocietyTrajectory | `057ea2fb` | 59 passaram, 0 falharam |
+| `bash scripts/test.sh --project integration --no-build`, filtros FactText e Narrative | `057ea2fb` | 29 passaram, 0 falharam |
+| unit, filtros History, Narrative, Diary e PlayerGoals | `b60a8121` | 279 passaram, 0 falharam, 2 pulados |
+| integração, filtros Narrative, History e PlayerGoals | `b60a8121` | 40 passaram, 0 falharam |
+| `bash scripts/verify.sh` | `057ea2fb` | **pendente do CI do PR**; não foi rodado aqui |
 
-O `verify.sh` inteiro e as corridas do mundo real não foram repetidos no commit novo: o código do motor é idêntico, só o arquivo de teste mudou.
+## Limites e observações
 
-## Observações
-
-- A crônica escreve o texto cru do fato (`ChronicleGenerationSystem.cs:74`): a morte por fome passa de `7` para `7|fome|<id da cidade>`, como outros eventos já fazem.
-- `docs/README.md` ainda não aponta para `docs/domain/society-trajectory.md`.
-- As fatias B e C (rota e tela) e o custo do motor não foram verificados aqui.
+- Cada morte por doença grava dois fatos (`OutbreakSystem.cs:70` e `:71`), e a crônica e a biografia repetem a mesma frase. Já era assim antes desta entrega.
+- A crônica da cidade ainda conta a morte de bicho ou planta como "Um habitante faleceu", sem nome. O critério 12 só cobre relatos e biografia.
+- Crime sai sem nome na frase, mas a biografia de quem o cometeu lista o crime entre os fatos dela.
+- Custo do motor, medido pelo autor em `b60a8121` e não repetido aqui: 2,10 contra 2,24 µs por NPC-tick, alocação igual (3 rodadas alternadas).
+- Os hashes do mundo e as fatias B e C não foram verificados nesta passada. A volta à vida só foi provada em teste montado.
