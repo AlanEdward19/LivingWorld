@@ -48,6 +48,7 @@ public class HomeLifeTests
         Assert.True(service.SetTickDelta(world, "alan", Fine).IsSuccess);
         var body = Marina(world);
         Assert.True(service.Incarnate(world, body.Id, "alan", PossessionMode.Full).IsSuccess);
+        LivingWorld.Simulation.Objects.CriticalNeeds.SetFreeWill(world, body, false); // #372: parada até a ordem do teste; sem carreiras no catálogo o corpo livre também se cuida sozinho
         var home = world.Buildings.Single();
         var door = PlayerGround.DoorOf(home)!.Value;
         body.MoveTo(door.Door, 0);
@@ -83,7 +84,7 @@ public class HomeLifeTests
         var root = new JsonObject();
         DefaultObjects.AddTo(root); // o catálogo padrão não está no código: é o arquivo scenarios/catalog/default-objects.json
         Assert.NotNull(HomeLifeLoader.Embedded("default-objects"));
-        Assert.Equal(11, root["Objects"]!.AsArray().Count);
+        Assert.Equal(13, root["Objects"]!.AsArray().Count);
         Assert.Contains("table", root["Furnishings"]!["default"]!.AsArray().Select(n => n!.ToString()));
         Assert.Contains("oficina", root["Rooms"]!["kinds"]!.AsArray().Select(n => n!["id"]!.ToString()));
     }
