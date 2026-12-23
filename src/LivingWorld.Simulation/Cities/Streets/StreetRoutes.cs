@@ -383,6 +383,9 @@ public static class StreetRoutes
     private static int Index(StreetRouteState state, CellCoord c) =>
         c.X >= 0 && c.Y >= 0 && c.X < state.W && c.Y < state.H ? c.Y * state.W + c.X : -1;
 
+    /// <summary>#194: as células dos poços, em índice do mapa. Fora de <see cref="StateOf"/>: uma captura lá dentro alocaria em toda consulta de rota.</summary>
+    private static int[] WellCells(GroundLedger ground, int width) => ground.Wells is { Count: > 0 } wells ? [.. wells.Select(w => w.Y * width + w.X)] : [];
+
     /// <summary>O estado de rotas em vigor: refeito quando o chão (revisão), os obstáculos (virada do mês) ou o vau mudam.</summary>
     internal static StreetRouteState StateOf(WorldState world)
     {
@@ -410,7 +413,7 @@ public static class StreetRoutes
         if (state.WellVersion != ground.WellVersion || fresh)
         {
             // #194: ninguém anda por cima de um poço; a rede só é refeita quando um nasce ou some (secar ou mudar de regra não muda o chão)
-            int[] wells = ground.Wells is { Count: > 0 } list ? [.. list.Select(w => w.Y * state.W + w.X)] : [];
+            int[] wells = WellCells(ground, state.W);
             surfaces |= !wells.AsSpan().SequenceEqual(state.Wells);
             (state.Wells, state.WellVersion) = (wells, ground.WellVersion);
         }

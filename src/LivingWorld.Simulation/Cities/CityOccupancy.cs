@@ -805,7 +805,7 @@ public static class CityOccupancy
         // que valem para uns bounds específicos. Sem isso, alternar entre os bounds por população e os
         // bounds crescidos refazia o passe inteiro a cada chamada.
         if (plan is not null && plan.MapWidth == world.Map.Width && plan.MapHeight == world.Map.Height
-            && (plan.Bounds == bounds || !plan.HasDerived) && plan.Ground.Wells.SequenceEqual(Wells.WellGround.CellsOf(world)))
+            && (plan.Bounds == bounds || !plan.HasDerived) && Wells.WellGround.Same(world, plan.Ground.Wells))
         {
             if (plan.Bounds != bounds)
             {

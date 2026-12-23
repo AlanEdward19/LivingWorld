@@ -81,6 +81,27 @@ internal sealed class WellGround
         foreach (var work in ground.Builds) if (work.IsWater && work.Repairs is null) yield return new CellCoord(work.X, work.Y);
     }
 
+    /// <summary>Se <paramref name="known"/> ainda são os poços e obras de água de agora, na mesma ordem. Sem alocar: a planta da cidade pergunta isto a
+    /// cada consulta.</summary>
+    public static bool Same(WorldState world, IReadOnlyList<CellCoord> known)
+    {
+        int n = 0;
+        if (world.Ground is { } ground)
+        {
+            if (ground.Wells is { } wells)
+                for (int i = 0; i < wells.Count; i++, n++)
+                    if (n >= known.Count || known[n] != wells[i].Cell) return false;
+            for (int i = 0; i < ground.Builds.Count; i++)
+            {
+                var work = ground.Builds[i];
+                if (!work.IsWater || work.Repairs is not null) continue;
+                if (n >= known.Count || known[n] != new CellCoord(work.X, work.Y)) return false;
+                n++;
+            }
+        }
+        return n == known.Count;
+    }
+
     private sealed class LotMemo
     {
         public int Occupied;
@@ -94,11 +115,13 @@ internal sealed class WellGround
     /// ele só cresce, então a contagem de células diz se mudou.</summary>
     public static CityGround With(WorldState world, CityGround ground)
     {
-        var wells = CellsOf(world).ToArray();
-        if (wells.Length == 0) return ground;
+        if (Same(world, [])) return ground;
         var memo = Lots.GetOrCreateValue(ground);
-        if (memo.Occupied != ground.Occupied.Count || !memo.Wells.AsSpan().SequenceEqual(wells))
+        if (memo.Occupied != ground.Occupied.Count || !Same(world, memo.Wells))
+        {
+            CellCoord[] wells = [.. CellsOf(world)];
             (memo.Occupied, memo.Wells, memo.With) = (ground.Occupied.Count, wells, ground.WithOccupied(wells));
+        }
         return memo.With;
     }
 }
