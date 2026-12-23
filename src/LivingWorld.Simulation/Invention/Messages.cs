@@ -70,6 +70,10 @@ public static class Messages
     /// <summary>As duas casas se sabem pelo contato do dia a dia, sem recado (sempre, sem o bloco).</summary>
     internal static bool Near(WorldState world, CellCoord a, CellCoord b) => Rules(world) is not { } rules || Meters(world, a, b) <= rules.ContactM;
 
+    /// <summary>Quem mora em <paramref name="b"/> nota o que acontece com quem está só em <paramref name="a"/> (sempre, sem o bloco).</summary>
+    internal static bool Notices(WorldState world, CellCoord a, CellCoord b) =>
+        Rules(world) is not { } rules || Meters(world, a, b) <= Math.Max(rules.ContactM, rules.NoticeRangeM);
+
     /// <summary>A pessoa está em casa: à distância da voz dela e em mãos próprias (quem viaja ou está em cativeiro não está).</summary>
     private static bool Present(WorldState world, SignalRules rules, Npc npc, Household home) =>
         npc.IsAlive && world.Crime?.CaptivityOf(npc.Id.Value) is null
@@ -87,6 +91,30 @@ public static class Messages
         foreach (var id in home.Members)
             if (id != except && world.FindNpc(id) is { } m && Present(world, rules, m, home) && (able ? Able(world, m) : Grown(world, m))) return m;
         return null;
+    }
+
+    /// <summary>A casa tem quem possa sair com o recado, mesmo que agora esteja fora.</summary>
+    private static bool CanSend(WorldState world, Household house)
+    {
+        foreach (var id in house.Members)
+            if (world.FindNpc(id) is { IsAlive: true } m && Able(world, m)) return true;
+        return false;
+    }
+
+    /// <summary>A casa habitada mais perto, até <see cref="SignalRules.NoticeRangeM"/>, com alguém de pé: a que nota que a outra parou.</summary>
+    private static Household? Noticer(WorldState world, SignalRules rules, Household house)
+    {
+        Household? nearest = null;
+        long best = rules.NoticeRangeM;
+        foreach (var other in world.Households)
+        {
+            if (other.Id == house.Id || other.IsEmpty || other.IsHomeless) continue;
+            long meters = Meters(world, house.Location, other.Location);
+            if (meters > best || (meters == best && nearest is not null && other.Id.Value > nearest.Id.Value)) continue;
+            if (Someone(world, rules, other, able: true) is null) continue;
+            (nearest, best) = (other, meters);
+        }
+        return nearest;
     }
 
     /// <summary>Tempo de quem leva a pé (ms): a rota de verdade, no passo do mundo.</summary>
@@ -113,13 +141,17 @@ public static class Messages
         }
         else
         {
+            // ninguém da casa pode sair (de cama, só crianças): quem mora perto nota, vai ver e leva a notícia
+            var from = CanSend(world, house) ? house : Noticer(world, rules, house);
+            if (from is null) { Wait(world, ledger, sender, now, world.Calendar.HoursPerDay * 60L, meters); return; }
+            long walk = from == house ? WalkMs(world, house.Location, home.Location)
+                : WalkMs(world, from.Location, house.Location) + WalkMs(world, house.Location, home.Location);
             int able = 0, away = 0;
-            foreach (var id in house.Members)
-                if (world.FindNpc(id) is { } m && Present(world, rules, m, house) && Able(world, m)) able++;
+            foreach (var id in from.Members)
+                if (world.FindNpc(id) is { } m && Present(world, rules, m, from) && Able(world, m)) able++;
             for (int i = ledger.FirstOf(house.Id.Value); i < ledger.Messages.Count && ledger.Messages[i].HouseholdId == house.Id.Value; i++)
                 if (ledger.Messages[i].DesignId == 0 && now < BackMs(ledger.Messages[i])) away++; // ainda na ida ou na volta
-            if (away >= able) { Wait(world, ledger, sender, now, world.Calendar.HoursPerDay * 60L, meters); return; } // ninguém livre para levar hoje
-            long walk = WalkMs(world, house.Location, home.Location);
+            if (away >= able && from != home) { Wait(world, ledger, sender, now, world.Calendar.HoursPerDay * 60L, meters); return; } // ninguém livre para levar hoje
             arrive = now + walk;
             Wait(world, ledger, sender, now, 2 * walk / 60_000, meters);
         }

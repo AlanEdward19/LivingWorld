@@ -6,7 +6,7 @@
 ## O que muda quando está ligado
 
 Hoje a mãe que mora em outra cidade socorre a filha no dia em que falta comida, sem que ninguém a avise. Com o bloco, a necessidade de uma
-casa tem de **chegar** a quem mora além do contato do dia a dia (`ContactM`): parente, amigo ou, sem mais ninguém, o vizinho mais perto. O grito de sede não passa desse contato.
+casa tem de **chegar** a quem mora além do contato do dia a dia (`ContactM`): parente, amigo ou, sem mais ninguém, o vizinho mais perto. A criança ou o doente com sede é notado até `NoticeRangeM`.
 
 | Peça | Regra |
 |---|---|
@@ -16,6 +16,7 @@ casa tem de **chegar** a quem mora além do contato do dia a dia (`ContactM`): p
 | Código | duas casas combinam o toque quando um recado chega a pé e uma delas já tem com que tocar |
 | Rede | a casa que ouve, tem a sua peça e combinou com a próxima repete o toque (até `MaxRelays`) |
 | Presença | bate ou leva quem está em casa e pode (crescido, do jovem ao idoso, fora da cama); ouve quem está em casa; o ausente (viagem, cativeiro) é avisado na volta por quem ficou; casa vazia perde o recado, e a que pede manda outro |
+| Casa parada | se ninguém da casa pode sair (de cama, só crianças), a casa habitada mais perto, até `NoticeRangeM` (5 km), nota, vai ver e leva a notícia; mais longe que isso, ninguém sabe |
 | Decisão | quem ouviu decide na chegada se ajuda (`MutualAidSystem`), e segue sabendo por `NewsDays` dias; vale para comida, moeda e água, em remessa ou em mãos |
 
 Eventos: `HelpAsked` (com a célula da casa) → `HelpHeard` (causa: o pedido) → `AidGiven` (causa: o que ouviu).
@@ -28,7 +29,7 @@ Eventos: `HelpAsked` (com a célula da casa) → `HelpHeard` (causa: o pedido) �
 - Parede que não aguenta a batida quebra; o que não passa da voz não serve (`Faint`).
 
 Um oco de madeira de 60 cm dá cerca de 1,2 km; parede leve chega a 3 ou 4 km. **A conferir** antes de virar padrão: potência da batida,
-fração irradiada, alcance da voz, sinais por minuto e distância de contato.
+fração irradiada, alcance da voz, sinais por minuto, distância de contato e de quem nota.
 
 ## Invenção sobre invenção
 

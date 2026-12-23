@@ -171,7 +171,7 @@ internal static class WaterErrand
         foreach (var other in world.Households)
         {
             if (other.IsEmpty || other.IsHomeless || (other.Id == home.Id && !outside) || other.City != home.City
-                || !LivingWorld.Simulation.Invention.Messages.Near(world, at, other.Location)) continue; // #187: o grito não passa do contato do dia a dia
+                || !LivingWorld.Simulation.Invention.Messages.Notices(world, at, other.Location)) continue; // #187: quem mora longe demais não nota a criança ou o doente com sede
             long d = Math.Abs((long)other.Location.X - at.X) + Math.Abs((long)other.Location.Y - at.Y);
             near.Add((Spare(world, other) <= 0, d, other.Id.Value, other));
         }

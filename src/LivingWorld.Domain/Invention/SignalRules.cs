@@ -10,6 +10,10 @@ public sealed record SignalRules
     /// <summary>Até que distância (m) a necessidade de uma casa se sabe por contato do dia a dia, sem recado. A conferir.</summary>
     public int ContactM { get; init; } = 1000;
 
+    /// <summary>Até que distância (m) quem mora perto nota que uma casa parou (ninguém dela pode sair: de cama, só crianças) e vai ver. Uma hora
+    /// a pé. Zero = ninguém nota. A conferir.</summary>
+    public int NoticeRangeM { get; init; } = 5000;
+
     /// <summary>Por quantos dias um pedido recebido vale para quem ouviu.</summary>
     public int NewsDays { get; init; } = 7;
 
@@ -46,6 +50,7 @@ public sealed record SignalRules
     /// <summary>Primeira regra violada, com o campo; nulo se está tudo certo.</summary>
     public string? Validate() =>
         ContactM < 0 ? "ContactM: não pode ser negativo"
+        : NoticeRangeM < 0 ? "NoticeRangeM: não pode ser negativo"
         : NewsDays is < 1 or > 365 ? "NewsDays: entre 1 e 365"
         : VoiceRangeM < 1 ? "VoiceRangeM: maior que zero"
         : StrikePowerMw is < 1 or > 1_000_000 ? "StrikePowerMw: entre 1 e 1000000"

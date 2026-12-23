@@ -294,6 +294,7 @@ public sealed partial class WorldState
     internal void ForgetBooksOf(NpcId id)
     {
         Invention?.ForgetArchived(id.Value);
+        LivingWorld.Simulation.Invention.Messages.Forget(this, id.Value); // #187: quem foi embora não espera mais resposta
         if (Crime?.RecordOf(id.Value) is { } record)
         {
             Crime.Records.Remove(record);

@@ -22,6 +22,9 @@ public class MessageTests
     private static readonly CellCoord Home = new(1, 1), Far = new(9, 1), Middle = new(5, 1); // célula de ~250 m: 2 km e 1 km
     private static readonly SignalRules Signals = SignalRules.Default with { ContactM = 500 };
 
+    /// <summary>Ninguém mora perto o bastante para notar que a casa parou: vale só o recado de quem sai dela.</summary>
+    private static readonly SignalRules Unnoticed = Signals with { NoticeRangeM = 0 };
+
     private static readonly EconomyRules Economy = EconomyRules.Create(
         enabled: true, foodResourceId: 1, waterResourceId: 2,
         capacityByResourceLocation: new Dictionary<(int, int), long>(), spoilagePerDayByResource: new Dictionary<int, double>(),
@@ -300,7 +303,7 @@ public class MessageTests
     [InlineData(7, false)]
     public void Whoever_is_grown_and_on_their_feet_carries_the_message(int age, bool goes)
     {
-        var scene = Build(Signals, Far, needyAge: age);
+        var scene = Build(Unnoticed, Far, needyAge: age);
         scene.Clock.Run(scene.World, 24 * 3);
 
         Assert.Equal(goes, scene.Sink.Count(WorldEventKind.HelpAsked) > 0);
@@ -333,7 +336,7 @@ public class MessageTests
     [InlineData(false)] // só há criança na casa
     public void Without_a_grown_person_at_home_nobody_strikes_and_nobody_goes(bool away)
     {
-        var scene = away ? Struck() : Build(Signals with { AudiblePwM2 = 200 }, Far, needyAge: 7);
+        var scene = away ? Struck() : Build(Unnoticed with { AudiblePwM2 = 200 }, Far, needyAge: 7);
         if (away) scene.Needy.MoveTo(Middle, 0);
         else { Own(scene.World, scene.Needy); scene.World.Invention!.Signals!.Agree(1, 2); }
         scene.Clock.Run(scene.World, 48);
@@ -402,16 +405,80 @@ public class MessageTests
         always.Clock.Run(always.World, 24 * 5);
         Assert.True(Water(always) > 0, "controle: sem o bloco a água vai na hora");
 
-        var unaware = Dry(Signals);
+        var unaware = Dry(Unnoticed);
         unaware.Clock.Run(unaware.World, 24 * 5);
         Assert.Equal(0, Water(unaware));
 
-        var told = Dry(Signals);
+        var told = Dry(Unnoticed);
         (told.World.Invention!.Signals ??= new SignalLedger()).Messages.Add(new HelpMessage(1, told.Needy.Id.Value, told.Relative.Id.Value, 0, 0, 0, 0, 0, EventId: 0));
         told.Clock.Run(told.World, 24 * 5);
         Assert.True(Water(told) > 0, "quem ouviu manda");
         if (!byHand) Assert.Equal(0, told.Sink.Events.First(e => e.Event.Payload.EndsWith("|water", StringComparison.Ordinal)).Event.CauseEventId);
     }
+
+    /// <summary>A casa que parou (só crianças, ou todos de cama) não tem quem leve recado. Quem mora perto nota e vai ver: a água da
+    /// casa dele, ou a de um parente a quem ele leva a notícia, chega a tempo. Longe de todos, ninguém nota.</summary>
+    [Theory]
+    [InlineData(5000, false, false, true)] // a avó, a 2 km, nota e vai
+    [InlineData(1200, false, false, false)] // longe demais para notar
+    [InlineData(1200, true, false, true)] // quem mora no meio do caminho nota e leva a notícia à avó
+    [InlineData(1200, true, true, false)] // o do meio também está de cama
+    public void A_house_where_nobody_can_leave_is_noticed_by_who_lives_near(int noticeRangeM, bool someoneBetween, bool alsoInBed, bool saved)
+    {
+        var scene = Build(Signals with { NoticeRangeM = noticeRangeM }, Far, water: true);
+        InBed(scene.World, scene.Needy);
+        scene.Distant.Deposit(new ResourceType(2), 100);
+        if (someoneBetween)
+        {
+            var passer = Person(scene.World, "vizinho", 40, Middle);
+            House(scene.World, 3, Middle, passer);
+            if (alsoInBed) InBed(scene.World, passer);
+        }
+        scene.Clock.Run(scene.World, 24 * 2);
+
+        var water = scene.Sink.Events.Where(e => e.Event.Kind == WorldEventKind.AidGiven && e.Event.Payload.Split('|') is [_, var to, _, "water"] && to == $"{scene.Needy.Id.Value}").ToList();
+        Assert.Equal(saved, water.Count > 0);
+        if (!saved) return;
+        var heard = scene.Sink.Events.Single(e => e.Event.EventId == water[0].Event.CauseEventId).Event;
+        Assert.Equal(WorldEventKind.HelpHeard, heard.Kind);
+        var asked = scene.Sink.Events.Single(e => e.Event.EventId == heard.CauseEventId);
+        Assert.Equal(WorldEventKind.HelpAsked, asked.Event.Kind);
+    }
+
+    /// <summary>Quem nota gasta a ida até a casa e a volta (o chão de cada sentido pesa diferente); o recado de quem sai dela, só a ida.</summary>
+    [Fact]
+    public void Going_to_see_takes_the_way_there_and_the_way_back()
+    {
+        long Minutes(bool inBed)
+        {
+            var scene = Build(Signals, Far, water: true);
+            if (inBed) InBed(scene.World, scene.Needy);
+            scene.Clock.Run(scene.World, 24 * 2);
+            return long.Parse(scene.Sink.Events.First(e => e.Event.Kind == WorldEventKind.HelpAsked).Event.Payload.Split('|')[7], System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        long sent = Minutes(false);
+        Assert.True(sent > 0);
+        Assert.InRange(Minutes(true), sent * 3 / 2, sent * 5 / 2);
+    }
+
+    /// <summary>O vizinho mais perto está de cama: quem nota é o seguinte.</summary>
+    [Fact]
+    public void The_next_house_notices_when_the_nearest_is_in_bed_too()
+    {
+        var scene = Build(Signals with { NoticeRangeM = 1200 }, Far, water: true);
+        InBed(scene.World, scene.Needy);
+        var sick = Person(scene.World, "vizinho de cama", 40, new CellCoord(3, 1));
+        House(scene.World, 3, new CellCoord(3, 1), sick);
+        InBed(scene.World, sick);
+        House(scene.World, 4, Middle, Person(scene.World, "vizinha", 40, Middle));
+        scene.Clock.Run(scene.World, 24 * 2);
+
+        Assert.Contains(scene.Sink.Events, e => e.Event.Kind == WorldEventKind.HelpAsked && e.Event.Payload.StartsWith($"{scene.Needy.Id.Value}|", StringComparison.Ordinal));
+    }
+
+    private static void InBed(WorldState world, Npc npc) =>
+        world.AddInfection(new LivingWorld.Domain.Health.Infection(npc.Id, 1, 24 * 60) { Symptomatic = true, Bedridden = true });
 
     // ---------------- o livro dos recados ----------------
 
@@ -513,6 +580,19 @@ public class MessageTests
         Assert.Single(world.Invention.Signals.Designs);
     }
 
+    /// <summary>#156: quem emigrou e foi para o arquivo frio não fica esperando resposta no livro.</summary>
+    [Fact]
+    public void Who_left_for_the_archive_no_longer_waits_for_an_answer()
+    {
+        var scene = Build(Signals, Far, Eager);
+        var ledger = scene.World.Invention!.Signals ??= new SignalLedger();
+        ledger.Put(new InventionMind(scene.Needy.Id.Value, 100, 0, 0, 0, FailureMode.None, null, 0, NeedMl: 6000));
+
+        scene.World.ForgetBooksOf(scene.Needy.Id);
+
+        Assert.Empty(ledger.Minds);
+    }
+
     [Fact]
     public void Without_anything_hollow_to_strike_there_is_no_idea()
     {
@@ -561,6 +641,7 @@ public class MessageTests
 
     [Theory]
     [InlineData("""{"Invention":{"Signals":{"ContactM":-1}}}""", "Invention.Signals.ContactM")]
+    [InlineData("""{"Invention":{"Signals":{"NoticeRangeM":-1}}}""", "Invention.Signals.NoticeRangeM")]
     [InlineData("""{"Invention":{"Signals":{"SignsPerMinute":0}}}""", "Invention.Signals.SignsPerMinute")]
     [InlineData("""{"Invention":{"Signals":{"SoundMps":"x"}}}""", "Invention.Signals.SoundMps")]
     [InlineData("""{"Invention":{"Signals":{"Drum":1}}}""", "Drum")]

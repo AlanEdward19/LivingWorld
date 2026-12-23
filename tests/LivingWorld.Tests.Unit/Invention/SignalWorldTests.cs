@@ -75,25 +75,31 @@ public class SignalWorldTests(ITestOutputHelper output)
             }
     }
 
-    /// <summary>Aceite: em mundo longo, sem nada montado, três invenções encadeadas com quem, a partir de quê e para quê; e o recado pela peça inventada corre no mundo.</summary>
+    /// <summary>Aceite: em mundo longo, sem nada montado, três invenções encadeadas com quem, a partir de quê e para quê; e o recado pela peça
+    /// inventada corre no mundo. Conjunto fixo de sementes, e não uma só: quem inventa e em que ano é da vida de cada mundo.</summary>
     [Fact]
-    public void A_long_common_world_reaches_a_traceable_chain_of_three_inventions()
+    public void Common_worlds_reach_a_traceable_chain_of_three_inventions()
     {
-        var rules = ScenarioRunner.DefaultInventionRules with { Signals = SignalRules.Default };
-        var (world, clock) = ScenarioRunner.Create(2, inventionRules: rules, costWeights: ScenarioRunner.RegionalCostWeights);
-        for (int year = 0; year < 20 && LongestChain(world) < 3; year++) clock.Run(world, world.Calendar.HoursPerYear);
-        output.WriteLine($"ano {world.CurrentDate.Year}: {Show(world)}");
+        const int Seeds = 20, Years = 20, MinWithChain = 3, MinWithPiece = 3; // medido em 1..20: 6 com a cadeia, 6 com recado pela peça
+        var worlds = new WorldState[Seeds];
+        Parallel.For(0, Seeds, i => worlds[i] = Live((ulong)i + 1, Years, SignalRules.Default));
+        for (int i = 0; i < Seeds; i++) output.WriteLine($"seed {i + 1}: {Show(worlds[i])}");
 
-        var ledger = world.Invention!;
-        var chain = ledger.Signals!.Designs.Select(id => DesignQuery.Of(world, id).Value?.Lineage).Where(l => l is { Count: >= 3 }).MaxBy(l => l!.Count)!;
-        Assert.Equal("signal", chain[0].Function);
-        for (int i = 0; i + 1 < chain.Count; i++)
+        var chains = worlds.SelectMany(w => w.Invention?.Signals?.Designs.Select(id => (World: w, Links: DesignQuery.Of(w, id).Value?.Lineage)) ?? [])
+            .Where(c => c.Links is { Count: >= 3 }).ToList();
+        Assert.InRange(chains.Select(c => c.World).Distinct().Count(), MinWithChain, Seeds - 1);
+        foreach (var (world, chain) in chains)
         {
-            Assert.Equal(chain[i + 1].Id, chain[i].ParentId); // a partir de quê
-            Assert.True(chain[i].Tick >= chain[i + 1].Tick, "quem vem depois nasce depois");
+            Assert.Equal("signal", chain![0].Function); // para quê
+            for (int i = 0; i + 1 < chain.Count; i++)
+            {
+                Assert.Equal(chain[i + 1].Id, chain[i].ParentId); // a partir de quê
+                Assert.True(chain[i].Tick >= chain[i + 1].Tick, "quem vem depois nasce depois");
+            }
+
+            Assert.All(chain, link => Assert.InRange(link.InventorId, 0, world.NextNpcId - 1)); // quem
         }
 
-        Assert.All(chain, link => Assert.InRange(link.InventorId, 0, world.NextNpcId - 1)); // quem
-        Assert.True(world.InventionTally.MessagesByDesign > 0, "o recado passa a correr pela peça");
+        Assert.True(worlds.Count(w => w.InventionTally.MessagesByDesign > 0) >= MinWithPiece, "o recado passa a correr pela peça");
     }
 }

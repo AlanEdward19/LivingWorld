@@ -15,6 +15,8 @@ técnica escrita no código.
 
 - **Bloco opcional `Invention.Signals`, desligado por padrão.** Ausente, o mundo é o de antes, byte a byte.
 - **Contato**: até `ContactM` as casas se sabem, como antes. Além disso, só por recado: comida, água, moeda e a ajuda do vizinho distante, que é avisado como o parente.
+- **Quem não pode sair é notado**: a casa sem ninguém apto, e a criança ou o doente com sede, são vistos por quem mora a até `NoticeRangeM`.
+  Cortar isso no contato matava de sede quem ficava só em casa isolada.
 - **Presença**: bate o toque ou leva o recado quem está em casa e pode; ouve quem está em casa. O ausente (viagem, cativeiro) é avisado na volta
   por quem ficou. Sem ninguém lá, o recado se perde e a casa manda outro.
 - **Meio é física, não lista**: qualquer oco percutido que se ouve além da voz serve. O alcance sai da cavidade, da massa da parede e do ar.
@@ -33,7 +35,7 @@ técnica escrita no código.
 
 ## Consequências
 - **Positivas**: a decisão de socorrer aponta para o recado que a causou; a cadeia recipiente → toque → toque melhor nasce sozinha.
-- **Custos**: com o bloco ligado, a casa sem ninguém apto (só crianças, gente de cama) não consegue pedir a quem mora longe; restam a
-  vizinhança e a esmola. Medidas de população e custo no PR #777.
+- **Custos**: a casa sem ninguém apto (só crianças, gente de cama) depende de alguém a até `NoticeRangeM` notar; mais isolada que isso, só a
+  esmola. Medidas de população e custo no PR #777.
 - **Limites**: comida e moeda chegam na hora depois da decisão; preço, fama, escrita, fio e onda ficam em issues próprias; a esmola da cidade
   segue sem recado.
