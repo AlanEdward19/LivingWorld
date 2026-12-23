@@ -17,7 +17,12 @@
 - Bebe e come do que ele tem: o peito, a água da célula, a carga (o lanche conta a boca dela), a despensa ao alcance, a ração do trabalho.
 - Antes de um sono que passaria da hora da refeição ou do copo, come e bebe, no colo ou ao ser posta na cama. Sem isso chegava
   dormindo com fome e só acordava no aperto.
-- Em casa, desce. Se quem a leva morre ou muda de casa, o vínculo acaba onde ela está.
+- Em casa (qualquer cômodo), desce. Se quem a leva morre, muda de casa ou decide não sair, ou se a sequestram, o vínculo acaba e o peso
+  sai dos braços; ela fica onde está.
+
+## Na mudança de cidade
+A pequena espera em casa até quem pode levá-la sair com ela; se ele está fora, passa em casa antes. Vão todas as que estão ali, com o peso
+de todas. A mudança só se completa quando não ficou nenhuma para trás que alguém ainda vá buscar. Sem ninguém que leve, ela vai como der.
 
 ## Ficar só é risco
 - Abaixo de 3 anos ela não se serve da despensa: precisa de alguém da casa ali. O choro de sede acorda quem dorme.
@@ -31,4 +36,5 @@ legistas ingleses ligam as mortes por acidente no campo a crianças deixadas sem
 anos nas meninas e 5–7 nos meninos (Hanawalt 1977 e trabalhos seguintes); não dão a razão entre só e acompanhada.
 
 ## Fora do escopo
-O corpo do sandbox (com o catálogo de necessidades) e o corpo com uma ordem do jogador não levam ninguém por esta regra.
+No mundo do sandbox (com o catálogo de necessidades) o bloco inteiro fica desligado, leite incluído. O corpo com uma ordem do jogador não
+leva ninguém por esta regra, mas conta como quem está em casa.
