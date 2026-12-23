@@ -67,6 +67,19 @@ public static class SandboxFixtures
         return root;
     }
 
+    /// <summary>#1027: a feira que abre sozinha, como antes (sem <c>fair.sellers</c> nem o passeio na feira): o controle, e o mundo do teste que mede outra coisa numa cena achada nele.</summary>
+    public static JsonObject WithoutFairSellers(JsonObject root)
+    {
+        var fair = Shopping349(root)["groceries"]!["stores"]!.AsArray().Select(s => s!["fair"]).First(f => f is not null)!.AsObject();
+        fair.Remove("sellers");
+        fair["belowDays"] = 3;
+        var plan = (root["DayPlan"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!).DeepClone();
+        var items = plan["pastimes"]!["items"]!.AsArray();
+        foreach (var item in items.Where(i => i!["id"]!.ToString() == "fair-stroll").ToList()) items.Remove(item);
+        root["DayPlan"] = plan;
+        return root;
+    }
+
     public static JsonObject WithoutFurnitureShop(JsonObject root)
     {
         WithoutTradesman(root); // #431: o ofício de reparos tem o posto na loja: sai junto com ela

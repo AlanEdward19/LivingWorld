@@ -40,7 +40,16 @@ public sealed record GroceryStore(
 /// <summary>#349: a ida à feira: uma por dia de feira, de quem mora a até <c>NearMin</c> minutos dela, com o fresco fora do freezer abaixo de <c>BelowDays</c> dias; leva fresco para <c>TargetDays</c>. <c>Stalls</c> (#788): quantas barracas se veem no largo
 /// enquanto ela está aberta (só desenho: 0 deixa a feira como antes, sem aparecer).</summary>
 public sealed record FairRun(int NearMin, double BelowDays, double TargetDays, int StayMin,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Stalls = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Stalls = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FairSellerRules? Sellers = null);
+
+/// <summary>#1027: quem vende na feira (<c>fair.sellers</c>); nulo: a feira abre sozinha, como antes. Com ele a barraca só abre com alguém nela, e cada casa vai à feira numa hora sua. Na manhã de feira, o adulto que
+/// mora perto e está livre até ela fechar decide vender com a chance <c>Chance</c> mais <c>Jobless</c> (sem emprego), se há freguesia para mais uma barraca (uma a cada <c>HomesPerStall</c> casas que moram perto) e mercadoria (<c>PerStall</c> unidades); chega até <c>SetupMin</c> minutos
+/// antes de abrir, e não vai por menos de <c>MinHours</c> horas. Ganha <c>Cut</c> do que a barraca dele vende, na hora. A cada <c>PauseHours</c> horas faz a pausa (<c>PauseGains</c>) e come uma unidade da banca, paga
+/// (<c>Snack</c>: a fome que ela mata, também a de quem passeia na feira). <c>Effects</c>: o que a hora de barraca dá e tira.</summary>
+public sealed record FairSellerRules(
+    int MinAgeYears, double Chance, double Jobless, double Cut, int HomesPerStall, int PerStall, int SetupMin, double MinHours, double PauseHours, double Snack,
+    IReadOnlyList<NeedGain> PauseGains, IReadOnlyList<UseEffect> Effects);
 
 /// <summary>#349: a comida de fora (<c>Shopping.mealsOut</c>), a mesma regra para o NPC e para o corpo do jogador. <c>Resource</c>: a refeição que os lugares vendem. Quem está em casa com a fome abaixo de
 /// <c>HungerBelow</c> sai para comer quando a casa está sem comida, quando não há refeição pronta e o compromisso sai antes de dar para cozinhar (<c>CookMin</c>), ou quando está cansado demais para cozinhar

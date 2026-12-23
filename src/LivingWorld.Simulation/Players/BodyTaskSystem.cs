@@ -98,9 +98,9 @@ public sealed class BodyTaskSystem : ISimulationSystem
             return;
         }
 
-        if (parts.Length == 3 && parts[2] is "oa" or "ob" && long.TryParse(parts[0], out long outingNpc) && long.TryParse(parts[1], out long outingAt))
+        if (parts.Length == 3 && parts[2] is "oa" or "ob" or "op" && long.TryParse(parts[0], out long outingNpc) && long.TryParse(parts[1], out long outingAt))
         {
-            if (world.FindNpc(new NpcId(outingNpc)) is { } outer) LivingWorld.Simulation.Objects.PastimeOuting.Event(world, ctx, outer, outingAt, parts[2]); // #297: a caminhada, a loja olhada
+            if (world.FindNpc(new NpcId(outingNpc)) is { } outer) LivingWorld.Simulation.Objects.PastimeOuting.Event(world, ctx, outer, outingAt, parts[2]); // #297: a caminhada, a loja olhada; #1027: a feira
             return;
         }
 
