@@ -60,7 +60,7 @@ public sealed class PowerCostReport
     private static string Cost(int hours, int rounds)
     {
         Arm[] arms = [new("sem-bloco", null, 0), new("ligado-sem-portador", Inert, 0), new("um-portador", Inert, 1), new("todos-portadores", Inert, int.MaxValue),
-            new("vigia-do-farol", Lighthouse, 0)];
+            new("vigia-do-farol", Lighthouse, 0), new("sem-bloco-de-novo", null, 0)]; // o último é a prova A/A: o que ele difere do primeiro é ruído
         int chunks = hours / Chunk;
         var micros = new double[arms.Length, chunks];
         var bytes = new long[arms.Length];
