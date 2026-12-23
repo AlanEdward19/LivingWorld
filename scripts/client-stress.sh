@@ -5,6 +5,8 @@
 #   village Vila do menu (150, `cidade-media`), vista da cidade, sem vsync    city  Cidade do menu (400, `grande-metropole`), idem
 #   praca   #564: a Cidade (400) às 17h (8 h de mundo; depois anda a 1x), câmera de gente (3ª pessoa) em quem tem mais gente a 20 m, sem vsync
 # API própria (build Release deste ramo, porta LW_STRESS_PORT, banco temporário): o mundo nasce pausado = mesma cena toda rodada.
+# #683: com --compare e o motor diferente da ref (`src/`, `scenarios/` ou o build), cada braço roda na API DELE (a da ref é compilada do
+# worktree): o mesmo período, a mesma semente e a mesma hora, cada um no seu motor. Motor igual: uma API só, sem build a mais. A saída diz qual.
 # Uso: bash scripts/client-stress.sh [--compare [ref]] [--rounds N] [--tol PCT] [--p1-tol PCT] [--only a,b] [--no-house] [cliente]
 #   (--only: stress, village, house, city, praca; a ref sem o passo `praca` (antes da #564) mede só o atual e o piso da praça)
 #   sem --compare: mede o ramo atual (N rodadas, padrão 3), imprime as medianas e confere o piso.
@@ -15,7 +17,8 @@
 # LW_STRESS_P1_TOL 5%) E mais da metade dos pares cai acima dela; ruído da máquina dividida (um par ruim) não reprova.
 # Piso AAA (FLOORS abaixo, referência RTX 3050): furou = exit 1. Um piso "pendente #N" (meta que uma issue aberta ainda vai
 # cumprir) mede e imprime, mas só reprova quando a PR da #N tirar a pendência; hoje nenhum está pendente.
-# Ambiente: GODOT_BIN (senão find-godot.sh), LW_STRESS_PORT (5293), LW_STRESS_API_DIR (pasta com a API já compilada),
+# Ambiente: GODOT_BIN (senão find-godot.sh), LW_STRESS_PORT (5293; a API da ref na seguinte, ou em LW_STRESS_BASE_PORT),
+# LW_STRESS_API_DIR (pasta com a API do ramo já compilada), LW_STRESS_BASE_API_DIR (idem, a da ref),
 # LW_GODOT_LIMIT_S (180 s por rodada), LW_STRESS_STEPS, LW_STRESS_HOUSE_STEPS, LW_STRESS_VILLAGE_STEPS, LW_STRESS_CITY_STEPS,
 # LW_STRESS_PLAZA_STEPS.
 set -uo pipefail
@@ -93,6 +96,16 @@ p1_gated() { case " $P1_GATED " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 # A saída do stress_verdict reprova? ("... regressao" sim; "... sem regressao" e "... insuficiente" não)
 is_regression() { case "$1" in *"sem regressao") return 1 ;; *" regressao") return 0 ;; *) return 1 ;; esac; }
 
+# #683: o motor (o que muda o mundo que a API entrega) da ref é outro? Compara a ref com a árvore de trabalho: vale o que ainda não foi
+# commitado e o arquivo novo sem `git add`. Erro do git conta como diferente: na dúvida, cada braço na sua API.
+ENGINE_PATHS="src scenarios Directory.Build.props NuGet.config"
+engine_changed() {
+  # shellcheck disable=SC2086
+  git diff --quiet "$1" -- $ENGINE_PATHS 2>/dev/null || return 0
+  # shellcheck disable=SC2086
+  [ -n "$(git ls-files --others --exclude-standard -- $ENGINE_PATHS)" ]
+}
+
 [ "${BASH_SOURCE[0]}" != "$0" ] && return 0   # `source` só carrega as funções (testes)
 
 cd "$(dirname "$0")/.."
@@ -139,74 +152,111 @@ if [ "$rc" -ne 0 ]; then echo "$(lw_godot_missing_message)" >&2; exit 2; fi
 
 # Caminho que o Godot e o dotnet do Windows entendem (C:/...); no resto, o próprio.
 native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
-WORK="$(mktemp -d)"; BASE_WT=""; API_PID=""
+WORK="$(mktemp -d)"; BASE_WT=""; API_PIDS=""
 cleanup() {
-  if [ -n "$API_PID" ]; then # espera a API soltar o banco antes de apagar a pasta
-    kill "$API_PID" >/dev/null 2>&1
-    for _ in $(seq 1 20); do kill -0 "$API_PID" >/dev/null 2>&1 || break; sleep 0.5; done
-  fi
+  local pid
+  for pid in $API_PIDS; do kill "$pid" >/dev/null 2>&1; done
+  for pid in $API_PIDS; do # espera a API soltar o banco antes de apagar a pasta
+    for _ in $(seq 1 20); do kill -0 "$pid" >/dev/null 2>&1 || break; sleep 0.5; done
+  done
   [ -n "$BASE_WT" ] && git worktree remove --force "$BASE_WT" >/dev/null 2>&1
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
-# API própria: a cidade e a casa criam mundos, e a API do jogador (api.state, LW_API_URL) nunca é tocada.
-PORT="${LW_STRESS_PORT:-5293}"; API="http://localhost:$PORT"
-curl -fs "$API/simulation/status" >/dev/null 2>&1 && { echo "porta $PORT já tem uma API: escolha outra em LW_STRESS_PORT" >&2; exit 3; }
-API_DIR="${LW_STRESS_API_DIR:-}"
-if [ -z "$API_DIR" ]; then
-  API_DIR="$WORK/api"
-  dotnet build src/LivingWorld.Api -c Release -o "$API_DIR" -v q -nologo >"$WORK/build.log" 2>&1 || { cat "$WORK/build.log" >&2; echo "build da API falhou" >&2; exit 3; }
+# A ref num worktree temporário: o cliente da base e, com o motor diferente (#683), a API dela.
+ARMS=cur
+if [ "$COMPARE" = 1 ]; then
+  BASE_WT="$WORK/base"
+  git worktree add --detach "$BASE_WT" "$REF" >/dev/null 2>&1 || { echo "não consegui criar o worktree de $REF" >&2; BASE_WT=""; exit 2; }
+  REFSHA="$(git rev-parse --short "$REF")"
+  engine_changed "$REF" && ARMS="cur base"
 fi
-# A chave de admin é só desta API (local, banco temporário): a praça avança o mundo em horas inteiras (passo do admin) e o põe para andar.
+
+# API própria: a cidade e a casa criam mundos, e a API do jogador (api.state, LW_API_URL) nunca é tocada.
+PORT_cur="${LW_STRESS_PORT:-5293}"; PORT_base="${LW_STRESS_BASE_PORT:-$((PORT_cur + 1))}"
+API_DIR_cur="${LW_STRESS_API_DIR:-}"; API_DIR_base="${LW_STRESS_BASE_API_DIR:-}"
+of() { eval "printf '%s' \"\${$1_$2:-}\""; } # of <VAR> <braço>
+# A chave de admin é só destas APIs (locais, banco temporário): a praça avança o mundo em horas inteiras (passo do admin) e o põe para andar.
 STRESS_ADMIN="stress-$$-$RANDOM"
-ADMIN_TOKEN="$STRESS_ADMIN" ConnectionStrings__World="Data Source=$(native "$WORK/stress.db")" TICK_LOOP_ENABLED=true \
-  dotnet "$API_DIR/LivingWorld.Api.dll" --urls "$API" >"$WORK/api.log" 2>&1 &
-API_PID=$!
-for _ in $(seq 1 90); do curl -fs "$API/simulation/status" >/dev/null 2>&1 && break; sleep 1; done
-curl -fs "$API/simulation/status" >/dev/null 2>&1 || { tail -n 20 "$WORK/api.log" >&2; echo "API própria fora do ar em $API" >&2; exit 3; }
-export LW_API_URL="$API" LW_USER_DIR="$(native "$WORK/user")" GODOT_BIN="$GODOT" # #587: nunca o user:// do jogador
+for arm in $ARMS; do
+  url="http://localhost:$(of PORT "$arm")"
+  curl -fs "$url/simulation/status" >/dev/null 2>&1 && { echo "porta $(of PORT "$arm") já tem uma API: escolha outra em LW_STRESS_PORT (a da ref: LW_STRESS_BASE_PORT)" >&2; exit 3; }
+  dir="$(of API_DIR "$arm")"
+  if [ -z "$dir" ]; then
+    dir="$WORK/api-$arm"; tree="$PWD"; [ "$arm" = base ] && tree="$BASE_WT"
+    (cd "$tree" && dotnet build src/LivingWorld.Api -c Release -o "$dir" -v q -nologo) >"$WORK/build-$arm.log" 2>&1 ||
+      { cat "$WORK/build-$arm.log" >&2; echo "build da API falhou ($arm)" >&2; exit 3; }
+  fi
+  mkdir -p "$WORK/data-$arm" # uma pasta por API: os mundos criados ficam ao lado do banco, e a mesma semente dá o mesmo id de mundo nos dois braços
+  ADMIN_TOKEN="$STRESS_ADMIN" ConnectionStrings__World="Data Source=$(native "$WORK/data-$arm/stress.db")" TICK_LOOP_ENABLED=true \
+    dotnet "$dir/LivingWorld.Api.dll" --urls "$url" >"$WORK/api-$arm.log" 2>&1 &
+  API_PIDS="$API_PIDS $!"
+  eval "API_$arm=\$url"
+done
+for arm in $ARMS; do
+  url="$(of API "$arm")"
+  for _ in $(seq 1 90); do curl -fs "$url/simulation/status" >/dev/null 2>&1 && break; sleep 1; done
+  curl -fs "$url/simulation/status" >/dev/null 2>&1 || { tail -n 20 "$WORK/api-$arm.log" >&2; echo "API própria fora do ar em $url" >&2; exit 3; }
+done
+if [ "$ARMS" = "cur base" ]; then API_NOTE="motor diferente, uma API por braço"
+  echo "API: o motor mudou desde $REFSHA; base = API da ref ($API_base), atual = API do ramo ($API_cur)"
+else API_base="$API_cur"; API_NOTE="motor igual, a mesma API"
+  [ "$COMPARE" = 1 ] && echo "API: o motor é o mesmo da ref $REFSHA; base e atual = API do ramo ($API_cur)"
+fi
+export LW_USER_DIR="$(native "$WORK/user")" GODOT_BIN="$GODOT" # #587: nunca o user:// do jogador
 unset LW_ADMIN_TOKEN # mundo pausado: a mesma cena em toda rodada
 
 # Mundo do menu (o período do cartão com a semente dele), pausado. WORLD guarda qual está aberto (a casa cria o seu).
 # `open_world <período> [horas]`: o mundo anda até N horas inteiras (o passo do admin, determinístico) e segue pausado. O mesmo
 # período já aberto com menos horas só avança o que falta (a API recusa outro mundo com a mesma seed: a praça vem depois da cidade).
+# Com duas APIs, as duas abrem o mesmo período e andam as mesmas horas.
 WORLD=""
 open_world() {
-  local want="${2:-0}" from=0
+  local want="${2:-0}" from=0 arm
   [ "$WORLD" = "$1@$want" ] && return 0
-  if [ "${WORLD%@*}" = "$1" ] && [ "${WORLD#*@}" -le "$want" ]; then from="${WORLD#*@}"; else create_world "$1"; fi
-  for _ in $(seq $((from + 1)) "$want"); do
-    admin_post simulation/step || { echo "não consegui avançar o mundo $1 na API própria" >&2; exit 3; }
+  if [ "${WORLD%@*}" = "$1" ] && [ "${WORLD#*@}" -le "$want" ]; then from="${WORLD#*@}"; else for arm in $ARMS; do create_world "$1" "$(of API "$arm")"; done; fi
+  for arm in $ARMS; do
+    for _ in $(seq $((from + 1)) "$want"); do
+      admin_post "$arm" simulation/step || { echo "não consegui avançar o mundo $1 na API própria ($arm)" >&2; exit 3; }
+    done
   done
   WORLD="$1@$want"
 }
-create_world() {
-  curl -fs "$API/periods/$1" | python3 -c '
+create_world() { # create_world <período> <api>
+  curl -fs "$2/periods/$1" | python3 -c '
 import json, sys
 body = json.loads(sys.stdin.buffer.read().decode("utf-8")) # UTF-8 também no Windows (cp1252 por padrão)
 scenario = body["periodDefinition"]
 if isinstance(scenario, str): scenario = json.loads(scenario)
 print(json.dumps({"scenarioJson": json.dumps(scenario), "name": "stress " + sys.argv[1], "periodId": sys.argv[1]}))' "$1" |
-    curl -fs -X POST -H 'Content-Type: application/json' --data-binary @- "$API/worlds/create" >/dev/null ||
-    { echo "não consegui criar o mundo $1 na API própria" >&2; exit 3; }
+    curl -fs -X POST -H 'Content-Type: application/json' --data-binary @- "$2/worlds/create" >/dev/null ||
+    { echo "não consegui criar o mundo $1 na API própria ($2)" >&2; exit 3; }
 }
-admin_post() { curl -fs -X POST -H "X-Admin-Token: $STRESS_ADMIN" -H "X-Admin-Actor: client-stress" -H 'Content-Type: application/json' \
-  ${2:+--data "$2"} "$API/$1" >/dev/null; }
+admin_post() { # admin_post <braço> <rota> [corpo]
+  curl -fs -X POST -H "X-Admin-Token: $STRESS_ADMIN" -H "X-Admin-Actor: client-stress" -H 'Content-Type: application/json' \
+    ${3:+--data "$3"} "$(of API "$1")/$2" >/dev/null
+}
 # A praça mede a multidão andando: pausado (`NpcActor.frozen`) ninguém caminha e a pose parada sai barata. O mundo anda no tempo de
 # quem joga (Δ 50 ms, 20 ticks/s), como na #552; cada rodada vê a praça um pouco depois, e os pares alternados dividem a deriva.
+# Com duas APIs (#683) só anda o mundo do braço medido: o par vê a mesma hora e a API do outro braço não disputa a CPU.
+LIVE=0
 run_world() {
-  admin_post simulation/tick-delta '{"deltaMs":50}' && admin_post simulation/speed '{"ticksPerSecond":20}' && admin_post simulation/resume ||
-    { echo "não consegui pôr o mundo $WORLD para andar na API própria" >&2; exit 3; }
+  local arm
+  for arm in $ARMS; do
+    admin_post "$arm" simulation/tick-delta '{"deltaMs":50}' && admin_post "$arm" simulation/speed '{"ticksPerSecond":20}' ||
+      { echo "não consegui pôr o mundo $WORLD para andar na API própria ($arm)" >&2; exit 3; }
+  done
+  LIVE=1
+  [ "$ARMS" = cur ] && { admin_post cur simulation/resume || { echo "não consegui pôr o mundo $WORLD para andar na API própria" >&2; exit 3; }; }
+  return 0
 }
+pause_world() { local arm; LIVE=0; for arm in $ARMS; do admin_post "$arm" simulation/pause; done; }
 
 CUR="$(native "$(cd "$PROJECT" && pwd)")"
 BASE=""
 if [ "$COMPARE" = 1 ]; then
-  BASE_WT="$WORK/base"
-  git worktree add --detach "$BASE_WT" "$REF" >/dev/null 2>&1 || { echo "não consegui criar o worktree de $REF" >&2; BASE_WT=""; exit 2; }
   case "$PROJECT" in /* | ?:*) BASE="$(native "$BASE_WT/client/godot")" ;; *) BASE="$(native "$BASE_WT/$PROJECT")" ;; esac # cópia fora do repo: a base é o cliente da ref
-  REFSHA="$(git rev-parse --short "$REF")"
 fi
 
 # Limite de tempo por rodada: timeout (GNU/Git Bash), gtimeout (macOS com coreutils) ou perl alarm.
@@ -217,13 +267,16 @@ limited() {
 }
 for p in "$CUR" ${BASE:+"$BASE"}; do bash scripts/godot-dev.sh --headless --path "$p" --editor --import --quit >/dev/null 2>&1 || true; done
 
-# run_one <projeto> <cenário> -> "fps p1 p5 pior_ms draws" ("-" no que falta). Cliente sem o passo `perf` (#527; ex.: uma
+# run_one <projeto> <cenário> <braço> -> "fps p1 p5 pior_ms draws" ("-" no que falta). Cliente sem o passo `perf` (#527; ex.: uma
 # main antiga) mede com o `fps` de antes: só média e pior quadro.
 run_one() {
-  local steps out code
+  local steps out code alone=0
   steps="$(steps_of "$2")"
   grep -q '"perf":' "$1/Scenes/dev_steps.gd" 2>/dev/null || steps="$(printf '%s' "$steps" | sed 's/perf:\([0-9.]*\)[^;]*/fps:\1/g')"
-  out="$(limited bash scripts/godot-dev.sh --path "$1" -- --steps "$steps" 2>&1)"; code=$?
+  [ "$LIVE" = 1 ] && [ "$ARMS" != cur ] && alone=1
+  [ "$alone" = 1 ] && { admin_post "$3" simulation/resume || { echo "não consegui pôr o mundo para andar ($3)" >&2; echo "- - - - -"; return; }; }
+  out="$(LW_API_URL="$(of API "$3")" limited bash scripts/godot-dev.sh --path "$1" -- --steps "$steps" 2>&1)"; code=$?
+  [ "$alone" = 1 ] && admin_post "$3" simulation/pause
   out="$(parse_measure "$2" "$(printf '%s\n' "$out" | grep -E '^(stress|fps|perf\[[^]]*\]): ' | tail -n 1)")"
   [ "$out" = "- - - - -" ] && echo "rodada FALHOU (código $code, limite ${LIMIT}s)" >&2
   echo "$out"
@@ -245,12 +298,12 @@ run_pairs() {
       if [ $((r % 2)) -eq 1 ]; then first=base; else first=cur; fi
       for arm in "$first" $([ "$first" = base ] && echo cur || echo base); do
         proj="$CUR"; [ "$arm" = base ] && proj="$BASE"
-        read -r f p p5 w d < <(run_one "$proj" "$sc")
+        read -r f p p5 w d < <(run_one "$proj" "$sc" "$arm")
         if [ "$arm" = base ]; then record B "$sc" "$f" "$p" "$p5" "$w" "$d"; else record C "$sc" "$f" "$p" "$p5" "$w" "$d"; fi
         echo "$sc par $r/$3 $arm: fps=$f p1=$p p5=$p5 pior_quadro_ms=$w draws=$d"
       done
     else
-      read -r f p p5 w d < <(run_one "$CUR" "$sc")
+      read -r f p p5 w d < <(run_one "$CUR" "$sc" cur)
       record C "$sc" "$f" "$p" "$p5" "$w" "$d"
       echo "$sc rodada $r/$3: fps=$f p1=$p p5=$p5 pior_quadro_ms=$w draws=$d"
     fi
@@ -270,7 +323,7 @@ for sc in "${scenarios[@]}"; do
     echo "$sc: queda nos $ROUNDS pares; confirmando com mais $ROUNDS"
     run_pairs "$sc" $((ROUNDS + 1)) $((ROUNDS * 2))
   fi
-  if [ "$sc" = praca ]; then admin_post simulation/pause; fi # o mundo andando não vaza para outro cenário
+  if [ "$sc" = praca ]; then pause_world; fi # o mundo andando não vaza para outro cenário
 done
 
 worst_of() { printf '%s\n' $1 | grep -v '^-$' | sort -g | tail -n 1; }
@@ -286,7 +339,7 @@ if [ "$COMPARE" = 0 ]; then
   case "$status" in 0) echo "PISO: ok (pendências não bloqueiam; regressão: use --compare)" ;; *) echo "PISO: FURADO" ;; esac
   exit "$status"
 fi
-line="$(date +%F) ($(lw_os), pareado, $ROUNDS pares alternados (+$ROUNDS de confirmação no cenário com queda), tolerância ${TOL}% na média e ${P1TOL}% no p1) contra \`$REFSHA\` ($REF):"
+line="$(date +%F) ($(lw_os), pareado, $ROUNDS pares alternados (+$ROUNDS de confirmação no cenário com queda), tolerância ${TOL}% na média e ${P1TOL}% no p1) contra \`$REFSHA\` ($REF; $API_NOTE):"
 for sc in "${scenarios[@]}"; do
   if ! base_has "$sc"; then
     fl="$(floor_of "$sc")"; case "$fl" in abaixo*) status=1 ;; esac
