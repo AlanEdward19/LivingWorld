@@ -630,4 +630,53 @@ public class MigrationSystemTests
         Assert.Equal(origin.Id, head.City); // estabilizou -- nunca migrou, então nunca oscilou de volta
         Assert.Equal(origin.Id, household.City);
     }
+
+    /// <summary>#141: dez casas com fome numa cidade com meia ração por pessoa e uma vila deserta ao lado, com
+    /// <paramref name="villageFood"/> rações guardadas.</summary>
+    private static List<Household> HungryTownBesideADesertedVillage(WorldState world, City town, City village, int villageFood)
+    {
+        var homes = new List<Household>();
+        for (int i = 1; i <= 10; i++)
+        {
+            var head = MakeNpc(world, i, town.Id);
+            world.AddNpc(head);
+            var home = new Household(new HouseholdId(i), town.Location, head.Id, [head.Id], city: town.Id);
+            head.JoinHousehold(home.Id);
+            world.AddHousehold(home);
+            homes.Add(home);
+        }
+        var granary = new Household(new HouseholdId(100), town.Location, new NpcId(998), [new NpcId(998)], city: town.Id);
+        granary.Deposit(Food, 5);
+        world.AddHousehold(granary);
+        var barn = new Household(new HouseholdId(101), village.Location, new NpcId(999), [new NpcId(999)], city: village.Id);
+        barn.Deposit(Food, villageFood);
+        world.AddHousehold(barn);
+        return homes;
+    }
+
+    [Fact]
+    public void A_deserted_village_without_food_does_not_draw_the_hungry()
+    {
+        var world = MakeWorld(MakeRules(employmentWeight: 1, foodWeight: 1));
+        var (town, village) = MakeTwoCities(world);
+        var homes = HungryTownBesideADesertedVillage(world, town, village, villageFood: 0);
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+
+        Assert.All(homes, home => Assert.Null(home.PendingRelocationCity));
+    }
+
+    [Fact]
+    public void Families_stop_leaving_for_a_village_when_those_on_the_way_already_eat_its_food()
+    {
+        var world = MakeWorld(MakeRules(foodWeight: 1));
+        var (town, village) = MakeTwoCities(world);
+        var homes = HungryTownBesideADesertedVillage(world, town, village, villageFood: 3);
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+        Assert.Equal(5, homes.Count(home => home.PendingRelocationCity == village.Id)); // 3 rações para 5 = 0,60; para 6 = 0,50, não vale a mudança
+
+        new MigrationSystem().Tick(world, MakeCtx(world)); // no dia seguinte ainda estão na estrada
+        Assert.Equal(5, homes.Count(home => home.PendingRelocationCity == village.Id));
+    }
 }
