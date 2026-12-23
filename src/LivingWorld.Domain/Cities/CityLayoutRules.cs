@@ -4,7 +4,7 @@ namespace LivingWorld.Domain.Cities;
 /// num lote voltado para a rua. O tamanho do lote (quintal da frente, recuo, quintal de trás) é escolha de quem constrói,
 /// pela terra (centro caro × borda), pelos meios (relativos à cidade), pelo ofício e pelo tamanho da família; quando falta
 /// terra, desce pelos degraus de <c>PlacementPolicy</c>. Medidas em células de 1,5 m (ADR-0052; #214: largo de
-/// 10,5 m, rua e travessa de 4,5 m, viela de 1,5 m, quintal de 3 a 4,5 m): ver <c>docs/domain/city-layout.md</c> e <c>building-size.md</c>.</summary>
+/// 16,5 m (#659), rua e travessa de 4,5 m, viela de 3 m (#659), quintal de 3 a 4,5 m): ver <c>docs/domain/city-layout.md</c> e <c>building-size.md</c>.</summary>
 /// <param name="Enabled">Desligado: a colocação de antes (folga de uma célula, varredura dos bounds e anéis), sem ruas.</param>
 /// <param name="SquareRadiusCells">Raio (Chebyshev) do largo no ponto de fundação; não recebe prédio.</param>
 /// <param name="MaxStreetCells">Comprimento máximo de cada rua (principal para cada lado e travessas), em células.</param>
@@ -28,7 +28,7 @@ namespace LivingWorld.Domain.Cities;
 /// <param name="PathCells">Caminho a pé mais longo da soleira até a rua para uma casa fora da frente de rua (beco, trilha).</param>
 public sealed record CityLayoutRules(
     bool Enabled = true,
-    int SquareRadiusCells = 3,
+    int SquareRadiusCells = 5,
     int MaxStreetCells = 60,
     int LaneSpacingCells = 22,
     int CentralDepthCells = 5,
@@ -55,8 +55,25 @@ public sealed record CityLayoutRules(
     public Buildings.BuildingSizeRules? Sizes { get; init; } = Buildings.BuildingSizeRules.Default;
 
     /// <summary>#214 (AD-343): largura do largo, da rua principal e das travessas (4 a 6 m: 3 células de 1,5 m) e das vielas de segunda
-    /// ordem (~2 m: 1 célula), em células. 1 = a rua de uma célula de antes.</summary>
+    /// ordem (ver <see cref="LaneWidthCells"/>), em células. 1 = a rua de uma célula de antes.</summary>
     public int StreetWidthCells { get; init; } = 3;
+
+    /// <summary>#659 (AD-421): largura das vielas de segunda ordem, em células. 2 (3 m) é a rua de carroça ou de duas pessoas lado a lado
+    /// entre as fileiras de casas; 1 = o beco de 1,5 m de antes. Nulo (como nos dois campos abaixo) = o mundo salvo antes do campo: vale a regra de antes e nada se escreve,
+    /// para a reabertura reconstruir o hash gravado.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? LaneWidthCells { get; init; } = 2;
+
+    /// <summary>#659 (AD-421): vão livre mínimo, em células, na frente e no fundo de todo prédio (a faixa da largura dele): nenhum outro prédio
+    /// cai ali. A frente é a calçada e a rua; o fundo é o quintal ou a horta. Os vizinhos de lado na mesma fileira seguem com o recuo
+    /// (<see cref="SideSetbackCells"/>, ou parede-meia). 0 = como antes (o fundo de uma fileira podia encostar a 1 célula da frente da outra).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? RowGapCells { get; init; } = 2;
+
+    /// <summary>#659 (AD-421): a maior parte do lado do mapa que o largo ocupa. Num mapa apertado o largo encolhe abaixo de <see cref="SquareRadiusCells"/>
+    /// antes de tirar a terra das casas: um quarto do lado deixa o largo padrão inteiro nos mundos do menu. 0 = sem limite, como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? SquareMapShare { get; init; } = 0.25;
 
     /// <summary>#468: a casa achada pelo caminho a pé também guarda o quintal da frente (e a calçada) entre a porta e a rua. Desligado, essa busca aceitava a porta
     /// colada na rua, em cima da calçada, quando o lugar ficava mais perto do largo.</summary>
@@ -68,8 +85,24 @@ public sealed record CityLayoutRules(
 
     public static CityLayoutRules Default { get; } = new();
 
+    /// <summary>#860: a planta de um mundo salvo sem ela. Todo mundo novo grava a sua (<c>WorldState</c>), então o nulo só vem de antes da #659, e
+    /// nasceu com esta. Congelada: quem mudar o padrão de um campo escreve aqui o valor de antes.</summary>
+    public static CityLayoutRules Unsaved { get; } = new(SquareRadiusCells: 3) { LaneWidthCells = null, RowGapCells = null, SquareMapShare = null };
+
     /// <summary>A regra de antes do AD-173, para medir pareado.</summary>
     public static CityLayoutRules Off { get; } = new(Enabled: false);
+
+    /// <summary>O raio do largo neste mapa: o pedido, até <see cref="SquareMapShare"/> do menor lado.</summary>
+    public int SquareRadiusOn(int mapWidth, int mapHeight) =>
+        SquareMapShare is { } share && share > 0
+            ? Math.Clamp((int)(Math.Min(mapWidth, mapHeight) * share / 2), 0, Math.Max(0, SquareRadiusCells))
+            : Math.Max(0, SquareRadiusCells);
+
+    /// <summary>A largura das vielas em vigor (nulo = 1, a de antes).</summary>
+    public int EffectiveLaneWidth() => LaneWidthCells ?? 1;
+
+    /// <summary>O vão entre fileiras em vigor (nulo = 0, como antes).</summary>
+    public int EffectiveRowGap() => RowGapCells ?? 0;
 
     /// <summary>Maior quintal da frente possível (alcance da porta até a rua).</summary>
     public int MaxFrontYardCells() => Math.Max(0, FrontYardCells);

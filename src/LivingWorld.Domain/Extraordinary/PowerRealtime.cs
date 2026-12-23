@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace LivingWorld.Domain.Extraordinary;
 
 /// <summary>ADR-0073: a reserva de energia que um poder dá ao portador. <see cref="Regen"/> são tokens <c>fonte:n</c> (energia por
-/// hora: <c>base</c>, <c>rest</c>, <c>sun</c>, <c>food</c>, <c>training</c>). O domínio (0–100) cresce com o uso
+/// hora: <c>base</c>, <c>rest</c>, <c>sun</c>, <c>food</c>, <c>training</c>). O domínio (0–100) cresce com o uso que gasta a reserva
 /// (<see cref="MasteryPerUse"/>) e com a carga (<see cref="MasteryPerChargeSecond"/>) e aumenta a reserva até
 /// <c>1 + </c><see cref="MasteryScale"/>.</summary>
 public sealed record PowerEnergyDescriptor(
@@ -32,7 +32,8 @@ public sealed record PowerFormDescriptor(
     long CooldownMs = 0,
     double Scale = 1,
     double EnergyFactor = 1,
-    string? EffectId = null);
+    string? EffectId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
 
 /// <summary>ADR-0073: o tempo de um uso: preparo, duração visível e recarga, e o id do efeito que o cliente desenha.</summary>
 public sealed record PowerCastDescriptor(string? EffectId, long WindupMs = 0, long DurationMs = 0, long CooldownMs = 0);
@@ -54,10 +55,11 @@ public sealed record PowerCast(
 
 /// <summary>ADR-0073: o corpo fora do chão. <c>flight</c>: voa, com a altura indo de <c>FromCm</c> a <c>ToCm</c> entre os dois instantes e parada
 /// depois. <c>leap</c> e <c>tether</c>: vai em arco de um ponto a outro (milésimos de célula) e pousa em <c>EndMs</c>; a amarra guarda
-/// o prédio em que se prendeu.</summary>
+/// o prédio em que se prendeu. <c>climb</c> (#825): grudado por fora da parede de <c>AnchorBuilding</c>, ou de pé no telhado dele; indo ao telhado,
+/// <c>ToX</c> e <c>ToY</c> são o ponto em que vai pisar.</summary>
 public sealed record PowerAir(string PowerId, string Kind, long StartMs, long EndMs, int FromCm, int ToCm)
 {
-    public const string Flight = "flight", Leap = "leap", Tether = "tether";
+    public const string Flight = "flight", Leap = "leap", Tether = "tether", Climb = "climb";
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int ApexCm { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long FromX { get; init; }

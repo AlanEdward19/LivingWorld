@@ -256,8 +256,9 @@ internal static class Kidnapping
         long now = ctx.CurrentTick;
         var rules = world.CrimeRules!;
         long caseId = held.CaseId;
-        if (outcome == "morte" && victim is { IsAlive: true }) NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide);
+        if (outcome == "morte" && victim is { IsAlive: true }) NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, killer: offender?.Id);
         bool alive = victim is { IsAlive: true };
+        var heldAt = victim?.CurrentLocation; // #145: o lugar do cativeiro, antes de voltar para casa
 
         if (alive && offender is not null)
         {
@@ -266,7 +267,7 @@ internal static class Kidnapping
                 caseId = Justice.OnCrime(world, ctx, CrimeKind.Kidnapping, offender, victim, victim.Id.Value, victim.CurrentLocation,
                     paid, category, held.Motive, caught: finder is not null, rng, victimKnows: true).CaseId;
             Violence.AddGrudge(world, victim.Id.Value, offender.Id.Value, "sequestro", rules.Violence.AssaultGrudge, now);
-            if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, victim, LifeEventKind.Kidnapped, offender.Id.Value, now);
+            if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, victim, LifeEventKind.Kidnapped, offender.Id.Value, now, place: heldAt);
             if (victim.Household is { } h && world.FindHousehold(h) is { } home) victim.MoveTo(home.Location, now);
             victim.SetCurrentAction(ActionType.Idle, now);
         }
@@ -281,7 +282,7 @@ internal static class Kidnapping
                 Violence.AddGrudge(world, kin.Id.Value, offender.Id.Value, "vinganca",
                     outcome == "morte" ? rules.Violence.KinKilledGrudge : rules.Kidnapping!.KinGrudge, now);
                 if (world.NeedsRules.Psyche.Enabled)
-                    PsycheMechanic.Experience(world, kin, outcome == "morte" ? LifeEventKind.KinMurdered : LifeEventKind.KinAssaulted, offender.Id.Value, now);
+                    PsycheMechanic.Experience(world, kin, outcome == "morte" ? LifeEventKind.KinMurdered : LifeEventKind.KinAssaulted, offender.Id.Value, now, place: heldAt);
                 if (known is not null && !known.Knowers.Exists(k => k.Npc == kin.Id.Value))
                     known.Knowers.Add(new CaseKnower { Npc = kin.Id.Value, Accused = offender.Id.Value, Value = paid });
             }

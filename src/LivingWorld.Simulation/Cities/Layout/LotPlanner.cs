@@ -13,20 +13,48 @@ internal sealed class CityGround
     public HashSet<CellCoord> Passages { get; } = [];
     public HashSet<CellCoord> Crofts { get; } = [];
 
+    /// <summary>#659 (AD-421): a faixa da frente e do fundo de cada prédio (<see cref="CityLayoutRules.RowGapCells"/>): nenhum outro prédio
+    /// cai ali (rua de verdade e quintal entre as fileiras, não beco).</summary>
+    public HashSet<CellCoord> Clearance { get; } = [];
+
     /// <summary>AD-192 (08d 166, 182): onde o lote novo não pode cair nem dar a porta (o caminho pisado, o chão de outra cidade); nulo
     /// no chão de sempre. Só no chão da busca de quem grava a posição, nunca no plano das posições derivadas.</summary>
     public LotBar? Bar { get; private init; }
 
     /// <summary>AD-192: o mesmo chão (sem cópia) com o que barra o lote novo.</summary>
-    public CityGround WithBar(LotBar bar) => new(Occupied, Passages, Crofts) { Bar = bar };
+    public CityGround WithBar(LotBar bar) => new(this) { Bar = bar };
+
+    private readonly CityGround? _source;
+    private LotGrid? _grid;
 
     public CityGround() { }
 
-    private CityGround(HashSet<CellCoord> occupied, HashSet<CellCoord> passages, HashSet<CellCoord> crofts)
+    private CityGround(CityGround source)
     {
-        Occupied = occupied;
-        Passages = passages;
-        Crofts = crofts;
+        Occupied = source.Occupied;
+        Passages = source.Passages;
+        Crofts = source.Crofts;
+        Clearance = source.Clearance;
+        _source = source._source ?? source;
+    }
+
+    /// <summary>#525: o chão em grade densa, montado na primeira busca de lote e mantido por <see cref="Add"/>. Quem barra
+    /// (<see cref="WithBar"/>) lê a do chão de origem.</summary>
+    public LotGrid GridFor(StreetNetwork network, WorldMap map)
+    {
+        if (_source is not null) return _source.GridFor(network, map);
+        if (_grid is null || !ReferenceEquals(_grid.Network, network) || !ReferenceEquals(_grid.Map, map))
+            _grid = new LotGrid(this, network, map);
+        return _grid;
+    }
+
+    private void Take(HashSet<CellCoord> set, IEnumerable<CellCoord> cells, byte flag)
+    {
+        foreach (var cell in cells)
+        {
+            set.Add(cell);
+            _grid?.Mark(cell, flag);
+        }
     }
 
     /// <summary>Planta, passagem e quintal de um prédio já posicionado. A passagem é a reta da porta até a rua; sem rua à
@@ -34,11 +62,14 @@ internal sealed class CityGround
     /// a soleira fica livre.</summary>
     public void Add(IReadOnlyList<FootprintCell> footprint, CellCoord origin, int croftCells, StreetNetwork network, WorldMap map, CityLayoutRules rules)
     {
-        foreach (var c in footprint) Occupied.Add(new CellCoord(c.Cell.X + origin.X, c.Cell.Y + origin.Y));
+        if (_source is not null) throw new InvalidOperationException("o chão que barra só lê: acrescente no de origem");
+        Take(Occupied, footprint.Select(c => new CellCoord(c.Cell.X + origin.X, c.Cell.Y + origin.Y)), LotGrid.Occupied);
         if (network.Count == 0) return;
 
         var (door, facing) = LotGeometry.DoorOf(footprint);
         var cells = footprint.Select(c => c.Cell).ToArray();
+        Take(Clearance, LotGeometry.RowStrips(cells, cells.ToHashSet(), facing, rules.EffectiveRowGap())
+            .Select(c => new CellCoord(c.X + origin.X, c.Y + origin.Y)), LotGrid.Clearance);
         var croft = croftCells <= 0 ? [] : LotGeometry.CroftOf(cells, cells.ToHashSet(), facing, croftCells)
             .Select(b => new CellCoord(b.X + origin.X, b.Y + origin.Y))
             .Where(abs => !network.Contains(abs) && abs.X >= 0 && abs.Y >= 0 && abs.X < map.Width && abs.Y < map.Height)
@@ -52,11 +83,11 @@ internal sealed class CityGround
             if (network.Contains(cell)) { reached = true; break; }
             run.Add(cell);
         }
-        if (reached) Passages.UnionWith(run);
-        else if (LotPlanner.PathToStreet(this, network, map, run[0], rules.PathCells, croft.ToHashSet()) is { } path) Passages.UnionWith(path);
-        else Passages.Add(run[0]); // sem rua nem caminho, ao menos a soleira fica livre
+        if (reached) Take(Passages, run, LotGrid.Passage);
+        else if (LotPlanner.PathToStreet(this, network, map, run[0], rules.PathCells, croft.ToHashSet()) is { } path) Take(Passages, path, LotGrid.Passage);
+        else Take(Passages, [run[0]], LotGrid.Passage); // sem rua nem caminho, ao menos a soleira fica livre
 
-        Crofts.UnionWith(croft);
+        Take(Crofts, croft, LotGrid.Croft);
     }
 }
 
@@ -129,8 +160,17 @@ internal static class LotPlanner
 
     public static (CellCoord Origin, int Croft, int Orientation)? Find(
         CityGround ground, StreetNetwork network, WorldMap map, CityLayoutRules rules, IReadOnlyList<Option> options,
-        LotProfile profile, int level, int start, out int found, int[]? order = null)
+        LotProfile profile, int level, int start, out int found, int[]? order = null) =>
+        Find(ground, network, map, rules, options, profile, level, start, out found, out _, order);
+
+    /// <summary><paramref name="firm"/> (#525): o primeiro candidato que não falhou para sempre (o achado, ou antes dele um que só o que
+    /// barra recusou, e o que barra muda). Todo índice menor falhou no terreno ou no chão, que só cresce: vale como marco.</summary>
+    public static (CellCoord Origin, int Croft, int Orientation)? Find(
+        CityGround ground, StreetNetwork network, WorldMap map, CityLayoutRules rules, IReadOnlyList<Option> options,
+        LotProfile profile, int level, int start, out int found, out int firm, int[]? order = null)
     {
+        firm = int.MaxValue;
+        var grid = ground.GridFor(network, map);
         int perCell = rules.MaxFrontYardCells() + 1;
         int perStreet = perCell * options.Count;
         order ??= profile.Dwelling ? network.Nearest : network.MainFirst; // AD-184: quem escolhe pode olhar a partir de outro lugar
@@ -147,17 +187,23 @@ internal static class LotPlanner
             int k = perCell - i % perCell; // passos da porta até a rua: o quintal da frente primeiro
             if (k > terms.FrontYard + 1) continue;
             ref var slot = ref shapes[option * 2 + (isCentral ? 0 : 1)];
-            var shape = slot ??= LotShape.Of(options[option].Footprint, terms.Setback, terms.Croft);
+            var shape = slot ??= LotShape.Of(options[option].Footprint, terms.Setback, terms.Croft, rules.EffectiveRowGap());
             var street = network.Cells[streetIndex];
-            if (ground.Bar is { } bar && bar.InNeighbour(street)) continue; // AD-192: o traçado cortado no chão da vizinha
-            var origin = new CellCoord(street.X - shape.Facing.X * k - shape.Door.X, street.Y - shape.Facing.Y * k - shape.Door.Y);
-            if (Fits(ground, network, map, shape, origin, k, level))
+            if (ground.Bar is { } bar && bar.InNeighbour(street)) // AD-192: o traçado cortado no chão da vizinha
             {
-                found = i;
-                return (origin, terms.Croft, options[option].Orientation);
+                firm = Math.Min(firm, i);
+                continue;
             }
+            var origin = new CellCoord(street.X - shape.Facing.X * k - shape.Door.X, street.Y - shape.Facing.Y * k - shape.Door.Y);
+            var fit = FitOf(grid, ground.Bar, shape, origin, k, level);
+            if (fit == Fit.Never) continue;
+            firm = Math.Min(firm, i);
+            if (fit == Fit.Barred) continue;
+            found = i;
+            return (origin, terms.Croft, options[option].Orientation);
         }
         found = total;
+        firm = Math.Min(firm, total);
         return null;
     }
 
@@ -168,7 +214,8 @@ internal static class LotPlanner
     public static List<CellCoord>? PathToStreet(
         CityGround ground, StreetNetwork network, WorldMap map, CellCoord doorstep, int maxSteps, HashSet<CellCoord> own)
     {
-        if (!Free(ground, map, doorstep, own)) return null;
+        var grid = ground.GridFor(network, map);
+        if (!Free(grid, doorstep, own)) return null;
         if (network.Contains(doorstep)) return [];
         if (maxSteps <= 0) return null;
         var parent = new Dictionary<CellCoord, CellCoord> { [doorstep] = doorstep };
@@ -191,7 +238,7 @@ internal static class LotPlanner
                         path.Reverse();
                         return path;
                     }
-                    if (!Free(ground, map, n, own)) continue;
+                    if (!Free(grid, n, own)) continue;
                     parent[n] = cell;
                     next.Add(n);
                 }
@@ -200,15 +247,26 @@ internal static class LotPlanner
         return null;
     }
 
-    private static bool Free(CityGround ground, WorldMap map, CellCoord cell, HashSet<CellCoord> own) =>
-        Dry(map, cell) && !ground.Occupied.Contains(cell) && !ground.Crofts.Contains(cell) && !ground.Passages.Contains(cell) && !own.Contains(cell);
+    private static bool Free(LotGrid grid, CellCoord cell, HashSet<CellCoord> own) =>
+        (grid.At(cell.X, cell.Y) & ~(LotGrid.Street | LotGrid.Clearance)) == 0 && !own.Contains(cell);
 
     /// <summary>Lote fora da frente de rua (AD-173): a casa mais perto do largo cuja soleira chega à rua por um caminho a pé
-    /// curto. Varre as células em volta do largo por distância; mesmo índice de candidato para os marcos.</summary>
+    /// curto. Varre as células em volta do largo por distância; mesmo índice de candidato para os marcos (<paramref name="firm"/>, ver
+    /// <see cref="Find"/>). <paramref name="within"/> (#525): só interessa lote a menos dessa distância (Chebyshev) do largo; a varredura
+    /// para quando nenhum candidato adiante pode estar mais perto.</summary>
     public static (CellCoord Origin, int Croft, int Orientation)? FindViaPath(
         CityGround ground, StreetNetwork network, WorldMap map, CityLayoutRules rules, IReadOnlyList<Option> options,
-        LotProfile profile, int level, int start, out int found)
+        LotProfile profile, int level, int start, out int found) =>
+        FindViaPath(ground, network, map, rules, options, profile, level, start, int.MaxValue, out found, out _);
+
+    public static (CellCoord Origin, int Croft, int Orientation)? FindViaPath(
+        CityGround ground, StreetNetwork network, WorldMap map, CityLayoutRules rules, IReadOnlyList<Option> options,
+        LotProfile profile, int level, int start, int within, out int found, out int firm)
     {
+        firm = int.MaxValue;
+        var grid = ground.GridFor(network, map);
+        // em linha reta, quem está a até d (Chebyshev) do largo está a no máximo d·√2; a ordem de Around é a distância em linha reta
+        long farthestSq = within == int.MaxValue ? long.MaxValue : 2L * Math.Max(0, within - 1) * Math.Max(0, within - 1);
         var around = network.Around;
         int total = around.Length * options.Count;
         var central = LotTerms.Choose(rules, profile, central: true).AtLevel(level);
@@ -220,12 +278,23 @@ internal static class LotPlanner
             int option = i % options.Count;
             var origin = around[i / options.Count];
             long dx = origin.X - network.Center.X, dy = origin.Y - network.Center.Y;
+            if (dx * dx + dy * dy > farthestSq)
+            {
+                found = i;
+                firm = Math.Min(firm, i);
+                return null;
+            }
             bool isCentral = dx * dx + dy * dy <= centralSq;
             var terms = isCentral ? central : outer;
             ref var slot = ref shapes[option * 2 + (isCentral ? 0 : 1)];
-            var shape = slot ??= LotShape.Of(options[option].Footprint, terms.Setback, terms.Croft);
-            if (!Fits(ground, network, map, shape, origin, 1, level))
+            var shape = slot ??= LotShape.Of(options[option].Footprint, terms.Setback, terms.Croft, rules.EffectiveRowGap());
+            var fit = FitOf(grid, ground.Bar, shape, origin, 1, level);
+            if (fit == Fit.Never) continue;
+            if (fit == Fit.Barred)
+            {
+                firm = Math.Min(firm, i);
                 continue;
+            }
             var doorstep = new CellCoord(origin.X + shape.Door.X + shape.Facing.X, origin.Y + shape.Door.Y + shape.Facing.Y);
             var own = new HashSet<CellCoord>();
             foreach (var c in shape.Cells) own.Add(new CellCoord(c.X + origin.X, c.Y + origin.Y));
@@ -233,9 +302,11 @@ internal static class LotPlanner
             if (PathToStreet(ground, network, map, doorstep, rules.PathCells, own) is not { } path) continue;
             if (rules.PathLotsKeepFrontYard && path.Count < terms.FrontYard) continue; // #468: a porta não cola na rua nem cobre a calçada
             found = i;
+            firm = Math.Min(firm, i);
             return (origin, terms.Croft, options[option].Orientation);
         }
         found = total;
+        firm = Math.Min(firm, total);
         return null;
     }
 
@@ -247,40 +318,36 @@ internal static class LotPlanner
         return network.Depth[street];
     }
 
+    /// <summary>Cabe; não cabe nem caberá (terreno ou chão tomado, que só cresce); ou só não cabe pelo que barra agora (<see cref="LotBar"/>).</summary>
+    internal enum Fit { Yes, Never, Barred }
+
     /// <summary>Planta em terra seca, fora de rua, passagem e (até o degrau 1) quintal alheio; recuo livre de plantas; a
-    /// passagem da porta até a rua livre; o quintal de trás livre.</summary>
-    internal static bool Fits(
-        CityGround ground, StreetNetwork network, WorldMap map, LotShape shape, CellCoord origin, int k, int level)
+    /// passagem da porta até a rua livre; o quintal de trás livre. O que barra o lote novo é visto por último.</summary>
+    private static Fit FitOf(LotGrid grid, LotBar? barred, LotShape shape, CellCoord origin, int k, int level)
     {
-        var barred = ground.Bar;
+        int taken = LotGrid.Outside | LotGrid.Wet | LotGrid.Street | LotGrid.Occupied | LotGrid.Passage
+            | (level < 2 ? LotGrid.Croft | LotGrid.Clearance : 0); // #659: nem na frente ou no fundo de outro prédio (até o degrau 1)
         foreach (var c in shape.Cells)
-        {
-            var abs = new CellCoord(c.X + origin.X, c.Y + origin.Y);
-            if (!Dry(map, abs) || network.Contains(abs) || ground.Occupied.Contains(abs) || ground.Passages.Contains(abs)) return false;
-            if (level < 2 && ground.Crofts.Contains(abs)) return false;
-            if (barred is not null && barred.Covers(abs)) return false;
-        }
+            if ((grid.At(c.X + origin.X, c.Y + origin.Y) & taken) != 0) return Fit.Never;
         foreach (var c in shape.Halo)
-            if (ground.Occupied.Contains(new CellCoord(c.X + origin.X, c.Y + origin.Y))) return false;
+            if ((grid.At(c.X + origin.X, c.Y + origin.Y) & LotGrid.Occupied) != 0) return Fit.Never;
+        if (level < 2) // #659: a frente e o fundo deste ficam livres de prédio; no degrau 2 (falta terra) fundo com fundo, como o casebre
+            foreach (var c in shape.Rows)
+                if ((grid.At(c.X + origin.X, c.Y + origin.Y) & LotGrid.Occupied) != 0) return Fit.Never;
         // Passagem e quintal podem ter água (vau, poça, regato no fundo); só a casa pede chão seco.
         for (int j = 1; j < k; j++)
-        {
-            var abs = new CellCoord(origin.X + shape.Door.X + shape.Facing.X * j, origin.Y + shape.Door.Y + shape.Facing.Y * j);
-            if (!InMap(map, abs) || network.Contains(abs) || ground.Occupied.Contains(abs) || ground.Crofts.Contains(abs)) return false;
-        }
+            if ((grid.At(origin.X + shape.Door.X + shape.Facing.X * j, origin.Y + shape.Door.Y + shape.Facing.Y * j)
+                & (LotGrid.Outside | LotGrid.Street | LotGrid.Occupied | LotGrid.Croft)) != 0) return Fit.Never;
         foreach (var c in shape.Croft)
-        {
-            var abs = new CellCoord(c.X + origin.X, c.Y + origin.Y);
-            if (!InMap(map, abs) || network.Contains(abs) || ground.Occupied.Contains(abs) || ground.Passages.Contains(abs)) return false;
-            if (barred is not null && barred.Covers(abs)) return false;
-        }
-        return true;
+            if ((grid.At(c.X + origin.X, c.Y + origin.Y)
+                & (LotGrid.Outside | LotGrid.Street | LotGrid.Occupied | LotGrid.Passage)) != 0) return Fit.Never;
+        if (barred is null) return Fit.Yes;
+        foreach (var c in shape.Cells)
+            if (barred.Covers(new CellCoord(c.X + origin.X, c.Y + origin.Y))) return Fit.Barred;
+        foreach (var c in shape.Croft)
+            if (barred.Covers(new CellCoord(c.X + origin.X, c.Y + origin.Y))) return Fit.Barred;
+        return Fit.Yes;
     }
-
-    private static bool InMap(WorldMap map, CellCoord cell) => cell.X >= 0 && cell.Y >= 0 && cell.X < map.Width && cell.Y < map.Height;
-
-    private static bool Dry(WorldMap map, CellCoord cell) =>
-        cell.X >= 0 && cell.Y >= 0 && cell.X < map.Width && cell.Y < map.Height && map.TryGetCell(cell, out var m) && !m.HasWater;
 
     /// <summary>Identidade da busca para os marcos: planta, porta, degrau e os termos do lote (no centro e fora dele).</summary>
     public static ulong Key(IReadOnlyList<Option> options, CityLayoutRules rules, LotProfile profile, int level)

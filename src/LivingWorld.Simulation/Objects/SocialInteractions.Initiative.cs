@@ -52,17 +52,20 @@ public static partial class SocialInteractions
 
     /// <summary>#488: quem está ao alcance de <paramref name="npc"/> (a janela de <see cref="AnyoneInReach"/>), em <paramref name="into"/> (limpa antes), por id.</summary>
     /// <remarks><paramref name="at"/>: a célula de onde ela olha (quem acabou de pôr o pé na estrada ainda olha da célula de onde sai). Só quem pode estar esperando gente (acordado, fora do turno, parado, fora de casa).
-    /// #496 (custo): com <paramref name="places"/>, só quem está num lugar de ver gente ou no fim do passeio (<see cref="SocialOuting.AtPlace"/>), perguntado antes do alcance (poucos estão).</remarks>
-    internal static void InReachOf(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord at, List<Npc> into, LivingWorld.Simulation.Economy.Market.MarketIndex? places = null)
+    /// #496 (custo): com <paramref name="places"/>, só quem está num lugar de ver gente ou no fim do passeio (<see cref="SocialOuting.AtPlace"/>), perguntado antes do alcance (poucos estão).
+    /// Com <paramref name="maybeAlone"/>, só quem pode ficar sozinho quando <paramref name="npc"/> sair: quem tem ao lado outra pessoa parada e fora do turno (a mesma célula da rua ou perto, no mesmo
+    /// andar do prédio) segue acompanhado (<see cref="AnyoneStayingInReachBut"/> diria sim), e nem se pergunta se espera gente.</remarks>
+    internal static void InReachOf(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord at, List<Npc> into, LivingWorld.Simulation.Economy.Market.MarketIndex? places = null,
+        bool maybeAlone = false)
     {
         into.Clear();
-        Scan(world, npc, null, into, Mode.Waiting, at, places);
+        Scan(world, npc, null, into, Mode.Waiting, at, places, maybeAlone);
         if (into.Count > 1) into.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
     }
 
     /// <summary>A varredura do alcance: sem <paramref name="into"/>, para no primeiro (fora <paramref name="except"/>); com ela, junta todos.</summary>
     private static bool Scan(WorldState world, Npc npc, Npc? except, List<Npc>? into, Mode mode = Mode.Any, LivingWorld.Domain.Geography.CellCoord? from = null,
-        LivingWorld.Simulation.Economy.Market.MarketIndex? places = null)
+        LivingWorld.Simulation.Economy.Market.MarketIndex? places = null, bool maybeAlone = false)
     {
         var at = from ?? PlayerGround.PoseOf(world, npc);
         bool insideKnown = false;
@@ -92,7 +95,7 @@ public static partial class SocialInteractions
                     // da pessoa ou o fim do passeio dela serve): a maioria de quem está por perto e fora de casa não espera gente
                     var here = o.CurrentLocation;
                     if (!placeKnown || here != placeCell)
-                        (placeCell, placeKnown, placeMay) = (here, true, world.MayBeHomeAt(here) || places.NearestTo(here) is { } market && market.Location == here);
+                        (placeCell, placeKnown, placeMay) = (here, true, world.MayBeHomeAt(here) || places.IsMarketAt(here));
                     if (!placeMay && !(o.CurrentIntent == ActionType.Socialize && o.IntentTarget is not null) && !(world.FindCity(o.City) is { } city && city.Location == here)) return false;
                     if (SocialOuting.AtHome(world, o) || !SocialOuting.AtPlace(world, o, here, places, out _)) return false;
                 }
@@ -114,7 +117,12 @@ public static partial class SocialInteractions
         // da planta, pela lista dos que estão dentro. A resposta é a da varredura de todos os vivos (a pergunta é "há alguém", sem ordem).
         // #496 (custo): as células com gente vêm dos blocos de 8×8 que a janela toca (até 4), não de 49 perguntas por célula
         var groups = index.InteriorGroups(); // antes das células: liga o acompanhamento de quem entra e sai de prédio (as listas de fora de cada célula)
-        for (int by = AliveNpcIndex.BlockOf(at.Y - 3), byEnd = AliveNpcIndex.BlockOf(at.Y + 3); by <= byEnd; by++)
+        // #525 (custo): o que a célula já decide vem antes de olhar a multidão dela (o turno inteiro da lavoura numa célula, varrido por cada um que parte ou chega, crescia com o
+        // quadrado da população). Quem está na rua está no térreo: de um andar de cima ninguém ali está ao alcance; e com um dos dois em cômodo ou no posto, InReach exige o mesmo prédio
+        bool sameBuilding = npc.Interior is not null || npc.CurrentAction == ActionType.Work || mode == Mode.OnShift;
+        bool street = PlayerGround.FloorOf(npc) == 0;
+        LivingWorld.Domain.Geography.CellCoord? square = mode == Mode.Waiting && places is not null ? world.FindCity(npc.City)?.Location : null;
+        for (int by = AliveNpcIndex.BlockOf(at.Y - 3), byEnd = AliveNpcIndex.BlockOf(at.Y + 3); street && by <= byEnd; by++)
             for (int bx = AliveNpcIndex.BlockOf(at.X - 3), bxEnd = AliveNpcIndex.BlockOf(at.X + 3); bx <= bxEnd; bx++)
             {
                 var cells = index.OccupiedInBlock(bx, by);
@@ -125,8 +133,21 @@ public static partial class SocialInteractions
                     if (Math.Abs(cell.X - at.X) > 3 || Math.Abs(cell.Y - at.Y) > 3) continue;
                     // #496: só quem está fora de prédio (quem está dentro vem pelo grupo); quem fica fora do turno tem a lista dele (o turno da lavoura inteiro não)
                     var bucket = offShiftOnly ? occupied.OutsideOffShift : occupied.Outside;
+                    if (bucket.Count == 0) continue;
+                    if (maybeAlone && TwoStaying(bucket, npc)) continue;
+                    if (sameBuilding)
+                    {
+                        if (!insideKnown) (inside, insideKnown) = (PlayerGround.InsideBuilding(world, npc), true);
+                        if (PlayerGround.BuildingIdAt(world, cell) != inside) continue;
+                    }
+                    // #525 (custo): sem casa nem mercado na célula e fora do largo da cidade de quem parte (a de quem está ao alcance é a mesma), só o fim de um passeio serve
+                    bool outingOnly = places is not null && mode == Mode.Waiting && cell != square && !world.MayBeHomeAt(cell) && !places.IsMarketAt(cell);
                     for (int i = 0; i < bucket.Count; i++)
-                        if (Hit(bucket[i], ref insideKnown, ref inside)) return true;
+                    {
+                        var o = bucket[i];
+                        if (outingOnly && (o.IntentTarget is null || o.CurrentIntent != ActionType.Socialize)) continue;
+                        if (Hit(o, ref insideKnown, ref inside)) return true;
+                    }
                 }
             }
         var bounds = index.InteriorBounds();
@@ -153,6 +174,7 @@ public static partial class SocialInteractions
                 {
                     var local = people[i].Interior!.LocalCell;
                     if (Math.Max(Math.Abs(origin.X + local.X - at.X), Math.Abs(origin.Y + local.Y - at.Y)) <= 3
+                        && !(maybeAlone && HasCompanyInside(people, people[i], npc))
                         && Hit(people[i], ref known, ref within, group.Structure)) return true;
                 }
             }
@@ -182,6 +204,31 @@ public static partial class SocialInteractions
         for (int p = 0; p < near.Count; p++)
             if (Group(near[p].Slot, ref insideKnown, ref inside)) return true;
         return into is { Count: > 0 };
+    }
+
+    /// <summary>#496 (custo): há duas pessoas da cidade de <paramref name="leaver"/>, além dela, paradas e fora do turno na mesma célula da rua (<paramref name="offShift"/>): cada uma é a companhia
+    /// da outra, e a partida não deixa ninguém dali sozinho. Olha até achar a segunda.</summary>
+    private static bool TwoStaying(List<Npc> offShift, Npc leaver)
+    {
+        int found = 0;
+        for (int i = 0; i < offShift.Count; i++)
+            if (offShift[i] != leaver && offShift[i].City == leaver.City && ++found == 2) return true;
+        return false;
+    }
+
+    /// <summary>#496 (custo): <paramref name="who"/> tem outra pessoa parada e fora do turno, além de <paramref name="leaver"/>, a até 3 células no mesmo andar do prédio
+    /// (<paramref name="offShift"/>: os de dentro dele).</summary>
+    private static bool HasCompanyInside(List<Npc> offShift, Npc who, Npc leaver)
+    {
+        var mine = who.Interior!;
+        for (int i = 0; i < offShift.Count; i++)
+        {
+            var other = offShift[i];
+            if (other == who || other == leaver || other.City != who.City) continue;
+            var theirs = other.Interior!;
+            if (theirs.Floor == mine.Floor && Math.Max(Math.Abs(theirs.LocalCell.X - mine.LocalCell.X), Math.Abs(theirs.LocalCell.Y - mine.LocalCell.Y)) <= 3) return true;
+        }
+        return false;
     }
 
     /// <summary>#496 (custo): <see cref="InReach"/> de quem está dentro de <paramref name="building"/> (com posição: a pose é a origem mais a célula local, já a até 3 de quem

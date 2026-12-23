@@ -12,7 +12,7 @@
     "TerrainWeight": { "1": 1.0, "2": 1.5, "3": 3.0 }
   },
   "Settlements": [{ "Name": "vila", "X": 60, "Y": 60 }],
-  "_cityLayoutComment": "#214: mapa autorado de 20x20 (30 m) na planta e na rua de antes; o mundo gerado usa os metros reais",
+  "_cityLayoutComment": "#468: mapa autorado de 120x120 (180 m), com a planta e a rua de 4,5 m do padrão",
 
   "InitialPopulation": 20,
   "Culture": 1,
@@ -35,7 +35,7 @@
   "AnnualConceptionChance": 0.25,
   "GestationDays": 270,
   "ConditionalInitialMortality": true,
-  "MaxBytesPerNpcPerYear": 80000,
+  "MaxBytesPerNpcPerYear": 17000,
 
   "_professionComment": "1 = lavrador, 2 = ferreiro — nome só neste comentário, o motor só vê o id (AD-023/AD-025)",
   "HungerDecayPerHour": 2.0,
@@ -137,6 +137,7 @@
   ],
 
   "Presence": { "Water": {} },
+  "PoolLife": { "Families": {}, "Memories": {} },
   "CitiesEnabled": true,
   "FoodShortageThreshold": 0.1,
   "HousingShortageThreshold": 0.1,

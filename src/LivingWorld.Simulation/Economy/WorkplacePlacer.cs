@@ -54,6 +54,9 @@ public static class WorkplacePlacer
         int orientation;
         // #214: a autoria marcou o ponto para a planta de antes; a planta em metros só fica lá se todo o chão a mais for seco e do mapa
         bool fits = shape is null || authoredFootprint.All(c => world.Map.TryGetCell(c, out var ground) && !ground.HasWater);
+        // #659 (AD-421): o largo não recebe prédio, nem o autorado (a forja do miolo do menu cobria a praça): aí o lote de rua de sempre
+        var streets = CityStreets.Of(world, city);
+        if (fits && streets.Count > 0 && authoredFootprint.Exists(c => streets.IndexOf(c) is int i and >= 0 && streets.InSquare(i))) fits = false;
         if (fits && CityOccupancy.IsFree(world, city, bounds, authoredFootprint, candidateId))
         {
             position = workplace.Location;

@@ -95,6 +95,7 @@ public static class PopulationSeeder
             world.AddHousehold(generated.Households[i]);
         }
 
+        foreach (var household in generated.Households) LivingWorld.Simulation.Objects.FamilyBeds.Furnish(world, household); // #516: a casa começa com a cama de cada um
         foreach (var npc in generated.Npcs) LivingWorld.Simulation.Objects.SocialInteractions.SeedBond(world, npc); // #259: o casal começa com o afeto do catálogo social
         world.AdvanceNpcIdTo(generated.NextNpcId);
         world.AdvanceHouseholdIdTo(generated.NextHouseholdId);
@@ -135,6 +136,29 @@ public static class PopulationSeeder
             foundedFromCityId: null, AggregatePopulationPool.Empty, name: CityNameGenerator.Generate(world, culture)); // AD-178
         world.AddCity(created);
         return created;
+    }
+
+    /// <summary>#212: a casa de uma família que já morava na cidade sem ser detalhada: a moradia vazia mais perto do centro; sem nenhuma, a dela
+    /// aparece no lote que ela escolheria, como as da fundação.</summary>
+    internal static (BuildingId House, CellCoord Interior) HomeOf(WorldState world, City city, IReadOnlyList<Npc> family)
+    {
+        var lived = world.Households.Where(h => h.Dwelling is not null).Select(h => h.Dwelling!.Value).ToHashSet();
+        long now = world.CurrentDate.TotalHours;
+        Building? vacant = null;
+        (long Distance, long Id) best = (long.MaxValue, long.MaxValue);
+        foreach (var house in world.Buildings)
+        {
+            if (house.City != city.Id || house.Position is not { } at || house.CompletedAtTick > now || lived.Contains(house.Id)
+                || !CityOccupancy.IsDwelling(world, house.BuildingTypeId)) continue;
+            var key = ((long)Math.Max(Math.Abs(at.X - city.Location.X), Math.Abs(at.Y - city.Location.Y)), house.Id.Value);
+            if (key.CompareTo(best) < 0) { vacant = house; best = key; }
+        }
+        if (vacant is not null) return (vacant.Id, DwellingCapacity.InteriorCellOf(vacant, vacant.Position!.Value));
+
+        var ids = new List<BuildingId>();
+        int people = (int)Math.Min(int.MaxValue, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(world, city.Id));
+        var cells = PlaceHouseholdBuildings(world, city, people, 1, ids, [family]);
+        return (ids[0], cells[0]);
     }
 
     // Post-ship fix (bug real "casas gigantes, ultrapassam o limite da cidade"): usava um scan
@@ -243,25 +267,35 @@ public static class PopulationSeeder
     /// <summary>AD-173: a casa (com posição gravada) que menos domicílios abriga agora, contando o lote; desempate por Id.</summary>
     private static (Building Building, int Tenants)? LeastCrowdedDwelling(WorldState world, City city, List<BuildingId> batchHouseIds)
     {
+        var taken = Tenants(world, batchHouseIds);
         (Building Building, int Tenants)? best = null;
         foreach (var house in world.Buildings
                      .Where(b => b.City == city.Id && b.BuildingTypeId == InitialHouseBuildingTypeId && b.Position is not null)
                      .OrderBy(b => b.Id.Value))
         {
-            int tenants = world.Households.Count(h => h.Dwelling == house.Id) + batchHouseIds.Count(id => id == house.Id);
+            int tenants = taken.GetValueOrDefault(house.Id);
             if (best is null || tenants < best.Value.Tenants) best = (house, tenants);
         }
         return best;
     }
 
+    /// <summary>#522 (custo): domicílios por casa, os do mundo mais os já postos neste lote, de uma passada (contar casa a casa custava casas × famílias por família semeada).</summary>
+    private static Dictionary<BuildingId, int> Tenants(WorldState world, List<BuildingId> batchHouseIds)
+    {
+        var tenants = DwellingCapacity.TenantsByBuilding(world);
+        foreach (var id in batchHouseIds) tenants[id] = tenants.GetValueOrDefault(id) + 1;
+        return tenants;
+    }
+
     private static (Building Building, int Tenants)? FindDwellingWithFreeFloor(WorldState world, City city, List<BuildingId> batchHouseIds)
     {
+        var taken = Tenants(world, batchHouseIds);
         foreach (var house in world.Buildings
                      .Where(b => b.City == city.Id && b.BuildingTypeId == InitialHouseBuildingTypeId && b.Position is not null)
                      .OrderBy(b => b.Id.Value))
         {
             int floors = DwellingCapacity.Of(world, house);
-            int tenants = world.Households.Count(h => h.Dwelling == house.Id) + batchHouseIds.Count(id => id == house.Id);
+            int tenants = taken.GetValueOrDefault(house.Id);
             if (tenants < floors) return (house, tenants);
         }
         return null;

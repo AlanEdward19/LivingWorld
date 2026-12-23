@@ -77,19 +77,19 @@ static func foliage_of(climate: Dictionary) -> Dictionary:
 
 ## Copa das árvores pela folhagem do motor (AD-189): a cor do outono (por árvore, `roll` estável 0..1) entra com o quanto a copa
 ## já virou (`turning`), a copa nua fica cinza de galho, neve só com neve no chão, seca amarela. Sem folhagem do motor, a cor de
-## verão: nada de estação inventada.
-static func crown(base: Color, climate: Dictionary, roll: float) -> Color:
-	return Palette.muted(_crown(base, climate, roll))
+## verão: nada de estação inventada. #871: a conífera (`evergreen`) não vira nem rareia: só a seca e a neve mexem na cor dela.
+static func crown(base: Color, climate: Dictionary, roll: float, evergreen := false) -> Color:
+	return Palette.muted(_crown(base, climate, roll, evergreen))
 
 
-static func _crown(base: Color, climate: Dictionary, roll: float) -> Color:
+static func _crown(base: Color, climate: Dictionary, roll: float, evergreen: bool) -> Color:
 	if climate.is_empty():
 		return base
 	var cover := snow_cover(climate)
 	if cover > 0.0:
 		return base.lerp(SNOW, 0.6 * cover)
 	var leaves := foliage_of(climate)
-	if leaves.is_empty():
+	if leaves.is_empty() or evergreen:
 		return base.lerp(DRY, 0.35) if drought(climate) else base
 	var color := base.lerp(DRY, 0.35) if drought(climate) else base
 	var turning := clampf(float(leaves.get("turning", 0.0)), 0.0, 1.0)
@@ -99,14 +99,27 @@ static func _crown(base: Color, climate: Dictionary, roll: float) -> Color:
 	return color.lerp(Color("5a5a4a"), 1.0 - clampf(float(leaves.get("fraction", 1.0)), 0.0, 1.0)) # rala: aparece o galho
 
 
-## AD-189: tamanho da copa pela folhagem do motor: cheia 1, nua só os galhos; sem dado do motor, 1. #639: a folhosa nua de inverno é o esqueleto
-## de galhos, que ocupa quase o volume da copa (cinza, `_crown`): 0,65 dela, não um cone de 0,3 que deixava um poste alto com um pingo em cima.
+## AD-189: tamanho da copa de folhas pela folhagem do motor: cheia 1, rala menor; sem dado do motor, 1. #871: abaixo de `LEAFLESS` não há copa
+## (o cone cinza lia como uma pedra): fica só o esqueleto de galhos, que já aparece entre as folhas ralas abaixo de `THIN`.
+const BARK := Color("6a5a48")
+const LEAFLESS := 0.12
+const THIN := 0.6
 const BARE_CROWN := 0.65
 static func crown_scale(climate: Dictionary) -> float:
 	var leaves := foliage_of(climate)
 	if leaves.is_empty():
 		return 1.0
 	return lerpf(BARE_CROWN, 1.0, clampf(float(leaves.get("fraction", 1.0)), 0.0, 1.0))
+
+
+## #871: quanto de folha a folhosa tem agora (1 cheia, 0 nua); sem folhagem do motor, cheia.
+static func leaf_fraction(climate: Dictionary) -> float:
+	return clampf(float(foliage_of(climate).get("fraction", 1.0)), 0.0, 1.0)
+
+
+## #871: a cor dos galhos da folhosa: casca cinza-parda, com a neve do motor por cima.
+static func branch(climate: Dictionary) -> Color:
+	return Palette.muted(BARK.lerp(SNOW, 0.45 * snow_cover(climate)))
 
 
 ## Texto do relógio do topo: "Verão · 24 °C · seca" (temperatura da hora quando o motor manda o tempo do dia).

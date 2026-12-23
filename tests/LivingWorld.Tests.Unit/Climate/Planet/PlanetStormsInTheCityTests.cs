@@ -29,7 +29,7 @@ public sealed class PlanetStormsInTheCityTests
         var rules = WeatherRules.Default with { WetDaysPerMonth = [.. Enumerable.Repeat(wetDays, 12)], RainMmPerMonth = [.. Enumerable.Repeat(10 * wetDays, 12)] };
         var sky = new LivingWorld.Domain.Shared.WorldRng(11);
         bool Near(int day) { ulong s = sky.DeriveState(day / 2); return LivingWorld.Domain.Shared.WorldRng.NextDouble(ref s) < share; } // passa em 2 dias
-        const int years = 60;
+        const int years = 200;
         var plain = Run(rules, 360 * years, _ => null);
         var stormy = Run(rules, 360 * years, d => new WeatherGenerator.PlanetDay(Near(d), Near(d - 1), share, 0, 0));
         double normal = wetDays / (365 / 12.0);
@@ -110,5 +110,64 @@ public sealed class PlanetStormsInTheCityTests
         Assert.Equal((plain.Rain, plain.Wind), (calm.Rain, calm.Wind));
         var hurricane = Run(rules, 720, _ => new WeatherGenerator.PlanetDay(false, false, 0, 100, 40));
         Assert.True(hurricane.Rain > plain.Rain + 60_000 && hurricane.Wind > 2 * plain.Wind);
+    }
+
+    /// <summary>O furacão tem o núcleo quente e quase não faz granizo: só a chuva comum do dia derruba o grão. Antes todo dia de furacão com
+    /// média de 12 °C contava como granizo e levava 15% da lavoura em pé.</summary>
+    [Fact]
+    public void Hurricane_rain_is_not_hail()
+    {
+        int Hail(WeatherRules rules, WeatherGenerator.PlanetDay? planet)
+        {
+            var row = new WeatherRegionRow();
+            var rng = new LivingWorld.Domain.Shared.WorldRng(5);
+            int hail = 0;
+            for (int d = 0; d < 3600; d++)
+            {
+                ulong shared = rng.DeriveState(d), local = rng.DeriveState(1_000_000 + d);
+                WeatherGenerator.Step(rules, row, WeatherGenerator.Read(ref shared), WeatherGenerator.Read(ref local), d % 360 + 0.5, 30, 12, d == 0, planet: planet);
+                if (row.Hail) hail++;
+            }
+            return hail;
+        }
+        var hurricane = new WeatherGenerator.PlanetDay(false, false, 0, 100, 40);
+        Assert.True(Hail(WeatherRules.Default, null) > 0);
+        Assert.Equal(0, Hail(WeatherRules.Default with { RainMmPerMonth = [.. Enumerable.Repeat(1.0, 12)] }, hurricane));
+    }
+
+    /// <summary>A safra normal da costa dos furacões conta com eles: a chuva deles está fora da do mês, então medida sem eles todo ano era
+    /// chuvoso demais (−0,13 desvio, e 12% mais incerto). Chuva de furacão exagerada para a diferença aparecer: poucos vêm na primavera.</summary>
+    [Fact]
+    public void Normal_crop_of_a_hurricane_coast_counts_the_hurricanes()
+    {
+        const double lat = 21, lon = 120;
+        const ulong seed = 7;
+        var calendar = ScenarioRunner.DefaultCalendar;
+        var planet = PlanetRules.Earth with { Tectonics = TectonicsRules.Earth with { SiteLongitudeDeg = lon }, Atmosphere = new() { Storms = new() { TropicalRainMmPerMs = 40 } } };
+        var climate = CityClimatology.Apply(ClimateRules.Default with { Weather = WeatherRules.Default with { LatitudeDeg = lat, Planet = planet } }, seed, calendar, null)!;
+        var rules = climate.Weather!;
+        var weather = PlanetClimates.Of(planet, seed)!.WeatherFor(calendar);
+        var row = new WeatherRegionRow();
+        var rng = new LivingWorld.Domain.Shared.WorldRng(180);
+        const int years = 200;
+        var z = new List<double>();
+        for (int y = 0; y < years; y++)
+        {
+            ulong ys = rng.DeriveState(y);
+            WeatherGenerator.NewYear(climate, row, WeatherGenerator.Read(ref ys).TempNormal, WeatherGenerator.Read(ref ys).TempNormal, y == 0);
+            for (int d = 0; d < rules.CropFactorMonth * 30; d++)
+            {
+                double doy = rules.SeasonalDay(d + 0.5, 360);
+                long n = y * 360L + d;
+                ulong shared = rng.DeriveState(1_000_000L + n), local = rng.DeriveState(1_000_000_000L + n), a = rng.DeriveState(2_000_000_000L + n), b = rng.DeriveState(3_000_000_000L + n);
+                var p = PlanetStorms.DayOf(weather, rules, calendar, (y + 50) * 360L + (int)doy, doy);
+                WeatherGenerator.Step(rules, row, WeatherGenerator.Read(ref shared), WeatherGenerator.Read(ref local), doy, 30, 12, y == 0 && d == 0,
+                    WeatherGenerator.ReadWind(ref a), WeatherGenerator.ReadWind(ref b), planet: p);
+            }
+            z.Add((WeatherGenerator.CropIndex(rules, row) - rules.CropIndexMean) / rules.CropIndexSd);
+        }
+        double mean = z.Average(), sd = Math.Sqrt(z.Average(v => v * v) - mean * mean);
+        Assert.InRange(mean, -0.06, 0.06);
+        Assert.InRange(sd, 0.94, 1.06);
     }
 }

@@ -50,7 +50,8 @@ func test_the_backdrop_covers_every_pixel_of_every_view() -> void:
 	var v: PackedVector3Array = backdrop.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2.ZERO]:
 		check(_inside(corner, Vector2(v[0].x, v[0].y), Vector2(v[1].x, v[1].y), Vector2(v[2].x, v[2].y)), "o canto %s da tela tem fundo" % corner)
-	check("POSITION = vec4(VERTEX.xy, 0.0, 1.0)" in Backdrop.SHADER, "desenhado na tela inteira, atrás de tudo (profundidade 0 = infinito)")
+	# #893: `0` é o infinito só no Forward+; no OpenGL ficava à frente da cidade na câmera do jogador, e a tela saía preta
+	check("POSITION = vec4(VERTEX.xy, CLIP_SPACE_FAR, 1.0)" in Backdrop.SHADER, "desenhado na tela inteira, atrás de tudo, no infinito do renderizador em uso")
 	for mode in [app.rig.ISO, app.rig.THIRD, app.rig.FIRST]:
 		app.rig.mode = mode
 		await tree.process_frame
@@ -465,3 +466,26 @@ func test_the_camera_shell_covers_the_eave_of_every_form() -> void:
 			var box: AABB = roof.transform * roof.mesh.get_aabb()
 			check(shell.grow(0.001).encloses(box), "casa %d: casca %s, telhado %s" % [id, shell, box])
 	renderer.free()
+
+
+## #575: na casa de enxaimel com sótão, a viga do beiral corria por cima da janela da empena.
+func test_the_eave_beam_does_not_cross_the_loft_window() -> void:
+	var renderer := BuildingRenderer.new()
+	renderer.merged = false
+	tree.root.add_child(renderer)
+	var lofts := 0
+	var crossed := 0
+	for id in 60:
+		var info := house(id, 5, 8)
+		if Forms.pick(id, "dwelling", false, 40, 2, "medieval") != "gambrel":
+			continue
+		var node: Node3D = renderer.make_building(info, HOME)
+		var made: Dictionary = Forms.shape("gambrel", Vector2i(5, 8), 2, Grid.floor_height(), 0.0, Grid.units(1.0), id)
+		for window: MeshInstance3D in node.find_children("Window*", "MeshInstance3D", true, false):
+			var half: float = window.mesh.get_aabb().size.y / 2.0
+			lofts += 1 if window.position.y - half > made.wall_top - 0.1 else 0
+			crossed += 1 if absf(window.position.y - made.wall_top) < half else 0
+		node.free()
+	renderer.free()
+	check(lofts > 0, "janelas no sótão: %d" % lofts)
+	eq(crossed, 0, "janelas cruzadas pela viga")

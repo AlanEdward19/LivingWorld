@@ -42,6 +42,9 @@ internal sealed class StreetNetwork
     /// caminho a pé até a rua.</summary>
     public CellCoord[] Around { get; }
 
+    /// <summary>A caixa (cantos inclusivos) das ruas e das células em volta do largo.</summary>
+    public (CellCoord Min, CellCoord Max) Extent { get; }
+
     private readonly Dictionary<CellCoord, int> _index;
 
     private readonly CellCoord _center;
@@ -69,6 +72,10 @@ internal sealed class StreetNetwork
             for (int x = center.X - radius; x <= center.X + radius; x++)
                 if (x >= 0 && y >= 0 && x < mapWidth && y < mapHeight) around.Add(new CellCoord(x, y));
         Around = cells.Length == 0 ? [] : [.. around.OrderBy(c => (long)(c.X - center.X) * (c.X - center.X) + (long)(c.Y - center.Y) * (c.Y - center.Y)).ThenBy(c => c.Y).ThenBy(c => c.X)];
+        int x0 = center.X, y0 = center.Y, x1 = center.X, y1 = center.Y;
+        foreach (var c in cells.Concat(Around))
+            (x0, y0, x1, y1) = (Math.Min(x0, c.X), Math.Min(y0, c.Y), Math.Max(x1, c.X), Math.Max(y1, c.Y));
+        Extent = (new CellCoord(x0, y0), new CellCoord(x1, y1));
     }
 
     public int Count => Cells.Length;
@@ -99,9 +106,11 @@ internal sealed class StreetNetwork
         private readonly List<bool> _main = [];
         private readonly Dictionary<CellCoord, int> _index = [];
 
+        private readonly int _squareRadius = rules.SquareRadiusOn(map.Width, map.Height);
+
         public StreetNetwork Build()
         {
-            int r = Math.Max(0, rules.SquareRadiusCells);
+            int r = _squareRadius;
             int centerIndex = Land(center) ? Add(center, -1, main: true) : -1;
             for (int dy = -r; dy <= r; dy++)
                 for (int dx = -r; dx <= r; dx++)
@@ -157,7 +166,9 @@ internal sealed class StreetNetwork
                 foreach (var side in new[] { perpendicular, new CellCoord(-perpendicular.X, -perpendicular.Y) })
                     Grow(_cells[index], index, side, rules.MaxStreetCells, main: false, onStep: null);
             }
-            Widen(lanes, Math.Max(1, rules.StreetWidthCells));
+            int end = _cells.Count; // #659: as vielas de segunda ordem ganham a largura delas (a de antes, 1, era o beco entre fileiras)
+            Widen(0, lanes, Math.Max(1, rules.StreetWidthCells));
+            Widen(lanes, end, Math.Clamp(rules.EffectiveLaneWidth(), 1, Math.Max(1, rules.StreetWidthCells))); // a viela nunca mais larga que a rua
 
             var order = Enumerable.Range(0, _cells.Count).OrderBy(i => _depth[i]).ThenBy(i => i).ToArray();
             var newIndex = new int[order.Length];
@@ -169,14 +180,15 @@ internal sealed class StreetNetwork
                 order.Select(i => _main[i]).ToArray(), center, r, rules.MaxStreetCells, map.Width, map.Height);
         }
 
-        /// <summary>#214 (AD-343): a rua principal e as travessas (as <paramref name="count"/> primeiras células, fora o largo) ganham a
-        /// largura de <paramref name="width"/> células, de cada lado do eixo por onde cresceram (a célula de lado é terra livre); as
-        /// vielas de segunda ordem ficam com uma. A célula de lado é filha da do eixo (mesma rua, um passo mais funda).</summary>
-        private void Widen(int count, int width)
+        /// <summary>#214 (AD-343): as células de rua de índice <paramref name="from"/> a <paramref name="to"/> (fora o largo) ganham a
+        /// largura de <paramref name="width"/> células, de cada lado do eixo por onde cresceram (a célula de lado é terra livre): a rua
+        /// principal e as travessas a de rua, as vielas de segunda ordem a de viela (#659). A célula de lado é filha da do eixo (mesma
+        /// rua, um passo mais funda).</summary>
+        private void Widen(int from, int to, int width)
         {
             if (width <= 1) return;
             int left = (width - 1) / 2, right = width - 1 - left;
-            for (int i = 0; i < count; i++)
+            for (int i = from; i < to; i++)
             {
                 int parent = _parent[i];
                 if (parent < 0 || InSquareOf(_cells[i])) continue;
@@ -197,7 +209,7 @@ internal sealed class StreetNetwork
         }
 
         private bool InSquareOf(CellCoord cell) =>
-            Math.Max(Math.Abs(cell.X - center.X), Math.Abs(cell.Y - center.Y)) <= Math.Max(0, rules.SquareRadiusCells);
+            Math.Max(Math.Abs(cell.X - center.X), Math.Abs(cell.Y - center.Y)) <= _squareRadius;
 
         /// <summary>-1, 0 ou +1 célula na posição da travessa: a vila não sai em grade.</summary>
         private int Jitter(int lane, CellCoord direction)

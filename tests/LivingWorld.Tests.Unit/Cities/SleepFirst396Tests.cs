@@ -13,7 +13,7 @@ public class SleepFirst396Tests
     /// <summary>O controle: o mesmo dado sem <c>sleepFirst</c>.</summary>
     internal static void NoSleepFirst(JsonObject root)
     {
-        var critical = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["NeedCritical"]!.DeepClone().AsObject();
+        var critical = (root["NeedCritical"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["NeedCritical"])!.DeepClone().AsObject();
         Assert.True(critical.Remove("sleepFirst"));
         root["NeedCritical"] = critical;
     }
@@ -56,11 +56,13 @@ public class SleepFirst396Tests
     [Fact]
     public void The_shopkeeper_who_washed_at_midnight_sleeps_every_night_and_keeps_the_job_and_without_the_rule_he_does_not()
     {
-        // #468: a semana do achado é a da semente 263 no bairro antigo; no de hoje a medida é a de catorze sementes, no teste abaixo
-        var now = Measure(r => SmallMaps.OldNeighborhood(r));
-        var before = Measure(r => { SmallMaps.OldNeighborhood(r); NoSleepFirst(r); });
-        string table = $"com sleepFirst {now}; sem {before}";
-        Assert.True(now.SleepHours >= 4 * 6 && now.LongestAwake <= 24 && now.ExhaustedAwake <= 2 && !now.Fired, table); // dorme toda noite (31 h em 5 dias), nenhum dia inteiro acordado, quase nunca exausto de pé, segue no emprego
+        var now = Measure();
+        // #412: com a rotina da noite numa hora só (bedtime.chain) o mundo sem a regra também dorme (21 h de vigília, 2 h exausto): o efeito dela se mede nos dois braços do mundo de antes, um cuidado por hora
+        var ruled = Measure(BedtimeChain412Tests.NoChain);
+        var before = Measure(root => { BedtimeChain412Tests.NoChain(root); NoSleepFirst(root); });
+        string table = $"hoje {now}; um cuidado por hora: com sleepFirst {ruled}; sem {before}";
+        foreach (var kept in new[] { now, ruled })
+            Assert.True(kept.SleepHours >= 4 * 6 && kept.LongestAwake <= 24 && kept.ExhaustedAwake <= 2 && !kept.Fired, table); // dorme toda noite (31 h em 5 dias), nenhum dia inteiro acordado, quase nunca exausto de pé, segue no emprego
         // o achado: sem a regra, mais de um dia seguido acordado e mais de um dia inteiro de pé exausto (51 h e 35 h). Antes de #353 o controle perdia o sono já no 2º dia (10 h de sono em 5 dias);
         // sem a ida fantasma de uma hora, as três primeiras noites dele são as mesmas da regra e a lavagem da meia-noite só começa no 4º dia (20 h de sono, todas antes dela): por isso a
         // medida é a vigília e a exaustão, não o total de sono. Antes de AD-322 (#403) as faltas o demitiam.

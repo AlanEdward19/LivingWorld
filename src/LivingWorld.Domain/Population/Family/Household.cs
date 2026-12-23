@@ -108,7 +108,11 @@ public sealed class Household
         FoodStallRetryTick = 0;
     }
 
-    public void LiveIn(BuildingId building) => Dwelling = building;
+    public void LiveIn(BuildingId building)
+    {
+        Dwelling = building;
+        TouchLocationVersion();
+    }
 
     /// <summary>Aluguel pago: zera o atraso.</summary>
     public void PayRent() => RentArrearsMonths = 0;
@@ -120,14 +124,21 @@ public sealed class Household
     public void Evict(long tick)
     {
         Dwelling = null;
+        TouchLocationVersion();
         RentArrearsMonths = 0;
         EvictedAtTick = tick;
     }
+
+    /// <summary>#894: o tick em que a família foi morar numa casa em que já havia outra; nulo para quem estava ali primeiro (ou num mundo sem a cama de cada um, onde a ordem não importa).
+    /// Quem chegou depois fica com as camas que sobram.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? JoinedHomeAtTick { get; set; }
 
     /// <summary>Passa a morar em <paramref name="building"/>, dormindo em <paramref name="interior"/>; encerra o despejo.</summary>
     public void MoveIn(BuildingId building, CellCoord interior)
     {
         Dwelling = building;
+        JoinedHomeAtTick = null;
         Location = interior;
         TouchLocationVersion();
         RentArrearsMonths = 0;

@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Inheritance;
 using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -68,7 +69,7 @@ public static class PowerArtifacts
 
     /// <summary>O personagem próprio saiu do jogo com ele (#63): fora do mundo os dois, até a volta ou até ser dado por morto.</summary>
     private static bool WithTheAway(WorldState world, PowerArtifactState state) =>
-        state.BearerId >= 0 && world.FindNpc(new NpcId(state.BearerId)) is { } bearer && WillReturn(bearer);
+        state.BearerId >= 0 && world.FindNpc(new NpcId(state.BearerId)) is { } bearer && (WillReturn(bearer) || bearer.IsAway && world.Multiverse?.IsAbsent(bearer.Id) == true); // #690: em outro universo, está com ele lá
 
     /// <summary>Fora do jogo e não dado por morto nesta ausência (a marca de uma ausência anterior fica no corpo).</summary>
     private static bool WillReturn(Npc npc) => npc.IsAway && (npc.PresumedDeadAtTick is not { } declared || declared < npc.DisappearedAtTick);
@@ -79,15 +80,34 @@ public static class PowerArtifacts
         world.SetPowerOrigins(origins with { Artifacts = origins.Artifacts.Select(a => a.ItemId == state.ItemId ? state : a).ToList() });
     }
 
+    /// <summary>#825: o mundo nasce com os objetos do cenário já no lugar e com quem os porta. Aqui ainda ninguém guarda a história: a aquisição entra
+    /// no registro no primeiro passo do relógio (<see cref="OnOpened"/>).</summary>
+    internal static void Opening(WorldState world)
+    {
+        if (world.Extraordinary is { Enabled: true, Origins: { } origins }) Hourly(world, new TickContext(world, world.Rng, world.Scheduler), origins, opening: true);
+    }
+
+    /// <summary>O primeiro passo do mundo que nasceu com o objeto: registra o que ele deu, se a pessoa ainda o tem.</summary>
+    internal static void OnOpened(WorldState world, TickContext ctx, Npc npc, string artifactId, bool manifests)
+    {
+        if (world.CarrierOf(npc.Id) is not { } carrier || world.PowerOrigins?.Artifacts.FirstOrDefault(a => a.ArtifactId == artifactId && a.BearerId == npc.Id.Value) is not { Granted: { } granted }) return;
+        foreach (string power in granted)
+        {
+            if (!carrier.PowerIds.Contains(power, StringComparer.Ordinal)) continue;
+            ExtraordinaryStateSystem.LogAcquired(world, ctx, npc, carrier, power, $"artifact:{artifactId}", null, manifests && carrier.IsManifested);
+            manifests = false; // um objeto de vários poderes manifesta a pessoa uma vez só
+        }
+    }
+
     /// <summary>De hora em hora: põe no mundo os objetos do cenário (uma vez), tira os gastos, desfaz o laço de quem os perdeu e faz o de
     /// quem os tem à mão.</summary>
-    internal static void Hourly(WorldState world, TickContext ctx, PowerOriginRules rules)
+    internal static void Hourly(WorldState world, TickContext ctx, PowerOriginRules rules, bool opening = false)
     {
         if (rules.Artifacts.Count == 0 || Problem(world) is not null) return;
         if (world.PowerOrigins is not { Placed: true }) // a dose de quem está exposto pode ter aberto o livro antes: a marca é dos objetos
         {
             if (world.Households.All(h => h.IsEmpty)) return; // sem casa nenhuma ainda não há quem o tenha
-            world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], [])) with { Artifacts = rules.Artifacts.Select(a => Place(world, ctx, a)).ToList(), Placed = true });
+            world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], [])) with { Artifacts = [.. world.PowerOrigins?.Artifacts ?? [], .. rules.Artifacts.Select(a => Place(world, ctx, a))], Placed = true });
         }
         foreach (var state in world.PowerOrigins!.Artifacts.ToList())
         {
@@ -103,10 +123,17 @@ public static class PowerArtifacts
                 Wait(world, state);
                 continue;
             }
-            bool kept = !ground && world.FindNpc(new NpcId(state.BearerId)) is { IsAlive: true, Household: { } home } && home.Value == item.HouseholdId;
+            var bearer = ground ? null : world.FindNpc(new NpcId(state.BearerId));
+            // quem o porta mudou de casa (#825), ou o viajante arranjou uma aqui (#690): a peça vai com ele
+            if ((state.Bonded || item.HouseholdId == OnBody) && bearer is { IsAlive: true, Household: { } settled } && settled.Value != item.HouseholdId)
+            {
+                world.Invention!.GiveItem(item.Id, settled.Value, bearer.City);
+                item = ItemOf(world, state.ItemId)!.Value;
+            }
+            bool kept = bearer is { IsAlive: true } && (bearer.Household?.Value ?? OnBody) == item.HouseholdId;
             if (!ground && !kept && Abandoned(world, item)) ground = Forsake(world, ctx, state, item);
             var now = kept ? state : Release(world, ctx, state, "perdeu");
-            if (!ground && RuleOf(world, state) is { } rule) Bind(world, ctx, now, rule, item);
+            if (!ground && RuleOf(world, state) is { } rule) Bind(world, ctx, now, rule, item, opening);
         }
     }
 
@@ -136,16 +163,14 @@ public static class PowerArtifacts
 
     private static PowerArtifactState Place(WorldState world, TickContext ctx, PowerArtifact artifact)
     {
-        var ledger = world.Invention!;
-        var design = Design.Create(artifact.Parts, -1, ctx.CurrentTick, 0, 0, DesignOrigin.Invented);
-        ledger.AddDesign(design);
         var home = world.Households.Where(h => !h.IsEmpty).OrderBy(h => h.Id.Value).First();
-        long id = ledger.NextItemId++;
-        bool ground = artifact.At is not null && world.InventionRules!.Leavings.Enabled;
-        ledger.Items.Add(new CraftedItem(id, design.Id, ground ? -1 : home.Id.Value, home.City, ctx.CurrentTick, ctx.CurrentTick + artifact.LifeHours, 1000));
-        if (ground) ledger.PutLeaving(new Leaving(++ledger.LastLeavingId, artifact.At!.Value.X, artifact.At.Value.Y, -1, -1, -1, ctx.CurrentTick, id));
+        var at = artifact.Near is { } near ? PowerPlaces.Near(world, PowerFormTokens.Near(near).Value, artifact.Id, ground: true) : artifact.At;
+        bool ground = at is not null && world.InventionRules!.Leavings.Enabled;
+        var state = Made(world, ctx, artifact, ground ? -1 : home.Id.Value, home.City);
+        var ledger = world.Invention!;
+        if (ground) ledger.PutLeaving(new Leaving(++ledger.LastLeavingId, at!.Value.X, at.Value.Y, -1, -1, -1, ctx.CurrentTick, state.ItemId));
         ledger.Touch();
-        return new PowerArtifactState(id, artifact.Id);
+        return state;
     }
 
     private static void Remove(WorldState world, long itemId)
@@ -159,14 +184,16 @@ public static class PowerArtifacts
 
     // --- o laço ---
 
-    private static void Bind(WorldState world, TickContext ctx, PowerArtifactState state, PowerArtifact rule, CraftedItem item)
+    private static void Bind(WorldState world, TickContext ctx, PowerArtifactState state, PowerArtifact rule, CraftedItem item, bool opening)
     {
-        if (state.Bonded || world.FindHousehold(new HouseholdId(item.HouseholdId)) is not { } home) return;
+        var home = world.FindHousehold(new HouseholdId(item.HouseholdId));
+        if (state.Bonded || home is null && state.BearerId < 0) return;
         var bond = PowerFormTokens.Bond(rule.Bond).Value;
         var bearer = state.BearerId >= 0 ? world.FindNpc(new NpcId(state.BearerId)) : null;
         if (bearer is null)
         {
             // quem o tem na mão; senão o primeiro adulto da casa que o objeto aceitaria
+            if (home is null) return;
             bearer = home.Members.OrderBy(m => world.Invention!.HeldBy(m.Value) == item.Id ? 0 : 1).ThenBy(m => m.Value)
                 .Select(world.FindNpc).FirstOrDefault(n => n is { IsAlive: true } && n.AgeYears(world.CurrentDate) >= world.InventionRules!.Leavings.MinFetcherAgeYears
                     && (bond.Kind != PowerBondKind.Genotype || rule.Powers.All(p => HasGenotype(world, n, p))));
@@ -178,6 +205,13 @@ public static class PowerArtifacts
         var owned = world.CarrierOf(bearer.Id)?.PowerIds ?? [];
         var granted = rule.Powers.Where(p => !owned.Contains(p, StringComparer.Ordinal)).ToList();
         Put(world, state with { Granted = granted });
+        if (opening && granted.Count > 0)
+        {
+            bool manifests = world.CarrierOf(bearer.Id) is not { IsManifested: true };
+            ExtraordinaryStateSystem.Hold(world, bearer, granted, ctx.CurrentTick);
+            world.Scheduler.Schedule(new ScheduledEvent(world.NextEventIdAndAdvance(), ctx.CurrentMs, PowerRealtimeSystem.SystemName, $"born|{bearer.Id.Value}|{ctx.CurrentMs}|{rule.Id}|{(manifests ? 1 : 0)}"));
+            return;
+        }
         foreach (string power in granted) ExtraordinaryStateSystem.Acquire(world, ctx, bearer, power, $"artifact:{rule.Id}", causeEventId: null);
     }
 
@@ -189,10 +223,23 @@ public static class PowerArtifacts
     {
         if (state.BearerId < 0) return state;
         if (state.Granted is { } granted && RuleOf(world, state) is not { Keeps: true } && world.FindNpc(new NpcId(state.BearerId)) is { } bearer)
-            foreach (string power in granted) ExtraordinaryStateSystem.Lose(world, ctx, bearer, power, $"artifact:{state.ArtifactId}:{why}");
+            foreach (string power in granted)
+                if (!Inherit(world, state, power)) ExtraordinaryStateSystem.Lose(world, ctx, bearer, power, $"artifact:{state.ArtifactId}:{why}");
         var free = new PowerArtifactState(state.ItemId, state.ArtifactId);
         Put(world, free);
         return free;
+    }
+
+    /// <summary>#825: outro objeto que a pessoa porta, e que já a aceitou, dá o mesmo poder? Então é ele que o dá daqui em diante.</summary>
+    private static bool Inherit(WorldState world, PowerArtifactState leaving, string power)
+    {
+        foreach (var other in world.PowerOrigins!.Artifacts)
+        {
+            if (other.ItemId == leaving.ItemId || other.BearerId != leaving.BearerId || other.Granted is not { } gives || RuleOf(world, other)?.Powers.Contains(power) != true) continue;
+            Put(world, other with { Granted = [.. gives, power] });
+            return true;
+        }
+        return false;
     }
 
     /// <summary>Cada uso do que o objeto dá gasta a peça.</summary>
@@ -207,6 +254,72 @@ public static class PowerArtifacts
             items[i] = items[i] with { ExpiresTick = Math.Max(ctx.CurrentTick, items[i].ExpiresTick - rule.WearHoursPerUse) };
             world.Invention.Touch();
         }
+    }
+
+    // --- entre universos (#690) ---
+
+    /// <summary>Casa de uma peça que ninguém tem em casa: está no corpo de um viajante sem casa aqui (ou, com espólio, no chão).</summary>
+    private const long OnBody = -1;
+
+    /// <summary>Os objetos que quem parte leva no corpo. Aqui eles ficam com o corpo dele, fora do mundo, até a volta.</summary>
+    internal static List<CapsuleObject> Pack(WorldState world, NpcId id)
+    {
+        var packed = new List<CapsuleObject>();
+        foreach (var state in world.PowerOrigins?.Artifacts ?? [])
+            if (state.BearerId == id.Value && ItemOf(world, state.ItemId) is { } item)
+                packed.Add(new CapsuleObject(state.ArtifactId, item.ExpiresTick - world.CurrentDate.TotalHours, item.QualityPm,
+                    world.CurrentDate.TotalHours - state.SinceTick, RuleOf(world, state) is { Keeps: true }, state.Granted));
+        return packed;
+    }
+
+    /// <summary>Quem chega traz os objetos que as leis daqui conhecem: o que deixou aqui é o mesmo, com a vida que lhe resta; o que perdeu lá, perdeu.
+    /// <paramref name="known"/>: os que existiam de onde ele vem (dos outros, o daqui esperou por ele). Devolve os poderes de objetos que o
+    /// esperaram aqui e os de objetos que não puderam vir.</summary>
+    internal static (List<string> Waited, List<string> Left) Unpack(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<CapsuleObject> objects, IReadOnlyList<string> known)
+    {
+        var (waited, left) = (new List<string>(), new List<string>());
+        bool lawful = world.Extraordinary is { Enabled: true, Origins.Artifacts.Count: > 0 } && Problem(world) is null;
+        var own = lawful ? world.PowerOrigins?.Artifacts.Where(a => a.BearerId == npc.Id.Value).ToList() ?? [] : [];
+        foreach (var brought in objects)
+        {
+            if (!lawful || world.Extraordinary.Origins!.Artifacts.FirstOrDefault(a => a.Id == brought.ArtifactId) is not { } rule)
+            {
+                if (!brought.Keeps) left.AddRange(brought.Granted ?? []);
+                continue;
+            }
+            int at = own.FindIndex(a => a.ArtifactId == brought.ArtifactId);
+            var state = at >= 0 ? own[at] : PlaceOn(world, ctx, npc, rule);
+            if (at >= 0) own.RemoveAt(at);
+            var items = world.Invention!.Items;
+            int i = items.FindIndex(x => x.Id == state.ItemId);
+            items[i] = items[i] with { HouseholdId = npc.Household?.Value ?? OnBody, City = npc.City, ExpiresTick = ctx.CurrentTick + brought.LifeHours, QualityPm = brought.QualityPm };
+            world.Invention.Touch();
+            Put(world, state with { BearerId = npc.Id.Value, SinceTick = ctx.CurrentTick - brought.WornHours, Granted = brought.Granted });
+        }
+        foreach (var state in own)
+            if (known.Contains(state.ArtifactId, StringComparer.Ordinal)) Remove(world, state.ItemId);
+            else waited.AddRange(state.Granted ?? []);
+        return (waited, left);
+    }
+
+    private static PowerArtifactState PlaceOn(WorldState world, TickContext ctx, Npc npc, PowerArtifact rule)
+    {
+        var state = Made(world, ctx, rule, OnBody, npc.City);
+        var origins = world.PowerOrigins ?? new PowerOriginState([], []);
+        world.SetPowerOrigins(origins with { Artifacts = [.. origins.Artifacts, state] });
+        return state;
+    }
+
+    /// <summary>A peça em si, no livro das invenções.</summary>
+    private static PowerArtifactState Made(WorldState world, TickContext ctx, PowerArtifact artifact, long householdId, CityId city)
+    {
+        var ledger = world.Invention!;
+        var design = Design.Create(artifact.Parts, -1, ctx.CurrentTick, 0, 0, DesignOrigin.Invented);
+        ledger.AddDesign(design);
+        long id = ledger.NextItemId++;
+        ledger.Items.Add(new CraftedItem(id, design.Id, householdId, city, ctx.CurrentTick, ctx.CurrentTick + artifact.LifeHours, 1000));
+        ledger.Touch();
+        return new PowerArtifactState(id, artifact.Id);
     }
 
     // --- morte e furto ---

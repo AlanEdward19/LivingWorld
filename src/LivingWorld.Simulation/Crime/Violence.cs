@@ -111,11 +111,11 @@ internal static class Violence
 
         if (lethal)
         {
-            NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide);
+            NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, killer: aggressor.Id);
             foreach (var kin in KinOf(world, victim))
             {
                 AddGrudge(world, kin.Id.Value, aggressor.Id.Value, "vinganca", rules.KinKilledGrudge, now);
-                if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, kin, LifeEventKind.KinMurdered, aggressor.Id.Value, now);
+                if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, kin, LifeEventKind.KinMurdered, aggressor.Id.Value, now, place: where);
             }
             return;
         }
@@ -124,7 +124,7 @@ internal static class Violence
         var bond = world.GetOrCreateRelationship(new RelationshipKey(victim.Id, aggressor.Id), now);
         bond.ApplyEvent(RelationshipEventType.Betrayal, world.FamilyRules);
         bond.MarkContact(now);
-        if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, victim, LifeEventKind.Violence, aggressor.Id.Value, now);
+        if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, victim, LifeEventKind.Violence, aggressor.Id.Value, now, place: where);
         AddGrudge(world, victim.Id.Value, aggressor.Id.Value, "agressao", rules.AssaultGrudge, now);
         if (harm >= 2 * rules.HarmMean)
             foreach (var kin in KinOf(world, victim))

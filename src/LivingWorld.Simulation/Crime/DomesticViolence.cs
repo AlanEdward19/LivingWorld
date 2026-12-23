@@ -97,12 +97,12 @@ internal static class DomesticViolence
         var children = ChildrenAtHome(world, aggressor, victim);
         if (lethal)
         {
-            NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide);
+            NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, killer: aggressor.Id);
             foreach (var kin in Violence.KinOf(world, victim))
             {
                 if (kin.Id == aggressor.Id) continue;
                 Violence.AddGrudge(world, kin.Id.Value, aggressor.Id.Value, "vinganca", violence.KinKilledGrudge, now);
-                if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, kin, LifeEventKind.KinMurdered, aggressor.Id.Value, now);
+                if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, kin, LifeEventKind.KinMurdered, aggressor.Id.Value, now, place: victim.CurrentLocation);
             }
             return;
         }
@@ -121,7 +121,7 @@ internal static class DomesticViolence
             victim.SetUnion(union with { Grievance = Math.Min(100, union.Grievance + grievance) });
         }
         if (!world.NeedsRules.Psyche.Enabled) return;
-        PsycheMechanic.Experience(world, victim, LifeEventKind.Violence, aggressor.Id.Value, now);
+        PsycheMechanic.Experience(world, victim, LifeEventKind.Violence, aggressor.Id.Value, now, place: victim.CurrentLocation);
         foreach (var child in children)
             if (child.Id != victim.Id)
                 PsycheMechanic.Experience(world, child, LifeEventKind.Violence, aggressor.Id.Value, now, rules.WitnessChildImpact);

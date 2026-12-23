@@ -2,7 +2,7 @@
   "Players": { "Possession": { "Knowledge": {} } },
   "Width": 120,
   "Height": 120,
-  "_cityLayoutComment": "#214: mapa autorado de 10x10 (15 m) na planta e na rua de antes; o mundo gerado usa os metros reais",
+  "_cityLayoutComment": "#468: mapa autorado de 120x120 (180 m), com a planta e a rua de 4,5 m do padrão",
   "Seed": 1,
   "RegionSize": 20,
   "TerrainIds": [

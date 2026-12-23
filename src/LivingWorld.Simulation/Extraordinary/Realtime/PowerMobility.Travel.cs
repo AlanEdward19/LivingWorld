@@ -33,8 +33,9 @@ public static partial class PowerMobility
         return running && SprintOf(world, npc) is { } sprint ? Math.Max(paced, sprint.Mps) : paced;
     }
 
-    /// <summary>A velocidade de quem voa: a de referência do corpo (sem chão, sem lama) vezes a do poder; correndo, a da corrida.</summary>
-    internal static double FlyingMps(WorldState world, Npc npc, bool running) =>
+    /// <summary>A velocidade de quem voa: a de referência do corpo (sem chão, sem lama) vezes a do poder; correndo, a da corrida. Grudado na
+    /// parede, a de escalar.</summary>
+    internal static double FlyingMps(WorldState world, Npc npc, bool running) => AirOf(world, npc) is { Kind: PowerAir.Climb } air && !OnRoof(world, npc, air) ? air.ClimbMps :
         PacedMps(world, npc, world.Players.WalkMps * (running ? world.Players.RunFactor : 1), running);
 
     /// <summary>Cobra a corrida longa pelo tempo corrido; zerou, a forma que gasta também acerta o fim.</summary>
@@ -50,11 +51,13 @@ public static partial class PowerMobility
         world.Map.TryGetCell(cell, out _) && TopM(world, cell) is var obstacle && (obstacle <= 0 || heightM > obstacle);
 
     /// <summary>O teto do voo do portador (m): o maior <c>movement.ascend</c> dos poderes; 0 = rente ao chão.</summary>
-    internal static double CeilingM(WorldState world, ExtraordinaryCarrierState carrier)
+    internal static double CeilingM(WorldState world, ExtraordinaryCarrierState carrier) => CeilingM(PowerEffects.Of(world, carrier));
+
+    internal static double CeilingM(IReadOnlyList<string> effects)
     {
         double ceiling = 0;
-        foreach (string effect in PowerEffects.Of(world, carrier))
-            if (AscendMechanic.Ascend.TryParse(effect, out var ascend)) ceiling = Math.Max(ceiling, ascend.MaxM);
+        for (int i = 0; i < effects.Count; i++)
+            if (AscendMechanic.Ascend.TryParse(effects[i], out var ascend)) ceiling = Math.Max(ceiling, ascend.MaxM);
         return ceiling;
     }
 
