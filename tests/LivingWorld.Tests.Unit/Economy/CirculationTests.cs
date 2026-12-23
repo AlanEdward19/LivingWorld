@@ -2,7 +2,6 @@ using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Circulation;
 using LivingWorld.Simulation.Economy.Production;
@@ -324,11 +323,19 @@ public sealed class CirculationTests
     {
         var json = System.Text.Json.Nodes.JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object>
         {
-            ["EconomyEnabled"] = true, ["FoodResourceId"] = 1, ["WaterResourceId"] = 2, ["PriceSensitivity"] = 0.2,
-            ["CapacityByResourceLocation"] = new Dictionary<string, int> { ["1,1"] = 10 }, ["SpoilagePerDayByResource"] = new Dictionary<string, double>(),
-            ["WageByProfession"] = new Dictionary<string, int> { ["1"] = 90 }, ["PriceFloor"] = new Dictionary<string, int> { ["1"] = 1 },
-            ["PriceCeiling"] = new Dictionary<string, int> { ["1"] = 20 }, ["DemandBaselinePerNpc"] = new Dictionary<string, double> { ["1"] = 0.5 },
-            ["Recipes"] = new Dictionary<string, object>(), ["LocationTypeByProfession"] = new Dictionary<string, int> { ["1"] = 1 }, ["MaxVacanciesByLocationType"] = new Dictionary<string, int> { ["1"] = 5 },
+            ["EconomyEnabled"] = true,
+            ["FoodResourceId"] = 1,
+            ["WaterResourceId"] = 2,
+            ["PriceSensitivity"] = 0.2,
+            ["CapacityByResourceLocation"] = new Dictionary<string, int> { ["1,1"] = 10 },
+            ["SpoilagePerDayByResource"] = new Dictionary<string, double>(),
+            ["WageByProfession"] = new Dictionary<string, int> { ["1"] = 90 },
+            ["PriceFloor"] = new Dictionary<string, int> { ["1"] = 1 },
+            ["PriceCeiling"] = new Dictionary<string, int> { ["1"] = 20 },
+            ["DemandBaselinePerNpc"] = new Dictionary<string, double> { ["1"] = 0.5 },
+            ["Recipes"] = new Dictionary<string, object>(),
+            ["LocationTypeByProfession"] = new Dictionary<string, int> { ["1"] = 1 },
+            ["MaxVacanciesByLocationType"] = new Dictionary<string, int> { ["1"] = 5 },
         }))!.AsObject();
         json["Circulation"] = System.Text.Json.Nodes.JsonNode.Parse(block);
         var parsed = LivingWorld.Simulation.Economy.EconomyScenarioLoader.ParseRules(json);

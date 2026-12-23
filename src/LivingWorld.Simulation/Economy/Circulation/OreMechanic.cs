@@ -1,5 +1,4 @@
 using LivingWorld.Domain.Economy;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;
 
