@@ -202,7 +202,7 @@ public sealed partial class PlayerCommandGateway
             : e.Verb is { } verb && Deeds.TryGetValue(verb, out var did) ? did
             : useName is not null ? $"Usou: {useName}"
             : e.Verb is { } prefixed && DeedByPrefix(prefixed) is { } byPrefix ? byPrefix
-            : e.Kind switch { "Persuade" => LivingWorld.Domain.Objects.Gendered.Pick("Tentou convencer quem o possui", "Tentou convencer quem a possui", selfSex), "Strike" => "Golpeou", "Sleep" => "Dormiu", _ => "Agiu" };
+            : e.Kind switch { "Persuade" => LivingWorld.Domain.Objects.Gendered.Pick("Tentou convencer quem o possui", "Tentou convencer quem a possui", selfSex), "Strike" => "Golpeou", "UsePower" => "Usou um poder", "Form" => "Mudou de forma", "Sleep" => "Dormiu", _ => "Agiu" };
         if (e.Count > 1) text += $" (×{e.Count})"; // #271: fatos iguais do mesmo dia numa linha só
         return other.Length > 0 ? $"{text} (com {other})" : text;
     }

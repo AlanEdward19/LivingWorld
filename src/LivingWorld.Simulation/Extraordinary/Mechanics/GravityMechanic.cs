@@ -3,6 +3,7 @@ using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 
 namespace LivingWorld.Simulation.Extraordinary.Mechanics;
 
@@ -91,25 +92,22 @@ public sealed class GravityMechanic : ExtraordinaryMechanic
         double weight = 1;
         if (carrier is { IsManifested: true })
         {
-            foreach (var descriptor in DescriptorsOf(world, carrier))
+            foreach (var effect in PowerEffects.Of(world, carrier))
             {
-                foreach (var effect in descriptor.Effects)
+                if (TryParseSelf(effect, out double self))
                 {
-                    if (TryParseSelf(effect, out double self))
-                    {
-                        if (self == FlightThreshold) canFly = true;
-                        else weight *= self;
-                        continue;
-                    }
-
-                    if (MovementEffectMechanic.Flight.TryParse(effect, out double flight))
-                    {
-                        canFly = true;
-                        dash = Math.Max(dash, flight);
-                    }
-                    else if (MovementEffectMechanic.SpeedMultiplier.TryParse(effect, out double speed))
-                        dash = Math.Max(dash, speed);
+                    if (self == FlightThreshold) canFly = true;
+                    else weight *= self;
+                    continue;
                 }
+
+                if (MovementEffectMechanic.Flight.TryParse(effect, out double flight))
+                {
+                    canFly = true;
+                    dash = Math.Max(dash, flight);
+                }
+                else if (MovementEffectMechanic.SpeedMultiplier.TryParse(effect, out double speed))
+                    dash = Math.Max(dash, speed);
             }
         }
 
@@ -117,13 +115,6 @@ public sealed class GravityMechanic : ExtraordinaryMechanic
             weight *= carrier.GravityTargetMultiplier;
         return weight <= 0 ? 1 : weight;
     }
-
-    /// <summary>Os descritores dos poderes do portador, em ordem de id. AD-197i: fora de <see cref="ComposeWeight"/>, cuja captura do
-    /// portador pelo lambda alocava a cada deslocamento de qualquer NPC, portador ou não.</summary>
-    private static IEnumerable<PowerDescriptor> DescriptorsOf(WorldState world, ExtraordinaryCarrierState carrier) =>
-        world.Extraordinary.Descriptors
-            .Where(item => carrier.PowerIds.Contains(item.Id, StringComparer.Ordinal))
-            .OrderBy(item => item.Id, StringComparer.Ordinal);
 
     internal static bool TryParseSelf(string declaration, out double multiplier) =>
         Self.TryParse(declaration, out multiplier);
