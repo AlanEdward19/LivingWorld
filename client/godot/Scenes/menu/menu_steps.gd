@@ -83,7 +83,7 @@ static func run(boot: Node, steps: Array) -> void:
 			"loading":
 				menu._show_loading("Criando Valdor", 1)
 			"play":
-				boot._play()
+				await boot._play()
 				await boot.get_tree().create_timer(0.2).timeout
 				_hand_meter(boot)
 				await load(DEV_STEPS).run(boot.app, steps.slice(i + 1))
@@ -91,6 +91,7 @@ static func run(boot: Node, steps: Array) -> void:
 			"sandbox", "quick": # #252: "Sandbox: casal" do título e entra no mundo; o resto são passos do jogo. #539: `sandbox` cria sempre um
 				# do zero (o "Novo"; o client-stress mede a mesma casa nova a cada rodada), `quick` é o botão principal (retoma o salvo)
 				await menu.quick_start(arg if arg != "" else "sandbox-casal", name == "sandbox")
+				await _entered(boot)
 				await boot.get_tree().create_timer(0.5).timeout
 				for _i in 400: # #256: o início rápido entra sozinho no corpo da primeira pessoa da casa; espera isso terminar (até ~40 s)
 					if boot.app == null or boot.app.quick_entered or (boot.app.player_hud != null and boot.app.player_hud.is_active):
@@ -124,10 +125,7 @@ static func run(boot: Node, steps: Array) -> void:
 				menu._on_continue()
 			"resume": # #246 (5º teste): Continuar o mundo que a API já tem (sem recriar) e seguir com passos do jogo: dois dias no mesmo mundo
 				menu._on_continue()
-				for _i in 300:
-					if boot.app != null:
-						break
-					await boot.get_tree().create_timer(0.1).timeout
+				await _entered(boot)
 				await boot.get_tree().create_timer(1.5).timeout
 				_hand_meter(boot)
 				await load(DEV_STEPS).run(boot.app, steps.slice(i + 1))
@@ -145,3 +143,11 @@ static func run(boot: Node, steps: Array) -> void:
 					return
 				elif name == "createplay":
 					return # #670: recusado; o jogo está fechando com erro
+
+
+## Espera o jogo entrar (até ~30 s): com a leitura do jogo ainda em curso (#546), a entrada não é no mesmo quadro do pedido.
+static func _entered(boot) -> void:
+	for _i in 300:
+		if boot.app != null:
+			return
+		await boot.get_tree().create_timer(0.1).timeout
