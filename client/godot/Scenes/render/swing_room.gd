@@ -32,6 +32,7 @@ const SHOULDER_X := Vector2(0.18, 0.235) ## o ombro direito, da mais estreita ao
 
 var fences: Dictionary = {} ## célula do quintal -> bits de DIRS cercados
 var walls: Dictionary = {} ## célula coberta por prédio -> id
+var water := Callable() ## #653: (célula) -> bool, a água desenhada: quem anda não se desvia para dentro dela (`side_room.gd`)
 var posts = null ## LampPosts: os postes e a frente dos enfeites de fachada (bigorna, tonel, caixote; #669)
 
 static var _measured: Dictionary = {}

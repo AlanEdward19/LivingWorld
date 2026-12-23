@@ -118,6 +118,7 @@ func build_next() -> bool:
 			npcs.ground_probe = ground_at # #611: os pés no chão desenhado, onde ele não é plano (o leito e a margem do rio)
 			npcs.ground_zone = terrain.relief
 			npcs.posts = buildings.posts # #636: quem anda ou é espalhado numa célula cheia não atravessa o poste de lampião
+			npcs.room.water = terrain.under_water # #653: ninguém se desvia para dentro do rio
 			add_child(npcs)
 		3:
 			processes = ProcessRenderer.new()

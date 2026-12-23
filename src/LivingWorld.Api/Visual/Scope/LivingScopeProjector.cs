@@ -158,8 +158,10 @@ public static class LivingScopeProjector
         var extraordinary = ExtraordinaryNpcVisualProjector.Build(frame.World, npc.Id);
         var power = PowerVisual.Of(frame.World, npc.Id);
         var stand = StandOf(frame.World, npc);
+        var postRoute = PostRouteOf(frame.World, npc, stand);
+        if (postRoute is { Count: 0 }) (stand, postRoute) = (npc.CurrentLocation, null); // #653: posto sem caminho a pé: fica na entrada, não atravessa parede
         if (previous is not null && frame.WeatherAsBefore && ReferenceEquals(previous.Observable, observable) && ReferenceEquals(previous.ActionTarget, target)
-            && previous.Location == stand && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City
+            && previous.Location == stand && ReferenceEquals(previous.PostRoute, postRoute) && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City
             && previous.RelocationDestination == scoped.Relocation && Equals(previous.Extraordinary, extraordinary) && Equals(previous.Power, power)
             && Equals(previous.Appearance, npc.Appearance) && previous.ActionStartedAtTick == npc.ActionStartedAtTick
             && previous.Intent == npc.CurrentIntent && previous.IntentKey == npc.IntentTarget)
@@ -172,7 +174,7 @@ public static class LivingScopeProjector
             RouteArrivalAtMs = arrival,
             RouteDepartedAtMs = route is null ? null : npc.ActionStartedAtMs, // AD-185: a saída da viagem, explícita (#597: com a fase da hora)
             RouteOver = over,
-            PostRoute = PostRouteOf(frame.World, npc, stand),
+            PostRoute = postRoute,
             Observable = observable,
             Power = power,
             ActionStartedAtTick = npc.ActionStartedAtTick,
@@ -184,13 +186,15 @@ public static class LivingScopeProjector
     }
 
     /// <summary>#653: o caminho a pé da entrada do lugar (onde a rota da viagem acaba) até o posto em que a pessoa trabalha: na lavoura ele fica
-    /// até 48 células fora do prédio. É o das ruas, que contorna os prédios, guardado por par de lugares até o chão, as ruas ou os prédios
-    /// mudarem (<see cref="LivingWorld.Simulation.Behavior.Decision.TravelPose.PathOf"/>), e só os cantos vão ao fio. Nulo a até uma célula e meia da entrada.</summary>
+    /// até 48 células fora do prédio. É o das ruas (<see cref="LivingWorld.Simulation.Behavior.Decision.TravelPose.PathOf"/>), com a volta nos prédios de
+    /// pé agora que ela cruza, guardado por par de lugares até o chão, as ruas ou os prédios mudarem, e só os cantos vão ao fio. Nulo a até
+    /// uma célula e meia da entrada; vazio sem caminho a pé.</summary>
     private static IReadOnlyList<CellCoord>? PostRouteOf(WorldState world, Npc npc, CellCoord stand)
     {
         int dx = stand.X - npc.CurrentLocation.X, dy = stand.Y - npc.CurrentLocation.Y;
         if (dx * dx + dy * dy <= 2) return null;
-        return CornersOf.GetValue(LivingWorld.Simulation.Behavior.Decision.TravelPose.PathOf(world, npc.CurrentLocation, stand), Corners);
+        var path = LivingWorld.Simulation.Behavior.Decision.TravelPose.PathOf(world, npc.CurrentLocation, stand);
+        return CornersOf.GetValue(LivingWorld.Simulation.Cities.Streets.StreetRoutes.AroundBuildings(world, path), Corners);
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<CellCoord>, IReadOnlyList<CellCoord>> CornersOf = new();
