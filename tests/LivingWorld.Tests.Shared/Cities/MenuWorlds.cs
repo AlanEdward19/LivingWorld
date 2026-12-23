@@ -8,7 +8,8 @@ namespace LivingWorld.Tests.Shared.Cities;
 /// (<c>padrao</c>), pelo mesmo caminho do jogo (<see cref="ScenarioLoaderV2"/>).</summary>
 public static class MenuWorlds
 {
-    public static (WorldState World, WorldClock Clock) Load(string period, ulong seed)
+    public static (WorldState World, WorldClock Clock) Load(string period, ulong seed,
+        Func<LivingWorld.Domain.Cities.StreetRules, LivingWorld.Domain.Cities.StreetRules>? streets = null)
     {
         // AD-184: LW_AD184=off mede a obra como na AD-179 (antes × depois pareado)
         var off = Environment.GetEnvironmentVariable("LW_AD184") == "off"
@@ -27,9 +28,21 @@ public static class MenuWorlds
             var baseRules = off ?? LivingWorld.Domain.Cities.CityLayoutRules.Default;
             off = baseRules with { Streets = baseRules.Streets.WithAd195Mode(ad195) };
         }
-        if (period == "padrao") return ScenarioRunner.Create(seed, cityLayout: off);
+        // #205: LW_205=off|nofelling|noqueue|nofavors|nopaving|noskill; `streets` = o par de mesma semente num teste só. As duas partem do
+        // traçado que o próprio mundo declara, e só a regra pedida muda
+        string? labour = Environment.GetEnvironmentVariable("LW_205");
+        LivingWorld.Domain.Cities.CityLayoutRules? Patched(LivingWorld.Domain.Cities.CityLayoutRules? own)
+        {
+            if (labour is null && streets is null) return off;
+            var rules = off ?? own ?? LivingWorld.Domain.Cities.CityLayoutRules.Default;
+            var patched = labour is null ? rules.Streets : rules.Streets.With205Mode(labour);
+            return rules with { Streets = streets?.Invoke(patched) ?? patched };
+        }
+        if (period == "padrao") return ScenarioRunner.Create(seed, cityLayout: Patched(null));
         var root = System.Text.Json.Nodes.JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(period))!;
         root["Seed"] = seed;
+        off = Patched(root["CityLayout"] is { } declared
+            ? System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Cities.CityLayoutRules>(declared) : null);
         if (off is not null) root["CityLayout"] = System.Text.Json.JsonSerializer.SerializeToNode(off);
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         if (!loaded.IsSuccess) throw new InvalidOperationException($"{period}: {loaded.Error}");

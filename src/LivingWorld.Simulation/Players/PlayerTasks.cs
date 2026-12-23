@@ -77,11 +77,17 @@ public static class PlayerTasks
     internal static (long Units, long PerUnitMs) CutSession(WorldState world, Npc npc, ResourceType resource, CellCoord from, CellCoord wood, long? wanted, long left)
     {
         long cap = WorkHaul.CapacityUnits(world, npc, resource);
-        long perUnitMs = Math.Max(1, (long)Math.Ceiling((double)WorkHaul.CutHours(world, from, wood, cap) * WorldMillis.PerHour / cap));
+        // #205: a mesma conta dos NPCs: com ferramenta de casa, pela prática, pelo corpo e pela árvore
+        double factor = Felling.Factor(world, npc, wood, HoldsTool(world, npc));
+        long perUnitMs = Math.Max(1, (long)Math.Ceiling(WorkHaul.CutHours(world, from, wood, cap) * factor * WorldMillis.PerHour / cap));
         long units = Math.Clamp(Math.Max(1, left), 1, Math.Max(1, Room(world, npc, resource)));
         if (wanted is { } w) units = Math.Min(units, Math.Max(1, w));
         return (units, perUnitMs);
     }
+
+    /// <summary>#205: a casa do corpo conduzido tem a ferramenta de corte (vai com ele para a mata).</summary>
+    internal static bool HoldsTool(WorldState world, Npc npc) =>
+        Felling.ToolOf(world) is { } tool && npc.Household is { } h && world.FindHousehold(h)?.Stock.GetValueOrDefault(new ResourceType(tool)) > 0;
 
     /// <summary>Quantas unidades ainda cabem nas mãos: a carga que o corpo aguenta menos o que já leva do mesmo recurso (0 se leva outra coisa).</summary>
     internal static long Room(WorldState world, Npc npc, ResourceType resource)
@@ -130,6 +136,10 @@ public static class PlayerTasks
                 break;
             }
             world.RecordResourceProduced(resource, 1);
+            if (Felling.ToolOf(world) is null) continue;
+            double hours = task.PerUnitMs / (double)WorldMillis.PerHour; // #205: quem corta aprende e gasta a ferramenta, como o NPC
+            Felling.Practice(world, npc, hours);
+            if (HoldsTool(world, npc)) Felling.Wear(world, npc.Household!.Value.Value, -1, hours);
         }
         if (ended || done >= task.Units)
         {
