@@ -65,4 +65,24 @@ public class SystemProfilerTests
 
         Assert.Equal(before, (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world)));
     }
+
+    /// <summary>#152: a tabela "ação antes → depois" soma os mesmos despertares dos contadores, e ligá-la não muda o mundo.</summary>
+    [Fact]
+    public void Wake_transitions_add_up_to_the_counters_and_leave_the_world_alone()
+    {
+        var (plain, plainClock) = ScenarioRunner.Create(42);
+        var (tracked, trackedClock) = ScenarioRunner.Create(42);
+        tracked.WakeCounters.TrackTransitions();
+        plain.WakeCounters.Reset();
+        tracked.WakeCounters.Reset();
+        plainClock.Run(plain, Ticks);
+        trackedClock.Run(tracked, Ticks);
+
+        var counters = tracked.WakeCounters;
+        Assert.Empty(plain.WakeCounters.Transitions);
+        Assert.Equal(counters.Wakes, counters.Transitions.Values.Sum());
+        Assert.Equal(counters.WakesWithoutEffect, counters.Transitions.Where(t => t.Key.WithoutEffect).Sum(t => t.Value));
+        Assert.All(counters.Transitions.Keys.Where(k => k.WithoutEffect), k => Assert.Equal(k.Before, k.After));
+        Assert.Equal((WorldSnapshot.CanonicalHash(plain), WorldSnapshot.VolatileHash(plain)), (WorldSnapshot.CanonicalHash(tracked), WorldSnapshot.VolatileHash(tracked)));
+    }
 }

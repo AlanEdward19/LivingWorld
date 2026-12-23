@@ -500,7 +500,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (departing) PackOnDeparture(world, npc, marketIndex, now); // AD-147: ao sair de casa, leva o que a viagem vai pedir
             if (departing && LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is not null) // #488: quem esperava gente ali com ela como a única companhia fica só a partir de agora
                 LivingWorld.Simulation.Objects.SocialOuting.Left(world, npc, null, nowMs, marketIndex); // o destino só se pede se houver quem fica (custo)
-            world.WakeCounters.RecordWake(withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
+            world.WakeCounters.RecordWake(npc.Id.Value, actionBefore, npc.CurrentAction, withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
             var leg = fine ? TravelLegNow(world, npc, marketIndex) : null;
             // #361: quem sai de casa a pé se veste na porta (no frio, o agasalho); #375: o caminho até a cama noutra célula da casa não é sair (antes a porta vestia a roupa da rua em quem ia deitar)
             if (departing && npc.Wardrobe is not null && LeavesHome(world, npc, leg?.To ?? TravelDestinationOf(world, npc, marketIndex))) LivingWorld.Simulation.Objects.Wardrobe.Door(world, npc, nowMs, to: TravelDestinationOf(world, npc, marketIndex)); // #388: o frio do destino também conta

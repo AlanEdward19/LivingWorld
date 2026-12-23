@@ -112,7 +112,7 @@ public static class NpcWakeScheduler
             next = now + 1;
             cause = cause == WakeCause.NeedCrossing ? WakeCause.NeedAlreadyUrgent : WakeCause.Overdue;
         }
-        world.WakeCounters.RecordScheduled(cause, npc.CurrentAction);
+        world.WakeCounters.RecordScheduled(npc.Id.Value, cause, npc.CurrentAction);
 
         double reaction = AttributeMechanic.ReactionSpeedMultiplier(world, npc);
         if (reaction > 1)
@@ -271,7 +271,7 @@ public static class NpcWakeScheduler
             // estada: a Helena, com sono 28, ficou 70 min sozinha no largo (a desistência era às 17:00, o despertar foi às 17:50)
             if (outing > nowMs && outing < next) { next = outing; cause = WakeCause.Attention; }
         }
-        world.WakeCounters.RecordScheduled(cause, npc.CurrentAction);
+        world.WakeCounters.RecordScheduled(npc.Id.Value, cause, npc.CurrentAction);
 
         double reaction = AttributeMechanic.ReactionSpeedMultiplier(world, npc);
         if (reaction > 1) next = nowMs + Math.Max(1L, (long)Math.Ceiling((next - nowMs) / reaction));
