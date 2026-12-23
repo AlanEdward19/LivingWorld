@@ -17,7 +17,7 @@ public static class MakingLoader
         if (node is not JsonObject o) return Fail($"{Root}: objeto com as regras da invenção");
         if (home is null) return Fail($"{Root}: precisa do bloco Home (a peça nova se vende e se põe em casa)");
         if (needs?.DayPlan?.Goals is null) return Fail($"{Root}: precisa de DayPlan.goals (a casa compra a peça nova pela vontade)");
-        if (careers is null || careers.Careers.All(c => c.Workshop is null)) return Fail($"{Root}: precisa de uma carreira com workshop (a bancada)");
+        if (careers is null) return Fail($"{Root}: precisa do bloco Careers (sem cargo com workshop, ninguém tem bancada e ninguém inventa)");
 
         var skills = new List<int>();
         if (o["skills"] is not JsonArray list || list.Count is 0 or > 8) return Fail($"{Root}.skills: de 1 a 8 habilidades de ofício");

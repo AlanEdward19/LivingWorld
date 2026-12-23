@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Objects;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
@@ -15,7 +14,12 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// <summary>#304: a invenção no sandbox (bloco <c>Making</c>): quem tem oficina e uma falta imagina, paga, faz e erra; o que dá certo entra no catálogo e os outros compram, usam e copiam.</summary>
 public class Making304Tests(ITestOutputHelper output)
 {
-    internal static void On(JsonObject root) => root["CatalogExtends"]!.AsArray().Add("making");
+    /// <summary>O mundo de controle: o mesmo sandbox sem o bloco.</summary>
+    internal static void Off(JsonObject root)
+    {
+        var extends = root["CatalogExtends"]!.AsArray();
+        extends.Remove(extends.Single(e => e!.GetValue<string>() == "making"));
+    }
 
     internal static JsonObject Block() => JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "making.json")))!["Making"]!.DeepClone().AsObject();
 
@@ -58,7 +62,7 @@ public class Making304Tests(ITestOutputHelper output)
         foreach (ulong seed in (Environment.GetEnvironmentVariable("LW_304_SEEDS") ?? "275").Split(',').Select(ulong.Parse))
         {
             bool off = Environment.GetEnvironmentVariable("LW_304_OFF") == "1";
-            var run = Couple(body: false, 7, seed, off ? null : On);
+            var run = Couple(body: false, 7, seed, off ? Off : null);
             var watch = System.Diagnostics.Stopwatch.StartNew();
             Live(run, days);
             var w = run.World;
@@ -79,7 +83,7 @@ public class Making304Tests(ITestOutputHelper output)
     [Trait("Speed", "Slow")]
     public void In_a_long_sandbox_someone_invents_a_piece_and_a_vehicle_and_others_buy_and_use_them(int seed)
     {
-        var run = Couple(body: false, 7, (ulong)seed, On);
+        var run = Couple(body: false, 7, (ulong)seed);
         Live(run, 90);
         var world = run.World;
         output.WriteLine(Show(world));
@@ -101,7 +105,7 @@ public class Making304Tests(ITestOutputHelper output)
     [Fact]
     public void Without_the_block_nobody_invents_and_nothing_enters_the_snapshot()
     {
-        var run = Couple(body: false);
+        var run = Couple(body: false, 7, 275, Off);
         Live(run, 3);
         Assert.Null(run.World.Makings);
         string snapshot = WorldSnapshot.Serialize(run.World);

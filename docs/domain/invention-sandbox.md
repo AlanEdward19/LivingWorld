@@ -1,7 +1,7 @@
 # Invenção no sandbox (#304)
 
 > Irmã de [invention.md](invention.md) (barcos, carga e recados no mundo de regiões). Aqui o mundo é o da casa: móveis, loja, salário e
-> desejos. O bloco `Making` é opcional (`scenarios/catalog/making.json`, ligado por `"CatalogExtends": [..., "making"]`): ausente,
+> desejos. O bloco `Making` é opcional (`scenarios/catalog/making.json`, ligado no `sandbox-casal` por `"CatalogExtends": [..., "making"]`): ausente,
 > ninguém inventa e o mundo é o mesmo, byte a byte.
 
 ## De onde vem a ideia
@@ -26,7 +26,7 @@ abertura × aspiração.
 
 ## O protótipo
 
-Quem inventa paga o material do próprio bolso (acima da reserva da casa) e gasta as próprias horas de bancada. Pode dar errado: a trave
+Quem inventa paga o material do próprio bolso (acima da reserva da casa) e gasta as horas dele na bancada, no meio do turno. Pode dar errado: a trave
 quebra, anda devagar, as partes não encaixam. Aí a madeira e as horas se foram, e a pessoa espera `gapDays`. Fazer ensina a habilidade.
 
 O que dá certo entra no catálogo do mundo (`WorldState.AddKind`): objeto, preço, material, peso e desejo. Nenhum id é redefinido.

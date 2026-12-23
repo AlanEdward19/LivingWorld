@@ -304,7 +304,11 @@ public static class Making
         long price = Math.Max(itemA.Price + itemB.Price + rules.JointHours * rules.PricePerHour, Floor(rules, hours, materials.GetValueOrDefault(rules.Material.ToString(CultureInfo.InvariantCulture))));
         var descriptor = objA with
         {
-            Id = id, Name = name, Shape = shape, Uses = uses, Light = objA.Light ?? objB.Light,
+            Id = id,
+            Name = name,
+            Shape = shape,
+            Uses = uses,
+            Light = objA.Light ?? objB.Light,
             Model = objA.Model is { } ma && objB.Model is { } mb ? ma with { With = [.. ma.With ?? [], mb with { With = null }, .. mb.With ?? []] } : objA.Model,
         };
         var item = itemA with { Object = id, Price = price, Beauty = itemA.Beauty + itemB.Beauty, Resource = resource, Craft = new HomeCraft(hours, materials), Rooms = RoomsOf(itemA, itemB), Parts = parts };
@@ -409,7 +413,15 @@ public static class Making
         world.AddKind(piece.Object, piece.Item, piece.Heft, piece.Wish);
         ledger.Kinds.Add(new MadeKind
         {
-            Id = id, Name = piece.Object.Name!, Inventor = npc.Id.Value, AtMs = nowMs, Motive = work.Motive, A = work.A, B = work.B, Makers = [npc.Id.Value], Ride = work.Ride,
+            Id = id,
+            Name = piece.Object.Name!,
+            Inventor = npc.Id.Value,
+            AtMs = nowMs,
+            Motive = work.Motive,
+            A = work.A,
+            B = work.B,
+            Makers = [npc.Id.Value],
+            Ride = work.Ride,
         });
         ctx?.LogEvent(WorldEventKind.PieceInvented, string.Create(CultureInfo.InvariantCulture,
             $"{npc.Id.Value}|{id}|{piece.Object.Name}|{work.Motive}|{work.A}|{work.B}|{piece.Item.Price}|{order.NeedMs / WorldMillis.PerHour}"), SourceName);
