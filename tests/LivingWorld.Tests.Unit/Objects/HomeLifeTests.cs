@@ -321,6 +321,36 @@ public class HomeLifeTests
         _ = clock;
     }
 
+    /// <summary>#908: sem teto não há vaso nem chuveiro: a pessoa se alivia na rua, e se lava só se tem água além da de beber. Com casa, nada muda.</summary>
+    [Fact]
+    public void Who_has_no_roof_relieves_outdoors_and_washes_with_spare_water_of_their_own()
+    {
+        var (world, _, _) = Sandbox();
+        var marina = Marina(world);
+        var home = world.FindHousehold(marina.Household!.Value)!;
+        var water = new ResourceType(world.EconomyRules.WaterResourceId);
+        long now = world.CurrentDate.TotalMilliseconds;
+        double Level(string need) => HomeLife.Value(world, marina, need, now)!.Value;
+        void Low() { HomeLife.Add(world, marina, "bladder", -100, now); HomeLife.Add(world, marina, "hygiene", -100, now); }
+
+        Low();
+        HomeLife.Hourly(world, marina, now);
+        Assert.Equal((0.0, 0.0), (Level("bladder"), Level("hygiene"))); // com casa, é o vaso e o chuveiro dela
+
+        home.Evict(world.CurrentDate.TotalHours);
+        home.Withdraw(water, home.Stock.GetValueOrDefault(water));
+        int health = marina.Health;
+        HomeLife.Hourly(world, marina, now);
+        Assert.Equal((100.0, 0.0), (Level("bladder"), Level("hygiene"))); // sem água, não se lava
+        Assert.Equal(health - 1, marina.Health); // só a sujeira pesa
+
+        home.Deposit(water, home.Members.Count + 2);
+        HomeLife.Hourly(world, marina, now);
+        Assert.Equal(100.0, Level("hygiene"));
+        Assert.Equal(home.Members.Count, home.Stock.GetValueOrDefault(water)); // a de beber fica
+        Assert.Equal(health - 1, marina.Health);
+    }
+
     [Fact]
     public void The_fun_hint_points_to_the_object_that_entertains_most_not_the_first_that_helps()
     {

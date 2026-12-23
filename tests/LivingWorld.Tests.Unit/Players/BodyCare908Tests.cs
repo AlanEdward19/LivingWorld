@@ -19,6 +19,9 @@ public class BodyCare908Tests(ITestOutputHelper output)
 {
     private const int TenDays = 240;
 
+    /// <summary>Quanto a saúde do corpo sem ordem pode ficar abaixo da do mesmo corpo sem jogador, no mesmo mundo, depois dos dez dias.</summary>
+    private const int SimilarHealth = 15;
+
     private sealed record Left(WorldState World, WorldClock Clock, Npc Npc, PlayerService Service);
 
     private static Npc Adult(WorldState world) => world.Npcs.Where(n => n.IsAlive && n.ControllerId is null && n.Household is { } h && world.FindHousehold(h) is { IsHomeless: false }
@@ -100,7 +103,17 @@ public class BodyCare908Tests(ITestOutputHelper output)
         return (worstThirst, worstHunger, worstZero);
     }
 
-    /// <summary>O aceite da issue: dez dias de mundo sem uma ordem, vivo e alimentado.</summary>
+    /// <summary>A saúde que o mesmo corpo, no mesmo mundo e lugar, teria sem jogador nenhum: solta o corpo e deixa o motor decidir.</summary>
+    private void AssertHealthLikeWithoutAPlayer(Left left, Left twin, string label)
+    {
+        twin.Npc.ReleaseController();
+        twin.Clock.Run(twin.World, TenDays);
+        output.WriteLine($"{label}: saúde {left.Npc.Health} conduzido, {twin.Npc.Health} sem jogador");
+        Assert.True(twin.Npc.IsAlive);
+        Assert.True(left.Npc.Health >= twin.Npc.Health - SimilarHealth, $"saúde {left.Npc.Health}, e sem jogador seria {twin.Npc.Health}");
+    }
+
+    /// <summary>O aceite da issue: dez dias de mundo sem uma ordem, vivo e alimentado, com a saúde que teria sem jogador.</summary>
     [Theory]
     [Trait("Speed", "Slow")]
     [InlineData("issue", 690UL, "casa")]
@@ -126,6 +139,20 @@ public class BodyCare908Tests(ITestOutputHelper output)
         Assert.InRange(zeroHours, 0, 12);
         Assert.Equal("alan", left.Npc.ControllerId);
         Assert.Null(BodyPeril.LossOf(left.World, "alan"));
+        if (world == "sandbox") Assert.True(left.Npc.Health > 40, $"saúde {left.Npc.Health}"); // com dinheiro, água e comida ao alcance: não é a morte adiada
+        var twin = Load(world, seed);
+        Put(twin, where);
+        AssertHealthLikeWithoutAPlayer(left, twin, $"{world}/{seed}/{where}");
+    }
+
+    private static (Left Left, LivingWorld.Domain.Cities.City City) Newcomer(string scenario, ulong seed)
+    {
+        var (world, clock, _, service) = Load(scenario, seed);
+        Assert.True(service.Logout(world, "alan").IsSuccess);
+        var city = world.Cities.OrderBy(c => c.FoundedAtTick).ThenBy(c => c.Id.Value).First();
+        var made = service.Character(world, "bia", new CharacterSpec(city.Id.Value, Seed: 1));
+        Assert.True(made.IsSuccess, made.Error);
+        return (new Left(world, clock, made.Value!, service), city);
     }
 
     /// <summary>Quem acaba de chegar, criado pelo jogador, sem casa nem parente: o mesmo aceite.</summary>
@@ -136,15 +163,11 @@ public class BodyCare908Tests(ITestOutputHelper output)
     [InlineData("sandbox", 11UL)]
     public void A_newcomer_left_without_orders_for_ten_days_stays_alive(string scenario, ulong seed)
     {
-        var (world, clock, _, service) = Load(scenario, seed);
-        Assert.True(service.Logout(world, "alan").IsSuccess);
-        var city = world.Cities.OrderBy(c => c.FoundedAtTick).ThenBy(c => c.Id.Value).First();
-        var made = service.Character(world, "bia", new CharacterSpec(city.Id.Value, Seed: 1));
-        Assert.True(made.IsSuccess, made.Error);
+        var (left, city) = Newcomer(scenario, seed);
+        var (world, _, npc, _) = left;
 
-        Leave(new Left(world, clock, made.Value!, service), TenDays, $"recém-chegada {scenario}/{seed}");
+        Leave(left, TenDays, $"recém-chegada {scenario}/{seed}");
 
-        var npc = made.Value!;
         Assert.True(npc.IsAlive, $"morreu: {BodyPeril.LossOf(world, "bia")?.Text}");
         var home = world.FindHousehold(npc.Household!.Value)!; // nem casa própria, nem família, nem mudança que ela não pediu (no máximo o quarto da pensão)
         Assert.Equal([npc.Id], home.Members);
@@ -152,6 +175,8 @@ public class BodyCare908Tests(ITestOutputHelper output)
         Assert.Null(home.PendingRelocationCity);
         Assert.Null(npc.Spouse);
         Assert.Equal(city.Id, npc.City);
+        if (scenario == "sandbox") Assert.True(npc.Health > 40, $"saúde {npc.Health}");
+        AssertHealthLikeWithoutAPlayer(left, Newcomer(scenario, seed).Left, $"recém-chegada {scenario}/{seed}");
     }
 
     private static Left Caring()

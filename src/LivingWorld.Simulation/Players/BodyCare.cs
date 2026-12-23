@@ -25,7 +25,7 @@ public static class BodyCare
         npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle && !CatalogCares(world, npc) && !ControlMechanic.IsPossessed(world, npc);
 
     /// <summary>O catálogo cuida deste corpo? O livre-arbítrio dele só usa os móveis da própria casa: sem casa, sem a peça que mata a sede e a fome (ou com ela cortada), ou longe
-    /// dela com a sede ou a fome críticas e sem ir a lugar nenhum, ninguém o atendia e ele morria de sede. Com o livre-arbítrio desligado, quem decide é o jogador.</summary>
+    /// dela com uma necessidade do corpo crítica e sem ir a lugar nenhum, ninguém o atendia e ele morria de sede (ou ficava dias na rua, sem dormir nem ir ao vaso, com a saúde em 0). Com o livre-arbítrio desligado, quem decide é o jogador.</summary>
     private static bool CatalogCares(WorldState world, Npc npc)
     {
         if (npc.ExtraNeeds is null || CriticalNeeds.RulesOf(world) is not { } rules) return false;
@@ -36,20 +36,34 @@ public static class BodyCare
     private static bool Stranded(WorldState world, Npc npc, NeedCritical rules)
     {
         long now = world.CurrentDate.TotalMilliseconds;
-        return (LongBelow(npc.ThirstNeed, rules, "thirst", now) || LongBelow(npc.HungerNeed, rules, "hunger", now))
-            && PlayerTasks.Of(world, npc) is null && !CriticalNeeds.AtHomeNow(world, npc);
+        if (CriticalNeeds.AtHomeNow(world, npc) || PlayerTasks.Of(world, npc) is not null) return false;
+        return LongBelow(npc.ThirstNeed, rules, "thirst", now) || LongBelow(npc.HungerNeed, rules, "hunger", now) || LongBelow(npc.SleepNeed, rules, "sleep", now)
+            || HomeCalls(world, npc, rules, now);
     }
 
-    /// <summary>A necessidade cruzou a linha crítica do catálogo há mais de uma hora: o cuidado dele já teve a vez e não a atendeu.</summary>
+    /// <summary>A necessidade cruzou a linha crítica do catálogo há mais de uma hora (ou chegou a zero): o cuidado dele já teve a vez e não a atendeu.</summary>
     private static bool LongBelow(LazyNeed need, NeedCritical rules, string id, long nowMs) =>
-        rules.Below.TryGetValue(id, out var line) && need.ValueAtMs(nowMs) < line - need.DecayRatePerHour;
+        rules.Below.TryGetValue(id, out var line) && need.ValueAtMs(nowMs) <= Math.Max(0, line - Math.Max(0, need.DecayRatePerHour));
+
+    /// <summary>Uma necessidade do catálogo que tira saúde (o vaso, o banho) está crítica e a casa da pessoa a atende: sem ordem, o corpo volta para ela, como o morador.</summary>
+    private static bool HomeCalls(WorldState world, Npc npc, NeedCritical rules, long nowMs)
+    {
+        if (npc.ExtraNeeds is not { } extra || HomeLife.Catalog(world) is not { } catalog) return false;
+        foreach (var def in catalog.Needs)
+            if (extra.TryGetValue(def.Id, out var need) && LongBelow(need, rules, def.Id, nowMs) && def.Effects?.Any(e => e.Target == NeedEffectTargets.Health) == true
+                && HomeLife.HomeServes(world, npc, def.Id)) return true;
+        return false;
+    }
+
+    private static bool HomeCalls(WorldState world, Npc npc, long nowMs) =>
+        CriticalNeeds.RulesOf(world) is { } rules && HomeCalls(world, npc, rules, nowMs) && !CriticalNeeds.AtHomeNow(world, npc);
 
     /// <summary>O cuidado está em curso: sem ordem, o corpo faz (ou vai fazer) algo que só o cuidado começa.</summary>
     public static bool Underway(WorldState world, Npc npc) => IsCare(npc.CurrentAction) && Applies(world, npc);
 
     /// <summary>Neste despertar o corpo se cuida? O que já começou segue; para começar, a necessidade tem de ser urgente e o jogador ter soltado o corpo.</summary>
     internal static bool Due(WorldState world, Npc npc, bool bodyNeed, long nowMs) =>
-        Applies(world, npc) && (IsCare(npc.CurrentAction) || (bodyNeed && HandsOff(world, npc, nowMs)));
+        Applies(world, npc) && (IsCare(npc.CurrentAction) || ((bodyNeed || HomeCalls(world, npc, nowMs)) && HandsOff(world, npc, nowMs)));
 
     private static bool HandsOff(WorldState world, Npc npc, long nowMs)
     {
@@ -57,10 +71,12 @@ public static class BodyCare
         return npc.Fine is not { } pose || (pose.HeadingX == 0 && pose.HeadingY == 0) || nowMs - pose.CmdMs > world.Players.WalkIdleStop; // andando, o jogador está ali
     }
 
-    /// <summary>Sem nada urgente agora, o cuidado que já começou acaba: a água que busca chega em casa, a refeição e o sono terminam. Depois, à toa onde está.</summary>
+    /// <summary>Sem fome, sede nem sono urgentes: a casa que chama (<see cref="HomeCalls(WorldState, Npc, long)"/>) é o destino, pela cama, como o morador (<c>CareCallsHome</c>); senão o cuidado
+    /// que já começou acaba: a água que busca chega em casa, a refeição e o sono terminam. Depois, à toa onde está.</summary>
     internal static ActionType Carry(WorldState world, Npc npc, bool justCompleted)
     {
         if (WaterFetch.HeadingHome(world, npc) || WaterFetch.OnTheWay(world, npc)) return ActionType.Travel;
+        if (HomeCalls(world, npc, world.CurrentDate.TotalMilliseconds)) return ActionType.Sleep;
         if (justCompleted) return ActionType.Idle;
         return Limit(npc.CurrentAction == ActionType.Travel ? npc.TravelPurpose ?? ActionType.Idle : npc.CurrentAction ?? ActionType.Idle);
     }

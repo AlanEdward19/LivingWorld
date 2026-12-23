@@ -1,6 +1,8 @@
 using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 
@@ -275,9 +277,11 @@ public static class HomeLife
         if (npc.ExtraNeeds is null || Catalog(world) is not { } catalog) return;
         Kidney(world, npc, nowMs); // #301: a hidratação caiu um pouco nesta hora (e quem deitou ou levantou por outro caminho entra no fator do sono)
         Wardrobe.Sweat(world, npc, nowMs); // #316: a roupa vestida que sujou apressa a higiene
+        var home = npc.Household is { } h ? world.FindHousehold(h) : null;
         foreach (var def in catalog.Needs)
         {
             if (def.Effects is not { } effects) continue;
+            if (home is { IsHomeless: true }) CareOutdoors(world, npc, home, def, nowMs);
             double v = Value(world, npc, def.Id, nowMs) ?? def.Start;
             foreach (var effect in effects)
             {
@@ -288,6 +292,23 @@ public static class HomeLife
                     Add(world, npc, "social", effect.PerHour, nowMs);
             }
         }
+    }
+
+    /// <summary>#908: quem não tem teto não tem vaso nem chuveiro, e a necessidade que tira saúde ficava no zero para sempre: a saúde ia a 0 em dois dias. Apertado, ele se atende na rua
+    /// com o que o uso da casa gastaria (<see cref="ObjectUseDef.Consumes"/>): o que não gasta nada é de graça; o banho leva da água que a pessoa tem, sem tocar na de beber do dia.</summary>
+    private static void CareOutdoors(WorldState world, Npc npc, Household onStreet, NeedDef def, long nowMs)
+    {
+        if ((Value(world, npc, def.Id, nowMs) ?? def.Start) >= def.UrgentBelow || !def.Effects!.Any(e => e.Target == NeedEffectTargets.Health) || world.ObjectCatalog is not { } catalog) return;
+        foreach (var piece in catalog.Objects)
+            foreach (var use in piece.Uses ?? [])
+            {
+                if (use.UntilFull != def.Id || use.Hidden) continue;
+                var spent = use.Consumes ?? [];
+                if (spent.Any(c => onStreet.Stock.GetValueOrDefault(new ResourceType(c.Resource)) < c.Quantity + onStreet.Members.Count)) continue;
+                foreach (var c in spent) onStreet.Withdraw(new ResourceType(c.Resource), c.Quantity);
+                Add(world, npc, def.Id, 100, nowMs);
+                return;
+            }
     }
 
     /// <summary>Quando a pessoa precisa redecidir por causa do catálogo: o fim do uso de objeto em curso, ou o instante em que a necessidade que ainda decai cruza o
