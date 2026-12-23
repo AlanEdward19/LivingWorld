@@ -13,6 +13,7 @@ using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Multiverse.Incursions;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Multiverse.Incursions;
 
@@ -258,7 +259,19 @@ public class IncursionWorldTests
         string saved = WorldSnapshot.Serialize(old);
         foreach (string field in new[] { nameof(MultiverseRules.Incursions), nameof(MultiverseState.Deeds), nameof(CrossingRequest.ToSeed), nameof(UniverseRecord.Ended) })
             Assert.DoesNotContain($"\"{field}\"", JsonNode.Parse(saved)!["Multiverse"]!.ToJsonString(), StringComparison.Ordinal);
-        Assert.Equal(WorldSnapshot.CanonicalHash(old), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(saved)));
+        string hash = WorldSnapshot.CanonicalHash(old);
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(saved)));
+        // o mesmo no formato em que os saves são gravados: o bloco inteiro e o diff do dia seguinte
+        byte[] full = PositionalSnapshot.EncodeFull(old, out var day);
+        var reopened = PositionalSnapshot.DecodeFull(full);
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(reopened));
+        Days(old, oldClock, 1);
+        byte[] delta = PositionalSnapshot.EncodeDelta(old, day);
+        Assert.Equal(WorldSnapshot.CanonicalHash(old), WorldSnapshot.CanonicalHash(PositionalSnapshot.DecodeDelta(delta, full)));
+        foreach (string field in new[] { nameof(MultiverseRules.Incursions), nameof(MultiverseState.Deeds) })
+            Assert.DoesNotContain(field, PositionalSnapshot.ReadProperty(full, null, _ => null, nameof(WorldState.Multiverse))!.ToJsonString(), StringComparison.Ordinal);
+        Days(reopened, new WorldClock(ScenarioRunner.DefaultSystems()), 1); // reaberto, vive igual
+        Assert.Equal(WorldSnapshot.CanonicalHash(old), WorldSnapshot.CanonicalHash(reopened));
 
         var (bare, bareClock, _) = Village(null, multiverse: false);
         var (on, onClock, _) = Village(Rules());

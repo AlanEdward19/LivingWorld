@@ -51,7 +51,10 @@ internal sealed class MultiverseHost : IDisposable
     public MultiverseService Service { get; }
     public WorldState World => Host.Current;
 
-    public WorldClock ClockFor(WorldState world) => new(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: new Witness(_sink, Lived));
+    /// <summary>Uma falha posta de propósito no instante em que o universo aberto ia ser trocado: o disco fica como numa queda ali.</summary>
+    public bool FailSwitch { get; set; }
+
+    public WorldClock ClockFor(WorldState world) => FailSwitch ? throw new IOException("queda de teste") : new(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: new Witness(_sink, Lived));
 
     /// <summary>Tudo o que o mundo aberto viveu pelo relógio, na ordem (o buffer do save esvazia a cada gravação).</summary>
     public List<WorldEvent> Lived { get; } = [];
@@ -84,6 +87,7 @@ internal sealed class MultiverseHost : IDisposable
     {
         for (int h = 0; h < days * Day; h++)
         {
+            while (Library.Waits!()) Thread.Sleep(1);
             Host.Clock.Tick(World);
             WaitCollision();
             if (World.CurrentDate.TotalHours % Day != 0) continue;

@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Multiverse.Incursions;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Simulation.Multiverse.Incursions;
@@ -9,11 +10,18 @@ namespace LivingWorld.Simulation.Multiverse.Incursions;
 /// <summary>Um lado da colisão: o universo e onde os dois mundos se tocam nele (nulo até ser conhecido).</summary>
 public sealed record IncursionSide(Guid Universe, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CellCoord? Spot = null);
 
+/// <summary>Um jogador do universo que acaba, até retomar o corpo com que chegou ao refúgio. <paramref name="Mode"/> nulo: é o personagem dele, que ele não conduzia então.
+/// <paramref name="CrossingId"/>: a travessia do corpo, quando ele parte.</summary>
+public sealed record IncursionRider(string PlayerId, NpcId Body, bool Own,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PossessionMode? Mode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CrossingId = null);
+
 /// <summary>Uma incursão no registro (ADR-0069): evento dos dois universos, nunca fusão de linhas. As datas são do tempo decorrido do multiverso;
 /// a data local sai do relógio de cada lado. <paramref name="Stages"/> é a cópia do dado que valia quando começou.</summary>
 /// <param name="Force">A força que a causa sustenta enquanto existe.</param>
 /// <param name="Pressure">O desgaste dos dois quando começou.</param>
 /// <param name="CauseUniverse">Onde está a causa (nulo = de fora dos mundos).</param>
+/// <param name="Riders">Quem joga e ainda não retomou o corpo no refúgio (nulo = ninguém): é o que se cumpre depois de uma queda.</param>
 public sealed record IncursionRecord(
     string Id, IncursionSide A, IncursionSide B, string CauseId, IncursionCauseKind CauseKind, double Force, double Pressure,
     long StartElapsedMs, long DeadlineElapsedMs, IReadOnlyList<IncursionStage> Stages, bool SharedOrigin, long JournalId,
@@ -24,7 +32,8 @@ public sealed record IncursionRecord(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OutcomeId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IncursionOutcomeKind? Outcome = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? Lost = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? EndedElapsedMs = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? EndedElapsedMs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IncursionRider>? Riders = null)
 {
     /// <summary>O que ainda junta os dois: a causa (enquanto existe) e o desgaste, menos o que foi remendado e aprendido.</summary>
     [JsonIgnore] public double Grip => Math.Max(0, (CauseGone ? 0 : Force) + Pressure - Mended - Studied);
@@ -88,6 +97,12 @@ public sealed class IncursionBook
         while (_records.Count > Kept && _records.FindIndex(r => r.Over) is >= 0 and var old) _records.RemoveAt(old);
     }
 
+    /// <summary>Todos os que jogavam retomaram o corpo: nada mais a cumprir.</summary>
+    public void Seated(string id)
+    {
+        if (Find(id) is { } record) Put(record with { Riders = null });
+    }
+
     internal string TakeId() => $"incursion-{Next++}";
 
     /// <summary>Soma desgaste a um universo, com quem o causou.</summary>
@@ -128,16 +143,33 @@ public sealed class IncursionBook
 
     public static double PressureOf(UniverseRecord a, UniverseRecord b) => (a.Strain + b.Strain) / 2;
 
+    /// <summary>Quantos dias o universo parado vive hoje para chegar ao prazo devendo no máximo <see cref="IncursionDebt.WaitDays"/> (até <paramref name="most"/>); 0 = nada.
+    /// No prazo, um número maior que 0 diz que ele ainda deve demais: a colisão espera.</summary>
+    public static long DaysToLive(MultiverseRegistry registry, IncursionRecord record, Guid universe, IncursionRules rules, long dayMs, int most)
+    {
+        var parked = registry.Find(universe)!;
+        long lived = parked.SimulatedToMs - parked.OffsetMs, now = registry.ElapsedMs;
+        long over = Ceil(record.DeadlineElapsedMs - lived) - rules.Debt.WaitDays;
+        if (over <= 0) return 0;
+        long left = Ceil(record.DeadlineElapsedMs - now), owed = Math.Max(0, now - lived) / dayMs;
+        return Math.Min(most, Math.Min(owed, left <= 0 ? owed : (over + left - 1) / left));
+
+        long Ceil(long ms) => ms <= 0 ? 0 : (ms + dayMs - 1) / dayMs;
+    }
+
+    /// <summary>Quem deve tempo demais só entra na conta se não houver outro.</summary>
+    private static bool Late(MultiverseRegistry registry, UniverseRecord u, IncursionRules rules, long dayMs) => registry.DebtMs(u) > rules.Debt.MaxDays * dayMs;
+
     /// <summary>A fronteira mais gasta de <paramref name="universe"/>, se já passou do limiar (empate: a mais próxima, depois a seed). Nulo com incursão em curso.</summary>
-    public UniverseRecord? Yielding(MultiverseRegistry registry, Guid universe, double threshold)
+    public UniverseRecord? Yielding(MultiverseRegistry registry, Guid universe, IncursionRules rules, long dayMs)
     {
         if (registry.Find(universe) is not { Ended: null } here || here.Strain <= 0 || OngoingOf(universe) is not null) return null;
-        return Others(registry, here).Where(u => PressureOf(here, u) >= threshold).OrderByDescending(u => PressureOf(here, u)).ThenBy(u => Distance(registry, here, u)).ThenBy(u => u.Seed).FirstOrDefault();
+        return Others(registry, here).Where(u => PressureOf(here, u) >= rules.Threshold).OrderBy(u => Late(registry, u, rules, dayMs)).ThenByDescending(u => PressureOf(here, u)).ThenBy(u => Distance(registry, here, u)).ThenBy(u => u.Seed).FirstOrDefault();
     }
 
     /// <summary>Com quem <paramref name="universe"/> colide quando alguém rasga a fronteira: o mais próximo que não esteja em outra.</summary>
-    public UniverseRecord? Nearest(MultiverseRegistry registry, Guid universe) => registry.Find(universe) is not { Ended: null } here || OngoingOf(universe) is not null ? null
-        : Others(registry, here).OrderBy(u => Distance(registry, here, u)).ThenBy(u => u.Seed).FirstOrDefault();
+    public UniverseRecord? Nearest(MultiverseRegistry registry, Guid universe, IncursionRules rules, long dayMs) => registry.Find(universe) is not { Ended: null } here || OngoingOf(universe) is not null ? null
+        : Others(registry, here).OrderBy(u => Late(registry, u, rules, dayMs)).ThenBy(u => Distance(registry, here, u)).ThenBy(u => u.Seed).FirstOrDefault();
 
     private IEnumerable<UniverseRecord> Others(MultiverseRegistry registry, UniverseRecord here) =>
         registry.Universes.Where(u => u.Id != here.Id && u.Ended is null && OngoingOf(u.Id) is null);

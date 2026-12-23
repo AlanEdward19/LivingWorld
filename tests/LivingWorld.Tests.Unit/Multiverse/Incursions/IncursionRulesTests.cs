@@ -80,7 +80,7 @@ public class IncursionRulesTests
         var rules = IncursionRules.Default;
         var book = registry.UseIncursions();
         int crossings = 0;
-        while (book.Yielding(registry, a, rules.Threshold) is null)
+        while (book.Yielding(registry, a, rules, DayMs) is null)
         {
             registry.Append("crossed", [a, b], "x");
             book.Catch(registry, rules, YearMs);
@@ -108,7 +108,7 @@ public class IncursionRulesTests
 
         var started = book.Start(registry, rules, a, b, rules.CauseOf("ordem")!, registry.ElapsedMs, DayMs);
         Assert.Equal(30 * DayMs, started.DeadlineElapsedMs - started.StartElapsedMs);
-        Assert.Null(book.Nearest(registry, a)); // uma por universo
+        Assert.Null(book.Nearest(registry, a, IncursionRules.Default, DayMs)); // uma por universo
         Assert.Contains(UniverseAnchor.Incursion, registry.AnchorsOf(registry.Find(b)!));
         var ended = book.End(registry, rules, started, rules.Released(true), registry.ElapsedMs);
         Assert.Equal(rules.ScarWear, registry.Find(b)!.Strain, 6);
@@ -117,6 +117,53 @@ public class IncursionRulesTests
         Assert.Equal([a, b], last.Universes);
         Assert.True(ended.Over);
     }
+
+    /// <summary>50 anos de dívida: uma fatia por dia, nunca maior que o teto, e no prazo sobra no máximo o que cabe na espera; com teto baixo, no prazo ainda falta.</summary>
+    [Theory]
+    [InlineData(18_000, 3_600, true)]
+    [InlineData(18_000, 100, false)]
+    [InlineData(20, 3_600, true)]
+    public void Debt_is_spread_over_the_stages_and_never_passes_the_ceiling(int debt, int most, bool onTime)
+    {
+        var (registry, a, b) = Two();
+        var rules = IncursionRules.Default;
+        registry.Sync(a, debt * DayMs);
+        var record = registry.UseIncursions().Start(registry, rules, a, b, rules.CauseOf("ordem")!, registry.ElapsedMs, DayMs);
+        long biggest = 0, total = 0;
+        for (int day = 0; day < 30; day++)
+        {
+            long today = IncursionBook.DaysToLive(registry, record, b, rules, DayMs, most);
+            (biggest, total) = (Math.Max(biggest, today), total + today);
+            registry.Simulated(b, registry.Find(b)!.SimulatedToMs + today * DayMs);
+            registry.Sync(a, registry.ElapsedMs + DayMs);
+        }
+        Assert.True(biggest <= Math.Min(most, debt / 30 + 1), $"{biggest}");
+        Assert.Equal(onTime, IncursionBook.DaysToLive(registry, record, b, rules, DayMs, most) == 0);
+        if (onTime) Assert.True(registry.DebtMs(registry.Find(b)!) <= rules.Debt.WaitDays * DayMs);
+        if (debt < 60) Assert.Equal(0, total); // o que cabe na espera não vira fatia
+    }
+
+    [Fact]
+    public void Who_owes_too_much_time_collides_only_without_another_pair()
+    {
+        var (registry, a, b) = Two();
+        var rules = IncursionRules.Default with { Debt = new() { MaxDays = 100 } };
+        var book = registry.UseIncursions();
+        registry.Sync(a, 200 * DayMs);
+        Assert.Equal(b, book.Nearest(registry, a, rules, DayMs)!.Id);
+        var c = Guid.Parse("00000000-0000-0000-0000-000000000003");
+        registry.Add(c, null, UniverseKind.Foreign, "longe", 9, 9, 0, registry.ElapsedMs);
+        Assert.Equal(b, book.Nearest(registry, a, IncursionRules.Default, DayMs)!.Id); // o mais próximo
+        Assert.Equal(c, book.Nearest(registry, a, rules, DayMs)!.Id);
+        foreach (var worn in new[] { a, b, c }) registry.Strain(worn, 1);
+        Assert.Equal(c, book.Yielding(registry, a, rules, DayMs)!.Id);
+    }
+
+    [Theory]
+    [InlineData(0, 10, "WaitDays")]
+    [InlineData(10, -1, "MaxDays")]
+    public void Debt_out_of_range_is_refused_by_name(int wait, int max, string field) =>
+        Assert.Contains($"Debt.{field}", (IncursionRules.Default with { Debt = new() { WaitDays = wait, MaxDays = max } }).Validate(), StringComparison.Ordinal);
 
     /// <summary>Uma ordem de cada vez: o que o alívio tira nunca passa do que havia, e a causa que some leva a força dela.</summary>
     [Fact]

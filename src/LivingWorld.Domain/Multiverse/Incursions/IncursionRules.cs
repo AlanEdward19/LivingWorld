@@ -44,6 +44,8 @@ public sealed record IncursionRules
 
     public IncursionHarm Harm { get; init; } = new();
 
+    public IncursionDebt Debt { get; init; } = new();
+
     /// <summary>Desfechos. <c>Averted</c> e <c>Scarred</c> valem quando a força acaba antes ou durante a última etapa; no prazo vale o primeiro da
     /// lista (menos <c>Averted</c>) cujas condições batem.</summary>
     public IReadOnlyList<IncursionOutcomeRule> Outcomes { get; init; } =
@@ -91,6 +93,8 @@ public sealed record IncursionRules
         if (Relief.Validate($"{At}.Relief") is { } relief) return relief;
         if (Harm is null) return $"{At}.Harm: objeto obrigatório quando declarado";
         if (Harm.Validate($"{At}.Harm") is { } harm) return harm;
+        if (Debt is null) return $"{At}.Debt: objeto obrigatório quando declarado";
+        if (Debt.Validate($"{At}.Debt") is { } debt) return debt;
         if (Outcomes is not { Count: > 0 }) return $"{At}.Outcomes: lista";
         for (int i = 0; i < Outcomes.Count; i++)
         {
@@ -242,6 +246,19 @@ public sealed record IncursionHarm
         if (!(InvestigateFrom >= FleeBelow && InvestigateFrom <= 2)) return $"{at}.InvestigateFrom: de FleeBelow a 2";
         return null;
     }
+}
+
+/// <summary>O tempo que um universo parado deve e tem de viver antes do fim.</summary>
+public sealed record IncursionDebt
+{
+    /// <summary>Dias que ele ainda pode dever quando o prazo chega, vividos ali com o mundo aberto esperando. O que passa disso é vivido em fatias, uma por dia das
+    /// etapas; se não couber, a colisão espera.</summary>
+    public int WaitDays { get; init; } = 60;
+    /// <summary>Quem deve mais dias que isto só colide se não houver outro par.</summary>
+    public int MaxDays { get; init; } = 36_000;
+
+    internal string? Validate(string at) =>
+        WaitDays is < 1 or > 3600 ? $"{at}.WaitDays: de 1 a 3600" : MaxDays is < 0 or > 3_600_000 ? $"{at}.MaxDays: de 0 a 3600000" : null;
 }
 
 /// <summary><see cref="Averted"/>: afastados sem dano. <see cref="Scarred"/>: afastados com cicatriz. <see cref="Merged"/>: a gente do menos estável passa toda

@@ -3,6 +3,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse.Incursions;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
@@ -11,6 +12,13 @@ namespace LivingWorld.Simulation.Multiverse.Incursions;
 /// <summary>O lado de um mundo quando ele acaba: quem escapa, quem não. Tudo sai de um sorteio por família, com a chave da incursão: refazer a conta dá o mesmo.</summary>
 public static class WorldEnding
 {
+    /// <summary>O personagem de um jogador que esperava fora do mundo por ele volta a si, para sair com a família: a partida dele não acaba com o universo.</summary>
+    public static void Recall(WorldState world, TickContext ctx)
+    {
+        foreach (var npc in world.Npcs.Where(n => n is { IsAway: true, DeathDate: null, PlayerCharacterOf: not null } && world.Multiverse?.IsAbsent(n.Id) != true).ToArray())
+            PlayerCommands.Rejoin(world, ctx, npc);
+    }
+
     /// <summary>As famílias que chegam ao outro mundo: as sorteadas (com alguém onde os mundos se tocam há duas chances: a passagem está ali) e a do corpo de um jogador (que nunca fica).</summary>
     public static IReadOnlyList<IReadOnlyList<Npc>> Escapees(WorldState world, TickContext ctx, WorldIncursion? rift, string incursionId, double escape)
     {

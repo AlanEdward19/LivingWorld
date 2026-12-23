@@ -34,6 +34,12 @@ O tempo cura a fronteira (`RecoverPerYear`). Cada universo tem no máximo uma in
 - **Remendar**: o poder `multiverse.mend:<%>` ou um objeto de `Relief.Remedies`, gasto na fenda. NPC altruísta também faz.
 - **Estudar**: até `StudyMax`, sozinho não basta contra uma causa forte.
 
+## O universo parado
+
+Ele vive o que deve antes do fim, um de cada vez. O que cabe em `Debt.WaitDays` (60) espera o prazo; o que passa disso é vivido em fatias,
+uma por dia das etapas e até `CatchUpMaxDays`, ao lado do mundo aberto (andamento e cancelar em `jobs`). Se não couber, a colisão espera.
+Quem deve mais que `Debt.MaxDays` só colide se não houver outro par.
+
 ## Como acaba
 
 | Desfecho padrão | Quando |
