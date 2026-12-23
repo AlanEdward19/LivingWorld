@@ -1368,7 +1368,8 @@ func advance_motion(dt: float, plain := false) -> void:
 		position = _from.lerp(_to, _t) + avoid * sin(PI * _t)
 		if heading.length() > 0.5: # passo de verdade: desvia para a direita no meio e volta ao lugar no fim
 			position += Vector3(-heading.z, 0, heading.x).normalized() * VEER * sin(PI * _t)
-		position = _on_slope(position)
+		if Grid.hilly(): # #308: no plano, nenhuma escrita a mais por quadro
+			position = _on_slope(position)
 		if heading.length() > 0.01 and not far_lod:
 			rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), minf(1.0, dt * 10.0))
 	if _has_probe:
