@@ -193,6 +193,26 @@ public class PackBlockCoverageTests
         Assert.Empty(refused);
     }
 
+    /// <summary>O teto da conferência não atrapalha dado bom: o cenário inteiro do jogo, num pacote só, passa. Com 900 mil letras de comentário a mais, cada tentativa
+    /// fica cara e a conta para no teto, em vez de seguir.</summary>
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    [InlineData(true, 900_000)]
+    [Trait("Speed", "Slow")]
+    public void A_whole_shipped_scenario_fits_in_one_pack_and_the_check_has_a_ceiling(bool sandbox, int comment)
+    {
+        var root = JsonNode.Parse(sandbox ? PackFixtures.Sandbox : PackFixtures.Village)!.AsObject();
+        Assert.True(LivingWorld.Simulation.Objects.HomeLifeLoader.Extend(root).IsSuccess);
+        var blocks = new JsonObject(root.Where(p => p.Key != "Presentation" && PackBlockRegistry.Default.Find(p.Key) is { Shape.Replaceable: true }).Select(p => KeyValuePair.Create(p.Key, p.Value?.DeepClone())));
+
+        if (comment > 0) blocks["Social"]!["_nota"] = new string('n', comment);
+        var pack = PackFixtures.Pack("tudo", blocks.ToJsonString(), string.Join(",", blocks.Select(b => $"\"{b.Key}\"")));
+
+        if (comment > 0) Assert.Contains("o pacote é grande demais para conferir campo a campo", PackFixtures.Refusal(root.ToJsonString(), pack));
+        else Assert.True(JsonNode.DeepEquals(root, PackFixtures.Merged(root.ToJsonString(), pack)));
+    }
+
     private static IEnumerable<JsonObject> Objects(JsonNode? node) => node switch
     {
         JsonObject o => o.SelectMany(p => Objects(p.Value)).Prepend(o),

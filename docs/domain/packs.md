@@ -32,6 +32,8 @@ jogador. Link (pasta ou arquivo) é recusado: nada fora da pasta é lido. Um pac
 **Nome de campo errado não passa calado.** O servidor troca o valor de cada campo do pacote e vê se algo do que o motor lê muda; se nada muda, o
 campo não existe para ele: `blocks.Climate.Weather.Planet.DayHour: campo desconhecido (o motor não lê)`. Não há lista de campos a manter, então um
 campo novo do cenário já vale em pacotes. Campo que começa com `_` é comentário. A conta é feita uma vez por pacote e cenário.
+A conta tem teto, e quem passa é recusado com o motivo: 2000 campos diferentes por pacote, 16 campos sem efeito, e tentativas × tamanho até 256 Mi
+(o maior cenário do jogo, inteiro num pacote, usa dois terços). Nome de campo tem até 100 letras; `replaces` e `requires`, até 2000 textos.
 
 O que **não** é de pacote: semente, tamanho do mapa, lugares e pessoas (são de quem cria o mundo), limites de desempenho e o encanamento do
 arquivo. A lista, com o motivo de cada um, é `ScenarioPackBlocks.NotForPacks`; um teste confere que toda chave dos cenários do repositório está

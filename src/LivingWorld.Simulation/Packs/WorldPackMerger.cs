@@ -46,29 +46,37 @@ public static class WorldPackMerger
 
             // o que só aparece com o cenário inteiro (ofício citado que não existe, por exemplo)
             if (Guard(() => Check(root!)) is { } whole) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"o cenário com ele não valida: {whole}"));
-            if (Unread(pack, before, registry) is { } field)
-                return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"blocks.{field}: campo desconhecido (o motor não lê)"));
+            if (PackProbe.HasTooManyFields(pack.Blocks))
+                return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"blocks: mais de {PackProbe.Budget.MaxFields} campos diferentes; divida em pacotes menores"));
+            if (Unread(pack, before, registry) is { } unread)
+                return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"blocks.{unread}"));
         }
 
         return Result<PackedScenario>.Ok(new PackedScenario(root!.ToJsonString(), [.. packs.Select(p => new AppliedPack(p.Id, p.Version, p.Name))]));
     }
 
-    /// <summary>As respostas de <see cref="Unread(WorldPack, JsonObject, PackBlockRegistry)"/> já dadas: a prévia do mapa repete a mesma conta a cada passo do menu.</summary>
-    private static readonly ConcurrentDictionary<string, string?> Answers = new(StringComparer.Ordinal);
+    /// <summary>As respostas de <see cref="Unread(WorldPack, JsonObject, PackBlockRegistry)"/> já dadas: a prévia do mapa repete a mesma conta a cada passo do menu, e
+    /// pedidos ao mesmo tempo esperam uma conta só.</summary>
+    private static readonly ConcurrentDictionary<string, Lazy<string?>> Answers = new(StringComparer.Ordinal);
 
     private static string? Unread(WorldPack pack, JsonObject before, PackBlockRegistry registry)
     {
-        string? First() => pack.Blocks.Select(b => Unread(pack, b.Key, b.Value!, before, registry)).FirstOrDefault(f => f is not null);
+        string? First()
+        {
+            var budget = new PackProbe.Budget(pack.Blocks.ToJsonString().Length);
+            return pack.Blocks.Select(b => Unread(pack, b.Key, b.Value!, before, registry, budget)).FirstOrDefault(f => f is not null);
+        }
+
         if (registry != PackBlockRegistry.Default) return First();
         // semente, tamanho e pessoas mudam a cada prévia e não mudam que campos existem
         var rules = new JsonObject(before.Where(p => !ScenarioPackBlocks.NotForPacks.ContainsKey(p.Key)).Select(p => KeyValuePair.Create(p.Key, p.Value?.DeepClone())));
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{pack.Blocks.ToJsonString()}\n{string.Join('\n', pack.Replaces)}\n{rules.ToJsonString()}")));
         if (Answers.Count >= 256) Answers.Clear();
-        return Answers.GetOrAdd(key, _ => First());
+        return Answers.GetOrAdd(key, _ => new Lazy<string?>(First)).Value;
     }
 
-    /// <summary>O primeiro campo do bloco que o motor ignora. Cada tentativa refaz a mescla sobre o cenário de antes do pacote, com um valor trocado.</summary>
-    private static string? Unread(WorldPack pack, string key, JsonNode value, JsonObject before, PackBlockRegistry registry)
+    /// <summary>O erro do primeiro campo do bloco que o motor ignora. Cada tentativa refaz a mescla sobre o cenário de antes do pacote, com um valor trocado.</summary>
+    private static string? Unread(WorldPack pack, string key, JsonNode value, JsonObject before, PackBlockRegistry registry, PackProbe.Budget budget)
     {
         var block = registry.Find(key)!;
         string? Read(JsonNode? tried)
@@ -87,7 +95,7 @@ public static class WorldPackMerger
             return portrait;
         }
 
-        return Read(value) is null ? null : new PackProbe(Read).FirstUnread(value, key);
+        return Read(value) is null ? null : new PackProbe(Read, budget).FirstUnread(value, key);
     }
 
     private static string? Selection(IReadOnlyList<WorldPack> packs)

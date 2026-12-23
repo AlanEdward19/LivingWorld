@@ -10,7 +10,7 @@ public sealed record WorldPack(
     string Id, int Version, string Name, string Description, IReadOnlyList<string> Requires, IReadOnlyList<string> Replaces, JsonObject Blocks)
 {
     public const int CurrentFormat = 1;
-    public const int MaxBytes = 1024 * 1024, MaxItems = 2000, MaxPacksPerWorld = 16;
+    public const int MaxBytes = 1024 * 1024, MaxItems = 2000, MaxPacksPerWorld = 16, MaxFieldName = 100;
 
     private static readonly string[] Fields = ["format", "id", "version", "name", "description", "requires", "replaces", "blocks"];
     private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false };
@@ -19,10 +19,12 @@ public sealed record WorldPack(
     public static Result<WorldPack> Parse(string json, PackBlockRegistry? registry = null, string label = "?")
     {
         registry ??= PackBlockRegistry.Default;
-        if (System.Text.Encoding.UTF8.GetByteCount(json) > MaxBytes) return Fail(label, $"maior que o limite de {MaxBytes / 1024} KiB");
+        var utf8 = System.Text.Encoding.UTF8.GetBytes(json);
+        if (utf8.Length > MaxBytes) return Fail(label, $"maior que o limite de {MaxBytes / 1024} KiB");
         JsonObject root;
         try
         {
+            if (BadText(utf8) is { } bad) return Fail(label, bad);
             if (JsonNode.Parse(json, documentOptions: Strict) is not JsonObject parsed) return Fail(label, "o arquivo precisa ser um objeto JSON");
             root = parsed;
         }
@@ -46,9 +48,9 @@ public sealed record WorldPack(
             description = about;
         }
 
-        if (!Texts(root["requires"], out var requires) || requires.Any(r => !PackIds.IsValid(r))) return Fail(label, "requires: lista de ids de pacote, sem repetir");
+        if (!Texts(root["requires"], out var requires) || requires.Any(r => !PackIds.IsValid(r))) return Fail(label, $"requires: lista de ids de pacote, sem repetir (até {MaxItems})");
         if (requires.Contains(id)) return Fail(label, "requires: o pacote não pode exigir a si mesmo");
-        if (!Texts(root["replaces"], out var replaces)) return Fail(label, "replaces: lista de textos (\"Lista/id\" ou \"Bloco.campo\"), sem repetir");
+        if (!Texts(root["replaces"], out var replaces)) return Fail(label, "replaces: lista de textos (\"Lista/id\" ou \"Bloco.campo\"), sem repetir (até " + MaxItems + ")");
         if (root["blocks"] is not JsonObject { Count: > 0 } blocks) return Fail(label, "blocks: objeto com ao menos um bloco");
 
         foreach (var (key, value) in blocks)
@@ -69,6 +71,27 @@ public sealed record WorldPack(
         return Result<WorldPack>.Ok(new WorldPack(id, version, name, description, requires, replaces, blocks));
     }
 
+    /// <summary>O System.Text.Json só decodifica um texto quando alguém o lê, e aí lança se há meio par substituto solto (<c>"\ud800"</c>). Aqui todos são
+    /// lidos uma vez, nomes e valores de qualquer campo: daí para a frente nenhum lança.</summary>
+    private static string? BadText(byte[] utf8)
+    {
+        var reader = new Utf8JsonReader(utf8);
+        while (reader.Read())
+        {
+            if (reader.TokenType is not (JsonTokenType.String or JsonTokenType.PropertyName)) continue;
+            try
+            {
+                if (reader.GetString()!.Length > MaxFieldName && reader.TokenType == JsonTokenType.PropertyName) return $"nome de campo com mais de {MaxFieldName} caracteres";
+            }
+            catch (InvalidOperationException)
+            {
+                return $"JSON inválido: texto com caractere Unicode incompleto (byte {reader.TokenStartIndex})";
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Um item é cada elemento de lista ou valor solto do pacote, sem entrar nos itens das listas.</summary>
     private static int Count(JsonNode? node) => node switch
     {
@@ -83,9 +106,10 @@ public sealed record WorldPack(
     {
         list = [];
         if (node is null) return true;
-        if (node is not JsonArray array) return false;
+        if (node is not JsonArray { Count: <= MaxItems } array) return false;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in array)
-            if (Text(item) is { Length: > 0 } text && !list.Contains(text)) list.Add(text);
+            if (Text(item) is { Length: > 0 } text && seen.Add(text)) list.Add(text);
             else return false;
         return true;
     }

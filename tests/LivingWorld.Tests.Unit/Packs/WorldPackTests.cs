@@ -30,6 +30,12 @@ public class WorldPackTests
     [InlineData("""{"format":1,"id":"a","version":1,"name":"A","requires":["a"],"blocks":{"Theft":{"Enabled":false}}}""", "requires: o pacote não pode exigir a si mesmo")]
     [InlineData("""{"format":1,"id":"a","id":"b","version":1,"name":"A","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'pasta': JSON inválido")]
     [InlineData("""{"format":1,""", "pacote 'pasta': JSON inválido")]
+    [InlineData("""{"format":1,"id":"\ud800","version":1,"name":"A","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'pasta': JSON inválido")]
+    [InlineData("""{"format":1,"id":"a","version":1,"name":"A\ud800","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'pasta': JSON inválido")]
+    [InlineData("""{"format":1,"id":"a","version":1,"name":"A","\udc00":1,"blocks":{"Theft":{"Enabled":false}}}""", "pacote 'pasta': JSON inválido")]
+    [InlineData("""{"format":1,"id":"a","version":1,"name":"A","replaces":["\ud800"],"blocks":{"Theft":{"Enabled":false}}}""", "pacote 'pasta': JSON inválido")]
+    [InlineData("""{"format":1,"id":"a","version":1,"name":"A","blocks":{"\ud800":{"Enabled":false}}}""", "pacote 'pasta': JSON inválido")]
+    [InlineData("""{"format":1,"id":"a","version":1,"name":"A","blocks":{"Theft":{"\ud800":"\ud800"}}}""", "pacote 'pasta': JSON inválido")]
     [InlineData("[]", "pacote 'pasta': o arquivo precisa ser um objeto JSON")]
     public void A_broken_file_is_refused_naming_the_pack_and_the_field(string json, string expected)
     {
@@ -52,6 +58,37 @@ public class WorldPackTests
         Assert.Contains("no máximo 16 por mundo", PackFixtures.Refusal(PackFixtures.Village, crowd));
         PackFixtures.Merged(PackFixtures.Village, crowd[..WorldPack.MaxPacksPerWorld]);
     }
+
+    /// <summary>A conferência campo a campo refaz a mescla a cada tentativa: sem teto, um arquivo de menos de 1 MiB prendia o servidor por horas. O limite de tempo é
+    /// folgado (cada caso leva até 2 s aqui; sem teto, o de 45 mil campos não termina).</summary>
+    [Theory]
+    [InlineData(45_000, "blocks: mais de 2000 campos diferentes")]
+    [InlineData(1_900, "blocks.Theft.x0.y: campo desconhecido (o motor não lê), e há mais de 16 assim")]
+    [Trait("Speed", "Slow")]
+    public async Task A_pack_made_to_be_slow_to_check_is_refused_in_bounded_time(int fields, string expected)
+    {
+        var unknown = string.Join(",", Enumerable.Range(0, fields).Select(i => $"\"x{i}\":{{\"y\":1}}"));
+        var parsed = WorldPack.Parse(PackFixtures.Json("lento", $$"""{"Theft":{"Enabled":false,{{unknown}}} }""", "\"Theft.Enabled\""));
+        Assert.True(parsed.IsSuccess || fields > WorldPack.MaxItems, parsed.Error);
+        // 45 mil campos soltos já passam do limite de itens; dentro de um item de lista, só a conta de campos os vê
+        var pack = parsed.IsSuccess ? parsed.Value! : PackFixtures.Pack("lento", $$"""{"Objects":[{"id":"novo","category":"seat","shape":[{"shape":"box","size":[0.4,0.4,0.4],"color":"112233"}],{{unknown}}}]}""");
+
+        var refusal = await Task.Run(() => PackFixtures.Refusal(PackFixtures.Village, pack)).WaitAsync(TimeSpan.FromSeconds(90));
+
+        Assert.Contains(expected, refusal);
+    }
+
+    [Fact]
+    public void A_long_list_of_replaces_is_refused_before_it_is_compared()
+    {
+        var tokens = string.Join(",", Enumerable.Range(0, WorldPack.MaxItems + 1).Select(i => $"\"Theft.x{i}\""));
+        Assert.Contains("replaces: lista de textos", WorldPack.Parse(PackFixtures.Json("a", """{"Theft":{"Enabled":false}}""", tokens)).Error);
+        Assert.Contains("requires: lista de ids", WorldPack.Parse(PackFixtures.Json("a", """{"Theft":{"Enabled":false}}""", requires: tokens)).Error);
+    }
+
+    [Fact]
+    public void A_field_name_has_a_length_limit()
+        => Assert.Contains("nome de campo com mais de 100", WorldPack.Parse(PackFixtures.Json("a", $$"""{"Theft":{"{{new string('n', 101)}}":1} }""")).Error);
 
     // ---- mescla ----
 

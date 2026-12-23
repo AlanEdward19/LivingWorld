@@ -158,6 +158,7 @@ public class PackEndpointsTests : IClassFixture<LivingWorldApiFactory>
             File.WriteAllText(Path.Combine(Folder("d-fundo"), "pack.json"), new string('[', 100_000));
             File.WriteAllBytes(Path.Combine(Folder("e-lixo"), "pack.json"), [0xff, 0xfe, 0x00, 0xd8, 0x7b]);
             Directory.CreateDirectory(Path.Combine(Folder("f-pasta-no-lugar"), "pack.json"));
+            File.WriteAllText(Path.Combine(Folder("f-unicode"), "pack.json"), secret.Replace("Fora", "Fora\\ud800"));
             File.WriteAllText(Path.Combine(Folder("g-bom"), "pack.json"), secret.Replace("segredo", "bom"));
 
             using var factory = _factory.WithWebHostBuilder(b => b.UseSetting("PacksDirectory", root));
@@ -170,7 +171,10 @@ public class PackEndpointsTests : IClassFixture<LivingWorldApiFactory>
             Assert.Contains("acima do limite", listed["c-grande"]);
             Assert.Contains("JSON inválido", listed["d-fundo"]);
             Assert.NotNull(listed["e-lixo"]);
+            Assert.Contains("Unicode incompleto", listed["f-unicode"]);
             Assert.Null(listed["bom"]);
+            var created = await client.PostAsJsonAsync("/worlds/create", new { scenarioJson = WorldCreateEndpointsTests.FullValidScenario(seed: 10605).ToJsonString(), name = "Com vizinho ruim", packIds = new[] { "bom" } });
+            Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
 
             for (int i = 0; i < PackLibrary.MaxFolders; i++) Folder($"z{i:000}");
             var crowded = new PackLibrary(root).All();

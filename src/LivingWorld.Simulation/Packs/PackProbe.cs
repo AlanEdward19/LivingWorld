@@ -9,24 +9,56 @@ namespace LivingWorld.Simulation.Packs;
 
 /// <summary>Acha o campo do pacote que o motor não lê (um nome errado, por exemplo), que os loaders do cenário ignoram calados. Não há lista de campos: cada valor
 /// do pacote é trocado por outros, e se nada do que o motor leu muda, nem ele reclama, o campo não existe para ele. Campo novo num loader já vale aqui.</summary>
-internal sealed class PackProbe(Func<JsonNode, string?> read)
+internal sealed class PackProbe(Func<JsonNode, string?> read, PackProbe.Budget budget)
 {
+    /// <summary>O teto da conta de um pacote: cada tentativa refaz a mescla, então ela custa tentativas × tamanho do pacote. Conta trabalho, não relógio: o mesmo
+    /// pacote tem sempre a mesma resposta. O maior cenário do jogo, inteiro num pacote só, gasta dois terços.</summary>
+    internal sealed class Budget(int packLength)
+    {
+        public const int MaxFields = 2000;
+        public const long MaxWork = 256L * 1024 * 1024;
+
+        private long _work;
+
+        public bool Spend() => (_work += packLength) <= MaxWork;
+    }
+
+    /// <summary>Campos sem efeito à espera de outro item em que valham. Os cenários do jogo não passam de poucos; um pacote com mais do que isto está errado.</summary>
+    private const int MaxPending = 16;
+
     /// <summary>Quantas vezes o mesmo campo é tentado em itens diferentes: um campo pode valer só num tipo de item.</summary>
     private const int TriesPerField = 4;
 
     private readonly Dictionary<string, (int Tries, string Path)> _unread = new(StringComparer.Ordinal);
     private readonly HashSet<string> _known = new(StringComparer.Ordinal);
     private JsonNode _value = null!;
-    private string? _before;
+    private string? _before, _error;
 
-    /// <summary>O caminho do primeiro campo de <paramref name="value"/> que não muda nada, ou nulo. <c>read</c> devolve o retrato do que o motor lê com
+    /// <summary>O erro do primeiro campo de <paramref name="value"/> que não muda nada (<c>caminho: motivo</c>), ou nulo. <c>read</c> devolve o retrato do que o motor lê com
     /// aquele valor no lugar, ou nulo se ele recusa.</summary>
     public string? FirstUnread(JsonNode value, string path)
     {
         _value = value.DeepClone();
         _before = read(_value);
         Walk(_value, path, path);
-        return _unread.FirstOrDefault(u => !_known.Contains(u.Key)).Value.Path;
+        return _error ?? (Pending().FirstOrDefault() is { } first ? Unknown(first) : null);
+    }
+
+    private IEnumerable<string> Pending() => _unread.Where(u => !_known.Contains(u.Key)).Select(u => u.Value.Path);
+
+    private static string Unknown(string path) => $"{path}: campo desconhecido (o motor não lê)";
+
+    /// <summary>Se o pacote tem campos diferentes demais para conferir um a um. Só conta: não chama o motor.</summary>
+    public static bool HasTooManyFields(JsonObject blocks)
+    {
+        var fields = new HashSet<string>(StringComparer.Ordinal);
+        bool Fits(JsonNode? node, string field) => node switch
+        {
+            JsonObject { Count: > 0 } o => o.All(p => Fits(p.Value, $"{field}.{p.Key}")),
+            JsonArray list when list.Any(i => i is JsonObject or JsonArray) => list.All(i => Fits(i, $"{field}[]")),
+            _ => fields.Add(field) is false || fields.Count <= Budget.MaxFields,
+        };
+        return !Fits(blocks, "");
     }
 
     private void Walk(JsonNode? node, string path, string field)
@@ -44,6 +76,7 @@ internal sealed class PackProbe(Func<JsonNode, string?> read)
 
     private void Visit(Func<JsonNode?> get, Action<JsonNode?> set, string path, string field)
     {
+        if (_error is not null) return;
         var node = get();
         if (node is JsonObject { Count: > 0 } || node is JsonArray list && list.Any(i => i is JsonObject or JsonArray))
         {
@@ -53,9 +86,14 @@ internal sealed class PackProbe(Func<JsonNode, string?> read)
 
         if (_known.Contains(field)) return;
         var (tries, first) = _unread.GetValueOrDefault(field, (0, path));
-        if (tries == TriesPerField) return;
         foreach (var other in Others(node))
         {
+            if (!budget.Spend())
+            {
+                _error = $"{path}: o pacote é grande demais para conferir campo a campo; divida em pacotes menores";
+                break;
+            }
+
             set(other);
             if (read(_value) == _before) continue;
             _known.Add(field);
@@ -64,6 +102,9 @@ internal sealed class PackProbe(Func<JsonNode, string?> read)
 
         set(node);
         _unread[field] = (tries + 1, first);
+        if (_error is not null || _known.Contains(field)) return;
+        if (tries + 1 == TriesPerField) _error = Unknown(first);
+        else if (Pending().Skip(MaxPending).Any()) _error = $"{Pending().First()}: campo desconhecido (o motor não lê), e há mais de {MaxPending} assim";
     }
 
     private static IEnumerable<JsonNode?> Others(JsonNode? node)

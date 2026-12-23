@@ -117,16 +117,16 @@ internal sealed partial class PackMerge(JsonObject scenario)
     private void AddItems(JsonArray target, JsonArray items, string path, string field)
     {
         var mine = new HashSet<string>(StringComparer.Ordinal);
+        var places = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int t = 0; t < target.Count; t++)
+            if (target[t]?[field]?.ToString() is { } taken) places.TryAdd(taken, t);
         for (int i = 0; i < items.Count; i++)
         {
             if (items[i] is not JsonObject item || item[field]?.ToString() is not { Length: > 0 } id)
                 throw new Refused($"blocks.{path}[{i}].{field}: obrigatório");
             if (!mine.Add(id)) throw new Refused($"blocks.{path}[{i}].{field}: '{id}' repetido no pacote");
             var copy = item.DeepClone();
-            int at = -1;
-            for (int t = 0; t < target.Count && at < 0; t++)
-                if (target[t]?[field]?.ToString() == id) at = t;
-            if (at < 0) target.Add(copy);
+            if (!places.TryGetValue(id, out int at)) target.Add(copy);
             else if (Declared($"{path}/{id}")) target[at] = copy;
             else throw new Refused($"blocks.{path}[{i}].{field}: '{id}' já existe{From($"{path}/{id}")}"
                 + (_shape.Replaceable ? $"; declare \"{path}/{id}\" em replaces para trocar" : ""));
