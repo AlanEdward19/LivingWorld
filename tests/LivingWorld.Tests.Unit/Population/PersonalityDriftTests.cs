@@ -185,6 +185,16 @@ public class PersonalityDriftTests
         for (int i = 1; i < worlds.Length; i++) Assert.True(worlds[i] != worlds[0], $"desligar '{arms.ElementAt(i).Key}' não mudou o mundo");
     }
 
+    /// <summary>Desligada, a vila é a de antes da #150.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void With_the_rule_off_the_world_has_the_hash_it_had_before_the_rule() =>
+        Cognition.WorldWithout.MatchesBefore("personality", p => p with { Personality = PersonalityRules.Disabled }, p => p with { Personality = null });
+
+    [Fact]
+    public void Record_world_without_personality_when_explicitly_requested() =>
+        Cognition.WorldWithout.RecordIfRequested("personality", p => p with { Personality = PersonalityRules.Disabled }, p => p with { Personality = null });
+
     /// <summary>Quem já vivia num mundo salvo antes da deriva guarda a personalidade que tinha.</summary>
     [Fact]
     public void A_world_saved_without_drift_opens_with_the_same_hash() =>
