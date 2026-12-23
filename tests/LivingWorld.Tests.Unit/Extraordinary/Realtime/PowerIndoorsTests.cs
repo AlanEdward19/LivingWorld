@@ -7,8 +7,10 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Tests.Unit.Objects;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
+using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
 
 namespace LivingWorld.Tests.Unit.Extraordinary.Realtime;
 
@@ -26,8 +28,8 @@ public class PowerIndoorsTests
     private static PowerArena Arena(string kind) =>
         Of(3, kind switch { "feixe" => Ray, "explosão" => Bang, _ => Bolt }, "tiro", player: false, objects: ObjectCatalogTests.SampleCatalog());
 
-    private static (Building House, CachedRooms Rooms) House(PowerArena a, Func<CachedRooms, bool> has) =>
-        a.World.Buildings.Where(b => b.Position is not null).OrderBy(b => b.Id.Value)
+    private static (Building House, CachedRooms Rooms) House(PowerArena a, Func<CachedRooms, bool> has, Func<Building, bool>? where = null) =>
+        a.World.Buildings.Where(b => b.Position is not null && b.CompletedAtTick <= a.World.CurrentDate.TotalHours && (where is null || where(b))).OrderBy(b => b.Id.Value)
             .Select(b => (b, BuildingRooms.Of(b, a.World.ObjectCatalog))).First(h => has(h.Item2));
 
     private static bool Within(CachedRooms rooms, WallEdge edge) => rooms.RoomAt(0, edge.A) is not null && rooms.RoomAt(0, edge.B) is not null;
@@ -42,6 +44,39 @@ public class PowerIndoorsTests
         Assert.True(used.IsSuccess && used.Value!.Applied, used.Error ?? used.Value?.Reason);
         a.Fast(1000);
         return 100 - a.Other.Health;
+    }
+
+    [Fact]
+    public void The_shot_leaves_from_the_cell_and_storey_of_the_body_in_each_room()
+    {
+        var a = Arena("projétil");
+        var (house, rooms) = House(a, r => r.Floors.Sum(f => f.Rooms.Count) >= 3);
+        var origin = house.Position!.Value;
+        var spots = rooms.Floors.SelectMany((f, level) => f.Rooms.Select(r => (Floor: level, Cell: r.Cells[0]))).Take(3).ToList();
+        Assert.Equal(3, spots.Distinct().Count());
+        foreach (var (floor, cell) in spots)
+        {
+            Put(a.Hero, house, cell, floor);
+            var from = PowerShots.Muzzle(a.World, a.Hero);
+            Assert.Equal((origin.X + cell.X + 0.5, origin.Y + cell.Y + 0.5), (from.X, from.Y));
+            Assert.Equal(floor * WorldScale.FloorMeters + 1.2, from.H, 9);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void The_front_of_the_house_separates_the_street_from_who_is_inside(string kind)
+    {
+        foreach (bool fromStreet in new[] { true, false })
+        {
+            var a = Arena(kind);
+            var (house, _) = House(a, _ => true, b => BuildingGroundIndex.Covering(a.World, PlayerGround.DoorOf(b)!.Value.Doorstep) is null);
+            var (door, doorstep) = PlayerGround.DoorOf(house)!.Value;
+            var origin = house.Position!.Value;
+            Put(fromStreet ? a.Other : a.Hero, house, new CellCoord(door.X - origin.X, door.Y - origin.Y));
+            Place(a.World, fromStreet ? a.Hero : a.Other, doorstep);
+            Assert.Equal(0, Harm(a));
+        }
     }
 
     [Theory]
