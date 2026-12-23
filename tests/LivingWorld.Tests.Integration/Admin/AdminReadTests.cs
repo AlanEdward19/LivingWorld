@@ -147,14 +147,23 @@ public class AdminReadTests
     }
 
     /// <summary>O mundo criado pelo jogador publica as crônicas no mesmo lugar em que o console as lê, e a Verdade respeita <c>fromMs</c>.</summary>
-    [Fact]
-    public async Task The_chronicle_of_a_world_created_by_the_player_shows_in_the_event()
+    [Theory]
+    [InlineData("/worlds/create")]
+    [InlineData("/worlds/create/async")] // a que o cliente usa primeiro
+    public async Task The_chronicle_of_a_world_created_by_the_player_shows_in_the_event(string route)
     {
         using var factory = NewFactory();
         var client = Client(factory);
-        var created = await client.PostAsJsonAsync("/worlds/create",
+        var created = await client.PostAsJsonAsync(route,
             new CreateWorldRequest(WorldCreateEndpointsTests.FullValidScenario(62_062).ToJsonString(), "Crônicas"));
         Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        if (created.StatusCode == HttpStatusCode.Accepted)
+        {
+            string url = (string)JsonNode.Parse(await created.Content.ReadAsStringAsync())!["statusUrl"]!;
+            JsonNode job;
+            while (!(bool)(job = JsonNode.Parse(await client.GetStringAsync(url))!)["done"]!) await Task.Delay(50);
+            Assert.False((bool)job["failed"]!, job.ToJsonString());
+        }
         var host = factory.Services.GetRequiredService<WorldHost>();
         var world = host.Current;
         var fact = new Fact(world.NextFactIdAndAdvance(), world.CurrentDate.TotalHours, WorldEventKind.Death, [], world.ActiveCities().First().Id, 99, "marcante");

@@ -25,6 +25,11 @@ public sealed class HistoryIndex
     /// <summary>Linhas tocadas na última consulta — para prova de complexidade nos testes.</summary>
     public int LastQueryReads => _lastQueryReads;
 
+    /// <summary>Os anos com algum fato, de <paramref name="first"/> a <paramref name="last"/>, em ordem. Custa pelo que há na história, não pelo
+    /// tamanho da janela pedida.</summary>
+    public IReadOnlyList<int> YearsBetween(long first, long last) =>
+        _factsByYear.Keys.Where(year => year >= first && year <= last).Order().ToList();
+
     public IReadOnlyList<FactId> ByYear(int year)
     {
         _lastQueryReads = 0;

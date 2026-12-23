@@ -54,6 +54,19 @@ public class AdminEntityIndexTests
     }
 
     [Fact]
+    public void What_someone_invented_is_found_by_its_number()
+    {
+        var world = ScenarioRunner.Create(7, initialPopulation: 8).World;
+        var rules = LivingWorld.Domain.Invention.InventionRules.Default;
+        var ledger = new LivingWorld.Simulation.Invention.InventionLedger();
+        ledger.Designs.Add(LivingWorld.Domain.Invention.Design.Create([LivingWorld.Simulation.Invention.DesignSearch.NaturalPiece(rules.Materials[0])],
+            world.Npcs[0].Id.Value, 5, 0, 0, LivingWorld.Domain.Invention.DesignOrigin.Invented));
+        world.UseInvention(rules, ledger);
+        var found = Assert.Single(Find(world, "design", "").Items);
+        Assert.Equal((ledger.Designs[0].Id.ToString(System.Globalization.CultureInfo.InvariantCulture), 5L), (found.Id, found.BornAtTick!.Value));
+    }
+
+    [Fact]
     public void People_and_cities_are_found_by_id_or_name_and_death_does_not_hide_them()
     {
         var world = ScenarioRunner.Create(1).World;
