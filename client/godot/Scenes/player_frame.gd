@@ -1175,7 +1175,8 @@ func set_prompt(text: String) -> void:
 ## #233: "Caio: Conversar" -> "Conversar · Caio" (verbo primeiro, o alvo depois).
 static func prompt_text(line: String) -> String:
 	var cut := line.find(": ")
-	if cut < 0:
+	var note := line.find("(")
+	if cut < 0 or (note >= 0 and note < cut): # #349: o ":" de dentro do parêntese é a nota ("Ir ao mercado (lista: 28)"), não o alvo
 		return line
 	var target := line.substr(0, cut)
 	var verb := line.substr(cut + 2)
