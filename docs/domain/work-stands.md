@@ -25,7 +25,7 @@ um **posto** (célula do térreo, em coordenadas do mundo) com lotação por cé
 - **A caminho** (#772): no passo fino o posto é escolhido na **saída** (`StandReservation.Hold`, guardado em `Npc.TravelStand`) e a viagem
   acaba nele: a pessoa anda da rua ao canteiro no passo dela e o turno começa quando chega lá. Antes saltava da porta ao canteiro, até 66 m.
   Quem está a caminho já conta na lotação; quem muda de rumo devolve o posto. A folga para sair de casa conta até o posto mais longe da
-  turma (`FarthestOf`). De hora em hora, e no mapa de região (célula de ~250 m), nada é guardado: a escolha segue na chegada.
+  turma (`FarthestOf`). O caminho contorna os prédios de pé (`StandReservation.WayTo`), no desenho, na pose e no tempo da ida. De hora em hora, e no mapa de região (célula de ~250 m), nada é guardado: a escolha segue na chegada.
 - **Depois do turno** (#354, AD-294): quem segue no lugar de trabalho (conversa com a turma, come, descansa, sai a caminho) fica no
   posto em que trabalhou até sair da célula; não cai na célula única do lugar. `PlayerRules.LingerAtPost` (sim; `false` = sai para a
   célula). Só a pose muda: ações, células, moeda e estoques iguais.

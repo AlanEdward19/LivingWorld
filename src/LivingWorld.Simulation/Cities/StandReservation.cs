@@ -66,6 +66,17 @@ internal static class StandReservation
         return used > 0 ? stands[used - 1] : destination;
     }
 
+    /// <summary>O caminho a pé até o posto: contorna os prédios de pé (#653), no desenho, na pose e no tempo (<see cref="WalkMs"/>). Sem volta, a rota.</summary>
+    internal static IReadOnlyList<CellCoord> WayTo(WorldState world, IReadOnlyList<CellCoord> path) =>
+        Streets.StreetRoutes.AroundBuildings(world, path) is { Count: > 0 } around ? around : path;
+
+    /// <summary>Quanto a pé (ms) até o posto <paramref name="stand"/>: a ida de qualquer pessoa, mais a volta nos prédios que a rota cruza.</summary>
+    internal static long WalkMs(WorldState world, Npc npc, CellCoord stand)
+    {
+        long walk = Emergence.Mobility.TravelMs(world, npc, npc.CurrentLocation, stand, Behavior.Needs.BodyMechanic.MovementCostMultiplier(world, npc));
+        return (long)Math.Ceiling(walk * Streets.StreetRoutes.AroundLonger(world, Behavior.Decision.TravelPose.PathOf(world, npc.CurrentLocation, stand)));
+    }
+
     /// <summary>A escala de rua (1,5 m por célula); o mapa de região custa ~170 vezes mais por célula, e o canteiro ficaria a quilômetros da porta.</summary>
     private static bool StreetScale(WorldState world) => world.Map.Cost.Base <= 2 * WorldScale.CellBaseHours;
 
