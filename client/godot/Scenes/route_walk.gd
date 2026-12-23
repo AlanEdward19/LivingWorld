@@ -20,6 +20,7 @@ const CORNER := 0.3 ## #660 (AD-418): em quantas células antes e depois de cada
 
 var cells: Array = [] ## Vector2i da rota, como veio
 var points := PackedVector3Array()
+var ground := PackedFloat32Array() ## #308: a altura do chão em cada ponto; vazio no mundo plano
 var along := PackedFloat32Array() ## distância acumulada até cada ponto
 var total := 0.0
 var start_tick := 0.0
@@ -64,13 +65,21 @@ func setup(route_cells: Array, start: float, arrival: float, from: Vector3, heig
 	points.resize(route_cells.size() + first)
 	along.resize(route_cells.size() + first)
 	if first > 0:
-		points[0] = Vector3(from.x, 0.0, from.z)
+		var deep := minf(float(heights.get(0, 0.0)), 0.0) # #308: quem sai de um lugar de gruta parte do piso dela
+		if not via.is_empty() and Grid.hilly(): # #653: vai antes por `via`: parte da altura em que está (na galeria, o piso dela)
+			deep = from.y - Grid.lift_at(from.x, from.z)
+			deep = deep if deep < -0.5 else 0.0
+		points[0] = Grid.on_ground(from, deep)
 		for i in via.size():
 			points[i + 1] = via[i]
 	for i in route_cells.size():
 		points[i + first] = Grid.to_world(route_cells[i], float(heights.get(i, 0.0)))
 	for i in points.size():
 		along[i] = 0.0 if i == 0 else along[i - 1] + points[i].distance_to(points[i - 1])
+	ground = PackedFloat32Array()
+	if Grid.hilly():
+		for point in points:
+			ground.append(Grid.lift_at(point.x, point.z))
 	total = along[points.size() - 1]
 	lead = along[first]
 	pace = (total - lead) / (arrival - start)
@@ -80,6 +89,22 @@ func setup(route_cells: Array, start: float, arrival: float, from: Vector3, heig
 	position = from
 	centre = from
 	return true
+
+
+## #308: o relevo mudou no meio da caminhada (um lote nivelado): cada ponto fica à mesma altura do chão de agora.
+func relift() -> void:
+	for i in ground.size():
+		var now := Grid.lift_at(points[i].x, points[i].z)
+		points[i].y += now - ground[i]
+		ground[i] = now
+
+
+## #308: a maior altura da rota acima do chão (a laje, o telhado, o voo), sem contar o morro.
+func top() -> float:
+	var out := 0.0
+	for i in points.size():
+		out = maxf(out, points[i].y - (0.0 if ground.is_empty() else ground[i]))
+	return out
 
 
 ## #597: o passo da perna em m/s de mundo (o que o boneco anda; o mesmo com o trecho de chegada até a rota).
@@ -143,6 +168,8 @@ func step(tick: float) -> void:
 		position += lane_side(cursor, d) * lane * taper
 	if d < BLEND:
 		position += start_offset * (1.0 - d / BLEND)
+	if not ground.is_empty() and (a.y > ground[cursor] - 0.5 or b.y > ground[cursor + 1] - 0.5): # #308: entre duas células o corpo pisa a encosta, não a corda reta entre elas; na galeria da gruta, o piso dela
+		position.y += Grid.lift_at(position.x, position.z) - lerpf(ground[cursor], ground[cursor + 1], f)
 	arriving = clampf(1.0 - (total - d) / ARRIVE, 0.0, 1.0)
 	_walked = d
 	done = d >= total

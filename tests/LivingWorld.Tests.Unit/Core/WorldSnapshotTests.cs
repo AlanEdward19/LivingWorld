@@ -148,6 +148,7 @@ public class WorldSnapshotTests
         });
         world.RestoreReturnNews(new LivingWorld.Simulation.Players.ReturnNewsLedger { Entries = [new() { Npc = 1, BackTick = 2, Days = 3, Unaware = [new() { Id = 2, Strength = 50 }], Knowers = [3] }] }); // #63: sem notícia correndo o livro some do snapshot
         world.RestoreTrees(new LivingWorld.Simulation.Players.TreeLedger { Cuts = [new() { X = 3, Y = 4, Left = 2, AtMs = 5000 }] }); // #243: livro de árvores vazio some do snapshot
+        world.RestoreMines(new LivingWorld.Simulation.Economy.Mining.MineLedger { Mines = [new() { Workplace = 1, Cuts = [new() { X = 1, Y = 2, DepthCm = 300, Ore = 6, Left = 5 }] }] }); // #308: sem mina aberta o livro some do snapshot
         world.RestoreLights(new LivingWorld.Simulation.Objects.LightLedger { On = [new() { Building = 1, Piece = 2 }] }); // #258: sem luz ligada some do snapshot
         world.RestoreDoors(new LivingWorld.Simulation.Objects.DoorLedger { Marks = [new() { Building = 1, Ax = 1, Ay = 1, Bx = 2, By = 1, State = 1, Who = 1, Why = "privacy", SinceMs = 1, Knocks = [2] }] }); // #325: sem porta mexida o livro some do snapshot
         world.RestoreFood(new LivingWorld.Simulation.Objects.FoodLedger // #322: sem casa no livro da comida some do snapshot

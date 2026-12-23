@@ -19,6 +19,9 @@ internal sealed class StreetRoute
     public int E = -1, X = -1;
     public bool Internal;
 
+    /// <summary>#308: os pontos da trilha que contorna o morro (pontas inclusive), quando a rota não é a reta nem vai pela rede.</summary>
+    public int[]? Trail;
+
     /// <summary>AD-180: parte (‰) das células da rota sem calçamento (onde a chuva faz lama); −1 = ainda não contada.</summary>
     public int SoftPm = -1;
 }
@@ -137,7 +140,14 @@ internal sealed class StreetRouteState
     /// <summary>A água que se vadeia: <see cref="Water"/> menos as poças da célula de passo (refeita com os prédios).</summary>
     public bool[] Wade = [];
     public double[] Terrain = [];
-    public int[] Alt = [];
+    public float[] Alt = []; // #308: degraus de altitude, ou metros no relevo contínuo (WorldMap.ClimbHeight)
+    /// <summary>#308: relevo contínuo: a subida do meio do caminho conta (<see cref="HillTrail"/>); sem ele, só o desnível das pontas.</summary>
+    public bool Relief;
+    public readonly Dictionary<long, int[]?> Trails = [];
+    public double TrailsFord = double.NaN;
+    public double[] TrailG = [];
+    public int[] TrailPrev = [], TrailSeen = [];
+    public int TrailStamp;
     public bool[] Water = [];
     public double[] Factor = [];
     public bool[] Net = [];
@@ -331,13 +341,14 @@ public static partial class StreetRoutes
         int ownerO = state.Owner[o], ownerD = state.Owner[d];
         if (ownerO != 0 && ownerO == ownerD) return null;
         int a = Snap(state, o, out double extraA), b = Snap(state, d, out double extraB);
+        if (HillTrail.Worth(state, a, b)) return null; // #308: a trilha que contorna o morro pode custar menos que a reta
         double floor = Line(state, a, b).Cost;
         if (state.AnyNet && a != b && state.Entry[a] >= 0 && state.Entry[b] >= 0)
         {
             int e = state.Entry[a], x = state.Entry[b];
             int ddx = Math.Abs(e % state.W - x % state.W), ddy = Math.Abs(e / state.W - x / state.W);
             double net = Line(state, a, e).Cost + Line(state, x, b).Cost
-                + state.NetRate * (Math.Max(ddx, ddy) + 0.41421356237309515 * Math.Min(ddx, ddy));
+                + state.NetRate * (Math.Max(ddx, ddy) + 0.41421356237309515 * Math.Min(ddx, ddy)) + FloorClimb(state, e, x);
             floor = Math.Min(floor, net);
             if (state.Rules.NetEntryBestPair)
             {
@@ -350,7 +361,7 @@ public static partial class StreetRoutes
                         int ce = es[i], cx = xs[j];
                         int ex = Math.Abs(ce % state.W - cx % state.W), ey = Math.Abs(ce / state.W - cx / state.W);
                         floor = Math.Min(floor, Line(state, a, ce).Cost + Line(state, cx, b).Cost
-                            + state.NetRate * (Math.Max(ex, ey) + 0.41421356237309515 * Math.Min(ex, ey)));
+                            + state.NetRate * (Math.Max(ex, ey) + 0.41421356237309515 * Math.Min(ex, ey)) + FloorClimb(state, ce, cx));
                     }
             }
         }
@@ -481,9 +492,10 @@ public static partial class StreetRoutes
             H = h,
             Base = map.Cost.Base,
             Sidestep = LivingWorld.Simulation.Invention.Puddles.SidestepScale(map.Cost.Base),
-            AltWeight = map.Cost.AltitudeWeight,
+            AltWeight = map.ClimbWeight,
+            Relief = map.Geology is not null,
             Terrain = new double[n],
-            Alt = new int[n],
+            Alt = new float[n],
             Water = new bool[n],
             Wade = new bool[n],
             Factor = new double[n],
@@ -502,7 +514,7 @@ public static partial class StreetRoutes
             int i = Index(state, cell.Coord);
             if (i < 0) continue;
             state.Terrain[i] = map.Cost.WeightOf(cell.Terrain);
-            state.Alt[i] = cell.Altitude;
+            state.Alt[i] = map.ClimbHeight(cell);
             state.Water[i] = cell.HasWater;
             min = Math.Min(min, state.Terrain[i]);
         }
@@ -659,6 +671,16 @@ public static partial class StreetRoutes
         int a = Snap(state, o, out double extraA), b = Snap(state, d, out double extraB);
         var direct = Line(state, a, b);
         var best = (direct.Cost, direct.Water, direct.OffNet, E: -1, X: -1);
+        int[]? trail = null;
+        if (HillTrail.Worth(state, a, b) && HillTrail.Find(state, a, b) is { } around)
+        {
+            var walked = TrailCost(state, around);
+            if (walked.Cost + walked.Water * state.FordPerCell < best.Cost + best.Water * state.FordPerCell)
+            {
+                best = (walked.Cost, walked.Water, walked.OffNet, -1, -1);
+                trail = around;
+            }
+        }
         if (state.AnyNet && a != b && state.Entry[a] >= 0 && state.Entry[b] >= 0)
         {
             int e = state.Entry[a], x = state.Entry[b];
@@ -666,7 +688,7 @@ public static partial class StreetRoutes
             var last = Line(state, x, b);
             // AD-185: o trecho pela rede nem é buscado quando nem o limite inferior dele vence a reta (a escolha seria a mesma)
             int ddx = Math.Abs(e % state.W - x % state.W), ddy = Math.Abs(e / state.W - x / state.W);
-            double floor = first.Cost + last.Cost + LegFloor(state, e, x, state.NetRate * (Math.Max(ddx, ddy) + 0.41421356237309515 * Math.Min(ddx, ddy)))
+            double floor = first.Cost + last.Cost + LegFloor(state, e, x, state.NetRate * (Math.Max(ddx, ddy) + 0.41421356237309515 * Math.Min(ddx, ddy))) + FloorClimb(state, e, x)
                 + (first.Water + last.Water) * state.FordPerCell;
             var leg = floor >= best.Cost + best.Water * state.FordPerCell ? null
                 : e == x ? new NetLeg { Cost = 0, Path = [e] } : Leg(state, e, x);
@@ -692,7 +714,7 @@ public static partial class StreetRoutes
                         var f1 = Line(state, a, ce);
                         var f2 = Line(state, cx, b);
                         int ex = Math.Abs(ce % state.W - cx % state.W), ey = Math.Abs(ce / state.W - cx / state.W);
-                        double bound = f1.Cost + f2.Cost + LegFloor(state, ce, cx, state.NetRate * (Math.Max(ex, ey) + 0.41421356237309515 * Math.Min(ex, ey)))
+                        double bound = f1.Cost + f2.Cost + LegFloor(state, ce, cx, state.NetRate * (Math.Max(ex, ey) + 0.41421356237309515 * Math.Min(ex, ey))) + FloorClimb(state, ce, cx)
                             + (f1.Water + f2.Water) * state.FordPerCell;
                         if (bound >= best.Cost + best.Water * state.FordPerCell) continue;
                         var alt = ce == cx ? new NetLeg { Cost = 0, Path = [ce] } : Leg(state, ce, cx);
@@ -713,7 +735,25 @@ public static partial class StreetRoutes
             B = b,
             E = best.E,
             X = best.X,
+            Trail = best.E < 0 ? trail : null,
         };
+    }
+
+    /// <summary>#308: a trilha andada lance a lance, com o chão e os prédios de hoje.</summary>
+    private static (double Cost, int Water, int OffNet) TrailCost(StreetRouteState state, int[] trail)
+    {
+        double cost = 0;
+        int water = 0, off = 0;
+        for (int i = 1; i < trail.Length; i++)
+        {
+            var part = Line(state, trail[i - 1], trail[i]);
+            cost += part.Cost;
+            water += part.Water;
+            off += part.OffNet;
+            if (i > 1 && state.Wade[trail[i - 1]]) water++; // a célula da emenda não é meio de lance nenhum
+            if (i > 1 && !state.Net[trail[i - 1]]) off--; // e contou nos dois
+        }
+        return (cost, water, off);
     }
 
     /// <summary>#469 (AD-345): um piso do custo do trecho pela rede entre <paramref name="e"/> e <paramref name="x"/>: o maior entre
@@ -844,6 +884,7 @@ public static partial class StreetRoutes
             if (kind == 0 && !state.Net[c] && !state.Water[c]) off++;
         }
         double cost = Movement(state, a, b) * (factor / count) + state.Base * overPm / 1000.0;
+        if (state.Relief) cost += HillTrail.Along(state, a, b).ExtraM * state.AltWeight; // #308: o sobe e desce do meio
         return (cost, water, off);
     }
 
@@ -1003,6 +1044,7 @@ public static partial class StreetRoutes
                 int m = ny * state.W + nx;
                 if (!state.Walk[m]) continue;
                 double w = state.Base * len * (state.Terrain[i] + state.Terrain[m]) / 2.0 * (state.Factor[i] + state.Factor[m]) / 2.0;
+                if (state.Relief) w += Math.Abs(state.Alt[m] - state.Alt[i]) * 0.5 * state.AltWeight; // #308: igual nos dois sentidos (LegClimb)
                 state.AdjNode[k] = state.NetId[m];
                 state.AdjCost[k] = w;
                 k++;
@@ -1049,6 +1091,15 @@ public static partial class StreetRoutes
         for (int i = 0; i < net; i++) state.Comp[state.NetCell[i]] = comp[i];
     }
 
+    /// <summary>A subida de um trecho pela rede além do que os passos já somam: o desnível das pontas; no relevo contínuo (#308) cada passo já
+    /// leva metade do desnível dele nos dois sentidos, e a metade que falta (negativa na descida) dá exatamente os metros subidos.</summary>
+    private static double LegClimb(StreetRouteState state, int e, int x) => state.Relief
+        ? (state.Alt[x] - state.Alt[e]) * 0.5 * state.AltWeight
+        : Math.Max(0, state.Alt[x] - state.Alt[e]) * state.AltWeight;
+
+    /// <summary>O mesmo desconto no piso do trecho: só no relevo contínuo (sem ele o piso não conta subida, como antes).</summary>
+    private static double FloorClimb(StreetRouteState state, int e, int x) => state.Relief ? LegClimb(state, e, x) : 0;
+
     /// <summary>Trecho pela rede (AD-185): A* sobre a lista de vizinhos, heurística octil × a menor taxa da rede (admissível: nenhum
     /// trecho custa menos por célula andada), heap em vetores; empate pela célula. Em cache até a próxima revisão da superfície.</summary>
     private static NetLeg Leg(StreetRouteState state, int e, int x)
@@ -1076,7 +1127,7 @@ public static partial class StreetRoutes
                 steps.Clear();
                 for (int c = from; c >= 0; c = field.Previous(state, c)) steps.Add(state.NetCell[c]);
                 if (!toHub) steps.Reverse();
-                leg.Cost = field.Dist[from] + Math.Max(0, state.Alt[x] - state.Alt[e]) * state.AltWeight;
+                leg.Cost = field.Dist[from] + LegClimb(state, e, x);
                 leg.Path = [.. steps];
             }
             state.Legs[key] = leg;
@@ -1116,7 +1167,7 @@ public static partial class StreetRoutes
                 for (int c = nx; c >= 0; c = prev[c]) length++;
                 var path = new int[length];
                 for (int c = nx, j = length - 1; c >= 0; c = prev[c], j--) path[j] = state.NetCell[c];
-                leg.Cost = g + Math.Max(0, state.Alt[x] - state.Alt[e]) * state.AltWeight;
+                leg.Cost = g + LegClimb(state, e, x);
                 leg.Path = path;
                 break;
             }
@@ -1168,7 +1219,7 @@ public static partial class StreetRoutes
             for (int j = state.AdjStart[a], end = state.AdjStart[a + 1]; j < end; j++)
                 if (state.AdjNode[j] == b) { g += state.AdjCost[j]; break; }
         }
-        leg.Cost = g + Math.Max(0, state.Alt[x] - state.Alt[e]) * state.AltWeight;
+        leg.Cost = g + LegClimb(state, e, x);
         leg.Path = back.Path;
         leg.Backward = !back.Backward;
         return leg;
@@ -1470,6 +1521,7 @@ public static partial class StreetRoutes
             }
         }
         if (route.Internal || route.A < 0 || route.B < 0) Walk(Index(state, origin), Index(state, destination));
+        else if (route.Trail is { } trail) for (int i = 1; i < trail.Length; i++) Walk(trail[i - 1], trail[i]);
         else if (route.E < 0) Walk(route.A, route.B);
         else
         {
@@ -1480,7 +1532,11 @@ public static partial class StreetRoutes
         return route.SoftPm = total == 0 ? 1000 : soft * 1000 / total;
     }
 
-    public static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord origin, CellCoord destination, bool stairs = false)
+    /// <summary>As células da ida, da origem ao destino. #308: com relevo, a que se anda de verdade (<see cref="HillPath"/>): em volta da mina e pela boca da gruta.</summary>
+    public static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord origin, CellCoord destination, bool stairs = false) =>
+        world.Map.Geology is { } geology && origin != destination ? HillPath.Of(world, geology, origin, destination, stairs) : GroundPathOf(world, origin, destination, stairs);
+
+    internal static IReadOnlyList<CellCoord> GroundPathOf(WorldState world, CellCoord origin, CellCoord destination, bool stairs)
     {
         var cells = new List<int>();
         if (!world.StreetsOn || origin == destination)
@@ -1499,7 +1555,8 @@ public static partial class StreetRoutes
             foreach (int c in tmp) Add(c);
         }
         Line(o, route.A); // de dentro do prédio até a soleira
-        if (route.E < 0) Line(route.A, route.B);
+        if (route.Trail is { } trail) for (int i = 1; i < trail.Length; i++) Line(trail[i - 1], trail[i]);
+        else if (route.E < 0) Line(route.A, route.B);
         else
         {
             Line(route.A, route.E);
@@ -1547,6 +1604,11 @@ public static partial class StreetRoutes
     internal static void CellsOf(StreetRouteState state, StreetRoute route, List<int> into)
     {
         if (route.Internal || route.A < 0) return;
+        if (route.Trail is { } trail)
+        {
+            for (int i = 1; i < trail.Length; i++) LineCells(state, trail[i - 1], trail[i], into, skipFirst: i > 1);
+            return;
+        }
         if (route.E < 0) { LineCells(state, route.A, route.B, into); return; }
         LineCells(state, route.A, route.E, into);
         var leg = route.E == route.X ? null : Leg(state, route.E, route.X);
