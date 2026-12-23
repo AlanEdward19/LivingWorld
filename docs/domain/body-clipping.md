@@ -96,6 +96,3 @@ Tudo é por corpo em uso ou por corpo andando com sonda: nada por NPC da cidade.
 rota sem desnível) o rig pula as consultas extras de chão do pé e da barra, e a saia só se assenta em quem a veste; em pé e andando
 no plano a saia solta não é recalculada nem reescrita no nó (#612), e a sonda e o uso são guardados na troca: a pose da multidão custa
 o de antes. Medida em `client-stress.sh --compare` (praça, Vila, Cidade, casa, stress) e no PR do #589.
-
-## Limites conhecidos
-
