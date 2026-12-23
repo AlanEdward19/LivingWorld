@@ -51,7 +51,8 @@ Código: `Domain/Cities/Buildings/` (`BuildingFootprintGenerator`, `BuildingLayo
 - **Quem dorme onde** (`Objects/FamilyBeds.cs`): o chefe e o cônjuge dividem a cama que dorme dois (`sleepPlaces`); cada um dos outros tem a sua, por id, a mesma toda noite, NPC ou corpo do jogador.
   Com duas famílias na mesma casa a conta é do prédio, família por família pela data da mudança (`Household.JoinedHomeAtTick`, canônico, omitido para quem estava lá primeiro): o dono não troca de cama quando
   chega hóspede, nem se for um viúvo na cama de casal. O hóspede fica com o que sobra; depois das camas, um pedaço de chão para cada um.
-  Quem chega e acha o seu lugar ocupado (a conta mudou com alguém já dormindo) deita noutra cama vazia ou no chão até a noite seguinte: ninguém é tirado da cama, e nunca há dois corpos no mesmo lugar.
+  Cama só se divide com o próprio cônjuge. Quem chega e acha a sua ocupada (a conta mudou com alguém já dormindo) vai, até a noite seguinte, para uma cama de solteiro vazia, para a enxerga que a casa
+  ainda pode pôr ou para o chão; a cama do casal ele não toma, mesmo vazia, porque os donos ainda vão deitar. Ninguém é tirado de onde dorme.
   Nos mundos com `Needs` vale o mesmo (`SleepPlace.Settle`); lá, quem não tem cama tenta antes o sofá. O cliente recebe quem dorme no chão sem peça.
   Quem não acha lugar põe mais uma ao deitar. O lugar das `max` camas é planejado de uma vez, depois da mobília da casa (quarto de baixo primeiro, o resto em cima), então a cama nova não muda peça nem índice.
 - `Building.FamilyBeds` (canônico, omitido com 0) conta as camas postas; só cresce: a cama fica quando alguém sai de casa.
