@@ -22,7 +22,7 @@ namespace LivingWorld.Simulation.Scenarios;
 /// blocos Economy/Cities/Dynamics e passa por aqui.</summary>
 public static class ScenarioLoaderV2
 {
-    private static readonly System.Text.Json.JsonSerializerOptions PlayersJson = new()
+    internal static readonly System.Text.Json.JsonSerializerOptions PlayersJson = new()
     {
         PropertyNameCaseInsensitive = true,
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
@@ -125,6 +125,7 @@ public static class ScenarioLoaderV2
             // AD-135: água de rio e fonte ligada por padrão; o bloco opcional {"NaturalWater": {"Enabled": false}} desliga
             naturalWaterRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["NaturalWater"]?["Enabled"]?.GetValue<bool>() == false
                 ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
+        world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
         // AD-141: invenção ligada por padrão; o bloco opcional {"Invention": {"Enabled": false}} desliga
         world.UseInvention(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"]?["Enabled"]?.GetValue<bool>() == false
             ? null : ScenarioRunner.DefaultInventionRules); // AD-149: mesma invenção do cenário de código
@@ -137,7 +138,14 @@ public static class ScenarioLoaderV2
         // AD-196: o que acontece com quem some e não volta é dado de cenário; bloco opcional
         // {"Players": {"Abandonment": "DeclareDead", "DeclareDeadAfterDays": 2555, "PresumedDeadMayReturn": false}}; ausente = padrão
         if (System.Text.Json.Nodes.JsonNode.Parse(json)?["Players"] is { } playersNode)
-            world.UsePlayers(System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.PlayerRules>(playersNode, PlayersJson));
+        {
+            var players = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.PlayerRules>(playersNode, PlayersJson);
+            if (players is { Possession: null })
+                return Result<(WorldState, WorldClock)>.Fail("Players.Possession: não pode ser nulo; tire o campo para o padrão");
+            if (players?.Possession.Knowledge?.Validate() is { IsSuccess: false } invalid) // #209
+                return Result<(WorldState, WorldClock)>.Fail(invalid.Error!);
+            world.UsePlayers(players);
+        }
 
         // #688 (ADR-0067): o universo do mundo; bloco opcional Cosmos, ausente = desligado
         var cosmos = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Load(json);

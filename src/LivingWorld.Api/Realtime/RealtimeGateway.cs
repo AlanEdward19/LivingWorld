@@ -8,7 +8,7 @@ namespace LivingWorld.Api.Realtime;
 /// <summary>Pub/sub por escopo com replay por cursor — a única
 /// porta de leitura visual em tempo real. Nunca escreve no <c>WorldState</c>; <see cref="Publish"/>
 /// só é chamado pelos projectors com o resultado de uma leitura já feita.</summary>
-public sealed class RealtimeGateway(Func<long> currentTick, int retentionPerScope = 2000)
+public sealed class RealtimeGateway(Func<long> currentTick, int retentionPerScope = 2000, int queuePerSubscriber = 256)
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, List<VisualDeltaEnvelope<object?>>> _log = new();
@@ -118,10 +118,14 @@ public sealed class RealtimeGateway(Func<long> currentTick, int retentionPerScop
     }
 
     /// <summary>Abre um canal de push para o escopo; o chamador deve invocar o <c>Unsubscribe</c>
-    /// devolvido ao encerrar a conexão, ou o canal continua recebendo escritas indefinidamente.</summary>
+    /// devolvido ao encerrar a conexão, ou o canal continua recebendo escritas indefinidamente.
+    /// #679: a fila de saída tem teto; quem lê devagar perde os deltas mais velhos, vê a lacuna e pede o replay. Quando o último
+    /// assinante sai, nada mais é publicado e a base do delta é refeita: a sequência anda um e o log sai, para quem volta com o cursor
+    /// antigo ver a lacuna e pegar um snapshot (senão quem deixou o escopo nesse meio-tempo ficaria parado na tela dele).</summary>
     public (ChannelReader<VisualDeltaEnvelope<object?>> Reader, Action Unsubscribe) SubscribeChannel(VisualScope scope)
     {
-        var channel = Channel.CreateUnbounded<VisualDeltaEnvelope<object?>>();
+        var channel = Channel.CreateBounded<VisualDeltaEnvelope<object?>>(
+            new BoundedChannelOptions(queuePerSubscriber) { FullMode = BoundedChannelFullMode.DropOldest });
         lock (_gate)
         {
             var list = _subscribers.TryGetValue(scope.ScopeKey, out var l) ? l : (_subscribers[scope.ScopeKey] = []);
@@ -131,8 +135,9 @@ public sealed class RealtimeGateway(Func<long> currentTick, int retentionPerScop
         void Unsubscribe()
         {
             lock (_gate)
-                if (_subscribers.TryGetValue(scope.ScopeKey, out var list))
-                    list.Remove(channel);
+                if (_subscribers.TryGetValue(scope.ScopeKey, out var list) && list.Remove(channel) && list.Count == 0
+                    && _log.Remove(scope.ScopeKey))
+                    _sequenceByScope[scope.ScopeKey]++;
             channel.Writer.TryComplete();
         }
 

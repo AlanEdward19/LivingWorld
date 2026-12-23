@@ -206,6 +206,8 @@ public class ApiContractTests
     [InlineData("world-calendar", "/world/calendar")]
     [InlineData("world-trees", "/world/trees")] // #243: as árvores cortadas (esparso: só as tocadas)
     [InlineData("world-info", "/world/info")]
+    [InlineData("packs", "/packs")] // #106: os pacotes de dado do servidor
+    [InlineData("extraordinary-primitives", "/authoring/extraordinary/primitives")] // #64
     [InlineData("saved-worlds", "/worlds")]
     [InlineData("periods", "/periods")] // AD-175: cartão do período no menu
     [InlineData("llm-status", "/llm/status")] // #329: o menu "Conta Claude"
@@ -234,6 +236,23 @@ public class ApiContractTests
             Optional(shape!, "speeds", new JsonArray { "number" });
             Optional(shape!, "speed", "number");
             Optional(shape!, "skipHoursPerSecond", "number");
+        }
+        // #106: listas que podem vir vazias e o erro de um pacote que não serve (nulo nos que servem)
+        if (name == "world-info")
+        {
+            shape!.AsObject().Remove("packs"); // vazia neste mundo (a lista cheia está em PackEndpointsTests); opcional: o cliente novo abre um servidor de antes dos pacotes
+            Optional(shape!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["version"] = "number" }));
+        }
+        if (name == "packs")
+        {
+            shape![0]!["requires"] = new JsonArray("string");
+            shape[0]!["replaces"] = new JsonArray("string");
+            Optional(shape[0]!, "error", "string");
+        }
+        if (name == "extraordinary-primitives")
+        {
+            shape!["genetics"]![0]!["default"] = "null"; // #64: texto, número ou lógico conforme o campo
+            Optional(shape["genetics"]![0]!, "values", new JsonArray("string"));
         }
         AssertMatchesContract($"shape.{name}.json", shape!);
     }
