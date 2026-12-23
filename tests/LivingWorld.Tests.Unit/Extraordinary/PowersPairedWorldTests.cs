@@ -106,9 +106,17 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
     private static Dictionary<NpcId, string> People(WorldState world, long tick) => world.Npcs.ToDictionary(n => n.Id, n =>
         $"{n.IsAlive}|{n.Health}|{n.HungerAt(tick)}|{n.ThirstAt(tick)}|{n.SleepAt(tick)}|{n.SocialAt(tick)}|{n.CurrentLocation}|{n.Wallet.Amount}|{n.Personality}");
 
-    /// <summary>Uma pessoa, campo a campo, como ela é gravada.</summary>
-    private static Dictionary<string, string> Traits(Npc npc) =>
-        JsonSerializer.SerializeToNode(npc, WorldSnapshot.SnapshotJsonOptions)!.AsObject().ToDictionary(f => f.Key, f => f.Value?.ToJsonString() ?? "");
+    private static readonly string BlankMind = JsonSerializer.SerializeToNode(LivingWorld.Domain.Cognition.PsycheState.Empty, WorldSnapshot.SnapshotJsonOptions)!.ToJsonString();
+
+    /// <summary>Uma pessoa, campo a campo, como ela é gravada. O que ela sabe que aconteceu (#144) fica de fora: a volta de um morto ou uma briga é
+    /// história que quem viu tem para contar, e não obra da primitiva na mente dela.</summary>
+    private static Dictionary<string, string> Traits(Npc npc)
+    {
+        var saved = JsonSerializer.SerializeToNode(npc, WorldSnapshot.SnapshotJsonOptions)!.AsObject();
+        (saved["Psyche"] as System.Text.Json.Nodes.JsonObject)?.Remove("Heard");
+        if (saved["Psyche"]?.ToJsonString() == BlankMind) saved.Remove("Psyche");
+        return saved.ToDictionary(f => f.Key, f => f.Value?.ToJsonString() ?? "");
+    }
 
     private static string Changed(Dictionary<string, string> before, Dictionary<string, string> after) =>
         string.Join(",", after.Where(f => before.GetValueOrDefault(f.Key) != f.Value).Select(f => f.Key).Order(StringComparer.Ordinal));
@@ -180,6 +188,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["body.native"] = ("PowerBody: o corpo de outra gravidade ou estrela", typeof(PowerOriginsTests)),
         ["combat.danger-sense"] = ("PowerCombat: esquiva do que vem", typeof(PowerCombatTests)),
         ["combat.resist"] = ("PowerCombat: a parte do dano que não entra", typeof(PowerCombatTests)),
+        ["perception.see-through"] = ("PowerWitness: quem enxerga o poder e o crime por trás da parede", typeof(PowerSightTests)),
         ["fauna.dominate:"] = ("FaunaPowerSystem: o animal que segue", typeof(FaunaMechanicTests)),
         ["fauna.infect-vector:"] = ("FaunaPowerSystem: o animal que leva a doença", typeof(FaunaMechanicTests)),
         ["flora.growth-rate:"] = ("FloraLifecycleSystem: o quanto a planta cresce", typeof(FloraMechanicTests)),

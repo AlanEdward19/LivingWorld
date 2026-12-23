@@ -123,7 +123,7 @@ public static class DecisionContextBuilder
         LivingWorld.Simulation.Cognition.KnowledgeMechanic.Recall(world, npc.Id, needs, DefaultMemoryRecallCount, llmRules ?? LlmRules.Default);
 
     internal static IReadOnlyList<Knowledge> BuildBeliefSlice(WorldState world, Npc npc) =>
-        NpcBeliefQuery.KnowledgeOf(world, npc.Id);
+        LivingWorld.Simulation.Cognition.Gossip.BeliefsWith(NpcBeliefQuery.KnowledgeOf(world, npc.Id), npc.Psyche); // #144: mais o que ela mesma viu ou ouviu
 
     internal static IReadOnlyList<RelationshipFact> BuildRelationshipSlice(WorldState world, Npc npc) =>
         KnownRelationshipsOf(world, npc.Id);

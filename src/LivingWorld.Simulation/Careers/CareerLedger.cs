@@ -78,6 +78,10 @@ public sealed class CraftOrder
     public bool Started { get; set; }
     public long DoneMs { get; set; }
     public long NeedMs { get; set; }
+
+    /// <summary>#304: a peça de um inventor (o protótipo dele) ou a primeira cópia de quem ainda não a sabe fazer: só <see cref="Maker"/> a leva adiante. Nulo = peça comum da bancada (0 é um morador).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? Maker { get; set; }
 }
 
 /// <summary>#263: a conta de uma casa (<c>Household</c>) para um tipo de conta do catálogo: o uso medido desde a última emissão, a conta aberta (valor, multa, vencimento),

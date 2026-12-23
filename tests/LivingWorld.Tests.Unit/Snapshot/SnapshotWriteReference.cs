@@ -224,6 +224,10 @@ internal static class SnapshotWriteReference
                 props[name] = value?.DeepClone();
         }
 
+        // #290: a propriedade opcional que a base tinha e o mundo de agora omite vai como nulo; sem isto a base a manteria ao aplicar
+        foreach (var name in baseline.Props.Keys.Concat(baseline.Keys.Keys).Concat(baseline.Entities.Keys).Order(StringComparer.Ordinal))
+            if (!current.ContainsKey(name)) props[name] = null;
+
         var delta = new JsonObject { ["Entities"] = entities, ["Keys"] = keys, ["Removed"] = removed, ["Props"] = props, ["Order"] = order };
         if (moved.Count > 0) delta["Moved"] = moved;
         return delta;

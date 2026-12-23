@@ -28,6 +28,7 @@ var position := Vector3.ZERO
 var heading := Vector3.ZERO
 var start_offset := Vector3.ZERO
 var done := false
+var done_at := INF ## #1129: o tick em que se viu a chegada: dali em diante o ponto não muda e `step` não refaz a conta
 var taper := 0.0 ## 0 nas pontas e 1 no meio (o desvio de AD-197r some nas pontas: chega e sai do lugar exato)
 var pace := 0.0 ## #597: células por hora do mundo (o passo da perna do motor); a caminhada inteira anda nele
 var lead := 0.0 ## #597: o trecho de onde estava desenhado até o começo da rota (0 quando perto: o BLEND cobre)
@@ -88,6 +89,8 @@ func fraction(tick: float) -> float:
 
 ## Põe `position`/`heading` no ponto da rota em que o boneco está neste tick: o que o passo da perna anda desde a saída.
 func step(tick: float) -> void:
+	if done and tick >= done_at:
+		return
 	var d := fraction(tick) * total
 	var last := points.size() - 1
 	while cursor < last - 1 and along[cursor + 1] < d:
@@ -104,6 +107,7 @@ func step(tick: float) -> void:
 	if d < BLEND:
 		position += start_offset * (1.0 - d / BLEND)
 	done = d >= total
+	done_at = tick if done else INF
 
 
 ## #838: os pontos desta rota que o boneco ainda não alcançou, sem o último, se a próxima (`next_cells`) sai de onde esta acaba.
