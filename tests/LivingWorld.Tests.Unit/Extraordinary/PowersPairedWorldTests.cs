@@ -263,6 +263,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             string? error = null;
             bool used = false;
             var (carrierBefore, targetBefore) = (Traits(carrier), Traits(target));
+            bool knew = world.Relationships.ContainsKey(new LivingWorld.Domain.Population.Family.RelationshipKey(carrier.Id, target.Id)) || world.Relationships.ContainsKey(new LivingWorld.Domain.Population.Family.RelationshipKey(target.Id, carrier.Id));
             string worldBefore = Rest(world);
             long energyBefore = Energy(world);
             var told = new Heard();
@@ -298,6 +299,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             // quem volta da morte já não tem o emprego que tinha, e sente a perda: só então mudam
             if (targetBefore["DeathDate"] != "" && targetBefore["Employer"] != "" && target is { IsAlive: true, Employer: null })
                 targetNow = string.Join(",", targetNow.Split(',').Where(f => f is not ("Employer" or "Psyche")));
+            // e quem o trouxe de volta e já o conhecia sente a volta como os outros próximos dele: só então
+            if (targetBefore["DeathDate"] != "" && target.IsAlive && knew) carrierNow = string.Join(",", carrierNow.Split(',').Where(f => f != "Psyche"));
             if ((carrierNow, targetNow) != (onCarrier, onTarget)) wrong.Add($"{token} mudou em quem usa [{carrierNow}] e em quem recebe [{targetNow}]; o declarado é [{onCarrier}] e [{onTarget}]");
             if (money != Money(world)) wrong.Add($"{token} mudou o dinheiro da vila");
             if (Catalog[i].Target != "household" && stock != Stock(world)) wrong.Add($"{token} mudou o estoque da vila");
