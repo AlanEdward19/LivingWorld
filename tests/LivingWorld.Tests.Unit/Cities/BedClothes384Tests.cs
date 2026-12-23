@@ -106,6 +106,24 @@ public class BedClothes384Tests
     }
 
     [Fact]
+    public void The_morning_wash_leaves_out_the_last_pajama_of_who_is_going_to_bed_now()
+    {
+        int LeftOutWith(double sleep)
+        {
+            var run = Couple(body: false, 8, 275);
+            run.World.Careers!.RemoveJob(run.Rafael.Id.Value); // sem o turno das 9 h: nada o impede de deitar agora
+            Assert.True(run.Rafael.SetBuiltinNeedAtMs("sleep", sleep, Now(run)));
+            Assert.Equal(sleep < 50, Rhythm.WantsBed(run.World, run.Rafael, Now(run))); // a premissa: exausto e sem compromisso logo, quer a cama
+            PajamasInHamper(run, run.Rafael, 0.8, 0.9);
+            Wardrobe.OnUseDone(run.World, new TickContext(run.World, run.World.Rng, run.World.Scheduler), run.Marina, "laundry", Now(run));
+            return run.Rafael.Wardrobe!.Items.Count(g => g.Kind == "sleep" && g.Place == GarmentPlace.Hamper);
+        }
+
+        Assert.Equal(1, LeftOutWith(10)); // #607: voltou exausto e quer a cama já (o vigia da noite às 6:15): a lavagem deixa o menos usado
+        Assert.Equal(0, LeftOutWith(95)); // controle: descansado, de manhã lava os dois
+    }
+
+    [Fact]
     public void With_the_wardrobe_taken_at_bedtime_the_person_waits_her_turn()
     {
         foreach (var taken in new[] { true, false })
