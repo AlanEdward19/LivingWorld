@@ -124,7 +124,8 @@ public class VisitHostLeaves286Tests
             long now = w.CurrentDate.TotalMilliseconds;
             foreach (var n in w.Npcs)
             {
-                bool trespass = n.IsAlive && Visits.Of(w, n.Id.Value) is null && PlayerGround.InsideBuilding(w, n) is { } b
+                // #409: o ofício de reparos no meio do conserto (40 min na casa do vizinho, no turno dele) está ali a serviço: não é visita nem demora
+                bool trespass = n.IsAlive && n.BodyTask is not { Use: "repair", Doing: true } && Visits.Of(w, n.Id.Value) is null && PlayerGround.InsideBuilding(w, n) is { } b
                     && w.Households.FirstOrDefault(h => h.Dwelling?.Value == b) is { } home && home.Id != n.Household;
                 if (!trespass) { since.Remove(n.Id.Value); continue; }
                 if (!since.TryGetValue(n.Id.Value, out long from)) since[n.Id.Value] = from = now;
