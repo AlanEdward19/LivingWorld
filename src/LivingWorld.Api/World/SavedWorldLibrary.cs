@@ -106,18 +106,29 @@ public sealed partial class SavedWorldLibrary : IDisposable
         new(e.Tick, Enum.Parse<WorldEventKind>(e.Kind), e.Payload, e.EventId ?? 0, e.CauseEventId, e.SourceSystem ?? "Unknown");
 
     /// <summary>Os eventos do mundo aberto dos tipos pedidos, com as causas deles: os já gravados e os que ainda esperam a próxima
-    /// gravação (#125).</summary>
+    /// gravação (#125). Numa linha derivada (#690), os dela e, das linhas de cima, só o que foi vivido antes de ela se separar.</summary>
     public IReadOnlyList<WorldEvent> EventsWithCauses(IReadOnlyCollection<WorldEventKind> kinds)
     {
         lock (Gate)
         {
+            FinishDailySave(wait: true); // os eventos do dia já saíram da memória e só chegam ao banco aqui
             int depth = LivingWorld.Domain.History.CausalRules.Default.MaxCauseChainDepth;
             var pending = _sink.Pending();
             var waiting = pending.Select(e => e.EventId).ToHashSet();
             var before = pending.Where(e => e.CauseEventId is { } cause && !waiting.Contains(cause)).Select(e => e.CauseEventId!.Value).ToHashSet(); // a causa já gravada do que ainda espera
-            var saved = Repository.LoadEventsWithCauses(BranchId.Root, kinds.Select(k => k.ToString()).ToList(), depth, before).Select(ToEvent).ToList();
-            saved.AddRange(pending);
-            return saved;
+            var names = kinds.Select(k => k.ToString()).ToList();
+            var told = pending.ToList();
+            var known = waiting;
+            (long upTo, long first) = (long.MaxValue, long.MaxValue);
+            for (var line = _entries[_current].Line; line is not null; line = line.Parent)
+            {
+                var lived = line.Repository.LoadEventsWithCauses(line.Branch, names, depth, before, upTo, first).Select(ToEvent).ToList();
+                told.InsertRange(0, lived);
+                known.UnionWith(lived.Select(e => e.EventId));
+                before = [.. before.Concat(lived.Select(e => e.CauseEventId ?? 0)).Where(id => id != 0 && !known.Contains(id))]; // a causa que ficou na linha de cima
+                if (line.DivergeTick is { } split && split <= upTo) (upTo, first) = (split, PersistentWorldRunner.FirstEventOf(line, split)); // na hora da separação, a mãe seguiu com os mesmos números
+            }
+            return told;
         }
     }
 

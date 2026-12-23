@@ -255,6 +255,18 @@ public sealed class PersistentWorldRunner(
         return world;
     }
 
+    /// <summary>O número a partir do qual os eventos já são só da linha derivada, e não da mãe: o que o instante da separação deixou por usar, ou o do
+    /// primeiro evento que a linha gravou, o que vier antes (gravar de novo naquela hora adianta o contador do instante, e ele pode ter sido podado).</summary>
+    public static long FirstEventOf(BranchLine line, long split)
+    {
+        long first = line.Repository.FirstEventId(line.Branch) ?? long.MaxValue;
+        var blocks = new PersistentWorldRunner(line.Repository, line.Branch, 1, line: line).Read(split);
+        if (blocks?.Record is { Binary: { } block } record && record.Tick == split
+            && PositionalSnapshot.ReadProperty(block, record.BaseTick, _ => blocks.Base, nameof(WorldState.NextHistoryEventId)) is { } next)
+            return Math.Min(first, next.Deserialize<long>(WorldSnapshot.PersistedJson));
+        return first;
+    }
+
     /// <summary>Os fatos de um instante lido, sem montar o mundo (um universo dormente é consultado sem acordar).</summary>
     public static IReadOnlyList<Fact> FactsOf(SnapshotBlocks blocks) => blocks.Record.Binary is not { } block ? []
         : PositionalSnapshot.ReadProperty(block, blocks.Record.BaseTick, _ => blocks.Base, nameof(WorldState.Facts))

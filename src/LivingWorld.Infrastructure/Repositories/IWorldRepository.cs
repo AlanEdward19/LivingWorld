@@ -24,6 +24,11 @@ public interface IWorldRepository
     IReadOnlyList<EventLogRecord> LoadEvents(BranchId branch);
 
     /// <summary>Só os eventos dos tipos pedidos e as causas deles, até <paramref name="maxDepth"/> elos acima, na ordem do log (#125): a
-    /// leitura não traz para a memória o log inteiro de um mundo antigo.</summary>
-    IReadOnlyList<EventLogRecord> LoadEventsWithCauses(BranchId branch, IReadOnlyCollection<string> kinds, int maxDepth, IReadOnlyCollection<long>? alsoCauses = null);
+    /// leitura não traz para a memória o log inteiro de um mundo antigo. <paramref name="upToTick"/> corta o log no fim daquela hora, e nela só entra o
+    /// que veio antes de <paramref name="beforeEvent"/>.</summary>
+    IReadOnlyList<EventLogRecord> LoadEventsWithCauses(BranchId branch, IReadOnlyCollection<string> kinds, int maxDepth, IReadOnlyCollection<long>? alsoCauses = null,
+        long upToTick = long.MaxValue, long beforeEvent = long.MaxValue);
+
+    /// <summary>O primeiro evento que o ramo gravou: numa linha derivada, a mãe só é história comum antes dele. Nulo sem evento.</summary>
+    long? FirstEventId(BranchId branch);
 }

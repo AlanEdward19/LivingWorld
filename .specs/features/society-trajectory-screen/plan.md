@@ -27,7 +27,8 @@ O motor já sabe contar a história de uma cidade (fatias A e D), mas nada a mos
 1. A verdade junta o log gravado e o que está em memória, com a causa ligando os dois lados, em qualquer dos dois sentidos.
 2. A visão dos moradores não traz fato que a cidade não conta, nem marco.
 3. `truth` sem credencial responde 403; visão desconhecida, 400; cidade desconhecida, 404.
-4. A leitura do log traz os tipos pedidos e as causas até a profundidade, nada mais, e só do ramo pedido.
+4. A leitura do log traz os tipos pedidos e as causas até a profundidade, nada mais. Numa linha derivada, traz os
+   dela e, das linhas de cima, só o que veio antes da separação; o dia que ainda está sendo salvo também entra.
 5. Ler não muda o hash canônico.
 6. A janela abre nos relatos, não pede a verdade sozinha e esconde a escolha de quem não tem credencial.
 7. O clique abre a cadeia de causas; cadeia incompleta é avisada; cidade extinta abre com o legado.

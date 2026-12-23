@@ -187,12 +187,14 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
         return decoded;
     }
 
-    public IReadOnlyList<EventLogRecord> LoadEventsWithCauses(BranchId branch, IReadOnlyCollection<string> kinds, int maxDepth, IReadOnlyCollection<long>? alsoCauses = null)
+    public IReadOnlyList<EventLogRecord> LoadEventsWithCauses(BranchId branch, IReadOnlyCollection<string> kinds, int maxDepth, IReadOnlyCollection<long>? alsoCauses = null,
+        long upToTick = long.MaxValue, long beforeEvent = long.MaxValue)
     {
-        var log = context.EventLog.AsNoTracking().Where(l => l.BranchId == branch.Value);
+        var whole = context.EventLog.AsNoTracking().Where(l => l.BranchId == branch.Value);
+        var log = whole.Where(l => l.Tick < upToTick || (l.Tick == upToTick && (l.EventId == null || l.EventId < beforeEvent)));
         // O índice de cada tipo é a ordem da primeira vez que ele aparece por extenso: basta ler essas linhas para saber todos.
         var pool = new StringInternPool();
-        EventLogKindEncoding.SeedPool(pool, log.Where(l => !l.Kind.StartsWith(EventLogKindEncoding.InternedPrefix))
+        EventLogKindEncoding.SeedPool(pool, whole.Where(l => !l.Kind.StartsWith(EventLogKindEncoding.InternedPrefix))
             .OrderBy(l => l.Tick).ThenBy(l => l.Sequence).Select(l => l.Kind));
         var stored = kinds.Concat(Enumerable.Range(0, pool.Count).Where(i => kinds.Contains(pool.Resolve(i))).Select(i => $"{EventLogKindEncoding.InternedPrefix}{i}")).ToList();
 
@@ -215,4 +217,7 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
         foreach (var row in found) row.Kind = EventLogKindEncoding.Decode(row.Kind, pool);
         return found.OrderBy(l => l.Tick).ThenBy(l => l.Sequence).ToList();
     }
+
+    public long? FirstEventId(BranchId branch) => context.EventLog.AsNoTracking().Where(l => l.BranchId == branch.Value && l.EventId != null)
+        .OrderBy(l => l.Tick).ThenBy(l => l.Sequence).Select(l => l.EventId).FirstOrDefault();
 }
