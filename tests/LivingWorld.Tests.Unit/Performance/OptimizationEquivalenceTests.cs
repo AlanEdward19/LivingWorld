@@ -196,6 +196,28 @@ public class OptimizationEquivalenceTests
         Assert.InRange(world.RelationshipOwnerCount, 1, world.Npcs.Count); // #525: quem foi arquivado não deixa dono vazio no índice
     }
 
+    /// <summary>#690 com o índice de #525: o vínculo que o viajante traz entra na lista do dono, como o que nasce aqui; o que já existe fica.</summary>
+    [Fact]
+    public void An_imported_relationship_is_found_and_watched_like_one_born_here()
+    {
+        var (world, clock) = ScenarioRunner.Create(3);
+        clock.Run(world, 24);
+        var from = world.NextNpcIdAndAdvance();
+        var to = world.Npcs[0].Id;
+        var key = new RelationshipKey(from, to);
+        var brought = Relationship.Initial(world.CurrentDate.TotalHours);
+
+        world.ImportRelationship(key, brought);
+        world.ImportRelationship(key, Relationship.Initial(0));
+
+        Assert.Same(brought, world.Relationships[key]);
+        Assert.Same(brought, world.FindRelationship(from, to));
+        AssertRelationshipIndexMatchesDictionary(world);
+        long version = world.RelationshipAxesVersionOf(from);
+        brought.Shift(RelationshipAxis.Trust, 10);
+        Assert.NotEqual(version, world.RelationshipAxesVersionOf(from));
+    }
+
     [Fact]
     public void Removing_every_relationship_of_an_npc_leaves_no_pair_in_either_direction_and_keeps_the_index_in_sync()
     {

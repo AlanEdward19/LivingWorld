@@ -1,9 +1,11 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure;
 using LivingWorld.Infrastructure.EfCore;
 using LivingWorld.Infrastructure.EventLog;
+using LivingWorld.Infrastructure.Multiverse;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
@@ -16,7 +18,18 @@ namespace LivingWorld.Api.World;
 /// <summary>Metadado de um mundo salvo (arquivo <c>{id}.json</c>), fora do estado simulado. Os campos do AD-175 faltam nos
 /// arquivos gravados antes dele (nulos ao ler) e são preenchidos na próxima gravação do mundo.</summary>
 public sealed record SavedWorldInfo(Guid WorldId, string Name, ulong Seed, long CreatedAt, long CurrentDate, long Population, DateTimeOffset LastSavedAtUtc,
-    string? PeriodId = null, long? Year = null, string? Origin = null, DateTimeOffset? LastPlayedAtUtc = null);
+    string? PeriodId = null, long? Year = null, string? Origin = null, DateTimeOffset? LastPlayedAtUtc = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SavedLine? Line = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SavedUniverse? Universe = null);
+
+/// <summary>#690 (ADR-0068): onde mora uma linha derivada: no arquivo do universo raiz (<paramref name="FileId"/>), no ramo
+/// <paramref name="Branch"/>, saída de <paramref name="ParentId"/> no instante gravado em <paramref name="DivergeTick"/>.</summary>
+public sealed record SavedLine(Guid FileId, int Branch, Guid ParentId, long DivergeTick);
+
+/// <summary>#690: o que o cartão guarda de um universo. <paramref name="Bytes"/>: quanto ele ocupa em disco (<paramref name="EventBytes"/>
+/// disso é o registro de eventos). Na raiz, <paramref name="Forks"/> e <paramref name="Events"/> são os últimos números já usados: se o
+/// registro do multiverso se perder, linha nova não repete número, seed nem ramo de uma que já existiu.</summary>
+public sealed record SavedUniverse(long Bytes = 0, long EventBytes = 0, long Forks = 0, long Events = 0);
 
 /// <summary>Item de <c>GET /worlds</c> (AD-175): os campos de antes mais período, ano, quando foi jogado, se é o mundo aberto
 /// e a origem (<see cref="SavedWorldLibrary.PlayerOrigin"/> ou <see cref="SavedWorldLibrary.AutomaticOrigin"/>).</summary>
@@ -26,9 +39,9 @@ public sealed record SavedWorldSummary(Guid WorldId, string Name, ulong Seed, lo
 public enum RenameOutcome { Renamed, NotFound, Duplicate }
 
 /// <summary>Catálogo operacional; cada entrada reutiliza o formato de snapshot e o repositório existentes.</summary>
-public sealed class SavedWorldLibrary : IDisposable
+public sealed partial class SavedWorldLibrary : IDisposable
 {
-    private sealed record Entry(SqliteConnection Connection, WorldDbContext Context, IWorldRepository Repository, PersistentWorldRunner Runner, ColdTierPersistence? ColdTier);
+    private sealed record Entry(SqliteConnection Connection, WorldDbContext Context, SqliteWorldRepository Repository, PersistentWorldRunner Runner, ColdTierPersistence? ColdTier, BranchLine Line);
     private readonly string? _directory;
     private readonly Dictionary<Guid, SavedWorldInfo> _info = new();
     private readonly Dictionary<Guid, Entry> _entries = new();
@@ -58,7 +71,7 @@ public sealed class SavedWorldLibrary : IDisposable
             // #222: só o cartão do mundo ({id}.json); o registro do jogador ({id}.players.base.json) mora na mesma pasta e não é cartão
             if (!Guid.TryParse(Path.GetFileNameWithoutExtension(file), out _)) continue;
             var info = JsonSerializer.Deserialize<SavedWorldInfo>(File.ReadAllText(file));
-            if (info is not null && File.Exists(DatabasePath(info.WorldId))) _info.Add(info.WorldId, info);
+            if (info is not null && File.Exists(DatabasePath(info.Line?.FileId ?? info.WorldId))) _info.Add(info.WorldId, info);
         }
     }
 
@@ -152,8 +165,11 @@ public sealed class SavedWorldLibrary : IDisposable
             var id = WorldIdentity.WorldIdFor(world.Seed);
             Open(id);
             _current = id;
-            Runner.Snapshot(world, _sink);
+            var ready = Runner.Prepare(world, _sink);
+            Runner.Commit(ready);
             RecordInfo(world);
+            if (world.Multiverse is not null) Weigh(id, ready.EventBytes);
+            Saved?.Invoke(id, world);
         }
     }
 
@@ -169,11 +185,11 @@ public sealed class SavedWorldLibrary : IDisposable
             _current = id;
             var runner = Runner;
             runner.SnapshotBehind(world, _sink);
-            _dailySave = (runner, InfoOf(world));
+            _dailySave = (runner, CardOf(world), world);
         }
     }
 
-    private (PersistentWorldRunner Runner, SavedWorldInfo Info)? _dailySave;
+    private (PersistentWorldRunner Runner, SavedWorldInfo Info, WorldState World)? _dailySave;
 
     /// <summary>Confirma o save diário que terminou de codificar; com <paramref name="wait"/>, espera por ele.</summary>
     public void FinishDailySave(bool wait = false)
@@ -192,13 +208,17 @@ public sealed class SavedWorldLibrary : IDisposable
             }
 
             _dailySave = null;
-            Write(save.Info);
+            var id = save.Info.WorldId;
+            // o cartão pode ter andado enquanto o bloco era codificado (os números do multiverso nunca voltam atrás)
+            Write(save.Info with { Universe = _info.GetValueOrDefault(id)?.Universe ?? save.Info.Universe });
+            if (save.World.Multiverse is not null) Weigh(id, save.Runner.LastEventBytes);
+            Saved?.Invoke(id, save.World);
         }
     }
 
-    private void RecordInfo(WorldState world, string? origin = null) => Write(InfoOf(world, origin));
+    private void RecordInfo(WorldState world, string? origin = null) => Write(CardOf(world, origin));
 
-    private SavedWorldInfo InfoOf(WorldState world, string? origin = null)
+    private SavedWorldInfo CardOf(WorldState world, string? origin = null)
     {
         var id = WorldIdentity.WorldIdFor(world.Seed);
         var now = DateTimeOffset.UtcNow;
@@ -208,7 +228,7 @@ public sealed class SavedWorldLibrary : IDisposable
         return new SavedWorldInfo(id, world.Name, world.Seed, 0, world.CurrentDate.TotalHours,
                 world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => c.AggregatePool.Count), now,
                 world.PeriodId, world.CurrentDate.Year,
-                origin ?? previous?.Origin ?? (world.Seed == BootstrapSeed ? AutomaticOrigin : PlayerOrigin), now);
+                origin ?? previous?.Origin ?? (world.Seed == BootstrapSeed ? AutomaticOrigin : PlayerOrigin), now, previous?.Line, previous?.Universe);
     }
 
     /// <summary>#225: nome de um mundo que nasceu sem nome (o inicial da API, um criado por fora do jogo): a primeira cidade e o dia
@@ -263,6 +283,7 @@ public sealed class SavedWorldLibrary : IDisposable
         lock (Gate)
         {
             if (Contains(world.Seed)) return false;
+            RefuseIfMoving();
             Save(host.Current);
             var id = WorldIdentity.WorldIdFor(world.Seed);
             var entry = Open(id);
@@ -283,6 +304,7 @@ public sealed class SavedWorldLibrary : IDisposable
         lock (Gate)
         {
             if (!_info.ContainsKey(id)) return false;
+            RefuseIfMoving();
             if (id == _current) { Save(host.Current); simulation.Resume(); simulation.Pause(); return true; }
             var restored = Open(id).Runner.LoadLatest() ?? throw new InvalidDataException("Mundo salvo sem snapshot.");
             var preparedClock = clockFor(restored);
@@ -303,20 +325,28 @@ public sealed class SavedWorldLibrary : IDisposable
         {
             if (id == _current) return 409;
             if (!_info.ContainsKey(id)) return 404;
+            if (Moving?.Invoke() is not null || Held?.Invoke(id) is not null) return 409;
+            if (_info[id].Line is not null) return DeleteLine(id);
+            // as linhas moram no arquivo da raiz: a raiz só sai com todas elas, e nunca com uma aberta
+            if (_info[_current].Line?.FileId == id) return 409;
+            foreach (var line in _info.Values.Where(w => w.Line?.FileId == id).ToArray()) Forget(line.WorldId);
             if (_entries.Remove(id, out var entry)) { entry.Context.Dispose(); entry.Connection.Dispose(); }
             if (_directory is not null)
             {
                 // Remover metadados primeiro torna a exclusão invisível ao catálogo mesmo se a limpeza for interrompida.
                 File.Delete(Path.Combine(_directory, $"{id:D}.json"));
                 foreach (string suffix in new[] { "", "-wal", "-shm", ".coldtier" }) File.Delete(DatabasePath(id) + suffix);
+                File.Delete(Path.Combine(_directory, $"{id:D}.multiverse.json")); // #690
             }
             _info.Remove(id);
+            Deleted?.Invoke(id);
             return 204;
         }
     }
     private Entry Open(Guid id)
     {
         if (_entries.TryGetValue(id, out var found)) return found;
+        if (_info.TryGetValue(id, out var known) && known.Line is { } line) return OpenLine(id, line);
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = _directory is null ? ":memory:" : DatabasePath(id),
@@ -327,8 +357,11 @@ public sealed class SavedWorldLibrary : IDisposable
         context.Database.Migrate();
         var repository = new SqliteWorldRepository(context, resetOnTickZero: false);
         var cold = _directory is null ? null : new ColdTierPersistence(DatabasePath(id) + ".coldtier");
-        found = new(connection, context, repository, new PersistentWorldRunner(repository, BranchId.Root, 24, cold), cold);
+        found = new(connection, context, repository, null!, cold, new BranchLine(repository, BranchId.Root, cold: cold));
+        found = found with { Runner = new PersistentWorldRunner(repository, BranchId.Root, 24, cold, found.Line) };
         _entries.Add(id, found);
+        // a raiz precisa conhecer as filhas antes de gravar: é ela que guarda a base de quem divergiu no instante regravado
+        foreach (var child in _info.Values.Where(w => w.Line?.FileId == id).OrderBy(w => w.Line!.Branch).ToArray()) OpenLine(child.WorldId, child.Line!);
         return found;
     }
     private string DatabasePath(Guid id) => Path.Combine(_directory!, $"{id:D}.db");
@@ -337,12 +370,28 @@ public sealed class SavedWorldLibrary : IDisposable
         File.WriteAllText(path + ".tmp", text);
         File.Move(path + ".tmp", path, overwrite: true);
     }
+    /// <summary>A parada do host: grava o mundo aberto e fecha todo banco. Um save diário pendente que o banco recuse é avisado em
+    /// <paramref name="pendingRefused"/> e não impede o save final, que leva também os eventos dele.</summary>
+    public void Close(WorldState world, Action<Exception> pendingRefused)
+    {
+        lock (Gate)
+        {
+            try
+            {
+                try { FinishDailySave(wait: true); }
+                catch (Exception error) { pendingRefused(error); }
+                Save(world);
+            }
+            finally { Dispose(); }
+        }
+    }
+
     public void Dispose()
     {
         try { FinishDailySave(wait: true); }
-        finally
+        finally // o banco que recusou o save não fica aberto; as linhas usam a conexão da raiz delas
         {
-            foreach (var entry in _entries.Values) { entry.Context.Dispose(); entry.Connection.Dispose(); } // o banco que recusou o save não fica aberto
+            foreach (var entry in _entries.Values.Where(e => e.Line.Parent is null)) { entry.Context.Dispose(); entry.Connection.Dispose(); }
         }
     }
 }

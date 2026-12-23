@@ -35,8 +35,8 @@ public static class SnapshotCostRatchet
     /// <summary>Folga da alocação: os buffers vêm do pool e a mediana de rodadas varia menos de 2%.</summary>
     public const double AllocationTolerance = 0.10;
 
-    /// <summary>Folga do relógio: a razão contra o trabalho fixo variou até ±12% em processos separados na mesma máquina;
-    /// o dobro disso só pega regressão de verdade.</summary>
+    /// <summary>Folga do relógio: a razão contra o trabalho fixo pela rodada mais rápida, variou até ±8% em processos separados na
+    /// mesma máquina; três vezes isso só pega regressão de verdade.</summary>
     public const double ClockTolerance = 0.25;
 
     private const long OneMonthTicks = 30 * 24;

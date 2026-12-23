@@ -24,6 +24,14 @@ public sealed partial class WorldState
         return relationship;
     }
 
+    /// <summary>Uma relação que veio pronta de fora (o viajante, #690); não substitui a que já existe.</summary>
+    internal void ImportRelationship(RelationshipKey key, Relationship relationship)
+    {
+        if (!_relationships.TryAdd(key, relationship)) return;
+        _relationshipOrder.Append(key, relationship);
+        IndexRelationship(key, relationship);
+    }
+
     /// <summary>#525 (custo): a relação de <paramref name="from"/> para <paramref name="to"/>, a mesma de <see cref="Relationships"/>, pela lista curta do dono: quem pergunta por vários
     /// conhecidos da mesma pessoa não espera uma busca no dicionário do mundo inteiro por conhecido.</summary>
     internal Relationship? FindRelationship(NpcId from, NpcId to)
@@ -155,6 +163,18 @@ public sealed partial class WorldState
         _npcs.Add(npc);
         _npcById[npc.Id] = npc;
         AliveNpcIndex.OnBorn(npc);
+        CanonicalHashCache.MarkNpcsStructureDirty();
+    }
+
+    /// <summary>Troca o corpo de quem estava fora do mundo pelo que voltou, com o mesmo id e na mesma posição (#690).</summary>
+    internal void ReplaceAwayNpc(Npc returned)
+    {
+        int at = _npcs.FindIndex(n => n.Id == returned.Id);
+        if (at < 0 || !_npcs[at].IsAway) throw new InvalidOperationException($"NPC {returned.Id.Value} não está fora do mundo");
+        returned.CanonicalMutationNotifier = MarkNpcCanonicalDirty;
+        _npcs[at] = returned;
+        _npcById[returned.Id] = returned;
+        AliveNpcIndex.OnBorn(returned);
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
 
