@@ -49,7 +49,7 @@ If you can describe it, you can try to live in it. Start from a prehistoric, med
 It has a cost, a cooldown, practice that improves it, a shard that weakens him, and a visible sign the town can react to. Packs combine the effects the engine already knows; a brand-new kind of effect still needs code. A complete fifth world, ready to paste, is in [hero-packs.md](docs/domain/hero-packs.md), and the file format is in [packs.md](docs/domain/packs.md).
 
 ## How it works
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/how-it-works-dark.svg"><img alt="World data enters a deterministic engine, the only part that writes the world. The Godot client sends orders and shows the result. An optional language model proposes words that the engine checks, and cannot write to the world." src="docs/media/how-it-works-light.svg" width="100%"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/engine-diagram-dark.svg"><img alt="World data enters a deterministic engine, the only part that writes the world. The Godot client sends orders and shows the result. An optional language model proposes words that the engine checks, and cannot write to the world." src="docs/media/engine-diagram-light.svg" width="100%"></picture></p>
 
 - **Same seed, same world.** Run the same scenario for the same time and you get a byte-identical world, checked by hash. The baseline is 100 people in a village for 100 years.
 - **Everything has a cause.** Prices, marriages, migrations and new towns come out of the simulation, and an event log records why. Nobody writes the plot.
