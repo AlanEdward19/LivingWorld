@@ -27,8 +27,39 @@ public static class FamilyBeds
     {
         if (world.ObjectCatalog?.FamilyBedsFor(home.BuildingTypeId) is null || home.Position is not { } origin) return null;
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } household || household.Dwelling != home.Id) return null;
-        if (PieceOf(world, npc, household, home) is not { } bed) return null;
-        var known = Lying.GetValue(HomeFurniture.Of(home, world.ObjectCatalog), static pieces => new FurnitureSpot?[pieces.Count]);
+        return PieceOf(world, npc, household, home) is { } bed ? LyingOn(world, home, world.ObjectCatalog, origin, bed) : null;
+    }
+
+    /// <summary>#894: onde quem chega se deita agora (<see cref="VacantBedOf"/>), andar e célula. Nulo: o chão.</summary>
+    internal static FurnitureSpot? VacantSpotOf(WorldState world, Npc npc, Building home)
+    {
+        if (world.ObjectCatalog is not { } catalog || catalog.FamilyBedsFor(home.BuildingTypeId) is null || home.Position is not { } origin) return null;
+        if (npc.Household is not { } id || world.FindHousehold(id) is not { } household) return null;
+        return VacantBedOf(world, npc, household, home) is { } bed ? LyingOn(world, home, catalog, origin, bed) : null;
+    }
+
+    /// <summary>#894: a cama em que quem chega se deita agora: a dele, que só divide com o próprio cônjuge. Se outro ainda dorme nela (a conta mudou com ele deitado), até a noite seguinte vale uma cama de
+    /// solteiro vazia, ou a que falta na casa (quem está na dele vai precisar de uma). A cama de casal dos outros ele não toma, mesmo vazia: os donos ainda vão deitar. Nulo: sem leito agora.</summary>
+    internal static SleepPlace.Spot? VacantBedOf(WorldState world, Npc npc, Household household, Building home)
+    {
+        if (world.ObjectCatalog is not { } catalog || BedOf(world, npc, household, home) is not { } own) return null;
+        var pieces = HomeFurniture.Of(home, catalog);
+        if (SleepPlace.Taken(world, home, catalog, pieces, own.Piece, npc, own.Use.SleepPlaces > 1 ? npc.Spouse : null) == 0) return own;
+        while (true)
+        {
+            var spots = SleepPlace.SpotsOf(catalog, pieces);
+            for (int i = 0; i < spots.Length; i++)
+                if (spots[i] is { IsBed: true, Use.SleepPlaces: 1 } other && SleepPlace.Taken(world, home, catalog, pieces, i, npc) == 0) return other;
+            if (home.FamilyBeds >= catalog.FamilyBedsFor(home.BuildingTypeId)!.Max) return null;
+            home.FamilyBeds++;
+            world.TouchBuildings();
+            pieces = HomeFurniture.Of(home, catalog);
+        }
+    }
+
+    private static FurnitureSpot? LyingOn(WorldState world, Building home, ObjectCatalog catalog, CellCoord origin, SleepPlace.Spot bed)
+    {
+        var known = Lying.GetValue(HomeFurniture.Of(home, catalog), static pieces => new FurnitureSpot?[pieces.Count]);
         if (known[bed.Piece] is { } same) return same;
         if (ObjectUsage.Resolve(world, home.Id.Value, bed.Piece, bed.Use.Id) is not { IsSuccess: true, Value: { } target }) return null;
         var spot = new FurnitureSpot(target.Floor, new CellCoord(target.Cell.X - origin.X, target.Cell.Y - origin.Y), 0);
@@ -49,69 +80,66 @@ public static class FamilyBeds
     internal static int? FloorTurnOf(WorldState world, Npc npc, Household household, Building home) =>
         household.Dwelling == home.Id && PlaceOf(world, npc, household, home) is { Bed: null, FloorTurn: >= 0 and var turn } ? turn : null;
 
-    /// <summary>A conta é do prédio inteiro, não do domicílio: os recém-casados que foram morar com os pais dormem noutra cama, e não na dos donos. Cada cama de casal leva um casal, na ordem em que as
-    /// famílias chegaram à casa; a que sobra é de um chefe sozinho. Os outros têm uma cama cada, família por família, e depois das camas o chão, um lugar para cada um.</summary>
+    /// <summary>A conta é do prédio inteiro, família por família na ordem em que chegaram à casa: quem já morava ali não troca de cama, e o hóspede fica com o que sobra. Em cada família, o casal (ou o
+    /// chefe sozinho) fica com a primeira cama de casal livre e cada um dos outros com a primeira cama livre; depois das camas, o chão, um lugar para cada um.</summary>
     private static (SleepPlace.Spot? Bed, int FloorTurn) PlaceOf(WorldState world, Npc npc, Household household, Building home)
     {
         if (world.ObjectCatalog is not { } catalog || catalog.FamilyBedsFor(home.BuildingTypeId) is not { } rule) return (null, -1);
         var families = world.HouseholdsIn(home.Id);
-        int couples = 0, sharers = 0;
-        for (int f = 0; f < families.Count; f++)
-        {
-            if (families[f].IsEmpty) continue;
-            sharers++;
-            if (families.Count > 1 && SharersOf(world, families[f]).Second is not null) couples++; // com uma família só a ordem não importa
-        }
-
+        int count = HomeFurniture.Of(home, catalog).Count; // a cama a mais não muda o número de peças: o lugar dela já estava reservado
+        Span<bool> free = count <= 256 ? stackalloc bool[count] : new bool[count];
         while (true)
         {
             var pieces = HomeFurniture.Of(home, catalog);
-            int doubles = 0;
-            for (int i = 0; i < pieces.Count && doubles < sharers; i++)
-                if (IsDouble(catalog, pieces, i)) doubles++;
-            var (own, mine) = TurnOf(world, npc, household, families, couples, doubles);
-            int before = 0, shared = 0;
-            for (int i = 0; i < pieces.Count; i++)
-            {
-                if (SleepPlace.SpotOf(catalog, pieces, i) is not { IsBed: true } spot) continue;
-                if (shared < doubles && spot.Use.SleepPlaces > 1) { if (shared++ == own) return (spot, -1); }
-                else if (own < 0 && before++ == mine) return (spot, -1);
-            }
-
-            if (home.FamilyBeds >= rule.Max) return (null, Math.Max(0, mine - before));
-            home.FamilyBeds++;
+            var spots = SleepPlace.SpotsOf(catalog, pieces);
+            for (int i = 0; i < spots.Length; i++) free[i] = spots[i] is { IsBed: true };
+            var (piece, floorTurn) = Choose(world, npc, household, families, spots, free);
+            if (piece >= 0) return (spots[piece], -1);
+            if (floorTurn < 0 || home.FamilyBeds >= rule.Max) return (null, floorTurn);
+            home.FamilyBeds = Math.Min(rule.Max, home.FamilyBeds + floorTurn + 1); // a dele e a de quem escolhe antes dele
             world.TouchBuildings();
         }
     }
 
-    private static bool IsDouble(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int i) => SleepPlace.SpotOf(catalog, pieces, i) is { IsBed: true, Use.SleepPlaces: > 1 };
-
-    /// <summary>A cama de casal do morador (a ordem dela entre as <paramref name="doubles"/> que têm dono, ou -1) ou, sem ela, quantos do prédio escolhem cama antes dele.</summary>
-    private static (int Double, int Turn) TurnOf(WorldState world, Npc npc, Household household, IReadOnlyList<Household> families, int couples, int doubles)
+    /// <summary>O índice da cama do morador ou, sem cama, quantos do prédio ficam no chão antes dele (-1 e -1: não mora ali).</summary>
+    private static (int Piece, int FloorTurn) Choose(WorldState world, Npc npc, Household household, IReadOnlyList<Household> families, SleepPlace.Spot?[] spots, Span<bool> free)
     {
-        int couple = 0, alone = couples, turn = 0;
+        int onFloor = 0;
         for (int f = 0; f < families.Count; f++)
         {
             var family = families[f];
             if (family.IsEmpty) continue;
             var (first, second) = SharersOf(world, family);
-            int order = second is not null ? couple++ : alone++;
-            bool hasDouble = order < doubles;
+            int shared = -1;
+            for (int i = 0; i < free.Length && shared < 0; i++)
+                if (free[i] && spots[i] is { Use.SleepPlaces: > 1 }) shared = i;
+            if (shared >= 0) free[shared] = false;
+            int couple = second is null ? 1 : 2;
             var members = family.Members;
-            if (family.Id != household.Id)
+            bool mine = family.Id == household.Id;
+            int before = shared >= 0 ? members.Count - couple : members.Count; // quantos da família escolhem uma cama só sua (antes dele, se é a dele)
+            if (mine)
             {
-                turn += hasDouble ? members.Count - (second is null ? 1 : 2) : members.Count;
-                continue;
+                bool shares = npc.Id == first || npc.Id == second;
+                if (shares && shared >= 0) return (shared, -1);
+                before = shares ? npc.Id == first ? 0 : 1 : shared >= 0 ? 0 : couple; // sem a cama de casal, os dois entram na conta dos outros
+                for (int i = 0; i < members.Count && !shares; i++)
+                    if (members[i].Value < npc.Id.Value && members[i] != first && members[i] != second) before++;
             }
 
-            if (npc.Id == first || npc.Id == second) return hasDouble ? (order, 0) : (-1, npc.Id == first ? turn : turn + 1);
-            if (!hasDouble) turn += second is null ? 1 : 2; // sem a cama de casal, os dois entram na conta dos outros
-            for (int i = 0; i < members.Count; i++)
-                if (members[i].Value < npc.Id.Value && members[i] != first && members[i] != second) turn++;
-            return (-1, turn);
+            for (int i = 0; i < free.Length; i++)
+            {
+                if (!free[i]) continue;
+                if (before == 0) { if (mine) return (i, -1); break; }
+                free[i] = false;
+                before--;
+            }
+
+            onFloor += before;
+            if (mine) return (-1, onFloor);
         }
 
-        return (-1, turn);
+        return (-1, -1);
     }
 
     /// <summary>Quem divide a cama de casal: o chefe da casa e o cônjuge que mora com ele; sem isso, o primeiro casal da casa; sem casal, o chefe sozinho.</summary>
