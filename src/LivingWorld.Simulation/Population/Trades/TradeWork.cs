@@ -19,11 +19,12 @@ internal static class TradeWork
         return 1.0 + rules.ActivityOutputPm / 1000.0 * Math.Min(1, npc.Skills.Get(new SkillType(trade.SkillId)) / cap);
     }
 
-    /// <summary>A pessoa passou <paramref name="hours"/> horas neste trabalho.</summary>
-    public static void Note(WorldState world, Npc npc, string activity, long hours)
+    /// <summary>A pessoa passou <paramref name="hours"/> horas neste trabalho e mais <paramref name="around"/> por causa dele (a ida à água): as duas contam
+    /// na jornada, só as primeiras ensinam.</summary>
+    public static void Note(WorldState world, Npc npc, string activity, long hours, long around = 0)
     {
         if (world.EmergentTradeRules is null || hours <= 0) return;
-        world.TradesToWrite().Practice(npc.Id.Value, EmergentTrade.ActivityKey(activity)).Hours += (int)Math.Min(hours, 10_000);
+        world.TradesToWrite().Practice(npc.Id.Value, EmergentTrade.ActivityKey(activity)).Hours += (int)Math.Min(hours + around, 10_000);
         if (TradeOf(world, activity) is not { } trade) return;
         var skills = world.SkillsFor(ScenarioRunner.DefaultSkillsRules);
         var skill = new SkillType(trade.SkillId);

@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Invention;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Core;
@@ -78,13 +79,56 @@ public class FishingOutingTests
             clock.Run(world, 10 * world.Calendar.HoursPerDay);
             int i = world.Invention!.FisherIndex(npc.Id.Value);
             long noted = world.TradeBook?.FindPractice(npc.Id.Value, "activity:Fishing")?.Hours ?? 0;
-            if (i >= 0) Assert.InRange(noted, 1, world.Invention.Fishers![i].HoursEver);
+            if (i >= 0) // as da margem que deram peixe e, uma vez por dia, a ida e a volta
+            {
+                double walk = 2.0 * LivingWorld.Simulation.Emergence.Mobility.TravelMs(world, npc, home.Location, new CellCoord(world.Invention.Fishers![i].X, world.Invention.Fishers[i].Y), 1.0, sheltered: true) / LivingWorld.Domain.Shared.WorldMillis.PerHour;
+                Assert.InRange(noted, 1, world.Invention.Fishers[i].HoursEver + (10 * Math.Round(walk)));
+            }
             return noted;
         }
 
         Assert.True(Hours(craft: true) > 0);
         Assert.Equal(0, Hours(craft: false));
     }
+
+    /// <summary>#96: andar até a água entra na jornada do mês, mas não ensina a pescar.</summary>
+    [Fact]
+    public void The_walk_counts_as_time_of_the_trade_and_teaches_nothing()
+    {
+        (int Hours, double Skill) After(long around)
+        {
+            var (world, _, _) = NewWorld();
+            world.UseTrades(null, new LivingWorld.Domain.Population.Trades.EmergentTradeRules());
+            var book = world.TradesToWrite();
+            book.Trades.Add(new LivingWorld.Domain.Population.Trades.EmergentTrade { ProfessionId = 900, SkillId = 900, Activity = "Fishing" });
+            var npc = world.Npcs.OrderBy(n => n.Id.Value).First();
+            LivingWorld.Simulation.Population.Trades.TradeWork.Note(world, npc, "Fishing", 5, around);
+            return (book.FindPractice(npc.Id.Value, "activity:Fishing")!.Hours, npc.Skills.Get(new LivingWorld.Domain.Population.Skills.SkillType(900)));
+        }
+
+        var (still, walked) = (After(0), After(3));
+        Assert.Equal((5, 8), (still.Hours, walked.Hours));
+        Assert.True(still.Skill > 0);
+        Assert.Equal(still.Skill, walked.Skill);
+    }
+
+    /// <summary>#96: entre dois da casa com o mesmo tempo livre vai à água quem já pesca; sem prática nenhuma, o de menor número, como sempre.</summary>
+    [Fact]
+    public void Between_two_as_free_the_one_who_already_fishes_goes()
+    {
+        var (world, _, _) = NewWorld();
+        world.UseTrades(null, new LivingWorld.Domain.Population.Trades.EmergentTradeRules());
+        var home = world.Households.OrderBy(h => h.Id.Value).First(h => Adults(world, h).Count >= 2);
+        var adults = Adults(world, home);
+        foreach (var a in adults) if (a.Employer is { } e) { world.FindWorkplace(e)!.Fire(a.Id); a.Fire(); }
+        Assert.Equal(adults[0].Id, Fishing.Freest(world, home, world.InventionRules!, practiced: true)!.Id);
+        world.TradesToWrite().Practice(adults[1].Id.Value, "activity:Fishing").Months = 3;
+        Assert.Equal(adults[1].Id, Fishing.Freest(world, home, world.InventionRules!, practiced: true)!.Id);
+        Assert.Equal(adults[0].Id, Fishing.Freest(world, home, world.InventionRules!)!.Id);
+    }
+
+    private static List<Npc> Adults(WorldState world, Household home) => home.Members.OrderBy(m => m.Value).Select(m => world.FindNpc(m)!)
+        .Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= world.InventionRules!.MinInventorAgeYears).ToList();
 
     [Fact]
     public void Fish_spoils_day_by_day_at_its_own_rate_while_the_grain_stays()
