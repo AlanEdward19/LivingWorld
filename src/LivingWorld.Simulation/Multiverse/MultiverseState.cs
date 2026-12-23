@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Multiverse.Incursions;
 
 namespace LivingWorld.Simulation.Multiverse;
 
@@ -14,9 +15,12 @@ public sealed class MultiverseState
     private readonly List<AbsentPerson> _absent;
     private readonly List<CrossingRequest> _requests;
     private readonly List<Recollection> _recollections;
+    private List<WorldIncursion>? _incursions;
+    private List<IncursionDeed>? _deeds;
 
     public MultiverseState(MultiverseRules rules, UniverseLineage? lineage = null, IReadOnlyList<TravelerLink>? travelers = null,
         IReadOnlyList<AbsentPerson>? absent = null, IReadOnlyList<CrossingRequest>? requests = null, long nextCrossing = 0,
+        IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null,
         IReadOnlyList<Recollection>? recollections = null)
     {
         Rules = rules;
@@ -26,6 +30,8 @@ public sealed class MultiverseState
         _requests = [.. requests ?? []];
         _recollections = [.. recollections ?? []];
         NextCrossing = nextCrossing;
+        _incursions = incursions is { Count: > 0 } ? [.. incursions] : null;
+        _deeds = deeds is { Count: > 0 } ? [.. deeds] : null;
     }
 
     public MultiverseRules Rules { get; }
@@ -48,6 +54,14 @@ public sealed class MultiverseState
 
     /// <summary>Número da próxima travessia que sai daqui (parte do id dela).</summary>
     public long NextCrossing { get; private set; }
+
+    /// <summary>As colisões que este mundo sente ou sentiu (#691), como se veem daqui. Nulo sem nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WorldIncursion>? Incursions => _incursions;
+
+    /// <summary>O que se fez aqui com a fronteira e o hospedeiro ainda não levou ao registro (na próxima virada de dia).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<IncursionDeed>? Deeds => _deeds;
 
     /// <summary>De onde é o corpo <paramref name="body"/>, se veio de fora.</summary>
     public TravelerLink? LinkOf(NpcId body) => _travelers.Find(t => t.Body == body);
@@ -78,6 +92,19 @@ public sealed class MultiverseState
         if (at >= 0) _requests[at] = _requests[at] with { Costs = costs };
     }
     internal void Answered(CrossingRequest request) => _requests.Remove(request);
+    internal void Deed(IncursionDeed deed) => (_deeds ??= []).Add(deed);
+    internal IReadOnlyList<IncursionDeed> TakeDeeds()
+    {
+        var taken = _deeds ?? [];
+        _deeds = null;
+        return taken;
+    }
+    internal void Reflect(WorldIncursion incursion)
+    {
+        int at = (_incursions ??= []).FindIndex(i => i.Id == incursion.Id);
+        if (at >= 0) _incursions[at] = incursion;
+        else _incursions.Add(incursion);
+    }
 }
 
 /// <summary>Um viajante: o corpo daqui (<paramref name="Body"/>, identidade nova), de onde ele é (seed, linhagem e pessoa) e, se a mesma
@@ -91,17 +118,20 @@ public sealed record TravelerLink(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null);
 
 /// <summary>Quem é daqui e saiu para <paramref name="ToSeed"/>. Enquanto a chegada não é confirmada, <paramref name="InTransit"/> guarda
-/// a pessoa e o que ela leva: é a parcela "em trânsito" da conservação, e é dela que se desfaz uma travessia interrompida.</summary>
+/// a pessoa e o que ela leva: é a parcela "em trânsito" da conservação, e é dela que se desfaz uma travessia interrompida.
+/// <paramref name="InAddedRoom"/>: saiu de dentro de um cômodo acrescentado à casa (#984); a célula sozinha não diz se ele já estava lá.</summary>
 public sealed record AbsentPerson(
     NpcId Home, string CrossingId, ulong ToSeed, long LeftAtMs, long Coin,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? InTransit = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? InTransit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool InAddedRoom = false);
 
 /// <summary>A lembrança <paramref name="Memory"/> daqui é a <paramref name="FromId"/> do universo <paramref name="FromSeed"/>, onde foi vivida.</summary>
 public sealed record Recollection(long Memory, ulong FromSeed, long FromId);
 
 /// <summary>Travessia pedida dentro do mundo (efeito de poder). <paramref name="ToMs"/> = volta no tempo; nulo = a outro universo, que
 /// o hospedeiro escolhe (a casa de quem está fora; senão o mais próximo). <paramref name="Costs"/>: o que o poder já cobrou, para
-/// devolver se o hospedeiro recusar.</summary>
+/// devolver se o hospedeiro recusar. <paramref name="ToSeed"/> = a fenda de uma incursão o levou para esse universo, sem meio nem rolagem.</summary>
 public sealed record CrossingRequest(
     NpcId Npc, long AtMs, string Source, long? ToMs = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Costs = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Costs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? ToSeed = null);

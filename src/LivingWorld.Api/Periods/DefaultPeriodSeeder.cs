@@ -162,6 +162,10 @@ public static class DefaultPeriodSeeder
             bool indoors = stored["Rhythm"] is JsonObject storedRhythm && !storedRhythm.ContainsKey("Outdoors");
             if (indoors)
                 ((JsonObject)stored["Rhythm"]!)["Outdoors"] = RhythmOf()["Outdoors"]!.DeepClone();
+            // #606: o ritmo gravado em que a cama não olha a luz ganha a do dado (versão nova)
+            bool blindToLight = stored["Rhythm"] is JsonObject litRhythm && !litRhythm.ContainsKey("Light");
+            if (blindToLight)
+                ((JsonObject)stored["Rhythm"]!)["Light"] = RhythmOf()["Light"]!.DeepClone();
             // #225: o preset gravado sem o nome dos locais de trabalho ganha "Lavoura" e "Ferraria" (versão nova)
             bool unnamedPlaces = stored["Descriptors"] is JsonObject known && !known.ContainsKey("LocationType");
             if (unnamedPlaces)
@@ -197,12 +201,12 @@ public static class DefaultPeriodSeeder
             if (allKnowing) stored["Players"] = PlayersOf();
             bool fireless = !stored.ContainsKey("Fire"); // #210: o preset gravado antes não pegava fogo (versão nova)
             if (fireless) stored["Fire"] = FireOf();
-            // #688 e #311: o preset gravado sem o universo (ou com o primeiro que ele teve, vazio) ou sem o planeta com clima ganha o de hoje (versão nova), só se for o do código sem uma
+            // #688 e #311: o preset gravado sem o universo (ou com um que ele já teve) ou sem o planeta com clima ganha o de hoje (versão nova), só se for o do código sem uma
             // vírgula mudada: o que alguém editou fica como está. Mundo já criado tem a cópia dele e também não muda.
             var completed = WithUniverse(stored);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
             if (skyless) stored = completed;
-            if (!allKnowing && !fireless && !skyless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !oneBed && !incomplete) continue;
+            if (!allKnowing && !fireless && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !oneBed && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
@@ -237,15 +241,18 @@ public static class DefaultPeriodSeeder
     private const string PresenceKey = "Presence";
     private const string PoolLifeKey = "PoolLife";
 
+    private const string ExtraordinaryKey = "Extraordinary";
+
     private const int OldRegionCells = 5;
 
-    /// <summary>A cópia com o universo, o planeta e os blocos que vieram depois nos lugares em que faltam ou estão vazios; o que já está escrito não muda.</summary>
+    /// <summary>A cópia com o universo, o planeta e os blocos que vieram depois nos lugares em que faltam ou são os de antes; o que alguém escreveu não muda.</summary>
     private static JsonObject WithUniverse(JsonObject stored)
     {
         var full = stored.DeepClone().AsObject();
-        if (full[CosmosKey] is null or JsonObject { Count: 0 }) full[CosmosKey] = CosmosOf();
+        if (full[CosmosKey] is null || FormerSky(full[CosmosKey])) full[CosmosKey] = CosmosOf();
         if (!full.ContainsKey(PresenceKey)) full[PresenceKey] = PresenceOf(); // #202
         if (!full.ContainsKey(PoolLifeKey)) full[PoolLifeKey] = PoolLifeOf(); // #212
+        if (!full.ContainsKey(ExtraordinaryKey)) full[ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey); // #697
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
         if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"] is JsonObject air && !air.ContainsKey("Storms")) air["Storms"] = StormsOf(); // #317
         return full;
@@ -337,7 +344,7 @@ public static class DefaultPeriodSeeder
     /// <summary>#282 (ADR-0065): o ritmo pessoal dos mundos do menu, o mesmo da vila de código, sem o turno do diarista (os períodos do menu
     /// nunca tiveram trabalho para o adulto sem ofício).</summary>
     private static JsonObject RhythmOf() =>
-        System.Text.Json.JsonSerializer.SerializeToNode(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultLivingRhythm with { DayLabour = null, Outdoors = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultOutdoors }, RhythmJson)!.AsObject();
+        System.Text.Json.JsonSerializer.SerializeToNode(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultLivingRhythm with { DayLabour = null, Outdoors = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultOutdoors, Light = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultLight }, RhythmJson)!.AsObject();
 
     private static readonly System.Text.Json.JsonSerializerOptions RhythmJson = new()
     {
@@ -418,10 +425,21 @@ public static class DefaultPeriodSeeder
 
     /// <summary>#688: o universo padrão, com a taxa real de cada evento do céu; o sistema de casa (cinturão de asteroides, gigante com anéis,
     /// cinturão de gelo) e um buraco negro com disco a 39 anos-luz são dado (<c>scenarios/cosmos/menu.json</c>, embutido).</summary>
-    private static JsonNode CosmosOf()
+    private static JsonNode CosmosOf() => Embedded("cosmos.menu.json", CosmosKey);
+
+    private static JsonNode Embedded(string file, string block)
     {
-        using var stream = typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceStream("cosmos.menu.json")!;
-        return JsonNode.Parse(stream)![CosmosKey]!.DeepClone();
+        using var stream = typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceStream(file)!;
+        return JsonNode.Parse(stream)![block]!.DeepClone();
+    }
+
+    /// <summary>Os universos que o preset já teve: o primeiro (vazio, tudo da semente) e o de antes de alguém poder vir de fora (#697).</summary>
+    private static bool FormerSky(JsonNode? sky)
+    {
+        if (sky is JsonObject { Count: 0 }) return true;
+        var before = CosmosOf().AsObject();
+        before.Remove("Events");
+        return JsonNode.DeepEquals(before, sky);
     }
 
     private static string BuildPayload(Preset preset) => BuildPayloadNode(preset).ToJsonString();
@@ -439,6 +457,7 @@ public static class DefaultPeriodSeeder
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
             ["Fire"] = FireOf(),
+            [ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey), // #697: de onde um poder pode vir; "Enabled": false desliga
             [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
             [PoolLifeKey] = PoolLifeOf(), // #212: quem sai do agregado traz a casa e o que a cidade viveu
             [CosmosKey] = CosmosOf(),

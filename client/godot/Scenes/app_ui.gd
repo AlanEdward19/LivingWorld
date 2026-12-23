@@ -17,6 +17,7 @@ const Inspector := preload("res://Scenes/inspector.gd")
 const BrainPanel := preload("res://Scenes/brain_panel.gd")
 const ConversationWindow := preload("res://Scenes/conversation_window.gd")
 const MindWindow := preload("res://Scenes/mind_window.gd") ## #207
+const GhostView := preload("res://Scenes/ghost_view.gd") ## #783
 const NarrativeWindow := preload("res://Scenes/narrative_window.gd")
 const AdminWindow := preload("res://Scenes/admin_window.gd")
 const EconomyWindow := preload("res://Scenes/economy_window.gd")
@@ -35,6 +36,7 @@ const SkyLife := preload("res://Scenes/sky_life.gd")
 const Ambience := preload("res://Scenes/ambience.gd")
 const FireSound := preload("res://Scenes/fire_sound.gd")
 const DayCycle := preload("res://Scenes/day_cycle.gd")
+const IncursionSky := preload("res://Scenes/incursion_sky.gd")
 const EventTimeline := preload("res://Scenes/event_timeline.gd")
 const PauseMenu := preload("res://Scenes/pause_menu.gd")
 const MultiverseGate := preload("res://Scenes/multiverse/multiverse_gate.gd")
@@ -399,6 +401,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.stage.slot_sources.append(app.player_frame)
 	ui.add_child(app.player_frame)
 	app.player_hud.frame = app.player_frame
+	app.player_frame.focus.wanted = func() -> bool: return app.settings == null or app.settings.fight_focus # #929
 	app.player_frame.chosen.connect(func(entry: Dictionary): app.player_hud.interact(entry))
 	app.player_frame.speed_chosen.connect(func(speed: int): app.player_hud.set_speed(speed)) # #260: pausa/1×/2×/3× no HUD
 	app.player_frame.go_now_requested.connect(func(): app.player_hud.go_now()) # #267: o turno sem armadilha
@@ -830,11 +833,39 @@ static func build_scene(app) -> void:
 	app.sky_life.lightning.connect(app.day_cycle.set_flash)
 	app.sky_life.struck.connect(app.ambience.thunder)
 	app.day_cycle.bind(app._sun, app._environment, app.world_view.window_material, app.world_view.lamp_material)
+	app.incursion_sky = IncursionSky.new() # #912: outro universo no céu, quando houver
+	app.incursion_sky.setup(app)
+	app.add_child(app.incursion_sky)
 	app.world_view.weather_changed.connect(app._on_weather) # AD-180: sol do motor e indicador do tempo
 	FrameCost.add("app.build_scene", started)
 
 
 ## #232: retorno a cada ação (sons, poeira, números, tremor), só do que o motor confirmou.
+## #783: o fantasma que o corpo vê (figura translúcida) ou só ouve (aviso e passos sem ninguém), só pelo que o motor manda a quem o percebe.
+static func _wire_ghost(app, own: Callable) -> void:
+	var ghost := GhostView.new()
+	ghost.name = "Ghost"
+	ghost.labels = app.labels
+	ghost.context = func() -> Dictionary: return app.world_view.npcs.figure_context()
+	ghost.viewer = func() -> Vector3:
+		var body = own.call()
+		return body.position if body != null and is_instance_valid(body) else app.rig.target
+	ghost.level = func() -> int: return app.stage.interior_view.current_floor if app.stage.active else ghost.floor_level
+	ghost.skipping = func() -> bool: return app.player_hud.skipping_time()
+	ghost.noticed.connect(func(text: String, heard: bool):
+		app.toasts.push(text, false, 2.0, MindWindow.THOUGHT)
+		if heard:
+			for i in 3: # passos que se aproximam, sem ninguém
+				app.get_tree().create_timer(0.55 * i).timeout.connect(func():
+					if not ghost.quiet():
+						app.feedback.play("step_wood", ghost.viewer.call(), -9.0 + 3.0 * i)))
+	app.api.ghost_seen.connect(ghost.receive)
+	app.player_hud.released.connect(ghost.clear)
+	app.player_hud.switched.connect(func(_old: int, next: int): ghost.keep_for(next))
+	app.add_child(ghost)
+	app.ghost = ghost
+
+
 static func _wire_feedback(app) -> void:
 	var fb = Feedback.new()
 	fb.name = "Feedback"
@@ -857,6 +888,7 @@ static func _wire_feedback(app) -> void:
 		app.rig.add_shake(amount)
 	app.add_child(fb)
 	app.feedback = fb
+	_wire_ghost(app, own)
 	app.player_hud.acted.connect(fb.on_acted)
 	app.player_hud.struck_result.connect(fb.on_struck_result)
 	app.player_hud.defended.connect(fb.on_defended)

@@ -67,6 +67,24 @@ func world_trees() -> Dictionary:
 	return await _fetch("/world/trees", "world-trees")
 
 
+## #912: as incursões (a aberta e as que acabaram) e os universos conhecidos. A lista não tem forma congelada só dela: quem lê confere campo a campo.
+func incursions() -> Dictionary:
+	return await _fetch("/multiverse/incursions")
+
+
+func universes() -> Dictionary:
+	return await _fetch("/multiverse/universes")
+
+
+## #912: a simulação sob demanda em curso (`stage`, `progress`, `done`); 404 = nenhuma. Cancelar só adia: amanhã o motor retoma.
+func multiverse_job() -> Dictionary:
+	return await transport.request("GET", "/multiverse/jobs/current")
+
+
+func cancel_multiverse_job(job_id: String, player_id: String) -> Dictionary:
+	return await transport.request("DELETE", "/multiverse/jobs/%s?playerId=%s" % [job_id.uri_encode(), player_id.uri_encode()])
+
+
 func action_catalog() -> Dictionary:
 	return await _fetch("/visual/catalog/actions", "action-catalog")
 
@@ -144,6 +162,7 @@ var _player_pending: Dictionary = {} ## seq -> _Pending
 const CHANNEL_TIMEOUT_S := 5.0
 
 
+signal ghost_seen(seen: Dictionary) ## #783: o corpo viu, ouviu ou deixou de perceber um fantasma (`{how, text, npcId, x, y, floor, observable, appearance}`), empurrado pelo canal
 signal mind_said(line: Dictionary) ## #207: a pessoa possuída respondeu ou pensou (`{kind, npcId, text, about, ...}`), empurrado pelo canal
 
 
@@ -176,6 +195,7 @@ func close_player_channel() -> void:
 
 func _drop_player_channel() -> void:
 	player_channel = null
+	ghost_seen.emit({"how": "gone"}) # #783: sem canal ninguém diz que ele se foi; ao voltar, o motor manda de novo o que ainda está lá
 	for seq in _player_pending.keys():
 		_player_pending[seq].done.emit({"status": 0, "body": null})
 	_player_pending.clear()
@@ -184,6 +204,9 @@ func _drop_player_channel() -> void:
 func _on_player_reply(data) -> void:
 	if data is Dictionary and data.get("push") == "mind": # #207: sem `seq`: ninguém pediu
 		mind_said.emit(data)
+		return
+	if data is Dictionary and data.get("push") == "ghost": # #783
+		ghost_seen.emit(data)
 		return
 	if not (data is Dictionary) or not _player_pending.has(int(data.get("seq", -1))):
 		return

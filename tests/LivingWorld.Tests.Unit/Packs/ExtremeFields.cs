@@ -114,6 +114,7 @@ internal static class ExtremeFields
         root["Ontogeny"]!["Requirements"] = new JsonObject(Enum.GetNames<ActionType>().Select(a => KeyValuePair.Create(a, (JsonNode?)new JsonObject { ["Axis"] = "GrossMotor", ["Threshold"] = 0.3 })));
         root["CityLayout"] = JsonSerializer.SerializeToNode(new CityLayoutRules { SidewalkCells = 1, Sizes = new() { HouseholdsPerHouse = 1 } });
         root["Reproduction"] = JsonSerializer.SerializeToNode(ReproductionRules.Default);
+        root["Invention"] = new JsonObject { ["Cargo"] = JsonSerializer.SerializeToNode(new LivingWorld.Domain.Invention.CargoRules()) };
         root["Players"] = JsonSerializer.SerializeToNode(new PlayerRules(), ScenarioPackBlocks.PlayersStrict);
         root["Fire"] = JsonNode.Parse("""{"Causes":[{"Id":"cozinha","Kind":"hearth","Rate":0.01,"HeatPm":80}],"Fuels":{"WoodsPm":300},"PipedLitresPerMinute":15,"Brigade":{"ArrivesMinutes":10,"LitresPerMinute":1000}}""");
         root["Cosmos"] = JsonNode.Parse(PackFixtures.Read("cosmos", "solar.json"))!["Cosmos"]!.DeepClone();

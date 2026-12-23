@@ -81,6 +81,12 @@ public sealed partial class BehaviorDecisionSystem
             _leisure = (world, npc.Id.Value, now, npc.CurrentLocation, giveUpHome.Location); // a saída guarda o destino no intento (PinCompanyTarget)
             return giveUpHome.Location;
         }
+        // #691: a fenda entre dois universos: o medroso sai da região (e não volta na folga), o curioso vai olhar
+        if (world.Multiverse?.Incursions is not null && LivingWorld.Simulation.Multiverse.Incursions.IncursionReaction.Decides(world, npc, out var rift))
+        {
+            _leisure = (world, npc.Id.Value, now, npc.CurrentLocation, rift);
+            return rift;
+        }
         if (_onDuty) return null;
         // #594: a rua perto de casa (no passo fino, com Rhythm.Outdoors no dado): a criança brinca, o idoso dá a volta; a escolha guarda o destino para a ida
         if (OutdoorsRulesFor(world, npc) is { } outdoors && TryOutdoorsDestination(world, npc, outdoors, marketIndex, out var spot))

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Extraordinary;
@@ -45,6 +46,8 @@ public class HeroPacksTests
         Assert.True(pack.IsSuccess, pack.Error);
         return pack.Value!;
     }
+
+    private static HashSet<string> PowersOf(WorldPack pack) => pack.Blocks["Extraordinary"]!["Descriptors"]!.AsArray().Select(d => d!["Id"]!.GetValue<string>()).ToHashSet();
 
     /// <summary>A cena de um pacote: a vila do menu depois de <paramref name="hours"/> horas, quem recebeu o objeto e um estranho ao lado, em chão aberto.</summary>
     private sealed class Scene
@@ -113,7 +116,8 @@ public class HeroPacksTests
         foreach (string scenario in (string[])[PackFixtures.Village, PackFixtures.Sandbox, .. DefaultPeriodSeeder.PresetIds.Select(DefaultPeriodSeeder.PayloadFor)])
         {
             var (world, _) = PackFixtures.World(scenario, pack);
-            Assert.Equal(pack.Blocks["Extraordinary"]!["Descriptors"]!.AsArray().Count, world.Extraordinary.Descriptors.Count);
+            int own = JsonNode.Parse(scenario)!["Extraordinary"]?["Descriptors"]?.AsArray().Count ?? 0; // #697: o cenário já pode ter os dele
+            Assert.Equal(own + PowersOf(pack).Count, world.Extraordinary.Descriptors.Count);
         }
     }
 
@@ -283,7 +287,8 @@ public class HeroPacksTests
         var scene = new Scene(id, hours: 2);
         var oldest = scene.World.Households.Where(h => !h.IsEmpty).OrderBy(h => h.Id.Value).First();
         Assert.Equal(oldest.Id, scene.Hero.Household);
-        Assert.Equal(scene.World.Extraordinary.Origins!.Artifacts[0].Powers.Order(StringComparer.Ordinal), scene.State.PowerIds);
+        var worn = Assert.Single(scene.World.PowerOrigins!.Artifacts);
+        Assert.Equal(scene.World.Extraordinary.Origins!.Artifacts.Single(a => a.Id == worn.ArtifactId).Powers.Order(StringComparer.Ordinal), scene.State.PowerIds);
         Assert.True(scene.State.IsManifested);
         Assert.Null(scene.State.Runtime?.WeakenedBy);
     }
@@ -297,7 +302,8 @@ public class HeroPacksTests
         var world = scene.World;
         // conduzido, como no jogo: sozinho ele pode resolver viajar no meio do voo e parar em cima de um prédio, de onde não se desce
         Assert.True(new PlayerService(scene.Sink).Incarnate(world, scene.Hero.Id, "alan", PossessionMode.Full).IsSuccess);
-        foreach (var power in world.Extraordinary.Descriptors)
+        var own = PowersOf(Read(id));
+        foreach (var power in world.Extraordinary.Descriptors.Where(d => own.Contains(d.Id)))
         {
             string? form = PowerForms.All(world, scene.State).Select(f => f.Form).FirstOrDefault(f => f.Powers.Contains(power.Id))?.Id;
             if (form is null && !scene.State.PowerIds.Contains(power.Id)) // de outra origem (linhagem, exposição): aqui emprestado a quem se testa
