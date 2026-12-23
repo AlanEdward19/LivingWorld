@@ -14,23 +14,28 @@ public static partial class AdminEndpoints
 {
     private static void MapReads(RouteGroupBuilder admin, WorldHost host, ChronicleGenerationSystem chronicles)
     {
-        admin.MapGet("/entities", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, string? q, string? kind, int? take) =>
-            Read(http, config, audit, library, host, "entities", kind ?? "*", $"q={q?.Trim()}",
-                (world, _) => AdminEntityIndex.Find(world, kind, q, take), page => page.Total));
+        admin.MapGet("/entities", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, string? q, string? kind, int? take, string? after) =>
+            Read(http, config, audit, library, host, "entities", kind ?? "*", $"q={q?.Trim()}{After(after)}",
+                (world, _) => AdminEntityIndex.Find(world, KindOf(kind), q, take, after), page => page.Items.Count));
 
-        admin.MapGet("/events", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, double? minSignificance, long? fromMs, int? take) =>
-            Read(http, config, audit, library, host, "events", "*", FormattableString.Invariant($"minSignificance={minSignificance ?? 0};fromTick={From(fromMs)}"),
-                (world, access) => AdminHistory.Notable(world, access, minSignificance ?? 0, From(fromMs), take), facts => facts.Count));
+        admin.MapGet("/events", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, double? minSignificance, long? fromMs, int? take, string? after) =>
+            Read(http, config, audit, library, host, "events", "*", FormattableString.Invariant($"minSignificance={minSignificance ?? 0};fromTick={From(fromMs)}{After(after)}"),
+                (world, access) => AdminHistory.Notable(world, access, minSignificance ?? 0, From(fromMs), take, after), page => page.Items.Count));
 
         admin.MapGet("/events/{factId:long}", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, long factId) =>
             Read(http, config, audit, library, host, "event", FormattableString.Invariant($"{factId}"), "",
                 (world, access) => AdminHistory.Event(world, access, new FactId(factId), chronicles), detail => detail.Documents.Count,
                 StatusCodes.Status404NotFound));
 
-        admin.MapGet("/history/truth", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, long? fromMs) =>
-            Read(http, config, audit, library, host, "history.truth", "*", FormattableString.Invariant($"fromTick={From(fromMs)}"),
-                (world, access) => AdminHistory.Truth(world, access, From(fromMs)), facts => facts.Count));
+        admin.MapGet("/history/truth", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, long? fromMs, int? take, string? after) =>
+            Read(http, config, audit, library, host, "history.truth", "*", FormattableString.Invariant($"fromTick={From(fromMs)}{After(after)}"),
+                (world, access) => AdminHistory.Truth(world, access, From(fromMs), take, after), page => page.Items.Count));
     }
+
+    /// <summary>A issue chama de <c>technology</c> o que o índice chama de técnica: os dois nomes valem.</summary>
+    private static string? KindOf(string? kind) => string.Equals(kind?.Trim(), "technology", StringComparison.OrdinalIgnoreCase) ? "technique" : kind;
+
+    private static string After(string? after) => string.IsNullOrEmpty(after) ? "" : $";after={after}";
 
     private static long From(long? fromMs) => WireMillis.HoursFrom(fromMs ?? 0);
 

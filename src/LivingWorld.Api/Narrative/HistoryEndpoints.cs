@@ -13,13 +13,14 @@ public static class HistoryEndpoints
 {
     public const string ScopeHeader = "X-Engine-Scope";
 
-    public static void MapHistoryEndpoints(this WebApplication app, WorldHost host)
+    public static void MapHistoryEndpoints(this WebApplication app, WorldHost host, object gate)
     {
         app.MapGet("/history/truth", (HttpContext http, IConfiguration config, string? scope, long? fromMs) =>
         {
             string? presented = http.Request.Headers[ScopeHeader].FirstOrDefault();
             var grant = EngineScope.TryGrant(presented, config["HISTORY_ENGINE_SCOPE_TOKEN"]);
-            var facts = HistoryTruthGateway.Skeleton(host.Current, grant, LivingWorld.Api.Realtime.WireMillis.HoursFrom(fromMs ?? 0));
+            Result<IReadOnlyList<TruthFactView>> facts;
+            lock (gate) facts = HistoryTruthGateway.Skeleton(host.Current, grant, LivingWorld.Api.Realtime.WireMillis.HoursFrom(fromMs ?? 0));
             return facts.IsSuccess ? Results.Ok(facts.Value) : Results.StatusCode(StatusCodes.Status403Forbidden);
         });
 

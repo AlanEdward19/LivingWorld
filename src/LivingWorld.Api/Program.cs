@@ -302,8 +302,8 @@ var orchestrator = new ConversationOrchestrator(
     budgetPerInteraction: llm.Budget, fallbackProvider: llm.Fallback);
 app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name, llm.Claude);
 app.MapLlmStatusEndpoints(llm);
-app.MapNarrativeEndpoints(worldHost, chronicles);
-app.MapHistoryEndpoints(worldHost);
+app.MapNarrativeEndpoints(worldHost, chronicles, savedWorlds.Gate);
+app.MapHistoryEndpoints(worldHost, savedWorlds.Gate);
 app.MapPeriodsEndpoints(packLibrary);
 app.MapWorldStartEndpoints(packLibrary);
 app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary);

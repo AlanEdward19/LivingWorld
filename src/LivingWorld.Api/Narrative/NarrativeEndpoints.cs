@@ -26,7 +26,7 @@ public sealed record ReportResponse(long ReportId, long OriginFactId, string Med
 /// nunca por <see cref="HistoryTruthQuery"/> — jogo só lê crença (rules/llm-boundary.md).</summary>
 public static class NarrativeEndpoints
 {
-    public static void MapNarrativeEndpoints(this WebApplication app, WorldHost host, ChronicleGenerationSystem chronicles)
+    public static void MapNarrativeEndpoints(this WebApplication app, WorldHost host, ChronicleGenerationSystem chronicles, object gate)
     {
         app.MapGet("/narratives/chronicles", (Guid? location, long? periodStart, long? periodEnd, int? topK) =>
         {
@@ -34,7 +34,8 @@ public static class NarrativeEndpoints
                 return Results.BadRequest("periodStart e periodEnd são obrigatórios");
 
             CityId? cityId = location is { } value ? new CityId(value) : null;
-            var document = chronicles.GenerateChronicle(host.Current, cityId, periodStart.Value, periodEnd.Value, topK ?? 5);
+            NarrativeDocument document;
+            lock (gate) document = chronicles.GenerateChronicle(host.Current, cityId, periodStart.Value, periodEnd.Value, topK ?? 5); // o tick publica na mesma lista
             return Results.Ok(ToChronicleResponse(document));
         });
 

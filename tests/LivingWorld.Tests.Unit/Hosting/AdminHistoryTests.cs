@@ -105,7 +105,7 @@ public class AdminHistoryTests
         long from = 1_000_000; // só os fatos deste teste
         var facts = new[] { NewFact(world, 0.6, from + 9), NewFact(world, 0.9, from + 8), NewFact(world, 0.9, from + 7), NewFact(world, 0.9, from + 7), NewFact(world, 0.2, from) };
 
-        IEnumerable<long> Ids(double min, long tick, int? take) => AdminHistory.Notable(world, Admin, min, tick, take).Value!.Select(f => f.Id);
+        IEnumerable<long> Ids(double min, long tick, int? take) => AdminHistory.Notable(world, Admin, min, tick, take).Value!.Items.Select(f => f.Id);
 
         Assert.Equal(new[] { 2, 3, 1, 0 }.Select(i => facts[i].Id.Value), Ids(0.5, from, null));
         Assert.Equal(new[] { 1, 0 }.Select(i => facts[i].Id.Value), Ids(0.5, from + 8, null));
@@ -121,7 +121,51 @@ public class AdminHistoryTests
         var world = World();
         var fact = NewFact(world);
         Assert.False(AdminHistory.Event(world, Admin, new FactId(999_999)).IsSuccess);
-        Assert.Equal(world.Facts.Count, AdminHistory.Truth(world, Admin, 0).Value!.Count);
-        Assert.Contains(AdminHistory.Truth(world, Admin, 5).Value!, f => f.Id == fact.Id.Value);
+        Assert.Equal(world.Facts.Count, AdminHistory.Truth(world, Admin, 0).Value!.Total);
+        Assert.Contains(AdminHistory.Truth(world, Admin, 5).Value!.Items, f => f.Id == fact.Id.Value);
+    }
+
+    /// <summary>Página a página, com o mundo andando no meio, vem tudo, uma vez só e na ordem.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Following_the_cursor_brings_every_fact_once_even_while_the_world_goes_on(bool truth)
+    {
+        var world = World();
+        long from = 1_000_000;
+        var facts = Enumerable.Range(0, 7).Select(i => NewFact(world, i % 2 == 0 ? 0.9 : 0.6, from + 10 - i)).ToList();
+        AdminFactPage Read(string? after) => (truth ? AdminHistory.Truth(world, Admin, from, 3, after) : AdminHistory.Notable(world, Admin, 0, from, 3, after)).Value!;
+
+        var first = Read(null);
+        Assert.Equal((7, 3), (first.Total, first.Items.Count));
+        var late = NewFact(world, 0.1, from + 50); // o último nas duas ordens
+        var second = Read(first.Next);
+        var third = Read(second.Next);
+
+        var expected = truth ? facts.OrderBy(f => f.Id.Value) : facts.OrderByDescending(f => f.Significance).ThenBy(f => f.Tick);
+        Assert.Equal(expected.Append(late).Select(f => f.Id.Value), first.Items.Concat(second.Items).Concat(third.Items).Select(f => f.Id));
+        Assert.Equal(8, third.Total);
+        Assert.Null(third.Next);
+        foreach (string foreign in new[] { "999999", "x" })
+            Assert.False((truth ? AdminHistory.Truth(world, Admin, 0, 3, foreign) : AdminHistory.Notable(world, Admin, 0, 0, 3, foreign)).IsSuccess);
+        Assert.False(AdminHistory.Truth(world, Admin, 0, AdminHistory.MaxTruthTake + 1).IsSuccess);
+    }
+
+    [Fact]
+    public void The_chronicle_of_another_world_never_shows_in_the_event_of_this_one()
+    {
+        WorldState before = World(), now = World();
+        Fact old = NewFact(before), mine = NewFact(now);
+        Assert.Equal(old.Id, mine.Id); // o mesmo número em dois mundos
+        var chronicles = new ChronicleGenerationSystem();
+        chronicles.GenerateChronicle(before, null, 0, 100);
+        IEnumerable<string> Types(WorldState world) => AdminHistory.Event(world, Admin, mine.Id, chronicles).Value!.Documents.Select(d => d.Type);
+
+        Assert.Equal(["chronicle"], Types(before));
+        Assert.Empty(Types(now)); // trocou de mundo e nada foi publicado ainda
+        chronicles.GenerateChronicle(now, null, 0, 50);
+        Assert.Equal(["chronicle"], Types(now));
+        Assert.Single(chronicles.Chronicles);
+        Assert.Empty(Types(before));
     }
 }

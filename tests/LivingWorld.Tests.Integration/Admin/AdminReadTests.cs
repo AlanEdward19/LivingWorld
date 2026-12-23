@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Admin;
 using LivingWorld.Api.Narrative;
+using LivingWorld.Api.World;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
@@ -71,10 +72,10 @@ public class AdminReadTests
         var detail = await Get($"/admin/events/{fact.Id.Value}");
         var truth = await Get("/admin/history/truth?fromMs=0");
 
-        Assert.Equal(fact.Id.Value, events[0]!["id"]!.GetValue<long>());
+        Assert.Equal(fact.Id.Value, events["items"]![0]!["id"]!.GetValue<long>());
         Assert.True(detail["divergent"]!.GetValue<bool>());
         Assert.Equal(2, detail["documents"]!.AsArray().Count);
-        Assert.Contains(truth.AsArray(), f => f!["id"]!.GetValue<long>() == fact.Id.Value);
+        Assert.Contains(truth["items"]!.AsArray(), f => f!["id"]!.GetValue<long>() == fact.Id.Value);
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
 
         var audit = await client.GetFromJsonAsync<List<AdminAuditRecord>>("/admin/audit");
@@ -84,7 +85,12 @@ public class AdminReadTests
         var page = ApiContractTests.ShapeOf(entities)!;
         ApiContractTests.Optional(page["items"]![0]!, "label", "string"); // só pessoa e cidade têm nome
         ApiContractTests.Optional(page["items"]![0]!, "bornAtMs", "number");
+        ApiContractTests.Optional(page, "next", "string"); // ausente na última página
         ApiContractTests.AssertMatchesContract("shape.admin-entities.json", page);
+        var facts = ApiContractTests.ShapeOf(events)!;
+        ApiContractTests.Optional(facts, "next", "string");
+        ApiContractTests.Optional(facts["items"]![0]!, "location", "string");
+        ApiContractTests.AssertMatchesContract("shape.admin-events.json", facts);
         var one = ApiContractTests.ShapeOf(detail)!;
         ApiContractTests.Optional(one["fact"]!, "location", "string");
         foreach (var (key, type) in new[] { ("community", "string"), ("medium", "string"), ("toldAtMs", "number"), ("toldMagnitude", "number"), ("version", "number") })
@@ -97,7 +103,8 @@ public class AdminReadTests
     {
         using var factory = NewFactory();
         var client = Client(factory);
-        foreach (string route in new[] { "/admin/entities?kind=planeta&q=a", "/admin/entities", "/admin/entities?kind=npc&take=0", "/admin/events?take=501" })
+        foreach (string route in new[] { "/admin/entities?kind=planeta&q=a", "/admin/entities", "/admin/entities?kind=npc&take=0", "/admin/events?take=501",
+            "/admin/events?after=999999999", "/admin/history/truth?take=5001", "/admin/entities?kind=npc&after=npc:x" })
             Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(route)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/admin/events/999999999")).StatusCode);
         Assert.Empty((await client.GetFromJsonAsync<List<AdminAuditRecord>>("/admin/audit"))!);
@@ -120,5 +127,44 @@ public class AdminReadTests
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync("/history/truth")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await engine.GetAsync("/admin/history/truth")).StatusCode);
         Assert.DoesNotContain("ninguém-sabe", await admin.GetStringAsync($"/history/beliefs?communityId={fact.Location!.Value.Value}"));
+    }
+
+    /// <summary>A issue chama o tipo de <c>technology</c>; o índice, de técnica. Os dois respondem o mesmo.</summary>
+    [Fact]
+    public async Task Technology_is_another_name_for_technique()
+    {
+        using var factory = NewFactory();
+        var client = Client(factory);
+        var world = factory.Services.GetRequiredService<WorldHost>().Current;
+        world.AddTechnology(new Domain.Emergence.Technology(
+            world.Npcs[0].Culture, "passo", new Domain.Emergence.TechnologyVector([1, 2, 3]), 5, world.Cities[0].Id, null, []));
+
+        string asked = await client.GetStringAsync("/admin/entities?kind=Technology");
+        Assert.Equal(1, JsonNode.Parse(asked)!["total"]!.GetValue<int>());
+        Assert.Equal(await client.GetStringAsync("/admin/entities?kind=technique"), asked);
+    }
+
+    /// <summary>Quem lê a história espera o tick acabar: com a trava tomada, a resposta não sai.</summary>
+    [Theory]
+    [InlineData("/history/truth")]
+    [InlineData("/narratives/chronicles?periodStart=0&periodEnd=100")]
+    [InlineData("/admin/history/truth")]
+    public async Task History_is_never_read_in_the_middle_of_a_tick(string route)
+    {
+        using var factory = NewFactory();
+        var client = Client(factory);
+        client.DefaultRequestHeaders.Add(HistoryEndpoints.ScopeHeader, EngineToken);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(route)).StatusCode); // aquecida: o que falta esperar é só a trava
+        object gate = factory.Services.GetRequiredService<SavedWorldLibrary>().Gate;
+        var held = new TaskCompletionSource();
+        using var release = new ManualResetEventSlim();
+        var ticking = Task.Factory.StartNew(() => { lock (gate) { held.SetResult(); release.Wait(); } }, TaskCreationOptions.LongRunning);
+        await held.Task;
+        var reading = Task.Run(() => client.GetAsync(route));
+        bool early = await Task.WhenAny(reading, Task.Delay(700)) == reading;
+        release.Set();
+        await ticking;
+        Assert.False(early, $"{route} respondeu no meio do tick");
+        Assert.Equal(HttpStatusCode.OK, (await reading).StatusCode);
     }
 }

@@ -13,7 +13,7 @@ namespace LivingWorld.Tests.Unit.Hosting;
 /// <summary>#62 fatia A: o que nasceu é achado pelo id estrutural, mesmo sem catálogo; o que só está no cenário não aparece.</summary>
 public class AdminEntityIndexTests
 {
-    private static AdminEntityPage Find(WorldState world, string? kind, string? q, int? take = null) => AdminEntityIndex.Find(world, kind, q, take).Value!;
+    private static AdminEntityPage Find(WorldState world, string? kind, string? q, int? take = null, string? after = null) => AdminEntityIndex.Find(world, kind, q, take, after).Value!;
 
     [Fact]
     public void A_technology_that_emerged_by_itself_is_found_by_its_structural_id()
@@ -96,5 +96,32 @@ public class AdminEntityIndexTests
             Assert.All(Find(world, kind.Id, "").Items, e => Assert.Equal(kind.Id, e.Kind));
         Assert.Equal(1, Find(world, "book", "").Total);
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
+    }
+
+    /// <summary>Quem vai para o arquivo frio entre duas páginas não some da lista nem faz a lista pular os outros.</summary>
+    [Fact]
+    public void Following_the_cursor_brings_everyone_once_even_when_someone_goes_to_the_archive()
+    {
+        var world = ScenarioRunner.Create(1).World;
+        var everything = Find(world, null, "a", AdminEntityIndex.MaxTake).Items;
+        var seen = new List<AdminEntity>();
+        string? after = null;
+        do
+        {
+            var page = Find(world, null, "a", 7, after);
+            Assert.Equal(everything.Count, page.Total);
+            seen.AddRange(page.Items);
+            after = page.Next;
+        } while (after is not null);
+        Assert.Equal(everything, seen);
+
+        var first = Find(world, "npc", null, 5);
+        var people = world.Npcs.Select(n => n.Id.Value.ToString()).ToList();
+        world.ColdArchive.RestoreNpcSummaries(new Dictionary<long, Simulation.Population.Archive.ColdTierArchive.NpcSummary>
+        {
+            [0] = new(new NpcId(0), "Arquivada", world.Npcs[0].Sex, world.CurrentDate, world.CurrentDate, world.Npcs[0].Culture, world.Npcs[0].Profession),
+        });
+        Assert.Equal(people.Skip(5), Find(world, "npc", null, null, first.Next).Items.Select(e => e.Id));
+        Assert.False(AdminEntityIndex.Find(world, "npc", null, 5, "npc:999999").IsSuccess);
     }
 }

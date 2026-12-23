@@ -7,5 +7,6 @@
       "label?": "string"
     }
   ],
+  "next?": "string",
   "total": "number"
 }

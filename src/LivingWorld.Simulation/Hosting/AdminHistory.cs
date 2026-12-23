@@ -1,3 +1,4 @@
+using System.Globalization;
 using LivingWorld.Domain.History.Distortion;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -16,28 +17,56 @@ public sealed record AdminDocument(
 /// <summary>O fato como foi e tudo o que se escreveu ou se conta dele. <see cref="Divergent"/>: há mais de uma versão.</summary>
 public sealed record AdminEventDetail(TruthFactView Fact, bool Divergent, IReadOnlyList<AdminDocument> Documents);
 
+/// <summary>Um pedaço da história. <see cref="Total"/> conta tudo o que o filtro acha, não só este pedaço. <see cref="Next"/>: o que mandar em
+/// <c>after</c> para continuar; nulo no último.</summary>
+public sealed record AdminFactPage(int Total, IReadOnlyList<TruthFactView> Items, string? Next);
+
 /// <summary>Leitura da história pelo console (#62 fatias B e C). Exige <see cref="AdminAccess"/>, que só nasce do token de admin: o
 /// jogo não tem como chamar. Só lê: não sorteia em série do mundo nem muda o hash.</summary>
 public static class AdminHistory
 {
     public const int DefaultTake = 50;
     public const int MaxTake = 500;
+    public const int DefaultTruthTake = 500;
+    public const int MaxTruthTake = 5000;
 
     /// <summary>A Verdade, em ordem de id, a partir de <paramref name="fromTick"/>.</summary>
-    public static Result<IReadOnlyList<TruthFactView>> Truth(WorldState world, AdminAccess access, long fromTick) =>
-        HistoryTruthGateway.Skeleton(world, EngineScope.For(access), fromTick);
+    public static Result<AdminFactPage> Truth(WorldState world, AdminAccess access, long fromTick, int? take = null, string? after = null)
+    {
+        if (Refusal(world, take, after, MaxTruthTake, out var last) is { } refusal) return Result<AdminFactPage>.Fail(refusal);
+        var skeleton = HistoryTruthGateway.Skeleton(world, EngineScope.For(access), fromTick);
+        if (!skeleton.IsSuccess) return Result<AdminFactPage>.Fail(skeleton.Error!);
+        return Page(skeleton.Value!.Count, skeleton.Value.Where(f => last is null || f.Id > last.Id.Value), take ?? DefaultTruthTake);
+    }
 
     /// <summary>Os fatos mais marcantes primeiro; no empate, o mais antigo e depois o menor id.</summary>
-    public static Result<IReadOnlyList<TruthFactView>> Notable(WorldState world, AdminAccess access, double minSignificance, long fromTick, int? take)
+    public static Result<AdminFactPage> Notable(
+        WorldState world, AdminAccess access, double minSignificance, long fromTick, int? take = null, string? after = null)
     {
-        if (take is < 1 or > MaxTake) return Result<IReadOnlyList<TruthFactView>>.Fail($"take: entre 1 e {MaxTake}");
-        if (double.IsNaN(minSignificance)) return Result<IReadOnlyList<TruthFactView>>.Fail("minSignificance: número inválido");
-        return Result<IReadOnlyList<TruthFactView>>.Ok(world.Facts
-            .Where(f => f.Significance >= minSignificance && f.Tick >= fromTick)
-            .OrderByDescending(f => f.Significance).ThenBy(f => f.Tick).ThenBy(f => f.Id.Value)
-            .Take(take ?? DefaultTake)
-            .Select(HistoryTruthGateway.ViewOf)
-            .ToList());
+        if (double.IsNaN(minSignificance)) return Result<AdminFactPage>.Fail("minSignificance: número inválido");
+        if (Refusal(world, take, after, MaxTake, out var last) is { } refusal) return Result<AdminFactPage>.Fail(refusal);
+        var found = world.Facts.Where(f => f.Significance >= minSignificance && f.Tick >= fromTick).ToList();
+        return Page(found.Count, found.Where(f => last is null || Rank(f).CompareTo(Rank(last)) > 0).OrderBy(Rank).Select(HistoryTruthGateway.ViewOf), take ?? DefaultTake);
+    }
+
+    /// <summary>A posição do fato entre os marcantes. Fato não muda, então a página seguinte continua certa com o mundo andando.</summary>
+    private static (double, long, long) Rank(Domain.History.Fact f) => (-f.Significance, f.Tick, f.Id.Value);
+
+    private static Result<AdminFactPage> Page(int total, IEnumerable<TruthFactView> rest, int take)
+    {
+        var items = rest.Take(take + 1).ToList(); // um a mais: diz se há outra página
+        bool more = items.Count > take;
+        if (more) items.RemoveAt(take);
+        return Result<AdminFactPage>.Ok(new AdminFactPage(total, items, more ? items[^1].Id.ToString(CultureInfo.InvariantCulture) : null));
+    }
+
+    private static string? Refusal(WorldState world, int? take, string? after, int maxTake, out Domain.History.Fact? last)
+    {
+        last = null;
+        if (take < 1 || take > maxTake) return $"take: entre 1 e {maxTake}";
+        if (string.IsNullOrEmpty(after)) return null;
+        last = long.TryParse(after, NumberStyles.None, CultureInfo.InvariantCulture, out long id) ? world.FindFact(new FactId(id)) : null;
+        return last is null ? "after: não é deste mundo; comece de novo sem ele" : null;
     }
 
     /// <summary>O fato com todos os documentos atrelados. Falha se ele não existe.</summary>
@@ -56,7 +85,7 @@ public static class AdminHistory
                 if (book.CarriesReportId == report.Id)
                     documents.Add(Document("book", book.Id.Value, report, told, version, inCanon: false, book.Lost));
         }
-        foreach (var chronicle in chronicles?.About(id.Value) ?? [])
+        foreach (var chronicle in chronicles?.About(world, id.Value) ?? [])
             documents.Add(new AdminDocument("chronicle", chronicle.Document.Id.Value, chronicle.Location?.Value, null, chronicle.PeriodEnd,
                 null, null, [], chronicle.Document.Prose, null, false, false));
 
