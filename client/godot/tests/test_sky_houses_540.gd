@@ -50,7 +50,8 @@ func test_the_backdrop_covers_every_pixel_of_every_view() -> void:
 	var v: PackedVector3Array = backdrop.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2.ZERO]:
 		check(_inside(corner, Vector2(v[0].x, v[0].y), Vector2(v[1].x, v[1].y), Vector2(v[2].x, v[2].y)), "o canto %s da tela tem fundo" % corner)
-	check("POSITION = vec4(VERTEX.xy, 0.0, 1.0)" in Backdrop.SHADER, "desenhado na tela inteira, atrás de tudo (profundidade 0 = infinito)")
+	# #893: `0` é o infinito só no Forward+; no OpenGL ficava à frente da cidade na câmera do jogador, e a tela saía preta
+	check("POSITION = vec4(VERTEX.xy, CLIP_SPACE_FAR, 1.0)" in Backdrop.SHADER, "desenhado na tela inteira, atrás de tudo, no infinito do renderizador em uso")
 	for mode in [app.rig.ISO, app.rig.THIRD, app.rig.FIRST]:
 		app.rig.mode = mode
 		await tree.process_frame
@@ -465,12 +466,3 @@ func test_the_camera_shell_covers_the_eave_of_every_form() -> void:
 			var box: AABB = roof.transform * roof.mesh.get_aabb()
 			check(shell.grow(0.001).encloses(box), "casa %d: casca %s, telhado %s" % [id, shell, box])
 	renderer.free()
-
-
-## #893: `0` é o infinito só no Forward+; no OpenGL ficava à frente da cidade na câmera do jogador, e a tela saía preta.
-func test_the_sky_sits_at_the_far_plane_of_whatever_renderer_runs() -> void:
-	var placed := ""
-	for line in Backdrop.SHADER.split("\n"):
-		if line.strip_edges().begins_with("POSITION ="):
-			placed = line
-	check(placed.contains("CLIP_SPACE_FAR"), "a profundidade do céu é a do renderizador: " + placed)
