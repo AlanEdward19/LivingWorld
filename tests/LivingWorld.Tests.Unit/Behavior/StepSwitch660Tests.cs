@@ -75,7 +75,7 @@ public class StepSwitch660Tests(Xunit.Abstractions.ITestOutputHelper output)
                 long start = npc.ActionStartedAtMs, end = npc.TravelLegEndMs;
                 var stairs = StreetRoutes.PathOf(world, npc.CurrentLocation, npc.TravelLegTo!.Value, stairs: true);
                 var straight = StreetRoutes.PathOf(world, npc.CurrentLocation, npc.TravelLegTo!.Value);
-                for (long t = start; t <= end; t += WorldMillis.PerMinute)
+                for (long t = start; t <= end; t += Hour / 60)
                 {
                     world.TickDeltaMs = (int)Hour;
                     Assert.False(world.FineTime);
