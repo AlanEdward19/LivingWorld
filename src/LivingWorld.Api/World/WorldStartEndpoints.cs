@@ -18,16 +18,13 @@ public static class WorldStartEndpoints
         app.MapPost("/worlds/start", (StartWorldRequest request, IPeriodTemplateRepository repository) =>
         {
             var payload = repository.FindLatestVersion(request.PeriodId)?.PayloadJson;
-            if (payload is not null)
-            {
-                var opened = packs.Open(payload); // #812: o período com os pacotes que ele pede
-                if (!opened.IsSuccess) return Results.BadRequest(opened.Error);
-                payload = opened.Value;
-            }
-            var result = WorldStartService.Start(_ => payload, request.PeriodId, request.Seed);
+            var packed = packs.Apply(payload ?? "{}", null); // #812: o período com os pacotes que ele pede
+            if (!packed.IsSuccess) return Results.BadRequest(packed.Error);
+            var scenario = packed.Value!;
+            var result = packs.Guard(scenario, () => WorldStartService.Start(_ => payload is null ? null : scenario.Json, request.PeriodId, request.Seed));
 
             if (!result.IsSuccess)
-                return Results.NotFound(result.Error);
+                return scenario.Packs.Count > 0 ? Results.BadRequest(result.Error) : Results.NotFound(result.Error);
 
             var (world, _) = result.Value;
             return Results.Ok(new StartWorldResponse(request.PeriodId, request.Seed, world.Npcs.Count));

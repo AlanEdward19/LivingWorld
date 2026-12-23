@@ -111,6 +111,35 @@ public class PeriodPacksEndpointsTests : IClassFixture<LivingWorldApiFactory>
         }
     }
 
+    /// <summary>O pacote que passa nos validadores e só derruba o motor ao nascerem as pessoas também é recusa, não erro 500.</summary>
+    [Fact]
+    public async Task Starting_a_period_whose_pack_only_fails_in_the_world_names_the_pack()
+    {
+        string root = Directory.CreateTempSubdirectory("lw-packs-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "fome"));
+            File.WriteAllText(Path.Combine(root, "fome", "pack.json"), """
+                {"format":1,"id":"fome","version":1,"name":"Fome","replaces":["FoodResourceId"],"blocks":{"FoodResourceId":-2147483648}}
+                """);
+            using var factory = _factory.WithWebHostBuilder(b => b.UseSetting("PacksDirectory", root));
+            var client = factory.CreateClient();
+            var village = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
+            village["Packs"] = new JsonArray("fome");
+            Assert.True((await Register(client, "fome-812", village)).IsSuccessStatusCode);
+
+            var refused = await client.PostAsJsonAsync("/worlds/start", new StartWorldRequest("fome-812", 7));
+
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Contains("pacote 'fome': o mundo não abre com ele", Text(await refused.Content.ReadAsStringAsync()));
+            Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/worlds/start", new StartWorldRequest("nao-existe", 7))).StatusCode);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>Com pacote a prévia monta o mundo inteiro, uma vez só: os locais de trabalho dele têm de ser os da planta comum.</summary>
     [Fact]
     public async Task The_preview_of_a_packed_world_puts_the_workplaces_where_the_plan_does()
