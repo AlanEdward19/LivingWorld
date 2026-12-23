@@ -473,4 +473,10 @@ public enum WorldEventKind
 
     /// <summary>#317: o vento do dia feriu prédios — payload: <c>ventoEmDécimosDeMetroPorSegundo|prédios</c>. Causa dos <see cref="StructureDamaged"/> do dia.</summary>
     WindStorm,
+
+    /// <summary>#317: o vendaval chegou à cidade nesta hora — payload: <c>ventoEmDécimosDeMetroPorSegundo|pessoasNaRua</c>.</summary>
+    GaleBegan,
+
+    /// <summary>#317: o vendaval feriu quem estava na rua — payload: <c>npcId|ventoEmDécimosDeMetroPorSegundo|saúdePerdida</c>.</summary>
+    GaleInjury,
 }

@@ -78,6 +78,7 @@ public static partial class ScenarioRunner
         new NeedsDecaySystem(),
         new PhysiologySystem(),
         new LivingWorld.Simulation.Population.Body.GrowthSystem(),
+        new GaleSystem(), // #317: o vendaval acorda quem está na rua antes da decisão da hora
         new BehaviorDecisionSystem(DefaultSkillsRules),
         new TradeLedgerSystem(),
         new BuildingOccupancySystem(),

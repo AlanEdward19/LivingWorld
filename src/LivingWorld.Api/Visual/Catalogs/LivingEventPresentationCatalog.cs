@@ -151,6 +151,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PowerFormLearned] = "Um habitante aprendeu uma forma nova",
             [WorldEventKind.StructureDamaged] = "Um prédio foi danificado",
             [WorldEventKind.WindStorm] = "O vento forte danificou prédios",
+            [WorldEventKind.GaleBegan] = "Vendaval: todos correm para debaixo de teto",
+            [WorldEventKind.GaleInjury] = "O vendaval feriu alguém na rua",
         };
 
     public static string Describe(WorldEventKind kind) =>

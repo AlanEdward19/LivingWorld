@@ -40,12 +40,29 @@ public static class PlanetStorms
                 double km = Storm.DistanceKm(fix.LatDeg, fix.LonDeg, site.LatitudeDeg, site.LongitudeDeg, radiusKm);
                 if (!storm.Tropical) { near |= km <= fix.RadiusKm; continue; }
                 if (km > 2 * fix.RadiusKm) continue;
-                // o vento cai com a distância a partir do anel do olho (~50 km) como r^-0,6 (Holland 1980); a chuva cai mais depressa
-                double ring = Math.Max(1, km / 50), calm = km > fix.RadiusKm ? 2 - km / fix.RadiusKm : 1;
-                wind = Math.Max(wind, fix.WindMs * calm * DeterministicMath.Exp(-0.6 * DeterministicMath.Log(ring)));
+                wind = Math.Max(wind, WindFrom(fix, km));
                 rain += rules.TropicalRainMmPerMs * fix.WindMs * DeterministicMath.Exp(-km / 150) * Storm.StepHours / 24;
             }
         return (near, rain, wind);
+    }
+
+    /// <summary>O vento de uma tempestade tropical a <paramref name="km"/> do centro: cai a partir do anel do olho (~50 km) como r^-0,6 (Holland
+    /// 1980); a chuva cai mais depressa.</summary>
+    private static double WindFrom(StormFix fix, double km)
+    {
+        double ring = Math.Max(1, km / 50), calm = km > fix.RadiusKm ? 2 - km / fix.RadiusKm : 1;
+        return fix.WindMs * calm * DeterministicMath.Exp(-0.6 * DeterministicMath.Log(ring));
+    }
+
+    /// <summary>#317: o vento (m/s) das tempestades tropicais no lugar numa hora qualquer, pela mesma conta do dia (<see cref="Passing"/>).</summary>
+    internal static double WindAt(PlanetWeather weather, PlanetSite site, double hour)
+    {
+        double radiusKm = weather.Climate.Geography.RadiusM / 1000, wind = 0;
+        foreach (var storm in weather.StormsBetween(hour, hour + 1))
+            if (storm.Tropical && storm.At(hour) is { } fix
+                && Storm.DistanceKm(fix.LatDeg, fix.LonDeg, site.LatitudeDeg, site.LongitudeDeg, radiusKm) is var km && km <= 2 * fix.RadiusKm)
+                wind = Math.Max(wind, WindFrom(fix, km));
+        return wind;
     }
 
     /// <summary>Por mês do ano do calendário: parte dos dias com ciclone das latitudes médias sobre o lugar e a chuva que os furacões trazem
