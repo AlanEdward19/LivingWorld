@@ -6,6 +6,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Cities.Construction;
@@ -315,6 +316,11 @@ public class BehaviorDecisionSystemCognitionTests
             city: city.Id, hunger: 15, thirst: 90, sleep: 80, social: 80);
         npc.EnterBuilding(building.Id, FloorLevel.Ground, new CellCoord(1, 1));
         world.AddNpc(npc);
+        // a despensa de onde ela come: sem domicílio, sem moeda e sem comida a escolha "comer" nunca alimentou ninguém (#908)
+        var home = new Household(world.NextHouseholdIdAndAdvance(), location, npc.Id, [npc.Id],
+            new Dictionary<ResourceType, long> { [new ResourceType(world.EconomyRules.FoodResourceId)] = 10, [new ResourceType(world.EconomyRules.WaterResourceId)] = 10 }, city: city.Id);
+        world.AddHousehold(home);
+        npc.JoinHousehold(home.Id);
 
         if (cityScope)
             world.ObservationRegistry.SetScope("city", SpaceScope.City(city.Id));
