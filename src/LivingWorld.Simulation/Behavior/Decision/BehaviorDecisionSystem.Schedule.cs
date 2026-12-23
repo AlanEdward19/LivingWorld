@@ -221,6 +221,9 @@ public sealed partial class BehaviorDecisionSystem
         // AD-185: quem encheu o cântaro na fonte volta para casa com a água antes de tudo que não é urgente
         LivingWorld.Simulation.Economy.Supply.WaterFetch.HeadingHome(world, npc) || LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
             ? ActionType.Travel
+        // #68: o encontro marcado vai no tempo livre; o que não pode esperar (ou já começou) passa à frente do turno e do sono
+        : LivingWorld.Simulation.Population.Presence.Encounters.WantsToGo(world, npc, world.CurrentDate.TotalHours, urgentOnly: routineAction is ActionType.Work or ActionType.Sleep)
+            ? ActionType.Travel
         : routineAction == ActionType.Sleep
             ? CaregiverHearsCry(world, npc, stage) // só aqui o choro muda algo: fora do sono a despensa vazia já manda comprar
                                                    // AD-185: sem água em casa e com a fonte ao alcance, levanta e vai buscá-la; senão, ao mercado
