@@ -19,6 +19,9 @@ public sealed class DearthKitchenTests
 {
     private sealed class NoSink : IWorldEventSink { public void Record(WorldEvent evt) { } }
 
+    /// <summary>A cozinha com meia ração do dia: os números dos testes não dependem do padrão.</summary>
+    private static readonly DearthRules HalfRation = DearthRules.Default with { Kitchen = new DearthKitchenRules { ShareOfRation = 0.5 } };
+
     private static ResourceType Food(WorldState world) => new(world.EconomyRules.FoodResourceId);
     private static long Now(WorldState world) => world.CurrentDate.TotalHours;
     private static long Pantry(WorldState world, Household home) => home.Stock.GetValueOrDefault(Food(world));
@@ -77,7 +80,7 @@ public sealed class DearthKitchenTests
     [Fact]
     public void The_pot_ends_with_the_budget_of_the_day()
     {
-        var (world, _, farm, _) = Dearth(DearthRules.Default, barn: 200);
+        var (world, _, farm, _) = Dearth(HalfRation, barn: 200);
         long budget = DearthKitchen.Open(world, farm, rationing: true, Barns(world), seedMissing: 0, days: 100);
         Assert.Equal(1, budget); // metade da ração do dia (200 / 100)
         var npc = Grown(world);
@@ -91,7 +94,7 @@ public sealed class DearthKitchenTests
     [Fact]
     public void The_kitchen_weighs_the_seed_still_to_be_sown_and_opens_only_when_the_granary_is_rationing()
     {
-        var (world, _, farm, field) = Dearth(DearthRules.Default, barn: 2_000);
+        var (world, _, farm, field) = Dearth(HalfRation, barn: 2_000);
         long barn = Barns(world);
         Assert.Equal(0, DearthKitchen.Open(world, farm, rationing: false, barn, 0, 100));
         Assert.Equal(0, DearthKitchen.Open(world, farm, rationing: true, barn, seedMissing: barn, 100));
@@ -176,10 +179,10 @@ public sealed class DearthKitchenTests
     [Fact]
     public void The_thief_reaches_the_food_the_kitchen_put_out_today_and_never_the_grain_kept_for_the_harvest()
     {
-        var (closed, idle, _, _) = Thieves(DearthRules.Default, near: 2, far: 0, barn: 1_000);
+        var (closed, idle, _, _) = Thieves(HalfRation, near: 2, far: 0, barn: 1_000);
         Assert.Null(Target(closed, idle)); // celeiro cheio e trancado, sem cozinha: nada a levar
 
-        var (world, thief, _, _) = Thieves(DearthRules.Default, near: 2, far: 0, barn: 1_000);
+        var (world, thief, _, _) = Thieves(HalfRation, near: 2, far: 0, barn: 1_000);
         long out_ = OpenKitchen(world);
         var target = Target(world, thief)!.Value;
         Assert.Equal(TheftTargetKind.Barn, target.Kind);
@@ -243,7 +246,7 @@ public sealed class DearthKitchenTests
     [Fact]
     public void The_chronicle_says_the_grain_left_the_granary()
     {
-        var (world, thief, _, _) = Thieves(DearthRules.Default, near: 2, far: 0, barn: 1_000);
+        var (world, thief, _, _) = Thieves(HalfRation, near: 2, far: 0, barn: 1_000);
         OpenKitchen(world);
         var sink = new Kept();
         Theft.Commit(world, new TickContext(world, world.Rng, world.Scheduler, sink), thief, TheftMotive.Hunger, Target(world, thief)!.Value, new WorldRng(1));

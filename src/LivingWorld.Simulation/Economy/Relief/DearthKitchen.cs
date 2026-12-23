@@ -81,7 +81,7 @@ internal static class DearthKitchen
     /// para ela agora. O caso comum (nenhuma cozinha aberta) sai na primeira linha.</summary>
     internal static CellCoord? Calls(WorldState world, Npc npc, long now)
     {
-        if (world.Dearth is not { Kitchens.Count: > 0 } || !On(world) || npc.ControllerId is not null) return null;
+        if (world.Dearth is not { Kitchens.Count: > 0 } || !On(world) || npc.ControlledAction is not null) return null;
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
         if (home is { IsHomeless: false } && npc.CurrentLocation != home.Location
             && world.Invention is { } carry && carry.CarriedQuantity(npc.Id.Value, Food(world).Id) > 0 && Housebound(world, npc, home, now) > 0)

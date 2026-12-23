@@ -561,6 +561,11 @@ func periods() -> Dictionary:
 	return await _fetch("/periods", "periods")
 
 
+## #106: os pacotes de dado que o servidor tem. Servidor anterior: `ok` falso.
+func packs() -> Dictionary:
+	return await _fetch("/packs", "packs")
+
+
 func period_catalog(period_id: String) -> Dictionary:
 	return await _fetch("/periods/%s/catalog" % period_id.uri_encode())
 
@@ -574,26 +579,39 @@ func period_scenario(period_id: String, seed_value: int) -> String:
 	return JsonRaw.replace_member(scenario, "Seed", str(seed_value)) if scenario != "" else ""
 
 
-func world_preview(scenario_json: String) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/worlds/preview", {"scenarioJson": scenario_json})
+func world_preview(scenario_json: String, pack_ids: Array[String] = []) -> Dictionary:
+	var response: Dictionary = await transport.request("POST", "/worlds/preview", _with_packs({"scenarioJson": scenario_json}, pack_ids))
 	return {"ok": response.status == 200, "status": response.status, "body": response.body}
 
 
+## A prévia que ninguém mais espera (saiu da tela, ou já pediu outra).
+func cancel_world_preview() -> void:
+	if transport.has_method("cancel"):
+		transport.cancel("/worlds/preview")
+
+
 ## `start_running` (AD-175) pede o mundo já rodando; o servidor exige o token de admin da sessão (403 sem ele).
-func world_create(scenario_json: String, world_name: String, period_id: String = "", start_running := false) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/worlds/create" + _running_query(start_running), {"scenarioJson": scenario_json, "name": world_name, "periodId": period_id})
+func world_create(scenario_json: String, world_name: String, period_id: String = "", start_running := false, pack_ids: Array[String] = []) -> Dictionary:
+	var response: Dictionary = await transport.request("POST", "/worlds/create" + _running_query(start_running), _with_packs({"scenarioJson": scenario_json, "name": world_name, "periodId": period_id}, pack_ids))
 	return {"ok": response.status == 200, "status": response.status, "body": response.body}
 
 
 ## Criação em segundo plano (AD-175): 202 com `jobId`, `statusUrl` e as etapas; o andamento vem de `world_create_job`.
-func world_create_async(scenario_json: String, world_name: String, period_id: String = "", start_running := false) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/worlds/create/async" + _running_query(start_running), {"scenarioJson": scenario_json, "name": world_name, "periodId": period_id})
+func world_create_async(scenario_json: String, world_name: String, period_id: String = "", start_running := false, pack_ids: Array[String] = []) -> Dictionary:
+	var response: Dictionary = await transport.request("POST", "/worlds/create/async" + _running_query(start_running), _with_packs({"scenarioJson": scenario_json, "name": world_name, "periodId": period_id}, pack_ids))
 	return {"ok": response.status == 202, "status": response.status, "body": response.body}
 
 
 ## Etapa real em que a criação está (`stage`, `stageLabel`, `stageIndex` de `stageCount`), e no fim `result` ou `error`.
 func world_create_job(status_url: String) -> Dictionary:
 	return await _fetch(status_url, "world-create-job")
+
+
+## Sem pacote escolhido o pedido é o de sempre.
+func _with_packs(body: Dictionary, pack_ids: Array[String]) -> Dictionary:
+	if not pack_ids.is_empty():
+		body["packIds"] = pack_ids
+	return body
 
 
 func _running_query(start_running: bool) -> String:
