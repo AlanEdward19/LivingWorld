@@ -206,6 +206,33 @@ public sealed class DearthKitchenErrandTests
         Assert.NotNull(DearthKitchen.Calls(s.World, kin, Now(s.World)));
     }
 
+    /// <summary>#176: o peixe fresco também é comida. A casa que o tem não vai à panela, e quem traz a refeição de outro come o peixe que leva.</summary>
+    [Fact]
+    public void Fresh_fish_counts_as_food_in_the_house_and_the_meal_in_hand_stays_for_who_waits()
+    {
+        var s = Village();
+        s.World.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(ScenarioRunner.DefaultInventionRules));
+        var fish = new ResourceType(s.World.EconomyRules.FreshFoodResourceId);
+        Assert.True(fish.Id > 0);
+        Assert.True(DearthKitchen.InNeed(s.World, s.Home));
+        s.Home.Deposit(fish, 5);
+        Assert.False(DearthKitchen.InNeed(s.World, s.Home));
+        s.Home.Withdraw(fish, 5);
+
+        s.Child.SetHunger(5, Now(s.World));
+        s.Grown.MoveTo(s.Farm.Location, Now(s.World));
+        Assert.True(DearthKitchen.TryServe(s.World, s.Grown, Now(s.World)));
+        long pot = s.World.Invention!.CarriedQuantity(s.Grown.Id.Value, Food(s.World).Id);
+        Assert.True(pot > 0);
+        s.Grown.SetHunger(5, Now(s.World));
+        Assert.False(LivingWorld.Simulation.Invention.PersonalCarry.PackServes(s.World, s.Grown, Now(s.World), 50));
+        s.World.Invention.Carry(s.Grown.Id.Value, fish.Id, 1);
+        Assert.True(LivingWorld.Simulation.Invention.PersonalCarry.PackServes(s.World, s.Grown, Now(s.World), 50));
+        Assert.True(LivingWorld.Simulation.Invention.PersonalCarry.ConsumeFromPack(s.World, s.Grown, Now(s.World), 50));
+        Assert.Equal(0, s.World.Invention.CarriedQuantity(s.Grown.Id.Value, fish.Id));
+        Assert.Equal(pot, s.World.Invention.CarriedQuantity(s.Grown.Id.Value, Food(s.World).Id));
+    }
+
     [Fact]
     public void The_pot_never_takes_more_than_the_ration_of_the_day()
     {
@@ -300,7 +327,7 @@ public sealed class DearthKitchenErrandTests
 
     [Theory]
     [InlineData(true, true)]
-    [InlineData(false, false)] // sem a regra segue como era: espera na banca seca
+    [InlineData(false, true)] // #1014: em qualquer mundo
     public void Who_stands_thirsty_at_a_stall_without_water_goes_to_the_spring_instead_of_waiting(bool rule, bool goes)
     {
         var s = Village();

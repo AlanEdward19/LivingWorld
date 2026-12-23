@@ -16,6 +16,7 @@ const AUTO_SAVE := "Seu mundo é salvo sozinho, a cada dia do jogo. Pode sair qu
 
 var app ## App: relógio (clock_panel) e preferências (settings)
 var paused_by_us := false ## o tempo corria e este menu pausou: Continuar e Voltar ao menu retomam
+var ran_again := false ## #1033: o tempo voltou a andar com este menu aberto
 var world_line: Label
 var save_line: Label
 var continue_button: Button
@@ -25,6 +26,7 @@ var last_saved_iso := "" ## última gravação conhecida (da lista de mundos ou 
 var options: Control
 var switch_button: Button ## #252: "Trocar para Rafael" (o outro da casa; só com alguém encarnado e outro na casa)
 var mind_button: Button ## #207: a mente da pessoa possuída (só com posse plena)
+var time_button: Button ## #695: "Viajar no tempo" (só em mundo com linhas do tempo)
 var leave_button: Button ## #222: "Sair do personagem" (só com alguém encarnado)
 var _box: VBoxContainer
 var _column_root: Control
@@ -57,12 +59,21 @@ func _ready() -> void:
 		await close()
 		if app != null and app.player_hud != null:
 			await app.player_hud.logout())
+	time_button = Kit.big_button("Viajar no tempo", _box, func(): # #695
+		await close()
+		app.multiverse.open())
+	time_button.visible = false
 	save_button = Kit.big_button("Salvar agora", _box, save_now, 48)
 	Kit.big_button("Opções", _box, show_options, 48)
 	Kit.big_button("Ajuda e atalhos", _box, func(): close(); help_pressed.emit(), 48)
 	Kit.spacer(_box, 8) # #260: sair fica separado do resto e menor (não pesa como Continuar)
 	Kit.big_button("Voltar ao menu", _box, func(): await _restore_clock(); visible = false; _hide_hud_notices(false); menu_pressed.emit(), 44)
 	Kit.big_button("Sair do jogo", _box, func(): visible = false; _hide_hud_notices(false); quit_pressed.emit(), 44)
+
+
+## #695: este mundo tem linhas do tempo.
+func offer_time_travel() -> void:
+	time_button.visible = true
 
 
 func is_open() -> bool:
@@ -80,6 +91,7 @@ func open() -> void:
 	if app != null and app.first_steps != null:
 		app.first_steps.close_help() # #222: a pausa não abre por cima da ajuda
 	visible = true
+	ran_again = false
 	_hide_hud_notices(true)
 	leave_button.visible = app != null and app.player_hud != null and app.player_hud.is_active
 	var next: Dictionary = app.player_hud.next_housemate() if leave_button.visible else {}
@@ -111,7 +123,16 @@ func _read_last_save() -> void:
 func _show_save_line(extra: String = "") -> void:
 	var when := saved_ago(last_saved_iso)
 	save_line.text = (extra if extra != "" else AUTO_SAVE) + ("\nSalvo pela última vez %s." % when if when != "" else "") + \
-		("\nO tempo está parado enquanto este menu está aberto." if paused_by_us else "")
+		("\nO tempo está parado enquanto este menu está aberto." if paused_by_us else "") + \
+		("\nAtenção: o tempo voltou a andar, e o mundo segue com este menu aberto." if ran_again else "")
+
+
+## #1033: a pausa acabou sem este jogo pedir: o menu deixa de dizer que o tempo está parado.
+func time_ran_again() -> void:
+	if visible:
+		ran_again = true
+		paused_by_us = false
+		_show_save_line()
 
 
 ## Grava agora e confirma na tela; erro vira frase, e o salvamento automático continua valendo.

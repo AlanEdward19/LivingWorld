@@ -140,7 +140,7 @@ internal static class DearthKitchen
     /// <summary>A casa não tem o que comer nem como comprar: despensa vazia e nenhuma banca da cidade com comida que a carteira pague.</summary>
     internal static bool InNeed(WorldState world, Household home)
     {
-        if (home.Stock.GetValueOrDefault(Food(world)) >= 1 || Shortfall.DryFood(world, home) > 0) return false;
+        if (world.EconomyRules.FoodIn(home.Stock) >= 1 || Shortfall.DryFood(world, home) > 0) return false;
         foreach (var id in home.Members)
             if (world.FindNpc(id) is { IsAlive: true } m && Crime.Theft.CanBuy(world, m, Food(world).Id)) return false;
         return true;

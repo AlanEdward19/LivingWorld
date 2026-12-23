@@ -15,6 +15,7 @@ const RESOLUTIONS: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1366, 768), 
 const DEFAULT_RESOLUTION := Vector2i(1600, 900)
 ## Sombras: 0 desligadas · 1 baixas · 2 médias · 3 altas (o que o jogo sempre teve; o padrão). Por nível: fração da distância
 ## da sombra do sol (a que a cena deu), divisões em cascata, atlas do sol, filtro suave do sol, atlas das luzes de dentro de casa.
+const Space := preload("res://Scenes/cosmos/cosmos_quality.gd")
 const SHADOW_NAMES: Array[String] = ["Desligadas", "Baixas", "Médias", "Altas"]
 const SHADOW_HIGH := 3
 const SHADOW_LEVELS: Array[Dictionary] = [
@@ -28,6 +29,7 @@ const RENDER_SCALES: Array[float] = [1.0, 0.85, 0.75, 0.67, 0.5]
 const SENSITIVITY_MIN := 0.25
 const SENSITIVITY_MAX := 3.0
 const SUBTITLE_SCALES: Array[float] = [0.85, 1.0, 1.25, 1.5]
+const NO_SHADOW_META := "lw_no_shadow" ## #575: um sol sem sombra por escolha da cena (o do título): o nível das Opções não a liga
 const SUN_DISTANCE_META := "lw_shadow_distance" ## a distância de sombra que a cena deu ao sol (os níveis são frações dela)
 
 var path := DEFAULT_PATH ## os testes apontam para um arquivo próprio
@@ -37,6 +39,7 @@ var sfx_volume := 0.6 ## 0..1: efeitos do jogo (passos, golpes, portas), no barr
 var music_volume := 0.6 ## 0..1: a música do jogo, no barramento Music (#540)
 var shake := true ## tremor leve da câmera no golpe e no pouso forte (#232)
 var reduce_flash := false ## #692: efeitos de poder sem clarão, sem tremor e sem empurrão de câmera
+var fight_focus := true ## #929: a interface do jogador se recolhe sozinha na luta
 var fullscreen := false
 var vsync := true
 var language := "pt_BR" ## só português por enquanto
@@ -47,7 +50,9 @@ var last_body := {} ## #273: o corpo da última sessão por mundo ({nome do mund
 var guide_seen: PackedStringArray = [] ## #238: mundos em que o guia da primeira posse já foi visto (ou dispensado)
 var resolution := DEFAULT_RESOLUTION ## #574: tamanho da janela fora da tela cheia
 var shadows := SHADOW_HIGH ## #574: índice em SHADOW_NAMES
+var space := Space.HIGH ## #689: índice em Space.NAMES (detalhe da vista do espaço)
 var render_scale := 1.0 ## #574: escala da imagem 3D
+var scene_scale := 1.0 ## #575: fator da cena em curso sobre a escolha do jogador (o fundo do título desenha menor); nunca é gravado
 var mouse_sensitivity := 1.0 ## #574: multiplica a velocidade do olhar da câmera
 var invert_y := false ## #574
 var subtitle_scale := 1.0 ## #574: tamanho das falas da conversa
@@ -71,6 +76,7 @@ static func load_from(p_path: String = ""):
 	settings.sfx_volume = clampf(float(file.get_value("sound", "sfx_volume", 0.6)), 0.0, 1.0)
 	settings.shake = bool(file.get_value("view", "shake", true))
 	settings.reduce_flash = bool(file.get_value("view", "reduce_flash", false))
+	settings.fight_focus = bool(file.get_value("view", "fight_focus", true))
 	settings.fullscreen = bool(file.get_value("view", "fullscreen", false))
 	settings.vsync = bool(file.get_value("view", "vsync", true))
 	settings.language = String(file.get_value("general", "language", "pt_BR"))
@@ -83,6 +89,7 @@ static func load_from(p_path: String = ""):
 	var size = file.get_value("view", "resolution", DEFAULT_RESOLUTION)
 	settings.resolution = size if size is Vector2i and size.x >= 640 and size.y >= 360 else DEFAULT_RESOLUTION
 	settings.shadows = clampi(int(file.get_value("view", "shadows", SHADOW_HIGH)), 0, SHADOW_HIGH)
+	settings.space = clampi(int(file.get_value("view", "space", Space.HIGH)), 0, Space.HIGH)
 	settings.render_scale = clampf(float(file.get_value("view", "render_scale", 1.0)), 0.5, 1.0)
 	settings.mouse_sensitivity = clampf(float(file.get_value("controls", "mouse_sensitivity", 1.0)), SENSITIVITY_MIN, SENSITIVITY_MAX)
 	settings.invert_y = bool(file.get_value("controls", "invert_y", false))
@@ -102,6 +109,7 @@ func save() -> void:
 	file.set_value("sound", "music_volume", music_volume)
 	file.set_value("view", "shake", shake)
 	file.set_value("view", "reduce_flash", reduce_flash)
+	file.set_value("view", "fight_focus", fight_focus)
 	file.set_value("general", "language", language)
 	file.set_value("progress", "tips_done", tips_done)
 	file.set_value("progress", "has_played", has_played)
@@ -110,6 +118,7 @@ func save() -> void:
 	file.set_value("progress", "last_body", last_body)
 	file.set_value("view", "resolution", resolution)
 	file.set_value("view", "shadows", shadows)
+	file.set_value("view", "space", space)
 	file.set_value("view", "render_scale", render_scale)
 	file.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
 	file.set_value("controls", "invert_y", invert_y)
@@ -170,8 +179,9 @@ func apply(tree: SceneTree) -> void:
 ## #574: a escala 3D na janela (a interface 2D não muda). FSR 1 abaixo de 100%; a 100%, nada a reamostrar.
 func apply_render_scale(viewport: Viewport) -> void:
 	var mode := Viewport.SCALING_3D_MODE_FSR if render_scale < 0.999 else Viewport.SCALING_3D_MODE_BILINEAR
-	if not is_equal_approx(viewport.scaling_3d_scale, render_scale) or viewport.scaling_3d_mode != mode: # sem refazer os buffers à toa (o volume chama apply)
-		viewport.scaling_3d_scale = render_scale
+	var scale := render_scale * scene_scale
+	if not is_equal_approx(viewport.scaling_3d_scale, scale) or viewport.scaling_3d_mode != mode: # sem refazer os buffers à toa (o volume chama apply)
+		viewport.scaling_3d_scale = scale
 		viewport.scaling_3d_mode = mode
 
 
@@ -197,6 +207,8 @@ func apply_shadows(root: Viewport) -> void:
 
 ## #574: o sol `light` no nível de sombras de agora. A distância é fração da que a cena deu (guardada na 1ª vez).
 func apply_light(light: DirectionalLight3D) -> void:
+	if light.has_meta(NO_SHADOW_META):
+		return
 	if not light.has_meta(SUN_DISTANCE_META):
 		light.set_meta(SUN_DISTANCE_META, light.directional_shadow_max_distance)
 	var level: Dictionary = SHADOW_LEVELS[clampi(shadows, 0, SHADOW_HIGH)]

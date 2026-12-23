@@ -74,10 +74,12 @@ public sealed class ExtraordinaryMechanicRegistry : IExtraordinaryMechanicRegist
         new GrabMechanic(),
         new ResistMechanic(),
         new DangerSenseMechanic(),
+        new SeeThroughMechanic(),
         new NativeBodyMechanic(),
         new AscendMechanic(),
         new LeapMechanic(),
         new TetherMechanic(),
+        new ClimbMechanic(),
         new SprintMechanic(),
         new EnergyCostMechanic(),
         new EnergyRestoreMechanic(),
@@ -89,5 +91,6 @@ public sealed class ExtraordinaryMechanicRegistry : IExtraordinaryMechanicRegist
         new ControlMechanic(),
         new AppearanceMechanic(),
         new ForesightMechanic(),
+        new MultiverseMechanic(),
     ]);
 }
