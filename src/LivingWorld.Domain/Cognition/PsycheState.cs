@@ -74,7 +74,16 @@ public enum LifeEventKind : byte
     /// <summary>ADR-0073: viu alguém mostrar um poder (o impacto vem da reação da cultura de quem viu; <c>Other</c> é o portador).</summary>
     SawPower = 41,
 
-    // 42 a 46: reservados no épico #687
+    // 42 e 43: reservados no épico #687
+    /// <summary>#217: alguém que tinha morrido está vivo outra vez (impacto em <c>AfterlifeRules</c>).</summary>
+    DeadReturned = 44,
+
+    /// <summary>#217: viu ou ouviu um fantasma.</summary>
+    SawGhost = 45,
+
+    /// <summary>#217: foi reconhecido por uma criança que diz tê-lo conhecido noutra vida, ou reconheceu alguém assim.</summary>
+    PastLifeMet = 46,
+
     /// <summary>#691: viu o céu ou a terra de outro universo (impacto em <c>Multiverse.Incursions.Seen</c>).</summary>
     RiftSeen = 47,
 

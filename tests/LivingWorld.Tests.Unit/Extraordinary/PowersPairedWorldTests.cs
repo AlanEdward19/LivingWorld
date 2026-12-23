@@ -15,9 +15,11 @@ using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Multiverse.Incursions;
+using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Behavior;
+using LivingWorld.Tests.Unit.Extraordinary.Afterlife;
 using LivingWorld.Tests.Unit.Extraordinary.Engine;
 using LivingWorld.Tests.Unit.Extraordinary.Mechanics;
 using LivingWorld.Tests.Unit.Extraordinary.Realtime;
@@ -38,7 +40,21 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
     /// <summary>Golpe e movimento só saem por vontade: a carga não os aceita num poder que age sozinho.</summary>
     private static bool ActsAlone(string token) => !token.StartsWith("combat.", StringComparison.Ordinal) && !token.StartsWith("movement.", StringComparison.Ordinal);
 
-    private static string Scenario(ulong seed, bool? enabled, string mode)
+    /// <summary>#217: o que a carga exige no mesmo poder (o que volta e em que prazo; o que passa a outra vida; o fantasma que assombra e parte).</summary>
+    private static readonly Dictionary<string, string[]> Partners = new()
+    {
+        ["soul.restore"] = ["soul.restore-within"],
+        ["soul.restore-within"] = ["soul.restore"],
+        ["soul.keep-memories"] = ["npc.reincarnate"],
+        ["soul.keep-bonds"] = ["npc.reincarnate"],
+        ["soul.haunt"] = ["soul.persist-as-ghost"],
+        ["soul.depart-after"] = ["soul.haunt", "soul.persist-as-ghost"],
+    };
+
+    private static JsonArray EffectsOf(string token) =>
+        new([token, .. Partners.GetValueOrDefault(token.Split(':')[0], []).Select(p => (JsonNode)ExtraordinaryPrimitiveCatalogTests.CaseFor(p).Valid)]);
+
+    private static string Scenario(ulong seed, bool? enabled, string mode, Func<string, bool>? only = null)
     {
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
         root["Seed"] = seed;
@@ -48,11 +64,11 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             {
                 ["Enabled"] = on,
                 ["Prevalence"] = 0.5,
-                ["Descriptors"] = new JsonArray([.. Tokens.Where(t => mode == "Active" || ActsAlone(t.Token)).Select(t => new JsonObject
+                ["Descriptors"] = new JsonArray([.. Tokens.Where(t => (mode == "Active" || ActsAlone(t.Token)) && only?.Invoke(t.Token) != false).Select(t => new JsonObject
                 {
                     ["Id"] = t.Id,
                     ["Source"] = "teste",
-                    ["Effects"] = new JsonArray(t.Cost ? "npc.social:1" : t.Token),
+                    ["Effects"] = t.Cost ? new JsonArray("npc.social:1") : EffectsOf(t.Token),
                     ["Costs"] = new JsonArray(t.Cost ? t.Token : "carrier.sleep:1"),
                     ["Mode"] = mode,
                     ["ManifestationCondition"] = t.Token.StartsWith("bond.oath:", StringComparison.Ordinal) ? "carrier:action:Idle" : null, // o juramento só pesa em quem o quebra
@@ -69,9 +85,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         public void Record(WorldEvent evt) { if (evt.SourceSystem.StartsWith("Extraordinary") || evt.Kind.ToString().StartsWith("Extraordinary")) Events.Add(evt); }
     }
 
-    private static (WorldState World, WorldClock Clock, Heard Heard) Load(ulong seed, bool? enabled, string mode = "Active")
+    private static (WorldState World, WorldClock Clock, Heard Heard) Load(ulong seed, bool? enabled, string mode = "Active", Func<string, bool>? only = null)
     {
-        var loaded = ScenarioLoaderV2.LoadWorld(Scenario(seed, enabled, mode));
+        var loaded = ScenarioLoaderV2.LoadWorld(Scenario(seed, enabled, mode, only));
         Assert.True(loaded.IsSuccess, loaded.Error);
         var heard = new Heard();
         return (loaded.Value.World, new WorldClock(loaded.Value.Clock.Systems, sink: heard), heard);
@@ -130,6 +146,10 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["npc.teleport"] = ("", "CurrentLocation"),
         ["npc.thirst"] = ("", "ThirstNeed"),
         ["skill.copy:"] = ("Skills", ""),
+        ["soul.hold-age"] = ("", "BirthDate"),
+        ["soul.release"] = ("", "IsGhost"),
+        ["soul.restore"] = ("", "DeathDate,Health,HungerNeed,SleepNeed,SocialNeed,ThirstNeed"),
+        ["soul.restore-within"] = ("", "DeathDate,Health,HungerNeed,SleepNeed,SocialNeed,ThirstNeed"),
         ["transfer.health"] = ("Health", "Health"),
         ["transfer.hunger"] = ("HungerNeed", "HungerNeed"),
         ["transfer.lifespan-years"] = ("LifespanOffsetHours", "LifespanOffsetHours"),
@@ -172,7 +192,12 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["npc.reincarnate"] = ("NpcDeath e NatalitySystem: volta num recém-nascido", typeof(NpcInstantiationMechanicTests)),
         ["npc.split-on-death"] = ("NpcDeath: quem morre vira cópias", typeof(NpcInstantiationMechanicTests)),
         ["skill.learn-rate:"] = ("SkillPracticeSystem: o quanto a prática ensina", typeof(SkillMechanicTests)),
+        ["soul.depart-after"] = ("Haunting: o fantasma parte sozinho no prazo", typeof(Afterlife217Tests)),
+        ["soul.haunt"] = ("Haunting: o fantasma aparece onde morava", typeof(Afterlife217Tests)),
+        ["soul.keep-bonds"] = ("PastLives: a quem a criança se afeiçoa sem saber por quê", typeof(Afterlife217Tests)),
+        ["soul.keep-memories"] = ("PastLives: o que a criança lembra da outra vida", typeof(Afterlife217Tests)),
         ["soul.persist-as-ghost"] = ("NpcDeath: o morto fica como fantasma", typeof(SoulMechanicTests)),
+        ["soul.see-spirits"] = ("Haunting: quem o porta percebe todo fantasma", typeof(Afterlife217Tests)),
     };
 
     /// <summary>A vila sem a configuração do extraordinário: o que sobra é só o que as pessoas viveram.</summary>
@@ -198,6 +223,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             long tick = world.CurrentDate.TotalHours;
             var alive = world.Npcs.Where(n => n.IsAlive && n.Household is not null).ToList();
             var (carrier, target) = (alive[i % alive.Count], alive[(i + alive.Count / 2) % alive.Count]);
+            if (Catalog[i].Prefix == "soul.hold-age") target = alive.First(n => n.Id != carrier.Id && n.AgeYears(world.CurrentDate) is > 26 and < 60); // só segura quem passou da idade
             // o que a primitiva pede do mundo: necessidade para pagar, habilidade para copiar, fantasma para comungar, chão livre
             foreach (var stat in NpcStatAccessors.All)
             {
@@ -208,9 +234,10 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             if (Catalog[i].Prefix == "skill.copy:") target.GainSkill(new SkillType(1), 100, 100); // só agora: quem copia já foi alvo antes
             target.SetCurrentAction(ActionType.Idle, tick - 1); // a ação forçada começa agora, não no mesmo tick da que já fazia
             target.SetHealth(80); // nem no teto nem perto da morte: ferir e curar aparecem
-            if (token == "mind.commune") target.BecomeGhost();
+            target.SetHunger(80, tick); // quem já está no teto da fome não mostra que ela subiu
+            if (token is "mind.commune" or "soul.release") target.BecomeGhost();
             var ctx = new TickContext(world, world.Rng, world.Scheduler);
-            var field = OpenField(world);
+            var field = OpenField(world, wall: Catalog[i].Prefix == ClimbMechanic.Key); // escalar pede uma parede ao lado
             carrier.ExitBuilding();
             TeleportMechanic.Move(carrier, field, tick);
             TeleportMechanic.Move(target, new CellCoord(field.X + 1, field.Y), tick);
@@ -225,6 +252,13 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
                     stat.AddClamped(target, 100, tick); // quem está melhor cede: aqui, o par
                     stat.AddClamped(carrier, -40, tick);
                 }
+            }
+            if (Catalog[i].Prefix is "soul.restore" or "soul.restore-within") // só quem morreu volta; sem herança, ninguém tem o que devolver
+            {
+                carrier.CreditWallet(target.Wallet);
+                Assert.True(target.TryDebitWallet(target.Wallet).IsSuccess);
+                foreach (var stat in NpcStatAccessors.All) stat.AddClamped(target, 10 - (int)stat.Read(target, tick), tick); // o corpo refeito não traz o que o matou
+                NpcDeath.Apply(world, ctx, target, WorldEventKind.Accident);
             }
             var rift = Rift(world);
             if (token.StartsWith(MultiverseMechanic.MendPrefix, StringComparison.Ordinal)) world.TouchMultiverse().Reflect(rift); // fechar a fenda pede uma fenda aberta
@@ -265,6 +299,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             // quem apanha pode fugir ou recuar: só então o lugar muda, e por vontade dele
             if (token.StartsWith("combat.", StringComparison.Ordinal) && target.Combat?.Reaction is CombatReaction.Flee or CombatReaction.CallHelp or CombatReaction.Recoil)
                 targetNow = string.Join(",", targetNow.Split(',').Where(f => f != "CurrentLocation"));
+            // quem volta da morte já não tem o emprego que tinha, e sente a perda: só então mudam
+            if (targetBefore["DeathDate"] != "" && targetBefore["Employer"] != "" && target is { IsAlive: true, Employer: null })
+                targetNow = string.Join(",", targetNow.Split(',').Where(f => f is not ("Employer" or "Psyche")));
             if ((carrierNow, targetNow) != (onCarrier, onTarget)) wrong.Add($"{token} mudou em quem usa [{carrierNow}] e em quem recebe [{targetNow}]; o declarado é [{onCarrier}] e [{onTarget}]");
             if (money != Money(world)) wrong.Add($"{token} mudou o dinheiro da vila");
             if (Catalog[i].Target != "household" && stock != Stock(world)) wrong.Add($"{token} mudou o estoque da vila");
@@ -307,10 +344,11 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
 
     /// <summary>O chão livre mais longe de todo mundo: quem não é da dupla não está perto por acaso.</summary>
     /// <remarks>E com a linha livre: o raio atinge todos nela até uma parede.</remarks>
-    private static CellCoord OpenField(WorldState world) =>
+    private static CellCoord OpenField(WorldState world, bool wall = false) =>
         (from x in Enumerable.Range(1, world.Map.Width - 3) from y in Enumerable.Range(1, world.Map.Height - 2) select new CellCoord(x, y))
         .OrderByDescending(c => world.Npcs.Min(n => Math.Max(Math.Abs(n.CurrentLocation.X - c.X), Math.Abs(n.CurrentLocation.Y - c.Y))))
-        .First(c => world.Npcs.All(n => Math.Abs(n.CurrentLocation.Y - c.Y) > 1) && Enumerable.Range(0, 2).All(d => TeleportMechanic.DestinationError(world, new CellCoord(c.X + d, c.Y), world.Npcs[0]) is null));
+        .First(c => world.Npcs.All(n => Math.Abs(n.CurrentLocation.Y - c.Y) > 1) && Enumerable.Range(0, 2).All(d => TeleportMechanic.DestinationError(world, new CellCoord(c.X + d, c.Y), world.Npcs[0]) is null)
+            && (!wall || CellsAround(c).Skip(1).Take(8).Any(n => (n.X == c.X || n.Y == c.Y) && LivingWorld.Simulation.Players.PlayerGround.BuildingIdAt(world, n) is not null)));
 
     private static IEnumerable<CellCoord> CellsAround(CellCoord at) =>
         from r in Enumerable.Range(0, 5)
@@ -372,10 +410,12 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         private long _before;
         private string _use = "";
         public Dictionary<string, int> Applied { get; } = [];
+        public Dictionary<WorldEventKind, int> Seen { get; } = [];
         public List<string> Wrong { get; } = [];
 
         public void Record(WorldEvent evt)
         {
+            Seen[evt.Kind] = Seen.GetValueOrDefault(evt.Kind) + 1;
             if (evt.Kind == WorldEventKind.ExtraordinaryUseAttempted) (_before, _use) = (Stock(world), evt.Payload);
             if (evt.Kind != WorldEventKind.ExtraordinaryEffectApplied) return;
             string token = evt.Payload[(evt.Payload.LastIndexOf('|') + 1)..];
@@ -406,5 +446,28 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         Assert.Empty(watch.Wrong);
         Assert.True(watch.Applied.Values.Sum() > 0, "ninguém usou poder nenhum em 10 anos");
         output.WriteLine($"{watch.Applied.Values.Sum()} efeitos aplicados: {string.Join(", ", watch.Applied.OrderByDescending(a => a.Value).Select(a => $"{a.Key} {a.Value}"))}");
+    }
+
+    /// <summary>#217: com um poder para cada primitiva, dez anos podem passar sem que ninguém use um de alma. Aqui só existem os que alcançam a morte, com a
+    /// mesma conta a cada tick: quem volta, a herança que volta com ele, o fantasma e quem renasce não criam nem somem com nada.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [Trait("Category", "Scenario")]
+    public void Ten_years_of_a_village_whose_powers_reach_death_create_and_lose_no_money(ulong seed)
+    {
+        var (world, loaded, _) = Load(seed, true, only: t => t.StartsWith("soul.", StringComparison.Ordinal));
+        var watch = new StockAroundEachUse(world);
+        var clock = new WorldClock(loaded.Systems, sink: watch);
+        long money = Money(world), ticks = 10L * world.Calendar.HoursPerYear;
+        for (long tick = 1; tick <= ticks; tick++)
+        {
+            clock.Run(world, 1);
+            if (money != Money(world)) Assert.Fail($"tick {tick}: {Money(world) - money} a mais");
+        }
+        output.WriteLine($"{string.Join(", ", watch.Applied.Select(a => $"{a.Key} {a.Value}"))} | {string.Join(", ", new[] { WorldEventKind.DeadReturned, WorldEventKind.EstateReclaimed, WorldEventKind.GhostNoticed, WorldEventKind.GhostDeparted, WorldEventKind.HouseAbandoned, WorldEventKind.PastLifeRecalled }.Select(k => $"{k} {watch.Seen.GetValueOrDefault(k)}"))} | vivos {world.Npcs.Count(n => n.IsAlive)} de {world.Npcs.Count}");
+        Assert.Empty(watch.Wrong);
+        Assert.True(watch.Seen.GetValueOrDefault(WorldEventKind.DeadReturned) > 0, "ninguém voltou em 10 anos");
     }
 }
