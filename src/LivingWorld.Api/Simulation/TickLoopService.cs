@@ -86,6 +86,7 @@ public sealed class TickLoopService(
 
     private void RunLockedCycle()
     {
+        library.FinishDailySave(); // #156: o save diário já codificado entra no banco aqui, também com o mundo em pausa
         if (simulationHost.IsPaused)
         {
             simulationHost.CountPausedCycle();
@@ -94,6 +95,9 @@ public sealed class TickLoopService(
 
         // #271: sessão morta (sem canal nem sinal pelo prazo do cenário) solta o corpo; o comando entra no registro como os demais
         playerGateway.ReleaseDeadSessions();
+
+        // #690: alguém atravessa ou vive outro universo sob demanda: o mundo aberto espera, com a pausa e a velocidade como estavam
+        if (library.Waits?.Invoke() == true) return;
 
         // #240: popup aberto de quem joga sozinho: o mundo espera (sem tick, sem projeção); a pausa do admin acima tem precedência
         if (playerGateway.PopupHolding) return;
@@ -112,7 +116,7 @@ public sealed class TickLoopService(
         if (world.CurrentDate.MillisecondOfHour == 0 || ++_cycles % every == 0)
             PublishDeltas(world);
         if (world.CurrentDate.MillisecondOfHour == 0 && world.CurrentDate.TotalHours % 24 == 0)
-            library.Save(world);
+            library.SaveDaily(world);
     }
 
     /// <summary>Publica o delta dos escopos com assinante para o estado atual do mundo. Público para que
