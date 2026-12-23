@@ -84,12 +84,21 @@ public sealed record DiseaseEvolutionRules
     /// <summary>Teto de linhagens vivas ao mesmo tempo (custo limitado).</summary>
     public int MaxLivingStrains { get; init; } = 16;
 
-    /// <summary>Medo: os encontros caem com a parte dos doentes que o povo viu morrer × este fator, até <see cref="MaxFear"/>.</summary>
+    /// <summary>Medo: os encontros caem com a parte dos doentes que a cidade viu morrer × este fator, até <see cref="MaxFear"/>.</summary>
     public double FearPerFatality { get; init; } = 3;
     public double MaxFear { get; init; } = 0.7;
 
     /// <summary>Com medo de pelo menos isto, a casa com doente de cama pode se fechar (ninguém sai para trabalhar nem conversar).</summary>
     public double QuarantineFear { get; init; } = 0.3;
+
+    /// <summary>Quanto quem perdeu alguém seu para a doença se aproxima de <see cref="MaxFear"/> (com a lembrança plena).</summary>
+    public double WitnessFear { get; init; } = 0.5;
+
+    /// <summary>Prazo da casa fechada, em dias, mesmo com o doente ainda de cama: a quarentena de época, quarenta dias.</summary>
+    public int QuarantineMaxDays { get; init; } = 40;
+
+    /// <summary>A fome da casa (desnutrição de quem está pior, 0–1) × este fator se opõe ao medo: igualou, a porta se abre.</summary>
+    public double QuarantineHungerWeight { get; init; } = 2;
 
     /// <summary>Fuga: com o medo no ponto da quarentena, quem pode partir vai embora mesmo tendo lugar, com a chance de partir
     /// multiplicada por 1 + este fator × medo.</summary>
@@ -105,6 +114,24 @@ public sealed record DiseaseEvolutionRules
         [DiseaseSign.Wasting] = "consumição",
     };
 
+    /// <summary>O que se junta à palavra do sinal quando a doença mata muito (serve a masculino e feminino).</summary>
+    public string FierceWord { get; init; } = "mortal";
+
+    /// <summary>Como o povo chama cada bicho da fauna; espécie fora daqui entra no nome como o cenário a escreve.</summary>
+    public IReadOnlyDictionary<string, string> SpeciesWords { get; init; } = new Dictionary<string, string>
+    {
+        ["rabbit"] = "coelho",
+        ["wolf"] = "lobo",
+        ["deer"] = "cervo",
+        ["fox"] = "raposa",
+        ["sheep"] = "ovelha",
+        ["cow"] = "vaca",
+        ["pig"] = "porco",
+        ["chicken"] = "galinha",
+        ["horse"] = "cavalo",
+        ["rat"] = "rato",
+    };
+
     public static DiseaseEvolutionRules Default { get; } = new();
 
     /// <summary>Nulo = válida; senão o campo e o motivo.</summary>
@@ -114,6 +141,7 @@ public sealed record DiseaseEvolutionRules
         {
             (nameof(MutationPerCase), MutationPerCase), (nameof(FamilyPull), FamilyPull), (nameof(VirulenceTradeoff), VirulenceTradeoff), (nameof(RouteShiftChance), RouteShiftChance),
             (nameof(AntigenicStep), AntigenicStep), (nameof(ExtinctBelow), ExtinctBelow), (nameof(MaxFear), MaxFear), (nameof(QuarantineFear), QuarantineFear),
+            (nameof(WitnessFear), WitnessFear),
             (nameof(SpilloverRanges.CrewShare), Spillover.CrewShare), (nameof(SpilloverRanges.CommunityShare), Spillover.CommunityShare),
         })
             if (!(value is >= 0 and <= 1)) return $"{name}: fora de [0,1]";
@@ -121,7 +149,7 @@ public sealed record DiseaseEvolutionRules
         {
             (nameof(MutationSpread), MutationSpread), (nameof(SpilloverPerAnimalYear), SpilloverPerAnimalYear),
             (nameof(ReservoirPerInfectiousDay), ReservoirPerInfectiousDay), (nameof(ReservoirMax), ReservoirMax), (nameof(FearPerFatality), FearPerFatality),
-            (nameof(FlightPerFear), FlightPerFear),
+            (nameof(FlightPerFear), FlightPerFear), (nameof(QuarantineHungerWeight), QuarantineHungerWeight),
         })
             if (!(value >= 0) || double.IsInfinity(value)) return $"{name}: precisa ser um número >= 0";
         if (MutationSpread > 2) return $"{nameof(MutationSpread)}: no máximo 2";
@@ -130,6 +158,7 @@ public sealed record DiseaseEvolutionRules
         if (!(ExtinctBelow > 0)) return $"{nameof(ExtinctBelow)}: deve ser > 0";
         if (SpilloverRadiusCells < 0) return $"{nameof(SpilloverRadiusCells)}: não pode ser negativo";
         if (RecognizedAtCases < 1) return $"{nameof(RecognizedAtCases)}: deve ser >= 1";
+        if (QuarantineMaxDays < 1) return $"{nameof(QuarantineMaxDays)}: deve ser >= 1";
         if (EndemicAfterDays < 1) return $"{nameof(EndemicAfterDays)}: deve ser >= 1";
         if (WaveGapDays < 1) return $"{nameof(WaveGapDays)}: deve ser >= 1";
         if (MaxLivingStrains is < 1 or > 64) return $"{nameof(MaxLivingStrains)}: fora de [1,64]";
@@ -143,6 +172,8 @@ public sealed record DiseaseEvolutionRules
                 return $"Spillover.{name}: precisa de 0 < Min <= Max <= {max.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
         foreach (var sign in Enum.GetValues<DiseaseSign>())
             if (SignWords is null || !SignWords.TryGetValue(sign, out var word) || string.IsNullOrWhiteSpace(word)) return $"{nameof(SignWords)}: falta a palavra de {sign}";
+        if (string.IsNullOrWhiteSpace(FierceWord)) return $"{nameof(FierceWord)}: não pode ser vazia";
+        if (SpeciesWords is null || SpeciesWords.Any(s => string.IsNullOrWhiteSpace(s.Value))) return $"{nameof(SpeciesWords)}: falta a palavra de um bicho";
         return null;
     }
 }
@@ -158,8 +189,14 @@ public sealed record DiseaseStrain(int Id, DiseaseProfile Profile, DiseaseOrigin
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Species { get; init; }
 
+    /// <summary>Casos e mortes no mundo inteiro, contados pelo motor desde o contágio. É história: o povo decide por <see cref="Seen"/>.</summary>
     public int Cases { get; init; }
     public int Deaths { get; init; }
+
+    /// <summary>O que cada cidade viu dela, em ordem de id da cidade. Nulo enquanto ninguém mostrou sintoma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<DiseaseSightings>? Seen { get; init; }
+
     public long LastCaseTick { get; init; }
 
     /// <summary>Quanto há dela no meio, contra 1 da doença-mãe do cenário.</summary>
@@ -167,6 +204,13 @@ public sealed record DiseaseStrain(int Id, DiseaseProfile Profile, DiseaseOrigin
     public int Waves { get; init; }
     public bool Recognized { get; init; }
     public bool Endemic { get; init; }
+}
+
+/// <summary>O que uma cidade viu de uma doença: quem caiu doente à vista, quem morreu ali e os últimos mortos (até <see cref="KeptDead"/>),
+/// por quem os seus ainda choram.</summary>
+public sealed record DiseaseSightings(CityId City, int Sick, int Deaths, IReadOnlyList<long> Dead)
+{
+    public const int KeptDead = 16;
 }
 
 /// <summary>Uma linhagem que acabou: o bastante para a história e para a imunidade de quem a teve valer contra as parentes.</summary>

@@ -357,6 +357,7 @@ public static class LivingScopeProjector
 
     private static CellCoord? LocationOf(WorldState world, WorldEvent evt)
     {
+        if (EventInvolvementReader.StartsWithDisease(evt.Kind) || evt.Kind == WorldEventKind.HouseholdQuarantined) return null; // #166
         var first = evt.Payload.Split('|')[0];
         if (!long.TryParse(first, out var npcValue)) return null;
         return world.Npcs.FirstOrDefault(npc => npc.Id.Value == npcValue)?.CurrentLocation;

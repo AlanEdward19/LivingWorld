@@ -1,8 +1,10 @@
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
@@ -79,13 +81,45 @@ internal static class DiseaseEvolution
         return protection > 0 && world.Rng.DrawFor("disease-cross", Key(npc.Id.Value, profile.Id)) < protection;
     }
 
-    /// <summary>Medo da doença na cidade: o do perfil do cenário ou, na que nasceu no mundo, a parte dos doentes que o povo viu morrer.</summary>
-    public static double Fear(WorldState world, DiseaseProfile profile)
+    /// <summary>Medo da doença numa cidade: o do perfil do cenário ou, na que nasceu no mundo, a parte dos doentes à vista que morreram
+    /// <b>ali</b>. Quem ainda incuba e quem morreu noutra cidade não assustam ninguém: ninguém daqui os viu.</summary>
+    public static double Fear(WorldState world, DiseaseProfile profile, CityId city)
     {
-        if (world.FindStrain(profile.Id) is not { } strain) return profile.Avoidance;
-        if (!strain.Recognized || strain.Cases == 0) return profile.Avoidance;
+        if (world.FindStrain(profile.Id) is not { Recognized: true } strain || SeenIn(strain, city) is not { Sick: > 0 } seen) return profile.Avoidance;
         var evolution = world.DiseaseRules.Evolution ?? DiseaseEvolutionRules.Default;
-        return Math.Max(profile.Avoidance, Math.Min(evolution.MaxFear, evolution.FearPerFatality * strain.Deaths / strain.Cases));
+        return Math.Max(profile.Avoidance, Math.Min(evolution.MaxFear, evolution.FearPerFatality * Math.Min(1.0, seen.Deaths / (double)seen.Sick)));
+    }
+
+    /// <summary>O medo de uma pessoa: o que se conta na cidade e, se um dos seus morreu desta doença, o que ela ainda lembra dele.</summary>
+    internal static double FearOf(WorldState world, DiseaseProfile profile, Npc person, long now)
+    {
+        double fear = Fear(world, profile, person.City);
+        var psyche = world.NeedsRules.Psyche;
+        if (!psyche.Enabled || person.Psyche is not { } mind || world.FindStrain(profile.Id) is not { } strain
+            || SeenIn(strain, person.City) is not { Dead.Count: > 0 } seen) return fear;
+        double lived = 0;
+        foreach (var memory in mind.Memories)
+            if (memory.Kind is LifeEventKind.SpouseDied or LifeEventKind.ChildDied or LifeEventKind.ParentDied or LifeEventKind.SiblingDied or LifeEventKind.FriendDied
+                && seen.Dead.Contains(memory.Other))
+                lived = Math.Max(lived, Cognition.PsycheMechanic.StrengthOf(psyche, memory, now, world.Calendar.HoursPerDay) / 100);
+        var evolution = world.DiseaseRules.Evolution ?? DiseaseEvolutionRules.Default;
+        return fear + Math.Max(0, evolution.MaxFear - fear) * evolution.WitnessFear * Math.Min(1, lived);
+    }
+
+    private static DiseaseSightings? SeenIn(DiseaseStrain strain, CityId city)
+    {
+        if (strain.Seen is { } all)
+            foreach (var seen in all)
+                if (seen.City == city) return seen;
+        return null;
+    }
+
+    private static DiseaseStrain Saw(DiseaseStrain strain, CityId city, int sick, long? dead)
+    {
+        var had = SeenIn(strain, city) ?? new DiseaseSightings(city, 0, 0, []);
+        var mourned = dead is { } id ? had.Dead.Append(id).TakeLast(DiseaseSightings.KeptDead).ToArray() : had.Dead;
+        var now = had with { Sick = had.Sick + sick, Deaths = had.Deaths + (dead is null ? 0 : 1), Dead = mourned };
+        return strain with { Seen = [.. (strain.Seen ?? []).Where(s => s.City != city).Append(now).OrderBy(s => s.City.Value)] };
     }
 
     /// <summary>O maior medo de doença na cidade agora (surto conhecido: dois doentes com sintoma). 0 sem regra de evolução.</summary>
@@ -99,32 +133,41 @@ internal static class DiseaseEvolution
             {
                 sick ??= [];
                 int cases = sick[infection.Disease] = sick.GetValueOrDefault(infection.Disease) + 1;
-                if (cases == 2 && world.FindDisease(infection.Disease) is { } profile) fear = Math.Max(fear, Fear(world, profile));
+                if (cases == 2 && world.FindDisease(infection.Disease) is { } profile) fear = Math.Max(fear, Fear(world, profile, city));
             }
         return fear;
     }
 
-    /// <summary>Um caso novo de uma linhagem do mundo: conta, abre onda se ela andava sumida e, no terceiro, o povo a reconhece.</summary>
-    public static void CountCase(WorldState world, TickContext ctx, Infection infection, long now)
+    /// <summary>Um contágio novo de uma linhagem do mundo: conta e abre onda se ela andava sumida.</summary>
+    public static void CountCase(WorldState world, Infection infection, long now)
     {
         if (world.FindStrain(infection.Disease) is not { } strain) return;
         var evolution = world.DiseaseRules.Evolution ?? DiseaseEvolutionRules.Default;
         bool wave = strain.Cases > 0 && now - strain.LastCaseTick >= (long)evolution.WaveGapDays * world.Calendar.HoursPerDay;
-        strain = strain with { Cases = strain.Cases + 1, LastCaseTick = now, Waves = strain.Waves + (wave ? 1 : 0) };
-        if (!strain.Recognized && strain.Cases >= evolution.RecognizedAtCases)
+        world.ReplaceStrain(strain with { Cases = strain.Cases + 1, LastCaseTick = now, Waves = strain.Waves + (wave ? 1 : 0) });
+    }
+
+    /// <summary>Alguém caiu doente à vista de todos: a cidade conta e, no terceiro doente que ela vê, o povo reconhece a doença.</summary>
+    public static void CountSick(WorldState world, TickContext ctx, int disease, CityId city)
+    {
+        if (world.FindStrain(disease) is not { } strain) return;
+        var evolution = world.DiseaseRules.Evolution ?? DiseaseEvolutionRules.Default;
+        strain = Saw(strain, city, 1, null);
+        if (!strain.Recognized && SeenIn(strain, city)!.Sick >= evolution.RecognizedAtCases)
         {
-            strain = strain with { Recognized = true, Profile = strain.Profile with { Name = DiseaseNaming.For(world, strain, evolution) } };
+            strain = strain with { Recognized = true, Profile = strain.Profile with { Name = DiseaseNaming.For(world, strain, city, evolution) } };
             ctx.LogEvent(WorldEventKind.DiseaseEmerged, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"{strain.Id}|{strain.Profile.Name}|{strain.Origin}|{strain.ParentId}|{strain.Species}|{strain.BornCity.Value}"),
+                $"{strain.Id}|{strain.Profile.Name}|{strain.Origin}|{strain.ParentId}|{strain.Species}|{city.Value}"),
                 sourceSystem: OutbreakSystem.SystemName);
         }
 
         world.ReplaceStrain(strain);
     }
 
-    public static void CountDeath(WorldState world, int disease)
+    public static void CountDeath(WorldState world, int disease, Npc dead)
     {
-        if (world.FindStrain(disease) is { } strain) world.ReplaceStrain(strain with { Deaths = strain.Deaths + 1 });
+        if (world.FindStrain(disease) is { } strain)
+            world.ReplaceStrain(Saw(strain, dead.City, 0, dead.Id.Value) with { Deaths = strain.Deaths + 1 });
     }
 
     /// <summary>Salto do bicho: um sorteio por dia pela quantidade de fauna; só no caso raro procura um animal e quem vive perto dele.</summary>
@@ -158,7 +201,7 @@ internal static class DiseaseEvolution
         if (!OutbreakSystem.IsSusceptible(world, strain.Profile, person.Id, now)) return;
         var infection = OutbreakSystem.NewInfection(world, rules, strain.Profile, person.Id, now, rng, now, person.City);
         world.AddInfection(infection);
-        CountCase(world, ctx, infection, now);
+        CountCase(world, infection, now);
         ctx.LogEvent(WorldEventKind.OutbreakStarted, $"{strain.Id}|{person.Id.Value}|{person.City.Value}", sourceSystem: OutbreakSystem.SystemName);
     }
 
@@ -253,14 +296,31 @@ internal static class DiseaseEvolution
         return false;
     }
 
-    /// <summary>Quarentena decidida por quem tem medo: o chefe da casa (ou o adulto mais velho de pé) fecha a porta quando há doente
-    /// de cama de uma doença temida e conhecida na cidade. Chance = medo × (0,5 + aversão a risco).</summary>
-    public static NpcId? DecidesQuarantine(WorldState world, TickContext ctx, DiseaseRules rules, DiseaseProfile profile, Infection infection, Npc sick, long now)
+    /// <summary>Quem caiu de cama fecha a casa? Se ela já está fechada pela mesma doença, ele entra na mesma quarentena, no mesmo prazo: a
+    /// porta não abre com ele doente só porque o primeiro sarou. Senão quem manda na casa decide, e os outros de cama da mesma doença entram
+    /// junto. Devolve o prazo e quem decidiu (nulo = já estava fechada).</summary>
+    public static (long Until, NpcId? Decider)? CloseHouse(WorldState world, TickContext ctx, DiseaseRules rules, DiseaseProfile profile, Infection infection, Npc sick, long now)
     {
         if (rules.Evolution is not { } evolution || sick.Household is not { } homeId || world.FindHousehold(homeId) is not { } home) return null;
-        if (home.Members.Count < 2 || world.IsHouseClosed(homeId)) return null;
-        double fear = Fear(world, profile);
-        if (fear < evolution.QuarantineFear || !OutbreakSystem.KnownInCity(world, infection, sick)) return null;
+        int root = world.DiseaseFamily(profile.Id).Root;
+        if (world.IsHouseClosed(homeId))
+            foreach (var other in world.Infections)
+                if (other.ClosedHouse == homeId.Value && other.ClosedUntilTick is { } until && world.DiseaseFamily(other.Disease).Root == root) return (until, null);
+        if (DecidesQuarantine(world, ctx, evolution, profile, infection, sick, home, now) is not { } decider) return null;
+
+        long deadline = now + (long)evolution.QuarantineMaxDays * world.Calendar.HoursPerDay;
+        foreach (var other in world.Infections.Where(i => i is { Symptomatic: true, Bedridden: true } && i.Npc != sick.Id
+            && world.DiseaseFamily(i.Disease).Root == root && home.Members.Contains(i.Npc)).ToList())
+            world.ReplaceInfection(other with { ClosedHouse = homeId.Value, ClosedUntilTick = deadline });
+        return (deadline, decider);
+    }
+
+    /// <summary>Quarentena decidida por quem tem medo: o chefe da casa (ou o adulto mais velho de pé) fecha a porta quando há doente
+    /// de cama de uma doença temida e conhecida na cidade. Chance = (medo − fome da casa) × (0,5 + aversão a risco). Na casa de quem um
+    /// jogador criou ou conduz, o motor não decide por ele.</summary>
+    private static NpcId? DecidesQuarantine(WorldState world, TickContext ctx, DiseaseEvolutionRules evolution, DiseaseProfile profile, Infection infection, Npc sick, Household home, long now)
+    {
+        if (home.Members.Count < 2 || IsPlayersHome(world, home) || !OutbreakSystem.KnownInCity(world, infection, sick)) return null;
         Npc? decider = null;
         foreach (var id in home.Members)
         {
@@ -271,7 +331,51 @@ internal static class DiseaseEvolution
         }
 
         if (decider is null) return null;
-        double chance = fear * (0.5 + decider.Personality.RiskAversion / 100.0);
+        double fear = FearOf(world, profile, decider, now);
+        if (fear < evolution.QuarantineFear) return null;
+        double chance = (fear - HungerOf(world, evolution, home)) * (0.5 + decider.Personality.RiskAversion / 100.0);
         return ctx.DrawFor("disease-quarantine", Key(unchecked(sick.Id.Value * 1_000_003L + now), profile.Id)) < chance ? decider.Id : null;
+    }
+
+    /// <summary>As casas que abrem a porta hoje: venceu o prazo, a fome da casa alcançou o medo, ou um jogador passou a morar nela.</summary>
+    public static void OpenHouses(WorldState world, DiseaseRules rules, long now)
+    {
+        if (rules.Evolution is not { } evolution) return;
+        List<Infection>? opening = null;
+        foreach (var infection in world.Infections)
+        {
+            if (infection.ClosedHouse is not { } closed) continue;
+            if (infection.ClosedUntilTick is { } until && now < until
+                && world.FindHousehold(new HouseholdId(closed)) is { } home && !IsPlayersHome(world, home)
+                && world.FindDisease(infection.Disease) is { } profile && HungerOf(world, evolution, home) < FearInside(world, profile, home, now)) continue;
+            (opening ??= []).Add(infection);
+        }
+
+        if (opening is null) return;
+        foreach (var infection in opening) world.ReplaceInfection(infection with { ClosedHouse = null, ClosedUntilTick = null });
+    }
+
+    /// <summary>O maior medo entre os da casa; nunca abaixo do ponto em que ela se fecharia (o medo só cede à fome, ao prazo ou à cura).</summary>
+    private static double FearInside(WorldState world, DiseaseProfile profile, Household home, long now)
+    {
+        double fear = world.DiseaseRules.Evolution!.QuarantineFear;
+        foreach (var id in home.Members)
+            if (world.FindNpc(id) is { IsAlive: true } member) fear = Math.Max(fear, FearOf(world, profile, member, now));
+        return fear;
+    }
+
+    private static double HungerOf(WorldState world, DiseaseEvolutionRules evolution, Household home)
+    {
+        double worst = 0;
+        foreach (var id in home.Members)
+            if (world.FindNpc(id) is { IsAlive: true } member) worst = Math.Max(worst, member.Undernutrition);
+        return worst * evolution.QuarantineHungerWeight;
+    }
+
+    private static bool IsPlayersHome(WorldState world, Household home)
+    {
+        foreach (var id in home.Members)
+            if (world.FindNpc(id) is { } member && (member.PlayerCharacterOf is not null || member.ControllerId is not null)) return true;
+        return false;
     }
 }

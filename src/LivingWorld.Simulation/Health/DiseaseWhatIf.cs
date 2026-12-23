@@ -32,6 +32,8 @@ public static class DiseaseWhatIf
 
         var control = WorldSnapshot.Deserialize(snapshot);
         var without = Advance(control, new Tally(), disease, days);
+        // a doença feita à mão não existe no controle: se uma mutação de lá pegou o mesmo número, os casos são de outra
+        if (request.Profile is not null) without = without with { Cases = 0, Deaths = 0, SickNow = 0 };
         var with = Advance(treated, sink, disease, days);
         return Result<DiseaseWhatIfResult>.Ok(new DiseaseWhatIfResult(days, introduced.Value, without, with));
     }

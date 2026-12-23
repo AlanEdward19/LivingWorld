@@ -116,8 +116,9 @@ public static class SignificanceCalculator
 
         double baseWeight = BaseWeightByKind.GetValueOrDefault(evt.Kind, 0.5);
         int participantCount = ParseParticipants(evt.Kind, evt.Payload).Count;
-        double participantFactor = Math.Min(1.0, 0.5 + participantCount * 0.15);
-        double scopeFactor = ResolveScopeFactor(evt, world);
+        bool collective = IsCollective(evt.Kind);
+        double participantFactor = collective ? 1.0 : Math.Min(1.0, 0.5 + participantCount * 0.15);
+        double scopeFactor = collective ? 1.0 : ResolveScopeFactor(evt, world);
         return Math.Clamp(baseWeight * participantFactor * scopeFactor, 0, 1);
     }
 
@@ -136,7 +137,7 @@ public static class SignificanceCalculator
             return Result<Fact>.Fail("collapsed");
 
         var participants = ParseParticipants(evt.Kind, evt.Payload);
-        var location = ResolveLocation(participants, world);
+        var location = ResolveLocation(participants, world) ?? CityOf(evt);
         var fact = new Fact(
             world.NextFactIdAndAdvance(),
             evt.Tick,
@@ -148,6 +149,14 @@ public static class SignificanceCalculator
         world.AddFact(fact);
         return Result<Fact>.Ok(fact);
     }
+
+    /// <summary>#166: o que acontece ao povo inteiro e não a alguém: pesa por si, sem contar gente.</summary>
+    private static bool IsCollective(WorldEventKind kind) => kind is WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic
+        or WorldEventKind.DiseaseExtinct or WorldEventKind.DiseaseIntroduced;
+
+    /// <summary>#166: a cidade que o próprio evento de doença diz (não há pessoa de quem tirá-la).</summary>
+    private static CityId? CityOf(WorldEvent evt) =>
+        evt.Kind == WorldEventKind.DiseaseEmerged && evt.Payload.Split('|') is { Length: > 5 } f && Guid.TryParse(f[5], out var city) ? new CityId(city) : null;
 
     internal static IReadOnlyList<NpcId> ParseParticipants(WorldEventKind kind, string payload)
     {
@@ -168,9 +177,21 @@ public static class SignificanceCalculator
             [new NpcId(long.Parse(parts[0])), new NpcId(long.Parse(parts[1]))],
             WorldEventKind.CourtshipRejected when parts.Length >= 3 =>
             [new NpcId(long.Parse(parts[1])), new NpcId(long.Parse(parts[2]))],
+            // #166: o primeiro campo é o id da doença ou da casa, nunca o de uma pessoa
+            WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic or WorldEventKind.DiseaseExtinct => [],
+            WorldEventKind.DiseaseIntroduced => People(parts[^1].Split(',')),
+            WorldEventKind.HouseholdQuarantined when parts.Length >= 3 => People(parts[1..3]),
             _ when long.TryParse(parts[0], out var single) => [new NpcId(single)],
             _ => [],
         };
+    }
+
+    private static List<NpcId> People(IEnumerable<string> ids)
+    {
+        var people = new List<NpcId>();
+        foreach (var text in ids)
+            if (long.TryParse(text, out long id)) people.Add(new NpcId(id));
+        return people;
     }
 
     private static double ResolveScopeFactor(WorldEvent evt, WorldState world)
