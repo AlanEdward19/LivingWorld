@@ -74,7 +74,7 @@ public static class EstateSystem
             var norm = world.CrimeRules?.Inheritance;
             var heirs = norm is null ? HeirsOf(world, gone) : NormHeirs(world, gone);
             if (heirs.Count == 0 && keeper is not null) heirs = [keeper];
-            var son = norm is { WorkplaceToEldestSon: true } ? EldestSon(gone, heirs) : null;
+            var son = norm is { WorkplaceToEldestSon: true } ? EldestSon(world, gone, heirs) : null;
             TransferWorkplaces(world, owned, son is null ? heirs : [son]);
         }
 
