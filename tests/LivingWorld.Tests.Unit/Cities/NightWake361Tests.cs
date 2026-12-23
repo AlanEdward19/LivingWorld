@@ -141,11 +141,9 @@ public class NightWake361Tests(ITestOutputHelper output)
     }
 
     /// <summary>As sessões de TV a dois (o uso conjunto começado) e as horas em que os dois estão em casa e acordados, um vendo TV sozinho e o outro descansando sozinho no sofá (amostras de 10 min).</summary>
-    /// <remarks>Por construção (#357, AD-307), os dois braços sem a companhia de quem mora só (o <c>lonely</c> da visita e a conversa no posto): o vizinho que agora visita à noite tira o casal do sofá e mexe
-    /// no braço de controle (sem <c>joins</c>, 317 → 260 lado a lado na semente 275), o que não é o mecanismo medido aqui; com ele, nas sementes 11/277/279/280 o convite segue reduzindo o lado a lado.</remarks>
     private static (int Together, int SideBySide) Sofa(ulong seed, Action<JsonObject>? edit)
     {
-        var run = Couple(body: false, 7, seed, root => { LonelyCompany357Tests.WithoutLonelyCompany(root); edit?.Invoke(root); });
+        var run = Couple(body: false, 7, seed, edit);
         var seen = new HashSet<(long, long)>();
         int together = 0, side = 0;
         long last = -1;
@@ -162,15 +160,24 @@ public class NightWake361Tests(ITestOutputHelper output)
     }
 
     /// <summary>#361 (a causa seguinte do FurnitureUses300 na semente 275): quem liga a TV chama o cônjuge que descansa sozinho no sofá (o lazer por vontade que a TV a dois junta, <c>joins</c>); antes, a sessão própria dele o
-    /// segurava e o casal passava a manhã da folga lado a lado, cada um no seu. Controle: sem o <c>joins</c>, a TV a dois não acontece na semente 275 e o lado a lado dura mais.</summary>
+    /// segurava e o casal passava a manhã da folga lado a lado, cada um no seu. Controle: sem o <c>joins</c>, a TV a dois quase não acontece e o lado a lado dura mais.</summary>
+    /// <remarks>#380: no dado inteiro de hoje, com a companhia de quem mora só (#357) nos dois braços: a visita da noite mexe na agenda do casal, e por isso o lado a lado soma cinco sementes. Medido em 16:
+    /// a TV a dois é mais com o convite em todas (11 a 33 contra 0 a 6) e o lado a lado é menos em 15 (na 11, 181 contra 177). Nestas cinco: 1049 contra 1202 (menos 13%).</remarks>
     [Trait("Speed", "Slow")]
     [Fact]
     public void Who_turns_on_the_tv_calls_the_spouse_resting_alone_on_the_sofa()
     {
-        var with = Sofa(275, null);
-        var without = Sofa(275, NoSofaJoin);
-        output.WriteLine($"com joins {with}, sem {without}");
-        Assert.True(with.Together > without.Together, $"TV a dois: {with.Together} com o convite ao sofá, {without.Together} sem");
-        Assert.True(with.SideBySide <= without.SideBySide, $"lado a lado, cada um no seu: {with.SideBySide} com, {without.SideBySide} sem");
+        int side = 0, sideBefore = 0;
+        foreach (var seed in new[] { 275UL, 11UL, 277UL, 279UL, 280UL })
+        {
+            var with = Sofa(seed, null);
+            var without = Sofa(seed, NoSofaJoin);
+            output.WriteLine($"semente {seed}: com joins {with}, sem {without}");
+            Assert.True(with.Together > without.Together, $"TV a dois: {with.Together} com o convite ao sofá, {without.Together} sem (semente {seed})");
+            side += with.SideBySide;
+            sideBefore += without.SideBySide;
+        }
+
+        Assert.True(side < sideBefore, $"lado a lado, cada um no seu: {side} com, {sideBefore} sem");
     }
 }

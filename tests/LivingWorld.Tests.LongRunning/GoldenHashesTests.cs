@@ -40,6 +40,7 @@ public class GoldenHashesTests
 
     [Theory]
     [MemberData(nameof(GateEntries))]
+    [Trait("Baseline", "World")] // #583: conferido em todo PR (scripts/world-baselines.sh)
     public void Gate_scenario_hash_matches_committed_golden_file(GoldenEntry entry)
     {
         AssertHashMatches(entry);
@@ -48,6 +49,7 @@ public class GoldenHashesTests
     [Theory]
     [MemberData(nameof(ScenarioEntries))]
     [Trait("Category", "Scenario")]
+    [Trait("Baseline", "World")] // #583: conferido em todo PR (scripts/world-baselines.sh)
     public void Long_horizon_scenario_hash_matches_committed_golden_file(GoldenEntry entry)
     {
         AssertHashMatches(entry);
