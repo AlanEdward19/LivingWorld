@@ -181,9 +181,25 @@ func test_every_options_tab_fits_inside_the_window() -> void:
 		viewport.free()
 
 
+## #689: o detalhe do espaço é lembrado, e um arquivo estragado cai na faixa certa.
+func test_the_space_detail_is_saved_and_clamped() -> void:
+	var screen := _screen()
+	await tree.process_frame
+	eq(screen.settings.space, 2, "começa no detalhe inteiro")
+	eq(screen.space_pick.item_count, GameSettings.Space.NAMES.size())
+	screen.space_pick.item_selected.emit(0)
+	eq(GameSettings.load_from(PATH).space, 0, "e volta igual ao reabrir o jogo")
+	var file := ConfigFile.new()
+	file.load(PATH)
+	file.set_value("view", "space", 99)
+	file.save(PATH)
+	eq(GameSettings.load_from(PATH).space, 2)
+	_restore(screen)
+
+
 ## #692 (revisão do #698): quem já usava X, H, N ou Y fica com a tecla; a ação nova vai para uma livre, sem repetir nem tomar outra.
 func test_the_keys_of_new_actions_give_way_to_what_the_player_had_chosen() -> void:
-	for old in [{"interact": KEY_X}, {"interact": KEY_H, "strike": KEY_N}, {"run": KEY_Y}, {"interact": KEY_X, "strike": KEY_H, "chat": KEY_N, "goals": KEY_Y}]:
+	for old in [{"interact": KEY_X}, {"interact": KEY_H, "strike": KEY_N}, {"run": KEY_Y}, {"interact": KEY_X, "strike": KEY_H, "chat": KEY_N, "goals": KEY_Y}, {"strike": KEY_F2}, {"interact": KEY_X, "camera": KEY_F2}]:
 		var kept := PlayPrefs.sanitize(old)
 		for id in old:
 			eq(kept.get(id), old[id], "%s: a escolha do jogador fica" % [old])

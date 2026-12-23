@@ -73,6 +73,8 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 Sair do jogo no meio de um poder para tudo do personagem próprio: energia, forma, recarga, salto e dose seguem de onde estavam na volta
 (`PowerAbsence`). A carga acaba, o golpe em preparo se perde, e quem voltaria dentro de algo erguido nesse meio-tempo cai até a rua. O objeto que
 dá poder sai do mundo com ele: não se solta, não se larga, não passa a outro nem envelhece, até a volta ou até ele ser dado por morto.
+Quem parte para outro universo desce antes até a rua (`PowerMobility.StepDown`): do telhado, do ar ou do meio de uma viagem voando. Na volta (#984) ele
+está na rua que deixou, ou na célula aberta mais perto se algo se ergueu ali; quem saiu de dentro de casa volta para dentro dela.
 
 `GET /players/{id}/powers` (cada poder traz `name`, `aim`, `rangeM`, `radiusM` da explosão, `maxHeightM` do voo e `needsTarget`; a forma, `name`); `POST …/powers/use {powerId, npcId?, x?, y?, z?}`, `…/charge {on}`, `…/form {formId?}`. A pessoa projetada traz
 `power {manifested, formId, charge, energy, energyMax, casts[], air?}`; o prédio ferido, `damagePm`.
