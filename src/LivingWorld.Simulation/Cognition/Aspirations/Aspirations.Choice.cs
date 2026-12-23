@@ -133,7 +133,7 @@ internal static partial class Aspirations
     /// <summary>Por que não dá mais: o prazo dela, a idade, o ofício que mudou. Nulo: ainda dá.</summary>
     private static string? Lost(WorldState world, AspirationType type, Npc npc, AspirationState state, long now)
     {
-        if (type.Goal == AspirationGoal.Mastery && npc.Profession.Id != state.Craft) return "trade";
+        if (type.Goal == AspirationGoal.Mastery && npc.Profession.Id != state.Craft) return "profession";
         if (npc.AgeYears(world.CurrentDate) > type.MaxAgeYears) return "age";
         return now - state.SinceTick >= type.GiveUpYears * world.Calendar.HoursPerYear ? "time" : null;
     }

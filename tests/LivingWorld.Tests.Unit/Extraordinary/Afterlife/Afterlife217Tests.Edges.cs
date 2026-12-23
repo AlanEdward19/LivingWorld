@@ -262,6 +262,8 @@ public sealed partial class Afterlife217Tests
         [LifeEventKind.KinAssaulted] = null,
         [LifeEventKind.KinDisappeared] = null,
         [LifeEventKind.Reunited] = null,
+        [LifeEventKind.AspirationAchieved] = null, // #148: o que o morto quis da vida fica com ele
+        [LifeEventKind.AspirationAbandoned] = null,
         [LifeEventKind.Possessed] = null,
         [LifeEventKind.Social] = null,
         [LifeEventKind.SawPower] = null,
