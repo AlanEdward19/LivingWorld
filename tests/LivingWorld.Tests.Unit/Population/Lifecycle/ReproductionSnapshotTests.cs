@@ -31,7 +31,7 @@ public class ReproductionSnapshotTests
     [Fact]
     public void A_snapshot_without_the_new_fields_opens_with_the_period_default()
     {
-        var (world, _) = ScenarioRunner.Create(seed: 6, populationRules: ScenarioRunner.DefaultPopulationRules with { Reproduction = null });
+        var (world, _) = ScenarioRunner.Create(seed: 6, populationRules: ScenarioRunner.DefaultPopulationRules with { Transitions = null });
         string json = WorldSnapshot.Serialize(world);
         Assert.DoesNotContain("\"Reproduction\"", json, StringComparison.Ordinal); // o formato antigo, sem campo novo
 
@@ -58,14 +58,30 @@ public class ReproductionSnapshotTests
         Assert.Contains("Reproduction.Transitions", PopulationScenarioLoader.Load(root.ToJsonString()).Error);
     }
 
+    /// <summary>#161: o mundo gravado leva só o bloco pequeno das transições, não as curvas do corpo padrão, e reabre com o mesmo corpo.</summary>
+    [Fact]
+    public void A_saved_world_writes_only_the_transitions_and_reopens_with_the_same_body()
+    {
+        var (world, _) = ScenarioRunner.Create(seed: 7);
+        var saved = JsonNode.Parse(WorldSnapshot.Serialize(world))!["PopulationRules"]!.AsObject();
+        Assert.False(saved.ContainsKey("Reproduction"));
+
+        var custom = ReproductiveTransitionRules.PreIndustrial with { LateCycleYears = 4 };
+        (world, _) = ScenarioRunner.Create(seed: 7, populationRules: ScenarioRunner.DefaultPopulationRules with { Transitions = custom });
+        var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).PopulationRules.Fertility;
+        Assert.Equal(custom, reopened.Transitions);
+        Assert.Equal(ReproductionRules.Default.TwinRate, reopened.TwinRate);
+        Assert.Same(ReproductionRules.PreIndustrial, ScenarioRunner.DefaultPopulationRules.Fertility);
+    }
+
     /// <summary>#161: o mundo de hoje sem os campos novos no JSON é, ao reabrir, o mesmo que a versão anterior gravava.</summary>
     [Fact]
     public void Stripping_the_new_fields_from_a_saved_world_gives_the_hash_of_the_world_before_them()
     {
         var (today, _) = ScenarioRunner.Create(seed: 7);
-        var (before, _) = ScenarioRunner.Create(seed: 7, populationRules: ScenarioRunner.DefaultPopulationRules with { Reproduction = ReproductionRules.Default });
+        var (before, _) = ScenarioRunner.Create(seed: 7, populationRules: ScenarioRunner.DefaultPopulationRules with { Transitions = null });
         var saved = JsonNode.Parse(WorldSnapshot.Serialize(today))!;
-        Assert.True(saved["PopulationRules"]!["Reproduction"]!.AsObject().Remove("Transitions"));
+        Assert.True(saved["PopulationRules"]!.AsObject().Remove("Transitions"));
 
         var reopened = WorldSnapshot.Deserialize(saved.ToJsonString());
 
@@ -80,7 +96,7 @@ public class ReproductionSnapshotTests
     [InlineData(false)]
     public void A_world_saved_before_the_transitions_reopens_with_the_same_hash_and_without_them(bool declaresReproduction)
     {
-        var rules = ScenarioRunner.DefaultPopulationRules with { Reproduction = declaresReproduction ? ReproductionRules.Default : null };
+        var rules = ScenarioRunner.DefaultPopulationRules with { Reproduction = declaresReproduction ? ReproductionRules.Default : null, Transitions = null };
         var (world, clock) = ScenarioRunner.Create(seed: 7, populationRules: rules);
         clock.Run(world, 24 * 40);
         string saved = WorldSnapshot.Serialize(world);

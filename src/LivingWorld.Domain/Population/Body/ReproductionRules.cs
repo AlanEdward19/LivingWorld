@@ -79,6 +79,16 @@ public sealed record ReproductionRules(
     /// <summary>As regras de todo mundo novo: o <see cref="Default"/> com as transições do corpo (#161).</summary>
     public static ReproductionRules PreIndustrial { get; } = Default with { Transitions = ReproductiveTransitionRules.PreIndustrial };
 
+    [ThreadStatic] private static ReproductionRules? _combined;
+
+    /// <summary>O corpo padrão com <paramref name="transitions"/>; a mesma instância enquanto o bloco for o mesmo (é lido a cada decisão).</summary>
+    internal static ReproductionRules WithTransitions(ReproductiveTransitionRules? transitions)
+    {
+        if (transitions is null) return Default;
+        if (ReferenceEquals(transitions, ReproductiveTransitionRules.PreIndustrial)) return PreIndustrial;
+        return ReferenceEquals(_combined?.Transitions, transitions) ? _combined! : _combined = Default with { Transitions = transitions };
+    }
+
     /// <summary>Fecundabilidade de um ciclo: zero se a mulher já é estéril na idade (sorteio fixo por mulher,
     /// <paramref name="sterilityDraw"/> em [0,1)).</summary>
     public double FemaleCycleFecundability(double ageYears, double sterilityDraw) =>

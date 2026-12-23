@@ -65,7 +65,7 @@ public static partial class ScenarioRunner
         DefaultLifeTable, fertilityMinAge: 16, fertilityMaxAge: 45, annualConceptionChance: 0.25, gestationDays: 270,
         conditionalInitialMortality: true)
         .Value is { } populationDefaults
-        ? populationDefaults with { Reproduction = ReproductionRules.PreIndustrial } // #161: mundo novo nasce com as transições do corpo
+        ? populationDefaults with { Transitions = ReproductiveTransitionRules.PreIndustrial } // #161: mundo novo nasce com as transições do corpo
         : throw new InvalidOperationException("population rules default inválida — bug no cenário, não no gerador");
 
     // Conteúdo real do cenário medieval: decaimento por hora tal que sede
@@ -449,7 +449,7 @@ public static partial class ScenarioRunner
         if (scenario is not ("default" or DiseaseEvolutionOff or ReproductionExtrasOff)) throw new ArgumentException($"cena desconhecida: {scenario}");
         var (world, clock) = Create(seed,
             diseaseRules: scenario == DiseaseEvolutionOff ? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null } : null,
-            populationRules: scenario == ReproductionExtrasOff ? DefaultPopulationRules with { Reproduction = null } : null);
+            populationRules: scenario == ReproductionExtrasOff ? DefaultPopulationRules with { Transitions = null } : null);
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }
