@@ -327,7 +327,7 @@ public class DiseaseEvolutionTests
     public void A_disease_event_is_never_a_fact_of_the_person_or_house_with_the_same_number()
     {
         IReadOnlyList<long> People(WorldEventKind kind, string payload) =>
-            LivingWorld.Simulation.History.SignificanceCalculator.ParseParticipants(kind, payload).Select(p => p.Value).ToList();
+            LivingWorld.Simulation.History.SignificanceCalculator.PeopleOf(new WorldEvent(0, kind, payload)).Select(p => p.Value).ToList();
         string city = Guid.Empty.ToString();
         Assert.Empty(People(WorldEventKind.DiseaseEmerged, $"7|febre|Mutation|1||{city}"));
         Assert.Empty(People(WorldEventKind.DiseaseBecameEndemic, "7|febre|40|3"));
