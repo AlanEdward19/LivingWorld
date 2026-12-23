@@ -19,6 +19,11 @@ public static class SignificanceCalculator
             [WorldEventKind.SearchGaveUp] = 0.6,
             [WorldEventKind.PresumedDead] = 0.85, // AD-196: pesa como uma morte
             [WorldEventKind.Returned] = 0.75,
+            [WorldEventKind.OrganizationFounded] = 0.55, // #116
+            [WorldEventKind.OrganizationJoined] = 0.15,
+            [WorldEventKind.OrganizationLeft] = 0.15,
+            [WorldEventKind.OrganizationLeaderChanged] = 0.45,
+            [WorldEventKind.OrganizationDissolved] = 0.5,
             [WorldEventKind.LearnedAlive] = 0.6, // #63
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,

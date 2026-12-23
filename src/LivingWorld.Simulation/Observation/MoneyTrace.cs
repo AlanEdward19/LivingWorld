@@ -24,6 +24,7 @@ public static class MoneyTrace
         long cities = world.Cities.Sum(c => c.Treasury.Amount);
         var inv = CultureInfo.InvariantCulture;
         return string.Create(inv, $"alive={world.AliveNpcIndex.Alive.Count} wallets={wallets} adultsZero={zeroWallet}/{adults} dead={deadWallets} cities={cities} ") +
+            (world.Organizations is { } organizations ? string.Create(inv, $"orgs={organizations.All.Sum(o => o.Treasury.Amount)} ") : "") + // #116
             string.Join(" ", byType.Select(kv => string.Create(inv, $"wp{kv.Key}={kv.Value.Cash}/{kv.Value.Count}/{kv.Value.Emp}e")));
     }
 }

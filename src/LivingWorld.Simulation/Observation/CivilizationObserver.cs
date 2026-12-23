@@ -52,7 +52,9 @@ public sealed class CivilizationObserver
         foreach (var city in active)
         {
             var group = Group.Of(world, city, aliveByCity.GetValueOrDefault(city.Id) ?? [], byCity.GetValueOrDefault(city.Id), _tally.AgeBandYears);
-            cities.Add(new CitySample(city.Id.ToString(), group.ToMetrics(_tally.AgeBandYears)));
+            var metrics = group.ToMetrics(_tally.AgeBandYears);
+            AddOrganizations(world, city.Id, metrics);
+            cities.Add(new CitySample(city.Id.ToString(), metrics));
             all.Add(group);
         }
 
@@ -60,6 +62,7 @@ public sealed class CivilizationObserver
         long tick = world.CurrentDate.TotalHours;
         long population = all.Materialized + all.Pool;
         worldMetrics["technologies"] = world.Technologies.Count(t => t.AdoptedBy.Count > 0);
+        AddOrganizations(world, null, worldMetrics);
         worldMetrics["cities_active"] = active.Count;
         worldMetrics["cities_founded"] = world.Cities.Count(c => c.FoundedAtTick > _previousTick && c.FoundedAtTick <= tick);
         worldMetrics["cities_merged"] = merged;
@@ -70,6 +73,18 @@ public sealed class CivilizationObserver
         _previousPopulation = population;
         _previousTick = tick;
         return new WorldYearSample(++_year, tick, worldMetrics, cities);
+    }
+
+    /// <summary>#116: organizações vivas, membros, moeda nas caixas e as que já passaram do primeiro líder, na cidade ou no mundo
+    /// (<paramref name="city"/> nulo). Sem o bloco de organizações nenhuma chave aparece.</summary>
+    private static void AddOrganizations(WorldState world, CityId? city, Dictionary<string, double> metrics)
+    {
+        if (world.Organizations is not { } ledger) return;
+        var here = ledger.All.Where(o => o.IsActive && (city is null || o.City == city)).ToList();
+        metrics["organizations"] = here.Count;
+        metrics["organization_members"] = here.Sum(o => o.Members.Count);
+        metrics["organization_treasury"] = here.Sum(o => o.Treasury.Amount);
+        metrics["organizations_past_first_leader"] = here.Count(o => o.Leaders.Count > 1);
     }
 
     private static long CityPopulation(WorldState world, CityId city) =>

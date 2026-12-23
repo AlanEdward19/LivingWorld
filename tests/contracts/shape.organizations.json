@@ -1,0 +1,32 @@
+[
+  {
+    "cityId": "string",
+    "endedAtMs?": "number",
+    "foundedAtMs": "number",
+    "founders": [
+      "number"
+    ],
+    "id": "number",
+    "leaderId": "number",
+    "leaders": [
+      {
+        "fromAtMs": "number",
+        "name": "string",
+        "npcId": "number",
+        "untilAtMs?": "number"
+      }
+    ],
+    "members": [
+      {
+        "joinedAtMs": "number",
+        "name": "string",
+        "npcId": "number",
+        "role": "string"
+      }
+    ],
+    "profession?": "number",
+    "reputation": "number",
+    "treasury": "number",
+    "type": "string"
+  }
+]

@@ -51,6 +51,8 @@ public class MeasureHarness
     {
         // AD-160b: o cenário liga o cérebro; LW_MEASURE_BRAIN=0 (ou off) mede sem, uma variante mede com ela
         if (Brain is { } brain) world.UseBrain(brain);
+        // #116: LW_MEASURE_ORGANIZATIONS=1 liga as organizações do preset (o custo delas na mesma árvore)
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_ORGANIZATIONS") == "1") world.UseOrganizations(new LivingWorld.Domain.Organizations.OrganizationRules());
         // LW_MEASURE_NO_INVENTION=1 desliga a invenção (AD-143): mede o custo dela na mesma árvore, com o mesmo código
         if (Environment.GetEnvironmentVariable("LW_MEASURE_NO_INVENTION") == "1") world.UseInvention(null);
     }

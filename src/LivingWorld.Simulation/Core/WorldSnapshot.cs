@@ -344,6 +344,11 @@ public static class WorldSnapshot
                 ? crimeRulesNode.Deserialize<LivingWorld.Domain.Crime.CrimeRules>(JsonOptions) : null,
             node.TryGetPropertyValue("Crime", out var crimeNode) && crimeNode is not null
                 ? crimeNode.Deserialize<LivingWorld.Simulation.Crime.CrimeLedger>(JsonOptions) : null);
+        rehydrated.UseOrganizations( // #116: ausente = mundo sem o bloco de organizações
+            node.TryGetPropertyValue("OrganizationRules", out var organizationRulesNode) && organizationRulesNode is not null
+                ? organizationRulesNode.Deserialize<LivingWorld.Domain.Organizations.OrganizationRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Organizations", out var organizationsNode) && organizationsNode is not null
+                ? organizationsNode.Deserialize<LivingWorld.Simulation.Organizations.OrganizationLedger>(JsonOptions) : null);
         rehydrated.RestoreHonor( // AD-183: ausente = ninguém fez nada de que se fale
             node.TryGetPropertyValue("Honor", out var honorNode) && honorNode is not null
                 ? honorNode.Deserialize<LivingWorld.Simulation.Population.Naming.HonorLedger>(JsonOptions) : null);

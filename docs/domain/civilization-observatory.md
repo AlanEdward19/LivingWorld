@@ -44,12 +44,13 @@ Contrato congelado em `tests/contracts/shape.civ-report.json`. `final` resume o 
 | `unemployment_rate` | adultos materializados sem `Employer` / adultos materializados |
 | `workshops`, `buildings` | oficinas e prédios da cidade |
 | `technologies` | tecnologias adotadas (no mundo: com ao menos uma cidade adotante) |
+| `organizations`, `organization_members`, `organization_treasury`, `organizations_past_first_leader` | vivas, filiações, moeda nas caixas e as que já trocaram de líder; só com o bloco `Organizations` ([organizations.md](organizations.md)) |
 
 Só no mundo: `cities_active`, `cities_founded` (fundadas no ano), `cities_merged` (eventos `CityMerged`),
 `population_delta`, `net_migration` (= Δpopulação − nascimentos + mortes, resíduo; emigração do pool), e
 `population_unassigned` (vivos fora de cidade ativa; deve ser 0).
 
-Extensão: cultura, organizações, governo e crime entram como chaves novas (`metric → valor`), sem migração.
+Extensão: cultura, governo e crime entram como chaves novas (`metric → valor`), sem migração.
 
 ## Diversidade de trajetórias
 
