@@ -73,6 +73,44 @@ public class StreetScale468Tests
         }
     }
 
+    /// <summary><c>CityLayout.PathLotsKeepFrontYard</c>: sem o campo, a busca de lote por vereda punha a porta de quatro casas do bairro dando direto na rua, sem calçada. Com ele fica uma só, a que
+    /// o motor já aperta de propósito quando falta terra (<c>LotTerms.AtLevel</c>).</summary>
+    [Fact]
+    public void Suburb_houses_keep_the_sidewalk_in_front_and_without_the_field_four_doors_open_on_the_street()
+    {
+        int OnTheStreet(bool field)
+        {
+            var root = JsonNode.Parse(File.ReadAllText(PathOf("periods/sandbox-casal.json")))!;
+            if (!field) root["CityLayout"]!.AsObject().Remove("PathLotsKeepFrontYard");
+            var world = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World;
+            var streets = world.ActiveCities().SelectMany(c => CityStreets.Of(world, c).Cells).ToHashSet();
+            return world.Buildings.Count(b => b.BuildingTypeId < 0 && streets.Contains(LivingWorld.Simulation.Players.PlayerGround.DoorOf(b)!.Value.Doorstep));
+        }
+
+        Assert.Equal((1, 4), (OnTheStreet(true), OnTheStreet(false)));
+    }
+
+    /// <summary>Mundo salvo antes do campo (sem ele no JSON) reabre igual, e mundo que não o usa nem o escreve.</summary>
+    [Fact]
+    public void A_world_saved_before_the_front_yard_field_reopens_with_the_same_content()
+    {
+        Assert.DoesNotContain("PathLotsKeepFrontYard", WorldSnapshot.Serialize(MenuWorlds.Load("vila-pequena", 7).World));
+
+        var saved = JsonNode.Parse(WorldSnapshot.Serialize(Load("periods/sandbox-casal.json")))!;
+        Assert.True(Strip(saved) > 0);
+
+        var reopened = JsonNode.Parse(WorldSnapshot.Serialize(WorldSnapshot.Deserialize(saved.ToJsonString())));
+
+        Assert.True(JsonNode.DeepEquals(saved, reopened));
+
+        static int Strip(JsonNode? node) => node switch
+        {
+            JsonObject o => (o.Remove("PathLotsKeepFrontYard") ? 1 : 0) + o.ToList().Sum(p => Strip(p.Value)),
+            JsonArray list => list.Sum(Strip),
+            _ => 0,
+        };
+    }
+
     /// <summary>Antes da #215 a poça de 1,5 m em toda parte deixava só o celeiro menor (9 × 12 m, <see cref="BuildingSizing.Compact"/>).</summary>
     [Theory]
     [InlineData("vila-pequena")]

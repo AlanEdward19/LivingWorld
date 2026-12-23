@@ -18,7 +18,8 @@ namespace LivingWorld.Tests.Unit.Observation;
 /// com o que o estado diz para aquele escopo; zerar, trocar ou usar o escopo errado reprova.</summary>
 public class CivilizationScopeTests
 {
-    private sealed record Synth(WorldState World, YearEventTally Tally, CivilizationObserver Observer, City B);
+    /// <param name="Known">Técnicas que o mundo já tinha, por cidade que as usa, antes das três da cena.</param>
+    private sealed record Synth(WorldState World, YearEventTally Tally, CivilizationObserver Observer, City B, City First, IReadOnlyList<Technology> Known);
 
     private static City Biggest(WorldState world, CityId? except) => world.ActiveCities().Where(c => c.Id != except)
         .OrderByDescending(c => world.Npcs.Count(n => n.IsAlive && n.City == c.Id)).ThenBy(c => c.Id.Value).First();
@@ -38,6 +39,12 @@ public class CivilizationScopeTests
         foreach (var npc in alive.Where(n => n.City == first.Id
             && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Adult).Take(3))
             npc.JoinCity(b.Id);
+        // #468: a terceira cidade também é da cena, e não da sorte da semente: no mapa em metros reais a semente 2 não funda a segunda em 3 anos
+        var c = new City(world.NextCityId(), new CellCoord(5, 5), 0, null, AggregatePopulationPool.Empty, treasury: new Money(300), name: "D");
+        world.AddCity(c);
+        foreach (var npc in alive.Where(n => n.City == first.Id
+            && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Adult).Take(2))
+            npc.JoinCity(c.Id);
         for (int i = 0; i < 5; i++) world.AddBuilding(new Building(world.NextBuildingIdAndAdvance(), b.Id, 10, 0));
         world.Workplaces.First().JoinCity(b.Id);
 
@@ -51,12 +58,13 @@ public class CivilizationScopeTests
         }
 
         var culture = world.Npcs.First().Culture;
+        var known = world.Technologies.ToList();
         world.AddTechnology(new Technology(culture, "c", new TechnologyVector([1]), 0, first.Id, null, [first.Id]));
         world.AddTechnology(new Technology(culture, "c", new TechnologyVector([2]), 0, first.Id, null, [first.Id, b.Id]));
         world.AddTechnology(new Technology(culture, "c", new TechnologyVector([3]), 0, first.Id, null, []));
 
         var tally = new YearEventTally(world, ageBandYears);
-        return new Synth(world, tally, new CivilizationObserver(world, tally), b);
+        return new Synth(world, tally, new CivilizationObserver(world, tally), b, first, known);
     }
 
     private static void AssertScope(WorldState world, IReadOnlyDictionary<string, double> m, IReadOnlyList<City> cities)
@@ -134,11 +142,11 @@ public class CivilizationScopeTests
     {
         var s = Build();
         var sample = s.Observer.Sample(s.World);
-        var first = s.World.Technologies[0].OriginCity;
+        int Known(CityId city) => s.Known.Count(t => t.AdoptedBy.Contains(city)); // #468: o mundo pode já ter inventado algo em 3 anos
 
-        Assert.Equal(2, sample.Cities.Single(c => c.Id == first.ToString()).Metrics["technologies"]);
+        Assert.Equal(Known(s.First.Id) + 2, sample.Cities.Single(c => c.Id == s.First.Id.ToString()).Metrics["technologies"]);
         Assert.Equal(1, sample.Cities.Single(c => c.Id == s.B.Id.ToString()).Metrics["technologies"]);
-        Assert.Equal(2, sample.World["technologies"]);
+        Assert.Equal(s.Known.Count(t => t.AdoptedBy.Count > 0) + 2, sample.World["technologies"]);
     }
 
     [Fact]

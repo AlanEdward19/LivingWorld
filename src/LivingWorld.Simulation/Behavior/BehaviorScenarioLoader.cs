@@ -1,7 +1,7 @@
-using LivingWorld.Domain.Cognition;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Population;
