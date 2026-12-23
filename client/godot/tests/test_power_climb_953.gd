@@ -111,6 +111,7 @@ func test_a_hipped_roof() -> void:
 
 func _whole_climb(form: String, floors: int) -> void:
 	NpcActor.frozen = false
+	var trace := OS.has_environment("LW_CLIP_TRACE") # diz cada quadro em que algo entra, e quanto
 	for wall in _walls():
 		var scene := ClimbScene.new()
 		scene.build(tree, form, floors, SIZE)
@@ -129,6 +130,8 @@ func _whole_climb(form: String, floors: int) -> void:
 			r.last = at
 			if i % (2 if k in [4, 8] else 6) == 0: # na beira, quadro sim, quadro não
 				var deep := _deepest(actor, skin)
+				if trace and deep[0] > CLIP_U:
+					print("entra: %s %d %s | %s %d q%d | %s %.3f | pose %s modo %s" % [form, floors, wall[1], name, k, i, deep[1], deep[0], actor.power.pose, actor.power.climb.mode if actor.power.climb != null else "-"])
 				if deep[0] > r.deep:
 					r.deep = deep[0]
 					r.deep_at = "%s, %s %d, quadro %d" % [deep[1], name, k, i]
