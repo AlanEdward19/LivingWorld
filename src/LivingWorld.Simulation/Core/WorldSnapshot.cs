@@ -355,6 +355,9 @@ public static class WorldSnapshot
         rehydrated.UsePresentation(
             node.TryGetPropertyValue(nameof(WorldState.Presentation), out var presentationNode) && presentationNode is not null
                 ? presentationNode.Deserialize<LivingWorld.Simulation.Packs.Presentation.WorldPresentation>(JsonOptions) : null);
+        rehydrated.DeclareNames( // #732: ausentes no mundo que não difere do período e no salvo antigo
+            node.TryGetPropertyValue(nameof(WorldState.DeclaredNames), out var namesNode) && namesNode is not null
+                ? namesNode.Deserialize<LivingWorld.Domain.Naming.WorldNames>(JsonOptions) : null);
         rehydrated.UseInvention(
             node.TryGetPropertyValue("InventionRules", out var inventionRulesNode) && inventionRulesNode is not null
                 ? inventionRulesNode.Deserialize<LivingWorld.Domain.Invention.InventionRules>(JsonOptions) : null,

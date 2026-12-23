@@ -26,5 +26,5 @@ public sealed record PeriodCatalog(
         NamesById(definition.Dynamics.ProfessionBiases.Select(b => (b.ProfessionId, b.NameFemale))));
 
     private static IReadOnlyDictionary<int, string> NamesById(IEnumerable<(int Id, string? Name)> entries) =>
-        entries.Where(e => e.Name is not null).ToDictionary(e => e.Id, e => e.Name!);
+        entries.Where(e => e.Name is not null).DistinctBy(e => e.Id).ToDictionary(e => e.Id, e => e.Name!);
 }
