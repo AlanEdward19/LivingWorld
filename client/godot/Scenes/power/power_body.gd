@@ -505,9 +505,9 @@ func _ease_joint(limb: Dictionary, was: Array, most: float) -> void:
 			return
 
 
-const FAULT := 0.008 ## u: até aqui o membro conta como fora da casa
+const FAULT := 0.003 ## u: até aqui o membro conta como fora da casa
 const LEAP := 0.13 ## u por quadro: nem a ponta nem a junta andam mais que isto em volta do corpo
-const LIFTS: Array[float] = [0.0, 0.04, 0.09]
+const LIFTS: Array[float] = [0.0, 0.025, 0.09]
 const TURNS: Array[float] = [0.0, 0.4, -0.4, 1.0, -1.0]
 
 
@@ -519,8 +519,8 @@ func _fault(limb: Dictionary, was: Array, pace: float) -> float:
 	return over + maxf(maxf(_worst(_tips_at(limb, end)).length(), _worst(_bones_at(limb, end, joint)).length()) - FAULT, 0.0)
 
 
-## Sair da casa e andar pouco brigam na beira do telhado. Quando nem um nem outro coube, vale a posição do quadro anterior (que estava fora da casa),
-## parada no mundo ou um pouco acima, com a junta girada até caber.
+## Sair da casa e andar pouco brigam na beira do telhado. Quando não coube, a ponta fica onde está e a junta gira ou se ergue da água; se ainda não
+## cabe, vale a posição do quadro anterior (que estava fora da casa), parada no mundo ou um pouco acima.
 func _settle(limb: Dictionary, was: Array, moved: Transform3D, pace: float) -> void:
 	var best := _fault(limb, was, pace)
 	if best <= 0.0:
@@ -530,14 +530,18 @@ func _settle(limb: Dictionary, was: Array, moved: Transform3D, pace: float) -> v
 	var joint := moved * (was[3] as Vector3) - root
 	var end := _end_of(limb)
 	var pole := _pole(limb)
-	for from: Vector3 in [kept, end]:
+	var clear := climb.tilt() * Vector3.UP if climb.treading() else Vector3.FORWARD # para longe da água, ou da parede
+	for from: Vector3 in [end, kept]:
 		for up in LIFTS:
 			var to := from + Vector3(0, up, 0)
 			var axis := (to - root).normalized()
 			var side := joint - axis * joint.dot(axis)
 			side = side.normalized() if side.length() > 0.005 else (pole - axis * pole.dot(axis)).normalized()
-			for turned in TURNS:
-				_bend(limb, to, side.rotated(axis, turned))
+			var ways: Array = TURNS.map(func(turned: float) -> Vector3: return side.rotated(axis, turned))
+			ways.append((side + clear * 1.5).normalized())
+			ways.append(clear)
+			for way: Vector3 in ways:
+				_bend(limb, to, way)
 				var fault := _fault(limb, was, pace)
 				if fault < best - 0.0005:
 					best = fault
@@ -615,9 +619,9 @@ func _clear_hem(rig, off: Vector3) -> void:
 		var fold: float = lerpf(rig._hem_waist / rig._hem_r, 1.0, part)
 		rig._hem.scale = Vector3(full.x * fold, full.y * part, full.z * fold)
 		var points: Array = []
-		for k in 8:
-			var around: Vector2 = Vector2.from_angle(TAU * k / 8.0) * rig._hem_r
-			points.append([body * (rig._hem.transform * Vector3(around.x, -rig._hem_len, around.y * 0.8)) - off, 0.01])
+		for k in 12:
+			var around: Vector2 = Vector2.from_angle(TAU * k / 12.0) * rig._hem_r
+			points.append([body * (rig._hem.transform * Vector3(around.x, -rig._hem_len, around.y * 0.8)) - off, 0.02])
 		if _worst(points).length() < 0.012:
 			break
 	rig._hem_free = Vector3.ZERO # a pose de sempre refaz a dela

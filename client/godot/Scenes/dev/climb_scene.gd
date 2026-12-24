@@ -34,6 +34,7 @@ var director
 var layer
 var here := Vector2.ZERO ## a posição que o motor daria (células)
 var clock := 0.0 ## ms
+var cost: Array[int] = [] ## us de cada quadro (diretor e pose)
 var _scale_before: Dictionary = {}
 
 
@@ -100,8 +101,10 @@ func frame(air: Dictionary, project: bool) -> void:
 		if not air.is_empty():
 			raw["air"] = air
 		director.observe(1, actor, Parse.power(raw), clock)
+	var started := Time.get_ticks_usec()
 	director.step(1.0 / FPS, clock)
 	actor.advance(1.0 / FPS)
+	cost.append(Time.get_ticks_usec() - started)
 
 
 ## O motor na parede: o ponto dela e a altura.

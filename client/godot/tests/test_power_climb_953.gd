@@ -175,6 +175,8 @@ func _whole_climb(form: String, floors: int) -> void:
 		check(r.off_wall <= 0.1, "%s: agarrado, a mão fica a %.2f u da casa (%s)" % [where, r.off_wall, r.hold_at])
 		check(r.gap <= 0.035, "%s: em pé no telhado, a sola a %.3f u da água" % [where, r.gap])
 		check(scene.actor.power == null or scene.actor.power.climb == null, "%s: de volta ao chão nada sobra" % where)
+		scene.cost.sort()
+		print("#953 custo, %s: %d us por quadro no meio, %d em 1 de cada 20, %d no pior" % [where, scene.cost[scene.cost.size() / 2], scene.cost[scene.cost.size() * 19 / 20], scene.cost[-1]])
 		scene.free_all()
 
 
