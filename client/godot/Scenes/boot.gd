@@ -14,21 +14,23 @@ const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const UiSounds := preload("res://Scenes/menu/ui_sounds.gd")
 const UserDir := preload("res://Contract/user_dir.gd")
 const StepArgs := preload("res://Scenes/dev/step_args.gd")
+const WarmReader := preload("res://Scenes/menu/warm_reader.gd")
 
 const APP := "res://Scenes/app.gd"
-const WARM := [APP, MainMenu.FAMILY_BUILDER, MainMenu.WORLD_TOUCHUP] ## lidos em segundo plano com o título na tela, nesta ordem
 const TITLE_FRAMES := 2 ## quadros até o título estar desenhado
 const MENU_STEPS := "res://Scenes/menu/menu_steps.gd"
 
 signal _quit_ready()
 
+const CROSS_WAIT_MS := 30000 ## #695: a passagem abre depois disto mesmo que o mundo de lá não termine de ser desenhado
+const HIDE_MS := 700 ## #1093: se a parte dos scripts em leitura passar disto ao fechar, a janela é minimizada enquanto ela acaba
 const QUIT_GRACE := 2.0 ## no máximo isto à espera do servidor ao fechar a janela
 
 var menu
 var app
 var quit_fn: Callable
 var quit_grace := QUIT_GRACE
-var app_reading: Callable = func() -> bool: return ResourceLoader.load_threaded_get_status(APP) == ResourceLoader.THREAD_LOAD_IN_PROGRESS ## os testes trocam
+var app_reading: Callable = func() -> bool: return WarmReader.pending(APP) ## os testes trocam
 var _entering := false
 var _app_gd: GDScript ## #546: os scripts do jogo, lidos depois do título
 var local_server = LocalServer.new()
@@ -82,22 +84,20 @@ func _show_menu() -> void:
 
 ## #546: com o título na tela, lê os scripts do jogo em segundo plano: entrar no mundo não espera por eles.
 func _warm_app() -> void:
-	if _app_gd != null or ResourceLoader.load_threaded_get_status(APP) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+	if _app_gd != null:
 		return
 	var opened = menu
 	for _i in TITLE_FRAMES:
 		await get_tree().process_frame
 	if is_instance_valid(opened) and not _quitting:
-		for path in WARM:
-			ResourceLoader.load_threaded_request(path)
+		WarmReader.want(WarmReader.GAME)
 
 
 ## Os scripts do jogo, guardados até o fim da sessão (voltar ao mundo não os lê de novo). Se o jogador entra antes de a leitura em
 ## segundo plano acabar, espera só o que falta.
 func _app_script() -> GDScript:
 	if _app_gd == null:
-		var reading := ResourceLoader.load_threaded_get_status(APP) in [ResourceLoader.THREAD_LOAD_IN_PROGRESS, ResourceLoader.THREAD_LOAD_LOADED]
-		_app_gd = ResourceLoader.load_threaded_get(APP) if reading else load(APP)
+		_app_gd = load(APP)
 	return _app_gd
 
 
@@ -106,6 +106,25 @@ func _app_script() -> GDScript:
 func _wait_app() -> void:
 	while _app_gd == null and not _quitting and is_instance_valid(menu) and app_reading.call():
 		await get_tree().process_frame
+
+
+## #695: quem atravessou chega a outro universo: o App de cá sai e o de lá é montado, tudo sob a passagem (que não é filha de nenhum dos
+## dois). O corpo não é solto: o servidor já pôs o jogador no que chegou.
+func _cross(arrival: Dictionary) -> void:
+	var old = app
+	app = null
+	if old.observer != null:
+		await old.observer.clear()
+	arrival.passage.stage = "desmontar"
+	await load("res://Scenes/multiverse/dismantle.gd").run(old)
+	arrival.passage.stage = "montar"
+	_open_app({"arrival": arrival, "resume_body": int(arrival.npcId) >= 0})
+	var until := Time.get_ticks_msec() + CROSS_WAIT_MS
+	while app != null and not app.on_stage() and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	await arrival.passage.remake()
+	if app != null:
+		app.toasts.push(String(arrival.text))
 
 
 func _play() -> void:
@@ -125,12 +144,15 @@ func _play() -> void:
 	if menu != null:
 		menu.queue_free()
 		menu = null
+	_open_app({"quick_start": quick, "resume_body": continued, "fresh_world": fresh, "early_world": early_world})
+
+
+func _open_app(entry: Dictionary) -> void:
 	app = _app_script().new()
-	app.early_world = early_world
 	app.settings = settings
-	app.quick_start = quick
-	app.resume_body = continued
-	app.fresh_world = fresh
+	for key in entry:
+		app.set(key, entry[key])
+	app.crossed.connect(_cross)
 	app.menu_requested.connect(_show_menu)
 	app.quit_requested.connect(quit_gracefully)
 	if prefs_applied: # #574: o sol do mundo nasce durante a montagem da cena; recebe o nível de sombras escolhido ao entrar
@@ -140,6 +162,7 @@ func _play() -> void:
 
 ## #587: a pasta descartável de uma execução `--steps` não sobra no temporário.
 func _exit_tree() -> void:
+	WarmReader.finish()
 	UserDir.discard()
 
 
@@ -154,12 +177,20 @@ func quit_gracefully() -> void:
 	if _quitting:
 		return
 	_quitting = true
+	WarmReader.cancel()
 	if app != null:
 		_released = false
 		_release_app()
 		if not _released:
 			get_tree().create_timer(quit_grace).timeout.connect(func(): _quit_ready.emit())
 			await _quit_ready
+	var asked := Time.get_ticks_msec()
+	var hidden := false
+	while WarmReader.busy() and Time.get_ticks_msec() - asked < WarmReader.GRACE_MS: # #1093: sair no meio de um script escreve erros
+		if not hidden and Time.get_ticks_msec() - asked > HIDE_MS:
+			hidden = true
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
+		await get_tree().process_frame
 	local_server.stop()
 	quit_fn.call()
 

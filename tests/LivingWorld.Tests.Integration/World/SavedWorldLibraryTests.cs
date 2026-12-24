@@ -164,7 +164,7 @@ public class SavedWorldLibraryTests
         Assert.True(library.Create(host, simulation, b, bClock));
         Assert.Null(simulation.AdminPause);
         Assert.Equal((null, false), (simulation.ManualDeltaMs, simulation.Accelerated)); // #256: o Δ do admin não passa ao mundo novo
-        for (int i = 0; i < 3; i++) simulation.CountPausedCycle();
+        simulation.CountPausedTime(TimeSpan.FromDays(3).TotalMilliseconds);
         Assert.True(simulation.IsPaused);
         Assert.Equal(new ulong[] { 1, 2 }, library.List().Select(w => w.Seed).Order().ToArray());
         var currentRepository = library.Repository;

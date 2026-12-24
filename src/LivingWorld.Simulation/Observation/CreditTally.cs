@@ -102,6 +102,7 @@ public sealed class CreditTally(WorldState world) : IWorldEventSink
         foreach (var n in world.Npcs) total += n.Wallet.Amount;
         foreach (var w in world.Workplaces) total += w.Treasury.Amount;
         foreach (var c in world.Cities) total += c.Treasury.Amount;
+        if (world.Ground is { } ground) foreach (var b in ground.Builds) total += b.Escrow; // o que está separado para a oficina em obra
         _initialMoney ??= total;
         MaxDrift = Math.Max(MaxDrift, Math.Abs(total - _initialMoney.Value));
     }

@@ -54,6 +54,35 @@ public class EventInvolvementTests
         Assert.False(Read(WorldEventKind.Assault, $"3|{adult}|ofensa|10|ferido|0|9").RecordOnly);
     }
 
+    [Theory]
+    [InlineData(LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.SystemName, WorldEventKind.Starvation, "3")]
+    [InlineData(LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.SystemName, WorldEventKind.Birth, "3|4|5")]
+    [InlineData(LivingWorld.Simulation.Ecology.FloraLifecycleSystem.SystemName, WorldEventKind.Death, "3")]
+    public void An_animal_or_a_plant_is_not_the_person_with_its_number(string source, WorldEventKind kind, string payload)
+    {
+        var evt = new WorldEvent(10, kind, payload, SourceSystem: source);
+        var involved = EventInvolvementReader.Read(World, evt);
+
+        Assert.Empty(EventInvolvementReader.People(involved)); // #898
+        Assert.Null(EventInvolvementReader.LocationOf(World, evt, involved));
+    }
+
+    /// <summary>#969: no mapa, o número de uma coisa punha o evento onde está a pessoa de mesmo número.</summary>
+    [Theory]
+    [InlineData(LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.SystemName, WorldEventKind.Starvation, "3")]
+    [InlineData("WorldState", WorldEventKind.Minted, "3|motivo")]
+    [InlineData("ProductionSystem", WorldEventKind.ResourceLost, "3|1|5")]
+    [InlineData("OutbreakSystem", WorldEventKind.OutbreakEnded, "3|cidade|5")]
+    [InlineData("SkyDamage", WorldEventKind.AsteroidImpact, "3|1|2|5")]
+    public void An_event_about_a_thing_is_not_placed_on_the_person_with_its_number(string source, WorldEventKind kind, string payload)
+    {
+        var visual = Assert.Single(LivingScopeProjector.Build(World, new VisualScope(VisualScopeKind.World, ""), [new WorldEvent(10, kind, payload, SourceSystem: source)]).Events,
+            e => e.Kind == kind);
+
+        Assert.Null(visual.Location);
+        Assert.Empty(EventInvolvementReader.People(visual.Involved!));
+    }
+
     [Fact]
     public void Birth_names_baby_parents_and_household()
     {

@@ -30,9 +30,11 @@ public static class ScenarioLoaderV2
 
     /// <param name="progress">AD-175: avisado com cada etapa de <see cref="ScenarioLoadStages"/> ao começá-la; só informa
     /// (a tela de carregamento do cliente), não muda nada no mundo nem na ordem do que é montado.</param>
+    /// <param name="names">#732: recebe os nomes que o cenário declara e diz quais o mundo guarda (os que o período dele não tem). Nulo: não guarda nenhum.</param>
     public static Result<(WorldState World, WorldClock Clock)> LoadWorld(
-        string json, int maxIterationsPerTick = 1000, Action<string>? progress = null) =>
-        Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false);
+        string json, int maxIterationsPerTick = 1000, Action<string>? progress = null,
+        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null) =>
+        Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false, names);
 
     /// <summary>#539 (AD-390): a planta do Novo mundo: o mapa, as cidades e os locais de trabalho autorados postos pelo MESMO
     /// <see cref="WorkplacePlacer"/> e na mesma ordem da criação (antes das casas), sem famílias, economia nem relógio. O ponto
@@ -45,7 +47,8 @@ public static class ScenarioLoaderV2
     }
 
     private static Result<(WorldState World, WorldClock Clock)> Load(
-        string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces)
+        string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces,
+        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null)
     {
         progress?.Invoke(ScenarioLoadStages.Terrain);
         if (LivingWorld.Simulation.Packs.PeriodPacks.NotApplied(json) is { } packs) return Result<(WorldState, WorldClock)>.Fail(packs); // #812
@@ -103,7 +106,8 @@ public static class ScenarioLoaderV2
             writtenWeather?["Planet"]?["Atmosphere"] as System.Text.Json.Nodes.JsonObject);
         if (!litClimate.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(litClimate.Error!);
         var climateRules = stopAfterWorkplaces ? litClimate.Value
-            : LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather);
+            : LivingWorld.Simulation.Climate.WorldPlace.Settled(LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather),
+                cosmos.Value is not null, definition.Map.Seed);
         if (!stopAfterWorkplaces) LivingWorld.Simulation.Climate.ScenarioPlanet.Release();
         var world = new WorldState(
             calendar, definition.Map.Seed, definition.Map,
@@ -137,9 +141,11 @@ public static class ScenarioLoaderV2
             naturalWaterRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["NaturalWater"]?["Enabled"]?.GetValue<bool>() == false
                 ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
         world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
-        // AD-141: invenção ligada por padrão; o bloco opcional {"Invention": {"Enabled": false}} desliga
-        world.UseInvention(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"]?["Enabled"]?.GetValue<bool>() == false
-            ? null : ScenarioRunner.DefaultInventionRules); // AD-149: mesma invenção do cenário de código
+        if (names is not null) world.DeclareNames(names(PeriodCatalog.From(definition)));
+        var invention = InventionScenarioReader.Read(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"],
+            definition.Disease ?? LivingWorld.Domain.Health.DiseaseRules.Disabled); // AD-141, #176, #177
+        if (!invention.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(invention.Error!);
+        world.UseInvention(invention.Value);
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
         world.UseCrime(System.Text.Json.Nodes.JsonNode.Parse(json)?["Crime"]?["Enabled"]?.GetValue<bool>() == false
             ? null : LivingWorld.Domain.Crime.CrimeRules.Default);
@@ -149,6 +155,8 @@ public static class ScenarioLoaderV2
         // #690: linhas do tempo e universos; bloco opcional {"Multiverse": {...}}; ausente = desligado, mundo igual ao de antes
         var multiverse = LivingWorld.Simulation.Multiverse.MultiverseScenarioBlock.Read(json);
         if (!multiverse.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(multiverse.Error!);
+        if (multiverse.Value?.Words?.Validate(id => world.PopulationCatalog.IsValidProfession(new(id)), id => world.Map.Catalog.IsValidResource(new(id))) is { } unknown)
+            return Result<(WorldState, WorldClock)>.Fail(unknown); // #756: a correspondência fala do que existe neste cenário
         world.UseMultiverse(multiverse.Value);
         world.UsePresence(presence.Value); // #68: bloco opcional Presence
         // AD-196: o que acontece com quem some e não volta é dado de cenário; bloco opcional
@@ -162,6 +170,10 @@ public static class ScenarioLoaderV2
                 return Result<(WorldState, WorldClock)>.Fail(invalid.Error!);
             if (players?.Possession.Mind?.Validate() is { IsSuccess: false } mute) // #207
                 return Result<(WorldState, WorldClock)>.Fail(mute.Error!);
+            if (players?.Possession.PursuitMinutesValue is < 1 or > 60) // #954
+                return Result<(WorldState, WorldClock)>.Fail("Players.Possession.PursuitMinutesValue: deve ficar entre 1 e 60");
+            if (players?.Possession.SightingMinutesValue is < 1 or > 1440) // #1059
+                return Result<(WorldState, WorldClock)>.Fail("Players.Possession.SightingMinutesValue: deve ficar entre 1 e 1440");
             world.UsePlayers(players);
         }
 

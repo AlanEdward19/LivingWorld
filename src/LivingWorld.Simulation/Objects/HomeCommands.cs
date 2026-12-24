@@ -213,35 +213,56 @@ public static class HomeCommands
         var rooms = BuildingRooms.Of(building, catalog);
         if (floor < 0 || floor >= layout.FloorLayouts.Count) return "esse andar não existe";
         if (facing is not (0 or 90 or 180 or 270)) return "giro inválido (0, 90, 180 ou 270)";
-        var floorLayout = layout.FloorLayouts[floor];
-        var materials = floorLayout.Cells.ToDictionary(c => c.Cell, c => c.Material);
+        return PlacementOn(FloorOf(layout, rooms, catalog, pieces, ignore, floor), catalog, pieces, ignore, item, floor, cell, facing);
+    }
+
+    /// <summary>O andar como a validação do lugar o vê, sem a peça <c>ignore</c>: não depende da célula nem do giro, então quem procura lugar (<see cref="HomeFit.Nearest"/>) o monta uma vez por andar (#304).</summary>
+    internal sealed record PlacementFloor(CachedRooms Rooms, Dictionary<CellCoord, BuildingMaterial> Materials, HashSet<CellCoord> Others, HashSet<CellCoord> FloorCells, HashSet<CellCoord> Walkable, HashSet<CellCoord> Doorways, CellCoord? Start)
+    {
+        /// <summary>Rascunho: as outras peças mais a que se experimenta; quem o usa o devolve como estava.</summary>
+        public HashSet<CellCoord> Blocked { get; } = [.. Others];
+    }
+
+    internal static PlacementFloor FloorOf(BuildingLayout layout, CachedRooms rooms, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int ignore, int floor)
+    {
+        var materials = layout.FloorLayouts[floor].Cells.ToDictionary(c => c.Cell, c => c.Material);
+        var from = FurniturePlanner.StartOf(materials, floor);
+        CellCoord? entry = from is { } start ? FurniturePlanner.EntryOf(materials, start, floor) : null;
+        return new PlacementFloor(rooms, materials, HomeFurniture.CellsOf(pieces, catalog, floor, ignore),
+            materials.Where(kv => kv.Value == BuildingMaterial.Floor).Select(kv => kv.Key).ToHashSet(),
+            materials.Where(kv => InteriorWalkability.IsWalkable(kv.Value)).Select(kv => kv.Key).ToHashSet(), HomeEditor.Doorways(rooms.Floors[floor], entry), from);
+    }
+
+    internal static string? PlacementOn(PlacementFloor on, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int ignore, HomeItem item, int floor, CellCoord cell, int facing)
+    {
+        var (rooms, materials, others, floorCells, walkable, doorways, start) = on;
         if (!materials.TryGetValue(cell, out var material)) return "aqui não é piso da casa";
         if (material != BuildingMaterial.Floor) return "porta e escada ficam livres";
 
         // #266: a pegada inteira vale, no giro pedido: em piso, sem outra peça (#265: o que foi comprado espera no depósito, sem lugar reservado), fora da passagem das portas, sem atravessar parede, com lado livre
         var body = FurnitureBody.Of(catalog.Find(item.Object), cell, facing);
-        var others = HomeFurniture.CellsOf(pieces, catalog, floor, ignore);
-        CellCoord? entry = FurniturePlanner.StartOf(materials, floor) is { } start ? FurniturePlanner.EntryOf(materials, start, floor) : null;
         var walls = rooms.Blocked[floor];
-        var floorCells = materials.Where(kv => kv.Value == BuildingMaterial.Floor).Select(kv => kv.Key).ToHashSet();
-        var walkable = materials.Where(kv => InteriorWalkability.IsWalkable(kv.Value)).Select(kv => kv.Key).ToHashSet();
-        var doorways = HomeEditor.Doorways(rooms.Floors[floor], entry);
         if (FurniturePlacement.Refusal(body, floorCells, others, doorways, walls, walkable, needWall: item.Wall) is { } geometry) return geometry;
-        foreach (var c in body.Cells)
-            if (item.Rooms is { Count: > 0 } allowed && rooms.RoomAt(floor, c) is { } room && room.Kind is { } kind && !allowed.Contains(kind))
-                return $"esse móvel só vai em: {string.Join(", ", allowed)}";
+        for (int i = 0; i < body.Width; i++)
+            for (int j = 0; j < body.Depth; j++)
+                if (item.Rooms is { Count: > 0 } allowed && rooms.RoomAt(floor, body.At(i, j)) is { Kind: { } kind } && !allowed.Contains(kind))
+                    return $"esse móvel só vai em: {string.Join(", ", allowed)}";
 
-        var blocked = new HashSet<CellCoord>(others);
-        foreach (var c in body.Cells) blocked.Add(c);
-        for (int i = 0; i < pieces.Count; i++) // a peça nova não pode deixar outra sem lado livre
+        var blocked = on.Blocked; // a pegada não pisa em outra peça (Refusal), então tirar as células dela devolve o conjunto como estava
+        for (int i = 0; i < body.Width; i++)
+            for (int j = 0; j < body.Depth; j++) blocked.Add(body.At(i, j));
+        string? refusal = null;
+        for (int i = 0; refusal is null && i < pieces.Count; i++) // a peça nova não pode deixar outra sem lado livre
         {
             if (i == ignore || pieces[i].Spot is not { } other || other.Floor != floor || catalog.Find(item.Object)?.Near?.Contains(pieces[i].Id) == true) continue; // a cadeira junto da mesa não tira o acesso dela
             var neighbour = FurnitureBody.Of(catalog.Find(pieces[i].Id), other.Cell, other.Facing);
-            if (FurniturePlacement.HasAccess(neighbour, others, walls, walkable) && !FurniturePlacement.HasAccess(neighbour, blocked, walls, walkable)) return "tiraria o acesso de outro móvel";
+            if (FurniturePlacement.HasAccess(neighbour, others, walls, walkable) && !FurniturePlacement.HasAccess(neighbour, blocked, walls, walkable)) refusal = "tiraria o acesso de outro móvel";
         }
 
-        if (!HomeEditor.AllConnected(floorLayout, rooms.Floors[floor], blocked)) return "fecharia o caminho até a porta";
-        return null;
+        if (refusal is null && start is { } from && !FurniturePlanner.AllReachable(walkable, blocked, from, walls)) refusal = "fecharia o caminho até a porta";
+        for (int i = 0; i < body.Width; i++)
+            for (int j = 0; j < body.Depth; j++) blocked.Remove(body.At(i, j));
+        return refusal;
     }
 
     // ---------------- obra ----------------
@@ -449,7 +470,7 @@ public static class HomeCommands
         Car = edit.Car,
     };
 
-    private static HomeEdit Editable(WorldState world, Building building)
+    internal static HomeEdit Editable(WorldState world, Building building)
     {
         building.Edit ??= new HomeEdit();
         return building.Edit;

@@ -8,6 +8,7 @@ const Room := preload("res://Scenes/power/power_room.gd")
 const PowerBody := preload("res://Scenes/power/power_body.gd")
 const Climb := preload("res://Scenes/power/power_climb.gd")
 const Transform := preload("res://Scenes/power/kinds/transform.gd")
+const Landing := preload("res://Scenes/power/power_landing.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const HELD: Array[String] = ["aura", "beam", "tether", "shield", "eyes", "sky", "portal", "trail"] ## acabam quando o motor tira o uso
@@ -36,6 +37,7 @@ const DEV_ID := -2 ## quem os passos de desenvolvimento mexem, sem uso no motor
 var layer
 var woke := Callable() ## (há alguém com poder à vista): avisado só quando muda; o resto do jogo não pergunta a cada quadro
 var _told := false
+var landing = null ## #1019: o anel de onde o corpo do jogador vai pousar; nasce no primeiro salto
 var _people: Dictionary = {} ## id -> estado de quem tem poder à vista
 
 
@@ -50,6 +52,8 @@ func busy() -> bool:
 func _tell() -> void:
 	if _told != busy():
 		_told = busy()
+		if not _told:
+			_mark({}) # sem ninguém, ninguém mais passa por `step`
 		if woke.is_valid():
 			woke.call(_told)
 
@@ -327,6 +331,7 @@ func _aura(state: Dictionary) -> void:
 func step(delta: float, now_ms: float = 0.0) -> void:
 	var started := Time.get_ticks_usec()
 	var calm: bool = layer.read_calm()
+	var arc: Dictionary = {}
 	for id in _people.keys():
 		var state: Dictionary = _people[id]
 		state.body.calm = calm
@@ -336,9 +341,24 @@ func step(delta: float, now_ms: float = 0.0) -> void:
 			_tell()
 			continue
 		_advance(state, delta, now_ms)
+		if state.actor.driven and state.power.air.get("to") != null and now_ms < state.power.air.end:
+			arc = state.power.air
 		if (state.leaving or not _shows(state.power)) and state.change == 0 and state.body.idle():
 			forget(id)
+	_mark(arc)
 	FrameCost.add("power_body", started)
+
+
+## #1019: o anel no lugar em que o arco do jogador acaba; vazio = não está em arco nenhum.
+func _mark(arc: Dictionary) -> void:
+	if arc.is_empty():
+		if landing != null and is_instance_valid(landing):
+			landing.visible = false
+		return
+	if landing == null or not is_instance_valid(landing):
+		landing = Landing.new()
+		layer.add_child(landing)
+	landing.mark(arc.to, arc.get("to_height", 0.0), layer.height_under)
 
 
 func _advance(state: Dictionary, delta: float, now_ms: float) -> void:
