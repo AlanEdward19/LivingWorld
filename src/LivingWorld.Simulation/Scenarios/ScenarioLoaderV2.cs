@@ -284,9 +284,16 @@ public static class ScenarioLoaderV2
 
         // As oficinas autoradas ocupam o terreno ANTES das casas semeadas: com a população já assentada o mapa pequeno
         // (presets 10x10 e 20x20) não tinha mais célula livre e o cenário falhava com "nenhuma célula livre".
+        var raised = new Dictionary<InitialWorkplace, Building>(ReferenceEqualityComparer.Instance);
+        foreach (var workplace in definition.Economy.Workplaces.Where(w => w.Plan is not null)) // #46: o desenho tem o lugar dele antes de os outros procurarem o seu
+        {
+            var building = WorkplacePlacer.RaiseDrawn(world, workplace);
+            if (!building.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(building.Error!);
+            raised[workplace] = building.Value!;
+        }
         foreach (var workplace in definition.Economy.Workplaces)
         {
-            var placed = WorkplacePlacer.Place(world, workplace);
+            var placed = WorkplacePlacer.Place(world, workplace, raised.GetValueOrDefault(workplace));
             if (!placed.IsSuccess)
                 return Result<(WorldState, WorldClock)>.Fail(placed.Error!);
         }
@@ -337,6 +344,7 @@ public static class ScenarioLoaderV2
             powerIds: definition.Extraordinary.Descriptors.Select(d => d.Id).ToList());
         if (!authoredResult.IsSuccess)
             return Result<(WorldState, WorldClock)>.Fail(authoredResult.Error!);
+        int authoredIndex = 0;
         var gifted = new List<(NpcId Id, IReadOnlyList<string> Powers)>(); // #825
         foreach (var family in authoredResult.Value!)
         {
@@ -346,8 +354,10 @@ public static class ScenarioLoaderV2
             if (home is null)
                 return Result<(WorldState, WorldClock)>.Fail(
                     $"AuthoredHouseholds: o assentamento '{family.Settlement ?? "inicial"}' não tem cidade no cenário");
+            var drawnLot = DrawnPlanRules.HomeLot(world, home, family, $"AuthoredHouseholds[{authoredIndex++}]"); // #46
+            if (!drawnLot.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(drawnLot.Error!);
             long firstId = world.NextNpcId;
-            PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home);
+            PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home, drawnLot.Value);
             for (int i = 0; i < family.Members.Count; i++) // os ids seguem a ordem da lista
                 if (family.Members[i].Powers is { Count: > 0 } powers) gifted.Add((new NpcId(firstId + i), powers));
             // #258: quem o cenário põe já empregado (o comerciante do mercado) começa na folha do local; os outros procuram emprego
