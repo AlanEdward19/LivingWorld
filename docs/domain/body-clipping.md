@@ -32,9 +32,9 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   joelho passar da borda; as costas ficam fora do encosto (`_clear_back`). A sola fica no chão (#592): a perna
   adulta tem a proporção real (coxa + canela = metade da altura) e, se o assento é alto para ela, o quadril vem para a beira e a coxa
   desce até o pé pousar (`_perch`). A criança pequena fica com o pé pendurado.
-- **Deitar** (`lie`): o eixo do corpo no colchão medido, o travesseiro inclina a cabeça, a cabeceira empurra o corpo. A cama
-  própria do NPC e a de doente são medidas do mesmo jeito (`UseAnchor.measure_own`; colchão e travesseiro são tecido, a coberta
-  por cima do corpo não é onde ele deita).
+- **Deitar** (`bed_rest.gd`, #1249): costas, nuca, coxa, pé e mão encostam no que está sob cada um (até 3 cm). O travesseiro ergue
+  o tronco, a cabeceira empurra o corpo e o pé de quem não cabe passa da beira; a conta só se refaz se a cama ou o corpo muda. A
+  cama própria e a de doente são medidas igual (`UseAnchor.measure_own`; a coberta por cima do corpo não é onde ele deita).
 - **Caído** (`_rest_on_floor`): o tronco girado encosta no piso pela malha; a nuca e o cabelo (maiores que as costas na criança)
   giram o mínimo no pescoço até pousar; de lado, a roda da saia assenta no apoio do tronco. **Dormir no chão** (#612): a mesma
   regra da cabeça (`UseMotion.rest_head`) e do tronco, guardada por ator até mudar a forma (`npc_actor.lying_rest`). **Ajoelhado**: o pé que gira ao ajoelhar sobe o que a malha do sapato pede já na transição.

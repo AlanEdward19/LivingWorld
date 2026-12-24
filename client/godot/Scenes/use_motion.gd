@@ -9,6 +9,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const Pose := preload("res://Scenes/body_pose.gd")
 const UseAnchor := preload("res://Scenes/use_anchor.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
+const BedRest := preload("res://Scenes/bed_rest.gd")
 
 const STAND := "stand"
 const SIT := "sit"
@@ -451,42 +452,29 @@ static func _knee_drop(a, edge: float, give: float) -> float:
 	return drop
 
 
-## Deitado de costas (dormir, abraçados): as costas no topo MEDIDO do que está sob o tronco (o lençol e a coberta da cama, que afundam) e,
-## se o travesseiro sob a cabeça é mais alto, o tronco se ergue nele (inclinado no quadril) em vez da cabeça entrar no travesseiro. Sem peça
-## medida, no chão do corpo (a cama própria do NPC é desenhada à altura dele).
+## Deitado de costas (dormir, abraçados): numa peça medida, as costas, a nuca, a coxa e o pé encostam no que está embaixo de cada um
+## (#1249, `bed_rest.gd`; a conta fica guardada no ator). Sem peça medida, no chão do corpo.
 static func lie(a, own: Array = []) -> void:
 	var boxes: Array = own if not own.is_empty() else a.use_boxes
 	var hip_z: float = lying_hip(a)
 	var axis := 0.27
 	var tilt := 0.0
+	var legs: Array = []
 	if not boxes.is_empty():
-		var k := _k(a)
-		var torso: AABB = a._torso.transform * a._torso.mesh.get_aabb()
-		var back: float = -torso.position.z # do meio do tronco às costas (deitado, o -z do tronco vira -y)
-		var under := UseAnchor.top_under(boxes, -0.15, 0.15, (hip_z - 0.5) * k, hip_z * k, 1.2)
-		if float(under.top) > 0.0:
-			axis = float(under.top) / k + back
-		var head_y: float = a._head.position.y - a.hip_y # do quadril à cabeça, ao longo do corpo
-		var pillow := UseAnchor.top_under(boxes, -0.08, 0.08, (hip_z - head_y - 0.08) * k, (hip_z - head_y + 0.08) * k, 1.2)
-		if float(pillow.top) > 0.0:
-			tilt = asin(clampf((float(pillow.top) / k + _head_back(a) - axis) / head_y, 0.0, 0.4))
-		# a cabeça não entra na cabeceira: o corpo desce na cama o que faltar (o mais alto não cabe no meio do colchão)
-		var reach: float = head_y * cos(tilt) + _head_back(a)
-		var head_at := Vector3(0, axis + head_y * sin(tilt), hip_z - head_y * cos(tilt)) * k
-		var board := -INF
-		for entry in boxes:
-			var box: AABB = entry.box
-			if box.end.z < head_at.z and box.position.y < head_at.y + 0.1 and box.end.y > head_at.y - 0.1 and absf(box.get_center().x) < box.size.x * 0.5 + 0.1:
-				board = maxf(board, box.end.z)
-		if board > -INF:
-			hip_z = maxf(hip_z, (board + UseAnchor.CLEAR_M) / k + reach)
+		var rest: Dictionary = a.bed_rest(boxes, hip_z, _k(a))
+		hip_z = rest.hip_z
+		axis = rest.axis
+		tilt = rest.tilt
+		legs = rest.legs
+		for i in a._arms.size():
+			a._arms[i].rotation.x = rest.arms[i]
 	var basis := Basis(Vector3.RIGHT, -PI / 2.0 + tilt)
 	a._body.basis = basis
 	a._body.position = Vector3(0, axis, hip_z) - basis * Vector3(0, a.hip_y, 0)
-	a._head.rotation.x = 0.2 - tilt
+	a._head.rotation.x = BedRest.NAPE - tilt
 	for i in a._legs.size():
-		a._legs[i].position = Vector3(a.LEG_X * (-1 if i == 0 else 1), axis, hip_z)
-		a._legs[i].rotation.x = -PI / 2.0
+		a._legs[i].position = Vector3(a.LEG_X * (-1 if i == 0 else 1), axis if legs.is_empty() else float(legs[i][0]), hip_z)
+		a._legs[i].rotation.x = -PI / 2.0 + (0.0 if legs.is_empty() else float(legs[i][1]))
 	a.bare_floor = boxes.is_empty()
 	if a.bare_floor: # #612: no chão, o corpo e a cabeça de cada um (o porte, o cabelo, o chapéu) pousam nele, não abaixo dele
 		var rest: Array = a.lying_rest()
@@ -494,17 +482,6 @@ static func lie(a, own: Array = []) -> void:
 		a._body.position.y += float(rest[1])
 		for leg in a._legs:
 			leg.position.y += float(rest[1])
-
-
-## Da junta da cabeça à nuca (unidades, com o cabelo): o quanto a cabeça deitada desce abaixo do eixo do pescoço.
-static func _head_back(a) -> float:
-	var out := 0.0
-	for part in a._head.get_children():
-		var mesh := part as MeshInstance3D
-		if mesh != null and mesh.mesh != null and mesh.visible:
-			var box: AABB = (a._head.transform * mesh.transform) * mesh.mesh.get_aabb()
-			out = maxf(out, a._head.position.z - box.position.z)
-	return out
 
 
 ## #589: em pé sobre o que está sob os pés (o piso do box do chuveiro): o corpo sobe o topo medido; o rig planta os pés nele.

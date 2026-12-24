@@ -11,6 +11,7 @@ const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const UseAnchor := preload("res://Scenes/use_anchor.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
+const LOOSE_FLEX := 0.10 ## rad: o cotovelo de quem não usa a mão
 const SHOE := Color("4a3524")
 const BELT := Color("3a2a1c")
 const LEG_X := 0.08
@@ -566,9 +567,12 @@ func _drape_hem(a, lying: bool, flat: bool) -> void:
 			var free := Vector3(tb.x, 1.0, tb.z)
 			if _hem_free != free:
 				_hem.scale = free
+				_hem.rotation.x = 0.0
 				_hem_free = free
 			return
 	_hem_free = Vector3.ZERO
+	if not lying and _hem.rotation.x != 0.0:
+		_hem.rotation.x = 0.0
 	# #612: a conta é feita em números e a escala vai ao nó uma vez, só se mudou (em pé e andando ela não muda: a multidão não reenvia
 	# o transform da saia a cada quadro)
 	var now: Vector3 = _hem.scale
@@ -595,7 +599,9 @@ func _drape_hem(a, lying: bool, flat: bool) -> void:
 			_hem.scale = want
 		return
 	var torso_back: float = -(a._torso.transform * a._torso.mesh.get_aabb()).position.z
-	_hem.scale = Vector3(sx, sy, minf(a._torso_base.z, torso_back / (_hem_r * 0.8)))
+	var bed: Vector2 = a.hem_on_bed()
+	_hem.rotation.x = bed.x # #1249: na cama a barra acompanha as pernas; o tronco se ergue no travesseiro
+	_hem.scale = Vector3(sx, sy, minf(bed.y, torso_back / (_hem_r * 0.8)))
 	var side_down := absf(a._body.transform.basis.x.y)
 	if side_down > 0.01: # #612: de lado (caído) a roda desce pela lateral: o pano assenta no apoio do tronco, não abaixo dele
 		var inv: Transform3D = a.global_transform.affine_inverse()
@@ -783,12 +789,17 @@ func _forearm_clear(a, i: int, sol: Dictionary, k: float, skin: float) -> bool:
 	return true
 
 
+## #1249: o cotovelo do braço solto, para medir onde a mão pousa.
+func rest_elbow(i: int) -> void:
+	_elbows[i].basis = Basis(Vector3.RIGHT, LOOSE_FLEX)
+
+
 func _finalize_arms(a) -> void:
 	var inverse: Transform3D = a._body.transform.affine_inverse()
 	for i in 2:
 		var arm: Node3D = a._arms[i]
 		var rx := -arm.rotation.x
-		var flex := clampf(0.10 + 0.32 * maxf(0.0, rx), 0.0, 2.3) + 0.9 * run * gait
+		var flex := clampf(LOOSE_FLEX + 0.32 * maxf(0.0, rx), 0.0, 2.3) + 0.9 * run * gait
 		var weight: float = _ik_w[i]
 		if weight > 0.001 and _ik_target[i] != null:
 			var side := -1.0 if i == 0 else 1.0

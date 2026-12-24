@@ -14,6 +14,7 @@ const Rig := preload("res://Scenes/npc_rig.gd")
 const BodyPose := preload("res://Scenes/body_pose.gd")
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
+const BedRest := preload("res://Scenes/bed_rest.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 const PowerBody := preload("res://Scenes/power/power_body.gd")
@@ -2044,6 +2045,25 @@ func lying_rest() -> Array:
 	return _rest
 
 
+## #1249: como este corpo assenta na cama `boxes`: medido quando a cama, o corpo ou a roupa muda, não a cada quadro.
+var _lie_boxes: Array = []
+var _lie_key: Array = []
+var _lie: Dictionary = {}
+func bed_rest(boxes: Array, hip: float, k: float) -> Dictionary:
+	var key := [k, hip, hip_y, _torso.mesh, _torso_base, _coat_node.mesh if _coat_node != null and _coat_node.visible else null, _hair_mesh.mesh, _hair_mesh.scale, _hair_mesh.visible, _head.scale,
+		_head.get_child_count(), _hat.get_instance_id() if is_instance_valid(_hat) and _hat.visible else 0, _legs[0].get_child_count(), _body.get_child_count(), form, _rig != null and _rig.active]
+	if key != _lie_key or not (is_same(boxes, _lie_boxes) or boxes == _lie_boxes):
+		_lie_key = key
+		_lie = BedRest.solve(self, boxes, hip, k)
+	_lie_boxes = boxes
+	return _lie
+
+
+## A barra da roupa de quem está deitado numa peça medida: [giro, fundo] (`BedRest`); no chão, a de sempre.
+func hem_on_bed() -> Vector2:
+	return _lie.hem if not bare_floor and _lie.has("hem") and _lies(_last_effective) else Vector2(0.0, _torso_base.z)
+
+
 static func _lies(key: String) -> bool:
 	return key == "sleep" or UseMotion.lying(key)
 
@@ -2217,6 +2237,9 @@ func _animate(dt: float) -> void:
 		if _blend_lying: # #589: deitar e levantar: a meio da mistura nada do corpo fica abaixo do chão (sobe o que a malha pede)
 			var low := UseMotion._lowest(global_transform.affine_inverse(), [_torso] + _legs[0].find_children("*", "MeshInstance3D", true, false)
 				+ _legs[1].find_children("*", "MeshInstance3D", true, false) + _head.find_children("*", "MeshInstance3D", true, false)) # #612: e a cabeça
+			var bed := _own_bed_boxes()
+			if not bed.is_empty(): # #1249: nem atravessa a cama própria, que ele já tem embaixo dos pés
+				low = minf(low, -BedRest.lift_over(self, bed, UseMotion._k(self)))
 			if low < 0.0:
 				_body.position.y -= low
 				for leg in _legs:
