@@ -67,17 +67,26 @@ internal static class PowerRealtimeLoader
     private static PowerEnergyDescriptor? Energy(JsonNode? node, string at)
     {
         if (node is null) return null;
-        var block = Object(node, at, "Max", "Start", "Regen", "ChargePerSecond", "MasteryPerUse", "MasteryPerChargeSecond", "MasteryScale");
+        var block = Object(node, at, "Max", "Start", "Regen", "ChargePerSecond", "MasteryPerUse", "MasteryPerChargeSecond", "MasteryScale", "WeakBelow", "Sun");
         if (block["Max"] is null) throw new FieldError($"{at}.Max: campo obrigatório ausente");
+        var regen = Tokens(block, at, "Regen", static token => PowerFormTokens.Regen(token).Error);
         return new PowerEnergyDescriptor(
             Number(block, at, "Max", 0, 1, MaxNumber),
-            Tokens(block, at, "Regen", static token => PowerFormTokens.Regen(token).Error),
+            regen,
             Number(block, at, "Start", 1, 0, 1),
             Number(block, at, "ChargePerSecond", 0, 0, MaxNumber),
             Number(block, at, "MasteryPerUse", 0, 0, 100),
             Number(block, at, "MasteryPerChargeSecond", 0, 0, 100),
-            Number(block, at, "MasteryScale", 0, 0, 1000));
+            Number(block, at, "MasteryScale", 0, 0, 1000),
+            Number(block, at, "WeakBelow", 0, 0, 100),
+            PowerSunLoader.Load(block["Sun"], $"{at}.Sun", regen));
     }
+
+    /// <summary>Efeitos que algum sistema lê o tempo todo, sem uso: os únicos que valem numa forma ou sob uma estrela.</summary>
+    internal static List<string> PassiveEffects(JsonObject block, string at, string field, string where) =>
+        Tokens(block, at, field, token => !IsWilled(token) && Array.Exists(Passive, head => token.StartsWith(head, StringComparison.Ordinal))
+            ? Known(token, ExtraordinaryMechanicKind.Effect)
+            : $"token '{token}' não vale {where} (só efeito contínuo: {string.Join(", ", Passive)}); use Powers");
 
     private static IReadOnlyList<PowerFormDescriptor>? Forms(JsonNode? node, string id)
     {
@@ -92,9 +101,7 @@ internal static class PowerRealtimeLoader
             string at = At(id, $"Forms[{formId}]");
             forms.Add(new PowerFormDescriptor(
                 formId,
-                Tokens(block, at, "Effects", token => !IsWilled(token) && Array.Exists(Passive, head => token.StartsWith(head, StringComparison.Ordinal))
-                    ? Known(token, ExtraordinaryMechanicKind.Effect)
-                    : $"token '{token}' não vale numa forma (só efeito contínuo: {string.Join(", ", Passive)}); use Powers"),
+                PassiveEffects(block, at, "Effects", "numa forma"),
                 Tokens(block, at, "Powers", static _ => null),
                 Tokens(block, at, "Costs", static token => Known(token, ExtraordinaryMechanicKind.Cost)),
                 Tokens(block, at, "Learn", static token => PowerFormTokens.Learn(token).Error),

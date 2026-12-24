@@ -44,6 +44,10 @@ public sealed class Npc
     [JsonIgnore]
     public Action<Npc>? ControllerObserver { get; set; }
 
+    /// <summary>#1228: avisa com a casa de antes quando a pessoa troca de casa ou fica sem ela: o que tinha pousado lá sai com ela ou fica para trás.</summary>
+    [JsonIgnore]
+    public Action<Npc, HouseholdId?>? HouseholdObserver { get; set; }
+
     /// <summary>AD-197l: avisa quem acompanha os viajantes (índice dos vivos, só no passo fino) quando o NPC começa ou deixa de viajar.</summary>
     [JsonIgnore]
     public Action<Npc>? TravelObserver { get; set; }
@@ -470,6 +474,17 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#161: o gêmeo do mesmo óvulo (mesmo sexo e mesmo genótipo). Ausente do snapshot de quem não tem.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? IdenticalTwin { get; private set; }
+
+    public void SetIdenticalTwin(NpcId twin)
+    {
+        if (IdenticalTwin == twin.Value) return;
+        IdenticalTwin = twin.Value;
+        TouchCanonical();
+    }
+
     /// <summary>Troca a taxa de decaimento da sede (custo basal de poder manifesto, AD-156) a partir de <paramref name="tick"/>.</summary>
     public void SetThirstDecayRate(double ratePerHour, long tick)
     {
@@ -787,9 +802,10 @@ public sealed class Npc
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
-        IReadOnlyList<BodyHarm>? harms = null)
+        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null)
     {
         CultureValues = cultureValues;
+        IdenticalTwin = identicalTwin;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         WarnedNeeds = warnedNeeds;
@@ -1123,9 +1139,11 @@ public sealed class Npc
 
     public void JoinHousehold(HouseholdId household)
     {
+        var before = Household;
         Household = household;
         HomelessSince = null;
         TouchCanonical();
+        if (before != household) HouseholdObserver?.Invoke(this, before);
     }
 
     /// <summary>Limpa a referência quando o household deixa de existir (dissolvido) — nunca
@@ -1135,9 +1153,11 @@ public sealed class Npc
     /// no momento exato em que a referência é limpa.</summary>
     public void LeaveHousehold(WorldDate now)
     {
+        var before = Household;
         Household = null;
         HomelessSince = now;
         TouchCanonical();
+        if (before is not null) HouseholdObserver?.Invoke(this, before);
     }
 
     /// <summary>#270: quanto o sono sobe por hora enquanto a pessoa dorme (0 = o jeito antigo: o sono sobe de uma vez ao fim da ação). Vem do cenário (<c>SleepRecoverPerHour</c>).</summary>
