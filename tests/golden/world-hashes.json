@@ -21,7 +21,7 @@
     "Scenario": "default",
     "Seed": 42,
     "Ticks": 17280,
-    "CanonicalHash": "50c61024e357903c07a086ee41c46002a4afae2e01bdf1f859bfeb3c201ec492"
+    "CanonicalHash": "503b6582faf18ae4135464bfa4f6326f64041feb046218cfaa8a53c17aad1bed"
   },
   {
     "Scenario": "disease-evolution-off",
