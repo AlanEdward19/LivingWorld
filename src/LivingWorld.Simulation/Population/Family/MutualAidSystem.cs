@@ -247,6 +247,7 @@ public sealed class MutualAidSystem : ISimulationSystem
             // AD-178: o xará socorre a casa do homenageado (e o homenageado a do xará) com mais vontade
             if (names.NamesakeAidGain > 0 && Naming.NameBonds.NamesakeOfAny(world, helper, members))
                 (chance, why) = (chance * (1 + names.NamesakeAidGain), "xara");
+            chance *= LivingWorld.Simulation.Cultures.CultureMechanic.PersonFactor(world, static m => m.AidGive, helper); // #115
             // Uma rolagem por (ajudante, dia): o mesmo fluxo atende, em ordem de id, as casas que precisam.
             var rng = ctx.StreamFor("mutual-aid", helper.Id.Value * 1_000_003L + day);
             if (rng.NextDouble() >= chance) continue;
@@ -281,6 +282,9 @@ public sealed class MutualAidSystem : ISimulationSystem
             (foodNeed, deficit) = NeighboursFeed(world, ctx, household, memberIds, recipient, foodNeed, deficit, unitPrice, day, food,
                 fedFrom, reserveDays, neighbourRules.NeighbourAidHouses);
 
+        // #116: a caixa comum da organização de quem mora ali, antes da esmola da cidade
+        if (world.Organizations is not null && deficit > 0)
+            deficit = LivingWorld.Simulation.Organizations.OrganizationMechanic.Relieve(world, ctx, members, recipient, deficit, SystemName);
         if (deficit <= 0 || members.Sum(m => m.Wallet.Amount) >= members.Count * dailyCostPerPerson) return;
         if (AlmsGiver(world, household) is not { } city) return;
         if (world.FamilyRules.Pressure?.RationedAlms == true) _alms.Add((recipient, deficit, city));
@@ -316,6 +320,7 @@ public sealed class MutualAidSystem : ISimulationSystem
             double altruism = helper.Personality.Altruism / 100.0;
             double chance = altruism * 0.4 * (1 + world.NeedsRules.Psyche.ReciprocityGain
                 * LivingWorld.Simulation.Cognition.PsycheMechanic.Gratitude(world, helper, [recipient], ctx.CurrentTick));
+            chance *= LivingWorld.Simulation.Cultures.CultureMechanic.PersonFactor(world, static m => m.AidGive, helper); // #115
             if (ctx.StreamFor("neighbour-aid", helper.Id.Value * 1_000_003L + day).NextDouble() >= chance) continue;
             long sent = Math.Min(foodNeed, (long)Math.Ceiling(spare * (0.3 + 0.5 * altruism)));
             if (sent <= 0 || !house.Withdraw(food, sent).IsSuccess) continue;

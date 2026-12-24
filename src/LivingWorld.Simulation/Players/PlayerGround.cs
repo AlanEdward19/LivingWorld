@@ -181,6 +181,8 @@ public static class PlayerGround
     internal static string? TerrainRefusal(WorldState world, int floor, BuildingId? ownBuilding, CellCoord from, CellCoord to, Func<CellCoord, Spot?> at)
     {
         if (!world.Map.TryGetCell(to, out _)) return "move: fora do mapa";
+        if (floor == 0 && world.Mines is not null && LivingWorld.Simulation.Economy.Mining.MineSpoil.Blocks(world, to)
+            && !LivingWorld.Simulation.Economy.Mining.MineSpoil.Blocks(world, from)) return "move: a mina (o poço ou o monte de rejeito)"; // #308: quem já estava ali sai
         var here = at(from);
         var there = at(to);
         long hereId = here?.Building.Id.Value ?? -1, thereId = there?.Building.Id.Value ?? -1;

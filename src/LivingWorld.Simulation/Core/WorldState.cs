@@ -516,7 +516,8 @@ public sealed partial class WorldState
         CurrentDate = WorldDate.Epoch(calendar);
         Seed = seed;
         Map = map;
-        PopulationCatalog = populationCatalog;
+        // #115: o mundo muda os conjuntos (cultura que nasce, ofício que surge); o catálogo recebido pode ser de vários mundos
+        PopulationCatalog = populationCatalog with { CultureIds = [.. populationCatalog.CultureIds], ProfessionIds = [.. populationCatalog.ProfessionIds] };
         PopulationRules = populationRules;
         NeedsRules = needsRules;
         RestPlaceCatalog = restPlaceCatalog ?? RestPlaceCatalog.FromGround(needsRules.HomelessSleepEfficiency);

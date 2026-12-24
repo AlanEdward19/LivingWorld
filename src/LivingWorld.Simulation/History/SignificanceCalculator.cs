@@ -20,6 +20,12 @@ public static class SignificanceCalculator
             [WorldEventKind.SearchGaveUp] = 0.6,
             [WorldEventKind.PresumedDead] = 0.85, // AD-196: pesa como uma morte
             [WorldEventKind.Returned] = 0.75,
+            [WorldEventKind.CultureEmerged] = 0.95, // #115: um povo novo
+            [WorldEventKind.OrganizationFounded] = 0.55, // #116
+            [WorldEventKind.OrganizationJoined] = 0.15,
+            [WorldEventKind.OrganizationLeft] = 0.15,
+            [WorldEventKind.OrganizationLeaderChanged] = 0.45,
+            [WorldEventKind.OrganizationDissolved] = 0.5,
             [WorldEventKind.LearnedAlive] = 0.6, // #63
             [WorldEventKind.TravelerDeparted] = 0.85, // #690: como um sumiço
             [WorldEventKind.TravelerArrived] = 0.75,
@@ -50,6 +56,7 @@ public static class SignificanceCalculator
             [WorldEventKind.RelicFound] = 1.0,
             [WorldEventKind.RelicMade] = 1.0,
             [WorldEventKind.PowerAwakened] = 1.0,
+            [WorldEventKind.PowerWeakened] = 1.0, // #1155: só sai quando alguém ainda não sabia
             [WorldEventKind.DeathNewsHeard] = 0.2, // #144: a morte já é o fato
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,

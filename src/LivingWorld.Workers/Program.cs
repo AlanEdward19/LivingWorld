@@ -230,6 +230,18 @@ if (args.Length == 3 && args[0] == "disease-hash")
     return 0;
 }
 
+// #115: vila com cultura ligada; o teste de dois processos exige as mesmas culturas, na mesma ordem, e o mesmo hash.
+// `dotnet <dll> culture-hash <seed> <ticks>`: hash canônico, depois `id:cultura-mãe:cidade:tick` de cada cultura.
+if (args.Length == 3 && args[0] == "culture-hash")
+{
+    // limiar baixo e uma virada só: a cisão cabe no horizonte do teste
+    var cultures = new LivingWorld.Domain.Cultures.CultureRules { SplitDistance = 0.05, SplitYears = 1, PersonalSpread = 10 };
+    var (world, clock) = ScenarioRunner.Create(ulong.Parse(args[1]), initialPopulation: 100, cultureRules: cultures);
+    clock.Run(world, long.Parse(args[2]));
+    Console.WriteLine($"{WorldSnapshot.CanonicalHash(world)};{string.Join(',', world.Cultures!.Cultures.Select(c => $"{c.Id}:{c.Parent}:{c.City}:{c.FoundedAtTick}"))}");
+    return 0;
+}
+
 // AD-180: diagnóstico do tempo — `weather-diag calib <anos>` (gerador sozinho, calibração do índice da safra) ou
 // `weather-diag world <seed>` (um ano do mundo de código, por mês, contra a fonte).
 if (args.Length == 3 && args[0] == "weather-diag")
