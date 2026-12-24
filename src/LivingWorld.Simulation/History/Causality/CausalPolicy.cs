@@ -73,6 +73,7 @@ public static class CausalPolicy
         WorldEventKind.BookRediscovered,
         WorldEventKind.HouseDestroyed, // #688: vem do impacto
         WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.StrangerLost, WorldEventKind.RelicFound, // #697: cada elo vem do anterior
+        WorldEventKind.CultureEmerged, // #115: vem do que mais marcou a cidade desde que ela tem aquele povo
     ];
 
     private static readonly WorldEventKind[] Roots =
@@ -86,6 +87,7 @@ public static class CausalPolicy
         WorldEventKind.AffairStarted, WorldEventKind.VocationChosen, WorldEventKind.UnwedPregnancy,
         WorldEventKind.ResourceLost, WorldEventKind.Minted, WorldEventKind.Destroyed,
         WorldEventKind.Trade, WorldEventKind.BookLost, WorldEventKind.DesignSold, WorldEventKind.ProfitDrawn, WorldEventKind.VentureFounded,
+        WorldEventKind.DraftAnimalBorn, WorldEventKind.DraftAnimalDied, WorldEventKind.DraftAnimalSold, // #179: o rebanho é da natureza e da venda
         WorldEventKind.LeavingsCollected, // AD-168: recolher o espólio é contabilidade, como a venda
         WorldEventKind.LoanGranted,
         WorldEventKind.StreetWorkStarted, // AD-176: decisão de calçar (quem paga decide pelo uso do trecho)
@@ -95,7 +97,7 @@ public static class CausalPolicy
         WorldEventKind.PrototypeStarted, // #196: a decisão de quem inventa
         WorldEventKind.ExtraordinaryUseAttempted, WorldEventKind.ExtraordinaryAcquired,
         WorldEventKind.ExtraordinaryAcquisitionFailed, WorldEventKind.ExtraordinaryRevoked,
-        WorldEventKind.RelicFell, WorldEventKind.RelicMade, WorldEventKind.PowerAwakened, // #697: a pedra vem do céu; o esforço, o que já emanava aqui e o objeto que começou no mundo não têm evento de antes
+        WorldEventKind.RelicFell, WorldEventKind.RelicMade, WorldEventKind.PowerAwakened, WorldEventKind.PowerWeakened, // #697: a pedra vem do céu; o esforço, o que já emanava aqui e o objeto que começou no mundo não têm evento de antes
         WorldEventKind.CombatEncounterStarted,
         // Autoria e jogador: comando externo ao mundo
         WorldEventKind.AuthoringCommandApplied, WorldEventKind.AuthoringCommandRejected,

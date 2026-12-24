@@ -89,6 +89,7 @@ public static class BodyPeril
         "frio" => "morreu de frio",
         "calor" => "morreu de calor",
         "combate" => "morreu em combate",
+        "fraqueza" => "morreu do que o enfraquecia",
         "impacto" => "morreu no impacto",
         "fim-do-mundo" => "morreu no fim do mundo",
         "debilidade" => "morreu de debilidade",
