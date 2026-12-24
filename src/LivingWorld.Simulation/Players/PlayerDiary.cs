@@ -48,8 +48,9 @@ public static class PlayerDiary
             {
                 long at = f.Tick * WorldMillis.PerHour;
                 var other = f.Participants.Where(p => p != npc.Id).Select(p => (long?)p.Value).FirstOrDefault();
+                string? why = f.Kind == WorldEventKind.CrossingWentWrong ? Multiverse.CrossingRoll.WhyOf(f.Payload) : null; // #691: quem voltou da passagem sabe por que não foi
                 entries.Add(new DiaryEntry(at, "fact", f.Kind.ToString(), Math.Round(f.Significance, 3), Milestones.Contains(f.Kind),
-                    at >= since, TargetId: other));
+                    at >= since, TargetId: other, Text: why is null ? null : $"A passagem não levou a lugar nenhum: {why}"));
             }
         foreach (var r in log?.Records ?? [])
             if (r.PlayerId == playerId && r.NpcId == npc.Id.Value && !r.Refused && r.AtMs >= since && Deeds.Contains(r.Kind))
@@ -73,7 +74,7 @@ public static class PlayerDiary
         var seen = new Dictionary<(string Kind, long Day), int>();
         foreach (var e in entries)
         {
-            if (e.Source != "fact" || e.Milestone) { result.Add(e); continue; }
+            if (e.Source != "fact" || e.Milestone || e.Text is not null) { result.Add(e); continue; }
             var key = (e.Kind, e.AtMs / dayMs);
             if (!seen.TryGetValue(key, out int at)) { seen[key] = result.Count; result.Add(e); continue; }
             var first = result[at];

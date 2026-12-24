@@ -346,6 +346,7 @@ public sealed partial class MultiverseService
         bool Heard(MultiversalEvent e) => e.Universes.All(Reads) && e.Kind switch
         {
             "crossed" => known!.Values.Any(p => p.Name == e.Payload),
+            StayedEvent => known!.Values.Any(p => e.Payload.StartsWith($"{p.Name}: ", StringComparison.Ordinal)),
             "entered" => false,
             _ => true,
         };

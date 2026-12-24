@@ -74,7 +74,11 @@ deles. Cada leva é um fato na história de quem recebe (`RefugeesArrived`), cau
 
 Ninguém mais entra num universo que acabou nem volta ao passado dele. Quem abria passagem para lá quando o prazo venceu fica onde está, com o preço de volta.
 Quem termina uma passagem em etapas no meio de um dia de colisão some daqui na hora, como em qualquer dia. Se ninguém o conduz, o registro só o conhece na virada seguinte, para a ordem da história
-ser a mesma em qualquer máquina: é na virada que ele chegaria. Se até lá não há mais para onde ir, ele volta a si com o preço de volta.
+ser a mesma em qualquer máquina: é na virada que ele chegaria. A ordem do registro é a ordem em que passaram. Até lá, para quem fica ele é quem partiu por uma passagem em qualquer outro dia: a
+casa o conta, o emprego vaga, os seus o procuram, e ninguém o dá por morto.
+- **O destino some, ou não cabe linha nova:** ele volta a si na virada, com o que tinha. O diário dele e o do multiverso (`crossing.refused`) dizem por quê; o preço volta se foi o destino que sumiu.
+- **O mundo de onde saiu acaba nessa virada:** o registro o conhece antes de o fim começar. Quem ia para um terceiro universo chega a ele; quem ia para o outro lado da colisão chega antes do fim e
+  vive ou acaba com quem está lá.
 
 As datas são as do universo aberto. A colisão só é decidida na virada do dia dele: o prazo que a rota mostra já é essa virada. `universes[].ended` traz a ficha de um universo que acabou.
 

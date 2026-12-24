@@ -225,6 +225,12 @@ public sealed partial class MultiverseService
             (record, rules) = (found, RulesHere());
         }
         var outcome = OutcomeOf(rules, record);
+        if (_ending is { Known.Count: > 0 } last) // quem partiu dele na última virada ia, talvez, para o outro que acaba: o registro os conhece antes de qualquer um dos dois acabar
+        {
+            _library.WaitDaySave(last.Id); // o último dia dele ainda pode estar se codificando
+            SaveDormant(last.Id, last.World, last.Sink);
+            lock (_library.Gate) Learn(registry, last.Known);
+        }
         foreach (var id in Both(record) ? new[] { record.Lost!.Value, record.Other(record.Lost.Value) } : [record.Lost!.Value]) End(registry, id, record, outcome, rules);
         lock (_library.Gate)
         {
@@ -240,11 +246,10 @@ public sealed partial class MultiverseService
             if (registry.Find(id) is not { Ended: null }) return; // já acabou, antes de uma queda no meio
         WorldState world;
         BufferingWorldEventSink sink;
-        List<Action> known = [];
         if (_ending is { } old && old.Id == id)
         {
-            _library.WaitDaySave(id); // o último dia dele ainda pode estar se codificando
-            (world, sink, known) = (old.World, old.Sink, old.Known);
+            _library.WaitDaySave(id);
+            (world, sink) = (old.World, old.Sink);
         }
         else
         {
@@ -267,7 +272,10 @@ public sealed partial class MultiverseService
             to = !Both(record) ? record.Other(id) : ShelterOf(registry, record.Id)?.Id;
         }
         foreach (var crossing in coming) Receive(world, ctx, crossing.Waiting!);
-        if (coming.Length > 0 || known.Count > 0)
+        List<Action> known = [];
+        bool routed;
+        lock (_library.Gate) routed = Route(new Place(registry, id, world, ctx, Save), known); // ninguém que já saiu dele fica sem destino quando ele acaba
+        if (coming.Length > 0 || routed)
         {
             Save();
             lock (_library.Gate)

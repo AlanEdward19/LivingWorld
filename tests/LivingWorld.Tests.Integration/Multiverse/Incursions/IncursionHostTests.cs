@@ -244,7 +244,7 @@ public class IncursionHostTests
     }
 
     /// <summary>Marca o universo como o mais gasto, pelo ato de um viajante que convive com quem ele é ali.</summary>
-    private static void Wear(MultiverseHost host, Guid universe)
+    internal static void Wear(MultiverseHost host, Guid universe)
     {
         Assert.Equal(universe, host.Library.CurrentId);
         IncursionActs.Record(host.World, IncursionDeedKind.Wear, 0.3, "travessias");

@@ -2,6 +2,7 @@ using LivingWorld.Api.Multiverse;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -262,7 +263,8 @@ public class RiftAndPassageTests
         world.TouchMultiverse().Request(new CrossingRequest(who, world.CurrentDate.TotalMilliseconds, Power, toMs, costs, new CrossingAttempt(ResolutionResult.Success, toMs, 0), toSeed, Passage: "fenda", With: with));
 
     /// <summary>Num dia de colisão o registro é também da fatia ao lado. Quem ninguém conduz e passa no meio do dia sai daqui no mesmo instante, com o corpo que tinha; o registro só o conhece na
-    /// virada. Com a fatia pronta antes, presa até o fim do dia, ou o mundo fechado e reaberto no meio, a história é a mesma.</summary>
+    /// virada. Com a fatia pronta antes, presa até o fim do dia, ou o mundo fechado e reaberto no meio, a história é a mesma; e o registro os conhece na ordem em que passaram, ainda que dois
+    /// deles vão, em horas diferentes, para o mesmo lugar.</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void Passing_in_the_middle_of_a_collision_day_leaves_at_once_and_tells_the_same_story()
@@ -271,7 +273,8 @@ public class RiftAndPassageTests
         {
             string directory = Directory.CreateTempSubdirectory("lw-passagem-").FullName;
             var rules = Rules with { CatchUpMaxDays = 4 };
-            var host = new MultiverseHost(directory, rules);
+            var host = new MultiverseHost(directory, rules, population: 24);
+            var order = new List<NpcId>();
             try
             {
                 host.Live(4);
@@ -286,7 +289,7 @@ public class RiftAndPassageTests
                 while (host.Library.Waits!()) Thread.Sleep(1);
                 host.Host.Clock.Tick(host.World);
                 host.Library.Save(host.World);
-                Assert.Equal(4, host.Service.Registry()!.Crossings.Count);
+                Assert.Equal(order, host.Service.Registry()!.Crossings.Select(c => c.Person));
                 Assert.DoesNotContain(host.World.Multiverse!.Absent, a => a.Bound is not null || a.InTransit is not null);
                 host.LiveWaiting(1);
                 host.Library.Closing!();
@@ -304,27 +307,38 @@ public class RiftAndPassageTests
                 for (int hour = 0; hour < 10; hour++) host.Host.Clock.Tick(host.World);
                 host.Host.Clock.Tick(host.World, 100);
                 var world = host.World;
-                var people = Adults(world).Take(4).ToArray();
-                Assert.Equal(4, people.Length);
+                var people = Adults(world).Take(6).ToArray();
+                Assert.Equal(6, people.Length);
+                ulong owing = host.Service.Registry()!.Universes.Single(u => u.Name == "Devedora").Seed;
                 foreach (var npc in people) Ready(world, npc, ArrivalSpot.For(world, npc).Cell);
                 int alive = world.AliveNpcIndex.Alive.Count;
-                Ask(world, people[1].Id, toSeed: host.Service.Registry()!.Universes.Single(u => u.Name == "Devedora").Seed, with: [people[0].Id]);
-                Ask(world, people[2].Id, toMs: 3 * DayMs);
-                Ask(world, people[3].Id); // para onde for mais perto
+                Ask(world, people[2].Id, toSeed: owing, with: [people[1].Id]);
+                Ask(world, people[3].Id, toMs: 3 * DayMs);
+                Ask(world, people[4].Id); // para onde for mais perto
+                Ask(world, people[5].Id, toSeed: owing);
+                order.AddRange(new[] { 2, 1, 3, 4, 5, 0 }.Select(i => people[i].Id));
                 host.Host.Clock.Tick(world, 100);
-                Assert.All(people, n => Assert.True(n.IsAway));
-                Assert.Equal(alive - 4, world.AliveNpcIndex.Alive.Count);
+                Assert.All(people[1..], n => Assert.True(n.IsAway));
+                Assert.Equal(alive - 5, world.AliveNpcIndex.Alive.Count);
                 Assert.Empty(world.Multiverse!.Requests);
                 Assert.Empty(host.Service.Registry()!.Crossings);
-                Assert.Equal(new[] { 1, 0, 2, 3 }.Select(i => people[i].Id), world.Multiverse.Absent.Where(a => a.Bound is not null).Select(a => a.Home));
+                Assert.Equal(order[..5], world.Multiverse.Absent.Where(a => a.Bound is not null).Select(a => a.Home));
                 Assert.All(world.Multiverse.Absent.Where(a => a.Bound is not null), a => Assert.Equal(90, a.InTransit!.Body.Health)); // ninguém paga de novo
                 if (reopen)
                 {
                     host.Library.Save(world);
                     host.Dispose();
                     host = new MultiverseHost(directory, rules);
-                    Assert.Equal(4, host.World.Multiverse!.Absent.Count(a => a.Bound is not null));
+                    Assert.Equal(5, host.World.Multiverse!.Absent.Count(a => a.Bound is not null));
                 }
+                host.Host.Clock.Tick(host.World, WorldMillis.PerHour - 200);
+                host.Host.Clock.Tick(host.World);
+                host.Host.Clock.Tick(host.World, 100);
+                var last = host.World.FindNpc(order[^1])!; // o de menor número passa por último, para onde outros três já foram
+                Ready(host.World, last, ArrivalSpot.For(host.World, last).Cell);
+                Ask(host.World, last.Id, toSeed: owing);
+                host.Host.Clock.Tick(host.World, 100);
+                Assert.True(last.IsAway);
                 host.Host.Clock.Tick(host.World, WorldMillis.PerHour - 200);
                 while (host.World.CurrentDate.Hour != MultiverseHost.Day - 1) host.Host.Clock.Tick(host.World);
             }
@@ -334,11 +348,14 @@ public class RiftAndPassageTests
         Assert.Equal(story, Tell(stuck: false, reopen: true));
     }
 
-    /// <summary>O destino acaba enquanto ele está a caminho e o registro ainda não o conhece: na virada os dois voltam a si, com o que tinham e com o preço.</summary>
-    [Fact]
-    public void Who_left_on_a_collision_day_comes_back_if_there_is_nowhere_to_arrive()
+    /// <summary>O destino acaba, ou o multiverso enche, enquanto ele está a caminho e o registro ainda não o conhece: na virada os dois voltam a si, com o que tinham, e o diário de cada um e o
+    /// registro dizem por quê. O preço volta se o destino escolhido sumiu; uma linha que não coube é uma falha de quem a abriu, como em qualquer dia.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Who_left_on_a_collision_day_comes_back_if_there_is_nowhere_to_arrive(bool full)
     {
-        using var host = Host();
+        using var host = new MultiverseHost(rules: Rules with { MaxUniverses = 3 });
         host.Live(4);
         var (other, gone) = (Line(host, "Irmã"), Line(host, "Acabado", 3 * DayMs));
         Assert.True(host.Service.StartIncursion(new StartIncursionRequest(other)).Ok);
@@ -349,16 +366,116 @@ public class RiftAndPassageTests
         foreach (var npc in pair) Ready(world, npc, ArrivalSpot.For(world, npc).Cell);
         pair[0].SetHealth(90 - Price); // já pagou
         (int alive, long supply) = (world.AliveNpcIndex.Alive.Count, WorldEnding.Coin(world));
-        Ask(world, pair[0].Id, SeedOf(host, gone), with: [pair[1].Id], costs: [$"carrier.health:{Price}"]);
+        Ask(world, pair[0].Id, full ? null : SeedOf(host, gone), full ? 2 * DayMs : null, with: [pair[1].Id], costs: [$"carrier.health:{Price}"]);
         host.Host.Clock.Tick(world, 100);
         Assert.All(pair, n => Assert.True(n.IsAway));
-        Finish(host, gone);
+        if (!full) Finish(host, gone);
         host.Host.Clock.Tick(world, WorldMillis.PerHour - 200);
         host.LiveWaiting(0, hours: MultiverseHost.Day - world.CurrentDate.Hour);
+        pair = [.. pair.Select(n => world.FindNpc(n.Id)!)];
         Assert.All(pair, n => Assert.True(n.IsAlive && !n.IsAway));
-        Assert.Equal([90, 90], pair.Select(n => n.Health));
+        Assert.Equal([full ? 90 - Price : 90, 90], pair.Select(n => n.Health));
         Assert.Equal((alive, supply), (world.AliveNpcIndex.Alive.Count, WorldEnding.Coin(world)));
         Assert.Empty(world.Multiverse!.Absent);
         Assert.DoesNotContain(host.Service.Registry()!.Crossings, c => c.To == gone);
+        Assert.Equal(3, host.Service.Registry()!.Universes.Count);
+        string why = CrossingRoll.Tell(full ? CrossingRefusal.Full : CrossingRefusal.Gone);
+        Assert.Equal(pair.Select(n => $"{n.Name}: {why}"), host.Service.Timeline(host.Library.CurrentId, 50)!.Events.Where(e => e.Kind == "crossing.refused").Select(e => e.Payload));
+        Assert.All(pair, n => Assert.Single(PlayerDiary.Of(world, n, Player, null, null), e => e.Text?.EndsWith(why, StringComparison.Ordinal) == true));
+        host.LiveWaiting(0, hours: 1);
+        Assert.True(host.Gateway.Embody(Player, pair[1].Id, PossessionMode.Common));
+        Assert.Contains(why, System.Text.Json.JsonSerializer.Serialize(host.Gateway.Diary(Player).Body, new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }), StringComparison.Ordinal);
+    }
+
+    /// <summary>O mundo de onde saíram acaba na mesma virada em que o registro os conheceria. Quem ia para um terceiro universo chega lá como se nada fosse; quem ia para o outro lado da colisão
+    /// chega a ele: vive, se é ele que fica, ou acaba com ele. Ninguém some, ninguém se repete.</summary>
+    [Theory]
+    [InlineData("fusao")]
+    [InlineData("aniquilacao")]
+    public void Origin_that_ends_before_the_turn_loses_and_repeats_nobody_on_the_way(string outcome)
+    {
+        using var host = new MultiverseHost(rules: Rules, population: 16);
+        host.Live(4);
+        var home = host.Library.CurrentId;
+        var (other, third) = (Line(host, "Irmã"), Line(host, "Longe", 3 * DayMs));
+        Assert.True(host.Service.StartIncursion(new StartIncursionRequest(other)).Ok);
+        string id = Assert.Single(host.Service.Incursions()).Id;
+        bool merged = outcome == "fusao";
+        if (merged) // é o de cá que acaba; na aniquilação os dois acabam, e o outro primeiro
+        {
+            host.Service.MendIncursion(id, 0.01);
+            IncursionHostTests.Wear(host, home);
+        }
+        Assert.True(host.Service.EndIncursion(id, outcome).Ok);
+        host.LiveWaiting(0, hours: 10);
+        host.Host.Clock.Tick(host.World, 100);
+        var world = host.World;
+        ulong seed = world.Seed;
+        var pair = Adults(world).Take(2).Select(n => n.Id).ToArray();
+        int people = world.AliveNpcIndex.Alive.Count + host.Library.LoadDormant(other).AliveNpcIndex.Alive.Count;
+        foreach (var npc in pair) Ready(world, world.FindNpc(npc)!, ArrivalSpot.For(world, world.FindNpc(npc)!).Cell);
+        Ask(world, pair[0], SeedOf(host, third));
+        Ask(world, pair[1], SeedOf(host, other));
+        host.Host.Clock.Tick(world, 100);
+        Assert.Equal(pair, world.Multiverse!.Absent.Where(a => a.Bound is not null).Select(a => a.Home));
+        host.Host.Clock.Tick(world, WorldMillis.PerHour - 200);
+        host.LiveFlight();
+        host.LiveWaiting(1);
+
+        var registry = host.Service.Registry()!;
+        Assert.NotNull(registry.Find(home)!.Ended);
+        var gone = host.Library.LoadDormant(home);
+        Assert.All(gone.Multiverse!.Absent, a => Assert.True(a is { InTransit: null, Bound: null }));
+        Assert.All(pair, n => Assert.True(gone.FindNpc(n) is { IsAway: true, DeathDate: null }));
+        var far = Assert.Single(registry.Crossings, c => c.Person == pair[0] && c.Home == home);
+        Assert.Equal((third, pair[0]), (far.To, far.Waiting!.FromBody)); // espera a vez de o terceiro ser vivido
+        Assert.Empty(Bodies(host.World, pair[0]));
+        if (merged)
+        {
+            Assert.Equal(other, host.Library.CurrentId);
+            Assert.True(Assert.Single(Bodies(host.World, pair[1])).IsAlive);
+            Assert.Equal(people - 1, host.World.AliveNpcIndex.Alive.Count);
+            return;
+        }
+        Assert.NotNull(registry.Find(other)!.Ended);
+        Assert.DoesNotContain(registry.Crossings, c => c.To == other && c.Waiting is not null); // o registro não promete a ninguém um universo que já acabou
+        Assert.NotNull(Assert.Single(Bodies(host.World, pair[1]).Concat(Bodies(host.Library.LoadDormant(other), pair[1]))).DeathDate);
+
+        Npc[] Bodies(WorldState at, NpcId person) =>
+            [.. at.Multiverse!.Travelers.Where(t => t.HomeSeed == seed && t.Home == person).Select(t => at.FindNpc(t.Body)).OfType<Npc>().Where(n => !n.IsAway)];
+    }
+
+    /// <summary>Quem passou num dia de colisão, para quem fica, é quem passou em qualquer outro dia: a casa o conta, o emprego vagou, quem dependia dele tem quem cuide, e os seus o procuram.
+    /// Ninguém o dá por morto.</summary>
+    [Fact]
+    public void Who_is_on_the_way_is_missed_like_any_traveller_and_never_mourned()
+    {
+        static string Left(bool collision)
+        {
+            using var host = new MultiverseHost(rules: Rules, population: 24);
+            host.Live(4);
+            var line = Line(host, "Irmã");
+            host.LiveHours(10);
+            host.Host.Clock.Tick(host.World, 100);
+            var world = host.World;
+            if (collision) Assert.True(host.Service.StartIncursion(new StartIncursionRequest(line)).Ok);
+            var npc = Adults(world).OrderByDescending(n => (n.Household is { } h ? world.FindHousehold(h)!.Members.Count(m => world.FindNpc(m)!.AgeYears(world.CurrentDate) < 12) : 0) + (n.Employer is null ? 0 : 100)).ThenBy(n => n.Id.Value).First();
+            Assert.NotNull(npc.Employer);
+            var home = npc.Household!.Value;
+            Ready(world, npc, ArrivalSpot.For(world, npc).Cell);
+            Ask(world, npc.Id, SeedOf(host, line));
+            host.Host.Clock.Tick(world, 100);
+
+            Assert.Equal(collision, world.Multiverse!.Absent.Single(a => a.Home == npc.Id).Bound is not null);
+            Assert.True(npc is { IsAway: true, DeathDate: null, Employer: null });
+            Assert.Contains(npc.Id, world.FindHousehold(home)!.Members);
+            string search = string.Join(';', world.Scheduler.Snapshot().Where(e => e.SystemName == "player-search").Select(e => $"{e.TargetMs} {e.Payload}"));
+            Assert.Contains($"{npc.Id.Value}|", search, StringComparison.Ordinal);
+            Assert.DoesNotContain(world.Facts, f => f.Kind == WorldEventKind.Death && f.Participants.Contains(npc.Id));
+            return string.Join('\n', world.Npcs.Select(n => $"{n.Id.Value} {n.IsAlive} {n.Household} {n.Employer} {n.Spouse}")
+                .Concat(world.Facts.Where(f => f.Participants.Contains(npc.Id)).Select(f => $"{f.Tick} {f.Kind}"))
+                .Concat(world.CanonicalMemories.Where(m => m.OriginTick == world.CurrentDate.TotalHours).Select(m => $"{m.OwnerId} {m.Content}")).Append(search));
+        }
+        Assert.Equal(Left(collision: false), Left(collision: true));
     }
 }

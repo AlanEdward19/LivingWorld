@@ -265,22 +265,32 @@ public sealed partial class MultiverseService
             {
                 if (to is not { } there)
                 {
-                    Crossing.Undo(world, ctx, absent);
+                    var back = Crossing.Undo(world, ctx, absent);
+                    Refused(place, back, request, known, opener: absent.Home == request.Npc);
                     continue;
                 }
                 world.TouchMultiverse().Routed(absent.CrossingId, there.Universe.Seed);
                 Tell(place, world.FindNpc(absent.Home)!.Name, there.Universe, there.AtMs, absent.InTransit!, known);
             }
-            if (to is null && world.FindNpc(request.Npc) is { IsAlive: true } back) Refused(world, ctx, back, request);
         }
         return changed;
     }
 
-    /// <summary>A passagem se abriu e ninguém foi: o destino escolhido deixou de existir, e o que ela custou volta; ou não havia nenhum, e é uma falha.</summary>
-    private static void Refused(WorldState world, TickContext ctx, Npc npc, CrossingRequest request)
+    private const string StayedEvent = "crossing.refused";
+
+    /// <summary>A passagem se abriu e ninguém foi: o destino escolhido deixou de existir, e o que ela custou volta; ou não havia nenhum, e é uma falha. Quem ia junto não paga nada. O motivo vai
+    /// para o registro, que quem administra lê, e, onde já houve colisão, para o fato que o diário da pessoa conta: sem ela, a história do mundo é letra por letra a de sempre.</summary>
+    private void Refused(Place place, Npc npc, CrossingRequest request, List<Action> known, bool opener = true)
     {
-        if (request is { ToMs: null, ToSeed: not null }) CrossingRoll.CallOff(world, ctx, npc, request.Paid);
-        else CrossingRoll.Fizzle(world, ctx, npc);
+        var (registry, id, world, ctx, _) = place;
+        var why = request.ToMs is not null ? Full(registry, world.Multiverse!.Rules) is null ? CrossingRefusal.Nowhere : CrossingRefusal.Full
+            : request.ToSeed is null ? CrossingRefusal.Nowhere : CrossingRefusal.Gone;
+        CrossingRefusal? told = registry.Incursions?.Records.Count > 0 ? why : null;
+        if (!opener) CrossingRoll.Stay(ctx, npc, told);
+        else if (why == CrossingRefusal.Gone) CrossingRoll.CallOff(world, ctx, npc, request.Paid, told);
+        else CrossingRoll.Fizzle(world, ctx, npc, told);
+        long now = world.CurrentDate.TotalMilliseconds;
+        known.Add(() => registry.Append(StayedEvent, [id], $"{npc.Name}: {CrossingRoll.Tell(why)}", [now]));
     }
 
     private static UniverseRecord? Target(MultiverseRegistry registry, Guid from, CrossingRequest request, ulong homeSeed) =>
@@ -472,7 +482,7 @@ public sealed partial class MultiverseService
         var target = request.ToMs is not null ? null : Target(registry, id, request, world.Multiverse!.LinkOf(npc.Id)?.HomeSeed ?? world.Seed);
         if (request.ToMs is null ? target is null : Full(registry, world.Multiverse!.Rules) is not null)
         {
-            Refused(world, ctx, npc, request);
+            Refused(place, npc, request, known);
             if (npc.ControllerId is { } waiting && request is { ToMs: null, ToSeed: not null })
                 (_job, _jobPlayer) = (new MultiverseJobView(Guid.NewGuid(), id, "refused", request.AtMs, request.AtMs, request.AtMs, 0, true, false, false, true, EndedError, npc.Id.Value), waiting);
             return;
