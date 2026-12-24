@@ -51,7 +51,7 @@ public class CareBeforeLeaving508Tests
     {
         var run = Couple(body: false, 7, seed, edit);
         var tomas = run.World.Npcs.Single(n => n.Name == "Seu Tomás");
-        var square = new CellCoord(12, 12);
+        var square = run.World.Cities.First().Location; // #468: o largo de cada mapa (era a célula fixa do antigo)
         var perDay = new Dictionary<long, int>();
         var at = new Dictionary<NpcId, CellCoord>();
         var arrived = new Dictionary<NpcId, long>();
@@ -62,8 +62,8 @@ public class CareBeforeLeaving508Tests
             foreach (var npc in world.Npcs)
             {
                 if (!npc.IsAlive) continue;
-                var here = npc.CurrentLocation;
                 bool known = at.TryGetValue(npc.Id, out var before);
+                var here = SquareOutingTurnedBack493Tests.StillAt(square, before, npc.CurrentLocation);
                 at[npc.Id] = here;
                 if (!known || before == here) continue;
                 if (npc == tomas && (here == square || before == square))

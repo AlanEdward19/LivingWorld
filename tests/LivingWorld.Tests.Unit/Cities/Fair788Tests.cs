@@ -1,5 +1,6 @@
 using LivingWorld.Api.Visual.Projection;
 using LivingWorld.Api.Visual.Scope;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Shared;
@@ -72,7 +73,7 @@ public class Fair788Tests
     [Fact]
     public void The_stalls_follow_the_city_within_the_hour_in_the_reopened_world_too()
     {
-        var run = Couple(body: false, 7, 275);
+        var run = Couple(body: false, 7, 275, root => SmallMaps.OldNeighborhood(root)); // #468: no chão de antes, em que a rua da cidade ao lado passa pelas barracas
         while (run.World.CurrentDate.TotalMilliseconds < 5 * Day + 8 * Hour) run.Host.Cycle(run.Service);
         var world = run.World;
         var store = Assert.Single(FairGround.OpenIn(world, world.ActiveCities().Single().Id));
@@ -89,21 +90,25 @@ public class Fair788Tests
         Assert.NotEqual(before, after);
     }
 
-    [Fact]
-    public void The_stalls_lean_on_the_walls_and_close_no_street_and_no_door()
+    /// <summary>#468: no bairro antigo e no de hoje, em que a parede mais perto do largo fica na calçada (fora do traçado das ruas).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_stalls_lean_on_the_walls_and_close_no_street_and_no_door(bool tight)
     {
-        var run = Couple(body: false, 7, 275, root => SandboxFixtures.WithoutFairSellers(root));
+        var run = Couple(body: false, 7, 275, root => { SandboxFixtures.WithoutFairSellers(root); if (tight) SmallMaps.OldNeighborhood(root); });
         while (run.World.CurrentDate.TotalMilliseconds < 5 * Day + 8 * Hour) run.Host.Cycle(run.Service);
         var world = run.World;
         var fair = Assert.Single(CityOf(world).Fairs);
         var roads = CityOf(world).Roads.ToDictionary(r => r.Cell);
+        var streets = CityStreets.Of(world, world.ActiveCities().Single()).Cells.ToHashSet();
         var doors = world.Buildings.Select(b => PlayerGround.DoorOf(b)).Where(d => d is not null).Select(d => d!.Value.Doorstep).ToHashSet();
         Assert.Equal(fair.Stalls.Count, fair.Stalls.Select(s => s.Cell).Distinct().Count());
         Assert.All(fair.Stalls, stall =>
         {
             Assert.Null(PlayerGround.BuildingIdAt(world, stall.Cell));
             Assert.DoesNotContain(stall.Cell, doors);
-            if (roads.TryGetValue(stall.Cell, out var road)) Assert.True(road.Square, $"{stall.Cell} é rua"); // só o largo
+            if (roads.TryGetValue(stall.Cell, out var road)) Assert.True(road.Square || !streets.Contains(stall.Cell), $"{stall.Cell} é rua"); // só o largo e a calçada dele
             var (dx, dy) = stall.Side switch { 0 => (0, -1), 1 => (1, 0), 2 => (0, 1), _ => (-1, 0) };
             Assert.NotNull(PlayerGround.BuildingIdAt(world, new CellCoord(stall.Cell.X + dx, stall.Cell.Y + dy))); // a mesa na parede: o meio da célula fica livre
         });
@@ -266,11 +271,13 @@ public class Fair788Tests
     {
         var run = Couple(body: true, 8, 275, root => BigSquare(root, FarFromTheWalls.Value!.Value));
         Until(run, 5 * Day + 8 * Hour);
+        for (int i = 0; i < 60 && run.Marina.CurrentAction == ActionType.Travel; i++) run.Host.Cycle(run.Service); // quem está a caminho tem a pose da rota, não a célula em que o teste a põe
         var world = run.World;
         var store = FairOf(world);
         var stalls = FairGround.StallsOf(world, store);
         Assert.Contains(stalls, s => Cheb(s.Cell, store.Location) > 1); // o caso da revisão: a barraca além do ponto
         run.Marina.CreditWallet(new Money(100));
+        if (run.Marina.Interior is not null) run.Marina.ExitBuilding(); // e quem está em casa sai antes
         InteractionOffer? Stall() => PlayerInteractions.Offers(world, run.Marina).SingleOrDefault(o => o.Kind == "stall" && o.Id == store.Id.Value);
         foreach (var stall in stalls)
         {

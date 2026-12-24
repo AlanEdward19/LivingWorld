@@ -156,7 +156,9 @@ public sealed class ScopeProjectionFrame
         CellCoord? relocation = npc.Household is { } home && World.FindHousehold(home)?.PendingRelocationCity is { } destination
             ? World.FindCity(destination)?.Location : null;
         var bounds = BoundsOf(npc.City);
-        bool insideCity = bounds is { } known && NpcScopeResolver.Resolve(npc, known).Kind == NpcScopeKind.City;
+        // #468: quem está numa barraca da feira está no largo, ainda que o motor o tenha posto na saída do mapa, além do limite da cidade
+        bool insideCity = bounds is { } known && (NpcScopeResolver.Resolve(npc, known).Kind == NpcScopeKind.City
+            || LivingWorld.Simulation.Objects.FairGround.StallOf(World, npc) is not null);
         return new ScopedNpc(npc, relocation, bounds is not null, insideCity);
     }
 

@@ -645,6 +645,15 @@ public enum WorldEventKind
     /// <summary>#187: o pedido chegou — payload: <c>quemOuviu|quemPediu|meio|designId|casasQueRepetiram|minutos</c>; causa: o pedido.</summary>
     HelpHeard,
 
+    /// <summary>#172: alguém sem emprego foi chamado por dia — payload: <c>npcId|tipo (ceifa, casa)|oficinaId ou casaId|jornal</c>.</summary>
+    DayJobTaken,
+
+    /// <summary>#172: o trato por dia acabou — payload: <c>npcId|tipo|oficinaId ou casaId|motivo (fim, emprego, preso, corpo, cuidado…)|horas|pago</c>.</summary>
+    DayJobEnded,
+
+    /// <summary>#172: parado há muito, alguém achou vaga em outra cidade e partiu com a casa — payload: <c>npcId|cidadeId|oficinaId|moradores</c>.</summary>
+    MovedForWork,
+
     /// <summary>#208: quem concluiu possessão foi atrás de quem saiba tratar — payload: <c>quemProcuraId|corpoId|quemTrataId (-1 = a
     /// cidade não tem ninguém que saiba)</c>.</summary>
     RiteSought,

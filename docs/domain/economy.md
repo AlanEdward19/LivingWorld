@@ -96,5 +96,5 @@ atual não cobre (produto marginal): o mestre não toma quem não precisa, e o f
 - [behavior.md](behavior.md) — como o NPC escolhe trabalhar, comprar ou roubar
 - [society.md](society.md) — tecnologia e cultura definindo o que é produzível
 - [simulation-lod.md](simulation-lod.md) — economia agregada fora do detalhe
-- [time-and-ticks.md](time-and-ticks.md) — salário mensal, consumo diário · [history.md](history.md) — crises viram registro
+- [time-and-ticks.md](time-and-ticks.md) — salário mensal, consumo diário · [day-labour.md](day-labour.md) — trabalho por dia (#172) · [history.md](history.md) — crises viram registro
 - [venture.md](venture.md) — quem abre o próprio negócio e com que dinheiro (AD-152)

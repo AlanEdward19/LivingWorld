@@ -122,9 +122,11 @@ public class NightShiftSleep387Tests
         // cansa mais que o sofá): sem o dado o vigia fica 2,8 a 3,8 h de pé nas sementes 280/275/11/5/4/276 (na 280, 5,1 h antes da #410 e 2,9 h depois); com o dado, 0,2 a 0,4 h em todas
         ulong[] seeds = [280, 275, 11];
         var now = seeds.Select(s => AwakeAfterArrival(r => SandboxFixtures.WithoutTradesman(r), s)).ToList(); // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
-        var before = seeds.Select(s => AwakeAfterArrival(r => { SandboxFixtures.WithoutTradesman(r); NoMissedNight(r); }, s)).ToList();
-        Assert.All(now, h => Assert.True(h <= 1.5, $"com o dado, acordado {h:F2} h depois de chegar ({string.Join(", ", now.Select(x => x.ToString("F2")))})"));
-        Assert.True(before.Average() >= 3, $"sem o dado o vigia ficava acordado {string.Join(", ", before.Select(x => x.ToString("F2")))} h (com o dado {string.Join(", ", now.Select(x => x.ToString("F2")))} h)");
+        // #468: o par é no mesmo mapa, o bairro antigo (a diferença é só a regra); o limite vale também no bairro de hoje
+        var with = seeds.Select(s => AwakeAfterArrival(r => { SmallMaps.OldNeighborhood(r); SandboxFixtures.WithoutTradesman(r); }, s)).ToList();
+        var before = seeds.Select(s => AwakeAfterArrival(r => { SmallMaps.OldNeighborhood(r); SandboxFixtures.WithoutTradesman(r); NoMissedNight(r); }, s)).ToList();
+        Assert.All(now.Concat(with), h => Assert.True(h <= 1.5, $"com o dado, acordado {h:F2} h depois de chegar (hoje {string.Join(", ", now.Select(x => x.ToString("F2")))}; bairro antigo {string.Join(", ", with.Select(x => x.ToString("F2")))})"));
+        Assert.True(before.Average() >= 3, $"sem o dado o vigia ficava acordado {string.Join(", ", before.Select(x => x.ToString("F2")))} h (com o dado {string.Join(", ", with.Select(x => x.ToString("F2")))} h)");
     }
 
     /// <summary>#397, por construção: o corpo do jogador no livre-arbítrio, o vigia, chega do turno da noite com a higiene baixa (30, abaixo do banho de antes da cama) e a esposa entra no banho no mesmo passo. Conta as trocas de
@@ -188,11 +190,13 @@ public class NightShiftSleep387Tests
     [Trait("Speed", "Slow")]
     public void Control_by_construction_without_the_data_who_goes_to_bed_due_a_shower_puts_the_pajama_on_twice()
     {
-        // #296: sem o carro no dia a dia, a noite em que o caso foi construído (com ele a chegada muda 10 min). A troca dobrada existe nos dois mundos: em 24 sementes, 4 com o carro e 2 sem
-        var now = DressesBeforeBed(r => SandboxFixtures.WithoutDailyCar(r));
-        var before = DressesBeforeBed(r => { SandboxFixtures.WithoutDailyCar(r); NoShowerFirst(r); });
+        var now = DressesBeforeBed(_ => { });
+        // #468: o achado é da casa antiga, onde o vigia já estava à cama quando o banho vagava: o par é nela, nos dois lados, e o limite vale também na de hoje
+        var with = DressesBeforeBed(r => SmallMaps.OldNeighborhood(r));
+        var before = DressesBeforeBed(r => { SmallMaps.OldNeighborhood(r); NoShowerFirst(r); });
         Assert.True(now.Showered && now.Dresses == 1, $"com o dado: banho {now.Showered}, trocas {now.Dresses}");
-        Assert.True(before.Showered && before.Dresses >= 2, $"sem o dado: banho {before.Showered}, trocas {before.Dresses} (com o dado {now.Dresses})");
+        Assert.True(with.Showered && with.Dresses == 1, $"com o dado, no bairro antigo: banho {with.Showered}, trocas {with.Dresses}");
+        Assert.True(before.Showered && before.Dresses >= 2, $"sem o dado: banho {before.Showered}, trocas {before.Dresses} (com o dado {with.Dresses})");
     }
 
     [Fact]
@@ -204,7 +208,7 @@ public class NightShiftSleep387Tests
         // com o mesmo limite, ficam como controle a mais no mundo de antes da #443 (e, com ele, de antes da comida de fora, #349: a fila do banheiro da manhã muda)
         double built = AwakeAfterArrival(_ => { }, 275, player: true);
         Assert.True(built <= 1.5, $"o corpo livre do vigia deita logo depois de chegar do turno da noite: {built:F2} h");
-        var run = Couple(body: false, 7, 275, root => { EatBeforeCare443Tests.Pre443(root); SandboxFixtures.WithoutMealsOut349(root); });
+        var run = Couple(body: false, 7, 275, root => { SmallMaps.OldNeighborhood(root); EatBeforeCare443Tests.Pre443(root); SandboxFixtures.WithoutMealsOut349(root); }); // #468: e no bairro daquele mundo
         var marcos = run.World.Npcs.Single(n => n.Name == "Marcos");
         Assert.True(run.Service.Incarnate(run.World, marcos.Id, "alan", PossessionMode.Full).IsSuccess);
         CriticalNeeds.SetFreeWill(run.World, marcos, true);

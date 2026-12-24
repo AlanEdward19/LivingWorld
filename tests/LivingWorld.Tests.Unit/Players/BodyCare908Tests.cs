@@ -64,6 +64,7 @@ public class BodyCare908Tests(ITestOutputHelper output)
         var root = SandboxFixtures.Parse();
         if (!car) SandboxFixtures.WithoutDailyCar(root);
         root["Seed"] = seed;
+        SmallMaps.OldNeighborhood(root); // #468: no bairro em que o piso foi medido: quem chega sem casa quase morre em dez dias na maioria das sementes, nos dois bairros (#1223)
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);
         var (world, clock) = loaded.Value;
