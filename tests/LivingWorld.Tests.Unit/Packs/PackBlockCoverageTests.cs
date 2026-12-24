@@ -21,6 +21,7 @@ public class PackBlockCoverageTests
         ["Presence"] = new("""{"Water":{"MaxWalkHours":5}}"""),
         ["Dearth"] = new("""{"Kitchen":{"MealsPerMouth":3},"Theft":{}}"""),
         ["PoolLife"] = new("""{"Families":{"ChildMaxAge":19},"Memories":{"MinAgeYears":9}}"""),
+        ["TownHistory"] = new("""{"Events":[{"Milestone":"founded","Weight":0.8}]}""", "\"TownHistory.Events/founded\""),
         ["Multiverse"] = new("""{"AbandonDays":7,"Travel":{"DriftDays":3},"Artifacts":[{"ResourceId":1,"Consumed":true}],"Passages":[{"Id":"p","Resources":[1],"Prepare":{"Ms":2000,"Breaks":{"Energy":{}}},"Open":{"Breaks":{"Energy":{}}}}],"Incursions":{"Causes":[{"Id":"sino","Name":"O sino partido","Kind":"Order","Force":0.4}],"Relief":{"StudyMax":0.5}}}"""),
         ["ProfessionIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["CultureIds"] = new("[91]", Invalid: "[\"x\"]"),

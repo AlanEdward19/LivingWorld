@@ -3367,6 +3367,18 @@
         ]
       }
     },
+    "/cosmos/voyages": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/cultures": {
       "get": {
         "responses": {
