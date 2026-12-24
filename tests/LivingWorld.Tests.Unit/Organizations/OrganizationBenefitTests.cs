@@ -7,6 +7,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Credit;
 using LivingWorld.Simulation.Organizations;
+using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared;
 using Xunit.Abstractions;
@@ -15,7 +16,7 @@ using static LivingWorld.Tests.Unit.Organizations.OrganizationWorlds;
 namespace LivingWorld.Tests.Unit.Organizations;
 
 /// <summary>#786: a guilda avaliza o empréstimo do membro e faz o mestre ensinar mais, pelos sistemas de crédito e de ofício que já
-/// existem. Os dois benefícios são campos do tipo, ausentes no preset.</summary>
+/// existem. Os dois benefícios são campos do tipo, ligados no preset.</summary>
 public class OrganizationBenefitTests(ITestOutputHelper output)
 {
     private const int Seeds = 20;
@@ -24,8 +25,8 @@ public class OrganizationBenefitTests(ITestOutputHelper output)
     private const long Asked = 100, MonthlyWage = 1000;
     private const int Term = 12;
 
-    private static readonly OrganizationRules Vouching = Rules(t => t with { Relief = null, Guarantee = new OrganizationGuarantee() });
-    private static readonly OrganizationRules Plain = Rules(t => t with { Relief = null });
+    private static readonly OrganizationRules Vouching = Rules(t => t with { Relief = null, Teaching = 0 });
+    private static readonly OrganizationRules Plain = Rules(t => t with { Relief = null, Teaching = 0, Guarantee = null });
 
     private static LoanOffer? Ask(WorldState world, Npc npc) =>
         Lending.Find(world, npc, Asked, Term, collateral: false, MonthlyWage);
@@ -160,13 +161,66 @@ public class OrganizationBenefitTests(ITestOutputHelper output)
         Assert.Equal(other.Id, Assert.Single(world.CreditBook.Loans).Guarantor);
     }
 
+    /// <summary>Uma guilda que avaliza a dívida do membro com um rico e acaba por falta de gente (sobram o devedor e mais um).</summary>
+    private static (WorldState World, Npc Rich, Npc Debtor, Npc Other, Organization Guild, long Worst) Ended()
+    {
+        var (world, city, people, guild) = WithGuild(rules: Vouching);
+        guild.Credit(new Money(1001));
+        var rich = AddPerson(world, city, wallet: 1_000_000);
+        Trusts(world, rich, people[0], 0, affection: 30); // empresta, mas só com garantia: a cidade não tem moeda
+        Borrow(world, people[0]);
+        var loan = Assert.Single(world.CreditBook.Loans);
+        Assert.Equal((rich.Id.Value, guild.Id), (loan.Lender, loan.Guarantor));
+        long coin = Coin(world);
+        foreach (var dead in people.Skip(2)) NpcDeath.Apply(world, Ctx(world), dead, WorldEventKind.Death);
+        Assert.False(guild.IsActive);
+        Assert.Equal(coin, Coin(world));
+        return (world, rich, people[0], people[1], guild, loan.Balance + loan.ChargeCap - loan.Charged);
+    }
+
     [Fact]
-    public void Benefits_out_of_range_are_refused_naming_the_field_and_the_preset_brings_neither()
+    public void A_guild_that_ends_keeps_what_it_vouches_for_and_the_lender_comes_before_the_members()
+    {
+        var (world, rich, debtor, other, guild, worst) = Ended();
+        Assert.Equal(worst, guild.Treasury.Amount); // só o pior caso fica; o resto já é dos membros
+        Assert.Equal(1001 - worst, debtor.Wallet.Amount + other.Wallet.Amount);
+        debtor.TryDebitWallet(debtor.Wallet);
+        long wealth = rich.Wallet.Amount, share = other.Wallet.Amount, coin = Coin(world);
+        var sink = new Sink();
+        Months(world, 12, sink, () => Assert.Equal(coin, Coin(world)));
+
+        string[] failed = Assert.Single(sink.Of(WorldEventKind.LoanDefaulted)).Payload!.Split('|');
+        Assert.Equal(("0", "aval"), (failed[3], failed[5])); // o credor não perdeu nada
+        Assert.True(rich.Wallet.Amount - wealth >= Asked);
+        Assert.Equal(worst, rich.Wallet.Amount - wealth + other.Wallet.Amount - share); // a sobra é do outro membro, não de quem falhou
+        Assert.Equal((0L, 0L), (guild.Treasury.Amount, debtor.Wallet.Amount));
+        Assert.Null(guild.Heirs);
+    }
+
+    [Fact]
+    public void When_the_debt_is_paid_the_reserve_of_an_ended_guild_goes_back_to_its_last_members_even_after_a_snapshot()
+    {
+        var (before, _, debtor, other, guild, worst) = Ended();
+        debtor.CreditWallet(new Money(10_000));
+        var world = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(before));
+        Assert.Equal(WorldSnapshot.CanonicalHash(before), WorldSnapshot.CanonicalHash(world));
+        long share = other.Wallet.Amount, coin = Coin(world);
+        var sink = new Sink();
+        Months(world, Term + 1, sink, () => Assert.Equal(coin, Coin(world)));
+
+        Assert.Single(sink.Of(WorldEventKind.LoanRepaid));
+        Assert.Equal(0, world.Organizations!.Find(guild.Id)!.Treasury.Amount);
+        Assert.Equal(worst / 2, world.FindNpc(other.Id)!.Wallet.Amount - share);
+        Assert.DoesNotContain("Heirs", WorldSnapshot.Serialize(world));
+    }
+
+    [Fact]
+    public void Benefits_out_of_range_are_refused_naming_the_field_and_the_preset_brings_both()
     {
         Assert.Equal("Types['guilda'].Teaching: fora de [0,10]", Rules(t => t with { Teaching = -1 }).Validate());
         Assert.Equal("Types['guilda'].Guarantee.TreasuryShare: fora de [0,1]",
             Rules(t => t with { Guarantee = new OrganizationGuarantee { TreasuryShare = 2 } }).Validate());
-        Assert.All(MedievalOrganizations.Types, t => Assert.True(t.Guarantee is null && t.Teaching == 0));
+        Assert.All(MedievalOrganizations.Types, t => Assert.Equal((0.5, 0.5), (t.Guarantee!.TreasuryShare, t.Teaching)));
     }
 
     // --- Aceite por seeds, na vila padrão com tudo ligado ---

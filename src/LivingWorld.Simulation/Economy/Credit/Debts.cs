@@ -126,6 +126,7 @@ internal static class Debts
         long defaulted = ctx.LogEvent(WorldEventKind.LoanDefaulted, $"{loan.Id}|{loan.Borrower}|{loan.LenderTag}|{lost}|{seized}|{how}",
             sourceSystem: CreditSystem.SystemName);
         if (vouched > 0 && markDebtor) Organizations.OrganizationMechanic.Expel(world, ctx, loan.Guarantor, loan.Borrower, defaulted);
+        Organizations.OrganizationMechanic.ReleaseReserve(world, ctx, loan.Guarantor);
     }
 
     public static void Repaid(WorldState world, TickContext ctx, Loan loan)
@@ -140,6 +141,7 @@ internal static class Debts
         }
 
         ctx.LogEvent(WorldEventKind.LoanRepaid, $"{loan.Id}|{loan.Borrower}|{loan.LenderTag}|{loan.Paid}", sourceSystem: CreditSystem.SystemName);
+        Organizations.OrganizationMechanic.ReleaseReserve(world, ctx, loan.Guarantor);
     }
 
     /// <summary>O que a oficina vale para quem a toma em pagamento: o foro do lote, a obra e o equipamento, como na abertura.</summary>

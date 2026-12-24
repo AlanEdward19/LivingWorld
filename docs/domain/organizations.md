@@ -51,10 +51,12 @@ cota sozinho: quem o conduz é que escolhe (`Admit`), e ele só herda a lideran�
   antes da esmola da cidade. Sai como `AidGiven` com `org-<id>` no lugar de quem ajuda.
 - **Contratação**: `HiringWeight` soma o nome da organização ao da pessoa na fila da vaga escassa.
 - **Admissão**: a reputação multiplica a chance de alguém querer entrar.
-- **Crédito** (`Guarantee`, desligado no preset): quando ninguém empresta a um membro sem garantia, a organização responde por ele,
+- **Crédito** (`Guarantee`): quando ninguém empresta a um membro sem garantia, a organização responde por ele,
   no lugar da garantia que ele não tem. O pior caso de tudo o que ela avaliza nunca passa de `TreasuryShare` da caixa. Se o
   devedor falha, a caixa paga ao credor, que não guarda mágoa, e o membro perde o lugar enquanto a vila lembrar.
-- **Ofício** (`Teaching`, 0 no preset): quem tem por mestre um membro aprende o ofício mais rápido, nesta fração a mais.
+  Se a organização acaba, o credor vem antes dos membros: o pior caso do que ela avaliza fica reservado, e a sobra só é repartida
+  quando a última dessas dívidas fecha.
+- **Ofício** (`Teaching`): quem tem por mestre um membro aprende o ofício mais rápido, nesta fração a mais.
 
 ## Usar de outro sistema
 

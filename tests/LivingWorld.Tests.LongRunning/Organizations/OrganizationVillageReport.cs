@@ -72,8 +72,8 @@ public class OrganizationVillageReport(ITestOutputHelper output)
     public void What_the_guild_changes_in_the_ordinary_village()
     {
         if (Environment.GetEnvironmentVariable("LW_GUILD_REPORT") != "1") return;
-        var benefits = Rules(t => t with { Guarantee = new OrganizationGuarantee(), Teaching = 0.5 });
-        var runs = ParallelSeeds.Map(1, Seeds, seed => (None: Live(seed, null), Today: Live(seed, Rules(t => t)), Full: Live(seed, benefits)));
+        var relief = Rules(t => t with { Guarantee = null, Teaching = 0 });
+        var runs = ParallelSeeds.Map(1, Seeds, seed => (None: Live(seed, null), Today: Live(seed, relief), Full: Live(seed, Rules(t => t))));
         void Row(string name, Func<Life, double> of, bool lessIsBetter)
         {
             string Against(Func<(Life None, Life Today, Life Full), Life> arm)

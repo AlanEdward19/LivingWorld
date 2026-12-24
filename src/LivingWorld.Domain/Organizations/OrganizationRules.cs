@@ -123,6 +123,7 @@ public static class MedievalOrganizations
         new()
         {
             Id = "guilda", SameProfession = true, DuesShare = 0.02, HiringWeight = 0.5, Relief = new OrganizationRelief(),
+            Guarantee = new OrganizationGuarantee(), Teaching = 0.5,
         },
     ];
 }
