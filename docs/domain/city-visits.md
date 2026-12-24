@@ -19,6 +19,10 @@ Não vai quem cuida de doente, tem alguém à espera, está de cama, grávida, d
 menos de 16 anos, não tem folga de `MinHoursThere` (3 h) fora a viagem, ou não tem dinheiro. O dinheiro da viagem é `PurseShare` (10%) do que
 passa de `SpareFoodDays` (60) dias de comida da casa.
 
+Do cuidado da casa ([#151](household-care.md)): não vão o idoso que depende de outro (`dependente`), a parida no resguardo (`resguardo`), quem a
+cobre (`ajuda-em-casa`) nem quem mora com um idoso dependente sem outro adulto em casa que fique com ele (`cuida-de-idoso`). Se a falta
+aparece durante a visita, ela **encurta**, com esse motivo no evento da partida.
+
 Também não vai quem o jogador conduz (`conduzido`) nem quem vive pelo catálogo de necessidades (`necessidades-da-casa`): **no sandbox ninguém
 visita outra cidade** (#1207). A recusa está na própria decisão, então o painel diz o mesmo que o motor faz.
 

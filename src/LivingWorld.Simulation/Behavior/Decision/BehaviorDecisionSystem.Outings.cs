@@ -83,6 +83,11 @@ public sealed partial class BehaviorDecisionSystem
             return giveUpHome.Location;
         }
         if (_onDuty) return null;
+        if (world.Extraordinary.Enabled && LivingWorld.Simulation.Extraordinary.Realtime.PowerSunSeeking.Spot(world, npc) is { } sunny) // #1156: quem vive do sol
+        {
+            _leisure = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, sunny);
+            return sunny;
+        }
         // #594: a rua perto de casa (no passo fino, com Rhythm.Outdoors no dado): a criança brinca, o idoso dá a volta; a escolha guarda o destino para a ida
         if (OutdoorsRulesFor(world, npc) is { } outdoors && TryOutdoorsDestination(world, npc, outdoors, marketIndex, out var spot))
         {
@@ -114,6 +119,7 @@ public sealed partial class BehaviorDecisionSystem
         // #493: "fica em casa" é a casa, não onde a pessoa está: fora dela (a soleira, a rua, o largo) a folga é a volta. Antes a Helena, recolhida (luto, AD-138), saía pela parede para a rua
         // na passada de hora em hora e ficava lá em pé, a 2 células de casa, até 105 min (nada a mandava de volta: a folga dela era "ficar onde está")
         if (world.IsCaregiver(npc.Id) && LivingWorld.Simulation.Health.SickBehavior.IsCareDay(world, npc.Id, now)) return HomeIfAway(world, npc, home);
+        if (LivingWorld.Simulation.Population.Family.HouseholdCare.StaysHome(world, npc, now)) return HomeIfAway(world, npc, home); // #151
         if (npc.Psyche is { } psyche && now < psyche.CalmFromTick
             && LivingWorld.Simulation.Cognition.PsycheMechanic.SocialWithdrawal(world, npc, now) > 0) return HomeIfAway(world, npc, home);
 

@@ -71,7 +71,7 @@ public static class CityVisits
                 if (here == target) { v = Arrive(world, ctx, npc, v, now); break; }
                 if (ill && here == home.Location) return End(world, ctx, npc, v, now, "doente", candidate); // adoeceu antes de sair: fica na cama
                 if (here == home.Location && candidate == ActionType.Eat) return candidate; // come em casa antes de sair
-                if (ill || Critical(npc, now)) return TurnBack(world, v, home, now);
+                if (ill || Critical(npc, now) || VisitChoice.Needed(world, npc, home, now) is not null) return TurnBack(world, v, home, now);
                 return ActionType.Travel;
             case VisitPhase.Returning:
                 return here == home.Location ? End(world, ctx, npc, v, now, "", candidate) : ActionType.Travel;
@@ -103,6 +103,7 @@ public static class CityVisits
         if (candidate == ActionType.Work && VisitChoice.HoursUntilWork(world, npc, now, 1) == 0) return Leave(world, ctx, npc, v, home, now, "trabalho");
         if (now >= v.LeaveTick && !ill) return Leave(world, ctx, npc, v, home, now, "tempo");
         if (VisitChoice.Fear(world, npc, city) > 0) return Leave(world, ctx, npc, v, home, now, "medo"); // soube de crime lá: encurta
+        if (!ill && VisitChoice.Needed(world, npc, home, now) is { } duty) return Leave(world, ctx, npc, v, home, now, duty); // #151: precisam dele em casa: encurta
         int meal = world.NeedsRules.MealTimeDeficit;
         if (100 - npc.HungerAt(now) >= meal || 100 - npc.ThirstAt(now) >= meal)
         {

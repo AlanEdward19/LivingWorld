@@ -11,10 +11,12 @@ using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Health;
+using LivingWorld.Simulation.Population.Family;
 
 namespace LivingWorld.Simulation.Cities.Visits;
 
-/// <summary>#204: ir ou não ir, e por quê. <see cref="Reason"/>: vai, na-visita, sem-regra, conduzido, necessidades-da-casa, sem-outra-cidade, idade, casa, cuidado, crianca,
+/// <summary>#204: ir ou não ir, e por quê. <see cref="Reason"/>: vai, na-visita, sem-regra, conduzido, necessidades-da-casa, sem-outra-cidade, idade, casa, cuidado, dependente,
+/// resguardo, ajuda-em-casa, cuida-de-idoso, crianca, compromisso,
 /// mantimento, sem-mercado, dinheiro, medo, sem-curiosidade, sem-fama, longe, hora, vontade. Os termos são os que entraram na conta.</summary>
 public readonly record struct VisitVerdict(bool Goes, string Reason, CityId City, double Curiosity = 0, double Fame = 0, double Fear = 0, double Boredom = 0,
     double Will = 0, long WalkHours = 0, long HoursThere = 0, long Purse = 0, CellCoord Sight = default);
@@ -39,6 +41,7 @@ public static class VisitChoice
             || !BehaviorDecisionSystem.EligibilityOf(world, npc).Allows(ActionType.Travel)) return None with { Reason = "idade" };
         if (npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false, PendingRelocationCity: null } home) return None with { Reason = "casa" };
         if (Cares(world, npc, now)) return None with { Reason = "cuidado" };
+        if (Needed(world, npc, home, now) is { } duty) return None with { Reason = duty };
         if (LeavesChildAlone(world, npc, home)) return None with { Reason = "crianca" };
         if (LivingWorld.Simulation.Population.Presence.Encounters.Current(world, npc.Id.Value) is not null) return None with { Reason = "compromisso" }; // #68: alguém o espera
 
@@ -168,6 +171,28 @@ public static class VisitChoice
 
     private static bool Cares(WorldState world, Npc npc, long now) =>
         SickBehavior.IsBedridden(world, npc.Id) || npc.PregnantUntil is not null || world.IsCaregiver(npc.Id) && SickBehavior.IsCareDay(world, npc.Id, now);
+
+    /// <summary>#151: por que a pessoa não pode ficar fora: o corpo dela depende de outro, ela está no resguardo, cobre a gestante ou a parida da
+    /// casa, ou mora com um idoso dependente e não há outro adulto em casa que fique com ele. Nulo = pode. Olha a casa, e não só quem está
+    /// marcado como cuidador: se ele já está fora, quem ficou é quem cuida.</summary>
+    internal static string? Needed(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household home, long now)
+    {
+        if (world.HouseholdCare is not { } book || HouseholdCare.Rules(world) is not { } rules) return null;
+        if (HouseholdCare.IsDependent(world, npc.Id)) return "dependente";
+        if (HouseholdCare.MotherRestShare(world, rules, npc, now) > 0) return "resguardo";
+        if (book.IsHelper(npc.Id.Value)) return "ajuda-em-casa";
+        if (book.Elders.Count == 0) return null;
+        bool elder = false, cover = false;
+        for (int i = 0; i < home.Members.Count; i++)
+        {
+            var id = home.Members[i];
+            if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true } member) continue;
+            if (HouseholdCare.IsDependent(world, id)) elder |= !world.IsHeld(id);
+            else cover |= world.LifeStageRules.LifeStageOf(member.AgeYears(world.CurrentDate)) != LifeStage.Child && HouseholdCare.CanCare(world, rules, member, now)
+                && !SickBehavior.IsBedridden(world, id) && CityVisits.Of(world, id.Value) is null;
+        }
+        return elder && !cover ? "cuida-de-idoso" : null;
+    }
 
     /// <summary>Há criança em casa e nenhum outro adulto que fique com ela (o que está de visita não conta).</summary>
     private static bool LeavesChildAlone(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household home)

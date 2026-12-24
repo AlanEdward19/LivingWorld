@@ -128,6 +128,8 @@ func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: 
 	visible = true
 	origin = p_origin
 	position.y = Grid.lift_of(p_origin) # #308: a casa em foco é montada no plano e fica no patamar do lote
+	if _adopted != null and is_instance_valid(_adopted): # #1243: o corpo é adotado antes de a casa ter a altura dela: sobe ou desce com ela
+		place_guided(int(_adopted.get_meta("floor", 0)))
 	_beside = beside_of.call(int(info.get("building", -1)))
 	_labels = labels
 	floor_count = int(info.floors)
@@ -1304,10 +1306,10 @@ func adopt_switched(id: int, actor: Node3D, level: int) -> void:
 	guide_body(id, actor, level)
 
 
-## O corpo adotado volta a ser só do mundo: ao chão do térreo (a altura que a casa deu some com ela).
+## O corpo adotado volta a ser só do mundo: ao chão de onde ele está (a altura que a casa deu some com ela).
 func release_guided() -> void:
 	if _adopted != null and is_instance_valid(_adopted):
-		_set_height(_adopted, position.y)
+		_set_height(_adopted, Grid.lift_at(_adopted.position.x, _adopted.position.z)) # #1243: o da casa já não serve na encosta
 	_adopted = null
 	guided_id = -1
 
@@ -1737,7 +1739,7 @@ func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, en
 	var other: Node3D = occupant_nodes.get(int(body.with))
 	if other == null and int(body.with) == guided_id:
 		other = _adopted
-	if other == null or not is_instance_valid(other) or absf(other.position.y - spot.y) > 0.5:
+	if other == null or not is_instance_valid(other) or absf(to_local(other.global_position).y - spot.y) > 0.5: # #1243: o corpo do jogador é do mundo; o lugar, da casa
 		if fresh:
 			actor.place(spot)
 		actor.rest_yaw = actor.rotation.y if is_nan(actor.rest_yaw) else actor.rest_yaw

@@ -19,10 +19,11 @@ internal static class SoloHousehold
     }
 
     /// <summary>A primeira necessidade urgente de quem não tem domicílio: passa a ter o seu, sem teto. Sem economia a refeição não sai de casa nenhuma, e quem volta hoje ao
-    /// agregado da cidade não chega a precisar (chefe de domicílio não volta).</summary>
+    /// agregado da cidade não chega a precisar (chefe de domicílio não volta). Quem morreu na hora em que ia decidir também não (#583): a casa dele acabou de se desfazer, e a nova
+    /// ficaria para sempre com um morto dentro.</summary>
     internal static void EnsureFor(WorldState world, Npc npc)
     {
-        if (npc.Household is not null || !world.EconomyRules.Enabled || MaterializationSystem.ReturnsToPoolToday(world, npc)) return;
+        if (!npc.IsAlive || npc.Household is not null || !world.EconomyRules.Enabled || MaterializationSystem.ReturnsToPoolToday(world, npc)) return;
         Found(world, npc).Evict(world.CurrentDate.TotalHours);
     }
 

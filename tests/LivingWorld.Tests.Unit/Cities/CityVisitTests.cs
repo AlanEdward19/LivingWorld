@@ -9,6 +9,7 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Cities.Visits;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Tests.Shared.Cities;
 
@@ -444,6 +445,100 @@ public class CityVisitTests
         Assert.Null(CityVisits.Of(s.World, s.Head.Id.Value));
         var left = Assert.Single(s.Events.Visits, e => e.Payload.StartsWith($"{s.Head.Id.Value}|", StringComparison.Ordinal));
         Assert.Equal((WorldEventKind.VisitorLeft, "preso"), (left.Kind, left.Payload.Split('|')[^1]));
+    }
+
+    private static string Reason(Scene s) => VisitChoice.Decide(s.World, s.Head, s.Now).Reason;
+
+    /// <summary>Uma cena em que o chefe da casa iria, com um adulto a mais morando com ele.</summary>
+    private static (Scene Scene, Npc Other) WithCompany()
+    {
+        var s = Set();
+        Free(s);
+        Meet(s, 4);
+        foreach (var id in s.Family.Members.Where(m => m != s.Head.Id).ToList())
+        {
+            s.Family.RemoveMember(id);
+            s.World.FindNpc(id)!.LeaveHousehold(s.World.CurrentDate);
+        }
+        var other = Lodge(s);
+        Assert.Equal("vai", Reason(s));
+        return (s, other);
+    }
+
+    /// <summary>Um adulto da vila passa a morar com a família.</summary>
+    private static Npc Lodge(Scene s)
+    {
+        var npc = s.World.Npcs.Where(n => n.IsAlive && n.City == s.Town.Id && n.AgeYears(s.World.CurrentDate) is > 20 and < 50 && n.Household is { } h && s.World.FindHousehold(h)!.Head != n.Id)
+            .OrderBy(n => n.Id.Value).First();
+        s.World.FindHousehold(npc.Household!.Value)!.RemoveMember(npc.Id);
+        npc.LeaveHousehold(s.World.CurrentDate);
+        s.Family.AddMember(npc.Id);
+        npc.JoinHousehold(s.Family.Id);
+        npc.JoinCity(s.Hamlet.Id);
+        npc.MoveTo(s.Family.Location, s.Now);
+        return npc;
+    }
+
+    private static void Elder(Scene s, Npc who, Npc? caregiver = null) =>
+        s.World.RestoreHouseholdCare(new CareLedger { Elders = [new() { Npc = who.Id.Value, Dependent = true, Caregiver = caregiver?.Id.Value }] });
+
+    /// <summary>#151: quem depende de outro não viaja a passeio.</summary>
+    [Fact]
+    public void Who_depends_on_others_does_not_go()
+    {
+        var (s, other) = WithCompany();
+        Elder(s, s.Head, other);
+        Assert.Equal("dependente", Reason(s));
+    }
+
+    /// <summary>#151: quem mora com um idoso dependente fica, no dia de cuidar ou não, a menos que outro adulto fique; e com o cuidador fora,
+    /// quem ficou é quem não sai.</summary>
+    [Fact]
+    public void Who_cares_for_an_elder_goes_only_when_another_adult_stays()
+    {
+        var (s, elder) = WithCompany();
+        Elder(s, elder, s.Head);
+        for (int day = 0; day < 10; day++) // o livro, e não o sorteio do dia
+            Assert.Equal("cuida-de-idoso", VisitChoice.Needed(s.World, s.Head, s.Family, s.Now + 24 * day));
+        Assert.Equal("cuida-de-idoso", Reason(s));
+
+        var third = Lodge(s);
+        Assert.Equal("vai", Reason(s));
+        Elder(s, elder, third);
+        (s.World.Ground!.Visits ??= new VisitLedger()).Put(new CityVisit(third.Id.Value, s.Hamlet.Id.Value, s.Town.Id.Value, VisitPhase.There, 0, 0, s.Now, s.Now, s.Now + 9, 0));
+        Assert.Equal("cuida-de-idoso", Reason(s));
+    }
+
+    /// <summary>#151: a parida no resguardo fica em casa, e quem a cobre também.</summary>
+    [Fact]
+    public void The_new_mother_and_her_helper_stay()
+    {
+        var (s, other) = WithCompany();
+        long birth = s.Now - 3 * 24;
+        s.Head.SetReproduction(new LivingWorld.Domain.Population.Body.ReproductiveState(1, birth - 270 * 24, birth));
+        s.World.RestoreHouseholdCare(new CareLedger { Mothers = [new() { Npc = s.Head.Id.Value, Helper = other.Id.Value }] });
+        Assert.Equal("resguardo", Reason(s));
+
+        s.Head.SetReproduction(null);
+        s.World.RestoreHouseholdCare(new CareLedger { Mothers = [new() { Npc = other.Id.Value, Helper = s.Head.Id.Value }] });
+        Assert.Equal("ajuda-em-casa", Reason(s));
+    }
+
+    /// <summary>#151: o idoso passa a depender dele durante a visita: ela encurta, e a partida diz por quê; no caminho, ele volta.</summary>
+    [Fact]
+    public void An_elder_who_starts_to_need_the_visitor_shortens_the_visit()
+    {
+        var (s, elder) = WithCompany();
+        (s.World.Ground!.Visits ??= new VisitLedger()).Put(Put(s, VisitPhase.There, s.Town.Location, ill: false) with { LeaveTick = s.Now + 24 });
+        Assert.Equal(LivingWorld.Domain.Behavior.ActionType.Socialize, Steer(s, LivingWorld.Domain.Behavior.ActionType.Idle));
+        Elder(s, elder, s.Head);
+        Assert.Equal(LivingWorld.Domain.Behavior.ActionType.Travel, Steer(s, LivingWorld.Domain.Behavior.ActionType.Idle));
+        Assert.Equal(VisitPhase.Returning, CityVisits.Of(s.World, s.Head.Id.Value)!.Phase);
+        Assert.Equal((WorldEventKind.VisitorLeft, "cuida-de-idoso"), (s.Events.Visits[^1].Kind, s.Events.Visits[^1].Payload.Split('|')[^1]));
+
+        Put(s, VisitPhase.Going, new CellCoord(s.Family.Location.X + 1, s.Family.Location.Y), ill: false);
+        Assert.Equal(LivingWorld.Domain.Behavior.ActionType.Travel, Steer(s, LivingWorld.Domain.Behavior.ActionType.Idle));
+        Assert.Equal(VisitPhase.Returning, CityVisits.Of(s.World, s.Head.Id.Value)!.Phase);
     }
 
     /// <summary>#165: o banido não vai a passeio à cidade que o expulsou.</summary>
