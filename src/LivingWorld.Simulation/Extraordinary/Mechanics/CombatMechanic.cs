@@ -72,7 +72,7 @@ public sealed class CombatMechanic : ExtraordinaryMechanic
             var resolution = Resolver.Resolve(
                 difficulty, capacity, VarianceProfile.Dramatico("extraordinary"), tick.Rng(stream));
             int damage = ApplyBodyToDamage(world, target, DamageOf(magnitude, resolution));
-            LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Wounds(world, tick, attacker, target, ctx.DamageType ?? ResistMechanic.Impact, damage);
+            LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Wounds(world, tick, attacker, target, ctx.DamageType ?? ResistMechanic.Impact, damage, ctx.Invocation.PowerId);
             tick.LogEvent(
                 WorldEventKind.CombatResolved,
                 $"{attacker.Id.Value}|{target.Id.Value}|{resolution}", sourceSystem: "CombatMechanic");

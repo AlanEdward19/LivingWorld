@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 
@@ -9,6 +10,9 @@ namespace LivingWorld.Domain.Cognition;
 public readonly record struct HeardFact(
     long Fact, WorldEventKind What, KnowledgeKind Kind, long Who, long Whom, long When, int Magnitude, int Hops, long From, long Tick, CellCoord? Place = null)
 {
+    /// <summary>#1155: o que enfraquece <see cref="Who"/>, no relato de uma fraqueza; também pode ter chegado errado.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? About { get; init; }
+
     public Knowledge ToKnowledge() => new(Kind, Who, Place, Magnitude, When);
 }
 

@@ -22,17 +22,22 @@ const VIEW := {"manifested": true, "energy": 62.5, "energyMax": 100.0, "energyPe
 
 class FakeApi extends RefCounted:
 	var sent: Array = []
+	var risks: Array = [] # o risco lido que cada pedido levou
 	var answer: Dictionary = {}
 	func player_powers(_p: String) -> Dictionary:
 		sent.append(["list"])
 		return {"ok": true, "status": 200, "body": VIEW}
-	func player_power_use(_p: String, id: String, npc: int = -1, cell: Variant = null, height: float = -1.0) -> Dictionary:
+	func player_power_use(_p: String, id: String, npc: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0) -> Dictionary:
+		if risk >= 0.0:
+			risks.append(risk)
 		sent.append(["use", id, npc, cell] if height < 0.0 else ["height", id, height])
 		return answer
 	func player_power_charge(_p: String, on: bool) -> Dictionary:
 		sent.append(["charge", on])
 		return answer
-	func player_power_form(_p: String, id: String) -> Dictionary:
+	func player_power_form(_p: String, id: String, risk: float = -1.0) -> Dictionary:
+		if risk >= 0.0:
+			risks.append(risk)
 		sent.append(["form", id])
 		return answer
 
@@ -89,6 +94,93 @@ func test_the_list_of_the_engine_becomes_slots_ring_and_wheel() -> void:
 	view.set_live(80.0, 100.0, true, "solar")
 	eq([view.energy, view.charging, view.form_id], [80.0, true, "solar"], "a projeção visível atualiza o medidor")
 	made[0].free()
+
+
+## #1155: o corpo enfraquecido diz quanto, e do que só quando já descobriu.
+func test_a_weakened_body_says_how_much_and_of_what_it_knows() -> void:
+	var view := PowerHud.new()
+	view.set_view(VIEW)
+	check(not view._foot().contains("Fraco"), "sem o campo, nada muda")
+	var weak := VIEW.duplicate(true)
+	weak["weakened"] = [{"strength": 20.0, "type": "brasa"}, {"strength": 60.0}]
+	view.set_view(weak)
+	check(view._foot().begins_with("Fraco 60%   "), "a mais forte, sem o tipo que ele não sabe: %s" % view._foot())
+	weak["weakened"] = [{"strength": 100.0, "type": "brasa-viva"}]
+	view.flying = true
+	view.set_view(weak)
+	check(view._foot().begins_with("Fraco 100% (brasa viva)   ") and view._foot().contains("descer"), "voando também: %s" % view._foot())
+	view.free()
+
+
+## #1158: o uso perigoso mostra o preço e o risco antes, e só o segundo toque o pede ao motor.
+func test_a_dangerous_use_shows_the_price_and_waits_for_the_second_press() -> void:
+	var made: Array = await _play()
+	var hud = made[0]
+	var play = made[1]
+	var costly: Dictionary = VIEW.duplicate(true)
+	costly.powers[0]["price"] = {"costs": ["carrier.energy:12"], "strain": 30.0, "health": 6, "dangerous": true, "deathPercent": 12.5, "wearPerDay": 0.5,
+		"harms": [{"harm": "sight:20", "percent": 5.0, "careDays": 10.0}]}
+	costly.forms[0]["price"] = {"costs": [], "strain": 0.0, "health": 0, "dangerous": true, "deathPercent": 0.0, "wearPerDay": 0.0,
+		"harms": [{"harm": "age:3", "percent": 100.0, "careDays": 0.0}]}
+	costly["harms"] = [{"kind": "health", "lost": 12.0, "heals": false}, {"kind": "sight", "lost": 30.0, "heals": true}]
+	play.view.set_view(costly)
+	hud.api.answer.body["powers"] = costly
+	hud.api.sent.clear()
+	var before: Vector2 = play.view.panel_size()
+	play.input(_key(KEY_X))
+	play.input(_key(KEY_1))
+	eq(hud.api.sent, [], "o primeiro toque não usa")
+	for part in ["13% de chance de morrer", "tira 6 de saúde", "5% de perder 20% da visão", "cansaço 30", "De novo para confirmar"]:
+		check(play.view.warning.contains(part), "o aviso diz '%s': %s" % [part, play.view.warning])
+	check(play.view.panel_size().y > before.y and play.view.panel_size().x == before.x, "o painel cresce para cima para caber o aviso")
+	play.input(_key(KEY_1))
+	eq(hud.api.sent, [["use", "p-feixe", -1, null]], "o segundo confirma")
+	eq(play.view.warning, "", "e o aviso sai")
+	eq(hud.api.risks, [12.5], "e leva o risco que ele leu, para o motor recusar se subiu")
+	play.input(_key(KEY_1))
+	eq(hud.api.sent.size(), 2, "logo em seguida não pergunta de novo")
+	costly.powers[0].price.deathPercent = 40.0
+	play.view.set_view(costly)
+	play.input(_key(KEY_1))
+	eq(hud.api.sent.size(), 2, "se o risco de morrer sobe, pergunta outra vez")
+	play.input(_key(KEY_X, false))
+	hud.api.sent.clear()
+	play.view.pick_form(1)
+	eq(hud.api.sent, [], "a forma também")
+	check(play.view.warning.contains("100% de envelhecer 3 anos"), play.view.warning)
+	play.view.pick_form(1)
+	eq(hud.api.sent, [["form", "solar"]], "e confirma igual")
+	check(play.view._foot().begins_with("Saúde máxima −12, visão −30%, o poder tira 0,5 de saúde máxima por dia"), "o que ficou no corpo: %s" % play.view._foot())
+	play.view._process(7.0)
+	eq(play.view.warning, "", "o aviso não fica para sempre")
+	hud.free()
+
+
+## #1158: entre ler e confirmar o corpo apanhou; o motor recusa, o painel relê e o toque seguinte mostra o risco de agora.
+func test_a_risk_that_grew_since_it_was_read_is_shown_again() -> void:
+	var made: Array = await _play()
+	var hud = made[0]
+	var play = made[1]
+	var costly: Dictionary = VIEW.duplicate(true)
+	costly.powers[0]["price"] = {"costs": [], "strain": 0.0, "health": 0, "dangerous": true, "deathPercent": 10.0, "wearPerDay": 0.0, "harms": []}
+	play.view.set_view(costly)
+	hud.api.answer = {"ok": false, "status": 409, "body": {"error": "conflict: seenDeathPercent: o risco de morrer subiu para 60%"}}
+	hud.api.sent.clear()
+	play.press("p-feixe")
+	play.press("p-feixe")
+	eq(hud.api.risks, [10.0], "confirma com o que leu")
+	check(play.view.hint.contains("risco de morrer subiu para 60%"), play.view.hint)
+	check(play._dirty, "e a lista vai ser relida")
+	costly.powers[0].price.deathPercent = 60.0
+	play.view.set_view(costly)
+	play.press("p-feixe")
+	eq(hud.api.sent.size(), 1, "o risco novo pede outra confirmação")
+	check(play.view.warning.contains("60% de chance de morrer"), play.view.warning)
+	costly.powers[0].erase("price")
+	play.view.set_view(costly)
+	play.press("p-feixe")
+	eq(hud.api.risks, [10.0], "o poder que não cobra do corpo não manda risco")
+	hud.free()
 
 
 func test_keys_use_powers_charge_and_change_form() -> void:
@@ -220,6 +312,8 @@ func test_the_panel_fits_every_window_and_covers_nothing() -> void:
 			frame.add_child(view)
 			frame.power_panel = view
 			view.set_view(list)
+			if list == many: # #1158: com o aviso do preço à vista também cabe
+				view.confirm("x", {"name": "Feixe aurora", "price": {"dangerous": true, "death": 12.0, "text": "12% de chance de morrer, tira 16 de saúde, 5% de perder 20% da visão, cansaço 30"}})
 			frame.set_body("Marina Albuquerque", "Parado", {"health": 100, "hunger": 52, "thirst": 100, "sleep": 92})
 			frame.set_prompt("Sofá: Sentar")
 			frame.set_combat(1500, "Block", 0)
