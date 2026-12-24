@@ -4,6 +4,9 @@ extends "res://tests/test_base.gd"
 
 const Kit := preload("res://tests/cosmos_kit.gd")
 const View := preload("res://Scenes/cosmos/cosmos_view.gd")
+const Host := preload("res://Scenes/cosmos/cosmos_host.gd")
+const CameraRig := preload("res://Scenes/camera_rig.gd")
+const Grid := preload("res://Scenes/grid.gd")
 
 
 ## A vista parada no planeta, já a caminho da cidade `c1`.
@@ -135,3 +138,38 @@ func test_the_wheel_down_and_escape_land_on_the_world_map() -> void:
 			view.step(Kit.DT)
 		check(not closed.is_empty(), "%s: com o mapa de volta a descida termina sozinha" % way)
 		await _drop(view)
+
+
+## Só o que `settle_city` lê do jogo: a câmera do mapa e o meio da cidade, que vem do plano (altura 0).
+class HillTown:
+	extends RefCounted
+	var rig: Node3D
+	func city_center() -> Vector3:
+		return Vector3(20.0, 0.0, 12.0)
+
+
+## #308: numa cidade fora da altura zero, a câmera chega mirando o chão dela, e não o plano por baixo da serra.
+func test_the_arrival_aims_at_the_ground_of_a_town_up_the_hill() -> void:
+	var kept := [Grid.hills, Grid.hill_nx, Grid.hill_ny, Grid.hill_top]
+	var app := HillTown.new()
+	app.rig = CameraRig.new()
+	app.rig.add_child(Node3D.new())
+	tree.root.add_child(app.rig)
+	var host := Host.new(app)
+	Grid.clear_hills()
+	host.settle_city()
+	eq(app.rig.target, Vector3(20.0, 0.0, 12.0), "no mundo plano, o meio da cidade")
+	var corners := PackedFloat32Array()
+	for y in 41:
+		for x in 41:
+			corners.append(24.0 + 0.5 * x) # a encosta sobe para leste
+	Grid.use_hills(corners.to_byte_array(), 40, 40)
+	host.settle_city()
+	check(Grid.lift_at(20.0, 12.0) > Grid.units(20.0), "o chão da cidade está bem acima do zero")
+	check(absf(app.rig.target.y - Grid.lift_at(20.0, 12.0)) < 1e-4, "o alvo está no chão da cidade (%.2f, chão %.2f)" % [app.rig.target.y, Grid.lift_at(20.0, 12.0)])
+	Grid.hills = kept[0]
+	Grid.hill_nx = kept[1]
+	Grid.hill_ny = kept[2]
+	Grid.hill_top = kept[3]
+	app.rig.queue_free()
+	await tree.process_frame

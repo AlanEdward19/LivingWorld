@@ -225,7 +225,7 @@ func city_ready(id: String) -> bool:
 
 ## Põe a câmera do mapa no enquadramento da cidade: é para ele que a descida vai.
 func settle_city() -> void:
-	app.rig.target = app.city_center()
+	app.rig.target = Grid.on_ground(app.city_center()) # #308: a cidade pode estar num patamar da serra
 	app.rig._goal_active = false
 	app.rig.set_zoom(app.rig._zoom_goal)
 	_zoom = app.rig.zoom_size
