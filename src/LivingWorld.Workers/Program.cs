@@ -281,6 +281,14 @@ if (args.Length == 3 && args[0] == "emergence-hash")
     return 0;
 }
 
+// Hash canônico de um mundo em que se tenta ir pelo ar (#178): o teste de dois processos exige o mesmo hash e as mesmas peças.
+// `dotnet <dll> air-hash <seed> <ticks>`.
+if (args.Length == 3 && args[0] == "air-hash")
+{
+    Console.WriteLine(AirProbeCommand.Run(ulong.Parse(args[1]), long.Parse(args[2])));
+    return 0;
+}
+
 // Hash canônico de uma vila com aparência herdada ligada: o teste de dois processos exige o mesmo hash. Imprime também quantos
 // nascidos têm genes de aparência. `dotnet <dll> appearance-hash <seed> <ticks>`.
 if (args.Length == 3 && args[0] == "appearance-hash")

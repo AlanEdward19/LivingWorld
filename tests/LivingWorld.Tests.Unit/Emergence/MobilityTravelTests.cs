@@ -1,156 +1,94 @@
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Emergence;
-using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
-using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Tests.Shared;
+using LivingWorld.Tests.Unit.Invention;
 
 namespace LivingWorld.Tests.Unit.Emergence;
 
-/// <summary>#61 fatia A: a tecnologia de mobilidade adotada encurta todo deslocamento do NPC, não só a despensa.</summary>
+/// <summary>#175: quem anda menos tempo é quem tem com que atravessar, não quem mora numa cidade que "adotou" algo. O par é a mesma semente
+/// com e sem a peça nas casas.</summary>
 public class MobilityTravelTests
 {
-    private static readonly EmergenceRules Rules = EmergenceRules.Mobility;
-
-    private static void ForceAdoption(WorldState world)
+    private static int Give(WorldState world, IReadOnlyList<Npc> owners)
     {
-        var cities = world.ActiveCities().Select(c => c.Id).ToList();
-        world.AddTechnology(new Technology(
-            world.Npcs.First().Culture, EmergenceRules.MobilityCategory, new TechnologyVector([7, 0, 0]), 0, cities[0], null, cities));
+        var ledger = world.Invention!;
+        var design = InventionWorldTests.GiveCraft(world, owners[0]);
+        foreach (var home in owners.Where(n => n.Household != owners[0].Household).GroupBy(n => n.Household!.Value))
+        {
+            ledger.Learn(new KnownDesign(home.First().Id.Value, design.Id, 1000, DesignOrigin.Invented, 1));
+            ledger.Items.Add(new CraftedItem(ledger.NextItemId++, design.Id, home.Key.Value, home.First().City, 1, long.MaxValue, 1000));
+        }
+        ledger.Touch();
+        return design.Id;
     }
 
     [Fact]
-    public void Travel_ticks_shrink_with_the_adopted_pace_never_below_one_and_zero_when_already_there()
+    public void Knowing_how_is_not_enough_the_trip_shortens_only_for_the_house_that_has_the_piece()
     {
-        var (world, _) = ScenarioRunner.Create(3, costWeights: ScenarioRunner.RegionalCostWeights, emergenceRules: Rules);
-        var npc = world.Npcs.First();
-        // #353: as horas exatas arredondadas uma vez; a ~6,5 h o ritmo adotado (7 pontos) tira horas cheias, a ~2 h só minutos
-        var far = new CellCoord(npc.CurrentLocation.X + 28, npc.CurrentLocation.Y + 28);
-        long baseTicks = Mobility.TravelTicks(world, npc, npc.CurrentLocation, far, 1.0);
-        long adjacent = Mobility.TravelTicks(world, npc, npc.CurrentLocation, new CellCoord(npc.CurrentLocation.X + 1, npc.CurrentLocation.Y), 1.0);
+        var (world, _) = ScenarioRunner.Create(1, costWeights: ScenarioRunner.RegionalCostWeights);
+        var npc = world.Npcs.First(n => n.IsAlive && n.Household is not null);
+        var (from, to) = InventionWorldTests.WaterTrip(world);
+        long before = Mobility.TravelMs(world, npc, from, to, 1.0);
 
-        ForceAdoption(world);
+        int design = Give(world, [npc]);
+        long with = Mobility.TravelMs(world, npc, from, to, 1.0);
+        world.Invention!.Items.Clear();
+        world.Invention.Touch();
+        long knowing = Mobility.TravelMs(world, npc, from, to, 1.0);
 
-        Assert.True(baseTicks > 1);
-        Assert.True(Mobility.TravelTicks(world, npc, npc.CurrentLocation, far, 1.0) < baseTicks);
-        Assert.Equal(Math.Max(1, adjacent), Math.Max(1, Mobility.TravelTicks(world, npc, npc.CurrentLocation, new CellCoord(npc.CurrentLocation.X + 1, npc.CurrentLocation.Y), 1.0)));
-        Assert.True(Mobility.TravelTicks(world, npc, npc.CurrentLocation, new CellCoord(npc.CurrentLocation.X + 1, npc.CurrentLocation.Y), 1.0) >= 1);
-        Assert.Equal(0, Mobility.TravelTicks(world, npc, npc.CurrentLocation, npc.CurrentLocation, 1.0));
+        Assert.True(with < before, $"com {with} sem {before}");
+        Assert.Equal(before, knowing);
+        Assert.Contains(world.Invention.Known, k => k.DesignId == design);
+        Assert.Equal(0, Mobility.TravelTicks(world, npc, from, from, 1.0));
     }
 
-    private static double TravelShare(ulong seed, bool adopted)
+    /// <summary>As casas ficam do outro lado da água de onde se trabalha e se compra. No mapa como nasce, quase ninguém precisa cruzar: o barco
+    /// poupa de 0 a 12 horas por mês entre 100 pessoas, menos que o ruído de uma decisão que muda.</summary>
+    private static void SettleAcrossTheWater(WorldState world)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, costWeights: ScenarioRunner.RegionalCostWeights, emergenceRules: Rules);
-        if (adopted) ForceAdoption(world);
-        long travel = 0, total = 0;
-        for (int i = 0; i < world.Calendar.HoursPerDay * 30; i++)
+        var work = world.Workplaces.OrderBy(w => w.Id.Value).First().Location;
+        var bank = world.Map.Cells.Where(c => !c.HasWater && StreetRoutes.WaterCells(world, c.Coord, work) > 0).Select(c => c.Coord)
+            .OrderBy(c => Math.Max(Math.Abs(c.X - work.X), Math.Abs(c.Y - work.Y))).ThenBy(c => c.Y).ThenBy(c => c.X).Take(10).ToList();
+        Assert.NotEmpty(bank);
+        int i = 0;
+        foreach (var home in world.Households.OrderBy(h => h.Id.Value).ToList()) home.JoinCity(home.City, bank[i++ % bank.Count]);
+        foreach (var npc in world.Npcs.Where(n => n.IsAlive && n.Household is not null)) npc.MoveTo(world.FindHousehold(npc.Household!.Value)!.Location, 0);
+    }
+
+    /// <summary>Horas em viagem por pessoa viva em 30 dias.</summary>
+    private static double TravelHoursPerPerson(ulong seed, bool vehicle)
+    {
+        var (world, clock) = ScenarioRunner.Create(seed, costWeights: ScenarioRunner.RegionalCostWeights);
+        SettleAcrossTheWater(world);
+        if (vehicle) Give(world, [.. world.Npcs.Where(n => n.IsAlive && n.Household is not null)]);
+        long travel = 0, alive = 0;
+        int hours = world.Calendar.HoursPerDay * 30;
+        for (int i = 0; i < hours; i++)
         {
             clock.Run(world, 1);
             foreach (var npc in world.Npcs)
             {
                 if (!npc.IsAlive) continue;
-                total++;
+                alive++;
                 if (npc.CurrentAction == ActionType.Travel) travel++;
             }
         }
-        return (double)travel / Math.Max(1, total);
+        return (double)travel * hours / Math.Max(1, alive);
     }
 
-    [Trait("Speed", "Slow")]
+    [Trait("Category", "Scenario")]
     [Fact]
-    public void Adopted_mobility_lowers_the_share_of_npc_hours_spent_travelling_in_most_seeds()
+    public void People_whose_house_has_the_vehicle_spend_fewer_hours_travelling_in_at_least_18_of_20_seeds()
     {
-        int lower = 0;
-        for (ulong seed = 1; seed <= 20; seed++)
-            if (TravelShare(seed, true) < TravelShare(seed, false)) lower++;
+        var pairs = ParallelSeeds.Map([.. Enumerable.Range(1, 20).Select(i => (ulong)i)],
+            seed => (Seed: seed, With: TravelHoursPerPerson(seed, true), Without: TravelHoursPerPerson(seed, false)));
 
-        Assert.True(lower >= 18, $"só {lower}/20 seeds reduziram a fração em Travel");
-    }
-
-    private static string Trace(WorldState world) =>
-        string.Join(";", world.Npcs.OrderBy(n => n.Id.Value).Select(n => $"{n.Id.Value}:{n.CurrentLocation.X},{n.CurrentLocation.Y}:{n.CurrentAction}"));
-
-    [Trait("Speed", "Slow")]
-    [Fact]
-    public void Zeroing_the_pace_bonus_changes_where_npcs_are_after_ten_years_with_the_same_technology_in_state()
-    {
-        var (on, clockOn) = ScenarioRunner.Create(5, costWeights: ScenarioRunner.RegionalCostWeights, emergenceRules: Rules);
-        var (off, clockOff) = ScenarioRunner.Create(5, costWeights: ScenarioRunner.RegionalCostWeights, emergenceRules: Rules with { PaceBonusPctPerPoint = 0 });
-        ForceAdoption(on);
-        ForceAdoption(off);
-        // Dois mundos independentes: lado a lado em vez de um depois do outro.
-        Parallel.Invoke(() => clockOn.Run(on, on.Calendar.HoursPerYear * 10), () => clockOff.Run(off, off.Calendar.HoursPerYear * 10));
-
-        Assert.NotEqual(Trace(on), Trace(off));
-        Assert.NotEqual(WorldSnapshot.CanonicalHash(on), WorldSnapshot.CanonicalHash(off));
-    }
-
-    /// <summary>AD-167: o bônus fica guardado por cidade, mas uma tecnologia nova (ou adotada) o refaz na hora.</summary>
-    [Fact]
-    public void Pace_bonus_memo_follows_a_new_adoption()
-    {
-        var (world, _) = ScenarioRunner.Create(5, costWeights: ScenarioRunner.RegionalCostWeights, emergenceRules: Rules);
-        var city = world.ActiveCities().First().Id;
-        world.AddTechnology(new Technology(
-            world.Npcs.First().Culture, EmergenceRules.MobilityCategory, new TechnologyVector([1, 0, 0]), 0, city, null, [city]));
-        int before = Mobility.BonusPct(world, city);
-
-        ForceAdoption(world);
-
-        Assert.Equal((Rules.PaceBonusPctPerPoint, 7 * Rules.PaceBonusPctPerPoint), (before, Mobility.BonusPct(world, city)));
-    }
-
-    private static (WorldState World, Npc Npc) CommuterFarFromWork()
-    {
-        var (world, clock) = ScenarioRunner.Create(3, costWeights: ScenarioRunner.RegionalCostWeights, emergenceRules: Rules);
-        clock.Run(world, world.Calendar.HoursPerDay * 30);
-        var npc = world.Npcs.First(n => n.IsAlive && n.Employer is not null);
-        // #469: longe do posto por uma distância fixa (antes: 14 células de onde a pessoa estivesse ao fim do mês, que dependia de ela
-        // estar em casa ou já no posto naquela hora; do posto, 14 células davam 2 h antes e depois do passo adotado)
-        var work = world.Workplaces.First(w => w.Id == npc.Employer).Location;
-        npc.MoveTo(new CellCoord(work.X + 28, work.Y + 28), 0);
-        return (world, npc);
-    }
-
-    [Fact]
-    public void Commute_lead_time_and_scheduled_arrival_shrink_with_adopted_pace()
-    {
-        var (world, npc) = CommuterFarFromWork();
-        Assert.True(BehaviorDecisionSystem.CommuteLeadHours(world, npc, ActionType.Work) >= 2, $"lead={BehaviorDecisionSystem.CommuteLeadHours(world, npc, ActionType.Work)} loc={npc.CurrentLocation}");
-        long leadBefore = BehaviorDecisionSystem.CommuteLeadHours(world, npc, ActionType.Work);
-        npc.SetCurrentAction(ActionType.Travel, 0);
-        npc.SetTravelPurpose(ActionType.Work);
-        var index = MarketIndex.BuildForTick(world);
-        long arrivalBefore = BehaviorDecisionSystem.TravelArrivalTick(world, npc, index)!.Value;
-
-        ForceAdoption(world);
-
-        Assert.True(BehaviorDecisionSystem.CommuteLeadHours(world, npc, ActionType.Work) < leadBefore);
-        Assert.True(BehaviorDecisionSystem.TravelArrivalTick(world, npc, index)!.Value < arrivalBefore);
-    }
-
-    [Fact]
-    public void Household_relocation_trip_to_another_city_arrives_sooner_with_adopted_pace()
-    {
-        var (world, _) = ScenarioRunner.Create(3, costWeights: ScenarioRunner.RegionalCostWeights, emergenceRules: Rules);
-        var npc = world.Npcs.First(n => n.IsAlive && n.Household is not null);
-        var household = world.FindHousehold(npc.Household!.Value)!;
-        var far = new LivingWorld.Domain.Cities.City(
-            world.NextCityId(), new CellCoord(npc.CurrentLocation.X + 28, npc.CurrentLocation.Y + 28), 0, null, // #353: ida de horas exatas
-            LivingWorld.Domain.Cities.AggregatePopulationPool.Empty);
-        world.AddCity(far);
-        household.BeginRelocation(far.Id);
-        npc.SetCurrentAction(ActionType.Travel, 0);
-        var index = MarketIndex.BuildForTick(world);
-        long before = BehaviorDecisionSystem.TravelArrivalTick(world, npc, index)!.Value;
-
-        ForceAdoption(world);
-
-        long after = BehaviorDecisionSystem.TravelArrivalTick(world, npc, index)!.Value;
-        Assert.True(before > 2, $"arrival={before}");
-        Assert.True(after < before);
+        int fewer = pairs.Count(p => p.With < p.Without);
+        Assert.True(fewer >= 18, $"{fewer}/20\n{string.Join('\n', pairs.Select(p => $"seed {p.Seed}: com {p.With:F2} h, sem {p.Without:F2} h"))}");
     }
 }

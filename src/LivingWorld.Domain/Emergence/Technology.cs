@@ -27,7 +27,8 @@ public sealed record TechnologyVector(int[] Axes)
     }
 }
 
-/// <summary>Tecnologia conhecida por uma cultura. <see cref="VariationOfKey"/> preenchido = variação de uma tecnologia
+/// <summary>Técnica conhecida por uma cultura que não é uma coisa que se carrega: hoje, calçar a rua (AD-176). O que se inventa e se constrói é
+/// <c>Design</c> (ADR-0045), e quem o "tem" sai de quem sabe e do que existe (#175). <see cref="VariationOfKey"/> preenchido = variação de uma tecnologia
 /// existente (distância abaixo do limiar de novidade), não entidade nova. <see cref="AdoptedBy"/> são as cidades da
 /// cultura que a usam, em ordem de adoção.</summary>
 public sealed record Technology(

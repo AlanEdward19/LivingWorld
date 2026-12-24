@@ -202,7 +202,7 @@ public sealed class NatalitySystem : ISimulationSystem
         {
             if (tech.Category != rules.Category || !LivingWorld.Simulation.Cultures.CultureMechanic.Knows(world, tech, woman.Culture) || !tech.AdoptedBy.Contains(woman.City)) continue;
             double axes = tech.Vector.Axes.Length == 0 ? 0 : tech.Vector.Axes.Average();
-            best = Math.Max(best, Math.Clamp(axes / Math.Max(1, world.EmergenceRules.AxisMax), 0, 1) * rules.MaxEfficacy);
+            best = Math.Max(best, Math.Clamp(axes / Math.Max(1, rules.AxisMax), 0, 1) * rules.MaxEfficacy);
         }
         if (best <= 0) return 0;
         return world.Rng.DrawFor("contraception-user", woman.Id.Value) < rules.UseShare ? best : 0;

@@ -136,7 +136,7 @@ public static class ScenarioLoaderV2
             resourceCatalog: definition.ResourceCatalog,
             processRecipes: definition.ProcessRecipes,
             extraordinary: definition.Extraordinary,
-            emergenceRules: definition.Emergence,
+            pavingRules: definition.Paving,
             ontogenyRules: definition.Ontogeny,
             appearanceRules: definition.Appearance,
             objectCatalog: definition.Objects,
@@ -151,7 +151,7 @@ public static class ScenarioLoaderV2
         world.UseDearth(dearth.Value); // #191: bloco opcional Dearth
         if (names is not null) world.DeclareNames(names(PeriodCatalog.From(definition)));
         var invention = InventionScenarioReader.Read(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"],
-            definition.Disease ?? LivingWorld.Domain.Health.DiseaseRules.Disabled); // AD-141, #176, #177, #179, #187
+            definition.Disease ?? LivingWorld.Domain.Health.DiseaseRules.Disabled); // AD-141, #176, #177, #178, #179, #187
         if (!invention.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(invention.Error!);
         world.UseInvention(invention.Value);
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga

@@ -119,6 +119,25 @@ public static class IncrementalHasher
         return Convert.ToHexStringLower(sha.GetHashAndReset());
     }
 
+    /// <summary>#175: o hash canônico de um mundo como foi gravado, direto da árvore lida: as propriedades canônicas de hoje que ela tem e as
+    /// que já saíram do mundo (<paramref name="retired"/>), em ordem de nome. É o que confere a gravação antiga antes de a converter.</summary>
+    internal static string ComputeSaved(System.Text.Json.Nodes.JsonObject tree, IReadOnlyList<string> retired)
+    {
+        using var scratch = new PooledBufferWriter();
+        using var writer = new Utf8JsonWriter(scratch, WorldJsonCapture.WriterOptions);
+        writer.WriteStartObject();
+        foreach (string name in CanonicalProperties.Select(p => p.Property.Name).Concat(retired).Order(StringComparer.Ordinal))
+        {
+            if (!tree.TryGetPropertyValue(name, out var value)) continue;
+            writer.WritePropertyName(name);
+            if (value is null) writer.WriteNullValue(); else value.WriteTo(writer, WorldSnapshot.SnapshotJsonOptions);
+        }
+
+        writer.WriteEndObject();
+        writer.Flush();
+        return Convert.ToHexStringLower(SHA256.HashData(scratch.WrittenSpan));
+    }
+
     /// <summary>Verifica equivalência incremental vs hash recomputado do zero.</summary>
     public static bool MatchesCanonical(WorldState world) =>
         Compute(world, useCache: false) == Compute(world, useCache: true);

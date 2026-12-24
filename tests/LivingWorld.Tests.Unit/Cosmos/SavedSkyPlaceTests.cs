@@ -27,7 +27,7 @@ public sealed class SavedSkyPlaceTests
         string[] recorded = File.ReadAllLines(OldSaves.PathOf(OldSaves.SkyOverTheSea + ".txt"));
         var world = positional ? PositionalSnapshot.DecodeFull(File.ReadAllBytes(OldSaves.PathOf(OldSaves.SkyOverTheSea + ".lwsnap"))) : OldSaves.Open(OldSaves.SkyOverTheSea);
 
-        Assert.Equal(recorded[0], WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(recorded[0], OldSaves.HashBeforeConversion(world));
         Assert.Equal(recorded[1], string.Create(CultureInfo.InvariantCulture, $"{world.Place.LatitudeDeg} {world.Place.LongitudeDeg}"));
         Assert.Equal(recorded[2..^1], world.Cosmos!.Events.Window(0, 400 * Day).Select(e =>
             string.Create(CultureInfo.InvariantCulture, $"{e.Kind} {e.Id} {e.StartMs} {e.EndMs} {e.Lat:0.00} {e.Lon:0.00}")));

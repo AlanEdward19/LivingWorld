@@ -616,8 +616,8 @@ public static class DefaultPeriodSeeder
             ["LocationTypeByProfession"] = new JsonObject { ["1"] = 1, ["2"] = 2 },
             ["CraftLocationTypeIds"] = new JsonArray(2),
             ["Workplaces"] = WorkplacesOf(preset),
-            // AD-179: tecnologia e descoberta ligadas (mobilidade, calçar): a vila do menu pode chegar à rua calçada
-            ["Emergence"] = new JsonObject { ["Enabled"] = true },
+            // AD-179: a vila do menu pode descobrir como calçar a rua; veículos e embarcações vêm da invenção (#175)
+            ["Paving"] = new JsonObject { ["Enabled"] = true },
 
             ["CitiesEnabled"] = true,
             ["CityLayout"] = CityLayoutOf(), // #251 (AD-368): casa de uma família só, lote de cada família no traçado

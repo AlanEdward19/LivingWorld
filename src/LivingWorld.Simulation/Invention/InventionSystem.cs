@@ -23,7 +23,7 @@ namespace LivingWorld.Simulation.Invention;
         WorldEventKind.DesignSold, WorldEventKind.LeavingsLeft, WorldEventKind.LeavingsCollected, WorldEventKind.PrototypeStarted, WorldEventKind.PrototypeStalled,
         WorldEventKind.PrototypeResumed, WorldEventKind.PrototypeEnded,
         WorldEventKind.DraftAnimalBorn, WorldEventKind.DraftAnimalDied, WorldEventKind.DraftAnimalSold,
-        WorldEventKind.HelpAsked, WorldEventKind.HelpHeard],
+        WorldEventKind.HelpAsked, WorldEventKind.HelpHeard, WorldEventKind.FlightFell],
     Consumers = ["behavior.travel", "economy.purchase", "economy.production", "cognition.memory", "needs.food"])]
 public sealed class InventionSystem : ISimulationSystem
 {
@@ -69,12 +69,17 @@ public sealed class InventionSystem : ISimulationSystem
             return CarryInvention.CompletePrototype(world, ctx, npc, container, (DesignOrigin)Int(f[2]), Int(f[3]));
         if (f[0] == "S" && f.Length == 7 && Design.Decode(f[6]) is { } sounding)
             return SignalInvention.CompletePrototype(world, ctx, npc, sounding, (DesignOrigin)Int(f[2]), Int(f[3])); // #187
-        if (f[0] == "B" && f.Length == 4 && world.Invention!.FindDesign(Int(f[2])) is { } design)
+        if (world.InventionRules!.Air is not null && f[0] == "A" && f.Length == 7 && Design.Decode(f[6]) is { } flown) // #178
+            return AirInvention.CompletePrototype(world, ctx, npc, flown, (DesignOrigin)Int(f[2]), Int(f[3]), f[4] == "1");
+        if (world.InventionRules!.Air is not null && f[0] == "F" && f.Length == 4)
+        {
+            if (npc.IsAway || world.Crime?.Court?.AwayFromHome(npc.Id.Value) == true) return 0; // saiu do mundo ou foi preso antes da queda: não vale mais
+            AirInvention.Fall(world, ctx, npc, world.Invention!.FindDesign(Int(f[2]))?.Parts ?? [], Int(f[2]), Int(f[3]), ctx.OneShot($"fall-{npc.Id.Value}-{ctx.CurrentTick}"));
+        }
+        else if (f[0] == "B" && f.Length == 4 && world.Invention!.FindDesign(Int(f[2])) is { } design)
             CompleteBuild(world, ctx, npc, design, Int(f[3]));
         else if (f[0] == ChemistryInvention.EventPrefix && f.Length == 6 && Preparation.Decode(f[3]) is { } mix)
             ChemistryInvention.Complete(world, ctx, npc, Int(f[2]), mix, Int(f[4]), Int(f[5]));
-        else if (f[0] == "M" && f.Length == 5)
-            LivingWorld.Simulation.Emergence.TechDiscoverySystem.Discover(world, ctx, $"{f[2]}|{f[3]}|{f[4]}");
         return 0;
     }
 
@@ -126,15 +131,21 @@ public sealed class InventionSystem : ISimulationSystem
             if (rumors.Contains(npc.City)) { chance *= 1 + rules.RumorAttemptBoostPm / 1000.0; world.InventionTally.RumorBoosts++; }
             if (rng.NextDouble() >= chance) continue;
 
-            if (ledger.KnownBy(npc.Id.Value).FirstOrDefault(k => ledger.FunctionOf(k.DesignId) == 0) is { DesignId: > 0 } known)
+            if (ledger.KnownBy(npc.Id.Value).FirstOrDefault(k => ledger.FunctionOf(k.DesignId) == 0 || CanFly(ledger, k, home.Value)) is { DesignId: > 0 } known)
                 StartBuild(world, npc, known, current, now);
             else if (DesignSights.InMind(world, npc, current.SeenDesignId, carry: false) is { } seen
                      && rng.NextDouble() < rules.CopyPreferencePm / 1000.0)
                 StartCopy(world, ctx, npc, seen, current, skill, rng, now);
+            else if (AirInvention.Thinks(world, npc, current, rng)) // #178: por cima, em vez de pela água
+                AirInvention.Start(world, ctx, npc, current, skill, rng, now);
             else
                 StartInvention(world, ctx, npc, current, skill, rng, now);
         }
     }
+
+    /// <summary>#178: sabe fazer uma peça de ar e a casa ainda não tem nenhuma.</summary>
+    private static bool CanFly(InventionLedger ledger, KnownDesign known, long home) =>
+        ledger.IsAir(known.DesignId) && !ledger.HasFlyer(home);
 
     /// <summary>Concebe variantes a partir do que conhece, julga com a crença e manda construir a melhor que acredita funcionar.</summary>
     private static void StartInvention(WorldState world, TickContext ctx, Npc npc, InventionMind mind, double skill, WorldRng rng, long now)
@@ -184,6 +195,12 @@ public sealed class InventionSystem : ISimulationSystem
         bool anyoneKnows = ledger.Known.Any(k => k.DesignId == design.Id && world.FindNpc(new NpcId(k.NpcId)) is { IsAlive: true });
         int fidelity = (int)(rules.CopyFidelityPm * (0.6 + 0.4 * skill / 100.0));
         var parts = Mutated(design.Parts, fidelity, rules, rng);
+        if (ledger.IsAir(design.Id)) // #178
+        {
+            ledger.PutMind(mind with { Attempts = mind.Attempts + 1, SeenDesignId = 0 });
+            AirInvention.StartCopy(world, ctx, npc, design, anyoneKnows ? DesignOrigin.Copied : DesignOrigin.ReverseEngineered, parts, now);
+            return;
+        }
         Schedule(world, ctx, npc, mind with { Attempts = mind.Attempts + 1, SeenDesignId = 0 }, parts,
             anyoneKnows ? DesignOrigin.Copied : DesignOrigin.ReverseEngineered, design.Id, 0, now);
     }
@@ -371,9 +388,9 @@ public sealed class InventionSystem : ISimulationSystem
             bool busy = (mindIndex >= 0 && ledger.Minds[mindIndex].BusyUntilTick > now) || ledger.OrderIndex(teacher.Id.Value) >= 0 || PrototypeBench.Busy(world, teacher.Id.Value);
             bool needs = mindIndex >= 0 && ledger.Minds[mindIndex].FrustrationMinutes > 0;
             if (busy || teacher.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) continue;
-            if (needs && ledger.BestCraftSpeed(home.Value, rules) == 0 && rng.NextDouble() < rules.BuildChancePm / 1000.0)
+            if (needs && ledger.BestCraftSpeed(home.Value, rules) == 0 && (!ledger.IsAir(known.DesignId) || CanFly(ledger, known, home.Value)) && rng.NextDouble() < rules.BuildChancePm / 1000.0)
                 builders.Add((teacher, known, null));
-            else if (open.GetValueOrDefault(teacher.City) > 0 && rng.NextDouble() < rules.BuildChancePm / 1000.0
+            else if (open.GetValueOrDefault(teacher.City) > 0 && !ledger.IsAir(known.DesignId) && rng.NextDouble() < rules.BuildChancePm / 1000.0
                      && InventionMarket.MarketFor(world, teacher) is { } market)
             {
                 builders.Add((teacher, known, market.Id.Value)); // a cidade procura: faz para vender
@@ -429,7 +446,7 @@ public sealed class InventionSystem : ISimulationSystem
     internal static IReadOnlyList<DesignPart> Mutated(IReadOnlyList<DesignPart> parts, int fidelityPm, InventionRules rules, WorldRng rng)
     {
         if (rng.NextDouble() * 1000 >= 1000 - fidelityPm) return parts;
-        return DesignSearch.AsBuilt(parts, rules.Materials, 1000 - fidelityPm, rng);
+        return DesignSearch.AsBuilt(parts, rules.AllMaterials, 1000 - fidelityPm, rng);
     }
 
     internal static void AddItem(WorldState world, Npc npc, Design design, double skill, long now)
@@ -457,11 +474,12 @@ public sealed class InventionSystem : ISimulationSystem
     }
 
     /// <summary>Crença da pessoa sobre os materiais: densidade e resistência com erro que cai com a habilidade.</summary>
-    internal static List<MaterialSpec> Belief(InventionRules rules, IReadOnlyList<MaterialSpec> usable, double skill, WorldRng rng)
+    internal static List<MaterialSpec> Belief(InventionRules rules, IReadOnlyList<MaterialSpec> usable, double skill, WorldRng rng, bool air = false)
     {
         double noise = rules.JudgmentNoisePm / 1000.0 * (100 - skill) / 100.0;
-        var belief = new List<MaterialSpec>(rules.Materials.Count);
-        foreach (var m in rules.Materials)
+        var of = air ? rules.AllMaterials : rules.Materials;
+        var belief = new List<MaterialSpec>(usable.Count);
+        foreach (var m in of)
         {
             if (!usable.Contains(m)) { belief.Add(m); continue; }
             belief.Add(m with

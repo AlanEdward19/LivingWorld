@@ -1,12 +1,13 @@
 using LivingWorld.Domain.Emergence;
 using LivingWorld.Domain.Extraordinary;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.Unit.Hosting;
 
@@ -18,13 +19,12 @@ public class AdminEntityIndexTests
     [Fact]
     public void A_technology_that_emerged_by_itself_is_found_by_its_structural_id()
     {
-        var rules = EmergenceRules.Mobility with { PressureTravelTicks = 2 };
-        var (world, clock) = ScenarioRunner.Create(2, costWeights: ScenarioRunner.RegionalCostWeights, emergenceRules: rules);
-        world.ActiveCities().First().DepositStock(new ResourceType(4), 5000);
+        var (world, _) = ScenarioRunner.Create(2, pavingRules: LivingWorld.Domain.Cities.PavingRules.Default);
         Assert.Equal(0, Find(world, "technique", "").Total);
 
-        // quando a primeira nasce depende da vida da vila: espera por ela, com teto
-        for (int year = 0; year < 4 && world.Technologies.Count == 0; year++) clock.Run(world, world.Calendar.HoursPerYear + 1 + rules.PrototypeTicks);
+        // o trecho de teste da cidade acabou: ela descobriu como calçar
+        new PavingTechniqueSystem().HandleEvent(world, new TickContext(world, world.Rng, world.Scheduler, null),
+            new ScheduledEvent(1, 1, PavingTechniqueSystem.SystemName, $"paving|{world.ActiveCities().First().Id.Value}|1|5.4.3"));
 
         var born = world.Technologies[0];
         string id = $"{born.Culture.Id}:{born.Vector.Key}";

@@ -340,8 +340,6 @@ func _load_world_info(mine: int) -> void:
 	period_id = identity.period_id
 	NpcLook.set_era(NpcLook.era_for(String(identity.catalog.get("wardrobe", "")) if identity.catalog is Dictionary else "")) # #254: roupa do período (moderno x medieval)
 	_on_world_named(identity, mine)
-	if identity.period_id != "" or not identity.axes.is_empty():
-		technology.axis_names = identity.axes
 
 
 ## #308: o relevo do motor antes do primeiro desenho (mundo plano, ou servidor sem a rota: o chão de sempre).
@@ -1122,7 +1120,7 @@ func _toggle_admin() -> void:
 		router.opened(admin_window)
 
 
-## Mostra o botão de tecnologias só se a cultura do NPC selecionado já descobriu algo.
+## Mostra o botão de tecnologias só se a cultura do NPC selecionado sabe, tem ou já perdeu algo (#175).
 func _probe_technologies(culture_id: int) -> void:
 	var response: Dictionary = await api.technologies(culture_id)
 	if culture_id == npc_panel.culture_id:

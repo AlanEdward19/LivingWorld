@@ -1736,7 +1736,7 @@
     "SidewalkCells": 1,
     "Streets": {"Pavement": {"Street": "Stone", "Sidewalk": "Stone", "SidewalkWidth": 2}, "ClearAroundBuildingsCells": 4}
   },
-  "Emergence": {"Enabled": true},
+  "Paving": {"Enabled": true},
   "Presence": {"Water": {}},
   "PoolLife": {"Families": {}, "Memories": {}},
   "TownHistory": {},

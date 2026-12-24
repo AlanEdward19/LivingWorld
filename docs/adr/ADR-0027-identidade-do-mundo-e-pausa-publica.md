@@ -28,3 +28,4 @@ embora o cenário os configure (`EmergenceRules.AxisNames`).
 - **Negativas / trade-offs**: ator e motivo da pausa ficam públicos (decisão do ADR-0015: a faixa é para todos); mundo criado antes
   desta mudança, ou sem `periodId`, segue com período vazio (recursos como número).
 - **Follow-ups**: se o período precisar ser canônico (ex.: regras por período), reabrir com ADR e migração.
+- **Desde a #175**: `technologyAxes` está obsoleto; os eixos saíram com a tecnologia por cidade e o campo vem sempre vazio, só para não quebrar quem o lê.

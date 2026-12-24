@@ -7,7 +7,6 @@ using LivingWorld.Simulation.Behavior;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Economy;
 using LivingWorld.Simulation.Economy.Production;
-using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Geography;
 using LivingWorld.Simulation.Objects;
@@ -28,6 +27,7 @@ public static class ScenarioPackBlocks
         ("é a escolha de quem cria o mundo (mapa, lugares e pessoas)",
             "Seed Width Height RegionSize Relief Cells Settlements VillageX VillageY InitialPopulation Culture Cities Buildings Portals Workplaces "
             + "CapacityByResourceLocation AuthoredHouseholds CareerStart Tenancies StartHour"),
+        ("saiu com a tecnologia por eixos (#175): use Paving", "Emergence"),
         ("é o período que escolhe os pacotes; um pacote não liga outro (use requires)", PeriodPacks.Key),
         ("é encanamento do arquivo de cenário", "CatalogExtends objectsFormat BillUses"),
         ("é limite de desempenho do motor", "MaxAliveNpcs MaxBytesPerNpcPerYear MaxActionSelectionSteps MaterializationIdleTicksBeforeEligible"));
@@ -51,7 +51,7 @@ public static class ScenarioPackBlocks
         .. Group(PeriodDescriptorsLoader.Load, "Descriptors"),
         .. Group(ResourceProcessCatalogLoader.Load, "Resources[] ProcessRecipes[]"),
         .. Group(ExtraordinaryScenarioLoader.Load, "Extraordinary"),
-        .. Group(EmergenceScenarioLoader.Load, "Emergence"),
+        .. Group(PavingScenarioLoader.Load, "Paving"),
         .. Group(OntogenyScenarioLoader.Load, "Ontogeny"),
         .. Group(WorldRulesScenarioLoader.LoadDisease, "Disease"),
         .. Group(WorldRulesScenarioLoader.LoadClimate, "Climate"),

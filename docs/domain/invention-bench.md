@@ -40,11 +40,6 @@ ainda é da pessoa e a margem não mudam (`Follow`).
 Quem está ao lado durante uma sessão, é de outra casa e tem o mesmo problema entra em `Watchers`. Se a peça
 funcionar, guarda o design (`SeenDesignId`) e pode copiá-lo na próxima tentativa.
 
-## A técnica de locomoção da cidade
-Com a invenção ligada, o protótipo do `TechDiscoverySystem` é feito pelo adulto com mais habilidade × horas livres
-(as da rotina menos a ida e volta do emprego): busca o material
-no largo da cidade e monta na bancada dele, pelas horas que daria em `PrototypeTicks`.
-
 ## Estado e medida
 `InventionLedger.Prototypes` é canônico (snapshot e hash) e nulo quando não há peça aberta.
 A invenção cai: sem a pessoa na bancada, a peça não anda. Em 24 sementes × 6 anos sobra 0,64 da taxa do prazo

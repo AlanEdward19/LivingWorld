@@ -1,13 +1,16 @@
 [
   {
-    "adoptedByCities": "number",
-    "category": "string",
+    "cities": "number",
+    "designId": "number",
     "discoveredAtMs": "number",
-    "isVariation": "boolean",
-    "key": "string",
-    "variationOfKey?": "string",
-    "vector": [
-      "number"
-    ]
+    "function": "string",
+    "inventorId": "number",
+    "items": "number",
+    "knowers": "number",
+    "lost": "boolean",
+    "lostAtMs?": "number",
+    "origin": "string",
+    "parentId": "number",
+    "works": "boolean"
   }
 ]

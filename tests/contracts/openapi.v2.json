@@ -6112,6 +6112,7 @@
     },
     "/world/info": {
       "get": {
+        "description": "\u0060technologyAxes\u0060 est\u00E1 obsoleto: vem sempre vazio desde a #175 e s\u00F3 fica para n\u00E3o quebrar quem o l\u00EA.",
         "responses": {
           "200": {
             "description": "OK"

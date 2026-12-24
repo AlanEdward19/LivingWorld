@@ -27,6 +27,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Simulation.Serialization;
 using LivingWorld.Simulation.Snapshot;
@@ -92,6 +93,7 @@ public static class WorldSnapshot
     internal static WorldState FromNode(JsonObject node)
     {
         SnapshotStringInterning.Resolve(node);
+        LegacyTechnology.Convert(node); // #175
 
         var calendar = node["Calendar"].Deserialize<WorldCalendar>(JsonOptions)!;
         // ADR-0050: save antigo (só horas) entra como o começo da hora; o conversor lê também o resto dentro da hora
@@ -309,10 +311,10 @@ public static class WorldSnapshot
             node.TryGetPropertyValue("TheftRules", out var theftRulesNode) && theftRulesNode is not null
                 ? theftRulesNode.Deserialize<TheftRules>(JsonOptions)!
                 : TheftRules.Disabled;
-        var emergenceRules =
-            node.TryGetPropertyValue("EmergenceRules", out var emergenceRulesNode) && emergenceRulesNode is not null
-                ? emergenceRulesNode.Deserialize<EmergenceRules>(JsonOptions)!
-                : EmergenceRules.Disabled;
+        var pavingRules =
+            node.TryGetPropertyValue("PavingRules", out var pavingRulesNode) && pavingRulesNode is not null
+                ? pavingRulesNode.Deserialize<PavingRules>(JsonOptions)!
+                : PavingRules.Disabled;
         var ontogenyRules =
             node.TryGetPropertyValue("OntogenyRules", out var ontogenyRulesNode) && ontogenyRulesNode is not null
                 ? ontogenyRulesNode.Deserialize<LivingWorld.Domain.Ontogeny.OntogenyRules>(JsonOptions)!
@@ -347,8 +349,9 @@ public static class WorldSnapshot
             extraordinaryConstructs, nextExtraordinaryConstructId,
             fauna, nextAnimalId, flora, nextPlantId, environmentTemperatureAdjustments,
             animalSpeciesRules, plantSpeciesRules, biomeSeasonTemperatureRules,
-            nextHistoryEventId, combatEncounters, nextCombatEncounterId, combatRules, tradeLedger, treasuryLedger, diseaseRules, infections, immunities, climateRules, climateYears, theftRules, emergenceRules, ontogenyRules, technologies, appearanceRules, objectCatalog, agricultureRules, naturalWaterRules);
+            nextHistoryEventId, combatEncounters, nextCombatEncounterId, combatRules, tradeLedger, treasuryLedger, diseaseRules, infections, immunities, climateRules, climateYears, theftRules, pavingRules, ontogenyRules, technologies, appearanceRules, objectCatalog, agricultureRules, naturalWaterRules);
         rehydrated.AssignPeriod(periodId);
+        rehydrated.LegacyCityTechnology = node["LegacyCityTechnology"]?.GetValue<string>(); // #175: só vai de uma gravação à outra
         rehydrated.UseDearth( // #191: ausente = sem o socorro da carestia
             node.TryGetPropertyValue("DearthRules", out var dearthRulesNode) && dearthRulesNode is not null
                 ? dearthRulesNode.Deserialize<LivingWorld.Domain.Economy.DearthRules>(JsonOptions) : null,

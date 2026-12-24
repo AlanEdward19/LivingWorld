@@ -129,7 +129,7 @@ public class HeritableDisorderTests
             }
             if (invented)
                 world.AddTechnology(new Technology(new CultureId(1), ContraceptionRules.FertilityControlCategory,
-                    new TechnologyVector([world.EmergenceRules.AxisMax, world.EmergenceRules.AxisMax, world.EmergenceRules.AxisMax]),
+                    new TechnologyVector([ContraceptionRules.Default.AxisMax, ContraceptionRules.Default.AxisMax, ContraceptionRules.Default.AxisMax]),
                     0, default, null, [default]));
             var natality = new NatalitySystem();
             for (int m = 0; m < 3; m++)

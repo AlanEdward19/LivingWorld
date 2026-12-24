@@ -176,8 +176,8 @@
       "Workplace": { "LocationTypeId": 1, "MaxVacancies": 10 }
     }
   },
-  "Emergence": { "Enabled": true },
-  "Invention": { "Cargo": {}, "Haul": {} },
+  "Paving": { "Enabled": true },
+  "Invention": { "Cargo": {}, "Haul": {}, "Air": {} },
   "Cities": [
     {
       "Name": "vila",

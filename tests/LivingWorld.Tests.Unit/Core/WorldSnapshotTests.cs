@@ -252,7 +252,7 @@ public class WorldSnapshotTests
             LastHopTick: world.CurrentDate.TotalHours);
         world.RegisterReport(report);
         world.AddTechnology(new LivingWorld.Domain.Emergence.Technology(
-            world.Npcs[0].Culture, "mobility", new LivingWorld.Domain.Emergence.TechnologyVector([2, 3, 4]), 5,
+            world.Npcs[0].Culture, "paving", new LivingWorld.Domain.Emergence.TechnologyVector([2, 3, 4]), 5,
             world.Npcs[0].City, null, [world.Npcs[0].City]));
         world.AddBook(new Book(
             world.NextBookIdAndAdvance(),
@@ -289,6 +289,7 @@ public class WorldSnapshotTests
         world.AddEnvironmentTemperatureAdjustment(new EnvironmentTemperatureAdjustment(
             world.Map.Regions[0].Id, 1.5f, world.CurrentDate.TotalHours + 24));
         world.RestoreDiseases(new LivingWorld.Domain.Health.DiseaseLedger(1001, 1, [], [])); // #166: sem doença nascida o livro some do snapshot; depois da corrida, para ela não limpar os casos acima
+        world.LegacyCityTechnology = "{}"; // #175: só um mundo da época da tecnologia por cidade tem
         FillFineStepMemory(world);
         return world;
     }

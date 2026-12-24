@@ -41,7 +41,7 @@ public class WellTests
     private static void Teach(WorldState world, City city, int skillAxis = 3)
     {
         world.AddTechnology(new Technology(world.Npcs.First().Culture, WellTechnique.Category, new TechnologyVector([3, skillAxis, 3]), 0, city.Id, null, [city.Id]));
-        Assert.Contains(world.Npcs, n => n.IsAlive && n.City == city.Id && n.Skills.Values.Values.Any(v => v >= world.EmergenceRules.MinSkill));
+        Assert.Contains(world.Npcs, n => n.IsAlive && n.City == city.Id && n.Skills.Values.Values.Any(v => v >= world.PavingRules.MinSkill));
     }
 
     /// <summary>Um poço pronto no quintal de uma casa (ou, sem casa, da cidade), com água.</summary>

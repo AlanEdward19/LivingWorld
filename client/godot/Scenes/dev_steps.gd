@@ -2469,8 +2469,8 @@ static func _demo(app: Node, which: String) -> void:
 			app.narrative._render(ok.call([{"reportId": 1, "originFactId": 5, "medium": "Song", "confidence": 0.82}, {"reportId": 2, "originFactId": 8, "medium": "Book", "confidence": 0.25}]))
 		"tecnologias":
 			app.technology.is_open = true; app.technology.visible = true
-			app.technology._render(ok.call([{"category": "mobilidade", "vector": [2, 4, 6], "key": "2.4.6", "discoveredAtMs": 500 * 3600000, "isVariation": false, "variationOfKey": null, "adoptedByCities": 1},
-				{"category": "mobilidade", "vector": [3, 4, 6], "key": "3.4.6", "discoveredAtMs": 800 * 3600000, "isVariation": true, "variationOfKey": "2.4.6", "adoptedByCities": 3}]))
+			app.technology._render(ok.call([{"designId": 4, "function": "crossing", "works": true, "origin": "Invented", "inventorId": 12, "parentId": 0, "discoveredAtMs": 500 * 3600000, "knowers": 3, "cities": 2, "items": 1, "lost": false},
+				{"designId": 9, "function": "", "works": false, "origin": "", "inventorId": 12, "parentId": 0, "discoveredAtMs": 300 * 3600000, "knowers": 0, "cities": 0, "items": 0, "lost": true, "lostAtMs": 800 * 3600000}]))
 		"tesouro":
 			app.economy.mode = "treasury"; app.economy.is_open = true; app.economy.visible = true; app.economy._title.text = "Tesouro de Alfa"
 			app.economy._render(ok.call({"cityId": "x", "balance": 1902, "fromDay": 0, "toDay": 359, "months": [{"month": 0, "revenue": 46, "spending": 0}, {"month": 1, "revenue": 52, "spending": 30}, {"month": 2, "revenue": 40, "spending": 80}]}))

@@ -12,7 +12,6 @@ using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Economy.Production;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Economy.Trade;
-using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Geography;
@@ -64,7 +63,7 @@ public static partial class ScenarioRunner
         new NaturalWaterSystem(), // antes da natalidade: a despensa de água já cheia no dia
         new MortalitySystem(),
         new OutbreakSystem(),
-        new TechDiscoverySystem(),
+        new LivingWorld.Simulation.Cities.Streets.PavingTechniqueSystem(),
         new LivingWorld.Simulation.Invention.InventionSystem(),
         new LivingWorld.Simulation.History.Towns.TownHistorySystem(), // #827: a fome do ano, contada uma vez
         new FactToReportConversionScheduler(),

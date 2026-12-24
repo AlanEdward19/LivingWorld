@@ -407,6 +407,7 @@ public sealed partial class InventionLedger
         _carriersByHousehold = null;
         _bestHaulerByHousehold = null;
         _itemsByHousehold = null;
+        _flyersByHousehold = null;
         _functionByItem = null;
     }
 
@@ -464,6 +465,7 @@ public sealed partial class InventionLedger
     internal byte FunctionOf(int designId)
     {
         if (HaulDesigns is { Count: > 0 } haul && haul.BinarySearch(designId) >= 0) return 2;
+        if (IsAir(designId)) return AirInvention.Function; // #178
         if (CarryDesigns.Count > 0 && CarryDesigns.BinarySearch(designId) >= 0) return 1;
         return Signals is { Designs.Count: > 0 } signals && signals.Designs.BinarySearch(designId) >= 0 ? SignalInvention.Function : (byte)0; // #187
     }
@@ -1068,7 +1070,7 @@ public sealed partial class InventionLedger
 }
 
 /// <summary>Uma resposta guardada do alcance da despensa (AD-157): onde a casa estava, a cidade, as peças e a tecnologia de então.</summary>
-internal readonly record struct ReachKnown(LivingWorld.Domain.Geography.CellCoord Home, CityId City, long Touches, int Bonus, bool Out, int Craft = 0);
+internal readonly record struct ReachKnown(LivingWorld.Domain.Geography.CellCoord Home, CityId City, long Touches, bool Out, int Craft = 0);
 
 /// <summary>Contagem de medição (volátil e efêmera: só o relatório lê, nenhum sistema decide por ela).</summary>
 public sealed class InventionTally
@@ -1136,6 +1138,9 @@ public sealed class InventionTally
     public long HandcartTrips, PackAnimalTrips, TeamTrips, MeansKmGrams;
     public long FreightOrdered, FreightTrips, FreightUnits, FreightNoCarrier, FreightDropped;
     public long AnimalsBorn, AnimalsDied, AnimalsStarved, AnimalsSold, VehicleRepairs;
+    // #178: ideias de ir pelo ar, protótipos e como falharam, designs que voam (e os que levam gente), travessias e quedas
+    public long AirIdeas, AirIdeasDiscarded, AirAttempts, AirPrototypeFailures, AirBroke, AirTooHeavy, AirTooSmall, AirInventions, AirAboardDesigns;
+    public long AirLineTrips, AirAboardTrips, AirFalls, AirDeaths;
     // #187: recados a pé e por peça, e a invenção do meio
     public long MessagesOnFoot, MessagesByDesign, SignalAttempts, SignalFailures, SignalInventions, SignalTaught, SignalNoBase, SignalChain;
 }

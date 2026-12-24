@@ -71,6 +71,9 @@ public class MeasureHarness
         // LW_MEASURE_CARGO=1 liga a carga como coisa física (#176): peça num lugar só, tampa, material, peixe e vista
         if (Environment.GetEnvironmentVariable("LW_MEASURE_CARGO") == "1" && world.InventionRules is { } invention)
             world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(invention));
+        // LW_MEASURE_AIR=1 liga ir pelo ar (#178) sobre a carga puxada: compare com LW_MEASURE_HAUL=1
+        else if (Environment.GetEnvironmentVariable("LW_MEASURE_AIR") == "1" && world.InventionRules is { } flown)
+            world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(flown) with { Haul = new LivingWorld.Domain.Invention.HaulRules(), Air = new LivingWorld.Domain.Invention.AirRules() });
         // LW_MEASURE_HAUL=1 liga a carga puxada (#179) sobre a de cima: compare com LW_MEASURE_CARGO=1
         else if (Environment.GetEnvironmentVariable("LW_MEASURE_HAUL") == "1" && world.InventionRules is { } hauled)
             world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(hauled) with { Haul = new LivingWorld.Domain.Invention.HaulRules() });

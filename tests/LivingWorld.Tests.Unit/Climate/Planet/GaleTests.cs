@@ -437,7 +437,7 @@ public sealed class GaleTests
         var v = BeforeTheGale("{}");
         v.Clock.Run(v.World, 2);
         var child = PositionalSnapshot.DecodeFork(PositionalSnapshot.EncodeFull(v.World, out _), v.World.CurrentDate.TotalHours, null, _ => null,
-            tree => WorldFork.Rewrite(tree, new BranchId(1), "teste"), out _);
+            tree => WorldFork.Rewrite(tree, new BranchId(1), "teste"), out _, out _);
         Assert.NotEqual(v.World.Seed, child.Seed);
         int open = InTheOpen(child);
         Assert.Equal(InTheOpen(v.World), open);

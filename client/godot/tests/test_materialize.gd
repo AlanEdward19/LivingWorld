@@ -222,7 +222,7 @@ func test_the_technologies_button_stays_hidden_for_an_anonymous_resident() -> vo
 	var anonymous := Fx.npc_inspect([], 2)
 	anonymous.body["culture"] = {"id": 1}
 	transport.on("GET /npcs/9", anonymous)
-	transport.on("GET /cultures/1/technologies", {"status": 200, "body": [{"category": "x", "vector": [1, 2, 3], "key": "1.2.3", "discoveredAtMs": 5 * 3600000, "isVariation": false, "variationOfKey": null, "adoptedByCities": 1}]})
+	transport.on("GET /cultures/1/technologies", {"status": 200, "body": [{"designId": 4, "function": "crossing", "works": true, "origin": "Invented", "inventorId": 12, "parentId": 0, "discoveredAtMs": 5 * 3600000, "knowers": 3, "cities": 2, "items": 1, "lost": false}]})
 	var app := App.new()
 	app.player_id = "p-1"
 	tree.root.add_child(app)

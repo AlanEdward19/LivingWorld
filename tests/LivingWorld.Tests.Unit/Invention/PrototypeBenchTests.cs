@@ -330,7 +330,7 @@ public class PrototypeBenchTests
     public void A_world_saved_before_the_bench_reopens_with_the_same_hash_and_its_deadline_still_runs()
     {
         var world = OldSaves.Open(OldSaves.Village);
-        Assert.Equal(OldSaves.VillageHash, WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(OldSaves.VillageHash, OldSaves.HashBeforeConversion(world));
         Assert.False(PrototypeBench.On(world));
         var sink = new Sink();
         new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink).Run(world, 24 * 3);

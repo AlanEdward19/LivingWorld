@@ -53,8 +53,8 @@ religioso, avançar em áreas completamente diferentes de suas vizinhas, estagna
 décadas, ou colapsar e regredir. A árvore tecnológica é uma restrição, não um trilho.
 
 **Como é feito hoje (AD-141, ADR-0045):** quem inventa é a pessoa, não a cidade; a invenção é uma composição de partes
-físicas que o avaliador mede, e o pré-requisito emerge da física. Ver [invention.md](invention.md). O vetor de eixos por
-cidade (`TechDiscoverySystem`) ainda convive, atrás do bloco `Emergence`.
+físicas que o avaliador mede, e o pré-requisito emerge da física. Ver [invention.md](invention.md). O que uma cidade ou
+cultura "tem" sai de quem sabe fazer e das peças que existem (`DesignAdoption`, #175), e se perde com eles.
 
 ## Política
 

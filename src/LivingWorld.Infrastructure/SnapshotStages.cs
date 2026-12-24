@@ -46,8 +46,9 @@ public sealed class RestoredWorld
             MisplacedPeople.Repair(old);
             return new RestoredWorld { World = old, InheritedCold = RestoreCold(old, blocks.Cold, long.MaxValue) };
         }
-        var world = PositionalSnapshot.Decode(record.Binary, record.Tick, record.BaseTick, _ => blocks.Base, out var restored);
-        if (WorldSnapshot.CanonicalHash(world) != record.CanonicalHash)
+        var world = PositionalSnapshot.Decode(record.Binary, record.Tick, record.BaseTick, _ => blocks.Base, out var restored, out string? savedHash);
+        // #175: o gravado com uma regra que já saiu confere-se como estava, antes da conversão
+        if ((savedHash ?? WorldSnapshot.CanonicalHash(world)) != record.CanonicalHash)
             throw new InvalidDataException($"snapshot do tick {record.Tick} não reconstrói o hash canônico gravado");
         MisplacedPeople.Repair(world); // #1077: depois de conferir o hash gravado; mundo sadio não muda
         // base nova na próxima gravação quando o mundo veio de um diff: a cadeia não cresce sem fim a cada reabertura
@@ -55,7 +56,7 @@ public sealed class RestoredWorld
         return new RestoredWorld
         {
             World = world,
-            Base = record.BaseTick is null || blocks.OnParent ? restored : null,
+            Base = savedHash is null && (record.BaseTick is null || blocks.OnParent) ? restored : null, // convertido: recomeça com uma base completa
             InheritedLimit = blocks.OnParent ? Half(blocks.Base) : 0,
             LastBlock = blocks.OnParent ? record.Binary.Length : 0,
             InheritedCold = RestoreCold(world, blocks.Cold, long.MaxValue),
@@ -68,13 +69,13 @@ public sealed class RestoredWorld
         var record = mother.Record;
         if (record.Binary is null) throw new InvalidDataException("snapshot antigo, só JSON: salve o mundo antes de ramificar");
         var world = PositionalSnapshot.DecodeFork(record.Binary, record.Tick, record.BaseTick, _ => mother.Base,
-            tree => WorldFork.Rewrite(tree, branch, intervention), out var motherBase);
+            tree => WorldFork.Rewrite(tree, branch, intervention), out var motherBase, out bool converted);
         MisplacedPeople.Repair(world);
         var cold = RestoreCold(world, mother.Cold, record.Tick);
         return new RestoredWorld
         {
             World = world,
-            Base = motherBase,
+            Base = converted ? null : motherBase,
             InheritedLimit = Half(record.BaseTick is null ? record.Binary : mother.Base),
             InheritedCold = cold is null ? null : world.ColdArchive.AllNpcSummaries.Keys.ToHashSet(), // tudo o que ela sabe dos mortos veio da mãe
         };

@@ -83,14 +83,14 @@ public class PackBlockCoverageTests
         ["Resources"] = new("""[{"Id":91,"Preparation":"Prepared","Edible":true}]"""),
         ["ProcessRecipes"] = new("""[{"Kind":"CollectWater","OutputResourceId":91,"OutputQuantity":2,"DurationTicks":3}]"""),
         ["Extraordinary"] = new("""{"Enabled":true,"Descriptors":[{"Id":"brisa","Source":"dom","Effects":["npc.thirst:-20"],"Mode":"Active","Reliability":"Guaranteed"}]}"""),
-        ["Emergence"] = new("""{"Enabled":false}""", "\"Emergence.Enabled\""),
+        ["Paving"] = new("""{"Enabled":true,"MinSkill":77}"""),
         ["Ontogeny"] = new("""{"Enabled":false}"""),
         ["Appearance"] = new("""{"Heritability":0.5}"""),
         ["Naming"] = new("""{"Cultures":[{"Culture":1,"Lineage":"Matrilineal"}]}"""),
         ["Disease"] = new("""{"Enabled":true,"Diseases":[{"Id":91,"ContagionPerContactDay":0.2,"Lethality":0.1,"DurationDays":5,"ImmunityDays":10}]}"""),
         ["Climate"] = new("""{"Enabled":true,"Weather":{"Planet":{"DayHours":30}}}"""),
         ["Theft"] = new("""{"Enabled":false}"""),
-        ["Invention"] = new("""{"Enabled":false,"Cargo":{},"Haul":{}}""", "\"Invention.Cargo\",\"Invention.Haul\""),
+        ["Invention"] = new("""{"Enabled":false,"Cargo":{},"Haul":{},"Air":{}}""", "\"Invention.Cargo\",\"Invention.Haul\",\"Invention.Air\""),
         ["Crime"] = new("""{"Court":{"JailDaysMin":2}}"""),
         ["Brain"] = new("""{"Enabled":false}"""),
         ["NaturalWater"] = new("""{"Enabled":false}"""),
@@ -172,6 +172,11 @@ public class PackBlockCoverageTests
             if (!TablesById.Contains(id)) Assert.Contains("campoErrado", error);
         }
     }
+
+    /// <summary>#175: a tecnologia por eixos saiu; quem ainda escreve o bloco dela é mandado para o que ficou no lugar.</summary>
+    [Fact]
+    public void The_old_technology_block_is_refused_and_points_to_paving() =>
+        Assert.Contains("use Paving", Assert.ThrowsAny<Exception>(() => PackFixtures.Pack("antigo", """{"Emergence":{"Enabled":true}}""")).Message);
 
     /// <summary>O bloco opcional da invenção chega ao mundo por pacote, sem ter de escrever <c>Enabled</c>, e o campo errado dentro dele é recusado com o caminho.</summary>
     [Fact]
