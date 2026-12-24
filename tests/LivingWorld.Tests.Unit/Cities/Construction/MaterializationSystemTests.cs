@@ -148,6 +148,21 @@ public class MaterializationSystemTests
     }
 
     [Fact]
+    public void Tick_never_dematerializes_a_person_a_player_conducts()
+    {
+        var (world, city) = MakeWorldWithCity(idleTicks: 5);
+        var npc = MaterializationSystem.MaterializeOne(world, MakeCtx(world), city.Id).Value!;
+        Assert.True(MaterializationSystem.ReturnsToPoolToday(world, npc));
+        Assert.True(npc.Incarnate("alan").IsSuccess);
+
+        AdvanceTicks(world, 6);
+        new MaterializationSystem().Tick(world, MakeCtx(world));
+
+        Assert.Same(npc, world.FindNpc(npc.Id));
+        Assert.False(MaterializationSystem.ReturnsToPoolToday(world, npc));
+    }
+
+    [Fact]
     public void Tick_never_dematerializes_an_npc_holding_a_formal_role_even_when_idle_past_the_threshold()
     {
         var (world, city) = MakeWorldWithCity(idleTicks: 5);
