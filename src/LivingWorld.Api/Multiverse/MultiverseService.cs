@@ -29,6 +29,7 @@ public sealed partial class MultiverseService
     private readonly PresentationNameResolver _names;
     private readonly Func<WorldState, WorldClock> _clockFor;
     private readonly MultiverseStore _store;
+    private readonly LinePastCache _pasts = new();
     private readonly object _doors = new(); // uma travessia por vez; sempre antes do Gate, nunca com ele preso
     private int _moving, _waiting;
 
@@ -303,8 +304,8 @@ public sealed partial class MultiverseService
         }
         if (blocks is not null) // fora do portão: abrir o bloco é o que demora
         {
-            var there = known is null ? null : new LineDigest(RestoredWorld.Of(blocks).World); // depois da separação o mesmo id pode ser de outra pessoa
-            facts = [.. PersistentWorldRunner.FactsOf(blocks).Where(f => Tells(f, id => known![id] is var person && there!.Has(id, person.Name, person.Birth)))];
+            var past = _pasts.Of(blocks);
+            facts = [.. past.Facts.Where(f => Tells(f, id => past.People.TryGetValue(id, out var there) && LineDigest.Same(known![id], there)))]; // depois da separação o mesmo id pode ser de outra pessoa
         }
         return view with
         {

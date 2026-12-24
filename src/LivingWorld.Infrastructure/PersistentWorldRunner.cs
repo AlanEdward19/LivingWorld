@@ -268,23 +268,19 @@ public sealed class PersistentWorldRunner(
         return first;
     }
 
-    /// <summary>Os fatos de gente de um instante lido, sem montar o mundo (um universo dormente é consultado sem acordar). De quem era
-    /// cada morte antiga (#856) dizem as pessoas gravadas ali, lidas só se houver o que perguntar, e, de quem já foi para o arquivo frio, os outros fatos.</summary>
-    public static IReadOnlyList<Fact> FactsOf(SnapshotBlocks blocks)
+    /// <summary>Os fatos de gente de um instante lido, com o nome e o nascimento de quem está gravado ali, sem montar o mundo (um universo dormente é consultado sem acordar). De quem era
+    /// cada morte antiga (#856) dizem as pessoas gravadas ali e, de quem já foi para o arquivo frio, os outros fatos.</summary>
+    internal static LinePast PastOf(SnapshotBlocks blocks)
     {
-        if (blocks.Record.Binary is not { } block) return [];
+        if (blocks.Record.Binary is not { } block) return LinePast.Empty;
         var tree = PositionalSnapshot.ReadTree(block, blocks.Record.BaseTick, _ => blocks.Base);
         T? Read<T>(string name) => tree[name] is { } node ? node.Deserialize<T>(WorldSnapshot.PersistedJson) : default;
         var facts = Read<List<Fact>>(nameof(WorldState.Facts)) ?? [];
-        Dictionary<long, long?>? people = null;
-        PeopleHistory.Life Life(long id)
-        {
-            people ??= (Read<List<StoredPerson>>(nameof(WorldState.Npcs)) ?? []).ToDictionary(p => p.Id.Value, p => p.DeathDate?.TotalHours);
-            return people.TryGetValue(id, out long? end) ? new PeopleHistory.Life(true, end) : default;
-        }
+        var people = (Read<List<StoredPerson>>(nameof(WorldState.Npcs)) ?? []).ToDictionary(p => p.Id.Value);
+        PeopleHistory.Life Life(long id) => people.TryGetValue(id, out var person) ? new PeopleHistory.Life(true, person.DeathDate?.TotalHours) : default;
         var creatures = PeopleHistory.OfCreatures(facts, Read<long>(nameof(WorldState.NextNpcId)), Read<WorldCalendar>(nameof(WorldState.Calendar))!, Life);
-        return creatures.Count == 0 ? facts : [.. facts.Where(f => !creatures.Contains(f.Id))];
+        return new LinePast(creatures.Count == 0 ? facts : [.. facts.Where(f => !creatures.Contains(f.Id))], people.ToDictionary(p => p.Key, p => (p.Value.Name, p.Value.BirthDate)));
     }
 
-    private sealed record StoredPerson(NpcId Id, WorldDate? DeathDate);
+    private sealed record StoredPerson(NpcId Id, string Name, WorldDate BirthDate, WorldDate? DeathDate);
 }

@@ -556,4 +556,35 @@ public class PassageTravelTests
         var met = host.World.Relationships.Keys.Where(k => k.From == body.Id).Select(k => k.To.Value).Append(body.Id.Value).ToHashSet();
         Assert.All(mine.Facts, f => Assert.True(f.Participants.Count == 0 || f.Participants.Any(met.Contains)));
     }
+
+    /// <summary>#1167: o diário relê a linha de onde a pessoa veio sem abrir o bloco outra vez, e quando essa linha vive mais a leitura é a nova.</summary>
+    [Fact]
+    public void The_line_he_left_is_opened_once_and_read_again_when_it_lives_on()
+    {
+        using var host = new MultiverseHost(rules: Rules(), powers: Powers("multiverse.jump:3600"));
+        host.Live(6);
+        Embodied(host);
+        var home = host.Library.CurrentId;
+        Assert.True(host.Service.Jump(3 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)).Ok);
+        host.Through(Player);
+        var (first, cost) = Read();
+        var (again, less) = Read();
+        Assert.Equal(first.Facts.Select(f => f.Id), again.Facts.Select(f => f.Id));
+        Assert.True(less * 4 < cost, $"a segunda leitura alocou {less}, a primeira {cost}");
+
+        var dormant = host.Library.LoadDormant(home);
+        var met = host.World.Relationships.Keys.Where(k => k.From == PlayerCommands.ControlledBy(host.World, Player)!.Id).Select(k => k.To).ToHashSet();
+        var left = dormant.Npcs.Where(n => n.IsAlive).ToLookup(n => met.Contains(n.Id) && host.World.FindNpc(n.Id)?.Name == n.Name);
+        foreach (var who in new[] { left[true].First(), left[false].First() })
+            dormant.AddFact(new Fact(dormant.NextFactIdAndAdvance(), dormant.CurrentDate.TotalHours, WorldEventKind.Birth, [who.Id], who.City, 1, "na mesma hora da outra gravação"));
+        host.Library.SaveDormant(home, dormant, new LivingWorld.Infrastructure.EventLog.BufferingWorldEventSink());
+        Assert.Equal([left[true].First().Id.Value], Assert.Single(Read().View.Facts.ExceptBy(first.Facts.Select(f => f.Id), f => f.Id)).Participants);
+
+        (TimelineView View, long Cost) Read()
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            var view = host.Service.Timeline(home, 200, Player)!;
+            return (view, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+    }
 }
