@@ -102,9 +102,9 @@ public static class EventPeople
         return field < parts.Length && Guid.TryParse(parts[field], out var city) ? new CityId(city) : null;
     }
 
-    /// <summary>O evento é do mundo inteiro (veio do céu): pesa por si, sem ninguém em particular.</summary>
+    /// <summary>O evento é do mundo inteiro (veio do céu) ou de um povo inteiro (#115): pesa por si, sem ninguém em particular.</summary>
     internal static bool OfEveryone(WorldEventKind kind) => kind is WorldEventKind.SkySign or WorldEventKind.AsteroidImpact
-        or WorldEventKind.GridFailure or WorldEventKind.WorldEnded or WorldEventKind.DistantWorldEnded;
+        or WorldEventKind.GridFailure or WorldEventKind.WorldEnded or WorldEventKind.DistantWorldEnded or WorldEventKind.CultureEmerged;
 
     /// <summary>As pessoas de quem o evento fala; vazio para o que é de bicho, planta (#898) ou coisa.</summary>
     public static IReadOnlyList<NpcId> Of(WorldEvent evt, WorldState world)
