@@ -19,6 +19,8 @@ var _opening := false
 func _init(p_app) -> void:
 	app = p_app
 	data = Data.new(func(path: String) -> Dictionary: return await app.transport.request("GET", path), _tick)
+	if app.admin_enabled: # #1181: as ordens às naves a caminho são de quem administra
+		data.give = func(path: String, body: Dictionary) -> Dictionary: return await app.transport.request("POST", path, body, {"X-Admin-Actor": app.admin_window.actor})
 	app.rig.beyond.connect(func() -> void: open(1.0))
 
 

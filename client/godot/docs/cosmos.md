@@ -22,6 +22,8 @@ vizinhas, galáxia, multiverso. A subida começa no zoom em que o mapa está e a
 | `/planet/{id}/surface` | relevo, mar, neve, deserto e mata do planeta |
 | `/planet/{id}/weather` | nuvens e vento (int16, cm/s); as 8 tempestades mais importantes: furacão (com olho), tempestade tropical, depressão e ciclone (frente), cada um com o seu desenho |
 | `/cosmos/events` | erupção na estrela do aviso à chegada, depois aurora até a latitude dita; meteoros a partir do radiante; choque com cratera ou explosão no ar; supernova no lugar dela, no céu e entre as estrelas; os outros, na ficha |
+| `/cosmos/voyages` | a luz de uma nave a caminho: a olho nu, só o rumo; medida por um observatório, a distância, a hora e o trajeto |
+| `/admin/cosmos/voyages` | só com o token de administrador e o painel aberto: a viagem inteira e as ordens |
 | `/multiverse/universes`, `/multiverse/incursions` | bolhas e linhas; o outro planeta no céu e o ponto de contato |
 | estado do mapa | luzes à noite: as cidades do mundo, no lugar e no tamanho delas |
 
@@ -51,6 +53,11 @@ central" ou um nome próprio tirado da semente (mesma semente, mesmo nome).
 **Tamanhos.** Entre o planeta e o sistema quase tudo é vazio: o corpo em foco e as luas dele são desenhados maiores que a escala. A ficha diz
 o tamanho de verdade. Da galáxia ao multiverso, a galáxia em volume dá lugar ao disco dentro da bolha no mesmo plano e tamanho.
 
+**Uma nave a caminho (#1181).** Clique nela: a câmera enquadra a nave e o mundo e desce com ela até o ponto do mapa em que ela cai (a roda solta a altura, qualquer
+viagem solta a nave). Cheio = percorrido, tracejado = previsto, ponto forte = algo aconteceu; a chama aponta para onde o motor joga. O botão **Viagens (admin)** mostra o
+que ninguém do mundo sabe e dá as ordens, com a chance de chegar antes e depois. A posição entre leituras é a conta do motor; nada é sorteado. A opção *Reduzir clarões* tira
+o anel e o tremeluzir. Sem nave, a camada não existe. A queda vista da rua é a #904.
+
 ## Peças (`Scenes/cosmos/`)
 
 | Arquivo | Papel |
@@ -65,6 +72,7 @@ o tamanho de verdade. Da galáxia ao multiverso, a galáxia em volume dá lugar 
 | `cosmos_names.gd` | os nomes |
 | `cosmos_terrain.gd`, `cosmos_tones.gd` | relevo sorteado enquanto falta a rota; cores do chão |
 | `cosmos_bodies.gd`, `_orbits`, `_heavens`, `_multiverse`, `_lights` | as camadas do desenho; shaders em `shaders/cosmos/` |
+| `cosmos_voyage.gd`, `cosmos_craft.gd`, `cosmos_orders.gd` | a nave a caminho: ler e pôr em palavras, desenhar, mandar |
 | `cosmos_hud.gd`, `cosmos_card.gd`, `cosmos_sound.gd` | título, escada, rótulos, cartão e um som por escala |
 
 ## Memória
@@ -80,7 +88,7 @@ ar e do buraco negro e o número de nebulosas e estrelas de enfeite. No render p
 
 ## Capturas e medida
 Passo `cosmos:<lugar>[,yaw=graus][,pitch=graus][,nivel=N][,hora=H][,nitidez=E]` (`nitidez` prende a escala da imagem); lugares: `regiao`, `planeta`, `noite`, `sistema`, `cinturao`,
-`cometa`, `lua`, `rochoso`, `estrela`, `gigante`, `aneis`, `buraco`, `estrelas`, `galaxia`, `multiverso`, `casa` (volta e fecha) e `viagem` (sobe e volta
+`cometa`, `lua`, `rochoso`, `estrela`, `gigante`, `aneis`, `buraco`, `estrelas`, `galaxia`, `multiverso`, `casa` (volta e fecha) `nave` (segue a que vem; `anos=0.02` usa a do exemplo, `luz=1` como quem joga a vê) e `viagem` (sobe e volta
 medindo cada quadro). Um lugar que o mundo não tem é erro no log, e a câmera não se mexe. Sem a rota, os passos usam o exemplo do contrato. FPS por escala, em placa de verdade:
 
 ```bash

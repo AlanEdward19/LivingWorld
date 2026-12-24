@@ -16,6 +16,8 @@ var window := Vector2(1600.0, 900.0) ## a janela de verdade
 var card_ms := 0.0 ## o que a placa diz que gastou
 var held: Array = [] ## [nível, altura, coberto] de cada quadro
 var released := 0
+var quiet := false ## Opções: sem clarão
+var aimed := Vector2i(-1, -1) ## onde a descida termina
 var towns: Array = [
 	{"id": "c1", "name": "Pedra Alta", "east": -60.0, "south": -30.0, "half": 24.0, "people": 140.0},
 	{"id": "c2", "name": "Vau do Rio", "east": 70.0, "south": 20.0, "half": 18.0, "people": 60.0},
@@ -39,6 +41,10 @@ func map_height() -> float: return 300.0
 func view_height() -> float: return from_height
 func quality() -> int: return detail
 func map_camera() -> Dictionary: return {"yaw": PI / 4.0, "offset": Vector2(20.0, -10.0)}
+func calm() -> bool: return quiet
+func aim(cell: Vector2i) -> Vector2:
+	aimed = cell
+	return Vector2(cell)
 func cities() -> Array: return towns
 func still_allowed() -> bool: return allowed
 

@@ -153,6 +153,17 @@ func map_camera() -> Dictionary:
 	return {"yaw": app.rig.yaw, "offset": (Vector2(app.rig.target.x, app.rig.target.z) - _middle()) * Grid.cell_meters}
 
 
+## #1181: Opções: efeitos sem clarão.
+func calm() -> bool:
+	return app.settings != null and app.settings.reduce_flash
+
+
+## O mapa passa a ter esta célula no meio: é ali que a descida termina. Devolve o deslocamento, como `map_camera`.
+func aim(cell: Vector2i) -> Vector2:
+	app.rig.target = Vector3(cell.x + 0.5, app.rig.target.y, cell.y + 0.5)
+	return map_camera().offset
+
+
 func cities() -> Array:
 	var out: Array = []
 	var middle := _middle()

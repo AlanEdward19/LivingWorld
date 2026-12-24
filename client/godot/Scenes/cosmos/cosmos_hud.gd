@@ -5,11 +5,15 @@ const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
 const Names := preload("res://Scenes/cosmos/cosmos_names.gd")
 const Text := preload("res://Scenes/cosmos/cosmos_text.gd")
 const Card := preload("res://Scenes/cosmos/cosmos_card.gd")
+const Orders := preload("res://Scenes/cosmos/cosmos_orders.gd")
+const Voyage := preload("res://Scenes/cosmos/cosmos_voyage.gd")
 const HINT := "Roda: aproximar e afastar  ·  Arrastar: girar  ·  Clique: dados e viagem  ·  Esc: voltar para casa"
 const MAX_LABELS := 26
 
 var view
 var card
+var orders: Orders = null ## #1181: só para quem administra
+var _oversee: Button = null
 var labels: Array = [] ## [{text, at, strong}] do último quadro (testes leem)
 var _ladder: VBoxContainer
 var _rungs: Array = []
@@ -47,6 +51,50 @@ func _ready() -> void:
 	add_child(card)
 
 
+## Abre e fecha o painel de administrador; fechado, a vista volta a mostrar só o que se vê daqui.
+func oversee(on: bool) -> void:
+	if on and orders == null:
+		orders = Orders.new()
+		orders.view = view
+		add_child(orders)
+	_oversee.set_pressed_no_signal(on)
+	orders.visible = on
+	view.release_craft()
+	card.hide_card()
+	view.data.oversee(on)
+	orders.fill()
+
+
+## O botão de quem administra existe enquanto há uma viagem; com a última, ele e o painel somem.
+func _offer_orders(some: bool) -> void:
+	if some and _oversee == null:
+		_oversee = Button.new()
+		_oversee.text = "Viagens (admin)"
+		_oversee.tooltip_text = "Mostra o que ninguém deste mundo sabe: quem vem, de onde e com que chance"
+		_oversee.toggle_mode = true
+		_oversee.focus_mode = Control.FOCUS_NONE
+		_oversee.toggled.connect(oversee)
+		add_child(_oversee)
+	elif not some and _oversee != null:
+		_oversee.queue_free()
+		_oversee = null
+		if orders != null:
+			orders.queue_free()
+			orders = null
+
+
+## Chegou outra leitura das naves.
+func crafts_changed() -> void:
+	_offer_orders(not view.data.overseen.is_empty())
+	if orders != null and orders.visible:
+		orders.fill()
+	if card.shown.get("kind", "") == "craft":
+		if view.craft_of(card.shown.id).is_empty():
+			card.hide_card()
+		else:
+			card.show_for(card.shown)
+
+
 func _label(size_px: int, color: Color) -> Label:
 	var label := Label.new()
 	label.add_theme_font_size_override("font_size", size_px)
@@ -81,6 +129,10 @@ func follow(delta: float) -> void:
 	_hint.modulate.a = 1.0 if _saying > 0.0 else 1.0 - 0.6 * smoothstep(12.0, 16.0, _age)
 	_ladder.position = Vector2(size.x - 132.0, (size.y - _ladder.size.y) * 0.5)
 	card.position = Vector2(24.0, top + 74.0)
+	if _oversee != null:
+		_oversee.position = Vector2(size.x - 24.0 - _oversee.size.x, top)
+		if orders != null:
+			orders.position = Vector2(size.x - 156.0 - orders.size.x, top + 44.0)
 	for i in _rungs.size():
 		_rungs[i].set_pressed_no_signal(Scale.RUNGS.size() - 1 - i == Scale.rung(u))
 	_collect(u)
@@ -111,6 +163,11 @@ func _collect(u: float) -> void:
 	for id in view.multiverse.seen:
 		var s: Dictionary = view.multiverse.seen[id]
 		wanted.append([200.0 if hovered.get("id", "") == id else 40.0, view.name_of({"kind": "universe", "id": id}), s.at, s.px * 1.08, s.show, hovered.get("id", "") == id])
+	if view.craft != null:
+		for c in view.data.crafts:
+			if view.craft.seen.has(c.id):
+				var s: Dictionary = view.craft.seen[c.id]
+				wanted.append([150.0, Voyage.label(c, view.now_ms), s.at, s.px, s.show, hovered.get("id", "") == c.id or view.tracking.get("id", "") == c.id])
 	if u < 0.62:
 		for city in view.host.cities():
 			if view.lights.seen.has(city.id):
@@ -121,6 +178,8 @@ func _collect(u: float) -> void:
 	var used: Array[Rect2] = [Rect2(_ladder.position, _ladder.size).grow(6.0), Rect2(Vector2(16, 60), Vector2(430, 62)), Rect2(Vector2(16, size.y - 44.0), Vector2(700, 40))]
 	if card.visible:
 		used.append(card.get_rect())
+	if orders != null and orders.visible:
+		used.append(orders.get_rect())
 	var font := get_theme_default_font()
 	for w in wanted:
 		if w[4] < 0.2 or labels.size() >= MAX_LABELS:
@@ -147,7 +206,7 @@ func _draw() -> void:
 		draw_string(font, l.at, l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, tint)
 	if view.hovered.is_empty():
 		return
-	for group in [view.lights.seen, view.multiverse.seen, view.heavens.seen, view.bodies.on_screen]:
+	for group in [view.craft.seen if view.craft != null else {}, view.lights.seen, view.multiverse.seen, view.heavens.seen, view.bodies.on_screen]:
 		if group.has(view.hovered.id):
 			var s: Dictionary = group[view.hovered.id]
 			if s.px < size.y * 0.4:

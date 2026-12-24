@@ -150,6 +150,28 @@ static func _event(id: String, kind: String, start: float, end: float, magnitude
 	return {"id": id, "kind": kind, "bodyId": HOME_BODY, "startMs": start, "endMs": end, "lat": lat, "lon": lon, "magnitude": magnitude, "data": extra}
 
 
+## #1181: uma nave a caminho, a `years` de chegar, como a vê quem administra (`/admin/cosmos/voyages`): 1 g até a metade de 12 anos-luz, e freia.
+static func voyages(now_ms: float, years := 0.02) -> Dictionary:
+	var from := [HOME_LY[0] + 8.0, HOME_LY[1] - 8.0, HOME_LY[2] + 4.0] # a 12 anos-luz
+	var eta := now_ms + years * 3.15576e10
+	var left := preload("res://Scenes/cosmos/cosmos_voyage.gd").coming({"accel": 1.0, "top": 0.999, "total": 12.0}, years)
+	var at: Array = [0, 1, 2].map(func(i: int) -> float: return HOME_LY[i] + (from[i] - HOME_LY[i]) * left / 12.0)
+	return {"timeMs": now_ms, "hazards": [{"id": "dust", "name": "Poeira no caminho"}, {"id": "breakdown", "name": "Pane a bordo"}], "voyages": [{"id": "craft-0", "fromId": "far_1", "toId": HOME_BODY, "fromName": "Mundo de Cinza", "species": "human",
+		"endId": "end-0", "endType": "supernova", "endAtMs": eta - 5.4e11, "departMs": eta - 4.37e11, "plannedArriveMs": eta, "etaMs": eta, "fromLy": from, "toLy": HOME_LY, "accelerationG": 1.0, "maxVelocityC": 0.999, "status": "underway",
+		"posLy": at, "distanceLy": 12.0, "leftLy": left, "velocityC": 0.02, "quality": 0.7, "fuel": 0.06, "hull": 0.74, "supportYears": 1.3, "health": 0.81, "ageYears": 31.0, "chance": 0.84, "moments": [
+			{"atMs": eta - 4.37e11, "kind": "departed", "hull": 0, "fuel": 0, "supportYears": 0, "health": 0, "delayDays": 0, "offKm": 0},
+			{"atMs": eta - 5.0e10, "kind": "hazard", "what": "dust", "name": "Poeira no caminho", "hull": 0.26, "fuel": 0, "supportYears": 0, "health": 0.05, "delayDays": 0, "offKm": 0}]}]}
+
+
+## E o que se vê dela daqui (`/cosmos/voyages`): a olho nu, só a direção; com observatório, também quanto falta.
+static func lights(now_ms: float, measured := false, years := 0.002) -> Dictionary:
+	var light := {"id": "light-7", "posLy": [HOME_LY[0] + 0.6667, HOME_LY[1] - 0.6667, HOME_LY[2] + 0.3333], "toLy": HOME_LY, "magnitude": 3.1, "sinceMs": now_ms - 7.2e6}
+	if measured:
+		var left := preload("res://Scenes/cosmos/cosmos_voyage.gd").coming({"accel": 1.0, "top": 0.999, "total": 12.0}, years)
+		light.merge({"posLy": [HOME_LY[0] + 0.6667 * left, HOME_LY[1] - 0.6667 * left, HOME_LY[2] + 0.3333 * left], "leftLy": left, "velocityC": years * 1.03, "etaMs": now_ms + years * 3.15576e10}, true)
+	return {"timeMs": now_ms, "lights": [light]}
+
+
 ## Um asteroide de 900 m, com cratera, ou um de 19 m, que explode no ar.
 static func impact(at_ms: float, airburst := false) -> Dictionary:
 	if airburst:
@@ -222,6 +244,8 @@ static func answer(path: String, now_ms: float) -> Variant:
 	if route.begins_with("/cosmos/systems/"):
 		var found := system(route.trim_prefix("/cosmos/systems/").uri_decode())
 		return found if not found.is_empty() else null
+	if route == "/cosmos/voyages":
+		return {"timeMs": now_ms, "lights": []}
 	if route == "/cosmos/events":
 		return events(now_ms)
 	if route.begins_with("/planet/") and route.ends_with("/surface"):

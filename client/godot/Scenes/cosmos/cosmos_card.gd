@@ -2,6 +2,7 @@ extends PanelContainer
 ## #689: a ficha do que foi clicado: nome, tipo e os números que o servidor deu.
 
 const Text := preload("res://Scenes/cosmos/cosmos_text.gd")
+const Voyage := preload("res://Scenes/cosmos/cosmos_voyage.gd")
 
 var view
 var shown := {}
@@ -14,6 +15,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(300, 0)
 	visible = false
+	minimum_size_changed.connect(reset_size) # o texto que quebra só sabe a altura depois de saber a largura
 	var column := VBoxContainer.new()
 	add_child(column)
 	var head := HBoxContainer.new()
@@ -69,6 +71,11 @@ func show_for(what: Dictionary) -> void:
 			for u in view.data.universes:
 				if u.id == what.id:
 					lines = Text.universe(u, view.data.universes, view.data.incursions, view.data.universe.id, view.data.universe.get("name", ""))
+		"craft":
+			var c: Dictionary = view.craft_of(what.id)
+			if not c.is_empty():
+				kind = Voyage.kind(c)
+				lines = Voyage.lines(c, view.now_ms)
 		"city":
 			kind = "Cidade"
 			for c in view.host.cities():

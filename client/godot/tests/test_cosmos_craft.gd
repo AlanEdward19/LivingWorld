@@ -1,0 +1,220 @@
+extends "res://tests/test_base.gd"
+## #1181: a viagem na tela: quem joga vê só o que alguém daqui saberia, quem administra vê tudo e manda, a câmera segue da estrada até a
+## queda, e sem nave no céu não existe nó nenhum.
+
+const Kit := preload("res://tests/cosmos_kit.gd")
+const Read := preload("res://Scenes/cosmos/cosmos_read.gd")
+const Voyage := preload("res://Scenes/cosmos/cosmos_voyage.gd")
+const Sample := preload("res://Scenes/cosmos/cosmos_sample.gd")
+const Craft := preload("res://Scenes/cosmos/cosmos_craft.gd")
+const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
+const M := preload("res://Scenes/cosmos/cosmos_math.gd")
+const NOW := 1.0e10
+
+
+func _drop(v: Node) -> void:
+	var data = v.data
+	v.queue_free()
+	await tree.process_frame
+	data.close()
+
+
+func _send(v: Node, lights: Dictionary, voyages := {}) -> void:
+	var read := Read.new()
+	v.data.lights = Voyage.lights(read, lights)
+	v.data.overseen = Voyage.voyages(read, voyages) if not voyages.is_empty() else []
+	eq(read.errors, [] as Array[String], "o exemplo é lido sem erro")
+	v.data._pick_crafts()
+
+
+func _run(v: Node, seconds: float) -> void:
+	for _i in int(seconds / Kit.DT):
+		v.step(Kit.DT)
+
+
+func test_without_a_craft_there_is_no_node_and_no_panel() -> void:
+	var v = await Kit.view(tree)
+	Kit.put(v, Scale.SYSTEM)
+	eq(v.craft, null, "nenhuma camada")
+	eq(v.hud._oversee, null, "quem joga não tem o botão")
+	eq(v.hud.orders, null)
+	var nodes: int = v.find_children("*", "", true, false).size()
+	var draws: int = v.draw_count()
+	_send(v, Sample.lights(NOW, true))
+	v.step(Kit.DT)
+	check(v.craft != null and v.draw_count() > draws, "com ela, a camada nasce")
+	_send(v, {"timeMs": NOW, "lights": []})
+	await tree.process_frame
+	v.step(Kit.DT)
+	eq(v.craft, null, "e morre com a última")
+	eq(v.find_children("*", "", true, false).size(), nodes, "os mesmos nós de antes")
+	eq(v.draw_count(), draws, "e os mesmos desenhos")
+	await _drop(v)
+
+
+func test_a_player_sees_only_a_light_and_an_observatory_tells_how_far() -> void:
+	var v = await Kit.view(tree)
+	_send(v, Sample.lights(NOW), Sample.voyages(NOW))
+	Kit.put(v, Scale.SYSTEM)
+	v.choose({"kind": "craft", "id": "light-7"})
+	var text: String = v.hud.card.text()
+	check(text.contains("Um brilho novo no céu") and text.contains("Visto há"), text)
+	for secret in ["Mundo de Cinza", "Chega em", "Falta", "Combustível", "Casco"]:
+		check(not text.contains(secret), "a olho nu ninguém sabe: " + secret)
+	check(not v.craft._nodes["light-7"].path.visible, "nem o trajeto")
+	_send(v, Sample.lights(NOW, true))
+	v.step(Kit.DT)
+	text = v.hud.card.text()
+	check(text.contains("Chega em") and text.contains("Falta"), "medida, a ficha aberta já diz quando: " + text)
+	check(not text.contains("Mundo de Cinza") and not text.contains("Combustível"), "mas não quem vem")
+	check(v.craft._nodes["light-7"].path.visible, "e o trajeto aparece")
+	await _drop(v)
+
+
+func test_the_camera_follows_from_far_until_the_map_cell() -> void:
+	var v = await Kit.view(tree)
+	var eta: float = NOW + 0.02 * Voyage.YEAR_MS
+	_send(v, {"timeMs": NOW, "lights": []}, Sample.voyages(NOW))
+	v.data.give = func(_path: String, _body: Dictionary) -> Dictionary: return {}
+	v.data.oversee(true)
+	var fell := ({"id": "arrival-craft-0", "kind": "arrival", "warning_ms": eta, "start_ms": eta, "end_ms": eta, "body": "", "source": "", "type": "", "name": "", "at": PackedFloat64Array(), "data": {"cell": [12, 7]}, "strength": 0.0, "lat": 0.0, "lon": 0.0, "magnitude": 0.0, "radiant": Vector3.ZERO, "crater_m": 0.0, "aurora_lat": 1.0})
+	v.data.fetch = func(_path: String) -> Dictionary: return {"status": 500}
+	Kit.put(v, Scale.SYSTEM)
+	v.choose({"kind": "craft", "id": "craft-0"})
+	check(v.hud.card.text().contains("Mundo de Cinza"), "quem administra sabe de onde vem")
+	_run(v, 6.0)
+	var far: float = v.camera.height
+	var last := Kit.shot(v.camera)
+	var worst := 0.0
+	var ended := [false]
+	v.closed.connect(func() -> void: ended[0] = true)
+	for i in 1600: # os últimos dias em 23 segundos de tela
+		v.host.time_ms = lerpf(NOW, eta, minf(i / 900.0, 1.0)) if i < 900 else eta + 1.0
+		if i == 960: # o motor só diz onde depois de derrubá-la
+			eq(v.host.aimed, Vector2i(-1, -1), "antes disso a câmera espera no planeta")
+			v.data.events.append(fell)
+		v.step(Kit.DT)
+		if ended[0]:
+			break
+		var now := Kit.shot(v.camera)
+		worst = maxf(worst, Kit.jump(last, now).zoom)
+		last = now
+		if i < 880:
+			check(v.craft.seen.has("craft-0"), "sempre na tela (quadro %d)" % i)
+	check(ended[0], "a descida termina no mapa")
+	check(far > v.model.scale.height(Scale.PLANET) * 10.0, "começou longe")
+	eq(v.host.aimed, Vector2i(12, 7), "sobre a célula da queda")
+	check(worst < 0.2, "sem salto de zoom (%.3f décadas num quadro)" % worst)
+	await _drop(v)
+
+
+func test_who_only_plays_also_ends_where_the_light_fell() -> void:
+	var v = await Kit.view(tree)
+	_send(v, Sample.lights(NOW))
+	Kit.put(v, 1.2)
+	v.choose({"kind": "craft", "id": "light-7"})
+	_run(v, 2.0)
+	v.data.fetch = func(_path: String) -> Dictionary: return {"status": 500}
+	_send(v, {"timeMs": NOW + 3.6e6, "lights": []})
+	v.data.events.append({"id": "arrival-x", "kind": "arrival", "warning_ms": NOW - 7.2e6, "start_ms": NOW, "end_ms": NOW, "body": "", "source": "", "type": "", "name": "", "at": PackedFloat64Array(), "data": {"cell": [3, 4]}, "strength": 0.0, "lat": 0.0, "lon": 0.0, "magnitude": 0.0, "radiant": Vector3.ZERO, "crater_m": 0.0, "aurora_lat": 1.0})
+	v.step(Kit.DT)
+	eq(v.host.aimed, Vector2i(3, 4), "a luz sumiu e a câmera desce onde ela caiu")
+	await _drop(v)
+
+
+func test_an_order_shows_the_chance_before_and_after() -> void:
+	var v = await Kit.view(tree)
+	var sent: Array = []
+	var better: Dictionary = Sample.voyages(NOW).voyages[0]
+	better.chance = 0.97
+	better.fuel = 1.2
+	v.data.give = func(path: String, body: Dictionary) -> Dictionary:
+		sent.append([path, body])
+		return {"status": 200, "body": {"chanceBefore": 0.11, "voyage": better}}
+	var ship := Sample.voyages(NOW)
+	ship.voyages[0].etaMs = null
+	ship.voyages[0].chance = 0.11
+	_send(v, {"timeMs": NOW, "lights": []}, ship)
+	Kit.put(v, Scale.SYSTEM)
+	eq(v.craft, null, "o painel fechado não conta nada")
+	v.hud.oversee(true)
+	check(v.craft != null and v.hud.orders.visible, "aberto, ela aparece")
+	check(v.hud.orders._list.get_child(0).text.contains("11%"), "com a chance de agora")
+	await v.hud.orders.give({"kind": "refuel"})
+	eq(sent[0][0], "/admin/cosmos/voyages/craft-0/orders")
+	eq(sent[0][1], {"kind": "refuel"})
+	check(v.hud.orders.said.contains("era 11%") and v.hud.orders.said.contains("agora é 97%"), v.hud.orders.said)
+	v.data.give = func(_p: String, _b: Dictionary) -> Dictionary: return {"status": 400, "body": {"error": "voyage: não está em curso"}}
+	await v.hud.orders.give({"kind": "repair"})
+	check(v.hud.orders.said.contains("não está em curso"), "a recusa do motor é dita")
+	v.hud.oversee(false)
+	eq(v.data.crafts, [], "fechado, volta a só o que se vê daqui")
+	_send(v, {"timeMs": NOW, "lights": []})
+	eq(v.hud._oversee, null, "e sem viagem nenhuma nem o botão existe")
+	await _drop(v)
+
+
+func test_something_that_happens_in_view_is_marked_unless_effects_are_calm() -> void:
+	var v = await Kit.view(tree)
+	v.data.give = func(_p: String, _b: Dictionary) -> Dictionary: return {}
+	var ship := Sample.voyages(NOW)
+	_send(v, {"timeMs": NOW, "lights": []}, ship)
+	v.data.oversee(true)
+	Kit.put(v, Scale.SYSTEM)
+	var ring := func() -> float: return v.craft._nodes["craft-0"].craft.material_override.get_shader_parameter("ring")
+	eq(ring.call(), 0.0)
+	ship.voyages[0].moments.append({"atMs": NOW, "kind": "fuelOut", "hull": 0, "fuel": 0, "supportYears": 0, "health": 0, "delayDays": 0, "offKm": 0})
+	ship.voyages[0].status = "adrift"
+	ship.voyages[0].etaMs = null
+	_send(v, {"timeMs": NOW, "lights": []}, ship)
+	v.step(Kit.DT)
+	check(ring.call() > 0.9, "o anel diz que algo aconteceu")
+	var node = v.craft._nodes["craft-0"].craft
+	eq(node.material_override.get_shader_parameter("engine"), 0.0, "à deriva não há chama")
+	v.host.quiet = true
+	v.step(Kit.DT)
+	eq(ring.call(), 0.0, "sem clarão nas Opções, sem anel")
+	await _drop(v)
+
+
+func test_the_way_is_the_one_of_the_engine() -> void:
+	var c := {"accel": 1.0, "top": 0.999, "total": 12.0, "measured": true, "known": true, "status": "underway", "eta_ms": NOW, "read_ms": 0.0, "left": 12.0, "speed": 0.0}
+	# 1 g até o meio de 12 anos-luz e a freada igual: (2/a)·√((1 + a·d/2)² − 1) anos
+	var a := Voyage.LY_PER_YEAR2
+	var whole := 2.0 / a * sqrt(pow(1.0 + a * 6.0, 2.0) - 1.0)
+	near(Voyage.coming(c, whole), 12.0, 1e-6)
+	near(Voyage.coming(c, whole / 2.0), 6.0, 1e-6)
+	near(Voyage.coming(c, 0.0), 0.0, 1e-12)
+	near(Voyage.coming(c, 0.001) / (a * 0.5e-6), 1.0, 1e-3, "no fim, ½·a·t²")
+	eq(Voyage.engine(c, NOW - 1.0 * Voyage.YEAR_MS), 1, "freando")
+	eq(Voyage.engine(c, NOW - (whole - 1.0) * Voyage.YEAR_MS), -1, "acelerando")
+
+
+func near(got: float, want: float, slack: float, what := "") -> void:
+	check(absf(got - want) <= slack, "%s: %.9f, esperado %.9f" % [what, got, want])
+
+
+## A resposta gravada do servidor (vila pequena do menu, semente 692): entre uma leitura e outra a conta daqui é a do motor.
+func test_the_recorded_voyages_are_read_and_stand_where_the_engine_says() -> void:
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/admin_cosmos_voyages.json"))
+	var read := Read.new()
+	var all := Voyage.voyages(read, raw)
+	eq(read.errors, [] as Array[String])
+	eq(all.size(), raw.voyages.size(), "todas entram")
+	for i in all.size():
+		var left: float = raw.voyages[i].leftLy
+		near(Voyage.left_at(all[i], raw.timeMs) / left, 1.0, 0.01, all[i].id)
+		near(all[i].left / left, 1.0, 1e-4, "a posição dá a mesma distância")
+		check(not Voyage.lines(all[i], raw.timeMs).is_empty() and Voyage.title(all[i]) != "")
+
+
+func test_who_only_plays_never_asks_for_what_nobody_knows() -> void:
+	var calls: Array = []
+	var d = Kit.data([], calls)
+	await d.open()
+	await d.load_crafts()
+	check(calls.has("/cosmos/voyages"), "pergunta o que se vê")
+	check(not calls.any(func(c: String) -> bool: return c.begins_with("/admin")), "e nada além")
+	d.oversee(true)
+	eq(d.overseeing, false, "sem as ordens não há o que abrir")
+	d.close()
