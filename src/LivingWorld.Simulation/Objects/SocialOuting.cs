@@ -27,7 +27,7 @@ public static class SocialOuting
         if (RulesOf(world) is not { WorthMin: > 0 } rules || npc.ExtraNeeds is null || npc.Household is not { } hh || world.FindHousehold(hh) is not { IsHomeless: false } home
             || npc.CurrentLocation != home.Location) return false;
         long end = nowMs + rules.WorthMin * 60_000L;
-        return HomeLife.UrgentHomeServes(world, npc, end) || HomePlan.CallsHome(world, npc, end, awake: true)
+        return HomeLife.UrgentHomeServes(world, npc, end, awake: true) || HomePlan.CallsHome(world, npc, end, awake: true)
             || HomePlan.NextCommitment(world, npc, nowMs) is { } next && next.Leave > nowMs && next.Leave <= end && HomePlan.CallsHome(world, npc, next.Leave - 1, awake: true)
             || Rhythm.WantsBed(world, npc, end)
             || npc.Wardrobe is not null && Wardrobe.ColdCallsBack(world, npc, nowMs, end);

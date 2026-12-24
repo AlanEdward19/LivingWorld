@@ -276,9 +276,13 @@ public sealed class GroundLedger
 
     internal void SetSurface(int index, GroundSurface surface) { EnsureArrays(); _surface[index] = (byte)surface; }
 
+    /// <summary>#771: muda a cada célula que ganha ou perde calçamento (a árvore não nasce na rua calçada). Derivado, fora do snapshot e do hash.</summary>
+    internal long PavedStamp { get; private set; }
+
     internal void SetPaving(int index, GroundSurface paving, int condition)
     {
         EnsureArrays();
+        if (((GroundSurface)_paving[index] == GroundSurface.None) != (paving == GroundSurface.None)) PavedStamp++;
         _paving[index] = (byte)paving;
         _condition[index] = (short)Math.Clamp(condition, 0, 1000);
     }

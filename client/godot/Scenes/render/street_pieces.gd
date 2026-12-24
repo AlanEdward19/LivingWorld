@@ -30,7 +30,7 @@ static func surface_detail(add: Callable, cell: Vector2i, center: Vector3, style
 				var tilt := (Scenery.cell_hash(cell, 60 + i) - 0.5) * 0.02 * broken
 				add.call(at + Vector3(0, tilt, 0), Vector3(half - 0.04, 0.025, half - 0.04), Color("8e8c88") * (0.88 + Scenery.cell_hash(cell, 40 + i) * 0.2))
 	for i in int(style.get("tufts", 0)): # capim que volta na beira de trilha pouco pisada
-		var side := Vector3(Scenery.cell_hash(cell, 70 + i) - 0.5, 0, Scenery.cell_hash(cell, 80 + i) - 0.5).normalized() * (w * 0.5 + 0.04)
+		var side := Vector3(Scenery.cell_hash(cell, 70 + i) - 0.5, 0, Scenery.cell_hash(cell, 80 + i) - 0.5).normalized() * minf(w * 0.5 + 0.04, 0.45) # #1002: sem passar da célula (a vizinha pode ser uma casa)
 		add.call(center + side + Vector3(0, 0.02, 0), Vector3(0.09, 0.05, 0.09), Style.GRASS * (0.9 + Scenery.cell_hash(cell, 90 + i) * 0.2))
 
 

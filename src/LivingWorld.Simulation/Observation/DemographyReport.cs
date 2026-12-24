@@ -143,11 +143,12 @@ public static class DemographyReport
         LivingWorld.Domain.Ontogeny.OntogenyRules? ontogenyRules = null, LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null,
         LivingWorld.Domain.Climate.ClimateRules? climateRules = null,
         LivingWorld.Domain.Economy.NaturalWaterRules? naturalWaterRules = null,
-        LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null)
+        LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null,
+        LivingWorld.Domain.Economy.DearthRules? dearthRules = null)
     {
         var (world, baseClock) = ScenarioRunner.Create(seed, familyRules: familyRules, needsRules: needsRules, inventionRules: inventionRules,
             agricultureRules: agricultureRules, economyRules: economyRules, crimeRules: crimeRules, extraordinary: extraordinary, ontogenyRules: ontogenyRules,
-            cityLayout: cityLayout, climateRules: climateRules, naturalWaterRules: naturalWaterRules, presenceRules: presenceRules);
+            cityLayout: cityLayout, climateRules: climateRules, naturalWaterRules: naturalWaterRules, presenceRules: presenceRules, dearthRules: dearthRules);
         if (brain is not null) world.UseBrain(brain); // AD-160b: nulo = o do cenário (ligado); BrainRules.Off desliga
         var extra = observe?.Invoke(world);
         var tally = new DemographyTally(world) { MeasureFromTick = warmupYears * world.Calendar.HoursPerYear };

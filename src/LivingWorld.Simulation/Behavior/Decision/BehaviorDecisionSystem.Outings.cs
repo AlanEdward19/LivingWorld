@@ -66,7 +66,7 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>#242: a rotina da hora é trabalho (o à toa veio de humor, corpo ou cuidado): não sai a passear. Posto por quem decide, só na escolha.</summary>
     [ThreadStatic] private static bool _onDuty;
 
-    [ThreadStatic] private static (WorldState? World, long Npc, long Tick, CellCoord From, CellCoord? Result) _leisure;
+    [ThreadStatic] private static (WorldState? World, long Npc, long AtMs, CellCoord From, CellCoord? Result) _leisure; // #771: a chave é o instante, não a hora
 
     private enum LeisureKind : byte { Home, Square, Market, Friend, Stroll }
 
@@ -79,28 +79,28 @@ public sealed partial class BehaviorDecisionSystem
         // #398: vale também na hora do turno (quem largou o posto pela falta de gente e não achou ninguém na casa do conhecido não fica lá sozinho)
         if (LivingWorld.Simulation.Objects.SocialOuting.GaveUpHere(world, npc) && npc.Household is { } giveUpHh && world.FindHousehold(giveUpHh) is { IsHomeless: false } giveUpHome)
         {
-            _leisure = (world, npc.Id.Value, now, npc.CurrentLocation, giveUpHome.Location); // a saída guarda o destino no intento (PinCompanyTarget)
+            _leisure = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, giveUpHome.Location); // a saída guarda o destino no intento (PinCompanyTarget)
             return giveUpHome.Location;
         }
         if (_onDuty) return null;
         // #594: a rua perto de casa (no passo fino, com Rhythm.Outdoors no dado): a criança brinca, o idoso dá a volta; a escolha guarda o destino para a ida
         if (OutdoorsRulesFor(world, npc) is { } outdoors && TryOutdoorsDestination(world, npc, outdoors, marketIndex, out var spot))
         {
-            _leisure = (world, npc.Id.Value, now, npc.CurrentLocation, spot);
+            _leisure = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, spot);
             return spot;
         }
         // #297: a saída ao largo por passatempo: na ida e na estada o largo, passada a estada a casa
         if (world.Careers is { Outings.Count: > 0 } && LivingWorld.Simulation.Objects.PastimeOuting.Destination(world, npc, world.CurrentDate.TotalMilliseconds) is { } pastime)
         {
-            _leisure = (world, npc.Id.Value, now, npc.CurrentLocation, pastime);
+            _leisure = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, pastime);
             return pastime;
         }
         // #282: com o ritmo pessoal a noite não é uma janela de relógio: o escuro do motor só pesa contra sair (ComputeLeisureDestination)
         if (world.ActionCatalog.Rhythm is null && (hour < rules.OutingFromHour || hour > rules.OutingUntilHour)) return null;
         var last = _leisure;
-        if (ReferenceEquals(last.World, world) && last.Npc == npc.Id.Value && last.Tick == now && last.From == npc.CurrentLocation) return last.Result;
+        if (ReferenceEquals(last.World, world) && last.Npc == npc.Id.Value && last.AtMs == world.CurrentDate.TotalMilliseconds && last.From == npc.CurrentLocation) return last.Result;
         var result = ComputeLeisureDestination(world, npc, marketIndex, now, hour);
-        _leisure = (world, npc.Id.Value, now, npc.CurrentLocation, result);
+        _leisure = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, result);
         return result;
     }
 
