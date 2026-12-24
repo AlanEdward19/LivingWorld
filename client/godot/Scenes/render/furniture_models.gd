@@ -351,6 +351,9 @@ static func _sofa(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	var base := _mat("fabric", _color(st, "fabric", "4d5f78", v))
 	var cushion := _mat("fabric", _color(st, "accent", "5b6f8a", v))
 	var pillow := _mat("fabric", _color(st, "accent", "5b6f8a", v).lightened(0.28))
+	if s.y < SEAT_WITH_BACK_M: # #600: baixo demais para ter encosto (o pufe): só o estofado, sem braço nem costas
+		_pouf(b, s, wood, base, cushion)
+		return
 	var w := s.x
 	var d := s.z
 	var arm := 0.2
@@ -371,6 +374,20 @@ static func _sofa(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	if count >= 2:
 		for sx in [-1.0, 1.0]:
 			_box(b, Vector3(0.30, 0.30, 0.10), Vector3(sx * (span / 2.0 - 0.20), 0.60, -d / 2.0 + 0.40), pillow, 0.05, Vector3(-18, sx * 22, sx * 6), true)
+
+
+const SEAT_WITH_BACK_M := 0.6 ## altura mínima da peça com encosto (m): abaixo dela só há o assento
+
+
+## #600: o pufe na altura declarada: pés, estofado, o assento macio por cima e o botão do meio. Desenhado como poltrona, tinha encosto de
+## 80 cm numa peça de 50 cm e um vão de 18 cm entre os braços: ninguém cabia sentado (a pelve ia parar em cima do encosto).
+static func _pouf(b: Node3D, s: Vector3, wood: Material, base: Material, cushion: Material) -> void:
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_cyl(b, 0.022, 0.016, 0.06, Vector3(sx * (s.x / 2.0 - 0.09), 0.03, sz * (s.z / 2.0 - 0.09)), wood)
+	_box(b, Vector3(s.x, s.y - 0.20, s.z), Vector3(0, 0.06 + (s.y - 0.20) / 2.0, 0), base, 0.06)
+	_box(b, Vector3(s.x - 0.03, 0.14, s.z - 0.03), Vector3(0, s.y - 0.09, 0), cushion, 0.055)
+	_cyl(b, 0.025, 0.025, 0.012, Vector3(0, s.y - 0.018, 0), base, Vector3.ZERO, Vector3.ONE, true)
 
 
 static func _table(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:

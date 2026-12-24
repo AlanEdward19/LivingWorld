@@ -19,7 +19,7 @@ public static class DiseaseNaming
         foreach (var city in world.Cities)
             if (city.Id == seenAt) place = city.Name;
         string from = strain.Species is { Length: > 0 } species ? rules.SpeciesWords.GetValueOrDefault(species, species) : place;
-        string name = from.Length == 0 ? word : $"{word} de {from}";
+        string name = (from.Length == 0 ? word : $"{word} de {from}").Replace('|', ' '); // a palavra é do cenário e a cidade tem o nome que lhe deram: o separador do registro não entra
         string candidate = name;
         for (int n = 2; Taken(world, strain.Id, candidate); n++) candidate = $"{name} {Roman(n)}";
         return candidate;
