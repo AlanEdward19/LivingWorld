@@ -33,7 +33,14 @@ public static class DefaultVillageCentury
     {
         /// <summary>#156: o tamanho de cada seção do snapshot a cada <see cref="SnapshotPlateau.SampleYears"/> anos.</summary>
         public SnapshotPlateau.Sample[] Snapshot { get; init; } = [];
+
+        /// <summary>#172: ver <see cref="LaborCentury"/>.</summary>
+        public LaborCentury? Labor { get; init; }
     }
+
+    /// <summary>#172: trabalho no século: dias por adulto-ano, parte dos adultos sem um dia de trabalho no ano, demitidos e os que voltaram em
+    /// 12 meses, e as jornadas contratadas.</summary>
+    public sealed record LaborCentury(double WorkDays, double Idle, int Dismissed, int Returned, int DayJobs);
 
     /// <summary>AD-167: o século é simulado neste processo (o <c>verify.sh --full</c> liga <c>LW_PREWARM_SHARED_RUNS</c>). Aí os
     /// leitores fora da categoria Century (<see cref="SkillByAgeScenarioTests"/>, seeds 1..5 no ano 35, e
@@ -149,7 +156,8 @@ public static class DefaultVillageCentury
         var care = new CareHoursTally(real); // #151: horas de trabalho nos GateYears primeiros anos
         var nuptiality = new NuptialityTally(); // #192: natalidade, casamento e celibato do século
         var marriages = new NuptialitySink(real, nuptiality);
-        IWorldEventSink counters = new BothSinks(new BothSinks(counter, care), marriages);
+        var labor = new LaborTally(real); // #172
+        IWorldEventSink counters = new BothSinks(new BothSinks(new BothSinks(counter, care), marriages), labor);
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: new BothSinks(counters, familySink));
         bool sampling = true;
         CareHours? careHours = null;
@@ -174,10 +182,16 @@ public static class DefaultVillageCentury
         {
             for (int m = 0; m < real.Calendar.MonthsPerYear; m++)
             {
-                Advance(real.Calendar.HoursPerMonth);
+                for (int h = 0; h < real.Calendar.HoursPerMonth; h++)
+                {
+                    Advance(1);
+                    labor.SampleHour();
+                }
                 tally.SampleMonth();
+                labor.SampleMonth();
             }
             if (year == FamilyLifeScenarioTests.Years && seed <= FamilyLifeScenarioTests.Seeds) familyLife = FamilyLifeScenarioTests.Collect(real, tally, familySink);
+            labor.SampleYear();
             if (year <= GateYears) control.Clock.Run(control.World, control.World.Calendar.HoursPerYear);
             alive[year] = real.Npcs.Count(n => n.IsAlive);
             cv[year] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
@@ -207,7 +221,11 @@ public static class DefaultVillageCentury
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
             skill, children60, employed60, WorldDiseaseCount.Of(real), careHours!, nuptiality, new KinTally(tally.SiblingPairs, tally.SiblingPairsApart))
-        { Snapshot = snapshot.ToArray() };
+        {
+            Snapshot = snapshot.ToArray(),
+            Labor = new LaborCentury(labor.WorkDays / Math.Max(1, labor.CountedAdults), labor.IdleAdultYears / (double)Math.Max(1, labor.CountedAdults),
+                labor.Dismissed, labor.Returned, labor.DayJobs),
+        };
     }
 
     /// <summary>Mínimo acumulado até <paramref name="years"/> (inclusive o ano 0), na mesma ordem de dobra de antes.</summary>

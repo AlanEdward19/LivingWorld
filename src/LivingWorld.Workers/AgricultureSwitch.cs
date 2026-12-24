@@ -53,6 +53,7 @@ public static class AgricultureSwitch
         // AD-155: só para medir: E20 desligado (o dono larga a oficina como no AD-152) e o crédito todo desligado
         if (keys.Contains("noownerkeeps")) { econ = econ with { Venture = econ.Venture! with { OwnerKeepsShop = false } }; changed = true; }
         if (keys.Contains("nocredit")) { econ = econ with { Credit = null }; changed = true; }
+        if (keys.Contains("noday")) { econ = econ with { DayLabour = null }; changed = true; } // #172: sem trabalho por dia nem busca
         return changed ? econ : null;
     }
 }

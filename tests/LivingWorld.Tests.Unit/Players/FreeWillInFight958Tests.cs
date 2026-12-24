@@ -35,6 +35,7 @@ public class FreeWillInFight958Tests
         var root = SandboxFixtures.Parse();
         root["Seed"] = 11;
         root["StartHour"] = 14;
+        SmallMaps.OldNeighborhood(root); // #468: numa planta em cada cinco a pia não cabe e ninguém bebe em casa; no bairro de hoje, na semente 11, é a da Dona Lúcia
         root["Extraordinary"] = JsonNode.Parse($$"""
             { "Enabled": true, "Descriptors": [ { "Id": "brasa", "Source": "teste", "Mode": "Active", "Reliability": "Guaranteed", "Effects": ["attribute.strength:1"], "Costs": [],
               "Energy": { "Max": 100, "Start": 0.5, "ChargePerSecond": 1 },

@@ -10,7 +10,7 @@ motor**: é o período `scenarios/periods/sandbox-casal.json`. Decisão: AD-218.
   (todo arquivo de `scenarios/periods` com `Presentation.Name`) e uma versão nova entra no repositório de períodos quando o arquivo muda.
 - `AuthoredHouseholds`: Marina (32) e Rafael (35), casados, uma casa; o comerciante, o filho dele (Paulo, 27, ofício `reparos` na loja, #431), o marceneiro e (#272) três vizinhos. `InitialPopulation` 0: ninguém mais. A cidade (`Cities`) é a
   "Jardim das Acácias", autorada, porque sem população sorteada nenhuma cidade seria criada.
-- `Cells`: o mapa 24×24 é **autorado e plano** (terreno 1, altitude 0, sem água); o gerador espalhava 10% de água e a casa não achava lote.
+- `Cells`: o mapa 56×56 (84 m de lado, rua de 4,5 m, #468) é **autorado e plano** (terreno 1, altitude 0, sem água); o gerador espalhava 10% de água e a casa não achava lote.
 - `Rooms.shapes`: `{"-1": {"width": 7, "depth": 6, "floors": 1}}`, o tamanho da casa em células de 1,5 m (10,5 × 9 m). Vale por tipo de
   prédio, é gravado em `Building.Shape` ao semear a casa e a planta, os cômodos e a mobília saem dele (limites: 3 a 16 por lado, 1 a 3 andares).
   Sem `shapes` a casa é a de sempre (3×3).

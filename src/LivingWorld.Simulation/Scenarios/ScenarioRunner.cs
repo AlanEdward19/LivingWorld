@@ -287,6 +287,7 @@ public static partial class ScenarioRunner
         PresenceNeedsWork = true, // AD-144: o lucro acima de 12 folhas sai todo mês; AD-149: só lavra quem trabalha (E1)
         Venture = VentureRules.Default with { LocationTypeIds = [2], EquipmentResourceId = 4, EquipmentUnits = 40 }, // AD-152: o ferreiro abre a forja dele
         Credit = CreditRules.Default, // AD-155: empréstimo em moeda que existe, capital de giro e falência
+        DayLabour = DayLabourRules.Default, // #172: trabalho por dia e volta ao trabalho
     };
 
     /// <summary>#202: na vila de código a água entre casas só chega com alguém que a leva. Os cenários JSON escolhem no bloco <c>Presence</c>.</summary>

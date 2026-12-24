@@ -339,10 +339,14 @@ public static class Illness
         Groceries.RulesOf(world)?.Groceries is { } g && (HomeLife.Value(world, npc, "hunger", ms) ?? 100) < g.LeaveHungerAbove && npc.Household is { } hid && world.FindHousehold(hid) is { } household
         && Groceries.DaysOf(world, g, household, ms) >= Groceries.EmptyDays && BodySymptoms.Refusing(world, npc, "hunger", ms) is null;
 
+    /// <summary>#1147: com fome e a despensa vazia, a consulta espera a comida do dia (<see cref="Groceries.FoodFirst"/>): o mal-estar é a fome.</summary>
+    private static bool FoodBeforeFee(WorldState world, Npc npc, long fee, long ms) =>
+        CriticalNeeds.HungryNow(world, npc, ms) && Groceries.FoodFirst(world, npc, fee, Groceries.EmptyDays, ms);
+
     /// <summary>A consulta: no horário do posto (a chegada e o fim da consulta dentro dele, num dia de atendimento) e com dinheiro para pagar. O próprio doente vai (deitado de dia, levanta).</summary>
     private static bool TryDoctor(WorldState world, TickContext ctx, IllnessRules rules, IllnessDoctor doctor, Npc npc, long ms, bool urgent)
     {
-        if (!Able(world, rules, npc, ms, resting: true, urgent) || npc.Wallet.Amount < doctor.Fee || EatsFirst(world, npc, ms)) return false;
+        if (!Able(world, rules, npc, ms, resting: true, urgent) || npc.Wallet.Amount < doctor.Fee || EatsFirst(world, npc, ms) || FoodBeforeFee(world, npc, doctor.Fee, ms)) return false;
         long travel = doctor.TravelMin * MinuteMs, at = ms + travel, done = at + doctor.ConsultMin * MinuteMs;
         long day = DayMs(world), dayStart = at / day * day;
         if (at < dayStart + doctor.OpenHour * HourMs || done > dayStart + doctor.CloseHour * HourMs) return false;
