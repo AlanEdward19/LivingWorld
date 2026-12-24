@@ -93,9 +93,17 @@ public sealed class WellSystem : ISimulationSystem
     {
         double yield = WeatherNow.SpringYield(world, well.Cell);
         if (well.Kind == WellKind.Fountain) return yield;
-        var rules = world.StreetRules.Wells!;
-        double dryAt = Math.Max(0, rules.DryAtSurface - rules.DryPerMeter * well.DepthM);
+        double dryAt = DryPoint(world, well);
         return Math.Clamp((yield - dryAt) / Math.Max(0.01, 1 - dryAt), 0, 1);
+    }
+
+    /// <summary>A parte da água da região abaixo da qual este poço seca: quanto mais fundo, menor. Com relevo contínuo (#308) só conta o que ele tem
+    /// abaixo do lençol: a terra seca que se cava no alto não guarda água.</summary>
+    internal static double DryPoint(WorldState world, Well well)
+    {
+        var rules = world.StreetRules.Wells!;
+        double below = world.Map.Geology is { } g ? Math.Max(0, well.DepthM - g.WaterTableM(well.Cell)) : well.DepthM;
+        return Math.Max(0, rules.DryAtSurface - rules.DryPerMeter * below);
     }
 
     /// <summary>O mês do dono: quem pode tirar água e o conserto do que gastou.</summary>

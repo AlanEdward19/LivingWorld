@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Relief;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
@@ -141,8 +142,8 @@ internal static class WellDecision
                 adult |= world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Adult;
             }
         if (!adult) return null;
-        int depth = DepthAt(world, cell);
-        long hours = WellWorks.HoursLeftAt(world, cell, (long)depth * rules.HoursPerMeter);
+        if (DepthAt(world, cell) is not { } depth) return null; // a água fica fundo demais para cavar à mão
+        long hours = WellWorks.HoursLeftAt(world, cell, DigHours(world, cell, depth));
         int material = depth * rules.MaterialPerMeter;
         long cost = CostOf(world, hours, material);
         double clean = BuildWorks.QuarterYearly(world, city, bounds, members) * Quarter.YardWellRelief(world, house, cell) * world.StreetRules.PaybackYears;
@@ -195,13 +196,17 @@ internal static class WellDecision
 
         void Consider(WellKind kind, CellCoord cell)
         {
-            int depth = kind == WellKind.Well ? DepthAt(world, cell) : 0;
+            int depth = 0;
             long hours;
             int material;
-            if (kind == WellKind.Well) (hours, material) = (WellWorks.HoursLeftAt(world, cell, (long)depth * rules.HoursPerMeter), depth * rules.MaterialPerMeter);
+            if (kind == WellKind.Well)
+            {
+                if (DepthAt(world, cell) is not { } reach) return;
+                (depth, hours, material) = (reach, WellWorks.HoursLeftAt(world, cell, DigHours(world, cell, reach)), reach * rules.MaterialPerMeter);
+            }
             else
             {
-                if (SpringOf(world, cell) is not { } spring) return;
+                if (SpringOf(world, cell) is not { } spring || !RunsDownTo(world, spring, cell)) return;
                 int run = Math.Max(Math.Abs(spring.X - cell.X), Math.Abs(spring.Y - cell.Y));
                 hours = rules.FountainHours + (long)run * rules.ConduitHoursPerCell;
                 material = rules.FountainMaterial + (run * rules.ConduitMaterialPer10Cells + 9) / 10;
@@ -258,15 +263,35 @@ internal static class WellDecision
 
     // ---------------------------------------------------------------- contas
 
-    /// <summary>Metros até a água: o nível da nascente mais perto, e mais fundo quanto mais alto o lugar está acima dela.</summary>
-    public static int DepthAt(WorldState world, CellCoord cell)
+    /// <summary>Metros até a água e a coluna de água que o poço guarda (<see cref="WellRules.BaseDepthM"/>). Com relevo contínuo (#308), a terra
+    /// seca de cima é a do lençol daquela célula, e nulo onde ele fica fundo demais para cavar à mão. Sem relevo, o nível da nascente mais perto, e
+    /// mais fundo quanto mais alto o lugar está acima dela.</summary>
+    public static int? DepthAt(WorldState world, CellCoord cell)
     {
         var rules = world.StreetRules.Wells!;
+        if (world.Map.Geology is { } g)
+            return rules.BaseDepthM + (int)Math.Ceiling(g.WaterTableM(cell)) is var deep && deep <= rules.MaxDepthM ? deep : null;
         int above = 0;
         if (SpringOf(world, cell) is { } spring && world.Map.TryGetCell(cell, out var here) && world.Map.TryGetCell(spring, out var there))
             above = Math.Max(0, here.Altitude - there.Altitude);
         return Math.Min(rules.MaxDepthM, rules.BaseDepthM + above * rules.DepthPerAltitudeM);
     }
+
+    /// <summary>Horas de cavar até <paramref name="depth"/> metros: as da terra, e as da rocha tantas vezes mais quanto ela é mais dura que a
+    /// terra, metro por metro, onde o mapa tem subsolo (#308).</summary>
+    public static long DigHours(WorldState world, CellCoord cell, int depth)
+    {
+        int perMeter = world.StreetRules.Wells!.HoursPerMeter;
+        if (world.Map.Geology is not { HasSubsoil: true } g) return (long)depth * perMeter;
+        var ground = g.Spec.Rules.Subsoil!;
+        double soil = ground.HardnessOf(RockKind.None), hours = 0;
+        for (int m = 0; m < depth; m++) hours += perMeter * ground.HardnessOf(g.RockAt(cell, m + 0.5)) / soil;
+        return (long)Math.Ceiling(hours);
+    }
+
+    /// <summary>A água da nascente chega ali pelo cano sem subir morro. Sem relevo contínuo, sempre.</summary>
+    internal static bool RunsDownTo(WorldState world, CellCoord spring, CellCoord cell) =>
+        world.Map.Geology is not { } g || g.HeightM(spring) >= g.HeightM(cell);
 
     private static CellCoord? SpringOf(WorldState world, CellCoord cell) =>
         LivingWorld.Simulation.Economy.Supply.NaturalWaterSystem.NearestWater(world, cell, world.NaturalWaterRules.Fetch.RadiusCells)?.Cell;

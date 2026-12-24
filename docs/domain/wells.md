@@ -22,6 +22,14 @@ Código: `src/LivingWorld.Simulation/Cities/Wells/`.
    poço no quintal não faz viagem.
 5. **Vida** (`WellSystem`, diário): mina água, gasta-se, seca, é consertado se vale, ou some (`WellAbandoned`).
 
+## Na serra (#308)
+Com relevo contínuo, o poço lê o chão (`relief-and-subsoil.md`):
+- profundidade = lençol daquela célula + `BaseDepthM` de água guardada; passou de `MaxDepthM`, ninguém cava ali;
+- as horas crescem com a dureza da rocha, metro por metro, contra a da terra;
+- na seca só contam os metros abaixo do lençol;
+- encosta íngreme, gruta, mina e a volta dela não recebem poço, e a mina não abre em cima de um;
+- o cano do chafariz não sobe morro.
+
 ## Quem pode tirar água
 O da cidade é de todos. O do quintal segue o chefe da casa: generosidade ≥ `FreeAltruism` libera, abaixo de `PrivateAltruism` nega, no meio
 cobra `PricePmOfDayWage` do jornal por cântaro (a moeda vai da casa que busca para a casa dona). Com pouca água, só a casa tira. Casa vazia

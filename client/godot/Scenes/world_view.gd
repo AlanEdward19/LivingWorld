@@ -307,6 +307,7 @@ func relief_changed() -> void:
 	_rebuild_items()
 	_rebuild_fairs()
 	mines.redraw()
+	wells.rebuild() # #194: a assinatura do desenho não olha a altura
 	npcs.reseat()
 	cities.relift(store)
 	_mark_ground()

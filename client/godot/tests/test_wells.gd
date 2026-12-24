@@ -108,3 +108,19 @@ func test_the_hint_and_the_dig_name_the_water_work() -> void:
 	check(app.world_view.wells.instance_count() > before, "a borda de pedra sobe no fim")
 	app.stream.delta_applied.emit(delta(12, {"workRemoved": [31], "wellUpserts": [well({"id": 20, "location": {"x": 3, "y": 4}})]}))
 	check(not app.world_view.wells.positions.has("work:31") and app.world_view.wells.positions.has("well:20"), "pronta: o poço no lugar da cova")
+
+
+## #308: o relevo chega depois do retrato; o poço já desenhado sobe com o chão.
+func test_a_well_already_drawn_rises_with_the_relief() -> void:
+	var Grid = load("res://Scenes/grid.gd")
+	var app = await city_app(tree, [well()])
+	var before: float = app.world_view.wells.positions["well:%d" % HOME_WELL].y
+	var corners := PackedFloat32Array()
+	corners.resize(11 * 11)
+	corners.fill(6.0)
+	Grid.use_hills(corners.to_byte_array(), 10, 10)
+	check(Grid.hilly(), "há relevo")
+	app.world_view.relief_changed()
+	var after: float = app.world_view.wells.positions["well:%d" % HOME_WELL].y
+	check(absf(after - before - Grid.lift_at(5.5, 1.5)) < 0.01 and after > before + 0.5, "de %.2f para %.2f" % [before, after])
+	Grid.clear_hills()

@@ -7,7 +7,7 @@ using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Cities.Wells;
 
-/// <summary>#194: o chão do poço, dos dois lados. Onde ele pode nascer: terra seca, fora de rua, largo, prédio, passagem da porta até a rua e
+/// <summary>#194: o chão do poço, dos dois lados. Onde ele pode nascer: terra seca em que se constrói, fora de mina, gruta, rua, largo, prédio, passagem da porta até a rua e
 /// quintal alheio, de qualquer cidade. E o que ele toma: o prédio novo não sobe sobre poço nem sobre a obra de um
 /// (<see cref="With"/>, no chão da busca de quem grava a posição; prédio que já existe nunca muda de lugar por causa dele).</summary>
 internal sealed class WellGround
@@ -29,7 +29,8 @@ internal sealed class WellGround
     /// 1 = o do próprio lote, sem outro por cima).</summary>
     public bool Free(CellCoord cell, int yards)
     {
-        if (!_world.Map.TryGetCell(cell, out var ground) || ground.HasWater) return false;
+        if (!_world.Map.TryGetCell(cell, out var ground) || !_world.Map.IsBuildable(ground)) return false; // água e, na serra (#308), encosta íngreme
+        if (HillGround.Takes(_world, cell) || _world.Mines?.KeepsClear(cell) == true) return false; // boca e leito de gruta, mina e a volta dela
         _cities ??= Read();
         var state = StreetRoutes.StateOf(_world);
         if (state.Owner[cell.Y * state.W + cell.X] != 0 || _crofts.GetValueOrDefault(cell) > yards) return false;
