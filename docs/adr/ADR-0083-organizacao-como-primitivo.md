@@ -15,8 +15,9 @@ repetiria sucessão, moeda e snapshot quatro vezes.
 - **O mês roda por sistema; a morte age na hora, por índice.** A sucessão guarda como causa a saída de quem liderava.
 - **A reputação é gravada no mundo salvo.** Ela pesa na contratação e na admissão.
 - **A guilda não fixa preço nem salário.** Ela socorre o membro em aperto, depois da família e dos vizinhos e antes da esmola.
-- **Desligado no `default.json`** até as duas condições: aval de empréstimo e ensino prontos (#786) e a prova de 20 sementes por 100 anos
-  com a guilda (#785). Sem o bloco, o mundo e o hash são os de antes.
+- **Aval e ensino vêm ligados no tipo guilda do preset** (#786). Quando a organização acaba, o credor do que ela avaliza vem antes dos
+  membros. Decisão da orquestração, reversível: são dois campos do tipo.
+- **Desligado no `default.json`** até a prova de 20 sementes por 100 anos com a guilda (#785). Sem o bloco, o mundo e o hash são os de antes.
 
 ## Alternativas consideradas
 - Uma classe por tipo: repete o ciclo de vida e prende o motor a uma época.
@@ -26,4 +27,4 @@ repetiria sucessão, moeda e snapshot quatro vezes.
 ## Consequências
 - **Positivas**: governo e escola entram como tipo mais o próprio efeito.
 - **Negativas / trade-offs**: a caixa das organizações passa a fazer parte da soma de moeda do mundo, e o mundo salvo cresce com elas.
-- **Follow-ups**: aval e ensino (#786); prova de um século com a guilda (#785). Regras e números em `docs/domain/organizations.md`.
+- **Follow-ups**: prova de um século com a guilda (#785). Regras e números em `docs/domain/organizations.md`.
