@@ -9,6 +9,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
+using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Multiverse.Incursions;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Lifecycle;
@@ -592,6 +593,39 @@ public class IncursionHostTests
             return $"{view.OutcomeKind} {view.EndedMs} {WorldSnapshot.CanonicalHash(host.World)} {string.Join(',', host.Service.Universes().Select(u => $"{u.Seed}:{u.SimulatedToMs}:{u.Ended?.Dead}"))}";
         }
         Assert.Equal(Tell(paced: false), Tell(paced: true)); // a espera de cada hora muda só o ritmo
+    }
+
+    /// <summary>#691: o mundo inteiro espera a virada do dia. Três pessoas passam pela fenda na mesma virada em que a etapa muda, e ele é gravado uma vez só; quem partiu está no
+    /// registro, fora de casa e em nenhum lugar duas vezes.</summary>
+    [Fact]
+    public void Day_turn_saves_the_open_world_once_however_many_cross()
+    {
+        using var host = new MultiverseHost(rules: With(Short));
+        host.Live(3);
+        var other = Sibling(host);
+        Ordered(host, with: other);
+        host.LiveWaiting(2, hours: MultiverseHost.Day - 1); // a segunda etapa começa na próxima virada
+        int journal = host.Service.Registry()!.Journal.Count;
+        var leaving = host.World.Npcs.Where(n => n is { IsAlive: true, ControllerId: null }).OrderBy(n => n.Id.Value).Take(3).Select(n => n.Id).ToArray();
+        ulong seed = host.Library.Info(other)!.Seed;
+        foreach (var npc in leaving) host.World.TouchMultiverse().Request(new CrossingRequest(npc, host.World.CurrentDate.TotalMilliseconds, "fenda", ToSeed: seed));
+        host.Library.FinishDailySave(wait: true);
+
+        int saves = 0;
+        var saved = host.Library.Saved!;
+        host.Library.Saved = (id, world) =>
+        {
+            if (ReferenceEquals(world, host.World)) saves++;
+            saved(id, world);
+        };
+        host.Host.Clock.Tick(host.World);
+
+        Assert.Equal(1, saves);
+        Assert.Contains(host.Service.Registry()!.Journal.Skip(journal), e => e.Kind == "incursion.stage");
+        var absent = host.World.Multiverse!.Absent.Where(a => leaving.Contains(a.Home)).ToArray();
+        Assert.Equal(3, absent.Length);
+        Assert.All(absent, a => Assert.Null(a.InTransit)); // o registro já sabe deles
+        Assert.All(leaving, npc => Assert.NotNull(host.World.FindNpc(npc)!.DisappearedAtTick));
     }
 
     /// <summary>O outro universo parou de andar: o aberto segue hora a hora, mais devagar, e só a última hora do dia espera por ele.</summary>

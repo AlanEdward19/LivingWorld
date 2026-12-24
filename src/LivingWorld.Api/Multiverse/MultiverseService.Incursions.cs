@@ -24,13 +24,25 @@ public sealed partial class MultiverseService
     /// <summary>A virada do dia de um universo, na conta das colisões.</summary>
     private void Collide(Place place)
     {
-        var (registry, id, world, _, save) = place;
-        if (IncursionActs.RulesOf(world) is not { } rules && registry.Incursions is null) return;
-        if (registry.Find(id) is not { } here) return;
+        if (Collide(place, out var press))
+        {
+            place.Save();
+            Persist(place.Registry);
+        }
+        press?.Invoke();
+    }
+
+    /// <summary>A mesma conta, sem gravar. Verdadeiro se o mundo e o registro mudaram; <paramref name="press"/> é o que vem depois de gravar (a fatia do dia, a colisão).</summary>
+    private bool Collide(Place place, out Action? press)
+    {
+        press = null;
+        var (registry, id, world, _, _) = place;
+        if (IncursionActs.RulesOf(world) is not { } rules && registry.Incursions is null) return false;
+        if (registry.Find(id) is not { } here) return false;
         if (here.Ended is { } end)
         {
             if (ReferenceEquals(world, _host.Current)) CallCollision(end.IncursionId); // uma queda no fim, ou um save aberto por fora: ninguém joga num universo que acabou
-            return;
+            return false;
         }
         rules = IncursionActs.RulesOf(world) ?? IncursionRules.Default;
         var book = registry.UseIncursions();
@@ -50,12 +62,8 @@ public sealed partial class MultiverseService
         }
         foreach (var record in book.Records.Where(r => !r.Over && (open || r.Involves(id))).ToArray()) changed |= Advance(registry, book, rules, record, elapsed, dayMs);
         foreach (var record in book.Records.Where(r => r.Involves(id)).ToArray()) changed |= Reflect(place, book, rules, record);
-        if (changed)
-        {
-            save();
-            Persist(registry);
-        }
-        if (open) Press(registry, book, rules, dayMs);
+        if (open) press = () => Press(registry, book, rules, dayMs);
+        return changed;
     }
 
     /// <summary>Leva um ato do mundo ao registro. Verdadeiro se ele precisa ser gravado já (o desgaste de um dia pode esperar o próximo save).</summary>

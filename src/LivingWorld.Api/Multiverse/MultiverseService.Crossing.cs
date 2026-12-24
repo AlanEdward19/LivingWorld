@@ -86,16 +86,28 @@ public sealed partial class MultiverseService
     /// duplica ninguém numa queda: a origem com a cápsula, o registro com ela a caminho, a origem quitada.</summary>
     private OpenCrossing Depart(Place origin, Npc npc, UniverseRecord to, long arrivesAtMs)
     {
-        var (registry, from, world, ctx, save) = origin;
-        var capsule = Crossing.Leave(world, ctx, npc, to.Seed);
-        save();
-        var home = registry.Universes.FirstOrDefault(u => u.Seed == capsule.HomeSeed)?.Id ?? from;
-        var crossing = new OpenCrossing(capsule.CrossingId, home, capsule.Home, to.Id, capsule, arrivesAtMs, capsule.SplitAt);
-        registry.Open(crossing);
-        registry.Append("crossed", [from, to.Id], npc.Name, [world.CurrentDate.TotalMilliseconds, arrivesAtMs]);
-        Persist(registry);
-        Crossing.Settle(world, capsule.CrossingId);
+        var known = Leave(origin, npc, to, arrivesAtMs, out var crossing);
+        origin.Save();
+        known();
+        Persist(origin.Registry);
         return crossing;
+    }
+
+    /// <summary>A partida, ainda sem gravar nada. O que ela devolve é o que o registro fica sabendo, e só pode saber depois de a origem estar gravada.</summary>
+    private static Action Leave(Place origin, Npc npc, UniverseRecord to, long arrivesAtMs, out OpenCrossing crossing)
+    {
+        var (registry, from, world, ctx, _) = origin;
+        var capsule = Crossing.Leave(world, ctx, npc, to.Seed);
+        var home = registry.Universes.FirstOrDefault(u => u.Seed == capsule.HomeSeed)?.Id ?? from;
+        var opened = crossing = new OpenCrossing(capsule.CrossingId, home, capsule.Home, to.Id, capsule, arrivesAtMs, capsule.SplitAt);
+        string name = npc.Name;
+        long leftAt = world.CurrentDate.TotalMilliseconds;
+        return () =>
+        {
+            registry.Open(opened);
+            registry.Append("crossed", [from, to.Id], name, [leftAt, arrivesAtMs]);
+            Crossing.Settle(world, opened.Id);
+        };
     }
 
     /// <summary>Quem estava a caminho chega. Repetir não duplica: quem já está, está.</summary>
@@ -159,40 +171,72 @@ public sealed partial class MultiverseService
                 Attend(new Place(registry, _library.CurrentId, world, _library.ContextOf(world), () => _library.Save(world)));
     }
 
-    /// <summary>A mesma virada num universo parado que está sendo vivido.</summary>
+    /// <summary>A mesma virada num universo parado que está sendo vivido. Quem ele grava é só dele: o portão fica livre enquanto o mundo é serializado, e o aberto não para (#691).</summary>
     private void DayTurnedDormant(Guid id, WorldState world, BufferingWorldEventSink sink)
     {
+        Place place;
+        var known = new List<Action>();
+        bool changed;
         lock (_library.Gate)
-            if (_store.Of(id) is { } registry)
-                Attend(new Place(registry, id, world, ContextOf(world, sink), () => SaveDormant(id, world, sink)));
+        {
+            if (_store.Of(id) is not { } registry) return;
+            place = new Place(registry, id, world, ContextOf(world, sink), () => SaveDormant(id, world, sink));
+            changed = Cross(place, known);
+        }
+        if (changed) place.Save();
+        lock (_library.Gate)
+        {
+            Learn(place.Registry, known);
+            Collide(place);
+        }
+    }
+
+    /// <summary>A virada do dia do universo aberto. O mundo inteiro espera por ela: atravessem quantos atravessarem, vire a etapa que virar, ele é gravado uma vez só (#691).</summary>
+    private void Attend(Place place)
+    {
+        var known = new List<Action>();
+        bool changed = Cross(place, known);
+        changed |= Collide(place, out var press);
+        if (changed)
+        {
+            place.Save();
+            Persist(place.Registry);
+        }
+        Learn(place.Registry, known);
+        press?.Invoke();
+    }
+
+    /// <summary>O registro sabe de uma travessia só depois de o mundo que a viveu estar gravado: numa queda ali, ela se desfaz ou se repete, e ninguém some nem se duplica.</summary>
+    private void Learn(MultiverseRegistry registry, List<Action> known)
+    {
+        if (known.Count == 0) return;
+        foreach (var tell in known) tell();
+        known.Clear();
+        Persist(registry);
     }
 
     /// <summary>O que um universo deve ao multiverso a cada virada de dia: quem ficou no meio de uma travessia interrompida, quem morreu
-    /// longe de casa, quem chega e quem pediu para partir. O instante é do mundo, nunca o de gravar: aberto ou parado, a história é a mesma.</summary>
-    private void Attend(Place place)
+    /// longe de casa, quem chega e quem pediu para partir. O instante é do mundo, nunca o de gravar: aberto ou parado, a história é a mesma.
+    /// Verdadeiro se o mundo mudou e precisa ser gravado antes de o registro aprender o que está em <paramref name="known"/>.</summary>
+    private bool Cross(Place place, List<Action> known)
     {
-        var (registry, id, world, ctx, save) = place;
+        var (registry, id, world, ctx, _) = place;
         bool changed = Recover(registry, world, ctx);
         foreach (var crossing in registry.Crossings.Where(c => c.To == id).ToArray())
         {
-            if (crossing.Waiting is { } capsule)
-            {
-                if (crossing.ArrivesAtMs > world.CurrentDate.TotalMilliseconds) continue;
-                Receive(world, ctx, capsule);
-                save();
-                registry.Arrived(crossing.Id);
-                Persist(registry);
-            }
+            if (crossing.Waiting is not { } capsule || crossing.ArrivesAtMs > world.CurrentDate.TotalMilliseconds) continue;
+            Receive(world, ctx, capsule);
+            known.Add(() => registry.Arrived(crossing.Id));
+            changed = true;
         }
         Mourn(registry, id, world);
         foreach (var request in world.Multiverse!.Requests.ToArray())
         {
             world.TouchMultiverse().Answered(request);
             changed = true;
-            Grant(place, request);
+            Grant(place, request, known);
         }
-        if (changed) save();
-        Collide(place); // #691
+        return changed;
     }
 
     /// <summary>Dos viajantes que estão em <paramref name="id"/>, os que morreram; e, dos que tinham morrido, os que um poder trouxe de volta (#217).</summary>
@@ -232,14 +276,14 @@ public sealed partial class MultiverseService
     /// <summary>Leva adiante a travessia que um poder abriu dentro do mundo. O jogador vai junto do corpo que conduz, com o mundo parado nesta
     /// virada até ele partir; os outros partem sozinhos, e chegam quando a história do destino for vivida até ali. Sem para onde ir, ou com o
     /// multiverso cheio, a passagem falha em quem a abriu.</summary>
-    private void Grant(Place place, CrossingRequest request)
+    private void Grant(Place place, CrossingRequest request, List<Action> known)
     {
         var (registry, id, world, ctx, save) = place;
         if (world.FindNpc(request.Npc) is not { IsAlive: true } npc) return;
         if (request.ToSeed is { } through) // #691: a fenda o levou
         {
             if (npc.ControllerId is null && registry.Universes.FirstOrDefault(u => u.Seed == through && u.Ended is null) is { } beyond)
-                Depart(place, npc, beyond, MultiverseRegistry.Across(registry.Find(id)!, world.CurrentDate.TotalMilliseconds, beyond));
+                known.Add(Leave(place, npc, beyond, MultiverseRegistry.Across(registry.Find(id)!, world.CurrentDate.TotalMilliseconds, beyond), out _));
             return;
         }
         var target = request.ToMs is null ? Nearest(registry, id, world, npc) : null;
@@ -277,15 +321,20 @@ public sealed partial class MultiverseService
         long now = world.CurrentDate.TotalMilliseconds;
         if (target is not null)
         {
-            Depart(place, npc, target, MultiverseRegistry.Across(registry.Find(id)!, now, target));
+            known.Add(Leave(place, npc, target, MultiverseRegistry.Across(registry.Find(id)!, now, target), out _));
             return;
         }
         // a hora é a da grade e o nome sai de quem, onde e quando: a mesma linha, viva este mundo aberto ou parado
         long aim = InstantGrid.Aim(world.Calendar, world.Multiverse!.Rules.Instants, attempt.ToMs!.Value / WorldMillis.PerHour, world.CurrentDate.TotalHours,
             registry.Find(id)!.DivergeMs / WorldMillis.PerHour);
+        if (known.Count > 0) // quem partiu antes nesta virada entra na história antes da linha nova
+        {
+            save();
+            Learn(registry, known);
+        }
         var opened = OpenBranch(registry, id, world, save, aim * WorldMillis.PerHour, null,
             string.Create(CultureInfo.InvariantCulture, $"{request.Source}-{npc.Id.Value}-{world.Seed:x}-{now}"), numbered: false);
-        if (opened.Ok) Depart(place, npc, registry.Find(opened.Value!.Id)!, opened.Value.AtMs);
+        if (opened.Ok) known.Add(Leave(place, npc, registry.Find(opened.Value!.Id)!, opened.Value.AtMs, out _));
         else CrossingRoll.Fizzle(world, ctx, npc);
     }
 
