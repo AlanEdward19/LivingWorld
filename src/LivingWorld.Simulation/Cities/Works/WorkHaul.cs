@@ -125,6 +125,7 @@ internal static class WorkHaul
                         }
                     }
                     if (work.CutStock < trip.Units && (working || work.CutStock <= 0)) continue;
+                    if (LivingWorld.Simulation.Invention.Hands.Busy(world, npc)) { work.Hauls.RemoveAt(i); continue; } // a pilha fica na mata para outro
                     trip.Units = Math.Min(trip.Units, work.CutStock);
                     work.CutStock -= trip.Units;
                 }
@@ -166,7 +167,8 @@ internal static class WorkHaul
         foreach (var list in (ReadOnlySpan<List<long>>)[work.Crew, work.Helpers])
         {
             foreach (long id in list)
-                if (!Hauling(work, id) && world.FindNpc(new NpcId(id)) is { IsAlive: true } npc && !LivingWorld.Simulation.Invention.Hands.Busy(world, npc) && npc.City.Value == work.City)
+                if (!Hauling(work, id) && world.FindNpc(new NpcId(id)) is { IsAlive: true } npc && !LivingWorld.Simulation.Invention.Hands.Busy(world, npc) && npc.City.Value == work.City
+                    && LivingWorld.Simulation.Economy.Supply.Freight.OrderOf(world, id) is null) // #179: quem já vai buscar um frete não tem mãos para isto
                 { who = npc; break; }
             if (who is not null) break;
         }
@@ -268,6 +270,7 @@ internal static class WorkHaul
     /// <summary>Pega a carga na fonte: tira da despensa, compra da banca (paga quem encomenda) ou corta na mata; devolve o que pegou.</summary>
     private static long Take(WorldState world, TickContext ctx, LivingWorld.Domain.Cities.City city, BuildWork work, HaulTrip trip, Npc npc, ResourceType resource)
     {
+        if (LivingWorld.Simulation.Invention.Hands.Busy(world, npc)) return 0; // antes de pagar: de mãos cheias não leva, e a compra sumiria
         long units = Math.Min(trip.Units, CapacityUnits(world, npc, resource, new CellCoord(work.X, work.Y)));
         switch (trip.Source)
         {

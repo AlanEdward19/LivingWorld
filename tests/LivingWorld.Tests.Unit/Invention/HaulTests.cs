@@ -23,7 +23,7 @@ namespace LivingWorld.Tests.Unit.Invention;
 
 /// <summary>#179: levar carga como trabalho de verdade: o meio (costas, animal, carroça), o piso, a lama, o vau, a escolha pelo tempo total, o
 /// rebanho, o frete entre oficinas e o desgaste pelo uso.</summary>
-public class HaulTests
+public partial class HaulTests
 {
     private sealed class Sink : IWorldEventSink
     {
@@ -272,11 +272,13 @@ public class HaulTests
         PersonalCarry.Unpack(world, npc, home);
         world.FindNpc(home.Head)!.CreditWallet(new Money(1_000_000));
         world.Invention.Learn(new KnownDesign(home.Head.Value, design.Id, 1000, DesignOrigin.Taught, 1));
+        foreach (var material in On.Materials.Where(m => !m.CoatingOnly)) world.Invention.Store(home.Id.Value, material.Id, 1_000_000); // madeira guardada
+        long Stored() => world.Invention.StoredGrams(home.Id.Value, design.Parts[1].Material);
+        long wood = Stored();
         VehicleRepair.Month(world);
-        if (!RawMaterials.On(world)) Assert.Equal(before, Expires(used));
-        else Assert.True(world.InventionTally.VehicleRepairs <= 1); // sem material junto, o conserto espera
-        long repaired = Expires(used);
-        Assert.True(repaired <= before, "o conserto nunca passa da vida que o tempo deixa");
+        Assert.Equal(1, world.InventionTally.VehicleRepairs);
+        Assert.Equal(before, Expires(used)); // volta a vida que o uso levou, e nada além da que o tempo deixa
+        Assert.True(Stored() < wood, "a roda nova gasta material");
     }
 
     // ---- rebanho
@@ -513,6 +515,8 @@ public class HaulTests
     [Theory]
     [InlineData("DirtRollPm", 0)]
     [InlineData("WearTonKm", 0)]
+    [InlineData("FitPm", 1001)]
+    [InlineData("ThinDeathTimes", 0)]
     [InlineData("NoSuchField", 1)]
     public void Scenario_block_with_a_bad_field_is_refused_naming_the_field(string field, int value)
     {

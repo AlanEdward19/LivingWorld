@@ -15,20 +15,14 @@ namespace LivingWorld.Simulation.Invention;
 /// quem mora junto; o que sobra numa casa é vendido a outra que precisa. Todo sorteio vem do mundo.</summary>
 internal static class DraftHerd
 {
-    /// <summary>A partir de quanto obedece (‰) serve ao trabalho, e com que corpo (‰).</summary>
-    private const int ObeysPm = 500, FitPm = 300, FertilePm = 600;
-
-    /// <summary>O que sabe de lidar com o animal quem já começa o mundo com um.</summary>
-    private const int FirstOwnerSkillPm = 600;
-
     private static long Hours(WorldState world, long days) => days * world.Calendar.HoursPerDay;
 
     internal static bool Adult(WorldState world, in DraftAnimal a, DraftSpecies s) => world.CurrentDate.TotalHours - a.BornTick >= Hours(world, s.AdultDays);
 
     /// <summary>Puxa ou carrega agora: adulto, domado e com corpo; a fêmea no fim da prenhez descansa.</summary>
     internal static bool Works(WorldState world, in DraftAnimal a) =>
-        world.InventionRules!.Haul!.SpeciesOf(a.Species) is { } s && a.TrainedPm >= ObeysPm && a.ConditionPm >= FitPm && Adult(world, a, s)
-        && (a.DueTick == 0 || a.DueTick - world.CurrentDate.TotalHours > Hours(world, s.GestationDays) / 6);
+        world.InventionRules!.Haul is { } haul && haul.SpeciesOf(a.Species) is { } s && a.TrainedPm >= haul.ObeysPm && a.ConditionPm >= haul.FitPm && Adult(world, a, s)
+        && (a.DueTick == 0 || a.DueTick - world.CurrentDate.TotalHours > Hours(world, s.GestationDays) * haul.RestBeforeBirthPm / 1000);
 
     internal static void Month(WorldState world, TickContext ctx)
     {
@@ -62,7 +56,7 @@ internal static class DraftHerd
                     long age = Hours(world, species.AdultDays + (long)(rng.NextDouble() * (species.LifeDays - species.AdultDays) / 2));
                     ledger.Herd.Add(new DraftAnimal(++ledger.LastAnimalId, species.Id, home.Id.Value, home.City, now - age, rng.NextDouble() < 0.5, 1000, 1000));
                 }
-                if (count > 0) ledger.PutDrover(home.Head.Value, FirstOwnerSkillPm);
+                if (count > 0) ledger.PutDrover(home.Head.Value, world.InventionRules.Haul.FirstOwnerSkillPm);
             }
         ledger.TouchHerd();
     }
@@ -90,7 +84,7 @@ internal static class DraftHerd
     /// <summary>A casa se desfez: os animais dela vão com quem fica com as peças (<paramref name="keeper"/>); sem ele, o mês acha outro dono.</summary>
     internal static void HouseEnded(WorldState world, long householdId, long keeper)
     {
-        if (world.Invention!.Herd is not { Count: > 0 } herd || keeper == 0) return;
+        if (world.Invention!.Herd is not { Count: > 0 } herd || keeper < 0) return;
         for (int i = 0; i < herd.Count; i++) if (herd[i].HouseholdId == householdId) herd[i] = herd[i] with { HouseholdId = keeper };
         world.Invention.TouchHerd();
     }
@@ -111,7 +105,7 @@ internal static class DraftHerd
             long kg = p < 0 ? full : pastures[p].Kg;
             bool grows = world.FindCity(city) is not { } c || WeatherNow.RowAt(world, c.Location) is not { } row
                 || WeatherNow.Ground(world.ClimateRules.Weather!, row) is not (GroundWeather.Snow or GroundWeather.Frozen);
-            if (grows && full > 0) kg = Math.Min(full, kg + Math.Max(full / 100, haul.GrassGrowthPm * kg / 1000 * (full - kg) / full));
+            if (grows && full > 0) kg = Math.Min(full, kg + Math.Max(full * haul.BareGrassPm / 1000, haul.GrassGrowthPm * kg / 1000 * (full - kg) / full));
             long need = 0;
             foreach (var a in herd) if (a.City == city) need += NeedKg(world, a);
             long eaten = Math.Min(kg, need);
@@ -121,31 +115,33 @@ internal static class DraftHerd
             {
                 var a = herd[i];
                 if (a.City != city || haul.SpeciesOf(a.Species) is not { } species) continue;
-                int condition = (int)Math.Clamp(a.ConditionPm + (fedPm - 700) * 4 / 10, 0, 1000);
+                int condition = (int)Math.Clamp(a.ConditionPm + (fedPm - haul.UpkeepFeedPm) * haul.ConditionStepPm / 1000, 0, 1000);
                 herd[i] = a with { ConditionPm = (short)condition };
                 long age = ctx.CurrentTick - a.BornTick;
-                int risk = age > Hours(world, species.LifeDays) ? 150 : species.DeathPm * (condition < FitPm ? 10 : 1);
+                bool old = age > Hours(world, species.LifeDays);
+                int risk = old ? haul.OldDeathPm : species.DeathPm * (condition < haul.FitPm ? haul.ThinDeathTimes : 1);
                 if (condition == 0) Die(world, ctx, i, "fome");
-                else if (ctx.OneShot($"herd-death-{a.Id}-{ctx.CurrentTick}").NextDouble() * 1000 < risk) Die(world, ctx, i, risk == 150 ? "velhice" : "doenca");
+                else if (ctx.OneShot($"herd-death-{a.Id}-{ctx.CurrentTick}").NextDouble() * 1000 < risk) Die(world, ctx, i, old ? "velhice" : "doenca");
             }
         }
         pastures.Sort((a, b) => a.City.Value.CompareTo(b.City.Value));
     }
 
-    /// <summary>Quilos de matéria seca do mês; o que ainda cresce come a metade.</summary>
-    private static long NeedKg(WorldState world, in DraftAnimal a) => world.InventionRules!.Haul!.SpeciesOf(a.Species) is not { } s ? 0
-        : (long)s.MassKg * s.FeedPm * world.Calendar.DaysPerMonth / 1000 / (Adult(world, a, s) ? 1 : 2);
+    /// <summary>Quilos de matéria seca do mês; o que ainda cresce come menos.</summary>
+    private static long NeedKg(WorldState world, in DraftAnimal a) => world.InventionRules!.Haul is not { } haul || haul.SpeciesOf(a.Species) is not { } s ? 0
+        : (long)s.MassKg * s.FeedPm * world.Calendar.DaysPerMonth / 1000 * (Adult(world, a, s) ? 1000 : haul.YoungFeedPm) / 1000;
 
     private static void Breed(WorldState world, TickContext ctx)
     {
         var ledger = world.Invention!;
         var herd = ledger.Herd!;
+        var haul = world.InventionRules!.Haul!;
         long now = ctx.CurrentTick;
         int count = herd.Count; // o que nasce agora só conta no mês que vem
         for (int i = 0; i < count; i++)
         {
             var a = herd[i];
-            if (!a.Female || world.InventionRules!.Haul!.SpeciesOf(a.Species) is not { } species) continue;
+            if (!a.Female || haul.SpeciesOf(a.Species) is not { } species) continue;
             if (a.DueTick > 0)
             {
                 if (now < a.DueTick) continue;
@@ -156,9 +152,9 @@ internal static class DraftHerd
                 ctx.LogEvent(WorldEventKind.DraftAnimalBorn, $"{ledger.LastAnimalId}|{a.Species}|{a.HouseholdId}|{a.City.Value}", InventionSystem.SystemName);
                 continue;
             }
-            if (a.ConditionPm < FertilePm || !Adult(world, a, species) || now - a.BornTick > Hours(world, species.LifeDays) * 4 / 5) continue;
+            if (a.ConditionPm < haul.FertilePm || !Adult(world, a, species) || now - a.BornTick > Hours(world, species.LifeDays) * haul.BreedUntilPm / 1000) continue;
             bool male = false;
-            foreach (var m in herd) male |= !m.Female && m.Species == a.Species && m.City == a.City && m.ConditionPm >= FertilePm && Adult(world, m, species);
+            foreach (var m in herd) male |= !m.Female && m.Species == a.Species && m.City == a.City && m.ConditionPm >= haul.FertilePm && Adult(world, m, species);
             if (male && ctx.OneShot($"herd-breed-{a.Id}-{now}").NextDouble() * 1000 < species.BirthPm)
                 herd[i] = a with { DueTick = now + Hours(world, species.GestationDays) };
         }
@@ -169,6 +165,7 @@ internal static class DraftHerd
     {
         var ledger = world.Invention!;
         var rules = world.InventionRules!;
+        var haul = rules.Haul!;
         var herd = ledger.Herd!;
         ledger.Drovers?.RemoveAll(d => world.FindNpc(new NpcId(d.NpcId)) is not { IsAlive: true });
         foreach (long house in herd.Select(a => a.HouseholdId).Distinct().Order().ToList())
@@ -180,19 +177,19 @@ internal static class DraftHerd
                 if (world.FindNpc(id) is { IsAlive: true } n && n.AgeYears(world.CurrentDate) >= rules.MinInventorAgeYears && ledger.DroverSkill(id.Value) > skill)
                     (best, skill) = (n, ledger.DroverSkill(id.Value));
             if (best is null) continue;
-            long handling = (300 + 700L * skill / 1000) * InventionSystem.FreeHours(best, rules) / Math.Max(1, rules.FreeHoursIdle);
+            long handling = (haul.NoviceHandlingPm + (1000L - haul.NoviceHandlingPm) * skill / 1000) * InventionSystem.FreeHours(best, rules) / Math.Max(1, rules.FreeHoursIdle);
             for (int i = 0; i < herd.Count; i++)
             {
                 var a = herd[i];
-                if (a.HouseholdId != house || a.TrainedPm >= 1000 || rules.Haul!.SpeciesOf(a.Species) is not { } species) continue;
-                if (world.CurrentDate.TotalHours - a.BornTick < Hours(world, species.AdultDays) * 2 / 3) continue;
+                if (a.HouseholdId != house || a.TrainedPm >= 1000 || haul.SpeciesOf(a.Species) is not { } species) continue;
+                if (world.CurrentDate.TotalHours - a.BornTick < Hours(world, species.AdultDays) * haul.TrainFromPm / 1000) continue;
                 herd[i] = a with { TrainedPm = (short)Math.Min(1000, a.TrainedPm + Math.Max(1, handling / species.TrainMonths)) };
             }
-            ledger.PutDrover(best.Id.Value, skill + Math.Max(1, 30 * (1000 - skill) / 1000));
+            ledger.PutDrover(best.Id.Value, skill + Math.Max(1, haul.PracticePm * (1000 - skill) / 1000));
             foreach (var id in home.Members)
-                if (id != best.Id && world.FindNpc(id) is { IsAlive: true } learner && learner.AgeYears(world.CurrentDate) >= rules.MinInventorAgeYears / 2
-                    && ledger.DroverSkill(id.Value) is var known && known < skill * 7 / 10)
-                    ledger.PutDrover(id.Value, Math.Min(skill * 7 / 10, known + 40));
+                if (id != best.Id && world.FindNpc(id) is { IsAlive: true } learner && learner.AgeYears(world.CurrentDate) >= haul.LearnerMinAgeYears
+                    && ledger.DroverSkill(id.Value) is var known && known < skill * haul.TaughtUpToPm / 1000)
+                    ledger.PutDrover(id.Value, Math.Min(skill * haul.TaughtUpToPm / 1000, known + haul.TeachStepPm));
         }
     }
 
@@ -208,7 +205,7 @@ internal static class DraftHerd
         {
             var sold = group.OrderBy(a => a.TrainedPm).ThenBy(a => a.Id).First();
             if (world.FindHousehold(new HouseholdId(sold.HouseholdId)) is not { } seller || world.FindNpc(seller.Head) is not { IsAlive: true } owner) continue;
-            long price = Math.Max(1, haul.SpeciesOf(sold.Species)!.PriceDays * PavingDecision.DayWage(world) * (500 + sold.TrainedPm / 2) / 1000);
+            long price = Math.Max(1, haul.SpeciesOf(sold.Species)!.PriceDays * PavingDecision.DayWage(world) * (haul.UntrainedPricePm + (1000 - haul.UntrainedPricePm) * sold.TrainedPm / 1000) / 1000);
             var buyer = world.Households.Where(h => !h.IsEmpty && !h.IsHomeless && h.City == sold.City && ledger.HerdOf(h.Id.Value) is null
                     && world.FindNpc(h.Head) is { IsAlive: true } head && head.Wallet.Amount >= price + h.Members.Count * InventionMarket.FoodReserveDays)
                 .OrderByDescending(h => h.Members.Any(m => ledger.CarryMindIndex(m.Value) >= 0)).ThenBy(h => h.Id.Value).FirstOrDefault();
@@ -237,9 +234,6 @@ internal static class DraftHerd
 /// troca a peça que toca o chão e devolve a vida que o uso tirou; a que o tempo tirou não volta.</summary>
 internal static class VehicleRepair
 {
-    /// <summary>Só vale a pena abrir o conserto depois de perder esta parte (‰) da vida.</summary>
-    private const int WorthPm = 200;
-
     internal static void Month(WorldState world)
     {
         if (!Transport.On(world)) return;
@@ -251,7 +245,7 @@ internal static class VehicleRepair
             if (item.ForSale || ledger.FunctionOf(item.DesignId) != 2 || ledger.OutOfHouse(item.Id) || ledger.FindDesign(item.DesignId) is not { } design) continue;
             long life = InventionSystem.FullLifeTicks(world, design) * item.QualityPm / 1000;
             long worn = item.BuiltTick + life - item.ExpiresTick;
-            if (worn * 1000 < life * WorthPm || item.BuiltTick + life <= now) continue;
+            if (worn * 1000 < life * rules.Haul!.RepairFromPm || item.BuiltTick + life <= now) continue;
             if (world.FindHousehold(new HouseholdId(item.HouseholdId)) is not { IsEmpty: false } home || world.FindNpc(home.Head) is not { IsAlive: true } head) continue;
             var maker = MakerFor(world, home, design.Id);
             if (maker is null) continue;

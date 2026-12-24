@@ -80,7 +80,7 @@ internal static class Freight
         return true;
     }
 
-    /// <summary>O empregado que pode ir: em pé, de mãos livres, sem outra encomenda; antes quem tem veículo ou animal em casa.</summary>
+    /// <summary>O empregado que pode ir: em pé, de mãos livres, sem outra encomenda nem viagem de obra; antes quem tem veículo ou animal em casa.</summary>
     private static Npc? CarrierOf(WorldState world, Workplace? shop)
     {
         if (shop is null) return null;
@@ -96,7 +96,7 @@ internal static class Freight
     }
 
     private static bool CanCarry(WorldState world, Npc npc) => npc is { IsAlive: true, ControllerId: null } && !Health.SickBehavior.IsBedridden(world, npc.Id)
-        && !Hands.Busy(world, npc) && OrderOf(world, npc.Id.Value) is null;
+        && !Hands.Busy(world, npc) && OrderOf(world, npc.Id.Value) is null && !Cities.Streets.SiteWork.Hauls(world, npc);
 
     /// <summary>O morador que a cidade chama quando a banca não tem empregado: adulto, antes quem não tem emprego, depois o de menor id. Sem ele a
     /// serraria sem gente nunca vendia, e sem vender nunca chamava gente.</summary>

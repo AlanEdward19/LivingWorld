@@ -96,7 +96,7 @@ internal static class Gear
         var last = world.FindNpc(household.Head);
         var heir = last is null ? null : Population.Lifecycle.EstateSystem.HeirsOf(world, last).Find(n => n.Household is { } h && h != household.Id)?.Household;
         long keeper = last is { IsAlive: true, Household: { } now } && now != household.Id ? now.Value
-            : heir is { } kin && world.FindHousehold(kin) is not null ? kin.Value : 0;
+            : heir is { } kin && world.FindHousehold(kin) is not null ? kin.Value : -1; // a casa 0 existe
         if (herd) DraftHerd.HouseEnded(world, household.Id.Value, keeper); // #179
         if (stored) world.InventionTally.MaterialGramsLost += ledger.MoveStored(household.Id.Value, keeper);
         if (items is null) return;

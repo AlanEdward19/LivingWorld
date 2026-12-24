@@ -106,7 +106,8 @@ public static class ScenarioLoaderV2
             writtenWeather?["Planet"]?["Atmosphere"] as System.Text.Json.Nodes.JsonObject);
         if (!litClimate.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(litClimate.Error!);
         var climateRules = stopAfterWorkplaces ? litClimate.Value
-            : LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather);
+            : LivingWorld.Simulation.Climate.WorldPlace.Settled(LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather),
+                cosmos.Value is not null, definition.Map.Seed);
         if (!stopAfterWorkplaces) LivingWorld.Simulation.Climate.ScenarioPlanet.Release();
         var world = new WorldState(
             calendar, definition.Map.Seed, definition.Map,
@@ -141,7 +142,8 @@ public static class ScenarioLoaderV2
                 ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
         world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
         if (names is not null) world.DeclareNames(names(PeriodCatalog.From(definition)));
-        var invention = InventionScenarioReader.Read(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"]); // AD-141, #176, #179, #178
+        var invention = InventionScenarioReader.Read(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"],
+            definition.Disease ?? LivingWorld.Domain.Health.DiseaseRules.Disabled); // AD-141, #176, #177, #178, #179
         if (!invention.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(invention.Error!);
         world.UseInvention(invention.Value);
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga

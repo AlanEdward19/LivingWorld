@@ -2,7 +2,7 @@ namespace LivingWorld.Domain.Invention;
 
 /// <summary>Por que um design não cumpre a sonda: inválido (a natureza não dá a peça), afunda, vira, quebra ou não anda (travessia);
 /// pesado demais para levar ou oco pequeno demais para guardar uma unidade de nada (conter e carregar, AD-147).</summary>
-public enum FailureMode : byte { None = 0, Invalid = 1, Sinks = 2, Capsizes = 3, Breaks = 4, TooSlow = 5, TooHeavy = 6, TooSmall = 7 }
+public enum FailureMode : byte { None = 0, Invalid = 1, Sinks = 2, Capsizes = 3, Breaks = 4, TooSlow = 5, TooHeavy = 6, TooSmall = 7, NoEffect = 8, Poisons = 9 }
 
 /// <summary>O que o avaliador mediu de um design com uma pessoa a bordo (volátil: recomputável do design).</summary>
 public readonly record struct Performance(

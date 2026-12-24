@@ -54,6 +54,14 @@ public static class ProvisionSwitch
             };
             changed = true;
         }
+        // #177: LW_CHEMISTRY=on liga a química (remédio e contraceptivo); um número é a aceitação (‰) de não querer filhos
+        if (Environment.GetEnvironmentVariable("LW_CHEMISTRY") is { Length: > 0 } chemistry && chemistry != "off")
+        {
+            var c = new LivingWorld.Domain.Invention.ChemistryRules();
+            if (int.TryParse(chemistry, System.Globalization.CultureInfo.InvariantCulture, out int acceptance)) c = c with { AcceptancePm = acceptance };
+            rules = rules with { Chemistry = c };
+            changed = true;
+        }
         return changed ? rules : null;
     }
 

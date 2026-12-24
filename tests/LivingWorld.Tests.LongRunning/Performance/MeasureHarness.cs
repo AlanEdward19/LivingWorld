@@ -53,8 +53,11 @@ public class MeasureHarness
         if (Brain is { } brain) world.UseBrain(brain);
         // LW_MEASURE_NO_INVENTION=1 desliga a invenção (AD-143): mede o custo dela na mesma árvore, com o mesmo código
         if (Environment.GetEnvironmentVariable("LW_MEASURE_NO_INVENTION") == "1") world.UseInvention(null);
+        // LW_MEASURE_CHEMISTRY=1 liga o bloco opcional Invention.Chemistry (#177): mede o custo dele ligado
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_CHEMISTRY") == "1")
+            world.UseInvention((world.InventionRules ?? LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultInventionRules) with { Chemistry = new LivingWorld.Domain.Invention.ChemistryRules() });
         // LW_MEASURE_CARGO=1 liga a carga como coisa física (#176): peça num lugar só, tampa, material, peixe e vista
-        else if (Environment.GetEnvironmentVariable("LW_MEASURE_CARGO") == "1" && world.InventionRules is { } invention)
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_CARGO") == "1" && world.InventionRules is { } invention)
             world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(invention));
         // LW_MEASURE_AIR=1 liga ir pelo ar (#178) sobre a carga puxada: compare com LW_MEASURE_HAUL=1
         else if (Environment.GetEnvironmentVariable("LW_MEASURE_AIR") == "1" && world.InventionRules is { } flown)
