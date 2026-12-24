@@ -22,6 +22,8 @@ public static class ProvisionSwitch
         if (raw.Contains("-haul", StringComparison.Ordinal)) { rules = rules with { LandVehicles = false }; changed = true; }
         // #176: +cargo liga a carga como coisa física (peça num lugar só, tampa, material, peixe)
         if (raw.Contains("+cargo", StringComparison.Ordinal)) { rules = new LivingWorld.Domain.Invention.CargoRules().ApplyTo(rules); changed = true; }
+        // #179: +haul liga a carga puxada (piso, tração animal, frete e desgaste); pede +cargo
+        if (raw.Contains("+haul", StringComparison.Ordinal) && rules.Cargo is not null) { rules = rules with { Haul = new LivingWorld.Domain.Invention.HaulRules() }; changed = true; }
         // AD-165 (correções #13): LW_PULL=N troca a força humana sustentada puxando
         if (int.TryParse(Environment.GetEnvironmentVariable("LW_PULL"), System.Globalization.CultureInfo.InvariantCulture, out int pull))
         { rules = rules with { HumanPullN = pull }; changed = true; }
