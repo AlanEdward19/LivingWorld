@@ -149,7 +149,7 @@ public static class Wardrobe
     private static double? Felt(WorldState world, Npc npc, ClothesRules rules)
     {
         if (world.Weather is null) return null;
-        if (Players.PlayerGround.InsideBuilding(world, npc) is not { } id) return Apparent(world, npc.CurrentLocation);
+        if (Players.PlayerGround.InsideBuilding(world, npc) is not { } id) return Apparent(world, npc.CurrentLocation) + (npc.BodyTask is { } task && HomeHaulTrip.InCar(task) ? rules.Moments.IndoorC : 0); // #296: a cabine do carro também abriga
         return Apparent(world, WeatherNow.DoorstepOf(world, id) ?? npc.CurrentLocation) + rules.Moments.IndoorC;
     }
 
@@ -564,7 +564,7 @@ public static class Wardrobe
     {
         if (Rules(world) is not { } rules || npc.Wardrobe is not { } state) return;
         long nowMs = world.CurrentDate.TotalMilliseconds;
-        bool rain = WeatherNow.RowAt(world, npc.CurrentLocation) is { Kind: Precipitation.Rain };
+        bool rain = WeatherNow.RowAt(world, npc.CurrentLocation) is { Kind: Precipitation.Rain } && !DailyCar.Drives(world, npc); // #296: quem veio de carro chega seco
         if (state.Over is not null)
         {
             if (state.OverSinceMs < 0) state = state with { OverSinceMs = nowMs }; // o agasalho pendurado no trabalho volta ao corpo para o caminho
@@ -990,7 +990,7 @@ public static class Wardrobe
         npc.SetWardrobe(npc.Wardrobe! with { Trip = new ClothesTrip(store.Id.Value, plan.AtMs, plan.BackMs, false) });
         Outing(world, npc, nowMs, store.Location); // #388: o frio do lugar da loja também conta
         npc.SetWardrobe(npc.Wardrobe! with { Trip = new ClothesTrip(store.Id.Value, plan.AtMs, plan.BackMs, true) });
-        ShopTrip.Leave(world, ctx, npc, plan, "ca", "cb", nowMs, store.Location);
+        ShopTrip.Leave(world, ctx, npc, plan, "ca", "cb", nowMs, store.Location, store, ShopTrip.WalkMs(world, npc, store, rules.Shop?.Store?.WalkMin ?? 0));
         Say(world, npc, rules, nowMs, "goShop", npc.GivenName, null);
         return true;
     }
@@ -1088,7 +1088,7 @@ public static class Wardrobe
     public static double? Measure(WorldState world, Npc npc, string what, long nowMs)
     {
         if (Rules(world) is not { } rules || npc.Wardrobe is not { WornGarment: { } worn } state) return null;
-        if (what == "chill") // dormindo (a coberta) ou fora do mapa (o turno, a loja: lá dentro) não sente; dentro de casa a casa abriga indoorC graus
+        if (what == "chill") // dormindo (a coberta) ou fora do mapa (o turno, a loja: lá dentro) não sente; dentro de casa a casa abriga indoorC graus; #296: a cabine do carro também
             return npc.CurrentAction == ActionType.Sleep || CareerWork.IsAway(world, npc) ? 0
                 : Felt(world, npc, rules) is { } feel ? Math.Max(0, rules.Moments.ColdBelowC - feel - Warmth(rules, state, worn)) : null; // #341: o frio da casa, o mesmo em todo cômodo
         if (state.OverGarment is { } over) // #361: duas camadas: a mais suja e a mais surrada pesam

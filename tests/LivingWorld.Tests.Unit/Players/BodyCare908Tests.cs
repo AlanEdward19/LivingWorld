@@ -59,9 +59,10 @@ public class BodyCare908Tests(ITestOutputHelper output)
         return TakeOver(world, clock, Adult(world));
     }
 
-    private static Left Sandbox(ulong seed)
+    private static Left Sandbox(ulong seed, bool car = true)
     {
         var root = SandboxFixtures.Parse();
+        if (!car) SandboxFixtures.WithoutDailyCar(root);
         root["Seed"] = seed;
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);
@@ -189,7 +190,8 @@ public class BodyCare908Tests(ITestOutputHelper output)
 
     private static (Left Left, LivingWorld.Domain.Cities.City City) Newcomer(string scenario, ulong seed)
     {
-        var (world, clock, _, service) = Load(scenario, seed);
+        // #296: no sandbox, sem o carro: a semente 11 é das poucas em que a recém-chegada solta não adoece de sujeira, com ou sem ele (abaixo do piso em 19 de 24 sementes sem o carro e em 18 com ele: #1223)
+        var (world, clock, _, service) = scenario == "sandbox" ? Sandbox(seed, car: false) : Load(scenario, seed);
         Assert.True(service.Logout(world, "alan").IsSuccess);
         var city = world.Cities.OrderBy(c => c.FoundedAtTick).ThenBy(c => c.Id.Value).First();
         var made = service.Character(world, "bia", new CharacterSpec(city.Id.Value, Seed: 1));

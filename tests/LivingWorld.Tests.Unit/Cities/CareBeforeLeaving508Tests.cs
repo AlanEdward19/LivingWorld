@@ -103,6 +103,7 @@ public class CareBeforeLeaving508Tests
                 if (i % 2 != 0) WithoutWorth(r);
                 if (k >= n) SandboxFixtures.WithoutMaking304(SandboxFixtures.WithoutMealsOut349(r)); // #304: o mundo em que foi medido também não inventava
                 SandboxFixtures.WithoutFoodKinds505(r);
+                SandboxFixtures.WithoutDailyCar(r); // #296: as manhãs em que o vaivém foi medido; com o carro, em 24 sementes de 56 dias, 11 voltas contra 7 sem ele
             });
         });
         string table = $"com o dado {string.Join(" ", with)}; sem {string.Join(" ", without)}";

@@ -188,8 +188,9 @@ public class NightShiftSleep387Tests
     [Trait("Speed", "Slow")]
     public void Control_by_construction_without_the_data_who_goes_to_bed_due_a_shower_puts_the_pajama_on_twice()
     {
-        var now = DressesBeforeBed(_ => { });
-        var before = DressesBeforeBed(NoShowerFirst);
+        // #296: sem o carro no dia a dia, a noite em que o caso foi construído (com ele a chegada muda 10 min). A troca dobrada existe nos dois mundos: em 24 sementes, 4 com o carro e 2 sem
+        var now = DressesBeforeBed(r => SandboxFixtures.WithoutDailyCar(r));
+        var before = DressesBeforeBed(r => { SandboxFixtures.WithoutDailyCar(r); NoShowerFirst(r); });
         Assert.True(now.Showered && now.Dresses == 1, $"com o dado: banho {now.Showered}, trocas {now.Dresses}");
         Assert.True(before.Showered && before.Dresses >= 2, $"sem o dado: banho {before.Showered}, trocas {before.Dresses} (com o dado {now.Dresses})");
     }

@@ -25,6 +25,7 @@ const FrameCost := preload("res://Contract/frame_cost.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Works := preload("res://Store/work_book.gd")
 const FairStalls := preload("res://Scenes/render/fair_stalls.gd")
+const CarLayer := preload("res://Scenes/render/car_layer.gd")
 
 signal weather_changed(weather: Dictionary) ## tempo sob a câmera mudou (o app atualiza o sol e o indicador)
 
@@ -45,6 +46,7 @@ var mines ## MineRenderer (#308)
 var items: ItemRenderer
 var wells: WellRenderer ## poços e chafarizes (#194)
 var fairs: FairStalls ## #788
+var cars: CarLayer ## #296
 var ground: GroundRenderer ## ruas e lotes que o motor expõe (AD-177)
 var building_labels: BuildingLabels ## função/nome dos prédios, só de perto
 var route_line: RouteLine ## rota restante de quem está selecionado ou sendo seguido (AD-181)
@@ -152,6 +154,10 @@ func build_next() -> bool:
 			fairs.name = "FairStalls"
 			fairs.posts = buildings.posts
 			add_child(fairs)
+			cars = CarLayer.new() # #296
+			cars.name = "CarLayer"
+			cars.people = npcs.nodes
+			add_child(cars)
 			route_line = RouteLine.new()
 			route_line.name = "RouteLineRenderer"
 			add_child(route_line)
@@ -190,6 +196,7 @@ func bind(p_store, p_labels) -> void:
 	store.items_changed.connect(_rebuild_items)
 	store.wells_changed.connect(_refresh_wells)
 	store.fairs_changed.connect(_rebuild_fairs)
+	store.cars_changed.connect(_rebuild_cars)
 	store.climate_changed.connect(_apply_climate)
 	store.npc_changed.connect(npcs.on_changed)
 	store.npc_removed.connect(npcs.on_removed)
@@ -278,6 +285,8 @@ func _on_reloaded(kind: String) -> void:
 	_refresh_wells()
 	if _layer_changed("fairs", [scope_key, store.fairs], scope_changed):
 		_rebuild_fairs()
+	if _layer_changed("cars", [scope_key, store.cars], scope_changed):
+		_rebuild_cars()
 	FrameCost.add("reload.layers", started)
 	started = Time.get_ticks_usec()
 	_apply_climate()
@@ -307,6 +316,7 @@ func relief_changed() -> void:
 	_rebuild_fauna()
 	_rebuild_items()
 	_rebuild_fairs()
+	_rebuild_cars()
 	mines.redraw()
 	wells.rebuild() # #194: a assinatura do desenho não olha a altura
 	npcs.reseat()
@@ -408,6 +418,11 @@ func _refresh_wells() -> void:
 ## #788: as barracas da feira que abriu, fechou ou esgotou (só no escopo Cidade).
 func _rebuild_fairs() -> void:
 	fairs.rebuild(store.fairs if store.kind == "City" else {})
+
+
+## #296: um carro saiu, voltou ou entrou na cena (só no escopo Cidade).
+func _rebuild_cars() -> void:
+	cars.rebuild(store.cars if store.kind == "City" else {}, npcs.clock.tick)
 
 
 ## Estado novo de prédio: só redesenha os que mudaram de aparência (função, placa, fechado).
@@ -555,6 +570,8 @@ func set_lod(level: String) -> void:
 
 func _process(delta: float) -> void:
 	var started := Time.get_ticks_usec()
+	if store != null:
+		cars.step(store.cars, npcs.clock.tick, delta) # antes das pessoas: quem dirige já está no banco ao posar
 	npcs.advance(delta, view_center, view_radius, far_zoom, bubble_zoom)
 	FrameCost.add("npcs", started)
 	route_line.step(delta, [npcs.selected, followed_npc], npcs.nodes)

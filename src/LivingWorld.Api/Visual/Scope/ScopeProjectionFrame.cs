@@ -148,8 +148,8 @@ public sealed class ScopeProjectionFrame
         cell.X >= bounds.Origin.X - reach && cell.X < bounds.Origin.X + bounds.Width + reach
         && cell.Y >= bounds.Origin.Y - reach && cell.Y < bounds.Origin.Y + bounds.Height + reach;
 
-    /// <summary>#263: quem está no turno de trabalho (fora do mapa) não é desenhado; #788: na barraca da feira, sim.</summary>
-    private bool InSight(Npc npc) => npc.IsAlive && (World.Careers is null || !LivingWorld.Simulation.Objects.FairGround.OutOfSight(World, npc));
+    /// <summary>#263: quem está no turno de trabalho (fora do mapa) não é desenhado; #788: na barraca da feira, sim; #296: a pé até o carro ou ao volante na rota, também.</summary>
+    private bool InSight(Npc npc) => npc.IsAlive && (World.Careers is null || !LivingWorld.Simulation.Objects.FairGround.OutOfSight(World, npc) || LivingWorld.Simulation.Objects.DailyCar.OnRoad(World, npc));
 
     private ScopedNpc ScopedOf(Npc npc)
     {

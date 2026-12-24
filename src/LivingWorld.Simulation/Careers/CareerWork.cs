@@ -104,10 +104,10 @@ public static class CareerWork
     public static int LeaveHour(WorldState world, Npc npc, CareerDef def, CareerLevel level, long employerId) =>
         (int)Math.Max(0, Math.Floor(LeaveOffsetMs(world, npc, def, level, employerId) / (double)WorldMillis.PerHour));
 
-    /// <summary>#263: quanto depois da meia-noite a pessoa sai de casa para o turno: o começo menos a caminhada real (<see cref="CommuteMsOf"/>, a pé: ninguém tem carro) menos a folga do dado
+    /// <summary>#263: quanto depois da meia-noite a pessoa sai de casa para o turno: o começo menos a caminhada real (<see cref="CommuteMsOf"/>; #296: longe e com o carro da casa livre, a ida de carro) menos a folga do dado
     /// (<see cref="CareerRules.CommuteMarginMin"/>). No mundo de minuto a saída é neste minuto (evento agendado); no de hora em hora, na hora cheia de antes (como sempre foi).</summary>
     public static long LeaveOffsetMs(WorldState world, Npc npc, CareerDef def, CareerLevel level, long employerId) =>
-        Math.Max(0, level.StartHour * (long)WorldMillis.PerHour - CommuteMsOf(world, npc, def, employerId) - (CatalogOf(world)?.Rules.CommuteMarginMin ?? 0) * 60_000L);
+        Math.Max(0, level.StartHour * (long)WorldMillis.PerHour - DailyCar.CommuteMs(world, npc, CommuteMsOf(world, npc, def, employerId)) - (CatalogOf(world)?.Rules.CommuteMarginMin ?? 0) * 60_000L);
 
     /// <summary>#263: o instante de sair para o turno do dia <paramref name="day"/>: no minuto (<see cref="LeaveOffsetMs"/>) quando o mundo anda de minuto; senão na hora cheia da janela.</summary>
     public static long LeaveMs(WorldState world, Npc npc, CareerDef def, CareerLevel level, long employerId, long day) =>
@@ -316,7 +316,9 @@ public static class CareerWork
         if (def.OnSite) return GoOnSite(world, npc); // #285: o posto é no bairro: o corpo vai a pé, não some
         long day = DayOf(world, nowMs);
         var (start, end) = Shift(world, level, day);
-        long commute = LivingWorld.Simulation.Objects.Making.Commute(world, npc, CommuteMsOf(world, npc, def, job.Employer), end, nowMs); // #304: no veículo que a casa tem, ou a pé
+        long walk = CommuteMsOf(world, npc, def, job.Employer), commute = DailyCar.CommuteMs(world, npc, walk);
+        bool drives = commute < walk; // #296: longe, com o carro da casa
+        if (!drives) commute = LivingWorld.Simulation.Objects.Making.Commute(world, npc, walk, end, nowMs); // #304: sem o carro, no veículo que a casa tem, ou a pé
         long arrive = Math.Max(start, nowMs + commute);
         long late = arrive - start;
         double lateFraction = Math.Clamp(late / (double)(end - start), 0, 1);
@@ -347,6 +349,7 @@ public static class CareerWork
         if (npc.Household is { } hh && world.FindHousehold(hh)?.Dwelling is { } dw && world.FindBuilding(dw) is { } house) Noise.AtDoor(world, ctx, house, npc.Id.Value, Noise.EventDoor, nowMs); // #283: a porta da frente
         if (npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent == ActionType.Socialize) { npc.InvalidateIntent(); world.InventionTally.IntentsDropped++; } // #288 (P1-d da #279): quem sai para o turno largou a ida atrás de companhia (o turno não passa pela decisão que a larga)
         npc.SetCurrentActionAtMs(ActionType.Work, nowMs);
+        if (drives) DailyCar.Depart(world, ctx, npc, world.FindWorkplace(new WorkplaceId(job.Employer)), commute, job.ReturnMs, nowMs);
         ctx.ScheduleEventAtMs(job.ReturnMs, CareerSystem.SystemName, $"r|{npc.Id.Value}|{job.ReturnMs}");
         Notify(world, ledger, catalog, nowMs, npc, "departed", $"{npc.GivenName} saiu para o trabalho ({level.TitleFor(npc.Sex)}). Volta {Clock(world, job.ReturnMs)}.", 0, null);
         world.CareersChanged();
@@ -670,6 +673,7 @@ public static class CareerWork
         job.WorkEndMs = nowMs;
         job.ReturnMs = nowMs + Math.Max(60_000L, commute);
         ctx.ScheduleEventAtMs(job.ReturnMs, CareerSystem.SystemName, $"r|{npc.Id.Value}|{job.ReturnMs}"); // o evento da volta antiga não bate mais com o livro e sai sem efeito
+        DailyCar.Reschedule(world, ctx, npc, job.ReturnMs);
         world.CareersChanged();
         return true;
     }
@@ -710,7 +714,8 @@ public static class CareerWork
         npc.MoveTo(cell, ctx.CurrentTick); // também quem ninguém conduz: entrar no prédio sem sair da soleira do empregador deixava o corpo "em casa" na célula do emprego, e a próxima passada o punha na rua (playtest 14)
         if (npc.ControllerId is null) Cities.InteriorEntry.TryEnter(world, npc, home.Id, new FloorLevel(0), new CellCoord(cell.X - origin.X, cell.Y - origin.Y));
         Noise.AtDoor(world, ctx, home, npc.Id.Value, Noise.EventDoor, world.CurrentDate.TotalMilliseconds); // #283: quem chega do turno (o vigia às seis da manhã) abre a porta da casa onde alguém dorme
-        Wardrobe.CameHome(world, npc); // #316: chegou na chuva: a roupa molhada pede troca
+        Wardrobe.CameHome(world, npc); // #316: chegou na chuva: a roupa molhada pede troca (#296: de carro, não)
+        DailyCar.End(world, ctx, npc);
     }
 
     /// <summary>#267: quem assume o corpo depois da hora do aviso também o recebe: com a janela do turno aberta e sem o aviso desta janela no livro, avisa agora.</summary>

@@ -29,6 +29,13 @@ public static class HomeHaulTrip
     public const string EventKind = "pw";
 
     private const string Go = "go", Back = "back", DriveGo = "drive-go", DriveBack = "drive-back";
+    private const string Board = "board", Alight = "alight"; // #296: da porta ao carro na vaga e dele à porta, a pé, quem dirige e a carona
+
+    /// <summary>#296: o corpo está dentro do carro da busca (e não andando até ele ou dele até a porta).</summary>
+    internal static bool InCar(BodyTask task) => task.Action == HomeFreight.DriveAction || task.Action == RideAction && task.Use is not (Board or Alight);
+
+    /// <summary>#296: a ida é com o carro da casa, também enquanto a pessoa ainda anda até ele: ninguém mais o pega.</summary>
+    internal static bool UsesCar(BodyTask task) => task.Action is HomeFreight.DriveAction or RideAction || task is { Action: WalkAction, Use: Board or Alight };
     private const long MinuteMs = 60_000L;
 
     /// <summary>Como o pedido vem: a entrega, nas mãos, de carro ou com o morador que trabalha na loja (na volta do turno).</summary>
@@ -44,8 +51,8 @@ public static class HomeHaulTrip
         if (task is not ({ Action: WalkAction or RideAction } or { Action: HomeFreight.DriveAction, Use: DriveGo or DriveBack }) || world.FindBuilding(new BuildingId(task.Building)) is not { } home
             || HomeFreight.Find(home, (int)task.Units) is not { } parcel || world.ObjectCatalog is not { } catalog) return null;
         string name = HomeFreight.Name(catalog, parcel.Id);
-        if (task.Action == RideAction) return (task.Use is DriveGo ? $"Ajudar a buscar {name} na loja" : $"Ajudar a levar {name} para casa", task.CellX + 0.5, task.CellY + 0.5); // #503
-        return (task.Use is Go or DriveGo ? $"Buscar {name} na loja" : $"Levar {name} para casa", task.CellX + 0.5, task.CellY + 0.5);
+        if (task.Action == RideAction) return (task.Use is DriveGo or Board ? $"Ajudar a buscar {name} na loja" : $"Ajudar a levar {name} para casa", task.CellX + 0.5, task.CellY + 0.5); // #503
+        return (task.Use is Go or DriveGo or Board ? $"Buscar {name} na loja" : $"Levar {name} para casa", task.CellX + 0.5, task.CellY + 0.5);
     }
 
     /// <summary>A pessoa está buscando um móvel (a caminho da loja, nela, ou voltando com ele): fora de casa e fora da rotina, mas no mapa (o corpo anda e é visto, como na visita de vizinho). Lê só a tarefa do corpo.</summary>
@@ -55,7 +62,7 @@ public static class HomeHaulTrip
     public static bool Holds(WorldState world, Npc npc)
     {
         if (npc.BodyTask is { Action: RideAction } ride && (world.FindNpc(new NpcId(ride.Partner)) is not { IsAlive: true } driver
-            || driver.BodyTask is not { Action: HomeFreight.DriveAction } d || d.Partner != npc.Id.Value || d.Units != ride.Units))
+            || driver.BodyTask is not ({ Action: HomeFreight.DriveAction } or { Action: WalkAction, Use: Board or Alight }) || driver.BodyTask is not { } d || d.Partner != npc.Id.Value || d.Units != ride.Units))
         {
             npc.SetBodyTask(null);
             return false;
@@ -139,7 +146,9 @@ public static class HomeHaulTrip
         if (HomeFreight.FrontOf(world, home) is not { } front) return null;
         var park = HomeFreight.ShopFront(world, shop).Park;
         long cells = Math.Max(Math.Abs(front.Park.X - park.X), Math.Abs(front.Park.Y - park.Y));
-        return (long)(cells * 1.6 * world.Players.CellM / car.Mps * 1000) + 8000; // a mesma estimativa do "dirigir" do jogador
+        int foot = DailyCar.RulesOf(world) is null ? 0 : Math.Max(Math.Abs(front.Park.X - front.Front.X), Math.Abs(front.Park.Y - front.Front.Y)) + 1; // #296: da porta ao carro na vaga, a pé
+        return (long)(cells * 1.6 * world.Players.CellM / car.Mps * 1000) + 8000 // a mesma estimativa do "dirigir" do jogador
+            + (long)(foot * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps) * 1000);
     }
 
     /// <summary>Quem da casa de <paramref name="npc"/> trabalha no posto da loja (cargo no local, na equipe dela) e ninguém conduz: leva a peça pequena na volta do turno.</summary>
@@ -187,7 +196,7 @@ public static class HomeHaulTrip
         long goMs = way == Way.Car && car is not null ? DriveMs(world, home, shop, car) ?? 0 : ShopTrip.WalkMs(world, npc, shop, rule.WalkMaxMin);
         if (ShopTrip.Plan(world, npc, goMs, rule.StayMin * (way == Way.Car ? 2 : 1), rule.StayMin, nowMs, shop.LocationType.Id) is not { } plan) return false;
         if (HomePlan.MealAtHand(world, npc, plan.BackMs)) return false; // o móvel não é urgente: quem voltaria com a refeição da casa já na mesa vai depois dela
-        if (way == Way.Car && HomeFreight.CarCell(world, home) != front.Park) return false; // o carro não está em frente de casa
+        if (way == Way.Car && (DailyCar.Out(world, home) is not null || HomeFreight.CarCell(world, home) != front.Park)) return false; // o carro não está em frente de casa (#296: ou saiu com alguém)
         Npc? companion = null;
         if (helperId != 0) // #503: a peça pesada: quem ajuda a erguer precisa poder sair agora também; senão a ida espera
         {
@@ -198,11 +207,13 @@ public static class HomeHaulTrip
         HomeFreight.Update(world, home, parcel, parcel with { Fetcher = npc.Id.Value });
         Wardrobe.Outing(world, npc, nowMs, shopDoor.Doorstep); // a roupa de sair (no frio, o agasalho), como para o mercado
         CareerWork.LeaveHome(world, ctx, npc, nowMs); // sai pela porta: a soleira, o barulho da porta
-        var target = way == Way.Car ? HomeFreight.ShopFront(world, shop).Park : shopDoor.Doorstep;
-        if (way == Way.Car) npc.MoveTo(front.Park, ctx.CurrentTick); // entra no carro, em frente à porta
-        Hold(world, ctx, npc, new BodyTask(way == Way.Car ? HomeFreight.DriveAction : WalkAction, nowMs, nowMs + goMs + rule.StayMin * MinuteMs)
+        bool boards = way == Way.Car && DailyCar.RulesOf(world) is not null; // #296: de carro, primeiro a pé da porta até ele; sem o bloco, já dentro dele, como antes
+        var target = boards ? DailyCar.Beside(world, home, front) : way == Way.Car ? HomeFreight.ShopFront(world, shop).Park : shopDoor.Doorstep;
+        string phase = boards ? Board : way == Way.Car ? DriveGo : Go;
+        if (way == Way.Car) npc.MoveTo(boards && PlayerGround.DoorOf(home) is { } exit ? exit.Door : front.Park, ctx.CurrentTick);
+        Hold(world, ctx, npc, new BodyTask(way == Way.Car && !boards ? HomeFreight.DriveAction : WalkAction, nowMs, nowMs + goMs + rule.StayMin * MinuteMs)
         {
-            Use = way == Way.Car ? DriveGo : Go,
+            Use = phase,
             Building = home.Id.Value,
             Units = parcel.Seq,
             CellX = target.X,
@@ -214,11 +225,11 @@ public static class HomeHaulTrip
         {
             Wardrobe.Outing(world, companion, nowMs, shopDoor.Doorstep);
             CareerWork.LeaveHome(world, ctx, companion, nowMs);
-            companion.MoveTo(front.Park, ctx.CurrentTick);
-            companion.SetBodyTask(new BodyTask(RideAction, nowMs, npc.BodyTask!.UntilMs) { Use = DriveGo, Building = home.Id.Value, Units = parcel.Seq, CellX = target.X, CellY = target.Y, LastMs = nowMs, Partner = npc.Id.Value });
+            companion.MoveTo(npc.CurrentLocation, ctx.CurrentTick);
+            companion.SetBodyTask(new BodyTask(RideAction, nowMs, npc.BodyTask!.UntilMs) { Use = phase, Building = home.Id.Value, Units = parcel.Seq, CellX = target.X, CellY = target.Y, LastMs = nowMs, Partner = npc.Id.Value });
         }
 
-        if (way == Way.Car) Noise.Outside(world, ctx, home, front.Park, npc.Id.Value, Noise.EventCar, nowMs); // #283: o motor do carro na frente da casa
+        if (way == Way.Car && !boards) Noise.Outside(world, ctx, home, front.Park, npc.Id.Value, Noise.EventCar, nowMs); // #283: o motor do carro na frente da casa
         return true;
     }
 
@@ -273,7 +284,8 @@ public static class HomeHaulTrip
         long partner = task.Partner;
         if (npc.ControllerId is not null) { Release(world, ctx, npc, partner); Drop(world, npc, home, seq); return; } // o jogador assumiu o corpo: a carga fica com ele, o resto é dele
         var goal = new CellCoord(task.CellX, task.CellY);
-        bool arrived = Hop(world, ctx, npc, goal, task.LastMs, CellMs(world, npc, task));
+        bool there = task.Use != Board || npc.CurrentLocation == goal; // #296: quem chega ao lado do carro ainda é visto ali antes de entrar
+        bool arrived = Hop(world, ctx, npc, goal, task.LastMs, CellMs(world, npc, task)) && there;
         Ride(world, ctx, npc, partner, task, now);
         if (!arrived)
         {
@@ -291,6 +303,23 @@ public static class HomeHaulTrip
                 if (front is null) { Finish(world, ctx, npc, home, seq, partner); return; }
                 Hold(world, ctx, npc, task with { Use = Back, CellX = front.Value.Front.X, CellY = front.Value.Front.Y, LastMs = now, UntilMs = Math.Max(task.UntilMs, now + MinuteMs) });
                 return;
+            case Board: // #296: ao lado do carro: entra e sai da vaga; se alguém o levou enquanto ela andava, volta para dentro e o pedido espera
+                if (front is not { } park || world.ObjectCatalog?.Home is not { } goods || HomeCommands.Shop(world, goods) is not { } store || DailyCar.Out(world, home) is not null
+                    || HomeFreight.CarCell(world, home) != park.Park || HomeFreight.DriverOf(world, home) is not null)
+                {
+                    Finish(world, ctx, npc, home, seq, partner);
+                    return;
+                }
+
+                var bay = HomeFreight.ShopFront(world, store).Park;
+                npc.MoveTo(park.Park, ctx.CurrentTick);
+                Noise.Outside(world, ctx, home, park.Park, npc.Id.Value, Noise.EventCar, now); // #283: o motor do carro na frente da casa
+                Hold(world, ctx, npc, task with { Action = HomeFreight.DriveAction, Use = DriveGo, CellX = bay.X, CellY = bay.Y, LastMs = now, UntilMs = Math.Max(task.UntilMs, now + MinuteMs) });
+                Ride(world, ctx, npc, partner, npc.BodyTask!, now);
+                return;
+            case Alight: // #296: do carro à porta
+                Finish(world, ctx, npc, home, seq, partner);
+                return;
             case DriveGo:
                 if (home.Edit is { } edit) { edit.Car = new CarSpot(goal.X, goal.Y); edit.Touch(); world.TouchBuildings(); } // estaciona na vaga da loja
                 AtCounter(world, npc);
@@ -305,7 +334,9 @@ public static class HomeHaulTrip
                 Noise.Outside(world, ctx, home, goal, npc.Id.Value, Noise.EventCar, now);
                 npc.SetBodyTask(null); // o corpo desce do carro: descarregar pede o corpo livre
                 if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"unload:{seq}") is not { IsSuccess: true }) HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"unloadhelp:{seq}"); // #503: a dois
-                Finish(world, ctx, npc, home, seq, partner);
+                if (DailyCar.RulesOf(world) is null || PlayerGround.DoorOf(home) is not { } door || !npc.IsAlive) { Finish(world, ctx, npc, home, seq, partner); return; }
+                Hold(world, ctx, npc, task with { Action = WalkAction, Use = Alight, CellX = door.Door.X, CellY = door.Door.Y, LastMs = now, UntilMs = Math.Max(task.UntilMs, now + MinuteMs) }); // #296: a pé até a porta
+                Ride(world, ctx, npc, partner, npc.BodyTask!, now);
                 return;
             default: // Back: a soleira de casa
                 HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"drop:{seq}");
@@ -353,7 +384,7 @@ public static class HomeHaulTrip
     internal static bool UnloadAtHome(WorldState world, TickContext ctx, Npc npc, Building home, int seq)
     {
         if (npc.ControllerId is not null || npc.BodyTask is { Auto: false } || !CriticalNeeds.AtHomeNow(world, npc) || HomeFreight.HaulOf(world) is not { } haul || HomeFreight.Find(home, seq) is not { Where: "car" } parcel
-            || HomeFreight.FrontOf(world, home) is not { } front || HomeFreight.CarCell(world, home) != front.Park || HomeFreight.DriverOf(world, home) is not null) return false;
+            || HomeFreight.FrontOf(world, home) is not { } front || DailyCar.Out(world, home) is not null || HomeFreight.CarCell(world, home) != front.Park || HomeFreight.DriverOf(world, home) is not null) return false;
         long nowMs = world.CurrentDate.TotalMilliseconds;
         bool alone = haul.Hands.LiftKg <= 0 || (haul.HeftOf(parcel.Id)?.Kg ?? 0) <= haul.Hands.LiftKg;
         if (!alone && (world.FindHousehold(npc.Household!.Value) is not { } household

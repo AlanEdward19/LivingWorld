@@ -249,7 +249,7 @@ public static class HomeRepair
         world.FoodLedger().PartsOut++;
         world.FoodChanged();
         Wardrobe.Outing(world, npc, nowMs, store.Location); // a roupa de sair (no frio, o agasalho), como para o mercado
-        ShopTrip.Leave(world, ctx, npc, plan, "ra", "rb", nowMs, store.Location);
+        ShopTrip.Leave(world, ctx, npc, plan, "ra", "rb", nowMs, store.Location, store, ShopTrip.WalkMs(world, npc, store, shop.WalkMin));
         return null;
     }
 

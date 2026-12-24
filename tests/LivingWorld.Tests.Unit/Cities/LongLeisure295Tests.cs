@@ -64,8 +64,9 @@ public class LongLeisure295Tests
     [Fact]
     public void Control_without_session_in_the_plan_the_same_days_are_zapped_in_short_pieces()
     {
-        var (median, zaps, _) = Measure(275, 7, root => { SandboxFixtures.WithoutTradesman(root); SandboxFixtures.WithoutPastimeSessions(root); SandboxFixtures.RegionalWeather(root); }); // #341: o tempo das regiões de 7,5 m, a semana em que o zapear foi medido; #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
+        var (median, zaps, _) = Measure(275, 7, root => { SandboxFixtures.WithoutDailyCar(root); SandboxFixtures.WithoutTradesman(root); SandboxFixtures.WithoutPastimeSessions(root); SandboxFixtures.RegionalWeather(root); }); // #341: o tempo das regiões de 7,5 m, a semana em que o zapear foi medido; #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
 
+        // #296: sem o carro, como no mundo medido: o passeio ocupa parte do que era zapear (em 96 sementes, 4,04 trocas por pessoa e dia sem ele e 3,63 com ele)
         Assert.True(median < 25, $"sem sessão a mediana foi {median:F0} min"); // é o sessionMin do dado que segura a pessoa no programa
         Assert.True(zaps > 4, $"sem sessão, {zaps:F1} trocas por pessoa e dia");
     }
@@ -133,7 +134,7 @@ public class LongLeisure295Tests
         Assert.True(days.Average() <= 4, $"{days.Average():F2} sentadas de lazer por pessoa em dia de trabalho [{string.Join(",", days)}]");
     }
 
-    /// <summary>#349: a mesma régua no sandbox entregue, sem tirar nada dele, em 24 sementes: a comida de fora (a marmita, o café na rua, a feira) não corta o lazer. Um dia isolado passa de 7 com ou sem ela (2 dias em
+    /// <summary>#349: a mesma régua no sandbox entregue, menos o carro da #296, em 24 sementes: a comida de fora (a marmita, o café na rua, a feira) não corta o lazer. Um dia isolado passa de 7 com ou sem ela (2 dias em
     /// 430 nos dois braços; o que corta também é igual: o banheiro, a refeição, a conversa), por isso a conta é da soma, contra o controle sem a #349, e a média tem o limite de sempre.
     /// #1027: às 24 sementes somam-se as 101 a 148, com os mesmos limites. A diferença de uma semente varia 0,41, e em 24 o limite de 0,15 fica a menos de dois erros padrão: elas deram +0,20 ± 0,06, e em 96 sementes
     /// declaradas antes de rodar (101 a 196) deram −0,03 ± 0,04 (3,48 sem a comida de fora, 3,45 com ela). Em 72 o limite fica a três erros padrão.</summary>
@@ -144,7 +145,11 @@ public class LongLeisure295Tests
         ulong[] seeds = [275, 11, 280, .. Enumerable.Range(1, 21).Select(i => (ulong)i), .. Enumerable.Range(101, 48).Select(i => (ulong)i)];
         var shipped = new (double MedianMin, List<int> PerWorkday, double Hours)[seeds.Length];
         var control = new (double MedianMin, List<int> PerWorkday, double Hours)[seeds.Length];
-        Parallel.For(0, seeds.Length * 2, i => (i % 2 == 0 ? shipped : control)[i / 2] = Sittings(seeds[i / 2], i % 2 == 0 ? null : root => SandboxFixtures.WithoutMealsOut349(root)));
+        Parallel.For(0, seeds.Length * 2, i => (i % 2 == 0 ? shipped : control)[i / 2] = Sittings(seeds[i / 2], root =>
+        {
+            SandboxFixtures.WithoutDailyCar(root); // #296: os dois braços sem o carro (a régua é a da comida de fora); com ele, em 48 sementes, 3,42 sentadas por dia contra 3,43 e 2 dias acima de 7 em 861 nos dois
+            if (i % 2 != 0) SandboxFixtures.WithoutMealsOut349(root);
+        }));
         List<int> days = shipped.SelectMany(s => s.PerWorkday).ToList(), before = control.SelectMany(s => s.PerWorkday).ToList();
         int over = days.Count(d => d > 7), overBefore = before.Count(d => d > 7);
         string table = $"média {before.Average():F2} -> {days.Average():F2}, dias acima de 7: {overBefore} de {before.Count} -> {over} de {days.Count}, mediana {control.Average(s => s.MedianMin):F0} -> {shipped.Average(s => s.MedianMin):F0} min";
@@ -158,7 +163,7 @@ public class LongLeisure295Tests
     [Fact]
     public void Control_with_the_chores_cutting_the_show_and_no_settling_the_working_day_is_hopped()
     {
-        var days = new[] { 275UL, 11UL, 280UL }.SelectMany(seed => Sittings(seed, root => { PlateOfBefore(root); BeforeSettling(root); }).PerWorkday).ToList(); // as três sementes juntas: uma só oscila (4,2 a 4,8)
+        var days = new[] { 275UL, 11UL, 280UL }.SelectMany(seed => Sittings(seed, root => { SandboxFixtures.WithoutDailyCar(root); PlateOfBefore(root); BeforeSettling(root); }).PerWorkday).ToList(); // as três sementes juntas: uma só oscila (4,2 a 4,8); #296: sem o carro (em 96 sementes, 4,45 sem ele e 4,36 com ele)
 
         Assert.True(days.Average() > 4.2, $"sem afterSession e settleWeight, {days.Average():F2} sentadas por dia de trabalho"); // é o dado (o afazer espera o programa, mais um episódio pesa mais) que acomoda a pessoa
     }

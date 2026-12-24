@@ -72,8 +72,12 @@ public static partial class PlayerWalk
     }
 
     /// <summary>Busca em largura de <paramref name="from"/> a <paramref name="to"/> pela regra do chão; devolve as células depois de <paramref name="from"/> até
-    /// <paramref name="to"/>, ou nulo sem caminho. Vizinhas em ordem fixa (determinismo).</summary>
-    internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at)
+    /// <paramref name="to"/>, ou nulo sem caminho. Vizinhas em ordem fixa (determinismo). #296: quem dirige desvia dos carros parados; se eles fecham a rua, passa como antes.</summary>
+    internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at) =>
+        Objects.DailyCar.ParkedAhead(world, npc) is { Count: > 0 } parked && Route(world, npc, floor, from, to, at, parked) is { } around ? around : Route(world, npc, floor, from, to, at, null);
+
+    /// <summary>A mesma busca, sem pisar em <paramref name="blocked"/>.</summary>
+    internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked)
     {
         var own = npc.Interior?.Building;
         var previous = new Dictionary<CellCoord, CellCoord> { [from] = from };
@@ -88,7 +92,7 @@ public static partial class PlayerWalk
                 {
                     if (dx == 0 && dy == 0) continue;
                     var next = new CellCoord(cell.X + dx, cell.Y + dy);
-                    if (previous.ContainsKey(next) || PlayerGround.TerrainRefusal(world, floor, own, cell, next, at) is not null) continue;
+                    if (previous.ContainsKey(next) || blocked?.Contains(next) == true || PlayerGround.TerrainRefusal(world, floor, own, cell, next, at) is not null) continue;
                     previous[next] = cell;
                     queue.Enqueue(next);
                 }

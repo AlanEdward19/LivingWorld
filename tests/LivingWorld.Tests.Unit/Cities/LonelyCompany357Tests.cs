@@ -38,7 +38,8 @@ public class LonelyCompany357Tests
     /// o tempo que os casais passam numa atividade a dois (a TV junto, a conversa, a cama).</summary>
     private static Week Measure(ulong seed, Action<JsonObject>? edit)
     {
-        var run = Couple(body: false, 7, seed, root => { SandboxFixtures.WithoutTradesman(root); edit?.Invoke(root); }); // #431: quem mora só é o Seu Joaquim; com o filho (Paulo) ele não mora mais só
+        // #296: sem o carro no dia a dia, a agenda em que as margens foram achadas. Com ele, em 32 sementes, o ganho da regra é o mesmo (26 -> 51; sem o carro, 24 -> 50) e o casal fica 7.289 min junto (7.362 sem o carro)
+        var run = Couple(body: false, 7, seed, root => { SandboxFixtures.WithoutTradesman(root); SandboxFixtures.WithoutDailyCar(root); edit?.Invoke(root); }); // #431: quem mora só é o Seu Joaquim; com o filho (Paulo) ele não mora mais só
         var world = run.World;
         var lone = world.Npcs.Where(n => n.Household is { } h && world.FindHousehold(h)!.Members.Count == 1 && world.Careers?.JobOf(n.Id.Value) is not null).ToList();
         Assert.Equal(2, lone.Count); // o comerciante e o marceneiro
@@ -98,6 +99,7 @@ public class LonelyCompany357Tests
         // companhia entre 81 e 90, acima da linha (70) onde a regra pesa, e são as mesmas visitas do desejo comum nos dois braços (Rafael na casa do Seu Tomás antes do turno, Helena na da Dona Lúcia).
         // A regra não puxar os outros agora vale por construção, no teste abaixo
         // #349: no mundo em que foi medido. No de hoje, na 278, o Marcos ficou só em casa (a Helena na loja de roupa) com a companhia em 69, abaixo da linha: a regra vale para ele também, por definição (HomePlan.Lonely)
+        Assert.True(weeks.Sum(w => w.Now.PulledVisits) <= 1, table); // no de hoje, só a do Marcos
         Assert.True(weeks.Sum(w => Measure(w.Seed, root => SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMealsOut349(root))).PulledVisits) == 0, table); // e, no mundo das 3 semanas, nenhuma visita de quem tem companhia foi pesada pela regra
     }
 

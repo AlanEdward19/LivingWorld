@@ -110,8 +110,9 @@ public class HungryEmptyPantry404Tests
     [Trait("Speed", "Slow")]
     public void Whoever_lies_down_exhausted_sleeps_a_whole_block_instead_of_pieces()
     {
-        var now = Measure(null);
-        var before = Measure(root => SleepFirst396Tests.NoSleepFirst(SandboxFixtures.WithoutMealsOut349(root))); // #349: o controle sem a comida de fora (com ela a fome o acorda menos: 25 h em 6 dias, mas um sono de 11)
+        // #296: os dois braços sem o carro, a semana em que o bloco de sono foi medido; em 96 sementes ele não muda o sono (48,1 h em 6 dias e 9,2 seguidas com e sem ele; sem sleepFirst, 45,9 e 8,7 nos dois)
+        var now = Measure(root => SandboxFixtures.WithoutDailyCar(root));
+        var before = Measure(root => SleepFirst396Tests.NoSleepFirst(SandboxFixtures.WithoutMealsOut349(SandboxFixtures.WithoutDailyCar(root)))); // #349: o controle sem a comida de fora (com ela a fome o acorda menos: 25 h em 6 dias, mas um sono de 11)
         string table = $"com sleepFirst {now}; sem {before}";
         Assert.True(now.LongestSleep >= 7 && now.SleepHours >= 36, table); // 38 h em 6 dias e 7 h seguidas (sem sleepFirst: 16 h, 4 seguidas)
         Assert.True(now.SleepHours > before.SleepHours && now.LongestSleep > before.LongestSleep, table);

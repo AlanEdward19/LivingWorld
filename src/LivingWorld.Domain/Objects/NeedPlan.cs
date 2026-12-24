@@ -56,7 +56,7 @@ public sealed record PlanTaste(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double PerSkill = 0);
 
 /// <summary>#297 (AD-326): o passatempo que sai de casa (<c>kind: outing</c>). <c>Place</c>: <c>walk</c> (caminhar pelo bairro: fora do mapa, a pé, sem loja), <c>shop</c> (ir olhar a loja do tipo de lugar <c>Store</c>, fora do mapa
-/// pelo caminho das idas às lojas, só aberta na chegada) ou <c>square</c> (o largo da cidade, no mapa: a saída para ver gente de #378, pelo costume que a pessoa lembra e pelo que ela vê ao chegar). <c>StayMin</c>: quanto fica
+/// pelo caminho das idas às lojas, só aberta na chegada) <c>trip</c> (#296: um passeio longe, <c>WalkMin</c> a pé, que só se faz com o carro da casa) ou <c>square</c> (o largo da cidade, no mapa: a saída para ver gente de #378, pelo costume que a pessoa lembra e pelo que ela vê ao chegar). <c>StayMin</c>: quanto fica
 /// (sorteado); <c>WalkMin</c>: a caminhada até a loja sem as portas. Na volta, os <c>Effects</c> (por hora fora: a diversão, o cansaço no sono, a fome do exercício) e a <c>Practice</c> (a habilidade que sobe andando); o humor
 /// pelo momento do catálogo cujo gatilho é o uso com o id do passatempo. <c>Daylight</c>: só com a luz do dia que ela vê da janela; <c>Dry</c>: não sai na chuva.</summary>
 public sealed record PlanOuting(

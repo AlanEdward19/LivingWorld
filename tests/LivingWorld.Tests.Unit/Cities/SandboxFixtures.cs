@@ -53,7 +53,7 @@ public static class SandboxFixtures
 
     /// <summary>#297: o plano do dia do catálogo sem os passatempos do caráter e as saídas de casa (arrumar, cozinhar com capricho, as plantas, a caminhada, a praça, olhar a loja) e sem o desejo que a loja olhada dá:
     /// o controle de quem mede a vida antes deles, e o teste que mede outra coisa sem as saídas no meio.</summary>
-    public static readonly string[] Pastimes297 = ["tidy", "bake", "garden", "walk", "square", "window-shop"];
+    public static readonly string[] Pastimes297 = ["tidy", "bake", "garden", "walk", "square", "window-shop", "day-trip"];
 
     public static JsonObject WithoutPastimes297(JsonObject root)
     {
@@ -247,6 +247,21 @@ public static class SandboxFixtures
     public static JsonObject WithoutCityTreasury(JsonObject root)
     {
         root["Cities"]![0]!["Treasury"] = 0;
+        return root;
+    }
+
+    /// <summary>#296: o bloco <c>Home.haul.daily</c> (o carro no dia a dia) do catálogo, copiado para o período, para o teste editar.</summary>
+    public static JsonObject Daily296(JsonObject root)
+    {
+        root["Home"] ??= JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-build.json")))!["Home"]!.DeepClone();
+        return root["Home"]!["haul"]!["daily"]!.AsObject();
+    }
+
+    /// <summary>#296: o período sem o carro no dia a dia: ele só busca móvel, como antes (o passeio de carro, sem carro, não sai).</summary>
+    public static JsonObject WithoutDailyCar(JsonObject root)
+    {
+        Daily296(root);
+        root["Home"]!["haul"]!.AsObject().Remove("daily");
         return root;
     }
 
