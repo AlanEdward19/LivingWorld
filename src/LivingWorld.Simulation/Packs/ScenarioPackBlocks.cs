@@ -84,7 +84,7 @@ public static class ScenarioPackBlocks
         "Rhythm" => new PackShape(Append: ["Rhythm.Shifts"]), // o primeiro turno que serve vence: o acréscimo nunca muda o de um ofício que já tinha
         "Resources" => new PackShape(Keys: Map(("Resources", "Id")), Replaceable: false),
         "ProcessRecipes" => new PackShape(Append: ["ProcessRecipes"], Replaceable: false),
-        "Extraordinary" => new PackShape(Keys: Map(("Extraordinary.Origins.Exposures", "Type")),
+        "Extraordinary" => new PackShape(Keys: Map(("Extraordinary.Origins.Exposures", "Type"), ("Extraordinary.Origins.Weaknesses", "Type")),
             Append: ["Extraordinary.CulturalResponses", "Extraordinary.Origins.Biology", "Extraordinary.Origins.Training"]),
         "Players" => new PackShape(AnyCase: true),
         "Naming" => new PackShape(Keys: Map(("Naming.Cultures", "Culture"))),

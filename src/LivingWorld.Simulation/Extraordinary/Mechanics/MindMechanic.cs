@@ -260,7 +260,7 @@ public sealed class MindMechanic : ExtraordinaryMechanic
         return (npcId, key[(separator + 1)..]);
     }
 
-    private static bool TryCanonicalTrait(string token, out string traitName)
+    internal static bool TryCanonicalTrait(string token, out string traitName)
     {
         string normalized = token.Replace("-", "", StringComparison.Ordinal).ToLowerInvariant();
         traitName = normalized switch
@@ -301,6 +301,16 @@ public sealed class MindMechanic : ExtraordinaryMechanic
 
     private static PersonalityValues WithTraitDelta(Personality personality, string traitName, int delta) =>
         ReplaceTrait(ToValues(personality), traitName, Math.Clamp(ReadTrait(personality, traitName) + delta, 0, 100));
+
+    /// <summary>#1155: desvia o traço sem registro (quem o causa já o tem) e devolve quanto mudou de fato: ele para em 0 e em 100.</summary>
+    internal static int Shift(Npc npc, string traitName, int delta)
+    {
+        int before = ReadTrait(npc.Personality, traitName);
+        var v = WithTraitDelta(npc.Personality, traitName, delta);
+        npc.RewritePersonality(Personality.Create(v.Extroversion, v.Agreeableness, v.Conscientiousness, v.EmotionalStability, v.Openness, v.Ambition,
+            v.Loyalty, v.Altruism, v.Impulsivity, v.RiskAversion).Value!);
+        return ReadTrait(npc.Personality, traitName) - before;
+    }
 
     private static PersonalityValues ReplaceTrait(PersonalityValues values, string traitName, int value) =>
         traitName switch

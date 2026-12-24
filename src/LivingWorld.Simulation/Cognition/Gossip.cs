@@ -36,7 +36,8 @@ internal static class Gossip
         var version = new HeardFact(fact.Id.Value, fact.Kind, KnowledgeCatalog.Of(fact.Kind), fact.Participants[0].Value,
             fact.Participants.Count > 1 ? fact.Participants[1].Value : Knowledge.Nobody, fact.Tick,
             (int)Math.Round(Math.Clamp(fact.Significance, 0, 1) * 100), Hops: 0, From: Knowledge.Nobody, fact.Tick,
-            KnowledgeCatalog.Of(fact.Kind) == KnowledgeKind.Danger ? place : null);
+            KnowledgeCatalog.Of(fact.Kind) == KnowledgeKind.Danger ? place : null)
+        { About = fact.Kind == WorldEventKind.PowerWeakened ? fact.Payload[(fact.Payload.IndexOf('|') + 1)..] : null }; // #1155: npcId|tipo
         foreach (var id in fact.Participants)
             if (world.FindNpc(id) is { IsAlive: true } lived) Learn(world, lived, version, rules);
 
@@ -78,7 +79,8 @@ internal static class Gossip
         for (int i = 0; i < known.Count; i++)
         {
             var fact = known[i];
-            if (fact.Hops >= oral.ReachHops || fact.From == hearer.Id.Value || fact.Who == hearer.Id.Value || fact.Whom == hearer.Id.Value || Knows(hearer, fact.Fact)) continue;
+            if (fact.Hops >= oral.ReachHops || fact.From == hearer.Id.Value || fact.Who == hearer.Id.Value || fact.Whom == hearer.Id.Value || Knows(hearer, fact.Fact)
+                || fact.About is not null && fact.Who == teller.Id.Value) continue; // #1155: ninguém conta a própria fraqueza
             double score = InterestOf(world, teller, hearer, fact, tick, rules);
             if (score > bestScore) { bestScore = score; best = i; }
         }
@@ -120,7 +122,7 @@ internal static class Gossip
 
     /// <summary>A versão que chega ao ouvinte: a lembrança de quem conta mais uma passagem da tradição oral. A troca da pessoa certa é a
     /// da testemunha, não uma pessoa inventada.</summary>
-    private static HeardFact Retold(WorldState world, Npc teller, Npc hearer, in HeardFact fact, long tick)
+    internal static HeardFact Retold(WorldState world, Npc teller, Npc hearer, in HeardFact fact, long tick)
     {
         var said = Testimony.RecallOf(world, teller, fact, tick);
         var people = new List<NpcId>(2);
@@ -142,7 +144,16 @@ internal static class Gossip
             Hops = fact.Hops + 1,
             From = teller.Id.Value,
             Tick = tick,
+            About = said.About is { } about ? Misheard(world, about, unchecked((fact.Fact * 1_000_003L + teller.Id.Value) * 1_000_003L + hearer.Id.Value)) : null,
         };
+    }
+
+    /// <summary>#1155: o que enfraquece alguém também se troca de boca em boca, com a chance de trocar uma pessoa, por outra coisa que enfraquece neste mundo.</summary>
+    private static string Misheard(WorldState world, string about, long key)
+    {
+        if (world.Rng.DrawFor("gossip-type", key) >= Testimony.RulesOf(world).MisidentifyChance) return about;
+        var others = (world.Extraordinary.Origins?.Weaknesses ?? []).Where(w => w.Type != about).ToList();
+        return others.Count == 0 ? about : others[(int)(world.Rng.DrawFor("gossip-other-type", key) * others.Count)].Type;
     }
 
     private static bool Knows(Npc npc, long fact)

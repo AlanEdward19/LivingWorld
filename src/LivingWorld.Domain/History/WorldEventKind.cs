@@ -540,4 +540,7 @@ public enum WorldEventKind
     /// <summary>#144: alguém próximo soube de uma morte que não viu — payload: <c>quemSoubeId|mortoId|como (testemunha, procura, conversa,
     /// vila)|deQuemOuviuId (-1 se ninguém em especial)|horasDepois</c>.</summary>
     DeathNewsHeard,
+
+    /// <summary>#1155: alguma coisa enfraqueceu um portador à vista de quem não sabia — payload: <c>npcId|tipo</c>.</summary>
+    PowerWeakened,
 }

@@ -68,7 +68,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 - `Environment {GravityG, Star}` (omitido = o planeta do cosmo) e o token herdável `body.native:<g>:<estrela>`: a diferença dá ou tira força, rapidez e energia do sol.
 - `Emitters[] {Id, Type, Source, RadiusM, DosePerHour}`, com `Source` = `resource:<id>`, `place:<x>:<y>`, `near:town:<n>`, `animal:<espécie>`
   ou `artifact:<id>`. `near:town:<n>` é a `n` células do centro da cidade, em qualquer mapa; o rumo sai do `Id`.
-  Perto do tipo que está em `IntrinsicVulnerabilities`, nenhum poder do portador age e a forma com `weakness` cai.
+  Perto do tipo que está em `IntrinsicVulnerabilities`, nenhum poder do portador age e a forma com `weakness` cai; o efeito próprio de cada tipo: [power-weakness.md](power-weakness.md).
 - `Exposures[] {Type, Threshold, Powers[], HealthPerDose, DecayPerDay}`: a dose de qualquer pessoa, pesada pelo gene dela.
 - `Artifacts[] {Id, Parts[], Powers[], Bond, Keeps, LifeHours, WearHoursPerUse, Value, At}`: peça comum, com casa dona, desgaste, queda com o
   morto, achado e furto. `Bond` = `touch`, `hours:<n>` ou `genotype`. `At` é `{X, Y}` ou `near:town:<n>` (chão aberto);

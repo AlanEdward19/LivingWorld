@@ -70,7 +70,37 @@ public static class PowerEffects
     /// <summary>Os tokens de efeito que valem agora: os dos poderes, em ordem de id, e por último os da forma ativa. O que enfraquece o portador
     /// cala tudo que age sozinho.</summary>
     public static string[] Of(WorldState world, ExtraordinaryCarrierState carrier) =>
-        carrier.Runtime?.WeakenedBy is not null ? [] : SheetOf(world, carrier).Effects;
+        carrier.Runtime is not { } runtime ? SheetOf(world, carrier).Effects
+            : runtime.WeakenedBy is not null ? [] : runtime.Weakened is { } weakened ? Dampened(world, carrier, weakened) : SheetOf(world, carrier).Effects;
+
+    /// <summary>Os mesmos tokens de <see cref="Of"/> como o dado os declara, sem o que uma fraqueza corta.</summary>
+    internal static string[] Declared(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Effects;
+
+    /// <summary>#1155: o que uma fraqueza com regra deixa dos efeitos. Montado uma vez por mudança dela.</summary>
+    private sealed record Cut(Sheet Sheet, string[] Effects);
+
+    private static readonly ConditionalWeakTable<IReadOnlyList<PowerWeakened>, Cut> Cuts = [];
+
+    private static string[] Dampened(WorldState world, ExtraordinaryCarrierState carrier, IReadOnlyList<PowerWeakened> weakened)
+    {
+        var sheet = SheetOf(world, carrier);
+        if (Cuts.TryGetValue(weakened, out var had) && ReferenceEquals(had.Sheet, sheet)) return had.Effects;
+        var left = new List<string>(sheet.Effects.Length);
+        foreach (var power in sheet.Powers) left.AddRange(Effects(world, carrier, power, power.Effects));
+        if (sheet.Form is { } form) left.AddRange(Effects(world, carrier, sheet.Powers.First(p => p.Forms?.Contains(form) == true), form.Effects));
+        var cut = new Cut(sheet, [.. left]);
+        Cuts.AddOrUpdate(weakened, cut);
+        return cut.Effects;
+    }
+
+    /// <summary>O que uma fraqueza com regra deixa agora destes efeitos do poder: todos, menores ou nenhum.</summary>
+    internal static IReadOnlyList<string> Effects(WorldState world, ExtraordinaryCarrierState carrier, PowerDescriptor power, IReadOnlyList<string> effects) =>
+        carrier.Runtime is not { WeakenedBy: null, Weakened: not null } ? effects : PowerWeakness.CutPm(world, carrier, power.Id) switch
+        {
+            0 => effects,
+            >= 1000 => [],
+            var cut => PowerDamping.Of(world, carrier, effects, 1 - cut / 1000.0),
+        };
 
     /// <summary>Os tipos a que o portador é vulnerável agora.</summary>
     internal static string[] Weaknesses(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Weaknesses;

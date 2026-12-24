@@ -67,7 +67,8 @@ public class MeasureHarness
 
     /// <summary>ADR-0073: LW_MEASURE_POWERS=plain mede com um poder antigo em 1 de cada 20 pessoas; =realtime dá às mesmas o poder com energia, formas,
     /// golpe, reação da cidade e origens. Os dois braços comparados separam o custo dos blocos novos do custo de ter poderes. O sufixo
-    /// <c>-none</c> declara o mesmo dado sem ninguém com poder; <c>-sight</c> soma ver através de parede e o bloco <c>Conduct</c> (#825).</summary>
+    /// <c>-none</c> declara o mesmo dado sem ninguém com poder; <c>-sight</c> soma ver através de parede e o bloco <c>Conduct</c> (#825);
+    /// <c>-weakness</c> soma, em volta da cidade, uma fraqueza com regra própria (#1155).</summary>
     private static string? Powers => Environment.GetEnvironmentVariable("LW_MEASURE_POWERS") is { Length: > 0 } mode ? mode : null;
 
     private static LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? MeasuredPowers()
@@ -80,9 +81,16 @@ public class MeasureHarness
               "Forms": [{ "Id": "alta", "Effects": ["attribute.strength:3"], "Scale": 1.5, "DrainPerSecond": 0.01, "Loss": ["asleep", "weakness"], "Learn": ["training:5"] }],
               "Cast": { "DurationMs": 500, "CooldownMs": 2000 }
               """ : "";
-        string origins = real
+        bool weak = mode.EndsWith("-weakness", StringComparison.Ordinal);
+        string mineral = weak ? """, { "Id": "veio", "Type": "brasa-viva", "Source": "near:town:0", "RadiusM": 200 }""" : "";
+        string rules = weak
             ? """
-              , "Origins": { "Emitters": [{ "Id": "pedra", "Type": "brasa", "Source": "place:5:5", "RadiusM": 30, "DosePerHour": 1 }],
+              , "Weaknesses": [{ "Type": "brasa-viva", "CutPercent": 60, "FullWithinM": 10, "FullDoseSeconds": 7200, "AfterSeconds": 3600, "Trait": "agreeableness:-10",
+                "Emotion": "fear:20", "Damage": ["luz"], "BlockedBy": ["wall:stone"] }]
+              """ : "";
+        string origins = real
+            ? $$"""
+              , "Origins": { "Emitters": [{ "Id": "pedra", "Type": "brasa", "Source": "place:5:5", "RadiusM": 30, "DosePerHour": 1 }{{mineral}}]{{rules}},
               "Exposures": [{ "Type": "brasa", "Threshold": 1000, "Powers": ["medido"], "DecayPerDay": 10 }] }
               """ : "";
         bool sight = mode.EndsWith("-sight", StringComparison.Ordinal);
@@ -91,7 +99,7 @@ public class MeasureHarness
         string reaction = real ? ", \"Reaction\": \"fear:40\"" : "";
         var loaded = LivingWorld.Simulation.Extraordinary.Culture.ExtraordinaryScenarioLoader.Load($$"""
             { "Extraordinary": { "Enabled": true, "Descriptors": [{ "Id": "medido", "Source": "medida", "Mode": "Active", "Reliability": "Guaranteed",
-              "Effects": [{{effects}}], "Costs": [], "IntrinsicVulnerabilities": ["brasa"], "Manifestations": ["brilho"]{{blocks}} }],
+              "Effects": [{{effects}}], "Costs": [], "IntrinsicVulnerabilities": ["brasa"{{(weak ? ", \"brasa-viva\"" : "")}}], "Manifestations": ["brilho"]{{blocks}} }],
               "CulturalResponses": [{ "CultureId": 1, "Manifestation": "brilho", "Response": "costume"{{reaction}} }]{{origins}} } }
             """);
         Assert.True(loaded.IsSuccess, loaded.Error);

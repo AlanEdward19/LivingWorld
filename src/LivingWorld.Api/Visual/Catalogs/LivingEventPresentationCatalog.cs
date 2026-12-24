@@ -172,6 +172,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.RelicFound] = "Alguém levou para casa uma coisa que veio de fora",
             [WorldEventKind.RelicMade] = "Alguém fez um objeto de uma matéria estranha",
             [WorldEventKind.PowerAwakened] = "Uma capacidade extraordinária despertou em alguém",
+            [WorldEventKind.PowerWeakened] = "Alguma coisa enfraqueceu quem tem uma capacidade extraordinária",
         };
 
     public static string Describe(WorldEventKind kind) =>

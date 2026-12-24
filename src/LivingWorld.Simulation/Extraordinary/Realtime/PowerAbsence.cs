@@ -14,7 +14,7 @@ internal static class PowerAbsence
     internal static void Leave(WorldState world, Npc npc)
     {
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { Runtime: not null } carrier) return;
-        PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { ChargeFromMs = null } });
+        PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { ChargeFromMs = null, Weakened = PowerWeakness.Paused(world, carrier) } });
     }
 
     /// <summary>De volta ao mundo depois de <paramref name="awayMs"/>: tudo que tem hora anda esse tempo. O corpo que ficaria preso no que se ergueu
@@ -37,9 +37,12 @@ internal static class PowerAbsence
                 Timers = runtime.Timers?.Select(t => t with { ReadyAtMs = t.ReadyAtMs + awayMs }).ToList(),
                 Casts = casts is { Count: > 0 } ? casts : null,
                 Air = runtime.Air is { } air ? air with { StartMs = air.StartMs + awayMs, EndMs = air.EndMs + awayMs, DueMs = 0 } : null,
+                Weakened = PowerWeakness.Resumed(runtime, awayMs),
+                WeakDueMs = 0,
             },
         });
         PowerMobility.Unstick(world, ctx, npc);
+        PowerWeakness.Reschedule(world, ctx, npc, soon: false);
         PowerEmissions.Refresh(world, ctx, npc);
         PowerForms.Reschedule(world, ctx, npc);
     }
@@ -47,10 +50,10 @@ internal static class PowerAbsence
     /// <summary>#690: o portador como ele parte para outro universo: a energia acertada até aqui e a carga encerrada.</summary>
     internal static ExtraordinaryCarrierState? Leaving(WorldState world, NpcId id) =>
         world.CarrierOf(id) is { Runtime: not null } carrier && world.Extraordinary.Enabled
-            ? carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { ChargeFromMs = null } } : world.CarrierOf(id);
+            ? carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { ChargeFromMs = null, Weakened = PowerWeakness.Paused(world, carrier) } } : world.CarrierOf(id);
 
     /// <summary>#690: chegou <paramref name="awayMs"/> depois (ou antes) no calendário: recarga, energia e forma seguem com o que faltava delas. O que
-    /// era do lugar (o uso em curso, o corpo no ar, o que o enfraquecia, quem viu) ficou lá.</summary>
+    /// era do lugar (o uso em curso, o corpo no ar, o que o enfraquecia, quem viu) ficou lá; o que a fraqueza com regra deixou no corpo vem (#1155).</summary>
     internal static void Arrive(WorldState world, TickContext ctx, Npc npc, ExtraordinaryCarrierState carrier, long awayMs)
     {
         if (carrier.Runtime is not { } runtime)
@@ -70,10 +73,13 @@ internal static class PowerAbsence
                 Casts = null,
                 Air = null,
                 WeakenedBy = null,
+                Weakened = PowerWeakness.Resumed(runtime, awayMs), // o que ele traz no corpo segue pelo que faltava
+                WeakDueMs = 0,
                 WitnessDay = 0,
                 Witnesses = null,
             },
         });
+        PowerWeakness.Reschedule(world, ctx, npc, soon: false);
         PowerEmissions.Refresh(world, ctx, npc);
         PowerForms.CheckLoss(world, ctx, npc); // a forma que as leis daqui não conhecem acaba
         PowerForms.Reschedule(world, ctx, npc);

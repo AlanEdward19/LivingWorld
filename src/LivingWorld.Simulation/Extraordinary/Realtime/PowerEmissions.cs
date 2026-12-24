@@ -87,8 +87,37 @@ internal static class PowerEmissions
 
     // --- fraqueza ---
 
-    /// <summary>O tipo a que o portador é vulnerável e que o alcança agora, ou nulo. Só lê: a recusa confere por aqui, sem gravar.</summary>
-    internal static string? WeaknessOf(WorldState world, Npc npc, ExtraordinaryCarrierState carrier) => Weakening(world, npc, carrier, located: false);
+    /// <summary>O tipo que cala este poder agora, ou nulo. Só lê: a recusa confere por aqui, sem gravar.</summary>
+    internal static string? WeaknessOf(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, string powerId) =>
+        Weakening(world, npc, carrier, located: false) ?? PowerWeakness.Silencer(world, PowerWeakness.Live(world, npc, Unsilenced(carrier)), powerId);
+
+    /// <summary>A fraqueza sem regra é a que se acabou de ler, não a gravada.</summary>
+    private static ExtraordinaryCarrierState Unsilenced(ExtraordinaryCarrierState carrier) =>
+        carrier.Runtime is { WeakenedBy: not null } runtime ? carrier with { Runtime = runtime with { WeakenedBy = null } } : carrier;
+
+    /// <summary>#1155: quão perto a pessoa está do que emana o tipo da regra (milésimos): 1000 até onde o efeito é inteiro, e dali em linha reta até nada no
+    /// alcance do emissor. O que está barrado não conta.</summary>
+    internal static int NearPm(WorldState world, Npc npc, PowerWeaknessRule rule, bool located)
+    {
+        if (world.Extraordinary.Origins is not { Emitters.Count: > 0 } rules) return 0;
+        var cell = PlayerGround.PoseOf(world, npc);
+        int best = 0;
+        foreach (var source in FieldOf(world, rules).Sources)
+        {
+            if (!string.Equals(source.Emitter.Type, rule.Type, StringComparison.Ordinal)) continue;
+            if (!located) Locate(world, source);
+            var places = source.Emission.Kind == PowerEmissionKind.Artifact && PowerBarriers.Boxes(rule) ? PowerBarriers.Unboxed(world, source.Emission.Key, rule) : source.At;
+            foreach (var at in places)
+            {
+                double dx = at.X - cell.X, dy = at.Y - cell.Y, squared = dx * dx + dy * dy;
+                if (squared > source.MostSquared) continue;
+                double meters = Math.Sqrt(squared) * world.Players.CellM, reach = source.Emitter.RadiusM;
+                int near = rule.FullWithinM is not { } full || meters <= full ? 1000 : (int)(1000 * (reach - meters) / (reach - full));
+                if (near > best && !PowerBarriers.Walled(world, at, cell, rule)) best = near;
+            }
+        }
+        return best;
+    }
 
     private static string? Weakening(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, bool located)
     {
@@ -98,7 +127,7 @@ internal static class PowerEmissions
         var cell = PlayerGround.PoseOf(world, npc);
         foreach (var source in FieldOf(world, rules).Sources)
         {
-            if (Array.IndexOf(types, source.Emitter.Type) < 0) continue;
+            if (Array.IndexOf(types, source.Emitter.Type) < 0 || PowerWeakness.RuleOf(world, source.Emitter.Type) is not null) continue;
             if (!located) Locate(world, source);
             if (Reaches(source, cell)) return source.Emitter.Type;
         }
@@ -108,10 +137,14 @@ internal static class PowerEmissions
     /// <summary>A conferência da hora: as fontes são achadas uma vez só para todos os portadores.</summary>
     internal static void RefreshAll(WorldState world, TickContext ctx, PowerOriginRules rules)
     {
-        if (rules.Emitters.Count == 0) return;
+        if (rules.Emitters.Count == 0 && rules.Weaknesses is null) return;
         foreach (var source in FieldOf(world, rules).Sources) Locate(world, source);
         foreach (var (state, npc) in world.LivingCarriers())
-            if (state.Runtime?.WeakenedBy is not null || PowerEffects.Weaknesses(world, state).Length > 0) Refresh(world, ctx, npc, located: true);
+        {
+            if (state.Runtime is not ({ WeakenedBy: not null } or { Weakened: not null }) && PowerEffects.Weaknesses(world, state).Length == 0) continue;
+            Refresh(world, ctx, npc, located: true);
+            if (world.CarrierOf(npc.Id)?.Runtime?.Weakened is not null) PowerWeakness.Settle(world, ctx, npc, located: true);
+        }
     }
 
     /// <summary>Grava se o portador está enfraquecido agora; a forma e o voo que não se sustentam caem.</summary>
@@ -119,13 +152,36 @@ internal static class PowerEmissions
     {
         if (world.Extraordinary.Origins is null || world.CarrierOf(npc.Id) is not { } carrier) return;
         string? type = Weakening(world, npc, carrier, located);
-        if (type == carrier.Runtime?.WeakenedBy) return;
-        ctx ??= new TickContext(world, world.Rng, world.Scheduler);
-        if (type is not null && PowerMobility.StopFlight(world, ctx, npc)) carrier = world.CarrierOf(npc.Id)!; // antes de enfraquecer: a altura vem do voo que ainda tem
-        PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { WeakenedBy = type } });
+        var weakened = PowerWeakness.Next(world, npc, carrier, located);
+        if (type != carrier.Runtime?.WeakenedBy || !ReferenceEquals(weakened, carrier.Runtime?.Weakened))
+            Write(world, ctx ?? new TickContext(world, world.Rng, world.Scheduler), npc, type, weakened);
+    }
+
+    /// <summary>Grava o que o enfraquece agora; o que não se sustenta com isso cai.</summary>
+    internal static void Write(WorldState world, TickContext ctx, Npc npc, string? type, IReadOnlyList<PowerWeakened>? weakened)
+    {
+        var carrier = world.CarrierOf(npc.Id)!;
+        bool falls = type is not null || weakened is not null && Grounded(world, carrier with { Runtime = (carrier.Runtime ?? new PowerRuntime()) with { WeakenedBy = null, Weakened = weakened } });
+        if (falls && PowerMobility.StopFlight(world, ctx, npc)) carrier = world.CarrierOf(npc.Id)!; // antes de enfraquecer: a altura vem do voo que ainda tem
+        PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { WeakenedBy = type, Weakened = weakened } });
         PowerForms.CheckLoss(world, ctx, npc);
-        if (type is not null) PowerMobility.ForceDown(world, ctx, npc);
+        if (falls) PowerMobility.ForceDown(world, ctx, npc);
         PowerForms.Reschedule(world, ctx, npc);
+        PowerWeakness.Reschedule(world, ctx, npc, soon: true);
+    }
+
+    /// <summary>O poder que o tem no ar (ou, viajando, todos com que voa) fica calado por inteiro?</summary>
+    private static bool Grounded(WorldState world, ExtraordinaryCarrierState weak)
+    {
+        if (weak.Runtime?.Air is { } air) return PowerWeakness.CutPm(world, weak, air.PowerId) >= 1000;
+        bool flew = false;
+        foreach (var power in PowerEffects.Powers(world, weak))
+        {
+            if (!power.Effects.Any(e => MovementEffectMechanic.Flight.TryParse(e, out _) || GravityMechanic.TryParseSelf(e, out double weight) && weight == GravityMechanic.FlightThreshold)) continue;
+            if (PowerWeakness.CutPm(world, weak, power.Id) < 1000) return false;
+            flew = true;
+        }
+        return flew;
     }
 
     // --- dose ---

@@ -119,6 +119,10 @@ public sealed record PowerRuntime
     /// <summary>O tipo (material, lugar ou emissão) que o enfraquece agora: nenhum poder age enquanto está perto.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? WeakenedBy { get; init; }
 
+    /// <summary>#1155: as fraquezas com regra própria que agem agora, na ordem do dado, e quando a próxima muda; nulo = nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerWeakened>? Weakened { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long WeakDueMs { get; init; }
+
     /// <summary>O dia em que <see cref="Witnesses"/> viram o poder (cada um reage uma vez por dia).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long WitnessDay { get; init; }
 
