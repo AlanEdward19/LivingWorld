@@ -1,0 +1,9 @@
+{
+  "Issue": 177,
+  "FirstSeed": 1,
+  "Seeds": 20,
+  "Years": 12,
+  "Measured": 5,
+  "MinSeedsThatInvent": 2,
+  "MaxSeedsThatInvent": 10
+}

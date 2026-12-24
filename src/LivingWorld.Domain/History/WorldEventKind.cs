@@ -8,7 +8,7 @@ public enum WorldEventKind
     Death,
 
     /// <summary>Morte por fome sustentada — kind próprio, não <see cref="Death"/> com
-    /// causa no payload.</summary>
+    /// causa no payload. Payload: <c>npcId|fome|cidade em que morreu</c> (log antigo: só <c>npcId</c>).</summary>
     Starvation,
 
     Hired,
@@ -149,7 +149,7 @@ public enum WorldEventKind
     /// <c>xara</c> ou <c>linhagem</c>, quando o nome pesou; com motivo e moeda, o quarto campo vem vazio).</summary>
     AidGiven,
 
-    /// <summary>Morte por sede sustentada — payload: npcId (mesmo molde de <see cref="Starvation"/>).</summary>
+    /// <summary>Morte por sede sustentada — payload: <c>npcId|sede|cidade</c> (mesmo molde de <see cref="Starvation"/>).</summary>
     Dehydration,
 
     /// <summary>Morte por privação de sono sustentada — payload: npcId.</summary>
@@ -249,8 +249,8 @@ public enum WorldEventKind
     /// <summary>Alguém comprou no mercado uma peça feita por outro (AD-143) — payload: <c>compradorId|vendedorId|designId|preço</c>.</summary>
     DesignSold,
 
-    /// <summary>Um adulto sem trabalho nem vaga foi embora (AD-145) — payload: <c>npcId|destino</c> (destino: id da cidade do
-    /// mundo para onde foi, ou <c>fora</c> quando saiu do mundo simulado).</summary>
+    /// <summary>Um adulto sem trabalho nem vaga foi embora (AD-145) — payload: <c>npcId|destino|origem</c> (destino: id da cidade do
+    /// mundo para onde foi, ou <c>fora</c> quando saiu do mundo simulado; origem: a cidade que deixou, ausente em log antigo).</summary>
     Emigrated,
 
     /// <summary>Lucro retirado do caixa acima da reserva de giro (AD-144) — payload: <c>oficinaId|donoId|valor</c>, ou
@@ -521,4 +521,23 @@ public enum WorldEventKind
 
     /// <summary>#697: um poder despertou em alguém, sem herança — payload: <c>npcId|poderId|origem (biology:, exposure: ou training:)</c>.</summary>
     PowerAwakened,
+
+    /// <summary>#317: o vendaval chegou à cidade nesta hora — payload: <c>ventoEmDécimosDeMetroPorSegundo|pessoasNaRua</c>.</summary>
+    GaleBegan,
+
+    /// <summary>#317: o vendaval feriu quem estava na rua — payload: <c>npcId|ventoEmDécimosDeMetroPorSegundo|saúdePerdida</c>.</summary>
+    GaleInjury,
+
+    /// <summary>#304: alguém fez uma peça que não existia e ela entrou no catálogo do mundo — payload: <c>npcId|objetoId|nome|motivo|peçaA|peçaB|preço|horas</c>.</summary>
+    PieceInvented,
+
+    /// <summary>#304: o protótipo não deu certo (a madeira e as horas se foram) — payload: <c>npcId|nome|motivo|porquê</c> (porquê: quebrou, lento, encaixe).</summary>
+    PieceTrialFailed,
+
+    /// <summary>#304: outra pessoa aprendeu a fazer a peça, fazendo — payload: <c>npcId|inventorId|objetoId|nome</c>.</summary>
+    PieceCopied,
+
+    /// <summary>#144: alguém próximo soube de uma morte que não viu — payload: <c>quemSoubeId|mortoId|como (testemunha, procura, conversa,
+    /// vila)|deQuemOuviuId (-1 se ninguém em especial)|horasDepois</c>.</summary>
+    DeathNewsHeard,
 }

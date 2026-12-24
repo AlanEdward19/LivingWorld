@@ -119,7 +119,16 @@ public static class BodySymptoms
     {
         if (npc.ExtraNeeds is null || RulesOf(world) is null) return candidate;
         if (candidate == ActionType.Eat) return Refusing(world, npc, "hunger", ms) is null ? candidate : WantsRest(world, npc, ms) ? ActionType.Sleep : ActionType.Idle; // #397: quem recusa a comida e o corpo pede cama deita (ficava de pé à toa a noite inteira, com a fome urgente pedindo a refeição que a náusea recusa)
-        return candidate != ActionType.Sleep && WantsRest(world, npc, ms) ? ActionType.Sleep : candidate;
+        return candidate != ActionType.Sleep && !BuysToLive(world, npc, candidate) && WantsRest(world, npc, ms) ? ActionType.Sleep : candidate;
+    }
+
+    /// <summary>#1141: a fome ou a sede urgente de quem só tem a banca (a família sem teto) vence a cama, como na doença do motor (SickBehavior, AD-137): a fraqueza da fome pedia cama, a cama
+    /// trocava a compra, e a pessoa dormia até morrer ao lado do mercado. A casa com porta segue pela lista (Groceries), que já olha a fome de quem está de cama.</summary>
+    private static bool BuysToLive(WorldState world, Npc npc, ActionType candidate)
+    {
+        if (candidate != ActionType.Buy || Groceries.Handles(world, npc)) return false;
+        long now = world.CurrentDate.TotalHours;
+        return 100 - Math.Min(npc.HungerAt(now), npc.ThirstAt(now)) > world.NeedsRules.UrgencyThreshold;
     }
 
     /// <summary>Começa (ou recomeça) o episódio da causa <paramref name="causeId"/> do dado; falso se a causa não existe ou é do corpo de agora (tem <c>need</c>).</summary>

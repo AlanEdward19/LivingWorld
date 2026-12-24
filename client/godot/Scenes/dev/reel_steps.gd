@@ -39,7 +39,12 @@ const CLOSE_M := 0.3 ## #638: dois corpos a menos disto (m, no chão) estão um 
 const CLOSE_S := 2.0 ## #638: ... e colados por mais que isto (s de vídeo) é defeito
 const WallProbe := preload("res://Scenes/dev/camera_wall_probe.gd") ## #598: o plano perto da câmera dentro de parede
 
-static var pace := 1.0 ## #591: k (tempo de jogo por tempo real) da gravação; o `app.hours_per_second` divide por ele. 1 fora da gravação
+const ReelPace := preload("res://Scenes/dev/reel_pace.gd")
+static var pace: float: ## #591: k (tempo de jogo por tempo real) da gravação; o `app.hours_per_second` divide por ele. 1 fora da gravação
+	get:
+		return ReelPace.pace
+	set(value):
+		ReelPace.pace = value
 static var pacer: Node
 static var asked_period := "" ## #670: o que o `period:` pediu; o `createplay` confere
 static var watch: Node
@@ -487,9 +492,15 @@ static func _pace(app: Node, arg: String) -> void:
 	pacer.paced = true
 	await api.request("POST", "/simulation/tick-delta", {"deltaMs": int(status.tickDeltaMs)})
 	await api.request("POST", "/simulation/speed", {"ticksPerSecond": float(status.loopTicksPerSecond) * pace})
-	await api.request("POST", "/simulation/resume", {})
+	await resume(app)
 	await app.clock_panel.refresh()
 	print("reel-ritmo: k=%.3f quadro_real=%d ms delta=%s ms ticks/s=%.2f" % [pace, pacer.budget_us / 1000, status.tickDeltaMs, float(status.loopTicksPerSecond) * pace])
+
+
+## #1033: o roteiro solta o mundo e diz que foi ele: sem isso o vídeo mostra "O tempo voltou a andar sem você pedir".
+static func resume(app: Node) -> void:
+	app.clock_panel.asked = true
+	await app.api.transport.request("POST", "/simulation/resume", {})
 
 
 ## `tohour:<min>` ou `tohour:<HH>h<min>`: corre o mundo até faltar <min> minutos para a próxima hora cheia (ou para as HH:00 seguintes),
@@ -523,7 +534,7 @@ static func _to_hour(app: Node, arg: String) -> void:
 			gear = want
 			await api.request("POST", "/simulation/tick-delta", {"deltaMs": 300000 if gear == 0 else 60000})
 			await api.request("POST", "/simulation/speed", {"ticksPerSecond": 1.0 if gear == 2 else 4.0})
-			await api.request("POST", "/simulation/resume", {})
+			await resume(app)
 		await app.get_tree().create_timer(0.05).timeout
 		var now: Variant = (await api.request("GET", "/simulation/status")).body
 		at = float(now.get("atMs", at)) if now is Dictionary else at # uma leitura perdida: a próxima volta lê de novo

@@ -173,6 +173,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     {
         "market" => "no mercado",
         "fair" => "na feira", // #349
+        "stall" => "vendendo na feira", // #1027
         "store" => place is { } shop ? $"nas compras ({shop})" : "nas compras",
         "meal" => place is { } eatery ? $"comendo fora ({eatery})" : "comendo fora",
         "doctor" => place is { } name ? $"no {name}" : "no médico",

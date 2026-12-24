@@ -141,6 +141,20 @@ public sealed class MindMechanicTests
         Assert.Equal([1L], ListedFactIds(sink));
     }
 
+    /// <summary>#856: num mundo salvo antes, a ninhada do bicho de mesmo número não é lembrança de ninguém.</summary>
+    [Fact]
+    public void Read_memory_never_lists_the_litter_of_an_animal_with_the_same_number()
+    {
+        var (world, carrier, target, _) = WorldWithPower(["mind.read-memory"], []);
+        world.AddFact(new Fact(new FactId(1), 0, WorldEventKind.Birth, [target.Id, carrier.Id], null, 0.9, $"{target.Id.Value}|{carrier.Id.Value}|0|0"));
+        world.AddFact(new Fact(new FactId(2), 1, WorldEventKind.Birth, [target.Id], null, 0.9, $"{target.Id.Value}|900|901"));
+        var sink = new RecordingSink();
+
+        Assert.True(ExtraordinaryInvocationEngine.Invoke(world, new TickContext(world, world.Rng, world.Scheduler, sink),
+            new ExtraordinaryInvocation(100, carrier.Id, "test-power", target.Id)).IsSuccess);
+        Assert.Equal([1L], ListedFactIds(sink));
+    }
+
     [Fact]
     public void Erase_memory_hides_the_birth_fact_from_read_memory_without_mutating_the_world_log()
     {
