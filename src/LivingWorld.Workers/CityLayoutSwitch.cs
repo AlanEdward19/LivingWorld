@@ -21,11 +21,13 @@ public static class CityLayoutSwitch
         bool ad194Off = Environment.GetEnvironmentVariable("LW_AD194") == "off"; // AD-194: material em horas, sem eventos de dia perdido
         string? ad192 = Environment.GetEnvironmentVariable("LW_AD192");
         string? ad195 = Environment.GetEnvironmentVariable("LW_AD195"); // AD-195: off|nowalk|nohome
-        if (!layoutOff && !streetsOff && !ad179Off && !Ad185Off && !ad184Off && !ad184Part && ad192 is null && !ad194Off && ad195 is null) return null;
-        var rules = layoutOff ? CityLayoutRules.Off : CityLayoutRules.Default;
+        bool placesOff = Environment.GetEnvironmentVariable("LW_195") == "off"; // #195: a oficina no lote mais perto do largo
+        if (!layoutOff && !placesOff && !streetsOff && !ad179Off && !Ad185Off && !ad184Off && !ad184Part && ad192 is null && !ad194Off && ad195 is null) return null;
+        var rules = layoutOff ? CityLayoutRules.Off : LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultCityLayout;
         if (streetsOff) return rules with { Streets = StreetRules.Off };
         if (Ad185Off) rules = rules with { Streets = rules.Streets with { NearestJob = false } };
         if (ad184Off) rules = rules with { Streets = rules.Streets.WithoutAd184() }; // AD-184: obra como na AD-179
+        if (placesOff) rules = rules with { Streets = rules.Streets with { Places = null } };
         if (ad194Off) rules = rules with { Streets = rules.Streets.WithoutAd194() };
         if (ad184 == "nohelpers") rules = rules with { Streets = rules.Streets with { HelpersBuild = false } };
         if (ad184 == "nohouse") rules = rules with { Streets = rules.Streets with { HouseIsWork = false } };

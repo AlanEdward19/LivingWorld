@@ -32,6 +32,7 @@ var start_offset := Vector3.ZERO
 var done := false
 const ARRIVE := 1.2 ## #653: em quantas células do fim o boneco vai da rota para o lugar dele na célula
 var arriving := 0.0 ## 0 longe do fim, 1 na chegada
+var done_at := INF ## #1129: o tick em que se viu a chegada: dali em diante o ponto não muda e `step` não refaz a conta; INF de novo quando a hora ou o passo da rota mudam
 var taper := 0.0 ## 0 nas pontas e 1 no meio (o desvio de AD-197r some nas pontas: chega e sai do lugar exato)
 var pace := 0.0 ## #597: células por hora do mundo (o passo da perna do motor); a caminhada inteira anda nele
 var lead := 0.0 ## #597: o trecho de onde estava desenhado até o começo da rota (0 quando perto: o BLEND cobre)
@@ -41,13 +42,21 @@ var lane_goal := LANE ## #653: para onde a faixa vai aos poucos quando a pessoa 
 const LANE_MPS := 0.7 ## m/s de mundo com que ela vai (o mesmo do desvio, `NpcActor.AVOID_MPS`): de uma vez eram 0,21 m de lado num quadro
 var give := 0.0 ## #653: horas de mundo que ainda atrasa para abrir espaço atrás de quem está logo à frente (`npc_renderer._passing`)
 var halt := 0.0 ## #653: horas de mundo que ainda fica de pé, à espera de quem está onde não cabem dois; cada olhada (`npc_renderer._fit`) renova
-var meet := 0.0 ## #653: o lado que abriu na última olhada para quem vem de frente (`npc_renderer._meeting`); 0 = ninguém
+var meet := 0.0 ## #653: o desvio (células, + = direita) que escolheu na última olhada para quem vem de frente (`npc_renderer._meeting`)
+var meet_right := Vector3.ZERO ## ... e para que lado é a direita dele no ponto do encontro
+var meeting := false ## ... e se vinha alguém
+const MEET_LEGS := 24 ## trechos, dos dois juntos, que `closest` olha no máximo
+const FACING := -0.3 ## cosseno entre os rumos: abaixo disto, um vem de frente para o outro
 var early := 0.0 ## #653: horas que anda à frente do motor, porque estava à vista quando o relógio voltou a ele (`npc_renderer._keep_place`)
 var _last_tick := INF
 var own := false ## #653: a perna nasceu no cliente (`npc_renderer._go`: da entrada ao posto), na hora do desenho: a hora do motor não diz nada dela
 var _walked := 0.0 ## #653: quanto já andou (unidades), no último `step`
 var waiting := false ## #653: de pé onde está: espera a vez atrás de quem sai junto (`leave_after`) ou quem está no vão (`stand`)
-var from_tick := 0.0 ## #597: de quando o boneco anda (a saída do motor; `hold` a adia para a hora em que a perna chegou ao desenho)
+var from_tick := 0.0: ## #597: de quando o boneco anda (a saída do motor; `hold` a adia para a hora em que a perna chegou ao desenho)
+	set(value):
+		if value != from_tick:
+			from_tick = value
+			done_at = INF # #1129: a rota andou no tempo: a chegada vista antes já não vale
 
 
 ## Monta a caminhada; false se não dá para andar (menos de duas células ou chegada antes da saída). `via`: por onde o boneco ainda passa
@@ -100,6 +109,7 @@ func hold(now: float) -> void:
 func leave_after(ahead: RefCounted, gap: float) -> void:
 	if pace > ahead.pace and cells[cells.size() - 1] == ahead.cells[ahead.cells.size() - 1]:
 		pace = ahead.pace
+		done_at = INF
 	from_tick = maxf(from_tick, ahead.from_tick + gap / minf(ahead.pace, pace))
 
 
@@ -114,6 +124,8 @@ func fraction(tick: float) -> float:
 
 ## Põe `position`/`heading` no ponto da rota em que o boneco está neste tick: o que o passo da perna anda desde a saída.
 func step(tick: float) -> void:
+	if done and tick >= done_at:
+		return
 	if lane != lane_goal:
 		lane = move_toward(lane, lane_goal, maxf(tick - _last_tick, 0.0) * 3600.0 * LANE_MPS / Grid.cell_meters)
 	var passed := tick - maxf(_last_tick, from_tick)
@@ -147,6 +159,7 @@ func step(tick: float) -> void:
 	arriving = clampf(1.0 - (total - d) / ARRIVE, 0.0, 1.0)
 	_walked = d
 	done = d >= total
+	done_at = tick if done else INF
 
 
 ## #660 (AD-418): o lado da faixa no ponto `d` do trecho `i`: o do trecho, misturado com o do vizinho perto da esquina (metade a metade nela).
@@ -187,6 +200,7 @@ func stand(hours: float) -> void:
 ## #653: o relógio voltou e esta pessoa vai com ele: o trecho em que está é procurado de novo desde o começo.
 func rewind() -> void:
 	cursor = 0
+	done_at = INF
 	from_tick += early # estava adiantada porque alguém a via: sai de novo na hora do motor
 	early = 0.0
 
@@ -204,6 +218,66 @@ func resume(now: float) -> void:
 ## #653: quanto falta andar (células).
 func left() -> float:
 	return maxf(0.0, total - along[cursor] - centre.distance_to(points[cursor]))
+
+
+## #653: onde e quando esta pessoa e a de `its` ficam mais perto, nas próximas `hours` horas de mundo, se cada uma seguir a sua rota no seu
+## passo e na sua faixa, sem desvio: x = (de cá para lá no chão, daqui a quantas horas), y = o rumo desta ali (e 1 se parou nos MEET_LEGS
+## trechos antes do fim das horas: mais adiante pode haver outro ponto mais perto), z = o da outra. INF nas horas
+## se ali não vêm de frente. Quem espera de pé (`halt`) conta parado. Só posição e passo: o ritmo dos quadros não entra.
+func closest(its: RefCounted, hours: float) -> Basis:
+	var none := Basis(Vector3(0.0, 0.0, INF), Vector3.ZERO, Vector3.ZERO)
+	var its_pace: float = its.pace if its.halt <= 0.0 else its.pace * 0.0001
+	if pace <= 0.0 or its_pace <= 0.0:
+		return none
+	var i := cursor
+	var j: int = its.cursor
+	var mine := _walked
+	var theirs: float = its._walked
+	var left_hours := hours
+	var best := INF
+	var at := Vector2.ZERO
+	var when := 0.0
+	var u_best := Vector2.ZERO
+	var v_best := Vector2.ZERO
+	var cut := 1.0
+	for _n in MEET_LEGS:
+		while i < points.size() - 2 and along[i + 1] - mine < 0.0001:
+			i += 1
+		while j < its.points.size() - 2 and its.along[j + 1] - theirs < 0.0001:
+			j += 1
+		var length := along[i + 1] - along[i]
+		var its_length: float = its.along[j + 1] - its.along[j]
+		if length <= 0.0 or its_length <= 0.0:
+			cut = 0.0
+			break
+		var u := Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z) / length
+		var v := Vector2(its.points[j + 1].x - its.points[j].x, its.points[j + 1].z - its.points[j].z) / its_length
+		var span := minf(minf((along[i + 1] - mine) / pace, (its.along[j + 1] - theirs) / its_pace), left_hours)
+		var lane_here := lane * clampf(minf(mine + span * pace, total - mine) / 0.5, 0.0, 1.0)
+		var its_lane: float = its.lane * clampf(minf(theirs + span * its_pace, its.total - theirs) / 0.5, 0.0, 1.0)
+		var from := Vector2(points[i].x, points[i].z) + u * (mine - along[i]) + Vector2(-u.y, u.x) * lane_here
+		var to: Vector2 = Vector2(its.points[j].x, its.points[j].z) + v * (theirs - its.along[j]) + Vector2(-v.y, v.x) * its_lane
+		var rel := to - from
+		var closing: Vector2 = v * its_pace - u * pace
+		var speed := closing.length_squared()
+		var t := clampf(-rel.dot(closing) / speed, 0.0, maxf(span, 0.0)) if speed > 0.0 else 0.0
+		rel += closing * t
+		var gap := rel.length_squared()
+		if gap < best:
+			best = gap
+			at = rel
+			when = hours - left_hours + t
+			u_best = u
+			v_best = v
+		left_hours -= span
+		mine += span * pace
+		theirs += span * its_pace
+		if left_hours <= 0.0 or mine >= total or theirs >= its.total:
+			cut = 0.0
+			break
+	if best == INF or u_best.dot(v_best) > FACING:
+		return none
+	return Basis(Vector3(at.x, at.y, when), Vector3(u_best.x, u_best.y, cut), Vector3(v_best.x, v_best.y, 0.0))
 
 
 ## #653: o caminho daqui até `reach` células adiante, no eixo da rota: o ponto de agora e as esquinas. Para numa virada de mais de 60°: dali

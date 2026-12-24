@@ -340,6 +340,7 @@ public static class LivingScopeProjector
                 // AD-173: o lote de verdade (quintal, passagem da porta à rua, rua da frente)
                 Lot = LotOf(world, city, building, resolved.Position, resolved.Croft),
                 Work = LivingWorld.Simulation.Cities.Works.WorkView.Of(world, building), // AD-184: canteiro
+                HouseOfFounderId = city.FounderHouse == building.Id.Value ? city.FounderId : null, // #195
                 DamagePm = building.DamagePm, // ADR-0073
             });
         }

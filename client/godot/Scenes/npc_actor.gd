@@ -861,6 +861,7 @@ func set_far(value: bool) -> void:
 	if far_lod == value:
 		return
 	far_lod = value
+	_calm = false # de longe não se vira para o rumo: de perto outra vez, vira
 	_refresh_thought()
 	_sync_rig()
 	for limb in _arms + _legs:
@@ -924,6 +925,7 @@ func _sync_rig() -> void:
 	var on: bool = _rig != null and _rig.active
 	if want == on:
 		return
+	_calm = false # #1129: com o rig o pé alcança a célula vizinha: olha o chão de novo
 	if want:
 		if _rig == null:
 			_rig = Rig.new()
@@ -1211,6 +1213,8 @@ func can_step_aside() -> bool:
 
 ## #653: sai de onde está desenhado para outro lugar: o passo para o lado passa a fazer parte do ponto de partida.
 func _leave_aside() -> void:
+	if aside != Vector3.ZERO:
+		_calm = false
 	aside = Vector3.ZERO
 	aside_goal = Vector3.ZERO
 
@@ -1337,7 +1341,13 @@ func set_hovered(hovered: bool) -> void:
 ## Movimento (posição e rumo): roda todo quadro para todo NPC, assim a caminhada dura exatamente o passo do servidor.
 func advance_motion(dt: float, plain := false) -> void:
 	_drawn = true
-	if (veil != null or world_leaps) and not plain: # #782: `plain` é o próprio véu pedindo o movimento de sempre
+	# #1129: parado, assentado e sem nada mudado desde o último quadro: não há conta a refazer (com véu, só quando é ele quem pede)
+	if _calm and (plain or veil == null) and avoid == avoid_goal and _halted() \
+			and transform == _calm_at and _frozen_at == _calm_at.origin and aloft == _calm_aloft:
+		return
+	_calm = false
+	# #782: `plain` é o próprio véu pedindo o movimento de sempre. #1129: quem está parado e à vista não tem o que saltar: não passa pela conta
+	if not plain and (veil != null or (world_leaps and not at_rest())):
 		SkipVeil.step(self, dt)
 		return
 	if frozen:
@@ -1347,6 +1357,8 @@ func advance_motion(dt: float, plain := false) -> void:
 	var world_dt := dt * world_rate * 3600.0 if world_rate > 0.0 else dt # #660: segundos de mundo do quadro (sem relógio, os reais)
 	if avoid != avoid_goal:
 		avoid += (avoid.lerp(avoid_goal, minf(1.0, dt * 10.0)) - avoid).limit_length(Grid.units(AVOID_MPS) * world_dt)
+		if avoid.is_equal_approx(avoid_goal):
+			avoid = avoid_goal
 	var step_aside := Vector3.ZERO
 	if aside != aside_goal:
 		step_aside = aside
@@ -1356,26 +1368,81 @@ func advance_motion(dt: float, plain := false) -> void:
 		walk.step(world_tick)
 		if _arrive_at != spread: # #653: o fim da rota é o lugar dele na célula, não o centro dela por dentro de quem já chegou
 			_arrive_at = spread if walk.arriving <= 0.0 else _arrive_at.move_toward(spread, Grid.units(AVOID_MPS) * world_dt)
-		position = walk.position + avoid * walk.taper + _arrive_at * walk.arriving + aside
-		if not far_lod and walk.heading.length_squared() > 0.0001:
-			rotation.y = lerp_angle(rotation.y, atan2(walk.heading.x, walk.heading.z), minf(1.0, dt * 10.0))
+		var turning := _place(_route_point(), walk.heading if not far_lod and walk.heading.length_squared() > 0.0001 else Vector3.ZERO, dt)
 		if _has_probe:
 			_on_ground(dt)
+			if walk.done and not turning:
+				_calm_down()
 		return
 	if _t < 1.0: # #653: no tempo do mundo (a duração foi feita no ritmo da largada; parado ou sem relógio na largada, no tempo real)
 		if _rate0 < 0.0: # o ritmo lido no quadro (o mesmo relógio que deu a duração; o de antes do 1º quadro podia ser de outro mundo)
 			_rate0 = world_rate
 		_t = minf(1.0, _t + (dt * world_rate / _rate0 if _rate0 > 0.0 else dt) / _duration)
 		var heading := _to - _from
-		position = _from.lerp(_to, _t) + avoid * sin(PI * _t) + aside
+		var at := _from.lerp(_to, _t) + avoid * sin(PI * _t) + aside
 		if heading.length() > 0.5: # passo de verdade: desvia para a direita no meio e volta ao lugar no fim
-			position += Vector3(-heading.z, 0, heading.x).normalized() * VEER * sin(PI * _t)
-		if heading.length() > 0.01 and not far_lod:
-			rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), minf(1.0, dt * 10.0))
-	else:
+			at += Vector3(-heading.z, 0, heading.x).normalized() * VEER * sin(PI * _t)
+		_place(at, heading if heading.length() > 0.01 and not far_lod else Vector3.ZERO, dt)
+	elif step_aside != Vector3.ZERO: # quem está parado não grava nada: somar zero todo quadro refazia o corpo inteiro da vila parada
 		position += step_aside
 	if _has_probe:
 		_on_ground(dt)
+		if _t >= 1.0:
+			_calm_down()
+
+
+## #1129: guarda como ficou quem está parado no plano: enquanto nada disto mudar, `advance_motion` não refaz nada. Na margem do rio
+## (`_in_relief`) o chão é medido todo quadro, como antes. `_frozen_at` cai quando a ação ou o terreno mudam (#611).
+var _calm := false
+var _calm_at := Transform3D.IDENTITY
+var _calm_aloft := false
+func _calm_down() -> void:
+	if ground_zone == null or _in_relief or avoid != avoid_goal or _footing != (0.0 if in_air() else 1.0) or not at_rest():
+		return
+	_calm = true
+	_calm_at = transform
+	_calm_aloft = aloft
+
+
+## #1129/#653: nada a andar: sem passo a dar nem passo para o lado por acabar, e com a rota (se há) já andada até o lugar dele na célula.
+func _halted() -> bool:
+	if aside != aside_goal:
+		return false
+	return _t >= 1.0 if walk == null else (walk.done and world_tick >= walk.done_at and _arrive_at == spread)
+
+
+## #1129: parado no lugar dele, e desenhado nele. Enquanto for assim, nada nele salta.
+func at_rest() -> bool:
+	if not _halted():
+		return false
+	if walk == null:
+		return true
+	var at := _route_point()
+	return position.x == at.x and position.z == at.z
+
+
+const FACED := 0.002 ## radianos (0,1°): daqui para o rumo certo não se vê
+const SCALE_STEP := 0.00001 ## a escala lida de volta da transformação perde a última casa: arredondada, não anda sozinha com o tempo
+
+
+## #653: a posição e o giro deste quadro numa gravação só, e nenhuma se nada mudou: cada uma, mesmo com o valor igual, refaz a transformação do
+## corpo e de todas as peças (#1129; a altura do chão medido não conta como mudança: quem a põe é `_on_ground`). `heading` ZERO: não gira.
+## True se ainda está a virar. O corpo só tem giro em Y e escala igual nos três eixos.
+func _place(at: Vector3, heading: Vector3, dt: float) -> bool:
+	if heading != Vector3.ZERO:
+		var facing := atan2(heading.x, heading.z)
+		if absf(angle_difference(rotation.y, facing)) > FACED:
+			var yaw := lerp_angle(rotation.y, facing, minf(1.0, dt * 10.0))
+			transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * snappedf(scale.x, SCALE_STEP)), at)
+			return true
+	if at != _on_plane():
+		position = at
+	return false
+
+
+## O ponto desenhado de quem está na rota: o dela, com o desvio, o lugar na célula perto do fim (#653) e o passo para o lado.
+func _route_point() -> Vector3:
+	return walk.position + avoid * walk.taper + _arrive_at * walk.arriving + aside
 
 
 ## À vista ou não, pelo dono da cena; quem está fora do desenho pelo pulo (#782) segue fora até voltar.
@@ -1404,10 +1471,10 @@ func settle(dt: float) -> void:
 		walk.halt = 0.0
 		if frozen: # em pausa `advance_motion` não anda a rota: sem isto a pessoa voltava no lugar velho e saltava ao retomar
 			walk.step(world_tick)
-			position = walk.position + avoid * walk.taper + _arrive_at * walk.arriving
+			_place(_route_point(), Vector3.ZERO, dt)
 	else:
 		_t = 1.0
-		position = _to
+		_place(_to, Vector3.ZERO, dt)
 	advance_motion(dt, true)
 
 
