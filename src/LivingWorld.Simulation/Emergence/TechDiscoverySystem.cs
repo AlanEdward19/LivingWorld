@@ -78,6 +78,7 @@ public sealed class TechDiscoverySystem : ISimulationSystem
 
         // AD-176: a técnica de calçar entra pelo mesmo caminho (pressão da rua de terra batida, habilidade, trecho de teste)
         LivingWorld.Simulation.Cities.Streets.PavingTechnique.Tick(world, ctx, residents, PendingPavingCities(world), SystemName);
+        LivingWorld.Simulation.Cities.Wells.WellTechnique.Tick(world, ctx, residents); // #194: e a de cavar poço
 
         Spread(world, ctx, residents);
     }
