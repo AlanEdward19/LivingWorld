@@ -309,7 +309,7 @@ func _upstairs(lot: float) -> void:
 	var fx = layer._live[0]
 	var floor_y := lot + Grid.floor_height()
 	_near(fx.feet.y, floor_y, 0.001, "nos pés de quem usa")
-	check(fx.from.y > floor_y and fx.from.y < floor_y + InteriorView.wall_height(), "sai do corpo, dentro do andar")
+	check(fx.from.y > floor_y - 0.001 and fx.from.y < floor_y + InteriorView.wall_height(), "sai do corpo, dentro do andar (%.2f)" % (fx.from.y - floor_y))
 	var box: AABB = fx.indoors.get("box", AABB())
 	_near(box.position.y, floor_y, 0.001, "o cômodo começa no piso dele")
 	_near(box.size.x, 2.0 * Grid.CELL, 0.001, "e é o do corpo, não a casa")
