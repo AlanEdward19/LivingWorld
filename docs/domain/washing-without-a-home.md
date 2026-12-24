@@ -16,6 +16,7 @@ Com `NeedCritical.washWork` no catálogo da casa (`WashWork`, dado):
   conversa, do ócio, da saída de quem não tem emprego e do cochilo de quem tem sono acima de `sleepAbove`; começada,
   vai até o fim. Fome, sede e sono críticos vêm sempre antes.
 - **Com a água na mão.** Lava-se logo, em vez de esperar a sujeira tirar saúde e beber a água nesse tempo.
+  À beira do rio a água não acaba, e vale a regra da #908: segura até a linha em que perde saúde.
 - **A roupa.** Suja, a roupa vestida apressa a sujeira do corpo, e na rua não há cesto nem varal. No banho, a pessoa
   enxágua a peça que já iria ao cesto. Ela gasta como em qualquer lavagem e fica surrada, mas não se desfaz.
 
