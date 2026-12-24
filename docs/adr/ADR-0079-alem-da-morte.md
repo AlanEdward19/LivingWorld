@@ -36,6 +36,5 @@ primitivas (Fase 16) já tinha a longevidade, o `npc.reincarnate` (traços e hab
 ## Consequências
 - **Positivas**: poder novo desse tipo é dado; o mundo sem ele não paga nada e guarda o mesmo hash.
 - **Negativas / trade-offs**: quem morreu antes de o mundo ter um poder de volta não está no livro e não volta; o que foi para o caixa da
-  cidade por falta de herdeiro não é devolvido, nem a despensa herdada (a comida já se misturou à da casa: só a moeda e a oficina voltam);
-  o fantasma ainda não tem desenho no cliente.
-- **Follow-ups**: desenhar o fantasma para quem o vê (issue própria).
+  cidade por falta de herdeiro não é devolvido, nem a despensa herdada (a comida já se misturou à da casa: só a moeda e a oficina voltam).
+- **Follow-ups**: o desenho para quem o vê (#783, feito: o canal do jogador diz `saw`, `heard` ou `gone`, e só ao corpo que percebe).

@@ -293,10 +293,10 @@ public class SocialInteractionsTests
         }
 
         Assert.Equal(Day(259), Day(259));
-        // #412: quatro sementes (#380). Com a rotina de deitar numa hora só, o casal da 259 dorme antes do carinho das 17 h e se fala no dia seguinte; de 255 a 268 só ela mudou, as outras se falam em 6 a 16 h
-        ulong[] seeds = [258, 259, 260, 261];
-        var met = seeds.Select(seed => Day(seed).Met).ToList();
-        Assert.True(met.Count(m => m) >= 3, $"procuraram companhia no primeiro dia: {string.Join(", ", met)}");
+        // #1147: oitenta sementes seguidas em vez de quatro: em umas cinco de cem o casal dorme antes do carinho das 17 h e só se fala no dia seguinte (#412), e quais são muda com qualquer mudança na rotina
+        // da casa. Medido em 230 a 309: 75 se falam no primeiro dia antes do #1147 e 76 depois.
+        var met = Enumerable.Range(230, 80).Select(seed => (Seed: seed, Day((ulong)seed).Met)).ToList();
+        Assert.True(met.Count(m => m.Met) >= 68, $"não procuraram companhia no primeiro dia: {string.Join(", ", met.Where(m => !m.Met).Select(m => m.Seed))}");
     }
 
     /// <summary>#259: o NPC também puxa conversa com o corpo que o jogador conduz (<c>initiative.toPlayer</c> no catálogo), pelo mesmo <see cref="SocialInteractions.Start"/> do jogador:

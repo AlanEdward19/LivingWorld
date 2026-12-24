@@ -162,6 +162,23 @@ public class MigrationSystemTests
     }
 
     [Fact]
+    public void A_homeless_person_a_player_conducts_does_not_move_city_on_its_own()
+    {
+        var world = MakeWorld(MakeRules(foodWeight: 1));
+        var (origin, destination) = MakeTwoCities(world);
+        var (npc, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 0, destinationFood: 1000);
+        household.Evict(0);
+        Assert.True(npc.Incarnate("alan").IsSuccess);
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+        Assert.Null(household.PendingRelocationCity);
+
+        npc.ReleaseController();
+        new MigrationSystem().Tick(world, MakeCtx(world));
+        Assert.Equal(destination.Id, household.PendingRelocationCity); // sem jogador, muda como antes
+    }
+
+    [Fact]
     public void Migrating_npc_never_ends_up_with_no_city_it_moves_directly_to_the_destination()
     {
         var world = MakeWorld(MakeRules(foodWeight: 1));
@@ -609,5 +626,48 @@ public class MigrationSystemTests
 
         Assert.Equal(origin.Id, head.City); // estabilizou -- nunca migrou, então nunca oscilou de volta
         Assert.Equal(origin.Id, household.City);
+    }
+
+    /// <summary>#923: a família de quem é conduzido não muda de cidade sem ele decidir; a mesma família sem jogador muda.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_household_with_a_conducted_adult_does_not_move_to_another_city_on_its_own(bool conducted)
+    {
+        var world = MakeWorld(MakeRules(foodWeight: 1));
+        var (origin, destination) = MakeTwoCities(world);
+        var (npc, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 0, destinationFood: 1000);
+        if (conducted) Assert.True(npc.Incarnate("alan").IsSuccess);
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+
+        Assert.Equal(conducted ? (CityId?)null : destination.Id, household.PendingRelocationCity);
+    }
+
+    /// <summary>#923: a pergunta que os sistemas fazem antes de decidir pela casa: mora nela um adulto ou idoso vivo que um jogador conduz? Criança conduzida não conta, nem quem já morreu.</summary>
+    [Theory]
+    [InlineData(30, true, true)]
+    [InlineData(70, true, true)]
+    [InlineData(10, true, false)]
+    [InlineData(30, false, false)]
+    public void A_household_has_a_conducted_adult_only_while_a_living_grown_member_is_conducted(int age, bool conducted, bool expected)
+    {
+        var world = MakeWorld(MakeRules());
+        var (origin, destination) = MakeTwoCities(world);
+        var (_, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 0, destinationFood: 0);
+        Assert.False(MigrationSystem.HasConductedAdult(world, household));
+
+        var member = new Npc(
+            new NpcId(3), "npc-3", Sex.Female, world.CurrentDate.AddYears(-age), ScenarioRunner.DefaultCulture,
+            origin.Location, motherId: null, fatherId: null, household: household.Id, health: 80,
+            personality: NeutralPersonality, profession: ProfessionType.None, currentLocation: origin.Location, city: origin.Id);
+        world.AddNpc(member);
+        household.AddMember(member.Id);
+        if (conducted) Assert.True(member.Incarnate("alan").IsSuccess);
+
+        Assert.Equal(expected, MigrationSystem.HasConductedAdult(world, household)); // não precisa ser o chefe
+
+        member.Die(world.CurrentDate);
+        Assert.False(MigrationSystem.HasConductedAdult(world, household));
     }
 }

@@ -105,6 +105,20 @@ func test_ground_draws_streets_only_where_roads_say_and_lot_variants_from_deltas
 	app.queue_free()
 
 
+func test_founder_house_sheet_says_whose_it_is_and_links_to_the_person() -> void: # #195
+	var app = await city_app(tree)
+	app.stream.delta_applied.emit(O.delta({"buildingUpserts": [
+		{"id": {"value": 31}, "buildingTypeId": 3, "location": {"x": 0, "y": 0}, "floors": 1, "groundFootprint": [{"cell": {"x": 0, "y": 0}, "material": 2}], "houseOfFounderId": 7},
+		{"id": {"value": 32}, "buildingTypeId": 3, "location": {"x": 5, "y": 2}, "floors": 1, "groundFootprint": [{"cell": {"x": 0, "y": 0}, "material": 2}]}]}))
+	app.world_view._process(0.016)
+	await app.inspector.inspect(Registry.ref(Registry.BUILDING, 31))
+	check("Casa de quem fundou a cidade" in app.inspector.text, app.inspector.text)
+	check(app.inspector.link_refs.any(func(r): return Registry.key(r) == "person:7"), "link para quem fundou")
+	await app.inspector.inspect(Registry.ref(Registry.BUILDING, 32))
+	check(not "fundou" in app.inspector.text, "outra casa não leva a marca")
+	app.queue_free()
+
+
 func test_street_and_lot_sheets_and_short_hover() -> void:
 	var app = await city_app(tree)
 	await app.inspect(Registry.ref(Registry.STREET, "1,4"))

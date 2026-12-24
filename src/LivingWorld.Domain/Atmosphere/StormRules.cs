@@ -66,6 +66,10 @@ public sealed record StormRules
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public WindDamageRules? WindDamage { get; init; }
 
+    /// <summary>#317: o que o vendaval faz com as pessoas e a lavoura; nulo (o padrão) = nada, e fora do snapshot, como <see cref="WindDamage"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GaleRules? Gale { get; init; }
+
     public static string? Validate(StormRules r)
     {
         foreach (var (name, v, lo, hi) in new[]
@@ -85,6 +89,7 @@ public sealed record StormRules
         })
             if (!(v >= lo && v <= hi)) return $"{name}: fora de [{lo}, {hi}]";
         if (r.WindDamage is { } wind && WindDamageRules.Validate(wind) is { } error) return $"WindDamage.{error}";
+        if (r.Gale is { } gale && GaleRules.Validate(gale) is { } bad) return $"Gale.{bad}";
         return r.HurricaneWindMs < r.NamedWindMs ? "HurricaneWindMs: menor que NamedWindMs" : null;
     }
 }
