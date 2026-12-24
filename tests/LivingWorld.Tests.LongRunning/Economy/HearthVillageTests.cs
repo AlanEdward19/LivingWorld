@@ -110,8 +110,8 @@ public sealed class HearthVillageTests
 
     // ---------- mortes no inverno: a mesma vila com lenha farta e sem nenhuma
 
-    /// <summary>Só o tempo, a casa, a doença e a morte rodam: o que muda entre os braços é a lenha. 2.000 pessoas porque a 600 cada braço
-    /// tem ~20 mortes no inverno e o ruído esconde +10%.</summary>
+    /// <summary>Só o tempo, a casa, a doença e a morte rodam: o que muda entre os braços é a lenha. 6.000 pessoas porque o efeito é de +11%:
+    /// a 600 cada braço tem ~20 mortes no inverno; a 2.000, ~40, e o sorteio ainda empata o par em 1 de cada 11 vilas (73 de 80 seeds).</summary>
     [Fact]
     public void Houses_without_wood_lose_more_people_in_winter_than_the_same_houses_with_wood()
     {
@@ -119,7 +119,7 @@ public sealed class HearthVillageTests
         var systems = new HashSet<string> { "climate-year", "weather", HearthSystem.SystemName, "population-mortality", "health-outbreak" };
         var pairs = Enumerable.Range(1, seeds).AsParallel().AsOrdered().WithDegreeOfParallelism(Environment.ProcessorCount).Select(s =>
         {
-            var start = WorldSnapshot.Serialize(ScenarioRunner.Create((ulong)s, initialPopulation: 2_000, hearthRules: Rules with { WoodlandHaPerFounder = 0 }).World);
+            var start = WorldSnapshot.Serialize(ScenarioRunner.Create((ulong)s, initialPopulation: 6_000, hearthRules: Rules with { WoodlandHaPerFounder = 0 }).World);
             int Deaths(bool wood)
             {
                 var world = WorldSnapshot.Deserialize(start);

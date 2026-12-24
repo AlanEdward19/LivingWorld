@@ -18,8 +18,8 @@ nome do campo. A vila de código e os mundos do menu ligam. Com o bloco, a cidad
   sem lenha nenhuma. Custa o dia e fome. Temporal e neve funda impedem.
 - **Mata**: hectares pela gente que fundou a cidade; rebrota por ano até o teto. Acabou, ninguém corta nem cata.
 - **Lenheiro**: corta por encomenda (o que falta às casas menos o que tem pronto), como o ferreiro. Quantos trabalham ali segue
-  a encomenda média do mês: contrata no frio e esvazia no verão, sem trocar de gente a cada geada. O pátio já abre com turma e lenha
-  pronta. O preço segue a procura do dia contra o estoque.
+  a encomenda média do mês: contrata no frio e esvazia no verão, sem trocar de gente a cada geada. O pátio já abre com turma.
+  O preço segue a procura do dia contra o estoque.
 - **Quem o jogador comanda** não é mandado à mata nem paga a lenha.
 - **Render**: com lenha para menos de `RationBelowDays`, a casa queima só parte do que o frio pede.
 
