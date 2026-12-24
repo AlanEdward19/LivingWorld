@@ -75,7 +75,7 @@ public sealed class VoyageEndpointsTests : IClassFixture<LivingWorldApiFactory>
         // uma nave enorme se vê anos antes, pela mesma regra: o primeiro universo em que uma já freia ao começar
         const double huge = 1e15;
         scenario["Cosmos"]!["Events"]!["Exodus"]!["Craft"]!["Glow"]!["DryKg"] = huge;
-        scenario["Cosmos"]!["Seed"] = MenuSkies.FirstSeed("vila-pequena", sky => sky.Events.Underway(0).Any(c =>
+        scenario["Cosmos"]!["Seed"] = MenuSkies.FirstSeed("vila-pequena", "uma nave enorme que já freia no instante 0", sky => sky.Events.Underway(0).Any(c =>
             c.Passage!.Glow(sky.Rules.Events.Flight.Craft!.Glow! with { DryKg = huge }, 0)?.Magnitude <= sky.Rules.Events.NakedEyeMagnitude));
         var created = await player.PostAsJsonAsync("/worlds/create", new { scenarioJson = scenario.ToJsonString(), name = "Luz" });
         Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync());
