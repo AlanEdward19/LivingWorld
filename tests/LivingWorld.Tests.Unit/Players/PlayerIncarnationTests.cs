@@ -23,9 +23,9 @@ public class PlayerIncarnationTests
         public void Record(WorldEvent evt) => Events.Add(evt);
     }
 
-    private static (WorldState World, WorldClock Clock, BufferingWorldEventSink Sink, TickContext Ctx) Village(ulong seed)
+    private static (WorldState World, WorldClock Clock, BufferingWorldEventSink Sink, TickContext Ctx) Village(ulong seed, LivingWorld.Domain.Hearth.HearthRules? hearth = null)
     {
-        var (world, _) = ScenarioRunner.Create(seed);
+        var (world, _) = ScenarioRunner.Create(seed, hearthRules: hearth);
         var sink = new BufferingWorldEventSink();
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink);
         clock.Run(world, 96); // contratações acontecem nos primeiros dias
@@ -88,8 +88,10 @@ public class PlayerIncarnationTests
     [Fact]
     public void A_controlled_npc_ages_and_needs_exactly_like_an_equal_one_for_a_year()
     {
-        var (a, clockA, _, _) = Village(3);
-        var (b, clockB, _, ctxB) = Village(3);
+        // #189: sem a lenha. Com ela os dois são iguais por 2.087 horas e se separam no dia em que o preço da lenha muda: o valor do trabalho do dia é
+        // fotografado por quem pergunta primeiro, antes ou depois do reajuste
+        var (a, clockA, _, _) = Village(3, LivingWorld.Domain.Hearth.HearthRules.Disabled);
+        var (b, clockB, _, ctxB) = Village(3, LivingWorld.Domain.Hearth.HearthRules.Disabled);
         var controlled = Pick(b);
         var twin = a.FindNpc(controlled.Id)!;
         Assert.True(PlayerCommands.Incarnate(b, ctxB, controlled.Id, "alan").IsSuccess);

@@ -435,7 +435,8 @@ public class GossipTests
             populationRules: ScenarioRunner.DefaultPopulationRules with { Transitions = null }, // #161: nem a tristeza no cuidado, nem o ciclo que falha, nem os gêmeos do mesmo óvulo
             familyRules: ScenarioRunner.DefaultFamilyRules with { Care = null }, // #151: nem o cuidado de gestante e idoso
             cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { Places = null, Wells = null } },
-            dearthRules: new LivingWorld.Domain.Economy.DearthRules());
+            dearthRules: new LivingWorld.Domain.Economy.DearthRules(),
+            hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled); // #189: nem a lenha
         clock.Run(world, 90 * Day);
         world.NeedsRules = world.NeedsRules with
         {

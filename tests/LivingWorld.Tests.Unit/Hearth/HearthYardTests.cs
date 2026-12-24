@@ -81,4 +81,30 @@ public sealed class HearthYardTests
         Assert.NotEmpty(met);
         Assert.Equal(hearth, met.All(k => Far(k.From, k.To) <= crew / 2 + 1));
     }
+
+    /// <summary>Quem está sob comando do jogador não é mandado à mata nem paga a lenha; sem comando, a casa volta a contar com ele.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_house_does_not_send_to_the_woods_a_body_the_player_commands(bool commanded)
+    {
+        var world = ScenarioRunner.Create(1, initialPopulation: 40).World;
+        foreach (var npc in world.Npcs)
+        {
+            npc.TryDebitWallet(npc.Wallet);
+            npc.SetControlledAction(commanded ? LivingWorld.Domain.Behavior.ActionType.Idle : null);
+        }
+        foreach (var house in world.Households)
+            if (house.Stock.GetValueOrDefault(new(Rules.FuelResourceId)) is > 0 and var units) house.Withdraw(new(Rules.FuelResourceId), units);
+        foreach (var house in world.Hearth!.Houses) house.EmberMilli = 0;
+        int sent = 0;
+        var clock = new WorldClock(ScenarioRunner.DefaultSystems().Where(s => s.Name is "climate-year" or "weather" or HearthSystem.SystemName).ToList());
+        for (int day = 0; day < 3; day++)
+        {
+            clock.Run(world, DayHours);
+            sent += world.Hearth.Houses.Count(h => h.GatherDay >= 0);
+        }
+
+        Assert.Equal(commanded, sent == 0);
+    }
 }

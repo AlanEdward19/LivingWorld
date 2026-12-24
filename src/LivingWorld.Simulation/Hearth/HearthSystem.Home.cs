@@ -27,7 +27,7 @@ public sealed partial class HearthSystem
         long cash = 0; // a moeda de agora: a lenha do dia já saiu dela
         var members = household.Members; // por índice: sem enumerador alocado
         for (int i = 0; i < members.Count; i++)
-            if (world.FindNpc(members[i]) is { IsAlive: true, ControlMode: null } npc
+            if (world.FindNpc(members[i]) is { IsAlive: true, ControlMode: null, ControlledAction: null } npc
                 && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Child) cash += npc.Wallet.Amount;
         double missing = Math.Max(0, view.FoodPerDay * rules.ComfortsAfterFoodDays - view.Pantry);
         return cash - (long)Math.Ceiling(missing * FoodPrice(world, shop));

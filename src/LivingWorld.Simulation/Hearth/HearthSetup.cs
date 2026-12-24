@@ -90,7 +90,7 @@ public static class HearthSetup
     }
 
     /// <summary>A vila que se preparou para a estação já abre com os lenheiros que a lenha do dia pede, como as oficinas abrem com mestre: primeiro
-    /// quem é do ofício, depois os adultos sem emprego por ordem de id. Sem isto todos iam para o campo na primeira hora (a primeira mão numa terra vazia
+    /// quem é do ofício, depois os adultos sem emprego, do último número para o primeiro (qualquer ordem serve, desde que seja sempre a mesma). Sem isto todos iam para o campo na primeira hora (a primeira mão numa terra vazia
     /// vale muito) e a carência de trocar de emprego deixava o pátio vazio o primeiro mês inteiro. Com carreiras, o emprego é o delas.</summary>
     private static void ManYards(WorldState world, HearthRules rules, HearthLedger ledger)
     {
@@ -104,7 +104,7 @@ public static class HearthSetup
             var hands = world.Npcs
                 .Where(n => n.IsAlive && n.City == yard.City && n.Employer is null && n.ControlMode is null && world.PopulationRules.IsTradeAge(n.AgeYears(world.CurrentDate))
                     && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Adult)
-                .OrderBy(n => n.Profession != trade).ThenBy(n => n.Id.Value).Take(wanted).ToList();
+                .OrderBy(n => n.Profession != trade).ThenByDescending(n => n.Id.Value).Take(wanted).ToList();
             foreach (var npc in hands)
             {
                 if (!yard.Hire(npc.Id).IsSuccess) break; // sem vaga
