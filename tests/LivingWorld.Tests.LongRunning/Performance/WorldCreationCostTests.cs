@@ -16,7 +16,8 @@ public class WorldCreationCostTests
         ScenarioRunner.Create(42, initialPopulation: 6000); // mesmo caminho aquecido fora da medição
         var samples = new List<double>();
         var allocated = new List<long>();
-        for (int i = 0; i < 3; i++)
+        int rounds = int.TryParse(Environment.GetEnvironmentVariable("LW_CREATION_COST_SAMPLES"), out int asked) ? asked : 3;
+        for (int i = 0; i < rounds; i++)
         {
             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
             long before = GC.GetTotalAllocatedBytes(precise: true); // o processo inteiro: a criação usa mais de uma thread

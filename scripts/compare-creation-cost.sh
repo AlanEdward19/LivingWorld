@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Compara 6000 NPCs em braços alternados. Uso: bash scripts/compare-creation-cost.sh <checkout-base> [diretório-saída]
-# O limite de +5% vale para o que não oscila com a máquina: os bytes alocados e o menor tempo das nove criações (#162). A mediana do
-# tempo sai no resultado, mas não decide: com a mesma versão nos dois braços ela já variou de 0,89 a 1,13.
+# Compara 6000 NPCs. Uso: bash scripts/compare-creation-cost.sh <checkout-base> [diretório-saída]
+# Os dois braços rodam ao mesmo tempo, 5 rodadas de 8 criações, para pegarem a mesma rajada da máquina (#162). O limite de +5% vale para
+# os bytes alocados e para o menor tempo. Mesma versão nos dois braços, em 4 núcleos: um depois do outro o menor tempo deu de 0,94 a 1,13;
+# ao mesmo tempo, 0,93 e 1,00 (mediana 0,95 e 1,04).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BASE="${1:?informe o checkout base com o mesmo WorldCreationCostTests}"
@@ -9,12 +10,14 @@ CURRENT="$PWD"
 OUT_DIR="${2:-$(mktemp -d)}"
 mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
-for round in 1 2 3; do
+for arm in "$BASE" "$CURRENT"; do (cd "$arm" && bash scripts/build.sh) >"$OUT_DIR/build.log" 2>&1; done
+for round in 1 2 3 4 5; do
   for arm in before after; do
     TARGET="$CURRENT"
     [ "$arm" = before ] && TARGET="$BASE"
-    (cd "$TARGET" && LW_CREATION_COST_OUT="$OUT_DIR/$arm-$round.txt" bash scripts/test.sh --project longrunning --filter WorldCreationCostTests) >"$OUT_DIR/$arm-$round.log" 2>&1
+    (cd "$TARGET" && LW_CREATION_COST_SAMPLES=8 LW_CREATION_COST_OUT="$OUT_DIR/$arm-$round.txt" bash scripts/test.sh --project longrunning --no-build --filter WorldCreationCostTests) >"$OUT_DIR/$arm-$round.log" 2>&1 &
   done
+  wait
 done
 python3 - "$OUT_DIR" <<'PY'
 import json, statistics, sys
