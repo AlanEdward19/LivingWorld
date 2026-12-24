@@ -6,6 +6,7 @@ using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Tests.Shared.Snapshot;
 using Microsoft.EntityFrameworkCore;
 
 namespace LivingWorld.Tests.Integration.World;
@@ -33,7 +34,8 @@ public class OldInventionSaveTests
         if (withDelta) Put("deltaTick", "deltaHash", "delta", save["tick"]!.GetValue<long>());
 
         var runner = new PersistentWorldRunner(repository, BranchId.Root, snapshotIntervalTicks: 1);
-        var world = runner.LoadLatest()!; // recusa se o hash não for o gravado
+        var world = runner.LoadLatest()!; // recusa se o hash do que se leu não for o gravado
+        Assert.Equal(save[withDelta ? "deltaHash" : "hash"]!.GetValue<string>(), OldSaves.HashBeforeConversion(world)); // e o aberto não ganhou nem perdeu nada (#175)
 
         Assert.NotEmpty(world.Invention!.Items);
         Assert.Null(world.InventionRules!.Cargo);
