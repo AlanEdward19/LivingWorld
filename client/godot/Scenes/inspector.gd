@@ -346,6 +346,9 @@ func _describe_building(id: int) -> Dictionary:
 	if lodging is Dictionary:
 		lines.append("Hospedagem: %d/%d vagas · aluguel %d/mês%s" % [int(lodging.occupied), int(lodging.units), int(lodging.rentPerMonth),
 			(" · diária %d" % int(lodging.nightlyRate)) if int(lodging.nightlyRate) > 0 else ""])
+	var founder := int(building.get("founder", -1)) # #195
+	if founder >= 0:
+		lines.append("Casa de quem fundou a cidade: o largo se abriu na porta dela")
 	if int(building.get("value", 0)) > 0:
 		lines.append("Valor estimado: %d" % int(building.value))
 	if store.pending_footprints.has(id):
@@ -355,6 +358,8 @@ func _describe_building(id: int) -> Dictionary:
 	var lot_view := Describe.lot(store, id)
 	lines.append_array(lot_view.lines)
 	var links: Array = lot_view.links + state_view.links
+	if founder >= 0:
+		links.append(["Fundador(a)", Registry.ref(Registry.PERSON, founder)])
 	if int(store.interior.get("building", -1)) == id:
 		lines.append("Quem está dentro agora:")
 		for occupant in store.interior.get("occupants", []):

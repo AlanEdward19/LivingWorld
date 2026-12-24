@@ -391,7 +391,8 @@ public static class EntityInspectionQuery
         {
             if (world.FindCity(id) is not { } city) return null;
             var links = Links(city.FoundedFromCityId is { } from ? CityLink("founded-from", from) : null,
-                city.MergedIntoCityId is { } into ? CityLink("merged-into", into) : null, Person("founder", city.FounderId));
+                city.MergedIntoCityId is { } into ? CityLink("merged-into", into) : null, Person("founder", city.FounderId),
+                city.FounderHouse is { } house && world.FindBuilding(new BuildingId(house)) is not null ? BuildingLink("founder-house", house) : null); // #195
             var buildings = world.Buildings.Where(b => b.City == id).OrderBy(b => b.Id.Value).ToList();
             var states = ObservableProjector.BuildingStates(ctx, buildings, windows: false); // #225: o nome de todos de uma vez (uma passada, não uma por prédio)
             for (int i = 0; i < buildings.Count; i++)

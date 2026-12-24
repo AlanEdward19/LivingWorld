@@ -28,14 +28,15 @@ public static class MenuWorlds
             var baseRules = off ?? LivingWorld.Domain.Cities.CityLayoutRules.Default;
             off = baseRules with { Streets = baseRules.Streets.WithAd195Mode(ad195) };
         }
-        // #194: LW_194=off = sem poço nem chafariz; `streets` = o par de mesma semente num teste só. As duas partem do traçado que o próprio
-        // mundo declara, e só a regra pedida muda
-        bool wellsOff = Environment.GetEnvironmentVariable("LW_194") == "off";
+        // `streets` = o par de mesma semente num teste só; #195: LW_195=off = oficina no lote mais perto do largo; #194: LW_194=off = sem poço
+        // nem chafariz. As duas partem do traçado que o próprio mundo declara, e só a regra pedida muda
+        bool placesOff = Environment.GetEnvironmentVariable("LW_195") == "off", wellsOff = Environment.GetEnvironmentVariable("LW_194") == "off";
         LivingWorld.Domain.Cities.CityLayoutRules? Patched(LivingWorld.Domain.Cities.CityLayoutRules? own)
         {
-            if (!wellsOff && streets is null) return off;
-            var rules = off ?? own ?? LivingWorld.Domain.Cities.CityLayoutRules.Default;
-            var patched = wellsOff ? rules.Streets with { Wells = null } : rules.Streets;
+            if (!placesOff && !wellsOff && streets is null) return off;
+            var rules = off ?? own ?? ScenarioRunner.DefaultCityLayout;
+            var patched = placesOff ? rules.Streets with { Places = null } : rules.Streets;
+            if (wellsOff) patched = patched with { Wells = null };
             return rules with { Streets = streets?.Invoke(patched) ?? patched };
         }
         // #68/#202: LW_PRESENCE=on liga todas as mecânicas que já têm encontro e off desliga (pareado no mesmo binário); vazio = o cenário
@@ -51,7 +52,8 @@ public static class MenuWorlds
         edit?.Invoke(root.AsObject());
         if (presence is not null) root["Presence"] = System.Text.Json.JsonSerializer.SerializeToNode(presence);
         off = Patched(root["CityLayout"] is { } declared
-            ? System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Cities.CityLayoutRules>(declared) : null);
+            ? System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Cities.CityLayoutRules>(
+                LivingWorld.Simulation.Cities.CityScenarioLoader.OverDefaultStreets(declared.AsObject())) : null);
         if (off is not null) root["CityLayout"] = Declared(off);
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         if (!loaded.IsSuccess) throw new InvalidOperationException($"{period}: {loaded.Error}");
