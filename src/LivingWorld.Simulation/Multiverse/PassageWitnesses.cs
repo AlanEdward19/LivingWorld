@@ -67,16 +67,18 @@ internal static class PassageWitnesses
         var reaction = other.ControllerId is not null ? PassageReaction.Remember // quem o jogador conduz decide por si
             : Decide(world, ctx, npc, crossing, other, sense, closeness, rules);
         double nerves = closeness * (1.5 - other.Personality.EmotionalStability / 100.0);
-        // a primeira vez marca para sempre; quem já viu coisa assim guarda uma lembrança comum, que o resumo das memórias junta depois
+        // a primeira vez marca para sempre; quem já viu coisa assim fica com a memória emocional, que tem limite, e só guarda outra se passou a temer mais um lugar
         bool used = other.Psyche?.Memories.Any(m => m.Kind == LifeEventKind.SawPower) == true;
         PsycheMechanic.Experience(world, other, LifeEventKind.SawPower, sense == PassageSense.Light ? npc.Id.Value : 0, ctx.CurrentTick, nerves,
             reaction == PassageReaction.Follow ? new LifeEventImpact(60, Fear: 0.1, Joy: 0.3) : new LifeEventImpact(60, Fear: reaction == PassageReaction.Flee ? 0.6 : 0.3));
         bool saw = sense == PassageSense.Light, arrived = crossing.Step == PassageStep.Arrive;
-        world.AddNpcMemory(other.Id, MemoryCategory.Episodic, saw
-                ? arrived ? $"{other.Name} viu {npc.Name} surgir do nada" : $"{other.Name} viu {npc.Name} abrir uma passagem no ar"
-                : sense == PassageSense.Sound ? $"{other.Name} ouviu um estrondo que não soube explicar" : $"{other.Name} sentiu o chão tremer sem saber por quê",
-            saw && !used ? 70 : 40, ctx.CurrentTick, saw ? [npc.Id] : [], crossing.Cell, LlmRules.Default.CanonicalMemoryImportanceThreshold,
-            reaction == PassageReaction.Flee && !feared ? KnowledgeKind.Danger : KnowledgeKind.None, saw ? npc.Id : null);
+        bool scared = reaction == PassageReaction.Flee && !feared;
+        if (!used || scared)
+            world.AddNpcMemory(other.Id, MemoryCategory.Episodic, saw
+                    ? arrived ? $"{other.Name} viu {npc.Name} surgir do nada" : $"{other.Name} viu {npc.Name} abrir uma passagem no ar"
+                    : sense == PassageSense.Sound ? $"{other.Name} ouviu um estrondo que não soube explicar" : $"{other.Name} sentiu o chão tremer sem saber por quê",
+                saw && !used ? 70 : 40, ctx.CurrentTick, saw ? [npc.Id] : [], crossing.Cell, LlmRules.Default.CanonicalMemoryImportanceThreshold,
+                scared ? KnowledgeKind.Danger : KnowledgeKind.None, saw ? npc.Id : null);
         if (sense == PassageSense.Tremor) PlayerCommands.WakeNow(world, other);
         if (reaction != PassageReaction.Remember)
             ctx.LogEvent(WorldEventKind.PassageWitnessed, string.Create(CultureInfo.InvariantCulture,

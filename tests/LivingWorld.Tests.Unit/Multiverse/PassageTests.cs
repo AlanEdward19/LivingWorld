@@ -241,7 +241,7 @@ public class PassageTests
         See();
         Assert.Equal((before.Lasting + 1, before.Common, before.Danger + 1), Kept());
         See();
-        Assert.Equal((before.Lasting + 1, before.Common + 1, before.Danger + 1), Kept());
+        Assert.Equal((before.Lasting + 1, before.Common, before.Danger + 1), Kept());
     }
 
     /// <summary>Aceite (c) da #1166: quem está perto percebe e reage conforme o dado e o temperamento; quem está longe, não.</summary>
