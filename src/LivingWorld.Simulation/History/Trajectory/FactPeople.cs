@@ -43,7 +43,7 @@ public static class FactPeople
     /// planta, luta, livro, relato, vento, acontecimento do céu ou viagem de quem caiu dele. Tipo novo que comece assim entra aqui.</summary>
     internal static bool StartsWithAnotherNumber(WorldEventKind kind) => kind is
         WorldEventKind.OutbreakStarted or WorldEventKind.OutbreakEnded
-        or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.GridFailure or WorldEventKind.WorldEnded or WorldEventKind.WindStorm or WorldEventKind.GaleBegan
+        or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.GridFailure or WorldEventKind.WorldEnded or WorldEventKind.WindStorm or WorldEventKind.GaleBegan or WorldEventKind.GaleWarning or WorldEventKind.GalePassed
         or WorldEventKind.DistantWorldEnded or WorldEventKind.StrangerFell or WorldEventKind.StrangerLost or WorldEventKind.RelicFell
         or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned or WorldEventKind.RentUnpaid or WorldEventKind.AuthoredImmigration
         or WorldEventKind.ProfitDrawn or WorldEventKind.VentureFounded or WorldEventKind.WorkplaceBankrupt or WorldEventKind.AuthoredWorkplaceFounded
