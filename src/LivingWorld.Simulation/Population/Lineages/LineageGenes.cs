@@ -24,10 +24,16 @@ public static class LineageGenes
         return genome;
     }
 
-    /// <summary>Os genes e a linhagem de quem nasce. Pais de linhagens diferentes: o filho é da que os genes dele mais parecem.</summary>
-    internal static void OnBirth(WorldState world, Npc baby, Npc mother, Npc? father)
+    /// <summary>Os genes e a linhagem de quem nasce. Pais de linhagens diferentes: o filho é da que os genes dele mais parecem. O gêmeo do
+    /// mesmo óvulo (#161) repete os do irmão.</summary>
+    internal static void OnBirth(WorldState world, Npc baby, Npc mother, Npc? father, Npc? identicalTwin = null)
     {
         if (world.LineageRules is not { } rules) return;
+        if (identicalTwin is not null)
+        {
+            baby.SetLineage(identicalTwin.LineageGenome, identicalTwin.Lineage);
+            return;
+        }
         ulong m = Of(world, mother), f = father is null ? m : Of(world, father), child = 0;
         ulong state = world.Rng.StreamStateFor(InheritPurpose, baby.Id.Value);
         for (int i = 0; i < Loci; i++)

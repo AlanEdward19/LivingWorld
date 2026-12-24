@@ -6,6 +6,7 @@ extends RefCounted
 const Registry := preload("res://Store/entity_registry.gd")
 const Parse := preload("res://Store/observable_parse.gd")
 const Look := preload("res://Scenes/npc_look.gd")
+const PackView := preload("res://Scenes/pack_view.gd")
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 const FUNCTION_NAMES := {"dwelling": "moradia", "lodging": "hospedagem", "workplace": "local de trabalho", "structure": "estrutura"}
@@ -148,6 +149,22 @@ static func item(store, id: int, design: Variant) -> Dictionary:
 	if lines.is_empty():
 		lines.append("Esta peça não está no escopo atual.")
 	return {"text": "\n".join(lines), "links": links}
+
+
+const ITEM_LOADS := {"less": "Leva menos do que uma pessoa carrega", "same": "Leva o que uma pessoa carrega", "more": "Leva mais do que uma pessoa carrega",
+	"none": "Não serve para levar nada"}
+const ITEM_WEAR := {"good": "está em bom estado", "worn": "está gasto", "failing": "está quase quebrando"}
+
+
+## #179: quanto a peça leva e o quanto está gasta; quem a usa ou possui vê peso, carga máxima e quanto falta para quebrar. Vazio sem leitura.
+static func item_reading(reading: Variant) -> String:
+	if not (reading is Dictionary):
+		return ""
+	var lines: Array[String] = ["%s · %s" % [String(ITEM_LOADS.get(String(reading.get("load", "")), "")), String(ITEM_WEAR.get(String(reading.get("wear", "")), ""))]]
+	if reading.get("massG") != null:
+		lines.append("Pesa %s · carga máxima %s" % [PackView.weight_text(int(reading.massG)), PackView.weight_text(int(reading.get("capacityG", 0)))])
+		lines.append("Falta %d%% da vida para quebrar" % roundi(float(reading.get("lifeLeftPm", 0)) / 10.0))
+	return "\n".join(lines)
 
 
 ## Evento: título (registro só de crime nunca mostra o texto narrado), data, desfecho e envolvidos como links.
