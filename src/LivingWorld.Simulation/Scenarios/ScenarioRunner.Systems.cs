@@ -74,6 +74,7 @@ public static partial class ScenarioRunner
         new NatalitySystem(),
         new LivingWorld.Simulation.Ontogeny.MilestoneProgressSystem(),
         new OrphanCareSystem(),
+        new HouseholdCareSystem(), // #151: quem cobre a gestante e quem cuida do velho
         new NeedsDecaySystem(),
         new PhysiologySystem(),
         new LivingWorld.Simulation.Population.Body.GrowthSystem(),
@@ -83,6 +84,7 @@ public static partial class ScenarioRunner
         new BuildingOccupancySystem(),
         new ResourceProcessSystem(),
         new EmploymentSystem(),
+        new LivingWorld.Simulation.Economy.Labor.Daily.DayLabourSystem(DefaultSkillsRules), // #172: por dia, a busca fora e o tempo parado
         new RelationshipSystem(),
         new MutualAidSystem(),
         new SkillPracticeSystem(DefaultSkillsRules),

@@ -132,7 +132,7 @@ public static class VocationMechanic
             foreach (int id in professions)
             {
                 if (!catalog.LocationTypeByProfession.TryGetValue(id, out int type) || type != workplace.LocationType.Id) continue;
-                if (!Payroll.CanPay(world, workplace, new ProfessionType(id))) continue;
+                if (!Payroll.CanTakeOn(world, workplace, new ProfessionType(id), youth)) continue;
                 double value = labor.ValueOf(workplace);
                 if (value > result.GetValueOrDefault(id)) result[id] = value;
             }

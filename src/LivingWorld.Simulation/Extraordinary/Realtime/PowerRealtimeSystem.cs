@@ -26,6 +26,8 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
             PowerEmissions.Expose(world, ctx, origins);
             PowerEmissions.RefreshAll(world, ctx, origins);
         }
+        PowerSun.Schedule(world, ctx); // #1156
+        if (ctx.CurrentTick % world.Calendar.HoursPerDay == 0) PowerToll.Daily(world, ctx); // #1158
         foreach (var (state, npc) in world.LivingCarriers())
         {
             if (!npc.IsAlive || !Uses(world, state)) continue;
@@ -42,7 +44,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
     {
         if (state.Runtime is not null) return true;
         for (int i = 0; i < state.PowerIds.Count; i++)
-            if (PowerEffects.Find(world, state.PowerIds[i]) is { Forms.Count: > 0 } or { Energy.Start: < 1 }) return true;
+            if (PowerEffects.Find(world, state.PowerIds[i]) is { Forms.Count: > 0 } or { Energy.Start: < 1 } or { Energy.Sun.Store: not null }) return true;
         return false;
     }
 
@@ -51,6 +53,11 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
         if (evt.Payload is { } payload && payload.StartsWith(PowerWeakness.EventKind, StringComparison.Ordinal))
         {
             PowerWeakness.OnDue(world, ctx, payload.AsSpan(PowerWeakness.EventKind.Length), evt.TargetMs);
+            return;
+        }
+        if (evt.Payload == PowerSun.EventKind)
+        {
+            PowerSun.OnSky(world, ctx);
             return;
         }
         string[]? parts = evt.Payload?.Split('|');

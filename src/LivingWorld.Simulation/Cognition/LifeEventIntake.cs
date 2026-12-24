@@ -124,6 +124,7 @@ public static class LifeEventIntake
                     return;
                 }
             case WorldEventKind.OrphanTakenIn:
+            case WorldEventKind.ElderTakenIn: // #151: quem é acolhido guarda quem o acolheu
                 Experience(world, IdAt(payload, 0), LifeEventKind.TakenIn, IdAt(payload, 1), tick);
                 return;
             case WorldEventKind.DesignPrototyped when world.InventionRules is { } invention && Field(payload, 2) is "0" or "3":
@@ -199,9 +200,13 @@ public static class LifeEventIntake
         }
 
         if (ctx is not null) DeathNews.Open(world, ctx, dead, mourned); // #144: quem não estava junto só sabe quando a notícia chega
+        var byPower = Gossip.OwnPowerDeath(world, dead.Id); // #1158: a causa fica com quem o perdeu
         foreach (var (id, (kind, scale)) in mourned)
             if (world.FindNpc(new NpcId(id)) is { } mourner)
+            {
+                if (byPower is not null) Gossip.LearnDeath(world, mourner, byPower, dead.CurrentLocation, from: null, tick);
                 PsycheMechanic.Experience(world, mourner, kind, deadId, tick, scale);
+            }
     }
 
     private static void Experience(WorldState world, long npcId, LifeEventKind kind, long other, long tick, double scale = 1.0,

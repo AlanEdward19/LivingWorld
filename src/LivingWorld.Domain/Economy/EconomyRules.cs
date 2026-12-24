@@ -86,6 +86,10 @@ public sealed record EconomyRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public InitialCoinRules? InitialCoin { get; init; }
 
+    /// <summary>#172: trabalho por dia, busca de vaga e tempo parado (<see cref="DayLabourRules"/>). Nulo: só a obra chama diarista.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DayLabourRules? DayLabour { get; init; }
+
     public static Result<EconomyRules> Create(
         bool enabled, int foodResourceId, int waterResourceId,
         IReadOnlyDictionary<(int ResourceId, int LocationTypeId), long> capacityByResourceLocation,

@@ -70,7 +70,7 @@ internal static class ToolMechanic
         return !makesTools;
     }
 
-    /// <summary>Quem da folha ainda trabalha (adulto): o velho continua empregado mas não vai à oficina pela rotina. Contá-lo
+    /// <summary>Quem da folha ainda trabalha (o adulto e, com #151, o idoso cujo corpo dá): o velho continua empregado mas não vai à oficina pela rotina. Contá-lo
     /// como mão fazia a forja de um ferreiro idoso não produzir nem contratar por décadas, e a fazenda ficava sem ferramenta.</summary>
     public static int WorkingHands(WorldState world, Workplace workplace)
     {
@@ -78,7 +78,7 @@ internal static class ToolMechanic
         var employees = workplace.Employees;
         for (int i = 0; i < employees.Count; i++)
             if (world.FindNpc(employees[i]) is { IsAlive: true } npc
-                && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Adult)
+                && LivingWorld.Simulation.Population.Family.HouseholdCare.HasShift(world, npc, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate))))
                 hands++;
         return hands;
     }
@@ -97,7 +97,7 @@ internal static class ToolMechanic
         var hands = new List<LivingWorld.Domain.Population.Npc>();
         foreach (var id in workplace.Employees.OrderBy(e => e.Value))
             if (world.FindNpc(id) is { IsAlive: true } npc
-                && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Adult)
+                && LivingWorld.Simulation.Population.Family.HouseholdCare.HasShift(world, npc, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate))))
                 hands.Add(npc);
         return hands;
     }

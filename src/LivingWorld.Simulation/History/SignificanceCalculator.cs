@@ -2,6 +2,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Ecology;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 
 namespace LivingWorld.Simulation.History;
 
@@ -46,6 +47,8 @@ public static class SignificanceCalculator
             [WorldEventKind.HouseAbandoned] = 0.6,
             [WorldEventKind.GhostDeparted] = 0.5,
             [WorldEventKind.PastLifeRecalled] = 0.6,
+            [WorldEventKind.RetiredFromWork] = 0.35, // #151
+            [WorldEventKind.ElderTakenIn] = 0.5,
             // #697: cada elo da cadeia fica no registro de fatos
             [WorldEventKind.DistantWorldEnded] = 1.0,
             [WorldEventKind.StrangerFell] = 1.0,
@@ -90,6 +93,12 @@ public static class SignificanceCalculator
             [WorldEventKind.Executed] = 0.9,
             [WorldEventKind.Banished] = 0.65,
             [WorldEventKind.InheritanceDisputed] = 0.4,
+            [WorldEventKind.OfficeTaken] = 0.3, // #165: a corte
+            [WorldEventKind.Arrested] = 0.45,
+            [WorldEventKind.Released] = 0.3,
+            [WorldEventKind.Pardoned] = 0.5,
+            [WorldEventKind.OutlawReturned] = 0.6,
+            [WorldEventKind.AsylumTaken] = 0.5,
             [WorldEventKind.DomesticViolence] = 0.5,
             [WorldEventKind.Kidnapped] = 0.8,
             [WorldEventKind.KidnappingEnded] = 0.7,
@@ -112,6 +121,9 @@ public static class SignificanceCalculator
             [WorldEventKind.Fired] = 0.40,
             [WorldEventKind.Emigrated] = 0.55,
             [WorldEventKind.WageUnpaid] = 0.45,
+            [WorldEventKind.DayJobTaken] = 0.15, // #172
+            [WorldEventKind.DayJobEnded] = 0.10,
+            [WorldEventKind.MovedForWork] = 0.45,
             [WorldEventKind.ProfitDrawn] = 0.10, // retirada mensal de rotina (AD-144)
             [WorldEventKind.HomeWaresBought] = 0.05, // #168: compra de casa
             [WorldEventKind.CommonsShared] = 0.15,
@@ -146,7 +158,8 @@ public static class SignificanceCalculator
             return 0;
 
         var people = EventPeople.Of(evt, world);
-        return Weigh(evt.Kind, people.Count, people.Any(id => world.FindNpc(id) is { IsAlive: true }));
+        double weight = Weigh(evt.Kind, people.Count, people.Any(id => world.FindNpc(id) is { IsAlive: true }));
+        return evt.Kind == WorldEventKind.Death && PowerToll.CauseIn(evt.Payload) is not null ? Math.Clamp(weight * OwnPowerDeath, 0, 1) : weight;
     }
 
     /// <summary>#166: o que acontece ao povo inteiro e não a alguém: pesa por si, sem contar gente.</summary>
@@ -172,6 +185,9 @@ public static class SignificanceCalculator
     }
 
     private const double DeadScope = 0.85;
+
+    /// <summary>#1158: morrer do próprio poder é raro e fica no registro, onde a morte comum cai logo abaixo do limiar.</summary>
+    private const double OwnPowerDeath = 1.05;
 
     public static bool MeetsThreshold(WorldEvent evt, WorldState world, HistoryRules rules) =>
         rules.Enabled && Compute(evt, world, rules) >= rules.SkeletonSignificanceThreshold;

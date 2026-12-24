@@ -87,8 +87,9 @@ public static class BuildWorks
             if (npc is { IsAlive: true, Employer: null } && SiteWork.WorkOf(world, npc) is not null) { i++; continue; } // ainda na obra
             var shopId = new LivingWorld.Domain.Shared.WorkplaceId(leave[i][1]);
             leave.RemoveAt(i);
-            if (npc is not { IsAlive: true, Employer: null } || world.FindWorkplace(shopId) is not { Closed: false } shop
-                || shop.Employees.Count >= shop.MaxVacancies) continue;
+            if (npc is not { IsAlive: true, Employer: null } || LivingWorld.Simulation.Population.Family.HouseholdCare.IsRetired(world, npc.Id) || world.FindWorkplace(shopId) is not { Closed: false } shop
+                || shop.Employees.Count >= shop.MaxVacancies
+                || (world.EconomyRules.Credit is { HiringPayrollMonths: > 0 } && !LivingWorld.Simulation.Economy.Labor.Payroll.CanTakeOn(world, shop, npc.Profession, npc))) continue; // #903
             shop.Hire(npc.Id);
             npc.Hire(shop.Id);
             ctx.LogEvent(WorldEventKind.Hired, $"{npc.Id.Value}|{shop.Id.Value}", sourceSystem: SiteWork.SourceSystem);
@@ -574,10 +575,11 @@ public static class BuildWorks
         }
     }
 
-    /// <summary>Não está na turma paga de nenhuma obra nem ajudando outra (a primeira que o pegou fica com ele).</summary>
+    /// <summary>Ninguém o prende, não está na turma paga de nenhuma obra nem ajudando outra (a primeira que o pegou fica com ele).</summary>
     private static bool Free(WorldState world, Npc npc, BuildWork work)
     {
-        if (SiteWork.WorkOf(world, npc) is not null) return false;
+        if (SiteWork.WorkOf(world, npc) is not null || world.IsHeld(npc.Id) // #165: nem o preso
+            || LivingWorld.Simulation.Population.Family.HouseholdCare.IsRetired(world, npc.Id)) return false; // #151: obra é trabalho pesado
         var other = SiteWork.HelpOf(world, npc);
         return other is null || ReferenceEquals(other, work);
     }

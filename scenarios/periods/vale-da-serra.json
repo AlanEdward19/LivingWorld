@@ -334,7 +334,8 @@
     "EquipmentUnits": 40
   },
   "Credit": {
-    "Enabled": true
+    "Enabled": true,
+    "HiringPayrollMonths": 3
   },
   "CapacityByResourceLocation": {
     "1,1": 1000,
