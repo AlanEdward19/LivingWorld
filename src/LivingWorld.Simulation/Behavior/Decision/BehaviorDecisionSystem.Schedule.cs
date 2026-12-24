@@ -283,7 +283,7 @@ public sealed partial class BehaviorDecisionSystem
             if (world.FindNpc(members[i]) is not { IsAlive: true } m || m.Id == npc.Id || 100 - m.HungerAt(now) <= world.NeedsRules.UrgencyThreshold) continue;
             hungry = provisioning.ChildHungerSendsShopper && m.CurrentLocation == home.Location
                     && stages.LifeStageOf(m.AgeYears(world.CurrentDate)) is LivingWorld.Domain.Population.Body.LifeStage.Child
-                || provisioning.DependentHungerSendsShopper && (LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, m.Id)
+                || provisioning.DependentHungerSendsShopper != false && (LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, m.Id)
                     || !LivingWorld.Simulation.Crime.Theft.CanBuy(world, m, world.EconomyRules.FoodResourceId));
         }
 

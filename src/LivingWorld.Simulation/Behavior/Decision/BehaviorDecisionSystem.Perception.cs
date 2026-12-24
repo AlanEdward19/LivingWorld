@@ -87,7 +87,7 @@ public sealed partial class BehaviorDecisionSystem
     /// segue, e ninguém foge da própria casa. Quem está fora à toa, conversando ou ainda longe da cama se afasta.</summary>
     private static bool StaysNearTheDying(WorldState world, Npc npc, ActionType candidate)
     {
-        var rules = world.NeedsRules.DyingInSight;
+        var rules = world.NeedsRules.DyingInSightOrDefault;
         if (rules.NecessitiesGoOn && (candidate is ActionType.Eat or ActionType.Buy or ActionType.Work or ActionType.Cry
             || candidate == ActionType.Sleep && (SleepDestinationOf(world, npc) is not { } bed || bed == npc.CurrentLocation))) return true;
         return rules.NobodyFleesHome && npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home && home.Location == npc.CurrentLocation;

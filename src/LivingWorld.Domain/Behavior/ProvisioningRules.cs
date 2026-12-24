@@ -43,8 +43,9 @@ public sealed record ProvisioningRules
 
     /// <summary>#1215: o mesmo para qualquer morador com fome urgente que não consegue comprar (o idoso sem moeda, quem está de cama), onde quer
     /// que ele esteja: quem gosta muito do trabalho punha o turno acima da despensa e deixava o avô com fome por anos, com a carteira cheia.
-    /// Falso = só a criança.</summary>
-    public bool DependentHungerSendsShopper { get; init; } = true;
+    /// Falso = só a criança; nulo = sim (e fora do snapshot).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? DependentHungerSendsShopper { get; init; }
 
     public static ProvisioningRules Default { get; } = new();
 
