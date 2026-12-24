@@ -62,10 +62,11 @@ func forget() -> void:
 
 
 ## Onde passa a ferramenta `kind` no golpe: {full, brief: Rect2 visto de cima (x do boneco, z à frente), low (o braço embaixo, onde ela não
-## entra no chão)}. `lean` e `drop`: a inclinação e a descida a mais da postura.
-static func measure(kind: String, lean := 0.0, drop := 0.0) -> Dictionary:
+## entra no chão)}. `lean` e `drop`: a inclinação e a descida a mais da postura; `hip_y`: onde o tronco
+## gira (#592: a criança tem o quadril mais baixo).
+static func measure(kind: String, lean := 0.0, drop := 0.0, hip_y := Pose.HIP_Y) -> Dictionary:
 	lean = ceilf(lean / 0.05 - 0.001) * 0.05
-	var key := [kind, roundi(lean * 20.0), roundi(drop * 100.0)]
+	var key := [kind, roundi(lean * 20.0), roundi(drop * 100.0), roundi(hip_y * 100.0)]
 	if _measured.has(key):
 		return _measured[key]
 	var points := PackedVector3Array()
@@ -77,35 +78,35 @@ static func measure(kind: String, lean := 0.0, drop := 0.0) -> Dictionary:
 			points.append(part.transform * box.get_endpoint(c))
 	holder.free()
 	var low := ARM_LOW
-	while low > ARM_HIGH + SHORT_ARC and _lowest(points, low, LEAN + LEAN_SWAY + lean, drop) < FLOOR_GAP:
+	while low > ARM_HIGH + SHORT_ARC and _lowest(points, low, LEAN + LEAN_SWAY + lean, drop, hip_y) < FLOOR_GAP:
 		low -= 0.05
-	_measured[key] = {"full": _swept(points, ARM_HIGH, low, lean), "brief": _swept(points, low - SHORT_ARC, low, lean), "low": low}
+	_measured[key] = {"full": _swept(points, ARM_HIGH, low, lean, hip_y), "brief": _swept(points, low - SHORT_ARC, low, lean, hip_y), "low": low}
 	return _measured[key]
 
 
 ## Um ponto da ferramenta no corpo (unidades do boneco) com o braço em `arm` e o tronco em `lean`: a mesma cadeia do rig (ombro, cotovelo
 ## que dobra com o braço, mão, e o tronco que gira no quadril).
-static func _at(p: Vector3, arm: float, lean: float) -> Vector3:
+static func _at(p: Vector3, arm: float, lean: float, hip_y: float) -> Vector3:
 	var flex := clampf(0.10 + 0.32 * maxf(0.0, -arm), 0.0, 2.3)
 	var fore := Basis(Vector3.RIGHT, flex) * (p + Vector3(0, Pose.UPPER_ARM, 0)) - Vector3(0, Pose.UPPER_ARM, 0)
-	var hip := Vector3(0, Pose.HIP_Y, 0)
+	var hip := Vector3(0, hip_y, 0)
 	return Basis(Vector3.RIGHT, lean) * (Basis(Vector3.RIGHT, arm) * fore + Vector3(0, Pose.SHOULDER_Y, 0) - hip) + hip
 
 
-static func _lowest(points: PackedVector3Array, arm: float, lean: float, drop: float) -> float:
+static func _lowest(points: PackedVector3Array, arm: float, lean: float, drop: float, hip_y: float) -> float:
 	var low := INF
 	for p in points:
-		low = minf(low, _at(p, arm, lean).y - drop)
+		low = minf(low, _at(p, arm, lean, hip_y).y - drop)
 	return low
 
 
-static func _swept(points: PackedVector3Array, from: float, to: float, lean: float) -> Rect2:
+static func _swept(points: PackedVector3Array, from: float, to: float, lean: float, hip_y: float) -> Rect2:
 	var lo := Vector2(INF, 0.0) # desde o corpo: a cerca fina entre ele e a ponta também conta
 	var hi := Vector2(-INF, 0.0)
 	for k in 17:
 		var s := k / 8.0 - 1.0
 		for p in points:
-			var at := _at(p, lerpf(from, to, (s + 1.0) * 0.5), LEAN + s * LEAN_SWAY + lean)
+			var at := _at(p, lerpf(from, to, (s + 1.0) * 0.5), LEAN + s * LEAN_SWAY + lean, hip_y)
 			lo = lo.min(Vector2(at.x + SHOULDER_X.x, at.z))
 			hi = hi.max(Vector2(at.x + SHOULDER_X.y, at.z))
 	return Rect2(lo, hi - lo)
