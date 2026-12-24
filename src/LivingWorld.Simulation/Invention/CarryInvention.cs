@@ -27,7 +27,7 @@ internal static class CarryInvention
             {
                 // AD-157b: o que sai do mundo com a pessoa vai ao razão de consumido (antes sumia da conta: conservação)
                 var load = ledger.Carried[i];
-                if (load.Owner != Hands.Work) world.RecordResourceConsumed(new LivingWorld.Domain.Geography.ResourceType(load.ResourceId), load.Quantity);
+                if (Hands.Kind(load.Owner) != Hands.Work) world.RecordResourceConsumed(new LivingWorld.Domain.Geography.ResourceType(load.ResourceId), load.Quantity);
                 ledger.Carry(load.NpcId, load.ResourceId, -load.Quantity, load.Owner);
             }
         Minds(world, ctx, now);

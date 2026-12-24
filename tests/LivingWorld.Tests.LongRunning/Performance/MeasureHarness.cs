@@ -73,6 +73,9 @@ public class MeasureHarness
             world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(hauled) with { Haul = new LivingWorld.Domain.Invention.HaulRules() });
         // LW_MEASURE_MULTIVERSE=1 liga o bloco Multiverse (#690): mede o custo dele na mesma árvore
         if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "1") world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules());
+        // LW_MEASURE_MULTIVERSE=passages declara também uma travessia em etapas (#1166), sem ninguém atravessando
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "passages")
+            world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules { Passages = [new LivingWorld.Domain.Multiverse.PassageRules { Id = "medida" }] });
         // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo
         if (Environment.GetEnvironmentVariable("LW_MEASURE_COSMOS") == "1") world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
         // LW_MEASURE_TRADES=1 liga o nascimento de ofícios (#96)
