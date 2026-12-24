@@ -43,7 +43,7 @@ public static class EventPeople
             or WorldEventKind.WorkResumed or WorldEventKind.WorkAbandoned or WorldEventKind.WorkWeatherLost or WorldEventKind.WorkMaterialShort
             or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.HouseDestroyed or WorldEventKind.GridFailure
             or WorldEventKind.WorldEnded or WorldEventKind.DistantWorldEnded or WorldEventKind.StrangerFell or WorldEventKind.StrangerLost
-            or WorldEventKind.RelicFell or WorldEventKind.WindStorm or WorldEventKind.GaleBegan
+            or WorldEventKind.RelicFell or WorldEventKind.WindStorm or WorldEventKind.GaleBegan or WorldEventKind.GaleWarning or WorldEventKind.GalePassed
             or WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied or WorldEventKind.DraftAnimalSold // animal e casa (#179)
             or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
 
