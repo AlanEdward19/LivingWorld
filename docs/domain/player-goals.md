@@ -14,6 +14,7 @@ nascem do estado do motor, na hora do pedido. Só leitura, sem RNG novo, sem LLM
 | `family.child-hungry` | filho dependente da casa com fome ou sede |
 | `family.spouse-sick` / `family.member-sick` | cônjuge ou morador com saúde < 50 |
 | `money.rent-arrears` / `home.homeless` / `money.broke` | aluguel atrasado, sem teto, carteira zerada |
+| `home.lodging` | mora num quarto de pensão: quanto paga por mês (sem passo) |
 | `work.report` / `skill.grow` | tem emprego e não está no posto; ofício abaixo do teto |
 
 ## O próximo passo (`step`)

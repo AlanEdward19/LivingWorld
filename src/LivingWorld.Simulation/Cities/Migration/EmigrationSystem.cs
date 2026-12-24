@@ -109,10 +109,7 @@ public sealed class EmigrationSystem : ISimulationSystem
     private static void MoveTo(WorldState world, TickContext ctx, Npc npc, CityId destination)
     {
         LeaveHome(world, ctx, npc);
-        var household = new Household(world.NextHouseholdIdAndAdvance(), npc.CurrentLocation, npc.Id, [npc.Id], city: npc.City);
-        world.AddHousehold(household);
-        npc.JoinHousehold(household.Id);
-        household.BeginRelocation(destination);
+        SoloHousehold.Found(world, npc).BeginRelocation(destination);
         npc.SetCurrentAction(ActionType.Travel, ctx.CurrentTick);
         ctx.LogEvent(WorldEventKind.Emigrated, $"{npc.Id.Value}|{destination.Value}|{npc.City.Value}", sourceSystem: SystemName);
     }
