@@ -35,6 +35,8 @@ public class CrimeNarrationTests
             Tell(WorldEventKind.Assault, $"{rui.Id.Value}|{ana.Id.Value}|vinganca|30|morto|2|5"));
         Assert.Equal("Ana foi condenada por furto: açoite no pelourinho (não tinha como pagar) — inocente de verdade",
             Tell(WorldEventKind.Verdict, $"{ana.Id.Value}|{rui.Id.Value}|3|furto|culpado|castigo|0|0"));
+        Assert.Equal("Ana sumiu da cela depois de 3 dias, e a corte a procura", Tell(WorldEventKind.Released, $"{ana.Id.Value}|3|fuga|0|3")); // #1166
+        Assert.Equal("Rui sumiu do asilo depois de 3 dias, e a corte o procura", Tell(WorldEventKind.Released, $"{rui.Id.Value}|3|fuga_asilo|0|3"));
         Assert.Null(CrimeEventNarrator.Describe(world, new WorldEvent(0, WorldEventKind.Birth, "1", 1, null, "x")));
         Assert.All(new[] { WorldEventKind.TheftCommitted, WorldEventKind.Assault, WorldEventKind.Homicide, WorldEventKind.Verdict,
             WorldEventKind.CrimeReported, WorldEventKind.Executed, WorldEventKind.Banished, WorldEventKind.InheritanceDisputed },
