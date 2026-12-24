@@ -3265,6 +3265,18 @@
         ]
       }
     },
+    "/cosmos/voyages": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/cultures": {
       "get": {
         "responses": {
@@ -3391,6 +3403,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3491,6 +3510,46 @@
     },
     "/multiverse/collect": {
       "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/multiverse/crossing": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"

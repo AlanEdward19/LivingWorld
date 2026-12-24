@@ -91,6 +91,8 @@ public static class ScenarioLoaderV2
         if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
         var presence = LivingWorld.Simulation.Population.Presence.PresenceScenarioBlock.Read(json);
         if (!presence.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(presence.Error!);
+        familyRules = LivingWorld.Simulation.Population.Family.HouseholdCareScenarioBlock.Apply(json, familyRules.Value!); // #151
+        if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
         // #309: o planeta declarado (Climate.Weather.Planet) impõe o calendário (dia solar, lunações no ano); sem planeta, o de sempre
         // (que é o que o planeta padrão impõe: 24 h, 12 meses de 30 dias)
         var calendar = definition.Climate?.Weather?.Planet is { } planet
@@ -112,6 +114,8 @@ public static class ScenarioLoaderV2
             : LivingWorld.Simulation.Climate.WorldPlace.Settled(LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather),
                 cosmos.Value is not null, definition.Map.Seed);
         if (!stopAfterWorkplaces) LivingWorld.Simulation.Climate.ScenarioPlanet.Release();
+        var townHistory = LivingWorld.Simulation.History.Towns.TownHistoryScenarioBlock.Read(json);
+        if (!townHistory.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(townHistory.Error!);
         var world = new WorldState(
             calendar, definition.Map.Seed, definition.Map,
             catalog, population.Rules,
@@ -126,7 +130,7 @@ public static class ScenarioLoaderV2
             biomeSeasonTemperatureRules: ScenarioRunner.DefaultBiomeSeasonTemperatureRules,
             diseaseRules: definition.Disease, climateRules: climateRules, theftRules: definition.Theft,
             // Include deaths from deprivation (0.414375) as well as ordinary deaths (0.49725).
-            historyRules: HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 },
+            historyRules: HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4, Towns = townHistory.Value }, // #827: bloco opcional TownHistory
             cityRules: definition.City.Rules, cityCatalog: definition.City.Catalog,
             restPlaceCatalog: definition.Behavior.RestPlaceCatalog,
             resourceCatalog: definition.ResourceCatalog,
@@ -161,6 +165,8 @@ public static class ScenarioLoaderV2
         if (!multiverse.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(multiverse.Error!);
         if (multiverse.Value?.Words?.Validate(id => world.PopulationCatalog.IsValidProfession(new(id)), id => world.Map.Catalog.IsValidResource(new(id))) is { } unknown)
             return Result<(WorldState, WorldClock)>.Fail(unknown); // #756: a correspondência fala do que existe neste cenário
+        if (multiverse.Value?.UnknownPower(definition.Extraordinary.Descriptors.Select(d => d.Id)) is { } unnamed)
+            return Result<(WorldState, WorldClock)>.Fail(unnamed); // #1166: a passagem é de um poder deste cenário
         world.UseMultiverse(multiverse.Value);
         world.UsePresence(presence.Value); // #68: bloco opcional Presence
         // #115: cultura como estado; sem o bloco opcional CultureValues o mundo é o de antes

@@ -16,9 +16,13 @@ var window := Vector2(1600.0, 900.0) ## a janela de verdade
 var card_ms := 0.0 ## o que a placa diz que gastou
 var held: Array = [] ## [nível, altura, coberto] de cada quadro
 var released := 0
+var quiet := false ## Opções: sem clarão
+var aimed := Vector2i(-1, -1) ## onde a descida termina
 var called: Array = [] ## cidades pedidas, na ordem; "" = desistiu
 var built := true ## a cidade pedida já está montada?
 var settled := 0
+var settled_at := Vector2i(-1, -1) ## onde a câmera do mapa ficou: a queda, ou (-1, -1) = o meio da cidade
+var town := "" ## a vila à vista da queda
 var back := true ## depois de desistir, o mapa do mundo já voltou?
 var late: Array = [] ## os avisos de demora
 var towns: Array = [
@@ -44,13 +48,20 @@ func map_height() -> float: return 300.0
 func view_height() -> float: return from_height
 func quality() -> int: return detail
 func map_camera() -> Dictionary: return {"yaw": PI / 4.0, "offset": Vector2(20.0, -10.0)}
+func calm() -> bool: return quiet
+func aim(cell: Vector2i) -> Vector2:
+	aimed = cell
+	return Vector2(cell)
 func cities() -> Array: return towns
 func still_allowed() -> bool: return allowed
 ## #1087: a cidade pedida durante a descida
 func call_city(id: String) -> void: called.append(id)
 func leave_city() -> void: called.append("")
 func city_ready(_id: String) -> bool: return built
-func settle_city() -> void: settled += 1
+func settle_city(spot := Vector2i(-1, -1)) -> void:
+	settled += 1
+	settled_at = spot
+func town_by(_cell: Vector2i) -> String: return town
 func map_ready() -> bool: return back
 func city_late(name: String) -> void: late.append(name)
 

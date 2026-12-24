@@ -44,6 +44,10 @@ public sealed class Npc
     [JsonIgnore]
     public Action<Npc>? ControllerObserver { get; set; }
 
+    /// <summary>#1228: avisa com a casa de antes quando a pessoa troca de casa ou fica sem ela: o que tinha pousado lá sai com ela ou fica para trás.</summary>
+    [JsonIgnore]
+    public Action<Npc, HouseholdId?>? HouseholdObserver { get; set; }
+
     /// <summary>AD-197l: avisa quem acompanha os viajantes (índice dos vivos, só no passo fino) quando o NPC começa ou deixa de viajar.</summary>
     [JsonIgnore]
     public Action<Npc>? TravelObserver { get; set; }
@@ -168,6 +172,23 @@ public sealed class Npc
         if (TravelLegTo == to && TravelLegEndMs == endMs) return;
         TravelLegTo = to;
         TravelLegEndMs = endMs;
+        TouchCanonical();
+    }
+
+    /// <summary>#614: a célula de onde o corpo partiu na viagem em curso, quando não é a do lugar em que estava (<see cref="CurrentLocation"/>): o canteiro da roça, a bancada, a
+    /// cama, ou o ponto da rua em que mudou de destino. Vale só enquanto viaja, no passo fino. Fora do JSON quando nula: o mundo de hora em hora tem os bytes de antes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CellCoord? TravelFrom { get; private set; }
+
+    /// <summary>#614: de onde a viagem em curso conta (o tempo, a pose e a rota desenhada).</summary>
+    [JsonIgnore]
+    public CellCoord TravelOrigin => TravelFrom ?? CurrentLocation;
+
+    public void SetTravelFrom(CellCoord? cell)
+    {
+        if (cell == CurrentLocation) cell = null;
+        if (TravelFrom == cell) return;
+        TravelFrom = cell;
         TouchCanonical();
     }
 
@@ -467,6 +488,17 @@ public sealed class Npc
     {
         if (PowerGenome == genome) return;
         PowerGenome = genome;
+        TouchCanonical();
+    }
+
+    /// <summary>#161: o gêmeo do mesmo óvulo (mesmo sexo e mesmo genótipo). Ausente do snapshot de quem não tem.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? IdenticalTwin { get; private set; }
+
+    public void SetIdenticalTwin(NpcId twin)
+    {
+        if (IdenticalTwin == twin.Value) return;
+        IdenticalTwin = twin.Value;
         TouchCanonical();
     }
 
@@ -781,15 +813,16 @@ public sealed class Npc
         long? pubertyTick = null, uint genome = 0, bool emigrated = false, long inheritance = 0, ulong powerGenome = 0,
         string? controlledPowerId = null, long? presumedDeadAtTick = null,
         PossessionMode? controlMode = null, CaptiveMind? captive = null, WillContest? will = null, int actionPhaseMs = 0,
-        long travelLegEndMs = 0, CellCoord? travelLegTo = null, int travelCarryMs = 0, long? arrivedAtTick = null,
+        long travelLegEndMs = 0, CellCoord? travelLegTo = null, int travelCarryMs = 0, CellCoord? travelFrom = null, long? arrivedAtTick = null,
         long stepReadyAtMs = 0, FinePose? fine = null, long jumpUntilMs = 0, CombatState? combat = null, BodyTask? bodyTask = null,
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
-        IReadOnlyList<BodyHarm>? harms = null)
+        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null)
     {
         CultureValues = cultureValues;
+        IdenticalTwin = identicalTwin;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         WarnedNeeds = warnedNeeds;
@@ -830,6 +863,7 @@ public sealed class Npc
         TravelLegEndMs = travelLegEndMs;
         TravelLegTo = travelLegTo;
         TravelCarryMs = travelCarryMs;
+        TravelFrom = travelFrom;
         StepReadyAtMs = stepReadyAtMs;
         Fine = fine;
         JumpUntilMs = jumpUntilMs;
@@ -1122,9 +1156,11 @@ public sealed class Npc
 
     public void JoinHousehold(HouseholdId household)
     {
+        var before = Household;
         Household = household;
         HomelessSince = null;
         TouchCanonical();
+        if (before != household) HouseholdObserver?.Invoke(this, before);
     }
 
     /// <summary>Limpa a referência quando o household deixa de existir (dissolvido) — nunca
@@ -1134,9 +1170,11 @@ public sealed class Npc
     /// no momento exato em que a referência é limpa.</summary>
     public void LeaveHousehold(WorldDate now)
     {
+        var before = Household;
         Household = null;
         HomelessSince = now;
         TouchCanonical();
+        if (before is not null) HouseholdObserver?.Invoke(this, before);
     }
 
     /// <summary>#270: quanto o sono sobe por hora enquanto a pessoa dorme (0 = o jeito antigo: o sono sobe de uma vez ao fim da ação). Vem do cenário (<c>SleepRecoverPerHour</c>).</summary>
@@ -1450,6 +1488,7 @@ public sealed class Npc
     {
         var previous = CurrentLocation;
         CurrentLocation = destination;
+        TravelFrom = null;
         if (previous != destination)
             LocationObserver?.Invoke(this, previous);
         TouchCanonical();
@@ -1469,6 +1508,7 @@ public sealed class Npc
         ActionPhaseMs = 0;
         TravelLegEndMs = 0;
         TravelLegTo = null;
+        TravelFrom = null;
         if (action != ActionType.Travel)
             TravelPurpose = null;
         if (action != ActionType.UsePower)

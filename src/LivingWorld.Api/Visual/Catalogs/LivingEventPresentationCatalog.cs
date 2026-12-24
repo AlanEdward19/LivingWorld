@@ -1,4 +1,6 @@
 using LivingWorld.Domain.History;
+using LivingWorld.Simulation.History.Towns;
+using LivingWorld.Simulation.History.Trajectory;
 
 namespace LivingWorld.Api.Visual.Catalogs;
 
@@ -30,6 +32,9 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.TravelerDeparted] = "Alguém partiu para outro universo",
             [WorldEventKind.TravelerArrived] = "Alguém chegou de outro universo",
             [WorldEventKind.CrossingWentWrong] = "Uma travessia entre universos deu errado",
+            [WorldEventKind.PassageStage] = "Uma passagem entre universos está se formando",
+            [WorldEventKind.PassageBroken] = "Uma passagem entre universos foi interrompida",
+            [WorldEventKind.PassageWitnessed] = "Alguém reagiu a uma passagem que se abria",
             [WorldEventKind.DeadReturned] = "Uma pessoa morta voltou à vida",
             [WorldEventKind.EstateReclaimed] = "Um herdeiro prestou contas a quem voltou da morte",
             [WorldEventKind.GhostNoticed] = "Alguém percebeu um fantasma",
@@ -81,6 +86,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.TechnologyDiscovered] = "Um povo descobriu um novo jeito de se deslocar",
             [WorldEventKind.AuthoredImmigration] = "Uma família chegou à cidade",
             [WorldEventKind.AuthoredWorkplaceFounded] = "Um novo local de trabalho foi fundado",
+            [WorldEventKind.RetiredFromWork] = "Alguém largou o trabalho pesado porque o corpo não dá mais",
+            [WorldEventKind.ElderTakenIn] = "Um idoso que precisa de cuidado foi morar com quem cuide dele",
             [WorldEventKind.OrphanTakenIn] = "Uma criança sem família foi acolhida por um adulto",
             [WorldEventKind.UnionEnded] = "Um casal se separou",
             [WorldEventKind.AffairStarted] = "Uma pessoa casada começou um caso",
@@ -202,6 +209,18 @@ public static class LivingEventPresentationCatalog
 
     public static string Describe(WorldEventKind kind) =>
         Labels.GetValueOrDefault(kind, "Um acontecimento foi registrado");
+
+    public static string Describe(Fact fact) => Describe(fact.Kind, TownHistory.SeriesOf(fact));
+
+    /// <summary>O fato que resume o ano de uma cidade (#827) fala de muita gente; o do dia, de uma pessoa. Sem a contagem: ela é a verdadeira.</summary>
+    public static string Describe(WorldEventKind kind, string? milestone) => milestone switch
+    {
+        SocietyMilestones.Famine => "A fome matou várias pessoas no mesmo ano",
+        SocietyMilestones.Thirst => "A sede matou várias pessoas no mesmo ano",
+        SocietyMilestones.Emigration => "Várias pessoas foram embora no mesmo ano",
+        SocietyMilestones.Arrival => "Várias pessoas chegaram no mesmo ano",
+        _ => Describe(kind),
+    };
 
     public static IReadOnlyCollection<WorldEventKind> MappedKinds { get; } = [.. Labels.Keys];
 }

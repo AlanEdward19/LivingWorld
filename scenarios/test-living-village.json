@@ -113,6 +113,7 @@
     }
   ],
 
+  "TownHistory": {},
   "CitiesEnabled": true,
   "FoodShortageThreshold": 0.1,
   "HousingShortageThreshold": 0.1,
