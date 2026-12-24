@@ -28,7 +28,7 @@ internal static class AirCrossing
     internal static void OnDeparture(WorldState world, Npc npc)
     {
         if (world.Invention is not { AirDesigns: not null } ledger || world.InventionRules!.Air is null) return;
-        if (npc.Household is not { } h || !ledger.FlyersOf(null, h.Value, atHome: true).Any()) { ledger.ForgetAirTrip(npc.Id.Value); return; }
+        if (npc.Household is not { } h || !ledger.HasFlyer(h.Value)) { ledger.ForgetAirTrip(npc.Id.Value); return; }
         var from = npc.CurrentLocation;
         var row = WeatherNow.RowAt(world, from);
         ledger.PutAirTrip(new AirTrip(npc.Id.Value, npc.ActionStartedAtMs, from.X, from.Y, row?.WindDecims ?? -1, row?.WindFromDeg ?? 0, ledger.NextItemId));
@@ -39,7 +39,7 @@ internal static class AirCrossing
     internal static Passage? Of(WorldState world, Npc? npc, long householdId, int water, CellCoord from, CellCoord to, bool leaving = false)
     {
         var rules = world.InventionRules!;
-        if (water <= 0 || rules.Air is not { } air || world.Invention!.AirDesigns is null) return null;
+        if (water <= 0 || rules.Air is not { } air || world.Invention!.FlyersAt(householdId) is not { } flyers) return null;
         AirTrip? trip = null;
         if (!leaving && npc is { CurrentAction: ActionType.Travel } && from == npc.CurrentLocation)
         {
@@ -55,8 +55,9 @@ internal static class AirCrossing
         long riderG = (npc is null ? rules.ReferenceRiderKg : InventionSystem.RiderKg(npc, rules)) * 1000L;
         bool atHome = trip is null && npc is not null && (rules.Cargo is null || world.FindHousehold(new HouseholdId(householdId)) is { } home && Gear.IsHome(world, npc, home));
         Passage? best = null;
-        foreach (var (item, design) in world.Invention.FlyersOf(rules.Cargo is null ? null : npc?.Id.Value, householdId, atHome, trip?.NextItemId ?? long.MaxValue))
+        foreach (var (item, design) in flyers)
         {
+            if (item.Id >= (trip?.NextItemId ?? long.MaxValue) || !world.Invention.FlyerServes(item, rules.Cargo is null ? null : npc?.Id.Value, atHome)) continue;
             var f = world.Invention.FlightOf(design, rules);
             if (Aboard(rules, f, metres, riderG, wind, windFrom, from, to, item.QualityPm) is { } speed)
                 Consider(cell * Math.Max(0, water * ((double)rules.WalkPaceMmS / speed - 1)) + air.LaunchMinutes / 60.0, true, item);

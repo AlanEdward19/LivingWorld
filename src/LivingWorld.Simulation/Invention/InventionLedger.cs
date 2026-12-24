@@ -404,6 +404,7 @@ public sealed partial class InventionLedger
         _carriersByHousehold = null;
         _bestHaulerByHousehold = null;
         _itemsByHousehold = null;
+        _flyersByHousehold = null;
         _functionByItem = null;
     }
 

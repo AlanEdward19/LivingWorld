@@ -143,7 +143,7 @@ public sealed class InventionSystem : ISimulationSystem
 
     /// <summary>#178: sabe fazer uma peça de ar e a casa ainda não tem nenhuma.</summary>
     private static bool CanFly(InventionLedger ledger, KnownDesign known, long home) =>
-        ledger.IsAir(known.DesignId) && !ledger.FlyersOf(null, home, atHome: true).Any();
+        ledger.IsAir(known.DesignId) && !ledger.HasFlyer(home);
 
     /// <summary>Concebe variantes a partir do que conhece, julga com a crença e manda construir a melhor que acredita funcionar.</summary>
     private static void StartInvention(WorldState world, TickContext ctx, Npc npc, InventionMind mind, double skill, WorldRng rng, long now)

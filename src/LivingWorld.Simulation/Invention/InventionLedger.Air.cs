@@ -103,17 +103,37 @@ public sealed partial class InventionLedger
         Version++;
     }
 
-    /// <summary>As peças de ar que esta pessoa pode usar agora: as que ela leva e, em casa (<paramref name="atHome"/>), as que ninguém levou.
-    /// Sem <paramref name="npcId"/>, as da casa. Lê só as peças da casa; as feitas de <paramref name="before"/> em diante não contam.</summary>
-    internal IEnumerable<(CraftedItem Item, Design Design)> FlyersOf(long? npcId, long householdId, bool atHome, long before = long.MaxValue)
+    private Dictionary<long, List<(CraftedItem Item, Design Design)>>? _flyersByHousehold;
+
+    /// <summary>As peças que voam de uma casa, fora as que estão à venda, na ordem de <see cref="Items"/>; nulo se não há nenhuma. Só memória,
+    /// refeita quando as peças mudam: todo trajeto com água pergunta isto, e quase nenhuma casa tem uma.</summary>
+    internal List<(CraftedItem Item, Design Design)>? FlyersAt(long householdId)
     {
-        if (AirDesigns is not { Count: > 0 }) yield break;
-        foreach (var item in ItemsOf(householdId))
+        if (AirDesigns is not { Count: > 0 }) return null;
+        if (_flyersByHousehold is null)
         {
-            if (item.ForSale || item.Id >= before || !IsAir(item.DesignId) || InLeaving(item.Id)) continue;
-            if (npcId is { } who && !Holds(who, item.Id) && (!atHome || IsHeld(item.Id))) continue;
-            if (FindDesign(item.DesignId) is { } design) yield return (item, design);
+            _flyersByHousehold = [];
+            foreach (var item in Items)
+            {
+                if (item.ForSale || !IsAir(item.DesignId) || FindDesign(item.DesignId) is not { } design) continue;
+                if (!_flyersByHousehold.TryGetValue(item.HouseholdId, out var list)) _flyersByHousehold[item.HouseholdId] = list = [];
+                list.Add((item, design));
+            }
         }
+        return _flyersByHousehold.GetValueOrDefault(householdId);
+    }
+
+    /// <summary>A peça serve a esta pessoa agora: ela a leva ou, em casa (<paramref name="atHome"/>), ninguém a levou. Sem <paramref name="npcId"/>,
+    /// serve à casa.</summary>
+    internal bool FlyerServes(CraftedItem item, long? npcId, bool atHome) =>
+        !InLeaving(item.Id) && (npcId is not { } who || Holds(who, item.Id) || (atHome && !IsHeld(item.Id)));
+
+    /// <summary>A casa tem uma peça que voa e que não ficou no chão.</summary>
+    internal bool HasFlyer(long householdId)
+    {
+        if (FlyersAt(householdId) is not { } all) return false;
+        foreach (var (item, _) in all) if (!InLeaving(item.Id)) return true;
+        return false;
     }
 }
 
