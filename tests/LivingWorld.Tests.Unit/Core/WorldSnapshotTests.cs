@@ -134,6 +134,14 @@ public class WorldSnapshotTests
         world.UseBrain(LivingWorld.Domain.Cognition.BrainRules.Default);
         world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.Default with { Abandonment = LivingWorld.Domain.Population.AbandonmentPolicy.DeclareDead }); // AD-196: regra padrão some do snapshot
         world.UsePresence(LivingWorld.Domain.Population.Presence.PresenceRules.Default, new LivingWorld.Simulation.Population.Presence.EncounterLedger { NextId = 4, Items = [new() { Id = 3, Actor = 1, House = 2, Units = 5, DueTick = 90 }] }); // #68: sem a regra ou sem ida marcada some do snapshot
+        var dearth = new LivingWorld.Simulation.Economy.Relief.DearthLedger(); // #191: sem o bloco, ou em ano normal, some do snapshot
+        dearth.Set(3, 10, 5);
+        dearth.PutOnRoll(1, 3);
+        dearth.Ate(2, 6);
+        dearth.Take(1);
+        dearth.LearnOver(2, 3);
+        dearth.Remember(2, 7);
+        world.UseDearth(LivingWorld.Domain.Economy.DearthRules.Default, dearth);
         world.UsePoolLife(LivingWorld.Domain.Cities.PoolLifeRules.Default); // #212: sem o bloco some do snapshot
         world.UsePeriodRules([new(LivingWorld.Simulation.Periods.PeriodTransformationKind.Disappear, [1], [], 9_000)]); // #910: sem regra declarada some do snapshot
         world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules { UniverseId = "u" }); // #688: sem o bloco some do snapshot
@@ -149,6 +157,7 @@ public class WorldSnapshotTests
         world.RestoreReturnNews(new LivingWorld.Simulation.Players.ReturnNewsLedger { Entries = [new() { Npc = 1, BackTick = 2, Days = 3, Unaware = [new() { Id = 2, Strength = 50 }], Knowers = [3] }] }); // #63: sem notícia correndo o livro some do snapshot
         world.RestoreDeathNews(new LivingWorld.Simulation.Cognition.DeathNewsLedger { Entries = [new() { Dead = 1, Tick = 2, Home = 3, Waiting = [new() { Id = 2, Scale = 1 }], Knowers = [3] }] }); // #144: sem morte por saber o livro some do snapshot
         world.RestoreTrees(new LivingWorld.Simulation.Players.TreeLedger { Cuts = [new() { X = 3, Y = 4, Left = 2, AtMs = 5000 }] }); // #243: livro de árvores vazio some do snapshot
+        world.RestoreMines(new LivingWorld.Simulation.Economy.Mining.MineLedger { Mines = [new() { Workplace = 1, Cuts = [new() { X = 1, Y = 2, DepthCm = 300, Ore = 6, Left = 5 }] }] }); // #308: sem mina aberta o livro some do snapshot
         world.RestoreLights(new LivingWorld.Simulation.Objects.LightLedger { On = [new() { Building = 1, Piece = 2 }] }); // #258: sem luz ligada some do snapshot
         world.RestoreDoors(new LivingWorld.Simulation.Objects.DoorLedger { Marks = [new() { Building = 1, Ax = 1, Ay = 1, Bx = 2, By = 1, State = 1, Who = 1, Why = "privacy", SinceMs = 1, Knocks = [2] }] }); // #325: sem porta mexida o livro some do snapshot
         world.RestoreFood(new LivingWorld.Simulation.Objects.FoodLedger // #322: sem casa no livro da comida some do snapshot
@@ -172,6 +181,7 @@ public class WorldSnapshotTests
             Searches = [new() { Npc = 1, AtMs = 9 }],
             NextNotice = 2,
         });
+        world.UseCultures(new LivingWorld.Domain.Cultures.CultureRules(), new LivingWorld.Simulation.Cultures.CultureLedger { Cultures = [new() { Id = 1, Reference = new int[11] }] }); // #115: sem o bloco some do snapshot
         // AD-150: crime ligado com uma mágoa, para o mutador ter folha em Crime e CrimeRules.
         var crime = new LivingWorld.Simulation.Crime.CrimeLedger();
         crime.InsertGrudge(new LivingWorld.Simulation.Crime.Grudge { Holder = 1, Target = 2, Motive = "ofensa", Intensity = 40, Tick = 3 });
@@ -275,6 +285,7 @@ public class WorldSnapshotTests
             CombatEncounterStatus.Active));
         world.AddEnvironmentTemperatureAdjustment(new EnvironmentTemperatureAdjustment(
             world.Map.Regions[0].Id, 1.5f, world.CurrentDate.TotalHours + 24));
+        world.RestoreDiseases(new LivingWorld.Domain.Health.DiseaseLedger(1001, 1, [], [])); // #166: sem doença nascida o livro some do snapshot; depois da corrida, para ela não limpar os casos acima
         FillFineStepMemory(world);
         return world;
     }
@@ -285,6 +296,7 @@ public class WorldSnapshotTests
         world.NoteStep(fine: true);
         world.PendingTradeContacts.Add(new(new NpcId(1), new NpcId(2), new WorkplaceId(1), ResourceId: 1, Value: 3));
         LivingWorld.Simulation.Economy.Labor.LaborValueIndex.BuildForTick(world).In(world.Npcs[0].City);
+        LivingWorld.Simulation.Economy.Supply.WaterFetch.RestorePots(world, [new(1, 20)]);
         world.Npcs[0].PendingPowerInvocation = new LivingWorld.Domain.Extraordinary.PendingPowerInvocation("sample-power", "foresight.preview:Work", world.Npcs[1].Id);
         LivingWorld.Simulation.Extraordinary.Mechanics.ForesightMechanic.Restore(world,
             [new(world.CurrentDate.TotalHours, world.Npcs[0].Id, ActionType.Work, LivingWorld.Domain.Shared.ResolutionResult.Success)]);

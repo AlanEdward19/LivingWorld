@@ -435,6 +435,11 @@ func _water_material(colors: Dictionary) -> ShaderMaterial:
 func _instance(name_of: String, data: Dictionary, with_material: Material, lift: float) -> MeshInstance3D:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
+	if Grid.hilly(): # #308: a água corre na altura do leito do motor
+		var raised: PackedVector3Array = data.vertices
+		for i in raised.size():
+			raised[i].y += Grid.lift_at(raised[i].x, raised[i].z)
+		data.vertices = raised
 	arrays[Mesh.ARRAY_VERTEX] = data.vertices
 	var normals := PackedVector3Array()
 	normals.resize(data.vertices.size())

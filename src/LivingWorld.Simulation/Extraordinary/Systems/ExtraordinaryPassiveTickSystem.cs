@@ -32,6 +32,7 @@ public sealed class ExtraordinaryPassiveTickSystem : ISimulationSystem
             {
                 string powerId = descriptor.Id;
                 if (descriptor.Mode != "Passive") continue;
+                if (LivingWorld.Simulation.Extraordinary.Realtime.PowerWeakness.Silences(world, carrierState, powerId)) continue; // #1155
                 if (!ExtraordinaryManifestationCondition.IsMet(descriptor.ManifestationCondition, world, npc)
                     && !BondMechanic.HasOathEffect(descriptor))
                     continue;
