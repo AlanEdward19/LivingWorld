@@ -7,6 +7,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Cultures;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Players;
@@ -21,11 +22,11 @@ namespace LivingWorld.Simulation.Players;
 /// vínculo; quem vigia repara sempre. O estranhamento fica no <see cref="PossessionLedger"/>.</item>
 /// <item><b>Boato</b>: passado <see cref="PossessionRules.RumorAt"/>, o observador comenta: quem mora com ele ouve, pela metade, estando os dois
 /// acordados e juntos (<see cref="Hears"/>); quem não está ouve quando se encontrarem (#1059).</item>
-/// <item><b>Conclusão</b> (crença, não verdade): estranhamento a partir de <see cref="PossessionRules.ConcludeAt"/> / crença do
-/// lugar (o extraordinário existe no mundo: 1; não: 0,5; o cenário pode declarar).</item>
+/// <item><b>Conclusão</b> (crença, não verdade): estranhamento a partir de <see cref="PossessionRules.ConcludeAt"/> / crença de quem
+/// estranha (<see cref="Belief"/>).</item>
 /// <item><b>Reação</b> de quem conclui: quem se importa com a pessoa apoia (a resistência dela sobe e ela pode expulsar a posse);
-/// quem não se importa e é violento ataca o corpo (a briga e a justiça de sempre); o resto vigia. Ritual fica para quando o mundo
-/// tiver religião e ofício de quem trata (issue).</item>
+/// quem não se importa e é violento ataca o corpo (a briga e a justiça de sempre); o resto vigia. Quem apoia e crê o bastante vai
+/// atrás de quem saiba tratar (<see cref="PossessionTreatment"/>).</item>
 /// </list></summary>
 public static class PossessionWitness
 {
@@ -66,8 +67,10 @@ public static class PossessionWitness
         Observe(world, ctx, body, deviation, addressed);
     }
 
-    private static double Belief(WorldState world) =>
-        Math.Clamp(world.Players.Possession.Belief ?? (world.Extraordinary.Enabled ? 1.0 : 0.5), 0.05, 1.0);
+    /// <summary>O quanto <paramref name="observer"/> crê em possessão (0 a 1, #208): os valores dele (o alvo <c>belief.possession</c> da
+    /// cultura) sobre o que o mundo dá a ver — inteiro onde o extraordinário existe, metade onde não. Zero = nunca conclui.</summary>
+    internal static double Belief(WorldState world, Npc observer) => Math.Clamp(
+        (world.Extraordinary.Enabled ? 1.0 : 0.5) * CultureMechanic.PersonFactor(world, static m => m.PossessionBelief, observer), 0, 1);
 
     private static void Observe(WorldState world, TickContext ctx, Npc body, double deviation, Npc? addressed = null)
     {
@@ -119,7 +122,7 @@ public static class PossessionWitness
                 Tell(world, ctx, book, s, observer, body, world.CurrentDate.TotalMilliseconds);
             }
         }
-        if (!s.Concluded && s.Value >= rules.ConcludeAt / Belief(world)) Conclude(world, ctx, s, observer, body);
+        if (!s.Concluded && Belief(world, observer) is > 0 and var belief && s.Value >= rules.ConcludeAt / belief) Conclude(world, ctx, s, observer, body);
     }
 
     /// <summary>#1059: conta a quem mora com ele e o ouve agora: o estranhamento, pela metade, e onde viu o corpo. Faltando alguém, tenta de novo na hora
@@ -196,5 +199,6 @@ public static class PossessionWitness
             s.Vigil = true;
         }
         ctx.LogEvent(WorldEventKind.PossessionConfronted, $"{observer.Id.Value}|{body.Id.Value}|{how}", PossessionSystem.SystemName);
+        if (how == "apoio") PossessionTreatment.Seek(world, ctx, observer, body);
     }
 }

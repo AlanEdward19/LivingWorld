@@ -116,6 +116,7 @@ public static class CausalPolicy
         WorldEventKind.TravelerDeparted, WorldEventKind.TravelerArrived, WorldEventKind.CrossingWentWrong, WorldEventKind.PassageStage, WorldEventKind.PassageBroken, WorldEventKind.PassageWitnessed, // #1166; #690: a causa está em outro universo (ou em quem conduz)
         WorldEventKind.PossessionExpelled, WorldEventKind.PossessionSuspected, WorldEventKind.PossessionConcluded, // AD-197f: a conduta e a vontade
         WorldEventKind.PossessionConfronted,
+        WorldEventKind.RiteSought, WorldEventKind.RiteHeld, // #208: decisão de quem crê
         WorldEventKind.HouseSold, WorldEventKind.ChildAbandoned, // AD-197d: ordem de quem conduz o corpo
     ];
 

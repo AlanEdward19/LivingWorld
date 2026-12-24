@@ -644,4 +644,13 @@ public enum WorldEventKind
 
     /// <summary>#187: o pedido chegou — payload: <c>quemOuviu|quemPediu|meio|designId|casasQueRepetiram|minutos</c>; causa: o pedido.</summary>
     HelpHeard,
+
+    /// <summary>#208: quem concluiu possessão foi atrás de quem saiba tratar — payload: <c>quemProcuraId|corpoId|quemTrataId (-1 = a
+    /// cidade não tem ninguém que saiba)</c>.</summary>
+    RiteSought,
+
+    /// <summary>#208: um ritual sobre quem se crê possuído acabou — payload: <c>quemTrataId|corpoId|quemChamouId|como</c> (como: fortaleceu,
+    /// falhou, escapou = o corpo não ficou, material = não havia, paga = quem chamou não tinha, recusou = o jogador que conduz o corpo não quis,
+    /// interrompido = quem trata ou o corpo foi preso, ou quem trata morreu).</summary>
+    RiteHeld,
 }

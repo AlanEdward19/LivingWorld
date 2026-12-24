@@ -350,3 +350,22 @@ func test_the_requests_to_the_court_are_lines_of_the_wheel() -> void:
 			{"id": "appeal", "name": "Avisar que vai apelar", "minutes": 0, "need": null, "busy": false}]}])
 	eq(lines.map(func(l): return l.text), ["Pagar a fiança (40 moedas)", "Avisar que vai apelar"], "o texto do motor")
 	eq(lines.map(func(l): return l.verb), ["bail", "appeal"], "o verbo que volta ao motor")
+
+
+## #208: o aviso do ritual diz uma vez cada mudança, com o motivo do motor; o que a resposta do pedido já disse não se repete.
+func test_the_rite_over_the_body_is_told_once_with_the_reason() -> void:
+	var made: Array = await _hud()
+	var hud = made[0]
+	var said: Array = []
+	hud.warning.connect(func(text): said.append(text))
+	hud._note_rite(null)
+	hud._note_rite({"text": "Ana começou o ritual por Rui", "atMs": 10})
+	hud._note_rite({"text": "Ana começou o ritual por Rui", "atMs": 10})
+	hud._note_rite({"text": "O ritual de Ana falhou: a prática não bastou, e Rui perdeu saúde e vontade", "atMs": 20, "outcome": "falhou"})
+	hud._rite_said = "Rui recusou o ritual de Ana"
+	hud._note_rite({"text": "Rui recusou o ritual de Ana", "atMs": 30, "outcome": "recusou"})
+	eq(said, ["Ana começou o ritual por Rui", "O ritual de Ana falhou: a prática não bastou, e Rui perdeu saúde e vontade"], "uma vez por mudança")
+	var lines: Array = PlayerHud.menu_entries([{"kind": "rite", "id": 7, "label": "Ritual", "verbs": ["refuse"], "x": 1, "y": 1, "resources": [],
+		"uses": [{"id": "refuse", "name": "Recusar o ritual de Ana", "minutes": 0, "need": null, "busy": false}]}])
+	eq(lines.map(func(l): return [l.text, l.verb]), [["Recusar o ritual de Ana", "refuse"]], "a linha da roda é do motor")
+	_free(made)
