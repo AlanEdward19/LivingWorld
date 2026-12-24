@@ -7,6 +7,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Extraordinary.Opportunity;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Players;
@@ -208,6 +209,38 @@ public class PowerWeaknessTests
         Assert.Equal(5, Strength(a), 6);
         Assert.Contains("brasa", PowerCommands.Use(a.World, a.Ctx, a.Hero, "raio", a.Other.Id, null).Error);
     }
+
+    [Fact]
+    public void A_kind_without_a_rule_beside_a_silencing_one_never_gives_the_power_back()
+    {
+        var a = Of(3, $"{Strong}, {Ray}", "dom", block: Origins($"{Emitter("brasa", 1, 1)}, {Emitter("brasa-curta", 1, 1)}", Rule("brasa", "")));
+        At(a, Near);
+        Assert.Equal(("brasa-curta", "brasa"), (a.State.Runtime!.WeakenedBy, a.State.Runtime.Weakened!.Single().Type));
+        var dom = PowerEffects.Find(a.World, "dom")!;
+        Assert.True(PowerWeakness.Silences(a.World, a.State, "dom"));
+        Assert.Empty(PowerEffects.Effects(a.World, a.State, dom, dom.Effects));
+        Assert.Equal(1, Strength(a), 6);
+        Assert.Empty(PowerOpportunityProvider.ApplicableTo(a.World, a.Hero, a.Ctx.CurrentTick));
+    }
+
+    [Theory]
+    [InlineData(true, "brasa")]
+    [InlineData(false, null)]
+    public void The_player_reads_how_weak_it_is_and_what_does_it_only_after_finding_out(bool history, string? type)
+    {
+        var a = One("\"CutPercent\": 50, \"FullDoseSeconds\": 100", history: history);
+        Assert.DoesNotContain("weakened", Read(a), StringComparison.OrdinalIgnoreCase);
+        At(a, Near); // perto, mas ainda sem efeito nenhum
+        Assert.Null(PowersView.Of(a.World, a.Ctx, a.Hero).Weakened);
+        Pass(a, 50);
+        var felt = Assert.Single(PowersView.Of(a.World, a.Ctx, a.Hero).Weakened!);
+        Assert.Equal((type, 50.0), (felt.Type, felt.Strength));
+        Assert.Equal(type is not null, Read(a).Contains("\"Type\":\"brasa\"", StringComparison.Ordinal));
+        At(a, Away);
+        Assert.Null(PowersView.Of(a.World, a.Ctx, a.Hero).Weakened);
+    }
+
+    private static string Read(PowerArena a) => System.Text.Json.JsonSerializer.Serialize(PowersView.Of(a.World, a.Ctx, a.Hero));
 
     [Theory]
     [InlineData("", 3.0)]                                 // vale o maior: 50%

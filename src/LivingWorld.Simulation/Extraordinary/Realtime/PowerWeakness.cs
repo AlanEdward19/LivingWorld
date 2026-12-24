@@ -181,7 +181,7 @@ internal static class PowerWeakness
 
     /// <summary>Uma fraqueza com regra cala este poder por inteiro, do jeito que está gravado: quem usa sozinho ou no dia a dia não o usa.</summary>
     internal static bool Silences(WorldState world, ExtraordinaryCarrierState carrier, string powerId) =>
-        carrier.Runtime is { WeakenedBy: null, Weakened: not null } && CutPm(world, carrier, powerId) >= Full;
+        carrier.Runtime is { Weakened: not null } && CutPm(world, carrier, powerId) >= Full;
 
     private static bool Cuts(PowerWeaknessRule rule, string powerId) => rule.Powers.Count == 0 || rule.Powers.Contains(powerId, StringComparer.Ordinal);
 
@@ -439,6 +439,18 @@ internal static class PowerWeakness
     }
 
     private static bool Knows(Npc who, Npc about, string type) => Known(who, about, type) is not null;
+
+    /// <summary>O que enfraquece o personagem agora, como ele o sente: a força sempre, o tipo só se já descobriu; nulo = nada.</summary>
+    internal static IReadOnlyList<PowerWeakenedView>? Felt(Npc npc, ExtraordinaryCarrierState carrier)
+    {
+        var felt = new List<PowerWeakenedView>();
+        if (carrier.Runtime?.WeakenedBy is { } whole) felt.Add(new(Named(whole), 100));
+        foreach (var at in carrier.Runtime?.Weakened ?? [])
+            if (at.StrengthPm > 0) felt.Add(new(Named(at.Type), at.StrengthPm / 10.0));
+        return felt.Count > 0 ? felt : null;
+
+        string? Named(string type) => Knows(npc, npc, type) ? type : null;
+    }
 
     private static HeardFact? Known(Npc who, Npc about, string type)
     {

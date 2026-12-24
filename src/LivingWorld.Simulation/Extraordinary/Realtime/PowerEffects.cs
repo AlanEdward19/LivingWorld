@@ -106,7 +106,7 @@ public static class PowerEffects
 
     /// <summary>O que uma fraqueza com regra deixa agora destes efeitos do poder: todos, menores ou nenhum.</summary>
     internal static IReadOnlyList<string> Effects(WorldState world, ExtraordinaryCarrierState carrier, PowerDescriptor power, IReadOnlyList<string> effects) =>
-        carrier.Runtime is not { WeakenedBy: null, Weakened: not null } ? effects : PowerWeakness.CutPm(world, carrier, power.Id) switch
+        carrier.Runtime is not { Weakened: not null } ? effects : PowerWeakness.CutPm(world, carrier, power.Id) switch
         {
             0 => effects,
             >= 1000 => [],
