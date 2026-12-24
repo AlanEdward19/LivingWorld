@@ -1,5 +1,6 @@
 extends "res://tests/test_base.gd"
 
+const ActionMenu := preload("res://Scenes/action_menu.gd")
 const AdminWindow := preload("res://Scenes/admin_window.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
@@ -226,16 +227,6 @@ func test_closed_window_asks_nothing() -> void:
 	window.free()
 
 
-func _find_button(node: Node, text: String) -> Button:
-	for child in node.get_children():
-		if child is Button and child.text == text:
-			return child
-		var found := _find_button(child, text)
-		if found != null:
-			return found
-	return null
-
-
 func _app(enabled: bool, status: Dictionary = {}) -> Array:
 	var transport := _transport()
 	transport.on("GET /visual/catalog/actions", {"status": 200, "body": []})
@@ -279,7 +270,7 @@ func test_without_a_token_the_console_does_not_appear_or_open() -> void:
 	var made := await _app(false)
 	var app = made[0]
 
-	eq(_find_button(app, "Admin"), null, "sem LW_ADMIN_TOKEN não há botão")
+	check(not "console" in ActionMenu.ids(app.observer_menu.entries()), "sem LW_ADMIN_TOKEN o menu não tem o console")
 	var key := InputEventKey.new()
 	key.keycode = KEY_F8
 	key.pressed = true
@@ -300,8 +291,8 @@ func test_with_a_token_f8_and_the_button_toggle_and_esc_closes_and_results_open_
 	eq(app.admin_window.is_open, true, "F8 abre")
 	app._unhandled_input(key)
 	eq(app.admin_window.is_open, false, "F8 fecha")
-	_find_button(app, "Admin").pressed.emit()
-	eq(app.admin_window.is_open, true, "o botão abre")
+	check(await app.observer_menu.choose("console"), "o menu tem o console")
+	eq(app.admin_window.is_open, true, "o item do menu abre")
 
 	app.admin_window.search_input.text = "ana"
 	await app.admin_window.search()
@@ -421,11 +412,11 @@ func test_the_app_feeds_the_console_the_calendar_and_dates() -> void:
 	app.queue_free()
 
 
-func test_the_pause_label_lives_in_the_top_bar_and_shows_when_paused() -> void:
+func test_the_pause_label_lives_under_the_top_bar_and_shows_when_paused() -> void:
 	var made := await _app(false)
 	var app = made[0]
 
-	check(app.pause_label.get_parent() is HBoxContainer and app.pause_label.is_inside_tree(), "a faixa fica na barra do topo")
+	check(not app.top_bar.is_ancestor_of(app.pause_label) and app.pause_label.is_inside_tree(), "#1225: a faixa fica sob a barra, onde o motivo cabe")
 	app._on_clock_status({"atMs": 6 * 3600000, "ticksPerSecond": 1.0, "isPaused": true, "year": 0})
 	eq(app.pause_label.is_visible_in_tree(), true, "e aparece quando pausado")
 	app.queue_free()

@@ -22,6 +22,7 @@ internal static class Quarter
     {
         public object? State;
         public long Version = long.MinValue;
+        public long Wells = -1;
         public readonly Dictionary<long, double> Place = [];
         public readonly Dictionary<int, int> SourceHouses = [];
     }
@@ -33,8 +34,10 @@ internal static class Quarter
         var cache = Caches.GetOrCreateValue(world);
         object? state = world.StreetsOn ? StreetRoutes.StateOf(world) : world.Map;
         long version = world.StreetsOn ? ((StreetRouteState)state).RouteVersion : Building.LayoutVersion;
-        if (!ReferenceEquals(cache.State, state) || cache.Version != version)
+        long wells = Wells.WellSources.Version(world); // #194: a fonte de cada casa muda com os poços
+        if (!ReferenceEquals(cache.State, state) || cache.Version != version || cache.Wells != wells)
         {
+            cache.Wells = wells;
             cache.State = state;
             cache.Version = version;
             cache.Place.Clear();
@@ -64,7 +67,7 @@ internal static class Quarter
             var state = StreetRoutes.StateOf(world);
             int w = state.W, h = state.H;
             var own = new List<int>(footprint.Count);
-            int ownAlt = 0;
+            double ownAlt = 0;
             foreach (var c in footprint)
             {
                 int x = origin.X + c.Cell.X, y = origin.Y + c.Cell.Y;
@@ -98,7 +101,7 @@ internal static class Quarter
             int stepCell = doorstep.X >= 0 && doorstep.Y >= 0 && doorstep.X < w && doorstep.Y < h ? doorstep.Y * w + doorstep.X : -1;
             if (stepCell >= 0 && world.Ground!.SurfaceAt(stepCell) >= GroundSurface.Gravel) drain *= 0.5; // calçamento escoa
         }
-        double water = Water(world, doorstep);
+        double water = Water(world, doorstep, self);
         double total = rules.SqualorCloseWeight * close + rules.SqualorDrainWeight * Math.Min(1, drain) + rules.SqualorWaterWeight * water;
         double weights = rules.SqualorCloseWeight + rules.SqualorDrainWeight + rules.SqualorWaterWeight + rules.SqualorCrowdWeight;
         return weights <= 0 ? 0 : total / weights;
@@ -106,14 +109,37 @@ internal static class Quarter
 
     /// <summary>A água da casa (0–1): longe (a ida a pé passa das horas de "longe": a água vai toda para beber) e suja (a fonte com
     /// muitas casas em volta: quem tira e quem despeja no mesmo lugar). Sem fonte da natureza ao alcance, 1 na distância.</summary>
-    private static double Water(WorldState world, CellCoord doorstep)
+    private static double Water(WorldState world, CellCoord doorstep, long building)
     {
         var rules = world.StreetRules;
-        var source = Economy.Supply.WaterFetch.SourceFor(world, doorstep);
+        var source = Economy.Supply.WaterFetch.SourceAt(world, doorstep, building);
         if (source is not { } s) return 0.5;
         double far = Math.Clamp(s.Ticks / Math.Max(0.1, rules.SqualorWaterFarHours), 0, 1);
         double dirty = rules.SourceCrowdHouses <= 0 ? 0 : Math.Clamp(HousesAround(world, s.Cell) / (double)rules.SourceCrowdHouses, 0, 1);
+        if (s.Well is { } well) dirty = WellFoul(world, well, dirty);
         return 0.5 * far + 0.5 * dirty;
+    }
+
+    /// <summary>#194: quanto da sujeira da casa um poço no quintal (<paramref name="yard"/>) tiraria (negativo: apinhada, a água dele seria pior
+    /// que a de agora): a distância acaba e a fonte passa a ser a dali.</summary>
+    public static double YardWellRelief(WorldState world, Building house, CellCoord yard)
+    {
+        var rules = world.StreetRules;
+        if (house.Position is not { } origin) return 0;
+        var (door, facing) = Layout.LotGeometry.DoorOf(BuildingFootprintGenerator.Generate(house));
+        double now = Water(world, new CellCoord(origin.X + door.X + facing.X, origin.Y + door.Y + facing.Y), house.Id.Value);
+        double then = rules.SourceCrowdHouses <= 0 ? 0 : 0.5 * Math.Clamp(HousesAround(world, yard) / (double)rules.SourceCrowdHouses, 0, 1);
+        double weights = rules.SqualorCloseWeight + rules.SqualorDrainWeight + rules.SqualorWaterWeight + rules.SqualorCrowdWeight;
+        return weights <= 0 ? 0 : rules.SqualorWaterWeight * (now - then) / weights;
+    }
+
+    /// <summary>#194: o poço no meio das casas suja pelo chão (fossa, esterco), mais quanto pior a borda; o chafariz traz a água da nascente, que
+    /// só o cano gasto deixa sujar.</summary>
+    private static double WellFoul(WorldState world, Wells.Well well, double around)
+    {
+        double worn = 1 - well.Condition / 1000.0;
+        double leak = world.StreetRules.Wells?.FoulWhenWorn ?? 0;
+        return Math.Clamp(well.Kind == Wells.WellKind.Fountain ? around * worn * leak : around * (1 + leak * worn), 0, 1);
     }
 
     private static int HousesAround(WorldState world, CellCoord cell)

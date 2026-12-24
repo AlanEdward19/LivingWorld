@@ -279,7 +279,7 @@ internal sealed class StreetNetwork
         private bool InMap(CellCoord cell) => cell.X >= 0 && cell.Y >= 0 && cell.X < map.Width && cell.Y < map.Height;
 
         private bool Land(CellCoord cell) =>
-            cell.X >= 0 && cell.Y >= 0 && cell.X < map.Width && cell.Y < map.Height && map.TryGetCell(cell, out var m) && !m.HasWater;
+            cell.X >= 0 && cell.Y >= 0 && cell.X < map.Width && cell.Y < map.Height && map.TryGetCell(cell, out var m) && map.IsBuildable(m);
 
         private int Add(CellCoord cell, int parent, bool main)
         {

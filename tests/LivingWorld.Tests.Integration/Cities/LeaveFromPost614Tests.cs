@@ -3,6 +3,7 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Snapshot;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Integration.Cities;
@@ -62,15 +63,17 @@ public class LeaveFromPost614Tests
     }
 
     /// <summary>O lugar de onde a pessoa partiu é do mundo, não da memória do processo: salvo no meio do caminho e reaberto, ela segue do mesmo ponto e chega na mesma hora.</summary>
-    [Fact]
-    public void A_walker_saved_on_the_way_from_the_post_goes_on_from_the_same_place()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_walker_saved_on_the_way_from_the_post_goes_on_from_the_same_place(bool positional)
     {
         var (world, clock) = MenuWorlds.Load("cidade-media", 7);
         clock.Run(world, 24);
         while (world.CurrentDate.Hour != 9) clock.Run(world, 1);
         for (int t = 0; t < 6 * 1800 && !world.Npcs.Any(n => n.TravelFrom is not null && n.TravelLegEndMs - world.CurrentDate.TotalMilliseconds > 10_000); t++) clock.Run(world, 1, 2000);
         var walker = world.Npcs.First(n => n.TravelFrom is not null);
-        var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        var reopened = Reopen(world, positional);
         var again = reopened.FindNpc(walker.Id)!;
         Assert.Equal(walker.TravelFrom, again.TravelFrom);
         var arrivals = new List<(long Ms, CellCoord At)>();
@@ -87,6 +90,57 @@ public class LeaveFromPost614Tests
 
         Assert.Equal(arrivals[0], arrivals[1]);
     }
+
+    /// <summary>O mundo salvo antes da #614 não tem o campo: aberto no meio da ida, a perna conta do lugar de onde a pessoa saiu, como antes, e ela chega na hora gravada. Quem não viaja da pose não grava o campo,
+    /// e fora ele o mundo reaberto é o mesmo, byte a byte.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_world_saved_before_the_field_existed_opens_and_the_walker_arrives_on_the_recorded_hour(bool positional)
+    {
+        var (world, clock) = MenuWorlds.Load("cidade-media", 7);
+        clock.Run(world, 24);
+        Assert.DoesNotContain("TravelFrom", WorldSnapshot.Serialize(world)); // de hora em hora o campo não existe
+        while (world.CurrentDate.Hour != 9) clock.Run(world, 1);
+        for (int t = 0; t < 6 * 1800 && !world.Npcs.Any(n => n.TravelFrom is not null && n.TravelLegEndMs - world.CurrentDate.TotalMilliseconds > 10_000); t++) clock.Run(world, 1, 2000);
+        var walker = world.Npcs.First(n => n.TravelFrom is not null && n.TravelLegEndMs - world.CurrentDate.TotalMilliseconds > 10_000);
+
+        static string Strip(string json) => System.Text.RegularExpressions.Regex.Replace(json, "\"TravelFrom\":(\\{[^}]*\\}|\"[^\"]*\"),?", "");
+        string now = WorldSnapshot.Serialize(world), old = Strip(now);
+        Assert.DoesNotContain("TravelFrom", old);
+        var reopened = WorldSnapshot.Deserialize(old);
+        if (positional) reopened = Reopen(reopened, true); // sem o campo o bloco binário é o de antes: a árvore só leva o que está no JSON
+        Assert.Equal(Strip(WorldSnapshot.Serialize(WorldSnapshot.Deserialize(now))), WorldSnapshot.Serialize(reopened)); // os dois reabertos: só o campo os separa
+        var again = reopened.FindNpc(walker.Id)!;
+        Assert.Null(again.TravelFrom);
+        Assert.Equal(again.CurrentLocation, again.TravelOrigin);
+        var to = again.TravelLegTo!.Value;
+        long end = again.TravelLegEndMs;
+        while (again.CurrentLocation != to && reopened.CurrentDate.TotalMilliseconds < end + 60_000) clock.Run(reopened, 1, 2000);
+        Assert.Equal(to, again.CurrentLocation);
+        Assert.InRange(reopened.CurrentDate.TotalMilliseconds, end, end + 2000);
+    }
+
+    /// <summary>O diff do formato binário: a base tem a pessoa no caminho, partindo do posto; quando o diff é gravado ela já chegou, e o campo tem de sumir junto com a viagem.</summary>
+    [Fact]
+    public void The_positional_delta_forgets_the_place_once_the_walker_has_arrived()
+    {
+        var (world, clock) = MenuWorlds.Load("cidade-media", 7);
+        clock.Run(world, 24);
+        while (world.CurrentDate.Hour != 9) clock.Run(world, 1);
+        for (int t = 0; t < 6 * 1800 && !world.Npcs.Any(n => n.TravelFrom is not null); t++) clock.Run(world, 1, 2000);
+        var walker = world.Npcs.First(n => n.TravelFrom is not null);
+        byte[] full = PositionalSnapshot.EncodeFull(world, out var held);
+        Assert.Equal(walker.TravelFrom, PositionalSnapshot.DecodeFull(full).FindNpc(walker.Id)!.TravelFrom);
+        for (int t = 0; t < 2 * 1800 || walker.TravelFrom is not null; t++) clock.Run(world, 1, 2000);
+        var later = PositionalSnapshot.DecodeDelta(PositionalSnapshot.EncodeDelta(world, held), full);
+        Assert.Null(later.FindNpc(walker.Id)!.TravelFrom);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(later));
+    }
+
+    private static WorldState Reopen(WorldState world, bool positional) => positional
+        ? PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _))
+        : WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
 
     private static double Cells(CellCoord a, CellCoord b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
 }
