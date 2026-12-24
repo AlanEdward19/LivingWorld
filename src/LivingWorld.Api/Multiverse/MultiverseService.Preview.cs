@@ -78,7 +78,7 @@ public sealed partial class MultiverseService
                 : power is not null && ExtraordinaryInvocationEngine.CostRefusal(world, ContextOf(world, new BufferingWorldEventSink()), npc, power.Id, power.Costs) is not null
                     ? "Você não tem agora o que a passagem cobra. Veja o custo e se recupere antes." : null);
         return new PassageView(means is null ? "none" : power is null ? "object" : "power", means is null ? null : power?.Name ?? power?.Id ?? _players.Names?.For(world)?.Resource(means.Artifact!.ResourceId),
-            means?.Artifact?.Consumed ?? false, power?.Costs ?? [], power is { Reliability: not "Guaranteed" }, means?.ReachMs, refusal, difficulty,
+            means?.Artifact?.Consumed ?? false, power is null ? [] : ExtraordinaryInvocationEngine.CostsNow(world, ContextOf(world, new BufferingWorldEventSink()), npc, power.Id, power.Costs).Costs, power is { Reliability: not "Guaranteed" }, means?.ReachMs, refusal, difficulty,
             Chance(ResolutionResult.Success) + Chance(ResolutionResult.CriticalSuccess), Chance(ResolutionResult.PartialSuccess),
             Chance(ResolutionResult.Failure), Chance(ResolutionResult.CriticalFailure), rules.Travel.Injury, toMs is null ? 0 : rules.Travel.DriftDays);
     }

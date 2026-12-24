@@ -27,6 +27,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
             PowerEmissions.RefreshAll(world, ctx, origins);
         }
         PowerSun.Schedule(world, ctx); // #1156
+        if (ctx.CurrentTick % world.Calendar.HoursPerDay == 0) PowerToll.Daily(world, ctx); // #1158
         foreach (var (state, npc) in world.LivingCarriers())
         {
             if (!npc.IsAlive || !Uses(world, state)) continue;

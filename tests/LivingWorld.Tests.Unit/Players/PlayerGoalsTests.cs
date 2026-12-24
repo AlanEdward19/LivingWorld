@@ -119,6 +119,22 @@ public class PlayerGoalsTests
         Assert.Contains(goal.Step!.Command, new[] { "go", "interact" });
     }
 
+    /// <summary>#1158: quem perdeu saúde máxima e está inteiro no que lhe resta não está doente.</summary>
+    [Fact]
+    public void A_housemate_as_well_as_the_body_allows_is_not_sick()
+    {
+        var arm = PlayerOrdersTests.Family(6);
+        var w = arm.World;
+        var parent = PlayerOrdersTests.Parent(w);
+        var child = PlayerOrdersTests.ChildOf(w, parent);
+        child.SetHarms([new BodyHarm(BodyHarm.Health, 60_000)]);
+        child.SetHealth(100);
+        Assert.Equal(40, child.Health);
+        Assert.DoesNotContain(PlayerGoals.Of(w, parent), g => g.Kind == "family.member-sick");
+        child.SetHealth(15);
+        Assert.Contains(PlayerGoals.Of(w, parent), g => g.Kind == "family.member-sick");
+    }
+
     [Fact]
     public void Overdue_rent_is_a_goal_that_points_at_work()
     {

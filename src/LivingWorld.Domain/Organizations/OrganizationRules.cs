@@ -33,6 +33,8 @@ public sealed record OrganizationRules
             if (!Within(t.HiringWeight, 0, 10)) return $"{at}.HiringWeight: fora de [0,10]";
             if (!SuccessionRules.Known.Contains(t.Succession))
                 return $"{at}.Succession: use {string.Join(", ", SuccessionRules.Known)}";
+            if (!Within(t.Teaching, 0, 10)) return $"{at}.Teaching: fora de [0,10]";
+            if (t.Guarantee is { } guarantee && !Within(guarantee.TreasuryShare, 0, 1)) return $"{at}.Guarantee.TreasuryShare: fora de [0,1]";
             if (t.Relief is { } relief && !Within(relief.TreasuryShare, 0, 1)) return $"{at}.Relief.TreasuryShare: fora de [0,1]";
         }
         return null;
@@ -74,6 +76,12 @@ public sealed record OrganizationType
     /// <summary>Benefício: socorro ao membro em aperto. Nulo = não socorre.</summary>
     public OrganizationRelief? Relief { get; init; }
 
+    /// <summary>Benefício (#786): a caixa avaliza o empréstimo sem garantia do membro. Nulo = não avaliza.</summary>
+    public OrganizationGuarantee? Guarantee { get; init; }
+
+    /// <summary>Benefício (#786): quem aprende com um mestre membro aprende este tanto mais rápido (0 = igual; 0,5 = 50% a mais).</summary>
+    public double Teaching { get; init; }
+
     /// <summary>Quanto o nome da organização pesa na fila da contratação (0 = nada): soma até isto ao bom nome do membro (−1 a 1).</summary>
     public double HiringWeight { get; init; }
 }
@@ -81,6 +89,14 @@ public sealed record OrganizationType
 /// <summary>Socorro: a casa de um membro que não tem com que comprar recebe do tesouro o que falta para a semana, até
 /// <see cref="TreasuryShare"/> do que há em caixa por pedido (o resto fica para o próximo).</summary>
 public sealed record OrganizationRelief
+{
+    public double TreasuryShare { get; init; } = 0.5;
+}
+
+/// <summary>Aval: quando ninguém empresta ao membro só pela palavra dele, a caixa comum responde pela dívida, e o credor a aceita como
+/// aceita uma oficina em garantia. Tudo o que ela avaliza ao mesmo tempo, no pior caso, cabe em <see cref="TreasuryShare"/> do que tem.
+/// Quem deixa a organização pagar por ele é expulso.</summary>
+public sealed record OrganizationGuarantee
 {
     public double TreasuryShare { get; init; } = 0.5;
 }
@@ -107,6 +123,7 @@ public static class MedievalOrganizations
         new()
         {
             Id = "guilda", SameProfession = true, DuesShare = 0.02, HiringWeight = 0.5, Relief = new OrganizationRelief(),
+            Guarantee = new OrganizationGuarantee(), Teaching = 0.5,
         },
     ];
 }

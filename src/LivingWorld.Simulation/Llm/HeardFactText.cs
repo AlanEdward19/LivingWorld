@@ -3,6 +3,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 
 namespace LivingWorld.Simulation.Llm;
 
@@ -16,7 +17,7 @@ internal static class HeardFactText
         var lines = new List<string>(heard.Count);
         foreach (var fact in heard)
         {
-            if ((fact.About is { } cause ? $"o que enfraquece alguém, {cause}" : WhatOf(fact.What)) is not { } what) continue;
+            if ((fact.About is { } about ? AboutOf(fact.What, about) : WhatOf(fact.What)) is not { } what) continue;
             long days = Math.Max(0, world.CurrentDate.TotalHours - fact.When) / world.Calendar.HoursPerDay;
             string source = fact.Hops == 0 ? "viu" : world.FindNpc(new NpcId(fact.From)) is { } teller ? $"ouviu de {teller.Name}" : "ouviu dizer";
             string when = days == 0 ? "hoje" : days == 1 ? "há um dia" : $"há uns {days} dias";
@@ -24,6 +25,9 @@ internal static class HeardFactText
         }
         return lines;
     }
+
+    private static string AboutOf(WorldEventKind kind, string about) => kind == WorldEventKind.PowerWeakened ? $"o que enfraquece alguém, {about}"
+        : about == PowerToll.UseCause ? "uma morte por usar o próprio poder" : "uma morte pelo desgaste do próprio poder";
 
     private static string PeopleOf(WorldState world, in HeardFact fact)
     {
