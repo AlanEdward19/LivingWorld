@@ -1,4 +1,6 @@
 using LivingWorld.Domain.History;
+using LivingWorld.Simulation.History.Towns;
+using LivingWorld.Simulation.History.Trajectory;
 
 namespace LivingWorld.Api.Visual.Catalogs;
 
@@ -209,6 +211,18 @@ public static class LivingEventPresentationCatalog
 
     public static string Describe(WorldEventKind kind) =>
         Labels.GetValueOrDefault(kind, "Um acontecimento foi registrado");
+
+    public static string Describe(Fact fact) => Describe(fact.Kind, TownHistory.SeriesOf(fact));
+
+    /// <summary>O fato que resume o ano de uma cidade (#827) fala de muita gente; o do dia, de uma pessoa. Sem a contagem: ela é a verdadeira.</summary>
+    public static string Describe(WorldEventKind kind, string? milestone) => milestone switch
+    {
+        SocietyMilestones.Famine => "A fome matou várias pessoas no mesmo ano",
+        SocietyMilestones.Thirst => "A sede matou várias pessoas no mesmo ano",
+        SocietyMilestones.Emigration => "Várias pessoas foram embora no mesmo ano",
+        SocietyMilestones.Arrival => "Várias pessoas chegaram no mesmo ano",
+        _ => Describe(kind),
+    };
 
     public static IReadOnlyCollection<WorldEventKind> MappedKinds { get; } = [.. Labels.Keys];
 }

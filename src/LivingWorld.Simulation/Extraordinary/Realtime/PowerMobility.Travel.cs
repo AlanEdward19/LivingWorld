@@ -112,7 +112,7 @@ public static partial class PowerMobility
     /// <summary>O voo da viagem em curso, para quem desenha o corpo; nulo para quem não viaja voando.</summary>
     public static (IReadOnlyList<CellCoord> Cells, IReadOnlyList<double> HeightsM)? FlightOf(WorldState world, Npc npc) =>
         world.Extraordinary.Enabled && npc.IsAlive && npc.CurrentAction == ActionType.Travel && npc.TravelLegTo is { } to && !TravelPose.HourlyLeg(npc) && AirOf(world, npc) is null
-            ? FlightPlan(world, npc, npc.CurrentLocation, to) : null;
+            ? FlightPlan(world, npc, npc.TravelOrigin, to) : null;
 
     /// <summary>Quanto a viagem dura em ms: a de qualquer pessoa, na proporção da linha reta (quem voa) e da velocidade do poder.</summary>
     internal static long TripMs(WorldState world, Npc npc, CellCoord from, CellCoord to)
