@@ -46,6 +46,12 @@ ali), e a viagem que a esperava acaba. O corpo que um jogador conduz pega a carg
 Cada viagem gasta da vida do veículo t·km ÷ `WearTonKm`, mais no piso áspero. Quem na casa sabe fazer o design (ou alguém da cidade, pago)
 conserta com material e horas; o que o tempo gastou não volta.
 
+## Na ficha do objeto
+`GET /entities/object/{id}` traz `state.reading`. Qualquer um vê a ideia geral: se a peça leva menos, o mesmo ou mais do que uma pessoa nas costas
+(`FootCarryKg`) e se está em bom estado, gasta ou quase quebrando (os terços da vida de uma peça daquele material e qualidade). Quem a leva, é da
+casa dona ou a fez e a tem à venda vê peso, carga máxima e quanto resta de vida: o cliente diz quem olha em `?playerId=`, com o token da sessão.
+Sem o bloco `Haul`, o campo não vem.
+
 ## Números e fontes
 | Dado | Valor | Fonte |
 |---|---|---|
