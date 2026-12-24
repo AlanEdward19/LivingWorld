@@ -391,7 +391,8 @@ func rise(local: Vector3, beyond := false) -> float:
 
 ## Quanto um ponto do boneco (grossura `thick`) tem de andar para não estar dentro da casa (u do boneco); `back` = dele ao lugar em que estava.
 func push(p: Vector3, thick: float, back: Vector3) -> Vector3:
-	return _basis.inverse() * Hull.push(skin, at + _basis * p * _size, thick * _size, _basis * back * _size) / _size
+	var out := Hull.push(skin, at + _basis * p * _size, thick * _size, _basis * back * _size)
+	return out if out == Vector3.ZERO else _basis.inverse() * out / _size
 
 
 ## Vai do ponto desenhado ao do motor sem ele andar: de costas para a beira ou acabando de passá-la?

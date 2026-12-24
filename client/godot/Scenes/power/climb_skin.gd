@@ -26,6 +26,10 @@ static func of(node) -> Dictionary:
 			strips.append(Rect2(strip))
 		out = {"cells": roof.cells, "strips": strips, "level": float(node.get_meta("level", 0.0)), "base": float(roof.base), "top": float(roof.get("top", roof.base)), "fronts": roof.get("fronts", []),
 			"tiles": roof.tiles.map(func(tile: Array) -> Dictionary: return _tile(tile[0], tile[1]))}
+		out["steep"] = 1.0 # quanto a folga vertical da água mais íngreme passa da grossura do ponto
+		for tile: Dictionary in out.tiles:
+			for plane: Plane in tile.ups:
+				out.steep = maxf(out.steep, 1.0 / plane.normal.y)
 		out["stepped"] = out.tiles.any(func(tile: Dictionary) -> bool: return tile.rim > 0.0)
 		out["stacks"] = roof.get("stacks", []).filter(func(box: AABB) -> bool: # a trave da empena fica por baixo das águas: não estorva
 			var under := surface(out, box.get_center().x, box.get_center().z)
@@ -127,23 +131,32 @@ static func slope(skin: Dictionary, x: float, z: float) -> Vector2:
 ## perto de onde estava (`back`, do ponto ao lugar anterior dele; zero = a mais curta): sem isto o pé trocaria de lado do beiral de um quadro para o outro.
 static func push(skin: Dictionary, q: Vector3, r: float, back: Vector3 = Vector3.ZERO) -> Vector3:
 	var worst := Vector3.ZERO
-	var ground := surface(skin, q.x, q.z)
+	var flat := Vector2(q.x, q.z)
+	var ground := NAN
 	var over := false
 	for strip: Rect2 in skin.strips: # a casa, da rua ao telhado
-		if not strip.grow(r).has_point(Vector2(q.x, q.z)):
+		if not strip.grow(r).has_point(flat):
 			continue
-		over = over or strip.has_point(Vector2(q.x, q.z))
-		var solid := AABB(Vector3(strip.position.x, -1.0, strip.position.y), Vector3(strip.size.x, 1.0 + (skin.base if is_nan(ground) or not strip.has_point(Vector2(q.x, q.z)) else ground), strip.size.y))
-		worst = _longer(worst, _leave(solid, q, r, 0.0, false, back))
+		var high: float = skin.base
+		if strip.has_point(flat):
+			over = true
+			ground = surface(skin, q.x, q.z)
+			high = skin.base if is_nan(ground) else ground
+		if q.y < high + r:
+			worst = _longer(worst, _leave(AABB(Vector3(strip.position.x, -1.0, strip.position.y), Vector3(strip.size.x, 1.0 + high, strip.size.y)), q, r, 0.0, false, back))
 	for tile: Dictionary in skin.tiles:
 		var box: AABB = tile.box
+		if q.y <= box.position.y - r or q.y >= box.end.y + r * float(skin.steep): # por baixo ou por cima da peça inteira
+			continue
 		if Vector2(q.x - clampf(q.x, box.position.x, box.end.x), q.z - clampf(q.z, box.position.z, box.end.z)).length() >= r:
 			continue
 		if is_nan(tile.slab):
 			var x := clampf(q.x, box.position.x, box.end.x)
 			var z := clampf(q.z, box.position.z, box.end.z)
 			var under := _low(tile.downs, x, z) if not tile.downs.is_empty() else box.position.y
-			var top := maxf(surface(skin, x, z), under)
+			var top := maxf(ground if not is_nan(ground) and x == q.x and z == q.z else surface(skin, x, z), under)
+			if q.y <= under - r or q.y >= top + r * float(skin.steep):
+				continue
 			var here := AABB(Vector3(box.position.x, under, box.position.z), Vector3(box.size.x, top - under, box.size.z))
 			worst = _longer(worst, _leave(here, q, r, r * (sqrt(1.0 + slope(skin, x, z).length_squared()) - 1.0), not over, back))
 			continue

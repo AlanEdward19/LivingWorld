@@ -387,7 +387,8 @@ func _raise(by: float) -> void: # o corpo inteiro sobe, na pose em que está
 		_actor._rig._pelvis.position += off
 
 
-const SHOE: Array[Vector3] = [Vector3(0, 0, 0.12), Vector3(0, 0, -0.03), Vector3(-0.036, -0.012, 0.0), Vector3(0.036, -0.012, 0.0), Vector3(-0.03, -0.012, 0.09), Vector3(0.03, -0.012, 0.09), Vector3(-0.025, -0.012, -0.022), Vector3(0.025, -0.012, -0.022)]
+const SHOE_AT: Array = [[Vector3(0, 0, 0.12), 0.014], [Vector3(0, 0, -0.03), 0.014], [Vector3(-0.036, -0.012, 0.0), 0.014], [Vector3(0.036, -0.012, 0.0), 0.014],
+	[Vector3(-0.03, -0.012, 0.09), 0.014], [Vector3(0.03, -0.012, 0.09), 0.014], [Vector3(-0.025, -0.012, -0.022), 0.014], [Vector3(0.025, -0.012, -0.022), 0.014]]
 const STEADY := 0.09 ## u por quadro (a 60 por segundo): a mão e o pé não andam mais que isto em volta do corpo quando a pose troca
 const LEG_AT: Array = [[-0.5, 0.06], [0.0, 0.05], [0.35, 0.045], [0.65, 0.035]] ## o que da perna não entra na casa: [onde (-1 raiz, 0 junta, 1 ponta), grossura]
 const ARM_AT: Array = [[0.0, 0.055], [0.5, 0.05], [0.9, 0.035]]
@@ -414,7 +415,6 @@ func _clear_house(dt: float) -> void:
 	_loose = 0.0 if held else _loose + dt
 	var most := STEADY * clampf(dt * 60.0, 0.5, 3.0) * (1.0 + 12.0 * _loose)
 	var was := _ends
-	var tips: Array = SHOE.map(func(p: Vector3) -> Array: return [p, 0.014])
 	var late := false
 	_ends = []
 	var now := Transform3D(_actor.basis, drawn_at())
@@ -424,7 +424,7 @@ func _clear_house(dt: float) -> void:
 		var limb := _limb(n, off)
 		var tip: Node3D = rig._hands[n % 2] if n > 1 else rig._ankles[n % 2]
 		var frame: Basis = (limb.frame as Transform3D).basis
-		limb["tips"] = PALM_AT if n > 1 else tips
+		limb["tips"] = PALM_AT if n > 1 else SHOE_AT
 		limb["bones"] = ARM_AT if n > 1 else LEG_AT
 		limb["turn"] = frame * limb.node.basis * limb.joint.basis * tip.basis
 		var end := _end_of(limb)
@@ -518,7 +518,9 @@ func _fault(limb: Dictionary, was: Array, pace: float) -> float:
 	var end := _end_of(limb)
 	var joint := _joint_of(limb)
 	var over := maxf(end.distance_to(was[0]) - LEAP * pace, 0.0) + maxf(joint.distance_to(was[3]) - LEAP * pace, 0.0)
-	return over + maxf(maxf(_worst(_tips_at(limb, end)).length(), _worst(_bones_at(limb, end, joint)).length()) - FAULT, 0.0)
+	if limb.get("clear", false): # `_free` acabou de conferir esta mesma posição
+		return over
+	return over + maxf(maxf(_tips_need(limb, end).length(), _bones_need(limb, end, joint).length()) - FAULT, 0.0)
 
 
 ## Sair da casa e andar pouco brigam na beira do telhado. Quando não coube, a ponta fica onde está e a junta gira ou se ergue da água; se ainda não
@@ -580,6 +582,7 @@ func _bend(limb: Dictionary, end: Vector3, pole: Vector3) -> void:
 	var sol := Pose.solve_limb(back * (end + limb.off) - node.position, limb.upper, limb.lower, back.basis * pole)
 	node.basis = sol.basis
 	limb.joint.basis = Basis(Vector3.RIGHT, float(sol.flex))
+	limb["clear"] = false
 
 
 ## Tira o membro da casa, para o lugar livre mais perto de `last`; devolve onde a ponta ficou.
@@ -587,9 +590,10 @@ func _free(limb: Dictionary, last: Vector3) -> Vector3:
 	for n in 10:
 		var now := _end_of(limb)
 		var back := last - now if n < 6 else Vector3.ZERO # não coube daquele lado: a saída mais curta
-		var need := _worst(_tips_at(limb, now), back)
-		var bent := _worst(_bones_at(limb, now, _joint_of(limb)), back)
+		var need := _tips_need(limb, now, back)
+		var bent := _bones_need(limb, now, _joint_of(limb), back)
 		if maxf(need.length(), bent.length()) < 0.001:
+			limb["clear"] = true
 			break
 		if n > 4: # girar a junta não bastou: a ponta anda também
 			need += bent * 0.4
@@ -597,14 +601,25 @@ func _free(limb: Dictionary, last: Vector3) -> Vector3:
 	return _end_of(limb)
 
 
-## Os pontos da mão ou do pé, e os do braço ou da perna, que não podem entrar na casa: [ponto, grossura].
-func _tips_at(limb: Dictionary, end: Vector3) -> Array:
-	return (limb.tips as Array).map(func(t: Array) -> Array: return [end + (limb.turn as Basis) * (t[0] as Vector3), t[1]])
+## De quanto a mão ou o pé, e o braço ou a perna, precisam andar para sair da casa: o maior entre os seus pontos.
+func _tips_need(limb: Dictionary, end: Vector3, back: Vector3 = Vector3.ZERO) -> Vector3:
+	var worst := Vector3.ZERO
+	var turn: Basis = limb.turn
+	for t: Array in limb.tips:
+		var need: Vector3 = climb.push(end + turn * (t[0] as Vector3), t[1], back)
+		if need.length_squared() > worst.length_squared():
+			worst = need
+	return worst
 
 
-func _bones_at(limb: Dictionary, end: Vector3, joint: Vector3) -> Array:
+func _bones_need(limb: Dictionary, end: Vector3, joint: Vector3, back: Vector3 = Vector3.ZERO) -> Vector3:
+	var worst := Vector3.ZERO
 	var root: Vector3 = (limb.frame as Transform3D) * (limb.node as Node3D).position - (limb.off as Vector3)
-	return (limb.bones as Array).map(func(b: Array) -> Array: return [joint.lerp(end, b[0]) if b[0] >= 0.0 else joint.lerp(root, -b[0]), b[1]])
+	for b: Array in limb.bones:
+		var need: Vector3 = climb.push(joint.lerp(end, b[0]) if b[0] >= 0.0 else joint.lerp(root, -b[0]), b[1], back)
+		if need.length_squared() > worst.length_squared():
+			worst = need
+	return worst
 
 
 ## O maior dos deslocamentos de que os pontos ([ponto, grossura]) precisam.
