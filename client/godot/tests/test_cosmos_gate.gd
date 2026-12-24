@@ -179,7 +179,7 @@ func test_without_the_route_the_zoom_just_stops() -> void:
 	check(not app.cosmos.active(), "sem rota não há visão")
 	eq(app.find_children("Cosmos", "", true, false).size(), 0, "nem nó, nem aviso")
 	eq(app.transport.calls.filter(func(c): return c.contains("/cosmos/")).size(), 1, "e pergunta uma vez só, não a cada giro da roda")
-	eq(app.cosmos.button, null)
+	eq(app.cosmos.offered(), false, "e o menu não promete o espaço")
 	await _drop(app)
 
 

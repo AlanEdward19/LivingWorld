@@ -380,7 +380,8 @@ func sync_card() -> void:
 func pick(screen_position: Vector2, double_click: bool) -> void:
 	var hit: Dictionary = hit_at(screen_position)
 	if hit.is_empty():
-		app.inspector.close() # #1190: clicar no chão vazio fecha a ficha
+		if not Input.is_key_pressed(KEY_SHIFT): # Shift+arrastar gira a câmera: não é um clique no chão
+			app.inspector.close() # #1190: clicar no chão vazio fecha a ficha
 		return
 	match String(hit.kind):
 		Registry.BUILDING:

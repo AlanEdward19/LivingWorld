@@ -198,6 +198,9 @@ func test_enter_and_the_pad_run_the_main_action_and_esc_closes_the_sheet_before_
 		await app.exit_building()
 		await tree.process_frame
 	await app.select_npc(7)
+	app.selection.pick(Vector2(-4000, -4000), false)
+	eq(app.inspector.is_open(), false, "o clique no vazio fecha a ficha")
+	await app.select_npc(7)
 	_press(app, KEY_ESCAPE)
 	eq([app.inspector.is_open(), app.pause_menu.is_open()], [false, false], "Esc fecha a ficha")
 	_press(app, KEY_ESCAPE)
