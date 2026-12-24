@@ -16,7 +16,8 @@ public static class EventPeople
     internal static int[]? FieldsOf(WorldEventKind kind) => kind switch
     {
         WorldEventKind.Birth => [2, 0, 1],
-        WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded or WorldEventKind.StillBirth => FirstTwo,
+        WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded or WorldEventKind.StillBirth
+            or WorldEventKind.DeathNewsHeard => FirstTwo, // #144: quem soube e quem morreu
         WorldEventKind.CourtshipRejected or WorldEventKind.CombatEncounterStarted => [1, 2],
 
         // o primeiro número é de outra coisa, e a pessoa vem depois
@@ -28,6 +29,8 @@ public static class EventPeople
         WorldEventKind.LoanGranted or WorldEventKind.StructureDamaged => [3], // tomador; autor do dano
         WorldEventKind.WorkMaterialArrived => [7], // quem trouxe a carga
         WorldEventKind.AuthoredImmigration => [2], // a lista de quem chegou
+        WorldEventKind.DiseaseIntroduced => [3], // #166: doença|nome|cidade|quem adoeceu primeiro
+        WorldEventKind.HouseholdQuarantined => [1, 2], // #166: casa|quem decidiu|doente
 
         // só a casa vem no evento: a gente é quem mora nela (ver OfHouse)
         WorldEventKind.RentUnpaid or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned => None,
@@ -42,7 +45,11 @@ public static class EventPeople
             or WorldEventKind.WorkResumed or WorldEventKind.WorkAbandoned or WorldEventKind.WorkWeatherLost or WorldEventKind.WorkMaterialShort
             or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.HouseDestroyed or WorldEventKind.GridFailure
             or WorldEventKind.WorldEnded or WorldEventKind.DistantWorldEnded or WorldEventKind.StrangerFell or WorldEventKind.StrangerLost
-            or WorldEventKind.RelicFell or WorldEventKind.WindStorm or WorldEventKind.GaleBegan or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
+            or WorldEventKind.RelicFell or WorldEventKind.WindStorm or WorldEventKind.GaleBegan or WorldEventKind.GaleWarning or WorldEventKind.GalePassed
+            or WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied or WorldEventKind.DraftAnimalSold // animal e casa (#179)
+            or WorldEventKind.CultureEmerged // #115: povos e cidade
+            or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
+        WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic or WorldEventKind.DiseaseExtinct => None, // #166: o número é da doença
 
         // o primeiro número é a pessoa de quem o evento fala
         WorldEventKind.Death or WorldEventKind.Starvation or WorldEventKind.Dehydration or WorldEventKind.Exhaustion or WorldEventKind.Disease
@@ -65,13 +72,14 @@ public static class EventPeople
             or WorldEventKind.UnionEnded or WorldEventKind.AffairStarted or WorldEventKind.AffairDiscovered or WorldEventKind.UnwedPregnancy
             or WorldEventKind.VocationChosen or WorldEventKind.DesignPrototyped or WorldEventKind.PrototypeFailed or WorldEventKind.DesignLearned
             or WorldEventKind.DesignSold or WorldEventKind.PrototypeStarted or WorldEventKind.PrototypeStalled or WorldEventKind.PrototypeResumed
+            or WorldEventKind.PieceInvented or WorldEventKind.PieceTrialFailed or WorldEventKind.PieceCopied
             or WorldEventKind.PrototypeEnded or WorldEventKind.Emigrated or WorldEventKind.SupportPaid or WorldEventKind.SiteWorkJoined
             or WorldEventKind.SiteWorkLeft or WorldEventKind.HouseSold or WorldEventKind.ChildAbandoned or WorldEventKind.CharacterArrived
             or WorldEventKind.CharacterJoinedFamily or WorldEventKind.TravelerDeparted or WorldEventKind.TravelerArrived
             or WorldEventKind.CrossingWentWrong or WorldEventKind.DeadReturned or WorldEventKind.EstateReclaimed or WorldEventKind.GhostNoticed
             or WorldEventKind.GhostDeparted or WorldEventKind.PastLifeRecalled
             or WorldEventKind.StrangerFound or WorldEventKind.StrangerRaised or WorldEventKind.RelicFound or WorldEventKind.RelicMade
-            or WorldEventKind.PowerAwakened or WorldEventKind.GaleInjury => First,
+            or WorldEventKind.PowerAwakened or WorldEventKind.PowerWeakened or WorldEventKind.GaleInjury => First,
         _ => null,
     };
 
@@ -86,8 +94,10 @@ public static class EventPeople
             or WorldEventKind.AuthoredWorkplaceFounded or WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone
             or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed
             or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
-            or WorldEventKind.WorkMaterialShort => 1,
-        WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed => 2,
+            or WorldEventKind.WorkMaterialShort or WorldEventKind.CultureEmerged => 1,
+        WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed or WorldEventKind.DiseaseIntroduced => 2,
+        WorldEventKind.DiseaseEmerged => 5,
+        WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied => 3,
         _ => -1,
     };
 
@@ -100,9 +110,9 @@ public static class EventPeople
         return field < parts.Length && Guid.TryParse(parts[field], out var city) ? new CityId(city) : null;
     }
 
-    /// <summary>O evento é do mundo inteiro (veio do céu): pesa por si, sem ninguém em particular.</summary>
+    /// <summary>O evento é do mundo inteiro (veio do céu) ou de um povo inteiro (#115): pesa por si, sem ninguém em particular.</summary>
     internal static bool OfEveryone(WorldEventKind kind) => kind is WorldEventKind.SkySign or WorldEventKind.AsteroidImpact
-        or WorldEventKind.GridFailure or WorldEventKind.WorldEnded or WorldEventKind.DistantWorldEnded;
+        or WorldEventKind.GridFailure or WorldEventKind.WorldEnded or WorldEventKind.DistantWorldEnded or WorldEventKind.CultureEmerged;
 
     /// <summary>As pessoas de quem o evento fala; vazio para o que é de bicho, planta (#898) ou coisa.</summary>
     public static IReadOnlyList<NpcId> Of(WorldEvent evt, WorldState world)

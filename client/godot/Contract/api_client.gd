@@ -67,6 +67,21 @@ func world_trees() -> Dictionary:
 	return await _fetch("/world/trees", "world-trees")
 
 
+## #308 (ADR-0072): o relevo que o motor usa: altura por canto de célula, rocha à mostra e grutas; mundo plano responde `width` 0.
+func world_relief() -> Dictionary:
+	return await _fetch("/world/relief", "world-relief")
+
+
+## #308: as minas abertas: a boca e as células cavadas de cada uma (`{mines:[{workplaceId, spent, mouth, cuts}]}`).
+func world_mines() -> Dictionary:
+	return await _fetch("/world/mines", "world-mines")
+
+
+## #308: o corte vertical do mapa na linha de células `y` (uma coluna de camadas por célula, de oeste a leste).
+func world_section(y: int) -> Dictionary:
+	return await _fetch("/world/section?y=%d" % y, "world-section")
+
+
 func action_catalog() -> Dictionary:
 	return await _fetch("/visual/catalog/actions", "action-catalog")
 
@@ -530,6 +545,14 @@ func admin_audit(actor: String, from_tick: int) -> Dictionary:
 
 func treasury(city_id: String) -> Dictionary:
 	return await _fetch("/cities/%s/treasury" % city_id.uri_encode(), "city-treasury")
+
+
+## História da cidade (#125): `belief` é o que os moradores contam; `truth` só responde a quem tem a credencial de motor,
+## e o servidor guarda o nome de quem leu.
+func trajectory(city_id: String, view: String, actor: String = "admin") -> Dictionary:
+	var token := OS.get_environment("LW_ENGINE_SCOPE_TOKEN")
+	var headers := {"X-Engine-Scope": token, "X-Admin-Actor": actor} if view == "truth" and token != "" else {}
+	return await _fetch("/cities/%s/trajectory?view=%s" % [city_id.uri_encode(), view], "city-trajectory-" + view, headers)
 
 
 func workplace_trades(workplace_id: int) -> Dictionary:

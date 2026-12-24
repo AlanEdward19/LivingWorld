@@ -54,6 +54,11 @@ public sealed class Npc
     [JsonIgnore]
     public Action<Npc, int>? HealthObserver { get; set; }
 
+    /// <summary>#144 (só apresentação, fora do snapshot e do hash): com quem foi a última conversa e em que hora, para os dois aparecerem
+    /// voltados um para o outro e o rastro dizer com quem.</summary>
+    [JsonIgnore]
+    public (NpcId With, long Tick)? LastTalk { get; set; }
+
     public NpcId Id { get; }
 
     /// <summary>Nome completo "próprio família" (AD-178). Mundo antigo pode trazer o rótulo legado <c>npc-…</c>, sem espaço.</summary>
@@ -80,7 +85,26 @@ public sealed class Npc
     /// <summary>#63 (AD-366): anda para frente só na volta do personagem próprio que ficou fora do mundo (<see cref="ReturnToWorld"/>): a
     /// idade biológica não conta o tempo fora.</summary>
     public WorldDate BirthDate { get; private set; }
-    public CultureId Culture { get; }
+    public CultureId Culture { get; private set; }
+
+    /// <summary>#115: a pessoa passa a se reconhecer noutra cultura (a cisão da cidade em que vive). O idioma não muda.</summary>
+    public void AdoptCulture(CultureId culture)
+    {
+        if (Culture == culture) return;
+        Culture = culture;
+        TouchCanonical();
+    }
+
+    /// <summary>#115: os próprios valores, um por eixo de cultura (unidade de <c>CultureModel</c>). Nulo = mundo sem o bloco de
+    /// cultura ou quem ainda não passou por uma virada de ano: omitido do snapshot. Só <c>CultureSystem</c> grava.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int[]? CultureValues { get; private set; }
+
+    public void SetCultureValues(int[] values)
+    {
+        CultureValues = values;
+        TouchCanonical();
+    }
     public CellCoord BirthLocation { get; }
     public NpcId? MotherId { get; private set; }
     public NpcId? FatherId { get; private set; }
@@ -181,7 +205,7 @@ public sealed class Npc
     public IntentStatus? IntentStatus { get; private set; }
 
     /// <summary>Volátil: PowerOpportunity vencedor quando
-    /// <see cref="CurrentAction"/> é <see cref="ActionType.UsePower"/>. Nunca serializado.</summary>
+    /// <see cref="CurrentAction"/> é <see cref="ActionType.UsePower"/>. Fora do estado do NPC e do hash; o mundo salvo o leva à parte (#771).</summary>
     [JsonIgnore]
     public PendingPowerInvocation? PendingPowerInvocation { get; set; }
 
@@ -337,6 +361,7 @@ public sealed class Npc
         ControlledPowerId = null;
         ControlMode = null;
         Captive = null;
+        WarnedNeeds = null;
         TouchCanonical();
     }
 
@@ -531,6 +556,7 @@ public sealed class Npc
         ControlledPowerId = null;
         ControlMode = null;
         Captive = null;
+        WarnedNeeds = null;
         DisappearedAtTick = tick;
         TouchCanonical();
     }
@@ -753,10 +779,12 @@ public sealed class Npc
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
-        string? playerCharacterOf = null, long? awaySinceMs = null)
+        string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null)
     {
+        CultureValues = cultureValues;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
+        WarnedNeeds = warnedNeeds;
         Symptoms = symptoms;
         Wardrobe = wardrobe;
         SleepRecoverPerHour = sleepRecoverPerHour;
@@ -1313,6 +1341,23 @@ public sealed class Npc
         "social" => SocialNeed.ValueAtMs(ms),
         _ => null,
     };
+
+    /// <summary>#958: as necessidades críticas de que o jogador já foi avisado neste cruzamento da linha (ordem do id), com o corpo sem se cuidar sozinho. Só do corpo conduzido; nulo = nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<NeedWarning>? WarnedNeeds { get; private set; }
+
+    public void WarnNeed(string need, bool harms)
+    {
+        WarnedNeeds = [.. (WarnedNeeds ?? []).Where(w => w.Need != need).Append(new NeedWarning(need, harms)).OrderBy(w => w.Need, StringComparer.Ordinal)];
+        TouchCanonical();
+    }
+
+    public void ForgetNeedWarning(string need)
+    {
+        if (WarnedNeeds is not { } warned || !warned.Any(w => w.Need == need)) return;
+        WarnedNeeds = warned.Count == 1 ? null : [.. warned.Where(w => w.Need != need)];
+        TouchCanonical();
+    }
 
     /// <summary>#234: o estado de combate (recarga do golpe, guarda, reação e revide pendente). Nulo enquanto a pessoa nunca lutou.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

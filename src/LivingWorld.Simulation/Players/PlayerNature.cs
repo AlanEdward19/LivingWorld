@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Cities.Spatial;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Map;
+using LivingWorld.Domain.Geography.Relief;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -12,7 +13,7 @@ namespace LivingWorld.Simulation.Players;
 /// fora do contorno das cidades (já crescido, mais uma célula de folga) e com o sorteio da célula abaixo de 16%; o motor diz onde cada
 /// árvore está (o sorteio é função pura da célula, o mesmo <c>cell_hash</c> do cliente, travado por teste de paridade) e o cliente
 /// desenha o que o motor aceita. A oferta <c>nature</c>/<c>gather</c> só aparece a até 1,5 m do tronco. Só lê; o limite das cidades
-/// fica em memória por hora de mundo.</summary>
+/// fica em memória enquanto os prédios, a calçada e a gente são os mesmos, conferidos uma vez por tick.</summary>
 internal static class PlayerNature
 {
     /// <summary>Chance de uma célula ter árvore (o <c>roll &lt; 0.16</c> do cliente).</summary>
@@ -26,7 +27,11 @@ internal static class PlayerNature
 
     private sealed class Cache
     {
-        public long Hour = -1;
+        public long Ms = -1, Hour = -1; // vale o tick (o instante); de um tick fino para o outro, enquanto os carimbos e a população forem os mesmos
+        public long PavedStamp = -1;
+        public int Shafts = -1; // #308: quantos poços havia quando a clareira foi feita
+        public object? Ground;
+        public List<(CityId City, long People)> People = [];
         public List<CityBounds> Cities = [];
         public List<ClearZone> Clear = [];
         public List<ClearZone> Boxes = []; // #639: a caixa da planta de cada prédio (sem margem)
@@ -63,10 +68,15 @@ internal static class PlayerNature
         }
     }
 
+    /// <summary>#308: a cobertura do relevo sustenta árvore nesta célula: a mata cobre a encosta baixa, a rocha nua e o campo de altitude
+    /// quase nada (<see cref="CoverRule.Trees"/>). Mundo sem relevo: sempre. O cliente recebe a mesma resposta em <c>/world/relief</c>.</summary>
+    public static bool Wooded(MapGeology? relief, CellCoord coord) =>
+        relief is null || relief.CoverOf(coord).Trees is not { } share || CellHash(coord, 11) < share;
+
     /// <summary>A árvore da célula, ou nula: seca, fora das cidades e sem prédio, com o sorteio do cliente.</summary>
     public static Tree? TreeAt(WorldState world, CellCoord coord)
     {
-        if (CellHash(coord) >= TreeChance || !world.Map.TryGetCell(coord, out var cell) || cell.HasWater) return null;
+        if (CellHash(coord) >= TreeChance || !world.Map.TryGetCell(coord, out var cell) || cell.HasWater || !Wooded(world.Map.Geology, coord)) return null;
         foreach (var b in Known(world).Cities)
             if (coord.X >= b.Origin.X - 1 && coord.X <= b.Origin.X + b.Width && coord.Y >= b.Origin.Y - 1 && coord.Y <= b.Origin.Y + b.Height) return null;
         if (PlayerGround.At(world, coord) is not null) return null;
@@ -235,22 +245,54 @@ internal static class PlayerNature
     private static Cache Known(WorldState world)
     {
         var cache = Caches.GetOrCreateValue(world);
-        long hour = world.CurrentDate.TotalHours;
-        if (cache.Hour == hour) return cache;
+        long ms = world.CurrentDate.TotalMilliseconds;
+        if (cache.Ms == ms) return cache;
+        long hour = world.CurrentDate.TotalHours, stamp = world.BuildingsStamp, layout = LivingWorld.Domain.Cities.Buildings.Building.LayoutVersion;
+        long paved = world.Ground?.PavedStamp ?? 0;
+        bool turned = cache.Hour != hour, sameBuildings = cache.BoxStamp == stamp && cache.BoxLayout == layout && ReferenceEquals(cache.BoxList, world.Buildings);
+        bool samePaving = cache.PavedStamp == paved && ReferenceEquals(cache.Ground, world.Ground);
+        int shafts = world.Mines?.Shafts ?? 0;
+        bool sameMines = cache.Shafts == shafts; // #308: o poço aberto no meio da hora também tira a árvore de cima dele
+        bool samePeople = SamePeople(world, cache.People);
+        cache.Ms = ms;
+        // #771: no passo fino a hora tem centenas de ticks, e o prédio, a calçada ou o morador do meio dela mudam onde há árvore: o mundo reaberto já refazia a conta
+        if (!turned && sameBuildings && samePaving && samePeople && sameMines) return cache;
         cache.Hour = hour;
-        cache.Cities = [];
-        foreach (var city in world.ActiveCities())
-            cache.Cities.Add(LivingWorld.Simulation.Cities.CityOccupancy
-                .ResolveGrownBounds(world, city, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(world, city.Id)).Bounds);
-        cache.Clear = ComputeClear(world);
-        long stamp = world.BuildingsStamp, layout = LivingWorld.Domain.Cities.Buildings.Building.LayoutVersion;
-        if (cache.BoxStamp != stamp || cache.BoxLayout != layout || !ReferenceEquals(cache.BoxList, world.Buildings))
+        if (turned || !sameBuildings || !samePeople)
+        {
+            cache.Cities = [];
+            foreach (var (city, people) in cache.People)
+                cache.Cities.Add(LivingWorld.Simulation.Cities.CityOccupancy.ResolveGrownBounds(world, world.FindCity(city)!, people).Bounds);
+        }
+        if (turned || !sameBuildings || !samePaving || !sameMines)
+        {
+            cache.Clear = ComputeClear(world);
+            LivingWorld.Simulation.Cities.HillGround.AddClearings(world, cache.Clear);
+            (cache.PavedStamp, cache.Ground, cache.Shafts) = (paved, world.Ground, shafts);
+        }
+        if (!sameBuildings)
         {
             ComputeBoxes(world, cache);
             (cache.BoxStamp, cache.BoxLayout, cache.BoxList) = (stamp, layout, world.Buildings);
         }
         cache.Crowded = null;
         return cache;
+    }
+
+    /// <summary>As cidades ativas e a gente de cada uma ainda são as de <paramref name="known"/>; senão, passa a ser a de agora.</summary>
+    private static bool SamePeople(WorldState world, List<(CityId City, long People)> known)
+    {
+        int i = 0;
+        bool same = true;
+        foreach (var city in world.ActiveCities())
+        {
+            var now = (city.Id, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(world, city.Id));
+            if (i == known.Count) { known.Add(now); same = false; }
+            else if (known[i] != now) { known[i] = now; same = false; }
+            i++;
+        }
+        if (i < known.Count) { known.RemoveRange(i, known.Count - i); same = false; }
+        return same;
     }
 
     /// <summary>#639: a caixa da planta de cada prédio posto e, por pedaço do mapa, as caixas que a copa mais larga da tabela alcança dali
@@ -341,7 +383,7 @@ internal static class PlayerNature
                     for (int x = box.X - reach; x < box.X + box.Width + reach; x++)
                     {
                         var cell = new CellCoord(x, y);
-                        if (found.Contains((y, x)) || CellHash(cell) >= TreeChance || !world.Map.TryGetCell(cell, out var mapCell) || mapCell.HasWater) continue;
+                        if (found.Contains((y, x)) || CellHash(cell) >= TreeChance || !world.Map.TryGetCell(cell, out var mapCell) || mapCell.HasWater || !Wooded(world.Map.Geology, cell)) continue;
                         if (TreeAt(world, cell) is null && WouldBeTreeButForCrown(world, known, cell)) found.Add((y, x));
                     }
             known.Crowded = found.Select(c => new ClearZone(c.X, c.Y, 1, 1)).ToList();

@@ -35,6 +35,10 @@ horas: o dia do planeta pode ter 6 ou 240 h.
   quem vai buscar o que falta em casa para a criança ou o doente que está (um por casa; quem precisa espera). Acima de 20,8 m/s (força 9), cada hora na rua pode ferir,
   também o corpo do jogador, e o fraco morre. O grão em pé perde 20% por dia. O vento de cada hora sai do caminho da tempestade, fora do snapshot.
   Dado: `Storms.Gale` (ausente ou nulo = nada; o mundo do menu o liga).
+- **Aviso e fim** (#966, `Gale.WarningHours`, 3 no menu): tantas horas antes sai o evento `GaleWarning`; a lida segue, e na hora anterior a rua se
+  recolhe: o vento só encontra na rua quem a sede ou a fome obriga. A mudança de cidade espera ele passar. No fim, `GalePassed` traz as horas e o maior vento.
+- **Ciclone das latitudes médias** (#966, `Gale.CycloneWindShare`, 1 no menu): o vento dele chega à cidade quando passa do vendaval; abaixo disso já
+  está na climatologia. Metade no centro, o maior a 3/10 do raio, 3/10 na borda. Os dois campos ausentes = como antes.
 
 ## Rota `GET /planet/{bodyId}/weather?atMs=`
 `bodyId` = `home` ou `home_world` (o planeta da cidade). `atMs` = hora do mundo em ms (ausente = agora). Resposta: `w` 72, `h` 36 (linha 0 no norte,
@@ -64,8 +68,14 @@ menos (4 contra 14), e o Atlântico sul tem ~6 por ano (observado ~0). A grade d
 | Interior, 20–30° | 1,4 | 0,2 | 0 |
 | O resto | até 1 | até 0,2 | 0 |
 
-A vila do menu nasce em lugar temperado (entre 37 e 47° nestas cinco sementes): a maioria dos jogadores não vê nenhum. No litoral de 10 a 30°, um a
-cada quatro anos. O ciclone das latitudes médias, que na Terra dá o vendaval de inverno, aqui só traz chuva.
+Isso é só o furacão. Com o ciclone (`CycloneWindShare` 1), dias com vendaval por ano na Terra (20 anos; observado: Met Éireann):
+
+| Valentia | Dublin | Shannon | Claremorris | Belmullet | Birmingham | Paris |
+|---|---|---|---|---|---|---|
+| 7 (9) | 7 (8) | 7 (7) | 9 (5) | 11 (30) | 3 (menos de 6) | 0,3 |
+
+**Onde erra**: a costa mais exposta (Belmullet) tem um terço do observado, porque o modelo não conhece a exposição do lugar. A vila do menu, que nasce em
+lugar temperado (37 a 47°), vê de 0 a 2 dias por ano conforme a semente (0; 1,0; 1,7; 0,8 nas sementes 2, 7, 47 e 194).
 
 ## Ver também
 [climate.md](climate.md) · [planet-atmosphere.md](planet-atmosphere.md) · [ADR-0071](../adr/ADR-0071-atmosfera-e-oceano-do-planeta.md)

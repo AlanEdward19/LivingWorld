@@ -68,6 +68,12 @@ func hit_at(screen: Vector2) -> Dictionary:
 	if thing != null:
 		var parts := String(thing).split(":")
 		return Registry.ref(Registry.LEAVING if parts[0] == "leaving" else Registry.ITEM, int(parts[1]))
+	var mine = nearest(app.world_view.mines.mines, camera, screen, 26.0) # #308: vazios no mundo plano
+	if mine != null:
+		return {"kind": "mine", "id": int(mine)}
+	var cave = nearest(app.world_view.mines.caves, camera, screen, 26.0)
+	if cave != null:
+		return {"kind": "cave", "id": int(cave)}
 	var crop = nearest(app.world_view.crops.positions, camera, screen, 22.0)
 	if crop != null:
 		return Registry.ref(Registry.CROP, int(crop))
@@ -147,6 +153,10 @@ func describe(hit: Dictionary) -> String:
 	var store = app.store
 	var id = entity.id
 	match String(entity.kind):
+		"cave":
+			return "Boca de gruta · %s\nclique: andar por dentro" % app.world_view.mines.shelter_text(int(id), store.npcs, store.names)
+		"mine":
+			return app.world_view.mines.describe(int(id)) + "\nclique: ver o corte do chão"
 		Registry.PERSON:
 			var npc = store.npcs.get(int(id))
 			var action := -1 if npc == null else int(npc.action)
@@ -306,6 +316,7 @@ func update_fade(hovered: Dictionary) -> void:
 
 ## #641: o que está sob o mouse só abre os prédios da frente por HOVER_FADE_S depois do último movimento. Mouse parado (ou que nunca se mexeu)
 ## não é interesse: a casa ficava transparente à toa. Pessoa selecionada, alvo seguido e a pilha do Tab não dependem disto.
+## #919: prédio sob o mouse nunca abre os vizinhos; quem quer ver o de trás usa Tab ou Alt+roda.
 const HOVER_FADE_S := 2.0
 var _mouse_at := Vector2.INF
 var _mouse_still := INF ## segundos desde o último movimento
@@ -340,7 +351,8 @@ func hover_at(mouse: Vector2, delta := 0.0) -> void:
 	if app.reading != null:
 		app.reading.on_hover(mouse)
 	var hit: Dictionary = hit_at(mouse)
-	update_fade(hit if _mouse_moved(mouse, delta) else {})
+	var moved := _mouse_moved(mouse, delta)
+	update_fade(hit if moved and String(hit.get("kind", "")) != Registry.BUILDING else {}) # #919: passar por uma casa não abre as da frente
 	app.hover_text = describe(hit)
 	card_person = int(hit.id) if not hit.is_empty() and hit.kind == Registry.PERSON else -1
 	app.world_view.hover_npc(card_person if not app.stage.active else -1)
@@ -380,6 +392,10 @@ func pick(screen_position: Vector2, double_click: bool) -> void:
 	if hit.is_empty():
 		return
 	match String(hit.kind):
+		"cave":
+			app.underground.explore(int(hit.id))
+		"mine":
+			app.underground.toggle_section(app.world_view.mines.line_of(int(hit.id)))
 		Registry.BUILDING:
 			if double_click:
 				app.enter_building(int(hit.id))

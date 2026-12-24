@@ -281,6 +281,12 @@ func _prepare() -> void:
 	factory = ObjectFactory.new(list)
 
 
+## A altura (no mundo) do piso do andar em obra: a do patamar do lote na encosta (#308) mais os andares de baixo.
+func _floor_y() -> float:
+	var pad: float = stage.interior_view.position.y if stage != null and stage.interior_view != null else 0.0
+	return pad + float(floor_level) * Grid.floor_height()
+
+
 func _raise_camera() -> void:
 	if rig == null or stage == null:
 		return
@@ -290,7 +296,7 @@ func _raise_camera() -> void:
 	var middle: Vector3 = view.center()
 	var height := float(get_viewport().get_visible_rect().size.y) if is_inside_tree() else 720.0
 	var shift := _view_size / maxf(height, 1.0) * float(PANEL_W) * 0.5 # a casa fica no meio do que o painel não cobre
-	rig.set_build_view(true, Vector3(middle.x - shift, middle.y + float(floor_level) * Grid.floor_height(), middle.z), _view_size, 0.0)
+	rig.set_build_view(true, Vector3(middle.x - shift, middle.y + _floor_y(), middle.z), _view_size, 0.0)
 
 
 ## Relê o motor (dinheiro, estoque, peças, beleza) e redesenha o painel; chamado depois de cada comando aceito.
@@ -821,7 +827,7 @@ func _update_extend_hints() -> void:
 			mark.mesh = box
 			mark.material_override = _tint(EXTEND_OK)
 			mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mark.position = Grid.to_world(origin + Vector2i(int(cell.x), int(cell.y)), 0.05)
+			mark.position = Grid.flat(origin + Vector2i(int(cell.x), int(cell.y)), stage.interior_view.position.y + 0.05)
 			_extend_hints.add_child(mark)
 
 
@@ -925,7 +931,7 @@ func floor_point(mouse: Vector2) -> Vector3:
 	var direction := camera.project_ray_normal(mouse)
 	if absf(direction.y) < 0.0001:
 		return Vector3.INF
-	var t := (float(floor_level) * Grid.floor_height() - from.y) / direction.y
+	var t := (_floor_y() - from.y) / direction.y
 	return from + direction * t if t > 0.0 else Vector3.INF
 
 
@@ -1183,7 +1189,7 @@ func _update_ghost() -> void:
 	if hover != NO_CELL:
 		var origin: Vector2i = stage.interior_view.origin
 		var center := FurnitureFootprint.center_offset(factory.footprint_of(wanted), facing) # #266: o modelo fica centrado na pegada
-		ghost.position = Grid.to_world(origin + hover, float(floor_level) * Grid.floor_height()) + Vector3(center.x, 0.0, center.y) * Grid.CELL
+		ghost.position = Grid.flat(origin + hover, _floor_y()) + Vector3(center.x, 0.0, center.y) * Grid.CELL
 		ghost.rotation.y = deg_to_rad(float(facing))
 
 
@@ -1206,7 +1212,7 @@ func _rebuild_overlay() -> void:
 	stage.add_child(overlay)
 	var info: Dictionary = info_of.call() if info_of.is_valid() else {}
 	var origin: Vector2i = stage.interior_view.origin
-	var height := float(floor_level) * Grid.floor_height() + 0.03
+	var height := _floor_y() + 0.03
 	var mesh := ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
 	for floor_layout in info.get("layout", []):
@@ -1241,7 +1247,7 @@ func _update_marks() -> void:
 	if _mark == null or not is_instance_valid(_mark) or stage == null:
 		return
 	var origin: Vector2i = stage.interior_view.origin
-	var base := float(floor_level) * Grid.floor_height()
+	var base := _floor_y()
 	_mark.visible = false
 	if tab == "build" and hover != NO_CELL:
 		_mark.material_override = _tint(_verdict_color())
@@ -1257,7 +1263,7 @@ func _update_marks() -> void:
 		elif tool == "extend" or tool.begins_with("paint"):
 			var span := Vector2i(annex_w, annex_h) if tool == "extend" else Vector2i(1, 1) # #272: o anexo inteiro, a partir da célula
 			box.size = Vector3(float(span.x), 0.05, float(span.y))
-			_mark.position = Grid.to_world(origin + hover, base + 0.04) + Vector3(float(span.x - 1), 0.0, float(span.y - 1)) * Grid.CELL * 0.5
+			_mark.position = Grid.flat(origin + hover, base + 0.04) + Vector3(float(span.x - 1), 0.0, float(span.y - 1)) * Grid.CELL * 0.5
 			_mark.visible = true
 	elif tab != "build" and (placing >= 0 or moving >= 0) and hover != NO_CELL:
 		_mark.material_override = _tint(Color(_verdict_color(), 0.28))
@@ -1266,5 +1272,5 @@ func _update_marks() -> void:
 		var turned := FurnitureFootprint.turn(float(footprint.x), float(footprint.y), facing).abs()
 		cell_box.size = Vector3(turned.x, 0.04, turned.y)
 		var middle := FurnitureFootprint.center_offset(footprint, facing)
-		_mark.position = Grid.to_world(origin + hover, base + 0.03) + Vector3(middle.x, 0.0, middle.y) * Grid.CELL
+		_mark.position = Grid.flat(origin + hover, base + 0.03) + Vector3(middle.x, 0.0, middle.y) * Grid.CELL
 		_mark.visible = true
