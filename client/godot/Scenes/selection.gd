@@ -376,6 +376,20 @@ func sync_card() -> void:
 		node.set_card(true)
 
 
+var _name_node: Node3D ## a pessoa cujo nome saiu de trás da ficha
+
+
+## #1225: o nome sobre a pessoa escolhida sai de trás da ficha aberta. Sem ficha de pessoa à vista não há conta nenhuma.
+func keep_name_clear() -> void:
+	var open: bool = app.inspector != null and app.inspector.npc_panel.is_visible_in_tree()
+	var node: Node3D = app.director.person_node(app.selected_npc) if open and app.director != null else null
+	if is_instance_valid(_name_node) and _name_node != node:
+		_name_node.name_clear_of(Rect2())
+	_name_node = node if node != null and node.has_method("name_clear_of") else null
+	if _name_node != null:
+		_name_node.name_clear_of(app.inspector.get_global_rect().intersection(app.side_panel.get_global_rect()))
+
+
 ## Clique simples abre a ficha; duplo clique entra (prédio ou cidade).
 func pick(screen_position: Vector2, double_click: bool) -> void:
 	var hit: Dictionary = hit_at(screen_position)

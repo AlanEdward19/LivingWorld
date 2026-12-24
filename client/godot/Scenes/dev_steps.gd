@@ -195,6 +195,16 @@ static func run(app: Node, steps: Array) -> void:
 						dup += 1
 				print("talklines: jogador=%d respostas=%d repetidas=%d %s" % [app.conversation.lines.filter(func(l): return l.who == "Você").size(),
 					app.conversation.lines.filter(func(l): return l.who != "Você").size(), dup, app.conversation.lines.map(func(l): return "%s: %s" % [l.who, l.text])])
+			"aside": # #1225: `aside:X,Y` move a câmera até a pessoa escolhida ficar no ponto X,Y da tela (px lógicos); `aside:-60` = a 60 px da ficha
+				var who: Node3D = app.director.person_node(app.selected_npc)
+				if who != null:
+					var xy: PackedStringArray = arg.split(",")
+					var spot: Vector2 = Vector2(float(xy[0]), float(xy[1])) if xy.size() > 1 else app.inspector.get_global_rect().position + Vector2(float(arg), 120)
+					var eye: Camera3D = app.rig.camera
+					var ray := eye.project_ray_origin(spot)
+					var toward := eye.project_ray_normal(spot)
+					var ground := ray + toward * ((who.global_position.y - ray.y) / toward.y)
+					app.rig.focus(app.rig.target + who.global_position - ground)
 			"controls": # #1190: `controls[:rótulo]` conta os botões à vista na barra do topo e na ficha de quem observa
 				var seen := func(root: Node) -> Array:
 					return root.find_children("*", "BaseButton", true, false).filter(func(b): return b.is_visible_in_tree()).map(func(b): return b.text.strip_edges())

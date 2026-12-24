@@ -365,8 +365,7 @@ func _on_clock_status(status: Dictionary) -> void:
 	if not bool(status.isPaused):
 		admin_window.note_running()
 	pause_label.text = admin_window.pause_banner(status)
-	pause_label.tooltip_text = pause_label.text
-	pause_label.visible = pause_label.text != "" # #533: vazia, a faixa de pausa não toma espaço do clima
+	_show_pause()
 	NpcActor.frozen = clock_paused(status)
 	# rota (AD-181); #222: pelo ritmo do motor; #596 (AD-404): o instante com a fração (não a hora cheia) e o Δ do tick em vigor
 	world_view.npcs.clock.set_status(WorldTime.hours_f(status.get("atMs"), -1.0), hours_per_second(status), clock_paused(status),
@@ -645,6 +644,7 @@ func _process(delta: float) -> void:
 		director.watch_step(delta)
 		director.step(delta)
 		follow_label.text = director.label()
+	selection.keep_name_clear()
 	_hover_clock += delta
 	if _hover_clock >= 0.07:
 		_update_hover(_hover_clock)
@@ -1907,6 +1907,12 @@ func sync_chrome() -> void:
 		help_label.visible = not player_mode and not creating
 	if top_bar != null:
 		top_bar.visible = not player_mode and not creating
+		_show_pause()
+
+
+## #1225: o aviso de pausa fica sob a barra, inteiro, e aparece junto com ela (quem joga tem a própria faixa).
+func _show_pause() -> void:
+	pause_label.visible = pause_label.text != "" and top_bar.visible
 
 
 func set_player_mode(on: bool) -> void:
