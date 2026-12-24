@@ -127,6 +127,9 @@ public static class SignificanceCalculator
             [WorldEventKind.Fired] = 0.40,
             [WorldEventKind.Emigrated] = 0.55,
             [WorldEventKind.WageUnpaid] = 0.45,
+            [WorldEventKind.DayJobTaken] = 0.15, // #172
+            [WorldEventKind.DayJobEnded] = 0.10,
+            [WorldEventKind.MovedForWork] = 0.45,
             [WorldEventKind.ProfitDrawn] = 0.10, // retirada mensal de rotina (AD-144)
             [WorldEventKind.VentureFounded] = 0.60, // alguém abriu o próprio negócio (AD-152)
             [WorldEventKind.LoanGranted] = 0.20, // AD-155: empréstimo (o de comida é rotina)

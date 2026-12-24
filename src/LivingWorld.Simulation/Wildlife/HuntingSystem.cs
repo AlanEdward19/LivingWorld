@@ -67,20 +67,20 @@ public sealed class HuntingSystem : ISimulationSystem
         return game;
     }
 
-    /// <summary>Quem da casa vai: o adulto são sem emprego de mais saúde; com a despensa no fim, também quem tem emprego. O corpo do jogador não vai sozinho.</summary>
-    private static Npc? Hunter(WorldState world, HuntingRules rules, Household household, bool hungry)
+    /// <summary>Quem da casa vai: o adulto são sem emprego de mais saúde; com a despensa no fim, também quem tem emprego. O corpo do jogador não vai sozinho, nem quem está preso.</summary>
+    internal static Npc? Hunter(WorldState world, HuntingRules rules, Household household, bool hungry)
     {
         Npc? best = null;
         foreach (var id in household.Members)
         {
-            if (world.FindNpc(id) is not { IsAlive: true, ControlMode: null } npc || npc.AgeYears(world.CurrentDate) < rules.MinAgeYears) continue;
-            if (npc.Health < 50 || (npc.Employer is not null && !hungry)) continue;
+            if (world.FindNpc(id) is not { IsAlive: true, ControlMode: null, ControlledAction: null } npc || world.IsHeld(id) || npc.AgeYears(world.CurrentDate) < rules.MinAgeYears) continue;
+            if (npc.Health < 50 || (!hungry && LivingWorld.Simulation.Economy.Labor.Daily.DayWork.HasWork(world, npc))) continue;
             if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Elder) continue;
             if (best is null || Rank(npc) > Rank(best) || (Rank(npc) == Rank(best) && npc.Id.Value < best.Id.Value)) best = npc;
         }
         return best;
 
-        static int Rank(Npc npc) => (npc.Employer is null ? 1000 : 0) + npc.Health;
+        int Rank(Npc npc) => (LivingWorld.Simulation.Economy.Labor.Daily.DayWork.HasWork(world, npc) ? 0 : 1000) + npc.Health;
     }
 
     private static void Hunt(WorldState world, TickContext ctx, WildlifeRules rules, WildLedger ledger, Household household, Npc hunter, List<Animal> game)

@@ -402,4 +402,31 @@ public sealed class WildlifeTests
         new WorldClock(ScenarioRunner.DefaultSystems()).Run(back, 2 * DayHours);
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(back));
     }
+
+    /// <summary>Quem caça é quem está livre: o preso e o corpo do jogador não vão, e quem tem trato por dia (#172) só larga o serviço com a despensa no fim.</summary>
+    [Fact]
+    public void The_hunter_is_who_is_free_not_the_jailed_nor_who_works_by_the_day()
+    {
+        var world = ScenarioRunner.Create(1).World;
+        foreach (var npc in world.Npcs) npc.Fire();
+        Npc? Goes(LivingWorld.Domain.Population.Family.Household house, bool hungry) => HuntingSystem.Hunter(world, Rules.Hunting, house, hungry);
+        var home = world.Households.First(h => Goes(h, false) is { } a && h.Members.Any(id => id != a.Id
+            && world.Npcs.First(n => n.Id == id) is { Health: >= 50 } b && world.LifeStageRules.LifeStageOf(b.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Adult));
+        var first = Goes(home, false)!;
+
+        var job = new LivingWorld.Simulation.Economy.Labor.Daily.DayJob { Npc = first.Id.Value, Payer = home.Id.Value, UntilTick = 900 };
+        world.DayLabourBook.Add(job);
+        var second = Goes(home, false)!;
+        Assert.NotEqual(first.Id, second.Id);
+
+        second.SetControlledAction(LivingWorld.Domain.Behavior.ActionType.Idle);
+        Assert.NotEqual(second.Id, Goes(home, false)?.Id);
+        second.SetControlledAction(null);
+
+        long now = world.CurrentDate.TotalHours;
+        foreach (var id in home.Members.Where(id => id != first.Id))
+            CourtCustody.Put(world, world.Npcs.First(n => n.Id == id), CustodyKind.Sentence, 1, home.Location, now + 900, now);
+        Assert.Null(Goes(home, false));
+        Assert.Equal(first.Id, Goes(home, true)!.Id);
+    }
 }

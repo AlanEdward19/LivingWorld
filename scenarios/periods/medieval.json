@@ -1,11 +1,10 @@
 {
   "Players": { "Possession": { "Knowledge": {} } },
-  "Width": 10,
-  "Height": 10,
-  "_cityLayoutComment": "#214: mapa autorado de 10x10 (15 m) na planta e na rua de antes; o mundo gerado usa os metros reais",
-  "CityLayout": { "Sizes": null, "StreetWidthCells": 1, "SquareRadiusCells": 1, "MaxStreetCells": 40, "LaneSpacingCells": 13, "FarmerCroftCells": 2, "ArtisanCroftCells": 1 },
+  "Width": 120,
+  "Height": 120,
+  "_cityLayoutComment": "#468: mapa autorado de 120x120 (180 m), com a planta e a rua de 4,5 m do padrão",
   "Seed": 1,
-  "RegionSize": 5,
+  "RegionSize": 20,
   "TerrainIds": [
     1,
     2,
@@ -16,8 +15,8 @@
   ],
   "ResourceIds": [],
   "CostWeights": {
-    "Base": 1.0,
-    "AltitudeWeight": 0.5,
+    "Base": 0.0002976190476190476,
+    "AltitudeWeight": 0.0002976190476190476,
     "TerrainWeight": {
       "1": 1.0,
       "2": 1.5,
@@ -27,14 +26,14 @@
   "Settlements": [
     {
       "Name": "vila",
-      "X": 5,
-      "Y": 5
+      "X": 60,
+      "Y": 60
     }
   ],
   "InitialPopulation": 100,
   "Culture": 1,
-  "VillageX": 5,
-  "VillageY": 5,
+  "VillageX": 60,
+  "VillageY": 60,
   "CultureIds": [
     1
   ],
