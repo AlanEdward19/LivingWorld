@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
@@ -42,13 +43,13 @@ public class PreventiveCheckTests
     private static readonly FamilyRules Measured = ScenarioRunner.DefaultFamilyRules with { Pressure = PopulationPressureRules.Measured, Marriage = null };
 
     private static WorldState World(FamilyRules? family = null, CityRules? cities = null,
-        LivingWorld.Domain.Ontogeny.OntogenyRules? ontogeny = null, ulong seed = 3)
+        LivingWorld.Domain.Ontogeny.OntogenyRules? ontogeny = null, DiseaseRules? disease = null, ulong seed = 3)
     {
         var world = new WorldState(
             Calendar, seed, ScenarioRunner.DefaultMap(1), ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog,
             ScenarioRunner.DefaultLifeStageRules, economyRules: Economy(), economyCatalog: ScenarioRunner.DefaultEconomyCatalog,
-            familyRules: family ?? Measured, cityRules: cities, ontogenyRules: ontogeny);
+            familyRules: family ?? Measured, cityRules: cities, ontogenyRules: ontogeny, diseaseRules: disease);
         world.CurrentDate = WorldDate.Epoch(Calendar).AddYears(40);
         return world;
     }
@@ -261,9 +262,9 @@ public class PreventiveCheckTests
         Assert.True(city.Treasury.Amount < 300);
     }
 
-    private static (WorldState World, Npc Youth, Npc Mother, Workplace Farm) EmigrationScene(int openSlots, FamilyRules? family = null, ulong seed = 3)
+    private static (WorldState World, Npc Youth, Npc Mother, Workplace Farm) EmigrationScene(int openSlots, FamilyRules? family = null, WorldState? world = null, ulong seed = 3)
     {
-        var world = World(family, seed: seed);
+        world ??= World(family, seed: seed);
         var mother = Person(world, Sex.Female, 45, Prudent, wallet: 100);
         var youth = Person(world, Sex.Male, 20, Restless, wallet: 37, mother: mother.Id);
         House(world, mother, youth);
@@ -311,6 +312,33 @@ public class PreventiveCheckTests
 
         Assert.DoesNotContain(RunMonths(world, 120), e => e.Kind == WorldEventKind.Emigrated);
         Assert.True(youth.IsAlive);
+    }
+
+    /// <summary>#166: a doença que a cidade viu matar faz partir quem tem vaga na terra; a que não mata ninguém ali, não.</summary>
+    [Theory]
+    [InlineData(9, true, true)]
+    [InlineData(0, true, false)]
+    [InlineData(9, false, false)] // matou noutra cidade: aqui ninguém viu
+    public void Fear_of_a_deadly_disease_drives_away_the_one_a_vacancy_would_hold(int deathsSeen, bool here, bool leaves)
+    {
+        var quiet = new DiseaseEvolutionRules { MutationPerCase = 0, SpilloverPerAnimalYear = 0 };
+        var world = World(disease: new DiseaseRules(true, [new DiseaseProfile(1, 0, 0, 10, 10)], int.MaxValue, 0) { Evolution = quiet });
+        var youth = EmigrationScene(openSlots: 1, world: world).Youth;
+        world.AddStrain(new DiseaseStrain(2, new DiseaseProfile(2, 0, 0, 10, 10), DiseaseOrigin.Mutation, 1, 1, 0, default)
+        {
+            Cases = 10,
+            Deaths = deathsSeen,
+            Recognized = true,
+            Seen = [new(here ? youth.City : new CityId(new Guid(9, 9, 9, new byte[8])), 10, deathsSeen, [])],
+        });
+        for (int i = 0; i < 2; i++)
+        {
+            var sick = Person(world, Sex.Female, 50, Prudent);
+            world.AddInfection(new Infection(sick.Id, 2, long.MaxValue) { Symptomatic = true, Bedridden = true });
+        }
+
+        bool gone = RunMonths(world, 120).Any(e => e.Kind == WorldEventKind.Emigrated && e.Payload.StartsWith($"{youth.Id.Value}|", StringComparison.Ordinal));
+        Assert.Equal(leaves, gone);
     }
 
     /// <summary>AD-149: a vaga que segura é a que o contrataria. Antes qualquer vaga aberta da cidade segurava — a forja de 40

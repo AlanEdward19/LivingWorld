@@ -13,13 +13,12 @@ python3 - <<'PY'
 import json, os, re, subprocess
 from pathlib import Path
 worker = Path('src/LivingWorld.Workers/bin/Release/net10.0/LivingWorld.Workers.dll')
-def hashes(seed, ticks, *without):
-    return subprocess.check_output(['dotnet', str(worker), 'hash', str(seed), str(ticks), *without], text=True, encoding='utf-8').strip().split(';')
+def hashes(seed, ticks, scene='default'):
+    return subprocess.check_output(['dotnet', str(worker), 'hash', str(seed), str(ticks), scene], text=True, encoding='utf-8').strip().split(';')
 p = Path('tests/golden/world-hashes.json')
 entries = json.loads(p.read_text(encoding='utf-8'))
 for entry in entries:
-    assert entry['Scenario'] == 'default'
-    entry['CanonicalHash'] = hashes(entry['Seed'], entry['Ticks'])[0]
+    entry['CanonicalHash'] = hashes(entry['Seed'], entry['Ticks'], entry['Scenario'])[0]
 with open(p, 'w', encoding='utf-8', newline='\n') as fh: fh.write(json.dumps(entries, indent=2) + '\n')
 # O mundo com uma regra opcional desligada: só muda quando a mudança não é dessa regra.
 p = Path('tests/golden/rule-off-hashes.json')

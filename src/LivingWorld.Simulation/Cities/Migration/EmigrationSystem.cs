@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
+using LivingWorld.Simulation.Health;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
@@ -35,14 +36,17 @@ public sealed class EmigrationSystem : ISimulationSystem
         var now = world.CurrentDate;
         List<Npc>? leaving = null;
         VacancyIndex? vacancies = null;
+        var fears = world.DiseaseRules.Evolution is { FlightPerFear: > 0 } && world.Infections.Count > 0 ? new Dictionary<CityId, double>() : null;
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (!MayLeave(world, rules, npc, now)) continue;
             vacancies ??= VacancyIndex.BuildForTick(world);
             // AD-149: só conta a vaga que o contrataria (ofício dele, folha paga, a encomenda ou a terra pedem a mão); antes
             // qualquer vaga aberta segurava, e a forja de 40 vagas que só contrata pela encomenda segurava todo mundo
-            if (EmploymentSystem.WorkplaceThatHires(world, vacancies, npc) is not null) continue; // há lugar: a vida está aqui
+            double fear = FearIn(world, fears, npc.City); // #166: foge da doença temida quem não tem o que o prenda
+            if (fear <= 0 && EmploymentSystem.WorkplaceThatHires(world, vacancies, npc) is not null) continue; // há lugar: a vida está aqui
             double chance = rules.DecisionPerYear / now.Calendar.MonthsPerYear * Drive(world, rules, npc);
+            if (fear > 0) chance *= 1 + world.DiseaseRules.Evolution!.FlightPerFear * fear;
             if (ctx.DrawFor("emigration", unchecked(npc.Id.Value * 1_000_003L + ctx.CurrentTick)) >= chance) continue;
             (leaving ??= []).Add(npc);
         }
@@ -54,6 +58,15 @@ public sealed class EmigrationSystem : ISimulationSystem
             if (destination is { } city) MoveTo(world, ctx, npc, city);
             else LeaveWorld(world, ctx, npc);
         }
+    }
+
+    /// <summary>O medo de doença na cidade, uma conta por cidade no mês; abaixo do ponto em que a casa se fecharia, ninguém foge (0).</summary>
+    private static double FearIn(WorldState world, Dictionary<CityId, double>? fears, CityId city)
+    {
+        if (fears is null) return 0;
+        if (fears.TryGetValue(city, out double known)) return known;
+        double fear = DiseaseEvolution.CityFear(world, city);
+        return fears[city] = fear >= world.DiseaseRules.Evolution!.QuarantineFear ? fear : 0;
     }
 
     /// <summary>Solteiro sem cônjuge vivo, sem cortejo nem gravidez, na idade de partir, adulto, sem trabalho, e sem ninguém da
