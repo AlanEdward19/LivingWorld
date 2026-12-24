@@ -980,6 +980,28 @@ func _apply_model(id: int, profession: int, age_years: float) -> void:
 
 
 ## NPC em foco mudou de ação: toca o som do catálogo (só o selecionado, para não virar barulho de multidão).
+## #956: o motor moveu o corpo do jogador: se foi sem ordem dele (o livre-arbítrio), a posição na tela é relida.
+func _on_engine_moved(id: int, _from: Vector2i, to: Vector2i, _action: int) -> void:
+	if player_hud != null and player_hud.is_active and id == player_hud.npc_id:
+		player_hud.engine_at(to)
+
+
+## #956: o que o motor diz do poder do corpo do jogador (no ar, disparando): quem se desloca por poder próprio não saiu do lugar sem querer.
+func _on_body_observed(id: int) -> void:
+	if player_hud != null and player_hud.is_active and id == player_hud.npc_id and store.npcs.has(id):
+		player_hud.note_power(store.npcs[id].get("power", {}))
+
+
+## #956: o corpo já está longe demais para andar até lá na tela: corta a cena (a cortina cobre e abre) e diz o que houve.
+func _on_body_carried(text: String) -> void:
+	cover_entry(true, 0.35, text)
+	cover_entry(false, CARRIED_CUT_S)
+	toasts.push(text)
+
+
+const CARRIED_CUT_S := 0.8
+
+
 func _on_focus_action(id: int, _from: Vector2i, _to: Vector2i, action: int) -> void:
 	if id == selected_npc:
 		ambience.play_action(action)
@@ -2163,7 +2185,7 @@ func player_actor() -> Node3D:
 func _follow_body_scope() -> void:
 	if _seeking_body or _inside_busy or (stage != null and stage.active) or _inside_by_body >= 0 or not store.kind in ["City", "World"]:
 		return
-	var want: Array = BodyScope.wanted(store.kind, player_hud.fine, store.city, store.cities)
+	var want: Array = BodyScope.wanted(store.kind, player_hud.fine, store.city, store.cities, store.body_reach)
 	if want.is_empty() or not body_scope.may_ask(Time.get_ticks_msec()):
 		return
 	_seeking_body = true
@@ -2180,7 +2202,8 @@ func _seek_body() -> void:
 		var city_id := String(scope.get("cityId", {}).get("value", "")) if scope.get("cityId") is Dictionary else ""
 		if int(scope.get("kind", 0)) == 1 and city_id != "" and (store.kind != "City" or String(store.city.get("id", "")) != city_id):
 			await enter_scope("City", city_id)
-		elif int(scope.get("kind", 0)) == 0 and store.kind != "World":
+		elif int(scope.get("kind", 0)) == 0 and store.kind != "World" and (player_hud.fine == Vector2.INF \
+				or not BodyScope.wanted(store.kind, player_hud.fine, store.city, store.cities, store.body_reach).is_empty()): # #956: perto da borda a cidade serve
 			await enter_scope("World", "")
 	_body_missing_since = Time.get_ticks_msec() # dá tempo ao novo fluxo de trazer o corpo antes de perguntar de novo
 	_seeking_body = false
