@@ -852,7 +852,7 @@ public class MessageTests
     {
         var world = OldSaves.Open(OldSaves.Village);
 
-        Assert.Equal(OldSaves.VillageHash, WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(OldSaves.VillageHash, OldSaves.HashBeforeConversion(world));
         new WorldClock(ScenarioRunner.DefaultSystems()).Run(world, 24 * 5);
         Assert.Null(world.InventionRules!.Signals);
         Assert.Null(world.Invention!.Signals);
