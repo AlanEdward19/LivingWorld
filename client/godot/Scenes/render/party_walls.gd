@@ -126,6 +126,11 @@ func plan_of(id: int) -> Dictionary:
 	return _plans.get(id, {})
 
 
+## #308: a altura do patamar do prédio (a célula é a mesma com que o desenho o sobe); 0 no mundo plano.
+static func level_of(info: Dictionary) -> float:
+	return Grid.lift_of(info.cell + (info.footprint[0].cell if not info.footprint.is_empty() else Vector2i.ZERO))
+
+
 ## #965: o que a altura de um prédio deve à forma dele, para saber que janela do vizinho ele cobre: {lo, span, height, made} (`made` vazio =
 ## planta recortada, de parede inteira) e de que ela saiu (`still`). O canteiro vale pela casa pronta: a janela que ela vai tapar não some a
 ## cada décimo da obra. `plan` = `plan_of`, se já há: poupa medir a planta de novo.
@@ -142,13 +147,13 @@ static func stand(info: Dictionary, state: Dictionary, plan: Dictionary = {}) ->
 	var form := Dress.body_of(state)
 	var full: bool = info.footprint.size() == box.get_area()
 	return {"lo": box.position, "span": box.size, "height": info.floors * Grid.floor_height(), "plain": info.get("walls", []).is_empty(),
-		"made": made_of(info, form, box.size) if full else {}, "cell": info.cell, "footprint": info.footprint, "type": info.type, "style": form.style, "era": NpcLook.era}
+		"made": made_of(info, form, box.size) if full else {}, "lift": level_of(info), "cell": info.cell, "footprint": info.footprint, "type": info.type, "style": form.style, "era": NpcLook.era}
 
 
 ## A forma guardada (`stand`) ainda é a deste prédio? Poupa refazê-la a cada desenho.
 static func still(known: Dictionary, info: Dictionary, style: String) -> bool:
 	return not known.is_empty() and known.cell == info.cell and is_same(known.footprint, info.footprint) and known.type == info.type and known.style == style \
-		and known.height == info.floors * Grid.floor_height() and known.plain == info.get("walls", []).is_empty() and known.era == NpcLook.era
+		and known.height == info.floors * Grid.floor_height() and known.plain == info.get("walls", []).is_empty() and known.era == NpcLook.era and known.lift == level_of(info)
 
 
 ## Até onde o prédio `other` (`stand`) sobe no trecho da divisa em frente à janela: a parede, a empena e a espessura do telhado. Beiral
@@ -180,17 +185,22 @@ static func blind(info: Dictionary, beside: Dictionary, stand_of: Callable, cell
 		for entry in info.footprint:
 			cells[info.cell + entry.cell] = true
 	var floors: int = info.floors
+	var level := level_of(info)
 	var whole := {} # (dono, lado) -> o primeiro andar livre naquele lado inteiro; -1 = muda de célula para célula
+	var rises := {} # dono -> quanto o patamar dele está acima do desta casa
 	for cell: Vector2i in beside:
 		for side in SIDES:
 			if not cells.has(cell + side):
 				continue
 			var face := Vector3i(beside[cell], side.x, side.y)
+			if not rises.has(face.x): # lido agora, não o guardado em `stand`: o motor pode ter nivelado um lote desde então
+				var other: Dictionary = stand_of.call(face.x)
+				rises[face.x] = 0.0 if other.is_empty() else level_of(other) - level
 			if not whole.has(face):
-				whole[face] = _free_side(stand_of.call(beside[cell]), side, floors)
+				whole[face] = _free_side(stand_of.call(face.x), side, floors, rises[face.x])
 			var free: int = whole[face]
 			if free < 0:
-				free = _free_level(top_at(stand_of.call(beside[cell]), cell, side), floors)
+				free = _free_level(top_at(stand_of.call(face.x), cell, side) + rises[face.x], floors)
 			out[Vector4i(cell.x + side.x, cell.y + side.y, -side.x, -side.y)] = free
 	return out
 
@@ -200,12 +210,13 @@ static func _free_level(top: float, floors: int) -> int:
 
 
 ## O primeiro andar livre do lado `out` inteiro do prédio `other`, ou -1 se a empena o cobre mais num ponto que noutro.
-static func _free_side(other: Dictionary, out: Vector2i, floors: int) -> int:
+## `rise` = o patamar dele menos o desta casa (#308).
+static func _free_side(other: Dictionary, out: Vector2i, floors: int, rise: float) -> int:
 	if other.is_empty():
 		return floors
 	var made: Dictionary = other.made
 	if made.is_empty():
-		return _free_level(other.height, floors)
+		return _free_level(other.height + rise, floors)
 	var low := 0.0
 	var high := 0.0
 	if made.form != "hipped": # de quatro quedas: o telhado desce até a parede em todos os lados
@@ -217,8 +228,8 @@ static func _free_side(other: Dictionary, out: Vector2i, floors: int) -> int:
 			high = low
 	var base: float = made.wall_top + made.thick * (2.4 if made.form == "flat" else 1.0)
 	var least: float = other.height if other.plain else 0.0
-	var free := _free_level(maxf(base + low, least), floors)
-	return free if free == _free_level(maxf(base + high, least), floors) else -1
+	var free := _free_level(maxf(base + low, least) + rise, floors)
+	return free if free == _free_level(maxf(base + high, least) + rise, floors) else -1
 
 
 ## `blind` direto da store, para a casa vista de dentro.

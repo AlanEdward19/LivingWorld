@@ -101,7 +101,7 @@ func settle(store) -> void:
 		var info = store.buildings.get(id)
 		if info == null or info.footprint.is_empty():
 			continue
-		if absf(float(nodes[id].get_meta("level", 0.0)) - Grid.lift_of(info.cell + info.footprint[0].cell)) > 0.01:
+		if absf(float(nodes[id].get_meta("level", 0.0)) - PartyWalls.level_of(info)) > 0.01:
 			upsert(info, store.building_states.get(id, {}))
 
 
@@ -165,14 +165,14 @@ func _stand_of(id: int) -> Dictionary:
 	return _stands.get(id, {})
 
 
-## O prédio mudou de altura (andares, função)? Dos colados nele, refaz-se só quem ganha ou perde janela com isso.
+## O prédio mudou de altura (andares, função, patamar)? Dos colados nele, refaz-se só quem ganha ou perde janela com isso.
 func _restand(info: Dictionary, state: Dictionary) -> void:
 	var before: Dictionary = _stands.get(int(info.id), {})
 	if PartyWalls.still(before, info, Dress.style_of(state)):
 		return
 	var now := PartyWalls.stand(info, state, _lots.plan_of(int(info.id)))
 	_stands[int(info.id)] = now
-	if before.is_empty() or (not now.is_empty() and before.lo == now.lo and before.height == now.height and before.plain == now.plain and before.made == now.made):
+	if before.is_empty() or (not now.is_empty() and before.lo == now.lo and before.height == now.height and before.plain == now.plain and before.made == now.made and before.lift == now.lift):
 		return
 	for id in _lots.around(int(info.id)).values():
 		if nodes.has(id) and _blind.has(id) and not _stale.has(id) and PartyWalls.blind(_blind[id][0], _lots.around(id), _stand_of, _lots.plan_of(id).get("cells", {})) != _blind[id][1]:
@@ -885,7 +885,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 ## #308: o prédio pronto (montado no plano) sobe para o patamar do lote dele: as peças, o corpo que o clique acerta e as caixas que a câmera
 ## e o corpo do jogador leem. O motor nivela o chão da planta (`/world/relief`), então a altura é uma só. No mundo plano, nada a fazer.
 static func raise(root: Node3D, info: Dictionary) -> Node3D:
-	var level := Grid.lift_of(info.cell + (info.footprint[0].cell if not info.footprint.is_empty() else Vector2i.ZERO))
+	var level := PartyWalls.level_of(info)
 	if level == 0.0:
 		return root
 	root.set_meta("level", level)

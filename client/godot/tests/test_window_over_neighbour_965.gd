@@ -54,7 +54,7 @@ static func _facade(renderer: Node3D, info: Dictionary) -> Dictionary:
 	for window in renderer.nodes[info.id].get_meta("windows", []):
 		if not is_instance_valid(window):
 			continue
-		var at: Vector3 = window.position
+		var at: Vector3 = window.global_position - Vector3(0, _lot(info), 0) # no plano do lote (#308)
 		var level := floori((at.y - Grid.units(Grid.window_sill_meters)) / Grid.floor_height())
 		var thin_x: bool = window.mesh.size.x < window.mesh.size.z
 		var after := Vector2i(roundi(at.x), floori(at.z)) if thin_x else Vector2i(floori(at.x), roundi(at.z))
@@ -104,6 +104,108 @@ func test_the_upper_window_stays_above_a_lower_neighbour_outside_and_inside() ->
 			eq(_on(_facade(renderer, mine), other), _on(free, other), "os outros lados não mudam, %s:" % label)
 		stage.free()
 		renderer.free()
+	Grid.use_scale(scale)
+
+
+## O patamar do lote (#308), na célula em que o desenho sobe o prédio.
+static func _lot(info: Dictionary) -> float:
+	return Grid.lift_of(info.cell + info.footprint[0].cell)
+
+
+## #308: o relevo em duas faixas, em metros por canto: até a linha `edge` (a divisa) o patamar de lá é `near`, dali em diante `far`.
+static func _terraces(edge: int, near: float, far: float) -> void:
+	var w := 40
+	var h := 20
+	var corners := PackedFloat32Array()
+	for y in h + 1:
+		for x in w + 1:
+			corners.append(near if y < edge else far)
+	Grid.use_hills(corners.to_byte_array(), w, h)
+
+
+## Das janelas `all` da casa no lado da vizinha, as que o desenho dela (`drawn`), no patamar dela, não cobre; abaixo do chão dela é terra.
+func _uncovered(all: Dictionary, drawn: Node3D, mine: Dictionary, other: Dictionary) -> Array:
+	var lift := _lot(mine)
+	var ground := _lot(other)
+	return _on(all, Vector2i(0, 1)).filter(func(at: Array) -> bool:
+		var level := int(String(at[0]).get_slice("_", 1))
+		var sill := lift + level * Grid.floor_height() + Grid.units(Grid.window_sill_meters)
+		return sill >= ground and not Walls._covered(drawn, other.id, level, at[1], at[2], lift))
+
+
+func test_neighbours_on_different_terraces_are_compared_at_their_own_height() -> void:
+	var scale := _engine_scale()
+	NpcLook.set_era("medieval")
+	var mine := _home()
+	var lot: Vector2i = mine.cell
+	var side := Vector2i(0, 1)
+	var walls := _inside()
+	var single := _pieces(Towns._store([mine]))
+	var bare := _facade(single, mine)
+	single.free()
+	var upper := _on(bare, side, 1)
+	var seen := {}
+	# [andares da vizinha, patamar da casa e da vizinha em metros, a janela de cima fica?]
+	for case: Array in [[2, 0.0, 0.0, false], [2, 6.0, 0.0, true], [1, 0.0, 0.0, true], [1, 0.0, 3.0, false], [2, 3.0, 3.0, false], [1, 3.0, 3.0, true]]:
+		_terraces(lot.y + 5, case[1], case[2])
+		var other := Towns._house(mine.id + 10, lot + Vector2i(0, 5), Vector2i(8, 5), case[0], side)
+		var store := Towns._store([mine, other])
+		var drawn := BuildingRenderer.new()
+		tree.root.add_child(drawn)
+		drawn.rebuild(store)
+		var renderer := _pieces(store)
+		var alone: Control = walls._stage(null)
+		var all: Dictionary = walls._windows(alone, mine)
+		var stage: Control = walls._stage(renderer, store)
+		var label := "vizinha de %d andar(es), patamares %.0f m (casa) e %.0f m" % [case[0], case[1], case[2]]
+		var outside := _on(_facade(renderer, mine), side)
+		eq(outside, _uncovered(bare, drawn, mine, other), "por fora, %s:" % label)
+		eq(_on(walls._windows(stage, mine), side), _uncovered(all, drawn, mine, other), "por dentro, %s:" % label)
+		eq(upper.all(func(at: Array) -> bool: return outside.has(at)), case[3], "a janela de cima, %s:" % label)
+		seen[case] = outside
+		for node: Node in [drawn, renderer, alone, stage]:
+			node.free()
+	eq(seen.values()[4], seen.values()[0], "as duas no mesmo patamar alto: igual ao mundo plano")
+	eq(seen.values()[5], seen.values()[2], "as duas no mesmo patamar alto: igual ao mundo plano")
+	Grid.clear_hills()
+	Grid.use_scale(scale)
+
+
+## O motor nivela um lote com a cidade já desenhada (`settle`): quem ganha ou perde janela se refaz, mesmo sem ter saído do lugar.
+func test_a_terrace_that_changes_redraws_who_gains_or_loses_a_window() -> void:
+	var scale := _engine_scale()
+	NpcLook.set_era("medieval")
+	var mine := _home()
+	var lot: Vector2i = mine.cell
+	var side := Vector2i(0, 1)
+	var other := Towns._house(mine.id + 10, lot + Vector2i(0, 5), Vector2i(8, 5), 1, side)
+	var store := Towns._store([mine, other])
+	_terraces(lot.y + 5, 0.0, 0.0)
+	var renderer := _pieces(store)
+	var before := _facade(renderer, mine)
+	check(_on(before, side, 1).size() > 0, "no plano, a vizinha baixa deixa a janela de cima")
+	var node: Node3D = renderer.nodes[mine.id]
+	_terraces(lot.y + 5, 0.0, 3.0) # só a vizinha sobe
+	renderer.settle(store)
+	renderer.step()
+	eq(_on(_facade(renderer, mine), side), [], "a vizinha subiu um andar: parede cega")
+	check(not is_same(renderer.nodes[mine.id], node), "a casa, que não saiu do lugar, se refez")
+	_terraces(lot.y + 5, 0.0, 0.0)
+	renderer.settle(store)
+	renderer.step()
+	eq(_facade(renderer, mine), before, "a vizinha voltou ao chão: as janelas voltam")
+	node = renderer.nodes[mine.id]
+	var theirs: Node3D = renderer.nodes[other.id]
+	var their_side := _on(_facade(renderer, other), -side)
+	_terraces(lot.y + 5, 6.0, 0.0) # só a casa sobe, dois andares
+	renderer.settle(store)
+	renderer.step()
+	check(not is_same(renderer.nodes[mine.id], node), "a casa mudou de patamar")
+	check(_on(_facade(renderer, mine), side).size() > _on(before, side).size(), "a casa subiu: janelas também no térreo desse lado")
+	check(_on(_facade(renderer, other), -side).size() < their_side.size(), "a vizinha, que ficou embaixo, perde as dela")
+	check(not is_same(renderer.nodes[other.id], theirs), "e se refez sem ter saído do lugar")
+	renderer.free()
+	Grid.clear_hills()
 	Grid.use_scale(scale)
 
 

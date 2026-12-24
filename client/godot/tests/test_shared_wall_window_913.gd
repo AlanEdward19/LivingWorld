@@ -67,12 +67,12 @@ func _open_side(all: Dictionary, owners: Dictionary, renderer: Node3D) -> Dictio
 
 
 ## O desenho do prédio `other` chega ao peitoril da janela de `level` na aresta (célula, lado)? Pelos triângulos dele rentes à divisa
-## (parede, empena, testa do telhado), sem repetir a conta do cliente.
-static func _covered(renderer: Node3D, other: int, level: int, cell: Vector2i, side: Vector2i) -> bool:
+## (parede, empena, testa do telhado), sem repetir a conta do cliente. `lift` = o patamar da casa da janela (#308).
+static func _covered(renderer: Node3D, other: int, level: int, cell: Vector2i, side: Vector2i, lift := 0.0) -> bool:
 	var v := Towns._drawn(renderer, other)
 	var out := Vector3(side.x, 0, side.y)
 	var along := Vector3(side.y, 0, side.x)
-	var sill := Vector3(cell.x + 0.5, level * Grid.floor_height() + Grid.units(Grid.window_sill_meters) + 0.01, cell.y + 0.5) + out * 0.49
+	var sill := Vector3(cell.x + 0.5, lift + level * Grid.floor_height() + Grid.units(Grid.window_sill_meters) + 0.01, cell.y + 0.5) + out * 0.49
 	for i in range(0, v.size(), 3):
 		var lo := v[i].min(v[i + 1]).min(v[i + 2]) - Vector3.ONE * 0.05
 		if not AABB(lo, v[i].max(v[i + 1]).max(v[i + 2]) + Vector3.ONE * 0.05 - lo).intersects(AABB(sill - Vector3.ONE * 0.5, Vector3.ONE)):
