@@ -185,6 +185,9 @@ internal sealed class StreetRouteState
     public int[] Prev = [];
     public int[] Seen = [];
     public int Stamp;
+    /// <summary>#194: as células dos poços de pé (fora da rede de caminhos) e a versão deles já lida.</summary>
+    public int[] Wells = [];
+    public long WellVersion;
     /// <summary>AD-185: quantas vezes as rotas guardadas foram jogadas fora (o carimbo dos caches derivados de rota).</summary>
     public long RouteVersion;
 
@@ -265,7 +268,7 @@ internal sealed class StreetRouteState
 /// cada prédio no caminho: contornar o solto, subir por escada, laje ou telhado no colado), ou indo até o caminho mais perto,
 /// seguindo a rede de trilhas e ruas e saindo dela perto do destino — a mais rápida. A superfície (trilha, terra batida,
 /// cascalho, pedra) muda o passo. O tempo de viagem sai daqui; o pisoteio, das células da rota.</summary>
-public static class StreetRoutes
+public static partial class StreetRoutes
 {
     private const int MaxCachedPairs = 400_000;
 
@@ -433,6 +436,9 @@ public static class StreetRoutes
     private static int Index(StreetRouteState state, CellCoord c) =>
         c.X >= 0 && c.Y >= 0 && c.X < state.W && c.Y < state.H ? c.Y * state.W + c.X : -1;
 
+    /// <summary>#194: as células dos poços, em índice do mapa. Fora de <see cref="StateOf"/>: uma captura lá dentro alocaria em toda consulta de rota.</summary>
+    private static int[] WellCells(GroundLedger ground, int width) => ground.Wells is { Count: > 0 } wells ? [.. wells.Select(w => w.Y * width + w.X)] : [];
+
     /// <summary>O estado de rotas em vigor: refeito quando o chão (revisão), os obstáculos (virada do mês) ou o vau mudam.</summary>
     internal static StreetRouteState StateOf(WorldState world)
     {
@@ -441,7 +447,8 @@ public static class StreetRoutes
         double fordPerCell = world.InventionOn ? world.Map.Cost.Base * world.InventionRules!.FordExtraCellsPm / 1000.0 : 0;
         var state = world.RouteState;
         if (state is not null && ReferenceEquals(state.Map, world.Map) && state.ObstacleTick == ground.ObstacleTick
-            && state.SurfaceVersion == ground.SurfaceVersion && state.FordPerCell == fordPerCell && ReferenceEquals(state.Rules, rules))
+            && state.SurfaceVersion == ground.SurfaceVersion && state.FordPerCell == fordPerCell && ReferenceEquals(state.Rules, rules)
+            && state.WellVersion == ground.WellVersion)
         {
             if (state.BuildingsSeen == world.Buildings.Count) return state;
             // prédio novo depois do carimbo não muda nada (só vira obstáculo na virada do mês); um com data até o carimbo, sim
@@ -456,6 +463,13 @@ public static class StreetRoutes
         bool fresh = state is null || !ReferenceEquals(state.Map, world.Map);
         if (fresh) state = NewState(world.Map);
         bool surfaces = state!.SurfaceVersion != ground.SurfaceVersion || !ReferenceEquals(state.Rules, rules);
+        if (state.WellVersion != ground.WellVersion || fresh)
+        {
+            // #194: ninguém anda por cima de um poço; a rede só é refeita quando um nasce ou some (secar ou mudar de regra não muda o chão)
+            int[] wells = WellCells(ground, state.W);
+            surfaces |= !wells.AsSpan().SequenceEqual(state.Wells);
+            (state.Wells, state.WellVersion) = (wells, ground.WellVersion);
+        }
         state.Rules = rules;
         bool obstaclesChanged = false;
         if (state.ObstacleTick != ground.ObstacleTick || state.BuildingsSeen != world.Buildings.Count)
@@ -602,15 +616,15 @@ public static class StreetRoutes
     {
         var rules = state.Rules;
         ClearLegs(state);
-        state.AnyNet = false;
         var surfaces = ground.Surfaces;
         for (int i = 0; i < state.Factor.Length; i++)
         {
             var surface = (GroundSurface)surfaces[i];
             state.Factor[i] = FactorOf(rules, surface);
             state.Net[i] = surface != GroundSurface.None;
-            state.AnyNet |= state.Net[i];
         }
+        foreach (int well in state.Wells) (state.Net[well], state.Factor[well]) = (false, 1);
+        state.AnyNet = Array.IndexOf(state.Net, true) >= 0;
         if (!state.AnyNet) { Array.Fill(state.Entry, -1); return; }
         if (!BucketEntries(state)) HeapEntries(state);
     }
@@ -1618,29 +1632,43 @@ public static class StreetRoutes
     }
 
     /// <summary>As células da ida, da origem ao destino. #308: com relevo, a que se anda de verdade (<see cref="HillPath"/>): em volta da mina e pela boca da gruta.</summary>
-    public static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord origin, CellCoord destination) =>
-        world.Map.Geology is { } geology && origin != destination ? HillPath.Of(world, geology, origin, destination) : GroundPathOf(world, origin, destination);
+    public static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord origin, CellCoord destination, bool stairs = false) =>
+        world.Map.Geology is { } geology && origin != destination ? HillPath.Of(world, geology, origin, destination, stairs) : GroundPathOf(world, origin, destination, stairs);
 
-    internal static IReadOnlyList<CellCoord> GroundPathOf(WorldState world, CellCoord origin, CellCoord destination)
+    internal static IReadOnlyList<CellCoord> GroundPathOf(WorldState world, CellCoord origin, CellCoord destination, bool stairs = false)
     {
         var cells = new List<int>();
         if (!world.StreetsOn || origin == destination)
-            return origin == destination ? [origin] : LinePath(world.Map.Width, world.Map.Height, origin, destination);
+            return origin == destination ? [origin] : LinePath(null, world.Map.Width, origin, destination, stairs);
         var state = StateOf(world);
         var route = Get(world, origin, destination);
         int o = Index(state, origin), d = Index(state, destination);
         if (o < 0 || d < 0) return [origin, destination];
-        if (route.Internal) return LinePath(state.W, state.H, origin, destination);
+        if (route.Internal) return LinePath(state, state.W, origin, destination, stairs);
         var all = new List<int> { o };
         void Add(int c) { if (all[^1] != c) all.Add(c); }
-        void Line(int a, int b) { var tmp = new List<int>(); LineCells(state, a, b, tmp, all: true); foreach (int c in tmp) Add(c); }
+        void Line(int a, int b)
+        {
+            var tmp = new List<int>();
+            if (stairs) LineCells(state, a, b, tmp, all: true); else WalkCells(state, state.W, a, b, tmp);
+            foreach (int c in tmp) Add(c);
+        }
         Line(o, route.A); // de dentro do prédio até a soleira
         if (route.Trail is { } trail) for (int i = 1; i < trail.Length; i++) Line(trail[i - 1], trail[i]);
         else if (route.E < 0) Line(route.A, route.B);
         else
         {
             Line(route.A, route.E);
-            if (route.E != route.X) { var leg = Leg(state, route.E, route.X); for (int i = 0; i < leg.Length; i++) Add(leg.At(i)); }
+            if (route.E != route.X)
+            {
+                var leg = Leg(state, route.E, route.X);
+                for (int i = 0; i < leg.Length; i++)
+                {
+                    // #660: a rede liga vizinhas em diagonal sem olhar as duas do lado: quem anda contorna a quina do prédio
+                    if (!stairs && Corner(state, all[^1], leg.At(i)) is >= 0 and var straight) Add(straight);
+                    Add(leg.At(i));
+                }
+            }
             Line(route.X, route.B);
         }
         Line(route.B, d); // da soleira até onde chega
@@ -1648,8 +1676,14 @@ public static class StreetRoutes
         return [.. all.Select(c => new CellCoord(c % state.W, c / state.W))];
     }
 
-    private static List<CellCoord> LinePath(int w, int h, CellCoord a, CellCoord b)
+    private static List<CellCoord> LinePath(StreetRouteState? state, int w, CellCoord a, CellCoord b, bool stairs)
     {
+        if (!stairs)
+        {
+            var cells = new List<int>();
+            WalkCells(state, w, a.Y * w + a.X, b.Y * w + b.X, cells);
+            return [.. cells.Select(c => new CellCoord(c % w, c / w))];
+        }
         var result = new List<CellCoord> { a };
         int dx = Math.Abs(b.X - a.X), dy = Math.Abs(b.Y - a.Y);
         int sx = b.X > a.X ? 1 : -1, sy = b.Y > a.Y ? 1 : -1;
