@@ -78,6 +78,7 @@ public sealed class TechDiscoverySystem : ISimulationSystem
 
         // AD-176: a técnica de calçar entra pelo mesmo caminho (pressão da rua de terra batida, habilidade, trecho de teste)
         LivingWorld.Simulation.Cities.Streets.PavingTechnique.Tick(world, ctx, residents, PendingPavingCities(world), SystemName);
+        LivingWorld.Simulation.Cities.Wells.WellTechnique.Tick(world, ctx, residents); // #194: e a de cavar poço
 
         Spread(world, ctx, residents);
     }
@@ -104,7 +105,8 @@ public sealed class TechDiscoverySystem : ISimulationSystem
         foreach (var npc in people)
         {
             if (npc.Household is null || npc.AgeYears(world.CurrentDate) < world.InventionRules!.MinInventorAgeYears
-                || LivingWorld.Simulation.Invention.PrototypeBench.Busy(world, npc.Id.Value)) continue;
+                || LivingWorld.Simulation.Invention.PrototypeBench.Busy(world, npc.Id.Value)
+                || LivingWorld.Simulation.Invention.PrototypeBench.TooFrail(world, npc)) continue;
             double skill = 0;
             foreach (var value in npc.Skills.Values.Values) if (value > skill) skill = value;
             double free = world.InventionRules!.FreeHoursIdle;

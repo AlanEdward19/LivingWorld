@@ -15,7 +15,7 @@ public sealed record PlayerCommandRequest(PlayerCommandKind Kind, long? NpcId = 
     LivingWorld.Domain.Population.PossessionMode Mode = LivingWorld.Domain.Population.PossessionMode.Common, int Dx = 0, int Dy = 0,
     int? UntilHour = null, string? Interaction = null, long? TargetId = null, string? Verb = null, int? ResourceId = null,
     long? Quantity = null, Guid? CityId = null, long? SampleNumber = null, CharacterFilter? Filter = null, int? Count = null,
-    CharacterSpec? Spec = null, bool Run = false, int Seq = 0, int? Speed = null, bool UntilReturn = false, int? X = null, int? Y = null, long? BuildingId = null, string? Label = null, bool? On = null, double? Z = null);
+    CharacterSpec? Spec = null, bool Run = false, int Seq = 0, int? Speed = null, bool UntilReturn = false, int? X = null, int? Y = null, long? BuildingId = null, string? Label = null, bool? On = null, double? Z = null, double? SeenDeathPercent = null);
 
 /// <summary>O que a interação fez, com a sessão de conversa aberta e a pose.</summary>
 public sealed record InteractedView(string Kind, long Id, string Verb, long Quantity, long Value, long? SessionId, PlayerPose? Pose, string? Outcome, string? Note);
@@ -47,7 +47,8 @@ public sealed record PlayerPose(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int Seq = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] long AtMs = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.QueueView>? Queue = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.SocialEvent? Social = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.SocialEvent? Social = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Players.CustodyView? Custody = null);
 
 /// <summary>A resposta de um comando: status HTTP (200, 400, 404, 409) e o corpo (sucesso) ou o erro.</summary>
 public sealed record PlayerReply(int Status, object? Body, string? Error)
@@ -239,10 +240,10 @@ public sealed partial class PlayerCommandGateway(
                 PlayerCommandKind.Walk => Map(players.Walk(world, playerId, command.Dx, command.Dy, command.Run, command.Seq), _ => PoseOf(world, playerId)),
                 PlayerCommandKind.Jump => Map(players.Jump(world, playerId), air => PoseOf(world, playerId, air)),
                 // ADR-0073: a resposta é a lista de poderes já com o efeito do comando (energia, recarga, forma)
-                PlayerCommandKind.UsePower => Map(players.UsePower(world, playerId, command.PowerId ?? "", command.NpcId, command.X, command.Y, command.Z),
+                PlayerCommandKind.UsePower => Map(players.UsePower(world, playerId, command.PowerId ?? "", command.NpcId, command.X, command.Y, command.Z, command.SeenDeathPercent),
                     use => new { playerId, use, powers = players.Powers(world, playerId) }),
                 PlayerCommandKind.Charge => Map(players.Charge(world, playerId, command.On ?? true), _ => new { playerId, powers = players.Powers(world, playerId) }),
-                PlayerCommandKind.Form => Map(players.Form(world, playerId, command.Label), _ => new { playerId, powers = players.Powers(world, playerId) }),
+                PlayerCommandKind.Form => Map(players.Form(world, playerId, command.Label, command.SeenDeathPercent), _ => new { playerId, powers = players.Powers(world, playerId) }),
                 PlayerCommandKind.Interrupt => Map(players.Interrupt(world, playerId), _ => PoseOf(world, playerId)),
                 PlayerCommandKind.Go => Map(players.Go(world, playerId, command.X, command.Y, command.NpcId, command.BuildingId, command.Label), _ => PoseOf(world, playerId)), // #267
                 PlayerCommandKind.Interact => Map(players.Interact(world, playerId, command.Interaction ?? "", command.TargetId ?? -1,
@@ -408,7 +409,8 @@ public sealed partial class PlayerCommandGateway(
             npc.Fine?.Seq ?? 0, // #248: o último número de comando de andar que o motor aplicou; o cliente reaplica os seguintes
             world.CurrentDate.TotalMilliseconds, // #248: o instante de mundo (ms) desta pose
             LivingWorld.Simulation.Objects.ObjectUsage.QueueOf(world, npc), // #255: a fila de ações do corpo
-            LivingWorld.Simulation.Objects.SocialInteractions.LastFor(world, npc, SocialNoticeMs)); // #259: o último fato social do corpo, para o aviso curto
+            LivingWorld.Simulation.Objects.SocialInteractions.LastFor(world, npc, SocialNoticeMs), // #259: o último fato social do corpo, para o aviso curto
+            LivingWorld.Simulation.Players.PlayerCustody.View(world, npc)); // #165: preso, por quê e quanto falta
     }
 
     /// <summary>#234: a resposta do golpe: o que houve, o dano, a reação do alvo e a recarga (o que o cliente anima), mais a pose.</summary>
@@ -478,6 +480,13 @@ public sealed partial class PlayerCommandGateway(
         }
     }
 
+    /// <summary>#956: a pose sem comando: não anda, não para e não entra no registro.</summary>
+    public PlayerPose? Pose(string playerId)
+    {
+        lock (library.Gate)
+            return PlayerCommands.ControlledBy(host.Current, playerId) is null ? null : PoseOf(host.Current, playerId);
+    }
+
     /// <summary>#248: a máscara de passos ao redor do corpo (a regra do chão do motor: parede, porta, soleira, canto, entre prédios, borda) e
     /// quantas pessoas a célula comporta: o cliente prevê o passo consultando isto, sem regra própria. <c>x</c>/<c>y</c> é a célula do canto
     /// de cima à esquerda; <c>mask</c>, <c>size</c>×<c>size</c> linha a linha, um bit por vizinha (<c>(dy+1)*3+(dx+1)</c>). Nulo sem corpo.</summary>
@@ -498,7 +507,7 @@ public sealed partial class PlayerCommandGateway(
                 floor,
                 buildingId = PlayerGround.InsideBuilding(world, npc),
                 crowdLimit = world.Players.CellCrowd,
-                mask = PlayerGround.Mask(world, floor, npc.Interior?.Building, at, radius),
+                mask = PlayerGround.Mask(world, floor, npc.Interior?.Building, at, radius, npc),
             };
         }
     }

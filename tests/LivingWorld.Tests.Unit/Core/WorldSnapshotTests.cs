@@ -182,6 +182,7 @@ public class WorldSnapshotTests
             NextNotice = 2,
         });
         world.UseCultures(new LivingWorld.Domain.Cultures.CultureRules(), new LivingWorld.Simulation.Cultures.CultureLedger { Cultures = [new() { Id = 1, Reference = new int[11] }] }); // #115: sem o bloco some do snapshot
+        world.UseOrganizations(new LivingWorld.Domain.Organizations.OrganizationRules()); // #116: sem o bloco some do snapshot
         // AD-150: crime ligado com uma mágoa, para o mutador ter folha em Crime e CrimeRules.
         var crime = new LivingWorld.Simulation.Crime.CrimeLedger();
         crime.InsertGrudge(new LivingWorld.Simulation.Crime.Grudge { Holder = 1, Target = 2, Motive = "ofensa", Intensity = 40, Tick = 3 });
@@ -200,6 +201,7 @@ public class WorldSnapshotTests
         });
         // ADR-0073: um objeto que dá poder e uma dose, para o mutador ter folha em PowerOrigins (sem origem declarada some do snapshot).
         world.SetPowerOrigins(new LivingWorld.Domain.Extraordinary.PowerOriginState([new(7, "aro", 1, 3, ["brasa"])], [new(1, "brasa", 500, 3)]) { Placed = true });
+        world.RestoreHouseholdCare(new LivingWorld.Simulation.Population.Family.CareLedger { Elders = [new() { Npc = 1, SinceTick = 3, Dependent = true, Caregiver = 2 }] }); // #151: sem ninguém para cuidar o livro some do snapshot
         // taxes-treasury: livro do tesouro vazio não tem folha primitiva pro mutador genérico perturbar.
         world.RecordTreasury(city.Id, tick: 5, revenue: 3, spending: 1);
         // disease-epidemics: infecções e imunidades vazias não têm folha primitiva pro mutador genérico.

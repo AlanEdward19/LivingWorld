@@ -477,5 +477,5 @@ func test_the_key_hints_fit_in_1280_in_two_lines() -> void:
 	var font := ThemeDB.fallback_font
 	for line in lines:
 		check(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x < 1280.0 - 40.0, "a linha cabe em 1280 (%s)" % line)
-	for key in ["WASD", "Shift", "Espaço", "E interagir", "segure: roda", "Clique", "Botão direito/F", "Ctrl", "I mochila", "J metas", "C câmera", "Q ombro", "+ −", "F1", "Esc"]:
+	for key in ["WASD", "Shift", "Espaço", "E interagir", "segure: roda", "Clique", "Botão direito/F", "Ctrl", "I mochila", "J metas", "C câmera", "Q ombro", "+ −", "F1", "P menu"]:
 		check(key in text, "a dica lista " + key)

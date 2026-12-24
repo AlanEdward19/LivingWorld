@@ -40,6 +40,14 @@ public sealed class Npc
     [JsonIgnore]
     public Action<Npc, CityId>? CityObserver { get; set; }
 
+    /// <summary>#956: avisa o índice dos vivos (derivado) quando alguém passa a conduzir este corpo ou o solta: quem precisa dos corpos conduzidos não varre os vivos.</summary>
+    [JsonIgnore]
+    public Action<Npc>? ControllerObserver { get; set; }
+
+    /// <summary>#1228: avisa com a casa de antes quando a pessoa troca de casa ou fica sem ela: o que tinha pousado lá sai com ela ou fica para trás.</summary>
+    [JsonIgnore]
+    public Action<Npc, HouseholdId?>? HouseholdObserver { get; set; }
+
     /// <summary>AD-197l: avisa quem acompanha os viajantes (índice dos vivos, só no passo fino) quando o NPC começa ou deixa de viajar.</summary>
     [JsonIgnore]
     public Action<Npc>? TravelObserver { get; set; }
@@ -357,6 +365,7 @@ public sealed class Npc
     public void ReleaseController()
     {
         ControllerId = null;
+        ControllerObserver?.Invoke(this);
         ControlledAction = null;
         ControlledPowerId = null;
         ControlMode = null;
@@ -465,6 +474,17 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#161: o gêmeo do mesmo óvulo (mesmo sexo e mesmo genótipo). Ausente do snapshot de quem não tem.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? IdenticalTwin { get; private set; }
+
+    public void SetIdenticalTwin(NpcId twin)
+    {
+        if (IdenticalTwin == twin.Value) return;
+        IdenticalTwin = twin.Value;
+        TouchCanonical();
+    }
+
     /// <summary>Troca a taxa de decaimento da sede (custo basal de poder manifesto, AD-156) a partir de <paramref name="tick"/>.</summary>
     public void SetThirstDecayRate(double ratePerHour, long tick)
     {
@@ -536,6 +556,7 @@ public sealed class Npc
         if (!IsAlive) return Result<Unit>.Fail("Npc: morto");
         if (ControllerId is not null) return Result<Unit>.Fail("Npc: já tem controlador");
         ControllerId = controllerId;
+        ControllerObserver?.Invoke(this);
         DisappearedAtTick = null; // quem volta a ser conduzido deixou de estar desaparecido
         TouchCanonical();
         return Result<Unit>.Ok(Unit.Value);
@@ -552,6 +573,7 @@ public sealed class Npc
     public void Disappear(long tick)
     {
         ControllerId = null;
+        ControllerObserver?.Invoke(this);
         ControlledAction = null;
         ControlledPowerId = null;
         ControlMode = null;
@@ -779,12 +801,15 @@ public sealed class Npc
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
-        string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null)
+        string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
+        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null)
     {
         CultureValues = cultureValues;
+        IdenticalTwin = identicalTwin;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         WarnedNeeds = warnedNeeds;
+        Harms = harms;
         Symptoms = symptoms;
         Wardrobe = wardrobe;
         SleepRecoverPerHour = sleepRecoverPerHour;
@@ -1030,6 +1055,11 @@ public sealed class Npc
         if (Reproduction?.Pregnancy is not null) Reproduction = Reproduction with { Pregnancy = null };
         StepReadyAtMs = 0;
         JumpUntilMs = 0;
+        if (HealthCeiling() < health) // #1158: a saúde máxima perdida encolhe até caber; cada dano segue sarando no ritmo dele
+        {
+            long lost = Harms!.Where(h => h.Kind == BodyHarm.Health).Sum(h => h.LostMilli), fits = (100 - health) * 1000L;
+            SetHarms([.. Harms!.Select(h => h.Kind == BodyHarm.Health ? h with { LostMilli = h.LostMilli * fits / lost } : h).Where(h => h.LostMilli > 0)]);
+        }
         SetHealth(health);
     }
 
@@ -1075,6 +1105,24 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#165: o banido volta ao mundo (escondido na casa dos seus): deixa de contar como ausente, com fome, sede e sono de quem andou.
+    /// Só vale para quem saiu vivo (<see cref="Emigrated"/>); quem morreu não volta. Devolve se voltou.</summary>
+    public bool ReturnFromExile(CellCoord at, int needs, long tick)
+    {
+        if (DeathDate is null || !Emigrated) return false;
+        ReleaseController(); // um mundo gravado antes de o banimento soltar quem conduzia
+        DeathDate = null;
+        Emigrated = false;
+        Employer = null;
+        CourtingWith = null;
+        SetHunger(needs, tick);
+        SetThirst(needs, tick);
+        SetSleep(needs, tick);
+        MoveTo(at, tick);
+        TouchCanonical();
+        return true;
+    }
+
     /// <summary>#217: o fantasma partiu; a pessoa segue morta.</summary>
     public void DepartAsGhost()
     {
@@ -1090,9 +1138,11 @@ public sealed class Npc
 
     public void JoinHousehold(HouseholdId household)
     {
+        var before = Household;
         Household = household;
         HomelessSince = null;
         TouchCanonical();
+        if (before != household) HouseholdObserver?.Invoke(this, before);
     }
 
     /// <summary>Limpa a referência quando o household deixa de existir (dissolvido) — nunca
@@ -1102,9 +1152,11 @@ public sealed class Npc
     /// no momento exato em que a referência é limpa.</summary>
     public void LeaveHousehold(WorldDate now)
     {
+        var before = Household;
         Household = null;
         HomelessSince = now;
         TouchCanonical();
+        if (before is not null) HouseholdObserver?.Invoke(this, before);
     }
 
     /// <summary>#270: quanto o sono sobe por hora enquanto a pessoa dorme (0 = o jeito antigo: o sono sobe de uma vez ao fim da ação). Vem do cenário (<c>SleepRecoverPerHour</c>).</summary>
@@ -1199,10 +1251,34 @@ public sealed class Npc
     private static int NeedAsInt(LazyNeed need, long tick) =>
         (int)Math.Round(need.ValueAt(tick), MidpointRounding.AwayFromZero);
 
+    /// <summary>#1158: os danos que ficaram no corpo; nulo = nenhum. Omitido enquanto nulo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<BodyHarm>? Harms { get; private set; }
+
+    /// <summary>Quanto resta da saúde máxima ou de um sentido (0 a 100).</summary>
+    public int Left(string kind)
+    {
+        long lost = 0;
+        for (int i = 0; Harms is not null && i < Harms.Count; i++)
+            if (Harms[i].Kind == kind) lost += Harms[i].LostMilli;
+        return (int)Math.Clamp(100 - lost / 1000, 0, 100);
+    }
+
+    /// <summary>A saúde que o corpo ainda pode ter.</summary>
+    public int HealthCeiling() => Left(BodyHarm.Health);
+
+    /// <summary>Troca os danos que ficaram; a saúde cai para o que ainda cabe.</summary>
+    public void SetHarms(IReadOnlyList<BodyHarm>? harms)
+    {
+        Harms = harms is { Count: > 0 } ? harms : null;
+        if (Health > HealthCeiling()) SetHealth(HealthCeiling());
+        else TouchCanonical();
+    }
+
     public void SetHealth(int health)
     {
         int previous = Health;
-        Health = Math.Clamp(health, 0, 100);
+        Health = Math.Clamp(health, 0, Harms is null ? 100 : HealthCeiling());
         if (previous != Health)
             HealthObserver?.Invoke(this, previous);
         TouchCanonical();

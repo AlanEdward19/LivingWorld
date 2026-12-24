@@ -10,7 +10,8 @@ public sealed record IllnessAgeRate(int FromAge, double PerYear);
 /// <c>Season</c>) ou de alguém contagioso num contato do passo fino (<c>Contact</c>: chance por contato em cada via: <c>home</c> por hora sob o mesmo teto, <c>talk</c> por conversa,
 /// <c>visit</c> por visita recebida, <c>work</c> por turno junto, <c>shop</c> por compra com quem atende). Incuba de <c>IncubationMinH</c> a <c>IncubationMaxH</c> horas; contagia de
 /// <c>ContagiousBeforeH</c> antes do sintoma até <c>ContagiousAfterH</c> depois; a gravidade sorteada (<c>SeverityMin</c>–<c>SeverityMax</c>) escala o pico e a duração do episódio. Sarado,
-/// fica imune <c>ImmunityDays</c>. <c>DoctorShorten</c>: a fração do resto da doença que o tratamento do médico tira; <c>SeeDoctor</c>: quem sente essa doença procura o médico logo.</summary>
+/// fica imune <c>ImmunityDays</c>. <c>DoctorShorten</c>: a fração do resto da doença que o tratamento do médico tira; <c>SeeDoctor</c>: quem sente essa doença procura o médico logo.
+/// <c>Neglect</c> (#1150): os casos a mais por ano de quem passasse o ano inteiro com a necessidade abaixo da linha do efeito <c>sickness</c> dela; corre só nas horas em que ela está lá.</summary>
 public sealed record IllnessProfile(
     string Id, string Name, string Cause,
     int IncubationMinH, int IncubationMaxH,
@@ -20,7 +21,8 @@ public sealed record IllnessProfile(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<double>? Season,
     int ImmunityDays, double SeverityMin, double SeverityMax,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double DoctorShorten = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SeeDoctor = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SeeDoctor = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Neglect = null)
 {
     /// <summary>Os casos por ano do ambiente para a idade <paramref name="age"/> (a última faixa alcançada; antes da primeira, 0).</summary>
     public double AmbientAt(int age)

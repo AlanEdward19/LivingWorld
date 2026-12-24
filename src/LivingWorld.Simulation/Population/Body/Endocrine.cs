@@ -104,7 +104,7 @@ public static class Endocrine
         }
 
         if (npc.Sex == Sex.Female && r.MenstrualHealthLoss > 0 && npc.Undernutrition >= r.AnemiaUndernutrition
-            && npc.Health > world.NeedsRules.Physiology.HealthFloor && IsCycling(world, npc, now))
+            && npc.Health > world.NeedsRules.Physiology.HealthFloor && IsCycling(world, npc, now) && MenstruatesThisCycle(world, npc, now))
             npc.SetHealth(Math.Max(world.NeedsRules.Physiology.HealthFloor, npc.Health - r.MenstrualHealthLoss));
     }
 
@@ -183,12 +183,63 @@ public static class Endocrine
         long dayStart = start - (start - (npc.Reproduction?.InfecundUntilTick ?? 0)) % hpd;
         long next = dayStart + (long)((ovulationDay - today + traits.CycleDays) % traits.CycleDays) * hpd + hpd / 2;
         int count = 0;
+        double stop = TransitionStopAge(world, npc, start);
         while (next < start + hours && count < into.Length)
         {
-            if (next >= start) into[count++] = next;
+            if (next >= start && Ovulates(world, npc, stop, next)) into[count++] = next;
             next += (long)traits.CycleDays * hpd;
         }
         return count;
+    }
+
+    // ---------------- anos antes da menopausa (#161) ----------------
+
+    /// <summary>Idade em que ela para de ovular (o sorteio fixo da esterilidade cruza a curva), se a transição pode já ter começado em
+    /// <paramref name="tick"/>; infinito fora dela, sem sorteio nenhum. Vale para quem para depois dos 40, quando a parada é a menopausa.</summary>
+    private static double TransitionStopAge(WorldState world, Npc npc, long tick)
+    {
+        var r = Rules(world);
+        const double menopauseFrom = 40; // o mesmo limiar de IsCycling
+        if (!r.Enabled || world.PopulationRules.Fertility.Transitions is not { LateCycleYears: > 0 } t
+            || AgeYears(world, npc, tick) < menopauseFrom - t.LateCycleYears - 1) return double.PositiveInfinity;
+        double stop = world.PopulationRules.Fertility.FemaleSterileFraction.AgeAbove(SterilityDraw(world, npc));
+        return stop <= menopauseFrom ? double.PositiveInfinity : stop;
+    }
+
+    private static double AnovulationAt(ReproductiveTransitionRules? t, double ageYears, double stopAge) =>
+        t is null || double.IsPositiveInfinity(stopAge) ? 0
+            : t.LateCycleAnovulation * Math.Clamp((ageYears - stopAge + t.LateCycleYears) / t.LateCycleYears, 0, 1);
+
+    /// <summary>Chance de um ciclo dela passar sem ovular neste momento da vida (0 fora da transição).</summary>
+    public static double AnovulationChance(WorldState world, Npc npc, long tick) =>
+        AnovulationAt(world.PopulationRules.Fertility.Transitions, AgeYears(world, npc, tick), TransitionStopAge(world, npc, tick));
+
+    /// <summary>O ciclo cuja ovulação cairia em <paramref name="ovulationTick"/> ovulou: sorteio fixo da pessoa e do dia.</summary>
+    private static bool Ovulates(WorldState world, Npc npc, double stopAge, long ovulationTick)
+    {
+        double fails = AnovulationAt(world.PopulationRules.Fertility.Transitions, AgeYears(world, npc, ovulationTick), stopAge);
+        if (fails <= 0) return true;
+        ulong s = world.Rng.StreamStateFor("ovulation", unchecked(npc.Id.Value * 1_000_003L + ovulationTick));
+        return WorldRng.NextDouble(ref s) >= fails;
+    }
+
+    /// <summary>A menstruação que abriu o ciclo corrente veio: só vem depois de uma ovulação. Ciclo que falha emenda no seguinte, e o
+    /// intervalo entre duas menstruações dobra ou triplica.</summary>
+    public static bool MenstruatesThisCycle(WorldState world, Npc npc, long tick)
+    {
+        double stop = TransitionStopAge(world, npc, tick);
+        return double.IsPositiveInfinity(stop) || OvulatesInCycle(world, npc, TraitsOf(world, npc), stop, tick, -1);
+    }
+
+    /// <summary>O ciclo corrente (0) ou o anterior (−1) teve ovulação.</summary>
+    private static bool OvulatesInCycle(WorldState world, Npc npc, in EndocrineTraits traits, double stopAge, long tick, int cycle)
+    {
+        if (double.IsPositiveInfinity(stopAge)) return true;
+        int hpd = world.Calendar.HoursPerDay;
+        long dayStart = tick - (tick - (npc.Reproduction?.InfecundUntilTick ?? 0)) % hpd;
+        int ovulationDay = traits.CycleDays - Rules(world).LutealDays;
+        long ovulation = dayStart + (ovulationDay - CycleDayAt(world, npc, traits, tick) + (long)cycle * traits.CycleDays) * hpd + hpd / 2;
+        return Ovulates(world, npc, stopAge, ovulation);
     }
 
     /// <summary>Fração do trabalho do dia que a cólica tira (só nas que a têm, nos primeiros dias da menstruação).</summary>
@@ -198,7 +249,7 @@ public static class Endocrine
         if (!r.Enabled || npc.Sex != Sex.Female || r.DysmenorrheaShare <= 0 || !SymptomsOf(world, npc).Cramps) return 0;
         if (!IsCycling(world, npc, tick)) return 0;
         var traits = TraitsOf(world, npc);
-        return CycleDayAt(world, npc, traits, tick) < r.CrampDays ? r.CrampWorkWithdrawal : 0;
+        return CycleDayAt(world, npc, traits, tick) < r.CrampDays && MenstruatesThisCycle(world, npc, tick) ? r.CrampWorkWithdrawal : 0;
     }
 
     /// <summary>Os hormônios do momento para a utilidade: cólica e irritação (ciclo) e impulso da adolescência.</summary>
@@ -217,8 +268,9 @@ public static class Endocrine
             if (IsCycling(world, npc, tick))
             {
                 int day = CycleDayAt(world, npc, traits, tick);
-                if (traits.Dysmenorrhea && day < r.CrampDays) cramps = 1;
-                if (traits.Premenstrual && day >= traits.CycleDays - r.PremenstrualDays) irritation = 1;
+                if (traits.Dysmenorrhea && day < r.CrampDays && MenstruatesThisCycle(world, npc, tick)) cramps = 1;
+                if (traits.Premenstrual && day >= traits.CycleDays - r.PremenstrualDays
+                    && OvulatesInCycle(world, npc, traits, TransitionStopAge(world, npc, tick), tick, 0)) irritation = 1;
             }
         }
         return new HormonalSnapshot(

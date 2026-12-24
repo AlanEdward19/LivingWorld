@@ -32,9 +32,33 @@ const SHOULDER_X := Vector2(0.18, 0.235) ## o ombro direito, da mais estreita ao
 
 var fences: Dictionary = {} ## célula do quintal -> bits de DIRS cercados
 var walls: Dictionary = {} ## célula coberta por prédio -> id
+var water := Callable() ## #653: (célula) -> bool, a água desenhada: quem anda não se desvia para dentro dela (`side_room.gd`)
 var posts = null ## LampPosts: os postes e a frente dos enfeites de fachada (bigorna, tonel, caixote; #669)
 
 static var _measured: Dictionary = {}
+var _edges: Dictionary = {} ## célula -> Array[Rect2] (`edges`), até o próximo `forget`
+
+
+## #653: as cercas da célula e as faces de parede entre ela e as vizinhas de +x e +y (cada face uma vez só), para quem desvia na rua.
+func edges(cell: Vector2i) -> Array[Rect2]:
+	var known = _edges.get(cell)
+	if known != null:
+		return known
+	var out: Array[Rect2] = []
+	var mask := int(fences.get(cell, 0))
+	var here := int(walls.get(cell, -1))
+	for i in 4:
+		if mask & (1 << i):
+			out.append(_edge(cell, DIRS[i], FENCE_AT, FENCE_HALF))
+		if i % 2 == 0 and int(walls.get(cell + DIRS[i], -1)) != here:
+			out.append(_edge(cell, DIRS[i], 0.5, 0.0))
+	_edges[cell] = out
+	return out
+
+
+## As cercas ou as paredes mudaram.
+func forget() -> void:
+	_edges.clear()
 
 
 ## Onde passa a ferramenta `kind` no golpe: {full, brief: Rect2 visto de cima (x do boneco, z à frente), low (o braço embaixo, onde ela não

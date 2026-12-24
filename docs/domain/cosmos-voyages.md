@@ -45,8 +45,21 @@ Quem não chega não deixa sinal aqui: ninguém tinha como saber. Desviada para 
 | `ensure`, `prevent` | nada mais dá errado; ou o motor para e ninguém a acha. Vale a última |
 
 `chance` = em quantos de 100 outros futuros ela chega: o sorteio do mundo já está feito, mas quem pergunta não o conhece.
+A conta fica guardada até a viagem mudar: uma ordem, um acontecimento ou mais 1% do caminho.
+
+## O que se vê daqui (#1181): `Craft.Glow`
+Quem vive no mundo só pode saber da luz do motor que freia, e com o atraso dela. Sem o bloco, ninguém vê nada. `DryKg`, a massa sem combustível; `Share`, a parte da
+potência do jato que vira luz; `BeamDeg`, a metade da abertura do facho; `Aids[]`, os observatórios: `LocationType` (tipo de local do cenário, com alguém
+trabalhando nele) e a `Magnitude` mais fraca que mostra. A olho nu vale o `NakedEyeMagnitude` do céu.
+
+`GET /cosmos/voyages`, para quem joga: `{ timeMs, lights: [{ id, posLy, toLy, magnitude, sinceMs, leftLy?, velocityC?, etaMs? }] }`. A olho nu só a **direção**
+(`posLy` é um ponto a um ano-luz naquele rumo); os três últimos campos só com observatório. O `id` é opaco. Nunca diz de onde vem nem quem traz.
+O `arrival` de `/cosmos/events`, com a hora, a origem e a causa, só sai **depois da queda**; antes, só com o token de administrador. `data.warningMs` = desde
+quando a luz se viu a olho nu; ausente = só se viu caindo. Com o token, `/cosmos/voyages` diz também `underway`, quantas vêm.
 
 ## De onde vêm os números
+- **Brilho**: potência do jato = empuxo × c × (γ−1) ÷ (γβ) da velocidade de escape; a luz junta-se para a frente com Doppler⁴ (Rybicki e Lightman, *Radiative
+  Processes in Astrophysics*, 4.9); magnitude zero = 2,518×10⁻⁸ W/m² (UAI, resolução B2 de 2015). `Share` é ficção.
 - **Combustível**: equação relativística do foguete (Ackeret, 1946): massa cheia ÷ vazia = exp(rapidez ÷ escape). A 1 g e 0,999 c, com escape de 1 c (fóton, o
   melhor possível), são ~2.000 kg por kg seco. Dobrar o tanque dá só ln 2 a mais de rapidez: metade do combustível só falta no fim da freada.
 - **Radiação**: 0,66 Sv por ano, medido a caminho de Marte (Zeitlin e outros, *Science* 340, 2013). Fora do Sol é mais; é um campo do dado.
@@ -59,6 +72,9 @@ a bordo e 13 se perdem à deriva. Quem chega vem em média com 75% da saúde. Na
 meses mais tarde.
 Custo de um ano da vila pequena: 101,3% do tempo e 101,2% da alocação do mesmo mundo sem o bloco. Calcular uma viagem leva ~2 ms, uma vez.
 
+No menu, a luz de uma nave de 5 t aparece a olho nu cerca de um dia antes da queda (20 a 23 h em dez chegadas).
+
 ## Limites
+- Nenhum mundo do menu tem observatório: lá só há o olho nu.
 - O atraso é metade do ritmo até absorver o tempo perdido. A radiação é a mesma em todo o caminho; a blindagem não se gasta.
 - Só quem foge (`Exodus`) viaja assim: as `Voyages` declaradas no cenário são eventos do céu, sem gente dentro.

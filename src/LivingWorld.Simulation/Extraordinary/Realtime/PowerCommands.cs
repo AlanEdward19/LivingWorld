@@ -30,6 +30,7 @@ public static class PowerCommands
         if (!ExtraordinaryInvocationEngine.IsAvailable(power.Mode, ExtraordinaryInvocationOrigin.Authored, carrier.IsManifested))
             return $"{PlayerCommands.Conflict} powerId: o poder age sozinho ou não está manifestado";
         if (PowerEmissions.WeaknessOf(world, npc, carrier, powerId) is { } type) return $"{PlayerCommands.Conflict} powerId: '{type}' enfraquece {npc.Name}";
+        if (PowerSun.CutPm(world, carrier, power) >= 1000) return $"{PlayerCommands.Conflict} powerId: sem energia, ou sob esta estrela, o poder não faz nada"; // #1156
         long wait = PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId));
         if (wait > 0) return string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} powerId: o poder ainda se recupera (faltam {wait} ms)");
         return ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, powerId, power.Costs) is { } cost ? $"{PlayerCommands.Conflict} {cost}" : null;
@@ -88,12 +89,16 @@ public static class PowerCommands
         PowerEmissions.Refresh(world, ctx, npc);
         StopCharge(world, ctx, npc);
         var done = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, powerId, target ?? npc.Id, cell, targetHeightM: heightM);
-        if (done.IsSuccess) PowerArtifacts.Wear(world, ctx, npc);
+        if (done.IsSuccess && npc.IsAlive) PowerArtifacts.Wear(world, ctx, npc);
         long ready = world.CarrierOf(npc.Id) is { } after ? PowerCasts.ReadyInMs(world, after, PowerCasts.TimerKey(powerId)) : 0;
         return Result<PowerUseResult>.Ok(new PowerUseResult(powerId, done.IsSuccess, done.Error, ready));
     }
 
     /// <summary>O voo que este poder já sustenta, ou nulo.</summary>
+    /// <summary>Já voa ou escala por este poder? Usá-lo de novo só muda a altura.</summary>
+    internal static bool Holds(WorldState world, Npc npc, string powerId) =>
+        Steering(world, npc, powerId) is not null || PowerMobility.Climbing(world, npc, powerId) is not null;
+
     private static PowerAscend? Steering(WorldState world, Npc npc, string powerId)
     {
         if (PowerMobility.AirOf(world, npc) is not { Kind: PowerAir.Flight } air || air.PowerId != powerId || PowerEffects.Find(world, powerId) is not { } power) return null;

@@ -210,7 +210,13 @@ public static partial class PlayerInteractions
     public const double ReachCells = WaterReachThousandths / (double)FinePose.PerCell;
 
     /// <summary>A célula d'água ao alcance do corpo agora (a mais perto; empate: menor linha, depois coluna), ou nula.</summary>
-    private static CellCoord? WaterWithinReach(WorldState world, Npc npc, CellCoord at) => CellWithinReach(world, npc, at, c => c.HasWater);
+    private static CellCoord? WaterWithinReach(WorldState world, Npc npc, CellCoord at) => CellWithinReach(world, npc, at,
+        c => c.HasWater || LivingWorld.Simulation.Cities.Wells.WellSources.At(world, c.Coord) is { Dry: false } well && MayDraw(world, npc, well));
+
+    /// <summary>#194: o jogador tira do poço de quem deixa: de graça, pago ou o da própria casa.</summary>
+    private static bool MayDraw(WorldState world, Npc npc, LivingWorld.Simulation.Cities.Wells.Well well) =>
+        well.Access != LivingWorld.Simulation.Cities.Wells.WellAccess.Private
+        || (npc.Household is { } h && world.FindHousehold(h)?.Dwelling?.Value == well.Building);
 
     /// <summary>A célula que cumpre <paramref name="wanted"/> e está ao alcance do corpo (a mais perto, pela borda; empate: menor linha, depois
     /// coluna), ou nula. O corpo solto conta pela posição fina; sem ela, pelo centro da célula.</summary>
@@ -350,7 +356,8 @@ public static partial class PlayerInteractions
             WaterFetch.DrinkHere(world, npc, hours);
             return Done(offer, verb, 0, 0);
         }
-        WaterFetch.FillAt(world, npc, world.FindHousehold(npc.Household!.Value)!, hours);
+        WaterFetch.FillAt(world, npc, world.FindHousehold(npc.Household!.Value)!, hours,
+            LivingWorld.Simulation.Cities.Wells.WellSources.At(world, new CellCoord(offer.X, offer.Y)));
         return Done(offer, verb, world.Invention!.CarriedQuantity(npc.Id.Value, world.EconomyRules.WaterResourceId), 0);
     }
 

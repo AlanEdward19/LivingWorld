@@ -7,6 +7,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -259,6 +260,47 @@ public class BuildWorksTests
         employed.Fire();
         var idle = SiteWork.Evaluate(world, employed, site);
         Assert.True(idle.Value > high.Value, $"sem emprego {idle.Value} empregado {high.Value}");
+
+        // #151: obra é trabalho pesado; quem se aposentou entrava na turma e nunca aparecia
+        world.HouseholdCareBook.EnsureElder(employed.Id.Value, world.CurrentDate.TotalHours);
+        Assert.Equal((0, "idade"), (SiteWork.Evaluate(world, employed, site).Value, SiteWork.Evaluate(world, employed, site).Reason));
+    }
+
+    /// <summary>#165: quem está preso (na cadeia ou num cativeiro) não entra na turma de uma obra, sai da que tinha e não ajuda a família nela.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_is_held_neither_joins_the_crew_nor_helps_the_family_build(bool jailed)
+    {
+        var (world, clock, _) = World();
+        clock.Run(world, 24);
+        var ctx = Ctx(world);
+        var city = world.ActiveCities().First();
+        var owner = world.Households.First(h => h.City == city.Id && h.Members.Any(m => world.FindNpc(m) is { IsAlive: true } n && Adult(world, n)));
+        var work = BuildWorks.Open(world, ctx, city, BuildKind.House, -1, city.Location, 0, 0, owner.Id.Value, owner.Head.Value, 400, 0, "teste");
+        var site = new WorkSite(null, null, null, work);
+        work.OfferPm = 2500;
+        BuildWorks.RefreshHelpers(world, work);
+        var helper = world.FindNpc(new NpcId(work.Helpers[0]))!;
+        var hand = world.Npcs.First(n => n.IsAlive && n.City == city.Id && n.Household != owner.Id && Adult(world, n) && !work.Helpers.Contains(n.Id.Value));
+        if (hand.Employer is { } job) { world.FindWorkplace(job)!.Fire(hand.Id); hand.Fire(); }
+        Assert.True(SiteWork.Evaluate(world, hand, site).Value > 0, SiteWork.Evaluate(world, hand, site).Reason); // sem emprego, quer a obra
+
+        foreach (var npc in new[] { helper, hand })
+            if (jailed) CourtCustody.Put(world, npc, CustodyKind.Sentence, 0, city.Location, null, world.CurrentDate.TotalHours);
+            else (world.Crime!.Captives ??= []).Add(new Captivity { Victim = npc.Id.Value, Offender = owner.Head.Value });
+        BuildWorks.RefreshHelpers(world, work);
+        Assert.DoesNotContain(helper.Id.Value, work.Helpers);
+        Assert.Equal("preso", SiteWork.Evaluate(world, hand, site).Reason);
+        work.Crew.Add(hand.Id.Value);
+        SiteWork.Staff(world, ctx, site);
+        Assert.DoesNotContain(hand.Id.Value, work.Crew);
+
+        world.Crime!.Captives = null;
+        world.Crime.Court?.Custody.Clear();
+        BuildWorks.RefreshHelpers(world, work);
+        Assert.Contains(helper.Id.Value, work.Helpers);
+        Assert.True(SiteWork.Evaluate(world, hand, site).Value > 0);
     }
 
     [Fact]

@@ -229,6 +229,7 @@ public static class PlayerCombat
                 break;
             case CombatReaction.Flee:
                 if (!LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Escape(world, ctx, victim, aggressor)) StepAway(world, ctx, victim, aggressor, 2);
+                if (!victim.IsAlive) return reaction; // #1158: o próprio poder o matou ao fugir
                 until = now + 2000;
                 if (victim.Personality.Extroversion >= 40 && !LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(victim, aggressor, now) // ADR-0073: quem começou não é acudido
                     && Helpers(world, ctx, victim, aggressor) is { Count: > 0 } helpers)
@@ -237,7 +238,7 @@ public static class PlayerCombat
                     int threshold = LlmRules.Default.CanonicalMemoryImportanceThreshold;
                     foreach (var helper in helpers)
                     {
-                        ScheduleRetaliation(world, helper, aggressor, now);
+                        ScheduleRetaliation(world, helper, aggressor, now, victim);
                         world.AddNpcMemory(helper.Id, MemoryCategory.Episodic, $"{helper.Name} ouviu {victim.Name} pedir ajuda e foi contra {aggressor.Name}",
                             70, ctx.CurrentTick, [victim.Id, aggressor.Id], victim.CurrentLocation, threshold, KnowledgeKind.Danger, aggressor.Id);
                     }
@@ -257,7 +258,7 @@ public static class PlayerCombat
 
     /// <summary>Marca o revide (ou a ajuda): o golpe sai depois de um tempo, mais cedo em quem é impulsivo (0,5× a 1,5× do padrão), e o
     /// NPC desperta nesse instante.</summary>
-    internal static long ScheduleRetaliation(WorldState world, Npc who, Npc target, long now)
+    internal static long ScheduleRetaliation(WorldState world, Npc who, Npc target, long now, Npc? defends = null)
     {
         double calm = 1.5 - who.Personality.Impulsivity / 100.0;
         long at = now + Math.Max(1, (long)Math.Round(world.Players.RetaliateWindupMs * calm));
@@ -265,6 +266,7 @@ public static class PlayerCombat
         {
             RetaliateAtMs = at,
             RetaliateTarget = target.Id.Value,
+            Defends = defends is not null && LivingWorld.Simulation.Extraordinary.Realtime.PowerToll.Weighs(world, who) ? defends.Id.Value : 0, // #1158
             Reaction = CombatReaction.Retaliate,
             ReactionUntilMs = at,
         });
@@ -294,7 +296,7 @@ public static class PlayerCombat
 
     /// <summary>Afasta a pessoa do agressor até <paramref name="cells"/> células, pela mesma regra de chão do passo do jogador (parede,
     /// porta, gente na célula). Quem caminhava para onde está; dentro de prédio não se afasta.</summary>
-    private static void StepAway(WorldState world, TickContext ctx, Npc who, Npc from, int cells)
+    internal static void StepAway(WorldState world, TickContext ctx, Npc who, Npc from, int cells)
     {
         if (who.Interior is not null || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.StopFlight(world, ctx, who)
             || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, who) is { Kind: not LivingWorld.Domain.Extraordinary.PowerAir.Flight }) return; // ADR-0073: quem voava cai; no meio do arco, na parede ou no telhado não há onde pisar
@@ -331,9 +333,9 @@ public static class PlayerCombat
             if (world.FineTime) world.ReplaceNpcWakeAtMs(npc.Id.Value, c.RetaliateAtMs);
             return;
         }
-        npc.SetCombat(c with { RetaliateAtMs = 0, RetaliateTarget = 0 });
+        npc.SetCombat(c with { RetaliateAtMs = 0, RetaliateTarget = 0, Defends = 0 });
         if (!npc.IsAlive || !world.Players.CombatOn || world.FindNpc(new NpcId(c.RetaliateTarget)) is not { IsAlive: true } target) return;
-        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Answer(world, ctx, npc, target)) return; // ADR-0073: revida ou acode com o que porta
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Answer(world, ctx, npc, target, c.Defends) || !npc.IsAlive) return; // ADR-0073: revida ou acode com o que porta
         if (!InReach(world, npc, target))
         {
             NoteIncoming(target, CombatOutcome.Missed, 0, npc.Id.Value, c.RetaliateAtMs);

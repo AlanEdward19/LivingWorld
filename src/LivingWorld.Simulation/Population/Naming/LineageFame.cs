@@ -23,17 +23,19 @@ internal sealed class LineageFame
         public double Except(long npc) => FirstNpc == npc ? Second : First;
     }
 
-    private readonly long _tick, _ms;
+    private long _tick, _ms;
     private readonly Dictionary<Guid, Dictionary<string, Top>> _honor = new();
     private readonly Dictionary<Guid, Dictionary<string, Top>> _infamy = new();
-
-    private LineageFame(long tick, long ms) => (_tick, _ms) = (tick, ms);
 
     public static LineageFame Of(WorldState world, long now)
     {
         long ms = world.CurrentDate.TotalMilliseconds;
         if (world.LineageFameMemo is { } memo && memo._tick == now && memo._ms == ms) return memo;
-        var fame = new LineageFame(now, ms);
+        var fame = world.LineageFameMemo ?? new LineageFame(); // o de um tick que passou é refeito no lugar, com as tabelas já crescidas
+        fame._tick = now;
+        fame._ms = ms;
+        foreach (var byFamily in fame._honor.Values) byFamily.Clear();
+        foreach (var byFamily in fame._infamy.Values) byFamily.Clear();
         if (world.Honor is { } honor)
             foreach (var record in honor.Records)
                 if (record.Family.Length > 0)
@@ -41,18 +43,19 @@ internal sealed class LineageFame
         if (world.CrimeOn)
             foreach (var record in world.Crime!.Records)
                 if (world.FindNpc(new LivingWorld.Domain.Shared.NpcId(record.Npc)) is { IsAlive: true } npc
-                    && Honor.FamilyOf(npc.Name) is { Length: > 0 } family)
-                    Add(fame._infamy, npc.City.Value, family,
+                    && npc.Name.LastIndexOf(' ') is > 0 and var cut)
+                    Add(fame._infamy, npc.City.Value, npc.Name.AsSpan(cut + 1),
                         LivingWorld.Simulation.Crime.Justice.InfamyOf(world, record.Npc, now).All, record.Npc);
         world.LineageFameMemo = fame;
         return fame;
     }
 
-    private static void Add(Dictionary<Guid, Dictionary<string, Top>> into, Guid city, string family, double value, long npc)
+    private static void Add(Dictionary<Guid, Dictionary<string, Top>> into, Guid city, ReadOnlySpan<char> family, double value, long npc)
     {
-        if (value <= 0) return;
+        if (value <= 0 || family.IsEmpty) return;
         if (!into.TryGetValue(city, out var byFamily)) into[city] = byFamily = new Dictionary<string, Top>(StringComparer.Ordinal);
-        byFamily[family] = byFamily.TryGetValue(family, out var top) ? top.With(value, npc) : new Top(value, npc, 0);
+        var names = byFamily.GetAlternateLookup<ReadOnlySpan<char>>(); // só a família nova na tabela vira texto
+        names[family] = names.TryGetValue(family, out var top) ? top.With(value, npc) : new Top(value, npc, 0);
     }
 
     public double BestHonorExcept(Npc npc) => Lookup(_honor, npc);
