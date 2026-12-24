@@ -21,6 +21,7 @@ const EVERY_S := 120.0 ## e de tempo em tempo de quem joga: uma ordem ou outra l
 const SOONEST_S := 3.0
 const SKIPPING := 4.0 ## horas do mundo por segundo a partir das quais nada se encena: só fica a marca
 const READY_S := 2.0 ## nasce este tanto antes da hora de aparecer
+const ASKS_S := 20.0 ## a que cai fora do mapa pergunta com esta folga onde o mapa fica no planeta
 const JUST_S := 2.0 ## caiu há menos que isto: ainda se vê o clarão
 const NEWS_H := 1.5 ## a chegada que ninguém esperava (#1181) só se conhece depois da queda: até aqui ainda é notícia, e a descida se vê agora
 const NEWS_S := 8.0
@@ -172,23 +173,28 @@ func _stage(now: float, rate: float) -> void:
 		if not e.kind in FALLS or _done.get(id) == e.start_ms or falls.has(id):
 			continue
 		var left: float = (e.start_ms - now) / S.HOUR_MS / rate
-		if left > S.lead_s(rate * 3600.0) + READY_S or rate >= SKIPPING and left > 0.0:
+		var soon: float = S.lead_s(rate * 3600.0) + READY_S
+		if cell_of(e).x < 0 and left > 0.0 and left < soon + ASKS_S:
+			_knows_sky()
+		if left > soon or rate >= SKIPPING and left > 0.0:
 			continue
 		var news := false
 		if rate < SKIPPING:
 			if not host.on_the_ground():
-				if left <= 0.0 and (not _waiting.has(id) or host.coming_down() == cell_of(e)): # descendo para ela, a espera não corre
+				if left <= 0.0 and (not _waiting.has(id) or cell_of(e).x >= 0 and host.coming_down() == cell_of(e)): # descendo para ela, a espera não corre
 					_waiting[id] = Time.get_ticks_msec()
 				continue
 			if _waiting.has(id):
 				news = Time.get_ticks_msec() - _waiting[id] < WAITS_S * 1000.0
 			elif left <= 0.0 and not _foreseen.has(id):
 				news = _is_news(e.start_ms, now, rate)
+		var place: Variant = null # no pulo, ou tarde demais: ficou a marca
+		if rate < SKIPPING and (left >= -JUST_S or news):
+			place = place_of(e, now)
+			if place == null and cosmos != null and not cosmos.available:
+				continue # ainda não se sabe onde o mapa fica: a próxima olhada tenta de novo
 		_waiting.erase(id)
 		_done[id] = e.start_ms
-		if rate >= SKIPPING or left < -JUST_S and not news:
-			continue # no pulo, ou tarde demais: ficou a marca
-		var place: Variant = place_of(e, now)
 		if place != null:
 			show_fall(e, place, -1.0 if left > 0.0 or news else -left, news)
 
@@ -198,7 +204,7 @@ func place_of(e: Dictionary, now: float) -> Variant:
 	var cell := cell_of(e)
 	if cell.x >= 0:
 		return host.ground(Grid.to_world(cell))
-	if e.data.get("lat") == null and e.kind != "impact" or not _knows_sky():
+	if not e.placed or not _knows_sky() or not e.body in ["", cosmos.universe.body]: # a viagem pode ir para outro planeta
 		return null
 	var home: Dictionary = _home()
 	var off := CosmosMath.ground_basis(cosmos.universe.lat, cosmos.universe.lon).inverse() * CosmosMath.to3(CosmosMath.surface_dir(e.lat, e.lon))
@@ -211,16 +217,19 @@ func place_of(e: Dictionary, now: float) -> Variant:
 
 func show_fall(e: Dictionary, place: Vector3, late := -1.0, news := false) -> Node3D:
 	var show := Fall.new()
+	var shade: bool = not falls.values().any(func(other) -> bool: return other.shades())
 	falls[e.id] = show
 	show.over.connect(func(id: String) -> void:
 		if falls.has(id):
+			if falls[id].age < 0.0: # saiu do céu antes de tocar: ainda vai cair
+				_done.erase(id)
 			falls[id].queue_free()
 			falls.erase(id))
 	show.touched.connect(func(_id: String) -> void:
 		_read_at = -INF # o que ficou no chão só se sabe agora
 		_read_ms = NAN if is_nan(_read_ms) else _read_ms - EVERY_MS)
 	app.add_child(show)
-	show.setup(e, host, place, late, news)
+	show.setup(e, host, place, late, news, shade)
 	return show
 
 
@@ -282,7 +291,7 @@ func _leave_marks(now: float) -> void:
 		var leaving := int(e.data.get("leavingId", -1)) if e.data.get("leavingId") != null else -1
 		if leaving >= 0:
 			known[leaving] = true
-		if e.start_ms > now or _waiting.has(id) or falls.has(id) and falls[id].age < 0.0 or cell.x < 0:
+		if e.start_ms > now or _waiting.has(id) or falls.has(id) and falls[id].age < 0.0 or cell.x < 0 or e.type == "airburst": # o que estoura no ar não chega ao chão
 			continue
 		var left: Dictionary = host.leavings().get(leaving, {})
 		wanted.append({"id": id, "cell": cell, "at_ms": e.start_ms, "crater_m": e.crater_m, "design_id": int(left.get("design_id", -1)), "leaving": leaving,
@@ -308,22 +317,31 @@ func _leave_marks(now: float) -> void:
 	marks.show_marks(wanted)
 
 
-## Algo cai, ou caiu há menos de um ano, a até `reach` de `focus`: na vista de cima do mapa a copa que taparia aquele chão é recortada, como na cidade.
+## Algo cai, ou ficou do que caiu, a até `reach` de `focus`: na vista de cima do mapa a copa que taparia aquele chão é recortada, como na cidade.
 func near(focus: Vector3, reach: float) -> bool:
-	if falls.is_empty() and marks == null:
-		return false
-	for id in events:
-		if falls.has(id) or marks != null and marks.marks.has(id):
-			var cell := cell_of(events[id])
-			var at := Grid.to_world(cell)
-			if cell.x >= 0 and Vector2(at.x - focus.x, at.z - focus.z).length() <= reach:
+	for id in falls:
+		if _within(falls[id].ground, focus, reach):
+			return true
+	if marks != null:
+		for id in marks.marks:
+			if _within(marks.marks[id].node.position, focus, reach):
 				return true
 	return false
+
+
+static func _within(at: Vector3, focus: Vector3, reach: float) -> bool:
+	return Vector2(at.x - focus.x, at.z - focus.z).length() <= reach
 
 
 ## O motor diz quais objetos do chão caíram do céu (`fellMs`): os outros sem dono são de quem os achar.
 static func from_the_sky(left: Dictionary) -> bool:
 	return float(left.get("fell_ms", -1.0)) >= 0.0
+
+
+## #308: as alturas do chão mudaram (um lote nivelado ao lado): a cova e o casco se reassentam.
+func relief_changed() -> void:
+	if marks != null:
+		marks.reseat()
 
 
 func close() -> void:

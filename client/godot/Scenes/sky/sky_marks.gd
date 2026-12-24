@@ -19,6 +19,7 @@ const LEAN := 0.22 ## rad: como ele parou, inclinado
 const LIFT := 0.05 ## acima da rua e da trilha desenhadas (`ground_renderer.gd`: 0,018)
 const SUNK := 0.18 ## quanto do casco fica abaixo do chão
 const MIN_PART := 0.02
+const FINEST := 8.0 ## na encosta: quantos vãos da malha cabem, no máximo, num raio da cova (senão, um por célula)
 
 var host
 var marks := {} ## id -> {node, crater, hull, smoke, at_ms, size, cell, design}
@@ -60,7 +61,7 @@ func _make(w: Dictionary) -> void:
 	var node := Node3D.new()
 	add_child(node)
 	node.position = host.ground(Grid.to_world(w.cell))
-	var mark := {"node": node, "crater": null, "hull": null, "smoke": null, "at_ms": w.at_ms, "cell": w.cell, "wants": w.design_id, "dir": w.dir, "radius": Grid.units(w.crater_m) * 0.5}
+	var mark := {"node": node, "crater": null, "hull": null, "smoke": null, "at_ms": w.at_ms, "cell": w.cell, "wants": w.design_id, "dir": w.dir, "slope": Vector2.ZERO, "radius": Grid.units(w.crater_m) * 0.5}
 	marks[w.id] = mark
 	if w.crater_m > 0.0:
 		var crater := _piece(node, _bowl(), CRATER)
@@ -69,8 +70,39 @@ func _make(w: Dictionary) -> void:
 		var onward := Vector2(-w.dir.x, -w.dir.z)
 		_put(crater, {"radius": mark.radius, "deep": DEEP, "onward": onward.normalized() if onward.length() > 0.01 else Vector2.ZERO})
 		mark.crater = crater
+		_drape(mark)
 	if w.design_id > 0:
 		_hull(mark, w)
+
+
+## O chão mudou de altura: cada marca volta a pousar nele.
+func reseat() -> void:
+	for id in marks:
+		var mark: Dictionary = marks[id]
+		mark.node.position = host.ground(Grid.to_world(mark.cell))
+		if mark.crater != null:
+			_drape(mark)
+		if mark.hull != null:
+			_lay(mark)
+
+
+## Na serra a malha da cova é a dela, com a altura do chão em cada ponto; no mundo plano todas dividem a mesma.
+func _drape(mark: Dictionary) -> void:
+	if not Grid.hilly():
+		mark.crater.mesh = _bowl()
+		mark.slope = Vector2.ZERO
+	else:
+		var at: Vector3 = mark.node.position
+		var r: float = mark.radius * 0.9
+		mark.crater.mesh = _bowl_on(at, mark.radius)
+		mark.slope = Vector2(Grid.lift_at(at.x + r, at.z) - Grid.lift_at(at.x - r, at.z), Grid.lift_at(at.x, at.z + r) - Grid.lift_at(at.x, at.z - r)) / (2.0 * r)
+	_put(mark.crater, {"slope": mark.slope})
+
+
+## O casco deita na encosta em que parou.
+func _lay(mark: Dictionary) -> void:
+	var tilt := Grid.tilt_at(mark.node.position.x, mark.node.position.z)
+	mark.hull.basis = Basis(Quaternion(Vector3.UP, Vector3(-tilt.x, 1.0, -tilt.z).normalized())) * Basis.from_euler(mark.turn)
 
 
 func _piece(parent: Node3D, mesh: Mesh, shader: Shader) -> MeshInstance3D:
@@ -112,8 +144,8 @@ func _hull(mark: Dictionary, w: Dictionary) -> void:
 		var look: Dictionary = looks.get(int(p.material), {})
 		_put(piece, {"color": Color(String(look.get("color", "#9a9ea6"))), "metal": clampf(float(look.get("conductivity", 0.6)) * 0.6, 0.0, 0.6)})
 	var flat := Vector3(-w.dir.x, 0.0, -w.dir.z)
-	hull.rotation.y = atan2(-flat.z, flat.x) if flat.length() > 0.01 else 0.4
-	hull.rotation.z = -LEAN if long > 0.4 else 0.0 # a ponta enterrada na terra
+	mark.turn = Vector3(0.0, atan2(-flat.z, flat.x) if flat.length() > 0.01 else 0.4, -LEAN if long > 0.4 else 0.0) # a ponta enterrada na terra
+	_lay(mark)
 	hull.position.y = -tall * SUNK
 
 
@@ -149,28 +181,74 @@ static var _crater: ArrayMesh
 
 ## A cova em raios: o meio é plano (a tigela é da placa), a borda sobe e a terra jogada desce até o chão.
 static func _bowl() -> ArrayMesh:
-	if _crater != null:
-		return _crater
+	if _crater == null:
+		_crater = _build(PackedFloat32Array(RINGS), AROUND, PackedFloat32Array())
+	return _crater
+
+
+## A mesma cova pousada no relevo em volta de `at`, com raio `radius` (u): vãos de uma célula, ou mais largos na cova enorme; onde o chão
+## sobe entre dois pontos da malha, os dois sobem com ele, e a terra jogada nunca fica por baixo.
+static func _bowl_on(at: Vector3, radius: float) -> ArrayMesh:
+	var gap := maxf(1.0 / radius, 1.0 / FINEST)
+	var rings := PackedFloat32Array([0.0])
+	for i in RINGS.size() - 1:
+		var parts := maxi(ceili((RINGS[i + 1] - RINGS[i]) / gap), 1)
+		for k in parts:
+			rings.append(lerpf(RINGS[i], RINGS[i + 1], float(k + 1) / parts))
+	var around := maxi(AROUND, ceili(TAU * 1.8 / gap))
+	var base := Grid.lift_at(at.x, at.z)
+	var spokes := PackedVector2Array()
+	for a in around * 2: # um raio por ponto e um por meio de vão
+		spokes.append(Vector2.from_angle(PI * a / around) * radius)
+	var high := PackedFloat32Array()
+	for r in rings:
+		for a in around:
+			high.append(Grid.lift_at(at.x + spokes[a * 2].x * r, at.z + spokes[a * 2].y * r) - base)
+	var lifts := high.duplicate()
+	for i in rings.size():
+		for a in around:
+			var here := i * around + a
+			var beside := i * around + (a + 1) % around
+			_raise(lifts, high, here, beside, at, spokes[a * 2 + 1] * rings[i], base)
+			if i + 1 < rings.size():
+				var middle := (rings[i] + rings[i + 1]) * 0.5
+				_raise(lifts, high, here, here + around, at, spokes[a * 2] * middle, base)
+				_raise(lifts, high, beside, here + around, at, spokes[a * 2 + 1] * middle, base) # a diagonal
+	for i in lifts.size():
+		lifts[i] /= radius
+	return _build(rings, around, lifts)
+
+
+## O chão no meio de um vão passa da reta entre as duas pontas: elas sobem o que falta.
+static func _raise(lifts: PackedFloat32Array, high: PackedFloat32Array, one: int, other: int, at: Vector3, middle: Vector2, base: float) -> void:
+	var bump := Grid.lift_at(at.x + middle.x, at.z + middle.y) - base - (high[one] + high[other]) * 0.5
+	if bump > 0.0:
+		lifts[one] = maxf(lifts[one], high[one] + bump)
+		lifts[other] = maxf(lifts[other], high[other] + bump)
+
+
+static func _build(rings: PackedFloat32Array, around: int, lifts: PackedFloat32Array) -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in RINGS.size():
-		for a in AROUND + 1:
-			var turn := TAU * (a % AROUND) / AROUND
-			var r: float = RINGS[i]
-			var rough := 1.0 + 0.16 * sin(turn * 3.0 + 1.1) + 0.12 * sin(turn * 7.0 + i) + 0.10 * (S.luck("borda", (a % AROUND) * 7 + i, 1) - 0.5)
+	for i in rings.size():
+		for a in around + 1:
+			var turn := TAU * (a % around) / around
+			var r: float = rings[i]
 			var up := 0.0
 			if r > 0.90 and r < 1.8:
+				var rough := 1.0 + 0.16 * sin(turn * 3.0 + 1.1) + 0.12 * sin(turn * 7.0 + i) + 0.10 * (S.luck("borda", (a % around) * 7 + i, 1) - 0.5)
 				up = RIM * (smoothstep(0.90, 1.02, r) if r <= 1.02 else pow(1.8 - r, 2.0) / 0.6084) * rough
-			tool.set_uv(Vector2(r, float(a) / AROUND))
+			if not lifts.is_empty():
+				up += lifts[i * around + a % around]
+			tool.set_uv(Vector2(r, float(a) / around))
 			tool.add_vertex(Vector3(cos(turn) * r, up, sin(turn) * r))
-	for i in RINGS.size() - 1:
-		for a in AROUND:
-			var at := i * (AROUND + 1) + a
-			for v in [at, at + AROUND + 1, at + 1, at + 1, at + AROUND + 1, at + AROUND + 2]:
+	for i in rings.size() - 1:
+		for a in around:
+			var at := i * (around + 1) + a
+			for v in [at, at + around + 1, at + 1, at + 1, at + around + 1, at + around + 2]:
 				tool.add_index(v)
 	tool.generate_normals()
-	_crater = tool.commit()
-	return _crater
+	return tool.commit()
 
 
 func _smoking() -> bool:

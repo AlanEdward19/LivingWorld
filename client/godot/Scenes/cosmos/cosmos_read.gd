@@ -297,7 +297,7 @@ func events(body: Variant, home_ly := PackedFloat64Array([0.0, 0.0, 0.0])) -> Ar
 		var where := "/cosmos/events[%d]" % out.size()
 		var before := failed
 		var e := {"id": text(d, "id", where), "kind": text(d, "kind", where), "body": text(d, "bodyId", where, false), "start_ms": num(d, "startMs", where), "end_ms": num(d, "endMs", where),
-			"lat": angle(d, "lat", where, -90.0, 90.0, 0.0), "lon": angle(d, "lon", where, -360.0, 360.0, 0.0), "magnitude": num(d, "magnitude", where, -INF, INF, 0.0), "data": _dict(d.get("data"))}
+			"lat": angle(d, "lat", where, -90.0, 90.0, 0.0), "lon": angle(d, "lon", where, -360.0, 360.0, 0.0), "placed": d.get("lat") != null and d.get("lon") != null, "magnitude": num(d, "magnitude", where, -INF, INF, 0.0), "data": _dict(d.get("data"))}
 		e.merge(_event_data(e, where + ".data", home_ly))
 		if failed == before:
 			out.append(e)

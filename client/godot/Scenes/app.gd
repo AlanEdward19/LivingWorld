@@ -401,6 +401,8 @@ func refresh_relief() -> void:
 		CavePlaces.use(relief_view)
 		world_view.relief_changed()
 		session.relief_changed()
+		if sky_watch != null: # #904
+			sky_watch.relief_changed()
 
 
 ## #238: a chave do mundo (o nome, ou o período) das preferências locais; #563: o Continuar a espera para achar o corpo lembrado.

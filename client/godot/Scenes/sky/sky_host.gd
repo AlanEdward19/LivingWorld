@@ -7,10 +7,12 @@ const Look := preload("res://Scenes/render/weather_look.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Settings := preload("res://Scenes/menu/game_settings.gd")
 const HOUR_MS := 3.6e6
+const ASK_AGAIN_MS := 15000 ## o projeto que não veio só é pedido de novo depois disto
 
 var app
 var rate := 0.0 ## horas do mundo por segundo, como o servidor disse por último
 var paused := true
+var _asked := {} ## id do projeto -> quando (ms de tela) foi pedido
 
 
 func _init(p_app) -> void:
@@ -104,7 +106,8 @@ func shake(amount: float) -> void:
 ## O material de um projeto do motor: {parts, materials}; nulo até ele vir (e então é pedido).
 func design(id: int) -> Variant:
 	var body: Variant = app.api.cached_design(id)
-	if body == null:
+	if body == null and Time.get_ticks_msec() - int(_asked.get(id, -ASK_AGAIN_MS)) >= ASK_AGAIN_MS:
+		_asked[id] = Time.get_ticks_msec()
 		app.request_design(id)
 	return body
 

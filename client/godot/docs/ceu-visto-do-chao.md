@@ -10,7 +10,7 @@ O motor diz o quê, onde, quando, de que rumo e de que tamanho. O cliente só mo
 | Bola de fogo, rastro, luz que gira as sombras | `impact`, `fall`, `arrival`: `entryAzimuthDeg`, `entryAltitudeDeg`, `diameterM` e a hora |
 | Estouro no ar | `impact` com `type` `airburst`: não toca o chão nem deixa cova |
 | Estrondo | sai no toque e viaja a 343 m/s até quem olha; de longe, abafado; dentro de casa, mais baixo |
-| Cova | `craterKm`, na `cell`; a brasa apaga em horas, a cova se alisa em pouco mais de um ano |
+| Cova | `craterKm`, na `cell`; a brasa apaga em horas, a cova se alisa em pouco mais de um ano. Na serra, ela e o casco seguem a encosta e se reassentam se o chão mudar |
 | Casco ou pedra | o objeto do mundo (`leavings` com `fellMs`), com as peças e os materiais do projeto (`/designs/{id}`) |
 
 ## Quem sabe o quê
@@ -20,11 +20,14 @@ O motor diz o quê, onde, quando, de que rumo e de que tamanho. O cliente só mo
   esperam o toque.
 - Quem segue a nave pelo espaço (#1181) vê a queda ao pousar: ela espera a câmera descer, com a vila já pronta se houver uma à vista. Quem fica passeando no espaço por mais de 40 s acha só a marca.
 - Mundo a mais de 4 h por segundo, ou queda antiga: só a marca no chão. Salvar e abrir mantém a cova e o casco, sem repetir a cena.
-- Pausado, ela para no ar. O objeto só se aponta e se clica depois do toque.
+- Mudar a velocidade no meio da descida não a apaga: ela segue do mesmo ponto, mais devagar ou mais depressa. Se passar a faltar mais de 30 s, sai do céu e volta na hora dela.
+- Fora do mapa, só cai aqui o que vem para este planeta, até 700 km; quem nunca abriu o espaço também a vê.
+- Pausado, ela para no ar, e o clarão se apaga. O objeto só se aponta e se clica depois do toque.
 - Na vista de cima, a copa que taparia a queda ou a cova no meio da tela é recortada, como na cidade (#448).
 
 ## Conforto
-*Reduzir clarões*: sem clarão na tela, luz a um quarto e a explosão mais fraca. *Tremor da câmera* vale para o estrondo.
+*Reduzir clarões*: sem clarão na tela e sem tremor (como nos poderes), luz a um quarto e a explosão mais fraca. *Tremor da câmera* e o volume de efeitos
+valem para o estrondo. Duas quedas juntas: só uma faz sombra.
 
 ## Peças (`Scenes/sky/`)
 | Arquivo | Papel |
@@ -40,7 +43,8 @@ Shaders em `shaders/sky/`; sons sintetizados por `tools/make_audio.gd`. Fogo e p
 
 ## Custo
 Sem nada no céu: nenhum nó, 3 µs a cada olhada (uma por segundo) e 0,3 µs por quadro (medido em 2026-12-24, sem tela). Pareado, desenho por
-software, 5 pares: `stress:500` 1,5 → 1,6 FPS e Vila 1,4 → 1,4. Em placa de verdade: **a medir** (`bash scripts/client-stress.sh --compare`).
+software, 5 pares: `stress:500` 1,5 → 1,6 FPS e Vila 1,4 → 1,4. Na serra, a malha da cova se faz uma vez, no
+toque: 5 ms a de 6 m, 20 ms a de um impacto de 30 m ou mais. Em placa de verdade: **a medir** (`bash scripts/client-stress.sh --compare`).
 
 ## Capturas e medida
 Passo `skyfall:<cena>[,chave=valor…]` (a lista completa está no topo de `sky_steps.gd`): `nave`, `pedra`, `impacto`, `ar`, `chuva`, `nada`. `rua` põe o

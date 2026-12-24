@@ -34,7 +34,7 @@ func looks_down() -> bool: return from_above
 func indoors() -> bool: return inside
 func on_the_ground() -> bool: return not in_space
 func coming_down() -> Vector2i: return coming
-func ground(at: Vector3) -> Vector3: return Vector3(at.x, 0.0, at.z)
+func ground(at: Vector3) -> Vector3: return Vector3(at.x, preload("res://Scenes/grid.gd").lift_at(at.x, at.z), at.z)
 func wind() -> Vector2: return Vector2(1.0, 0.0)
 func snow() -> float: return 0.0
 func light() -> Color: return Color(0.5, 0.5, 0.5)

@@ -7,6 +7,7 @@ uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform float radius = 1.0; // u
 uniform float deep = 0.4; // fundo, em raios
 uniform vec2 onward = vec2(0.0); // para onde ia, no chão
+uniform vec2 slope = vec2(0.0); // quanto o chão sobe por unidade em x e em z: a tigela fica na encosta, não na horizontal
 uniform float worn = 0.0; // 0 = agora, 1 = já quase terra lisa
 uniform float heat = 0.0;
 uniform float snow = 0.0;
@@ -29,6 +30,7 @@ void fragment() {
 	if (r < LIP) {
 		bool flat_view = PROJECTION_MATRIX[3][3] > 0.5;
 		vec3 v = flat_view ? -INV_VIEW_MATRIX[2].xyz : normalize(v_world - INV_VIEW_MATRIX[3].xyz);
+		v.y -= dot(slope, v.xz); // o raio, visto do chão inclinado
 		float h = deep * (1.0 - 0.75 * worn);
 		float c = h / (LIP * LIP);
 		float a = max(c * dot(v.xz, v.xz), 1e-5);
@@ -37,7 +39,7 @@ void fragment() {
 		q = p + v.xz * t;
 		float inside = min(length(q) / LIP, 1.0);
 		depth = 1.0 - inside * inside;
-		normal = normalize(vec3(-2.0 * c * q.x, 1.0, -2.0 * c * q.y));
+		normal = normalize(vec3(-2.0 * c * q.x - slope.x, 1.0, -2.0 * c * q.y - slope.y));
 	}
 	vec4 n = texture(noise_tex, q * 0.33 + v_center.xz * 0.07);
 	vec4 f = texture(noise_tex, q * 1.15 + v_center.zx * 0.11);

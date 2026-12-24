@@ -20,6 +20,7 @@ const DUST := Color(0.50, 0.40, 0.29)
 const BURST_S := 5.0 ## fogo e poeira do toque
 const STAYS_S := 26.0 ## o rastro no céu, desfazendo-se
 const AIRBURST_M := 26000.0 ## quem estoura no ar não chega: a que altura do caminho (o motor não a diz)
+const LONGEST_S := 30.0 ## faltando mais que isto (o mundo quase parou), sai do céu e volta na hora dela
 const AIR_BIG_M := 3.0 ## o tamanho de quem não veio com um
 const WIDE := AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
 
@@ -29,7 +30,7 @@ var ground := Vector3.ZERO ## o lugar, no chão desenhado
 var dir := Vector3.UP
 var stop := 0.0 ## a que distância do chão (u) ela acaba: 0 = toca
 var lead := S.LEAD_S
-var left := S.LEAD_S ## segundos de tela até o toque
+var left := S.LEAD_S ## segundos de tela até o toque, no ritmo em que ela nasceu: se o mundo freia, ela segue do mesmo ponto, mais devagar
 var age := -1.0 ## segundos de tela desde o toque; negativo = ainda vem
 var sound_in := -1.0
 var clock := 0.0
@@ -40,19 +41,20 @@ var voice: AudioStreamPlayer
 var _burst: Array[MeshInstance3D] = []
 var _lamp: OmniLight3D
 var _flashed := false
-var _rate := 0.0
+var _flash_age := -1.0 ## o clarão tem relógio próprio, como o do relâmpago: pausar não o deixa aceso
+var _rate := 0.0 ## horas do mundo por segundo quando ela nasceu; 0 = o mundo estava parado
 var news := false
 
 
-## `news`: só se soube dela depois de cair (#1181): a descida corre agora, no relógio de quem olha. `place`: onde cai (cena). `late`: há quantos segundos de tela já caiu (o mundo saltou por cima do instante).
-func setup(p_event: Dictionary, p_host, place: Vector3, late := -1.0, p_news := false) -> void:
+## `news`: só se soube dela depois de cair (#1181): a descida corre agora, no relógio de quem olha. `place`: onde cai (cena). `late`: há quantos segundos de tela já caiu (o mundo saltou por cima do instante). `shade`: a luz dela faz sombra.
+func setup(p_event: Dictionary, p_host, place: Vector3, late := -1.0, p_news := false, shade := true) -> void:
 	event = p_event
 	host = p_host
 	name = "Fall"
 	ground = place
 	dir = S.entry_dir(float(event.data.get("entryAzimuthDeg", 0.0)), float(event.data.get("entryAltitudeDeg", 45.0)))
 	stop = Grid.units(AIRBURST_M) if event.type == "airburst" else 0.0
-	_rate = maxf(host.rate, 1e-9)
+	_rate = host.rate
 	lead = S.lead_s(_rate * 3600.0)
 	news = p_news
 	left = lead if news else INF # no relógio do mundo, o primeiro quadro diz
@@ -62,7 +64,7 @@ func setup(p_event: Dictionary, p_host, place: Vector3, late := -1.0, p_news := 
 	glare.light_color = Color(1.0, 0.86, 0.70)
 	glare.light_energy = 0.0
 	glare.light_specular = 0.3
-	if host.daylight() > 0.15 or host.calm():
+	if not shade or host.daylight() > 0.15 or host.calm():
 		glare.set_meta(Settings.NO_SHADOW_META, true) # de dia o sol ganha: a sombra dela não se veria
 	else:
 		glare.shadow_enabled = true
@@ -144,7 +146,7 @@ func _process(delta: float) -> void:
 ## Um quadro. Separado do `_process` para o teste andar em passo fixo.
 func step(delta: float) -> void:
 	visible = host.on_the_ground()
-	if host.rate > 0.0:
+	if _rate <= 0.0:
 		_rate = host.rate
 	if not host.paused:
 		clock += delta
@@ -152,9 +154,9 @@ func step(delta: float) -> void:
 		var before := left
 		if news:
 			left -= 0.0 if host.paused else delta
-		else:
+		elif _rate > 0.0:
 			left = (float(event.start_ms) - host.now_ms()) / S.HOUR_MS / _rate
-		if left > before + 1.0: # o relógio voltou, ou o motor mudou a hora: quem cuida a chama de novo
+		if left > before + 1.0 or not news and host.rate > 0.0 and left * _rate / host.rate > LONGEST_S: # o relógio voltou, ou quase parou: quem cuida a chama de novo
 			finish()
 			return
 		if left <= 0.0:
@@ -180,6 +182,7 @@ func pose(seconds: float) -> void:
 		if age < 0.0:
 			_touch(0.0)
 		age = seconds
+		_flash_age = seconds
 		_after(0.0)
 	_draw()
 
@@ -194,6 +197,7 @@ func finish() -> void:
 func _touch(late: float) -> void:
 	left = 0.0
 	age = late
+	_flash_age = late
 	sound_in = S.sound_after(far_m())
 	if sound_in >= 0.0:
 		sound_in = maxf(sound_in - late, 0.0)
@@ -212,24 +216,26 @@ func _after(delta: float) -> void:
 		sound_in -= delta
 		if sound_in < 0.0:
 			_boom()
-	if not host.calm() and (age < 1.6 or _flashed):
-		_flashed = age < 1.6
+	_flash_age += delta
+	if not host.calm() and (_flash_age < 1.6 or _flashed):
+		_flashed = _flash_age < 1.6
 		host.flash(flash_now() if _flashed and visible else 0.0)
 
 
 ## O clarão do toque: sobe em um piscar e cai em um segundo e meio; de longe, menos.
 func flash_now() -> float:
-	return smoothstep(0.0, 0.05, age + 0.02) * pow(clampf(1.0 - age / 1.6, 0.0, 1.0), 2.2) * S.flash_at(far_m(), energy_mt()) * lerpf(1.6, 0.6, host.daylight())
+	return smoothstep(0.0, 0.05, _flash_age + 0.02) * pow(clampf(1.0 - _flash_age / 1.6, 0.0, 1.0), 2.2) * S.flash_at(far_m(), energy_mt()) * lerpf(1.6, 0.6, host.daylight())
 
 
 func _boom() -> void:
 	var m := far_m()
-	if visible:
+	if visible and not host.calm(): # a opção promete sem clarão nem tremor, como nos poderes
 		host.shake(clampf(1.1 - m / 450.0, 0.0, 1.0) + clampf(energy_mt(), 0.0, 0.6))
 	if host.muted() or not visible:
 		return
 	voice = AudioStreamPlayer.new()
 	voice.stream = Ambience.sound("skyfall_near" if m < 900.0 else "skyfall_far")
+	voice.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master" # o volume de efeitos das Opções
 	voice.volume_db = S.loud_db(m, energy_mt()) - (7.0 if host.indoors() else 0.0)
 	add_child(voice)
 	voice.play()
@@ -275,7 +281,7 @@ func _draw() -> void:
 	_put(trail, {"ground": ground + dir * stop, "dir": dir, "head": (here - ground).length() - stop, "top": Grid.units(S.START_M * 1.02), "wide": clampf(Grid.units(size_m()) * 0.55, 0.45, 30.0), "hot": bright if age < 0.0 else exp(-age * 1.5),
 		"age": maxf(age, 0.0), "wind": Vector3(push.x, 0.0, push.y) * 0.9, "smoke": Color(lit.r, lit.g, lit.b), "presence": pow(1.0 - gone, 1.3), "tint": Vector3(TINT.r, TINT.g, TINT.b)})
 	var seen: float = S.flash_at(far_m(), energy_mt())
-	var strong := bright * bright if age < 0.0 else 1.5 * exp(-age * 4.5)
+	var strong := bright * bright if age < 0.0 else 1.5 * exp(-_flash_age * 4.5)
 	glare.light_energy = strong * seen * lerpf(2.4, 0.7, host.daylight()) * (0.25 if host.calm() else 1.0)
 	glare.visible = glare.light_energy > 0.01
 	if glare.visible:
@@ -286,6 +292,11 @@ func _draw() -> void:
 	_share_shadows(glare.visible and glare.shadow_enabled)
 	if not _burst.is_empty():
 		_draw_burst()
+
+
+## A luz dela ainda faz sombra: uma queda de cada vez, para a sombra da lua não ser mexida duas vezes.
+func shades() -> bool:
+	return glare.shadow_enabled and (age < 0.0 or glare.visible)
 
 
 var _moon_bias := NAN

@@ -7,6 +7,8 @@ const FakeHost := preload("res://tests/fake_sky_host.gd")
 const Kit := preload("res://tests/cosmos_kit.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Items := preload("res://Scenes/render/item_renderer.gd")
+const Host := preload("res://Scenes/sky/sky_host.gd")
+const Steps := preload("res://Scenes/sky/sky_steps.gd")
 const NOW := 1.0e10
 const DT := 1.0 / 30.0
 const CELL := Vector2i(40, 45)
@@ -324,3 +326,265 @@ func test_the_paused_world_holds_it_in_the_air() -> void:
 		fall.step(DT)
 	check(fall.at().distance_to(was) < 0.001 and fall.age < 0.0, "parada no ar")
 	await _end(game, made[1])
+
+
+# ---- a revisão da #1276 ----
+
+## 300x, a 2,5 s do toque, e quem olha passa a 60x: ela continua no mesmo ponto do céu, mais devagar, e toca na hora do motor.
+func test_slowing_the_world_does_not_erase_the_fall() -> void:
+	var at := NOW + 9.0 * S.HOUR_MS / 12.0
+	var made := _watch([_landing("rock", "fall", at)])
+	var game = made[0]
+	var watch = made[1]
+	game.rate = 1.0 / 12.0
+	while not watch.falls.has("rock") or watch.falls["rock"].left > 2.5:
+		_run(game, watch, DT)
+	var fall = watch.falls["rock"]
+	var was: Vector3 = fall.at()
+	game.rate = 1.0 / 60.0
+	fall.step(0.0)
+	check(fall.at().distance_to(was) < 0.01, "sem salto no céu: %s" % fall.at().distance_to(was))
+	_run(game, watch, 12.0)
+	check(watch.falls.get("rock") == fall and fall.age < 0.0, "continua descendo")
+	_run(game, watch, 1.0)
+	check(fall.age >= 0.0, "e toca")
+	check(watch.marks != null)
+	await _end(game, watch)
+
+
+## O mundo quase parou, ou o relógio voltou: a cena sai do céu, mas a queda não se perde: volta na hora dela.
+func test_a_fall_that_left_the_sky_comes_back_at_its_hour() -> void:
+	var at := NOW + 5.0 * 0.01 * S.HOUR_MS
+	var made := _watch([_landing("rock", "fall", at)])
+	var game = made[0]
+	var watch = made[1]
+	_run(game, watch, 1.0)
+	check(watch.falls.has("rock"))
+	game.time_ms = NOW - 60.0 * 0.01 * S.HOUR_MS
+	_run(game, watch, 1.0)
+	eq(watch.falls.size(), 0, "o relógio voltou: ainda não é hora")
+	game.time_ms = NOW
+	_run(game, watch, 1.0)
+	check(watch.falls.has("rock"), "e de novo ela vem")
+	await _end(game, watch)
+
+
+## Um acontecimento fora do mapa, `km` ao norte dele, do jeito do motor: o lugar vem no topo, sem célula.
+static func _far(d, id: String, kind: String, at: float, km: float, body := "") -> Dictionary:
+	var e := _event(id, kind, at, {"entryAzimuthDeg": 90.0, "entryAltitudeDeg": 30.0, "diameterM": 40.0, "craterKm": 1.0, "type": "surface"})
+	e.lat = rad_to_deg(d.universe.lat) + rad_to_deg(km * 1000.0 / float(d.systems[d.universe.system].bodies[d.universe.body].radius))
+	e.lon = rad_to_deg(d.universe.lon)
+	e.bodyId = d.universe.body if body == "" else body
+	return e
+
+
+## Quem nunca abriu o espaço ainda não sabe onde o mapa fica no planeta: a queda espera a resposta em vez de se perder.
+func test_an_impact_off_the_map_is_seen_by_who_never_opened_the_space() -> void:
+	var known = Kit.data()
+	await known.open()
+	var d = Kit.data()
+	var made := _watch([_far(known, "rock", "impact", NOW + 8.0 * 0.01 * S.HOUR_MS, 50.0)], d)
+	var game = made[0]
+	var watch = made[1]
+	check(not d.available)
+	_run(game, watch, 0.5)
+	var limit := Time.get_ticks_msec() + 20000
+	while not d.available and Time.get_ticks_msec() < limit:
+		await tree.process_frame
+	_run(game, watch, 2.0)
+	check(watch.falls.has("rock"), "vista ao longe")
+	if watch.falls.has("rock"):
+		var off: Vector3 = watch.falls["rock"].ground - Vector3(50.0, 0.0, 50.0)
+		check(absf(off.length() - Grid.units(50000.0)) < 50.0 and off.z < 0.0, "a 50 km, ao norte: %s" % off)
+	known.close()
+	d.close()
+	await _end(game, watch)
+
+
+## O lugar da chegada vem no topo do acontecimento; a que vai para outro planeta não cai aqui.
+func test_an_arrival_off_the_map_is_seen_only_if_it_comes_to_this_world() -> void:
+	var d = Kit.data()
+	await d.open()
+	var made := _watch([_far(d, "here", "arrival", NOW + 3.0 * 0.01 * S.HOUR_MS, 50.0), _far(d, "there", "arrival", NOW + 3.0 * 0.01 * S.HOUR_MS, 50.0, "outro")], d)
+	_run(made[0], made[1], 2.0)
+	eq(made[1].falls.keys(), ["here"])
+	var nowhere := _far(d, "x", "arrival", NOW, 0.0)
+	nowhere.lat = null
+	made[1].take({"events": [nowhere]}, 0.0, NOW + 1.0)
+	eq(made[1].place_of(made[1].events["x"], NOW), null, "sem lugar dito, não se inventa um")
+	d.close()
+	await _end(made[0], made[1])
+
+
+## Quem passeou no espaço enquanto a pedra caía longe não a vê cair de novo na volta.
+func test_an_old_impact_off_the_map_does_not_play_on_the_way_back() -> void:
+	var d = Kit.data()
+	await d.open()
+	var made := _watch([_far(d, "rock", "impact", NOW + 0.01 * S.HOUR_MS, 50.0)], d)
+	var game = made[0]
+	var watch = made[1]
+	game.in_space = true
+	_run(game, watch, 3.0)
+	watch._waiting["rock"] -= int(Watch.WAITS_S * 1000.0) + 1
+	_run(game, watch, 1.0)
+	game.in_space = false
+	_run(game, watch, 1.0)
+	eq(watch.falls.size(), 0)
+	d.close()
+	await _end(game, watch)
+
+
+func test_what_bursts_in_the_air_leaves_nothing_on_the_ground() -> void:
+	var burst := _landing("air", "impact", NOW + 3.0 * 0.01 * S.HOUR_MS)
+	burst.data["type"] = "airburst"
+	var made := _watch([burst])
+	_run(made[0], made[1], 5.0)
+	check(made[1].falls["air"].age > 0.0, "estourou")
+	eq(made[1].marks, null, "nem cova nem fumaça")
+	await _end(made[0], made[1])
+
+
+static func _hills(height_of: Callable) -> void:
+	var corners := PackedFloat32Array()
+	for y in 101:
+		for x in 101:
+			corners.append(height_of.call(x, y) * Grid.cell_meters)
+	Grid.use_hills(corners.to_byte_array(), 100, 100)
+
+
+## A maior distância (u) entre a borda de fora da cova e o chão dali: [enterrada, no ar].
+static func _gaps(mark: Dictionary) -> Vector2:
+	var out := Vector2.ZERO
+	var arrays: Array = mark.crater.mesh.surface_get_arrays(0)
+	for i in arrays[Mesh.ARRAY_VERTEX].size():
+		var r: float = arrays[Mesh.ARRAY_TEX_UV][i].x
+		if r > 0.9 and r < 1.8: # a borda erguida
+			continue
+		var at: Vector3 = mark.node.position + mark.crater.position + arrays[Mesh.ARRAY_VERTEX][i] * mark.crater.scale
+		var over := at.y - Grid.lift_at(at.x, at.z)
+		out = Vector2(maxf(out.x, -over), maxf(out.y, over))
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for i in range(0, index.size(), 3): # e o meio de cada triângulo: o chão não fura a cova entre os pontos
+		var at: Vector3 = mark.node.position + mark.crater.position + (points[index[i]] + points[index[i + 1]] + points[index[i + 2]]) / 3.0 * mark.crater.scale
+		out.x = maxf(out.x, Grid.lift_at(at.x, at.z) - at.y)
+	return out
+
+
+## A cova acompanha a encosta, a pequena e a de várias células, e se reassenta quando o chão ao lado é nivelado.
+func test_the_pit_lies_on_the_slope_and_follows_the_ground() -> void:
+	for wide in [0.006, 0.030]: # diâmetro: 6 m e 30 m
+		_hills(func(x: int, y: int) -> float: return x * 0.15 + 0.4 * sin(y * 0.4))
+		var fallen := _landing("rock", "fall", NOW - 1.0e6)
+		fallen.data.craterKm = wide
+		var made := _watch([fallen])
+		var game = made[0]
+		var watch = made[1]
+		_run(game, watch, 0.2)
+		var gaps := _gaps(watch.marks.marks["rock"])
+		check(gaps.x <= 0.0 and gaps.y < 0.2, "%s km na encosta: enterrada %s, no ar %s" % [wide, gaps.x, gaps.y])
+		_hills(func(x: int, y: int) -> float: return 6.3 if x >= 39 and x <= 42 else x * 0.15) # um lote nivelado ali, com degraus de 0,6 na beira
+		watch.relief_changed()
+		gaps = _gaps(watch.marks.marks["rock"])
+		check(gaps.x <= 0.0 and gaps.y < 0.4, "%s km no chão novo: enterrada %s, no ar %s" % [wide, gaps.x, gaps.y])
+		Grid.clear_hills()
+		await _end(game, watch)
+
+
+class FakeApp:
+	extends RefCounted
+	var _sun := DirectionalLight3D.new()
+	var settings = null
+
+
+## Duas quedas juntas à noite: só uma tem sombra, e a da lua volta ao que era.
+func test_two_falls_at_night_give_the_moon_its_shadow_back() -> void:
+	var made := _watch([_landing("a", "fall", NOW + 5.0 * 0.01 * S.HOUR_MS), _landing("b", "fall", NOW + 6.0 * 0.01 * S.HOUR_MS)])
+	var game = made[0]
+	var watch = made[1]
+	var app := FakeApp.new()
+	app._sun.shadow_normal_bias = 2.0
+	game.app = app
+	_run(game, watch, 3.0)
+	eq(watch.falls.size(), 2)
+	eq(watch.falls.values().filter(func(f) -> bool: return f.glare.shadow_enabled).size(), 1, "uma luz com sombra")
+	eq(app._sun.shadow_normal_bias, 5.0, "a folga de duas sombras, uma vez só")
+	_run(game, watch, 6.0)
+	eq(app._sun.shadow_normal_bias, 2.0, "a lua como era, já depois do clarão")
+	await _end(game, watch)
+	eq(app._sun.shadow_normal_bias, 2.0)
+	app._sun.free()
+
+
+## Pausar no clarão: a cena para, a tela não fica acesa.
+func test_the_flash_dies_even_with_the_world_paused() -> void:
+	var made := _watch([_landing("rock", "fall", NOW + 3.0 * 0.01 * S.HOUR_MS)])
+	var game = made[0]
+	var watch = made[1]
+	while not watch.falls.has("rock") or watch.falls["rock"].age < 0.0:
+		_run(game, watch, DT)
+	var fall = watch.falls["rock"]
+	_run(game, watch, DT)
+	check(game.flashes[-1] > 0.1, "aceso")
+	var age: float = fall.age
+	game.paused = true
+	for _i in 75:
+		fall.step(DT)
+	eq(fall.age, age, "a cena parou")
+	eq(game.flashes[-1], 0.0, "o clarão não")
+	check(not fall.glare.visible, "nem a luz dele")
+	await _end(game, watch)
+
+
+## «Reduzir clarões» promete sem clarão nem tremor; e o estrondo obedece ao volume de efeitos.
+func test_calm_effects_have_no_shake_and_the_boom_is_an_effect() -> void:
+	if AudioServer.get_bus_index("SFX") < 0:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, "SFX")
+	for calm in [true, false]:
+		var made := _watch([_landing("rock", "fall", NOW + 3.0 * 0.01 * S.HOUR_MS)])
+		made[0].quiet = calm
+		_run(made[0], made[1], 5.0)
+		eq(made[0].shakes.is_empty(), calm)
+		eq(String(made[1].falls["rock"].voice.bus), "SFX")
+		await _end(made[0], made[1])
+
+
+class DesignApp:
+	extends RefCounted
+	var api = self
+	var asked := 0
+	func cached_design(_id: int) -> Variant: return null
+	func request_design(_id: int) -> void: asked += 1
+
+
+## O projeto que o servidor não dá não é pedido a cada olhada.
+func test_a_design_that_fails_is_not_asked_at_every_look() -> void:
+	var app := DesignApp.new()
+	var host := Host.new(app)
+	for _i in 20:
+		host.design(7)
+	eq(app.asked, 1)
+	host.design(8)
+	eq(app.asked, 2, "cada um tem o seu intervalo")
+	host._asked[7] = host._asked[7] - Host.ASK_AGAIN_MS
+	host.design(7)
+	eq(app.asked, 3, "e depois dele pergunta de novo")
+
+
+## Na vista do mapa a pergunta é por quadro: só o que cai e o que ficou contam, não tudo o que se leu.
+func test_the_wood_looks_only_at_what_fell() -> void:
+	var made := _watch([_landing("rock", "fall", NOW - 1.0e6)])
+	var watch = made[1]
+	_run(made[0], watch, 0.2)
+	watch.events.clear()
+	check(watch.near(Grid.to_world(CELL), 6.0))
+	await _end(made[0], watch)
+
+
+## O passo de captura põe o olho a 1,7 m do chão dali, também na serra.
+func test_the_street_eye_stands_on_the_ground() -> void:
+	_hills(func(x: int, _y: int) -> float: return x * 0.3)
+	var eye: Vector3 = Steps.eye_at(Vector3(40.0, 0.0, 30.0), 1.7)
+	check(absf(eye.y - (12.0 + Grid.units(1.7))) < 0.01, "%s" % eye)
+	Grid.clear_hills()

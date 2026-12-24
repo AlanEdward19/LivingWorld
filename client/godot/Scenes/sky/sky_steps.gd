@@ -112,7 +112,7 @@ static func _street(app, extra: Dictionary) -> void:
 					var hit: Variant = house.intersects_segment(at, ray)
 					if hit != null:
 						open = minf(open, at.distance_to(hit))
-			var worth := open - at.distance_to(middle) * 0.6
+			var worth := open - Vector2(at.x - middle.x, at.z - middle.z).length() * 0.6
 			if worth > score:
 				score = worth
 				best = Vector3(at.x, 0, at.z)
@@ -130,11 +130,16 @@ static func _street(app, extra: Dictionary) -> void:
 		eye.fov = 70.0
 		app.add_child(eye)
 	var toward := Vector3.FORWARD.rotated(Vector3.UP, turn)
-	eye.position = best - toward * Grid.units(extra.get("recuo", 0.0)) + Vector3(0, Grid.units(extra.get("alto", 1.7)), 0)
+	eye.position = eye_at(best - toward * Grid.units(extra.get("recuo", 0.0)), extra.get("alto", 1.7))
 	eye.rotation = Vector3(deg_to_rad(extra.get("sobe", 8.0)), turn + deg_to_rad(extra.get("giro", 0.0)), 0)
 	eye.current = true
 	app._ui.visible = extra.get("limpo", 0.0) <= 0.0
 	print("skyfall: rua em ", eye.position, " olhando para ", toward)
+
+
+## O olho a tantos metros do chão dali (na serra ele não é o plano 0).
+static func eye_at(at: Vector3, meters: float) -> Vector3:
+	return Grid.on_ground(at, Grid.units(meters))
 
 
 static func _rain(app, watch, extra: Dictionary, now: float) -> void:
