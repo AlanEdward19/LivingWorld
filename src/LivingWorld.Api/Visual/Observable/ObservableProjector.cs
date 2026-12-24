@@ -37,7 +37,8 @@ public sealed class ObservableContext
                 _infections[infection.Npc.Value] = infection;
         if (world.Invention is not { } ledger) return;
         foreach (var load in ledger.Carried)
-            (_carried.TryGetValue(load.NpcId, out var list) ? list : _carried[load.NpcId] = []).Add(load);
+            if (load.Owner < LivingWorld.Simulation.Invention.Hands.Laid) // #1228: o que ficou pousado em casa não se vê com a pessoa
+                (_carried.TryGetValue(load.NpcId, out var list) ? list : _carried[load.NpcId] = []).Add(load);
         if (ledger.Held is { } held)
             foreach (var h in held)
             {
