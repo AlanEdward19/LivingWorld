@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -9,6 +10,7 @@ using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Cosmos;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
@@ -39,7 +41,7 @@ internal static class PowerWeakness
 
     /// <summary>As fraquezas que agem agora, contando o tempo que passou; a mesma lista se nada mudou. Só lê. Uma lista nova vale só até a próxima
     /// chamada: quem a guarda copia.</summary>
-    internal static IReadOnlyList<PowerWeakened>? Next(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, bool located)
+    internal static IReadOnlyList<PowerWeakened>? Next(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, CellCoord cell, bool located)
     {
         var rules = world.Extraordinary.Origins?.Weaknesses;
         var had = carrier.Runtime?.Weakened;
@@ -52,8 +54,11 @@ internal static class PowerWeakness
         for (int i = 0; i < (rules?.Count ?? 0); i++)
         {
             var rule = rules![i];
+            var old = Find(had, rule.Type);
+            int near = PowerEmissions.NearPm(world, cell, rule, located);
+            if (near == 0 && old is null) continue;
             bool subject = Subject(world, npc, carrier, rule);
-            Keep(Step(rule, Find(had, rule.Type), subject ? PowerEmissions.NearPm(world, npc, rule, located) : 0, subject, now));
+            Keep(Step(rule, old, subject ? near : 0, subject, now));
         }
         for (int i = 0; i < had0; i++)
             if (RuleOf(world, had![i].Type) is null) Keep(Over(had[i])); // as leis daqui não a conhecem
@@ -78,7 +83,7 @@ internal static class PowerWeakness
 
     /// <summary>O portador como está agora, sem gravar: a recusa de uma forma confere por aqui.</summary>
     internal static ExtraordinaryCarrierState Live(WorldState world, Npc npc, ExtraordinaryCarrierState carrier) =>
-        Next(world, npc, carrier, located: false) is var next && ReferenceEquals(next, carrier.Runtime?.Weakened) ? carrier
+        Next(world, npc, carrier, PlayerGround.PoseOf(world, npc), located: false) is var next && ReferenceEquals(next, carrier.Runtime?.Weakened) ? carrier
             : carrier with { Runtime = (carrier.Runtime ?? new PowerRuntime()) with { Weakened = next } };
 
     private static PowerWeakened? Find(IReadOnlyList<PowerWeakened>? all, string type)
@@ -188,7 +193,7 @@ internal static class PowerWeakness
     /// <summary>O tipo com regra que cala este poder por inteiro agora, ou nulo. Só lê: a recusa confere por aqui, sem gravar.</summary>
     internal static string? Silencer(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, string powerId)
     {
-        if (Next(world, npc, carrier, located: false) is not { } all || CutPm(world, all, powerId) < Full) return null;
+        if (Next(world, npc, carrier, PlayerGround.PoseOf(world, npc), located: false) is not { } all || CutPm(world, all, powerId) < Full) return null;
         PowerWeakened strongest = default;
         for (int i = 0; i < all.Count; i++)
             if (all[i].StrengthPm > strongest.StrengthPm && RuleOf(world, all[i].Type) is { CutPercent: > 0 } rule && Cuts(rule, powerId)) strongest = all[i];

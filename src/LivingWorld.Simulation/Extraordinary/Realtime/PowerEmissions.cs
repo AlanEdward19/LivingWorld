@@ -18,8 +18,10 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 internal static class PowerEmissions
 {
     /// <summary>Um emissor e onde ele está: o lugar e a jazida não se movem; o animal e o objeto são achados a cada conferência.</summary>
-    private sealed class Source(PowerEmitter emitter, PowerEmission emission, List<CellCoord> at, double cells)
+    private sealed class Source(PowerEmitter emitter, PowerEmission emission, List<CellCoord> at, double cells, PowerWeaknessRule? rule)
     {
+        /// <summary>#1155: a regra do tipo que ele emana, ou nulo.</summary>
+        public PowerWeaknessRule? Rule => rule;
         public PowerEmitter Emitter => emitter;
         public PowerEmission Emission => emission;
         public List<CellCoord> At => at;
@@ -52,7 +54,7 @@ internal static class PowerEmissions
                     PowerEmissionKind.Place => [new CellCoord(emission.X, emission.Y)],
                     PowerEmissionKind.Resource => Deposits(world.Map, emission.X),
                     _ => [],
-                }, emitter.RadiusM / world.Players.CellM));
+                }, emitter.RadiusM / world.Players.CellM, PowerWeakness.RuleOf(world, emitter.Type)));
             }
         var field = new Field(rules, sources.ToArray(),
             rules.Exposures.Select(x => sources.Where(s => s.Emitter.DosePerHour > 0 && s.Emitter.Type == x.Type).ToArray()).ToArray());
@@ -89,21 +91,20 @@ internal static class PowerEmissions
 
     /// <summary>O tipo que cala este poder agora, ou nulo. Só lê: a recusa confere por aqui, sem gravar.</summary>
     internal static string? WeaknessOf(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, string powerId) =>
-        Weakening(world, npc, carrier, located: false) ?? PowerWeakness.Silencer(world, npc, carrier, powerId);
+        Weakening(world, carrier, PlayerGround.PoseOf(world, npc), located: false) ?? PowerWeakness.Silencer(world, npc, carrier, powerId);
 
     /// <summary>Em quantos passos a proximidade se mede: andar uma célula não muda o efeito a cada vez.</summary>
     private const int NearSteps = 20;
 
     /// <summary>#1155: quão perto a pessoa está do que emana o tipo da regra (milésimos, em <see cref="NearSteps"/> passos): 1000 até onde o efeito é
     /// inteiro, e dali em linha reta até nada no alcance do emissor. O que está barrado não conta.</summary>
-    internal static int NearPm(WorldState world, Npc npc, PowerWeaknessRule rule, bool located)
+    internal static int NearPm(WorldState world, CellCoord cell, PowerWeaknessRule rule, bool located)
     {
         if (world.Extraordinary.Origins is not { Emitters.Count: > 0 } rules) return 0;
-        var cell = PlayerGround.PoseOf(world, npc);
         int best = 0;
         foreach (var source in FieldOf(world, rules).Sources)
         {
-            if (!string.Equals(source.Emitter.Type, rule.Type, StringComparison.Ordinal)) continue;
+            if (!ReferenceEquals(source.Rule, rule)) continue;
             if (!located) Locate(world, source);
             var places = source.Emission.Kind == PowerEmissionKind.Artifact && PowerBarriers.Boxes(rule) ? PowerBarriers.Unboxed(world, source.Emission.Key, rule) : source.At;
             foreach (var at in places)
@@ -118,15 +119,14 @@ internal static class PowerEmissions
         return best;
     }
 
-    private static string? Weakening(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, bool located)
+    private static string? Weakening(WorldState world, ExtraordinaryCarrierState carrier, CellCoord cell, bool located)
     {
         if (world.Extraordinary.Origins is not { Emitters.Count: > 0 } rules) return null;
         string[] types = PowerEffects.Weaknesses(world, carrier);
         if (types.Length == 0) return null;
-        var cell = PlayerGround.PoseOf(world, npc);
         foreach (var source in FieldOf(world, rules).Sources)
         {
-            if (Array.IndexOf(types, source.Emitter.Type) < 0 || PowerWeakness.RuleOf(world, source.Emitter.Type) is not null) continue;
+            if (source.Rule is not null || Array.IndexOf(types, source.Emitter.Type) < 0) continue;
             if (!located) Locate(world, source);
             if (Reaches(source, cell)) return source.Emitter.Type;
         }
@@ -164,8 +164,9 @@ internal static class PowerEmissions
     internal static void Refresh(WorldState world, TickContext? ctx, Npc npc, bool located = false, bool settling = false)
     {
         if (world.Extraordinary.Origins is null || world.CarrierOf(npc.Id) is not { } carrier) return;
-        string? type = Weakening(world, npc, carrier, located);
-        var weakened = PowerWeakness.Next(world, npc, carrier, located);
+        var cell = PlayerGround.PoseOf(world, npc);
+        string? type = Weakening(world, carrier, cell, located);
+        var weakened = PowerWeakness.Next(world, npc, carrier, cell, located);
         if (type != carrier.Runtime?.WeakenedBy || !ReferenceEquals(weakened, carrier.Runtime?.Weakened))
             Write(world, ctx ?? BetweenTicks(world), npc, type, weakened, settling);
     }
