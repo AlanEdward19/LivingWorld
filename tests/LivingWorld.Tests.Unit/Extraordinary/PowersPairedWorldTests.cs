@@ -351,7 +351,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
         Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, user.Id, id).IsSuccess);
         NpcDeath.Apply(world, ctx, dead, WorldEventKind.Accident);
-        TeleportMechanic.Move(dead, user.CurrentLocation, tick);
+        TeleportMechanic.Move(world, ctx, dead, user.CurrentLocation);
         var before = Traits(user);
 
         var result = ExtraordinaryInvocationEngine.Invoke(world, ctx, new ExtraordinaryInvocation(1, user.Id, id, dead.Id));
