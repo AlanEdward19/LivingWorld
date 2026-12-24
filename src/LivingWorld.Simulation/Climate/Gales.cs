@@ -137,7 +137,7 @@ internal static class Gales
         if (!hungry && !thirsty) return null;
         Npc? goes = null;
         foreach (var id in home.Members)
-            if (world.FindNpc(id) is { IsAlive: true, IsAway: false } member && DecidesAlone(member) && !NeedsCare(world, member)
+            if (world.FindNpc(id) is { IsAlive: true, IsAway: false } member && DecidesAlone(member) && !NeedsCare(world, member) && !world.IsHeld(id) // #165: o preso não sai
                 && (thirsty || member.Wallet.Amount >= 1 || DearthKitchen.Calls(world, member, now) is not null) && (goes is null || member.Id.Value < goes.Id.Value))
                 goes = member;
         return goes;

@@ -107,6 +107,7 @@ public class PositionalSnapshotTests
         world.RestoreMakings(new LivingWorld.Simulation.Objects.MakingLedger { Kinds = [new() { Id = "made-1", Inventor = 1 }] }); // #304: sem peça inventada some do snapshot
         world.RestoreCareers(new LivingWorld.Simulation.Careers.CareerLedger { Jobs = [new() { Npc = 1, Career = "escritorio", Employer = 1 }] }); // #263: livro de carreiras vazio some do snapshot
         world.UseCultures(new LivingWorld.Domain.Cultures.CultureRules(), new LivingWorld.Simulation.Cultures.CultureLedger { Cultures = [new() { Id = 1, Reference = new int[11] }] }); // #115: sem o bloco some do snapshot
+        world.UseOrganizations(new LivingWorld.Domain.Organizations.OrganizationRules()); // #116: sem o bloco some do snapshot
         world.AssignPacks([new LivingWorld.Simulation.Packs.AppliedPack("exemplo", 1, "Exemplo")]); // #106: sem pacote some do snapshot
         world.DeclareNames(new LivingWorld.Domain.Naming.WorldNames(Professions: new Dictionary<int, string> { [91] = "Faroleiro" })); // #732: sem nome próprio some do snapshot
         world.UsePresentation(new LivingWorld.Simulation.Packs.Presentation.WorldPresentation([], [new("forma", "Forma", 1, null, null, null, null, null, [], null)])); // #106: sem o bloco some do snapshot
@@ -114,6 +115,7 @@ public class PositionalSnapshotTests
         world.RestoreHonor(new LivingWorld.Simulation.Population.Naming.HonorLedger { Records = [new() { Npc = 1, Honor = 5 }] }); // AD-183
         world.SetPowerOrigins(new LivingWorld.Domain.Extraordinary.PowerOriginState([], [new(1, "brasa", 500, 3)]) { Placed = true }); // ADR-0073: sem origem declarada some do snapshot
         world.RestoreDiseases(new LivingWorld.Domain.Health.DiseaseLedger(1001, 1, [], [])); // #166: sem doença nascida o livro some do snapshot
+        world.RestoreHouseholdCare(new LivingWorld.Simulation.Population.Family.CareLedger { Elders = [new() { Npc = 1, SinceTick = 3, Dependent = true, Caregiver = 2 }] }); // #151: sem ninguém para cuidar o livro some do snapshot
         LivingWorld.Tests.Unit.Core.WorldSnapshotTests.FillFineStepMemory(world); // #771: sem nada a lembrar do meio da hora, somem do snapshot
         var tree = WorldSnapshot.BuildPersistentTree(world);
 

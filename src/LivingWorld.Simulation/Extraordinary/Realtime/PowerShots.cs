@@ -44,6 +44,7 @@ public static class PowerShots
         if (PowerCombat.IsHeld(world, npc) && shot.Kind == PowerShotKind.Projectile) return "npcId: quem está preso não arremessa";
         if (Aim(world, npc, target, cell) is not { } aim) return shot.Kind == PowerShotKind.Burst ? null : "npcId, x, y: diga em quem ou onde";
         double meters = Meters(world, Muzzle(world, npc), aim);
+        if (npc.Harms is not null && meters > shot.RangeM * npc.Left(BodyHarm.Sight) / 100) return "npcId, x, y: longe demais para a vista que resta"; // #1158
         return meters <= shot.RangeM ? null
             : string.Create(CultureInfo.InvariantCulture, $"npcId, x, y: longe demais (a {meters:0.0} m; alcança {shot.RangeM:0.0} m)");
     }
