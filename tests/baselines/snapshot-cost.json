@@ -110,7 +110,7 @@
           "Weather": 1575680,
           "Workplaces": 20638
         },
-        "BlockBytes": 985422
+        "BlockBytes": 589540
       },
       "Clock": {
         "Millis": 140.94,
@@ -228,7 +228,7 @@
           "Weather": 2954182,
           "Workplaces": 36989
         },
-        "BlockBytes": 553065
+        "BlockBytes": 512277
       },
       "Clock": {
         "Millis": 123.03,
@@ -236,7 +236,7 @@
         "AllocatedBytes": 6344288
       }
     },
-    "DeltaOverFull": 0.561246856676632
+    "DeltaOverFull": 0.8689435831326119
   },
   "5000": {
     "Full": {
@@ -349,7 +349,7 @@
           "Weather": 7674059,
           "Workplaces": 238179
         },
-        "BlockBytes": 4660585
+        "BlockBytes": 2709737
       },
       "Clock": {
         "Millis": 748.62,
@@ -467,7 +467,7 @@
           "Weather": 14389730,
           "Workplaces": 423532
         },
-        "BlockBytes": 2587960
+        "BlockBytes": 2407698
       },
       "Clock": {
         "Millis": 638.33,
@@ -475,6 +475,6 @@
         "AllocatedBytes": 34679208
       }
     },
-    "DeltaOverFull": 0.5552865144611674
+    "DeltaOverFull": 0.8885356770786242
   }
 }

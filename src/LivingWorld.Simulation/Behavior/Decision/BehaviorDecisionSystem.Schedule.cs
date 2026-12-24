@@ -260,6 +260,9 @@ public sealed partial class BehaviorDecisionSystem
             // AD-185: no tempo livre, com a água da casa baixa, alguém vai buscá-la a pé (antes da compra: a água da fonte é de graça)
             : routineAction != ActionType.Work && FetchesWater(world, npc, ask)
                 ? ActionType.Travel
+            // #172: quem serve numa casa por dia busca a água dela no turno
+            : routineAction == ActionType.Work && LivingWorld.Simulation.Economy.Labor.Daily.DayWork.FetchesNow(world, npc, world.CurrentDate.TotalHours, ask)
+                ? ActionType.Travel
             : NeedsRestocking(world, npc, marketIndex, duringWork: routineAction == ActionType.Work, ask) ? ActionType.Buy
             // AD-168: fora do turno, alguém da casa vai buscar o que um morto da casa deixou longe
             : routineAction != ActionType.Work && FetchesLeaving(world, npc, ask)

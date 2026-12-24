@@ -78,9 +78,21 @@ public static class CareerWork
         long fallback = def.CommuteMin * 60_000L;
         if (world.FindBuilding(dwelling) is not { } home || world.FindWorkplace(new WorkplaceId(employerId)) is not { Building: { } workBuilding } || world.FindBuilding(workBuilding) is not { } work
             || PlayerGround.DoorOf(home) is not { } from || PlayerGround.DoorOf(work) is not { } to) return fallback;
-        if (HomeFreight.Path(world, npc, from.Doorstep, to.Doorstep) is not { } path) return fallback;
-        double seconds = Math.Max(1, path.Count) * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps);
+        if (StepsBetween(world, npc, from.Doorstep, to.Doorstep) is not (>= 0 and var steps)) return fallback;
+        double seconds = Math.Max(1, steps) * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps);
         return Math.Max(60_000L, (long)Math.Ceiling(seconds / 60.0) * 60_000L);
+    }
+
+    /// <summary>#468 (custo): os passos da rota de uma soleira a outra (<see cref="HomeFreight.Path"/>), ou -1 sem caminho. A busca varre o bairro inteiro, e cada empregado a refazia todo dia: com os
+    /// mesmos prédios de pé (a foto <see cref="WorldState.GroundCover"/>) a resposta é a mesma, seja quem for que anda. Com mina no mundo o poço e o monte crescem fora da foto: ali a busca é refeita.</summary>
+    internal static int StepsBetween(WorldState world, Npc npc, CellCoord from, CellCoord to)
+    {
+        LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, from); // a foto dos prédios de agora
+        var known = world.Mines is null ? world.GroundCover?.Steps : null;
+        if (known is not null && known.TryGetValue((from, to), out int steps)) return steps;
+        steps = HomeFreight.Path(world, npc, from, to)?.Count ?? -1;
+        known?.TryAdd((from, to), steps);
+        return steps;
     }
 
     /// <summary>#278: guarda no emprego o tempo de ida de hoje se a casa, o empregador ou o dia mudaram desde a última conta. Verdadeiro se renovou (o livro mudou).</summary>
@@ -1340,7 +1352,7 @@ public static class CareerWork
             }
 
             if (state.Open == 0) continue;
-            if (!human && nowMs >= state.DueMs - DayMs(world) && PayBill(world, ctx, voice, bill.Id, nowMs).IsSuccess) continue; // quem ninguém conduz paga a conta antes do vencimento, se pode
+            if (!human && nowMs >= state.DueMs - DayMs(world) && !LivingWorld.Simulation.Objects.Groceries.FoodBeforeBill(world, voice, state, nowMs) && PayBill(world, ctx, voice, bill.Id, nowMs).IsSuccess) continue; // quem ninguém conduz paga a conta antes do vencimento, se pode
             if (!state.Warned && nowMs >= state.DueMs - DayMs(world) && nowMs < state.DueMs)
             {
                 state.Warned = true;

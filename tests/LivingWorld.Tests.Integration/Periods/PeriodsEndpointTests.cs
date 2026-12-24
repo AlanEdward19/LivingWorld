@@ -133,8 +133,8 @@ public class PeriodsEndpointTests : IClassFixture<LivingWorldApiFactory>
     {
         var client = _factory.CreateClient();
         var definition = FullValidPeriodDefinition();
-        definition["Width"] = 17;
-        definition["Height"] = 23;
+        definition["Width"] = 117; // #468: a vila do default.json fica na célula 60,60: o mapa tem de contê-la
+        definition["Height"] = 123;
         await client.PostAsync("/periods", JsonBody(Envelope("sized-period", 1, definition)));
 
         var response = await client.GetAsync("/periods");
@@ -142,8 +142,8 @@ public class PeriodsEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<List<PeriodSummaryResponse>>();
         var summary = Assert.Single(body!, p => p.PeriodId == "sized-period");
-        Assert.Equal(17, summary.Width);
-        Assert.Equal(23, summary.Height);
+        Assert.Equal(117, summary.Width);
+        Assert.Equal(123, summary.Height);
     }
 
     [Fact]
