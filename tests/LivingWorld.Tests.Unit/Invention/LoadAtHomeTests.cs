@@ -1,12 +1,10 @@
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Cities;
-using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Cities.Construction;
 using LivingWorld.Simulation.Cities.Works;
