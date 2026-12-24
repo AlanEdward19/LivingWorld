@@ -90,6 +90,20 @@ public class SoloHouseholdTests(ITestOutputHelper output)
         Assert.Equal(home.Id, npc.Household);
     }
 
+    /// <summary>Quem morre ao acabar a ação ainda passa pela decisão do mesmo tique: a casa nova teria um morto por chefe, para sempre.</summary>
+    [Fact]
+    public void Who_died_this_tick_does_not_get_a_household()
+    {
+        var (world, _) = Village(3);
+        var npc = WithoutHousehold(world, Singles(world)[0]);
+        npc.Die(world.CurrentDate);
+
+        SoloHousehold.EnsureFor(world, npc);
+
+        Assert.Null(npc.Household);
+        Assert.DoesNotContain(world.Households, h => h.Members.Contains(npc.Id));
+    }
+
     [Fact]
     public void Marrying_dissolves_the_household_of_one()
     {
