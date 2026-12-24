@@ -70,7 +70,7 @@ public sealed partial class MultiverseService
         var rules = world.Multiverse!.Rules;
         var means = CrossingMeans.Of(world, npc, jump: toMs is not null);
         var power = means?.PowerId is { } id ? world.Extraordinary.Descriptors.FirstOrDefault(d => d.Id == id) : null;
-        int difficulty = CrossingRoll.Difficulty(world, toMs);
+        int difficulty = CrossingRoll.Difficulty(world, toMs, npc);
         double Chance(ResolutionResult result) => CrossingRoll.Chance(result, difficulty);
         string? refusal = Unfit(world, voyager, out _, out _)
             ?? (means is null ? "Você precisa de um poder ou de um objeto que abra o caminho."

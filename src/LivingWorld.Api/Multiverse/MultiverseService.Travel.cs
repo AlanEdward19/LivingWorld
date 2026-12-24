@@ -72,6 +72,9 @@ public sealed partial class MultiverseService
                 if (Full(registry, world.Multiverse!.Rules) is { } full)
                     return Outcome<JumpResponse>.Refuse(409, full);
                 attempt = new CrossingAttempt(ResolutionResult.Success, toMs, 0);
+                if (npc is not null && Prepare(world, npc, voyager!, toMs, null, name) is { } prepared)
+                    return prepared.Ok ? new JumpResponse(null, world.CurrentDate.TotalMilliseconds, null, prepared.Value!.Outcome, prepared.Value.Detail, npc.Id.Value)
+                        : Outcome<JumpResponse>.Refuse(prepared.Status, prepared.Error);
                 if (npc is not null)
                 {
                     var tried = Try(world, npc, voyager!, toMs);
@@ -163,7 +166,14 @@ public sealed partial class MultiverseService
                 if (open.Find(id) is null) return Outcome<MultiverseJobView>.Refuse(404, "universo desconhecido");
                 if (id == _library.CurrentId) return Outcome<MultiverseJobView>.Refuse(409, "este já é o universo aberto");
                 (registry, origin) = (open, _host.Current);
-                if (voyager is not null && Unfit(origin, voyager, out _, out int status) is { } unfit) return Outcome<MultiverseJobView>.Refuse(status, unfit);
+                Npc? npc = null;
+                if (voyager is not null && Unfit(origin, voyager, out npc, out int status) is { } unfit) return Outcome<MultiverseJobView>.Refuse(status, unfit);
+                if (npc is not null && Prepare(origin, npc, voyager!, null, open.Find(id)!.Seed, null) is { } prepared)
+                {
+                    long at = origin.CurrentDate.TotalMilliseconds; // não vira o andamento atual: nada corre ainda
+                    return prepared.Ok ? new MultiverseJobView(jobId, id, prepared.Value!.Outcome == Preparing ? Preparing : "refused", at, at, at, 0, true, false, false, false, "", npc.Id.Value, prepared.Value.Outcome, prepared.Value.Detail)
+                        : Outcome<MultiverseJobView>.Refuse(prepared.Status, prepared.Error);
+                }
                 if (_library.ReadBlocks(id) is not { } read) return Outcome<MultiverseJobView>.Refuse(409, "este universo não tem instante gravado");
                 blocks = read;
                 _library.KeepOpen(id);
@@ -187,8 +197,8 @@ public sealed partial class MultiverseService
                     job = new MultiverseJobView(jobId, id, "simulating", from, from, Math.Max(from, to), 0, false, false, to < now, false, "", voyager?.Npc.Value);
                     if (voyager is not null && !job.Partial)
                     {
-                        if (Unfit(origin, voyager, out var npc, out int status) is { } unfit) return Outcome<MultiverseJobView>.Refuse(status, unfit);
-                        var tried = Try(origin, npc!, voyager, null);
+                        if (Unfit(origin, voyager, out var body, out int status) is { } unfit) return Outcome<MultiverseJobView>.Refuse(status, unfit);
+                        var tried = Try(origin, body!, voyager, null);
                         if (!tried.Ok) return Outcome<MultiverseJobView>.Refuse(tried.Status, tried.Error);
                         (var attempt, paid) = tried.Value!;
                         job = job with { Outcome = Label(attempt.Result), Detail = Detail(attempt) };
@@ -201,8 +211,8 @@ public sealed partial class MultiverseService
                         return job;
                     }
                 }
-                var body = Arrive(registry, origin, id, world, voyager, lost);
-                return _job = job with { Stage = "arrived", Progress = 1, Done = true, Entered = true, NpcId = body?.Value, Detail = Detail(job.Detail, lost) };
+                var here = Arrive(registry, origin, id, world, voyager, lost);
+                return _job = job with { Stage = "arrived", Progress = 1, Done = true, Entered = true, NpcId = here?.Value, Detail = Detail(job.Detail, lost) };
             }
             catch (Exception e) when (e is InvalidDataException or WorldBusyException)
             {
@@ -279,10 +289,15 @@ public sealed partial class MultiverseService
         {
             Step(WorldMillis.PerHour);
             long tick = world.CurrentDate.TotalHours;
+            if (sink is null && _calledAway && world.CurrentDate.TotalMilliseconds < job.ToMs) // quem joga acabou de passar por uma passagem
+            {
+                whole = false;
+                break;
+            }
             if (!InstantGrid.IsDayTurn(world.Calendar, tick)) continue;
             long at = world.CurrentDate.TotalMilliseconds;
             _job = _job! with { AtMs = at, Progress = Math.Round((double)(at - job.FromMs) / Math.Max(1, job.ToMs - job.FromMs), 4) };
-            if (at < job.ToMs && (_cancel || (sink is null && _calledAway))) // cancelado, ou quem joga abriu uma passagem no caminho
+            if (at < job.ToMs && _cancel)
             {
                 whole = false;
                 break;

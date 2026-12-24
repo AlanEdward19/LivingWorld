@@ -48,7 +48,7 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
         world.ObservationRegistry.PinForTick();
         try { TickCore(world, deltaMs); }
         finally { world.ObservationRegistry.UnpinTick(); }
-        if (DayTurned is { } turned && world.CurrentDate is { Hour: 0, MillisecondOfHour: 0 }) turned(world);
+        if (DayTurned is { } turned && (world.CurrentDate is { Hour: 0, MillisecondOfHour: 0 } || world.Multiverse is { PassageOpen: true })) turned(world); // #1166: quem já passou não espera a virada
     }
 
     private void TickCore(WorldState world, int deltaMs)

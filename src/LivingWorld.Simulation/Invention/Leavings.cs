@@ -409,7 +409,7 @@ public static class Leavings
         return (Math.Max(units, item ? 1 : 0), Math.Max(value, item ? 1 : 0));
     }
 
-    private static void DropIfEmpty(WorldState world, long leavingId)
+    internal static void DropIfEmpty(WorldState world, long leavingId)
     {
         var ledger = world.Invention!;
         int i = ledger.LeavingIndex(leavingId);

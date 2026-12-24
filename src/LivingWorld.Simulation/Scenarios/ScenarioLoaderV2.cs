@@ -157,6 +157,8 @@ public static class ScenarioLoaderV2
         if (!multiverse.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(multiverse.Error!);
         if (multiverse.Value?.Words?.Validate(id => world.PopulationCatalog.IsValidProfession(new(id)), id => world.Map.Catalog.IsValidResource(new(id))) is { } unknown)
             return Result<(WorldState, WorldClock)>.Fail(unknown); // #756: a correspondência fala do que existe neste cenário
+        if (multiverse.Value?.UnknownPower(definition.Extraordinary.Descriptors.Select(d => d.Id)) is { } unnamed)
+            return Result<(WorldState, WorldClock)>.Fail(unnamed); // #1166: a passagem é de um poder deste cenário
         world.UseMultiverse(multiverse.Value);
         world.UsePresence(presence.Value); // #68: bloco opcional Presence
         // AD-196: o que acontece com quem some e não volta é dado de cenário; bloco opcional

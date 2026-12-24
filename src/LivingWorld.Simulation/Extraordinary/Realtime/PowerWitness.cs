@@ -44,7 +44,7 @@ public static class PowerWitness
 
     /// <summary>Enxerga <paramref name="npc"/>, seja quem for. O que vale para todos vem já lido (quem varre os vivos o lê uma vez): onde ele está, o alcance
     /// da vista e se há no cenário quem veja através de parede.</summary>
-    private static bool InView(WorldState world, Npc observer, Npc npc, CellCoord here, long? inside, int sight, bool through)
+    internal static bool InView(WorldState world, Npc observer, Npc npc, CellCoord here, long? inside, int sight, bool through)
     {
         if (observer.Id == npc.Id || !observer.IsAlive || observer.City != npc.City || observer.CurrentAction == ActionType.Sleep) return false;
         if (!through && observer.Interior is { } within && (inside is { } building ? within.Building.Value != building : within.Floor.Value > 0)) return false;
@@ -91,7 +91,7 @@ public static class PowerWitness
 
     /// <summary>Quem pode estar a até <paramref name="sight"/> células de <paramref name="here"/>, com sobra e repetição, sem percorrer os vivos do mundo: quem está
     /// parado sai do índice por bloco; quem viaja e quem está dentro de prédio têm a pose noutra célula, e vêm das listas deles.</summary>
-    private static IEnumerable<Npc> Around(WorldState world, CellCoord here, int sight)
+    internal static IEnumerable<Npc> Around(WorldState world, CellCoord here, int sight)
     {
         var index = world.AliveNpcIndex;
         int x0 = AliveNpcIndex.BlockOf(here.X - sight), x1 = AliveNpcIndex.BlockOf(here.X + sight);

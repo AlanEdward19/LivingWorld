@@ -31,7 +31,8 @@ public static class Crossing
 
     /// <summary>Tira <paramref name="npc"/> deste universo. A cápsula fica também aqui (<see cref="AbsentPerson.InTransit"/>) até
     /// <see cref="Settle"/>: se a chegada nunca for registrada, <see cref="Undo"/> o devolve.</summary>
-    public static TravelerCapsule Leave(WorldState world, TickContext ctx, Npc npc, ulong toSeed)
+    /// <param name="request">O pedido que o leva, se veio de uma passagem em etapas (#1166): ela marca o chão e arrasta o que está em volta.</param>
+    public static TravelerCapsule Leave(WorldState world, TickContext ctx, Npc npc, ulong toSeed, CrossingRequest? request = null)
     {
         if (!npc.IsAlive) throw new InvalidOperationException("Multiverse: só quem está vivo e presente atravessa");
         PowerMobility.StepDown(world, ctx, npc); // #984: a volta é para a célula de onde saiu: que ela não seja um telhado
@@ -45,7 +46,8 @@ public static class Crossing
         if (!npc.IsCarrying && Hands.Take(world, npc) is { Quantity: > 0 } held) npc.PickUp(new ResourceType(held.ResourceId), held.Quantity, held.Quantity); // vai no corpo, qualquer que seja o inventário daqui (#176)
         var capsule = new TravelerCapsule(crossing, link?.HomeSeed ?? world.Seed, link?.Home ?? npc.Id, world.Seed, npc.Id, world.PeriodId,
             world.CurrentDate.TotalMilliseconds, npc.Wallet.Amount, TravelerBody.Of(npc), MemoriesOf(world, npc.Id), BondsOf(world, npc.Id), PowerAbsence.Leaving(world, npc.Id),
-            link is null ? state.Lineage : link.HomeLineage, state.Lineage, link?.SplitAt, powers, state.Rules.Words, state.WaitingOf(npc.Id));
+            link is null ? state.Lineage : link.HomeLineage, state.Lineage, link?.SplitAt, powers, state.Rules.Words, state.WaitingOf(npc.Id),
+            PassageGround.Depart(world, ctx, npc, request));
 
         var coin = npc.Wallet;
         if (coin.Amount > 0 && npc.TryDebitWallet(coin).IsSuccess) world.BurnCirculatingMoney(ctx, coin, "multiverse-departure");
@@ -70,8 +72,12 @@ public static class Crossing
     public static void Settle(WorldState world, string crossingId) => world.TouchMultiverse().Settle(crossingId);
 
     /// <summary>A travessia nunca chegou (queda no meio): a pessoa volta a si onde estava.</summary>
-    public static Npc Undo(WorldState world, TickContext ctx, AbsentPerson absent) =>
-        Resume(world, ctx, absent.InTransit ?? throw new InvalidOperationException("travessia já registrada"), world.FindNpc(absent.Home)!, []);
+    public static Npc Undo(WorldState world, TickContext ctx, AbsentPerson absent)
+    {
+        var capsule = absent.InTransit ?? throw new InvalidOperationException("travessia já registrada");
+        PassageGround.PutBack(world, ctx, capsule);
+        return Resume(world, ctx, capsule with { Passage = null }, world.FindNpc(absent.Home)!, []);
+    }
 
     /// <summary>Põe a pessoa neste universo. Quem já teve um corpo aqui (é daqui, ou já esteve) o retoma; senão ganha identidade nova, e
     /// se a mesma pessoa vive aqui os dois coexistem, ligados pelo vínculo. A cópia que uma linha fez de um visitante tem a mesma casa que
@@ -87,7 +93,7 @@ public static class Crossing
 
         var samePerson = SamePerson(world, capsule);
         var body = TravelerBody.Rebuild(world, capsule, world.NextNpcIdAndAdvance(), null, samePerson, lost, out var waiting);
-        body.MoveTo(ArrivalSpot.For(world, body).Cell, ctx.CurrentTick);
+        body.MoveTo(PassageGround.SpotFor(world, ctx, body, capsule), ctx.CurrentTick);
         world.AddNpc(body);
         foreach (var bond in capsule.Bonds)
             if (samePerson(bond.To.Value) is { } to)
@@ -101,7 +107,9 @@ public static class Crossing
         if (atHome) state.CameBack(capsule.Home); // o corpo de casa foi retomado sem ele: a ausência acabou aqui, e ele é, daqui em diante, este corpo
         state.Arrived(new TravelerLink(body.Id, capsule.CrossingId, capsule.HomeSeed, atHome ? body.Id : capsule.Home, world.CurrentDate.TotalMilliseconds, counterpart, capsule.HomeLineage, capsule.SplitAt));
         state.Awaits(body.Id, waiting);
+        PassageGround.Arrive(world, ctx, body, capsule, lost);
         Told(world, ctx, body, capsule, counterpart, lost);
+        if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage.Rules);
         return body;
     }
 
@@ -128,9 +136,11 @@ public static class Crossing
         state.CameBack(own.Id);
         if (state.LinkOf(own.Id) is { } link) state.Arrived(link with { CrossingId = capsule.CrossingId, ArrivedAtMs = world.CurrentDate.TotalMilliseconds });
         state.Awaits(own.Id, waiting);
+        PassageGround.Arrive(world, ctx, body, capsule, lost);
         Told(world, ctx, body, capsule, state.LinkOf(own.Id)?.Counterpart, lost);
         LateReturn.Apply(world, ctx, body, LateReturn.ByPlayer);
         body.Reappear();
+        if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage.Rules);
         return body;
     }
 

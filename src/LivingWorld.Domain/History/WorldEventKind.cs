@@ -540,4 +540,15 @@ public enum WorldEventKind
     /// <summary>#144: alguém próximo soube de uma morte que não viu — payload: <c>quemSoubeId|mortoId|como (testemunha, procura, conversa,
     /// vila)|deQuemOuviuId (-1 se ninguém em especial)|horasDepois</c>.</summary>
     DeathNewsHeard,
+
+    /// <summary>#1166: quem atravessa entrou numa etapa — payload: <c>npcId|passagem|etapa (Prepare, Open, Pass, Arrive)|x|y</c>.</summary>
+    PassageStage,
+
+    /// <summary>#1166: algo interrompeu a travessia — payload: <c>npcId|causa (Injury, Held, Energy, GiveUp)|etapa|saúde perdida|1 se foi levado
+    /// assim mesmo|quem segurou (0 = ninguém)</c>.</summary>
+    PassageBroken,
+
+    /// <summary>#1166: alguém percebeu a passagem e reagiu — payload: <c>npcId|quemAtravessaId|como (Light, Sound, Tremor)|reação (Flee, Stop,
+    /// Follow)|etapa</c>. Quem só guardou na lembrança não gera evento.</summary>
+    PassageWitnessed,
 }

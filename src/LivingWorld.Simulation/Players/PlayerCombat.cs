@@ -294,7 +294,7 @@ public static class PlayerCombat
 
     /// <summary>Afasta a pessoa do agressor até <paramref name="cells"/> células, pela mesma regra de chão do passo do jogador (parede,
     /// porta, gente na célula). Quem caminhava para onde está; dentro de prédio não se afasta.</summary>
-    private static void StepAway(WorldState world, TickContext ctx, Npc who, Npc from, int cells)
+    internal static void StepAway(WorldState world, TickContext ctx, Npc who, Npc from, int cells)
     {
         if (who.Interior is not null || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.StopFlight(world, ctx, who)
             || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, who) is { Kind: not LivingWorld.Domain.Extraordinary.PowerAir.Flight }) return; // ADR-0073: quem voava cai; no meio do arco, na parede ou no telhado não há onde pisar

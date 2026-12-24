@@ -93,3 +93,30 @@ public readonly record struct Outcome<T>(T? Value, int Status, string Error) whe
     public static Outcome<T> Refuse(int status, string error) => new(null, status, error);
     public bool Ok => Value is not null;
 }
+
+/// <summary>#1166: as passagens em etapas de quem joga. <c>Mine</c>: a que ele abre (nulo = nenhuma); <c>Near</c>: as que ele percebe; <c>Marks</c>: onde o
+/// chão ainda guarda a de alguém.</summary>
+public sealed record PassagesView(long AtMs, PassageCrossingView? Mine, IReadOnlyList<PassageNearView> Near, IReadOnlyList<GroundMarkView> Marks);
+
+/// <summary>A etapa de agora (<c>Step</c>: prepare, open, pass, arrive), de <c>SinceMs</c> a <c>EndsMs</c> do relógio do mundo, com todas as etapas do dado. <c>Risk</c>:
+/// a chance de a passagem ceder no fim da abertura, contada agora (nulo = já cedeu); <c>Breaks</c>: o que acontece se algo a interromper nesta etapa — a
+/// causa que não está na lista não a interrompe.</summary>
+public sealed record PassageCrossingView(
+    string Passage, string Step, long SinceMs, long EndsMs, int X, int Y, long? ToMs, IReadOnlyList<PassageStepView> Steps, PassageRiskView? Risk,
+    IReadOnlyList<PassageBreakView> Breaks, IReadOnlyList<PassageWitnessView> Witnesses);
+
+public sealed record PassageStepView(string Step, int Ms, IReadOnlyList<string> Costs, double LightM, double SoundM, double TremorM);
+
+/// <summary>As quatro chances somam 1; <c>Injury</c> é a saúde que a falha custa (a crítica, o dobro).</summary>
+public sealed record PassageRiskView(int Difficulty, double Success, double Partial, double Failure, double Critical, int Injury);
+
+/// <summary><c>Cause</c>: injury, held, energy ou giveUp. <c>Swept</c>: é levado assim mesmo, e chega fora do lugar.</summary>
+public sealed record PassageBreakView(string Cause, int Injury, bool Refund, bool Swept, int DazeMs);
+
+/// <summary><c>Sense</c>: light, sound ou tremor; <c>Reaction</c>: remember, flee, stop ou follow.</summary>
+public sealed record PassageWitnessView(long NpcId, string Name, string Sense, string Reaction);
+
+/// <summary>A passagem de outra pessoa. <c>NpcId</c> nulo: ele não viu quem é.</summary>
+public sealed record PassageNearView(long? NpcId, string Step, long SinceMs, long EndsMs, int X, int Y, double LightM, double SoundM, double TremorM, string Sense);
+
+public sealed record GroundMarkView(int X, int Y, double RadiusM, int Ease, long UntilMs);

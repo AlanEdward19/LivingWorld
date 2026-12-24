@@ -32,6 +32,13 @@ public static class MultiverseEndpoints
             playerId is not null && PlayerEndpoints.Identify(http, tokens, players.Required, playerId) is { } refused ? refused // diz quem ele conhece e o que o corpo dele pode
             : Reply(multiverse.Preview(toMs, universeId, playerId), _ => false));
 
+        // #1166: a travessia em etapas de quem joga, e as que ele percebe
+        group.MapGet("/crossing", (string? playerId, HttpContext http) => PlayerOf(http, tokens, players, playerId, out string player)
+            ?? (multiverse.Passages(player) is { } passages ? Results.Ok(passages) : Results.NotFound(new { error = "Nenhuma passagem: este mundo não as tem, ou você não conduz ninguém." })));
+
+        group.MapDelete("/crossing", (string? playerId, HttpContext http) => PlayerOf(http, tokens, players, playerId, out string player)
+            ?? Reply(multiverse.GiveUp(player), _ => false));
+
         group.MapGet("/jobs/current", () => multiverse.CurrentJob is { } job ? Results.Ok(job) : Results.NotFound());
 
         group.MapGet("/jobs/{jobId:guid}", (Guid jobId) => multiverse.Job(jobId) is { } job ? Results.Ok(job) : Results.NotFound());

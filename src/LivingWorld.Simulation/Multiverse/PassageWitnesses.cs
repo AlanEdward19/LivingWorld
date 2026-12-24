@@ -1,0 +1,186 @@
+using System.Globalization;
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Llm;
+using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cognition;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Multiverse;
+
+/// <summary>#1166: quem está perto de uma passagem. A luz se vê (acordado, sem parede no caminho), o som se ouve de dentro de casa, o tremor acorda quem
+/// dorme; quem percebe reage pelo temperamento e pelo laço com quem atravessa: foge, corre para impedir, corre para ir junto, ou só guarda na lembrança.
+/// Correr é correr: célula a célula, no tempo das pernas, e quem não chega a tempo não impede nem vai.</summary>
+internal static class PassageWitnesses
+{
+    /// <summary>Quantas células corre quem foge, e até quantos metros alguém corre até a passagem.</summary>
+    private const int FleeCells = 10, RunToM = 40;
+
+    /// <summary>Cada pessoa percebe uma vez a mesma travessia, no primeiro sinal que a alcança.</summary>
+    internal static void Notice(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, PassageStage stage, long atMs)
+    {
+        if (stage.ReachM <= 0) return;
+        var here = PlayerGround.PoseOf(world, npc);
+        long? inside = PlayerGround.InsideBuilding(world, npc);
+        int reach = Cells(world, stage.ReachM), light = Cells(world, stage.LightM);
+        bool through = SeeThroughMechanic.Exists(world);
+        var known = (crossing.Witnesses ?? []).Select(w => w.Npc.Value).ToHashSet();
+        var fresh = new List<PassageWitness>();
+        foreach (var other in PowerWitness.Around(world, here, reach).DistinctBy(n => n.Id.Value).OrderBy(n => n.Id.Value))
+        {
+            if (other.Id == npc.Id || !other.IsAlive || known.Contains(other.Id.Value) || world.Multiverse!.OngoingOf(other.Id) is not null
+                || world.Careers is not null && Careers.CareerWork.IsAway(world, other)) continue;
+            double meters = PlayerCombat.MetersBetween(world, other, npc);
+            bool awake = other.CurrentAction != ActionType.Sleep && !Objects.Fainting.Down(other);
+            PassageSense? sense = awake && meters <= stage.LightM && PowerWitness.InView(world, other, npc, here, inside, light, through) ? PassageSense.Light
+                : awake && meters <= stage.SoundM ? PassageSense.Sound
+                : meters <= stage.TremorM ? PassageSense.Tremor : null;
+            if (sense is { } how) fresh.Add(Feel(world, ctx, npc, crossing, other, how, 1 - meters / (2 * stage.ReachM)));
+        }
+        if (fresh.Count == 0) return;
+        world.TouchMultiverse().Put(world.Multiverse!.OngoingOf(npc.Id)! with
+        {
+            Witnesses = [.. crossing.Witnesses ?? [], .. fresh],
+            RunMs = crossing.RunMs ?? (fresh.Any(w => w.Moves > 0) ? atMs + StrideMs(world) : null),
+        });
+    }
+
+    /// <summary>Quanto leva uma célula correndo.</summary>
+    private static long StrideMs(WorldState world) => Math.Max(50, (long)Math.Round(world.Players.CellM / world.Players.RunMaxMps * 1000));
+
+    private static int Cells(WorldState world, double meters) => (int)Math.Ceiling(meters / world.Players.CellM);
+
+    private static PassageWitness Feel(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, Npc other, PassageSense sense, double closeness)
+    {
+        var rules = Passages.RulesOf(world, crossing).Reactions;
+        var reaction = other.ControllerId is not null ? PassageReaction.Remember // quem o jogador conduz decide por si
+            : Decide(world, ctx, npc, crossing, other, sense, closeness, rules);
+        double nerves = closeness * (1.5 - other.Personality.EmotionalStability / 100.0);
+        PsycheMechanic.Experience(world, other, LifeEventKind.SawPower, sense == PassageSense.Light ? npc.Id.Value : 0, ctx.CurrentTick, nerves,
+            reaction == PassageReaction.Follow ? new LifeEventImpact(60, Fear: 0.1, Joy: 0.3) : new LifeEventImpact(60, Fear: reaction == PassageReaction.Flee ? 0.6 : 0.3));
+        bool saw = sense == PassageSense.Light, arrived = crossing.Step == PassageStep.Arrive;
+        world.AddNpcMemory(other.Id, MemoryCategory.Episodic, saw
+                ? arrived ? $"{other.Name} viu {npc.Name} surgir do nada" : $"{other.Name} viu {npc.Name} abrir uma passagem no ar"
+                : sense == PassageSense.Sound ? $"{other.Name} ouviu um estrondo que não soube explicar" : $"{other.Name} sentiu o chão tremer sem saber por quê",
+            saw ? 70 : 40, ctx.CurrentTick, saw ? [npc.Id] : [], crossing.Cell, LlmRules.Default.CanonicalMemoryImportanceThreshold,
+            reaction == PassageReaction.Flee ? KnowledgeKind.Danger : KnowledgeKind.None, saw ? npc.Id : null);
+        if (sense == PassageSense.Tremor) PlayerCommands.WakeNow(world, other);
+        if (reaction != PassageReaction.Remember)
+            ctx.LogEvent(WorldEventKind.PassageWitnessed, string.Create(CultureInfo.InvariantCulture,
+                $"{other.Id.Value}|{npc.Id.Value}|{sense}|{reaction}|{crossing.Step}"), sourceSystem: Crossing.SourceSystem);
+        int moves = reaction switch
+        {
+            PassageReaction.Remember => 0,
+            PassageReaction.Flee => other.Interior is null && Free(world, other) ? FleeCells : 0,
+            _ => Cells(world, RunToM) * 2, // a volta por fora de um prédio também conta
+        };
+        return new PassageWitness(other.Id, sense, reaction, moves);
+    }
+
+    /// <summary>O que faz: o maior entre o que o temperamento, o medo e o laço pedem, com um sorteio pequeno só desta pessoa e desta travessia.</summary>
+    private static PassageReaction Decide(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, Npc other, PassageSense sense, double closeness, PassageReactions rules)
+    {
+        var p = other.Personality;
+        double fear = world.NeedsRules.Psyche.Enabled ? PsycheMechanic.AffectOf(world, other, ctx.CurrentTick).Fear : 0;
+        double courage = Math.Clamp(((100 - p.RiskAversion) * 0.6 + p.EmotionalStability * 0.4) / 100.0 - 0.3 * fear, 0, 1);
+        double care = PossessionWill.CareFor(world, other, npc) / 100.0;
+        var rng = ctx.OneShot(string.Create(CultureInfo.InvariantCulture, $"passage-witness-{other.Id.Value}-{npc.Id.Value}-{crossing.Number}"));
+        double Noise() => (rng.NextDouble() - 0.5) * 0.1;
+        double remember = 0.4 + Noise();
+        double flee = rules.Flee * (0.65 * (1 - courage) + 0.2 * closeness) + Noise();
+        double stop = 0, follow = 0;
+        if (sense == PassageSense.Light && crossing.Step != PassageStep.Arrive && Reaches(world, npc, other)
+            && world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child)
+        {
+            stop = rules.Stop * (0.5 * care + 0.25 * courage) + Noise();
+            follow = rules.Follow * (0.3 * care + 0.35 * p.Openness / 100.0 + 0.2 * courage) + Noise();
+        }
+        double most = Math.Max(remember, Math.Max(flee, Math.Max(stop, follow)));
+        return most == remember ? PassageReaction.Remember : most == flee ? PassageReaction.Flee : most == stop ? PassageReaction.Stop : PassageReaction.Follow;
+    }
+
+    /// <summary>Dá para correr até lá: no mesmo chão, a uma corrida de distância e livre para ir.</summary>
+    private static bool Reaches(WorldState world, Npc npc, Npc other) =>
+        Free(world, other) && PlayerGround.InsideBuilding(world, other) == PlayerGround.InsideBuilding(world, npc) && PlayerGround.FloorOf(other) == PlayerGround.FloorOf(npc)
+        && PlayerCombat.MetersBetween(world, other, npc) <= RunToM;
+
+    /// <summary>Dono do próprio corpo e do próprio tempo.</summary>
+    private static bool Free(WorldState world, Npc npc) =>
+        npc.IsAlive && npc.ControllerId is null && npc.ControlledAction is null && npc.BodyTask is null && npc.CurrentAction != ActionType.Sleep
+        && !PowerCombat.IsHeld(world, npc) && world.Crime?.CaptivityOf(npc.Id.Value) is null && PowerMobility.AirOf(world, npc) is null
+        && !Objects.Visits.Holds(world, npc) && !Objects.HomeHaulTrip.Holds(world, npc);
+
+    /// <summary>Um passo de cada um que corre por causa da passagem, na ordem em que a perceberam.</summary>
+    internal static void Run(WorldState world, TickContext ctx, Npc npc, long atMs)
+    {
+        for (int i = 0; world.Multiverse!.OngoingOf(npc.Id) is { Witnesses: { } witnesses } crossing && i < witnesses.Count; i++) // quem a alcança pode acabar com ela
+            if (witnesses[i].Moves > 0) RunOne(world, ctx, npc, crossing, witnesses[i]);
+        if (world.Multiverse!.OngoingOf(npc.Id) is { } still)
+            world.TouchMultiverse().Put(still with { RunMs = still.Witnesses!.Any(w => w.Moves > 0) ? atMs + StrideMs(world) : null });
+    }
+
+    private static void RunOne(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, PassageWitness witness)
+    {
+        if (world.FindNpc(witness.Npc) is not { } other || !Free(world, other) || crossing.Step == PassageStep.Arrive && witness.Reaction != PassageReaction.Flee)
+        {
+            Set(world, crossing, witness with { Reaction = PassageReaction.Remember, Moves = 0 });
+            return;
+        }
+        if (witness.Reaction == PassageReaction.Flee) PlayerCombat.StepAway(world, ctx, other, npc, 1);
+        else if (IsBeside(world, npc, other))
+        {
+            Set(world, crossing, witness with { Moves = 0 }); // chegou: quem vai junto espera ali
+            if (witness.Reaction == PassageReaction.Stop) Seize(world, ctx, npc, other, crossing);
+            return;
+        }
+        else if (!StepToward(world, ctx, other, crossing.Cell))
+        {
+            Set(world, crossing, witness with { Reaction = PassageReaction.Remember, Moves = 0 });
+            return;
+        }
+        Set(world, crossing, witness with { Moves = witness.Moves - 1 });
+    }
+
+    private static void Set(WorldState world, OngoingCrossing crossing, PassageWitness witness) =>
+        world.TouchMultiverse().Put(crossing with { Witnesses = [.. crossing.Witnesses!.Select(w => w.Npc == witness.Npc ? witness : w)] });
+
+    private static bool StepToward(WorldState world, TickContext ctx, Npc who, CellCoord to)
+    {
+        var from = PlayerGround.PoseOf(world, who);
+        if (PlayerGround.OpenNeighbour(world, who, from, to) is not { } next || Distance(next, to) >= Distance(from, to)) return false; // sem caminho reto
+        if (who.CurrentAction == ActionType.Travel) who.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+        who.MoveTo(next, ctx.CurrentTick);
+        return true;
+    }
+
+    private static long Distance(CellCoord a, CellCoord b) => (long)(a.X - b.X) * (a.X - b.X) + (long)(a.Y - b.Y) * (a.Y - b.Y);
+
+    private static bool IsBeside(WorldState world, Npc npc, Npc other) =>
+        PlayerGround.SameLevel(npc, other) && PlayerGround.PoseOf(world, npc) is var a && PlayerGround.PoseOf(world, other) is var b
+        && Math.Abs(a.X - b.X) <= 1 && Math.Abs(a.Y - b.Y) <= 1;
+
+    /// <summary>Tenta segurar: quase sempre consegue com a mesma força, e cada vez menos contra alguém mais forte.</summary>
+    private static void Seize(WorldState world, TickContext ctx, Npc npc, Npc other, OngoingCrossing crossing)
+    {
+        double grip = PowerCombat.Grip(world, other, npc);
+        var rng = ctx.OneShot(string.Create(CultureInfo.InvariantCulture, $"passage-seize-{other.Id.Value}-{npc.Id.Value}-{crossing.Number}"));
+        if (rng.NextDouble() >= Math.Clamp(grip, 0.25, 0.95)) return;
+        long until = world.CurrentDate.TotalMilliseconds + Math.Max(1, (long)Math.Round(Passages.RulesOf(world, crossing).Reactions.HoldMs * grip));
+        npc.SetCombat((npc.Combat ?? new CombatState()) with { HeldUntilMs = until, HeldBy = other.Id.Value });
+        Passages.OnHeld(world, ctx, npc);
+    }
+
+    /// <summary>Quem está ao lado e quis ir junto, na ordem em que percebeu.</summary>
+    internal static IReadOnlyList<NpcId> Beside(WorldState world, Npc npc, OngoingCrossing crossing) =>
+        [.. (crossing.Witnesses ?? []).Where(w => w.Reaction == PassageReaction.Follow && world.FindNpc(w.Npc) is { } other && Free(world, other) && IsBeside(world, npc, other))
+            .Take(Passages.RulesOf(world, crossing).Reactions.MaxFollowers).Select(w => w.Npc)];
+}

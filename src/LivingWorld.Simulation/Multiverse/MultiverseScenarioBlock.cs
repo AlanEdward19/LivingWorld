@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Extraordinary.Engine;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
 
 namespace LivingWorld.Simulation.Multiverse;
 
@@ -31,11 +33,25 @@ public static class MultiverseScenarioBlock
         try
         {
             var rules = copy.Deserialize<MultiverseRules>(Options)!;
-            return rules.Validate() is { } error ? Result<MultiverseRules?>.Fail(error) : Result<MultiverseRules?>.Ok(rules);
+            return (rules.Validate() ?? CostError(rules)) is { } error ? Result<MultiverseRules?>.Fail(error) : Result<MultiverseRules?>.Ok(rules);
         }
         catch (JsonException e)
         {
             return Result<MultiverseRules?>.Fail($"Multiverse{e.Path?.TrimStart('$')}: {e.Message}");
         }
+    }
+
+    /// <summary>#1166: o que uma etapa cobra se escreve como o custo de um poder, e é conferido pelo mesmo registro.</summary>
+    private static string? CostError(MultiverseRules rules)
+    {
+        for (int i = 0; i < (rules.Passages?.Count ?? 0); i++)
+            foreach (var step in Enum.GetValues<PassageStep>())
+            {
+                var costs = rules.Passages![i].Stage(step).Costs;
+                for (int j = 0; j < costs.Count; j++)
+                    if (ExtraordinaryPrimitiveCatalog.Validate(ExtraordinaryMechanicRegistry.Default, costs[j], ExtraordinaryMechanicKind.Cost) is { IsSuccess: false } wrong)
+                        return $"Multiverse.Passages[{i}].{step}.Costs[{j}]: {wrong.Error}";
+            }
+        return null;
     }
 }

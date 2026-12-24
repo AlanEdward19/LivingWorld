@@ -96,7 +96,7 @@ public static class ExtraordinaryInvocationEngine
                 WorldEventKind.ExtraordinaryEffectApplied, $"{prefix}{effect.Token}", source, priorId);
         }
         PowerUseCounter.RecordSuccessfulUse(world, invocation.CarrierId);
-        if (world.Multiverse is { Requests.Count: > 0 } && plan.Costs.Count > 0) // #690: o hospedeiro pode recusar a travessia: o que ela custou vai com o pedido
+        if (world.Multiverse is { } multiverse && (multiverse.Requests.Count > 0 || multiverse.Ongoing is not null) && plan.Costs.Count > 0) // #690: o hospedeiro pode recusar a travessia: o que ela custou vai com o pedido
             world.TouchMultiverse().Charged(invocation.CarrierId, invocation.PowerId, [.. plan.Costs.Select(c => c.Token)]);
         if (PowerEffects.Find(world, invocation.PowerId) is { } used)
             PowerCasts.Record(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell, attemptId,
@@ -312,19 +312,20 @@ public static class ExtraordinaryInvocationEngine
         costs.Count == 0 ? null : PrepareCosts(ExtraordinaryMechanicRegistry.Default, CostContext(world, ctx, carrier, powerId, 0), costs).Error;
 
     /// <summary>Paga os custos fora de uma invocação, com o mesmo registro; o que não couber é o erro, sem pagar nada.</summary>
-    internal static Result<Unit> PayCosts(WorldState world, TickContext ctx, Npc carrier, string powerId, IReadOnlyList<string> costs)
+    /// <returns>O que foi cobrado, na medida cobrada.</returns>
+    internal static Result<IReadOnlyList<string>> PayCosts(WorldState world, TickContext ctx, Npc carrier, string powerId, IReadOnlyList<string> costs)
     {
-        if (costs.Count == 0) return Result<Unit>.Ok(Unit.Value);
+        if (costs.Count == 0) return Result<IReadOnlyList<string>>.Ok([]);
         var context = CostContext(world, ctx, carrier, powerId, world.NextEventId);
         var prepared = PrepareCosts(ExtraordinaryMechanicRegistry.Default, context, costs);
-        if (!prepared.IsSuccess) return Result<Unit>.Fail(prepared.Error!);
+        if (!prepared.IsSuccess) return Result<IReadOnlyList<string>>.Fail(prepared.Error!);
         world.NextEventIdAndAdvance(); // só quem paga gasta o número
         foreach (var cost in prepared.Value!)
         {
             cost.Apply(ResolutionResult.Success);
             ctx.LogEvent(WorldEventKind.ExtraordinaryCostPaid, Prefix(context.Invocation) + cost.Token, "ExtraordinaryInvocationEngine");
         }
-        return Result<Unit>.Ok(Unit.Value);
+        return Result<IReadOnlyList<string>>.Ok([.. prepared.Value!.Select(c => c.Token)]);
     }
 
     private static ExtraordinaryMechanicContext CostContext(WorldState world, TickContext ctx, Npc carrier, string powerId, long id) =>

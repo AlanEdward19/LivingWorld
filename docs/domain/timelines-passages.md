@@ -1,0 +1,72 @@
+# A travessia em etapas
+
+> Issue #1166 · ADR-0084 · parte de [timelines.md](timelines.md). Só existe no cenário que declara `Multiverse.Passages`; sem isso, atravessar é na hora.
+
+Quem volta no tempo ou muda de universo se prepara, abre o caminho, passa e chega. Cada etapa dura, cobra e se percebe de longe conforme o dado, e
+pode ser interrompida. Vale igual para quem o jogador conduz e para os outros.
+
+## O dado
+
+```json
+"Multiverse": { "Passages": [ {
+  "Id": "fio",
+  "Powers": ["fio-das-horas"],
+  "Prepare": { "Ms": 8000, "LightM": 12, "Costs": ["carrier.sleep:5"],
+    "Breaks": { "Injury": {}, "Held": {}, "Energy": { "Refund": true }, "GiveUp": { "Refund": true } } },
+  "Open": { "Ms": 4000, "LightM": 30, "SoundM": 60, "TremorM": 15,
+    "Breaks": { "Injury": { "Injury": 5 }, "Held": { "Injury": 5 }, "Energy": { "Injury": 10 }, "GiveUp": { "Injury": 5 } } },
+  "Pass": { "Ms": 1500, "LightM": 30, "Breaks": { "Injury": { "Injury": 5, "Swept": true } } },
+  "Arrive": { "Ms": 6000, "LightM": 20, "SoundM": 40 },
+  "HurtFrom": 5, "GiveUpFear": 0.9,
+  "Reactions": { "Flee": 1, "Stop": 1, "Follow": 0.6, "HoldMs": 4000, "MaxFollowers": 1 },
+  "Mark": { "RadiusM": 2, "Days": 30, "Ease": 3 },
+  "Drag": { "RadiusM": 2, "MaxUnits": 5 }
+} ] }
+```
+
+`Powers` e `Resources` dizem de que meio é a passagem; sem nenhum dos dois, vale para qualquer meio. Um meio tem uma passagem só.
+Campo fora da faixa, custo que não existe ou poder que o cenário não tem são recusados com o caminho do campo.
+
+## As etapas
+
+| Etapa | O que acontece | No fim |
+|---|---|---|
+| `Prepare` | a pessoa se concentra, parada | começa a abrir |
+| `Open` | o caminho se forma | a história cede ou não (`CrossingRoll`); o objeto que se gasta se gasta aqui |
+| `Pass` | está aberto | ela vai, com quem estiver ao lado e quis ir |
+| `Arrive` | já do outro lado, tonta | anda de novo |
+
+`Costs` é cobrado no começo da etapa, na mesma linguagem dos custos de um poder, além do que o próprio poder cobra ao ser usado.
+
+## O que interrompe
+
+| Causa | Quando |
+|---|---|
+| `Injury` | perdeu `HurtFrom` de saúde ou mais dentro da etapa |
+| `Held` | alguém a segurou, por poder ou com as mãos |
+| `Energy` | o custo não coube, dormiu, desmaiou, ou ficou sem o poder ou o objeto que abre |
+| `GiveUp` | saiu do lugar, largou a tecla ou, sem ninguém a conduzi-la, teve medo a partir de `GiveUpFear` |
+
+A consequência é a declarada em `Breaks`: `Injury` (saúde, nunca mata), `Refund` (devolve o que a travessia cobrou), `DazeMs` (fica tonta) e
+`Swept`, só em `Pass`: a passagem a leva assim mesmo, e ela chega longe do lugar. **Causa que não está em `Breaks` não interrompe aquela etapa.**
+Quem sai do jogo no meio deixa a etapa parada; ela segue quando o personagem volta.
+
+## Quem percebe
+
+A luz se vê acordado e sem parede no caminho; o som atravessa parede; o tremor acorda quem dorme. Cada pessoa percebe uma vez, guarda a lembrança
+e leva o susto. Quem viu ainda pode fugir, correr para impedir ou correr para ir junto: pesa a coragem, o medo, a abertura e o laço com quem
+atravessa, vezes o peso do cenário. Correr leva o tempo das pernas: quem não chega antes do fim de `Pass` não impede nem vai. Quem chega ao lado
+segura conforme a força dos dois. Quem o jogador conduz só percebe: o que faz é com ele.
+
+## O que fica
+
+Quem abriu marca o chão dos dois lados (`Mark`): enquanto a marca dura, atravessar dali tira `Ease` da dificuldade. O que estava caído em volta
+(`Drag`) vai junto e cai onde ela chega, na conta dos dois mundos; o que lá não existe se perde e entra no que ficou para trás. Ela chega à rua
+livre mais perto do mesmo ponto, se os dois universos têm o mesmo mapa; senão, onde quem chega costuma aparecer.
+
+## Para a tela
+
+- `POST /multiverse/jump` e `/enter` respondem `preparing` quando o meio leva tempo: ainda não foi.
+- `GET /multiverse/crossing?playerId=` diz a etapa, quando ela começou e acaba, a chance de ceder agora, o que cada interrupção faria neste momento,
+  quem percebeu, as passagens dos outros que ele percebe e as marcas do chão.
+- `DELETE /multiverse/crossing?playerId=` desiste. O admin não passa por nada disso: a ordem dele é na hora.
