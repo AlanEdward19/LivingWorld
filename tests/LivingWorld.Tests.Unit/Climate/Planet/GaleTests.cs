@@ -127,16 +127,21 @@ public sealed class GaleTests
     {
         var v = BeforeTheGale("""{ "HurtMs": 17.2, "HurtPerHourPerMs": 1 }""");
         var outside = v.World.AliveNpcIndex.Alive.Where(n => n.CurrentAction == ActionType.Idle && !n.IsAway).Take(2).ToList();
-        foreach (var npc in outside)
+        void PutOut()
         {
-            var street = npc.CurrentLocation;
-            while (BuildingGroundIndex.Covered(v.World, street)) street = new CellCoord(street.X + 1, street.Y);
-            npc.ExitBuilding();
-            npc.MoveTo(street, v.World.CurrentDate.TotalHours);
-            npc.SetControlledAction(ActionType.Idle);
+            foreach (var npc in outside)
+            {
+                var street = npc.CurrentLocation;
+                while (BuildingGroundIndex.Covered(v.World, street)) street = new CellCoord(street.X + 1, street.Y);
+                npc.ExitBuilding();
+                npc.MoveTo(street, v.World.CurrentDate.TotalHours);
+                npc.SetControlledAction(ActionType.Idle);
+            }
         }
+        PutOut();
         v.Clock.Run(v.World, 1);
         Assert.DoesNotContain(v.Log.Events, e => e.Kind == WorldEventKind.GaleInjury); // a hora de correr
+        PutOut(); // antes de o vento chegar, quem está à toa ainda passeia, e o passeio pode ter acabado em casa
         outside[0].SetHealth(80);
         outside[1].SetHealth(5);
         while (Gales.WindNow(v.World) > 0) v.Clock.Run(v.World, 1);

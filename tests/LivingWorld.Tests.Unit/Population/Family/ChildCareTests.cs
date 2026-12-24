@@ -137,6 +137,12 @@ public class ChildCareTests
         small.Child.Incarnate("jogador");
         Leave(small.World, small.Mother, small.Far, stay: 9);
         Assert.Null(small.Child.CarriedBy);
+
+        // sob ordem alheia (a posse), sem jogador: também não
+        var held = House(SmallChildRules.Default);
+        held.Child.SetControlledAction(ActionType.Idle);
+        Leave(held.World, held.Mother, held.Far, stay: 9);
+        Assert.Null(held.Child.CarriedBy);
     }
 
     [Fact]
