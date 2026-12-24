@@ -57,6 +57,7 @@ public sealed class EmploymentSystem : ISimulationSystem
         foreach (var npc in JobSeekers(world))
         {
             if (WorkplaceThatHires(world, vacancyIndex, npc) is not { } workplace) continue;
+            if (LivingWorld.Simulation.Crime.Fame.EmployerRefuses(world, ctx, npc, workplace.Id.Value)) continue; // #165: a má fama
             if (!workplace.Hire(npc.Id).IsSuccess) continue;
             npc.Hire(workplace.Id);
             npc.ChangeTrade(LivingWorld.Simulation.Population.Trades.TradeWork.PlacedTradeOf(world, npc), ctx.CurrentTick); // #96: volta ao ofício do lugar
@@ -71,7 +72,7 @@ public sealed class EmploymentSystem : ISimulationSystem
         var seekers = new List<LivingWorld.Domain.Population.Npc>();
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
-            if (npc.Employer is not null || !npc.IsAlive) continue;
+            if (npc.Employer is not null || !npc.IsAlive || world.Crime?.Court?.CustodyOf(npc.Id.Value) is not null) continue; // #165: o preso não procura emprego
             int age = npc.AgeYears(world.CurrentDate);
             if (world.LifeStageRules.LifeStageOf(age) != LifeStage.Adult || !world.PopulationRules.IsTradeAge(age)) continue; // #532 (AD-375)
             seekers.Add(npc);

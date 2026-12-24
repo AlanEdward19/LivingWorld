@@ -21,7 +21,7 @@ public sealed class PowerSavedWorldTests
         ("Reliability", "Energy"), ("Reliability", "Forms"), ("Reliability", "Cast"), ("Reliability", "Name"), ("PowerIds", "Runtime"), ("Manifestation", "Reaction"),
         ("CulturalResponses", "Origins"), (null, "PowerOrigins"), (null, "DamagePm"), (null, "RepairPm"), (null, "HeldUntilMs"), (null, "HeldBy"), (null, "AnswersTo"),
         (null, "AnswersUntilMs"), (null, "Aggressors"), ("CulturalResponses", "Conduct"), ("Doses", "Practice"),
-        ("Hops", "About"),
+        ("Hops", "About"), ("Reliability", "Toll"), (null, "Strain"), (null, "Harms"), (null, "Defends"), ("Knowers", "Fact"),
     ];
 
     [Fact]

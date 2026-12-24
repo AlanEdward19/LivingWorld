@@ -609,6 +609,12 @@
             "professionName?": "string",
             "sex": "string"
           },
+          "postRoute?": [
+            {
+              "x": "number",
+              "y": "number"
+            }
+          ],
           "power?": {
             "air?": {
               "anchor?": {

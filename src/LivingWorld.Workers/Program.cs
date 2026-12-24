@@ -119,8 +119,16 @@ if (args.Length is 3 or 4 && args[0] == "hash")
 {
     var seed = ulong.Parse(args[1]);
     var ticks = long.Parse(args[2]);
-    var (canonical, volatileHash) = ScenarioRunner.RunAndHash(seed, ticks, args.Length == 4 ? args[3] : "default");
-    Console.WriteLine($"{canonical};{volatileHash}");
+    if (args.Length == 4)
+    {
+        var (canonical, volatileHash) = ScenarioRunner.RunAndHash(seed, ticks, args[3]);
+        Console.WriteLine($"{canonical};{volatileHash}");
+        return 0;
+    }
+    // #165: com LW_CRIME_OFF, o mesmo mundo com regras de crime desligadas (a prova de que desligada a regra o hash é o de antes)
+    var (hashed, hashClock) = ScenarioRunner.Create(seed, crimeRules: CrimeSwitch.CrimeRules());
+    hashClock.Run(hashed, ticks);
+    Console.WriteLine($"{WorldSnapshot.CanonicalHash(hashed)};{WorldSnapshot.VolatileHash(hashed)}");
     return 0;
 }
 
