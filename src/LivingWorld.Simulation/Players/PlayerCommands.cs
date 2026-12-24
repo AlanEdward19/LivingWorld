@@ -59,6 +59,7 @@ public static class PlayerCommands
         if (!own && mode == PossessionMode.Full) npc.SetPossession(PossessionMode.Full, ctx.CurrentTick); // AD-197e: a pessoa fica presa
         else if (!own) PossessionContest.Begin(world, ctx, npc); // AD-197f: a disputa de vontade começa
         StopOnPossession(world, npc);
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopCharge(world, ctx, npc); // #958: a carga que ele fazia sozinho não é ordem do jogador
         PlayerSettle.OutOfTheWall(world, ctx, npc); // #227: nunca preso na parede de um prédio (só o corpo conduzido; o sumiço não passa por aqui)
         PlayerSettle.FineToBody(world, npc); // #225: a pose fina de quando foi solto não vale mais: o corpo está onde o motor o pôs
         LivingWorld.Simulation.Objects.MoodMechanic.Hourly(world, npc, world.CurrentDate.TotalMilliseconds); // #262: quem o jogador conduz já nasce com os desejos do momento (a troca de corpo passa por aqui)
@@ -110,7 +111,10 @@ public static class PlayerCommands
         if (npc is null || npc.ControllerId != playerId) return Result<Unit>.Fail($"{NotFound} jogador não controla este NPC");
         if (ActRefusal(world, npc, action, powerId) is { } refused) return refused;
         if (action == ActionType.Work && PossessorLore.WorkRefusal(world, npc) is { } unknown) return Result<Unit>.Fail(unknown);
+        bool caring = action != npc.CurrentAction && BodyCare.Underway(world, npc);
         npc.SetControlledAction(action, powerId);
+        if (action == ActionType.Idle) BodyCare.Yield(world, npc); // #908: parar é parar: nem o cuidado segue, nem a refeição ou o sono ordenados viram cuidado
+        else if (caring) BodyCare.Stop(world, npc); // #908: a ordem para na hora o que o corpo fazia por conta própria
         WakeNow(world, npc); // AD-197c: o corpo conduzido obedece no próximo tick fino, não na hora cheia
         return Result<Unit>.Ok(Unit.Value);
     }
@@ -204,6 +208,7 @@ public static class PlayerCommands
         if (npc.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin })
             npc.MoveWithinBuilding(new LivingWorld.Domain.Geography.CellCoord(to.X - origin.X, to.Y - origin.Y));
         LivingWorld.Simulation.Objects.Doors.Step(world, ctx, npc, from, to); // #325: cruzou uma porta: a abre (ou fecha atrás de si) e os passos soam
+        LivingWorld.Simulation.Cosmos.Landings.WalkedBy(world, ctx, npc); // #697: quem ele leva nos braços vai junto
         if (rules.PaceOn) npc.Step(now + pace, rules.StepSleep * pace / (double)WorldMillis.PerHour, now);
         return Result<Unit>.Ok(Unit.Value);
     }
@@ -351,6 +356,16 @@ public static class PlayerCommands
         if (npc.CurrentAction != ActionType.Sleep) npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
         npc.ReleaseController();
         WakeNow(world, npc);
+    }
+
+    /// <summary>#217: um corpo que o jogador conduzia morreu e voltou à vida. Se entretanto ele assumiu outro, o que voltou é solto como na
+    /// troca de corpo (<see cref="Switch"/>), seja a pessoa possuída ou o personagem próprio: um jogador conduz um corpo só. Sem outro, ele o retoma.</summary>
+    internal static void BackFromTheDead(WorldState world, Npc npc, long tick)
+    {
+        if (npc.ControllerId is not { } player || !world.Npcs.Any(n => n.IsAlive && n.ControllerId == player && n.Id != npc.Id)) return;
+        PossessionWill.Release(world, npc, tick);
+        PossessionContest.End(world, npc, tick);
+        ReleaseBody(world, npc);
     }
 
     /// <summary>Logout (#63, AD-366): o personagem próprio sai do mundo e a pessoa possuída retoma a vida (<see cref="Leave"/>).

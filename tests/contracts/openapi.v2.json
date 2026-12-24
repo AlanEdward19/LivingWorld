@@ -404,6 +404,10 @@
       },
       "EnterRequest": {
         "properties": {
+          "asPlayer": {
+            "default": false,
+            "type": "boolean"
+          },
           "npcId": {
             "format": "int64",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -656,6 +660,10 @@
       },
       "JumpRequest": {
         "properties": {
+          "asPlayer": {
+            "default": false,
+            "type": "boolean"
+          },
           "enter": {
             "default": true,
             "type": "boolean"
@@ -2960,6 +2968,13 @@
                 "string"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3069,6 +3084,47 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/multiverse/preview": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "toMs",
+            "schema": {
+              "format": "int64",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "universeId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -3659,6 +3715,13 @@
             "in": "path",
             "name": "id",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "packs",
             "schema": {
               "type": "string"
             }

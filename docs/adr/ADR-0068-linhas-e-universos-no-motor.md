@@ -42,6 +42,8 @@ uma travessia o mundo aberto espera, e abrir ou criar outro save responde 409.
   ganha id novo, sem casa, família nem emprego: ali ele é um estranho com o rosto de alguém.
 - Leva corpo, habilidades, lembranças, roupa, carga, moeda e o que sente por quem também existe lá. A moeda é
   queimada na saída e cunhada na chegada: a conta de cada universo fecha, e a diferença é o trânsito.
+- Entre períodos diferentes, ofício, habilidade e carga passam pelas chaves que os dois cenários declaram (`Multiverse.Words`, #756);
+  o que não tem par fica para trás com aviso, e o que ela sabe espera até existir.
 - **É materializado sempre**: um viajante agregado perderia quem é.
 - Em casa ele consta como sumido; na volta retoma o próprio corpo, com a idade e as marcas do que viveu.
 - Queda no meio da travessia: sem a cápsula no registro, a pessoa volta à origem; com ela, a chegada se repete sem duplicar.

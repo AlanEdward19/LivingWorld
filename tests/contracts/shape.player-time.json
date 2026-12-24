@@ -1,5 +1,11 @@
 {
   "canSkip": "boolean",
+  "danger?": [
+    {
+      "id": "string",
+      "text": "string"
+    }
+  ],
   "growing?": "boolean",
   "growth?": {
     "ageYears": "number",
@@ -13,6 +19,17 @@
     "walks": "boolean"
   },
   "lastWakeReason?": "string",
+  "lodging?": {
+    "buildingId": "number",
+    "rentPerMonth": "number",
+    "text": "string"
+  },
+  "loss?": {
+    "atMs": "number",
+    "cause": "string",
+    "npcId": "number",
+    "text": "string"
+  },
   "playersPresent": "number",
   "rhythm": "string",
   "skipping": "boolean",

@@ -90,12 +90,12 @@ public class BedtimeChain412Tests
         Assert.Equal(Hash(NoChain), Hash(null));
     }
 
-    /// <summary>O cuidado emendado começa no passado, dentro da hora: ninguém pode ter ocupado a mesma peça nem o mesmo cômodo num uso privado (o banho e o vaso trancam a porta) ao mesmo tempo que outra pessoa. Sem o começo ajustado (<c>HourUses</c>), 4 choques: dois banhos juntos na semente 11.</summary>
+    /// <summary>O cuidado emendado começa no passado, dentro da hora: ninguém pode ter ocupado a mesma peça nem o mesmo cômodo num uso privado (o banho e o vaso trancam a porta) ao mesmo tempo que outra pessoa. Sem o começo ajustado (<c>HourUses</c>), 4 choques: dois banhos juntos na semente 11. #922: vale também para quem começa na mesma hora cheia (<c>Doors.TurnMs</c>).</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void Two_people_never_share_the_locked_bathroom_nor_a_piece_inside_the_hour()
     {
-        ulong[] seeds = [263, 264, 265, 11];
+        ulong[] seeds = [263, 264, 265, 11, 2]; // #922: a 11 (hora 118) e a 2 (hora 181) têm os choques que o corpo na entrada da casa escondia
         var clashes = new System.Collections.Concurrent.ConcurrentBag<string>();
         int pairs = 0;
         Parallel.ForEach(seeds, seed =>
@@ -103,7 +103,7 @@ public class BedtimeChain412Tests
             var root = SandboxFixtures.Parse();
             root["Seed"] = seed;
             var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
-            for (int h = 0; h < 24 * 6; h++)
+            for (int h = 0; h < 24 * 8; h++)
             {
                 clock.Tick(world);
                 long now = world.CurrentDate.TotalMilliseconds;
@@ -112,8 +112,8 @@ public class BedtimeChain412Tests
                 for (int i = 0; i < uses.Count; i++)
                     for (int j = i + 1; j < uses.Count; j++)
                     {
-                        var (a, b) = (uses[i], uses[j]); // só pares com ao menos um cuidado emendado (o que não começou na hora cheia)
-                        if (a.Who == b.Who || a.StartMs % WorldMillis.PerHour == 0 && b.StartMs % WorldMillis.PerHour == 0 || a.Building != b.Building || ObjectUsage.Resolve(world, a.Building, a.Piece, a.Use).Value is not { } ta || ObjectUsage.Resolve(world, b.Building, b.Piece, b.Use).Value is not { } tb
+                        var (a, b) = (uses[i], uses[j]); // #922: todos os pares, também os que começam na hora cheia
+                        if (a.Who == b.Who || a.Building != b.Building || ObjectUsage.Resolve(world, a.Building, a.Piece, a.Use).Value is not { } ta || ObjectUsage.Resolve(world, b.Building, b.Piece, b.Use).Value is not { } tb
                             || !(a.Piece == b.Piece && ta.Use.Occupies && tb.Use.Occupies) && !Doors.PrivateTogether(world, ta, tb)) continue;
                         Interlocked.Increment(ref pairs);
                         if (a.StartMs < b.EndMs && b.StartMs < a.EndMs) clashes.Add($"{seed} h{h}: {a.Who} {a.Use} {(a.StartMs - now) / 60000}..{(a.EndMs - now) / 60000}, {b.Who} {b.Use} {(b.StartMs - now) / 60000}..{(b.EndMs - now) / 60000} min");

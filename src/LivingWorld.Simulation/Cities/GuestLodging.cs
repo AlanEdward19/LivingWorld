@@ -17,7 +17,7 @@ public static class GuestLodging
 {
     private sealed class PriceCache
     {
-        public long Hour = long.MinValue;
+        public long AtMs = long.MinValue; // #771: o instante, não a hora: no passo fino o preço das 8:55 não é o que se viu às 8:05
         public readonly Dictionary<CityId, ValuationContext> Contexts = new();
     }
 
@@ -78,11 +78,11 @@ public static class GuestLodging
     private static long NightlyPrice(WorldState world, Building building, BuildingRecipe recipe)
     {
         var cache = LazyInitializer.EnsureInitialized(ref Caches).GetOrCreateValue(world);
-        long hour = world.CurrentDate.TotalHours;
-        if (cache.Hour != hour)
+        long atMs = world.CurrentDate.TotalMilliseconds;
+        if (cache.AtMs != atMs)
         {
             cache.Contexts.Clear();
-            cache.Hour = hour;
+            cache.AtMs = atMs;
         }
 
         if (!cache.Contexts.TryGetValue(building.City, out var context))

@@ -5,6 +5,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace LivingWorld.Tests.Unit.History;
 
 /// <summary>Fase 10, T16: par de mutação da fronteira Verdade/Crença (HIST-18).</summary>
+[Collection("HistoryQuerySeparation")] // a mutação desliga uma chave estática que o outro teste lê: nunca ao mesmo tempo
 public class HistoryQuerySeparationMutationTests
 {
     [Fact]

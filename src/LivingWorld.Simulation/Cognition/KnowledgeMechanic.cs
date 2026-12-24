@@ -75,6 +75,10 @@ public static class KnowledgeMechanic
                 for (int i = 0; i < beliefs.Count; i++)
                     if (beliefs[i].Place is { } place && Nearness(rules, place, cell) is > 0 and var near)
                         worst = Math.Max(worst, near * Faded(beliefs[i].Strength, tick - beliefs[i].Tick, rules.PlaceFearHalfLifeDays * rules.LastingFearFactor * hpd));
+            if (psyche.Heard is { } heard) // #144: o lugar de que lhe falaram afasta como um susto só
+                for (int i = 0; i < heard.Count; i++)
+                    if (heard[i].Place is { } place && Nearness(rules, place, cell) is > 0 and var near)
+                        worst = Math.Max(worst, near * Faded(heard[i].Magnitude, tick - heard[i].Tick, rules.PlaceFearHalfLifeDays * hpd));
         }
         for (int i = 0; i < registered.Count; i++)
             if (registered[i].Kind == KnowledgeKind.Danger && Nearness(rules, registered[i].Location, cell) is > 0 and var near)

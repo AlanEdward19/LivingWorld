@@ -61,6 +61,9 @@ internal static class WorkStands
         return derived.Stands[(building.Id.Value, wanted)] = Of(world, building, workplace, derived.Blocked, wanted);
     }
 
+    /// <summary>As de <see cref="BlockedCells"/>, guardadas enquanto o conjunto de prédios não muda (só para ler).</summary>
+    internal static IReadOnlySet<CellCoord> KnownBlockedCells(WorldState world) => DerivedOf(world).Blocked ??= BlockedCells(world);
+
     /// <summary>Células (mundo) cobertas por planta de prédio: ali não é campo.</summary>
     internal static HashSet<CellCoord> BlockedCells(WorldState world)
     {

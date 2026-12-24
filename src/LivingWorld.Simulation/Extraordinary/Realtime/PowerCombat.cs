@@ -16,8 +16,13 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 /// consequências da briga (<see cref="Violence.Wound"/>): caso na justiça, mágoa, vingança e morte.</summary>
 public static class PowerCombat
 {
+    private const long UsualDefenseMs = 60_000;
+
+    /// <summary>O motivo do crime cometido com poder.</summary>
+    internal const string Motive = "poder";
+
     /// <summary>Por quanto tempo devolver em quem começou, ou acudir alguém, é defesa: não abre caso.</summary>
-    internal const long DefenseMs = 60_000;
+    internal static long DefenseMs(WorldState world) => world.Extraordinary.Conduct is { } rules ? (long)(rules.DefenseSeconds * 1000) : UsualDefenseMs;
 
     /// <summary>De quantos agressores a pessoa guarda conta ao mesmo tempo; passou, o ataque mais antigo sai.</summary>
     private const int MaxAggressors = 8;
@@ -77,12 +82,14 @@ public static class PowerCombat
     /// agiu, se antes de agora: a defesa que sai no prazo não vira ataque porque demorou a chegar.</summary>
     internal static bool NoteAttack(WorldState world, Npc attacker, Npc victim, long atMs, long? sinceMs = null)
     {
+        PlayerStance.Fought(world, attacker, atMs);
+        PlayerStance.Fought(world, victim, atMs);
         if (!world.Extraordinary.Enabled || attacker.Id == victim.Id || (world.CarrierOf(attacker.Id) ?? world.CarrierOf(victim.Id)) is null) return false;
         long acted = sinceMs ?? atMs;
         if (Started(victim, attacker, acted) || attacker.Combat is { } c && c.AnswersTo == victim.Id.Value && acted <= c.AnswersUntilMs) return true;
-        var aggressors = (victim.Combat?.Aggressors ?? []).Where(a => a.Id != attacker.Id.Value && a.UntilMs >= atMs - DefenseMs).ToList();
+        var aggressors = (victim.Combat?.Aggressors ?? []).Where(a => a.Id != attacker.Id.Value && a.UntilMs >= atMs - DefenseMs(world)).ToList();
         if (aggressors.Count >= MaxAggressors) aggressors.RemoveAt(0);
-        aggressors.Add(new CombatAggressor(attacker.Id.Value, atMs + DefenseMs));
+        aggressors.Add(new CombatAggressor(attacker.Id.Value, atMs + DefenseMs(world)));
         victim.SetCombat((victim.Combat ?? new CombatState()) with { Aggressors = aggressors });
         return false;
     }
@@ -158,7 +165,7 @@ public static class PowerCombat
         Wound(world, ctx, attacker, victim, harm, defending, atMs, measured);
         if (!victim.IsAlive) return harm;
         PlayerCombat.NoteIncoming(victim, outcome, harm, attacker.Id.Value, atMs);
-        if (attacker.IsAlive && world.Players.CombatOn && world.CrimeOn && !IsHeld(world, victim) && (victim.ControllerId is null || LivingWorld.Simulation.Objects.CriticalNeeds.FreeWill(world, victim)))
+        if (attacker.IsAlive && world.Players.CombatOn && world.CrimeOn && !IsHeld(world, victim) && (victim.ControllerId is null || LivingWorld.Simulation.Objects.CriticalNeeds.FreeWillOn(world, victim)))
             PlayerCombat.React(world, ctx, victim, attacker, atMs);
         return harm;
     }
@@ -168,12 +175,12 @@ public static class PowerCombat
         bool lethal = victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
         if (world.CrimeOn)
         {
-            Violence.Wound(world, ctx, attacker, victim, "poder", harm, lethal,
+            Violence.Wound(world, ctx, attacker, victim, Motive, harm, lethal,
                 ctx.OneShot($"power-wound-{attacker.Id.Value}-{victim.Id.Value}-{atMs}"), defending, victimKnows: true);
             return;
         }
         if (!measured) ctx.LogEvent(WorldEventKind.CombatResolved, $"{attacker.Id.Value}|{victim.Id.Value}|{LivingWorld.Domain.Shared.ResolutionResult.Success}", PowerRealtimeSystem.SystemName);
-        if (lethal) NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide);
+        if (lethal) NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, killer: attacker.Id);
         else
         {
             victim.SetHealth(victim.Health - harm);
