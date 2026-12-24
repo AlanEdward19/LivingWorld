@@ -2379,7 +2379,7 @@ const KIND_TEXT := {"counter": "Balcão", "door": "Porta", "stock": "Despensa", 
 const VERB_TEXT := {"enter": "Entrar", "exit": "Sair", "take": "Pegar", "deposit": "Guardar o que leva", "buy": "Comprar",
 	"sell": "Vender", "sleep": "Dormir", "talk": "Conversar", "strike": "Bater", "abandon": "Abandonar", "up": "Subir",
 	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "carry": "Levar nos braços", "gather": "Cortar lenha", "steal": "Furtar", "return": "Devolver", "eat": "Comer",
-	"socialize": "Conversar", "idle": "Descansar", "home": "Entrar como quem mora aqui", "make": "Fazer"} # #209: a porta e o serviço para quem não sabe a vida da pessoa
+	"socialize": "Conversar", "idle": "Descansar", "home": "Entrar como quem mora aqui", "make": "Fazer", "tear": "Rasgar a fronteira", "mend": "Fechar a fenda"} # #209: a porta e o serviço para quem não sabe a vida da pessoa
 
 
 ## #233: E no jogo: toque faz a ação principal (a primeira linha do motor); segurar (HOLD_S) abre a roda com todas as ofertas.
@@ -2650,6 +2650,11 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			entries.append({"text": "Concentrar-se em %s" % held, "kind": kind, "id": int(offer.id), "verb": "concentrate", "resource": -1, "name": held,
 				"jump": "jump" in offer.verbs, "cross": "cross" in offer.verbs})
 			continue
+		if kind == RIFT_KIND: # #695: rasga a fronteira, ou fecha a fenda, com o que leva nas mãos
+			var tool: String = name_of.call(int(offer.id)) if name_of.is_valid() else "o que leva nas mãos"
+			for verb in offer.verbs:
+				entries.append({"text": "%s com %s" % [VERB_TEXT[verb], tool], "kind": kind, "id": int(offer.id), "verb": String(verb), "resource": -1})
+			continue
 		for verb in offer.get("verbs", []):
 			if has_social and String(verb) == "talk":
 				continue
@@ -2674,6 +2679,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 
 
 const PASSAGE_KIND := "crossing"
+const RIFT_KIND := "rift"
 const ERRANDS_KIND := "errands" ## #298: a oferta de sair de casa (o motor: `PlayerInteractions.Errands`)
 const MARKET_VERB := "market"
 const CRAVING_VERB := "craving" ## #420: a ida ao mercado só pelo desejo da gestante ("Comprar sorvete para Marina (desejo)"): vai direto, sem a lista

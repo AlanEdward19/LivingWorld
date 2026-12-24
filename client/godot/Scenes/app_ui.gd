@@ -860,6 +860,7 @@ static func build_scene(app) -> void:
 	app.day_cycle.bind(app._sun, app._environment, app.world_view.window_material, app.world_view.lamp_material)
 	app.incursion_sky = IncursionSky.new() # #912: outro universo no céu, quando houver
 	app.incursion_sky.setup(app)
+	app.incursion_sky.told.connect(app.multiverse.hear_sky)
 	app.add_child(app.incursion_sky)
 	app.world_view.weather_changed.connect(app._on_weather) # AD-180: sol do motor e indicador do tempo
 	FrameCost.add("app.build_scene", started)

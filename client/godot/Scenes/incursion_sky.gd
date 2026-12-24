@@ -4,6 +4,8 @@ extends Node3D
 ## causa, etapa ou desfecho é conhecido aqui. Sem incursão nada disto existe: nenhum nó, nenhum quadro, nenhum pedido: quem avisa que há
 ## uma é o status do relógio, que a cidade já lê (`incursion`).
 
+signal told(list: Array, universes: Array) ## o que o motor respondeu, com uma incursão à vista (a porta das linhas ouve: #695)
+
 const Rift := preload("res://Scenes/render/rift_sky.gd")
 const City := preload("res://Scenes/render/rift_city.gd")
 const Debris := preload("res://Scenes/render/rift_debris.gd")
@@ -104,9 +106,10 @@ func ask() -> void:
 	_asking = true
 	var source = api
 	var reply: Dictionary = await source.incursions()
+	var known: Array = []
 	if reply.ok and reply.body is Array and (not seen.is_empty() or reply.body.any(func(raw) -> bool: return not read(raw, "").get("ended", true))):
 		# o motor troca o universo aberto sozinho (uma travessia, a fuga de um fim): com incursão à vista, pergunta-se sempre onde se está
-		_note_universes(await source.universes())
+		known = _note_universes(await source.universes())
 	var job: Variant = null
 	if reply.ok and not seen.is_empty():
 		var current: Dictionary = await source.multiverse_job()
@@ -121,16 +124,18 @@ func ask() -> void:
 		take(reply.body)
 		if _wait != null:
 			_wait.tell(seen, job)
+		if reply.body is Array and not known.is_empty():
+			told.emit(reply.body, known)
 	if int(reply.status) != 404 and (_told or not seen.is_empty()): # sem nenhuma, o próximo aviso é do status. 404: servidor sem multiverso; só outro mundo muda isso
 		_timer.start(POLL_ACTIVE if not seen.is_empty() else POLL_IDLE)
 	else:
 		_timer.stop()
 
 
-func _note_universes(reply: Dictionary) -> void:
+func _note_universes(reply: Dictionary) -> Array:
 	var list: Variant = reply.body.get("universes") if reply.body is Dictionary else reply.body
 	if not reply.ok or not list is Array:
-		return
+		return []
 	_kinds = {}
 	_universe = ""
 	for u in list:
@@ -138,6 +143,7 @@ func _note_universes(reply: Dictionary) -> void:
 			_kinds[str(u.get("id"))] = str(u.get("kind", ""))
 			if u.get("isCurrent") == true:
 				_universe = str(u.get("id"))
+	return list
 
 
 ## A lista do motor: a incursão aberta deste universo que mais aparece é a do céu; a que se via e acabou passa pelo seu fim, mesmo visto de

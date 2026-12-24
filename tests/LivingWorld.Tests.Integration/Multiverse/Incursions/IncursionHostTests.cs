@@ -356,6 +356,23 @@ public class IncursionHostTests
         }
     }
 
+    /// <summary>#695: quem rasga a fronteira no mundo vê o outro universo na hora cheia seguinte, sem esperar a virada do dia.</summary>
+    [Fact]
+    public void A_tear_made_in_the_world_starts_the_collision_within_the_hour()
+    {
+        using var host = new MultiverseHost(rules: With(Short), powers: Powers("multiverse.tear:60"));
+        host.Live(3);
+        Sibling(host);
+        host.LiveHours(5, wait: true);
+        Assert.Empty(host.Service.Incursions());
+        var tearer = host.World.Npcs.First(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) is >= 16 and < 70);
+        Give(host.World, tearer);
+        Assert.True(IncursionActs.Tear(host.World, new(host.World, host.World.Rng, host.World.Scheduler), tearer).Value);
+        host.LiveHours(1, wait: true);
+        Assert.Equal("rasgador", Only(host).CauseId);
+        Assert.NotNull(IncursionActs.Ongoing(host.World));
+    }
+
     [Fact]
     public void Mending_before_the_overlap_averts_it_and_the_strain_is_spent()
     {

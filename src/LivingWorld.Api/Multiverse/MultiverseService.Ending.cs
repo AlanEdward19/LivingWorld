@@ -218,7 +218,11 @@ public sealed partial class MultiverseService
     {
         if (world.Multiverse is null) return;
         lock (_library.Gate)
-            if (ReferenceEquals(world, _host.Current) && _store.Of(_library.CurrentId) is { } registry) Land(registry, _library.CurrentId, world, _library.ContextOf(world), late: false);
+            if (ReferenceEquals(world, _host.Current) && _store.Of(_library.CurrentId) is { } registry)
+            {
+                Land(registry, _library.CurrentId, world, _library.ContextOf(world), late: false);
+                if (Touched(world)) Collide(Open(registry, _library.CurrentId));
+            }
     }
 
     /// <summary>Uma incursão decidida acaba, ao lado do mundo aberto: o povo sente, quem escapa parte, o resto morre com o mundo dele, e fica a ficha do que houve.</summary>

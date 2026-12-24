@@ -11,6 +11,10 @@ const OUTCOMES := [["success", "Chega certo", Color("9fe0a8")], ["partial", "Che
 const UNSEEN := {"sound": "Um estrondo veio de perto, e você não sabe explicar.", "tremor": "O chão tremeu, e você não sabe por quê."}
 
 
+static func upper(text: String) -> String:
+	return text[0].to_upper() + text.substr(1) if text != "" else text
+
+
 static func plural(count: int, one: String, many: String) -> String:
 	return "%d %s" % [count, one if count == 1 else many]
 

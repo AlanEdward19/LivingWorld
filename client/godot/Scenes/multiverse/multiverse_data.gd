@@ -8,6 +8,8 @@ var available := false ## o mundo aberto liga o bloco Multiverse
 var asked := false
 var universes: Array = []
 var timeline: Dictionary = {}
+var incursions: Array = [] ## as em curso primeiro
+var collides := false ## o servidor conhece as colisões entre universos (#691); servidor de antes = 404
 var _previews := {} ## pedido -> resposta (com a tela aberta o mundo está parado e o passado não muda; limpa ao recarregar)
 
 
@@ -33,7 +35,42 @@ func load_all(player_id: String = "") -> bool:
 		return false
 	universes = list.body
 	timeline = line.body
+	await load_incursions()
 	return true
+
+
+func load_incursions() -> void:
+	var response: Dictionary = await api._fetch("/multiverse/incursions")
+	collides = response.ok and response.body is Array
+	incursions = response.body if collides else []
+
+
+## A colisão em curso do universo aberto ({} = nenhuma).
+func collision() -> Dictionary:
+	var here := String(current().get("id", ""))
+	for incursion in incursions:
+		if incursion.get("endedMs") == null and here in incursion.universes:
+			return incursion
+	return {}
+
+
+## Começa uma colisão com `universe_id`, por ordem de quem criou o mundo. Vazio = começou.
+func start_incursion(universe_id: String) -> String:
+	return await _incursion("/multiverse/incursions", {"universeId": universe_id})
+
+
+## Quem criou o mundo fecha a fenda de vez.
+func mend_incursion(id: String) -> String:
+	return await _incursion("/multiverse/incursions/%s/mend" % id.uri_encode(), {})
+
+
+func _incursion(path: String, body: Dictionary) -> String:
+	var response: Dictionary = await api.transport.request("POST", path, body, {})
+	if response.status in [200, 202]:
+		return ""
+	if response.body is Dictionary and String(response.body.get("error", "")).begins_with("Multiverse.Incursions:"):
+		return "Neste mundo os universos não colidem. Dá para ligar isso ao criar um mundo novo."
+	return refusal(response)
 
 
 ## Só os universos: qual deles está aberto agora.

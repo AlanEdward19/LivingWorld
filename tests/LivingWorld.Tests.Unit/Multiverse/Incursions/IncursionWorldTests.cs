@@ -13,6 +13,7 @@ using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Multiverse.Incursions;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Simulation.Snapshot;
@@ -105,6 +106,33 @@ public class IncursionWorldTests
         Collide(healer, Rules());
         Assert.True(IncursionActs.Mend(healer, Context(healer), hand).IsSuccess);
         Assert.Equal((0.25, "incursion-1"), (Deeds(healer, IncursionDeedKind.Mend).Single().Amount, Deeds(healer, IncursionDeedKind.Mend).Single().IncursionId));
+    }
+
+    /// <summary>#695: quem joga rasga e costura no mundo: o que leva nas mãos aparece no que o corpo pode fazer, só quando serve, e fazer é o ato de qualquer pessoa.</summary>
+    [Fact]
+    public void What_is_in_the_hands_is_offered_to_tear_and_then_to_mend()
+    {
+        var (world, _, _) = Village(Rules());
+        var me = Adult(world);
+        InteractionOffer? Rift() => PlayerInteractions.Offers(world, me).SingleOrDefault(o => o.Kind == PlayerInteractions.RiftKind);
+        Hands.Take(world, me);
+        Assert.Null(Rift());
+        Assert.True(Hands.PickUp(world, me, new ResourceType(Seal), 1, 1).IsSuccess);
+        Assert.Null(Rift()); // sem fenda, o remédio não tem o que fechar
+        Hands.Take(world, me);
+        Assert.True(Hands.PickUp(world, me, new ResourceType(Key), 1, 1).IsSuccess);
+        Assert.Equal((Key, "tear"), ((int)Rift()!.Id, Rift()!.Verbs.Single()));
+        Assert.True(PlayerInteractions.Interact(world, Context(world), me, PlayerInteractions.RiftKind, Key, "tear").IsSuccess);
+        Assert.Equal((0.5, me.Id), (Deeds(world, IncursionDeedKind.Tear).Single().Amount, Deeds(world, IncursionDeedKind.Tear).Single().Npc!.Value));
+
+        Collide(world, Rules(), "chave", me);
+        Assert.Null(Rift()); // já há uma fenda: a chave não rasga outra
+        Hands.Take(world, me);
+        Assert.True(Hands.PickUp(world, me, new ResourceType(Seal), 1, 1).IsSuccess);
+        Assert.Equal((Seal, "mend"), ((int)Rift()!.Id, Rift()!.Verbs.Single()));
+        Assert.True(PlayerInteractions.Interact(world, Context(world), me, PlayerInteractions.RiftKind, Seal, "mend").IsSuccess);
+        Assert.Equal((0.35, 0L), (Deeds(world, IncursionDeedKind.Mend).Single().Amount, Hands.Of(world, me).Quantity));
+        Assert.False(PlayerInteractions.Interact(world, Context(world), me, PlayerInteractions.RiftKind, Seal, "mend").IsSuccess);
     }
 
     /// <summary>O que está nas mãos vale igual com a carga no corpo (<paramref name="cargo"/> desligado) e com ela no inventário (#176).</summary>

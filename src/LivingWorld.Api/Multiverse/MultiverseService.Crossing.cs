@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Multiverse.Incursions;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
@@ -336,7 +337,20 @@ public sealed partial class MultiverseService
     private void HourTurnedDormant(Guid id, WorldState world, BufferingWorldEventSink sink)
     {
         lock (_library.Gate)
-            if (_store.Of(id) is { } registry) Land(registry, id, world, ContextOf(world, sink), late: false);
+            if (_store.Of(id) is { } registry)
+            {
+                Land(registry, id, world, ContextOf(world, sink), late: false);
+                if (Touched(world)) Collide(new Place(registry, id, world, ContextOf(world, sink), () => SaveDormant(id, world, sink)));
+            }
+    }
+
+    /// <summary>Alguém rasgou a fronteira ou fechou a fenda nesta hora? Vale já na hora cheia, sem esperar a virada do dia (#695).</summary>
+    private static bool Touched(WorldState world)
+    {
+        if (world.Multiverse?.Deeds is not { Count: > 0 } deeds) return false;
+        foreach (var deed in deeds)
+            if (deed.Kind is IncursionDeedKind.Tear or IncursionDeedKind.Mend) return true;
+        return false;
     }
 
     /// <summary>A virada do dia do universo aberto. O mundo inteiro espera por ela: atravessem quantos atravessarem, vire a etapa que virar, ele é gravado uma vez só (#691).

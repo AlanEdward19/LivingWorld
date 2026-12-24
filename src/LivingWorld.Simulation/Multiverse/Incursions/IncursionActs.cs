@@ -61,6 +61,17 @@ public static class IncursionActs
 
     private static IncursionRemedy? Remedy(WorldState world, IncursionRules rules, Npc npc) => Hands.Of(world, npc) is { Quantity: > 0 } held ? rules.Relief.Remedies.FirstOrDefault(r => r.ResourceId == held.ResourceId) : null;
 
+    /// <summary>O que <paramref name="npc"/> leva nas mãos faz algo à fronteira agora? Rasga quando nada vem vindo; fecha a fenda que há.</summary>
+    internal static (int ResourceId, string Verb)? InHand(WorldState world, Npc npc)
+    {
+        if (RulesOf(world) is not { } rules) return null;
+        if (Ongoing(world) is null) return Artifact(world, rules, npc) is { ResourceId: { } tool } ? (tool, TearVerb) : null;
+        return Remedy(world, rules, npc) is { } remedy ? (remedy.ResourceId, MendVerb) : null;
+    }
+
+    internal const string TearVerb = "tear";
+    internal const string MendVerb = "mend";
+
     /// <summary>Tira força da incursão em curso: o poder pelo motor de poderes; o remédio, gastando uma unidade.</summary>
     public static Result<bool> Mend(WorldState world, TickContext ctx, Npc npc)
     {

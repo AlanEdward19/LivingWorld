@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Multiverse.Incursions;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scheduling;
 
@@ -155,6 +156,8 @@ public static partial class PlayerInteractions
         FreightOffers(world, npc, at, offers); // #265
         if (LivingWorld.Simulation.Multiverse.CrossingMeans.HeldArtifact(world, npc) is { } key) // #1167: o que leva nas mãos abre passagem; o destino se escolhe na régua
             offers.Add(Offer(CrossingKind, key.ResourceId, "", [.. new[] { key.Jump ? "jump" : null, key.Cross ? "cross" : null }.OfType<string>()], at, [new InteractionResource(key.ResourceId, 1, 0)]));
+        if (IncursionActs.InHand(world, npc) is { } rift) // #695: o artefato que rasga a fronteira, o remédio que fecha a fenda
+            offers.Add(Offer(RiftKind, rift.ResourceId, "", [rift.Verb], at, [new InteractionResource(rift.ResourceId, 1, 0)]));
         // #267: vender a casa só do menu dela (de dentro): na soleira, o E principal nunca é "Vender · Sua casa"
         if (sale is not null) offers.Add(sale);
         return PlayerCustody.Offers(world, npc, offers); // #165: preso, só o que cabe na cela e os pedidos à corte
@@ -178,6 +181,9 @@ public static partial class PlayerInteractions
 
     /// <summary>#1167: o objeto que atravessa. A oferta só diz que dá: quem abre a passagem, com o destino, é <c>POST /multiverse/jump</c> ou <c>/enter</c>.</summary>
     public const string CrossingKind = "crossing";
+
+    /// <summary>#695: rasgar a fronteira entre universos, ou fechar a fenda, com o que se leva nas mãos. O poder que faz o mesmo é um poder como outro qualquer.</summary>
+    public const string RiftKind = "rift";
 
     /// <summary>Faz a interação, se ela está na oferta de agora. Erros começam como os de <see cref="PlayerCommands"/> (a borda mapeia
     /// 404, 409, 400); a recusa da vontade começa com <see cref="PlayerCommands.Refused"/>.</summary>
@@ -229,6 +235,8 @@ public static partial class PlayerInteractions
                 ? Fail(hit.Error!) : Done(offer, verb, 0, 0),
             ("person", _) => PlayerOrders.AbandonChild(world, ctx, npc, world.FindNpc(new NpcId(id))!) is { IsSuccess: false } left
                 ? Fail(left.Error!) : Done(offer, verb, 0, 0),
+            (RiftKind, _) => (verb == IncursionActs.TearVerb ? IncursionActs.Tear(world, ctx, npc) : IncursionActs.Mend(world, ctx, npc)) is { IsSuccess: false } kept
+                ? Fail($"{PlayerCommands.Conflict} {kept.Error}") : Done(offer, verb, 0, 0),
             (CrossingKind, _) => Fail("interact: a passagem se abre com o destino escolhido"),
             _ => Sale(world, ctx, npc, new BuildingId(id), offer),
         };

@@ -15,6 +15,7 @@ const PassageWatch := preload("res://Scenes/multiverse/passage_watch.gd")
 const PASSAGE_STAGE := 189 ## `WorldEventKind.PassageStage`: o contrato manda o número (conferido por teste)
 const DATE_POLL_S := 2.0 ## só enquanto ele não sabe que dia é
 const Words := preload("res://Scenes/multiverse/multiverse_text.gd")
+const Collision := preload("res://Scenes/multiverse/incursion_text.gd")
 
 var app
 var data: Data
@@ -31,6 +32,8 @@ var door: PortalDoor = null ## a passagem aberta na rua, à espera de quem ande 
 var _opening := false
 var _paused := false ## o relógio corria e esta tela o parou
 var _cancelled := false
+var _seen := {} ## a colisão como foi dita da última vez
+var _here := "" ## o universo em que se estava na última leitura do céu
 
 
 func _init(p_app) -> void:
@@ -47,6 +50,54 @@ func offer() -> void:
 	if app.pause_menu != null:
 		app.pause_menu.offer_time_travel()
 	watch_date()
+
+
+## O céu leu as colisões (#912): só há pedido com uma à vista. Outro universo vem vindo, mudou de etapa, ou o mundo aberto já é outro? O fim de um
+## universo troca o mundo no servidor sem pedido daqui.
+func hear_sky(list: Array, universes: Array) -> void:
+	if busy() or universes.is_empty():
+		return
+	data.incursions = list
+	data.collides = true
+	data.universes = universes
+	var here := String(data.current().get("id", ""))
+	var before := _here
+	_here = here
+	if before != "" and here != before:
+		await _swept(before)
+	else:
+		_tell_collision(data.collision())
+
+
+## Diz cada etapa uma vez. Quem conduz alguém só ouve o que se vê no céu: o nome do outro mundo e o prazo são de quem administra.
+func _tell_collision(now: Dictionary) -> void:
+	if not now.is_empty() and String(now.stage) != String(_seen.get("stage", "")):
+		var stage_said: String = "%s." % now.stageName if app.player_hud.is_active else Collision.deadline(now, calendar())
+		app.toasts.push("%s vem na direção deste mundo. %s" % [Words.upper(_other(now, _here)), stage_said])
+	elif now.is_empty() and not _seen.is_empty():
+		for incursion in data.incursions:
+			if incursion.id == _seen.id and incursion.get("endedMs") != null:
+				app.toasts.push(Words.upper(Collision.ended(incursion, _other(incursion, _here), _here)))
+	_seen = now
+
+
+func _other(incursion: Dictionary, here: String) -> String:
+	return "o outro universo" if app.player_hud.is_active else Collision.other(incursion, here, data.universes)
+
+
+## O mundo em que se estava acabou ou foi trocado por outra pessoa: a passagem cobre a troca, e quem joga segue no corpo que o servidor lhe deu.
+func _swept(before: String) -> void:
+	var why := "O mundo aberto agora é outro."
+	for incursion in data.incursions:
+		if incursion.get("endedMs") != null and before in incursion.universes:
+			why = Words.upper(Collision.ended(incursion, _other(incursion, before), before))
+			break
+	shut_door()
+	var player: String = app.player_hud.player_id if app.player_hud.is_active else ""
+	_cover_up()
+	await passage.undo("Este mundo se desfaz", false)
+	var here: Dictionary = data.current()
+	_arrive({"universe": here, "atMs": here.nowMs, "npcId": await data.body_of(player), "detail": why}, {})
 
 
 ## O que a tecla, o menu ☰ e a pausa abrem: quem conduz alguém lê o diário, que não leva a lugar nenhum.
