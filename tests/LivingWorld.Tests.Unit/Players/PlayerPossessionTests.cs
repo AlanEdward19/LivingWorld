@@ -1,5 +1,5 @@
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Infrastructure.EventLog;
