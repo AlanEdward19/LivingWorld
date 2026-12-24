@@ -223,6 +223,7 @@ public static class PowerCombat
             PlayerCombat.NoteIncoming(target, CombatOutcome.Dodged, 0, npc.Id.Value, now);
             return;
         }
+        var road = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.RoadOf(world, target);
         if (!PowerMobility.StopFlight(world, ctx, target)) PowerMobility.ForceDown(world, ctx, target);
         PowerCommands.StopCharge(world, ctx, target);
         if (target.CurrentAction == ActionType.Travel)
@@ -231,6 +232,7 @@ public static class PowerCombat
             target.SetCurrentActionAtMs(ActionType.Idle, now);
             target.MoveTo(here, ctx.CurrentTick);
         }
+        LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.PayRoad(world, ctx, target, road); // #872: o que já andou da ida
         if (target.Fine is { } pose) target.SetFine(pose with { HeadingX = 0, HeadingY = 0, Run = false, AtMs = now });
         double Force(Npc who) => (who.MuscleMass + 5) * AttributeMechanic.StrengthMultiplier(world, who);
         long until = now + (long)Math.Max(1, Math.Round(grab.HoldMs * Math.Clamp(Force(npc) / Math.Max(1, Force(target)), 0.25, 2)));
