@@ -40,7 +40,7 @@ public static class CosmosEndpoints
             foreach (string kind in (kinds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 if (char.IsLetter(kind[0]) && Enum.TryParse<CosmosEventKind>(kind, ignoreCase: true, out var known)) wanted.Add(known);
                 else return Results.BadRequest(new { error = $"kinds: não existe '{kind}'" });
-            return Results.Ok(CosmosView.Events(cosmos, cosmos.Events.Window(from, to, wanted.Count == 0 ? null : wanted.Contains), from, to));
+            return Results.Ok(CosmosView.Events(cosmos, LivingWorld.Simulation.Cosmos.Landings.Window(world, from, to, wanted.Count == 0 ? null : wanted.Contains), from, to));
         });
     }
 

@@ -47,4 +47,23 @@ public class OrganizationEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/organizations/{founded.Value.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/organizations/999")).StatusCode);
     }
+
+    /// <summary>A virada do mês mexe nos membros dentro do lock do laço de tick: quem lê espera ela acabar.</summary>
+    [Theory]
+    [InlineData("/organizations")]
+    [InlineData("/organizations/1")]
+    public async Task They_wait_for_the_tick_loop_instead_of_reading_a_world_in_the_middle_of_a_change(string route)
+    {
+        var client = _factory.CreateClient();
+        await client.GetAsync(route); // servidor quente: a espera abaixo é só a do lock
+        var gate = _factory.Services.GetRequiredService<LivingWorld.Api.World.SavedWorldLibrary>().Gate;
+        using ManualResetEventSlim held = new(), release = new();
+        var tick = Task.Factory.StartNew(() => { lock (gate) { held.Set(); release.Wait(); } }, TaskCreationOptions.LongRunning);
+        held.Wait();
+        var read = client.GetAsync(route);
+        try { Assert.NotSame(read, await Task.WhenAny(read, Task.Delay(500))); }
+        finally { release.Set(); }
+        await tick;
+        await read;
+    }
 }

@@ -144,6 +144,7 @@ var _player_pending: Dictionary = {} ## seq -> _Pending
 const CHANNEL_TIMEOUT_S := 5.0
 
 
+signal ghost_seen(seen: Dictionary) ## #783: o corpo viu, ouviu ou deixou de perceber um fantasma (`{how, text, npcId, x, y, floor, observable, appearance}`), empurrado pelo canal
 signal mind_said(line: Dictionary) ## #207: a pessoa possuída respondeu ou pensou (`{kind, npcId, text, about, ...}`), empurrado pelo canal
 
 
@@ -176,6 +177,7 @@ func close_player_channel() -> void:
 
 func _drop_player_channel() -> void:
 	player_channel = null
+	ghost_seen.emit({"how": "gone"}) # #783: sem canal ninguém diz que ele se foi; ao voltar, o motor manda de novo o que ainda está lá
 	for seq in _player_pending.keys():
 		_player_pending[seq].done.emit({"status": 0, "body": null})
 	_player_pending.clear()
@@ -184,6 +186,9 @@ func _drop_player_channel() -> void:
 func _on_player_reply(data) -> void:
 	if data is Dictionary and data.get("push") == "mind": # #207: sem `seq`: ninguém pediu
 		mind_said.emit(data)
+		return
+	if data is Dictionary and data.get("push") == "ghost": # #783
+		ghost_seen.emit(data)
 		return
 	if not (data is Dictionary) or not _player_pending.has(int(data.get("seq", -1))):
 		return
@@ -527,6 +532,14 @@ func treasury(city_id: String) -> Dictionary:
 	return await _fetch("/cities/%s/treasury" % city_id.uri_encode(), "city-treasury")
 
 
+## História da cidade (#125): `belief` é o que os moradores contam; `truth` só responde a quem tem a credencial de motor,
+## e o servidor guarda o nome de quem leu.
+func trajectory(city_id: String, view: String, actor: String = "admin") -> Dictionary:
+	var token := OS.get_environment("LW_ENGINE_SCOPE_TOKEN")
+	var headers := {"X-Engine-Scope": token, "X-Admin-Actor": actor} if view == "truth" and token != "" else {}
+	return await _fetch("/cities/%s/trajectory?view=%s" % [city_id.uri_encode(), view], "city-trajectory-" + view, headers)
+
+
 func workplace_trades(workplace_id: int) -> Dictionary:
 	return await _fetch("/workplaces/%d/trades" % workplace_id, "workplace-trades")
 
@@ -600,8 +613,9 @@ func packs() -> Dictionary:
 	return await _fetch("/packs", "packs")
 
 
-func period_catalog(period_id: String) -> Dictionary:
-	return await _fetch("/periods/%s/catalog" % period_id.uri_encode())
+## `pack_ids` (#732): o catálogo com estes pacotes no lugar dos que o período traz; nulo = o do período como ele é.
+func period_catalog(period_id: String, pack_ids: Variant = null) -> Dictionary:
+	return await _fetch("/periods/%s/catalog" % period_id.uri_encode() + ("" if pack_ids == null else "?packs=" + ",".join(pack_ids).uri_encode()))
 
 
 ## Cenário do período como TEXTO cru (ver JsonRaw), com a seed trocada; "" se o período não carregou.

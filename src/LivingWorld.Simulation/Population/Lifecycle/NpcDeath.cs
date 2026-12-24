@@ -1,5 +1,6 @@
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
@@ -20,12 +21,13 @@ public static class NpcDeath
 {
     /// <param name="cause">Nome da causa no payload (<c>npcId|nome</c>) quando o kind não a diz (AD-164: a sobra da tábua e o
     /// combate saem como <c>Death</c>); vazio, o payload é só o id.</param>
-    public static void Apply(WorldState world, TickContext ctx, Npc npc, WorldEventKind kind, string cause = "")
+    /// <param name="killer">#217: quem o matou, para que a criança que renasce dele não o ame.</param>
+    public static void Apply(WorldState world, TickContext ctx, Npc npc, WorldEventKind kind, string cause = "", NpcId? killer = null)
     {
-        NpcInstantiationMechanic.OnCarrierDeath(world, ctx, npc);
+        NpcInstantiationMechanic.OnCarrierDeath(world, ctx, npc, killer);
         npc.Die(world.CurrentDate);
         EstateSystem.Settle(world, ctx, npc);
-        SoulMechanic.OnCarrierDeath(world, npc);
+        SoulMechanic.OnCarrierDeath(world, ctx, npc);
         world.AliveNpcIndex.OnDied(npc);
         string id = npc.Id.Value.ToString();
         long deathEvent = ctx.LogEvent(kind, cause.Length == 0 ? id : id + "|" + cause, sourceSystem: "NpcDeath");

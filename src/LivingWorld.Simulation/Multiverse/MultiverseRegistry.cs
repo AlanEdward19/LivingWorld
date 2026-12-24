@@ -13,8 +13,10 @@ public sealed record OpenCrossing(string Id, Guid Home, NpcId Person, Guid To,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? Waiting = null, long ArrivesAtMs = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null);
 
-/// <summary>Quem é de <paramref name="Home"/> e morreu em <paramref name="In"/>: em casa ninguém sabe (consta como sumido), mas o jogador dele sabe.</summary>
-public sealed record LostTraveler(Guid Home, NpcId Person, Guid In, string InName);
+/// <summary>Quem é de <paramref name="Home"/> e morreu em <paramref name="In"/>: em casa ninguém sabe (consta como sumido), mas o jogador dele sabe.
+/// Com <paramref name="SplitAt"/>, é a cópia que uma linha fez dele, e não ele.</summary>
+public sealed record LostTraveler(Guid Home, NpcId Person, Guid In, string InName,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null);
 
 /// <summary>O registro de universos de um multiverso (ADR-0068): fichas, relógio comum, âncoras, coleta e o diário do que atravessa.
 /// Lógica pura, sem disco nem relógio de máquina; quem hospeda guarda o JSON. Universo parado é só a ficha: nada aqui percorre
@@ -95,6 +97,7 @@ public sealed class MultiverseRegistry
     /// <summary>O que a ficha diz do mundo sem abri-lo: o universo físico em volta e os pacotes de que ele nasceu.</summary>
     public void Describe(Guid id, WorldState world) =>
         Change(id, r => r with { CosmosId = world.Cosmos?.UniverseId, PackIds = [.. (world.Packs ?? []).Select(p => p.Id)] });
+    public void Rewrote(Guid id, FactRewrite rewrite) => Change(id, r => r with { Rewrite = rewrite });
     public void Pin(Guid id, bool pinned) => Change(id, r => r with { Pinned = pinned });
 
     /// <summary>Ponto da #691: a incursão desgasta (ou alivia) a linha; 1 = no limite.</summary>
@@ -122,6 +125,7 @@ public sealed class MultiverseRegistry
     public void Open(OpenCrossing crossing)
     {
         _crossings.RemoveAll(c => c.Home == crossing.Home && c.Person == crossing.Person && c.SplitAt == crossing.SplitAt);
+        _lost.RemoveAll(l => l.Home == crossing.Home && l.Person == crossing.Person && l.SplitAt == crossing.SplitAt);
         _crossings.Add(crossing);
     }
 
@@ -140,8 +144,17 @@ public sealed class MultiverseRegistry
     {
         _crossings.RemoveAll(c => c.Id == crossing.Id);
         if (Find(crossing.To) is not { } there || Find(crossing.Home) is not { } home) return;
-        if (crossing.SplitAt is null) _lost.Add(new LostTraveler(crossing.Home, crossing.Person, crossing.To, there.Name));
+        _lost.Add(new LostTraveler(crossing.Home, crossing.Person, crossing.To, there.Name, crossing.SplitAt));
         Append("died", [there.Id, home.Id], name, [diedMs, Across(there, diedMs, home)]);
+    }
+
+    /// <summary>#217: um poder o trouxe de volta lá onde morreu. A viagem dele segue de onde parou: as duas pontas voltam a se segurar por ele, ele
+    /// pode voltar para casa, e a história dos dois universos conta também isto.</summary>
+    public void CameBack(LostTraveler lost, string crossingId, string name, long atMs)
+    {
+        if (Find(lost.In) is not { } there || Find(lost.Home) is not { } home) return;
+        Open(new OpenCrossing(crossingId, lost.Home, lost.Person, lost.In, SplitAt: lost.SplitAt));
+        Append("returned", [there.Id, home.Id], name, [atMs, Across(there, atMs, home)]);
     }
 
     public IReadOnlyList<UniverseAnchor> AnchorsOf(UniverseRecord universe)

@@ -76,6 +76,20 @@ public sealed record PossessionRules
     /// <summary>Quem conclui sem se importar e com propensão à violência a partir disto ataca o corpo (briga e justiça de sempre).</summary>
     public double ViolentPropensity { get; init; } = 1.5;
 
+    /// <summary>#954: por quantos minutos quem vai bater no corpo o procura antes de desistir e ficar de vigia (1 a 60). Dez: escolha do modelo;
+    /// o cenário troca. Nulo no JSON enquanto vale o padrão.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? PursuitMinutesValue { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public int PursuitMinutes => PursuitMinutesValue ?? 10;
+
+    /// <summary>#1059: por quantos minutos vale o lugar em que o corpo foi visto por último (1 a 1440); depois disso, quem o procura vai aonde ele costuma
+    /// estar nessa hora: o trabalho ou a casa. Sessenta: escolha do modelo; o cenário troca. Nulo no JSON enquanto vale o padrão.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? SightingMinutesValue { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public int SightingMinutes => SightingMinutesValue ?? 60;
+
     /// <summary>#209: o que quem possui não sabe da vida da pessoa e quanto cada lacuna desvia. Nulo = a regra não existe neste mundo.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PossessionKnowledge? Knowledge { get; init; }

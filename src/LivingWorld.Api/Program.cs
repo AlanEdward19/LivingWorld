@@ -229,6 +229,7 @@ app.MapGet("/world/info", () =>
         name = world.Name,
         periodId = world.PeriodId,
         packs = world.Packs ?? [], // #106: os pacotes que entraram na criação
+        names = world.DeclaredNames, // #732: os nomes que o cenário deste mundo soma aos do período; nulo sem diferença
         technologyAxes = world.EmergenceRules.AxisNames,
         // ADR-0052: a escala do mundo (metros por célula e as medidas de prédio que o cliente desenha)
         scale = new
@@ -280,16 +281,22 @@ app.MapGet("/world/calendar", () =>
 
 app.MapGet("/npcs/{id:long}", (long id, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
 {
-    var result = NpcInspectionQuery.Inspect(worldHost.Current, new NpcId(id));
-    return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current.PeriodId))) : Results.NotFound();
+    lock (savedWorlds.Gate) // #921: com o mundo parado, como o laço de tick
+    {
+        var result = NpcInspectionQuery.Inspect(worldHost.Current, new NpcId(id));
+        return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current))) : Results.NotFound();
+    }
 });
 
 // Comando explícito e nomeado — o GET acima nunca materializa; quem precisa do detalhe
 // completo de um id ainda anônimo no pool agregado chama esta rota de propósito.
 app.MapPost("/npcs/{id:long}/materialize", (long id, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
 {
-    var result = NpcInspectionQuery.MaterializeAndInspect(worldHost.Current, new NpcId(id));
-    return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current.PeriodId))) : Results.NotFound();
+    lock (savedWorlds.Gate) // #921: com o mundo parado, como o laço de tick
+    {
+        var result = NpcInspectionQuery.MaterializeAndInspect(worldHost.Current, new NpcId(id));
+        return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current))) : Results.NotFound();
+    }
 });
 
 // LLM_PROVIDER escolhe o provider de diálogo (#237, #303, ADR-0056). Sem valor: "rules", o NPC responde por regra a partir do estado do
@@ -314,16 +321,18 @@ playerGateway.Mind.Provider = llm.Provider is LivingWorld.AI.RuleBasedLlmProvide
 playerGateway.Mind.ProviderName = llm.Name;
 playerGateway.Mind.Emotions = LlmProviderFactory.KnownEmotions;
 playerGateway.Mind.Budget = llm.Budget;
-app.MapNarrativeEndpoints(worldHost, chronicles);
-app.MapHistoryEndpoints(worldHost);
+app.MapNarrativeEndpoints(worldHost, chronicles, savedWorlds.Gate);
+app.MapHistoryEndpoints(worldHost, savedWorlds.Gate);
 app.MapPeriodsEndpoints(packLibrary);
 app.MapWorldStartEndpoints(packLibrary);
-app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary);
+app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary, new HostedSystems(sessions, chronicles));
 WorldClock ClockFor(WorldState restored) => new(
     ScenarioRunner.DefaultSystems(conversationSessions: sessions, chronicles: chronicles, extraordinary: restored.Extraordinary), sink: worldSink);
 app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, ClockFor);
 // #690: linhas do tempo e universos (desligado sem o bloco `Multiverse` no cenário)
-app.MapMultiverseEndpoints(new MultiverseService(worldHost, savedWorlds, simulationHost, playerGateway, packLibrary, ClockFor), worldHost, playerTokens, playerPolicy);
+var multiverse = new MultiverseService(worldHost, savedWorlds, simulationHost, playerGateway, packLibrary,
+    app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), ClockFor);
+app.MapMultiverseEndpoints(multiverse, worldHost, playerTokens, playerPolicy);
 app.MapWorldPreviewEndpoints(packLibrary);
 LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary);
 LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64
@@ -338,6 +347,7 @@ app.MapActionLabelEndpoints();
 app.MapNpcDirectoryEndpoints(worldHost);
 app.MapTradeEndpoints(worldHost);
 app.MapTreasuryEndpoints(worldHost);
+LivingWorld.Api.Trajectory.CityTrajectoryEndpoints.MapCityTrajectoryEndpoints(app, worldHost); // #125: a história de uma cidade
 app.MapPlayerEndpoints(playerGateway, playerTokens, playerPolicy);
 LivingWorld.Api.Players.PlayerChannelEndpoints.MapPlayerChannelEndpoints(app, playerGateway, playerTokens);
 app.MapAuthoringEndpoints();
@@ -346,7 +356,7 @@ app.MapDecisionSandboxEndpoints(worldHost);
 app.MapBrainEndpoints(worldHost); // AD-160b: ler o cérebro
 app.MapCosmosEndpoints(worldHost); // #688: o universo do mundo (só com o bloco Cosmos)
 app.MapObservationScopeEndpoints(worldHost);
-app.MapAdminEndpoints(worldHost, simulationHost);
+app.MapAdminEndpoints(worldHost, simulationHost, chronicles, multiverse);
 simulationHost.OnPauseExpired = pause =>
 {
     using var scope = app.Services.CreateScope();

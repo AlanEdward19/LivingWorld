@@ -50,6 +50,7 @@ static func period(w) -> Control:
 	w.period_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	w.pack_picker = PackPicker.new() # #106: só aparece quando o servidor tem pacotes
 	page.add_child(w.pack_picker)
+	w.pack_picker.changed.connect(w._on_packs_changed) # #732
 	return page
 
 
@@ -174,6 +175,13 @@ static func summary(w) -> Control:
 	row.add_child(w.summary_map)
 	w.summary_label = Kit.text("", row, 19, Color.WHITE)
 	w.summary_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	w.timelines_check = CheckButton.new() # #695
+	w.timelines_check.text = "Linhas do tempo: poder voltar ao passado e mudar a história"
+	w.timelines_check.tooltip_text = "O mundo guarda os dias vividos e cada volta ao passado abre uma linha nova. Ocupa mais espaço no disco."
+	w.timelines_check.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	w.timelines_check.focus_mode = Control.FOCUS_ALL
+	w.timelines_check.toggled.connect(func(on: bool): w.timelines = on)
+	page.add_child(w.timelines_check)
 	w.message_label = Kit.text("", page, 16, Kit.ERROR)
 	w.message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return page
