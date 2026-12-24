@@ -139,11 +139,13 @@ public class CivilizationScopeTests
     {
         var s = Build();
         var sample = s.Observer.Sample(s.World);
-        var first = s.World.Technologies[0].OriginCity;
+        var first = s.World.Technologies.First(t => t.Category == "c").OriginCity;
+        // #194: nos 3 anos antes da montagem o mundo pode ter aprendido uma técnica sozinho (cavar poço); ela conta além das montadas
+        var learned = s.World.Technologies.Where(t => t.Category != "c").ToList();
 
-        Assert.Equal(2, sample.Cities.Single(c => c.Id == first.ToString()).Metrics["technologies"]);
+        Assert.Equal(2 + learned.Count(t => t.AdoptedBy.Contains(first)), sample.Cities.Single(c => c.Id == first.ToString()).Metrics["technologies"]);
         Assert.Equal(1, sample.Cities.Single(c => c.Id == s.B.Id.ToString()).Metrics["technologies"]);
-        Assert.Equal(2, sample.World["technologies"]);
+        Assert.Equal(2 + learned.Count(t => t.AdoptedBy.Count > 0), sample.World["technologies"]);
     }
 
     [Fact]

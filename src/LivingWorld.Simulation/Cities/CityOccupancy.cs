@@ -39,7 +39,7 @@ public static class CityOccupancy
         WorldState world, City city, CityBounds bounds, IReadOnlyList<CellCoord> candidateFootprint, BuildingId? placingId = null)
     {
         // Só sobreposição (regra antiga): quem pergunta aqui é a autoria, que tem precedência sobre folga e água.
-        var occupied = OccupiedCellsOfCity(world, city, bounds, placingId);
+        var occupied = Wells.WellGround.With(world, GroundOfCity(world, city, bounds, placingId)).Occupied; // #194: nem sobre um poço
         var policy = PlacementPolicy.None;
         return policy.Allows(candidateFootprint, policy.HaloOf(candidateFootprint), new CellCoord(0, 0), occupied);
     }
@@ -387,7 +387,7 @@ public static class CityOccupancy
         if (placingId is not { } selfId)
         {
             // Sem prédio em posicionamento: anel-hash legado para todos os que não têm posição autorada.
-            var legacy = new CityGround();
+            var legacy = new CityGround { Wells = [.. Wells.WellGround.CellsOf(world)] };
             foreach (var building in siblings)
                 legacy.Add(BuildingFootprintGenerator.Generate(building), building.Position ?? LegacyRingFallback(building.Id, city.Location),
                     building.CroftCells ?? 0, network, world.Map, layout);
@@ -416,7 +416,7 @@ public static class CityOccupancy
         if (!anyExcluded)
             return plan.Ground;
 
-        var ground = new CityGround();
+        var ground = new CityGround { Wells = plan.Ground.Wells };
         for (int i = 0; i < siblings.Length; i++)
         {
             var building = siblings[i];
@@ -521,6 +521,7 @@ public static class CityOccupancy
     internal static CityGround Barred(WorldState world, City city, StreetNetwork network, CityGround ground, long seedingPopulation = 0)
     {
         _ = network;
+        ground = Wells.WellGround.With(world, ground); // #194: ninguém constrói sobre um poço
         var rules = world.StreetRules;
         var trodden = rules.LotsAvoidTrodden && world.StreetsOn ? world.Ground : null;
         List<CityBounds>? boxes = null;
@@ -845,7 +846,7 @@ public static class CityOccupancy
         // que valem para uns bounds específicos. Sem isso, alternar entre os bounds por população e os
         // bounds crescidos refazia o passe inteiro a cada chamada.
         if (plan is not null && plan.MapWidth == world.Map.Width && plan.MapHeight == world.Map.Height
-            && (plan.Bounds == bounds || !plan.HasDerived))
+            && (plan.Bounds == bounds || !plan.HasDerived) && Wells.WellGround.Same(world, plan.Ground.Wells))
         {
             if (plan.Bounds != bounds)
             {
@@ -867,7 +868,7 @@ public static class CityOccupancy
         int start = 0;
         if (plan is null)
         {
-            plan = new PlacementPlan { Bounds = bounds, MapWidth = world.Map.Width, MapHeight = world.Map.Height };
+            plan = new PlacementPlan { Bounds = bounds, MapWidth = world.Map.Width, MapHeight = world.Map.Height, Ground = new CityGround { Wells = [.. Wells.WellGround.CellsOf(world)] } };
             byCity[city.Id] = plan;
         }
         else
