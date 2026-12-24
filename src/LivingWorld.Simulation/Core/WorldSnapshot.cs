@@ -386,6 +386,9 @@ public static class WorldSnapshot
         rehydrated.RestoreDiseases( // #166: ausente = nenhuma doença nasceu no mundo
             node.TryGetPropertyValue("Diseases", out var diseasesNode) && diseasesNode is not null
                 ? diseasesNode.Deserialize<DiseaseLedger>(JsonOptions) : null);
+        rehydrated.RestoreHouseholdCare( // #151: ausente = ninguém precisa de cuidado
+            node.TryGetPropertyValue("HouseholdCare", out var careNode) && careNode is not null
+                ? careNode.Deserialize<LivingWorld.Simulation.Population.Family.CareLedger>(JsonOptions) : null);
         rehydrated.RestoreHonor( // AD-183: ausente = ninguém fez nada de que se fale
             node.TryGetPropertyValue("Honor", out var honorNode) && honorNode is not null
                 ? honorNode.Deserialize<LivingWorld.Simulation.Population.Naming.HonorLedger>(JsonOptions) : null);
@@ -451,6 +454,9 @@ public static class WorldSnapshot
         rehydrated.UsePoolLife( // #212: ausente = quem sai do agregado chega sozinho
             node.TryGetPropertyValue("PoolLife", out var poolLifeNode) && poolLifeNode is not null
                 ? poolLifeNode.Deserialize<LivingWorld.Domain.Cities.PoolLifeRules>(JsonOptions) : null);
+        rehydrated.SetTownYear( // #827: ausente = nada em série no ano
+            node.TryGetPropertyValue("TownYear", out var townYearNode) && townYearNode is not null
+                ? townYearNode.Deserialize<List<LivingWorld.Simulation.History.Towns.TownSeries>>(JsonOptions) : null);
         rehydrated.UseCosmos( // #688: ausente = mundo sem cosmos
             node.TryGetPropertyValue("CosmosRules", out var cosmosNode) && cosmosNode is not null
                 ? cosmosNode.Deserialize<LivingWorld.Domain.Cosmos.CosmosRules>(JsonOptions) : null);

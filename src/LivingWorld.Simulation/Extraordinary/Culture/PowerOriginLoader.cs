@@ -103,7 +103,7 @@ internal static class PowerOriginLoader
             Tokens(block, at, "BlockedBy", t => PowerFormTokens.Barrier(t).Error));
         bool struck = rule.Damage.Count > 0 || rule.Sources.Count > 0;
         var sources = emitters.Where(e => e.Type == rule.Type).ToList();
-        if (sources.Count == 0 && !struck) throw new FieldError($"{at}.Type: nada emana '{rule.Type}' nem há Damage ou Sources");
+        if (sources.Count == 0 && !struck && !descriptors.Any(d => d.Energy?.Sun?.Stars.Any(star => star.Sickens == rule.Type) == true)) throw new FieldError($"{at}.Type: nada emana '{rule.Type}' nem há Damage, Sources ou luz de estrela que o cause");
         if (struck && rule.AfterSeconds <= 0) throw new FieldError($"{at}.AfterSeconds: o golpe é um instante; diga por quanto tempo o efeito segue");
         if (rule.FullWithinM is { } full && sources.FirstOrDefault(e => e.RadiusM <= full) is { } near)
             throw new FieldError($"{at}.FullWithinM: deve ser menor que o RadiusM de '{near.Id}'");
@@ -135,8 +135,9 @@ internal static class PowerOriginLoader
     {
         if (node is null) return null;
         const string at = Root + ".Environment";
-        var block = Object(node, at, "GravityG", "Star");
-        return new PowerEnvironment(Number(block, at, "GravityG", 1, 0.01, 100), Number(block, at, "Star", 1, 0.01, 100));
+        var block = Object(node, at, "GravityG", "Star", "StarK");
+        return new PowerEnvironment(Number(block, at, "GravityG", 1, 0.01, 100), Number(block, at, "Star", 1, 0.01, 100),
+            block["StarK"] is null ? null : Number(block, at, "StarK", 0, 1, PowerSunLoader.MaxK));
     }
 
     private static string Required(JsonObject block, string at, string field) =>

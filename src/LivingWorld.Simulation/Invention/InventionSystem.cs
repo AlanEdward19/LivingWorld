@@ -22,7 +22,8 @@ namespace LivingWorld.Simulation.Invention;
 [LivingCapability("INVENTION", Events = [WorldEventKind.DesignPrototyped, WorldEventKind.PrototypeFailed, WorldEventKind.DesignLearned,
         WorldEventKind.DesignSold, WorldEventKind.LeavingsLeft, WorldEventKind.LeavingsCollected, WorldEventKind.PrototypeStarted, WorldEventKind.PrototypeStalled,
         WorldEventKind.PrototypeResumed, WorldEventKind.PrototypeEnded,
-        WorldEventKind.DraftAnimalBorn, WorldEventKind.DraftAnimalDied, WorldEventKind.DraftAnimalSold],
+        WorldEventKind.DraftAnimalBorn, WorldEventKind.DraftAnimalDied, WorldEventKind.DraftAnimalSold,
+        WorldEventKind.HelpAsked, WorldEventKind.HelpHeard],
     Consumers = ["behavior.travel", "economy.purchase", "economy.production", "cognition.memory", "needs.food"])]
 public sealed class InventionSystem : ISimulationSystem
 {
@@ -42,6 +43,7 @@ public sealed class InventionSystem : ISimulationSystem
         Knowers(world, ctx, now);
         CarryInvention.Month(world, ctx, now); // AD-147: o problema de carregar
         ChemistryInvention.Month(world, ctx, now); // #177: remédio e contracepção
+        SignalInvention.Month(world, ctx, now); // #187: a espera por resposta
         Fishing.Month(world, ctx);
         RawMaterials.Regrow(world);
         DraftHerd.Month(world, ctx); // #179: o rebanho de tração
@@ -65,6 +67,8 @@ public sealed class InventionSystem : ISimulationSystem
             return CompletePrototype(world, ctx, npc, intended, (DesignOrigin)Int(f[2]), Int(f[3]), Int(f[4]));
         if (f[0] == "C" && f.Length == 7 && Design.Decode(f[6]) is { } container)
             return CarryInvention.CompletePrototype(world, ctx, npc, container, (DesignOrigin)Int(f[2]), Int(f[3]));
+        if (f[0] == "S" && f.Length == 7 && Design.Decode(f[6]) is { } sounding)
+            return SignalInvention.CompletePrototype(world, ctx, npc, sounding, (DesignOrigin)Int(f[2]), Int(f[3])); // #187
         if (f[0] == "B" && f.Length == 4 && world.Invention!.FindDesign(Int(f[2])) is { } design)
             CompleteBuild(world, ctx, npc, design, Int(f[3]));
         else if (f[0] == ChemistryInvention.EventPrefix && f.Length == 6 && Preparation.Decode(f[3]) is { } mix)
@@ -108,7 +112,7 @@ public sealed class InventionSystem : ISimulationSystem
             }
             if (mind.BusyUntilTick > now || frustration < rules.FrustrationThresholdMinutes || ledger.OrderIndex(mind.NpcId) >= 0
                 || PrototypeBench.Busy(world, mind.NpcId)) continue;
-            if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home) continue;
+            if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home || PrototypeBench.TooFrail(world, npc)) continue;
             if (ledger.BestCraftSpeed(home.Value, rules) > 0) continue;
 
             var rng = ctx.OneShot($"invent-{npc.Id.Value}-{now}");
@@ -357,7 +361,7 @@ public sealed class InventionSystem : ISimulationSystem
         long last = -1;
         foreach (var known in ledger.Known.ToList())
         {
-            if (known.NpcId == last || ledger.FunctionOf(known.DesignId) == CarryInvention.Function) continue; // uma vez por pessoa por mês: ensina e constrói o primeiro que sabe (recipiente tem o seu caminho, AD-147)
+            if (known.NpcId == last || ledger.FunctionOf(known.DesignId) is CarryInvention.Function or SignalInvention.Function) continue; // uma vez por pessoa por mês: ensina e constrói o primeiro que sabe (recipiente tem o seu caminho, AD-147)
             last = known.NpcId;
             if (world.FindNpc(new NpcId(known.NpcId)) is not { IsAlive: true } teacher || teacher.Household is not { } home) continue;
             var rng = ctx.OneShot($"teach-{teacher.Id.Value}-{now}");

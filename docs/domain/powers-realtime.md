@@ -7,7 +7,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 
 | Bloco | Campos |
 |---|---|
-| `Energy` | `Max`, `Start` (0–1), `Regen[]` (`base`, `rest`, `sun`, `food` ou `training`, `:<por hora>`), `ChargePerSecond`, `MasteryPerUse`, `MasteryPerChargeSecond`, `MasteryScale` |
+| `Energy` | `Max`, `Start` (0–1), `Regen[]` (`base`, `rest`, `sun`, `food` ou `training`, `:<por hora>`), `ChargePerSecond`, `MasteryPerUse`, `MasteryPerChargeSecond`, `MasteryScale`, `WeakBelow`, `Sun` ([power-sun.md](power-sun.md)) |
 | `Forms[]` | `Id`, `Effects[]` (só contínuos), `Powers[]`, `Costs[]`, `Learn[]`, `Loss[]`, `DrainPerSecond`, `DurationMs`, `CooldownMs`, `Scale`, `EnergyFactor`, `EffectId`, `Name` |
 | `Cast` | `EffectId` (o id do bloco de apresentação), `WindupMs`, `DurationMs`, `CooldownMs` |
 
@@ -88,7 +88,7 @@ dá poder sai do mundo com ele: não se solta, não se larga, não passa a outro
 Quem parte para outro universo desce antes até a rua (`PowerMobility.StepDown`): do telhado, do ar ou do meio de uma viagem voando. Na volta (#984) ele
 está na rua que deixou, ou no chão seguro mais perto se algo se ergueu ali ou a cercou, ou se é água; quem saiu de dentro de casa volta para dentro dela.
 
-`GET /players/{id}/powers` (`weakened`, só enquanto algo o enfraquece: `strength` de 0 a 100 e `type` se ele já descobriu o que é; cada poder traz `name`, `aim`, `rangeM`, `radiusM` da explosão, `maxHeightM` do voo e `needsTarget`; a forma, `name`; `price` e `harms`: o preço no corpo); `POST …/powers/use {powerId, npcId?, x?, y?, z?, seenDeathPercent?}`, `…/charge {on}`, `…/form {formId?, seenDeathPercent?}`. A pessoa projetada traz
+`GET /players/{id}/powers` (`sun`: [power-sun.md](power-sun.md); `weakened`, só enquanto algo o enfraquece: `strength` de 0 a 100 e `type` se ele já descobriu o que é; cada poder traz `name`, `aim`, `rangeM`, `radiusM` da explosão, `maxHeightM` do voo e `needsTarget`; a forma, `name`; `price` e `harms`: o preço no corpo); `POST …/powers/use {powerId, npcId?, x?, y?, z?, seenDeathPercent?}`, `…/charge {on}`, `…/form {formId?, seenDeathPercent?}`. A pessoa projetada traz
 `power {manifested, formId, charge, energy, energyMax, casts[], air?}`; o prédio ferido, `damagePm`.
 
 `air.kind` é `flight`, `leap`, `tether`, `climb` (na parede: `anchorBuildingId` e o ponto `anchor`) ou `roof` (de pé no telhado; `height` é a do alto da

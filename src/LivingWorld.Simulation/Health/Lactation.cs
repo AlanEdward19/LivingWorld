@@ -7,7 +7,8 @@ namespace LivingWorld.Simulation.Health;
 /// <summary>Amamentação (AD-134). Lactente = vivo com menos de <see cref="LactationRules.WeaningEndDays"/> dias. Quem dá o
 /// leite: a mãe, se viva, na mesma casa e cidade, não passando fome e ainda com leite (pariu dentro da janela e deu de mamar há
 /// menos de <see cref="LactationRules.LapseDays"/> dias); senão a primeira outra lactante da casa, em ordem de id. A fome de
-/// quem amamenta decai mais rápido na proporção do leite que dá. Tudo derivado de estado gravado: sem sorteio, sem dicionário.</summary>
+/// quem amamenta decai mais rápido na proporção do leite que dá. Quem foi levada de casa (presa, sequestrada) só amamenta o filho que
+/// está com ela na cela (#1258). Tudo derivado de estado gravado: sem sorteio, sem dicionário.</summary>
 public static class Lactation
 {
     public static LactationRules Rules(WorldState world) => world.NeedsRules.Physiology.Lactation;
@@ -22,9 +23,12 @@ public static class Lactation
         npc.IsAlive && npc.GestationAtBirthDays is not null && AgeDays(world, npc, tick) < Rules(world).WeaningEndDays;
 
     /// <summary>A mulher tem leite para dar agora.</summary>
-    public static bool CanNurse(WorldState world, Npc woman, long tick)
+    public static bool CanNurse(WorldState world, Npc woman, long tick) => woman.HungerZeroSinceTick is null && HasMilk(world, woman, tick);
+
+    /// <summary>O leite dela não secou (mesmo que a fome de agora não a deixe dar).</summary>
+    internal static bool HasMilk(WorldState world, Npc woman, long tick)
     {
-        if (!woman.IsAlive || woman.Sex != Sex.Female || woman.HungerZeroSinceTick is not null) return false;
+        if (!woman.IsAlive || woman.Sex != Sex.Female) return false;
         if (woman.Reproduction?.LastBirthTick is not { } birth) return false;
         var rules = Rules(world);
         long day = world.Calendar.HoursPerDay;
@@ -37,15 +41,23 @@ public static class Lactation
     public static Npc? FindCaregiver(WorldState world, Npc baby, long tick)
     {
         if (baby.Household is not { } householdId) return null;
+        if (world.Crime is { AnyHeld: true })
+        {
+            if (world.IsTakenAway(baby.Id)) return null; // #1258: sequestrado, come do que há no cativeiro
+            if (LivingWorld.Simulation.Crime.CellNursling.CellOf(world, baby, tick) is not null) // na cela só há a mãe
+                return world.FindNpc(baby.MotherId!.Value) is { } jailed && CanNurse(world, jailed, tick) ? jailed : null;
+        }
         if (baby.MotherId is { } motherId && world.FindNpc(motherId) is { } mother
-            && mother.Household == householdId && mother.City == baby.City && CanNurse(world, mother, tick))
+            && mother.Household == householdId && mother.City == baby.City && CanNurse(world, mother, tick)
+            && !world.IsTakenAway(motherId))
             return mother;
         if (world.FindHousehold(householdId) is not { } household) return null;
         Npc? best = null;
         foreach (var id in household.Members)
         {
             if (id == baby.Id || (best is not null && id.Value >= best.Id.Value)) continue;
-            if (world.FindNpc(id) is { } other && other.City == baby.City && CanNurse(world, other, tick)) best = other;
+            if (world.FindNpc(id) is { } other && other.City == baby.City && CanNurse(world, other, tick)
+                && !world.IsTakenAway(id)) best = other;
         }
 
         return best;
@@ -72,7 +84,7 @@ public static class Lactation
         foreach (var id in household.Members)
         {
             if (id == woman.Id || world.FindNpc(id) is not { } baby || !IsNursling(world, baby, tick)) continue;
-            if (FindCaregiver(world, baby, tick)?.Id == woman.Id) load += MilkShare(world, baby, tick);
+            if (FindCaregiver(world, baby, tick)?.Id == woman.Id) load += MilkShare(world, baby, tick) * (1 - PostpartumCare.Deficit(world, baby, tick));
         }
 
         return load;
@@ -96,6 +108,12 @@ public static class Lactation
         foreach (var id in household.Members.OrderBy(m => m.Value))
             if (world.FindNpc(id) is { IsAlive: true, Sex: Sex.Female } woman && woman.Reproduction?.LastBirthTick is not null)
                 RefreshHungerCost(world, woman, tick);
+    }
+
+    /// <summary>#1258: alguém foi levado de casa ou voltou. Se dava ou recebia leite, a fome de quem amamenta na casa é refeita na hora.</summary>
+    internal static void OnTakenOrBack(WorldState world, Npc npc, long tick)
+    {
+        if (Enabled(world) && (IsNursling(world, npc, tick) || HasMilk(world, npc, tick))) RefreshHousehold(world, npc, tick);
     }
 
     /// <summary>Morte de lactente: a mãe que deixa de amamentar volta a ovular em semanas (fim da amenorreia da lactação).

@@ -42,8 +42,9 @@ Rotas lidas: `GET /extraordinary/presentation` (o bloco), `GET /players/{id}/pow
 
 O ocupante traz o mesmo `power` de quem está na rua, e a casa aberta o entrega ao diretor quando muda, nunca por quadro. O efeito fica no
 cômodo: as peças usam a variante do programa presa à caixa dele (a da rua não muda), e o que vai de um ponto a outro ocupa os cômodos das
-duas pontas. A luz faz sombra nas paredes, no máximo 3 de uma vez. O som perde volume e agudo a cada parede ou laje até o corpo do jogador;
-pelo vão da porta passa inteiro. Na casa fechada nada aparece na rua, nenhuma luz sai e o som chega abafado. O rastro não é cortado.
+duas pontas (só da mesma casa). O golpe e a luz param na parede, do lado de quem golpeou. A luz não tem sombra (uma só
+custava 5% do quadro): alcança até a parede mais próxima e, perto de uma, recua até 1 m para o meio do cômodo. O som
+perde volume e agudo a cada parede ou laje até o corpo do jogador; pelo vão da porta passa inteiro. Na casa fechada nada aparece na rua, nenhuma luz sai e o som chega abafado. O rastro não é cortado.
 No relevo (#308), andar, piso e paredes contam do patamar do lote, e o boneco da casa aberta entra na conta pela posição no mundo.
 
 ## Teclas (só com poder no corpo; trocáveis em Opções > Controles)

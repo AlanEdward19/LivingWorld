@@ -2,6 +2,7 @@ extends RefCounted
 ## #692: o que todos os efeitos de poder compartilham: um material por programa, as malhas (feitas uma vez) e a textura de ruído. Nada
 ## disso nasce antes do primeiro efeito ou do aquecimento (`prewarm_steps`): mundo sem `Presentation` não paga nada.
 
+const WallPanels := preload("res://Scenes/wall_panels.gd")
 const SHADERS := {
 	"aura": preload("res://shaders/power/aura.gdshader"), "beam": preload("res://shaders/power/beam.gdshader"),
 	"glow": preload("res://shaders/power/glow.gdshader"), "shell": preload("res://shaders/power/shell.gdshader"),
@@ -35,6 +36,7 @@ static func own_material(name: String, indoors: bool = false) -> ShaderMaterial:
 
 
 const ROOM_FADE := 0.10 ## u: some macio ao chegar na parede (no vão da porta não fica um corte reto)
+const ROOM_AHEAD := WallPanels.THICKNESS ## u: dentro de casa o clarão avança no máximo uma parede; mais que isso, aparecia pelo lado de fora dela
 const CARD_AT := {"glow": "world - view * ahead", "spark": "at"} ## o ponto da peça, se não é o próprio vértice (o brilho avança para a câmera)
 static var _indoor: Dictionary = {}
 
@@ -48,9 +50,14 @@ static func _indoor_shader(name: String) -> Shader:
 	var code: String = SHADERS[name].code.replace("\r\n", "\n").strip_edges()
 	code = code.replace('#include "common.gdshaderinc"',
 		'#include "res://shaders/power/common.gdshaderinc"\ninstance uniform vec3 room_lo;\ninstance uniform vec3 room_hi;\nvarying vec3 room_at;')
-	code = code.replace(put, put + "\n\troom_at = %s;" % place)
+	code = code.replace("min(p0.z, dist", "min(min(p0.z, %.2f), dist" % ROOM_AHEAD)
+	var advances := name == "glow" # o ponto desenhado não é o da peça: nenhum dos dois passa da parede
+	if advances:
+		code = code.replace("varying vec3 room_at;", "varying vec3 room_at;\nvarying vec3 room_shown;")
+	code = code.replace(put, put + "\n\troom_at = %s;" % place + ("\n\troom_shown = world;" if advances else ""))
 	code = code.replace("void fragment() {", "void fragment() {\n\tif (any(lessThan(room_at, room_lo)) || any(greaterThan(room_at, room_hi))) {\n\t\tdiscard;\n\t}")
 	code = code.trim_suffix("}") + "\tvec3 room_edge = min(room_at - room_lo, room_hi - room_at);\n" \
+		+ ("\troom_edge = min(room_edge, min(room_shown - room_lo, room_hi - room_shown));\n" if advances else "") \
 		+ "\tfloat room_in = smoothstep(0.0, %.2f, min(room_edge.x, room_edge.z));\n\tALBEDO *= room_in;\n\tALPHA *= room_in;\n}\n" % ROOM_FADE
 	var out := Shader.new()
 	out.code = code

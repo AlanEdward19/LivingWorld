@@ -36,9 +36,23 @@ jornal das horas de ida e volta. Sem isso a serraria sem gente não vendia, e se
 A cidade reparte a encomenda entre até `FreightCarriers` portadores. Quem está na estrada com o frete segue até chegar, mesmo depois do turno;
 só larga com fome ou sede à beira da morte. Sem isso a ida de 9 a 14 h nunca acabava, e a cidade longe da pedreira não fazia casa.
 
+**A carga não prende ninguém** (#1228): quem sai de casa para a fonte, a feira ou outra coisa deixa ali o material da obra ou o insumo do
+frete, e o retoma quando sai para o trabalho. O que ficou em casa segue na conta do mundo e é de quem o levava, mas não pesa nem ocupa; o lote e a
+oficina o esperam. Obra da fila que acaba devolve ao largo a carga de quem estava no caminho. `CargoRules.SetsLoadDown: false` volta ao jeito de antes.
+Quem troca de casa sai com a carga nas mãos, se está lá e elas estão livres; senão ela fica na despensa (ou no largo, se ninguém mais mora
+ali), e a viagem que a esperava acaba. O corpo que um jogador conduz pega a carga ao sair de casa e a leva para onde for: quem escolhe é ele.
+Quem tira um dia para cuidar de alguém (#151) segue na turma, e a carga espera em casa. A parida, que não sai por duas semanas, deixa a
+turma: a carga dela volta ao largo (ou à despensa) e outro a busca. Quem largou o trabalho pesado ou está de resguardo não é chamado para o frete.
+
 ## Desgaste
 Cada viagem gasta da vida do veículo t·km ÷ `WearTonKm`, mais no piso áspero. Quem na casa sabe fazer o design (ou alguém da cidade, pago)
 conserta com material e horas; o que o tempo gastou não volta.
+
+## Na ficha do objeto
+`GET /entities/object/{id}` traz `state.reading`. Qualquer um vê a ideia geral: se a peça leva menos, o mesmo ou mais do que uma pessoa nas costas
+(`FootCarryKg`) e se está em bom estado, gasta ou quase quebrando (os terços da vida de uma peça daquele material e qualidade). Quem a leva, é da
+casa dona ou a fez e a tem à venda vê peso, carga máxima e quanto resta de vida: o cliente diz quem olha em `?playerId=`, com o token da sessão.
+Sem o bloco `Haul`, o campo não vem.
 
 ## Números e fontes
 | Dado | Valor | Fonte |

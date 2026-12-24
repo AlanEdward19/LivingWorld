@@ -89,6 +89,6 @@ public sealed partial class MultiverseService
     private static DiffSide Side(string name, LineFigures figures, IReadOnlyList<OnlyHere> only, IReadOnlyList<Fact> facts, int limit, Func<long, bool> knows) => new(
         name, figures.AtMs, figures.Population, figures.Births, figures.Deaths, figures.Wealth, figures.Cities, figures.Technologies, only.Count,
         [.. only.Select(p => new DiffPerson(p.Id.Value, p.Name, p.AgeYears, p.Elsewhere, knows(p.Id.Value))).OrderByDescending(p => p.Known).Take(limit)],
-        facts is not [var first, ..] ? null : new DiffFact(first.Tick * WorldMillis.PerHour, first.Kind.ToString(), LivingEventPresentationCatalog.Describe(first.Kind),
+        facts is not [var first, ..] ? null : new DiffFact(first.Tick * WorldMillis.PerHour, first.Kind.ToString(), LivingEventPresentationCatalog.Describe(first),
             [.. first.Participants.Select(p => p.Value)], first.Participants.Any(p => knows(p.Value))));
 }
