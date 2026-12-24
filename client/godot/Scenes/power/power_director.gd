@@ -64,10 +64,11 @@ func observe(id: int, actor, power: Dictionary, now_ms: float) -> void:
 		forget(id)
 		state = null
 	var braced := 0.0
-	if id != DEV_ID and _people.has(DEV_ID) and _people[DEV_ID].actor == actor: # quem se concentrava passou a ter poder à vista: um estado só por corpo
-		braced = _people[DEV_ID].brace
-		forget(DEV_ID)
-	if layer.catalog.is_empty() and id != DEV_ID and not power.is_empty(): # cenário sem `Presentation`: só o corpo fora do chão, que é do motor
+	var spare := _spare(actor)
+	if id > DEV_ID and _people.has(spare): # quem se concentrava passou a ter poder à vista: um estado só por corpo
+		braced = _people[spare].brace
+		forget(spare)
+	if layer.catalog.is_empty() and id > DEV_ID and not power.is_empty(): # cenário sem `Presentation`: só o corpo fora do chão, que é do motor
 		power = {"manifested": false, "form": "", "charge": 0.0, "energy": 0.0, "energy_max": 0.0, "casts": [], "air": power.air}
 	if power.is_empty() or actor == null:
 		if state != null:
@@ -203,13 +204,23 @@ func _strike(state: Dictionary, kind: String, seconds: float) -> void:
 ## #1167: o corpo se concentra (`k` 0..1) por algo que não é um uso de poder à vista, como abrir uma passagem; 0 = solta.
 func brace(actor, k: float) -> void:
 	for id in _people:
-		if _people[id].actor == actor and id != DEV_ID:
+		if _people[id].actor == actor and id > DEV_ID:
 			_people[id].brace = k
 			return
 	if k > 0.0:
-		observe(DEV_ID, actor, {"manifested": false, "form": "", "charge": k, "energy": 0.0, "energy_max": 0.0, "casts": [], "air": {}}, 0.0)
-	elif _people.has(DEV_ID) and _people[DEV_ID].actor == actor:
-		observe(DEV_ID, actor, {}, 0.0)
+		observe(_spare(actor), actor, {"manifested": false, "form": "", "charge": k, "energy": 0.0, "energy_max": 0.0, "casts": [], "air": {}}, 0.0)
+	elif _people.has(_spare(actor)):
+		observe(_spare(actor), actor, {}, 0.0)
+
+
+## O lugar de um corpo que se mexe sem poder à vista (`DEV_ID` ou abaixo): o que já é dele, ou o primeiro livre. Dois podem abrir passagem juntos.
+func _spare(actor) -> int:
+	var id := DEV_ID
+	while _people.has(id):
+		if is_instance_valid(_people[id].actor) and _people[id].actor == actor:
+			return id
+		id -= 1
+	return id
 
 
 ## #1167: cai e se levanta, como quem pousa mal.
@@ -227,8 +238,9 @@ func gesture(actor, kind: String, seconds: float) -> void:
 		return
 	var mine: Array = _people.values().filter(func(state: Dictionary) -> bool: return state.actor == actor)
 	if mine.is_empty():
-		observe(DEV_ID, actor, {"manifested": true, "form": "", "charge": 0.0, "energy": 0.0, "energy_max": 0.0, "casts": [], "air": {}}, 0.0)
-		mine = [_people[DEV_ID]]
+		var spare := _spare(actor)
+		observe(spare, actor, {"manifested": true, "form": "", "charge": 0.0, "energy": 0.0, "energy_max": 0.0, "casts": [], "air": {}}, 0.0)
+		mine = [_people[spare]]
 		mine[0].power.manifested = false
 		mine[0].leaving = true
 	_strike(mine[0], kind, seconds)

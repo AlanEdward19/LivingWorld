@@ -303,3 +303,87 @@ func test_what_happens_is_said_plainly() -> void:
 	eq(Words.ended({"cause": "held", "injury": 0, "refund": true}), "Seguraram você. O que pagou voltou.")
 	eq(Words.witnesses([{"name": "Rui", "doing": "watch"}, {"name": null, "doing": "approach"}, {"name": null, "doing": "watch"}]),
 		["Alguém vem na sua direção.", "Rui e alguém estão olhando."] as Array[String])
+
+
+# --- a passagem de outra pessoa ------------------------------------------------
+
+func _near(step: String, more := {}) -> Dictionary:
+	return {"npcId": 9, "step": step, "sinceMs": 90 * DAY, "endsMs": 90 * DAY + 100, "x": 3, "y": 1, "lightM": 30, "soundM": 60, "tremorM": 15, "sense": "light"}.merged(more, true)
+
+
+func _someone(app, id: int, cell: Vector2i) -> Node:
+	var body := NpcActor.new()
+	app.world_view.add_child(body)
+	body.setup(id, cell, 5, app.labels)
+	app.store.npcs[id] = {"id": id, "obs": {}, "cell": cell, "action": 5, "city": "", "look": {}, "target": {}}
+	app.world_view.npc_nodes[id] = body
+	return body
+
+
+func _stage_event(npc: int) -> Dictionary:
+	return {"kind": load("res://Scenes/multiverse/multiverse_gate.gd").PASSAGE_STAGE, "involved": {"subjectId": npc}}
+
+
+func test_who_stands_near_sees_somebody_elses_passage() -> void:
+	var transport := _transport()
+	var app = await _play(transport)
+	_someone(app, 9, Vector2i(3, 1))
+	app.multiverse.note(_stage_event(7))
+	app.multiverse.note({"kind": 1, "involved": {"subjectId": 9}})
+	check(app.multiverse.watch == null, "a própria passagem e os outros acontecimentos não acordam nada")
+	transport.on("GET /multiverse/crossing", _heard(null, {"near": [_near("open")]}))
+	app.multiverse.note(_stage_event(9))
+	var watch = app.multiverse.watch
+	check(watch != null and await wait_until(func(): return watch.people.has(9) and watch.people[9].glow._portal != 0), "a aura e a passagem aparecem no outro corpo")
+	eq(app.power_layer.active(), 2)
+	check(app.multiverse.holds_body() == false and not app.multiverse.busy(), "e quem só olha continua solto")
+	transport.on("GET /multiverse/crossing", _heard(null))
+	check(await wait_until(func(): return app.multiverse.watch == null, 6000), "acabou: some o nó e param os pedidos")
+	eq(app.power_layer.active(), 0)
+	app.queue_free()
+
+
+func test_two_people_can_open_a_passage_side_by_side() -> void:
+	var transport := _transport()
+	var app = await _play(transport)
+	var one = _someone(app, 9, Vector2i(3, 1))
+	var other = _someone(app, 10, Vector2i(5, 1))
+	transport.on("GET /multiverse/crossing", _heard(null, {"near": [_near("prepare"), _near("prepare", {"npcId": 10, "x": 5})]}))
+	app.multiverse.note(_stage_event(9))
+	check(await wait_until(func(): return one.power != null and other.power != null), "os dois corpos se concentram")
+	await tree.process_frame
+	check(one.power != null and other.power != null, "sem um apagar o outro")
+	app.queue_free()
+
+
+func test_who_only_heard_it_is_not_told_who_it_was() -> void:
+	var transport := _transport()
+	var app = await _play(transport)
+	_someone(app, 9, Vector2i(3, 1))
+	transport.on("GET /multiverse/crossing", _heard(null, {"near": [_near("open", {"npcId": null, "sense": "sound"})]}))
+	app.multiverse.note(_stage_event(9))
+	check(await wait_until(func(): return "estrondo" in "".join(app.toasts.history)), "ele ouve")
+	check(app.power_layer == null or app.power_layer.active() == 0, "e nada se desenha")
+	app.queue_free()
+
+
+func test_comfort_options_quiet_the_tremor_of_others_too() -> void:
+	var transport := _transport()
+	var app = await _play(transport)
+	_someone(app, 9, Vector2i(3, 1))
+	app.settings = load("res://Scenes/menu/game_settings.gd").new()
+	app.settings.shake = false
+	app.rig.set_mode(app.rig.THIRD)
+	transport.on("GET /multiverse/crossing", _heard(null, {"near": [_near("open")]}))
+	app.multiverse.note(_stage_event(9))
+	check(await wait_until(func(): return app.multiverse.watch != null and app.multiverse.watch.people.has(9)), "ele percebe")
+	var watch = app.multiverse.watch
+	for _i in 6:
+		watch._shook = 1.0
+		watch._grow(0.2)
+	eq(app.rig.shake_amount, 0.0, "sem tremor")
+	app.settings.shake = true
+	watch._shook = 1.0
+	watch._grow(0.2)
+	check(app.rig.shake_amount > 0.0, "ligado, o chão treme perto dela")
+	app.queue_free()

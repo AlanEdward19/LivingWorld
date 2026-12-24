@@ -392,6 +392,15 @@ public class PassageTests
     }
 
     [Fact]
+    public void The_client_listens_to_the_event_that_starts_each_stage()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LivingWorld.sln"))) dir = dir.Parent;
+        string gate = File.ReadAllText(Path.Combine(dir!.FullName, "client", "godot", "Scenes", "multiverse", "multiverse_gate.gd"));
+        Assert.Contains($"const PASSAGE_STAGE := {(int)WorldEventKind.PassageStage} ", gate, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_passage_names_powers_that_exist() =>
         Assert.Equal("Multiverse.Passages[0].Powers[1]: poder desconhecido 'y'", Rules(Passage() with { Powers = ["x", "y"] }).UnknownPower(["x"]));
 }

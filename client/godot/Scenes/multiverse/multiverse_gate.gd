@@ -11,6 +11,8 @@ const PortalDoor := preload("res://Scenes/multiverse/portal_door.gd")
 const MeansScreen := preload("res://Scenes/multiverse/means_screen.gd")
 const DiaryScreen := preload("res://Scenes/multiverse/diary_screen.gd")
 const CrossingStage := preload("res://Scenes/multiverse/crossing_stage.gd")
+const PassageWatch := preload("res://Scenes/multiverse/passage_watch.gd")
+const PASSAGE_STAGE := 178 ## `WorldEventKind.PassageStage`: o contrato manda o número (conferido por teste)
 const DATE_POLL_S := 2.0 ## só enquanto ele não sabe que dia é
 const Words := preload("res://Scenes/multiverse/multiverse_text.gd")
 
@@ -20,6 +22,7 @@ var screen: TimeScreen = null
 var passage: Passage = null
 var diary: DiaryScreen = null
 var stage: CrossingStage = null ## a passagem que se abre no corpo, ou a tontura da chegada
+var watch: PassageWatch = null ## a passagem de outra pessoa, por perto
 var _watching := false
 var offered := false ## este mundo tem linhas do tempo: o menu ☰ (#1190) e a pausa ganham a opção
 var door: PortalDoor = null ## a passagem aberta na rua, à espera de quem ande até ela
@@ -287,6 +290,21 @@ func watch_date() -> void:
 		if not is_instance_valid(app):
 			return
 	_watching = false
+
+
+## #1167: alguém começou uma etapa de passagem. Quem joga olha em volta; o motor diz se ele percebe.
+func note(event: Dictionary) -> void:
+	if int(event.kind) != PASSAGE_STAGE or not app.player_hud.is_active or int(event.involved.get("subjectId", -1)) == app.player_hud.npc_id:
+		return
+	if watch != null:
+		watch.wake()
+		return
+	watch = PassageWatch.new()
+	watch.setup(app, data, app.player_hud.player_id)
+	watch.over.connect(func():
+		watch.queue_free()
+		watch = null)
+	app.add_child(watch)
 
 
 ## Quem saiu do jogo no meio de uma passagem volta sem a segurar.

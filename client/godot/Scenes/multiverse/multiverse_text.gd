@@ -6,6 +6,9 @@ const COSTS := {"carrier.health": "%d de saúde", "carrier.sleep": "%d de sono",
 const OUTCOMES := [["success", "Chega certo", Color("9fe0a8")], ["partial", "Chega torto", Color("ffd27a")],
 	["failure", "Não abre", Color("e89a6a")], ["critical", "Dá muito errado", Color("ff6f61")]]
 
+## A passagem de alguém que ele não viu.
+const UNSEEN := {"sound": "Um estrondo veio de perto, e você não sabe explicar.", "tremor": "O chão tremeu, e você não sabe por quê."}
+
 
 static func plural(count: int, one: String, many: String) -> String:
 	return "%d %s" % [count, one if count == 1 else many]

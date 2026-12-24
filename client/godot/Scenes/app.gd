@@ -761,6 +761,7 @@ func _on_events(events: Array) -> void:
 		registry.remember_event(event)
 		toasts.record(registry.event_title(event)) # #222: acontecimento não vira aviso no meio da tela; a lista conta os novos
 		world_view.events.add(event)
+		multiverse.note(event)
 		ids.append(int(event.id))
 	if timeline != null:
 		timeline.refresh()

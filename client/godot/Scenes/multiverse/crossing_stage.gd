@@ -12,15 +12,11 @@ const RiskBar := preload("res://Scenes/multiverse/risk_bar.gd")
 const Sound := preload("res://Scenes/multiverse/passage_sound.gd")
 const PortalDoor := preload("res://Scenes/multiverse/portal_door.gd")
 const Presentation := preload("res://Scenes/power/presentation.gd")
-const Grid := preload("res://Scenes/grid.gd")
-const AURA := {"id": "concentracao", "kind": "aura", "colors": ["#ffd27a", "#5b7fff", "#fff3d6"], "scale": 1.0, "intensity": 1.0, "noise": 0.4, "light": 1.2,
-	"sound": {"wave": "sine", "baseHz": 110, "sweep": 0.2, "noise": 0.2, "gain": 0.3}}
+const Glow := preload("res://Scenes/multiverse/passage_glow.gd")
 const POLL_S := 0.25
 const MUTE_MS := 10000
-const AHEAD_M := 2.2
 const FOV := 9.0 ## graus que a vista se fecha até a passagem se abrir
 const SHAKE_EVERY_S := 0.22
-const SHARE := {"prepare": 0.45, "open": 1.0} ## a força da cena no fim de cada etapa
 const DAZE_S := 2.4 ## o corpo se levanta e a vista assenta ao menos por isto depois de o lugar aparecer
 const EDGE := "shader_type canvas_item; uniform vec4 tint : source_color; uniform float force; void fragment() { vec2 p = (UV - 0.5) * 2.0; COLOR = vec4(tint.rgb, smoothstep(0.55, 1.55, length(p)) * force * tint.a); }"
 
@@ -47,8 +43,7 @@ var _asked := false
 var _since := 0.0
 var _shook := 0.0
 var _age := 0.0
-var _aura := 0
-var _portal := 0
+var glow: Glow
 
 
 func setup(p_app, p_data, p_player: String) -> void:
@@ -56,6 +51,7 @@ func setup(p_app, p_data, p_player: String) -> void:
 	app = p_app
 	data = p_data
 	player = p_player
+	glow = Glow.new(app)
 
 
 ## Quem joga começou a segurar `p_key`; o pedido segue por quem chama, que diz `accepted` quando o motor aceitar.
@@ -211,9 +207,8 @@ func _grow(delta: float) -> void:
 	if mine is Dictionary:
 		step_label.text = "%s · %s · %s" % [title, Words.STEPS.get(step, step), Words.seconds((1.0 - part) * (float(mine.endsMs) - float(mine.sinceMs)))]
 		bar.value = part
-	var goal := lerpf(0.0 if step == "prepare" else SHARE.prepare, SHARE.get(step, 1.0), part)
-	force = move_toward(force, goal, delta * 0.8)
-	_dress(step)
+	force = move_toward(force, Glow.goal(step, part), delta * 0.8)
+	glow.dress(app.player_actor(), step, force)
 	app.rig.fx_fov = -FOV * force
 	(edge.material as ShaderMaterial).set_shader_parameter("force", force * (0.5 if _calm() else 1.0))
 	sound.swell(force)
@@ -228,30 +223,12 @@ func _calm() -> bool:
 	return app.settings != null and app.settings.reduce_flash
 
 
-## O corpo se concentra com a luz em volta; ao se abrir, a passagem aparece à frente dele.
-func _dress(step: String) -> void:
-	var actor = app.player_actor()
-	if actor == null or PortalDoor.layer_of(app) == null:
-		return
-	app.world_view.npcs.powers.brace(actor, maxf(force, 0.05))
-	var layer = app.power_layer
-	if _aura == 0:
-		_aura = layer.play_data(Presentation.parse({"effects": [AURA]}).effects[AURA.id], {"actor": actor, "loop": true, "charge": 0.0})
-	var live = layer.find(_aura)
-	if live != null:
-		live.charge = force
-	if step == "open" and _portal == 0:
-		var ahead := Vector3(sin(actor.rotation.y), 0, cos(actor.rotation.y)) * Grid.units(AHEAD_M) * Grid.CELL
-		var at: Vector3 = actor.position + ahead
-		_portal = layer.play_data(Presentation.parse({"effects": [PortalDoor.LOOK]}).effects[PortalDoor.LOOK.id], {"actor": actor, "to": at, "loop": true})
-
-
 ## Pensar em ir já mexe no ar em volta: um sopro da mesma luz atrás da régua. É também quando a placa de vídeo a conhece, com a tela parada, e não no
 ## primeiro quadro do preparo.
 static func foretell(p_app) -> void:
 	var actor = p_app.player_actor()
 	if actor != null and PortalDoor.layer_of(p_app) != null:
-		p_app.power_layer.play_data(Presentation.parse({"effects": [AURA]}).effects[AURA.id], {"actor": actor, "ms": 900.0})
+		p_app.power_layer.play_data(Presentation.parse({"effects": [Glow.AURA]}).effects[Glow.AURA.id], {"actor": actor, "ms": 900.0})
 
 
 ## A vista balança e assenta; a tontura de verdade (não sair do lugar) é do motor.
@@ -313,15 +290,7 @@ func _undress() -> void:
 	app.rig.fx_fov = 0.0
 	if sound != null:
 		sound.swell(0.0)
-	if app.power_layer != null and is_instance_valid(app.power_layer):
-		for id in [_aura, _portal]:
-			if id != 0:
-				app.power_layer.stop(id)
-	_aura = 0
-	_portal = 0
-	var actor = app.player_actor() if app.is_inside_tree() else null
-	if actor != null and app.world_view.npcs != null and app.world_view.npcs.powers != null:
-		app.world_view.npcs.powers.brace(actor, 0.0)
+	glow.undress()
 
 
 func _exit_tree() -> void:
