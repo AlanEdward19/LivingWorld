@@ -45,6 +45,7 @@ Quem não chega não deixa sinal aqui: ninguém tinha como saber. Desviada para 
 | `ensure`, `prevent` | nada mais dá errado; ou o motor para e ninguém a acha. Vale a última |
 
 `chance` = em quantos de 100 outros futuros ela chega: o sorteio do mundo já está feito, mas quem pergunta não o conhece.
+A conta fica guardada até a viagem mudar: uma ordem, um acontecimento ou mais 1% do caminho.
 
 ## O que se vê daqui (#1181): `Craft.Glow`
 Quem vive no mundo só pode saber da luz do motor que freia, e com o atraso dela. Sem o bloco, ninguém vê nada. `DryKg`, a massa sem combustível; `Share`, a parte da
@@ -53,7 +54,8 @@ trabalhando nele) e a `Magnitude` mais fraca que mostra. A olho nu vale o `Naked
 
 `GET /cosmos/voyages`, para quem joga: `{ timeMs, lights: [{ id, posLy, toLy, magnitude, sinceMs, leftLy?, velocityC?, etaMs? }] }`. A olho nu só a **direção**
 (`posLy` é um ponto a um ano-luz naquele rumo); os três últimos campos só com observatório. O `id` é opaco. Nunca diz de onde vem nem quem traz.
-O `arrival` de quem foge ganha `data.warningMs`, desde quando se vê a olho nu; ausente = só se vê caindo.
+O `arrival` de `/cosmos/events`, com a hora, a origem e a causa, só sai **depois da queda**; antes, só com o token de administrador. `data.warningMs` = desde
+quando a luz se viu a olho nu; ausente = só se viu caindo. Com o token, `/cosmos/voyages` diz também `underway`, quantas vêm.
 
 ## De onde vêm os números
 - **Brilho**: potência do jato = empuxo × c × (γ−1) ÷ (γβ) da velocidade de escape; a luz junta-se para a frente com Doppler⁴ (Rybicki e Lightman, *Radiative

@@ -23,6 +23,7 @@ func _send(v: Node, lights: Dictionary, voyages := {}) -> void:
 	var read := Read.new()
 	v.data.lights = Voyage.lights(read, lights)
 	v.data.overseen = Voyage.voyages(read, voyages) if not voyages.is_empty() else []
+	v.data.underway = v.data.overseen.size()
 	eq(read.errors, [] as Array[String], "o exemplo é lido sem erro")
 	v.data._pick_crafts()
 
@@ -217,4 +218,54 @@ func test_who_only_plays_never_asks_for_what_nobody_knows() -> void:
 	check(not calls.any(func(c: String) -> bool: return c.begins_with("/admin")), "e nada além")
 	d.oversee(true)
 	eq(d.overseeing, false, "sem as ordens não há o que abrir")
+	d.close()
+
+
+## Revisão da #1181: a hora e a causa de uma chegada não saem na ficha do planeta, nem com o painel aberto (lá quem diz é o painel).
+func test_the_planet_card_never_tells_of_an_arrival_to_come() -> void:
+	var v = await Kit.view(tree)
+	var home: String = v.data.universe.body
+	var read := Read.new()
+	v.data.events = read.events({"events": [
+		{"id": "arrival-x", "kind": "arrival", "bodyId": home, "startMs": NOW + 7.2e7, "endMs": NOW + 7.2e7, "lat": null, "lon": null, "magnitude": 12.0, "data": {"warningMs": NOW - 1.0e6, "type": "supernova", "sourceId": "far_1"}},
+		{"id": "rock-x", "kind": "impact", "bodyId": home, "startMs": NOW + 7.2e7, "endMs": NOW + 7.2e7, "lat": 0.0, "lon": 0.0, "magnitude": 1.0, "data": {"warningMs": NOW - 1.0e6}}]})
+	eq(read.errors, [] as Array[String])
+	Kit.put(v, Scale.PLANET)
+	v.host.time_ms = NOW
+	v.step(Kit.DT)
+	v.choose({"kind": "body", "id": home})
+	var text: String = v.hud.card.text()
+	check(text.contains("Em 20 h"), "o que o céu avisa continua na ficha: " + text)
+	check(not text.contains("viajantes") and not text.contains("a estrela explode"), "quem vem, não: " + text)
+	v.data.events[0].start_ms = NOW - 3.6e6
+	v.data.events[0].end_ms = NOW - 3.6e6
+	v.choose({"kind": "body", "id": home})
+	check(v.hud.card.text().contains("viajantes"), "depois da queda todos sabem: " + v.hud.card.text())
+	await _drop(v)
+
+
+## A conta das viagens inteiras é cara: com o painel fechado o servidor nunca é perguntado por ela.
+func test_the_voyages_are_asked_only_with_the_panel_open() -> void:
+	var calls: Array = []
+	var d = Kit.data([], calls)
+	await d.open()
+	d.give = func(_p: String, _b: Dictionary) -> Dictionary: return {}
+	var plain: Callable = d.fetch
+	d.fetch = func(path: String) -> Dictionary:
+		if path == "/cosmos/voyages":
+			return {"status": 200, "body": {"timeMs": NOW, "lights": [], "underway": 1}}
+		if path == "/admin/cosmos/voyages":
+			calls.append(path)
+			return {"status": 200, "body": Sample.voyages(NOW)}
+		return await plain.call(path)
+	var asked := func() -> int: return calls.count("/admin/cosmos/voyages")
+	await d.load_crafts()
+	await d.load_crafts()
+	eq([asked.call(), d.underway, d.crafts.size()], [0, 1, 0], "fechado: sabe que há uma, e não pergunta qual")
+	d.oversee(true)
+	check(await wait_until(func() -> bool: return d.crafts.size() == 1), "aberto, ela vem")
+	eq(asked.call(), 1)
+	d.oversee(false)
+	await d.load_crafts()
+	eq([asked.call(), d.crafts.size()], [1, 0], "fechado de novo, para de perguntar")
 	d.close()

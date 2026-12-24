@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 using LivingWorld.Api.Admin;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Cosmos;
@@ -37,23 +40,44 @@ public static class VoyageEndpoints
     /// <paramref name="LeftLy"/>, <paramref name="VelocityC"/> e <paramref name="EtaMs"/>. Nunca de onde vem nem quem vem dentro.</summary>
     /// <param name="PosLy">A direção de onde a luz chega: a olho nu, um ponto a um ano-luz naquele rumo.</param>
     public sealed record LightView(string Id, double[] PosLy, double[] ToLy, double Magnitude, long? SinceMs, double? LeftLy, double? VelocityC, long? EtaMs);
-    public sealed record LightsView(long TimeMs, IReadOnlyList<LightView> Lights);
+
+    /// <param name="Underway">Só com o token de admin: quantas naves vêm a caminho (o painel sabe se tem o que abrir sem pedir a conta delas).</param>
+    public sealed record LightsView(long TimeMs, IReadOnlyList<LightView> Lights, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Underway = null);
 
     /// <summary>O que se leu do mundo parado; a conta da chance é cara e roda depois, sem segurar o relógio.</summary>
     private sealed record Moment(CosmosWorld Cosmos, IReadOnlyList<VoyageOrder> Orders, long NowMs)
     {
         public static Moment Of(WorldState world) => new(world.Cosmos!, [.. world.Sky?.Orders ?? []], world.CurrentDate.TotalMilliseconds);
-        public double Chance(Castaway who) => Passage.Chance(Cosmos, who, Orders, NowMs);
+
+        /// <summary>Cem futuros por viagem: a conta vale enquanto a viagem não mudar (ordem, acontecimento, ou mais um centésimo do caminho).</summary>
+        public double Chance(Castaway who)
+        {
+            var known = Chances.GetOrCreateValue(Cosmos);
+            var key = new ChanceKey([.. Orders.Where(o => o.Voyage == who.Id)], who.Passage!.Moments.Count(m => m.AtMs <= NowMs), (int)(100 * who.Passage.At(NowMs).LeftLy / who.Voyage.DistanceLy));
+            if (known.TryGetValue(who.Id, out var had) && had.Key.Same(key)) return had.Chance;
+            double chance = Passage.Chance(Cosmos, who, Orders, NowMs);
+            known[who.Id] = (key, chance);
+            return chance;
+        }
     }
+
+    private sealed record ChanceKey(IReadOnlyList<VoyageOrder> Orders, int Happened, int LeftPercent)
+    {
+        public bool Same(ChanceKey other) => Happened == other.Happened && LeftPercent == other.LeftPercent && Orders.SequenceEqual(other.Orders);
+    }
+
+    /// <summary>Uma conta por viagem, e some com o universo dela.</summary>
+    private static readonly ConditionalWeakTable<CosmosWorld, ConcurrentDictionary<string, (ChanceKey Key, double Chance)>> Chances = [];
 
     public static void MapVoyageEndpoints(this WebApplication app, WorldHost host)
     {
-        app.MapGet("/cosmos/voyages", (SavedWorldLibrary library) =>
+        app.MapGet("/cosmos/voyages", (HttpContext http, IConfiguration config, SavedWorldLibrary library) =>
         {
+            bool admin = AdminEndpoints.Authorize(http, config) is not null;
             lock (library.Gate)
             {
                 if (host.Current is not { Cosmos: not null } world) return Results.NotFound(new { error = "este mundo não tem o bloco Cosmos" });
-                return Results.Ok(new LightsView(world.CurrentDate.TotalMilliseconds, [.. CraftSights.Of(world).Select(Light)]));
+                return Results.Ok(new LightsView(world.CurrentDate.TotalMilliseconds, [.. CraftSights.Of(world).Select(Light)], admin ? VoyageOrders.Underway(world).Count : null));
             }
         });
 

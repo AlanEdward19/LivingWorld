@@ -54,6 +54,16 @@ public sealed class VoyageEndpointsTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal((0, 1), (saved["chanceBefore"]!.GetValue<double>(), saved["voyage"]!["chance"]!.GetValue<double>()));
         Assert.Equal(["prevent", "ensure"], saved["voyage"]!["moments"]!.AsArray().Where(m => m!["kind"]!.GetValue<string>() == "ordered").Select(m => m!["what"]!.GetValue<string>()));
 
+        // a hora, a origem e a causa da chegada: só com o token (revisão do PR da #1181)
+        long eta = saved["voyage"]!["etaMs"]!.GetValue<long>();
+        string window = $"/cosmos/events?fromMs={Math.Max(0, eta - 1000)}&toMs={eta + 1000}";
+        Assert.Contains(JsonNode.Parse(await admin.GetStringAsync(window))!["events"]!.AsArray(), e => e!["id"]!.GetValue<string>() == $"arrival-{id}");
+        string seen = await player.GetStringAsync(window);
+        Assert.DoesNotContain(id, seen, StringComparison.Ordinal);
+        Assert.DoesNotContain("arrival", seen, StringComparison.Ordinal);
+        Assert.Null(JsonNode.Parse(sky)!["underway"]);
+        Assert.Equal(voyages.Count, JsonNode.Parse(await admin.GetStringAsync("/cosmos/voyages"))!["underway"]!.GetValue<int>());
+
         Assert.Equal(HttpStatusCode.NotFound, (await Order("nobody", new { kind = "refuel" })).StatusCode);
         var bad = await Order(id, new { kind = "fault", hazard = "nope" });
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);

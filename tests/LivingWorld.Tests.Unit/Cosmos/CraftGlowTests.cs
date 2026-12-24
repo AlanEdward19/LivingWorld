@@ -96,4 +96,13 @@ public sealed class CraftGlowTests(ITestOutputHelper output)
         Assert.Contains("Glow.BeamDeg", Error(new() { BeamDeg = 0 }), StringComparison.Ordinal);
         Assert.Contains("Glow.Aids[0].LocationType", Error(new() { Aids = [new()] }), StringComparison.Ordinal);
     }
+
+    /// <summary>A queda de outra coisa se sabe antes; a chegada de quem vem de fora, só no instante dela.</summary>
+    [Fact]
+    public void An_arrival_is_known_only_once_it_has_fallen()
+    {
+        CosmosEvent At(string id, CosmosEventKind kind, long ms) => new(id, kind, "home", ms, ms, null, null, 0, new CosmosEventData());
+        CosmosEvent[] sky = [At("came", CosmosEventKind.Arrival, 90), At("now", CosmosEventKind.Arrival, 100), At("coming", CosmosEventKind.Arrival, 101), At("rock", CosmosEventKind.Impact, 500)];
+        Assert.Equal(["came", "now", "rock"], Landings.Known(sky, 100).Select(e => e.Id));
+    }
 }

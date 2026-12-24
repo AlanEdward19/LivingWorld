@@ -85,7 +85,7 @@ func _offer_orders(some: bool) -> void:
 
 ## Chegou outra leitura das naves.
 func crafts_changed() -> void:
-	_offer_orders(not view.data.overseen.is_empty())
+	_offer_orders(view.data.underway > 0)
 	if orders != null and orders.visible:
 		orders.fill()
 	if card.shown.get("kind", "") == "craft":

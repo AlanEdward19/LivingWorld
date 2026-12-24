@@ -42,6 +42,7 @@ var crafts: Array = [] ## #1181: as naves a caminho que quem olha pode ver (`cos
 var hazards: Array = [] ## [{id, name}]: o que quem administra pode causar
 var give: Callable ## `give.call(caminho, corpo)`: manda uma ordem de administrador; vazia = quem joga não administra
 var overseeing := false ## o painel de administrador está aberto: `crafts` diz tudo, e não só o que se vê daqui
+var underway := 0 ## quantas naves vêm a caminho; só o servidor de quem administra diz
 var overseen: Array = [] ## as viagens que quem administra tem à mão
 var lights: Array = []
 var _aloft := false ## havia nave no céu na última leitura
@@ -251,7 +252,8 @@ func load_crafts() -> void:
 	var read := Read.new()
 	if raw != null: # sem resposta desta vez: vale o que se sabia
 		lights = Voyage.lights(read, raw)
-	if give.is_valid():
+		underway = int(read.num(raw, "underway", "/cosmos/voyages", 0.0, 1e6, underway)) if give.is_valid() else 0
+	if overseeing: # com o painel fechado não se pede a conta das viagens, que é cara
 		raw = await _route("/admin/cosmos/voyages")
 		if closed:
 			return
@@ -265,15 +267,19 @@ func load_crafts() -> void:
 func oversee(on: bool) -> void:
 	overseeing = on and give.is_valid()
 	_pick_crafts()
+	if overseeing:
+		_count(load_crafts)
 
 
 func _pick_crafts() -> void:
 	var before := _aloft
-	_aloft = not lights.is_empty() or not overseen.is_empty()
+	_aloft = not lights.is_empty() or underway > 0
 	if not _aloft and not before:
 		return # nada no céu, nem antes: ninguém é avisado de nada
-	overseeing = overseeing and not overseen.is_empty()
-	crafts = overseen if overseeing else lights
+	if underway == 0:
+		overseeing = false
+		overseen = []
+	crafts = overseen if overseeing and not overseen.is_empty() else lights
 	changed.emit("crafts")
 
 

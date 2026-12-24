@@ -18,7 +18,7 @@ O `id` é estável. `data.peakMs` vem sempre; `data.warningMs` diz desde quando 
 | `supernova` | magnitude aparente no auge | — | `pos`, `distanceLy` |
 | `worldEnd` | população | — | `type` (a causa), `sourceId` (sistema), `civilization`, `pos`, `distanceLy` |
 | `fall` | 0 | onde cai | rocha pequena que chega ao chão ([power-arrivals.md](power-arrivals.md)): só os campos da queda |
-| `arrival` | anos-luz andados | onde pousa; nulo para quem foge | `departMs`, `shipYears`, `sourceId`, `civilization`; `type` = a causa de que fugiu; `warningMs` se o motor dela se vê ([cosmos-voyages.md](cosmos-voyages.md)) |
+| `arrival` | anos-luz andados | onde pousa; nulo para quem foge | `departMs`, `shipYears`, `sourceId`, `civilization`; `type` = a causa de que fugiu; `warningMs` se o motor dela se vê. Sem o token de administrador, só sai depois da queda ([cosmos-voyages.md](cosmos-voyages.md)) |
 
 **Os campos da queda** (`impact`, `fall`, `arrival`), todos opcionais: `diameterM`; `entryAzimuthDeg`, de onde vem, em graus a partir do norte (a
 linha de cima do mapa) no sentido do relógio; `entryAltitudeDeg` sobre o horizonte; `cell` `[x, y]`, a célula no mapa, conhecida ao menos um dia
