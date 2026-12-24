@@ -1,11 +1,13 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.History.Distortion;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.History.Distortion;
 
 namespace LivingWorld.Simulation.Cognition;
@@ -17,7 +19,7 @@ internal static class Gossip
 {
     private const double Ln2 = 0.6931471805599453;
 
-    private static bool On(WorldState world, out GossipRules rules)
+    internal static bool On(WorldState world, out GossipRules rules)
     {
         rules = world.NeedsRules.Psyche.GossipOrDefault;
         return world.HistoryRules.Enabled && world.NeedsRules.Psyche.Enabled && rules is { Topic: true, Capacity: > 0 };
@@ -33,10 +35,7 @@ internal static class Gossip
         var first = world.FindNpc(fact.Participants[0]);
         if (first is null) return;
         var place = first.CurrentLocation;
-        var version = new HeardFact(fact.Id.Value, fact.Kind, KnowledgeCatalog.Of(fact.Kind), fact.Participants[0].Value,
-            fact.Participants.Count > 1 ? fact.Participants[1].Value : Knowledge.Nobody, fact.Tick,
-            (int)Math.Round(Math.Clamp(fact.Significance, 0, 1) * 100), Hops: 0, From: Knowledge.Nobody, fact.Tick,
-            KnowledgeCatalog.Of(fact.Kind) == KnowledgeKind.Danger ? place : null);
+        var version = VersionOf(fact, place);
         foreach (var id in fact.Participants)
             if (world.FindNpc(id) is { IsAlive: true } lived) Learn(world, lived, version, rules);
 
@@ -49,11 +48,38 @@ internal static class Gossip
             if (seen == rules.MaxWitnesses) return;
             if (fact.Participants.Contains(other.Id)) continue;
             double chance = other.CurrentAction == ActionType.Sleep ? justice.SleepingSeeChance : justice.WitnessSeeChance;
+            if (other.Harms is not null) chance = chance * other.Left(BodyHarm.Sight) / 100; // #1158: vê menos
             if (world.Rng.DrawFor("gossip-saw", unchecked(fact.Id.Value * 1_000_003L + other.Id.Value)) >= chance) continue;
             Learn(world, other, version, rules);
             seen++;
         }
     }
+
+    /// <summary>O relato de quem esteve lá.</summary>
+    private static HeardFact VersionOf(Fact fact, CellCoord place) => new(fact.Id.Value, fact.Kind, KnowledgeCatalog.Of(fact.Kind), fact.Participants[0].Value,
+        fact.Participants.Count > 1 ? fact.Participants[1].Value : Knowledge.Nobody, fact.Tick,
+        (int)Math.Round(Math.Clamp(fact.Significance, 0, 1) * 100), Hops: 0, From: Knowledge.Nobody, fact.Tick,
+        KnowledgeCatalog.Of(fact.Kind) == KnowledgeKind.Danger ? place : null)
+    {
+        About = fact.Kind switch
+        {
+            WorldEventKind.PowerWeakened => fact.Payload[(fact.Payload.IndexOf('|') + 1)..], // #1155: npcId|tipo
+            WorldEventKind.Death => PowerToll.CauseIn(fact.Payload), // #1158: de que poder se morre se conta
+            _ => null,
+        },
+    };
+
+    /// <summary>#1158: quem enluta por quem o próprio poder matou guarda de que ele morreu: viu (sem <paramref name="from"/>) ou soube depois.</summary>
+    internal static void LearnDeath(WorldState world, Npc mourner, Fact fact, CellCoord place, long? from, long tick)
+    {
+        if (!On(world, out var rules) || Knows(mourner, fact.Id.Value)) return;
+        var version = VersionOf(fact, place);
+        Learn(world, mourner, from is { } teller ? version with { Hops = 1, From = teller, Tick = tick } : version, rules);
+    }
+
+    /// <summary>O fato que acaba de entrar na história, se é a morte de <paramref name="dead"/> pelo próprio poder.</summary>
+    internal static Fact? OwnPowerDeath(WorldState world, NpcId dead) =>
+        world.Facts.Count > 0 && world.Facts[^1] is { Kind: WorldEventKind.Death } last && last.Participants.Contains(dead) && PowerToll.CauseIn(last.Payload) is not null ? last : null;
 
     // ---------------- a conversa ----------------
 
@@ -74,12 +100,15 @@ internal static class Gossip
         long key = unchecked((teller.Id.Value * 1_000_003L + hearer.Id.Value) * 1_000_003L + tick);
         if (world.Rng.DrawFor("gossip-tell", key) >= rules.TellBase + rules.TellPerAffection * affection / 100) return false;
 
+        if (hearer.Harms is not null && 100 * world.Rng.DrawFor("gossip-deaf", key) >= hearer.Left(BodyHarm.Hearing)) return false; // #1158: não ouviu
+
         int best = -1;
         double bestScore = rules.ForgetBelow;
         for (int i = 0; i < known.Count; i++)
         {
             var fact = known[i];
-            if (fact.Hops >= oral.ReachHops || fact.From == hearer.Id.Value || fact.Who == hearer.Id.Value || fact.Whom == hearer.Id.Value || Knows(hearer, fact.Fact)) continue;
+            if (fact.Hops >= oral.ReachHops || fact.From == hearer.Id.Value || fact.Who == hearer.Id.Value || fact.Whom == hearer.Id.Value || Knows(hearer, fact.Fact)
+                || fact.What == WorldEventKind.PowerWeakened && fact.Who == teller.Id.Value) continue; // #1155: ninguém conta a própria fraqueza
             double score = InterestOf(world, teller, hearer, fact, tick, rules);
             if (score > bestScore) { bestScore = score; best = i; }
         }
@@ -121,7 +150,7 @@ internal static class Gossip
 
     /// <summary>A versão que chega ao ouvinte: a lembrança de quem conta mais uma passagem da tradição oral. A troca da pessoa certa é a
     /// da testemunha, não uma pessoa inventada.</summary>
-    private static HeardFact Retold(WorldState world, Npc teller, Npc hearer, in HeardFact fact, long tick)
+    internal static HeardFact Retold(WorldState world, Npc teller, Npc hearer, in HeardFact fact, long tick)
     {
         var said = Testimony.RecallOf(world, teller, fact, tick);
         var people = new List<NpcId>(2);
@@ -143,7 +172,16 @@ internal static class Gossip
             Hops = fact.Hops + 1,
             From = teller.Id.Value,
             Tick = tick,
+            About = said is { About: { } about, What: WorldEventKind.PowerWeakened } ? Misheard(world, about, unchecked((fact.Fact * 1_000_003L + teller.Id.Value) * 1_000_003L + hearer.Id.Value)) : said.About,
         };
+    }
+
+    /// <summary>#1155: o que enfraquece alguém também se troca de boca em boca, com a chance de trocar uma pessoa, por outra coisa que enfraquece neste mundo.</summary>
+    private static string Misheard(WorldState world, string about, long key)
+    {
+        if (world.Rng.DrawFor("gossip-type", key) >= Testimony.RulesOf(world).MisidentifyChance) return about;
+        var others = (world.Extraordinary.Origins?.Weaknesses ?? []).Where(w => w.Type != about).ToList();
+        return others.Count == 0 ? about : others[(int)(world.Rng.DrawFor("gossip-other-type", key) * others.Count)].Type;
     }
 
     private static bool Knows(Npc npc, long fact)

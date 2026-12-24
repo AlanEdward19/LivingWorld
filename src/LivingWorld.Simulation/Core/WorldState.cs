@@ -229,7 +229,7 @@ public sealed partial class WorldState
     /// <summary>Catálogo de objetos (#47 fatia 1, ADR-0034): forma e mobília como dado. Nulo = cenário sem <c>Objects</c>: omitido do
     /// snapshot e do hash canônico, idênticos aos de antes. Só apresentação nesta fatia (consumidor causal: fatia 3).</summary>
     [Canonical, System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public LivingWorld.Domain.Objects.ObjectCatalog? ObjectCatalog { get; }
+    public LivingWorld.Domain.Objects.ObjectCatalog? ObjectCatalog { get; private set; }
 
     /// <summary>Tecnologias por cultura, na ordem de descoberta; identificadas só pelo vetor (ADR-0013).</summary>
     [Canonical] public IReadOnlyList<Technology> Technologies => _technologies;
@@ -256,8 +256,8 @@ public sealed partial class WorldState
     [Canonical] public IReadOnlyList<Immunity> Immunities => _immunities;
     private readonly List<Immunity> _immunities;
 
-    /// <summary>Primeiros contatos de compra ainda sem evento (ver <c>TradeLedgerSystem</c>). Volátil: o sistema a esvazia
-    /// a cada hora, então só uma hora de contatos se perde se o mundo for salvo no meio.</summary>
+    /// <summary>Primeiros contatos de compra ainda sem evento (ver <c>TradeLedgerSystem</c>). O sistema a esvazia a
+    /// cada hora; o mundo salvo no meio dela leva a fila junto (<see cref="OpenTradeContacts"/>, #771).</summary>
     internal List<LivingWorld.Simulation.Economy.Trade.TradeContact> PendingTradeContacts { get; } = [];
     [Canonical] public long NextCombatEncounterId => _nextCombatEncounterId;
 
@@ -516,7 +516,8 @@ public sealed partial class WorldState
         CurrentDate = WorldDate.Epoch(calendar);
         Seed = seed;
         Map = map;
-        PopulationCatalog = populationCatalog;
+        // #115: o mundo muda os conjuntos (cultura que nasce, ofício que surge); o catálogo recebido pode ser de vários mundos
+        PopulationCatalog = populationCatalog with { CultureIds = [.. populationCatalog.CultureIds], ProfessionIds = [.. populationCatalog.ProfessionIds] };
         PopulationRules = populationRules;
         NeedsRules = needsRules;
         RestPlaceCatalog = restPlaceCatalog ?? RestPlaceCatalog.FromGround(needsRules.HomelessSleepEfficiency);

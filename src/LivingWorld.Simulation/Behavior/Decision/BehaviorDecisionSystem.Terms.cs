@@ -41,6 +41,9 @@ public enum UtilityTerm : byte
     /// <summary>AD-179: a oferta de trabalho de diarista numa obra (precisa de dinheiro, não tem emprego, a ida não come o dia).</summary>
     SiteWork,
 
+    /// <summary>#115: os valores da pessoa (o que o povo dela acha certo) puxam ou seguram a ação.</summary>
+    Culture,
+
     /// <summary>#163: descontar o futuro muda quanto a despensa pesa.</summary>
     FutureDiscount,
 
@@ -169,6 +172,14 @@ public sealed partial class BehaviorDecisionSystem
         double score = comforted * weight;
         lens.Credit(UtilityGroup.Personality, score - comforted);
         Note(sink, action, UtilityTerm.Personality, score - comforted, ref lens, UtilityGroup.Personality);
+
+        if (ctx.Culture?.DecisionOf(action) is { } valued && knockout != UtilityTerm.Culture)
+        {
+            double shift = score * (ctx.Culture.Multiplier(valued, ctx.CultureValues!) - 1);
+            score += shift;
+            lens.Credit(UtilityGroup.Personality, shift);
+            Note(sink, action, UtilityTerm.Culture, shift, ref lens, UtilityGroup.Personality);
+        }
 
         var (contextTerm, contextBonus) = ContextFactorBonus(ctx, action, economy, rules.Psyche.KnowledgeOrDefault);
         if (contextBonus != 0 && knockout != contextTerm)

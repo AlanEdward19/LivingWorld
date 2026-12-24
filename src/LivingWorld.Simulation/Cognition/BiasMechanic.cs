@@ -30,9 +30,13 @@ internal static class BiasMechanic
 {
     public static BiasRules RulesOf(WorldState world) => world.NeedsRules.Psyche.BiasesOrDefault;
 
+    /// <summary>As regras que pesam em <paramref name="npc"/>: quem o jogador conduz não sofre viés, a escolha e o dinheiro são de quem conduz. O que ele
+    /// faz e vê ainda vira hábito e preço sabido (<see cref="Began"/>, <see cref="SawPrice"/>), para quando ninguém o conduzir.</summary>
+    public static BiasRules RulesOf(WorldState world, Npc npc) => npc.ControllerId is null ? RulesOf(world) : BiasRules.Disabled;
+
     public static BiasSnapshot SnapshotOf(WorldState world, Npc npc, long tick, double marketDanger)
     {
-        var rules = RulesOf(world);
+        var rules = RulesOf(world, npc);
         if (ReferenceEquals(rules, BiasRules.Disabled)) return default;
         int hpd = world.Calendar.HoursPerDay;
         var (habit, strength) = npc.Habits == 0 || rules.HabitPoints == 0 ? (0, 0)
@@ -57,7 +61,7 @@ internal static class BiasMechanic
     // ---------------- desconto do futuro ----------------
 
     /// <summary>Paciência da pessoa agora (1 = a mediana): idade, temperamento e o aperto da carteira.</summary>
-    public static double PatienceOf(WorldState world, Npc npc) => PatienceOf(world, npc, RulesOf(world));
+    public static double PatienceOf(WorldState world, Npc npc) => PatienceOf(world, npc, RulesOf(world, npc));
 
     private static double PatienceOf(WorldState world, Npc npc, BiasRules rules)
     {
@@ -70,7 +74,7 @@ internal static class BiasMechanic
     /// convívio sobe). Só gasta quem fica com o que comer; a moeda muda de mão, nada se cria.</summary>
     public static void OnPayday(WorldState world, Npc npc, long wage, long tick)
     {
-        var rules = RulesOf(world);
+        var rules = RulesOf(world, npc);
         if (rules.FutureDiscount == 0 || rules.PaydaySplurge == 0) return;
         double gap = 1 - PatienceOf(world, npc, rules);
         if (gap <= 0) return;
@@ -94,7 +98,7 @@ internal static class BiasMechanic
     // ---------------- aversão à perda ----------------
 
     /// <summary>Quanto sobra da vontade de arriscar (abrir negócio, emprestar, partir): 1 na mediana, menos em quem sente mais a perda.</summary>
-    public static double DareOf(WorldState world, Npc npc) => 1 / RulesOf(world).LossRatioOf(npc.Personality);
+    public static double DareOf(WorldState world, Npc npc) => 1 / RulesOf(world, npc).LossRatioOf(npc.Personality);
 
     // ---------------- hábito ----------------
 
@@ -114,7 +118,7 @@ internal static class BiasMechanic
     /// inteira (<paramref name="outside"/>), só conta quem mora em outra: a própria casa nunca seria exemplo do que lhe falta.</summary>
     public static double ShareOfPeers(WorldState world, Npc npc, Func<Npc, bool> did, bool outside = false)
     {
-        var rules = RulesOf(world);
+        var rules = RulesOf(world, npc);
         int known = 0, doing = 0;
         var seen = new HashSet<NpcId> { npc.Id };
         if (npc.Household is { } home && world.FindHousehold(home) is { } household)
@@ -141,7 +145,7 @@ internal static class BiasMechanic
     /// <summary>Fator da vontade pela imitação: ninguém dos seus fez = 1 − peso/2; todos fizeram = 1 + peso. Sem vínculo, 1.</summary>
     public static double PeerPull(WorldState world, Npc npc, Func<Npc, bool> did, bool outside = false)
     {
-        double weight = RulesOf(world).PeerWeight;
+        double weight = RulesOf(world, npc).PeerWeight;
         if (weight == 0) return 1;
         double share = ShareOfPeers(world, npc, did, outside);
         return share < 0 ? 1 : 1 + weight * (1.5 * share - 0.5);
@@ -154,7 +158,7 @@ internal static class BiasMechanic
     public static Workplace? MarketOf(WorldState world, Npc npc, Household? household, CellCoord from, Workplace? nearest, MarketIndex markets)
     {
         if (markets.Count < 2 || nearest is null || household is null || nearest.Location == from) return nearest;
-        var rules = RulesOf(world);
+        var rules = RulesOf(world, npc);
         if (rules.Prices == PriceSource.Nearest || (rules.Prices == PriceSource.Belief && npc.Psyche?.Prices is null)) return nearest;
         long tick = world.CurrentDate.TotalHours;
         if (npc.HungerAt(tick) < CriticalNeed || npc.ThirstAt(tick) < CriticalNeed) return nearest;
@@ -256,7 +260,7 @@ internal static class BiasMechanic
     /// <summary>A pessoa sabe desta vaga: fica perto de casa, alguém da casa ou que ela conhece trabalha lá, ou ela a achou perguntando hoje.</summary>
     public static bool KnowsOpening(WorldState world, Npc npc, Workplace workplace)
     {
-        var rules = RulesOf(world);
+        var rules = RulesOf(world, npc);
         if (!rules.JobsByBelief) return true;
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
         var from = home is { IsHomeless: false } ? home.Location : npc.CurrentLocation;

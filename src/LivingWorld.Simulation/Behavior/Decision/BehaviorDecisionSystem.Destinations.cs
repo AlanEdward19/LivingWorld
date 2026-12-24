@@ -15,7 +15,8 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>Onde o NPC trabalha: a oficina do emprego; sem emprego, a obra em que é diarista (AD-179) ou ajuda; com emprego, a
     /// obra da casa ou do parente nas horas livres de dia (AD-184).</summary>
     private static CellCoord? WorkDestinationOf(WorldState world, Npc npc) =>
-        LivingWorld.Simulation.Objects.HomeRepair.CallDestinationOf(world, npc) ?? LivingWorld.Simulation.Invention.FishingOuting.ShoreNow(world, npc) ?? (npc.Employer is { } workplaceId
+        LivingWorld.Simulation.Objects.HomeRepair.CallDestinationOf(world, npc) ?? LivingWorld.Simulation.Invention.FishingOuting.ShoreNow(world, npc)
+        ?? LivingWorld.Simulation.Economy.Supply.Freight.TargetOf(world, npc) ?? (npc.Employer is { } workplaceId
             ? LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
                 ? LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc)
                 : world.FindWorkplace(workplaceId)?.Location
@@ -124,7 +125,7 @@ public sealed partial class BehaviorDecisionSystem
             ActionType.Buy => BuyKey(world, npc, marketIndex),
             ActionType.Work => WorkKey(world, npc),
             ActionType.Sleep => SleepKey(world, npc),
-            ActionType.Eat => EatDestinationOf(world, npc) is { } eat && eat != here && HomeOf(world, npc) is { } h ? Key("household", h.Id.Value) : null,
+            ActionType.Eat => EatKey(world, npc),
             _ => null,
         };
         if (purpose is not null) return purpose;
@@ -144,9 +145,21 @@ public sealed partial class BehaviorDecisionSystem
     private static string? BuyKey(WorldState world, Npc npc, MarketIndex marketIndex) =>
         NearestEssentialsMarket(world, npc, marketIndex) is { } market && market.Location != npc.CurrentLocation ? Key("workplace", market.Id.Value) : null;
 
+    /// <summary>A casa onde vai comer ou, na carestia, o celeiro com a cozinha (#191).</summary>
+    private static string? EatKey(WorldState world, Npc npc)
+    {
+        if (EatDestinationOf(world, npc) is not { } eat || eat == npc.CurrentLocation) return null;
+        if (world.Dearth is not null && LivingWorld.Simulation.Economy.Relief.DearthKitchen.Calls(world, npc, world.CurrentDate.TotalHours) is { Workplace: { } kitchen })
+            return Key("workplace", kitchen);
+        return HomeOf(world, npc) is { } home ? Key("household", home.Id.Value) : null;
+    }
+
     private static string? WorkKey(WorldState world, Npc npc)
     {
         if (LivingWorld.Simulation.Invention.FishingOuting.ShoreNow(world, npc) is { } shore) return shore == npc.CurrentLocation ? null : HomeOf(world, npc)?.Location == shore ? Key("household", npc.Household!.Value.Value) : CellKey("water", shore); // #176
+        if (LivingWorld.Simulation.Economy.Supply.Freight.OrderOf(world, npc.Id.Value) is { } order // #179: a banca de quem vende ou quem comprou
+            && LivingWorld.Simulation.Economy.Supply.Freight.TargetOf(world, npc) is { } stop)
+            return stop == npc.CurrentLocation ? null : !order.Loaded ? Key("workplace", order.From) : order.To != LivingWorld.Simulation.Economy.Supply.Freight.City ? Key("workplace", order.To) : "city:" + order.City.Value;
         if (npc.Employer is { } employer)
             return world.FindWorkplace(employer) is { } work && work.Location != npc.CurrentLocation ? Key("workplace", employer.Value) : null;
         return LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc) is { } site && site != npc.CurrentLocation ? CellKey("site", site) : null;
@@ -211,21 +224,21 @@ public sealed partial class BehaviorDecisionSystem
         if (WhyNotSeeking(world, npc, home, now) != SeekGate.Open) return null;
         // a mesma pergunta volta no refino, na saída, na chegada agendada e na conclusão do mesmo tick: só memória do tick
         var last = _company;
-        if (ReferenceEquals(last.World, world) && last.Npc == npc.Id.Value && last.Tick == now && last.From == npc.CurrentLocation)
+        if (ReferenceEquals(last.World, world) && last.Npc == npc.Id.Value && last.AtMs == world.CurrentDate.TotalMilliseconds && last.From == npc.CurrentLocation)
             return last.Result;
         var result = ComputeCompanyDestination(world, npc, home, bonds);
-        _company = (world, npc.Id.Value, now, npc.CurrentLocation, result);
+        _company = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, result);
         return result;
     }
 
-    [ThreadStatic] private static (WorldState? World, long Npc, long Tick, CellCoord From, CellCoord? Result) _company;
+    [ThreadStatic] private static (WorldState? World, long Npc, long AtMs, CellCoord From, CellCoord? Result) _company; // #771: a chave é o instante, não a hora
 
     /// <summary>Por que quem conversa sozinho não sai atrás de alguém (AD-186; só a medida conta): fora de casa, sem falta de gente,
     /// ainda sem solidão, ou passa nas três (e então faltou aonde ir).</summary>
     internal enum SeekGate : byte { Open, Away, Content, NotLonely }
 
-    /// <summary>#426: (NPC, hora) de quem a decisão em curso achou fora de casa, de folga, querendo conversar. Só vale para essa pessoa nessa hora.</summary>
-    [ThreadStatic] private static (WorldState? World, long Npc, long Hour) _offDutyAway;
+    /// <summary>#426: (mundo, NPC, instante em ms) de quem a decisão em curso achou fora de casa, de folga, querendo conversar. Só vale para essa pessoa nesse instante (#771).</summary>
+    [ThreadStatic] private static (WorldState? World, long Npc, long AtMs) _offDutyAway;
 
     internal static SeekGate WhyNotSeeking(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household home, long now)
     {
@@ -234,7 +247,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.Psyche is not { } stored || now >= stored.CalmFromTick || stored.Loneliness < threshold * 1000) return SeekGate.NotLonely;
         if (100 - npc.SocialAt(now) <= world.NeedsRules.UrgencyThreshold) return SeekGate.Content;
         // #426: longe de casa só procura quem a decisão deste tick achou de folga (no turno, a pessoa fica no posto)
-        if (npc.CurrentLocation != home.Location && !(ReferenceEquals(_offDutyAway.World, world) && _offDutyAway.Npc == npc.Id.Value && _offDutyAway.Hour == now)) return SeekGate.Away;
+        if (npc.CurrentLocation != home.Location && !(ReferenceEquals(_offDutyAway.World, world) && _offDutyAway.Npc == npc.Id.Value && _offDutyAway.AtMs == world.CurrentDate.TotalMilliseconds)) return SeekGate.Away;
         // e só quem já se sente só (a solidão das conversas sem ninguém): uma noite sozinho em casa não tira ninguém de casa
         if (LivingWorld.Simulation.Cognition.PsycheMechanic.AffectOf(world, npc, now).Loneliness < threshold) return SeekGate.NotLonely;
         return SeekGate.Open;
@@ -255,12 +268,12 @@ public sealed partial class BehaviorDecisionSystem
     internal static void PinCompanyTarget(WorldState world, Npc npc, long now)
     {
         var last = _company;
-        CellCoord? chosen = !ReferenceEquals(last.World, world) || last.Npc != npc.Id.Value || last.Tick != now ? null : last.Result;
+        CellCoord? chosen = !ReferenceEquals(last.World, world) || last.Npc != npc.Id.Value || last.AtMs != world.CurrentDate.TotalMilliseconds ? null : last.Result;
         if (chosen is null)
         {
             // #242: sem ida atrás de companhia, o destino do tempo livre (casa, largo, mercado, conhecido, passeio) que a escolha deste tick deu
             var leisure = _leisure;
-            if (ReferenceEquals(leisure.World, world) && leisure.Npc == npc.Id.Value && leisure.Tick == now) chosen = leisure.Result;
+            if (ReferenceEquals(leisure.World, world) && leisure.Npc == npc.Id.Value && leisure.AtMs == world.CurrentDate.TotalMilliseconds) chosen = leisure.Result;
         }
         if (chosen is not { } cell) return;
         if (npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent is ActionType.Buy or ActionType.Eat) return;

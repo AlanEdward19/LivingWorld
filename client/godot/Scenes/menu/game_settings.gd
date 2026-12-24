@@ -40,6 +40,8 @@ var music_volume := 0.6 ## 0..1: a música do jogo, no barramento Music (#540)
 var shake := true ## tremor leve da câmera no golpe e no pouso forte (#232)
 var reduce_flash := false ## #692: efeitos de poder sem clarão, sem tremor e sem empurrão de câmera
 var fight_focus := true ## #929: a interface do jogador se recolhe sozinha na luta
+var full_card := false ## #1189: a ficha do corpo inteira o tempo todo (F2); sem isso ela se recolhe em repouso
+var lessons := {} ## #1189: quantas vezes cada tecla da faixa de dicas foi usada (key_lessons.gd)
 var fullscreen := false
 var vsync := true
 var language := "pt_BR" ## só português por enquanto
@@ -77,6 +79,9 @@ static func load_from(p_path: String = ""):
 	settings.shake = bool(file.get_value("view", "shake", true))
 	settings.reduce_flash = bool(file.get_value("view", "reduce_flash", false))
 	settings.fight_focus = bool(file.get_value("view", "fight_focus", true))
+	settings.full_card = bool(file.get_value("view", "full_card", false))
+	var lessons_read = file.get_value("progress", "lessons", {})
+	settings.lessons = lessons_read if lessons_read is Dictionary else {}
 	settings.fullscreen = bool(file.get_value("view", "fullscreen", false))
 	settings.vsync = bool(file.get_value("view", "vsync", true))
 	settings.language = String(file.get_value("general", "language", "pt_BR"))
@@ -110,6 +115,8 @@ func save() -> void:
 	file.set_value("view", "shake", shake)
 	file.set_value("view", "reduce_flash", reduce_flash)
 	file.set_value("view", "fight_focus", fight_focus)
+	file.set_value("view", "full_card", full_card)
+	file.set_value("progress", "lessons", lessons)
 	file.set_value("general", "language", language)
 	file.set_value("progress", "tips_done", tips_done)
 	file.set_value("progress", "has_played", has_played)
