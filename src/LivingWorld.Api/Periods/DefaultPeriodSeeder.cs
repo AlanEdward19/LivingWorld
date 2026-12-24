@@ -242,6 +242,7 @@ public static class DefaultPeriodSeeder
     private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
 
     private const string PresenceKey = "Presence";
+    private const string DearthKey = "Dearth";
     private const string PoolLifeKey = "PoolLife";
 
     private const string ExtraordinaryKey = "Extraordinary";
@@ -266,6 +267,8 @@ public static class DefaultPeriodSeeder
         var full = stored.DeepClone().AsObject();
         if (full[CosmosKey] is null || FormerSky(full[CosmosKey])) full[CosmosKey] = CosmosOf();
         if (!full.ContainsKey(PresenceKey)) full[PresenceKey] = PresenceOf(); // #202
+        // #1197: o preset gravado nas horas em que o menu teve o socorro da carestia (#191) perde o bloco; o que alguém escreveu fica
+        if (JsonNode.DeepEquals(full[DearthKey], FormerDearth())) full.Remove(DearthKey);
         if (!full.ContainsKey(PoolLifeKey)) full[PoolLifeKey] = PoolLifeOf(); // #212
         if (!full.ContainsKey(ExtraordinaryKey)) full[ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey); // #697
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
@@ -285,6 +288,9 @@ public static class DefaultPeriodSeeder
 
     /// <summary>#202: a ajuda de água entre casas com os números padrão de <c>WaterAidRules</c>.</summary>
     private static JsonObject PresenceOf() => new() { ["Water"] = new JsonObject() };
+    /// <summary>#1197: a cozinha do celeiro e o furto que compensa (#191), como o menu os teve. Ficam de fora até o conserto: num ano muito ruim, a
+    /// <c>vila-pequena</c> perdia mais gente de fome com eles do que sem.</summary>
+    private static JsonObject FormerDearth() => new() { ["Kitchen"] = new JsonObject(), ["Theft"] = new JsonObject() };
     /// <summary>#212: famílias e lembranças do agregado com os números padrão de <c>PoolLifeRules</c>.</summary>
     private static JsonObject PoolLifeOf() => new() { ["Families"] = new JsonObject(), ["Memories"] = new JsonObject() };
 

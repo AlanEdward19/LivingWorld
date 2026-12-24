@@ -497,6 +497,42 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(today, JsonNode.Parse(latest.PayloadJson)));
     }
 
+    /// <summary>#1197: nenhum mundo do menu tem o socorro da carestia (#191) até o conserto, e o preset gravado com ele volta ao de antes numa versão
+    /// nova. O bloco que alguém escreveu, ou o preset que alguém editou, fica.</summary>
+    [Theory]
+    [InlineData("""{"Kitchen":{},"Theft":{}}""", null, true)]
+    [InlineData("""{"Kitchen":{"MealsPerMouth":3}}""", null, false)]
+    [InlineData("""{"Kitchen":{},"Theft":{}}""", "InitialPopulation", false)]
+    public void SeedIfEmpty_keeps_the_dearth_relief_out_of_the_menu_and_takes_it_from_an_untouched_preset(string dearth, string? edited, bool taken)
+    {
+        Assert.All(SeededPayloads(), json =>
+        {
+            Assert.False(JsonNode.Parse(json)!.AsObject().ContainsKey("Dearth"));
+            var rules = ScenarioLoaderV2.LoadWorld(json).Value!.World.DearthRules;
+            Assert.True(rules?.Kitchen is null && rules?.Theft is null);
+        });
+        var (repository, _) = EmptyRepository();
+        var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        var old = today.DeepClone().AsObject();
+        old["Dearth"] = JsonNode.Parse(dearth);
+        if (edited is not null) old[edited] = 77;
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(taken ? 2 : 1, latest.Version);
+        Assert.True(JsonNode.DeepEquals(taken ? today : old, JsonNode.Parse(latest.PayloadJson)));
+    }
+
     /// <summary>#688: o preset que nasceu com o primeiro universo (vazio, tudo da semente) ganha o de hoje, com asteroides e anéis em casa; o que
     /// alguém mudou no universo fica.</summary>
     [Theory]
