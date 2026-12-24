@@ -237,7 +237,7 @@ public static class ObjectUsage
     internal static string Payload(Npc npc, long startedAtMs) => $"{npc.Id.Value}|{startedAtMs}|u";
 
     /// <summary>Põe o corpo do NPC (não conduzido) no lugar de uso, dentro do prédio.</summary>
-    private static void Place(WorldState world, Npc npc, UseTarget target)
+    internal static void Place(WorldState world, Npc npc, UseTarget target)
     {
         var local = new CellCoord(target.Cell.X - target.Building.Position!.Value.X, target.Cell.Y - target.Building.Position!.Value.Y);
         if (npc.ControllerId is not null)
@@ -246,7 +246,7 @@ public static class ObjectUsage
             if (npc.CurrentLocation != target.Cell) npc.MoveTo(target.Cell, world.CurrentDate.TotalHours);
             if (npc.Interior is { } own && own.Building == target.Building.Id) npc.MoveWithinBuilding(local); // #600: a célula do prédio vai junto (como em cada passo): sem isto o corpo ficava onde estava e sentava no ar
         }
-        else if (npc.Interior is { } inside && inside.Building == target.Building.Id) npc.MoveWithinBuilding(local);
+        else if (npc.Interior is { } inside && inside.Building == target.Building.Id) npc.ChangeFloor(new FloorLevel(target.Floor), local); // #600: a peça que o #1147 pôs no andar de cima: a pessoa sobe até ela, não usa o ar do térreo
         else npc.EnterBuilding(target.Building.Id, new FloorLevel(target.Floor), local);
     }
 

@@ -124,6 +124,56 @@ public class UseFromAfar600Tests
         Assert.InRange(biggest, 0.001, 0.2); // nenhum salto: a cada tick de 50 ms, um pedaço de passo
     }
 
+    /// <summary>#1147 pôs no andar de cima a peça que não coube no térreo (a cadeira, a pia, a máquina de lavar): quem está embaixo e a usa vai para o andar dela, e volta ao usar uma de baixo.
+    /// Antes só a célula mudava: a pessoa usava o ar do térreo, debaixo da peça. O corpo do jogador em outro andar segue recusado (ele sobe a escada antes).</summary>
+    [Fact]
+    public void Using_a_piece_on_another_floor_puts_the_body_on_that_floor()
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "periods", "altos-do-varal.json")))!.AsObject();
+        root.Remove("Packs"); // só a cidade
+        var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
+        var seen = new HashSet<string>();
+        int beside = 0;
+        foreach (var household in world.Households.Where(h => h.Members.Count > 0).OrderBy(h => h.Id.Value))
+        {
+            var npc = world.FindNpc(household.Head)!;
+            if (HomeLife.HomeOf(world, npc) is not { } home) continue;
+            var pieces = HomeFurniture.Of(home, world.ObjectCatalog!);
+            var uses = Enumerable.Range(0, world.ObjectCatalog!.FurnishingFor(home.BuildingTypeId).Count).Where(i => pieces[i].Spot is not null && world.ObjectCatalog.Find(pieces[i].Id)?.Uses is { Count: > 0 }).ToList();
+            foreach (int up in uses.Where(i => pieces[i].Spot!.Value.Floor > 0))
+            {
+                int down = uses.First(i => pieces[i].Id == "toilet" && pieces[i].Spot!.Value.Floor == 0);
+                if (npc.Interior is not null) npc.ExitBuilding();
+                var entry = BuildingLayoutCache.Of(home).Layout.FloorLayouts[0].Cells[0].Cell;
+                npc.MoveTo(new CellCoord(home.Position!.Value.X + entry.X, home.Position.Value.Y + entry.Y), 0);
+                npc.EnterBuilding(home.Id, new FloorLevel(0), entry);
+                foreach (int piece in new[] { up, down })
+                {
+                    var use = world.ObjectCatalog.Find(pieces[piece].Id)!.Uses![0].Id;
+                    var target = ObjectUsage.Resolve(world, home.Id.Value, piece, use).Value!;
+                    ObjectUsage.Place(world, npc, target);
+                    Assert.Equal((target.Floor, target.Cell), (npc.Interior!.Floor.Value, PlayerGround.PoseOf(world, npc)));
+                }
+
+                if (household.Members.Select(world.FindNpc).FirstOrDefault(n => n is { IsAlive: true } && n.Id != npc.Id) is { } kin) // e quem vai para o lado de quem está em cima também sobe
+                {
+                    if (kin.Interior is not null) kin.ExitBuilding();
+                    kin.MoveTo(npc.CurrentLocation, 0);
+                    kin.EnterBuilding(home.Id, new FloorLevel(0), entry);
+                    ObjectUsage.Place(world, npc, ObjectUsage.Resolve(world, home.Id.Value, up, world.ObjectCatalog.Find(pieces[up].Id)!.Uses![0].Id).Value!);
+                    SocialInteractions.PlaceBeside(world, kin, npc);
+                    Assert.Equal(npc.Interior!.Floor, kin.Interior!.Floor);
+                    beside++;
+                }
+
+                seen.Add(pieces[up].Id);
+            }
+        }
+
+        Assert.Superset(new HashSet<string> { "chair", "washer" }, seen);
+        Assert.True(beside > 0);
+    }
+
     [Fact]
     public void Adopting_the_rhythm_goes_to_the_log_once_and_moves_no_clock()
     {
