@@ -82,10 +82,10 @@ public sealed record CreditRules
     /// <summary>Meses seguidos de folha que não fecha até a oficina de dono fechar de verdade (falência).</summary>
     public int BankruptcyMonths { get; init; } = 6;
 
-    /// <summary>#903: a oficina de dono só toma mais uma mão se o caixa paga estes meses da folha já com ela. Zero (também num mundo salvo
-    /// antes da regra): basta a última folha ter fechado, e a oficina pequena contratava, demitia no fim do mês e contratava de novo.</summary>
+    /// <summary>#903: a oficina de dono só toma mais uma mão se o caixa paga estes meses da folha já com ela. O número é do cenário. Zero (também num mundo
+    /// salvo antes da regra): basta a última folha ter fechado, e a oficina pequena contratava, demitia no fim do mês e contratava de novo.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public double HiringPayrollMonths { get; init; }
 
-    public static CreditRules Default { get; } = new() { HiringPayrollMonths = 3 };
+    public static CreditRules Default { get; } = new();
 }

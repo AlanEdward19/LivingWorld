@@ -167,7 +167,12 @@ public static class EconomyScenarioLoader
             if (creditNode is not JsonObject credit) return Result<EconomyRules>.Fail("Credit: objeto inválido");
             if (!(credit["Enabled"] is null || credit["Enabled"] is JsonValue cv && cv.TryGetValue<bool>(out _)))
                 return Result<EconomyRules>.Fail("Credit.Enabled: deve ser booleano");
-            if (credit["Enabled"]?.GetValue<bool>() != false) rules = rules with { Credit = CreditRules.Default };
+            // #903: quantos meses da folha nova o caixa paga antes de contratar; ausente = 0, sem olhar o caixa
+            double hiring = 0;
+            if (credit["HiringPayrollMonths"] is { } hiringNode
+                && (hiringNode is not JsonValue hv || !hv.TryGetValue(out hiring) || !double.IsFinite(hiring) || hiring < 0))
+                return Result<EconomyRules>.Fail("Credit.HiringPayrollMonths: deve ser um número >= 0");
+            if (credit["Enabled"]?.GetValue<bool>() != false) rules = rules with { Credit = CreditRules.Default with { HiringPayrollMonths = hiring } };
         }
         return Result<EconomyRules>.Ok(rules);
     }

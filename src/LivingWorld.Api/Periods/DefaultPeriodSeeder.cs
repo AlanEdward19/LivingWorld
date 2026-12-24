@@ -581,7 +581,7 @@ public static class DefaultPeriodSeeder
             ["SurplusDrawShare"] = 1.0,
             ["PresenceNeedsWork"] = true,
             ["Venture"] = new JsonObject { ["LocationTypeIds"] = new JsonArray(2), ["EquipmentResourceId"] = 4, ["EquipmentUnits"] = 40 },
-            ["Credit"] = new JsonObject { ["Enabled"] = true },
+            ["Credit"] = new JsonObject { ["Enabled"] = true, ["HiringPayrollMonths"] = 3 }, // #903
             ["CapacityByResourceLocation"] = new JsonObject { ["1,1"] = 1000, ["2,1"] = 1000, ["4,2"] = 1000 },
             ["SpoilagePerDayByResource"] = new JsonObject { ["1"] = 0.00045 },
             ["WageByProfession"] = new JsonObject { ["1"] = 90, ["2"] = 110 },

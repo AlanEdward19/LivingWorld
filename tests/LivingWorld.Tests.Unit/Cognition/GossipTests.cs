@@ -424,7 +424,7 @@ public class GossipTests
     {
         var needs = ScenarioRunner.DefaultNeedsRules;
         var (world, clock) = ScenarioRunner.Create((ulong)seed, historyRules: HistoryRules.Default,
-            economyRules: ScenarioRunner.DefaultEconomyRules with { Credit = LivingWorld.Domain.Economy.CreditRules.Default with { HiringPayrollMonths = 0 } }, // #903: a oficina de antes contratava sem olhar o caixa
+            economyRules: ScenarioRunner.DefaultEconomyRules with { Credit = LivingWorld.Domain.Economy.CreditRules.Default }, // #903: a oficina de antes contratava sem olhar o caixa
             needsRules: needs with
             {
                 Psyche = needs.Psyche with { Gossip = GossipRules.Disabled },

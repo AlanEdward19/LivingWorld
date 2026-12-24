@@ -11,7 +11,8 @@ namespace LivingWorld.Tests.Unit.Economy;
 /// <summary>#903: a oficina de dono só contrata se o caixa paga alguns meses da folha nova.</summary>
 public sealed partial class CreditTests
 {
-    private static readonly CreditRules HireOnSight = CreditRules.Default with { HiringPayrollMonths = 0 };
+    private static readonly CreditRules HireOnSight = CreditRules.Default;
+    private static readonly CreditRules ThreeMonths = CreditRules.Default with { HiringPayrollMonths = 3 };
 
     /// <summary>A forja do dono e um ferreiro sem trabalho; o caixa paga <paramref name="months"/> meses da folha já com ele.</summary>
     private static (Village V, Workplace Shop, Npc Owner, Npc Seeker) ShopAndSeeker(double months, CreditRules? credit = null, bool ownerWorks = true)
@@ -58,11 +59,39 @@ public sealed partial class CreditTests
         Assert.True(Payroll.CanTakeOn(v.World, farm, new ProfessionType(1), seeker));
     }
 
+    /// <summary>A oficina que acaba de abrir ainda não vendeu nada: o capital de giro da abertura já paga a primeira pessoa além do dono.</summary>
+    [Fact]
+    public void A_shop_that_just_opened_can_take_its_first_hand_before_selling_anything()
+    {
+        var v = Make();
+        var owner = Smith(v, Person(v.World, "dono", 35), 50_000);
+        var shop = Found(v, owner)!;
+        var first = Person(v.World, "primeiro", 25);
+
+        Assert.Equal(owner.Id, Assert.Single(shop.Employees));
+        Assert.True(Payroll.CanTakeOn(v.World, shop, first.Profession, first), $"caixa {shop.Treasury.Amount}");
+    }
+
+    /// <summary>Na vila recém-fundada os locais são da cidade, que cobre a folha: com a regra o primeiro dia emprega a mesma gente.</summary>
+    [Fact]
+    public void A_village_just_founded_employs_the_same_people_on_its_first_day()
+    {
+        Assert.Equal(EmployedAfterADay(HireOnSight), EmployedAfterADay(ThreeMonths));
+        Assert.True(EmployedAfterADay(ThreeMonths) > 0);
+    }
+
+    private static int EmployedAfterADay(CreditRules credit)
+    {
+        var (world, clock) = ScenarioRunner.Create(7, economyRules: ScenarioRunner.DefaultEconomyRules with { Credit = credit });
+        clock.Run(world, 24);
+        return world.Npcs.Count(n => n.IsAlive && n.Employer is not null);
+    }
+
     /// <summary>Um ano de uma forja que vende menos do que a folha de dois: sem a regra ela contrata e demite; com ela, não.</summary>
     [Fact]
     public void A_shop_that_sells_less_than_two_wages_does_not_hire_and_dismiss_month_after_month()
     {
-        int with = YearOfThinSales(CreditRules.Default), without = YearOfThinSales(HireOnSight);
+        int with = YearOfThinSales(ThreeMonths), without = YearOfThinSales(HireOnSight);
 
         Assert.Equal(0, with);
         Assert.True(without >= 3, $"sem a regra: {without}"); // é o ciclo da issue

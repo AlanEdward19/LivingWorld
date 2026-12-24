@@ -49,6 +49,10 @@ public sealed class CreditTally(WorldState world) : IWorldEventSink
     public int ShopMonths { get; private set; }
     public int Founded { get; private set; }
     public double LaidOffPerShopYear => ShopMonths == 0 ? 0 : LaidOff * (double)world.Calendar.MonthsPerYear / ShopMonths;
+    /// <summary>#903: meses de casa com adulto em idade de trabalho, e os em que ninguém dela tem emprego nem oficina há pelo menos dois meses seguidos.</summary>
+    public long HomeMonths { get; private set; }
+    public long HomeMonthsWithoutIncome { get; private set; }
+    private readonly Dictionary<long, int> _monthsWithoutIncome = [];
     private readonly Dictionary<(long Npc, long Shop), long> _hiredAt = [], _laidOffAt = [];
     private long? _initialMoney;
     private readonly List<(long Npc, long Tick)> _watch = [];
@@ -124,6 +128,7 @@ public sealed class CreditTally(WorldState world) : IWorldEventSink
         }
 
         foreach (var w in world.Workplaces) if (w is { Closed: false, Owner: not null }) ShopMonths++;
+        SampleHomes();
 
         long total = world.MoneyDestroyed.Amount - world.MoneyMinted.Amount;
         foreach (var n in world.Npcs) total += n.Wallet.Amount;
@@ -136,7 +141,27 @@ public sealed class CreditTally(WorldState world) : IWorldEventSink
 
     /// <summary>#903: uma linha por semente, só <c>chave=valor</c>.</summary>
     public string SeedLine(ulong seed) => string.Create(CultureInfo.InvariantCulture,
-        $"demissao seed={seed} por_caixa={LaidOff} por_oficina_ano={LaidOffPerShopYear:F3} de_novo_60d={LaidOffAgain} recem_contratado_60d={LaidOffFresh} oficina_meses={ShopMonths} abertos={Founded} falencias={Bankruptcies}");
+        $"demissao seed={seed} por_caixa={LaidOff} por_oficina_ano={LaidOffPerShopYear:F3} de_novo_60d={LaidOffAgain} recem_contratado_60d={LaidOffFresh} oficina_meses={ShopMonths} abertos={Founded} falencias={Bankruptcies} casa_meses={HomeMonths} casa_meses_sem_renda={HomeMonthsWithoutIncome}");
+
+    private void SampleHomes()
+    {
+        var owners = world.Workplaces.Where(w => w is { Closed: false, Owner: not null }).Select(w => w.Owner!.Value).ToHashSet();
+        foreach (var home in world.Households)
+        {
+            bool adult = false, income = false;
+            foreach (var id in home.Members)
+            {
+                if (world.FindNpc(id) is not { IsAlive: true } npc) continue;
+                adult |= world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate))
+                    && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Adult;
+                income |= npc.Employer is not null || owners.Contains(id);
+            }
+            if (!adult || income) { _monthsWithoutIncome.Remove(home.Id.Value); if (adult) HomeMonths++; continue; }
+            HomeMonths++;
+            int months = _monthsWithoutIncome[home.Id.Value] = _monthsWithoutIncome.GetValueOrDefault(home.Id.Value) + 1;
+            if (months >= 2) HomeMonthsWithoutIncome++;
+        }
+    }
 
     public static string Summarize(IReadOnlyList<CreditTally> runs)
     {
