@@ -26,9 +26,11 @@ internal sealed class HourUses
     /// qualquer uso, se este é o privado).</summary>
     public long StartMs(WorldState world, Npc npc, BodyTask task, long freeMs, long now)
     {
-        if (_tickMs != now || task.Use is not { } useId) return freeMs;
+        if (task.Use is not { } useId) return freeMs;
+        // #922: quem usa o cômodo desde a hora cheia passada e ainda não foi assentado neste tick (o fim dele vem depois na fila) também conta
+        long start = ObjectUsage.Resolve(world, task.Building, task.Piece, useId).Value is { } wanted ? Doors.TurnMs(world, npc, wanted, freeMs) : freeMs;
+        if (_tickMs != now) return start;
         UseTarget? mine = null;
-        long start = freeMs;
         foreach (var (building, piece, use, who, _, endMs) in _ended)
         {
             if (building != task.Building || who == npc.Id.Value || endMs <= start) continue;

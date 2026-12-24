@@ -47,9 +47,9 @@ internal static class QueueHaul
                 var npc = world.FindNpc(new NpcId(trip.Npc));
                 if (npc is not { IsAlive: true } || !project.Crew.Contains(trip.Npc))
                 {
-                    if (npc is { IsAlive: true } && trip.Stage == 1 && npc.CarriedResourceId == trip.Resource) // a carga volta ao largo
+                    if (npc is { IsAlive: true } && trip.Stage == 1 && LivingWorld.Simulation.Invention.Hands.Of(world, npc).ResourceId == trip.Resource) // a carga volta ao largo
                     {
-                        long back = npc.TakeCarried().Quantity;
+                        long back = LivingWorld.Simulation.Invention.Hands.Take(world, npc).Quantity;
                         city.DepositStock(new ResourceType(trip.Resource), back);
                         world.RecordResourceProduced(new ResourceType(trip.Resource), back); // volta ao estoque: sai do que a obra consumiu
                     }
@@ -65,7 +65,7 @@ internal static class QueueHaul
                         hauls.RemoveAt(i);
                         continue;
                     }
-                    if (!npc.PickUp(resource, units, Math.Max(units, npc.CarryCapacity)).IsSuccess)
+                    if (!LivingWorld.Simulation.Invention.Hands.PickUp(world, npc, resource, units, Math.Max(units, npc.CarryCapacity), LivingWorld.Simulation.Invention.Hands.Work).IsSuccess)
                     {
                         city.DepositStock(resource, units);
                         hauls.RemoveAt(i);
@@ -77,7 +77,7 @@ internal static class QueueHaul
                 }
                 else if (trip.Stage == 1 && npc.CurrentLocation == site)
                 {
-                    var (res, units) = npc.TakeCarried();
+                    var (res, units) = LivingWorld.Simulation.Invention.Hands.Take(world, npc);
                     hauls.RemoveAt(i);
                     if (res != trip.Resource || units <= 0) continue;
                     project.MaterialOnSite ??= [];
@@ -132,7 +132,8 @@ internal static class QueueHaul
         {
             bool busy = false;
             foreach (var trip in project.Hauls ?? []) if (trip.Npc == npcId) { busy = true; break; }
-            if (busy || world.FindNpc(new NpcId(npcId)) is not { IsAlive: true, IsCarrying: false } npc) continue;
+            if (busy || world.FindNpc(new NpcId(npcId)) is not { IsAlive: true } npc || LivingWorld.Simulation.Invention.Hands.Busy(world, npc)
+                || LivingWorld.Simulation.Economy.Supply.Freight.OrderOf(world, npcId) is not null) continue; // #179
             long units = Math.Min(wantUnits, WorkHaul.CapacityUnits(world, npc, new ResourceType(want.Value)));
             (project.Hauls ??= []).Add(new ConstructionHaul { Npc = npcId, Resource = want.Value, Units = units });
             LivingWorld.Simulation.Cities.Streets.SiteWork.Touch(world);

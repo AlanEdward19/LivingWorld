@@ -127,7 +127,8 @@ public sealed class ConstructionSystem : ISimulationSystem
             var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, project.BuildingTypeId, ctx.CurrentTick, shape: shape);
             var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
             // #214: sem chão seco para a planta que se quer, a menor do mesmo uso antes de cobrir rua ou água
-            var sized = BuildingPlacementResolver.ResolveSized(candidate, city, world, bounds, chooseOrientation: true);
+            // #195: a obra de um local de trabalho escolhe o lote por quem trabalha e quem compra; a casa, o de sempre
+            var sized = WorkPlaces.Resolve(candidate, city, world, bounds, recipe.Workplace?.LocationTypeId, recipe.Workplace?.MaxVacancies ?? 0, founder: null);
             var lot = sized?.Lot;
             if (sized is { } got) shape = got.Shape;
             var rules = world.StreetRules;
@@ -232,7 +233,7 @@ public sealed class ConstructionSystem : ISimulationSystem
             var bounds = CityOccupancy.ResolveGrownBounds(world, city, population).Bounds;
             // AD-173: a obra grava o lote escolhido (posição, porta para a rua, quintal), como toda construção
             // #214: sem chão seco para a planta que se quer, a menor do mesmo uso antes de cobrir rua ou água
-            if (BuildingPlacementResolver.ResolveSized(candidate, city, world, bounds, chooseOrientation: true) is not { } found) return false;
+            if (WorkPlaces.Resolve(candidate, city, world, bounds, workplaceRecipe.LocationTypeId, workplaceRecipe.MaxVacancies, founder: null) is not { } found) return false; // #195
             var resolved = found.Lot;
             shape = found.Shape;
 

@@ -240,6 +240,15 @@ public sealed partial record InventionRules
     [System.Text.Json.Serialization.JsonIgnore]
     public MarketTripRules MarketTrip => MarketTripOverride ?? MarketTripRules.Default;
 
+    /// <summary>#176: a carga como coisa física (<see cref="CargoRules"/>), dado do cenário. Nulo = o mundo de antes; não entra no snapshot.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CargoRules? Cargo { get; init; }
+
+    /// <summary>#179: levar carga como trabalho (<see cref="HaulRules"/>: piso, passo, tração animal, frete, desgaste), dado do cenário. Nulo = o
+    /// mundo de antes; não entra no snapshot.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public HaulRules? Haul { get; init; }
+
     public int UnitGramsOf(int resourceId) => UnitGrams.TryGetValue(resourceId, out int g) && g > 0 ? g : DefaultUnitGrams;
 
     public int UnitMlOf(int resourceId) => UnitMl.TryGetValue(resourceId, out int ml) && ml > 0 ? ml : DefaultUnitMl;
@@ -285,11 +294,15 @@ public sealed partial record InventionRules
     public string? Validate()
     {
         foreach (var m in Materials) if (m.Validate() is { } error) return error;
+        if (Chemistry?.Validate() is { } chemistry) return $"Chemistry.{chemistry}"; // #177
         if (Materials.Select(m => m.Id).Distinct().Count() != Materials.Count) return "Materials: ids repetidos";
         if (WaterDensityKgM3 <= 0 || GravityMmS2 <= 0 || HumanPowerW <= 0 || WalkPaceMmS <= 0) return "natureza ou corpo inválidos";
         if (JointEfficiencyPm.Count != 5 || JointMinutes.Count != 5) return "JointEfficiencyPm/JointMinutes: 5 valores";
         if (VariantsPerAttempt <= 0 || FrustrationThresholdMinutes <= 0) return "busca ou limiar inválidos";
         if (HandsVolumeMl < 0 || DefaultUnitMl <= 0) return "HandsVolumeMl/DefaultUnitMl inválidos";
+        if (Cargo?.Validate(this) is { } cargo) return cargo;
+        if (Haul is not null && Cargo is null) return "Haul: pede o bloco Cargo (a peça num lugar só)";
+        if (Haul?.Validate() is { } haul) return haul;
         return null;
     }
 }

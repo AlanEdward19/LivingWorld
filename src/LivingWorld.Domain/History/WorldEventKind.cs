@@ -8,7 +8,7 @@ public enum WorldEventKind
     Death,
 
     /// <summary>Morte por fome sustentada — kind próprio, não <see cref="Death"/> com
-    /// causa no payload.</summary>
+    /// causa no payload. Payload: <c>npcId|fome|cidade em que morreu</c> (log antigo: só <c>npcId</c>).</summary>
     Starvation,
 
     Hired,
@@ -149,7 +149,7 @@ public enum WorldEventKind
     /// <c>xara</c> ou <c>linhagem</c>, quando o nome pesou; com motivo e moeda, o quarto campo vem vazio).</summary>
     AidGiven,
 
-    /// <summary>Morte por sede sustentada — payload: npcId (mesmo molde de <see cref="Starvation"/>).</summary>
+    /// <summary>Morte por sede sustentada — payload: <c>npcId|sede|cidade</c> (mesmo molde de <see cref="Starvation"/>).</summary>
     Dehydration,
 
     /// <summary>Morte por privação de sono sustentada — payload: npcId.</summary>
@@ -249,8 +249,8 @@ public enum WorldEventKind
     /// <summary>Alguém comprou no mercado uma peça feita por outro (AD-143) — payload: <c>compradorId|vendedorId|designId|preço</c>.</summary>
     DesignSold,
 
-    /// <summary>Um adulto sem trabalho nem vaga foi embora (AD-145) — payload: <c>npcId|destino</c> (destino: id da cidade do
-    /// mundo para onde foi, ou <c>fora</c> quando saiu do mundo simulado).</summary>
+    /// <summary>Um adulto sem trabalho nem vaga foi embora (AD-145) — payload: <c>npcId|destino|origem</c> (destino: id da cidade do
+    /// mundo para onde foi, ou <c>fora</c> quando saiu do mundo simulado; origem: a cidade que deixou, ausente em log antigo).</summary>
     Emigrated,
 
     /// <summary>Lucro retirado do caixa acima da reserva de giro (AD-144) — payload: <c>oficinaId|donoId|valor</c>, ou
@@ -473,6 +473,105 @@ public enum WorldEventKind
 
     /// <summary>#317: o vento do dia feriu prédios — payload: <c>ventoEmDécimosDeMetroPorSegundo|prédios</c>. Causa dos <see cref="StructureDamaged"/> do dia.</summary>
     WindStorm,
+
+    /// <summary>#217: um morto voltou à vida por um poder — payload: <c>quemVoltouId|quemFezId|diasMorto|vínculos</c>.</summary>
+    DeadReturned,
+
+    /// <summary>#217: um herdeiro devolveu a parte de quem voltou, ou ficou com ela — payload: <c>quemVoltouId|herdeiroId|devolvido|herdado</c>.</summary>
+    EstateReclaimed,
+
+    /// <summary>#217: alguém percebeu um fantasma pela primeira vez — payload: <c>quemId|fantasmaId|como (viu, ouviu)</c>.</summary>
+    GhostNoticed,
+
+    /// <summary>#217: uma família deixou a casa assombrada — payload: <c>casaId|prédioId|fantasmaId</c>.</summary>
+    HouseAbandoned,
+
+    /// <summary>#217: um fantasma partiu — payload: <c>fantasmaId|como (prazo, libertado)|quemId (-1 se ninguém)</c>.</summary>
+    GhostDeparted,
+
+    /// <summary>#217: uma criança reconheceu um lugar ou uma pessoa de outra vida — payload:
+    /// <c>criançaId|quemFoiId|pessoaId (-1 = o lugar)|como (lugar, acolheu, estranhou)</c>.</summary>
+    PastLifeRecalled,
+
+    /// <summary>#697: um mundo habitado longe daqui acabou, e alguém de lá veio parar neste: entra no registro quando a consequência chega —
+    /// payload: <c>eventoId|causa|corpoId|espécie|população|quandoMs|anos-luz</c>.</summary>
+    DistantWorldEnded,
+
+    /// <summary>#697: quem fugia caiu aqui — payload: <c>viagemId|corpoId|partidaMs|anos a bordo|anos-luz|x|y|fimId|fimMs</c>. A causa é o fim do mundo
+    /// dele; sem causa = chegou antes do fim.</summary>
+    StrangerFell,
+
+    /// <summary>#697: alguém achou quem caiu — payload: <c>npcId|quemAchouId|viagemId|idade</c>.</summary>
+    StrangerFound,
+
+    /// <summary>#697: alguém passou a criar quem veio de fora — payload: <c>npcId|quemCriaId|laço (como em <see cref="OrphanTakenIn"/>)</c>.</summary>
+    StrangerRaised,
+
+    /// <summary>#697: quem caiu não foi salvo — payload: <c>viagemId|motivo (died: morreu à espera; empty: não há ninguém vivo; full: o teto de gente)</c>.</summary>
+    StrangerLost,
+
+    /// <summary>#697: um objeto caiu do céu — payload: <c>fall|objetoId|x|y</c>.</summary>
+    RelicFell,
+
+    /// <summary>#697: alguém achou um objeto que veio de fora e o levou para casa — payload: <c>npcId|objetoId|peçaId|como veio (fall, stranger)</c>.</summary>
+    RelicFound,
+
+    /// <summary>#697: alguém fez um objeto de outro — payload: <c>npcId|objetoId|peçaId|feito de</c>.</summary>
+    RelicMade,
+
+    /// <summary>#697: um poder despertou em alguém, sem herança — payload: <c>npcId|poderId|origem (biology:, exposure: ou training:)</c>.</summary>
+    PowerAwakened,
+
+    /// <summary>#317: o vendaval chegou à cidade nesta hora — payload: <c>ventoEmDécimosDeMetroPorSegundo|pessoasNaRua</c>.</summary>
+    GaleBegan,
+
+    /// <summary>#317: o vendaval feriu quem estava na rua — payload: <c>npcId|ventoEmDécimosDeMetroPorSegundo|saúdePerdida</c>.</summary>
+    GaleInjury,
+
+    /// <summary>#304: alguém fez uma peça que não existia e ela entrou no catálogo do mundo — payload: <c>npcId|objetoId|nome|motivo|peçaA|peçaB|preço|horas</c>.</summary>
+    PieceInvented,
+
+    /// <summary>#304: o protótipo não deu certo (a madeira e as horas se foram) — payload: <c>npcId|nome|motivo|porquê</c> (porquê: quebrou, lento, encaixe).</summary>
+    PieceTrialFailed,
+
+    /// <summary>#304: outra pessoa aprendeu a fazer a peça, fazendo — payload: <c>npcId|inventorId|objetoId|nome</c>.</summary>
+    PieceCopied,
+
+    /// <summary>#144: alguém próximo soube de uma morte que não viu — payload: <c>quemSoubeId|mortoId|como (testemunha, procura, conversa,
+    /// vila)|deQuemOuviuId (-1 se ninguém em especial)|horasDepois</c>.</summary>
+    DeathNewsHeard,
+
+    /// <summary>#966: o céu e o mar avisam que vem vendaval — payload: <c>ventoEmDécimosDeMetroPorSegundo (o da chegada)|horasAntes</c>.</summary>
+    GaleWarning,
+
+    /// <summary>#966: o vendaval passou — payload: <c>ventoEmDécimosDeMetroPorSegundo (o maior)|horas</c>.</summary>
+    GalePassed,
+
+    /// <summary>#166: o povo reconheceu uma doença que não existia (terceiro caso) — payload:
+    /// <c>doençaId|nome|origem|maeId (vazio = nenhuma)|especie (vazio = nenhuma)|cidadeId</c> (origem: Mutation, Animal).</summary>
+    DiseaseEmerged,
+
+    /// <summary>#166: a doença nova circula há anos: é da terra — payload: <c>doençaId|nome|casos|mortes</c>.</summary>
+    DiseaseBecameEndemic,
+
+    /// <summary>#166: uma doença que o mundo criou deixou de existir — payload: <c>doençaId|nome|casos|mortes|diasQueDurou</c>.</summary>
+    DiseaseExtinct,
+
+    /// <summary>#166: alguém de fora do mundo (console, cenário) soltou uma doença nele — payload:
+    /// <c>doençaId|nome|cidadeId|npcIds</c>.</summary>
+    DiseaseIntroduced,
+
+    /// <summary>#166: por medo da doença, uma casa com doente se fechou — payload: <c>casaId|quemDecidiuId|doenteId|doençaId</c>.</summary>
+    HouseholdQuarantined,
+
+    /// <summary>#179: nasceu um animal de tração numa casa — payload: <c>animalId|espécie|casaId|cidadeId</c>.</summary>
+    DraftAnimalBorn,
+
+    /// <summary>#179: morreu um animal de tração — payload: <c>animalId|espécie|casaId|cidadeId|causa (fome, velhice, doenca, solto)</c>.</summary>
+    DraftAnimalDied,
+
+    /// <summary>#179: uma casa vendeu um animal de tração a outra — payload: <c>animalId|espécie|casaVendedoraId|casaCompradoraId|preço</c>.</summary>
+    DraftAnimalSold,
 
     /// <summary>#115: a cidade ficou anos seguidos longe demais da referência da própria cultura e quem vive nela passou a se
     /// reconhecer como outro povo — payload: <c>culturaNovaId|cidadeId|culturaMaeId|distancia (pontos)|pessoas</c>.</summary>

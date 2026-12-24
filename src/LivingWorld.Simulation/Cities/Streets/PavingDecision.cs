@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
@@ -94,7 +95,8 @@ internal static class PavingDecision
         long hours = 0;
         double hoursSavedPerYear = 0;
         var state = StreetRoutes.StateOf(world);
-        double gain = StreetRoutes.FactorOf(rules, GroundSurface.Dirt) - StreetRoutes.FactorOf(rules, surface);
+        double gain = StreetRoutes.FactorOf(rules, GroundSurface.Dirt) - StreetRoutes.FactorOf(rules, surface)
+            + LivingWorld.Simulation.Invention.Transport.PavingGain(world, city.Id, surface); // #179: a carga também anda mais depressa
         foreach (var (index, passes) in chosen)
         {
             long h = HoursFor(world, ground.CellOf(index), surface, material.Value.Source);
@@ -160,11 +162,14 @@ internal static class PavingDecision
     internal static Material? MaterialFor(WorldState world, City city, GroundSurface surface, int cells)
     {
         var rules = world.StreetRules;
-        if (surface != GroundSurface.Stone) return new Material(null, 0, 0);
-        var stone = new ResourceType(rules.StoneResourceId);
-        bool economyHasStone = world.Workplaces.Any(w => w.Prices.ContainsKey(stone));
-        if (!economyHasStone) return new Material(null, 0, 0);
+        int gravel = GravelResource(world);
+        if (surface != GroundSurface.Stone && gravel == 0) return new Material(null, 0, 0);
+        var stone = new ResourceType(surface == GroundSurface.Stone ? rules.StoneResourceId : gravel);
         long units = (long)cells * rules.StoneUnitsPerCell;
+        // #176: o que a turma tira do leito ou da rocha também tem conta (sem preço); sem a regra, 0 como antes
+        var fromGround = new Material(null, gravel > 0 ? units : 0, 0);
+        bool economyHasStone = world.Workplaces.Any(w => w.Prices.ContainsKey(stone));
+        if (!economyHasStone) return fromGround;
         LivingWorld.Domain.Economy.Workplace? best = null;
         double bestCost = double.MaxValue;
         foreach (var market in world.Workplaces.OrderBy(w => w.Id.Value))
@@ -173,8 +178,12 @@ internal static class PavingDecision
             double cost = StreetRoutes.CostOf(world, market.Location, city.Location).Cost;
             if (cost < bestCost) { bestCost = cost; best = market; }
         }
+        if (best is null && surface != GroundSurface.Stone) return fromGround; // sem cascalho à venda, o do leito
         return best is null ? null : new Material(best, units, best.Prices[stone]);
     }
+
+    /// <summary>#176: o cascalho como recurso da economia (<see cref="LivingWorld.Domain.Invention.CargoRules.GravelResourceId"/>); 0 sem a regra.</summary>
+    private static int GravelResource(WorldState world) => world.InventionOn ? world.InventionRules!.Cargo?.GravelResourceId ?? 0 : 0;
 
     /// <summary>Horas de trabalho de uma célula: assentar mais buscar o material (ida e volta pela rota, <see cref="StreetRules.LoadsPerCell"/>
     /// viagens) no mercado que o vendeu ou na fonte mais perto — água (cascalho do leito) ou terreno pedregoso (pedra). -1 sem fonte.</summary>
@@ -227,10 +236,16 @@ internal static class PavingDecision
         {
             // a pedra é comprada já: sai do estoque do mercado (consumida) e o dinheiro vai ao caixa dele
             if (!PayFrom(world, ctx, city, payers, stoneMoney)) return;
-            var stone = new ResourceType(rules.StoneResourceId);
+            var stone = new ResourceType(surface == GroundSurface.Stone ? rules.StoneResourceId : GravelResource(world));
             quarry.Withdraw(stone, material.Units);
             world.RecordResourceConsumed(stone, material.Units);
             quarry.CreditTreasury(new Money(stoneMoney));
+        }
+        if (material.Source is null && material.Units > 0)
+        {
+            var raw = new ResourceType(surface == GroundSurface.Stone ? rules.StoneResourceId : GravelResource(world));
+            world.RecordResourceProduced(raw, material.Units);
+            world.RecordResourceConsumed(raw, material.Units);
         }
         var ground = world.Ground!;
         var work = new PavingWork
@@ -255,7 +270,7 @@ internal static class PavingDecision
 
     /// <summary>Debita <paramref name="amount"/> de quem paga a obra (tesouro ou casas de frente em partes iguais); falso sem mexer em
     /// nada se alguém não tem.</summary>
-    internal static bool PayFrom(WorldState world, TickContext ctx, City city, List<long> payers, long amount)
+    internal static bool PayFrom(WorldState world, TickContext ctx, City city, List<long> payers, long amount, long? orderer = null)
     {
         if (amount <= 0) return true;
         if (payers.Count == 0)
@@ -266,7 +281,7 @@ internal static class PavingDecision
         }
         long share = (amount + payers.Count - 1) / payers.Count;
         foreach (long payer in payers)
-            if (MeansOf(world, payer) < share) return false;
+            if (MeansOf(world, payer, orderer) < share) return false;
         long paid = 0;
         foreach (long payer in payers)
         {
@@ -275,7 +290,7 @@ internal static class PavingDecision
             foreach (var member in home.Members.OrderBy(m => m.Value))
             {
                 if (left <= 0) break;
-                if (world.FindNpc(member) is not { IsAlive: true } npc || npc.Wallet.Amount <= 0) continue;
+                if (world.FindNpc(member) is not { IsAlive: true } npc || npc.Wallet.Amount <= 0 || !Spends(npc, orderer)) continue;
                 long take = Math.Min(left, npc.Wallet.Amount);
                 if (!npc.TryDebitWallet(new Money(take)).IsSuccess) continue;
                 left -= take;
@@ -307,12 +322,15 @@ internal static class PavingDecision
             .Select(h => h.Id.Value).OrderBy(id => id).ToList();
     }
 
-    internal static long MeansOf(WorldState world, long household)
+    /// <summary>#923: numa obra encomendada por <paramref name="orderer"/>, o dinheiro de quem um jogador conduz só entra se foi ele que a encomendou; nulo: todas as carteiras.</summary>
+    private static bool Spends(Npc npc, long? orderer) => orderer is null || npc.ControllerId is null || npc.Id.Value == orderer;
+
+    internal static long MeansOf(WorldState world, long household, long? orderer = null)
     {
         if (world.FindHousehold(new HouseholdId(household)) is not { } home) return 0;
         long sum = 0;
         foreach (var member in home.Members)
-            if (world.FindNpc(member) is { IsAlive: true } npc) sum += npc.Wallet.Amount;
+            if (world.FindNpc(member) is { IsAlive: true } npc && Spends(npc, orderer)) sum += npc.Wallet.Amount;
         return sum;
     }
 }

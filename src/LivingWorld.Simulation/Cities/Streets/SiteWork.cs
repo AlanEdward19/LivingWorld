@@ -167,6 +167,28 @@ public static class SiteWork
         site.Build is { } build ? HaulTarget(build, npc)
         : site.Project is { Hauls: not null } project && site.City is { } city ? QueueHaul.TargetOf(city, project, npc) : null;
 
+    /// <summary>#179: a pessoa tem uma viagem de material de obra em aberto. As mãos são uma só: com ela, não pega frete.</summary>
+    internal static bool Hauls(WorldState world, Npc npc)
+    {
+        foreach (var work in world.Ground?.Builds ?? [])
+            foreach (var trip in work.Hauls) if (trip.Npc == npc.Id.Value) return true;
+        if (WorkOf(world, npc) is { Project.Hauls: { } hauls })
+            foreach (var trip in hauls) if (trip.Npc == npc.Id.Value) return true;
+        return false;
+    }
+
+    /// <summary>#179: o peso (g) do material que a pessoa vai buscar em <paramref name="source"/> para a obra em que trabalha; 0 = não vai.</summary>
+    internal static long HaulGrams(WorldState world, Npc npc, CellCoord source)
+    {
+        var rules = world.InventionRules!;
+        foreach (var work in world.Ground?.Builds ?? [])
+            foreach (var trip in work.Hauls)
+                if (trip.Npc == npc.Id.Value) return trip.Stage == 0 && new CellCoord(trip.X, trip.Y) == source ? trip.Units * rules.UnitGramsOf(work.MaterialResource) : 0;
+        if (WorkOf(world, npc) is { Project.Hauls: { } hauls })
+            foreach (var trip in hauls) if (trip.Npc == npc.Id.Value) return trip.Units * rules.UnitGramsOf(trip.Resource);
+        return 0;
+    }
+
     /// <summary>Jornal de uma hora: o jornal do dia (<see cref="PavingDecision.DayWage"/>) pelas horas da jornada.</summary>
     internal static long HourWage(WorldState world) =>
         Math.Max(1, PavingDecision.DayWage(world) / Math.Max(1, world.StreetRules.CrewHoursPerDay));
@@ -297,7 +319,7 @@ public static class SiteWork
     {
         var economy = world.EconomyRules;
         if (!economy.Enabled || home.Members.Count == 0) return 0;
-        long scarcest = Math.Min(home.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId)),
+        long scarcest = Math.Min(economy.FoodIn(home.Stock),
             home.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId)));
         double days = (double)scarcest / home.Members.Count;
         return Math.Clamp(1.0 - days / Math.Max(1, world.StreetRules.SiteReserveDays / 3.0), 0, 1);
@@ -314,7 +336,7 @@ public static class SiteWork
             // a casa guarda a reserva de cada morador e põe na obra metade do que passa dela (o resto é a vida que segue)
             int members = world.FindHousehold(new HouseholdId(build.Household))?.Members.Count ?? 1;
             long reserve = PavingDecision.DayWage(world) * world.StreetRules.SiteReserveDays * Math.Max(1, members);
-            return Math.Max(0, PavingDecision.MeansOf(world, build.Household) - reserve) / 2;
+            return Math.Max(0, WorkMaterial.MeansOf(world, build) - reserve) / 2;
         }
         if (site.Paving is { Payers.Count: > 0 } work)
         {
@@ -373,6 +395,7 @@ public static class SiteWork
             foreach (var npc in world.AliveNpcIndex.Alive)
             {
                 if (npc.City != cityId || index.ContainsKey(npc.Id.Value) || index.ContainsKey(-npc.Id.Value - 1)) continue;
+                if (npc.ControllerId is not null && npc.Employer is not null) continue; // #923: largar o emprego pela obra é de quem conduz
                 if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay)) continue;
                 double value = OfferValue(world, npc, site);
                 if (value >= rules.SiteJoinMin) (willing ??= []).Add((value, npc));
@@ -507,13 +530,7 @@ public static class SiteWork
     /// fundador guardou (oficina). Falso sem mexer em nada se não tem.</summary>
     private static bool Pay(WorldState world, TickContext ctx, City city, WorkSite site, long due)
     {
-        if (site.Build is { Kind: BuildKind.Workshop } shop)
-        {
-            if (shop.Escrow < due) return false;
-            shop.Escrow -= due;
-            return true;
-        }
-        if (site.Build is { } house) return PavingDecision.PayFrom(world, ctx, city, WorkMaterial.PayersOf(house), due);
+        if (site.Build is { } build) return WorkMaterial.Pay(world, ctx, city, build, due);
         return PavingDecision.PayFrom(world, ctx, city, site.Paving?.Payers ?? [], due);
     }
 }

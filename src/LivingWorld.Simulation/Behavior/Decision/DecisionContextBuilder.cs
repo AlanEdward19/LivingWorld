@@ -85,6 +85,7 @@ public static class DecisionContextBuilder
         !world.NeedsRules.Psyche.IncomeNeedNeedsWork || npc.Employer is not null
         || (LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc) is not null
             && LivingWorld.Simulation.Invention.PrototypeBench.DestinationOf(world, npc) is null) // #196: a bancada não paga ninguém
+        || LivingWorld.Simulation.Economy.Supply.Freight.OrderOf(world, npc.Id.Value) is not null // #179: a cidade o chamou para buscar o material
         || LivingWorld.Simulation.Cities.Streets.SiteWork.OfferFor(world, npc) > 0;
 
     /// <summary>Emoções e lembrança de fome do NPC; nulo quando não há nada que pese (sem alocar). AD-287 (#245): com
@@ -125,7 +126,7 @@ public static class DecisionContextBuilder
         LivingWorld.Simulation.Cognition.KnowledgeMechanic.Recall(world, npc.Id, needs, DefaultMemoryRecallCount, llmRules ?? LlmRules.Default);
 
     internal static IReadOnlyList<Knowledge> BuildBeliefSlice(WorldState world, Npc npc) =>
-        NpcBeliefQuery.KnowledgeOf(world, npc.Id);
+        LivingWorld.Simulation.Cognition.Gossip.BeliefsWith(NpcBeliefQuery.KnowledgeOf(world, npc.Id), npc.Psyche); // #144: mais o que ela mesma viu ou ouviu
 
     internal static IReadOnlyList<RelationshipFact> BuildRelationshipSlice(WorldState world, Npc npc) =>
         KnownRelationshipsOf(world, npc.Id);

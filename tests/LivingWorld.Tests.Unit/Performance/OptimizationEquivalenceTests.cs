@@ -43,9 +43,10 @@ public class OptimizationEquivalenceTests
     // #441 (AD-350): regravados de propósito: na vila de código quem chega ao fim do passeio curto sem ninguém ao alcance desiste e volta (o destino da saída, como no sandbox)
     // #431 (AD-352): regravados de propósito: quem está no posto (no prédio pela célula, sem cômodo) não é companhia de quem está na rua (`SocialInteractions.InReach`); com a regra antiga os hashes são os de antes, byte a byte;
     // vila 90 d, sementes 1–6: vivos, mortos e social médio iguais; fome e parte de cada ação iguais (semente 3: fome 72,2 → 72,1, trabalho 21,8 → 21,9%, conversa 12,6 → 12,5%, comer 7,0 → 6,9%)
-    [InlineData(1UL, "ae655cb03164ed544c4406d0abb811045441bc1ae8b74e32b602cf15b03c8e04", "8cac47906f6207655d155649b351b819a61e6a1fb66c240c86ef711faba6827a")]
+    // #771: só o volátil regravado, e só pelo estado novo (`LaborOfDay`, o valor do trabalho de hoje, agora vai no mundo salvo): sem o campo os hashes das sementes 1 e 2 são os de antes, byte a byte; o canônico é o mesmo
+    [InlineData(1UL, "dafc06e9670a5e89eb72e770809a1e59ef982e3c31596ca37556956e65fa1ba8", "b6562c9e2cf48e174638d120b8db1d7749ae56c24a239e13d96190c90413c803")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "13abd74ca10310362439a54f60ca0899c7e1fb5751bdf29fed5cfef106067093", "9291f646d537e955496a56251e1814db018fb918a34a9489e98da1991097aea7")]
+    [InlineData(2UL, "936db6701097c05c0d816f44f81206e27518e1f48a1f7583832e234383f3c7c8", "591e7a7123cd5dd0f7257ad82d5c5b387d391b17ff6e952c752b5a282b67c990")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -193,6 +194,29 @@ public class OptimizationEquivalenceTests
             Assert.NotNull(world.FindNpc(key.To));
         });
         AssertRelationshipIndexMatchesDictionary(world);
+        Assert.InRange(world.RelationshipOwnerCount, 1, world.Npcs.Count); // #525: quem foi arquivado não deixa dono vazio no índice
+    }
+
+    /// <summary>#690 com o índice de #525: o vínculo que o viajante traz entra na lista do dono, como o que nasce aqui; o que já existe fica.</summary>
+    [Fact]
+    public void An_imported_relationship_is_found_and_watched_like_one_born_here()
+    {
+        var (world, clock) = ScenarioRunner.Create(3);
+        clock.Run(world, 24);
+        var from = world.NextNpcIdAndAdvance();
+        var to = world.Npcs[0].Id;
+        var key = new RelationshipKey(from, to);
+        var brought = Relationship.Initial(world.CurrentDate.TotalHours);
+
+        world.ImportRelationship(key, brought);
+        world.ImportRelationship(key, Relationship.Initial(0));
+
+        Assert.Same(brought, world.Relationships[key]);
+        Assert.Same(brought, world.FindRelationship(from, to));
+        AssertRelationshipIndexMatchesDictionary(world);
+        long version = world.RelationshipAxesVersionOf(from);
+        brought.Shift(RelationshipAxis.Trust, 10);
+        Assert.NotEqual(version, world.RelationshipAxesVersionOf(from));
     }
 
     [Fact]
@@ -205,7 +229,9 @@ public class OptimizationEquivalenceTests
         int others = world.Relationships.Count - expected;
         Assert.True(expected > 2);
 
+        int owners = world.RelationshipOwnerCount;
         Assert.Equal(expected, world.RemoveRelationshipsOf(gone));
+        Assert.Equal(owners - 1, world.RelationshipOwnerCount);
 
         Assert.Equal(others, world.Relationships.Count);
         Assert.DoesNotContain(world.Relationships.Keys, k => k.From == gone || k.To == gone);
@@ -229,7 +255,13 @@ public class OptimizationEquivalenceTests
             var owned = world.RelationshipsFrom(npc.Id);
             Assert.Equal(expected.Count, owned?.Count ?? 0);
             for (int i = 0; i < expected.Count; i++)
+            {
                 Assert.Same(world.Relationships[new RelationshipKey(npc.Id, new NpcId(expected[i]))], owned![i]);
+                Assert.Same(owned[i], world.FindRelationship(npc.Id, new NpcId(expected[i])));
+            }
+            // #525: a busca pela lista do dono acha o mesmo que o dicionário, com e sem relação
+            foreach (var other in world.Npcs)
+                Assert.Equal(world.Relationships.ContainsKey(new RelationshipKey(npc.Id, other.Id)), world.FindRelationship(npc.Id, other.Id) is not null);
         }
     }
 

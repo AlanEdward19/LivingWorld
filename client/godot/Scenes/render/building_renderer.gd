@@ -19,6 +19,7 @@ const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
 const PartyWalls := preload("res://Scenes/render/party_walls.gd")
+const SurfaceTextures := preload("res://Scenes/render/surface_textures.gd")
 
 const MATERIAL_WALL_STONE := 0
 const MATERIAL_WALL_WOOD := 1
@@ -60,6 +61,8 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	_unplotted.clear()
 	glow.in_city = store.kind == "City"
 	if store.kind != "City":
+		for id in _floors.keys():
+			_drop_floor(id)
 		for node in nodes.values(): # #536: a cidade inteira (600 prédios na metrópole) some aos poucos, não num quadro só (200 ms)
 			if is_instance_valid(node) and node.is_inside_tree():
 				_hiding.append(node)
@@ -99,6 +102,9 @@ func _needs_drawing(store, id: Variant) -> bool:
 		and String(dressed.get(id, "")) == signature(state, work_of.call(int(id))))
 
 
+signal all_drawn() ## #695: a fila esvaziou: a placa de quem nasceu por fatia já pode entrar
+
+
 ## Desenha da fila até `budget_ms`; o resto fica para os próximos quadros.
 func step(budget_ms: float = SLICE_MS) -> void:
 	if (_pending.is_empty() and _unplotted.is_empty()) or _store == null:
@@ -117,6 +123,8 @@ func step(budget_ms: float = SLICE_MS) -> void:
 			upsert(_store.buildings[id], _store.building_states.get(id, {}))
 		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
 			break
+	if _pending.is_empty():
+		all_drawn.emit()
 
 
 func _process(_delta: float) -> void:
@@ -156,7 +164,19 @@ static func signature(state: Dictionary, work: Dictionary = {}) -> String:
 func rework(info: Dictionary, state: Dictionary) -> void:
 	var work: Dictionary = work_of.call(int(info.id))
 	if String(dressed.get(int(info.id), "")) != signature(state, work):
+		redraw(info, state)
+
+
+## #695: a casa que um delta mudou se faz numa das próximas fatias (a que está de pé segue como está até lá): duas ou três dentro do delta
+## custavam 50 a 80 ms num quadro.
+func redraw(info: Dictionary, state: Dictionary) -> void:
+	if _store == null or Cost.unbounded_slices:
 		upsert(info, state)
+		return
+	if not _pending.has(info.id):
+		_pending.append(info.id)
+	if not _unplotted.has(info.id): # #845: a planta entra antes, para o vizinho saber dela
+		_unplotted.append(info.id)
 
 
 ## Estado novo do prédio (função, placa, fechado) só redesenha quando a aparência muda (dono e estoque não mudam a forma);
@@ -166,7 +186,7 @@ func restyle(info: Dictionary, state: Dictionary) -> void:
 		return # canteiro: o estado de prédio (função, luz) não muda a obra
 	_hurt(int(info.id), info)
 	if String(dressed.get(int(info.id), "")) != signature(state):
-		upsert(info, state)
+		redraw(info, state)
 	else:
 		set_lit(int(info.id), bool(state.get("lit", false)))
 
@@ -218,6 +238,7 @@ func upsert(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	var node := _draw(info, state)
 	if xray or was_faded or opened.has(int(info.id)):
 		_fade(int(info.id), FADE if was_faded else 0.0)
+	_sync_floor(int(info.id))
 	return node
 
 
@@ -336,6 +357,49 @@ func set_opened(ids: Dictionary) -> void:
 	opened = ids.duplicate()
 	for id in changed:
 		_fade(id, FADE if faded.has(id) else 0.0)
+		_sync_floor(id)
+
+
+## #1002: o piso de tábuas da casa aberta (o prédio do mundo não tem piso: por dentro via-se a terra, a neve e a rua). Existe só enquanto ela
+## está aberta, fora do nó do prédio: o recorte e a translucidez não o tocam.
+const FLOOR_Y := 0.012 ## acima da terra, sem engolir o pé
+var _floors: Dictionary = {} ## id -> MeshInstance3D
+static var _floor_material: StandardMaterial3D
+
+
+func _sync_floor(id: int) -> void:
+	_drop_floor(id)
+	if not opened.has(id) or not nodes.has(id) or _store == null or not work_of.call(id).is_empty():
+		return
+	var info: Dictionary = _store.buildings.get(id, {})
+	if info.is_empty() or info.footprint.is_empty():
+		return
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_normal(Vector3.UP)
+	for entry in info.footprint:
+		var at: Vector2i = info.cell + entry.cell
+		for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+			tool.add_vertex(Vector3(at.x + corner.x, 0, at.y + corner.y))
+	if _floor_material == null:
+		_floor_material = StandardMaterial3D.new()
+		_floor_material.albedo_color = Color("c9b896")
+		_floor_material.roughness = 0.7
+		SurfaceTextures.apply(_floor_material, "planks", 1.0, true)
+	var boards := MeshInstance3D.new()
+	boards.name = "OpenFloor_%d" % id
+	boards.mesh = tool.commit()
+	boards.material_override = _floor_material
+	boards.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	boards.position.y = (nodes[id].get_meta("box", AABB()) as AABB).position.y + FLOOR_Y # no patamar do lote, como as paredes
+	add_child(boards)
+	_floors[id] = boards
+
+
+func _drop_floor(id: int) -> void:
+	if _floors.has(id):
+		_floors[id].free()
+		_floors.erase(id)
 
 
 ## Raio-x: todos os prédios translúcidos (telhado quase sumido) para ver ruas, lotes e quem anda entre as casas.
@@ -662,6 +726,7 @@ func passes_mouse(id: int) -> bool:
 
 func remove(id: int) -> void:
 	_erase(id)
+	_drop_floor(id)
 	_restage(_lots.drop(id))
 
 

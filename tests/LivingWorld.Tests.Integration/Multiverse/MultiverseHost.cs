@@ -1,5 +1,6 @@
 using LivingWorld.Api.Multiverse;
 using LivingWorld.Api.Players;
+using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Multiverse;
@@ -15,6 +16,7 @@ using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LivingWorld.Tests.Integration.Multiverse;
 
@@ -40,7 +42,8 @@ internal sealed class MultiverseHost : IDisposable
         Simulation = new SimulationHost(Host);
         Players = new PlayerService(_sink);
         Gateway = new PlayerCommandGateway(Host, Simulation, Players, Library, new PlayerLogStore(directory), new ConversationSessionStore());
-        Service = new MultiverseService(Host, Library, Simulation, Gateway, new LivingWorld.Api.Packs.PackLibrary(null), ClockFor);
+        Service = new MultiverseService(Host, Library, Simulation, Gateway, new LivingWorld.Api.Packs.PackLibrary(null),
+            new PresentationNameResolver(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>()), ClockFor);
     }
 
     public SavedWorldLibrary Library { get; }
@@ -50,6 +53,7 @@ internal sealed class MultiverseHost : IDisposable
     public PlayerCommandGateway Gateway { get; }
     public MultiverseService Service { get; }
     public WorldState World => Host.Current;
+    public BufferingWorldEventSink Sink => _sink;
 
     public WorldClock ClockFor(WorldState world) => new(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: _sink);
 

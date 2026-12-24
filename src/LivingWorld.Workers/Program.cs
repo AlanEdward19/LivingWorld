@@ -96,6 +96,12 @@ if (args.Length == 3 && args[0] == "catalog-history-hash")
 }
 
 // Sensor entre processos com aluguel, preço dinâmico e diária ativos.
+if (args.Length == 2 && args[0] == "furniture-digest") // #182: o lugar de cada peça de cada prédio de um cenário (arquivo JSON)
+{
+    Console.WriteLine(FurnitureDigestCommand.Run(args[1]));
+    return 0;
+}
+
 if (args.Length == 3 && args[0] == "lodging-hash")
 {
     Console.WriteLine(LodgingProbe.Run(ulong.Parse(args[1]), long.Parse(args[2])));
@@ -104,12 +110,22 @@ if (args.Length == 3 && args[0] == "lodging-hash")
 
 // Modo CLI usado pelo teste de determinismo entre processos: calcula os
 // hashes de um cenário e sai, sem subir o host. `dotnet <dll> hash <seed> <ticks>`.
-if (args.Length == 3 && args[0] == "hash")
+if (args.Length is 3 or 4 && args[0] == "hash")
 {
     var seed = ulong.Parse(args[1]);
     var ticks = long.Parse(args[2]);
-    var (canonical, volatileHash) = ScenarioRunner.RunAndHash(seed, ticks);
+    var (canonical, volatileHash) = ScenarioRunner.RunAndHash(seed, ticks, args.Length == 4 ? args[3] : "default");
     Console.WriteLine($"{canonical};{volatileHash}");
+    return 0;
+}
+
+// #166: as doenças que nasceram no mundo (mutação e salto de bicho), em ordem, com todos os parâmetros. O teste de dois processos
+// exige o mesmo texto. `dotnet <dll> disease-ledger <seed> <ticks>`.
+if (args.Length == 3 && args[0] == "disease-ledger")
+{
+    var (world, clock) = ScenarioRunner.Create(ulong.Parse(args[1]));
+    clock.Run(world, long.Parse(args[2]));
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(world.Diseases));
     return 0;
 }
 

@@ -6,6 +6,7 @@ using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Multiverse;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Population.Archive;
 using LivingWorld.Simulation.Snapshot;
@@ -255,8 +256,35 @@ public sealed class PersistentWorldRunner(
         return world;
     }
 
-    /// <summary>Os fatos de um instante lido, sem montar o mundo (um universo dormente é consultado sem acordar).</summary>
-    public static IReadOnlyList<Fact> FactsOf(SnapshotBlocks blocks) => blocks.Record.Binary is not { } block ? []
-        : PositionalSnapshot.ReadProperty(block, blocks.Record.BaseTick, _ => blocks.Base, nameof(WorldState.Facts))
-            ?.Deserialize<List<Fact>>(WorldSnapshot.PersistedJson) ?? [];
+    /// <summary>O número a partir do qual os eventos já são só da linha derivada, e não da mãe: o que o instante da separação deixou por usar, ou o do
+    /// primeiro evento que a linha gravou, o que vier antes (gravar de novo naquela hora adianta o contador do instante, e ele pode ter sido podado).</summary>
+    public static long FirstEventOf(BranchLine line, long split)
+    {
+        long first = line.Repository.FirstEventId(line.Branch) ?? long.MaxValue;
+        var blocks = new PersistentWorldRunner(line.Repository, line.Branch, 1, line: line).Read(split);
+        if (blocks?.Record is { Binary: { } block } record && record.Tick == split
+            && PositionalSnapshot.ReadProperty(block, record.BaseTick, _ => blocks.Base, nameof(WorldState.NextHistoryEventId)) is { } next)
+            return Math.Min(first, next.Deserialize<long>(WorldSnapshot.PersistedJson));
+        return first;
+    }
+
+    /// <summary>Os fatos de gente de um instante lido, sem montar o mundo (um universo dormente é consultado sem acordar). De quem era
+    /// cada morte antiga (#856) dizem as pessoas gravadas ali, lidas só se houver o que perguntar, e, de quem já foi para o arquivo frio, os outros fatos.</summary>
+    public static IReadOnlyList<Fact> FactsOf(SnapshotBlocks blocks)
+    {
+        if (blocks.Record.Binary is not { } block) return [];
+        var tree = PositionalSnapshot.ReadTree(block, blocks.Record.BaseTick, _ => blocks.Base);
+        T? Read<T>(string name) => tree[name] is { } node ? node.Deserialize<T>(WorldSnapshot.PersistedJson) : default;
+        var facts = Read<List<Fact>>(nameof(WorldState.Facts)) ?? [];
+        Dictionary<long, long?>? people = null;
+        PeopleHistory.Life Life(long id)
+        {
+            people ??= (Read<List<StoredPerson>>(nameof(WorldState.Npcs)) ?? []).ToDictionary(p => p.Id.Value, p => p.DeathDate?.TotalHours);
+            return people.TryGetValue(id, out long? end) ? new PeopleHistory.Life(true, end) : default;
+        }
+        var creatures = PeopleHistory.OfCreatures(facts, Read<long>(nameof(WorldState.NextNpcId)), Read<WorldCalendar>(nameof(WorldState.Calendar))!, Life);
+        return creatures.Count == 0 ? facts : [.. facts.Where(f => !creatures.Contains(f.Id))];
+    }
+
+    private sealed record StoredPerson(NpcId Id, WorldDate? DeathDate);
 }

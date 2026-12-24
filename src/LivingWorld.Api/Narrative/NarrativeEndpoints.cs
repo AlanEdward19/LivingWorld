@@ -26,7 +26,7 @@ public sealed record ReportResponse(long ReportId, long OriginFactId, string Med
 /// nunca por <see cref="HistoryTruthQuery"/> — jogo só lê crença (rules/llm-boundary.md).</summary>
 public static class NarrativeEndpoints
 {
-    public static void MapNarrativeEndpoints(this WebApplication app, WorldHost host, ChronicleGenerationSystem chronicles)
+    public static void MapNarrativeEndpoints(this WebApplication app, WorldHost host, ChronicleGenerationSystem chronicles, object gate)
     {
         app.MapGet("/narratives/chronicles", (Guid? location, long? periodStart, long? periodEnd, int? topK) =>
         {
@@ -34,13 +34,24 @@ public static class NarrativeEndpoints
                 return Results.BadRequest("periodStart e periodEnd são obrigatórios");
 
             CityId? cityId = location is { } value ? new CityId(value) : null;
-            var document = chronicles.GenerateChronicle(host.Current, cityId, periodStart.Value, periodEnd.Value, topK ?? 5);
-            return Results.Ok(ToChronicleResponse(document));
+            lock (gate) // o tick publica na mesma lista
+            {
+                var document = chronicles.GenerateChronicle(host.Current, cityId, periodStart.Value, periodEnd.Value, topK ?? 5);
+                return Results.Ok(ToChronicleResponse(host.Current, document));
+            }
         });
 
         app.MapGet("/narratives/biographies/{npcId:long}", async (long npcId, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
         {
-            var timeline = NpcBiographyQuery.Timeline(host.Current, new NpcId(npcId));
+            Result<IReadOnlyList<LivingWorld.Domain.History.Fact>> timeline;
+            string? trade;
+            LivingWorld.Simulation.Core.WorldState world;
+            lock (gate) // o tick acrescenta fatos enquanto se lê
+            {
+                world = host.Current;
+                timeline = NpcBiographyQuery.Timeline(world, new NpcId(npcId));
+                trade = TradeOf(world, new NpcId(npcId), names);
+            }
             if (!timeline.IsSuccess) return Results.NotFound();
 
             var claims = timeline.Value!
@@ -51,20 +62,26 @@ public static class NarrativeEndpoints
             var draft = new NarrativeDraft(null, periodStart, periodEnd, claims);
 
             var document = await NarrativeRenderer.RenderAsync(new NarrativeId(npcId), NarrativeType.Biography, draft);
-            return Results.Ok(new BiographyResponse(npcId, document.Prose, document.Claims.Select(ToClaimDto).ToList(),
-                TradeOf(host.Current, new NpcId(npcId), names)));
+            lock (gate) // dizer o fato lê o mundo
+            {
+                var told = FactText.Claims(world, document.Claims);
+                return Results.Ok(new BiographyResponse(npcId, FactText.Prose(told, document.Prose), told, trade));
+            }
         });
 
         app.MapGet("/narratives/reports", () =>
         {
-            var world = host.Current;
-            var responses = world.Reports.Select(report =>
+            lock (gate)
             {
-                var belief = HistoryBeliefQuery.BeliefOf(world, report.CommunityId, report.OriginFactId);
-                double confidence = belief.IsSuccess ? Math.Clamp(1.0 - belief.Value!.DistanceFromFact, 0.0, 1.0) : 0.0;
-                return new ReportResponse(report.Id.Value, report.OriginFactId.Value, report.Medium.ToString(), confidence);
-            }).ToList();
-            return Results.Ok(responses);
+                var world = host.Current;
+                var responses = world.Reports.Select(report =>
+                {
+                    var belief = HistoryBeliefQuery.BeliefOf(world, report.CommunityId, report.OriginFactId);
+                    double confidence = belief.IsSuccess ? Math.Clamp(1.0 - belief.Value!.DistanceFromFact, 0.0, 1.0) : 0.0;
+                    return new ReportResponse(report.Id.Value, report.OriginFactId.Value, report.Medium.ToString(), confidence);
+                }).ToList();
+                return Results.Ok(responses);
+            }
         });
     }
 
@@ -72,13 +89,14 @@ public static class NarrativeEndpoints
     private static string? TradeOf(LivingWorld.Simulation.Core.WorldState world, NpcId id, LivingWorld.Api.Visual.Observable.PresentationNameResolver resolver)
     {
         if (world.FindNpc(id) is not { } npc || LivingWorld.Simulation.Cities.Queries.NpcTradeHistoryDto.Of(world, npc) is not { } trade) return null;
-        var names = resolver.For(world.PeriodId);
+        var names = resolver.For(world);
         return LivingWorld.Api.Visual.Observable.TradeText.Summary(
             npc.Sex, names.Profession(trade.PreviousProfessionId, npc.Sex), names.Profession(npc.Profession.Id, npc.Sex), npc.Profession.Id, trade);
     }
 
-    private static ChronicleResponse ToChronicleResponse(NarrativeDocument document) =>
-        new(document.Id.Value, document.Prose, document.Claims.Select(ToClaimDto).ToList());
-
-    private static NarrativeClaimDto ToClaimDto(NarrativeClaim claim) => new(claim.Text, claim.EventIds);
+    private static ChronicleResponse ToChronicleResponse(LivingWorld.Simulation.Core.WorldState world, NarrativeDocument document)
+    {
+        var claims = FactText.Claims(world, document.Claims);
+        return new(document.Id.Value, FactText.Prose(claims, document.Prose), claims);
+    }
 }

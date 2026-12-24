@@ -21,6 +21,19 @@ internal sealed class StreetRoute
 
     /// <summary>AD-180: parte (‰) das células da rota sem calçamento (onde a chuva faz lama); −1 = ainda não contada.</summary>
     public int SoftPm = -1;
+
+    /// <summary>#179: o piso da rota para quem puxa carga; nulo = ainda não contado.</summary>
+    public RouteGround? Ground;
+}
+
+/// <summary>O piso de uma rota (#179): células por tipo (aberto, trilha, terra, cascalho, pedra), o quanto o terreno aberto é mais duro que
+/// o leve (‰, média) e a água mais funda do vau, em mm.</summary>
+internal sealed class RouteGround
+{
+    public readonly int[] Cells = new int[5];
+    public int Total;
+    public int RoughPm = 1000;
+    public int DepthMm;
 }
 
 /// <summary>AD-187: tabela de endereço aberto (sondagem linear) de rota por chave (origem &lt;&lt; 32 | destino, nunca negativa), em
@@ -164,6 +177,19 @@ internal sealed class StreetRouteState
     public int Stamp;
     /// <summary>AD-185: quantas vezes as rotas guardadas foram jogadas fora (o carimbo dos caches derivados de rota).</summary>
     public long RouteVersion;
+
+    /// <summary>#525 (custo): o último teto de ida de cada pessoa ao posto e à cama (<see cref="StreetRoutes.CostCeiling(WorldState, CellCoord, CellCoord, long, bool)"/>):
+    /// a hora repete a pergunta de sempre, e a resposta vem de um lugar só em vez do cache de pares, dos donos das células e das soleiras.</summary>
+    private (long Pair, long Version, double Cost)[] _commutes = [];
+
+    /// <summary>O lugar guardado da pessoa, ou nulo para id fora da faixa guardada.</summary>
+    internal ref (long Pair, long Version, double Cost) Commute(long npc, bool toWork)
+    {
+        long at = npc * 2 + (toWork ? 1 : 0);
+        if ((ulong)at >= 1 << 21) return ref System.Runtime.CompilerServices.Unsafe.NullRef<(long, long, double)>();
+        if (at >= _commutes.Length) Array.Resize(ref _commutes, (int)Math.Max(at + 1, Math.Min(1 << 21, _commutes.Length * 2L)));
+        return ref _commutes[at];
+    }
     /// <summary>AD-187, diagnóstico: rotas calculadas (não achadas no cache) desde que o estado nasceu.</summary>
     public long Computed;
     /// <summary>AD-185: a fila do A* e do Dijkstra da rede, reaproveitada (esvaziada a cada uso): a busca não aloca.</summary>
@@ -360,6 +386,22 @@ public static class StreetRoutes
         int a = Snap(state, o, out double extraA), b = Snap(state, d, out double extraB);
         var direct = Line(state, a, b);
         return (direct.Cost + direct.Water * state.FordPerCell + extraA + extraB + 1e-9) * (1 + 1e-9);
+    }
+
+    /// <summary>#525 (custo): o teto de <see cref="CostCeiling(WorldState, CellCoord, CellCoord)"/> para a ida da pessoa ao posto ou à cama, guardado
+    /// até as rotas mudarem. Continua um teto quando a rota do par é achada depois (só fica mais folgado).</summary>
+    internal static double? CostCeiling(WorldState world, CellCoord origin, CellCoord destination, long npc, bool toWork)
+    {
+        var state = StateOf(world);
+        int o = Index(state, origin), d = Index(state, destination);
+        if (o < 0 || d < 0 || o == d) return null;
+        ref var kept = ref state.Commute(npc, toWork);
+        if (System.Runtime.CompilerServices.Unsafe.IsNullRef(ref kept)) return CostCeiling(world, origin, destination);
+        long pair = ((long)o << 32) | (uint)d;
+        if (kept.Version == state.RouteVersion && kept.Pair == pair) return kept.Cost;
+        if (CostCeiling(world, origin, destination) is not { } cost) return null;
+        kept = (pair, state.RouteVersion, cost);
+        return cost;
     }
 
     /// <summary>AD-192 (08d 177), diagnóstico: o custo que a rota de <paramref name="origin"/> a <paramref name="destination"/> minimiza
@@ -1421,34 +1463,106 @@ public static class StreetRoutes
         if (route.SoftPm >= 0) return route.SoftPm;
         var state = StateOf(world);
         var ground = world.Ground!;
-        int total = 0, soft = 0;
-        void Count(int c)
+        var count = new SoftCount(ground);
+        EachCell(state, route, origin, destination, ref count);
+        return route.SoftPm = count.Total == 0 ? 1000 : count.Soft * 1000 / count.Total;
+    }
+
+    private interface ICellVisitor { void Visit(int cell); }
+
+    private struct SoftCount(GroundLedger ground) : ICellVisitor
+    {
+        public int Total, Soft;
+        public void Visit(int cell)
         {
-            total++;
-            if (ground.SurfaceAt(c) is not (GroundSurface.Gravel or GroundSurface.Stone)) soft++;
+            Total++;
+            if (ground.SurfaceAt(cell) is not (GroundSurface.Gravel or GroundSurface.Stone)) Soft++;
         }
-        void Walk(int a, int b) // as células da reta (Bresenham), sem alocar
+    }
+
+    private struct GroundCount(WorldState world, StreetRouteState state, RouteGround found) : ICellVisitor
+    {
+        public double Rough;
+        public void Visit(int cell)
+        {
+            int kind = world.Ground!.SurfaceAt(cell) switch
+            {
+                GroundSurface.Trail => 1,
+                GroundSurface.Dirt => 2,
+                GroundSurface.Gravel => 3,
+                GroundSurface.Stone => 4,
+                _ => 0,
+            };
+            found.Cells[kind]++;
+            found.Total++;
+            if (kind == 0) Rough += state.Terrain[cell] / Math.Max(0.01, state.MinTerrain);
+            if (state.Wade.Length > cell && state.Wade[cell]) found.DepthMm = Math.Max(found.DepthMm, DepthMm(world, state, cell));
+        }
+    }
+
+    /// <summary>As células da rota já em mãos, em ordem, sem alocar (a célula de passagem entre dois trechos conta duas vezes).</summary>
+    private static void EachCell<T>(StreetRouteState state, StreetRoute route, CellCoord origin, CellCoord destination, ref T visitor)
+        where T : struct, ICellVisitor
+    {
+        static void Walk(StreetRouteState state, int a, int b, ref T visitor) // as células da reta (Bresenham)
         {
             int ax = a % state.W, ay = a / state.W, bx = b % state.W, by = b / state.W;
             int dx = Math.Abs(bx - ax), dy = -Math.Abs(by - ay), sx = bx > ax ? 1 : -1, sy = by > ay ? 1 : -1, err = dx + dy;
             while (true)
             {
-                Count(ay * state.W + ax);
+                visitor.Visit(ay * state.W + ax);
                 if (ax == bx && ay == by) break;
                 int e2 = 2 * err;
                 if (e2 >= dy) { err += dy; ax += sx; }
                 if (e2 <= dx) { err += dx; ay += sy; }
             }
         }
-        if (route.Internal || route.A < 0 || route.B < 0) Walk(Index(state, origin), Index(state, destination));
-        else if (route.E < 0) Walk(route.A, route.B);
+        if (route.Internal || route.A < 0 || route.B < 0) Walk(state, Index(state, origin), Index(state, destination), ref visitor);
+        else if (route.E < 0) Walk(state, route.A, route.B, ref visitor);
         else
         {
-            Walk(route.A, route.E);
-            if (route.E != route.X) foreach (int c in Leg(state, route.E, route.X).Path) Count(c);
-            Walk(route.X, route.B);
+            Walk(state, route.A, route.E, ref visitor);
+            if (route.E != route.X) foreach (int c in Leg(state, route.E, route.X).Path) visitor.Visit(c);
+            Walk(state, route.X, route.B, ref visitor);
         }
-        return route.SoftPm = total == 0 ? 1000 : soft * 1000 / total;
+    }
+
+    private static readonly RouteGround PlainDirt = new() { Total = 1, Cells = { [2] = 1 } };
+
+    /// <summary>#179: o piso da rota, contado uma vez por rota em cache; sem a rua de verdade, terra batida.</summary>
+    internal static RouteGround GroundOf(WorldState world, CellCoord origin, CellCoord destination)
+    {
+        if (!world.StreetsOn || origin == destination) return PlainDirt;
+        var state = StateOf(world);
+        if (Index(state, origin) < 0 || Index(state, destination) < 0) return PlainDirt;
+        var route = Get(world, origin, destination);
+        if (route.Ground is { } known) return known;
+        var found = new RouteGround();
+        var count = new GroundCount(world, state, found);
+        EachCell(state, route, origin, destination, ref count);
+        if (found.Cells[0] > 0) found.RoughPm = (int)(1000 * count.Rough / found.Cells[0]);
+        if (found.Total == 0) return PlainDirt;
+        return route.Ground = found;
+    }
+
+    /// <summary>Quão funda é a água numa célula (#179): a distância até a margem mais perto × a inclinação do fundo. O mapa não guarda
+    /// profundidade; um córrego de uma célula é raso e o meio de um lago é fundo.</summary>
+    internal static int DepthMm(WorldState world, StreetRouteState state, int cell)
+    {
+        int x = cell % state.W, y = cell / state.W, reach = 1;
+        for (; reach <= 12; reach++)
+        {
+            bool shore = false;
+            for (int dy = -reach; dy <= reach && !shore; dy++)
+                for (int dx = -reach; dx <= reach && !shore; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != reach) continue;
+                    int nx = x + dx, ny = y + dy;
+                    shore = nx >= 0 && ny >= 0 && nx < state.W && ny < state.H && !state.Water[ny * state.W + nx];
+                }
+            if (shore) break;
+        }
+        return (int)(reach * WorldScale.CellMeters * (world.InventionRules?.Haul?.BedSlopePm ?? 0));
     }
 
     public static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord origin, CellCoord destination)

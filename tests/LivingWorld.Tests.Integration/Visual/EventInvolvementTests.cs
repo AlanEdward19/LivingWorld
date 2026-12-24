@@ -54,12 +54,69 @@ public class EventInvolvementTests
         Assert.False(Read(WorldEventKind.Assault, $"3|{adult}|ofensa|10|ferido|0|9").RecordOnly);
     }
 
+    [Theory]
+    [InlineData(LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.SystemName, WorldEventKind.Starvation, "3")]
+    [InlineData(LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.SystemName, WorldEventKind.Birth, "3|4|5")]
+    [InlineData(LivingWorld.Simulation.Ecology.FloraLifecycleSystem.SystemName, WorldEventKind.Death, "3")]
+    public void An_animal_or_a_plant_is_not_the_person_with_its_number(string source, WorldEventKind kind, string payload)
+    {
+        var evt = new WorldEvent(10, kind, payload, SourceSystem: source);
+        var involved = EventInvolvementReader.Read(World, evt);
+
+        Assert.Empty(EventInvolvementReader.People(involved)); // #898
+        Assert.Null(EventInvolvementReader.LocationOf(World, evt, involved));
+    }
+
+    /// <summary>#969: no mapa, o número de uma coisa punha o evento onde está a pessoa de mesmo número.</summary>
+    [Theory]
+    [InlineData(LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.SystemName, WorldEventKind.Starvation, "3")]
+    [InlineData("WorldState", WorldEventKind.Minted, "3|motivo")]
+    [InlineData("ProductionSystem", WorldEventKind.ResourceLost, "3|1|5")]
+    [InlineData("OutbreakSystem", WorldEventKind.OutbreakEnded, "3|cidade|5")]
+    [InlineData("SkyDamage", WorldEventKind.AsteroidImpact, "3|1|2|5")]
+    public void An_event_about_a_thing_is_not_placed_on_the_person_with_its_number(string source, WorldEventKind kind, string payload)
+    {
+        var visual = Assert.Single(LivingScopeProjector.Build(World, new VisualScope(VisualScopeKind.World, ""), [new WorldEvent(10, kind, payload, SourceSystem: source)]).Events,
+            e => e.Kind == kind);
+
+        Assert.Null(visual.Location);
+        Assert.Empty(EventInvolvementReader.People(visual.Involved!));
+    }
+
     [Fact]
     public void Birth_names_baby_parents_and_household()
     {
         var involved = Read(WorldEventKind.Birth, "30|3|4|8");
 
         Assert.Equal(((long?)30, "3,4", (long?)8), (involved.SubjectId, string.Join(',', involved.RelatedIds!), involved.HouseholdId));
+    }
+
+    /// <summary>#166: o primeiro campo é o id da doença (ou da casa); a pessoa de mesmo número não é envolvida nem dá o lugar.</summary>
+    [Fact]
+    public void A_disease_event_is_pinned_to_its_city_and_never_to_the_person_with_the_same_number()
+    {
+        var person = World.Npcs.First(n => n.IsAlive);
+        var city = World.Cities[0];
+        NotableVisualEvent Seen(WorldEventKind kind, string payload) => Assert.Single(LivingScopeProjector.Build(
+            World, new VisualScope(VisualScopeKind.World, ""), [new WorldEvent(10, kind, payload)]).Events, e => e.Kind == kind);
+        foreach (var (kind, payload) in new[]
+        {
+            (WorldEventKind.DiseaseEmerged, $"{person.Id.Value}|febre de lobo|Animal||wolf|{city.Id.Value}"),
+            (WorldEventKind.DiseaseIntroduced, $"{person.Id.Value}|febre|{city.Id.Value}|999999"),
+            (WorldEventKind.OutbreakEnded, $"{person.Id.Value}|{city.Id.Value}|5"),
+        })
+        {
+            var visual = Seen(kind, payload);
+            Assert.Equal(city.Location, visual.Location);
+            Assert.DoesNotContain(person.Id.Value, EventInvolvementReader.People(visual.Involved!));
+        }
+
+        foreach (var kind in new[] { WorldEventKind.DiseaseBecameEndemic, WorldEventKind.DiseaseExtinct })
+            Assert.Null(Seen(kind, $"{person.Id.Value}|febre|40|3|900").Location);
+        var home = World.Households.First(h => World.FindNpc(new(h.Id.Value)) is not null); // há gente com o número desta casa
+        Assert.Equal(home.Location, Seen(WorldEventKind.HouseholdQuarantined, $"{home.Id.Value}|999998|999999|3").Location);
+        Assert.Equal("veio de um bicho", Read(WorldEventKind.DiseaseEmerged, $"7|febre|Animal||wolf|{city.Id.Value}").Motive);
+        Assert.Equal("mudou de outra doença", Read(WorldEventKind.DiseaseEmerged, $"7|febre|Mutation|1||{city.Id.Value}").Motive);
     }
 
     [Fact]
