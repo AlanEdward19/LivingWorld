@@ -129,6 +129,7 @@ public sealed class WeatherSystem : ISimulationSystem
     {
         if (!world.WeatherOn || world.ClimateRules.Weather is not { RoughSleepDeathPerDegNight: > 0 }) return null;
         if (npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false }) return null;
+        if (LivingWorld.Simulation.Crime.CellNursling.UnderRoof(world, npc)) return null; // #1258
         return WeatherNow.RowAt(world, npc.CurrentLocation) is { } row
             ? WeatherNow.ApparentC(row.MinCenti / 100.0, row) + LivingWorld.Simulation.Objects.Wardrobe.BestWarmthC(world, npc) : null;
     }
