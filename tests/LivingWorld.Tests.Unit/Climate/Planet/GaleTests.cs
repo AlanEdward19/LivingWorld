@@ -42,6 +42,8 @@ public sealed class GaleTests
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!;
         root["Seed"] = 7;
         root["Multiverse"] = new JsonObject(); // para a linha do tempo filha
+        // #1197: esta vila atravessa uma carestia; com a cozinha do celeiro (#191) ninguém está à beira de morrer, e o que se mede é o vendaval
+        root["Dearth"] = new JsonObject { ["Kitchen"] = new JsonObject(), ["Theft"] = new JsonObject() };
         root["Climate"]!["Weather"]!["LatitudeDeg"] = 21;
         var planet = root["Climate"]!["Weather"]!["Planet"]!;
         planet["Tectonics"]!["SiteLongitudeDeg"] = 120;
