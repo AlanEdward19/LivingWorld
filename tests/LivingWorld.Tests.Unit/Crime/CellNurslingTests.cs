@@ -223,6 +223,74 @@ public class CellNurslingTests
         Assert.Equal((home.Id, home.Location), (baby.Household!.Value, baby.CurrentLocation));
     }
 
+    /// <summary>A gestante presa dá à luz na cela: o bebê (ou os gêmeos) está com ela na hora do parto, mama nela todo dia e volta com ela.</summary>
+    [Theory]
+    [InlineData("F")]
+    [InlineData("MF")]
+    public void Born_in_jail_the_baby_or_the_twins_stay_with_the_mother_and_go_home_with_her(string sexes)
+    {
+        var (world, clock) = LivingWorld.Simulation.Scenarios.ScenarioRunner.Create(1, familyRules:
+            LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultFamilyRules with { MaternalDeathRisk = 0, InfantDeathRisk = 0 });
+        Npc? mother = null;
+        for (int week = 0; week < 200 && mother is null; week++)
+        {
+            clock.Run(world, 7 * Hpd);
+            mother = world.AliveNpcIndex.Alive.FirstOrDefault(n => n.Reproduction?.Pregnancy is { } p
+                && world.CurrentDate.TotalHours - p.ConceivedTick > 230L * Hpd && !world.IsHeld(n.Id));
+        }
+        var expecting = mother!.Reproduction!;
+        mother.SetReproduction(expecting with { Pregnancy = expecting.Pregnancy! with { Sexes = sexes } });
+        var home = world.FindHousehold(mother.Household!.Value)!;
+        var jail = world.FindActiveCity(mother.City)!.Location;
+        long start = world.CurrentDate.TotalHours;
+        CourtCustody.Put(world, mother, CustodyKind.Sentence, 1, jail, start + 100L * Hpd, start);
+
+        List<Npc> Born() => [.. world.AliveNpcIndex.Alive.Where(n => n.MotherId == mother.Id && n.BirthDate.TotalHours > start)];
+        for (int hour = 0; hour < 80 * Hpd && Born().Count == 0; hour++) clock.Run(world, 1);
+        var babies = Born();
+        Assert.Equal(sexes.Length, babies.Count);
+        Assert.All(babies, b => Assert.Equal(jail, b.CurrentLocation));
+
+        for (int day = 0; day < 10; day++)
+        {
+            clock.Run(world, Hpd);
+            Assert.All(babies, b => Assert.Equal((true, jail, home.Id), (b.IsAlive, b.CurrentLocation, b.Household!.Value)));
+            Assert.All(babies, b => Assert.True(world.CurrentDate.TotalHours - b.LastNursedTick <= 2 * Hpd, $"dia {day}"));
+        }
+        CourtCustody.Release(world, Ctx(world), world.Crime!.Court!.CustodyOf(mother.Id.Value)!, "cumpriu");
+        Assert.All(babies, b => Assert.Equal((home.Id, home.Location), (b.Household!.Value, b.CurrentLocation)));
+        Assert.All(babies, b => Assert.Same(mother, Lactation.FindCaregiver(world, b, world.CurrentDate.TotalHours)));
+    }
+
+    /// <summary>A cela é lugar fechado: a noite de geada que mata quem dorme na rua não alcança o preso sem casa nem o filho no colo dele.</summary>
+    [Fact]
+    public void A_frosty_night_reaches_the_homeless_on_the_street_and_not_the_ones_in_the_cell()
+    {
+        var (world, clock) = LivingWorld.Simulation.Scenarios.ScenarioRunner.Create(1);
+        clock.Run(world, Hpd);
+        foreach (var row in world.Weather!.Regions) row.MinCenti = -2000;
+        long now = world.CurrentDate.TotalHours;
+        var mother = world.AliveNpcIndex.Alive.First(n => n.Sex == Sex.Female && n.AgeYears(world.CurrentDate) is > 18 and < 35);
+        mother.SetReproduction(new ReproductiveState(Parity: 1, LastBirthTick: now - Hpd));
+        var baby = new Npc(world.NextNpcIdAndAdvance(), "Lia", Sex.Female, world.CurrentDate.AddHours(-Hpd), mother.Culture, mother.CurrentLocation, mother.Id, null,
+            household: null, health: 100, personality: Average, profession: ProfessionType.None, currentLocation: mother.CurrentLocation, city: mother.City);
+        baby.SetGestationAtBirth(268);
+        world.AddNpc(baby);
+        world.FindHousehold(mother.Household!.Value)!.RemoveMember(mother.Id);
+        mother.LeaveHousehold(world.CurrentDate);
+        var street = new Household(world.NextHouseholdIdAndAdvance(), mother.CurrentLocation, mother.Id, [mother.Id, baby.Id], evictedAtTick: now);
+        street.JoinCity(mother.City);
+        world.AddHousehold(street);
+        mother.JoinHousehold(street.Id);
+        baby.JoinHousehold(street.Id);
+        double? Night(Npc npc) => LivingWorld.Simulation.Climate.WeatherSystem.RoughNightC(world, npc);
+        Assert.True(Night(mother) < 0 && Night(baby) < 0);
+
+        CourtCustody.Put(world, mother, CustodyKind.Sentence, 1, world.FindActiveCity(mother.City)!.Location, now + 40 * Hpd, now);
+
+        Assert.Equal((null, null), (Night(mother), Night(baby)));
+    }
+
     /// <summary>O campo só entra no mundo salvo quando o cenário o liga, e o mundo salvo com mãe e filho na cela reabre com os dois lá.</summary>
     [Fact]
     public void The_custom_is_scenario_data_and_an_older_save_reopens_with_the_same_hash()

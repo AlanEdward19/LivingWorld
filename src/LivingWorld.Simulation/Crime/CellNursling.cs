@@ -21,6 +21,11 @@ internal static class CellNursling
             && Lactation.HasMilk(world, mother, now) ? held : null;
     }
 
+    /// <summary>Debaixo de teto por estar preso (a cadeia, o asilo, o esconderijo, o cativeiro) ou no colo de quem está. O prédio da cadeia é da
+    /// #124; até lá a célula dela vale como lugar fechado para o frio da noite e o calor do dia.</summary>
+    public static bool UnderRoof(WorldState world, Npc npc) =>
+        world.Crime is { AnyHeld: true } && (world.IsHeld(npc.Id) || CellOf(world, npc, world.CurrentDate.TotalHours) is not null);
+
     /// <summary>A hora do lactente na cela: fica com a mãe e mama; se ela não pode dar, papa de quem sustenta a presa.</summary>
     public static bool Hold(WorldState world, Npc baby, long now)
     {
