@@ -55,6 +55,9 @@ public sealed record ScopeTickDelta(
     // AD-193: obra em andamento, só a que mudou (fração, turma, quem está no lote, parada); a que acabou ou foi abandonada sai
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.WorkSiteVisual> WorkUpserts { get; init; } = [];
     public IReadOnlyList<long> WorkRemoved { get; init; } = [];
+    // #194: poço e chafariz, só o que mudou (acesso, nível em décimos, seco, condição); o que desabou sai
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.WellVisual> WellUpserts { get; init; } = [];
+    public IReadOnlyList<long> WellRemoved { get; init; } = [];
     // #788: a feira de rua que abriu ou mudou (estoque); a que fechou sai
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.FairVisual> FairUpserts { get; init; } = [];
     public IReadOnlyList<long> FairRemoved { get; init; } = [];

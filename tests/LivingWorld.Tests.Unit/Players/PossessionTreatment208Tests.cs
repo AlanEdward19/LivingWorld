@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -225,6 +226,148 @@ public class PossessionTreatment208Tests(ITestOutputHelper output)
         Possess(t);
         Until(t, () => t.Count(WorldEventKind.RiteHeld) > 0);
         Assert.Equal(PossessionTreatment.NoPay, Assert.Single(t.Of(WorldEventKind.RiteHeld))[3]);
+    }
+
+    private static void Jail(WorldState world, Npc npc) =>
+        CourtCustody.Put(world, npc, CustodyKind.Sentence, 0, npc.CurrentLocation, null, world.CurrentDate.TotalHours);
+
+    private static void Free(WorldState world, Npc npc) => world.Crime!.Court!.Custody.RemoveAll(c => c.Npc == npc.Id.Value);
+
+    [Fact]
+    public void Nobody_leaves_a_cell_to_treat_and_a_jailed_body_waits_until_it_is_out()
+    {
+        var t = Build(2, Rite);
+        Jail(t.World, t.Healer);
+        Possess(t);
+        t.Clock.Run(t.World, 48);
+        Assert.Equal(0, t.Count(WorldEventKind.RiteHeld));
+        Assert.NotEqual(PossessionTreatment.Action, t.Healer.BodyTask?.Action);
+        Free(t.World, t.Healer);
+        Until(t, () => Holding(t));
+
+        // preso no meio do ritual: não acaba, e ninguém volta a tratar enquanto ele estiver lá
+        Jail(t.World, t.Healer);
+        t.Clock.Run(t.World, 48);
+        Assert.Equal(PossessionTreatment.Stopped, Assert.Single(t.Of(WorldEventKind.RiteHeld))[3]);
+
+        t = Build(2, Rite);
+        Jail(t.World, t.Bodies[0]);
+        Possess(t);
+        int held = 0;
+        for (int h = 0; h < 72; h++) { t.Clock.Run(t.World, 1); if (Holding(t)) held++; }
+        Assert.Equal(0, held);
+        Free(t.World, t.Bodies[0]);
+        Until(t, () => Holding(t));
+    }
+
+    [Fact]
+    public void Who_called_and_was_jailed_calls_again_when_out()
+    {
+        var t = Build(2, Rite, skill: Rite.MinSkill - 5); // ninguém sabe ainda: o caso espera
+        Possess(t);
+        t.Clock.Run(t.World, 2);
+        var kin = t.World.FindHousehold(t.Bodies[0].Household!.Value)!.Members.Where(m => m != t.Bodies[0].Id).Select(m => t.World.FindNpc(m)!).ToList();
+        foreach (var one in kin) Jail(t.World, one);
+        t.Healer.GainSkill(new SkillType(Rites), 60, 100);
+        t.Clock.Run(t.World, 72);
+        Assert.Equal(0, t.Count(WorldEventKind.RiteHeld));
+        foreach (var one in kin) Free(t.World, one);
+        Until(t, () => Holding(t));
+    }
+
+    /// <summary>Um mundo salvo sem o bloco de cultura, com a possessão em curso, segue como antes: a crença é a de sempre (metade sem o
+    /// extraordinário), nada do ritual entra no save, a disputa continua e a vontade que volta a crescer acaba com a posse.</summary>
+    [Fact]
+    public void A_saved_world_without_culture_keeps_its_possession_going_and_it_ends()
+    {
+        var t = Build(2, null, noCulture: true);
+        Possess(t);
+        t.Clock.Run(t.World, 2);
+        Assert.NotNull(t.Bodies[0].ControllerId);
+        string json = WorldSnapshot.Serialize(t.World);
+        Assert.DoesNotContain("\"Rite", json);
+        var world = WorldSnapshot.Deserialize(json);
+        Assert.Equal(WorldSnapshot.CanonicalHash(t.World), WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(world.Extraordinary.Enabled ? 1 : 0.5, PossessionWitness.Belief(world, world.FindNpc(t.Healer.Id)!));
+        var clock = new WorldClock(ScenarioRunner.DefaultSystems());
+        clock.Run(world, 24);
+        var body = world.FindNpc(t.Bodies[0].Id)!;
+        Assert.NotNull(body.ControllerId);
+        PossessionContest.Shift(world, body, world.CurrentDate.TotalHours, 100);
+        clock.Run(world, 48);
+        Assert.Null(body.ControllerId);
+    }
+
+    [Fact]
+    public void A_rite_saved_in_the_middle_lets_everyone_go_when_the_world_no_longer_has_culture()
+    {
+        var t = Build(5, Rite);
+        Possess(t);
+        Until(t, () => Holding(t));
+        var world = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(t.World));
+        world.UseCultures(null);
+        new WorldClock(ScenarioRunner.DefaultSystems()).Run(world, Rite.Hours + 1);
+        Assert.Null(world.Possession?.Rites);
+        Assert.DoesNotContain(world.Npcs, n => n.BodyTask?.Action == PossessionTreatment.Action);
+    }
+
+    private static InteractionResult Say(Town t, Npc npc, long id, string verb)
+    {
+        var said = PlayerInteractions.Interact(t.World, t.Ctx, npc, PlayerRite.Kind, id, verb);
+        Assert.True(said.IsSuccess, said.Error);
+        return said.Value!;
+    }
+
+    [Fact]
+    public void The_player_refuses_the_rite_over_the_body_reads_it_and_that_is_found_strange()
+    {
+        var t = Build(2, Rite with { SuccessBase = 1 });
+        var body = t.Bodies[0];
+        Possess(t);
+        Assert.False(PlayerInteractions.Interact(t.World, t.Ctx, body, PlayerRite.Kind, body.Id.Value, PlayerRite.RefuseVerb).IsSuccess);
+        Until(t, () => Holding(t));
+        Assert.Contains(PlayerInteractions.Offers(t.World, body), o => o.Kind == PlayerRite.Kind && o.Verbs.Contains(PlayerRite.RefuseVerb));
+        Assert.Contains("começou o ritual", PlayerRite.NoteFor(t.World, body)!.Text);
+        double before = t.World.Possession!.Suspicions.Where(s => s.Body == body.Id.Value).Sum(s => s.Value);
+
+        Assert.Contains("recusou", Say(t, body, body.Id.Value, PlayerRite.RefuseVerb).Note);
+
+        Assert.Equal(PossessionTreatment.Declined, Assert.Single(t.Of(WorldEventKind.RiteHeld))[3]);
+        Assert.Equal(PossessionTreatment.Declined, PlayerRite.NoteFor(t.World, body)!.Outcome);
+        Assert.Null(t.Healer.BodyTask);
+        Assert.True(t.World.Possession.Suspicions.Where(s => s.Body == body.Id.Value).Sum(s => s.Value) > before);
+        Assert.DoesNotContain(PlayerInteractions.Offers(t.World, body), o => o.Kind == PlayerRite.Kind);
+    }
+
+    [Fact]
+    public void Who_the_player_conducts_only_calls_a_healer_when_asked_and_reads_why_not()
+    {
+        var t = Build(2, Rite with { SuccessBase = 0, SuccessPerSkill = 0 });
+        var body = t.Bodies[0];
+        var home = t.World.FindHousehold(body.Household!.Value)!;
+        var kin = home.Members.Where(m => m != body.Id).Select(m => t.World.FindNpc(m)!)
+            .First(n => t.World.LifeStageRules.LifeStageOf(n.AgeYears(t.World.CurrentDate)) != LifeStage.Child);
+        foreach (var other in home.Members.Where(m => m != body.Id && m != kin.Id).ToList()) t.World.FindNpc(other)!.SetCultureValues([0]); // só ele crê
+        Assert.True(PlayerCommands.Incarnate(t.World, t.Ctx, kin.Id, "pkin").IsSuccess);
+        Possess(t);
+        t.Clock.Run(t.World, 24);
+        Assert.Equal(0, t.Count(WorldEventKind.RiteSought));
+        Assert.Contains(PlayerInteractions.Offers(t.World, kin), o => o.Kind == PlayerRite.Kind && o.Id == body.Id.Value && o.Verbs.Contains(PlayerRite.SeekVerb));
+
+        long coins = kin.Wallet.Amount;
+        kin.TryDebitWallet(new Money(coins));
+        Until(t, () => PossessionTreatment.FindHealer(t.World, Rite, body).Healer is not null);
+        Assert.Contains("Faltam", Say(t, kin, body.Id.Value, PlayerRite.SeekVerb) is { Outcome: "refused" } poor ? poor.Note : "");
+        Assert.Null(t.World.Possession!.Rites);
+        kin.CreditWallet(new Money(500));
+
+        Assert.Equal("going", Say(t, kin, body.Id.Value, PlayerRite.SeekVerb).Outcome);
+        Assert.NotEqual(PossessionTreatment.Action, kin.BodyTask?.Action);
+        Until(t, () => t.Count(WorldEventKind.RiteHeld) > 0);
+        Assert.Contains("falhou: a prática não bastou", PlayerRite.NoteFor(t.World, kin)!.Text);
+        Assert.Contains("há pouco", Say(t, kin, body.Id.Value, PlayerRite.SeekVerb).Note);
+        t.Clock.Run(t.World, Rite.EveryHours * 2); // a próxima vez é outra escolha
+        Assert.Single(t.Of(WorldEventKind.RiteHeld));
     }
 
     [Fact]

@@ -37,4 +37,21 @@ public class CultureEndpointTests : IClassFixture<LivingWorldApiFactory>
         shape["cities"]![0]!["neighbours"] = new JsonArray(new JsonObject { ["cityId"] = "string", ["distance"] = "number" });
         ApiContractTests.AssertMatchesContract("shape.cultures.json", shape);
     }
+
+    /// <summary>A virada do ano mexe nas culturas dentro do lock do laço de tick: quem lê espera ela acabar.</summary>
+    [Fact]
+    public async Task It_waits_for_the_tick_loop_instead_of_reading_a_world_in_the_middle_of_a_change()
+    {
+        var client = _factory.CreateClient();
+        await client.GetAsync("/cultures"); // servidor quente: a espera abaixo é só a do lock
+        var gate = _factory.Services.GetRequiredService<LivingWorld.Api.World.SavedWorldLibrary>().Gate;
+        using ManualResetEventSlim held = new(), release = new();
+        var tick = Task.Factory.StartNew(() => { lock (gate) { held.Set(); release.Wait(); } }, TaskCreationOptions.LongRunning);
+        held.Wait();
+        var read = client.GetAsync("/cultures");
+        try { Assert.NotSame(read, await Task.WhenAny(read, Task.Delay(500))); }
+        finally { release.Set(); }
+        await tick;
+        await read;
+    }
 }

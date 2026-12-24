@@ -13,6 +13,7 @@ const RUN_MPS := 4.0 ## m/s reais na tela: até aqui o passo sem rota se vê com
 const OUT_S := 0.2
 const IN_S := 0.35
 const GONE_S := 0.1 ## fora do desenho ao menos isto: quem some e volta no mesmo instante pisca
+const FADE_STEPS := 8.0 ## #1129: o esmaecer em tantos degraus: cada troca refaz o desenho das ~30 peças do corpo
 const STILL_S := 1.0 ## parado tanto tempo com o mundo ainda correndo (sem jogador ele não para): volta à vista onde está
 const SKIP_RATE := 0.25 ## horas de mundo por segundo real: acima é o pulo (8) ou o mundo sem jogador (1); a velocidade mais alta da régua (300×) é 0,083
 const TAIL_S := 0.6 ## o pulo segue valendo por isto depois de o ritmo cair: os últimos deltas dele ainda chegam
@@ -25,6 +26,7 @@ var phase := OUT
 var shown := 1.0 ## 1 = inteiro, 0 = fora do desenho
 var at := Vector3.ZERO ## onde some
 var yaw := 0.0
+var _seen := 1.0 ## #1129: o degrau que as peças têm agora
 var _gone := 0.0
 var _still := 0.0
 var _parts: Array = []
@@ -73,8 +75,9 @@ static func step(actor, dt: float) -> void:
 		IN:
 			var was: Vector3 = actor.position
 			var turned: float = actor.rotation.y
+			var rests: bool = actor.at_rest()
 			actor.advance_motion(dt, true)
-			if _leapt(actor, was, dt) or (actor.world_skips and actor.trip_left() > Grid.units(LIMIT_M)):
+			if not rests and (_leapt(actor, was, dt) or (actor.world_skips and actor.trip_left() > Grid.units(LIMIT_M))):
 				veil.phase = OUT # o pulo recomeçou com ele voltando
 				veil.at = was
 				veil.yaw = turned
@@ -83,8 +86,10 @@ static func step(actor, dt: float) -> void:
 				if veil.shown >= 1.0:
 					actor.veil = null
 				return
-	actor.position = veil.at
-	actor.rotation.y = veil.yaw
+	if actor.position != veil.at:
+		actor.position = veil.at
+	if actor.rotation.y != veil.yaw:
+		actor.rotation.y = veil.yaw
 
 
 ## Andou neste quadro mais do que se anda à vista (num quadro lento, o passo de gente é maior que LIMIT_M).
@@ -145,9 +150,13 @@ func _fade(actor, to: float) -> void:
 	if _parts.is_empty():
 		_parts = actor.find_children("*", "GeometryInstance3D", true, false)
 	shown = clampf(to, 0.0, 1.0)
+	var step_now := ceilf(shown * FADE_STEPS) / FADE_STEPS
+	if step_now == _seen:
+		return
+	_seen = step_now
 	for part in _parts:
 		if is_instance_valid(part):
-			part.transparency = 1.0 - shown
+			part.transparency = 1.0 - step_now
 
 
 ## O pulo, pelo relógio da rota: o ritmo do pulo e o instante logo depois dele. `left` é o que resta desse instante (s).

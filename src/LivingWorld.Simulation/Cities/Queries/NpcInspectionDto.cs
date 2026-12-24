@@ -95,6 +95,9 @@ public sealed record NpcInspectionDto(
     // #259, só acréscimo: o último fato social (texto do catálogo, quando, com quem, ganho de afeto) e se o corpo está numa interação agora
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.SocialEvent? SocialNote = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool SocialBusy = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Players.CustodyView? Custody = null,
+    // #208, só acréscimo: o ritual sobre este corpo, ou o que ele pediu para alguém: quem vem, o que começou e como (e por que) acabou
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Players.RiteNote? RiteNote = null,
     // #262, só acréscimo: o humor (nota, emoção dominante, momentos com causa e tempo, aspiração, desejos); omitido sem catálogo de humor
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.MoodView? Mood = null,
     // #263, só acréscimo: o emprego (cargo, salário, horário, próximo turno, desempenho), as contas abertas da casa, os avisos e as vagas achadas; omitido sem carreira no mundo

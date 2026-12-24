@@ -48,10 +48,12 @@ internal sealed class PowerArena
     /// <summary>A vila depois de quatro dias, com duas pessoas de casas diferentes em chão aberto (a segunda <paramref name="apart"/> células a leste) e
     /// o poder <paramref name="power"/> na primeira.</summary>
     public static PowerArena Of(ulong seed, string descriptors, string power, int apart = 2, bool player = true, Func<PlayerRules, PlayerRules>? rules = null,
-        LivingWorld.Domain.Cities.CityLayoutRules? layout = null, string block = "")
+        LivingWorld.Domain.Cities.CityLayoutRules? layout = null, string block = "", LivingWorld.Domain.History.HistoryRules? history = null,
+        LivingWorld.Domain.Climate.ClimateRules? climate = null, LivingWorld.Domain.Cosmos.CosmosRules? cosmos = null)
     {
         var data = Load(descriptors, block);
-        var (world, _) = ScenarioRunner.Create(seed, 40, extraordinary: data, cityLayout: layout);
+        var (world, _) = ScenarioRunner.Create(seed, 40, extraordinary: data, cityLayout: layout, historyRules: history, climateRules: climate);
+        if (cosmos is not null) world.UseCosmos(cosmos);
         world.UsePlayers((rules ?? (r => r))(NoPace));
         var sink = new AllEvents();
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: data), sink: sink);

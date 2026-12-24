@@ -59,6 +59,18 @@ public sealed class RiteCase
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public long CutUntilMs { get; set; }
+
+    /// <summary>Quem chamou é conduzido pelo jogador, que o pediu: o corpo dele fica livre e a próxima vez é outra escolha.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Asked { get; set; }
+
+    /// <summary>Como acabou o último ritual deste caso; nulo antes do primeiro e durante um.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? How { get; set; }
+
+    /// <summary>Quando mudou de pé pela última vez (saíram, começou, acabou), em ms do mundo.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long SinceMs { get; set; }
 }
 
 /// <summary>Livro do estranhamento (AD-197f), ordenado por (observador, corpo). Nulo no mundo enquanto ninguém estranhou ninguém:

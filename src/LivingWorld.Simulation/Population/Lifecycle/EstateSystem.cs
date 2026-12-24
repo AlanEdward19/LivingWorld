@@ -92,6 +92,21 @@ public static class EstateSystem
         return seized > 0 ? PayCity(world, gone, seized) : 0;
     }
 
+    /// <summary>A despensa de quem morava só e foi tirado do mundo: vai para a casa de <paramref name="keeper"/> (o herdeiro); sem ninguém, para o
+    /// estoque da cidade, de onde sai o socorro da corte. Sem cidade, fica na casa (a dissolução a registra como perda).</summary>
+    internal static void ForfeitPantry(WorldState world, Household home, Npc? keeper, CityId from)
+    {
+        var heir = keeper?.Household is { } id && id != home.Id ? world.FindHousehold(id) : null;
+        var city = heir is null ? world.FindCity(from) : null;
+        if (heir is null && city is null) return;
+        foreach (var (resource, units) in home.Stock.OrderBy(kv => kv.Key.Id).ToList())
+        {
+            if (units <= 0 || !home.Withdraw(resource, units).IsSuccess) continue;
+            if (heir is not null) heir.Deposit(resource, units);
+            else city!.DepositStock(resource, units);
+        }
+    }
+
     /// <summary>Herdeiros pela norma (AD-150): cônjuge vivo e filhos vivos juntos (cônjuge primeiro, filhos por id); sem
     /// nenhum dos dois, pais e depois irmãos, como antes.</summary>
     internal static List<Npc> NormHeirs(WorldState world, Npc dead)

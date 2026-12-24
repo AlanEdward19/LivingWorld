@@ -132,7 +132,7 @@ public static class Fainting
     public static BodyView? ViewOf(WorldState world, Npc npc)
     {
         if (PossessionTreatment.ViewOf(world, npc) is { } rite) return rite; // #208
-        if (npc.BodyTask is not { Action: FaintAction or AidAction or RetchAction } task) return PregnancyBody.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds); // #323: a gestante com as mãos nas costas
+        if (npc.BodyTask is not { Action: FaintAction or AidAction or RetchAction } task) return npc.BodyTask is { } other && WashWork.ViewOf(world, other) is { } service ? service : PregnancyBody.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds); // #323: a gestante com as mãos nas costas
         if (task.Action == RetchAction) return new BodyView("retching", BodySymptoms.RulesOf(world)?.Vomit?.Texts?.GetValueOrDefault("label") ?? "Vomitando", "retch", null);
         var faint = BodySymptoms.RulesOf(world)?.Faint;
         string state = task.Action == FaintAction ? "fainted" : "aiding";

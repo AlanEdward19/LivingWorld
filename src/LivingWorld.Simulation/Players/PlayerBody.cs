@@ -45,9 +45,9 @@ public static class PlayerBody
     /// água, golpe) pede ir até lá com as próprias pernas.</summary>
     public static ActionType? ForInteraction(string kind, string verb) => (kind, verb) switch
     {
-        (PlayerInteractions.WillKind or "queue", _) => null,
+        (PlayerInteractions.WillKind or "queue" or PlayerCustody.Kind, _) or (PlayerRite.Kind, PlayerRite.RefuseVerb) => null,
         ("person", "strike") => ActionType.Travel,
-        ("person" or "visit" or DialogueOffers.Kind, _) => ActionType.Socialize,
+        ("person" or "visit" or DialogueOffers.Kind or PlayerRite.Kind, _) => ActionType.Socialize,
         ("stall" or "home" or PlayerInteractions.LoanKind or PlayerInteractions.ErrandsKind, _) => ActionType.Buy,
         ("workshop" or "field" or PlayerInteractions.JobKind or PlayerInteractions.BillsKind or PlayerInteractions.RepairKind
             or PlayerInteractions.FreightKind, _) => ActionType.Work,

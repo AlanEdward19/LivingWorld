@@ -1,0 +1,29 @@
+{
+  "atMs": "number",
+  "factId": "number",
+  "factKind": "string",
+  "factMs": "number",
+  "universe": {
+    "anchorKinds": [
+      "string"
+    ],
+    "anchors": "number",
+    "bytes": "number",
+    "collectable": "boolean",
+    "cosmosId": "null",
+    "divergeMs": "number",
+    "id": "string",
+    "isCurrent": "boolean",
+    "kind": "string",
+    "name": "string",
+    "nowMs": "number",
+    "packIds": "[]",
+    "parentId": "string",
+    "position": [
+      "number"
+    ],
+    "seed": "string",
+    "simulatedToMs": "number",
+    "stability": "number"
+  }
+}

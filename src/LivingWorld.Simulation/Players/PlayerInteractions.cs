@@ -152,9 +152,10 @@ public static partial class PlayerInteractions
         VisitOffers(world, npc, offers); // #272
         LoanOffers(world, npc, at, offers); // #360: o pedido de ajuda de quem está no aperto
         FreightOffers(world, npc, at, offers); // #265
+        PlayerRite.Offers(world, npc, offers); // #208: chamar quem trate, recusar o ritual
         // #267: vender a casa só do menu dela (de dentro): na soleira, o E principal nunca é "Vender · Sua casa"
         if (sale is not null) offers.Add(sale);
-        return offers;
+        return PlayerCustody.Offers(world, npc, offers); // #165: preso, só o que cabe na cela e os pedidos à corte
     }
 
     /// <summary>#260: o que o catálogo do cenário já cobre na casa onde o corpo está: o nome do móvel que gasta da despensa (a geladeira) e se há cama
@@ -178,6 +179,8 @@ public static partial class PlayerInteractions
     public static Result<InteractionResult> Interact(WorldState world, TickContext ctx, Npc npc, string kind, long id, string verb,
         int? resourceId = null, long? quantity = null)
     {
+        if (kind == PlayerCustody.Kind) return PlayerCustody.Apply(world, ctx, npc, verb); // #165
+        if (kind == PlayerRite.Kind) return PlayerRite.Apply(world, ctx, npc, id, verb); // #208
         if (kind == WillKind) return FreeWillSwitch(world, npc, verb); // #268: o livre-arbítrio do corpo, ligado ou desligado no HUD
         if (kind is JobKind or BillsKind or RepairKind) return CareerInteract(world, ctx, npc, kind, id, verb); // #263; #427: consertar
         if (kind == ErrandsKind) return ErrandInteract(world, ctx, npc, id, verb, quantity); // #298
@@ -324,6 +327,7 @@ public static partial class PlayerInteractions
         stall.CreditTreasury(price);
         home?.Deposit(resource, quantity);
         LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, stall, resource, quantity, price.Amount);
+        LivingWorld.Simulation.Objects.FairSellers.PlayerBought(world, npc, stall, price.Amount); // #1027: a parte de quem vende na feira
         if (home is not null) LivingWorld.Simulation.Objects.FoodSpoilage.Bought(world, npc, resource, quantity, price.Amount); // #322: a parte fresca tem validade; a compra entra na conta da casa
         return Done(offer, "buy", quantity, price.Amount);
     }

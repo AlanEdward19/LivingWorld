@@ -6,11 +6,14 @@ extends RefCounted
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const NumText := preload("res://Scenes/num_text.gd")
+const UseMotion := preload("res://Scenes/use_motion.gd")
 
 var frames := 0 ## quadros conferidos
 var clipped_frames := 0 ## quadros com ao menos um corpo penetrando
 var bodies := 0 ## corpos conferidos (soma por quadro)
 var relief_cells := 0 ## células com relevo no terreno desenhado (a margem do rio): o chão de verdade ali não é o plano
+var unrested := 0 ## #600: corpos sentados ou deitados sem nada que os apoie (soma por quadro)
+var seated := 0 ## #600: corpos assentados numa pose de sentar ou deitar (soma por quadro): sem nenhum, a varredura não viu uso
 var bank_bodies := 0 ## #611: corpos conferidos na margem ou no leito (o chão que não é plano), soma por quadro
 var worst_float_m := 0.0 ## #611: o maior vão entre a parte mais baixa de quem está ali e o chão sob ela (o pé de apoio que flutua)
 var float_example := ""
@@ -84,6 +87,14 @@ static func _own_bed(actor) -> Array:
 	return out
 
 
+## #600: o corpo está assentado (a chegada terminou) numa pose que pede apoio: sentado, deitado na cama. Na água e no chão a regra é outra.
+static func resting(actor: Node3D) -> bool:
+	if not actor.has_method("base_pose") or actor.is_moving() or float(actor.get("_blend")) < 1.0:
+		return false
+	var pose: String = actor.base_pose()
+	return UseMotion.seated(pose) or (UseMotion.base_of(pose) == UseMotion.LIE and not bool(UseMotion.MOTIONS[pose].get("floor", false)))
+
+
 ## Um quadro: confere todos e guarda os casos. Devolve quantos corpos penetravam.
 func sample(app: Node) -> int:
 	frames += 1
@@ -94,6 +105,12 @@ func sample(app: Node) -> int:
 	for entry in _scene(app):
 		var actor: Node3D = entry[0]
 		bodies += 1
+		if resting(actor):
+			seated += 1
+			var air := ClipProbe.rest_gap(actor, entry[1], entry[2])
+			if air > ClipProbe.REST_M:
+				unrested += 1
+				_add(app, "sentado no ar|%s|sem assento|quadril" % actor.base_pose(), air, actor)
 		var bank: bool = world_view != null and world_view.terrain != null and _by_relief(world_view.terrain.relief, Grid.to_cell(actor.global_position))
 		var result := ClipProbe.probe(actor, entry[1], entry[2], bank)
 		if bank and float(result.gap_m) < INF and not actor.in_air(): # quem o motor pôs no ar não pisa ali; o que entra no chão conta para todos
@@ -133,8 +150,8 @@ func _add(app: Node, key: String, depth: float, actor: Node3D) -> void:
 
 func report(label: String) -> String:
 	var lines := PackedStringArray()
-	lines.append("clipwatch[%s]: quadros=%d com_penetracao=%d corpos=%d casos=%d relevo=%d na_margem=%d flutuando=%d vao_max_cm=%s%s" % [label, frames, clipped_frames, bodies, cases.size(),
-		relief_cells, bank_bodies, floating, NumText.decimal(worst_float_m * 100.0, 1), (" (%s)" % float_example) if float_example != "" else ""])
+	lines.append("clipwatch[%s]: quadros=%d com_penetracao=%d corpos=%d assentados=%d no_ar=%d casos=%d relevo=%d na_margem=%d flutuando=%d vao_max_cm=%s%s" % [label, frames, clipped_frames, bodies,
+		seated, unrested, cases.size(), relief_cells, bank_bodies, floating, NumText.decimal(worst_float_m * 100.0, 1), (" (%s)" % float_example) if float_example != "" else ""])
 	var keys := cases.keys()
 	keys.sort_custom(func(a, b): return int(cases[a].count) > int(cases[b].count))
 	for key in keys:

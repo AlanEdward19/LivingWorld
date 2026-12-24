@@ -96,6 +96,8 @@ public static class NpcInspectionQuery
             NeedRates: world.ObjectCatalog?.Needs is not null ? LivingWorld.Simulation.Objects.HomeLife.Rates(world, npc) : null,
             SocialNote: LivingWorld.Simulation.Objects.SocialInteractions.LastFor(world, npc, 5 * 60_000),
             SocialBusy: LivingWorld.Simulation.Objects.SocialInteractions.Active(npc),
+            Custody: LivingWorld.Simulation.Players.PlayerCustody.View(world, npc), // #165: preso, por quê e quanto falta
+            RiteNote: LivingWorld.Simulation.Players.PlayerRite.NoteFor(world, npc), // #208
             Mood: LivingWorld.Simulation.Objects.MoodMechanic.ViewOf(world, npc, nowMs),
             Career: LivingWorld.Simulation.Careers.CareerViews.Of(world, npc),
             Home: LivingWorld.Simulation.Objects.HomeFreightViews.SheetOf(world, npc),

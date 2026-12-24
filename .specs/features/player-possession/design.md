@@ -74,6 +74,11 @@ Bloco opcional `Players.Possession.Rite` (`PossessionRite`), que só age onde h�
   `SuccessBase` + `SuccessPerSkill` × habilidade. Certo: resistência +30 e controle −40% por 48 h, na medida da habilidade; quem
   expulsa segue sendo a pessoa. Errado: −12 de saúde (nunca mata) e −10 de resistência. `RiteHeld` diz como acabou.
 - **Quem possui** pode levar o corpo embora antes do fim (`escapou`). A posse plena não tem disputa: o ritual não a alcança.
+- **Preso ou sequestrado** (`PossessionTreatment.Held`): quem trata, quem chama e o corpo não saem dali nem recebem ritual; o caso espera
+  a soltura, e a prisão no meio o encerra (`interrompido`).
+- **Jogador** (`PlayerRite`, oferta `rite`): o corpo que concluiu só chama quem trate se ele pedir (`seek`, com a paga e o material dele);
+  o corpo tido por possuído recusa (`refuse`, `recusou`), e recusar se estranha. A ficha traz `riteNote`: quem vem e por que falhou.
+- **Sem cultura**: a crença é a do mundo (1 ou 0,5), a disputa segue e ninguém trata; um ritual salvo no meio solta todos no fim.
 - Medido (20 seeds, 5 possuídos de vontade fraca cada, 7 dias): 57% expulsam com quem trate, 0% sem.
 
 ## Fora desta fatia (issues)

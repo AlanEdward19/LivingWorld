@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Crime;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
@@ -418,14 +419,30 @@ public class GossipTests
 
     private static string BaselinesDir => Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "tests", "baselines");
 
-    /// <summary>90 dias da vila padrão com história e a conversa desligada. O bloco sai da regra antes do hash: na vila de antes ele não existia.</summary>
+    /// <summary>90 dias da vila padrão com história e a conversa desligada. O bloco sai da regra antes do hash: na vila de antes ele não existia. O lugar
+    /// da oficina (#195), o poço (#194), a cozinha da carestia (#191) e a corte (#165) também vieram depois, e ficam desligados.</summary>
     private static Dictionary<int, string> WithoutGossip() => new[] { 1, 2, 3 }.ToDictionary(seed => seed, seed =>
     {
         var needs = ScenarioRunner.DefaultNeedsRules;
-        var (world, clock) = ScenarioRunner.Create((ulong)seed, historyRules: HistoryRules.Default,
-            needsRules: needs with { Psyche = needs.Psyche with { Gossip = GossipRules.Disabled } });
+        var (world, clock) = ScenarioRunner.Create((ulong)seed, historyRules: HistoryRules.Default, crimeRules: CrimeRules.Default with { Court = null },
+            needsRules: needs with
+            {
+                Psyche = needs.Psyche with { Gossip = GossipRules.Disabled },
+                DyingInSight = LivingWorld.Domain.Behavior.DyingInSightRules.Legacy, // #1214: na vila de antes todos fugiam do doente
+                Provisioning = needs.Provisioning with { DependentHungerSendsShopper = false }, // #1215: e só a fome da criança mandava comprar
+            },
+            diseaseRules: LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null }, // #166: a vila de antes também não tinha doença que muda
+            populationRules: ScenarioRunner.DefaultPopulationRules with { Transitions = null }, // #161: nem a tristeza no cuidado, nem o ciclo que falha, nem os gêmeos do mesmo óvulo
+            familyRules: ScenarioRunner.DefaultFamilyRules with { Care = null }, // #151: nem o cuidado de gestante e idoso
+            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { Places = null, Wells = null } },
+            dearthRules: new LivingWorld.Domain.Economy.DearthRules());
         clock.Run(world, 90 * Day);
-        world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Gossip = null } };
+        world.NeedsRules = world.NeedsRules with
+        {
+            Psyche = world.NeedsRules.Psyche with { Gossip = null },
+            DyingInSight = null,
+            Provisioning = world.NeedsRules.Provisioning with { DependentHungerSendsShopper = null },
+        };
         return WorldSnapshot.CanonicalHash(world);
     });
 
