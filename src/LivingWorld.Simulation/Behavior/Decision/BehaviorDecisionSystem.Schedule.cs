@@ -510,7 +510,7 @@ public sealed partial class BehaviorDecisionSystem
         if (destination == npc.CurrentLocation) return false;
         if (target == ActionType.Work) destination = LivingWorld.Simulation.Cities.StandReservation.FarthestOf(world, npc, destination); // #772: como CommuteLeadMs
         double body = BodyMechanic.MovementCostMultiplier(world, npc);
-        long horizon = (Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, destination, body) ?? world.Calendar.HoursPerDay)
+        long horizon = (Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, destination, body, toWork: target == ActionType.Work) ?? world.Calendar.HoursPerDay)
             * LivingWorld.Domain.Shared.WorldMillis.PerHour;
         long startMs = NextStartMs(world, npc, catalog, profession, stage, nowMs, target, horizon);
         return startMs != long.MaxValue && startMs - nowMs <= Mobility.TravelMs(world, npc, npc.CurrentLocation, destination, body);
