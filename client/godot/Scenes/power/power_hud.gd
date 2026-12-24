@@ -35,6 +35,7 @@ var charging := false
 var form_id := ""
 var form_left_ms := -1.0
 var weak := "" ## o que enfraquece o corpo agora, como ele o sente (#1155)
+var sun := "" ## por que o sol rende assim agora (#1156); "" = o poder não vive dele
 var hurt := "" ## o que os poderes já deixaram no corpo e o que portá-los tira por dia (#1158)
 var warning := "" ## o preço e o risco do uso que espera a confirmação, no alto do painel
 var _warning_left := 0.0
@@ -96,6 +97,7 @@ func set_view(view: Dictionary) -> void:
 			"active": bool(raw.get("active", false)), "usable": bool(raw.get("usable", true)), "ready_ms": float(raw.get("readyInMs", 0)), "why": reason(raw.get("refusal")),
 			"note": _form_note(raw), "price": price_of(raw.get("price"))})
 	weak = weakness(view.get("weakened"))
+	sun = sunlight(view.get("sun"))
 	hurt = toll_of(view)
 	energy_max = float(view.get("energyMax", 0.0))
 	form_left_ms = float(view.formEndsInMs) if view.get("formEndsInMs") != null else -1.0
@@ -255,6 +257,22 @@ static func weakness(raw: Variant) -> String:
 	if most.is_empty():
 		return ""
 	return "Fraco %d%%%s" % [roundi(float(most.get("strength", 0.0))), " (%s)" % label_of({"id": most.type}).to_lower() if most.get("type") is String else ""]
+
+
+const SKY := {"indoors": "dentro de casa", "night": "noite", "low": "sol baixo", "eclipse": "eclipse", "rain": "chuva", "snow": "neve", "storm": "tempestade"}
+
+
+## Quanto o sol rende e por quê: "Sol 40% (sol baixo, chuva)", "Sol −50% (estrela vermelha)"; "" = nada a dizer.
+static func sunlight(raw: Variant) -> String:
+	if not raw is Dictionary:
+		return ""
+	var why: Array[String] = []
+	for code in raw.get("why", []):
+		why.append("estrela %s" % String(code).trim_prefix("star:") if String(code).begins_with("star:") else String(SKY.get(code, code)))
+	var out := "Sol %s%%" % str(roundi(float(raw.get("percent", 0.0)))).replace("-", "−")
+	if not why.is_empty():
+		out += " (%s)" % ", ".join(why)
+	return out if raw.get("stored") == null else "%s · guardado %d" % [out, roundi(float(raw.stored))]
 
 
 ## #1158: o preço de um uso agora, do motor: {dangerous, death, text}; vazio = o poder não cobra do corpo.
@@ -462,7 +480,7 @@ func _foot() -> String:
 	if _hint_left > 0.0 and hint != "":
 		return hint
 	var out: Array[String] = []
-	for state in [weak, hurt]:
+	for state in [weak, hurt, sun]:
 		if state != "":
 			out.append(state)
 	if not powers.is_empty():
@@ -473,7 +491,7 @@ func _foot() -> String:
 		out.append("%s formas" % PlayPrefs.label("forms"))
 	if flying:
 		out = ["%s subir   %s descer (segure)" % [PlayPrefs.label("jump"), PlayPrefs.label("descend")]]
-		for state in [hurt, weak]:
+		for state in [sun, hurt, weak]:
 			if state != "":
 				out.push_front(state)
 	return "   ".join(out)

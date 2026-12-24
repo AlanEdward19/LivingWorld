@@ -90,7 +90,9 @@ public static class PopulationScenarioLoader
         if (!rulesResult.IsSuccess)
             return Result<PopulationScenarioData>.Fail(rulesResult.Error!);
 
-        // Opcional (AD-130): sem o campo o cenário herda ReproductionRules.Default (fecundidade natural de época).
+        // Opcional (AD-130): sem o campo o cenário herda ReproductionRules.PreIndustrial (fecundidade natural de época); o bloco sem
+        // Transitions herda as dela (#161) e "Transitions": null as desliga.
+        rulesResult = Result<PopulationRules>.Ok(rulesResult.Value! with { Transitions = ReproductiveTransitionRules.PreIndustrial });
         if (root["Reproduction"] is JsonObject reproductionNode)
         {
             ReproductionRules? reproduction;
@@ -105,10 +107,12 @@ public static class PopulationScenarioLoader
 
             if (reproduction is null)
                 return Result<PopulationScenarioData>.Fail("Reproduction: objeto vazio");
+            if (!reproductionNode.ContainsKey(nameof(ReproductionRules.Transitions)))
+                reproduction = reproduction with { Transitions = ReproductiveTransitionRules.PreIndustrial };
             var valid = reproduction.Validate();
             if (!valid.IsSuccess)
                 return Result<PopulationScenarioData>.Fail($"Reproduction.{valid.Error}");
-            rulesResult = Result<PopulationRules>.Ok(rulesResult.Value! with { Reproduction = valid.Value });
+            rulesResult = Result<PopulationRules>.Ok(rulesResult.Value! with { Reproduction = valid.Value, Transitions = null }); // as do bloco valem sozinhas
         }
 
         // Opcional (#532, AD-375): idade mínima de ofício do período; sem o campo, PopulationRules.DefaultTradeMinAgeYears.
