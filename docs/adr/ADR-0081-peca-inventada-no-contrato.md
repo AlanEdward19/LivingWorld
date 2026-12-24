@@ -12,7 +12,8 @@ descrição não tem consumidor. O cliente desenhava toda peça levada como uma 
 Servir a descrição em campos **opcionais**; nada do que existe muda de nome, tipo ou sentido.
 - `GET /designs/{id}`: `usePoints` (`name`, `offset` em metros, `facing` em graus, `action`, `pose`) e `measures` (`target`, `magnitude`). Ausentes se
   o design não funciona ou é lápide.
-- Peça levada (`held`, no retrato e no delta): `pose`, o nome do ponto de uso: `hold` na mão, `wear` nas costas, `pull` puxada, `ride` dentro.
+- Peça levada (`held`, no retrato e no delta): `pose`, o nome do ponto de uso: `hold` na mão, `wear` nas costas, `pull` puxada, `ride` dentro,
+  `strike` batida de pé ao lado (a que se ouve longe, #187).
 - O cliente desenha a peça levada e a que está no chão no tamanho medido. Na mão, ela é segura pela borda de cima do lado do corpo; nas costas, fica no
   lugar do saco; puxada, no chão atrás da pessoa, na altura e na inclinação dali.
   Cliente novo com motor antigo mantém a forma genérica, e cliente antigo ignora os campos.

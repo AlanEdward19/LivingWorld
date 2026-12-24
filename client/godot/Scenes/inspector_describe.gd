@@ -126,7 +126,7 @@ static func measures_text(measures: Variant) -> String:
 	for measure in measures if measures is Array else []:
 		var value := float(measure.get("magnitude", 0.0))
 		var line: String = {"payload-kg": "leva até %s kg", "volume-l": "cabem %s litros", "watertight-l": "segura %s litros de água",
-			"water-speed-mps": "anda a %s m/s na água"}.get(String(measure.get("target", "")), "")
+			"water-speed-mps": "anda a %s m/s na água", "audible-m": "ouve-se a %s m"}.get(String(measure.get("target", "")), "")
 		if line != "" and value > 0.0:
 			said.append(line % String.num(value, 1))
 	return "" if said.is_empty() else "Mede: %s" % " · ".join(said)

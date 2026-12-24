@@ -80,6 +80,8 @@ public sealed record InventionSummary(
             sb.AppendLine(inv, $"invencao carga_fisica derramadas={Sum(t => t.SpilledUnits)} salvas_do_estrago={Sum(t => t.SpoiledSavedUnits)} kg_colhidos={Sum(t => t.MaterialGramsGathered) / 1000} kg_gastos={Sum(t => t.MaterialGramsUsed) / 1000} sem_material={Sum(t => t.MaterialShort)} encomendas_largadas={Sum(t => t.OrdersDropped)} encomendas_sem_como={Sum(t => t.OrdersRefused)} horas_de_pesca={Sum(t => t.FishingHours)} peixe_vendido={Sum(t => t.FishSold)} peixe_estragado={Sum(t => t.FishSpoiled)} lembrancas_de_peca={Sum(t => t.SightsRemembered)}");
         if (Sum(t => t.BenchHours) > 0) // #196
             sb.AppendLine(inv, $"invencao bancada horas={Sum(t => t.BenchHours)} largados={Sum(t => t.BenchesAbandoned)} viram_na_bancada={Sum(t => t.BenchSightings)}");
+        if (Sum(t => t.MessagesOnFoot + t.MessagesByDesign) > 0) // #187
+            sb.AppendLine(inv, $"invencao recados a_pe={Sum(t => t.MessagesOnFoot)} por_peca={Sum(t => t.MessagesByDesign)} prototipos={Sum(t => t.SignalAttempts)} falhas={Sum(t => t.SignalFailures)} invencoes={Sum(t => t.SignalInventions)} ensinados={Sum(t => t.SignalTaught)} sem_oco_para_bater={Sum(t => t.SignalNoBase)} cadeia_maior={runs.Max(r => r.Tally.SignalChain)} seeds_com_cadeia_de_tres={runs.Count(r => r.Tally.SignalChain >= 3)}");
         // AD-147
         sb.AppendLine(inv, $"invencao recipientes_vivos={runs.Sum(r => r.CarryDesigns)} com_tira={runs.Sum(r => r.WornCarryDesigns)} pecas_com_tira={runs.Sum(r => r.WornCarryItems)} seeds_com_tira={runs.Count(r => r.WornCarryDesigns > 0)}");
         if (Sum(t => t.AnimalsBorn + t.AnimalsDied + t.HandcartTrips + t.PackAnimalTrips + t.TeamTrips + t.FreightOrdered + t.FreightNoCarrier) > 0) // #179: só com Invention.Haul

@@ -50,11 +50,11 @@ public class DesignObject47Tests(Xunit.Abstractions.ITestOutputHelper output)
 
     private static double Effect(DesignObject o, string target) => o.Effects.Single(e => e.Target == target).Magnitude;
 
-    private static void HasOneValidUse(DesignObject o)
+    private static void HasOneValidUse(DesignObject o, ActionType action = ActionType.Travel)
     {
         var point = Assert.Single(o.UsePoints);
         Assert.Contains(point.Pose!, ObjectPoses.Known);
-        Assert.Equal((int)ActionType.Travel, point.Action);
+        Assert.Equal((int)action, point.Action);
         Assert.Equal(3, point.Offset.Count);
         Assert.All(point.Offset, v => Assert.True(double.IsFinite(v) && Math.Abs(v) < 20, $"{v} m"));
         Assert.All(o.Effects, e => Assert.DoesNotContain(e.Target, ObjectEffectTargets.Known.Concat(ObjectEffectTargets.ResourceTargets)));
@@ -124,6 +124,24 @@ public class DesignObject47Tests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.Equal(across, PhysicsEvaluator.HaulsAcross(parts, Rules));
             Assert.InRange((pull.RollPpm + pull.AxlePpm + pull.SlidePpm) / 1000 - PhysicsEvaluator.Haul(parts, Rules).ResistancePm, -1, 1);
         }
+    }
+
+    /// <summary>#187: a peça que se ouve longe é batida por quem está ao lado dela; não é uma embarcação, mesmo quando também boia.</summary>
+    [Fact]
+    public void What_is_heard_far_is_struck_from_beside_it_and_is_never_told_as_a_craft()
+    {
+        var rules = Rules with { Signals = SignalRules.Default };
+        var design = Design.Create(MessageTests.Hollow, 1, 1, 0, 0, DesignOrigin.Invented);
+        var drum = DesignObjects.Describe(design, SignalInvention.Function, rules)!;
+
+        HasOneValidUse(drum, ActionType.Socialize);
+        Assert.Equal(("signal", "strike", 0.0, "work"), (drum.Category, drum.UsePoints[0].Name, drum.UsePoints[0].Facing, drum.UsePoints[0].Pose));
+        Assert.True(drum.UsePoints[0].Offset[2] < -0.2, "ao lado da peça de 0,4 m, fora dela");
+        Assert.Equal((DesignObjects.AudibleM, (double)PhysicsEvaluator.Sound(MessageTests.Hollow, rules, SignalRules.Default).RangeM), (Assert.Single(drum.Effects).Target, drum.Effects[0].Magnitude));
+
+        Assert.Null(DesignObjects.Describe(design, SignalInvention.Function, Rules)); // mundo sem recado a distância
+        Assert.Null(DesignObjects.Describe(Design.Create([MessageTests.Hollow[0] with { WallMm = 0 }], 1, 1, 0, 0, DesignOrigin.Invented), SignalInvention.Function, rules)); // maciça: não se ouve
+        Assert.Null(DesignObjects.Describe(design, 200, rules)); // função que a ponte não conhece
     }
 
     [Fact]

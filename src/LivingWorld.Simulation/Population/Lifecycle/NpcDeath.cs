@@ -25,6 +25,7 @@ public static class NpcDeath
     public static void Apply(WorldState world, TickContext ctx, Npc npc, WorldEventKind kind, string cause = "", NpcId? killer = null)
     {
         NpcInstantiationMechanic.OnCarrierDeath(world, ctx, npc, killer);
+        LivingWorld.Simulation.Crime.CellNursling.GoHome(world, npc, ctx.CurrentTick); // #1258: morta na cela, o filho volta para casa
         npc.Die(world.CurrentDate);
         EstateSystem.Settle(world, ctx, npc);
         SoulMechanic.OnCarrierDeath(world, ctx, npc);

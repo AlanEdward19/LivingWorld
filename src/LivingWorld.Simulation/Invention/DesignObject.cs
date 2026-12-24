@@ -6,7 +6,7 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Simulation.Invention;
 
 /// <summary>#47: a invenção descrita como os outros objetos: forma e materiais tirados das partes, o ponto de uso (onde o corpo fica, para onde olha, a ação e a pose, do vocabulário
-/// de <see cref="ObjectPoses"/>) tirado da função medida, e o que a sonda física mediu como efeito. <c>Category</c> é a função do design (<c>crossing</c>, <c>carry</c>, <c>haul</c>).</summary>
+/// de <see cref="ObjectPoses"/>) tirado da função medida, e o que a sonda física mediu como efeito. <c>Category</c> é a função do design (<c>crossing</c>, <c>carry</c>, <c>haul</c>, <c>signal</c>).</summary>
 public sealed record DesignObject(
     string Id, string Category, IReadOnlyList<DesignPartView> Shape, IReadOnlyList<MaterialLookView> Materials,
     IReadOnlyList<ObjectUsePoint> UsePoints, IReadOnlyList<ObjectEffect> Effects);
@@ -16,7 +16,7 @@ public sealed record DesignObject(
 public static class DesignObjects
 {
     /// <summary>O que a sonda mediu, no nome do efeito. Nenhum é alvo de <see cref="ObjectEffectTargets"/>: a descrição não entra na conta de dormir, comer ou beber.</summary>
-    public const string SpeedMps = "water-speed-mps", PayloadKg = "payload-kg", VolumeL = "volume-l", WatertightL = "watertight-l";
+    public const string SpeedMps = "water-speed-mps", PayloadKg = "payload-kg", VolumeL = "volume-l", WatertightL = "watertight-l", AudibleM = "audible-m";
 
     /// <summary>Do corpo à peça que ele segura ou puxa (m): o braço meio estendido.</summary>
     private const double ArmM = 0.45;
@@ -44,7 +44,9 @@ public static class DesignObjects
         {
             HaulInvention.Function => Hauled(design.Parts, rules),
             CarryInvention.Function => Carried(design.Parts, rules),
-            _ => Crossed(design.Parts, rules),
+            SignalInvention.Function => Struck(design.Parts, rules),
+            0 => Crossed(design.Parts, rules),
+            _ => (null, []), // função nova sem descrição ainda: calar é melhor que chamá-la de embarcação
         };
         return point is null ? null : new DesignObject(IdOf(design.Id), DesignQuery.FunctionName(function), DesignQuery.PartsOf(design), DesignQuery.LooksOf(design, rules), [point], effects);
     }
@@ -89,6 +91,14 @@ public static class DesignObjects
             ? new ObjectUsePoint("pull", [0, 0, maxY * M + ArmM], 0, (int)ActionType.Travel, "walk")
             : new ObjectUsePoint("pull", [maxX * M + ArmM, 0, 0], 90, (int)ActionType.Travel, "walk");
         return (point, [new ObjectEffect(PayloadKg, h.CapacityG * M)]);
+    }
+
+    /// <summary>#187: quem bate na peça que se ouve longe fica em pé ao lado do comprimento dela, de frente, com ela ao alcance do braço. O alcance é o da peça bem feita.</summary>
+    private static (ObjectUsePoint?, IReadOnlyList<ObjectEffect>) Struck(IReadOnlyList<DesignPart> parts, InventionRules rules)
+    {
+        if (rules.Signals is not { } signals || PhysicsEvaluator.Sound(parts, rules, signals) is not { Works: true } heard) return (null, []);
+        var (_, _, minY, _) = Bounds(parts);
+        return (new ObjectUsePoint("strike", [0, 0, minY * M - ArmM], 0, (int)ActionType.Socialize, "work"), [new ObjectEffect(AudibleM, heard.RangeM)]);
     }
 
     private static (int MinX, int MaxX, int MinY, int MaxY) Bounds(IReadOnlyList<DesignPart> parts)

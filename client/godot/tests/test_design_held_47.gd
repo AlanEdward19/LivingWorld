@@ -184,6 +184,7 @@ func test_the_piece_on_the_ground_matches_the_measured_parts() -> void:
 func test_the_texts_say_how_it_is_carried_and_what_it_measures() -> void:
 	eq(Describe.measures_text(_design(1, "hold", [0, 0, 0], 0.0).measures), "Mede: leva até 12.0 kg · cabem 8.5 litros", "zero não se diz")
 	eq(Describe.measures_text(null), "", "motor antigo")
+	eq(Describe.measures_text([{"target": "audible-m", "magnitude": 900.0}]), "Mede: ouve-se a 900.0 m", "a peça que se ouve longe (#187)")
 	check("leva uma peça nas costas" in Look.hint_of({"age": 30, "held": {"item_id": 1, "design_id": 2, "pose": "wear"}}), "dica da pessoa")
 	check(not "peça" in Look.hint_of({"age": 30, "held": {"item_id": 1, "design_id": 2, "pose": ""}}), "sem pose não inventa")
 
