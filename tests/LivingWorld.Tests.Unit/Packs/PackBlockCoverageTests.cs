@@ -90,7 +90,7 @@ public class PackBlockCoverageTests
         ["Climate"] = new("""{"Enabled":true,"Weather":{"Planet":{"DayHours":30}}}"""),
         ["Theft"] = new("""{"Enabled":false}"""),
         ["Invention"] = new("""{"Enabled":false,"Cargo":{},"Haul":{},"Air":{}}""", "\"Invention.Cargo\",\"Invention.Haul\",\"Invention.Air\""),
-        ["Crime"] = new("""{"Enabled":false}"""),
+        ["Crime"] = new("""{"Court":{"JailDaysMin":2}}"""),
         ["Brain"] = new("""{"Enabled":false}"""),
         ["NaturalWater"] = new("""{"Enabled":false}"""),
         ["CropYear"] = new("""{"Enabled":false}"""),

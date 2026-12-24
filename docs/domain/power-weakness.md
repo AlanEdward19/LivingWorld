@@ -28,7 +28,7 @@ deixou). Saúde, traço e emoção de fraquezas diferentes sempre se somam.
 
 - Cada efeito encolhe com o que resta: o que multiplica (força, velocidade) volta em direção a 1; dano, resistência, alcance e duração diminuem. O
   que não tem tamanho (o teto do voo, controlar, sentir) fica inteiro até o corte ser total.
-- Corte total cala o poder: o uso é recusado dizendo o tipo, o passivo para, o NPC não o oferece no dia a dia, e quem voava com ele cai.
+- Corte total (o de toda fraqueza sem regra) cala o poder: o uso é recusado dizendo o tipo, o passivo para, o NPC não o oferece no dia a dia, e quem voava com ele cai.
 - A reserva recupera menos na mesma medida. A forma com `Loss: ["weakness"]` cai com qualquer corte no poder dela.
 - Um golpe de `Damage` ou `Sources` fere o dobro, como o de qualquer vulnerabilidade.
 

@@ -17,7 +17,8 @@ public static class EventPeople
     {
         WorldEventKind.Birth => [2, 0, 1],
         WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded or WorldEventKind.StillBirth
-            or WorldEventKind.DeathNewsHeard => FirstTwo, // #144: quem soube e quem morreu
+            or WorldEventKind.DeathNewsHeard // #144: quem soube e quem morreu
+            or WorldEventKind.Pardoned => FirstTwo, // #165: o perdoado e quem julga
         WorldEventKind.CourtshipRejected or WorldEventKind.CombatEncounterStarted
             or WorldEventKind.OrganizationLeaderChanged => [1, 2], // #116: o novo líder e o antigo
 
@@ -51,6 +52,7 @@ public static class EventPeople
             or WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied or WorldEventKind.DraftAnimalSold // animal e casa (#179)
             or WorldEventKind.CultureEmerged // #115: povos e cidade
             or WorldEventKind.OrganizationDissolved // #116: a organização e a cidade
+            or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned // poço (#194)
             or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
         WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic or WorldEventKind.DiseaseExtinct => None, // #166: o número é da doença
 
@@ -82,7 +84,9 @@ public static class EventPeople
             or WorldEventKind.CrossingWentWrong or WorldEventKind.DeadReturned or WorldEventKind.EstateReclaimed or WorldEventKind.GhostNoticed
             or WorldEventKind.GhostDeparted or WorldEventKind.PastLifeRecalled
             or WorldEventKind.StrangerFound or WorldEventKind.StrangerRaised or WorldEventKind.RelicFound or WorldEventKind.RelicMade
-            or WorldEventKind.PowerAwakened or WorldEventKind.PowerWeakened or WorldEventKind.GaleInjury or WorldEventKind.FlightFell => First,
+            or WorldEventKind.PowerAwakened or WorldEventKind.PowerWeakened or WorldEventKind.GaleInjury
+            or WorldEventKind.OfficeTaken or WorldEventKind.Arrested or WorldEventKind.Released or WorldEventKind.OutlawReturned or WorldEventKind.AsylumTaken // #165
+            or WorldEventKind.FlightFell => First, // #178
         _ => null,
     };
 
@@ -97,7 +101,8 @@ public static class EventPeople
             or WorldEventKind.AuthoredWorkplaceFounded or WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone
             or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed
             or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
-            or WorldEventKind.WorkMaterialShort or WorldEventKind.CultureEmerged => 1,
+            or WorldEventKind.WorkMaterialShort or WorldEventKind.CultureEmerged
+            or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned => 1,
         WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed or WorldEventKind.DiseaseIntroduced or WorldEventKind.OrganizationDissolved => 2,
         WorldEventKind.DiseaseEmerged => 5,
         WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied or WorldEventKind.OrganizationFounded => 3,
