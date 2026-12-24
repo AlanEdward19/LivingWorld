@@ -60,7 +60,7 @@ esperam em disco e vivem o que faltou quando alguém os visita. O passado gravad
 | `enter` | vai a outro universo, simulando antes o que ele deve (andamento em `jobs/{id}` ou `jobs/current`; `DELETE` cancela) |
 | `DELETE universes/{id}`, `collect` | apaga uma linha (`?pinned=true`: mesmo fixada), ou todas as que nada segura (admin) |
 | `/admin/events/{id}/rewrite` | reescreve um fato (#62): linha nova antes dele, com quem mandou, quando e qual fato; nasce fixada; `/admin/rewrites` lista |
-| `diff`, `preview` | duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado (`playerId`: marca os conhecidos dele); o que se acha num instante, o custo e o risco de ir |
+| `diff`, `preview` | duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado (`playerId`: marca os conhecidos dele); `/admin/diff` traz também os fatos mais marcantes que só um lado viveu; o que se acha num instante, o custo e o risco de ir |
 
 O viajante chega como um corpo novo, com vínculo para quem ele é lá; em casa consta como sumido e, na volta, retoma
 o próprio corpo. Quem conduz um personagem precisa de um poder ou de um artefato; o admin manda sem rolar. Ramificar uma

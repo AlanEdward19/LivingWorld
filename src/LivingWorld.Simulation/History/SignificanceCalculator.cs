@@ -33,6 +33,8 @@ public static class SignificanceCalculator
             [WorldEventKind.WindStorm] = 0.6,
             [WorldEventKind.GaleBegan] = 0.5,
             [WorldEventKind.GaleInjury] = 0.5,
+            [WorldEventKind.GaleWarning] = 0.4,
+            [WorldEventKind.GalePassed] = 0.4,
             [WorldEventKind.GridFailure] = 0.8,
             [WorldEventKind.WorldEnded] = 1.0,
             [WorldEventKind.DeadReturned] = 0.95, // #217: um morto de volta marca a cidade mais que uma morte
