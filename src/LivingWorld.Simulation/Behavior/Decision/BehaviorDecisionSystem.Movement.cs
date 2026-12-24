@@ -25,16 +25,19 @@ public sealed partial class BehaviorDecisionSystem
     {
         if (npc.ControllerId is not null || npc.ControlledAction is not null || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is not null) return;
         CellCoord here;
+        RoadSoFar? road = null;
         if (npc.CurrentAction == ActionType.Travel)
         {
             if (npc.TravelLegTo is not { } to || to == npc.CurrentLocation || npc.TravelLegEndMs <= nowMs) return;
             here = TravelPose.CellAt(world, npc, nowMs);
+            road = RoadOf(world, npc);
             npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
         }
         else if (LivingWorld.Simulation.Climate.Gales.AtOpenPost(world, npc)) here = LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, npc);
         else return;
         npc.ExitBuilding();
         if (here != npc.CurrentLocation) MoveTracked(npc, here, now, occupancy);
+        PayRoad(world, null, npc, road);
     }
 
     private static string AmbientPurpose(ActionType action) => action switch

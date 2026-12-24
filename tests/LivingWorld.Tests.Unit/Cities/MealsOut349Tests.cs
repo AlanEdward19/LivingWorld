@@ -478,6 +478,35 @@ public class MealsOut349Tests
         }
     }
 
+    /// <summary>A barraca da feira se encosta na parede de um prédio: quem está do lado de dentro, a uma célula dela, não compra através da parede; do lado de fora, sim.</summary>
+    [Fact]
+    public void A_fair_stall_against_the_wall_is_not_offered_to_who_is_inside()
+    {
+        var (run, _, _) = House(hour: 8, body: true);
+        var (world, marina) = (run.World, run.Marina);
+        var fair = world.Workplaces.Single(w => w.LocationType.Id == Fair);
+        RunUntil(run, () => Groceries.HasStallNow(world, fair) && FairGround.StallsOf(world, fair).Count > 0, hours: 200);
+        bool Offered() => PlayerInteractions.Offers(world, marina).Any(o => o.Kind == "stall" && o.Id == fair.Id.Value);
+        int walls = 0;
+        foreach (var stall in FairGround.StallsOf(world, fair).ToList())
+        {
+            marina.MoveTo(stall.Cell, world.CurrentDate.TotalHours);
+            Assert.True(Offered(), $"na frente da barraca {stall.Cell} dá para comprar");
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    var inside = new CellCoord(stall.Cell.X + dx, stall.Cell.Y + dy);
+                    if (PlayerGround.BuildingIdAt(world, inside) is null) continue;
+                    marina.MoveTo(inside, world.CurrentDate.TotalHours);
+                    Assert.Equal(inside, PlayerGround.PoseOf(world, marina));
+                    Assert.False(Offered(), $"de dentro do prédio, em {inside}, a barraca {stall.Cell} foi oferecida através da parede");
+                    walls++;
+                }
+        }
+
+        Assert.True(walls > 0, "nenhuma barraca encostada numa parede: o teste não provou nada");
+    }
+
     [Fact]
     public void The_player_without_money_is_told_before_the_walk_and_the_wheel_hides_what_does_not_fit_before_the_shift()
     {

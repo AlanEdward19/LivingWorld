@@ -150,6 +150,7 @@ internal static class Kidnapping
         LivingWorld.Simulation.Objects.DailyCar.Lose(world, victim); // #296
         Put(victim, home.Location, now);
         victim.SetCurrentAction(ActionType.Sleep, now);
+        LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, victim, now); // #1258
         ctx.LogEvent(WorldEventKind.Kidnapped,
             $"{offender.Id.Value}|{victim.Id.Value}|{motive}|{category}|{ransom}|{outcome.Seers}|{outcome.CaseId}", Theft.SourceName);
     }
@@ -254,6 +255,16 @@ internal static class Kidnapping
         return ransom - left;
     }
 
+    /// <summary>#1166: a vítima some do cativeiro por uma passagem: é fuga, e não morte. Fica de pé ali mesmo, de onde vai partir.</summary>
+    internal static void Escape(WorldState world, TickContext ctx, Captivity held, Npc victim)
+    {
+        var from = victim.CurrentLocation;
+        long now = ctx.CurrentTick;
+        End(world, ctx, held, victim, world.FindNpc(new NpcId(held.Offender)), "fuga", 0, null, (int)((now - held.StartTick) / world.Calendar.HoursPerDay),
+            ctx.OneShot($"kidnap-escape-{held.Victim}-{now}"));
+        Put(victim, from, now);
+    }
+
     /// <summary>Fim do cativeiro: a vítima volta para casa (ou morre), lembra; a família sente e quer vingança quando sabe quem
     /// foi; o caso abre (ou ganha a vítima e os parentes como quem sabe) para a justiça comum.</summary>
     private static void End(WorldState world, TickContext ctx, Captivity held, Npc? victim, Npc? offender, string outcome, long paid,
@@ -278,6 +289,7 @@ internal static class Kidnapping
             if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, victim, LifeEventKind.Kidnapped, offender.Id.Value, now, place: heldAt);
             if (victim.Household is { } h && world.FindHousehold(h) is { } home) Put(victim, home.Location, now);
             victim.SetCurrentAction(ActionType.Idle, now);
+            LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, victim, now); // #1258
         }
 
         // a família sabe quem foi quando a vítima volta ou quando alguém viu o sequestro

@@ -410,10 +410,10 @@ static func _chair(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	var d := s.z
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
-			_box(b, Vector3(0.036, 0.42, 0.036), Vector3(sx * (w / 2.0 - 0.03), 0.21, sz * (d / 2.0 - 0.03)), wood, 0.006)
-		_box(b, Vector3(0.036, 0.46, 0.036), Vector3(sx * (w / 2.0 - 0.03), 0.67, -d / 2.0 + 0.03), wood, 0.006, Vector3(-5, 0, 0))
-	_box(b, Vector3(w, 0.04, d), Vector3(0, 0.44, 0), wood, 0.01)
-	_box(b, Vector3(w - 0.04, 0.045, d - 0.04), Vector3(0, 0.485, 0.0), cushion, 0.018, Vector3.ZERO, true)
+			_box(b, Vector3(0.036, 0.37, 0.036), Vector3(sx * (w / 2.0 - 0.03), 0.185, sz * (d / 2.0 - 0.03)), wood, 0.006)
+		_box(b, Vector3(0.036, 0.51, 0.036), Vector3(sx * (w / 2.0 - 0.03), 0.645, -d / 2.0 + 0.03), wood, 0.006, Vector3(-5, 0, 0))
+	_box(b, Vector3(w, 0.04, d), Vector3(0, 0.385, 0), wood, 0.01) # #592: o topo do estofado a 0,45 m (era 0,51, acima do joelho de quase todo mundo)
+	_box(b, Vector3(w - 0.04, 0.045, d - 0.04), Vector3(0, 0.4275, 0.0), cushion, 0.018, Vector3.ZERO, true)
 	_box(b, Vector3(w - 0.05, 0.10, 0.03), Vector3(0, 0.80, -d / 2.0 + 0.012), wood, 0.008, Vector3(-5, 0, 0))
 	_box(b, Vector3(w - 0.05, 0.09, 0.03), Vector3(0, 0.64, -d / 2.0 + 0.026), wood, 0.008, Vector3(-5, 0, 0), true)
 
@@ -544,9 +544,9 @@ static func _toilet(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	_box(b, Vector3(w + 0.012, 0.02, 0.20), Vector3(0, 0.77, -d / 2.0 + 0.10), seat, 0.008)
 	_cyl(b, 0.028, 0.028, 0.012, Vector3(0.0, 0.786, -d / 2.0 + 0.10), metal, Vector3.ZERO, Vector3.ONE, true)
 	_box(b, Vector3(0.20, 0.22, 0.30), Vector3(0, 0.11, -0.03), ceramic, 0.03)
-	_cyl(b, 0.185, 0.16, 0.22, Vector3(0, 0.32, 0.055), ceramic, Vector3.ZERO, Vector3(1, 1, 1.4))
-	_cyl(b, 0.19, 0.19, 0.03, Vector3(0, 0.44, 0.055), seat, Vector3.ZERO, Vector3(1, 1, 1.4))
-	_cyl(b, 0.115, 0.115, 0.006, Vector3(0, 0.458, 0.075), water, Vector3.ZERO, Vector3(1, 1, 1.3), true).set_meta("liquid", true) # #589: a água não apoia o corpo
+	_cyl(b, 0.185, 0.16, 0.17, Vector3(0, 0.29, 0.055), ceramic, Vector3.ZERO, Vector3(1, 1, 1.4))
+	_cyl(b, 0.19, 0.19, 0.03, Vector3(0, 0.385, 0.055), seat, Vector3.ZERO, Vector3(1, 1, 1.4)) # #592: o assento a 0,40 m, como o do vaso comum
+	_cyl(b, 0.115, 0.115, 0.006, Vector3(0, 0.403, 0.075), water, Vector3.ZERO, Vector3(1, 1, 1.3), true).set_meta("liquid", true) # #589: a água não apoia o corpo
 
 
 static func _tv(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
@@ -580,7 +580,7 @@ static func _computer(b: Node3D, s: Vector3, st: Dictionary, v: int, seat_z: flo
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			_box(b, Vector3(0.05, top - 0.04, 0.05), Vector3(sx * (w / 2.0 - 0.05), (top - 0.04) / 2.0, sz * (d / 2.0 - 0.05)), wood, 0.006)
-	_box(b, Vector3(w - 0.12, 0.03, d - 0.1), Vector3(0, top - 0.17, 0), wood, 0.006, Vector3.ZERO, true)
+	_box(b, Vector3(w - 0.12, 0.03, d - 0.1), Vector3(0, top - 0.08, 0), wood, 0.006, Vector3.ZERO, true)
 	_box(b, Vector3(0.22, 0.4, 0.42), Vector3(w / 2.0 - 0.2, 0.2, 0.0), case_m, 0.012)
 	_box(b, Vector3(0.04, 0.012, 0.01), Vector3(w / 2.0 - 0.2, 0.34, 0.215), glow, 0.002, Vector3.ZERO, true)
 	_box(b, Vector3(0.62, 0.36, 0.03), Vector3(-0.08, top + 0.32, -d / 2.0 + 0.12), case_m, 0.01)
@@ -590,13 +590,15 @@ static func _computer(b: Node3D, s: Vector3, st: Dictionary, v: int, seat_z: flo
 	_box(b, Vector3(0.20, 0.012, 0.12), Vector3(-0.08, top + 0.006, -d / 2.0 + 0.12), case_m, 0.004)
 	_box(b, Vector3(0.42, 0.018, 0.14), Vector3(-0.08, top + 0.009, d / 2.0 - 0.12), case_m, 0.006, Vector3.ZERO, true) # #315: o teclado na beira da mesa, ao alcance de quem senta
 	_box(b, Vector3(0.06, 0.012, 0.09), Vector3(0.28, top + 0.006, d / 2.0 - 0.12), case_m, 0.004, Vector3.ZERO, true)
-	## #315: a cadeira da mesa, no lugar do uso (quem navega ou estuda senta nela): pé central, assento a 0,45 m e encosto de trás
+	## #315: a cadeira da mesa, no lugar do uso (quem navega ou estuda senta nela): pé central, assento e encosto de trás. #592: a 0,40 m e um
+	## palmo afastada da mesa: o corpo não cabe mais à frente (o tampo), então é a borda do assento que fica junto do quadril de quem digita
 	var chair := _mat("fabric", _color(st, "case", "3a3d44").lightened(0.08))
-	_cyl(b, 0.025, 0.025, 0.36, Vector3(0, 0.22, seat_z), case_m)
-	_box(b, Vector3(0.42, 0.03, 0.06), Vector3(0, 0.03, seat_z), case_m, 0.006)
-	_box(b, Vector3(0.06, 0.03, 0.42), Vector3(0, 0.03, seat_z), case_m, 0.006)
-	_box(b, Vector3(0.44, 0.06, 0.42), Vector3(0, 0.42, seat_z), chair, 0.02)
-	_box(b, Vector3(0.40, 0.36, 0.05), Vector3(0, 0.66, seat_z + 0.22), chair, 0.02, Vector3(8, 0, 0))
+	var at := seat_z + 0.13
+	_cyl(b, 0.025, 0.025, 0.31, Vector3(0, 0.195, at), case_m)
+	_box(b, Vector3(0.42, 0.03, 0.06), Vector3(0, 0.03, at), case_m, 0.006)
+	_box(b, Vector3(0.06, 0.03, 0.36), Vector3(0, 0.03, at), case_m, 0.006)
+	_box(b, Vector3(0.44, 0.06, 0.34), Vector3(0, 0.37, at), chair, 0.02)
+	_box(b, Vector3(0.40, 0.40, 0.05), Vector3(0, 0.62, at + 0.15), chair, 0.02, Vector3(8, 0, 0))
 
 
 static func _bathtub(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:

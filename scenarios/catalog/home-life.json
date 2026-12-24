@@ -1785,7 +1785,7 @@
  },
  "Symptoms": {
   "defs": [
-   {"id": "nausea", "name": "Náusea", "refuse": {"hunger": 40}},
+   {"id": "nausea", "name": "Náusea", "refuse": {"hunger": 40}, "yields": {"hunger": 45}},
    {"id": "fever", "name": "Febre", "restAbove": 40, "skipShiftAbove": 45, "workLoss": 0.4},
    {"id": "dizziness", "name": "Tontura", "walkLoss": 0.5, "workLoss": 0.2},
    {"id": "pain", "name": "Dor", "restAbove": 70, "workLoss": 0.3},

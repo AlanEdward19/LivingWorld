@@ -93,7 +93,7 @@ public static class WaterFetch
     {
         var members = home.Members;
         for (int i = 0; i < members.Count; i++)
-            if (members[i] != except.Id && world.FindNpc(members[i]) is { } m && CanFetch(world, m) && !Employed(world, m)
+            if (members[i] != except.Id && !world.IsHeld(members[i]) && world.FindNpc(members[i]) is { } m && CanFetch(world, m) && !Employed(world, m)
                 && NearHome(world, m, home)) return true; // livre e por perto: quem está longe não vai
         return false;
     }
@@ -573,6 +573,7 @@ public static class WaterFetch
         for (ci = ci >= 0 ? ci : ~ci; ci < world.Invention.Carried.Count && world.Invention.Carried[ci].NpcId == npc.Id.Value; ci++)
         {
             var load = world.Invention.Carried[ci];
+            if (LivingWorld.Simulation.Invention.Hands.IsLaid(load.Owner)) continue; // #1228: ficou em casa
             loadedG += (long)load.Quantity * inv.UnitGramsOf(load.ResourceId);
             if (load.ResourceId == water.Id) carried += load.Quantity;
         }
