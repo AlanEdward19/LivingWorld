@@ -59,6 +59,8 @@ public sealed partial class BehaviorDecisionSystem
             if (fromAggressor
                 ? aggressors is not null && LivingWorld.Simulation.Crime.CrimeLedger.Active(aggressors, other.Id.Value, tick)
                     && !LivingWorld.Simulation.Crime.Violence.Domestic(npc, other)
+                    // #1147: nem do agressor que a parede esconde; no mesmo prédio, ou os dois na rua, foge-se dele
+                    && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other)
                 : other.Health <= AliveNpcIndex.EndangeredHealth && !OutOfSight(other))
                 threat = true;
             return threat || (!anyEndangered && radius > 1);

@@ -34,7 +34,8 @@ O pedido cai 6% por dia de conversa até 40%, em até 12 dias. A família oferec
 e que o sequestrador conhece pode levar a conversa: o pedido cai o dobro e ele fica com 5% do que foi pago. A moeda só muda de mão.
 
 ## De quem se foge (`Danger`)
-Com a regra, a vizinhança se afasta de quem acabou de agredir (2 h), não de quem está ferido, açoitado ou com fome. Quem mora com o
+Com a regra, a vizinhança se afasta de quem acabou de agredir (2 h) e está à vista: na rua ou no mesmo prédio. O que a
+parede esconde não tira ninguém da cama. Não se foge de quem está ferido, açoitado ou com fome. Quem mora com o
 agressor não foge por aqui (tem a fuga de casa). Antes, todos fugiam do ferido e o deixavam sem água.
 
 ## Bebida (`Drink`)

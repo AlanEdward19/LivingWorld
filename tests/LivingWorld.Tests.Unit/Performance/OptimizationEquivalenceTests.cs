@@ -357,9 +357,10 @@ public class OptimizationEquivalenceTests
             if (Math.Max(Math.Abs(npc.CurrentLocation.X - other.CurrentLocation.X),
                     Math.Abs(npc.CurrentLocation.Y - other.CurrentLocation.Y)) > radius) continue;
             otherNpc = true;
-            // #164: com a regra, perigo é quem acabou de agredir (fora os da casa); sem ela, quem está com a saúde no fim
+            // #164: com a regra, perigo é quem acabou de agredir (fora os da casa e o que a parede esconde); sem ela, quem está com a saúde no fim
             if (world.CrimeRules?.Danger is { Enabled: true }
-                ? LivingWorld.Simulation.Crime.CrimeLedger.Active(world.Crime!.Aggressors, other.Id.Value, world.CurrentDate.TotalHours) && npc.Spouse != other.Id && other.Spouse != npc.Id && (npc.Household is null || npc.Household != other.Household)
+                ? LivingWorld.Simulation.Crime.CrimeLedger.Active(world.Crime!.Aggressors, other.Id.Value, world.CurrentDate.TotalHours)
+                    && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other) && npc.Spouse != other.Id && other.Spouse != npc.Id && (npc.Household is null || npc.Household != other.Household)
                 : other.Health <= 1) threat = true;
         }
         if (threat) return ActionType.Travel;
@@ -391,7 +392,12 @@ public class OptimizationEquivalenceTests
         LivingWorld.Simulation.Crime.Violence.MarkAggressor(world, alive[5], world.CurrentDate.TotalHours);
         alive[0].SetHealth(1);                              // o ferido não espanta; quem agrediu, sim
         AssertAllMatch();
-        Assert.Contains(alive, n => n.IsAlive && BehaviorDecisionSystem.ApplyPerceptionWithin(world, n, ActionType.Work, 60) == ActionType.Travel);
+        var bystander = alive.First(n => n.IsAlive && n.Id != alive[5].Id && !LivingWorld.Simulation.Crime.Violence.Domestic(n, alive[5]));
+        var street = alive[5].CurrentLocation;
+        while (LivingWorld.Simulation.Players.PlayerGround.BuildingIdAt(world, street) is not null) street = new(street.X + 1, street.Y);
+        foreach (var npc in new[] { alive[5], bystander }) { npc.ExitBuilding(); npc.MoveTo(street, world.CurrentDate.TotalHours); } // os dois na rua: à vista
+        AssertAllMatch();
+        Assert.Equal(ActionType.Travel, BehaviorDecisionSystem.ApplyPerceptionWithin(world, bystander, ActionType.Work, 60));
         alive[0].SetHealth(80);
 
         world.CrimeRules = crime with { Danger = null };    // a regra de antes: perigo é o ferido
