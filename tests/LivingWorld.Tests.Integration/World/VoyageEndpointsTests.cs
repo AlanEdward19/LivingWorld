@@ -27,6 +27,9 @@ public sealed class VoyageEndpointsTests : IClassFixture<LivingWorldApiFactory>
         Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync());
 
         Assert.Equal(HttpStatusCode.Forbidden, (await player.GetAsync(Url)).StatusCode);
+        // #1181: quem só joga lê o céu daqui: uma nave longe não aparece, nem que existe
+        string sky = await player.GetStringAsync("/cosmos/voyages");
+        Assert.Empty(JsonNode.Parse(sky)!["lights"]!.AsArray());
         Assert.Equal(HttpStatusCode.Forbidden, (await player.PostAsJsonAsync($"{Url}/x/orders", new { kind = "refuel" })).StatusCode);
 
         var admin = _factory.CreateClient();
@@ -51,11 +54,49 @@ public sealed class VoyageEndpointsTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal((0, 1), (saved["chanceBefore"]!.GetValue<double>(), saved["voyage"]!["chance"]!.GetValue<double>()));
         Assert.Equal(["prevent", "ensure"], saved["voyage"]!["moments"]!.AsArray().Where(m => m!["kind"]!.GetValue<string>() == "ordered").Select(m => m!["what"]!.GetValue<string>()));
 
+        // a hora, a origem e a causa da chegada: só com o token (revisão do PR da #1181)
+        long eta = saved["voyage"]!["etaMs"]!.GetValue<long>();
+        string window = $"/cosmos/events?fromMs={Math.Max(0, eta - 1000)}&toMs={eta + 1000}";
+        Assert.Contains(JsonNode.Parse(await admin.GetStringAsync(window))!["events"]!.AsArray(), e => e!["id"]!.GetValue<string>() == $"arrival-{id}");
+        string seen = await player.GetStringAsync(window);
+        Assert.DoesNotContain(id, seen, StringComparison.Ordinal);
+        Assert.DoesNotContain("arrival", seen, StringComparison.Ordinal);
+        Assert.Null(JsonNode.Parse(sky)!["underway"]);
+        Assert.Equal(voyages.Count, JsonNode.Parse(await admin.GetStringAsync("/cosmos/voyages"))!["underway"]!.GetValue<int>());
+
         Assert.Equal(HttpStatusCode.NotFound, (await Order("nobody", new { kind = "refuel" })).StatusCode);
         var bad = await Order(id, new { kind = "fault", hazard = "nope" });
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
         Assert.Contains("hazard", await bad.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.BadRequest, (await Order(id, new { kind = "explode" })).StatusCode);
+    }
+
+    /// <summary>#1181: na última noite, quem joga vê uma luz, sem saber de onde vem nem quando chega; o painel de quem administra diz tudo.</summary>
+    [Fact]
+    public async Task On_the_last_night_a_player_sees_only_a_light()
+    {
+        using var factory = new LivingWorldApiFactory();
+        var player = factory.CreateClient();
+        var admin = factory.CreateClient();
+        admin.DefaultRequestHeaders.Add("X-Admin-Token", LivingWorldApiFactory.AdminToken);
+        var scenario = WorldCreateEndpointsTests.FullValidScenario(seed: 1181);
+        var menu = JsonNode.Parse(File.ReadAllText(Path.Combine(WorldCreateEndpointsTests.FindRepoRoot(), "scenarios", "cosmos", "menu.json")))!;
+        scenario["Cosmos"] = menu["Cosmos"]!.DeepClone();
+        // uma nave enorme se vê anos antes, pela mesma regra: o primeiro universo em que uma já freia ao começar
+        const double huge = 1e15;
+        scenario["Cosmos"]!["Events"]!["Exodus"]!["Craft"]!["Glow"]!["DryKg"] = huge;
+        scenario["Cosmos"]!["Seed"] = MenuSkies.FirstSeed("vila-pequena", "uma nave enorme que já freia no instante 0", sky => sky.Events.Underway(0).Any(c =>
+            c.Passage!.Glow(sky.Rules.Events.Flight.Craft!.Glow! with { DryKg = huge }, 0)?.Magnitude <= sky.Rules.Events.NakedEyeMagnitude));
+        var created = await player.PostAsJsonAsync("/worlds/create", new { scenarioJson = scenario.ToJsonString(), name = "Luz" });
+        Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync());
+
+        var sky = JsonNode.Parse(await player.GetStringAsync("/cosmos/voyages"))!;
+        ApiContractTests.AssertMatchesContract("shape.cosmos-voyages.json", ContractShapes.Of(sky));
+        Assert.NotEmpty(sky["lights"]!.AsArray());
+        Assert.All(sky["lights"]!.AsArray(), l => Assert.True(l!["etaMs"] is null && l["leftLy"] is null && l["velocityC"] is null));
+        var known = JsonNode.Parse(await admin.GetStringAsync(Url))!["voyages"]!.AsArray();
+        Assert.All(known, v => Assert.DoesNotContain(v!["id"]!.GetValue<string>(), sky.ToJsonString(), StringComparison.Ordinal));
+        Assert.All(known, v => Assert.DoesNotContain(v!["fromId"]!.GetValue<string>(), sky.ToJsonString(), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -65,5 +106,6 @@ public sealed class VoyageEndpointsTests : IClassFixture<LivingWorldApiFactory>
         var admin = factory.CreateClient();
         admin.DefaultRequestHeaders.Add("X-Admin-Token", LivingWorldApiFactory.AdminToken);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync(Url)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync("/cosmos/voyages")).StatusCode);
     }
 }
