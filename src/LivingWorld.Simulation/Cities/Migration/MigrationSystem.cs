@@ -69,7 +69,7 @@ public sealed class MigrationSystem : ISimulationSystem
     public void Tick(WorldState world, TickContext ctx)
     {
         var activeCities = world.ActiveCities().OrderBy(city => city.Id.Value).ToList();
-        if (!world.CityRules.Enabled || activeCities.Count < 2) return;
+        if (!world.CityRules.Enabled || activeCities.Count < 2 || LivingWorld.Simulation.Climate.Gales.HoldsDepartures(world)) return; // #966: a mudança espera o vendaval
         var rules = world.CityRules;
         // ponytail: cache por CityId dentro do Tick (não por household) — households da mesma
         // cidade não repetem o scan de mapa inteiro; cachear entre ticks só se aparecer no profiling.

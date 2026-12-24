@@ -31,10 +31,11 @@ public static class ScenarioLoaderV2
     /// <param name="progress">AD-175: avisado com cada etapa de <see cref="ScenarioLoadStages"/> ao começá-la; só informa
     /// (a tela de carregamento do cliente), não muda nada no mundo nem na ordem do que é montado.</param>
     /// <param name="names">#732: recebe os nomes que o cenário declara e diz quais o mundo guarda (os que o período dele não tem). Nulo: não guarda nenhum.</param>
+    /// <param name="shared">As crônicas e as conversas que quem hospeda o mundo lê; sem elas, o relógio usa instâncias só dele.</param>
     public static Result<(WorldState World, WorldClock Clock)> LoadWorld(
         string json, int maxIterationsPerTick = 1000, Action<string>? progress = null,
-        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null) =>
-        Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false, names);
+        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null, HostedSystems? shared = null) =>
+        Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false, names, shared);
 
     /// <summary>#539 (AD-390): a planta do Novo mundo: o mapa, as cidades e os locais de trabalho autorados postos pelo MESMO
     /// <see cref="WorkplacePlacer"/> e na mesma ordem da criação (antes das casas), sem famílias, economia nem relógio. O ponto
@@ -48,7 +49,7 @@ public static class ScenarioLoaderV2
 
     private static Result<(WorldState World, WorldClock Clock)> Load(
         string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces,
-        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null)
+        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null, HostedSystems? shared = null)
     {
         progress?.Invoke(ScenarioLoadStages.Terrain);
         if (LivingWorld.Simulation.Packs.PeriodPacks.NotApplied(json) is { } packs) return Result<(WorldState, WorldClock)>.Fail(packs); // #812
@@ -387,7 +388,7 @@ public static class ScenarioLoaderV2
         // catálogo antes de qualquer sistema do mesmo tick sortear profissão por ele
         // (NatalitySystem/MaterializationSystem/PopulationSeeder).
         IReadOnlyList<ISimulationSystem> systems =
-            ScenarioRunner.DefaultSystems(extraordinary: definition.Extraordinary);
+            ScenarioRunner.DefaultSystems(conversationSessions: shared?.Conversations, chronicles: shared?.Chronicles, extraordinary: definition.Extraordinary);
 
         // #269: o tempo do dia roda na primeira hora do dia; um mundo que começa às 07:00 ficava sem tempo (e sem nascer nem pôr do sol do motor: o cliente caía no 5–19 de
         // sempre e a luz só mudava de um dia para o outro) até a meia-noite. Gera o tempo do dia de partida já na carga.

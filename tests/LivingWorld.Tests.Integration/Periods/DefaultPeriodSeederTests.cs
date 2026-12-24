@@ -324,7 +324,6 @@ public class DefaultPeriodSeederTests
     [Theory]
     [InlineData("Cosmos")]
     [InlineData("Presence")]
-    [InlineData("Dearth")]
     [InlineData("PoolLife")]
     [InlineData("Extraordinary")] // #697
     public void SeedIfEmpty_gives_every_preset_the_new_block_and_upgrades_a_stored_one_without_it(string block)
@@ -443,17 +442,22 @@ public class DefaultPeriodSeederTests
 
     /// <summary>#317: o preset gravado com o planeta de antes das tempestades (ou só do vendaval) ganha as regras numa versão nova, só se ninguém o editou.</summary>
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void SeedIfEmpty_gives_the_storm_rules_to_a_stored_planet_only_if_nobody_edited_it(bool edited, bool hadWindDamage)
+    [InlineData(false, "nada")]
+    [InlineData(false, "vento")]
+    [InlineData(false, "vendaval")]
+    [InlineData(true, "nada")]
+    [InlineData(true, "vento")]
+    [InlineData(true, "vendaval")]
+    public void SeedIfEmpty_gives_the_storm_rules_to_a_stored_planet_only_if_nobody_edited_it(bool edited, string had)
     {
         var (repository, _) = EmptyRepository();
         var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
         var old = today.DeepClone().AsObject();
         var air = old["Climate"]!["Weather"]!["Planet"]!["Atmosphere"]!.AsObject();
-        Assert.True(hadWindDamage ? air["Storms"]!.AsObject().Remove("Gale") : air.Remove("Storms"), "o preset de hoje liga a regra");
+        Assert.NotEmpty(air["Storms"]!["Gale"]!.AsObject()); // o preset de hoje liga a regra
+        if (had == "nada") air.Remove("Storms");
+        else if (had == "vento") air["Storms"]!.AsObject().Remove("Gale");
+        else air["Storms"]!["Gale"] = new JsonObject(); // #317, antes do vento do ciclone e do aviso (#966)
         if (edited) old["Climate"]!["Weather"]!["LatitudeDeg"] = 25;
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {
@@ -479,7 +483,7 @@ public class DefaultPeriodSeederTests
         var (repository, _) = EmptyRepository();
         var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
         var old = today.DeepClone().AsObject();
-        Assert.True(old.Remove("Cosmos") && old.Remove("Presence") && old.Remove("Dearth") && old.Remove("PoolLife") && old.Remove("Extraordinary") && old["Climate"]!["Weather"]!.AsObject().Remove("Planet"), "o preset de hoje traz todos");
+        Assert.True(old.Remove("Cosmos") && old.Remove("Presence") && old.Remove("PoolLife") && old.Remove("Extraordinary") && old["Climate"]!["Weather"]!.AsObject().Remove("Planet"), "o preset de hoje traz todos");
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {
             PeriodId = FirstPresetId(),
@@ -495,6 +499,42 @@ public class DefaultPeriodSeederTests
         var latest = repository.FindLatestVersion(FirstPresetId())!;
         Assert.Equal(2, latest.Version);
         Assert.True(JsonNode.DeepEquals(today, JsonNode.Parse(latest.PayloadJson)));
+    }
+
+    /// <summary>#1197: nenhum mundo do menu tem o socorro da carestia (#191) até o conserto, e o preset gravado com ele volta ao de antes numa versão
+    /// nova. O bloco que alguém escreveu, ou o preset que alguém editou, fica.</summary>
+    [Theory]
+    [InlineData("""{"Kitchen":{},"Theft":{}}""", null, true)]
+    [InlineData("""{"Kitchen":{"MealsPerMouth":3}}""", null, false)]
+    [InlineData("""{"Kitchen":{},"Theft":{}}""", "InitialPopulation", false)]
+    public void SeedIfEmpty_keeps_the_dearth_relief_out_of_the_menu_and_takes_it_from_an_untouched_preset(string dearth, string? edited, bool taken)
+    {
+        Assert.All(SeededPayloads(), json =>
+        {
+            Assert.False(JsonNode.Parse(json)!.AsObject().ContainsKey("Dearth"));
+            var rules = ScenarioLoaderV2.LoadWorld(json).Value!.World.DearthRules;
+            Assert.True(rules?.Kitchen is null && rules?.Theft is null);
+        });
+        var (repository, _) = EmptyRepository();
+        var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        var old = today.DeepClone().AsObject();
+        old["Dearth"] = JsonNode.Parse(dearth);
+        if (edited is not null) old[edited] = 77;
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(taken ? 2 : 1, latest.Version);
+        Assert.True(JsonNode.DeepEquals(taken ? today : old, JsonNode.Parse(latest.PayloadJson)));
     }
 
     /// <summary>#688: o preset que nasceu com o primeiro universo (vazio, tudo da semente) ganha o de hoje, com asteroides e anéis em casa; o que
@@ -531,7 +571,6 @@ public class DefaultPeriodSeederTests
     [Theory]
     [InlineData("Cosmos")]
     [InlineData("Presence")]
-    [InlineData("Dearth")]
     [InlineData("PoolLife")]
     public void SeedIfEmpty_does_not_give_the_new_block_to_a_preset_someone_edited(string block)
     {
