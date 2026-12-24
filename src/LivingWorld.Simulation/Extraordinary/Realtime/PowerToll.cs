@@ -105,18 +105,18 @@ public static class PowerToll
         return new PowerPrice(tokens, strain, declared + missing, death, danger, harms, missing > 0);
     }
 
-    /// <summary>A chance de morrer e o tamanho do risco de um uso que tira <paramref name="health"/> de saúde com certeza; <paramref name="can"/> recebe os
+    /// <summary>A chance de morrer e o tamanho do risco de um uso que tira <paramref name="drained"/> de saúde com certeza; <paramref name="can"/> recebe os
     /// danos que podem sair.</summary>
-    private static (double Death, double Danger) Assess(Npc npc, PowerTollDescriptor toll, double strain, int health, bool overdrawn, List<PowerHarmRule>? can)
+    private static (double Death, double Danger) Assess(Npc npc, PowerTollDescriptor toll, double strain, int drained, bool overdrawn, List<PowerHarmRule>? can)
     {
         int room = Math.Max(1, npc.Health - AliveNpcIndex.EndangeredHealth);
-        double survives = health >= room ? 0 : 1, loss = health / (2.0 * room);
+        double survives = drained >= room ? 0 : 1, loss = drained / (2.0 * room);
         for (int i = 0; i < toll.Harms.Count; i++)
         {
             var rule = toll.Harms[i];
             if (rule.Chance <= 0 || !Applies(rule, strain, overdrawn) || PowerFormTokens.Harm(rule.Harm) is not { IsSuccess: true, Value: var (kind, amount) }) continue;
             can?.Add(rule);
-            if (kind == PowerFormTokens.Wound && health + amount >= room || kind == BodyHarm.Health && npc.HealthCeiling() - amount <= AliveNpcIndex.EndangeredHealth)
+            if (kind == PowerFormTokens.Wound && drained + amount >= room || kind == BodyHarm.Health && npc.HealthCeiling() - amount <= AliveNpcIndex.EndangeredHealth)
                 survives *= 1 - rule.Chance;
             else loss += rule.Chance * (kind switch
             {
