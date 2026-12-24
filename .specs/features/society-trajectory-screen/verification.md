@@ -1,63 +1,74 @@
 # Verificação independente: rota, leitura do log e tela da trajetória (issue #125, PR 1045)
 
-Commit verificado: `c7dbdc21` (quarta rodada; reprovados antes: `eba1ff5f`, `fb88f2a0` e `7c7dc0cf`). O PR do motor tem verificador próprio.
-A série `/indicators/history` está fora por escolha declarada e não contou.
+Commit verificado: `1b49533b8`. O código é o de `d42b991d9`, reprovado só por falta de testes; de lá para cá mudaram dois arquivos de teste e o
+critério 10 do plano. A aprovação anterior é de `c7dbdc21`. O PR do motor tem verificador próprio, e a série `/indicators/history` (#1195) está fora
+por escolha declarada.
 
-## Veredito: PASS
+## Veredito: APROVADO
 
-O defeito da terceira rodada está corrigido e tem teste. Fica pendente o CI: o commit ainda não foi publicado.
+O código se comporta certo nas sondas, e os testes que faltavam entraram e pegam as mutações que sobreviviam:
 
-De `7c7dc0cf` para cá só mudaram a consulta `FirstEventId` e um teste novo. Refiz as sondas e mutações ligadas a ela e os testes filtrados de
-integração; o que vem da terceira rodada está marcado com (3ª), e da segunda com (2ª).
-
-## Falhas encontradas nas rodadas anteriores
-
-| Falha | Resultado | Evidência |
+| Mutação | Antes | Agora morta por |
 |---|---|---|
-| Hora da separação some da linha derivada após o primeiro dia dela | corrigida | N9: `[171]` ao abrir e nos três dias seguintes; N5: `[12]` antes e depois do ruído gravado |
-| O dia some durante o save diário | corrigida | N1: `[900001]` antes, durante, 3 s depois e no fim |
-| Linha derivada mostra a história da mãe | corrigida | N2: `[900001, 900003]` antes e depois de gravar |
-| Os quatro pontos da primeira rodada | corrigidos | (2ª) |
+| H2 só olha se a janela está aberta, em `_breathe` | sobrevivia | `test_changing_view_or_city_in_the_middle_of_the_building_shows_only_the_last_one` |
+| H8 app não liga o nome do console, em `app_ui.gd:572` | sobrevivia | `test_the_name_given_in_the_console_goes_with_the_reading_of_the_truth` |
+| Q12 falha da auditoria engolida | sobrevivia | `When_the_audit_cannot_be_written_the_truth_is_not_told_and_the_tales_still_are` |
 
-A correção: `FirstEventId` só olha `EventId > 0`, porque o resumo do ruído do dia é gravado com número 0. O teste novo é
-`What_happened_at_the_very_hour_of_the_split_stays_in_the_derived_line_after_its_first_day`.
+Fica pendente o CI: o commit ainda não foi publicado.
 
-## Critérios do plano
+## Critérios 10 a 12
 
-| # | Critério | Resultado | Evidência |
+| # | Critério | Código | Teste |
 |---|---|---|---|
-| 1 | Gravado e memória juntos, com causa nos dois sentidos | PASS | N1; L1, L8, M15 e M17 morrem (3ª) |
-| 2 | Relatos sem fato que a cidade não conta, nem marco | PASS | teste da rota |
-| 3 | 403, 400 e 404 | PASS | teste da rota |
-| 4 | Tipos pedidos e causas; na derivada, só o de antes da separação | PASS | N2, N4, N5, N7 e N9; V1 e L10 morrem |
-| 5 | Ler não muda o hash | PASS | teste da rota |
-| 6 a 9 | Tela: abertura, cadeia, textos, cidade absorvida | PASS | 8 testes (3ª) e mutações (2ª); cliente sem mudança desde então |
+| 10 | Quem leu a verdade fica na auditoria | certo | protegido, também a ligação no app (H8) e a recusa sem registro (Q12) |
+| 11 | As duas visões esperam a trava já para achar a cidade | certo | protegido: a M8 morre nas duas visões |
+| 12 | Lista longa em fatias; para se fecha ou troca de visão | certo | protegido: fechar (H1) e trocar de visão ou de cidade (H2) |
 
-N4 cobre a filha gravada de novo na hora da separação; N7, a neta separada no mesmo instante, com causa atravessando três linhas.
+Os critérios 1 a 9 passaram em `c7dbdc21` e não foram refeitos. `CityTrajectory` e a janela passam neste commit; `LineEventsTests`, em `d42b991d9`.
 
-## Mutações
+## Sondas no servidor (em `d42b991d9`)
 
-- Desta rodada, mortas pelo teste novo: V1 volta do conserto (`!= null`); L10 hora da separação toda de fora, que antes sobrevivia.
-- Mortas (3ª): L1 não espera o save; L2 só a linha aberta; L3 sem limite; L4 e L5 fronteira por um só dos dois números; L6 menor ou igual;
-  L7 e L8 causas esquecidas; L11 hora da separação entra toda; L12 sempre o tronco; M5, M9, M15 e M17.
-- Sobrevivem com o código certo hoje (observação, não reprovam): L9 neta no mesmo instante mantém o limite da filha; M8 verdade lida sem a trava;
-  M11 nome interno no texto do relato; G15 nome reserva da outra cidade sem ligação (2ª). L13 não muda o resultado.
+- **Não entram na auditoria:** sem credencial, credencial errada ou vazia (403); cidade desconhecida (404); relato, também com credencial (200); visão
+  desconhecida, `TRUTH` ou vazia (400).
+- **Entram:** `ana`; `  bia ` como `bia`; nome vazio, só espaços ou ausente como `engine`. A cidade sem marcos entra com `hits=0`. A linha aparece em
+  `/admin/audit` e o hash do mundo não muda.
+- **Auditoria falhando** (tabela renomeada): 500 sem nenhum marco na resposta, trava livre, e o relato seguinte responde 200. Ninguém lê sem registro.
+- **60 leituras simultâneas** com tick e gravação: 60 respostas 200, 60 linhas, sequência sem furo.
 
-## Custo (3ª)
+## Sondas no cliente (em `d42b991d9`)
 
-Um milhão de eventos, máquina dividida, três leituras: 1,4 a 2,1 s (167.360 lidos) e 3,0 a 3,7 s (223.776), sem regressão clara sobre a segunda
-rodada. Não medi de novo: a mudança é só o filtro da consulta do primeiro evento.
+Com 400 linhas por lista e a troca após 1, 2 e 3 quadros, a lista final saiu inteira, em ordem, sem mistura nem repetição em todos os casos: relato para
+verdade; verdade para relato; outra cidade; fechar e reabrir no mesmo quadro; fechar e abrir outra; quatro trocas no mesmo quadro; janela fora da
+árvore no meio. Liberar a janela no meio não deu erro. No app, o nome digitado no console (` Joana `) chegou como `X-Admin-Actor: Joana`.
+
+Mil marcos, sem tela e com a máquina dividida: 70 quadros, 0,6 s no total, pior quadro de 35 a 40 ms. O FPS é medido pelo coordenador.
+
+## Mutações (Q4, Q12, H2 e H8 repetidas neste commit; as outras em `d42b991d9`)
+
+| Mutação | Resultado |
+|---|---|
+| Q1 (M8) verdade sem a trava; Q2 relato sem a trava; Q3 cidade achada antes da trava | mortas |
+| Q4 sem auditoria; Q5 recusa entra; Q6 404 entra; Q7 relato entra | mortas |
+| Q8 nome sem aparar; Q9 sem nome fica vazio; Q11 hora errada | mortas |
+| H1 nunca para; H3 sem fatias; H9 para no primeiro quadro | mortas |
+| H6 janela não passa o nome; H7 cliente não manda o nome | mortas |
+| H2 só olha se está aberta; H8 app não liga o nome do console; Q12 falha da auditoria engolida | mortas |
+| Q10 só espaços fica vazio; H4 fatia não recomeça; H5 relatos sem fatias | sobrevivem, observação |
+
+## Observações, não reprovam
+
+- Fechar a janela durante a montagem deixa `society` na ordem do `window_router`: `app.gd` chama `router.opened` depois de `show_city`, mesmo já fechada.
+  Não aparece em `open_windows`. O mesmo padrão está em `open_chronicle` e `open_beliefs`.
+- Das rodadas anteriores seguem L9, M11 e G15, que não repeti. A M8 está resolvida.
 
 ## Gates
 
 | Comando | Saída |
 |---|---|
 | `build.sh`, com o código limpo | 0 |
-| Integração: `CityTrajectory`, `ApiContract`, `LineEventsTests`, `PositionalSnapshotPersistence` | 0 (38 testes) |
-| Sondas N1, N2, N4, N5, N7 e N9 | 0 (6 testes) |
-| `client-test.sh --filter test_society_window` | 0 (8 testes), em `7c7dc0cf`; cliente sem mudança |
-| CI de `c7dbdc21` | **pendente**: o commit não foi publicado |
-| CI de `fb88f2a0` | `gate` e `client` com sucesso; `integration` falhou só em `DeclaredNamesTests` |
+| Integração: `CityTrajectory` | 0 (9 testes) |
+| `client-test.sh --filter test_society_window` | 0 (11 testes), três vezes seguidas |
+| Sondas do servidor e do cliente, em `d42b991d9` | 0 (3 e 4) |
+| CI de `1b49533b8` | **pendente**: o commit não foi publicado |
 
-O coordenador informa que `DeclaredNamesTests` falha na `main` (issue 1051); não conferi na `main`. `verify.sh`, integração e cliente inteiros
-não rodaram aqui, a pedido dele. O FPS é medido por ele.
+`verify.sh`, integração e cliente inteiros não rodaram aqui, a pedido do coordenador.
