@@ -416,6 +416,8 @@ public class Faith305Tests
     [InlineData("Faith.perYear", "perYear", "9")]
     [InlineData("Faith.fromAge", "fromAge", "1.5")]
     [InlineData("Faith.driftPerDay", "driftPerDay", "-2")]
+    [InlineData("Faith.shiftMax", "shiftMax", "0")]
+    [InlineData("Faith.shiftMax", "shiftMax", "101")]
     [InlineData("Faith.traits.devotion", "traits", "{\"devotion\": 4}")]
     [InlineData("Faith.practices.juggle", "practices", "{\"juggle\": 4}")]
     [InlineData("Faith.levels", "levels", "[]")]
