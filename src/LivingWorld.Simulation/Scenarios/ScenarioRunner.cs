@@ -292,6 +292,15 @@ public static partial class ScenarioRunner
     /// fica sem dono (o excedente vai à cidade). Ver <see cref="WorkplaceOwnership"/>.</summary>
     public static readonly IReadOnlyList<int> DefaultCraftLocationTypeIds = [2];
 
+    /// <summary>O traçado padrão com o que é desta vila: a ferraria (tipo 2) incomoda quem mora perto (#195).</summary>
+    public static readonly LivingWorld.Domain.Cities.CityLayoutRules DefaultCityLayout = LivingWorld.Domain.Cities.CityLayoutRules.Default with
+    {
+        Streets = LivingWorld.Domain.Cities.StreetRules.Default with
+        {
+            Places = LivingWorld.Domain.Cities.PlaceRules.Default with { NuisanceByLocationType = new Dictionary<int, double> { [2] = 1.0 } },
+        },
+    };
+
     /// <summary>Ferramenta do lavrador (AD-144): ~3 kg de ferro por pessoa (relha e sega repartidas, foice, enxada, pá), ~2 kg
     /// gastos por ano de uso (afiar, recalçar a relha, perder e quebrar); sem ferro, pau e pedra rendem ~60%. Estimativas
     /// sem fonte firme, na ordem de grandeza do consumo de ferro per capita da Europa medieval.</summary>
@@ -392,7 +401,7 @@ public static partial class ScenarioRunner
         AgricultureRules? agricultureRules = null, NaturalWaterRules? naturalWaterRules = null,
         LivingWorld.Domain.Invention.InventionRules? inventionRules = null, NeedsRules? needsRules = null,
         LivingWorld.Domain.Crime.CrimeRules? crimeRules = null, LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null,
-        LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null, // AD-173: nulo = traçado padrão (ruas e lotes)
+        LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null, // AD-173: nulo = DefaultCityLayout (ruas e lotes)
         CostWeights? costWeights = null, // AD-197o2: nulo = 1,5 m por célula; RegionalCostWeights = célula de ~250 m (mapa de região, sem planta)
         LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null, // #68: nulo = DefaultPresenceRules; PresenceRules sem mecânica = nenhuma exige encontro
         ActionCatalog? actionCatalog = null) // #282: nulo = o ritmo pessoal de DefaultActionCatalog (testes trocam o dado do ritmo ou voltam à tabela)
@@ -414,7 +423,7 @@ public static partial class ScenarioRunner
             ontogenyRules: ontogenyRules ?? LivingWorld.Domain.Ontogeny.OntogenyDefaults.Human,
             appearanceRules: appearanceRules, objectCatalog: objectCatalog, agricultureRules: agricultureRules ?? AgricultureRules.Default,
             naturalWaterRules: naturalWaterRules ?? NaturalWaterRules.Default, extraordinary: extraordinary,
-            cityRules: cityLayout is null ? null : LivingWorld.Domain.Cities.CityRules.Disabled with { Layout = cityLayout });
+            cityRules: LivingWorld.Domain.Cities.CityRules.Disabled with { Layout = cityLayout ?? DefaultCityLayout });
         world.UseInvention(inventionRules ?? DefaultInventionRules); // AD-141
         world.UseCrime(crimeRules ?? LivingWorld.Domain.Crime.CrimeRules.Default); // AD-150
         world.UsePresence(presenceRules ?? DefaultPresenceRules);
