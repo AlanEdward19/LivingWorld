@@ -23,14 +23,9 @@ public sealed partial class PlayerService
     /// <summary>Por que o último pulo acabou (golpe, fogo, fome, sede, chamado, hora, descansado...); o cliente mostra.</summary>
     public string? LastWakeReason { get; private set; }
 
-    /// <summary>Quantos jogadores estão no mundo agora: corpos vivos com controlador.</summary>
-    public static int PlayersPresent(WorldState world)
-    {
-        int count = 0;
-        foreach (var npc in world.Npcs)
-            if (npc.IsAlive && npc.ControllerId is not null) count++;
-        return count;
-    }
+    /// <summary>Quantos jogadores estão no mundo agora: corpos vivos com controlador. #1246: não percorre ninguém (o laço pergunta a cada ciclo) e pode ser
+    /// lido sem a trava do mundo.</summary>
+    public static int PlayersPresent(WorldState world) => world.AliveNpcIndex.DrivenCount;
 
     /// <summary>O jogador pode pular o tempo: ele conduz um corpo vivo e é o único no mundo (com dois ou mais, ninguém pula).</summary>
     public static bool CanSkip(WorldState world, string playerId) =>
