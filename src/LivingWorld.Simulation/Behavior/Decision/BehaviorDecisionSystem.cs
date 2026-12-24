@@ -193,6 +193,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             // AD-197f: a disputa de vontade da posse comum é checada quando o possuído desperta (sem evento agendado)
             if (npc.Will is { Controlled: true }) LivingWorld.Simulation.Players.PossessionContest.OnWake(world, ctx, npc, now);
             else if (npc.Will is { Dazed: true }) LivingWorld.Simulation.Players.PossessionContest.OnWakeDazed(world, npc, now); // #63: retoma o corpo quando a vontade volta
+            if (npc.ControllerId is not null) LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopFullCharge(world, ctx, npc); // #958: em qualquer mundo, com ou sem o catálogo de necessidades
             bool possessed = ControlMechanic.IsPossessed(world, npc);
             if (!possessed)
                 EvaluateProfessionSwitch(world, ctx, npc, laborIndex, stage);
@@ -242,10 +243,19 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 bool workHour = LivingWorld.Simulation.Observation.PurchaseTally.Diagnose && npc.Employer is not null
                     && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) == ActionType.Work;
                 var diag = world.PurchaseTally;
-                if (npc.ControlledAction is { } playerAction)
+                // #908: sem ordem, o corpo conduzido com sede, fome ou sono urgentes decide como qualquer morador; sem urgência, só acaba o cuidado que começou
+                if (urgent && npc.Household is null) LivingWorld.Simulation.Population.Family.SoloHousehold.EnsureFor(world, npc); // qualquer um, conduzido ou não
+                bool bodyNeed = npc.ControlledAction == ActionType.Idle && urgent
+                    && (IsUrgent(npc.HungerAt(now), rules) || IsUrgent(npc.ThirstAt(now), rules) || IsUrgent(npc.SleepAt(now), rules))
+                    && LivingWorld.Simulation.Players.BodyCare.Presses(world, npc); // #958: na luta e na forma, só o que mata
+                bool washes = !possessed && !bodyNeed && npc.ControlledAction == ActionType.Idle && FetchesWashWater(world, npc, marketIndex)
+                    && LivingWorld.Simulation.Players.BodyCare.Due(world, npc, true, nowMs); // sem teto, a água do banho
+                bool caring = washes || !possessed && npc.ControlledAction == ActionType.Idle && LivingWorld.Simulation.Players.BodyCare.Due(world, npc, bodyNeed, nowMs);
+                if (caring) LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopCharge(world, ctx, npc); // #958: ir se cuidar encerra a carga, como na ordem do jogador
+                if (npc.ControlledAction is { } playerAction && !(caring && bodyNeed))
                 {
                     // Controlador externo: troca só a escolha. A resolução abaixo (percepção, passos, viagem) é a de qualquer NPC.
-                    candidate = playerAction;
+                    candidate = washes ? ActionType.Buy : caring ? LivingWorld.Simulation.Players.BodyCare.Carry(world, npc, justCompleted) : playerAction;
                     if (playerAction == ActionType.UsePower) // AD-196: a invocação sai da mesma lista de oportunidades do motor
                         (candidate, pendingPower) = ControlledPower(world, npc, now);
                 }
@@ -264,7 +274,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         wakeReason: justCompleted ? WakeReason.ActionCompleted : WakeReason.UrgentNeed,
                         previousIntent: npc.CurrentIntent,
                         captureTrace: recordTrace,
-                        eligibility: EligibilityOf(world, npc),
+                        eligibility: caring ? LivingWorld.Simulation.Players.BodyCare.Limit(EligibilityOf(world, npc)) : EligibilityOf(world, npc),
                         brainGains: brainOn ? BrainMechanic.GainsFor(world.BrainRules!, npc, now) : null,
                         recountWinner: brainOn);
                     candidate = decision.Action;
@@ -380,6 +390,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     candidate = LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world) is { SleepFirst: not null } && LivingWorld.Simulation.Objects.Rhythm.Applies(world, npc)
                         && (npc.CurrentAction == ActionType.Sleep || LivingWorld.Simulation.Objects.Rhythm.WantsBed(world, npc, nowMs)) ? ActionType.Sleep : ActionType.Idle;
 
+                if (caring) candidate = LivingWorld.Simulation.Players.BodyCare.Limit(candidate); // #908: trabalhar, conversar e usar poder são do jogador
+
                 LivingWorld.Simulation.Objects.SocialOuting.Look(world, npc, nowMs, marketIndex); // #378: o que a pessoa vê no lugar de ver gente (a espera sem ninguém, a desistência)
                 if (world.Careers is { Outings.Count: > 0 }) LivingWorld.Simulation.Objects.PastimeOuting.Look(world, npc, nowMs); // #297: a chegada ao largo, a estada, a volta
                 // #242: quem está de folga sai; quem deixou o turno por humor, corpo ou cuidado de doente (a rotina diz trabalho) fica onde está
@@ -468,12 +480,12 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 // #297: o passatempo escolheu sair ao largo: este despertar é a ida, pela viagem da folga (o destino vem da saída guardada; a porta, a roupa e o caminho são os de sempre)
                 if (cared && world.Careers is { Outings.Count: > 0 } && LivingWorld.Simulation.Objects.PastimeOuting.HeadsOut(world, npc) && npc.BodyTask is null) { cared = false; candidate = ActionType.Idle; }
                 chosen = cared ? ActionType.Idle
-                    : npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle
+                    : npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle && !(caring && candidate != ActionType.Idle)
                     ? ActionType.Idle // #222: o corpo do jogador "à toa" fica onde está (não vai à toa em casa); o jogador o conduz
                     : ResolveWithStepCap(npc.Id.Value, candidate, world, npc, marketIndex, rules.MaxActionSelectionSteps);
                 // #410: no mundo dos usos (eatByUse) comer em casa é um uso: a ação Eat que o motor escolhe para o corpo que se cuida sozinho vira a refeição ou o lanche do catálogo; sem uso que comece
                 // (sem apetite, a mesa ocupada, nada que o uso coma) a pessoa fica à toa em casa. Antes a ação abstrata tirava uma refeição da despensa ao acabar, por fora do uso (e às vezes depois dele)
-                if (chosen == ActionType.Eat && (npc.ControllerId is null || LivingWorld.Simulation.Objects.CriticalNeeds.FreeBody(world, npc)) && LivingWorld.Simulation.Objects.CriticalNeeds.EatsByUse(world, npc)
+                if (chosen == ActionType.Eat && (npc.ControllerId is null || caring || LivingWorld.Simulation.Objects.CriticalNeeds.FreeBody(world, npc)) && LivingWorld.Simulation.Objects.CriticalNeeds.EatsByUse(world, npc)
                     && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc))
                 {
                     LivingWorld.Simulation.Objects.CriticalNeeds.EatByUse(world, ctx, npc, now, nowMs);
@@ -696,7 +708,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             return false;
 
         // #222: o corpo do jogador não passeia nem anda sozinho no trabalho: quem o move é o jogador (walk)
-        if (npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle) return false;
+        // #908: menos o que ele come, compra e dorme por conta própria, sem ordem: isso acaba e vale como para qualquer morador
+        if (npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle && !LivingWorld.Simulation.Players.BodyCare.Underway(world, npc)) return false;
 
         // Sem workplace real (Employer nulo), Work nunca fabrica deslocamento —
         // NPC bloqueado fica onde está em vez de "trabalhar" andando à toa sem destino nenhum.

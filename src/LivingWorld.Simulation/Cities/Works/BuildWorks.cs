@@ -10,6 +10,7 @@ using LivingWorld.Simulation.Cities.Layout;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cities.Works;
@@ -154,7 +155,7 @@ public static class BuildWorks
                 building = [];
                 foreach (var w in world.Ground!.Builds) if (w.Kind == BuildKind.House) building.Add(w.Household);
             }
-            if (building!.Contains(household.Id.Value) || !NeedsHouse(world, household, tenants, host!)) continue;
+            if (building!.Contains(household.Id.Value) || !NeedsHouse(world, household, tenants, host!) || SoloHousehold.IsConductedAlone(world, household)) continue;
             if (world.FindActiveCity(household.City) is not { } city) continue;
             var members = new List<Npc>();
             bool adult = false;

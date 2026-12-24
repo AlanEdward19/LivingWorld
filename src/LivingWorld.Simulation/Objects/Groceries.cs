@@ -31,10 +31,11 @@ public static class Groceries
 
     private static long DayMs(WorldState world) => world.Calendar.HoursPerDay * (long)WorldMillis.PerHour;
 
-    /// <summary>A casa desta pessoa faz as compras pelo mercado do sandbox (o caminho da vila, AD-148, não a leva à banca). #1141: a ida da lista sai da porta de casa; a família sem teto
-    /// não tem porta de onde sair, e vai à banca a pé pelo caminho da vila (antes a vontade de comprar virava cama, e ela morria de sede e fome ao lado do mercado).</summary>
-    public static bool Handles(WorldState world, Npc npc) => npc.ExtraNeeds is not null && Of(world) is not null
-        && !(npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: true });
+    /// <summary>A casa desta pessoa faz as compras pelo mercado do sandbox (o caminho da vila, AD-148, não a leva à banca). #908, #1141: a ida da lista sai da porta de casa (<see cref="Shop"/>);
+    /// quem não tem teto, ou nem domicílio, não tem porta de onde sair, e vai à banca a pé pelo caminho da vila. Antes a vontade de comprar virava cama ou ficar à toa, e ele morria de sede e
+    /// fome ao lado do mercado, com dinheiro no bolso.</summary>
+    public static bool Handles(WorldState world, Npc npc) =>
+        npc.ExtraNeeds is not null && Of(world) is not null && npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false };
 
     /// <summary>A pessoa está no mercado (fora do mapa).</summary>
     public static bool IsAway(WorldState world, Npc npc) => world.Food is { Out: > 0 } food && npc.Household is { } h && food.TripOf(h.Value, npc.Id.Value) is not null;
@@ -263,9 +264,10 @@ public static class Groceries
     /// <summary>Quem ninguém conduz, em casa e acordado, adulto, vê a lista da casa e, com alguma ida devida e ninguém da casa no mercado, sai para ela (a grande; sem tempo para ela, a rápida, se
     /// também devida). Com fome e comida em casa, come antes. Quem está de cama pela doença (ou não tem como ir) e vê a casa quase sem comida pede a entrega do mercado (<c>delivery</c>).
     /// Verdadeiro se saiu ou pediu.</summary>
-    public static bool Shop(WorldState world, TickContext ctx, Npc npc, long nowMs, bool woke = false)
+    /// <param name="starving">#908: o corpo conduzido, parado numa forma (#958), que a fome já está matando: vai como o corpo livre iria.</param>
+    public static bool Shop(WorldState world, TickContext ctx, Npc npc, long nowMs, bool woke = false, bool starving = false)
     {
-        if (Of(world) is not { } g || !Decides(world, npc) || !npc.IsAlive || npc.AgeYears(world.CurrentDate) < g.MinAgeYears || !CriticalNeeds.AtHomeNow(world, npc) || CareerWork.IsAway(world, npc)) return false;
+        if (Of(world) is not { } g || !Decides(world, npc, starving) || !npc.IsAlive || npc.AgeYears(world.CurrentDate) < g.MinAgeYears || !CriticalNeeds.AtHomeNow(world, npc) || CareerWork.IsAway(world, npc)) return false;
         if (FairSellers.TryGo(world, ctx, g, npc, nowMs, woke)) return true; // #1027: vender na feira de hoje
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || world.Food?.Of(hid.Value) is not { Trip: null } house) return false;
         if (MealsOut.TryGo(world, ctx, g, npc, household, house, nowMs, woke) || GoFair(world, ctx, g, npc, household, house, nowMs, woke)) return true; // #349: a refeição de fora e a feira do dia
@@ -397,7 +399,8 @@ public static class Groceries
     private static double FirstLine(GroceryRules g) => Math.Max(g.HungryBelow > 0 ? 0.25 : 0, g.FirstBelowDays);
 
     /// <summary>#475: quem decide a compra da casa sozinho: quem ninguém conduz e o corpo do jogador deixado ao livre-arbítrio, sem ordem (o mesmo caminho; a ordem do jogador vai por <see cref="PlayerGo"/>).</summary>
-    private static bool Decides(WorldState world, Npc npc) => npc.ControllerId is null || Of(world) is { FirstBelowDays: > 0 } && CriticalNeeds.FreeBody(world, npc);
+    private static bool Decides(WorldState world, Npc npc, bool starving = false) =>
+        npc.ControllerId is null || Of(world) is { FirstBelowDays: > 0 } && (starving || CriticalNeeds.FreeBody(world, npc));
 
     /// <summary>#404: alguém da casa está num uso que gasta comida (cozinhando, comendo): a refeição da casa está de fato a caminho, mesmo com a despensa já sem nada.</summary>
     internal static bool MealUnderWay(WorldState world, Household household)
