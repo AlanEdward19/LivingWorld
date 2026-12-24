@@ -21,7 +21,7 @@ public sealed record UniverseRecord(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CosmosId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FactRewrite? Rewrite = null);
 
-/// <summary>A gênese de uma linha aberta para reescrever um fato (#62, ADR-0015): quem mandou, que data era na linha-mãe e que fato dela a filha
+/// <summary>A gênese de uma linha aberta para reescrever um fato (#62, ADR-0015): quem mandou, que data era no mundo aberto e que fato a filha
 /// ainda não viveu. Mora na ficha da filha, e só o console a lê.</summary>
 public sealed record FactRewrite(string Actor, long OrderedAtMs, long FactId, string FactKind, long FactMs);
 

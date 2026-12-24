@@ -148,6 +148,11 @@ public class FactRewriteTests
         var common = host.Service.Jump(DayMs, enter: false, null, "admin").Value!.Universe!.Id;
         var line = host.Service.Rewrite(fact.Id, "ana", null, enter: false).Value!.Universe;
         Assert.Equal(["pinned"], line.AnchorKinds);
+        var held = host.Library.Held;
+        host.Library.Held = _ => "presa";
+        Assert.Equal(409, host.Service.Remove(common, evenPinned: true).Status);
+        host.Library.Held = held;
+        Assert.Empty(host.View(common).AnchorKinds); // recusada, a linha comum não sai marcada
         host.Live(5, wait: true);
         Assert.Equal([common], host.Service.Collect().Value!.Removed);
         Assert.Equal(409, host.Service.Remove(line.Id).Status);
@@ -157,7 +162,6 @@ public class FactRewriteTests
         Assert.Equal(409, host.Service.Remove(line.Id, evenPinned: true).Status); // aberta
         Assert.Contains("pinned", host.View(line.Id).AnchorKinds); // recusada, a marca fica
         host.Enter(mother);
-        var held = host.Library.Held;
         host.Library.Held = _ => throw new IOException("disco");
         Assert.Throws<IOException>(() => host.Service.Remove(line.Id, evenPinned: true));
         host.Library.Held = held;

@@ -31,6 +31,8 @@ que a linha em que ele aconteceu não mude nem um byte.
 4. Fato desconhecido: 404. Sem instante anterior, multiverso desligado ou ocupado: 409, e nenhuma linha é aberta.
    Enquanto o fato é procurado, o menu de mundos salvos não abre outro: a linha nasceria do mundo errado.
 5. Sem o token de admin: 403. O pedido aceito e a listagem vão para a auditoria; nenhuma rota do jogo diz quem mandou.
+6. A linha nasce fixada: a coleta não a leva, e apagá-la sem `pinned=true` dá 409. Com ele, só a marca deixa de segurar: aberta, com viajante ou
+   com outra linha saída dela, continua recusada e a marca fica. Na tela, "Apagar esta linha" vale para a que só a marca segura, e a pergunta avisa.
 
 ## Estado salvo e desempenho
 
@@ -41,9 +43,6 @@ tick. A ordem custa o mesmo que um `jump`.
 
 `/multiverse/diff` (#690) já compara duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado. Falta a amostra de
 fatos diferentes por significância, que fica para uma entrega própria.
-
-6. A linha nasce fixada: a coleta não a leva, e apagá-la sem `pinned=true` dá 409. Com ele, só a marca deixa de segurar: aberta, com viajante ou
-   com outra linha saída dela, continua recusada e a marca fica. Na tela, "Apagar esta linha" vale para a que só a marca segura, e a pergunta avisa.
 
 ## Decidido depois
 

@@ -102,6 +102,11 @@ func test_who_only_plays_sees_only_people_they_know() -> void:
 	var there := Kit.all_text(screen.lines.sides[1])
 	check(not "Ana" in here and "Nada de diferente com quem você conhece" in here, here)
 	check(not "morreu" in there and not "faleceu" in there, "nem a morte de um estranho: %s" % there)
+	_universes[3] = _line("a1", "a", "Neta", 70, 75, false, ["pinned"])
+	check(await screen.data.load_all(), "relê as linhas")
+	screen.lines.refresh()
+	screen.lines.tree.select(2)
+	check(not screen.lines.delete_button.visible, "quem só joga não apaga linha, nem a marcada para ficar")
 	opened[0].queue_free()
 
 
