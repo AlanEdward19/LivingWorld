@@ -73,8 +73,9 @@ public sealed record MealPlace(int LocationType, int WalkMin, int StayMin, IRead
 public sealed record NeedGain(string Need, double Amount);
 
 /// <summary>#349: o almoço do turno. <c>Box</c>: o que vai na marmita, na ordem, e quanto da pausa cada um dá; quem saiu de casa com menos de <c>PackMin</c> minutos de pé não teve tempo de preparar. Sem
-/// marmita, na pausa compra a refeição mais barata aberta perto do trabalho; sem isso também, a pausa não mata a fome.</summary>
-public sealed record LunchRules(IReadOnlyList<LunchItem> Box, int PackMin);
+/// marmita, na pausa compra a refeição mais barata aberta perto do trabalho; sem isso também, a pausa não mata a fome. <c>Plate</c> (#1147): quantos pontos de fome dá o prato inteiro da marmita (a comprada dá os do
+/// lugar que a vendeu); nulo: os pontos da pausa do cargo.</summary>
+public sealed record LunchRules(IReadOnlyList<LunchItem> Box, int PackMin, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Plate = null);
 
 /// <summary>#349: um alimento que serve de marmita: o recurso e a fração da fome da pausa que ele mata.</summary>
 public sealed record LunchItem(int Resource, double Share);

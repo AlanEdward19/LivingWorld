@@ -50,6 +50,8 @@ public class ReopenInFineStep771Tests
     [InlineData("vila-pequena", 4242UL, 480, 1234)]
     [InlineData("grande-metropole", 2UL, 72, 2222)]
     [InlineData("grande-metropole", 4242UL, 24, 12000)]
+    [InlineData("vale-da-serra", 9UL, 24, 700)] // #308: encosta, mina e gruta
+    [InlineData("vale-da-serra", 2UL, 24 * 20, 2900)]
     public void A_world_reopened_in_the_middle_of_the_fine_step_goes_on_as_if_it_never_closed(string period, ulong seed, int hoursBefore, int stepsBefore)
     {
         var (world, clock) = Load(period, seed);
@@ -363,9 +365,10 @@ public class ReopenInFineStep771Tests
 
     private static (WorldState World, WorldClock Clock) Load(string period, ulong seed, string? powers = null, int? urgency = null)
     {
-        if (period != "sandbox-casal" && powers is null) return MenuWorlds.Load(period, seed);
-        var root = JsonNode.Parse(period != "sandbox-casal" ? DefaultPeriodSeeder.PayloadFor(period)
-            : File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", "sandbox-casal.json")))!;
+        bool isFile = !DefaultPeriodSeeder.PresetIds.Contains(period);
+        if (!isFile && powers is null) return MenuWorlds.Load(period, seed);
+        var root = JsonNode.Parse(!isFile ? DefaultPeriodSeeder.PayloadFor(period)
+            : File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", $"{period}.json")))!;
         root["Seed"] = seed;
         if (powers is not null) root["Extraordinary"] = JsonNode.Parse(powers);
         if (urgency is not null) root["UrgencyThreshold"] = urgency; // quanto falta para a pessoa decidir pela necessidade, e não pela rotina
@@ -419,6 +422,7 @@ public class ReopenInFineStep771Tests
         Assert.True(saved.Remove("InFineStep"));
         saved.Remove("OpenTradeContacts");
         saved.Remove("LaborOfDay");
+        saved.Remove("PotsOfDay"); // #1143
         saved.Remove("ChosenPowers");
         saved.Remove("ForesightOfHour");
 

@@ -83,6 +83,7 @@ public static partial class StreetRoutes
         }
         // #772: a busca corre também na saída de quem vai ao trabalho: a foto dos prédios é lida uma vez, e os vetores são os da busca anterior
         var cover = world.GroundCover;
+        var mines = world.Mines;
         long Own(int x, int y) => cover is not null && new CellCoord(x, y) is var cell && cover.Covers(cell) ? cover.First.GetValueOrDefault(cell)?.Id.Value ?? 0 : 0;
         int size = span * (y1 - y0 + 1);
         if (_cost is null || _cost.Length < size) (_cost, _back) = (new int[size], new int[size]);
@@ -113,7 +114,9 @@ public static partial class StreetRoutes
                     int next = y * w + x;
                     long owner = Own(x, y);
                     if (owner != 0 && owner != ownO && owner != ownD) continue;
-                    if (dx != 0 && dy != 0 && (owner != here || Own(x, at / w) != here || Own(at % w, y) != here)) continue; // a diagonal só com as quatro células da quina do mesmo dono
+                    if (next != to && mines?.Keeps(new CellCoord(x, y)) == true) continue; // #308: a volta do prédio não entra no poço nem no monte
+                    if (dx != 0 && dy != 0 && (owner != here || Own(x, at / w) != here || Own(at % w, y) != here
+                        || (mines is not null && (mines.Keeps(new CellCoord(x, at / w)) || mines.Keeps(new CellCoord(at % w, y)))))) continue; // a diagonal só com as quatro células da quina do mesmo dono, e nenhuma dos lados na mina
                     int step = dx != 0 && dy != 0 ? 14 : 10;
                     int total = spent + step + (state.Net[next] ? 0 : step / 5) + (owner != 0 ? 20 * step : 0) + (state.Water[next] ? 10 * step : 0);
                     if (total >= cost[Local(next)]) continue;

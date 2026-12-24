@@ -679,6 +679,33 @@ func test_at_3x_and_10x_who_walks_still_goes_around_who_stands() -> void:
 	app.queue_free()
 
 
+## No pulo do tempo (acima de 300×) quem anda faz mais de 7 m por quadro: ninguém procura de quem se desviar, e o desvio começado desfaz-se.
+## Controle: a 10×, no mesmo lugar, desvia-se.
+func test_in_a_time_skip_nobody_dodges_and_back_at_10x_they_do() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	_town(npcs, [])
+	npcs.clock.set_status(11.0 + 4.0 / 3600.0, 10.0 / 3600.0, false)
+	npcs.clock.tick = 11.0 + 4.0 / 3600.0
+	npcs.clock.jumped = 0.0
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [
+		{"id": {"value": 95}, "location": {"x": 6, "y": 13}, "currentAction": 5, "city": {"value": "city-a"}, "actionStartedAtMs": 10 * H},
+		_leg(96, _line(16, 13), 11 * H, 11 * H + 16000)]}))
+	npcs.advance(0.0, Vector3.ZERO, 40.0, false, false)
+	var walker = npcs.nodes[96]
+	for f in 4 * npcs._every: # o índice de parados é refeito a cada duas voltas
+		npcs._separate()
+		npcs._frame += 1
+	check(walker.avoid_goal != Vector3.ZERO, "controle: a 10× desvia-se de quem está parado adiante (%s, parado em %s, relógio %.1f s)" % [walker.position, npcs.nodes[95].position, (npcs.clock.tick - 11.0) * 3600.0])
+	npcs.clock.set_status(npcs.clock.tick, 1.0, false)
+	for f in 4 * npcs._every: # o índice de parados é refeito a cada duas voltas
+		npcs._separate()
+		npcs._frame += 1
+	eq(walker.avoid_goal, Vector3.ZERO, "a 1 h por segundo não")
+	check(walker.walk.give == 0.0 and walker.walk.meet == 0.0 and not walker.walk.meeting, "nem cede nem espera")
+	app.queue_free()
+
+
 ## Uma casa de x 4 a 7; a porta é a face x = 8, na linha 13.
 func _house() -> Array:
 	var house: Array = []

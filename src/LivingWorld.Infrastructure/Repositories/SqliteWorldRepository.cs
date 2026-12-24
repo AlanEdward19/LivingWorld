@@ -186,4 +186,39 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
 
         return decoded;
     }
+
+    public IReadOnlyList<EventLogRecord> LoadEventsWithCauses(BranchId branch, IReadOnlyCollection<string> kinds, int maxDepth, IReadOnlyCollection<long>? alsoCauses = null,
+        long upToTick = long.MaxValue, long beforeEvent = long.MaxValue)
+    {
+        var whole = context.EventLog.AsNoTracking().Where(l => l.BranchId == branch.Value);
+        var log = whole.Where(l => l.Tick < upToTick || (l.Tick == upToTick && (l.EventId == null || l.EventId < beforeEvent)));
+        // O índice de cada tipo é a ordem da primeira vez que ele aparece por extenso: basta ler essas linhas para saber todos.
+        var pool = new StringInternPool();
+        EventLogKindEncoding.SeedPool(pool, whole.Where(l => !l.Kind.StartsWith(EventLogKindEncoding.InternedPrefix))
+            .OrderBy(l => l.Tick).ThenBy(l => l.Sequence).Select(l => l.Kind));
+        var stored = kinds.Concat(Enumerable.Range(0, pool.Count).Where(i => kinds.Contains(pool.Resolve(i))).Select(i => $"{EventLogKindEncoding.InternedPrefix}{i}")).ToList();
+
+        var found = log.Where(l => stored.Contains(l.Kind)).ToList();
+        var known = found.Where(l => l.EventId is not null).Select(l => l.EventId!.Value).ToHashSet();
+        var wanted = found.Where(l => l.CauseEventId is not null).Select(l => l.CauseEventId!.Value).Concat(alsoCauses ?? []).Where(known.Add).ToList();
+        for (int depth = 0; depth < maxDepth && wanted.Count > 0; depth++)
+        {
+            var next = new List<long>();
+            // O log não tem índice por evento: a lista vai inteira num parâmetro só, e cada nível custa uma varredura, com 5 causas ou 80 mil.
+            foreach (var cause in log.Where(l => l.EventId != null && EF.Parameter(wanted).Contains(l.EventId.Value)))
+            {
+                found.Add(cause);
+                if (cause.CauseEventId is { } id && known.Add(id)) next.Add(id);
+            }
+
+            wanted = next;
+        }
+
+        foreach (var row in found) row.Kind = EventLogKindEncoding.Decode(row.Kind, pool);
+        return found.OrderBy(l => l.Tick).ThenBy(l => l.Sequence).ToList();
+    }
+
+    // o resumo do ruído do dia (EventLogCompactor) é gravado com número 0: não é o primeiro evento de ninguém
+    public long? FirstEventId(BranchId branch) => context.EventLog.AsNoTracking().Where(l => l.BranchId == branch.Value && l.EventId > 0)
+        .OrderBy(l => l.Tick).ThenBy(l => l.Sequence).Select(l => l.EventId).FirstOrDefault();
 }

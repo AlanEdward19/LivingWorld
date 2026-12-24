@@ -68,7 +68,9 @@ public static class BodySymptoms
     {
         if (npc.ExtraNeeds is null || RulesOf(world) is not { } rules) return null;
         foreach (var def in rules.Defs)
-            if (def.Refuse is { } refuse && refuse.TryGetValue(need, out var above) && Intensity(world, rules, npc, def.Id, ms) >= above) return def;
+            if (def.Refuse is { } refuse && refuse.TryGetValue(need, out var above) && Intensity(world, rules, npc, def.Id, ms) is var felt && felt >= above)
+                return !world.FineTime && felt < 2 * above && CriticalNeeds.RulesOf(world) is { } critical && critical.Below.TryGetValue(need, out double line) && HomeLife.Value(world, npc, need, ms) < line
+                    ? null : def; // #1147: de hora em hora, a necessidade crítica vence o enjoo moderado: entre uma onda e outra desce um pouco, e a hora cheia não vê esse intervalo. O forte, o dobro da linha do dado, ainda recusa tudo
         return null;
     }
 
@@ -173,6 +175,8 @@ public static class BodySymptoms
             long window = (rules.Faint?.RepeatHours ?? 24) * (long)WorldMillis.PerHour;
             long helpWindow = (rules.Help?.EveryH ?? 0) * (long)WorldMillis.PerHour;
             bool stale = state.HelpedMs > 0 && ms - state.HelpedMs >= helpWindow;
+            bool followed = Illness.UnderCare(world, npc, state, ms);
+            stale |= state.SeenMs is not null && !followed;
             foreach (var e in state.Episodes) stale |= e.EndMs <= ms;
             foreach (var f in state.Faints) stale |= ms - f >= window;
             if (stale)
@@ -181,6 +185,7 @@ public static class BodySymptoms
                     Episodes = state.Episodes.Where(e => e.EndMs > ms).ToList(),
                     Faints = state.Faints.Where(f => ms - f < window).ToList(),
                     HelpedMs = ms - state.HelpedMs < helpWindow ? state.HelpedMs : 0,
+                    SeenMs = followed ? state.SeenMs : null,
                 });
         }
 

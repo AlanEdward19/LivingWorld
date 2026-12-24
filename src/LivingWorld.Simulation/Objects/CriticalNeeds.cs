@@ -339,6 +339,20 @@ public static class CriticalNeeds
         return place > 0; // o vaso da casa visitada ocupa o corpo; o banheiro de lá fora não muda a ação (o turno segue e a decisão da hora corre)
     }
 
+    /// <summary>#1150: no passo de uma hora a pessoa faz uma coisa por hora, e os 5 minutos do vaso perdiam a vez para a conversa, a água e a refeição: a bexiga ia a zero a dez metros do banheiro. O que o dado manda
+    /// atender onde a pessoa estiver (<c>interrupt.away</c>) cabe no meio da hora: quem está acordado em casa, abaixo da linha de interromper, com a peça que o atende, foi e voltou, sem gastar a vez. No passo fino ele
+    /// anda até lá; quem dorme segue a regra do crítico; quem joga com o livre-arbítrio desligado decide sozinho.</summary>
+    internal static void MidHour(WorldState world, Npc npc, long nowMs)
+    {
+        if (world.FineTime || RulesOf(world)?.Interrupt is not { MidHour: true, Away: { } away } it || npc.CurrentAction == ActionType.Sleep || CareerWork.IsAway(world, npc)) return;
+        foreach (var (need, useId) in away)
+        {
+            if (!it.Below.TryGetValue(need, out var line) || HomeLife.Value(world, npc, need, nowMs) is not { } level || level >= line) continue;
+            if (npc.ControllerId is not null && !FreeWillOn(world, npc) || !AtHome(world, npc) || !HomeLife.HomeServes(world, npc, need)) return;
+            ObjectUsage.UseElsewhere(world, npc, useId, nowMs);
+        }
+    }
+
     /// <summary>#278: uma linha de procura do corpo livre: a faixa <c>seek</c> do dado ou a urgência do plano, a maior por necessidade (<c>Planned</c>: veio do plano; <c>Habit</c>: do hábito que a pede); <c>Gap</c> é o quanto falta até a linha (a ordem de atender).</summary>
     private struct SeekLine
     {
