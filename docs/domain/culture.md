@@ -21,7 +21,7 @@ Os eixos são dado (`Axes`): id, norma da época, faixa e o quanto cada traço d
 3. **Experiência** (`Experiences`): surto, fome, crime, falência e negócio novo empurram eixos de quem vive na cidade, com teto por ano.
 4. **Cidade** anda 20% na direção dos moradores e até 15% na das vizinhas ao alcance de um dia de caminhada (contato).
 5. **Referência** de cada cultura anda 10% na direção das cidades dela, por população: o povo inteiro muda sem deixar de ser um.
-6. **Cisão**: 5 anos seguidos a mais de 3 pontos da referência, 20 moradores e a maioria mais perto do novo jeito que do antigo →
+6. **Cisão**: 25 anos seguidos a mais de 3 pontos da referência, 50 moradores e a maioria mais perto do novo jeito que do antigo →
    cultura nova, evento `CultureEmerged`, com causa: o acontecimento de `Experiences` que mais marcou a cidade desde que ela tem
    aquele povo (sem nenhum, só deriva e a causa fica vazia). O idioma não muda: quem se separa segue com a língua e com a técnica que já tinha.
 
@@ -53,8 +53,22 @@ e a nota de cada cidade vale `1 ÷ (1 + peso × dissonância)`.
 
 ## O que é suposição
 As magnitudes do preset (taxas, pesos, empurrões) são declaradas, não medidas na história; o sentido segue a literatura (ameaça e
-escassez → normas mais rígidas). O limiar de 3 pontos foi calibrado: vilas isoladas de 100 pessoas distam entre si, em média, 1,7 ponto
-aos 10 anos, 2,2 aos 20 e 3,3 aos 30 (6 seeds), então a cisão leva gerações.
+escassez → normas mais rígidas).
+
+**Cisão, calibrada em mundos inteiros** (3 vilas de 100 pessoas, 100 anos, `CultureCenturyReport`). Com os limiares de antes (3 pontos,
+5 anos, 20 moradores) os quatro mundos sem contato se dividiam entre o ano 10 e o 18, menos de uma geração, quase sempre num vilarejo de
+20 a 40 pessoas: ali a média anda por acaso. Os 3 pontos ficaram. Os anos passaram a uma geração (25: quem nasceu já no jeito novo é
+adulto) e o mínimo, a 50 moradores. Os números foram escolhidos nas sementes 1 a 4 e conferidos nas 5 a 20, com o mesmo resultado:
+
+| Braço | Mundos | Dividiram | Ano da primeira cisão | Mediana |
+| --- | --- | --- | --- | --- |
+| Vilas longe, sem contato | 20 | 20 | 37 a 90 | 54 |
+| Vilas ligadas por estrada | 20 | 2 | 38 a 71 | 54,5 |
+| Vilas longe, deriva desligada (controle) | 20 | 0 | — | — |
+
+Cada mundo para na primeira cisão, e todas tiveram um acontecimento como causa. Os três braços usam as
+mesmas 20 sementes. Para repetir: `LW_CULTURE_ARM=far LW_CULTURE_STOP=1 LW_CULTURE_FROM=1 LW_CULTURE_TO=20 bash scripts/test.sh
+--project longrunning --filter "Category=Report&FullyQualifiedName~CultureCenturyReport.Peoples"` (`near`, `off`: os outros braços; ~40 min por mundo).
 
 A migração também foi calibrada em mundo inteiro (3 vilas de 100, 20 anos). Dentro de um povo só, a casa típica fica a 5,5 pontos do
 perfil da cidade e 1 em 100 passa de 9 a 10, só pelo temperamento. A tolerância é 6: quem mal passa dela pensa em sair uma vez em
