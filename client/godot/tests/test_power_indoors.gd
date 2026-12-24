@@ -208,12 +208,47 @@ func test_the_light_stops_at_the_walls_and_only_a_few_cast_shadows() -> void:
 	eq(lit.size(), PowerLayer.INDOOR_LIGHTS, "só algumas luzes com sombra")
 	for fx in lit:
 		eq(fx.light.shadow_enabled, true, "a parede segura a luz")
-		eq(fx.light.shadow_caster_mask, InteriorView.LAMP_SHADOW_LAYER, "só as paredes fazem sombra nela")
+		eq(fx.light.shadow_caster_mask, InteriorView.POWER_SHADOW_LAYER, "só as paredes fazem sombra nela")
 	for fx in made:
 		layer.stop(fx.id)
 	_run(3.0)
 	var street = layer.find(layer.play("aura-brasa", {"from": _spot(-5.5, 0.5)}))
 	eq(street.light.shadow_enabled, false, "a mesma luz, na rua, volta ao de sempre")
+	_end()
+
+
+## O golpe que segue além da parede (o motor manda o fim dele; o desenho corta): a luz não pode ir junto e acender o outro lado.
+func test_the_light_of_a_shot_past_the_wall_stays_in_the_room() -> void:
+	for high in [0.5, 40.0]:
+		_setup([])
+		var fx = layer.find(layer.play("feixe-aurora", {"from": _spot(0.5, 0.5), "to": _spot(9.0, 0.5, high)}))
+		var seen := 0
+		for i in 60:
+			layer.advance(1.0 / 60.0)
+			if fx.light != null and fx.light.light_energy > 0.0:
+				seen += 1
+				check((fx.indoors.box as AABB).grow(-0.04).has_point(fx.light.position), "a luz saiu do cômodo: %s de %s" % [fx.light.position, fx.indoors.box])
+		check(seen > 20, "a luz acende")
+		_end()
+
+
+func test_one_piece_per_floor_holds_the_light_and_only_after_a_power() -> void:
+	_setup([])
+	var shades := func() -> Array: return view.find_children("PowerShade*", "MeshInstance3D", true, false)
+	eq(shades.call().size(), 0, "casa sem poder não paga nada")
+	for x in [0.5, 1.5, 3.5]:
+		layer.play("aura-brasa", {"from": _spot(x, 0.5)})
+	eq(shades.call().size(), 1, "uma peça para o andar todo")
+	var shade: MeshInstance3D = shades.call()[0]
+	eq(shade.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "não aparece")
+	eq(shade.layers, InteriorView.POWER_SHADOW_LAYER, "e só a luz dos poderes a vê")
+	var box: AABB = shade.global_transform * shade.get_aabb()
+	for wall: AABB in view._level_walls(0):
+		check(box.grow(0.001).encloses(wall), "cobre a parede %s" % wall)
+	var points: PackedVector3Array = shade.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	check(points.size() > 500, "em malha fina: %d vértices" % points.size())
+	view.show_interior(_house([]), AT, ActionLabels.new())
+	eq(shades.call().size(), 1, "a casa refeita (tinta, reforma) segue segurando a luz")
 	_end()
 
 

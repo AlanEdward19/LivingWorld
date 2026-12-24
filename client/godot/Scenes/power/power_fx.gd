@@ -6,6 +6,7 @@ const Grid := preload("res://Scenes/grid.gd")
 
 const FADE_IN := 0.14
 const FADE_OUT := 0.32
+const LIGHT_GAP := 0.25 ## u: a luz fica a isto do limite do cômodo, na frente da parede (`WallPanels.THICKNESS`) e não dentro dela
 const CALM_LIGHT := 0.95 ## com "Reduzir clarões" a luz na rua não passa do que uma aura acende
 
 var id := 0
@@ -105,10 +106,17 @@ func clock(i: int, k: float, on: float, bright: float = 1.0) -> void:
 		parts[i].set_instance_shader_parameter("fx", Vector4(age, k, on, bright * float(data.intensity) * layer.flash_scale()))
 
 
+## #722: a luz fica do lado de cá da parede e abaixo do topo dela, mesmo quando o golpe segue para fora do cômodo.
+func _in_room(at: Vector3) -> Vector3:
+	var box: AABB = indoors.box
+	var gap := Vector3(LIGHT_GAP, LIGHT_GAP, LIGHT_GAP).min(box.size * 0.5)
+	return at.clamp(box.position + Vector3(gap.x, 0.05, gap.z), box.end - gap)
+
+
 func show_light(at: Vector3, energy: float, reach: float) -> void:
 	if light == null:
 		return
-	light.position = at
+	light.position = at if indoors.is_empty() else _in_room(at)
 	var lit: float = energy * float(data.light) * layer.flash_scale()
 	light.light_energy = minf(lit, CALM_LIGHT) if layer.calm else lit
 	light.omni_range = reach

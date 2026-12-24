@@ -35,6 +35,7 @@ static func own_material(name: String, indoors: bool = false) -> ShaderMaterial:
 
 
 const ROOM_FADE := 0.10 ## u: some macio ao chegar na parede (no vão da porta não fica um corte reto)
+const ROOM_AHEAD := 0.3 ## u: dentro de casa o clarão avança no máximo isto; mais que uma parede, ele aparecia pelo lado de fora dela
 const CARD_AT := {"glow": "world - view * ahead", "spark": "at"} ## o ponto da peça, se não é o próprio vértice (o brilho avança para a câmera)
 static var _indoor: Dictionary = {}
 
@@ -48,6 +49,7 @@ static func _indoor_shader(name: String) -> Shader:
 	var code: String = SHADERS[name].code.replace("\r\n", "\n").strip_edges()
 	code = code.replace('#include "common.gdshaderinc"',
 		'#include "res://shaders/power/common.gdshaderinc"\ninstance uniform vec3 room_lo;\ninstance uniform vec3 room_hi;\nvarying vec3 room_at;')
+	code = code.replace("min(p0.z, dist", "min(min(p0.z, %.2f), dist" % ROOM_AHEAD)
 	code = code.replace(put, put + "\n\troom_at = %s;" % place)
 	code = code.replace("void fragment() {", "void fragment() {\n\tif (any(lessThan(room_at, room_lo)) || any(greaterThan(room_at, room_hi))) {\n\t\tdiscard;\n\t}")
 	code = code.trim_suffix("}") + "\tvec3 room_edge = min(room_at - room_lo, room_hi - room_at);\n" \

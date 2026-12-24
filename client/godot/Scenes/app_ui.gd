@@ -49,6 +49,7 @@ const HELP := "Clique: ver · Duplo clique: entrar · Botão direito: mover · R
 ## AD-197p: atalhos do modo jogador (3ª/1ª pessoa), no lugar dos do espectador.
 const PLAYER_HELP := "WASD: andar · Mouse: olhar · E: interagir · Clique: bater · Tab: ordens · C: 1ª/3ª pessoa · Z: soltar o cursor · Esc: pausa"
 const LauncherText := preload("res://Scenes/menu/launcher_text.gd")
+const InteriorView := preload("res://Scenes/interior_view.gd")
 
 
 static func build(app) -> void:
@@ -804,6 +805,7 @@ static func build_scene(app) -> void:
 	app.add_child(app.underground)
 	app._sun = DirectionalLight3D.new()
 	app._sun.shadow_enabled = true
+	app._sun.shadow_caster_mask &= ~InteriorView.POWER_SHADOW_LAYER # #722: as paredes de segurar a luz dos poderes não fazem sombra do sol
 	app._sun.directional_shadow_max_distance = 120.0
 	app.add_child(app._sun)
 	var world_environment := WorldEnvironment.new()
