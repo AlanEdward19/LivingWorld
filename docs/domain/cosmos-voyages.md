@@ -70,7 +70,7 @@ a bordo e 13 se perdem à deriva. Quem chega vem em média com 75% da saúde. Na
 meses mais tarde.
 Custo de um ano da vila pequena: 101,3% do tempo e 101,2% da alocação do mesmo mundo sem o bloco. Calcular uma viagem leva ~2 ms, uma vez.
 
-No menu, a luz de uma nave de 5 t aparece a olho nu cerca de um dia antes da queda (20,8 e 21 h nas duas da semente 692).
+No menu, a luz de uma nave de 5 t aparece a olho nu cerca de um dia antes da queda (20 a 23 h em dez chegadas).
 
 ## Limites
 - Nenhum mundo do menu tem observatório: lá só há o olho nu.
