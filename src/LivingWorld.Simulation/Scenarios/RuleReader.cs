@@ -164,7 +164,7 @@ internal static class RuleReader
         return null;
     }
 
-    /// <summary>A validação que a própria regra já tem: <c>Create</c>, <c>Validate</c> ou <c>Invalid</c>.</summary>
+    /// <summary>A validação que a própria regra já tem: <c>Create</c>, <c>Validate</c>, <c>Invalid</c> ou <c>Problem</c>.</summary>
     private static string? Invalid(Type type, object rules, string path)
     {
         foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
@@ -175,7 +175,7 @@ internal static class RuleReader
             {
                 "Create" when method.IsStatic => Arguments(type, rules, parameters),
                 "Validate" when method.IsStatic && parameters.Length == 1 && parameters[0].ParameterType == type => [rules],
-                "Validate" or "Invalid" when !method.IsStatic && parameters.Length == 0 => [],
+                "Validate" or "Invalid" or "Problem" when !method.IsStatic && parameters.Length == 0 => [],
                 _ => null,
             };
             if (arguments is null) continue;

@@ -57,5 +57,9 @@ public sealed class TeleportMechanic : ExtraordinaryMechanic
         return null;
     }
 
-    internal static void Move(Npc npc, CellCoord destination, long tick) => npc.MoveTo(destination, tick);
+    internal static void Move(Npc npc, CellCoord destination, long tick)
+    {
+        if (npc.Interior is not null) npc.ExitBuilding(); // #614: o destino nunca é um prédio; sem sair, o corpo seguia lá dentro e a próxima viagem partia de lá
+        npc.MoveTo(destination, tick);
+    }
 }

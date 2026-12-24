@@ -174,6 +174,10 @@ public sealed class ScenarioRulesTests
     [InlineData("""{"Climate":{"Preset":"Default","Weather":{"MeanTempC":[1,2]}}}""", "Rules.Climate.Weather.MeanTempC")]
     [InlineData("""{"Body":{"HeightMin":1}}""", "Rules.Body.HeightMin")]
     [InlineData("""{"Player":{"Possession":{"PursuitMinutesValue":61}}}""", "Rules.Player.Possession.PursuitMinutesValue")]
+    [InlineData("""{"Culture":{"Cultures":[{"Id":2,"Values":{"eixo-que-nao-existe":10}}]}}""", "Rules.Culture")]
+    [InlineData("""{"Organization":{"Types":[{"Id":"guilda","Succession":"nada"}]}}""", "Rules.Organization")]
+    [InlineData("""{"Dearth":{"Kitchen":{"ShareOfRation":3}}}""", "Rules.Dearth.Kitchen.ShareOfRation")]
+    [InlineData("""{"History":{"Towns":{"Events":[{"Milestone":"nao-existe","Weight":0.5,"MinPerYear":1,"MinShare":0}]}}}""", "Rules.History.Towns")]
     [InlineData("""{"Period":[{"Kind":"Merge","SourceProfessionIds":[1],"TargetProfessionIds":[2]}]}""", "Rules.Period")]
     [InlineData("""{"Period":[{"Kind":"Disappear","SourceProfessionIds":[99],"TargetProfessionIds":[]}]}""", "Rules.Period")]
     public void A_wrong_rule_fails_naming_the_field(string rules, string field)

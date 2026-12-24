@@ -18,12 +18,13 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Population.Presence;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History.Trajectory;
 
 namespace LivingWorld.Simulation.Scenarios;
 
 /// <summary>As regras do mundo que não têm bloco próprio no cenário, ou cujo bloco só liga e desliga (#162): o padrão de sempre, os interruptores
 /// (<c>CropYear</c>, <c>NaturalWater</c>, <c>Invention</c>, <c>Brain</c>, <c>Players</c>, <c>Naming</c>, <c>HouseholdCare</c>, <c>Cosmos</c>, <c>Presence</c>, <c>Dearth</c>,
-/// <c>CultureValues</c>, <c>Organizations</c>) e, por cima, o bloco <c>Rules</c>.</summary>
+/// <c>CultureValues</c>, <c>Organizations</c>, <c>TownHistory</c>) e, por cima, o bloco <c>Rules</c>.</summary>
 public sealed record ScenarioWorldRules(
     FamilyRules Family, LifeStageRules LifeStage, BodyRules Body, PerfRules Perf, HistoryRules History,
     IReadOnlyList<AnimalSpeciesRules> AnimalSpecies, IReadOnlyList<PlantSpeciesRules> PlantSpecies,
@@ -85,6 +86,9 @@ public sealed record ScenarioWorldRules(
         var organizations = LivingWorld.Simulation.Organizations.OrganizationScenarioBlock.Read(json); // #116
         if (!organizations.IsSuccess) return Result<ScenarioWorldRules>.Fail(organizations.Error!);
 
+        var towns = LivingWorld.Simulation.History.Towns.TownHistoryScenarioBlock.Read(json); // #827
+        if (!towns.IsSuccess) return Result<ScenarioWorldRules>.Fail(towns.Error!);
+
         var world = new ScenarioWorldRules(
             rules.Over(nameof(WorldState.FamilyRules), family.Value!),
             rules.Over(nameof(WorldState.LifeStageRules), ScenarioRunner.DefaultLifeStageRules),
@@ -92,7 +96,7 @@ public sealed record ScenarioWorldRules(
             // Mesmos padrões de ScenarioRunner.Create (#112 D)
             rules.Over(nameof(WorldState.PerfRules), ScenarioRunner.DefaultPerfRules),
             // Include deaths from deprivation (0.414375) as well as ordinary deaths (0.49725).
-            rules.Over(nameof(WorldState.HistoryRules), HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 }),
+            rules.Over(nameof(WorldState.HistoryRules), HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4, Towns = towns.Value }),
             rules.Over(nameof(WorldState.AnimalSpeciesRules), ScenarioRunner.DefaultAnimalSpeciesRules),
             rules.Over(nameof(WorldState.PlantSpeciesRules), ScenarioRunner.DefaultPlantSpeciesRules),
             rules.Over(nameof(WorldState.BiomeSeasonTemperatureRules), ScenarioRunner.DefaultBiomeSeasonTemperatureRules),
@@ -114,6 +118,8 @@ public sealed record ScenarioWorldRules(
             rules.Over(nameof(WorldState.OrganizationRules), organizations.Value!.Rules, offBy: Given(root, "Organizations")));
         if (rules.Error is null && world.Culture is { } culture && CultureModel.Create(culture) is { IsSuccess: false } wrongCulture)
             return Result<ScenarioWorldRules>.Fail($"{ScenarioRules.BlockId}.Culture.{wrongCulture.Error}");
+        if (rules.Error is null && world.History.Towns?.Events.FirstOrDefault(e => !SocietyMilestones.Names.Contains(e.Milestone)) is { } unknown) // #827
+            return Result<ScenarioWorldRules>.Fail($"{ScenarioRules.BlockId}.History.Towns.Events: o marco '{unknown.Milestone}' não existe");
         return rules.Error is { } wrong ? Result<ScenarioWorldRules>.Fail(wrong)
             : WrongPossession(world.Player) is { } wrongMinutes ? Result<ScenarioWorldRules>.Fail($"{ScenarioRules.BlockId}.Player.{wrongMinutes}")
             : Result<ScenarioWorldRules>.Ok(world);
