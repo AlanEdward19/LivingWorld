@@ -21,7 +21,7 @@
       "fromLy": [
         "number"
       ],
-      "fromName?": "null",
+      "fromName": "string",
       "fuel": "number",
       "health": "number",
       "hull": "number",
