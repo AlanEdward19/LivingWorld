@@ -118,7 +118,8 @@ public sealed class BehaviorPerceptionTests
         var needs = NeedsRules.Create(
             hungerDecayPerHour: 0, thirstDecayPerHour: 0, sleepDecayPerHour: 0, socialDecayPerHour: 0,
             urgencyThreshold: 70, maxActionSelectionSteps: 10, hysteresisEnabled: false,
-            continuityBonus: 0, homelessSleepEfficiency: 0.5).Value!;
+            continuityBonus: 0, homelessSleepEfficiency: 0.5).Value! with
+        { DyingInSight = DyingInSightRules.Legacy }; // o raio se mede em quem trabalha, e ele só foge na regra de antes da #1214
         var catalog = ActionCatalog.Create(
             maxDurationHours: new Dictionary<ActionType, int>
             {
@@ -161,7 +162,8 @@ public sealed class BehaviorPerceptionTests
         var needs = NeedsRules.Create(
             hungerDecayPerHour: 0, thirstDecayPerHour: 0, sleepDecayPerHour: 0, socialDecayPerHour: 0,
             urgencyThreshold: 70, maxActionSelectionSteps: 10, hysteresisEnabled: false,
-            continuityBonus: 0, homelessSleepEfficiency: 0.5).Value!;
+            continuityBonus: 0, homelessSleepEfficiency: 0.5).Value! with
+        { DyingInSight = DyingInSightRules.Legacy }; // o raio se mede em quem trabalha, e ele só foge na regra de antes da #1214
         var catalog = ActionCatalog.Create(
             maxDurationHours: new Dictionary<ActionType, int>
             {
@@ -202,7 +204,8 @@ public sealed class BehaviorPerceptionTests
         var needs = NeedsRules.Create(
             hungerDecayPerHour: 0, thirstDecayPerHour: 0, sleepDecayPerHour: 0, socialDecayPerHour: 0,
             urgencyThreshold: 70, maxActionSelectionSteps: 10, hysteresisEnabled: false,
-            continuityBonus: 0, homelessSleepEfficiency: 0.5).Value!;
+            continuityBonus: 0, homelessSleepEfficiency: 0.5).Value! with
+        { DyingInSight = DyingInSightRules.Legacy }; // o raio se mede em quem trabalha, e ele só foge na regra de antes da #1214
         var catalog = ActionCatalog.Create(
             maxDurationHours: new Dictionary<ActionType, int>
             {
