@@ -54,6 +54,7 @@ public static class SignificanceCalculator
             [WorldEventKind.RelicFound] = 1.0,
             [WorldEventKind.RelicMade] = 1.0,
             [WorldEventKind.PowerAwakened] = 1.0,
+            [WorldEventKind.PowerWeakened] = 1.0, // #1155: só sai quando alguém ainda não sabia
             [WorldEventKind.DeathNewsHeard] = 0.2, // #144: a morte já é o fato
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,

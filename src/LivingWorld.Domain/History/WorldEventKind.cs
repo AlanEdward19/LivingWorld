@@ -577,6 +577,9 @@ public enum WorldEventKind
     /// reconhecer como outro povo — payload: <c>culturaNovaId|cidadeId|culturaMaeId|distancia (pontos)|pessoas</c>.</summary>
     CultureEmerged,
 
+    /// <summary>#1155: alguma coisa enfraqueceu um portador à vista de quem não sabia — payload: <c>npcId|tipo</c>.</summary>
+    PowerWeakened,
+
     /// <summary>#1166: quem atravessa entrou numa etapa — payload: <c>npcId|passagem|etapa (Prepare, Open, Pass, Arrive)|x|y</c>.</summary>
     PassageStage,
 

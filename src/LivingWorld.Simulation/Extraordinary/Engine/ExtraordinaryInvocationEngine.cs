@@ -140,6 +140,9 @@ public static class ExtraordinaryInvocationEngine
             return Result<InvocationPlan>.Fail(
                 $"Mode: '{descriptor.Mode}' indisponível para origem {invocation.Origin}");
 
+        if (PowerWeakness.Silences(world, carrierState, descriptor.Id))
+            return Result<InvocationPlan>.Fail("Carrier.PowerIds: poder calado pelo que enfraquece o portador"); // #1155
+
         if (descriptor.Cast is not null && PowerCasts.ReadyInMs(world, carrierState, PowerCasts.TimerKey(descriptor.Id)) is > 0 and var wait)
             return Result<InvocationPlan>.Fail(FormattableString.Invariant($"Cast.CooldownMs: o poder ainda se recupera (faltam {wait} ms)"));
 
@@ -147,8 +150,8 @@ public static class ExtraordinaryInvocationEngine
         if (carrier is null || !carrier.IsAlive)
             return Result<InvocationPlan>.Fail("CarrierId: NPC ausente ou morto");
 
-        var effectDeclarations = ExtraordinaryPowerStageSystem.EffectiveEffects(
-            descriptor, carrier.AgeYears(world.CurrentDate), carrierState.UseCount);
+        var effectDeclarations = PowerEffects.Effects(world, carrierState, descriptor, ExtraordinaryPowerStageSystem.EffectiveEffects(
+            descriptor, carrier.AgeYears(world.CurrentDate), carrierState.UseCount)); // #1155: o que a fraqueza deixa
         var effectTargets = ResolveEffectTargets(world, invocation.TargetId, descriptor, carrier, effectDeclarations);
         if (!effectTargets.IsSuccess) return Result<InvocationPlan>.Fail(effectTargets.Error!);
 
@@ -292,17 +295,18 @@ public static class ExtraordinaryInvocationEngine
         if (!accepted)
             return Result<(string, string, int)>.Ok((declaration, parsed.Value.Key, parsed.Value.Amount));
 
-        int factor = ResolveVulnerabilityFactor(ctx.World, vulnerabilitySubject, type);
+        int factor = ResolveVulnerabilityFactor(ctx.World, vulnerabilitySubject, type, ctx.Invocation.PowerId);
         int amount = ExtraordinaryMechanicSupport.ApplyVulnerabilityFactor(strippedParsed.Value.Amount, factor);
         string scaledDeclaration = $"{strippedParsed.Value.Key}:{amount}";
         return Result<(string, string, int)>.Ok((scaledDeclaration, strippedParsed.Value.Key, amount));
     }
 
-    internal static int ResolveVulnerabilityFactor(WorldState world, Npc subject, string type)
+    internal static int ResolveVulnerabilityFactor(WorldState world, Npc subject, string type, string? powerId = null)
     {
         var carrier = world.CarrierOf(subject.Id);
         if (carrier is null)
             return 1;
+        if (world.Extraordinary.Origins?.Weaknesses is not null) return PowerWeakness.DamageFactor(world, subject, carrier, type, powerId);
         var tags = PowerEffects.Powers(world, carrier).SelectMany(power => power.IntrinsicVulnerabilities);
         return ExtraordinaryMechanicSupport.VulnerabilityFactor(tags, type);
     }
