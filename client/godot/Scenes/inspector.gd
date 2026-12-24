@@ -262,7 +262,7 @@ func refresh(auto: bool = false) -> void:
 			if carried != "":
 				extra.append(carried)
 		Registry.CITY:
-			await _show_city(String(current.id))
+			await _show_city(String(current.id), body)
 			if ticket != _request:
 				return
 			text = ""
@@ -307,7 +307,7 @@ func _resource_name(id: int) -> String:
 	return String(registry.resources.get(id, "recurso %d" % id)) if registry != null else "recurso %d" % id
 
 
-func _show_city(city_id: String) -> void:
+func _show_city(city_id: String, sheet: Variant) -> void:
 	if store.kind == "City" and String(store.city.get("id", "")) == city_id:
 		city_panel.show_city(store.city)
 		return
@@ -316,6 +316,8 @@ func _show_city(city_id: String) -> void:
 		var payload: Dictionary = response.body.payload
 		city_panel.show_city({"id": city_id, "name": payload.name, "indicators": payload.indicators,
 			"pendingResidentIds": payload.get("pendingResidentIds", [])})
+	elif int(response.status) == 404 and sheet is Dictionary: # a ficha existe e o retrato ao vivo não: a cidade foi absorvida (#125)
+		city_panel.show_ended(city_id, String(sheet.get("name", "")))
 
 
 ## Links da pessoa: mãe, pai, cônjuge, filhos conhecidos, casa, trabalho e a cidade onde está.
