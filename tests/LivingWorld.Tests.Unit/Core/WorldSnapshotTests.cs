@@ -283,6 +283,7 @@ public class WorldSnapshotTests
             CombatEncounterStatus.Active));
         world.AddEnvironmentTemperatureAdjustment(new EnvironmentTemperatureAdjustment(
             world.Map.Regions[0].Id, 1.5f, world.CurrentDate.TotalHours + 24));
+        world.RestoreDiseases(new LivingWorld.Domain.Health.DiseaseLedger(1001, 1, [], [])); // #166: sem doença nascida o livro some do snapshot; depois da corrida, para ela não limpar os casos acima
         FillFineStepMemory(world);
         return world;
     }
