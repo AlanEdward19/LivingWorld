@@ -99,6 +99,9 @@ public static class OrganizationMechanic
         world.Organizations!.End(from, ctx.CurrentTick);
         long ended = ctx.LogEvent(WorldEventKind.OrganizationDissolved, $"{from.Id}|{from.Type}|{from.City.Value}|{members.Count}",
             sourceSystem: SourceSystem);
+        if (world.Credit is { } book)
+            foreach (var loan in book.Loans)
+                if (loan.Guarantor == from.Id) loan.Guarantor = into.Id; // quem ficou com a caixa responde pelo aval
         foreach (var member in members)
         {
             if (into.Has(member.Npc)) continue;
@@ -107,27 +110,46 @@ public static class OrganizationMechanic
         }
     }
 
-    /// <summary>Fim: a caixa é repartida entre os membros que restam (o troco ao de menor id); sem nenhum, vai à cidade.</summary>
+    /// <summary>Fim: a caixa é repartida entre os membros que restam. #786: o credor vem antes, e o pior caso do que ela ainda avaliza
+    /// fica reservado na lápide até a última dessas dívidas fechar (<see cref="ReleaseReserve"/>).</summary>
     private static void Dissolve(WorldState world, TickContext ctx, Organization organization, long cause)
     {
-        long cash = organization.Treasury.Amount;
-        organization.TryDebit(organization.Treasury);
-        var heirs = organization.Members.Select(m => world.FindNpc(new NpcId(m.Npc))).Where(n => n is { IsAlive: true })
+        long reserve = Math.Min(organization.Treasury.Amount, Pledged(world, organization.Id));
+        var members = organization.Members.Select(m => m.Npc).Order().ToList();
+        ShareOut(world, ctx, organization, organization.Treasury.Amount - reserve, members);
+        if (reserve > 0) organization.SetHeirs(members);
+        int left = organization.Members.Count;
+        world.Organizations!.End(organization, ctx.CurrentTick);
+        ctx.LogEvent(WorldEventKind.OrganizationDissolved, $"{organization.Id}|{organization.Type}|{organization.City.Value}|{left}",
+            sourceSystem: SourceSystem, causeEventId: cause);
+    }
+
+    /// <summary>Uma dívida avalizada fechou. Se a organização já acabou e era a última, o que sobrou da reserva vai aos membros do fim.</summary>
+    internal static void ReleaseReserve(WorldState world, TickContext ctx, long organizationId)
+    {
+        if (organizationId <= 0 || world.Organizations?.Find(organizationId) is not { IsActive: false, Heirs: { } heirs } organization
+            || world.CreditBook.Loans.Exists(l => l.Guarantor == organizationId)) return;
+        ShareOut(world, ctx, organization, organization.Treasury.Amount, heirs);
+        organization.SetHeirs(null);
+    }
+
+    /// <summary>Tira <paramref name="cash"/> da caixa e reparte entre os vivos da lista (o troco ao de menor id); sem nenhum, vai à cidade.</summary>
+    private static void ShareOut(WorldState world, TickContext ctx, Organization organization, long cash, IReadOnlyList<long> among)
+    {
+        if (cash <= 0 || !organization.TryDebit(new Money(cash))) return;
+        var heirs = among.Select(id => world.FindNpc(new NpcId(id))).Where(n => n is { IsAlive: true })
             .Select(n => n!).OrderBy(n => n.Id.Value).ToList();
         if (heirs.Count > 0)
         {
             long share = cash / heirs.Count;
             for (int i = 0; i < heirs.Count; i++) heirs[i].CreditWallet(new Money(share + (i == 0 ? cash - share * heirs.Count : 0)));
         }
-        else if (cash > 0 && SeatOf(world, organization.City) is { } city)
+        else if (SeatOf(world, organization.City) is { } city)
         {
             city.CreditTreasury(new Money(cash));
             world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: cash, spending: 0);
         }
-        int left = organization.Members.Count;
-        world.Organizations!.End(organization, ctx.CurrentTick);
-        ctx.LogEvent(WorldEventKind.OrganizationDissolved, $"{organization.Id}|{organization.Type}|{organization.City.Value}|{left}",
-            sourceSystem: SourceSystem, causeEventId: cause);
+        else organization.Credit(new Money(cash)); // sem gente nem cidade, a moeda não some
     }
 
     /// <summary>A cidade-sede ou, se ela se fundiu, a que a absorveu.</summary>
@@ -216,6 +238,58 @@ public static class OrganizationMechanic
                 ctx.LogEvent(WorldEventKind.AidGiven, $"org-{organization.Id}|{recipient.Id.Value}|{give}", sourceSystem: aidSystem);
             }
         return deficit;
+    }
+
+    /// <summary>A organização que pode responder por mais <paramref name="worst"/> de dívida do membro (a de menor id), ou nulo. Conta
+    /// tudo o que ela já avaliza (<see cref="Pledged"/>).</summary>
+    internal static Organization? GuarantorOf(WorldState world, Npc borrower, long worst)
+    {
+        if (world.Organizations is not { } ledger) return null;
+        foreach (var organization in ledger.Of(borrower.Id.Value))
+        {
+            if (world.OrganizationRules!.Find(organization.Type)?.Guarantee is not { } guarantee) continue;
+            if (worst + Pledged(world, organization.Id) <= organization.Treasury.Amount * guarantee.TreasuryShare) return organization;
+        }
+        return null;
+    }
+
+    /// <summary>O pior caso do que a organização avaliza: saldo mais as multas que ainda cabem no teto de cada contrato.</summary>
+    private static long Pledged(WorldState world, long organizationId)
+    {
+        long pledged = 0;
+        if (world.Credit is { } book)
+            foreach (var loan in book.Loans)
+                if (loan.Guarantor == organizationId) pledged += Math.Max(0, loan.Balance) + Math.Max(0, loan.ChargeCap - loan.Charged);
+        return pledged;
+    }
+
+    /// <summary>A caixa responde pelo aval: tira dela até <paramref name="amount"/>, que quem chama entrega ao credor.</summary>
+    internal static long DrawGuarantee(WorldState world, long organizationId, long amount)
+    {
+        if (organizationId <= 0 || world.Organizations?.Find(organizationId) is not { } organization) return 0;
+        long pay = Math.Min(amount, organization.Treasury.Amount);
+        return pay > 0 && organization.TryDebit(new Money(pay)) ? pay : 0;
+    }
+
+    /// <summary>Quem deixou a caixa comum pagar a dívida dele perde o lugar; se ela já acabou, perde a parte na sobra da reserva.</summary>
+    internal static void Expel(WorldState world, TickContext ctx, long organizationId, long npc, long cause)
+    {
+        if (world.Organizations?.Find(organizationId) is not { } organization) return;
+        if (organization.Heirs is { } heirs) organization.SetHeirs([.. heirs.Where(h => h != npc)]);
+        if (!organization.IsActive || !organization.Has(npc)) return;
+        long left = ctx.LogEvent(WorldEventKind.OrganizationLeft, $"{organization.Id}|{npc}|{organization.Type}",
+            sourceSystem: SourceSystem, causeEventId: cause);
+        Depart(world, ctx, organization, npc, left);
+    }
+
+    /// <summary>Quanto mais rápido se aprende com este mestre por causa da organização dele (a que mais ensina); 1 sem nenhuma.</summary>
+    internal static double TeachingFactor(WorldState world, Npc master)
+    {
+        double best = 0;
+        if (world.Organizations is { } ledger)
+            foreach (var organization in ledger.Of(master.Id.Value))
+                best = Math.Max(best, world.OrganizationRules!.Find(organization.Type)?.Teaching ?? 0);
+        return 1 + best;
     }
 
     /// <summary>Alguma organização tem esta pessoa como líder.</summary>

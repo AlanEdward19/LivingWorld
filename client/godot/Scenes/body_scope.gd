@@ -15,23 +15,38 @@ var anchor: Node3D = null ## o ponto de apoio da câmera (nulo enquanto o boneco
 
 
 ## O escopo que a posição fina do corpo pede agora: ["City", id], ["World", ""] ou [] (o atual serve). `kind` é o escopo desenhado,
-## `city` o snapshot da cidade em foco, `cities` os marcadores do mundo ({id: {bounds: Rect2i}}).
-static func wanted(kind: String, fine: Vector2, city: Dictionary, cities: Dictionary) -> Array:
+## `city` o snapshot da cidade em foco, `cities` os marcadores do mundo ({id: {bounds: Rect2i}}). `reach` (#956) é até quantas células além
+## da borda o motor ainda manda o corpo no retrato da cidade: até lá a vila segue desenhada; dentro de outra cidade, ou além do alcance e perto de outra, vale a outra.
+static func wanted(kind: String, fine: Vector2, city: Dictionary, cities: Dictionary, reach: int = 0) -> Array:
 	if fine == Vector2.INF:
 		return []
 	var cell := Vector2i(floori(fine.x), floori(fine.y))
 	if kind == "City":
 		var bounds = city.get("bounds")
 		if bounds is Rect2i and bounds.size != Vector2i.ZERO and not bounds.has_point(cell):
-			return ["World", ""]
+			var other := _city_at(cell, cities, 0) if reach > 0 else ""
+			if other != "" and other != String(city.get("id", "")):
+				return ["City", other]
+			if not bounds.grow(reach).has_point(cell):
+				var next := _city_at(cell, cities, reach) if reach > 0 else "" # entre duas cidades próximas, passa direto de uma à outra
+				return ["City", next] if next != "" else ["World", ""]
 	elif kind == "World":
-		var ids: Array = cities.keys()
-		ids.sort()
-		for id in ids:
-			var bounds = cities[id].get("bounds")
-			if bounds is Rect2i and bounds.size != Vector2i.ZERO and bounds.grow(-ENTER_MARGIN).has_point(cell):
-				return ["City", String(id)]
+		var inside := _city_at(cell, cities, 0)
+		var near := inside if inside != "" or reach == 0 else _city_at(cell, cities, reach)
+		if near != "":
+			return ["City", near]
 	return []
+
+
+## A cidade cujo limite, alargado em `grow` e recuado da margem de entrada, contém a célula ("" = nenhuma).
+static func _city_at(cell: Vector2i, cities: Dictionary, grow: int) -> String:
+	var ids: Array = cities.keys()
+	ids.sort()
+	for id in ids:
+		var bounds = cities[id].get("bounds")
+		if bounds is Rect2i and bounds.size != Vector2i.ZERO and bounds.grow(grow - ENTER_MARGIN).has_point(cell):
+			return String(id)
+	return ""
 
 
 ## Já pode pedir o escopo? (um pedido por ASK_EVERY_MS; marca o instante quando devolve true)
