@@ -8,6 +8,7 @@ extends PanelContainer
 signal closed()
 signal warning(text: String)
 
+const BodyBusy := preload("res://Scenes/body_busy.gd")
 const HISTORY_MIN_HEIGHT := 110.0 ## #237: o histórico nunca encolhe a ponto de cortar linhas (cabem as últimas falas)
 const REPLY_TIMEOUT := 10.0 ## orçamento do servidor (até 7 s com o Claude) + margem
 ## #303: por que a resposta veio das regras e não da LLM (o código vem do servidor em `fallback`). #329: `no-credential` e
@@ -25,11 +26,6 @@ const HINTS := {
 	"no-credit": "adicione crédito à organização no Console da Anthropic", "offline": "confira a internet do computador do servidor",
 }
 const WARN := Color(0.95, 0.78, 0.42) ## #60: o aviso da reserva em âmbar: visível sem gritar
-const REFUSALS := {
-	"RejectedBusy": "%s está no meio de outra coisa e não pode conversar agora.", # #534: a frase não depende do gênero de quem recusa
-	"RejectedHostile": "%s não quer falar com você.",
-	"RejectedUnavailable": "%s não está disponível para conversar.",
-}
 ## #455: as falas que o jogador escolhe vêm do motor (`GET /players/{id}/dialogue/{npc}`): texto, a interação do catálogo que disparam, se valem e o motivo.
 const MAX_KEYS := 9 ## as teclas 1–9
 const DIM := Color(1, 1, 1, 0.45) ## a fala que não vale agora
@@ -150,7 +146,7 @@ func start(id: int, name: String) -> void:
 		return
 	var decision := String(response.body.get("decision", ""))
 	if decision != "Accepted" or response.body.get("sessionId") == null:
-		warning.emit(String(REFUSALS.get(decision, "%s não pode conversar agora.")) % name)
+		warning.emit(BodyBusy.talk_refusal(decision, name))
 		return
 	await _open(id, name, int(response.body.sessionId))
 

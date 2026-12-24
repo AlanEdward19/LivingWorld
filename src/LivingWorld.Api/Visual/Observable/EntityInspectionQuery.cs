@@ -36,7 +36,10 @@ public sealed record WorkEntityState(WorkSiteVisual Work, string? OwnerName, str
     IReadOnlyList<EntityLink> Helpers);
 public sealed record CropEntityState(CropVisual Crop, long Barn, long SeedReserve, long LastHarvest, long WaterRequired, long WaterDelivered);
 public sealed record AnimalEntityState(AnimalVisual Animal, bool IsAlive, long? LastBirthTick, int? RegionId);
-public sealed record ObjectEntityState(ObjectVisual Object, long BuiltTick, long ExpiresTick, long SellerId, long Price);
+/// <summary>#179: <see cref="Reading"/> = quanto a peça leva e o quanto está gasta, com os números só para quem a usa ou possui; ausente no mundo sem o bloco <c>Haul</c>.</summary>
+public sealed record ObjectEntityState(ObjectVisual Object, long BuiltTick, long ExpiresTick, long SellerId, long Price,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    LivingWorld.Simulation.Invention.ItemReading? Reading = null);
 public sealed record LeavingEntityState(LeavingVisual Leaving, IReadOnlyList<StockLine> Loads);
 public sealed record HouseholdEntityState(
     long Id, string CityId, CellCoord Location, long HeadId, IReadOnlyList<long> MemberIds, long? DwellingId, bool Homeless,
@@ -112,11 +115,12 @@ public static class EntityInspectionQuery
         return dto;
     }
 
-    public static EntityInspection? Inspect(WorldState world, string kind, string id, PresentationNames names, BufferingWorldEventSink? sink)
+    public static EntityInspection? Inspect(WorldState world, string kind, string id, PresentationNames names, BufferingWorldEventSink? sink,
+        string? playerId = null)
     {
         if (!Kinds.TryGetValue(kind, out var canonical)) return null;
         var ctx = new ObservableContext(world, names);
-        var reader = new Reader(world, ctx, sink);
+        var reader = new Reader(world, ctx, sink, playerId is { Length: > 0 } ? LivingWorld.Simulation.Players.PlayerCommands.ControlledBy(world, playerId) : null);
         if (canonical == "city")
             return Guid.TryParse(id, out var guid) ? reader.City(new CityId(guid)) : null;
         if (!long.TryParse(id, out long value)) return null;
@@ -137,7 +141,7 @@ public static class EntityInspectionQuery
         };
     }
 
-    private sealed class Reader(WorldState world, ObservableContext ctx, BufferingWorldEventSink? sink)
+    private sealed class Reader(WorldState world, ObservableContext ctx, BufferingWorldEventSink? sink, LivingWorld.Domain.Population.Npc? viewer)
     {
         private string? NpcName(long id) => world.FindNpc(new NpcId(id))?.Name ?? world.ColdArchive.Lookup(id)?.Name;
 
@@ -349,7 +353,8 @@ public static class EntityInspectionQuery
                 Person("holder", visual.HolderId), item.SellerId > 0 ? Person("maker", item.SellerId) : null, CityLink("city", item.City));
             if (item.MarketId is { } market && world.FindWorkplace(new WorkplaceId(market)) is { } shop) links.Add(WorkplaceLink("market", shop));
             return new EntityInspection("object", id.ToString(), visual.RootShape is { } shape ? $"{shape} #{item.DesignId}" : $"peça {id}",
-                new ObjectEntityState(visual, item.BuiltTick, item.ExpiresTick, item.SellerId, item.Price), links,
+                new ObjectEntityState(visual, item.BuiltTick, item.ExpiresTick, item.SellerId, item.Price,
+                    LivingWorld.Simulation.Invention.ItemReading.Of(world, item, viewer)), links,
                 Events(e => e.DesignId == item.DesignId));
         }
 
