@@ -230,6 +230,8 @@ public sealed partial class BehaviorDecisionSystem
             return true;
         }
 
+        if (LivingWorld.Simulation.Economy.Relief.DearthKitchen.TryServe(world, npc, tick)) return true; // #191: a panela do celeiro
+
         var household = npc.Household is { } householdId ? world.FindHousehold(householdId) : null;
         // AD-147: a despensa fica em casa. Longe dela, come e bebe do que leva; sem isso, só a ração da oficina onde trabalha
         if (household is not null && !justBought && LivingWorld.Simulation.Invention.PersonalCarry.PantryOutOfReach(world, npc, household))
@@ -450,6 +452,7 @@ public sealed partial class BehaviorDecisionSystem
         {
             if (cut > 0) LivingWorld.Simulation.Invention.PersonalCarry.FeltCargoCut(world, npc, household, market.Location, cut, cargoStart - cargo);
             LivingWorld.Simulation.Invention.InventionMarket.NoteTrip(world, household, market.Location, cargoStart, cargo, cut); // AD-153
+            if (cargoStart != long.MaxValue) LivingWorld.Simulation.Invention.Transport.Bought(world, npc, household, market.Location, cargoStart - cargo); // #179: a compra pesa na volta
             if (cut > 0 && world.InventionRules!.MarketTrip.ReturnByLeftUnits)
             {
                 world.Invention!.SetLeftUnitsAtMarket(household.Id.Value, econ.FoodResourceId, leftFood);

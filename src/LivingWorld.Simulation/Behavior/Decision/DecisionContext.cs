@@ -39,7 +39,9 @@ public sealed record DecisionContext(
     float SiteOffer = 0,
     bool CanEarn = true,
     double PlanHungerLine = 0,
-    double PlanThirstLine = 0)
+    double PlanThirstLine = 0,
+    int[]? CultureValues = null,
+    LivingWorld.Domain.Cultures.CultureModel? Culture = null)
 {
     // AD-197m: as propriedades têm set interno para a decisão reaproveitar o mesmo contexto de NPC em NPC no tick (Reset); por fora,
     // o contexto segue imutável (só leitura e `with`).
@@ -70,6 +72,10 @@ public sealed record DecisionContext(
     public double PlanHungerLine { get; internal set; } = PlanHungerLine;
     public double PlanThirstLine { get; internal set; } = PlanThirstLine;
 
+    /// <summary>#115: os valores de quem decide e as regras que dizem o peso deles por ação. Nulos sem cultura: nada pesa.</summary>
+    public int[]? CultureValues { get; internal set; } = CultureValues;
+    public LivingWorld.Domain.Cultures.CultureModel? Culture { get; internal set; } = Culture;
+
     /// <summary>AD-197m: reaproveita o contexto para outra decisão do mesmo tick (o tick é serial e o contexto sem rastro não sai da
     /// decisão). Mesma ordem dos parâmetros do construtor.</summary>
     internal DecisionContext Reset(
@@ -95,7 +101,9 @@ public sealed record DecisionContext(
         float siteOffer,
         bool canEarn,
         double planHungerLine = 0,
-        double planThirstLine = 0)
+        double planThirstLine = 0,
+        int[]? cultureValues = null,
+        LivingWorld.Domain.Cultures.CultureModel? culture = null)
     {
         NpcId = npcId;
         Tick = tick;
@@ -120,6 +128,8 @@ public sealed record DecisionContext(
         CanEarn = canEarn;
         PlanHungerLine = planHungerLine;
         PlanThirstLine = planThirstLine;
+        CultureValues = cultureValues;
+        Culture = culture;
         return this;
     }
 

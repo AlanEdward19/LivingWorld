@@ -100,6 +100,20 @@ public static class WaterFetch
         return world.FindHousehold(new HouseholdId(other)) is { IsEmpty: false, IsHomeless: false } p && p.Dwelling == dwelling ? p : null;
     }
 
+    /// <summary>#1143: a conta de hoje de quem divide o pote, para o mundo salvo; nula se ninguém a pediu ainda.</summary>
+    internal static IReadOnlyList<PotPair>? PotsOfToday(WorldState world) =>
+        world.Ground is { PotIndex: { } index } ground && ground.PotIndexDay == world.CurrentDate.TotalHours / Math.Max(1, world.Calendar.HoursPerDay)
+            ? [.. index.Where(p => p.Key < p.Value).OrderBy(p => p.Key).Select(p => new PotPair(p.Key, p.Value))] : null;
+
+    /// <summary>#1143: o mundo reaberto segue com a conta que já valia hoje.</summary>
+    internal static void RestorePots(WorldState world, IReadOnlyList<PotPair> pairs)
+    {
+        if (world.Ground is not { } ground) return;
+        ground.PotIndex = [];
+        foreach (var (a, b) in pairs) (ground.PotIndex[a], ground.PotIndex[b]) = (b, a);
+        ground.PotIndexDay = world.CurrentDate.TotalHours / Math.Max(1, world.Calendar.HoursPerDay);
+    }
+
     private static Dictionary<long, long> BuildPotIndex(WorldState world, LivingWorld.Simulation.Cities.Streets.GroundLedger ground)
     {
         var index = new Dictionary<long, long>();
@@ -490,7 +504,12 @@ public static class WaterFetch
         // o veículo de terra da casa leva um barril se a rota da casa até a fonte o comporta (AD-176)
         // AD-197n: quem puxa o veículo da casa (o jogador que o levou) usa esse; os outros, o melhor da casa, como sempre
         var pulled = world.Invention!.HaulerHeldBy(npc.Id.Value, inv);
-        if (inv.LandVehicles && (pulled.Exists ? pulled : LivingWorld.Simulation.Invention.Gear.HaulerOf(world, npc, home.Id.Value)) is { Exists: true } hauler && hauler.CapacityG > weight
+        if (inv.Haul is not null) // #179: o meio que ele trouxe, no caminho da volta
+        {
+            long means = LivingWorld.Simulation.Invention.Transport.CapacityG(world, npc, npc.CurrentLocation, home.Location, weight);
+            if (means > weight) { volume += (means - weight) * 1000L / Math.Max(1, inv.WaterDensityKgM3); weight = means; lidded = false; }
+        }
+        else if (inv.LandVehicles && (pulled.Exists ? pulled : LivingWorld.Simulation.Invention.Gear.HaulerOf(world, npc, home.Id.Value)) is { Exists: true } hauler && hauler.CapacityG > weight
             && LivingWorld.Simulation.Cities.Streets.StreetRoutes.CartFits(world, home.Location, npc.CurrentLocation))
         {
             weight = hauler.CapacityG;

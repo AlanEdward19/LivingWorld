@@ -53,7 +53,7 @@ internal sealed class LotGrid
 
     private byte Terrain(CellCoord cell) =>
         cell.X < 0 || cell.Y < 0 || cell.X >= Map.Width || cell.Y >= Map.Height ? Outside
-        : Map.TryGetCell(cell, out var m) && !m.HasWater ? (byte)0 : Wet;
+        : Map.TryGetCell(cell, out var m) && Map.IsBuildable(m) ? (byte)0 : Wet; // #308: encosta em que não se constrói conta como água
 
     private byte Beyond(CellCoord cell) => (byte)(Terrain(cell)
         | (Network.Contains(cell) ? Street : 0) | (_ground.Occupied.Contains(cell) ? Occupied : 0)

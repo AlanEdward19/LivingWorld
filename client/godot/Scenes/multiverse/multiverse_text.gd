@@ -123,6 +123,11 @@ static func held(universe: Dictionary) -> String:
 	return names(why) if not why.is_empty() else ""
 
 
+## A marca de "para ficar" protege da limpeza, não de quem criou o mundo: sozinha, ela não impede apagar.
+static func only_pinned(universe: Dictionary) -> bool:
+	return (universe.get("anchorKinds", []) as Array).filter(func(kind): return HOLDS.has(kind)) == ["pinned"]
+
+
 ## Até quando a história foi uma só.
 static func shared(diff: Dictionary, calendar: Dictionary) -> String:
 	if diff.get("sharedUntilMs") == null:

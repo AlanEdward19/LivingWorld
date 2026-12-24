@@ -6,6 +6,9 @@ const S := preload("res://tests/test_street_life.gd")
 const O := preload("res://tests/observable_fixtures.gd")
 const W := preload("res://tests/test_weather.gd")
 const Mist := preload("res://Scenes/render/dawn_mist.gd")
+const Grid := preload("res://Scenes/grid.gd")
+const TerrainRenderer := preload("res://Scenes/render/terrain_renderer.gd")
+const Sheets := preload("res://Scenes/render/mist_sheets.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const Buildings := preload("res://Scenes/render/building_renderer.gd")
 
@@ -83,7 +86,7 @@ func test_the_mist_drifts_without_a_jump_when_the_drift_starts_over() -> void:
 		var now: Vector2 = mist.material.get_shader_parameter("drift")
 		if i > 0 and now.x > before.x:
 			starts_over += 1
-		for layer in Mist.LAYERS.size():
+		for layer in Sheets.LAYERS.size():
 			var by := (now - before) * (1.0 + layer * Mist.LAYER_DRIFT)
 			worst = maxf(worst, (by - by.round()).length()) # o ruído se repete a cada 1: volta inteira não se vê
 			moved = maxf(moved, absf(by.x))
@@ -143,3 +146,106 @@ func test_the_chimney_smoke_leans_with_the_wind_of_the_engine() -> void:
 	buildings.set_smoke_light(0.0)
 	check((Buildings._smoke_puff().material as StandardMaterial3D).albedo_color.r < 0.5, "à noite a fumaça não brilha")
 	app.queue_free()
+
+
+## Um vale de `size` × `size` células ao longo do eixo z: fundo plano no meio e encostas de `slope` metros por célula.
+func _valley(size: int, slope: float) -> void:
+	Grid.cell_meters = 1.5
+	var corners := PackedFloat32Array()
+	for y in size + 1:
+		for x in size + 1:
+			corners.append(maxf(absf(x - size / 2.0) - 8.0, 0.0) * slope)
+	Grid.use_hills(corners.to_byte_array(), size, size)
+
+
+## Os pontos dos lençóis: [lugar, altura do lençol sobre o chão do motor, quanto junta, usado por algum triângulo].
+func _points(mesh: ArrayMesh) -> Array:
+	var arrays := mesh.surface_get_arrays(0)
+	var used := {}
+	for i in arrays[Mesh.ARRAY_INDEX]:
+		used[i] = true
+	var out: Array = []
+	for i in arrays[Mesh.ARRAY_VERTEX].size():
+		var at: Vector3 = arrays[Mesh.ARRAY_VERTEX][i]
+		out.append([at, at.y - Grid.lift_at(at.x, at.z), arrays[Mesh.ARRAY_TEX_UV][i].y, used.has(i)])
+	return out
+
+
+func test_the_flat_world_keeps_the_two_flat_sheets() -> void:
+	Grid.clear_hills()
+	var points := _points(Sheets.build(Rect2(0, 0, 40, 30)))
+	eq(points.size(), 8, "dois retângulos, sem malha a mais")
+	for point in points:
+		check(point[1] in [Sheets.LAYERS[0], Sheets.LAYERS[1]] or absf(point[1] - Sheets.LAYERS[1]) < 0.001 or absf(point[1] - Sheets.LAYERS[0]) < 0.001, "na altura de sempre: %s" % point[1])
+		eq(point[2], 1.0, "inteira em toda parte")
+
+
+## No vale os lençóis andam com o chão, a névoa é inteira no fundo e nenhuma no alto da encosta.
+func test_the_mist_follows_the_hills_and_pools_in_the_valley() -> void:
+	_valley(120, 0.8)
+	var points := _points(Sheets.build(Rect2(0, 0, 120, 120)))
+	var off := 0.0
+	var bottom := 1.0
+	var high := 0.0
+	var drawn_high := 0
+	for point in points:
+		var at: Vector3 = point[0]
+		if at.x < 0.0 or at.z < 0.0 or at.x > 120.0 or at.z > 120.0:
+			continue
+		off = maxf(off, minf(absf(point[1] - Sheets.LAYERS[0]), absf(point[1] - Sheets.LAYERS[1])))
+		if absf(at.x - 60.0) <= 6.0:
+			bottom = minf(bottom, point[2])
+		elif absf(at.x - 60.0) >= 40.0:
+			high = maxf(high, point[2])
+			drawn_high += int(point[3])
+	check(off < 0.01, "o lençol fica na altura dele sobre o chão do motor (erro %.3f)" % off)
+	check(bottom > 0.95, "inteira no fundo do vale: %.2f" % bottom)
+	check(high < 0.05, "nenhuma na encosta alta: %.2f" % high)
+	eq(drawn_high, 0, "e lá nem há malha")
+	Grid.clear_hills()
+
+
+## Um planalto é o fundo de si mesmo: a névoa não depende da altura no mapa, e sim de haver para onde o ar frio escorrer.
+func test_high_flat_ground_keeps_its_mist() -> void:
+	Grid.cell_meters = 1.5
+	var corners := PackedFloat32Array()
+	corners.resize(41 * 41)
+	corners.fill(30.0)
+	Grid.use_hills(corners.to_byte_array(), 40, 40)
+	var lifts := PackedFloat32Array()
+	lifts.resize(400)
+	lifts.fill(20.0)
+	check(Array(Sheets.pooled(lifts, 20, 5)).all(func(share): return share == 1.0), "plano, no alto: inteira")
+	Grid.clear_hills()
+
+
+## O terreno com relevo entrega a malha pronta (feita no fio dele); o mundo plano não paga nada.
+func test_the_terrain_hands_the_mist_its_mesh_and_a_flat_world_goes_back_to_the_plane() -> void:
+	var cells := {}
+	for y in 40:
+		for x in 40:
+			cells[Vector2i(x, y)] = "grass"
+	var terrain := TerrainRenderer.new()
+	_valley(40, 0.8)
+	var made: Dictionary = terrain._job(cells, {}, []).call()
+	check(made.land.get("mist") is ArrayMesh, "a malha veio com o chão")
+	var mist := Mist.new()
+	mist.set_land(made.land, Rect2(0, 0, 40, 40))
+	eq(mist.mesh, made.land.get("mist"), "e a névoa a usa")
+	made.root.free()
+	Grid.clear_hills()
+	made = terrain._job(cells, {}, []).call()
+	check(not made.land.has("mist"), "sem relevo, nada a mais no chão")
+	mist.set_land(made.land, Rect2(0, 0, 40, 40))
+	eq(mist.mesh.surface_get_array_len(0), 8, "e os lençóis voltam a ser planos")
+	made.root.free()
+	mist.free()
+	terrain.free()
+
+
+## A névoa rala onde encosta em parede, tronco ou gente (a imagem é provada por `tools/mist_proof.tscn`, que precisa de placa).
+func test_the_mist_reads_what_is_behind_it() -> void:
+	var mist := Mist.new()
+	var code: String = mist.material.shader.code
+	check("hint_depth_texture" in code and "smoothstep(0.0, rise * %s, gap)" % str(Mist.MEET) in code, "apaga pela distância ao que está atrás")
+	mist.free()

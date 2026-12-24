@@ -8,6 +8,8 @@ const Water := preload("res://Scenes/render/water_renderer.gd")
 const SUNNY := Vector3(4.0, 0.0, 14.0) ## fora da sombra da parede
 const SHADE := Vector3(9.5, 0.0, 14.0) ## atrás dela
 const RIVER := Vector3(16.0, 0.0, 14.0)
+const FACE := Vector3(3.0, 0.0, 10.2) ## a face de uma parede virada para a câmera
+const EDGE_STEP := 0.2 ## o maior salto entre dois pontos vizinhos na face, em partes da névoa do pé dela; na linha reta do lençol cortado é quase tudo
 
 var _failed := false
 var _out := ""
@@ -39,6 +41,7 @@ func _ready() -> void:
 	_view.add_child(world)
 	_box(Vector3(20, 0.1, 20), Vector3(10, -0.15, 10), Color(0.12, 0.14, 0.1))
 	_box(Vector3(0.4, 1.4, 4), Vector3(11.5, 0.7, 14), Color(0.4, 0.3, 0.2))
+	_box(Vector3(3, 1.4, 0.4), Vector3(FACE.x, 0.7, FACE.z - 0.2), Color(0.8, 0.8, 0.76))
 	var water := Water.new()
 	_view.add_child(water)
 	var cells := {}
@@ -62,6 +65,8 @@ func _ready() -> void:
 	_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	_camera.look_at_from_position(Vector3(10, 1.7, 26), Vector3(10, 0.2, 10))
 	await _prove("rua")
+	_camera.look_at_from_position(FACE + Vector3(0, 1.7, 5), FACE + Vector3(0, 0.4, 0))
+	await _prove_edge()
 	get_tree().quit(1 if _failed else 0)
 
 
@@ -89,6 +94,38 @@ func _prove(view: String) -> void:
 	_check(sunny > shade + 5.0, view + ": o raio: a névoa ao sol acende mais do que na sombra da parede")
 	_check(river > sunny * 0.7, view + ": a névoa cobre o rio como cobre o chão")
 	_check(gray[0] - bare[0] <= gray[1] - bare[1] + 2.0, view + ": céu fechado não faz faixa")
+
+
+## A névoa encostada numa parede clara: coberta no pé, limpa acima do lençol, sem linha entre os dois.
+func _prove_edge() -> void:
+	var bare := await _picture("parede-sem", {})
+	var misty := await _picture("parede-sol", {"precipitation": "none", "wind": 0.0, "wet_pm": 500})
+	var x := int(_camera.unproject_position(FACE).x)
+	var top := int(_camera.unproject_position(FACE + Vector3(0, Mist.STREET_HEIGHT * 1.6, 0)).y)
+	var foot := int(_camera.unproject_position(FACE + Vector3(0, 0.02, 0)).y)
+	var added: Array[float] = []
+	for y in range(top, foot):
+		var sum := 0.0
+		for dx in range(-10, 11):
+			sum += misty.get_pixel(x + dx, y).get_luminance() - bare.get_pixel(x + dx, y).get_luminance()
+		added.append(sum / 21.0 * 255.0)
+	var jump := 0.0
+	for i in range(1, added.size()):
+		jump = maxf(jump, absf(added[i] - added[i - 1]))
+	print("parede: no pé %+.1f, acima do lençol %+.1f, maior salto entre pontos vizinhos %.1f (de 255, %d pontos)" % [added[-1], added[0], jump, added.size()])
+	_check(absf(added[-1]) > 8.0, "parede: a névoa chega ao pé dela")
+	_check(absf(added[0]) < 1.0, "parede: acima do lençol não há névoa")
+	_check(jump <= added[-1] * EDGE_STEP, "parede: sem linha reta onde o lençol encosta")
+
+
+func _picture(label: String, weather: Dictionary) -> Image:
+	_mist.apply(weather, 6.0, 6.0, 18.0)
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	var image := _view.get_texture().get_image()
+	if _out != "":
+		image.save_png(_out.path_join("mist-%s.png" % label))
+	return image
 
 
 func _shot(label: String, weather: Dictionary, hour: float) -> Array[float]:
