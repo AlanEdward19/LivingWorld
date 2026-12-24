@@ -48,6 +48,7 @@ public static class PowerWitness
     {
         if (observer.Id == npc.Id || !observer.IsAlive || observer.City != npc.City || observer.CurrentAction == ActionType.Sleep) return false;
         if (!through && observer.Interior is { } within && (inside is { } building ? within.Building.Value != building : within.Floor.Value > 0)) return false;
+        if (observer.Harms is not null) sight = sight * observer.Left(BodyHarm.Sight) / 100; // #1158
         var from = PlayerGround.PoseOf(world, observer);
         if (Math.Abs(from.X - here.X) > sight || Math.Abs(from.Y - here.Y) > sight) return false;
         return SamePlace(world, observer, from, inside) || through && SeeThroughMechanic.Reaches(world, observer, from, here);
@@ -71,6 +72,16 @@ public static class PowerWitness
         foreach (var other in world.AliveNpcIndex.Alive)
             if (other.Id != besides && !SameHome(other, npc) && InView(world, other, npc, here, inside, sight, through)) return true;
         return false;
+    }
+
+    /// <summary>#1155: quem está acordado e o vê agora, em ordem de id.</summary>
+    internal static List<Npc> Watching(WorldState world, Npc npc)
+    {
+        var here = PlayerGround.PoseOf(world, npc);
+        long? inside = PlayerGround.InsideBuilding(world, npc);
+        int sight = Sight(world);
+        bool through = SeeThroughMechanic.Exists(world);
+        return Around(world, here, sight).Where(n => InView(world, n, npc, here, inside, sight, through)).DistinctBy(n => n.Id).OrderBy(n => n.Id.Value).ToList();
     }
 
     /// <summary>#825: quem pode testemunhar um crime em <paramref name="where"/>, em ordem de id: quem está na célula e, se o crime foi com poder e o cenário

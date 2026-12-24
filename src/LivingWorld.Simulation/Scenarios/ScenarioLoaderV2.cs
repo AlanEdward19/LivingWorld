@@ -91,6 +91,8 @@ public static class ScenarioLoaderV2
         if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
         var presence = LivingWorld.Simulation.Population.Presence.PresenceScenarioBlock.Read(json);
         if (!presence.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(presence.Error!);
+        familyRules = LivingWorld.Simulation.Population.Family.HouseholdCareScenarioBlock.Apply(json, familyRules.Value!); // #151
+        if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
         // #309: o planeta declarado (Climate.Weather.Planet) impõe o calendário (dia solar, lunações no ano); sem planeta, o de sempre
         // (que é o que o planeta padrão impõe: 24 h, 12 meses de 30 dias)
         var calendar = definition.Climate?.Weather?.Planet is { } planet
@@ -151,8 +153,8 @@ public static class ScenarioLoaderV2
         if (!invention.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(invention.Error!);
         world.UseInvention(invention.Value);
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
-        world.UseCrime(System.Text.Json.Nodes.JsonNode.Parse(json)?["Crime"]?["Enabled"]?.GetValue<bool>() == false
-            ? null : LivingWorld.Domain.Crime.CrimeRules.Default);
+        // (cada sub-bloco, como Justice ou Court, muda só os campos que traz; o validador do período já recusou o campo errado pelo nome)
+        world.UseCrime(definition.Crime);
         // AD-160b: cérebro ligado por padrão, como o cenário de código (ScenarioRunner.Create); {"Brain": {"Enabled": false}} desliga
         world.UseBrain(System.Text.Json.Nodes.JsonNode.Parse(json)?["Brain"]?["Enabled"]?.GetValue<bool>() == false
             ? null : LivingWorld.Domain.Cognition.BrainRules.Default);
@@ -163,6 +165,14 @@ public static class ScenarioLoaderV2
             return Result<(WorldState, WorldClock)>.Fail(unknown); // #756: a correspondência fala do que existe neste cenário
         world.UseMultiverse(multiverse.Value);
         world.UsePresence(presence.Value); // #68: bloco opcional Presence
+        // #115: cultura como estado; sem o bloco opcional CultureValues o mundo é o de antes
+        var cultures = LivingWorld.Simulation.Cultures.CultureScenarioBlock.Read(json);
+        if (!cultures.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(cultures.Error!);
+        world.UseCultures(cultures.Value!.Rules);
+        // #116: organizações; sem o bloco opcional Organizations o mundo é o de antes
+        var organizations = LivingWorld.Simulation.Organizations.OrganizationScenarioBlock.Read(json);
+        if (!organizations.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(organizations.Error!);
+        world.UseOrganizations(organizations.Value!.Rules);
         // AD-196: o que acontece com quem some e não volta é dado de cenário; bloco opcional
         // {"Players": {"Abandonment": "DeclareDead", "DeclareDeadAfterDays": 2555, "PresumedDeadMayReturn": false}}; ausente = padrão
         if (System.Text.Json.Nodes.JsonNode.Parse(json)?["Players"] is { } playersNode)

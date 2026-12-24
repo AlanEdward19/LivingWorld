@@ -1,6 +1,7 @@
 extends "res://tests/test_base.gd"
 ## Inspetor genérico (ADR-0047, etapa 1): links, histórico, atualização sozinho, nomes e ficha de prédio/processo/objeto.
 
+const ActionMenu := preload("res://Scenes/action_menu.gd")
 const App := preload("res://Scenes/app.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
 const Fx := preload("res://tests/fixtures.gd")
@@ -85,7 +86,7 @@ func test_person_links_use_names_and_navigate_with_history() -> void:
 	eq(app.inspector.link_refs.map(func(r): return Registry.key(r)), ["person:7"], "e ela já mostra a filha conhecida")
 	await app.inspector.back()
 	eq(app.inspector.current, Registry.ref(Registry.PERSON, 7), "Voltar retorna à ficha anterior")
-	eq(app.inspector.back_button.disabled, true, "sem mais histórico")
+	check(not "back" in ActionMenu.ids(app.inspector.actions_now()), "sem mais histórico")
 	app.queue_free()
 
 
@@ -114,8 +115,8 @@ func test_building_click_opens_a_sheet_and_entering_is_an_action() -> void:
 	await app.inspect(Registry.ref(Registry.BUILDING, 4))
 	eq(app.stage.active, false, "clique simples NÃO entra")
 	check("Padaria · 2 andares" in app.inspector.text and not "Edifício" in app.inspector.text and "Valor estimado: 900" in app.inspector.text, app.inspector.text)
-	eq(app.inspector.enter_button.visible, true)
-	app.inspector.enter_button.pressed.emit()
+	eq(app.inspector.main_button.text, "Entrar")
+	app.inspector.main_button.pressed.emit()
 	await tree.process_frame
 	await tree.process_frame
 	eq(app.stage.active, true, "Entrar é ação da ficha")

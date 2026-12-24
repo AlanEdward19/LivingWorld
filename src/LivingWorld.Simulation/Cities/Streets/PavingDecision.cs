@@ -329,8 +329,9 @@ internal static class PavingDecision
     {
         if (world.FindHousehold(new HouseholdId(household)) is not { } home) return 0;
         long sum = 0;
-        foreach (var member in home.Members)
-            if (world.FindNpc(member) is { IsAlive: true } npc && Spends(npc, orderer)) sum += npc.Wallet.Amount;
+        var members = home.Members; // por índice: a conta roda a cada pergunta pela fonte de água, e o enumerador da interface aloca
+        for (int i = 0; i < members.Count; i++)
+            if (world.FindNpc(members[i]) is { IsAlive: true } npc && Spends(npc, orderer)) sum += npc.Wallet.Amount;
         return sum;
     }
 }

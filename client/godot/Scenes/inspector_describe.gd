@@ -6,6 +6,7 @@ extends RefCounted
 const Registry := preload("res://Store/entity_registry.gd")
 const Parse := preload("res://Store/observable_parse.gd")
 const Look := preload("res://Scenes/npc_look.gd")
+const PackView := preload("res://Scenes/pack_view.gd")
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 const FUNCTION_NAMES := {"dwelling": "moradia", "lodging": "hospedagem", "workplace": "local de trabalho", "structure": "estrutura"}
@@ -163,6 +164,22 @@ static func item(store, id: int, design: Variant) -> Dictionary:
 	return {"text": "\n".join(lines), "links": links}
 
 
+const ITEM_LOADS := {"less": "Leva menos do que uma pessoa carrega", "same": "Leva o que uma pessoa carrega", "more": "Leva mais do que uma pessoa carrega",
+	"none": "Não serve para levar nada"}
+const ITEM_WEAR := {"good": "está em bom estado", "worn": "está gasto", "failing": "está quase quebrando"}
+
+
+## #179: quanto a peça leva e o quanto está gasta; quem a usa ou possui vê peso, carga máxima e quanto falta para quebrar. Vazio sem leitura.
+static func item_reading(reading: Variant) -> String:
+	if not (reading is Dictionary):
+		return ""
+	var lines: Array[String] = ["%s · %s" % [String(ITEM_LOADS.get(String(reading.get("load", "")), "")), String(ITEM_WEAR.get(String(reading.get("wear", "")), ""))]]
+	if reading.get("massG") != null:
+		lines.append("Pesa %s · carga máxima %s" % [PackView.weight_text(int(reading.massG)), PackView.weight_text(int(reading.get("capacityG", 0)))])
+		lines.append("Falta %d%% da vida para quebrar" % roundi(float(reading.get("lifeLeftPm", 0)) / 10.0))
+	return "\n".join(lines)
+
+
 ## Evento: título (registro só de crime nunca mostra o texto narrado), data, desfecho e envolvidos como links.
 static func event(registry, id: int, date_of: Callable) -> Dictionary:
 	var event: Dictionary = registry.events.get(id, {})
@@ -242,6 +259,13 @@ static func merge_links(first: Array, second: Array) -> Array:
 			seen[k] = true
 			out.append(link)
 	return out
+
+
+## #1225: na ficha da pessoa, uma linha para a casa e uma para o trabalho. O prédio com o mesmo nome da casa ou do local de trabalho já
+## listado repetia a linha; ele segue a um clique, na ficha dela ou dele. Prédio com outro nome diz algo novo e fica.
+static func without_twin_buildings(links: Array, registry) -> Array:
+	var titles := links.filter(func(link): return String(link[1].kind) in [Registry.HOUSEHOLD, Registry.WORKPLACE]).map(func(link): return registry.title_of(link[1]).to_lower())
+	return links.filter(func(link): return String(link[1].kind) != Registry.BUILDING or not registry.title_of(link[1]).to_lower() in titles)
 
 
 ## Local de trabalho: o servidor dá nome, dono e trabalhadores (links); sem a rota, quem já teve a ficha aberta.

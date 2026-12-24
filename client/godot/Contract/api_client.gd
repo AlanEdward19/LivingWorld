@@ -67,6 +67,21 @@ func world_trees() -> Dictionary:
 	return await _fetch("/world/trees", "world-trees")
 
 
+## #308 (ADR-0072): o relevo que o motor usa: altura por canto de célula, rocha à mostra e grutas; mundo plano responde `width` 0.
+func world_relief() -> Dictionary:
+	return await _fetch("/world/relief", "world-relief")
+
+
+## #308: as minas abertas: a boca e as células cavadas de cada uma (`{mines:[{workplaceId, spent, mouth, cuts}]}`).
+func world_mines() -> Dictionary:
+	return await _fetch("/world/mines", "world-mines")
+
+
+## #308: o corte vertical do mapa na linha de células `y` (uma coluna de camadas por célula, de oeste a leste).
+func world_section(y: int) -> Dictionary:
+	return await _fetch("/world/section?y=%d" % y, "world-section")
+
+
 func action_catalog() -> Dictionary:
 	return await _fetch("/visual/catalog/actions", "action-catalog")
 
@@ -336,6 +351,12 @@ func player_walk(player_id: String, dx: int, dy: int, run: bool = false, wseq: i
 	command["command"] = "walk"
 	var response: Dictionary = await _player_command(command, "POST", "/players/%s/walk" % player_id.uri_encode(), body)
 	return _checked("/players/walk", {"status": response.status, "body": response.body}, "")
+
+
+## #956: a pose do corpo sem mandar nada: o motor não anda, não para e não registra.
+func player_pose(player_id: String) -> Dictionary:
+	var response: Dictionary = await _player_command({"command": "pose"}, "GET", "/players/%s/pose" % player_id.uri_encode(), null)
+	return _checked("/players/pose", {"status": response.status, "body": response.body}, "")
 
 
 ## #248: a máscara de passos ao redor do corpo (a regra do chão do motor): `x`/`y` do canto, `size`, `floor`, `buildingId`, `crowdLimit`, `mask`.
@@ -683,8 +704,10 @@ func player_powers(player_id: String) -> Dictionary:
 	return _checked("/players/powers", await transport.request("GET", "/players/%s/powers" % player_id.uri_encode(), null, _player_headers()), "")
 
 
-func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0) -> Dictionary:
+func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0) -> Dictionary:
 	var body := {"powerId": power_id}
+	if risk >= 0.0:
+		body["seenDeathPercent"] = risk # #1158: o risco que o jogador leu; se já subiu, o motor recusa
 	if height >= 0.0:
 		body["z"] = height
 	if npc_id >= 0:
@@ -699,8 +722,11 @@ func player_power_charge(player_id: String, on: bool) -> Dictionary:
 	return await _power_command("charge", "charge", player_id, {"on": on})
 
 
-func player_power_form(player_id: String, form_id: String) -> Dictionary:
-	return await _power_command("form", "form", player_id, {"formId": form_id} if form_id != "" else {})
+func player_power_form(player_id: String, form_id: String, risk: float = -1.0) -> Dictionary:
+	var body := {"formId": form_id} if form_id != "" else {}
+	if risk >= 0.0:
+		body["seenDeathPercent"] = risk
+	return await _power_command("form", "form", player_id, body)
 
 
 func _power_command(command: String, route: String, player_id: String, body: Dictionary) -> Dictionary:
