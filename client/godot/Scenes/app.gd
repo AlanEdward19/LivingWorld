@@ -207,6 +207,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	api = WorldReader.new(transport)
 	api.validate_shapes = validate_shapes
 	api.registry = registry
+	api.viewer = func() -> String: return player_hud.player_id if player_hud != null and player_hud.is_active else ""
 	labels = ActionLabels.new()
 	session = Session.new(self)
 	selection = Selection.new(self)

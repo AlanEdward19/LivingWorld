@@ -141,6 +141,23 @@ func test_crop_animal_leaving_and_invented_object_are_drawn_and_inspectable() ->
 	app.queue_free()
 
 
+## #179: quem só olha a peça tem a ideia geral; quem joga diz quem é e a ficha traz os números que o motor deu.
+func test_object_sheet_shows_the_idea_to_a_watcher_and_the_numbers_to_its_user() -> void:
+	var fake = O.transport()
+	var sheet := {"kind": "object", "id": "501", "name": "peça", "links": [], "recentEvents": []}
+	fake.on("GET /entities/object/501?playerId=eu", {"status": 200, "body": sheet.merged({"state": {"reading": {"load": "more", "wear": "worn",
+		"massG": 24000, "capacityG": 80000, "lifeLeftPm": 420, "hoursLeft": 9000}}})})
+	fake.on("GET /entities/object/501", {"status": 200, "body": sheet.merged({"state": {"reading": {"load": "more", "wear": "worn"}}})})
+	var app = await T.make_app(tree, fake)
+	await app.enter_scope("City", "city-a")
+	await app.inspect(Registry.ref(Registry.ITEM, 501))
+	check("Leva mais do que uma pessoa carrega · está gasto" in app.inspector.text and not "kg" in app.inspector.text, app.inspector.text)
+	app.api.viewer = func() -> String: return "eu"
+	await app.inspector.refresh()
+	check("Pesa 24 kg · carga máxima 80 kg" in app.inspector.text and "Falta 42% da vida para quebrar" in app.inspector.text, app.inspector.text)
+	app.queue_free()
+
+
 func test_snapshot_outside_the_contract_says_so_instead_of_hanging_on_connecting() -> void:
 	var app := T.App.new()
 	tree.root.add_child(app)
