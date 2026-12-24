@@ -13,13 +13,21 @@ public sealed class Household
 {
     private static long s_locationVersion = 1;
 
-    /// <summary>#353: contador monotônico, de todo o processo, incrementado quando uma casa nasce ou muda de célula. Serve só para
+    /// <summary>#353: contador monotônico, de todo o processo, incrementado quando uma casa nasce, muda de célula ou de cidade. Serve só para
     /// invalidar caches derivados de onde as casas estão (o índice de células com casa de <c>WorldState</c>), como
     /// <c>Building.LayoutVersion</c>.</summary>
     public static long LocationVersion => Volatile.Read(ref s_locationVersion);
 
     /// <summary>#353: avisa os caches de onde as casas estão (a casa entrou na lista do mundo).</summary>
     public static void TouchLocationVersion() => Interlocked.Increment(ref s_locationVersion);
+
+    private static long s_residentsVersion = 1;
+
+    /// <summary>#182: contador monotônico, de todo o processo, incrementado quando muda quem mora com quem ou o que decide a cama de cada um: alguém entra ou sai de uma casa, casa, morre ou sai do
+    /// mundo. Serve só para invalidar caches derivados, como <see cref="LocationVersion"/>.</summary>
+    public static long ResidentsVersion => Volatile.Read(ref s_residentsVersion);
+
+    public static void TouchResidents() => Interlocked.Increment(ref s_residentsVersion);
 
     public HouseholdId Id { get; }
     public CellCoord Location { get; private set; }
@@ -129,10 +137,16 @@ public sealed class Household
         EvictedAtTick = tick;
     }
 
+    /// <summary>#894: o tick em que a família foi morar numa casa em que já havia outra; nulo para quem estava ali primeiro (ou num mundo sem a cama de cada um, onde a ordem não importa).
+    /// Quem chegou depois fica com as camas que sobram.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? JoinedHomeAtTick { get; set; }
+
     /// <summary>Passa a morar em <paramref name="building"/>, dormindo em <paramref name="interior"/>; encerra o despejo.</summary>
     public void MoveIn(BuildingId building, CellCoord interior)
     {
         Dwelling = building;
+        JoinedHomeAtTick = null;
         Location = interior;
         TouchLocationVersion();
         RentArrearsMonths = 0;
@@ -147,8 +161,9 @@ public sealed class Household
 
     public void AddMember(NpcId npc)
     {
-        if (!_members.Contains(npc))
-            _members.Add(npc);
+        if (_members.Contains(npc)) return;
+        _members.Add(npc);
+        TouchResidents();
     }
 
     /// <summary>Remove o membro; se era o chefe e ainda sobra alguém, promove o próximo por id
@@ -158,11 +173,16 @@ public sealed class Household
         _members.Remove(npc);
         if (Head == npc && _members.Count > 0)
             Head = _members.OrderBy(m => m.Value).First();
+        TouchResidents();
     }
 
     /// <summary>Muda a cidade do household — mesmo SPEC_DEVIATION de
     /// <see cref="Npc.JoinCity"/>: sem lista de membros a limpar, um único mutador basta.</summary>
-    public void JoinCity(CityId city) => City = city;
+    public void JoinCity(CityId city)
+    {
+        City = city;
+        TouchLocationVersion();
+    }
 
     /// <summary>Muda a cidade e fixa a residência estável do household no novo assentamento.</summary>
     public void JoinCity(CityId city, CellCoord residence)
@@ -175,7 +195,7 @@ public sealed class Household
     /// <summary>Redireciona origem/destino de migração quando uma cidade é absorvida.</summary>
     public void ReplaceCityReference(CityId from, CityId to)
     {
-        if (City == from) City = to;
+        if (City == from) { City = to; TouchLocationVersion(); }
         if (PendingRelocationCity == from) PendingRelocationCity = to;
         if (PendingRelocationCity == City) PendingRelocationCity = null;
     }
@@ -188,6 +208,7 @@ public sealed class Household
     public void CompleteRelocation(CityId destination)
     {
         City = destination;
+        TouchLocationVersion();
         PendingRelocationCity = null;
     }
 

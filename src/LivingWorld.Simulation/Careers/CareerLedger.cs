@@ -78,6 +78,10 @@ public sealed class CraftOrder
     public bool Started { get; set; }
     public long DoneMs { get; set; }
     public long NeedMs { get; set; }
+
+    /// <summary>#304: a peça de um inventor (o protótipo dele) ou a primeira cópia de quem ainda não a sabe fazer: só <see cref="Maker"/> a leva adiante. Nulo = peça comum da bancada (0 é um morador).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? Maker { get; set; }
 }
 
 /// <summary>#263: a conta de uma casa (<c>Household</c>) para um tipo de conta do catálogo: o uso medido desde a última emissão, a conta aberta (valor, multa, vencimento),
@@ -189,6 +193,9 @@ public sealed class OutingSeen
     public int Y { get; set; }
     public long AloneSinceMs { get; set; }
     public long GaveUpMs { get; set; }
+
+    /// <summary>#525: a lembrança seguinte da mesma pessoa em <see cref="CareerLedger"/>. Derivado, fora do gravado.</summary>
+    internal OutingSeen? Next;
 }
 
 /// <summary>#278: o hábito do plano do dia que a pessoa cumpriu (<see cref="Day"/> do calendário do mundo, <see cref="AtMs"/> o instante): o hábito não pede de novo no mesmo dia, e o cônjuge o vê para comer junto.</summary>
@@ -224,6 +231,16 @@ public sealed class OutingState
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public long Store { get; set; }
+
+    /// <summary>#1027: na feira (<c>stall</c>, quem vende; <c>fair</c>, quem passeia): a chegada à barraca <see cref="Stall"/> (fica <see cref="StayMs"/> nela) e as moedas que as vendas já renderam a quem vende.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long AtMs { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int Stall { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long Earned { get; set; }
 }
 
 public sealed class PastimeSession
@@ -379,7 +396,60 @@ public sealed class CareerLedger
 
     /// <summary>#378: o que cada pessoa viu nos lugares de ver gente (em ordem de pessoa e célula). Nulo até o primeiro.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public List<OutingSeen>? OutingsSeen { get; set; }
+    public IReadOnlyList<OutingSeen>? OutingsSeen
+    {
+        get
+        {
+            if (!HasOutings) return null;
+            var all = new List<OutingSeen>(_outings!.Count);
+            foreach (var first in _outings.Values)
+                for (var seen = first; seen is not null; seen = seen.Next) all.Add(seen);
+            all.Sort(static (a, b) => a.Npc != b.Npc ? a.Npc.CompareTo(b.Npc) : a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
+            return all;
+        }
+        set
+        {
+            _outings = null;
+            foreach (var seen in value ?? []) AddOuting(seen);
+        }
+    }
+
+    // #525 (custo): as lembranças por pessoa. Uma lista só, em ordem, deslocava metade da vila a cada uma que entrava ou saía e a busca nela ia de objeto em objeto; a ordem só importa
+    // para o gravado, que a monta em OutingsSeen (uma cópia: quem muda o livro usa AddOuting e RemoveOuting)
+    private Dictionary<long, OutingSeen>? _outings;
+
+    /// <summary>#525: alguém lembra algo dos lugares de ver gente.</summary>
+    internal bool HasOutings => _outings is { Count: > 0 };
+
+    /// <summary>#525: a primeira lembrança da pessoa (as outras por <see cref="OutingSeen.Next"/>, sem ordem), ou nulo. Só lê.</summary>
+    internal OutingSeen? OutingsOf(long npc) => _outings is not null && _outings.TryGetValue(npc, out var first) ? first : null;
+
+    internal void AddOuting(OutingSeen seen)
+    {
+        seen.Next = OutingsOf(seen.Npc);
+        (_outings ??= [])[seen.Npc] = seen;
+    }
+
+    /// <summary>#156: tira todas as lembranças da pessoa (quem foi arquivado); diz se havia alguma.</summary>
+    internal bool RemoveOutingsOf(long npc) => _outings is not null && _outings.Remove(npc);
+
+    internal void RemoveOuting(OutingSeen seen)
+    {
+        if (OutingsOf(seen.Npc) is not { } first) return;
+        if (ReferenceEquals(first, seen))
+        {
+            if (seen.Next is { } next) _outings![seen.Npc] = next;
+            else _outings!.Remove(seen.Npc);
+        }
+        else
+        {
+            var before = first;
+            while (before.Next is { } at && !ReferenceEquals(at, seen)) before = at;
+            if (before.Next is null) return;
+            before.Next = seen.Next;
+        }
+        seen.Next = null;
+    }
 
     /// <summary>#279 (15c): as marcas ligadas nas casas (em ordem de casa e id). Nulo até a primeira; volta a nulo quando a última se apaga.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

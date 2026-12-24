@@ -182,12 +182,25 @@ public static partial class PowerMobility
         if (PowerCombat.IsHeld(world, npc)) return $"{PlayerCommands.Conflict} movement: {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("preso", "presa", npc.Sex)}";
         var air = AirOf(world, npc)!;
         if (world.FindBuilding(new BuildingId(air.AnchorBuilding ?? 0)) is not { } building) return $"{PlayerCommands.Conflict} movement: a parede não está mais ali";
-        if (!OnRoof(world, npc, air)) return null;
+        if (!OnRoof(world, npc, air)) return heightM <= 0 ? DeadEnd(world, npc, air, _ => PlayerGround.PoseOf(world, npc)) : null;
         if (PowerEmissions.WeaknessOf(world, npc, world.CarrierOf(npc.Id)!) is { } type) return $"{PlayerCommands.Conflict} powerId: '{type}' enfraquece {npc.Name}";
         double top = HeightM(building);
         return heightM >= top ? string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} z: já está no telhado, a {top} m")
-            : Beside(world, npc, target, c => OpenGround(world, c)) is null ? $"{PlayerCommands.Conflict} movement: chegue à beira do telhado para descer" : null;
+            : Beside(world, npc, target, c => OpenGround(world, c)) is null ? $"{PlayerCommands.Conflict} movement: chegue à beira do telhado para descer"
+            : heightM <= 0 ? DeadEnd(world, npc, air, ground => StreetBeside(world, npc, target, ground)) : null;
     }
+
+    /// <summary>#1019: por que não se desce até o chão por aqui, ou nulo: lá embaixo é um vão fechado e outra beira do mesmo telhado dá para a rua.</summary>
+    private static string? DeadEnd(WorldState world, Npc npc, PowerAir air, Func<LandingGround, CellCoord?> below)
+    {
+        var ground = new LandingGround(world, PlayerGround.PoseOf(world, npc));
+        return below(ground) is { } street && ground.Closed(street) && EdgeRun(world, npc, air, ground.Safe) is not null
+            ? $"{PlayerCommands.Conflict} movement: ali embaixo é um vão sem saída a pé; desça por outra beira" : null;
+    }
+
+    /// <summary>A célula da rua por onde se passa a beira do telhado: a segura mais perto da mira ou, sem ela, a aberta.</summary>
+    private static CellCoord? StreetBeside(WorldState world, Npc npc, CellCoord? target, LandingGround ground) =>
+        Beside(world, npc, target, ground.Safe) ?? Beside(world, npc, target, c => OpenGround(world, c));
 
     /// <summary>Já conferido: vai pela parede até a altura; do telhado, passa a beira para fora antes.</summary>
     internal static void ClimbTo(WorldState world, TickContext ctx, Npc npc, PowerClimb climb, CellCoord? target, double heightM)
@@ -196,7 +209,8 @@ public static partial class PowerMobility
         double from = HeightM(air, world.CurrentDate.TotalMilliseconds);
         if (OnRoof(world, npc, air))
         {
-            if (Beside(world, npc, target, c => OpenGround(world, c)) is not { } street) return;
+            if ((heightM > 0 && target is not null ? Beside(world, npc, target, c => OpenGround(world, c)) // vai ficar na parede para a qual mirou
+                : StreetBeside(world, npc, target, new LandingGround(world, PlayerGround.PoseOf(world, npc)))) is not { } street) return;
             PassEdge(world, ctx, npc, street);
         }
         var roof = Beside(world, npc, null, c => RoofAt(world, c)?.Id == building.Id);
@@ -238,7 +252,10 @@ public static partial class PowerMobility
     {
         if (!OnRoof(world, npc, air))
         {
-            if (air.ToCm > 0) Turn(world, ctx, npc, air with { ClimbMps = FallMps, ToX = 0, ToY = 0 }, 0, 0);
+            var here = PlayerGround.PoseOf(world, npc);
+            var ground = new LandingGround(world, here);
+            if (!ground.Fits(here)) Drop(world, ctx, npc, air with { ClimbMps = FallMps }, ground);
+            else if (air.ToCm > 0) Turn(world, ctx, npc, air with { ClimbMps = FallMps, ToX = 0, ToY = 0 }, 0, 0);
         }
         else if (Lost(world, npc, air)) FallOff(world, ctx, npc, air);
     }
@@ -247,8 +264,8 @@ public static partial class PowerMobility
         world.CarrierOf(npc.Id) is not { IsManifested: true } carrier || !PowerEffects.Has(world, carrier, air.PowerId);
 
     /// <summary>Do meio do telhado rumo à beira que dá para a rua, andando só sobre ele (a planta pode ter braços, e o vizinho colado ser mais alto): em
-    /// linha reta até onde o caminho deixa; de lá segue. Nulo se nenhuma beira dá para a rua.</summary>
-    private static PowerLaunch? EdgeRun(WorldState world, Npc npc, PowerAir air)
+    /// linha reta até onde o caminho deixa; de lá segue. Nulo se nenhuma beira dá para uma célula que <paramref name="serves"/>.</summary>
+    private static PowerLaunch? EdgeRun(WorldState world, Npc npc, PowerAir air, Func<CellCoord, bool> serves)
     {
         const double mps = 4;
         bool Mine(CellCoord cell) => RoofAt(world, cell)?.Id.Value == air.AnchorBuilding;
@@ -261,7 +278,7 @@ public static partial class PowerMobility
             foreach (var (dx, dy) in (ReadOnlySpan<(int, int)>)[(0, -1), (-1, 0), (1, 0), (0, 1)])
             {
                 var next = new CellCoord(cell.X + dx, cell.Y + dy);
-                if (cell != here && OpenGround(world, next)) edge ??= cell;
+                if (cell != here && serves(next)) edge ??= cell;
                 else if (Mine(next) && came.TryAdd(next, cell)) open.Enqueue(next);
             }
         if (edge is not { } to) return null;
@@ -283,22 +300,22 @@ public static partial class PowerMobility
     /// <summary>Da beira, cai rente à parede; do meio do telhado, corre até a beira primeiro, na altura em que está (<see cref="OnDue"/> o derruba lá).</summary>
     private static void FallOff(WorldState world, TickContext ctx, Npc npc, PowerAir air)
     {
-        if (Beside(world, npc, null, c => OpenGround(world, c)) is { } street)
+        var ground = new LandingGround(world, PlayerGround.PoseOf(world, npc));
+        if (Beside(world, npc, null, ground.Fits) is { } street)
         {
             PassEdge(world, ctx, npc, street);
             Press(world, ctx, npc);
         }
-        else if (EdgeRun(world, npc, air) is { } run)
+        else if (EdgeRun(world, npc, air, ground.Fits) is { } run)
         {
             Begin(world, ctx, npc, run);
             return;
         }
-        else if (Fall(world, npc, air with { ClimbMps = FallMps }) is { } fall)
+        else
         {
-            Begin(world, ctx, npc, fall);
+            Drop(world, ctx, npc, air with { ClimbMps = FallMps }, ground);
             return;
         }
-        else Place(world, ctx, npc, NearestOpen(world, PlayerGround.PoseOf(world, npc)), null);
         Turn(world, ctx, npc, air with { Kind = PowerAir.Flight, AnchorBuilding = null, ClimbMps = FallMps }, 0, 0);
     }
 
@@ -320,7 +337,7 @@ public static partial class PowerMobility
         else if (hourly && ClimbOf(world, npc) is null && !PowerCombat.IsHeld(world, npc)) FallOff(world, ctx, npc, air); // enfraquecido por algo que não sai dali: não espera para sempre
         else if (leaves && Climbing(world, npc, air.PowerId) is { } climb)
         {
-            if (Beside(world, npc, null, c => OpenGround(world, c)) is not null) ClimbTo(world, ctx, npc, climb, null, 0);
+            if (Beside(world, npc, null, new LandingGround(world, PlayerGround.PoseOf(world, npc)).Fits) is not null) ClimbTo(world, ctx, npc, climb, null, 0);
             else FallOff(world, ctx, npc, air);
         }
     }

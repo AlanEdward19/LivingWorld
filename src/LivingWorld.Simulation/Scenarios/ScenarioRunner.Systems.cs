@@ -51,14 +51,13 @@ public static partial class ScenarioRunner
     /// cref="CourtshipSystem"/> entra antes de <see cref="NatalitySystem"/> (casal formado no
     /// cortejo é quem a natalidade consome via <c>Npc.Spouse</c>).</summary>
     public static IReadOnlyList<ISimulationSystem> DefaultSystems(
-        IReadOnlyList<PeriodTransformationRule>? periodTransformationRules = null,
         ConversationSessionStore? conversationSessions = null,
         ChronicleGenerationSystem? chronicles = null,
         ExtraordinaryScenarioData? extraordinary = null)
     {
         var systems = new List<ISimulationSystem>
         {
-        new PeriodEvolutionSystem(periodTransformationRules ?? []),
+        new PeriodEvolutionSystem(),
         new ClimateYearSystem(),
         new LivingWorld.Simulation.Cosmos.CosmosSystem(), // #688: agenda o que vem do céu (sem o bloco Cosmos, sai na primeira linha)
         new WeatherSystem(), // AD-180: o tempo do dia antes de quem o lê
@@ -78,6 +77,7 @@ public static partial class ScenarioRunner
         new NeedsDecaySystem(),
         new PhysiologySystem(),
         new LivingWorld.Simulation.Population.Body.GrowthSystem(),
+        new GaleSystem(), // #317: o vendaval acorda quem está na rua antes da decisão da hora
         new BehaviorDecisionSystem(DefaultSkillsRules),
         new TradeLedgerSystem(),
         new BuildingOccupancySystem(),
@@ -118,6 +118,7 @@ public static partial class ScenarioRunner
         new SpatialSettlementFoundingSystem(),
         new LivingWorld.Simulation.Organizations.OrganizationSystem(), // #116: o mês das organizações, com laços, casas e cidades do mês já no lugar
         new PlayerSearchSystem(),
+        new LivingWorld.Simulation.Cognition.DeathNews(), // #144: só por evento agendado
         new PossessionSystem(), // AD-197f: a disputa de vontade da posse comum (só eventos agendados)
         new PlayerWalkSystem(), // #248: o corpo conduzido anda a cada tick fino pelo rumo mantido (só eventos agendados)
         new BodyTaskSystem(), // #243: cortar lenha rende unidade a unidade, no instante em que sai (só eventos agendados)
@@ -130,6 +131,7 @@ public static partial class ScenarioRunner
             systems.Add(new ExtraordinaryPowerStageSystem());
             systems.Add(new ExtraordinaryPassiveTickSystem());
             systems.Add(new LivingWorld.Simulation.Extraordinary.Realtime.PowerRealtimeSystem()); // ADR-0073: energia, formas e combate de poder
+            systems.Add(new LivingWorld.Simulation.Extraordinary.Afterlife.AfterlifeSystem()); // #217: só eventos agendados
             systems.Add(new DimensionPortalSystem());
             systems.Add(new FaunaDominateSystem());
             systems.Add(new FloraGrowthSystem());

@@ -72,7 +72,13 @@ public sealed class MindMechanic : ExtraordinaryMechanic
         {
             if (!ctx.Target.IsGhost)
                 return Result<PreparedMutation?>.Fail("Effects: mind.commune exige alvo com IsGhost=true");
-            return PrepareReadMemory(ctx, declaration);
+            var read = PrepareReadMemory(ctx, declaration);
+            if (!read.IsSuccess || read.Value is not { } told || ctx.World.Afterlife?.HauntingOf(ctx.Target.Id.Value) is null) return read;
+            return Result<PreparedMutation?>.Ok(new PreparedMutation(declaration, resolution => // #217: quem assombra conta o que viu
+            {
+                told.Apply(resolution);
+                LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Talk(ctx.World, ctx.Tick, ctx.Carrier, ctx.Target);
+            }));
         }
         if (declaration.StartsWith(ErasePrefix, StringComparison.Ordinal))
             return PrepareEraseMemory(ctx, declaration);
@@ -171,12 +177,11 @@ public sealed class MindMechanic : ExtraordinaryMechanic
         var state = world.CarrierOf(target.Id);
         var forgotten = state?.ForgottenFactIds;
         var implanted = state?.ImplantedFactIds;
-        var ids = world.Facts
-            .Where(fact =>
-                (fact.Participants.Contains(target.Id)
-                    || (implanted is not null && implanted.Contains(fact.Id)))
-                && (forgotten is null || !forgotten.Contains(fact.Id)))
-            .Select(fact => fact.Id.Value)
+        var ids = world.HistoryIndex.ByEntity(target.Id)
+            .Concat(implanted is null ? [] : implanted.Where(id => world.FindFact(id) is not null))
+            .Where(id => forgotten is null || !forgotten.Contains(id))
+            .Distinct()
+            .Select(id => id.Value)
             .OrderBy(value => value)
             .ToList();
         return ids.Count == 0

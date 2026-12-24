@@ -4,6 +4,8 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Lifecycle;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.Integration.Multiverse;
 
@@ -97,6 +99,34 @@ public class MultiverseServiceTests
         Assert.Equal(WorldSnapshot.CanonicalHash(alone.World), WorldSnapshot.CanonicalHash(host.World));
     }
 
+    /// <summary>#856: a ninhada e o bicho morto de um mundo salvo antes não são da linha do tempo, nem no universo aberto nem no guardado.</summary>
+    [Fact]
+    public void Timeline_never_shows_the_animals_of_an_old_world_as_people()
+    {
+        using var host = new MultiverseHost();
+        void Old(long id, WorldEventKind kind, string payload) => host.World.AddFact(
+            new Fact(new FactId(id), host.World.CurrentDate.TotalHours, kind, [new NpcId(1)], null, 0.5, payload));
+        host.Live(5);
+        Old(901, WorldEventKind.Birth, "1|2|3");
+        Old(902, WorldEventKind.Starvation, "1");
+        Old(903, WorldEventKind.Starvation, $"{host.World.NextNpcId + 5}");
+        Old(904, WorldEventKind.Birth, "1|2|3|0");
+        var hungry = host.World.Npcs.Last(n => n.IsAlive);
+        Old(905, WorldEventKind.Starvation, $"{hungry.Id.Value}"); // o bicho de mesmo número morreu antes dela, sem ela por perto
+        host.LiveHours(1);
+        NpcDeath.Apply(host.World, new TickContext(host.World, host.World.Rng, host.World.Scheduler), hungry, WorldEventKind.Starvation);
+        Old(906, WorldEventKind.Starvation, $"{hungry.Id.Value}"); // a dela
+        host.LiveHours(4 * 24 + 23);
+        var motherId = host.Library.CurrentId;
+        Assert.Equal([904, 906], host.Service.Timeline(null, 500)!.Facts.Select(f => f.Id).Where(f => f is > 900 and < 910));
+        Assert.True(host.Service.Jump(8 * DayMs, enter: true, "Outra vila", "admin").Ok);
+        Assert.NotEqual(motherId, host.Library.CurrentId);
+        // guardado, quem diz é o instante gravado, sem montar o mundo
+        Assert.DoesNotContain(host.Service.Timeline(motherId, 500)!.Facts, f => f.Id is 901 or 902 or 903 or 905);
+        Assert.Contains(host.Service.Timeline(motherId, 500)!.Facts, f => f.Id == 906);
+        Assert.Contains(host.Service.Timeline(motherId, 500)!.Facts, f => f.Id == 904);
+    }
+
     [Fact]
     public void Timeline_shows_instants_branches_shared_facts_and_what_crossed()
     {
@@ -164,6 +194,7 @@ public class MultiverseServiceTests
         var refused = host.Service.Jump(0, enter: false, null, "admin");
         Assert.Equal(409, refused.Status);
         Assert.Contains("Multiverse.MaxUniverses", refused.Error);
+        Assert.Equal(refused.Error, host.Service.Preview(MultiverseHost.DayMs, null, null).Value!.Full); // a tela diz antes de confirmar
         Assert.Equal(before, host.Service.Universes().Select(u => u.Id));
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(host.World));
 
@@ -357,6 +388,28 @@ public class MultiverseServiceTests
         Assert.Null(bare.CosmosId);
         Assert.StartsWith("u-", foreign.Value!.CosmosId, StringComparison.Ordinal);
         Assert.NotEqual(root.CosmosId, foreign.Value.CosmosId);
+    }
+
+    /// <summary>#695: quem joga deixa o universo no meio de uma hora; a volta vive o que falta a partir dali (antes a simulação falhava e
+    /// não se voltava mais para casa).</summary>
+    [Fact]
+    public void A_universe_left_in_the_middle_of_an_hour_can_be_entered_again()
+    {
+        using var host = new MultiverseHost();
+        host.Live(3);
+        var home = host.Service.Universes()[0].Id;
+        host.ClockFor(host.World).Run(host.World, 13, 50);
+        long left = host.World.CurrentDate.TotalMilliseconds;
+        Assert.NotEqual(0, host.World.CurrentDate.MillisecondOfHour);
+        Assert.True(host.Service.Jump(MultiverseHost.DayMs, enter: true, null, "admin").Ok);
+        host.Live(2);
+
+        var job = host.Enter(home);
+
+        Assert.True(job.Entered, job.Error);
+        Assert.Equal(home, host.Service.Universes().Single(u => u.IsCurrent).Id);
+        Assert.InRange(host.World.CurrentDate.TotalMilliseconds, left + MultiverseHost.DayMs, left + 3 * MultiverseHost.DayMs);
+        Assert.Equal(0, host.World.CurrentDate.MillisecondOfHour);
     }
 
     /// <summary>#106: o universo próprio nasce com os pacotes pedidos já aplicados; a linha que sai de um mundo com pacote herda os pacotes e o
