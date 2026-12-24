@@ -394,6 +394,9 @@ public static class WorldSnapshot
         rehydrated.RestoreReturnNews( // #63: ausente = nenhuma notícia de volta corre
             node.TryGetPropertyValue("ReturnNews", out var returnNewsNode) && returnNewsNode is not null
                 ? returnNewsNode.Deserialize<LivingWorld.Simulation.Players.ReturnNewsLedger>(JsonOptions) : null);
+        rehydrated.RestoreDeathNews( // #144: ausente = ninguém espera notícia de morte
+            node.TryGetPropertyValue("DeathNews", out var deathNewsNode) && deathNewsNode is not null
+                ? deathNewsNode.Deserialize<LivingWorld.Simulation.Cognition.DeathNewsLedger>(JsonOptions) : null);
         rehydrated.RestoreTrees( // #243: ausente = nenhuma árvore foi cortada
             node.TryGetPropertyValue("Trees", out var treesNode) && treesNode is not null
                 ? treesNode.Deserialize<LivingWorld.Simulation.Players.TreeLedger>(JsonOptions) : null);
@@ -412,6 +415,9 @@ public static class WorldSnapshot
         rehydrated.RestoreIllness( // #321: ausente = ninguém adoeceu no sandbox
             node.TryGetPropertyValue("Illness", out var illnessNode) && illnessNode is not null
                 ? illnessNode.Deserialize<LivingWorld.Simulation.Objects.IllnessLedger>(JsonOptions) : null);
+        rehydrated.RestoreMakings( // #304: ausente = ninguém inventou nada
+            node.TryGetPropertyValue("Makings", out var makingsNode) && makingsNode is not null
+                ? makingsNode.Deserialize<LivingWorld.Simulation.Objects.MakingLedger>(JsonOptions) : null);
         rehydrated.RestoreCareers( // #263: ausente = ninguém tem carreira nem conta
             node.TryGetPropertyValue("Careers", out var careersNode) && careersNode is not null
                 ? careersNode.Deserialize<LivingWorld.Simulation.Careers.CareerLedger>(JsonOptions) : null);
@@ -438,6 +444,19 @@ public static class WorldSnapshot
                 ? skyNode.Deserialize<LivingWorld.Simulation.Cosmos.SkyLedger>(JsonOptions) : null);
         rehydrated.RestoreOpeningPass( // #290: ausente = o mundo já andou
             node.TryGetPropertyValue("OpeningPassMs", out var openingNode) && openingNode is not null ? openingNode.Deserialize<long>(JsonOptions) : null);
+        rehydrated.NoteStep( // #771: ausente = de hora em hora, ou gravado antes de o mundo guardar isto
+            node.TryGetPropertyValue("InFineStep", out var fineNode) && fineNode is not null && fineNode.Deserialize<bool>(JsonOptions));
+        rehydrated.RestoreResourceCounters(
+            node["ResourceProduced"]?.Deserialize<Dictionary<ResourceType, long>>(JsonOptions),
+            node["ResourceConsumed"]?.Deserialize<Dictionary<ResourceType, long>>(JsonOptions));
+        if (node["OpenTradeContacts"] is { } contacts)
+            rehydrated.PendingTradeContacts.AddRange(contacts.Deserialize<List<LivingWorld.Simulation.Economy.Trade.TradeContact>>(JsonOptions)!);
+        if (node["LaborOfDay"] is { } labor)
+            LivingWorld.Simulation.Economy.Labor.LaborValueIndex.Restore(rehydrated, labor.Deserialize<LivingWorld.Simulation.Economy.Labor.LaborOfDay>(JsonOptions)!);
+        if (node["ChosenPowers"] is { } powers)
+            rehydrated.RestoreChosenPowers(powers.Deserialize<List<ChosenPower>>(JsonOptions)!);
+        if (node["ForesightOfHour"] is { } foresight)
+            LivingWorld.Simulation.Extraordinary.Mechanics.ForesightMechanic.Restore(rehydrated, foresight.Deserialize<List<LivingWorld.Simulation.Extraordinary.Mechanics.ForeseenAction>>(JsonOptions)!);
         rehydrated.UsePeriodRules( // #910: ausente = período sem mudança declarada, ou save antigo
             node.TryGetPropertyValue("PeriodRules", out var periodRulesNode) && periodRulesNode is not null
                 ? periodRulesNode.Deserialize<List<LivingWorld.Simulation.Periods.PeriodTransformationRule>>(JsonOptions) : null);

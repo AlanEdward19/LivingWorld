@@ -65,6 +65,9 @@ public static class EventInvolvementReader
             WorldEventKind.PrototypeStalled => new(SubjectId: L(0), CityId: S(1), Outcome: S(2), Motive: S(5)),
             WorldEventKind.PrototypeResumed => new(SubjectId: L(0), CityId: S(1), Outcome: S(2)),
             WorldEventKind.PrototypeEnded => new(SubjectId: L(0), CityId: S(1), Outcome: S(5), DesignId: (int?)L(6)),
+            WorldEventKind.PieceInvented => new(SubjectId: L(0), Outcome: S(2), Motive: S(3)), // #304
+            WorldEventKind.PieceTrialFailed => new(SubjectId: L(0), Outcome: S(1), Motive: S(3)),
+            WorldEventKind.PieceCopied => new(SubjectId: L(0), OtherId: L(1), Outcome: S(3)),
             WorldEventKind.DesignLearned => new(SubjectId: L(0), OtherId: L(1), DesignId: (int?)L(2)),
             WorldEventKind.DesignSold => new(SubjectId: L(0), OtherId: L(1), DesignId: (int?)L(2), Amount: L(3)),
             WorldEventKind.LeavingsLeft => new(LeavingId: L(0), SubjectId: L(1), HouseholdId: L(2), Amount: L(6)),

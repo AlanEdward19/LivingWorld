@@ -1,24 +1,24 @@
-# Política de Segurança
+# Security Policy
 
-## Versões suportadas
+## Supported versions
 
-O projeto ainda não tem releases: correções de segurança entram na branch `main`. Atualize antes de reportar.
+The project has no releases yet: security fixes go into the `main` branch. Update before reporting.
 
-## Como reportar uma vulnerabilidade
+## Reporting a vulnerability
 
-**Não abra uma issue pública.** Use o [reporte privado de vulnerabilidades](https://github.com/AlanEdward19/LivingWorld/security/advisories/new)
-do GitHub ou envie um e-mail para **alan-edward@outlook.com.br** com:
+**Do not open a public issue.** Use GitHub's [private vulnerability reporting](https://github.com/AlanEdward19/LivingWorld/security/advisories/new)
+or send an email to **alan-edward@outlook.com.br** with:
 
-- a descrição do problema e do impacto,
-- os passos para reproduzir,
-- o commit e a plataforma em que você testou.
+- a description of the problem and its impact,
+- the steps to reproduce it,
+- the commit and platform you tested on.
 
-Você recebe uma confirmação em até 72 horas e uma atualização sobre a correção em até 14 dias. Damos o crédito no
-histórico da correção, a menos que você prefira o contrário.
+You will get a confirmation within 72 hours and an update on the fix within 14 days. We credit you in the history of the
+fix, unless you prefer otherwise.
 
-## Escopo
+## Scope
 
-Áreas de maior interesse: autorização das rotas de admin (`X-Admin-Token`, ADR-0015) e do escopo de verdade
-histórica, validação na borda de cenários, mundos salvos e entradas da API, a fronteira da LLM (saída da LLM nunca
-pode escrever no estado do mundo, [rules/llm-boundary.md](rules/llm-boundary.md)), armazenamento de chaves de
-provedores de LLM e os canais em tempo real (`/visual/ws`, `/visual/sse`).
+Areas of most interest: authorization of the admin routes (`X-Admin-Token`, ADR-0015) and of the historical-truth scope;
+validation at the boundary for scenarios, saved worlds and API input; the LLM boundary (LLM output can never write to the
+world state, [rules/llm-boundary.md](rules/llm-boundary.md)); storage of LLM provider keys; and the real-time channels
+(`/visual/ws`, `/visual/sse`).

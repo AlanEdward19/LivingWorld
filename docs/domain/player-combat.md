@@ -26,12 +26,31 @@ relativa, propensão a briga e cuidado pelo agressor (`PossessionWill.CareFor`);
   `RetaliateWindupMs` (600 ms; 0,5x impulsivo a 1,5x calmo); o NPC desperta na hora e golpeia pelo mesmo
   caminho (`Fight` com `defense`, sem abrir caso novo) se o agressor ainda está ao alcance, senão erra.
 - **Quem acha que você está possuído** (#954): se é violento e não gosta da pessoa, bate só ao alcance do braço, no mesmo andar e sem
-  parede. Longe, vai até o corpo a pé, pelas portas e pela escada, atrás de onde o vê (`PossessionPursuit`). Se o perde de vista e não
-  o acha onde o viu por último, ou passa de `Players.Possession.PursuitMinutesValue` (10 min), desiste e fica de vigia.
+  parede. Longe, vai até o corpo a pé, pelas portas e pela escada, atrás de onde o vê (`PossessionPursuit`). Sem vê-lo, só usa o que sabe
+  (#1059): onde o viu ou lhe contaram no boato, se há até `Players.Possession.SightingMinutesValue` (60 min); senão o trabalho ou a
+  casa, conforme a hora; num prédio, sobe os andares. Não achando, ou passados `PursuitMinutesValue` (10 min), fica de vigia. Se o
+  corpo morre, muda de cidade ou sai para o turno longe da vista, ele só o descobre ao chegar. O boato só alcança quem mora com
+  ele e está acordado e junto; os outros ouvem ao se encontrarem.
 - **Fugir** (fraco, assustado, ferido): afasta-se até 2 células pelas regras de chão do passo do jogador.
   Com extroversão >= 40 e quem se importa por perto (`HelpCare`), **pede ajuda**: o amigo marca revide.
 - **Recuar** (apego ou hesitação): 1 célula. Dentro de prédio o NPC não se afasta.
 - Consequências: mágoa, relação e psique pela briga; memória do pedido de ajuda e de quem acudiu.
+
+## O livre-arbítrio espera a luta e a forma (#958)
+Com o livre-arbítrio ligado, "sem ordem" não tira o corpo conduzido do lugar (`PlayerStance.Holds`) em dois casos:
+- **Na luta**: até 60 s (`PowerCombat.DefenseMs`) sem golpe dado nem recebido, com ou sem poder (`CombatState.FightUntilMs`,
+  só no corpo do jogador). Acabada a luta ele desperta e cuida do que esperou.
+- **Com uma forma que acaba** (gasta energia ou tem prazo: o motor já marcou o fim, `FormUntilMs`). Carregar a reserva também segura (`ChargeFromMs`), até ela encher; assumir um corpo encerra a carga que ele já fazia. A que fica ligada como uma roupa, não.
+
+O corpo ainda reage sozinho ao golpe (esquiva, revide, recuo): isso lê só o botão (`CriticalNeeds.FreeWillOn`).
+Vence os dois casos o que o está matando (`PlayerStance.Deadly`): a sede ou a fome na linha de perigo (`TimeRules.CriticalNeedDeficit`);
+na forma, também a necessidade do catálogo que já tira saúde e o sono crítico. Isso libera **só o cuidado** (o uso da casa, a volta a
+ela e, na forma, com a fome que mata e nada para comer em casa, a ida a comprar comida: `Groceries.Shop(starving)`; dormindo já fora do sono crítico, levanta para isso), não o turno, a compra da semana nem o lazer. Quem ia para casa por vontade para ao apanhar; a andada que o jogador mandou segue.
+Vale igual sem o catálogo e para quem se cuida sem casa (`BodyCare`, #908): fica, e só sai para a sede, a fome ou o sono que matam. Testes: `BodyCareWhileHeldTests`.
+
+**Aviso `need-critical`** quando o corpo não se cuida (botão desligado, ou parado numa forma): uma vez por cruzamento da linha crítica.
+Acelerando de novo, só volta se a necessidade for atendida e cruzar outra vez (`Npc.WarnedNeeds`, no corpo: o livro só guarda 40 avisos da vila). Com o botão desligado há um
+segundo, na hora em que ela passa a tirar saúde (a linha do dado; fome, sede e sono, no zero).
 
 ## O que o cliente recebe
 - `strike` 200: `outcome` (Hit), `damage`, `lethal`, `reaction`/`reactionMs`, `readyInMs`, `pose`.

@@ -136,7 +136,7 @@ static func health_lines(view: Variant) -> Array[String]:
 
 
 ## #298: onde o corpo está numa ida fora do mapa (o `kind` de `career.errand`; o posto com o nome do dado).
-const ERRAND_AT := {"market": "No mercado", "fair": "Na feira", "store": "Nas compras", "meal": "Comendo fora", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "shop": "Olhando a loja", "parts": "Buscando a peça do conserto", "call": "Num chamado fora do bairro"}
+const ERRAND_AT := {"market": "No mercado", "fair": "Na feira", "stall": "Vendendo na feira", "store": "Nas compras", "meal": "Comendo fora", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "shop": "Olhando a loja", "parts": "Buscando a peça do conserto", "call": "Num chamado fora do bairro"}
 
 
 ## #349: a comida de fora na conta da casa: as refeições e os almoços comprados (com o que custaram), as marmitas levadas e as idas à feira. Vazia se nada disso houve.

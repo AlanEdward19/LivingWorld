@@ -21,6 +21,16 @@ public static class SickBehavior
         return false;
     }
 
+    /// <summary>Uma doença com sintoma começou depois de <paramref name="sinceMs"/> e já se sente: é outro mal, não o que o posto examinou.</summary>
+    public static bool FellIllBetween(WorldState world, NpcId npc, long sinceMs, long nowMs)
+    {
+        var infections = world.Infections;
+        if (infections.Count == 0) return false;
+        for (int i = world.FirstInfectionIndex(npc); i >= 0 && i < infections.Count && infections[i].Npc == npc; i++)
+            if (infections[i].Symptomatic && infections[i].OnsetTick * (long)WorldMillis.PerHour is var onset && onset > sinceMs && onset <= nowMs) return true;
+        return false;
+    }
+
     /// <summary>A escolha da hora passa pela doença como passa pelo desenvolvimento: de cama, tudo que não é comer, dormir,
     /// comprar comida ou chorar (o bebê pede de comer) vira ficar deitado; quem cuida de um doente deixa o trabalho em parte dos dias e fica por perto.</summary>
     public static ActionType Constrain(WorldState world, Npc npc, ActionType action, long now)
