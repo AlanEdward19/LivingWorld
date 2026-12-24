@@ -211,6 +211,17 @@ public static class PowerCombat
             : string.Create(CultureInfo.InvariantCulture, $"npcId: longe demais (a {meters:0.0} m; alcança {grab.RangeM:0.0} m)");
     }
 
+    /// <summary>Como dizer que não pode sair do lugar: preso por alguém, ou tonto (#1166, quem o prende é ele mesmo).</summary>
+    internal static string HeldWord(Npc npc) => npc.Combat?.HeldBy == npc.Id.Value ? LivingWorld.Domain.Objects.Gendered.Pick("tonto", "tonta", npc.Sex)
+        : LivingWorld.Domain.Objects.Gendered.Pick("preso", "presa", npc.Sex);
+
+    /// <summary>A força de quem prende sobre a do preso, entre ¼ e 2.</summary>
+    internal static double Grip(WorldState world, Npc npc, Npc target)
+    {
+        double Force(Npc who) => (who.MuscleMass + 5) * AttributeMechanic.StrengthMultiplier(world, who);
+        return Math.Clamp(Force(npc) / Math.Max(1, Force(target)), 0.25, 2);
+    }
+
     /// <summary>Prende o alvo onde ele está, se ele não se esquiva: quem voa cai, quem viajava para. O tempo é o do dado vezes a força de quem
     /// prende sobre a do preso (entre ¼ e 2 vezes).</summary>
     internal static void Grab(WorldState world, TickContext ctx, Npc npc, Npc target, PowerGrab grab)
@@ -234,11 +245,11 @@ public static class PowerCombat
         }
         LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.PayRoad(world, ctx, target, road); // #872: o que já andou da ida
         if (target.Fine is { } pose) target.SetFine(pose with { HeadingX = 0, HeadingY = 0, Run = false, AtMs = now });
-        double Force(Npc who) => (who.MuscleMass + 5) * AttributeMechanic.StrengthMultiplier(world, who);
-        long until = now + (long)Math.Max(1, Math.Round(grab.HoldMs * Math.Clamp(Force(npc) / Math.Max(1, Force(target)), 0.25, 2)));
+        long until = now + (long)Math.Max(1, Math.Round(grab.HoldMs * Grip(world, npc, target)));
         PlayerCombat.NoteIncoming(target, CombatOutcome.Hit, 0, npc.Id.Value, now);
         target.SetCombat(target.Combat! with { HeldUntilMs = until, HeldBy = npc.Id.Value });
         if (world.CrimeOn) Violence.AddGrudge(world, target.Id.Value, npc.Id.Value, "agressao", world.CrimeRules!.Violence.AssaultGrudge / 2, ctx.CurrentTick);
         if (world.FineTime && target.ControllerId is null) world.ReplaceNpcWakeAtMs(target.Id.Value, until);
+        LivingWorld.Simulation.Multiverse.Passages.OnHeld(world, ctx, target); // #1166: segurar quem atravessa interrompe a travessia
     }
 }

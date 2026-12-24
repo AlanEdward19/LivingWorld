@@ -162,7 +162,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             }
             // AD-154: quem está preso num sequestro fica fora da rotina, no cativeiro (come do que o sequestrador tem)
             // #165: e o preso da corte, o asilado e o banido escondido, com a comida de quem paga por eles
-            if (world.Crime is { AnyHeld: true } && (LivingWorld.Simulation.Crime.Kidnapping.Hold(world, npc, now) || LivingWorld.Simulation.Crime.CourtCustody.Hold(world, npc, now)))
+            if (world.Crime is { AnyHeld: true } && !(world.Multiverse?.Ongoing is not null && LivingWorld.Simulation.Multiverse.Passages.Holds(world, npc.Id)) // #1166: quem foge por uma passagem não se deita
+                && (LivingWorld.Simulation.Crime.Kidnapping.Hold(world, npc, now) || LivingWorld.Simulation.Crime.CourtCustody.Hold(world, npc, now)))
             {
                 NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
@@ -171,6 +172,12 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc))
             {
                 LivingWorld.Simulation.Cosmos.Landings.Ride(world, ctx, npc);
+                continue;
+            }
+            // #1166: quem atravessa em etapas, e quem corre por causa disso, só decide quando acabar (o fim o acorda)
+            if (world.Multiverse?.Ongoing is not null && LivingWorld.Simulation.Multiverse.Passages.Holds(world, npc.Id))
+            {
+                NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
             // #263: quem está no turno de trabalho (fora do mapa) fica fora da rotina até voltar
