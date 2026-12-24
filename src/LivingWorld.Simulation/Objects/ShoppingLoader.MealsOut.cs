@@ -104,7 +104,14 @@ public static partial class ShoppingLoader
                 items.Add(new LunchItem((int)br, share));
             }
 
-            lunch = new LunchRules(items, (int)pack);
+            double? plate = null;
+            if (l["plate"] is { } full)
+            {
+                if (Within(full, $"{at}.lunch.plate", 1, 100, out var points) is { } l3) return l3;
+                plate = points;
+            }
+
+            lunch = new LunchRules(items, (int)pack, plate);
         }
 
         rules = new MealsOutRules((int)res, places, hunger, (int)cook, (int)slack, tired, every, point, takeaway, lunch, chores, (int)hold);
