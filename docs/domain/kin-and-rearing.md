@@ -52,6 +52,5 @@ Vila padrão, 20 sementes × 100 anos (sem a regra → com ela, ainda com casos 
 **61,8%**; natalidade 38,1 → 39,0‰; mortalidade 32,3 → 32,5‰; vida ao nascer 31,1 → 30,8 anos; vivos no fim 143,8 → 154,9; nenhuma extinta.
 A faixa do teste está em `tests/baselines/siblings-apart.json`.
 
-Mundo de 100 pessoas (`default.json` com `InitialPopulation` 100), 20 sementes × 10 anos (sem a regra → com ela): vilas novas 128 → 27,
-nascidas com menos de 12 pessoas 124 → **0**, mundos que fundam 20 → 18, extintos 8 → 1 (o que sobra é a casa que troca de vila todo mês
-atrás de emprego, da migração, #141). Com as 20 pessoas do arquivo nenhum aglomerado chega a 12 moradores, e nenhuma vila nasce.
+Mundo de 100 pessoas (`default.json` com `InitialPopulation` 100), 20 sementes × 10 anos (sem a regra → com ela): vilas novas 157 → 26,
+nascidas com menos de 12 pessoas 153 → **0**, mundos que fundam 20 → 19, extintos 4 → **0**. Com as 20 pessoas do arquivo nenhum aglomerado chega a 12 moradores, e nenhuma vila nasce.
