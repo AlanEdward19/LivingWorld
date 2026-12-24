@@ -104,7 +104,7 @@ public class WalkToPost772Tests
         var (world, clock) = MenuWorlds.Load(period, (ulong)seed);
         clock.Run(world, 24);
         while (world.CurrentDate.Hour != 5) clock.Run(world, 1);
-        long Owner(CellCoord cell) => BuildingGroundIndex.Covering(world, cell)?.Id.Value ?? 0;
+        long Owner(CellCoord cell) => BuildingGroundIndex.Covering(world, cell)?.Id.Value ?? -1; // o primeiro prédio do mundo tem o número 0
         static double Length(IReadOnlyList<CellCoord> way) => Enumerable.Range(1, way.Count - 1).Sum(i => Math.Sqrt(Math.Pow(way[i].X - way[i - 1].X, 2) + Math.Pow(way[i].Y - way[i - 1].Y, 2)));
         var seen = new HashSet<(long, long)>();
         int around = 0, checkedPoses = 0;
@@ -115,7 +115,7 @@ public class WalkToPost772Tests
             {
                 if (npc.TravelStand is not { } stand || npc.TravelLegTo != stand) continue;
                 long own = Owner(npc.TravelOrigin), end = Owner(stand), at = Owner(PlayerGround.PoseOf(world, npc));
-                Assert.True(at == 0 || at == own || at == end, $"{npc.Id} no prédio {at} a caminho de {stand}, {world.CurrentDate}");
+                Assert.True(at == -1 || at == own || at == end, $"{npc.Id} no prédio {at} a caminho de {stand}, {world.CurrentDate}");
                 checkedPoses++;
                 if (!seen.Add((npc.Id.Value, npc.ActionStartedAtMs))) continue;
                 var route = StreetRoutes.PathOf(world, npc.TravelOrigin, stand);
