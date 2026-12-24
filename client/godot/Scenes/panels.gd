@@ -475,9 +475,11 @@ class NpcDetailPanel extends PanelContainer:
 class CityPanel extends PanelContainer:
 	signal chronicle_requested(city_id: String)
 	signal beliefs_requested(city_id: String)
+	signal history_requested(city_id: String)
 	signal treasury_requested(city_id: String)
 	signal anonymous_requested(npc_id: int)
 	var anonymous_ids: Array = [] ## moradores do pool ainda anônimos (pendingResidentIds do snapshot da cidade)
+	var ended := false ## a cidade acabou: só nome e história (#125)
 	var text := ""
 	var city_id := ""
 	var city_name := ""
@@ -509,12 +511,24 @@ class CityPanel extends PanelContainer:
 		var name: String = info.name if info.name != "" else "Cidade"
 		city_id = String(info.get("id", ""))
 		city_name = name
+		ended = false
 		anonymous_ids = info.get("pendingResidentIds", [])
 		text = "%s\nPopulação %s\nRiqueza %s · Saúde (média) %s\nDesigualdade %s · Economia %d · Habitação %d\nSegurança %s · Educação %s · Infraestrutura %s" % [
 			name, NumText.integer(int(indicators.population)), NumText.integer(int(indicators.wealth)), NumText.decimal(float(indicators.health)),
 			NumText.decimal(float(indicators.inequality), 2), int(indicators.economy), int(indicators.housing),
 			_measured(indicators, "security"), _measured(indicators, "education"), _measured(indicators, "infrastructure")]
 		_title.text = name
+		_body.text = text.substr(text.find("\n") + 1)
+		visible = true
+
+	## #125: cidade que acabou não tem retrato ao vivo nem tesouro, mas continua com nome e com história.
+	func show_ended(id: String, name: String) -> void:
+		city_id = id
+		city_name = name if name != "" else "Cidade"
+		anonymous_ids = []
+		ended = true # o menu da ficha não oferece entrar, tesouro nem morador anônimo (sheet_actions.gd)
+		text = "%s\nEsta cidade não existe mais." % city_name
+		_title.text = city_name
 		_body.text = text.substr(text.find("\n") + 1)
 		visible = true
 

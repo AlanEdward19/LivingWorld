@@ -78,10 +78,17 @@ static func _person(sheet, panel) -> Array:
 static func _city(sheet, panel) -> Array:
 	var id := String(sheet.current.id)
 	var out: Array = []
-	if not sheet.city_is_open.call(id):
+	var ended: bool = panel.ended and panel.city_id == id # #125: não há onde entrar nem tesouro; a principal vira a história
+	var history := {"id": "history", "text": "História da cidade", "run": func(): panel.history_requested.emit(id)}
+	if ended:
+		out.append(history)
+	elif not sheet.city_is_open.call(id):
 		out.append({"id": "enter_city", "text": "Entrar na cidade", "run": func(): sheet.city_enter_requested.emit(id)})
 	out.append({"id": "chronicle", "text": "Crônica", "run": func(): panel.chronicle_requested.emit(id)})
 	out.append({"id": "beliefs", "text": "O que a cidade acredita", "run": func(): panel.beliefs_requested.emit(id)})
+	if ended:
+		return out
+	out.append(history)
 	out.append({"id": "treasury", "text": "Tesouro", "run": func(): panel.treasury_requested.emit(id)})
 	if not panel.anonymous_ids.is_empty():
 		var count: int = panel.anonymous_ids.size()

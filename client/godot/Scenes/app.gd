@@ -88,6 +88,7 @@ var admin_window
 var family_builder
 var economy
 var technology
+var society ## história da cidade (#125)
 var timeline ## linha do tempo dos acontecimentos (EventTimeline)
 var reading ## CityReading (AD-177): pilha sob o cursor (Tab), raio-x (X) e planta (P)
 var cosmos ## #689: CosmosGate, a porta do mapa para o planeta, o sistema, a galáxia e o multiverso
@@ -971,7 +972,7 @@ func _show_city_summary(city_id: String) -> void:
 # --- janelas (WindowRouter) -------------------------------------------------
 
 func _info_windows() -> Array:
-	return [brain_panel, narrative, economy, technology, admin_window]
+	return [brain_panel, narrative, economy, technology, society, admin_window]
 
 
 ## #1190: a lista de pessoas (L); aberta pelo menu, o foco vai para ela: quem está no controle ou no teclado já anda pelos nomes.
@@ -1058,6 +1059,12 @@ func open_beliefs(city_id: String) -> void:
 	if city_id != "":
 		await narrative.show_beliefs(city_id, city_panel.city_name)
 		router.opened(narrative)
+
+
+func open_city_history(city_id: String) -> void:
+	if city_id != "":
+		await society.show_city(city_id, city_panel.city_name)
+		router.opened(society)
 
 
 func _toggle_reports() -> void:
