@@ -83,6 +83,73 @@ func test_the_piece_that_hauls_stays_on_the_ground_behind_who_pulls() -> void:
 	actor.free()
 
 
+## Encosta reta: sobe `rise` metros por metro no sentido x (unidades = metros: célula de 1 m).
+func _slope(rise: float) -> void:
+	var corners := PackedFloat32Array()
+	for y in 21:
+		for x in 21:
+			corners.append(x * Grid.cell_meters * rise)
+	Grid.use_hills(corners.to_byte_array(), 20, 20)
+
+
+## O ponto mais baixo da peça em cada ponta (metros acima do chão dali): [a de trás, a da frente], vista do corpo.
+func _gaps(actor: NpcActor) -> Array:
+	var node: MeshInstance3D = actor._held
+	var box := node.mesh.get_aabb()
+	var gaps: Array = []
+	for i in 8:
+		var corner := box.get_endpoint(i)
+		if corner.y < box.position.y + 0.001:
+			var at: Vector3 = node.global_transform * corner
+			gaps.append((at.y - Grid.lift_at(at.x, at.z)) * Grid.cell_meters)
+	return gaps
+
+
+func test_the_pulled_piece_follows_the_hill_under_it() -> void:
+	for turn in [0.0, PI / 2.0, -PI / 2.0, 2.2]: # de través, ladeira acima, ladeira abaixo, na diagonal
+		_slope(0.3)
+		var actor := _carrier(_design(9010, "pull", [0.65, 0.0, 0.0], 90.0))
+		actor.position = Grid.on_ground(Vector3(10.0, 0.0, 10.0))
+		actor.rotation.y = turn
+		actor._trail_held()
+		var gaps := _gaps(actor)
+		check(gaps.max() < 0.02 and gaps.min() > -0.02, "rumo %.1f: nem afunda nem flutua: %s" % [turn, gaps])
+		actor.rotation.y = turn + 1.0
+		actor._trail_held()
+		gaps = _gaps(actor)
+		check(gaps.max() < 0.02 and gaps.min() > -0.02, "virou e a peça foi junto: %s" % [gaps])
+		actor.free()
+		Grid.clear_hills()
+
+
+func test_the_pulled_piece_follows_the_measured_floor_and_comes_back_to_the_plane() -> void:
+	var actor := _carrier(_design(9011, "pull", [0.65, 0.0, 0.0], 90.0))
+	var flat: Transform3D = actor._held.transform
+	var edge := actor.position.z - 0.25
+	actor.ground_probe = func(at: Vector3) -> float: return -0.2 if at.z < edge else NAN # a margem do rio começa atrás da pessoa
+	actor.advance_motion(0.1)
+	check(actor._held.transform.origin.y < flat.origin.y - 0.1, "a peça desce a margem atrás de quem puxa")
+	actor.ground_probe = func(_at: Vector3) -> float: return NAN
+	actor.advance_motion(0.1)
+	check(actor._held.transform.is_equal_approx(flat), "de volta ao plano")
+	actor.free()
+
+
+func test_a_long_piece_lies_on_the_hill_instead_of_poking_out_of_it() -> void:
+	_slope(0.3)
+	var items := ItemRenderer.new()
+	var raft := {"id": 5, "materials": [], "usePoints": [], "parts": [{"shape": "box", "size": [4.0, 0.2, 1.0], "offset": [0.0, 0.1, 0.0], "material": 1}]}
+	items.design_of = func(_id: int) -> Variant: return raft
+	var lists := {"box": [], "cylinder": [], "sphere": [], "capsule": []}
+	items._measured(5, Grid.on_ground(Vector3(10.0, 0.0, 10.0)), lists)
+	var drawn: Transform3D = lists.box[0][0]
+	for x in [-0.5, 0.5]:
+		var end: Vector3 = drawn * Vector3(x, -0.5, 0.0)
+		check(absf(end.y - Grid.lift_at(end.x, end.z)) < 0.02, "a ponta encosta no chão: %s" % end)
+	items.free()
+	Grid.clear_hills()
+
+
 func test_swapping_the_piece_returns_to_the_hand_and_the_old_engine_keeps_the_generic_shape() -> void:
 	var actor := _carrier(_design(9005, "wear", [-0.2, 0.0, 0.0], 270.0))
 	actor.set_held_look("sphere", Color.RED)

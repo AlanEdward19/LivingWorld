@@ -112,6 +112,20 @@ public class DesignObject47Tests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(sled.UsePoints[0].Offset[0] > 0.5, "à frente do comprimento de 1 m");
     }
 
+    /// <summary>A sonda, quem puxa em qualquer piso (#179) e o ponto de uso leem o mesmo sentido: a resistência que <c>Pull</c> separa é a que <c>Haul</c> mediu.</summary>
+    [Fact]
+    public void Who_measures_who_pulls_and_the_use_point_agree_on_the_way()
+    {
+        var deck = Cart()[0];
+        var runner = new DesignPart(PartShape.Box, 1000, 60, 60, 0, (short)Wood.Id, 0, JointKind.Fixed, 0, 0, 250, -60);
+        foreach (var (parts, across) in new[] { (Cart(), true), (Cart(500), true), (new List<DesignPart> { deck, runner, runner with { OffsetYMm = -250 } }, false) })
+        {
+            var pull = PhysicsEvaluator.Pull(parts, Rules);
+            Assert.Equal(across, PhysicsEvaluator.HaulsAcross(parts, Rules));
+            Assert.InRange((pull.RollPpm + pull.AxlePpm + pull.SlidePpm) / 1000 - PhysicsEvaluator.Haul(parts, Rules).ResistancePm, -1, 1);
+        }
+    }
+
     [Fact]
     public void Two_inventions_have_two_descriptions_and_the_same_invention_always_the_same()
     {
@@ -164,10 +178,15 @@ public class DesignObject47Tests(Xunit.Abstractions.ITestOutputHelper output)
         static (long Described, long Trips, long Grams, string Hash) Run(ulong seed, bool bridge)
         {
             var (world, clock) = ScenarioRunner.Create(seed, inventionRules: InventionWorldTests.Eager, costWeights: ScenarioRunner.RegionalCostWeights);
+            // inventar uma embarcação em 180 dias é sorte (de 0 a 2 destas sementes, conforme a vila): os dois braços ganham a mesma e a usam toda semana
+            var rower = world.Npcs.First(n => n.IsAlive && n.Household is not null && n.AgeYears(world.CurrentDate) >= 20);
+            InventionWorldTests.GiveCraft(world, rower);
+            var (from, to) = InventionWorldTests.WaterTrip(world);
             long described = 0;
             for (int hour = 0; hour < 180 * 24; hour++)
             {
                 clock.Tick(world);
+                if (hour % (7 * 24) == 0 && rower.IsAlive && rower.Household is not null) InventionIntake.OnTravelArrived(world, rower, from, to, world.CurrentDate.TotalHours);
                 if (bridge) described += DesignObjects.All(world).Count;
             }
 

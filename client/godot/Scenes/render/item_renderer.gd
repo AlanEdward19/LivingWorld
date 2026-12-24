@@ -63,6 +63,7 @@ func _measured(design_id: int, at: Vector3, lists: Dictionary) -> float:
 	for look in body.get("materials", []):
 		colors[int(look.id)] = Color(String(look.get("color", "#8a6a43")))
 	var unit := Grid.units(1.0)
+	var laid := Transform3D(Grid.laid(Basis.from_scale(Vector3.ONE * unit), at), at) # #308: na encosta a peça se deita nela: nem ponta enterrada, nem ponta no ar
 	var top := 0.0
 	for part in body.get("parts", []):
 		var shape := String(part.shape)
@@ -70,7 +71,7 @@ func _measured(design_id: int, at: Vector3, lists: Dictionary) -> float:
 			continue
 		var place := part_transform(part)
 		top = maxf(top, (place * AABB(Vector3.ONE * -0.5, Vector3.ONE)).end.y * unit)
-		lists[shape].append([Transform3D(Basis.from_scale(Vector3.ONE * unit), at) * place, colors.get(int(part.material), MATERIAL_PALETTE[0])])
+		lists[shape].append([laid * place, colors.get(int(part.material), MATERIAL_PALETTE[0])])
 	return top
 
 
