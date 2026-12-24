@@ -12,7 +12,7 @@ const WALL_HALF := 0.11 ## unidades: meia espessura da parede (wall_panels.gd TH
 const WALL_GAP_M := 0.012 ## folga em metros entre o fundo do móvel e a parede
 const DETAIL_RANGE := 11.0 ## unidades: as peças pequenas (livros, botões, almofadas) somem de longe; o corpo fica (LOD barato)
 const LIT_SHADE_GLOW := 2.4 ## #306: a cúpula acesa brilha (o motor diz se a luz está ligada; apagada fica com o brilho baixo de sempre)
-const KINDS := ["bed", "pallet", "sofa", "armchair", "table", "chair", "fridge", "freezer", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub", "wardrobe", "washer"]
+const KINDS := ["bed", "pallet", "sofa", "armchair", "table", "chair", "fridge", "freezer", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub", "wardrobe", "washer", "ride"]
 
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
@@ -39,6 +39,24 @@ static func build(descriptor: Dictionary, variation: int = 0) -> Node3D:
 	if String(model.get("align", "back")) == "back":
 		body.position.z = (-float(footprint.y) / 2.0 + WALL_HALF) + (WALL_GAP_M + size.z / 2.0) / cell_m
 	root.add_child(body)
+	_generate(body, model, size, descriptor, variation)
+	# #304: a peça inventada leva outras (`with`): cada uma em cima da anterior, no meio
+	var top := size.y
+	for extra in model.get("with", []) if model.get("with") is Array else []:
+		if not supports({"model": extra}):
+			continue
+		var on := Node3D.new()
+		var hangs := String(extra.kind) in ["painting", "rug"] # o quadro já vem na altura da parede e o tapete, no chão
+		on.position.y = 0.0 if hangs else top
+		body.add_child(on)
+		var extra_size := Vector3(float(extra.sizeM[0]), float(extra.sizeM[2]), float(extra.sizeM[1]))
+		_generate(on, extra, extra_size, descriptor, variation)
+		if not hangs:
+			top += extra_size.y
+	return root
+
+
+static func _generate(body: Node3D, model: Dictionary, size: Vector3, descriptor: Dictionary, variation: int) -> void:
 	var style: Dictionary = model.get("style", {}) if model.get("style") is Dictionary else {}
 	match String(model.kind):
 		"bed": _bed(body, size, style, variation)
@@ -63,7 +81,7 @@ static func build(descriptor: Dictionary, variation: int = 0) -> Node3D:
 		"bathtub": _bathtub(body, size, style, variation)
 		"wardrobe": _wardrobe(body, size, style, variation)
 		"washer": _washer(body, size, style, variation)
-	return root
+		"ride": _ride(body, size, style)
 
 
 ## #315: onde fica o assento de quem usa a peça (z em metros no referencial do `Body`): o lugar do primeiro uso do catálogo (`slot`, metros a
@@ -272,6 +290,24 @@ static func _mat(kind: String, color: Color, glow: float = 0.0) -> Material:
 
 # ---------- geradores (medidas em metros; x largura, y altura, z profundidade; fundo em -z) ----------
 
+## #304: o veículo que alguém inventou, pelas medidas que o motor deu: as rodas (`wheels`, `diameter`), a trave e o assento.
+static func _ride(b: Node3D, s: Vector3, st: Dictionary) -> void:
+	var wood := _mat("wood", _color(st, "wood", "8a6239"))
+	var dark := _mat("wood", _color(st, "wood", "8a6239").darkened(0.2))
+	var r := maxf(float(st.get("diameter", "0.5")) / 2.0, 0.05)
+	var wheels := clampi(int(st.get("wheels", "2")), 2, 4)
+	var reach := maxf(s.z / 2.0 - r, 0.05)
+	var side := s.x / 2.0 - 0.05
+	var spots: Array = [Vector2(0, -reach), Vector2(0, reach)] if wheels == 2 else [Vector2(-side, -reach), Vector2(side, -reach), Vector2(0, reach)]
+	if wheels == 4:
+		spots = [Vector2(-side, -reach), Vector2(side, -reach), Vector2(-side, reach), Vector2(side, reach)]
+	for at in spots:
+		_cyl(b, r, r, 0.05, Vector3(at.x, r, at.y), dark, Vector3(0, 0, 90))
+	_box(b, Vector3(0.12, 0.07, reach * 2.0), Vector3(0, r + 0.06, 0), wood, 0.015)
+	_box(b, Vector3(0.24, 0.06, 0.28), Vector3(0, maxf(s.y - 0.03, r + 0.12), -reach * 0.3), wood, 0.02)
+	_box(b, Vector3(minf(s.x, 0.44), 0.04, 0.04), Vector3(0, s.y - 0.02, reach * 0.7), dark, 0.01)
+
+
 static func _bed(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	var wood := _mat("wood", _color(st, "wood", "8a6a43"))
 	var dark := _mat("wood", _color(st, "wood", "8a6a43").darkened(0.18))
@@ -315,6 +351,9 @@ static func _sofa(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	var base := _mat("fabric", _color(st, "fabric", "4d5f78", v))
 	var cushion := _mat("fabric", _color(st, "accent", "5b6f8a", v))
 	var pillow := _mat("fabric", _color(st, "accent", "5b6f8a", v).lightened(0.28))
+	if s.y < SEAT_WITH_BACK_M: # #600: baixo demais para ter encosto (o pufe): só o estofado, sem braço nem costas
+		_pouf(b, s, wood, base, cushion)
+		return
 	var w := s.x
 	var d := s.z
 	var arm := 0.2
@@ -335,6 +374,20 @@ static func _sofa(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	if count >= 2:
 		for sx in [-1.0, 1.0]:
 			_box(b, Vector3(0.30, 0.30, 0.10), Vector3(sx * (span / 2.0 - 0.20), 0.60, -d / 2.0 + 0.40), pillow, 0.05, Vector3(-18, sx * 22, sx * 6), true)
+
+
+const SEAT_WITH_BACK_M := 0.6 ## altura mínima da peça com encosto (m): abaixo dela só há o assento
+
+
+## #600: o pufe na altura declarada: pés, estofado, o assento macio por cima e o botão do meio. Desenhado como poltrona, tinha encosto de
+## 80 cm numa peça de 50 cm e um vão de 18 cm entre os braços: ninguém cabia sentado (a pelve ia parar em cima do encosto).
+static func _pouf(b: Node3D, s: Vector3, wood: Material, base: Material, cushion: Material) -> void:
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_cyl(b, 0.022, 0.016, 0.06, Vector3(sx * (s.x / 2.0 - 0.09), 0.03, sz * (s.z / 2.0 - 0.09)), wood)
+	_box(b, Vector3(s.x, s.y - 0.20, s.z), Vector3(0, 0.06 + (s.y - 0.20) / 2.0, 0), base, 0.06)
+	_box(b, Vector3(s.x - 0.03, 0.14, s.z - 0.03), Vector3(0, s.y - 0.09, 0), cushion, 0.055)
+	_cyl(b, 0.025, 0.025, 0.012, Vector3(0, s.y - 0.018, 0), base, Vector3.ZERO, Vector3.ONE, true)
 
 
 static func _table(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:

@@ -48,13 +48,14 @@ public sealed class NatalitySystem : ISimulationSystem
         {
             var mother = alive[i];
             if (mother.Sex != Sex.Female || mother.PregnantUntil is not null) continue;
+            if (mother.ControllerId is not null) continue; // #923: ter um filho é de quem conduz (no casamento, a escolha é a #955)
             if (mother.Reproduction is { } history && history.InfecundUntilTick > now) continue;
 
             // AD-139: casada concebe pelo ciclo (sexo regular); quem não é casada, só no mês em que houve sexo
             var spouse = FindLivingSpouse(world, mother);
             double sexChance = 1.0;
             var partner = spouse ?? (intimacy.Enabled ? NonMaritalPartner(world, mother, intimacy, now, out sexChance) : null);
-            if (partner is null) continue;
+            if (partner is null or { ControllerId: not null }) continue; // #923: o pai conduzido também
 
             // Mesmo teto de população viva usado por split-on-death (fase 16.4).
             if (populationRules.RemainingAliveSlots(alive.Count) <= 0) return;
@@ -108,11 +109,11 @@ public sealed class NatalitySystem : ISimulationSystem
 
     /// <summary>Com quem uma mulher sem cônjuge pode ter sexo neste mês (AD-139) e a chance de ter: o namorado, o amante
     /// (caso com um casado) ou alguém de quem ela gosta e que gosta dela; a chance da norma vezes o temperamento dos dois
-    /// (impulsividade e aversão a risco, já com o impulso da adolescência).</summary>
+    /// (impulsividade e aversão a risco, já com o impulso da adolescência). #923: quem um jogador conduz não entra nisso sozinho.</summary>
     internal static Npc? NonMaritalPartner(WorldState world, Npc woman, IntimacyRules rules, long now, out double chance)
     {
         chance = 0;
-        if (!Endocrine.IsPubertal(world, woman, now)) return null;
+        if (woman.ControllerId is not null || !Endocrine.IsPubertal(world, woman, now)) return null;
         Npc? partner;
         double basis;
         if (woman.CourtingWith is { } c && world.FindNpc(c) is { IsAlive: true, Sex: Sex.Male } suitor && suitor.CourtingWith == woman.Id)
@@ -122,7 +123,7 @@ public sealed class NatalitySystem : ISimulationSystem
             (partner, basis) = (lover, rules.LoverPerMonth);
         else
             (partner, basis) = (CasualPartner(world, woman, rules), rules.CasualPerMonth);
-        if (partner is null || basis <= 0 || !Endocrine.IsPubertal(world, partner, now)) return null;
+        if (partner is null or { ControllerId: not null } || basis <= 0 || !Endocrine.IsPubertal(world, partner, now)) return null;
         chance = Math.Clamp(basis * Temperament(world, woman, now) * Temperament(world, partner, now), 0, 1);
         return partner;
     }
@@ -177,7 +178,7 @@ public sealed class NatalitySystem : ISimulationSystem
         for (int i = 0; i < targets.Count && i < relations.Count; i++)
         {
             if (relations[i].Affection < bestAffection) continue;
-            if (world.FindNpc(targets[i]) is not { IsAlive: true, Sex: Sex.Male } man || man.City != woman.City) continue;
+            if (world.FindNpc(targets[i]) is not { IsAlive: true, Sex: Sex.Male, ControllerId: null } man || man.City != woman.City) continue;
             if (!world.Relationships.TryGetValue(new RelationshipKey(man.Id, woman.Id), out var back) || back.Affection < rules.CasualAffectionMin) continue;
             if (Kinship.IsTaboo(world, woman, man)) continue;
             (best, bestAffection) = (man, relations[i].Affection);
@@ -404,7 +405,8 @@ public sealed class NatalitySystem : ISimulationSystem
         if (father is { IsAlive: true })
         {
             outcome = "abandono";
-            bool free = FindLivingSpouse(world, father) is null && (father.Union?.CourtFromTick ?? 0) <= ctx.CurrentTick
+            bool free = father.ControllerId is null && mother.ControllerId is null // #923: quem é conduzido não é casado à força pelo motor
+                && FindLivingSpouse(world, father) is null && (father.Union?.CourtFromTick ?? 0) <= ctx.CurrentTick
                 && (father.CourtingWith is null || father.CourtingWith == mother.Id) && !Kinship.IsTaboo(world, mother, father);
             double accept = rules.ForcedMarriageShare * (0.5 + father.Personality.Loyalty / 100.0);
             if (free && ctx.OneShot($"natality-shows-{mother.Id.Value}-{evt.Id}").NextDouble() < accept)

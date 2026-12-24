@@ -105,11 +105,12 @@ public class SocialAndSurvivalRealismTests
 
         long now = world.CurrentDate.TotalHours;
         long stale = (Rules.ContactLossThresholdDays + 2L * Bonds.FadeEveryDays) * 24;
-        Assert.All(world.Relationships, kv =>
-        {
-            if (now - kv.Value.LastContactTick <= stale || !kv.Value.IsFaded(Rules.NeutralAxisValue)) return;
-            Assert.True(RelationshipSystem.IsKin(world.FindNpc(kv.Key.From), world.FindNpc(kv.Key.To)), $"{kv.Key} esfriou e ficou");
-        });
+        // o que esfriou entre duas passadas da regra só é esquecido na seguinte: cada um deles tem de sumir nela, a não ser que os dois se vejam antes
+        var faded = world.Relationships.Where(kv => now - kv.Value.LastContactTick > stale && kv.Value.IsFaded(Rules.NeutralAxisValue)
+            && !RelationshipSystem.IsKin(world.FindNpc(kv.Key.From), world.FindNpc(kv.Key.To))).ToDictionary(kv => kv.Key, kv => kv.Value.LastContactTick);
+        Assert.True(faded.Count <= 2, $"{faded.Count} vínculos frios à espera: a regra não está esquecendo");
+        clock.Run(world, Bonds.FadeEveryDays * 24);
+        Assert.All(faded, was => Assert.False(world.Relationships.TryGetValue(was.Key, out var kept) && kept.LastContactTick == was.Value, $"{was.Key} esfriou e ficou"));
     }
 
     [Fact]

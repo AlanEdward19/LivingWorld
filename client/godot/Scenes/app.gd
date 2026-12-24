@@ -24,7 +24,7 @@ const Registry := preload("res://Store/entity_registry.gd")
 const PowerWire := preload("res://Scenes/power/power_wire.gd") ## #692: o bloco `Presentation` do cenário
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
-const DevSteps := preload("res://Scenes/dev_steps.gd")
+const DevSteps := preload("res://Scenes/dev/step_args.gd")
 const FamilyBuilder := preload("res://Scenes/family_builder.gd")
 const AppUi := preload("res://Scenes/app_ui.gd")
 const Shortcuts := preload("res://Scenes/shortcuts.gd")
@@ -88,6 +88,7 @@ var admin_window
 var family_builder
 var economy
 var technology
+var society ## história da cidade (#125)
 var timeline ## linha do tempo dos acontecimentos (EventTimeline)
 var reading ## CityReading (AD-177): pilha sob o cursor (Tab), raio-x (X) e planta (P)
 var cosmos ## #689: CosmosGate, a porta do mapa para o planeta, o sistema, a galáxia e o multiverso
@@ -971,7 +972,7 @@ func _show_city_summary(city_id: String) -> void:
 # --- janelas (WindowRouter) -------------------------------------------------
 
 func _info_windows() -> Array:
-	return [brain_panel, narrative, economy, technology, admin_window]
+	return [brain_panel, narrative, economy, technology, society, admin_window]
 
 
 ## Compatibilidade com quem pedia "só uma": agora as janelas convivem; `keep` só vem para a frente.
@@ -1042,6 +1043,12 @@ func open_beliefs(city_id: String) -> void:
 	if city_id != "":
 		await narrative.show_beliefs(city_id, city_panel.city_name)
 		router.opened(narrative)
+
+
+func open_city_history(city_id: String) -> void:
+	if city_id != "":
+		await society.show_city(city_id, city_panel.city_name)
+		router.opened(society)
 
 
 func _toggle_reports() -> void:
@@ -1850,6 +1857,8 @@ func _on_camera_mode(mode: String) -> void:
 	if crosshair != null:
 		crosshair.visible = mode != rig.ISO and not (modal != null and modal.active)
 	set_player_mode(mode != rig.ISO and player_hud != null and player_hud.is_active)
+	if world_view != null and world_view.building_labels != null:
+		world_view.building_labels.set_street_view(mode != rig.ISO) # #998
 	if player_hud != null and player_hud.is_active: # AD-197r: o olho fica na altura da cabeça; na 1ª pessoa a própria cabeça não se desenha
 		var own = world_view.npc_nodes.get(player_hud.npc_id)
 		if own != null:

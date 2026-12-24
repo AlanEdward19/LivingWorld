@@ -300,7 +300,7 @@ public static class Landings
     public static IReadOnlyList<CosmosEvent> Window(WorldState world, long from, long to, Predicate<CosmosEventKind>? wanted)
     {
         var cosmos = world.Cosmos!;
-        var events = cosmos.Events.Window(from, to, wanted).ToList();
+        var events = cosmos.Events.Window(from, to, wanted, world.Sky?.Orders).ToList();
         for (int i = 0; i < events.Count; i++)
         {
             var e = events[i];
