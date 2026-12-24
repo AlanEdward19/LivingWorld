@@ -126,9 +126,105 @@ func test_who_only_plays_also_ends_where_the_light_fell() -> void:
 	await _drop(v)
 
 
+## A nave seguida acaba de cair na célula (12, 7), com a câmera ainda no planeta. `town`: a vila à vista dali.
+func _fallen(town: String) -> Node:
+	var v = await Kit.view(tree)
+	_send(v, Sample.lights(NOW))
+	Kit.put(v, 1.0)
+	v.host.town = town
+	v.choose({"kind": "craft", "id": "light-7"})
+	v.step(Kit.DT)
+	v.data.fetch = func(_path: String) -> Dictionary: return {"status": 500}
+	_send(v, {"timeMs": NOW + 3.6e6, "lights": []})
+	v.data.events.append({"id": "arrival-x", "kind": "arrival", "warning_ms": NOW - 7.2e6, "start_ms": NOW, "end_ms": NOW, "body": "", "source": "", "type": "", "name": "", "at": PackedFloat64Array(), "data": {"cell": [12, 7]}, "strength": 0.0, "lat": 0.0, "lon": 0.0, "magnitude": 0.0, "radiant": Vector3.ZERO, "crater_m": 0.0, "aurora_lat": 1.0})
+	return v
+
+
+## Anda até a vista fechar (ou `seconds`); devolve se fechou.
+func _to_the_ground(v: Node, seconds := 20.0) -> bool:
+	var ended := [false]
+	v.closed.connect(func() -> void: ended[0] = true)
+	for _i in int(seconds / Kit.DT):
+		v.step(Kit.DT)
+		if ended[0]:
+			return true
+	return false
+
+
+func test_a_fall_far_from_any_town_waits_for_none() -> void:
+	var v = await _fallen("")
+	v.host.built = false
+	check(await _to_the_ground(v), "chega sem esperar cidade")
+	eq([v.host.called, v.host.settled, v.host.aimed], [[], 0, Vector2i(12, 7)], "nem pede, nem enquadra uma")
+	eq(v.camera.map_offset, Vector2(12, 7), "a descida acaba na queda")
+	await _drop(v)
+
+
+func test_a_fall_by_a_town_shows_it_built_and_keeps_the_fall_in_the_middle() -> void:
+	var v = await _fallen("c1")
+	var opened: Array = []
+	v.arrived_city.connect(func(id: String) -> void: opened.append(id))
+	v.host.built = false
+	v.host.held.clear()
+	_run(v, 5.0)
+	eq(v.host.called, ["c1"], "a vila é pedida uma vez, do alto")
+	check(v.host.held.all(func(h: Array) -> bool: return h[2]), "o mapa segue coberto enquanto ela monta")
+	v.host.built = true
+	v.host.aimed = Vector2i(-1, -1)
+	check(await _to_the_ground(v), "e a descida termina")
+	eq([v.host.settled, v.host.settled_at], [1, Vector2i(12, 7)], "a altura é a da vila, o meio é a queda")
+	eq([v.host.aimed, opened], [Vector2i(12, 7), ["c1"]], "no pouso também")
+	await _drop(v)
+
+
+func test_a_town_that_never_comes_leaves_the_fall_on_the_world_map() -> void:
+	var v = await _fallen("c1")
+	v.host.built = false
+	check(await _to_the_ground(v, 35.0), "a espera tem fim")
+	eq([v.host.called, v.host.late, v.host.aimed], [["c1", ""], [], Vector2i(12, 7)], "larga a vila e fica com a queda")
+	await _drop(v)
+
+
+func test_who_gives_up_leaves_both_the_fall_and_the_town() -> void:
+	for way in ["roda", "esc"]:
+		var v = await _fallen("c1")
+		v.host.built = false
+		_run(v, 5.0)
+		var from: float = v.camera.level
+		v.host.aimed = Vector2i(-1, -1)
+		if way == "roda":
+			v.zoom(4.0)
+			_run(v, 2.0)
+			check(v.camera.level > from + 0.2, "sobe na hora")
+			v.host.built = true
+			_run(v, 3.0)
+			check(v.camera.level > from + 0.2, "e nada a puxa de volta")
+		else:
+			var key := InputEventKey.new()
+			key.keycode = KEY_ESCAPE
+			key.pressed = true
+			v._key(key)
+			check(await _to_the_ground(v), "Esc volta para casa")
+		eq([v.host.called, v.host.settled, v.host.aimed, v.to_city, v.tracking], [["c1", ""], 0, Vector2i(-1, -1), "", {}], way)
+		await _drop(v)
+
+
+func test_who_climbs_while_the_place_is_unknown_is_not_pulled_down_later() -> void:
+	var v = await _fallen("")
+	var fell: Dictionary = v.data.events.pop_back()
+	_run(v, 1.0)
+	v.zoom(3.0)
+	v.data.events.append(fell)
+	_run(v, 3.0)
+	eq(v.host.aimed, Vector2i(-1, -1))
+	check(v.camera.level > 1.1, "continua no alto (%.2f)" % v.camera.level)
+	await _drop(v)
+
+
 class _Game:
 	var rig := Rig.new()
-	var store := {"map_size": Vector2i(20, 20)}
+	var store := {"map_size": Vector2i(20, 20), "cities": {"a": {"bounds": Rect2i(0, 0, 3, 3)}, "b": {"bounds": Rect2i(40, 40, 30, 20)}, "c": {"bounds": Rect2i()}}}
+	func city_center() -> Vector3: return Vector3(1.5, 0.0, 1.5)
 
 
 ## A mira move a câmera do mapa de verdade: só trocar o alvo a deixava parada onde estava antes da subida.
@@ -142,6 +238,12 @@ func test_the_map_is_already_centered_where_it_fell() -> void:
 	for _i in 5:
 		game.rig._process(0.1)
 	eq(game.rig.position, Grid.to_world(Vector2i(3, 4)), "e um passeio antigo não a tira de lá")
+	var host := Host.new(game)
+	eq([Vector2i(8, 1), Vector2i(12, 1), Vector2i(30, 50), Vector2i(20, 50)].map(host.town_by), ["a", "", "b", ""], "só a vila que cabe na mesma vista")
+	host.settle_city(Vector2i(8, 1))
+	eq(game.rig.position, Grid.to_world(Vector2i(8, 1)), "com a vila montada, o meio ainda é a queda")
+	host.settle_city()
+	eq(game.rig.position, Vector3(1.5, 0.0, 1.5), "sem queda, o meio da cidade")
 	game.rig.queue_free()
 
 

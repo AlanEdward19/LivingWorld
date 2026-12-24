@@ -30,6 +30,10 @@ const Sound := preload("res://Scenes/cosmos/cosmos_sound.gd")
 
 const HANDOVER := 0.14 ## nível em que o 3D do mapa já deu lugar à foto dele no chão do planeta
 const HANDOVER_FROM := 0.07 ## e em que a troca começa; antes disso o planeta é o fundo do mapa
+const CITY_FROM := 1.6 ## #1087: abaixo deste nível, a caminho de casa, a cidade de destino é pedida
+const CITY_HOLD := 0.17 ## e a câmera não desce daqui (uns 3 km, a vila é um ponto) enquanto ela não está montada
+const CITY_PATIENCE_S := 12.0 ## servidor que não responde: depois disto a viagem termina no mapa, como antes
+const CITY_SAY_S := 1.0
 const REFRESH_EVERY_S := 30.0 ## o servidor é relido com a vista aberta
 const WARM_FRAMES := 3 ## quadros desenhados por baixo do mapa, para a placa compilar os shaders antes da passagem
 const FALL_WAIT_S := 20.0 ## quanto se espera o motor dizer onde a nave seguida caiu, e de quanto em quanto se pergunta
@@ -48,6 +52,7 @@ var heavens
 var multiverse
 var lights
 var craft: Craft = null ## #1181: só existe com uma nave a caminho
+var _spot := Vector2i(-1, -1) ## a célula da queda em que a descida termina: vale mais que o meio da cidade
 var tracking := {} ## a nave que a câmera segue, como foi lida por último
 var _falling := 0.0 ## segundos desde que a nave seguida chegou
 var sharpness := Sharpness.new()
@@ -59,6 +64,11 @@ var now_ms := 0.0
 var hour := 12.0
 var hovered := {}
 var to_city := "" ## cidade em que a viagem para casa termina
+var _asked := "" ## #1087: a cidade já pedida para esta descida
+var _arrival := 0 ## 0 = esperando a cidade, 1 = montada, a foto dela sai, 2 = pode descer
+var _waited := 0.0
+var _returning := false ## desistiu da cidade: o mapa do mundo ainda está voltando
+var _map_low := 0.0 ## onde a descida acabava antes de a cidade ser o destino
 var cover := 0.0 ## 0..1: quanto do mapa está coberto
 
 var _port: SubViewport
@@ -226,6 +236,7 @@ func follow_craft(id: String) -> void:
 	tracking = c
 	_falling = 0.0
 	to_city = ""
+	_spot = Vector2i(-1, -1)
 	var home: Dictionary = data.universe
 	if model.system_id != home.system or model.body_id != home.body or not model.at_home():
 		camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": Scale.SYSTEM})
@@ -260,8 +271,7 @@ func _track(delta: float) -> void:
 		release_craft()
 		hud.card.hide_card()
 		if cell.x >= 0: # fora do mapa ninguém a viu cair: a câmera fica no planeta
-			camera.map_offset = host.aim(cell)
-			go_home()
+			_come_down(cell)
 		else:
 			hud.say("Ninguém daqui a viu cair.")
 		return
@@ -270,6 +280,15 @@ func _track(delta: float) -> void:
 			camera.keep_with(_craft_at)
 		else:
 			release_craft()
+
+
+## A viagem que acaba na queda. Se há uma vila à vista dali, ela monta por trás do espaço, como em qualquer descida (#1087); o meio da tela é
+## sempre onde caiu.
+func _come_down(cell: Vector2i) -> void:
+	go_home()
+	to_city = host.town_by(cell)
+	_spot = cell
+	camera.map_offset = host.aim(cell)
 
 
 func _fetch_system(id: String) -> void:
@@ -300,6 +319,7 @@ func step(delta: float) -> void:
 	clock += delta
 	if not host.still_allowed(): # encarnou, entrou numa cidade por outro caminho: o mapa volta na hora
 		to_city = ""
+		_spot = Vector2i(-1, -1)
 		_land()
 		return
 	now_ms = host.now_ms()
@@ -311,6 +331,7 @@ func step(delta: float) -> void:
 		data.refresh(model.body_id if model.at_home() else "", now_ms)
 	if not tracking.is_empty():
 		_track(delta)
+	_approach(delta)
 	camera.step(delta, now_ms, hour)
 	if camera.level <= camera.low and camera.goal <= camera.low and model.on_home_body():
 		_land()
@@ -337,6 +358,66 @@ func step(delta: float) -> void:
 	draw(window, delta)
 	ground.follow(shown, cover >= 1.0, bodies.ground.lit, delta, bodies.ground.scene_light)
 	sound.follow(u, model, host.muted(), delta)
+
+
+## #1087: a cidade de destino monta por trás do espaço, enquanto ainda é um ponto no planeta, e a câmera só chega perto com ela pronta. Quem
+## já está baixo demais para esconder a montagem segue como antes.
+func _approach(delta: float) -> void:
+	if _asked != "" and to_city != _asked and (cover >= 1.0 or _arrival < 2): # já à vista e pronta, ela fica: a roda só ajusta a altura
+		_asked = ""
+		_returning = true
+		_waited = 0.0
+		if camera.route.get("level") == camera.low:
+			camera.route["level"] = _map_low
+		camera.low = _map_low
+		host.leave_city()
+	if _returning: # quem desistiu não vê a cidade pela metade: só a descida espera o mapa voltar; subir e girar seguem livres
+		_waited += delta
+		_returning = to_city == "" and not host.map_ready() and _waited < CITY_PATIENCE_S
+		camera.hold = CITY_HOLD if _returning else -INF
+		if _returning and not camera.travelling() and camera.goal < CITY_HOLD:
+			var spot := _spot
+			go_home() # a roda pediu para descer: a descida continua sozinha assim que der, e na queda se era lá que ela ia
+			_spot = spot
+	if to_city == "":
+		if _spot.x >= 0 and cover >= 1.0: # a volta do mapa do mundo o recentra na primeira cidade
+			camera.map_offset = host.aim(_spot)
+		return
+	if _asked == "":
+		if cover >= 1.0 and model.on_home_body() and camera.level <= CITY_FROM and camera.level > CITY_HOLD:
+			_asked = to_city
+			_arrival = 0
+			_waited = 0.0
+			_map_low = camera.low
+			camera.hold = CITY_HOLD
+			host.call_city(to_city)
+		return
+	if _arrival == 2:
+		return
+	if _arrival == 0:
+		if host.city_ready(_asked):
+			_arrival = 1
+			host.settle_city(_spot)
+			camera.low = model.scale.level_below(host.view_height())
+			camera.route["level"] = camera.low
+			ground.renew(bodies.ground.lit)
+		elif camera.level - CITY_HOLD < 0.01:
+			if _waited < CITY_SAY_S and _waited + delta >= CITY_SAY_S:
+				hud.say("Chegando a %s…" % name_of({"kind": "city", "id": _asked}))
+			_waited += delta
+			if _waited >= CITY_PATIENCE_S and _spot.x >= 0:
+				to_city = "" # a vila não veio: a queda se vê do mapa do mundo
+			elif _waited >= CITY_PATIENCE_S:
+				_arrival = 2
+				camera.hold = -INF
+				host.city_late(name_of({"kind": "city", "id": _asked}))
+		return
+	var to: Vector2 = host.map_camera().offset # o mapa passou a olhar a cidade: a vista vai junto, ainda do alto
+	camera.map_offset = camera.map_offset.lerp(to, 1.0 - exp(-6.0 * delta))
+	if camera.map_offset.distance_to(to) < 0.5 and not ground.developing():
+		camera.map_offset = to
+		_arrival = 2
+		camera.hold = -INF
 
 
 func draw(window: Vector2, delta: float) -> void:
@@ -409,6 +490,7 @@ func choose(what: Dictionary) -> void:
 
 func go_to(what: Dictionary) -> void:
 	to_city = ""
+	_spot = Vector2i(-1, -1)
 	tracking = {}
 	if what.get("kind", "") == "craft":
 		follow_craft(what.id)
@@ -433,6 +515,7 @@ func go_to(what: Dictionary) -> void:
 func go_home() -> void:
 	var home: Dictionary = data.universe
 	to_city = ""
+	_spot = Vector2i(-1, -1)
 	tracking = {}
 	camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": camera.low})
 
@@ -446,6 +529,7 @@ func back_to_multiverse() -> void:
 ## A escada da tela leva a uma escala sem trocar o que está em foco.
 func go_level(level: float) -> void:
 	to_city = ""
+	_spot = Vector2i(-1, -1)
 	tracking = {}
 	if level <= 0.0:
 		go_home()
@@ -460,6 +544,10 @@ func go_level(level: float) -> void:
 ## Zoom pela mão do jogador: desiste da viagem em curso, e da cidade em que ela ia acabar.
 func zoom(clicks: float) -> void:
 	to_city = ""
+	if clicks > 0.0:
+		_spot = Vector2i(-1, -1)
+		if arrived(): # ainda à espera de saber onde caiu: quem sobe não é puxado de volta depois
+			release_craft()
 	camera.zoom(clicks)
 
 
@@ -538,6 +626,8 @@ func _key(event: InputEventKey) -> bool:
 func _land() -> void:
 	set_process(false)
 	host.release_map()
+	if _spot.x >= 0:
+		host.aim(_spot)
 	var city := to_city
 	closed.emit()
 	if city != "":
