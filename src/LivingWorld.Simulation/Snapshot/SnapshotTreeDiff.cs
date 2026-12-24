@@ -255,8 +255,7 @@ internal static class SnapshotTreeDiff
 
     private static void DiffKeys(string name, JsonElement cur, Dictionary<string, ulong> baseKeys, DiffSections sections)
     {
-        var curKeys = new List<string>(cur.GetPropertyCount());
-        foreach (var property in cur.EnumerateObject()) curKeys.Add(property.Name);
+        var curKeys = KeysOf(cur, baseKeys);
         var curSet = new HashSet<string>(curKeys, StringComparer.Ordinal);
         var movedKeys = MovedKeysOf(curKeys, curSet, baseKeys);
 
@@ -305,6 +304,30 @@ internal static class SnapshotTreeDiff
         }
 
         if (anyGone) sections.Removed.WriteEndArray();
+    }
+
+    /// <summary>As chaves de <paramref name="cur"/>, na ordem. As que a base já tem usam o texto dela: as duas andam juntas (o que saiu
+    /// é pulado, o novo vem no fim), e só chave nova ou movida cria texto (#144).</summary>
+    private static List<string> KeysOf(JsonElement cur, Dictionary<string, ulong> baseKeys)
+    {
+        var keys = new List<string>(cur.GetPropertyCount());
+        using var known = baseKeys.Keys.GetEnumerator();
+        bool more = known.MoveNext();
+        foreach (var property in cur.EnumerateObject())
+        {
+            if (!more || !property.NameEquals(known.Current))
+            {
+                string name = property.Name;
+                if (!more || !baseKeys.ContainsKey(name)) { keys.Add(name); continue; }
+                do more = known.MoveNext(); while (more && known.Current != name);
+                if (!more) { keys.Add(name); continue; }
+            }
+
+            keys.Add(known.Current);
+            more = known.MoveNext();
+        }
+
+        return keys;
     }
 
     /// <summary>Chaves da base que, na árvore atual, não estão mais onde aplicar o diff as deixaria (saíram e voltaram, e
@@ -530,7 +553,7 @@ internal sealed class SnapshotFingerprint
             return PrintEntities(value, ids);
         if (value.ValueKind == JsonValueKind.Object)
         {
-            var keys = new Dictionary<string, ulong>();
+            var keys = new Dictionary<string, ulong>(value.GetPropertyCount()); // as relações são dezenas de milhares: sem dobrar ao crescer
             foreach (var child in value.EnumerateObject()) keys[child.Name] = Print(child.Value);
             return keys;
         }

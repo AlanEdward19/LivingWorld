@@ -7,6 +7,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
+using LivingWorld.Simulation.Economy.Mining;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Population.Skills;
@@ -101,7 +102,8 @@ public sealed class ProductionSystem : ISimulationSystem
         if (presentWorkers.Count == 0 && ToolMechanic.MakesToOrder(world, recipe)) presentWorkers = ToolMechanic.Hands(world, workplace);
         if (presentWorkers.Count == 0) return;
 
-        if (recipe.RequiresCellResource is { } requiredResource
+        bool digs = MineWorks.Digs(world, recipe); // #308: a mina lê a camada; o recurso da célula da casa não importa
+        if (!digs && recipe.RequiresCellResource is { } requiredResource
             && !world.Map.CellAt(workplace.Location).Resources.Any(r => r.Id == requiredResource))
             return;
 
@@ -129,6 +131,18 @@ public sealed class ProductionSystem : ISimulationSystem
         double skillMultiplier = SkillMultiplierOf(presentWorkers, skillsRules);
         double strengthMultiplier = StrengthMultiplierOf(world, presentWorkers, scale);
         double workCapacityMultiplier = WorkCapacityMultiplierOf(world, presentWorkers, scale);
+
+        if (digs)
+        {
+            foreach (var (resourceId, units) in MineWorks.Work(world, workplace, recipe, rules, scale * skillMultiplier * strengthMultiplier * workCapacityMultiplier * toolFactor))
+            {
+                var mined = new ResourceType(resourceId);
+                world.RecordResourceProduced(mined, units);
+                long spilled = workplace.Deposit(mined, units, rules);
+                if (spilled > 0) ctx.LogEvent(WorldEventKind.ResourceLost, $"{workplace.Id.Value}|{resourceId}|{spilled}", sourceSystem: "ProductionSystem");
+            }
+            return;
+        }
 
         foreach (var (resourceId, perWorker) in recipe.Outputs)
         {

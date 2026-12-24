@@ -14,8 +14,8 @@ public static class HearthWorkshop
     /// <summary>A lenha é feita por encomenda (como a ferramenta do ferreiro).</summary>
     public static bool IsFuel(WorldState world, int resourceId) => world.HearthRules is { } rules && rules.FuelResourceId == resourceId;
 
-    /// <summary>A encomenda de lenha da cidade ainda por cortar.</summary>
-    public static long OrderBook(WorldState world, CityId city) => world.Hearth?.City(city.Value)?.OrderUnits ?? 0;
+    /// <summary>A encomenda de lenha com que a cidade conta nesta estação: a que decide quantos lenheiros há (o corte segue a de hoje).</summary>
+    public static long OrderBook(WorldState world, CityId city) => (world.Hearth?.City(city.Value)?.SeasonOrderMilli ?? 0) / 1000;
 
     /// <summary>Corta até a encomenda e até o que a mata tem em pé; devolve as unidades cortadas.</summary>
     internal static long Cut(WorldState world, CityId city, long capable)

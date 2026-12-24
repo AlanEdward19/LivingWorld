@@ -114,7 +114,7 @@ public sealed partial class HearthSystem
         house.SewnCentiHours += Math.Max(1, (int)Math.Round(hours * 100));
         if (house.SewnCentiHours < rules.GarmentWorkHours * 100) return;
         house.SewnCentiHours = 0;
-        ledger.Dress(new WinterGarment { Npc = next.Id.Value, Material = rules.FibreResourceId, Maker = view.Keeper.Id.Value, MadeDay = day });
+        ledger.Dress(new WinterGarment { Npc = next.Id.Value, Material = rules.FibreResourceId });
         ctx.LogEvent(WorldEventKind.WinterGarmentMade, $"{view.Keeper.Id.Value}|{next.Id.Value}|{rules.FibreResourceId}", sourceSystem: SystemName);
     }
 

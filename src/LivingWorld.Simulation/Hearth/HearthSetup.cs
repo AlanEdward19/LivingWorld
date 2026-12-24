@@ -65,9 +65,15 @@ public static class HearthSetup
             long units = (long)Math.Ceiling(need / 1000.0 * rules.StoreDays);
             if (units > 0 && TakeFromWoods(world, rules, ledger, household.City, units) is > 0 and var got)
                 household.Deposit(new ResourceType(rules.FuelResourceId), got);
+            // a encomenda já aberta: é por ela que o pátio contrata
+            var woods = HearthSystem.WoodsOf(world, rules, ledger, household.City);
+            woods.OrderUnits += (long)Math.Ceiling(Math.Max(0, need * rules.StoreDays * HearthSystem.YardLead / 1000 - household.Stock.GetValueOrDefault(new ResourceType(rules.FuelResourceId))));
+            woods.DailyNeedMilli += need;
             long lamp = (long)Math.Ceiling(HearthSystem.LampMilliPerNight(world, rules) * rules.LampStoreDays / 1000.0);
             if (lamp > 0 && rules.Lamp.UnitsPerWorkerDay > 0) household.Deposit(new ResourceType(rules.LampResourceId), lamp);
         }
+        foreach (var woods in ledger.Cities) woods.SeasonOrderMilli = woods.OrderUnits * 1000;
+        ManYards(world, rules, ledger);
         HearthSystem.OpenDuringTheDay(world, rules, ledger); // quem abre o jogo de manhã no inverno já vê a chaminé fumando
         if (rules.Fibre.UnitsPerWorkerDay <= 0) return; // mundo sem fibra: ninguém nunca teve com que fazer a roupa
         foreach (var npc in world.Npcs.OrderBy(n => n.Id.Value))
@@ -78,10 +84,34 @@ public static class HearthSetup
             {
                 Npc = npc.Id.Value,
                 Material = rules.FibreResourceId,
-                Maker = 0, // feita antes do começo do mundo: ninguém sabe por quem
-                MadeDay = day,
                 Condition = (int)(rules.GarmentWornOutPm * 10 + left * (10_000 - rules.GarmentWornOutPm * 10)),
             });
+        }
+    }
+
+    /// <summary>A vila que se preparou para a estação já abre com os lenheiros que a lenha do dia pede, como as oficinas abrem com mestre: primeiro
+    /// quem é do ofício, depois os adultos sem emprego por ordem de id. Sem isto todos iam para o campo na primeira hora (a primeira mão numa terra vazia
+    /// vale muito) e a carência de trocar de emprego deixava o pátio vazio o primeiro mês inteiro. Com carreiras, o emprego é o delas.</summary>
+    private static void ManYards(WorldState world, HearthRules rules, HearthLedger ledger)
+    {
+        if (LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world) is not null || rules.Yard.UnitsPerWorkerDay <= 0) return;
+        var trade = new ProfessionType(rules.Yard.ProfessionId);
+        foreach (var yard in world.Workplaces.Where(w => w.LocationType.Id == rules.Yard.LocationTypeId && !w.Closed).OrderBy(w => w.Id.Value))
+        {
+            if (ledger.City(yard.City.Value) is not { } woods) continue;
+            int wanted = (int)Math.Ceiling(woods.DailyNeedMilli / 1000.0 / rules.Yard.UnitsPerWorkerDay) - yard.Employees.Count;
+            if (wanted <= 0) continue;
+            var hands = world.Npcs
+                .Where(n => n.IsAlive && n.City == yard.City && n.Employer is null && n.ControlMode is null && world.PopulationRules.IsTradeAge(n.AgeYears(world.CurrentDate))
+                    && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Adult)
+                .OrderBy(n => n.Profession != trade).ThenBy(n => n.Id.Value).Take(wanted).ToList();
+            foreach (var npc in hands)
+            {
+                if (!yard.Hire(npc.Id).IsSuccess) break; // sem vaga
+                npc.Hire(yard.Id);
+                npc.ChangeTrade(trade, world.CurrentDate.TotalHours);
+                npc.MarkJobChange(world.CurrentDate.TotalHours);
+            }
         }
     }
 

@@ -237,13 +237,14 @@ internal static class PersonalRhythm
         long id = npc.Id.Value;
         int job = profession?.Id ?? -1;
         int dark = LivingWorld.Simulation.Hearth.HearthNow.Darkness(world, npc); // #189: sem candeia nem fogo a noite acaba mais cedo
-        // a mesma pessoa na mesma hora (várias perguntas seguidas por decisão): a chave de sempre, lida do que a pessoa guarda (o cônjuge
+        long atMs = world.CurrentDate.TotalMilliseconds; // #1143: a chave é o instante: no passo fino a pessoa muda (um luto, um emprego) sem a hora virar
+        // a mesma pessoa no mesmo instante (várias perguntas seguidas por decisão): a chave de sempre, lida do que a pessoa guarda (o cônjuge
         // achado nesta hora e a necessidade de sono como está), sem a tabela de pessoas nem a conta do sono
         var memo = _memo ??= new Memo();
         if (memo.LastPage is { } lastPage && ReferenceEquals(memo.World, world))
         {
             ref var last = ref lastPage[memo.LastAt];
-            if (last.Owner == id + 1 && last.Now == now && last.BaseDay == baseDay
+            if (last.Owner == id + 1 && last.Now == atMs && last.BaseDay == baseDay
                 && last.Employer == employer && last.SpouseRaw == spouseRaw && last.Profession == job && last.Stage == stage
                 && last.Daylight == daylight && last.Dark == dark && last.Asleep == asleep && last.SleepStart == sleepStart && last.Fine == fine && ReferenceEquals(last.Rules, r)
                 && last.SleepNeed.Equals(npc.SleepNeed)
@@ -258,7 +259,7 @@ internal static class PersonalRhythm
 
         if (r.SpouseShare <= 0) mate = null; // o cônjuge só entra na conta quando puxa o cronotipo
         var mateStage = mate is null ? default : world.LifeStageRules.LifeStageOf(mate.AgeYears(world.CurrentDate));
-        var shift = stage == LifeStage.Adult ? ShiftOf(world, npc, r, profession) : null;
+        var shift = LivingWorld.Simulation.Population.Family.HouseholdCare.HasShift(world, npc, stage) ? ShiftOf(world, npc, r, profession) : null;
         int tired = r.TiredPullHours > 0 && r.TiredBelow > 0 && sleep < r.TiredBelow ? sleep : NotTired; // acima da linha o sono não entra na conta
         if (!ReferenceEquals(memo.World, world) || memo.Used >= MaxPages) memo.Reset(world);
         // dois planos por pessoa (dia par e ímpar): a mesma decisão pergunta por hoje e por amanhã, e um não desfaz o outro
@@ -268,7 +269,7 @@ internal static class PersonalRhythm
         ref var plan = ref memo.LastPage[memo.LastAt];
         // o que só a leitura usa (quem já dormia segue dormindo; a ação padrão) e a chave da hora acompanham sem refazer o plano
         plan.Asleep = asleep; plan.SleepStart = sleepStart; plan.Default = world.ActionCatalog.DefaultAction;
-        plan.Now = now; plan.Employer = employer; plan.Profession = job; plan.SleepNeed = npc.SleepNeed; plan.SpouseRaw = spouseRaw; plan.MateRef = mateRef;
+        plan.Now = atMs; plan.Employer = employer; plan.Profession = job; plan.SleepNeed = npc.SleepNeed; plan.SpouseRaw = spouseRaw; plan.MateRef = mateRef;
         if (!MemoOff && plan.Owner == id + 1 && plan.BaseDay == baseDay && ReferenceEquals(plan.Rules, r) && plan.Stage == stage && ReferenceEquals(plan.Shift, shift)
             && ReferenceEquals(plan.Personality, npc.Personality) && plan.Spouse == spouse && plan.MateStage == mateStage
             && ReferenceEquals(plan.MatePersonality, mate?.Personality) && plan.Tired == tired && plan.Daylight == daylight && plan.Dark == dark && plan.Fine == fine)

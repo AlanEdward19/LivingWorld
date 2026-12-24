@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -69,13 +70,13 @@ public sealed class HearthOldSaveTests
     }
 
     /// <summary>A linha da casa e a da roupa são gravadas só pelos valores: cada campo volta para o lugar, a linha curta (gravada antes de um
-    /// campo existir) abre com o padrão, e a comprida demais é recusada em vez de lida torta.</summary>
+    /// campo existir, ou com o fim no padrão) abre com o padrão, e a comprida demais é recusada em vez de lida torta.</summary>
     [Fact]
-    public void A_house_row_and_a_garment_row_come_back_field_by_field()
+    public void House_and_garment_rows_come_back_field_by_field()
     {
-        var house = new HouseHearth
+        var full = new HouseHearth
         {
-            Household = 1,
+            Household = 1000,
             EmberMilli = 2,
             LampMilli = 3,
             NeedMilli = 4,
@@ -89,16 +90,37 @@ public sealed class HearthOldSaveTests
             Gatherer = 12,
             GatherDay = 13,
         };
-        var garment = new WinterGarment { Npc = 1, Material = 2, Maker = 3, MadeDay = 4, Condition = 5 };
-        Same(house, System.Text.Json.JsonSerializer.Deserialize<HouseHearth>(System.Text.Json.JsonSerializer.Serialize(house))!);
-        Same(garment, System.Text.Json.JsonSerializer.Deserialize<WinterGarment>(System.Text.Json.JsonSerializer.Serialize(garment))!);
-
-        Assert.Equal(-1, System.Text.Json.JsonSerializer.Deserialize<HouseHearth>("[1,2,3]")!.GatherDay);
-        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize<WinterGarment>("[1,2,3,4,5,6]"));
-
-        static void Same<T>(T wrote, T read)
+        var ledger = new HearthLedger
         {
-            foreach (var field in typeof(T).GetProperties()) Assert.Equal((field.Name, field.GetValue(wrote)), (field.Name, field.GetValue(read)));
+            Day = 40,
+            Houses = [full, new HouseHearth { Household = 1002, EmberMilli = 7 }, new HouseHearth { Household = 1007, GatherDay = 0 }],
+            Garments = [new WinterGarment { Npc = 5000, Material = 2, Condition = 5 }, new WinterGarment { Npc = 5003, Material = 7 }],
+        };
+        string json = JsonSerializer.Serialize(ledger);
+        var read = JsonSerializer.Deserialize<HearthLedger>(json)!;
+
+        for (int i = 0; i < 3; i++) Same(ledger.Houses[i], read.Houses[i]);
+        for (int i = 0; i < 2; i++) Same(ledger.Garments[i], read.Garments[i]);
+        Assert.Contains("\"Garments\":[[5000,2,5],[3,7]]", json); // a distância até a linha de cima; o padrão no fim não vai
+        Assert.Contains(",[2,7],", json);
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<HearthLedger>("{\"Garments\":[[1,2,3,4]]}"));
+
+        static void Same<T>(T wrote, T got)
+        {
+            foreach (var field in typeof(T).GetProperties()) Assert.Equal((field.Name, field.GetValue(wrote)), (field.Name, field.GetValue(got)));
         }
+    }
+
+    /// <summary>#156: a linha de uma pessoa não cresce com a idade do mundo, em que os números têm cada vez mais dígitos.</summary>
+    [Fact]
+    public void A_row_weighs_the_same_in_an_old_world_as_in_a_young_one()
+    {
+        int Size(long first) => JsonSerializer.Serialize(new HearthLedger
+        {
+            Houses = [.. Enumerable.Range(0, 50).Select(i => new HouseHearth { Household = first + i * 2, NeedMilli = 900 })],
+            Garments = [.. Enumerable.Range(0, 200).Select(i => new WinterGarment { Npc = first + i * 3, Material = 7, Condition = 5_000 })],
+        }).Length;
+
+        Assert.InRange(Size(1_000_000) - Size(1), 0, 20); // só o primeiro número de cada tabela
     }
 }

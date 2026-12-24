@@ -295,8 +295,8 @@ public sealed class HearthTests
 
         var made = world.Hearth.GarmentOf(needy.Id.Value)!;
         Assert.True(made.Condition > 9_000, $"peça nova: {made.Condition}");
-        Assert.Contains(home.Members, m => m.Value == made.Maker);
-        Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.WinterGarmentMade);
+        var sewn = sink.Events.First(e => e.Kind == WorldEventKind.WinterGarmentMade).Payload.Split('|');
+        Assert.Contains(home.Members, m => m.Value.ToString() == sewn[0]);
     }
 
     [Fact]

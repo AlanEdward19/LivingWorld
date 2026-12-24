@@ -43,9 +43,12 @@ public class OptimizationEquivalenceTests
     // #441 (AD-350): regravados de propósito: na vila de código quem chega ao fim do passeio curto sem ninguém ao alcance desiste e volta (o destino da saída, como no sandbox)
     // #431 (AD-352): regravados de propósito: quem está no posto (no prédio pela célula, sem cômodo) não é companhia de quem está na rua (`SocialInteractions.InReach`); com a regra antiga os hashes são os de antes, byte a byte;
     // vila 90 d, sementes 1–6: vivos, mortos e social médio iguais; fome e parte de cada ação iguais (semente 3: fome 72,2 → 72,1, trabalho 21,8 → 21,9%, conversa 12,6 → 12,5%, comer 7,0 → 6,9%)
-    [InlineData(1UL, "6d83753c027342d4905000996cf24bcf225e2c44ee59087fdfae5701d6f5bb3f", "2c37fe6e5b89e4105a974e39ea8b7deef9e0ff340992ddcb81734bdc246817f7")]
+    // #771: só o volátil regravado, e só pelo estado novo (`LaborOfDay`, o valor do trabalho de hoje, agora vai no mundo salvo): sem o campo os hashes das sementes 1 e 2 são os de antes, byte a byte; o canônico é o mesmo
+    // #165: canônico e volátil regravados de propósito: a corte é presidida por alguém da cidade, a guarda é ofício pago, a pena é proporcional (`CrimeRules.Court`, ligada no padrão);
+    // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte (conferido de novo sobre os poços do #194)
+    [InlineData(1UL, "086d9762700b21d22fdc3b607462b1193bac166152dbae07a8a3c0ca0a7ef280", "ccafc1e6d7b413dfd27292dd54cdecc4c88aafcb9367c7640574dbebd9e641f9")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "4b9d8d1e0233efd1f65a0ad1b15abff2a6ce9851f010c850d526eb0d54c00707", "045ee80653d48deba69ee2d88dadad531253a8b31de62e7b98ff065fb440950d")]
+    [InlineData(2UL, "77d084172acf264e9dd01f0bf8c69d40561ebef190a8e0b91bac7c0ad29ca835", "cf35469bf2524b2924467593e410d3e508a3ed08b3a746d3fb94fbabb56a736b")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -358,7 +361,9 @@ public class OptimizationEquivalenceTests
             otherNpc = true;
             if (other.Health <= 1) threat = true;
         }
-        if (threat) return ActionType.Travel;
+        if (threat) // #1214: o trabalho segue, e ninguém foge da própria casa
+            return candidate == ActionType.Work || npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home && home.Location == npc.CurrentLocation
+                ? candidate : ActionType.Travel;
         if (otherNpc && radius > 1) return ActionType.Socialize;
         return candidate;
     }

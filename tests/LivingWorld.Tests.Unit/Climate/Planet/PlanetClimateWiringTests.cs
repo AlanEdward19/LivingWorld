@@ -8,6 +8,7 @@ using LivingWorld.Domain.Tectonics;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Snapshot;
 using LivingWorld.Tests.Unit.Observation;
 
 namespace LivingWorld.Tests.Unit.Climate.Planet;
@@ -168,6 +169,9 @@ public sealed class PlanetClimateWiringTests
         Assert.True(map.IsLand(map.RowOf(45) * map.Width + map.ColumnOf(moved.Place.LongitudeDeg)));
         Assert.Equal((moved.Place.LatitudeDeg, moved.Place.LongitudeDeg), LivingWorld.Simulation.Cosmos.SkyDamage.Site(moved));
         if (moved.ClimateRules.Weather!.Site is { } site) Assert.Equal((site.LatitudeDeg, site.LongitudeDeg), (moved.Place.LatitudeDeg, moved.Place.LongitudeDeg));
+        // #876: o lugar fica gravado, não é refeito ao abrir
+        Assert.Equal(moved.Place, WorldSnapshot.Deserialize(WorldSnapshot.Serialize(moved)).Place);
+        Assert.Equal(moved.Place, PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(moved, out _)).Place);
         // meia-noite do lugar no instante 0: o sol está do outro lado do planeta
         var sky = moved.Cosmos!;
         var (_, noon) = LivingWorld.Domain.Cosmos.HomePlanet.SurfacePoint(sky.World.Spin, sky.Home.PositionKm(sky.World, 0) * -1, 0);

@@ -130,6 +130,18 @@ public sealed class GroundLedger
     public int BuildsDone { get; set; }
     public int BuildsAbandoned { get; set; }
 
+    /// <summary>#194: poços e chafarizes prontos, por id (o da obra que os ergueu); nulo enquanto nenhum foi feito.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<LivingWorld.Simulation.Cities.Wells.Well>? Wells { get; set; }
+
+    /// <summary>#194: obras de água largadas, por quem as encomendou: o que ficou cavado e até quando não se chama gente de novo; nulo sem nenhuma.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<LivingWorld.Simulation.Cities.Wells.WellTry>? WellTries { get; set; }
+
+    /// <summary>#194: muda quando um poço nasce, some, seca, volta a dar água ou muda de quem pode tirar (volátil: só invalida caches).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal long WellVersion { get; set; }
+
     /// <summary>AD-184: quem trabalha em que obra (diarista ou ajudante) — índice volátil, refeito do canônico quando alguém entra
     /// ou sai de uma turma (<see cref="LivingWorld.Simulation.Cities.Streets.SiteWork.Touch"/>).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -272,9 +284,13 @@ public sealed class GroundLedger
 
     internal void SetSurface(int index, GroundSurface surface) { EnsureArrays(); _surface[index] = (byte)surface; }
 
+    /// <summary>#771: muda a cada célula que ganha ou perde calçamento (a árvore não nasce na rua calçada). Derivado, fora do snapshot e do hash.</summary>
+    internal long PavedStamp { get; private set; }
+
     internal void SetPaving(int index, GroundSurface paving, int condition)
     {
         EnsureArrays();
+        if (((GroundSurface)_paving[index] == GroundSurface.None) != (paving == GroundSurface.None)) PavedStamp++;
         _paving[index] = (byte)paving;
         _condition[index] = (short)Math.Clamp(condition, 0, 1000);
     }

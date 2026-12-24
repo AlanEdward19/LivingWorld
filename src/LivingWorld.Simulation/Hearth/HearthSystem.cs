@@ -49,6 +49,7 @@ public sealed partial class HearthSystem : ISimulationSystem
             if (household.IsHomeless || household.Members.Count == 0) continue;
             var house = ledger.HouseOrNew(household.Id.Value);
             if (newMonth) CloseMonth(house);
+            (house.Gatherer, house.GatherDay) = (0, -1); // a ida à mata era de ontem
             var woods = WoodsOf(world, rules, ledger, household.City);
             var shop = shops.GetValueOrDefault(household.City.Value);
             var view = Look(world, rules, household, day);

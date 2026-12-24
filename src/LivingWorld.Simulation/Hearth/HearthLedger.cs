@@ -4,8 +4,7 @@ using System.Text.Json.Serialization;
 namespace LivingWorld.Simulation.Hearth;
 
 /// <summary>O fogo, o frio e a luz de uma casa (#189). Inteiros: milésimos de unidade, centésimos de °C. É gravada
-/// só pelos valores, na ordem abaixo: há uma linha por casa em cada snapshot (#156), e campo novo entra no fim.</summary>
-[JsonConverter(typeof(HouseRowConverter))]
+/// só pelos valores, na ordem abaixo (<see cref="HouseRowsConverter"/>): há uma linha por casa em cada snapshot (#156), e campo novo entra no fim.</summary>
 public sealed class HouseHearth
 {
     public long Household { get; set; }
@@ -30,19 +29,17 @@ public sealed class HouseHearth
     /// <summary>Horas (centésimos) de fiar, tecer e coser já postas na peça de inverno em curso.</summary>
     public int SewnCentiHours { get; set; }
 
-    /// <summary>Quem foi à mata catar lenha e em que dia.</summary>
+    /// <summary>Quem foi hoje à mata catar lenha e em que dia (0 e −1: ninguém).</summary>
     public long Gatherer { get; set; }
     public long GatherDay { get; set; } = -1;
 }
 
-/// <summary>A roupa de inverno de uma pessoa (#189): de que é feita, quem fez, quando, e quanto ainda presta (0–10.000).</summary>
-[JsonConverter(typeof(GarmentRowConverter))]
+/// <summary>A roupa de inverno de uma pessoa (#189): de que é feita e quanto ainda presta (0–10.000). Quem fez e quando
+/// estão no evento <c>WinterGarmentMade</c>.</summary>
 public sealed class WinterGarment
 {
     public long Npc { get; set; }
     public int Material { get; set; }
-    public long Maker { get; set; }
-    public long MadeDay { get; set; }
     public int Condition { get; set; } = 10_000;
 }
 
@@ -60,6 +57,10 @@ public sealed class CityWoods
     public long DailyNeedMilli { get; set; }
     public long LampOrderUnits { get; set; }
     public long FibreOrderUnits { get; set; }
+
+    /// <summary>A encomenda de lenha da estação (a média do último mês, em milésimos): é por ela, e não pela de hoje, que se contrata e se larga
+    /// o ofício. A de hoje muda com o frio de cada dia, e por ela o pátio trocava de gente toda semana.</summary>
+    public long SeasonOrderMilli { get; set; }
 }
 
 /// <summary>O livro da casa aquecida (#189): uma linha por casa, por peça de roupa de inverno (em ordem de id) e por cidade.</summary>
@@ -67,8 +68,8 @@ public sealed class HearthLedger
 {
     /// <summary>Último dia passado; −1 antes do primeiro.</summary>
     public long Day { get; set; } = -1;
-    public List<HouseHearth> Houses { get; set; } = [];
-    public List<WinterGarment> Garments { get; set; } = [];
+    [JsonConverter(typeof(HouseRowsConverter))] public List<HouseHearth> Houses { get; set; } = [];
+    [JsonConverter(typeof(GarmentRowsConverter))] public List<WinterGarment> Garments { get; set; } = [];
     public List<CityWoods> Cities { get; set; } = [];
 
     private Dictionary<long, HouseHearth>? _houses;
@@ -131,38 +132,66 @@ public sealed class HearthLedger
     }
 }
 
-/// <summary>Uma linha gravada como lista de inteiros na ordem dos campos; o que faltar no fim (mundo salvo antes do campo) fica no padrão.</summary>
-internal abstract class RowConverter<T>(int fields) : JsonConverter<T>
+/// <summary>As linhas de uma tabela, cada uma como a lista dos seus inteiros, na ordem dos campos. O número da casa ou da pessoa vai
+/// como a diferença para a linha de cima: com o mundo velho os números têm cada vez mais dígitos, e a distância entre dois vivos não
+/// cresce (#156). O que está no padrão no fim da linha não é gravado; o que faltar ao ler (mundo salvo antes do campo) fica no padrão.</summary>
+internal abstract class RowsConverter<T>(int fields) : JsonConverter<List<T>>
 {
+    /// <summary>Os campos da linha; o primeiro é o número da casa ou da pessoa.</summary>
     protected abstract void Fill(T row, Span<long> values);
-    protected abstract T Row(ReadOnlySpan<long> values, int count);
+    protected abstract void Defaults(Span<long> values);
+    protected abstract T Row(ReadOnlySpan<long> values);
 
-    public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
+    public override void Write(Utf8JsonWriter writer, List<T> rows, JsonSerializerOptions options)
     {
-        Span<long> values = stackalloc long[fields];
-        Fill(value, values);
+        Span<long> values = stackalloc long[fields], usual = stackalloc long[fields];
+        Defaults(usual);
+        long above = 0;
         writer.WriteStartArray();
-        foreach (long v in values) writer.WriteNumberValue(v);
+        foreach (var row in rows)
+        {
+            Fill(row, values);
+            (values[0], above) = (values[0] - above, values[0]);
+            int length = fields;
+            while (length > 1 && values[length - 1] == usual[length - 1]) length--;
+            writer.WriteStartArray();
+            for (int i = 0; i < length; i++) writer.WriteNumberValue(values[i]);
+            writer.WriteEndArray();
+        }
         writer.WriteEndArray();
     }
 
-    public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    public override List<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        if (reader.TokenType != JsonTokenType.StartArray) throw new JsonException($"{typeof(T).Name}: a linha é uma lista de inteiros");
+        if (reader.TokenType != JsonTokenType.StartArray) throw new JsonException($"{typeof(T).Name}: as linhas são uma lista");
+        var rows = new List<T>();
         Span<long> values = stackalloc long[fields];
-        values.Clear();
-        int count = 0;
+        long above = 0;
         while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
-            if (count >= fields) throw new JsonException($"{typeof(T).Name}: mais de {fields} campos");
-            values[count++] = reader.GetInt64();
+            if (reader.TokenType != JsonTokenType.StartArray) throw new JsonException($"{typeof(T).Name}: a linha é uma lista de inteiros");
+            Defaults(values);
+            int count = 0;
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+            {
+                if (count >= fields) throw new JsonException($"{typeof(T).Name}: mais de {fields} campos");
+                values[count++] = reader.GetInt64();
+            }
+            above = values[0] += above;
+            rows.Add(Row(values));
         }
-        return Row(values, count);
+        return rows;
     }
 }
 
-internal sealed class HouseRowConverter() : RowConverter<HouseHearth>(13)
+internal sealed class HouseRowsConverter() : RowsConverter<HouseHearth>(13)
 {
+    protected override void Defaults(Span<long> v)
+    {
+        v.Clear();
+        v[12] = -1;
+    }
+
     protected override void Fill(HouseHearth h, Span<long> v)
     {
         (v[0], v[1], v[2], v[3], v[4]) = (h.Household, h.EmberMilli, h.LampMilli, h.NeedMilli, h.BurnedMilli);
@@ -170,7 +199,7 @@ internal sealed class HouseRowConverter() : RowConverter<HouseHearth>(13)
         (v[9], v[10], v[11], v[12]) = (h.LampOn ? 1 : 0, h.SewnCentiHours, h.Gatherer, h.GatherDay);
     }
 
-    protected override HouseHearth Row(ReadOnlySpan<long> v, int count) => new()
+    protected override HouseHearth Row(ReadOnlySpan<long> v) => new()
     {
         Household = v[0],
         EmberMilli = (int)v[1],
@@ -184,15 +213,15 @@ internal sealed class HouseRowConverter() : RowConverter<HouseHearth>(13)
         LampOn = v[9] != 0,
         SewnCentiHours = (int)v[10],
         Gatherer = v[11],
-        GatherDay = count > 12 ? v[12] : -1,
+        GatherDay = v[12],
     };
 }
 
-internal sealed class GarmentRowConverter() : RowConverter<WinterGarment>(5)
+internal sealed class GarmentRowsConverter() : RowsConverter<WinterGarment>(3)
 {
-    protected override void Fill(WinterGarment g, Span<long> v) =>
-        (v[0], v[1], v[2], v[3], v[4]) = (g.Npc, g.Material, g.Maker, g.MadeDay, g.Condition);
+    protected override void Defaults(Span<long> v) => (v[0], v[1], v[2]) = (0, 0, 10_000);
 
-    protected override WinterGarment Row(ReadOnlySpan<long> v, int count) => new()
-    { Npc = v[0], Material = (int)v[1], Maker = v[2], MadeDay = v[3], Condition = (int)v[4] };
+    protected override void Fill(WinterGarment g, Span<long> v) => (v[0], v[1], v[2]) = (g.Npc, g.Material, g.Condition);
+
+    protected override WinterGarment Row(ReadOnlySpan<long> v) => new() { Npc = v[0], Material = (int)v[1], Condition = (int)v[2] };
 }

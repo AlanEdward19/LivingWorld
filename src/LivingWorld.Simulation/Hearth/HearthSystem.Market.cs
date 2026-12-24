@@ -15,7 +15,7 @@ namespace LivingWorld.Simulation.Hearth;
 public sealed partial class HearthSystem
 {
     /// <summary>Quantas vezes o estoque que as casas procuram o lenheiro prepara de antemão (corta antes de o frio chegar).</summary>
-    private const double YardLead = 1.5;
+    internal const double YardLead = 1.5;
 
     /// <summary>Quem vende na cidade: os lenheiros e os locais que fazem fibra e luz, em ordem de id.</summary>
     private sealed class CityShops
@@ -237,6 +237,7 @@ public sealed partial class HearthSystem
         {
             if (!shops.TryGetValue(woods.City, out var shop)) continue;
             woods.OrderUnits = Math.Max(0, woods.OrderUnits - Ready(shop.Yards, rules.FuelResourceId));
+            woods.SeasonOrderMilli += (woods.OrderUnits * 1000 - woods.SeasonOrderMilli) / world.Calendar.DaysPerMonth;
             woods.FibreOrderUnits = Math.Max(0, woods.FibreOrderUnits - Ready(shop.Fibre, rules.FibreResourceId));
             woods.LampOrderUnits = Math.Max(0, woods.LampOrderUnits - Ready(shop.Lamp, rules.LampResourceId));
         }
