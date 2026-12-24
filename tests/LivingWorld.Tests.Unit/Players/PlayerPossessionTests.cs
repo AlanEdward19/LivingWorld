@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
@@ -106,6 +107,13 @@ public class PlayerPossessionTests
     {
         var (arm, npc, beloved, stranger) = Scene(6, PlayerRules.Default with { CellCrowdLimit = 1 }); // AD-197u: gente barra a célula de uma pessoa só
         var w = arm.World;
+        // os três em chão aberto antes de gravar: em casa, o corpo encarnado fica no cômodo, a metros da porta (#214), e o golpe não alcança
+        var open = Enumerable.Range(0, w.Map.Height).SelectMany(y => Enumerable.Range(0, w.Map.Width).Select(x => new CellCoord(x, y)))
+            .Where(c => PlayerGround.At(w, c) is null && PlayerGround.PersonAt(w, npc, c) is null)
+            .MinBy(c => (Math.Max(Math.Abs(c.X - npc.CurrentLocation.X), Math.Abs(c.Y - npc.CurrentLocation.Y)), c.Y, c.X));
+        PlayerControlTests.Place(w, npc, open);
+        Beside(beloved, npc, w.CurrentDate.TotalHours);
+        Beside(stranger, npc, w.CurrentDate.TotalHours);
         string snapshot = WorldSnapshot.Serialize(w);
         var service = new PlayerService(arm.Sink);
         string hash = WorldSnapshot.CanonicalHash(w);

@@ -171,7 +171,7 @@ public sealed class RelationshipSystem : ISimulationSystem
             {
                 var other = present[met[k]];
                 double affection = world.FindRelationship(self.Id, other.Id)?.Affection ?? 0.0;
-                appeal[k] = affection + 50.0 * SocialBondRules.Likability(self.Personality, other.Personality) + 20.0 * rng.NextDouble();
+                appeal[k] = affection + 50.0 * SocialBondRules.Likability(self.Personality, other.Personality, world.NeedsRules.Psyche.PersonalityOrDefault.GapScale) + 20.0 * rng.NextDouble();
                 if (!leaning.IsInert) appeal[k] = Math.Max(0, appeal[k] + leaning.AppealToward(world, self, other, affection, now));
             }
 
@@ -198,7 +198,7 @@ public sealed class RelationshipSystem : ISimulationSystem
     {
         var relationship = world.GetOrCreateRelationship(new RelationshipKey(from.Id, to.Id), now);
         double trustCeiling = bonds.TrustCeiling(to.Personality);
-        double affectionCeiling = bonds.AffectionCeiling(from.Personality, to.Personality, sameHousehold);
+        double affectionCeiling = bonds.AffectionCeiling(from.Personality, to.Personality, sameHousehold, world.NeedsRules.Psyche.PersonalityOrDefault.GapScale);
         // mágoa com o cônjuge baixa o que a convivência consegue refazer (AD-136)
         if (from.Spouse == to.Id && from.Union is { Grievance: > 0 } union)
             (affectionCeiling, trustCeiling) = UnionSystem.MaritalCeilings(affectionCeiling, trustCeiling, union.Grievance);

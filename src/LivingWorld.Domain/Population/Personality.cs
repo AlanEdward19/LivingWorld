@@ -54,10 +54,16 @@ public sealed record Personality(
     /// dos pais a reduzia pela metade por geração) e irmãos correlacionam em <c>h²/2</c>. Os 10 sorteios independentes saem
     /// sempre primeiro, do mesmo stream e na mesma ordem de <see cref="RollFrom"/>; com <c>h = 0</c> nenhum outro número é
     /// sorteado e o resultado é byte a byte o do sorteio independente (o comportamento de antes).</summary>
-    public static Personality Inherit(Personality mother, Personality father, WorldRng rng, double heritability, double spread = 0)
+    /// <param name="twinRng">#161: o stream do gêmeo idêntico já nascido: a parte herdada sai igual à dele, a do ambiente é própria.</param>
+    public static Personality Inherit(Personality mother, Personality father, WorldRng rng, double heritability, WorldRng? twinRng = null, double spread = 0)
     {
         var rolled = RollFrom(rng, spread);
         if (heritability <= 0) return rolled;
+        if (twinRng is not null)
+        {
+            _ = RollFrom(twinRng, spread); // passa os sorteios do ambiente dele: os seguintes são a segregação
+            rng = twinRng;
+        }
 
         double h = Math.Min(1.0, heritability);
         double independent = Math.Sqrt(1 - h * h);

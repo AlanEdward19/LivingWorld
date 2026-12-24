@@ -542,6 +542,7 @@
     "Streets": {"Pavement": {"Street": "Stone", "Sidewalk": "Stone", "SidewalkWidth": 1}, "ClearAroundBuildingsCells": 4}
   },
   "Emergence": {"Enabled": true},
+  "TownHistory": {},
   "CitiesEnabled": true,
   "FoodShortageThreshold": 0.1,
   "HousingShortageThreshold": 0.1,

@@ -55,11 +55,11 @@ public class BiasPairsTests(ITestOutputHelper output)
         return new Lived(savings / Years, pantry / people, counter.Loans);
     }
 
-    /// <summary>Vilas pequenas em que alguém sabe forjar e tem o dinheiro: quantas viram uma forja nova em um ano.</summary>
+    /// <summary>Vilas pequenas em que alguém sabe forjar e tem o dinheiro: quantas forjas novas em três anos (no primeiro quase nenhuma obra acaba).</summary>
     private static int Opened(ulong seed, double lossAversion)
     {
         int opened = 0;
-        for (ulong k = 0; k < 2 * Villages; k++)
+        for (ulong k = 0; k < 4 * Villages; k++)
         {
             var needs = ScenarioRunner.DefaultNeedsRules;
             var (world, standard) = ScenarioRunner.Create(seed * 100 + k, initialPopulation: 30,
@@ -68,7 +68,7 @@ public class BiasPairsTests(ITestOutputHelper output)
             var smith = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 25 and < 50 && !world.Workplaces.Any(w => w.Owner == n.Id)).OrderBy(n => n.Id.Value).First();
             smith.GainSkill(ScenarioRunner.DefaultSkillsRules.SkillByProfession[2], 80, 100);
             smith.CreditWallet(new Money(50_000));
-            new WorldClock(standard.Systems, standard.MaxIterationsPerTick, counter).Run(world, world.Calendar.HoursPerYear);
+            new WorldClock(standard.Systems, standard.MaxIterationsPerTick, counter).Run(world, 3 * world.Calendar.HoursPerYear);
             opened += counter.Ventures;
         }
         return opened;
@@ -195,7 +195,7 @@ public class BiasPairsTests(ITestOutputHelper output)
     public void Who_fears_loss_more_opens_fewer_shops()
     {
         var pairs = ParallelSeeds.Map(1, Seeds, s => (Bold: Opened(s, 1), Wary: Opened(s, 4.5)));
-        AtLeast18($"negócios abertos em {2 * Villages} vilas, aversão maior x menor", [.. pairs.Select(p => p.Wary < p.Bold ? 1 : 0)], pairs.Select(p => $"{p.Wary}<{p.Bold}"));
+        AtLeast18($"negócios abertos em {4 * Villages} vilas, aversão maior x menor", [.. pairs.Select(p => p.Wary < p.Bold ? 1 : 0)], pairs.Select(p => $"{p.Wary}<{p.Bold}"));
     }
 
     /// <summary>Empréstimo é raro: cada par soma quatro vilas de dez anos.</summary>
@@ -218,11 +218,14 @@ public class BiasPairsTests(ITestOutputHelper output)
             pairs.Select(p => $"{100 * p.On.Lift:F1}>{100 * p.Off.Lift:F1}"));
     }
 
+    /// <summary>A diferença entre as vidas balança muito de uma vila para outra: cada par é a média de quatro vilas, as mesmas nos dois braços.</summary>
     [Fact]
     [Trait("Category", "Scenario")]
     public void Biases_make_the_lives_of_a_village_more_varied()
     {
-        var pairs = ParallelSeeds.Map(1, Seeds, s => (On: LivesApart(s, Default), Off: LivesApart(s, BiasRules.Disabled)));
-        AtLeast18("diferença entre as vidas de uma vila, com e sem vieses", [.. pairs.Select(p => p.On > p.Off ? 1 : 0)], pairs.Select(p => $"{p.On:F3}>{p.Off:F3}"));
+        const int Group = 4;
+        double[] Apart(BiasRules biases) => [.. ParallelSeeds.Map(1, Seeds * Group, s => LivesApart(s, biases)).Chunk(Group).Select(g => g.Average())];
+        var pairs = Apart(Default).Zip(Apart(BiasRules.Disabled), (on, off) => (On: on, Off: off)).ToList();
+        AtLeast18("diferença entre as vidas de uma vila (média de quatro), com e sem vieses", [.. pairs.Select(p => p.On > p.Off ? 1 : 0)], pairs.Select(p => $"{p.On:F3}>{p.Off:F3}"));
     }
 }

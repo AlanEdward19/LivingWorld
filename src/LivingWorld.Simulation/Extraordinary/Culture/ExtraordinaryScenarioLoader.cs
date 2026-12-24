@@ -74,6 +74,8 @@ public static class ExtraordinaryScenarioLoader
 
         var origins = PowerOriginLoader.Load(block, descriptors); // ADR-0073: opcional
         if (!origins.IsSuccess) return Fail(origins.Error!);
+        var suns = PowerSunLoader.CheckLinks(descriptors, origins.Value); // #1156
+        if (!suns.IsSuccess) return Fail(suns.Error!);
         var conduct = PowerConductLoader.Load(block); // #825: opcional
         if (!conduct.IsSuccess) return Fail(conduct.Error!);
 
@@ -175,15 +177,15 @@ public static class ExtraordinaryScenarioLoader
 
         var willed = PowerRealtimeLoader.CheckMode(id.Value!, mode.Value!, effects.Value!);
         if (!willed.IsSuccess) return Result<PowerDescriptor>.Fail(willed.Error!);
-        var realtime = PowerRealtimeLoader.Load(item, id.Value!); // ADR-0073: Energy, Forms, Cast e Name, opcionais
+        var realtime = PowerRealtimeLoader.Load(item, id.Value!); // ADR-0073: Energy, Forms, Cast, Name e Toll (#1158), opcionais
         if (!realtime.IsSuccess) return Result<PowerDescriptor>.Fail(realtime.Error!);
-        var (energy, forms, cast, name) = realtime.Value;
+        var (energy, forms, cast, name, toll) = realtime.Value;
 
         return Result<PowerDescriptor>.Ok(new PowerDescriptor(
             id.Value!, source.Value!, effects.Value!, mode.Value!, costs.Value!, reliability.Value!,
             failures.Value, vulnerabilities.Value!, manifestations.Value!, acquisitions.Value!,
             appearance.Value, need.Value, senescence, manifestationCondition,
-            Energy: energy, Forms: forms, Cast: cast, Name: name));
+            Energy: energy, Forms: forms, Cast: cast, Name: name, Toll: toll));
     }
 
     private static Result<ExtraordinaryAppearanceDescriptor?> ParseAppearance(JsonObject item)

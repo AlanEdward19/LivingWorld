@@ -321,7 +321,7 @@ public class SocietyTrajectoryTests
     [Theory]
     [InlineData(WorldEventKind.OutbreakStarted, "0|1|x", false)] // a doença 0 não é a pessoa 0
     [InlineData(WorldEventKind.OutbreakEnded, "0|x|5", false)]
-    [InlineData(WorldEventKind.Evicted, "0|3", false)] // nem a casa 0
+    [InlineData(WorldEventKind.Evicted, "0|3", true)] // #827: a casa 0 é onde esta pessoa mora; de quem não mora nela, o teste do despejo
     [InlineData(WorldEventKind.AsteroidImpact, "0|12|300|250", false)] // nem o impacto 0
     [InlineData(WorldEventKind.DistantWorldEnded, "0|asteroid|1|x|9|5|4", false)] // nem o fim de um mundo longe, nem quem caiu de lá e se perdeu
     [InlineData(WorldEventKind.StrangerFell, "0|1|5|3|4|2|2|0|5", false)]
@@ -351,23 +351,24 @@ public class SocietyTrajectoryTests
         Assert.Equal(told, NpcBiographyQuery.Timeline(s.World, s.Founder.Id).Value!.Any(f => f.Id == fact.Id)); // e a biografia dela também não
     }
 
-    /// <summary>Todo tipo que pesa o bastante para virar fato tem dono conhecido: ou o registro começa pela pessoa (esta lista), ou começa por outro número
-    /// (<see cref="FactPeople"/>). Tipo novo com peso reprova aqui até alguém dizer qual dos dois é.</summary>
+    /// <summary>#827: despejo de quem mora só numa casa de mesmo número que o seu é dele; o fato antigo, que lia a casa como pessoa, não.</summary>
     [Fact]
-    public void Every_kind_heavy_enough_to_become_a_fact_says_whose_number_comes_first()
+    public void The_eviction_of_someone_who_lives_alone_in_the_house_of_the_same_number_is_theirs()
     {
-        WorldEventKind[] person =
-        [
-            WorldEventKind.Birth, WorldEventKind.Death, WorldEventKind.Starvation, WorldEventKind.Dehydration, WorldEventKind.Exhaustion, WorldEventKind.Disease,
-            WorldEventKind.Accident, WorldEventKind.OldAge, WorldEventKind.MaternalDeath, WorldEventKind.StillBirth, WorldEventKind.Homicide, WorldEventKind.Executed,
-            WorldEventKind.PresumedDead, WorldEventKind.PlayerDisappeared, WorldEventKind.DisappearedFound, WorldEventKind.Returned, WorldEventKind.Banished,
-            WorldEventKind.TravelerDeparted, WorldEventKind.TravelerArrived, WorldEventKind.Marriage, WorldEventKind.CourtshipSucceeded, WorldEventKind.ChildAbandoned,
-            WorldEventKind.Kidnapped, WorldEventKind.KidnappingEnded, WorldEventKind.SexualAssault, WorldEventKind.PossessionExpelled, WorldEventKind.PossessionConcluded,
-            WorldEventKind.DeadReturned, WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.RelicFound, WorldEventKind.RelicMade, WorldEventKind.PowerAwakened,
-            WorldEventKind.CompensatingCorrection, // gravada pela operação, já com as pessoas do fato corrigido
-        ];
-        var heavy = Enum.GetValues<WorldEventKind>().Where(k => SignificanceCalculator.CanMeetThreshold(k, HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 }));
-        Assert.All(heavy, k => Assert.True(person.Contains(k) != FactPeople.StartsWithAnotherNumber(k), $"{k}: o registro começa pelo número de quem?"));
+        var world = ScenarioRunner.Create(5, initialPopulation: 12).World;
+        bool AtHome(Npc npc) => world.FindHousehold(new HouseholdId(npc.Id.Value))?.Members.Contains(npc.Id) == true;
+        Fact Evicted(Npc npc) => new(new FactId(1), 5, WorldEventKind.Evicted, [npc.Id], npc.City, 0.5, $"{npc.Id.Value}");
+        Assert.True(FactPeople.AreRight(Evicted(world.Npcs.First(AtHome)), world));
+        Assert.False(FactPeople.AreRight(Evicted(world.Npcs.First(n => !AtHome(n))), world));
+    }
+
+    /// <summary>A correção começa pelo número do fato corrigido, e as pessoas dela quem corrigiu disse: vale também quando os números coincidem.</summary>
+    [Fact]
+    public void A_correction_keeps_its_people_even_when_the_corrected_fact_has_the_same_number()
+    {
+        var world = ScenarioRunner.Create(5, initialPopulation: 12).World;
+        var who = world.Npcs[^1];
+        Assert.True(FactPeople.AreRight(new Fact(new FactId(99), 5, WorldEventKind.CompensatingCorrection, [who.Id], who.City, 0.5, $"{who.Id.Value}|x|motivo"), world));
     }
 
     [Fact]
@@ -439,7 +440,7 @@ public class SocietyTrajectoryTests
             f => (True: f.Tick, Told: HistoryBeliefQuery.BeliefOf(s.World, s.Daughter.Id, f.Id).Value!.DistortedTick));
         Assert.All(tales, t => Assert.Equal(told[t.ReportId].Told, t.ToldTick));
         Assert.Contains(tales, t => told[t.ReportId].True != t.ToldTick); // o povo erra a data, e é a errada que a cidade conta
-        Assert.Equal(["Kind", "ReportId", "ToldMagnitude", "ToldTick"], typeof(SocietyTale).GetProperties().Select(p => p.Name).Order());
+        Assert.Equal(["Kind", "Milestone", "ReportId", "ToldMagnitude", "ToldTick"], typeof(SocietyTale).GetProperties().Select(p => p.Name).Order());
     }
 
     [Fact]

@@ -16,9 +16,9 @@ namespace LivingWorld.Tests.Unit.Cities;
 public class Playtest17Tests
 {
     /// <summary>Por dia e refeição em que os dois cumpriram o hábito, a distância (minutos) entre o começo das duas.</summary>
-    private static List<(string Habit, long Day, long Min)> MealGaps(ulong seed, int days)
+    private static List<(string Habit, long Day, long Min)> MealGaps(ulong seed, int days, bool making = true)
     {
-        var run = Couple(body: false, 7, seed);
+        var run = Couple(body: false, 7, seed, making ? null : r => SandboxFixtures.WithoutMaking304(r));
         var gaps = new List<(string, long, long)>();
         var seen = new HashSet<(string, long)>();
         // #280: o último instante em que um dos dois estava fora de casa, no turno ou em outra saída: refeição em que um dos dois saiu/chegou do turno não é "os dois em casa". #341: a volta de meia hora
@@ -51,23 +51,31 @@ public class Playtest17Tests
         return gaps;
     }
 
+    /// <summary>As sementes declaradas da #341 (22) e da #1027 (101 a 196).</summary>
+    private static readonly ulong[] MealSeeds = [275, 99, .. Enumerable.Range(1, 20).Select(i => (ulong)i), .. Enumerable.Range(101, 96).Select(i => (ulong)i)];
+
+    /// <summary>#304: sem a invenção, o mundo em que o achado foi medido. Era a mesa da semente 275 sozinha, com 12 refeições, no limite: de uma semente para outra a conta varia
+    /// 2 refeições, e 37 das 118 já ficavam abaixo. Agora são os mesmos limites no conjunto (12,43 por semente antes da #150, 12,29 com ela).</summary>
+    [Trait("Speed", "Slow")]
     [Fact]
     public void The_couple_at_home_starts_each_meal_together_not_one_after_the_other_in_eight_days()
     {
-        var gaps = MealGaps(275, 8);
-        Assert.True(gaps.Count >= 12, $"só {gaps.Count} refeições em que os dois comeram");
+        var gaps = MealSeeds.AsParallel().SelectMany(seed => MealGaps(seed, 8, making: false)).ToList();
+        Assert.True(gaps.Count >= 12 * MealSeeds.Length, $"só {gaps.Count} refeições em que os dois comeram, em {MealSeeds.Length} sementes");
         var sorted = gaps.Select(g => g.Min).OrderBy(m => m).ToList();
         int together = sorted.Count(m => m <= 30);
-        Assert.True(together >= sorted.Count * 0.85, $"só {together} de {sorted.Count} refeições começaram juntas (≤30 min): {string.Join(" ", sorted)}"); // o caso da issue: 18:02 e 19:15, quase todo dia; quem não tem fome na hora (o outro chegou do turno) come quando tem
+        Assert.True(together >= sorted.Count * 0.85, $"só {together} de {sorted.Count} refeições começaram juntas (≤30 min)"); // o caso da issue: 18:02 e 19:15, quase todo dia; quem não tem fome na hora (o outro chegou do turno) come quando tem
         Assert.True(sorted[sorted.Count / 2] <= 15, $"mediana {sorted[sorted.Count / 2]} min");
     }
 
-    /// <summary>#341: os mesmos limites somados em 22 sementes, para o achado não depender da agenda de uma: ao menos 12 refeições a dois por semente em oito dias, e 85% começando juntas.</summary>
+    /// <summary>#341: os mesmos limites somados em 22 sementes, para o achado não depender da agenda de uma: ao menos 12 refeições a dois por semente em oito dias, e 85% começando juntas.
+    /// #1027: mais as 101 a 196, declaradas antes de rodar, com os mesmos limites. A manhã de feira de quem vende tira 0,38 ± 0,15 refeição a dois por semente (12,94 → 12,56 nas 96 novas), e as 22 ficavam no limite
+    /// (277 → 265, com piso de 264): duas refeições de sorte decidiam o teste.</summary>
     [Trait("Speed", "Slow")]
     [Fact]
     public void Over_many_seeds_the_couple_at_home_still_eats_together()
     {
-        ulong[] seeds = [275, 99, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+        ulong[] seeds = MealSeeds;
         var gaps = seeds.AsParallel().SelectMany(seed => MealGaps(seed, 8)).ToList();
         Assert.True(gaps.Count >= 12 * seeds.Length, $"só {gaps.Count} refeições em que os dois comeram, em {seeds.Length} sementes");
         int together = gaps.Count(g => g.Min <= 30);

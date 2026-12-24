@@ -174,6 +174,9 @@ public static class DefaultPeriodSeeder
             bool sharedHouses = !stored.ContainsKey("CityLayout");
             if (sharedHouses)
                 stored["CityLayout"] = CityLayoutOf(); // e os cômodos e a mobília da casa de família do catálogo padrão de agora (sala, cozinha e quarto no térreo), logo abaixo
+            // #195: o preset gravado sem o incômodo da ferraria ganha o do dado (versão nova); o traçado que alguém editou fica como está
+            bool quietForge = !sharedHouses && UneditedButForTheForge(stored["CityLayout"]);
+            if (quietForge) stored["CityLayout"] = CityLayoutOf();
             // #516: o preset gravado com uma cama para a família inteira ganha a cama de cada um e a mobília do quarto de cima (versão nova)
             // só se a mobília gravada for a do código de antes: o catálogo que alguém editou fica como está
             bool oneBed = !stored.ContainsKey(FamilyBedsKey) && UneditedButForTheBeds(stored);
@@ -206,7 +209,7 @@ public static class DefaultPeriodSeeder
             var completed = WithUniverse(stored);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
             if (skyless) stored = completed;
-            if (!allKnowing && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !oneBed && !softFloor && !incomplete) continue;
+            if (!allKnowing && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
@@ -239,7 +242,9 @@ public static class DefaultPeriodSeeder
     private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
 
     private const string PresenceKey = "Presence";
+    private const string DearthKey = "Dearth";
     private const string PoolLifeKey = "PoolLife";
+    private const string TownHistoryKey = LivingWorld.Simulation.History.Towns.TownHistoryScenarioBlock.Key;
 
     private const string ExtraordinaryKey = "Extraordinary";
 
@@ -259,11 +264,13 @@ public static class DefaultPeriodSeeder
         var full = stored.DeepClone().AsObject();
         if (full[CosmosKey] is null || FormerSky(full[CosmosKey])) full[CosmosKey] = CosmosOf();
         if (!full.ContainsKey(PresenceKey)) full[PresenceKey] = PresenceOf(); // #202
+        if (!full.ContainsKey(DearthKey)) full[DearthKey] = DearthOf(); // #191
         if (!full.ContainsKey(PoolLifeKey)) full[PoolLifeKey] = PoolLifeOf(); // #212
+        if (!full.ContainsKey(TownHistoryKey)) full[TownHistoryKey] = new JsonObject(); // #827: com os números padrão de TownHistoryRules
         if (!full.ContainsKey(ExtraordinaryKey)) full[ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey); // #697
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
         if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"] is JsonObject air && !air.ContainsKey("Storms")) air["Storms"] = StormsOf(); // #317
-        if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"]?["Storms"] is JsonObject storms && !storms.ContainsKey("Gale")) storms["Gale"] = new JsonObject();
+        if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"]?["Storms"] is JsonObject storms && (!storms.ContainsKey("Gale") || storms["Gale"] is JsonObject { Count: 0 })) storms["Gale"] = GaleOf(); // #317, #966
         return full;
     }
 
@@ -277,6 +284,8 @@ public static class DefaultPeriodSeeder
 
     /// <summary>#202: a ajuda de água entre casas com os números padrão de <c>WaterAidRules</c>.</summary>
     private static JsonObject PresenceOf() => new() { ["Water"] = new JsonObject() };
+    /// <summary>#191: a cozinha do celeiro e o furto que compensa, com os números padrão de <c>DearthRules</c>.</summary>
+    private static JsonObject DearthOf() => new() { ["Kitchen"] = new JsonObject(), ["Theft"] = new JsonObject() };
     /// <summary>#212: famílias e lembranças do agregado com os números padrão de <c>PoolLifeRules</c>.</summary>
     private static JsonObject PoolLifeOf() => new() { ["Families"] = new JsonObject(), ["Memories"] = new JsonObject() };
 
@@ -290,7 +299,10 @@ public static class DefaultPeriodSeeder
     };
 
     /// <summary>#317: as tempestades da Terra, com o vento forte ferindo os prédios e mandando as pessoas para debaixo de teto.</summary>
-    private static JsonObject StormsOf() => new() { ["WindDamage"] = new JsonObject(), ["Gale"] = new JsonObject() };
+    private static JsonObject StormsOf() => new() { ["WindDamage"] = new JsonObject(), ["Gale"] = GaleOf() };
+
+    /// <summary>#966: o ciclone das latitudes médias também sopra na cidade, e o vendaval avisa três horas antes.</summary>
+    private static JsonObject GaleOf() => new() { ["CycloneWindShare"] = 1.0, ["WarningHours"] = 3 };
 
     /// <summary>#225 (AD-333): a hora em que o mundo do menu começa: o nascer do sol que o motor calcula, não uma hora fixa.</summary>
     private const string StartOfDay = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.SunriseStart;
@@ -366,7 +378,17 @@ public static class DefaultPeriodSeeder
     private static JsonObject CityLayoutOf() => new()
     {
         ["Sizes"] = new JsonObject { ["HouseholdsPerHouse"] = 1, ["ChainCellsPerSqrtPerson"] = FamilyHouseChain },
+        // #195: a ferraria (tipo 2, LocationTypesOf) incomoda quem mora perto; o resto da rua é o padrão
+        ["Streets"] = new JsonObject { ["Places"] = new JsonObject { ["NuisanceByLocationType"] = new JsonObject { ["2"] = 1.0 } } },
     };
+
+    /// <summary>#195: o traçado gravado é o do código, fora a ferraria que ainda não incomodava ninguém.</summary>
+    private static bool UneditedButForTheForge(JsonNode? layout)
+    {
+        var before = CityLayoutOf();
+        before.Remove("Streets");
+        return JsonNode.DeepEquals(before, layout);
+    }
 
     /// <summary>#251: o alcance dos lotes por raiz da população com uma família por casa (ver <see cref="CityLayoutOf"/>).</summary>
     public const double FamilyHouseChain = 3.5;
@@ -438,11 +460,17 @@ public static class DefaultPeriodSeeder
         return JsonNode.Parse(stream)![block]!.DeepClone();
     }
 
-    /// <summary>Os universos que o preset já teve: o primeiro (vazio, tudo da semente) e o de antes de alguém poder vir de fora (#697).</summary>
+    /// <summary>Os universos que o preset já teve: o primeiro (vazio, tudo da semente), o de antes de alguém poder vir de fora (#697), o de antes de a
+    /// nave poder falhar (#1179) e o de antes de se ver a luz dela (#1181).</summary>
     private static bool FormerSky(JsonNode? sky)
     {
         if (sky is JsonObject { Count: 0 }) return true;
         var before = CosmosOf().AsObject();
+        var flight = before["Events"]!["Exodus"]!.AsObject();
+        flight["Craft"]!.AsObject().Remove("Glow");
+        if (JsonNode.DeepEquals(before, sky)) return true;
+        flight.Remove("Craft");
+        if (JsonNode.DeepEquals(before, sky)) return true;
         before.Remove("Events");
         return JsonNode.DeepEquals(before, sky);
     }
@@ -463,7 +491,9 @@ public static class DefaultPeriodSeeder
             ["Climate"] = ClimateOf(),
             [ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey), // #697: de onde um poder pode vir; "Enabled": false desliga
             [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
+            [DearthKey] = DearthOf(), // #191: na carestia o celeiro serve comida, e o furto procura o que compensa
             [PoolLifeKey] = PoolLifeOf(), // #212: quem sai do agregado traz a casa e o que a cidade viveu
+            [TownHistoryKey] = new JsonObject(), // #827: os moradores contam a fundação, a fome e o surto da cidade
             [CosmosKey] = CosmosOf(),
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),

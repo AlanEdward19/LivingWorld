@@ -243,11 +243,13 @@ public class BiasTests
         Assert.True(outsider >= told + 1, $"de fora {outsider:F1} dias; apresentado {introduced:F1}; sem o viés {told:F1}");
     }
 
-    /// <summary>Média de dias até o novo emprego, um demitido por vez na mesma vila, só com o sistema de emprego correndo.</summary>
+    /// <summary>Média de dias até o novo emprego, um demitido por vez na mesma vila, só com o sistema de emprego correndo. A vila chega igual aos três
+    /// braços (a regra medida entra depois dos primeiros dias): senão a vaga que não abre para um não seria a mesma para o outro.</summary>
     private static double DaysToFindWork(BiasRules biases, bool knowsSomeone)
     {
-        var (world, clock) = Village(biases);
+        var (world, clock) = Village(BiasRules.Disabled);
         clock.Run(world, 4 * world.Calendar.HoursPerDay);
+        world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Biases = biases } };
         var system = new LivingWorld.Simulation.Economy.Labor.EmploymentSystem();
         var workers = world.Npcs.Where(n => n.IsAlive && n.Employer is { } e && world.FindWorkplace(e)!.Employees.Count > 1
             && !world.FindHousehold(n.Household!.Value)!.Members.Any(m => m != n.Id && world.FindNpc(m)!.Employer is not null)).Take(12).ToList();
@@ -257,6 +259,7 @@ public class BiasTests
         {
             var workplace = world.FindWorkplace(npc.Employer!.Value)!;
             workplace.Fire(npc.Id);
+            var colleagues = workplace.Employees.ToHashSet();
             npc.Fire();
             world.RemoveRelationshipsOf(npc.Id);
             if (knowsSomeone)
@@ -267,8 +270,9 @@ public class BiasTests
                 system.Tick(world, new TickContext(world, world.Rng, world.Scheduler, new NullSink()));
                 world.CurrentDate = world.CurrentDate.AddHours(world.Calendar.HoursPerDay);
             }
-            waits.Add(days);
+            if (!workplace.Employees.Any(e => e != npc.Id && !colleagues.Contains(e))) waits.Add(days); // a vaga que outro desempregado tomou não diz quanto se demora a saber dela
         }
+        Assert.True(waits.Count >= 7, $"só {waits.Count} vagas sem disputa");
         return waits.Average();
     }
 
@@ -279,7 +283,8 @@ public class BiasTests
         }
     }
 
-    /// <summary>O perigo lembrado na banca só existe onde há crime: no cenário do jogo, com cidades, muda ao menos uma de quatro vilas em três anos.</summary>
+    /// <summary>O perigo lembrado na banca só existe onde há crime: no cenário do jogo, com cidades, muda ao menos uma de quatro vilas em oito anos
+    /// (com a personalidade da #150 há metade dos furtos, e três anos já não bastavam).</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void Believing_the_market_dangerous_changes_the_world_where_there_is_crime() =>
@@ -288,17 +293,22 @@ public class BiasTests
     private static void ChangesSomeVillageOfTheGame(BiasRules on, BiasRules off)
     {
         BiasRules[] arms = [on, off];
-        const int seeds = 4;
+        const int seeds = 4, years = 8;
         string scenario = File.ReadAllText(DefaultScenario());
-        var lives = LivingWorld.Tests.Shared.ParallelSeeds.Map([.. Enumerable.Range(0, arms.Length * seeds).Select(i => (ulong)i)], i =>
+        var lives = Enumerable.Range(0, arms.Length * seeds).Select(i =>
         {
             var node = System.Text.Json.Nodes.JsonNode.Parse(scenario)!.AsObject();
-            node["Seed"] = ((int)i % seeds) + 1;
-            var (world, clock) = ScenarioLoaderV2.LoadWorld(node.ToJsonString()).Value;
-            world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Biases = arms[(int)i / seeds] } };
-            return LivesAfter((world, clock), 3);
-        });
-        Assert.Contains(Enumerable.Range(0, seeds), seed => lives[seed] != lives[seeds + seed]);
+            node["Seed"] = (i % seeds) + 1;
+            var life = ScenarioLoaderV2.LoadWorld(node.ToJsonString()).Value;
+            life.World.NeedsRules = life.World.NeedsRules with { Psyche = life.World.NeedsRules.Psyche with { Biases = arms[i / seeds] } };
+            return life;
+        }).ToList();
+        for (int year = 0; year < years; year++)
+        {
+            var now = LivingWorld.Tests.Shared.ParallelSeeds.Map([.. Enumerable.Range(0, lives.Count).Select(i => (ulong)i)], i => LivesAfter(lives[(int)i], 1));
+            if (Enumerable.Range(0, seeds).Any(seed => now[seed] != now[seeds + seed])) return;
+        }
+        Assert.Fail($"nenhuma das {seeds} vilas mudou em {years} anos");
     }
 
     private static string DefaultScenario()

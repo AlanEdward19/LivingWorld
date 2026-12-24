@@ -52,8 +52,9 @@ public sealed record SocialBondRules(
     private static bool InScale(double value) => value >= 0 && value <= 100;
 
     /// <summary>O quanto <paramref name="from"/> tende a gostar de <paramref name="to"/>, em [0,1]: semelhança de
-    /// temperamento (quem se parece se entende) e o quanto o outro é agradável. Assimétrico de propósito.</summary>
-    public static double Likability(Personality from, Personality to)
+    /// temperamento (quem se parece se entende) e o quanto o outro é agradável. Assimétrico de propósito. <paramref name="gapScale"/> (#150,
+    /// <see cref="PersonalityRules.GapScale"/>) põe a diferença na régua da população: parecido é parecido para quem vive ali.</summary>
+    public static double Likability(Personality from, Personality to, double gapScale = 1)
     {
         double distance =
             Math.Abs(from.Extroversion - to.Extroversion) + Math.Abs(from.Agreeableness - to.Agreeableness)
@@ -62,14 +63,14 @@ public sealed record SocialBondRules(
             + Math.Abs(from.Loyalty - to.Loyalty) + Math.Abs(from.Altruism - to.Altruism)
             + Math.Abs(from.Impulsivity - to.Impulsivity) + Math.Abs(from.RiskAversion - to.RiskAversion);
         // Dois temperamentos ao acaso ficam perto de 0,67 de semelhança bruta; a faixa útil vai de 0,50 a 0,85.
-        double similarity = Math.Clamp((1.0 - distance / 1000.0 - 0.50) / 0.35, 0.0, 1.0);
+        double similarity = Math.Clamp((1.0 - gapScale * distance / 1000.0 - 0.50) / 0.35, 0.0, 1.0);
         return 0.7 * similarity + 0.3 * (to.Agreeableness / 100.0);
     }
 
     /// <summary>Teto do afeto de <paramref name="from"/> por <paramref name="to"/>; quem mora junto nunca abaixo do piso da casa.</summary>
-    public double AffectionCeiling(Personality from, Personality to, bool sameHousehold)
+    public double AffectionCeiling(Personality from, Personality to, bool sameHousehold, double gapScale = 1)
     {
-        double ceiling = AffectionCeilingFloor + (100.0 - AffectionCeilingFloor) * Likability(from, to);
+        double ceiling = AffectionCeilingFloor + (100.0 - AffectionCeilingFloor) * Likability(from, to, gapScale);
         return sameHousehold ? Math.Max(ceiling, HouseholdCeilingFloor) : ceiling;
     }
 

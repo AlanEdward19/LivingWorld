@@ -51,7 +51,8 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
             if (npc.Interior is null && npc.CurrentAction is not (ActionType.Sleep or ActionType.Work)) continue;
             if (npc.IsAway) continue; // #63: fora do mundo, fica onde estava (volta ali)
             // AD-197j: o jogador que subiu a escada fica no andar em que andou (só sai pelos próprios pés)
-            if (npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle && npc.Interior is { Floor.Value: > 0 }) continue;
+            if (npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle && npc.Interior is { Floor.Value: > 0 }
+                && !LivingWorld.Simulation.Players.BodyCare.Underway(world, npc)) continue; // #908: quem se cuida sem ordem deita e sai como qualquer morador
 
             var target = TargetBuilding(world, npc);
             if (target is null)

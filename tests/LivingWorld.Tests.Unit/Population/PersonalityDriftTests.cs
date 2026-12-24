@@ -38,7 +38,7 @@ public class PersonalityDriftTests
             var parents = people;
             int g = generation;
             people = [.. Enumerable.Range(0, parents.Count).Select(i => Personality.Inherit(parents[i], parents[(i * 7 + 1) % parents.Count],
-                new WorldRngRegistry((ulong)g + 2).StreamFor("p", i), 0.7, Rules.BirthSpread))];
+                new WorldRngRegistry((ulong)g + 2).StreamFor("p", i), 0.7, spread: Rules.BirthSpread))];
         }
     }
 

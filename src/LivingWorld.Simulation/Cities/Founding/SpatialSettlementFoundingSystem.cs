@@ -119,9 +119,12 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
         var (cityName, nameCustom) = world.FamilyRules.Names.FounderHonor
             ? CityNameGenerator.GenerateDaughter(world, CityNameGenerator.FoundingCulture(world, motherCity), motherCity, founder)
             : (CityNameGenerator.Generate(world, CityNameGenerator.FoundingCulture(world, motherCity), motherCity), "");
+        // #195: o largo se abre na porta de quem funda, se houver chão para ele ali
+        var founderHouse = FounderHouse.Of(world, buildings, founder);
+        var center = founderHouse is null ? centroid : FounderHouse.SquareAt(world, motherCity, founderHouse, centroid) ?? centroid;
         var newCity = new City(
-            world.NextCityId(), centroid, ctx.CurrentTick, motherCityId, AggregatePopulationPool.Empty,
-            name: cityName, founderId: founder?.Id.Value);
+            world.NextCityId(), center, ctx.CurrentTick, motherCityId, AggregatePopulationPool.Empty,
+            name: cityName, founderId: founder?.Id.Value, founderHouse: founderHouse?.Id.Value);
         world.AddCity(newCity);
         foreach (var building in buildings)
             building.JoinCity(newCity.Id);
@@ -160,6 +163,7 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
 
             // CurrentLocation identifica quem fundou o cluster; a partir daqui ela se torna a
             // residência estável usada por sono e pelas próximas avaliações de migração.
+            LivingWorld.Simulation.Invention.Hands.HouseMoves(world, household, head.CurrentLocation); // #1228
             household.JoinCity(newCity.Id, head.CurrentLocation);
             foreach (var memberId in household.Members.OrderBy(id => id.Value))
             {
@@ -172,6 +176,7 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
         long left = CityPopulationQuery.Population(world, newCity.Id);
         FoundingDotation.Transfer(motherCity, newCity, left, left + CityPopulationQuery.Population(world, motherCityId));
         if (world.FamilyRules.Names.FounderHonor) Population.Naming.Founders.Record(world, ctx, newCity, motherCity, founder, nameCustom);
+        else History.Towns.TownHistory.Founded(world, ctx, newCity); // #827: sem o feito do fundador, a fundação não vai ao log
     }
 
     /// <summary>AD-176: a causa da fundação é o caminho, não a geometria. O aglomerado que nasceu longe por falta de lote perto só

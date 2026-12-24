@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
 using LivingWorld.Simulation.Economy.Production;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Population.Skills;
@@ -259,6 +260,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
     private void GainFromHousehold(WorldState world, Npc child, double aptitude)
     {
         if (child.Household is not { } householdId || world.FindHousehold(householdId) is not { } home) return;
+        double grandparent = HouseholdCare.TeachingGain(world, home, child.Id); // #151: o avô que largou o ofício ensina em casa
         foreach (var skill in _workSkills)
         {
             double teacher = 0;
@@ -272,7 +274,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
             double ceiling = teacher * _rules.Learning.HouseholdCeilingFraction;
             if (ceiling <= child.Skills.Get(skill)) continue;
             double rate = _rules.BaseRateBySource.GetValueOrDefault(SkillGainSource.Parental);
-            double gain = SkillCurve.Gain(child.Skills.Get(skill), ceiling, rate) * child.RateGene.Value * aptitude;
+            double gain = SkillCurve.Gain(child.Skills.Get(skill), ceiling, rate) * child.RateGene.Value * aptitude * grandparent;
             if (gain > 0) _pending.Add((skill, gain));
         }
     }
@@ -348,7 +350,8 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         }
 
         double masterTeaching = master.Skills.Get(_rules.TeachingSkill);
-        double masterFactor = (masterSkill / _rules.Cap) * (1.0 + masterTeaching / _rules.Cap);
+        double masterFactor = (masterSkill / _rules.Cap) * (1.0 + masterTeaching / _rules.Cap)
+            * LivingWorld.Simulation.Organizations.OrganizationMechanic.TeachingFactor(world, master); // #786: a guilda obriga o mestre a ensinar
 
         double baseGain = _rules.Gain(apprentice.Skills.Get(skillType), SkillGainSource.Tutoring, apprentice.RateGene.Value);
         _pending.Add((skillType, baseGain * masterFactor * aptitude));

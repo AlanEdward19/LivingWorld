@@ -1,4 +1,8 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Crime;
+using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
@@ -32,13 +36,37 @@ internal static class WorldWithout
         Assert.NotEmpty(gone);
         return new[] { 1, 2, 3 }.ToDictionary(seed => seed, seed =>
         {
-            var needs = ScenarioRunner.DefaultNeedsRules;
-            var psyche = gone.Aggregate(needs.Psyche, (p, r) => r.Off(p));
-            var (world, clock) = ScenarioRunner.Create((ulong)seed, historyRules: HistoryRules.Default, needsRules: needs with { Psyche = psyche });
+            var (world, clock) = Village(rule, (ulong)seed, gone.Aggregate(ScenarioRunner.DefaultNeedsRules.Psyche, (p, r) => r.Off(p)));
             clock.Run(world, DaysLived * world.Calendar.HoursPerDay);
+            if (rule == "gossip")
+                world.NeedsRules = world.NeedsRules with
+                {
+                    DyingInSight = null,
+                    Provisioning = world.NeedsRules.Provisioning with { DependentHungerSendsShopper = null },
+                };
             world.NeedsRules = world.NeedsRules with { Psyche = gone.Aggregate(world.NeedsRules.Psyche, (p, r) => r.Strip(p)) };
             return WorldSnapshot.CanonicalHash(world);
         });
+    }
+
+    /// <summary>A vila daquele tempo. A de antes da conversa também não tinha o lugar da oficina (#195), o poço (#194), a cozinha da carestia (#191), a
+    /// corte (#165) nem a história das cidades (#827); a de antes dos vieses já tinha tudo isso.</summary>
+    private static (WorldState World, WorldClock Clock) Village(string rule, ulong seed, PsycheRules psyche)
+    {
+        var needs = ScenarioRunner.DefaultNeedsRules with { Psyche = psyche };
+        if (rule != "gossip") return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default, needsRules: needs);
+        var layout = ScenarioRunner.DefaultCityLayout;
+        return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default with { Towns = null } /* #827 */, crimeRules: CrimeRules.Default with { Court = null },
+            needsRules: needs with
+            {
+                DyingInSight = DyingInSightRules.Legacy, // #1214: na vila de antes todos fugiam do doente
+                Provisioning = needs.Provisioning with { DependentHungerSendsShopper = false }, // #1215: e só a fome da criança mandava comprar
+            },
+            diseaseRules: DiseasePresets.PreIndustrial with { Evolution = null }, // #166: nem a doença que muda
+            populationRules: ScenarioRunner.DefaultPopulationRules with { Transitions = null }, // #161: nem a tristeza no cuidado, nem o ciclo que falha, nem os gêmeos do mesmo óvulo
+            familyRules: ScenarioRunner.DefaultFamilyRules with { Care = null }, // #151: nem o cuidado de gestante e idoso
+            cityLayout: layout with { Streets = layout.Streets with { Places = null, Wells = null } },
+            dearthRules: new DearthRules());
     }
 
     public static void MatchesBefore(string rule) => BaselineFixture.AssertMatches(BaselinesDir, $"world-without-{rule}", Hashes(rule));

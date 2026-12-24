@@ -67,6 +67,12 @@ public sealed record PersonalityRules
     public double CautiousPantry { get; init; } = 0.5;
     public bool ImpulsiveSplurge { get; init; } = true;
 
+    /// <summary>Quanto esticar a diferença entre duas pessoas para comparar com a de duas do sorteio uniforme, em que a semelhança que faz alguém gostar do outro
+    /// foi calibrada: ali dois ao acaso diferem 33 pontos por traço; em sino, 1,13 desvio. Sem isto todos se pareciam, e todos se gostavam mais
+    /// e acordavam à mesma hora.</summary>
+    [JsonIgnore]
+    public double GapScale => BirthSpread > 0 ? 100 / 3.0 / (1.1284 * BirthSpread) : 1;
+
     /// <summary>1 no traço médio; <paramref name="weight"/> a mais em 100 e a menos em 0.</summary>
     public static double Lean(double weight, int trait) => 1 + weight * (trait - 50) / 50.0;
 

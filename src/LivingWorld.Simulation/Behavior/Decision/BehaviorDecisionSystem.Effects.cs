@@ -200,7 +200,7 @@ public sealed partial class BehaviorDecisionSystem
     }
 
     /// <summary><paramref name="justBought"/>: quem acabou de comprar come do que comprou, mesmo longe de casa (AD-147).</summary>
-    private static bool TryApplyEat(WorldState world, Npc npc, long tick, bool justBought = false)
+    internal static bool TryApplyEat(WorldState world, Npc npc, long tick, bool justBought = false)
     {
         bool fed = TryApplyEatCore(world, npc, tick, justBought);
         if (fed && npc.ExtraNeeds is not null)
@@ -222,13 +222,17 @@ public sealed partial class BehaviorDecisionSystem
         }
 
         // AD-134: o lactente mama; no desmame, parte das refeições já é papa da despensa. Sem leite, só a papa (com risco).
-        bool nursed = LivingWorld.Simulation.Health.Lactation.TryNurse(world, npc, tick);
+        // #161: a mãe com tristeza pós-parto deixa passar parte das mamadas que ninguém da casa cobre
+        bool nursed = !LivingWorld.Simulation.Health.PostpartumCare.MissesFeed(world, npc, tick)
+            && LivingWorld.Simulation.Health.Lactation.TryNurse(world, npc, tick);
         if (nursed && TakesMilkThisFeed(world, npc, tick))
         {
             npc.SetHunger(100, tick);
             npc.SetThirst(100, tick);
             return true;
         }
+
+        if (LivingWorld.Simulation.Economy.Relief.DearthKitchen.TryServe(world, npc, tick)) return true; // #191: a panela do celeiro
 
         var household = npc.Household is { } householdId ? world.FindHousehold(householdId) : null;
         // AD-147: a despensa fica em casa. Longe dela, come e bebe do que leva; sem isso, só a ração da oficina onde trabalha
@@ -446,12 +450,16 @@ public sealed partial class BehaviorDecisionSystem
             LivingWorld.Simulation.Objects.FoodSpoilage.Bought(world, npc, resource, quantity, price.Amount); // #322: a parte fresca da compra tem validade; a compra entra na conta da casa
         }
 
+        // #1223: a comida levou a moeda (ou não havia nenhuma) e a água do banho ficou por pagar: ajuda na banca em troca dela
+        if (LivingWorld.Simulation.Objects.WashWork.RuleOf(world) is not null)
+            bought |= LivingWorld.Simulation.Objects.WashWork.Begin(world, ctx ?? new TickContext(world, world.Rng, world.Scheduler), npc, market);
         if (!bought) tally.AttemptsNothingBought++;
         // AD-147: o que ficou no mercado por não caber é frustração de carregar; o recipiente de quem compra é visto por quem está ali
         if (world.InventionOn)
         {
             if (cut > 0) LivingWorld.Simulation.Invention.PersonalCarry.FeltCargoCut(world, npc, household, market.Location, cut, cargoStart - cargo);
             LivingWorld.Simulation.Invention.InventionMarket.NoteTrip(world, household, market.Location, cargoStart, cargo, cut); // AD-153
+            if (cargoStart != long.MaxValue) LivingWorld.Simulation.Invention.Transport.Bought(world, npc, household, market.Location, cargoStart - cargo); // #179: a compra pesa na volta
             if (cut > 0 && world.InventionRules!.MarketTrip.ReturnByLeftUnits)
             {
                 world.Invention!.SetLeftUnitsAtMarket(household.Id.Value, econ.FoodResourceId, leftFood);
@@ -474,14 +482,16 @@ public sealed partial class BehaviorDecisionSystem
         return (int)Math.Min(MaxProvisionDays, Math.Max(PurchaseDaysOfSupply, Math.Ceiling(ProvisionTargetDays + tripDays) + ProvisionSlackDays));
     }
 
+    private static bool IsWell(WorldState world, Workplace shop, ResourceType water) =>
+        world.EconomyCatalog.Recipes.TryGetValue(shop.LocationType.Id, out var recipe) && recipe.Outputs.ContainsKey(water.Id);
+
     /// <summary>Poço da aldeia: sem dinheiro, a casa leva água para uns dias de graça, só o que o estoque da oficina tem, e só de
     /// uma oficina cuja receita produz água (um mercado qualquer não dá água). O estoque muda de lugar (oficina para despensa),
     /// nada some nem nasce, e a retirada entra no livro de trocas com valor 0 (não é venda, mas é movimento).</summary>
     private static bool DrawFromWell(
         WorldState world, Workplace well, LivingWorld.Domain.Population.Family.Household household, ResourceType water, ref long cargo, ref long cut)
     {
-        if (!world.EconomyCatalog.Recipes.TryGetValue(well.LocationType.Id, out var recipe) || !recipe.Outputs.ContainsKey(water.Id))
-            return false;
+        if (!IsWell(world, well, water)) return false;
 
         // só enche o que falta: casa com a água dos próximos dias não esvazia o estoque do dono do poço
         long wanted = Math.Max(WellMinimumDraw, household.Members.Count * WellDaysOfSupply) - household.Stock.GetValueOrDefault(water);
@@ -567,7 +577,7 @@ public sealed partial class BehaviorDecisionSystem
         {
             double chance = (LivingWorld.Domain.Cities.Spatial.StableHash.Mix(other.Id.Value ^ (long)salt) >> 11) * (1.0 / (1UL << 53));
             double appeal = affection
-                + 50.0 * LivingWorld.Domain.Population.Family.SocialBondRules.Likability(npc.Personality, other.Personality)
+                + 50.0 * LivingWorld.Domain.Population.Family.SocialBondRules.Likability(npc.Personality, other.Personality, world.NeedsRules.Psyche.PersonalityOrDefault.GapScale)
                 + 20.0 * chance
                 + leaning.AppealToward(world, npc, other, affection, tick)
                 + (stranger ? gossip.StrangerPull * outgoing : 0.0);
