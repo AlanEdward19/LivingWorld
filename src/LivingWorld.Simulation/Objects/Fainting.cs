@@ -82,7 +82,7 @@ public static class Fainting
         foreach (var other in world.AliveNpcIndex.Alive.OrderBy(n => n.Id.Value).ToList())
         {
             if (other.Id == npc.Id || !CallingHelp.CanHelp(world, other) || PlayerGround.InsideBuilding(world, other) != building || !PlayerGround.SameLevel(other, npc)) continue; // #320: o vizinho em visita também acode
-            CallingHelp.Come(world, ctx, other, npc, now, aidUntil);
+            if (!Groceries.FetchesFor(world, ctx, other, npc, now)) CallingHelp.Come(world, ctx, other, npc, now, aidUntil);
             Tell(world, npc, now, "aided", faint.Texts?.GetValueOrDefault("aided"), other);
         }
     }

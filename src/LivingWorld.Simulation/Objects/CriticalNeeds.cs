@@ -135,6 +135,9 @@ public static class CriticalNeeds
         return false;
     }
 
+    /// <summary>O passo de uma hora com a rotina encadeada (<c>bedtime.chain</c>): a pessoa só decide na hora cheia, e o que cabe nos minutos da hora é encadeado. O jogo em tempo real não passa por aqui.</summary>
+    internal static bool HourChain(WorldState world) => !world.FineTime && RulesOf(world) is { Bedtime.Chain: true };
+
     internal static long RetryMs(NeedCritical rules) => rules is { RetryMin: > 0 } ? rules.RetryMin * 60_000L : WorldMillis.PerHour;
 
     public static bool AtHomeNow(WorldState world, Npc npc) => AtHome(world, npc);
@@ -780,6 +783,10 @@ public static class CriticalNeeds
             if (ObjectUsage.TryCritical(world, ctx, npc, vital[pick]) is not null) return true;
         }
     }
+
+    /// <summary>A fome abaixo da linha em que o corpo procura comida (<c>seek</c>).</summary>
+    internal static bool HungryNow(WorldState world, Npc npc, long nowMs) =>
+        RulesOf(world) is { Seek: { } seek } && seek.TryGetValue("hunger", out double line) && (HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) < line;
 
     /// <summary>#443: a necessidade vital (<c>vitalFirst</c>) abaixo da linha crítica (<c>below</c>) que o uso <paramref name="next"/> da fila não atende: ela passa na frente dele (a roupa depois do banho, a lavagem
     /// esperam a refeição). Nulo se nenhuma; a mais abaixo da linha primeiro.</summary>

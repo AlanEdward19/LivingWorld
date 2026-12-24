@@ -142,18 +142,22 @@ public static class FairSellers
         }
     }
 
-    /// <summary>Uma unidade da banca, comida ali: paga da carteira; sem dinheiro ou sem estoque, não come.</summary>
+    /// <summary>Uma unidade da banca, comida ali (mais, no passo de uma hora, enquanto há fome): paga da carteira; sem dinheiro ou sem estoque, não come.</summary>
     private static void Snack(WorldState world, Npc npc, Workplace store, FairSellerRules rules, Npc? seller)
     {
         if (Groceries.RulesOf(world)?.Groceries is not { } g || rules.Snack <= 0) return;
         var resource = new ResourceType(g.Resource);
         long now = world.CurrentDate.TotalMilliseconds, price = store.Prices.GetValueOrDefault(resource);
-        if (price <= 0 || store.Stock.GetValueOrDefault(resource) < 1 || (HomeLife.Value(world, npc, "hunger", now) ?? 100) > 100 - rules.Snack || !npc.TryDebitWallet(new Money(price)).IsSuccess) return;
-        store.Withdraw(resource, 1);
-        store.CreditTreasury(new Money(price));
-        LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, store, resource, 1, price);
-        HomeLife.Add(world, npc, "hunger", rules.Snack, now);
-        if (seller is not null) Pay(world, store, seller, price, now);
+        do
+        {
+            if (price <= 0 || store.Stock.GetValueOrDefault(resource) < 1 || (HomeLife.Value(world, npc, "hunger", now) ?? 100) > 100 - rules.Snack || !npc.TryDebitWallet(new Money(price)).IsSuccess) return;
+            store.Withdraw(resource, 1);
+            store.CreditTreasury(new Money(price));
+            LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, store, resource, 1, price);
+            HomeLife.Add(world, npc, "hunger", rules.Snack, now);
+            if (seller is not null) Pay(world, store, seller, price, now);
+        }
+        while (CriticalNeeds.HourChain(world) && CriticalNeeds.HungryNow(world, npc, now)); // #1147: a manhã na banca é longa: quem está com fome compra outra, até passar a fome
     }
 
     /// <summary>O freguês foi atendido: a parte de quem vende, o contato (a gripe pega na banca) e as palavras do balcão.</summary>
