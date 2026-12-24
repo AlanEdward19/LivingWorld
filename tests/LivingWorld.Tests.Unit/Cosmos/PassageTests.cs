@@ -238,7 +238,9 @@ public sealed class PassageTests(ITestOutputHelper output)
     [Fact]
     public void The_chance_is_of_other_draws_and_a_refuel_raises_it()
     {
-        var (world, who) = First(Calm with { FuelMargin = new(0.5, 0.5), Hazards = [new() { Id = "wall", PerLy = 0.001, Hull = new(1, 1) }] });
+        // o que já aconteceu não se sorteia de novo: a primeira semente em que a nave ainda está inteira no instante da pergunta
+        var craft = Calm with { FuelMargin = new(0.5, 0.5), Hazards = [new() { Id = "wall", PerLy = 0.001, Hull = new(1, 1) }] };
+        var (world, who) = Enumerable.Range(1, 50).Select(s => First(craft, (ulong)s)).First(f => f.Who.Passage!.Moments.All(m => m.What != "wall" || m.AtMs > At(f.Who, 0.1)));
         long now = At(who, 0.1);
         Assert.Equal(0, Passage.Chance(world, who, null, now));
         double chance = Passage.Chance(world, who, [Order(who, 0.1, VoyageOrderKind.Refuel)], now, 400);

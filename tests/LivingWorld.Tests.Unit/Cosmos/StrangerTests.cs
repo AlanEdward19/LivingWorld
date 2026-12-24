@@ -10,6 +10,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Cosmos;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared.Cities;
 using Xunit.Abstractions;
 using static LivingWorld.Tests.Unit.Cosmos.CosmosFixtures;
 
@@ -304,7 +305,7 @@ public sealed class StrangerTests(ITestOutputHelper output)
     [Fact]
     public void It_lands_on_open_ground()
     {
-        var (world, _) = LivingWorld.Tests.Shared.Cities.MenuWorlds.Load("vila-pequena", 692);
+        var (world, _) = MenuWorlds.Load("vila-pequena", 1);
         var house = world.Buildings.First(b => b.Position is not null).Position!.Value;
         var someone = world.Npcs[0].CurrentLocation;
         int n = 0;
@@ -353,30 +354,33 @@ public sealed class StrangerTests(ITestOutputHelper output)
         Assert.Equal(world.Sky.Strangers, binary.Sky!.Strangers); // o formato dos saves
     }
 
-    /// <summary>O mundo como o jogador cria pelo menu, sem pacote nem dado do teste: a semente 692 é uma em que a chegada é no primeiro mês.</summary>
+    /// <summary>O mundo como o jogador cria pelo menu, sem pacote nem dado do teste, na primeira semente em que uma criança chega no primeiro ano.</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void It_happens_in_a_world_made_from_the_menu()
     {
-        var (world, clock) = LivingWorld.Tests.Shared.Cities.MenuWorlds.Load("vila-pequena", 692);
-        clock.Run(world, 40 * 24);
+        var (seed, who) = MenuSkies.FirstChild("vila-pequena");
+        var (world, clock) = MenuWorlds.Load("vila-pequena", seed);
+        clock.Run(world, (int)(who.EndMs / Day + 15) * 24);
         WorldEventKind[] links = [WorldEventKind.DistantWorldEnded, WorldEventKind.StrangerFell, WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised];
         Assert.Equal(links, world.Facts.Where(f => links.Contains(f.Kind)).OrderBy(f => f.Id.Value).Select(f => f.Kind));
         var stranger = Assert.Single(world.Sky!.Strangers!);
         var child = world.FindNpc(new NpcId(stranger.Npc))!;
         Assert.True(child.IsAlive);
         Assert.NotNull(child.Household);
-        Assert.True(stranger.GravityG > 1.5, $"{stranger.GravityG:0.00} g");
+        Assert.Equal((who.From.Id, who.From.GravityMs2 / Strangers.EarthGravity), (stranger.Body, stranger.GravityG)); // o corpo é do mundo de onde veio
     }
 
     /// <summary>O mundo salvo antes de o bloco existir segue como era: a mesma semente do menu, sem o bloco, não recebe ninguém.</summary>
     [Fact]
     public void Without_the_block_nobody_comes()
     {
-        var (world, _) = LivingWorld.Tests.Shared.Cities.MenuWorlds.Load("vila-pequena", 692);
-        var rules = world.CosmosRules!;
-        Assert.NotEmpty(Of(rules, 692).Events.Castaways(0, 40 * Day));
-        Assert.Empty(Of(rules with { Events = rules.Events with { Exodus = null } }, 692).Events.Castaways(0, 40 * Day));
+        const long century = 36525L * Day;
+        ulong seed = MenuSkies.FirstSeed("vila-pequena", sky => sky.Events.Castaways(0, century).Count > 0);
+        var cosmos = MenuWorlds.Load("vila-pequena", seed).World.Cosmos!;
+        Assert.NotEmpty(cosmos.Events.Castaways(0, century));
+        var without = cosmos.Rules with { Events = cosmos.Rules.Events with { Exodus = null } };
+        Assert.Empty(Of(without, seed).Events.Castaways(0, century));
     }
 
     /// <summary>Enquanto ninguém chega, ter a regra ligada não muda a vida de ninguém.</summary>
