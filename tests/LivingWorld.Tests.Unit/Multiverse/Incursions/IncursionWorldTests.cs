@@ -8,6 +8,7 @@ using LivingWorld.Domain.Multiverse.Incursions;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Mining;
 using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Multiverse;
@@ -15,6 +16,7 @@ using LivingWorld.Simulation.Multiverse.Incursions;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Simulation.Snapshot;
+using LivingWorld.Tests.Unit.Economy.Mining;
 
 namespace LivingWorld.Tests.Unit.Multiverse.Incursions;
 
@@ -212,7 +214,7 @@ public class IncursionWorldTests
         Assert.All(told, e => Assert.Equal((rift.Id, "ordem"), (e.Payload.Split('|')[1], e.Payload.Split('|')[3])));
         Assert.Contains(log.Events, e => e.Kind == WorldEventKind.HouseDestroyed && e.SourceSystem == IncursionSystem.SystemName && e.CauseEventId is not null);
         Assert.NotEmpty(world.Multiverse!.Requests); // alguém foi levado pela fenda, com destino
-        Assert.All(world.Multiverse.Requests, r => Assert.Equal((4242UL, rift.Id), (r.ToSeed!.Value, r.Source)));
+        Assert.All(world.Multiverse.Requests, r => Assert.Equal((4242UL, rift.Id), (r.RiftTo!.Value, r.Source)));
     }
 
     /// <summary>Uma incursão começada às 10h vira de etapa às 10h: quem mora aqui reage nessa hora, não na meia-noite seguinte, e uma vez só.</summary>
@@ -297,6 +299,24 @@ public class IncursionWorldTests
                 Assert.True(world.Map.TryGetCell(IncursionReaction.SpotFor(world, $"incursion-{id}"), out var cell) && !cell.HasWater, $"semente {seed}, incursion-{id}: na água");
         }
         Assert.True(wet > 0, "nenhuma água perto do centro: o teste não prova nada");
+    }
+
+    /// <summary>Na vila de serra (#308) eles se tocam em chão de viver: nem encosta, nem boca de mina ou monte de rejeito.</summary>
+    [Fact]
+    public void Worlds_do_not_touch_on_a_cliff_or_in_a_mine()
+    {
+        var (world, _) = MountainVillage.Load();
+        var center = world.Cities.OrderByDescending(c => world.Npcs.Count(n => n.City == c.Id)).ThenBy(c => c.Id.Value).First().Location;
+        var open = IncursionReaction.SpotFor(world, "incursion-0");
+        var ledger = world.MineBook();
+        ledger.Add(ledger.Open(MountainVillage.MineOf(world).Id.Value), new MineCut { X = open.X, Y = open.Y, Shaft = true }); // onde seria, abriu-se um poço
+        Assert.True(world.Mines!.Keeps(open));
+        int steep = world.Map.Cells.Count(c => !world.Map.IsBuildable(c) && Math.Abs(c.Coord.X - center.X) <= 6 && Math.Abs(c.Coord.Y - center.Y) <= 6);
+        for (int id = 0; id < 100; id++)
+        {
+            var spot = IncursionReaction.SpotFor(world, $"incursion-{id}");
+            Assert.True(world.Map.IsBuildable(world.Map.CellAt(spot)) && !world.Mines.Keeps(spot), $"incursion-{id}: {spot} é encosta ou mina ({steep} células de encosta perto do centro)");
+        }
     }
 
     [Theory]

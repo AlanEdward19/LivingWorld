@@ -404,7 +404,7 @@ func _draw(reach: float, burst: float, veil: float) -> void:
 		_feed(_city, look)
 	_debris.visible = level > 0.3 and float(seen.zone.z) > 0.0 and not app.stage.active
 	if _debris.visible:
-		_feed(_debris, {"center": app.rig.target, "clock": _clock, "amount": smoothstep(0.3, 1.0, level) * (1.0 if rich else 0.4)})
+		_feed(_debris, {"center": app.rig.target, "lifts": Debris.lifts_around(app.rig.target), "clock": _clock, "amount": smoothstep(0.3, 1.0, level) * (1.0 if rich else 0.4)})
 	_light.visible = level > 0.02
 	_light.shadow_enabled = rich
 	_light.light_energy = level * lerpf(0.42, 0.5, dark) * (1.0 + pulse * 1.4)

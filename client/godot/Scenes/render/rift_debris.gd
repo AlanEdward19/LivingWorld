@@ -2,12 +2,15 @@ extends MultiMeshInstance3D
 ## #912: pedaços do chão que se soltam e sobem onde os dois mundos se tocam. Um desenho só; a placa move tudo (nenhum nó por pedaço), e a
 ## região é a do contato que o motor manda: fora dela não sobe nada.
 
+const Grid := preload("res://Scenes/grid.gd")
 const PIECES := 220
+const HALF := 22.0 ## metade do lado da nuvem (WIDE no shader)
 
 const SHADER := """
 shader_type spatial;
 render_mode skip_vertex_transform, cull_back, shadows_disabled;
 uniform vec3 center = vec3(0.0); // em volta de onde se olha: a nuvem de pedaços é a mesma em todo lugar
+uniform vec4 lifts = vec4(0.0); // a altura do chão nos quatro cantos da nuvem (#308): (-,-), (+,-), (-,+), (+,+)
 uniform vec3 zone = vec3(0.0); // x, z e raio do contato
 uniform float amount = 0.0;
 uniform float clock = 0.0;
@@ -31,7 +34,9 @@ void vertex() {
 	float size = step(distance(at, zone.xy), zone.z) * step(fract(own.x * 13.7), amount) * smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.7, 1.0, life));
 	vec3 shape = vec3(0.12 + 0.3 * own.y, 0.07 + 0.16 * fract(own.x * 7.1), 0.1 + 0.26 * fract(own.y * 5.3)) * size;
 	mat3 turn = spin(normalize(vec3(own.y - 0.5, 0.6, own.z - 0.5)), clock * (0.3 + own.y) + own.x * 6.28);
-	vec3 where = vec3(at.x, life * life * TALL, at.y) + turn * (VERTEX * shape);
+	vec2 in_cloud = (at - center.xz) / WIDE + 0.5;
+	float ground = mix(mix(lifts.x, lifts.y, in_cloud.x), mix(lifts.z, lifts.w, in_cloud.x), in_cloud.y);
+	vec3 where = vec3(at.x, ground + life * life * TALL, at.y) + turn * (VERTEX * shape);
 	VERTEX = (VIEW_MATRIX * vec4(where, 1.0)).xyz;
 	NORMAL = normalize(mat3(VIEW_MATRIX) * (turn * NORMAL));
 }
@@ -45,6 +50,11 @@ void fragment() {
 static var _shader: Shader
 
 
+## A altura do chão nos cantos da nuvem em volta de `at`: os pedaços saem do chão também na serra. Zero no mundo plano. Pura.
+static func lifts_around(at: Vector3) -> Vector4:
+	return Vector4(Grid.lift_at(at.x - HALF, at.z - HALF), Grid.lift_at(at.x + HALF, at.z - HALF), Grid.lift_at(at.x - HALF, at.z + HALF), Grid.lift_at(at.x + HALF, at.z + HALF))
+
+
 func _init() -> void:
 	name = "RiftDebris"
 	if _shader == null:
@@ -54,7 +64,7 @@ func _init() -> void:
 	material.shader = _shader
 	material_override = material
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	custom_aabb = AABB(Vector3(-5000, -100, -5000), Vector3(10000, 200, 10000))
+	custom_aabb = AABB(Vector3(-5000, -100, -5000), Vector3(10000, 3000, 10000)) # a serra (#308) sobe com eles
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 912
 	var many := MultiMesh.new()

@@ -26,7 +26,9 @@ O tempo cura a fronteira (`RecoverPerYear`). Cada universo tem no máximo uma in
 
 - O medroso sai da região na folga e não volta; o curioso vai olhar, e o que ele aprende tira um pouco da força.
 - Casa que cai usa a mesma regra do impacto e do terremoto do céu: ferido, morto e sem-teto são de verdade.
-- Quem está no contato pode passar a pé para o outro universo, sem poder e sem rolagem.
+- Quem está no contato pode passar a pé para o outro universo, sem poder e sem rolagem. Isso vem antes de qualquer [passagem em etapas](timelines-passages.md): em cima da
+  fenda não se prepara nem se paga. A fenda também leva gente, uma de cada vez; nunca quem alguém conduz.
+- Os mundos se tocam em chão firme perto do centro: nunca na água, numa encosta ou numa mina.
 
 ![O céu da rua em cada etapa, de dia, à tarde e à noite, e os três fins](../media/incursion-sky.webp)
 
@@ -69,6 +71,9 @@ deles. Cada leva é um fato na história de quem recebe (`RefugeesArrived`), cau
 | `POST incursions` | admin: começa (`universeId`, `causeId`, `force`); jogador (`playerId`): rasga com o que tem |
 | `POST incursions/{id}/mend` | admin tira força; jogador remenda com poder ou remédio |
 | `POST incursions/{id}/end` | admin encerra já com o desfecho pedido |
+
+Ninguém mais entra num universo que acabou nem volta ao passado dele. Quem abria passagem para lá quando o prazo venceu fica onde está, com o preço de volta.
+Num dia de colisão, quem ninguém conduz e termina uma passagem no meio do dia parte na virada seguinte; quem joga parte na hora.
 
 As datas são as do universo aberto. A colisão só é decidida na virada do dia dele: o prazo que a rota mostra já é essa virada. `universes[].ended` traz a ficha de um universo que acabou.
 

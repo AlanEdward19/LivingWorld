@@ -180,36 +180,30 @@ public partial class TravelerTests
         host.Live(1);
         (int, long, long) Now() => cost is null ? (me.Health, 0, me.CarriedQuantity) : Purse(host, me);
         var before = Now();
-        lock (host.Library.Gate)
-        {
-            Assert.True(host.Service.Enter(line, host.Service.VoyagerOf(Player)).Ok);
-            Assert.NotEqual(before, Now());
-            OtherPlayerJoins(host);
-        }
-        host.Wait();
+        Assert.True(host.Service.Enter(line, host.Service.VoyagerOf(Player)).Ok);
+        host.Through(Player, until: () => host.World.Multiverse!.OngoingOf(me.Id)!.Step == PassageStep.Pass);
+        Assert.NotEqual(before, Now());
+        OtherPlayerJoins(host);
+        host.Through(Player);
         Assert.True(host.Service.CurrentJob!.Failed);
         Assert.Equal(before, Now());
     }
 
     [Fact]
-    public void Jump_refused_after_the_line_opened_gives_back_what_it_cost()
+    public void Jump_refused_when_the_passage_opens_gives_back_what_it_cost()
     {
         using var host = new MultiverseHost(rules: Easy, powers: Paying("carrier.health:7"));
         host.Live(3);
         var me = Embodied(host);
         Give(host.World, me);
         me.SetHealth(90);
-        var voyager = host.Service.VoyagerOf(Player);
-        var saved = host.Library.Saved!;
-        host.Library.Saved = (id, world) => // agora também é um instante: ele é gravado depois de pagar e antes de partir
-        {
-            saved(id, world);
-            if (me.Health == 90) return;
-            host.Library.Saved = saved;
-            OtherPlayerJoins(host);
-        };
-        var refused = host.Service.Jump(host.World.CurrentDate.TotalMilliseconds, true, null, Player, voyager);
-        Assert.Equal(409, refused.Status);
+        Assert.True(host.Service.Jump(DayMs, true, null, Player, host.Service.VoyagerOf(Player)).Ok);
+        Assert.Equal(83, me.Health);
+        host.Through(Player, until: () => host.World.Multiverse!.OngoingOf(me.Id)!.Step == PassageStep.Pass);
+        OtherPlayerJoins(host); // antes de ele partir
+        host.Through(Player);
+        var refused = host.Service.CurrentJob!;
+        Assert.Equal(("refused", true), (refused.Stage, refused.Failed));
         Assert.Contains("outro jogador", refused.Error, StringComparison.Ordinal);
         Assert.Equal((90, false), (me.Health, me.IsAway));
     }

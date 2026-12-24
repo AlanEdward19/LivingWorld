@@ -152,9 +152,11 @@ public static partial class PlayerInteractions
         VisitOffers(world, npc, offers); // #272
         LoanOffers(world, npc, at, offers); // #360: o pedido de ajuda de quem está no aperto
         FreightOffers(world, npc, at, offers); // #265
+        if (LivingWorld.Simulation.Multiverse.CrossingMeans.HeldArtifact(world, npc) is { } key) // #1167: o que leva nas mãos abre passagem; o destino se escolhe na régua
+            offers.Add(Offer(CrossingKind, key.ResourceId, "", [.. new[] { key.Jump ? "jump" : null, key.Cross ? "cross" : null }.OfType<string>()], at, [new InteractionResource(key.ResourceId, 1, 0)]));
         // #267: vender a casa só do menu dela (de dentro): na soleira, o E principal nunca é "Vender · Sua casa"
         if (sale is not null) offers.Add(sale);
-        return offers;
+        return PlayerCustody.Offers(world, npc, offers); // #165: preso, só o que cabe na cela e os pedidos à corte
     }
 
     /// <summary>#260: o que o catálogo do cenário já cobre na casa onde o corpo está: o nome do móvel que gasta da despensa (a geladeira) e se há cama
@@ -173,11 +175,15 @@ public static partial class PlayerInteractions
         return pantry is null && !hasBed ? null : (pantry, hasBed);
     }
 
+    /// <summary>#1167: o objeto que atravessa. A oferta só diz que dá: quem abre a passagem, com o destino, é <c>POST /multiverse/jump</c> ou <c>/enter</c>.</summary>
+    public const string CrossingKind = "crossing";
+
     /// <summary>Faz a interação, se ela está na oferta de agora. Erros começam como os de <see cref="PlayerCommands"/> (a borda mapeia
     /// 404, 409, 400); a recusa da vontade começa com <see cref="PlayerCommands.Refused"/>.</summary>
     public static Result<InteractionResult> Interact(WorldState world, TickContext ctx, Npc npc, string kind, long id, string verb,
         int? resourceId = null, long? quantity = null)
     {
+        if (kind == PlayerCustody.Kind) return PlayerCustody.Apply(world, ctx, npc, verb); // #165
         if (kind == WillKind) return FreeWillSwitch(world, npc, verb); // #268: o livre-arbítrio do corpo, ligado ou desligado no HUD
         if (kind is JobKind or BillsKind or RepairKind) return CareerInteract(world, ctx, npc, kind, id, verb); // #263; #427: consertar
         if (kind == ErrandsKind) return ErrandInteract(world, ctx, npc, id, verb, quantity); // #298
@@ -222,6 +228,7 @@ public static partial class PlayerInteractions
                 ? Fail(hit.Error!) : Done(offer, verb, 0, 0),
             ("person", _) => PlayerOrders.AbandonChild(world, ctx, npc, world.FindNpc(new NpcId(id))!) is { IsSuccess: false } left
                 ? Fail(left.Error!) : Done(offer, verb, 0, 0),
+            (CrossingKind, _) => Fail("interact: a passagem se abre com o destino escolhido"),
             _ => Sale(world, ctx, npc, new BuildingId(id), offer),
         };
     }
@@ -365,6 +372,7 @@ public static partial class PlayerInteractions
         }
         // #255: quem está com higiene baixa (ou outra necessidade do catálogo com peso nos laços) piora a conversa: o laço de quem ouve cai
         HomeLife.WeighBond(world, npc, other, world.CurrentDate.TotalMilliseconds);
+        LivingWorld.Simulation.Multiverse.LostInTime.Talked(world, npc, other); // #1167: quem caiu de outro tempo descobre que dia é
         PlayerCommands.WakeNow(world, other);
         return Done(offer, "talk", 0, 0);
     }

@@ -18,9 +18,10 @@ public static class MultiverseEndpoints
 
         group.MapGet("/universes", () => Results.Ok(multiverse.Universes()));
 
-        group.MapGet("/timeline", (Guid? universeId, int? limit) =>
-            limit is < 1 or > MaxFacts ? Results.BadRequest(new { error = $"limit: de 1 a {MaxFacts}" })
-            : multiverse.Timeline(universeId, limit ?? DefaultFacts) is { } timeline ? Results.Ok(timeline)
+        group.MapGet("/timeline", (Guid? universeId, int? limit, string? playerId, HttpContext http) =>
+            playerId is not null && PlayerEndpoints.Identify(http, tokens, players.Required, playerId) is { } refused ? refused // diz de quem ele sabe
+            : limit is < 1 or > MaxFacts ? Results.BadRequest(new { error = $"limit: de 1 a {MaxFacts}" })
+            : multiverse.Timeline(universeId, limit ?? DefaultFacts, playerId) is { } timeline ? Results.Ok(timeline)
             : Results.NotFound(new { error = "universeId: universo desconhecido" }));
 
         group.MapGet("/diff", (Guid? a, Guid b, long? atMs, int? limit, string? playerId, HttpContext http) =>
@@ -28,9 +29,20 @@ public static class MultiverseEndpoints
             : limit is < 1 or > MaxFacts ? Results.BadRequest(new { error = $"limit: de 1 a {MaxFacts}" })
             : Reply(multiverse.Diff(a, b, atMs, limit ?? DefaultFacts, playerId), _ => false));
 
-        group.MapGet("/preview", (long? toMs, Guid? universeId, string? playerId, HttpContext http) =>
+        group.MapGet("/preview", (long? toMs, Guid? universeId, string? playerId, string? powerId, HttpContext http) =>
             playerId is not null && PlayerEndpoints.Identify(http, tokens, players.Required, playerId) is { } refused ? refused // diz quem ele conhece e o que o corpo dele pode
-            : Reply(multiverse.Preview(toMs, universeId, playerId), _ => false));
+            : Reply(multiverse.Preview(toMs, universeId, playerId, powerId), _ => false));
+
+        // #1166: a travessia em etapas de quem joga, e as que ele percebe
+        group.MapGet("/crossing", (string? playerId, HttpContext http) => PlayerOf(http, tokens, players, playerId, out string player)
+            ?? (multiverse.Passages(player) is { } passages ? Results.Ok(passages) : Results.NotFound(new { error = "Este mundo não tem linhas do tempo, ou você não conduz ninguém." })));
+
+        // #1167: as linhas que o personagem de quem joga conhece
+        group.MapGet("/known", (string? playerId, HttpContext http) => PlayerOf(http, tokens, players, playerId, out string player)
+            ?? (multiverse.KnownLines(player) is { } lines ? Results.Ok(lines) : Results.NotFound(new { error = "Este mundo não tem linhas do tempo, ou você não conduz ninguém." })));
+
+        group.MapDelete("/crossing", (string? playerId, HttpContext http) => PlayerOf(http, tokens, players, playerId, out string player)
+            ?? Reply(multiverse.GiveUp(player), _ => false));
 
         group.MapGet("/jobs/current", () => multiverse.CurrentJob is { } job ? Results.Ok(job) : Results.NotFound());
 
@@ -45,11 +57,13 @@ public static class MultiverseEndpoints
 
         group.MapPost("/jump", (JumpRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
             Travel(http, config, audit, host, tokens, players, multiverse, request.NpcId, request.PlayerId, request.AsPlayer, "multiverse.jump", $"toMs={request.ToMs};enter={request.Enter}",
-                (source, voyager) => Reply(multiverse.Jump(request.ToMs, request.Enter, request.Name, source, voyager), r => r.Job is not null)));
+                (source, voyager) => Reply(multiverse.Jump(request.ToMs, request.Enter, request.Name, source, With(voyager, request.PowerId, request.SeenDeathPercent)), r => r.Job is not null)));
 
         group.MapPost("/enter", (EnterRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
             Travel(http, config, audit, host, tokens, players, multiverse, request.NpcId, request.PlayerId, request.AsPlayer, "multiverse.enter", $"universeId={request.UniverseId}",
-                (_, voyager) => Reply(multiverse.Enter(request.UniverseId, voyager), job => !job.Done)));
+                (_, voyager) => voyager is { ByOrder: false, PlayerId: { } player } && multiverse.KnownLines(player)?.Any(l => l.Id == request.UniverseId) == false
+                    ? Results.Json(new { error = "Seu personagem não conhece essa linha." }, statusCode: StatusCodes.Status409Conflict)
+                    : Reply(multiverse.Enter(request.UniverseId, With(voyager, request.PowerId, request.SeenDeathPercent)), job => !job.Done)));
 
         group.MapPost("/universes", (CreateUniverseRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
             Write(http, config, audit, host, "multiverse.create", $"name={request.Name}", () => Reply(multiverse.CreateForeign(request), _ => false)));
@@ -98,6 +112,9 @@ public static class MultiverseEndpoints
         return multiverse.VoyagerOf(player) is { } voyager ? run(player, voyager)
             : Results.Json(new { error = "Só atravessa quem conduz alguém neste universo." }, statusCode: StatusCodes.Status409Conflict);
     }
+
+    /// <summary>Quem vai por conta própria diz com qual poder; por ordem, não há meio a escolher.</summary>
+    private static Voyager? With(Voyager? voyager, string? powerId, double? seen) => voyager is { ByOrder: false } ? voyager with { PowerId = powerId, SeenDeathPercent = seen } : voyager;
 
     /// <summary>O jogador do pedido (sessão ou, onde ela não é exigida, o id que ele diz ser); a recusa, se não dá para saber.</summary>
     private static IResult? PlayerOf(HttpContext http, PlayerSessionTokens tokens, PlayerAuthPolicy policy, string? playerId, out string player)

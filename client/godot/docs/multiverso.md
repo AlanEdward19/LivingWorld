@@ -6,19 +6,18 @@
 
 1. Em **Novo mundo**, no resumo, marque **Linhas do tempo** (ou escolha o pacote **Fio das Horas**, que também traz gente que nasce com o
    poder de voltar). Sem isso, o jogo é o de sempre e nada aparece.
-2. **F6**, o botão **Tempo ⟲** da barra ou **Viajar no tempo** na pausa abrem a régua: os dias gravados são os riscos, os fatos marcantes
-   são os losangos, os ramos lilás são linhas que já saíram dali. Clicar num fato escolhe o dia gravado **antes** dele.
-3. O cartão da esquerda diz quem se acha lá: quem ainda vivia e quem ainda não tinha nascido. O da direita, o custo e o risco.
-4. **Voltar para este dia** pergunta de novo, com o risco à vista, e abre uma **linha nova**. A de onde se saiu não muda e espera.
-5. **◀ Voltar para casa** leva de volta. Se passou tempo, o mundo vive a ausência antes (anel de andamento e **Desistir e ficar**).
-6. Na confirmação dá para **dar nome** à linha nova e, com um corpo, **Abrir à minha frente**: a passagem se abre na rua, a 4 m, e
-   atravessa-se andando. Ela se fecha a 18 m de distância. O preço e a sorte são do passo para dentro, não de abrir.
-7. A aba **As linhas do tempo** mostra a árvore (traço cheio: já vivido; pontilhado: falta viver) e compara duas linhas no último dia que
-   as duas viveram: "Aqui Ana não morreu", "Só aqui nasceu Rui", e o primeiro fato só de cada lado. **Fixar para comparar** troca o lado
-   esquerdo; **Ir para esta linha** atravessa; **Apagar esta linha** (só quem criou o mundo) pergunta antes e diz o que a segura.
+2. **Pelo meio**: use o poder que volta no tempo ou muda de linha (**segure a tecla dos poderes e o número**), ou **E → Concentrar-se em …** com o objeto
+   nas mãos. O tempo para e abre a régua com só o que esse meio alcança, e com só o que o personagem sabe da história; ou as linhas que ele conhece.
+3. O custo, o risco e quanto dura cada etapa estão sempre à vista. **Segure** o botão, Enter ou a tecla dos poderes: a janela some e o corpo se concentra no
+   mundo, sem pergunta. O risco é refeito a cada resposta do motor, com o que soltar agora faria e quem está reagindo em volta.
+4. **Soltar desiste** e devolve o corpo na hora; o aviso diz o que isso custou. Depois que o mundo começa a se desfazer já não há volta.
+5. Do outro lado ele cai e se levanta tonto. Se mudou de tempo, o relógio diz **Que dia é hoje?** até ele ler um jornal, conversar ou viver um dia ali.
+6. **F6**, **☰ › Linhas do tempo** e a pausa abrem o diário: o que ele sabe de cada linha. Dali não se vai a lugar nenhum.
 
-Quem criou o mundo (`LW_ADMIN_TOKEN`; o lançador já define) vai sem custo e sem risco, e pode ligar "Ir com o próprio poder" se o corpo
-que conduz tem um. Quem só assiste leva a câmera, e chega olhando para o mesmo lugar.
+## Para quem administra o mundo
+
+Sem conduzir ninguém, **F8 → Linhas do tempo** (ou F6) abre a tela inteira: qualquer dia gravado, sem custo e sem risco, com pergunta e nome para a linha
+nova; a árvore das linhas, a comparação no último dia que as duas viveram, **Ir para esta linha** e **Apagar esta linha**. Chega olhando para o mesmo lugar.
 
 ## Peças (`Scenes/multiverse/`)
 
@@ -27,6 +26,8 @@ que conduz tem um. Quem só assiste leva a câmera, e chega olhando para o mesmo
 | `multiverse_gate.gd` | a porta: abre, manda, acompanha, chega ou fica. Com a tela fechada não há nó nem `_process` |
 | `multiverse_data.gd` | as rotas `/multiverse/*`; a prévia de um instante fica guardada (o passado não muda) |
 | `time_screen.gd`, `timeline_ruler.gd`, `risk_bar.gd` | a tela, a régua e as quatro chances |
+| `means_screen.gd`, `diary_screen.gd` | a régua de quem joga, pelo meio que tem (#1167), e o diário |
+| `crossing_stage.gd` | o preparo e a chegada: corpo, luz, câmera, som, risco e etapa. Só existe enquanto acontece; `GET /multiverse/crossing` a cada 0,25 s |
 | `lines_panel.gd`, `line_tree.gd` | a aba das linhas: a árvore, a comparação (`GET /multiverse/diff`) e as ações |
 | `portal_door.gd` | a passagem na rua: desenho da #692, lugar alcançável a pé; só existe (e só tem `_process`) enquanto aberta |
 | `multiverse_text.gd` | as frases (tempo, custo, gente), puras e testadas |
@@ -37,12 +38,19 @@ que conduz tem um. Quem só assiste leva a câmera, e chega olhando para o mesmo
 `app.crossed` → o `Boot` desmonta o App antigo, monta o novo e espera `app.on_stage()` → `passage.remake()`. Recusa ou desistência
 refaz o mundo de antes, com o motivo num aviso; 10 s sem ouvir o servidor, também (e resposta perdida não perde a chegada). O cliente não calcula chance, custo nem chegada: só repassa o que o motor diz.
 
+**A passagem de quem joga**: `begin` cria a cena → `POST` com `powerId` (`preparing`) → o motor conta as etapas → em `pass`, a tela se cobre → quando
+`universeId` muda, `app.crossed` → o corpo cai com o mundo pela metade (`land`), e o motor fica parado até aí. Tremor, clarão e câmera seguem as Opções.
+
+O portal procura lugar uma vez, ao abrir (`passage_glow.spot`): 2,2 m à frente; com parede ou barranco, mais perto ou para outro lado; num corredor, menor.
+A prévia traz o preço da travessia **inteira** no corpo e a chance de morrer (`price`, #1158), e o pedido leva o risco lido: se subiu, o motor recusa.
+Com o tempo parado a barra para e diz isso. Quem está perto vê, ouve ou sente a passagem dos outros (`passage_watch.gd`), com a mesma luz.
+
 **Rotas que nasceram para esta tela**: `GET /multiverse/preview?toMs=|universeId=&playerId=` (quem se acha lá, custo e chances; não
 grava nada; `full` diz que já não cabe outra linha) e `asPlayer` em `jump`/`enter` (o criador vai com o meio do próprio corpo: paga e arrisca).
 
 ## Capturas e medida (`--steps`)
 
-`mvopen` · `mvpick:N` (instante; negativo conta do fim) · `mvfact:N` · `mvask` · `mvhome` · `mvback` · `mvclose` · `mvinfo` ·
+`mvmeans[:object]` (abre a régua do poder, ou do objeto) · `mvhold[:segundos]` (segura até chegar, ou solta antes; mede como o `mvgo`) · `mvdiary` · `mvplace:wall|slope` (leva o corpo à parede mais perto, ou à ladeira mais forte, e diz a que distância a passagem se abriria) · `mvother:poder` (a passagem de quem está perto) · `mvopen` · `mvpick:N` (instante; negativo conta do fim) · `mvfact:N` · `mvask` · `mvhome` · `mvback` · `mvclose` · `mvinfo` ·
 `mvphoto:pasta` (a próxima travessia grava uma foto por etapa; estraga a medida) · `mvcancel` (a próxima desiste assim que der) · `mvgo[:rótulo]` (atravessa, imprime os piores quadros
 com a etapa e a memória, e segue o roteiro no mundo de chegada) · `mvname:nome` · `mvtab:0|1` · `mvline:N` · `mvpin` · `mventer` ·
 `mvdelete` · `mvyes` · `mvdoor` (abre na rua) · `mvwalk[:rótulo]` (abre na rua, anda até lá e mede como o `mvgo`). No menu: `timelines` marca a opção.

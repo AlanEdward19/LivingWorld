@@ -195,4 +195,23 @@ public class IncursionRulesTests
         Assert.Equal(0, (record with { Mended = 9 }).Grip, 6);
         Assert.Equal(0, (record with { CauseGone = true }).Grip, 6);
     }
+
+    /// <summary>#1166: as passagens e as colisões no mesmo bloco: cada erro diz o campo dele, e o poder de uma passagem continua conferido.</summary>
+    [Theory]
+    [InlineData("""[{"Id":""}]""", """{"Threshold":0}""", "Multiverse.Passages[0]")]
+    [InlineData("""[{"Id":"fenda","Powers":["x"]}]""", """{"Threshold":0}""", "Multiverse.Incursions.Threshold")]
+    [InlineData("""[{"Id":"fenda","Powers":["x"]}]""", """{"Threshold":0.5}""", null)]
+    public void Passages_and_incursions_are_both_checked(string passages, string incursions, string? error)
+    {
+        var read = MultiverseScenarioBlock.Read("{\"Multiverse\":{\"Passages\":" + passages + ",\"Incursions\":" + incursions + "}}");
+        if (error is not null)
+        {
+            Assert.StartsWith(error, read.Error);
+            return;
+        }
+        Assert.True(read.IsSuccess, read.Error);
+        Assert.Equal((1, 0.5), (read.Value!.Passages!.Count, read.Value.Incursions!.Threshold));
+        Assert.Equal("Multiverse.Passages[0].Powers[0]: poder desconhecido 'x'", read.Value.UnknownPower([]));
+        Assert.Null(read.Value.UnknownPower(["x"]));
+    }
 }

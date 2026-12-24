@@ -259,6 +259,7 @@ public static class PersonalCarry
     {
         var ledger = world.Invention!;
         Gear.Settle(world, npc, home);
+        ledger.Unlead(npc.Id.Value); // #179: o animal ao curral, a compra ao chão
         ledger.Hold(npc.Id.Value, 0);
         Leavings.OnUnpack(world, npc); // AD-168: o recipiente de um espólio que trouxe sem usar
         int i = ledger.CarriedIndex(npc.Id.Value, int.MinValue);
@@ -362,6 +363,7 @@ public static class PersonalCarry
         LivingWorld.Simulation.Population.Presence.Encounters.Forget(world, npcId);
         LivingWorld.Simulation.Economy.Supply.WaterFetch.Forget(world, npcId); // AD-185: a ida de água acaba com a pessoa
         ledger.RemoveFisher(npcId); // #176
+        ledger.Unlead(npcId); // #179: o animal volta sozinho ao curral que conhece
         int mind = ledger.CarryMindIndex(npcId);
         if (mind >= 0) ledger.RemoveCarryMind(mind);
         if (ctx is not null && Leavings.Drop(world, ctx, npcId, cause)) return;
@@ -378,9 +380,9 @@ public static class PersonalCarry
             if (home is { IsEmpty: false })
             {
                 home.Deposit(new ResourceType(load.ResourceId), load.Quantity); // casa desfeita não guarda nada
-                if (load.Owner == Hands.Work) world.RecordResourceProduced(new ResourceType(load.ResourceId), load.Quantity); // volta à conta (AD-195)
+                if (Hands.Kind(load.Owner) == Hands.Work) world.RecordResourceProduced(new ResourceType(load.ResourceId), load.Quantity); // volta à conta (AD-195)
             }
-            else if (load.Owner != Hands.Work) world.RecordResourceConsumed(new ResourceType(load.ResourceId), load.Quantity);
+            else if (Hands.Kind(load.Owner) != Hands.Work) world.RecordResourceConsumed(new ResourceType(load.ResourceId), load.Quantity);
             ledger.Carry(npcId, load.ResourceId, -load.Quantity, load.Owner);
         }
     }

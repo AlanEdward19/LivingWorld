@@ -59,9 +59,9 @@ func _ready() -> void:
 		await close()
 		if app != null and app.player_hud != null:
 			await app.player_hud.logout())
-	time_button = Kit.big_button("Viajar no tempo", _box, func(): # #695
+	time_button = Kit.big_button("Linhas do tempo", _box, func(): # #695, #1167
 		await close()
-		app.multiverse.open())
+		app.multiverse.visit())
 	time_button.visible = false
 	save_button = Kit.big_button("Salvar agora", _box, save_now, 48)
 	Kit.big_button("Opções", _box, show_options, 48)
@@ -101,7 +101,7 @@ func open() -> void:
 	Kit.fade_in(self)
 	continue_button.grab_focus()
 	var status: Dictionary = app.clock_panel.status if app != null else {}
-	world_line.text = CalendarText.year_text(int(status.year)) if status.has("year") else ""
+	world_line.text = CalendarText.year_text(int(status.year)) if status.has("year") and app.date_known else "" # #1167: quem caiu em outro tempo não lê aqui o ano
 	if app != null and app.clock_panel.can_control and status.has("isPaused") and not bool(status.isPaused):
 		paused_by_us = true
 		await app.clock_panel.command("pause")

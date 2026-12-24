@@ -28,6 +28,7 @@ public static class PlayerAway
         npc.LeaveWorld(world.CurrentDate.TotalMilliseconds, ctx.CurrentTick);
         world.AliveNpcIndex.OnDied(npc);
         PowerAbsence.Leave(world, npc);
+        LivingWorld.Simulation.Multiverse.Passages.Pause(world, npc.Id); // #1166: a etapa espera por ele, como o corpo
         Disappearance.ReleaseJob(world, ctx, npc);
         Orphans(world, ctx, npc);
         Disappearance.Notice(world, ctx, npc, bonds);
@@ -44,6 +45,8 @@ public static class PlayerAway
         long away = npc.ReturnToWorld(world.CurrentDate.TotalMilliseconds);
         world.AliveNpcIndex.OnBorn(npc);
         PowerAbsence.Return(world, ctx, npc, away);
+        LivingWorld.Simulation.Multiverse.Passages.Resume(world, ctx, npc);
+        LivingWorld.Simulation.Multiverse.LostInTime.LiveADay(world, ctx, npc); // #1167: o dia que faltava viver aqui recomeça
         return away;
     }
 
@@ -59,6 +62,7 @@ public static class PlayerAway
     /// <summary>Dado por morto fora do mundo: deixa a casa, como na morte (a casa e o que ela tem seguem com quem fica).</summary>
     internal static void LeaveHome(WorldState world, TickContext ctx, Npc npc)
     {
+        LivingWorld.Simulation.Multiverse.Passages.Drop(world, npc.Id);
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } household) return;
         household.RemoveMember(npc.Id);
         npc.LeaveHousehold(world.CurrentDate);

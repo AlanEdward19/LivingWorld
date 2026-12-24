@@ -303,6 +303,35 @@ public sealed class AliveNpcIndex
     /// <summary>#921: como <see cref="LivingIn"/>, sem ligar: nulo se o acompanhamento está desligado.</summary>
     internal IReadOnlyList<Npc>? LivingInIfTracked(CityId city) => _byCity is null ? null : _byCity.TryGetValue(city, out var people) ? people : [];
 
+    private List<Npc>? _driven;
+
+    /// <summary>#956: os vivos que um jogador conduz, sem ordem; liga o acompanhamento na primeira vez (uma varredura dos vivos), como <see cref="LivingIn"/>. Depois disso, num mundo
+    /// sem jogador, a pergunta não custa nada.</summary>
+    internal IReadOnlyList<Npc> Driven
+    {
+        get
+        {
+            if (_driven is not null) return _driven;
+            var ready = new List<Npc>();
+            foreach (var npc in _alive)
+                if (npc.ControllerId is not null) ready.Add(npc);
+            foreach (var npc in _alive) npc.ControllerObserver = OnControllerChanged;
+            return _driven = ready;
+        }
+    }
+
+    private void TrackController(Npc npc)
+    {
+        npc.ControllerObserver = _driven is null ? null : OnControllerChanged; // um índice anterior (reconstruído) não segue avisando este NPC
+        if (npc.ControllerId is not null) _driven?.Add(npc);
+    }
+
+    private void OnControllerChanged(Npc npc)
+    {
+        _driven!.Remove(npc);
+        if (npc.ControllerId is not null) _driven.Add(npc);
+    }
+
     private static readonly Comparer<Npc> ById = Comparer<Npc>.Create((a, b) => a.Id.Value.CompareTo(b.Id.Value));
 
     private void TrackCity(Npc npc)
@@ -400,9 +429,12 @@ public sealed class AliveNpcIndex
         }
     }
 
-    private AliveNpcIndex(List<Npc> alive, Action<Npc>? conditions)
+    private readonly Action<Npc, HouseholdId?> _onHouseholdChanged; // #1228
+
+    private AliveNpcIndex(List<Npc> alive, Action<Npc>? conditions, Action<Npc, HouseholdId?> household)
     {
         _alive = alive;
+        _onHouseholdChanged = household;
         ConditionObserver = conditions;
         foreach (var npc in alive)
         {
@@ -530,7 +562,8 @@ public sealed class AliveNpcIndex
     {
         var alive = world.Npcs.Where(n => n.IsAlive).OrderBy(n => n.Id.Value).ToList();
         return new AliveNpcIndex(alive, world.Extraordinary.Enabled
-            ? npc => LivingWorld.Simulation.Extraordinary.Realtime.PowerEnergy.OnCondition(world, npc) : null);
+            ? npc => LivingWorld.Simulation.Extraordinary.Realtime.PowerEnergy.OnCondition(world, npc) : null,
+            (npc, before) => LivingWorld.Simulation.Invention.Hands.LeftHouse(world, npc, before));
     }
 
     public void OnBorn(Npc npc)
@@ -563,7 +596,9 @@ public sealed class AliveNpcIndex
     {
         AddToBucket(npc, npc.CurrentLocation);
         npc.LocationObserver = OnMoved;
+        npc.HouseholdObserver = _onHouseholdChanged;
         TrackCity(npc);
+        TrackController(npc);
         if (_tracking)
         {
             npc.TravelObserver = OnTravelChanged;
@@ -587,7 +622,10 @@ public sealed class AliveNpcIndex
         SetPose(npc, null);
         RemoveFromBucket(npc, npc.CurrentLocation);
         npc.LocationObserver = null;
+        npc.HouseholdObserver = null;
         npc.CityObserver = null;
+        npc.ControllerObserver = null;
+        _driven?.Remove(npc);
         UntrackCity(npc, npc.City);
         npc.TravelObserver = null;
         _travellers.Remove(npc.Id.Value);

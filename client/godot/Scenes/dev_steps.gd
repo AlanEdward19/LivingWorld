@@ -148,7 +148,7 @@ static func run(app: Node, steps: Array) -> void:
 				var view: Vector2 = app.get_viewport().get_visible_rect().size
 				var rects: Dictionary = {}
 				var named := {"card": frame.card, "busy": frame.busy_panel, "relation": frame.relation, "hints": frame.hints, "prompt": frame.prompt,
-					"guard": frame.guard_label, "cooldown": frame.cooldown, "clock": frame.clock_label, "goal": frame.goal_label, "speed": frame.speed_box}
+					"guard": frame.guard_label, "cooldown": frame.cooldown, "clock": frame.clock_label, "goal": frame.goal_label, "speed": frame.top_box}
 				for key in named:
 					if named[key] != null and named[key].is_visible_in_tree() and named[key].size.x > 0.0:
 						rects[key] = named[key].get_global_rect()
@@ -196,6 +196,20 @@ static func run(app: Node, steps: Array) -> void:
 						dup += 1
 				print("talklines: jogador=%d respostas=%d repetidas=%d %s" % [app.conversation.lines.filter(func(l): return l.who == "Você").size(),
 					app.conversation.lines.filter(func(l): return l.who != "Você").size(), dup, app.conversation.lines.map(func(l): return "%s: %s" % [l.who, l.text])])
+			"aside": # #1225: `aside:X,Y` move a câmera até a pessoa escolhida ficar no ponto X,Y da tela (px lógicos); `aside:-60` = a 60 px da ficha
+				var who: Node3D = app.director.person_node(app.selected_npc)
+				if who != null:
+					var xy: PackedStringArray = arg.split(",")
+					var spot: Vector2 = Vector2(float(xy[0]), float(xy[1])) if xy.size() > 1 else app.inspector.get_global_rect().position + Vector2(float(arg), 120)
+					var eye: Camera3D = app.rig.camera
+					var ray := eye.project_ray_origin(spot)
+					var toward := eye.project_ray_normal(spot)
+					var ground := ray + toward * ((who.global_position.y - ray.y) / toward.y)
+					app.rig.focus(app.rig.target + who.global_position - ground)
+			"controls": # #1190: `controls[:rótulo]` conta os botões à vista na barra do topo e na ficha de quem observa
+				var seen := func(root: Node) -> Array:
+					return root.find_children("*", "BaseButton", true, false).filter(func(b): return b.is_visible_in_tree()).map(func(b): return b.text.strip_edges())
+				print("controls %s: barra=%s ficha=%s tela=%d" % [arg, seen.call(app.top_bar), seen.call(app.inspector), seen.call(app._ui).size()])
 			"city": # `city:<id>` entra nessa cidade (AD-193: a fumaça escolhe a que tem obra); sem id, a primeira
 				var ids: Array = app.store.cities.keys()
 				if arg != "":
@@ -832,12 +846,25 @@ static func run(app: Node, steps: Array) -> void:
 					print("rooms: cômodo ", Vector2(box.position.x, box.position.z) / cell_size, " tam=", Vector2(box.size.x, box.size.z) / cell_size)
 				if arg == "cam":
 					print("rooms: braço=", snappedf(app.rig.arm, 0.01), " inclinação=", snappedf(rad_to_deg(app.rig.view_pitch), 0.1), " corpo=", app.player_hud.fine)
+			"quietui": # #1189: a tela de quem joga como no jogo de verdade (as medidas correm sem preferências); `quietui:known` com as teclas já aprendidas
+				var quiet = preload("res://Scenes/menu/game_settings.gd").new()
+				quiet.path = "user://quietui.cfg"
+				if arg == "known":
+					for lesson in app.AppUi.KeyLessons.TAUGHT.values() + ["show_all"]:
+						quiet.lessons[lesson] = 9
+				app.AppUi.quiet_player(app, quiet)
+				app.player_frame.focus.refresh()
+			"playermenu": # #1189: abre o menu da pessoa (`playermenu:time` o do relógio)
+				if arg == "time":
+					app.player_menu.open_time()
+				else:
+					app.player_menu.open()
 			"ruler": # #535: a régua do tempo como cada modo a mostra (rótulos, degrau marcado, dica); `ruler:open` abre o seletor do observador
 				var picker: OptionButton = app.clock_panel.speed_picker
 				var watched: Array = []
 				for ri in picker.item_count:
 					watched.append(picker.get_item_text(ri))
-				var played: Array = app.player_frame.speed_buttons.map(func(b): return String(b.text)) if app.player_frame != null else []
+				var played: Array = app.player_frame.speed_values.map(func(v): return app.player_frame.speed_text(int(v))) if app.player_frame != null else []
 				print("ruler: observador=", watched, " marcado=", picker.get_item_text(picker.selected) if picker.selected >= 0 else "", " dica=", picker.tooltip_text.replace("
 ", " "),
 					" | jogador=", played, " marcado=", app.player_frame.speed_now if app.player_frame != null else "", " visível=", app.player_frame.speed_box.visible if app.player_frame != null else false)
@@ -1114,9 +1141,27 @@ static func run(app: Node, steps: Array) -> void:
 				print("guide: ", guide.steps.size(), " passos; passo ", guide.index + 1, ": ", guide.steps[guide.index].text if guide.visible else "(fechado)")
 			"xray": # AD-177: raio-x, planta, ficha da rua mais usada e do lote com quintal, contagem do chão
 				app.reading.toggle_xray()
+			"clean": # #308: só captura: some com os painéis (`clean:0` os traz de volta)
+				app._ui.visible = arg == "0"
+				app.toasts.visible = arg == "0"
 			"focuscell": # #243: só captura: `focuscell:x,y` põe a câmera na célula (sem corpo), para fotografar a árvore cortada e o toco
 				var cell_xy := arg.split(",")
 				app.focus_point(Vector3((float(cell_xy[0]) + 0.5) * Grid.CELL, 0.0, (float(cell_xy[1]) + 0.5) * Grid.CELL))
+			"underground": # #308: `underground:section[,linha]` abre o corte do chão, `underground:cave[,boca]` entra na gruta, `underground:walk,<s>` anda para a frente nela, `underground:off` fecha
+				match arg.get_slice(",", 0):
+					"section":
+						await app.underground.toggle_section(int(arg.get_slice(",", 1)) if arg.contains(",") else Grid.to_cell(app.rig.target).y)
+					"cave":
+						app.underground.explore(int(arg.get_slice(",", 1)) if arg.contains(",") else -1)
+					"walk":
+						for _i in int(float(arg.get_slice(",", 1)) * 20.0):
+							app.underground.walk(Vector2(0, -1), 0.05)
+					_:
+						app.underground.close()
+				print("underground: estado=", app.underground.state, " linha=", app.underground.row, " celula=", app.underground.at, " galeria=", app.underground.cells.size())
+			"hills": # #308: quantos blocos de relevo, e os triângulos que a placa desenhou no quadro (o nível de detalhe por distância)
+				print("hills: blocos=", app.world_view.terrain.ground_mesh.get_child_count(), " triangulos=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+					" chamadas=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 			"focuswork": # AD-193: câmera e ficha na primeira obra do escopo (captura da fumaça)
 				for work_id in app.store.works:
 					app.focus_point(app.point_of({"kind": "work", "id": int(work_id)}))
@@ -1947,7 +1992,7 @@ static func run(app: Node, steps: Array) -> void:
 				return
 			"cosmos": # #689: `cosmos:planeta`, `cosmos:sistema`, `cosmos:galaxia`, `cosmos:multiverso`… (Scenes/cosmos/cosmos_steps.gd)
 				await preload("res://Scenes/cosmos/cosmos_steps.gd").run(app, arg)
-			"mvopen", "mvpick", "mvfact", "mvask", "mvhome", "mvback", "mvclose", "mvinfo", "mvphoto", "mvcancel", "mvgo", "mvname", "mvtab", "mvline", "mvpin", "mventer", "mvdelete", "mvyes", "mvwalk", "mvdoor": # #695: a viagem no tempo
+			"mvopen", "mvpick", "mvfact", "mvask", "mvhome", "mvback", "mvclose", "mvinfo", "mvphoto", "mvcancel", "mvgo", "mvname", "mvtab", "mvline", "mvpin", "mventer", "mvdelete", "mvyes", "mvwalk", "mvdoor", "mvmeans", "mvhold", "mvdiary", "mvplace", "mvother": # #695: a viagem no tempo
 				if await MultiverseSteps.run_step(app, name, arg, steps.slice(steps.find(step) + 1)):
 					return
 			_: # #591: os passos da gravação (scripts/gameplay-reel.sh) moram em Scenes/dev/reel_steps.gd

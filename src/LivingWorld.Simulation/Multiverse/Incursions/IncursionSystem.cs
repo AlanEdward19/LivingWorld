@@ -202,7 +202,7 @@ public sealed class IncursionSystem : ISimulationSystem
                 PsycheMechanic.Experience(world, npc, LifeEventKind.RiftSeen, 0, ctx.CurrentTick, stage.Dread * Nerves(npc) / 2, rules.Seen);
         var drift = ctx.OneShot(string.Create(CultureInfo.InvariantCulture, $"multiverse-drift-{incursion.Id}-{ctx.CurrentTick}"));
         if (drift.NextDouble() < stage.CrossPerDay && here.Where(n => n.IsAlive && Drifts(world, n)).ToList() is { Count: > 0 } near)
-            world.TouchMultiverse().Request(new CrossingRequest(near[(int)(drift.NextDouble() * near.Count)].Id, ctx.CurrentMs, incursion.Id, ToSeed: incursion.OtherSeed));
+            world.TouchMultiverse().Request(new CrossingRequest(near[(int)(drift.NextDouble() * near.Count)].Id, ctx.CurrentMs, incursion.Id, RiftTo: incursion.OtherSeed));
     }
 
     /// <summary>Quem foi olhar aprende sobre a fenda, e isso a enfraquece; um por dia guarda o que viu.</summary>

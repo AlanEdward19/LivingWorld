@@ -32,6 +32,9 @@ public class MultiversePackTests
         var (world, clock) = PackFixtures.World(LivingWorld.Api.Periods.DefaultPeriodSeeder.PayloadFor("vila-pequena"), pack.Value!);
         clock.Run(world, 5);
         Assert.NotNull(world.Multiverse);
+        var passage = Assert.Single(world.Multiverse.Rules.Passages!); // #1167: o fio leva tempo para se abrir, e soltar no começo devolve o que custou
+        Assert.Equal(["fio-das-horas"], passage.Powers);
+        Assert.True(passage.Prepare.Ms > 0 && passage.Open.Ms > 0 && passage.Arrive.Ms > 0 && passage.Prepare.Breaks.GiveUp!.Refund);
         int can = world.Npcs.Count(n => world.CarrierOf(n.Id) is not null);
         Assert.InRange(can, 2, world.Npcs.Count - 2);
     }

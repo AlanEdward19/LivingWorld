@@ -23,11 +23,12 @@ func probe() -> bool:
 	return available
 
 
-## Lê os universos e a linha aberta. Falso se o servidor não respondeu.
-func load_all() -> bool:
+## Lê os universos e a linha aberta (com `player_id`, só o que o personagem sabe dela). Falso se o servidor não respondeu.
+func load_all(player_id: String = "") -> bool:
 	_previews.clear()
 	var list: Dictionary = await api._fetch("/multiverse/universes")
-	var line: Dictionary = await api._fetch("/multiverse/timeline?limit=60", "multiverse-timeline")
+	var line: Dictionary = await api._fetch("/multiverse/timeline?limit=60" + ("&playerId=" + player_id.uri_encode() if player_id != "" else ""), "multiverse-timeline",
+		api._player_headers() if player_id != "" else {})
 	if not list.ok or not line.ok:
 		return false
 	universes = list.body
@@ -62,16 +63,16 @@ func root() -> Dictionary:
 	return universes[0] if not universes.is_empty() else {}
 
 
-func preview_instant(at_ms: int, player_id: String) -> Dictionary:
-	return await _preview("toMs=%d" % at_ms, player_id)
+func preview_instant(at_ms: int, player_id: String, power_id: String = "") -> Dictionary:
+	return await _preview("toMs=%d" % at_ms, player_id, power_id)
 
 
-func preview_universe(id: String, player_id: String) -> Dictionary:
-	return await _preview("universeId=%s" % id, player_id)
+func preview_universe(id: String, player_id: String, power_id: String = "") -> Dictionary:
+	return await _preview("universeId=%s" % id, player_id, power_id)
 
 
-func _preview(what: String, player_id: String) -> Dictionary:
-	return await _kept("/multiverse/preview?" + what + ("&playerId=" + player_id.uri_encode() if player_id != "" else ""), "multiverse-preview", api._player_headers() if player_id != "" else {})
+func _preview(what: String, player_id: String, power_id: String) -> Dictionary:
+	return await _kept("/multiverse/preview?" + what + ("&playerId=" + player_id.uri_encode() if player_id != "" else "") + ("&powerId=" + power_id.uri_encode() if power_id != "" else ""), "multiverse-preview", api._player_headers() if player_id != "" else {})
 
 
 func _kept(path: String, shape: String, headers := {}) -> Dictionary:
@@ -96,15 +97,35 @@ func remove(id: String, pinned: bool = false) -> String:
 
 
 ## `as_player`: vai com o meio do próprio corpo (paga e arrisca); senão é ordem de quem criou o mundo. Sem `player_id`, só a câmera vai.
-func jump(at_ms: int, player_id: String, as_player: bool, line_name: String = "") -> Dictionary:
-	return await _travel("/multiverse/jump", {"toMs": at_ms} if line_name == "" else {"toMs": at_ms, "name": line_name}, player_id, as_player)
+## `power_id`: o poder (ou `object:<recurso>`) com que quem joga vai (#1167); vazio = o melhor que tiver. `seen`: o risco de morrer que ele leu, em % (#1158).
+func jump(at_ms: int, player_id: String, as_player: bool, line_name: String = "", power_id: String = "", seen: Variant = null) -> Dictionary:
+	return await _travel("/multiverse/jump", {"toMs": at_ms} if line_name == "" else {"toMs": at_ms, "name": line_name}, player_id, as_player, power_id, seen)
 
 
-func enter(universe_id: String, player_id: String, as_player: bool) -> Dictionary:
-	return await _travel("/multiverse/enter", {"universeId": universe_id}, player_id, as_player)
+func enter(universe_id: String, player_id: String, as_player: bool, power_id: String = "", seen: Variant = null) -> Dictionary:
+	return await _travel("/multiverse/enter", {"universeId": universe_id}, player_id, as_player, power_id, seen)
 
 
-func _travel(path: String, body: Dictionary, player_id: String, as_player: bool) -> Dictionary:
+## #1167: a passagem que o jogador abre, as que ele percebe, se já está sendo levado e se sabe que dia é.
+func crossing(player_id: String) -> Dictionary:
+	return await api._fetch("/multiverse/crossing?playerId=" + player_id.uri_encode(), "multiverse-crossing", api._player_headers())
+
+
+## Solta a tecla: desiste. A resposta é a de `crossing`, com o que isso custou em `last`; 409 = já não dava para voltar atrás.
+func give_up(player_id: String) -> Dictionary:
+	return await api.transport.request("DELETE", "/multiverse/crossing?playerId=" + player_id.uri_encode(), null, api._player_headers())
+
+
+## As linhas que o personagem conhece, com o que ele lembra de cada uma.
+func known(player_id: String) -> Dictionary:
+	return await api._fetch("/multiverse/known?playerId=" + player_id.uri_encode(), "multiverse-known", api._player_headers())
+
+
+func _travel(path: String, body: Dictionary, player_id: String, as_player: bool, power_id: String, seen: Variant) -> Dictionary:
+	if power_id != "":
+		body["powerId"] = power_id
+	if seen != null:
+		body["seenDeathPercent"] = seen
 	if player_id != "":
 		body["playerId"] = player_id
 		body["asPlayer"] = as_player
@@ -138,6 +159,7 @@ static func refusal(response: Dictionary) -> String:
 	if error == "":
 		return "A passagem não se abriu (erro %d)." % int(response.status)
 	var cut := error.find(": ")
-	if cut > 0 and not " " in error.substr(0, cut):
+	while cut > 0 and not " " in error.substr(0, cut): # o nome do campo (e o do tipo de recusa) é para quem lê o contrato
 		error = error.substr(cut + 2)
+		cut = error.find(": ")
 	return error[0].to_upper() + error.substr(1) + ("" if error.ends_with(".") else ".")

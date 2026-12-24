@@ -21,13 +21,15 @@ public sealed record CrossingPrice(IReadOnlyList<string> Costs, ResourceType? Ar
 public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, long? ReachMs)
 {
     /// <summary>O meio de <paramref name="npc"/>, ou nulo sem nenhum. O poder vem antes do objeto (não se gasta); entre poderes, o de
-    /// maior alcance.</summary>
-    public static CrossingMeans? Of(WorldState world, Npc npc, bool jump)
+    /// maior alcance. <paramref name="powerId"/>: só este poder (#1167, quem joga disse com qual vai), ou só o objeto (<see cref="ObjectId"/>).</summary>
+    public static CrossingMeans? Of(WorldState world, Npc npc, bool jump, string? powerId = null)
     {
         if (world.Multiverse is not { } state) return null;
         CrossingMeans? best = null;
-        foreach (var opportunity in PowerOpportunityProvider.ApplicableTo(world, npc, world.CurrentDate.TotalHours))
+        bool byObject = powerId?.StartsWith(ObjectPrefix, StringComparison.Ordinal) == true;
+        if (!byObject) foreach (var opportunity in PowerOpportunityProvider.ApplicableTo(world, npc, world.CurrentDate.TotalHours))
         {
+            if (powerId is not null && opportunity.PowerId != powerId) continue;
             if (jump && MultiverseMechanic.Jump.TryParse(opportunity.MechanicToken, out int days))
             {
                 long reach = days * (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
@@ -35,40 +37,64 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
             }
             else if (!jump && MultiverseMechanic.Cross.Accepts(opportunity.MechanicToken)) best ??= new CrossingMeans(opportunity.PowerId, null, null);
         }
-        if (best is not null || Hands.Of(world, npc) is not { Quantity: > 0 } held) return best;
+        if (best is not null || (powerId is not null && !byObject) || Hands.Of(world, npc) is not { Quantity: > 0 } held) return best;
         return state.Rules.Artifacts.FirstOrDefault(a => a.ResourceId == held.ResourceId && (jump ? a.Jump : a.Cross)) is { } artifact
             ? new CrossingMeans(null, artifact, null) : null;
     }
 
-    /// <summary>Usa o meio e rola contra a inércia. O poder passa pelo motor de poderes (custo, confiabilidade, modo de falha) e, se
-    /// falha ali, a travessia nem começa. O objeto que se gasta se gasta em qualquer resultado; a falha crítica o destrói sempre. <paramref name="paid"/> é o que se devolve
-    /// (<see cref="CrossingRoll.CallOff"/>) se o hospedeiro não puder levá-lo.</summary>
-    public Result<CrossingAttempt> Use(WorldState world, TickContext ctx, Npc npc, long? toMs, out CrossingPrice paid)
+    private const string ObjectPrefix = "object:";
+
+    /// <summary>O nome do objeto como meio, no lugar do id de um poder.</summary>
+    public static string ObjectId(int resource) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{ObjectPrefix}{resource}");
+
+    /// <summary>#1167: o objeto que atravessa e que <paramref name="npc"/> leva nas mãos agora; nulo = nenhum.</summary>
+    public static TravelArtifact? HeldArtifact(WorldState world, Npc npc) =>
+        world.Multiverse is { Rules.Artifacts.Count: > 0 } state && Hands.Of(world, npc) is { Quantity: > 0 } held ? state.Rules.Artifacts.FirstOrDefault(a => a.ResourceId == held.ResourceId) : null;
+
+    /// <summary>A passagem de <paramref name="npc"/> por este meio (#1166); nulo = ninguém o conduz e o cenário não a declara: atravessa na hora.</summary>
+    public PassageRules? PassageIn(WorldState world, Npc npc) => Passages.For(world, npc, PowerId, Artifact?.ResourceId);
+
+    private const string Killed = "npcId: o preço do poder matou quem ia atravessar";
+
+    /// <summary>Começa a travessia em etapas com destino escolhido. O poder passa pelo motor de poderes; se falha ali, devolve o resultado e nada começa.
+    /// Nulo dentro do sucesso: começou.</summary>
+    public Result<CrossingAttempt?> Begin(WorldState world, TickContext ctx, Npc npc, long? toMs, ulong? toSeed, string? lineName)
     {
-        paid = new CrossingPrice([]);
-        if (PowerId is { } power)
+        if (PowerId is not { } power)
         {
-            var invoked = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, power, npc.Id);
-            if (invoked.Error?.StartsWith("resolution:", StringComparison.Ordinal) == true)
-                return Result<CrossingAttempt>.Ok(new CrossingAttempt(invoked.Error.EndsWith(nameof(ResolutionResult.CriticalFailure), StringComparison.Ordinal)
-                    ? ResolutionResult.CriticalFailure : ResolutionResult.Failure, null, 0));
-            if (!invoked.IsSuccess) return Result<CrossingAttempt>.Fail(invoked.Error!);
-            var state = world.TouchMultiverse();
-            foreach (var request in state.Requests.Where(r => r.Npc == npc.Id).ToArray()) // o destino é o deste pedido
-            {
-                paid = new CrossingPrice(request.Costs ?? []);
-                state.Answered(request);
-            }
+            var (passage, source) = (PassageIn(world, npc)!, ObjectId(Artifact!.ResourceId));
+            if (Passages.Refusal(world, ctx, npc, passage, source, []) is { } refused) return Result<CrossingAttempt?>.Fail(refused);
+            Passages.Begin(world, ctx, npc, passage, source, toMs, Artifact.ResourceId, toSeed, lineName);
+            return Result<CrossingAttempt?>.Ok(null);
         }
-        var attempt = CrossingRoll.Attempt(world, ctx, npc, toMs);
-        if (Artifact is { } artifact && (artifact.Consumed || attempt.Result == ResolutionResult.CriticalFailure))
+        var invoked = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, power, npc.Id);
+        if (invoked.Error?.StartsWith("resolution:", StringComparison.Ordinal) == true) return Result<CrossingAttempt?>.Ok(Unopened(invoked.Error));
+        if (!invoked.IsSuccess) return Result<CrossingAttempt?>.Fail(invoked.Error!);
+        if (!npc.IsAlive) // #1158: nenhum pedido fica no nome do morto
         {
-            byte owner = Hands.OwnerOf(world, npc);
-            var (resource, quantity) = Hands.Take(world, npc);
-            if (owner != Hands.Work) world.RecordResourceConsumed(new ResourceType(resource), 1);
-            if (quantity > 1) Hands.PickUp(world, npc, new ResourceType(resource), quantity - 1, quantity, owner);
-            paid = new CrossingPrice([], new ResourceType(resource));
+            foreach (var request in world.Multiverse!.Requests.Where(r => r.Npc == npc.Id).ToArray()) world.TouchMultiverse().Answered(request);
+            return Result<CrossingAttempt?>.Fail(Killed);
         }
-        return Result<CrossingAttempt>.Ok(attempt);
+        if (world.Multiverse!.OngoingOf(npc.Id) is { } begun) world.TouchMultiverse().Put(begun with { ToMs = toMs, ToSeed = toSeed, LineName = lineName });
+        return Result<CrossingAttempt?>.Ok(null);
     }
+
+    private static CrossingAttempt Unopened(string error) => new(error.EndsWith(nameof(ResolutionResult.CriticalFailure), StringComparison.Ordinal)
+        ? ResolutionResult.CriticalFailure : ResolutionResult.Failure, null, 0);
+
+    /// <summary>Gasta o objeto que se gasta (a falha crítica o destrói sempre); nulo = ele ficou.</summary>
+    internal static ResourceType? Spend(WorldState world, Npc npc, TravelArtifact artifact, ResolutionResult result)
+    {
+        if (!artifact.Consumed && result != ResolutionResult.CriticalFailure) return null;
+        byte owner = Hands.OwnerOf(world, npc);
+        var (resource, quantity) = Hands.Take(world, npc);
+        if (owner != Hands.Work) world.RecordResourceConsumed(new ResourceType(resource), 1);
+        if (quantity > 1) Hands.PickUp(world, npc, new ResourceType(resource), quantity - 1, quantity, owner);
+        return new ResourceType(resource);
+    }
+
+    /// <summary>Ele ainda tem com que manter a passagem aberta?</summary>
+    internal static bool Still(WorldState world, Npc npc, OngoingCrossing crossing) =>
+        crossing.Artifact is { } thing ? Hands.Of(world, npc) is { Quantity: > 0 } held && held.ResourceId == thing
+            : world.CarrierOf(npc.Id) is { IsManifested: true } carrier && Extraordinary.Realtime.PowerEffects.Has(world, carrier, crossing.Source);
 }

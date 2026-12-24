@@ -164,6 +164,10 @@ public sealed partial class MultiverseService
         IncursionActs.Ongoing(world) is { } rift && registry.Find(to) is { Ended: null } other && other.Seed == rift.OtherSeed
         && rift.RadiusAt(world.CurrentDate.TotalMilliseconds, DayMs(world)) is > 0 and var radius && rift.Covers(npc.CurrentLocation, radius);
 
+    /// <summary>Passa pela fenda, e não pelo meio que tem: vem antes de começar a abrir uma passagem. Quem já passou por uma traz a resposta dela.</summary>
+    private static bool ByRift(MultiverseRegistry registry, WorldState world, Npc npc, Voyager voyager, Guid to) =>
+        voyager.Request?.Rolled is null && OnBreach(registry, world, npc, to);
+
     /// <summary>O que o dia pede ao lado do mundo aberto: o universo que acaba, a fatia de quem está parado e deve, e, na véspera, o refúgio pronto. O prazo que chegou sem que o outro lado
     /// tenha vivido até ele espera mais um dia.</summary>
     private void Press(MultiverseRegistry registry, IncursionBook book, IncursionRules rules, long dayMs)
@@ -311,9 +315,9 @@ public sealed partial class MultiverseService
                     lived++;
                 }
                 if (lived == slices.Count)
-                    foreach (string incursion in eves) Prepare(registry, incursion);
+                    foreach (string incursion in eves) PrepareRefuge(registry, incursion);
                 if (eves.Count == 0)
-                    lock (_library.Gate) Stand(null, _leaving); // amanhã ninguém precisa dele: a memória é do mundo aberto
+                    lock (_library.Gate) Stand(null, _ending); // amanhã ninguém precisa dele: a memória é do mundo aberto
                 lock (_library.Gate) // vivida ou cancelada: nada fica por refazer. Se falhou, ela continua gravada
                 {
                     registry.Slicing(null);
@@ -425,7 +429,7 @@ public sealed partial class MultiverseService
                 {
                     registry.Simulated(id, from);
                     Persist(registry);
-                    Stand(new Near(id, world, sink), _leaving);
+                    Stand(new Near(id, world, sink), _ending);
                     return true;
                 }
                 job = new MultiverseJobView(Guid.NewGuid(), id, "catchingUp", from, from, to, 0, false, false, false, false, "");
@@ -443,7 +447,7 @@ public sealed partial class MultiverseService
                     var last = _slice! with { Stage = whole ? "done" : "cancelled", Done = true, Partial = !whole, AtMs = world.CurrentDate.TotalMilliseconds };
                     if (whole) last = last with { Progress = 1 };
                     _slice = last;
-                    if (whole) Stand(new Near(id, world, sink), _leaving);
+                    if (whole) Stand(new Near(id, world, sink), _ending);
                 }
             }
         }

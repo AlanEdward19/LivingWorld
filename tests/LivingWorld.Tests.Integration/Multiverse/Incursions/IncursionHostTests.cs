@@ -643,7 +643,7 @@ public class IncursionHostTests
             int journal = host.Service.Registry()!.Journal.Count, alive = Living(host.World);
             var leaving = host.World.Npcs.Where(n => n is { IsAlive: true, ControllerId: null }).OrderBy(n => n.Id.Value).Take(3).Select(n => n.Id).ToArray();
             ulong seed = host.Library.Info(other)!.Seed;
-            foreach (var npc in leaving) host.World.TouchMultiverse().Request(new CrossingRequest(npc, host.World.CurrentDate.TotalMilliseconds, "fenda", ToSeed: seed));
+            foreach (var npc in leaving) host.World.TouchMultiverse().Request(new CrossingRequest(npc, host.World.CurrentDate.TotalMilliseconds, "fenda", RiftTo: seed));
             host.Library.FinishDailySave(wait: true);
 
             int saves = 0;
@@ -756,7 +756,7 @@ public class IncursionHostTests
         host.LiveWaiting(1, hours: MultiverseHost.Day - 1);
         host.Library.Settling!();
         var leaving = host.World.Npcs.Where(n => n is { IsAlive: true, ControllerId: null }).OrderBy(n => n.Id.Value).First().Id;
-        host.World.TouchMultiverse().Request(new CrossingRequest(leaving, host.World.CurrentDate.TotalMilliseconds, "fenda", ToSeed: host.Library.Info(line)!.Seed));
+        host.World.TouchMultiverse().Request(new CrossingRequest(leaving, host.World.CurrentDate.TotalMilliseconds, "fenda", RiftTo: host.Library.Info(line)!.Seed));
         lock (host.Library.Gate)
         {
             host.LoopTick();

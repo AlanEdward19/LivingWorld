@@ -43,10 +43,16 @@ public sealed class City
 
     public AggregatePopulationPool AggregatePool { get; private set; }
 
-    // SPEC_DEVIATION: design.md prometia estes 3 campos como stub vazio. Sempre a mesma
+    // SPEC_DEVIATION: design.md prometia estes 2 campos como stub vazio. Sempre a mesma
     // instância singleton — nenhum estado a carregar, então não afeta round-trip/conservação.
     public CityGovernment Government => CityGovernment.Empty;
-    public CityCulture Culture => CityCulture.Empty;
+
+    /// <summary>#115: perfil de valores e cultura dominante; <see cref="CityCulture.Empty"/> sem o bloco de cultura. Fica entre os dois
+    /// de propósito: a ordem dos campos entra no hash, e o mundo sem cultura guarda o de antes.</summary>
+    public CityCulture Culture { get; private set; }
+
+    public void SetCulture(CityCulture culture) => Culture = culture;
+
     public CityTechnology Technology => CityTechnology.Empty;
 
     // SPEC_DEVIATION: design.md declara City.ConstructionQueue/BuildingIds, mas a foundation
@@ -119,7 +125,8 @@ public sealed class City
         long? mergeScheduledAtTick = null,
         Money treasury = default,
         long? founderId = null,
-        long? founderHouse = null)
+        long? founderHouse = null,
+        CityCulture? culture = null)
     {
         Id = id;
         Location = location;
@@ -137,6 +144,7 @@ public sealed class City
         Treasury = treasury;
         FounderId = founderId;
         FounderHouse = founderHouse;
+        Culture = culture ?? CityCulture.Empty;
     }
 
     public void SetCanonSlots(IReadOnlyList<ReportState> slots)

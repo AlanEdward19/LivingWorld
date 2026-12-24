@@ -50,14 +50,14 @@ func _key(code: int) -> InputEventKey:
 func test_the_buttons_come_from_the_scenario_list_and_mark_the_current_speed() -> void:
 	var frame := PlayerFrame.new()
 	frame.set_speed(_time_view(10))
-	eq(frame.speed_buttons.map(func(b): return String(b.text)), ["II", "1×", "3×", "10×", "60×", "300×", "Pular"] as Array, "pausa, a lista do cenário e o pulo (#535)")
-	eq(frame.speed_buttons[3].button_pressed, true, "o 10× está marcado")
-	eq(frame.speed_buttons[1].button_pressed, false, "e o 1× não")
-	check("tempo real" in frame.speed_buttons[1].tooltip_text, "o 1× diz que é tempo real")
+	eq(frame.speed_values.map(func(v): return frame.speed_text(int(v))), ["II", "1×", "3×", "10×", "60×", "300×", "Pular"] as Array, "pausa, a lista do cenário e o pulo (#535)")
+	eq(frame.speed_entries()[3].on, true, "o 10× está marcado")
+	eq(frame.speed_entries()[1].on, false, "e o 1× não")
+	check("tempo real" in frame.speed_entries()[1].tip, "o 1× diz que é tempo real")
 	var chosen: Array = []
 	frame.speed_chosen.connect(func(speed: int): chosen.append(speed))
-	frame.speed_buttons[5].pressed.emit()
-	frame.speed_buttons[0].pressed.emit()
+	frame.speed_entries()[5].run.call()
+	frame.speed_entries()[0].run.call()
 	eq(chosen, [300, 0] as Array, "o botão pede o valor da velocidade (300×), não a posição")
 	eq(frame.speed_for_key(0), 0, "a tecla 0 é a pausa")
 	eq(frame.speed_for_key(1), 1, "a 1 é a primeira da lista")
@@ -65,7 +65,7 @@ func test_the_buttons_come_from_the_scenario_list_and_mark_the_current_speed() -
 	eq(frame.speed_for_key(6), -1, "a 6 é o pulo (#535)")
 	eq(frame.speed_for_key(7), PlayerFrame.NO_KEY, "sem a sétima, a tecla não faz nada")
 	frame.set_speed({"canSkip": true, "speed": 1, "maxSpeed": 2})
-	eq(frame.speed_buttons.size(), 4, "cenário antigo (sem lista): pausa, 1×, 2× e o pulo")
+	eq(frame.speed_values.size(), 4, "cenário antigo (sem lista): pausa, 1×, 2× e o pulo")
 	frame.free()
 
 
@@ -80,7 +80,7 @@ func test_the_keys_zero_to_five_ask_the_engine_for_the_listed_speed() -> void:
 		await tree.process_frame
 	eq(int(transport.bodies["POST /players/p-1/speed"].back().get("speed", -1)), 300, "a tecla 5 pede 300×")
 	eq(hud.speed_now(), 300, "o HUD adota o que o motor respondeu")
-	eq(hud.frame.speed_buttons[5].button_pressed, true, "o botão 300× fica marcado")
+	eq(hud.frame.speed_entries()[5].on, true, "o botão 300× fica marcado")
 	var calls: int = transport.count_calls("POST /players/p-1/speed")
 	hud._unhandled_input(_key(KEY_7))
 	for i in 6:

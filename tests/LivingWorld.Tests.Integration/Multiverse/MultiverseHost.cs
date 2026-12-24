@@ -53,6 +53,7 @@ internal sealed class MultiverseHost : IDisposable
     public PlayerCommandGateway Gateway { get; }
     public MultiverseService Service { get; }
     public WorldState World => Host.Current;
+    public BufferingWorldEventSink Sink => _sink;
 
     /// <summary>Uma falha posta de propósito no instante em que o universo aberto ia ser trocado: o disco fica como numa queda ali.</summary>
     public bool FailSwitch { get; set; }
@@ -135,9 +136,9 @@ internal sealed class MultiverseHost : IDisposable
     });
 
     /// <summary>Entra e espera a simulação sob demanda; devolve o andamento final.</summary>
-    public MultiverseJobView Enter(Guid id)
+    public MultiverseJobView Enter(Guid id, Voyager? voyager = null)
     {
-        var started = Service.Enter(id);
+        var started = Service.Enter(id, voyager);
         Assert.True(started.Ok, started.Error);
         Wait();
         var job = Service.Job(started.Value!.JobId)!;
@@ -146,6 +147,20 @@ internal sealed class MultiverseHost : IDisposable
     }
 
     public void WaitCollision() => Service.Following.GetAwaiter().GetResult();
+
+    /// <summary>Quem joga começou uma passagem: o mundo anda até ela o levar, falhar ou ser desfeita, e o hospedeiro acabar. <paramref name="until"/>: para antes.</summary>
+    public void Through(string player, Func<bool>? until = null)
+    {
+        for (int at = 0; at < 60_000; at += 100)
+        {
+            if (until?.Invoke() == true) return;
+            Host.Clock.Tick(World, 100);
+            if (PlayerCommands.ControlledBy(World, player) is { } npc && World.Multiverse!.OngoingOf(npc.Id) is { Step: not PassageStep.Arrive }) continue;
+            Service.Following.GetAwaiter().GetResult();
+            return;
+        }
+        Assert.Fail("a passagem não acabou");
+    }
 
     public void Wait() => Service.Running.GetAwaiter().GetResult();
 

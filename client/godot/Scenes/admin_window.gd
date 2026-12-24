@@ -88,6 +88,16 @@ func _init() -> void:
 	_build_audit_tab()
 
 
+## #1167: este mundo tem linhas do tempo, e quem administra vai a qualquer dia e a qualquer linha por aqui.
+func offer_lines(action: Callable) -> void:
+	var lines := Button.new()
+	lines.text = "Linhas do tempo"
+	lines.tooltip_text = "Voltar a um dia, mudar de linha, comparar e apagar"
+	lines.pressed.connect(action)
+	actor_input.get_parent().add_child(lines)
+	actor_input.get_parent().move_child(lines, 1)
+
+
 func open() -> void:
 	is_open = true
 	visible = true
@@ -202,7 +212,8 @@ func pause_banner(status: Dictionary) -> String:
 		return ""
 	if status.get("pausedBy") == null:
 		return "Mundo pausado"
-	return "Pausado por %s desde %s: %s" % [String(status.pausedBy), date_of.call(WorldTime.hours_of(status, "pausedAtMs")), String(status.get("pauseReason", ""))]
+	var reason := String(status.get("pauseReason", ""))
+	return "Pausado por %s desde %s%s" % [String(status.pausedBy), date_of.call(WorldTime.hours_of(status, "pausedAtMs")), ": " + reason if reason != "" else ""]
 
 
 ## O relógio voltou a andar (retomada de outro operador ou teto vencido): esquece a pausa lembrada.

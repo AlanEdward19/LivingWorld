@@ -8,6 +8,8 @@ const WaitLine := preload("res://Scenes/incursion_wait.gd")
 const RiftStep := preload("res://Scenes/dev/rift_step.gd")
 const City := preload("res://Scenes/render/rift_city.gd")
 const Rift := preload("res://Scenes/render/rift_sky.gd")
+const Debris := preload("res://Scenes/render/rift_debris.gd")
+const Grid := preload("res://Scenes/grid.gd")
 const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 
@@ -454,3 +456,22 @@ func test_the_light_never_comes_on_in_a_stopped_world_nor_blinks_when_the_engine
 	app.world_ms = 200.0 * hour
 	eq(peak.call(1.0), 1.0, "a que esperou e agora vai decidir também é coberta")
 	app.queue_free()
+
+
+## #308: os pedaços saem do chão também na serra; no mundo plano, do zero de sempre.
+func test_debris_leaves_from_the_ground_on_a_hill() -> void:
+	var kept := [Grid.hills, Grid.hill_nx, Grid.hill_ny, Grid.hill_top]
+	Grid.clear_hills()
+	eq(Debris.lifts_around(Vector3(50, 0, 50)), Vector4.ZERO, "plano")
+	var corners := PackedFloat32Array()
+	for z in 101:
+		for x in 101:
+			corners.append(10.0 + 0.4 * x) # a encosta sobe para leste
+	Grid.use_hills(corners.to_byte_array(), 100, 100)
+	var lifts: Vector4 = Debris.lifts_around(Vector3(50, 0, 50))
+	check(absf(lifts.x - Grid.lift_at(28.0, 28.0)) < 0.001 and lifts.y > lifts.x and is_equal_approx(lifts.x, lifts.z), "cada canto na altura do seu chão: %s" % lifts)
+	check(absf((lifts.x + lifts.w) * 0.5 - Grid.lift_at(50.0, 50.0)) < 0.01, "e o meio também")
+	Grid.hills = kept[0]
+	Grid.hill_nx = kept[1]
+	Grid.hill_ny = kept[2]
+	Grid.hill_top = kept[3]

@@ -2,7 +2,7 @@ extends PanelContainer
 ## #912: a linha discreta que diz por que a colisão espera: o outro universo vive o tempo que deve (`jobs/current`), quanto já viveu e quantos
 ## dias faltam (`daysLeft`). Só existe com uma incursão à vista, e só aparece quando há o que dizer.
 
-const WORKING := ["catchingUp", "colliding"] ## as etapas do trabalho que são de uma incursão
+const WORKING := "catchingUp" ## a etapa do trabalho que é de uma incursão
 
 const STEADY := 3 ## respostas seguidas com o mesmo trabalho antes de falar dele: a fatia de um dia comum acaba antes, e a linha piscaria
 
@@ -49,7 +49,7 @@ func tell(one: Dictionary, job: Variant) -> void:
 
 
 static func working(job: Variant) -> bool:
-	return job is Dictionary and job.get("done") == false and WORKING.has(job.get("stage"))
+	return job is Dictionary and job.get("done") == false and job.get("stage") == WORKING
 
 
 ## Pura.

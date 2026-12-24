@@ -109,15 +109,18 @@ public static class IncursionReaction
         var center = world.Cities.OrderByDescending(c => world.Npcs.Count(n => n.IsAlive && n.City == c.Id)).ThenBy(c => c.Id.Value).FirstOrDefault()?.Location
             ?? new CellCoord(world.Map.Width / 2, world.Map.Height / 2);
         var spot = OnMap(world, new CellCoord(center.X + (int)(hash % 13) - 6, center.Y + (int)((hash >> 8) % 13) - 6));
-        for (int ring = 0; ring <= SpotCells; ring++) // no chão firme mais perto dali; se não há, ali mesmo
+        for (int ring = 0; ring <= SpotCells; ring++) // no chão firme mais perto dali, fora de encosta e de mina (#308); se não há, ali mesmo
             for (int y = -ring; y <= ring; y++)
                 for (int x = -ring; x <= ring; x++)
-                    if (Math.Max(Math.Abs(x), Math.Abs(y)) == ring && Ground(world, new CellCoord(spot.X + x, spot.Y + y))) return new CellCoord(spot.X + x, spot.Y + y);
+                    if (Math.Max(Math.Abs(x), Math.Abs(y)) == ring && Level(world, new CellCoord(spot.X + x, spot.Y + y))) return new CellCoord(spot.X + x, spot.Y + y);
         return spot;
     }
 
     /// <summary>Chão em que se fica de pé: é onde os mundos se tocam e aonde se vai olhar ou se refugiar.</summary>
-    private static bool Ground(WorldState world, CellCoord cell) => world.Map.TryGetCell(cell, out var ground) && !ground.HasWater;
+    private static bool Ground(WorldState world, CellCoord cell) => world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && world.Mines?.Keeps(cell) != true;
+
+    /// <summary>Chão em que se vive: também não é encosta.</summary>
+    private static bool Level(WorldState world, CellCoord cell) => Ground(world, cell) && world.Map.IsBuildable(world.Map.CellAt(cell));
 
     public static CellCoord OnMap(WorldState world, CellCoord cell) => new(Math.Clamp(cell.X, 0, world.Map.Width - 1), Math.Clamp(cell.Y, 0, world.Map.Height - 1));
 }

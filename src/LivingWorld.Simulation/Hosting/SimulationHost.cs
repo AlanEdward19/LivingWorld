@@ -185,12 +185,7 @@ public sealed class SimulationHost(WorldHost host)
             beforeRecord?.Invoke();
             players.EndSkip(world, reason);
         }
-        var plan = Plan(world, players);
-        if (plan.DeltaMs != players.Log.TickDeltaMs)
-        {
-            beforeRecord?.Invoke();
-            players.SetTickDelta(world, "host", plan.DeltaMs);
-        }
+        var plan = Adopt(world, players, beforeRecord);
         host.Clock.Tick(world, plan.DeltaMs);
         if (world.SlowRequested) // #272: a campainha tocou para o jogador: o tempo volta a 1× (o jogador ouve e atende antes de o visitante desistir)
         {
@@ -199,6 +194,22 @@ public sealed class SimulationHost(WorldHost host)
         }
 
         LastPlan = plan;
+        return plan;
+    }
+
+    /// <summary>#600: o mundo passa já ao Δ do ritmo em vigor, sem andar um tick. Quem acaba de entrar num corpo age no passo fino antes do
+    /// primeiro tick (o guia aberto segura o relógio): sem isto o primeiro uso de um móvel via o Δ de uma hora de quando não havia ninguém.</summary>
+    public void AdoptRhythm(PlayerService players, Action? beforeRecord = null)
+    {
+        if (!host.Current.FineTime) Adopt(host.Current, players, beforeRecord); // já no passo fino, o Δ em vigor fica: quem o troca é o próximo tick
+    }
+
+    private RhythmPlan Adopt(WorldState world, PlayerService players, Action? beforeRecord)
+    {
+        var plan = Plan(world, players);
+        if (plan.DeltaMs == players.Log.TickDeltaMs && plan.DeltaMs == world.TickDeltaMs) return plan;
+        if (plan.DeltaMs != players.Log.TickDeltaMs) beforeRecord?.Invoke();
+        players.SetTickDelta(world, "host", plan.DeltaMs);
         return plan;
     }
 

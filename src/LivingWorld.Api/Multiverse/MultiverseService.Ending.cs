@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Multiverse.Incursions;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
+using CrossingStages = LivingWorld.Simulation.Multiverse.Passages;
 
 namespace LivingWorld.Api.Multiverse;
 
@@ -23,18 +24,18 @@ public sealed partial class MultiverseService
     private sealed record Leaving(Guid Id, WorldState World, BufferingWorldEventSink Sink, List<Action> Known);
 
     private Near? _ready;
-    private Leaving? _leaving;
+    private Leaving? _ending;
 
     private void Stand(Near? ready, Leaving? leaving)
     {
-        (_ready, _leaving) = (ready, leaving);
+        (_ready, _ending) = (ready, leaving);
         _library.HoldOpen(ready?.Id, leaving?.Id); // o arquivo deles não fecha: é nele que o fim se grava
     }
 
     /// <summary>Outro mundo foi montado do disco para <paramref name="id"/>, ou ele abriu: o que estava pronto já não é o de agora.</summary>
     private void Restored(Guid id)
     {
-        if (_ready?.Id == id) Stand(null, _leaving);
+        if (_ready?.Id == id) Stand(null, _ending);
     }
 
     /// <summary>A primeira virada de dia em <paramref name="ms"/> ou depois, no calendário de quem tem essa data.</summary>
@@ -58,6 +59,22 @@ public sealed partial class MultiverseService
 
     /// <summary>O aberto é um dos que acabam: quem joga vai com quem escapa.</summary>
     private static bool Homeless(IncursionRecord record, Guid active) => record.Lost == active || (Both(record) && record.Involves(active));
+
+    private const string EndedError = "Este universo acabou: não há para onde ir.";
+
+    /// <summary>Ainda se vai a <paramref name="universe"/>. O que o prazo já condenou não vale desde essa virada, mesmo que o fim dele ainda corra ao lado: a resposta não depende da máquina.</summary>
+    private static bool Stands(MultiverseRegistry registry, UniverseRecord universe) =>
+        universe.Ended is null && registry.Incursions?.Records.Any(r => r is { Over: false, SettledElapsedMs: not null } && Homeless(r, universe.Id)) != true;
+
+    /// <summary>Quem abria passagem para um universo que acabou: ela se desfaz, com o preço de volta, e a pessoa fica onde está.</summary>
+    private static bool Unmake(Place place)
+    {
+        bool changed = false;
+        foreach (var crossing in (place.World.Multiverse!.Ongoing ?? []).Where(o => o.ToSeed is not null).ToArray())
+            if (place.Registry.Universes.FirstOrDefault(u => u.Seed == crossing.ToSeed) is not { } to || !Stands(place.Registry, to))
+                changed |= CrossingStages.Unmake(place.World, place.Context, crossing);
+        return changed;
+    }
 
     /// <summary>O desfecho que o registro dá hoje, e quem acaba nele.</summary>
     private static IncursionRecord Fate(MultiverseRegistry registry, IncursionRules rules, IncursionRecord record)
@@ -224,7 +241,7 @@ public sealed partial class MultiverseService
         WorldState world;
         BufferingWorldEventSink sink;
         List<Action> known = [];
-        if (_leaving is { } old && old.Id == id)
+        if (_ending is { } old && old.Id == id)
         {
             _library.WaitDaySave(id); // o último dia dele ainda pode estar se codificando
             (world, sink, known) = (old.World, old.Sink, old.Known);
@@ -295,23 +312,23 @@ public sealed partial class MultiverseService
             }
             foreach (var absent in world.Multiverse.Absent.Where(a => a.InTransit is not null).ToArray()) Crossing.Settle(world, absent.CrossingId);
         }
-        Passed();
+        Third();
         int dead = WorldEnding.Finish(world, ctx, record.Id, outcome);
-        Passed();
+        Third();
         lock (_library.Gate) registry.End(id, new UniverseEnd(world.CurrentDate.TotalMilliseconds, record.Id, outcome.Id, population, escaped, dead, WorldEnding.Coin(world), WorldEnding.Goods(world)));
         Save();
-        Passed();
+        Third();
     }
 
     private long RefugeNow(MultiverseRegistry registry, Guid refuge) => refuge == _library.CurrentId ? _host.Current.CurrentDate.TotalMilliseconds : registry.NowMs(registry.Find(refuge)!);
 
     /// <summary>Um terço do fim de um universo passou: só o passo das horas do aberto olha isto (<see cref="Behind"/>).</summary>
-    private void Passed() => Interlocked.Add(ref _sliceLived, EndDays * DayMs(_host.Current) / WorldMillis.PerHour / 3);
+    private void Third() => Interlocked.Add(ref _sliceLived, EndDays * DayMs(_host.Current) / WorldMillis.PerHour / 3);
 
     private const long EndDays = 6; // quantos dias de fatia vale, no passo das horas, o fim de um universo
 
     /// <summary>Na véspera: se o desfecho que vem por aí tira o chão de quem joga, o refúgio já fica montado, vivido até uma virada de dia. Com os dois no fim, ele é aberto agora.</summary>
-    private void Prepare(MultiverseRegistry registry, string incursionId)
+    private void PrepareRefuge(MultiverseRegistry registry, string incursionId)
     {
         Guid? to;
         Place here;

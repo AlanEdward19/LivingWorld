@@ -63,7 +63,12 @@ func observe(id: int, actor, power: Dictionary, now_ms: float) -> void:
 	if state != null and state.actor != actor:
 		forget(id)
 		state = null
-	if layer.catalog.is_empty() and not power.is_empty(): # cenário sem `Presentation`: só o corpo fora do chão, que é do motor
+	var braced := 0.0
+	var spare := _spare(actor)
+	if id > DEV_ID and _people.has(spare): # quem se concentrava passou a ter poder à vista: um estado só por corpo
+		braced = _people[spare].brace
+		forget(spare)
+	if layer.catalog.is_empty() and id > DEV_ID and not power.is_empty(): # cenário sem `Presentation`: só o corpo fora do chão, que é do motor
 		power = {"manifested": false, "form": "", "charge": 0.0, "energy": 0.0, "energy_max": 0.0, "casts": [], "air": power.air}
 	if power.is_empty() or actor == null:
 		if state != null:
@@ -74,7 +79,7 @@ func observe(id: int, actor, power: Dictionary, now_ms: float) -> void:
 		if not _shows(power):
 			return
 		state = {"actor": actor, "body": PowerBody.new(actor), "aura": 0, "casts": {}, "change": 0, "fire": "", "fire_left": 0.0, "last": actor.position,
-			"yaw": actor.rotation.y, "speed": 0.0, "fell": 0.0, "rising": false, "leaving": false, "seen_from": Vector3.INF, "upright": 0.0, "wind": 0.0}
+			"yaw": actor.rotation.y, "speed": 0.0, "fell": 0.0, "rising": false, "leaving": false, "seen_from": Vector3.INF, "upright": 0.0, "wind": 0.0, "brace": braced}
 		actor.power = state.body
 		_people[id] = state
 		_tell()
@@ -196,14 +201,46 @@ func _strike(state: Dictionary, kind: String, seconds: float) -> void:
 	state.body.strike_pose(state.fire, true)
 
 
+## #1167: o corpo se concentra (`k` 0..1) por algo que não é um uso de poder à vista, como abrir uma passagem; 0 = solta.
+func brace(actor, k: float) -> void:
+	for id in _people:
+		if _people[id].actor == actor and id > DEV_ID:
+			_people[id].brace = k
+			return
+	if k > 0.0:
+		observe(_spare(actor), actor, {"manifested": false, "form": "", "charge": k, "energy": 0.0, "energy_max": 0.0, "casts": [], "air": {}}, 0.0)
+	elif _people.has(_spare(actor)):
+		observe(_spare(actor), actor, {}, 0.0)
+
+
+## O lugar de um corpo que se mexe sem poder à vista (`DEV_ID` ou abaixo): o que já é dele, ou o primeiro livre. Dois podem abrir passagem juntos.
+func _spare(actor) -> int:
+	var id := DEV_ID
+	while _people.has(id):
+		if is_instance_valid(_people[id].actor) and _people[id].actor == actor:
+			return id
+		id -= 1
+	return id
+
+
+## #1167: cai e se levanta, como quem pousa mal.
+func fall(actor) -> void:
+	brace(actor, 0.01)
+	for state in _people.values():
+		if state.actor == actor:
+			state.body.strike_pose("land", true)
+	brace(actor, 0.0)
+
+
 ## O gesto do disparo sem uso do motor (os passos de desenvolvimento): o corpo volta ao de sempre depois dele.
 func gesture(actor, kind: String, seconds: float) -> void:
 	if not (kind in TWO_HANDS or kind in ONE_HAND):
 		return
 	var mine: Array = _people.values().filter(func(state: Dictionary) -> bool: return state.actor == actor)
 	if mine.is_empty():
-		observe(DEV_ID, actor, {"manifested": true, "form": "", "charge": 0.0, "energy": 0.0, "energy_max": 0.0, "casts": [], "air": {}}, 0.0)
-		mine = [_people[DEV_ID]]
+		var spare := _spare(actor)
+		observe(spare, actor, {"manifested": true, "form": "", "charge": 0.0, "energy": 0.0, "energy_max": 0.0, "casts": [], "air": {}}, 0.0)
+		mine = [_people[spare]]
 		mine[0].power.manifested = false
 		mine[0].leaving = true
 	_strike(mine[0], kind, seconds)
@@ -245,7 +282,7 @@ func _thread(state: Dictionary, spec: Dictionary, now_ms: float) -> Variant:
 	var actor = state.actor
 	var wish: Variant = null
 	if air.get("hold") != null:
-		var held := Vector3(air.hold.x * Grid.CELL, Grid.units(air.hold.y) - Room.HOOK_DOWN, air.hold.z * Grid.CELL)
+		var held := Grid.on_ground(Vector3(air.hold.x * Grid.CELL, 0.0, air.hold.z * Grid.CELL), Grid.units(air.hold.y) - Room.HOOK_DOWN) # #308: o motor conta do chão dali
 		spec.normal = (actor.position - held).slide(Vector3.UP).normalized()
 		wish = held + spec.normal * (Room.TRIM + Room.HOOK_OUT)
 	if air.get("anchor", -1) < 0 or not thread_of.is_valid():
@@ -255,7 +292,7 @@ func _thread(state: Dictionary, spec: Dictionary, now_ms: float) -> Variant:
 	for i in THREAD_LOOKS:
 		var t := float(i) / (THREAD_LOOKS - 1)
 		var at: Vector3 = (actor.position as Vector3).lerp(land, t)
-		path.append(Vector3(at.x, Grid.units(height_m(air, lerpf(maxf(now_ms, air.start), air.end, t))) + 0.8 * actor.scale.y, at.z))
+		path.append(Grid.on_ground(at, Grid.units(height_m(air, lerpf(maxf(now_ms, air.start), air.end, t))) + 0.8 * actor.scale.y))
 	var found: Dictionary = thread_of.call(air.anchor, path, wish)
 	if found.is_empty():
 		return wish
@@ -372,7 +409,7 @@ func _advance(state: Dictionary, delta: float, now_ms: float) -> void:
 		state.last = actor.position
 		state.yaw = actor.rotation.y
 	state.fire_left = maxf(0.0, state.fire_left - delta)
-	state.wind = 0.0
+	state.wind = state.brace
 	for entry in state.casts.values():
 		if entry.when > 0.0:
 			var release: float = entry.cast.get("release", 0.0)
@@ -443,7 +480,8 @@ func _climb(state: Dictionary, delta: float, now_ms: float) -> void:
 	var body = state.body
 	var air: Dictionary = state.power.air
 	var metres := height_m(air, now_ms)
-	body.high = maxf(state.actor.position.y, 0.0) / maxf(state.actor.scale.y, 0.01) if not air.get("route", []).is_empty() else 0.0
+	var body_at: Vector3 = state.actor.position
+	body.high = maxf(body_at.y - Grid.lift_at(body_at.x, body_at.z), 0.0) / maxf(state.actor.scale.y, 0.01) if not air.get("route", []).is_empty() else 0.0
 	if not air.get("route", []).is_empty(): # a viagem de um NPC: a rota desenhada já traz a altura (`npc_renderer._apply_route`)
 		metres = 0.0
 	var goal: float = Grid.units(metres) / maxf(state.actor.scale.y, 0.01) if metres > AIR_M else 0.0
