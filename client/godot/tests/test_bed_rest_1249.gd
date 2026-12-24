@@ -1,18 +1,24 @@
 extends "res://tests/test_base.gd"
-## #1249: quem deita encosta. Em toda cama do catálogo e na cama própria, do mais alto ao mais baixo e a criança, o tronco, a coxa, o pé e a
-## cabeça ficam a no máximo 3 cm do que está embaixo deles, sem entrar mais de 2 cm; e a cabeça de quem não cabe não sobe na cabeceira.
+## #1249: quem deita encosta. Em toda cama do catálogo e na cama própria, do mais alto ao mais baixo e a criança, o quadril e os ombros ficam
+## a no máximo 2 cm do que está embaixo deles, e a coxa, o pé e a cabeça a no máximo 3, sem entrar mais de 2 cm (no travesseiro a cabeça
+## afunda até 10). O tronco não se ergue para a cabeça alcançar o travesseiro: quem dobra é o pescoço.
 
 const Rooms := preload("res://tests/test_no_clipping.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const ClipWatch := preload("res://Scenes/clip_watch.gd")
+const BedRest := preload("res://Scenes/bed_rest.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 const Grid := preload("res://Scenes/grid.gd")
 
 const AIR_M := 0.03
 const SUNK_M := 0.02
-const RESTING := ["tronco", "coxa", "pé", "cabeça"]
+const BACK_AIR_M := 0.02 ## o quadril e os ombros
+const NECK_DEG := 28.0 ## além disto o queixo encosta no peito
+const TRUNK_DEG := 8.1
+const RESTING := ["coxa", "pé", "cabeça"]
+const BACK := ["quadril das costas", "ombros"]
 const WHO := {
 	"alto": {"stage": "Adult", "age": 34, "sex": "Male", "height_cm": 194},
 	"médio": {"stage": "Adult", "age": 40, "sex": "Male", "height_cm": 170},
@@ -38,6 +44,9 @@ func _beds() -> Array:
 ## Por parte do corpo, o vão (m; negativo = entrou) até o topo do que está sob cada ponto; o pé que passa da beira não tem o que o sustente.
 func _gaps(actor, boxes: Array) -> Dictionary:
 	var out := {}
+	var inv: Transform3D = actor._body.global_transform.affine_inverse()
+	var crown: Vector3 = actor._head.global_transform.basis.y
+	var neck: Vector3 = actor._head.global_transform * Vector3(0, BedRest.NECK_Y, 0)
 	for found in ClipProbe.body_meshes(actor):
 		var part := found as MeshInstance3D
 		var label := ClipProbe.part_label(actor, part)
@@ -45,6 +54,11 @@ func _gaps(actor, boxes: Array) -> Dictionary:
 		var over := boxes.any(func(box): return middle.x > box.world.position.x and middle.x < box.world.end.x and middle.z > box.world.position.z and middle.z < box.world.end.z)
 		for p in ClipProbe.mesh_points(part.mesh):
 			var w := part.global_transform * p
+			if label == "cabeça" and (part.global_transform * p - neck).dot(crown) < 0.0:
+				continue # o cabelo comprido e o pé do pescoço ficam dentro do travesseiro e da gola
+			if label in BACK + ["tronco"]:
+				var along: float = ((inv * w).y - actor.hip_y) / (actor.HEAD_AT.y - actor.hip_y)
+				label = BACK[0] if along < 0.5 else (BACK[1] if along > 0.6 else "tronco")
 			var top := -INF
 			for box in boxes:
 				var at: AABB = box.world
@@ -59,10 +73,15 @@ func _rests(actor, boxes: Array, why: String, hands := true) -> void:
 	var gaps := _gaps(actor, boxes)
 	for label in RESTING + (["mão"] if hands else []):
 		check(float(gaps.get(label, 0.0)) <= AIR_M, "%s: %s a %.1f cm do que o sustenta" % [why, label, float(gaps.get(label, 0.0)) * 100.0])
-	for label in ["tronco", "cabeça"]:
-		check(gaps.has(label), "%s: %s em cima da cama" % [why, label])
+	for label in BACK:
+		check(float(gaps.get(label, INF)) <= BACK_AIR_M, "%s: %s a %.1f cm do que os sustenta" % [why, label, float(gaps.get(label, INF)) * 100.0])
+	check(gaps.has("cabeça"), "%s: cabeça em cima da cama" % why)
+	var rise := absf(rad_to_deg(actor._body.rotation.x) + 90.0)
+	check(rise <= TRUNK_DEG, "%s: o tronco se ergue %.1f graus" % [why, rise])
+	var nod := rad_to_deg(actor._body.rotation.x + actor._head.rotation.x) + 90.0
+	check(nod <= NECK_DEG, "%s: o pescoço dobra %.1f graus" % [why, nod])
 	for label in gaps:
-		check(float(gaps[label]) >= -SUNK_M, "%s: %s entrou %.1f cm" % [why, label, -float(gaps[label]) * 100.0])
+		check(float(gaps[label]) >= -(ClipProbe.PILLOW_M if label == "cabeça" else SUNK_M), "%s: %s entrou %.1f cm" % [why, label, -float(gaps[label]) * 100.0])
 
 
 func _settle(actors: Array) -> void:

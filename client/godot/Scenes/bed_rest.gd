@@ -1,6 +1,6 @@
 extends RefCounted
-## #1249: o corpo deitado de costas numa peça MEDIDA (a cama, a esteira, o leito próprio): as costas, a nuca, a coxa e o pé encostam cada um
-## no que está embaixo dele, na malha que a pessoa tem (altura, idade, roupa). Quem é mais comprido que o colchão desce até a nuca
+## #1249: o corpo deitado de costas numa peça MEDIDA (a cama, a esteira, o leito próprio): o quadril, os ombros, a nuca, a coxa e o pé
+## encostam cada um no que está embaixo dele; o tronco fica no plano do colchão e quem dobra para o travesseiro é o pescoço, na malha que a pessoa tem (altura, idade, roupa). Quem é mais comprido que o colchão desce até a nuca
 ## livrar a cabeceira e passa o pé da beira; a cabeça não sobe nela. A conta é feita uma vez por corpo e peça (`npc_actor.bed_rest`), não por
 ## quadro. Unidades do boneco no referencial do ator, +z para os pés; as caixas (`UseAnchor.measure`) chegam em metros.
 
@@ -9,9 +9,20 @@ const UseAnchor := preload("res://Scenes/use_anchor.gd")
 
 const PRESS_M := 0.005 ## o tecido cede isto sob o peso; a madeira, nada
 const CELL := Vector2(0.04, 0.02) ## da malha só conta o ponto mais baixo de cada quadrinho destes (unidades), visto de baixo; ao comprido, menor que `EDGE`
-const NAPE := 0.2 ## a cabeça olha isto (rad) para os pés, deitada
+const NAPE := 0.2 ## a cabeça de quem não tem peça medida embaixo olha isto (rad) para os pés
+const NOD := Vector2(-0.15, 0.75) ## o quanto o pescoço dobra (rad): para trás e para a frente
+const NECK_Y := -0.13 ## onde o pescoço dobra (na malha da cabeça, `NpcMesh.head`): dentro da gola
+const PILLOW_M := 0.04 ## o travesseiro cede isto sob a cabeça
+const TRUNK_MAX := 0.14 ## o tronco só se inclina até aqui (8 graus): o que as costas de cada um pedem para o quadril e os ombros encostarem
+const SLIDE_M := 0.02 ## de quanto em quanto o corpo escorrega para os pés, até `SLIDES` vezes
+const SLIDES := 10
+const HOLLOW_M := 0.012 ## o ar aceito sob o quadril ou os ombros
+const NOD_EASY := 0.43 ## além disto (25 graus) o queixo encosta no peito
+const SINK_M := 0.013 ## de quanto em quanto o travesseiro cede mais, até `SINKS` vezes
+const SINKS := 4
+const CHEST := 0.6 ## acima disto (fração do quadril ao pescoço) as costas são os ombros; abaixo da metade, o quadril
 const TILT_MAX := 0.6
-const LEAN := 0.2 ## o corpo erguido no travesseiro encosta primeiro a ponta de baixo de cada malha
+const LEAN := 0.2 ## a cabeça dobrada no travesseiro encosta primeiro a ponta de baixo de cada malha
 const PASSES := 5
 const REACH_M := 1.2 ## o que tem o topo acima disto não é onde se deita (a prateleira, a parede)
 const ARM_MAX := 0.9
@@ -20,7 +31,7 @@ const LEVEL := 0.015 ## uma perna mais baixa que a outra por mais que isto passo
 const EDGE := 0.025 ## a beira de cada caixa conta esta folga (unidades): a respiração estica o tronco por cima dela
 
 
-## {axis: altura do quadril, hip_z, tilt: o quanto o tronco se ergue no travesseiro, legs: [[altura da junta, inclinação], ...],
+## {axis: altura do quadril, hip_z, tilt: o quanto o tronco se inclina, head: [posição no corpo, giro], legs: [[altura da junta, inclinação], ...],
 ## arms: [o quanto cada um desce do ombro], hem: ver `_hem`}.
 static func solve(a, boxes: Array, hip_z: float, k: float) -> Dictionary:
 	var pieces := _pieces(boxes, k)
@@ -30,10 +41,14 @@ static func solve(a, boxes: Array, hip_z: float, k: float) -> Dictionary:
 	if a._rig != null:
 		trunk = trunk.filter(func(part): return part != a._rig._hem and part != a._rig._pelvis)
 	var back := _points(trunk, a._body, Transform3D(Basis(), -hip))
-	var heads: Array = a._head.find_children("*", "MeshInstance3D", true, false)
+	var heads: Array = a._head.find_children("*", "MeshInstance3D", true, false).filter(func(part): return a._hat == null or part != a._hat and not a._hat.is_ancestor_of(part)) # na cama, sem chapéu
 	var facing := Transform3D(Basis(Vector3.RIGHT, NAPE - PI / 2.0) * Basis.from_scale(a._head.scale), Vector3.ZERO)
-	var nape := _points(heads, a._head, facing)
-	var neck: Vector3 = a._head.position - hip
+	var pivot := Vector3(0, NECK_Y * a._head.scale.y, 0)
+	var nape := PackedVector3Array()
+	for p in _points(heads, a._head, Transform3D(Basis.from_scale(a._head.scale), -pivot)):
+		if p.y >= 0.0: # o cabelo comprido afunda no travesseiro: não é ele que segura a cabeça
+			nape.append(p)
+	var neck: Vector3 = a.HEAD_AT - hip
 	# a nuca livra a cabeceira (o que passa da altura dela e não cede) antes de medir o travesseiro: medido onde ela cairia, o alto subia na madeira
 	var flat := Basis(Vector3.RIGHT, -PI / 2.0)
 	var axis := _held(back, flat, Vector3(0, 0, hip_z), tops)
@@ -45,18 +60,35 @@ static func solve(a, boxes: Array, hip_z: float, k: float) -> Dictionary:
 	var head_z: float = hip_z + (flat * neck).z
 	for piece in pieces:
 		var box: AABB = piece[0]
-		if not piece[2] and box.end.z < head_z and box.end.y > axis and box.position.y < axis + neck.y * sin(TILT_MAX) and absf(box.get_center().x) < box.size.x * 0.5:
+		if not piece[2] and box.end.z < head_z and box.end.y > axis and box.position.y < axis + neck.y * 0.5 and absf(box.get_center().x) < box.size.x * 0.5:
 			tops.erase(piece) # nela ninguém se apoia
 			hip_z = maxf(hip_z, box.end.z + UseAnchor.CLEAR_M / k - crown - (flat * neck).z)
-	var tilt := 0.0
-	for _n in PASSES:
-		var lean := Basis(Vector3.RIGHT, tilt - PI / 2.0)
-		axis = _held(back, lean, Vector3(0, 0, hip_z), tops)
-		var at := Vector3(0, axis, hip_z) + lean * neck
-		var short := _held(nape, Basis(), Vector3(at.x, 0, at.z), tops) - at.y
-		if short < NEAR:
+	var hips := PackedVector3Array()
+	var chest := PackedVector3Array()
+	for p in back:
+		if p.y < neck.y * 0.5:
+			hips.append(p)
+		elif p.y > neck.y * CHEST:
+			chest.append(p)
+	var pillows: Array = tops.map(func(top): return [top[0], float(top[1]) - (PILLOW_M / k if top[2] else 0.0)]) # o macio cede mais sob a cabeça que sob as costas
+	pillows.sort_custom(func(one, other): return one[1] > other[1])
+	var lain := [0.0, axis, INF, hip_z]
+	for step in SLIDES: # os ombros no vão entre a dobra da coberta e o travesseiro, ou a nuca na beira dele: o corpo escorrega para os pés
+		var z := hip_z + step * SLIDE_M / k
+		var tried := _trunk(back, hips, chest, neck.y, z, tops)
+		var nape_at := Vector3(0, tried[1], z) + Basis(Vector3.RIGHT, float(tried[0]) - PI / 2.0) * (neck + pivot)
+		tried[2] = maxf(tried[2], _held(nape, Basis(Vector3.RIGHT, NOD.y - PI / 2.0), nape_at, pillows, -INF) - nape_at.y)
+		if tried[2] < float(lain[2]) - NEAR:
+			lain = tried + [z]
+		if float(lain[2]) <= HOLLOW_M / k:
 			break
-		tilt = minf(tilt + short / maxf(neck.y, 0.01), TILT_MAX)
+	var tilt: float = lain[0]
+	axis = lain[1]
+	hip_z = lain[3]
+	var trunk_at := Basis(Vector3.RIGHT, tilt - PI / 2.0)
+	var mattress := axis - _depth(chest, trunk_at) # onde os ombros estão
+	var nod := _easy_nod(nape, Vector3(0, axis, hip_z) + trunk_at * (neck + pivot), tops, pillows, mattress, k)
+	var head := [a.HEAD_AT + pivot - Basis(Vector3.RIGHT, nod - tilt) * pivot, nod - tilt]
 	var legs: Array = []
 	for leg: Node3D in a._legs:
 		legs.append(_leg(leg, a, Vector3(leg.position.x, axis, hip_z), tops))
@@ -66,7 +98,58 @@ static func solve(a, boxes: Array, hip_z: float, k: float) -> Dictionary:
 	var arms: Array = []
 	for i in a._arms.size():
 		arms.append(_arm(a, i, Vector3(0, axis, hip_z), tilt, tops))
-	return {"axis": axis, "hip_z": hip_z, "tilt": tilt, "legs": legs, "arms": arms, "hem": _hem(a, Vector3(0, axis, hip_z), tilt, legs, tops)}
+	return {"axis": axis, "hip_z": hip_z, "tilt": tilt, "head": head, "legs": legs, "arms": arms, "hem": _hem(a, Vector3(0, axis, hip_z), tilt, legs, tops)}
+
+
+## As costas não são retas (o quadril da mulher, o ombro do homem): o tronco inclina o que falta para o quadril e os ombros encostarem.
+## [inclinação, altura do quadril, o ar que sobra sob o que ficou mais alto].
+static func _trunk(back: PackedVector3Array, hips: PackedVector3Array, chest: PackedVector3Array, reach: float, z: float, tops: Array) -> Array:
+	var at := Vector3(0, 0, z)
+	var tilt := 0.0
+	for _n in PASSES:
+		var lean := Basis(Vector3.RIGHT, tilt - PI / 2.0)
+		var short := _held(chest, lean, at, tops) - _held(hips, lean, at, tops)
+		if absf(short) < NEAR:
+			break
+		tilt = clampf(tilt + short / maxf(reach * 0.75, 0.01), -TRUNK_MAX, TRUNK_MAX)
+	var turn := Basis(Vector3.RIGHT, tilt - PI / 2.0)
+	var axis := _held(back, turn, at, tops)
+	return [tilt, axis, axis - minf(_held(chest, turn, at, tops, 0.0, 0.0), _held(hips, turn, at, tops, 0.0, 0.0))]
+
+
+## O dobrar do pescoço sem o queixo no peito: com a cabeça grande no corpo pequeno, ela afunda mais no travesseiro, nunca no colchão.
+static func _easy_nod(nape: PackedVector3Array, at: Vector3, tops: Array, pillows: Array, mattress: float, k: float) -> float:
+	var nod := _nod(nape, at, pillows)
+	for more in SINKS:
+		if nod <= NOD_EASY:
+			break
+		var deep: Array = tops.map(func(top):
+			var above: float = maxf(0.0, float(top[1]) - mattress)
+			return [top[0], float(top[1]) - (PILLOW_M / k + minf((more + 1) * SINK_M / k, above) if top[2] else 0.0)])
+		deep.sort_custom(func(one, other): return one[1] > other[1])
+		nod = _nod(nape, at, deep)
+	return nod
+
+
+## O quanto o pescoço (em `at`) dobra para a nuca encostar no que está sob ela.
+static func _nod(nape: PackedVector3Array, at: Vector3, pillows: Array) -> float:
+	var low := NOD.x
+	var high := NOD.y
+	for _n in 8:
+		var nod := (low + high) / 2.0
+		if _held(nape, Basis(Vector3.RIGHT, nod - PI / 2.0), at, pillows, -INF) > at.y:
+			low = nod
+		else:
+			high = nod
+	return high
+
+
+## O quanto o mais baixo dos `points` fica abaixo da origem deles.
+static func _depth(points: PackedVector3Array, turn: Basis) -> float:
+	var out := 0.0
+	for p in points:
+		out = maxf(out, -(turn * p).y)
+	return out
 
 
 ## As caixas em unidades do boneco, [caixa, altura em que segura o corpo, cede], da mais alta à mais baixa (a primeira sob o ponto o segura).
@@ -142,7 +225,7 @@ static func _leg(leg: Node3D, a, joint: Vector3, tops: Array) -> Array:
 
 ## A que altura a origem dos `points` (girados por `turn`, na planta de `at`) fica para o mais baixo deles encostar no que está sob ele;
 ## `none` se nenhum está em cima de nada.
-static func _held(points: PackedVector3Array, turn: Basis, at: Vector3, tops: Array, none: float = 0.0) -> float:
+static func _held(points: PackedVector3Array, turn: Basis, at: Vector3, tops: Array, none: float = 0.0, edge := EDGE) -> float:
 	var out := -INF
 	for p in points:
 		var q := turn * p
@@ -152,7 +235,7 @@ static func _held(points: PackedVector3Array, turn: Basis, at: Vector3, tops: Ar
 			if float(top[1]) - q.y <= out:
 				break
 			var box: AABB = top[0]
-			if x > box.position.x - EDGE and x < box.end.x + EDGE and z > box.position.z - EDGE and z < box.end.z + EDGE:
+			if x > box.position.x - edge and x < box.end.x + edge and z > box.position.z - edge and z < box.end.z + edge:
 				out = float(top[1]) - q.y
 				break
 	return out if out > -INF else none

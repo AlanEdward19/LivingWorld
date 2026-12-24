@@ -32,8 +32,9 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   joelho passar da borda; as costas ficam fora do encosto (`_clear_back`). A sola fica no chão (#592): a perna
   adulta tem a proporção real (coxa + canela = metade da altura) e, se o assento é alto para ela, o quadril vem para a beira e a coxa
   desce até o pé pousar (`_perch`). A criança pequena fica com o pé pendurado.
-- **Deitar** (`bed_rest.gd`, #1249): costas, nuca, coxa, pé e mão encostam no que está sob cada um (até 3 cm). O travesseiro ergue
-  o tronco, a cabeceira empurra o corpo e o pé de quem não cabe passa da beira; a conta só se refaz se a cama ou o corpo muda. A
+- **Deitar** (`bed_rest.gd`, #1249): quadril, ombros (até 2 cm), nuca, coxa, pé e mão (até 3) encostam no que está sob cada um. O
+  tronco fica no plano do colchão (até 8 graus) e quem dobra é o pescoço, até uns 25: na cabeça grande o travesseiro cede até 10 cm.
+  O corpo escorrega para os pés se os ombros caem num vão ou a cabeceira empurra. Na cama, sem chapéu e com o cabelo recolhido. A
   cama própria e a de doente são medidas igual (`UseAnchor.measure_own`; a coberta por cima do corpo não é onde ele deita).
 - **Caído** (`_rest_on_floor`): o tronco girado encosta no piso pela malha; a nuca e o cabelo (maiores que as costas na criança)
   giram o mínimo no pescoço até pousar; de lado, a roda da saia assenta no apoio do tronco. **Dormir no chão** (#612): a mesma

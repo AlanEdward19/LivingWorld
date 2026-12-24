@@ -72,6 +72,8 @@ var _blend_rig := false ## #589: o desenho guardado para a mistura era o do rig 
 var _drawn_rig := false ## #589: o último quadro foi desenhado com o rig
 var _blend_lying := false ## #589: a mistura em curso entra ou sai do deitado (o corpo gira 90°: a meio caminho a perna varre o chão)
 var _last_effective := ""
+var _abed := false ## deitado numa cama (`UseMotion.abed`)
+const LOOSE := {"long": "bob", "ponytail": "bob"}
 var _pose_due := true ## #1002: em pausa, falta desenhar a pose de agora (nasceu, mudou de ação, de detalhe ou de lugar)
 var _rig = null ## #230: esqueleto articulado (npc_rig.gd), só de perto; longe é null e não custa nada
 var full_rig := false: ## prévia do criador: sempre articulado e com rosto
@@ -118,6 +120,7 @@ var _clock := 0.0
 var _body: Node3D ## tronco + cabeça + braços (gira/deita como um bloco)
 var _torso: MeshInstance3D
 var _head: Node3D
+const HEAD_AT := Vector3(0, 0.98, 0) ## a cabeça no corpo em pé; deitado, o pescoço a leva ao travesseiro (`BedRest`)
 var _arms: Array[Node3D] = []
 var _legs: Array[Node3D] = []
 var _tool: Node3D
@@ -259,7 +262,7 @@ func apply_outfit(outfit: Variant) -> void:
 	if coat_changed:
 		_sync_coat()
 	if _hat != null:
-		_hat.visible = String(worn.get("kind", "")) != "sleep" # de pijama, sem chapéu
+		_hat.visible = _wears_hat()
 		_fit_hair()
 	if power != null:
 		power.dress()
@@ -380,7 +383,7 @@ func _build() -> void:
 	_torso = _part(_body, NpcMesh.torso("male"), _shirt, Vector3(0, 0.62, 0))
 	_shadow_parts.append(_torso)
 	_head = Node3D.new()
-	_head.position = Vector3(0, 0.98, 0)
+	_head.position = HEAD_AT
 	_body.add_child(_head)
 	_skin_mesh = _part(_head, NpcMesh.head(), skin, Vector3.ZERO)
 	_shadow_parts.append(_skin_mesh)
@@ -470,8 +473,8 @@ func _get_bed() -> Node3D:
 		frame.size = Vector3(0.76, 0.06, 1.2)
 		_part(_bed, frame, _mat(Color("6b4a2b")), Vector3(0, 0.03, 0.0))
 		var pillow := BoxMesh.new()
-		pillow.size = Vector3(0.3, 0.07, 0.2)
-		_part(_bed, pillow, _mat(Color("ffffff")), Vector3(0, 0.17, -0.38)).set_meta("kind", "fabric")
+		pillow.size = Vector3(0.3, 0.05, 0.2) # #1249: baixo, para o pescoço alcançar com as costas no colchão
+		_part(_bed, pillow, _mat(Color("ffffff")), Vector3(0, 0.16, -0.45)).set_meta("kind", "fabric")
 	return _bed
 
 
@@ -643,6 +646,11 @@ func hat_for(trade_hat: String) -> String:
 	return trade_hat
 
 
+## De pijama ou deitado numa cama (#1249), sem chapéu.
+func _wears_hat() -> bool:
+	return String(worn.get("kind", "")) != "sleep" and not _abed
+
+
 func _set_hat(kind: String) -> void:
 	kind = hat_for(kind)
 	if _hat != null:
@@ -650,7 +658,7 @@ func _set_hat(kind: String) -> void:
 		_hat = null
 	_hat = Props.hat(_head, kind) # #650: o mesmo chapéu do observável (antes um cilindro à parte, que o cabelo volumoso atravessava)
 	if _hat != null:
-		_hat.visible = String(worn.get("kind", "")) != "sleep"
+		_hat.visible = _wears_hat()
 	_fit_hair()
 
 
@@ -662,7 +670,10 @@ func _fit_hair() -> void:
 	var kind := String(_hat.get_meta("kind", "")) if _hat != null and _hat.visible else ""
 	var curl := float(look.get("hair_curl", 0)) / 100.0
 	var volume := NpcMesh.hair_volume(curl)
-	_hair_mesh.mesh = NpcMesh.hair_under(String(_style.get("hair", "short")), kind, Props.hat_shell(kind), volume)
+	var cut := String(_style.get("hair", "short"))
+	if _abed: # #1249: o cabelo comprido e o rabo furavam o travesseiro e o colchão: deitado, só o que fica atrás da cabeça
+		cut = LOOSE.get(cut, cut)
+	_hair_mesh.mesh = NpcMesh.hair_under(cut, kind, Props.hat_shell(kind), volume)
 	# o volume dos cachos: sob o chapéu, o do degrau para o qual a malha foi cortada (noutra escala o corte saía da linha do chapéu)
 	_hair_mesh.scale = Vector3.ONE.lerp(NpcMesh.HAIR_FULL, curl) if Props.hat_shell(kind).is_empty() else NpcMesh.volume_scale(volume)
 	_shade_head()
@@ -705,7 +716,7 @@ func _apply_look(before: Dictionary) -> void:
 			_hat = null
 		_hat = Props.hat(_head, hat_for(String(spec.hat)))
 		if _hat != null:
-			_hat.visible = String(worn.get("kind", "")) != "sleep"
+			_hat.visible = _wears_hat()
 	_apply_style() # o cabelo sob o chapéu novo (#650) refaz lá
 	var skin := _skin_color * Look.SICK_SKIN if bool(spec.ill) else _skin_color
 	_skin_mesh.material_override = _shared_mat(skin)
@@ -1757,6 +1768,7 @@ func _bounce(wave: float, height: float) -> float:
 func _reset_pose() -> void:
 	_body.position = Vector3.ZERO
 	_body.rotation = Vector3.ZERO
+	_head.position = HEAD_AT
 	_head.rotation = Vector3.ZERO
 	for limb in _arms + _legs:
 		limb.rotation = Vector3.ZERO
@@ -2108,6 +2120,11 @@ func _animate(dt: float) -> void:
 			_blend = 0.0
 		_last_effective = key
 		_use_w = 0.0
+		if UseMotion.abed(key) != _abed: # #1249: na cama, sem chapéu e com o cabelo comprido recolhido
+			_abed = not _abed
+			if _hat != null:
+				_hat.visible = _wears_hat()
+			_fit_hair()
 	_reset_pose()
 	var own := UseMotion.drawn_here(key) # #315: o uso da casa desenha o corpo inteiro por cima da respiração parada
 	_use_w = BodyPose.approach(_use_w, 1.0 if own else 0.0, UseMotion.BLEND_RATE, maxf(dt, 0.0))

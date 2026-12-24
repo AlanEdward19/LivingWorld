@@ -85,6 +85,11 @@ static func lying(name: String) -> bool:
 	return base_of(name) in [LIE, TUB]
 
 
+## Deitado numa cama (dormindo ou não), não caído no chão: ali ninguém fica de chapéu (#1249).
+static func abed(name: String) -> bool:
+	return base_of(name) == LIE and not bool(MOTIONS.get(name, {}).get("floor", false))
+
+
 static func seated(name: String) -> bool:
 	return base_of(name) == SIT
 
@@ -466,12 +471,15 @@ static func lie(a, own: Array = []) -> void:
 		axis = rest.axis
 		tilt = rest.tilt
 		legs = rest.legs
+		a._head.position = rest.head[0]
+		a._head.rotation.x = rest.head[1]
 		for i in a._arms.size():
 			a._arms[i].rotation.x = rest.arms[i]
 	var basis := Basis(Vector3.RIGHT, -PI / 2.0 + tilt)
 	a._body.basis = basis
 	a._body.position = Vector3(0, axis, hip_z) - basis * Vector3(0, a.hip_y, 0)
-	a._head.rotation.x = BedRest.NAPE - tilt
+	if boxes.is_empty():
+		a._head.rotation.x = BedRest.NAPE
 	for i in a._legs.size():
 		a._legs[i].position = Vector3(a.LEG_X * (-1 if i == 0 else 1), axis if legs.is_empty() else float(legs[i][0]), hip_z)
 		a._legs[i].rotation.x = -PI / 2.0 + (0.0 if legs.is_empty() else float(legs[i][1]))
