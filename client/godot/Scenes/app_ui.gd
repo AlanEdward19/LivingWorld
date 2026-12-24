@@ -775,6 +775,7 @@ static func build_scene(app) -> void:
 		FrameCost.add("app.build_scene", started)
 		await _breathe(app)
 		started = Time.get_ticks_usec()
+	app.world_view.npcs.clock.start_real_time() # #653: até o primeiro status
 	app.world_view.bind(app.store, app.labels)
 	app.world_view.npcs.catalog = app.catalog
 	app.world_view.npcs.model_of = app.registry.model_of
