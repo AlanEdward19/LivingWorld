@@ -187,8 +187,9 @@ public sealed partial class MultiverseService
         }
     }
 
-    /// <summary>Apaga, a pedido, um universo que nada segura (o próprio, de outra seed, só se segura por ser raiz de si).</summary>
-    public Outcome<UniverseView> Remove(Guid id)
+    /// <summary>Apaga, a pedido, um universo que nada segura (o próprio, de outra seed, só se segura por ser raiz de si). Com
+    /// <paramref name="evenPinned"/>, a marca de fixado também não o segura; se outra coisa o segura, a marca fica.</summary>
+    public Outcome<UniverseView> Remove(Guid id, bool evenPinned = false)
     {
         Quiet();
         lock (_library.Gate)
@@ -197,9 +198,18 @@ public sealed partial class MultiverseService
             if (_library.Moving?.Invoke() is { } busy) return Outcome<UniverseView>.Refuse(409, busy);
             if (registry.Find(id) is not { } record) return Outcome<UniverseView>.Refuse(404, "universo desconhecido");
             if (id == registry.RootId) return Outcome<UniverseView>.Refuse(409, "a raiz se apaga pelo menu de mundos, com todas as linhas dela");
-            if (HeldBy(id) is { } held) return Outcome<UniverseView>.Refuse(409, held);
             var view = View(registry, record);
-            if (!Discard(registry, record)) return Outcome<UniverseView>.Refuse(409, "este universo está em uso");
+            bool unpin = evenPinned && record.Pinned;
+            if (unpin) registry.Pin(id, false);
+            try
+            {
+                if (HeldBy(id) is { } held) return Outcome<UniverseView>.Refuse(409, held);
+                if (!Discard(registry, record)) return Outcome<UniverseView>.Refuse(409, "este universo está em uso");
+            }
+            finally
+            {
+                if (unpin) registry.Pin(id, true); // recusado ou com erro no disco, continua protegido; apagado, já não está no registro
+            }
             Persist(registry);
             return view;
         }

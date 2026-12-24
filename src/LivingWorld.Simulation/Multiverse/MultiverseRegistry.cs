@@ -123,6 +123,7 @@ public sealed class MultiverseRegistry
     /// <summary>O que a ficha diz do mundo sem abri-lo: o universo físico em volta e os pacotes de que ele nasceu.</summary>
     public void Describe(Guid id, WorldState world) =>
         Change(id, r => r with { CosmosId = world.Cosmos?.UniverseId, PackIds = [.. (world.Packs ?? []).Select(p => p.Id)] });
+    public void Rewrote(Guid id, FactRewrite rewrite) => Change(id, r => r with { Rewrite = rewrite });
     public void Pin(Guid id, bool pinned) => Change(id, r => r with { Pinned = pinned });
 
     /// <summary>Ponto da #691: a incursão desgasta (ou alivia) a linha; 1 = no limite.</summary>
