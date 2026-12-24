@@ -54,7 +54,7 @@ central" ou um nome próprio tirado da semente (mesma semente, mesmo nome).
 o tamanho de verdade. Da galáxia ao multiverso, a galáxia em volume dá lugar ao disco dentro da bolha no mesmo plano e tamanho.
 
 **Uma nave a caminho (#1181).** Clique nela: a câmera enquadra a nave e o mundo e desce com ela até o ponto do mapa em que ela cai (a roda solta a altura, qualquer
-viagem solta a nave); perto de uma vila, ela já aparece montada (#1087), com a queda no meio da tela. Cheio = percorrido, tracejado = previsto, ponto forte = algo aconteceu; a chama aponta para onde o motor joga. O botão **Viagens (admin)** mostra o
+viagem solta a nave); perto de uma vila, ela já aparece montada (#1087), com a queda no meio da tela. Cheio = percorrido, tracejado = previsto, ponto forte = algo aconteceu; a chama aponta para onde o motor joga. Só a escolhida e a apontada mostram o trajeto inteiro; o das outras é curto e some perto do planeta. Nave atrás de um corpo, ou longe demais para brilhar, não tem nome. O botão **Viagens (admin)** mostra o
 que ninguém do mundo sabe e dá as ordens, com a chance de chegar antes e depois. A posição entre leituras é a conta do motor; nada é sorteado. A opção *Reduzir clarões* tira
 o anel e o tremeluzir. Sem nave, a camada não existe. A queda vista do chão: [ceu-visto-do-chao.md](ceu-visto-do-chao.md).
 

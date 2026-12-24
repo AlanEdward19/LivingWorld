@@ -9,6 +9,8 @@ const Orders := preload("res://Scenes/cosmos/cosmos_orders.gd")
 const Voyage := preload("res://Scenes/cosmos/cosmos_voyage.gd")
 const HINT := "Roda: aproximar e afastar  ·  Arrastar: girar  ·  Clique: dados e viagem  ·  Esc: voltar para casa"
 const MAX_LABELS := 26
+const CROWD_PX := 20.0
+const ORDERS_END := 24.0 ## o que sobra embaixo do painel de quem administra
 
 var view
 var card
@@ -133,6 +135,8 @@ func follow(delta: float) -> void:
 		_oversee.position = Vector2(size.x - 24.0 - _oversee.size.x, top)
 		if orders != null:
 			orders.position = Vector2(size.x - 156.0 - orders.size.x, top + 44.0)
+			if orders.visible:
+				orders.fit(size.y - orders.position.y - ORDERS_END)
 	for i in _rungs.size():
 		_rungs[i].set_pressed_no_signal(Scale.RUNGS.size() - 1 - i == Scale.rung(u))
 	_collect(u)
@@ -163,23 +167,41 @@ func _collect(u: float) -> void:
 	for id in view.multiverse.seen:
 		var s: Dictionary = view.multiverse.seen[id]
 		wanted.append([200.0 if hovered.get("id", "") == id else 40.0, view.name_of({"kind": "universe", "id": id}), s.at, s.px * 1.08, s.show, hovered.get("id", "") == id])
+	var points: Array[Rect2] = [] # com naves no céu, um nome também não tapa o ponto de outra coisa
 	if view.craft != null:
+		var picked: String = view.picked_craft()
+		var lit := PackedVector2Array()
+		for id in view.craft.seen:
+			if view.craft.seen[id].show >= 0.2:
+				lit.append(view.craft.seen[id].at)
+		for i in wanted.size():
+			if wanted[i][4] >= 0.2 and wanted[i][3] < size.y * 0.16:
+				points.append(_spot(wanted[i][2], wanted[i][3]))
 		for c in view.data.crafts:
 			if view.craft.seen.has(c.id):
 				var s: Dictionary = view.craft.seen[c.id]
-				wanted.append([150.0, Voyage.label(c, view.now_ms), s.at, s.px, s.show, hovered.get("id", "") == c.id or view.tracking.get("id", "") == c.id])
+				var hot: bool = hovered.get("id", "") == c.id
+				if s.show < 0.2:
+					continue
+				if not hot and c.id != picked and _crowded(s.at, lit): # um bolo de luzes: um nome só, em cima dele, não diz qual é
+					points.append(_spot(s.at, s.px * 0.5))
+					continue
+				wanted.append([400.0 if hot else (300.0 if c.id == picked else 150.0), Voyage.label(c, view.now_ms), s.at, s.px, s.show, hot or c.id == picked])
+				points.append(_spot(s.at, s.px * 0.5))
 	if u < 0.62:
 		for city in view.host.cities():
 			if view.lights.seen.has(city.id):
 				var s: Dictionary = view.lights.seen[city.id]
 				wanted.append([float(city.people), city.name, s.at, s.px, s.show * (1.0 - smoothstep(0.42, 0.62, u)), hovered.get("id", "") == city.id])
-	wanted.sort_custom(func(a, b): return a[0] > b[0])
+	wanted.sort_custom(func(a, b): return a[0] > b[0] or a[0] == b[0] and a[1] < b[1]) # empate decidido sempre igual: o nome não pisca
 	labels.clear()
-	var used: Array[Rect2] = [Rect2(_ladder.position, _ladder.size).grow(6.0), Rect2(Vector2(16, 60), Vector2(430, 62)), Rect2(Vector2(16, size.y - 44.0), Vector2(700, 40))]
+	var used: Array[Rect2] = [Rect2(_ladder.position, _ladder.size).grow(6.0), Rect2(Vector2(16, 60), Vector2(430, 62)), Rect2(Vector2(16, size.y - 44.0), Vector2(700, 40)), Rect2(Vector2(0, size.y - 88.0), Vector2(430, 88))] # a ajuda e, sobre ela, os Acontecimentos
 	if card.visible:
 		used.append(card.get_rect())
 	if orders != null and orders.visible:
 		used.append(orders.get_rect())
+	if _oversee != null:
+		used.append(_oversee.get_rect())
 	var font := get_theme_default_font()
 	for w in wanted:
 		if w[4] < 0.2 or labels.size() >= MAX_LABELS:
@@ -192,9 +214,29 @@ func _collect(u: float) -> void:
 		for other in used:
 			if other.intersects(box.grow(3.0)):
 				free = false
+		if free and not w[5]: # a escolhida e a apontada passam na frente
+			var own := _spot(w[2], 0.0).get_center()
+			for point in points:
+				if point.intersects(box) and not point.get_center().is_equal_approx(own):
+					free = false
+					break
 		if free:
 			used.append(box)
 			labels.append({"text": w[1], "at": box.position + Vector2(0.0, 14.0), "strong": w[5], "alpha": w[4]})
+
+
+static func _crowded(at: Vector2, lit: PackedVector2Array) -> bool:
+	var close := 0
+	for other in lit:
+		if other.distance_squared_to(at) < CROWD_PX * CROWD_PX:
+			close += 1
+			if close > 2: # ela e mais duas
+				return true
+	return false
+
+
+static func _spot(at: Vector2, radius: float) -> Rect2:
+	return Rect2(at, Vector2.ZERO).grow(radius + 2.0)
 
 
 func _draw() -> void:

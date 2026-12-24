@@ -163,6 +163,20 @@ static func voyages(now_ms: float, years := 0.02) -> Dictionary:
 			{"atMs": eta - 5.0e10, "kind": "hazard", "what": "dust", "name": "Poeira no caminho", "hull": 0.26, "fuel": 0, "supportYears": 0, "health": 0.05, "delayDays": 0, "offKm": 0}]}]}
 
 
+## `count` naves de uma vez, cada uma de um lado do céu e a uma distância: a lista cheia de quem administra.
+static func fleet(now_ms: float, count: int, years := 0.02) -> Dictionary:
+	var out := voyages(now_ms, years)
+	for i in range(1, count):
+		var one: Dictionary = voyages(now_ms, years * (1.0 + i * 0.35)).voyages[0]
+		var up := 1.0 - 2.0 * (i + 0.5) / count # espiral de ângulo áureo: direções espalhadas por igual
+		var side := Vector2.from_angle(i * 2.39996) * sqrt(1.0 - up * up)
+		var way := [side.x, side.y, up]
+		one.merge({"id": "craft-%d" % i, "endId": "end-%d" % i, "fromName": "Mundo %d" % (i + 1), "chance": fposmod(0.84 + i * 0.37, 1.0),
+			"fromLy": [0, 1, 2].map(func(k: int) -> float: return HOME_LY[k] + way[k] * 12.0), "posLy": [0, 1, 2].map(func(k: int) -> float: return HOME_LY[k] + way[k] * one.leftLy)}, true)
+		out.voyages.append(one)
+	return out
+
+
 ## E o que se vê dela daqui (`/cosmos/voyages`): a olho nu, só a direção; com observatório, também quanto falta.
 static func lights(now_ms: float, measured := false, years := 0.002) -> Dictionary:
 	var light := {"id": "light-7", "posLy": [HOME_LY[0] + 0.6667, HOME_LY[1] - 0.6667, HOME_LY[2] + 0.3333], "toLy": HOME_LY, "magnitude": 3.1, "sinceMs": now_ms - 7.2e6}
