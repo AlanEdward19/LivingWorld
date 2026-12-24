@@ -240,6 +240,7 @@ public static class SiteWork
         double wageDay = WageDayOf(world, npc);
         if (npc.Employer is not null && !rules.WageBidding) return new(0, offerDay, wageDay, 0, 0, "emprego");
         if (npc.City.Value != site.CityId) return new(0, offerDay, wageDay, 0, 0, "outra-cidade");
+        if (world.IsHeld(npc.Id)) return new(0, offerDay, wageDay, 0, 0, "preso"); // #165
         if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LifeStage.Adult) return new(0, offerDay, wageDay, 0, 0, "idade");
         if (site.Build is { } own && npc.Household is { } mine && mine.Value == own.Household) return new(0, offerDay, wageDay, 0, 0, "da-casa");
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
