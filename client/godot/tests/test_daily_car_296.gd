@@ -95,6 +95,33 @@ func test_the_driver_fits_under_the_roof_with_the_hat_on() -> void:
 	check(top >= roof - 0.35, "e se vê pela janela: %.2f m" % top)
 
 
+func test_on_a_hill_the_car_and_the_driver_stand_on_the_slope() -> void: # #308
+	var app = await Sites.city_app(tree)
+	var layer = app.world_view.cars
+	app.stream.delta_applied.emit(Sites.delta(9, {"carUpserts": [car()]}))
+	var node := layer.get_child(0) as MeshInstance3D
+	eq([node.position.y, node.rotation.z], [0.0, 0.0], "no plano, no chão e de nível")
+	var corners := PackedFloat32Array()
+	for y in 13:
+		for x in 13:
+			corners.append(x * 0.2 * Grid.cell_meters) # sobe 0,2 por unidade em x
+	Grid.use_hills(corners.to_byte_array(), 12, 12)
+	app.world_view.relief_changed()
+	check(absf(node.position.y - 0.5) < 0.01, "o parado pousa quando o relevo chega: %.2f" % node.position.y)
+	check(absf(node.rotation.z - atan(0.2)) < 0.01, "e se inclina com a ladeira: %.2f" % node.rotation.z)
+	app.stream.delta_applied.emit(Sites.delta(10, {"carUpserts": [car(true)]}))
+	layer.step(app.store.cars, 10.2, 0.1)
+	var actor = app.world_view.npc_nodes[DRIVER]
+	check(absf(node.position.y - Grid.lift_at(node.position.x, node.position.z)) < 0.01, "andando, sobe com a rua")
+	check(actor.seated and absf(actor.position.y - node.position.y) < Grid.units(1.0), "quem dirige sobe junto")
+	layer.step(app.store.cars, 12.9, 10.0)
+	check(node.rotation.z < 0.0, "na volta, a frente aponta ladeira abaixo")
+	app.stream.delta_applied.emit(Sites.delta(13, {"carUpserts": [car()]}))
+	check(not actor.seated and actor.rotation.x == 0.0, "desceu, em pé")
+	check(actor.position.y >= Grid.lift_at(actor.position.x, actor.position.z) - 0.01, "e no chão da encosta")
+	Grid.clear_hills()
+
+
 func test_equal_cars_share_one_mesh() -> void:
 	check(VehicleModels.merged(car()) == VehicleModels.merged(car(true)), "a mesma malha para o mesmo desenho")
 

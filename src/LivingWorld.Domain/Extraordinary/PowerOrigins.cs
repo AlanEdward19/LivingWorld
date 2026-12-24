@@ -16,6 +16,10 @@ public sealed record PowerOriginRules(
     /// <summary>#697 (ADR-0076): o que o corpo feito para outro lugar pode aqui, e o que o esforço desperta. Nulos = nada disto, e fora do JSON.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerBiology>? Biology { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerTraining>? Training { get; init; }
+
+    /// <summary>#1155: o que cada tipo faz com quem é fraco a ele, e como os cortes se somam (nulo = vale o maior).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerWeaknessRule>? Weaknesses { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? WeaknessSum { get; init; }
 }
 
 /// <summary>#697: os poderes de quem tem o corpo feito para uma gravidade <see cref="GravityRatio"/> vezes a daqui, ou mais, e para uma estrela

@@ -7,6 +7,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const CarBook := preload("res://Store/car_book.gd")
 const VehicleModels := preload("res://Scenes/render/vehicle_models.gd")
 
+const AXLE_M := 1.3 ## do meio do carro a cada eixo (m)
 const TURN := 8.0 ## por segundo: quanto o carro vira para o rumo da rota (a esquina não é um estalo)
 
 var people := {} ## id -> figura (`NpcRenderer.nodes`): quem dirige senta no carro
@@ -58,7 +59,7 @@ func step(cars: Dictionary, now: float, delta: float) -> void:
 			_stand(id)
 		if who != null and is_instance_valid(who):
 			_seated[id] = who
-			who.sit_in(node.position + node.basis * VehicleModels.DRIVER_SEAT_M, node.rotation.y + PI / 2.0) # a figura olha para +z, o carro para +x
+			who.sit_in(node.position + node.basis * VehicleModels.DRIVER_SEAT_M, node.rotation.y + PI / 2.0, -node.rotation.z) # a figura olha para +z, o carro para +x
 
 
 ## Quem dirigia desceu (chegou, saiu do mapa): a figura volta a andar como todo mundo.
@@ -71,6 +72,14 @@ func _stand(id) -> void:
 
 func _put(node: MeshInstance3D, spot: Dictionary, turn: float) -> void:
 	node.visible = not spot.away
-	node.position = Vector3(spot.at.x * Grid.CELL, 0.0, spot.at.y * Grid.CELL)
 	if spot.head != Vector2.ZERO and turn > 0.0:
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(-spot.head.y, spot.head.x), turn)
+	node.position = Vector3(spot.at.x * Grid.CELL, 0.0, spot.at.y * Grid.CELL)
+	if Grid.hilly(): # #308: as quatro rodas na encosta: a altura e a inclinação são as do chão sob os dois eixos
+		var axle := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y)) * Grid.units(AXLE_M)
+		var front := Grid.lift_at(node.position.x + axle.x, node.position.z + axle.z)
+		var back := Grid.lift_at(node.position.x - axle.x, node.position.z - axle.z)
+		node.position.y = (front + back) * 0.5
+		node.rotation.z = atan2(front - back, axle.length() * 2.0)
+	else:
+		node.rotation.z = 0.0
