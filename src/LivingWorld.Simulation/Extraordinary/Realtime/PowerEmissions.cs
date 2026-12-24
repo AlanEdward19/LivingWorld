@@ -27,6 +27,7 @@ internal static class PowerEmissions
         public PowerEmission Emission => emission;
         public List<CellCoord> At => at;
         public double MostSquared { get; } = cells * cells;
+        public int Cells { get; } = (int)Math.Ceiling(cells);
     }
 
     /// <summary><see cref="Doses"/>: por exposição, na ordem do dado, os emissores que a alimentam.</summary>
@@ -61,7 +62,7 @@ internal static class PowerEmissions
         var field = new Field(rules, sources.ToArray(),
             rules.Exposures.Select(x => sources.Where(s => s.Emitter.DosePerHour > 0 && s.Emitter.Type == x.Type).ToArray()).ToArray(),
             [.. (rules.Weaknesses ?? []).Select(rule => sources.Where(s => ReferenceEquals(s.Rule, rule)).ToList()).Where(of => of.Count > 0)
-                .Select(of => new Reach(of[0].Rule!, [.. of.Where(s => !Moves(s))], [.. of.Where(Moves)]))]);
+                .Select(of => new Reach(of[0].Rule!, of))]);
         if (settled) Fields.AddOrUpdate(world, field);
         return field;
     }
@@ -102,21 +103,50 @@ internal static class PowerEmissions
     /// <summary>Em quantos passos a proximidade se mede: andar uma célula não muda o efeito a cada vez.</summary>
     private const int NearSteps = 20;
 
+    private const int MaxMeasuredCells = 1 << 20;
+
     /// <summary>#1155: o que emana o tipo de uma regra. O que não se move é medido uma vez por célula, para todos os portadores, e de novo quando um prédio
     /// muda (a parede pode barrar).</summary>
-    private sealed class Reach(PowerWeaknessRule rule, Source[] still, Source[] moving)
+    private sealed class Reach
     {
-        public PowerWeaknessRule Rule => rule;
-        public Source[] Still => still;
-        public Source[] Moving => moving;
-        public bool Walls { get; } = still.Length > 0 && PowerBarriers.Walls(rule);
-        public volatile Measured Cells = new(null);
+        public PowerWeaknessRule Rule { get; }
+        public Source[] Still { get; }
+        public Source[] Moving { get; }
+        private readonly bool _walls;
+        private readonly int _x, _y, _width, _height;
+        private Measured? _measured;
+
+        public Reach(PowerWeaknessRule rule, List<Source> of)
+        {
+            (Rule, Still, Moving) = (rule, [.. of.Where(s => !Moves(s) && s.At.Count > 0)], [.. of.Where(Moves)]);
+            _walls = PowerBarriers.Walls(rule);
+            if (Still.Length == 0) return;
+            (_x, _y) = (Still.Min(s => s.At.Min(c => c.X) - s.Cells), Still.Min(s => s.At.Min(c => c.Y) - s.Cells));
+            (_width, _height) = (Still.Max(s => s.At.Max(c => c.X) + s.Cells) - _x + 1, Still.Max(s => s.At.Max(c => c.Y) + s.Cells) - _y + 1);
+        }
+
+        public int StillPm(WorldState world, CellCoord cell)
+        {
+            int x = cell.X - _x, y = cell.Y - _y;
+            if ((uint)x >= (uint)_width || (uint)y >= (uint)_height) return 0;
+            if ((long)_width * _height > MaxMeasuredCells) return Measure();
+            if (_walls) BuildingGroundIndex.Covered(world, cell); // refaz a foto dos prédios se algum mudou
+            var measured = _measured;
+            if (measured is null || _walls && !ReferenceEquals(measured.Ground, world.GroundCover)) _measured = measured = new(_walls ? world.GroundCover : null, new short[_width * _height]);
+            ref short known = ref measured.Near[y * _width + x]; // 0 = ainda não medida; senão, a medida mais um
+            if (known == 0) known = (short)(Measure() + 1);
+            return known - 1;
+
+            int Measure()
+            {
+                int best = 0;
+                foreach (var source in Still) best = Nearest(world, cell, Rule, source, source.At, best);
+                return best;
+            }
+        }
     }
 
-    private sealed record Measured(BuildingGroundIndex.Snapshot? Ground)
-    {
-        public ConcurrentDictionary<CellCoord, int> Near { get; } = new();
-    }
+    private sealed record Measured(BuildingGroundIndex.Snapshot? Ground, short[] Near);
 
     /// <summary>#1155: quão perto a pessoa está do que emana o tipo da regra (milésimos, em <see cref="NearSteps"/> passos): 1000 até onde o efeito é
     /// inteiro, e dali em linha reta até nada no alcance do emissor. O que está barrado não conta.</summary>
@@ -126,7 +156,7 @@ internal static class PowerEmissions
         foreach (var reach in FieldOf(world, rules).Reaches)
         {
             if (!ReferenceEquals(reach.Rule, rule)) continue;
-            int best = reach.Still.Length > 0 ? StillPm(world, cell, reach) : 0;
+            int best = reach.StillPm(world, cell);
             foreach (var source in reach.Moving)
             {
                 if (!located) Locate(world, source);
@@ -136,19 +166,6 @@ internal static class PowerEmissions
             return best;
         }
         return 0;
-    }
-
-    private static int StillPm(WorldState world, CellCoord cell, Reach reach)
-    {
-        var cells = reach.Cells;
-        if (reach.Walls)
-        {
-            BuildingGroundIndex.Covered(world, cell); // refaz a foto dos prédios se algum mudou
-            if (!ReferenceEquals(cells.Ground, world.GroundCover)) reach.Cells = cells = new Measured(world.GroundCover);
-        }
-        if (cells.Near.TryGetValue(cell, out int best)) return best;
-        foreach (var source in reach.Still) best = Nearest(world, cell, reach.Rule, source, source.At, best);
-        return cells.Near[cell] = best;
     }
 
     private static int Nearest(WorldState world, CellCoord cell, PowerWeaknessRule rule, Source source, List<CellCoord> places, int best)
