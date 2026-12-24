@@ -1,6 +1,7 @@
 extends "res://tests/test_base.gd"
 ## #695: a viagem no tempo pelo jogo: a régua, o custo e o risco antes de confirmar, a travessia, a volta para casa e a desistência.
 
+const ActionMenu := preload("res://Scenes/action_menu.gd")
 const App := preload("res://Scenes/app.gd")
 const Dismantle := preload("res://Scenes/multiverse/dismantle.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
@@ -133,13 +134,13 @@ func test_the_button_only_exists_where_there_are_timelines() -> void:
 	var transport := _transport([HOME, LINE])
 	var app = await _app(transport)
 	await app.multiverse.offer()
-	check(app.multiverse.button != null and app.pause_menu.time_button.visible, "barra e pausa ganham a viagem")
+	check(app.multiverse.offered and "time_travel" in ActionMenu.ids(app.observer_menu.entries()) and app.pause_menu.time_button.visible, "menu e pausa ganham a viagem")
 	app.queue_free()
 	transport = _transport([])
 	transport.on("GET /multiverse/preview", {"status": 409, "body": {"error": "Multiverse: desligado"}})
 	app = await _app(transport)
 	await app.multiverse.offer()
-	check(app.multiverse.button == null and not app.pause_menu.time_button.visible, "mundo sem o bloco: nada aparece")
+	check(not "time_travel" in ActionMenu.ids(app.observer_menu.entries()) and not app.pause_menu.time_button.visible, "mundo sem o bloco: nada aparece")
 	check(not await app.multiverse.open(), "e a tecla não abre a tela")
 	check("não tem linhas do tempo" in app.toasts.history.back(), "mas diz por quê")
 	app.queue_free()
