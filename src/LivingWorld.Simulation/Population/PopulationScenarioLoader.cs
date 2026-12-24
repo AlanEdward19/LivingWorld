@@ -89,18 +89,20 @@ public static class PopulationScenarioLoader
         if (!rulesResult.IsSuccess)
             return Result<PopulationScenarioData>.Fail(rulesResult.Error!);
 
-        // Opcional (AD-130): sem o campo o cenário herda ReproductionRules.Default (fecundidade natural de época).
+        // Opcional (AD-130): sem o campo o cenário herda ReproductionRules.PreIndustrial (fecundidade natural de época); o bloco sem
+        // Transitions herda as dela (#161) e "Transitions": null as desliga.
+        rulesResult = Result<PopulationRules>.Ok(rulesResult.Value! with { Transitions = ReproductiveTransitionRules.PreIndustrial });
         if (root["Reproduction"] is JsonObject reproductionNode)
         {
-            // #183: por cima do padrão, como os outros blocos: o período diz só o que muda (o bloco inteiro continua valendo)
+            // #183: por cima do padrão, como os outros blocos: o período diz só o que muda (o bloco inteiro continua valendo; as transições da #161 são parte do padrão)
             var declared = LivingWorld.Simulation.Scenarios.RuleBlock.Over(
-                reproductionNode, "Reproduction", ReproductionRules.Default, LivingWorld.Simulation.Scenarios.Epochs.Declared(root));
+                reproductionNode, "Reproduction", ReproductionRules.PreIndustrial, LivingWorld.Simulation.Scenarios.Epochs.Declared(root));
             if (!declared.IsSuccess) return Result<PopulationScenarioData>.Fail(declared.Error!);
             var reproduction = declared.Value!;
             var valid = reproduction.Validate();
             if (!valid.IsSuccess)
                 return Result<PopulationScenarioData>.Fail($"Reproduction.{valid.Error}");
-            rulesResult = Result<PopulationRules>.Ok(rulesResult.Value! with { Reproduction = valid.Value });
+            rulesResult = Result<PopulationRules>.Ok(rulesResult.Value! with { Reproduction = valid.Value, Transitions = null }); // as do bloco valem sozinhas
         }
 
         // Opcional (#532, AD-375): idade mínima de ofício do período; sem o campo, PopulationRules.DefaultTradeMinAgeYears.
