@@ -106,8 +106,15 @@ public class SocialAndSurvivalRealismTests
             && kv.Value.IsFaded(Rules.NeutralAxisValue) && !RelationshipSystem.IsKin(world.FindNpc(kv.Key.From), world.FindNpc(kv.Key.To)))
             .ToDictionary(kv => kv.Key, kv => kv.Value.LastContactTick);
         int pass = (2 * 360 / Bonds.FadeEveryDays + 1) * Bonds.FadeEveryDays; // o primeiro dia de passada depois de dois anos
-        clock.Run(world, (pass + 1) * 24); // a passada corre no meio do turno
-        Assert.Empty(Faded()); // no fim do dia da passada não sobra nenhum
+        clock.Run(world, pass * 24);
+        // a passada corre no meio do turno; na hora dela não sobra nenhum (depois dela, no mesmo dia, alguém ainda pode cair em desgraça)
+        int left = int.MaxValue;
+        for (int hour = 0; hour < 24; hour++)
+        {
+            clock.Run(world, 1);
+            left = Math.Min(left, Faded().Count);
+        }
+        Assert.Equal(0, left);
 
         // o que esfria entre duas passadas (quem caiu em desgraça com vários de uma vez) some na seguinte, a não ser que os dois se vejam antes
         clock.Run(world, (Bonds.FadeEveryDays - 2) * 24);

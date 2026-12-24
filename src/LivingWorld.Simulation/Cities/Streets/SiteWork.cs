@@ -228,6 +228,7 @@ public static class SiteWork
         if (world.IsHeld(npc.Id)) return new(0, offerDay, wageDay, 0, 0, "preso"); // #165
         if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LifeStage.Adult
             || LivingWorld.Simulation.Population.Family.HouseholdCare.IsRetired(world, npc.Id)) return new(0, offerDay, wageDay, 0, 0, "idade"); // #151
+        if (LivingWorld.Simulation.Population.Family.HouseholdCare.IsLyingIn(world, npc)) return new(0, offerDay, wageDay, 0, 0, "resguardo"); // #1228: a carga dela volta, e outro a leva
         if (site.Build is { } own && npc.Household is { } mine && mine.Value == own.Household) return new(0, offerDay, wageDay, 0, 0, "da-casa");
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
         var from = home?.Location ?? npc.CurrentLocation;
