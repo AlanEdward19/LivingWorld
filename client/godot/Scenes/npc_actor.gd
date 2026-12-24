@@ -1354,21 +1354,21 @@ func advance_motion(dt: float, plain := false) -> void:
 		if _has_probe and (position != _frozen_at or _footing != (0.0 if in_air() else 1.0)): # #611: com o mundo em pausa também se pisa no chão (o mundo nasce pausado)
 			_on_ground()
 		return
-	var world_dt := dt * world_rate * 3600.0 if world_rate > 0.0 else dt # #660: segundos de mundo do quadro (sem relógio, os reais)
 	if avoid != avoid_goal:
-		avoid += (avoid.lerp(avoid_goal, minf(1.0, dt * 10.0)) - avoid).limit_length(Grid.units(AVOID_MPS) * world_dt)
+		avoid += (avoid.lerp(avoid_goal, minf(1.0, dt * 10.0)) - avoid).limit_length(_sideways(dt))
 		if avoid.is_equal_approx(avoid_goal):
 			avoid = avoid_goal
 	var step_aside := Vector3.ZERO
 	if aside != aside_goal:
 		step_aside = aside
-		aside = aside.move_toward(aside_goal, Grid.units(AVOID_MPS) * world_dt)
+		aside = aside.move_toward(aside_goal, _sideways(dt))
 		step_aside = aside - step_aside
 	if walk != null:
 		walk.step(world_tick)
 		if _arrive_at != spread: # #653: o fim da rota é o lugar dele na célula, não o centro dela por dentro de quem já chegou
-			_arrive_at = spread if walk.arriving <= 0.0 else _arrive_at.move_toward(spread, Grid.units(AVOID_MPS) * world_dt)
-		var turning := _place(_route_point(), walk.heading if not far_lod and walk.heading.length_squared() > 0.0001 else Vector3.ZERO, dt)
+			_arrive_at = spread if walk.arriving <= 0.0 else _arrive_at.move_toward(spread, _sideways(dt))
+		var heading_to: Vector3 = walk.heading
+		var turning := _place(_route_point(), heading_to if not far_lod and heading_to.length_squared() > 0.0001 else Vector3.ZERO, dt)
 		if _has_probe:
 			_on_ground(dt)
 			if walk.done and not turning:
@@ -1442,7 +1442,17 @@ func _place(at: Vector3, heading: Vector3, dt: float) -> bool:
 
 ## O ponto desenhado de quem está na rota: o dela, com o desvio, o lugar na célula perto do fim (#653) e o passo para o lado.
 func _route_point() -> Vector3:
-	return walk.position + avoid * walk.taper + _arrive_at * walk.arriving + aside
+	var at: Vector3 = walk.position + aside
+	if avoid != Vector3.ZERO:
+		at += avoid * walk.taper
+	if walk.arriving > 0.0:
+		at += _arrive_at * walk.arriving
+	return at
+
+
+## #660: o que o corpo anda de lado neste quadro (AVOID_MPS), em unidades, no tempo do mundo (sem relógio, no real).
+func _sideways(dt: float) -> float:
+	return Grid.units(AVOID_MPS) * (dt * world_rate * 3600.0 if world_rate > 0.0 else dt)
 
 
 ## À vista ou não, pelo dono da cena; quem está fora do desenho pelo pulo (#782) segue fora até voltar.
@@ -1507,6 +1517,11 @@ func place(to: Vector3) -> void:
 const GROUND_SPAN := 0.15 ## unidades do boneco: meia passada
 const LYING_REACH := 0.9 ## #611: unidades do boneco: do meio do corpo deitado à cabeça e aos pés
 func _on_ground(dt := INF) -> void: # sem `dt` (mundo em pausa): assenta na hora
+	var here := Vector2i(floori(position.x / Grid.CELL), floori(position.z / Grid.CELL))
+	if here == _dry_cell and _frozen_at != Vector3.INF and _footed and _footing == 1.0 and is_nan(_ground_y) and not aloft and position.y <= 0.0001:
+		_frozen_at = position # #653: na rua, longe da margem: nada a perguntar até mudar de célula (ou o terreno mudar: `_frozen_at` cai)
+		return
+	_dry_cell = NO_CELL
 	var footing := 0.0 if in_air() else 1.0
 	if _footing != footing:
 		_footing = move_toward(_footing, footing, dt / FOOTING_S) if _footed else footing
@@ -1518,8 +1533,10 @@ func _on_ground(dt := INF) -> void: # sem `dt` (mundo em pausa): assenta na hora
 		_frozen_at = position
 		return
 	if ground_zone != null: # no jogo: só nas células com relevo (fora delas o chão é o plano da rota; uma consulta por quadro)
-		_in_relief = not ground_zone.is_empty() and (ground_zone.has(Grid.to_cell(position)) or _reaches_relief())
+		_in_relief = not ground_zone.is_empty() and (ground_zone.has(here) or _reaches_relief())
 		if not _in_relief:
+			if _dry_around(here):
+				_dry_cell = here
 			if not is_nan(_ground_y): # #611: saiu da margem: de volta ao plano da rota
 				position.y = _on_plane().y
 				_ground_y = NAN
@@ -1567,6 +1584,20 @@ func _on_ground(dt := INF) -> void: # sem `dt` (mundo em pausa): assenta na hora
 		position.y = lerpf(_base_y, position.y, _footing)
 	_ground_y = position.y
 	_frozen_at = position
+
+
+const NO_CELL := Vector2i(-2147483648, 0)
+var _dry_cell := NO_CELL ## #653: a célula de agora, se nem ela nem as vizinhas têm relevo: o pé não passa das vizinhas
+
+
+func _dry_around(at: Vector2i) -> bool:
+	if ground_zone.is_empty():
+		return true
+	for x in range(at.x - 1, at.x + 2):
+		for z in range(at.y - 1, at.y + 2):
+			if ground_zone.has(Vector2i(x, z)):
+				return false
+	return true
 
 
 ## #611/#698: não pisa no chão: no ar por poder (`aloft`), ou a rota ou o andar o põe acima do plano (o telhado por cima do qual se passa a pé).
@@ -1643,15 +1674,20 @@ func advance(dt: float) -> void:
 	animate(dt)
 
 
-## Chamado todo quadro pelo dono da cena: movimento sempre; pose só quando `due` (o tempo pulado se acumula).
-func tick(dt: float, near: bool, due: bool) -> void:
-	advance_motion(dt)
+## Chamado todo quadro pelo dono da cena: movimento sempre; pose só quando `due` (o tempo pulado se acumula). True se está parado e assentado:
+## é a maioria da cidade, e a pergunta de `advance_motion` é feita já aqui (#653), sem uma chamada por pessoa.
+func tick(dt: float, near: bool, due: bool) -> bool:
+	var rests: bool = _calm and walk == null and _t >= 1.0 and veil == null and avoid == avoid_goal and aside == aside_goal \
+			and transform == _calm_at and _frozen_at == _calm_at.origin and aloft == _calm_aloft
+	if not rests:
+		advance_motion(dt)
 	if not near:
 		_anim_accum = 0.0
-		return
+		return rests
 	_anim_accum += dt
 	if due:
 		pose_now()
+	return rests
 
 
 var posed_frame := -1000000 ## #564: quadro (do NpcRenderer) da última pose refeita: o LOD por tela sabe quem está atrasado

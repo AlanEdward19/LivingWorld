@@ -86,6 +86,7 @@ const MEET_AHEAD := 1.8 ## quantos corpos de desvio ainda cabem fazer até o enc
 const MEET_TAIL_S := 0.05 ## segundos reais que o desvio, amortecido, chega depois da conta
 const MEET_SIDE := 1.3 ## células para cada lado do caminho em que se procura quem vem (a ida e a volta na diagonal distam uma)
 const MEET_MAX_X := 30.0 ## #1125: acima disto (segundos de mundo por segundo real) o cruzamento dura menos de um quadro: não se procura quem vem de frente
+const STEER_MAX_X := 300.0 ## #653: acima da velocidade mais alta da régua (o pulo do tempo) quem anda faz mais de 7 m por quadro: não há desvio que se veja
 const MEET_CLOSE_M := 0.35 ## com menos que isto (m) entre os dois, já abertos, um espera o outro passar
 const PASS_LEFT_M := 0.55 ## ... para o meio da rua: a faixa da direita (LANE) menos isto ainda é dentro da própria célula
 const LEVEL_M := 1.5 ## quem está mais alto ou mais baixo que isto (o telhado, a laje, quem voa) não é estorvo nem fila
@@ -253,25 +254,27 @@ func _separate() -> void:
 		_still.clear()
 		_walkers.clear()
 		_ids = nodes.keys()
+		var radius := avoid_radius() # uma conversão pela volta inteira: a cidade toda passa aqui num quadro só
 		for id in _ids:
 			var actor = nodes[id]
 			if actor.aloft: # quem está no ar não é estorvo de quem anda
 				continue
-			if actor.driven or not (actor._t < 1.0 or (actor.walk != null and not actor.walk.done)):
-				_still.get_or_add(_key(actor.position.x, actor.position.z), []).append(Vector4(actor.position.x, 0.0, actor.position.z, float(id)))
-			elif actor.walk == null: # #653: no meio de um passo curto: é onde está e onde vai ficar. Fora das duas listas, ninguém se desviava dele
-				_still.get_or_add(_key(actor.position.x, actor.position.z), []).append(Vector4(actor.position.x, 0.0, actor.position.z, float(id)))
-				_still.get_or_add(_key(actor._to.x, actor._to.z), []).append(Vector4(actor._to.x, 0.0, actor._to.z, float(id)))
-			else:
-				_walkers.get_or_add(Vector2i(floori(actor.position.x / PASS_BUCKET), floori(actor.position.z / PASS_BUCKET)), []).append(actor)
-				if actor.walk.waiting: # #653: de pé, à espera da vez de sair: quem passa contorna
-					_still.get_or_add(_key(actor.position.x, actor.position.z), []).append(Vector4(actor.position.x, 0.0, actor.position.z, float(id)))
+			var at: Vector3 = actor.position
+			var walk = actor.walk
+			var walks: bool = walk != null and not walk.done and not actor.driven
+			if walks:
+				_walkers.get_or_add(Vector2i(floori(at.x / PASS_BUCKET), floori(at.z / PASS_BUCKET)), []).append(actor)
+			if not walks or walk.waiting: # parado; ou, #653, de pé à espera da vez de sair: quem passa contorna
+				_still.get_or_add(Vector2i(floori(at.x / radius), floori(at.z / radius)), []).append(Vector4(at.x, 0.0, at.z, float(id)))
+				if walk == null and actor._t < 1.0 and not actor.driven: # #653: no meio de um passo curto: é onde está e onde vai ficar
+					_still.get_or_add(_key(actor._to.x, actor._to.z), []).append(Vector4(actor._to.x, 0.0, actor._to.z, float(id)))
 		if not _aside.is_empty():
 			_return_aside()
 		_forget_pairs()
 	if _still.is_empty() and _walkers.is_empty():
 		return
-	var hasty := _world_rate() * 3600.0 > MEET_MAX_X
+	var hurry := _world_rate() * 3600.0
+	var hasty := hurry > MEET_MAX_X
 	var i := _frame % _every # uma fatia dos moradores por quadro (sem varrer todos todo quadro)
 	var count := _ids.size()
 	while i < count:
@@ -282,7 +285,11 @@ func _separate() -> void:
 			continue
 		if actor.aloft and actor.walk != null:
 			actor.walk.give = 0.0
-		if actor.aloft or actor.driven or not (actor._t < 1.0 or (actor.walk != null and not actor.walk.done)):
+		if hurry > STEER_MAX_X and actor.walk != null:
+			actor.walk.give = 0.0
+			actor.walk.meet = 0.0
+			actor.walk.meeting = false
+		if hurry > STEER_MAX_X or actor.aloft or actor.driven or not (actor._t < 1.0 or (actor.walk != null and not actor.walk.done)):
 			if actor.avoid_goal != Vector3.ZERO:
 				actor.avoid_goal = Vector3.ZERO
 			continue
@@ -1642,8 +1649,8 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 			full_posed += 1
 			FrameCost.add("npc_pose", posed) # AD-189: diagnóstico do bench (pose refeita)
 			continue
-		actor.tick(delta, true, false) # anda todo quadro; o tempo da pose se acumula até a vez dela
-		if _frame - actor.posed_frame >= PoseLod.stride_for(frac, actor.is_moving()):
+		var rests: bool = actor.tick(delta, true, false) # anda todo quadro; o tempo da pose se acumula até a vez dela
+		if _frame - actor.posed_frame >= PoseLod.stride_for(frac, not rests and actor.is_moving()):
 			waiting.append(actor)
 	lod_posed = mini(waiting.size(), PoseLod.BUDGET)
 	if lod_posed > 0: # a fila gira: quem ficou de fora deste quadro entra primeiro no próximo
