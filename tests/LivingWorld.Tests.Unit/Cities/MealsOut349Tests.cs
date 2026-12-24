@@ -488,6 +488,7 @@ public class MealsOut349Tests
         RunUntil(run, () => Groceries.HasStallNow(world, fair) && FairGround.StallsOf(world, fair).Count > 0, hours: 200);
         bool Offered() => PlayerInteractions.Offers(world, marina).Any(o => o.Kind == "stall" && o.Id == fair.Id.Value);
         int walls = 0;
+        if (marina.Interior is not null) marina.ExitBuilding(); // às 7 h de sábado ela pode estar na cama: a cena a leva para a rua
         foreach (var stall in FairGround.StallsOf(world, fair).ToList())
         {
             marina.MoveTo(stall.Cell, world.CurrentDate.TotalHours);
