@@ -373,8 +373,8 @@ public class LodgingSystemTests
     {
         var root = DefaultRoot();
         // Só o emprego pesa e a outra cidade tem vagas de sobra nos ofícios das duas casas: ela sempre pontua melhor. Os dois chefes têm
-        // emprego aqui, para a vaga não virar necessidade: o que decide se há mudança é só o despejo, nunca a pontuação. Vazia e sem
-        // vaga, ela não atrai ninguém (#141).
+        // emprego aqui, para a vaga não virar necessidade: o que decide se há mudança é só o despejo, nunca a pontuação. As oficinas daqui
+        // não chamam mais ninguém: com vaga nas duas cidades elas empatam, e vazia e sem vaga a outra não atrai (#141).
         root["MigrationEmploymentWeight"] = 10.0;
         root["MigrationFoodWeight"] = 0.0;
         root["MigrationSecurityWeight"] = 0.0;
@@ -409,6 +409,7 @@ public class LodgingSystemTests
                 new WorkplaceId(++id), new LocationType(world.EconomyCatalog.LocationTypeByProfession[head.Profession.Id]), elsewhere.Location, maxVacancies: 100, [],
                 new Dictionary<ResourceType, long>(), Money.Zero, new Dictionary<ResourceType, long>(), city: elsewhere.Id));
         }
+        foreach (var here in world.Workplaces.Where(w => w.City == home.Id)) here.SetClosed(true);
 
         new MigrationSystem().Tick(world, new TickContext(world, world.Rng, world.Scheduler));
 
