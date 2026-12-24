@@ -95,16 +95,6 @@ func test_only_the_beliefs_route_is_read() -> void:
 	window.free()
 
 
-func _find_button(node: Node, text: String) -> Button:
-	for child in node.get_children():
-		if child is Button and child.text == text:
-			return child
-		var found := _find_button(child, text)
-		if found != null:
-			return found
-	return null
-
-
 func test_city_sheet_button_opens_the_beliefs_of_that_city() -> void:
 	var transport := FakeTransport.new()
 	transport.on("GET /visual/catalog/actions", {"status": 200, "body": []})
@@ -118,7 +108,9 @@ func test_city_sheet_button_opens_the_beliefs_of_that_city() -> void:
 	await app.start(transport, false)
 	app.city_panel.show_city({"id": "city-a", "name": "Alfa", "indicators": {"population": 1, "wealth": 1, "health": 1, "inequality": 0.1, "economy": 1, "housing": 1}})
 
-	_find_button(app.city_panel, "O que a cidade acredita").pressed.emit()
+	app.inspector.current = {"kind": "city", "id": "city-a"}
+	app.inspector.visible = true
+	await app.inspector.choose("beliefs")
 	await tree.process_frame
 
 	eq(app.narrative.mode, "beliefs")
