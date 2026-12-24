@@ -1852,6 +1852,8 @@ func _on_camera_mode(mode: String) -> void:
 	if crosshair != null:
 		crosshair.visible = mode != rig.ISO and not (modal != null and modal.active)
 	set_player_mode(mode != rig.ISO and player_hud != null and player_hud.is_active)
+	if world_view != null and world_view.building_labels != null:
+		world_view.building_labels.set_street_view(mode != rig.ISO) # #998
 	if player_hud != null and player_hud.is_active: # AD-197r: o olho fica na altura da cabeça; na 1ª pessoa a própria cabeça não se desenha
 		var own = world_view.npc_nodes.get(player_hud.npc_id)
 		if own != null:
