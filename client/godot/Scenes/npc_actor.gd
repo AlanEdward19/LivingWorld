@@ -19,6 +19,7 @@ const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 const PowerBody := preload("res://Scenes/power/power_body.gd")
 
 const LEG_X := 0.08
+const SHOE_HALF := 0.05 ## meia largura do sapato
 const LEG_MESH := 0.36 ## o comprimento da malha da perna: a escala dela dá o do osso (a mesma malha para todo mundo)
 ## #237: o corpo deitado fica centrado na origem do ator (a pose antiga ia de z -1,43 a -0,28: com a origem na cama, o corpo cruzava a parede de trás)
 const LYING_SHIFT := 0.855
@@ -85,6 +86,7 @@ var ground_probe := Callable(): ## (Vector3 do mundo) -> altura do chão ou NAN:
 var _has_probe := false ## #612: há sonda (guardado na troca: a multidão não pergunta à Callable a cada quadro)
 var probe_now := false ## #612: `probing()` deste quadro e o chão plano (`ground_flat()`), uma conta por pose: o rig lê daqui
 var flat_now := true
+var near_pieces: Array[Rect2] = [] ## #592: a planta dos móveis perto do corpo do jogador (células; a mesma do rumo dele, `PlayerBody.furniture`)
 var ground_zone = null ## #589: as células com relevo (Dictionary do terreno); a sonda só é consultada nelas. null = em todo lugar (testes)
 var _in_relief := false ## #589: o corpo está numa célula com relevo neste quadro (`_on_ground`)
 var _base_y := 0.0 ## #589: a altura do corpo pela rota do motor (ou parado) antes do chão medido; onde a sonda dá NAN vale esta
@@ -956,8 +958,8 @@ func _sync_rig() -> void:
 
 ## Altura do chão sob o pé que vai `ahead` à frente, relativa ao corpo (unidades do boneco): o pé sobe o degrau e desce a rampa. Com o
 ## chão medido, o mais alto do calcanhar à ponta (#589: a ponta do pé que chega ao degrau já pisa nele, não entra nele).
-const HEEL := 0.04
-const TOE := 0.12
+const HEEL := 0.05 ## #592: a do sapato desenhado (`NpcMesh.shoe`): 6 mm a menos na ponta e o pé entrava na quina do degrau
+const TOE := 0.126
 ## #589: chão plano sob o corpo (sem a sonda e com a rota do motor sem desnível, ou parado): `foot_ground` dá 0 em todo ponto, e o rig
 ## pula as consultas extras do pé e da barra (o custo por pose fica o de antes do #589 na rua plana).
 var _flat_walk: RefCounted = null
@@ -1003,6 +1005,18 @@ func foot_ground(ahead: float, across: float = 0.0) -> float:
 	elif route:
 		raw = _route_dy(d, ahead)
 	return clampf(raw / maxf(scale.y, 0.01), -BodyPose.MAX_STEP, BodyPose.MAX_STEP)
+
+
+## #592: até onde (unidades do boneco, à frente do corpo) o pé do lado `across` pode ir sem a ponta entrar num móvel de `near_pieces`; INF =
+## livre. O limite fica parado no mundo: o pé que já pisou encurtado não desliza. Só o corpo do jogador, que chega ao móvel andando solto.
+func foot_room(across: float) -> float:
+	var room := INF
+	var into := Transform2D(-rotation.y, Vector2(position.x, position.z)).affine_inverse()
+	for rect: Rect2 in near_pieces:
+		var there: Rect2 = into * Rect2(rect.position * Grid.CELL, rect.size * Grid.CELL)
+		if there.position.x < (across + SHOE_HALF) * scale.x and there.end.x > (across - SHOE_HALF) * scale.x and there.end.y > 0.0:
+			room = minf(room, there.position.y / scale.x - TOE)
+	return maxf(room, 0.0)
 
 
 func _route_dy(d: float, ahead: float) -> float:

@@ -429,7 +429,8 @@ func test_walking_into_a_table_a_desk_or_a_bed_never_enters_it() -> void:
 			continue
 		wanted.erase(descriptor.id)
 		for side in [Vector2(0, 1), Vector2(0, -1), Vector2(1, 0), Vector2(-1, 0), Vector2(0.7, 0.7)]:
-			for speed in [0.93, 2.2]: # células/s: andando (1,4 m/s) e correndo
+			for run in [[0.93, 0.0], [0.93, 0.14], [0.93, 0.28], [0.93, 0.42], [2.2, 0.0]]: # células/s: andando (1,4 m/s) e correndo; de onde sai: chega em outra fase do passo (#592)
+				var speed: float = run[0]
 				var view := _view(descriptor, [])
 				var boxes: Array = []
 				for piece in view._pieces:
@@ -443,9 +444,10 @@ func test_walking_into_a_table_a_desk_or_a_bed_never_enters_it() -> void:
 				actor.set_detail(true)
 				actor.driven = true
 				var body := PlayerBody.new()
-				var start: Vector2 = center + (side as Vector2).normalized() * (maxf(piece_box.size.x, piece_box.size.z) / Grid.CELL * 0.5 + 0.9)
+				var start: Vector2 = center + (side as Vector2).normalized() * (maxf(piece_box.size.x, piece_box.size.z) / Grid.CELL * 0.5 + 0.9 + float(run[1]))
 				body.place(start)
 				body.furniture.assign(view.furniture_near(start, 4.0, actor.body_top()))
+				actor.near_pieces = body.furniture # como o jogo faz (`app.gd`)
 				var toward: Vector2 = (center - start).normalized()
 				var worst := {"box_m": 0.0, "box_part": "", "at": 0.0}
 				var t := 0.0
@@ -514,6 +516,30 @@ func test_feet_follow_the_ground_on_a_slope_a_step_and_a_door_threshold() -> voi
 				failures.append("%s corpo %d: %.1f cm dentro do chão (%s) em t=%.2f" % [name, b, float(worst.floor_m) * 100.0, worst.floor_part, float(worst.at)])
 			if floating > 0.02:
 				failures.append("%s corpo %d: o pé de apoio flutua %.1f cm acima do chão em t=%.2f" % [name, b, floating * 100.0, floating_at])
+			actor.free()
+
+
+## #592: o degrau chega em qualquer fase do passo: em 16 distâncias o pé que pisou não perde a quina (a ponta 6 mm mais longa que a medida, ou o
+## pé que derivava no apoio, punha 13 cm de sapato dentro do degrau). A criança de 1,28 m ainda raspa a coxa num degrau de 18 cm: fica de fora.
+func test_the_planted_foot_never_sinks_into_the_step_in_any_phase_of_the_stride() -> void:
+	NpcActor.frozen = false
+	for b in 3:
+		for k in 16:
+			var edge := 2.0 + k * 0.045
+			var ground := func(p: Vector3) -> float: return 0.12 if p.x > edge else 0.0
+			var actor := NpcActor.new()
+			tree.root.add_child(actor)
+			actor.setup(5, Vector2i(0, 0), IDLE, ActionLabels.new())
+			actor.apply_observable(BODIES[b])
+			actor.set_detail(true)
+			actor.ground_probe = ground
+			actor.move_to(Vector2i(4, 0), 4.0)
+			var worst := 0.0
+			for i in 72:
+				actor.advance(0.05)
+				if i >= 10:
+					worst = maxf(worst, float(ClipProbe.probe(actor, ground, [], true).floor_m))
+			check(worst < 0.01, "corpo %d, degrau em %.3f: %.1f cm dentro" % [b, edge, worst * 100.0])
 			actor.free()
 
 

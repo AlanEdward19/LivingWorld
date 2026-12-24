@@ -68,6 +68,7 @@ var _ik_target: Array = [null, null]
 var _air := 0.0
 var _tuck := 0.0
 var _stride := 0.3
+var _planted: Array[Vector2] = [Vector2.INF, Vector2.INF] ## #592: onde cada pé pisou (mundo), no chão medido (`_plant`)
 var _lift := 0.05
 var _duty := 0.6
 var sit_w := 0.0 ## #315: peso do assento (0 em pé .. 1 sentado): os pés vão ao lugar do assento e voltam ao chão sem estalo
@@ -330,7 +331,7 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	if dt > 0.0001:
 		var v := 0.0
 		if _last != Vector3.INF:
-			v = minf(a.position.distance_to(_last) / dt, 3.0)
+			v = minf(Vector2(a.position.x - _last.x, a.position.z - _last.z).length() / dt, 3.0) # #592: no plano: o corpo que sobe o degrau não alonga o passo com o pé já no chão
 		speed = Pose.approach(speed, v if moving else 0.0, 8.0, dt)
 		gait = Pose.approach(gait, 1.0 if moving else 0.0, 10.0 if moving else 7.0, dt)
 		run = Pose.approach(run, 1.0 if (moving and a.running) else 0.0, 5.0, dt)
@@ -375,14 +376,32 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	var ground_need := 0.0
 	for i in 2:
 		var fp_need := Pose.foot_path(fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0), _stride, _lift, _duty)
-		reach_need = maxf(reach_need, Pose.drop_for_reach(fp_need.x * gait, fp_need.y * gait, a.thigh + a.shin))
 		var stance := fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0) < _duty
+		var ahead := _plant(a, i, fp_need.x * gait, stance)
+		reach_need = maxf(reach_need, Pose.drop_for_reach(ahead, fp_need.y * gait, a.thigh + a.shin))
 		if a.probe_now and (stance or gait < 0.5): # #589: o chão medido (a margem): o quadril desce até o pé que pisa mais baixo, parado
 			# também (o corpo fica no chão mais alto sob ele); soma com a abertura das pernas, que é medida no chão plano
-			ground_need = maxf(ground_need, -a.foot_ground(fp_need.x * gait, (-1.0 if i == 0 else 1.0) * _leg_x))
+			ground_need = maxf(ground_need, -a.foot_ground(ahead, (-1.0 if i == 0 else 1.0) * _leg_x))
 		elif not flat and stance: # #589: o pé de apoio no chão mais baixo (o de trás no degrau)
-			reach_need = maxf(reach_need, -a.foot_ground(fp_need.x * gait) * gait)
+			reach_need = maxf(reach_need, -a.foot_ground(ahead) * gait)
 	_drop += (lerpf(0.012, 0.035, run) * gait + reach_need + ground_need)
+
+
+## #592: no chão medido, o pé que pisou fica onde pisou até sair (a velocidade que muda no meio do apoio o arrastava milímetros, e na quina do
+## degrau ele perdia o chão): o `tz` do corpo de hoje que dá o mesmo ponto do mundo. Longe demais do passo (parou, virou), larga.
+const PLANT_SLACK := 0.06
+func _plant(a, i: int, tz: float, stance: bool) -> float:
+	if not a.probe_now or not stance or gait < 0.9 or sit_w > 0.0:
+		_planted[i] = Vector2.INF
+		return tz
+	var fwd: Vector2 = Vector2(sin(a.rotation.y), cos(a.rotation.y)) * a.scale.x
+	var here := Vector2(a.position.x, a.position.z)
+	if _planted[i] != Vector2.INF:
+		var held: float = (_planted[i] - here).dot(fwd) / fwd.length_squared()
+		if absf(held - tz) < PLANT_SLACK:
+			return held
+	_planted[i] = here + fwd * tz
+	return tz
 
 
 ## #315: sentado neste quadro: o tornozelo vai a `foot_y` (acima do chão) e `foot_z` à frente do quadril; o joelho dobra pelo IK.
@@ -496,7 +515,9 @@ func finalize(a, lying: bool) -> void:
 		if sit_w > 0.0: # #315: sentado, o pé sai do chão sob o quadril para a frente do assento
 			_foot_dy[i] += (_sit_foot.x - Pose.ANKLE_H) * sit_w
 			_foot_dz[i] += _sit_foot.y * sit_w
-		var tz := fp.x * g + _foot_dz[i]
+		var tz := _plant(a, i, fp.x * g, u < _duty) + _foot_dz[i]
+		if tz > 0.0 and not a.near_pieces.is_empty() and a.driven and sit_w == 0.0 and g > 0.0: # #592: junto do móvel o último passo sai mais curto
+			tz = minf(tz, a.foot_room((-1.0 if i == 0 else 1.0) * _leg_x))
 		var across := (-1.0 if i == 0 else 1.0) * _leg_x if a.probe_now else 0.0 # no chão medido, o chão sob o próprio pé
 		var ground: float = 0.0 if flat else a.foot_ground(tz, across)
 		if u >= _duty and not flat: # #589: no balanço o pé já vai na altura de onde vai pisar (o degrau à frente): a canela não raspa a quina
