@@ -202,7 +202,8 @@ func pause_banner(status: Dictionary) -> String:
 		return ""
 	if status.get("pausedBy") == null:
 		return "Mundo pausado"
-	return "Pausado por %s desde %s: %s" % [String(status.pausedBy), date_of.call(WorldTime.hours_of(status, "pausedAtMs")), String(status.get("pauseReason", ""))]
+	var reason := String(status.get("pauseReason", ""))
+	return "Pausado por %s desde %s%s" % [String(status.pausedBy), date_of.call(WorldTime.hours_of(status, "pausedAtMs")), ": " + reason if reason != "" else ""]
 
 
 ## O relógio voltou a andar (retomada de outro operador ou teto vencido): esquece a pausa lembrada.

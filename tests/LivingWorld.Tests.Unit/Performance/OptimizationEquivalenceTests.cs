@@ -44,9 +44,9 @@ public class OptimizationEquivalenceTests
     // #431 (AD-352): regravados de propósito: quem está no posto (no prédio pela célula, sem cômodo) não é companhia de quem está na rua (`SocialInteractions.InReach`); com a regra antiga os hashes são os de antes, byte a byte;
     // vila 90 d, sementes 1–6: vivos, mortos e social médio iguais; fome e parte de cada ação iguais (semente 3: fome 72,2 → 72,1, trabalho 21,8 → 21,9%, conversa 12,6 → 12,5%, comer 7,0 → 6,9%)
     // #771: só o volátil regravado, e só pelo estado novo (`LaborOfDay`, o valor do trabalho de hoje, agora vai no mundo salvo): sem o campo os hashes das sementes 1 e 2 são os de antes, byte a byte; o canônico é o mesmo
-    [InlineData(1UL, "45973ac659585e467533e0271ae89c9573c9643c36d0cb669bce0fbed701b6a4", "3dd093c858288a4ab72571d6d33674767fe8a9d24bdaf77bd907a635c4fdac8b")]
+    [InlineData(1UL, "dafc06e9670a5e89eb72e770809a1e59ef982e3c31596ca37556956e65fa1ba8", "b6562c9e2cf48e174638d120b8db1d7749ae56c24a239e13d96190c90413c803")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "be3fd3605e26b9ef863f20e1d8a7975a8a1b54ae47ca3c5bc5d29e88377a282f", "b19bfd9aefca9d4ee58801ff6e1d8d6971a6a4b850f6e487a726dd6f7dcbb370")]
+    [InlineData(2UL, "936db6701097c05c0d816f44f81206e27518e1f48a1f7583832e234383f3c7c8", "591e7a7123cd5dd0f7257ad82d5c5b387d391b17ff6e952c752b5a282b67c990")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -359,7 +359,9 @@ public class OptimizationEquivalenceTests
             otherNpc = true;
             if (other.Health <= 1) threat = true;
         }
-        if (threat) return ActionType.Travel;
+        if (threat) // #1214: o trabalho segue, e ninguém foge da própria casa
+            return candidate == ActionType.Work || npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home && home.Location == npc.CurrentLocation
+                ? candidate : ActionType.Travel;
         if (otherNpc && radius > 1) return ActionType.Socialize;
         return candidate;
     }

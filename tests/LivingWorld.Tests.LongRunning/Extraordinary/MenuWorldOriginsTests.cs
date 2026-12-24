@@ -6,7 +6,7 @@ using LivingWorld.Tests.Shared.Cities;
 namespace LivingWorld.Tests.LongRunning.Extraordinary;
 
 /// <summary>#697 (ADR-0076): as origens acontecem num mundo que o jogador cria pelo menu, sem pacote nem dado do teste, e cada elo fica no registro de
-/// fatos. As sementes são das que as têm cedo; a frequência em 20 sementes está em <c>docs/domain/power-arrivals.md</c>.</summary>
+/// fatos. A da pedra e a do ofício são sementes que as têm cedo; quem vem de fora se procura; a frequência em 20 sementes está em <c>docs/domain/power-arrivals.md</c>.</summary>
 public sealed class MenuWorldOriginsTests
 {
     private static bool Fact(WorldState world, WorldEventKind kind, string part) => world.Facts.Any(f => f.Kind == kind && f.Payload.Contains(part, StringComparison.Ordinal));
@@ -33,15 +33,23 @@ public sealed class MenuWorldOriginsTests
     [Fact]
     public void A_child_of_another_world_grows_into_what_that_world_made_of_the_body()
     {
-        var (world, clock) = MenuWorlds.Load("vila-pequena", 692);
+        // a primeira semente em que ao menos dois, crianças, chegam no primeiro ano, e todos os que vêm em 14 anos fugiram do mesmo mundo, de
+        // gravidade que muda o corpo (a do dado: 1,2)
+        const long years = 14 * 360 * MenuSkies.Day;
+        ulong seed = MenuSkies.FirstSeed("vila-pequena", "ao menos duas crianças no primeiro ano, e todos os que vêm em 14 anos do mesmo mundo, de gravidade 1,2 vez a daqui ou mais",
+            sky => sky.Events.Castaways(0, 360 * MenuSkies.Day).Count >= 2 && sky.Events.Castaways(0, years) is var coming
+            && coming.All(c => c.End.Id == coming[0].End.Id && c.From.GravityMs2 > 1.2 * sky.World.GravityMs2 && c.ArriveAgeYears < 10));
+        var (world, clock) = MenuWorlds.Load("vila-pequena", seed);
+        Assert.Equal(360 * 24, world.Calendar.HoursPerYear);
         clock.Run(world, 14 * world.Calendar.HoursPerYear);
-        // dois fugiram do mesmo mundo: um fim só no registro, e cada um a queda e o achado dele
-        var both = world.Sky!.Strangers!.Where(s => s.GravityG > 1.5).ToList();
-        Assert.Equal(2, both.Count);
+        // um fim só no registro, e cada um a queda e o achado dele
+        int came = world.Cosmos!.Events.Castaways(0, years).Count;
+        var all = world.Sky!.Strangers!.Where(s => s.FoundEvent != 0).ToList();
+        Assert.Equal(came, all.Count);
         Assert.Single(world.Facts, f => f.Kind == WorldEventKind.DistantWorldEnded);
-        Assert.Equal(2, world.Facts.Count(f => f.Kind == WorldEventKind.StrangerFell));
-        Assert.All(both, s => Assert.True(Fact(world, WorldEventKind.StrangerFound, $"{s.Npc}|")));
-        var from = both[0];
+        Assert.Equal(came, world.Facts.Count(f => f.Kind == WorldEventKind.StrangerFell));
+        Assert.All(all, s => Assert.True(Fact(world, WorldEventKind.StrangerFound, $"{s.Npc}|")));
+        var from = all[0];
         Assert.True(Fact(world, WorldEventKind.PowerAwakened, $"{from.Npc}|corpo-de-outra-gravidade|biology:"));
         Assert.Contains("corpo-de-outra-gravidade", world.CarrierOf(new NpcId(from.Npc))!.PowerIds);
     }

@@ -547,6 +547,23 @@ public enum WorldEventKind
     /// <summary>#966: o vendaval passou — payload: <c>ventoEmDécimosDeMetroPorSegundo (o maior)|horas</c>.</summary>
     GalePassed,
 
+    /// <summary>#166: o povo reconheceu uma doença que não existia (terceiro caso) — payload:
+    /// <c>doençaId|nome|origem|maeId (vazio = nenhuma)|especie (vazio = nenhuma)|cidadeId</c> (origem: Mutation, Animal).</summary>
+    DiseaseEmerged,
+
+    /// <summary>#166: a doença nova circula há anos: é da terra — payload: <c>doençaId|nome|casos|mortes</c>.</summary>
+    DiseaseBecameEndemic,
+
+    /// <summary>#166: uma doença que o mundo criou deixou de existir — payload: <c>doençaId|nome|casos|mortes|diasQueDurou</c>.</summary>
+    DiseaseExtinct,
+
+    /// <summary>#166: alguém de fora do mundo (console, cenário) soltou uma doença nele — payload:
+    /// <c>doençaId|nome|cidadeId|npcIds</c>.</summary>
+    DiseaseIntroduced,
+
+    /// <summary>#166: por medo da doença, uma casa com doente se fechou — payload: <c>casaId|quemDecidiuId|doenteId|doençaId</c>.</summary>
+    HouseholdQuarantined,
+
     /// <summary>#179: nasceu um animal de tração numa casa — payload: <c>animalId|espécie|casaId|cidadeId</c>.</summary>
     DraftAnimalBorn,
 
@@ -555,6 +572,26 @@ public enum WorldEventKind
 
     /// <summary>#179: uma casa vendeu um animal de tração a outra — payload: <c>animalId|espécie|casaVendedoraId|casaCompradoraId|preço</c>.</summary>
     DraftAnimalSold,
+
+    /// <summary>#115: a cidade ficou anos seguidos longe demais da referência da própria cultura e quem vive nela passou a se
+    /// reconhecer como outro povo — payload: <c>culturaNovaId|cidadeId|culturaMaeId|distancia (pontos)|pessoas</c>.</summary>
+    CultureEmerged,
+
+    /// <summary>#1155: alguma coisa enfraqueceu um portador à vista de quem não sabia — payload: <c>npcId|tipo</c>.</summary>
+    PowerWeakened,
+
+    /// <summary>#116: gente em confiança mútua funda uma organização — payload: <c>organizacaoId|liderId|tipo|cidadeId|membros</c>.</summary>
+    OrganizationFounded,
+    /// <summary>#116: alguém entrou — payload: <c>organizacaoId|npcId|tipo</c>.</summary>
+    OrganizationJoined,
+    /// <summary>#116: alguém deixou de poder ser membro (mudou de cidade ou de ofício) — payload: <c>organizacaoId|npcId|tipo</c>.</summary>
+    OrganizationLeft,
+    /// <summary>#116: outro assume; a causa é a saída (ou a morte) de quem liderava — payload:
+    /// <c>organizacaoId|novoLiderId|antigoLiderId|tipo|regra</c>.</summary>
+    OrganizationLeaderChanged,
+    /// <summary>#116: sobrou gente de menos e ela acabou; a causa é a última saída — payload:
+    /// <c>organizacaoId|tipo|cidadeId|membros que restavam</c>.</summary>
+    OrganizationDissolved,
 
     /// <summary>#178: alguém caiu de uma peça que o levava pelo ar — payload: <c>npcId|designId|altura em mm|dano|morto ou ferido</c>.</summary>
     FlightFell,

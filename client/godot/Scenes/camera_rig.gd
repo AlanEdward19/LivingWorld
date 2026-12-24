@@ -17,6 +17,7 @@ const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: sensibilidade,
 
 const ISO_PITCH := deg_to_rad(-35.264)
 const ISO := "iso"
+const HILL_TREE_M := 15.0 ## #308: a mata em cima do morro mais alto
 const THIRD := "third"
 const FIRST := "first"
 const THIRD_DISTANCE_M := 4.5 ## metros atrás do personagem (AD-197r; AD-197s3: em metros do motor, a escala do mundo muda)
@@ -33,6 +34,7 @@ const NEAR_FIRST_M := 0.05 ## #538: a própria cabeça não se desenha para a 1�
 const OWN_HEAD_LAYER := 1 << 19 ## #538: a camada da própria cabeça na 1ª pessoa (npc_actor.gd): a câmera da 1ª pessoa não a vê
 const ALL_LAYERS := (1 << 20) - 1
 const HEAD_FRONT_M := 0.1 ## #538: o olho fica na frente da cabeça (do centro dela à face), não no meio: olhar para baixo vê o peito
+const HILL_CLEAR_M := 0.4 ## #308: a câmera fica ao menos isto acima do chão da encosta
 const EYE_CLEAR_M := 0.18 ## e o olho não chega mais perto que isto de uma parede por fora
 const AWAIT_LIFT_M := 12.0 ## sem corpo para seguir (a pessoa nova chega no próximo delta) a 3ª pessoa fica no alto, nunca dentro de um prédio
 const ROOM_ARM_M := 1.0 ## AD-197s2: dentro de casa a câmera fica no cômodo se couber isto atrás do corpo; senão sobe acima do telhado. #222: 1 m (de ombro, como em RPG); com 2 m quase nenhum cômodo cabia e a câmera ia a prumo
@@ -236,6 +238,9 @@ func _apply() -> void:
 		_pivot.position = Vector3(0, eye_height(), -eye_front())
 		camera.position = eye_push
 		camera.rotation = Vector3.ZERO
+	if Grid.hilly(): # #308: a câmera do jogador nunca entra na encosta atrás dele
+		var at := _world_xf().origin
+		position.y += maxf(0.0, Grid.lift_at(at.x, at.z) + Grid.units(HILL_CLEAR_M) - at.y)
 	camera.fov = BASE_FOV + _run_fov + _indoor_fov + fx_fov
 	_last_xf = _world_xf()
 	_has_xf = true
@@ -298,14 +303,14 @@ func _apply_blend() -> void:
 		var back := to.basis * Vector3(0, 0, 1)
 		var flat := Vector3(back.x, 0, back.z).normalized()
 		from = Transform3D(to.basis.rotated(to.basis.x.normalized(), -0.3), to.origin + Vector3.UP * Grid.units(7.0) + flat * Grid.units(5.0))
-		from.origin.y = above_shells(from.origin, _boxes, arm_margin()) # #655: a vista recuada de onde a câmera desce nunca nasce num prédio alto
+		from.origin.y = maxf(above_shells(from.origin, _boxes, arm_margin()), Grid.lift_at(from.origin.x, from.origin.z) + arm_margin()) # #308: nem dentro do morro; #655: a vista recuada de onde a câmera desce nunca nasce num prédio alto
 		fov_from = BASE_FOV + 8.0
 	position = Vector3.ZERO
 	rotation = Vector3.ZERO
 	_pivot.position = Vector3.ZERO
 	_pivot.rotation = Vector3.ZERO
 	camera.transform = from.interpolate_with(to, s)
-	if not _boxes.is_empty() and not build_view: # #655: a transição (e a chegada animada) vai em linha reta: nunca por dentro de um prédio no caminho
+	if (not _boxes.is_empty() or Grid.hilly()) and not build_view: # #655: a transição (e a chegada animada) vai em linha reta: nunca por dentro de um prédio no caminho
 		var head := view_target + Vector3(0, eye_height() + (shoulder_height() if mode == THIRD else 0.0), 0)
 		_blend_k = blend_reach(head, from.origin, to.origin, s, _boxes, Grid.units(REACH_PAD_M))
 		camera.position = head + (camera.position - head) * _blend_k
@@ -554,6 +559,7 @@ func pan(screen_delta: Vector2) -> void:
 	following = null
 	_goal_active = false
 	target += (right * -screen_delta.x + forward * screen_delta.y) * scale
+	target.y = Grid.lift_at(target.x, target.z) # #308: a vista sobe a serra e desce o vale (0 no mundo plano)
 	_apply()
 
 
@@ -570,8 +576,16 @@ const ISO_FAR := 400.0
 ## grande ele passava para trás dela e sumia num corte reto. Ela recua o que for preciso (na ortogonal isso não muda o enquadramento).
 func frame_iso(size: float) -> void:
 	camera.size = size
-	camera.position.z = iso_back(size, iso_pitch)
+	camera.position.z = maxf(iso_back(size, iso_pitch), over_hills(size))
 	camera.far = maxf(ISO_FAR, camera.position.z * 2.0 + ISO_BACK)
+
+
+## #308: com relevo, o recuo que leva a borda de baixo da tela por cima do morro mais alto e da mata dele (antes a serra da frente era cortada e
+## se via o fundo por dentro dela). 0 no mundo plano.
+func over_hills(size: float) -> float:
+	if not Grid.hilly():
+		return 0.0
+	return (Grid.hill_top + Grid.units(HILL_TREE_M) - target.y + size * 0.5 * cos(iso_pitch)) / maxf(sin(-iso_pitch), 0.2)
 
 
 static func iso_back(size: float, pitch: float = ISO_PITCH) -> float:
@@ -621,7 +635,7 @@ func set_scope(kind: String) -> void:
 
 
 func focus(point: Vector3) -> void:
-	_goal = point
+	_goal = Grid.on_ground(point) if point.y == 0.0 else point # #308: quem só sabe o lugar mira o chão dali
 	_goal_active = true
 
 
@@ -928,7 +942,7 @@ func _arm_room(eye: Vector3, turn: float, plan: Dictionary, boxes: Array) -> flo
 ## #655: o caminho da cabeça à câmera desliza no prédio em que bate em vez de parar nele: o fim perde só o que entra pela face (parede ou
 ## parte de baixo do beiral). Rente à parede, encurtar em linha reta colava a câmera na cabeça de um quadro para o outro.
 static func slide(from: Vector3, path: Vector3, boxes: Array, pad: float) -> Vector3:
-	var to := from + path
+	var to := over_hill(from, from + path, pad) # #308: a encosta atrás do corpo primeiro: a câmera sobe com ela
 	var span := AABB(from, Vector3.ZERO).expand(to).grow(pad)
 	for again in 2: # a segunda volta pega a quina que o primeiro deslize encontra
 		var moved := false
@@ -963,6 +977,46 @@ static func slide(from: Vector3, path: Vector3, boxes: Array, pad: float) -> Vec
 		if not moved:
 			break
 	return to - from
+
+
+const HILL_LOOKS := 10 ## #308: pontos do caminho em que se olha o chão (o braço cheio tem ~2 células)
+
+
+## #308: o fim do caminho sobe o que a encosta sobe além da folga que ele já tinha sobre o chão do corpo, até HILL_RISE do tamanho dele (o
+## barranco a pique fica para o `reach`). Só a subida conta: no plano, e com o morro descendo atrás, o caminho é o pedido.
+const HILL_RISE := 1.0
+
+
+static func over_hill(from: Vector3, to: Vector3, pad: float) -> Vector3:
+	if not Grid.hilly():
+		return to
+	var floor_y := Grid.lift_at(from.x, from.z)
+	if from.y < floor_y: # na gruta: a encosta está por cima
+		return to
+	var up := 0.0
+	for i in range(1, HILL_LOOKS + 1):
+		var t := float(i) / HILL_LOOKS
+		var at := from.lerp(to, t)
+		var rise := Grid.lift_at(at.x, at.z) - floor_y
+		if rise > 0.0:
+			up = maxf(up, (rise - maxf(at.y - floor_y - pad, 0.0)) / t)
+	return to + Vector3(0, minf(up, from.distance_to(to) * HILL_RISE), 0)
+
+
+## #308: a fração do segmento `from` → `to` antes de ele chegar a menos de `pad` do chão da encosta (1 = livre, e sempre no mundo plano).
+static func hill_reach(from: Vector3, to: Vector3, pad: float) -> float:
+	if not Grid.hilly():
+		return 1.0
+	var gap := from.y - Grid.lift_at(from.x, from.z) - pad
+	if gap <= 0.0: # na gruta, ou a cabeça rente ao chão: não é a encosta de trás que segura
+		return 1.0
+	for i in range(1, HILL_LOOKS + 1):
+		var at := from.lerp(to, float(i) / HILL_LOOKS)
+		var left := at.y - Grid.lift_at(at.x, at.z) - pad
+		if left < 0.0:
+			return (i - 1 + gap / (gap - left)) / HILL_LOOKS
+		gap = left
+	return 1.0
 
 
 ## #655: entrando em casa, a câmera cruza a espessura da parede de uma vez: quando cairia dentro dela, fica na face mais próxima. Devolve o
@@ -1010,7 +1064,7 @@ func _next_reach(boxes: Array, delta: float) -> float:
 	var goal := head + offset + glide # aonde o deslize chega: a folga larga conta ali, não no meio do caminho
 	offset += _slide
 	var length := offset.length()
-	var free := not sliding and not _indoor and not _in_room and containing(head, boxes).is_empty() # o caminho não toca em nada (o `slide` acabou de ver)
+	var free := not sliding and not _indoor and not _in_room and not Grid.hilly() and containing(head, boxes).is_empty() # o caminho não toca em nada (o `slide` acabou de ver); na serra o `reach` olha também o chão
 	var hard := 1.0 if free else reach(head, head + offset, boxes, Grid.units(REACH_PAD_M))
 	if offset.y < 0.0: # olhando para cima o braço desce: para antes do chão em que o corpo pisa
 		hard = minf(hard, maxf(head.y - view_target.y - Grid.units(GROUND_CLEAR_M), 0.0) / -offset.y)
@@ -1064,7 +1118,7 @@ static func reach(from: Vector3, to: Vector3, boxes: Array, pad: float) -> float
 	var length := from.distance_to(to)
 	if length < 0.0001:
 		return 1.0
-	var best := 1.0
+	var best := hill_reach(from, to, pad) # #308
 	var span := AABB(from, Vector3.ZERO).expand(to).grow(pad)
 	for entry in boxes:
 		if not span.intersects(shell_of(entry)) or entry.size() > 4 and bool(entry[4]):
@@ -1092,7 +1146,7 @@ const BLEND_SAMPLES := 32
 static func blend_reach(head: Vector3, from: Vector3, to: Vector3, s: float, boxes: Array, pad: float) -> float:
 	var span := AABB(head, Vector3.ZERO).expand(from).expand(to)
 	var near := boxes.filter(func(entry): return not (entry.size() > 4 and bool(entry[4])) and shell_of(entry).grow(pad).intersects(span))
-	if near.is_empty():
+	if near.is_empty() and not Grid.hilly():
 		return 1.0
 	var best := reach(head, from.lerp(to, s), near, pad)
 	for i in BLEND_SAMPLES + 1:
