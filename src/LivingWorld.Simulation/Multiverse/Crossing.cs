@@ -60,6 +60,7 @@ public static class Crossing
             npc.SetReproduction(expecting with { Pregnancy = null });
         }
 
+        Passages.Drop(world, npc.Id); // #1166: levado no meio dela, não a retoma quando voltar; só quem sai do jogo a deixa esperando
         PlayerAway.Leave(world, ctx, npc);
         state.CameBack(npc.Id); // uma ausência antiga da mesma pessoa já não diz nada
         state.Left(new AbsentPerson(npc.Id, crossing, toSeed, capsule.LeftAtMs, capsule.Coin, capsule, inAddedRoom));

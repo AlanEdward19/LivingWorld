@@ -73,9 +73,9 @@ internal sealed class MultiverseHost : IDisposable
     }
 
     /// <summary>Entra e espera a simulação sob demanda; devolve o andamento final.</summary>
-    public MultiverseJobView Enter(Guid id)
+    public MultiverseJobView Enter(Guid id, Voyager? voyager = null)
     {
-        var started = Service.Enter(id);
+        var started = Service.Enter(id, voyager);
         Assert.True(started.Ok, started.Error);
         Wait();
         var job = Service.Job(started.Value!.JobId)!;

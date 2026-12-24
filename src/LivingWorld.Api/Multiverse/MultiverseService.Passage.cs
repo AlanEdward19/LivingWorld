@@ -2,7 +2,9 @@ using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Multiverse;
+using LivingWorld.Simulation.Players;
 using CrossingStages = LivingWorld.Simulation.Multiverse.Passages;
 
 namespace LivingWorld.Api.Multiverse;
@@ -35,9 +37,9 @@ public sealed partial class MultiverseService
             var world = _host.Current;
             if (world.Multiverse is not { Rules.Passages: not null } state || VoyagerOf(playerId) is not { } voyager || world.FindNpc(voyager.Npc) is not { } npc) return null;
             var mine = state.OngoingOf(npc.Id);
-            return new PassagesView(world.CurrentDate.TotalMilliseconds, mine is null ? null : ViewOf(world, npc, mine),
-                [.. (state.Ongoing ?? []).Where(o => o.PausedMs is null && o.Witnesses?.Any(w => w.Npc == npc.Id) == true).Select(o => NearOf(world, o, o.Witnesses!.First(w => w.Npc == npc.Id)))],
-                [.. (state.Marks ?? []).Select(m => new GroundMarkView(m.Cell.X, m.Cell.Y, m.RadiusM, m.Ease, m.UntilMs))]);
+            return new PassagesView(world.CurrentDate.TotalMilliseconds, mine is null ? null : ViewOf(world, npc, mine, KnownTo(playerId)),
+                [.. (state.Ongoing ?? []).Where(o => Perceives(world, npc, o)).Select(o => NearOf(world, o, o.Witnesses!.First(w => w.Npc == npc.Id)))],
+                [.. (state.Marks ?? []).Where(m => PowerWitness.SeesGround(world, npc, m.Cell)).Select(m => new GroundMarkView(m.Cell.X, m.Cell.Y, m.RadiusM, m.Ease, m.UntilMs))]);
         }
     }
 
@@ -53,7 +55,12 @@ public sealed partial class MultiverseService
         }
     }
 
-    private static PassageCrossingView ViewOf(WorldState world, Npc npc, OngoingCrossing crossing)
+    /// <summary>Percebeu a passagem de outro e ainda está ao alcance do que ela mostra nesta etapa.</summary>
+    private static bool Perceives(WorldState world, Npc npc, OngoingCrossing crossing) =>
+        crossing.PausedMs is null && crossing.Witnesses?.Any(w => w.Npc == npc.Id) == true && world.FindNpc(crossing.Npc) is { } other
+        && PlayerCombat.MetersBetween(world, npc, other) <= CrossingStages.RulesOf(world, crossing).Stage(crossing.Step).ReachM;
+
+    private static PassageCrossingView ViewOf(WorldState world, Npc npc, OngoingCrossing crossing, Dictionary<long, (string Name, WorldDate Birth)> known)
     {
         var rules = CrossingStages.RulesOf(world, crossing);
         var stage = rules.Stage(crossing.Step);
@@ -66,8 +73,17 @@ public sealed partial class MultiverseService
                 Chance(ResolutionResult.Failure), Chance(ResolutionResult.CriticalFailure), world.Multiverse!.Rules.Travel.Injury),
             [.. Enum.GetValues<BreakCause>().Where(c => stage.Breaks.Of(c) is not null).Select(c => (Cause: c, Break: stage.Breaks.Of(c)!))
                 .Select(b => new PassageBreakView(Name(b.Cause), b.Break.Injury, b.Break.Refund, b.Break.Swept, b.Break.DazeMs))],
-            [.. (crossing.Witnesses ?? []).Select(w => new PassageWitnessView(w.Npc.Value, world.FindNpc(w.Npc)?.Name ?? "", Name(w.Sense), Name(w.Reaction)))]);
+            [.. (crossing.Witnesses ?? []).Where(w => world.FindNpc(w.Npc) is { } other && PowerWitness.InView(world, npc, other))
+                .Select(w => new PassageWitnessView(w.Npc.Value, known.TryGetValue(w.Npc.Value, out var person) ? person.Name : null, Doing(w)))]);
     }
+
+    /// <summary>O que se vê a pessoa fazer. Quem corre para ele tanto pode querer impedir como ir junto: isso ele só descobre depois.</summary>
+    private static string Doing(PassageWitness witness) => witness.Reaction switch
+    {
+        PassageReaction.Flee => "flee",
+        PassageReaction.Stop or PassageReaction.Follow => "approach",
+        _ => "watch",
+    };
 
     private static PassageNearView NearOf(WorldState world, OngoingCrossing crossing, PassageWitness seen)
     {

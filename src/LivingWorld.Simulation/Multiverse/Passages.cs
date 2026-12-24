@@ -179,7 +179,7 @@ public static class Passages
     private static void End(WorldState world, OngoingCrossing crossing)
     {
         world.TouchMultiverse().Ended(crossing.Npc);
-        if (world.FindNpc(crossing.Npc) is { } npc) PlayerCommands.WakeNow(world, npc);
+        if (world.FindNpc(crossing.Npc) is { IsAlive: true } npc) PlayerCommands.WakeNow(world, npc);
         foreach (var witness in crossing.Witnesses ?? [])
             if (witness.Reaction != PassageReaction.Remember && (world.FineTime || witness.Reaction != PassageReaction.Flee) && world.FindNpc(witness.Npc) is { } other) PlayerCommands.WakeNow(world, other);
     }
@@ -284,9 +284,9 @@ public static class Passages
         Schedule(world, ctx, crossing, now);
     }
 
-    /// <summary>Dado por morto fora do mundo: ninguém volta para acabá-la.</summary>
+    /// <summary>Dado por morto fora do mundo, ou levado para outro universo no meio dela: ninguém volta para acabá-la.</summary>
     internal static void Drop(WorldState world, NpcId npc)
     {
-        if (world.Multiverse?.OngoingOf(npc) is not null) world.TouchMultiverse().Ended(npc);
+        if (world.Multiverse?.OngoingOf(npc) is { } crossing) End(world, crossing);
     }
 }

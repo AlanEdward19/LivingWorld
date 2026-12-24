@@ -36,6 +36,20 @@ public static class PowerWitness
         return false;
     }
 
+    /// <summary>Enxerga <paramref name="npc"/> agora, seja ele quem for (até alguém da própria casa).</summary>
+    internal static bool InView(WorldState world, Npc observer, Npc npc) =>
+        InView(world, observer, npc, PlayerGround.PoseOf(world, npc), PlayerGround.InsideBuilding(world, npc), Sight(world), SeeThroughMechanic.Exists(world));
+
+    /// <summary>Enxerga o chão de <paramref name="cell"/> agora: acordado, perto e sem parede no meio.</summary>
+    internal static bool SeesGround(WorldState world, Npc observer, CellCoord cell)
+    {
+        if (!observer.IsAlive || observer.CurrentAction == ActionType.Sleep) return false;
+        var from = PlayerGround.PoseOf(world, observer);
+        int sight = Sight(world);
+        return Math.Abs(from.X - cell.X) <= sight && Math.Abs(from.Y - cell.Y) <= sight
+            && SamePlace(world, observer, from, BuildingGroundIndex.Covering(world, cell)?.Id.Value);
+    }
+
     /// <summary>Quem vê o portador agora: acordado, perto, no mesmo lugar (rua ou o mesmo prédio) e de outra casa.</summary>
     internal static bool Sees(WorldState world, Npc observer, Npc npc) =>
         !SameHome(observer, npc) && InView(world, observer, npc, PlayerGround.PoseOf(world, npc), PlayerGround.InsideBuilding(world, npc), Sight(world), SeeThroughMechanic.Exists(world));

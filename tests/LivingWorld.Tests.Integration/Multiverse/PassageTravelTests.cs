@@ -9,6 +9,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
+using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -203,6 +204,56 @@ public class PassageTravelTests
         Assert.Equal([one.Id.Value, two.Id.Value], there.Select(t => t.Home.Value).Order());
         Assert.All(there, t => Assert.True(host.World.FindNpc(t.Body)!.IsAlive));
         Assert.Empty(host.World.Multiverse.Requests);
+    }
+
+    /// <summary>Levado no meio do preparo por ordem do admin, não parte de novo sozinho quando volta.</summary>
+    [Fact]
+    public void Being_taken_away_in_the_middle_of_the_preparation_ends_it()
+    {
+        using var host = new MultiverseHost(rules: Rules(), powers: Powers("multiverse.cross"));
+        host.Live(6);
+        var (home, mother) = (host.Library.CurrentId, host.World);
+        var other = host.Service.Jump(3 * DayMs, false, "Outra", "admin").Value!.Universe!.Id;
+        var me = Embodied(host);
+        Assert.Equal(MultiverseService.Preparing, host.Service.Enter(other, host.Service.VoyagerOf(Player)).Value!.Stage);
+        Go(host, 1000);
+        Assert.NotNull(mother.Multiverse!.OngoingOf(me.Id));
+        host.Enter(other, host.Service.VoyagerOf(Player)! with { ByOrder = true });
+        Assert.Equal(other, host.Library.CurrentId);
+        Assert.Null(mother.Multiverse.OngoingOf(me.Id));
+
+        host.Enter(home, host.Service.VoyagerOf(Player)! with { ByOrder = true });
+        Assert.Equal(home, host.Library.CurrentId);
+        Assert.NotNull(PlayerCommands.ControlledBy(host.World, Player));
+        Go(host, 15_000);
+        Assert.Equal(home, host.Library.CurrentId);
+        Assert.Null(host.World.Multiverse!.Ongoing);
+        Assert.Empty(host.World.Multiverse.Requests);
+    }
+
+    /// <summary>A rota só conta o que o personagem percebe: ninguém fora da vista, nome só de quem conhece, e a marca só de perto.</summary>
+    [Fact]
+    public void The_screen_is_told_only_what_the_character_perceives()
+    {
+        using var host = new MultiverseHost(rules: Rules(follow: 5), powers: Powers("multiverse.jump:3600"));
+        host.Live(6);
+        var me = Embodied(host);
+        var (world, here) = (host.World, PlayerGround.PoseOf(host.World, me));
+        var knows = world.Relationships.Keys.Where(k => k.From == me.Id).Select(k => k.To).ToHashSet();
+        var stranger = world.Npcs.First(n => n.IsAlive && n.Id != me.Id && n.AgeYears(world.CurrentDate) > 17 && !knows.Contains(n.Id));
+        Ready(world, stranger, ArrivalSpot.Near(world, stranger, new CellCoord(here.X + 4, here.Y + 4))!.Value, gifted: false);
+        Assert.Equal(MultiverseService.Preparing, host.Service.Jump(3 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)).Value!.Outcome);
+        Assert.Contains(world.Multiverse!.OngoingOf(me.Id)!.Witnesses!, w => w.Npc == stranger.Id);
+        var seen = Assert.Single(host.Service.Passages(Player)!.Mine!.Witnesses, w => w.NpcId == stranger.Id.Value);
+        Assert.Equal((null, "approach"), (seen.Name, seen.Doing)); // não se sabe se vem impedir ou ir junto
+
+        stranger.MoveTo(new CellCoord(here.X + 60, here.Y + 60), world.CurrentDate.TotalHours);
+        Assert.DoesNotContain(host.Service.Passages(Player)!.Mine!.Witnesses, w => w.NpcId == stranger.Id.Value);
+
+        long until = world.CurrentDate.TotalMilliseconds + DayMs;
+        world.TouchMultiverse().Marked(new GroundMark(here, 2, 1, 0, until));
+        world.TouchMultiverse().Marked(new GroundMark(new CellCoord(here.X + 60, here.Y + 60), 2, 1, 0, until));
+        Assert.Equal((here.X, here.Y), Assert.Single(host.Service.Passages(Player)!.Marks) is var mark ? (mark.X, mark.Y) : default);
     }
 
     /// <summary>Aceite (b) da #1166 no disco: fechar no meio do preparo, com quem joga dentro, e abrir outro dia continua de onde estava.</summary>

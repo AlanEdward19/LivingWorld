@@ -103,7 +103,7 @@ public readonly record struct Outcome<T>(T? Value, int Status, string Error) whe
 }
 
 /// <summary>#1166: as passagens em etapas de quem joga. <c>Mine</c>: a que ele abre (nulo = nenhuma); <c>Near</c>: as que ele percebe; <c>Marks</c>: onde o
-/// chão ainda guarda a de alguém.</summary>
+/// chão à vista dele ainda guarda a de alguém.</summary>
 public sealed record PassagesView(long AtMs, PassageCrossingView? Mine, IReadOnlyList<PassageNearView> Near, IReadOnlyList<GroundMarkView> Marks);
 
 /// <summary>A etapa de agora (<c>Step</c>: prepare, open, pass, arrive), de <c>SinceMs</c> a <c>EndsMs</c> do relógio do mundo, com todas as etapas do dado. <c>Risk</c>:
@@ -121,8 +121,9 @@ public sealed record PassageRiskView(int Difficulty, double Success, double Part
 /// <summary><c>Cause</c>: injury, held, energy ou giveUp. <c>Swept</c>: é levado assim mesmo, e chega fora do lugar.</summary>
 public sealed record PassageBreakView(string Cause, int Injury, bool Refund, bool Swept, int DazeMs);
 
-/// <summary><c>Sense</c>: light, sound ou tremor; <c>Reaction</c>: remember, flee, stop ou follow.</summary>
-public sealed record PassageWitnessView(long NpcId, string Name, string Sense, string Reaction);
+/// <summary>Alguém que reage à passagem e que ele enxerga. <c>Name</c> nulo: ele não conhece essa pessoa. <c>Doing</c>: watch, flee ou approach; quem se
+/// aproxima pode querer impedir ou ir junto, e a tela não sabe qual.</summary>
+public sealed record PassageWitnessView(long NpcId, string? Name, string Doing);
 
 /// <summary>A passagem de outra pessoa. <c>NpcId</c> nulo: ele não viu quem é.</summary>
 public sealed record PassageNearView(long? NpcId, string Step, long SinceMs, long EndsMs, int X, int Y, double LightM, double SoundM, double TremorM, string Sense);

@@ -70,5 +70,6 @@ livre mais perto do mesmo ponto, se os dois universos têm o mesmo mapa; senão,
 
 - `POST /multiverse/jump` e `/enter` respondem `preparing` quando o meio leva tempo: ainda não foi.
 - `GET /multiverse/crossing?playerId=` diz a etapa, quando ela começou e acaba, a chance de ceder agora, o que cada interrupção faria neste momento,
-  quem percebeu, as passagens dos outros que ele percebe e as marcas do chão.
+  quem ele vê reagir (olha, foge ou se aproxima, sem dizer se é para impedir; o nome, só de quem conhece), as passagens dos outros que ele percebe
+  e as marcas do chão à vista dele.
 - `DELETE /multiverse/crossing?playerId=` desiste. O admin não passa por nada disso: a ordem dele é na hora.
