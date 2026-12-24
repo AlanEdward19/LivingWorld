@@ -87,6 +87,11 @@ public static class LifeEventIntake
                     Experience(world, stayer, abandoned ? LifeEventKind.Abandoned : LifeEventKind.Separated, leaver, tick);
                     return;
                 }
+            case WorldEventKind.CourtshipRejected when Field(payload, 0) == nameof(LivingWorld.Domain.Population.Family.CourtshipRejectionReason.SemResposta):
+                // #923: o noivado que não andou acaba com tristeza dos dois, mais leve que o fim de um casamento
+                Experience(world, IdAt(payload, 1), LifeEventKind.Separated, IdAt(payload, 2), tick, 0.5);
+                Experience(world, IdAt(payload, 2), LifeEventKind.Separated, IdAt(payload, 1), tick, 0.5);
+                return;
             case WorldEventKind.AffairDiscovered:
                 {
                     long betrayed = IdAt(payload, 0), unfaithful = IdAt(payload, 1);

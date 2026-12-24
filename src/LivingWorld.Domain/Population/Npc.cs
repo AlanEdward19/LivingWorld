@@ -354,6 +354,7 @@ public sealed class Npc
         ControlledPowerId = null;
         ControlMode = null;
         Captive = null;
+        WarnedNeeds = null;
         TouchCanonical();
     }
 
@@ -548,6 +549,7 @@ public sealed class Npc
         ControlledPowerId = null;
         ControlMode = null;
         Captive = null;
+        WarnedNeeds = null;
         DisappearedAtTick = tick;
         TouchCanonical();
     }
@@ -770,11 +772,12 @@ public sealed class Npc
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
-        string? playerCharacterOf = null, long? awaySinceMs = null, CellCoord? travelStand = null)
+        string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, CellCoord? travelStand = null)
     {
         TravelStand = travelStand;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
+        WarnedNeeds = warnedNeeds;
         Symptoms = symptoms;
         Wardrobe = wardrobe;
         SleepRecoverPerHour = sleepRecoverPerHour;
@@ -1331,6 +1334,23 @@ public sealed class Npc
         "social" => SocialNeed.ValueAtMs(ms),
         _ => null,
     };
+
+    /// <summary>#958: as necessidades críticas de que o jogador já foi avisado neste cruzamento da linha (ordem do id), com o corpo sem se cuidar sozinho. Só do corpo conduzido; nulo = nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<NeedWarning>? WarnedNeeds { get; private set; }
+
+    public void WarnNeed(string need, bool harms)
+    {
+        WarnedNeeds = [.. (WarnedNeeds ?? []).Where(w => w.Need != need).Append(new NeedWarning(need, harms)).OrderBy(w => w.Need, StringComparer.Ordinal)];
+        TouchCanonical();
+    }
+
+    public void ForgetNeedWarning(string need)
+    {
+        if (WarnedNeeds is not { } warned || !warned.Any(w => w.Need == need)) return;
+        WarnedNeeds = warned.Count == 1 ? null : [.. warned.Where(w => w.Need != need)];
+        TouchCanonical();
+    }
 
     /// <summary>#234: o estado de combate (recarga do golpe, guarda, reação e revide pendente). Nulo enquanto a pessoa nunca lutou.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
