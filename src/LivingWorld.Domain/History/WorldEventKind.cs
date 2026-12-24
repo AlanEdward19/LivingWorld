@@ -541,6 +541,12 @@ public enum WorldEventKind
     /// vila)|deQuemOuviuId (-1 se ninguém em especial)|horasDepois</c>.</summary>
     DeathNewsHeard,
 
+    /// <summary>#966: o céu e o mar avisam que vem vendaval — payload: <c>ventoEmDécimosDeMetroPorSegundo (o da chegada)|horasAntes</c>.</summary>
+    GaleWarning,
+
+    /// <summary>#966: o vendaval passou — payload: <c>ventoEmDécimosDeMetroPorSegundo (o maior)|horas</c>.</summary>
+    GalePassed,
+
     /// <summary>#170: o salário de uma oficina passou por um décimo da tabela do ofício — payload: <c>oficinaId|ofícioId|antesPm|depoisPm</c>
     /// (milésimos da tabela).</summary>
     WageChanged,
