@@ -425,6 +425,8 @@ public class GossipTests
         var needs = ScenarioRunner.DefaultNeedsRules;
         var (world, clock) = ScenarioRunner.Create((ulong)seed, historyRules: HistoryRules.Default,
             needsRules: needs with { Psyche = needs.Psyche with { Gossip = GossipRules.Disabled } },
+            diseaseRules: LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null }, // #166: a vila de antes também não tinha doença que muda
+            populationRules: ScenarioRunner.DefaultPopulationRules with { Transitions = null }, // #161: nem a tristeza no cuidado, nem o ciclo que falha, nem os gêmeos do mesmo óvulo
             cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { Places = null } });
         clock.Run(world, 90 * Day);
         world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Gossip = null } };
