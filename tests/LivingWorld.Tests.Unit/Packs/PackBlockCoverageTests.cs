@@ -64,6 +64,7 @@ public class PackBlockCoverageTests
         ["PriceCeiling"] = new("""{"91":20}"""),
         ["DemandBaselinePerNpc"] = new("""{"91":0.1}"""),
         ["WageTaxRate"] = new("0.1", "\"WageTaxRate\""),
+        ["SurplusDrawShare"] = new("0.5"),
         ["PresenceNeedsWork"] = new("true"),
         ["InitialPantryPerMember"] = new("7"),
         ["InitialWalletPerNpc"] = new("77"),

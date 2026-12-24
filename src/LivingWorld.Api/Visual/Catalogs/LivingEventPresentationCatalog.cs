@@ -20,6 +20,12 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.SearchGaveUp] = "A procura por uma pessoa desaparecida chegou ao fim",
             [WorldEventKind.PresumedDead] = "Uma pessoa desaparecida foi dada como morta",
             [WorldEventKind.Returned] = "Uma pessoa desaparecida voltou para casa",
+            [WorldEventKind.CultureEmerged] = "Uma cidade passou a se reconhecer como um povo com cultura própria",
+            [WorldEventKind.OrganizationFounded] = "Gente que confia entre si fundou uma organização",
+            [WorldEventKind.OrganizationJoined] = "Alguém entrou numa organização",
+            [WorldEventKind.OrganizationLeft] = "Alguém deixou uma organização",
+            [WorldEventKind.OrganizationLeaderChanged] = "Uma organização tem novo líder",
+            [WorldEventKind.OrganizationDissolved] = "Uma organização acabou",
             [WorldEventKind.LearnedAlive] = "Alguém soube que uma pessoa desaparecida está viva",
             [WorldEventKind.TravelerDeparted] = "Alguém partiu para outro universo",
             [WorldEventKind.TravelerArrived] = "Alguém chegou de outro universo",
@@ -182,6 +188,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PowerAwakened] = "Uma capacidade extraordinária despertou em alguém",
             [WorldEventKind.GaleWarning] = "O céu fecha no horizonte: vem vendaval",
             [WorldEventKind.GalePassed] = "O vendaval passou: a rua volta a encher",
+            [WorldEventKind.PowerWeakened] = "Alguma coisa enfraqueceu quem tem uma capacidade extraordinária",
         };
 
     public static string Describe(WorldEventKind kind) =>
