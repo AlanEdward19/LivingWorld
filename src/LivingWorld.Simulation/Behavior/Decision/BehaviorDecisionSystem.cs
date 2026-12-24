@@ -367,6 +367,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 }
 
                 if (MealTimeAtHome(world, npc, candidate, now)) candidate = ActionType.Eat; // AD-157b
+                if (npc.ControllerId is null && (candidate is ActionType.Idle or ActionType.Socialize) && LivingWorld.Simulation.Objects.CriticalNeeds.HungryAwayFromPantry(world, npc, nowMs)) candidate = ActionType.Eat; // #1147
                 candidate = LivingWorld.Simulation.Objects.BodySymptoms.Constrain(world, npc, candidate, nowMs); // #320: a náusea tira a vontade de comer, a febre pede deitar
                 if (npc.ControlledAction is null && HouseHungerSendsShopper(world, npc, candidate, now)) candidate = ActionType.Buy; // AD-184, #1215
                 // #191: na carestia, a fome de quem não tem comida nem como comprar vai à cozinha do celeiro, a qualquer hora em que chame

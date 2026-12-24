@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
@@ -192,6 +191,27 @@ public class LastHunger1147Tests
         Assert.Equal(goes, went);
     }
 
+    /// <summary>Na rua à toa, com fome e comida em casa, a pessoa volta para comer; sem fome, sem comida ou já em casa, não.</summary>
+    [Theory]
+    [InlineData(30, 20, true, true)]
+    [InlineData(80, 20, true, false)]
+    [InlineData(30, 0, true, false)]
+    [InlineData(30, 20, false, false)]
+    public void Hungry_and_idle_in_the_street_goes_home_to_eat(double hunger, int pantry, bool outside, bool returns)
+    {
+        var (world, marina, _, home) = Hourly(15);
+        Empty(home);
+        if (pantry > 0) home.Deposit(Food, pantry);
+        if (outside)
+        {
+            marina.ExitBuilding();
+            marina.MoveTo(new CellCoord(home.Location.X + 8, home.Location.Y), world.CurrentDate.TotalHours);
+        }
+
+        Set(world, marina, "hunger", hunger);
+        Assert.Equal(returns, CriticalNeeds.HungryAwayFromPantry(world, marina, Now(world)));
+    }
+
     /// <summary>A conta atrasada espera a comida do dia; paga quem tem para as duas, quem tem comida em casa e quem já recebeu o aviso de despejo.</summary>
     [Theory]
     [InlineData(70, 1, false, false)]
@@ -282,14 +302,8 @@ public class LastHunger1147Tests
 
     private static (WorldState World, Workplace Fair, Npc Seller, Household Home, OutingState Trip) Stall()
     {
-        var root = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "periods", "altos-do-varal.json")))!.AsObject();
-        root.Remove("Packs");
-        root["Seed"] = 280;
-        var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
+        var (world, npc, _, home) = Hourly(10);
         var fair = world.Workplaces.First(w => FairGround.RuleOf(world, w)?.Sellers is { Snack: > 0 });
-        var npc = world.Npcs.First(n => n.IsAlive && n.ExtraNeeds is not null && n.Household is not null);
-        var home = world.FindHousehold(npc.Household!.Value)!;
-        Assert.NotNull(FoodSpoilage.Open(world, home, Now(world)));
         Set(world, npc, "hunger", 5);
         long now = Now(world);
         var trip = new OutingState { Npc = npc.Id.Value, Item = FairSellers.Selling, Place = FairSellers.Selling, Store = fair.Id.Value, AtMs = now - WorldMillis.PerHour, StayMs = 4 * WorldMillis.PerHour };

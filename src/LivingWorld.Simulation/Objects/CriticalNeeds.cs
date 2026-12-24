@@ -802,6 +802,11 @@ public static class CriticalNeeds
     internal static bool HungryNow(WorldState world, Npc npc, long nowMs) =>
         RulesOf(world) is { Seek: { } seek } && seek.TryGetValue("hunger", out double line) && (HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) < line;
 
+    /// <summary>#1147: no passo de uma hora, quem está na rua à toa ou conversando, com fome e com comida em casa, volta para comer. Sem isto passava horas fora, a uma quadra da despensa, até a fome crítica.</summary>
+    internal static bool HungryAwayFromPantry(WorldState world, Npc npc, long nowMs) =>
+        HourChain(world) && HungryNow(world, npc, nowMs) && !AtHomeNow(world, npc) && !CareerWork.IsAway(world, npc) && Groceries.RulesOf(world)?.Groceries is { } g
+        && npc.Household is { } hid && world.FindHousehold(hid) is { } household && Groceries.DaysOf(world, g, household, nowMs) >= Groceries.EmptyDays && BodySymptoms.Refusing(world, npc, "hunger", nowMs) is null;
+
     /// <summary>#443: a necessidade vital (<c>vitalFirst</c>) abaixo da linha crítica (<c>below</c>) que o uso <paramref name="next"/> da fila não atende: ela passa na frente dele (a roupa depois do banho, a lavagem
     /// esperam a refeição). Nulo se nenhuma; a mais abaixo da linha primeiro.</summary>
     internal static string? VitalAhead(WorldState world, Npc npc, ObjectUseDef next, long nowMs)

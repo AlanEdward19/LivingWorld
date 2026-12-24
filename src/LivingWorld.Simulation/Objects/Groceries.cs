@@ -308,7 +308,7 @@ public static class Groceries
         bool empty = g.HungryBelow > 0 && days < 0.25 && !MealUnderWay(world, household); // #404: sem o que comer em casa e ninguém cozinhando ou comendo: a janela da refeição (o hábito ainda não cumprido) não segura a ida
         // #1147: de hora em hora a janela da janta cobre toda a noite livre de quem trabalha, e a manhã de quem entra às 13 h cabe na cama: com menos de um dia de comida, a ida não espera por nenhuma das duas.
         // Os pais comiam o resto da despensa, voltavam a deitar com dinheiro no bolso e saíam até as 22 h: a criança passava o dia numa casa vazia
-        bool lastDay = days < g.TopUp.BelowDays && CriticalNeeds.HourChain(world);
+        bool lastDay = days < g.TopUp.BelowDays && household.Members.Count > 1 && CriticalNeeds.HourChain(world); // quem mora só não deixa ninguém em jejum: dorme, e compra ao acordar
         bool hungry = lastDay || empty && HungryAndEmpty(world, g, npc, days, nowMs); // #404: com fome e a despensa vazia a cama espera a compra
         if (tried)
             foreach (var option in run == g.Big ? new[] { g.Big, g.TopUp } : new[] { g.TopUp })
