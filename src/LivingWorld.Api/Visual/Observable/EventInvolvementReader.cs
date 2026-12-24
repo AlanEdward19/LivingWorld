@@ -77,6 +77,12 @@ public static class EventInvolvementReader
             WorldEventKind.LeavingsCollected => new(LeavingId: L(0), SubjectId: L(1), OtherId: L(2), Amount: L(3), Outcome: S(5)),
             WorldEventKind.Hired or WorldEventKind.Fired => new(SubjectId: L(0), WorkplaceId: L(1)),
             WorldEventKind.OutbreakStarted => new(SubjectId: L(1), CityId: S(2)),
+            WorldEventKind.OutbreakEnded => new(CityId: S(1)),
+            // #166: a doença não é gente: o nome vai no desfecho e quem adoeceu ou decidiu, como pessoa
+            WorldEventKind.DiseaseEmerged => new(Outcome: S(1), Motive: OriginOf(S(2)), CityId: S(5)),
+            WorldEventKind.DiseaseBecameEndemic or WorldEventKind.DiseaseExtinct => new(Outcome: S(1), Amount: L(2)),
+            WorldEventKind.DiseaseIntroduced => new(Outcome: S(1), CityId: S(2)),
+            WorldEventKind.HouseholdQuarantined => new(HouseholdId: L(0), SubjectId: L(1), OtherId: L(2)),
             WorldEventKind.ProfitDrawn or WorldEventKind.WorkplaceBankrupt => new(WorkplaceId: L(0), SubjectId: L(1), Amount: L(2)),
             WorldEventKind.VentureFounded => new(WorkplaceId: L(0), SubjectId: L(1)),
             // AD-184: eventos de obra com o id da obra, a cidade e o que ela levanta (a célula vai na posição do evento)
@@ -93,6 +99,19 @@ public static class EventInvolvementReader
             _ => new(SubjectId: LivingWorld.Simulation.History.EventPeople.Of(evt, world) is [var first, ..] ? first.Value : null), // #969: o primeiro número nem sempre é de gente
         };
     }
+
+    /// <summary>#166: a origem da doença nova, em palavras de tela.</summary>
+    private static string? OriginOf(string? origin) => origin switch
+    {
+        nameof(LivingWorld.Domain.Health.DiseaseOrigin.Mutation) => "mudou de outra doença",
+        nameof(LivingWorld.Domain.Health.DiseaseOrigin.Animal) => "veio de um bicho",
+        nameof(LivingWorld.Domain.Health.DiseaseOrigin.Authored) => "veio de fora do mundo",
+        _ => origin,
+    };
+
+    /// <summary>#166: o primeiro campo do evento é o id da doença; quem procura uma pessoa por ele acha outra pessoa qualquer.</summary>
+    public static bool StartsWithDisease(WorldEventKind kind) => kind is WorldEventKind.OutbreakStarted or WorldEventKind.OutbreakEnded
+        or WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic or WorldEventKind.DiseaseExtinct or WorldEventKind.DiseaseIntroduced;
 
     /// <summary>Célula de um espólio a partir do evento (deixado traz x e y no payload; recolhido aponta para o espólio).</summary>
     public static CellCoord? LeavingCell(WorldState world, WorldEvent evt)
@@ -130,7 +149,7 @@ public static class EventInvolvementReader
         if (LeavingCell(world, evt) is { } cell) return cell;
         if (WorkCell(evt) is { } site) return site; // AD-184: a obra
         // a pessoa do primeiro campo (critério antigo) continua mandando quando ela é um dos envolvidos
-        if (long.TryParse(evt.Payload.Split('|')[0], out long first) && People(involved).Contains(first)
+        if (!StartsWithDisease(evt.Kind) && evt.Kind != WorldEventKind.HouseholdQuarantined && long.TryParse(evt.Payload.Split('|')[0], out long first) && People(involved).Contains(first)
             && world.FindNpc(new NpcId(first)) is { } firstNpc)
             return firstNpc.CurrentLocation;
         foreach (var id in new[] { involved.SubjectId, involved.AuthorId, involved.VictimId, involved.OtherId })
@@ -138,6 +157,8 @@ public static class EventInvolvementReader
         if (involved.HouseholdId is { } home && world.FindHousehold(new HouseholdId(home)) is { } household) return household.Location;
         if (involved.WorkplaceId is { } shop && world.FindWorkplace(new WorkplaceId(shop)) is { } workplace) return workplace.Location;
         if (involved.BuildingId is { } b && world.FindBuilding(new BuildingId(b)) is { Position: { } position }) return position;
+        if (StartsWithDisease(evt.Kind)) // a doença é da cidade que o evento diz; sem cidade, não tem lugar
+            return Guid.TryParse(involved.CityId, out var at) ? world.FindCity(new CityId(at))?.Location : null;
         if (evt.Kind == WorldEventKind.LeavingsCollected && involved.LeavingId is { } leaving
             && world.Invention?.Leavings?.FirstOrDefault(l => l.Id == leaving) is { Id: > 0 } found)
             return new CellCoord(found.X, found.Y);

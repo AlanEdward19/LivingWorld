@@ -41,6 +41,8 @@ briga (metade do dano). A ronda é uma **chance por densidade**, não um caminho
 - Denunciado por crime grave ou reincidente: preso se foi pego no ato, pela guarda (60% por densidade) ou pelos vizinhos (30%,
   com duas testemunhas). Quem furtou por fome espera solto.
 - O preso come da própria casa; se falta, da casa de um parente; se falta, a cidade compra na banca. Sem ninguém, sai sob palavra. Na carestia ele não entra no rol da cozinha do celeiro (#191); ao banido escondido, alguém da casa leva o prato.
+- Quem está preso, em asilo, escondido ou sequestrado não leva frete nem trabalha em obra, rua ou poço (`WorldState.IsHeld`). O portador
+  preso antes de pegar a carga perde a encomenda, e outro vai.
 - A casa de todo preso: se quem ficou não tem um dia de comida nem salário, a cidade compra 14 dias (até onde o caixa dá). Criança
   sem outro adulto em casa vai para quem a acolha (`OrphanCareSystem`) e volta quando quem cuida dela sai (`CourtLedger.Wards`).
 - Fiança: o dobro do que pode vir a dever, paga pela casa ou por parente ao caixa e devolvida no julgamento; 5% fogem e a perdem.

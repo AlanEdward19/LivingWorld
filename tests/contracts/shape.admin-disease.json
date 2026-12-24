@@ -1,0 +1,7 @@
+{
+  "diseaseId": "number",
+  "name": "string",
+  "npcIds": [
+    "number"
+  ]
+}

@@ -110,14 +110,30 @@ if (args.Length == 3 && args[0] == "lodging-hash")
 
 // Modo CLI usado pelo teste de determinismo entre processos: calcula os
 // hashes de um cenário e sai, sem subir o host. `dotnet <dll> hash <seed> <ticks>`.
-if (args.Length == 3 && args[0] == "hash")
+if (args.Length is 3 or 4 && args[0] == "hash")
 {
     var seed = ulong.Parse(args[1]);
     var ticks = long.Parse(args[2]);
+    if (args.Length == 4)
+    {
+        var (canonical, volatileHash) = ScenarioRunner.RunAndHash(seed, ticks, args[3]);
+        Console.WriteLine($"{canonical};{volatileHash}");
+        return 0;
+    }
     // #165: com LW_CRIME_OFF, o mesmo mundo com regras de crime desligadas (a prova de que desligada a regra o hash é o de antes)
     var (hashed, hashClock) = ScenarioRunner.Create(seed, crimeRules: CrimeSwitch.CrimeRules());
     hashClock.Run(hashed, ticks);
     Console.WriteLine($"{WorldSnapshot.CanonicalHash(hashed)};{WorldSnapshot.VolatileHash(hashed)}");
+    return 0;
+}
+
+// #166: as doenças que nasceram no mundo (mutação e salto de bicho), em ordem, com todos os parâmetros. O teste de dois processos
+// exige o mesmo texto. `dotnet <dll> disease-ledger <seed> <ticks>`.
+if (args.Length == 3 && args[0] == "disease-ledger")
+{
+    var (world, clock) = ScenarioRunner.Create(ulong.Parse(args[1]));
+    clock.Run(world, long.Parse(args[2]));
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(world.Diseases));
     return 0;
 }
 

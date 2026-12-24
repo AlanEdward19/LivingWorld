@@ -46,9 +46,9 @@ public class OptimizationEquivalenceTests
     // #771: só o volátil regravado, e só pelo estado novo (`LaborOfDay`, o valor do trabalho de hoje, agora vai no mundo salvo): sem o campo os hashes das sementes 1 e 2 são os de antes, byte a byte; o canônico é o mesmo
     // #165: canônico e volátil regravados de propósito: a corte é presidida por alguém da cidade, a guarda é ofício pago, a pena é proporcional (`CrimeRules.Court`, ligada no padrão);
     // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte
-    [InlineData(1UL, "eb4a062e16455d7b13521c6efc40c4832cc58bb3d20bfe31f7cf495571868e88", "6370f281aa0bebde8055686ccb1c87a91b6858b3ce40ecfa39558c9dd1e7a6d8")]
+    [InlineData(1UL, "dafc06e9670a5e89eb72e770809a1e59ef982e3c31596ca37556956e65fa1ba8", "b6562c9e2cf48e174638d120b8db1d7749ae56c24a239e13d96190c90413c803")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "f385875250a9f17aa032a7a3d7fdc2551aa93840661d8dd1442e1112791249df", "dd99abe008b9c0a358d9cd414bd0bd41db0d064e82764770eb728dcf606a6247")]
+    [InlineData(2UL, "936db6701097c05c0d816f44f81206e27518e1f48a1f7583832e234383f3c7c8", "591e7a7123cd5dd0f7257ad82d5c5b387d391b17ff6e952c752b5a282b67c990")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
