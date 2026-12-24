@@ -24,7 +24,7 @@ const Registry := preload("res://Store/entity_registry.gd")
 const PowerWire := preload("res://Scenes/power/power_wire.gd") ## #692: o bloco `Presentation` do cenário
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
-const DevSteps := preload("res://Scenes/dev_steps.gd")
+const DevSteps := preload("res://Scenes/dev/step_args.gd")
 const FamilyBuilder := preload("res://Scenes/family_builder.gd")
 const AppUi := preload("res://Scenes/app_ui.gd")
 const Shortcuts := preload("res://Scenes/shortcuts.gd")
@@ -77,6 +77,7 @@ var conversation
 var mind ## #207: a janela da mente possuída
 var narrative
 var player_hud
+var ghost ## #783: o fantasma que o corpo do jogador vê
 var feedback ## #232: sons, poeira e números do retorno de ação
 var creator ## AD-197q: criador de personagem pelo motor
 var spectating := false ## #63 (Fase 25 task 6): só assistir: nenhuma superfície de escrita no mundo (nada vai a /players/*)
@@ -1680,7 +1681,7 @@ func aim_point() -> Vector2:
 
 ## AD-197j: o golpe saiu: o braço do personagem desce (a mesma pose para quem olha de fora).
 ## #224: verbo aceito pelo motor -> gesto no corpo (o mesmo em 1ª e 3ª pessoa).
-const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "gather": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
+const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "carry": "reach", "gather": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
 	"buy": "give", "sell": "give", "abandon": "give", "drink": "drink", "eat": "eat", "enter": "push", "exit": "push", "up": "climb",
 	"down": "climb", "talk": "talk", "socialize": "talk", "work": "work", "sleep": "rest", "idle": "rest"}
 

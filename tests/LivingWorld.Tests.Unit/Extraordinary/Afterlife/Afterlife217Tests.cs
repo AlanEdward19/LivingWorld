@@ -707,6 +707,137 @@ public sealed partial class Afterlife217Tests
         Assert.True(Noticed());
     }
 
+    /// <summary>#783: o canal de quem conduz o corpo recebe a aparição como o corpo a percebe, e quem não percebe não recebe nada.</summary>
+    [Fact]
+    public void Each_player_is_told_of_the_ghost_only_what_the_body_perceives()
+    {
+        var arm = Village();
+        var world = arm.World;
+        var (dead, spouse, _) = Family(world);
+        Tie(arm, spouse, dead, 95, 95);
+        var guest = Stranger(arm, dead, spouse);
+        var away = Stranger(arm, dead, spouse, guest);
+        Give(arm, dead, Lingers);
+        Kill(arm, dead);
+        var building = world.FindBuilding(new BuildingId(world.Afterlife!.HauntingOf(dead.Id.Value)!.Building!.Value))!;
+        var floor = LivingWorld.Simulation.Cities.BuildingLayoutCache.Of(building).Layout.FloorLayouts[0];
+        var inside = floor.Cells.First(c => LivingWorld.Domain.Cities.Buildings.InteriorWalkability.IsWalkable(c.Material)).Cell;
+        foreach (var npc in new[] { spouse, guest })
+        {
+            npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+            npc.MoveTo(building.Position!.Value, arm.Now);
+            npc.EnterBuilding(building.Id, default, inside);
+        }
+        if (away.Interior?.Building == building.Id) away.ExitBuilding();
+        away.MoveTo(new LivingWorld.Domain.Geography.CellCoord(building.Position!.Value.X + 40, building.Position.Value.Y), arm.Now);
+
+        var hub = new LivingWorld.Api.Players.GhostHub();
+        var told = new Dictionary<string, List<LivingWorld.Api.Players.GhostMessage>>();
+        foreach (var (player, body) in new[] { ("ama", spouse), ("visita", guest), ("longe", away) })
+        {
+            Assert.True(PlayerCommands.Incarnate(world, arm.Ctx, body.Id, player, PossessionMode.Full).IsSuccess);
+            told[player] = [];
+            hub.Listen(player, told[player].Add);
+        }
+        hub.Tell(world, null);
+        Assert.All(told.Values, Assert.Empty); // assombrada, mas ainda não apareceu
+
+        Haunting.Appear(world, arm.Ctx, dead.Id.Value);
+        string hash = WorldSnapshot.CanonicalHash(world);
+        hub.Tell(world, null);
+        hub.Tell(world, null); // a mesma aparição não se repete
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
+
+        var saw = Assert.Single(told["ama"]);
+        Assert.Equal(("saw", dead.Id.Value, dead.Name), (saw.How, saw.NpcId!.Value, saw.Observable!.Name));
+        var local = new LivingWorld.Domain.Geography.CellCoord(saw.X!.Value - building.Position.Value.X, saw.Y!.Value - building.Position.Value.Y);
+        Assert.Equal(0, saw.Floor);
+        Assert.Contains(floor.Cells, c => c.Cell == local && LivingWorld.Domain.Cities.Buildings.InteriorWalkability.IsWalkable(c.Material)); // nunca numa parede
+        Assert.NotEqual(inside, local); // nem em cima de quem o vê
+        var heard = Assert.Single(told["visita"]);
+        Assert.Equal(new LivingWorld.Api.Players.GhostMessage("heard", heard.Text, Body: guest.Id.Value), heard); // nem quem, nem onde
+        Assert.DoesNotContain(dead.Name, heard.Text);
+        Assert.Empty(told["longe"]);
+
+        var late = new List<LivingWorld.Api.Players.GhostMessage>();
+        using (hub.Listen("ama", late.Add)) hub.Tell(world, null);
+        Assert.Equal("saw", Assert.Single(late).How); // quem reconecta no meio da aparição a recebe
+
+        spouse.ExitBuilding();
+        spouse.MoveTo(away.CurrentLocation, arm.Now);
+        hub.Tell(world, null);
+        Assert.Equal(["saw", "gone"], told["ama"].Select(m => m.How));
+        Assert.Single(told["visita"]);
+        world.Afterlife.HauntingOf(dead.Id.Value)!.AppearedAtTick--; // passou a hora
+        hub.Tell(world, null);
+        Assert.Equal(["heard", "gone"], told["visita"].Select(m => m.How));
+        Assert.Empty(told["longe"]);
+    }
+
+    /// <summary>Uma aparição num prédio e o que o canal de <paramref name="viewer"/>, posto no andar <paramref name="floor"/>, recebe dela.</summary>
+    private static LivingWorld.Api.Players.GhostMessage Appears(Arm arm, Npc dead, Npc viewer, LivingWorld.Domain.Cities.Buildings.Building building, int floor = 0)
+    {
+        var world = arm.World;
+        var haunting = world.Afterlife!.HauntingOf(dead.Id.Value)!;
+        (haunting.Building, haunting.X, haunting.Y) = (building.Id.Value, building.Position!.Value.X, building.Position.Value.Y);
+        var cells = LivingWorld.Simulation.Cities.BuildingLayoutCache.Of(building).Layout.FloorLayouts[floor].Cells;
+        viewer.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+        viewer.MoveTo(building.Position.Value, arm.Now);
+        viewer.EnterBuilding(building.Id, new LivingWorld.Domain.Geography.Spatial.FloorLevel(floor), cells.First(c => LivingWorld.Domain.Cities.Buildings.InteriorWalkability.IsWalkable(c.Material)).Cell);
+        Assert.True(PlayerCommands.Incarnate(world, arm.Ctx, viewer.Id, "alan", PossessionMode.Full).IsSuccess);
+        var hub = new LivingWorld.Api.Players.GhostHub();
+        var told = new List<LivingWorld.Api.Players.GhostMessage>();
+        hub.Listen("alan", told.Add);
+        Haunting.Appear(world, arm.Ctx, dead.Id.Value);
+        hub.Tell(world, null);
+        var message = Assert.Single(told);
+        Assert.Equal(("saw", viewer.Id.Value), (message.How, message.Body!.Value));
+        return message;
+    }
+
+    /// <summary>#783: o nome só vai a quem o tem: quem vê os mortos e nunca conheceu este não o lê, nem quem possui e ainda não o aprendeu (#209).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_name_of_the_ghost_is_not_told_to_who_does_not_know_it(bool known)
+    {
+        var arm = Village();
+        var world = arm.World;
+        world.UsePlayers(PlayerRules.Default with { Possession = PossessionRules.Default with { Knowledge = new PossessionKnowledge() } });
+        var (dead, spouse, _) = Family(world);
+        Tie(arm, spouse, dead, 95, 95);
+        var viewer = known ? spouse : world.Npcs.First(n => n.IsAlive && Adult(world, n) && !PossessorLore.Acquainted(world, n, dead));
+        Give(arm, dead, Lingers);
+        if (!known) Give(arm, viewer, Sees);
+        Kill(arm, dead);
+        var home = world.FindBuilding(new BuildingId(world.Afterlife!.HauntingOf(dead.Id.Value)!.Building!.Value))!;
+
+        var saw = Appears(arm, dead, viewer, home);
+
+        Assert.DoesNotContain(dead.Name, System.Text.Json.JsonSerializer.Serialize(saw, new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        Assert.Equal(known ? PossessorLore.NameFor(world, viewer, dead) : "", saw.Observable!.Name);
+        Assert.Equal(known, saw.Text!.Contains(PossessorLore.NameFor(world, viewer, dead), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Who_is_upstairs_sees_the_ghost_on_that_floor()
+    {
+        var arm = Village();
+        var world = arm.World;
+        var (dead, spouse, _) = Family(world);
+        Tie(arm, spouse, dead, 95, 95);
+        Give(arm, dead, Lingers);
+        Kill(arm, dead);
+        var tall = world.Buildings.First(b => b.Position is not null && LivingWorld.Simulation.Cities.BuildingLayoutCache.Of(b).Layout.Floors > 1);
+
+        var saw = Appears(arm, dead, spouse, tall, floor: 1);
+
+        var local = new LivingWorld.Domain.Geography.CellCoord(saw.X!.Value - tall.Position!.Value.X, saw.Y!.Value - tall.Position.Value.Y);
+        Assert.Equal(1, saw.Floor);
+        Assert.Contains(LivingWorld.Simulation.Cities.BuildingLayoutCache.Of(tall).Layout.FloorLayouts[1].Cells,
+            c => c.Cell == local && LivingWorld.Domain.Cities.Buildings.InteriorWalkability.IsWalkable(c.Material));
+    }
+
     [Fact]
     public void The_ghost_takes_the_sleep_of_who_sleeps_there()
     {

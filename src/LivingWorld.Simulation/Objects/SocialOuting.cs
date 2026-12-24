@@ -19,13 +19,18 @@ public static class SocialOuting
 
     /// <summary>#508 (AD-363): quem está em casa e seria chamado de volta antes de a saída valer a pena (<c>worthMin</c>): uma necessidade que a casa atende cruzaria a linha urgente
     /// (<see cref="HomeLife.UrgentHomeServes"/>) ou a hora do hábito / de antes do turno chamaria para casa (<see cref="HomePlan.CallsHome"/>), as mesmas regras que chamam quem está fora (AD-355), olhadas no
-    /// fim da saída. Aí não sai: cuida em casa e sai depois. Antes o Seu Tomás ia ao largo com a bexiga a 42 e voltava dez minutos depois para o vaso, e de novo para o café.</summary>
+    /// fim da saída. Aí não sai: cuida em casa e sai depois. Antes o Seu Tomás ia ao largo com a bexiga a 42 e voltava dez minutos depois para o vaso, e de novo para o café.
+    /// #961: também a antecipação do turno que se cumpre no meio da saída (olhada no último instante antes de ir para o posto, não só no fim), os hábitos de quem ainda está na cama, a hora de dormir e o frio que
+    /// a porta não vê (<see cref="Wardrobe.ColdCallsBack"/>). Antes o Marcos ia ao largo ao se levantar e voltava em cinco minutos para o vaso de antes do turno da noite.</summary>
     public static bool CalledBackSoon(WorldState world, Npc npc, long nowMs)
     {
         if (RulesOf(world) is not { WorthMin: > 0 } rules || npc.ExtraNeeds is null || npc.Household is not { } hh || world.FindHousehold(hh) is not { IsHomeless: false } home
             || npc.CurrentLocation != home.Location) return false;
         long end = nowMs + rules.WorthMin * 60_000L;
-        return HomeLife.UrgentHomeServes(world, npc, end) || HomePlan.CallsHome(world, npc, end);
+        return HomeLife.UrgentHomeServes(world, npc, end, awake: true) || HomePlan.CallsHome(world, npc, end, awake: true)
+            || HomePlan.NextCommitment(world, npc, nowMs) is { } next && next.Leave > nowMs && next.Leave <= end && HomePlan.CallsHome(world, npc, next.Leave - 1, awake: true)
+            || Rhythm.WantsBed(world, npc, end)
+            || npc.Wardrobe is not null && Wardrobe.ColdCallsBack(world, npc, nowMs, end);
     }
 
     /// <summary>A célula é um lugar de ver gente: o largo da cidade da pessoa, um mercado ou (#398: no mundo sem visitas pela campainha, onde se entra na casa do outro) a casa de

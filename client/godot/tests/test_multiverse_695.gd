@@ -14,8 +14,8 @@ const WorldEditor := preload("res://Scenes/world_editor.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const DAY := 86400000
 const CALENDAR := {"hours": 24, "days": 30, "months": 12}
-const HOME := {"id": "mae", "parentId": null, "name": "Vila", "isCurrent": false, "nowMs": 400 * DAY, "simulatedToMs": 400 * DAY}
-const LINE := {"id": "filha", "parentId": "mae", "name": "Vila · linha 1", "isCurrent": true, "nowMs": 90 * DAY, "simulatedToMs": 90 * DAY}
+const HOME := {"id": "mae", "parentId": null, "name": "Vila", "divergeMs": 0, "isCurrent": false, "nowMs": 400 * DAY, "simulatedToMs": 400 * DAY}
+const LINE := {"id": "filha", "parentId": "mae", "name": "Vila · linha 1", "divergeMs": 0, "isCurrent": true, "nowMs": 90 * DAY, "simulatedToMs": 90 * DAY}
 const RISK := {"means": "power", "name": "fio-das-horas", "consumed": false, "costs": ["carrier.health:8", "carrier.sleep:25"], "mayFizzle": false,
 	"reachMs": null, "refusal": null, "difficulty": 8, "success": 0.75, "partial": 0.2, "failure": 0.0, "critical": 0.05, "injury": 20, "driftDays": 30}
 
@@ -362,17 +362,18 @@ func test_home_is_offered_only_when_away() -> void:
 
 func test_the_old_world_leaves_in_slices() -> void:
 	var old := Node.new()
-	for i in 40:
+	for i in 4:
 		var branch := Node3D.new()
 		old.add_child(branch)
-		for j in 100:
+		for j in 5:
 			branch.add_child(MeshInstance3D.new())
 	tree.root.add_child(old)
 	var whole := old.get_child_count()
 	var frames := Engine.get_process_frames()
-	await Dismantle.run(old)
+	await Dismantle.run(old, 0) # #1062: fatia zero, um nó por quadro em qualquer máquina: 4 mil nós cabiam nos 6 ms de uma rápida
 	check(not is_instance_valid(old), "o mundo antigo saiu inteiro (%d ramos)" % whole)
-	check(Engine.get_process_frames() - frames >= 2, "em mais de um quadro")
+	check(Engine.get_process_frames() - frames >= 2 * 4 * 6, "a fatia vencida espera o próximo quadro, na leitura e na soltura")
+	check(Dismantle.SLICE_MS <= 6, "no jogo a fatia cabe num quadro de 60 FPS")
 
 
 func test_a_full_frame_leaves_the_rest_of_the_village_for_the_next_ones() -> void:

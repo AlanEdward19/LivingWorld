@@ -10,12 +10,15 @@ namespace LivingWorld.Simulation.Cosmos;
 
 /// <summary>#688 (ADR-0067): o que o céu faz no mundo. Uma vez por ano calcula a janela seguinte (<see cref="CosmosEvents.Window"/>) e anota só
 /// o que se vê ou se sente daqui; no dia, agenda e aplica. Mundo sem o bloco sai na primeira linha; com o bloco e o céu calmo, a conta é uma por ano.</summary>
-[LivingCapability("COSMOS", Events = [WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.HouseDestroyed, WorldEventKind.GridFailure, WorldEventKind.WorldEnded],
-    Consumers = ["climate.temperature", "population.mortality", "population.psyche", "cities.construction", "objects.lighting", "history.facts"])]
+[LivingCapability("COSMOS", Events = [WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.HouseDestroyed, WorldEventKind.GridFailure, WorldEventKind.WorldEnded,
+    WorldEventKind.DistantWorldEnded, WorldEventKind.StrangerFell, WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.StrangerLost],
+    Consumers = ["climate.temperature", "population.mortality", "population.psyche", "cities.construction", "objects.lighting", "history.facts",
+        "population.family", "population.body"])]
 public sealed class CosmosSystem : ISimulationSystem
 {
     public const string SystemName = "cosmos";
-    private const string Sign = "sign", Strike = "strike", Storm = "storm", End = "end", Clear = "clear";
+    private const string Sign = "sign", Strike = "strike", Storm = "storm", End = "end", Clear = "clear", Fall = "fall";
+    internal const string Ended = "ended";
 
     /// <summary>Quanto do futuro cada conta agenda.</summary>
     private const long HorizonMs = (long)(360 * CosmosEvents.DayMs);
@@ -27,7 +30,7 @@ public sealed class CosmosSystem : ISimulationSystem
     {
         if (world.Cosmos is not { } cosmos) return;
         long now = ctx.CurrentMs, day = cosmos.DayMs;
-        if (world.Sky is not { } known || known.ScannedToMs <= now + day)
+        if (world.Sky is not { } known || known.ScannedToMs <= now + day * (cosmos.Rules.Events.Exodus is null ? 1 : Landings.AheadDays)) // #697: o lugar da queda se sabe antes também na virada
         {
             bool first = world.Sky is null;
             // a primeira conta pega também o dia em que o mundo nasceu
@@ -35,6 +38,10 @@ public sealed class CosmosSystem : ISimulationSystem
             world.SkyBook().ScannedToMs = to;
             Plan(world, cosmos, from, to, first);
         }
+
+        // #697: o lugar da queda fica certo antes dela
+        foreach (var date in world.Sky!.Agenda?.TakeWhile(d => d.AtMs < now + Landings.AheadDays * day).Where(d => d.Payload.StartsWith(Fall + "|", StringComparison.Ordinal)).ToList() ?? [])
+            if (date.Payload.Split('|')[3] is var id && Landings.Find(world, id) is null) Strangers.Aim(world, ctx, cosmos, id, date.AtMs);
 
         // só o que é de hoje entra no agendador do mundo
         while (world.Sky!.Agenda is [var next, ..] && next.AtMs < now + day)
@@ -45,6 +52,16 @@ public sealed class CosmosSystem : ISimulationSystem
             if (sky.Agenda.Count == 0) sky.Agenda = null;
         }
     }
+
+    /// <summary>#697: marca na agenda o que ainda vai acontecer a quem já chegou.</summary>
+    internal static void Later(WorldState world, long atMs, string what, Castaway who)
+    {
+        var agenda = world.SkyBook().Agenda ??= [];
+        agenda.Add(Date(atMs, what, who));
+        world.SkyBook().Agenda = [.. agenda.OrderBy(d => d.AtMs).ThenBy(d => d.Payload, StringComparer.Ordinal)];
+    }
+
+    private static SkyDate Date(long atMs, string what, Castaway who) => new(atMs, $"{what}|{CosmosEventKind.Arrival}|{who.Voyage.ArriveMs}|{who.Id}|0");
 
     private static string Num(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
 
@@ -73,6 +90,9 @@ public sealed class CosmosSystem : ISimulationSystem
             if (seen >= from && seen < to && e.StartMs - seen >= cosmos.DayMs && (doom || e.Data.CoolingC > 0 || e.Magnitude >= 1)) At(seen, Sign, e, rules.Omens.Approaching);
             if (e.StartMs >= from && e.StartMs < to) At(e.StartMs, doom ? End : Strike, e, 0);
         }
+
+        // #697: quem foge de um mundo que acaba e vem parar neste
+        foreach (var c in cosmos.Events.Castaways(from, to)) dates.Add(Date(c.Voyage.ArriveMs, Fall, c));
 
         if (dates.Count > 0) world.SkyBook().Agenda = [.. dates.OrderBy(d => d.AtMs).ThenBy(d => d.Payload, StringComparer.Ordinal)];
     }
@@ -111,6 +131,18 @@ public sealed class CosmosSystem : ISimulationSystem
         }
         if (!Enum.TryParse<CosmosEventKind>(p[1], out var kind)) return;
         long start = long.Parse(p[2], CultureInfo.InvariantCulture);
+        if (p[0] == Landings.WatchKind)
+        {
+            Landings.Watch(world, ctx, p[3]);
+            return;
+        }
+        if (p[0] is Fall or Ended)
+        {
+            if (cosmos.Events.Castaways(start, start + 1).FirstOrDefault(c => c.Id == p[3]) is not { } who) return;
+            if (p[0] == Ended) Strangers.End(world, ctx, who);
+            else Strangers.Fall(world, ctx, cosmos, who);
+            return;
+        }
         // o evento não se guarda: a mesma janela o devolve igual
         if (cosmos.Events.Window(start, start + 1, k => k == kind).FirstOrDefault(e => e.Id == p[3]) is not { } e) return;
         var rules = cosmos.Rules.Events;
