@@ -85,7 +85,10 @@ public static class EventPeople
             or WorldEventKind.GhostDeparted or WorldEventKind.PastLifeRecalled
             or WorldEventKind.StrangerFound or WorldEventKind.StrangerRaised or WorldEventKind.RelicFound or WorldEventKind.RelicMade
             or WorldEventKind.PowerAwakened or WorldEventKind.PowerWeakened or WorldEventKind.GaleInjury
-            or WorldEventKind.OfficeTaken or WorldEventKind.Arrested or WorldEventKind.Released or WorldEventKind.OutlawReturned or WorldEventKind.AsylumTaken => First, // #165
+            or WorldEventKind.OfficeTaken or WorldEventKind.Arrested or WorldEventKind.Released or WorldEventKind.OutlawReturned or WorldEventKind.AsylumTaken // #165
+            or WorldEventKind.RetiredFromWork
+            or WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded or WorldEventKind.MovedForWork => First, // #172
+        WorldEventKind.ElderTakenIn => FirstTwo, // #151: o velho e quem o acolheu
         _ => null,
     };
 

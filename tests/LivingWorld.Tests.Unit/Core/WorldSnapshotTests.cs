@@ -191,6 +191,8 @@ public class WorldSnapshotTests
         var credit = new LivingWorld.Simulation.Economy.Credit.CreditLedger();
         credit.Add(new LivingWorld.Simulation.Economy.Credit.Loan { Lender = 1, Borrower = 2, Principal = 10, Balance = 11, Installment = 1 });
         world.RestoreCredit(credit);
+        // #172: um trato por dia, para o mutador ter folha em DayLabour.
+        world.RestoreDayLabour(new LivingWorld.Simulation.Economy.Labor.Daily.DayLabourLedger { Jobs = [new() { Npc = 1, Payer = 2, UntilTick = 3 }] });
         world.AssignPacks([new LivingWorld.Simulation.Packs.AppliedPack("exemplo", 1, "Exemplo")]); // #106: sem pacote some do snapshot
         world.DeclareNames(new LivingWorld.Domain.Naming.WorldNames(Professions: new Dictionary<int, string> { [91] = "Faroleiro" })); // #732: sem nome próprio some do snapshot
         world.UsePresentation(new LivingWorld.Simulation.Packs.Presentation.WorldPresentation([], [new("forma", "Forma", 1, null, null, null, null, null, [], null)])); // #106: sem o bloco some do snapshot
@@ -201,6 +203,7 @@ public class WorldSnapshotTests
         });
         // ADR-0073: um objeto que dá poder e uma dose, para o mutador ter folha em PowerOrigins (sem origem declarada some do snapshot).
         world.SetPowerOrigins(new LivingWorld.Domain.Extraordinary.PowerOriginState([new(7, "aro", 1, 3, ["brasa"])], [new(1, "brasa", 500, 3)]) { Placed = true });
+        world.RestoreHouseholdCare(new LivingWorld.Simulation.Population.Family.CareLedger { Elders = [new() { Npc = 1, SinceTick = 3, Dependent = true, Caregiver = 2 }] }); // #151: sem ninguém para cuidar o livro some do snapshot
         // taxes-treasury: livro do tesouro vazio não tem folha primitiva pro mutador genérico perturbar.
         world.RecordTreasury(city.Id, tick: 5, revenue: 3, spending: 1);
         // disease-epidemics: infecções e imunidades vazias não têm folha primitiva pro mutador genérico.

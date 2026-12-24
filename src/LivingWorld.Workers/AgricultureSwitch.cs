@@ -54,6 +54,7 @@ public static class AgricultureSwitch
         if (keys.Contains("noownerkeeps")) { econ = econ with { Venture = econ.Venture! with { OwnerKeepsShop = false } }; changed = true; }
         if (Number("hire") is { } hire && econ.Credit is { } credit) { econ = econ with { Credit = credit with { HiringPayrollMonths = hire } }; changed = true; } // #903: hire=0 desliga
         if (keys.Contains("nocredit")) { econ = econ with { Credit = null }; changed = true; }
+        if (keys.Contains("noday")) { econ = econ with { DayLabour = null }; changed = true; } // #172: sem trabalho por dia nem busca
         return changed ? econ : null;
     }
 }

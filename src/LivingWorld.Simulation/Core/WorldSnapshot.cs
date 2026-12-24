@@ -386,6 +386,9 @@ public static class WorldSnapshot
         rehydrated.RestoreDiseases( // #166: ausente = nenhuma doença nasceu no mundo
             node.TryGetPropertyValue("Diseases", out var diseasesNode) && diseasesNode is not null
                 ? diseasesNode.Deserialize<DiseaseLedger>(JsonOptions) : null);
+        rehydrated.RestoreHouseholdCare( // #151: ausente = ninguém precisa de cuidado
+            node.TryGetPropertyValue("HouseholdCare", out var careNode) && careNode is not null
+                ? careNode.Deserialize<LivingWorld.Simulation.Population.Family.CareLedger>(JsonOptions) : null);
         rehydrated.RestoreHonor( // AD-183: ausente = ninguém fez nada de que se fale
             node.TryGetPropertyValue("Honor", out var honorNode) && honorNode is not null
                 ? honorNode.Deserialize<LivingWorld.Simulation.Population.Naming.HonorLedger>(JsonOptions) : null);
@@ -397,6 +400,9 @@ public static class WorldSnapshot
         rehydrated.RestoreCredit( // AD-155: ausente = nunca houve crédito
             node.TryGetPropertyValue("Credit", out var creditNode) && creditNode is not null
                 ? creditNode.Deserialize<LivingWorld.Simulation.Economy.Credit.CreditLedger>(JsonOptions) : null);
+        rehydrated.RestoreDayLabour( // #172: ausente = ninguém por dia nem parado
+            node.TryGetPropertyValue("DayLabour", out var dayLabourNode) && dayLabourNode is not null
+                ? dayLabourNode.Deserialize<LivingWorld.Simulation.Economy.Labor.Daily.DayLabourLedger>(JsonOptions) : null);
         rehydrated.RestorePossession( // AD-197f: ausente = ninguém estranhou ninguém
             node.TryGetPropertyValue("Possession", out var possessionNode) && possessionNode is not null
                 ? possessionNode.Deserialize<LivingWorld.Simulation.Players.PossessionLedger>(JsonOptions) : null);
