@@ -21,7 +21,8 @@
   sai dos braços; ela fica onde está.
 
 ## Na mudança de cidade
-A pequena espera em casa até quem pode levá-la sair com ela; se ele está fora, passa em casa antes. Vão todas as que estão ali, com o peso
+A pequena espera em casa até quem pode levá-la sair com ela; se ele está fora, ou já chegou lá sem ela, passa em casa antes. Quem chega
+primeiro vive o dia dele no lugar novo enquanto espera. Vão todas as que estão ali, com o peso
 de todas. A mudança só se completa quando não ficou nenhuma para trás que alguém ainda vá buscar. Sem ninguém que leve, ela vai como der.
 
 ## Ficar só é risco
