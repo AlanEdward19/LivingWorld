@@ -1,0 +1,19 @@
+{
+  "lights": [
+    {
+      "etaMs?": "null",
+      "id": "string",
+      "leftLy?": "null",
+      "magnitude": "number",
+      "posLy": [
+        "number"
+      ],
+      "sinceMs": "number",
+      "toLy": [
+        "number"
+      ],
+      "velocityC?": "null"
+    }
+  ],
+  "timeMs": "number"
+}

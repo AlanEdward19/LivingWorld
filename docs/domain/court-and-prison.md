@@ -53,7 +53,7 @@ briga (metade do dano). A ronda é uma **chance por densidade**, não um caminho
 - Fiança: o dobro do que pode vir a dever, paga pela casa ou por parente ao caixa e devolvida no julgamento; 5% fogem e a perdem.
 - Asilo: só onde o cenário diz qual local acolhe (`AsylumLocationTypeId`). Aos 40 dias, entrega-se ou jura não voltar.
 - **Fora da lei**: o banido com família na cidade pode voltar escondido (15% ao ano, uma vez), vive da comida da casa, pode ser
-  reconhecido, e a corte o perdoa ou bane de novo.
+  reconhecido, e a corte o perdoa ou bane de novo. Também quem fugiu da cela por uma passagem ([timelines-passages.md](timelines-passages.md)).
 
 ## O jogador diante da corte (`PlayerCustody`)
 Preso, a ordem que o tiraria dali é recusada com o motivo e o prazo, sem mudar o mundo; ele anda pela cela (3 × 3 células; no asilo e no

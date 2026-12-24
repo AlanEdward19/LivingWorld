@@ -129,6 +129,27 @@ internal static class CourtCustody
                 $"{held.Npc}|{held.CaseId}|{how}|{bail}|{(ctx.CurrentTick - held.StartTick) / world.Calendar.HoursPerDay}", Theft.SourceName);
     }
 
+    /// <summary>#1166: <paramref name="npc"/> vai deixar este mundo por uma passagem, e estava preso. Da cadeia e do asilo é fuga: a cela se esvazia, o
+    /// caso se fecha, a fiança que houver se perde e ele vira fora da lei; se voltar, pode ser reconhecido e a corte o perdoa ou bane. Do esconderijo
+    /// a cidade nem sabia. Do cativeiro de um sequestro, a vítima escapou.</summary>
+    internal static void Vanished(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (world.Crime is not { AnyHeld: true } ledger) return;
+        if (ledger.CaptivityOf(npc.Id.Value) is { } captive) Kidnapping.Escape(world, ctx, captive, npc);
+        if (ledger.Court is not { } court || court.CustodyOf(npc.Id.Value) is not { } held) return;
+        if (held.Kind == CustodyKind.Hidden)
+        {
+            court.Custody.Remove(held);
+            return;
+        }
+        Release(world, ctx, held, held.Kind == CustodyKind.Asylum ? "fuga_asilo" : "fuga");
+        var crime = ledger.Cases.Find(c => c.Id == held.CaseId);
+        if (crime is not null) crime.Closed = true;
+        SettleBond(world, npc.Id.Value, held.CaseId, forfeited: true);
+        if (court.OutlawOf(npc.Id.Value) is { } again) again.SinceTick = ctx.CurrentTick;
+        else court.Outlaws.Add(new Outlaw { Npc = npc.Id.Value, CaseId = held.CaseId, Kind = crime?.Kind ?? CrimeKind.Escape, City = held.City, SinceTick = ctx.CurrentTick });
+    }
+
     /// <summary>Solta quem espera a corte se a família paga a fiança: o próprio ou o parente que mais tem, acima de uma semana de jornal.</summary>
     public static bool TryBail(WorldState world, TickContext ctx, Npc npc, CrimeCase crime, WorldRng rng)
     {

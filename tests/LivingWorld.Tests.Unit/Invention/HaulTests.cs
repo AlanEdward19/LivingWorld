@@ -284,6 +284,52 @@ public partial class HaulTests
 
     // ---- rebanho
 
+    /// <summary>#872: no passo fino, quem vira ou larga a ida com a carroça gasta nela o trecho andado: as duas pernas juntas custam o que cada uma custa, e o chão guarda as duas.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Wear_a_cart_that_turns_or_stops_midway_wears_for_the_road_already_done(bool turns)
+    {
+        var (world, ctx, _) = NewWorld();
+        var npc = Adults(world)[0];
+        var home = HomeOf(world, npc);
+        var to = Road(world, home, GroundSurface.Dirt);
+        long cart = GiveCart(world, npc);
+        world.Invention!.HoldAlso(npc.Id.Value, cart);
+        world.Invention.AddTripGrams(npc.Id.Value, 80_000);
+        long Expires() => world.Invention.Items.Find(i => i.Id == cart).ExpiresTick;
+        long Wears(CellCoord from, CellCoord end) { long was = Expires(); Transport.OnArrived(world, npc, from, end); return was - Expires(); }
+
+        world.CurrentDate = world.CurrentDate.AddMilliseconds(WorldMillis.PerHour);
+        world.TickDeltaMs = 2000;
+        long now = world.CurrentDate.TotalMilliseconds;
+        npc.ExitBuilding();
+        npc.MoveTo(home.Location, world.CurrentDate.TotalHours);
+        npc.SetCurrentActionAtMs(ActionType.Travel, now - 600_000);
+        npc.SetTravelPurpose(ActionType.Work);
+        npc.SetTravelLeg(to, now + 600_000);
+        var here = TravelPose.CellAt(world, npc, now);
+        Assert.True(here != home.Location && here != to, "a premissa é estar no meio do caminho");
+        long first = Wears(home.Location, here), before = Expires();
+        int trips = world.Ground!.PendingTripPairs;
+        Assert.True(first > 0);
+
+        if (turns)
+        {
+            var other = world.Workplaces.Select(w => w.Location).First(c => c != to && c != here && c != home.Location);
+            Assert.True(BehaviorDecisionSystem.TurnOnTheWay(world, ctx, npc, other, now));
+            Assert.Equal((here, now), (npc.TravelOrigin, npc.ActionStartedAtMs));
+        }
+        else
+        {
+            Assert.True(BehaviorDecisionSystem.StopOnTheWay(world, ctx, npc, now));
+            Assert.Equal((here, ActionType.Idle), (npc.CurrentLocation, npc.CurrentAction!.Value));
+        }
+
+        Assert.Equal(first, before - Expires());
+        Assert.Equal(trips + 1, world.Ground.PendingTripPairs);
+    }
+
     private static void Months(WorldState world, TickContext ctx, int months)
     {
         for (int m = 0; m < months; m++)
