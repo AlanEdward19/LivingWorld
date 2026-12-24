@@ -167,8 +167,11 @@ public sealed partial class MultiverseService
     {
         if (world.Multiverse is null) return;
         lock (_library.Gate)
+        {
+            Settle();
             if (ReferenceEquals(world, _host.Current) && Sync(_library.CurrentId, world, turning: true) is { } registry)
                 Attend(new Place(registry, _library.CurrentId, world, _library.ContextOf(world), () => _library.Save(world)));
+        }
     }
 
     /// <summary>A mesma virada num universo parado que está sendo vivido. Quem ele grava é só dele: o portão fica livre enquanto o mundo é serializado, e o aberto não para (#691).</summary>
@@ -191,19 +194,49 @@ public sealed partial class MultiverseService
         }
     }
 
-    /// <summary>A virada do dia do universo aberto. O mundo inteiro espera por ela: atravessem quantos atravessarem, vire a etapa que virar, ele é gravado uma vez só (#691).</summary>
+    /// <summary>A virada do dia do universo aberto. O mundo inteiro espera por ela: atravessem quantos atravessarem, vire a etapa que virar, ele é gravado uma vez só (#691).
+    /// No laço, essa gravação é a do dia, que se codifica ao lado do relógio: o registro aprende, e a fatia começa, quando ela entra no banco. O que é urgente (o prazo chegou, um
+    /// jogador vai partir) não espera: grava já.</summary>
     private void Attend(Place place)
     {
+        var (registry, _, world, _, save) = place;
         var known = new List<Action>();
         bool changed = Cross(place, known);
         changed |= Collide(place, out var press);
-        if (changed)
+        if (!changed)
         {
-            place.Save();
-            Persist(place.Registry);
+            press?.Invoke();
+            return;
         }
-        Learn(place.Registry, known);
-        press?.Invoke();
+        if (_library.SavesDay && !_calledAway && _colliding is null && registry.Incursions?.Records.Any(r => !r.Over && r.DeadlineElapsedMs <= registry.ElapsedMs) != true)
+        {
+            _library.SaveDaily(world);
+            _turn = new Turn(world, Then);
+            return;
+        }
+        save();
+        Then();
+
+        void Then()
+        {
+            Persist(registry);
+            Learn(registry, known);
+            press?.Invoke();
+        }
+    }
+
+    /// <summary>O que a virada de hoje ainda deve ao registro, à espera de o mundo dela estar gravado (<see cref="OnSaved"/>). Até lá ela conta como fatia em curso: ninguém mexe no
+    /// registro no meio, e a história não depende de quando o save terminou.</summary>
+    private sealed record Turn(WorldState World, Action Then);
+
+    private volatile Turn? _turn;
+
+    /// <summary>Espera o save da virada, se ainda falta. Se ele não entrou no banco, o registro não aprende nada e as travessias se desfazem (<see cref="Recover"/>). Só com o portão.</summary>
+    private void Settle()
+    {
+        if (_turn is null) return;
+        _library.FinishDailySave(wait: true);
+        _turn = null;
     }
 
     /// <summary>O registro sabe de uma travessia só depois de o mundo que a viveu estar gravado: numa queda ali, ela se desfaz ou se repete, e ninguém some nem se duplica.</summary>

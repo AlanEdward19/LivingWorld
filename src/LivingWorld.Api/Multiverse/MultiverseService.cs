@@ -121,6 +121,11 @@ public sealed partial class MultiverseService
 
     private void OnSaved(Guid id, WorldState world)
     {
+        if (_turn is { } turn && ReferenceEquals(turn.World, world))
+        {
+            _turn = null;
+            turn.Then();
+        }
         if (Sync(id, world) is not { } registry) return;
         if (!Slicing) Mourn(registry, id, world); // quem sai desta linha já sabe quem ficou nela
         Persist(registry);

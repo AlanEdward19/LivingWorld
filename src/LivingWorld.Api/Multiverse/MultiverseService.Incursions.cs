@@ -205,12 +205,15 @@ public sealed partial class MultiverseService
     private readonly Dictionary<Guid, long> _sliceTo = []; // até onde a fatia de hoje leva cada universo; só com o portão, e sem quem foi cancelado ou falhou
     private long _sliceDays, _sliceLived; // quantos dias a fatia de hoje pede, e quantas horas já viveu
 
-    private bool Slicing => !_slicing.IsCompleted;
+    private bool Slicing => _turn is not null || !_slicing.IsCompleted;
 
     /// <summary>Espera a fatia do dia: o que se pede ao registro vem sempre depois dela, nunca no meio (a mesma história em qualquer máquina). Chame sem o portão.</summary>
     private void Quiet()
     {
-        if (!Monitor.IsEntered(_library.Gate)) _slicing.Wait();
+        if (Monitor.IsEntered(_library.Gate)) return;
+        if (_turn is not null)
+            lock (_library.Gate) Settle();
+        _slicing.Wait();
     }
 
     /// <summary>O mundo aberto anda mais devagar enquanto a fatia vive ao lado, e nunca trava: cada hora dele dura ao menos a parte do que a fatia ainda deve levar, entre
@@ -221,7 +224,7 @@ public sealed partial class MultiverseService
         if (!Slicing) return false;
         long hours = world.Calendar.HoursPerDay, total = world.CurrentDate.TotalHours, hour = total % hours;
         if (hour == hours - 1) return true;
-        if (_hourOpen == total) return false;
+        if (_hourOpen == total || _slicing.IsCompleted) return false;
         double spent = Stopwatch.GetElapsedTime(_sliceBegan).TotalMilliseconds, lived = Interlocked.Read(ref _sliceLived) / (double)Math.Max(1, _sliceDays * hours);
         double left = Math.Max(_sliceTookMs, lived > 0 ? spent / lived : 0) - spent;
         if (Stopwatch.GetElapsedTime(_openedAt).TotalMilliseconds < Math.Clamp(left / (hours - 1 - hour), HourMinMs, HourMaxMs)) return true;

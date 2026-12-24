@@ -582,50 +582,123 @@ public class IncursionHostTests
     [Trait("Speed", "Slow")]
     public void Slices_beside_the_open_world_tell_the_same_story_every_time(int deltaMs, int days)
     {
-        string Tell(bool paced)
+        string Tell(bool paced, bool loop = false)
         {
             using var host = new MultiverseHost(rules: Owing(perDay: 30));
             var line = Forgotten(host, 40);
             Ordered(host, with: line);
-            host.LiveWaiting(days, () => host.Service.Universes(), paced, deltaMs); // olhar o registro no meio não muda nada
+            host.LiveWaiting(days, () => host.Service.Universes(), paced, deltaMs, loop: loop); // olhar o registro no meio não muda nada
             host.Library.Closing!(); // a fatia chamada na última virada acaba antes da conta
             var view = Only(host);
             return $"{view.OutcomeKind} {view.EndedMs} {WorldSnapshot.CanonicalHash(host.World)} {string.Join(',', host.Service.Universes().Select(u => $"{u.Seed}:{u.SimulatedToMs}:{u.Ended?.Dead}"))}";
         }
-        Assert.Equal(Tell(paced: false), Tell(paced: true)); // a espera de cada hora muda só o ritmo
+        string story = Tell(paced: false);
+        Assert.Equal(story, Tell(paced: true)); // a espera de cada hora muda só o ritmo
+        Assert.Equal(story, Tell(paced: false, loop: true)); // e o save do dia ao lado do relógio, só a hora real em que a fatia começa
     }
 
-    /// <summary>#691: o mundo inteiro espera a virada do dia. Três pessoas passam pela fenda na mesma virada em que a etapa muda, e ele é gravado uma vez só; quem partiu está no
-    /// registro, fora de casa e em nenhum lugar duas vezes.</summary>
+    /// <summary>Com gente passando pela fenda todo dia, para lá e para cá: esperar cada save ou deixá-lo correr ao lado dá o mesmo mundo, os mesmos viajantes e o mesmo diário.</summary>
     [Fact]
-    public void Day_turn_saves_the_open_world_once_however_many_cross()
+    [Trait("Speed", "Slow")]
+    public void People_crossing_every_day_tell_the_same_story_with_the_save_beside_the_clock()
     {
-        using var host = new MultiverseHost(rules: With(Short));
-        host.Live(3);
-        var other = Sibling(host);
-        Ordered(host, with: other);
-        host.LiveWaiting(2, hours: MultiverseHost.Day - 1); // a segunda etapa começa na próxima virada
-        int journal = host.Service.Registry()!.Journal.Count;
-        var leaving = host.World.Npcs.Where(n => n is { IsAlive: true, ControllerId: null }).OrderBy(n => n.Id.Value).Take(3).Select(n => n.Id).ToArray();
-        ulong seed = host.Library.Info(other)!.Seed;
-        foreach (var npc in leaving) host.World.TouchMultiverse().Request(new CrossingRequest(npc, host.World.CurrentDate.TotalMilliseconds, "fenda", ToSeed: seed));
-        host.Library.FinishDailySave(wait: true);
-
-        int saves = 0;
-        var saved = host.Library.Saved!;
-        host.Library.Saved = (id, world) =>
+        var walked = Short with { Stages = [.. Short.Stages.Select(s => s with { Days = 6, CrossPerDay = 1 })], Debt = new() { WaitDays = 1 } };
+        string Tell(bool loop)
         {
-            if (ReferenceEquals(world, host.World)) saves++;
-            saved(id, world);
-        };
-        host.Host.Clock.Tick(host.World);
+            using var host = new MultiverseHost(rules: With(walked), population: 30);
+            host.Live(3);
+            Ordered(host, with: Sibling(host));
+            host.LiveWaiting(14, loop: loop);
+            host.Library.Closing!();
+            var registry = host.Service.Registry()!;
+            Assert.True(registry.Crossings.Count > 3, $"passaram só {registry.Crossings.Count}");
+            return string.Join('\n', registry.Journal.Select(e => $"{e.Kind} {e.Payload} {string.Join(',', e.Universes)}")
+                .Concat(registry.Crossings.Select(c => $"{c.Id} {c.To} {c.ArrivesAtMs} {c.Waiting is null}")).Append(WorldSnapshot.CanonicalHash(host.World)));
+        }
+        Assert.Equal(Tell(loop: false), Tell(loop: true));
+    }
 
-        Assert.Equal(1, saves);
-        Assert.Contains(host.Service.Registry()!.Journal.Skip(journal), e => e.Kind == "incursion.stage");
-        var absent = host.World.Multiverse!.Absent.Where(a => leaving.Contains(a.Home)).ToArray();
-        Assert.Equal(3, absent.Length);
-        Assert.All(absent, a => Assert.Null(a.InTransit)); // o registro já sabe deles
-        Assert.All(leaving, npc => Assert.NotNull(host.World.FindNpc(npc)!.DisappearedAtTick));
+    /// <summary>#691: o mundo inteiro espera a virada do dia. Três pessoas passam pela fenda na mesma virada em que a etapa muda, e ele é gravado uma vez só. No laço, essa vez é o
+    /// save do dia: até ele entrar no banco o registro não sabe de ninguém, e uma queda ali reabre com os três em casa; depois dele, reabre com os três a caminho.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Day_turn_saves_the_open_world_once_however_many_cross(bool loop)
+    {
+        string directory = Directory.CreateTempSubdirectory("lw-virada-").FullName, crashed = directory + "-queda", later = directory + "-depois";
+        var rules = With(Short);
+        var host = new MultiverseHost(directory, rules);
+        try
+        {
+            host.Live(3);
+            var other = Sibling(host);
+            Ordered(host, with: other);
+            host.LiveWaiting(2, hours: MultiverseHost.Day - 1); // a segunda etapa começa na próxima virada
+            int journal = host.Service.Registry()!.Journal.Count, alive = Living(host.World);
+            var leaving = host.World.Npcs.Where(n => n is { IsAlive: true, ControllerId: null }).OrderBy(n => n.Id.Value).Take(3).Select(n => n.Id).ToArray();
+            ulong seed = host.Library.Info(other)!.Seed;
+            foreach (var npc in leaving) host.World.TouchMultiverse().Request(new CrossingRequest(npc, host.World.CurrentDate.TotalMilliseconds, "fenda", ToSeed: seed));
+            host.Library.FinishDailySave(wait: true);
+
+            int saves = 0;
+            var saved = host.Library.Saved!;
+            host.Library.Saved = (id, world) =>
+            {
+                if (ReferenceEquals(world, host.World)) saves++;
+                saved(id, world);
+            };
+            lock (host.Library.Gate)
+            {
+                if (loop)
+                {
+                    host.LoopTick();
+                    host.Library.SaveDaily(host.World); // o laço pede o mesmo save outra vez
+                    Assert.Equal(0, saves);
+                    Assert.DoesNotContain(host.Service.Registry()!.Crossings, c => c.To == other);
+                    Copy(directory, crashed);
+                    host.Library.FinishDailySave(wait: true);
+                }
+                else host.Host.Clock.Tick(host.World);
+            }
+            Assert.Equal(1, saves);
+            Copy(directory, later);
+
+            var registry = host.Service.Registry()!;
+            Assert.Contains(registry.Journal.Skip(journal), e => e.Kind == "incursion.stage");
+            Assert.Equal(3, registry.Crossings.Count(c => c.To == other && leaving.Contains(c.Person)));
+            var absent = host.World.Multiverse!.Absent.Where(a => leaving.Contains(a.Home)).ToArray();
+            Assert.Equal(3, absent.Length);
+            Assert.All(absent, a => Assert.Null(a.InTransit)); // o registro já sabe deles
+            Assert.Equal(alive - 3, Living(host.World));
+
+            if (loop)
+                using (var back = new MultiverseHost(crashed, rules))
+                {
+                    Assert.Empty(back.Service.Registry()!.Crossings.Where(c => c.To == other));
+                    Assert.All(leaving, npc => Assert.True(back.World.FindNpc(npc) is { IsAlive: true, DisappearedAtTick: null }));
+                }
+            using (var back = new MultiverseHost(later, rules))
+            {
+                Assert.Equal(3, back.Service.Registry()!.Crossings.Count(c => c.To == other && leaving.Contains(c.Person)));
+                Assert.All(leaving, npc => Assert.NotNull(back.World.FindNpc(npc)!.DisappearedAtTick));
+            }
+        }
+        finally
+        {
+            host.Dispose();
+            foreach (string folder in new[] { directory, crashed, later }) if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        }
+
+        static void Copy(string from, string to) // o disco como uma queda neste instante o deixaria
+        {
+            Directory.CreateDirectory(to);
+            foreach (string file in Directory.GetFiles(from).Where(f => !f.EndsWith("-shm", StringComparison.Ordinal))) // memória do SQLite, refeita ao abrir
+            {
+                using var source = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var copy = File.Create(Path.Combine(to, Path.GetFileName(file)));
+                source.CopyTo(copy);
+            }
+        }
     }
 
     /// <summary>O outro universo parou de andar: o aberto segue hora a hora, mais devagar, e só a última hora do dia espera por ele.</summary>

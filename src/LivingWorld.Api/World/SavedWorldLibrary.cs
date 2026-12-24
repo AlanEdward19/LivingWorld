@@ -179,6 +179,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
     {
         lock (Gate)
         {
+            if (_dailySave is { } begun && ReferenceEquals(begun.World, world) && begun.Info.CurrentDate == world.CurrentDate.TotalHours) return; // quem atendeu a virada já o começou
             FinishDailySave(wait: true);
             var id = WorldIdentity.WorldIdFor(world.Seed);
             Open(id);
@@ -190,6 +191,21 @@ public sealed partial class SavedWorldLibrary : IDisposable
     }
 
     private (PersistentWorldRunner Runner, SavedWorldInfo Info, WorldState World)? _dailySave;
+
+    /// <summary>#691: o tick em curso é do laço, que grava o dia logo depois da virada e a cada ciclo confirma o que terminou. Quem atende a virada pode começar
+    /// esse mesmo save e deixar para <see cref="Saved"/> o que depende dele, em vez de parar o mundo com uma gravação inteira. Só com o <see cref="Gate"/>.</summary>
+    public bool SavesDay { get; private set; }
+
+    /// <summary>Um tick do laço (<see cref="SavesDay"/>).</summary>
+    public T DuringLoop<T>(Func<T> tick)
+    {
+        lock (Gate)
+        {
+            SavesDay = true;
+            try { return tick(); }
+            finally { SavesDay = false; }
+        }
+    }
 
     /// <summary>Confirma o save diário que terminou de codificar; com <paramref name="wait"/>, espera por ele.</summary>
     public void FinishDailySave(bool wait = false)

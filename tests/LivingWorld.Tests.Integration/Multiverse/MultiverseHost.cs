@@ -92,19 +92,33 @@ internal sealed class MultiverseHost : IDisposable
     }
 
     /// <summary>O mesmo laço, esperando o que o serviço pediu ao mundo aberto que espere (a colisão da #691), como o laço de verdade.
-    /// Sem <paramref name="paced"/>, só a última hora do dia espera a fatia: as outras só mudam o ritmo.</summary>
-    public void LiveWaiting(int days, Action? eachDay = null, bool paced = false, int deltaMs = WorldMillis.HourTick, int hours = 0)
+    /// Sem <paramref name="paced"/>, só a última hora do dia espera a fatia: as outras só mudam o ritmo. <paramref name="loop"/>: o save do dia corre ao lado do relógio, como
+    /// no <c>TickLoopService</c>; sem ele, cada dia está no banco antes da hora seguinte.</summary>
+    public void LiveWaiting(int days, Action? eachDay = null, bool paced = false, int deltaMs = WorldMillis.HourTick, int hours = 0, bool loop = false)
     {
         for (long left = days * DayMs + hours * (long)WorldMillis.PerHour; left > 0; left -= deltaMs) // o tempo vivido, não a data: o aberto pode passar a ser outro, com outra data
         {
-            while (Library.Waits!() && (paced || World.CurrentDate.TotalHours % Day == Day - 1)) Thread.Sleep(1);
-            Host.Clock.Tick(World, deltaMs);
+            if (loop) Library.FinishDailySave();
+            while (Library.Waits!() && (paced || World.CurrentDate.TotalHours % Day == Day - 1))
+            {
+                Thread.Sleep(1);
+                if (loop) Library.FinishDailySave();
+            }
+            if (loop) LoopTick(deltaMs);
+            else Host.Clock.Tick(World, deltaMs);
             WaitCollision();
             if (World.CurrentDate.TotalMilliseconds % DayMs != 0) continue;
-            Library.Save(World);
+            if (loop) Library.SaveDaily(World);
+            else Library.Save(World);
             eachDay?.Invoke();
         }
     }
+
+    public void LoopTick(int deltaMs = WorldMillis.HourTick) => Library.DuringLoop(() =>
+    {
+        Host.Clock.Tick(World, deltaMs);
+        return 0;
+    });
 
     /// <summary>Entra e espera a simulação sob demanda; devolve o andamento final.</summary>
     public MultiverseJobView Enter(Guid id)

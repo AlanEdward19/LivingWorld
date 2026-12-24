@@ -117,7 +117,7 @@ public sealed class TickLoopService(
         // AD-197c: o ritmo do mundo escolhe o Δ (fino com jogador, uma hora sem ninguém ou acelerado); o fim do pulo de tempo e a troca
         // de Δ vão para o registro do jogador e para o disco, como os comandos. O save diário só na virada da hora 0
         int recorded = players.Log.Count;
-        var plan = simulationHost.Cycle(players, () => playerGateway.Log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs));
+        var plan = library.DuringLoop(() => simulationHost.Cycle(players, () => playerGateway.Log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs)));
         foreach (var record in players.Log.Since(recorded)) playerGateway.Log.Append(record);
         // no tempo real (20 ticks por segundo) a projeção sai no máximo ~5 vezes por segundo real e sempre na hora cheia
         long every = Math.Max(1, (long)Math.Round(plan.TicksPerSecond / 5));

@@ -25,7 +25,7 @@ public sealed partial class MultiverseService
     public MultiverseJobView? Job(Guid id) => _job is { } job && job.JobId == id ? job : _slice is { } slice && slice.JobId == id ? slice : null;
 
     /// <summary>O andamento da travessia ou simulação mais recente: quem abriu a passagem por poder, dentro do mundo, não recebeu id nenhum.</summary>
-    public MultiverseJobView? CurrentJob => !Busy && Slicing ? _slice : _job;
+    public MultiverseJobView? CurrentJob => !Busy && !_slicing.IsCompleted ? _slice : _job;
 
     /// <summary>A última simulação sob demanda terminou (os testes esperam por ela; o cliente consulta o andamento).</summary>
     public Task Running { get; private set; } = Task.CompletedTask;
