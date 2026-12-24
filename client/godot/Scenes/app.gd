@@ -961,6 +961,8 @@ func point_of(entity: Dictionary) -> Vector3:
 				return Vector3.INF
 			var at: Vector3 = world_view.building_center(int(work.building_id)) if int(work.building_id) >= 0 else Vector3.INF
 			return at if at != Vector3.INF else Grid.to_world(work.cell)
+		Registry.WELL:
+			return world_view.wells.positions.get("well:%d" % int(id), Vector3.INF)
 	return Vector3.INF
 
 
