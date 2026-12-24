@@ -436,17 +436,6 @@ public enum WorldEventKind
     /// <summary>#688: o planeta do mundo, ou a estrela dele, acabou — payload: <c>eventoId|causa</c>.</summary>
     WorldEnded,
 
-    /// <summary>#192: um jovem foi servir na casa de outra família (cama, comida e soldada, contrato de um ano) — payload:
-    /// <c>jovemId|chefeId|casaId|casaDeOrigemId</c>.</summary>
-    ServiceBegan,
-
-    /// <summary>#192: o serviço acabou — payload: <c>jovemId|casaId|anosDeServiço|motivo</c> (motivo: casou, idade, voltou, gravidez,
-    /// sem-paga, casa-acabou, mudanca, partiu, morte).</summary>
-    ServiceEnded,
-
-    /// <summary>#192: os pais deram o dote no casamento — payload: <c>quemDáId|filhoId|cônjugeId|moedas</c>.</summary>
-    DowryPaid,
-
     /// <summary>ADR-0073: o portador de um poder trocou de forma — payload: <c>npcId|poderId|formaId|como</c> (como: assumiu, troca,
     /// vontade, prazo, energia, sono, emocao, fraqueza, poder ou o atributo que caiu).</summary>
     PowerFormChanged,
@@ -613,4 +602,33 @@ public enum WorldEventKind
 
     /// <summary>#194: o poço que ninguém cuidou desabou e sumiu — mesmo payload.</summary>
     WellAbandoned,
+
+    /// <summary>#165: alguém assumiu um ofício da cidade — payload: <c>npcId|cidadeId|oficio (juiz, guarda)|como (respeito, riqueza, idade, heranca, contratado)</c>.</summary>
+    OfficeTaken,
+
+    /// <summary>#165: um acusado (ou o fora da lei reconhecido) foi preso até a corte — payload: <c>npcId|casoId|crime|como (flagrante, guarda, reconhecido, entregou-se)</c>.</summary>
+    Arrested,
+
+    /// <summary>#165: alguém deixou a prisão — payload: <c>npcId|casoId|como (fianca, sem_sustento, sem_caso, inocentado, cumpriu, sentenca)|fianca paga|dias</c>.</summary>
+    Released,
+
+    /// <summary>#165: quem julga perdoou, em todo ou em parte — payload: <c>npcId|juizId|casoId|pena de antes|pena que ficou|pago</c>.</summary>
+    Pardoned,
+
+    /// <summary>#165: um banido voltou escondido para a casa dos seus — payload: <c>npcId|casoId|casaId|dias fora</c>.</summary>
+    OutlawReturned,
+
+    /// <summary>#165: um acusado que fugia entrou no asilo do lugar que o cenário declara — payload: <c>npcId|casoId|crime</c>.</summary>
+    AsylumTaken,
+
+    /// <summary>#192: um jovem foi servir na casa de outra família (cama, comida e soldada, contrato de um ano) — payload:
+    /// <c>jovemId|chefeId|casaId|casaDeOrigemId</c>.</summary>
+    ServiceBegan,
+
+    /// <summary>#192: o serviço acabou — payload: <c>jovemId|casaId|anosDeServiço|motivo</c> (motivo: casou, idade, voltou, gravidez,
+    /// sem-paga, casa-acabou, mudanca, partiu, morte).</summary>
+    ServiceEnded,
+
+    /// <summary>#192: os pais deram o dote no casamento — payload: <c>quemDáId|filhoId|cônjugeId|moedas</c>.</summary>
+    DowryPaid,
 }

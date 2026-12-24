@@ -342,6 +342,36 @@ public class ChildCareTests
         Assert.Equal(den, child.CurrentLocation);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void On_a_move_nobody_waits_for_who_is_held_to_fetch_the_baby(bool held)
+    {
+        var (world, home, mother, child, far) = House(SmallChildRules.Default);
+        if (world.Crime is null) world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        long now = world.CurrentDate.TotalHours;
+        if (held) LivingWorld.Simulation.Crime.CourtCustody.Put(world, mother, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, far, null, now);
+        var city = new CellCoord(home.Location.X + 30, home.Location.Y);
+        Assert.Equal(!held, ChildCare.LeavesSmallBehind(world, home, city)); // a mudança não fica presa à espera dela
+        Assert.Equal(held ? city : null, ChildCare.MovingTo(world, child, home, city));
+    }
+
+    [Fact]
+    public void Who_is_arrested_with_the_baby_in_arms_leaves_it_where_it_was()
+    {
+        var (world, home, mother, child, far) = House(SmallChildRules.Default);
+        if (world.Crime is null) world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        Leave(world, mother, far, stay: 9);
+        Arrive(world, mother, far);
+        Assert.Equal(mother.Id.Value, child.CarriedBy);
+        var jail = new CellCoord(far.X, far.Y + 7);
+        LivingWorld.Simulation.Crime.CourtCustody.Put(world, mother, LivingWorld.Simulation.Crime.CustodyKind.Awaiting, 0, jail, null, world.CurrentDate.TotalHours);
+        Assert.Null(ChildCare.CarrierOf(world, child));
+        Assert.Equal(far, child.CurrentLocation);
+        Assert.Null(child.CarriedBy);
+        Assert.Null(mother.Arms); // na cadeia não segue com o peso dela
+    }
+
     [Fact]
     public void Who_is_no_longer_beside_the_carrier_is_not_dragged_along()
     {

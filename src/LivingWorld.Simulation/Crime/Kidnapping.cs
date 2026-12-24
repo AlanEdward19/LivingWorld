@@ -130,7 +130,7 @@ internal static class Kidnapping
     {
         var ledger = world.Crime!;
         if (!offender.IsAlive || !victim.IsAlive || offender.City != victim.City || offender.Id == victim.Id) return;
-        if (ledger.CaptivityOf(victim.Id.Value) is not null || ledger.CaptivityOf(offender.Id.Value) is not null) return;
+        if (ledger.Holds(victim.Id.Value) || ledger.Holds(offender.Id.Value)) return;
         if (offender.Household is not { } h || world.FindHousehold(h) is not { } home || victim.Household == h) return;
         long now = ctx.CurrentTick;
         string category = world.LifeStageRules.LifeStageOf(victim.AgeYears(world.CurrentDate)) == LifeStage.Child ? "crianca" : "adulto";
@@ -156,7 +156,7 @@ internal static class Kidnapping
 
     /// <summary>#1050: a vítima muda de lugar sem andar até lá: sai do cômodo em que estava e larga o passo fino, senão a pose, o alcance e o
     /// desenho seguiriam na casa de onde foi tirada.</summary>
-    private static void Put(Npc victim, CellCoord cell, long now)
+    internal static void Put(Npc victim, CellCoord cell, long now)
     {
         if (victim.Interior is not null) victim.ExitBuilding();
         if (victim.Fine is not null) victim.SetFine(null);
@@ -168,9 +168,7 @@ internal static class Kidnapping
     public static bool Hold(WorldState world, Npc npc, long now)
     {
         if (world.Crime?.CaptivityOf(npc.Id.Value) is not { } held) return false;
-        var cell = new CellCoord(held.HoldX, held.HoldY);
-        if (npc.CurrentLocation != cell || npc.Interior is not null) Put(npc, cell, now); // o Interior: o save de antes do #1050
-        if (npc.CurrentAction != ActionType.Sleep) npc.SetCurrentAction(ActionType.Sleep, now);
+        CourtCustody.StayPut(world, npc, new CellCoord(held.HoldX, held.HoldY), now); // o Interior: o save de antes do #1050
         int urgent = 100 - world.NeedsRules.UrgencyThreshold;
         if (npc.SleepAt(now) <= urgent) npc.SetSleep((int)(100 * world.RestPlaceCatalog.GroundEfficiency), now);
         bool hungry = npc.HungerAt(now) <= urgent, thirsty = npc.ThirstAt(now) <= urgent;

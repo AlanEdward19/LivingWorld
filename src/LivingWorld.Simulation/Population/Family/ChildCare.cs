@@ -121,7 +121,7 @@ public static class ChildCare
         foreach (var id in home.Members)
         {
             if (world.FindNpc(id) is not { IsAlive: true, IsAway: false, ControlledAction: null, CarriedBy: null } m || m.AgeYears(world.CurrentDate) < rules.CarrierFromAgeYears
-                || SickBehavior.IsBedridden(world, id) || world.Crime?.CaptivityOf(id.Value) is not null) continue;
+                || SickBehavior.IsBedridden(world, id) || world.IsHeld(id)) continue; // #165: quem está preso não busca ninguém
             bool here = AtHome(world, m, home);
             if (best is null || (here && !bestHome) || (here == bestHome && m.Id.Value < best.Id.Value)) (best, bestHome) = (m, here);
         }
@@ -129,7 +129,7 @@ public static class ChildCare
     }
 
     private static bool Waits(WorldState world, SmallChildRules rules, Npc? child) =>
-        child is { IsAlive: true, CarriedBy: null, ControlledAction: null } && IsSmall(world, rules, child) && world.Crime?.CaptivityOf(child.Id.Value) is null;
+        child is { IsAlive: true, CarriedBy: null, ControlledAction: null } && IsSmall(world, rules, child) && !world.IsHeld(child.Id);
 
     /// <summary>Para onde <paramref name="npc"/> vai na mudança da casa para <paramref name="city"/>: a pequena espera que a busquem (nulo), quem a
     /// busca passa antes em casa, mesmo que já tenha chegado lá sem ela, e os outros seguem; quem já chegou vive ali o dia dele (nulo: come, bebe

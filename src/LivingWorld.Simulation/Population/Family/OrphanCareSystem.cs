@@ -57,7 +57,8 @@ public sealed class OrphanCareSystem : ISimulationSystem
         orphans.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value)); // ordena só quem precisa, não o mundo todo
 
         var adults = world.Npcs
-            .Where(n => n.IsAlive && n.Household is not null && rules.LifeStageOf(n.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder)
+            .Where(n => n.IsAlive && n.Household is not null && rules.LifeStageOf(n.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder
+                && !(world.Crime?.Court?.AwayFromHome(n.Id.Value) ?? false)) // #165: quem está preso não acolhe
             .OrderBy(n => n.Id.Value)
             .ToList();
 
@@ -88,6 +89,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
         var target = world.FindHousehold(caregiver.Household!.Value)!;
         if (detach && child.Household is { } oldId && world.FindHousehold(oldId) is { } old)
         {
+            if (world.Crime?.Court is { Custody.Count: > 0 }) LivingWorld.Simulation.Crime.CourtCustody.Entrust(world, child, old, target.Id); // #165: volta quando quem cuidava dela sair
             HouseholdHead.Leave(world, old, child);
             child.LeaveHousehold(now);
             HouseholdCleanup.DissolveIfEmpty(world, ctx, old);
@@ -172,7 +174,8 @@ public sealed class OrphanCareSystem : ISimulationSystem
         var rules = world.LifeStageRules;
         var now = world.CurrentDate;
         adults ??= world.Npcs
-            .Where(n => n.IsAlive && n.Household is not null && rules.LifeStageOf(n.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder)
+            .Where(n => n.IsAlive && n.Household is not null && rules.LifeStageOf(n.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder
+                && !(world.Crime?.Court?.AwayFromHome(n.Id.Value) ?? false)) // #165: quem está preso não acolhe
             .OrderBy(n => n.Id.Value)
             .ToList();
         return world.OntogenyRules.OrphanCareLegacy ? FindCaregiver(world, child, adults, rules, now) : Choose(world, [child], adults, rules, now);

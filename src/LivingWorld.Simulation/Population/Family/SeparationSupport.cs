@@ -50,7 +50,7 @@ public static class SeparationSupport
         long foodStock = home.Stock.GetValueOrDefault(food);
         long have = foodStock * foodPrice + home.Stock.GetValueOrDefault(water) * waterPrice;
         foreach (var memberId in home.Members)
-            if (world.FindNpc(memberId) is { IsAlive: true, Service: null } member) have += member.Wallet.Amount;
+            if (world.FindNpc(memberId) is { IsAlive: true, Service: null } member && !world.IsHeld(memberId)) have += member.Wallet.Amount;
         long shortfall = dependants * days * (foodPrice + waterPrice) - have;
         if (shortfall <= 0) return false;
 
