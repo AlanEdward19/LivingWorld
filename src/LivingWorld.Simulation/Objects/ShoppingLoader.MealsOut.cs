@@ -6,7 +6,7 @@ namespace LivingWorld.Simulation.Objects;
 // #349: as outras lojas do bairro (groceries.stores, minuteCost, shelfWear) e a comida de fora (mealsOut), com o caminho do campo em cada erro.
 public static partial class ShoppingLoader
 {
-    private static string? Stores(JsonObject g, int market, out IReadOnlyList<GroceryStore>? stores, out double minuteCost, out double shelfWear)
+    private static string? Stores(JsonObject g, int market, IReadOnlyCollection<string>? needs, out IReadOnlyList<GroceryStore>? stores, out double minuteCost, out double shelfWear)
     {
         const string root = Root + ".groceries";
         stores = null;
@@ -36,7 +36,8 @@ public static partial class ShoppingLoader
                 if (target <= below) return $"{at}.fair.targetDays: acima de belowDays";
                 if (Within(f["stayMin"], $"{at}.fair.stayMin", 1, 240, out var stay) is { } f4) return f4;
                 if (Within(f["stalls"], $"{at}.fair.stalls", 0, 24, out var stalls, optional: true) is { } f5) return f5;
-                fair = new FairRun((int)near, below, target, (int)stay, (int)stalls);
+                if (Sellers(f["sellers"], $"{at}.fair.sellers", needs, (int)stalls, out var sellers) is { } f6) return f6;
+                fair = new FairRun((int)near, below, target, (int)stay, (int)stalls, sellers);
             }
 
             list.Add(new GroceryStore((int)type, (int)walk, freshOnly, wear, fair));
@@ -103,10 +104,56 @@ public static partial class ShoppingLoader
                 items.Add(new LunchItem((int)br, share));
             }
 
-            lunch = new LunchRules(items, (int)pack);
+            double? plate = null;
+            if (l["plate"] is { } full)
+            {
+                if (Within(full, $"{at}.lunch.plate", 1, 100, out var points) is { } l3) return l3;
+                plate = points;
+            }
+
+            lunch = new LunchRules(items, (int)pack, plate);
         }
 
         rules = new MealsOutRules((int)res, places, hunger, (int)cook, (int)slack, tired, every, point, takeaway, lunch, chores, (int)hold);
+        return null;
+    }
+
+    /// <summary>#1027: <c>fair.sellers</c>: quem vende na feira; ausente, nulo.</summary>
+    private static string? Sellers(JsonNode? node, string at, IReadOnlyCollection<string>? needs, int stalls, out FairSellerRules? rules)
+    {
+        rules = null;
+        if (node is null) return null;
+        if (node is not JsonObject s) return $"{at}: {{minAgeYears, chance, jobless, cut, homesPerStall, perStall, setupMin, minHours, pauseHours, snack, pauseGains, effects}}";
+        if (stalls < 1) return $"{at}: exige fair.stalls (quem vende fica numa barraca)";
+        if (Within(s["minAgeYears"], $"{at}.minAgeYears", 0, 120, out var age) is { } e1) return e1;
+        if (Within(s["chance"], $"{at}.chance", 0, 1, out var chance) is { } e2) return e2;
+        if (Within(s["jobless"], $"{at}.jobless", 0, 1, out var jobless) is { } e3) return e3;
+        if (Within(s["cut"], $"{at}.cut", 0, 1, out var cut) is { } e4) return e4;
+        if (Within(s["homesPerStall"], $"{at}.homesPerStall", 1, 1000, out var homes) is { } e12) return e12;
+        if (Within(s["perStall"], $"{at}.perStall", 1, 100000, out var per) is { } e5) return e5;
+        if (Within(s["setupMin"], $"{at}.setupMin", 0, 240, out var setup) is { } e6) return e6;
+        if (Within(s["minHours"], $"{at}.minHours", 0.5, 24, out var least) is { } e7) return e7;
+        if (Within(s["pauseHours"], $"{at}.pauseHours", 0.5, 24, out var pause) is { } e8) return e8;
+        if (Within(s["snack"], $"{at}.snack", 0, 100, out var snack) is { } e9) return e9;
+        if (NeedList(s["pauseGains"], $"{at}.pauseGains", "amount", needs, out var gains) is { } e10) return e10;
+        if (NeedList(s["effects"], $"{at}.effects", "perHour", needs, out var effects) is { } e11) return e11;
+        rules = new FairSellerRules((int)age, chance, jobless, cut, (int)homes, (int)per, (int)setup, least, pause, snack,
+            gains.Select(x => new NeedGain(x.Need, x.Value)).ToList(), effects.Select(x => new UseEffect(x.Need, x.Value)).ToList());
+        return null;
+    }
+
+    private static string? NeedList(JsonNode? node, string at, string value, IReadOnlyCollection<string>? needs, out List<(string Need, double Value)> list)
+    {
+        list = [];
+        if (node is null) return null;
+        if (node is not JsonArray array) return $"{at}: lista de {{need, {value}}}";
+        for (int i = 0; i < array.Count; i++)
+        {
+            if (array[i] is not JsonObject o || !Text(o["need"], out var need) || !NeedIds.IsBuiltin(need) && needs?.Contains(need) != true) return $"{at}[{i}].need: necessidade do cenário";
+            if (Within(o[value], $"{at}[{i}].{value}", -100, 100, out var amount) is { } bad) return bad;
+            list.Add((need, amount));
+        }
+
         return null;
     }
 
