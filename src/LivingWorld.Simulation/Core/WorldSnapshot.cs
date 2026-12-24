@@ -46,7 +46,7 @@ public static class WorldSnapshot
         {
             new JsonStringEnumConverter(), new ResourceTypeKeyConverter(), new ResourceLocationKeyConverter(),
             new RelationshipKeyConverter(), new RelationshipDeltaKeyConverter(),
-            new MapCellJsonConverter(),
+            new MapCellJsonConverter(), new MapGeologyJsonConverter(),
         },
         PropertyNameCaseInsensitive = true,
     };
@@ -349,6 +349,11 @@ public static class WorldSnapshot
             animalSpeciesRules, plantSpeciesRules, biomeSeasonTemperatureRules,
             nextHistoryEventId, combatEncounters, nextCombatEncounterId, combatRules, tradeLedger, treasuryLedger, diseaseRules, infections, immunities, climateRules, climateYears, theftRules, emergenceRules, ontogenyRules, technologies, appearanceRules, objectCatalog, agricultureRules, naturalWaterRules);
         rehydrated.AssignPeriod(periodId);
+        rehydrated.UseDearth( // #191: ausente = sem o socorro da carestia
+            node.TryGetPropertyValue("DearthRules", out var dearthRulesNode) && dearthRulesNode is not null
+                ? dearthRulesNode.Deserialize<LivingWorld.Domain.Economy.DearthRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Dearth", out var dearthNode) && dearthNode is not null
+                ? dearthNode.Deserialize<LivingWorld.Simulation.Economy.Relief.DearthLedger>(JsonOptions) : null);
         rehydrated.AssignPacks( // #106: ausentes no mundo sem pacote e no salvo antigo
             node.TryGetPropertyValue(nameof(WorldState.Packs), out var packsNode) && packsNode is not null
                 ? packsNode.Deserialize<List<LivingWorld.Simulation.Packs.AppliedPack>>(JsonOptions) : null);
@@ -368,6 +373,19 @@ public static class WorldSnapshot
                 ? crimeRulesNode.Deserialize<LivingWorld.Domain.Crime.CrimeRules>(JsonOptions) : null,
             node.TryGetPropertyValue("Crime", out var crimeNode) && crimeNode is not null
                 ? crimeNode.Deserialize<LivingWorld.Simulation.Crime.CrimeLedger>(JsonOptions) : null);
+        rehydrated.UseCultures( // #115: ausente = mundo sem o bloco de cultura
+            node.TryGetPropertyValue("CultureRules", out var cultureRulesNode) && cultureRulesNode is not null
+                ? cultureRulesNode.Deserialize<LivingWorld.Domain.Cultures.CultureRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Cultures", out var culturesNode) && culturesNode is not null
+                ? culturesNode.Deserialize<LivingWorld.Simulation.Cultures.CultureLedger>(JsonOptions) : null);
+        rehydrated.UseOrganizations( // #116: ausente = mundo sem o bloco de organizações
+            node.TryGetPropertyValue("OrganizationRules", out var organizationRulesNode) && organizationRulesNode is not null
+                ? organizationRulesNode.Deserialize<LivingWorld.Domain.Organizations.OrganizationRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Organizations", out var organizationsNode) && organizationsNode is not null
+                ? organizationsNode.Deserialize<LivingWorld.Simulation.Organizations.OrganizationLedger>(JsonOptions) : null);
+        rehydrated.RestoreDiseases( // #166: ausente = nenhuma doença nasceu no mundo
+            node.TryGetPropertyValue("Diseases", out var diseasesNode) && diseasesNode is not null
+                ? diseasesNode.Deserialize<DiseaseLedger>(JsonOptions) : null);
         rehydrated.RestoreHonor( // AD-183: ausente = ninguém fez nada de que se fale
             node.TryGetPropertyValue("Honor", out var honorNode) && honorNode is not null
                 ? honorNode.Deserialize<LivingWorld.Simulation.Population.Naming.HonorLedger>(JsonOptions) : null);
@@ -394,6 +412,9 @@ public static class WorldSnapshot
         rehydrated.RestoreTrees( // #243: ausente = nenhuma árvore foi cortada
             node.TryGetPropertyValue("Trees", out var treesNode) && treesNode is not null
                 ? treesNode.Deserialize<LivingWorld.Simulation.Players.TreeLedger>(JsonOptions) : null);
+        rehydrated.RestoreMines( // #308: ausente = ninguém minerou
+            node.TryGetPropertyValue("Mines", out var minesNode) && minesNode is not null
+                ? minesNode.Deserialize<LivingWorld.Simulation.Economy.Mining.MineLedger>(JsonOptions) : null);
         rehydrated.SetPowerOrigins( // ADR-0073: ausente = nenhuma origem declarada
             node.TryGetPropertyValue("PowerOrigins", out var originsNode) && originsNode is not null
                 ? originsNode.Deserialize<LivingWorld.Domain.Extraordinary.PowerOriginState>(JsonOptions) : null);
@@ -447,6 +468,8 @@ public static class WorldSnapshot
             rehydrated.PendingTradeContacts.AddRange(contacts.Deserialize<List<LivingWorld.Simulation.Economy.Trade.TradeContact>>(JsonOptions)!);
         if (node["LaborOfDay"] is { } labor)
             LivingWorld.Simulation.Economy.Labor.LaborValueIndex.Restore(rehydrated, labor.Deserialize<LivingWorld.Simulation.Economy.Labor.LaborOfDay>(JsonOptions)!);
+        if (node["PotsOfDay"] is { } pots)
+            LivingWorld.Simulation.Economy.Supply.WaterFetch.RestorePots(rehydrated, pots.Deserialize<List<PotPair>>(JsonOptions)!);
         if (node["ChosenPowers"] is { } powers)
             rehydrated.RestoreChosenPowers(powers.Deserialize<List<ChosenPower>>(JsonOptions)!);
         if (node["ForesightOfHour"] is { } foresight)

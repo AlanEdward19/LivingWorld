@@ -44,9 +44,11 @@ public class OptimizationEquivalenceTests
     // #431 (AD-352): regravados de propósito: quem está no posto (no prédio pela célula, sem cômodo) não é companhia de quem está na rua (`SocialInteractions.InReach`); com a regra antiga os hashes são os de antes, byte a byte;
     // vila 90 d, sementes 1–6: vivos, mortos e social médio iguais; fome e parte de cada ação iguais (semente 3: fome 72,2 → 72,1, trabalho 21,8 → 21,9%, conversa 12,6 → 12,5%, comer 7,0 → 6,9%)
     // #771: só o volátil regravado, e só pelo estado novo (`LaborOfDay`, o valor do trabalho de hoje, agora vai no mundo salvo): sem o campo os hashes das sementes 1 e 2 são os de antes, byte a byte; o canônico é o mesmo
-    [InlineData(1UL, "fd43a02af815ba657ec86a88fc14d4f3dc5914d3e3ae79ef7a1dbe865d4dfcd1", "3dd093c858288a4ab72571d6d33674767fe8a9d24bdaf77bd907a635c4fdac8b")]
+    // #165: canônico e volátil regravados de propósito: a corte é presidida por alguém da cidade, a guarda é ofício pago, a pena é proporcional (`CrimeRules.Court`, ligada no padrão);
+    // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte (conferido de novo sobre os poços do #194)
+    [InlineData(1UL, "da1483559d5e3881014296ee6fe64febd72c477086c4387aae1860640d1456f1", "172f6e780409b43d482ea21ee51b5982d99180fbed9b4bc0ef062a1facafb64a")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "c32cb883ef1e6ba3bdd2768baf081f164cb13de5bcfb4621e9d3a0189d8ef8e2", "b19bfd9aefca9d4ee58801ff6e1d8d6971a6a4b850f6e487a726dd6f7dcbb370")]
+    [InlineData(2UL, "80baa5d55673bd7e6c9914c9741c1d76a55010cc90688b98d70c937076ccf920", "b291bed2e7387a64d3f3ab960a52984d9c061b8a6014e193d03841a37f365ffe")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -359,7 +361,9 @@ public class OptimizationEquivalenceTests
             otherNpc = true;
             if (other.Health <= 1) threat = true;
         }
-        if (threat) return ActionType.Travel;
+        if (threat) // #1214: o trabalho segue, e ninguém foge da própria casa
+            return candidate == ActionType.Work || npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home && home.Location == npc.CurrentLocation
+                ? candidate : ActionType.Travel;
         if (otherNpc && radius > 1) return ActionType.Socialize;
         return candidate;
     }

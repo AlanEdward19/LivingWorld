@@ -52,7 +52,7 @@ public sealed class DeathNews : ISimulationSystem
                 });
         if (waiting is null) return false;
 
-        var entry = new UnheardDeath { Dead = dead.Id.Value, Tick = ctx.CurrentTick, Place = place, Home = dead.Household?.Value ?? -1, Waiting = waiting };
+        var entry = new UnheardDeath { Dead = dead.Id.Value, Tick = ctx.CurrentTick, Place = place, Home = dead.Household?.Value ?? -1, Waiting = waiting, Fact = Gossip.OwnPowerDeath(world, dead.Id)?.Id.Value };
         foreach (var who in waiting) mourned.Remove(who.Id);
         world.DeathNewsBook().Entries.Add(entry);
         if (!Witnessed(world, ctx, entry, dead, awakeOnly: false))
@@ -189,6 +189,7 @@ public sealed class DeathNews : ISimulationSystem
         if (!entry.Knowers.Contains(id) && entry.Knowers.Count < MaxKnowers) entry.Knowers.Add(id);
         if (world.FindNpc(new NpcId(id)) is not { IsAlive: true } mourner) return true;
         long now = ctx.CurrentTick;
+        if (entry.Fact is { } known && world.FindFact(new FactId(known)) is { } fact) Gossip.LearnDeath(world, mourner, fact, entry.Place, from, now); // #1158
         PsycheMechanic.Experience(world, mourner, waiter.Kind, entry.Dead, now, waiter.Scale);
         if (waiter.Killer is { } killer)
         {

@@ -90,7 +90,8 @@ public static partial class PlayerGoals
         bool spouse = false;
         foreach (var member in FamilyOf(c))
         {
-            if (member.Health >= SickBelow || (sick is not null && member.Health >= sick.Health)) continue;
+            // #1158: quem perdeu saúde máxima e está inteiro no que lhe resta não está doente
+            if (member.Health * 100 >= SickBelow * member.HealthCeiling() || (sick is not null && member.Health >= sick.Health)) continue;
             (sick, spouse) = (member, npc.Spouse == member.Id);
         }
         if (sick is not null)
