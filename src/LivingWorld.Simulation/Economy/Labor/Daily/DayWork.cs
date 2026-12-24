@@ -8,6 +8,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;
+using LivingWorld.Simulation.Health;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
@@ -141,14 +142,27 @@ internal static class DayWork
     }
 
     /// <summary>O que tira a pessoa do trabalho por dia, ou nulo: a cadeia, o asilo ou o cativeiro (#165), o corpo que não dá mais para o
-    /// trabalho pesado, o resguardo e o cuidado de um velho ou de uma parida da casa (#151). Também não conta como parado à procura.</summary>
+    /// trabalho pesado, o resguardo e o cuidado de um velho ou de uma parida da casa (#151), e o peito dado ao bebê de quem foi levada (#1258).
+    /// Também não conta como parado à procura.</summary>
     internal static string? KeptFromIt(WorldState world, Npc npc, long now)
     {
         if (world.IsHeld(npc.Id)) return "preso";
+        if (NursesForTheTaken(world, npc, now)) return "cuidado";
         if (HouseholdCare.Rules(world) is not { } rules) return null;
         if (HouseholdCare.IsRetired(world, npc.Id)) return "corpo";
         return world.HouseholdCare is { } book && (book.IsCaregiver(npc.Id.Value) || book.IsHelper(npc.Id.Value))
             || HouseholdCare.MotherRestShare(world, rules, npc, now) > 0 ? "cuidado" : null;
+    }
+
+    /// <summary>#1258: a mãe foi levada (presa, sequestrada), o bebê ficou em casa e é esta mulher que lhe dá o peito agora.</summary>
+    private static bool NursesForTheTaken(WorldState world, Npc npc, long now)
+    {
+        if (world.Crime is not { AnyHeld: true } || !Lactation.Enabled(world) || npc.Household is not { } home || !Lactation.CanNurse(world, npc, now)) return false;
+        if (world.FindHousehold(home) is not { } house) return false;
+        foreach (var id in house.Members)
+            if (world.FindNpc(id) is { MotherId: { } mother } baby && mother != npc.Id && Lactation.IsNursling(world, baby, now)
+                && world.IsTakenAway(mother) && Lactation.FindCaregiver(world, baby, now)?.Id == npc.Id) return true;
+        return false;
     }
 
     internal static bool IsAdult(WorldState world, Npc npc)

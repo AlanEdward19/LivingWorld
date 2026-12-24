@@ -230,6 +230,7 @@ public static class PlayerCommands
     /// fica à toa em vez de o motor o mandar de volta para a rota.</summary>
     internal static void TakeTheWheel(WorldState world, Npc npc)
     {
+        var road = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.RoadOf(world, npc);
         PowerMobility.StopFlight(world, null, npc); // ADR-0073: quem viajava voando desce de onde está, nunca para dentro do prédio de baixo
         var pose = PlayerGround.PoseOf(world, npc);
         if (npc.CurrentAction == ActionType.Travel)
@@ -237,6 +238,7 @@ public static class PlayerCommands
         if (pose != npc.CurrentLocation) npc.MoveTo(pose, world.CurrentDate.TotalHours);
         if (npc.Interior is { Floor.Value: 0 }) npc.ExitBuilding();
         if (npc.ControlledAction is null) npc.SetControlledAction(ActionType.Idle);
+        LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.PayRoad(world, null, npc, road); // #872: o que já andou da ida
         LivingWorld.Simulation.Invention.Hands.OnTheWayOut(world, npc); // #1228
     }
 

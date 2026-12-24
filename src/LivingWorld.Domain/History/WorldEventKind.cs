@@ -609,7 +609,7 @@ public enum WorldEventKind
     /// <summary>#165: um acusado (ou o fora da lei reconhecido) foi preso até a corte — payload: <c>npcId|casoId|crime|como (flagrante, guarda, reconhecido, entregou-se)</c>.</summary>
     Arrested,
 
-    /// <summary>#165: alguém deixou a prisão — payload: <c>npcId|casoId|como (fianca, sem_sustento, sem_caso, inocentado, cumpriu, sentenca)|fianca paga|dias</c>.</summary>
+    /// <summary>#165: alguém deixou a prisão — payload: <c>npcId|casoId|como (fianca, sem_sustento, sem_caso, inocentado, cumpriu, sentenca, fuga, fuga_asilo)|fianca paga|dias</c>.</summary>
     Released,
 
     /// <summary>#165: quem julga perdoou, em todo ou em parte — payload: <c>npcId|juizId|casoId|pena de antes|pena que ficou|pago</c>.</summary>
@@ -626,6 +626,24 @@ public enum WorldEventKind
 
     /// <summary>#151: um idoso que depende de cuidado foi morar com quem cuide dele — payload: <c>idosoId|acolhedorId|casaId|laco</c>.</summary>
     ElderTakenIn,
+
+    /// <summary>#1166: quem atravessa entrou numa etapa — payload: <c>npcId|passagem|etapa (Prepare, Open, Pass, Arrive)|x|y</c>.</summary>
+    PassageStage,
+
+    /// <summary>#1166: algo interrompeu a travessia — payload: <c>npcId|causa (Injury, Held, Energy, GiveUp)|etapa|saúde perdida|1 se foi levado
+    /// assim mesmo|quem segurou (0 = ninguém)</c>.</summary>
+    PassageBroken,
+
+    /// <summary>#1166: alguém percebeu a passagem e reagiu — payload: <c>npcId|quemAtravessaId|como (Light, Sound, Tremor)|reação (Flee, Stop,
+    /// Follow)|etapa</c>. Quem só guardou na lembrança não gera evento.</summary>
+    PassageWitnessed,
+
+    /// <summary>#187: uma casa pede socorro a quem mora longe — payload: <c>quemPede|aQuem|cidadeId|meio|x|y|designId|minutos</c> (meio: a-pe, toque;
+    /// designId 0 = a pé; minutos até chegar).</summary>
+    HelpAsked,
+
+    /// <summary>#187: o pedido chegou — payload: <c>quemOuviu|quemPediu|meio|designId|casasQueRepetiram|minutos</c>; causa: o pedido.</summary>
+    HelpHeard,
 
     /// <summary>#172: alguém sem emprego foi chamado por dia — payload: <c>npcId|tipo (ceifa, casa)|oficinaId ou casaId|jornal</c>.</summary>
     DayJobTaken,

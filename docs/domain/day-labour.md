@@ -24,7 +24,8 @@ sandbox) o emprego é o da carreira e este sistema não roda.
 - A casa aceita ter menos folga para chamar quem conhece. O estranho de má fama não é chamado.
 - Na vaga fixa, quem conhece gente do ofício também passa à frente.
 - **Quem não pega** (`DayWork.KeptFromIt`): o preso, o asilado e o cativo (#165); quem largou o trabalho pesado porque o corpo não dá,
-  a gestante do último terço, a parida e quem cuida de um velho ou cobre uma parida da casa (#151). O trato em curso acaba
+  a gestante do último terço, a parida e quem cuida de um velho ou cobre uma parida da casa (#151). A mulher que dá o peito
+  em casa ao bebê de uma presa ou sequestrada também não vai (#1258); se o bebê está na cela com a mãe, vai. O trato em curso acaba
   (`preso`, `corpo`, `cuidado`), e a pessoa não conta como parada à procura. A casa não se muda de cidade sem o parente preso.
 
 ## Procurar fora

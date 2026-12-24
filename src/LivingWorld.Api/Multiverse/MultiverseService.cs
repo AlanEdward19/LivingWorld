@@ -292,7 +292,7 @@ public sealed partial class MultiverseService
         return view with
         {
             Facts = [.. Notable(facts, limit).Select(f => new TimelineFact(f.Id.Value, f.Tick * WorldMillis.PerHour, f.Kind.ToString(),
-                LivingEventPresentationCatalog.Describe(f.Kind), Math.Round(f.Significance, 4), [.. f.Participants.Select(p => p.Value)],
+                LivingEventPresentationCatalog.Describe(f), Math.Round(f.Significance, 4), [.. f.Participants.Select(p => p.Value)],
                 view.ParentId is not null && f.Tick * WorldMillis.PerHour <= view.DivergeMs,
                 [.. f.Participants.Where(p => names.ContainsKey(p.Value)).Select(p => names[p.Value])]))],
         };
