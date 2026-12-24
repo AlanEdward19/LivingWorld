@@ -233,7 +233,7 @@ func refresh(auto: bool = false) -> void:
 	var kind := String(current.kind)
 	_kind.text = {"person": "Pessoa", "building": "Prédio", "city": "Cidade", "process": "Processo", "object": "Objeto",
 		"workplace": "Local de trabalho", "household": "Casa", "event": "Evento", "crop": "Lavoura", "animal": "Animal",
-		"fauna": "Bando", "leaving": "Espólio", "item": "Objeto inventado", "street": "Rua", "work": "Obra"}.get(kind, kind)
+		"fauna": "Bando", "leaving": "Espólio", "item": "Objeto inventado", "street": "Rua", "work": "Obra", "well": "Fonte de água"}.get(kind, kind)
 	var links: Array = []
 	var body = await _server(current)
 	if ticket != _request:

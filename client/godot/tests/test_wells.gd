@@ -86,6 +86,7 @@ func test_redraws_only_when_the_look_changes() -> void:
 func test_the_sheet_says_whose_it_is_who_may_draw_and_how_much_water_it_has() -> void:
 	var app = await city_app(tree, [well(), fountain({"dry": true, "fill": 0.0, "condition": 0.4})])
 	await app.inspect(Registry.ref(Registry.WELL, HOME_WELL))
+	eq(app.inspector._kind.text, "Fonte de água", "o tipo em português no alto da ficha")
 	var text: String = app.inspector.text
 	for piece in ["Poço de uma casa · 6 m", "700 de 1000", "mina 90 por dia", "pagam pela água (2 por viagem)", "Estado: 90%", "rendeu 35"]:
 		check(piece in text, "'%s' na ficha: %s" % [piece, text])
