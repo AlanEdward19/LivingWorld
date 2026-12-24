@@ -302,11 +302,11 @@ public class PowerClimbTests
         Assert.True(PowerMobility.OnRoof(a.World, a.Hero));
     }
 
-    private static CellCoord Clearing(PowerArena a, int width, int depth) =>
+    internal static CellCoord Clearing(PowerArena a, int width, int depth) =>
         (from y in Enumerable.Range(1, a.World.Map.Height - depth - 1) from x in Enumerable.Range(1, a.World.Map.Width - width - 1) select new CellCoord(x, y))
         .First(c => Enumerable.Range(0, width * depth).All(i => PlayerGround.BuildingIdAt(a.World, new CellCoord(c.X + i % width, c.Y + i / width)) is null));
 
-    private static Building Raise(PowerArena a, CellCoord at, int width, int depth, int floors, IEnumerable<CellCoord>? more = null)
+    internal static Building Raise(PowerArena a, CellCoord at, int width, int depth, int floors, IEnumerable<CellCoord>? more = null)
     {
         var building = new Building(a.World.NextBuildingIdAndAdvance(), a.World.Cities[0].Id, 1, 0, position: at, orientation: 0, shape: new BuildingShape(width, depth, floors));
         if (more is not null) building.Edit = new HomeEdit { Cells = [.. more] };

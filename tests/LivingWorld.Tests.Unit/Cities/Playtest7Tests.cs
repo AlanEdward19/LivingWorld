@@ -111,6 +111,7 @@ public class Playtest7Tests
             ["repeatHours"] = 3,
             ["freeWillDefault"] = true,
         };
+        SandboxFixtures.WithoutMaking304(root); // #304: a peça nova se compra pela vontade (DayPlan.goals), que sai aqui
         root["DayPlan"] = new JsonObject(); // #281: a hora de deitar vem do `DayPlan.rhythm.bed`; sem o ritmo no dado ninguém vai à cama antes de o sono ficar crítico
     }
 

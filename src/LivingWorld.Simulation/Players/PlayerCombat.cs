@@ -194,6 +194,8 @@ public static class PlayerCombat
     internal static (CombatOutcome Outcome, int Damage, bool Lethal) Incoming(WorldState world, TickContext ctx, Npc attacker, Npc victim,
         long atMs, string motive)
     {
+        PlayerStance.Fought(world, attacker, atMs); // #958
+        PlayerStance.Fought(world, victim, atMs);
         var (outcome, factor) = Defend(world, ctx, attacker, victim, atMs);
         if (outcome == CombatOutcome.Dodged)
         {
@@ -351,6 +353,7 @@ public static class PlayerCombat
         if (!InReach(world, npc, target))
         {
             NoteIncoming(target, CombatOutcome.Missed, 0, npc.Id.Value, c.RetaliateAtMs);
+            PlayerStance.Fought(world, target, c.RetaliateAtMs);
             return;
         }
         Incoming(world, ctx, npc, target, c.RetaliateAtMs, "revide");

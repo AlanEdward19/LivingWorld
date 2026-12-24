@@ -78,6 +78,10 @@ public sealed class CraftOrder
     public bool Started { get; set; }
     public long DoneMs { get; set; }
     public long NeedMs { get; set; }
+
+    /// <summary>#304: a peça de um inventor (o protótipo dele) ou a primeira cópia de quem ainda não a sabe fazer: só <see cref="Maker"/> a leva adiante. Nulo = peça comum da bancada (0 é um morador).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? Maker { get; set; }
 }
 
 /// <summary>#263: a conta de uma casa (<c>Household</c>) para um tipo de conta do catálogo: o uso medido desde a última emissão, a conta aberta (valor, multa, vencimento),
@@ -227,6 +231,16 @@ public sealed class OutingState
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public long Store { get; set; }
+
+    /// <summary>#1027: na feira (<c>stall</c>, quem vende; <c>fair</c>, quem passeia): a chegada à barraca <see cref="Stall"/> (fica <see cref="StayMs"/> nela) e as moedas que as vendas já renderam a quem vende.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long AtMs { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int Stall { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long Earned { get; set; }
 }
 
 public sealed class PastimeSession

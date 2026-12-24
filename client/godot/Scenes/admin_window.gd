@@ -4,6 +4,7 @@ extends PanelContainer
 ## Quem decide é o servidor: aqui se valida o óbvio (motivo, 1..teto) e se mostra o 400/403 que ele devolver.
 const WorldTime := preload("res://Contract/world_time.gd")
 
+signal resuming() ## #1033: este jogo vai soltar o mundo
 signal closed()
 signal warning(text: String)
 signal npc_selected(id: int)
@@ -119,7 +120,7 @@ func _build_world_tab() -> void:
 	var row := HBoxContainer.new()
 	tab.add_child(row)
 	var label := Label.new()
-	label.text = "Retoma sozinho em (ticks)"
+	label.text = "Retoma sozinho em (horas reais)"
 	row.add_child(label)
 	max_spin = SpinBox.new()
 	max_spin.min_value = 1
@@ -163,17 +164,18 @@ func pause() -> void:
 	var ceiling := _hours_per_day() * MAX_PAUSE_DAYS
 	var max_ticks := int(max_spin.value)
 	if max_ticks < 1 or max_ticks > ceiling:
-		_set_state("O teto da pausa deve ficar entre 1 e %d ticks." % ceiling)
+		_set_state("O teto da pausa deve ficar entre 1 e %d horas." % ceiling)
 		return
 	var response: Dictionary = await api.admin_pause(actor, reason, max_ticks)
 	if response.ok:
 		pause_info = {"actor": String(response.body.get("actor", actor)), "reason": reason, "pausedAtTick": WorldTime.hours_of(response.body, "pausedAtMs")}
-		_set_state("Pausado por %s desde %s: %s (retoma em até %d ticks)." % [pause_info.actor, date_of.call(pause_info.pausedAtTick), reason, max_ticks])
+		_set_state("Pausado por %s desde %s: %s (retoma sozinho em %d h reais)." % [pause_info.actor, date_of.call(pause_info.pausedAtTick), reason, max_ticks])
 	else:
 		_fail(response)
 
 
 func resume() -> void:
+	resuming.emit()
 	var response: Dictionary = await api.admin_resume(actor)
 	if response.ok:
 		pause_info = {}

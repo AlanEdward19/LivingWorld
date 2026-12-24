@@ -102,6 +102,24 @@ public sealed partial class BehaviorDecisionSystem
         return npc.CurrentLocation;
     }
 
+    /// <summary>#606: a noite que a luz encurta também descansa. Quem deixa a cama antes do fim da ação (a hora de acordar, a fome) recupera do que falta para o teto do lugar
+    /// de descanso a parte das horas dormidas; antes não recuperava nada, porque o sono só subia com a ação inteira. O hóspede paga a diária se dormiu metade dela.
+    /// No mundo em que o sono já sobe enquanto se dorme (<c>SleepRecoverPerHour</c>) não há o que acertar.</summary>
+    private static void RestForHoursSlept(WorldState world, Npc npc, ActionCatalog catalog, long tick, long nowMs)
+    {
+        if (npc.SleepRecoverPerHour > 0) return;
+        double share = (nowMs - npc.ActionStartedAtMs) / (double)WorldMillis.PerHour / LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, ActionType.Sleep, catalog);
+        var rest = RestPlaceResolver.Resolve(world, npc);
+        if (!(share > 0) || rest.Location != npc.CurrentLocation) return;
+        double best = rest.RecoveryEfficiency;
+        if (rest.Kind == RestPlaceKind.Lodging
+            && !(share >= 0.5 && GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location) is { } room && GuestLodging.TryCharge(npc, room)))
+            best = world.RestPlaceCatalog.GroundEfficiency;
+        int before = npc.SleepAt(tick);
+        double missing = 100 * best - before;
+        if (missing > 0) npc.SetSleep(before + (int)(missing * Math.Min(1, share)), tick);
+    }
+
     private static void ApplySleep(WorldState world, Npc npc, long tick)
     {
         var rest = RestPlaceResolver.Resolve(world, npc);
@@ -369,7 +387,7 @@ public sealed partial class BehaviorDecisionSystem
             // comida trazia a água da meta de novo, e a casa ao lado do rio (que já bebe de graça) juntava milhares de água.
             long quantity = Math.Max(MinimumPurchaseQuantity, household.Members.Count * purchaseDays);
             var provisioning = world.NeedsRules.Provisioning;
-            if (provisioning.TopUp || world.FamilyRules.Pressure?.TopUpPurchases == true) quantity -= LivingWorld.Simulation.Objects.FoodSpoilage.UsableStock(world, household, resourceId, world.CurrentDate.TotalMilliseconds); // #322: o estragado não conta como o que já há
+            if (provisioning.TopUp || world.FamilyRules.Pressure?.TopUpPurchases == true) quantity -= (isFood ? econ.FreshIn(household.Stock) : 0) + LivingWorld.Simulation.Objects.FoodSpoilage.UsableStock(world, household, resourceId, world.CurrentDate.TotalMilliseconds); // #322: o estragado não conta como o que já há
             if (quantity <= 0) { if (isFood) tally.FoodTargetMet++; continue; }
             if (isFood) tally.FoodWantedUnits += quantity;
             // AD-182 (08c item 148): na carestia o vendedor reparte: cada compra leva no máximo a ração de poucos dias da casa
@@ -438,7 +456,7 @@ public sealed partial class BehaviorDecisionSystem
                 world.Invention.SetLeftUnitsAtMarket(household.Id.Value, econ.WaterResourceId, leftWater);
             }
             // o veículo de terra (AD-153) chama mais a atenção que o recipiente
-            if (world.Invention!.CarryMinds.Count > 0
+            if ((world.Invention!.CarryMinds.Count > 0 || world.InventionRules!.Cargo is not null)
                 && (world.Invention.BestHauler(household.Id.Value, world.InventionRules!) is { Exists: true } hauler ? hauler.DesignId
                     : world.Invention.BestCarrier(household.Id.Value, world.InventionRules!) is { Exists: true } carrier ? carrier.DesignId : 0) is > 0 and var seen)
                 LivingWorld.Simulation.Invention.InventionIntake.SightedCarrier(world, npc, market.Location, seen);
@@ -454,14 +472,16 @@ public sealed partial class BehaviorDecisionSystem
         return (int)Math.Min(MaxProvisionDays, Math.Max(PurchaseDaysOfSupply, Math.Ceiling(ProvisionTargetDays + tripDays) + ProvisionSlackDays));
     }
 
+    private static bool IsWell(WorldState world, Workplace shop, ResourceType water) =>
+        world.EconomyCatalog.Recipes.TryGetValue(shop.LocationType.Id, out var recipe) && recipe.Outputs.ContainsKey(water.Id);
+
     /// <summary>Poço da aldeia: sem dinheiro, a casa leva água para uns dias de graça, só o que o estoque da oficina tem, e só de
     /// uma oficina cuja receita produz água (um mercado qualquer não dá água). O estoque muda de lugar (oficina para despensa),
     /// nada some nem nasce, e a retirada entra no livro de trocas com valor 0 (não é venda, mas é movimento).</summary>
     private static bool DrawFromWell(
         WorldState world, Workplace well, LivingWorld.Domain.Population.Family.Household household, ResourceType water, ref long cargo, ref long cut)
     {
-        if (!world.EconomyCatalog.Recipes.TryGetValue(well.LocationType.Id, out var recipe) || !recipe.Outputs.ContainsKey(water.Id))
-            return false;
+        if (!IsWell(world, well, water)) return false;
 
         // só enche o que falta: casa com a água dos próximos dias não esvazia o estoque do dono do poço
         long wanted = Math.Max(WellMinimumDraw, household.Members.Count * WellDaysOfSupply) - household.Stock.GetValueOrDefault(water);
@@ -525,6 +545,8 @@ public sealed partial class BehaviorDecisionSystem
     private static bool? SocializeWithSomeoneNearby(WorldState world, Npc npc, long tick, TickContext ctx)
     {
         if (world.FamilyRules.Bonds is not { } bonds) return null;
+        var gossip = world.NeedsRules.Psyche.GossipOrDefault;
+        if (gossip.TalkWithoutPartner) return null;
 
         ulong salt = (ulong)(ctx.DrawFor("socialize", unchecked(npc.Id.Value * 1_000_003L + tick)) * (1UL << 53));
         int radius = bonds.SocializeRadius;
@@ -537,13 +559,23 @@ public sealed partial class BehaviorDecisionSystem
         Npc? best = null;
         double bestAppeal = double.NegativeInfinity;
         var leaning = LivingWorld.Simulation.Cognition.SocialLeaning.Of(world, npc, tick);
-        void Consider(Npc other, double affection)
+        // #144: o extrovertido se interessa por quem não conhece e puxa conversa; o introvertido fica com os seus
+        double outgoing = (npc.Personality.Extroversion - 50) / 50.0;
+        Npc? newFace = null;
+        double newFaceAppeal = double.NegativeInfinity;
+        void Consider(Npc other, double affection, bool stranger = false)
         {
             double chance = (LivingWorld.Domain.Cities.Spatial.StableHash.Mix(other.Id.Value ^ (long)salt) >> 11) * (1.0 / (1UL << 53));
             double appeal = affection
                 + 50.0 * LivingWorld.Domain.Population.Family.SocialBondRules.Likability(npc.Personality, other.Personality)
                 + 20.0 * chance
-                + leaning.AppealToward(world, npc, other, affection, tick);
+                + leaning.AppealToward(world, npc, other, affection, tick)
+                + (stranger ? gossip.StrangerPull * outgoing : 0.0);
+            if (stranger && (appeal > newFaceAppeal || (appeal == newFaceAppeal && newFace is not null && other.Id.Value < newFace.Id.Value)))
+            {
+                newFaceAppeal = appeal;
+                newFace = other;
+            }
             if (appeal > bestAppeal || (appeal == bestAppeal && best is not null && other.Id.Value < best.Id.Value))
             {
                 bestAppeal = appeal;
@@ -552,7 +584,10 @@ public sealed partial class BehaviorDecisionSystem
         }
 
         for (int k = 0; k < sampled; k++)
-            Consider(strangers[k]!, world.FindRelationship(npc.Id, strangers[k]!.Id)?.Affection ?? 0.0);
+        {
+            var known = world.FindRelationship(npc.Id, strangers[k]!.Id);
+            Consider(strangers[k]!, known?.Affection ?? 0.0, stranger: known is null);
+        }
 
         // Conhecidos que estão por perto entram sempre: quem tem amigo ao lado conversa com o amigo.
         var targets = world.RelationshipTargetsOf(npc.Id);
@@ -584,6 +619,16 @@ public sealed partial class BehaviorDecisionSystem
             LivingWorld.Simulation.Objects.HomeLife.WeighBond(world, npc, best, nowMs);
             LivingWorld.Simulation.Objects.HomeLife.WeighBond(world, best, npc, nowMs);
         }
+        if (outgoing > 0 && newFace is not null && newFace.Id != best.Id
+            && (LivingWorld.Domain.Cities.Spatial.StableHash.Mix(npc.Id.Value ^ (long)(salt >> 1)) >> 11) * (1.0 / (1UL << 53)) < outgoing * gossip.GreetChance)
+        {
+            LivingWorld.Simulation.Population.Family.RelationshipSystem.Bond(world, world.FamilyRules, bonds, tick, npc, newFace, sameHousehold: false, type);
+            LivingWorld.Simulation.Population.Family.RelationshipSystem.Bond(world, world.FamilyRules, bonds, tick, newFace, npc, sameHousehold: false, type);
+        }
+        npc.LastTalk = (best.Id, tick); // #144: só apresentação
+        best.LastTalk = (npc.Id, tick);
+        if (npc.CurrentAction == ActionType.Socialize) world.CognitionLog.NoteTalk(npc.Id, tick - world.Calendar.HoursPerDay, best.Id);
+        LivingWorld.Simulation.Cognition.Gossip.Converse(world, npc, best, tick, ctx); // #144: a conversa pode levar uma notícia
         return true;
     }
 
