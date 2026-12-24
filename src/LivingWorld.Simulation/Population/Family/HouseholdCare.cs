@@ -92,9 +92,17 @@ public static class HouseholdCare
     {
         if (Rules(world) is not { } rules || world.HouseholdCare is not { } book || IsPlayers(npc) || npc.ControlledAction is not null) return false; // a ordem de fora manda, como no trabalho
         if (book.ElderOf(npc.Id.Value) is { Dependent: true }) return true;
-        if (npc.Reproduction?.LastBirthTick is { } birth && now >= birth && now - birth < rules.LyingInDays * world.Calendar.HoursPerDay) return true;
+        if (IsLyingIn(world, rules, npc, now)) return true;
         return book.IsCaregiver(npc.Id.Value) && DayDraw(world, npc.Id, now) < rules.CaregiverWorkShare;
     }
+
+    private static bool IsLyingIn(WorldState world, HouseholdCareRules rules, Npc npc, long now) =>
+        npc.Reproduction?.LastBirthTick is { } birth && now >= birth && now - birth < rules.LyingInDays * world.Calendar.HoursPerDay;
+
+    /// <summary>A parida que não sai de casa até o fim do descanso todo (<see cref="HouseholdCareRules.LyingInDays"/>): a obra e o frete não a
+    /// esperam. Quem só tira um dia ou outro (a gestante, quem cobre, quem cuida) volta logo e segue com o que tinha.</summary>
+    public static bool IsLyingIn(WorldState world, Npc npc) =>
+        npc.Reproduction is not null && Rules(world) is { } rules && !IsPlayers(npc) && IsLyingIn(world, rules, npc, world.CurrentDate.TotalHours);
 
     /// <summary>Poupada do peso (a água da fonte) quando há quem vá no lugar: gestante no último terço, parida e idoso dependente.</summary>
     public static bool Spared(WorldState world, Npc npc, long now) =>
