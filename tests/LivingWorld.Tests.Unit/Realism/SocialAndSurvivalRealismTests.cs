@@ -100,7 +100,7 @@ public class SocialAndSurvivalRealismTests
     [Fact]
     public void A_faded_bond_between_people_who_are_not_kin_is_forgotten()
     {
-        var (world, clock) = ScenarioRunner.Create(3);
+        var (world, clock) = ScenarioRunner.Create(3, familyRules: ScenarioRunner.DefaultFamilyRules with { Kin = null }); // #173 muda os encontros desta semente
         clock.Run(world, 2 * Year);
 
         long now = world.CurrentDate.TotalHours;
