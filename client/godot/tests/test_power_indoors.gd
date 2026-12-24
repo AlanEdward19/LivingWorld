@@ -227,14 +227,17 @@ func test_no_power_light_passes_the_walls_of_the_room() -> void:
 		if layer.catalog.effects[id].kind in PowerLayer.UNDER_SKY or float(layer.catalog.effects[id].light) <= 0.0:
 			continue
 		for at: Vector3 in [_spot(0.05, 0.05), _spot(1.0, 1.0), _spot(1.9, 0.4), _spot(0.3, 1.95, 1.9), _spot(2.1, 1.0)]:
-			var fx = layer.find(layer.play(id, {"from": at, "to": _spot(9.0, 0.7), "loop": true}))
+			var use := {"from": at, "loop": true}
+			if layer.catalog.effects[id].kind in PowerLayer.ACROSS: # só estes vão da casa à rua: o estouro com alvo lá fora é da rua
+				use["to"] = _spot(9.0, 0.7)
+			var fx = layer.find(layer.play(id, use))
 			for i in 40:
 				layer.advance(1.0 / 60.0)
 				if fx.light != null and fx.light.light_energy > 0.0 and not fx.indoors.is_empty():
 					lit[id] = true
 					_short(fx, "%s em %s" % [id, at])
 			layer.clear()
-	check(lit.size() >= 9, "quase todos acendem: %s" % [lit.keys()])
+	check(lit.size() >= 10, "todos acendem no cômodo: %s" % [lit.keys()])
 	var street = layer.find(layer.play("aura-brasa", {"from": _spot(-5.5, 0.5)}))
 	_run(0.2)
 	check(street.light.omni_range > 2.0, "na rua o alcance é o de sempre")
