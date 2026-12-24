@@ -694,7 +694,7 @@ func _process(delta: float) -> void:
 	if _soundscape_clock >= Soundscape.EVERY and ambience != null:
 		_soundscape_clock = 0.0
 		ambience.place = Soundscape.read(self) # #540: o rio, as pessoas e a casa em volta do ponto de vista
-		if sky_watch != null and store.kind != "": # #904
+		if sky_watch != null: # #904
 			sky_watch.look()
 	if world_view != null and rig != null:
 		world_view.view_center = rig.target

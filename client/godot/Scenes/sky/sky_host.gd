@@ -58,6 +58,11 @@ func on_the_ground() -> bool:
 	return app.cosmos == null or not app.cosmos.active() or not app.cosmos.view.host._covered
 
 
+## A célula da queda para onde a câmera desce do espaço agora; (-1, -1) = nenhuma.
+func coming_down() -> Vector2i:
+	return app.cosmos.view.spot if app.cosmos != null and app.cosmos.active() else Vector2i(-1, -1)
+
+
 func ground(at: Vector3) -> Vector3:
 	var y: float = app.world_view.ground_at(at)
 	return Vector3(at.x, 0.0 if is_nan(y) else y, at.z)

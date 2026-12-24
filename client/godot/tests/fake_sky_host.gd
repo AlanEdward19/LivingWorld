@@ -14,6 +14,7 @@ var clear := 1.0
 var from_above := false
 var inside := false
 var in_space := false
+var coming := Vector2i(-1, -1) ## a queda para onde a câmera desce
 var quiet := false
 var eye_at := Vector3(50.0, 1.6, 70.0)
 var left := {} ## leavings
@@ -32,6 +33,7 @@ func viewer() -> Vector3: return eye_at
 func looks_down() -> bool: return from_above
 func indoors() -> bool: return inside
 func on_the_ground() -> bool: return not in_space
+func coming_down() -> Vector2i: return coming
 func ground(at: Vector3) -> Vector3: return Vector3(at.x, 0.0, at.z)
 func wind() -> Vector2: return Vector2(1.0, 0.0)
 func snow() -> float: return 0.0

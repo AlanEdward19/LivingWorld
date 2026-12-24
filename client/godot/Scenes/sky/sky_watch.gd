@@ -24,7 +24,7 @@ const READY_S := 2.0 ## nasce este tanto antes da hora de aparecer
 const JUST_S := 2.0 ## caiu há menos que isto: ainda se vê o clarão
 const NEWS_H := 1.5 ## a chegada que ninguém esperava (#1181) só se conhece depois da queda: até aqui ainda é notícia, e a descida se vê agora
 const NEWS_S := 8.0
-const WAITS_S := 40.0 ## a descida da câmera, do sistema até o mapa, cabe nisto
+const WAITS_S := 40.0 ## quem ainda está no espaço, sem descer para ela, tem isto para chegar ao chão
 const FAR_M := 700000.0 ## além do horizonte do que estoura a 26 km
 const DARK := 0.12
 
@@ -68,7 +68,7 @@ func tick(rate: float, paused: bool) -> void:
 ## O céu de agora, pela hora que a tela já mostra: o servidor pode levar um minuto entre uma hora dita e a outra, e a queda não espera. O jogo chama
 ## a cada segundo, junto do som ambiente; sem nada no céu são duas voltas em listas vazias.
 func look() -> void:
-	if _closed or _absent or not _told:
+	if _closed or _absent or not _told or app != null and str(app.store.get("kind")) == "": # sem o mundo na tela ainda não há onde cair
 		return
 	var rate: float = host.rate
 	var paused: bool = host.paused
@@ -177,7 +177,7 @@ func _stage(now: float, rate: float) -> void:
 		var news := false
 		if rate < SKIPPING:
 			if not host.on_the_ground():
-				if left <= 0.0 and not _waiting.has(id):
+				if left <= 0.0 and (not _waiting.has(id) or host.coming_down() == cell_of(e)): # descendo para ela, a espera não corre
 					_waiting[id] = Time.get_ticks_msec()
 				continue
 			if _waiting.has(id):

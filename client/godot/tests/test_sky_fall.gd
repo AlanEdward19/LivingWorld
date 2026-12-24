@@ -191,6 +191,23 @@ func test_what_fell_can_be_pointed_at_only_after_it_touches() -> void:
 	items.queue_free()
 
 
+## A descida pode demorar (a vila monta antes): enquanto ela é para esta queda, a espera não vence; quem ficou passeando no espaço acha só a marca.
+func test_a_slow_descent_still_ends_in_the_fall() -> void:
+	for coming in [true, false]:
+		var made := _watch([_landing("arrival-x", "arrival", NOW + 0.01 * S.HOUR_MS, 3)])
+		var game = made[0]
+		var watch = made[1]
+		game.in_space = true
+		game.coming = CELL if coming else Vector2i(-1, -1)
+		_run(game, watch, 3.0)
+		watch._waiting["arrival-x"] -= int(Watch.WAITS_S * 1000.0) + 1
+		_run(game, watch, 1.5)
+		game.in_space = false
+		_run(game, watch, 1.0)
+		eq(watch.falls.has("arrival-x"), coming)
+		await _end(game, watch)
+
+
 ## #1181: quem seguiu a nave pelo espaço desce com a câmera e vê a queda; a cova não aparece antes.
 func test_who_comes_down_from_space_sees_the_end() -> void:
 	var made := _watch([_landing("arrival-x", "arrival", NOW + 3.0 * 0.01 * S.HOUR_MS, 3)])

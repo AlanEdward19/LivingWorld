@@ -52,7 +52,7 @@ var heavens
 var multiverse
 var lights
 var craft: Craft = null ## #1181: só existe com uma nave a caminho
-var _spot := Vector2i(-1, -1) ## a célula da queda em que a descida termina: vale mais que o meio da cidade
+var spot := Vector2i(-1, -1) ## a célula da queda em que a descida termina: vale mais que o meio da cidade
 var tracking := {} ## a nave que a câmera segue, como foi lida por último
 var _falling := 0.0 ## segundos desde que a nave seguida chegou
 var sharpness := Sharpness.new()
@@ -236,7 +236,7 @@ func follow_craft(id: String) -> void:
 	tracking = c
 	_falling = 0.0
 	to_city = ""
-	_spot = Vector2i(-1, -1)
+	spot = Vector2i(-1, -1)
 	var home: Dictionary = data.universe
 	if model.system_id != home.system or model.body_id != home.body or not model.at_home():
 		camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": Scale.SYSTEM})
@@ -287,7 +287,7 @@ func _track(delta: float) -> void:
 func _come_down(cell: Vector2i) -> void:
 	go_home()
 	to_city = host.town_by(cell)
-	_spot = cell
+	spot = cell
 	camera.map_offset = host.aim(cell)
 
 
@@ -319,7 +319,7 @@ func step(delta: float) -> void:
 	clock += delta
 	if not host.still_allowed(): # encarnou, entrou numa cidade por outro caminho: o mapa volta na hora
 		to_city = ""
-		_spot = Vector2i(-1, -1)
+		spot = Vector2i(-1, -1)
 		_land()
 		return
 	now_ms = host.now_ms()
@@ -376,12 +376,12 @@ func _approach(delta: float) -> void:
 		_returning = to_city == "" and not host.map_ready() and _waited < CITY_PATIENCE_S
 		camera.hold = CITY_HOLD if _returning else -INF
 		if _returning and not camera.travelling() and camera.goal < CITY_HOLD:
-			var spot := _spot
+			var fall := spot
 			go_home() # a roda pediu para descer: a descida continua sozinha assim que der, e na queda se era lá que ela ia
-			_spot = spot
+			spot = fall
 	if to_city == "":
-		if _spot.x >= 0 and cover >= 1.0: # a volta do mapa do mundo o recentra na primeira cidade
-			camera.map_offset = host.aim(_spot)
+		if spot.x >= 0 and cover >= 1.0: # a volta do mapa do mundo o recentra na primeira cidade
+			camera.map_offset = host.aim(spot)
 		return
 	if _asked == "":
 		if cover >= 1.0 and model.on_home_body() and camera.level <= CITY_FROM and camera.level > CITY_HOLD:
@@ -397,7 +397,7 @@ func _approach(delta: float) -> void:
 	if _arrival == 0:
 		if host.city_ready(_asked):
 			_arrival = 1
-			host.settle_city(_spot)
+			host.settle_city(spot)
 			camera.low = model.scale.level_below(host.view_height())
 			camera.route["level"] = camera.low
 			ground.renew(bodies.ground.lit)
@@ -405,7 +405,7 @@ func _approach(delta: float) -> void:
 			if _waited < CITY_SAY_S and _waited + delta >= CITY_SAY_S:
 				hud.say("Chegando a %s…" % name_of({"kind": "city", "id": _asked}))
 			_waited += delta
-			if _waited >= CITY_PATIENCE_S and _spot.x >= 0:
+			if _waited >= CITY_PATIENCE_S and spot.x >= 0:
 				to_city = "" # a vila não veio: a queda se vê do mapa do mundo
 			elif _waited >= CITY_PATIENCE_S:
 				_arrival = 2
@@ -490,7 +490,7 @@ func choose(what: Dictionary) -> void:
 
 func go_to(what: Dictionary) -> void:
 	to_city = ""
-	_spot = Vector2i(-1, -1)
+	spot = Vector2i(-1, -1)
 	tracking = {}
 	if what.get("kind", "") == "craft":
 		follow_craft(what.id)
@@ -515,7 +515,7 @@ func go_to(what: Dictionary) -> void:
 func go_home() -> void:
 	var home: Dictionary = data.universe
 	to_city = ""
-	_spot = Vector2i(-1, -1)
+	spot = Vector2i(-1, -1)
 	tracking = {}
 	camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": camera.low})
 
@@ -529,7 +529,7 @@ func back_to_multiverse() -> void:
 ## A escada da tela leva a uma escala sem trocar o que está em foco.
 func go_level(level: float) -> void:
 	to_city = ""
-	_spot = Vector2i(-1, -1)
+	spot = Vector2i(-1, -1)
 	tracking = {}
 	if level <= 0.0:
 		go_home()
@@ -545,7 +545,7 @@ func go_level(level: float) -> void:
 func zoom(clicks: float) -> void:
 	to_city = ""
 	if clicks > 0.0:
-		_spot = Vector2i(-1, -1)
+		spot = Vector2i(-1, -1)
 		if arrived(): # ainda à espera de saber onde caiu: quem sobe não é puxado de volta depois
 			release_craft()
 	camera.zoom(clicks)
@@ -626,8 +626,8 @@ func _key(event: InputEventKey) -> bool:
 func _land() -> void:
 	set_process(false)
 	host.release_map()
-	if _spot.x >= 0:
-		host.aim(_spot)
+	if spot.x >= 0:
+		host.aim(spot)
 	var city := to_city
 	closed.emit()
 	if city != "":

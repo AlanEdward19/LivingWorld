@@ -18,7 +18,7 @@ O motor diz o quê, onde, quando, de que rumo e de que tamanho. O cliente só mo
 - Uma **chegada** ninguém espera: sem o token de administrador ela só aparece depois da queda. O pacote do servidor traz a hora inteira já andada, e o
   relógio da tela ainda vai alcançá-la: quase sempre a descida toca na hora do motor. Se já passou, ela corre logo em seguida. A cova e o casco
   esperam o toque.
-- Quem segue a nave pelo espaço (#1181) vê a queda ao pousar: ela espera a câmera descer por até 40 s.
+- Quem segue a nave pelo espaço (#1181) vê a queda ao pousar: ela espera a câmera descer, com a vila já pronta se houver uma à vista. Quem fica passeando no espaço por mais de 40 s acha só a marca.
 - Mundo a mais de 4 h por segundo, ou queda antiga: só a marca no chão. Salvar e abrir mantém a cova e o casco, sem repetir a cena.
 - Pausado, ela para no ar. O objeto só se aponta e se clica depois do toque.
 - Na vista de cima, a copa que taparia a queda ou a cova no meio da tela é recortada, como na cidade (#448).
