@@ -11,6 +11,7 @@ using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Relief;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Players;
@@ -119,7 +120,7 @@ internal static class Gales
     private static bool Dying(int level) => 100 - level >= WaterFetch.StarvingDeficit;
 
     /// <summary>Uma criança ou um doente de cama da casa está à beira de morrer do que a despensa não tem: quem vai buscar é o morador de menor id que
-    /// pode sair (e, para a comida, pagar); nulo se ninguém precisa ou ninguém pode.</summary>
+    /// pode sair (e, para a comida, pagar ou, na carestia, comer da cozinha do celeiro); nulo se ninguém precisa ou ninguém pode.</summary>
     private static Npc? Provider(WorldState world, Npc npc, long now)
     {
         if (npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home || home.Members.Count < 2) return null;
@@ -137,7 +138,7 @@ internal static class Gales
         Npc? goes = null;
         foreach (var id in home.Members)
             if (world.FindNpc(id) is { IsAlive: true, IsAway: false } member && DecidesAlone(member) && !NeedsCare(world, member)
-                && (thirsty || member.Wallet.Amount >= 1) && (goes is null || member.Id.Value < goes.Id.Value))
+                && (thirsty || member.Wallet.Amount >= 1 || DearthKitchen.Calls(world, member, now) is not null) && (goes is null || member.Id.Value < goes.Id.Value))
                 goes = member;
         return goes;
     }

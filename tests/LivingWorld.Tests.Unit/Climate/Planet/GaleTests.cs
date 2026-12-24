@@ -8,12 +8,14 @@ using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Production;
+using LivingWorld.Simulation.Economy.Relief;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
@@ -252,6 +254,81 @@ public sealed class GaleTests
             left = goes.CurrentAction == ActionType.Travel;
         }
         Assert.True(left, $"{goes.Id.Value} não saiu: {goes.CurrentAction}");
+    }
+
+    /// <summary>Na carestia: ninguém tem comida nem moeda, e o celeiro serve. Uma casa com uma criança que não vai só, todos nela, sem fome nem sede.</summary>
+    private static (Household Home, Npc Child, Workplace Farm) Dearth(WorldState world)
+    {
+        long now = world.CurrentDate.TotalHours;
+        var water = new ResourceType(world.EconomyRules.WaterResourceId);
+        world.UseDearth(DearthRules.Default);
+        world.Invention?.Carried.Clear();
+        foreach (var home in world.Households)
+        {
+            foreach (var (resource, units) in home.Stock.ToList()) if (resource != water && units > 0) home.Withdraw(resource, units);
+            foreach (var id in home.Members) if (world.FindNpc(id) is { } m && m.Wallet.Amount > 0) m.TryDebitWallet(m.Wallet);
+        }
+        var farm = world.Workplaces.OrderBy(w => w.Id.Value).First(w => w.LocationType.Id == CropSystem.DefaultFarmLocationTypeId && world.FindCropAt(w.Location) is not null);
+        world.FindCropAt(farm.Location)!.StoreBarn(200_000);
+        DearthKitchen.Open(world, farm, rationing: true, 200_000, seedMissing: 0, days: 100);
+        bool Waits(Npc n) => world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Child && !DearthKitchen.CanGo(world, n);
+        var house = world.Households.OrderBy(h => h.Id.Value).First(h => !h.IsHomeless && h.City == farm.City && h.Location != farm.Location
+            && h.Members.Select(m => world.FindNpc(m)!) is var all && all.Any(Waits) && all.Count(n => DearthKitchen.CanGo(world, n)) >= 2);
+        house.Deposit(water, 100);
+        foreach (var m in house.Members.Select(id => world.FindNpc(id)!))
+        {
+            m.ExitBuilding();
+            m.MoveTo(house.Location, now);
+            m.SetCurrentAction(ActionType.Idle, now);
+            m.SetHunger(95, now);
+            m.SetThirst(100, now);
+            m.SetSleep(100, now);
+        }
+        return (house, house.Members.Select(m => world.FindNpc(m)!).First(Waits), farm);
+    }
+
+    /// <summary>A pessoa decide agora: sai para comer dentro da hora?</summary>
+    private static bool LeavesToEat(Village v, Npc npc)
+    {
+        v.World.ReplaceNpcWakeAtMs(npc.Id.Value, v.World.CurrentDate.TotalMilliseconds + 60_000);
+        for (int m = 0; m < 55; m++)
+        {
+            v.Clock.Tick(v.World, 60_000);
+            if (npc is { CurrentAction: ActionType.Travel, TravelPurpose: ActionType.Eat }) return true;
+        }
+        return false;
+    }
+
+    /// <summary>#966 com a cozinha do celeiro (#191): na carestia, a ida para comer lá espera em casa com o vendaval a uma hora; à beira de morrer, vai.</summary>
+    [Theory]
+    [InlineData("{}", 25, true)]
+    [InlineData("""{ "WarningHours": 3 }""", 25, false)]
+    [InlineData("""{ "WarningHours": 3 }""", 3, true)]
+    public void The_walk_to_the_granary_waits_out_a_warned_gale(string gale, int hunger, bool goes)
+    {
+        var v = BeforeTheGale(gale);
+        var (home, _, farm) = Dearth(v.World);
+        long now = v.World.CurrentDate.TotalHours;
+        var hungry = home.Members.Select(m => v.World.FindNpc(m)!).First(n => DearthKitchen.CanGo(v.World, n));
+        hungry.SetHunger(hunger, now);
+        Assert.Equal(farm.Location, DearthKitchen.Calls(v.World, hungry, now)!.Value.Cell);
+        Assert.Equal(goes, LeavesToEat(v, hungry));
+        if (!goes) Assert.False(Gales.InTheOpen(v.World, hungry));
+    }
+
+    /// <summary>Na carestia ninguém tem com que pagar, mas o celeiro serve: um crescido sai no vendaval pela criança à beira de morrer de fome.</summary>
+    [Fact]
+    public void Someone_without_a_coin_goes_to_the_granary_for_a_starving_child()
+    {
+        var v = BeforeTheGale("{}");
+        v.Clock.Run(v.World, 1);
+        Assert.True(Gales.WindNow(v.World) > 0);
+        var (home, child, _) = Dearth(v.World);
+        long now = v.World.CurrentDate.TotalHours;
+        child.SetHunger(3, now);
+        var goes = Assert.Single(home.Members.Select(m => v.World.FindNpc(m)!), n => !Gales.Shelters(v.World, n, now));
+        Assert.NotEqual(child.Id, goes.Id);
+        Assert.True(LeavesToEat(v, goes));
     }
 
     /// <summary>O vento de cada hora sai do caminho da tempestade, não do snapshot: salvo no meio do vendaval, na hora cheia ou com gente no meio do
