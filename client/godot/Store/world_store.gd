@@ -281,7 +281,7 @@ func _load_city(payload: Dictionary) -> void:
 	pending_footprints.clear()
 	for marker in payload.buildings:
 		var id: int = id_of(marker.id)
-		buildings[id] = _building(id, marker)
+		buildings[id] = read_building(id, marker)
 	for raw in _list(living, "buildings") if living is Dictionary else []: # #692: o marcador da cidade não traz a ferida; o estado vivo, sim
 		if buildings.has(id_of(raw.get("id"))):
 			buildings[id_of(raw.id)].damage_pm = Parse._i(raw, "damagePm", 0)
@@ -355,7 +355,9 @@ static func _list(source: Variant, key: String) -> Array:
 func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> bool:
 	var before: Dictionary = previous.get("obs", {}) if previous is Dictionary else {}
 	var before_target: Dictionary = previous.get("target", {}) if previous is Dictionary else {}
-	npc.obs = Parse.observable(visual.get("observable")) if visual.get("observable") is Dictionary else before
+	npc.obs = before
+	if visual.get("observable") is Dictionary:
+		npc.obs = visual[Ground.READY] if visual.has(Ground.READY) else Parse.observable(visual.observable)
 	if previous is Dictionary and visual.get("actionStartedAtMs") == null:
 		# AD-172: sem `actionStartedAtTick` o grupo (início, alvo, intenção) é o de antes
 		npc.target = previous.get("target", {})
@@ -415,7 +417,7 @@ static func look_of(appearance: Variant) -> Dictionary:
 	return look
 
 
-func _building(id: int, marker: Dictionary) -> Dictionary:
+static func read_building(id: int, marker: Dictionary) -> Dictionary:
 	var footprint: Array = []
 	for entry in marker.get("groundFootprint", []) if marker.get("groundFootprint") != null else []:
 		footprint.append({"cell": cell_of(entry.cell), "material": int(entry.material)})
@@ -430,7 +432,7 @@ static func segments(raw: Variant) -> Array:
 	return out
 
 
-func _building_of(id: int, marker: Dictionary, footprint: Array) -> Dictionary:
+static func _building_of(id: int, marker: Dictionary, footprint: Array) -> Dictionary:
 	return {
 		"id": id, "type": Parse._i(marker, "buildingTypeId", -1), "cell": cell_of(marker.get("location")),
 		"orientation": Parse._i(marker, "orientation", 0), "floors": Parse._i(marker, "floors", 1),
@@ -506,7 +508,7 @@ func apply_delta(envelope: Dictionary) -> void:
 		var known = buildings.get(id)
 		if kind == "City" and upsert.get("cityId") is Dictionary and String(id_of(upsert.cityId)) != String(city.get("id", "")):
 			continue
-		var fresh := _building(id, upsert) # AD-170: o delta traz a planta completa (andares, planta, valor, hospedagem)
+		var fresh: Dictionary = upsert[Ground.READY] if upsert.has(Ground.READY) else read_building(id, upsert) # AD-170: o delta traz a planta completa (andares, planta, valor, hospedagem)
 		if known != null and _same_but_work(known, fresh):
 			known.work = fresh.work # AD-193: só a obra andou (fração, turma): a obra redesenha pelo `works_changed`
 			work_only.append(int(fresh.work.id))
