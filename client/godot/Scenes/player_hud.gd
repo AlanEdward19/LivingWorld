@@ -1313,6 +1313,8 @@ func _refresh_body(delta: float) -> void:
 			_ended_use = {}
 		_note_mood(body.get("mood")) # #262: desejo cumprido e marco de aspiração viram aviso
 		_note_social(body.get("socialNote")) # #259: o que aconteceu entre este corpo e alguém (a interação que o outro começou inclusive)
+		custody = body.custody if body.get("custody") is Dictionary else {} # #165: preso sem ter dado ordem nenhuma: a barra aparece, conta e some por aqui
+		_show_busy(float(Time.get_ticks_msec()))
 		if bool(body.get("socialBusy", false)) and not busy.active():
 			sync_pose() # o motor ocupou este corpo numa interação que a outra pessoa começou: lê a pose para o gesto e a barra
 		wallet = int(body.money) if body.get("money") != null else -1
@@ -1941,8 +1943,7 @@ func _search_over() -> void:
 	if busy.active() and busy.action == "use" and busy.phase == "do":
 		busy.clear()
 		busy_changed.emit("", 0.0)
-		if frame != null:
-			frame.set_busy("", 0.0)
+		_show_busy(float(Time.get_ticks_msec()))
 		_busy_ended()
 		sync_pose()
 
@@ -2037,8 +2038,18 @@ func _note_busy(pose: Dictionary) -> void:
 			if was_use != "" and not _stopping:
 				_ended_use = {"label": was_use, "need": String(_use_needs.get(was_use, ""))}
 			_busy_ended()
-	if frame != null:
-		frame.set_busy(busy.text(now) if busy.active() else "", busy.fraction(now))
+	custody = pose.custody if pose.get("custody") is Dictionary else {}
+	_show_busy(now)
+
+
+## A barra acima do cartão: a ação em andamento ou, sem ela, por que o corpo está preso e quanto falta (#165, o texto é do motor).
+func _show_busy(now: float) -> void:
+	if frame == null:
+		return
+	if busy.active():
+		frame.set_busy(busy.text(now), busy.fraction(now))
+	else:
+		frame.set_busy(String(custody.get("text", "")), float(custody.get("progress", 0.0)))
 
 
 func _busy_ended() -> void:
@@ -2063,8 +2074,7 @@ func _refresh_busy(wants_to_walk: bool, delta: float) -> void:
 			_ended_use = {"label": busy.label, "need": String(_use_needs.get(busy.label, ""))}
 		busy.clear()
 		busy_changed.emit("", 0.0)
-		if frame != null:
-			frame.set_busy("", 0.0)
+		_show_busy(now)
 		_busy_ended()
 		sync_pose() # confirma com o motor que o corpo voltou a andar
 		return
@@ -2139,6 +2149,7 @@ func interrupt() -> void:
 			busy_changed.emit("", 0.0)
 	_stopping = false
 
+var custody := {} ## #165: preso, em asilo ou escondido, como o motor disse na pose (`text`, `remainingMs`, `progress`); vazio = livre
 var combat := CombatView.new() ## #234: recarga, guarda, alcance e último golpe recebido, como o motor disse
 var _guard_shown := "" ## a guarda que o app já mostra no corpo (para avisar só quando muda)
 var _guard_busy := false
@@ -2626,7 +2637,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			# #255: um item por objeto (os usos vão num submenu), para cadeira, mesa e sofá não sumirem da roda
 			entries.append({"text": "%s ▸" % title, "kind": kind, "id": int(offer.id), "verb": "menu", "resource": -1, "uses": offer.uses, "title": title})
 			continue
-		if (kind in ["job", "bills", "freight", "visit", "loan", "repair"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
+		if (kind in ["job", "bills", "freight", "visit", "loan", "repair", "custody"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
 			for use in offer.uses:
 				entries.append({"text": String(use.name), "kind": kind, "id": int(offer.id), "verb": String(use.id), "resource": -1})
 			continue

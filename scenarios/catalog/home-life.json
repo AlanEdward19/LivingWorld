@@ -2030,7 +2030,7 @@
  },
  "NeedCritical": {
   "payBills": true,
-  "eatByUse": true,
+  "eatByUse": true, "washWork": {"minutes": 60, "minAgeYears": 12, "sleepAbove": 35, "label": "Ajudando na banca em troca de um banho"},
   "retryMin": 6,
   "said": {"care": "{who} cuidou de si: {use}.", "careBeforeBed": "{who} cuidou de si antes de deitar: {use}."},
   "goalTexts": {"hunger": {"mild": "Você está com fome", "critical": "Você está faminto", "criticalFemale": "Você está faminta"}, "thirst": {"mild": "Você está com sede", "critical": "Você está desidratado", "criticalFemale": "Você está desidratada"}, "sleep": {"mild": "Você está cansado", "critical": "Você está exausto", "mildFemale": "Você está cansada", "criticalFemale": "Você está exausta"}, "social": {"mild": "Você está sozinho", "critical": "Você está sozinho há muito tempo", "mildFemale": "Você está sozinha", "criticalFemale": "Você está sozinha há muito tempo"}},
