@@ -166,7 +166,7 @@ public static class Visits
 
     /// <summary>#289 (AD-320): a pessoa está de pé há menos de <c>custom.awakeMin</c> do dado (o acordar do ritmo dela): não visita nem é visitada. Sem o dado ou sem o ritmo, nada muda.</summary>
     internal static bool JustUp(WorldState world, VisitRules rules, Npc who, long now) =>
-        rules.Custom is { AwakeMin: > 0 } custom && Rhythm.Applies(world, who) && now - Rhythm.AnchorMs(world, who, now) < custom.AwakeMin * MinuteMs;
+        rules.Custom is { AwakeMin: > 0 } custom && Rhythm.Applies(world, who) && now - Rhythm.UpSinceMs(world, who, now) < custom.AwakeMin * MinuteMs;
 
     private static bool Free(WorldState world, Npc who, long now, long untilMs) =>
         !CareerWork.ShiftLeavesBefore(world, who, now, untilMs) && (HomePlan.NextCommitment(world, who, now) is not { } next || next.Leave > untilMs);
@@ -349,6 +349,12 @@ public static class Visits
                     state.Host = partner.Id.Value;
                     Decide(world, ctx, npc, partner, state, rules);
                 }
+                else if (state.Asker is null && host is not null && !AtTheDoor(world, host, state)) // nos segundos da campainha ele saiu (de carro, para a rua): abre outro da casa, ou ninguém
+                {
+                    if (Partner(world, state) is not { } other) { GiveUp(world, ctx, npc, state, rules, host); return; }
+                    state.Host = other.Id.Value;
+                    Decide(world, ctx, npc, other, state, rules);
+                }
                 else if (state.Asker is not null || host is null) GiveUp(world, ctx, npc, state, rules, host);
                 else Decide(world, ctx, npc, host, state, rules);
                 return;
@@ -407,6 +413,19 @@ public static class Visits
             string why = state.Purpose is { } p && SocialInteractions.CatalogOf(world)?.Find(p) is { } def ? $" ({def.Name.ToLower(System.Globalization.CultureInfo.InvariantCulture)})" : ""; // #305: a que veio
             Notify(world, asker, DoorbellKind, Text(rules, "doorbell", npc, asker, "{actor} está à porta") + why, "answer");
         }
+    }
+
+    /// <summary>#296: quem ia abrir a porta ainda está em casa e acordado? Antes a visita entrava numa casa de onde ele já tinha saído, e ficava lá sozinha.</summary>
+    private static bool AtTheDoor(WorldState world, Npc host, VisitState state) =>
+        SocialInteractions.CatalogOf(world) is { } catalog && Awake(world, host, catalog) && InHome(world, host, new BuildingId(state.Building));
+
+    /// <summary>#296: a pessoa recebe uma visita agora (à porta ou dentro de casa)? Então não sai a passeio.</summary>
+    internal static bool Receives(WorldState world, Npc npc)
+    {
+        if (world.Careers?.Visits is not { Count: > 0 } list) return false;
+        foreach (var v in list)
+            if (v.Host == npc.Id.Value && v.Stage is "ring" or "inside") return true;
+        return false;
     }
 
     private static void Decide(WorldState world, TickContext ctx, Npc visitor, Npc host, VisitState state, VisitRules rules)

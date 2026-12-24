@@ -105,6 +105,29 @@ public class BedClothes384Tests
         Assert.Equal(0, LeftOut(17, NoRewear)); // controle: sem o dado, lava os dois
     }
 
+    /// <summary>O vigia que deita à tarde, antes do turno: com o sono, na hora de a roupa secar, um ponto acima da linha da cama, uma volta na rua basta para ele deitar antes. O último pijama fica fora da lavagem.</summary>
+    [Fact]
+    public void The_wash_leaves_out_the_last_pajama_of_who_may_go_to_bed_as_it_dries()
+    {
+        int LeftOutWith(double above)
+        {
+            var run = Couple(body: false, 13, 275);
+            var marcos = run.World.Npcs.Single(n => n.Name == "Marcos");
+            Assert.Equal(21, HomePlan.NextCommitment(run.World, marcos, Now(run))!.Value.Leave / WorldMillis.PerHour % 24);
+            long ready = Now(run) + 6 * WorldMillis.PerHour; // o varal deste dia
+            Assert.True(marcos.SetBuiltinNeedAtMs("sleep", 100, Now(run)));
+            double fall = 100 - marcos.SleepNeed.ValueAtMs(ready);
+            Assert.True(marcos.SetBuiltinNeedAtMs("sleep", Rhythm.Rules(run.World)!.Bed.NeverAbove + above + fall, Now(run)));
+            PajamasInHamper(run, marcos, 0.8, 0.9);
+            Wardrobe.OnUseDone(run.World, new TickContext(run.World, run.World.Rng, run.World.Scheduler), marcos, "laundry", Now(run));
+            Assert.All(marcos.Wardrobe!.Items.Where(g => g.Kind == "sleep" && g.Place == GarmentPlace.Drying), g => Assert.Equal(ready, g.ReadyMs));
+            return marcos.Wardrobe!.Items.Count(g => g.Kind == "sleep" && g.Place == GarmentPlace.Hamper);
+        }
+
+        Assert.Equal(1, LeftOutWith(1));
+        Assert.Equal(0, LeftOutWith(4)); // controle: longe da linha, lava os dois
+    }
+
     [Fact]
     public void The_morning_wash_leaves_out_the_last_pajama_of_who_is_going_to_bed_now()
     {

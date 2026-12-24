@@ -48,7 +48,7 @@ public static class PastimeOuting
     /// <summary>O passatempo de saída cabe agora? (as guardas além das do ranking: ninguém já fora, a luz do dia e a chuva que ela vê, o lugar existe e a volta cabe antes do próximo compromisso).</summary>
     public static bool Can(WorldState world, Npc npc, PlanPastime item, int slackMin, long nowMs)
     {
-        if (item.Outing is not { } o || npc.ControllerId is not null || Of(world, npc) is not null || CareerWork.IsAway(world, npc) || Visits.Holds(world, npc)) return false;
+        if (item.Outing is not { } o || npc.ControllerId is not null || Of(world, npc) is not null || CareerWork.IsAway(world, npc) || Visits.Holds(world, npc) || Visits.Receives(world, npc)) return false;
         if (!Sky(world, npc, o, nowMs)) return false;
         return o.Place switch
         {
