@@ -56,7 +56,7 @@ internal static class RawMaterials
             if (buyFirst) got += Buy(world, npc, home, seller!, resource, units - got, ref coins);
             long picked = Pick(world, home, source, units - got);
             got += picked;
-            minutes += picked * perUnit;
+            minutes += (long)Math.Ceiling(picked * perUnit * Transport.CartingWork(world, h.Value, home.Location, home.Location)); // #179: trazer é parte de colher
             tally.MaterialGramsGathered += picked * source.UnitGrams;
             if (picked > 0)
             {
