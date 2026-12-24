@@ -174,6 +174,9 @@ public static class DefaultPeriodSeeder
             bool sharedHouses = !stored.ContainsKey("CityLayout");
             if (sharedHouses)
                 stored["CityLayout"] = CityLayoutOf(); // e os cômodos e a mobília da casa de família do catálogo padrão de agora (sala, cozinha e quarto no térreo), logo abaixo
+            // #195: o preset gravado sem o incômodo da ferraria ganha o do dado (versão nova); o traçado que alguém editou fica como está
+            bool quietForge = !sharedHouses && UneditedButForTheForge(stored["CityLayout"]);
+            if (quietForge) stored["CityLayout"] = CityLayoutOf();
             // #516: o preset gravado com uma cama para a família inteira ganha a cama de cada um e a mobília do quarto de cima (versão nova)
             // só se a mobília gravada for a do código de antes: o catálogo que alguém editou fica como está
             bool oneBed = !stored.ContainsKey(FamilyBedsKey) && UneditedButForTheBeds(stored);
@@ -206,7 +209,7 @@ public static class DefaultPeriodSeeder
             var completed = WithUniverse(stored);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
             if (skyless) stored = completed;
-            if (!allKnowing && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !oneBed && !softFloor && !incomplete) continue;
+            if (!allKnowing && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
@@ -263,6 +266,7 @@ public static class DefaultPeriodSeeder
         if (!full.ContainsKey(ExtraordinaryKey)) full[ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey); // #697
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
         if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"] is JsonObject air && !air.ContainsKey("Storms")) air["Storms"] = StormsOf(); // #317
+        if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"]?["Storms"] is JsonObject storms && !storms.ContainsKey("Gale")) storms["Gale"] = new JsonObject();
         return full;
     }
 
@@ -288,8 +292,8 @@ public static class DefaultPeriodSeeder
         ["Ocean"] = new JsonObject(),
     };
 
-    /// <summary>#317: as tempestades da Terra, com o vento forte ferindo os prédios.</summary>
-    private static JsonObject StormsOf() => new() { ["WindDamage"] = new JsonObject() };
+    /// <summary>#317: as tempestades da Terra, com o vento forte ferindo os prédios e mandando as pessoas para debaixo de teto.</summary>
+    private static JsonObject StormsOf() => new() { ["WindDamage"] = new JsonObject(), ["Gale"] = new JsonObject() };
 
     /// <summary>#225 (AD-333): a hora em que o mundo do menu começa: o nascer do sol que o motor calcula, não uma hora fixa.</summary>
     private const string StartOfDay = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.SunriseStart;
@@ -365,7 +369,17 @@ public static class DefaultPeriodSeeder
     private static JsonObject CityLayoutOf() => new()
     {
         ["Sizes"] = new JsonObject { ["HouseholdsPerHouse"] = 1, ["ChainCellsPerSqrtPerson"] = FamilyHouseChain },
+        // #195: a ferraria (tipo 2, LocationTypesOf) incomoda quem mora perto; o resto da rua é o padrão
+        ["Streets"] = new JsonObject { ["Places"] = new JsonObject { ["NuisanceByLocationType"] = new JsonObject { ["2"] = 1.0 } } },
     };
+
+    /// <summary>#195: o traçado gravado é o do código, fora a ferraria que ainda não incomodava ninguém.</summary>
+    private static bool UneditedButForTheForge(JsonNode? layout)
+    {
+        var before = CityLayoutOf();
+        before.Remove("Streets");
+        return JsonNode.DeepEquals(before, layout);
+    }
 
     /// <summary>#251: o alcance dos lotes por raiz da população com uma família por casa (ver <see cref="CityLayoutOf"/>).</summary>
     public const double FamilyHouseChain = 3.5;
