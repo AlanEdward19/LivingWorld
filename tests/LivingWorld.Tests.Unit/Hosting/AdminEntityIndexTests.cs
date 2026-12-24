@@ -23,7 +23,8 @@ public class AdminEntityIndexTests
         world.ActiveCities().First().DepositStock(new ResourceType(4), 5000);
         Assert.Equal(0, Find(world, "technique", "").Total);
 
-        clock.Run(world, world.Calendar.HoursPerYear + 1 + rules.PrototypeTicks);
+        // quando a primeira nasce depende da vida da vila: espera por ela, com teto
+        for (int year = 0; year < 4 && world.Technologies.Count == 0; year++) clock.Run(world, world.Calendar.HoursPerYear + 1 + rules.PrototypeTicks);
 
         var born = world.Technologies[0];
         string id = $"{born.Culture.Id}:{born.Vector.Key}";
@@ -51,6 +52,21 @@ public class AdminEntityIndexTests
         empty.AddInfection(empty.Npcs[0].Id, 77, 100);
         Assert.Equal("emergiu", Assert.Single(Find(empty, "power", "emerg").Items).Id);
         Assert.Equal("77", Assert.Single(Find(empty, "disease", "77").Items).Id);
+    }
+
+    /// <summary>#166: a doença que nasceu no mundo é achada pelo número e pela data antes de alguém a pegar, e pelo nome quando o povo a
+    /// reconhece; quem ainda não a conhece não lhe deu nome.</summary>
+    [Fact]
+    public void A_disease_born_in_the_world_is_found_by_the_name_people_gave_it()
+    {
+        var world = ScenarioRunner.Create(1).World;
+        var like = world.DiseaseRules.Diseases[0];
+        DiseaseStrain Born(int id, string name, bool recognized) => new(id, like with { Id = id, Name = name }, DiseaseOrigin.Animal, null, id, 40 + id, world.Npcs[0].City) { Recognized = recognized };
+        world.AddStrain(Born(1001, "Mal da ponte", true));
+        world.AddStrain(Born(1002, "Sem dono", false));
+        Assert.Equal(new AdminEntity("disease", "1001", "Mal da ponte", 1041), Assert.Single(Find(world, "disease", "mal da").Items));
+        Assert.Equal(new AdminEntity("disease", "1002", null, 1042), Assert.Single(Find(world, "disease", "1002").Items));
+        Assert.Equal(0, Find(world, "disease", "sem dono").Total);
     }
 
     [Fact]

@@ -11,6 +11,7 @@ public static class DiseaseProfileCheck
     /// <summary>Nulo = coerente; senão "Campo: motivo".</summary>
     public static string? Validate(DiseaseProfile p)
     {
+        if (p.Name?.Contains('|') == true) return "Name: não pode ter '|'"; // o separador do registro: deslocaria a cidade e as pessoas do acontecimento
         if (!Unit(p.ContagionPerContactDay)) return "ContagionPerContactDay: fora de [0,1]";
         if (!Unit(p.Lethality)) return "Lethality: fora de [0,1]";
         if (p.DurationDays is < 1 or > MaxDays) return "DurationDays: deve ser >= 1";

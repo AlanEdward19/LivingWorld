@@ -90,7 +90,7 @@ public static class HouseholdCare
     /// <summary>Fica em casa na folga: o idoso dependente, a parida no resguardo e quem cuida no dia de cuidar.</summary>
     public static bool StaysHome(WorldState world, Npc npc, long now)
     {
-        if (Rules(world) is not { } rules || world.HouseholdCare is not { } book || IsPlayers(npc)) return false;
+        if (Rules(world) is not { } rules || world.HouseholdCare is not { } book || IsPlayers(npc) || npc.ControlledAction is not null) return false; // a ordem de fora manda, como no trabalho
         if (book.ElderOf(npc.Id.Value) is { Dependent: true }) return true;
         if (npc.Reproduction?.LastBirthTick is { } birth && now >= birth && now - birth < rules.LyingInDays * world.Calendar.HoursPerDay) return true;
         return book.IsCaregiver(npc.Id.Value) && DayDraw(world, npc.Id, now) < rules.CaregiverWorkShare;

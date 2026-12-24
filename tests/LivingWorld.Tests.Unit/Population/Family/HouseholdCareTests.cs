@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
@@ -100,6 +101,9 @@ public class HouseholdCareTests
         Assert.Equal(1.0, HouseholdCare.MotherRestShare(world, Rules, mother, now));
         Assert.True(HouseholdCare.KeepsFromWork(world, mother, now));
         Assert.True(HouseholdCare.StaysHome(world, mother, now));
+        mother.SetControlledAction(ActionType.Idle);
+        Assert.False(HouseholdCare.StaysHome(world, mother, now)); // a ordem de fora manda, como no trabalho
+        mother.SetControlledAction(null);
 
         mother.SetReproduction(new ReproductiveState(LastBirthTick: now - 30 * 24));
         Assert.Equal(Rules.ConfinementRestShare, HouseholdCare.MotherRestShare(world, Rules, mother, now));
