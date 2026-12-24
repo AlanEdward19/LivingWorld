@@ -15,6 +15,11 @@ public sealed partial class InventionLedger
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<InventionMind>? AirMinds { get; set; }
 
+    /// <summary>As idas de quem saiu tendo em casa uma peça que voa, por pessoa: o vento da saída decide o meio até a chegada. A linha vale até a
+    /// saída seguinte.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<AirTrip>? AirTrips { get; set; }
+
     private readonly Dictionary<int, Flight> _flight = [];
 
     internal bool IsAir(int designId) => AirDesigns is { Count: > 0 } air && air.BinarySearch(designId) >= 0;
@@ -58,8 +63,40 @@ public sealed partial class InventionLedger
         Version++;
     }
 
+    private int AirTripIndex(long npcId)
+    {
+        int lo = 0, hi = (AirTrips?.Count ?? 0) - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1;
+            long id = AirTrips![mid].NpcId;
+            if (id == npcId) return mid;
+            if (id < npcId) lo = mid + 1; else hi = mid - 1;
+        }
+        return ~lo;
+    }
+
+    internal AirTrip? AirTripOf(long npcId) => AirTripIndex(npcId) is >= 0 and var i ? AirTrips![i] : null;
+
+    internal void PutAirTrip(AirTrip trip)
+    {
+        AirTrips ??= [];
+        int i = AirTripIndex(trip.NpcId);
+        if (i >= 0) AirTrips[i] = trip; else AirTrips.Insert(~i, trip);
+        Version++;
+    }
+
+    internal void ForgetAirTrip(long npcId)
+    {
+        if (AirTripIndex(npcId) is not (>= 0 and var i)) return;
+        AirTrips!.RemoveAt(i);
+        if (AirTrips.Count == 0) AirTrips = null;
+        Version++;
+    }
+
     internal void ForgetAir(long npcId)
     {
+        ForgetAirTrip(npcId);
         if (AirMindIndex(npcId) is not (>= 0 and var i)) return;
         AirMinds!.RemoveAt(i);
         if (AirMinds.Count == 0) AirMinds = null;
@@ -67,15 +104,19 @@ public sealed partial class InventionLedger
     }
 
     /// <summary>As peças de ar que esta pessoa pode usar agora: as que ela leva e, em casa (<paramref name="atHome"/>), as que ninguém levou.
-    /// Sem <paramref name="npcId"/>, as da casa.</summary>
-    internal IEnumerable<(CraftedItem Item, Design Design)> FlyersOf(long? npcId, long householdId, bool atHome)
+    /// Sem <paramref name="npcId"/>, as da casa. Lê só as peças da casa; as feitas de <paramref name="before"/> em diante não contam.</summary>
+    internal IEnumerable<(CraftedItem Item, Design Design)> FlyersOf(long? npcId, long householdId, bool atHome, long before = long.MaxValue)
     {
         if (AirDesigns is not { Count: > 0 }) yield break;
-        foreach (var item in Items)
+        foreach (var item in ItemsOf(householdId))
         {
-            if (item.HouseholdId != householdId || item.ForSale || !IsAir(item.DesignId) || InLeaving(item.Id)) continue;
+            if (item.ForSale || item.Id >= before || !IsAir(item.DesignId) || InLeaving(item.Id)) continue;
             if (npcId is { } who && !Holds(who, item.Id) && (!atHome || IsHeld(item.Id))) continue;
             if (FindDesign(item.DesignId) is { } design) yield return (item, design);
         }
     }
 }
+
+/// <summary>#178: a saída de quem tem peça que voa: quando e de onde saiu, o vento daquela hora (velocidade negativa = mundo sem tempo do dia) e
+/// a primeira peça que ainda não existia.</summary>
+public readonly record struct AirTrip(long NpcId, long StartMs, int FromX, int FromY, int WindDecims, int WindFromDeg, long NextItemId);

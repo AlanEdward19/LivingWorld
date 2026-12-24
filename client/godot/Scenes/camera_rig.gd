@@ -735,6 +735,14 @@ func pan(screen_delta: Vector2) -> void:
 	_apply()
 
 
+## O ponto passa a ser o meio da vista já neste quadro, sem viagem (quem chega do espaço pousa ali, #1181).
+func center_on(point: Vector3) -> void:
+	following = null
+	_goal_active = false
+	target = Vector3(point.x, Grid.lift_at(point.x, point.z), point.z)
+	_apply()
+
+
 func orbit(delta_yaw: float) -> void:
 	yaw = wrapf(yaw + delta_yaw, -PI, PI)
 	_apply()

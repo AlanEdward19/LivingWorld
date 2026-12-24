@@ -162,7 +162,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             }
             // AD-154: quem está preso num sequestro fica fora da rotina, no cativeiro (come do que o sequestrador tem)
             // #165: e o preso da corte, o asilado e o banido escondido, com a comida de quem paga por eles
-            if (world.Crime is { AnyHeld: true } && (LivingWorld.Simulation.Crime.Kidnapping.Hold(world, npc, now) || LivingWorld.Simulation.Crime.CourtCustody.Hold(world, npc, now)))
+            if (world.Crime is { AnyHeld: true } && !(world.Multiverse?.Ongoing is not null && LivingWorld.Simulation.Multiverse.Passages.Holds(world, npc.Id)) // #1166: quem foge por uma passagem não se deita
+                && (LivingWorld.Simulation.Crime.Kidnapping.Hold(world, npc, now) || LivingWorld.Simulation.Crime.CourtCustody.Hold(world, npc, now)))
             {
                 NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
@@ -171,6 +172,12 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc))
             {
                 LivingWorld.Simulation.Cosmos.Landings.Ride(world, ctx, npc);
+                continue;
+            }
+            // #1166: quem atravessa em etapas, e quem corre por causa disso, só decide quando acabar (o fim o acorda)
+            if (world.Multiverse?.Ongoing is not null && LivingWorld.Simulation.Multiverse.Passages.Holds(world, npc.Id))
+            {
+                NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
             // #263: quem está no turno de trabalho (fora do mapa) fica fora da rotina até voltar
@@ -396,6 +403,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     : sickAware == ActionType.Buy && ConstrainByDevelopment(world, npc, ActionType.Buy) != ActionType.Buy
                         ? ConstrainByDevelopment(world, npc, ActionType.Eat)
                         : ConstrainByDevelopment(world, npc, sickAware);
+                // #151: último terço da gestação, resguardo, velhice e dia de cuidar tiram do trabalho
+                if (candidate == ActionType.Work && npc.ControlledAction is null && LivingWorld.Simulation.Population.Family.HouseholdCare.KeepsFromWork(world, npc, now)) candidate = ActionType.Idle;
                 // #298: a casa do sandbox compra pela ida ao mercado (Groceries); a ida à banca da vila (AD-148) a deixava em Buy sem fim
                 // #404: e quem está na cama ou a caminho dela segue para a cama (a compra é do OnWake, com o mercado aberto): com a despensa vazia e a fome urgente, o "à toa" tirava da cama, hora após hora, quem não tinha como comprar
                 if (candidate == ActionType.Buy && npc.ControlledAction is null && LivingWorld.Simulation.Objects.Groceries.Handles(world, npc))
@@ -562,6 +571,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 npc.SetTravelPurpose(travelPurpose);
             if (departing && travelPurpose == ActionType.Idle && fine && OutdoorsRulesFor(world, npc) is not null) StoppedOutdoors(world, npc, now, ctx); // #594: a parada na rua acabou ali
             if (departing && IsOutingPurpose(world, travelPurpose)) PinCompanyTarget(world, npc, now); // AD-186: o destino vale a ida toda
+            if (departing && world.InventionOn) LivingWorld.Simulation.Invention.AirCrossing.OnDeparture(world, npc); // #178: o vento da saída decide o meio
             if (departing) PackOnDeparture(world, npc, marketIndex, now); // AD-147: ao sair de casa, leva o que a viagem vai pedir
             if (departing && LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is not null) // #488: quem esperava gente ali com ela como a única companhia fica só a partir de agora
                 LivingWorld.Simulation.Objects.SocialOuting.Left(world, npc, null, nowMs, marketIndex); // o destino só se pede se houver quem fica (custo)
@@ -575,6 +585,14 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 StartAction(world, ctx, npc, travelPurpose.Value, now, nowMs, fine);
                 npc.SetTravelPurpose(null);
                 LivingWorld.Simulation.Objects.SocialOuting.Look(world, npc, nowMs, marketIndex);
+            }
+            // #151: quem conduz a mudança de cidade já chegou, mas a casa só muda na hora cheia: até lá todo destino é o da mudança, onde a pessoa já está. Espera ali à toa; antes quem queria ir
+            // trabalhar ou comprar ficava "em viagem" sem perna até o próximo despertar (78 min, semente 11 da Vila)
+            else if (departing && fine && leg is null && RelocationDestinationOf(world, npc) == npc.CurrentLocation)
+            {
+                departing = false;
+                StartAction(world, ctx, npc, ActionType.Idle, now, nowMs, fine);
+                npc.SetTravelPurpose(null);
             }
             // #361: quem sai de casa a pé se veste na porta (no frio, o agasalho); #375: o caminho até a cama noutra célula da casa não é sair (antes a porta vestia a roupa da rua em quem ia deitar)
             if (departing && npc.Wardrobe is not null && LeavesHome(world, npc, leg?.To ?? TravelDestinationOf(world, npc, marketIndex))) LivingWorld.Simulation.Objects.Wardrobe.Door(world, npc, nowMs, to: TravelDestinationOf(world, npc, marketIndex)); // #388: o frio do destino também conta

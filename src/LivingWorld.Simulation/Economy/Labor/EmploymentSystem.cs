@@ -1,6 +1,5 @@
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
@@ -54,11 +53,13 @@ public sealed class EmploymentSystem : ISimulationSystem
         }
 
         if (LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world) is not null) return; // #285: com o catálogo de carreiras (o sandbox), o emprego é o da carreira (jornal, candidatura, entrevista), o mesmo para jogador e NPC; a vaga não é preenchida por sorteio de ofício
+        var needs = new Dictionary<WorkplaceId, bool>(); // #151: "precisa de mais uma mão" é a mesma resposta para todos que procuram, até alguém ser contratado
         foreach (var npc in JobSeekers(world))
         {
-            if (WorkplaceThatHires(world, vacancyIndex, npc) is not { } workplace) continue;
+            if (WorkplaceThatHires(world, vacancyIndex, npc, needs: needs) is not { } workplace) continue;
             if (LivingWorld.Simulation.Crime.Fame.EmployerRefuses(world, ctx, npc, workplace.Id.Value)) continue; // #165: a má fama
             if (!workplace.Hire(npc.Id).IsSuccess) continue;
+            needs.Clear();
             npc.Hire(workplace.Id);
             ctx.LogEvent(WorldEventKind.Hired, $"{npc.Id.Value}|{workplace.Id.Value}", sourceSystem: "EmploymentSystem");
         }
@@ -73,7 +74,7 @@ public sealed class EmploymentSystem : ISimulationSystem
         {
             if (npc.Employer is not null || !npc.IsAlive || world.Crime?.Court?.CustodyOf(npc.Id.Value) is not null) continue; // #165: o preso não procura emprego
             int age = npc.AgeYears(world.CurrentDate);
-            if (world.LifeStageRules.LifeStageOf(age) != LifeStage.Adult || !world.PopulationRules.IsTradeAge(age)) continue; // #532 (AD-375)
+            if (!LivingWorld.Simulation.Population.Family.HouseholdCare.CanBeHired(world, npc, world.LifeStageRules.LifeStageOf(age)) || !world.PopulationRules.IsTradeAge(age)) continue; // #532 (AD-375)
             seekers.Add(npc);
         }
         bool names = world.FamilyRules.Names.ReputationHiringOrder && (world.Honor is not null || world.CrimeOn);
@@ -95,20 +96,29 @@ public sealed class EmploymentSystem : ISimulationSystem
     /// <summary>A oficina da cidade que contrataria <paramref name="npc"/> hoje: a primeira com vaga do ofício dele, que paga a
     /// folha, e que precisa da mão — a encomenda pede (AD-144) e a terra paga o que ela come (AD-149). Nula: não há lugar
     /// para ele. A emigração usa a mesma pergunta (<c>EmigrationSystem</c>).</summary>
-    internal static Workplace? WorkplaceThatHires(WorldState world, VacancyIndex vacancyIndex, LivingWorld.Domain.Population.Npc npc, CityId? city = null)
+    internal static Workplace? WorkplaceThatHires(WorldState world, VacancyIndex vacancyIndex, LivingWorld.Domain.Population.Npc npc, CityId? city = null,
+        Dictionary<WorkplaceId, bool>? needs = null)
     {
         if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out var locationTypeId)) return null;
-        if (world.StreetsOn && world.StreetRules.NearestJob) return NearestThatHires(world, npc, locationTypeId, city ?? npc.City);
+        if (world.StreetsOn && world.StreetRules.NearestJob) return NearestThatHires(world, npc, locationTypeId, city ?? npc.City, needs);
         var workplace = vacancyIndex.FirstWorkplaceWithVacancy(locationTypeId, city ?? npc.City);
         if (workplace is null || !Payroll.CanPay(world, workplace, npc.Profession)) return null;
-        if (!LivingWorld.Simulation.Economy.Production.ToolMechanic.NeedsHands(world, workplace)) return null;
-        if (!LivingWorld.Simulation.Economy.Production.CropSystem.LandNeedsHands(world, workplace)) return null;
-        return workplace;
+        return NeedsAnother(world, workplace, needs) ? workplace : null;
+    }
+
+    /// <summary>A encomenda pede e a terra paga mais uma mão; <paramref name="needs"/> guarda a resposta enquanto ninguém é contratado.</summary>
+    private static bool NeedsAnother(WorldState world, Workplace workplace, Dictionary<WorkplaceId, bool>? needs)
+    {
+        if (needs is not null && needs.TryGetValue(workplace.Id, out bool known)) return known;
+        bool answer = LivingWorld.Simulation.Economy.Production.ToolMechanic.NeedsHands(world, workplace)
+            && LivingWorld.Simulation.Economy.Production.CropSystem.LandNeedsHands(world, workplace);
+        if (needs is not null) needs[workplace.Id] = answer;
+        return answer;
     }
 
     /// <summary>AD-185: entre as oficinas do ofício na cidade com vaga hoje, que pagam e precisam da mão, a mais perto da casa de
     /// quem procura pela rota (empate: a de menor id). Sem casa, de onde a pessoa está.</summary>
-    private static Workplace? NearestThatHires(WorldState world, LivingWorld.Domain.Population.Npc npc, int locationTypeId, CityId city)
+    private static Workplace? NearestThatHires(WorldState world, LivingWorld.Domain.Population.Npc npc, int locationTypeId, CityId city, Dictionary<WorkplaceId, bool>? needs)
     {
         var from = npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home ? home.Location : npc.CurrentLocation;
         Workplace? best = null;
@@ -117,9 +127,7 @@ public sealed class EmploymentSystem : ISimulationSystem
         {
             if (workplace.Closed || workplace.LocationType.Id != locationTypeId || workplace.City != city
                 || workplace.Employees.Count >= workplace.MaxVacancies) continue;
-            if (!Payroll.CanPay(world, workplace, npc.Profession)
-                || !LivingWorld.Simulation.Economy.Production.ToolMechanic.NeedsHands(world, workplace)
-                || !LivingWorld.Simulation.Economy.Production.CropSystem.LandNeedsHands(world, workplace)) continue;
+            if (!Payroll.CanPay(world, workplace, npc.Profession) || !NeedsAnother(world, workplace, needs)) continue;
             double cost = LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostOf(world, from, workplace.Location).Cost;
             if (cost < bestCost || (cost == bestCost && best is not null && workplace.Id.Value < best.Id.Value))
             {

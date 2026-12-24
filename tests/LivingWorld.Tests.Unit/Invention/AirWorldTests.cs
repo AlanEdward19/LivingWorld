@@ -104,25 +104,136 @@ public class AirWorldTests
         Assert.Null(AirCrossing.Of(withLine, a, a.Household!.Value.Value, water, from, to));
     }
 
-    /// <summary>O dono ainda não decidiu se a ficha mostra o que a peça ergue: não sai leitura nenhuma, em vez da conta de quem flutua.</summary>
+    /// <summary>Um pano fino e forte: um balão dele leva gente.</summary>
+    private static readonly InventionRules Light = Rules with { Air = Air with { Materials = [Air.Materials[0] with { DensityKgM3 = 20, TensileMPa = 100, ImpermeabilityPm = 1000 }] } };
+
+    /// <summary>A pessoa sai para o outro lado da água com a peça na mão e o vento que se dá; devolve o que a chegada precisa.</summary>
+    private static (WorldState World, Npc Who, CellCoord From, CellCoord To, TickContext Ctx) Leave(bool cargo, int wind)
+    {
+        var world = World(cargo ? new CargoRules().ApplyTo(Light) : Light);
+        var who = Give(world, Bag(11_000));
+        var (from, to, _) = Trip(world, 4, 5);
+        long now = world.CurrentDate.TotalHours;
+        if (cargo) world.Invention!.HoldAlso(who.Id.Value, world.Invention.Items[^1].Id);
+        who.MoveTo(from, now);
+        Blow(world, from, wind, 270);
+        who.SetCurrentAction(LivingWorld.Domain.Behavior.ActionType.Travel, now);
+        AirCrossing.OnDeparture(world, who);
+        world.InventionTally.FootWaterTrips = world.InventionTally.AirAboardTrips = 0;
+        return (world, who, from, to, new TickContext(world, world.Rng, world.Scheduler, null));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Who_left_on_foot_stays_on_foot_when_the_wind_turns_on_the_way(bool cargo)
+    {
+        var (world, who, from, to, ctx) = Leave(cargo, wind: 150);
+        long left = Mobility.TravelMs(world, who, from, to, 1.0);
+        Blow(world, from, 50, 270); // saiu no vendaval, em que ninguém sobe; agora daria
+
+        Assert.Equal(left, Mobility.TravelMs(world, who, from, to, 1.0));
+        InventionIntake.OnTravelArrived(world, who, from, to, world.CurrentDate.TotalHours, ctx);
+        Assert.Equal((0, 1), (world.InventionTally.AirAboardTrips, world.InventionTally.FootWaterTrips));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Who_left_by_air_has_flown_even_if_the_wind_turns_on_the_way(bool cargo)
+    {
+        var (world, who, from, to, ctx) = Leave(cargo, wind: 50);
+        long left = Mobility.TravelMs(world, who, from, to, 1.0);
+        Blow(world, from, 150, 90); // vendaval ao contrário
+        var back = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)); // e o mundo salvo no meio da ida também sabe
+
+        Assert.Equal(left, Mobility.TravelMs(world, who, from, to, 1.0));
+        Assert.Equal(left, Mobility.TravelMs(back, back.FindNpc(who.Id)!, from, to, 1.0));
+        InventionIntake.OnTravelArrived(world, who, from, to, world.CurrentDate.TotalHours, ctx);
+        Assert.Equal((1, 0), (world.InventionTally.AirAboardTrips, world.InventionTally.FootWaterTrips));
+        Assert.Null(world.Invention!.AirMindOf(who.Id.Value)); // não perdeu tempo na água
+    }
+
     [Fact]
-    public void A_flying_piece_has_no_reading_on_its_sheet_even_for_its_owner()
+    public void A_piece_finished_after_the_departure_does_not_carry_who_is_already_on_the_way()
+    {
+        var (world, who, from, to, ctx) = Leave(cargo: false, wind: 50);
+        long bag = world.Invention!.Items[^1].Id;
+        world.Invention.PutAirTrip(world.Invention.AirTripOf(who.Id.Value)!.Value with { NextItemId = bag });
+
+        InventionIntake.OnTravelArrived(world, who, from, to, world.CurrentDate.TotalHours, ctx);
+        Assert.Equal((0, 1), (world.InventionTally.AirAboardTrips, world.InventionTally.FootWaterTrips));
+    }
+
+    /// <summary>A rotina guarda o vento de quem sai de uma casa com peça que voa, e só dela.</summary>
+    [Fact]
+    public void The_routine_keeps_the_wind_of_who_leaves_a_house_with_a_flying_piece()
+    {
+        var (world, clock) = ScenarioRunner.Create(1, inventionRules: Rules, costWeights: ScenarioRunner.RegionalCostWeights);
+        clock.Run(world, 25);
+        var home = Give(world, Kite).Household!.Value;
+        clock.Run(world, 72);
+
+        var trips = world.Invention!.AirTrips;
+        Assert.NotNull(trips);
+        Assert.All(trips!, t => Assert.Equal(home, world.FindNpc(new NpcId(t.NpcId))!.Household));
+        Assert.All(trips!, t => Assert.True(t.WindDecims >= 0));
+    }
+
+    [Theory]
+    [InlineData("fica")]
+    [InlineData("saiu do mundo")]
+    [InlineData("preso")]
+    public void The_fall_scheduled_for_the_next_hour_is_void_for_who_left_the_world_or_was_arrested(string since)
+    {
+        var world = World();
+        var sink = new Sink();
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, sink);
+        var who = Give(world, Bag(3000));
+        int health = who.Health;
+        long now = world.CurrentDate.TotalHours;
+        if (since == "saiu do mundo") who.LeaveWorld(world.CurrentDate.TotalMilliseconds, now);
+        if (since == "preso") LivingWorld.Simulation.Crime.CourtCustody.Put(world, who, LivingWorld.Simulation.Crime.CustodyKind.Awaiting, 1, who.CurrentLocation, null, now);
+
+        new InventionSystem().HandleEvent(world, ctx, new ScheduledEvent(now, 0, InventionSystem.SystemName, $"F|{who.Id.Value}|{world.Invention!.Items[^1].DesignId}|3000"));
+
+        Assert.Equal(since == "fica" ? 1 : 0, sink.Events.Count(e => e.Kind == WorldEventKind.FlightFell));
+        if (since != "fica") Assert.Equal(health, who.Health);
+    }
+
+    /// <summary>#178, pela decisão da #179: quem usa ou possui vê quanto ela ergue com o vento de hoje e o que falta para levá-lo; os outros, a ideia.</summary>
+    [Fact]
+    public void The_sheet_of_a_flying_piece_tells_its_owner_what_it_lifts_today_and_the_others_only_the_idea()
     {
         var world = World(new CargoRules().ApplyTo(Rules) with { Haul = new HaulRules() });
         var owner = Give(world, Kite);
-        Assert.Null(ItemReading.Of(world, world.Invention!.Items[^1], owner));
+        var kite = world.Invention!.Items[^1];
+        var at = world.FindHousehold(owner.Household!.Value)!.Location;
+        var f = PhysicsEvaluator.Fly(Kite, world.InventionRules!, world.InventionRules!.AllMaterials);
+
+        Blow(world, at, 50, 270);
+        var mine = ItemReading.Of(world, kite, owner)!;
+        Assert.Equal(("less", f.MassG, f.LineG(Air, 5000) * kite.QualityPm / 1000), (mine.Load, mine.MassG!.Value, mine.CapacityG!.Value));
+        Assert.Equal(InventionSystem.RiderKg(owner, world.InventionRules!) * 1000L, mine.PersonShortG); // a linha não leva ninguém
+        Assert.Equal(new ItemReading("less", "good", Flies: true), ItemReading.Of(world, kite, null));
+
+        Blow(world, at, 10, 270); // quase sem vento ela não sobe
+        Assert.Equal(("none", 0L), (ItemReading.Of(world, kite, owner)!.Load, ItemReading.Of(world, kite, owner)!.CapacityG!.Value));
+
+        var light = World(new CargoRules().ApplyTo(Light) with { Haul = new HaulRules() });
+        var pilot = Give(light, Bag(11_000));
+        Blow(light, light.FindHousehold(pilot.Household!.Value)!.Location, 50, 270);
+        Assert.Equal(("more", 0L), (ItemReading.Of(light, light.Invention!.Items[^1], pilot)!.Load, ItemReading.Of(light, light.Invention.Items[^1], pilot)!.PersonShortG!.Value));
     }
 
     [Fact]
     public void The_wind_of_the_day_decides_where_one_drifts()
     {
-        var row = new LivingWorld.Simulation.Climate.WeatherRegionRow { WindFromDeg = 270 };
-
-        Assert.True(AirCrossing.BlowsTowards(row, new CellCoord(0, 0), new CellCoord(10, 3)));
-        Assert.False(AirCrossing.BlowsTowards(row, new CellCoord(10, 0), new CellCoord(0, 0)));
-        Assert.False(AirCrossing.BlowsTowards(row, new CellCoord(0, 0), new CellCoord(0, 10)));
-        row.WindFromDeg = 0; // do norte: sopra para o sul, que é +y
-        Assert.True(AirCrossing.BlowsTowards(row, new CellCoord(0, 0), new CellCoord(0, 10)));
+        Assert.True(AirCrossing.BlowsTowards(270, new CellCoord(0, 0), new CellCoord(10, 3)));
+        Assert.False(AirCrossing.BlowsTowards(270, new CellCoord(10, 0), new CellCoord(0, 0)));
+        Assert.False(AirCrossing.BlowsTowards(270, new CellCoord(0, 0), new CellCoord(0, 10)));
+        // do norte: sopra para o sul, que é +y
+        Assert.True(AirCrossing.BlowsTowards(0, new CellCoord(0, 0), new CellCoord(0, 10)));
     }
 
     [Fact]

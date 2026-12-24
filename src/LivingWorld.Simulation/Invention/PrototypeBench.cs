@@ -72,6 +72,9 @@ public static class PrototypeBench
     /// <summary>Quem tem um protótipo aberto está ocupado: não concebe outro nem abre encomenda.</summary>
     internal static bool Busy(WorldState world, long npcId) => world.Invention?.Prototypes is { Count: > 0 } list && Index(list, npcId) >= 0;
 
+    /// <summary>#151: o velho que depende de cuidado não abre peça na bancada; o aposentado que se vira, sim.</summary>
+    internal static bool TooFrail(WorldState world, Npc npc) => Population.Family.HouseholdCare.IsDependent(world, npc.Id);
+
     // ---------------------------------------------------------------- abrir
 
     /// <summary>Abre o protótipo de um design: <paramref name="buildMinutes"/> é o trabalho inteiro (coleta e montagem).
@@ -170,7 +173,7 @@ public static class PrototypeBench
     internal static string? BlockedBy(WorldState world, Npc npc, PrototypeWork work)
     {
         if (npc.City.Value != work.City) return "mudou";
-        if (Health.SickBehavior.IsBedridden(world, npc.Id)) return "doenca";
+        if (Health.SickBehavior.IsBedridden(world, npc.Id) || TooFrail(world, npc)) return "doenca";
         long now = world.CurrentDate.TotalHours;
         if (npc.HungerAt(now) < world.StreetRules.HelperNeedFloor) return "fome";
         if (npc.ThirstAt(now) < world.StreetRules.HelperNeedFloor || Economy.Supply.WaterFetch.HomeNeedsWater(world, npc)) return "sede";

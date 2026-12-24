@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
@@ -8,7 +9,8 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Simulation.Invention;
 
 /// <summary>Atravessar a água pelo ar (#178), pelo mesmo caminho da embarcação: a peça que ergue a pessoa a leva com o vento, se ele sopra para o
-/// lado certo e não é forte demais; a que só ergue a linha a põe na outra margem, e o vau guiado por ela custa menos. Vale o vento do dia.</summary>
+/// lado certo e não é forte demais; a que só ergue a linha a põe na outra margem, e o vau guiado por ela custa menos. Vale o vento
+/// da saída, da partida à chegada: se o dia vira no caminho, quem foi a pé segue a pé e quem voou voou.</summary>
 internal static class AirCrossing
 {
     /// <summary>Como esta travessia sai pelo ar: o custo extra do trajeto (a unidade de <see cref="WaterCrossing.ExtraCost"/>), se a pessoa vai a
@@ -22,22 +24,41 @@ internal static class AirCrossing
     internal static double Cheaper(WorldState world, Npc? npc, long householdId, int water, CellCoord from, CellCoord to, double extra) =>
         Of(world, npc, householdId, water, from, to) is { } air && air.ExtraCost < extra ? air.ExtraCost : extra;
 
-    /// <summary>A travessia pelo ar mais barata com as peças que a pessoa tem agora; nulo se nenhuma serve hoje.</summary>
-    internal static Passage? Of(WorldState world, Npc? npc, long householdId, int water, CellCoord from, CellCoord to)
+    /// <summary>A saída: guarda o vento desta hora com a viagem de quem tem em casa uma peça que voa.</summary>
+    internal static void OnDeparture(WorldState world, Npc npc)
+    {
+        if (world.Invention is not { AirDesigns: not null } ledger || world.InventionRules!.Air is null) return;
+        if (npc.Household is not { } h || !ledger.FlyersOf(null, h.Value, atHome: true).Any()) { ledger.ForgetAirTrip(npc.Id.Value); return; }
+        var from = npc.CurrentLocation;
+        var row = WeatherNow.RowAt(world, from);
+        ledger.PutAirTrip(new AirTrip(npc.Id.Value, npc.ActionStartedAtMs, from.X, from.Y, row?.WindDecims ?? -1, row?.WindFromDeg ?? 0, ledger.NextItemId));
+    }
+
+    /// <summary>A travessia pelo ar mais barata: para quem está a caminho, com o vento da saída e o que levou; para os outros (e para quem está de
+    /// saída, <paramref name="leaving"/>), com o vento de agora e as peças à mão. Nulo se nenhuma serve.</summary>
+    internal static Passage? Of(WorldState world, Npc? npc, long householdId, int water, CellCoord from, CellCoord to, bool leaving = false)
     {
         var rules = world.InventionRules!;
         if (water <= 0 || rules.Air is not { } air || world.Invention!.AirDesigns is null) return null;
-        var row = WeatherNow.RowAt(world, from);
-        int wind = row is null ? air.WindMmS : row.WindDecims * 100;
+        AirTrip? trip = null;
+        if (!leaving && npc is { CurrentAction: ActionType.Travel } && from == npc.CurrentLocation)
+        {
+            if (world.Invention.AirTripOf(npc.Id.Value) is not { } left || left.StartMs != npc.ActionStartedAtMs) return null; // saiu sem peça que voa
+            if (left.FromX == from.X && left.FromY == from.Y) trip = left; // senão já chegou, e pensa na próxima ida
+        }
+        var row = trip is null ? WeatherNow.RowAt(world, from) : null;
+        int decims = trip?.WindDecims ?? row?.WindDecims ?? -1;
+        int wind = decims < 0 ? air.WindMmS : decims * 100;
+        int? windFrom = decims < 0 ? null : trip?.WindFromDeg ?? row!.WindFromDeg;
         double cell = world.Map.Cost.Base;
         long metres = Metres(world, water);
         long riderG = (npc is null ? rules.ReferenceRiderKg : InventionSystem.RiderKg(npc, rules)) * 1000L;
-        bool atHome = npc is not null && (rules.Cargo is null || world.FindHousehold(new HouseholdId(householdId)) is { } home && Gear.IsHome(world, npc, home));
+        bool atHome = trip is null && npc is not null && (rules.Cargo is null || world.FindHousehold(new HouseholdId(householdId)) is { } home && Gear.IsHome(world, npc, home));
         Passage? best = null;
-        foreach (var (item, design) in world.Invention.FlyersOf(rules.Cargo is null ? null : npc?.Id.Value, householdId, atHome))
+        foreach (var (item, design) in world.Invention.FlyersOf(rules.Cargo is null ? null : npc?.Id.Value, householdId, atHome, trip?.NextItemId ?? long.MaxValue))
         {
             var f = world.Invention.FlightOf(design, rules);
-            if (Aboard(rules, f, metres, riderG, wind, row, from, to, item.QualityPm) is { } speed)
+            if (Aboard(rules, f, metres, riderG, wind, windFrom, from, to, item.QualityPm) is { } speed)
                 Consider(cell * Math.Max(0, water * ((double)rules.WalkPaceMmS / speed - 1)) + air.LaunchMinutes / 60.0, true, item);
             if (f.LineG(air, wind) * item.QualityPm / 1000 >= metres * air.LineGramsPerM)
                 Consider(WaterCrossing.ExtraCost(world.Map, rules, water, 0) * air.LinePm / 1000 + air.LineMinutes / 60.0, false, item);
@@ -51,7 +72,7 @@ internal static class AirCrossing
     }
 
     /// <summary>A velocidade (mm/s) com que a peça leva esta pessoa hoje; nulo se não a ergue, se o vento é forte demais ou sopra para outro lado.</summary>
-    private static int? Aboard(InventionRules rules, in Flight f, long metres, long riderG, int wind, WeatherRegionRow? row, CellCoord from, CellCoord to, short qualityPm)
+    private static int? Aboard(InventionRules rules, in Flight f, long metres, long riderG, int wind, int? windFrom, CellCoord from, CellCoord to, short qualityPm)
     {
         var air = rules.Air!;
         if (wind > air.SafeWindMmS) return null;
@@ -59,14 +80,14 @@ internal static class AirCrossing
         bool own = f.ByOwnForce(air, seconds);
         if (f.FreeG(air, seconds) * qualityPm / 1000 < riderG) return null;
         if (own) return f.OwnSpeedMmS > 0 ? f.OwnSpeedMmS : null;
-        return wind > 0 && BlowsTowards(row, from, to) ? wind : null;
+        return wind > 0 && BlowsTowards(windFrom, from, to) ? wind : null;
     }
 
     /// <summary>O vento sopra para onde se vai, até 45° para cada lado (norte = −y; <c>WindFromDeg</c> é de onde ele vem).</summary>
-    internal static bool BlowsTowards(WeatherRegionRow? row, CellCoord from, CellCoord to)
+    internal static bool BlowsTowards(int? windFrom, CellCoord from, CellCoord to)
     {
-        if (row is null) return true;
-        double turns = row.WindFromDeg / 360.0;
+        if (windFrom is not { } degrees) return true;
+        double turns = degrees / 360.0;
         double x = -DeterministicMath.SinTurns(turns), y = DeterministicMath.CosTurns(turns);
         double dx = to.X - from.X, dy = to.Y - from.Y, along = x * dx + y * dy;
         return along > 0 && 2 * along * along >= dx * dx + dy * dy;
