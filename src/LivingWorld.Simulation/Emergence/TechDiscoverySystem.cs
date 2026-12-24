@@ -104,7 +104,8 @@ public sealed class TechDiscoverySystem : ISimulationSystem
         foreach (var npc in people)
         {
             if (npc.Household is null || npc.AgeYears(world.CurrentDate) < world.InventionRules!.MinInventorAgeYears
-                || LivingWorld.Simulation.Invention.PrototypeBench.Busy(world, npc.Id.Value)) continue;
+                || LivingWorld.Simulation.Invention.PrototypeBench.Busy(world, npc.Id.Value)
+                || LivingWorld.Simulation.Invention.PrototypeBench.TooFrail(world, npc)) continue;
             double skill = 0;
             foreach (var value in npc.Skills.Values.Values) if (value > skill) skill = value;
             double free = world.InventionRules!.FreeHoursIdle;

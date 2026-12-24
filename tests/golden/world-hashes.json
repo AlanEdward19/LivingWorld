@@ -46,5 +46,17 @@
     "Seed": 42,
     "Ticks": 17280,
     "CanonicalHash": "ae4653acf5324a92db34ee2e8ff4dac55ea75cdc0a008b7a955c27b66776775d"
+  },
+  {
+    "Scenario": "household-care-off",
+    "Seed": 42,
+    "Ticks": 3650,
+    "CanonicalHash": "e7270d46b7090a4e619fa94fd0a11d4a642f2e847ddd432555f2daeb330fd86b"
+  },
+  {
+    "Scenario": "household-care-off",
+    "Seed": 42,
+    "Ticks": 17280,
+    "CanonicalHash": "ae4653acf5324a92db34ee2e8ff4dac55ea75cdc0a008b7a955c27b66776775d"
   }
 ]

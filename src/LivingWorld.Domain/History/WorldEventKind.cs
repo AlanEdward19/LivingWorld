@@ -592,4 +592,10 @@ public enum WorldEventKind
     /// <summary>#116: sobrou gente de menos e ela acabou; a causa é a última saída — payload:
     /// <c>organizacaoId|tipo|cidadeId|membros que restavam</c>.</summary>
     OrganizationDissolved,
+
+    /// <summary>#151: o corpo não dá mais para o trabalho pesado e a pessoa larga o ofício — payload: <c>npcId|capacidade (0–100)</c>.</summary>
+    RetiredFromWork,
+
+    /// <summary>#151: um idoso que depende de cuidado foi morar com quem cuide dele — payload: <c>idosoId|acolhedorId|casaId|laco</c>.</summary>
+    ElderTakenIn,
 }

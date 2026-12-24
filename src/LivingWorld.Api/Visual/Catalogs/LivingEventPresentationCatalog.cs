@@ -75,6 +75,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.TechnologyDiscovered] = "Um povo descobriu um novo jeito de se deslocar",
             [WorldEventKind.AuthoredImmigration] = "Uma família chegou à cidade",
             [WorldEventKind.AuthoredWorkplaceFounded] = "Um novo local de trabalho foi fundado",
+            [WorldEventKind.RetiredFromWork] = "Alguém largou o trabalho pesado porque o corpo não dá mais",
+            [WorldEventKind.ElderTakenIn] = "Um idoso que precisa de cuidado foi morar com quem cuide dele",
             [WorldEventKind.OrphanTakenIn] = "Uma criança sem família foi acolhida por um adulto",
             [WorldEventKind.UnionEnded] = "Um casal se separou",
             [WorldEventKind.AffairStarted] = "Uma pessoa casada começou um caso",

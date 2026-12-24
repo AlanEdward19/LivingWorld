@@ -39,6 +39,7 @@ public static class CausalPolicy
         WorldEventKind.DomesticViolence, WorldEventKind.Kidnapped, WorldEventKind.KidnappingEnded, WorldEventKind.SexualAssault,
         // Família
         WorldEventKind.CourtshipSucceeded, WorldEventKind.Marriage, WorldEventKind.OrphanTakenIn,
+        WorldEventKind.ElderTakenIn, WorldEventKind.RetiredFromWork, // #151: vêm da queda da capacidade
         WorldEventKind.PowerInherited, WorldEventKind.MilestoneRegressed,
         WorldEventKind.UnionEnded, WorldEventKind.AffairDiscovered, WorldEventKind.SupportPaid,
         // Cidade, saúde e tecnologia

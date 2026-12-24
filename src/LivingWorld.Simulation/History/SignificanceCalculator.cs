@@ -46,6 +46,8 @@ public static class SignificanceCalculator
             [WorldEventKind.HouseAbandoned] = 0.6,
             [WorldEventKind.GhostDeparted] = 0.5,
             [WorldEventKind.PastLifeRecalled] = 0.6,
+            [WorldEventKind.RetiredFromWork] = 0.35, // #151
+            [WorldEventKind.ElderTakenIn] = 0.5,
             // #697: cada elo da cadeia fica no registro de fatos
             [WorldEventKind.DistantWorldEnded] = 1.0,
             [WorldEventKind.StrangerFell] = 1.0,

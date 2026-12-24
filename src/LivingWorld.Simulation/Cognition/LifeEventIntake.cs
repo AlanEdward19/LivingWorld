@@ -124,6 +124,7 @@ public static class LifeEventIntake
                     return;
                 }
             case WorldEventKind.OrphanTakenIn:
+            case WorldEventKind.ElderTakenIn: // #151: quem é acolhido guarda quem o acolheu
                 Experience(world, IdAt(payload, 0), LifeEventKind.TakenIn, IdAt(payload, 1), tick);
                 return;
             case WorldEventKind.DesignPrototyped when world.InventionRules is { } invention && Field(payload, 2) is "0" or "3":

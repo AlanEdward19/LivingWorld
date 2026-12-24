@@ -259,6 +259,10 @@ public class BuildWorksTests
         employed.Fire();
         var idle = SiteWork.Evaluate(world, employed, site);
         Assert.True(idle.Value > high.Value, $"sem emprego {idle.Value} empregado {high.Value}");
+
+        // #151: obra é trabalho pesado; quem se aposentou entrava na turma e nunca aparecia
+        world.HouseholdCareBook.EnsureElder(employed.Id.Value, world.CurrentDate.TotalHours);
+        Assert.Equal((0, "idade"), (SiteWork.Evaluate(world, employed, site).Value, SiteWork.Evaluate(world, employed, site).Reason));
     }
 
     [Fact]
