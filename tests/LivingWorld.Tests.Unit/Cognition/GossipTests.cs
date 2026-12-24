@@ -432,6 +432,8 @@ public class GossipTests
                 Provisioning = needs.Provisioning with { DependentHungerSendsShopper = false }, // #1215: e só a fome da criança mandava comprar
             },
             diseaseRules: LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null }, // #166: a vila de antes também não tinha doença que muda
+            populationRules: ScenarioRunner.DefaultPopulationRules with { Transitions = null }, // #161: nem a tristeza no cuidado, nem o ciclo que falha, nem os gêmeos do mesmo óvulo
+            familyRules: ScenarioRunner.DefaultFamilyRules with { Care = null }, // #151: nem o cuidado de gestante e idoso
             cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { Places = null, Wells = null, OpenHouses = null, Crafts = null } },
             dearthRules: new LivingWorld.Domain.Economy.DearthRules());
         clock.Run(world, 90 * Day);

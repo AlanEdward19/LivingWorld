@@ -102,6 +102,51 @@ public class OpenHouseTests
         Assert.DoesNotContain(OpenHouseDecision.Read(world, world.StreetRules.OpenHouses!, city, 1, 1).Company, w => w.Npc.Id == keeper.Id);
     }
 
+    /// <summary>#165, #151: preso, dependente ou aposentado, quem atendia passa a casa a outro da família; sem outro, a casa fecha. O aposentado sozinho
+    /// segue atendendo (servir a mesa é leve); o dependente e o preso, não.</summary>
+    [Theory]
+    [InlineData("preso", false)]
+    [InlineData("dependente", false)]
+    [InlineData("aposentado", true)]
+    public void A_keeper_who_cannot_serve_hands_the_house_over_or_closes_it(string what, bool servesAlone)
+    {
+        foreach (bool alone in new[] { false, true })
+        {
+            var (world, _, sink) = World();
+            var home = world.Households.Where(h => h.Dwelling is { } d && Adults(world, h).Count >= 2 && OpenHouseDecision.IsHost(world, h, d)).OrderBy(h => h.Id.Value).First();
+            var keeper = Adults(world, home)[0];
+            var building = world.FindBuilding(home.Dwelling!.Value)!;
+            building.Open = new OpenHouse { Household = home.Id.Value, Keeper = keeper.Id.Value, Seats = 2, MealPrice = 6, Why = "teste", Name = "Mesa" };
+            world.TouchBuildings();
+            if (alone)
+                foreach (var other in Adults(world, home).Where(n => n != keeper)) { home.RemoveMember(other.Id); other.LeaveHousehold(world.CurrentDate); }
+
+            long now = world.CurrentDate.TotalHours;
+            if (what == "preso")
+                LivingWorld.Simulation.Crime.CourtCustody.Put(world, keeper, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 1, world.FindActiveCity(home.City)!.Location, now + 2400, now);
+            else
+                world.RestoreHouseholdCare(new LivingWorld.Simulation.Population.Family.CareLedger { Elders = [new() { Npc = keeper.Id.Value, Dependent = what == "dependente" }] });
+
+            var guest = Outsider(world, home);
+            guest.CreditWallet(new Money(500));
+            home.Deposit(new ResourceType(world.EconomyRules.WaterResourceId), 100);
+            Bring(world, guest, home);
+            foreach (var id in home.Members) world.FindNpc(id)!.MoveTo(home.Location, now);
+            guest.SetHunger(100, now);
+            OpenHouses.Serve(world, guest, now);
+            Assert.Equal(alone && !servesAlone ? 0 : 1, building.Open.Served);
+
+            Month(world, sink);
+            if (alone && !servesAlone)
+            {
+                Assert.Null(building.Open);
+                Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.HouseClosed && e.Payload.Contains("|sem-dono|", StringComparison.Ordinal));
+            }
+            else if (alone) Assert.Equal(keeper.Id.Value, building.Open!.Keeper);
+            else Assert.NotEqual(keeper.Id.Value, building.Open!.Keeper);
+        }
+    }
+
     [Fact]
     public void Rule_off_never_opens_a_house()
     {

@@ -28,7 +28,9 @@
 
 - O verbo que mais rendeu em um ano (`OpenHouse.Dominant`) manda no nome e na descrição; quando muda, o nome muda.
 - Mais gente voltou do que foi atendida: a casa paga outra obra, de lugares ou, sem piso, de mais um andar (`Building.Reshaped`).
-- Fecha com `CloseMonths` sem ninguém (`sem-gente`), ou quando a família sai ou acaba (`sem-dono`).
+- Quem atendia e morreu, saiu, foi preso, passou a depender de cuidado ou se aposentou passa a casa a outro adulto dela. O aposentado sem
+  substituto segue; o preso e o dependente, não.
+- Fecha com `CloseMonths` sem ninguém (`sem-gente`), ou quando não resta na casa quem possa atender (`sem-dono`).
 
 ## Ofício em prédio que já existe
 
@@ -52,9 +54,4 @@ causa. O cliente desenha pelo que há (banco e lanterna na fachada, placa com o 
 Tipos declarados no cenário (hospedagem, oficina, prédios da fila da cidade) funcionam como antes; a casa aberta soma-se a eles. No
 mundo de campainha (visita marcada) a regra não vale: ninguém entra na casa dos outros.
 
-## Decisão (texto sugerido para o ADR; número a reservar)
-
-**Contexto:** o que um prédio é vinha de tipos escritos no cenário. **Decisão:** a função é derivada do que rende no prédio, com três
-verbos do motor (mesa, venda, cama) e os ofícios já existentes; abrir, crescer e fechar são decisões pagas de quem mora nele.
-**Alternativas recusadas:** lista de estabelecimentos com requisitos (é a lista que a #186 quer tirar); prédio novo por função (a cidade
-antiga não mudaria). **Consequências:** estado novo no prédio (`Open`, no hash), quatro eventos novos, API aditiva.
+Por que a função vem do uso, e não de um tipo: `docs/adr/ADR-0087-funcao-do-predio-derivada-do-uso.md`.

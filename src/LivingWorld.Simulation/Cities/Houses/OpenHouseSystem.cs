@@ -46,7 +46,9 @@ public sealed class OpenHouseSystem : ISimulationSystem
             Close(world, ctx, building, "sem-dono");
             return;
         }
-        if (world.FindNpc(new NpcId(house.Keeper)) is not { IsAlive: true } keeper || keeper.Household != home.Id)
+        // passa a outro da casa quem morreu, saiu, foi preso ou passou a depender de cuidado, e quem se aposentou se há quem o substitua
+        if (world.FindNpc(new NpcId(house.Keeper)) is not { IsAlive: true } keeper || keeper.Household != home.Id
+            || (keeper != heir && (!OpenHouseDecision.CanHost(world, keeper) || HouseholdCare.IsRetired(world, keeper.Id))))
         {
             keeper = heir;
             house.Keeper = keeper.Id.Value;

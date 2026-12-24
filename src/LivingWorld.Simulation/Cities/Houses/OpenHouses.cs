@@ -189,7 +189,7 @@ public static class OpenHouses
         foreach (var id in home.Members)
         {
             if (world.FindNpc(id) is not { IsAlive: true } npc || Cells(npc.CurrentLocation, home.Location) > HostCells || npc.CurrentAction == ActionType.Sleep
-                || !Works.BuildWorks.IsAdult(world, npc)) continue;
+                || !OpenHouseDecision.CanHost(world, npc)) continue;
             if (npc.Id.Value == keeper) return npc;
             if (any is null || npc.Id.Value < any.Id.Value) any = npc;
         }
