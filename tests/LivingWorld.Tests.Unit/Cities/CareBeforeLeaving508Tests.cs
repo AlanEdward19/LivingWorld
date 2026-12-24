@@ -87,11 +87,28 @@ public class CareBeforeLeaving508Tests
         // #505 (AD-365): as duas pontas sem a comida por tipo, a agenda em que o vaivém foi achado (com ela o controle da 99 ficou em 2 contra 2: a manhã do Seu Tomás mudou)
         // #607: a medida é o próprio vaivém (chegou ao largo e voltou para casa em menos de 15 min), de todos os moradores. Antes era o pior dia de um só, um dia em 56 (6 contra 2): quem viaja com uma necessidade já
         // urgente passou a chegar na hora e aquele dia sumiu (2 contra 2), com a regra intacta. Em 8 sementes (99 e 1 a 7): 1 volta com o dado contra 30 sem ele; na 99, 0 contra 5
-        var with = Square(99, r => SandboxFixtures.WithoutFoodKinds505(r));
-        var without = Square(99, r => { WithoutWorth(r); SandboxFixtures.WithoutFoodKinds505(r); });
-        Assert.True(with.WorstDay <= 4, $"com o dado, pior dia: {with.WorstDay} idas e voltas ao largo");
-        Assert.True(with.TurnedBack <= 1, $"com o dado, {with.TurnedBack} idas ao largo voltaram em menos de 15 min");
-        Assert.True(without.TurnedBack >= with.TurnedBack + 3, $"sem o dado o vaivém do vaso e do café volta: {without.TurnedBack} contra {with.TurnedBack}"); // controle: é o worthMin que segura a saída
+        // #349: com a comida de fora a manhã de cada semente mudou (na 99 sem o dado ninguém volta cedo): o controle fica no mundo em que foi medido, com os mesmos limites, e o de hoje se mede em quatro
+        // sementes, cada uma com os mesmos limites do dado. Nas oito (99 e 1 a 7), hoje: 2 voltas com o dado contra 26 sem ele
+        ulong[] seeds = [99, 1, 2, 3, 4, 5];
+        // #409: seis sementes, e o controle do mundo de antes soma as mesmas seis. #961: o teto por semente volta a uma volta (a #409 o tinha levado a 3): a saída também conta o turno que começa no meio dela,
+        // os hábitos de quem ainda está na cama, a hora de dormir e o frio
+        int n = seeds.Length;
+        var with = new (int WorstDay, int TurnedBack)[2 * n]; // as de hoje e, depois, as do mundo de antes da #349
+        var without = new (int WorstDay, int TurnedBack)[2 * n];
+        Parallel.For(0, 4 * n, i =>
+        {
+            int k = i / 2;
+            (i % 2 == 0 ? with : without)[k] = Square(seeds[k % n], r =>
+            {
+                if (i % 2 != 0) WithoutWorth(r);
+                if (k >= n) SandboxFixtures.WithoutMaking304(SandboxFixtures.WithoutMealsOut349(r)); // #304: o mundo em que foi medido também não inventava
+                SandboxFixtures.WithoutFoodKinds505(r);
+            });
+        });
+        string table = $"com o dado {string.Join(" ", with)}; sem {string.Join(" ", without)}";
+        Assert.True(with.All(w => w.WorstDay <= 4 && w.TurnedBack <= 1), $"o pior dia de idas e voltas ao largo e as voltas em menos de 15 min: {table}");
+        Assert.True(without[n..].Sum(w => w.TurnedBack) >= with[n..].Sum(w => w.TurnedBack) + 3 * n, $"sem o dado o vaivém do vaso e do café volta: {table}"); // controle: é o worthMin que segura a saída
+        Assert.True(without[..n].Sum(w => w.TurnedBack) > with[..n].Sum(w => w.TurnedBack), $"hoje, sem o dado o vaivém volta: {table}");
     }
 
     /// <summary>#341: a mesma volta do largo, contada em até 20 min e somada em quatro sementes (#380), com o tempo único do bairro.</summary>
@@ -104,13 +121,16 @@ public class CareBeforeLeaving508Tests
         int with = 0, without = 0;
         foreach (ulong seed in new[] { 99UL, 275UL, 11UL, 279UL })
         {
-            var kept = SquareOutingTurnedBack493Tests.Square(seed, 56, r => SandboxFixtures.WithoutFoodKinds505(r));
-            var free = SquareOutingTurnedBack493Tests.Square(seed, 56, r => { WithoutWorth(r); SandboxFixtures.WithoutFoodKinds505(r); });
+            var kept = SquareOutingTurnedBack493Tests.Square(seed, 56, r => Scene(r));
+            var free = SquareOutingTurnedBack493Tests.Square(seed, 56, r => { WithoutWorth(r); Scene(r); });
             Assert.True(kept.WorstDay <= 4, $"com o dado, pior dia da semente {seed}: {kept.WorstDay} idas e voltas ao largo");
             with += kept.QuickReturns;
             without += free.QuickReturns;
         }
 
         Assert.True(without > with, $"sem o dado o vaivém do vaso e do café volta: {without} contra {with}"); // controle: é o worthMin que segura a saída
+
+        // #1027: sem quem venda na feira nem o passeio nela, o mundo em que o controle foi achado (a manhã de sábado passa a ter outra saída)
+        static void Scene(JsonObject root) { SandboxFixtures.WithoutFoodKinds505(root); SandboxFixtures.WithoutFairSellers(root); }
     }
 }

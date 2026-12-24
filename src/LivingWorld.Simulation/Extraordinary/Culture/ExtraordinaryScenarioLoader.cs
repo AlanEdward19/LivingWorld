@@ -64,11 +64,21 @@ public static class ExtraordinaryScenarioLoader
         if (!genetics.IsSuccess)
             return Result<ExtraordinaryScenarioData>.Fail(genetics.Error!);
 
+        AfterlifeRules? afterlife = null; // #217: opcional
+        if (block.ContainsKey("Afterlife"))
+        {
+            var parsed = AfterlifeRulesLoader.Load(block["Afterlife"]);
+            if (!parsed.IsSuccess) return Result<ExtraordinaryScenarioData>.Fail(parsed.Error!);
+            afterlife = parsed.Value;
+        }
+
         var origins = PowerOriginLoader.Load(block, descriptors); // ADR-0073: opcional
         if (!origins.IsSuccess) return Fail(origins.Error!);
+        var conduct = PowerConductLoader.Load(block); // #825: opcional
+        if (!conduct.IsSuccess) return Fail(conduct.Error!);
 
         return Result<ExtraordinaryScenarioData>.Ok(
-            new ExtraordinaryScenarioData(enabled, descriptors, culturalResponses.Value, prevalence, genetics.Value) { Origins = origins.Value });
+            new ExtraordinaryScenarioData(enabled, descriptors, culturalResponses.Value, prevalence, genetics.Value) { Origins = origins.Value, Afterlife = afterlife, Conduct = conduct.Value });
     }
 
     private static Result<IReadOnlyList<ExtraordinaryCulturalResponseRule>> ParseCulturalResponses(JsonObject block)
@@ -116,6 +126,8 @@ public static class ExtraordinaryScenarioLoader
         if (effects.Value!.Any(effect => !IsDeclarableToken(effect)))
             return Result<PowerDescriptor>.Fail(
                 "Extraordinary.Descriptors[].Effects: token vazio ou inválido");
+        if (SoulMechanic.CompositionError(effects.Value!) is { } composition)
+            return Result<PowerDescriptor>.Fail($"Extraordinary.Descriptors[{id.Value}].Effects: {composition}");
         var mode = RequiredText(item, "Mode");
         if (!mode.IsSuccess) return Result<PowerDescriptor>.Fail(mode.Error!);
         if (mode.Value is not ("Passive" or "Active" or "Triggered" or "Conditional"))
@@ -163,15 +175,15 @@ public static class ExtraordinaryScenarioLoader
 
         var willed = PowerRealtimeLoader.CheckMode(id.Value!, mode.Value!, effects.Value!);
         if (!willed.IsSuccess) return Result<PowerDescriptor>.Fail(willed.Error!);
-        var realtime = PowerRealtimeLoader.Load(item, id.Value!); // ADR-0073: Energy, Forms e Cast, opcionais
+        var realtime = PowerRealtimeLoader.Load(item, id.Value!); // ADR-0073: Energy, Forms, Cast e Name, opcionais
         if (!realtime.IsSuccess) return Result<PowerDescriptor>.Fail(realtime.Error!);
-        var (energy, forms, cast) = realtime.Value;
+        var (energy, forms, cast, name) = realtime.Value;
 
         return Result<PowerDescriptor>.Ok(new PowerDescriptor(
             id.Value!, source.Value!, effects.Value!, mode.Value!, costs.Value!, reliability.Value!,
             failures.Value, vulnerabilities.Value!, manifestations.Value!, acquisitions.Value!,
             appearance.Value, need.Value, senescence, manifestationCondition,
-            Energy: energy, Forms: forms, Cast: cast));
+            Energy: energy, Forms: forms, Cast: cast, Name: name));
     }
 
     private static Result<ExtraordinaryAppearanceDescriptor?> ParseAppearance(JsonObject item)

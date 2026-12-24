@@ -16,6 +16,8 @@ const InteriorStage := preload("res://Scenes/interior_stage.gd")
 const Inspector := preload("res://Scenes/inspector.gd")
 const BrainPanel := preload("res://Scenes/brain_panel.gd")
 const ConversationWindow := preload("res://Scenes/conversation_window.gd")
+const MindWindow := preload("res://Scenes/mind_window.gd") ## #207
+const GhostView := preload("res://Scenes/ghost_view.gd") ## #783
 const NarrativeWindow := preload("res://Scenes/narrative_window.gd")
 const AdminWindow := preload("res://Scenes/admin_window.gd")
 const EconomyWindow := preload("res://Scenes/economy_window.gd")
@@ -35,6 +37,7 @@ const Ambience := preload("res://Scenes/ambience.gd")
 const DayCycle := preload("res://Scenes/day_cycle.gd")
 const EventTimeline := preload("res://Scenes/event_timeline.gd")
 const PauseMenu := preload("res://Scenes/pause_menu.gd")
+const MultiverseGate := preload("res://Scenes/multiverse/multiverse_gate.gd")
 const FirstSteps := preload("res://Scenes/first_steps.gd")
 const LoadingScreen := preload("res://Scenes/menu/loading_screen.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -59,6 +62,7 @@ static func build(app) -> void:
 	layer.add_child(ui)
 	app.modal = Modal.new() # #240: o registro único de popup aberto (popup novo: `app.modal.watch(controle)`)
 	app.stage = InteriorStage.new()
+	app.stage.interior_view.furniture_outdated.connect(func(): app.session.refresh_interior()) # #516: a enxerga posta na hora de deitar aparece para quem já olhava a casa
 	ui.add_child(app.stage)
 	app.stage.world = app.world_view # #227: o mundo que a casa em foco esconde
 	FrameCost.add("app.build_ui", started)
@@ -198,6 +202,9 @@ static func _top_bar(app, ui: Control) -> void:
 	app.clock_panel = Panels.ClockPanel.new()
 	app.clock_panel.api = app.api
 	app.clock_panel.status_changed.connect(app._on_clock_status)
+	app.clock_panel.released.connect(func(): # #1033
+		app.pause_menu.time_ran_again()
+		app.toasts.push("O tempo voltou a andar sem você pedir: a pausa venceu ou outra pessoa a soltou."))
 	app.clock_panel.show_status_text = false # o relógio do topo já diz ano e pausa; a linha técnica vira dica (cabe em 1280)
 	bar.add_child(app.clock_panel)
 	app.clock_panel.speed_picker.custom_minimum_size.x = text_width(app.clock_panel.speed_picker, SPEED_SAMPLE, 16) + 44 # #533: todo degrau ocupa o mesmo lugar
@@ -319,6 +326,9 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.settings = app.settings # #238: o guia da primeira posse lembra, nas preferências locais, em que mundo já foi visto
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
 	app.player_hud.warning.connect(func(text: String): app.toasts.push(text))
+	app.player_hud.can_resume = func() -> bool: return app.clock_panel != null and app.clock_panel.can_control # #942
+	app.player_hud.resume_world = func() -> void: await app.clock_panel.command("resume")
+	app.player_hud.pause_noticed.connect(func(): app.clock_panel.refresh())
 	app.player_hud.actor_of = func(id: int) -> Node3D: # #271: o balão vai ao desenho da pessoa, na rua ou dentro da casa em foco
 		var node = app.world_view.npc_nodes.get(id)
 		if node != null and is_instance_valid(node):
@@ -368,7 +378,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 		app.conversation.player_id = app.player_hud.player_id # #455: as falas são do corpo de quem joga, do motor
 		app.frame_conversation(id) # #631: a câmera põe os dois no quadro (o painel fica na coluna da direita)
 		app.conversation.attach(id, name if name != "" else app.registry.person_name(id), session)) # #631: o T não passa pela lista de ofertas: o nome vem de quem é
-	app.player_hud.input_blocked = func() -> bool: return app.modal.active # #240: qualquer popup aberto, não só a conversa
+	app.player_hud.input_blocked = func() -> bool: return app.modal.active or app.multiverse.passage != null # #240: qualquer popup aberto, não só a conversa; #695: sob a passagem o corpo não anda
 	app.player_hud.target_changed.connect(app._on_player_target)
 	app.player_hud.placed.connect(app._on_player_placed)
 	app.player_hud.struck.connect(app._on_player_struck)
@@ -392,6 +402,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.stage.slot_sources.append(app.player_frame)
 	ui.add_child(app.player_frame)
 	app.player_hud.frame = app.player_frame
+	app.player_frame.focus.wanted = func() -> bool: return app.settings == null or app.settings.fight_focus # #929
 	app.player_frame.chosen.connect(func(entry: Dictionary): app.player_hud.interact(entry))
 	app.player_frame.speed_chosen.connect(func(speed: int): app.player_hud.set_speed(speed)) # #260: pausa/1×/2×/3× no HUD
 	app.player_frame.go_now_requested.connect(func(): app.player_hud.go_now()) # #267: o turno sem armadilha
@@ -539,6 +550,7 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.admin_window.api = app.api
 	app.admin_window.calendar_of = func() -> Dictionary: return {"hoursPerDay": app.day_cycle.hours_per_day}
 	app.admin_window.date_of = app._date_text
+	app.admin_window.resuming.connect(func(): app.clock_panel.asked = true) # #1033
 	app.admin_window.npc_selected.connect(func(id: int): app.select_npc(id))
 	app.admin_window.family_requested.connect(app.open_family_builder)
 	app.economy = EconomyWindow.new()
@@ -586,6 +598,25 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.conversation.visibility_changed.connect(func(): place_conversation(app)) # #543: no modo jogador, à direita do cartão do corpo
 	app.conversation.warning.connect(func(text: String): app.toasts.push(text))
 	ui.add_child(app.conversation)
+	app.mind = MindWindow.new() # #207: a mente da pessoa possuída, na mesma coluna da conversa
+	app.mind.api = app.api
+	app.api.mind_said.connect(app.mind.receive)
+	app.mind.warning.connect(func(text: String): app.toasts.push(text))
+	app.mind.thought.connect(func(name: String, text: String): app.toasts.push("%s pensa: “%s”" % [name if name != "" else app.player_hud.npc_name, text], false, 2.0, MindWindow.THOUGHT))
+	app.mind.anchor_left = 1.0
+	app.mind.anchor_right = 1.0
+	app.mind.anchor_bottom = 1.0
+	app.mind.offset_left = -PlayerFrame.EDGE - CONVERSATION_W
+	app.mind.offset_right = -PlayerFrame.EDGE
+	app.mind.offset_top = CONVERSATION_TOP
+	app.mind.offset_bottom = -PlayerFrame.EDGE
+	app.player_hud.mind_requested.connect(func(): if not app.modal.active: app.mind.toggle()) # nunca por cima de um popup
+	app.modal.changed.connect(func(open: bool): if open: app.mind.close()) # a coluna é a mesma da mochila e da conversa: uma de cada vez
+	app.player_hud.released.connect(app.mind.forget)
+	app.player_hud.switched.connect(func(_a = null, _b = null): app.mind.forget())
+	if app.player_frame != null: # a faixa de teclas quebra a linha antes da coluna em vez de passar por baixo dela
+		app.mind.visibility_changed.connect(func(): app.player_frame.hints.offset_right = -PlayerFrame.EDGE * (2 if app.mind.visible else 1) - (CONVERSATION_W if app.mind.visible else 0.0))
+	ui.add_child(app.mind)
 	FrameCost.add("app.build_ui", started)
 
 
@@ -710,6 +741,7 @@ static func _overlays(app, ui: Control) -> void:
 	app.pause_menu.quit_pressed.connect(func(): app.quit_requested.emit())
 	app.pause_menu.help_pressed.connect(func(): app.first_steps.open_help())
 	ui.add_child(app.pause_menu)
+	app.multiverse = MultiverseGate.new(app) # #695
 	_popups(app)
 	app.curtain = ColorRect.new()
 	app.curtain.color = Color("0d1420")
@@ -789,12 +821,43 @@ static func build_scene(app) -> void:
 	app.add_child(app.ambience)
 	app.day_cycle = DayCycle.new()
 	app.add_child(app.day_cycle)
+	app.day_cycle.lamp_glow = app.world_view.buildings.glow
+	app.day_cycle.backdrop = app.sky_life.backdrop # #540: céu e horizonte pela mesma hora, estação e tempo da luz
+	app.world_view.terrain.land_drawn.connect(app.sky_life.backdrop.set_land)
+	app.world_view.terrain.season_drawn.connect(app.sky_life.backdrop.set_season)
+	app.sky_life.lightning.connect(app.day_cycle.set_flash)
+	app.sky_life.struck.connect(app.ambience.thunder)
 	app.day_cycle.bind(app._sun, app._environment, app.world_view.window_material, app.world_view.lamp_material)
 	app.world_view.weather_changed.connect(app._on_weather) # AD-180: sol do motor e indicador do tempo
 	FrameCost.add("app.build_scene", started)
 
 
 ## #232: retorno a cada ação (sons, poeira, números, tremor), só do que o motor confirmou.
+## #783: o fantasma que o corpo vê (figura translúcida) ou só ouve (aviso e passos sem ninguém), só pelo que o motor manda a quem o percebe.
+static func _wire_ghost(app, own: Callable) -> void:
+	var ghost := GhostView.new()
+	ghost.name = "Ghost"
+	ghost.labels = app.labels
+	ghost.context = func() -> Dictionary: return app.world_view.npcs.figure_context()
+	ghost.viewer = func() -> Vector3:
+		var body = own.call()
+		return body.position if body != null and is_instance_valid(body) else app.rig.target
+	ghost.level = func() -> int: return app.stage.interior_view.current_floor if app.stage.active else ghost.floor_level
+	ghost.skipping = func() -> bool: return app.player_hud.skipping_time()
+	ghost.noticed.connect(func(text: String, heard: bool):
+		app.toasts.push(text, false, 2.0, MindWindow.THOUGHT)
+		if heard:
+			for i in 3: # passos que se aproximam, sem ninguém
+				app.get_tree().create_timer(0.55 * i).timeout.connect(func():
+					if not ghost.quiet():
+						app.feedback.play("step_wood", ghost.viewer.call(), -9.0 + 3.0 * i)))
+	app.api.ghost_seen.connect(ghost.receive)
+	app.player_hud.released.connect(ghost.clear)
+	app.player_hud.switched.connect(func(_old: int, next: int): ghost.keep_for(next))
+	app.add_child(ghost)
+	app.ghost = ghost
+
+
 static func _wire_feedback(app) -> void:
 	var fb = Feedback.new()
 	fb.name = "Feedback"
@@ -817,6 +880,7 @@ static func _wire_feedback(app) -> void:
 		app.rig.add_shake(amount)
 	app.add_child(fb)
 	app.feedback = fb
+	_wire_ghost(app, own)
 	app.player_hud.acted.connect(fb.on_acted)
 	app.player_hud.struck_result.connect(fb.on_struck_result)
 	app.player_hud.defended.connect(fb.on_defended)

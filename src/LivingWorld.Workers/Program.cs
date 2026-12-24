@@ -96,6 +96,12 @@ if (args.Length == 3 && args[0] == "catalog-history-hash")
 }
 
 // Sensor entre processos com aluguel, preço dinâmico e diária ativos.
+if (args.Length == 2 && args[0] == "furniture-digest") // #182: o lugar de cada peça de cada prédio de um cenário (arquivo JSON)
+{
+    Console.WriteLine(FurnitureDigestCommand.Run(args[1]));
+    return 0;
+}
+
 if (args.Length == 3 && args[0] == "lodging-hash")
 {
     Console.WriteLine(LodgingProbe.Run(ulong.Parse(args[1]), long.Parse(args[2])));
@@ -121,6 +127,20 @@ if (args.Length == 3 && args[0] == "snapshot-bytes")
     clock.Run(world, long.Parse(args[2]));
     var block = LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(world, out _);
     Console.WriteLine(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(block)));
+    return 0;
+}
+
+// SHA-256 das linhas que o PersistentWorldRunner grava em <ticks>, a cada <intervalo> (codificação ao lado do relógio, #156): o
+// teste de dois processos exige as mesmas linhas. `dotnet <dll> snapshot-rows <seed> <ticks> <intervalo>`.
+if (args.Length == 4 && args[0] == "snapshot-rows")
+{
+    Console.WriteLine(SnapshotRowsDigest.Compute(ulong.Parse(args[1]), long.Parse(args[2]), long.Parse(args[3])));
+    return 0;
+}
+
+if (args.Length == 6 && args[0] == "branch-hash")
+{
+    Console.WriteLine(LivingWorld.Workers.BranchHashCommand.Run(ulong.Parse(args[1]), int.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]), args[5]));
     return 0;
 }
 

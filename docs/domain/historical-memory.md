@@ -15,7 +15,8 @@ distorcida a cada boca por onde passa. O motor sabe a verdade; ninguém no mundo
 | **Registro escrito** | livro, crônica, inscrição | congela no erro do autor | queima, apodrece, se perde |
 | **Mito** | a cultura inteira | quase nada do fato | a cultura morre |
 
-O NPC age sobre a **crença**, nunca sobre o fato. Essa é a regra que dá sentido a tudo.
+O NPC age sobre a **crença**, nunca sobre o fato. Essa é a regra que dá sentido a tudo. O relato carrega o **tipo** do fato
+pela distorção (#145): é ele que a decisão lê; o texto distorcido é só apresentação.
 
 ## Meios de transmissão
 
@@ -51,6 +52,18 @@ A LLM nunca inventa a distorção — ela só põe em prosa o relato que o motor
 A probabilidade de cada operador depende do meio, do tempo decorrido, do prestígio e da
 educação de quem transmite, e dos valores da cultura. Trauma preserva o detalhe e corrói
 a causa: lembra-se vividamente do que aconteceu e inventa-se o porquê.
+
+## De boca em boca, entre vivos (#144)
+
+Uma conversa leva **no máximo um** relato do que o falante sabe (`Gossip.Converse`): o de mais saliência para ele agora, com mais
+chance quando gosta de quem ouve. Cada passagem pode distorcer, com a taxa e os operadores da tradição oral. Quem viu de perto já erra
+a data, a gravidade e às vezes a pessoa (`Testimony`, a mesma confusão da testemunha de crime): o erro cresce com o tempo e é maior
+para quem não era próximo. O que se ouviu entra na decisão como crença tipada, e só na de quem ouviu.
+
+**A morte também é notícia** (`DeathNews`). Quem estava junto sabe na hora. A casa que não viu dá falta, se preocupa, procura depois de
+um dia e só então entra em luto; antes disso sabe se uma testemunha que conhece a família chegar com a notícia, ou se alguém contar. Em
+sete dias a vila inteira sabe. **Limite:** só o luto e a mágoa esperam; herança, estado civil e a crônica da cidade mudam na hora da
+morte (#819). Tudo em `PsycheRules.Gossip`; desligado, o mundo é o de antes.
 
 ## Cânone limitado
 

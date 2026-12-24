@@ -18,6 +18,9 @@ public class PackBlockCoverageTests
         ["ResourceIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["CostWeights"] = new("""{"AltitudeWeight":0.09}""", "\"CostWeights.AltitudeWeight\""),
         ["Cosmos"] = new("""{"UniverseId":"teste","Systems":[{"Id":"vizinha","Name":"Vizinha","PositionLy":[4,0,0]}]}"""),
+        ["Presence"] = new("""{"Water":{"MaxWalkHours":5}}"""),
+        ["PoolLife"] = new("""{"Families":{"ChildMaxAge":19},"Memories":{"MinAgeYears":9}}"""),
+        ["Multiverse"] = new("""{"AbandonDays":7,"Travel":{"DriftDays":3},"Artifacts":[{"ResourceId":1,"Consumed":true}]}"""),
         ["ProfessionIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["CultureIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["LocationTypeIds"] = new("[91]", Invalid: "[\"x\"]"),
@@ -84,7 +87,7 @@ public class PackBlockCoverageTests
         ["Disease"] = new("""{"Enabled":true,"Diseases":[{"Id":91,"ContagionPerContactDay":0.2,"Lethality":0.1,"DurationDays":5,"ImmunityDays":10}]}"""),
         ["Climate"] = new("""{"Enabled":true,"Weather":{"Planet":{"DayHours":30}}}"""),
         ["Theft"] = new("""{"Enabled":false}"""),
-        ["Invention"] = new("""{"Enabled":false}"""),
+        ["Invention"] = new("""{"Enabled":false,"Cargo":{}}""", "\"Invention.Cargo\""),
         ["Crime"] = new("""{"Enabled":false}"""),
         ["Brain"] = new("""{"Enabled":false}"""),
         ["NaturalWater"] = new("""{"Enabled":false}"""),
@@ -94,6 +97,7 @@ public class PackBlockCoverageTests
         ["Objects"] = new("""[{"id":"banco-pequeno","category":"seat","shape":[{"shape":"box","size":[0.4,0.4,0.4],"color":"8a6a43"}]}]""", Sandbox: true),
         ["Furnishings"] = new("""{"default":["chair"]}""", Sandbox: true),
         ["FurnishingsLeftOut"] = new("""{"-1":{"bathtub":"não coube"}}""", "\"FurnishingsLeftOut.-1.bathtub\"", Sandbox: true),
+        ["FamilyBeds"] = new("""{"3":{"object":"bed","max":2}}""", Sandbox: true),
         ["Rooms"] = new("""{"kinds":[{"id":"adega","weight":0.2}]}""", Sandbox: true),
         ["Needs"] = new("""[{"id":"calma","name":"Calma","start":80,"decayPerHour":1,"urgentBelow":20}]""", Sandbox: true),
         ["NeedStartJitter"] = new("""{"hunger":3}""", "\"NeedStartJitter.hunger\"", Sandbox: true),
@@ -109,6 +113,7 @@ public class PackBlockCoverageTests
         ["Home"] = new("""{"paints":[{"id":"ambar","name":"Âmbar","color":"d9a441","kind":"wall"}]}""", Sandbox: true),
         ["Spoilage"] = new("""{"eatFirst":2}""", "\"Spoilage.eatFirst\"", Sandbox: true),
         ["Shopping"] = new("""{"groceries":{"perMemberPerDay":4}}""", "\"Shopping.groceries.perMemberPerDay\"", Sandbox: true),
+        ["Making"] = new("""{"wish":{"chance":9}}""", "\"Making.wish.chance\"", Sandbox: true),
         ["Illness"] = new("""{"carerFactor":3}""", "\"Illness.carerFactor\"", Sandbox: true),
         ["Pregnancy"] = new("""{"weekOffset":3}""", "\"Pregnancy.weekOffset\"", Sandbox: true),
         ["Wear"] = new("""{"items":[{"object":"shower","name":"a resistência do chuveiro","uses":["shower"],"lifeHours":40,"wornAt":1,"startAge":1,"breakPerHour":0.05,"broken":{"slow":0.5,"moment":"cold-shower"},"repair":{"hours":18,"cost":8,"to":0}}]}""", "\"Wear.items/shower\"", Sandbox: true),
@@ -163,6 +168,18 @@ public class PackBlockCoverageTests
             Assert.StartsWith($"pacote 'errado': blocks.{id}", error);
             if (!TablesById.Contains(id)) Assert.Contains("campoErrado", error);
         }
+    }
+
+    /// <summary>O bloco opcional da invenção chega ao mundo por pacote, sem ter de escrever <c>Enabled</c>, e o campo errado dentro dele é recusado com o caminho.</summary>
+    [Fact]
+    public void A_pack_brings_the_optional_chemistry_of_invention()
+    {
+        var world = PackFixtures.World(PackFixtures.Village, PackFixtures.Pack("amostra", """{"Invention":{"Chemistry":{}}}""")).World;
+        Assert.NotNull(world.InventionRules!.Chemistry);
+        var error = PackFixtures.Refusal(PackFixtures.Village, PackFixtures.Pack("errado", """{"Invention":{"Chemistry":{"campoErrado":1}}}"""));
+        Assert.StartsWith("pacote 'errado': ", error);
+        Assert.Contains("Invention.Chemistry", error);
+        Assert.Contains("campoErrado", error);
     }
 
     /// <summary>Tabelas de id para número: o erro do cenário já recusa a chave que não é id, citando a tabela.</summary>

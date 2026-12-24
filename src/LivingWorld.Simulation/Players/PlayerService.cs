@@ -100,7 +100,9 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
 
     private TickContext Context(WorldState world) => new(world, world.Rng, world.Scheduler, sink);
 
-    private void Record(WorldState world, string playerId, PlayerCommandKind kind, long? npcId, PlayerCommandRecord? with = null) =>
+    private void Record(WorldState world, string playerId, PlayerCommandKind kind, long? npcId, PlayerCommandRecord? with = null)
+    {
+        if (npcId is { } body && BodyCare.IsOrder(kind, with)) BodyCare.Yield(world, world.FindNpc(new NpcId(body))); // #908: a ordem aceita interrompe o cuidado do corpo
         Log.Append((with ?? new PlayerCommandRecord(0, 0, playerId, kind)) with
         {
             AtMs = world.CurrentDate.TotalMilliseconds,
@@ -108,6 +110,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
             Kind = kind,
             NpcId = npcId,
         });
+    }
 
     public Result<Unit> Incarnate(WorldState world, NpcId npcId, string playerId, PossessionMode mode = PossessionMode.Common)
     {
@@ -169,6 +172,10 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     private static string ErrandPlace(string kind, string? place) => kind switch
     {
         "market" => "no mercado",
+        "fair" => "na feira", // #349
+        "stall" => "vendendo na feira", // #1027
+        "store" => place is { } shop ? $"nas compras ({shop})" : "nas compras",
+        "meal" => place is { } eatery ? $"comendo fora ({eatery})" : "comendo fora",
         "doctor" => place is { } name ? $"no {name}" : "no médico",
         "remedy" => "comprando remédio",
         "clothes" => "na loja de roupa",

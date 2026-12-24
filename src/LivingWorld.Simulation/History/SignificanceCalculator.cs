@@ -1,6 +1,7 @@
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Ecology;
 
 namespace LivingWorld.Simulation.History;
 
@@ -20,11 +21,34 @@ public static class SignificanceCalculator
             [WorldEventKind.PresumedDead] = 0.85, // AD-196: pesa como uma morte
             [WorldEventKind.Returned] = 0.75,
             [WorldEventKind.LearnedAlive] = 0.6, // #63
+            [WorldEventKind.TravelerDeparted] = 0.85, // #690: como um sumiço
+            [WorldEventKind.TravelerArrived] = 0.75,
+            [WorldEventKind.CrossingWentWrong] = 0.6,
             [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
             [WorldEventKind.AsteroidImpact] = 1.0,
             [WorldEventKind.HouseDestroyed] = 0.6,
+            [WorldEventKind.WindStorm] = 0.6,
+            [WorldEventKind.GaleBegan] = 0.5,
+            [WorldEventKind.GaleInjury] = 0.5,
             [WorldEventKind.GridFailure] = 0.8,
             [WorldEventKind.WorldEnded] = 1.0,
+            [WorldEventKind.DeadReturned] = 0.95, // #217: um morto de volta marca a cidade mais que uma morte
+            [WorldEventKind.EstateReclaimed] = 0.45,
+            [WorldEventKind.GhostNoticed] = 0.5,
+            [WorldEventKind.HouseAbandoned] = 0.6,
+            [WorldEventKind.GhostDeparted] = 0.5,
+            [WorldEventKind.PastLifeRecalled] = 0.6,
+            // #697: cada elo da cadeia fica no registro de fatos
+            [WorldEventKind.DistantWorldEnded] = 1.0,
+            [WorldEventKind.StrangerFell] = 1.0,
+            [WorldEventKind.StrangerFound] = 1.0,
+            [WorldEventKind.StrangerRaised] = 1.0,
+            [WorldEventKind.StrangerLost] = 1.0,
+            [WorldEventKind.RelicFell] = 1.0,
+            [WorldEventKind.RelicFound] = 1.0,
+            [WorldEventKind.RelicMade] = 1.0,
+            [WorldEventKind.PowerAwakened] = 1.0,
+            [WorldEventKind.DeathNewsHeard] = 0.2, // #144: a morte já é o fato
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,
             [WorldEventKind.PossessionConcluded] = 0.7,
@@ -90,14 +114,10 @@ public static class SignificanceCalculator
             [WorldEventKind.CompensatingCorrection] = 1.0,
         };
 
-    private static readonly double[] MaximumSignificanceByKind = Enum.GetValues<WorldEventKind>().Select(kind =>
-        BaseWeightByKind.GetValueOrDefault(kind, 0.5) * (kind switch
-        {
-            WorldEventKind.Birth => 0.95,
-            WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded
-                or WorldEventKind.StillBirth or WorldEventKind.CourtshipRejected => 0.8,
-            _ => 0.65,
-        })).ToArray();
+    /// <summary>O mais que cada tipo pode pesar: todos os campos com gente preenchidos, e gente viva.</summary>
+    private static readonly double[] MaximumSignificanceByKind = Enum.GetValues<WorldEventKind>().Select(kind => EventPeople.OfHouse(kind)
+        ? BaseWeightByKind.GetValueOrDefault(kind, 0.5) // a casa pode ter quanta gente for
+        : Weigh(kind, kind == WorldEventKind.AuthoredImmigration ? int.MaxValue : EventPeople.FieldsOf(kind)?.Length ?? 0, anyoneAlive: true)).ToArray();
 
     // Reject frequent low-weight events before splitting payloads or allocating event objects.
     internal static bool CanMeetThreshold(WorldEventKind kind, HistoryRules rules) =>
@@ -109,12 +129,28 @@ public static class SignificanceCalculator
         if (!rules.Enabled)
             return 0;
 
-        double baseWeight = BaseWeightByKind.GetValueOrDefault(evt.Kind, 0.5);
-        int participantCount = ParseParticipants(evt.Kind, evt.Payload).Count;
-        double participantFactor = Math.Min(1.0, 0.5 + participantCount * 0.15);
-        double scopeFactor = ResolveScopeFactor(evt, world);
-        return Math.Clamp(baseWeight * participantFactor * scopeFactor, 0, 1);
+        var people = EventPeople.Of(evt, world);
+        return Weigh(evt.Kind, people.Count, people.Any(id => world.FindNpc(id) is { IsAlive: true }));
     }
+
+    private static double Weigh(WorldEventKind kind, int people, bool anyoneAlive)
+    {
+        // o que vem do céu é de todos: pesa como o que toca uma pessoa viva, sem citar nenhuma (#969)
+        if (EventPeople.OfEveryone(kind)) (people, anyoneAlive) = (1, true);
+        double participantFactor = Math.Min(1.0, 0.5 + people * 0.15);
+        double scopeFactor = people == 0 ? 0.8 : anyoneAlive ? 1.0 : DeadScope;
+        return Math.Clamp(BaseWeightByKind.GetValueOrDefault(kind, 0.5) * participantFactor * scopeFactor, 0, 1);
+    }
+
+    /// <summary>O fato foi escrito com alguém dele ainda vivo? Sai da própria significância (quem já morreu pesa menos), então vale mesmo depois
+    /// de a pessoa ir para o arquivo frio (#212).</summary>
+    internal static bool WrittenWhileAlive(Fact fact)
+    {
+        double alive = BaseWeightByKind.GetValueOrDefault(fact.Kind, 0.5) * Math.Min(1.0, 0.5 + fact.Participants.Count * 0.15);
+        return fact.Significance > alive * (1 + DeadScope) / 2;
+    }
+
+    private const double DeadScope = 0.85;
 
     public static bool MeetsThreshold(WorldEvent evt, WorldState world, HistoryRules rules) =>
         rules.Enabled && Compute(evt, world, rules) >= rules.SkeletonSignificanceThreshold;
@@ -130,58 +166,34 @@ public static class SignificanceCalculator
         if (significance < rules.SkeletonSignificanceThreshold)
             return Result<Fact>.Fail("collapsed");
 
-        var participants = ParseParticipants(evt.Kind, evt.Payload);
-        var location = ResolveLocation(participants, world);
+        var participants = EventPeople.Of(evt, world);
+        var location = EventPeople.CityOf(evt) ?? ResolveLocation(participants, world);
         var fact = new Fact(
             world.NextFactIdAndAdvance(),
             evt.Tick,
             evt.Kind,
-            ParseParticipants(evt.Kind, evt.Payload).ToList(),
+            participants.ToList(),
             location,
             significance,
-            evt.Payload);
+            evt.Payload,
+            BeingsOf(evt));
         world.AddFact(fact);
         return Result<Fact>.Ok(fact);
     }
 
-    internal static IReadOnlyList<NpcId> ParseParticipants(WorldEventKind kind, string payload)
+    /// <summary>O evento é da vida dos bichos ou das plantas, e os números do payload são deles.</summary>
+    public static bool IsOfNature(string? sourceSystem) =>
+        sourceSystem is FaunaLifecycleSystem.SystemName or FloraLifecycleSystem.SystemName;
+
+    /// <summary>Os bichos ou as plantas do evento; nulo quando ele não é da vida deles (ou não cita nenhum, como a safra perdida).</summary>
+    private static List<FactBeing>? BeingsOf(WorldEvent evt)
     {
-        if (string.IsNullOrWhiteSpace(payload))
-            return [];
-
-        var parts = payload.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return kind switch
-        {
-            WorldEventKind.Birth when parts.Length >= 3 =>
-            [
-                new NpcId(long.Parse(parts[2])),
-                new NpcId(long.Parse(parts[0])),
-                new NpcId(long.Parse(parts[1])),
-            ],
-            WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded
-                or WorldEventKind.StillBirth when parts.Length >= 2 =>
-            [new NpcId(long.Parse(parts[0])), new NpcId(long.Parse(parts[1]))],
-            WorldEventKind.CourtshipRejected when parts.Length >= 3 =>
-            [new NpcId(long.Parse(parts[1])), new NpcId(long.Parse(parts[2]))],
-            _ when long.TryParse(parts[0], out var single) => [new NpcId(single)],
-            _ => [],
-        };
-    }
-
-    private static double ResolveScopeFactor(WorldEvent evt, WorldState world)
-    {
-        var participants = ParseParticipants(evt.Kind, evt.Payload);
-        if (participants.Count == 0)
-            return 0.8;
-
-        int aliveCount = 0;
-        foreach (var id in participants)
-        {
-            if (world.FindNpc(id) is { IsAlive: true })
-                aliveCount++;
-        }
-
-        return aliveCount > 0 ? 1.0 : 0.85;
+        if (!IsOfNature(evt.SourceSystem) || evt.Kind == WorldEventKind.ResourceLost) return null;
+        var kind = evt.SourceSystem == FaunaLifecycleSystem.SystemName ? BeingKind.Animal : BeingKind.Plant;
+        var beings = new List<FactBeing>();
+        foreach (string part in evt.Payload.Split('|'))
+            if (long.TryParse(part, out long id)) beings.Add(new FactBeing(kind, id));
+        return beings.Count == 0 ? null : beings;
     }
 
     private static CityId? ResolveLocation(IReadOnlyList<NpcId> participants, WorldState world)

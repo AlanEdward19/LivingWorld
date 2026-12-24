@@ -40,7 +40,9 @@ const PLAYER_ACTIONS: Array[Array] = [
 	["Recolher espólio", "onde alguém deixou coisas no chão: E"],
 	["Furtar", "banca ou casa alheia: segure E e escolha Furtar (tem consequência)"],
 	["Ir até", "clique numa pessoa, móvel ou prédio vai até lá e abre a roda dele (WASD ou Espaço param)"],
+	["Entrar na mente", "M (só com posse plena): fale com a pessoa presa e leia o que ela pensa das suas ordens"],
 	["Bater e se defender", "R (ou Shift+clique sem andar) bate; botão direito ou F bloqueia; Ctrl ou Alt esquiva"],
+	["Tela na luta", "a interface se recolhe sozinha e volta depois; F2 mostra tudo (Opções > Geral desliga)"], # #929
 ]
 var spectator_grid: GridContainer
 var player_grid: GridContainer
@@ -75,6 +77,7 @@ const SHORTCUTS: Array[Array] = [
 	["Som liga/desliga", "M"],
 	["Minimapa", "K"],
 	["Fechar janela · menu de pausa", "Esc"],
+	["Viajar no tempo (mundo com linhas do tempo)", "F6"], # #695
 	["Console do mundo", "F8"],
 	["Esta ajuda", "? ou F1"],
 	["Voltar ao menu principal", "F10"],

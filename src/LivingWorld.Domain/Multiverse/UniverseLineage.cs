@@ -1,0 +1,31 @@
+namespace LivingWorld.Domain.Multiverse;
+
+/// <summary>De onde uma linha derivada saiu (ADR-0068): a seed da mãe, o instante da divergência e a intervenção que a abriu.
+/// <see cref="OriginSeed"/> é a do universo raiz: dela saem os traços fixos de cada pessoa (nome, genoma, estatura, gosto), que não
+/// mudam porque a história se dividiu. <see cref="Seeds"/> é o caminho da raiz até esta linha, com ela no fim.</summary>
+public sealed record UniverseLineage(
+    ulong OriginSeed, ulong ParentSeed, long DivergeMs, string InterventionId, IReadOnlyList<LineageStep> Steps)
+{
+    /// <summary>A linhagem de uma filha aberta desta linha (ou da raiz, com <paramref name="parent"/> nulo).</summary>
+    public static UniverseLineage ChildOf(UniverseLineage? parent, ulong parentSeed, long divergeMs, string interventionId, ulong childSeed) =>
+        new(parent?.OriginSeed ?? parentSeed, parentSeed, divergeMs, interventionId,
+            [.. parent?.Steps ?? [], new LineageStep(childSeed, divergeMs)]);
+
+    /// <summary>Até quando (ms) duas linhas da mesma raiz viveram a mesma história; nulo se não têm raiz comum. Quem nasceu antes
+    /// disso é a mesma pessoa nas duas.</summary>
+    public static long? SharedUntilMs(ulong seedA, UniverseLineage? a, ulong seedB, UniverseLineage? b)
+    {
+        if ((a?.OriginSeed ?? seedA) != (b?.OriginSeed ?? seedB)) return null;
+        var left = a?.Steps ?? [];
+        var right = b?.Steps ?? [];
+        int i = 0;
+        while (i < left.Count && i < right.Count && left[i].Seed == right[i].Seed) i++;
+        long until = long.MaxValue;
+        if (i < left.Count) until = Math.Min(until, left[i].DivergeMs);
+        if (i < right.Count) until = Math.Min(until, right[i].DivergeMs);
+        return until;
+    }
+}
+
+/// <summary>Um degrau da linhagem: a linha de seed <paramref name="Seed"/> saiu da anterior em <paramref name="DivergeMs"/>.</summary>
+public sealed record LineageStep(ulong Seed, long DivergeMs);

@@ -40,7 +40,7 @@ de terra cabe ou não na rota); a carga dele não muda o passo — não entregue
 | Oficina de quem empreende (`VentureFounding`) | dias-homem pagos, sem ida | obra; abre quando fica pronta (AD-184) |
 | Materialização (`MaterializationSystem`), pool agregado | aparece | não é obra (nível de detalhe) |
 | Trecho de teste da técnica de calçar (`PavingTechnique`) | prazo sozinho | obra com turma (AD-184) |
-| Protótipo de invenção (`DesignWorkshop`) e de mobilidade (`TechDiscovery`) | prazo / horas livres | não entregue (issue) |
+| Protótipo de invenção e de mobilidade (`TechDiscovery`) | prazo / horas livres | horas de quem está na [bancada](invention-bench.md) (#196) |
 | Produção da oficina (`ProductionSystem`) | já exige presença (AD-149) | igual |
 
 ## Fontes e confiança

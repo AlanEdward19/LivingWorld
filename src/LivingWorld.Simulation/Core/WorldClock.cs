@@ -13,11 +13,13 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
 {
     private readonly Dictionary<string, ISimulationSystem> _byName = systems.ToDictionary(s => s.Name);
     private readonly IRunsBetweenHours[] _betweenHours = systems.OfType<IRunsBetweenHours>().ToArray();
-    private bool _wasFine; // #594: o tick anterior era fino (não é estado do mundo: o Δ é entrada)
-    private WorldState? _fineWorld;
 
     public IReadOnlyList<ISimulationSystem> Systems => systems;
     public int MaxIterationsPerTick => maxIterationsPerTick;
+
+    /// <summary>#690: avisado depois do tick que chega à virada do dia, com o mundo parado nela. É o instante fixo em que o hospedeiro faz o
+    /// que o mundo sozinho não pode (levar quem atravessa universos), qualquer que seja o ritmo ou a hora de gravar.</summary>
+    public Action<WorldState>? DayTurned { get; set; }
 
     /// <summary>Roda <paramref name="ticks"/> ticks de 1 hora.</summary>
     public void Run(WorldState world, long ticks)
@@ -46,6 +48,7 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
         world.ObservationRegistry.PinForTick();
         try { TickCore(world, deltaMs); }
         finally { world.ObservationRegistry.UnpinTick(); }
+        if (DayTurned is { } turned && world.CurrentDate is { Hour: 0, MillisecondOfHour: 0 }) turned(world);
     }
 
     private void TickCore(WorldState world, int deltaMs)
@@ -53,9 +56,8 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
         int intoHour = world.CurrentDate.MillisecondOfHour;
         world.TickDeltaMs = deltaMs;
         bool fine = world.FineTime;
-        if (fine && !(_wasFine && ReferenceEquals(_fineWorld, world))) NpcWakeScheduler.CatchUpOnFineEntry(world); // #594: entrou no passo fino
-        _wasFine = fine;
-        _fineWorld = world;
+        if (fine && world.InFineStep is null) NpcWakeScheduler.CatchUpOnFineEntry(world); // #594: entrou no passo fino
+        world.NoteStep(fine); // #771: do mundo, não do relógio: salvo no meio da hora e reaberto, ele não entra de novo
         if (world.OpeningPassMs is { } opening) // #290: a hora em que o mundo começa também tem a sua passada (antes a primeira era a da hora seguinte)
         {
             world.ClearOpeningPass();

@@ -23,9 +23,10 @@ public static partial class ScenarioRunner
 {
     public const int DefaultInitialPopulation = 100;
 
-    /// <summary>Teto de bytes/NPC/ano do cenário default — delega a
-    /// <see cref="DefaultPerfRules"/>.</summary>
-    public static long DefaultMaxBytesPerNpcPerYear => DefaultPerfRules.MaxBytesPerAliveNpcPerYear;
+    /// <summary>Teto de disco (blocos e log) por pessoa viva por ano da vila padrão (#156): a pior das 20 seeds de
+    /// <c>tests/baselines/bytes-per-npc-year.json</c>, anos 4 a 10, mais 10% de folga. Era 80.000, o de <see cref="DefaultPerfRules"/>, que
+    /// segue como está porque entra no hash do mundo.</summary>
+    public const long DefaultMaxBytesPerNpcPerYear = 17_000;
 
     public static readonly PerfRules DefaultPerfRules = PerfRules.Default;
 
@@ -217,6 +218,14 @@ public static partial class ScenarioRunner
             HomeShare: 0.5, HomeBeforeBedHours: 1, LeisureShare: 0.33),
     ];
 
+    /// <summary>#606: a luz nas duas pontas do dia, nos mundos do menu (dado; o cenário de código não tem o bloco e as goldens dele não mudam).</summary>
+    public static readonly RhythmLight DefaultLight = new(
+    [
+        new(LifeStage.Child, BedAfterSunsetHours: 1.5, MinSleepHours: 8, EveningHomeFactor: 0.3),
+        new(LifeStage.Adult, BedAfterSunsetHours: 2, MinSleepHours: 7, EveningHomeFactor: 0.5),
+        new(LifeStage.Elder, BedAfterSunsetHours: 2, MinSleepHours: 7, EveningHomeFactor: 0.5),
+    ], LongNightHours: 8);
+
     // Durações máximas das ações do cenário medieval. #282: a rotina não é mais uma tabela por hora (RoutineSlots): é o ritmo de cada
     // pessoa (DefaultLivingRhythm); fora do trabalho, da companhia e da cama, Idle (DefaultAction).
     public static readonly ActionCatalog DefaultActionCatalog = (ActionCatalog.Create(
@@ -272,13 +281,25 @@ public static partial class ScenarioRunner
         Credit = CreditRules.Default, // AD-155: empréstimo em moeda que existe, capital de giro e falência
     };
 
+    /// <summary>#202: na vila de código a água entre casas só chega com alguém que a leva. Os cenários JSON escolhem no bloco <c>Presence</c>.</summary>
+    public static readonly LivingWorld.Domain.Population.Presence.PresenceRules DefaultPresenceRules = new() { Water = new LivingWorld.Domain.Population.Presence.WaterAidRules() };
+
     /// <summary>Invenção dos cenários (código e JSON), num lugar só. AD-157b: a carga pessoal (`PantryNeedsPresence`) ligada, com a
     /// refeição de rotina (docs/domain/household-provisioning.md).</summary>
-    public static readonly LivingWorld.Domain.Invention.InventionRules DefaultInventionRules = LivingWorld.Domain.Invention.InventionRules.Default with { PantryNeedsPresence = true };
+    public static readonly LivingWorld.Domain.Invention.InventionRules DefaultInventionRules = LivingWorld.Domain.Invention.InventionRules.Default with { PantryNeedsPresence = true, PrototypeNeedsPresence = true };
 
     /// <summary>Tipos de local que são oficina de ofício (AD-144): a ferraria é do mestre ferreiro; a fazenda, terra comum,
     /// fica sem dono (o excedente vai à cidade). Ver <see cref="WorkplaceOwnership"/>.</summary>
     public static readonly IReadOnlyList<int> DefaultCraftLocationTypeIds = [2];
+
+    /// <summary>O traçado padrão com o que é desta vila: a ferraria (tipo 2) incomoda quem mora perto (#195).</summary>
+    public static readonly LivingWorld.Domain.Cities.CityLayoutRules DefaultCityLayout = LivingWorld.Domain.Cities.CityLayoutRules.Default with
+    {
+        Streets = LivingWorld.Domain.Cities.StreetRules.Default with
+        {
+            Places = LivingWorld.Domain.Cities.PlaceRules.Default with { NuisanceByLocationType = new Dictionary<int, double> { [2] = 1.0 } },
+        },
+    };
 
     /// <summary>Ferramenta do lavrador (AD-144): ~3 kg de ferro por pessoa (relha e sega repartidas, foice, enxada, pá), ~2 kg
     /// gastos por ano de uso (afiar, recalçar a relha, perder e quebrar); sem ferro, pau e pedra rendem ~60%. Estimativas
@@ -380,8 +401,9 @@ public static partial class ScenarioRunner
         AgricultureRules? agricultureRules = null, NaturalWaterRules? naturalWaterRules = null,
         LivingWorld.Domain.Invention.InventionRules? inventionRules = null, NeedsRules? needsRules = null,
         LivingWorld.Domain.Crime.CrimeRules? crimeRules = null, LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null,
-        LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null, // AD-173: nulo = traçado padrão (ruas e lotes)
+        LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null, // AD-173: nulo = DefaultCityLayout (ruas e lotes)
         CostWeights? costWeights = null, // AD-197o2: nulo = 1,5 m por célula; RegionalCostWeights = célula de ~250 m (mapa de região, sem planta)
+        LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null, // #68: nulo = DefaultPresenceRules; PresenceRules sem mecânica = nenhuma exige encontro
         ActionCatalog? actionCatalog = null) // #282: nulo = o ritmo pessoal de DefaultActionCatalog (testes trocam o dado do ritmo ou voltam à tabela)
     {
         var rules = economyRules ?? DefaultEconomyRules;
@@ -401,9 +423,10 @@ public static partial class ScenarioRunner
             ontogenyRules: ontogenyRules ?? LivingWorld.Domain.Ontogeny.OntogenyDefaults.Human,
             appearanceRules: appearanceRules, objectCatalog: objectCatalog, agricultureRules: agricultureRules ?? AgricultureRules.Default,
             naturalWaterRules: naturalWaterRules ?? NaturalWaterRules.Default, extraordinary: extraordinary,
-            cityRules: cityLayout is null ? null : LivingWorld.Domain.Cities.CityRules.Disabled with { Layout = cityLayout });
+            cityRules: LivingWorld.Domain.Cities.CityRules.Disabled with { Layout = cityLayout ?? DefaultCityLayout });
         world.UseInvention(inventionRules ?? DefaultInventionRules); // AD-141
         world.UseCrime(crimeRules ?? LivingWorld.Domain.Crime.CrimeRules.Default); // AD-150
+        world.UsePresence(presenceRules ?? DefaultPresenceRules);
         world.UseBrain(LivingWorld.Domain.Cognition.BrainRules.Default); // AD-160b: cérebro ligado no cenário de código
         var initialCity = new City(
             world.NextCityId(), DefaultVillageLocation, world.CurrentDate.TotalHours,
@@ -424,6 +447,7 @@ public static partial class ScenarioRunner
         }
 
         LivingWorld.Simulation.Extraordinary.Culture.ExtraordinaryPrevalenceSeeder.Seed(world); // AD-156: no-op com poderes desligados
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Opening(world);
         LivingWorld.Simulation.Cities.Streets.StreetGroundSystem.SeedHistory(world); // AD-179: a vila nasce com o chão que o uso fez
         world.OweOpeningPass(); // #290: o mundo que nasce aqui deve a passada da hora em que começa
         return (world, new WorldClock(DefaultSystems(extraordinary: extraordinary), maxIterationsPerTick));

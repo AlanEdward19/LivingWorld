@@ -144,6 +144,10 @@ var _player_pending: Dictionary = {} ## seq -> _Pending
 const CHANNEL_TIMEOUT_S := 5.0
 
 
+signal ghost_seen(seen: Dictionary) ## #783: o corpo viu, ouviu ou deixou de perceber um fantasma (`{how, text, npcId, x, y, floor, observable, appearance}`), empurrado pelo canal
+signal mind_said(line: Dictionary) ## #207: a pessoa possuída respondeu ou pensou (`{kind, npcId, text, about, ...}`), empurrado pelo canal
+
+
 ## Pede uma sessão: devolve `{ok, status, body:{sessionToken, playerId}}` e guarda o token.
 func create_session(player_id: String = "") -> Dictionary:
 	# #271: o id guardado no disco vai junto: no modo local o servidor o aceita e o corpo preso por uma queda volta para quem reconecta (em servidor público ele é ignorado)
@@ -173,12 +177,19 @@ func close_player_channel() -> void:
 
 func _drop_player_channel() -> void:
 	player_channel = null
+	ghost_seen.emit({"how": "gone"}) # #783: sem canal ninguém diz que ele se foi; ao voltar, o motor manda de novo o que ainda está lá
 	for seq in _player_pending.keys():
 		_player_pending[seq].done.emit({"status": 0, "body": null})
 	_player_pending.clear()
 
 
 func _on_player_reply(data) -> void:
+	if data is Dictionary and data.get("push") == "mind": # #207: sem `seq`: ninguém pediu
+		mind_said.emit(data)
+		return
+	if data is Dictionary and data.get("push") == "ghost": # #783
+		ghost_seen.emit(data)
+		return
 	if not (data is Dictionary) or not _player_pending.has(int(data.get("seq", -1))):
 		return
 	var seq := int(data.seq)
@@ -214,6 +225,23 @@ func _player_command(command: Dictionary, method: String, path: String, body: Va
 func player_hold(on: bool) -> Dictionary:
 	var response: Dictionary = await _player_command({"command": "hold", "on": on}, "POST", "/players/hold", {"on": on})
 	return {"ok": response.status == 200, "held": response.body is Dictionary and bool(response.body.get("held", false))}
+
+
+## #207: entra na mente da pessoa possuída (`inside` falso = saiu). Só pelo canal persistente: o que ela diz não tem rota HTTP.
+func player_mind(inside: bool = true) -> Dictionary:
+	return await _channel_only({"command": "mind", "inside": inside})
+
+
+## Fala com ela; a resposta chega depois por `mind_said`.
+func player_mind_say(text: String) -> Dictionary:
+	return await _channel_only({"command": "mindSay", "text": text})
+
+
+func _channel_only(command: Dictionary) -> Dictionary:
+	if player_channel == null or not player_channel.is_open():
+		return {"ok": false, "status": 0, "body": null}
+	var response: Dictionary = await _player_command(command, "", "", null)
+	return {"ok": response.status == 200 and response.body is Dictionary, "status": response.status, "body": response.body}
 
 
 func incarnate(npc_id: int, player_id: String) -> Dictionary:
@@ -520,8 +548,12 @@ func conversation_start(npc_id: int) -> Dictionary:
 	return _checked("/conversations/start", {"status": response.status, "body": response.body}, "conversation-start")
 
 
-func conversation_send(session_id: int, message: String) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/conversations/send", {"sessionId": session_id, "message": message})
+## #707: `player_id` = de quem é o corpo que fala (no modo local; com sessão, o token diz): o motor ouve o nome por que chamou a pessoa.
+func conversation_send(session_id: int, message: String, player_id: String = "") -> Dictionary:
+	var said := {"sessionId": session_id, "message": message}
+	if player_id != "":
+		said["playerId"] = player_id
+	var response: Dictionary = await transport.request("POST", "/conversations/send", said, _player_headers())
 	return _checked("/conversations/send", {"status": response.status, "body": response.body}, "conversation-send")
 
 
@@ -549,6 +581,13 @@ func city_snapshot(city_id: String) -> Dictionary:
 	return await _fetch("/visual/subscribe?scope=City&refId=%s&mode=Spectator" % city_id.uri_encode(), "city-subscribe")
 
 
+## #575: o mesmo retrato, sem conferir o contrato aqui (o do mundo da metrópole leva mais de 1 s): quem pede confere fora do quadro.
+func scope_picture(kind: String, ref_id: String = "") -> Dictionary:
+	var ref := "&refId=" + ref_id.uri_encode() if ref_id != "" else ""
+	var response: Dictionary = await transport.request("GET", "/visual/subscribe?scope=%s%s&mode=Spectator" % [kind, ref])
+	return {"ok": response.status == 200 and response.body is Dictionary, "status": response.status, "body": response.body}
+
+
 # --- mundos e períodos (menu principal) ---------------------------------------
 
 ## Cada período com o cartão do menu (AD-175): nome, época, descrição, pessoas, vilas, ofícios e tecnologia de partida.
@@ -566,8 +605,9 @@ func packs() -> Dictionary:
 	return await _fetch("/packs", "packs")
 
 
-func period_catalog(period_id: String) -> Dictionary:
-	return await _fetch("/periods/%s/catalog" % period_id.uri_encode())
+## `pack_ids` (#732): o catálogo com estes pacotes no lugar dos que o período traz; nulo = o do período como ele é.
+func period_catalog(period_id: String, pack_ids: Variant = null) -> Dictionary:
+	return await _fetch("/periods/%s/catalog" % period_id.uri_encode() + ("" if pack_ids == null else "?packs=" + ",".join(pack_ids).uri_encode()))
 
 
 ## Cenário do período como TEXTO cru (ver JsonRaw), com a seed trocada; "" se o período não carregou.
@@ -622,6 +662,43 @@ func _running_query(start_running: bool) -> String:
 
 func power_catalog() -> Dictionary:
 	return await _fetch("/authoring/extraordinary/catalog")
+
+
+## #692: o bloco `Presentation` do cenário (efeitos e formas por dado); 404 ou sem resposta = o mundo não tem.
+func power_presentation() -> Dictionary:
+	return await _fetch("/extraordinary/presentation")
+
+
+## ADR-0073: os poderes, as formas e a energia do corpo do jogador; usar (em si, numa pessoa ou numa célula), carregar e trocar de forma.
+## `height` (m, só no voo): a altura a que o corpo vai; menor que zero = não dita.
+func player_powers(player_id: String) -> Dictionary:
+	return _checked("/players/powers", await transport.request("GET", "/players/%s/powers" % player_id.uri_encode(), null, _player_headers()), "")
+
+
+func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0) -> Dictionary:
+	var body := {"powerId": power_id}
+	if height >= 0.0:
+		body["z"] = height
+	if npc_id >= 0:
+		body["npcId"] = npc_id
+	elif cell is Vector2i:
+		body["x"] = cell.x
+		body["y"] = cell.y
+	return await _power_command("power", "use", player_id, body)
+
+
+func player_power_charge(player_id: String, on: bool) -> Dictionary:
+	return await _power_command("charge", "charge", player_id, {"on": on})
+
+
+func player_power_form(player_id: String, form_id: String) -> Dictionary:
+	return await _power_command("form", "form", player_id, {"formId": form_id} if form_id != "" else {})
+
+
+func _power_command(command: String, route: String, player_id: String, body: Dictionary) -> Dictionary:
+	var sent := body.duplicate()
+	sent["command"] = command
+	return _checked("/players/powers/" + route, await _player_command(sent, "POST", "/players/%s/powers/%s" % [player_id.uri_encode(), route], body), "")
 
 
 func grant_power(npc_id: int, power_id: String) -> Dictionary:

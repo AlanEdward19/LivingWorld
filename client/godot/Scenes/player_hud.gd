@@ -51,10 +51,13 @@ signal incoming(outcome: String, damage: int, by: int) ## #234: golpe recebido p
 signal placed(building_id: int, floor: int) ## #227: onde o motor diz que o corpo está: prédio (-1 = fora) e andar; o app entra e sai da casa em foco
 signal sheet_read(body: Dictionary) ## #232: ficha do corpo lida do motor (números subindo pelo que mudou)
 signal busy_changed(action: String, seconds: float) ## #241: o motor diz que o corpo ocupou-se de `action` por `seconds` reais ("" = acabou ou parou); o app anima em laço
+signal pause_noticed() ## #942: o motor recusou por pausa e a tela ainda não sabia: o app relê o relógio
+signal mind_requested() ## #207: abrir a mente da pessoa possuída
 signal jumped(air_s: float) ## #222: o motor deixou o corpo pular por `air_s` segundos reais (o app anima o salto)
 
 const CHOICES := [["Eat", 0], ["Sleep", 1], ["Work", 2], ["Socialize", 3], ["Idle", 5], ["Buy", 6]] ## PlayerCommands.Choosable
 const VACANCIES_PAUSED_NOTE := "Tempo pausado enquanto você escolhe a vaga (Esc fecha e o tempo volta)."
+const RESUME_NOTE := "Aperte 1 para o tempo voltar a correr." ## #942: só para quem tem o relógio (`can_resume`)
 const PAUSED_NOTE := "Mundo pausado: suas ações só andam quando o tempo voltar."
 const HELD_SPEED_NOTE := "Tempo pausado enquanto a janela está aberta: ele volta a correr quando você a fechar." ## #634
 
@@ -121,6 +124,8 @@ var accelerate_button: Button
 var growth_row: GrowthRowScript ## #220
 var wake_button: Button
 var _last_wake := ""
+var _lodging_id := -1 ## #908: a pensão onde o corpo mora e que já foi dita (-1 = nenhuma)
+var _dangers := {} ## #908: id -> texto dos perigos de vida já avisados e que seguem (sede, fome, frio)
 ## AD-197p: no modo jogador (3ª/1ª pessoa) o topo é compacto: nome, ritmo, menu e sair. As ordens (ações, poderes, dormir e
 ## acelerar) ficam num menu que solta o cursor (Tab ou o botão); a mira mostra só o nome curto do que o E alcançaria, da oferta do motor.
 var rpg := false
@@ -289,6 +294,8 @@ func apply_time(view: Dictionary) -> void:
 	wake_button.visible = skipping and is_active
 	wake_button.text = "Acordar" if bool(view.get("sleeping", false)) else ("Parar de crescer" if bool(view.get("growing", false)) else "Parar de acelerar")
 	growth_row.apply(view, is_active)
+	_note_dangers(view.get("danger"))
+	_note_lodging(view.get("lodging"))
 	var reason := String(view.get("lastWakeReason", "")) if view.get("lastWakeReason") != null else ""
 	if _wake_status_until_ms > 0 and Time.get_ticks_msec() >= _wake_status_until_ms:
 		_wake_status_until_ms = 0
@@ -327,7 +334,55 @@ func refresh_time() -> void:
 		server_forgot()
 		return
 	if response.ok and response.body is Dictionary and is_active:
+		var died := loss_text(response.body, npc_id, npc_name)
+		if died != "":
+			_lost(died) # #908: o corpo morreu: a tela diz de quê
+			return
 		apply_time(response.body)
+
+
+## #908: um aviso por perigo que começa (o motor diz qual e a frase), segurado na tela; o que passou sai dela e volta a avisar se recomeçar.
+func _note_dangers(list: Variant) -> void:
+	var now := {}
+	if list is Array and is_active:
+		for entry in list:
+			now[String(entry.id)] = String(entry.text)
+	for id in _dangers:
+		if not now.has(id):
+			warning_gone.emit(_dangers[id])
+	for id in now:
+		if not _dangers.has(id):
+			held_warning.emit(now[id])
+	_dangers = now
+
+
+## #908: a pensão que acolheu o corpo, dita uma vez ao mudar para lá (ou ao tomar o corpo): onde mora e quanto paga. Depois fica nas metas (J).
+func _note_lodging(lodging: Variant) -> void:
+	var id := int(lodging.get("buildingId", -1)) if lodging is Dictionary and is_active else -1
+	if id != _lodging_id and id != -1:
+		held_warning.emit(String(lodging.get("text", "")))
+	_lodging_id = id
+
+
+## #908: "Ana morreu de sede. Você não controla mais Ana.", pela causa que o motor diz; "" se a morte não é deste corpo.
+static func loss_text(view: Variant, id: int, name: String) -> String:
+	var loss: Variant = view.get("loss") if view is Dictionary else null
+	if not loss is Dictionary or int(loss.get("npcId", -1)) != id:
+		return ""
+	return "%s %s. Você não controla mais %s." % [name, String(loss.get("text", "morreu")), name]
+
+
+## O motor recusou porque o corpo não é mais deste jogador. #908: se foi a morte, o aviso troca pela causa assim que o motor a diz.
+func _lost_control() -> void:
+	var id := npc_id
+	var name := npc_name
+	_lost("Você não controla mais %s." % name)
+	var response: Dictionary = await api.player_time(player_id)
+	if is_active or npc_id != id or not response.ok:
+		return
+	var died := loss_text(response.body, id, name)
+	if died != "":
+		_set_status(died)
 
 
 ## #542 (AD-382): o servidor não conhece mais a sessão (a API reiniciou): ao subir ele soltou o corpo pela regra da saída (AD-366), então
@@ -355,6 +410,10 @@ func sleep(hour: int) -> void:
 func set_speed(speed: int) -> void:
 	if not is_active:
 		return
+	if paused and speed != 0 and can_resume.call(): # #942: com o relógio na mão, pedir velocidade solta a pausa do admin
+		await resume_world.call()
+		if not is_active:
+			return
 	if clock_state() == ClockState.HELD and speed > 0 and speed == speed_now() and not skipping_time():
 		warning.emit(HELD_SPEED_NOTE) # #634: o 1× não acende com a janela aberta; pedi-lo diz quando o tempo volta
 		return
@@ -446,7 +505,7 @@ func _time_command(request_fn: Callable, note: String) -> void:
 	elif response.status == 409:
 		warning.emit("Só quem joga sozinho pode pular o tempo agora.")
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	else:
 		warning.emit("Não foi possível mudar o tempo (erro %d)." % response.status)
 
@@ -717,6 +776,8 @@ func _became(id: int, name: String) -> void:
 	npc_name = name
 	_set_body_sex(null) # #593: o corpo novo tem o sexo dele (o observável ou a ficha dizem)
 	_career_seen = 0 # #263: o corpo novo tem os avisos dele
+	_dangers = {}
+	_lodging_id = -1
 	_career_primed = false
 	if settings != null and settings.has_method("remember_body"):
 		settings.remember_body(world_key, id) # #273: o Continuar devolve este corpo
@@ -901,9 +962,22 @@ func set_powers(power_ids: Array) -> void:
 		var button := Button.new()
 		button.toggle_mode = true
 		button.text = "Usar poder: %s" % id
-		button.pressed.connect(func(): act("UsePower", id))
+		button.pressed.connect(func(): use_power(id))
 		_powers_row.add_child(button)
 		power_buttons[id] = button
+	if powers_changed.is_valid(): # #692: o painel de poderes nasce com o corpo que porta poder e some com ele
+		powers_changed.call(not power_ids.is_empty())
+
+
+var powers_changed := Callable() ## #692: (porta: bool); o app liga
+var power_play = null ## #692: `Scenes/power/power_play.gd` enquanto o corpo porta poder
+
+
+func use_power(id: String) -> void:
+	if body_keys_off(): # #924
+		_sync_buttons()
+		return
+	await act("UsePower", id)
 
 
 func act(action: String, power_id: String = "") -> void:
@@ -919,7 +993,7 @@ func act(action: String, power_id: String = "") -> void:
 		_sync_buttons()
 		_set_status("Pedido: %s." % (action_text(current_action) if action != "" else "o motor decide"))
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	elif response.status == 400:
 		warning.emit("Esta ação não é permitida agora (o servidor recusou).")
 		_sync_buttons()
@@ -978,6 +1052,12 @@ func typing() -> bool:
 	return owner is LineEdit or owner is TextEdit
 
 
+## #924: a regra única das teclas do corpo (andar, correr, pular, golpe, guarda, poder): com uma janela aberta, que segura o jogo, ou com o
+## foco num texto, elas não valem. O que se segura é lido a cada quadro: ao fechar, a tecla ainda apertada volta a valer sozinha.
+func body_keys_off() -> bool:
+	return popup_open() or typing()
+
+
 func _held_keys() -> Vector2i:
 	var keys := Vector2i.ZERO
 	var steps := PlayPrefs.step_keys()
@@ -994,9 +1074,9 @@ func _process(delta: float) -> void:
 		collapse_notice()
 	if not is_active:
 		return
-	var keys := Vector2i.ZERO if typing() else _held_keys()
+	var keys := Vector2i.ZERO if body_keys_off() else _held_keys()
 	_refresh_busy(keys != Vector2i.ZERO, delta)
-	glide(walk_direction(keys), delta) # #240: digitando num popup, WASD não anda o corpo
+	glide(walk_direction(keys), delta)
 	_refresh_reach_hint(delta)
 	_refresh_body(delta)
 	_refresh_goals(delta)
@@ -1377,8 +1457,8 @@ func _someone_home(list: Variant) -> bool:
 	return false
 
 
-const ERRAND_WHERE := {"market": "foi ao mercado", "doctor": "foi ao posto de saúde", "remedy": "foi comprar remédio", "clothes": "foi à loja de roupa", "walk": "foi caminhar pelo bairro", "shop": "foi olhar a loja", "parts": "foi buscar a peça do conserto", "call": "foi atender um chamado fora do bairro"} ## #298: o `kind` da ida do motor
-const ERRAND_AT := {"market": "No mercado", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "shop": "Olhando a loja", "parts": "Buscando a peça do conserto", "call": "Num chamado fora do bairro"}
+const ERRAND_WHERE := {"market": "foi ao mercado", "fair": "foi à feira", "stall": "foi vender na feira", "store": "foi às compras", "meal": "foi comer fora", "doctor": "foi ao posto de saúde", "remedy": "foi comprar remédio", "clothes": "foi à loja de roupa", "walk": "foi caminhar pelo bairro", "shop": "foi olhar a loja", "parts": "foi buscar a peça do conserto", "call": "foi atender um chamado fora do bairro"} ## #298: o `kind` da ida do motor
+const ERRAND_AT := {"market": "No mercado", "fair": "Na feira", "stall": "Vendendo na feira", "store": "Nas compras", "meal": "Comendo fora", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "shop": "Olhando a loja", "parts": "Buscando a peça do conserto", "call": "Num chamado fora do bairro"}
 
 
 ## #298: "Marina foi ao mercado — volta às 10:40" (o lugar com nome vem do motor: o posto do dado).
@@ -1387,6 +1467,8 @@ static func errand_message(who: String, errand: Dictionary) -> String:
 	var went := String(ERRAND_WHERE.get(kind, "saiu"))
 	if kind == "doctor" and errand.get("place") != null and String(errand.place) != "":
 		went = "foi ao " + String(errand.place).to_lower()
+	elif kind in ["store", "meal"] and errand.get("place") != null and String(errand.place) != "": # #349: a loja e o lugar de comer com o nome do dado
+		went += " (%s)" % String(errand.place).to_lower()
 	var back := String(errand.get("backText", ""))
 	return "%s %s — volta %s" % [who, went, ("às " + back) if back != "" else "mais tarde"]
 
@@ -1572,7 +1654,7 @@ func glide(direction: Vector2, delta: float) -> void:
 		_refresh_neighborhood(delta)
 		var before := body.pos
 		var on_ground: bool = body.ground != null and body.ground.is_valid()
-		body.advance(Vector2.ZERO if (_blocked and not on_ground) else direction, speed_cells, delta)
+		body.advance(Vector2.ZERO if _walk_refused or (_blocked and not on_ground) else direction, speed_cells, delta)
 		_note_frame(before, body.pos, delta, direction)
 		if body.pos != fine:
 			fine = body.pos
@@ -1582,7 +1664,8 @@ func glide(direction: Vector2, delta: float) -> void:
 	_walk_clock += delta
 	var run := direction != Vector2.ZERO and PlayPrefs.held("run")
 	var changed := _turned(direction) or run != _walk_run
-	if (changed or (direction != Vector2.ZERO and _walk_clock >= WALK_SEND)) and not _walk_busy:
+	var stop_again := _stop_refused and direction == Vector2.ZERO and _walk_clock >= WALK_SEND and not body_keys_off()
+	if (changed or stop_again or (direction != Vector2.ZERO and _walk_clock >= WALK_SEND)) and not _walk_busy:
 		_walk_clock = 0.0
 		_walk_dir = direction
 		_walk_run = run
@@ -1664,6 +1747,8 @@ func _refresh_neighborhood(delta: float) -> void:
 
 
 var _walk_run := false
+var _walk_refused := false ## #942: o motor recusou o último passo (mundo pausado pelo admin) ou o relógio diz pausa: a tela não anda sozinha até ele aceitar um
+var _stop_refused := false ## #924: o motor recusou o "parei" (o menu de Pausa pausa o mundo e ele recusa tudo): sem repetir ao fechar, ele andaria até 1 s no rumo antigo
 var floor_level := 0 ## #227: o andar em que o motor diz que o corpo está
 var building_id := -1 ## #227: o prédio em que o motor diz que o corpo está (-1 fora ou ainda sem pose)
 var running := false ## #222: o motor disse que o corpo está correndo (Shift); cansado, ele anda
@@ -1677,6 +1762,7 @@ func sync_pose() -> void:
 
 func send_walk(direction: Vector2, run: bool = false) -> void:
 	_walk_busy = true
+	_stop_refused = false
 	var started := Time.get_ticks_usec()
 	_walk_seq += 1
 	var seq := _walk_seq
@@ -1689,12 +1775,16 @@ func send_walk(direction: Vector2, run: bool = false) -> void:
 	if not is_active:
 		return
 	if response.ok and response.body is Dictionary:
+		_walk_refused = false
 		apply_pose(response.body, true)
 		running = bool(response.body.get("running", false))
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	elif direction != Vector2.ZERO:
+		_walk_refused = true
 		_refused_step(response)
+	else:
+		_stop_refused = true
 
 
 ## #222: o passo recusado não fica calado: mundo pausado diz como voltar; outra recusa diz o motivo do motor (no máximo a cada 3 s).
@@ -1704,7 +1794,10 @@ func _refused_step(response: Dictionary) -> void:
 	_paused_note_clock = 3.0
 	var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
 	if response.status == 409 and (paused or "pausa" in error):
-		warning.emit("O mundo está pausado: o corpo só anda com o tempo correndo (Esc → Continuar, ou ▶ na barra do topo).")
+		warning.emit("%s: o corpo só anda com o tempo correndo. %s" % [_pause_why.trim_suffix(".") if _pause_why != "" else "O mundo está pausado",
+			RESUME_NOTE if can_resume.call() else "Só quem administra o mundo solta o tempo."])
+		if not paused:
+			pause_noticed.emit()
 	elif error != "":
 		warning.emit(BodyBusy.human_error(error))
 
@@ -1725,7 +1818,7 @@ func jump() -> void:
 		var scale := _time_scale()
 		jumped.emit(float(response.body.get("airMs", 0)) / 1000.0 / maxf(scale, 0.001))
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	else:
 		_refused_step(response)
 
@@ -1935,7 +2028,7 @@ func interrupt() -> void:
 		busy_changed.emit("", 0.0)
 		warning.emit(stopped)
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	else:
 		var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
 		warning.emit(BodyBusy.human_error(error))
@@ -2044,12 +2137,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				interact(entry)
 			return
+	if power_play != null and rpg and not popup_open() and not typing() and power_play.input(event): # #692: atalhos, carga e roda de formas
+		get_viewport().set_input_as_handled()
+		return
 	if combat_input(event):
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and PlayPrefs.step_keys().has(event.keycode):
 		get_viewport().set_input_as_handled() # AD-197k: o passo solto anda pelo `_process` (tecla segurada), não por toque
-	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "jump") and rpg and not popup_open():
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "jump") and rpg and not body_keys_off():
 		get_viewport().set_input_as_handled()
 		jump()
 	elif event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_TAB or PlayPrefs.is_key(event, "backpack")) and rpg:
@@ -2062,6 +2158,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			and frame != null and frame.queue_size() > 0:
 		get_viewport().set_input_as_handled()
 		cancel_queued(event.keycode - KEY_1) # #255: Shift+1–4 tira a ação da fila
+	elif event is InputEventKey and event.pressed and not event.echo and not event.shift_pressed and event.keycode == KEY_1 and rpg and paused and can_resume.call() \
+			and not popup_open() and not typing():
+		get_viewport().set_input_as_handled() # #942: 1 solta a pausa do admin, com ou sem a régua do tempo à vista
+		unpause()
 	elif event is InputEventKey and event.pressed and not event.echo and not event.shift_pressed and event.keycode >= KEY_0 and event.keycode <= KEY_9 \
 			and rpg and not popup_open() and not typing() and frame != null and frame.speed_box.visible and frame.speed_for_key(event.keycode - KEY_0) != PlayerFrame.NO_KEY:
 		get_viewport().set_input_as_handled() # #260/#261: 0 pausa, 1–9 as velocidades da lista do cenário (com a roda aberta, 1–9 escolhem a linha: tratado acima)
@@ -2072,6 +2172,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		var with := _chat_with
 		_chat_with = -1
 		interact({"text": "Conversar", "kind": "person", "id": with, "verb": "talk", "resource": -1})
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "mind") and rpg and is_active and not popup_open() and not typing():
+		get_viewport().set_input_as_handled()
+		mind_requested.emit() # #207: a mente da pessoa possuída
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "show_all") and rpg and is_active and not typing() and frame != null and frame.focus.toggle():
+		get_viewport().set_input_as_handled() # #929: na luta, mostra tudo (ou recolhe de novo)
 	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "free_will") and rpg and not popup_open() and not typing() and free_will != null:
 		get_viewport().set_input_as_handled()
 		toggle_free_will() # #268: livre-arbítrio do corpo sem ordem
@@ -2119,7 +2224,7 @@ func step(dx: int, dy: int) -> void:
 		return
 	rejected.emit()
 	if response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	elif response.status == 409:
 		warning.emit("Mundo pausado: o passo só anda quando o tempo voltar.")
 	elif response.status != 400:
@@ -2153,10 +2258,10 @@ func latency_median_ms() -> float:
 const OBJECT_TEXT := {"table": "Mesa", "bench": "Banco", "crate": "Caixote", "barrel": "Barril", "counter": "Balcão", "shelf": "Prateleira",
 	"bed": "Cama", "chest": "Baú", "anvil": "Bigorna"}
 const KIND_TEXT := {"counter": "Balcão", "door": "Porta", "stock": "Despensa", "stall": "Banca", "bed": "Cama", "person": "", "house": "Sua casa",
-	"stairs": "Escada", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "visit": "Visita", "loan": "Empréstimo"}
+	"stairs": "Escada", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "visit": "Visita", "loan": "Empréstimo", "fallen": "Quem caiu do céu"}
 const VERB_TEXT := {"enter": "Entrar", "exit": "Sair", "take": "Pegar", "deposit": "Guardar o que leva", "buy": "Comprar",
 	"sell": "Vender", "sleep": "Dormir", "talk": "Conversar", "strike": "Bater", "abandon": "Abandonar", "up": "Subir",
-	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "gather": "Cortar lenha", "steal": "Furtar", "return": "Devolver", "eat": "Comer",
+	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "carry": "Levar nos braços", "gather": "Cortar lenha", "steal": "Furtar", "return": "Devolver", "eat": "Comer",
 	"socialize": "Conversar", "idle": "Descansar", "home": "Entrar como quem mora aqui", "make": "Fazer"} # #209: a porta e o serviço para quem não sabe a vida da pessoa
 
 
@@ -2312,7 +2417,7 @@ func _go(target: Dictionary, label: String, then: Dictionary) -> void:
 		var stop := "(%s ou %s para)" % [PlayPrefs.move_label(), PlayPrefs.label("jump")] # #574: as teclas das Opções
 		warning.emit("Indo: %s…  %s" % [label, stop] if label != "" else "Indo…  %s" % stop)
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	else:
 		var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
 		refused.emit()
@@ -2350,7 +2455,7 @@ func _reach_entries() -> Array:
 	_busy = false
 	if not is_active or not response.ok or not (response.body is Dictionary):
 		if response.status == 404 and is_active:
-			_lost("Você não controla mais %s." % npc_name)
+			_lost_control()
 		return []
 	offers = response.body.get("offers", [])
 	return without_sale(without_own_door(PlayerFrame.game_entries(menu_entries(offers, resource_name_of), offers, fine, aim_look.call()), building_id), building_id)
@@ -2378,7 +2483,7 @@ func open_interactions() -> void:
 		return
 	if not response.ok or not (response.body is Dictionary):
 		if response.status == 404:
-			_lost("Você não controla mais %s." % npc_name)
+			_lost_control()
 		return
 	offers = response.body.get("offers", [])
 	if rpg and frame != null:
@@ -2449,6 +2554,8 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 const ERRANDS_KIND := "errands" ## #298: a oferta de sair de casa (o motor: `PlayerInteractions.Errands`)
 const MARKET_VERB := "market"
 const CRAVING_VERB := "craving" ## #420: a ida ao mercado só pelo desejo da gestante ("Comprar sorvete para Marina (desejo)"): vai direto, sem a lista
+const STORE_PREFIX := "store:" ## #349: "store:<tipo>": a feira ou a outra loja, com a lista da casa
+const EAT_OUT_PREFIX := "eatout:" ## #349: "eatout:<tipo>": comer fora
 const MARKET_STEPS := [6, 12, 24] ## #298: quantidades prontas na lista do jogador, além da lista da casa (unidades de comida)
 
 
@@ -2513,7 +2620,12 @@ static func market_entries(entry: Dictionary, wallet: int) -> Array:
 static func errand_refusal(verb: String, error: String) -> String:
 	var text := BodyBusy.strip_command(error) # #599: "mercado:", "posto:" e qualquer outro prefixo de comando saem
 	text = text if text.ends_with(".") or text == "" else text + "."
-	return "Não deu para %s: %s" % ["ir ao mercado" if verb in [MARKET_VERB, CRAVING_VERB] else "ir ao posto de saúde", text]
+	var what := "ir ao mercado" if verb in [MARKET_VERB, CRAVING_VERB] else "ir ao posto de saúde"
+	if verb.begins_with(STORE_PREFIX):
+		what = "ir às compras"
+	elif verb.begins_with(EAT_OUT_PREFIX):
+		what = "comer fora"
+	return "Não deu para %s: %s" % [what, text]
 
 
 ## #255: os usos de um objeto como linhas da roda: "Tomar banho · 15 min" (ou "Fila: …" com o corpo ocupado); o ocupado por outra pessoa vem marcado.
@@ -2656,7 +2768,7 @@ func interact(entry: Dictionary) -> void:
 		else:
 			_set_status(String(entry.get("text", "")))
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	else:
 		var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
 		refused.emit()
@@ -2741,6 +2853,7 @@ func strike(target: int) -> void:
 		if not swung:
 			struck.emit(target) # sem previsão: o braço sobe quando o motor aceita
 		combat.note_strike(int(body.get("readyInMs", 0)), Time.get_ticks_msec())
+		note_fight()
 		if body.get("pose") is Dictionary:
 			note_combat(body.pose)
 		struck_hit.emit(target)
@@ -2759,9 +2872,16 @@ func strike(target: int) -> void:
 func note_combat(pose: Dictionary) -> void:
 	for event in combat.note_pose(pose, Time.get_ticks_msec()):
 		incoming.emit(String(event.outcome), int(event.damage), int(event.by))
+		note_fight()
 		if event.outcome == "Hit":
 			_body_clock = BODY_EVERY # a saúde mudou: a barra lê já
 	_sync_guard()
+
+
+## #929: o motor disse que o corpo está lutando: a interface se recolhe (`fight_focus.gd`).
+func note_fight() -> void:
+	if frame != null and is_active:
+		frame.focus.note()
 
 
 ## A guarda que vale agora no corpo ("" quando a janela do motor acabou); avisa o app só quando muda.
@@ -2800,8 +2920,9 @@ func _defend(kind: String) -> void:
 		var body: Dictionary = response.body
 		note_combat(body.get("pose", body) if body.get("pose", body) is Dictionary else body)
 		defended.emit("Block" if kind == "block" else "Dodge")
+		note_fight()
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	else:
 		refused.emit()
 		warning.emit(CombatView.refusal_text(response.status, response.body, "A defesa não saiu"))
@@ -2809,7 +2930,7 @@ func _defend(kind: String) -> void:
 
 ## #234: teclas e botões de combate; devolve se tratou o evento. F e botão direito seguram a guarda; Ctrl/Alt esquivam.
 func combat_input(event: InputEvent) -> bool:
-	if not is_active or not rpg or (input_blocked.is_valid() and input_blocked.call()):
+	if not is_active or not rpg or body_keys_off():
 		return false
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		_block_held = event.pressed
@@ -2846,11 +2967,15 @@ func _reset_combat() -> void:
 		guard_changed.emit("")
 	if frame != null:
 		frame.set_combat(0, "", 0)
+		frame.focus.reset()
 
 
 ## Segurando a guarda: quando a janela acaba e o motor deixa, renova (o corpo continua protegido enquanto o jogador segura).
 func _hold_guard() -> void:
 	_sync_guard()
+	if body_keys_off(): # #924: a guarda não se renova; solta com a janela aberta (que come o aviso da tecla), não volta ao fechar
+		_block_held = _block_held and (PlayPrefs.held("block") or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
+		return
 	if _block_held and not _guard_busy and not combat.guarding(Time.get_ticks_msec()) and combat.guard_ready(Time.get_ticks_msec()):
 		block()
 
@@ -2880,7 +3005,7 @@ func logout() -> void:
 			return_button.visible = true
 			_sync_observer()
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	else:
 		warning.emit("Não foi possível sair (erro %d)." % response.status)
 
@@ -2927,10 +3052,26 @@ func _set_actions_enabled(enabled: bool) -> void:
 	auto_button.disabled = not enabled
 
 
+var can_resume: Callable = func() -> bool: return false ## #942: o app liga: quem joga tem o relógio (o jogo local)?
+var resume_world: Callable = func() -> void: pass ## #942: o app liga: solta a pausa do admin
+var _pause_why := ""
+
+
+func unpause() -> void:
+	await resume_world.call()
+	if is_active and speed_now() == 0: # o jogador também tinha pausado: um toque só solta as duas
+		set_speed(base_speed())
+
+
 ## `why`: quem pausou e por quê (a pausa do admin, ADR-0015); vazio diz só que o mundo parou.
 func set_paused(value: bool, why: String = "") -> void:
+	if value != paused:
+		_walk_refused = value
 	paused = value
+	_pause_why = why if value else ""
 	_pause.text = PAUSED_NOTE if why == "" else "%s. Suas ações só andam quando o tempo voltar." % why.trim_suffix(".")
+	if can_resume.call():
+		_pause.text += " " + RESUME_NOTE
 	_pause.visible = value and is_active
 	if frame != null and frame.has_method("set_admin_paused"):
 		frame.set_admin_paused(value) # #634: a pausa do admin vence a faixa de janela e acende a pausa na régua

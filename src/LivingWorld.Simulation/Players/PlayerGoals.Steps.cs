@@ -53,7 +53,7 @@ public static partial class PlayerGoals
     {
         var (world, npc) = (c.World, c.Npc);
         int food = world.EconomyRules.FoodResourceId;
-        if (npc.IsCarrying && npc.CarriedResourceId == food) return Act(c, ActionType.Eat, "Comer o que você carrega");
+        if (LivingWorld.Simulation.Invention.Hands.Of(world, npc) is { Quantity: > 0 } hands && hands.ResourceId == food) return Act(c, ActionType.Eat, "Comer o que você carrega");
         if (Offered(c, "stock", "take", o => o.Resources.Any(r => r.ResourceId == food && r.Quantity > 0)) is { } pantry)
             return Use(c, pantry, "take", "Pegar comida na despensa", food);
         long wallet = npc.Wallet.Amount;
@@ -63,7 +63,7 @@ public static partial class PlayerGoals
         if (c.KnownHome is { } home && home.Stock.GetValueOrDefault(new ResourceType(food)) > 0)
             return Go(c, "Despensa de casa", home.Location);
         var seller = world.Workplaces.Where(p => p.City == npc.City && !p.Closed && p.Prices.GetValueOrDefault(new ResourceType(food)) is > 0 and var price
-                && price <= wallet && p.Stock.GetValueOrDefault(new ResourceType(food)) > 0)
+                && price <= wallet && p.Stock.GetValueOrDefault(new ResourceType(food)) > 0 && LivingWorld.Simulation.Objects.Groceries.HasStallNow(world, p)) // #349: a feira fechada e o supermercado fora do mapa não têm banca
             .OrderBy(p => Distance(c.Pose, p.Location)).ThenBy(p => p.Id.Value).FirstOrDefault();
         if (seller is not null) return Go(c, "Banca com comida", seller.Location);
         return c.KnownHome is { } h ? Go(c, "Casa", h.Location) : Act(c, ActionType.Eat, "Comer");

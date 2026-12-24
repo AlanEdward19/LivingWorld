@@ -16,6 +16,8 @@ public static partial class PlayerInteractions
     public const string DoctorVerb = "doctor";
     public const string HelpVerb = "help";
     public const string CravingVerb = "craving";
+    public const string StorePrefix = "store:"; // #349: "store:<tipo do lugar>": a feira, a outra loja do bairro
+    public const string EatOutPrefix = "eatout:"; // #349: "eatout:<tipo do lugar>": comer fora
 
     private static void ErrandOffers(WorldState world, Npc npc, CellCoord at, BuildingId? inside, Household? household, List<InteractionOffer> offers)
     {
@@ -40,6 +42,10 @@ public static partial class PlayerInteractions
                 uses.Add(new OfferUse(CravingVerb, want.Her.Id == npc.Id ? $"Comprar {want.Kind.Name} (desejo)" : $"Comprar {want.Kind.Name} para {want.Her.GivenName} (desejo)", 0, null, false));
         }
 
+        foreach (var (type, name, price, walk, list) in Objects.Groceries.StoreOffers(world, npc, nowMs)) // #349: a outra loja e a feira, abertas na chegada
+            uses.Add(new OfferUse($"{StorePrefix}{type}", $"Comprar · {name} ({price} a unidade, {walk} min a pé, lista: {list})", 0, null, false, list));
+        foreach (var (type, name, price, walk) in Objects.MealsOut.Offers(world, npc, nowMs))
+            uses.Add(new OfferUse($"{EatOutPrefix}{type}", $"Comer fora · {name} ({price} moedas, {walk} min a pé)", 0, null, false));
         if (Objects.Illness.DoctorOf(world) is { } doctor) uses.Add(new OfferUse(DoctorVerb, $"Ir ao {doctor.Name} (consulta: {doctor.Fee})", 0, null, false));
         if (Objects.Shortfall.CanAsk(world, npc, nowMs)) uses.Add(new OfferUse(HelpVerb, "Pedir ajuda (ligar para a família ou um vizinho)", 0, null, false)); // #360: a mesma regra do NPC no aperto
         if (uses.Count > 0) offers.Add(Offer(ErrandsKind, household.Id.Value, "Sair", uses.Select(u => u.Id).ToList(), at, shelf) with { Uses = uses });
@@ -59,6 +65,12 @@ public static partial class PlayerInteractions
             return Result<InteractionResult>.Ok(new InteractionResult(ErrandsKind, id, verb, 0, 0, waiting ? "waiting" : "lent", waiting ? "Pediu ajuda; espera a resposta" : "Conseguiu ajuda"));
         }
 
+        if (PlaceOf(verb, StorePrefix) is { } store)
+            return Objects.Groceries.PlayerGo(world, ctx, npc, quantity ?? 0, nowMs, store) is { } closed ? Fail($"{PlayerCommands.Conflict} compras: {closed}")
+                : Result<InteractionResult>.Ok(new InteractionResult(ErrandsKind, id, verb, quantity ?? 0, 0, "going", "Saiu para as compras"));
+        if (PlaceOf(verb, EatOutPrefix) is { } eatery)
+            return Objects.MealsOut.PlayerGo(world, ctx, npc, eatery, nowMs) is { } shut ? Fail($"{PlayerCommands.Conflict} fora: {shut}")
+                : Result<InteractionResult>.Ok(new InteractionResult(ErrandsKind, id, verb, 0, 0, "going", "Saiu para comer fora"));
         bool market = verb is MarketVerb or CravingVerb;
         string? refused = verb switch
         {
@@ -69,6 +81,9 @@ public static partial class PlayerInteractions
         if (refused is not null) return Fail($"{PlayerCommands.Conflict} {(market ? "mercado" : "posto")}: {refused}");
         return Result<InteractionResult>.Ok(new InteractionResult(ErrandsKind, id, verb, quantity ?? 0, 0, "going", market ? "Saiu para o mercado" : "Saiu para o posto de saúde"));
     }
+
+    private static int? PlaceOf(string verb, string prefix) =>
+        verb.StartsWith(prefix, StringComparison.Ordinal) && int.TryParse(verb.AsSpan(prefix.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int type) ? type : null;
 
     public const string LoanKind = "loan";
     public const string LendVerb = "lend";

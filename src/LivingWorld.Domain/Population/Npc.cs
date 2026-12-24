@@ -36,6 +36,10 @@ public sealed class Npc
     [JsonIgnore]
     public Action<Npc, BuildingId?>? InteriorObserver { get; set; }
 
+    /// <summary>#921: avisa quem acompanha os vivos por cidade (índice dos vivos, ligado só pela projeção) quando o NPC muda de cidade, com a cidade de antes.</summary>
+    [JsonIgnore]
+    public Action<Npc, CityId>? CityObserver { get; set; }
+
     /// <summary>AD-197l: avisa quem acompanha os viajantes (índice dos vivos, só no passo fino) quando o NPC começa ou deixa de viajar.</summary>
     [JsonIgnore]
     public Action<Npc>? TravelObserver { get; set; }
@@ -49,6 +53,11 @@ public sealed class Npc
     /// caminho de mutação, o que permite ao índice de vivos contar quem está em perigo sem varrer o mundo.</summary>
     [JsonIgnore]
     public Action<Npc, int>? HealthObserver { get; set; }
+
+    /// <summary>#144 (só apresentação, fora do snapshot e do hash): com quem foi a última conversa e em que hora, para os dois aparecerem
+    /// voltados um para o outro e o rastro dizer com quem.</summary>
+    [JsonIgnore]
+    public (NpcId With, long Tick)? LastTalk { get; set; }
 
     public NpcId Id { get; }
 
@@ -177,7 +186,7 @@ public sealed class Npc
     public IntentStatus? IntentStatus { get; private set; }
 
     /// <summary>Volátil: PowerOpportunity vencedor quando
-    /// <see cref="CurrentAction"/> é <see cref="ActionType.UsePower"/>. Nunca serializado.</summary>
+    /// <see cref="CurrentAction"/> é <see cref="ActionType.UsePower"/>. Fora do estado do NPC e do hash; o mundo salvo o leva à parte (#771).</summary>
     [JsonIgnore]
     public PendingPowerInvocation? PendingPowerInvocation { get; set; }
 
@@ -254,8 +263,9 @@ public sealed class Npc
     [JsonIgnore]
     public bool IsAway => AwaySinceMs is not null;
 
-    /// <summary>#63: marca a pessoa como personagem próprio de <paramref name="playerId"/> (criada por ele).</summary>
-    public void MarkPlayerCharacter(string playerId)
+    /// <summary>#63: marca a pessoa como personagem próprio de <paramref name="playerId"/> (criada por ele). Nulo: deixa de ser (#690: o
+    /// jogador chegou em outro corpo da mesma pessoa).</summary>
+    public void MarkPlayerCharacter(string? playerId)
     {
         PlayerCharacterOf = playerId;
         TouchCanonical();
@@ -267,6 +277,7 @@ public sealed class Npc
     {
         Disappear(tick);
         AwaySinceMs = nowMs;
+        LivingWorld.Domain.Population.Family.Household.TouchResidents();
         TouchCanonical();
     }
 
@@ -278,6 +289,7 @@ public sealed class Npc
         if (AwaySinceMs is not { } since) return 0;
         long away = Math.Max(0, nowMs - since);
         AwaySinceMs = null;
+        LivingWorld.Domain.Population.Family.Household.TouchResidents();
         if (away > 0)
         {
             BirthDate = BirthDate.AddMilliseconds(away);
@@ -330,6 +342,7 @@ public sealed class Npc
         ControlledPowerId = null;
         ControlMode = null;
         Captive = null;
+        WarnedNeeds = null;
         TouchCanonical();
     }
 
@@ -524,6 +537,7 @@ public sealed class Npc
         ControlledPowerId = null;
         ControlMode = null;
         Captive = null;
+        WarnedNeeds = null;
         DisappearedAtTick = tick;
         TouchCanonical();
     }
@@ -746,10 +760,11 @@ public sealed class Npc
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
-        string? playerCharacterOf = null, long? awaySinceMs = null)
+        string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null)
     {
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
+        WarnedNeeds = warnedNeeds;
         Symptoms = symptoms;
         Wardrobe = wardrobe;
         SleepRecoverPerHour = sleepRecoverPerHour;
@@ -968,6 +983,42 @@ public sealed class Npc
         if (deathDate < BirthDate)
             throw new ArgumentOutOfRangeException(nameof(deathDate), deathDate, "DeathDate não pode ser anterior a BirthDate");
         DeathDate = deathDate;
+        LivingWorld.Domain.Population.Family.Household.TouchResidents();
+        TouchCanonical();
+    }
+
+    /// <summary>#217: volta da morte com <paramref name="health"/> de saúde. O relógio do corpo não andou enquanto esteve morto (a data de
+    /// nascimento anda o tempo morto, como em <see cref="ReturnToWorld"/>), e o corpo refeito não traz a fome, a sede, o cansaço nem a
+    /// desnutrição que o mataram abaixo dessa saúde. A gravidez não volta. Só o motor chama.</summary>
+    public void Revive(WorldDate now, int health)
+    {
+        if (DeathDate is not { } died || Emigrated) throw new InvalidOperationException($"NPC {Id} não está morto");
+        DeathDate = null;
+        IsGhost = false;
+        long since = died.TotalMilliseconds, nowMs = now.TotalMilliseconds;
+        BirthDate = BirthDate.AddMilliseconds(Math.Max(0, nowMs - since));
+        LazyNeed Remade(LazyNeed need) => new(Math.Max(health, need.ValueAtMs(since)), nowMs, need.DecayRatePerHour);
+        HungerNeed = Remade(HungerNeed);
+        ThirstNeed = Remade(ThirstNeed);
+        SleepNeed = Remade(SleepNeed);
+        SocialNeed = Remade(SocialNeed);
+        if (ExtraNeeds is { } extra)
+            foreach (var key in extra.Keys.ToList()) extra[key] = Remade(extra[key]);
+        HungerZeroSinceTick = null;
+        Undernutrition = Math.Min(Undernutrition, (100 - health) / 100.0);
+        PregnantUntil = null;
+        if (Reproduction?.Pregnancy is not null) Reproduction = Reproduction with { Pregnancy = null };
+        StepReadyAtMs = 0;
+        JumpUntilMs = 0;
+        SetHealth(health);
+    }
+
+    /// <summary>#217: o corpo não envelheceu <paramref name="hours"/> horas: a data de nascimento anda com ele, e tudo que lê a idade
+    /// (fase da vida, fisiologia, risco de morte) vê a mesma idade.</summary>
+    public void HoldAge(long hours)
+    {
+        if (hours <= 0) return;
+        BirthDate = BirthDate.AddMilliseconds(hours * WorldMillis.PerHour);
         TouchCanonical();
     }
 
@@ -1001,6 +1052,13 @@ public sealed class Npc
     {
         Die(date);
         Emigrated = true;
+        TouchCanonical();
+    }
+
+    /// <summary>#217: o fantasma partiu; a pessoa segue morta.</summary>
+    public void DepartAsGhost()
+    {
+        IsGhost = false;
         TouchCanonical();
     }
 
@@ -1264,6 +1322,23 @@ public sealed class Npc
         _ => null,
     };
 
+    /// <summary>#958: as necessidades críticas de que o jogador já foi avisado neste cruzamento da linha (ordem do id), com o corpo sem se cuidar sozinho. Só do corpo conduzido; nulo = nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<NeedWarning>? WarnedNeeds { get; private set; }
+
+    public void WarnNeed(string need, bool harms)
+    {
+        WarnedNeeds = [.. (WarnedNeeds ?? []).Where(w => w.Need != need).Append(new NeedWarning(need, harms)).OrderBy(w => w.Need, StringComparer.Ordinal)];
+        TouchCanonical();
+    }
+
+    public void ForgetNeedWarning(string need)
+    {
+        if (WarnedNeeds is not { } warned || !warned.Any(w => w.Need == need)) return;
+        WarnedNeeds = warned.Count == 1 ? null : [.. warned.Where(w => w.Need != need)];
+        TouchCanonical();
+    }
+
     /// <summary>#234: o estado de combate (recarga do golpe, guarda, reação e revide pendente). Nulo enquanto a pessoa nunca lutou.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CombatState? Combat { get; private set; }
@@ -1493,6 +1568,7 @@ public sealed class Npc
     public void Marry(NpcId spouse)
     {
         Spouse = spouse;
+        LivingWorld.Domain.Population.Family.Household.TouchResidents();
         TouchCanonical();
     }
 
@@ -1520,7 +1596,9 @@ public sealed class Npc
     /// <summary>Muda a cidade do NPC — espelha <see cref="JoinHousehold"/>.</summary>
     public void JoinCity(CityId city)
     {
+        var before = City;
         City = city;
+        if (before != city) CityObserver?.Invoke(this, before);
         TouchCanonical();
     }
 
@@ -1633,6 +1711,7 @@ public sealed class Npc
     {
         if (Spouse is null) return;
         Spouse = null;
+        LivingWorld.Domain.Population.Family.Household.TouchResidents();
         TouchCanonical();
     }
 }

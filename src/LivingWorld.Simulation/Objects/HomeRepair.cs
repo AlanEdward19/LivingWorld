@@ -144,7 +144,7 @@ public static class HomeRepair
     /// não na hora cheia seguinte, já fora do turno). Sem isso, a casa de quem trabalha no mesmo horário que ele não era atendida nunca.</summary>
     private const long DoorCheckMs = 15 * MinuteMs;
 
-    private static bool OnShift(WorldState world, Npc pro, long nowMs) => world.Careers?.JobOf(pro.Id.Value) is { ArriveMs: > 0 } job && nowMs < job.WorkEndMs;
+    internal static bool OnShift(WorldState world, Npc pro, long nowMs) => world.Careers?.JobOf(pro.Id.Value) is { ArriveMs: > 0 } job && nowMs < job.WorkEndMs;
 
     /// <summary>Quem foi escolhido ainda pode: vivo; o morador ainda mora na casa e sabe; o ofício ainda tem o emprego que atende chamados e não está nas mãos do jogador sem livre-arbítrio.</summary>
     private static bool Valid(WorldState world, Household household, BrokenStorage b, RepairItem item, long by)
@@ -414,6 +414,8 @@ public static class HomeRepair
         if (AtHouse(world, pro, call.Household) && pro.BodyTask is null) { if (!Begin(world, ctx, rules, call.Household, call.House, call.Broken, call.Item, pro, nowMs)) Poll(ctx, pro, nowMs); }
         else if (pro.CurrentAction == ActionType.Travel) Poll(ctx, pro, nowMs);
         else if (pro.BodyTask is null) Dispatch(world, ctx, pro, nowMs);
+        else if (pro.BodyTask is { Action: ObjectUsage.Action, Auto: true }) Dispatch(world, ctx, pro, nowMs); // o passatempo cede ao conserto
+        else Poll(ctx, pro, nowMs); // #349: chegou com fome e foi comer: acaba e conserta (antes a conferência morria aqui, até a hora cheia seguinte)
     }
 
     /// <summary>O uso de consertar acabou por inteiro (<see cref="ObjectUsage"/>): sorteia se deu certo pela habilidade, treina a habilidade e, consertada, paga (o morador já pagou a peça; o ofício

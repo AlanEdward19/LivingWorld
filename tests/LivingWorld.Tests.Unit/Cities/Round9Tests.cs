@@ -80,6 +80,7 @@ public class Round9Tests
                 ["below"] = new JsonObject { ["hygiene"] = 14, ["fun"] = 10, ["hunger"] = 18, ["thirst"] = 18, ["sleep"] = 12, ["social"] = 8 }, // #275: o parceiro se cuida pelo mesmo caminho do corpo livre: sem a bexiga no dado crítico (nem o interrupt) a refeição segue
                 ["freeWillDefault"] = true,
             };
+            SandboxFixtures.WithoutMaking304(root); // #304: a peça nova se compra pela vontade (DayPlan.goals), que sai aqui
             root["DayPlan"] = new JsonObject { ["habits"] = new JsonArray() }; // #278: o teste é do caminho de antes do plano do dia: o DayPlan (dado separado do crítico) solta o cuidado na rotina de trabalho (careDuring) e antecipa a bexiga; sem plano, o parceiro segue como antes. O crítico em si (ceia, retryMin) não depende dele
         });
         SetNeed(world, rafael, "bladder", 30);
@@ -347,7 +348,7 @@ public class Round9Tests
     [Fact]
     public void A_bill_nobody_pays_gets_a_fee_and_then_the_service_is_cut_in_the_sandbox_scenario()
     {
-        var (world, clock, _, marina, _) = Playing(startHour: 7, edit: root => root["NeedCritical"] = new JsonObject
+        var (world, clock, _, marina, _) = Playing(startHour: 7, edit: root => SandboxFixtures.WithoutMealsOut349(root)["NeedCritical"] = new JsonObject // #349: na agenda em que o Rafael só lembra da conta no dia 9 (com a comida de fora ele a paga no dia 4, em dia)
         {
             ["below"] = new JsonObject { ["bladder"] = 14, ["hygiene"] = 14, ["hunger"] = 18, ["thirst"] = 18, ["sleep"] = 12 },
             ["freeWillDefault"] = true, // sem `payBills` (#274, #275): com ele o corpo livre e o parceiro pagam a conta vencida; aqui ninguém paga

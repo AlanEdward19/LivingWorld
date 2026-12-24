@@ -13,7 +13,7 @@ namespace LivingWorld.Tests.Integration.Cities;
 /// <c>LW_MENU_YEARS</c> (padrão 20), <c>LW_MENU_SEEDS</c> (1,2,7), <c>LW_MENU_PERIODS</c> (os três do menu), <c>LW_MENU_PAR</c>
 /// (mundos em paralelo, padrão 2) e <c>LW_MENU_PATCH</c> (objeto JSON fundido no payload, para ablação: ex.
 /// <c>{"Climate":{"Weather":{"Enabled":false}}}</c>). #489: <c>LW_MENU_LONELY=1</c> anda de hora em hora e escreve as linhas <c>solidao</c>
-/// (<see cref="LonelinessTally"/>); #677: <c>LW_MENU_BANISH=ano</c> bane, no fim desse ano, o mais rico sem casa com adulto nem herdeiro (a moeda
+/// (<see cref="LonelinessTally"/>); #202: <c>LW_MENU_DISTRESS=1</c>, a linha <c>aflicao</c>; #677: <c>LW_MENU_BANISH=ano</c> bane, no fim desse ano, o mais rico sem casa com adulto nem herdeiro (a moeda
 /// que sai com ele fica no RESUMO); <c>LW_AD192</c> como na vila de código (<c>StreetRules.WithAd192Mode</c>), para o pareado.</summary>
 [Trait("Category", "Report")]
 public class MenuWorldsYearsReport
@@ -47,10 +47,13 @@ public class MenuWorldsYearsReport
         var (world, baseClock) = Load(period, seed, patch);
         var tally = new FoodTally(world);
         var lonely = Environment.GetEnvironmentVariable("LW_MENU_LONELY") == "1" ? new LonelinessTally(world) { HoursPerDay = world.Calendar.HoursPerDay } : null;
+        // #202: LW_MENU_DISTRESS=1 anda de hora em hora e escreve a linha aflicao (NeedDistressTally), como no demography-report
+        var distress = Environment.GetEnvironmentVariable("LW_MENU_DISTRESS") == "1" ? new NeedDistressTally(world) : null;
         var deaths = new DeathCount { World = world, CountKinds = Environment.GetEnvironmentVariable("LW_MENU_EVENTS") == "1" };
         var traced = new List<string>();
         IWorldEventSink[] sinks = Environment.GetEnvironmentVariable("LW_MENU_TRACE") == "1"
             ? [tally, deaths, new StarvationTrace(world, seed, traced)] : [tally, deaths];
+        if (distress is not null) sinks = [.. sinks, distress];
         var clock = new WorldClock(baseClock.Systems, baseClock.MaxIterationsPerTick, new Fan(sinks));
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
         int pop0 = world.AliveNpcIndex.Alive.Count;
@@ -113,6 +116,8 @@ public class MenuWorldsYearsReport
                             lines.AddRange(LivingWorld.Simulation.Observation.HouseProbe.Lines(world, pr.Houses, explain: true).Select(l => $"SONDA {period} seed={seed} {l}"));
                     }
                 }
+                else if (distress is not null)
+                    for (int h = 0; h < world.Calendar.HoursPerMonth; h++) { clock.Run(world, 1); distress.SampleHour(); }
                 else if (lonely is not null)
                     for (int h = 0; h < world.Calendar.HoursPerMonth; h++) { clock.Run(world, 1); lonely.SampleHour(); } // #489
                 else clock.Run(world, world.Calendar.HoursPerMonth);
@@ -161,6 +166,7 @@ public class MenuWorldsYearsReport
             if (alive == 0) break;
         }
         int popEnd = world.AliveNpcIndex.Alive.Count;
+        if (distress is not null) lines.Add($"{period} " + NeedDistressTally.Summarize([(seed, distress)], world.Calendar.HoursPerYear).Split('\n')[0].Trim());
         if (lonely is not null) lines.AddRange(lonely.Lines($"periodo={period} seed={seed}").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         lines.Add(string.Create(inv,
             $"RESUMO {period} seed={seed} anos={years} pop0={pop0} popFim={popEnd} razao={popEnd / (double)Math.Max(1, pop0):F2} " +
@@ -258,6 +264,8 @@ public class MenuWorldsYearsReport
                 "barnprice" => ag with { BarnReserveYears = 0 },
                 _ => ag,
             };
+        // #843: LW_MENU_YIELD=2 (grãos por semente) põe o mundo em carestia, igual nos dois braços
+        if (double.TryParse(Environment.GetEnvironmentVariable("LW_MENU_YIELD"), CultureInfo.InvariantCulture, out double yield)) ag = ag with { YieldPerSeed = yield };
         world.AgricultureRules = ag;
         if (off.Contains("water"))
             world.NaturalWaterRules = world.NaturalWaterRules with { Fetch = world.NaturalWaterRules.Fetch with { NoEmptyTrips = false } };

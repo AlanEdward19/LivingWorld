@@ -1,0 +1,108 @@
+using LivingWorld.Api.Admin;
+using LivingWorld.Api.Players;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Infrastructure.Repositories;
+using LivingWorld.Simulation.Hosting;
+
+namespace LivingWorld.Api.Multiverse;
+
+/// <summary>Rotas <c>/multiverse/*</c> (#690, contrato no épico #687). Leitura é livre; escrita pede o token de admin ou o poder ou
+/// artefato de quem joga. Sem o bloco <c>Multiverse</c> a leitura mostra só o mundo aberto e a escrita responde 409.</summary>
+public static class MultiverseEndpoints
+{
+    public const int DefaultFacts = 100, MaxFacts = 1000;
+
+    public static void MapMultiverseEndpoints(this WebApplication app, MultiverseService multiverse, WorldHost host, PlayerSessionTokens tokens, PlayerAuthPolicy players)
+    {
+        var group = app.MapGroup("/multiverse");
+
+        group.MapGet("/universes", () => Results.Ok(multiverse.Universes()));
+
+        group.MapGet("/timeline", (Guid? universeId, int? limit) =>
+            limit is < 1 or > MaxFacts ? Results.BadRequest(new { error = $"limit: de 1 a {MaxFacts}" })
+            : multiverse.Timeline(universeId, limit ?? DefaultFacts) is { } timeline ? Results.Ok(timeline)
+            : Results.NotFound(new { error = "universeId: universo desconhecido" }));
+
+        group.MapGet("/diff", (Guid? a, Guid b, long? atMs, int? limit, string? playerId, HttpContext http) =>
+            playerId is not null && PlayerEndpoints.Identify(http, tokens, players.Required, playerId) is { } refused ? refused // diz quem ele conhece
+            : limit is < 1 or > MaxFacts ? Results.BadRequest(new { error = $"limit: de 1 a {MaxFacts}" })
+            : Reply(multiverse.Diff(a, b, atMs, limit ?? DefaultFacts, playerId), _ => false));
+
+        group.MapGet("/preview", (long? toMs, Guid? universeId, string? playerId, HttpContext http) =>
+            playerId is not null && PlayerEndpoints.Identify(http, tokens, players.Required, playerId) is { } refused ? refused // diz quem ele conhece e o que o corpo dele pode
+            : Reply(multiverse.Preview(toMs, universeId, playerId), _ => false));
+
+        group.MapGet("/jobs/current", () => multiverse.CurrentJob is { } job ? Results.Ok(job) : Results.NotFound());
+
+        group.MapGet("/jobs/{jobId:guid}", (Guid jobId) => multiverse.Job(jobId) is { } job ? Results.Ok(job) : Results.NotFound());
+
+        group.MapDelete("/jobs/{jobId:guid}", (Guid jobId, string? playerId, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
+        {
+            if (AdminEndpoints.Authorize(http, config) is not null)
+                return Write(http, config, audit, host, "multiverse.cancel", $"jobId={jobId}", () => Reply(multiverse.Cancel(jobId, null), _ => true));
+            return PlayerOf(http, tokens, players, playerId, out string player) ?? Reply(multiverse.Cancel(jobId, player), _ => true);
+        });
+
+        group.MapPost("/jump", (JumpRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
+            Travel(http, config, audit, host, tokens, players, multiverse, request.NpcId, request.PlayerId, request.AsPlayer, "multiverse.jump", $"toMs={request.ToMs};enter={request.Enter}",
+                (source, voyager) => Reply(multiverse.Jump(request.ToMs, request.Enter, request.Name, source, voyager), r => r.Job is not null)));
+
+        group.MapPost("/enter", (EnterRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
+            Travel(http, config, audit, host, tokens, players, multiverse, request.NpcId, request.PlayerId, request.AsPlayer, "multiverse.enter", $"universeId={request.UniverseId}",
+                (_, voyager) => Reply(multiverse.Enter(request.UniverseId, voyager), job => !job.Done)));
+
+        group.MapPost("/universes", (CreateUniverseRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
+            Write(http, config, audit, host, "multiverse.create", $"name={request.Name}", () => Reply(multiverse.CreateForeign(request), _ => false)));
+
+        group.MapDelete("/universes/{id:guid}", (Guid id, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
+            Write(http, config, audit, host, "multiverse.delete", $"universeId={id}", () => Reply(multiverse.Remove(id), _ => false)));
+
+        group.MapPost("/collect", (HttpContext http, IConfiguration config, AdminAuditStore audit) =>
+            Write(http, config, audit, host, "multiverse.collect", "", () => Reply(multiverse.Collect(), _ => false)));
+
+        group.MapPost("/universes/{id:guid}/pin", (Guid id, PinRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
+            Write(http, config, audit, host, "multiverse.pin", $"universeId={id};pinned={request.Pinned}", () => Reply(multiverse.Pin(id, request.Pinned), _ => false)));
+    }
+
+    /// <summary>Voltar no tempo ou mudar de universo. O admin manda (e pode mandar alguém: <c>npcId</c>, ou o corpo de <c>playerId</c>); o
+    /// jogador vai com o corpo que conduz, e só se esse corpo tem com que atravessar.</summary>
+    private static IResult Travel(HttpContext http, IConfiguration config, AdminAuditStore audit, WorldHost host, PlayerSessionTokens tokens, PlayerAuthPolicy policy,
+        MultiverseService multiverse, long? npcId, string? playerId, bool asPlayer, string action, string detail, Func<string, Voyager?, IResult> run)
+    {
+        if (!asPlayer && AdminEndpoints.Authorize(http, config) is not null)
+        {
+            Voyager? sent = null;
+            if (playerId is not null)
+            {
+                if (multiverse.VoyagerOf(playerId) is not { } body) return Results.Json(new { error = "playerId: não conduz ninguém" }, statusCode: StatusCodes.Status409Conflict);
+                sent = body with { ByOrder = true };
+            }
+            else if (npcId is { } id) sent = new Voyager(new NpcId(id), ByOrder: true);
+            return Write(http, config, audit, host, action, $"{detail};npcId={sent?.Npc.Value}", () => run("admin", sent));
+        }
+        if (PlayerOf(http, tokens, policy, playerId, out string player) is { } refused) return refused;
+        if (npcId is not null) return Results.Json(new { error = "npcId: só o admin manda outra pessoa" }, statusCode: StatusCodes.Status403Forbidden);
+        return multiverse.VoyagerOf(player) is { } voyager ? run(player, voyager)
+            : Results.Json(new { error = "Só atravessa quem conduz alguém neste universo." }, statusCode: StatusCodes.Status409Conflict);
+    }
+
+    /// <summary>O jogador do pedido (sessão ou, onde ela não é exigida, o id que ele diz ser); a recusa, se não dá para saber.</summary>
+    private static IResult? PlayerOf(HttpContext http, PlayerSessionTokens tokens, PlayerAuthPolicy policy, string? playerId, out string player)
+    {
+        string? known = PlayerEndpoints.BearerOf(http) is { } token ? tokens.PlayerOf(token) ?? "" : playerId;
+        player = known ?? "";
+        if (known is null) return Results.StatusCode(StatusCodes.Status403Forbidden);
+        return known.Length == 0 ? Results.StatusCode(StatusCodes.Status401Unauthorized) : PlayerEndpoints.Identify(http, tokens, policy.Required, playerId ?? known);
+    }
+
+    private static IResult Write(HttpContext http, IConfiguration config, AdminAuditStore audit, WorldHost host, string action, string detail, Func<IResult> run)
+    {
+        if (AdminEndpoints.Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
+        audit.Append(BranchId.Root, host.Current.CurrentDate.TotalHours, access.Actor, action, "multiverse", detail);
+        return run();
+    }
+
+    private static IResult Reply<T>(Outcome<T> outcome, Func<T, bool> pending) where T : class =>
+        !outcome.Ok ? Results.Json(new { error = outcome.Error }, statusCode: outcome.Status)
+        : pending(outcome.Value!) ? Results.Json(outcome.Value, statusCode: StatusCodes.Status202Accepted) : Results.Ok(outcome.Value);
+}

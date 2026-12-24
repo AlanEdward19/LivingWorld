@@ -74,7 +74,7 @@ public class LongLeisure295Tests
 
     /// <summary>O casal (Marina e Rafael) nos 14 dias, sem ninguém conduzindo: cada sentada de lazer por vontade (trechos do mesmo uso a até um passo de distância contam como uma, a mesma régua de <see cref="Measure"/>), a mediana delas,
     /// as sentadas por pessoa em cada dia de trabalho completo (dia 1 a 13 em que passou ao menos 1 h fora, no turno) e as horas de lazer por pessoa e dia.</summary>
-    private static (double MedianMin, List<int> PerWorkday, double HoursPerPersonDay) Sittings(ulong seed, Action<JsonObject>? edit = null)
+    internal static (double MedianMin, List<int> PerWorkday, double HoursPerPersonDay) Sittings(ulong seed, Action<JsonObject>? edit = null)
     {
         var run = Couple(body: false, 7, seed, edit);
         var couple = new[] { run.Marina, run.Rafael };
@@ -119,7 +119,7 @@ public class LongLeisure295Tests
         var days = new List<int>();
         foreach (var seed in new[] { 275UL, 11UL, 280UL })
         {
-            var (median, perWorkday, hours) = Sittings(seed, root => { PlateOfBefore(root); SandboxFixtures.WithoutPastimes297(root); SandboxFixtures.WithoutKindLife505(root); }); // #505 (AD-365): sem a validade por tipo (o fresco que passa antes muda o dia das idas ao mercado e, na 275, um dia de trabalho ficou com 9 sentadas cortadas) // #297: a sentada é a da TV e do sofá; arrumar, cozinhar e sair entre dois programas não é trocar de lazer
+            var (median, perWorkday, hours) = Sittings(seed, root => { PlateOfBefore(root); SandboxFixtures.WithoutPastimes297(root); SandboxFixtures.WithoutKindLife505(root); SandboxFixtures.WithoutMealsOut349(root); }); // #349: a agenda em que a régua foi achada; o sandbox entregue é medido no teste abaixo // #505 (AD-365): sem a validade por tipo (o fresco que passa antes muda o dia das idas ao mercado e, na 275, um dia de trabalho ficou com 9 sentadas cortadas) // #297: a sentada é a da TV e do sofá; arrumar, cozinhar e sair entre dois programas não é trocar de lazer
             days.AddRange(perWorkday);
 
             // antes (AD-258): 4,4 a 4,9 sentadas por pessoa em dia de trabalho, até 8 num dia, mediana 40 a 45 min; agora 3,2 a 3,8, até 7, mediana 65 a 75 min (AD-296). O dia de 7 (semente 11) é
@@ -131,6 +131,28 @@ public class LongLeisure295Tests
 
         // #371: a média das três sementes juntas, como o controle abaixo (uma só oscila: na 11 o sofá da noite, que o passo à toa da rua cortava, passou a contar inteiro: antes da main de hoje, 4,06 na 11 e 3,63 nas três)
         Assert.True(days.Average() <= 4, $"{days.Average():F2} sentadas de lazer por pessoa em dia de trabalho [{string.Join(",", days)}]");
+    }
+
+    /// <summary>#349: a mesma régua no sandbox entregue, sem tirar nada dele, em 24 sementes: a comida de fora (a marmita, o café na rua, a feira) não corta o lazer. Um dia isolado passa de 7 com ou sem ela (2 dias em
+    /// 430 nos dois braços; o que corta também é igual: o banheiro, a refeição, a conversa), por isso a conta é da soma, contra o controle sem a #349, e a média tem o limite de sempre.
+    /// #1027: às 24 sementes somam-se as 101 a 148, com os mesmos limites. A diferença de uma semente varia 0,41, e em 24 o limite de 0,15 fica a menos de dois erros padrão: elas deram +0,20 ± 0,06, e em 96 sementes
+    /// declaradas antes de rodar (101 a 196) deram −0,03 ± 0,04 (3,48 sem a comida de fora, 3,45 com ela). Em 72 o limite fica a três erros padrão.</summary>
+    [Trait("Speed", "Slow")]
+    [Fact]
+    public void In_the_shipped_sandbox_eating_out_does_not_cut_the_leisure_of_a_working_day()
+    {
+        ulong[] seeds = [275, 11, 280, .. Enumerable.Range(1, 21).Select(i => (ulong)i), .. Enumerable.Range(101, 48).Select(i => (ulong)i)];
+        var shipped = new (double MedianMin, List<int> PerWorkday, double Hours)[seeds.Length];
+        var control = new (double MedianMin, List<int> PerWorkday, double Hours)[seeds.Length];
+        Parallel.For(0, seeds.Length * 2, i => (i % 2 == 0 ? shipped : control)[i / 2] = Sittings(seeds[i / 2], i % 2 == 0 ? null : root => SandboxFixtures.WithoutMealsOut349(root)));
+        List<int> days = shipped.SelectMany(s => s.PerWorkday).ToList(), before = control.SelectMany(s => s.PerWorkday).ToList();
+        int over = days.Count(d => d > 7), overBefore = before.Count(d => d > 7);
+        string table = $"média {before.Average():F2} -> {days.Average():F2}, dias acima de 7: {overBefore} de {before.Count} -> {over} de {days.Count}, mediana {control.Average(s => s.MedianMin):F0} -> {shipped.Average(s => s.MedianMin):F0} min";
+
+        Assert.True(days.Average() <= 4 && days.Average() <= before.Average() + 0.15, table);
+        Assert.True(over * 100 <= days.Count, table); // no máximo 1 dia em 100
+        Assert.True(shipped.Average(s => s.MedianMin) >= 30, table);
+        Assert.All(shipped, s => Assert.InRange(s.Hours, 2, 9));
     }
 
     [Fact]

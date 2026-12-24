@@ -63,6 +63,7 @@ public static class PowerCommands
     internal static string? Refusal(WorldState world, TickContext ctx, Npc npc, string powerId, NpcId? target, CellCoord? cell, double? heightM)
     {
         if (Steering(world, npc, powerId) is { } ascend) return PowerMobility.HeightRefusal(world, npc, ascend, heightM ?? 0);
+        if (PowerMobility.Climbing(world, npc, powerId) is not null) return PowerMobility.ClimbRefusal(world, npc, cell, heightM ?? 0);
         if (UseRefusal(world, ctx, npc, powerId) is { } refused) return refused;
         if (target is { } wanted && world.FindNpc(wanted) is not { IsAlive: true }) return $"{PlayerCommands.NotFound} npcId: alvo ausente ou morto";
         if (cell is { } at && !world.Map.TryGetCell(at, out _)) return "x, y: fora do mapa";
@@ -77,6 +78,11 @@ public static class PowerCommands
         if (Steering(world, npc, powerId) is not null) // já voa por este poder: só muda de altura (sem altura, desce), sem pagar nem recarregar de novo
         {
             PowerMobility.ChangeHeight(world, ctx, npc, heightM ?? 0);
+            return Result<PowerUseResult>.Ok(new PowerUseResult(powerId, true, null, 0));
+        }
+        if (PowerMobility.Climbing(world, npc, powerId) is { } climb) // já está na parede ou no telhado por este poder: sobe, desce ou passa a beira
+        {
+            PowerMobility.ClimbTo(world, ctx, npc, climb, cell, heightM ?? 0);
             return Result<PowerUseResult>.Ok(new PowerUseResult(powerId, true, null, 0));
         }
         PowerEmissions.Refresh(world, ctx, npc);
@@ -113,8 +119,24 @@ public static class PowerCommands
         if (PowerEnergy.NowMilli(world, carrier) >= PowerEnergy.MaxMilli(world, carrier))
             return Result<Unit>.Fail($"{PlayerCommands.Conflict} energy: a reserva está cheia");
         PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { ChargeFromMs = world.CurrentDate.TotalMilliseconds } });
+        PowerForms.PlanTraining(world, npc);
         PowerForms.Reschedule(world, ctx, npc);
+        if (npc.ControllerId is not null && FullAtMs(world, npc) is { } full) PlayerStance.LookBy(world, npc, full); // #958
         return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>#958: quando a reserva que ele carrega enche, no saldo de agora; nulo se não carrega ou se o gasto vence a carga.</summary>
+    internal static long? FullAtMs(WorldState world, Npc npc)
+    {
+        if (world.CarrierOf(npc.Id) is not { Runtime: { ChargeFromMs: not null, EnergyPerHour: > 0 } runtime } carrier) return null;
+        long missing = Math.Max(0, PowerEnergy.MaxMilli(world, carrier) - PowerEnergy.NowMilli(world, carrier));
+        return world.CurrentDate.TotalMilliseconds + (long)Math.Ceiling(missing / 1000.0 / runtime.EnergyPerHour * WorldMillis.PerHour);
+    }
+
+    /// <summary>#958: com a reserva cheia não há o que carregar: a carga do corpo conduzido acaba, mesmo que o "soltei a tecla" tenha se perdido.</summary>
+    internal static void StopFullCharge(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (npc.ControllerId is not null && FullAtMs(world, npc) <= world.CurrentDate.TotalMilliseconds) StopCharge(world, ctx, npc);
     }
 
     /// <summary>Andar, usar, trocar de forma ou apanhar encerra a carga (o que já carregou fica).</summary>

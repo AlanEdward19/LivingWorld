@@ -6,17 +6,19 @@ using LivingWorld.Domain.Shared;
 namespace LivingWorld.Simulation.Objects;
 
 /// <summary>#298: lê o bloco <c>Shopping</c> (as compras de comida da casa, o fornecedor das lojas, a torneira) com o caminho do campo em cada erro. Ausente = nulo (nada disso roda).</summary>
-public static class ShoppingLoader
+public static partial class ShoppingLoader
 {
     private const string Root = "Shopping";
-    private static readonly string[] TextKeys = ["goBig", "goTopUp", "noBuy", "stored", "ordered", "delivered", "broke", "fixed", "basic", "tab", "tabPaid", "lent", "refused", "repaid", "asked", "noAnswer", "lendUse", "refuseUse"];
+    private static readonly string[] TextKeys = ["goSell", "sold", "goBig", "goTopUp", "noBuy", "stored", "ordered", "delivered", "broke", "fixed", "basic", "tab", "tabPaid", "lent", "refused", "repaid", "asked", "noAnswer", "lendUse", "refuseUse",
+        "goFair", "goStore", "storedFrom", "eatOutEmpty", "eatOutTime", "eatOutTired", "ateOut", "noMeal", "lunchbox", "lunchBought", "lunchMissed"];
 
     /// <param name="objects">os objetos do catálogo (o alimento e a refeição precisam de descritor)</param>
     /// <param name="spoilage">o bloco <c>Spoilage</c> (as compras de comida guardam na geladeira e no freezer: sem ele, não há conta da comida)</param>
-    public static Result<ShoppingRules?> Parse(JsonNode? node, IReadOnlyList<ObjectDescriptor> objects, SpoilageRules? spoilage)
+    /// <param name="needs">os ids das necessidades do cenário além das quatro de sempre (o que a refeição de fora pode dar); nulo: só as quatro</param>
+    public static Result<ShoppingRules?> Parse(JsonNode? node, IReadOnlyList<ObjectDescriptor> objects, SpoilageRules? spoilage, IReadOnlyCollection<string>? needs = null)
     {
         if (node is null) return Result<ShoppingRules?>.Ok(null);
-        if (node is not JsonObject o) return Fail($"{Root}: precisa ser um objeto {{groceries?, supply?, tap?, texts?, shortfall?}}");
+        if (node is not JsonObject o) return Fail($"{Root}: precisa ser um objeto {{groceries?, supply?, tap?, texts?, shortfall?, mealsOut?}}");
         bool Resource(double id) => objects.Any(x => x.ResourceId == (int)id);
         GroceryRules? groceries = null;
         if (o["groceries"] is { } gn)
@@ -58,7 +60,8 @@ public static class ShoppingLoader
                 waitRain = new GroceryRainWait(above, freshAbove);
             }
 
-            groceries = new GroceryRules((int)res, (int)meal, perDay, (int)loc, big, top!, (int)walk, (int)slack, (int)age, hungerAbove, (int)retry, delivery, waitRain, hungryBelow, firstBelow);
+            if (Stores(g, (int)loc, needs, out var stores, out double minuteCost, out double shelfWear) is { } e3) return Fail(e3); // #349
+            groceries = new GroceryRules((int)res, (int)meal, perDay, (int)loc, big, top!, (int)walk, (int)slack, (int)age, hungerAbove, (int)retry, delivery, waitRain, hungryBelow, firstBelow, stores, minuteCost, shelfWear);
         }
 
         var supply = new List<SupplyRule>();
@@ -108,7 +111,10 @@ public static class ShoppingLoader
             if (Shortfall(sfn, groceries, spoilage, Resource, out shortfall) is { } error) return Fail(error);
         }
 
-        return Result<ShoppingRules?>.Ok(new ShoppingRules(groceries, supply, tap, texts, shortfall));
+        MealsOutRules? mealsOut = null;
+        if (o["mealsOut"] is { } mn && MealsOut(mn, groceries, needs, Resource, out mealsOut) is { } wrong) return Fail(wrong); // #349
+
+        return Result<ShoppingRules?>.Ok(new ShoppingRules(groceries, supply, tap, texts, shortfall, mealsOut));
     }
 
     /// <summary>#360 (AD-306): o bloco <c>shortfall</c> (o aperto de dinheiro): o básico barato, o fiado e o pedido de ajuda.</summary>
@@ -175,7 +181,7 @@ public static class ShoppingLoader
     private static string? Run(JsonNode? node, string at, out GroceryRun? run)
     {
         run = null;
-        if (node is not JsonObject r) return $"{at}: {{belowDays, targetDays, stayMin, everyDays?, freshBelowDays?, freshOnly?, minGapDays?}}";
+        if (node is not JsonObject r) return $"{at}: {{belowDays, targetDays, stayMin, everyDays?, freshBelowDays?, freshOnly?, minGapDays?, earlyHours?}}";
         if (!Number(r["belowDays"], out var below) || below is < 0 or > 60) return $"{at}.belowDays: dias de 0 a 60";
         if (!Number(r["targetDays"], out var target) || target is <= 0 or > 90) return $"{at}.targetDays: dias acima de 0 até 90";
         if (!Number(r["stayMin"], out var stay) || stay is < 1 or > 240) return $"{at}.stayMin: minutos de 1 a 240";
@@ -186,7 +192,9 @@ public static class ShoppingLoader
         if (r["freshOnly"] is { } fo && (fo is not JsonValue fv || !fv.TryGetValue(out freshOnly))) return $"{at}.freshOnly: verdadeiro ou falso";
         double gap = 0;
         if (r["minGapDays"] is { } gn && (!Number(gn, out gap) || gap is < 0 or > 30)) return $"{at}.minGapDays: dias de 0 a 30";
-        run = new GroceryRun(below, target, (int)stay, every, freshBelow, freshOnly, gap);
+        double early = 0;
+        if (r["earlyHours"] is { } hn && (!Number(hn, out early) || early is < 0 or > 72)) return $"{at}.earlyHours: horas de 0 (só no vencimento) a 72";
+        run = new GroceryRun(below, target, (int)stay, every, freshBelow, freshOnly, gap, early);
         return null;
     }
 

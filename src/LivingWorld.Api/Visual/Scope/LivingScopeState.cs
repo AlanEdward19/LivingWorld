@@ -91,6 +91,9 @@ public sealed record BuildingVisual(
     /// <summary>AD-184: obra em curso neste lote (canteiro): o prédio ainda não existe, ninguém mora nem trabalha nele. Nulo = pronto.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LivingWorld.Simulation.Cities.Works.WorkView? Work { get; init; }
+    /// <summary>#195: esta é a casa de quem fundou a cidade (id da pessoa). Ausente nas outras.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? HouseOfFounderId { get; init; }
     /// <summary>ADR-0073: quanto da estrutura está destruído, em milésimos (0 = inteiro, e o campo não vai).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int DamagePm { get; init; }
@@ -141,6 +144,9 @@ public sealed record LivingScopeState(
     /// está no lote agora, o que falta e por que parou. Mundo: vazio.</summary>
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.WorkSiteVisual> Works { get; init; } = [];
 
+    /// <summary>#788: as feiras de rua abertas agora na cidade em foco (barracas, horário, estoque). Fechada, sai da lista. Mundo: vazio.</summary>
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.FairVisual> Fairs { get; init; } = [];
+
     /// <summary>AD-172: tick desta foto (fora do JSON e da igualdade). O delta e o redutor avançam os processos lineares pela
     /// diferença entre o tick do delta e este.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -162,6 +168,7 @@ public sealed record LivingScopeState(
         && Objects.SequenceEqual(other.Objects)
         && Roads.SequenceEqual(other.Roads)
         && Works.SequenceEqual(other.Works)
+        && Fairs.SequenceEqual(other.Fairs)
         && Equals(Climate, other.Climate);
 
     public override int GetHashCode()
@@ -181,6 +188,7 @@ public sealed record LivingScopeState(
         AddRange(ref hash, Objects);
         AddRange(ref hash, Roads);
         AddRange(ref hash, Works);
+        AddRange(ref hash, Fairs);
         hash.Add(Climate);
         return hash.ToHashCode();
     }

@@ -8,6 +8,8 @@ signal quit_requested()
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const UiTheme := preload("res://Scenes/ui_theme.gd")
+const LateFree := preload("res://Contract/late_free.gd")
+const CursorStream := preload("res://Contract/cursor_stream.gd")
 const Backdrop := preload("res://Scenes/menu/menu_backdrop.gd")
 const TitleScreen := preload("res://Scenes/menu/title_screen.gd")
 const OfflineScreen := preload("res://Scenes/menu/offline_screen.gd")
@@ -19,7 +21,7 @@ const SavedWorldsMenu := preload("res://Scenes/saved_worlds_menu.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const LocalServer := preload("res://Contract/local_server.gd")
 const WORLD_TOUCHUP := "res://Scenes/world_touchup.gd" ## #546: o editor de retoques e o de famílias (~0,2 s) são lidos depois do título
-const FAMILY_BUILDER := "res://Scenes/family_builder.gd" ## na tela (boot.gd, `WARM`) ou ao abrir
+const FAMILY_BUILDER := "res://Scenes/family_builder.gd" ## na tela (`menu/warm_reader.gd`) ou ao abrir
 const WorldEditor := preload("res://Scenes/world_editor.gd")
 
 const START_TIMEOUT := 90 ## segundos esperando o mundo ligado pelo próprio cliente
@@ -56,11 +58,12 @@ func _ready() -> void:
 	if settings == null:
 		settings = GameSettings.load_from()
 	backdrop = Backdrop.new()
+	backdrop.settings = settings
 	add_child(backdrop)
 	var shade := TextureRect.new() # escurece as bordas para o texto ler bem sobre o mundo girando
 	var gradient := Gradient.new()
-	gradient.set_color(0, Color(0.03, 0.05, 0.1, 0.35))
-	gradient.set_color(1, Color(0.03, 0.05, 0.1, 0.8))
+	gradient.set_color(0, Color(0.03, 0.05, 0.1, 0.1))
+	gradient.set_color(1, Color(0.03, 0.05, 0.1, 0.42))
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.fill = GradientTexture2D.FILL_RADIAL
@@ -94,7 +97,7 @@ func _ready() -> void:
 	wizard.creation_progress.connect(func(index: int, count: int, text: String): loading.set_progress(index, count, text))
 	wizard.create_failed.connect(_on_create_failed)
 	wizard.created.connect(_on_created)
-	wizard.map_previewed.connect(func(body: Dictionary): backdrop.show_map(body))
+	wizard.map_previewed.connect(func(body: Dictionary): backdrop.show_map(body, wizard.wardrobe))
 	wizard.family_requested.connect(show_family_builder)
 	loading = LoadingScreen.new()
 	add_child(loading)
@@ -262,6 +265,7 @@ func refresh_server(quiet := false) -> void:
 		await _load_quick_starts()
 		if current == offline:
 			_switch(title)
+		_show_continue_place()
 		return
 	if await _try_launcher_api():
 		return
@@ -292,7 +296,107 @@ func _try_launcher_api() -> bool:
 	title.set_continue(await continue_info(status.body))
 	await _load_quick_starts()
 	_switch(title)
+	_show_continue_place()
 	return true
+
+
+var _place_world := "" ## #575: o mundo cuja vila o fundo já mostra (ou está lendo)
+var _world_picture: Dictionary = {} ## #575: o pedido do retrato do mundo (`CursorStream.ask`): o Continuar o entrega ao jogo
+
+
+## #575: com mundo para continuar, o fundo do título vira a vila dele (a maior), pelos retratos que o jogo lê ao entrar. Pedido depois
+## de o título estar pronto; sem resposta, ou se o jogador já escolheu um mundo, fica o fundo que está.
+func _show_continue_place() -> void:
+	var id := _open_world_id
+	if title.world_info.is_empty() or id == "" or id == _place_world or current == loading:
+		return
+	_place_world = id
+	if "loose_paths" in api.transport:
+		api.transport.loose_paths = PLACE_PATHS
+	var info: Dictionary = await api.world_info()
+	if not info.ok or _place_world != id:
+		_forget_place(id)
+		return
+	var catalog_path := "/periods/%s/catalog" % String(info.body.get("periodId", "")).uri_encode()
+	if "loose_paths" in api.transport:
+		api.transport.loose_paths = PLACE_PATHS + [catalog_path]
+	var picture := CursorStream.ask(api.transport, "World")
+	_world_picture = picture
+	while not picture.done and _place_world == id:
+		await get_tree().process_frame
+	if picture.done:
+		get_tree().create_timer(picture_ttl).timeout.connect(_forget_picture.bind(picture))
+	var city_id := largest_city(picture.response.get("body")) if _place_world == id else ""
+	if city_id == "":
+		_forget_place(id)
+		return
+	var world: Dictionary = picture.response.body.duplicate() # cópia rasa já: o prazo do retrato pode vencer durante as esperas abaixo
+	var city: Dictionary = await api.scope_picture("City", city_id)
+	var trees: Dictionary = await api.world_trees() if city.ok and _place_world == id else {"ok": false}
+	if not city.ok or _place_world != id:
+		_forget_place(id)
+		return
+	var catalog: Dictionary = await api.period_catalog(String(info.body.get("periodId", ""))) # a época do mundo: roupa e forma das casas
+	if _place_world != id:
+		_forget_place(id)
+		return
+	var wardrobe := String(catalog.body.get("wardrobe", "")) if catalog.ok and catalog.body is Dictionary else ""
+	var scale = info.body.get("scale")
+	await backdrop.show_world(world, city.body, trees.body if trees.ok else {}, scale if scale is Dictionary else {}, api.validate_shapes, wardrobe)
+
+
+var picture_ttl := CursorStream.PREFETCH_TTL_MS / 1000.0 ## segundos em que o retrato ainda serve ao jogo; os testes encurtam
+
+
+## O retrato do mundo só serve ao Continuar enquanto é novo (o jogo descarta o que passou do prazo): dezenas de MB na metrópole que o
+## título não segura além disso. Solto fora do fio principal.
+func _forget_picture(picture: Dictionary) -> void:
+	if is_same(_world_picture, picture):
+		_world_picture = {}
+		LateFree.drop(picture.response)
+		picture.response = {}
+
+
+func _forget_place(id: String) -> void:
+	if _place_world == id:
+		_place_world = ""
+
+
+const PLACE_PATHS := ["/world/info", "/world/trees", "/visual/subscribe?scope=City"] ## o que o fundo pede além do retrato do mundo
+
+
+## #575: o jogador escolheu um mundo: o fundo para de ler e de pedir, sem esperar nada. O retrato do mundo segue, para o jogo.
+func _stop_place() -> void:
+	var id := _place_world
+	_place_world = ""
+	_picture_world = id
+	backdrop.cancel_all()
+	if "loose_paths" in api.transport:
+		api.transport.drop_loose()
+
+
+var _picture_world := "" ## de que mundo é o `_world_picture`
+
+
+## #575: o pedido do retrato do mundo que se abre pelo Continuar, para o jogo não o baixar de novo; {} se não há, falhou ou é de outro.
+func take_world_picture() -> Dictionary:
+	var picture := _world_picture
+	_world_picture = {}
+	if picture.is_empty() or not _continued or _picture_world != _open_world_id:
+		return {}
+	return {} if picture.done and int(picture.response.get("status", 0)) != 200 else picture
+
+
+## #575: id da cidade com mais gente do retrato do mundo; "" sem cidade.
+static func largest_city(world: Variant) -> String:
+	var payload = world.get("payload") if world is Dictionary else null
+	var best := ""
+	var people := -1
+	for city in payload.get("cities", []) if payload is Dictionary else []:
+		if int(city.get("population", 0)) > people:
+			people = int(city.get("population", 0))
+			best = String(city.id.value)
+	return best
 
 
 ## #252: os períodos que o servidor oferece como início rápido viram botões do título.
@@ -360,7 +464,7 @@ func show_title() -> void:
 	if saved_worlds_screen != null:
 		saved_worlds_screen.queue_free()
 		saved_worlds_screen = null
-	backdrop.show_island(7)
+	backdrop.show_home()
 	_switch(title)
 
 
@@ -396,6 +500,7 @@ func show_saved_worlds() -> void:
 
 
 func _show_loading(heading: String, stage: int) -> void:
+	_stop_place()
 	loading.set_heading(heading)
 	loading.set_stage(stage)
 	_switch(loading)

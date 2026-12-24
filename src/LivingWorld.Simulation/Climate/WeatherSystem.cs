@@ -9,9 +9,9 @@ namespace LivingWorld.Simulation.Climate;
 
 /// <summary>Tempo do dia (AD-180), <c>Daily</c> na primeira hora: gera o tempo de cada região (temperatura do dia com a anomalia que
 /// persiste, chuva em frentes, neve, geada, granizo, vento, neve e lama no chão, seca pela chuva da janela), fecha o mês do corpo, abre
-/// o regime do ano em janeiro e, no mês do fator, grava o fator de safra de cada região a partir da estação que passou. Quem dorme
+/// o regime do ano no meio do inverno (janeiro; julho no sul) e, no mês do fator, grava o fator de safra de cada região a partir da estação que passou. Quem dorme
 /// ao relento numa noite de geada arrisca morrer de frio. Sem tempo ligado, não faz nada.</summary>
-[LivingCapability("WEATHER", Consumers = ["climate.temperature", "economy.crop", "streets.travel",
+[LivingCapability("WEATHER", Events = [WorldEventKind.WindStorm], Consumers = ["climate.temperature", "economy.crop", "streets.travel",
     "health.outbreak", "population.mortality", "cities.construction", "ecology.fauna", "economy.natural-water", "inspector.climate"])]
 // AD-189: o vento tem direção (a advecção entra na temperatura do dia) e a folhagem sai do calor e da luz (o pasto da fauna lê)
 public sealed class WeatherSystem : ISimulationSystem
@@ -45,7 +45,8 @@ public sealed class WeatherSystem : ISimulationSystem
         int month = world.CurrentDate.Month, dom = world.CurrentDate.Day;
         long year = world.ClimateYearOf(ctx.CurrentTick);
         double doy = month * cal.DaysPerMonth + dom + 0.5;
-        bool newYear = first || (month == 0 && dom == 0);
+        var season = world.SeasonDate(); // o ano da safra e o regime começam no meio do inverno do lugar
+        bool newYear = first || (season.Month == 0 && season.Day == 0);
         bool newMonth = !first && dom == 0;
 
         if (newMonth)
@@ -67,7 +68,7 @@ public sealed class WeatherSystem : ISimulationSystem
         }
 
         // o fator de safra do ano sai da estação que passou (uma fonte só: o tempo), antes de a espiga poder amadurecer
-        if (!first && dom == 0 && month == rules.CropFactorMonth)
+        if (!first && season.Day == 0 && season.Month == rules.CropFactorMonth)
         {
             foreach (var row in ledger.Regions)
                 world.SetClimateYear(new LivingWorld.Domain.Geography.RegionId(row.Region), year,
@@ -82,15 +83,24 @@ public sealed class WeatherSystem : ISimulationSystem
         var sharedWind = WeatherGenerator.ReadWind(ref sharedWindState);
         int daysInYear = cal.DaysPerMonth * cal.MonthsPerYear;
         double daylight = rules.DaylightHours(doy, daysInYear);
-        double seasonalDay = rules.LatitudeDeg < 0 ? (doy + daysInYear / 2.0) % daysInYear : doy;
+        double seasonalDay = rules.SeasonalDay(doy, daysInYear);
         var planetDay = PlanetStorms.DayOf(world, day, doy); // #311: nulo sem planeta com atmosfera
         double dustCooling = world.DustCoolingC(ctx.CurrentMs); // #688: 0 sem impacto
+        var windRules = WindDamage.RulesOf(world);
+        Dictionary<int, int>? hurt = null; // #317: só no dia em que o vento passa do limiar
+        int strongest = 0;
         foreach (var row in ledger.Regions)
         {
+            int windBefore = row.WindDecims;
             ulong localState = world.Rng.StreamStateFor("weather", unchecked(day * 1_000_003L + row.Region));
             ulong localWindState = world.Rng.StreamStateFor("weather-wind", unchecked(day * 1_000_003L + row.Region));
             WeatherGenerator.Step(rules, row, shared, WeatherGenerator.Read(ref localState), doy, cal.DaysPerMonth, cal.MonthsPerYear, first,
                 sharedWind, WeatherGenerator.ReadWind(ref localWindState), dustCooling, planetDay);
+            if (windRules is not null && WindDamage.AddedPm(windRules, windBefore, row.WindDecims) is > 0 and var pm)
+            {
+                (hurt ??= []).Add(row.Region, pm);
+                strongest = Math.Max(strongest, row.WindDecims);
+            }
             WeatherGenerator.Foliage(rules, row, seasonalDay, cal.DaysPerMonth, cal.MonthsPerYear, daylight, first);
             if (!WeatherNow.OutdoorWorkable(rules, row)) row.OutdoorLostDays++;
         }
@@ -98,6 +108,7 @@ public sealed class WeatherSystem : ISimulationSystem
         ledger.Day = day;
         ledger.DaylightMinutes = (int)Math.Round(daylight * 60);
         world.TouchWeather();
+        if (hurt is not null) WindDamage.Strike(world, ctx, hurt, strongest);
         Exposure(world, ctx, rules, ledger, day);
     }
 
@@ -110,6 +121,16 @@ public sealed class WeatherSystem : ISimulationSystem
             if (known.Add(region.Id.Value)) ledger.Regions.Add(new WeatherRegionRow { Region = region.Id.Value });
         ledger.Regions.Sort((a, b) => a.Region.CompareTo(b.Region));
         ledger.Reindex();
+    }
+
+    /// <summary>A sensação (°C) da noite para quem dorme ao relento, com o agasalho que tem (#316: ele esquenta a noite fora); abaixo de zero, pode matar.
+    /// Nulo para quem tem teto. #908: o cliente avisa o jogador pela mesma conta.</summary>
+    internal static double? RoughNightC(WorldState world, Npc npc)
+    {
+        if (!world.WeatherOn || world.ClimateRules.Weather is not { RoughSleepDeathPerDegNight: > 0 }) return null;
+        if (npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false }) return null;
+        return WeatherNow.RowAt(world, npc.CurrentLocation) is { } row
+            ? WeatherNow.ApparentC(row.MinCenti / 100.0, row) + LivingWorld.Simulation.Objects.Wardrobe.BestWarmthC(world, npc) : null;
     }
 
     /// <summary>A noite ao relento (AD-180): quem não tem casa dorme onde está; numa noite abaixo de zero (sensação, com o vento) o
@@ -127,10 +148,7 @@ public sealed class WeatherSystem : ISimulationSystem
         for (int i = 0; i < alive.Count; i++)
         {
             var npc = alive[i];
-            if (npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false }) continue;
-            if (WeatherNow.RowAt(world, npc.CurrentLocation) is not { } row) continue;
-            double night = WeatherNow.ApparentC(row.MinCenti / 100.0, row) + LivingWorld.Simulation.Objects.Wardrobe.BestWarmthC(world, npc); // #316: o agasalho que a pessoa tem esquenta a noite fora
-            if (night >= 0) continue;
+            if (RoughNightC(world, npc) is not { } night || night >= 0) continue;
             double age = Math.Max(0, ctx.CurrentTick - npc.BirthDate.TotalHours) / (double)world.Calendar.HoursPerYear;
             double p = rules.RoughSleepDeathPerDegNight * -night * (age < 5 || age >= 60 ? rules.RoughSleepVulnerableFactor : 1);
             if (world.Rng.DrawFor("weather-exposure", unchecked(npc.Id.Value * 1_000_003L + day)) < p) (dying ??= []).Add(npc);

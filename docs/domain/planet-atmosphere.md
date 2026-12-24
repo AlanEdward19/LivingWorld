@@ -42,7 +42,7 @@ de 6 a 18 °C, mês mais frio ≥ −5 °C, 450 a 1.600 mm, até 500 m. Os mundo
 | Vento, umidade, contraste de temperatura | tempestades e tempo do dia ([planet-storms.md](planet-storms.md)) |
 | Vento do ano | correntes do mar ([planet-ocean.md](planet-ocean.md)) |
 
-Lista escrita no cenário ganha da derivada. O índice de safra é recalibrado no clima do lugar (200 anos do gerador), para o ano médio
+Lista escrita no cenário ganha da derivada. O índice de safra é recalibrado no clima do lugar (200 anos do gerador, com os ciclones e furacões que passam), para o ano médio
 continuar 1000. Hemisfério sul: a lista entra na ordem do calendário do gerador (que desloca seis meses).
 
 ## Rota `GET /planet/{bodyId}/surface`

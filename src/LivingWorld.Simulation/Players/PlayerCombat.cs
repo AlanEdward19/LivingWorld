@@ -1,5 +1,6 @@
 using System.Globalization;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
@@ -177,6 +178,8 @@ public static class PlayerCombat
     internal static (CombatOutcome Outcome, int Damage, bool Lethal) Incoming(WorldState world, TickContext ctx, Npc attacker, Npc victim,
         long atMs, string motive)
     {
+        PlayerStance.Fought(world, attacker, atMs); // #958
+        PlayerStance.Fought(world, victim, atMs);
         var (outcome, factor) = Defend(world, ctx, attacker, victim, atMs);
         if (outcome == CombatOutcome.Dodged)
         {
@@ -236,10 +239,10 @@ public static class PlayerCombat
                     {
                         ScheduleRetaliation(world, helper, aggressor, now);
                         world.AddNpcMemory(helper.Id, MemoryCategory.Episodic, $"{helper.Name} ouviu {victim.Name} pedir ajuda e foi contra {aggressor.Name}",
-                            70, ctx.CurrentTick, [victim.Id, aggressor.Id], helper.CurrentLocation, threshold);
+                            70, ctx.CurrentTick, [victim.Id, aggressor.Id], victim.CurrentLocation, threshold, KnowledgeKind.Danger, aggressor.Id);
                     }
                     world.AddNpcMemory(victim.Id, MemoryCategory.Episodic, $"{victim.Name} pediu ajuda: {aggressor.Name} {LivingWorld.Domain.Objects.Gendered.Pick("o", "a", victim.Sex)} atacou",
-                        70, ctx.CurrentTick, [aggressor.Id], victim.CurrentLocation, threshold);
+                        70, ctx.CurrentTick, [aggressor.Id], victim.CurrentLocation, threshold, KnowledgeKind.Danger, aggressor.Id);
                 }
                 break;
             default:
@@ -294,7 +297,7 @@ public static class PlayerCombat
     private static void StepAway(WorldState world, TickContext ctx, Npc who, Npc from, int cells)
     {
         if (who.Interior is not null || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.StopFlight(world, ctx, who)
-            || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.ArcPoint(world, who) is not null) return; // ADR-0073: quem voava cai; no meio do arco não há onde pisar
+            || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, who) is { Kind: not LivingWorld.Domain.Extraordinary.PowerAir.Flight }) return; // ADR-0073: quem voava cai; no meio do arco, na parede ou no telhado não há onde pisar
         var threat = Where(world, from);
         static double Sq(double a, double b) => (a - b) * (a - b);
         for (int i = 0; i < cells; i++)
@@ -334,6 +337,7 @@ public static class PlayerCombat
         if (!InReach(world, npc, target))
         {
             NoteIncoming(target, CombatOutcome.Missed, 0, npc.Id.Value, c.RetaliateAtMs);
+            PlayerStance.Fought(world, target, c.RetaliateAtMs);
             return;
         }
         Incoming(world, ctx, npc, target, c.RetaliateAtMs, "revide");

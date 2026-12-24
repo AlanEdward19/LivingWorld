@@ -21,7 +21,19 @@ public static class DefaultVillageDecade
     /// <summary><paramref name="Alive"/>: índice = ano (0 = criação). <paramref name="Orphans"/>: observação dos 6 primeiros anos
     /// (<see cref="OrphanWatch"/>) e o hash do mês 72. <paramref name="Demography"/>: só nas seeds 1..<see cref="DemographySeeds"/>.</summary>
     public sealed record Run(ulong Seed, int[] Alive, string Hash, (int Deaths, int OrphanMonths, string Hash) Orphans,
-        DemographyReport.SeedResult? Demography, Names Naming);
+        DemographyReport.SeedResult? Demography, Names Naming, Memories Remembered, TieWatch.Ties Ties);
+
+    /// <summary>#145, no ano final: lembranças da própria vida por adulto vivo (média em centésimos e a maior), quantas guardam lugar e as crenças pessoais.</summary>
+    public sealed record Memories(int MeanPerAdult, int Most, int WithPlace, int Beliefs, int MostBeliefs);
+
+    private static Memories ObserveMemories(WorldState world)
+    {
+        var minds = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 18).Select(n => n.Psyche).ToList();
+        int Count(LivingWorld.Domain.Cognition.PsycheState? p) => p?.Memories.Count ?? 0;
+        int Held(LivingWorld.Domain.Cognition.PsycheState? p) => p?.Beliefs?.Count ?? 0;
+        return minds.Count == 0 ? new Memories(0, 0, 0, 0, 0)
+            : new Memories(minds.Sum(Count) * 100 / minds.Count, minds.Max(Count), minds.Sum(p => p?.Memories.Count(m => m.Place is not null) ?? 0), minds.Sum(Held), minds.Max(Held));
+    }
 
     /// <summary>AD-178, no ano final: quem ainda tem rótulo legado (sem nome de família), quantos nasceram na corrida, e os
     /// grupos de irmãos de pai e mãe (2+ no mundo) e quantos deles dividem um só nome de família.</summary>
@@ -43,8 +55,10 @@ public static class DefaultVillageDecade
     {
         var alive = new int[Years + 1];
         var watch = new OrphanWatch();
+        var ties = new TieWatch();
         string hash = "", orphanHash = "";
         Names naming = new(0, 0, 0, 0);
+        Memories remembered = new(0, 0, 0, 0, 0);
         var result = DemographyReport.Run(seed, Years, warmupYears: 0,
             observe: world =>
             {
@@ -53,6 +67,7 @@ public static class DefaultVillageDecade
             },
             afterMonth: (world, month) =>
             {
+                ties.AfterMonth(world);
                 if (month < OrphanWatch.Months) watch.AfterMonth(world);
                 if (month == OrphanWatch.Months - 1)
                 {
@@ -65,9 +80,11 @@ public static class DefaultVillageDecade
                 if (year != Years) return;
                 hash = WorldSnapshot.CanonicalHash(world);
                 naming = ObserveNames(world);
+                remembered = ObserveMemories(world);
+                ties.Close(world);
             });
         return new Run(seed, alive, hash, (watch.Deaths, watch.OrphanMonths, orphanHash),
-            seed <= DemographySeeds ? result : null, naming);
+            seed <= DemographySeeds ? result : null, naming, remembered, ties.Final!);
     }
 }
 

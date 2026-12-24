@@ -20,6 +20,9 @@ static func escape(app) -> void:
 	if app.player_mode and app.conversation.is_open:
 		app.conversation.end_conversation()
 		return
+	if app.mind != null and app.mind.is_open: # #207
+		app.mind.close()
+		return
 	if app.rig != null and app.rig.cursor_captured: # AD-197k: Esc solta o cursor antes de qualquer menu
 		app.rig.set_cursor_captured(false)
 	if app.first_steps != null and app.first_steps.handle_escape():
@@ -44,7 +47,7 @@ static func escape(app) -> void:
 
 ## #222: no modo jogador só valem as teclas do jogador (Esc e F1 aqui; o resto é do player_hud e da câmera): os atalhos do
 ## espectador (B, R, T, M, N, V, L, F, X, P, H, Tab...) não disparam no meio do jogo.
-const PLAYER_KEYS := [KEY_ESCAPE, KEY_F1, KEY_F10, KEY_QUESTION, KEY_SLASH] ## #267: e o golpe do jogador (R por padrão; #574: a tecla das Opções)
+const PLAYER_KEYS := [KEY_F6, KEY_ESCAPE, KEY_F1, KEY_F10, KEY_QUESTION, KEY_SLASH] ## #267: e o golpe do jogador (R por padrão; #574: a tecla das Opções)
 
 
 ## O guia da primeira posse (#238), ou nulo sem a moldura do jogador.
@@ -56,7 +59,7 @@ static func handle(app, event: InputEvent) -> void:
 	if _guide(app) != null and _guide(app).handle_enter(event): # #618: Enter passa o passo do guia só se nenhuma janela o quis antes
 		return
 	if app.player_mode and event is InputEventKey and event.pressed and PlayPrefs.is_key(event, "strike"):
-		if app.player_hud.is_active and not app.modal.active and not app.conversation.input.has_focus():
+		if app.player_hud.is_active and not app.player_hud.body_keys_off():
 			app.strike_at(app.aim_point()) # #267: o golpe na pessoa sob a mira (Shift+clique também)
 		return
 	if app.player_mode and event is InputEventKey and event.pressed and not event.keycode in PLAYER_KEYS:
@@ -65,6 +68,9 @@ static func handle(app, event: InputEvent) -> void:
 		match event.keycode:
 			KEY_ESCAPE:
 				escape(app)
+			KEY_F6: # #695: viajar no tempo
+				if not app.modal.active and not app.player_hud.typing():
+					app.multiverse.open()
 			KEY_F1:
 				app.first_steps.toggle_help()
 			KEY_BACKSPACE:

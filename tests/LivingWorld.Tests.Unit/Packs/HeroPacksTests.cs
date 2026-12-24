@@ -1,0 +1,480 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Api.Periods;
+using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Packs;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Unit.Cities;
+using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
+using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
+using static LivingWorld.Tests.Unit.Players.PlayerWalkTests;
+
+namespace LivingWorld.Tests.Unit.Packs;
+
+/// <summary>#694: os quatro mundos de teste são só dado. Cada um carrega sobre os cenários do jogo, entrega o poder a um morador, e cada poder e
+/// cada forma age pela regra do motor.</summary>
+public class HeroPacksTests
+{
+    private const int Fine = 50;
+
+    private static readonly string[] Ids = ["brasa-interior", "doze-vidas", "fio-e-telhado", "filho-do-poente"];
+
+    public static TheoryData<string> Packs => new(Ids);
+
+    /// <summary>O período próprio de cada pacote (<c>scenarios/periods</c>): o mapa, os lugares e a gente pensados para ele.</summary>
+    public static TheoryData<string, string> Worlds => new()
+    {
+        { "vale-da-brasa", "brasa-interior" }, { "bairro-das-horas", "doze-vidas" }, { "altos-do-varal", "fio-e-telhado" }, { "campina-do-poente", "filho-do-poente" },
+    };
+
+    /// <summary>O período como arquivo, sem a lista de pacotes que ele já traz ligada: aqui o pacote entra pela mão do teste.</summary>
+    private static string Period(string id) => PackFixtures.Edit(PackFixtures.Read("periods", $"{id}.json"), root => root.Remove(PeriodPacks.Key));
+
+    internal static WorldPack Read(string id)
+    {
+        var pack = WorldPack.Parse(PackFixtures.Read("packs", id, "pack.json"));
+        Assert.True(pack.IsSuccess, pack.Error);
+        return pack.Value!;
+    }
+
+    private static HashSet<string> PowersOf(WorldPack pack) => pack.Blocks["Extraordinary"]!["Descriptors"]!.AsArray().Select(d => d!["Id"]!.GetValue<string>()).ToHashSet();
+
+    /// <summary>A cena de um pacote: a vila do menu depois de <paramref name="hours"/> horas, quem recebeu o objeto e um estranho ao lado, em chão aberto.</summary>
+    private sealed class Scene
+    {
+        public WorldState World { get; }
+        public WorldClock Clock { get; }
+        public AllEvents Sink { get; } = new();
+        public TickContext Ctx { get; }
+        public Npc Hero { get; }
+        public Npc Other { get; }
+        public CellCoord Start { get; }
+
+        public Scene(string id, int hours = 5) : this(Read(id), hours) { }
+
+        public Scene(WorldPack pack, int hours = 5, string? scenario = null)
+        {
+            var (world, clock) = PackFixtures.World(scenario ?? DefaultPeriodSeeder.PayloadFor("vila-pequena"), pack);
+            World = world;
+            world.UsePlayers(NoPace);
+            Clock = new WorldClock(clock.Systems, clock.MaxIterationsPerTick, Sink);
+            Clock.Run(world, hours);
+            Ctx = new TickContext(world, world.Rng, world.Scheduler, Sink);
+            Hero = world.FindNpc(new NpcId(Assert.Single(world.PowerOrigins!.Artifacts).BearerId))!;
+            Other = world.Npcs.First(n => n.IsAlive && n.City == Hero.City && n.Household != Hero.Household && n.AgeYears(world.CurrentDate) >= 18
+                && world.CarrierOf(n.Id) is null);
+            Start = OpenRun(world, Hero, 7);
+        }
+
+        public ExtraordinaryCarrierState State => World.CarrierOf(Hero.Id)!;
+
+        /// <summary>De volta ao começo: os dois inteiros, frente a frente a <paramref name="apart"/> células, reserva cheia, sem recarga e sabendo toda forma.</summary>
+        public void Reset(int apart, string? form = null)
+        {
+            Place(World, Hero, Start);
+            Place(World, Other, new CellCoord(Start.X + apart, Start.Y));
+            Hero.SetHealth(100);
+            Other.SetHealth(100);
+            Hero.SetCombat(null);
+            Other.SetCombat(null);
+            World.UpsertExtraordinaryCarrier(State with
+            {
+                Runtime = new PowerRuntime
+                {
+                    EnergyMilli = 100_000_000,
+                    EnergyAtMs = World.CurrentDate.TotalMilliseconds,
+                    LearnedForms = PowerForms.All(World, State).Select(f => f.Form.Id).Order(StringComparer.Ordinal).ToList(),
+                },
+            });
+            if (form is null) return;
+            var worn = PowerCommands.Form(World, Ctx, Hero, form);
+            Assert.True(worn.IsSuccess, worn.Error);
+        }
+
+        public void Fast(int ms)
+        {
+            if (World.TickDeltaMs != Fine) Assert.True(new PlayerService(Sink).SetTickDelta(World, "admin", Fine).IsSuccess);
+            for (int i = 0; i < ms / Fine; i++) Clock.Tick(World, Fine);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Packs))]
+    public void It_loads_over_every_world_of_the_menu(string id)
+    {
+        var pack = Read(id);
+        foreach (string scenario in (string[])[PackFixtures.Village, PackFixtures.Sandbox, .. DefaultPeriodSeeder.PresetIds.Select(DefaultPeriodSeeder.PayloadFor)])
+        {
+            var (world, _) = PackFixtures.World(scenario, pack);
+            int own = JsonNode.Parse(scenario)!["Extraordinary"]?["Descriptors"]?.AsArray().Count ?? 0; // #697: o cenário já pode ter os dele
+            Assert.Equal(own + PowersOf(pack).Count, world.Extraordinary.Descriptors.Count);
+        }
+    }
+
+    /// <summary>O período pede o pacote dele e o cartão cabe na tela, cada família tem a casa dela, os quatro locais abrem com gente dentro, e o poder vai para
+    /// a primeira pessoa (a que o cartão apresenta), longe do que o enfraquece.</summary>
+    [Theory]
+    [MemberData(nameof(Worlds))]
+    public void Its_own_period_is_ready_to_play(string period, string id)
+    {
+        string text = Period(period);
+        var card = PeriodCards.From(period, "", text);
+        Assert.NotEmpty(card.Name);
+        Assert.False(card.QuickStart); // cada um tomaria uma linha do título: estes ficam em Novo mundo
+        Assert.Equal([id], PeriodPacks.Split(PackFixtures.Read("periods", $"{period}.json")).Value!.Ids);
+        Assert.InRange(card.Description.Length, 1, 300);
+        Assert.InRange(card.InitialPopulation, 12, 20);
+        var scene = new Scene(Read(id), hours: 2, scenario: text);
+        var world = scene.World;
+        Assert.Equal(0, scene.Hero.Id.Value); // `player:0` dos passos de cena
+        Assert.Null(scene.State.Runtime?.WeakenedBy);
+        var families = world.Households.Where(h => !h.IsEmpty).ToList();
+        int homes = world.Buildings.Count(b => b.BuildingTypeId == LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId);
+        Assert.True(families.Count == homes, $"{homes} casas para {families.Count} famílias: " // ninguém divide a casa por falta de lote
+            + string.Join("; ", world.Buildings.Select(b => $"{b.Id.Value} tipo {b.BuildingTypeId} em {b.Position}")));
+        Assert.Equal(4, world.Workplaces.Count);
+        Assert.All(world.Workplaces, w => Assert.NotNull(w.Building));
+        string steps = File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scripts", "hero-packs-steps.sh")); // a cena acha o mercado pelo nome dele, não pelo número
+        string market = System.Text.RegularExpressions.Regex.Match(steps, $"{period}\\) market=\"([^\"]+)\"").Groups[1].Value;
+        var descriptors = System.Text.Json.Nodes.JsonNode.Parse(text)!["Descriptors"]!;
+        Assert.Equal(market, (string)Assert.Single(descriptors["LocationType"]!.AsArray(), n => ((string)n!["Name"]!).Contains(market, StringComparison.OrdinalIgnoreCase))!["Name"]!);
+        Assert.Equal(5, (int)Assert.Single(descriptors["LocationType"]!.AsArray(), n => (string)n!["Name"]! == market)!["Id"]!);
+        Assert.Contains(world.Npcs, n => n.AgeYears(world.CurrentDate) < 16);
+    }
+
+    /// <summary>O bairro dos sobrados serve ao fio: da rua, o balanço sai em mais de um lugar, sem parede que se escale.</summary>
+    [Fact]
+    public void The_tall_houses_hold_the_thread()
+    {
+        var scene = new Scene(Read("fio-e-telhado"), scenario: Period("altos-do-varal"));
+        var world = scene.World;
+        scene.Reset(3);
+        int swings = 0;
+        foreach (var building in world.Buildings.Where(b => b.Position is not null))
+        {
+            var from = PlayerGround.DoorOf(building)!.Value.Doorstep;
+            foreach (int dx in (int[])[-6, 6])
+            {
+                Place(world, scene.Hero, from);
+                var state = scene.State;
+                world.UpsertExtraordinaryCarrier(state with { Runtime = null });
+                if (PowerCommands.Use(world, scene.Ctx, scene.Hero, "balanco-no-fio", null, new CellCoord(from.X + dx, from.Y)) is { IsSuccess: true, Value.Applied: true }) swings++;
+            }
+        }
+        Assert.True(swings >= 6, $"só {swings} balanços saem das portas");
+    }
+
+    /// <summary>1º aceite: o pacote é só dado (um arquivo) e nada do código do motor, da API ou do cliente conhece um poder, forma ou pacote destes.</summary>
+    [Fact]
+    public void No_code_knows_any_of_these_packs()
+    {
+        string root = SandboxFixtures.RepoRoot();
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string id in Ids)
+        {
+            Assert.Equal(["pack.json"], Directory.GetFileSystemEntries(Path.Combine(root, "scenarios", "packs", id)).Select(Path.GetFileName));
+            var descriptors = Read(id).Blocks["Extraordinary"]!["Descriptors"]!.AsArray();
+            names.Add(id);
+            foreach (var power in descriptors)
+            {
+                names.Add((string)power!["Id"]!);
+                foreach (var form in power["Forms"]?.AsArray() ?? []) names.Add((string)form!["Id"]!);
+            }
+        }
+        var spelled = names.Where(n => n.Contains('-')).ToList();
+        Assert.True(spelled.Count > 40);
+        var sources = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(Path.Combine(root, "client", "godot", "Scenes"), "*.gd", SearchOption.AllDirectories))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"));
+        foreach (string file in sources)
+        {
+            string text = File.ReadAllText(file);
+            Assert.All(spelled, name => Assert.False(text.Contains(name, StringComparison.Ordinal), $"{file} cita '{name}'"));
+        }
+    }
+
+    /// <summary>O que o motor manda o cliente mostrar existe no pacote: efeito do uso, efeito da troca e a aparência de cada forma, do mesmo tamanho.</summary>
+    [Theory]
+    [MemberData(nameof(Packs))]
+    public void Every_power_and_form_has_its_look(string id)
+    {
+        var world = PackFixtures.World(PackFixtures.Village, Read(id)).World;
+        var looks = world.Presentation!;
+        var effects = looks.Effects.Select(e => e.Id).ToHashSet();
+        var used = new HashSet<string>(looks.Forms.Select(f => f.AuraId).OfType<string>());
+        foreach (var power in world.Extraordinary.Descriptors)
+        {
+            if (power.Mode == "Active") Assert.NotNull(power.Cast?.EffectId);
+            if (power.Cast?.EffectId is { } cast) { Assert.Contains(cast, effects); used.Add(cast); }
+            foreach (var form in power.Forms ?? [])
+            {
+                Assert.Contains(form.EffectId!, effects);
+                used.Add(form.EffectId!);
+                Assert.Equal(form.Scale, Assert.Single(looks.Forms, f => f.Id == form.Id).Scale);
+            }
+        }
+        foreach (var rule in world.Extraordinary.CulturalResponses) Assert.Contains(world.Extraordinary.Descriptors, d => d.Manifestations.Contains(rule.Manifestation));
+        Assert.Empty(effects.Except(used)); // nenhum efeito sobra sem uso
+    }
+
+    /// <summary>O jogador ganha o poder: um morador da casa mais antiga, na primeira hora cheia do mundo.</summary>
+    [Theory]
+    [MemberData(nameof(Packs))]
+    public void The_first_house_gets_the_power_in_the_first_hours(string id)
+    {
+        var scene = new Scene(id, hours: 2);
+        var oldest = scene.World.Households.Where(h => !h.IsEmpty).OrderBy(h => h.Id.Value).First();
+        Assert.Equal(oldest.Id, scene.Hero.Household);
+        var worn = Assert.Single(scene.World.PowerOrigins!.Artifacts);
+        Assert.Equal(scene.World.Extraordinary.Origins!.Artifacts.Single(a => a.Id == worn.ArtifactId).Powers.Order(StringComparer.Ordinal), scene.State.PowerIds);
+        Assert.True(scene.State.IsManifested);
+        Assert.Null(scene.State.Runtime?.WeakenedBy);
+    }
+
+    /// <summary>Cada poder de cada pacote, usado pela entrada do jogo, muda o mundo como o efeito dele diz.</summary>
+    [Theory]
+    [MemberData(nameof(Packs))]
+    public void Every_power_acts_through_the_engine(string id)
+    {
+        var scene = new Scene(id);
+        var world = scene.World;
+        // conduzido, como no jogo: sozinho ele pode resolver viajar no meio do voo e parar em cima de um prédio, de onde não se desce
+        Assert.True(new PlayerService(scene.Sink).Incarnate(world, scene.Hero.Id, "alan", PossessionMode.Full).IsSuccess);
+        var own = PowersOf(Read(id));
+        foreach (var power in world.Extraordinary.Descriptors.Where(d => own.Contains(d.Id)))
+        {
+            string? form = PowerForms.All(world, scene.State).Select(f => f.Form).FirstOrDefault(f => f.Powers.Contains(power.Id))?.Id;
+            if (form is null && !scene.State.PowerIds.Contains(power.Id)) // de outra origem (linhagem, exposição): aqui emprestado a quem se testa
+                Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, scene.Ctx, scene.Hero.Id, power.Id).IsSuccess);
+            foreach (string effect in power.Effects)
+            {
+                if (power.Mode == "Passive") { scene.Reset(3); Lasting(scene, effect); }
+                else Use(scene, power, form, effect);
+            }
+        }
+    }
+
+    /// <summary>Cada forma se assume pela entrada do jogo, muda o corpo como o dado diz e, se tem prazo, acaba sozinha.</summary>
+    [Theory]
+    [MemberData(nameof(Packs))]
+    public void Every_form_changes_the_body(string id)
+    {
+        var scene = new Scene(id);
+        var world = scene.World;
+        foreach (var power in world.Extraordinary.Descriptors.Where(d => d.Forms is not null))
+        {
+            if (!scene.State.PowerIds.Contains(power.Id)) Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, scene.Ctx, scene.Hero.Id, power.Id).IsSuccess);
+            foreach (var form in power.Forms!)
+            {
+                scene.Reset(3, form.Id);
+                Assert.Equal(form.Id, scene.State.Runtime!.FormId);
+                Assert.Equal(form.Scale, scene.State.Appearance!.ScaleMultiplier, 6);
+                foreach (string effect in form.Effects) Lasting(scene, effect);
+                Assert.All(form.Powers, given => Assert.True(PowerEffects.Has(world, scene.State, given)));
+                if (form.DurationMs > 0) Assert.InRange(scene.State.Runtime!.FormUntilMs, 1, world.CurrentDate.TotalMilliseconds + form.DurationMs);
+                Assert.True(PowerCommands.Form(world, scene.Ctx, scene.Hero, null).IsSuccess);
+                Assert.Equal(1, scene.State.Appearance!.ScaleMultiplier, 6);
+            }
+        }
+    }
+
+    /// <summary>3º aceite: quem usa fica melhor e a cidade que vê reage. O domínio só vem do que o personagem faz (usar e carregar), e quem ensina a
+    /// forma é a passada de hora em hora do relógio do mundo.</summary>
+    [Theory]
+    [InlineData("brasa-interior", "disparo-de-brasa", "brasa-rubra", 15)]
+    [InlineData("fio-e-telhado", "novelo-de-impacto", "fio-dourado", 25)]
+    [InlineData("filho-do-poente", "sopro-de-inverno", "sol-inteiro", 30)]
+    public void Use_teaches_and_the_town_reacts(string id, string used, string learned, int level)
+    {
+        var scene = new Scene(id);
+        var world = scene.World;
+        Assert.True(new PlayerService(scene.Sink).Incarnate(world, scene.Hero.Id, "alan", PossessionMode.Full).IsSuccess);
+        int Mastery() => scene.State.Runtime?.MasteryMilli ?? 0;
+        Assert.Equal(0, Mastery()); // cinco horas com o poder, sem usar: ninguém aprende parado
+        Assert.False(Knows(scene, learned));
+        Assert.False(PowerCommands.Form(world, scene.Ctx, scene.Hero, learned).IsSuccess);
+        int uses = 0;
+        for (int turn = 0; turn < 200 && Mastery() < level * 1000; turn++)
+        {
+            Place(world, scene.Hero, scene.Start);
+            Place(world, scene.Other, new CellCoord(scene.Start.X + 3, scene.Start.Y));
+            scene.Other.SetHealth(100); // o parceiro de treino aguenta; nada do estado de quem treina é escrito aqui
+            var done = PowerCommands.Use(world, scene.Ctx, scene.Hero, used, scene.Other.Id, null);
+            if (done is { IsSuccess: true, Value.Applied: true })
+            {
+                uses++;
+                scene.Fast((int)done.Value.ReadyInMs + Fine);
+                continue;
+            }
+            var charge = PowerCommands.Charge(world, scene.Ctx, scene.Hero, true); // a reserva acabou: carrega parado, como no jogo
+            Assert.True(charge.IsSuccess, $"nem usa ({done.Error ?? done.Value!.Reason}) nem carrega ({charge.Error})");
+            scene.Fast(20_000);
+        }
+        Assert.True(uses >= 5 && Mastery() >= level * 1000, $"{uses} usos deram domínio {Mastery()}");
+        scene.Clock.Run(world, 1);
+        Assert.True(Knows(scene, learned));
+        Assert.Contains(scene.Sink.Events, e => e.Kind == WorldEventKind.PowerFormLearned && e.Payload.StartsWith($"{scene.Hero.Id.Value}|", StringComparison.Ordinal)
+            && e.Payload.EndsWith($"|{learned}|training:{level}", StringComparison.Ordinal));
+        AssertTownReacted(scene);
+        Assert.True(PowerCommands.Form(world, scene.Ctx, scene.Hero, learned).IsSuccess); // e o que aprendeu serve
+    }
+
+    /// <summary>O relógio aprende por contato: só depois de ver de perto a forma de outro portador.</summary>
+    [Fact]
+    public void The_watch_learns_the_form_it_meets_and_the_town_reacts()
+    {
+        const string learned = "vidro-lido";
+        var scene = new Scene("doze-vidas");
+        var world = scene.World;
+        Assert.True(new PlayerService(scene.Sink).Incarnate(world, scene.Hero.Id, "alan", PossessionMode.Full).IsSuccess);
+        Place(world, scene.Hero, scene.Start);
+        Assert.True(PowerCommands.Form(world, scene.Ctx, scene.Hero, "barro-antigo").IsSuccess);
+        Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, scene.Ctx, scene.Other.Id, "caca-de-vidro").IsSuccess);
+        scene.Clock.Run(world, 1);
+        Assert.False(Knows(scene, learned)); // o caçador ainda não mostrou a forma
+        Place(world, scene.Hero, scene.Start);
+        Place(world, scene.Other, new CellCoord(scene.Start.X + 1, scene.Start.Y));
+        Assert.True(PowerCommands.Form(world, scene.Ctx, scene.Other, "cacador-de-vidro").IsSuccess);
+        new PowerRealtimeSystem().Tick(world, scene.Ctx); // a passada da hora, com os dois ainda frente a frente
+        Assert.True(Knows(scene, learned));
+        Assert.Contains(scene.Sink.Events, e => e.Kind == WorldEventKind.PowerFormLearned && e.Payload.EndsWith($"|{learned}|contact:cacador-de-vidro", StringComparison.Ordinal));
+        AssertTownReacted(scene);
+    }
+
+    private static bool Knows(Scene scene, string form) => scene.State.Runtime?.LearnedForms?.Contains(form) == true;
+
+    private static void AssertTownReacted(Scene scene) =>
+        Assert.Contains(scene.Sink.Events, e => e.Kind == WorldEventKind.ExtraordinaryCulturalReaction && e.Payload.StartsWith($"{scene.Hero.Id.Value}|", StringComparison.Ordinal));
+
+    /// <summary>A pedra que veio com ele o enfraquece: perto do caco nenhum poder sai; longe, volta.</summary>
+    [Fact]
+    public void The_shard_weakens_the_sunset_child()
+    {
+        var scene = new Scene("filho-do-poente");
+        var world = scene.World;
+        Place(world, scene.Hero, new CellCoord(33, 8));
+        PowerEmissions.Refresh(world, scene.Ctx, scene.Hero);
+        Assert.Equal("caco-do-poente", scene.State.Runtime!.WeakenedBy);
+        Assert.Contains("enfraquece", PowerCommands.UseRefusal(world, scene.Ctx, scene.Hero, "voo-do-poente"));
+        Place(world, scene.Hero, scene.Start);
+        PowerEmissions.Refresh(world, scene.Ctx, scene.Hero);
+        Assert.Null(PowerCommands.UseRefusal(world, scene.Ctx, scene.Hero, "voo-do-poente"));
+    }
+
+    /// <summary>4º aceite: o quinto mundo do guia (<c>docs/domain/hero-packs.md</c>) funciona como está escrito.</summary>
+    [Fact]
+    public void The_fifth_world_of_the_guide_works_as_written()
+    {
+        string guide = File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "docs", "domain", "hero-packs.md")).ReplaceLineEndings("\n");
+        const string open = "```json\n";
+        int from = guide.IndexOf(open, StringComparison.Ordinal) + open.Length;
+        var pack = WorldPack.Parse(guide[from..guide.IndexOf("```", from, StringComparison.Ordinal)]);
+        Assert.True(pack.IsSuccess, pack.Error);
+        var scene = new Scene(pack.Value!);
+        var spear = scene.World.Extraordinary.Descriptors.Single(d => d.Id == "lanca-de-agua");
+        Use(scene, spear, "mare-alta", spear.Effects[0]);
+    }
+
+    /// <summary>O efeito contínuo vale agora no corpo, lido por quem o consome.</summary>
+    private static void Lasting(Scene s, string effect)
+    {
+        var world = s.World;
+        var hero = s.Hero;
+        string[] parts = effect.Split(':');
+        double number = double.Parse(parts[^1], System.Globalization.CultureInfo.InvariantCulture);
+        bool acts = parts[0] switch
+        {
+            "attribute.strength" => AttributeMechanic.StrengthMultiplier(world, hero) >= number - 1e-6,
+            "attribute.reaction-speed" => AttributeMechanic.ReactionSpeedMultiplier(world, hero) >= number - 1e-6,
+            "attribute.perception" => AttributeMechanic.PerceptionRadius(world, hero) >= number,
+            "combat.resist" => PowerCombat.Passes(world, hero, parts[1] == "all" ? "qualquer" : parts[1]) <= 1 - number / 100 + 1e-6,
+            "combat.danger-sense" => PowerCombat.Senses(world, hero, s.Other),
+            "movement.sprint" => PowerMobility.SprintOf(world, hero) is { Mps: > 5 },
+            "movement.speed-multiplier" => ExtraordinaryLocomotion.Resolve(world, hero).SpeedMultiplier >= number - 1e-6,
+            "body.native" => AttributeMechanic.StrengthMultiplier(world, hero) > 1.5 && PowerBody.StarFactor(world, s.State) > 1.5,
+            _ => throw new InvalidOperationException($"efeito sem prova: {effect}"),
+        };
+        Assert.True(acts, $"'{effect}' não age (forma {s.State.Runtime?.FormId ?? "nenhuma"})");
+    }
+
+    private static void Use(Scene s, PowerDescriptor power, string? form, string effect)
+    {
+        var world = s.World;
+        string key = effect[..effect.IndexOf(':')];
+        s.Reset(key is "combat.burst" ? 2 : 3, form); // a onda sai do corpo: o golpe curto (4 m) pede chegar perto
+        var hero = s.Hero;
+        void Go(NpcId? target, CellCoord? cell, double? height = null)
+        {
+            var done = PowerCommands.Use(world, s.Ctx, hero, power.Id, target, cell, height);
+            Assert.True(done.IsSuccess, $"{power.Id}: {done.Error}");
+            Assert.True(done.Value!.Applied, $"{power.Id}: {done.Value.Reason}");
+        }
+        switch (key)
+        {
+            case "combat.projectile" or "combat.beam" or "combat.burst":
+                Go(s.Other.Id, null);
+                s.Fast((int)(power.Cast!.WindupMs + 1500));
+                Assert.True(s.Other.Health < 100, $"{power.Id} não feriu");
+                break;
+            case "combat.grab":
+                Go(s.Other.Id, null);
+                Assert.True(PowerCombat.IsHeld(world, s.Other), power.Id);
+                break;
+            case "movement.ascend":
+                Go(null, null, 20);
+                s.Fast(4000);
+                Assert.Equal(20, PowerMobility.HeightM(world, hero), 1);
+                var down = PowerCommands.Use(world, s.Ctx, hero, power.Id, null, null, 0);
+                Assert.True(down.IsSuccess, $"{power.Id}: {down.Error} (saiu de {s.Start}, está em {PlayerGround.PoseOf(world, hero)}, fazendo {hero.CurrentAction})");
+                s.Fast(4000);
+                Assert.Null(PowerMobility.AirOf(world, hero));
+                break;
+            case "movement.leap":
+                Go(null, new CellCoord(s.Start.X + 6, s.Start.Y));
+                Assert.Equal(PowerAir.Leap, PowerMobility.AirOf(world, hero)!.Kind);
+                s.Fast(4000);
+                Assert.NotEqual(s.Start, hero.CurrentLocation);
+                break;
+            case "movement.tether":
+                Swing(s, power);
+                break;
+            case "npc.health":
+                hero.SetHealth(40);
+                Go(hero.Id, null);
+                Assert.True(hero.Health > 40, power.Id);
+                break;
+            default: throw new InvalidOperationException($"efeito sem prova: {effect}");
+        }
+    }
+
+    /// <summary>O balanço pede um prédio alto à mão: procura na vila um chão aberto de onde o fio alcança um.</summary>
+    private static void Swing(Scene s, PowerDescriptor power)
+    {
+        var world = s.World;
+        foreach (var building in world.Buildings.Where(b => b.Position is not null))
+        {
+            var from = PlayerGround.DoorOf(building)!.Value.Doorstep;
+            for (int dx = -6; dx <= 6; dx += 12)
+            {
+                var to = new CellCoord(from.X + dx, from.Y);
+                if (!world.Map.TryGetCell(to, out _) || PowerMobility.ObstacleM(world, from) > 0) continue;
+                Place(world, s.Hero, from);
+                if (PowerCommands.Use(world, s.Ctx, s.Hero, power.Id, null, to) is not { IsSuccess: true, Value.Applied: true }) continue;
+                Assert.Equal(PowerAir.Tether, PowerMobility.AirOf(world, s.Hero)!.Kind);
+                s.Fast(3000);
+                Assert.Null(PowerMobility.AirOf(world, s.Hero));
+                Assert.NotEqual(from, s.Hero.CurrentLocation);
+                return;
+            }
+        }
+        Assert.Fail($"{power.Id}: nenhum balanço sai na vila do menu");
+    }
+}

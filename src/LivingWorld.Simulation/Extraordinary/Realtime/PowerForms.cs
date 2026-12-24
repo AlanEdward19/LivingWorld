@@ -15,11 +15,9 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 
 /// <summary>ADR-0073: as formas do portador: quais ele sabe, a troca (custo, prazo, recarga), a perda sem querer e o aprendizado.
 /// O jogador e o NPC trocam pela mesma <see cref="Switch"/>. O fim (prazo ou energia) é um evento agendado em ms; as outras perdas
-/// são conferidas quando a causa acontece (ferimento) e de hora em hora.</summary>
-public static class PowerForms
+/// são conferidas quando a causa acontece (ferimento, emoção) e de hora em hora.</summary>
+public static partial class PowerForms
 {
-    private const int ContactCells = 1;
-
     /// <summary>A forma de id <paramref name="formId"/> entre os poderes DELE (a forma não dá outra forma), com o poder que a declara.</summary>
     public static (PowerDescriptor Power, PowerFormDescriptor Form)? Find(WorldState world, ExtraordinaryCarrierState carrier, string formId)
     {
@@ -66,18 +64,22 @@ public static class PowerForms
         var paid = ExtraordinaryInvocationEngine.PayCosts(world, ctx, npc, power.Id, form.Costs);
         if (!paid.IsSuccess) return Result<Unit>.Fail($"{PlayerCommands.Conflict} {paid.Error}");
         PowerEmissions.Refresh(world, ctx, npc);
+        long? had = world.CarrierOf(npc.Id)!.Runtime is { EnergyMilli: not null, FormId: not null } ? PowerEnergy.NowMilli(world, world.CarrierOf(npc.Id)!) : null;
         if (world.CarrierOf(npc.Id)!.Runtime?.FormId is not null) Leave(world, ctx, npc, "troca");
         var carrier = world.CarrierOf(npc.Id)!;
+        var settled = PowerEnergy.Settled(world, carrier);
         long now = world.CurrentDate.TotalMilliseconds;
         Wear(world, npc, carrier with
         {
-            Runtime = PowerEnergy.Settled(world, carrier) with { FormId = formId, FormSinceMs = now, FormUntilMs = 0, ChargeFromMs = null },
+            // de forma a forma o teto é o da nova, não o do corpo de base por onde passou
+            Runtime = settled with { FormId = formId, FormSinceMs = now, FormUntilMs = 0, ChargeFromMs = null, EnergyMilli = had ?? settled.EnergyMilli },
         });
         Refresh(world, npc);
         Reschedule(world, ctx, npc);
         ctx.LogEvent(WorldEventKind.PowerFormChanged, $"{npc.Id.Value}|{power.Id}|{formId}|assumiu", PowerRealtimeSystem.SystemName);
         PowerWitness.Shown(world, ctx, npc, power);
         PowerArtifacts.Wear(world, ctx, npc);
+        PlayerStance.Stay(world, npc); // #958
         return Result<Unit>.Ok(Unit.Value);
     }
 
@@ -102,6 +104,7 @@ public static class PowerForms
         Refresh(world, npc);
         ctx.LogEvent(WorldEventKind.PowerFormChanged, $"{npc.Id.Value}|{found?.Power.Id}|{formId}|{reason}", PowerRealtimeSystem.SystemName);
         PowerMobility.CheckHold(world, ctx, npc, hourly: false); // o voo que a forma dava acaba com ela
+        if (npc.ControllerId is not null) PlayerCommands.WakeNow(world, npc); // #958: o corpo conduzido olha o que esperou enquanto a forma durou
     }
 
     /// <summary>Remarca o fim da forma: o prazo dela ou quando a energia acaba no saldo de agora, o que vier antes. Evento velho não
@@ -170,53 +173,6 @@ public static class PowerForms
             _ => affect.Shame,
         };
     }
-
-    /// <summary>De hora em hora: aprende cada forma cuja regra vale agora (qualquer uma das regras do dado basta).</summary>
-    internal static void LearnDue(WorldState world, TickContext ctx, Npc npc)
-    {
-        if (world.CarrierOf(npc.Id) is not { } carrier) return;
-        if (!Unlearned(world, carrier)) return;
-        for (int p = 0; p < carrier.PowerIds.Count; p++)
-        {
-            if (PowerEffects.Find(world, carrier.PowerIds[p]) is { Forms: { } forms } power)
-                for (int f = 0; f < forms.Count; f++) carrier = Learned(world, ctx, npc, carrier, power, forms[f]);
-        }
-    }
-
-    private static ExtraordinaryCarrierState Learned(WorldState world, TickContext ctx, Npc npc, ExtraordinaryCarrierState carrier, PowerDescriptor power, PowerFormDescriptor form)
-    {
-        if (Knows(carrier, form)) return carrier;
-        string? how = null;
-        for (int i = 0; how is null && i < form.Learn.Count; i++)
-            if (PowerFormTokens.Learn(form.Learn[i]) is { IsSuccess: true, Value: var rule } && Taught(world, ctx, npc, carrier, rule)) how = form.Learn[i];
-        if (how is null) return carrier;
-        var runtime = carrier.Runtime ?? new PowerRuntime();
-        var learned = (runtime.LearnedForms ?? []).Append(form.Id).OrderBy(id => id, StringComparer.Ordinal).ToList();
-        carrier = carrier with { Runtime = runtime with { LearnedForms = learned } };
-        world.UpsertExtraordinaryCarrier(carrier);
-        ctx.LogEvent(WorldEventKind.PowerFormLearned, $"{npc.Id.Value}|{power.Id}|{form.Id}|{how}", PowerRealtimeSystem.SystemName);
-        return carrier;
-    }
-
-    private static bool Unlearned(WorldState world, ExtraordinaryCarrierState carrier)
-    {
-        for (int i = 0; i < carrier.PowerIds.Count; i++)
-            if (PowerEffects.Find(world, carrier.PowerIds[i]) is { Forms: { } forms })
-                for (int f = 0; f < forms.Count; f++)
-                    if (!Knows(carrier, forms[f])) return true;
-        return false;
-    }
-
-    private static bool Taught(WorldState world, TickContext ctx, Npc npc, ExtraordinaryCarrierState carrier, PowerLearnRule rule) => rule.Kind switch
-    {
-        PowerLearnKind.Training => (carrier.Runtime?.MasteryMilli ?? 0) >= rule.Level * 1000,
-        PowerLearnKind.Emotion => Feels(world, npc, rule.Key, ctx.CurrentTick) >= rule.Level,
-        _ => world.LivingCarriers().Any(other => other.Npc.Id != npc.Id && other.State.Runtime?.FormId == rule.Key && other.Npc.City == npc.City
-            && Near(PlayerGround.PoseOf(world, npc), PlayerGround.PoseOf(world, other.Npc))),
-    };
-
-    private static bool Near(LivingWorld.Domain.Geography.CellCoord a, LivingWorld.Domain.Geography.CellCoord b) =>
-        Math.Abs(a.X - b.X) <= ContactCells && Math.Abs(a.Y - b.Y) <= ContactCells;
 
     /// <summary>A aparência gravada (tamanho) acompanha a forma na hora, sem esperar a hora cheia.</summary>
     private static void Refresh(WorldState world, Npc npc) =>
