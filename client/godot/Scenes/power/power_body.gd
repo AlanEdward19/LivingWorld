@@ -530,7 +530,7 @@ func _settle(limb: Dictionary, was: Array, moved: Transform3D, pace: float) -> v
 	var joint := moved * (was[3] as Vector3) - root
 	var end := _end_of(limb)
 	var pole := _pole(limb)
-	var clear := climb.tilt() * Vector3.UP if climb.treading() else Vector3.FORWARD # para longe da água, ou da parede
+	var clear: Vector3 = climb.tilt() * Vector3.UP if climb.treading() else Vector3.FORWARD # para longe da água, ou da parede
 	for from: Vector3 in [end, kept]:
 		for up in LIFTS:
 			var to := from + Vector3(0, up, 0)
