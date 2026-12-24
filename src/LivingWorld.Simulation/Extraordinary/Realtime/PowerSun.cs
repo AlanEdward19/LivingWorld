@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Astronomy;
 using LivingWorld.Domain.Climate;
@@ -47,8 +48,8 @@ internal static class PowerSun
     {
         if (energy.Sun is not { } sun)
             return IsNight(world, world.CurrentDate.TotalMilliseconds) || PlayerGround.InsideBuilding(world, npc) is not null ? 0 : PowerBody.StarFactor(world, carrier);
-        double light = LightOn(world, npc, carrier, sun);
-        return light == 0 || PlayerGround.InsideBuilding(world, npc) is not null ? 0 : light * PowerBody.StarFactor(world, carrier) * (BandOf(world, sun)?.Percent ?? 100) / 100;
+        if (Height(world, sun, world.CurrentDate.TotalMilliseconds) == 0 || PlayerGround.InsideBuilding(world, npc) is not null) return 0;
+        return LightOn(world, npc, carrier, sun) * PowerBody.StarFactor(world, carrier) * (BandOf(world, sun)?.Percent ?? 100) / 100;
     }
 
     /// <summary>A luz que chega ao corpo ao ar livre neste instante (1 = sol a pino, céu limpo, ao nível do mar).</summary>
@@ -65,6 +66,18 @@ internal static class PowerSun
     internal static double Expected(WorldState world, PowerSunDescriptor sun, CellCoord cell, long hourMs) =>
         Height(world, sun, hourMs) is > 0 and var sky ? sky * (1 - Covered(world, sun, hourMs, fine: false)) * Through(world, sun, cell) * Altitude(world, sun, cell, 0) : 0;
 
+    /// <summary>A hora que começa segue rendendo o que rendia: era e é noite, e a troca com o guardado não muda.</summary>
+    internal static bool Steady(WorldState world, ExtraordinaryCarrierState carrier, PowerSunDescriptor sun)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (Height(world, sun, now) > 0 || now < WorldMillis.PerHour || Height(world, sun, now - WorldMillis.PerHour) > 0) return false;
+        if (sun.Store is not { } store) return true;
+        if (carrier.Runtime is not { } runtime) return false;
+        var (has, max) = PowerEnergy.Reserve(world, carrier);
+        long stored = StoredMilli(world, carrier, store);
+        return runtime.SunPerHour < 0 ? has < max && stored >= -1000 * runtime.SunPerHour : stored == 0 || has >= max && runtime.EnergyPerHour >= 0;
+    }
+
     /// <summary>De dia ou de noite para quem não declara a altura: o mesmo relógio de <c>world:is-night</c>.</summary>
     private static bool IsNight(WorldState world, long ms) => WorldMillis.ToHourFloor(ms) % world.Calendar.HoursPerDay is >= 18 or < 6;
 
@@ -79,8 +92,21 @@ internal static class PowerSun
     /// <summary>O seno da altura do sol no lugar do mundo, no meio da hora de <paramref name="ms"/>.</summary>
     private static double HeightSin(WorldState world, long ms)
     {
-        var calendar = world.Calendar;
         long hour = WorldMillis.ToHourFloor(ms);
+        var day = Skies.GetValue(world, static _ => new Hour[24]);
+        ref var known = ref day[(int)(hour % day.Length)];
+        if (known?.Index != hour) known = new Hour(hour, HeightSinOf(world, hour));
+        return known.Sine;
+    }
+
+    /// <summary>A altura do sol de cada hora do dia, a mesma para todo mundo dali: contada uma vez e refeita do dado, fora do estado.</summary>
+    private sealed record Hour(long Index, double Sine);
+
+    private static readonly ConditionalWeakTable<WorldState, Hour?[]> Skies = [];
+
+    private static double HeightSinOf(WorldState world, long hour)
+    {
+        var calendar = world.Calendar;
         var planet = (world.ClimateRules.Weather ?? WeatherRules.Default).PlanetOrDefault();
         long ofYear = hour % calendar.HoursPerYear;
         return PlanetAstronomy.SunHeightSin(planet, world.Place.LatitudeDeg, ofYear / calendar.HoursPerDay + 0.5,
@@ -117,25 +143,23 @@ internal static class PowerSun
     private const int Steps = 10; // o efeito cai em décimos com a reserva: cada degrau é uma lista montada uma vez
 
     /// <summary>Os efeitos deste poder mudam com a estrela ou com a reserva?</summary>
-    internal static bool Varies(PowerDescriptor power) => power.Energy is { WeakBelow: > 0 }
-        || power.Energy?.Sun?.Stars is { Count: > 0 } stars && stars.Any(band => band.Power < 100 || band.Effects.Count > 0);
+    internal static bool Varies(PowerDescriptor power) => power.Energy is { WeakBelow: > 0 } || VariesByStar(power);
+
+    internal static bool VariesByStar(PowerDescriptor power) => power.Energy?.Sun?.Stars is { Count: > 0 } stars && stars.Any(band => band.Power < 100 || band.Effects.Count > 0);
 
     /// <summary>Quanto dos efeitos do poder falta agora (milésimos), pela cor da estrela e pela reserva baixa.</summary>
     internal static int CutPm(WorldState world, ExtraordinaryCarrierState carrier, PowerDescriptor power) =>
-        power.Energy is not { } energy ? 0 : Cut((energy.Sun is { } sun ? BandOf(world, sun)?.Power ?? 100 : 100) / 100 * Fed(world, carrier, energy));
+        power.Energy is null ? 0 : Cuts(world, power, PowerEnergy.Percent(PowerEnergy.Reserve(world, carrier))).Own;
 
-    /// <summary>O mesmo, dos efeitos que a própria estrela dá: só a reserva os corta.</summary>
-    internal static int GiftCutPm(WorldState world, ExtraordinaryCarrierState carrier, PowerDescriptor power) =>
-        power.Energy is { } energy ? Cut(Fed(world, carrier, energy)) : 0;
+    /// <summary>O mesmo, e o que falta dos efeitos que a própria estrela dá (esses, só a reserva os corta), com a reserva em <paramref name="full"/> %.</summary>
+    internal static (int Own, int Gift) Cuts(WorldState world, PowerDescriptor power, double full)
+    {
+        if (power.Energy is not { } energy) return (0, 0);
+        double fed = full >= energy.WeakBelow ? 1 : Math.Ceiling(Steps * full / energy.WeakBelow) / Steps;
+        return (Cut((energy.Sun is { } sun ? BandOf(world, sun)?.Power ?? 100 : 100) / 100 * fed), Cut(fed));
+    }
 
     private static int Cut(double left) => (int)Math.Round(1000 * (1 - left));
-
-    private static double Fed(WorldState world, ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy)
-    {
-        if (energy.WeakBelow <= 0 || PowerEnergy.MaxMilli(world, carrier) is not (> 0 and var max)) return 1;
-        double full = 100.0 * PowerEnergy.NowMilli(world, carrier) / max;
-        return full >= energy.WeakBelow ? 1 : Math.Ceiling(Steps * full / energy.WeakBelow) / Steps;
-    }
 
     // --- a luz que adoece ---
 
@@ -170,7 +194,7 @@ internal static class PowerSun
     internal static double StoreRate(WorldState world, ExtraordinaryCarrierState carrier, PowerSunStore store, double sun, double rate, double left)
     {
         double stored = StoredMilli(world, carrier, store) / 1000.0, most = store.PerHour * left;
-        double needed = PowerEnergy.NowMilli(world, carrier) >= PowerEnergy.MaxMilli(world, carrier) ? -rate : most - Math.Max(0, sun);
+        double needed = PowerEnergy.Reserve(world, carrier) is var (now, max) && now >= max ? -rate : most - Math.Max(0, sun);
         if (needed > 0) return -Math.Min(Math.Min(needed, most), stored);
         return sun > 0 && stored < store.Max ? sun * store.Keep / 100 : 0;
     }

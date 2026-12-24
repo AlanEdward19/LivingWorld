@@ -304,6 +304,20 @@ public class PowerSunTests
     }
 
     [Fact]
+    public void Through_the_night_the_body_gives_back_only_until_the_reserve_is_full_and_stores_again_at_dawn()
+    {
+        var a = Of(3, Solar("\"Store\": { \"Max\": 100, \"Keep\": 10, \"PerHour\": 8, \"Start\": 1 }", start: 1, max: 24), "sol");
+        Until(a, 19);
+        PowerEnergy.Add(a.World, a.Ctx, a.Hero, -24);
+        for (int i = 0; i < 3; i++) a.Clock.Tick(a.World);
+        Assert.Equal((24, 76), (a.Energy, Sheet(a).Stored!.Value));
+        Until(a, 5);
+        Assert.Equal((24, 76), (a.Energy, Sheet(a).Stored!.Value)); // cheia a reserva, o guardado espera
+        Until(a, 10);
+        Assert.Equal((24, 100), (a.Energy, Sheet(a).Stored!.Value));
+    }
+
+    [Fact]
     public void The_body_stores_part_of_the_sun_and_never_gives_back_more_than_it_has()
     {
         var a = Of(3, Solar("\"Store\": { \"Max\": 30, \"Keep\": 10, \"PerHour\": 8 }", start: 0, max: 5000), "sol");

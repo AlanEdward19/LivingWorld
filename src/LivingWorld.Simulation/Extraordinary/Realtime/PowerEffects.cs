@@ -24,8 +24,13 @@ public static class PowerEffects
         public PowerDescriptor[] Flying { get; } = [.. Powers.Where(power => power.Effects.Any(e => MovementEffectMechanic.Flight.TryParse(e, out _)
             || GravityMechanic.TryParseSelf(e, out double weight) && weight == GravityMechanic.FlightThreshold))];
 
-        /// <summary>#1156: algum destes poderes muda com a estrela daqui ou com a reserva; e a luz de alguma estrela adoece.</summary>
+        /// <summary>A reserva do corpo: a do poder de maior <see cref="PowerEnergyDescriptor.Max"/>; no empate, o primeiro.</summary>
+        public PowerEnergyDescriptor? Energy { get; } = Powers.Select(power => power.Energy).Where(energy => energy is not null).MaxBy(energy => energy!.Max);
+
+        /// <summary>#1156: algum destes poderes muda com a estrela daqui ou com a reserva abaixo de <see cref="WeakBelow"/>; e a luz de alguma estrela adoece.</summary>
         public bool Varies { get; } = Powers.Any(PowerSun.Varies);
+        public bool Starred { get; } = Powers.Any(PowerSun.VariesByStar);
+        public double WeakBelow { get; } = Powers.Max(power => power.Energy?.WeakBelow) ?? 0;
         public bool Sickens { get; } = Powers.Any(power => power.Energy?.Sun?.Stars.Any(star => star.Sickens is not null) == true);
     }
 
@@ -83,6 +88,10 @@ public static class PowerEffects
     /// <summary>Os descritores que valem agora, em ordem de id.</summary>
     public static PowerDescriptor[] Powers(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Powers;
 
+    /// <summary>A reserva do corpo e a forma ativa, que a estica.</summary>
+    internal static (PowerEnergyDescriptor? Energy, PowerFormDescriptor? Form) Held(WorldState world, ExtraordinaryCarrierState carrier) =>
+        SheetOf(world, carrier) is var sheet ? (sheet.Energy, sheet.Form) : default;
+
     /// <summary>Os tokens de efeito que valem agora: os dos poderes, em ordem de id, e por último os da forma ativa. O que enfraquece o portador
     /// cala tudo que age sozinho.</summary>
     public static string[] Of(WorldState world, ExtraordinaryCarrierState carrier) =>
@@ -98,14 +107,17 @@ public static class PowerEffects
     /// <summary>O que fica dos efeitos com uma fraqueza com regra (#1155), sob a estrela daqui e com a reserva de agora (#1156).</summary>
     private static string[] Dampened(WorldState world, ExtraordinaryCarrierState carrier, Sheet sheet)
     {
+        double full = sheet.Energy is null ? 100 : PowerEnergy.Percent(PowerEnergy.Reserve(world, carrier, sheet.Energy, sheet.Form));
+        if (carrier.Runtime?.Weakened is null && !sheet.Starred && full >= sheet.WeakBelow) return sheet.Effects;
         int each = sheet.Varies ? 3 : 1, size = sheet.Powers.Length * each;
         Span<char> cuts = size <= 64 ? stackalloc char[size] : new char[size];
         for (int i = 0; i < sheet.Powers.Length; i++)
         {
             var power = sheet.Powers[i];
-            cuts[i * each] = (char)CutPm(world, carrier, power); // 0 a 1000
+            var (own, gift) = PowerSun.Cuts(world, power, full);
+            cuts[i * each] = (char)Both(world, carrier, power, own); // 0 a 1000
             if (!sheet.Varies) continue;
-            cuts[i * each + 1] = (char)GiftCutPm(world, carrier, power);
+            cuts[i * each + 1] = (char)Both(world, carrier, power, gift);
             cuts[i * each + 2] = (char)(power.Energy?.Sun is { } sun ? PowerSun.BandAt(world, sun) + 1 : 0);
         }
         if (!cuts.ContainsAnyExcept('\0')) return sheet.Effects;
@@ -131,7 +143,7 @@ public static class PowerEffects
         Both(world, carrier, power, power.Energy is null ? 0 : PowerSun.CutPm(world, carrier, power));
 
     private static int GiftCutPm(WorldState world, ExtraordinaryCarrierState carrier, PowerDescriptor power) =>
-        Both(world, carrier, power, PowerSun.GiftCutPm(world, carrier, power));
+        Both(world, carrier, power, PowerSun.Cuts(world, power, PowerEnergy.Percent(PowerEnergy.Reserve(world, carrier))).Gift);
 
     private static int Both(WorldState world, ExtraordinaryCarrierState carrier, PowerDescriptor power, int sky)
     {

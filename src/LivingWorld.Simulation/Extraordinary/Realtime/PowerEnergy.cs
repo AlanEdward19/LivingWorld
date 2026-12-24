@@ -15,13 +15,7 @@ public static class PowerEnergy
 {
     private const int FullMastery = 100_000;
 
-    public static PowerEnergyDescriptor? DescriptorOf(WorldState world, ExtraordinaryCarrierState carrier)
-    {
-        PowerEnergyDescriptor? best = null;
-        foreach (var descriptor in PowerEffects.Powers(world, carrier))
-            if (descriptor.Energy is { } energy && (best is null || energy.Max > best.Max)) best = energy;
-        return best;
-    }
+    public static PowerEnergyDescriptor? DescriptorOf(WorldState world, ExtraordinaryCarrierState carrier) => PowerEffects.Held(world, carrier).Energy;
 
     /// <summary>O poder que dá esta reserva.</summary>
     private static string OwnerOf(WorldState world, ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy)
@@ -32,23 +26,30 @@ public static class PowerEnergy
     }
 
     public static long MaxMilli(WorldState world, ExtraordinaryCarrierState carrier) =>
-        DescriptorOf(world, carrier) is { } energy ? MaxMilli(world, carrier, energy) : 0;
+        PowerEffects.Held(world, carrier) is ({ } energy, var form) ? MaxMilli(carrier, energy, form) : 0;
 
-    private static long MaxMilli(WorldState world, ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy)
+    private static long MaxMilli(ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy, PowerFormDescriptor? form)
     {
         double mastery = (carrier.Runtime?.MasteryMilli ?? 0) / (double)FullMastery;
-        double form = PowerEffects.ActiveForm(world, carrier)?.EnergyFactor ?? 1;
-        return (long)Math.Round(energy.Max * 1000 * (1 + energy.MasteryScale * mastery) * form);
+        return (long)Math.Round(energy.Max * 1000 * (1 + energy.MasteryScale * mastery) * (form?.EnergyFactor ?? 1));
     }
 
     /// <summary>A energia agora, em milésimos. Só lê. Portador que nunca gastou está na reserva inicial do dado.</summary>
-    public static long NowMilli(WorldState world, ExtraordinaryCarrierState carrier)
+    public static long NowMilli(WorldState world, ExtraordinaryCarrierState carrier) => Reserve(world, carrier).Now;
+
+    /// <summary>A energia agora e a reserva cheia, na mesma leitura.</summary>
+    internal static (long Now, long Max) Reserve(WorldState world, ExtraordinaryCarrierState carrier) =>
+        PowerEffects.Held(world, carrier) is ({ } energy, var form) ? Reserve(world, carrier, energy, form) : (0, 0);
+
+    /// <summary>Quanto da reserva há, em %; sem reserva, tudo.</summary>
+    internal static double Percent((long Now, long Max) reserve) => reserve.Max > 0 ? 100.0 * reserve.Now / reserve.Max : 100;
+
+    internal static (long Now, long Max) Reserve(WorldState world, ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy, PowerFormDescriptor? form)
     {
-        if (DescriptorOf(world, carrier) is not { } energy) return 0;
-        long max = MaxMilli(world, carrier, energy);
-        if (carrier.Runtime is not { EnergyMilli: { } stored } runtime) return (long)Math.Round(max * Math.Clamp(energy.Start, 0, 1));
+        long max = MaxMilli(carrier, energy, form);
+        if (carrier.Runtime is not { EnergyMilli: { } stored } runtime) return ((long)Math.Round(max * Math.Clamp(energy.Start, 0, 1)), max);
         long elapsed = Math.Max(0, world.CurrentDate.TotalMilliseconds - runtime.EnergyAtMs);
-        return (long)Math.Clamp(Math.Round(stored + runtime.EnergyPerHour * 1000 * elapsed / WorldMillis.PerHour), 0, max);
+        return ((long)Math.Clamp(Math.Round(stored + runtime.EnergyPerHour * 1000 * elapsed / WorldMillis.PerHour), 0, max), max);
     }
 
     /// <summary>Saldo por hora nas condições de agora: as fontes que valem, a carga e menos o gasto da forma ativa e do voo.</summary>
@@ -166,10 +167,10 @@ public static class PowerEnergy
     {
         if (carrier.Runtime is not { EnergyMilli: not null, ChargeFromMs: null }) return true;
         if (DescriptorOf(world, carrier) is not { } energy) return false;
-        if (energy.Sun is not null) return true; // #1156: a altura, o tempo e a sombra mudam com a hora
+        if (energy.Sun is { } sun && !PowerSun.Steady(world, carrier, sun)) return true; // #1156: a altura, o tempo e a sombra mudam com a hora
         for (int i = 0; i < energy.Regen.Count; i++)
             if (PowerFormTokens.Regen(energy.Regen[i]) is { IsSuccess: true, Value.Source: var source }
-                && (source == PowerEnergySource.Food || source == PowerEnergySource.Sun && world.CurrentDate.Hour is (6 or 18))) return true;
+                && (source == PowerEnergySource.Food || source == PowerEnergySource.Sun && energy.Sun is null && world.CurrentDate.Hour is (6 or 18))) return true;
         return false;
     }
 

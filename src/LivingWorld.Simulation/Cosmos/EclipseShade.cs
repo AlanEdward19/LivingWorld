@@ -51,7 +51,11 @@ internal static class EclipseShade
     {
         if (world.Cosmos is not { } cosmos) return [];
         long index = ms / WindowMs;
-        if (Years.TryGetValue(cosmos, out var had) && had.Index == index) return had.Parts;
+        return Years.TryGetValue(cosmos, out var had) && had.Index == index ? had.Parts : Build(world, cosmos, index); // à parte: a captura alocaria também na leitura
+    }
+
+    private static Part[] Build(WorldState world, CosmosWorld cosmos, long index)
+    {
         // com folga: a hora que atravessa a virada lê os dois lados na mesma conta
         long from = index * WindowMs, to = from + WindowMs + WorldMillis.PerHour;
         var (lat, lon) = SkyDamage.Site(world);
