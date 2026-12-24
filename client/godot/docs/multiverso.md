@@ -41,12 +41,16 @@ refaz o mundo de antes, com o motivo num aviso; 10 s sem ouvir o servidor, tamb�
 **A passagem de quem joga**: `begin` cria a cena → `POST` com `powerId` (`preparing`) → o motor conta as etapas → em `pass`, a tela se cobre → quando
 `universeId` muda, `app.crossed` → o corpo cai com o mundo pela metade (`land`), e o motor fica parado até aí. Tremor, clarão e câmera seguem as Opções.
 
+O portal procura lugar uma vez, ao abrir (`passage_glow.spot`): 2,2 m à frente; com parede, mais perto ou para outro lado; num corredor, menor.
+A prévia traz o preço da travessia **inteira** no corpo e a chance de morrer (`price`, #1158), e o pedido leva o risco lido: se subiu, o motor recusa.
+Com o tempo parado a barra para e diz isso. Quem está perto vê, ouve ou sente a passagem dos outros (`passage_watch.gd`), com a mesma luz.
+
 **Rotas que nasceram para esta tela**: `GET /multiverse/preview?toMs=|universeId=&playerId=` (quem se acha lá, custo e chances; não
 grava nada; `full` diz que já não cabe outra linha) e `asPlayer` em `jump`/`enter` (o criador vai com o meio do próprio corpo: paga e arrisca).
 
 ## Capturas e medida (`--steps`)
 
-`mvmeans[:object]` (abre a régua do poder, ou do objeto) · `mvhold[:segundos]` (segura até chegar, ou solta antes; mede como o `mvgo`) · `mvdiary` · `mvopen` · `mvpick:N` (instante; negativo conta do fim) · `mvfact:N` · `mvask` · `mvhome` · `mvback` · `mvclose` · `mvinfo` ·
+`mvmeans[:object]` (abre a régua do poder, ou do objeto) · `mvhold[:segundos]` (segura até chegar, ou solta antes; mede como o `mvgo`) · `mvdiary` · `mvplace:wall|slope` (leva o corpo à parede mais perto, ou à ladeira mais forte, e diz a que distância a passagem se abriria) · `mvopen` · `mvpick:N` (instante; negativo conta do fim) · `mvfact:N` · `mvask` · `mvhome` · `mvback` · `mvclose` · `mvinfo` ·
 `mvphoto:pasta` (a próxima travessia grava uma foto por etapa; estraga a medida) · `mvcancel` (a próxima desiste assim que der) · `mvgo[:rótulo]` (atravessa, imprime os piores quadros
 com a etapa e a memória, e segue o roteiro no mundo de chegada) · `mvname:nome` · `mvtab:0|1` · `mvline:N` · `mvpin` · `mventer` ·
 `mvdelete` · `mvyes` · `mvdoor` (abre na rua) · `mvwalk[:rótulo]` (abre na rua, anda até lá e mede como o `mvgo`). No menu: `timelines` marca a opção.

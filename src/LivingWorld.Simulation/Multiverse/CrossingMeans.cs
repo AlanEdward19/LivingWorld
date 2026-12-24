@@ -70,7 +70,11 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
         var invoked = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, power, npc.Id);
         if (invoked.Error?.StartsWith("resolution:", StringComparison.Ordinal) == true) return Result<CrossingAttempt?>.Ok(Unopened(invoked.Error));
         if (!invoked.IsSuccess) return Result<CrossingAttempt?>.Fail(invoked.Error!);
-        if (!npc.IsAlive) return Result<CrossingAttempt?>.Fail(Killed);
+        if (!npc.IsAlive) // #1158: nenhum pedido fica no nome do morto
+        {
+            foreach (var request in world.Multiverse!.Requests.Where(r => r.Npc == npc.Id).ToArray()) world.TouchMultiverse().Answered(request);
+            return Result<CrossingAttempt?>.Fail(Killed);
+        }
         if (world.Multiverse!.OngoingOf(npc.Id) is { } begun) world.TouchMultiverse().Put(begun with { ToMs = toMs, ToSeed = toSeed, LineName = lineName });
         return Result<CrossingAttempt?>.Ok(null);
     }

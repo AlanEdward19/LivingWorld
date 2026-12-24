@@ -71,7 +71,7 @@ func spot(actor) -> Vector3:
 		size = fits
 		for turn in [0, 1, -1, 2, -2, 3, -3, 4]:
 			var side: Vector2 = heading.rotated(turn * PI / 4.0)
-			var free := _free(from, side, walls, ground, fits * HALF_M)
+			var free := _free(from, side, walls, ground, fits * Grid.units(HALF_M))
 			if free > far + 0.05:
 				far = free
 				way = side
@@ -85,7 +85,7 @@ func spot(actor) -> Vector3:
 
 
 ## A que distância (em células) de `from`, no rumo `way`, cabe a passagem mais longe: o caminho até ela livre das paredes desenhadas e do chão que o
-## motor não deixa pisar, e o anel dela, de meia largura `half`, sem encostar em parede. 0 = não cabe.
+## motor não deixa pisar, e o anel dela, de meia largura `half` (em células), sem encostar em parede. 0 = não cabe.
 static func _free(from: Vector2, way: Vector2, walls: Array, ground, half: float) -> float:
 	var most := Grid.units(AHEAD_M)
 	var went := 0.0

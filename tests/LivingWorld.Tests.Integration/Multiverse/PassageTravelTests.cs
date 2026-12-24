@@ -500,11 +500,8 @@ public class PassageTravelTests
         var rules = Rules();
         var passage = rules.Passages![0];
         rules = rules with { Passages = [passage with { Prepare = passage.Prepare with { Costs = ["energy.spend:5"] }, Open = passage.Open with { Costs = ["energy.spend:200"] } }] };
-        var data = Powers("multiverse.jump:3600");
-        using var host = new MultiverseHost(rules: rules, powers: data with
-        {
-            Descriptors = [.. data.Descriptors.Select(d => d with { Costs = ["energy.spend:10"], Energy = new PowerEnergyDescriptor(100, []), Toll = new PowerTollDescriptor(0, 0, 0, 1, 0, []) })],
-        });
+        var power = Powers("multiverse.jump:3600").Descriptors[0] with { Costs = ["energy.spend:10"], Energy = new PowerEnergyDescriptor(100, []), Toll = new PowerTollDescriptor(0, 0, 0, 1, 0, []) };
+        using var host = new MultiverseHost(rules: rules, powers: new(true, [power]));
         host.Live(6);
         var me = Embodied(host);
         me.SetHealth(90);
