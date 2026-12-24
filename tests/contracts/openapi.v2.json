@@ -498,12 +498,6 @@
               "string"
             ]
           },
-          "powerId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "universeId": {
             "format": "uuid",
             "type": "string"
@@ -765,12 +759,6 @@
             ]
           },
           "playerId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "powerId": {
             "type": [
               "null",
               "string"
@@ -3259,6 +3247,18 @@
         ]
       }
     },
+    "/cultures": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/cultures/{id}/technologies": {
       "get": {
         "parameters": [
@@ -3483,46 +3483,6 @@
         ]
       }
     },
-    "/multiverse/crossing": {
-      "delete": {
-        "parameters": [
-          {
-            "in": "query",
-            "name": "playerId",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "LivingWorld.Api"
-        ]
-      },
-      "get": {
-        "parameters": [
-          {
-            "in": "query",
-            "name": "playerId",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "LivingWorld.Api"
-        ]
-      }
-    },
     "/multiverse/diff": {
       "get": {
         "parameters": [
@@ -3692,27 +3652,6 @@
         ]
       }
     },
-    "/multiverse/known": {
-      "get": {
-        "parameters": [
-          {
-            "in": "query",
-            "name": "playerId",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "LivingWorld.Api"
-        ]
-      }
-    },
     "/multiverse/preview": {
       "get": {
         "parameters": [
@@ -3739,13 +3678,6 @@
           {
             "in": "query",
             "name": "playerId",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "powerId",
             "schema": {
               "type": "string"
             }
@@ -3782,13 +3714,6 @@
                 "integer",
                 "string"
               ]
-            }
-          },
-          {
-            "in": "query",
-            "name": "playerId",
-            "schema": {
-              "type": "string"
             }
           }
         ],
@@ -6001,7 +5926,71 @@
         ]
       }
     },
+    "/world/ground": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "x",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "y",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/world/info": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/world/mines": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/world/relief": {
       "get": {
         "responses": {
           "200": {
@@ -6015,6 +6004,33 @@
     },
     "/world/save": {
       "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/world/section": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "y",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"

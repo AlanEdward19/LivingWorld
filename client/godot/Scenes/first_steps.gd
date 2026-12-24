@@ -73,6 +73,8 @@ const SHORTCUTS: Array[Array] = [
 	["Ver por dentro (raio-x)", "X"],
 	["Planta da cidade (ruas, obras, acessos, pessoas)", "P"],
 	["Mapa de calor do pisoteio das ruas", "H"],
+	["Corte do chão: solo, rocha, minério e minas (mundo com relevo)", "U"],
+	["Andar por dentro da gruta mais perto (mundo com relevo)", "G · clique na boca"],
 	["Prédio de trás sob o cursor", "Tab · Alt + rodinha"],
 	["Som liga/desliga", "M"],
 	["Minimapa", "K"],
