@@ -549,6 +549,35 @@ public sealed class CreditTests
         Assert.Equal(loan.Principal, earner.Wallet.Amount);
     }
 
+    /// <summary>#165: a carteira cheia de quem está preso não alimenta a casa: ela pede emprestado como se não a tivesse. Solto, a mesma moeda basta.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_coin_of_a_prisoner_does_not_keep_the_household_from_borrowing_for_food(bool jailed)
+    {
+        var v = Make();
+        var house = v.World.Households.OrderBy(h => h.Id.Value).First(h => h.Members.Count(m => v.World.FindNpc(m) is { IsAlive: true }) >= 2
+            && h.Members.Any(m => v.World.FindNpc(m)?.Employer is { } e && v.World.FindWorkplace(e)!.LocationType.Id == 1));
+        foreach (var (resource, units) in house.Stock.ToList()) house.Withdraw(resource, units);
+        var earner = house.Members.Select(m => v.World.FindNpc(m)!).First(m => m.Employer is not null);
+        foreach (var m in house.Members.Select(id => v.World.FindNpc(id)!).Where(m => m != earner)) m.Fire();
+        if (earner.Profession.Id != 1) earner.SwitchProfession(new ProfessionType(1));
+        foreach (var w in v.World.Workplaces) w.SetPrice(new LivingWorld.Domain.Geography.ResourceType(v.World.EconomyRules.FoodResourceId), 2);
+        var friend = Person(v.World, "amigo", 50);
+        friend.CreditWallet(new Money(100_000));
+        var bond = v.World.GetOrCreateRelationship(new RelationshipKey(friend.Id, earner.Id), 0);
+        for (int i = 0; i < 25; i++) bond.ApplyEvent(RelationshipEventType.Help, v.World.FamilyRules);
+        v.World.GetOrCreateRelationship(new RelationshipKey(earner.Id, friend.Id), 0);
+        var rich = house.Members.Select(m => v.World.FindNpc(m)!).First(m => m.IsAlive && m != earner);
+        rich.CreditWallet(new Money(50_000));
+        if (v.World.Crime is null) v.World.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        if (jailed) LivingWorld.Simulation.Crime.CourtCustody.Put(v.World, rich, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, rich.CurrentLocation, null, v.World.CurrentDate.TotalHours);
+
+        new WorkingCapitalSystem(ScenarioRunner.DefaultSkillsRules).Tick(v.World, v.Ctx);
+
+        Assert.Equal(jailed, v.World.Credit?.Loans.Any(l => l.Purpose == LoanPurpose.Food && l.Borrower == earner.Id.Value) == true);
+    }
+
     [Fact]
     public void A_stranger_does_not_lend_for_food_without_a_pledge()
     {

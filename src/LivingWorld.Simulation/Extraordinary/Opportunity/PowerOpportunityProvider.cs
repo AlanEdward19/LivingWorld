@@ -64,9 +64,14 @@ public static class PowerOpportunityProvider
                 continue;
             }
 
+            var (pays, danger, strain) = PowerToll.Gauge(world, npc, descriptor); // #1158: o que cobra do corpo pesa na vontade de usar
+            if (!pays) continue;
+
             if (AfterlifeOpportunity.For(world, npc, descriptor, effects) is { } beyond) // #217: o alvo é um morto
             {
-                if (beyond.Opportunity is { } one) results.Add(one);
+                if (beyond.Opportunity is { } one)
+                    results.Add(descriptor.Toll is null ? one
+                        : PowerToll.Weighed(npc, descriptor, one.MechanicToken, danger, strain) with { SuggestedTarget = one.SuggestedTarget, Pull = one.Pull });
                 continue;
             }
 
@@ -76,7 +81,7 @@ public static class PowerOpportunityProvider
                 {
                     if (registry.Resolve(effectToken) is null) continue;
                     if (!seenTokens.Add(effectToken)) continue;
-                    results.Add(PowerOpportunity.FromDescriptor(descriptor, effectToken));
+                    results.Add(descriptor.Toll is null ? PowerOpportunity.FromDescriptor(descriptor, effectToken) : PowerToll.Weighed(npc, descriptor, effectToken, danger, strain));
                 }
                 catch
                 {
