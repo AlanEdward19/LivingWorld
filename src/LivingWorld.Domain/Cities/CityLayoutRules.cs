@@ -86,8 +86,9 @@ public sealed record CityLayoutRules(
     public static CityLayoutRules Default { get; } = new();
 
     /// <summary>#860: a planta de um mundo salvo sem ela. Todo mundo novo grava a sua (<c>WorldState</c>), então o nulo só vem de antes da #659, e
-    /// nasceu com esta. Congelada: quem mudar o padrão de um campo escreve aqui o valor de antes.</summary>
-    public static CityLayoutRules Unsaved { get; } = new(SquareRadiusCells: 3) { LaneWidthCells = null, RowGapCells = null, SquareMapShare = null };
+    /// nasceu com esta. Congelada: quem mudar o padrão de um campo escreve aqui o valor de antes. <c>Streets</c> sem nada: as regras que só
+    /// <see cref="StreetRules.Default"/> liga vieram depois desses mundos.</summary>
+    public static CityLayoutRules Unsaved { get; } = new(SquareRadiusCells: 3) { LaneWidthCells = null, RowGapCells = null, SquareMapShare = null, Streets = new() };
 
     /// <summary>A regra de antes do AD-173, para medir pareado.</summary>
     public static CityLayoutRules Off { get; } = new(Enabled: false);

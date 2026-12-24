@@ -137,6 +137,7 @@
   ],
 
   "Presence": { "Water": {} },
+  "Dearth": { "Kitchen": {}, "Theft": {} },
   "PoolLife": { "Families": {}, "Memories": {} },
   "CitiesEnabled": true,
   "FoodShortageThreshold": 0.1,
@@ -164,7 +165,7 @@
     }
   },
   "Emergence": { "Enabled": true },
-  "Invention": { "Cargo": {} },
+  "Invention": { "Cargo": {}, "Haul": {} },
   "Cities": [
     {
       "Name": "vila",

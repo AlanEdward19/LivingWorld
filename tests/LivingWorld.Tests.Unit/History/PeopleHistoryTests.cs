@@ -232,9 +232,9 @@ public class PeopleHistoryTests
         var people = NewWorld();
         SignificanceCalculator.TryRecord(new WorldEvent(1, WorldEventKind.Birth, old.Facts[0].Payload), people, people.HistoryRules);
         old.CurrentDate = people.CurrentDate = people.CurrentDate.AddHours(24);
-        Assert.Null(new LineDigest(old).FirstFactNotIn(new LineDigest(people), 0));
+        Assert.Null(new LineDigest(old).FactsNotIn(new LineDigest(people), 0).FirstOrDefault());
         SignificanceCalculator.TryRecord(new WorldEvent(12, WorldEventKind.Marriage, $"{person.Id.Value}|3"), old, old.HistoryRules);
-        Assert.Equal(WorldEventKind.Marriage, new LineDigest(old).FirstFactNotIn(new LineDigest(people), 0)!.Kind);
+        Assert.Equal(WorldEventKind.Marriage, new LineDigest(old).FactsNotIn(new LineDigest(people), 0).FirstOrDefault()!.Kind);
     }
 
     /// <summary>O índice de quem segue rodando é o mesmo de quem salvou e reabriu, também quando o morto já foi para o arquivo frio.</summary>

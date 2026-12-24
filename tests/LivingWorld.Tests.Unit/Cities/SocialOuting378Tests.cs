@@ -67,11 +67,11 @@ public class SocialOuting378Tests
     public void Whoever_goes_out_to_see_people_and_finds_nobody_gives_up_and_goes_home_and_the_square_with_people_keeps_them()
     {
         var seeds = new[] { 275UL, 276UL, 277UL, 278UL, 279UL };
-        // #468: a regra vale nos dois bairros; o achado (horas seguidas sozinho no largo sem a regra) é do antigo: no de hoje a espera sem a regra vai de 65 a 90 min
+        // #468: a regra vale nos dois bairros; o achado (horas seguidas sozinho no largo sem a regra) é do antigo: no de hoje a espera sem a regra é mais curta, e a soma pede mais sementes (as cinco e mais dez)
         foreach (bool old in new[] { false, true })
         {
             Action<JsonObject> map = root => { if (old) SmallMaps.OldNeighborhood(root); };
-            var rows = seeds.Select(seed => (Seed: seed, Now: Measure(seed, map), Before: Measure(seed, root => { map(root); WithoutOuting(root); }))).ToList();
+            var rows = (old ? seeds : [.. seeds, .. Enumerable.Range(1, 10).Select(s => (ulong)s)]).AsParallel().AsOrdered().Select(seed => (Seed: seed, Now: Measure(seed, map), Before: Measure(seed, root => { map(root); WithoutOuting(root); }))).ToList();
             string table = (old ? "bairro antigo: " : "bairro de hoje: ") + string.Join("; ", rows.Select(r => $"{r.Seed}: sozinho {r.Before.AloneHours:F1} -> {r.Now.AloneHours:F1} h (maior espera {r.Before.LongestAloneMin:F0} -> {r.Now.LongestAloneMin:F0} min), com gente {r.Before.CompanyHours:F1} -> {r.Now.CompanyHours:F1} h"));
             if (old) Assert.True(rows.Count(r => r.Before.LongestAloneMin >= 90) >= 2, table); // o achado: sem a regra, horas seguidas no largo sem ninguém (279: Seu Joaquim)
             foreach (var r in rows)

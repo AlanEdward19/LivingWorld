@@ -64,7 +64,7 @@ public class BedCuddle369Tests
         foreach (ulong seed in new[] { 275UL, 11UL, 123UL })
         {
             var rule = Nights(seed, 14, r => SandboxFixtures.WithoutFoodKinds505(r));
-            var control = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMealsOut349(r)))); // #349: o controle no mundo de antes da comida de fora
+            var control = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMaking304(SandboxFixtures.WithoutMealsOut349(r))))); // #349: o controle no mundo de antes da comida de fora
             todayCuddled += Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(r))).Cuddled; // e no de hoje, sempre menos que com a proposta
             Assert.True(rule.Nights >= 10, $"semente {seed}: o casal deita com o outro acordado em casa quase toda noite ({rule.Nights})");
             (nights, cuddled) = (nights + rule.Nights, cuddled + rule.Cuddled);

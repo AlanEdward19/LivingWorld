@@ -60,6 +60,57 @@ public class EmptySquare961Tests
         Assert.True(free > 1000, $"sem motivo, a pessoa pode sair: {free}");
     }
 
+    /// <summary>#1027: a refeição aberta em que a pessoa só espera o cônjuge também segura (é em casa que se espera). Antes a Helena, esperando o Marcos para o café, ia ao largo, a fome a chamava de volta em 5 min, e em
+    /// casa ela esperava de novo: três voltas em meia hora na semente 3.</summary>
+    [Fact]
+    public void At_home_waiting_for_the_spouse_to_eat_nobody_leaves_for_the_square()
+    {
+        int waiting = 0;
+        foreach (ulong seed in new[] { 3UL, 6UL, 9UL })
+        {
+            var run = Couple(body: false, 7, seed);
+            Live(run, 12, world =>
+            {
+                long now = world.CurrentDate.TotalMilliseconds, end = now + SocialOuting.RulesOf(world)!.WorthMin * Minute;
+                foreach (var npc in world.Npcs)
+                {
+                    if (!npc.IsAlive || npc.CurrentAction == ActionType.Sleep || npc.Household is not { } h || npc.CurrentLocation != world.FindHousehold(h)!.Location) continue;
+                    if (HomePlan.CallsHome(world, npc, end) || !HomePlan.CallsHome(world, npc, end, awake: true)) continue; // de pé, só a espera pelo cônjuge separa as duas perguntas
+                    waiting++;
+                    Assert.True(SocialOuting.CalledBackSoon(world, npc, now), $"{npc.Name} sairia esperando o cônjuge em {world.CurrentDate}");
+                }
+            });
+        }
+
+        Assert.True(waiting > 0, "ninguém esperou o cônjuge");
+    }
+
+    /// <summary>#1027: quem ainda dorme e vai se levantar para sair olha as necessidades na queda da vigília: a bexiga cai mais devagar no sono, e o Marcos saía da cama direto para o largo e voltava em 5 min para o vaso, antes do turno.</summary>
+    [Fact]
+    public void Who_is_still_asleep_asks_with_the_waking_decay()
+    {
+        var lower = new Dictionary<string, int> { ["bladder"] = 0, ["hunger"] = 0, ["thirst"] = 0 };
+        Live(Couple(body: false, 7, 3), 3, world =>
+        {
+            long now = world.CurrentDate.TotalMilliseconds, end = now + 60 * Minute;
+            foreach (var npc in world.Npcs)
+            {
+                if (!npc.IsAlive || npc.ExtraNeeds is null) continue;
+                foreach (string need in lower.Keys.ToList())
+                {
+                    double same = HomeLife.Value(world, npc, need, end)!.Value, up = HomeLife.AwakeValue(world, npc, need, end)!.Value;
+                    if (npc.CurrentAction != ActionType.Sleep) Assert.Equal(same, up); // de pé, é a mesma conta
+                    else if (npc.SleepNeed.DecayRatePerHour < 0 && same > 0)
+                    {
+                        Assert.True(up <= same + 0.5, $"{npc.Name}, {need}: {up:F1} de pé, {same:F1} dormindo"); // a taxa da bexiga se refaz de hora em hora: logo ao deitar as duas ainda são iguais
+                        if (up < same - 0.3) lower[need]++;
+                    }
+                }
+            }
+        });
+        Assert.All(lower, l => Assert.True(l.Value > 100, $"{l.Key}: só {l.Value} leituras de quem dorme caem mais de pé"));
+    }
+
     /// <summary>Sem <c>worthMin</c> no dado nada segura: é o mundo de antes.</summary>
     [Fact]
     public void Without_the_data_nothing_holds_anyone_at_home()

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LivingWorld.Domain.Atmosphere;
 
 /// <summary>#317 (ADR-0071): o que o vendaval faz com as pessoas e com a lavoura. A partir de <see cref="WindMs"/> (força 8 na escala de Beaufort:
@@ -18,6 +20,24 @@ public sealed record GaleRules
     /// <summary>Parte do grão em pé que cada dia de vendaval deita e perde (escolhido, dentro dos 7% a 80% de Berry et al. 2004 para o trigo acamado).</summary>
     public double CropLoss { get; init; } = 0.2;
 
+    /// <summary>#966: parte do vento do ciclone das latitudes médias que chega à cidade; nulo (o padrão, fora do snapshot) = ele só traz chuva. Só conta
+    /// a partir de <see cref="WindMs"/>: o vento comum dele já está na climatologia do lugar.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? CycloneWindShare { get; init; }
+
+    /// <summary>#966: quantas horas antes o céu e o mar avisam. Com o aviso, quem está na rua se recolhe na hora anterior ao vendaval, e o fim dele
+    /// também vira notícia. Nulo (o padrão, fora do snapshot) = ele chega sem aviso.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? WarningHours { get; init; }
+
+    /// <summary>O vento (m/s) que o ciclone das latitudes médias traz a <paramref name="km"/> do centro: metade no centro, o maior a 3/10 do raio, 3/10
+    /// na borda (forma escolhida; a frequência se confere em <c>docs/domain/planet-storms.md</c>); 0 se não chega a vendaval.</summary>
+    public double CycloneWindAt(StormFix fix, double km)
+    {
+        double x = km / fix.RadiusKm;
+        if (CycloneWindShare is not { } share || x >= 1) return 0;
+        double wind = share * fix.WindMs * (x < 0.3 ? 0.5 + x / 0.6 : 1.3 - x);
+        return wind >= WindMs ? wind : 0;
+    }
+
     /// <summary>A chance de se ferir numa hora na rua com vento de <paramref name="windMs"/>.</summary>
     public double HurtChance(double windMs) => Math.Clamp((windMs - HurtMs) * HurtPerHourPerMs, 0, 1);
 
@@ -27,5 +47,7 @@ public sealed record GaleRules
         : !(r.HomeWalkMinutes is >= 0 and <= 600) ? "HomeWalkMinutes: fora de [0, 600]"
         : !(r.HurtPerHourPerMs is >= 0 and <= 1) ? "HurtPerHourPerMs: fora de [0, 1]"
         : r.HurtHealth is < 0 or > 100 ? "HurtHealth: fora de [0, 100]"
-        : !(r.CropLoss is >= 0 and <= 1) ? "CropLoss: fora de [0, 1]" : null;
+        : !(r.CropLoss is >= 0 and <= 1) ? "CropLoss: fora de [0, 1]"
+        : r.CycloneWindShare is { } share && !(share is >= 0 and <= 2) ? "CycloneWindShare: fora de [0, 2]"
+        : r.WarningHours is < 1 or > 12 ? "WarningHours: fora de [1, 12]" : null;
 }
