@@ -3,6 +3,7 @@ using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History.Towns;
 
 namespace LivingWorld.Simulation.Multiverse;
 
@@ -20,6 +21,7 @@ public sealed class LineDigest
     private readonly ulong _seed;
     private readonly UniverseLineage? _lineage;
     private readonly WorldDate _now;
+    private readonly long _hoursPerYear;
     private readonly Dictionary<long, Person> _people;
     private readonly Dictionary<long, WorldDate> _archived;
     private readonly Dictionary<(long Mother, string Name), Person> _children = [];
@@ -30,7 +32,7 @@ public sealed class LineDigest
 
     public LineDigest(WorldState world)
     {
-        (_seed, _lineage, _now) = (world.Seed, world.Multiverse?.Lineage, world.CurrentDate);
+        (_seed, _lineage, _now, _hoursPerYear) = (world.Seed, world.Multiverse?.Lineage, world.CurrentDate, world.Calendar.HoursPerYear);
         _people = world.Npcs.ToDictionary(n => n.Id.Value, n => new Person(n.Name, n.BirthDate, n.IsAlive, n.DeathDate is not null, n.MotherId?.Value));
         foreach (var child in _people.Values.Where(p => p.Mother is not null)) _children[(child.Mother!.Value, child.Name)] = child;
         // o arquivo dos mortos é um só para a linha inteira: num instante antigo ele já traz quem ainda vai morrer
@@ -61,9 +63,11 @@ public sealed class LineDigest
     {
         long horizon = Math.Min(NowMs, there.NowMs);
         var known = there._facts.Where(f => f.Tick * WorldMillis.PerHour >= since).Select(Words).ToHashSet();
-        return [.. _facts.Where(f => f.Tick * WorldMillis.PerHour >= since && f.Tick * WorldMillis.PerHour <= horizon && !known.Contains(Words(f)))
+        return [.. _facts.Where(f => f.Tick * WorldMillis.PerHour >= since && f.Tick * WorldMillis.PerHour <= horizon && !known.Contains(Words(f)) && Closed(f))
             .OrderBy(f => f.Tick).ThenBy(f => f.Id.Value)];
 
+        // o fato que resume o ano (#827) só existe depois da virada, com a data do último caso: antes de os dois lados virarem o ano, não separa ninguém
+        bool Closed(Fact fact) => TownHistory.SeriesOf(fact) is null || (fact.Tick / _hoursPerYear + 1) * _hoursPerYear * WorldMillis.PerHour < horizon;
         static (long, WorldEventKind, string) Words(Fact fact) => (fact.Tick, fact.Kind, fact.Payload);
     }
 

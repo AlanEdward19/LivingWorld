@@ -1,5 +1,6 @@
 {
  "Epoch": {},
+ "TownHistory": {},
  "Presentation": { "Wardrobe": "modern", "Name": "Bairro", "Era": "Dias de hoje", "Description": "Um bairro de cem moradores: mercado, oficina, fim de semana livre, poucos filhos e muita velhice.", "Technology": "Rua calçada, água encanada, remédio e contraceptivo." },
  "Descriptors": {
   "Resource": [

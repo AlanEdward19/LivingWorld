@@ -1,5 +1,6 @@
 {
  "Epoch": {},
+ "TownHistory": {},
  "Presentation": { "Name": "Acampamento", "Era": "Pré-história: coleta, caça e pedra", "Description": "Umas poucas famílias que vivem do que a terra dá. Ninguém planta, ninguém manda, e a briga se resolve entre parentes.", "Technology": "Fogo e pedra lascada. O resto alguém ainda vai inventar." },
  "Descriptors": {
   "Resource": [
