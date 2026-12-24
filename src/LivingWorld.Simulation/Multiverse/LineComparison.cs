@@ -56,13 +56,13 @@ public sealed class LineDigest
 
     public LineFigures Figures(long since) => new(NowMs, _population, _births.Count(ms => ms > since), _deaths.Count(ms => ms > since), _wealth, _cities, _technologies);
 
-    /// <summary>O primeiro fato depois da separação que o outro lado não viveu igual (o que os dois viveram, na mesma hora, não separa).</summary>
-    public Fact? FirstFactNotIn(LineDigest there, long since)
+    /// <summary>Os fatos depois da separação que o outro lado não viveu igual, na ordem em que aconteceram (o que os dois viveram, na mesma hora, não separa).</summary>
+    public List<Fact> FactsNotIn(LineDigest there, long since)
     {
         long horizon = Math.Min(NowMs, there.NowMs);
         var known = there._facts.Where(f => f.Tick * WorldMillis.PerHour >= since).Select(Words).ToHashSet();
-        return _facts.Where(f => f.Tick * WorldMillis.PerHour >= since && f.Tick * WorldMillis.PerHour <= horizon && !known.Contains(Words(f)))
-            .OrderBy(f => f.Tick).ThenBy(f => f.Id.Value).FirstOrDefault();
+        return [.. _facts.Where(f => f.Tick * WorldMillis.PerHour >= since && f.Tick * WorldMillis.PerHour <= horizon && !known.Contains(Words(f)))
+            .OrderBy(f => f.Tick).ThenBy(f => f.Id.Value)];
 
         static (long, WorldEventKind, string) Words(Fact fact) => (fact.Tick, fact.Kind, fact.Payload);
     }
@@ -96,15 +96,15 @@ public sealed class LineDigest
 
 /// <summary>#690: duas linhas lado a lado. Só lê. Universos sem raiz comum não têm gente em comum: comparam-se os números.</summary>
 public sealed record LineComparison(
-    long? SharedUntilMs, LineFigures A, LineFigures B, Fact? FirstOnlyInA, Fact? FirstOnlyInB,
+    long? SharedUntilMs, LineFigures A, LineFigures B, IReadOnlyList<Fact> FactsOnlyInA, IReadOnlyList<Fact> FactsOnlyInB,
     IReadOnlyList<OnlyHere> OnlyInA, IReadOnlyList<OnlyHere> OnlyInB, int SameInBoth)
 {
     /// <param name="oneLine">Os dois são a mesma linha em dois instantes, mesmo que o mais antigo tenha sido gravado pela mãe dela.</param>
     public static LineComparison Between(LineDigest a, LineDigest b, bool oneLine = false)
     {
-        if (LineDigest.SharedUntilMs(a, b) is not { } since) return new LineComparison(null, a.Figures(0), b.Figures(0), null, null, [], [], 0);
+        if (LineDigest.SharedUntilMs(a, b) is not { } since) return new LineComparison(null, a.Figures(0), b.Figures(0), [], [], [], [], 0);
         var onlyA = a.PeopleNotIn(b, since, oneLine);
-        return new LineComparison(since, a.Figures(since), b.Figures(since), a.FirstFactNotIn(b, since), b.FirstFactNotIn(a, since),
+        return new LineComparison(since, a.Figures(since), b.Figures(since), a.FactsNotIn(b, since), b.FactsNotIn(a, since),
             onlyA, b.PeopleNotIn(a, since, oneLine), a.Alive - onlyA.Count);
     }
 }

@@ -42,9 +42,9 @@ public sealed class WildlifeTests
         return world;
     }
 
-    private static Animal Of(long id, SpeciesBody body, int ageDays, int x = 1, int y = 1, double energy = 100, int? grams = null) =>
+    private static Animal Of(long id, SpeciesBody body, int ageDays, int x = 1, int y = 1, double energy = 100) =>
         new(new AnimalId(id), body.Species, new CellCoord(x, y), true, null, LazyNeed.Initial((int)energy, 0, 0))
-        { BornTick = -(long)ageDays * DayHours, AdultGrams = grams ?? body.AdultGrams };
+        { BornTick = -(long)ageDays * DayHours };
 
     // ---------- corpo
 
@@ -56,7 +56,7 @@ public sealed class WildlifeTests
         var world = Wild(Rules, 0, newborn, grown);
 
         Assert.Equal(Rabbit.BirthGrams, AnimalBody.Grams(world, Rabbit, newborn, 0));
-        Assert.InRange(AnimalBody.Grams(world, Rabbit, grown, 0) / (double)Rabbit.AdultGrams, 0.94, 0.97);
+        Assert.InRange(AnimalBody.Grams(world, Rabbit, grown, 0) / (double)AnimalBody.AdultGrams(Rabbit, grown), 0.94, 0.97);
     }
 
     [Fact]
@@ -82,9 +82,10 @@ public sealed class WildlifeTests
 
         Assert.NotEmpty(kids);
         Assert.All(kids, k => Assert.True(k.BornTick > 0));
-        Assert.True(kids.Select(k => k.AdultGrams).Distinct().Count() > 1, "cada um com o seu porte");
+        Assert.True(kids.Select(k => AnimalBody.AdultGrams(Rabbit, k)).Distinct().Count() > 1, "cada um com o seu porte");
         var back = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
         Assert.Equal(world.Fauna, back.Fauna);
+        Assert.All(kids, k => Assert.InRange(AnimalBody.AdultGrams(Rabbit, k), Rabbit.AdultGrams * (1 - Rabbit.SizeSpread) - 1, Rabbit.AdultGrams * (1 + Rabbit.SizeSpread) + 1));
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(back));
     }
 

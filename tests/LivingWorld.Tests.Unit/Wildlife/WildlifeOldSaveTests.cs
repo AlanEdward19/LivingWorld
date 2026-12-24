@@ -9,7 +9,7 @@ namespace LivingWorld.Tests.Unit.Wildlife;
 /// <summary>Regra do épico #687: o mundo gravado antes da #167 (sem os campos dela no JSON) reabre com o mesmo hash canônico.</summary>
 public sealed class WildlifeOldSaveTests
 {
-    private static readonly string[] New = ["WildlifeRules", "Wildlife", "Granary", "HarvestMemory", "BornTick", "AdultGrams", "SeasonDeathPerC", "IndoorContagionPerC", "RoughSleepContagion"];
+    private static readonly string[] New = ["WildlifeRules", "Wildlife", "Granary", "HarvestMemory", "BornTick", "SeasonDeathPerC", "IndoorContagionPerC", "RoughSleepContagion"];
 
     [Fact]
     public void A_world_saved_before_the_rule_reopens_with_the_same_hash()

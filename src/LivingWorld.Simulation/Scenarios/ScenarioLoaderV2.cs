@@ -31,10 +31,11 @@ public static class ScenarioLoaderV2
     /// <param name="progress">AD-175: avisado com cada etapa de <see cref="ScenarioLoadStages"/> ao começá-la; só informa
     /// (a tela de carregamento do cliente), não muda nada no mundo nem na ordem do que é montado.</param>
     /// <param name="names">#732: recebe os nomes que o cenário declara e diz quais o mundo guarda (os que o período dele não tem). Nulo: não guarda nenhum.</param>
+    /// <param name="shared">As crônicas e as conversas que quem hospeda o mundo lê; sem elas, o relógio usa instâncias só dele.</param>
     public static Result<(WorldState World, WorldClock Clock)> LoadWorld(
         string json, int maxIterationsPerTick = 1000, Action<string>? progress = null,
-        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null) =>
-        Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false, names);
+        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null, HostedSystems? shared = null) =>
+        Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false, names, shared);
 
     /// <summary>#539 (AD-390): a planta do Novo mundo: o mapa, as cidades e os locais de trabalho autorados postos pelo MESMO
     /// <see cref="WorkplacePlacer"/> e na mesma ordem da criação (antes das casas), sem famílias, economia nem relógio. O ponto
@@ -48,7 +49,7 @@ public static class ScenarioLoaderV2
 
     private static Result<(WorldState World, WorldClock Clock)> Load(
         string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces,
-        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null)
+        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null, HostedSystems? shared = null)
     {
         progress?.Invoke(ScenarioLoadStages.Terrain);
         if (LivingWorld.Simulation.Packs.PeriodPacks.NotApplied(json) is { } packs) return Result<(WorldState, WorldClock)>.Fail(packs); // #812
@@ -90,12 +91,16 @@ public static class ScenarioLoaderV2
         if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
         var presence = LivingWorld.Simulation.Population.Presence.PresenceScenarioBlock.Read(json);
         if (!presence.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(presence.Error!);
+        familyRules = LivingWorld.Simulation.Population.Family.HouseholdCareScenarioBlock.Apply(json, familyRules.Value!); // #151
+        if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
         // #309: o planeta declarado (Climate.Weather.Planet) impõe o calendário (dia solar, lunações no ano); sem planeta, o de sempre
         // (que é o que o planeta padrão impõe: 24 h, 12 meses de 30 dias)
         var calendar = definition.Climate?.Weather?.Planet is { } planet
             ? LivingWorld.Domain.Astronomy.PlanetAstronomy.Calendar(planet) : ScenarioRunner.DefaultCalendar;
         var week = WeekCheck(calendar, definition.Behavior.ActionCatalog.Rhythm, definition.Objects?.Careers);
         if (week is not null) return Result<(WorldState, WorldClock)>.Fail(week);
+        var dearth = LivingWorld.Simulation.Economy.Relief.DearthScenarioBlock.Read(json);
+        if (!dearth.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(dearth.Error!);
         // #311: com atmosfera no planeta, a climatologia da cidade é a do lugar dela no globo; sem, a escrita no cenário. A planta (LoadPlan)
         // não roda o tempo: não paga por ela
         var writtenWeather = System.Text.Json.Nodes.JsonNode.Parse(json)?["Climate"]?["Weather"] as System.Text.Json.Nodes.JsonObject;
@@ -106,7 +111,8 @@ public static class ScenarioLoaderV2
             writtenWeather?["Planet"]?["Atmosphere"] as System.Text.Json.Nodes.JsonObject);
         if (!litClimate.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(litClimate.Error!);
         var climateRules = stopAfterWorkplaces ? litClimate.Value
-            : LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather);
+            : LivingWorld.Simulation.Climate.WorldPlace.Settled(LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather),
+                cosmos.Value is not null, definition.Map.Seed);
         if (!stopAfterWorkplaces) LivingWorld.Simulation.Climate.ScenarioPlanet.Release();
         var world = new WorldState(
             calendar, definition.Map.Seed, definition.Map,
@@ -141,15 +147,16 @@ public static class ScenarioLoaderV2
             naturalWaterRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["NaturalWater"]?["Enabled"]?.GetValue<bool>() == false
                 ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
         world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
+        world.UseDearth(dearth.Value); // #191: bloco opcional Dearth
         world.UseWildlife(definition.Wildlife?.Rules); // #167: bloco opcional Wildlife, ausente = sem animais
         if (names is not null) world.DeclareNames(names(PeriodCatalog.From(definition)));
         var invention = InventionScenarioReader.Read(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"],
-            definition.Disease ?? LivingWorld.Domain.Health.DiseaseRules.Disabled); // AD-141, #176, #177
+            definition.Disease ?? LivingWorld.Domain.Health.DiseaseRules.Disabled); // AD-141, #176, #177, #179
         if (!invention.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(invention.Error!);
         world.UseInvention(invention.Value);
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
-        world.UseCrime(System.Text.Json.Nodes.JsonNode.Parse(json)?["Crime"]?["Enabled"]?.GetValue<bool>() == false
-            ? null : LivingWorld.Domain.Crime.CrimeRules.Default);
+        // (cada sub-bloco, como Justice ou Court, muda só os campos que traz; o validador do período já recusou o campo errado pelo nome)
+        world.UseCrime(definition.Crime);
         // AD-160b: cérebro ligado por padrão, como o cenário de código (ScenarioRunner.Create); {"Brain": {"Enabled": false}} desliga
         world.UseBrain(System.Text.Json.Nodes.JsonNode.Parse(json)?["Brain"]?["Enabled"]?.GetValue<bool>() == false
             ? null : LivingWorld.Domain.Cognition.BrainRules.Default);
@@ -160,6 +167,14 @@ public static class ScenarioLoaderV2
             return Result<(WorldState, WorldClock)>.Fail(unknown); // #756: a correspondência fala do que existe neste cenário
         world.UseMultiverse(multiverse.Value);
         world.UsePresence(presence.Value); // #68: bloco opcional Presence
+        // #115: cultura como estado; sem o bloco opcional CultureValues o mundo é o de antes
+        var cultures = LivingWorld.Simulation.Cultures.CultureScenarioBlock.Read(json);
+        if (!cultures.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(cultures.Error!);
+        world.UseCultures(cultures.Value!.Rules);
+        // #116: organizações; sem o bloco opcional Organizations o mundo é o de antes
+        var organizations = LivingWorld.Simulation.Organizations.OrganizationScenarioBlock.Read(json);
+        if (!organizations.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(organizations.Error!);
+        world.UseOrganizations(organizations.Value!.Rules);
         // AD-196: o que acontece com quem some e não volta é dado de cenário; bloco opcional
         // {"Players": {"Abandonment": "DeclareDead", "DeclareDeadAfterDays": 2555, "PresumedDeadMayReturn": false}}; ausente = padrão
         if (System.Text.Json.Nodes.JsonNode.Parse(json)?["Players"] is { } playersNode)
@@ -382,7 +397,7 @@ public static class ScenarioLoaderV2
         // catálogo antes de qualquer sistema do mesmo tick sortear profissão por ele
         // (NatalitySystem/MaterializationSystem/PopulationSeeder).
         IReadOnlyList<ISimulationSystem> systems =
-            ScenarioRunner.DefaultSystems(extraordinary: definition.Extraordinary);
+            ScenarioRunner.DefaultSystems(conversationSessions: shared?.Conversations, chronicles: shared?.Chronicles, extraordinary: definition.Extraordinary);
 
         // #269: o tempo do dia roda na primeira hora do dia; um mundo que começa às 07:00 ficava sem tempo (e sem nascer nem pôr do sol do motor: o cliente caía no 5–19 de
         // sempre e a luz só mudava de um dia para o outro) até a meia-noite. Gera o tempo do dia de partida já na carga.

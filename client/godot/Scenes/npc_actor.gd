@@ -35,9 +35,15 @@ const GENE_STEP := 5 ## genes em passos de 5: no máximo 21 materiais por rampa,
 static var frozen := false
 static var labels_muted := false ## #260: com a roda do E aberta o nome sobre a pessoa some (não cobre a roda)
 const NAME_PIXEL_SIZE := 0.0015 ## #260: o nome tem tamanho fixo na tela (não incha quando a câmera chega perto). #540: ~15 px de cima e ~21 px na rua em 900 linhas (eram 11 e 15)
+const NAME_GAP := 10.0 ## #1225: px entre o nome e a ficha
 const NAME_FONT := 22
 ## Hora do mundo contínua (RouteClock), posta pelo renderizador a cada quadro: quem tem rota anda por ela.
 static var world_tick := 0.0
+## #653/#660 (AD-418): o ritmo do mesmo relógio (horas de mundo por segundo real; 0 parado ou sem relógio), posto junto: o passo sem rota, o
+## rearranjo na célula e o desvio andam no tempo do MUNDO. Antes andavam no tempo real com a duração da largada: o motor segurado (a conversa)
+## ou o ritmo trocado no meio deixavam a pessoa deslizar a 50–1800 m/s de mundo.
+static var world_rate := 0.0
+const AVOID_MPS := 0.7 ## #660: o desvio de lado (AD-197r) não muda mais depressa que isto (m/s de mundo; meio passo de quem anda)
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
 var _drawn := false ## #782: já passou um quadro à vista: quem acabou de nascer não tem de onde sumir
 static var world_skips := false ## #782: o tempo pula: quem teria de saltar some e volta no lugar (`skip_veil.gd`), posto pelo NpcRenderer
@@ -69,6 +75,7 @@ var _blend_rig := false ## #589: o desenho guardado para a mistura era o do rig 
 var _drawn_rig := false ## #589: o último quadro foi desenhado com o rig
 var _blend_lying := false ## #589: a mistura em curso entra ou sai do deitado (o corpo gira 90°: a meio caminho a perna varre o chão)
 var _last_effective := ""
+var _pose_due := true ## #1002: em pausa, falta desenhar a pose de agora (nasceu, mudou de ação, de detalhe ou de lugar)
 var _rig = null ## #230: esqueleto articulado (npc_rig.gd), só de perto; longe é null e não custa nada
 var full_rig := false: ## prévia do criador: sempre articulado e com rosto
 	set(value):
@@ -106,6 +113,7 @@ var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _t := 1.0
 var _duration := 1.0
+var _rate0 := 0.0 ## #653: o ritmo do mundo (world_rate) no 1º quadro do passo (a duração em segundos reais foi feita nele); -1 = a ler
 var _clock := 0.0
 var _body: Node3D ## tronco + cabeça + braços (gira/deita como um bloco)
 var _torso: MeshInstance3D
@@ -128,6 +136,7 @@ var use_motion := "" ## #315: a animação do uso que o corpo do jogador faz ago
 var use_boxes: Array = []: ## #589: as peças perto do lugar do uso, medidas no referencial dele (use_anchor.gd; o interior e o app dizem): o corpo senta, deita e se apoia nelas
 	set(value):
 		use_boxes = value
+		_pose_due = true
 		has_use_boxes = not value.is_empty()
 var has_use_boxes := false ## #612: há peças do uso (guardado na troca: a pose da multidão não pergunta à lista a cada quadro)
 var rest_yaw := NAN ## #315: para onde o corpo se vira quando para no lugar do uso (NAN = sem lugar)
@@ -676,6 +685,7 @@ func apply_observable(obs: Dictionary, catalog = null) -> void:
 		return
 	var before := spec
 	spec = next
+	_pose_due = true
 	if spec.is_empty():
 		return
 	_apply_look(before)
@@ -817,6 +827,7 @@ func _refresh_face() -> void:
 
 func set_action(new_action: int, labels, p_use_pose: String = "") -> void:
 	_frozen_at = Vector3.INF # #611: deitar ou levantar em pausa também acha o chão de novo
+	_pose_due = true
 	action = new_action
 	use_pose = p_use_pose
 	pose = p_use_pose if UseMotion.has(p_use_pose) else Anim.pose_for(new_action, p_use_pose) # #315: a pose de cada uso da casa
@@ -831,6 +842,7 @@ func set_use_motion(name: String) -> void:
 	if next == use_motion:
 		return
 	use_motion = next
+	_pose_due = true
 	_sync_props()
 
 
@@ -842,10 +854,12 @@ func base_pose() -> String:
 ## #315: chega ao lugar do uso andando (em `seconds`), em vez de aparecer nele; ao parar vira para `rest_yaw`.
 func glide_to(target: Vector3, seconds: float) -> void:
 	walk = null
+	_leave_aside()
 	_from = position
 	_to = target
 	_t = 0.0
 	_duration = maxf(seconds, 0.05)
+	_rate0 = -1.0
 
 
 ## Longe da câmera os NPCs são só tronco e cabeça (sem braços, pernas nem sombra): 500 NPCs fluidos.
@@ -853,6 +867,8 @@ func set_far(value: bool) -> void:
 	if far_lod == value:
 		return
 	far_lod = value
+	_calm = false # de longe não se vira para o rumo: de perto outra vez, vira
+	_pose_due = true
 	_refresh_thought()
 	_sync_rig()
 	for limb in _arms + _legs:
@@ -871,6 +887,7 @@ func set_bubble(value: bool) -> void:
 	if bubble == value:
 		return
 	bubble = value
+	_pose_due = true
 	_refresh_thought()
 	_sync_rig()
 	_body.visible = not value
@@ -897,9 +914,9 @@ func set_bubble(value: bool) -> void:
 		_bubble_node.visible = false
 
 
-## #232: fase, peso e corrida da passada do rig ([] sem rig): o tempo dos passos do corpo do jogador.
+## #232: fase, peso e corrida da passada do rig ([] sem rig, ou no ar: quem voa não pisa): o tempo dos passos do corpo do jogador.
 func step_state() -> Array:
-	if _rig == null or not _rig.active:
+	if aloft or _rig == null or not _rig.active:
 		return []
 	return [_rig.phase, _rig.gait, _rig.run]
 
@@ -916,12 +933,14 @@ func _sync_rig() -> void:
 	var on: bool = _rig != null and _rig.active
 	if want == on:
 		return
+	_calm = false # #1129: com o rig o pé alcança a célula vizinha: olha o chão de novo
 	if want:
 		if _rig == null:
 			_rig = Rig.new()
 		_rig.activate(self)
 	else:
 		_rig.deactivate(self, false)
+	_pose_due = true
 	_reset_pose() # #589: o desenho do outro esqueleto (a pelve baixa do rig sobre as pernas simples) não fica até o LOD posar de novo
 
 
@@ -997,6 +1016,7 @@ func _sync_props() -> void:
 
 func enable_bed(enabled: bool) -> void:
 	use_bed = enabled
+	_pose_due = true
 	_sync_props()
 
 
@@ -1012,6 +1032,31 @@ func _refresh_label() -> void:
 	var shown: String = Registry.unnamed.get(npc_id, display_name) # #209: quem possui não lê o nome que não sabe
 	label.text = ("%s\n%s" % [shown, label_text]) if shown != "" else label_text
 	label.visible = (_selected or _hovered) and not is_self and not labels_muted and not _card
+
+
+## #1225: o nome desliza para a esquerda até sair de trás da ficha (`rect`, na tela); retângulo vazio = volta ao lugar.
+func name_clear_of(rect: Rect2) -> void:
+	if _label == null:
+		return
+	var shift := 0.0
+	var camera := get_viewport().get_camera_3d() if rect.has_area() and _label.visible else null
+	if camera != null and not camera.is_position_behind(_label.global_position):
+		var zoom := camera.get_camera_projection().y.y if camera.projection == Camera3D.PROJECTION_PERSPECTIVE else 1.0
+		var unit := _label.pixel_size * zoom * get_viewport().get_visible_rect().size.y / 2.0 # px de tela por px do texto (`fixed_size`)
+		var text_size := _label.font if _label.font != null else ThemeDB.fallback_font
+		var half := text_size.get_multiline_string_size(_label.text, HORIZONTAL_ALIGNMENT_CENTER, -1, _label.font_size).x / 2.0 * unit
+		shift = shift_for(camera.unproject_position(_label.global_position), half, rect) / unit
+	if absf(shift - _label.offset.x) > 0.5:
+		_label.offset.x = shift
+
+
+## Quanto (px, negativo = para a esquerda) o texto de meia largura `half` centrado em `at` anda para não ficar atrás de `rect`. A pessoa
+## inteira atrás da ficha não muda nada: o nome fica com ela.
+static func shift_for(at: Vector2, half: float, rect: Rect2) -> float:
+	var area := rect.grow(NAME_GAP)
+	if at.y < area.position.y or at.y > area.end.y or at.x + half <= area.position.x or at.x - half >= area.position.x:
+		return 0.0
+	return area.position.x - at.x - half
 
 
 ## AD-197p: o corpo do próprio jogador: sem nome, ação nem anel sobre ele (quem joga já sabe quem é).
@@ -1175,19 +1220,54 @@ func set_spread(offset: Vector3, seconds: float = SPREAD_S) -> void:
 	if walk != null: # andando pela rota: o lugar na célula vale na chegada
 		return
 	if frozen: # pausado: parado aparece no lugar; no meio de um passo, o passo (que o relógio parado segura) termina nele
-		_to = Grid.to_world(cell) + spread
+		_to = _place()
 		if _t >= 1.0:
-			position = _to
+			position = _carried(_to, _to + aside)
 		return
 	_from = _on_plane()
-	_to = Grid.to_world(cell) + spread
+	_from = _carried(_from, _from - aside)
+	_to = _place()
 	_duration = maxf(seconds, 0.001)
+	_rate0 = -1.0
 	_t = 0.0
 
 
+## O lugar do corpo na célula. #308: fora do centro ele pisa a encosta dali, não a altura do centro; na gruta (`spread` desce), o piso é um só.
+func _place() -> Vector3:
+	var at := Grid.to_world(cell) + spread
+	return Grid.on_ground(at, spread.y) if on_hills and Grid.hilly() and spread.y >= 0.0 else at
+
+
+## #308: já no lugar na célula, sem andar até ele.
+func settle_on_hill() -> void:
+	position = _place()
+	_ground_y = NAN
+	_from = position
+	_to = position
+	_t = 1.0
+
+
 var avoid := Vector3.ZERO ## AD-197r: desvio (só desenho) de quem anda ao redor de quem está parado; some nas pontas do trecho
-var aloft := false ## #653: no ar por poder (`power.air`: voo, salto, amarra): a altura é a do motor, o chão embaixo não puxa o corpo
+var aloft := false ## #653: no ar por poder (`power.air`: voo, salto, amarra): a altura é a do motor, o chão embaixo não puxa o corpo; sem faixa da rua, desvio nem fila
 var avoid_goal := Vector3.ZERO
+var aside := Vector3.ZERO ## #653: o passo para o lado de quem dá passagem no vão (`npc_renderer._give_way`), por cima do lugar dele; só desenho
+var aside_goal := Vector3.ZERO
+var post_way: Array = [] ## #653: da entrada do lugar de trabalho ao posto em que a pessoa está (`npc.post_route`): sai por onde veio
+var _arrive_at := Vector3.ZERO ## #653: `spread` seguido sem salto enquanto a caminhada termina
+
+
+## #653: pode dar um passo para o lado. Quem dorme, está sentado, deitado ou de joelhos num uso, voa, ou é conduzido pelo jogador, não.
+func can_step_aside() -> bool:
+	var still := base_pose()
+	return not driven and not aloft and still != "sleep" and String(spec.get("sick_pose", "")) != "bed" and UseMotion.base_of(still) in ["", UseMotion.STAND]
+
+
+## #653: sai de onde está desenhado para outro lugar: o passo para o lado passa a fazer parte do ponto de partida.
+func _leave_aside() -> void:
+	if aside != Vector3.ZERO:
+		_calm = false
+	aside = Vector3.ZERO
+	aside_goal = Vector3.ZERO
 
 
 ## Rumo de quem anda agora (para onde desviar do lado): o da rota, ou o do passo; ZERO parado.
@@ -1212,9 +1292,11 @@ var driven := false: ## AD-197k: o corpo do jogador anda solto pela posição fi
 
 ## AD-197k: a posição fina (células, absoluta) do corpo do jogador; vira para onde anda.
 func set_fine(at: Vector2) -> void:
-	var to := Vector3(at.x * Grid.CELL, _on_plane().y, at.y * Grid.CELL)
+	var plane := _on_plane()
+	var to := _carried(plane, Vector3(at.x * Grid.CELL, plane.y, at.y * Grid.CELL))
 	var heading := Vector3(to.x - position.x, 0.0, to.z - position.z)
 	walk = null # #222: o corpo do jogador anda pela posição fina, nunca pela rota do motor desenhada
+	_leave_aside()
 	if heading.length() > 0.001:
 		rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), 0.35)
 		# #222: só marca "andando" (a pose de passo) sem interpolar de volta da posição anterior: antes o _from velho puxava o
@@ -1225,17 +1307,24 @@ func set_fine(at: Vector2) -> void:
 		_t = 0.0
 		if heading.length() > Grid.units(SkipVeil.OWN_M) and veil == null and visible:
 			SkipVeil.arrive(self) # #782: o motor o pôs longe (o pulo do tempo); a câmera vai junto, e ele aparece aos poucos
-	position = Vector3(to.x, position.y, to.z) # #611: na margem, a altura é a do chão medido até o próximo quadro medir de novo
+	var rise := to.y - plane.y # #308: o plano da rota sobe com a encosta, e o que a margem do rio desceu vai junto
+	position = Vector3(to.x, position.y + rise, to.z) # #611: na margem, a altura é a do chão medido até o próximo quadro medir de novo
+	_base_y += rise
+	_ground_y += rise
 	cell = Vector2i(floori(at.x), floori(at.y))
 
 
-func move_to(new_cell: Vector2i, duration: float) -> void:
+## `real_time` (#660): o passo previsto do corpo do jogador e a correção dele duram segundos reais de tela; o ritmo do mundo não os alonga nem
+## encurta (ao sair da conversa o ritmo medido sobe de ~0 a 1×: na proporção dele, o passo acabava num quadro só).
+func move_to(new_cell: Vector2i, duration: float, real_time := false) -> void:
 	if driven:
 		return
 	cell = new_cell
+	_leave_aside()
 	_from = _on_plane()
-	_to = Grid.to_world(new_cell) + spread
+	_to = _place()
 	_duration = maxf(duration, 0.001)
+	_rate0 = 0.0 if real_time else -1.0
 	_t = 0.0
 	if frozen: # pausado (passo manual): sem caminhada, o NPC aparece no destino
 		position = _to
@@ -1243,8 +1332,15 @@ func move_to(new_cell: Vector2i, duration: float) -> void:
 		SkipVeil.put(self, _from) # #782: as primeiras mudanças do pulo chegam com o relógio ainda parado
 
 
+## #653/#660: o motor segura o mundo (a conversa, a janela aberta) com a pessoa no meio de um passo: ela para em pé, em vez de ficar a marcar
+## passo no lugar ou de pernas abertas. O corpo do jogador (`driven`, ou o passo previsto dele, no tempo real) não é segurado.
+const HELD_RATE := 0.1 ## segundos de mundo por segundo real; o passo mais lento do jogo é 1
+func held() -> bool:
+	return world_rate > 0.0 and world_rate * 3600.0 < HELD_RATE and not driven and (walk != null or _rate0 != 0.0)
+
+
 func is_moving() -> bool:
-	return _t < 1.0 or (walk != null and not walk.done)
+	return _t < 1.0 or (walk != null and not walk.done) or aside != aside_goal
 
 
 ## Rota do motor (células, início da viagem, chegada em ticks). A mesma rota já em curso não recomeça. False se não dá.
@@ -1252,11 +1348,21 @@ func set_route(cells: Array, start: float, arrival: float, heights: Dictionary =
 	if walk != null and walk.same(cells, start, arrival):
 		return true
 	var next = RouteWalk.new()
-	var via: PackedVector3Array = walk.tail_to(cells) if walk != null and cells.size() > 1 else PackedVector3Array() # #838: acaba a perna de antes; em linha reta cortava as paredes
+	var via := PackedVector3Array()
+	if walk != null and cells.size() > 1: # #838: acaba a perna de antes; em linha reta cortava as paredes
+		via = walk.tail_to(cells)
+		if via.is_empty():
+			via = walk.back_to(cells)
+	elif cells.size() > 1 and post_way.size() > 2 and post_way[0] == cells[0]: # #653: do posto à entrada do trabalho, por onde veio
+		for i in range(post_way.size() - 2, 0, -1):
+			via.append(Grid.to_world(post_way[i]))
 	if not next.setup(cells, start, arrival, position, heights, via):
 		walk = null
 		return false
+	_leave_aside()
+	post_way = []
 	walk = next
+	_arrive_at = Vector3.ZERO
 	_t = 1.0
 	return true
 
@@ -1287,36 +1393,164 @@ func set_hovered(hovered: bool) -> void:
 	_refresh_label()
 
 
+var on_hills := true ## #308: falso dentro da casa em foco (as peças dela são montadas no plano)
+
+
+## #308: o ponto `to` com a mesma altura ACIMA do chão que `from` tem (o corpo que anda de lado na encosta sobe e desce com ela).
+func _carried(from: Vector3, to: Vector3) -> Vector3:
+	if not on_hills or not Grid.hilly():
+		return to
+	var here := Grid.lift_at(from.x, from.z)
+	if from.y < here - UNDER_HILL: # na galeria da gruta o piso é um só: não segue a encosta de cima
+		return Vector3(to.x, from.y, to.z)
+	return Vector3(to.x, from.y + Grid.lift_at(to.x, to.z) - here, to.z)
+
+
+## #308: a altura acima do chão do corpo e das duas pontas do passo em curso (para voltar a elas quando o relevo muda).
+func heights_above() -> Vector3:
+	var plane := _on_plane() # #611: sem o que a margem do rio desceu: quem a mede é o próximo quadro
+	return Vector3(plane.y - Grid.lift_at(plane.x, plane.z), _from.y - Grid.lift_at(_from.x, _from.z), _to.y - Grid.lift_at(_to.x, _to.z))
+
+
+func stand_above(above: Vector3) -> void:
+	if not on_hills:
+		return
+	position.y = Grid.lift_at(position.x, position.z) + above.x
+	_calm = false # #1129: quem descansa olha o chão de novo
+	_ground_y = NAN
+	_frozen_at = Vector3.INF
+	_from.y = Grid.lift_at(_from.x, _from.z) + above.y
+	_to.y = Grid.lift_at(_to.x, _to.z) + above.z
+	if walk != null:
+		walk.relift()
+
+
+## #308: o ponto do passo entre `_from` e `_to` na altura do chão (com a altura a mais de cada ponta: escada, laje).
+func _on_slope(at: Vector3) -> Vector3:
+	if not on_hills or not Grid.hilly():
+		return at
+	var above := lerpf(_from.y - Grid.lift_at(_from.x, _from.z), _to.y - Grid.lift_at(_to.x, _to.z), _t)
+	return Grid.on_ground(at, above)
+
+
 ## Movimento (posição e rumo): roda todo quadro para todo NPC, assim a caminhada dura exatamente o passo do servidor.
 func advance_motion(dt: float, plain := false) -> void:
 	_drawn = true
-	if (veil != null or world_leaps) and not plain: # #782: `plain` é o próprio véu pedindo o movimento de sempre
+	# #1129: parado, assentado e sem nada mudado desde o último quadro: não há conta a refazer (com véu, só quando é ele quem pede)
+	if _calm and (plain or veil == null) and avoid == avoid_goal and _halted() \
+			and transform == _calm_at and _frozen_at == _calm_at.origin and aloft == _calm_aloft:
+		return
+	_calm = false
+	# #782: `plain` é o próprio véu pedindo o movimento de sempre. #1129: quem está parado e à vista não tem o que saltar: não passa pela conta
+	if not plain and (veil != null or (world_leaps and not at_rest())):
 		SkipVeil.step(self, dt)
 		return
 	if frozen:
 		if _has_probe and (position != _frozen_at or _footing != (0.0 if in_air() else 1.0)): # #611: com o mundo em pausa também se pisa no chão (o mundo nasce pausado)
 			_on_ground()
+			_pose_due = true
 		return
 	if avoid != avoid_goal:
-		avoid = avoid.lerp(avoid_goal, minf(1.0, dt * 10.0))
+		avoid += (avoid.lerp(avoid_goal, minf(1.0, dt * 10.0)) - avoid).limit_length(_sideways(dt))
+		if avoid.is_equal_approx(avoid_goal):
+			avoid = avoid_goal
+	var step_aside := Vector3.ZERO
+	if aside != aside_goal:
+		step_aside = aside
+		aside = aside.move_toward(aside_goal, _sideways(dt))
+		step_aside = aside - step_aside
 	if walk != null:
 		walk.step(world_tick)
-		position = walk.position + avoid * walk.taper
-		if not far_lod and walk.heading.length_squared() > 0.0001:
-			rotation.y = lerp_angle(rotation.y, atan2(walk.heading.x, walk.heading.z), minf(1.0, dt * 10.0))
+		if _arrive_at != spread: # #653: o fim da rota é o lugar dele na célula, não o centro dela por dentro de quem já chegou
+			_arrive_at = spread if walk.arriving <= 0.0 else _arrive_at.move_toward(spread, _sideways(dt))
+		var heading_to: Vector3 = walk.heading
+		var turning := _draw_at(_route_point(), heading_to if not far_lod and heading_to.length_squared() > 0.0001 else Vector3.ZERO, dt)
 		if _has_probe:
 			_on_ground(dt)
+			if walk.done and not turning:
+				_calm_down()
 		return
-	if _t < 1.0:
-		_t = minf(1.0, _t + dt / _duration)
+	if _t < 1.0: # #653: no tempo do mundo (a duração foi feita no ritmo da largada; parado ou sem relógio na largada, no tempo real)
+		if _rate0 < 0.0: # o ritmo lido no quadro (o mesmo relógio que deu a duração; o de antes do 1º quadro podia ser de outro mundo)
+			_rate0 = world_rate
+		_t = minf(1.0, _t + (dt * world_rate / _rate0 if _rate0 > 0.0 else dt) / _duration)
 		var heading := _to - _from
-		position = _from.lerp(_to, _t) + avoid * sin(PI * _t)
+		var at := _from.lerp(_to, _t) + avoid * sin(PI * _t) + aside
 		if heading.length() > 0.5: # passo de verdade: desvia para a direita no meio e volta ao lugar no fim
-			position += Vector3(-heading.z, 0, heading.x).normalized() * VEER * sin(PI * _t)
-		if heading.length() > 0.01 and not far_lod:
-			rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), minf(1.0, dt * 10.0))
+			at += Vector3(-heading.z, 0, heading.x).normalized() * VEER * sin(PI * _t)
+		if Grid.hilly(): # #308: no plano, nenhuma conta a mais por quadro
+			at = _on_slope(at)
+		_draw_at(at, heading if heading.length() > 0.01 and not far_lod else Vector3.ZERO, dt)
+	elif step_aside != Vector3.ZERO: # quem está parado não grava nada: somar zero todo quadro refazia o corpo inteiro da vila parada
+		position = _carried(position, position + step_aside)
 	if _has_probe:
 		_on_ground(dt)
+		if _t >= 1.0:
+			_calm_down()
+
+
+## #1129: guarda como ficou quem está parado no plano: enquanto nada disto mudar, `advance_motion` não refaz nada. Na margem do rio
+## (`_in_relief`) o chão é medido todo quadro, como antes. `_frozen_at` cai quando a ação ou o terreno mudam (#611).
+var _calm := false
+var _calm_at := Transform3D.IDENTITY
+var _calm_aloft := false
+func _calm_down() -> void:
+	if ground_zone == null or _in_relief or avoid != avoid_goal or _footing != (0.0 if in_air() else 1.0) or not at_rest():
+		return
+	_calm = true
+	_calm_at = transform
+	_calm_aloft = aloft
+
+
+## #1129/#653: nada a andar: sem passo a dar nem passo para o lado por acabar, e com a rota (se há) já andada até o lugar dele na célula.
+func _halted() -> bool:
+	if aside != aside_goal:
+		return false
+	return _t >= 1.0 if walk == null else (walk.done and world_tick >= walk.done_at and _arrive_at == spread)
+
+
+## #1129: parado no lugar dele, e desenhado nele. Enquanto for assim, nada nele salta.
+func at_rest() -> bool:
+	if not _halted():
+		return false
+	if walk == null:
+		return true
+	var at := _route_point()
+	return position.x == at.x and position.z == at.z
+
+
+const FACED := 0.002 ## radianos (0,1°): daqui para o rumo certo não se vê
+const SCALE_STEP := 0.00001 ## a escala lida de volta da transformação perde a última casa: arredondada, não anda sozinha com o tempo
+
+
+## #653: a posição e o giro deste quadro numa gravação só, e nenhuma se nada mudou: cada uma, mesmo com o valor igual, refaz a transformação do
+## corpo e de todas as peças (#1129; a altura do chão medido não conta como mudança: quem a põe é `_on_ground`). `heading` ZERO: não gira.
+## True se ainda está a virar. O corpo só tem giro em Y e escala igual nos três eixos.
+func _draw_at(at: Vector3, heading: Vector3, dt: float) -> bool:
+	if heading != Vector3.ZERO:
+		var facing := atan2(heading.x, heading.z)
+		if absf(angle_difference(rotation.y, facing)) > FACED:
+			var yaw := lerp_angle(rotation.y, facing, minf(1.0, dt * 10.0))
+			transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * snappedf(scale.x, SCALE_STEP)), at)
+			return true
+	if at != _on_plane():
+		position = at
+	return false
+
+
+## O ponto desenhado de quem está na rota: o dela, com o desvio, o lugar na célula perto do fim (#653) e o passo para o lado.
+func _route_point() -> Vector3:
+	var at: Vector3 = walk.position + aside
+	if avoid != Vector3.ZERO:
+		at += avoid * walk.taper
+	if walk.arriving > 0.0:
+		at += _arrive_at * walk.arriving
+	return _carried(walk.position, at) if Grid.hilly() else at # #308: o que ele anda de lado sobe e desce com a encosta
+
+
+## #660: o que o corpo anda de lado neste quadro (AVOID_MPS), em unidades, no tempo do mundo (sem relógio, no real).
+func _sideways(dt: float) -> float:
+	return Grid.units(AVOID_MPS) * (dt * world_rate * 3600.0 if world_rate > 0.0 else dt)
 
 
 ## À vista ou não, pelo dono da cena; quem está fora do desenho pelo pulo (#782) segue fora até voltar.
@@ -1337,14 +1571,19 @@ func trip_left() -> float:
 
 ## #782: fora do desenho: vai direto para onde o motor diz, sem o atraso de quem andou até a rota nem o passo a dar.
 func settle(dt: float) -> void:
+	_leave_aside()
+	_ground_y = NAN # #308: a altura do lugar novo é medida de novo (encosta, margem)
 	if walk != null:
 		walk.from_tick = walk.start_tick - walk.lead / walk.pace
+		walk.early = 0.0 # #653: já na hora do motor: nada a devolver, nem passagem a esperar
+		walk.give = 0.0
+		walk.halt = 0.0
 		if frozen: # em pausa `advance_motion` não anda a rota: sem isto a pessoa voltava no lugar velho e saltava ao retomar
 			walk.step(world_tick)
-			position = walk.position + avoid * walk.taper
+			_draw_at(_route_point(), Vector3.ZERO, dt)
 	else:
 		_t = 1.0
-		position = _to
+		_draw_at(_to, Vector3.ZERO, dt)
 	advance_motion(dt, true)
 
 
@@ -1377,6 +1616,11 @@ func place(to: Vector3) -> void:
 const GROUND_SPAN := 0.15 ## unidades do boneco: meia passada
 const LYING_REACH := 0.9 ## #611: unidades do boneco: do meio do corpo deitado à cabeça e aos pés
 func _on_ground(dt := INF) -> void: # sem `dt` (mundo em pausa): assenta na hora
+	var here := Vector2i(floori(position.x / Grid.CELL), floori(position.z / Grid.CELL))
+	if here == _dry_cell and _frozen_at != Vector3.INF and _footed and _footing == 1.0 and is_nan(_ground_y) and not aloft and (not in_air() if Grid.hilly() else position.y <= 0.0001):
+		_frozen_at = position # #653: na rua, longe da margem: nada a perguntar até mudar de célula (ou o terreno mudar: `_frozen_at` cai)
+		return
+	_dry_cell = NO_CELL
 	var footing := 0.0 if in_air() else 1.0
 	if _footing != footing:
 		_footing = move_toward(_footing, footing, dt / FOOTING_S) if _footed else footing
@@ -1388,8 +1632,10 @@ func _on_ground(dt := INF) -> void: # sem `dt` (mundo em pausa): assenta na hora
 		_frozen_at = position
 		return
 	if ground_zone != null: # no jogo: só nas células com relevo (fora delas o chão é o plano da rota; uma consulta por quadro)
-		_in_relief = not ground_zone.is_empty() and (ground_zone.has(Grid.to_cell(position)) or _reaches_relief())
+		_in_relief = not ground_zone.is_empty() and (ground_zone.has(here) or _reaches_relief())
 		if not _in_relief:
+			if _dry_around(here):
+				_dry_cell = here
 			if not is_nan(_ground_y): # #611: saiu da margem: de volta ao plano da rota
 				position.y = _on_plane().y
 				_ground_y = NAN
@@ -1439,11 +1685,30 @@ func _on_ground(dt := INF) -> void: # sem `dt` (mundo em pausa): assenta na hora
 	_frozen_at = position
 
 
+const NO_CELL := Vector2i(-2147483648, 0)
+var _dry_cell := NO_CELL ## #653: a célula de agora, se nem ela nem as vizinhas têm relevo: o pé não passa das vizinhas
+
+
+func _dry_around(at: Vector2i) -> bool:
+	if ground_zone.is_empty():
+		return true
+	for x in range(at.x - 1, at.x + 2):
+		for z in range(at.y - 1, at.y + 2):
+			if ground_zone.has(Vector2i(x, z)):
+				return false
+	return true
+
+
 ## #611/#698: não pisa no chão: no ar por poder (`aloft`), ou a rota ou o andar o põe acima do plano (o telhado por cima do qual se passa a pé).
+## #308: na serra a altura conta a partir do chão da encosta; quem está bem abaixo dele (a galeria da gruta) também não pisa na margem.
 func in_air() -> bool:
-	return aloft or (position.y > 0.0001 and _on_plane().y > 0.0001)
+	if not Grid.hilly() or not on_hills:
+		return aloft or (position.y > 0.0001 and _on_plane().y > 0.0001)
+	var above := _on_plane().y - Grid.lift_at(position.x, position.z)
+	return aloft or above > 0.001 or above < -UNDER_HILL
 
 
+const UNDER_HILL := 0.5 ## #308: unidades abaixo do chão da encosta em que o corpo já está na gruta
 const FOOTING_S := 0.15 ## quem pousa na margem ou sai voando dela passa de uma altura à outra neste tempo, sem tranco (o leito fica até 33 cm abaixo do plano)
 var _footing := 1.0 ## 1 = apoiado no chão, 0 = no ar
 var _footed := false ## já houve um quadro: quem aparece no ar ou no chão nasce assim, sem passagem
@@ -1502,10 +1767,43 @@ func _on_plane() -> Vector3:
 ## Pose: só quando o NPC está à vista; `dt` pode ser o tempo acumulado de quadros pulados.
 func animate(dt: float) -> void:
 	if frozen:
+		if _pose_due and not far_lod and not bubble:
+			_pose_still()
 		return
 	_clock += dt
 	if not far_lod and not bubble:
 		_animate(dt)
+		_pose_due = false
+
+
+## #1002: o mundo nasce em pausa: quem aparece ou muda nela recebe a pose uma vez, já assentada (sem mistura e sem o relógio andar), e os
+## quadros seguintes não a refazem. No meio de um passo o ritmo fica como está.
+const SETTLE_S := 1.0
+func _pose_still() -> void:
+	_last_effective = ""
+	_blend = 1.0
+	_face_now()
+	if _has_probe:
+		_on_ground()
+	_animate(0.0 if is_moving() or power != null else SETTLE_S)
+	if _has_probe and _lies(_last_effective): # deitado, o corpo assenta onde a malha encosta: só com a pose pronta
+		_on_ground()
+	_pose_due = false
+
+
+## #1002: em pausa não há quadros para virar aos poucos: o corpo parado já fica no rumo a que `_animate` o levaria.
+func _face_now() -> void:
+	var still := base_pose()
+	if is_moving():
+		return
+	if not is_nan(rest_yaw):
+		rotation.y = rest_yaw
+	elif still == "work" and not is_nan(work_yaw):
+		rotation.y = work_yaw
+	elif face_point != Vector3.INF and still != "sleep" and String(spec.get("sick_pose", "")) != "bed":
+		var to := face_point - position
+		if to.length() > 0.2:
+			rotation.y = atan2(to.x, to.z)
 
 
 func advance(dt: float) -> void:
@@ -1513,15 +1811,20 @@ func advance(dt: float) -> void:
 	animate(dt)
 
 
-## Chamado todo quadro pelo dono da cena: movimento sempre; pose só quando `due` (o tempo pulado se acumula).
-func tick(dt: float, near: bool, due: bool) -> void:
-	advance_motion(dt)
+## Chamado todo quadro pelo dono da cena: movimento sempre; pose só quando `due` (o tempo pulado se acumula). True se está parado e assentado:
+## é a maioria da cidade, e a pergunta de `advance_motion` é feita já aqui (#653), sem uma chamada por pessoa.
+func tick(dt: float, near: bool, due: bool) -> bool:
+	var rests: bool = _calm and walk == null and _t >= 1.0 and veil == null and avoid == avoid_goal and aside == aside_goal \
+			and transform == _calm_at and _frozen_at == _calm_at.origin and aloft == _calm_aloft
+	if not rests:
+		advance_motion(dt)
 	if not near:
 		_anim_accum = 0.0
-		return
+		return rests
 	_anim_accum += dt
 	if due:
 		pose_now()
+	return rests
 
 
 var posed_frame := -1000000 ## #564: quadro (do NpcRenderer) da última pose refeita: o LOD por tela sabe quem está atrasado
@@ -1882,7 +2185,9 @@ func _animate(dt: float) -> void:
 	var lying: bool = String(spec.get("sick_pose", "")) == "bed"
 	var still := base_pose()
 	var moving := is_moving() and still != "sleep" and not lying
-	var effective := "walk" if moving else ("sleep" if lying else still)
+	var effective := ("idle" if held() or (walk != null and walk.waiting and aside == aside_goal) else "walk") if moving else ("sleep" if lying else still) # segura no meio do passo: de pé, sem golpear a ferramenta fora do lugar
+	if effective == "work" and aside != Vector3.ZERO: # #653: fora do lugar, a dar passagem: a ferramenta não acertaria a peça
+		effective = "idle"
 	if not is_moving() and not is_nan(rest_yaw): # #315: parou no lugar do uso: vira para onde a peça manda
 		rotation.y = lerp_angle(rotation.y, rest_yaw, 1.0 - exp(-10.0 * maxf(dt, 0.0)))
 	elif effective == "work" and not is_nan(work_yaw): # #673: junto da cerca ou da parede, vira primeiro e só então levanta a ferramenta

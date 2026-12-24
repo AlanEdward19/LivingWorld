@@ -1,3 +1,7 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+
 namespace LivingWorld.Domain.Economy;
 
 /// <summary>Guardar ou vender (#167): depois da semeadura, quem é dono do celeiro olha as safras de que se lembra, o que o grão pode valer no ano que
@@ -35,5 +39,39 @@ public sealed record GranaryRules
         if (HomeStoreDays is < 0 or > 720) return "HomeStoreDays: deve ficar em 0..720";
         if (HomeCushionDays is < 0 or > 720) return "HomeCushionDays: deve ficar em 0..720";
         return null;
+    }
+
+    /// <summary>No mundo salvo os valores vão em lista, na ordem dos campos: a regra é a mesma para a vila inteira e com os nomes pesava mais de 1 byte
+    /// por pessoa. Lê também a forma com nomes (a do cenário).</summary>
+    internal sealed class Compact : JsonConverter<GranaryRules>
+    {
+        public override GranaryRules? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType != JsonTokenType.StartArray) return JsonSerializer.Deserialize<GranaryRules>(ref reader, options);
+            var v = JsonNode.Parse(ref reader)!.AsArray();
+            return new GranaryRules
+            {
+                CarryCostPerYear = (double)v[0]!,
+                MemoryYears = (int)v[1]!,
+                PrudenceSpan = (double)v[2]!,
+                MaxKeepYears = (double)v[3]!,
+                HomeStoreDays = (int)v[4]!,
+                HomeCushionDays = (int)v[5]!,
+                Folklore = [.. v.Skip(6).Select(x => (int)x!)],
+            };
+        }
+
+        public override void Write(Utf8JsonWriter writer, GranaryRules value, JsonSerializerOptions options)
+        {
+            writer.WriteStartArray();
+            writer.WriteNumberValue(value.CarryCostPerYear);
+            writer.WriteNumberValue(value.MemoryYears);
+            writer.WriteNumberValue(value.PrudenceSpan);
+            writer.WriteNumberValue(value.MaxKeepYears);
+            writer.WriteNumberValue(value.HomeStoreDays);
+            writer.WriteNumberValue(value.HomeCushionDays);
+            foreach (int harvest in value.Folklore) writer.WriteNumberValue(harvest);
+            writer.WriteEndArray();
+        }
     }
 }

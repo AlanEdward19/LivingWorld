@@ -30,18 +30,24 @@ public sealed class TickContext(WorldState world, WorldRngRegistry rng, EventSch
             or WorldEventKind.ReportConverted or WorldEventKind.CompensatingCorrection
             or WorldEventKind.PossessionResisted or WorldEventKind.NpcInstantiated)
             && SignificanceCalculator.CanMeetThreshold(kind, world.HistoryRules))
-            SignificanceCalculator.TryRecord(
+        {
+            var recorded = SignificanceCalculator.TryRecord(
                 new WorldEvent(CurrentTick, kind, payload, eventId, causeEventId, sourceSystem), world, world.HistoryRules);
+            if (recorded.IsSuccess && sourceSystem is not (LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.SystemName or LivingWorld.Simulation.Ecology.FloraLifecycleSystem.SystemName))
+                LivingWorld.Simulation.Cognition.Gossip.OnFact(world, recorded.Value!); // #144: quem viu passa a saber (bicho e planta não: o número deles não é o de uma pessoa, #856)
+        }
         sink?.Record(new WorldEvent(CurrentTick, kind, payload, eventId, causeEventId, sourceSystem));
         // AD-138: quem viveu o evento lembra e sente (consumidor do log, no mesmo instante; eventos sem vivência saem cedo)
         if (world.NeedsRules.Psyche.Enabled)
-            LivingWorld.Simulation.Cognition.LifeEventIntake.OnEvent(world, kind, payload, sourceSystem, CurrentTick);
+            LivingWorld.Simulation.Cognition.LifeEventIntake.OnEvent(world, kind, payload, sourceSystem, CurrentTick, this);
         // AD-141: quem morreu leva o que sabia (o último que sabia leva o design)
         if (world.InventionOn) LivingWorld.Simulation.Invention.InventionIntake.OnEvent(world, kind, payload, sourceSystem, CurrentTick, this, eventId);
         // AD-183: o feito que a cidade comenta vira boa fama de quem o fez (e respinga na linhagem)
         if (world.FamilyRules.Names.HonorOn) LivingWorld.Simulation.Population.Naming.Honor.OnEvent(world, kind, payload, CurrentTick);
         // AD-150: o traído guarda ciúme do amante (mágoa que pode virar briga)
         if (kind == WorldEventKind.AffairDiscovered && world.CrimeOn) LivingWorld.Simulation.Crime.CrimeSystem.OnEvent(world, kind, payload, CurrentTick);
+        // #115: o que a cidade viveu empurra os valores dela na virada do ano
+        if (world.Cultures is not null) LivingWorld.Simulation.Cultures.CultureMechanic.OnEvent(world, kind, payload, sourceSystem, eventId);
         return eventId;
     }
 

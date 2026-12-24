@@ -19,10 +19,7 @@ public sealed record Animal(
     long? DeathTick = null,
     long? LastBirthTick = null)
 {
-    /// <summary>#167: quando nasceu e o peso que terá adulto. Nulos no mundo sem a regra (e fora do JSON, para o hash de antes ser o mesmo).</summary>
+    /// <summary>#167: quando nasceu; a idade e o porte saem daqui. Nulo no mundo sem a regra (e fora do JSON, para o hash de antes ser o mesmo).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public long? BornTick { get; init; }
-
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public int? AdultGrams { get; init; }
 }

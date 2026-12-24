@@ -126,7 +126,7 @@ public sealed class GranaryTests
         Assert.True(world.CropBatches.Single().Barn > 58_000);
         Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.GranarySale);
         string json = WorldSnapshot.Serialize(world);
-        Assert.DoesNotContain("Granary", json);
+        Assert.DoesNotContain("\"Granary\":", json);
         Assert.DoesNotContain("HarvestMemory", json);
     }
 
@@ -170,5 +170,17 @@ public sealed class GranaryTests
         var loaded = Load("""{"Enabled":true}""", cropYear: false);
         Assert.False(loaded.IsSuccess);
         Assert.Contains("Granary.Enabled", loaded.Error);
+    }
+
+    [Fact]
+    public void The_rule_comes_back_from_the_saved_world_value_by_value_in_a_short_list()
+    {
+        var rules = new GranaryRules { CarryCostPerYear = 0.21, MemoryYears = 7, Folklore = [900, 400], PrudenceSpan = 0.3, MaxKeepYears = 1.5, HomeStoreDays = 12, HomeCushionDays = 34 };
+        string json = System.Text.Json.JsonSerializer.Serialize(AgricultureRules.Default with { Granary = rules }, WorldSnapshot.PersistedJson);
+
+        Assert.Contains("\"Granary\":[0.21,7,0.3,1.5,12,34,900,400]", json);
+        var back = System.Text.Json.JsonSerializer.Deserialize<AgricultureRules>(json, WorldSnapshot.PersistedJson)!.Granary!;
+        Assert.Equal(rules.Folklore, back.Folklore);
+        Assert.Equal(rules, back with { Folklore = rules.Folklore });
     }
 }

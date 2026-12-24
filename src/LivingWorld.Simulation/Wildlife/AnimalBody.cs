@@ -18,7 +18,7 @@ public enum AnimalActivity : byte
     Flee = 4,
 }
 
-/// <summary>Idade, porte e atividade do animal, lidos do estado (#167): nada é guardado além de quando nasceu e do peso que terá adulto.</summary>
+/// <summary>Idade, porte e atividade do animal, lidos do estado (#167): nada é guardado além de quando nasceu.</summary>
 public static class AnimalBody
 {
     /// <summary>Energia abaixo da qual o predador sai à caça (o mesmo limiar do ciclo: cabe uma refeição).</summary>
@@ -39,7 +39,7 @@ public static class AnimalBody
     /// <summary>Peso de agora em gramas: cresce rápido no começo e devagar no fim, 95% do adulto em <see cref="SpeciesBody.GrowthDays"/>.</summary>
     public static int Grams(WorldState world, SpeciesBody body, Animal animal, long tick)
     {
-        int adult = animal.AdultGrams ?? body.AdultGrams;
+        int adult = AdultGrams(body, animal);
         double grown = 1 - DeterministicMath.Exp(-3.0 * AgeDays(world, animal, tick) / body.GrowthDays);
         return body.BirthGrams + (int)((adult - body.BirthGrams) * grown);
     }
@@ -48,9 +48,17 @@ public static class AnimalBody
     internal static double SizeShare(WorldState world, SpeciesBody body, Animal animal, long tick) =>
         Math.Clamp(Grams(world, body, animal, tick) / (double)body.AdultGrams, 0, 1);
 
-    /// <summary>Peso adulto sorteado para um indivíduo.</summary>
-    internal static int DrawAdultGrams(SpeciesBody body, double roll) =>
-        Math.Max(body.BirthGrams, (int)Math.Round(body.AdultGrams * (1 + body.SizeSpread * (2 * roll - 1))));
+    /// <summary>O peso que este indivíduo terá adulto: sai de quem ele é (número e nascimento, que o mundo sorteou), sempre o mesmo. Por isso não vai
+    /// para o mundo salvo, onde custava 19 bytes por bicho.</summary>
+    internal static int AdultGrams(SpeciesBody body, Animal animal)
+    {
+        if (animal.BornTick is not { } born) return body.AdultGrams;
+        ulong z = unchecked((ulong)animal.Id.Value * 0x9E3779B97F4A7C15UL ^ (ulong)born * 0xD1B54A32D192ED03UL);
+        z = unchecked((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL);
+        z = unchecked((z ^ (z >> 27)) * 0x94D049BB133111EBUL);
+        double roll = ((z ^ (z >> 31)) >> 11) * (1.0 / (1UL << 53));
+        return Math.Max(body.BirthGrams, (int)Math.Round(body.AdultGrams * (1 + body.SizeSpread * (2 * roll - 1))));
+    }
 
     internal static bool AwakeAt(SpeciesBody body, int hour) =>
         body.WakeHour < body.SleepHour ? hour >= body.WakeHour && hour < body.SleepHour : hour >= body.WakeHour || hour < body.SleepHour;

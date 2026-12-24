@@ -105,6 +105,17 @@ func forget() -> void:
 	_light_then = Vector3.ZERO
 
 
+## #1087: a cidade foi montada por trás do espaço: a foto que está no planeta ainda a mostra vazia. Vale outra, mesmo com o mapa coberto.
+func renew(light: Vector3) -> void:
+	if not _stage.is_empty() and _waiting == 0 and fringe.ready_now():
+		_shoot(light)
+
+
+## Há uma foto saindo da placa?
+func developing() -> bool:
+	return _waiting > 0
+
+
 func _shoot(light: Vector3) -> void:
 	_since = 0.0
 	_light_then = light

@@ -59,7 +59,6 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
                 world.AddAnimal(new Animal(world.NextAnimalIdAndAdvance(), body.Species, edge, true, null, LazyNeed.Initial(80, tick, rules.HungerDecayPerTick))
                 {
                     BornTick = tick - (long)(body.BreedAgeDays * (1 + rng.NextDouble())) * world.Calendar.HoursPerDay,
-                    AdultGrams = AnimalBody.DrawAdultGrams(body, rng.NextDouble()),
                 });
         }
     }
@@ -235,8 +234,7 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
                         LazyNeed.Initial(100, tick, rules.HungerDecayPerTick),
                         // a cria só cruza depois de um intervalo de gestação: período juvenil grosseiro, sem idade no animal
                         LastBirthTick: rules.GestationDays > 0 ? tick : null);
-                    if (AnimalBody.BodyOf(world, a.Species) is { } body) // #167: nasce com idade e com o peso que terá adulto
-                        child = child with { BornTick = tick, AdultGrams = AnimalBody.DrawAdultGrams(body, ctx.DrawFor("fauna-size", childId.Value)) };
+                    if (AnimalBody.BodyOf(world, a.Species) is not null) child = child with { BornTick = tick }; // #167: nasce com idade
                     world.AddAnimal(child);
                     ctx.LogEvent(
                         WorldEventKind.Birth,

@@ -429,6 +429,29 @@ public sealed partial class Afterlife217Tests
         Assert.Contains(arm.Of(WorldEventKind.DeadReturned), e => e.Payload.StartsWith($"{dead.Id.Value}|{spouse.Id.Value}|", StringComparison.Ordinal));
     }
 
+    /// <summary>#1158: o poder que mira um morto também pesa o que cobra do corpo.</summary>
+    [Fact]
+    public void Bringing_back_weighs_what_it_takes_from_the_body()
+    {
+        PowerOpportunity[] Offered(string toll, int hunger = 100)
+        {
+            string json = Json().Replace("\"Costs\": [\"carrier.health:15\"]", $"\"Costs\": [\"carrier.hunger:15\"]{toll}", StringComparison.Ordinal);
+            var arm = Village(data: ExtraordinaryScenarioLoader.Load(json).Value!);
+            var (dead, spouse, _) = Family(arm.World);
+            Give(arm, spouse, Raise);
+            Tie(arm, spouse, dead, 95, 95);
+            Kill(arm, dead);
+            spouse.SetHunger(hunger, arm.Now);
+            return [.. PowerOpportunityProvider.ApplicableTo(arm.World, spouse, arm.Now)];
+        }
+
+        const string lethal = ", \"Toll\": { \"Harms\": [{ \"Harm\": \"wound:100\", \"Chance\": 0.5 }] }";
+        var (free, risky) = (Assert.Single(Offered("")), Assert.Single(Offered(lethal)));
+        Assert.True(risky.EstimatedRisk > free.EstimatedRisk + 0.2, $"{risky.EstimatedRisk} contra {free.EstimatedRisk}");
+        Assert.Equal((free.SuggestedTarget, free.Pull), (risky.SuggestedTarget, risky.Pull));
+        Assert.Empty(Offered(lethal, hunger: 5)); // não tem com que pagar
+    }
+
     [Fact]
     public void The_player_brings_back_by_the_same_path()
     {

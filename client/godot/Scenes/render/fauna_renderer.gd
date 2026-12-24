@@ -127,13 +127,15 @@ static func pose_of(animal: Dictionary) -> Basis:
 
 ## #611: o ponto onde o bicho pisa: no rio, o leito; onde a água passaria do meio do corpo dele, ele nada (o pato, o coelho).
 func _grounded(at: Vector3, look: Array) -> Vector3:
+	var lift := Grid.lift_at(at.x, at.z) # #308: a encosta; o leito e a água do rio contam a partir dela
 	var y: float = ground_at.call(at) if ground_at.is_valid() else NAN
 	if is_nan(y):
-		return Vector3(at.x, 0.0, at.z)
+		return Vector3(at.x, lift, at.z)
+	y -= lift
 	if y < Water.LEVEL:
 		var body: AABB = _multis[look[0]].multimesh.mesh.get_aabb()
 		y = maxf(y, Water.LEVEL - body.get_center().y * float(look[2]))
-	return Vector3(at.x, y, at.z)
+	return Vector3(at.x, lift + y, at.z)
 
 
 ## Animais e bandos visíveis no escopo: [{form, transform, color}].

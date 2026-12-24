@@ -95,11 +95,7 @@ public static class EcologyScenarioSeeder
         if (LivingWorld.Simulation.Wildlife.AnimalBody.BodyOf(world, animal.Species) is { } body)
         {
             double age = body.BreedAgeDays + world.Rng.DrawFor("fauna-start-age", animal.Id.Value) * Math.Max(0, body.LifespanDays / 2 - body.BreedAgeDays);
-            animal = animal with
-            {
-                BornTick = world.CurrentDate.TotalHours - (long)age * world.Calendar.HoursPerDay,
-                AdultGrams = LivingWorld.Simulation.Wildlife.AnimalBody.DrawAdultGrams(body, world.Rng.DrawFor("fauna-start-size", animal.Id.Value)),
-            };
+            animal = animal with { BornTick = world.CurrentDate.TotalHours - (long)age * world.Calendar.HoursPerDay };
         }
         world.AddAnimal(animal);
     }
