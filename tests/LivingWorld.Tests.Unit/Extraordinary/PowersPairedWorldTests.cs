@@ -84,9 +84,11 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         public void Record(WorldEvent evt) { if (evt.SourceSystem.StartsWith("Extraordinary") || evt.Kind.ToString().StartsWith("Extraordinary")) Events.Add(evt); }
     }
 
-    private static (WorldState World, WorldClock Clock, Heard Heard) Load(ulong seed, bool? enabled, string mode = "Active", Func<string, bool>? only = null)
+    private static (WorldState World, WorldClock Clock, Heard Heard) Load(ulong seed, bool? enabled, string mode = "Active", Func<string, bool>? only = null, bool hearth = true)
     {
-        var loaded = ScenarioLoaderV2.LoadWorld(Scenario(seed, enabled, mode, only));
+        var root = System.Text.Json.Nodes.JsonNode.Parse(Scenario(seed, enabled, mode, only))!.AsObject();
+        if (!hearth) root.Remove("Hearth");
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);
         var heard = new Heard();
         return (loaded.Value.World, new WorldClock(loaded.Value.Clock.Systems, sink: heard), heard);
@@ -219,7 +221,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
     [Fact]
     public void Every_primitive_of_the_catalog_can_be_used_in_a_living_village_and_touches_only_whom_it_declares()
     {
-        var (world, clock, _) = Load(1, true);
+        var (world, clock, _) = Load(1, true, hearth: false); // #189: com o pátio de lenha esta vila não tem, a toda hora, chão livre ao lado de parede e longe de todos
         var wrong = new List<string>();
         world.AddFact(new Fact(new FactId(5), 0, WorldEventKind.Birth, [world.Npcs[0].Id], null, 0.9, "1"));
 
