@@ -70,13 +70,16 @@ public static class PowerOpportunityProvider
                 continue;
             }
 
+            var (pays, danger, strain) = PowerToll.Gauge(world, npc, descriptor); // #1158: o que cobra do corpo pesa na vontade de usar
+            if (!pays) continue;
+
             foreach (string effectToken in effects)
             {
                 try
                 {
                     if (registry.Resolve(effectToken) is null) continue;
                     if (!seenTokens.Add(effectToken)) continue;
-                    results.Add(PowerOpportunity.FromDescriptor(descriptor, effectToken));
+                    results.Add(descriptor.Toll is null ? PowerOpportunity.FromDescriptor(descriptor, effectToken) : PowerToll.Weighed(npc, descriptor, effectToken, danger, strain));
                 }
                 catch
                 {

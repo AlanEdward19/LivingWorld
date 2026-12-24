@@ -152,7 +152,7 @@ func input(event: InputEvent) -> bool:
 			_used_number = false
 			view.set_process(true)
 		elif was_held and not _used_number:
-			use(view.powers[view.selected].id)
+			press(view.powers[view.selected].id)
 		return true
 	if view.held and event.keycode >= KEY_1 and event.keycode <= KEY_9:
 		if event.pressed:
@@ -162,7 +162,7 @@ func input(event: InputEvent) -> bool:
 				view.page = (view.page + 1) % view.pages()
 				view.queue_redraw()
 			elif view.power_at(n) != "":
-				use(view.power_at(n))
+				press(view.power_at(n))
 		return true
 	if PlayPrefs.is_key(event, "charge") and view.energy_max > 0.0:
 		if event.pressed or _charging:
@@ -198,6 +198,13 @@ func _wheel_input(event: InputEvent) -> bool:
 			view.pick_form(event.keycode - KEY_1)
 			return true
 	return false
+
+
+## A tecla do poder: o uso perigoso mostra antes o preço e o risco (#1158) e sai no segundo toque.
+func press(id: String) -> void:
+	view.select(id)
+	if view.confirm(id, view.find(id)):
+		use(id)
 
 
 ## Usa o poder. "" = o motor aplicou; senão, por que não.

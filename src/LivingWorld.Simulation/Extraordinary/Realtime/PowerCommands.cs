@@ -88,7 +88,7 @@ public static class PowerCommands
         PowerEmissions.Refresh(world, ctx, npc);
         StopCharge(world, ctx, npc);
         var done = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, powerId, target ?? npc.Id, cell, targetHeightM: heightM);
-        if (done.IsSuccess) PowerArtifacts.Wear(world, ctx, npc);
+        if (done.IsSuccess && npc.IsAlive) PowerArtifacts.Wear(world, ctx, npc);
         long ready = world.CarrierOf(npc.Id) is { } after ? PowerCasts.ReadyInMs(world, after, PowerCasts.TimerKey(powerId)) : 0;
         return Result<PowerUseResult>.Ok(new PowerUseResult(powerId, done.IsSuccess, done.Error, ready));
     }

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
@@ -16,7 +17,8 @@ public sealed record PowerView(
     bool NeedsTarget,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? RadiusM = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? MaxHeightM = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? MaxHeightM = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerPriceView? Price = null);
 
 /// <summary>Uma forma: se já a sabe, como se aprende, se está ativa, em quanto tempo volta a valer e por que não vale agora.</summary>
 public sealed record PowerFormView(
@@ -24,7 +26,26 @@ public sealed record PowerFormView(
     double DrainPerSecond, long DurationMs, long ReadyInMs, bool Usable,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EffectId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Refusal,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerPriceView? Price = null);
+
+/// <summary>#1158: o que usar agora cobra do corpo; omitido no poder que não cobra. Os custos já vêm com o esforço (<c>Strain</c>); <c>Health</c> é a saúde
+/// que sai com certeza; <c>Dangerous</c> pede confirmação antes do uso; <c>WearPerDay</c> é a saúde máxima que só portar o poder tira por dia.</summary>
+public sealed record PowerPriceView(
+    IReadOnlyList<string> Costs, double Strain, int Health, bool Dangerous, double DeathPercent, IReadOnlyList<PowerHarmView> Harms, double WearPerDay)
+{
+    internal static PowerPriceView? Of(WorldState world, TickContext ctx, Npc npc, PowerDescriptor power, IReadOnlyList<string> costs) =>
+        PowerToll.PriceOf(world, ctx, npc, power, costs) is not { } price ? null : new PowerPriceView(
+            price.Costs, Math.Round(price.Strain, 1), price.Health, price.Overdrawn || price.DeathChance > 0 || price.Harms.Count > 0, Math.Round(100 * price.DeathChance, 1),
+            [.. price.Harms.Select(h => new PowerHarmView(h.Harm, Math.Round(100 * h.Chance, 1), h.CareDays))], power.Toll!.WearPerDay);
+}
+
+/// <summary>#1158: um dano que este uso pode deixar (<c>wound</c>, <c>health</c>, <c>sight</c>, <c>hearing</c> ou <c>age</c>, com o tanto), a chance e em
+/// quantos dias de cuidado sara (0 = nunca).</summary>
+public sealed record PowerHarmView(string Harm, double Percent, double CareDays);
+
+/// <summary>#1158: o que já ficou no corpo: quanto falta de saúde máxima, visão ou audição, e se sara com cuidado.</summary>
+public sealed record BodyHarmView(string Kind, double Lost, bool Heals);
 
 /// <summary>#1155: algo que o enfraquece agora: a força (0 a 100) e o tipo, omitido enquanto ele não descobriu o que é.</summary>
 public sealed record PowerWeakenedView([property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Type, double Strength);
@@ -35,7 +56,8 @@ public sealed record PowersView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FormId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? FormEndsInMs,
     IReadOnlyList<PowerView> Powers, IReadOnlyList<PowerFormView> Forms,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PowerWeakenedView>? Weakened = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PowerWeakenedView>? Weakened = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<BodyHarmView>? Harms = null)
 {
     public static PowersView Of(WorldState world, TickContext ctx, Npc npc)
     {
@@ -57,15 +79,18 @@ public sealed record PowersView(
                 var aim = PowerAim.Of(power, world.Players.StrikeReachM);
                 return new PowerView(power.Id, power.Mode, power.Effects, power.Costs, !carrier.PowerIds.Contains(power.Id, StringComparer.Ordinal),
                     PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(power.Id)), refusal is null, power.Cast?.EffectId, refusal, aim.Kind, aim.RangeM, aim.Required,
-                    power.Name, aim.RadiusM, PowerMobility.CeilingM(power.Effects) is > 0 and var ceiling ? ceiling : null);
+                    power.Name, aim.RadiusM, PowerMobility.CeilingM(power.Effects) is > 0 and var ceiling ? ceiling : null,
+                    PowerPriceView.Of(world, ctx, npc, power, power.Costs));
             }).ToList(),
             PowerForms.All(world, carrier).Select(found =>
             {
                 string? refusal = PowerForms.Refusal(world, ctx, npc, found.Form.Id);
                 return new PowerFormView(found.Form.Id, found.Power.Id, PowerForms.Knows(carrier, found.Form), carrier.Runtime?.FormId == found.Form.Id,
                     found.Form.Learn, found.Form.Costs, found.Form.Scale, found.Form.DrainPerSecond, found.Form.DurationMs,
-                    PowerCasts.ReadyInMs(world, carrier, PowerForms.TimerKey(found.Form.Id)), refusal is null, found.Form.EffectId, refusal, found.Form.Name);
+                    PowerCasts.ReadyInMs(world, carrier, PowerForms.TimerKey(found.Form.Id)), refusal is null, found.Form.EffectId, refusal, found.Form.Name,
+                    PowerPriceView.Of(world, ctx, npc, found.Power, found.Form.Costs));
             }).ToList(),
-            PowerWeakness.Felt(npc, carrier));
+            PowerWeakness.Felt(npc, carrier),
+            npc.Harms?.Select(h => new BodyHarmView(h.Kind, Math.Round(h.LostMilli / 1000.0, 1), h.HealMilli > 0)).ToList());
     }
 }

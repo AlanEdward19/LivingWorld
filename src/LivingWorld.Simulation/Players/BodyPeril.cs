@@ -90,6 +90,8 @@ public static class BodyPeril
         "calor" => "morreu de calor",
         "combate" => "morreu em combate",
         "fraqueza" => "morreu do que o enfraquecia",
+        Extraordinary.Realtime.PowerToll.UseCause => "morreu por usar o próprio poder",
+        Extraordinary.Realtime.PowerToll.WearCause => "morreu do desgaste do poder que portava",
         "impacto" => "morreu no impacto",
         "fim-do-mundo" => "morreu no fim do mundo",
         "debilidade" => "morreu de debilidade",

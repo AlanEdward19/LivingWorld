@@ -426,11 +426,12 @@ internal static class PowerWeakness
         });
     }
 
-    private static void Hurt(WorldState world, TickContext ctx, Npc npc, long points)
+    /// <summary>Tira saúde; quem não tem o bastante morre, com a causa no registro.</summary>
+    internal static void Hurt(WorldState world, TickContext ctx, Npc npc, long points, string cause = DeathCause)
     {
         if (NpcStatAccessors.Health.Read(npc, ctx.CurrentTick) - points <= AliveNpcIndex.EndangeredHealth)
         {
-            NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, DeathCause);
+            NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, cause);
             return;
         }
         NpcStatAccessors.Health.SubtractRaw(npc, (int)points, ctx.CurrentTick);

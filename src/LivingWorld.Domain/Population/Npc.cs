@@ -760,11 +760,13 @@ public sealed class Npc
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
-        string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null)
+        string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null,
+        IReadOnlyList<BodyHarm>? harms = null)
     {
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         WarnedNeeds = warnedNeeds;
+        Harms = harms;
         Symptoms = symptoms;
         Wardrobe = wardrobe;
         SleepRecoverPerHour = sleepRecoverPerHour;
@@ -1010,6 +1012,7 @@ public sealed class Npc
         if (Reproduction?.Pregnancy is not null) Reproduction = Reproduction with { Pregnancy = null };
         StepReadyAtMs = 0;
         JumpUntilMs = 0;
+        if (HealthCeiling() < health) SetHarms(Harms!.Where(h => h.Kind != BodyHarm.Health).Append(new BodyHarm(BodyHarm.Health, (100 - health) * 1000L)).ToArray()); // #1158
         SetHealth(health);
     }
 
@@ -1179,10 +1182,34 @@ public sealed class Npc
     private static int NeedAsInt(LazyNeed need, long tick) =>
         (int)Math.Round(need.ValueAt(tick), MidpointRounding.AwayFromZero);
 
+    /// <summary>#1158: os danos que ficaram no corpo; nulo = nenhum. Omitido enquanto nulo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<BodyHarm>? Harms { get; private set; }
+
+    /// <summary>Quanto resta da saúde máxima ou de um sentido (0 a 100).</summary>
+    public int Left(string kind)
+    {
+        long lost = 0;
+        for (int i = 0; Harms is not null && i < Harms.Count; i++)
+            if (Harms[i].Kind == kind) lost += Harms[i].LostMilli;
+        return (int)Math.Clamp(100 - lost / 1000, 0, 100);
+    }
+
+    /// <summary>A saúde que o corpo ainda pode ter.</summary>
+    public int HealthCeiling() => Left(BodyHarm.Health);
+
+    /// <summary>Troca os danos que ficaram; a saúde cai para o que ainda cabe.</summary>
+    public void SetHarms(IReadOnlyList<BodyHarm>? harms)
+    {
+        Harms = harms is { Count: > 0 } ? harms : null;
+        if (Health > HealthCeiling()) SetHealth(HealthCeiling());
+        else TouchCanonical();
+    }
+
     public void SetHealth(int health)
     {
         int previous = Health;
-        Health = Math.Clamp(health, 0, 100);
+        Health = Math.Clamp(health, 0, Harms is null ? 100 : HealthCeiling());
         if (previous != Health)
             HealthObserver?.Invoke(this, previous);
         TouchCanonical();
