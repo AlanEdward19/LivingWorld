@@ -96,6 +96,8 @@ public static class ScenarioLoaderV2
             ? LivingWorld.Domain.Astronomy.PlanetAstronomy.Calendar(planet) : ScenarioRunner.DefaultCalendar;
         var week = WeekCheck(calendar, definition.Behavior.ActionCatalog.Rhythm, definition.Objects?.Careers);
         if (week is not null) return Result<(WorldState, WorldClock)>.Fail(week);
+        var dearth = LivingWorld.Simulation.Economy.Relief.DearthScenarioBlock.Read(json);
+        if (!dearth.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(dearth.Error!);
         // #311: com atmosfera no planeta, a climatologia da cidade é a do lugar dela no globo; sem, a escrita no cenário. A planta (LoadPlan)
         // não roda o tempo: não paga por ela
         var writtenWeather = System.Text.Json.Nodes.JsonNode.Parse(json)?["Climate"]?["Weather"] as System.Text.Json.Nodes.JsonObject;
@@ -141,6 +143,7 @@ public static class ScenarioLoaderV2
             naturalWaterRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["NaturalWater"]?["Enabled"]?.GetValue<bool>() == false
                 ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
         world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
+        world.UseDearth(dearth.Value); // #191: bloco opcional Dearth
         if (names is not null) world.DeclareNames(names(PeriodCatalog.From(definition)));
         var invention = InventionScenarioReader.Read(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"],
             definition.Disease ?? LivingWorld.Domain.Health.DiseaseRules.Disabled); // AD-141, #176, #177
