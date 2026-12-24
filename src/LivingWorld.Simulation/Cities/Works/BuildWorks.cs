@@ -89,7 +89,9 @@ public static class BuildWorks
             leave.RemoveAt(i);
             if (npc is not { IsAlive: true, Employer: null } || LivingWorld.Simulation.Population.Family.HouseholdCare.IsRetired(world, npc.Id) || world.FindWorkplace(shopId) is not { Closed: false } shop
                 || shop.Employees.Count >= shop.MaxVacancies
-                || (world.EconomyRules.Credit is { HiringPayrollMonths: > 0 } && !LivingWorld.Simulation.Economy.Labor.Payroll.CanTakeOn(world, shop, npc.Profession, npc))) continue; // #903
+                || (world.EconomyRules.Credit is { HiringPayrollMonths: > 0 } && !LivingWorld.Simulation.Economy.Labor.Payroll.CanTakeOn(world, shop, npc.Profession, npc)) // #903
+                // #170: o salário que cede manda mais gente da fazenda à obra; a vaga já tomada não é dele se a terra não paga mais uma mão
+                || (world.EconomyRules.Reactive?.Wage is not null && !LivingWorld.Simulation.Economy.Production.CropSystem.LandNeedsHands(world, shop))) continue;
             shop.Hire(npc.Id);
             npc.Hire(shop.Id);
             ctx.LogEvent(WorldEventKind.Hired, $"{npc.Id.Value}|{shop.Id.Value}", sourceSystem: SiteWork.SourceSystem);
