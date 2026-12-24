@@ -455,9 +455,18 @@ public static partial class ScenarioRunner
         return (world, new WorldClock(DefaultSystems(extraordinary: extraordinary), maxIterationsPerTick));
     }
 
-    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks)
+    /// <summary>#166: a cena do golden em que nenhuma doença nova surge: o mundo é o de antes da doença dinâmica, byte a byte.</summary>
+    public const string DiseaseEvolutionOff = "disease-evolution-off";
+
+    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string scenario = "default")
     {
-        var (world, clock) = Create(seed);
+        var rules = scenario switch
+        {
+            "default" => null,
+            DiseaseEvolutionOff => LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null },
+            _ => throw new ArgumentException($"cena desconhecida: {scenario}"),
+        };
+        var (world, clock) = Create(seed, diseaseRules: rules);
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }
