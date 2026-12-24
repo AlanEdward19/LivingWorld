@@ -254,24 +254,33 @@ public class IncursionWorldTests
     public void Fearful_people_leave_the_region_and_curious_ones_go_to_look()
     {
         var rules = Rules() with { Stages = [.. IncursionRules.Default.Stages.Select(s => s with { Fall = 0, Burn = 0, CrossPerDay = 0, Radius = 16 })] };
-        (int Inside, int Studied) Tell(bool collide)
+        HashSet<(int, NpcId)> afraid = []; // quem, e em que hora: a mesma gente nas mesmas horas é procurada no mundo sem a fenda (lá quase ninguém tem medo, e contar só os de lá compararia grupos de tamanhos diferentes)
+        (int Inside, int Studied, string Doing) Tell(bool collide)
         {
             var (world, clock, _) = Village(rules, people: 60);
             Days(world, clock, 3);
             var rift = Collide(world, rules);
             if (!collide) world.TouchMultiverse().Reflect(rift with { EndMs = 0 });
             int inside = 0;
+            var doing = new SortedDictionary<string, int>(StringComparer.Ordinal);
             for (int h = 0; h < 20 * 24; h++)
             {
                 clock.Tick(world);
-                if (world.CurrentDate.Hour is >= 18 and <= 21)
-                    inside += world.Npcs.Count(n => n.IsAlive && rift.Covers(n.CurrentLocation, 16) && IncursionReaction.Courage(world, n, world.CurrentDate.TotalHours) < rules.Harm.FleeBelow);
+                if (world.CurrentDate.Hour is < 18 or > 21) continue;
+                foreach (var n in world.Npcs.Where(n => n.IsAlive))
+                {
+                    if (collide && IncursionReaction.Courage(world, n, world.CurrentDate.TotalHours) < rules.Harm.FleeBelow) afraid.Add((h, n.Id));
+                    if (!afraid.Contains((h, n.Id)) || !rift.Covers(n.CurrentLocation, 16)) continue;
+                    inside++;
+                    string what = $"{n.CurrentAction}{(n.Household is { } hh && world.FindHousehold(hh)?.Location == n.CurrentLocation ? " em casa" : "")}";
+                    doing[what] = doing.GetValueOrDefault(what) + 1;
+                }
             }
-            return (inside, world.CanonicalMemories.Count(m => m.Content.StartsWith("Fui ver de perto", StringComparison.Ordinal)));
+            return (inside, world.CanonicalMemories.Count(m => m.Content.StartsWith("Fui ver de perto", StringComparison.Ordinal)), string.Join(", ", doing));
         }
         var (with, without) = (Tell(true), Tell(false));
         Assert.True(with.Studied > 0 && without.Studied == 0, $"foram ver: {with.Studied} contra {without.Studied}");
-        Assert.True(with.Inside < without.Inside, $"medrosos na região: {with.Inside} contra {without.Inside}");
+        Assert.True(with.Inside < without.Inside, $"com medo, na região, de {afraid.Count} horas de gente: {with.Inside} ({with.Doing}) contra {without.Inside} ({without.Doing})");
     }
 
     [Theory]
