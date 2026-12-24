@@ -97,4 +97,3 @@ func _show_collision(now: Dictionary, here: String) -> void:
 	Kit.text("Como impedir", fate, 16, Kit.GOLD)
 	for line in Words.ways(now):
 		Kit.text(line, fate, 16, Color.WHITE)
-
