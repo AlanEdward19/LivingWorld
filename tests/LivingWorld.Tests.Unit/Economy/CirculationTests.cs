@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Circulation;
@@ -352,11 +352,14 @@ public sealed class CirculationTests
         Assert.True(world.Workplaces.OrderByDescending(w => w.Treasury.Amount).First().TryDebitTreasury(new Money(50_000)).IsSuccess);
         npc.CreditWallet(new Money(50_000));
         var home = world.FindHousehold(npc.Household!.Value)!.Location;
-        var spell = new IdleSpell { Npc = npc.Id.Value, Since = world.CurrentDate.TotalHours };
-        world.DayLabourBook.Idle.Clear();
-        world.DayLabourBook.Idle.Add(spell);
+        void IdleFor(int days)
+        {
+            world.DayLabourBook.Idle.Clear();
+            world.DayLabourBook.Idle.Add(new IdleSpell { Npc = npc.Id.Value, Since = world.CurrentDate.TotalHours - (long)days * Day });
+        }
+        IdleFor(0);
         Assert.Equal(0, DayWork.OfferValue(world, npc, home)); // acabou de parar: vive do guardado
-        spell.Since -= (long)world.EconomyRules.DayLabour!.SearchAfterDays * Day;
+        IdleFor(world.EconomyRules.DayLabour!.SearchAfterDays);
         double later = DayWork.OfferValue(world, npc, home);
         if (purse) Assert.True(later >= world.StreetRules.SiteJoinMin, $"{later}");
         else Assert.Equal(0, later); // sem a partilha a conta é a de antes
