@@ -305,12 +305,19 @@ public class HomeLifeTests
     [Fact]
     public void A_low_catalog_need_hurts_health_and_a_dirty_speaker_weighs_on_the_bond()
     {
-        var (world, clock, _) = Sandbox();
+        var (world, clock, _) = Sandbox(root => // #1150: no catálogo de hoje a bexiga é risco de adoecer; o alvo health segue valendo para quem o declara
+        {
+            var bladder = JsonNode.Parse(File.ReadAllText(Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Needs"]!.AsArray()
+                .Single(n => (string)n!["id"]! == "bladder")!.DeepClone().AsObject();
+            bladder["effects"] = JsonNode.Parse("""[{ "below": 6, "target": "health", "perHour": -2 }]""");
+            root["Needs"]!.AsArray().Add(bladder);
+        });
         var marina = Marina(world);
         long now = world.CurrentDate.TotalMilliseconds;
         HomeLife.Add(world, marina, "hygiene", -70, now);
         Assert.True(HomeLife.BondPenalty(world, marina, now) < 0);
         int health = marina.Health;
+        marina.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Sleep, now); // acordada em casa, iria ao vaso no meio da hora (#1150)
         HomeLife.Add(world, marina, "bladder", -100, now);
         for (int h = 0; h < 3; h++) HomeLife.Hourly(world, marina, now);
         Assert.True(marina.Health < health);
@@ -361,14 +368,14 @@ public class HomeLifeTests
         Set("hygiene", 0);
         HomeLife.Hourly(world, marina, now);
         Assert.Equal((100.0, river ? 100.0 : 0.0), (Level("bladder"), Level("hygiene")));
-        Assert.Equal(river ? health : health - 1, marina.Health); // sem rio nem água, só a sujeira pesa
+        Assert.Equal(health, marina.Health); // #1150: sem rio nem água segue sujo, e a sujeira é risco de adoecer, não saúde perdida na hora
         if (river) return;
 
         home.Deposit(water, home.Members.Count + 2);
         HomeLife.Hourly(world, marina, now);
         Assert.Equal(100.0, Level("hygiene"));
         Assert.Equal(home.Members.Count, home.Stock.GetValueOrDefault(water)); // a de beber fica
-        Assert.Equal(health - 1, marina.Health);
+        Assert.Equal(health, marina.Health);
     }
 
     [Fact]

@@ -224,7 +224,7 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>AD-185: com a fonte a pé não mais longe que o mercado, a casa traz a água de lá (de graça): o mercado é só pela comida.</summary>
     internal static bool WaterFromSource(WorldState world, LivingWorld.Domain.Population.Family.Household household, Workplace market) =>
         LivingWorld.Simulation.Economy.Supply.WaterFetch.On(world)
-        && LivingWorld.Simulation.Economy.Supply.WaterFetch.SourceFor(world, household.Location) is { } source
+        && LivingWorld.Simulation.Economy.Supply.WaterFetch.SourceOf(world, household) is { } source
         && source.Ticks <= Mobility.HouseholdTicks(world, household, household.Location, market.Location);
 
     private static bool Affords(Npc npc, Workplace market, int resourceId, long stock, int members, double target,

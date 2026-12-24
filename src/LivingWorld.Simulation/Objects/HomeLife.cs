@@ -299,6 +299,7 @@ public static class HomeLife
         if (npc.ExtraNeeds is null || Catalog(world) is not { } catalog) return;
         Kidney(world, npc, nowMs); // #301: a hidratação caiu um pouco nesta hora (e quem deitou ou levantou por outro caminho entra no fator do sono)
         Wardrobe.Sweat(world, npc, nowMs); // #316: a roupa vestida que sujou apressa a higiene
+        CriticalNeeds.MidHour(world, npc, nowMs); // #1150: no passo de uma hora, a ida curta ao vaso
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
         foreach (var def in catalog.Needs)
         {
@@ -323,7 +324,7 @@ public static class HomeLife
     private static void CareOutdoors(WorldState world, Npc npc, Household onStreet, NeedDef def, long nowMs)
     {
         double level = Value(world, npc, def.Id, nowMs) ?? def.Start;
-        bool hurts = def.Effects!.Any(e => e.Target == NeedEffectTargets.Health && e.PerHour < 0 && level < e.Below);
+        bool hurts = def.Effects!.Any(e => NeedEffectTargets.Harms(e) && level < e.Below);
         bool early = !hurts && WashWork.RuleOf(world) is not null && level < WashLine(world, def) && !WaterAtHand(world, npc); // #1223: quem carrega a água do banho não espera a sujeira tirar saúde, senão a bebe antes (a do rio não acaba: vale a #908)
         if (!hurts && !early || world.ObjectCatalog is not { } catalog) return;
         foreach (var piece in catalog.Objects)
@@ -355,7 +356,7 @@ public static class HomeLife
         long nowMs = world.CurrentDate.TotalMilliseconds;
         foreach (var def in needs.Needs)
         {
-            if (def.Effects?.Any(e => e.Target == NeedEffectTargets.Health && e.PerHour < 0) != true || (Value(world, npc, def.Id, nowMs) ?? def.Start) >= WashLine(world, def)) continue;
+            if (def.Effects?.Any(NeedEffectTargets.Harms) != true || (Value(world, npc, def.Id, nowMs) ?? def.Start) >= WashLine(world, def)) continue;
             var uses = catalog.Objects.SelectMany(o => o.Uses ?? []).Where(u => u.UntilFull == def.Id && !u.Hidden).ToList();
             if (uses.Count > 0 && uses.All(u => SpentOutdoors(world, npc, onStreet, u) is null)) return true;
         }
@@ -372,7 +373,7 @@ public static class HomeLife
         double line = 0;
         if (Catalog(world)?.Find(need)?.Effects is { } effects)
             foreach (var effect in effects)
-                if (effect.Target == NeedEffectTargets.Health && effect.PerHour < 0) line = Math.Max(line, effect.Below);
+                if (NeedEffectTargets.Harms(effect)) line = Math.Max(line, effect.Below);
         return line > 0 ? line : null;
     }
 

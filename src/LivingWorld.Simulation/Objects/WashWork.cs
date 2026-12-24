@@ -33,7 +33,7 @@ public static class WashWork
             foreach (var use in piece.Uses ?? [])
             {
                 if (use.Hidden || use.UntilFull is not { } need || use.Consumes is not [var spent] || spent.Resource != water) continue;
-                if (needs.Find(need)?.Effects?.Any(e => e.Target == NeedEffectTargets.Health && e.PerHour < 0) != true) continue;
+                if (needs.Find(need)?.Effects?.Any(NeedEffectTargets.Harms) != true) continue;
                 if (best is null || spent.Quantity < best.Value.Water) best = (need, spent.Quantity);
             }
         return best is { } wash && market.Stock.GetValueOrDefault(new ResourceType(water)) >= wash.Water ? best : null;
