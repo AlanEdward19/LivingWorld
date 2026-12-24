@@ -29,7 +29,7 @@ public sealed record PowerWeaknessRule(
 /// <summary>#1155: uma fraqueza agindo agora num portador. A dose e a saúde perdida são acertadas em <see cref="AtMs"/> e lidas por conta dali em
 /// diante: nada roda por tick.</summary>
 /// <param name="StrengthPm">Quanto do efeito há (milésimos).</param>
-public sealed record PowerWeakened(string Type, int StrengthPm, long AtMs)
+public readonly record struct PowerWeakened(string Type, int StrengthPm, long AtMs)
 {
     /// <summary>Quão perto está (milésimos, 1000 = o efeito inteiro da distância); 0 = sem contato.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int NearPm { get; init; }

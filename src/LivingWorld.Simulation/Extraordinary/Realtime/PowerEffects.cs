@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Simulation.Core;
@@ -11,7 +12,15 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 public static class PowerEffects
 {
     /// <summary>O que vale para uma lista de poderes com uma forma, neste catálogo. Derivado do dado, fora do estado.</summary>
-    private sealed record Sheet(IReadOnlyList<PowerDescriptor> Catalog, PowerFormDescriptor? Form, PowerDescriptor[] Powers, string[] Effects, string[] Weaknesses);
+    private sealed record Sheet(IReadOnlyList<PowerDescriptor> Catalog, PowerFormDescriptor? Form, PowerDescriptor[] Powers, string[] Effects, string[] Weaknesses)
+    {
+        /// <summary>#1155: o que resta dos efeitos, pelo corte de cada poder: montado uma vez por combinação.</summary>
+        public ConcurrentDictionary<string, string[]> Left { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Os poderes com que se voa.</summary>
+        public PowerDescriptor[] Flying { get; } = [.. Powers.Where(power => power.Effects.Any(e => MovementEffectMechanic.Flight.TryParse(e, out _)
+            || GravityMechanic.TryParseSelf(e, out double weight) && weight == GravityMechanic.FlightThreshold))];
+    }
 
     private static readonly ConditionalWeakTable<IReadOnlyList<string>, Sheet> Sheets = [];
 
@@ -76,21 +85,23 @@ public static class PowerEffects
     /// <summary>Os mesmos tokens de <see cref="Of"/> como o dado os declara, sem o que uma fraqueza corta.</summary>
     internal static string[] Declared(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Effects;
 
-    /// <summary>#1155: o que uma fraqueza com regra deixa dos efeitos. Montado uma vez por mudança dela.</summary>
-    private sealed record Cut(Sheet Sheet, string[] Effects);
-
-    private static readonly ConditionalWeakTable<IReadOnlyList<PowerWeakened>, Cut> Cuts = [];
-
+    /// <summary>#1155: o que uma fraqueza com regra deixa dos efeitos.</summary>
     private static string[] Dampened(WorldState world, ExtraordinaryCarrierState carrier, IReadOnlyList<PowerWeakened> weakened)
     {
         var sheet = SheetOf(world, carrier);
-        if (Cuts.TryGetValue(weakened, out var had) && ReferenceEquals(had.Sheet, sheet)) return had.Effects;
+        Span<char> cuts = sheet.Powers.Length <= 64 ? stackalloc char[sheet.Powers.Length] : new char[sheet.Powers.Length];
+        for (int i = 0; i < cuts.Length; i++) cuts[i] = (char)PowerWeakness.CutPm(world, weakened, sheet.Powers[i].Id); // 0 a 1000
+        if (!cuts.ContainsAnyExcept('\0')) return sheet.Effects;
+        return sheet.Left.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(cuts, out string[]? effects) ? effects
+            : sheet.Left[new string(cuts)] = Damp(world, carrier, sheet);
+    }
+
+    private static string[] Damp(WorldState world, ExtraordinaryCarrierState carrier, Sheet sheet)
+    {
         var left = new List<string>(sheet.Effects.Length);
         foreach (var power in sheet.Powers) left.AddRange(Effects(world, carrier, power, power.Effects));
         if (sheet.Form is { } form) left.AddRange(Effects(world, carrier, sheet.Powers.First(p => p.Forms?.Contains(form) == true), form.Effects));
-        var cut = new Cut(sheet, [.. left]);
-        Cuts.AddOrUpdate(weakened, cut);
-        return cut.Effects;
+        return [.. left];
     }
 
     /// <summary>O que uma fraqueza com regra deixa agora destes efeitos do poder: todos, menores ou nenhum.</summary>
@@ -101,6 +112,9 @@ public static class PowerEffects
             >= 1000 => [],
             var cut => PowerDamping.Of(world, carrier, effects, 1 - cut / 1000.0),
         };
+
+    /// <summary>Os poderes de agora com que ele voa.</summary>
+    internal static PowerDescriptor[] Flying(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Flying;
 
     /// <summary>Os tipos a que o portador é vulnerável agora.</summary>
     internal static string[] Weaknesses(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Weaknesses;

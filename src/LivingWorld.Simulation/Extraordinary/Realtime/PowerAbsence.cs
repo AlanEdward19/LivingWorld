@@ -42,7 +42,7 @@ internal static class PowerAbsence
             },
         });
         PowerMobility.Unstick(world, ctx, npc);
-        PowerWeakness.Reschedule(world, ctx, npc, soon: false);
+        PowerWeakness.Reschedule(world, ctx, npc);
         PowerEmissions.Refresh(world, ctx, npc);
         PowerForms.Reschedule(world, ctx, npc);
     }
@@ -79,7 +79,7 @@ internal static class PowerAbsence
                 Witnesses = null,
             },
         });
-        PowerWeakness.Reschedule(world, ctx, npc, soon: false);
+        PowerWeakness.Reschedule(world, ctx, npc);
         PowerEmissions.Refresh(world, ctx, npc);
         PowerForms.CheckLoss(world, ctx, npc); // a forma que as leis daqui não conhecem acaba
         PowerForms.Reschedule(world, ctx, npc);

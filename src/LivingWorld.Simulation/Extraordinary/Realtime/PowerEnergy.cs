@@ -103,6 +103,25 @@ public static class PowerEnergy
     /// <summary>Grava o estado já acertado com o saldo das condições dele: vale daqui em diante.</summary>
     internal static void Commit(WorldState world, Npc npc, ExtraordinaryCarrierState settled) => world.UpsertExtraordinaryCarrier(Rated(world, npc, settled));
 
+    /// <summary>O mesmo saldo, acertado agora no próprio registro: o portador só é refeito se ainda não o tinha, ou se pratica carregando.</summary>
+    internal static ExtraordinaryCarrierState SettleInPlace(WorldState world, ExtraordinaryCarrierState carrier)
+    {
+        if (carrier.Runtime is not { ChargeFromMs: null } runtime)
+        {
+            carrier = carrier with { Runtime = Settled(world, carrier) };
+            world.UpsertExtraordinaryCarrier(carrier);
+        }
+        else if (DescriptorOf(world, carrier) is not null)
+            (runtime.EnergyMilli, runtime.EnergyAtMs) = (NowMilli(world, carrier), world.CurrentDate.TotalMilliseconds);
+        return carrier;
+    }
+
+    /// <summary>O saldo por hora das condições de agora, no próprio registro que <see cref="SettleInPlace"/> acertou.</summary>
+    internal static void RateInPlace(WorldState world, Npc npc, ExtraordinaryCarrierState carrier)
+    {
+        if (DescriptorOf(world, carrier) is { } energy) carrier.Runtime!.EnergyPerHour = RatePerHour(world, npc, carrier, energy);
+    }
+
     private static ExtraordinaryCarrierState Rated(WorldState world, Npc npc, ExtraordinaryCarrierState settled) =>
         settled.Runtime is { } runtime && DescriptorOf(world, settled) is { } energy
             ? settled with { Runtime = runtime with { EnergyPerHour = RatePerHour(world, npc, settled, energy) } } : settled;

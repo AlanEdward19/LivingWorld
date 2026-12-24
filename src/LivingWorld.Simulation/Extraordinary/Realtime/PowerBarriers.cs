@@ -95,8 +95,8 @@ internal static class PowerBarriers
     internal static bool Walled(WorldState world, CellCoord from, CellCoord to, PowerWeaknessRule rule)
     {
         bool stone = false, wood = false;
-        foreach (string token in rule.BlockedBy)
-            if (PowerFormTokens.Barrier(token) is { IsSuccess: true, Value.Wall: { } wall }) (stone, wood) = (stone || wall == BuildingMaterial.StoneWall, wood || wall == BuildingMaterial.WoodWall);
+        for (int i = 0; i < rule.BlockedBy.Count; i++)
+            if (PowerFormTokens.Barrier(rule.BlockedBy[i]) is { IsSuccess: true, Value.Wall: { } wall }) (stone, wood) = (stone || wall == BuildingMaterial.StoneWall, wood || wall == BuildingMaterial.WoodWall);
         if (!stone && !wood) return false;
         int dx = to.X - from.X, dy = to.Y - from.Y, steps = Math.Max(Math.Abs(dx), Math.Abs(dy));
         var at = BuildingGroundIndex.Covering(world, from);

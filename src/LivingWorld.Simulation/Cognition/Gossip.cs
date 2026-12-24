@@ -17,7 +17,7 @@ internal static class Gossip
 {
     private const double Ln2 = 0.6931471805599453;
 
-    private static bool On(WorldState world, out GossipRules rules)
+    internal static bool On(WorldState world, out GossipRules rules)
     {
         rules = world.NeedsRules.Psyche.GossipOrDefault;
         return world.HistoryRules.Enabled && world.NeedsRules.Psyche.Enabled && rules is { Topic: true, Capacity: > 0 };

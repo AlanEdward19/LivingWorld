@@ -48,12 +48,18 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
     {
-        if (evt.Payload?.Split('|') is [PowerArrivals.FallKind, var stone])
+        if (evt.Payload is { } payload && payload.StartsWith(PowerWeakness.EventKind, StringComparison.Ordinal))
+        {
+            PowerWeakness.OnDue(world, ctx, payload.AsSpan(PowerWeakness.EventKind.Length), evt.TargetMs);
+            return;
+        }
+        string[]? parts = evt.Payload?.Split('|');
+        if (parts is [PowerArrivals.FallKind, var stone])
         {
             PowerArrivals.Land(world, ctx, stone);
             return;
         }
-        if (evt.Payload?.Split('|') is not [var kind, var who, var at, ..] parts || !long.TryParse(who, out long npcId) || !long.TryParse(at, out long due)) return;
+        if (parts is not [var kind, var who, var at, ..] || !long.TryParse(who, out long npcId) || !long.TryParse(at, out long due)) return;
         if (world.FindNpc(new NpcId(npcId)) is not { } npc) return;
         if (kind == "hit") PowerShots.OnHit(world, ctx, npc, parts); // o que já saiu da mão chega, mesmo que quem disparou tenha morrido
         if (!npc.IsAlive) return;
@@ -61,7 +67,6 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
         else if (kind == "air") PowerMobility.OnDue(world, ctx, npc, due);
         else if (kind == "learn" && parts.Length == 4) PowerForms.OnLearn(world, ctx, npc, parts[3]);
         else if (kind == "born" && parts.Length == 5) PowerArtifacts.OnOpened(world, ctx, npc, parts[3], manifests: parts[4] == "1");
-        else if (kind == "weak") PowerWeakness.OnDue(world, ctx, npc, due);
         else if (kind == "aim") PowerShots.OnAim(world, ctx, npc, parts);
     }
 }

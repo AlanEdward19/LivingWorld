@@ -11,7 +11,7 @@ acontece: variantes do mesmo mineral são tipos diferentes. Vale para jogador e 
 | `CutPercent` | quanto corta dos poderes (0 a 100) | 100 |
 | `Powers[]` | quais poderes corta | todos |
 | `AfterSeconds` | por quanto tempo o que se sentia segue depois de sair ou de se afastar | 0 |
-| `FullWithinM` | até onde o efeito é inteiro; dali cai em linha reta até nada no `RadiusM` do emissor | inteiro no alcance todo |
+| `FullWithinM` | até onde o efeito é inteiro; dali cai em linha reta, em 20 passos, até nada no `RadiusM` do emissor | inteiro no alcance todo |
 | `FullDoseSeconds` | quanto contato leva até o efeito inteiro, em décimos, pesado pela proximidade | na hora |
 | `HealthPerHour` | saúde que tira por hora; mata, com a causa `fraqueza` | 0 |
 | `Trait` | desvio de um traço, `<traço>:<±1-100>`; volta inteiro no fim | — |
@@ -50,7 +50,7 @@ Quem ouviu errado escolhe errado; quem não sabe escolhe como antes.
 ## Como roda
 
 Nada roda por tick. O contato é conferido quando a pessoa muda de célula e na hora cheia; dose e saúde são contas a partir do último acerto; o próximo décimo
-de dose e o fim do efeito são eventos marcados. O estado (`Runtime.Weakened`) só existe enquanto há efeito. Quem sai do jogo para no ponto em que
+de dose e o fim do efeito são eventos marcados. Quem só anda para mais perto ou mais longe tem o corte mudado na hora e o traço no acerto seguinte. O estado (`Runtime.Weakened`) só existe enquanto há efeito. Quem sai do jogo para no ponto em que
 estava; quem parte para outro universo leva o que faltava. Perder o poder no meio devolve o traço.
 
 A dose zera quando o efeito acaba. Sem `Weaknesses`, o mundo é idêntico ao de antes.

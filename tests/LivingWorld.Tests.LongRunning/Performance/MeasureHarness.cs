@@ -68,7 +68,7 @@ public class MeasureHarness
     /// <summary>ADR-0073: LW_MEASURE_POWERS=plain mede com um poder antigo em 1 de cada 20 pessoas; =realtime dá às mesmas o poder com energia, formas,
     /// golpe, reação da cidade e origens. Os dois braços comparados separam o custo dos blocos novos do custo de ter poderes. O sufixo
     /// <c>-none</c> declara o mesmo dado sem ninguém com poder; <c>-sight</c> soma ver através de parede e o bloco <c>Conduct</c> (#825);
-    /// <c>-weakness</c> soma, em volta da cidade, uma fraqueza com regra própria (#1155).</summary>
+    /// <c>-mineral</c> põe o que o enfraquece em 20 m no meio da cidade; <c>-weakness</c> dá a ele uma regra própria (#1155); <c>-weakness-town</c>, na cidade inteira.</summary>
     private static string? Powers => Environment.GetEnvironmentVariable("LW_MEASURE_POWERS") is { Length: > 0 } mode ? mode : null;
 
     private static LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? MeasuredPowers()
@@ -81,8 +81,9 @@ public class MeasureHarness
               "Forms": [{ "Id": "alta", "Effects": ["attribute.strength:3"], "Scale": 1.5, "DrainPerSecond": 0.01, "Loss": ["asleep", "weakness"], "Learn": ["training:5"] }],
               "Cast": { "DurationMs": 500, "CooldownMs": 2000 }
               """ : "";
-        bool weak = mode.EndsWith("-weakness", StringComparison.Ordinal);
-        string mineral = weak ? """, { "Id": "veio", "Type": "brasa-viva", "Source": "near:town:0", "RadiusM": 200 }""" : "";
+        bool everywhere = mode.EndsWith("-weakness-town", StringComparison.Ordinal), weak = everywhere || mode.EndsWith("-weakness", StringComparison.Ordinal);
+        bool near = weak || mode.EndsWith("-mineral", StringComparison.Ordinal);
+        string mineral = near ? $$""", { "Id": "veio", "Type": "brasa-viva", "Source": "near:town:0", "RadiusM": {{(everywhere ? 200 : 20)}} }""" : "";
         string rules = weak
             ? """
               , "Weaknesses": [{ "Type": "brasa-viva", "CutPercent": 60, "FullWithinM": 10, "FullDoseSeconds": 7200, "AfterSeconds": 3600, "Trait": "agreeableness:-10",
@@ -99,7 +100,7 @@ public class MeasureHarness
         string reaction = real ? ", \"Reaction\": \"fear:40\"" : "";
         var loaded = LivingWorld.Simulation.Extraordinary.Culture.ExtraordinaryScenarioLoader.Load($$"""
             { "Extraordinary": { "Enabled": true, "Descriptors": [{ "Id": "medido", "Source": "medida", "Mode": "Active", "Reliability": "Guaranteed",
-              "Effects": [{{effects}}], "Costs": [], "IntrinsicVulnerabilities": ["brasa"{{(weak ? ", \"brasa-viva\"" : "")}}], "Manifestations": ["brilho"]{{blocks}} }],
+              "Effects": [{{effects}}], "Costs": [], "IntrinsicVulnerabilities": ["brasa"{{(near ? ", \"brasa-viva\"" : "")}}], "Manifestations": ["brilho"]{{blocks}} }],
               "CulturalResponses": [{ "CultureId": 1, "Manifestation": "brilho", "Response": "costume"{{reaction}} }]{{origins}} } }
             """);
         Assert.True(loaded.IsSuccess, loaded.Error);
@@ -159,7 +160,7 @@ public class MeasureHarness
             bestMicros = Math.Min(bestMicros, sw.Elapsed.TotalMicroseconds / Math.Max(1, alive));
             alloc = (GC.GetTotalAllocatedBytes(true) - before) / 720.0;
             if (run == 2)
-                sb.AppendLine($"scale{population} snapshotBytesPerAlive={Encoding.UTF8.GetByteCount(WorldSnapshot.Serialize(world)) / Math.Max(1, world.Npcs.Count(n => n.IsAlive))} alive={world.Npcs.Count(n => n.IsAlive)}");
+                sb.AppendLine($"scale{population} hash={WorldSnapshot.CanonicalHash(world)} snapshotBytesPerAlive={Encoding.UTF8.GetByteCount(WorldSnapshot.Serialize(world)) / Math.Max(1, world.Npcs.Count(n => n.IsAlive))} alive={world.Npcs.Count(n => n.IsAlive)}");
         }
         sb.AppendLine($"scale{population} microsPerNpcTick={bestMicros:F3} allocPerTick={alloc:F0} cpuMicrosPerNpcTick={bestCpu:F3}");
         if (Environment.GetEnvironmentVariable("LW_MEASURE_SCALE_ONLY") == "1")

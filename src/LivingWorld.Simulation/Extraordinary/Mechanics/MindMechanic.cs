@@ -305,11 +305,24 @@ public sealed class MindMechanic : ExtraordinaryMechanic
     /// <summary>#1155: desvia o traço sem registro (quem o causa já o tem) e devolve quanto mudou de fato: ele para em 0 e em 100.</summary>
     internal static int Shift(Npc npc, string traitName, int delta)
     {
-        int before = ReadTrait(npc.Personality, traitName);
-        var v = WithTraitDelta(npc.Personality, traitName, delta);
-        npc.RewritePersonality(Personality.Create(v.Extroversion, v.Agreeableness, v.Conscientiousness, v.EmotionalStability, v.Openness, v.Ambition,
-            v.Loyalty, v.Altruism, v.Impulsivity, v.RiskAversion).Value!);
-        return ReadTrait(npc.Personality, traitName) - before;
+        var p = npc.Personality;
+        int before = ReadTrait(p, traitName), after = Math.Clamp(before + delta, 0, 100);
+        if (after == before) return 0;
+        npc.RewritePersonality(Personality.Create(Of("extroversion", p.Extroversion), Of("agreeableness", p.Agreeableness),
+            Of("conscientiousness", p.Conscientiousness), Of("emotional-stability", p.EmotionalStability), Of("openness", p.Openness),
+            Of("ambition", p.Ambition), Of("loyalty", p.Loyalty), Of("altruism", p.Altruism), Of("impulsivity", p.Impulsivity),
+            Of("risk-aversion", p.RiskAversion)).Value!);
+        return after - before;
+
+        int Of(string name, int value) => name == traitName ? after : value;
+    }
+
+    /// <summary>Tira o desvio <paramref name="old"/> e põe <paramref name="delta"/> numa vez só; devolve quanto o traço fica desviado do que era.</summary>
+    internal static int Reshift(Npc npc, string traitName, int old, int delta)
+    {
+        int now = ReadTrait(npc.Personality, traitName), was = now - old, next = Math.Clamp(was + delta, 0, 100);
+        Shift(npc, traitName, next - now);
+        return next - was;
     }
 
     private static PersonalityValues ReplaceTrait(PersonalityValues values, string traitName, int value) =>
