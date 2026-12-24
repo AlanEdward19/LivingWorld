@@ -101,14 +101,17 @@ public class SocialAndSurvivalRealismTests
     public void A_faded_bond_between_people_who_are_not_kin_is_forgotten()
     {
         var (world, clock) = ScenarioRunner.Create(3);
-        clock.Run(world, 2 * Year);
-
-        long now = world.CurrentDate.TotalHours;
         long stale = (Rules.ContactLossThresholdDays + 2L * Bonds.FadeEveryDays) * 24;
-        // o que esfriou entre duas passadas da regra só é esquecido na seguinte: cada um deles tem de sumir nela, a não ser que os dois se vejam antes
-        var faded = world.Relationships.Where(kv => now - kv.Value.LastContactTick > stale && kv.Value.IsFaded(Rules.NeutralAxisValue)
-            && !RelationshipSystem.IsKin(world.FindNpc(kv.Key.From), world.FindNpc(kv.Key.To))).ToDictionary(kv => kv.Key, kv => kv.Value.LastContactTick);
-        Assert.True(faded.Count <= 2, $"{faded.Count} vínculos frios à espera: a regra não está esquecendo");
+        Dictionary<RelationshipKey, long> Faded() => world.Relationships.Where(kv => world.CurrentDate.TotalHours - kv.Value.LastContactTick > stale
+            && kv.Value.IsFaded(Rules.NeutralAxisValue) && !RelationshipSystem.IsKin(world.FindNpc(kv.Key.From), world.FindNpc(kv.Key.To)))
+            .ToDictionary(kv => kv.Key, kv => kv.Value.LastContactTick);
+        int pass = (2 * 360 / Bonds.FadeEveryDays + 1) * Bonds.FadeEveryDays; // o primeiro dia de passada depois de dois anos
+        clock.Run(world, (pass + 1) * 24); // a passada corre no meio do turno
+        Assert.Empty(Faded()); // no fim do dia da passada não sobra nenhum
+
+        // o que esfria entre duas passadas (quem caiu em desgraça com vários de uma vez) some na seguinte, a não ser que os dois se vejam antes
+        clock.Run(world, (Bonds.FadeEveryDays - 2) * 24);
+        var faded = Faded();
         clock.Run(world, Bonds.FadeEveryDays * 24);
         Assert.All(faded, was => Assert.False(world.Relationships.TryGetValue(was.Key, out var kept) && kept.LastContactTick == was.Value, $"{was.Key} esfriou e ficou"));
     }
