@@ -97,7 +97,12 @@ public sealed record FaunaGroupVisual(string Species, int RegionId, int Count, C
 /// <summary>Espólio no chão (AD-168): onde, de quem era, de que casa, unidades, o recipiente e quem foi buscar ou leva.</summary>
 public sealed record LeavingVisual(
     long Id, CellCoord Location, long DeadId, long? HouseholdId, long? HeirHouseholdId, long Tick, long Units,
-    long? ItemId, int? DesignId, long? FetcherId, long? CarrierId);
+    long? ItemId, int? DesignId, long? FetcherId, long? CarrierId)
+{
+    /// <summary>#904: a hora em que caiu do céu; ausente = não veio de lá. Este é mandado também fora do recorte da cidade: a cova se vê de longe.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? FellMs { get; init; }
+}
 
 /// <summary>Objeto inventado (peça feita de um design): casa dona, quem o leva agora, onde está, se está à venda; forma e material
 /// da peça raiz aqui e o resto em <c>/designs/{id}</c>.</summary>

@@ -5,6 +5,7 @@ extends RefCounted
 
 const Registry := preload("res://Store/entity_registry.gd")
 const Parse := preload("res://Store/observable_parse.gd")
+const SkyWatch := preload("res://Scenes/sky/sky_watch.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const PackView := preload("res://Scenes/pack_view.gd")
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
@@ -98,11 +99,13 @@ static func fauna(store, key: String) -> Dictionary:
 		int(group.region), group.cell.x, group.cell.y], "links": []}
 
 
-static func leaving(store, registry, id: int) -> Dictionary:
+static func leaving(store, registry, id: int, date_of := func(tick: int) -> String: return "tick %d" % tick) -> Dictionary:
 	var item = store.leavings.get(id)
 	if item == null:
 		return {"text": "Este espólio já foi recolhido.", "links": []}
 	var lines: Array[String] = ["%d unidades no chão desde %s" % [int(item.units), "tick %d" % int(item.tick)]]
+	if SkyWatch.from_the_sky(item): # #904
+		lines = ["Caiu do céu · %s" % date_of.call(int(item.tick))]
 	var links: Array = []
 	if int(item.dead_id) >= 0:
 		links.append(_person("De quem era", int(item.dead_id)))

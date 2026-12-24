@@ -222,6 +222,8 @@ func title_of(entity: Dictionary) -> String:
 			return "Bando de %s (%d)" % [species_name(String(group.species)), int(group.count)] if group != null else "Bando"
 		LEAVING:
 			var leaving = store.leavings.get(int(id)) if store != null else null
+			if leaving != null and float(leaving.get("fell_ms", -1.0)) >= 0.0: # #904
+				return "Caiu do céu"
 			return "Espólio de %s" % person_name(int(leaving.dead_id)) if leaving != null and int(leaving.dead_id) >= 0 else "Espólio"
 		ITEM:
 			return String(entity_names.get(key(entity), "Objeto nº %d" % int(id)))

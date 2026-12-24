@@ -6,6 +6,7 @@ extends Node3D
 
 const Grid := preload("res://Scenes/grid.gd")
 const Props := preload("res://Scenes/npc_props.gd")
+const SkyWatch := preload("res://Scenes/sky/sky_watch.gd")
 
 const SHAPES := ["box", "cylinder", "sphere", "capsule"]
 const MATERIAL_PALETTE: Array[Color] = [Color("8a6a43"), Color("9a9ea6"), Color("b0603a"), Color("c8b070"), Color("6a8a5a"),
@@ -18,6 +19,7 @@ var design_of: Callable = func(_id: int) -> Variant: return null
 var request_design: Callable = func(_id: int) -> void: pass
 var ground_at := Callable() ## #611: (ponto do mundo) -> altura do chão desenhado ou NAN (o plano); o world_view liga
 var positions: Dictionary = {} ## "leaving:id" | "item:id" -> Vector3 (seleção)
+var landed := {} ## id do que caiu do céu e já tocou o chão -> true
 var _multis: Dictionary = {}
 
 
@@ -71,6 +73,23 @@ func _visible(cell: Vector2i) -> bool:
 	return bounds_filter.size == Vector2i.ZERO or bounds_filter.has_point(cell)
 
 
+## #904: o que caiu do céu só se aponta e se clica depois que a tela o viu tocar o chão. `ids`: os que já tocaram.
+func set_landed(ids: Dictionary) -> void:
+	if ids == landed:
+		return
+	for id in landed:
+		positions.erase("leaving:%d" % int(id))
+	landed = ids
+	for id in landed:
+		_put_landed(id)
+
+
+func _put_landed(id: int) -> void:
+	var leaving: Variant = store.leavings.get(id) if store != null else null
+	if leaving != null and _visible(leaving.cell):
+		positions["leaving:%d" % id] = _grounded(Grid.to_world(leaving.cell)) + Vector3(0, 0.4, 0)
+
+
 func rebuild() -> void:
 	positions.clear()
 	var lists: Dictionary = {}
@@ -79,6 +98,10 @@ func rebuild() -> void:
 	for id in store.leavings:
 		var leaving: Dictionary = store.leavings[id]
 		if not _visible(leaving.cell):
+			continue
+		if SkyWatch.from_the_sky(leaving): # #904: caiu do céu: não é saco de ninguém, e quem o desenha é `sky/sky_marks.gd`
+			if landed.has(int(id)):
+				_put_landed(int(id))
 			continue
 		var at := _grounded(Grid.to_world(leaving.cell) + Vector3(0.18, 0, -0.12))
 		lists.sphere.append([Transform3D(Basis().scaled(Vector3(0.3, 0.24, 0.3)), at + Vector3(0, 0.12, 0)), Color("8a7048")])
