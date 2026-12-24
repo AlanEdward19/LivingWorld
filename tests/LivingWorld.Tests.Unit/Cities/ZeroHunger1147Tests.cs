@@ -61,12 +61,12 @@ public class ZeroHunger1147Tests
         Assert.True(waited == 0, seen);
     }
 
-    /// <summary>De dia, quem está à toa em casa com a bexiga no fim se alivia dentro da hora, sem esperar a hora cheia para começar um uso de minutos (de noite já era assim, #412).</summary>
+    /// <summary>De dia, quem está à toa em casa com a bexiga no fim se alivia dentro da hora, sem esperar a hora cheia para começar um uso de minutos (de noite já era assim, #412). Sem a ida no meio da hora (#1150), que não deixa ninguém chegar a esse ponto.</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void By_the_hour_someone_idle_at_home_does_not_wait_for_the_full_hour()
     {
-        var world = Altos(out var clock);
+        var world = Altos(out var clock, midHour: false);
         int needy = 0, within = 0;
         for (int h = 0; h < 24 * 40; h++)
         {
@@ -81,11 +81,18 @@ public class ZeroHunger1147Tests
         Assert.True(within > 0, $"{within} de {needy}");
     }
 
-    private static WorldState Altos(out WorldClock clock)
+    private static WorldState Altos(out WorldClock clock, bool midHour = true)
     {
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "periods", "altos-do-varal.json")))!.AsObject();
         root.Remove("Packs"); // só a cidade
         root["Seed"] = 280;
+        if (!midHour)
+        {
+            var critical = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["NeedCritical"]!.DeepClone();
+            Assert.True(critical["interrupt"]!.AsObject().Remove("midHour"));
+            root["NeedCritical"] = critical;
+        }
+
         (var world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         return world;
     }

@@ -129,7 +129,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
         _arrivedNow.Clear();
         _sameHour.Clear();
-        bool gale = LivingWorld.Simulation.Climate.Gales.WindNow(world) > 0, unsettled = gale || LivingWorld.Simulation.Climate.Gales.Unsettled(world); // #317
+        bool gale = LivingWorld.Simulation.Climate.Gales.Threat(world) > 0, unsettled = gale || LivingWorld.Simulation.Climate.Gales.Unsettled(world); // #317
         foreach (var npc in WithSameHourArrivals(world, targets))
         {
             var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
@@ -308,6 +308,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     else if (100 - Math.Min(npc.HungerAt(now), npc.ThirstAt(now)) < LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit
                              && LivingWorld.Simulation.Population.Presence.Encounters.WantsToGo(world, npc, now, urgentOnly: true))
                         candidate = ActionType.Travel; // #68: a ida já começada, ou a que não pode esperar, segue
+                    else if (LivingWorld.Simulation.Economy.Supply.Freight.Presses(world, npc, now))
+                        (candidate, forWater) = (ActionType.Work, false); // #179: o portador na estrada segue
                     else if (!waterByHand && LivingWorld.Simulation.Economy.Supply.WaterFetch.NeighbourWatersChild(world, npc, now))
                         candidate = ActionType.Eat; // o vizinho trouxe água: a criança bebe
                     else if (candidate is not (ActionType.Eat or ActionType.Buy or ActionType.Travel)
@@ -363,7 +365,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
                 if (MealTimeAtHome(world, npc, candidate, now)) candidate = ActionType.Eat; // AD-157b
                 candidate = LivingWorld.Simulation.Objects.BodySymptoms.Constrain(world, npc, candidate, nowMs); // #320: a náusea tira a vontade de comer, a febre pede deitar
-                if (npc.ControlledAction is null && ChildHungerSendsShopper(world, npc, candidate, now)) candidate = ActionType.Buy; // AD-184
+                if (npc.ControlledAction is null && HouseHungerSendsShopper(world, npc, candidate, now)) candidate = ActionType.Buy; // AD-184, #1215
+                // #191: na carestia, a fome de quem não tem comida nem como comprar vai à cozinha do celeiro, a qualquer hora em que chame
+                if (world.Dearth is { Over: not null }) LivingWorld.Simulation.Economy.Relief.DearthKitchen.Hears(world, npc);
+                bool toKitchen = world.Dearth is not null && npc.ControlledAction is null
+                    && LivingWorld.Simulation.Economy.Relief.DearthKitchen.Outweighs(world, npc, now, candidate, urgent)
+                    && LivingWorld.Simulation.Economy.Relief.DearthKitchen.Calls(world, npc, now) is not null;
+                if (toKitchen) candidate = ActionType.Eat;
                 var beforeSteps = candidate;
                 candidate = ApplyPerception(world, npc, candidate);
                 if (workHour && !urgent && candidate != beforeSteps) diag.PerceptionAtWork++;
@@ -372,7 +380,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 if (workHour && !urgent && candidate != beforeSteps) diag.DevelopmentAtWork++;
                 // só quem já decidiu buscar comida ou água (comer, comprar) pensa em furtar: o resto das decisões urgentes não paga a conta
                 // AD-166: o furto também passa pelo marco (Steal pede cognição social); antes entrava depois dele e a criança furtava
-                if (urgent && candidate is ActionType.Eat or ActionType.Buy && npc.ControlledAction is null && world.TheftRules.Enabled
+                if (!toKitchen && urgent && candidate is ActionType.Eat or ActionType.Buy && npc.ControlledAction is null && world.TheftRules.Enabled
                     && ConstrainByDevelopment(world, npc, ActionType.Steal) == ActionType.Steal && TheftResolver.Wants(world, npc, now))
                     candidate = ActionType.Steal; // fome sem comida nem como comprar + temperamento + algo a levar (AD-150)
                 var sickAware = LivingWorld.Simulation.Health.SickBehavior.Constrain(world, npc, candidate, now); // de cama ou cuidando (AD-137)
@@ -689,6 +697,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 LivingWorld.Simulation.Invention.Spill.OnArrived(world, ctx, npc, npc.CurrentLocation, destination);
                 LivingWorld.Simulation.Invention.DesignSights.OnArrived(world, npc, destination);
             }
+            LivingWorld.Simulation.Invention.Transport.OnArrived(world, npc, npc.CurrentLocation, destination); // #179: o veículo se gasta pelo uso
             if (world.StreetsOn) world.Ground!.RecordTrip(npc.CurrentLocation, destination); // AD-176: o pisoteio desta viagem
             // #488: de hora em hora quem sai do posto segue nele durante a hora da ida (#353/#354); quem chega fora do prédio na mesma hora já não está nele. Antes a pose seguia a do posto e,
             // no fim do passeio, a pessoa "via" os colegas que saíam junto: não contava a espera sozinha e ficava as 2–3 h da conversa parada ali
@@ -696,6 +705,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             MoveTracked(npc, destination, now, occupancy);
             LivingWorld.Simulation.Climate.Gales.OnArrived(world, npc, destination); // #317: o abrigo cheio de gente
             LivingWorld.Simulation.Invention.Leavings.OnArrived(world, ctx, npc, destination); // AD-168: o espólio no caminho
+            LivingWorld.Simulation.Economy.Supply.Freight.OnArrived(world, npc, destination); // #179: pega ou entrega o frete
             LivingWorld.Simulation.Economy.Supply.WaterFetch.OnArrived(world, ctx, npc, destination); // AD-185: fonte ou casa da ida de água
             LivingWorld.Simulation.Population.Presence.Encounters.OnArrived(world, ctx, npc, destination); // #68: o encontro
             return true;

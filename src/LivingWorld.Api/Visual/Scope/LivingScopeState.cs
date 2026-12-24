@@ -144,8 +144,15 @@ public sealed record LivingScopeState(
     /// está no lote agora, o que falta e por que parou. Mundo: vazio.</summary>
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.WorkSiteVisual> Works { get; init; } = [];
 
+    /// <summary>#194: os poços e chafarizes da cidade em foco: dono, quem pode tirar, nível e condição. Mundo: vazio.</summary>
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.WellVisual> Wells { get; init; } = [];
+
     /// <summary>#788: as feiras de rua abertas agora na cidade em foco (barracas, horário, estoque). Fechada, sai da lista. Mundo: vazio.</summary>
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.FairVisual> Fairs { get; init; } = [];
+
+    /// <summary>#956: até quantas células da borda o corpo conduzido ainda é desenhado nesta cidade (ver <see cref="Scope.BodyReach"/>).
+    /// Constante: só vai no retrato, nunca no delta, e fica fora da igualdade.</summary>
+    public int BodyReach { get; init; }
 
     /// <summary>AD-172: tick desta foto (fora do JSON e da igualdade). O delta e o redutor avançam os processos lineares pela
     /// diferença entre o tick do delta e este.</summary>
@@ -168,6 +175,7 @@ public sealed record LivingScopeState(
         && Objects.SequenceEqual(other.Objects)
         && Roads.SequenceEqual(other.Roads)
         && Works.SequenceEqual(other.Works)
+        && Wells.SequenceEqual(other.Wells)
         && Fairs.SequenceEqual(other.Fairs)
         && Equals(Climate, other.Climate);
 
@@ -188,6 +196,7 @@ public sealed record LivingScopeState(
         AddRange(ref hash, Objects);
         AddRange(ref hash, Roads);
         AddRange(ref hash, Works);
+        AddRange(ref hash, Wells);
         AddRange(ref hash, Fairs);
         hash.Add(Climate);
         return hash.ToHashCode();

@@ -36,6 +36,7 @@ static func dress(node: Node3D, info: Dictionary, colors: Dictionary = {}) -> bo
 	if born:
 		root = Node3D.new()
 		root.name = NODE
+		root.position.y = float(node.get_meta("level", 0.0)) # #308: a ferida é montada no plano, como o prédio, e fica no patamar dele
 		for part in [["Wall", _skin_material()], ["Roof", _skin_material()], ["Rubble", _stone_material()]]:
 			root.add_child(_part(part[0], part[1]))
 	var roof: Dictionary = node.get_meta("roof")

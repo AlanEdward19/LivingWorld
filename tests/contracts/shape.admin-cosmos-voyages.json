@@ -1,0 +1,60 @@
+{
+  "hazards": [
+    {
+      "id": "string",
+      "name": "string"
+    }
+  ],
+  "timeMs": "number",
+  "voyages": [
+    {
+      "accelerationG": "number",
+      "ageYears": "number",
+      "chance": "number",
+      "departMs": "number",
+      "distanceLy": "number",
+      "endAtMs": "number",
+      "endId": "string",
+      "endType": "string",
+      "etaMs": "number",
+      "fromId": "string",
+      "fromLy": [
+        "number"
+      ],
+      "fromName": "string",
+      "fuel": "number",
+      "health": "number",
+      "hull": "number",
+      "id": "string",
+      "leftLy": "number",
+      "maxVelocityC": "number",
+      "moments": [
+        {
+          "atMs": "number",
+          "delayDays": "number",
+          "fuel": "number",
+          "health": "number",
+          "hull": "number",
+          "kind": "string",
+          "name?": "string",
+          "offKm": "number",
+          "supportYears": "number",
+          "what?": "string"
+        }
+      ],
+      "plannedArriveMs": "number",
+      "posLy": [
+        "number"
+      ],
+      "quality": "number",
+      "species": "string",
+      "status": "string",
+      "supportYears": "number",
+      "toId": "string",
+      "toLy": [
+        "number"
+      ],
+      "velocityC": "number"
+    }
+  ]
+}

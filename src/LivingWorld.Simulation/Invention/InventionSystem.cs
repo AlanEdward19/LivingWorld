@@ -21,7 +21,8 @@ namespace LivingWorld.Simulation.Invention;
 /// que tem a peça pesca.</summary>
 [LivingCapability("INVENTION", Events = [WorldEventKind.DesignPrototyped, WorldEventKind.PrototypeFailed, WorldEventKind.DesignLearned,
         WorldEventKind.DesignSold, WorldEventKind.LeavingsLeft, WorldEventKind.LeavingsCollected, WorldEventKind.PrototypeStarted, WorldEventKind.PrototypeStalled,
-        WorldEventKind.PrototypeResumed, WorldEventKind.PrototypeEnded],
+        WorldEventKind.PrototypeResumed, WorldEventKind.PrototypeEnded,
+        WorldEventKind.DraftAnimalBorn, WorldEventKind.DraftAnimalDied, WorldEventKind.DraftAnimalSold],
     Consumers = ["behavior.travel", "economy.purchase", "economy.production", "cognition.memory", "needs.food"])]
 public sealed class InventionSystem : ISimulationSystem
 {
@@ -43,6 +44,8 @@ public sealed class InventionSystem : ISimulationSystem
         ChemistryInvention.Month(world, ctx, now); // #177: remédio e contracepção
         Fishing.Month(world, ctx);
         RawMaterials.Regrow(world);
+        DraftHerd.Month(world, ctx); // #179: o rebanho de tração
+        VehicleRepair.Month(world);
     }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
@@ -432,14 +435,20 @@ public sealed class InventionSystem : ISimulationSystem
         world.Invention.Touch();
     }
 
+    /// <summary>A vida inteira de uma peça perfeita: a do material que dura menos.</summary>
+    internal static long FullLifeTicks(WorldState world, Design design)
+    {
+        int months = int.MaxValue;
+        foreach (var p in design.Parts) if (world.InventionRules!.Material(p.Material) is { } m) months = Math.Min(months, m.LifetimeMonths);
+        return (long)months * world.Calendar.HoursPerMonth;
+    }
+
     /// <summary>A peça feita por <paramref name="npc"/>: dura a vida do material mais curto × a qualidade (que sai da habilidade).</summary>
     internal static CraftedItem NewItem(WorldState world, Npc npc, Design design, double skill, long now)
     {
         var rules = world.InventionRules!;
-        int months = int.MaxValue;
-        foreach (var p in design.Parts) if (rules.Material(p.Material) is { } m) months = Math.Min(months, m.LifetimeMonths);
         short quality = (short)Math.Clamp(600 + 4 * (int)skill, 600, 1000);
-        long expires = now + (long)months * world.Calendar.HoursPerMonth * quality / 1000;
+        long expires = now + FullLifeTicks(world, design) * quality / 1000;
         return new CraftedItem(world.Invention!.NextItemId++, design.Id, npc.Household?.Value ?? 0, npc.City, now, expires, quality);
     }
 
