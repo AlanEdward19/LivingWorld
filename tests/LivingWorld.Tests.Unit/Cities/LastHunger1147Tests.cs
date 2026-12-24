@@ -235,7 +235,7 @@ public class LastHunger1147Tests
         var fair = world.Workplaces.First(w => FairGround.RuleOf(world, w)?.Sellers is { Snack: > 0 });
         var npc = world.Npcs.First(n => n.IsAlive && n.ExtraNeeds is not null);
         npc.CreditWallet(new Money(5000));
-        fair.Deposit(Food, 50);
+        fair.Deposit(Food, 50, world.EconomyRules);
         Set(world, npc, "hunger", 5);
         long now = Now(world), wallet = npc.Wallet.Amount, stock = fair.Stock.GetValueOrDefault(Food), price = fair.Prices.GetValueOrDefault(Food);
         var trip = new OutingState { Npc = npc.Id.Value, Item = FairSellers.Selling, Place = FairSellers.Selling, Store = fair.Id.Value, AtMs = now - WorldMillis.PerHour, StayMs = 4 * WorldMillis.PerHour };
