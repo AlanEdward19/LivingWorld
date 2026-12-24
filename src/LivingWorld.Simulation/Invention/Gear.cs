@@ -47,7 +47,7 @@ internal static class Gear
     /// água, espólio) por um caminho que o comporta. Quem sai depois acha a casa sem eles.</summary>
     internal static void TakeAlong(WorldState world, Npc npc, Household home, CellCoord destination)
     {
-        if (!OnePlace(world) || home.IsHomeless || world.Invention!.Items.Count == 0 || !IsHome(world, npc, home)) return;
+        if (!OnePlace(world) || home.IsHomeless || (world.Invention!.Items.Count == 0 && world.Invention.Herd is not { Count: > 0 }) || !IsHome(world, npc, home)) return;
         var rules = world.InventionRules!;
         var ledger = world.Invention;
         long id = npc.Id.Value, house = home.Id.Value;
@@ -60,6 +60,7 @@ internal static class Gear
         }
         if (LivingWorld.Simulation.Economy.Supply.WaterFetch.Outbound(world, npc) && Spill.ClosedBeatsJar(world, npc, home, destination)
             && PersonalCarry.RoomOf(world, npc).ItemId is not 0 and var closed) ledger.HoldAlso(id, closed);
+        if (rules.Haul is not null) { Transport.TakeBest(world, npc, home, destination, Transport.WantedGrams(world, npc, home, destination)); return; } // #179
         if (!rules.LandVehicles || !ledger.BestHauler(house, rules).Exists) return;
         bool forLoad = npc.TravelPurpose == ActionType.Buy || LivingWorld.Simulation.Economy.Supply.WaterFetch.Outbound(world, npc)
             || Leavings.ErrandDestination(world, npc) is not null;
@@ -82,15 +83,17 @@ internal static class Gear
     {
         if (!world.InventionOn || !OnePlace(world)) return;
         var ledger = world.Invention!;
+        bool herd = ledger.HerdOf(household.Id.Value) is not null;
         List<CraftedItem>? items = null;
         foreach (var item in ledger.ItemsOf(household.Id.Value)) (items ??= []).Add(item);
         bool stored = false;
         foreach (var row in ledger.Stored) stored |= row.HouseholdId == household.Id.Value;
-        if (items is null && !stored) return;
+        if (items is null && !stored && !herd) return;
         var last = world.FindNpc(household.Head);
         var heir = last is null ? null : Population.Lifecycle.EstateSystem.HeirsOf(world, last).Find(n => n.Household is { } h && h != household.Id)?.Household;
         long keeper = last is { IsAlive: true, Household: { } now } && now != household.Id ? now.Value
-            : heir is { } kin && world.FindHousehold(kin) is not null ? kin.Value : 0;
+            : heir is { } kin && world.FindHousehold(kin) is not null ? kin.Value : -1; // a casa 0 existe
+        if (herd) DraftHerd.HouseEnded(world, household.Id.Value, keeper); // #179
         if (stored) world.InventionTally.MaterialGramsLost += ledger.MoveStored(household.Id.Value, keeper);
         if (items is null) return;
         bool gone = false;
