@@ -328,6 +328,8 @@ static func from_the_sky(left: Dictionary) -> bool:
 
 func close() -> void:
 	_closed = true
+	fetch = Callable() # a pergunta guarda este vigia: sem soltá-la, ele e o leitor do cosmos ficavam na memória depois do mundo
+	cosmos = null
 	for id in falls:
 		falls[id].queue_free()
 	falls.clear()
