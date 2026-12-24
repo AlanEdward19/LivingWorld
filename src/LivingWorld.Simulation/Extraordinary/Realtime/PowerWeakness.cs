@@ -240,10 +240,10 @@ internal static class PowerWeakness
     // --- o corpo e a cabeça ---
 
     /// <summary>O próximo instante a acertar: já, se o corpo ainda não está como elas mandam; senão, quando a dose passa de um décimo ou o efeito acaba.
-    /// 0 = nenhum antes da hora cheia, que acerta todos (<see cref="PowerEmissions.RefreshAll"/>).</summary>
+    /// 0 = nenhum antes da hora cheia, que acerta todos (<see cref="PowerEmissions.RefreshAll"/>): no passo de uma hora, sempre.</summary>
     private static long DueOf(WorldState world, ExtraordinaryCarrierState carrier, IReadOnlyList<PowerWeakened>? all, long now)
     {
-        if (all is null) return 0;
+        if (all is null || !world.FineTime) return 0;
         if (!Steady(world, carrier, all, now, drift: true)) return now + 1;
         long due = long.MaxValue;
         for (int i = 0; i < all.Count; i++)
@@ -280,6 +280,15 @@ internal static class PowerWeakness
         if (due == runtime.WeakDueMs) return;
         runtime.WeakDueMs = due;
         if (due > 0) Schedule(ctx, npc, due);
+    }
+
+    /// <summary>O mundo entrou no passo fino: o que antes esperava a hora cheia ganha o instante certo.</summary>
+    internal static void OnFineEntry(WorldState world)
+    {
+        if (world.Extraordinary.Origins?.Weaknesses is null) return;
+        var ctx = PowerEmissions.BetweenTicks(world);
+        foreach (var (state, npc) in world.LivingCarriers())
+            if (state.Runtime?.Weakened is not null) Reschedule(world, ctx, npc);
     }
 
     /// <summary>O texto do evento de cada pessoa é sempre o mesmo: o instante já está no evento.</summary>

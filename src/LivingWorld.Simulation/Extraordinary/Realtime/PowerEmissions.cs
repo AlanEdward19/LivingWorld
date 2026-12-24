@@ -151,7 +151,7 @@ internal static class PowerEmissions
 
     /// <summary>O contexto de quem muda de lugar ou de ação sem que um sistema passe o dele: um por mundo, refeito se o sorteio do mundo troca (a
     /// linhagem do multiverso).</summary>
-    private static TickContext BetweenTicks(WorldState world)
+    internal static TickContext BetweenTicks(WorldState world)
     {
         if (Between.TryGetValue(world, out var had) && ReferenceEquals(had.Rng, world.Rng)) return had.Context;
         var made = new Shared(world.Rng, new TickContext(world, world.Rng, world.Scheduler));
