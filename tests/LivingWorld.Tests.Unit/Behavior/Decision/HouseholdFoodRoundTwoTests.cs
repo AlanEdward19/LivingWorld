@@ -81,8 +81,55 @@ public sealed class HouseholdFoodRoundTwoTests
         grown.CreditWallet(new Money(500));
         world.Workplaces.First(w => w.City == grown.City).Deposit(food, 50, world.EconomyRules); // uma banca com comida
         Assert.True(LivingWorld.Simulation.Crime.Theft.CanBuy(world, grown, food.Id));
-        Assert.Equal(rule, BehaviorDecisionSystem.ChildHungerSendsShopper(world, grown, LivingWorld.Domain.Behavior.ActionType.Work, now));
+        Assert.Equal(rule, BehaviorDecisionSystem.HouseHungerSendsShopper(world, grown, LivingWorld.Domain.Behavior.ActionType.Work, now));
         home.Deposit(food, 3);
-        Assert.False(BehaviorDecisionSystem.ChildHungerSendsShopper(world, grown, LivingWorld.Domain.Behavior.ActionType.Work, now));
+        Assert.False(BehaviorDecisionSystem.HouseHungerSendsShopper(world, grown, LivingWorld.Domain.Behavior.ActionType.Work, now));
+    }
+
+    /// <summary>#1215 (vila semente 26): o avô sem moeda com fome urgente e a despensa vazia mandam comprar quem pode pagar, por mais que ele goste do
+    /// trabalho. Quem tem com que comprar cuida de si; com comida em casa, ou sem a regra, cada um segue no que fazia.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_hungry_elder_without_money_sends_the_member_who_can_pay_to_buy(bool rule)
+    {
+        var (world, home, elder, earner) = ElderAndEarner(rule);
+        long now = world.CurrentDate.TotalHours;
+        bool Goes(LivingWorld.Domain.Behavior.ActionType doing) => BehaviorDecisionSystem.HouseHungerSendsShopper(world, earner, doing, now);
+        Assert.Equal(rule, Goes(LivingWorld.Domain.Behavior.ActionType.Work));
+        Assert.False(Goes(LivingWorld.Domain.Behavior.ActionType.Sleep)); // à noite dorme
+
+        elder.CreditWallet(new Money(500)); // com moeda e de pé, vai ele
+        Assert.False(Goes(LivingWorld.Domain.Behavior.ActionType.Work));
+        elder.TryDebitWallet(new Money(elder.Wallet.Amount));
+        elder.SetHunger(90, now);
+        Assert.False(Goes(LivingWorld.Domain.Behavior.ActionType.Work));
+        elder.SetHunger(20, now);
+        home.Deposit(new ResourceType(world.EconomyRules.FoodResourceId), 3);
+        Assert.False(Goes(LivingWorld.Domain.Behavior.ActionType.Work));
+    }
+
+    /// <summary>A casa de um velho sem moeda (com a despensa vazia e fome) e de um crescido que pode pagar, com uma banca com comida.</summary>
+    private static (WorldState World, LivingWorld.Domain.Population.Family.Household Home, Npc Elder, Npc Earner) ElderAndEarner(bool rule)
+    {
+        var needs = ScenarioRunner.DefaultNeedsRules;
+        var (world, _) = ScenarioRunner.Create(7, needsRules: needs with { Provisioning = needs.Provisioning with { DependentHungerSendsShopper = rule } });
+        var food = new ResourceType(world.EconomyRules.FoodResourceId);
+        long now = world.CurrentDate.TotalHours;
+        var home = world.Households.Where(h => !h.IsEmpty && !h.IsHomeless).OrderBy(h => h.Id.Value).First(h =>
+            h.Members.Count(m => world.FindNpc(m) is { IsAlive: true } n && n.AgeYears(world.CurrentDate) >= 20) >= 2);
+        var grown = home.Members.Select(m => world.FindNpc(m)!).Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 20).OrderByDescending(n => n.AgeYears(world.CurrentDate)).ToList();
+        foreach (var m in home.Members)
+        {
+            world.FindNpc(m)!.SetCurrentAction(LivingWorld.Domain.Behavior.ActionType.Idle, now);
+            world.FindNpc(m)!.SetHunger(90, now);
+        }
+        home.Withdraw(food, home.Stock.GetValueOrDefault(food));
+        var (elder, earner) = (grown[0], grown[1]);
+        if (elder.Wallet.Amount > 0) elder.TryDebitWallet(new Money(elder.Wallet.Amount));
+        elder.SetHunger(20, now);
+        earner.CreditWallet(new Money(500));
+        world.Workplaces.First(w => w.City == earner.City).Deposit(food, 50, world.EconomyRules);
+        return (world, home, elder, earner);
     }
 }
