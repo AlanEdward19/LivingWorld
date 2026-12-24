@@ -35,6 +35,8 @@ const IDLE_ACTION := 5 ## #271: `ActionType.Idle` no contrato do motor: à toa n
 const BED_SIDE_M := 0.27 ## #315: dois na mesma cama de casal: cada um deita no seu lado (o de menor id à esquerda), a esta distância do meio
 const ANCHOR_REACH := 1.2 ## #589: unidades além da meia diagonal da peça: até onde as peças contam para o corpo em uso (a mesa da cadeira, o vaso ao lado)
 const WALK_MPS := 1.4 ## #627: o passo de referência do motor (`WorldScale.ReferenceWalkMps`), sem o relógio do NpcRenderer
+const FLOOR_TOP := 0.004 ## #592: o topo do piso desenhado (células): no plano em que o corpo pisa e o móvel assenta (estava 6 cm acima e comia as solas e o tapete)
+const FLOOR_SLAB := 0.04 ## espessura do piso (células)
 const USE_EDGE := 0.04 ## células: o lugar do uso fica dentro da pegada da peça com esta folga (a mesma conta do motor, ObjectUsage)
 const SOCIAL_SIDE := 0.6 ## células: quanto o corpo que ninguém conduz fica ao lado do outro quando os dois caem na mesma célula (0,9 m)
 
@@ -478,13 +480,13 @@ func _add_cell(parent: Node3D, entry: Dictionary, level: int) -> void:
 	var mesh := BoxMesh.new()
 	match material:
 		WALL_STONE, WALL_WOOD: # #226: a parede é painel fino (ver _add_panels); a célula dela é piso útil, como o resto do cômodo
-			mesh.size = Vector3(Grid.CELL, 0.08, Grid.CELL)
+			mesh.size = Vector3(Grid.CELL, FLOOR_SLAB, Grid.CELL)
 			node.material_override = _floor_material(Vector2i(int(entry.cell.x), int(entry.cell.y)), level)
-			node.position = Grid.flat(cell, 0.0)
+			node.position = Grid.flat(cell, FLOOR_TOP - FLOOR_SLAB / 2.0)
 		STAIR: # #222: degraus que sobem até o andar de cima (antes um bloco chato)
-			mesh.size = Vector3(Grid.CELL, 0.06, Grid.CELL)
+			mesh.size = Vector3(Grid.CELL, FLOOR_SLAB, Grid.CELL)
 			node.material_override = _material(Color("c9b896"), "planks")
-			node.position = Grid.flat(cell, 0.0)
+			node.position = Grid.flat(cell, FLOOR_TOP - FLOOR_SLAB / 2.0)
 			var steps := 6
 			for k in steps:
 				var step := MeshInstance3D.new()
@@ -496,13 +498,13 @@ func _add_cell(parent: Node3D, entry: Dictionary, level: int) -> void:
 				step.position = Grid.flat(cell, rise * (k + 1) / 2.0) + Vector3(0, 0, -Grid.CELL / 2.0 + Grid.CELL / float(steps) * (k + 0.5))
 				parent.add_child(step)
 		DOOR: # #226: a célula da porta é piso inteiro (a abertura e a verga ficam na aresta, ver _add_panels)
-			mesh.size = Vector3(Grid.CELL, 0.06, Grid.CELL)
+			mesh.size = Vector3(Grid.CELL, FLOOR_SLAB, Grid.CELL)
 			node.material_override = _material(Color("8a6a43"), "planks")
-			node.position = Grid.flat(cell, 0.0)
+			node.position = Grid.flat(cell, FLOOR_TOP - FLOOR_SLAB / 2.0)
 		_:
-			mesh.size = Vector3(Grid.CELL, 0.08, Grid.CELL)
+			mesh.size = Vector3(Grid.CELL, FLOOR_SLAB, Grid.CELL)
 			node.material_override = _floor_material(Vector2i(int(entry.cell.x), int(entry.cell.y)), level)
-			node.position = Grid.flat(cell, 0.0)
+			node.position = Grid.flat(cell, FLOOR_TOP - FLOOR_SLAB / 2.0)
 	node.mesh = mesh
 	parent.add_child(node)
 

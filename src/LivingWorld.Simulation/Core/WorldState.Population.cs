@@ -289,6 +289,7 @@ public sealed partial class WorldState
     {
         Invention?.ForgetArchived(id.Value);
         if (Invention is not null) LivingWorld.Simulation.Invention.ChemistryInvention.Forget(this, id.Value, CurrentDate.TotalHours); // #177: o que o emigrado sabia preparar e tomava
+        LivingWorld.Simulation.Invention.Messages.Forget(this, id.Value); // #187: quem foi embora não espera mais resposta
         if (Crime?.RecordOf(id.Value) is { } record)
         {
             Crime.Records.Remove(record);
