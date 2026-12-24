@@ -146,7 +146,7 @@ public static class HomeHaulTrip
         if (HomeFreight.FrontOf(world, home) is not { } front) return null;
         var park = HomeFreight.ShopFront(world, shop).Park;
         long cells = Math.Max(Math.Abs(front.Park.X - park.X), Math.Abs(front.Park.Y - park.Y));
-        int foot = Math.Max(Math.Abs(front.Park.X - front.Front.X), Math.Abs(front.Park.Y - front.Front.Y)) + 1; // #296: da porta ao carro na vaga, a pé
+        int foot = DailyCar.RulesOf(world) is null ? 0 : Math.Max(Math.Abs(front.Park.X - front.Front.X), Math.Abs(front.Park.Y - front.Front.Y)) + 1; // #296: da porta ao carro na vaga, a pé
         return (long)(cells * 1.6 * world.Players.CellM / car.Mps * 1000) + 8000 // a mesma estimativa do "dirigir" do jogador
             + (long)(foot * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps) * 1000);
     }
@@ -207,11 +207,13 @@ public static class HomeHaulTrip
         HomeFreight.Update(world, home, parcel, parcel with { Fetcher = npc.Id.Value });
         Wardrobe.Outing(world, npc, nowMs, shopDoor.Doorstep); // a roupa de sair (no frio, o agasalho), como para o mercado
         CareerWork.LeaveHome(world, ctx, npc, nowMs); // sai pela porta: a soleira, o barulho da porta
-        var target = way == Way.Car ? DailyCar.Beside(world, home, front) : shopDoor.Doorstep; // de carro, primeiro a pé da porta até ele
-        if (way == Way.Car && PlayerGround.DoorOf(home) is { } exit) npc.MoveTo(exit.Door, ctx.CurrentTick);
-        Hold(world, ctx, npc, new BodyTask(WalkAction, nowMs, nowMs + goMs + rule.StayMin * MinuteMs)
+        bool boards = way == Way.Car && DailyCar.RulesOf(world) is not null; // #296: de carro, primeiro a pé da porta até ele; sem o bloco, já dentro dele, como antes
+        var target = boards ? DailyCar.Beside(world, home, front) : way == Way.Car ? HomeFreight.ShopFront(world, shop).Park : shopDoor.Doorstep;
+        string phase = boards ? Board : way == Way.Car ? DriveGo : Go;
+        if (way == Way.Car) npc.MoveTo(boards && PlayerGround.DoorOf(home) is { } exit ? exit.Door : front.Park, ctx.CurrentTick);
+        Hold(world, ctx, npc, new BodyTask(way == Way.Car && !boards ? HomeFreight.DriveAction : WalkAction, nowMs, nowMs + goMs + rule.StayMin * MinuteMs)
         {
-            Use = way == Way.Car ? Board : Go,
+            Use = phase,
             Building = home.Id.Value,
             Units = parcel.Seq,
             CellX = target.X,
@@ -224,9 +226,10 @@ public static class HomeHaulTrip
             Wardrobe.Outing(world, companion, nowMs, shopDoor.Doorstep);
             CareerWork.LeaveHome(world, ctx, companion, nowMs);
             companion.MoveTo(npc.CurrentLocation, ctx.CurrentTick);
-            companion.SetBodyTask(new BodyTask(RideAction, nowMs, npc.BodyTask!.UntilMs) { Use = Board, Building = home.Id.Value, Units = parcel.Seq, CellX = target.X, CellY = target.Y, LastMs = nowMs, Partner = npc.Id.Value });
+            companion.SetBodyTask(new BodyTask(RideAction, nowMs, npc.BodyTask!.UntilMs) { Use = phase, Building = home.Id.Value, Units = parcel.Seq, CellX = target.X, CellY = target.Y, LastMs = nowMs, Partner = npc.Id.Value });
         }
 
+        if (way == Way.Car && !boards) Noise.Outside(world, ctx, home, front.Park, npc.Id.Value, Noise.EventCar, nowMs); // #283: o motor do carro na frente da casa
         return true;
     }
 
@@ -331,7 +334,7 @@ public static class HomeHaulTrip
                 Noise.Outside(world, ctx, home, goal, npc.Id.Value, Noise.EventCar, now);
                 npc.SetBodyTask(null); // o corpo desce do carro: descarregar pede o corpo livre
                 if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"unload:{seq}") is not { IsSuccess: true }) HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"unloadhelp:{seq}"); // #503: a dois
-                if (PlayerGround.DoorOf(home) is not { } door || !npc.IsAlive) { Finish(world, ctx, npc, home, seq, partner); return; }
+                if (DailyCar.RulesOf(world) is null || PlayerGround.DoorOf(home) is not { } door || !npc.IsAlive) { Finish(world, ctx, npc, home, seq, partner); return; }
                 Hold(world, ctx, npc, task with { Action = WalkAction, Use = Alight, CellX = door.Door.X, CellY = door.Door.Y, LastMs = now, UntilMs = Math.Max(task.UntilMs, now + MinuteMs) }); // #296: a pé até a porta
                 Ride(world, ctx, npc, partner, npc.BodyTask!, now);
                 return;

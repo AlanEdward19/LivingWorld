@@ -157,6 +157,22 @@ public class DailyCar296Tests
         Assert.Equal(home.Id.Value, PlayerGround.InsideBuilding(world, marina));
     }
 
+    /// <summary>Sem o bloco, a busca do móvel é a de antes: os dois já saem no carro, da vaga, e chegam nele, sem andar até a porta.</summary>
+    [Fact]
+    public void Without_the_block_who_fetches_the_sofa_is_already_in_the_car_as_before()
+    {
+        var run = Couple(body: false, startHour: 16, seed: 4226, root => SandboxFixtures.WithoutDailyCar(root));
+        NpcFetchesFurniture422Tests.BuyAsPlan(run.World, run.Marina, "sofa");
+        Until(run, () => HomeHaulTrip.IsAway(run.Marina) && HomeHaulTrip.IsAway(run.Rafael), 48);
+        run.Host.SetAccelerated(false);
+        run.Host.SetManualDelta(250);
+        while (HomeHaulTrip.IsAway(run.Marina))
+        {
+            foreach (var who in new[] { run.Marina, run.Rafael }) Assert.True(who.BodyTask is not { } task || HomeHaulTrip.InCar(task), $"{who.Name}: {who.BodyTask}");
+            run.Host.Cycle(run.Service);
+        }
+    }
+
     /// <summary>Quem busca o móvel de carro e quem vai junto também andam até ele e dele até a porta.</summary>
     [Fact]
     public void Who_fetches_the_sofa_and_who_goes_along_walk_to_the_car_and_from_it_to_the_door()
