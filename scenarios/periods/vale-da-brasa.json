@@ -567,6 +567,7 @@
     "Streets": {"Pavement": {"Street": "Gravel", "Sidewalk": "Gravel", "SidewalkWidth": 1}, "ClearAroundBuildingsCells": 4, "Places": {"NuisanceByLocationType": {"4": 0.5}}}
   },
   "Emergence": {"Enabled": true},
+  "TownHistory": {},
   "CitiesEnabled": true,
   "FoodShortageThreshold": 0.1,
   "HousingShortageThreshold": 0.1,
