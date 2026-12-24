@@ -61,8 +61,8 @@ public static class DailyCar
     {
         if (home.Edit is { } edit && (edit is not { Trip: null, Car: null } || edit.Parcels.Any(p => p.Where == "car"))) return false;
         if (HouseOf(world, npc) is not { } house) return true;
-        foreach (var id in house.Members) // só quem mora na casa dirige o carro dela, também sem encomenda (o jogador que vai à loja de carro vazio)
-            if (world.FindNpc(id)?.BodyTask is { Action: HomeFreight.DriveAction or HomeHaulTrip.RideAction } task && task.Building == home.Id.Value) return false;
+        for (int i = 0; i < house.Members.Count; i++) // só quem mora na casa dirige o carro dela, também sem encomenda (o jogador que vai à loja de carro vazio)
+            if (world.FindNpc(house.Members[i])?.BodyTask is { Action: HomeFreight.DriveAction or HomeHaulTrip.RideAction } task && task.Building == home.Id.Value) return false;
         return true;
     }
 
@@ -74,9 +74,9 @@ public static class DailyCar
         if (world.Careers is not { } ledger || CareerWork.CatalogOf(world) is not { } careers) return null;
         Npc? best = null;
         long longest = (long)(rule.MinWalkMin * MinuteMs);
-        foreach (var id in house.Members.OrderBy(m => m.Value))
-            if (ledger.JobOf(id.Value) is { } job && careers.Find(job.Career) is { OnSite: false } def && world.FindNpc(id) is { } who && CanDrive(world, rule, who)
-                && CareerWork.CommuteMsOf(world, who, def, job.Employer) is var walk && walk > longest) (best, longest) = (who, walk);
+        for (int i = 0; i < house.Members.Count; i++) // sem ordenar nem alocar: o empate é pelo id
+            if (house.Members[i] is var id && ledger.JobOf(id.Value) is { } job && careers.Find(job.Career) is { OnSite: false } def && world.FindNpc(id) is { } who && CanDrive(world, rule, who)
+                && CareerWork.CommuteMsOf(world, who, def, job.Employer) is var walk && (walk > longest || walk == longest && best is not null && id.Value < best.Id.Value)) (best, longest) = (who, walk);
         return best;
     }
 
