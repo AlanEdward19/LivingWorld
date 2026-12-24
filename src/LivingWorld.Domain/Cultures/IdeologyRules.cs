@@ -30,7 +30,7 @@ public sealed record IdeologyRules
     public double ConvictionPerYear { get; init; } = 0.3;
 
     /// <summary>Quantas vezes mais o que a ideologia prega pesa na decisão do adepto do que o mesmo valor em quem só foi criado assim. Medido em mundos
-    /// inteiros (#61): com 1 a ajuda entre casas muda e o uso do tempo não (10 de 20 sementes); com 4, em 15 de 20; com 10, em 19 de 20.</summary>
+    /// inteiros (#61): com 1 a ajuda entre casas muda e o uso do tempo não (10 de 20 sementes); com 4, em 15 de 20; com 10, em 18 de 20.</summary>
     public double Zeal { get; init; } = 10;
 
     /// <summary>O primeiro campo fora do limite (nulo = válido). Uma ideologia não pode mudar mais eixos do que o mundo tem.</summary>

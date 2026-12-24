@@ -13,7 +13,7 @@ public class IdeologyActionsTests
 {
     private const int Pairs = 20, Needed = 18;
 
-    /// <summary>Sementes que não serviram para escolher <see cref="IdeologyRules.Zeal"/> (1 a 20 e 41 a 60). Medido nelas: 19 de 20.</summary>
+    /// <summary>Sementes que não serviram para escolher <see cref="IdeologyRules.Zeal"/> (1 a 20 e 41 a 60). Medido nelas: 18 de 20 (eram 20 antes de a doutrina deixar de valer com o corpo em estado crítico).</summary>
     private const ulong First = 61;
 
     [Fact]

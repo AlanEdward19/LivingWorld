@@ -38,7 +38,7 @@ Vila padrão, 20 pares de mesma semente. Todos os adultos aderem a uma doutrina 
 tempo em conversa contra o mesmo mundo sem ela. É o que `IdeologyActionsTests` cobra (18 de 20).
 
 As taxas são suposição declarada, não medida histórica. `Zeal` foi escolhido por medida: com 1 a doutrina muda a ajuda entre casas, mas não o uso do
-tempo (10 de 20 sementes); com 4, em 15 de 20; com 10, em 19 de 20, em sementes que não serviram para escolher. O efeito é pequeno: cerca de 0,3
+tempo (10 de 20 sementes); com 4, em 15 de 20; com 10, em 18 de 20, em sementes que não serviram para escolher. O efeito é pequeno: cerca de 0,3
 ponto percentual do dia.
 
 ## Ver
