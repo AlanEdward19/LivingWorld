@@ -205,7 +205,16 @@ public sealed class NatalitySystem : ISimulationSystem
             best = Math.Max(best, Math.Clamp(axes / Math.Max(1, world.EmergenceRules.AxisMax), 0, 1) * rules.MaxEfficacy);
         }
         if (best <= 0) return 0;
-        return world.Rng.DrawFor("contraception-user", woman.Id.Value) < rules.UseShare ? best : 0;
+        return world.Rng.DrawFor("contraception-user", woman.Id.Value) < UseShareOf(world, woman, rules) ? best : 0;
+    }
+
+    /// <summary>#163: a norma, puxada pelo que as mulheres próximas fazem (a disposição de cada uma, sem recursão). O puxão é na razão entre usar e não usar:
+    /// onde todas usam, ou nenhuma, ver as outras não muda nada.</summary>
+    private static double UseShareOf(WorldState world, Npc woman, LivingWorld.Domain.Population.Body.ContraceptionRules rules)
+    {
+        double pull = LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, woman,
+            other => other.Sex == Sex.Female && other.IsAlive && world.Rng.DrawFor("contraception-user", other.Id.Value) < rules.UseShare);
+        return rules.UseShare * pull / (1 - rules.UseShare + rules.UseShare * pull);
     }
 
     /// <summary>Sorteio fixo da mulher contra a fração estéril por idade: a mesma em toda chamada (inclui a menopausa).</summary>

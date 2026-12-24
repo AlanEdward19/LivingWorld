@@ -99,7 +99,7 @@ public readonly record struct EpisodicMemory(LifeEventKind Kind, long Other, lon
 /// milésimos no tick <see cref="AffectTick"/> e decaem sozinhas com o tempo (meia-vida por emoção), sem passo por tick:
 /// quem lê calcula o valor atual. <see cref="CalmFromTick"/> é o tick a partir do qual todas já estão abaixo de 2% (leitura
 /// barata). #145: <see cref="Beliefs"/> guarda o que
-/// as lembranças fracas e repetidas deixaram ao se fundir. #144: <see cref="Heard"/> é o que ela viu ou ouviu contar da história. Estado canônico; nulo = nada vivido ainda (snapshot antigo abre com nulo).</summary>
+/// as lembranças fracas e repetidas deixaram ao se fundir. #144: <see cref="Heard"/> é o que ela viu ou ouviu contar da história. #163: <see cref="Prices"/>, os preços que ela conhece. Estado canônico; nulo = nada vivido ainda (snapshot antigo abre com nulo).</summary>
 public sealed record PsycheState(
     IReadOnlyList<EpisodicMemory> Memories,
     long AffectTick = 0,
@@ -111,7 +111,8 @@ public sealed record PsycheState(
     int Shame = 0,
     int Loneliness = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PersonalBelief>? Beliefs = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HeardFact>? Heard = null)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HeardFact>? Heard = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<KnownPrice>? Prices = null)
 {
     public static PsycheState Empty { get; } = new(Array.Empty<EpisodicMemory>());
 }

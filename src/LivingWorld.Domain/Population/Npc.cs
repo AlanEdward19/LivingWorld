@@ -484,6 +484,17 @@ public sealed class Npc
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public ulong PowerGenome { get; private set; }
 
+    /// <summary>#163: a ação de sempre de cada parte do dia (<see cref="LivingWorld.Domain.Cognition.Habit"/>). Ausente do snapshot quando 0.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ulong Habits { get; private set; }
+
+    public void SetHabits(ulong habits)
+    {
+        if (Habits == habits) return;
+        Habits = habits;
+        TouchCanonical();
+    }
+
     public void SetPowerGenome(ulong genome)
     {
         if (PowerGenome == genome) return;
@@ -819,8 +830,9 @@ public sealed class Npc
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
-        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null)
+        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, ulong habits = 0)
     {
+        Habits = habits;
         CultureValues = cultureValues;
         IdenticalTwin = identicalTwin;
         PlayerCharacterOf = playerCharacterOf;

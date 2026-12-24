@@ -341,6 +341,7 @@ public sealed partial class BehaviorDecisionSystem
         var market = NearestEssentialsMarket(world, npc, marketIndex);
         if (market is null) return false; // vendedor indisponível
         if (market.Location != npc.CurrentLocation) return false; // comprar é estar no mercado, não pedir de longe
+        LivingWorld.Simulation.Cognition.BiasMechanic.SawPrice(world, npc, market, marketIndex); // #163: quem está na banca vê o preço
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household)
             return false;
 
@@ -386,7 +387,8 @@ public sealed partial class BehaviorDecisionSystem
                 Mobility.HouseholdTicks(world, household, household.Location, market.Location),
                 world.CurrentDate.Calendar.HoursPerDay);
             // AD-138: quem passou fome compra para mais dias
-            purchaseDays = (int)Math.Ceiling(purchaseDays * LivingWorld.Simulation.Cognition.PsycheMechanic.HoardFactor(world, npc, world.CurrentDate.TotalHours));
+            purchaseDays = (int)Math.Ceiling(purchaseDays * LivingWorld.Simulation.Cognition.PsycheMechanic.HoardFactor(world, npc, world.CurrentDate.TotalHours)
+                * LivingWorld.Simulation.Cognition.BiasMechanic.PatienceOf(world, npc)); // #163: e quem desconta o futuro, para menos
             // AD-145: compra o que falta para a meta, não a meta inteira por cima do que já há. Antes cada ida ao mercado por
             // comida trazia a água da meta de novo, e a casa ao lado do rio (que já bebe de graça) juntava milhares de água.
             long quantity = Math.Max(MinimumPurchaseQuantity, household.Members.Count * purchaseDays);

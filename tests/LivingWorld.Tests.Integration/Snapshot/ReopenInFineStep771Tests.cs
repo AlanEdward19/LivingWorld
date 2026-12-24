@@ -345,7 +345,8 @@ public class ReopenInFineStep771Tests
         }
 
         int chosen = 0, foreseen = 0;
-        for (int point = 0; point < 40; point++)
+        // sem comando a visão vale em poucos pontos (2 de 40 na `main`, 0 de 40 com os vieses da #163, 5 de 160 nos dois): a amostra maior mede sempre
+        for (int point = 0; point < (commanded ? 40 : 160); point++)
         {
             clock.Run(world, 700 + point % 5, StepMs);
             if (world.ChosenPowers is not null) chosen++;

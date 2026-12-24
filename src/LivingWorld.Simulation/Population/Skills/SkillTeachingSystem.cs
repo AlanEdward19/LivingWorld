@@ -227,6 +227,8 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         if (!_rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skillType)) return;
         if (npc.Employer is not { } employerId) return;
         if (world.FindWorkplace(employerId) is not { } workplace) return;
+        double patience = LivingWorld.Simulation.Cognition.BiasMechanic.PatienceOf(world, npc); // #163: treinar é pagar hoje para saber depois
+        if (patience < 1 && world.Rng.DrawFor("patience-training", unchecked(npc.Id.Value * 1_000_003L + world.CurrentDate.TotalHours)) >= patience) return;
         if (!npc.TryDebitWallet(new Money(DeliberateTrainingCost)).IsSuccess) return;
         workplace.CreditTreasury(new Money(DeliberateTrainingCost));
 

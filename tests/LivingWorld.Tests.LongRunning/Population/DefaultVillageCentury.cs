@@ -29,11 +29,15 @@ public static class DefaultVillageCentury
         ulong Seed, int[] Alive, double[] VitalityCv, int[] LaborMoves,
         double GateVitalityDifference, double GateOpennessDifference, string GateHash, double CenturySelfDifference, double CenturyOpennessSelfDifference,
         FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60,
-        WorldDiseaseCount Diseases, CareHours Care)
+        WorldDiseaseCount Diseases, CareHours Care, MindOutcome Mind)
     {
         /// <summary>#156: o tamanho de cada seção do snapshot a cada <see cref="SnapshotPlateau.SampleYears"/> anos.</summary>
         public SnapshotPlateau.Sample[] Snapshot { get; init; } = [];
     }
+
+    /// <summary>#163: o que a mente faz com a vila em cem anos: mortes de fome e de sede por pessoa-ano e, no primeiro dia de cada mês,
+    /// que parte das horas das pessoas passa em fome crítica (<see cref="NeedDistressTally.Critical"/>).</summary>
+    public sealed record MindOutcome(int Starved, double PersonYears, double HungryShare);
 
     /// <summary>AD-167: o século é simulado neste processo (o <c>verify.sh --full</c> liga <c>LW_PREWARM_SHARED_RUNS</c>). Aí os
     /// leitores fora da categoria Century (<see cref="SkillByAgeScenarioTests"/>, seeds 1..5 no ano 35, e
@@ -126,10 +130,12 @@ public static class DefaultVillageCentury
     private sealed class LaborMoveCounter : IWorldEventSink
     {
         public int Moves { get; private set; }
+        public int Starved { get; private set; }
 
         public void Record(WorldEvent evt)
         {
             if (evt.Kind == WorldEventKind.Fired && evt.SourceSystem == "LaborAllocation") Moves++;
+            else if (evt.SourceSystem == YearEventTally.DeathSource && evt.Kind is (WorldEventKind.Starvation or WorldEventKind.Dehydration)) Starved++;
         }
     }
 
@@ -169,18 +175,19 @@ public static class DefaultVillageCentury
         var snapshot = new List<SnapshotPlateau.Sample>();
         double gateVitality = 0, gateOpenness = 0;
         string gateHash = "";
+        double hours = 0, hungry = 0, personYears = 0;
         for (int year = 1; year <= CenturyYears; year++)
         {
             if (tally is not null && year <= FamilyLifeScenarioTests.Years)
             {
                 for (int m = 0; m < real.Calendar.MonthsPerYear; m++)
                 {
-                    Advance(real.Calendar.HoursPerMonth);
+                    RunMonth();
                     tally.SampleMonth();
                 }
                 if (year == FamilyLifeScenarioTests.Years) familyLife = FamilyLifeScenarioTests.Collect(real, tally, familySink!);
             }
-            else Advance(real.Calendar.HoursPerYear);
+            else for (int m = 0; m < real.Calendar.MonthsPerYear; m++) RunMonth();
             if (year <= GateYears) control.Clock.Run(control.World, control.World.Calendar.HoursPerYear);
             alive[year] = real.Npcs.Count(n => n.IsAlive);
             cv[year] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
@@ -208,8 +215,24 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60, WorldDiseaseCount.Of(real), careHours!)
+            skill, children60, employed60, WorldDiseaseCount.Of(real), careHours!, new MindOutcome(counter.Starved, personYears, hungry / hours))
         { Snapshot = snapshot.ToArray() };
+
+        void RunMonth()
+        {
+            for (int h = 0; h < real.Calendar.HoursPerDay; h++)
+            {
+                clock.Run(real, 1);
+                if (sampling && h % 3 == 2) care.Sample(); // a mesma amostra de Advance
+                foreach (var npc in real.AliveNpcIndex.Alive)
+                {
+                    hours++;
+                    if (100 - npc.HungerAt(real.CurrentDate.TotalHours) > NeedDistressTally.Critical) hungry++;
+                }
+            }
+            Advance(real.Calendar.HoursPerMonth - real.Calendar.HoursPerDay);
+            personYears += real.AliveNpcIndex.Alive.Count / (double)real.Calendar.MonthsPerYear;
+        }
     }
 
     /// <summary>Mínimo acumulado até <paramref name="years"/> (inclusive o ano 0), na mesma ordem de dobra de antes.</summary>

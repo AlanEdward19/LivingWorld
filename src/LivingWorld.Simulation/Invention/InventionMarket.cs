@@ -168,7 +168,8 @@ public static class InventionMarket
         // que sai) × o preço da hora de quem compra × os meses que a peça ainda dura
         double hoursPerMonth = frustration * (1000 - rules.FrustrationKeepPm) / 1000.0 / 60.0;
         double monthsLeft = Math.Max(0, listing.ExpiresTick - now) / (double)world.Calendar.HoursPerMonth;
-        double worth = hoursPerMonth * HourlyWage(world, buyer) * monthsLeft;
+        double worth = hoursPerMonth * HourlyWage(world, buyer) * monthsLeft
+            * LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, buyer, other => OwnsOne(world, other, function), outside: true); // #163: ver os seus usando convence
         long foodReserve = household.Members.Count * FoodReserveDays
             * Math.Max(1, market.Prices.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)));
         bool affordable = buyer.Wallet.Amount - listing.Price >= foodReserve;
@@ -186,6 +187,20 @@ public static class InventionMarket
         world.InventionTally.SaleCoins += listing.Price;
         ctx.LogEvent(WorldEventKind.DesignSold, string.Create(CultureInfo.InvariantCulture,
             $"{buyer.Id.Value}|{listing.SellerId}|{listing.DesignId}|{listing.Price}"), SourceSystem);
+    }
+
+    /// <summary>#163: a chance do mês de quem sabe fazer e precisa fazer a peça para a própria casa: maior se os seus já usam.</summary>
+    internal static double WillToMake(WorldState world, Npc npc, byte function) =>
+        world.InventionRules!.BuildChancePm / 1000.0 * LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, npc, other => OwnsOne(world, other, function), outside: true);
+
+    /// <summary>A casa de <paramref name="npc"/> tem uma peça desta função.</summary>
+    internal static bool OwnsOne(WorldState world, Npc npc, byte function)
+    {
+        if (npc.Household is not { } home) return false;
+        var rules = world.InventionRules!;
+        var ledger = world.Invention!;
+        return function == 0 ? ledger.BestCraftSpeed(home.Value, rules) > 0
+            : function == CarryInvention.Function ? ledger.BestCarrier(home.Value, rules).Exists : ledger.BestHauler(home.Value, rules).Exists;
     }
 
     /// <summary>Quem fez recebe; se morreu, alguém vivo da casa dele; sem ninguém, o caixa do mercado (a moeda não some).</summary>

@@ -185,7 +185,8 @@ public class WellHandsTests
         }
     }
 
-    /// <summary>A semente 103 do cenário padrão, cinco anos: antes o primeiro poço abria todo ano e ninguém ia. Agora a cidade espera ter quem o cave.</summary>
+    /// <summary>A semente 103 do cenário padrão, seis anos: antes o primeiro poço abria todo ano e ninguém ia. Agora a cidade espera ter quem o cave (com os
+    /// vieses da #163, no sexto ano; sem eles, no quinto. Em 80 sementes os poços de cinco anos são os mesmos: 2,48 e 2,50 por vila).</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void The_village_that_reopened_the_same_well_every_year_digs_it_once()
@@ -194,7 +195,7 @@ public class WellHandsTests
         root["Seed"] = 103;
         var (world, loaded) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         var sink = new Sink();
-        new WorldClock(loaded.Systems, loaded.MaxIterationsPerTick, sink).Run(world, 5L * world.Calendar.HoursPerYear);
+        new WorldClock(loaded.Systems, loaded.MaxIterationsPerTick, sink).Run(world, 6L * world.Calendar.HoursPerYear);
 
         int abandoned = sink.Events.Count(e => e.Kind == WorldEventKind.WorkAbandoned && e.Payload.Contains("|poco|"));
         Assert.True(abandoned <= 1, $"poços largados: {abandoned}");

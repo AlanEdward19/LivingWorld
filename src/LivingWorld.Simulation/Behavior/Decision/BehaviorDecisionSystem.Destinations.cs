@@ -48,7 +48,11 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>Mercado mais próximo com comida ou água em estoque — quem vai comprar não vai à
     /// ferraria só porque ela fica mais perto.</summary>
     private static Workplace? NearestEssentialsMarket(WorldState world, Npc npc, MarketIndex marketIndex) =>
-        EssentialsMarket(world, npc.Household is { } h ? world.FindHousehold(h) : null, npc.CurrentLocation, marketIndex);
+        KnownMarket(world, npc, npc.Household is { } h ? world.FindHousehold(h) : null, npc.CurrentLocation, marketIndex);
+
+    /// <summary>#163: a banca de sempre (a mais perto), ou a que a pessoa acredita render mais.</summary>
+    private static Workplace? KnownMarket(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household? household, CellCoord from, MarketIndex marketIndex) =>
+        BiasMechanic.MarketOf(world, npc, household, from, EssentialsMarket(world, household, from, marketIndex), marketIndex);
 
     /// <summary>A banca de comida e água mais perto de <paramref name="from"/>; AD-191: com a comida da casa abaixo da meta, a mais perto
     /// que tem comida (<see cref="LivingWorld.Domain.Behavior.ProvisioningRules.FoodFromAnyStall"/>), se alguma tem.</summary>

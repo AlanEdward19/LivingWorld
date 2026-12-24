@@ -58,7 +58,7 @@ public static class NpcDecisionSandbox
         var view = BehaviorDecisionSystem.ProvisionViewFor(world, npc, MarketIndex.BuildForTick(world)); // AD-148: preço e quem já foi
         return DecisionContextBuilder.Build(
             world, npc, world.CurrentDate.TotalHours,
-            provisionTargetDays: view.TargetDays, foodUnitPrice: view.FoodPrice, shopperOut: view.ShopperOut, foodStallKnownEmpty: view.FoodStallEmpty);
+            provisionTargetDays: view.TargetDays, foodUnitPrice: view.FoodPrice, shopperOut: view.ShopperOut, foodStallKnownEmpty: view.FoodStallEmpty, marketDanger: view.Danger);
     }
 
     private static Result<Personality> ApplyPersonality(Personality current, IReadOnlyDictionary<string, int>? values)
