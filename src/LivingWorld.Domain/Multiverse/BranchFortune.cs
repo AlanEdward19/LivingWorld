@@ -12,7 +12,7 @@ public static class BranchFortune
     private static readonly FrozenSet<string> Families = """
         mortality conception disease outbreak ill heat faint vomit spoil natality postpartum paternity union courtship estate mutual
         neighbour water work social visit job outside venture emigration paving crime justice kidnap theft leaving combat possession
-        player invent prototype build teach fish emergence extraordinary weather fauna flora repair goal craving return multiverse
+        player invent prototype build teach fish emergence extraordinary weather fauna flora repair goal craving return multiverse elder
         """.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>Dentro das famílias acima, o que é da pessoa ou do ano já em curso.</summary>

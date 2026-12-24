@@ -66,9 +66,9 @@
       "SlopeError": 0.00064
     },
     "Credit": {
-      "BytesPerAlive": 6.1,
-      "SlopePerYear": 0.01049,
-      "SlopeError": 0.00398
+      "BytesPerAlive": 8.7,
+      "SlopePerYear": 0.01072,
+      "SlopeError": 0.00318
     },
     "Crime": {
       "BytesPerAlive": 40.8,
@@ -84,6 +84,11 @@
       "BytesPerAlive": 39.1,
       "SlopePerYear": 2E-05,
       "SlopeError": 0.00046
+    },
+    "Diseases": {
+      "BytesPerAlive": 15,
+      "SlopePerYear": 0.00227,
+      "SlopeError": 0.00214
     },
     "EconomyRules": {
       "BytesPerAlive": 7.4,

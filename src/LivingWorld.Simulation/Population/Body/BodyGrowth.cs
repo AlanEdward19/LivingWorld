@@ -38,11 +38,12 @@ public static class BodyGrowth
     }
 
     /// <summary>Recém-nascido: gene = média dos pais + segregação; tamanho de recém-nascido pela gestação.</summary>
-    public static void InitializeNewborn(WorldState world, Npc baby, Npc mother, Npc? father)
+    public static void InitializeNewborn(WorldState world, Npc baby, Npc mother, Npc? father, Npc? identicalTwin = null)
     {
         var body = world.BodyRules;
         if (!body.Growth.Enabled) return;
-        double gene = QuantitativeGenetics.Inherit(
+        // #161: o gêmeo idêntico tem o mesmo gene; o ambiente (sorteio próprio) separa a altura dos dois
+        double gene = identicalTwin?.StatureGene ?? QuantitativeGenetics.Inherit(
             mother.StatureGene, (father ?? mother).StatureGene,
             body.Genetics.Mendelian ? body.Genetics.StatureSegregationStdDev : 0.0,
             world.Rng.StreamFor("stature-gene", baby.Id.Value));

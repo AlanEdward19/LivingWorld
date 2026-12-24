@@ -220,11 +220,39 @@ static func human_error(raw: String) -> String:
 	if open >= 0:
 		var close := text.find(")", open)
 		text = text.substr(0, open) + (text.substr(close + 1) if close >= 0 else "")
-	text = text.strip_edges()
+	text = _plain(text.strip_edges())
 	if text == "":
 		return "O motor recusou."
 	text = text.substr(0, 1).to_upper() + text.substr(1)
 	return text if text.ends_with(".") or text.ends_with("!") else text + "."
+
+
+## Quem recusou a conversa e por quê (`ConversationStartDecision`): a mesma frase na janela e no aviso do E.
+const TALK_REFUSALS := {
+	"RejectedBusy": "%s está no meio de outra coisa e não pode conversar agora.", # #534: a frase não depende do gênero de quem recusa
+	"RejectedHostile": "%s não quer falar com você.",
+	"RejectedUnavailable": "%s não está disponível para conversar.",
+}
+
+
+static func talk_refusal(decision: String, name: String) -> String:
+	return String(TALK_REFUSALS.get(decision, "%s não pode conversar agora.")) % name
+
+
+static var _talk_refused: RegEx = null
+static var _raw_target: RegEx = null
+
+
+## #1244: o que o motor escreve com nome interno vira frase: o código da conversa recusada e o alvo cru ("person 12 talk fora do alcance").
+static func _plain(text: String) -> String:
+	if _talk_refused == null:
+		_talk_refused = RegEx.create_from_string("^conversa recusada: (\\w+)$")
+		_raw_target = RegEx.create_from_string("^[a-z_]+ (?:-?\\d+ )?[a-z_:-]+ ((?:fora do alcance ou )?indisponível.*)$")
+	var talk := _talk_refused.search(text)
+	if talk != null:
+		return talk_refusal(talk.get_string(1), "Essa pessoa")
+	var target := _raw_target.search(text)
+	return target.get_string(1) if target != null else text
 
 
 static var _command_prefix: RegEx = null

@@ -298,31 +298,45 @@ public static partial class SocialInteractions
         var rules = catalog.Rules;
         bool lonely = (HomeLife.Value(world, npc, rules.InitiateNeed, now) ?? 100) < rules.InitiateBelow;
         if (!lonely && !MoodMechanic.HasSocialWish(world, npc, now)) return null; // #279 (15c): todos agem pelo que querem (um desejo aberto de abraçar, elogiar, conversar), não só por solidão: o ranking do plano e a iniciativa leem o mesmo
+        // #583: a vontade é da pessoa, não do par: só as interações de que ela tem falta (ou desejo) agora entram na conta de cada candidato
+        int many = catalog.Interactions.Count, wanted = 0;
+        double? faith = null;
+        Span<(int At, double Level, bool Wish)> wants = many <= 64 ? stackalloc (int, double, bool)[many] : new (int, double, bool)[many];
+        for (int k = 0; k < many; k++)
+        {
+            if (catalog.Interactions[k] is not { Initiative: { } init } def) continue;
+            if (init.OncePerDay && world.Careers?.HabitDoneOf(npc.Id.Value, def.InvitedKey)?.Day == now / DayMs(world)) continue; // #305: já chamou hoje
+            double below = init.Below ?? rules.InitiateBelow, level = HomeLife.Value(world, npc, init.Need ?? rules.InitiateNeed, now) ?? below;
+            bool wish = MoodMechanic.WishesInteraction(world, npc, def.Id, null, now);
+            if ((level < below || wish) && (init.FaithMin <= 0 || (faith ??= FaithMechanic.LevelOf(world, npc, now) ?? 0) >= init.FaithMin)) wants[wanted++] = (k, level, wish); // #305: só quem crê chama para rezar
+        }
+
+        if (wanted == 0) return null;
         var candidates = Around(world, npc);
         if (candidates.Count == 0) return null;
 
         var rng = ctx.OneShot($"social-pick-{npc.Id.Value}-{now}");
         Dictionary<string, double>? biases = null; // #262: o peso do humor por categoria, uma conta por categoria e não por par
+        Dictionary<LivingWorld.Domain.Geography.CellCoord, PlayerGround.Spot?>? ground = null; // #583: o chão em volta é o mesmo para todos os candidatos
         SocialInteractionDef? best = null;
         Npc? bestWith = null;
         double bestScore = 0;
-        double? faith = null;
         foreach (var other in candidates)
         {
             var mine = Rel(world, npc, other);
             if (mine?.LastSocial is not null && now - mine.LastSocialMs < rules.CooldownMin * 60_000L) continue;
-            if (other.CurrentAction == ActionType.Sleep && PlayerTasks.Of(world, other) is null || Occupied(world, other, now)) continue; // dormindo ou ocupado: nenhuma interação vale (Unavailable), e a rota até ele não precisa ser feita
             double affection = mine?.Affection ?? 0;
-            bool seated = Sitting(world, other, now);
-            bool? sight = null; // #305: a pessoa está à vista ou não para todas as interações: uma rota por pessoa, e não uma por item do catálogo
-            foreach (var def in catalog.Interactions)
+            bool? free = null; // #583: a visão e a ocupação são do par: uma conta por candidato, e só se alguma interação chega a precisar dela
+            for (int k = 0; k < wanted; k++)
             {
-                if (def.Initiative is not { } init || (other.ControllerId is not null && !init.ToPlayer) || affection < init.AffectionMin
-                    || init.FaithMin > 0 && (faith ??= FaithMechanic.LevelOf(world, npc, now) ?? 0) < init.FaithMin // #305: só quem crê chama para rezar
-                    || init.OncePerDay && world.Careers?.HabitDoneOf(npc.Id.Value, def.InvitedKey)?.Day == now / DayMs(world)) continue;
-                double below = init.Below ?? rules.InitiateBelow, level = HomeLife.Value(world, npc, init.Need ?? rules.InitiateNeed, now) ?? below;
-                bool wished = MoodMechanic.WishesInteraction(world, npc, def.Id, other.Id.Value, now);
-                if (level >= below && !wished || seated && !def.CompatibleWithUse && !Joins(def, other) || !(sight ??= InSight(world, catalog, npc, other)) || Unavailable(world, catalog, def, npc, other, now, seen: true) is not null) continue;
+                var (at, level, wish) = wants[k];
+                var def = catalog.Interactions[at];
+                if (def.Initiative is not { } init || (other.ControllerId is not null && !init.ToPlayer) || affection < init.AffectionMin) continue;
+                double below = init.Below ?? rules.InitiateBelow;
+                bool wished = wish && MoodMechanic.WishesInteraction(world, npc, def.Id, other.Id.Value, now);
+                if (level >= below && !wished) continue;
+                if (!(free ??= PairRefusal(world, catalog, npc, other, now, ground ??= []) is null)) break;
+                if (DefRefusal(world, catalog, def, npc, other, now) is not null) continue;
                 double score = init.Weight * (1 + affection / 100.0) * (1 + Math.Max(0, below - level) / Math.Max(1, below)) * Bias(world, npc, def.Category, now, ref biases) * (wished ? 3 : 1) + rng.NextDouble() * 0.25; // #262: o humor muda o que ele puxa
                 if (score > bestScore) (bestScore, best, bestWith) = (score, def, other);
             }
