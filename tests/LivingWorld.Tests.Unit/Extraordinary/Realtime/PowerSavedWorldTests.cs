@@ -22,6 +22,7 @@ public sealed class PowerSavedWorldTests
         ("CulturalResponses", "Origins"), (null, "PowerOrigins"), (null, "DamagePm"), (null, "RepairPm"), (null, "HeldUntilMs"), (null, "HeldBy"), (null, "AnswersTo"),
         (null, "AnswersUntilMs"), (null, "Aggressors"), ("CulturalResponses", "Conduct"), ("Doses", "Practice"),
         ("Hops", "About"),
+        ("MasteryPerUse", "Sun"), ("MasteryPerUse", "WeakBelow"), (null, "StarK"), (null, "SunMilli"), (null, "SunPerHour"), // #1156
     ];
 
     [Fact]

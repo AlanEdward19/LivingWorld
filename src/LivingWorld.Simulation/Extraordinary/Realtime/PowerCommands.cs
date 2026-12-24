@@ -30,6 +30,7 @@ public static class PowerCommands
         if (!ExtraordinaryInvocationEngine.IsAvailable(power.Mode, ExtraordinaryInvocationOrigin.Authored, carrier.IsManifested))
             return $"{PlayerCommands.Conflict} powerId: o poder age sozinho ou não está manifestado";
         if (PowerEmissions.WeaknessOf(world, npc, carrier, powerId) is { } type) return $"{PlayerCommands.Conflict} powerId: '{type}' enfraquece {npc.Name}";
+        if (PowerSun.CutPm(world, carrier, power) >= 1000) return $"{PlayerCommands.Conflict} powerId: sem energia, ou sob esta estrela, o poder não faz nada"; // #1156
         long wait = PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId));
         if (wait > 0) return string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} powerId: o poder ainda se recupera (faltam {wait} ms)");
         return ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, powerId, power.Costs) is { } cost ? $"{PlayerCommands.Conflict} {cost}" : null;

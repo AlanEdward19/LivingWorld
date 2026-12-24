@@ -35,7 +35,8 @@ public sealed record PowersView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FormId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? FormEndsInMs,
     IReadOnlyList<PowerView> Powers, IReadOnlyList<PowerFormView> Forms,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PowerWeakenedView>? Weakened = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PowerWeakenedView>? Weakened = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerSunView? Sun = null)
 {
     public static PowersView Of(WorldState world, TickContext ctx, Npc npc)
     {
@@ -66,6 +67,7 @@ public sealed record PowersView(
                     found.Form.Learn, found.Form.Costs, found.Form.Scale, found.Form.DrainPerSecond, found.Form.DurationMs,
                     PowerCasts.ReadyInMs(world, carrier, PowerForms.TimerKey(found.Form.Id)), refusal is null, found.Form.EffectId, refusal, found.Form.Name);
             }).ToList(),
-            PowerWeakness.Felt(npc, carrier));
+            PowerWeakness.Felt(npc, carrier),
+            PowerSun.View(world, npc, carrier));
     }
 }

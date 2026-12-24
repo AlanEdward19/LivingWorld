@@ -74,6 +74,8 @@ public static class ExtraordinaryScenarioLoader
 
         var origins = PowerOriginLoader.Load(block, descriptors); // ADR-0073: opcional
         if (!origins.IsSuccess) return Fail(origins.Error!);
+        var suns = PowerSunLoader.CheckLinks(descriptors, origins.Value); // #1156
+        if (!suns.IsSuccess) return Fail(suns.Error!);
         var conduct = PowerConductLoader.Load(block); // #825: opcional
         if (!conduct.IsSuccess) return Fail(conduct.Error!);
 

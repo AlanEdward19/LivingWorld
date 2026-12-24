@@ -49,12 +49,14 @@ internal static class PowerWeakness
         if (npc.IsAway) return had; // fora do mundo o corpo está parado
         long now = world.CurrentDate.TotalMilliseconds;
         List<PowerWeakened>? next = null;
+        bool stars = rules is not null && PowerEffects.FeelsStars(world, carrier);
         int had0 = had?.Count ?? 0, kept = 0; // quantas de had seguem iguais, na mesma ordem: a lista só se monta na primeira diferença
         for (int i = 0; i < (rules?.Count ?? 0); i++)
         {
             var rule = rules![i];
             var old = Find(had, rule.Type);
             int near = PowerEmissions.NearPm(world, cell, rule, located);
+            if (near < Full && stars) near = Math.Max(near, PowerSun.SickPm(world, npc, carrier, rule)); // #1156
             if (near == 0 && old is null) continue;
             bool subject = Subject(world, npc, carrier, rule);
             Keep(Step(rule, old, subject ? near : 0, subject, now));

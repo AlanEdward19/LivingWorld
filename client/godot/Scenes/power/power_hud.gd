@@ -33,6 +33,7 @@ var charging := false
 var form_id := ""
 var form_left_ms := -1.0
 var weak := "" ## o que enfraquece o corpo agora, como ele o sente (#1155)
+var sun := "" ## por que o sol rende assim agora (#1156); "" = o poder não vive dele
 var selected := 0
 var page := 0
 var held := false ## a tecla dos poderes está segurada: os números estão armados
@@ -88,6 +89,7 @@ func set_view(view: Dictionary) -> void:
 			"active": bool(raw.get("active", false)), "usable": bool(raw.get("usable", true)), "ready_ms": float(raw.get("readyInMs", 0)), "why": reason(raw.get("refusal")),
 			"note": _form_note(raw)})
 	weak = weakness(view.get("weakened"))
+	sun = sunlight(view.get("sun"))
 	energy_max = float(view.get("energyMax", 0.0))
 	form_left_ms = float(view.formEndsInMs) if view.get("formEndsInMs") != null else -1.0
 	selected = clampi(selected, 0, maxi(powers.size() - 1, 0))
@@ -208,6 +210,22 @@ static func weakness(raw: Variant) -> String:
 	if most.is_empty():
 		return ""
 	return "Fraco %d%%%s" % [roundi(float(most.get("strength", 0.0))), " (%s)" % label_of({"id": most.type}).to_lower() if most.get("type") is String else ""]
+
+
+const SKY := {"indoors": "dentro de casa", "night": "noite", "low": "sol baixo", "eclipse": "eclipse", "rain": "chuva", "snow": "neve", "storm": "tempestade"}
+
+
+## Quanto o sol rende e por quê: "Sol 40% (sol baixo, chuva)", "Sol −50% (estrela vermelha)"; "" = nada a dizer.
+static func sunlight(raw: Variant) -> String:
+	if not raw is Dictionary:
+		return ""
+	var why: Array[String] = []
+	for code in raw.get("why", []):
+		why.append("estrela %s" % String(code).trim_prefix("star:") if String(code).begins_with("star:") else String(SKY.get(code, code)))
+	var out := "Sol %s%%" % str(roundi(float(raw.get("percent", 0.0)))).replace("-", "−")
+	if not why.is_empty():
+		out += " (%s)" % ", ".join(why)
+	return out if raw.get("stored") == null else "%s · guardado %d" % [out, roundi(float(raw.stored))]
 
 
 ## O nome que o motor diz (`name`, campo opcional), o do bloco `Presentation` (`known`) ou, na falta dos dois, o id escrito como gente
@@ -353,6 +371,8 @@ func _foot() -> String:
 	var out: Array[String] = []
 	if weak != "":
 		out.append(weak)
+	if sun != "":
+		out.append(sun)
 	if not powers.is_empty():
 		out.append("%s+1–%d usar" % [PlayPrefs.label("power"), mini(powers.size() - page * PAGE, PAGE)])
 	if energy_max > 0.0:
@@ -361,6 +381,8 @@ func _foot() -> String:
 		out.append("%s formas" % PlayPrefs.label("forms"))
 	if flying:
 		out = ["%s subir   %s descer (segure)" % [PlayPrefs.label("jump"), PlayPrefs.label("descend")]]
+		if sun != "":
+			out.push_front(sun)
 		if weak != "":
 			out.push_front(weak)
 	return "   ".join(out)

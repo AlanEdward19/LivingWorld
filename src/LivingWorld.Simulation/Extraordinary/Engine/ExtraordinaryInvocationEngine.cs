@@ -142,6 +142,8 @@ public static class ExtraordinaryInvocationEngine
 
         if (PowerWeakness.Silences(world, carrierState, descriptor.Id))
             return Result<InvocationPlan>.Fail("Carrier.PowerIds: poder calado pelo que enfraquece o portador"); // #1155
+        if (PowerSun.CutPm(world, carrierState, descriptor) >= 1000)
+            return Result<InvocationPlan>.Fail("Carrier.PowerIds: poder sem efeito com a reserva ou a estrela de agora"); // #1156
 
         if (descriptor.Cast is not null && PowerCasts.ReadyInMs(world, carrierState, PowerCasts.TimerKey(descriptor.Id)) is > 0 and var wait)
             return Result<InvocationPlan>.Fail(FormattableString.Invariant($"Cast.CooldownMs: o poder ainda se recupera (faltam {wait} ms)"));

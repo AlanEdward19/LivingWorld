@@ -82,6 +82,11 @@ public sealed partial class BehaviorDecisionSystem
             return giveUpHome.Location;
         }
         if (_onDuty) return null;
+        if (world.Extraordinary.Enabled && LivingWorld.Simulation.Extraordinary.Realtime.PowerSunSeeking.Spot(world, npc) is { } sunny) // #1156: quem vive do sol
+        {
+            _leisure = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, sunny);
+            return sunny;
+        }
         // #594: a rua perto de casa (no passo fino, com Rhythm.Outdoors no dado): a criança brinca, o idoso dá a volta; a escolha guarda o destino para a ida
         if (OutdoorsRulesFor(world, npc) is { } outdoors && TryOutdoorsDestination(world, npc, outdoors, marketIndex, out var spot))
         {

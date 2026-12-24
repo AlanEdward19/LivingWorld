@@ -75,7 +75,8 @@ public class MeasureHarness
     /// <summary>ADR-0073: LW_MEASURE_POWERS=plain mede com um poder antigo em 1 de cada 20 pessoas; =realtime dá às mesmas o poder com energia, formas,
     /// golpe, reação da cidade e origens. Os dois braços comparados separam o custo dos blocos novos do custo de ter poderes. O sufixo
     /// <c>-none</c> declara o mesmo dado sem ninguém com poder; <c>-sight</c> soma ver através de parede e o bloco <c>Conduct</c> (#825);
-    /// <c>-mineral</c> põe o que o enfraquece em 20 m no meio da cidade; <c>-weakness</c> dá a ele uma regra própria (#1155); <c>-weakness-town</c>, na cidade inteira.</summary>
+    /// <c>-mineral</c> põe o que o enfraquece em 20 m no meio da cidade; <c>-weakness</c> dá a ele uma regra própria (#1155); <c>-weakness-town</c>, na cidade inteira;
+    /// <c>-sun</c> dá à energia dele o bloco do céu (#1156).</summary>
     private static string? Powers => Environment.GetEnvironmentVariable("LW_MEASURE_POWERS") is { Length: > 0 } mode ? mode : null;
 
     private static LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? MeasuredPowers(string? asked = null)
@@ -84,10 +85,13 @@ public class MeasureHarness
         bool real = mode.StartsWith("realtime", StringComparison.Ordinal);
         string blocks = real
             ? """
-              , "Energy": { "Max": 100, "Start": 0.5, "Regen": ["rest:5", "sun:3"], "ChargePerSecond": 1, "MasteryPerUse": 0.1 },
+              , "Energy": { "Max": 100, "Start": 0.5, "Regen": ["rest:5", "sun:3"], "ChargePerSecond": 1, "MasteryPerUse": 0.1@SUN },
               "Forms": [{ "Id": "alta", "Effects": ["attribute.strength:3"], "Scale": 1.5, "DrainPerSecond": 0.01, "Loss": ["asleep", "weakness"], "Learn": ["training:5"] }],
               "Cast": { "DurationMs": 500, "CooldownMs": 2000 }
-              """ : "";
+              """.Replace("@SUN", mode.EndsWith("-sun", StringComparison.Ordinal) ? """
+              , "WeakBelow": 40, "Sun": { "Height": 100, "Eclipse": true, "Weather": { "Rain": 40, "Snow": 40, "Storm": 10 }, "PerKm": 10,
+                "Stars": [{ "FromK": 5000, "ToK": 6500, "Percent": 120, "Name": "amarela" }], "Store": { "Max": 200, "Keep": 10, "PerHour": 2 } }
+              """ : "", StringComparison.Ordinal) : "";
         bool everywhere = mode.EndsWith("-weakness-town", StringComparison.Ordinal), weak = everywhere || mode.EndsWith("-weakness", StringComparison.Ordinal);
         bool near = weak || mode.EndsWith("-mineral", StringComparison.Ordinal);
         string mineral = near ? $$""", { "Id": "veio", "Type": "brasa-viva", "Source": "near:town:0", "RadiusM": {{(everywhere ? 200 : 20)}} }""" : "";

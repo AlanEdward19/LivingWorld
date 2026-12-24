@@ -107,6 +107,22 @@ func test_a_weakened_body_says_how_much_and_of_what_it_knows() -> void:
 	view.free()
 
 
+## #1156: quem vive do sol lê por que ele rende assim.
+func test_the_sheet_says_why_the_sun_yields_as_it_does() -> void:
+	var view := PowerHud.new()
+	view.set_view(VIEW)
+	check(not view._foot().contains("Sol "), "sem o campo, nada muda")
+	var sky := VIEW.duplicate(true)
+	sky["sun"] = {"percent": 0.0, "why": ["eclipse", "star:vermelha"]}
+	view.set_view(sky)
+	check(view._foot().begins_with("Sol 0% (eclipse, estrela vermelha)   "), "o motivo em palavras: %s" % view._foot())
+	sky["sun"] = {"percent": -49.6, "why": ["storm"], "stored": 12.4, "storedMax": 50.0}
+	view.flying = true
+	view.set_view(sky)
+	check(view._foot().begins_with("Sol −50% (tempestade) · guardado 12   "), "e o que o corpo guarda, também voando: %s" % view._foot())
+	view.free()
+
+
 func test_keys_use_powers_charge_and_change_form() -> void:
 	var made: Array = await _play()
 	var hud = made[0]
