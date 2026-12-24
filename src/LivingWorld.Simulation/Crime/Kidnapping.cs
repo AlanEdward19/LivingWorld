@@ -288,10 +288,15 @@ internal static class Kidnapping
             foreach (var kin in Violence.KinOf(world, victim))
             {
                 if (kin.Id == offender.Id) continue;
+                if (outcome == "morte")
+                {
+                    DeathNews.KinMurdered(world, kin, victim, offender.Id.Value, rules.Violence.KinKilledGrudge, now, victim.CurrentLocation); // #144: ao saber
+                    continue;
+                }
                 Violence.AddGrudge(world, kin.Id.Value, offender.Id.Value, "vinganca",
-                    outcome == "morte" ? rules.Violence.KinKilledGrudge : rules.Kidnapping!.KinGrudge, now);
+                    rules.Kidnapping!.KinGrudge, now);
                 if (world.NeedsRules.Psyche.Enabled)
-                    PsycheMechanic.Experience(world, kin, outcome == "morte" ? LifeEventKind.KinMurdered : LifeEventKind.KinAssaulted, offender.Id.Value, now, place: heldAt);
+                    PsycheMechanic.Experience(world, kin, LifeEventKind.KinAssaulted, offender.Id.Value, now, place: heldAt);
                 if (known is not null && !known.Knowers.Exists(k => k.Npc == kin.Id.Value))
                     known.Knowers.Add(new CaseKnower { Npc = kin.Id.Value, Accused = offender.Id.Value, Value = paid });
             }

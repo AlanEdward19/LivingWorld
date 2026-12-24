@@ -54,7 +54,7 @@ public sealed class HomeWaresSystem : ISimulationSystem
                 wearDue += kit * rules.WearPerYear / calendar.MonthsPerYear;
                 long missing = (long)Math.Ceiling(kit) - home.Stock.GetValueOrDefault(ware);
                 if (missing <= 0) continue;
-                long spare = PavingDecision.MeansOf(world, home.Id.Value, spareConducted: true) - keepPerHead * home.Members.Count;
+                long spare = PavingDecision.MeansOf(world, home.Id.Value, PavingDecision.NobodyOrdered) - keepPerHead * home.Members.Count;
                 missing -= Buy(world, ctx, city, makers, home, ware, missing, ref spare);
                 long price = makers.Count == 0 ? long.MaxValue : Math.Max(1, makers[0].Prices[ware]);
                 if (spare >= price) orders += Math.Min(missing, spare / price);
@@ -95,7 +95,7 @@ public sealed class HomeWaresSystem : ISimulationSystem
             if (bought >= wanted) break;
             long price = Math.Max(1, shop.Prices[ware]);
             long units = Math.Min(Math.Min(wanted - bought, shop.Stock.GetValueOrDefault(ware)), spare / price);
-            if (units <= 0 || !PavingDecision.PayFrom(world, ctx, city, [home.Id.Value], units * price, spareConducted: true)) continue;
+            if (units <= 0 || !PavingDecision.PayFrom(world, ctx, city, [home.Id.Value], units * price, PavingDecision.NobodyOrdered)) continue;
             shop.Withdraw(ware, units);
             shop.CreditTreasury(new Money(units * price));
             home.Deposit(ware, units);

@@ -26,6 +26,14 @@ public sealed class City
     /// no mundo de antes: fora do snapshot e do hash.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public long? FounderId { get; private set; }
+
+    /// <summary>#195: a casa de quem fundou (id de prédio), de frente para o largo quando o chão deixa. Nula sem fundador ou enquanto ele
+    /// não tem casa na cidade: fora do snapshot e do hash.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? FounderHouse { get; private set; }
+
+    public void MarkFounderHouse(BuildingId house) => FounderHouse = house.Value;
+
     public long? MergeScheduledAtTick { get; private set; }
 
     /// <summary>Nome canônico: autorado no World Creator, ou composto por
@@ -118,7 +126,8 @@ public sealed class City
         CityId? mergedIntoCityId = null,
         long? mergeScheduledAtTick = null,
         Money treasury = default,
-        long? founderId = null)
+        long? founderId = null,
+        long? founderHouse = null)
     {
         Id = id;
         Location = location;
@@ -135,6 +144,7 @@ public sealed class City
         MergeScheduledAtTick = mergeScheduledAtTick;
         Treasury = treasury;
         FounderId = founderId;
+        FounderHouse = founderHouse;
     }
 
     public void SetCanonSlots(IReadOnlyList<ReportState> slots)

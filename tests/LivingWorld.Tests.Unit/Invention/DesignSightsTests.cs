@@ -99,9 +99,10 @@ public class DesignSightsTests
 
     /// <summary>Cópias que ficaram prontas em dois anos na cidade, de qualquer peça vista, com uma peça exposta no mercado ou sem ela. A
     /// falta de com que levar é a mesma nos dois mundos. (A peça guardada em casa não serve de controle: a casa sai com ela e a rua a vê.)</summary>
-    private static int Copies(ulong seed, bool exposed)
+    private static int Copies(ulong seed, bool exposed, int? salience = null)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, inventionRules: On);
+        var rules = salience is { } mark ? On with { Cargo = On.Cargo! with { SightSalience = mark } } : On;
+        var (world, clock) = ScenarioRunner.Create(seed, inventionRules: rules);
         var sink = new CopySink();
         clock = new WorldClock(ScenarioRunner.DefaultSystems(), clock.MaxIterationsPerTick, sink);
         var adults = Adults(world);
@@ -116,14 +117,34 @@ public class DesignSightsTests
         return sink.Copies;
     }
 
+    /// <summary>Quantas cópias a mais a peça exposta rende por cidade em dois anos: a média dos pares da mesma semente e o meio do intervalo de 95%.
+    /// (#1118: contar vitórias em 20 pares reprovava por sorte. São poucas cópias por cidade, o empate é comum, e a cidade com a peça vence em
+    /// ~90% dos pares, que era o próprio limite.)</summary>
+    private static (double Mean, double Half, string Pairs) MoreCopies(int seeds, int? salience = null)
+    {
+        var pairs = new (int Shown, int Hidden)[seeds];
+        Parallel.For(0, seeds, new ParallelOptions { MaxDegreeOfParallelism = 4 },
+            i => pairs[i] = (Copies((ulong)i + 1, true, salience), Copies((ulong)i + 1, false, salience)));
+        double mean = pairs.Average(p => p.Shown - p.Hidden);
+        double sd = Math.Sqrt(pairs.Sum(p => Math.Pow(p.Shown - p.Hidden - mean, 2)) / (seeds - 1));
+        return (mean, 2 * sd / Math.Sqrt(seeds), string.Join(" ", pairs.Select(p => $"{p.Shown}:{p.Hidden}")));
+    }
+
+    /// <summary>Com 95% de confiança, ao menos uma cópia a mais por cidade.</summary>
     [Trait("Category", "Scenario")]
     [Fact]
     public void City_where_a_piece_is_exposed_copies_more_than_the_same_city_without_it()
     {
-        const int seeds = 20, most = 18;
-        var pairs = new (int Shown, int Hidden)[seeds];
-        Parallel.For(0, seeds, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i => pairs[i] = (Copies((ulong)i + 1, true), Copies((ulong)i + 1, false)));
-        int better = pairs.Count(p => p.Shown > p.Hidden);
-        Assert.True(better >= most, $"exposta copiou mais em {better}/{seeds}: {string.Join(" ", pairs.Select(p => $"{p.Shown}:{p.Hidden}"))}");
+        var (mean, half, pairs) = MoreCopies(seeds: 40);
+        Assert.True(mean - half >= 1, $"{mean:F2} ± {half:F2} cópias a mais: {pairs}");
+    }
+
+    /// <summary>O controle da medida: sem a lembrança do que se viu, expor a peça não rende cópia, e o teste de cima reprovaria.</summary>
+    [Trait("Category", "Scenario")]
+    [Fact]
+    public void Without_the_memory_of_what_was_seen_an_exposed_piece_brings_no_copies()
+    {
+        var (mean, half, pairs) = MoreCopies(seeds: 20, salience: 0);
+        Assert.True(mean + half < 1, $"{mean:F2} ± {half:F2} cópias a mais: {pairs}");
     }
 }

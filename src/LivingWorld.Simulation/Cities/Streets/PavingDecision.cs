@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
@@ -268,7 +269,7 @@ internal static class PavingDecision
 
     /// <summary>Debita <paramref name="amount"/> de quem paga a obra (tesouro ou casas de frente em partes iguais); falso sem mexer em
     /// nada se alguém não tem.</summary>
-    internal static bool PayFrom(WorldState world, TickContext ctx, City city, List<long> payers, long amount, bool spareConducted = false)
+    internal static bool PayFrom(WorldState world, TickContext ctx, City city, List<long> payers, long amount, long? orderer = null)
     {
         if (amount <= 0) return true;
         if (payers.Count == 0)
@@ -279,7 +280,7 @@ internal static class PavingDecision
         }
         long share = (amount + payers.Count - 1) / payers.Count;
         foreach (long payer in payers)
-            if (MeansOf(world, payer, spareConducted) < share) return false;
+            if (MeansOf(world, payer, orderer) < share) return false;
         long paid = 0;
         foreach (long payer in payers)
         {
@@ -288,7 +289,7 @@ internal static class PavingDecision
             foreach (var member in home.Members.OrderBy(m => m.Value))
             {
                 if (left <= 0) break;
-                if (world.FindNpc(member) is not { IsAlive: true } npc || npc.Wallet.Amount <= 0 || (spareConducted && npc.ControllerId is not null)) continue;
+                if (world.FindNpc(member) is not { IsAlive: true } npc || npc.Wallet.Amount <= 0 || !Spends(npc, orderer)) continue;
                 long take = Math.Min(left, npc.Wallet.Amount);
                 if (!npc.TryDebitWallet(new Money(take)).IsSuccess) continue;
                 left -= take;
@@ -320,13 +321,18 @@ internal static class PavingDecision
             .Select(h => h.Id.Value).OrderBy(id => id).ToList();
     }
 
-    /// <summary>A moeda da casa; com <paramref name="spareConducted"/>, sem a carteira de quem um jogador conduz (#172).</summary>
-    internal static long MeansOf(WorldState world, long household, bool spareConducted = false)
+    /// <summary>A casa gasta por conta própria (#168), sem encomenda de ninguém: a carteira de quem um jogador conduz fica de fora.</summary>
+    internal const long NobodyOrdered = -1;
+
+    /// <summary>#923: numa obra encomendada por <paramref name="orderer"/>, o dinheiro de quem um jogador conduz só entra se foi ele que a encomendou; nulo: todas as carteiras.</summary>
+    private static bool Spends(Npc npc, long? orderer) => orderer is null || npc.ControllerId is null || npc.Id.Value == orderer;
+
+    internal static long MeansOf(WorldState world, long household, long? orderer = null)
     {
         if (world.FindHousehold(new HouseholdId(household)) is not { } home) return 0;
         long sum = 0;
         foreach (var member in home.Members)
-            if (world.FindNpc(member) is { IsAlive: true } npc && !(spareConducted && npc.ControllerId is not null)) sum += npc.Wallet.Amount;
+            if (world.FindNpc(member) is { IsAlive: true } npc && Spends(npc, orderer)) sum += npc.Wallet.Amount;
         return sum;
     }
 }
