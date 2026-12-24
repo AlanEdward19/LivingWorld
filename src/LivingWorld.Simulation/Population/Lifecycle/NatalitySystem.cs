@@ -200,7 +200,7 @@ public sealed class NatalitySystem : ISimulationSystem
         double best = 0;
         foreach (var tech in world.Technologies)
         {
-            if (tech.Category != rules.Category || tech.Culture != woman.Culture || !tech.AdoptedBy.Contains(woman.City)) continue;
+            if (tech.Category != rules.Category || !LivingWorld.Simulation.Cultures.CultureMechanic.Knows(world, tech, woman.Culture) || !tech.AdoptedBy.Contains(woman.City)) continue;
             double axes = tech.Vector.Axes.Length == 0 ? 0 : tech.Vector.Axes.Average();
             best = Math.Max(best, Math.Clamp(axes / Math.Max(1, world.EmergenceRules.AxisMax), 0, 1) * rules.MaxEfficacy);
         }
@@ -490,6 +490,8 @@ public sealed class NatalitySystem : ISimulationSystem
         LivingWorld.Simulation.Population.Body.BodyGrowth.InitializeNewborn(world, baby, mother, father, identicalTwin);
 
         baby.JoinCity(mother.City);
+        // #115: sem ontogenia ninguém aprende a falar mês a mês; o filho de quem mudou de povo fala a língua que ela fala
+        if (!world.OntogenyRules.Enabled && mother.NativeLanguage is { } spoken) baby.SetNativeLanguage(spoken);
         world.AddNpc(baby);
         if (world.OntogenyRules.Enabled)
             baby.SetDevelopment(LivingWorld.Domain.Ontogeny.DevelopmentState.Newborn);
