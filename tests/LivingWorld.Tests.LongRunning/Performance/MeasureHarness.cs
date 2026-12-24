@@ -65,6 +65,9 @@ public class MeasureHarness
         // LW_MEASURE_CHEMISTRY=1 liga o bloco opcional Invention.Chemistry (#177): mede o custo dele ligado
         if (Environment.GetEnvironmentVariable("LW_MEASURE_CHEMISTRY") == "1")
             world.UseInvention((world.InventionRules ?? LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultInventionRules) with { Chemistry = new LivingWorld.Domain.Invention.ChemistryRules() });
+        // LW_MEASURE_SIGNALS=1 liga o bloco opcional Invention.Signals (#187): mede o custo dele ligado
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_SIGNALS") == "1")
+            world.UseInvention((world.InventionRules ?? LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultInventionRules) with { Signals = LivingWorld.Domain.Invention.SignalRules.Default });
         // LW_MEASURE_CARGO=1 liga a carga como coisa física (#176): peça num lugar só, tampa, material, peixe e vista
         if (Environment.GetEnvironmentVariable("LW_MEASURE_CARGO") == "1" && world.InventionRules is { } invention)
             world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(invention));

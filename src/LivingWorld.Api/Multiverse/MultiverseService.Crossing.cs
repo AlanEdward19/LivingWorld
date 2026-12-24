@@ -323,7 +323,8 @@ public sealed partial class MultiverseService
             Learn(place.Registry, known);
             if (!midnight) return;
             Collide(place);
-            Unmake(place);
+            Unmake(place, known);
+            Learn(place.Registry, known);
         }
     }
 
@@ -342,7 +343,7 @@ public sealed partial class MultiverseService
         var known = new List<Action>();
         bool changed = Cross(place, known);
         changed |= Collide(place, out var press, turning: true);
-        changed |= Unmake(place);
+        changed |= Unmake(place, known);
         if (Boarding(registry) is { } last) // este universo acabou: o que a virada dele deve ao registro se quita ao lado, com o fim dele
         {
             CallAway(last.Id, () =>

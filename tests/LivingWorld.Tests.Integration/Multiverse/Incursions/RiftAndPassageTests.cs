@@ -261,6 +261,41 @@ public class RiftAndPassageTests
         Assert.Same(me, PlayerCommands.ControlledBy(host.World, Player));
         Assert.Equal(90, me.Health);
         Assert.Contains(PlayerDiary.Of(host.World, me, Player, null, null), e => e.Text?.EndsWith(CrossingRoll.Tell(CrossingRefusal.Gone), StringComparison.Ordinal) == true);
+        Assert.Single(host.Service.Timeline(home, 50, Player)!.Events, e => e.Kind == "crossing.refused");
+    }
+
+    /// <summary>#691 com a #1167: quem joga lê por que a passagem dele não o levou, na linha aberta e, depois, na que deixou; o que houve com um desconhecido, não.</summary>
+    [Fact]
+    public void The_player_reads_why_the_passage_led_nowhere_here_and_after_leaving_and_not_of_a_stranger()
+    {
+        using var host = Host();
+        host.Live(4);
+        var (home, other, gone) = (host.Library.CurrentId, Line(host, "Irmã"), Line(host, "Acabado", 3 * DayMs));
+        host.LiveHours(10);
+        var me = Embodied(host);
+        Assert.Equal(MultiverseService.Preparing, host.Service.Enter(gone, host.Service.VoyagerOf(Player)).Value!.Stage);
+        ulong seed = SeedOf(host, gone);
+        Finish(host, gone);
+        host.Through(Player);
+        Assert.Same(me, PlayerCommands.ControlledBy(host.World, Player));
+        var stranger = host.World.Npcs.FirstOrDefault(n => n.IsAlive && n.Id != me.Id && n.AgeYears(host.World.CurrentDate) > 20 && !host.World.Relationships.Keys.Any(k => k.From == me.Id && k.To == n.Id)
+            && host.World.Npcs.Count(o => o.Name == n.Name) == 1);
+        if (stranger is not null) Ask(host.World, stranger.Id, seed);
+        host.Host.Clock.Tick(host.World, 100);
+        string why = CrossingRoll.Tell(CrossingRefusal.Gone);
+
+        Assert.Contains(PlayerDiary.Of(host.World, me, Player, null, null), e => e.Text?.EndsWith(why, StringComparison.Ordinal) == true);
+        Reads();
+        host.Enter(other, host.Service.VoyagerOf(Player)! with { ByOrder = true });
+        Assert.Equal(other, host.Library.CurrentId);
+        Reads();
+
+        void Reads()
+        {
+            Assert.Equal([$"{me.Name}: {why}"], Refusals(Player));
+            Assert.Equal(stranger is null ? 1 : 2, Refusals(null).Length);
+        }
+        string[] Refusals(string? player) => [.. host.Service.Timeline(home, 50, player)!.Events.Where(e => e.Kind == "crossing.refused").Select(e => e.Payload)];
     }
 
     private static void Ask(WorldState world, NpcId who, ulong? toSeed = null, long? toMs = null, NpcId[]? with = null, string[]? costs = null) =>

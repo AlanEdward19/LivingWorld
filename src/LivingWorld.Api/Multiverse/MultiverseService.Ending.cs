@@ -66,13 +66,19 @@ public sealed partial class MultiverseService
     private static bool Stands(MultiverseRegistry registry, UniverseRecord universe) =>
         universe.Ended is null && registry.Incursions?.Records.Any(r => r is { Over: false, SettledElapsedMs: not null } && Homeless(r, universe.Id)) != true;
 
-    /// <summary>Quem abria passagem para um universo que acabou: ela se desfaz, com o preço de volta, e a pessoa fica onde está.</summary>
-    private static bool Unmake(Place place)
+    /// <summary>Quem abria passagem para um universo que acabou: ela se desfaz, com o preço de volta, e a pessoa fica onde está, sabendo por quê.</summary>
+    private static bool Unmake(Place place, List<Action> known)
     {
         bool changed = false;
+        long now = place.World.CurrentDate.TotalMilliseconds;
         foreach (var crossing in (place.World.Multiverse!.Ongoing ?? []).Where(o => o.ToSeed is not null).ToArray())
             if (place.Registry.Universes.FirstOrDefault(u => u.Seed == crossing.ToSeed) is not { } to || !Stands(place.Registry, to))
-                changed |= CrossingStages.Unmake(place.World, place.Context, crossing);
+            {
+                if (!CrossingStages.Unmake(place.World, place.Context, crossing)) continue;
+                changed = true;
+                var npc = place.World.FindNpc(crossing.Npc)!;
+                known.Add(() => Stayed(place.Registry, place.Id, npc, CrossingRefusal.Gone, now));
+            }
         return changed;
     }
 

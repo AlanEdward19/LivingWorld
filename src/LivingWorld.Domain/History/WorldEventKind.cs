@@ -638,6 +638,13 @@ public enum WorldEventKind
     /// Follow)|etapa</c>. Quem só guardou na lembrança não gera evento.</summary>
     PassageWitnessed,
 
+    /// <summary>#187: uma casa pede socorro a quem mora longe — payload: <c>quemPede|aQuem|cidadeId|meio|x|y|designId|minutos</c> (meio: a-pe, toque;
+    /// designId 0 = a pé; minutos até chegar).</summary>
+    HelpAsked,
+
+    /// <summary>#187: o pedido chegou — payload: <c>quemOuviu|quemPediu|meio|designId|casasQueRepetiram|minutos</c>; causa: o pedido.</summary>
+    HelpHeard,
+
     /// <summary>#691 (ADR-0069): outro universo se aproxima deste, e a incursão entrou numa etapa — payload:
     /// <c>testemunhaId (ou x)|incursão|etapa|causa|o outro universo</c>.</summary>
     IncursionStage,
