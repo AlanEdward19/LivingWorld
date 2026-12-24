@@ -114,8 +114,16 @@ if (args.Length is 3 or 4 && args[0] == "hash")
 {
     var seed = ulong.Parse(args[1]);
     var ticks = long.Parse(args[2]);
-    var (canonical, volatileHash) = ScenarioRunner.RunAndHash(seed, ticks, args.Length == 4 ? args[3] : "default");
-    Console.WriteLine($"{canonical};{volatileHash}");
+    if (args.Length == 4)
+    {
+        var (canonical, volatileHash) = ScenarioRunner.RunAndHash(seed, ticks, args[3]);
+        Console.WriteLine($"{canonical};{volatileHash}");
+        return 0;
+    }
+    // #165: com LW_CRIME_OFF, o mesmo mundo com regras de crime desligadas (a prova de que desligada a regra o hash é o de antes)
+    var (hashed, hashClock) = ScenarioRunner.Create(seed, crimeRules: CrimeSwitch.CrimeRules());
+    hashClock.Run(hashed, ticks);
+    Console.WriteLine($"{WorldSnapshot.CanonicalHash(hashed)};{WorldSnapshot.VolatileHash(hashed)}");
     return 0;
 }
 
@@ -219,6 +227,18 @@ if (args.Length == 3 && args[0] == "disease-hash")
     var (world, clock) = ScenarioRunner.Create(ulong.Parse(args[1]), diseaseRules: disease);
     clock.Run(world, long.Parse(args[2]));
     Console.WriteLine($"{WorldSnapshot.CanonicalHash(world)};{world.Infections.Count};{world.Npcs.Count(n => !n.IsAlive)}");
+    return 0;
+}
+
+// #115: vila com cultura ligada; o teste de dois processos exige as mesmas culturas, na mesma ordem, e o mesmo hash.
+// `dotnet <dll> culture-hash <seed> <ticks>`: hash canônico, depois `id:cultura-mãe:cidade:tick` de cada cultura.
+if (args.Length == 3 && args[0] == "culture-hash")
+{
+    // limiar baixo e uma virada só: a cisão cabe no horizonte do teste
+    var cultures = new LivingWorld.Domain.Cultures.CultureRules { SplitDistance = 0.05, SplitYears = 1, PersonalSpread = 10 };
+    var (world, clock) = ScenarioRunner.Create(ulong.Parse(args[1]), initialPopulation: 100, cultureRules: cultures);
+    clock.Run(world, long.Parse(args[2]));
+    Console.WriteLine($"{WorldSnapshot.CanonicalHash(world)};{string.Join(',', world.Cultures!.Cultures.Select(c => $"{c.Id}:{c.Parent}:{c.City}:{c.FoundedAtTick}"))}");
     return 0;
 }
 

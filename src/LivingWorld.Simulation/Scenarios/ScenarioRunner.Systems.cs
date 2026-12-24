@@ -75,6 +75,7 @@ public static partial class ScenarioRunner
         new NatalitySystem(),
         new LivingWorld.Simulation.Ontogeny.MilestoneProgressSystem(),
         new OrphanCareSystem(),
+        new HouseholdCareSystem(), // #151: quem cobre a gestante e quem cuida do velho
         new NeedsDecaySystem(),
         new PhysiologySystem(),
         new LivingWorld.Simulation.Population.Body.GrowthSystem(),
@@ -105,6 +106,7 @@ public static partial class ScenarioRunner
         new LivingWorld.Simulation.Cities.Streets.StreetGroundSystem(), // AD-176: pisoteio, superfície e decisão de calçar
         new LivingWorld.Simulation.Cities.Streets.PavingWorksSystem(), // AD-176: a obra de calçamento
         new LivingWorld.Simulation.Cities.Works.BuildWorksSystem(), // AD-184: casa e oficina são obra
+        new LivingWorld.Simulation.Cities.Wells.WellSystem(), // #194: poço e chafariz: água, desgaste, conserto e a decisão da próxima obra
         new LivingWorld.Simulation.Cities.Works.WorkHaulSystem(), // AD-195: quem traz o material anda de verdade
         new LodgingSystem(),
         new CityGrowthSystem(),
@@ -117,6 +119,8 @@ public static partial class ScenarioRunner
         new MaterializationSystem(),
         new SettlementFoundingSystem(),
         new SpatialSettlementFoundingSystem(),
+        new LivingWorld.Simulation.Cultures.CultureSystem(), // #115: a virada do ano da cultura, com cidades e casas do ano já no lugar
+        new LivingWorld.Simulation.Organizations.OrganizationSystem(), // #116: o mês das organizações, com laços, casas e cidades do mês já no lugar
         new PlayerSearchSystem(),
         new LivingWorld.Simulation.Cognition.DeathNews(), // #144: só por evento agendado
         new PossessionSystem(), // AD-197f: a disputa de vontade da posse comum (só eventos agendados)

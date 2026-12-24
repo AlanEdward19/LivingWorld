@@ -326,3 +326,27 @@ func test_the_sky_slides_to_the_engine_clock_while_accelerated_instead_of_jumpin
 	cycle.sync(100.0, 8.0, false) # salto grande de verdade (outro mundo): acerta de uma vez
 	eq(cycle._tick, 100.0, "erro grande corrige de uma vez")
 	cycle.free()
+
+
+## #165: preso, a barra diz por quê e quanto falta (texto do motor) sem ocupar o corpo, que anda pela cela; solto, some.
+func test_a_jailed_body_shows_why_and_how_long_and_can_still_walk() -> void:
+	var made: Array = await _hud()
+	var hud = made[0]
+	var jailed := FREE.duplicate()
+	jailed["custody"] = {"kind": "sentence", "text": "Preso por furto — faltam 12 dias de pena", "untilMs": 9, "remainingMs": 5, "progress": 0.25}
+	hud._note_busy(jailed)
+	check(hud.frame.busy_panel.visible, "a barra aparece")
+	eq(hud.frame.busy_label.text, "Preso por furto — faltam 12 dias de pena", "o motivo e o prazo do motor")
+	eq(hud.frame.busy_bar.value, 0.25, "o quanto já cumpriu")
+	eq(hud.busy.active(), false, "o corpo não está ocupado: anda pela cela")
+	hud._note_busy(FREE)
+	check(not hud.frame.busy_panel.visible, "solto, a barra some")
+	_free(made)
+
+
+func test_the_requests_to_the_court_are_lines_of_the_wheel() -> void:
+	var lines: Array = PlayerHud.menu_entries([{"kind": "custody", "id": 7, "label": "Preso por furto", "verbs": ["bail", "appeal"], "x": 1, "y": 1, "resources": [],
+		"uses": [{"id": "bail", "name": "Pagar a fiança (40 moedas)", "minutes": 0, "need": null, "busy": false},
+			{"id": "appeal", "name": "Avisar que vai apelar", "minutes": 0, "need": null, "busy": false}]}])
+	eq(lines.map(func(l): return l.text), ["Pagar a fiança (40 moedas)", "Avisar que vai apelar"], "o texto do motor")
+	eq(lines.map(func(l): return l.verb), ["bail", "appeal"], "o verbo que volta ao motor")

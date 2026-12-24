@@ -2,6 +2,7 @@ using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Works;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared.Cities;
 
@@ -85,18 +86,46 @@ public class HouseLotsTests
     {
         var (world, _) = MenuWorlds.Load("vila-pequena", 7);
         var home = world.Households.Where(h => !h.IsEmpty && h.Dwelling is not null).OrderBy(h => h.Id.Value).First();
-        var snapshot = LivingWorld.Api.Visual.Projection.InteriorProjector.Build(world, home.Dwelling!.Value).Value!;
+        var snapshot = ClientFixture(world, home.Dwelling!.Value, "menu_family_house");
+        Assert.Equal(2, snapshot.Layout.Floors);
+        Assert.Equal(["sala", "cozinha", "quarto"], snapshot.Rooms![0].Rooms.Select(r => r.Kind).OrderBy(k => k switch { "sala" => 0, "cozinha" => 1, _ => 2 }));
+    }
+
+    /// <summary>#1147/#517: e as casas do menu em que uma peça do térreo subiu para o andar vazio, uma de três andares e uma pequena: a câmera de dentro do cliente é medida nelas.</summary>
+    [Theory]
+    [InlineData("altos-do-varal", "upstairs_house_altos", 3)]
+    [InlineData("vila-pequena", "upstairs_house_vila", 2)]
+    public void The_client_fixture_of_the_house_with_a_piece_sent_upstairs_is_what_the_engine_sends(string scenario, string fixture, int floors)
+    {
+        var world = scenario == "vila-pequena" ? MenuWorlds.Load(scenario, 7).World : CityOnly(scenario, 7);
+        var catalog = world.ObjectCatalog!;
+        var home = world.Buildings.OrderBy(b => b.Id.Value)
+            .First(b => HomeFurniture.Of(b, catalog).Take(catalog.FurnishingFor(b.BuildingTypeId).Count).Any(p => p.Spot is { Floor: > 0 }));
+        Assert.Equal(floors, ClientFixture(world, home.Id, fixture).Layout.Floors);
+    }
+
+    /// <summary>O mundo de período sem os pacotes dele: só a cidade.</summary>
+    private static LivingWorld.Simulation.Core.WorldState CityOnly(string period, ulong seed)
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", period + ".json")))!.AsObject();
+        root.Remove("Packs");
+        root["Seed"] = seed;
+        return ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World;
+    }
+
+    private static LivingWorld.Api.Visual.Projection.InteriorSnapshot ClientFixture(LivingWorld.Simulation.Core.WorldState world, LivingWorld.Domain.Shared.BuildingId building, string name)
+    {
+        var snapshot = LivingWorld.Api.Visual.Projection.InteriorProjector.Build(world, building).Value!;
         var node = System.Text.Json.JsonSerializer.SerializeToNode(snapshot with { Occupants = [] }, LivingWorld.Api.Realtime.VisualWire.Options)!.AsObject();
         string json = node.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }).ReplaceLineEndings("\n") + "\n";
-        string path = Path.Combine(RepoRoot(), "client", "godot", "tests", "fixtures", "menu_family_house.json");
+        string path = Path.Combine(RepoRoot(), "client", "godot", "tests", "fixtures", name + ".json");
         if (Environment.GetEnvironmentVariable("LW_WRITE_CLIENT_FIXTURE") == "1")
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, json);
         }
         Assert.Equal(json, File.ReadAllText(path).ReplaceLineEndings("\n"));
-        Assert.Equal(2, snapshot.Layout.Floors);
-        Assert.Equal(["sala", "cozinha", "quarto"], snapshot.Rooms![0].Rooms.Select(r => r.Kind).OrderBy(k => k switch { "sala" => 0, "cozinha" => 1, _ => 2 }));
+        return snapshot;
     }
 
     private static string RepoRoot()

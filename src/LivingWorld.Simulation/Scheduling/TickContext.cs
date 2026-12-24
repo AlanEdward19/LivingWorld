@@ -52,6 +52,8 @@ public sealed class TickContext(WorldState world, WorldRngRegistry rng, EventSch
         if (world.FamilyRules.Names.HonorOn) LivingWorld.Simulation.Population.Naming.Honor.OnEvent(world, kind, payload, CurrentTick);
         // AD-150: o traído guarda ciúme do amante (mágoa que pode virar briga)
         if (kind == WorldEventKind.AffairDiscovered && world.CrimeOn) LivingWorld.Simulation.Crime.CrimeSystem.OnEvent(world, kind, payload, CurrentTick);
+        // #115: o que a cidade viveu empurra os valores dela na virada do ano
+        if (world.Cultures is not null) LivingWorld.Simulation.Cultures.CultureMechanic.OnEvent(world, kind, payload, sourceSystem, eventId);
         return eventId;
     }
 

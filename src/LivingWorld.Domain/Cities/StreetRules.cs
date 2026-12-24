@@ -247,6 +247,7 @@ public sealed partial record StreetRules(
     public static StreetRules Default { get; } = new()
     {
         Places = PlaceRules.Default,
+        Wells = WellRules.Default,
     };
 
     /// <summary>AD-184 desligada (<c>LW_AD184=off</c>), para medir pareado: a obra da AD-179 como era.</summary>

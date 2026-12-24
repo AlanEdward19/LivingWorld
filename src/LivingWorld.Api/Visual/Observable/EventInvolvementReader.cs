@@ -47,11 +47,20 @@ public static class EventInvolvementReader
             WorldEventKind.Verdict => new(AuthorId: L(0), VictimId: L(1), CaseId: L(2), Amount: L(6),
                 Outcome: S(4) is { } verdict ? $"{verdict}:{S(5)}" : null),
             WorldEventKind.Banished => new(SubjectId: L(0), CaseId: L(1), Outcome: S(3)),
+            WorldEventKind.OfficeTaken => new(SubjectId: L(0), Outcome: S(2)), // #165: a corte
+            WorldEventKind.Arrested => new(SubjectId: L(0), CaseId: L(1), Outcome: S(3)),
+            WorldEventKind.Released => new(SubjectId: L(0), CaseId: L(1), Outcome: S(2), Amount: L(3)),
+            WorldEventKind.Pardoned => new(SubjectId: L(0), OtherId: L(1), CaseId: L(2), Outcome: S(4), Amount: L(5)),
+            WorldEventKind.OutlawReturned => new(SubjectId: L(0), CaseId: L(1), HouseholdId: L(2)),
+            WorldEventKind.AsylumTaken => new(SubjectId: L(0), CaseId: L(1), Outcome: S(2)),
             WorldEventKind.InheritanceDisputed => new(SubjectId: L(0), OtherId: L(1), RelatedIds: Ids(L(2)), Amount: L(3)),
             WorldEventKind.Homicide or WorldEventKind.Executed or WorldEventKind.Death or WorldEventKind.Starvation
                 or WorldEventKind.Dehydration or WorldEventKind.Exhaustion or WorldEventKind.Accident or WorldEventKind.OldAge
                 => new(SubjectId: L(0)),
             WorldEventKind.Disease => new(SubjectId: L(0), Outcome: S(1)),
+            // #151: quem largou o trabalho pesado e com que capacidade (0–100); quem foi acolhido, por quem, em que casa e por que laço
+            WorldEventKind.RetiredFromWork => new(SubjectId: L(0), Amount: L(1)),
+            WorldEventKind.ElderTakenIn => new(SubjectId: L(0), OtherId: L(1), HouseholdId: L(2), Motive: S(3)),
             WorldEventKind.UnionEnded => new(SubjectId: L(0), OtherId: L(1), Outcome: S(2), HouseholdId: L(3)),
             WorldEventKind.RentUnpaid => new(HouseholdId: L(0), BuildingId: L(1), Amount: L(2)),
             WorldEventKind.Evicted => new(HouseholdId: L(0), BuildingId: L(1)),
@@ -88,6 +97,8 @@ public static class EventInvolvementReader
             // AD-194: carga chegou: quem a trouxe é o sujeito
             WorldEventKind.WorkMaterialArrived => new(WorkId: L(0), CityId: S(1), Outcome: S(2), SubjectId: L(7), Amount: L(6)),
             WorldEventKind.BuildWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: S(2), BuildingId: L(5)),
+            WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned
+                => new(WellId: L(0), CityId: S(1), Outcome: S(2), Motive: S(5)), // #194
             WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: "calcamento"),
             WorldEventKind.SiteWorkJoined or WorldEventKind.SiteWorkLeft => new(SubjectId: L(0), WorkId: L(1), Outcome: S(2)),
             _ => new(SubjectId: LivingWorld.Simulation.History.EventPeople.Of(evt, world) is [var first, ..] ? first.Value : null), // #969: o primeiro número nem sempre é de gente
@@ -126,7 +137,8 @@ public static class EventInvolvementReader
             WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed
                 or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
                 or WorldEventKind.WorkMaterialShort or WorldEventKind.PrototypeStarted or WorldEventKind.PrototypeStalled
-                or WorldEventKind.PrototypeResumed or WorldEventKind.PrototypeEnded => (3, 4),
+                or WorldEventKind.PrototypeResumed or WorldEventKind.PrototypeEnded
+                or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned => (3, 4),
             WorldEventKind.StreetWorkStarted => (7, 8),
             WorldEventKind.StreetWorkDone => (6, 7),
             WorldEventKind.StrangerFell => (5, 6), // #697: onde caiu

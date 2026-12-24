@@ -39,6 +39,12 @@ public sealed record ReproductionRules(
     /// <summary>Gancho da contracepção: só age se uma tecnologia da categoria existir no mundo (AD-139).</summary>
     public ContraceptionRules Contraception { get; init; } = ContraceptionRules.Default;
 
+    /// <summary>#161: tristeza no cuidado do bebê, anos antes da menopausa e gêmeos do mesmo óvulo. Nulo = o corpo de antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ReproductiveTransitionRules? Transitions { get; init; }
+
+    private bool Perimenopause => Endocrine.Enabled && Transitions is { LateCycleYears: > 0 };
+
     public static ReproductionRules Default { get; } = new(
         // pico ~0,2 por ciclo aos 20–29 (Bongaarts: fecundabilidade efetiva ~0,2), subfecundidade na adolescência
         FemaleMonthlyFecundability: AgeCurve.Of((12, 0), (14, 0.03), (16, 0.09), (18, 0.15), (20, 0.19), (25, 0.20), (30, 0.18),
@@ -70,10 +76,24 @@ public sealed record ReproductionRules(
         MaternalAgeRiskFactor: AgeCurve.Of((12, 3.0), (15, 2.0), (18, 1.2), (20, 1.0), (30, 1.0), (35, 1.4), (40, 2.0), (45, 3.0)),
         ParityRiskFactor: AgeCurve.Of((0, 1.3), (1, 1.0), (3, 1.0), (5, 1.2), (8, 1.6), (12, 2.0)));
 
+    /// <summary>As regras de todo mundo novo: o <see cref="Default"/> com as transições do corpo (#161).</summary>
+    public static ReproductionRules PreIndustrial { get; } = Default with { Transitions = ReproductiveTransitionRules.PreIndustrial };
+
+    [ThreadStatic] private static ReproductionRules? _combined;
+
+    /// <summary>O corpo padrão com <paramref name="transitions"/>; a mesma instância enquanto o bloco for o mesmo (é lido a cada decisão).</summary>
+    internal static ReproductionRules WithTransitions(ReproductiveTransitionRules? transitions)
+    {
+        if (transitions is null) return Default;
+        if (ReferenceEquals(transitions, ReproductiveTransitionRules.PreIndustrial)) return PreIndustrial;
+        return ReferenceEquals(_combined?.Transitions, transitions) ? _combined! : _combined = Default with { Transitions = transitions };
+    }
+
     /// <summary>Fecundabilidade de um ciclo: zero se a mulher já é estéril na idade (sorteio fixo por mulher,
     /// <paramref name="sterilityDraw"/> em [0,1)).</summary>
     public double FemaleCycleFecundability(double ageYears, double sterilityDraw) =>
-        sterilityDraw < FemaleSterileFraction.At(ageYears) ? 0.0 : FemaleMonthlyFecundability.At(ageYears);
+        sterilityDraw < FemaleSterileFraction.At(ageYears) ? 0.0
+            : FemaleMonthlyFecundability.At(Perimenopause ? Math.Min(ageYears, Transitions!.LateCycleFecundabilityAge) : ageYears);
 
     /// <summary>Fator relativo (0..1) para a atração por idade no cortejo: fertilidade da idade, por sexo.</summary>
     public double RelativeFertility(Sex sex, double ageYears)
@@ -137,6 +157,7 @@ public sealed record ReproductionRules(
         if (MiscarriageMinDays <= 0 || MiscarriageMaxDays < MiscarriageMinDays || PostpartumInfecundMinDays < 0)
             return Result<ReproductionRules>.Fail("MiscarriageMinDays/MaxDays/PostpartumInfecundMinDays: faixa inválida");
         if (Endocrine.Validate() is { } endocrine) return Result<ReproductionRules>.Fail(endocrine);
+        if (Transitions?.Validate() is { } transitions) return Result<ReproductionRules>.Fail(transitions);
         return Result<ReproductionRules>.Ok(this);
     }
 }
