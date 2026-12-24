@@ -57,7 +57,7 @@ public static partial class ScenarioRunner
     /// preço que reage a custo e demanda é a fatia 8. A 5 (o valor antigo) o desgaste da vila não pagava nem um ferreiro.</summary>
     public const long ForgeToolPrice = 20;
 
-    private static void SeedDefaultWorkplaces(WorldState world, City city, int vacancyMultiplier = 1)
+    internal static void SeedDefaultWorkplaces(WorldState world, City city, int vacancyMultiplier = 1)
     {
         int mult = Math.Max(1, vacancyMultiplier);
         // Treasury inicial grande (capital de giro do dono, estado inicial declarado — não
