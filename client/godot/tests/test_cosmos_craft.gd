@@ -421,6 +421,36 @@ func test_names_never_cover_each_other_nor_another_point() -> void:
 	await _drop(v)
 
 
+func test_the_card_the_name_and_the_answer_tell_the_same_hour_between_two_readings() -> void:
+	var v = await Kit.view(tree)
+	v.host.time_ms = NOW
+	var ship := Sample.voyages(NOW)
+	v.data.give = func(_p: String, _b: Dictionary) -> Dictionary: return {"status": 200, "body": {"chanceBefore": 0.11, "voyage": ship.voyages[0]}}
+	_send(v, {"timeMs": NOW, "lights": []}, ship)
+	Kit.put(v, Scale.SYSTEM)
+	v.hud.oversee(true)
+	v.choose({"kind": "craft", "id": "craft-0"})
+	await v.hud.orders.give({"kind": "ensure"})
+	_run(v, 1.0)
+	var eta: float = v.craft_of("craft-0").eta_ms
+	var last := ""
+	var rows: Array = v.hud.card._rows.get_children()
+	for left in [3.0 * 8.64e7, 1.84 * 3.6e6, 47.9 * 60000.0, -60000.0]: # o relógio corre e o servidor não é relido
+		v.host.time_ms = eta - left
+		v.now_ms = v.host.time_ms
+		v.hud.follow(0.0)
+		var said: String = Voyage.until(v.craft_of("craft-0"), v.now_ms)
+		check(said != last, "o tempo que falta mudou: " + said)
+		check(Voyage.label(v.craft_of("craft-0"), v.now_ms).ends_with(" · " + said), "o nome")
+		check(v.hud.card.text().contains("Chega em\n" + said + "\n"), "a ficha: " + v.hud.card.text())
+		check(v.hud.card.text().contains("Falta\n" + v.hud.card.Text.length(Voyage.left_at(v.craft_of("craft-0"), v.now_ms) * M.LIGHT_YEAR) + "\n"), "e a distância")
+		check(v.hud.orders._note.text.ends_with("Chega em %s." % said), "a resposta da ordem: " + v.hud.orders._note.text)
+		last = said
+	eq(last, "instantes", "passada a hora, não volta a contar para cima")
+	eq(v.hud.card._rows.get_children(), rows, "sem refazer a ficha a cada quadro")
+	await _drop(v)
+
+
 func test_something_that_happens_in_view_is_marked_unless_effects_are_calm() -> void:
 	var v = await Kit.view(tree)
 	v.data.give = func(_p: String, _b: Dictionary) -> Dictionary: return {}

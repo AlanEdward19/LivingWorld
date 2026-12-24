@@ -134,13 +134,18 @@ static func kind(c: Dictionary) -> String:
 	return "Medido pelo observatório" if c.measured else "Não é estrela: não estava ali antes"
 
 
+## Quanto falta para chegar, na hora que a tela mostra: a mesma conta no nome, na ficha e na resposta de uma ordem.
+static func until(c: Dictionary, now_ms: float) -> String:
+	return Text.span(c.eta_ms - now_ms) if c.eta_ms > now_ms else "instantes"
+
+
 ## O que se lê junto da nave: o nome e o tempo que falta, no relógio do mundo.
 static func label(c: Dictionary, now_ms: float) -> String:
 	if not c.measured:
 		return "Brilho novo"
 	if c.status == "adrift":
 		return title(c) + " · à deriva"
-	return title(c) + (" · " + Text.span(c.eta_ms - now_ms) if not is_nan(c.eta_ms) else " · assim não chega")
+	return title(c) + (" · " + until(c, now_ms) if not is_nan(c.eta_ms) else " · assim não chega")
 
 
 static func lines(c: Dictionary, now_ms: float) -> Array:
@@ -150,7 +155,7 @@ static func lines(c: Dictionary, now_ms: float) -> Array:
 	if c.measured:
 		var left := left_at(c, now_ms)
 		out.append(["Falta" if left >= 0.0 else "Passou daqui", Text.length(absf(left) * M.LIGHT_YEAR)])
-		out.append(["Chega em", Text.span(c.eta_ms - now_ms) if not is_nan(c.eta_ms) else "assim não chega"])
+		out.append(["Chega em", until(c, now_ms) if not is_nan(c.eta_ms) else "assim não chega"])
 	if not c.known:
 		return out
 	out.append(["Fugiu de", Text.EVENT_TYPES.get(c.cause, "um mundo que acabou")])
