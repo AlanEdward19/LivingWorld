@@ -80,7 +80,8 @@ internal static class PassageWitnesses
         int moves = reaction switch
         {
             PassageReaction.Remember => 0,
-            PassageReaction.Flee => other.Interior is null && Free(world, other) ? FleeCells : 0,
+            // no passo de uma hora ninguém vê a corrida, e a hora seguinte já é outra: fica o susto, sem percorrer a rua
+            PassageReaction.Flee => world.FineTime && other.Interior is null && Free(world, other) ? FleeCells : 0,
             _ => Cells(world, RunToM) * 2, // a volta por fora de um prédio também conta
         };
         return new PassageWitness(other.Id, sense, reaction, moves);
@@ -119,39 +120,31 @@ internal static class PassageWitnesses
         && !PowerCombat.IsHeld(world, npc) && world.Crime?.CaptivityOf(npc.Id.Value) is null && PowerMobility.AirOf(world, npc) is null
         && !Objects.Visits.Holds(world, npc) && !Objects.HomeHaulTrip.Holds(world, npc);
 
-    /// <summary>Um passo de cada um que corre por causa da passagem, na ordem em que a perceberam.</summary>
-    internal static void Run(WorldState world, TickContext ctx, Npc npc, long atMs)
+    /// <summary>Um passo de cada um que corre por causa da passagem, na ordem em que a perceberam. A lista se grava uma vez por passo, não por pessoa.</summary>
+    internal static void Run(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, long atMs)
     {
-        for (int i = 0; world.Multiverse!.OngoingOf(npc.Id) is { Witnesses: { } witnesses } crossing && i < witnesses.Count; i++) // quem a alcança pode acabar com ela
-            if (witnesses[i].Moves > 0) RunOne(world, ctx, npc, crossing, witnesses[i]);
-        if (world.Multiverse!.OngoingOf(npc.Id) is { } still)
-            world.TouchMultiverse().Put(still with { RunMs = still.Witnesses!.Any(w => w.Moves > 0) ? atMs + StrideMs(world) : null });
+        var witnesses = crossing.Witnesses!.ToArray();
+        void Keep() => world.TouchMultiverse().Put(crossing with { Witnesses = witnesses, RunMs = witnesses.Any(w => w.Moves > 0) ? atMs + StrideMs(world) : null });
+        for (int i = 0; i < witnesses.Length; i++)
+        {
+            if (witnesses[i].Moves == 0) continue;
+            witnesses[i] = Moved(world, ctx, npc, crossing, witnesses[i]);
+            if (witnesses[i] is not { Moves: 0, Reaction: PassageReaction.Stop } || world.FindNpc(witnesses[i].Npc) is not { } other || !IsBeside(world, npc, other)) continue;
+            Keep();
+            if (Seize(world, ctx, npc, other, crossing)) return; // quem a alcança pode acabar com ela
+        }
+        Keep();
     }
 
-    private static void RunOne(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, PassageWitness witness)
+    private static PassageWitness Moved(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, PassageWitness witness)
     {
-        if (world.FindNpc(witness.Npc) is not { } other || !Free(world, other) || crossing.Step == PassageStep.Arrive && witness.Reaction != PassageReaction.Flee)
-        {
-            Set(world, crossing, witness with { Reaction = PassageReaction.Remember, Moves = 0 });
-            return;
-        }
+        var gaveUp = witness with { Reaction = PassageReaction.Remember, Moves = 0 };
+        if (world.FindNpc(witness.Npc) is not { } other || !Free(world, other) || crossing.Step == PassageStep.Arrive && witness.Reaction != PassageReaction.Flee) return gaveUp;
         if (witness.Reaction == PassageReaction.Flee) PlayerCombat.StepAway(world, ctx, other, npc, 1);
-        else if (IsBeside(world, npc, other))
-        {
-            Set(world, crossing, witness with { Moves = 0 }); // chegou: quem vai junto espera ali
-            if (witness.Reaction == PassageReaction.Stop) Seize(world, ctx, npc, other, crossing);
-            return;
-        }
-        else if (!StepToward(world, ctx, other, crossing.Cell))
-        {
-            Set(world, crossing, witness with { Reaction = PassageReaction.Remember, Moves = 0 });
-            return;
-        }
-        Set(world, crossing, witness with { Moves = witness.Moves - 1 });
+        else if (IsBeside(world, npc, other)) return witness with { Moves = 0 }; // chegou: quem vai junto espera ali
+        else if (witness.Moves == 1 || !StepToward(world, ctx, other, crossing.Cell)) return gaveUp;
+        return witness with { Moves = witness.Moves - 1 };
     }
-
-    private static void Set(WorldState world, OngoingCrossing crossing, PassageWitness witness) =>
-        world.TouchMultiverse().Put(crossing with { Witnesses = [.. crossing.Witnesses!.Select(w => w.Npc == witness.Npc ? witness : w)] });
 
     private static bool StepToward(WorldState world, TickContext ctx, Npc who, CellCoord to)
     {
@@ -169,14 +162,15 @@ internal static class PassageWitnesses
         && Math.Abs(a.X - b.X) <= 1 && Math.Abs(a.Y - b.Y) <= 1;
 
     /// <summary>Tenta segurar: quase sempre consegue com a mesma força, e cada vez menos contra alguém mais forte.</summary>
-    private static void Seize(WorldState world, TickContext ctx, Npc npc, Npc other, OngoingCrossing crossing)
+    /// <returns>Se isso acabou com a travessia.</returns>
+    private static bool Seize(WorldState world, TickContext ctx, Npc npc, Npc other, OngoingCrossing crossing)
     {
         double grip = PowerCombat.Grip(world, other, npc);
         var rng = ctx.OneShot(string.Create(CultureInfo.InvariantCulture, $"passage-seize-{other.Id.Value}-{npc.Id.Value}-{crossing.Number}"));
-        if (rng.NextDouble() >= Math.Clamp(grip, 0.25, 0.95)) return;
+        if (rng.NextDouble() >= Math.Clamp(grip, 0.25, 0.95)) return false;
         long until = world.CurrentDate.TotalMilliseconds + Math.Max(1, (long)Math.Round(Passages.RulesOf(world, crossing).Reactions.HoldMs * grip));
         npc.SetCombat((npc.Combat ?? new CombatState()) with { HeldUntilMs = until, HeldBy = other.Id.Value });
-        Passages.OnHeld(world, ctx, npc);
+        return Passages.OnHeld(world, ctx, npc);
     }
 
     /// <summary>Quem está ao lado e quis ir junto, na ordem em que percebeu.</summary>

@@ -84,7 +84,7 @@ public static class Passages
             return;
         }
         if (Interrupted(world, ctx, npc, crossing)) return;
-        if (crossing.RunMs <= at) PassageWitnesses.Run(world, ctx, npc, at);
+        if (crossing.RunMs <= at) PassageWitnesses.Run(world, ctx, npc, Current(world, id, number)!, at);
         Advance(world, ctx, id, number, at);
         if (Current(world, id, number) is { } still) Schedule(world, ctx, still, at);
     }
@@ -181,7 +181,7 @@ public static class Passages
         world.TouchMultiverse().Ended(crossing.Npc);
         if (world.FindNpc(crossing.Npc) is { } npc) PlayerCommands.WakeNow(world, npc);
         foreach (var witness in crossing.Witnesses ?? [])
-            if (witness.Reaction != PassageReaction.Remember && world.FindNpc(witness.Npc) is { } other) PlayerCommands.WakeNow(world, other);
+            if (witness.Reaction != PassageReaction.Remember && (world.FineTime || witness.Reaction != PassageReaction.Flee) && world.FindNpc(witness.Npc) is { } other) PlayerCommands.WakeNow(world, other);
     }
 
     /// <summary>Alguma coisa a interrompeu agora? Verdadeiro também se ela acabou com a pessoa.</summary>
@@ -200,12 +200,10 @@ public static class Passages
         return Leaves(world, ctx, npc, crossing, rules) && Break(world, ctx, npc, crossing, BreakCause.GiveUp);
     }
 
-    /// <summary>Alguém acabou de segurar quem atravessa: não espera a próxima olhada.</summary>
-    internal static void OnHeld(WorldState world, TickContext ctx, Npc npc)
-    {
-        if (world.Multiverse?.Ongoing is not null && world.Multiverse.OngoingOf(npc.Id) is { PausedMs: null } crossing && HeldByOther(world, npc))
-            Break(world, ctx, npc, crossing, BreakCause.Held);
-    }
+    /// <summary>Alguém acabou de segurar quem atravessa: não espera a próxima olhada. Verdadeiro se isso a interrompeu.</summary>
+    internal static bool OnHeld(WorldState world, TickContext ctx, Npc npc) =>
+        world.Multiverse?.Ongoing is not null && world.Multiverse.OngoingOf(npc.Id) is { PausedMs: null } crossing && HeldByOther(world, npc)
+            && Break(world, ctx, npc, crossing, BreakCause.Held);
 
     private static bool HeldByOther(WorldState world, Npc npc) => PowerCombat.IsHeld(world, npc) && npc.Combat!.HeldBy != npc.Id.Value;
 

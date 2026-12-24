@@ -57,6 +57,7 @@ A luz se vê acordado e sem parede no caminho; o som atravessa parede; o tremor 
 e leva o susto. Quem viu ainda pode fugir, correr para impedir ou correr para ir junto: pesa a coragem, o medo, a abertura e o laço com quem
 atravessa, vezes o peso do cenário. Correr leva o tempo das pernas: quem não chega antes do fim de `Pass` não impede nem vai. Quem chega ao lado
 segura conforme a força dos dois. Quem o jogador conduz só percebe: o que faz é com ele.
+No passo de uma hora (o mundo vivido às pressas) quem foge leva o susto e a lembrança, sem percorrer a rua.
 
 ## O que fica
 
