@@ -117,7 +117,61 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
         Assert.Equal((0.0, 0.0), (PostpartumCare.Deficit(world, baby, now), PostpartumCare.Deficit(off, other, off.CurrentDate.TotalHours)));
     }
 
+    /// <summary>A mamada que ninguém deu chega ao corpo: na refeição de verdade, sem papa em casa, o bebê segue com a fome que tinha.</summary>
+    [Fact]
+    public void A_missed_feed_leaves_the_baby_hungry_at_the_real_meal()
+    {
+        (int Fed, int Missed) Meals(double depressed)
+        {
+            var world = HormonesTests.World(Rules(depressed));
+            int fed = 0, missed = 0;
+            for (int i = 0; i < 300; i++)
+            {
+                var (_, baby) = Newborn(world, Helper.None);
+                long now = world.CurrentDate.TotalHours;
+                baby.SetHunger(40, now);
+                var pantry = world.FindHousehold(baby.Household!.Value)!;
+                foreach (var (resource, held) in pantry.Stock.ToList()) pantry.Withdraw(resource, held); // sem papa: só o peito
+                bool misses = PostpartumCare.MissesFeed(world, baby, now);
+                LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TryApplyEat(world, baby, now);
+                Assert.Equal(misses ? 40.0 : 100.0, (double)baby.HungerAt(now), 6);
+                if (misses) missed++; else fed++;
+            }
+            return (fed, missed);
+        }
+
+        Assert.Equal((300, 0), Meals(depressed: 0));
+        var (fed, missed) = Meals(depressed: 1);
+        Assert.True(fed > 60 && missed > 60, $"{fed} mamadas, {missed} perdidas"); // retirada de 0,8 × tristeza de 0,5
+    }
+
     // ---------------- anos antes da menopausa ----------------
+
+    /// <summary>A concepção de um ato só também perde os ciclos que falham perto do fim; a mulher de 25 não muda.</summary>
+    [Fact]
+    public void A_single_act_conceives_less_in_the_last_years_and_the_same_in_youth()
+    {
+        int Conceived(double anovulation, bool late)
+        {
+            var world = HormonesTests.World(HormonesTests.Certain with { FemaleSterileFraction = ReproductionRules.Default.FemaleSterileFraction, Transitions = new() { LateCycleAnovulation = anovulation } });
+            long year = Calendar.HoursPerYear, now = world.CurrentDate.TotalHours;
+            int conceived = 0;
+            for (int i = 0; i < 400; i++)
+            {
+                var woman = HormonesTests.Person(world, Sex.Female, late ? 41 : 25);
+                double stop = world.PopulationRules.Fertility.FemaleSterileFraction.AgeAbove(Endocrine.SterilityDraw(world, woman));
+                if (late && stop is < 41.5 or > 45) continue; // quem para dali a pouco
+                var man = HormonesTests.Person(world, Sex.Male, 28);
+                HormonesTests.Home(world, woman, man);
+                if (NatalitySystem.TryConceiveByAssault(world, HormonesTests.Ctx(world), woman, man, 1, world.Rng.StreamFor("teste-ato", i))) conceived++;
+            }
+            return conceived;
+        }
+
+        int steady = Conceived(0, late: true), failing = Conceived(0.9, late: true);
+        Assert.True(steady >= 20 && failing < 0.8 * steady, $"perto do fim: {failing} concepções contra {steady} sem a falha");
+        Assert.Equal(Conceived(0, late: false), Conceived(0.9, late: false));
+    }
 
     /// <summary>Por faixa de cinco anos a partir dos 35: ovulações e concepções esperadas que dão nascido por mulher-ano casada.</summary>
     private static (double[] Ovulations, double[] Births) ByAge(ReproductiveTransitionRules transitions)
