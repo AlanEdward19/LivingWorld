@@ -90,7 +90,7 @@ internal static class Justice
         if (!world.CrimeOn || !world.CrimeRules!.Justice.Enabled) return new CrimeOutcome(-1, 0, -1);
         var rules = world.CrimeRules.Justice;
         long now = ctx.CurrentTick;
-        var present = world.AliveNpcIndex.At(where).Where(n => n.Id != offender.Id).OrderBy(n => n.Id.Value).ToList();
+        var present = LivingWorld.Simulation.Extraordinary.Realtime.PowerWitness.Of(world, offender, where, motive); // #825: o golpe de poder se vê de longe
         var named = new SortedDictionary<long, int>();
         var knowers = new List<CaseKnower>();
         int seers = 0;
@@ -104,7 +104,7 @@ internal static class Justice
             seers++;
             long pointed = offender.Id.Value;
             if (!caught && rng.NextDouble() < rules.MisidentifyChance)
-                pointed = WrongPerson(world, witness, offender, present.Where(p => p != victim).ToList(), now);
+                pointed = Testimony.WrongPerson(world, witness.Id, offender.Id, present.Where(p => p != victim).ToList(), now);
             named[pointed] = named.GetValueOrDefault(pointed) + 1;
             knowers.Add(new CaseKnower { Npc = witness.Id.Value, Accused = pointed, Value = value });
         }
@@ -174,23 +174,6 @@ internal static class Justice
         return new CrimeOutcome(crime.Id, seers, accused);
     }
 
-    /// <summary>Quem a memória troca pelo culpado: o de pior fama entre os conhecidos de quem viu, senão outro presente.</summary>
-    private static long WrongPerson(WorldState world, Npc witness, Npc offender, List<Npc> present, long now)
-    {
-        long best = -1;
-        double worst = -1;
-        foreach (var id in world.RelationshipTargetsOf(witness.Id))
-        {
-            if (id == offender.Id || world.FindNpc(id) is not { IsAlive: true }) continue;
-            double infamy = ReputationOf(world, id.Value, now);
-            if (infamy > worst) { worst = infamy; best = id.Value; }
-        }
-        if (best >= 0) return best;
-        foreach (var other in present)
-            if (other.Id != witness.Id) return other.Id.Value;
-        return offender.Id.Value;
-    }
-
     private static long? Suspect(WorldState world, Npc suspector, Npc offender, long now)
     {
         long? best = null;
@@ -253,7 +236,7 @@ internal static class Justice
             if (rng.NextDouble() < rules.RumorDistortChance)
             {
                 if (rng.NextDouble() < 0.5 && world.FindNpc(new NpcId(teller.Npc)) is { } t && world.FindNpc(new NpcId(crime.Offender)) is { } off)
-                    accused = WrongPerson(world, t, off, [], now);
+                    accused = Testimony.WrongPerson(world, t.Id, off.Id, [], now);
                 else value = value + value / 2 + 1;
             }
             crime.Knowers.Add(new CaseKnower { Npc = heard.Value, Accused = accused, Value = value });

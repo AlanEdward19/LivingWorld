@@ -426,6 +426,43 @@ public class ConductTests
         Assert.Equal(("sem-quem-acolha", false), (Decide(1, false).Decision, Decide(1, false).Moved));
     }
 
+    /// <summary>#923: quem o jogador conduz não entrega um filho por decisão do motor: a criança fica, e a pendência acaba.</summary>
+    [Fact]
+    public void The_engine_never_gives_away_the_child_of_a_mother_who_is_being_played()
+    {
+        var world = New(crime: Rules(aftermath: new AftermathRules { RejectChance = 1, ShameNorm = 1 }));
+        var offender = Add(world, Hot);
+        var mother = Add(world, Hot, sex: Sex.Female);
+        var home = Home(world, Here, mother);
+        Home(world, new CellCoord(5, 5), Add(world, Honest, wallet: 500, at: new CellCoord(5, 5), sex: Sex.Female));
+        var child = Kid(world, home, mother, offender, 3);
+        world.Crime!.Unwanted = [new UnwantedConception { Mother = mother.Id.Value, Father = offender.Id.Value }];
+        var sink = new Sink();
+        UnwantedPregnancies.OnBirth(world, Ctx(world, sink), $"{child.Id.Value}|{mother.Id.Value}|{offender.Id.Value}");
+        Assert.True(mother.Incarnate("p").IsSuccess);
+        Run(world, sink, 12 * Hpd);
+        Assert.Empty(sink.Of(WorldEventKind.UnwantedChild));
+        Assert.Null(world.Crime.Unwanted);
+        Assert.Equal(home.Id, child.Household);
+    }
+
+    /// <summary>#1050: quem sai a pé para o furto deixa o cômodo; antes o prédio de onde saiu ia junto.</summary>
+    [Fact]
+    public void Whoever_sets_out_on_foot_is_no_longer_in_the_room_they_left()
+    {
+        var world = New(crime: Rules());
+        var thief = Add(world, Criminal);
+        Home(world, Here, thief);
+        var there = new CellCoord(20, 1);
+        var victim = Add(world, Average, wallet: 200, at: new CellCoord(60, 60));
+        var home = Home(world, there, victim);
+        thief.EnterBuilding(new BuildingId(1), LivingWorld.Domain.Geography.Spatial.FloorLevel.Ground, new CellCoord(0, 0));
+        Assert.True(TheftTrip.Go(world, Ctx(world, new Sink()), thief, TheftMotive.Opportunity,
+            new TheftTarget(TheftTargetKind.House, victim, home, null, 0, 0, 50, 50, there), world.Rng.OneShot("go")));
+        Assert.Equal((ActionType.Travel, there), (thief.CurrentAction, thief.TravelLegTo));
+        Assert.Null(thief.Interior);
+    }
+
     [Fact]
     public void The_husband_who_does_not_accept_the_pregnancy_carries_it_into_the_union()
     {

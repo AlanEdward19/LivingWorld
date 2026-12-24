@@ -24,12 +24,16 @@ public sealed record InteractedView(string Kind, long Id, string Verb, long Quan
 /// acelerado ou acelerar (só quem joga sozinho); <c>Skipping</c>/<c>Sleeping</c>/<c>UntilMs</c>: o pulo em curso;
 /// <c>LastWakeReason</c>: o que encerrou o último (golpe, fogo, fome, sede, chamado, hora, descansado, outro jogador, comando).
 /// #220: <c>Growth</c>, só para a criança pequena (o que o corpo já faz e os alvos de crescer); <c>Growing</c>, o pulo em curso é crescer.
-/// #535 (AD-391): <c>SkipHoursPerSecond</c>, as horas de mundo por segundo real do pulo (o degrau depois da última velocidade da régua).</summary>
+/// #535 (AD-391): <c>SkipHoursPerSecond</c>, as horas de mundo por segundo real do pulo (o degrau depois da última velocidade da régua).
+/// #908: <c>Danger</c>, o que ameaça a vida do corpo agora (sede, fome, frio); <c>Loss</c>, de que morreu o corpo que ele conduzia; <c>Lodging</c>, a pensão onde ele mora e o aluguel. Omitidos sem nada a dizer.</summary>
 public sealed record PlayerTimeView(
     string Rhythm, int TickDeltaMs, double TimeScale, int PlayersPresent, bool CanSkip, bool Skipping, bool Sleeping, long? UntilMs,
     string? LastWakeReason, int Speed = 1, int MaxSpeed = 3, IReadOnlyList<int>? Speeds = null, int WalkMaxSpeed = 10,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PlayerGrowthView? Growth = null,
-    bool Growing = false, double SkipHoursPerSecond = 8);
+    bool Growing = false, double SkipHoursPerSecond = 8,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<BodyDangerView>? Danger = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BodyLossView? Loss = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BodyLodgingView? Lodging = null);
 
 /// <summary>A pose do corpo do jogador na resposta de um comando. <c>AirMs</c> (ms no ar) só na resposta do pulo (AD-197u). #248: <c>Seq</c> é o
 /// último número de comando de andar aplicado e <c>AtMs</c> o instante de mundo da pose.</summary>
@@ -304,7 +308,7 @@ public sealed partial class PlayerCommandGateway(
     /// <summary>AD-197q: a amostra como o cliente a mostra (nomes do ofício e da cidade de nascimento resolvidos aqui).</summary>
     private object SampleView(LivingWorld.Simulation.Core.WorldState world, CharacterSample sample)
     {
-        var names = Names?.For(world.PeriodId);
+        var names = Names?.For(world);
         string CityName(Guid id) => world.FindCity(new CityId(id))?.Name ?? "";
         return new
         {
@@ -349,7 +353,9 @@ public sealed partial class PlayerCommandGateway(
             plan.Mode.ToString(), plan.DeltaMs, world.Players.Time.TimeScale, PlayerService.PlayersPresent(world),
             canSkip, skip is not null, skip?.Sleeping == true, skip?.UntilMs, players.LastWakeReason,
             simulation.EffectiveSpeed(world), world.Players.Time.MaxPlayerSpeed, world.Players.Time.SpeedList, world.Players.Time.WalkMaxSpeed,
-            body is null ? null : PlayerBody.GrowthOf(world, body, canSkip, skip is not null), skip?.Grow == true, simulation.SkipHoursPerSecond(world));
+            body is null ? null : PlayerBody.GrowthOf(world, body, canSkip, skip is not null), skip?.Grow == true, simulation.SkipHoursPerSecond(world),
+            Danger: body is null ? null : BodyPeril.Of(world, body), Loss: body is null ? BodyPeril.LossOf(world, playerId) : null,
+            Lodging: body is null ? null : PlayerHome.LodgingOf(world, body));
     }
 
     /// <summary>Avanço do admin (<c>step</c>, <c>advance-year</c>) pelo registro do jogador (AD-197c): o replay roda os mesmos ticks.</summary>

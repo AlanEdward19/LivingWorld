@@ -121,6 +121,8 @@ internal static class Violence
     {
         var rules = world.CrimeRules!.Violence;
         long now = ctx.CurrentTick;
+        LivingWorld.Simulation.Players.PlayerStance.Fought(world, aggressor, world.CurrentDate.TotalMilliseconds); // #958: a defesa também é luta
+        LivingWorld.Simulation.Players.PlayerStance.Fought(world, victim, world.CurrentDate.TotalMilliseconds);
         if (!defense) defense = LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.NoteAttack(world, aggressor, victim, world.CurrentDate.TotalMilliseconds); // ADR-0073
         var where = victim.CurrentLocation;
         if (!defense) MarkAggressor(world, aggressor, now);
@@ -143,10 +145,7 @@ internal static class Violence
         {
             NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, killer: aggressor.Id);
             foreach (var kin in KinOf(world, victim))
-            {
-                AddGrudge(world, kin.Id.Value, aggressor.Id.Value, "vinganca", rules.KinKilledGrudge, now);
-                if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, kin, LifeEventKind.KinMurdered, aggressor.Id.Value, now, place: where);
-            }
+                DeathNews.KinMurdered(world, kin, victim, aggressor.Id.Value, rules.KinKilledGrudge, now, where); // #144: ao saber
             return;
         }
 

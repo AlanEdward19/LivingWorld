@@ -25,6 +25,7 @@ const NO_KEY := -100 ## #535: a tecla sem degrau (o −1 é o pulo)
 const BAR_WIDTH := 112.0 ## #260: a barra encolhe para caber o ícone, o número e a seta de tendência na mesma linha
 const PULSE_HZ := 1.4 ## a necessidade mais urgente pulsa (ciclos por segundo)
 const PlayerGuide := preload("res://Scenes/player_guide.gd")
+const FightFocus := preload("res://Scenes/fight_focus.gd")
 const ReturnPanel := preload("res://Scenes/return_panel.gd")
 const RelationPanel := preload("res://Scenes/relation_panel.gd")
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
@@ -63,6 +64,9 @@ const MENU_MAX := 8 ## #255: linhas por página da roda do E; passando disso a �
 const PEOPLE_MAX := 3 ## pessoas no menu do E (numa multidão, só as mais próximas)
 
 var card: PanelContainer
+var life: VBoxContainer ## #929: do nome ao livre-arbítrio
+var fight_hint: Label ## #929: "F2 mostra tudo", só com a interface recolhida
+var focus: FightFocus ## #929: recolhe a interface na luta
 var name_label: Label
 var action_label: Label
 var mood_row: HBoxContainer ## #262: o rosto e o nome da emoção dominante ("Feliz · Tomando banho"), do motor
@@ -172,6 +176,8 @@ var blocked := false: ## #240: popup aberto: a dica do E some (volta ao fechar, 
 		if pause_band != null: # #268: o mundo está pausado enquanto houver popup (hold do motor); #634: pelo estado do relógio
 			show_clock()
 			blocked_changed.emit()
+		if focus != null:
+			focus.refresh() # #929: a opção pode ter mudado no menu
 		prompt.visible = prompt.text != "" and not menu_panel.visible and not blocked
 		if blocked: # #543: com um popup aberto o mundo espera: a recarga e a guarda saem do meio da tela junto com a dica do E
 			cooldown.visible = false
@@ -204,14 +210,17 @@ func _init() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	card.add_child(box)
+	life = VBoxContainer.new() # #929: quem é e como vai a vida, tudo num bloco que a luta recolhe
+	life.add_theme_constant_override("separation", 4)
+	box.add_child(life)
 	name_label = _label(20, Color.WHITE)
-	box.add_child(name_label)
+	life.add_child(name_label)
 	action_label = _wrap(_label(14, Color(1, 1, 1, 0.7)), TEXT_W)
-	box.add_child(action_label)
+	life.add_child(action_label)
 	mood_row = HBoxContainer.new()
 	mood_row.add_theme_constant_override("separation", 6)
 	mood_row.visible = false
-	box.add_child(mood_row)
+	life.add_child(mood_row)
 	mood_icon = NeedIcon.new("calm", Color("9fc9a2"))
 	mood_icon.set_zoom(1.4)
 	mood_row.add_child(mood_icon)
@@ -221,21 +230,21 @@ func _init() -> void:
 	moments_box = VBoxContainer.new()
 	moments_box.add_theme_constant_override("separation", 1)
 	moments_box.visible = false
-	box.add_child(moments_box)
+	life.add_child(moments_box)
 	switch_label = _label(17, Color("9ad0ff")) # #260: a troca de pessoa (G) é uma das coisas centrais do sandbox: maior e mais clara
 	switch_label.visible = false
-	box.add_child(switch_label)
+	life.add_child(switch_label)
 	purse_label = _wrap(_label(15, Color("ffe9a6")), TEXT_W)
 	purse_label.visible = false
-	box.add_child(purse_label)
+	life.add_child(purse_label)
 	career_label = _label(13, Color("9ad0ff")) # #263: só a linha do emprego e da conta; o resto mora no painel da carreira (O)
 	career_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	career_label.custom_minimum_size.x = TEXT_W
 	career_label.visible = false
-	box.add_child(career_label)
+	life.add_child(career_label)
 	will_label = _wrap(_label(12, Color(1, 1, 1, 0.55)), TEXT_W) # #268: o livre-arbítrio do corpo sem ordem (U liga e desliga), como no Sims
 	will_label.visible = false
-	box.add_child(will_label)
+	life.add_child(will_label)
 	for spec in BARS:
 		var made := _make_bar_row(String(spec[0]), String(spec[1]), spec[2], String(NeedIcon.DEFAULT_ICONS.get(spec[0], "")), box)
 		bars[spec[0]] = made.bar
@@ -253,6 +262,12 @@ func _init() -> void:
 	queue_label.custom_minimum_size.x = TEXT_W
 	queue_label.visible = false
 	box.add_child(queue_label)
+	fight_hint = _label(12, Color(1, 1, 1, 0.55)) # #929
+	fight_hint.visible = false
+	box.add_child(fight_hint)
+	focus = FightFocus.new()
+	focus.setup(self)
+	add_child(focus)
 	relation = RelationPanel.new()
 	relation.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT) # #267: empilhado acima do cartão (antes ficava no meio e cobria o cartão do corpo)
 	relation.offset_left = EDGE
@@ -601,6 +616,7 @@ func set_body(name: String, action: String, needs: Dictionary) -> void:
 			bars[key].value = value
 			bars[key].modulate = Color.WHITE if value >= 25.0 else Color(1.0, 0.55, 0.55)
 			_note_row(key, value, rates.get(key) if rates is Dictionary else null)
+			_rows[key].critical = value < 25.0
 			if value < lowest_value and key != "health":
 				lowest = key
 				lowest_value = value
@@ -628,6 +644,7 @@ func set_catalog_needs(list: Variant, hint: Variant, rates: Variant = null) -> v
 		entry.bar.modulate = Color(1.0, 0.55, 0.55) if urgent else Color.WHITE
 		entry.name.text = ("▶ " if id == worst else "") + String(row.name)
 		_note_row(id, value, rates.get(id) if rates is Dictionary else null)
+		_rows[id].critical = urgent
 		entry.name.add_theme_color_override("font_color", Color("ffd27a") if id == worst else Color(1, 1, 1, 0.8))
 	for id in catalog_bars.keys():
 		if rows.filter(func(r): return String(r.id) == id).is_empty():
@@ -636,6 +653,7 @@ func set_catalog_needs(list: Variant, hint: Variant, rates: Variant = null) -> v
 			_rows.erase(id)
 	need_hint.text = hint_line(hint)
 	need_hint.visible = need_hint.text != ""
+	focus.sync()
 
 
 ## A necessidade do catálogo mais urgente: entre as que o motor marca `urgent`, a de menor nível ("" se nenhuma pede atenção).
@@ -693,7 +711,7 @@ func _make_bar_row(id: String, text_name: String, tint: Color, icon: String, par
 	arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(arrow)
 	parent.add_child(line)
-	return {"row": line, "bar": bar, "name": text, "pct": pct, "icon": glyph, "trend": arrow, "id": id, "tint": tint}
+	return {"row": line, "bar": bar, "name": text, "pct": pct, "icon": glyph, "trend": arrow, "id": id, "tint": tint, "critical": false}
 
 
 ## #260: o número e a seta de uma linha: `value` 0..100 e `per_hour` o ritmo que o motor diz (nulo = sem seta).
@@ -728,6 +746,39 @@ func _process(delta: float) -> void:
 	var wave := 0.5 + 0.5 * sin(_pulse_clock * TAU * PULSE_HZ)
 	var bar: ProgressBar = _rows[_pulse_id].bar
 	bar.modulate = Color(1.0, 0.55 + 0.4 * wave, 0.55 + 0.4 * wave)
+
+
+## #929: do cartão, o que a luta recolhe: o bloco da vida, a fila e as barras que não são a saúde nem estão na linha vermelha.
+## `every` traz também o que agora está vazio ou crítico: na volta nada pode ficar transparente.
+func life_parts(every := false) -> Array[Control]:
+	var parts: Array[Control] = [life]
+	if every or _queue_size > 0:
+		parts.append(queue_label)
+	for id in _rows:
+		if id != "health" and (every or not _rows[id].critical):
+			parts.append(_rows[id].row)
+	return parts
+
+
+## #929: fora do cartão: a faixa de teclas (pelo `self_modulate`; o outro é do recuo da #573), a meta, a relação e os botões do turno.
+func fight_sides() -> Array:
+	return [[hints, "self_modulate:a"], [goal_label, "modulate:a"], [relation, "modulate:a"], [turn_box, "modulate:a"]]
+
+
+func place_fight(folded: bool) -> void:
+	life.visible = not folded
+	queue_label.visible = _queue_size > 0 and not folded
+	_show_turn_box()
+	fight_hint.text = "%s mostra tudo" % PlayPrefs.label("show_all")
+	fight_hint.visible = folded
+	for id in _rows:
+		var kept: bool = id == "health" or _rows[id].critical
+		_rows[id].row.visible = kept or not folded
+		if kept or folded:
+			_rows[id].row.modulate.a = 1.0 if kept else 0.0
+	if folded:
+		life.modulate.a = 0.0
+		queue_label.modulate.a = 0.0
 
 
 var floor_label: Label = null ## #595: o "Andar 1 de 2" da casa (é da cena da casa; o HUD só o põe na pilha, acima da faixa de teclas)
@@ -800,7 +851,7 @@ func hud_layout() -> Dictionary:
 		"floor": floor_label}
 	for key in named:
 		var node: Control = named[key]
-		if node != null and node.is_visible_in_tree() and node.size.x > 0.0 and String(node.get("text") if "text" in node else "x") != "":
+		if node != null and node.is_visible_in_tree() and node.modulate.a * node.self_modulate.a > 0.01 and node.size.x > 0.0 and String(node.get("text") if "text" in node else "x") != "":
 			out[key] = node.get_global_rect()
 	if power_panel != null and power_panel.is_visible_in_tree():
 		out["powers"] = power_panel.panel_rect()
@@ -833,7 +884,7 @@ static func middle_of(view: Vector2) -> Rect2:
 func _publish_hud_rects() -> void:
 	var rects: Array = []
 	for panel in [card, relation, busy_panel]:
-		if panel != null and is_instance_valid(panel) and panel.is_visible_in_tree():
+		if panel != null and is_instance_valid(panel) and panel.is_visible_in_tree() and panel.modulate.a > 0.01:
 			rects.append(panel.get_global_rect())
 	NpcActor.hud_rects = rects
 
@@ -843,7 +894,7 @@ func set_queue(queue: Variant) -> void:
 	var list: Array = queue if queue is Array else []
 	_queue_size = list.size()
 	queue_label.text = queue_text(list)
-	queue_label.visible = _queue_size > 0
+	queue_label.visible = _queue_size > 0 and not focus.on
 
 
 func queue_size() -> int:
@@ -1046,7 +1097,11 @@ func _set_turn_buttons(view: Variant) -> void:
 	var mates_away: bool = view is Dictionary and view.get("mates") is Array and (view.mates as Array).any(func(m): return bool(m.get("away", false)))
 	go_now_button.visible = bool(job.get("canGo", false)) and not away
 	skip_button.visible = (away or mates_away) and can_skip_time and not away_panel.visible # com a cena dos dois fora, o pulo é o botão dela
-	turn_box.visible = go_now_button.visible or skip_button.visible
+	_show_turn_box()
+
+
+func _show_turn_box() -> void:
+	turn_box.visible = (go_now_button.visible or skip_button.visible) and not focus.on # #929
 
 
 ## #267: a cena de casa vazia: o aviso no centro, sem a figura; some quando alguém volta.
@@ -1056,7 +1111,7 @@ func set_both_away(on: bool, text: String) -> void:
 	away_skip.visible = can_skip_time
 	if on:
 		skip_button.visible = false
-		turn_box.visible = go_now_button.visible
+		_show_turn_box()
 
 
 func toggle_career() -> void:
@@ -1085,7 +1140,7 @@ func set_speed(view: Dictionary) -> void:
 		away_skip.visible = can_skip_time and away_panel.visible
 	if turn_box != null and not can_skip_time:
 		skip_button.visible = false
-		turn_box.visible = go_now_button.visible
+		_show_turn_box()
 	speed_box.visible = can
 	alone = view.is_empty() or can # #240: o motor só segura o mundo para quem pode mudar o tempo (sozinho); sem leitura, sim
 	engine_speed = int(view.get("speed", 1)) if view.get("speed") != null else 1

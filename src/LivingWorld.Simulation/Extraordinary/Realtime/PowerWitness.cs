@@ -10,6 +10,7 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -22,6 +23,10 @@ public static class PowerWitness
 {
     private const int SightCells = 20;
 
+    /// <summary>Até quantas células se enxerga na rua.</summary>
+    private static int Sight(WorldState world) =>
+        world.Extraordinary.Conduct?.SightM is { } meters ? Math.Max(1, (int)(meters / world.Players.CellM)) : SightCells;
+
     /// <summary>Há no cenário alguma cultura que reage?</summary>
     public static bool Reacts(WorldState world)
     {
@@ -33,16 +38,25 @@ public static class PowerWitness
 
     /// <summary>Quem vê o portador agora: acordado, perto, no mesmo lugar (rua ou o mesmo prédio) e de outra casa.</summary>
     internal static bool Sees(WorldState world, Npc observer, Npc npc) =>
-        Sees(world, observer, npc, PlayerGround.PoseOf(world, npc), PlayerGround.InsideBuilding(world, npc));
+        !SameHome(observer, npc) && InView(world, observer, npc, PlayerGround.PoseOf(world, npc), PlayerGround.InsideBuilding(world, npc), Sight(world), SeeThroughMechanic.Exists(world));
 
-    /// <summary>O mesmo, com o lugar do portador já lido (quem varre os vivos o lê uma vez).</summary>
-    private static bool Sees(WorldState world, Npc observer, Npc npc, CellCoord here, long? inside)
+    private static bool SameHome(Npc observer, Npc npc) => observer.Household is { } home && npc.Household == home;
+
+    /// <summary>Enxerga <paramref name="npc"/>, seja quem for. O que vale para todos vem já lido (quem varre os vivos o lê uma vez): onde ele está, o alcance
+    /// da vista e se há no cenário quem veja através de parede.</summary>
+    private static bool InView(WorldState world, Npc observer, Npc npc, CellCoord here, long? inside, int sight, bool through)
     {
-        if (observer.Id == npc.Id || !observer.IsAlive || observer.City != npc.City || observer.CurrentAction == ActionType.Sleep
-            || observer.Household is { } home && npc.Household == home
-            || observer.Interior is { } within && (inside is { } building ? within.Building.Value != building : within.Floor.Value > 0)) return false;
+        if (observer.Id == npc.Id || !observer.IsAlive || observer.City != npc.City || observer.CurrentAction == ActionType.Sleep) return false;
+        if (!through && observer.Interior is { } within && (inside is { } building ? within.Building.Value != building : within.Floor.Value > 0)) return false;
         var from = PlayerGround.PoseOf(world, observer);
-        if (Math.Abs(from.X - here.X) > SightCells || Math.Abs(from.Y - here.Y) > SightCells) return false;
+        if (Math.Abs(from.X - here.X) > sight || Math.Abs(from.Y - here.Y) > sight) return false;
+        return SamePlace(world, observer, from, inside) || through && SeeThroughMechanic.Reaches(world, observer, from, here);
+    }
+
+    /// <summary>Nenhuma parede entre os dois: na rua, ou no mesmo prédio.</summary>
+    private static bool SamePlace(WorldState world, Npc observer, CellCoord from, long? inside)
+    {
+        if (observer.Interior is { } within && (inside is { } building ? within.Building.Value != building : within.Floor.Value > 0)) return false;
         // da rua não se vê quem está dentro de casa: o índice do chão responde sem buscar a planta do prédio de cada um
         if (inside is null && observer.Interior is { } at && BuildingGroundIndex.Covering(world, from)?.Id == at.Building) return false;
         return PlayerGround.InsideBuilding(world, observer) == inside;
@@ -52,9 +66,49 @@ public static class PowerWitness
     {
         var here = PlayerGround.PoseOf(world, npc);
         long? inside = PlayerGround.InsideBuilding(world, npc);
+        int sight = Sight(world);
+        bool through = SeeThroughMechanic.Exists(world);
         foreach (var other in world.AliveNpcIndex.Alive)
-            if (other.Id != besides && Sees(world, other, npc, here, inside)) return true;
+            if (other.Id != besides && !SameHome(other, npc) && InView(world, other, npc, here, inside, sight, through)) return true;
         return false;
+    }
+
+    /// <summary>#825: quem pode testemunhar um crime em <paramref name="where"/>, em ordem de id: quem está na célula e, se o crime foi com poder e o cenário
+    /// pede (<see cref="PowerConductRules.SeenStrikes"/>), todos que enxergam o autor.</summary>
+    internal static List<Npc> Of(WorldState world, Npc offender, CellCoord where, string motive)
+    {
+        var present = world.AliveNpcIndex.At(where).Where(n => n.Id != offender.Id);
+        if (motive == PowerCombat.Motive && world.Extraordinary.Conduct is { SeenStrikes: true })
+        {
+            var here = PlayerGround.PoseOf(world, offender);
+            long? inside = PlayerGround.InsideBuilding(world, offender);
+            int sight = Sight(world);
+            bool through = SeeThroughMechanic.Exists(world);
+            present = present.Union(Around(world, here, sight).Where(n => InView(world, n, offender, here, inside, sight, through)));
+        }
+        return present.OrderBy(n => n.Id.Value).ToList();
+    }
+
+    /// <summary>Quem pode estar a até <paramref name="sight"/> células de <paramref name="here"/>, com sobra e repetição, sem percorrer os vivos do mundo: quem está
+    /// parado sai do índice por bloco; quem viaja e quem está dentro de prédio têm a pose noutra célula, e vêm das listas deles.</summary>
+    private static IEnumerable<Npc> Around(WorldState world, CellCoord here, int sight)
+    {
+        var index = world.AliveNpcIndex;
+        int x0 = AliveNpcIndex.BlockOf(here.X - sight), x1 = AliveNpcIndex.BlockOf(here.X + sight);
+        int y0 = AliveNpcIndex.BlockOf(here.Y - sight), y1 = AliveNpcIndex.BlockOf(here.Y + sight);
+        if ((long)(x1 - x0 + 1) * (y1 - y0 + 1) > index.Alive.Count) return index.Alive;
+        var near = new List<Npc>();
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+                foreach (var cell in index.OccupiedInBlock(x, y)) near.AddRange(cell.Bucket);
+        if (world.FineTime) near.AddRange(index.Travellers());
+        foreach (var group in index.InteriorGroups())
+        {
+            if (world.FindBuilding(new BuildingId(group.Building)) is not { Position: { } origin }) continue;
+            foreach (var npc in group.People)
+                if (npc.Interior is { } inside && Math.Abs(origin.X + inside.LocalCell.X - here.X) <= sight && Math.Abs(origin.Y + inside.LocalCell.Y - here.Y) <= sight) near.Add(npc);
+        }
+        return near;
     }
 
     /// <summary>O poder apareceu (uso ou forma): cada pessoa que vê reage uma vez por dia ao mesmo portador.</summary>
@@ -66,6 +120,8 @@ public static class PowerWitness
         var before = runtime.WitnessDay == day ? runtime.Witnesses : null; // em ordem de id, como os vivos
         var here = PlayerGround.PoseOf(world, npc);
         long? inside = PlayerGround.InsideBuilding(world, npc);
+        int sight = Sight(world);
+        bool through = SeeThroughMechanic.Exists(world);
         List<(Npc Observer, ExtraordinaryCulturalResponseRule Rule, PowerReaction Reaction)>? fresh = null;
         int next = 0;
         int? culture = null;
@@ -75,7 +131,7 @@ public static class PowerWitness
             while (before is not null && next < before.Count && before[next] < observer.Id.Value) next++;
             if (before is not null && next < before.Count && before[next] == observer.Id.Value) continue;
             if (culture != observer.Culture.Id) (culture, found) = (observer.Culture.Id, RuleFor(world, observer.Culture.Id, power));
-            if (found is not { } rule || !Sees(world, observer, npc, here, inside)) continue;
+            if (found is not { } rule || SameHome(observer, npc) || !InView(world, observer, npc, here, inside, sight, through)) continue;
             (fresh ??= []).Add((observer, rule.Rule, rule.Reaction));
         }
         if (fresh is null) return;

@@ -47,6 +47,7 @@ internal static class Errands
         errand.DepartMs = now;
         errand.UntilMs = now + WalkMs(world, npc, to);
         (errand.ToX, errand.ToY, errand.There) = (to.X, to.Y, false);
+        if (npc.Interior is not null) npc.ExitBuilding(); // a pé pela rua: não segue no cômodo de onde saiu (#1050)
         npc.SetCurrentActionAtMs(ActionType.Travel, now);
         npc.SetTravelLeg(to, errand.UntilMs);
         world.Crime!.PutErrand(errand);

@@ -90,6 +90,7 @@ internal static class UnwantedPregnancies
         if (Of(world, mother.Id.Value, child.Id.Value) is not { } known || world.CrimeRules?.AftermathOn is not { } rules) return;
         long now = ctx.CurrentTick;
         if (!child.IsAlive || !mother.IsAlive || child.Household != mother.Household) { Forget(world, known); return; }
+        if (mother.ControllerId is not null) { Forget(world, known); return; } // #923: entregar um filho é de quem conduz; o motor não decide, e a criança fica
         if (!again)
         {
             double trauma = world.NeedsRules.Psyche.Enabled ? PsycheMechanic.Strongest(world, mother, LifeEventKind.SexualAssault, now) / 100.0 : 0.5;
@@ -140,7 +141,7 @@ internal static class ImposedUnion
     public static bool Possible(WorldState world, AftermathRules rules, Npc a, Npc b)
     {
         int age = Math.Max(18, rules.ImposedUnionMinAgeYears);
-        return a.IsAlive && b.IsAlive && a.Spouse is null && b.Spouse is null && a.Sex != b.Sex && a.City == b.City
+        return a.IsAlive && b.IsAlive && a.ControllerId is null && b.ControllerId is null && a.Spouse is null && b.Spouse is null && a.Sex != b.Sex && a.City == b.City
             && a.AgeYears(world.CurrentDate) >= age && b.AgeYears(world.CurrentDate) >= age && !Kinship.IsTaboo(world, a, b);
     }
 

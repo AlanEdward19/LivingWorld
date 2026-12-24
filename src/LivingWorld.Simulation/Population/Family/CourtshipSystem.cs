@@ -102,6 +102,25 @@ public sealed class CourtshipSystem : ISimulationSystem
             return;
         }
 
+        // #923: o namoro já vinha quando um jogador assumiu um dos dois: o casamento espera, mês a mês, até ele soltar o corpo; quem ninguém conduz
+        // desiste depois de alguns meses, contados só enquanto há um lado livre esperando. Os meses de espera vão no próprio evento (o terceiro campo), sem estado novo na pessoa
+        if (a.ControllerId is not null || b.ControllerId is not null)
+        {
+            int waited = parts.Length > 2 ? int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0;
+            var waiting = a.ControllerId is null ? a : b.ControllerId is null ? b : null;
+            if (waiting is null || waited < world.FamilyRules.Unions.EngagementWaitMonths)
+            {
+                ctx.ScheduleEvent(ctx.CurrentTick + world.Calendar.HoursPerMonth, Name, FormattableString.Invariant($"{parts[0]}|{parts[1]}|{(waiting is null ? waited : waited + 1)}"));
+                return;
+            }
+            var absent = waiting == a ? b : a;
+            ctx.LogEvent(WorldEventKind.CourtshipRejected,
+                $"{CourtshipRejectionReason.SemResposta}|{waiting.Id.Value}|{absent.Id.Value}", sourceSystem: "CourtshipSystem");
+            a.EndCourtship();
+            b.EndCourtship();
+            return;
+        }
+
         // AD-158: no fim do namoro a posse vaga pode ter ido a outro casal; sem do que viver, não casam
         if (!Holdings.HasLivelihood(world, a, b))
         {
@@ -456,12 +475,14 @@ public sealed class CourtshipSystem : ISimulationSystem
 
     private static bool IsSeekerEligible(Npc npc, WorldState world, LifeStageRules lifeStageRules, WorldDate now) =>
         npc.IsAlive
+        && npc.ControllerId is null // #923: cortejar e aceitar corte são de quem conduz
         && IsAdult(npc, lifeStageRules, now)
         && IsSingle(npc, world)
         && npc.CourtingWith is null;
 
     private static bool IsCandidateEligible(Npc npc, WorldState world, LifeStageRules lifeStageRules, WorldDate now) =>
         npc.IsAlive
+        && npc.ControllerId is null // #923: cortejar e aceitar corte são de quem conduz
         && IsAdult(npc, lifeStageRules, now)
         && IsSingle(npc, world)
         && npc.CourtingWith is null;

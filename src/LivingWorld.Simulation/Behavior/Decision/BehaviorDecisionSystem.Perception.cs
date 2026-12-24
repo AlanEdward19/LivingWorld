@@ -31,7 +31,7 @@ public sealed partial class BehaviorDecisionSystem
         bool threat = false;
         bool otherNpc = false;
         long? within = null; // o prédio onde o observador está (lido só se houver alguém em perigo ao alcance)
-        bool withinRead = false;
+        bool withinRead = false, aid = false;
         var origin = npc.CurrentLocation;
         long window = (2L * radius + 1) * (2L * radius + 1);
         if (window >= index.Alive.Count)
@@ -59,27 +59,32 @@ public sealed partial class BehaviorDecisionSystem
             if (fromAggressor
                 ? aggressors is not null && LivingWorld.Simulation.Crime.CrimeLedger.Active(aggressors, other.Id.Value, tick)
                     && !LivingWorld.Simulation.Crime.Violence.Domestic(npc, other)
-                : other.Health <= AliveNpcIndex.EndangeredHealth && !SameRoom(other))
+                : other.Health <= AliveNpcIndex.EndangeredHealth && !OutOfSight(other))
                 threat = true;
             return threat || (!anyEndangered && radius > 1);
         }
 
-        // #487 (AD-353): com o socorro no dado (Symptoms.help, #320), quem está em perigo no mesmo prédio e andar (o colega caído no posto, o da casa) é alguém a acudir, não uma ameaça
+        // #487 (AD-353): com o socorro no dado (Symptoms.help, #320), quem está em perigo no mesmo prédio (o colega caído no posto, o doente da casa) é alguém a acudir, não uma ameaça
         // de que fugir: quem está no prédio vem ver e liga para o posto de saúde (CallingHelp). A fuga sem destino nem fim levava o colega para casa, a rotina o devolvia ao posto e lá
-        // ele fugia de novo, a cada despertar, até ser demitido pelo desempenho. O perigo na rua (ou noutro prédio), ou sem o socorro no dado, segue sendo de onde se foge.
-        bool SameRoom(Npc other)
+        // ele fugia de novo, a cada despertar, até ser demitido pelo desempenho. #1147: nem do que a parede esconde: o doente na casa ao lado (ou no andar de cima da própria casa) tirava a
+        // vizinhança da cama hora após hora, para o largo e de volta, até o sono, a saúde e a fome dela irem a zero também. O perigo na rua, à vista de quem está na rua, ou sem o socorro no
+        // dado, segue sendo de onde se foge.
+        bool OutOfSight(Npc other)
         {
             if (!withinRead)
             {
-                within = LivingWorld.Simulation.Objects.BodySymptoms.RulesOf(world) is { Help: not null } ? LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) : null;
+                aid = LivingWorld.Simulation.Objects.BodySymptoms.RulesOf(world) is { Help: not null };
+                within = aid ? LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) : null;
                 withinRead = true;
             }
 
-            return within is { } b && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other) == b && LivingWorld.Simulation.Players.PlayerGround.SameLevel(npc, other);
+            return aid && (within is not null || LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other) is not null);
         }
 
         if (threat) return ActionType.Travel;
-        if (otherNpc && radius > 1) return ActionType.Socialize;
+        // #1147: ver ou ouvir longe aproxima quem está à toa, não quem vai dormir, comer ou trabalhar. O herói de sentidos aguçados sempre tem alguém ao alcance: toda decisão dele virava conversa, e ele passava semanas
+        // sem dormir, perdia as refeições e o emprego.
+        if (otherNpc && radius > 1 && (npc.ExtraNeeds is null || candidate is ActionType.Idle or ActionType.Socialize or ActionType.Travel)) return ActionType.Socialize;
         return candidate;
     }
 
