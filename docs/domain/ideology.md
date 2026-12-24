@@ -1,6 +1,6 @@
 # Ideologia (#61)
 
-> Fase 24, [ADR-0013](../adr/ADR-0013-emergencia-aberta-motor-estrutura-llm-nome.md). Código: `IdeologySystem`, em `src/LivingWorld.Simulation/Cultures/`.
+> Fase 24, [ADR-0085](../adr/ADR-0085-nome-novidade-linhagem-ideologia.md), [ADR-0013](../adr/ADR-0013-emergencia-aberta-motor-estrutura-llm-nome.md). Código: `IdeologySystem`, em `src/LivingWorld.Simulation/Cultures/`.
 > Bloco opcional `Ideologies` dentro de `CultureValues` ([culture](culture.md)); sem ele nenhuma nasce e o mundo é o de antes, byte a byte.
 
 Uma ideologia é uma **mutação dos valores de uma pessoa**: "mais coletivismo, menos comércio". Não há lista delas; a estrutura é quais eixos ela
@@ -15,10 +15,12 @@ prega e quanto, e o nome é de cada povo que a tem ([emergent-names](emergent-na
    Se o que ele prega já é quase o de uma ideologia viva (`MinDistance`), ele adere a ela: esse é o limiar de novidade.
 4. **Convence**: o adepto anda na direção do que ela prega, só nos eixos dela.
 
+O corpo que um jogador conduz não funda, não adere nem larga sozinho; o que já seguia continua.
+
 ## O que muda no mundo
 O adepto **decide** com o que ela prega pesando `Zeal` vezes mais do que o mesmo valor pesaria em quem só foi criado assim. Quem ainda pensa o
 contrário decide como antes, até ela o trazer para o lado dela. Ajuda, migração, normas da cidade e cisão de um povo leem os valores da pessoa, que
-já andaram.
+já andaram. Com fome, sede ou sono críticos o `Zeal` não vale: mesmo no extremo da faixa, o faminto come e o exausto dorme.
 
 | Campo | Padrão | O que é |
 |---|---|---|

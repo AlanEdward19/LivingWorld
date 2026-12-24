@@ -130,7 +130,11 @@ public static partial class ScenarioRunner
         vitalityMortalitySelectionEnabled: true,
         personalityHeritability: 0.7,
         bonds: SocialBondRules.Default).Value is { } familyDefaults
-        ? familyDefaults with { Pressure = PopulationPressureRules.Measured } // AD-148: freios preventivos ligados (backlog 08, item 38)
+        ? familyDefaults with
+        {
+            Pressure = PopulationPressureRules.Measured, // AD-148: freios preventivos ligados (backlog 08, item 38)
+            Care = HouseholdCareRules.PreIndustrial, // #151: gestação, resguardo e velhice na rotina da casa
+        }
         : throw new InvalidOperationException("family rules default inválida — bug no cenário, não no gerador");
 
     private static Dictionary<(RelationshipEventType, RelationshipAxis), double> BuildDefaultRelationshipDeltas()
@@ -467,13 +471,17 @@ public static partial class ScenarioRunner
     /// <summary>#161: a cena do golden sem tristeza no cuidado, sem ciclo que falha e sem gêmeos idênticos: o mundo de antes, byte a byte.</summary>
     public const string ReproductionExtrasOff = "reproduction-extras-off";
 
+    /// <summary>#151: a cena do golden sem gestação, resguardo e velhice na rotina: o mundo de antes, byte a byte.</summary>
+    public const string HouseholdCareOff = "household-care-off";
+
     public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string scenario = "default")
     {
-        if (scenario is not ("default" or DiseaseEvolutionOff or ReproductionExtrasOff)) throw new ArgumentException($"cena desconhecida: {scenario}");
+        if (scenario is not ("default" or DiseaseEvolutionOff or ReproductionExtrasOff or HouseholdCareOff)) throw new ArgumentException($"cena desconhecida: {scenario}");
         // cada cena desligada desliga também a regra que veio depois da dela: o hash gravado segue provando o mundo de antes dela
         var (world, clock) = Create(seed,
             diseaseRules: scenario == DiseaseEvolutionOff ? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null } : null,
-            populationRules: scenario is ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultPopulationRules with { Transitions = null } : null);
+            populationRules: scenario is ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultPopulationRules with { Transitions = null } : null,
+            familyRules: scenario is HouseholdCareOff or ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultFamilyRules with { Care = null } : null);
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }

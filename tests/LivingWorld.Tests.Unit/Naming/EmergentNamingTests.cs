@@ -257,6 +257,35 @@ public class EmergentNamingTests
         Assert.Equal("uma peça de 2 partes para atravessar a água", EmergentNames.Describe(world, PresentationNames.None, words[0].Given.Entity));
     }
 
+    /// <summary>O que não tem frase própria é dito sem inventar uso: nem toda peça é barco, nem toda técnica é calçamento.</summary>
+    [Fact]
+    public void What_has_no_phrase_of_its_own_is_not_called_a_boat_or_a_paving()
+    {
+        var (world, _, _, _, _) = Discovered();
+        string? Of(string entity) => EmergentNames.Describe(world, PresentationNames.None, entity);
+        Assert.Equal("um jeito novo de calçar a rua", Of("technology:paving:1,2"));
+        Assert.Equal("um jeito novo de encurtar a viagem", Of("technology:mobility:1,2"));
+        Assert.Equal("um jeito novo de cavar poço", Of("technology:well:1,2"));
+        Assert.Equal("um jeito novo de não engravidar", Of("technology:fertility-control:1,2"));
+        Assert.Equal("um saber novo", Of("technology:cart:1,2"));
+        Assert.Equal(("uma peça inteira para puxar carga por terra", "uma peça de 3 partes", "uma peça inteira"),
+            (EmergentNames.Piece("haul", 1), EmergentNames.Piece("weapon", 3), EmergentNames.Piece("flight", 1)));
+    }
+
+    /// <summary>O jogador lê o nome do tipo do grupo, ou o identificador em palavras, nunca o código.</summary>
+    [Theory]
+    [InlineData(null, "um grupo (irmandade do pao) fundado")]
+    [InlineData("Irmandade do Pão", "um grupo (Irmandade do Pão) fundado")]
+    public void A_group_is_told_by_the_name_of_its_type(string? name, string expected)
+    {
+        var (world, _, _, _, _) = Discovered();
+        var rules = new LivingWorld.Domain.Organizations.OrganizationRules { Types = [new() { Id = "irmandade-do_pao", Name = name }] };
+        var ledger = new LivingWorld.Simulation.Organizations.OrganizationLedger(2, [new(1, "irmandade-do_pao", world.Cities[0].Id, null, 0, [world.Npcs.First().Id.Value])]);
+        world.UseOrganizations(rules, ledger);
+        Assert.StartsWith(expected, EmergentNames.Describe(world, PresentationNames.None, "organization:1"));
+        Assert.Equal(name is not null, WorldSnapshot.Serialize(world).Contains("Irmandade do P", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("""{"EmergentNames":{"NoWordLossPm":901}}""", "EmergentNames.NoWordLossPm")]
     [InlineData("""{"EmergentNames":{"OtherWordLossPm":500}}""", "EmergentNames.OtherWordLossPm")]

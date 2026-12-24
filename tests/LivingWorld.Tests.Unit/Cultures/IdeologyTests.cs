@@ -150,6 +150,68 @@ public class IdeologyTests
         Assert.Equal(model.Norm[4] + (people[0].CultureValues![4] - model.Norm[4]) * (int)Sure.Zeal, CultureMechanic.ActingValuesOf(world, model, people[0])[4]);
     }
 
+    /// <summary>O corpo que o jogador conduz não funda, não adere nem abandona por conta própria; o que já seguia continua.</summary>
+    [Fact]
+    public void The_body_of_a_player_neither_founds_nor_joins_nor_leaves_by_itself()
+    {
+        var (world, people) = Village(Sure);
+        foreach (var npc in people) Assert.True(npc.Incarnate("p1").IsSuccess);
+        for (int i = 0; i < 10; i++) Year(world, outbreak: true);
+        Assert.Null(world.Cultures!.Ideologies);
+
+        var ideology = Preach(world, people[0], (4, 9_000));
+        ideology.Add(new IdeologyFollower(people[1].Id.Value, 0)); // sem nenhum adepto entre os seus, quem não é conduzido larga
+        Befriend(world, people[0], people[2]);
+        for (int i = 0; i < 10; i++) Year(world);
+        Assert.Equal([people[0].Id.Value, people[1].Id.Value], ideology.Followers.Select(f => f.Npc).Order());
+
+        people[1].ReleaseController();
+        people[2].ReleaseController();
+        for (int i = 0; i < 10; i++) Year(world);
+        Assert.Equal([people[0].Id.Value, people[2].Id.Value], ideology.Followers.Select(f => f.Npc).Order());
+    }
+
+    /// <summary>O limite do <c>Zeal</c>: no extremo da faixa, em qualquer par de eixos, a fome e o sono críticos ainda vencem a doutrina.</summary>
+    [Fact]
+    public void No_doctrine_at_the_end_of_the_scale_keeps_a_starving_body_from_eating_or_an_exhausted_one_from_sleeping()
+    {
+        var (world, _) = LivingWorld.Simulation.Scenarios.ScenarioRunner.Create(7);
+        world.UseCultures(Rules(new IdeologyRules()));
+        CultureWorlds.Years(world, 1);
+        var model = world.CultureModel!;
+        long now = world.CurrentDate.TotalHours;
+        var person = world.Npcs.First(n => n.CultureValues is not null && !CultureSystem.IsChild(world, n) && n.Household is { } h && !world.FindHousehold(h)!.IsHomeless);
+        var home = world.FindHousehold(person.Household!.Value)!;
+        person.MoveTo(home.Location, now);
+        home.Deposit(new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.FoodResourceId), 100);
+        home.Deposit(new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.WaterResourceId), 100);
+
+        int axes = model.Norm.Length, asked = 0;
+        foreach (bool hungry in new[] { true, false })
+        {
+            person.SetHunger(hungry ? 3 : 90, now);
+            person.SetSleep(hungry ? 90 : 3, now);
+            person.SetThirst(90, now);
+            person.SetSocial(21, now); // a companhia também faz falta: é o que a doutrina do grupo puxa
+            for (int pair = 0; pair < axes * axes * 4; pair++)
+            {
+                int a = pair / 4 / axes, b = pair / 4 % axes;
+                if (a >= b) continue;
+                var preached = new SortedDictionary<int, int> { [a] = pair % 2 * CultureModel.Scale, [b] = pair / 2 % 2 * CultureModel.Scale };
+                var values = (int[])model.Norm.Clone();
+                foreach (var (axis, value) in preached) values[axis] = value;
+                person.SetCultureValues(values);
+                world.Cultures!.Ideologies = null;
+                Preach(world, person, (a, preached[a]), (b, preached[b]));
+                Assert.Equal(10, world.CultureRules!.Ideologies!.Zeal);
+                string said = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.ExplainDecision(world, person);
+                Assert.True(said.Contains($"winner={(hungry ? "Eat" : "Sleep")}:", StringComparison.Ordinal), $"{a}={preached[a]} {b}={preached[b]}: {said}");
+                asked++;
+            }
+        }
+        Assert.Equal(axes * (axes - 1) * 4, asked);
+    }
+
     /// <summary>Quem adere pensando o contrário não passa a defender o contrário com mais força.</summary>
     [Fact]
     public void Who_joins_while_still_thinking_the_opposite_decides_as_before()

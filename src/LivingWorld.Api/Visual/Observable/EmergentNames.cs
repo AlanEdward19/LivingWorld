@@ -19,6 +19,23 @@ public static class EmergentNames
     private const string Trade = "trade:", Design = "design:", Technology = "technology:", Lineage = "lineage:",
         Remedy = "remedy:", Culture = "culture:", Ideology = "ideology:", Organization = "organization:";
 
+    /// <summary>Para que serve a peça, por função de <see cref="DesignView"/>. Função nova entra aqui; sem frase, só se diz de quantas partes é.</summary>
+    private static readonly IReadOnlyDictionary<string, string> Uses = new Dictionary<string, string>
+    {
+        ["crossing"] = "atravessar a água",
+        ["carry"] = "levar coisas consigo",
+        ["haul"] = "puxar carga por terra",
+    };
+
+    /// <summary>O que cada categoria de técnica faz; a que não está aqui é dita sem inventar para que serve.</summary>
+    private static readonly IReadOnlyDictionary<string, string> Techniques = new Dictionary<string, string>
+    {
+        [EmergenceRules.MobilityCategory] = "um jeito novo de encurtar a viagem",
+        [LivingWorld.Simulation.Cities.Streets.PavingTechnique.Category] = "um jeito novo de calçar a rua",
+        [LivingWorld.Simulation.Cities.Wells.WellTechnique.Category] = "um jeito novo de cavar poço",
+        [LivingWorld.Domain.Population.Body.ContraceptionRules.FertilityControlCategory] = "um jeito novo de não engravidar",
+    };
+
     /// <summary>O texto de todas as denominações, na ordem em que foram dadas.</summary>
     public static IReadOnlyList<(Denomination Given, string Text, string Source)> All(WorldState world, PresentationNames names)
     {
@@ -51,7 +68,7 @@ public static class EmergentNames
     {
         if (entity.StartsWith(Trade, StringComparison.Ordinal)) return int.TryParse(entity.AsSpan(Trade.Length), out int id) ? names.Profession(id) : null;
         if (entity.StartsWith(Technology, StringComparison.Ordinal))
-            return entity.StartsWith($"{Technology}{EmergenceRules.MobilityCategory}:", StringComparison.Ordinal) ? "um jeito novo de encurtar a viagem" : "um jeito novo de calçar a rua";
+            return Techniques.GetValueOrDefault(entity[Technology.Length..].Split(':')[0], "um saber novo");
         if (entity.StartsWith(Lineage, StringComparison.Ordinal))
             return int.TryParse(entity.AsSpan(Lineage.Length), out int lineage) && world.LineageBook?.Find(lineage) is { } split
                 ? $"o povo que se separou{(world.Cities.FirstOrDefault(c => c.Id == split.City)?.Name is { } city ? $" em {city}" : "")} depois de gerações sem gente de fora" : null;
@@ -64,12 +81,22 @@ public static class EmergentNames
         if (NumberAfter(entity, Ideology) is { } ideology)
             return world.Cultures?.Ideologies?.Find(i => i.Id == ideology) is { } preached ? $"um jeito de viver pregado{In(world, preached.City)}: {Preached(world, preached)}" : null;
         if (NumberAfter(entity, Organization) is { } organization)
-            return world.Organizations?.Find(organization) is { } group ? $"um grupo ({group.Type}) fundado{In(world, group.City.Value)}" : null;
+            return world.Organizations?.Find(organization) is { } group ? $"um grupo ({GroupType(world, group.Type)}) fundado{In(world, group.City.Value)}" : null;
         if (!entity.StartsWith(Design, StringComparison.Ordinal) || !int.TryParse(entity.AsSpan(Design.Length), out int design)) return null;
         if (DesignQuery.Of(world, design) is not { IsSuccess: true, Value: { Lost: false } piece }) return null;
-        string use = piece.Function switch { "carry" => "levar coisas consigo", "haul" => "puxar carga por terra", _ => "atravessar a água" };
-        return piece.Parts.Count == 1 ? $"uma peça inteira para {use}" : $"uma peça de {piece.Parts.Count} partes para {use}";
+        return Piece(piece.Function, piece.Parts.Count);
     }
+
+    /// <summary>A peça em palavras: de quantas partes é e, se a função tem frase, para que serve.</summary>
+    public static string Piece(string function, int parts)
+    {
+        string made = parts == 1 ? "uma peça inteira" : $"uma peça de {parts} partes";
+        return Uses.TryGetValue(function, out var use) ? $"{made} para {use}" : made;
+    }
+
+    /// <summary>O tipo do grupo como se lê: o nome que o cenário lhe deu ou, sem ele, o identificador em palavras.</summary>
+    private static string GroupType(WorldState world, string type) =>
+        world.OrganizationRules?.Find(type)?.Name is { Length: > 0 } name ? name : type.Replace('-', ' ').Replace('_', ' ').Trim().ToLowerInvariant();
 
     private static long? NumberAfter(string entity, string kind) =>
         entity.StartsWith(kind, StringComparison.Ordinal) && long.TryParse(entity.AsSpan(kind.Length), out long id) ? id : null;

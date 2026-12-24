@@ -109,7 +109,7 @@ public sealed class InventionSystem : ISimulationSystem
             }
             if (mind.BusyUntilTick > now || frustration < rules.FrustrationThresholdMinutes || ledger.OrderIndex(mind.NpcId) >= 0
                 || PrototypeBench.Busy(world, mind.NpcId)) continue;
-            if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home) continue;
+            if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home || PrototypeBench.TooFrail(world, npc)) continue;
             if (ledger.BestCraftSpeed(home.Value, rules) > 0) continue;
 
             var rng = ctx.OneShot($"invent-{npc.Id.Value}-{now}");

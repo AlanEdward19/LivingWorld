@@ -246,6 +246,7 @@ public sealed class NatalitySystem : ISimulationSystem
             LastConceptionTick = conceived,
             Pregnancy = new PregnancyState(conceived, endTick, father.Id.Value, sexes, days, loss, Identical: identical),
         });
+        HouseholdCare.OnConceived(world, mother); // #151
         ctx.ScheduleEvent(endTick, SystemName, $"{mother.Id.Value}|{father.Id.Value}|{household.Id.Value}|{conceptionStock}");
 
         // AD-139: grávida sem união — quando a barriga aparece, a família e a vila reagem

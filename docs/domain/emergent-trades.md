@@ -24,7 +24,7 @@ Uma vez por mês, só com o bloco no cenário:
 2. **Reconhecimento.** `MinPractitioners` pessoas da mesma cidade com `MinMonths` de prática: a cada mês, `RecognitionChancePm` de chance de a
    cidade passar a tratá-la por ofício. Id do ofício e da habilidade saem do RNG do mundo.
 3. **Consequência.** O salário sobe tanto quanto a junção rende (`SynergyPm` da segunda habilidade, sem passar do teto); a obra e a pesca
-   de quem tem a habilidade nova rendem até `ActivityOutputPm` a mais; quem o pratica passa a exercê-lo; os outros aprendem deles; o jovem só o
+   de quem tem a habilidade nova rendem até `ActivityOutputPm` a mais; quem ainda o pratica, e não se aposentou, passa a exercê-lo; os outros aprendem deles; o jovem só o
    escolhe onde alguém o exerce; gente de fora não chega com ele.
 4. **Esquecimento.** `ForgetAfterMonths` sem ninguém vivo que o exerça ou saiba: sai do que se pode escolher, do lugar e da tabela de salários, e
    deixa de contar em `MaxTrades`. Se a prática volta, volta o mesmo, com o mesmo id e salário.

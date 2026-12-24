@@ -65,6 +65,7 @@ public sealed class IdeologySystem : ISimulationSystem
         var leaving = new List<(Ideology Ideology, long Npc)>();
         foreach (var npc in adults)
         {
+            if (npc.ControllerId is not null) continue; // o que o personagem do jogador segue é escolha dele: não entra nem sai sozinho
             var close = CloseTo(world, model.Rules, npc);
             long draw = unchecked(npc.Id.Value * 1_000_003L + ctx.CurrentTick);
             if (follows.TryGetValue(npc.Id.Value, out var own))
@@ -126,7 +127,7 @@ public sealed class IdeologySystem : ISimulationSystem
             if (push < rules.MinShock * CultureModel.Scale / 100) continue;
             var rng = ctx.OneShot(FormattableString.Invariant($"ideology-{city.Id.Value}-{ctx.CurrentTick}"));
             if (rng.NextDouble() >= rules.FoundingPerYear) continue;
-            var free = people.Where(n => ledger.Ideologies?.Exists(i => i.Followers.Exists(f => f.Npc == n.Id.Value)) != true).ToList();
+            var free = people.Where(n => n.ControllerId is null && ledger.Ideologies?.Exists(i => i.Followers.Exists(f => f.Npc == n.Id.Value)) != true).ToList();
             if (free.Count == 0) continue;
             // quem é aberto ao novo e ambicioso tem mais chance de ser o fundador
             var founder = free.MaxBy(n => (rng.NextDouble() * (1 + n.Personality.Openness + n.Personality.Ambition), -n.Id.Value))!;

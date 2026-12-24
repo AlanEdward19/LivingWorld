@@ -12,16 +12,22 @@ public static class DesignEndpoints
     public static void MapDesignEndpoints(this WebApplication app, WorldHost host)
     {
         app.MapGet("/designs", () => Results.Ok(DesignQuery.All(host.Current)));
-        app.MapGet("/designs/{id:int}", (int id, PresentationNameResolver names) =>
+        app.MapGet("/designs/{id:int}", (int id, PresentationNameResolver names, SavedWorldLibrary library) =>
         {
-            var result = DesignQuery.Of(host.Current, id);
-            return result.IsSuccess ? Results.Ok(Named(host.Current, names, result.Value!)) : Results.NotFound();
+            lock (library.Gate) // os nomes crescem no laço de tick
+            {
+                var result = DesignQuery.Of(host.Current, id);
+                return result.IsSuccess ? Results.Ok(Named(host.Current, names, result.Value!)) : Results.NotFound();
+            }
         });
         // AD-143: o fato (e os relatos que nasceram dele) aponta para o design, vivo ou lápide
-        app.MapGet("/designs/by-fact/{factId:long}", (long factId, PresentationNameResolver names) =>
+        app.MapGet("/designs/by-fact/{factId:long}", (long factId, PresentationNameResolver names, SavedWorldLibrary library) =>
         {
-            var result = DesignQuery.OfFact(host.Current, new LivingWorld.Domain.Shared.FactId(factId));
-            return result.IsSuccess ? Results.Ok(Named(host.Current, names, result.Value!)) : Results.NotFound();
+            lock (library.Gate)
+            {
+                var result = DesignQuery.OfFact(host.Current, new LivingWorld.Domain.Shared.FactId(factId));
+                return result.IsSuccess ? Results.Ok(Named(host.Current, names, result.Value!)) : Results.NotFound();
+            }
         });
     }
 

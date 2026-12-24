@@ -117,6 +117,45 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
         Assert.Equal((0.0, 0.0), (PostpartumCare.Deficit(world, baby, now), PostpartumCare.Deficit(off, other, off.CurrentDate.TotalHours)));
     }
 
+    /// <summary>#161 com #151: a parida triste com a mãe velha em casa. A avó que ainda se vira cobre a casa e as mamadas; a que depende de
+    /// cuidado não cobre nenhuma das duas, e o bebê fica como o da mãe sozinha.</summary>
+    [Fact]
+    public void A_dependent_grandmother_covers_neither_the_lying_in_nor_the_feeds_of_a_sad_mother()
+    {
+        (double Missing, double Resting, bool Helped) House(bool? dependent)
+        {
+            var world = HormonesTests.World(Rules(1));
+            var (mother, baby) = Newborn(world, Helper.None);
+            long now = world.CurrentDate.TotalHours;
+            var care = LivingWorld.Simulation.Population.Family.HouseholdCare.Rules(world)!;
+            world.HouseholdCareBook.EnsureMother(mother.Id.Value);
+            if (dependent is { } depends)
+            {
+                var grandmother = HormonesTests.Person(world, Sex.Female, 74);
+                world.FindHousehold(mother.Household!.Value)!.AddMember(grandmother.Id);
+                grandmother.JoinHousehold(mother.Household.Value);
+                world.HouseholdCareBook.EnsureElder(grandmother.Id.Value, now).Dependent = depends; // nos dois casos já largou o trabalho pesado
+            }
+            new LivingWorld.Simulation.Population.Family.HouseholdCareSystem().Tick(world,
+                new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, new NoEvents()));
+            return (PostpartumCare.Deficit(world, baby, now),
+                LivingWorld.Simulation.Population.Family.HouseholdCare.MotherRestShare(world, care, mother, now),
+                world.HouseholdCare!.MotherOf(mother.Id.Value)!.Helper is not null);
+        }
+
+        var (alone, able, frail) = (House(null), House(false), House(true));
+
+        Assert.True(alone.Missing > 0);
+        Assert.Equal(alone, frail);
+        Assert.True(able.Helped && able.Resting > alone.Resting, $"{able} contra {alone}");
+        Assert.True(able.Missing < 0.6 * alone.Missing, $"{able} contra {alone}");
+    }
+
+    private sealed class NoEvents : IWorldEventSink
+    {
+        public void Record(WorldEvent evt) { }
+    }
+
     /// <summary>#165: o pai preso e a ama presa seguem na casa do livro, mas não estão lá: o bebê fica como o da mãe sozinha, e volta a ter
     /// quem cubra quando soltam.</summary>
     [Fact]

@@ -38,8 +38,9 @@ internal static class LineageProbe
 
     private sealed class Matchmaker(bool routeOpen, CityId a, CityId b) : ISimulationSystem
     {
-        /// <summary>Terra para tantos casais em idade de ter filhos por aldeia: o tamanho fica estável por séculos, sem explosão nem sumiço.</summary>
-        private const int Farms = 18;
+        /// <summary>Terra para tantos casais em idade de ter filhos por aldeia: o tamanho fica estável por séculos, sem explosão nem sumiço.
+        /// Com 18, em 5 de 80 aldeias isoladas (sementes 1 a 40) chegava o dia em que todos eram primos, ninguém podia casar e ela acabava; com 26, em 1 de 40.</summary>
+        private const int Farms = 26;
 
         public string Name => "probe-matchmaker";
         public TickFrequency Frequency => TickFrequency.Monthly;

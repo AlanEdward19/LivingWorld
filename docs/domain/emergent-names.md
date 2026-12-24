@@ -1,6 +1,6 @@
 # Nomes, novidade e linhagens do que emerge
 
-> Issue #61, [ADR-0013](../adr/ADR-0013-emergencia-aberta-motor-estrutura-llm-nome.md) e [ADR-0014](../adr/ADR-0014-canonico-vs-volatil.md). Código:
+> Issue #61, [ADR-0085](../adr/ADR-0085-nome-novidade-linhagem-ideologia.md), [ADR-0013](../adr/ADR-0013-emergencia-aberta-motor-estrutura-llm-nome.md) e [ADR-0014](../adr/ADR-0014-canonico-vs-volatil.md). Código:
 > `src/LivingWorld.Simulation/Naming/`, `Invention/DesignNovelty.cs`, `Population/Lineages/`. Três blocos opcionais do cenário, desligados por padrão;
 > sem eles o mundo é byte a byte o de antes. Um pacote ([packs](packs.md)) também os traz.
 
@@ -19,6 +19,7 @@ A coisa ganha nome **na hora em que nasce**, dado pelo povo de quem a fez; cada 
 | Ideologia ([ideology](ideology.md)) | `ideology:{id}` | cultura de cada adepto |
 | Organização | `organization:{id}` | cultura dos membros |
 
+A frase que diz o que é a coisa fica em `EmergentNames` (`Uses` e `Techniques`); função sem frase é dita sem inventar para que serve.
 Tipo novo de coisa entra com `AtBirth` onde ele nasce e uma linha em `EmergentNamingSystem.Sources`. O **fato** (cultura, coisa, token, quando, quem) é canônico
 (`Denominations`). O **texto** não: é uma palavra feita das sílabas da cultura e do token, sempre a mesma; a LLM pode propor outra, que só troca o
 rótulo ([regras de aceite](emergent-trades.md#nome)). Nada nasce por ter nome, e nada espera nome para existir.
@@ -60,6 +61,8 @@ resto, vira uma linhagem própria (evento `LineageSplit`). Não há raça declar
 
 **É lento de propósito.** Em aldeias de ~150 pessoas, 600 anos sem contato dão distância de 140 a 230; com dois jovens de cada lado trocando de
 aldeia por ano, 36 a 63. Em 100 anos com o padrão ninguém se separa; um mundo que queira ver isso baixa o limiar.
+Quem atravessa para outro universo leva os genes escritos no corpo. A linhagem é registro do livro de cada universo: onde ela não existe, a pessoa conta
+como a de todos (0), e volta a ser da sua ao voltar para casa.
 Quem ainda está só na população agregada de uma cidade não entra na conta; ao ganhar vida própria, tem genes de fundador.
 
 ## Leitura e medida

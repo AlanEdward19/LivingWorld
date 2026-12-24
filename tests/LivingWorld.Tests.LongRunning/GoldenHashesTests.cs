@@ -37,6 +37,9 @@ public class GoldenHashesTests
             // #161: com as regras dela desligadas o mundo é o de antes: gravado com o hash que a main tinha no default
             new(ScenarioRunner.ReproductionExtrasOff, 42, 3650, ScenarioRunner.RunAndHash(42, 3650, ScenarioRunner.ReproductionExtrasOff).Item1),
             new(ScenarioRunner.ReproductionExtrasOff, 42, 17280, ScenarioRunner.RunAndHash(42, 17280, ScenarioRunner.ReproductionExtrasOff).Item1),
+            // #151: com a regra dela desligada o mundo é o de antes: gravado com o hash que a main tinha no default
+            new(ScenarioRunner.HouseholdCareOff, 42, 3650, ScenarioRunner.RunAndHash(42, 3650, ScenarioRunner.HouseholdCareOff).Item1),
+            new(ScenarioRunner.HouseholdCareOff, 42, 17280, ScenarioRunner.RunAndHash(42, 17280, ScenarioRunner.HouseholdCareOff).Item1),
         };
         File.WriteAllText(GoldenPath, JsonSerializer.Serialize(entries, new JsonSerializerOptions { WriteIndented = true }));
     }

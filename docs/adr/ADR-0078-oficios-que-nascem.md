@@ -1,8 +1,8 @@
 # ADR-0078: Ofícios que nascem da prática e o nome que cada povo lhes dá
 
-- **Status**: proposto (número e as quatro escolhas abaixo dados pela orquestração em 2026-12-23; passa a "aceito" quando o dono confirmar no PR #826)
+- **Status**: aceito pela orquestração em 2026-12-24, por delegação do dono relatada no PR #826; ele pode reverter
 - **Data**: 2026-12-23
-- **Decisores**: Alan Edward (dono, a confirmar), agente da #96
+- **Decisores**: orquestração (por delegação do dono), agente da #96
 
 ## Contexto
 A [ADR-0013](ADR-0013-open-emergence.md) diz que o motor cria a estrutura e a LLM só dá o nome. Ofício e habilidade ainda eram catálogo fixo do período: por mais

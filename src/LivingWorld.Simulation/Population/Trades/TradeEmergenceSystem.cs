@@ -5,6 +5,7 @@ using LivingWorld.Domain.Population.Trades;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Naming;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Skills;
 using LivingWorld.Simulation.Scheduling;
 
@@ -66,6 +67,7 @@ public sealed class TradeEmergenceSystem(SkillsRules skillsRules) : ISimulationS
     private static string? JoinedSkills(WorldState world, EmergentTradeRules rules, SkillsRules skills, Npc npc)
     {
         if (npc.Employer is not { } employer || world.FindWorkplace(employer) is not { } place || place.PayrollFailed) return null;
+        if (world.IsHeld(npc.Id)) return null; // #165: preso ou sequestrado guarda o emprego, mas não o pratica
         if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out int type) || type != place.LocationType.Id) return null;
         if (!skills.SkillByProfession.TryGetValue(npc.Profession.Id, out var own)) return null;
         double floor = rules.MinSkillPercent / 100.0 * skills.Cap;
@@ -160,7 +162,7 @@ public sealed class TradeEmergenceSystem(SkillsRules skillsRules) : ISimulationS
         Denominating.Give(world, ctx, EntityOf(trade), founder.Culture.Id, founder.Id.Value); // nasce com o nome que o povo do fundador lhe deu
     }
 
-    /// <summary>Quem já pratica o que virou ofício passa a exercê-lo, se está no lugar dele (ou sem emprego, no trabalho sem lugar).</summary>
+    /// <summary>Quem já pratica o que virou ofício passa a exercê-lo, se está no lugar dele (ou ainda vive dele, no trabalho sem lugar).</summary>
     private void Adopt(WorldState world, TickContext ctx, EmergentTradeRules rules, TradeBook book)
     {
         if (book.Trades.Count == 0) return;
@@ -180,7 +182,8 @@ public sealed class TradeEmergenceSystem(SkillsRules skillsRules) : ISimulationS
             }
             else
             {
-                if (npc.Employer is not null) continue;
+                // só quem ainda vive disto: quem largou há anos ou se aposentou (#760) guarda os meses, não o trabalho
+                if (npc.Employer is not null || p.Idle > 0 || HouseholdCare.IsRetired(world, npc.Id)) continue;
                 // quem vive de dois trabalhos sem lugar fica com o que já é o seu enquanto o pratica
                 if (book.Find(npc.Profession.Id) is { Activity: { } mine } && book.FindPractice(p.Npc, EmergentTrade.ActivityKey(mine)) is { Idle: 0 }) continue;
                 npc.ChangeTrade(TradeWork.PlacedTradeOf(world, npc), ctx.CurrentTick); // o ofício de antes que fica guardado é o que tem lugar

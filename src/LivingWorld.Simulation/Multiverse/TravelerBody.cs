@@ -8,6 +8,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Lineages;
 
 namespace LivingWorld.Simulation.Multiverse;
 
@@ -36,6 +37,14 @@ internal static class TravelerBody
 
     internal static JsonObject Of(Npc npc) => JsonSerializer.SerializeToNode(npc, WorldSnapshot.SnapshotJsonOptions)!.AsObject();
 
+    /// <summary>O corpo na partida. Os genes do povo vão escritos: o do fundador é lido da semente do mundo (#61), e noutro universo seria outro.</summary>
+    internal static JsonObject Leaving(WorldState world, Npc npc)
+    {
+        var body = Of(npc);
+        if (world.LineageRules is not null) body[nameof(Npc.LineageGenome)] = LineageGenes.Of(world, npc);
+        return body;
+    }
+
     /// <summary>O corpo pronto para nascer em <paramref name="world"/> com <paramref name="id"/>. Com <paramref name="own"/> (o corpo que
     /// ele deixou aqui), a casa, a família e o ofício são os de lá; sem ele, chega estranho.</summary>
     internal static Npc Rebuild(WorldState world, TravelerCapsule capsule, NpcId id, Npc? own, Func<long, long?> samePerson, List<LeftBehind> lost, out ForeignKnowledge? waiting)
@@ -54,6 +63,9 @@ internal static class TravelerBody
         body[nameof(Npc.City)] = Json(own?.City ?? world.Cities.OrderBy(c => c.Id.Value).First().Id);
         body[nameof(Npc.CurrentLocation)] = Json(own?.CurrentLocation ?? world.Cities.OrderBy(c => c.Id.Value).First().Location);
         Relate(body, left, samePerson, SameMap(world, capsule));
+        // #61: a linhagem é um registro do livro de cada universo; a que aqui não existe conta como a de todos (0). Os genes ficam: os filhos dizem
+        if (left?[nameof(Npc.Lineage)] is { } lineage) body[nameof(Npc.Lineage)] = lineage.DeepClone();
+        else if (!SameMap(world, capsule) || world.LineageBook?.Find(body[nameof(Npc.Lineage)]?.GetValue<int>() ?? 0) is null) body.Remove(nameof(Npc.Lineage));
         waiting = Translate(world, capsule, body, left, lost);
         return body.Deserialize<Npc>(WorldSnapshot.SnapshotJsonOptions)!;
     }
