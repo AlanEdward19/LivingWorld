@@ -38,6 +38,7 @@ func test_the_search_notice_opens_the_vacancies_once_and_only_after_the_first_re
 	hud._note_career(view)
 	eq(shown, [], "a primeira leitura aprende sem abrir o passado")
 	view = {"stopKinds": [], "notices": [{"id": 1, "kind": "search", "text": "x"}, {"id": 2, "kind": "search", "text": "2 vaga(s)"}], "listings": LISTINGS, "job": null}
+	hud._asked_search = true # o jogador mandou ler
 	hud._note_career(view)
 	eq(shown, [2], "o aviso novo do jornal abre as vagas")
 	hud._note_career(view)
