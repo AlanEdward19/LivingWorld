@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Compara 6000 NPCs em braços alternados. Uso: bash scripts/compare-creation-cost.sh <checkout-base> [diretório-saída]
+# O limite de +5% vale para o que não oscila com a máquina: os bytes alocados e o menor tempo das nove criações (#162). A mediana do
+# tempo sai no resultado, mas não decide: com a mesma versão nos dois braços ela já variou de 0,89 a 1,13.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BASE="${1:?informe o checkout base com o mesmo WorldCreationCostTests}"
@@ -20,11 +22,17 @@ from pathlib import Path
 out = Path(sys.argv[1])
 result = {}
 for arm in ['before', 'after']:
-    samples = [float(value) for file in sorted(out.glob(f'{arm}-*.txt')) for value in file.read_text(encoding='utf-8').split(',')]
-    result[arm] = {'samplesMs': samples, 'medianMs': statistics.median(samples)}
-result['ratio'] = result['after']['medianMs'] / result['before']['medianMs']
+    lines = [file.read_text(encoding='utf-8').splitlines() for file in sorted(out.glob(f'{arm}-*.txt'))]
+    if not lines or any(len(line) < 2 for line in lines):
+        raise SystemExit(f'{arm}: sem a linha dos bytes alocados; o checkout precisa do mesmo WorldCreationCostTests')
+    samples = [float(value) for line in lines for value in line[0].split(',')]
+    allocated = [int(value) for line in lines for value in line[1].split(',')]
+    result[arm] = {'samplesMs': samples, 'medianMs': statistics.median(samples), 'minMs': min(samples), 'medianBytes': statistics.median(allocated)}
+result['medianTimeRatio'] = result['after']['medianMs'] / result['before']['medianMs']
+result['timeRatio'] = result['after']['minMs'] / result['before']['minMs']
+result['bytesRatio'] = result['after']['medianBytes'] / result['before']['medianBytes']
 with open(out / 'comparison.json', 'w', encoding='utf-8', newline='\n') as fh: fh.write(json.dumps(result, indent=2) + '\n')
 print(json.dumps(result))
-if result['ratio'] > 1.05:
+if max(result['timeRatio'], result['bytesRatio']) > 1.05:
     raise SystemExit('criação excede o limite de +5% da issue #67')
 PY
