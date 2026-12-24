@@ -1,6 +1,7 @@
 extends "res://tests/test_base.gd"
 ## #689: a porta. Na cidade não existe nó nem conta do cosmos; sem a rota o zoom só para, calado; ao voltar o mapa está como era.
 
+const ActionMenu := preload("res://Scenes/action_menu.gd")
 const App := preload("res://Scenes/app.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
 const Fx := preload("res://tests/fixtures.gd")
@@ -178,7 +179,7 @@ func test_without_the_route_the_zoom_just_stops() -> void:
 	check(not app.cosmos.active(), "sem rota não há visão")
 	eq(app.find_children("Cosmos", "", true, false).size(), 0, "nem nó, nem aviso")
 	eq(app.transport.calls.filter(func(c): return c.contains("/cosmos/")).size(), 1, "e pergunta uma vez só, não a cada giro da roda")
-	eq(app.cosmos.button, null)
+	eq(app.cosmos.offered(), false, "e o menu não promete o espaço")
 	await _drop(app)
 
 
@@ -207,14 +208,14 @@ func test_a_body_in_control_has_no_space_zoom() -> void:
 
 func test_the_button_goes_up_and_comes_back() -> void:
 	var app = await _app()
+	check(not "space" in ActionMenu.ids(app.observer_menu.entries()), "antes de o servidor responder o menu não promete o espaço")
 	await app.cosmos.open(0.0)
-	var button: Button = app.cosmos.button
-	check(button != null and button.text.contains("Espaço"), "o atalho aparece depois que o servidor respondeu")
+	check("space" in ActionMenu.ids(app.observer_menu.entries()), "o atalho aparece no menu depois que o servidor respondeu")
 	app.cosmos.view.go_level(1.0)
-	button.pressed.emit()
+	await app.observer_menu.choose("space")
 	eq(app.cosmos.view.camera.route.level, app.cosmos.view.camera.low, "aberto, o botão leva para casa, no zoom de onde saiu")
 	app.cosmos.close()
-	button.pressed.emit()
+	app.observer_menu.choose("space")
 	check(await wait_until(app.cosmos.active), "fechado, o botão abre de novo")
 	var view = app.cosmos.view
 	check(await wait_until(func() -> bool: return view.ready_to_show))

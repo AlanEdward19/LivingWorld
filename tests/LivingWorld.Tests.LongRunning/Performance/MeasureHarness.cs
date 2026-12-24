@@ -53,6 +53,8 @@ public class MeasureHarness
         if (Brain is { } brain) world.UseBrain(brain);
         // #115: LW_MEASURE_CULTURE=1 liga a cultura do preset (o custo dela na mesma árvore)
         if (Environment.GetEnvironmentVariable("LW_MEASURE_CULTURE") == "1") world.UseCultures(new LivingWorld.Domain.Cultures.CultureRules());
+        // #116: LW_MEASURE_ORGANIZATIONS=1 liga as organizações do preset (o custo delas na mesma árvore)
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_ORGANIZATIONS") == "1") world.UseOrganizations(new LivingWorld.Domain.Organizations.OrganizationRules());
         // LW_MEASURE_NO_INVENTION=1 desliga a invenção (AD-143): mede o custo dela na mesma árvore, com o mesmo código
         if (Environment.GetEnvironmentVariable("LW_MEASURE_NO_INVENTION") == "1") world.UseInvention(null);
         // LW_MEASURE_CHEMISTRY=1 liga o bloco opcional Invention.Chemistry (#177): mede o custo dele ligado
