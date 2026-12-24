@@ -51,20 +51,23 @@ static func foot_path(u: float, stride: float, lift: float, duty: float) -> Vect
 	return Vector2(stride * (-0.5 + smoothstep(0.0, 1.0, v)), lift * sin(PI * v))
 
 
-const WALK_EXCURSION := 0.40 ## #256: amplitude do pé no apoio andando (±0,20 na perna de 0,34, o quadril desce o que o alcance pede): passada calma do boneco
-const RUN_EXCURSION := 0.44
+const WALK_REACH := 1.18 ## #256/#592: a amplitude do pé no apoio vai até isto × a perna, andando (±0,20 na perna de 0,34) e correndo: o quadril desce o que o alcance pede
+const RUN_REACH := 1.29
+const WALK_GROWTH := 0.53 ## #592: até lá ela cresce com a raiz da velocidade, como em gente: um adulto a 1,1 m/s dá ~100 passos/min de 0,66 m; a 1,4 m/s, ~115 de 0,74 m
+const RUN_GROWTH := 0.39 ## e a 3 m/s corre a ~165 passos/min
 const WALK_DUTY := 0.55 ## fração do ciclo com o pé no chão ao andar (0,6 era de quem anda apertado: pedia cadência de trote)
 const MIN_CYCLES := 0.55 ## ciclos/s mínimos (1,1 passos/s): mais devagar que isto o passo encurta em vez de arrastar
 
 ## #256: a passada pela velocidade REAL desenhada: `speed` em unidades de mundo/s (a célula tem `cell_meters` m) e `body_scale` a escala
 ## do corpo (altura). Sem deslize: o pé de apoio recua `stride` (unidades do boneco) em `duty` do ciclo na velocidade do corpo, então
-## ciclos/s = v·duty/stride. A amplitude é a do tamanho do corpo (teto de andar ou correr, menor em criança e idoso); só se encurta
+## ciclos/s = v·duty/stride. A amplitude cresce com a velocidade até o teto da perna `leg` (menor em criança e idoso) e se encurta
 ## quando andar tão devagar pediria menos de MIN_CYCLES. Devolve {stride, duty, cycles (ciclos/s), steps (passos/s), mps (m/s)}.
-static func gait_params(speed: float, body_scale: float, stage: String, run: float, cell_meters: float) -> Dictionary:
+static func gait_params(speed: float, body_scale: float, stage: String, run: float, cell_meters: float, leg: float = THIGH + SHIN) -> Dictionary:
 	var local_speed := speed / maxf(body_scale, 0.01) # unidades do boneco por segundo (o boneco é desenhado ×escala no mundo)
 	var duty := lerpf(WALK_DUTY, 0.4, run)
-	var stride := lerpf(WALK_EXCURSION, RUN_EXCURSION, run) * stride_factor(stage)
-	stride = minf(stride, local_speed * duty / MIN_CYCLES) if local_speed > 0.0001 else stride
+	var stride := lerpf(WALK_REACH, RUN_REACH, run) * leg * stride_factor(stage)
+	if local_speed > 0.0001:
+		stride = minf(stride, minf(lerpf(WALK_GROWTH, RUN_GROWTH, run) * sqrt(local_speed) * stride_factor(stage), local_speed * duty / MIN_CYCLES))
 	var cycles := local_speed * duty / maxf(stride, 0.0001)
 	return {"stride": stride, "duty": duty, "cycles": cycles, "steps": cycles * 2.0, "mps": speed * cell_meters}
 
@@ -151,7 +154,7 @@ static func head_factor(stage: String) -> float:
 static func stride_factor(stage: String) -> float:
 	match stage:
 		"elder":
-			return 0.8
+			return 0.9 # #592: andar mais devagar já lhe encurta o passo
 		"child":
 			return 0.85
 		"baby":

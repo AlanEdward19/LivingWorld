@@ -138,7 +138,7 @@ static func probe(actor: Node3D, floor_y: Callable, boxes: Array, uneven := fals
 ## da coxa perto do quadril; a saia só conta em quem está deitado (sentado, ela pende).
 static func rest_gap(actor: Node3D, floor_y: Callable, boxes: Array) -> float:
 	var meters := Grid.cell_meters
-	var hip: Vector3 = (actor._body as Node3D).global_transform * Vector3(0, Pose.HIP_Y, 0)
+	var hip: Vector3 = (actor._body as Node3D).global_transform * Vector3(0, actor.hip_y, 0)
 	var near := REST_NEAR_M / meters
 	var parts := ["tronco", "quadril", "coxa"]
 	if (actor._body as Node3D).global_basis.y.normalized().y < 0.5:

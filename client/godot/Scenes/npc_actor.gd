@@ -427,7 +427,7 @@ func swing() -> Dictionary:
 	if _swing.is_empty():
 		var posture := String(spec.get("posture", ""))
 		_swing = SwingRoom.measure(_tool_kind, float({"slump": 0.18, "hunch": 0.12, "down": 0.08}.get(posture, 0.0)) + float(form.get("stoop", 0.0)),
-			float({"slump": 0.03, "hunch": 0.04, "light": 0.025}.get(posture, 0.0)))
+			float({"slump": 0.03, "hunch": 0.04, "light": 0.025}.get(posture, 0.0)), hip_y)
 	return _swing
 
 
