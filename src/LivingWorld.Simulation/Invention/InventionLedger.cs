@@ -904,7 +904,16 @@ public sealed partial class InventionLedger
     {
         int i = CarriedIndex(npcId, int.MinValue);
         for (i = i >= 0 ? i : ~i; i < Carried.Count && Carried[i].NpcId == npcId; i++)
-            if (Carried[i].Owner != Hands.Pack) return i;
+            if (Carried[i].Owner != Hands.Pack && !Hands.IsLaid(Carried[i].Owner)) return i;
+        return -1;
+    }
+
+    /// <summary>#1228: a primeira linha do que a pessoa deixou pousado em casa, ou -1.</summary>
+    internal int LaidIndex(long npcId)
+    {
+        int i = CarriedIndex(npcId, int.MinValue);
+        for (i = i >= 0 ? i : ~i; i < Carried.Count && Carried[i].NpcId == npcId; i++)
+            if (Hands.IsLaid(Carried[i].Owner)) return i;
         return -1;
     }
 
@@ -933,7 +942,7 @@ public sealed partial class InventionLedger
         long grams = 0;
         var span = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(Carried);
         for (; i < span.Length && span[i].NpcId == npcId; i++)
-            grams += (long)span[i].Quantity * rules.UnitGramsOf(span[i].ResourceId);
+            if (!Hands.IsLaid(span[i].Owner)) grams += (long)span[i].Quantity * rules.UnitGramsOf(span[i].ResourceId);
         return grams;
     }
 
@@ -948,7 +957,7 @@ public sealed partial class InventionLedger
     public long CarriedTotal(int resourceId)
     {
         long total = 0;
-        foreach (var load in Carried) if (load.ResourceId == resourceId && load.Owner != Hands.Work) total += load.Quantity; // o material de obra já saiu da conta ao ser pego
+        foreach (var load in Carried) if (load.ResourceId == resourceId && Hands.Kind(load.Owner) != Hands.Work) total += load.Quantity; // o material de obra já saiu da conta ao ser pego
         return total;
     }
 

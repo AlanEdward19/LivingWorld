@@ -15,10 +15,13 @@ public sealed class MultiverseState
     private readonly List<CrossingRequest> _requests;
     private readonly List<Recollection> _recollections;
     private readonly List<WaitingKnowledge> _waiting;
+    private readonly List<OngoingCrossing> _ongoing;
+    private readonly List<GroundMark> _marks;
 
     public MultiverseState(MultiverseRules rules, UniverseLineage? lineage = null, IReadOnlyList<TravelerLink>? travelers = null,
         IReadOnlyList<AbsentPerson>? absent = null, IReadOnlyList<CrossingRequest>? requests = null, long nextCrossing = 0,
-        IReadOnlyList<Recollection>? recollections = null, IReadOnlyList<WaitingKnowledge>? waiting = null)
+        IReadOnlyList<Recollection>? recollections = null, IReadOnlyList<WaitingKnowledge>? waiting = null,
+        IReadOnlyList<OngoingCrossing>? ongoing = null, IReadOnlyList<GroundMark>? marks = null)
     {
         Rules = rules;
         Lineage = lineage;
@@ -27,6 +30,8 @@ public sealed class MultiverseState
         _requests = [.. requests ?? []];
         _recollections = [.. recollections ?? []];
         _waiting = [.. waiting ?? []];
+        _ongoing = [.. ongoing ?? []];
+        _marks = [.. marks ?? []];
         NextCrossing = nextCrossing;
     }
 
@@ -51,6 +56,33 @@ public sealed class MultiverseState
     /// <summary>O que cada um sabe e aqui não existe (#756), seja visitante ou daqui; nulo = nada.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<WaitingKnowledge>? Waiting => _waiting.Count == 0 ? null : _waiting;
+
+    /// <summary>As travessias em curso (#1166), na ordem em que começaram; nulo = nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<OngoingCrossing>? Ongoing => _ongoing.Count == 0 ? null : _ongoing;
+
+    /// <summary>As marcas que as passagens deixaram no chão daqui (#1166); nulo = nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GroundMark>? Marks => _marks.Count == 0 ? null : _marks;
+
+    /// <summary>Alguém passou por uma passagem em etapas e só falta o hospedeiro levá-lo: ele não espera a virada do dia.</summary>
+    [JsonIgnore]
+    public bool PassageOpen
+    {
+        get
+        {
+            foreach (var request in _requests)
+                if (request.Rolled is not null) return true;
+            return false;
+        }
+    }
+
+    public OngoingCrossing? OngoingOf(NpcId npc)
+    {
+        foreach (var crossing in _ongoing)
+            if (crossing.Npc == npc) return crossing;
+        return null;
+    }
 
     /// <summary>Número da próxima travessia que sai daqui (parte do id dela).</summary>
     public long NextCrossing { get; private set; }
@@ -90,7 +122,25 @@ public sealed class MultiverseState
     {
         int at = _requests.FindLastIndex(r => r.Npc == npc && r.Source == source && r.Costs is null);
         if (at >= 0) _requests[at] = _requests[at] with { Costs = costs };
+        if (OngoingOf(npc) is { } begun && begun.Source == source) Put(begun with { Costs = [.. costs, .. begun.Costs ?? []] });
     }
+
+    internal void Put(OngoingCrossing crossing)
+    {
+        int at = _ongoing.FindIndex(o => o.Npc == crossing.Npc);
+        if (at >= 0) _ongoing[at] = crossing; else _ongoing.Add(crossing);
+    }
+
+    internal void Ended(NpcId npc) => _ongoing.RemoveAll(o => o.Npc == npc);
+
+    /// <summary>Uma marca por célula: a nova toma o lugar da que havia.</summary>
+    internal void Marked(GroundMark mark)
+    {
+        _marks.RemoveAll(m => m.Cell == mark.Cell);
+        _marks.Add(mark);
+    }
+
+    internal void Faded(long nowMs) => _marks.RemoveAll(m => m.UntilMs <= nowMs);
     internal void Answered(CrossingRequest request) => _requests.Remove(request);
 }
 
@@ -120,7 +170,21 @@ public sealed record Recollection(long Memory, ulong FromSeed, long FromId);
 
 /// <summary>Travessia pedida dentro do mundo (efeito de poder). <paramref name="ToMs"/> = volta no tempo; nulo = a outro universo, que
 /// o hospedeiro escolhe (a casa de quem está fora; senão o mais próximo). <paramref name="Costs"/>: o que o poder já cobrou, para
-/// devolver se o hospedeiro recusar.</summary>
+/// devolver se o hospedeiro recusar.
+/// Os outros só vêm de uma travessia em etapas (#1166): <paramref name="Rolled"/>, o que a história já respondeu; <paramref name="ToSeed"/>, o universo
+/// escolhido; <paramref name="LineName"/>, o nome pedido para a linha; <paramref name="Spent"/>, o objeto que se gastou; <paramref name="Passage"/>, por
+/// onde vai; <paramref name="Crooked"/>, levado à força; <paramref name="With"/>, quem passa junto.</summary>
 public sealed record CrossingRequest(
     NpcId Npc, long AtMs, string Source, long? ToMs = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Costs = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Costs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CrossingAttempt? Rolled = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? ToSeed = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LineName = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Spent = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Passage = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Crooked = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<NpcId>? With = null)
+{
+    /// <summary>O que devolver a quem não foi.</summary>
+    [JsonIgnore] public CrossingPrice Paid => new(Costs ?? [], Spent is { } resource ? new Domain.Geography.ResourceType(resource) : null);
+}

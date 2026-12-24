@@ -186,6 +186,7 @@ public class CultureSystemTests
     private static readonly CultureRules Harsh = Rules with
     {
         SplitYears = 3,
+        SplitMinResidents = 20,
         MaxExperiencePerYear = 12,
         Experiences = [new CultureExperience("OutbreakStarted", "city:2", new Dictionary<string, double> { [Religiosity] = 12, ["abertura"] = -12, ["tradicao"] = 8 }),
         ],
@@ -276,6 +277,27 @@ public class CultureSystemTests
         Parallel.For(0, 2, i => parallel[i] = Run(11));
         Assert.Equal([first, first], parallel);
         Assert.Equal(before, Fresh());
+    }
+
+    /// <summary>#785, com os limiares do preset: um lugar que vive de outro jeito só vira povo depois de uma geração, e só se tiver gente
+    /// para a média não ser acaso. O povo-mãe, muito maior, segura a referência.</summary>
+    [Theory]
+    [InlineData(49, 40, false)]
+    [InlineData(50, 24, false)]
+    [InlineData(50, 28, true)]
+    public void With_the_preset_a_place_becomes_a_people_after_a_generation_and_only_with_enough_residents(int residents, int years, bool splits)
+    {
+        var world = Empty(1, Rules with { ContactRangeHours = 0, DriftPerYear = 0, ReferencePerYear = 0 });
+        var (mother, away) = (AddCity(world, 3, 3), AddCity(world, 9, 9));
+        for (int i = 0; i < 100; i++) AddPerson(world, mother, 30);
+        var others = Enumerable.Range(0, residents).Select(_ => AddPerson(world, away, 30)).ToList();
+        Years(world, 1);
+        int[] Shift(int[] values) => [.. values.Select(v => v >= 5000 ? v - 2000 : v + 2000)];
+        away.SetCulture(away.Culture with { Values = Shift(away.Culture.Values!) });
+        foreach (var npc in others) npc.SetCultureValues(Shift(npc.CultureValues!));
+
+        Years(world, years);
+        Assert.Equal(splits, away.Culture.Dominant != mother.Culture.Dominant);
     }
 
     private static (WorldState World, Sink Sink) FirstSplit()
