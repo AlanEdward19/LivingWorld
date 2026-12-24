@@ -163,7 +163,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         "combat.strike:8", "combat.engage:3", "npc.clone:1", "npc.split-on-death:2", "npc.reincarnate:50",
         "bond.share:health", "bond.share:social:50", "bond.oath:npc.health:-5", "soul.persist-as-ghost",
         "control.possess", "control.possess:Sleep", "control.body-swap", "appearance.impersonate:5",
-        "foresight.preview:death", "multiverse.jump:360", "multiverse.cross",
+        "foresight.preview:death", "illness.ease:35", "multiverse.jump:360", "multiverse.cross",
         // Forma tipada: o motor reduz `chave:tipo:n` para toda mecânica antes de resolver.
         "npc.force-action:fire:1", "gravity.target:fire:2", "luck.curse:fire:10",
         "mind.alter-trait:agreeableness:fire:-5", "bond.share:health:fire:1", "npc.teleport:fire:5",
@@ -269,6 +269,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["multiverse.jump:"] = ("multiverse.jump:360", "multiverse.jump:0"),
         ["multiverse.cross"] = ("multiverse.cross", "multiverse.cross:1"),
         ["bond.oath:"] = ("bond.oath:npc.health:-5", "bond.oath:"),
+        ["illness.ease:"] = ("illness.ease:35", "illness.ease:0"), // #305
     };
 
     internal static (string Valid, string Invalid) CaseFor(string head)

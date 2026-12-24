@@ -59,7 +59,8 @@ public class CityTreasury382Tests
         // #443 (AD-347): na 275, com a fome antes do cuidado, a segunda ida dela cai no dia 6 às 11:10 (antes, no dia 5 às 19:40), com 9 na carteira e 1,7 dia de comida, e a
         // aposentadoria do dia 8 chega antes de a despensa acabar, sem fiado. O fiado do caixa vazio se mede na 11 e na 280 no mundo de hoje e, na 275, no de antes da #443 (o controle a mais)
         // #505 (AD-365): o fiado se mede sem a cesta barata do aperto (com ela, na 11, a pensionista estica o dinheiro até a aposentadoria do dia 8 sem fiar; o aperto é medido em FoodKinds505Tests)
-        var tab = Measure(seed, treasury: 0, root => { if (seed == 275) EatBeforeCare443Tests.Pre443(root); SandboxFixtures.WithoutThrift505(SandboxFixtures.WithoutMealsOut349(root)); });
+        // #305: na 275, também sem a fé (a hora da reza muda o dia da segunda ida dela, como a #443); na 11 e na 280 o controle fia com ela
+        var tab = Measure(seed, treasury: 0, root => { if (seed == 275) { EatBeforeCare443Tests.Pre443(root); SandboxFixtures.WithoutFaith(root); } SandboxFixtures.WithoutThrift505(SandboxFixtures.WithoutMealsOut349(root)); });
         Assert.True(tab.Tabs >= 1, $"semente {seed}: o controle (caixa vazio) não fiou: {tab}");
         Assert.True(after.FirstPensionDay == 1 && after.FirstPension == 150, $"semente {seed}: a primeira aposentadoria {after} (antes {before})");
         Assert.True(after.Tabs == 0 && after.Loans == 0, $"semente {seed}: fiado {after.Tabs}, empréstimo {after.Loans} (antes {before.Tabs}/{before.Loans})");
@@ -81,6 +82,7 @@ public class CityTreasury382Tests
         {
             root.Remove("Tenancies");
             SandboxFixtures.WithoutHaulChoice(root); // #422: as duas pontas na agenda em que a cadência foi achada (a ida à loja de móveis muda o dia de quem compra); a busca é medida na NpcFetchesFurniture422Tests
+            SandboxFixtures.WithoutFaith(root); // #305: a agenda em que a cadência foi achada; em 48 sementes a fé não muda a fome (menor de cada mundo 26,7 sem, 26,6 com)
             SandboxFixtures.WithoutFairSellers(root); // #1027: a feira de sábado na abertura, em que o controle foi achado (a hora de cada casa já afasta a ida da anterior)
             if (!gap) SandboxFixtures.WithoutFreshRunGap(root);
         });

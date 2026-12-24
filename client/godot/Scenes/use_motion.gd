@@ -41,6 +41,7 @@ const MOTIONS := {
 	"sit": {"base": SIT},
 	"lounge": {"base": SIT, "recline": 0.24},
 	"sit-talk": {"base": SIT, "recline": 0.06},
+	"pray": {"base": SIT, "recline": -0.12}, # #305: rezando sentado
 	"doze": {"base": SIT, "recline": 0.3, "asleep": true},
 	"dine": {"base": SIT, "recline": -0.1},
 	"toilet": {"base": SIT, "recline": -0.22},
@@ -181,6 +182,9 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 			_hand(a, 0, Vector3(-0.1 + sin(t * 2.1) * 0.03, hip + 0.28 + sin(t * 3.0) * 0.04, 0.2) + back, rig_on, w)
 			_hand(a, 1, Vector3(0.12, hip + 0.3 + cos(t * 2.6) * 0.05, 0.2 + sin(t * 1.7) * 0.03) + back, rig_on, w)
 			a._head.rotation.y = 0.45 * sin(t * 0.5)
+		"pray": # #305: rezando sentado: as mãos juntas diante do peito, a cabeça baixa, quase parado
+			_both(a, Vector3(0, hip + 0.36 + sin(t * 0.8) * 0.004, 0.19) + back, 0.025, rig_on, w)
+			a._head.rotation.x = 0.36 + sin(t * 0.5) * 0.02
 		"doze": # cochilo sentado: cabeça caída para o lado, mãos largadas no colo, olhos fechados
 			_both(a, Vector3(0, hip + 0.19, 0.1) + back, 0.16, rig_on, w)
 			a._head.rotation.x = 0.42

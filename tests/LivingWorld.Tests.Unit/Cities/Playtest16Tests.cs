@@ -451,6 +451,7 @@ public class Playtest16Tests
         var catalog = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!;
         var run = Couple(body: false, startHour: 3, seed: 275, root => // só a antecipação: sem hábito nem passatempo, que têm as próprias horas de acordar
         {
+            SandboxFixtures.WithoutFaith(root); // #305: a fé pede os passatempos dela
             var only = catalog["DayPlan"]!.DeepClone();
             only["habits"] = new System.Text.Json.Nodes.JsonArray();
             ((System.Text.Json.Nodes.JsonObject)only).Remove("pastimes");

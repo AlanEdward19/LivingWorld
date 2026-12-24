@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
@@ -114,7 +113,7 @@ public class HeroPacksTests
         foreach (string scenario in (string[])[PackFixtures.Village, PackFixtures.Sandbox, .. DefaultPeriodSeeder.PresetIds.Select(DefaultPeriodSeeder.PayloadFor)])
         {
             var (world, _) = PackFixtures.World(scenario, pack);
-            int own = JsonNode.Parse(scenario)!["Extraordinary"]?["Descriptors"]?.AsArray().Count ?? 0; // #697: o cenário já pode ter os dele
+            int own = PackFixtures.World(scenario).World.Extraordinary.Descriptors.Count; // o cenário já pode ter os dele, também pelo catálogo do período (#305, #697)
             Assert.Equal(own + PowersOf(pack).Count, world.Extraordinary.Descriptors.Count);
         }
     }

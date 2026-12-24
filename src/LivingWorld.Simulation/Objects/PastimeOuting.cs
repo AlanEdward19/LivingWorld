@@ -156,6 +156,7 @@ public static class PastimeOuting
         if (o.Practice is { } practice)
             foreach (var p in practice) npc.GainSkill(new SkillType(p.Skill), p.PerHour * hours, 100);
         MoodMechanic.OnUse(world, npc, itemId, nowMs);
+        FaithMechanic.Practiced(world, npc, itemId, nowMs, spentMs / (double)Math.Max(MinuteMs, o.StayMinMin * MinuteMs)); // #305: a roda de oração
     }
 
     private static bool Fits(WorldState world, Npc npc, long needMs, long nowMs) =>

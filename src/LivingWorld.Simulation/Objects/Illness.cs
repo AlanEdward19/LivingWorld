@@ -234,6 +234,7 @@ public static class Illness
         if (ledger.ErrandOf(npc.Id.Value) is not null) return;
         foreach (var e in ledger.Errands) if (e.For == npc.Id.Value) return; // alguém já foi buscar o remédio (ou ele foi ao médico)
         double felt = Felt(npc, profile, ms);
+        if (c.EasedMs == 0 && Able(world, rules, npc, ms, resting: true) && SocialGifts.Seek(world, ctx, npc, c, felt, ms)) return; // #305: quem tem fé procura primeiro quem tem o dom
         if (rules.Doctor is { } doctor && c.DoctorMs == 0 && NeedsDoctor(world, doctor, npc, c, profile, felt, ms) && TryDoctor(world, ctx, rules, doctor, npc, ms, urgent: false)) return;
         if (rules.Medicine is not { } medicine || c.LastDoseMs > 0 && ms - c.LastDoseMs < medicine.EveryH * HourMs || Treated(world, npc, medicine, ms) < medicine.TakeAbove) return;
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } home) return;
@@ -533,6 +534,24 @@ public static class Illness
             return e with { HoldMin = e.HoldMin - fromHold, FallMin = e.FallMin - fromFall };
         });
         if (npc.Symptoms?.Episodes.FirstOrDefault(e => e.Cause == profile.Cause) is { } now) c.EndMs = now.EndMs;
+    }
+
+    /// <summary>#305: quanto a doença da pessoa pesa agora; 0 sem doença.</summary>
+    internal static double FeltNow(WorldState world, Npc npc, long ms) => CaseOf(world, npc) is { } c && RulesOf(world)?.Find(c.Profile) is { } profile ? Felt(npc, profile, ms) : 0;
+
+    /// <summary>#305: há uma doença sentida agora que um dom ainda pode aliviar? Cada uma cede uma vez só.</summary>
+    internal static bool CanEase(WorldState world, Npc npc, long ms) =>
+        CaseOf(world, npc) is { EasedMs: 0 } c && ms >= c.OnsetMs && ms < c.EndMs && RulesOf(world)?.Find(c.Profile) is not null;
+
+    /// <summary>#305: um dom tira <paramref name="fraction"/> do que falta da doença, pelo mesmo caminho do tratamento do posto. Falso sem doença sentida, ou se ela já cedeu uma vez.</summary>
+    internal static bool Ease(WorldState world, Npc npc, double fraction, long ms)
+    {
+        if (!CanEase(world, npc, ms) || CaseOf(world, npc) is not { } c || RulesOf(world)!.Find(c.Profile) is not { } profile) return false;
+        Shorten(npc, c, profile, fraction, ms);
+        c.EasedMs = ms;
+        world.IllnessLedger().Count("eased");
+        world.IllnessChanged();
+        return true;
     }
 
     // ---------------- quem fica longe ----------------

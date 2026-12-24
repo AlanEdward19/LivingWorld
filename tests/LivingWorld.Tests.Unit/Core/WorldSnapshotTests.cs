@@ -166,9 +166,10 @@ public class WorldSnapshotTests
             NextSeq = 2,
             Houses = [new() { Household = 1, Storage = "fridge", SinceMs = 1, Lots = [new() { Seq = 1, Resource = 1, Units = 3, Wear = 0.5, AtMs = 2, UnitCostMilli = 400 }], Bought = 1, BoughtCoins = 2, Eaten = 3, EatenMilli = 4, Wasted = 5, WastedMilli = 6, Sick = 1, PendingBy = 1, PendingWear = 0.2, PendingCostMilli = 7 }],
         });
+        world.RestoreFaith(new LivingWorld.Simulation.Objects.FaithLedger { Shifts = [new() { Npc = 1, Points = 2.5, AtMs = 7 }], Tally = new(StringComparer.Ordinal) { ["pray"] = 1 } }); // #305: sem prática o livro some do snapshot
         world.RestoreIllness(new LivingWorld.Simulation.Objects.IllnessLedger // #321: sem doença no livro some do snapshot
         {
-            Cases = [new() { Npc = 1, Profile = "cold", InfectedMs = 1, OnsetMs = 2, EndMs = 3, Via = "visit", Source = 2, Carer = 2, Told = true, Doses = 1, LastDoseMs = 2, DoctorMs = 2, NoteUntilMs = 4 }],
+            Cases = [new() { Npc = 1, Profile = "cold", InfectedMs = 1, OnsetMs = 2, EndMs = 3, Via = "visit", Source = 2, Carer = 2, Told = true, Doses = 1, LastDoseMs = 2, DoctorMs = 2, NoteUntilMs = 4, EasedMs = 3, SoughtMs = 2 }],
             Immune = [new() { Npc = 2, Profile = "flu", UntilMs = 9 }],
             Errands = [new() { Npc = 2, For = 1, Kind = "remedy", Place = 1, AtMs = 5, BackMs = 6, Done = true }],
             Tally = new(StringComparer.Ordinal) { ["cold|visit"] = 1 },

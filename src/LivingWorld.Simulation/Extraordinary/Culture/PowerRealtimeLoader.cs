@@ -19,7 +19,7 @@ internal static class PowerRealtimeLoader
 
     /// <summary>O que só sai quando o poder é usado: nem poder que age sozinho nem forma os declara.</summary>
     private static readonly string[] Willed =
-        [AscendMechanic.Key, LeapMechanic.Key, TetherMechanic.Key, ClimbMechanic.Key, ProjectileMechanic.Key, BeamMechanic.Key, BurstMechanic.Key, GrabMechanic.Key];
+        [AscendMechanic.Key, LeapMechanic.Key, TetherMechanic.Key, ClimbMechanic.Key, ProjectileMechanic.Key, BeamMechanic.Key, BurstMechanic.Key, GrabMechanic.Key, IllnessEaseMechanic.Key];
 
     internal static bool IsWilled(string token) => Willed.Any(key => token.StartsWith(key, StringComparison.Ordinal));
 

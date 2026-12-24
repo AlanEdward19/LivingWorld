@@ -117,6 +117,8 @@ public sealed record NpcInspectionDto(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcPackDto? Pack = null,
     // #449 (AD-348), só acréscimo: o ofício que a pessoa deixou e desde quando tem o atual; omitido em quem nunca trocou de ofício
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcTradeHistoryDto? TradeHistory = null,
+    // #305, só acréscimo: a fé da pessoa (a faixa, o nível de 0 a 100) e os dons que ela oferece a quem está doente; omitido no mundo sem o bloco Faith
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.FaithView? Faith = null,
     // #534, só acréscimo: o nome do ofício no gênero da pessoa ("Lavradora"), pelos nomes do período; a API o põe, omitido sem nome
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ProfessionName = null);
 

@@ -270,6 +270,7 @@
       "Members": [
         {
           "Name": "Marina",
+          "Powers": ["benzer"],
           "Appearance": { "SkinTone": 30, "HairTone": 12, "HairCurl": 62, "Build": 34, "EyeTone": 72, "FaceShape": 34, "Outfit": 2, "BodyFrame": 30 },
           "Sex": "Female",
           "AgeYears": 32,
@@ -438,6 +439,7 @@
       "Members": [
         {
           "Name": "Dona Lúcia",
+          "Powers": ["benzer"],
           "Appearance": { "SkinTone": 60, "HairTone": 92, "HairCurl": 54, "Build": 40, "EyeTone": 56, "FaceShape": 50, "Outfit": 0, "BodyFrame": 38 },
           "Sex": "Female",
           "AgeYears": 67,
@@ -705,7 +707,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build", "clothes", "making"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build", "clothes", "faith", "making"],
   "Furnishings": {
     "default": [
       "table",

@@ -86,6 +86,7 @@ public class NpcInspectionDtoCoverageTests
         [nameof(NpcInspectionDto.Thought)] = (dto, npc, world) => dto.Thought == LivingWorld.Simulation.Players.PlayerTasks.ThoughtOf(world, npc), // #271: o que o motor diz que a pessoa faz (nulo sem tarefa)
         [nameof(NpcInspectionDto.Symptoms)] = (dto, npc, _) => dto.Symptoms is null && npc.Symptoms is null, // #320: só com o corpo do catálogo (o mundo de 100 NPCs não tem)
         [nameof(NpcInspectionDto.Illness)] = (dto, _, world) => dto.Illness is null && world.Illness is null, // #321: só com caso em curso
+        [nameof(NpcInspectionDto.Faith)] = (dto, _, world) => dto.Faith is null && world.ObjectCatalog?.Needs is null, // #305: só com o catálogo da fé
         [nameof(NpcInspectionDto.Outfit)] = (dto, _, world) => dto.Outfit is null && world.ObjectCatalog?.Needs is null, // #316: só com o catálogo de roupa
         [nameof(NpcInspectionDto.Clothesline)] = (dto, _, world) => dto.Clothesline is null && world.ObjectCatalog?.Needs is null, // #316: o varal só com o catálogo de roupa (e algo secando)
         // #456: a mochila — sem o livro das invenções só a carga nas mãos; com ele, sempre (mãos ou recipiente) e um conteúdo por carga

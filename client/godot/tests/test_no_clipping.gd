@@ -36,6 +36,10 @@ func _catalog() -> Array:
 		for descriptor in JSON.parse_string(file.get_as_text()).Objects:
 			if descriptor.get("uses") is Array and not descriptor.uses.is_empty():
 				out.append(descriptor)
+	var faith := FileAccess.open("res://../../scenarios/catalog/faith.json", FileAccess.READ) # #305: rezar é um uso a mais da cadeira
+	var extra: Dictionary = JSON.parse_string(faith.get_as_text()).ObjectUses
+	for descriptor in out:
+		descriptor.uses.append_array(extra.get(descriptor.id, []))
 	return out
 
 

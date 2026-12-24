@@ -101,6 +101,9 @@ public static class PowerCombat
     /// <summary>O efeito fere (ou tira) direto do alvo: vale só ao alcance do braço e à vista.</summary>
     internal static bool IsContact(string effect) => ContactDamage(effect) > 0;
 
+    /// <summary>O efeito pede o corpo de outra pessoa ao alcance do braço: o que fere de perto e o que alivia com as mãos (#305).</summary>
+    internal static bool Touches(string effect) => IsContact(effect) || effect.StartsWith(IllnessEaseMechanic.Key, StringComparison.Ordinal);
+
     /// <summary>O tamanho do dano direto do efeito, ou zero.</summary>
     internal static int ContactDamage(string effect)
     {
