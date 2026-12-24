@@ -42,6 +42,9 @@ var _deltas_seen := 0
 ## numa tarefa em segundo plano; o resultado vai no envelope em `PREPARED_KEY` (o `WorldStore` o adota em vez de ler na hora).
 var prepare: Callable = Callable()
 const PREPARED_KEY := "_prepared"
+## #1092: o mesmo para a atualização grande: `prepare_delta.call(payload)`, função estática que roda na tarefa em que o canal a lê.
+var prepare_delta: Callable = Callable()
+const CHECKED_KEY := "_shape_errors" ## as divergências da atualização já conferida fora do quadro
 
 var _channel
 var _generation := 0
@@ -234,6 +237,7 @@ func _open_channel(generation: int) -> void:
 	_channel.skip_first_snapshot = true # o snapshot que o servidor manda ao abrir o canal repete o da assinatura
 	# #542: métodos com `bind`, não lambdas: a lambda guardava o stream no sinal do canal que o próprio stream guarda (ciclo de
 	# referência: ao sair, stream, canal e WebSocketPeer ficavam vivos e o Godot acusava "leaked" e "resources still in use")
+	_channel.read_ahead = _read_delta.bind(DELTA_SHAPE_BY_SCOPE.get(scope_kind, "") if validate_shapes else "", prepare_delta)
 	_channel.message.connect(_on_channel_message.bind(generation))
 	_channel.closed.connect(_on_channel_closed.bind(generation))
 
@@ -295,7 +299,7 @@ func _read_off_frame(envelope: Dictionary, big: bool, early: Variant = null) -> 
 ## desenhado) no próprio quadro da resposta: quem chama conta com ele num quadro depois.
 func _joined_off_frame(work: Callable) -> void:
 	var task := WorkerThreadPool.add_task(work)
-	_track(_tree, task)
+	track(_tree, task)
 	await _tree.process_frame
 	while _reads.has(task) and not WorkerThreadPool.is_task_completed(task):
 		await _tree.process_frame
@@ -311,7 +315,7 @@ static var _reads: Array[int] = []
 static var _reaping := false
 
 
-static func _track(tree: SceneTree, task: int) -> void:
+static func track(tree: SceneTree, task: int) -> void:
 	_reads.append(task)
 	if not _reaping:
 		_reaping = true
@@ -326,6 +330,17 @@ static func _reap() -> void:
 	if _reads.is_empty():
 		_reaping = false
 		(Engine.get_main_loop() as SceneTree).process_frame.disconnect(_reap)
+
+
+## A leitura `task` acabou? Unida aqui se ninguém a uniu ainda; a que já foi unida conta como pronta.
+static func finished(task: int) -> bool:
+	if not _reads.has(task):
+		return true
+	if not WorkerThreadPool.is_task_completed(task):
+		return false
+	_reads.erase(task)
+	WorkerThreadPool.wait_for_task_completion(task)
+	return true
 
 
 static func join_reads() -> void:
@@ -394,7 +409,21 @@ func _shape_verdict(errors: Array, stage: String, started: int) -> bool:
 	return false
 
 
+## #1092: numa tarefa em segundo plano: confere a atualização grande contra o contrato e deixa pronta a parte cara de aplicá-la. Estática e
+## sem tocar no stream: ele pode ser solto no meio.
+static func _read_delta(data: Variant, shape_name: String, prepare_payload: Callable) -> void:
+	if not data is Dictionary or not data.has("toCursor"):
+		return
+	var shape = ShapeValidator.load_shape(shape_name) if shape_name != "" else null
+	var errors: Array = ShapeValidator.validate(data, shape) if shape != null else []
+	data[CHECKED_KEY] = errors
+	if errors.is_empty() and prepare_payload.is_valid():
+		prepare_payload.call(data.get("payload"))
+
+
 func _delta_shape_ok(envelope: Dictionary) -> bool:
+	if envelope.has(CHECKED_KEY):
+		return _shape_verdict(envelope[CHECKED_KEY], "shape_delta_off_frame", Time.get_ticks_usec())
 	var shape = ShapeValidator.load_shape(DELTA_SHAPE_BY_SCOPE.get(scope_kind, ""))
 	if shape == null:
 		return true
@@ -446,6 +475,8 @@ func _apply(envelope: Dictionary) -> void:
 	var started := Time.get_ticks_usec()
 	delta_applied.emit(envelope)
 	Cost.add("apply", started)
+	if envelope.has(CHECKED_KEY):
+		LateFree.drop(envelope) # #1092: a atualização grande é solta fora do fio principal, como o retrato
 
 
 ## #679: o único caminho de volta depois de uma lacuna ou da queda do canal (`dropped`), um por vez. Antes cada delta com lacuna pedia o

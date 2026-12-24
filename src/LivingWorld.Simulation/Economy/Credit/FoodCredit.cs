@@ -29,6 +29,7 @@ internal static class FoodCredit
             {
                 if (world.FindNpc(id) is not { IsAlive: true } m) continue;
                 members++;
+                if (world.IsHeld(id)) continue; // #165: a boca conta, a carteira e o salário de quem está preso não
                 cash += m.Wallet.Amount;
                 if (m.Employer is not { } job || world.FindWorkplace(job) is not { PayrollFailed: false }) continue;
                 long w = economy.WageByProfession.GetValueOrDefault(m.Profession.Id);

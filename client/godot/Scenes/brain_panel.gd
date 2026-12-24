@@ -315,7 +315,15 @@ func _rebuild_timeline() -> void:
 	for entry in entries:
 		var trace: Dictionary = entry.trace
 		var action: String = labels.label_for(int(trace.winner)) if labels != null else str(trace.winner)
-		timeline.add_item("%s · %s · %s" % [date_of.call(WorldTime.hours_of(entry, "atMs")), action, WAKE.get(int(trace.wakeReason), WAKE[0])])
+		timeline.add_item("%s · %s · %s" % [date_of.call(WorldTime.hours_of(entry, "atMs")), action + talk_with(entry), WAKE.get(int(trace.wakeReason), WAKE[0])])
+
+
+## #144: " com Fulano" quando a decisão foi conversar e o motor anotou com quem (`with` da entrada do rastro).
+func talk_with(entry: Dictionary) -> String:
+	var other = entry.get("with")
+	if other is Dictionary:
+		other = other.get("value")
+	return "" if other == null else " com %s" % name_of.call(int(other))
 
 
 func select_entry(index: int, user_choice: bool = true) -> void:
@@ -329,7 +337,7 @@ func select_entry(index: int, user_choice: bool = true) -> void:
 		timeline.select(index)
 	empty_text = ""
 	_empty.visible = false
-	_draw_flow(entries[index].trace)
+	_draw_flow(entries[index].trace, talk_with(entries[index]))
 
 
 func _clear_flow() -> void:
@@ -344,7 +352,7 @@ func _clear_flow() -> void:
 	_redraw_lines()
 
 
-func _draw_flow(trace: Dictionary) -> void:
+func _draw_flow(trace: Dictionary, company: String = "") -> void:
 	_clear_flow()
 	var stimulus := _column("Estímulo — por que agir?")
 	var weighing := _column("Ponderação — o que posso fazer?")
@@ -366,7 +374,7 @@ func _draw_flow(trace: Dictionary) -> void:
 		var node := _bar_node(String(o.kind), float(o.attractiveness), scale, str(o.get("detail") if o.get("detail") != null else ""))
 		weighing.add_child(node)
 		opportunity_nodes.append(node)
-	winner_node = _winner_node(trace)
+	winner_node = _winner_node(trace, company)
 	decision.add_child(winner_node)
 	var alternatives: Array = trace.get("knownAlternatives", [])
 	if not alternatives.is_empty():
@@ -441,7 +449,7 @@ func _factors_node(trace: Dictionary) -> Control:
 	return panel
 
 
-func _winner_node(trace: Dictionary) -> Control:
+func _winner_node(trace: Dictionary, company: String = "") -> Control:
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.25, 0.4, 0.2, 0.9)
@@ -454,7 +462,7 @@ func _winner_node(trace: Dictionary) -> Control:
 	var box := VBoxContainer.new()
 	panel.add_child(box)
 	var title := Label.new()
-	title.text = labels.label_for(int(trace.winner)) if labels != null else str(trace.winner)
+	title.text = (labels.label_for(int(trace.winner)) if labels != null else str(trace.winner)) + company
 	title.add_theme_font_size_override("font_size", 18)
 	box.add_child(title)
 	var utility := Label.new()

@@ -8,6 +8,7 @@ const Look := preload("res://Scenes/npc_look.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Style := preload("res://Scenes/render/street_style.gd")
 const Works := preload("res://Store/work_book.gd")
+const Wells := preload("res://Store/well_book.gd")
 
 const NEAR_PIXELS := 32.0
 
@@ -68,6 +69,16 @@ func hit_at(screen: Vector2) -> Dictionary:
 	if thing != null:
 		var parts := String(thing).split(":")
 		return Registry.ref(Registry.LEAVING if parts[0] == "leaving" else Registry.ITEM, int(parts[1]))
+	var mine = nearest(app.world_view.mines.mines, camera, screen, 26.0) # #308: vazios no mundo plano
+	if mine != null:
+		return {"kind": "mine", "id": int(mine)}
+	var cave = nearest(app.world_view.mines.caves, camera, screen, 26.0)
+	if cave != null:
+		return {"kind": "cave", "id": int(cave)}
+	var well = nearest(app.world_view.wells.positions, camera, screen, 22.0) # #194: o poço pronto ou a cova dele
+	if well != null:
+		var named := String(well).split(":")
+		return Registry.ref(Registry.WELL if named[0] == "well" else Registry.WORK, int(named[1]))
 	var crop = nearest(app.world_view.crops.positions, camera, screen, 22.0)
 	if crop != null:
 		return Registry.ref(Registry.CROP, int(crop))
@@ -147,6 +158,10 @@ func describe(hit: Dictionary) -> String:
 	var store = app.store
 	var id = entity.id
 	match String(entity.kind):
+		"cave":
+			return "Boca de gruta · %s\nclique: andar por dentro" % app.world_view.mines.shelter_text(int(id), store.npcs, store.names)
+		"mine":
+			return app.world_view.mines.describe(int(id)) + "\nclique: ver o corte do chão"
 		Registry.PERSON:
 			var npc = store.npcs.get(int(id))
 			var action := -1 if npc == null else int(npc.action)
@@ -195,6 +210,15 @@ func describe(hit: Dictionary) -> String:
 					Registry.STAGE_NAMES.get(String(crop.stage), String(crop.stage)), int(crop.expected)]
 		Registry.ANIMAL, Registry.FAUNA, Registry.LEAVING, Registry.ITEM:
 			return "%s\nclique: ficha" % app.registry.title_of(entity)
+		Registry.WELL:
+			var well = store.wells.get(int(id))
+			if well != null:
+				return "%s · %s\nclique: ficha" % [app.registry.title_of(entity), Wells.summary(well)]
+		Registry.WORK: # #194: a cova do poço (a obra com canteiro é dica do prédio)
+			var work = store.works.get(int(id))
+			if work != null:
+				return "%s · %d%% feita%s\nclique: ficha" % [app.registry.title_of(entity), int(round(float(work.progress) * 100.0)),
+					(" · parada (%s)" % String(work.halt)) if String(work.halt) != "" else ""]
 		Registry.OBJECT:
 			return "%s\nclique: ficha do objeto" % app.registry.title_of(entity)
 		Registry.STREET:
@@ -306,6 +330,7 @@ func update_fade(hovered: Dictionary) -> void:
 
 ## #641: o que está sob o mouse só abre os prédios da frente por HOVER_FADE_S depois do último movimento. Mouse parado (ou que nunca se mexeu)
 ## não é interesse: a casa ficava transparente à toa. Pessoa selecionada, alvo seguido e a pilha do Tab não dependem disto.
+## #919: prédio sob o mouse nunca abre os vizinhos; quem quer ver o de trás usa Tab ou Alt+roda.
 const HOVER_FADE_S := 2.0
 var _mouse_at := Vector2.INF
 var _mouse_still := INF ## segundos desde o último movimento
@@ -340,7 +365,8 @@ func hover_at(mouse: Vector2, delta := 0.0) -> void:
 	if app.reading != null:
 		app.reading.on_hover(mouse)
 	var hit: Dictionary = hit_at(mouse)
-	update_fade(hit if _mouse_moved(mouse, delta) else {})
+	var moved := _mouse_moved(mouse, delta)
+	update_fade(hit if moved and String(hit.get("kind", "")) != Registry.BUILDING else {}) # #919: passar por uma casa não abre as da frente
 	app.hover_text = describe(hit)
 	card_person = int(hit.id) if not hit.is_empty() and hit.kind == Registry.PERSON else -1
 	app.world_view.hover_npc(card_person if not app.stage.active else -1)
@@ -374,12 +400,32 @@ func sync_card() -> void:
 		node.set_card(true)
 
 
+var _name_node: Node3D ## a pessoa cujo nome saiu de trás da ficha
+
+
+## #1225: o nome sobre a pessoa escolhida sai de trás da ficha aberta. Sem ficha de pessoa à vista não há conta nenhuma.
+func keep_name_clear() -> void:
+	var open: bool = app.inspector != null and app.inspector.npc_panel.is_visible_in_tree()
+	var node: Node3D = app.director.person_node(app.selected_npc) if open and app.director != null else null
+	if is_instance_valid(_name_node) and _name_node != node:
+		_name_node.name_clear_of(Rect2())
+	_name_node = node if node != null and node.has_method("name_clear_of") else null
+	if _name_node != null:
+		_name_node.name_clear_of(app.inspector.get_global_rect().intersection(app.side_panel.get_global_rect()))
+
+
 ## Clique simples abre a ficha; duplo clique entra (prédio ou cidade).
 func pick(screen_position: Vector2, double_click: bool) -> void:
 	var hit: Dictionary = hit_at(screen_position)
 	if hit.is_empty():
+		if not Input.is_key_pressed(KEY_SHIFT): # Shift+arrastar gira a câmera: não é um clique no chão
+			app.inspector.close() # #1190: clicar no chão vazio fecha a ficha
 		return
 	match String(hit.kind):
+		"cave":
+			app.underground.explore(int(hit.id))
+		"mine":
+			app.underground.toggle_section(app.world_view.mines.line_of(int(hit.id)))
 		Registry.BUILDING:
 			if double_click:
 				app.enter_building(int(hit.id))

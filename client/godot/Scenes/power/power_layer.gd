@@ -6,6 +6,7 @@ extends Node3D
 ## fica sem desenho) e, cheia, sai o mais longe da câmera. O do corpo do jogador nunca sai e desenha inteiro, tirando do mais longe.
 ## Sem efeito vivo não há processo por quadro nem nó criado.
 
+const Grid := preload("res://Scenes/grid.gd")
 const Fx := preload("res://Scenes/power/power_fx.gd")
 const Kit := preload("res://Scenes/power/fx_kit.gd")
 const Presentation := preload("res://Scenes/power/presentation.gd")
@@ -307,7 +308,7 @@ func height_under(at: Vector3) -> float:
 		var y: Variant = ground_at.call(at)
 		if y is float and not is_nan(y):
 			return y
-	return 0.0
+	return Grid.lift_at(at.x, at.z)
 
 
 func _borrow(fx) -> void:

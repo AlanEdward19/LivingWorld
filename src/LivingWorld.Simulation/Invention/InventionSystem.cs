@@ -22,6 +22,7 @@ namespace LivingWorld.Simulation.Invention;
 [LivingCapability("INVENTION", Events = [WorldEventKind.DesignPrototyped, WorldEventKind.PrototypeFailed, WorldEventKind.DesignLearned,
         WorldEventKind.DesignSold, WorldEventKind.LeavingsLeft, WorldEventKind.LeavingsCollected, WorldEventKind.PrototypeStarted, WorldEventKind.PrototypeStalled,
         WorldEventKind.PrototypeResumed, WorldEventKind.PrototypeEnded,
+        WorldEventKind.DraftAnimalBorn, WorldEventKind.DraftAnimalDied, WorldEventKind.DraftAnimalSold,
         WorldEventKind.HelpAsked, WorldEventKind.HelpHeard],
     Consumers = ["behavior.travel", "economy.purchase", "economy.production", "cognition.memory", "needs.food"])]
 public sealed class InventionSystem : ISimulationSystem
@@ -45,6 +46,8 @@ public sealed class InventionSystem : ISimulationSystem
         SignalInvention.Month(world, ctx, now); // #187: a espera por resposta
         Fishing.Month(world, ctx);
         RawMaterials.Regrow(world);
+        DraftHerd.Month(world, ctx); // #179: o rebanho de tração
+        VehicleRepair.Month(world);
     }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
@@ -109,7 +112,7 @@ public sealed class InventionSystem : ISimulationSystem
             }
             if (mind.BusyUntilTick > now || frustration < rules.FrustrationThresholdMinutes || ledger.OrderIndex(mind.NpcId) >= 0
                 || PrototypeBench.Busy(world, mind.NpcId)) continue;
-            if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home) continue;
+            if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home || PrototypeBench.TooFrail(world, npc)) continue;
             if (ledger.BestCraftSpeed(home.Value, rules) > 0) continue;
 
             var rng = ctx.OneShot($"invent-{npc.Id.Value}-{now}");
@@ -436,14 +439,20 @@ public sealed class InventionSystem : ISimulationSystem
         world.Invention.Touch();
     }
 
+    /// <summary>A vida inteira de uma peça perfeita: a do material que dura menos.</summary>
+    internal static long FullLifeTicks(WorldState world, Design design)
+    {
+        int months = int.MaxValue;
+        foreach (var p in design.Parts) if (world.InventionRules!.Material(p.Material) is { } m) months = Math.Min(months, m.LifetimeMonths);
+        return (long)months * world.Calendar.HoursPerMonth;
+    }
+
     /// <summary>A peça feita por <paramref name="npc"/>: dura a vida do material mais curto × a qualidade (que sai da habilidade).</summary>
     internal static CraftedItem NewItem(WorldState world, Npc npc, Design design, double skill, long now)
     {
         var rules = world.InventionRules!;
-        int months = int.MaxValue;
-        foreach (var p in design.Parts) if (rules.Material(p.Material) is { } m) months = Math.Min(months, m.LifetimeMonths);
         short quality = (short)Math.Clamp(600 + 4 * (int)skill, 600, 1000);
-        long expires = now + (long)months * world.Calendar.HoursPerMonth * quality / 1000;
+        long expires = now + FullLifeTicks(world, design) * quality / 1000;
         return new CraftedItem(world.Invention!.NextItemId++, design.Id, npc.Household?.Value ?? 0, npc.City, now, expires, quality);
     }
 

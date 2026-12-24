@@ -15,8 +15,11 @@ casa tem de **chegar** a quem mora além do contato do dia a dia (`ContactM`): p
 | Toque | qualquer oco percutido que se ouve até lá, com o significado já combinado; viaja a 343 m/s, mais o tempo dos sinais |
 | Código | duas casas combinam o toque quando um recado chega a pé e uma delas já tem com que tocar |
 | Rede | a casa que ouve, tem a sua peça e combinou com a próxima repete o toque (até `MaxRelays`) |
-| Presença | bate ou leva quem está em casa e pode (crescido, do jovem ao idoso, fora da cama); ouve quem está em casa; o ausente (viagem, cativeiro) é avisado na volta por quem ficou; casa vazia perde o recado, e a que pede manda outro |
-| Casa parada | se ninguém da casa pode sair (de cama, só crianças), a casa habitada mais perto, até `NoticeRangeM` (5 km), nota, vai ver e leva a notícia; mais longe que isso, ninguém sabe |
+| Presença | ouve quem está em casa; o ausente (viagem, cadeia, cativeiro) é avisado na volta por quem ficou; casa vazia perde o recado, e a que pede manda outro |
+| Quem bate | crescido, do jovem ao idoso, em casa, fora da cama e solto (`IsHeld`: nem cadeia, nem cativeiro, nem esconderijo) |
+| Quem sai a pé | quem poderia bater e não tem de ficar em casa: quem cuida de um idoso, o idoso que depende e a parida não saem (#151) |
+| Corpo conduzido | não sai nem bate por conta própria; mandar um recado pelo jogo é a #1271 |
+| Casa parada | se ninguém da casa pode sair, a casa habitada mais perto com quem possa, até `NoticeRangeM` (5 km), nota, vai ver e leva a notícia; mais longe que isso, ninguém sabe |
 | Decisão | quem ouviu decide na chegada se ajuda (`MutualAidSystem`), e segue sabendo por `NewsDays` dias; vale para comida, moeda e água, em remessa ou em mãos |
 
 Eventos: `HelpAsked` (com a célula da casa) → `HelpHeard` (causa: o pedido) → `AidGiven` (causa: o que ouviu).

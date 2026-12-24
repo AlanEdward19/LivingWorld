@@ -159,6 +159,11 @@ public static partial class PhysicsEvaluator
         return new Containment(failure, innerMl, tightMl, massG, lo, worn, buildMinutes, closedMm3 / 1000);
     }
 
+    /// <summary>#1155: a parte oca <paramref name="i"/> fecha o que está dentro dela? Com a tampa de costume: a resposta não depende do cenário.</summary>
+    public static bool Closes(IReadOnlyList<DesignPart> parts, int i) => parts[i].IsHollow && IsClosed(parts, i, UsualLidCoverPm);
+
+    private static readonly int UsualLidCoverPm = new CargoRules().LidCoverPm;
+
     /// <summary>#176: o oco da parte <paramref name="i"/> fica fechado? O redondo (cabaça, odre, ânfora) já nasce de boca estreita; a caixa
     /// é aberta em cima e só fecha com uma tampa.</summary>
     private static bool IsClosed(IReadOnlyList<DesignPart> parts, int i, int coverPm)

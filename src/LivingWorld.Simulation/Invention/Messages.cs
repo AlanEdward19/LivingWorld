@@ -74,22 +74,28 @@ public static class Messages
     internal static bool Notices(WorldState world, CellCoord a, CellCoord b) =>
         Rules(world) is not { } rules || Meters(world, a, b) <= Math.Max(rules.ContactM, rules.NoticeRangeM);
 
-    /// <summary>A pessoa está em casa: à distância da voz dela e em mãos próprias (quem viaja ou está em cativeiro não está).</summary>
+    /// <summary>A pessoa está em casa: à distância da voz dela e em mãos próprias (quem viaja, está preso ou em cativeiro não está; o banido escondido entre os seus está).</summary>
     private static bool Present(WorldState world, SignalRules rules, Npc npc, Household home) =>
-        npc.IsAlive && world.Crime?.CaptivityOf(npc.Id.Value) is null
+        npc.IsAlive && world.Crime?.CaptivityOf(npc.Id.Value) is null && world.Crime?.Court?.AwayFromHome(npc.Id.Value) != true
         && (npc.CurrentLocation == home.Location || Meters(world, npc.CurrentLocation, home.Location) <= rules.VoiceRangeM);
 
     private static bool Grown(WorldState world, Npc npc) =>
         world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != Domain.Population.Body.LifeStage.Child;
 
-    /// <summary>Quem bate o toque ou leva o recado: crescido (o jovem e o idoso também) e de pé.</summary>
-    private static bool Able(WorldState world, Npc npc) => Grown(world, npc) && !Health.SickBehavior.IsBedridden(world, npc.Id);
+    /// <summary>Quem bate o toque: crescido (o jovem e o idoso também), de pé e solto (#165). O corpo que alguém conduz não bate por conta própria.</summary>
+    private static bool CanStrike(WorldState world, Npc npc) =>
+        npc.ControllerId is null && Grown(world, npc) && !Health.SickBehavior.IsBedridden(world, npc.Id) && !world.IsHeld(npc.Id);
 
-    /// <summary>Alguém crescido em casa que não seja <paramref name="except"/>: quem ouve o recado pelo ausente ou, com <paramref name="able"/>, quem bate o toque.</summary>
-    private static Npc? Someone(WorldState world, SignalRules rules, Household home, NpcId? except = null, bool able = false)
+    /// <summary>Quem sai com o recado: quem poderia bater e não tem de ficar em casa (#151: quem cuida de um idoso, o idoso que depende, a parida).</summary>
+    private static bool CanGo(WorldState world, Npc npc) =>
+        CanStrike(world, npc) && world.HouseholdCare?.IsCaregiver(npc.Id.Value) != true
+        && !Population.Family.HouseholdCare.StaysHome(world, npc, world.CurrentDate.TotalHours);
+
+    /// <summary>Alguém em casa que não seja <paramref name="except"/> e que sirva para <paramref name="fit"/>: ouvir pelo ausente, bater o toque ou sair.</summary>
+    private static Npc? Someone(WorldState world, SignalRules rules, Household home, Func<WorldState, Npc, bool> fit, NpcId? except = null)
     {
         foreach (var id in home.Members)
-            if (id != except && world.FindNpc(id) is { } m && Present(world, rules, m, home) && (able ? Able(world, m) : Grown(world, m))) return m;
+            if (id != except && world.FindNpc(id) is { } m && Present(world, rules, m, home) && fit(world, m)) return m;
         return null;
     }
 
@@ -97,11 +103,11 @@ public static class Messages
     private static bool CanSend(WorldState world, Household house)
     {
         foreach (var id in house.Members)
-            if (world.FindNpc(id) is { IsAlive: true } m && Able(world, m)) return true;
+            if (world.FindNpc(id) is { IsAlive: true } m && CanGo(world, m)) return true;
         return false;
     }
 
-    /// <summary>A casa habitada mais perto, até <see cref="SignalRules.NoticeRangeM"/>, com alguém de pé: a que nota que a outra parou.</summary>
+    /// <summary>A casa habitada mais perto, até <see cref="SignalRules.NoticeRangeM"/>, com alguém que possa sair: a que nota que a outra parou.</summary>
     private static Household? Noticer(WorldState world, SignalRules rules, Household house)
     {
         Household? nearest = null;
@@ -111,7 +117,7 @@ public static class Messages
             if (other.Id == house.Id || other.IsEmpty || other.IsHomeless) continue;
             long meters = Meters(world, house.Location, other.Location);
             if (meters > best || (meters == best && nearest is not null && other.Id.Value > nearest.Id.Value)) continue;
-            if (Someone(world, rules, other, able: true) is null) continue;
+            if (Someone(world, rules, other, CanGo) is null) continue;
             (nearest, best) = (other, meters);
         }
         return nearest;
@@ -141,14 +147,14 @@ public static class Messages
         }
         else
         {
-            // ninguém da casa pode sair (de cama, só crianças): quem mora perto nota, vai ver e leva a notícia
+            // ninguém da casa pode sair (de cama, preso, cuidando de alguém, só crianças): quem mora perto nota, vai ver e leva a notícia
             var from = CanSend(world, house) ? house : Noticer(world, rules, house);
             if (from is null) { Wait(world, ledger, sender, now, world.Calendar.HoursPerDay * 60L, meters); return; }
             long walk = from == house ? WalkMs(world, house.Location, home.Location)
                 : WalkMs(world, from.Location, house.Location) + WalkMs(world, house.Location, home.Location);
             int able = 0, away = 0;
             foreach (var id in from.Members)
-                if (world.FindNpc(id) is { } m && Present(world, rules, m, from) && Able(world, m)) able++;
+                if (world.FindNpc(id) is { } m && Present(world, rules, m, from) && CanGo(world, m)) able++;
             for (int i = ledger.FirstOf(house.Id.Value); i < ledger.Messages.Count && ledger.Messages[i].HouseholdId == house.Id.Value; i++)
                 if (ledger.Messages[i].DesignId == 0 && now < BackMs(ledger.Messages[i])) away++; // ainda na ida ou na volta
             if (away >= able && from != home) { Wait(world, ledger, sender, now, world.Calendar.HoursPerDay * 60L, meters); return; } // ninguém livre para levar hoje
@@ -176,7 +182,7 @@ public static class Messages
         if (at < 0 || ledger.Messages[at] is not { EventId: HelpMessage.Pending } message || message.ArriveMs > ctx.CurrentMs) return null;
         if (receiver.Household is not { } hid || world.FindHousehold(hid) is not { } home) return null;
         bool present = Present(world, rules, receiver, home), first = message.KeeperId < 0;
-        var keeper = present || !first ? null : Someone(world, rules, home, except: receiver.Id);
+        var keeper = present || !first ? null : Someone(world, rules, home, Grown, except: receiver.Id);
         if (!present && first && keeper is null)
         {
             ledger.Messages[at] = message with { EventId = HelpMessage.Unheard };
@@ -239,7 +245,7 @@ public static class Messages
     private static (int DesignId, int Relays, long Meters)? Relay(WorldState world, SignalRules rules, SignalLedger ledger, Household from, Household to)
     {
         var first = Best(world, rules, ledger, from.Id.Value);
-        if (first.DesignId == 0 || Someone(world, rules, from, able: true) is null) return null;
+        if (first.DesignId == 0 || Someone(world, rules, from, CanStrike) is null) return null;
         var seen = new HashSet<long> { from.Id.Value };
         var frontier = new List<(Household House, long RangeM, long Meters)> { (from, first.RangeM, 0) };
         for (int relays = 0; relays <= rules.MaxRelays && frontier.Count > 0; relays++)
@@ -254,7 +260,7 @@ public static class Messages
                     if (seen.Contains(other) || world.FindHousehold(new HouseholdId(other)) is not { } relay) continue;
                     long hop = Meters(world, house.Location, relay.Location);
                     var own = hop <= range ? Best(world, rules, ledger, other) : default;
-                    if (own.DesignId == 0 || Someone(world, rules, relay, able: true) is null) continue;
+                    if (own.DesignId == 0 || Someone(world, rules, relay, CanStrike) is null) continue;
                     seen.Add(other);
                     next.Add((relay, own.RangeM, meters + hop));
                 }

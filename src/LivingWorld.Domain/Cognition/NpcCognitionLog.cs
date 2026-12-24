@@ -1,9 +1,13 @@
+using System.Text.Json.Serialization;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Domain.Cognition;
 
-public sealed record TraceEntry(long Tick, DecisionTrace Trace);
+/// <param name="With">#144: com quem a pessoa conversou, quando a decisão foi conversar e havia alguém.</param>
+public sealed record TraceEntry(
+    long Tick, DecisionTrace Trace, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NpcId? With = null);
 
 /// <summary>Side-store do rastro de decisão por NPC — ring buffer curto (default 50) ou retenção
 /// completa quando watchlisted. Não-canônico; keyed por <see cref="NpcId"/>, fora da entidade
@@ -48,6 +52,15 @@ public sealed class NpcCognitionLog
         }
 
         AddToRing(state.Ring, new TraceEntry(tick, trace), _windowSize);
+    }
+
+    /// <summary>#144: a conversa acaba horas depois da decisão: anota com quem foi na última decisão registrada, se ela foi conversar, é de
+    /// <paramref name="sinceTick"/> para cá e ainda não tem par. Quem não tem rastro (fora de vista) não ganha um por isto.</summary>
+    public void NoteTalk(NpcId id, long sinceTick, NpcId with)
+    {
+        if (!_byNpcId.TryGetValue(id.Value, out var state)) return;
+        var last = state.RecentRing.Count > 0 ? state.RecentRing : state.Watchlist.Count > 0 ? state.Watchlist : state.Ring;
+        if (last.Count > 0 && last[^1] is { Trace.Winner: ActionType.Socialize, With: null } entry && entry.Tick >= sinceTick) last[^1] = entry with { With = with };
     }
 
     public IReadOnlyList<TraceEntry> RecentEntries(NpcId id, int count)

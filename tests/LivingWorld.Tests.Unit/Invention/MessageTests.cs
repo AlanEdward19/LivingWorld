@@ -480,6 +480,174 @@ public class MessageTests
     private static void InBed(WorldState world, Npc npc) =>
         world.AddInfection(new LivingWorld.Domain.Health.Infection(npc.Id, 1, 24 * 60) { Symptomatic = true, Bedridden = true });
 
+    // ---------------- quem não sai nem bate por outra razão ----------------
+
+    private static void Hold(WorldState world, Npc npc, string by, LivingWorld.Simulation.Crime.CustodyKind kind = LivingWorld.Simulation.Crime.CustodyKind.Awaiting)
+    {
+        if (world.Crime is null) world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default, new LivingWorld.Simulation.Crime.CrimeLedger());
+        var at = npc.CurrentLocation; // preso ou cativo na porta de casa: é a prisão que o impede, não a distância
+        if (by == "cativeiro")
+            world.Crime!.AddCaptivity(new LivingWorld.Simulation.Crime.Captivity { Victim = npc.Id.Value, Offender = 99, HoldX = at.X, HoldY = at.Y });
+        else
+        {
+            var court = world.Crime!.Court ??= new LivingWorld.Simulation.Crime.CourtLedger();
+            court.Custody.Add(new LivingWorld.Simulation.Crime.Custody { Npc = npc.Id.Value, Kind = kind, X = at.X, Y = at.Y });
+        }
+        Assert.True(world.IsHeld(npc.Id));
+    }
+
+    /// <summary>Quem está preso ou sequestrado não leva o recado nem bate o toque da casa.</summary>
+    [Theory]
+    [InlineData("cadeia", false)]
+    [InlineData("cativeiro", false)]
+    [InlineData("cadeia", true)]
+    [InlineData("cativeiro", true)]
+    [InlineData("esconderijo", false)] // o banido escondido está em casa, e não aparece
+    [InlineData("esconderijo", true)]
+    public void Who_is_held_neither_carries_nor_strikes(string by, bool struck)
+    {
+        var scene = struck ? StruckUnnoticed() : Build(Unnoticed, Far);
+        Hold(scene.World, scene.Needy, by, by == "esconderijo" ? LivingWorld.Simulation.Crime.CustodyKind.Hidden : LivingWorld.Simulation.Crime.CustodyKind.Awaiting);
+        scene.Clock.Run(scene.World, 24 * 2);
+
+        Assert.Equal(0, scene.Sink.Count(WorldEventKind.HelpAsked));
+        Assert.True(Sends(struck) > 0, "solta, a mesma pessoa avisa");
+    }
+
+    /// <summary>#165: quem está na cadeia não ouve o recado que chega à casa dele, mesmo com a cadeia ao lado; o banido escondido em casa ouve.</summary>
+    [Theory]
+    [InlineData(LivingWorld.Simulation.Crime.CustodyKind.Sentence, false)]
+    [InlineData(LivingWorld.Simulation.Crime.CustodyKind.Hidden, true)]
+    public void A_prisoner_does_not_hear_but_who_hides_at_home_does(LivingWorld.Simulation.Crime.CustodyKind kind, bool hears)
+    {
+        var scene = Build(Signals, Far);
+        Hold(scene.World, scene.Relative, "cadeia", kind);
+        scene.Clock.Run(scene.World, 24 * 2);
+
+        Assert.True(scene.Sink.Count(WorldEventKind.HelpAsked) > 0);
+        Assert.Equal(hears, scene.Sink.Count(WorldEventKind.HelpHeard) > 0);
+    }
+
+    /// <summary>A casa cujo único adulto está preso é notada por quem mora perto, que leva a notícia.</summary>
+    [Fact]
+    public void The_house_of_someone_held_is_noticed_like_the_house_in_bed()
+    {
+        var scene = Build(Signals with { NoticeRangeM = 1200 }, Far);
+        Hold(scene.World, scene.Needy, "cadeia");
+        House(scene.World, 3, Middle, Person(scene.World, "vizinha", 40, Middle));
+        scene.Clock.Run(scene.World, 24 * 2);
+
+        Assert.True(scene.Sink.Count(WorldEventKind.HelpAsked) > 0);
+    }
+
+    /// <summary>A água também: quem pede é a tia, não a chefe presa.</summary>
+    [Fact]
+    public void Who_asks_for_water_is_not_the_held_head()
+    {
+        var scene = Build(Signals, Far, water: true);
+        scene.Distant.Deposit(new ResourceType(2), 100);
+        var aunt = Person(scene.World, "tia", 40, Home);
+        scene.House.AddMember(aunt.Id);
+        aunt.JoinHousehold(scene.House.Id);
+        InBed(scene.World, aunt);
+        InBed(scene.World, scene.Needy); // presa e doente: ninguém da casa busca água, e quem pede é a tia
+        Hold(scene.World, scene.Needy, "cadeia");
+        scene.Clock.Run(scene.World, 24 * 2);
+
+        Assert.All(scene.Sink.Events.Where(e => e.Event.Kind == WorldEventKind.HelpAsked), e => Assert.StartsWith($"{aunt.Id.Value}|", e.Event.Payload));
+        Assert.True(scene.Sink.Count(WorldEventKind.HelpAsked) > 0);
+    }
+
+    /// <summary>Outro da casa, solto, pede no lugar de quem está preso, e a espera pesa em quem pede.</summary>
+    [Fact]
+    public void Another_grown_member_asks_in_place_of_the_held_head()
+    {
+        var scene = Build(Unnoticed, Far);
+        var aunt = Person(scene.World, "tia", 40, Home);
+        scene.House.AddMember(aunt.Id);
+        aunt.JoinHousehold(scene.House.Id);
+        Hold(scene.World, scene.Needy, "cadeia");
+        scene.Clock.Run(scene.World, 24 * 2);
+
+        Assert.StartsWith($"{aunt.Id.Value}|", scene.Sink.Events.First(e => e.Event.Kind == WorldEventKind.HelpAsked).Event.Payload);
+        Assert.Equal(aunt.Id.Value, Assert.Single(scene.World.Invention!.Signals!.Minds).NpcId);
+    }
+
+    /// <summary>#151: quem cuida de um idoso não sai para levar o recado; de casa, ainda bate o toque.</summary>
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public void Who_cares_for_an_elder_does_not_leave_but_can_strike(bool struck, int calls)
+    {
+        var scene = struck ? StruckUnnoticed() : Build(Unnoticed, Far);
+        var elder = Person(scene.World, "avô", 85, Home);
+        scene.House.AddMember(elder.Id);
+        elder.JoinHousehold(scene.House.Id);
+        var care = scene.World.HouseholdCareBook.EnsureElder(elder.Id.Value, 0);
+        (care.Dependent, care.Caregiver) = (true, scene.Needy.Id.Value);
+        scene.World.HouseholdCareBook.Touch();
+        scene.Clock.Run(scene.World, 24);
+
+        Assert.Equal(calls, scene.Sink.Count(WorldEventKind.HelpAsked));
+        Assert.True(Sends(struck) > 0, "sem ninguém a cuidar, a mesma pessoa avisa");
+    }
+
+    /// <summary>O corpo que o jogador conduz não sai nem bate sozinho; largado, volta a avisar como os outros.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_body_someone_drives_never_goes_nor_strikes_by_itself(bool struck)
+    {
+        var scene = struck ? StruckUnnoticed() : Build(Unnoticed, Far);
+        scene.Needy.Incarnate("jogador");
+        scene.Clock.Run(scene.World, 24 * 2);
+        Assert.Equal(0, scene.Sink.Count(WorldEventKind.HelpAsked));
+
+        scene.Needy.ReleaseController();
+        scene.Clock.Run(scene.World, 24 * 2);
+        Assert.True(scene.Sink.Count(WorldEventKind.HelpAsked) > 0);
+    }
+
+    /// <summary>A casa de quem não pode sair é notada pelo vizinho, e o vizinho preso, cuidando de alguém ou conduzido não vai.</summary>
+    [Theory]
+    [InlineData("livre", true)]
+    [InlineData("preso", false)]
+    [InlineData("cuida", false)]
+    [InlineData("conduzido", false)]
+    public void The_neighbour_who_notices_must_also_be_free_to_go(string state, bool told)
+    {
+        var scene = Build(Signals with { NoticeRangeM = 1200 }, Far);
+        InBed(scene.World, scene.Needy);
+        var neighbour = Person(scene.World, "vizinha", 40, Middle);
+        House(scene.World, 3, Middle, neighbour);
+        if (state == "preso") Hold(scene.World, neighbour, "cadeia");
+        if (state == "conduzido") neighbour.Incarnate("jogador");
+        if (state == "cuida")
+        {
+            scene.World.HouseholdCareBook.EnsureElder(scene.Relative.Id.Value, 0).Caregiver = neighbour.Id.Value;
+            scene.World.HouseholdCareBook.Touch();
+        }
+        scene.Clock.Run(scene.World, 24 * 2);
+
+        Assert.Equal(told, scene.Sink.Count(WorldEventKind.HelpAsked) > 0);
+    }
+
+    private static Scene StruckUnnoticed()
+    {
+        var scene = Build(Unnoticed with { AudiblePwM2 = 200 }, Far);
+        Own(scene.World, scene.Needy);
+        scene.World.Invention!.Signals!.Agree(1, 2);
+        return scene;
+    }
+
+    /// <summary>Quantos pedidos saem da mesma cena sem impedimento nenhum: o controle dos testes de cima.</summary>
+    private static int Sends(bool struck)
+    {
+        var scene = struck ? StruckUnnoticed() : Build(Unnoticed, Far);
+        scene.Clock.Run(scene.World, 24);
+        return scene.Sink.Count(WorldEventKind.HelpAsked);
+    }
+
     // ---------------- o livro dos recados ----------------
 
     [Fact]

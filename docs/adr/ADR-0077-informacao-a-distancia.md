@@ -1,9 +1,9 @@
 # ADR-0077: A informação à distância como grandeza do motor
 
-- **Status**: proposto (número reservado e entrada **desligada por padrão** respondidos pelo orquestrador, que declara agir por delegação; passa a
-  "aceito" quando o dono confirmar na #187)
+- **Status**: aceito em 2026-12-24 pela orquestração, que declara agir por delegação do dono; reversível. Entra **desligada por padrão**, como
+  primeira parte da #187; ligar nos mundos novos é a #1271
 - **Data**: 2026-12-23
-- **Decisores**: Alan Edward (dono, a confirmar), agente da #187
+- **Decisores**: orquestração (por delegação do dono), agente da #187
 
 ## Contexto
 O socorro entre casas (`MutualAidSystem`) sabia de tudo na hora: a mãe a 2 km mandava comida no dia em que faltava, sem ninguém avisar. Sem
@@ -17,8 +17,8 @@ técnica escrita no código.
 - **Contato**: até `ContactM` as casas se sabem, como antes. Além disso, só por recado: comida, água, moeda e a ajuda do vizinho distante, que é avisado como o parente.
 - **Quem não pode sair é notado**: a casa sem ninguém apto, e a criança ou o doente com sede, são vistos por quem mora a até `NoticeRangeM`.
   Cortar isso no contato matava de sede quem ficava só em casa isolada.
-- **Presença**: bate o toque ou leva o recado quem está em casa e pode; ouve quem está em casa. O ausente (viagem, cativeiro) é avisado na volta
-  por quem ficou. Sem ninguém lá, o recado se perde e a casa manda outro.
+- **Presença**: ouve quem está em casa. O ausente (viagem, cadeia, cativeiro) é avisado na volta por quem ficou. Sem ninguém lá, o recado se perde
+  e a casa manda outro. Não bate nem leva quem está de cama, preso ou conduzido por jogador; quem cuida de um idoso bate, mas não sai.
 - **Meio é física, não lista**: qualquer oco percutido que se ouve além da voz serve. O alcance sai da cavidade, da massa da parede e do ar.
 - **Código combinado**: o toque só quer dizer algo entre casas que o combinaram, e isso se combina quando alguém vai a pé.
 - **Espera vira frustração, uma vez por pessoa e dia**, na mesma régua das outras invenções. Chamar dez parentes não cansa dez vezes.

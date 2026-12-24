@@ -89,28 +89,39 @@ public sealed class MutualAidSystem : ISimulationSystem
             && LivingWorld.Simulation.Economy.Supply.WaterFetch.NoFetcher(world, household))
             RelieveWater(world, ctx, household, members, day, water, only);
 
+        var atHand = AtHand(world, members); // #165: a moeda da casa é a de quem está solto
+
         // Quem faz as compras da casa: o chefe se for adulto ou idoso, senão o primeiro adulto ou idoso, senão o chefe.
-        var recipient = AsksFor(world, household, members);
+        var recipient = AsksFor(world, household, atHand);
         // AD-191: quem compra pela casa é quem tem o marco de comprar (o chefe primeiro); a moeda de quem não compra vai a ele
         bool purse = world.FamilyRules.Pressure is { PurseToShopper: true };
-        if (purse && !CanBuy(world, recipient) && members.Where(m => IsGrown(world, m)).FirstOrDefault(m => CanBuy(world, m)) is { } shopper)
+        if (purse && !CanBuy(world, recipient) && atHand.Where(m => IsGrown(world, m)).FirstOrDefault(m => CanBuy(world, m)) is { } shopper)
             recipient = shopper;
-        ShareWithinHousehold(world, members, recipient, count * dailyCostPerPerson * RelieveDays, dailyCostPerPerson,
+        ShareWithinHousehold(world, atHand, recipient, count * dailyCostPerPerson * RelieveDays, dailyCostPerPerson,
             keepNothingIfCannotBuy: purse);
 
         // AD-191: só conta a moeda de quem sabe comprar
-        long wallets = purse ? members.Where(m => CanBuy(world, m)).Sum(m => m.Wallet.Amount) : members.Sum(m => m.Wallet.Amount);
+        long wallets = purse ? atHand.Where(m => CanBuy(world, m)).Sum(m => m.Wallet.Amount) : atHand.Sum(m => m.Wallet.Amount);
         // AD-166: moeda sem comida à venda ao alcance não alimenta; a casa conta como sem recurso e a ajuda vai em comida
         bool moneyBuysFood = world.FamilyRules.Pressure is not { AidSeesFoodForSale: true } pressure
                              || FoodForSaleWithin(world, household, food, pressure.AidMarketReachHours);
         // AD-182 (08c item 149): moeda na mão de quem não sabe comprar não alimenta; a ajuda vai em comida
-        if (moneyBuysFood && world.FamilyRules.Pressure is { AidSeesWhoCanBuy: true } && !SomeoneCanBuy(world, members))
+        if (moneyBuysFood && world.FamilyRules.Pressure is { AidSeesWhoCanBuy: true } && !SomeoneCanBuy(world, atHand))
             moneyBuysFood = false;
         if (moneyBuysFood && wallets >= count * dailyCostPerPerson * NeedyWalletDays) return;
 
         // a moeda que falta para a semana (≤ 0 na casa com moeda e sem comida à venda: aí só a comida é socorro)
         long deficit = count * dailyCostPerPerson * RelieveDays - wallets;
         RelieveHousehold(world, ctx, household, members, recipient, deficit, dailyCostPerPerson, unitPrice, day, food, moneyBuysFood, only);
+    }
+
+    /// <summary>#165: os moradores que podem sair com a própria moeda. A carteira de quem está preso não compra pão, nem recebe a dos outros; a boca dele
+    /// segue na conta (a casa manda a comida à cadeia). Todos, se ninguém está solto.</summary>
+    private static List<Npc> AtHand(WorldState world, List<Npc> members)
+    {
+        if (!members.Exists(m => world.IsHeld(m.Id))) return members;
+        var free = members.FindAll(m => !world.IsHeld(m.Id));
+        return free.Count > 0 ? free : members;
     }
 
     private static List<Npc> AliveMembers(WorldState world, Household household, long count)
@@ -157,9 +168,10 @@ public sealed class MutualAidSystem : ISimulationSystem
         return false;
     }
 
-    /// <summary>Quem fala pela casa: o chefe se for crescido, senão o primeiro crescido, senão o chefe.</summary>
+    /// <summary>Quem fala pela casa: o chefe se for crescido, senão o primeiro crescido, senão o chefe; de quem está solto (#165).</summary>
     private static Npc AsksFor(WorldState world, Household household, List<Npc> members)
     {
+        members = AtHand(world, members);
         var head = members.FirstOrDefault(m => m.Id == household.Head) ?? members[0];
         return IsGrown(world, head) ? head : members.FirstOrDefault(m => IsGrown(world, m)) ?? head;
     }
@@ -233,6 +245,7 @@ public sealed class MutualAidSystem : ISimulationSystem
         long foodNeed = Math.Max(0, members.Count * (long)RelieveDays - household.Stock.GetValueOrDefault(food) - LivingWorld.Simulation.Objects.Shortfall.DryFood(world, household));
         var fedFrom = new HashSet<HouseholdId>();
         int considered = 0;
+        double aidLeft = LivingWorld.Simulation.Crime.Fame.AidLeft(world, members, ctx.CurrentTick); // #165: a má fama da casa
         if (only is not null) candidates.IntersectWith([only.Id]); // #187: quem acabou de ouvir
         foreach (var helperId in candidates)
         {
@@ -260,13 +273,14 @@ public sealed class MutualAidSystem : ISimulationSystem
             if (surplus < dailyCostPerPerson && spareFood <= 0) continue;
 
             double altruism = helper.Personality.Altruism / 100.0;
-            double chance = altruism * (0.4 + 0.6 * closeness);
+            double chance = altruism * (0.4 + 0.6 * closeness) * aidLeft;
             // AD-138: quem foi ajudado retribui mais (a esta casa, sobretudo) — a lembrança da ajuda é o consumidor
             chance *= 1 + world.NeedsRules.Psyche.ReciprocityGain
                 * LivingWorld.Simulation.Cognition.PsycheMechanic.Gratitude(world, helper, members, ctx.CurrentTick);
             // AD-178: o xará socorre a casa do homenageado (e o homenageado a do xará) com mais vontade
             if (names.NamesakeAidGain > 0 && Naming.NameBonds.NamesakeOfAny(world, helper, members))
                 (chance, why) = (chance * (1 + names.NamesakeAidGain), "xara");
+            chance *= LivingWorld.Simulation.Cultures.CultureMechanic.PersonFactor(world, static m => m.AidGive, helper); // #115
             // Uma rolagem por (ajudante, dia): o mesmo fluxo atende, em ordem de id, as casas que precisam.
             var rng = ctx.StreamFor("mutual-aid", helper.Id.Value * 1_000_003L + day);
             if (rng.NextDouble() >= chance) continue;
@@ -302,7 +316,10 @@ public sealed class MutualAidSystem : ISimulationSystem
                 fedFrom, reserveDays, neighbourRules.NeighbourAidHouses, only);
         if (only is not null) return; // #187: a esmola é do dia, não do recado
 
-        if (deficit <= 0 || members.Sum(m => m.Wallet.Amount) >= members.Count * dailyCostPerPerson) return;
+        // #116: a caixa comum da organização de quem mora ali, antes da esmola da cidade
+        if (world.Organizations is not null && deficit > 0)
+            deficit = LivingWorld.Simulation.Organizations.OrganizationMechanic.Relieve(world, ctx, members, recipient, deficit, SystemName);
+        if (deficit <= 0 || AtHand(world, members).Sum(m => m.Wallet.Amount) >= members.Count * dailyCostPerPerson) return;
         if (AlmsGiver(world, household) is not { } city) return;
         if (world.FamilyRules.Pressure?.RationedAlms == true) _alms.Add((recipient, deficit, city));
         else GiveAlms(world, ctx, city, recipient, deficit);
@@ -338,6 +355,7 @@ public sealed class MutualAidSystem : ISimulationSystem
             double altruism = helper.Personality.Altruism / 100.0;
             double chance = altruism * 0.4 * (1 + world.NeedsRules.Psyche.ReciprocityGain
                 * LivingWorld.Simulation.Cognition.PsycheMechanic.Gratitude(world, helper, [recipient], ctx.CurrentTick));
+            chance *= LivingWorld.Simulation.Cultures.CultureMechanic.PersonFactor(world, static m => m.AidGive, helper); // #115
             if (ctx.StreamFor("neighbour-aid", helper.Id.Value * 1_000_003L + day).NextDouble() >= chance) continue;
             long sent = Math.Min(foodNeed, (long)Math.Ceiling(spare * (0.3 + 0.5 * altruism)));
             if (sent <= 0 || !house.Withdraw(food, sent).IsSuccess) continue;
