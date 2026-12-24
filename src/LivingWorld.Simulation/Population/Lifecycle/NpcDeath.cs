@@ -30,7 +30,8 @@ public static class NpcDeath
         SoulMechanic.OnCarrierDeath(world, ctx, npc);
         world.AliveNpcIndex.OnDied(npc);
         string id = npc.Id.Value.ToString();
-        ctx.LogEvent(kind, cause.Length == 0 ? id : id + "|" + cause, sourceSystem: "NpcDeath");
+        long deathEvent = ctx.LogEvent(kind, cause.Length == 0 ? id : id + "|" + cause, sourceSystem: "NpcDeath");
+        LivingWorld.Simulation.Organizations.OrganizationMechanic.OnDeath(world, ctx, npc, deathEvent); // #116: sai das filiações; se liderava, outro assume
         FactToReportConversionScheduler.OnWitnessDied(npc.Id, world, ctx);
         LivingWorld.Simulation.Health.Lactation.OnDeath(world, npc, ctx.CurrentTick);
         world.ForgetHealthOf(npc.Id); // infecção e imunidade do morto saem dos livros (AD-137)

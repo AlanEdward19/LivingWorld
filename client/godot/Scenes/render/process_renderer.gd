@@ -16,6 +16,7 @@ const RIPE := Color("d9b44a")
 
 var store
 var bounds_filter := Rect2i() ## escopo cidade: só o que cai dentro da cidade (lavoura e recurso vêm do mundo todo)
+var power_filter := Rect2i() ## #956: a construção de poder vem já escolhida pelo motor (na cidade ou perto do corpo do jogador): até o alcance dele
 var positions: Dictionary = {} ## id do processo -> Vector3 do marcador (para seleção)
 var _instance: MultiMeshInstance3D
 var _multi: MultiMesh
@@ -54,7 +55,8 @@ func visible_processes() -> Array:
 		var process: Dictionary = store.processes[id]
 		if not process.has_cell:
 			continue
-		if bounds_filter.size != Vector2i.ZERO and not bounds_filter.has_point(process.cell):
+		var limit := power_filter if process.kind == "extraordinary-construct" else bounds_filter
+		if limit.size != Vector2i.ZERO and not limit.has_point(process.cell):
 			continue
 		out.append(process)
 	return out
