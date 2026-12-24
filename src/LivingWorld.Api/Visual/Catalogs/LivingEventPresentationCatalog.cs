@@ -102,6 +102,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PieceInvented] = "Alguém inventou uma peça que não existia",
             [WorldEventKind.PieceTrialFailed] = "Um protótipo não deu certo",
             [WorldEventKind.PieceCopied] = "Alguém aprendeu a fazer a peça de outra pessoa",
+            [WorldEventKind.HelpAsked] = "Uma casa mandou pedir socorro a quem mora longe",
+            [WorldEventKind.HelpHeard] = "Um pedido de socorro chegou a quem mora longe",
             [WorldEventKind.DesignLearned] = "Alguém aprendeu a fazer o que outro sabia",
             [WorldEventKind.UnwedPregnancy] = "Uma moça solteira apareceu grávida",
             [WorldEventKind.DesignSold] = "Alguém comprou uma coisa que outro fez",
