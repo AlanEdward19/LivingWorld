@@ -65,8 +65,9 @@ O `arrival` de quem foge ganha `data.warningMs`, desde quando se vê a olho nu; 
 - **Estrelas perto da rota**: as da própria galáxia do mundo, as mesmas de `/cosmos/systems`.
 
 ## Medido
-Com o dado do menu (`scenarios/cosmos/menu.json`), 256 viagens de até 500 anos-luz: 203 chegam (79%; 5 delas achadas à deriva), 30 morrem a bordo, 14 se
-desfazem e 9 se perdem à deriva. Quem chega vem em média com 73% da saúde. Nas sementes 1 a 20 por 100 anos, as 6 chegadas de antes seguem, até oito meses mais tarde.
+Com o dado do menu (`scenarios/cosmos/menu.json`), 256 viagens de até 500 anos-luz: 205 chegam (80%; 6 delas achadas à deriva), 23 se desfazem, 15 morrem
+a bordo e 13 se perdem à deriva. Quem chega vem em média com 75% da saúde. Nas sementes 1 a 20 por 100 anos chegam 4 dos 6 que chegavam sem a nave, até três
+meses mais tarde.
 Custo de um ano da vila pequena: 101,3% do tempo e 101,2% da alocação do mesmo mundo sem o bloco. Calcular uma viagem leva ~2 ms, uma vez.
 
 No menu, a luz de uma nave de 5 t aparece a olho nu cerca de um dia antes da queda (20,8 e 21 h nas duas da semente 692).

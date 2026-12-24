@@ -9,8 +9,8 @@ internal sealed class PassagePilot
     /// <summary>O que não muda na viagem: escape do motor (c), saúde que a radiação tira por ano a bordo e o combustível que a viagem pede (em massas da nave seca).</summary>
     internal readonly record struct Fixed(double ExhaustC, double HealthPerYear, double TripFuel);
 
-    /// <summary>O que separa o sorteio do caminho dos outros da mesma semente.</summary>
-    private const long Dice = 0x1187;
+    /// <summary>O que separa o sorteio do caminho dos outros da mesma semente: o número da issue, sem escolha.</summary>
+    private const long Dice = 1179;
 
     private const int MaxStretches = 1000;
     private readonly record struct Peril(double Tau, CraftHazard Hazard, double Strength, ulong Dice, bool Other);

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Tests.Integration.Visual;
 using LivingWorld.Tests.Shared;
+using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Integration.World;
 
@@ -21,7 +22,7 @@ public sealed class VoyageEndpointsTests : IClassFixture<LivingWorldApiFactory>
         var scenario = WorldCreateEndpointsTests.FullValidScenario(seed: 1179);
         var menu = JsonNode.Parse(File.ReadAllText(Path.Combine(WorldCreateEndpointsTests.FindRepoRoot(), "scenarios", "cosmos", "menu.json")))!;
         scenario["Cosmos"] = menu["Cosmos"]!.DeepClone();
-        scenario["Cosmos"]!["Seed"] = 692; // um universo com gente já a caminho
+        scenario["Cosmos"]!["Seed"] = MenuSkies.FirstSeed("vila-pequena", sky => sky.Events.Underway(0).Count > 0); // o primeiro universo com gente já a caminho
         var created = await player.PostAsJsonAsync("/worlds/create", new { scenarioJson = scenario.ToJsonString(), name = "Viagens" });
         Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync());
 
