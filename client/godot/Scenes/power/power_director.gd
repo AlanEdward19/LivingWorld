@@ -516,6 +516,8 @@ func _pose_of(state: Dictionary) -> String:
 	var climb = state.body.climb
 	if climb != null and (climb.mode == climb.WALL or climb.shuffling()):
 		return "climb"
+	if climb != null and climb.treading() and state.actor.lies_down(): # dorme ou caiu no telhado: agachado, que não há onde deitar
+		return "climb"
 	if state.fire_left > 0.0 and state.fire != "":
 		return state.fire
 	if state.change != 0 or power.charge > 0.0 or state.wind > 0.0:

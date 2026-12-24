@@ -167,17 +167,102 @@ func test_a_child_climbs_on_shorter_legs() -> void:
 	_whole_climb("gable", 1, {"stage": "Child", "age": 9, "sex": "Female", "height_cm": 135})
 
 
-func _whole_climb(form: String, floors: int, body: Dictionary = {}) -> void:
+## Numa tela rápida a pose é refeita 60 vezes por segundo e o corpo anda em todos os quadros: nem pula, nem entra na casa, nem solta a mão.
+func test_the_climb_on_a_fast_screen() -> void:
+	_whole_climb("gable", 1, {}, 180.0)
+
+
+func test_the_pose_is_redone_sixty_times_a_second_and_the_body_follows_every_frame() -> void:
+	NpcActor.frozen = false
+	var scene := ClimbScene.new()
+	scene.build(tree, "gable", 2, SIZE)
+	scene.fps = 240.0
+	var seen := {"frames": 0, "poses": 0, "still": 0, "last": Vector3.INF, "elbow": Basis()}
+	var wall: Array = _walls()[0]
+	scene.play(wall[0], wall[1], wall[2], func(name: String, i: int, k: int) -> bool:
+		if name == "subindo" and k == 1 and i > 120:
+			var elbow: Basis = scene.actor._rig._elbows[0].basis
+			var at: Vector3 = scene.actor._body.global_position
+			if seen.last != Vector3.INF:
+				seen.frames += 1
+				seen.poses += 0 if elbow == seen.elbow else 1
+				seen.still += 1 if at.y <= seen.last.y else 0
+			seen.last = at
+			seen.elbow = elbow
+		return k > 1)
+	check(seen.frames > 100, "houve o que medir")
+	check(seen.poses <= seen.frames * 0.27 + 2, "%d poses em %d quadros" % [seen.poses, seen.frames])
+	check(seen.poses >= seen.frames * 0.2, "a pose anda (%d em %d)" % [seen.poses, seen.frames])
+	check(seen.still <= seen.frames * 0.05, "o corpo sobe em todos os quadros (parado em %d de %d)" % [seen.still, seen.frames])
+	scene.free_all()
+
+
+## A conta depressa do ponto livre nunca diz que está fora um ponto que está dentro.
+func test_the_quick_check_agrees_with_the_house() -> void:
+	NpcActor.frozen = false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 953
+	for form: Array in [["gable", 1], ["shed", 2], ["cottage", 2], ["flat", 1], ["hipped", 2]]:
+		var scene := ClimbScene.new()
+		scene.build(tree, form[0], form[1], SIZE)
+		var skin := Hull.of(scene.house)
+		var climb := PowerClimb.new()
+		climb.skin = skin
+		var wrong := 0
+		var quick := 0
+		var free := 0
+		for i in 4000:
+			if i % 40 == 0:
+				climb.at = Vector3(rng.randf_range(9.0, 17.0), rng.randf_range(0.0, skin.base + 1.5), rng.randf_range(9.0, 15.0))
+			var q: Vector3 = climb.at + Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(0.0, 1.3), rng.randf_range(-0.6, 0.6))
+			var r := rng.randf_range(0.014, 0.06)
+			var out: bool = climb._outside(q, r)
+			var inside: bool = Hull.push(skin, q, r).length() > 0.0005
+			quick += 1 if out else 0
+			free += 0 if inside else 1
+			wrong += 1 if out and inside else 0
+		eq(wrong, 0, "%s de %d: pontos de dentro dados como livres" % form)
+		check(quick > free * 0.7, "%s de %d: reconhece %d de %d livres" % [form[0], form[1], quick, free])
+		scene.free_all()
+
+
+## Quem dorme ou cai no telhado não fica com a pose de cama: agacha-se, com os pés na água.
+func test_nobody_lies_in_bed_on_the_roof() -> void:
+	NpcActor.frozen = false
+	var scene := ClimbScene.new()
+	scene.build(tree, "gable", 1, SIZE)
+	scene.here = Vector2(12.6, 12.5)
+	for i in 90:
+		if i == 30:
+			scene.actor.pose = "sleep"
+		scene.frame(scene.on_roof(), i % 6 == 0)
+	check(scene.actor.lies_down(), "o motor diz que dorme")
+	eq(scene.actor.power.pose, "climb", "agachado")
+	check(scene.actor._body.global_basis.y.y > 0.8, "o tronco em pé (%.2f)" % scene.actor._body.global_basis.y.y)
+	var skin := Hull.of(scene.house)
+	for ankle in scene.actor._rig._ankles:
+		var p: Vector3 = ankle.global_position
+		check(absf(p.y - Hull.surface(skin, p.x, p.z)) < 0.08, "o pé na água (%.3f)" % (p.y - Hull.surface(skin, p.x, p.z)))
+	scene.actor.pose = "idle"
+	for i in 60:
+		scene.frame(scene.on_roof(), i % 6 == 0)
+	eq(scene.actor.power.pose, "", "acordou: de pé")
+	scene.free_all()
+
+
+func _whole_climb(form: String, floors: int, body: Dictionary = {}, fps := ClimbScene.FPS) -> void:
 	NpcActor.frozen = false
 	for wall in _walls():
 		var scene := ClimbScene.new()
+		scene.fps = fps
 		scene.build(tree, form, floors, SIZE)
 		if not body.is_empty():
 			scene.actor.apply_observable(body)
 			check(scene.actor.hip_y < BodyPose.HIP_Y, "tem a perna curta")
 		var skin := Hull.of(scene.house)
 		var r := {"deep": 0.0, "deep_at": "", "hop": 0.0, "hop_at": "", "off_wall": 0.0, "gap": 0.0, "last": Vector3.INF, "limbs": [], "flick": 0.0, "flick_at": "", "poses": {}, "held": 0, "stood": 0, "hold_at": "", "trace": []}
-		scene.play(wall[0], wall[1], wall[2], func(name: String, i: int, k: int) -> bool:
+		scene.play(wall[0], wall[1], wall[2], func(name: String, q: int, k: int) -> bool:
+			var i := int(q * ClimbScene.FPS / fps)
 			var actor = scene.actor
 			if actor.power == null:
 				r.last = Vector3.INF

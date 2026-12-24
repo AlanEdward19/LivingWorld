@@ -38,6 +38,34 @@ static func of(node) -> Dictionary:
 	return out
 
 
+## As caixas da casa a menos de `reach` do corpo em `at`, para reconhecer depressa o ponto que está fora de todas (`power_climb._outside`): o meio, a meia
+## medida, o quanto a grossura do ponto conta por cima e as águas de cada uma.
+static func near(skin: Dictionary, at: Vector3, reach: float) -> Dictionary:
+	var zone := Rect2(at.x - reach, at.z - reach, reach * 2.0, reach * 2.0)
+	var out := {"mids": PackedVector3Array(), "halves": PackedVector3Array(), "tops": PackedFloat32Array(), "ups": []}
+	var add := func(box: AABB, top: float, ups: Array) -> void:
+		out.mids.append(box.get_center())
+		out.halves.append(box.size * 0.5)
+		out.tops.append(top)
+		out.ups.append(ups)
+	var high: float = skin.base
+	for tile: Dictionary in skin.tiles:
+		var box: AABB = tile.box
+		if zone.intersects(Rect2(box.position.x, box.position.z, box.size.x, box.size.z), true):
+			high = maxf(high, box.position.y) # a parede vai até onde a peça de cima começa: entre as duas não fica vão
+			if is_nan(tile.slab):
+				add.call(box, skin.steep, tile.ups)
+				continue
+			add.call(AABB(box.position, Vector3(box.size.x, tile.slab - box.position.y, box.size.z)), 1.0, [])
+			if tile.rim > 0.0:
+				for edge: AABB in _rims(box, tile.rim):
+					add.call(edge, 1.0, [])
+	for strip: Rect2 in skin.strips:
+		if zone.intersects(strip, true):
+			add.call(AABB(Vector3(strip.position.x, -1.0, strip.position.y), Vector3(strip.size.x, 1.0 + high, strip.size.y)), 1.0, [])
+	return out
+
+
 ## As células da casa que o motor diz que o corpo escala (`power.air`); {} se não escala ou se a casa não está na tela.
 static func house_of(buildings: Dictionary, air: Dictionary) -> Dictionary:
 	if not air.get("kind", "") in ["climb", "roof"]:
@@ -162,11 +190,14 @@ static func push(skin: Dictionary, q: Vector3, r: float, back: Vector3 = Vector3
 			continue
 		worst = _longer(worst, _leave(AABB(box.position, Vector3(box.size.x, tile.slab - box.position.y, box.size.z)), q, r, 0.0, not over, back))
 		if tile.rim > 0.0 and q.y < box.end.y + r: # a platibanda: quatro muretas em volta da laje
-			var rim: float = tile.rim
-			for edge: AABB in [AABB(box.position, Vector3(rim, box.size.y, box.size.z)), AABB(Vector3(box.end.x - rim, box.position.y, box.position.z), Vector3(rim, box.size.y, box.size.z)),
-					AABB(box.position, Vector3(box.size.x, box.size.y, rim)), AABB(Vector3(box.position.x, box.position.y, box.end.z - rim), Vector3(box.size.x, box.size.y, rim))]:
+			for edge: AABB in _rims(box, tile.rim):
 				worst = _longer(worst, _leave(edge, q, r, 0.0, not over, back))
 	return worst
+
+
+static func _rims(box: AABB, rim: float) -> Array[AABB]:
+	return [AABB(box.position, Vector3(rim, box.size.y, box.size.z)), AABB(Vector3(box.end.x - rim, box.position.y, box.position.z), Vector3(rim, box.size.y, box.size.z)),
+		AABB(box.position, Vector3(box.size.x, box.size.y, rim)), AABB(Vector3(box.position.x, box.position.y, box.end.z - rim), Vector3(box.size.x, box.size.y, rim))]
 
 
 static func _longer(a: Vector3, b: Vector3) -> Vector3:

@@ -57,7 +57,15 @@ var at := Vector3.INF ## os pés desenhados, no plano do lote (é nele que a cas
 var lot := 0.0 ## #308: a altura do patamar do lote dele
 var yaw := 0.0
 
+const REACH := 1.5 ## do boneco: até onde vai a mão ou o pé, dos pés do corpo
+const ROAM := 0.3 ## u: até aqui o corpo anda sem refazer as caixas ao alcance (`_near_at`)
 var _size := 1.0
+var _mids := PackedVector3Array() ## as caixas da casa ao alcance dele (`Hull.near`)
+var _halves := PackedVector3Array()
+var _tops := PackedFloat32Array()
+var _ups: Array = []
+var _near_at := Vector3.INF
+var _told: Array = [] ## onde a parede e o beiral foram medidos: [ponto, o que o motor segura, tamanho]
 var _hip_y := Pose.HIP_Y ## #592: o quadril em pé de quem escala: a perna do adulto ou a curta da criança
 var _foot := Vector2.ZERO ## o ponto da parede em que está
 var _out := Vector2.ZERO ## para fora dela
@@ -98,6 +106,9 @@ func step(actor, air: Dictionary, node, dt: float) -> bool:
 	if air.anchor != id: # outro prédio: entra de novo, do ponto em que está
 		mode = ""
 	id = air.anchor
+	if not is_same(skin, found):
+		_near_at = Vector3.INF
+		_told = []
 	skin = found
 	var was := at
 	if kind == "climb":
@@ -185,6 +196,9 @@ func _damp(want: float, dt: float) -> void:
 
 ## A parede ali e o beiral por cima dela, na largura do corpo.
 func _measure(point: Vector2, hold: Variant) -> void:
+	if not _told.is_empty() and point.distance_squared_to(_told[0]) < 1e-8 and hold == _told[1] and _size == _told[2]: # só sobe ou desce: a parede é a mesma
+		return
+	_told = [point, hold, _size]
 	var found := Hull.wall(skin, point, hold)
 	if found.is_empty():
 		return
@@ -391,10 +405,56 @@ func rise(local: Vector3, beyond := false) -> float:
 	return 0.0 if is_nan(y) else clampf((y - at.y + (_off.y if mode == ROOF else 0.0)) / _size, -Pose.MAX_STEP, UPHILL)
 
 
-## Quanto um ponto do boneco (grossura `thick`) tem de andar para não estar dentro da casa (u do boneco); `back` = dele ao lugar em que estava.
-func push(p: Vector3, thick: float, back: Vector3) -> Vector3:
-	var out := Hull.push(skin, at + _basis * p * _size, thick * _size, _basis * back * _size)
-	return out if out == Vector3.ZERO else _basis.inverse() * out / _size
+## O ponto está fora de todas as caixas da casa, ou acima das águas delas? Quase todos estão, e aí não há o que medir. Na dúvida, não.
+func _outside(q: Vector3, r: float) -> bool:
+	if not _near_at.distance_squared_to(at) < ROAM * ROAM:
+		_near_at = at
+		var near := Hull.near(skin, at, REACH * _size + ROAM)
+		_mids = near.mids
+		_halves = near.halves
+		_tops = near.tops
+		_ups = near.ups
+	for k in _mids.size():
+		var half := _halves[k]
+		var gap := (q - _mids[k]).abs() - half
+		if gap.x >= r or gap.z >= r or gap.y >= r * _tops[k]:
+			continue
+		var over := false
+		if not (_ups[k] as Array).is_empty():
+			var on := q.clamp(Vector3(_mids[k].x - half.x, -INF, _mids[k].z - half.z), Vector3(_mids[k].x + half.x, INF, _mids[k].z + half.z))
+			for plane: Plane in _ups[k]:
+				if plane.distance_to(on) >= r:
+					over = true
+					break
+		if not over:
+			return false
+	return true
+
+
+## Quanto os pontos do boneco ([ponto, grossura], contados de `from` e virados por `turn`) têm de andar para nenhum ficar dentro da casa (u do boneco): o
+## maior deslocamento; `back` = deles ao lugar em que estavam.
+func push(points: Array, from: Vector3, turn: Basis, back: Vector3) -> Vector3:
+	var to_house := _basis.scaled(Vector3.ONE * _size)
+	var origin := at + to_house * from
+	var turned_ := to_house * turn
+	var worst := Vector3.ZERO
+	for point: Array in points:
+		var q: Vector3 = origin + turned_ * (point[0] as Vector3)
+		var r: float = point[1] * _size
+		if _outside(q, r):
+			continue
+		var out := Hull.push(skin, q, r, to_house * back)
+		if out.length_squared() > worst.length_squared():
+			worst = out
+	return worst if worst == Vector3.ZERO else _basis.inverse() * worst / _size
+
+
+## Algum destes pontos do boneco já não está fora da casa?
+func touches(points: Array) -> bool:
+	for point: Array in points:
+		if not _outside(at + _basis * (point[0] as Vector3) * _size, point[1] * _size):
+			return true
+	return false
 
 
 ## Vai do ponto desenhado ao do motor sem ele andar: de costas para a beira ou acabando de passá-la?

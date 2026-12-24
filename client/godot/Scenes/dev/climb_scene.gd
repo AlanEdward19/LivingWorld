@@ -17,6 +17,7 @@ const Room := preload("res://Scenes/power/power_room.gd")
 const CATALOG := "res://tests/fixtures/power_presentation.json"
 
 const FPS := 60.0
+var fps := FPS ## quadros por segundo desta cena
 const EVERY := 6 ## quadros entre um retrato do motor e o outro
 const BESIDE := 0.37 ## célula: onde o motor para o corpo diante da parede
 const CLIMB_MPS := 3.0
@@ -93,7 +94,7 @@ func top_m() -> float:
 
 ## Um quadro do jogo: o corpo na posição do motor, o diretor e a pose.
 func frame(air: Dictionary, project: bool) -> void:
-	clock += 1000.0 / FPS
+	clock += 1000.0 / fps
 	actor.aloft = not air.is_empty()
 	actor.set_fine(here)
 	if project:
@@ -102,8 +103,8 @@ func frame(air: Dictionary, project: bool) -> void:
 			raw["air"] = air
 		director.observe(1, actor, Parse.power(raw), clock)
 	var started := Time.get_ticks_usec()
-	director.step(1.0 / FPS, clock)
-	actor.advance(1.0 / FPS)
+	director.step(1.0 / fps, clock)
+	actor.advance(1.0 / fps)
 	cost.append(Time.get_ticks_usec() - started)
 
 
@@ -130,7 +131,7 @@ func play(foot: Vector2, out: Vector2, cross: Vector2, seen: Callable) -> void:
 	var climbed := 0.0
 	for k in parts.size():
 		var name: String = parts[k][0]
-		var frames := maxi(1, roundi(float(parts[k][1]) * FPS))
+		var frames := maxi(1, roundi(float(parts[k][1]) * fps))
 		for i in frames:
 			var t := float(i + 1) / frames
 			var air: Dictionary
@@ -153,12 +154,12 @@ func play(foot: Vector2, out: Vector2, cross: Vector2, seen: Callable) -> void:
 				"em pé":
 					air = on_roof()
 				"voltando": # o motor passa a beira de uma vez e o corpo encosta na parede
-					here = beside if i > 6 else foot + out * 0.01
+					here = beside if i > 6 * fps / FPS else foot + out * 0.01
 					air = on_wall(foot, top)
 				"descendo":
 					climbed = (1.0 - t) * top
 					air = on_wall(foot, climbed)
-			frame(air, n % EVERY == 0 or i == 0)
+			frame(air, n % roundi(EVERY * fps / FPS) == 0 or i == 0)
 			n += 1
 			if seen.call(name, i, k):
 				return
