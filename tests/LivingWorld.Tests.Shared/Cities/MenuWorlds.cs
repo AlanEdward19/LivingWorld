@@ -45,11 +45,14 @@ public static class MenuWorlds
             "off" => new LivingWorld.Domain.Population.Presence.PresenceRules(),
             _ => null,
         };
-        if (period == "padrao") return ScenarioRunner.Create(seed, cityLayout: Patched(null), presenceRules: presence);
+        // #191: LW_DEARTH=off desliga o socorro da carestia (pareado no mesmo binário); vazio = o cenário
+        var dearth = Environment.GetEnvironmentVariable("LW_DEARTH") == "off" ? new LivingWorld.Domain.Economy.DearthRules() : null;
+        if (period == "padrao") return ScenarioRunner.Create(seed, cityLayout: Patched(null), presenceRules: presence, dearthRules: dearth);
         var root = System.Text.Json.Nodes.JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(period))!;
         root["Seed"] = seed;
         edit?.Invoke(root.AsObject());
         if (presence is not null) root["Presence"] = System.Text.Json.JsonSerializer.SerializeToNode(presence);
+        if (dearth is not null) root.AsObject().Remove("Dearth");
         off = Patched(root["CityLayout"] is { } declared
             ? System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Cities.CityLayoutRules>(
                 LivingWorld.Simulation.Cities.CityScenarioLoader.OverDefaultStreets(declared.AsObject())) : null);
