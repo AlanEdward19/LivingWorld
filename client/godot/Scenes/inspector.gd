@@ -357,7 +357,12 @@ func _describe_item(entity: Dictionary) -> Dictionary:
 	if object != null and reader != null and reader.has_method("design"):
 		var response: Dictionary = await reader.design(int(object.design_id))
 		design = response.body if response.ok else null
-	return Describe.item(store, int(entity.id), design)
+	var built := Describe.item(store, int(entity.id), design)
+	var state = server_body.get("state") if server_body is Dictionary else null
+	var known := Describe.item_reading(state.get("reading") if state is Dictionary else null)
+	if known != "":
+		built.text += "\n" + known
+	return built
 
 
 func _describe_sync(entity: Dictionary) -> Dictionary:
