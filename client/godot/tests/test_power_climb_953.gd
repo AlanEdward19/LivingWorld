@@ -73,10 +73,13 @@ func _inside(skin: Dictionary, p: Vector3) -> float:
 	return 0.0
 
 
-## Do ponto à casa (parede, beiral, telhado ou o que está encostado na fachada), para dentro ou para baixo (u).
+## Do ponto à casa (parede, beiral, telhado ou o que está encostado na fachada), para dentro, para baixo ou na diagonal: a mão na quina de cima
+## da beira tem a casa ao lado e abaixo ao mesmo tempo (u).
 func _to_house(skin: Dictionary, p: Vector3, out: Vector2) -> float:
 	for k in 40:
-		for q: Vector3 in [p - Vector3(out.x, 0, out.y) * 0.01 * k, p - Vector3(0, 0.01 * k, 0)]:
+		var aside := Vector3(out.x, 0, out.y)
+		for way: Vector3 in [aside, Vector3.UP, (aside + Vector3.UP).normalized()]:
+			var q := p - way * 0.01 * k
 			if _inside(skin, q) > 0.0 or skin.fronts.any(func(box: AABB) -> bool: return box.has_point(q)):
 				return 0.01 * k
 	return 0.4
@@ -134,6 +137,28 @@ func test_a_flat_roof_with_its_rim() -> void:
 
 func test_a_hipped_roof() -> void:
 	_whole_climb("hipped", 2)
+
+
+## O corpo que chega à parede no meio de qualquer passada agarra a beira do mesmo jeito: a mão encosta em todas.
+func test_the_hand_holds_the_edge_at_any_step() -> void:
+	NpcActor.frozen = false
+	var wall: Array = _walls()[3]
+	for k in 5:
+		var scene := ClimbScene.new()
+		scene.build(tree, "gable", 1, SIZE)
+		var skin := Hull.of(scene.house)
+		var r := {"far": 0.0, "begun": false}
+		scene.play(wall[0], wall[1], wall[2], func(name: String, i: int, _k: int) -> bool:
+			var power = scene.actor.power
+			if power != null and power.climb != null and not r.begun:
+				power.climb._phase += k * 0.2
+				r.begun = true
+			if name == "agarrado" and i > 30:
+				for hand in scene.actor._rig._hands:
+					r.far = maxf(r.far, _to_house(skin, hand.global_position, wall[1]))
+			return name == "beiral")
+		check(r.begun and r.far <= 0.1, "passada %.1f: a mão a %.2f u da casa" % [k * 0.2, r.far])
+		scene.free_all()
 
 
 func _whole_climb(form: String, floors: int) -> void:
