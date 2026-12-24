@@ -6,8 +6,8 @@ extends MeshInstance3D
 const Look := preload("res://Scenes/render/weather_look.gd")
 const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
 const Weather := preload("res://Scenes/render/weather_renderer.gd")
+const Sheets := preload("res://Scenes/render/mist_sheets.gd")
 
-const LAYERS: Array[float] = [0.18, 0.62] ## a altura de cada lençol (unidades): a névoa morre abaixo do beiral
 const BEFORE_DAWN := 2.0 ## horas antes do nascer do sol em que ela se junta
 const AFTER_DAWN := 1.8 ## e depois dele em que o sol a desfaz
 const DUSK := 0.55 ## a do anoitecer é mais fraca: o chão ainda está morno
@@ -19,7 +19,9 @@ const CLOSED := Vector2(0.45, 0.7) ## cobertura do céu (`weather_look.cloud_cov
 ## só, à altura do joelho (metade dos pontos pintados). `false` = os dois, como na vista de cima. O passo `mist:1|2` troca na hora, para medir.
 const STREET_ONE := true
 const STREET_HEIGHT := 0.4
-const REACH := 9.0 ## unidades além da borda do mapa em que ela some
+## O lençol é plano: sem isto, cortava parede, tronco e gente numa linha reta. A névoa rala à medida que o que está atrás dela sobe até a
+## altura do lençol; fica inteira a partir desta parte da altura dele acima do que se vê (o chão está a 1,0).
+const MEET := 0.75
 const LAYER_DRIFT := 0.4 ## o lençol de cima anda isto a mais que o de baixo
 const DRIFT_LAP := 5.0 ## a deriva volta a zero aqui: tem de dar um número inteiro de voltas do ruído nos dois lençóis (5 e 5 × 1,4 = 7), senão o de cima salta
 
@@ -35,13 +37,21 @@ uniform vec3 room_min = vec3(0.0);
 uniform vec3 room_max = vec3(0.0);
 uniform float rays = 1.0; // 0 com o céu fechado: a névoa fica por igual, sem faixa de sol nem sombra
 uniform bool street_one = true;
+uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
+varying float rise; // a altura do lençol sobre o chão
+varying vec3 up; // a normal do chão embaixo dele: na encosta ele é inclinado
+varying float pool; // quanto a névoa junta ali: tudo no fundo do vale, nada na encosta alta
 varying vec3 wpos;
 varying float layer;
 ROOM_RAY
 void vertex() {
+	rise = UV2.x;
 	if (street_one && PROJECTION_MATRIX[3][3] < 0.5) {
-		VERTEX = UV.x > 0.5 ? vec3(0.0) : vec3(VERTEX.x, STREET_HEIGHT, VERTEX.z); // o de cima vira um ponto: nada a pintar
+		rise = STREET_HEIGHT;
+		VERTEX = UV.x > 0.5 ? vec3(0.0) : VERTEX + vec3(0.0, STREET_HEIGHT - UV2.x, 0.0); // o de cima vira um ponto: nada a pintar
 	}
+	up = NORMAL;
+	pool = UV.y;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	layer = UV.x;
 }
@@ -50,15 +60,19 @@ void fragment() {
 	bool flat_view = PROJECTION_MATRIX[3][3] > 0.5;
 	vec3 ray = flat_view ? -INV_VIEW_MATRIX[2].xyz : normalize(wpos - INV_VIEW_MATRIX[3].xyz);
 	float n = texture(noise, wpos.xz * 0.021 + drift * (1.0 + layer * LAYER_DRIFT) + layer * 0.37).r;
-	float body = smoothstep(0.25 + layer * 0.2, 0.75, n) * amount * (1.0 - smoothstep(0.0, REACH, off)) * mix(1.0, 0.3, layer); // rala para cima: sem degrau no tronco e na parede
+	float body = smoothstep(0.25 + layer * 0.2, 0.75, n) * amount * pool * (1.0 - smoothstep(0.0, REACH, off)) * mix(1.0, 0.3, layer); // rala para cima: sem degrau no tronco e na parede
 	float seen = flat_view ? 1.0 : smoothstep(1.0, 5.0, -VERTEX.z);
 	if (room_max.y > room_min.y && enters_room(wpos, ray, room_min, room_max)) {
 		seen = 0.0;
 	}
+	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, textureLod(depth, SCREEN_UV, 0.0).r, 1.0);
+	vec3 ground = normalize(up);
+	float gap = abs(dot(wpos - (INV_VIEW_MATRIX * vec4(behind.xyz / behind.w, 1.0)).xyz, ground)); // só cresce para trás do lençol
+	seen *= smoothstep(0.0, rise * MEET, gap); // encosta em parede, tronco ou gente: some aos poucos
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	ALBEDO = vec3(0.9, 0.93, 0.97);
 	ROUGHNESS = 1.0;
-	ALPHA = min(sheet * body / max(abs(ray.y), 0.3), 0.3) * seen; // de lado atravessa mais névoa
+	ALPHA = min(sheet * body / max(abs(dot(ray, ground)), 0.3), 0.3) * seen; // de lado atravessa mais névoa
 	if (ALPHA < 0.012) {
 		discard; // onde não se vê, não paga a luz nem a sombra
 	}
@@ -90,7 +104,7 @@ func _init() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER.replace("ROOM_RAY", Weather.ROOM_RAY).replace("REACH", str(REACH)).replace("LAYER_DRIFT", str(LAYER_DRIFT)).replace("STREET_HEIGHT", str(STREET_HEIGHT))
+		_shader.code = SHADER.replace("ROOM_RAY", Weather.ROOM_RAY).replace("REACH", str(Sheets.REACH)).replace("LAYER_DRIFT", str(LAYER_DRIFT)).replace("STREET_HEIGHT", str(STREET_HEIGHT)).replace("MEET", str(MEET))
 	material = ShaderMaterial.new()
 	material.shader = _shader
 	material.render_priority = PRIORITY
@@ -149,24 +163,8 @@ func shelter(box: AABB) -> void:
 		material.set_shader_parameter("room_max", box.end)
 
 
-## O mapa novo (`terrain_renderer.land_drawn`): os lençóis cobrem o terreno e a faixa além da borda.
-func set_land(_land: Dictionary, rect: Rect2) -> void:
-	var at := rect.grow(REACH)
-	var vertices := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	var indices := PackedInt32Array()
-	for i in LAYERS.size():
-		var first := vertices.size()
-		for corner in 4:
-			vertices.append(Vector3(at.position.x + at.size.x * (corner & 1), LAYERS[i], at.position.y + at.size.y * (corner >> 1)))
-			uvs.append(Vector2(float(i) / (LAYERS.size() - 1), 0.0))
-		indices.append_array(PackedInt32Array([first, first + 1, first + 2, first + 1, first + 3, first + 2]))
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var made := ArrayMesh.new()
-	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh = made
+## O mapa novo (`terrain_renderer.land_drawn`): os lençóis cobrem o terreno e a faixa além da borda. Com relevo, a malha já vem pronta do fio
+## do terreno (`land.mist`).
+func set_land(land: Dictionary, rect: Rect2) -> void:
+	mesh = land.mist if land.get("mist") != null else Sheets.build(rect)
 	material.set_shader_parameter("map_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))

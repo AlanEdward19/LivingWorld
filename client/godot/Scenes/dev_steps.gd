@@ -1502,7 +1502,7 @@ static func run(app: Node, steps: Array) -> void:
 					walker = Camera3D.new()
 					walker.name = "StreetEye"
 					app.add_child(walker)
-				walker.position = Vector3((float(spot[0]) + 0.5) * Grid.CELL, 1.65 / Grid.cell_meters, (float(spot[1]) + 0.5) * Grid.CELL)
+				walker.position = Grid.on_ground(Vector3((float(spot[0]) + 0.5) * Grid.CELL, 0.0, (float(spot[1]) + 0.5) * Grid.CELL), 1.65 / Grid.cell_meters)
 				walker.rotation = Vector3(deg_to_rad(-6.0), -deg_to_rad(float(spot[2])), 0)
 				walker.current = true
 			"near": # câmera bem perto de um morador na rua (LOD "perto": ferramenta, objeto e rosto)
