@@ -38,6 +38,9 @@ Enquanto não há governo que decida (#117), a regra lê o estado:
    separa o dobro do jornal estimado e, sem braço, cobre até quatro altas da oferta (tudo em `CityPurseRules`);
 4. reparte 10% ao mês do que ainda sobra, por morador (evento `CommonsShared`).
 
+A partilha enche as carteiras, e quem tem muito guardado recusaria o trabalho por dia para sempre. Com ela, o tempo parado gasta
+essa recusa: some em 60 dias, o prazo em que a pessoa já procura vaga fora ([day-labour.md](day-labour.md)).
+
 Poço, ponte e prédio com função própria são da #124.
 
 ## Moeda do começo (`EconomyRules.InitialCoin`, desligada)
