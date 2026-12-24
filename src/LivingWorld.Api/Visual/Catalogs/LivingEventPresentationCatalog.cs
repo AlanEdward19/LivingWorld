@@ -46,6 +46,11 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.Disease] = "Uma doença causou uma morte",
             [WorldEventKind.OutbreakStarted] = "Um surto de doença começou na cidade",
             [WorldEventKind.OutbreakEnded] = "Um surto de doença acabou na cidade",
+            [WorldEventKind.DiseaseEmerged] = "Uma doença que ninguém conhecia apareceu",
+            [WorldEventKind.DiseaseBecameEndemic] = "Uma doença nova passou a ser da terra",
+            [WorldEventKind.DiseaseExtinct] = "Uma doença deixou de existir",
+            [WorldEventKind.DiseaseIntroduced] = "Uma doença foi solta no mundo",
+            [WorldEventKind.HouseholdQuarantined] = "Uma família se fechou em casa com medo da doença",
             [WorldEventKind.Accident] = "Um acidente causou uma morte",
             [WorldEventKind.OldAge] = "Alguém morreu de velhice",
             [WorldEventKind.TheftDiscovered] = "Um furto foi descoberto",
@@ -172,6 +177,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.RelicFound] = "Alguém levou para casa uma coisa que veio de fora",
             [WorldEventKind.RelicMade] = "Alguém fez um objeto de uma matéria estranha",
             [WorldEventKind.PowerAwakened] = "Uma capacidade extraordinária despertou em alguém",
+            [WorldEventKind.GaleWarning] = "O céu fecha no horizonte: vem vendaval",
+            [WorldEventKind.GalePassed] = "O vendaval passou: a rua volta a encher",
         };
 
     public static string Describe(WorldEventKind kind) =>

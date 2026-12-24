@@ -22,6 +22,7 @@ const NarrativeWindow := preload("res://Scenes/narrative_window.gd")
 const AdminWindow := preload("res://Scenes/admin_window.gd")
 const EconomyWindow := preload("res://Scenes/economy_window.gd")
 const TechnologyWindow := preload("res://Scenes/technology_window.gd")
+const SocietyWindow := preload("res://Scenes/society_window.gd")
 const PlayerHud := preload("res://Scenes/player_hud.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const BuyMode := preload("res://Scenes/buy_mode.gd")
@@ -316,6 +317,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.city_panel.anonymous_requested.connect(func(id: int): app.select_npc(id))
 	app.city_panel.chronicle_requested.connect(func(city_id: String): app.open_chronicle(city_id))
 	app.city_panel.beliefs_requested.connect(func(city_id: String): app.open_beliefs(city_id))
+	app.city_panel.history_requested.connect(func(city_id: String): app.open_city_history(city_id))
 	app.store.npc_changed.connect(app._on_focus_action)
 	FrameCost.add("app.build_ui", started)
 	await _breathe(app)
@@ -566,6 +568,11 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.technology = TechnologyWindow.new()
 	app.technology.api = app.api
 	app.technology.date_of = app._date_text
+	app.society = SocietyWindow.new()
+	app.society.api = app.api
+	app.society.date_of = app._date_text
+	app.society.actor_of = func() -> String: return app.admin_window.actor
+	app.society.city_name_of = func(id: String) -> String: return app.registry.title_of(app.registry.ref(app.registry.CITY, id))
 	FrameCost.add("app.build_ui", started) # #561: cada janela pesada num quadro (eram 100–160 ms sem rótulo, a tela de entrada parava)
 	await _breathe(app)
 	started = Time.get_ticks_usec()
@@ -574,7 +581,7 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.creator.hud = app.player_hud
 	app.creator.entered.connect(app._on_created)
 	app.router.host = ui
-	for window in [app.brain_panel, app.narrative, app.admin_window, app.economy, app.technology, app.creator]:
+	for window in [app.brain_panel, app.narrative, app.admin_window, app.economy, app.technology, app.society, app.creator]:
 		FrameCost.add("app.build_ui", started) # #561: uma janela por quadro (ao entrar na árvore cada uma monta e mede os seus textos)
 		await _breathe(app)
 		started = Time.get_ticks_usec()
