@@ -100,6 +100,7 @@ public static class PlayerCustody
         CrimeKind.Kidnapping => "sequestro",
         CrimeKind.SexualAssault => "violência sexual",
         CrimeKind.Damage => "dano",
+        CrimeKind.Escape => "fuga",
         _ => "homicídio",
     };
 
