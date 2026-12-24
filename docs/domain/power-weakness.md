@@ -49,8 +49,14 @@ Quem ouviu errado escolhe errado; quem não sabe escolhe como antes.
 
 ## Como roda
 
-Nada roda por tick. O contato é conferido quando a pessoa muda de célula e na hora cheia; dose e saúde são contas a partir do último acerto; o próximo décimo
-de dose e o fim do efeito são eventos marcados. Quem só anda para mais perto ou mais longe tem o corte mudado na hora e o traço no acerto seguinte. O estado (`Runtime.Weakened`) só existe enquanto há efeito. Quem sai do jogo para no ponto em que
-estava; quem parte para outro universo leva o que faltava. Perder o poder no meio devolve o traço.
+Nada roda por tick. O contato é conferido quando a pessoa muda de célula e na hora cheia; dose e saúde são contas a partir do último acerto. No passo fino,
+o próximo décimo de dose e o fim do efeito são eventos marcados; no passo de uma hora, a hora cheia acerta todos. O que emana e não se move é medido uma vez
+por célula e de novo quando um prédio muda. Quem só anda para mais perto ou mais longe tem o corte mudado na hora e o traço no acerto seguinte.
+
+O estado (`Runtime.Weakened`) só existe enquanto há efeito. Quem sai do jogo para no ponto em que estava; quem parte para outro universo leva o que faltava.
+Perder o poder no meio devolve o traço.
+
+O jogador lê em `GET /players/{id}/powers` o campo `weakened`: a força de cada uma agora (0 a 100) e o tipo, este só depois que ele descobriu. Omitido sem
+fraqueza; não diz quando passa, porque ele não tem como saber.
 
 A dose zera quando o efeito acaba. Sem `Weaknesses`, o mundo é idêntico ao de antes.
