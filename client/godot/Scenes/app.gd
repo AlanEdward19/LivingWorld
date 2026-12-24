@@ -44,6 +44,7 @@ const MenuSteps := preload("res://Scenes/menu/menu_steps.gd")
 const CityReading := preload("res://Scenes/city_reading.gd")
 const RoadSync := preload("res://Scenes/road_sync.gd")
 const RoadBook := preload("res://Store/road_book.gd")
+const DeltaPrep := preload("res://Store/delta_prep.gd")
 const CosmosGate := preload("res://Scenes/cosmos/cosmos_gate.gd")
 
 var transport
@@ -214,6 +215,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	director = FollowDirector.new(self)
 	stream = CursorStream.new(transport, get_tree())
 	stream.validate_shapes = validate_shapes
+	stream.prepare_delta = DeltaPrep.prepare # #1092
 	stream.prepare = store.prepare_snapshot # #536: o retrato do mundo/cidade é lido fora do quadro
 	stream.delta_check_every = 30 if validate_shapes else 1 # AD-189: no jogo, amostra (os testes conferem tudo)
 	if sleeper.is_valid():
@@ -959,6 +961,8 @@ func point_of(entity: Dictionary) -> Vector3:
 				return Vector3.INF
 			var at: Vector3 = world_view.building_center(int(work.building_id)) if int(work.building_id) >= 0 else Vector3.INF
 			return at if at != Vector3.INF else Grid.to_world(work.cell)
+		Registry.WELL:
+			return world_view.wells.positions.get("well:%d" % int(id), Vector3.INF)
 	return Vector3.INF
 
 
@@ -1740,20 +1744,20 @@ func _on_player_predicted(delta: Vector2i) -> void:
 	if node == null:
 		return
 	_predicted_from = node.cell
-	node.move_to(node.cell + delta, player_hud.step_seconds)
+	node.move_to(node.cell + delta, player_hud.step_seconds, true)
 
 
 func _on_player_confirmed(x: int, y: int) -> void:
 	var node = world_view.npc_nodes.get(player_hud.npc_id)
 	_predicted_from = Vector2i(x, y)
 	if node != null and node.cell != Vector2i(x, y):
-		node.move_to(Vector2i(x, y), 0.08) # o motor diz onde o corpo está: a previsão errada é corrigida
+		node.move_to(Vector2i(x, y), 0.08, true) # o motor diz onde o corpo está: a previsão errada é corrigida
 
 
 func _on_player_rejected() -> void:
 	var node = world_view.npc_nodes.get(player_hud.npc_id)
 	if node != null and node.cell != _predicted_from:
-		node.move_to(_predicted_from, 0.08)
+		node.move_to(_predicted_from, 0.08, true)
 
 
 ## #233: o alvo do E sob a mira ganha o anel (um só por vez); sem alvo ou fora do modo jogador, some.

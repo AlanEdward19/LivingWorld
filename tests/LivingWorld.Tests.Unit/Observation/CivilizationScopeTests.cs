@@ -18,8 +18,7 @@ namespace LivingWorld.Tests.Unit.Observation;
 /// com o que o estado diz para aquele escopo; zerar, trocar ou usar o escopo errado reprova.</summary>
 public class CivilizationScopeTests
 {
-    /// <param name="Known">Técnicas que o mundo já tinha, por cidade que as usa, antes das três da cena.</param>
-    private sealed record Synth(WorldState World, YearEventTally Tally, CivilizationObserver Observer, City B, City First, IReadOnlyList<Technology> Known);
+    private sealed record Synth(WorldState World, YearEventTally Tally, CivilizationObserver Observer, City B);
 
     private static City Biggest(WorldState world, CityId? except) => world.ActiveCities().Where(c => c.Id != except)
         .OrderByDescending(c => world.Npcs.Count(n => n.IsAlive && n.City == c.Id)).ThenBy(c => c.Id.Value).First();
@@ -58,13 +57,12 @@ public class CivilizationScopeTests
         }
 
         var culture = world.Npcs.First().Culture;
-        var known = world.Technologies.ToList();
         world.AddTechnology(new Technology(culture, "c", new TechnologyVector([1]), 0, first.Id, null, [first.Id]));
         world.AddTechnology(new Technology(culture, "c", new TechnologyVector([2]), 0, first.Id, null, [first.Id, b.Id]));
         world.AddTechnology(new Technology(culture, "c", new TechnologyVector([3]), 0, first.Id, null, []));
 
         var tally = new YearEventTally(world, ageBandYears);
-        return new Synth(world, tally, new CivilizationObserver(world, tally), b, first, known);
+        return new Synth(world, tally, new CivilizationObserver(world, tally), b);
     }
 
     private static void AssertScope(WorldState world, IReadOnlyDictionary<string, double> m, IReadOnlyList<City> cities)
@@ -142,11 +140,13 @@ public class CivilizationScopeTests
     {
         var s = Build();
         var sample = s.Observer.Sample(s.World);
-        int Known(CityId city) => s.Known.Count(t => t.AdoptedBy.Contains(city)); // #468: o mundo pode já ter inventado algo em 3 anos
+        var first = s.World.Technologies.First(t => t.Category == "c").OriginCity;
+        // #194: nos 3 anos antes da montagem o mundo pode ter aprendido uma técnica sozinho (cavar poço); ela conta além das montadas
+        var learned = s.World.Technologies.Where(t => t.Category != "c").ToList();
 
-        Assert.Equal(Known(s.First.Id) + 2, sample.Cities.Single(c => c.Id == s.First.Id.ToString()).Metrics["technologies"]);
+        Assert.Equal(2 + learned.Count(t => t.AdoptedBy.Contains(first)), sample.Cities.Single(c => c.Id == first.ToString()).Metrics["technologies"]);
         Assert.Equal(1, sample.Cities.Single(c => c.Id == s.B.Id.ToString()).Metrics["technologies"]);
-        Assert.Equal(s.Known.Count(t => t.AdoptedBy.Count > 0) + 2, sample.World["technologies"]);
+        Assert.Equal(2 + learned.Count(t => t.AdoptedBy.Count > 0), sample.World["technologies"]);
     }
 
     [Fact]
