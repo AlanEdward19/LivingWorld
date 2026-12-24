@@ -1,8 +1,10 @@
+using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Population.Family;
+using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared.Cities;
 using Xunit.Abstractions;
@@ -88,6 +90,25 @@ public class SoloHouseholdTests(ITestOutputHelper output)
         Assert.Empty(home.Stock);
         Assert.Equal(npc.City, home.City);
         Assert.Equal(home.Id, npc.Household);
+    }
+
+    /// <summary>#583: a última pessoa da casa morre de sede na hora em que ia decidir. A casa se desfaz com ela, e a mesma decisão não funda outra para quem morreu.</summary>
+    [Fact]
+    public void Who_died_in_the_hour_of_deciding_gets_no_new_household()
+    {
+        var (world, _) = Village(3);
+        var npc = WithoutHousehold(world, Singles(world)[0]);
+        SoloHousehold.EnsureFor(world, npc);
+        var alone = npc.Household!.Value;
+        NpcDeath.Apply(world, Ctx(world), npc, WorldEventKind.Death);
+        Assert.Null(world.FindHousehold(alone));
+        int homes = world.Households.Count;
+
+        SoloHousehold.EnsureFor(world, npc);
+
+        Assert.Null(npc.Household);
+        Assert.Equal(homes, world.Households.Count);
+        Assert.DoesNotContain(world.Households, h => h.Members.Contains(npc.Id));
     }
 
     [Fact]
