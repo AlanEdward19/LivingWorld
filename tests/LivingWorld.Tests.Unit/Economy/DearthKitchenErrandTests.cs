@@ -7,6 +7,7 @@ using LivingWorld.Domain.Population.Presence;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Economy.Production;
 using LivingWorld.Simulation.Economy.Relief;
@@ -263,6 +264,54 @@ public sealed class DearthKitchenErrandTests
             Assert.Equal(16, s.World.Dearth!.Roll!.Count);
             Assert.All(farms, f => Assert.Equal(8, s.World.Dearth.Roll.Count(r => r.Workplace == f.Id.Value)));
         }
+    }
+
+    /// <summary>#165 com a #191: quem está preso não pode ir à panela. Chamado, o prato dele ficaria parado; ele come de quem o guarda ou sai sob palavra.</summary>
+    [Fact]
+    public void Who_is_in_jail_is_not_called_to_the_pot_and_goes_back_to_it_when_let_out()
+    {
+        var s = Village(barn: 1_000, days: 100); // oito refeições por dia para a vila toda
+        var world = s.World;
+        long today = Now(world);
+        var roll = world.Dearth!.Roll!.Select(r => r.Npc).ToList();
+        Assert.Equal(8, roll.Count);
+        var jailed = world.FindNpc(new NpcId(roll[0]))!;
+        var square = world.FindActiveCity(jailed.City)!.Location;
+        CourtCustody.Put(world, jailed, CustodyKind.Sentence, 0, square, today + 500, today);
+
+        DearthKitchen.Open(world, s.Farm, rationing: true, 1_000, seedMissing: 0, days: 100);
+        Assert.False(world.Dearth.OnRoll(jailed.Id.Value));
+        Assert.Equal(8, world.Dearth.Roll!.Count); // a vez dele passa a outro: os oito pratos têm dono
+        Assert.False(DearthKitchen.CanGo(world, jailed));
+
+        jailed.SetHunger(5, today);
+        CourtCustody.Hold(world, jailed, today);
+        Assert.True(world.Crime!.Court!.CustodyOf(jailed.Id.Value)!.Unfed); // sem despensa, parente nem banca: a corte o solta sob palavra no dia seguinte
+
+        world.Crime.Court.Custody.Clear();
+        DearthKitchen.Open(world, s.Farm, rationing: true, 1_000, seedMissing: 0, days: 100);
+        Assert.True(world.Dearth.OnRoll(jailed.Id.Value));
+    }
+
+    [Fact]
+    public void The_outlaw_hidden_at_home_does_not_go_out_for_food_and_someone_of_the_house_brings_it()
+    {
+        var s = Village();
+        var kin = s.World.AliveNpcIndex.Alive.OrderBy(n => n.Id.Value).First(n => n.Household != s.Home.Id && DearthKitchen.CanGo(s.World, n));
+        s.World.FindHousehold(kin.Household!.Value)!.RemoveMember(kin.Id);
+        s.Home.AddMember(kin.Id);
+        kin.JoinHousehold(s.Home.Id);
+        kin.MoveTo(s.Home.Location, Now(s.World));
+        kin.SetHunger(5, Now(s.World));
+        CourtCustody.Put(s.World, kin, CustodyKind.Hidden, 0, s.Home.Location, null, Now(s.World));
+        Assert.Null(DearthKitchen.Calls(s.World, kin, Now(s.World)));
+        Assert.NotNull(DearthKitchen.Calls(s.World, s.Grown, Now(s.World))); // sem fome, vai por ele
+
+        s.Grown.MoveTo(s.Farm.Location, Now(s.World));
+        Assert.True(DearthKitchen.TryServe(s.World, s.Grown, Now(s.World)));
+        s.Grown.MoveTo(s.Home.Location, Now(s.World));
+        DearthKitchen.Deliver(s.World, s.Grown, s.Home, Now(s.World));
+        Assert.True(kin.HungerAt(Now(s.World)) > 5);
     }
 
     [Fact]

@@ -98,6 +98,67 @@ public static class WorldRulesScenarioLoader
         return Result<TheftRules>.Ok(d with { Enabled = enabled, DesperateBelow = desperate, PersonalityThreshold = personality, BaseSuccess = success, DiscoveryChance = discovery, MaxLootFraction = loot, GuardProfessionId = guard, GuardEffect = guardEffect });
     }
 
+    /// <summary>AD-150, #165 e #677: o bloco <c>Crime</c> inteiro. Ausente = as regras padrão; <c>Enabled: false</c> = sem crime (nulo). Cada
+    /// sub-bloco (<c>Justice</c>, <c>Violence</c>, <c>Court</c>…) muda só os campos que traz; os outros ficam no padrão. Campo desconhecido, de
+    /// tipo errado ou fora da faixa falha pelo caminho dele.</summary>
+    public static Result<CrimeRules?> LoadCrime(string json)
+    {
+        var block = Block(json, "Crime", out var error);
+        if (error is not null) return Result<CrimeRules?>.Fail(error);
+        var rules = CrimeRules.Default;
+        if (block is null) return Result<CrimeRules?>.Ok(rules);
+        if (block.ContainsKey("Enabled") && !Bool(block, "Enabled", out _)) return Result<CrimeRules?>.Fail("Crime.Enabled: campo inválido");
+        if (Bool(block, "Enabled", out bool enabled) && !enabled) return Result<CrimeRules?>.Ok(null);
+        if (Merge(typeof(CrimeRules), rules, block, "Crime", out var merged) is { } wrong) return Result<CrimeRules?>.Fail(wrong);
+        return Result<CrimeRules?>.Ok((CrimeRules)merged!);
+    }
+
+    /// <summary>As regras de <paramref name="defaults"/> com os campos de <paramref name="given"/> no lugar; devolve o erro com o caminho do campo.</summary>
+    private static string? Merge(Type type, object defaults, JsonObject given, string path, out object? merged)
+    {
+        merged = null;
+        var fields = type.GetProperties().Where(p => p.CanWrite).ToDictionary(p => p.Name, StringComparer.Ordinal);
+        var node = System.Text.Json.JsonSerializer.SerializeToNode(defaults, type, RulesJson)!.AsObject();
+        foreach (var (name, value) in given)
+        {
+            string at = $"{path}.{name}";
+            if (!fields.TryGetValue(name, out var field)) return $"{at}: campo desconhecido";
+            bool part = field.PropertyType.Namespace == typeof(CrimeRules).Namespace && field.PropertyType.IsClass;
+            if (part)
+            {
+                if (value is not JsonObject inner) return $"{at}: objeto inválido";
+                if (Merge(field.PropertyType, field.GetValue(defaults) ?? Activator.CreateInstance(field.PropertyType)!, inner, at, out var child) is { } wrong) return wrong;
+                node[name] = System.Text.Json.JsonSerializer.SerializeToNode(child, field.PropertyType, RulesJson);
+                continue;
+            }
+            if (value is null) return $"{at}: valor inválido";
+            object? parsed;
+            try { parsed = System.Text.Json.JsonSerializer.Deserialize(value, field.PropertyType, RulesJson); }
+            catch (System.Text.Json.JsonException) { return $"{at}: valor inválido"; }
+            if (OutOfRange(name, parsed, field.GetValue(defaults)) is { } range) return $"{at}: {range}";
+            node[name] = value.DeepClone();
+        }
+        merged = System.Text.Json.JsonSerializer.Deserialize(node, type, RulesJson)!;
+        return type.GetMethod("Invalid", Type.EmptyTypes)?.Invoke(merged, null) is string invalid ? $"{path}.{invalid}" : null;
+    }
+
+    /// <summary>O que vale para todo campo de crime: nada negativo (salvo onde o padrão já é: "nenhum"), chance e fração até 1, prazo que divide a partir de 1.</summary>
+    private static string? OutOfRange(string name, object? value, object? standard)
+    {
+        if (value is not (int or long or double)) return value is Enum e && !Enum.IsDefined(e.GetType(), e) ? "valor inválido" : null;
+        double x = Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
+        double usual = standard is int or long or double ? Convert.ToDouble(standard, System.Globalization.CultureInfo.InvariantCulture) : 0;
+        if (x < 0 && usual >= 0) return "não pode ser negativo";
+        if (x > 1 && usual <= 1 && (name.EndsWith("Chance", StringComparison.Ordinal) || name.EndsWith("Share", StringComparison.Ordinal))) return "fora de [0,1]";
+        if (x < 1 && (name.EndsWith("LifeDays", StringComparison.Ordinal) || name.EndsWith("EveryDays", StringComparison.Ordinal))) return "deve ser >= 1";
+        return null;
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions RulesJson = new()
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+
     private static JsonObject? Block(string json, string name, out string? error)
     {
         error = null;

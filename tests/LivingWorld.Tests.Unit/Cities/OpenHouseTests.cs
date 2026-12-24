@@ -86,6 +86,22 @@ public class OpenHouseTests
         Assert.True(houses >= 4, $"casas abertas em {houses} de 5 vilas");
     }
 
+    /// <summary>#165: quem está preso não atende uma casa nem procura mesa ou cama; solto, volta a contar.</summary>
+    [Fact]
+    public void Who_is_in_jail_neither_keeps_a_house_nor_looks_for_one()
+    {
+        var (world, _, _) = World();
+        var (_, _, home, keeper) = Opened(world, seats: 4);
+        long now = world.CurrentDate.TotalHours;
+        var city = world.FindActiveCity(home.City)!;
+        keeper.SetSocial(0, now);
+        keeper.CreditWallet(new Money(100_000));
+        Assert.Contains(OpenHouseDecision.Read(world, world.StreetRules.OpenHouses!, city, 1, 1).Company, w => w.Npc.Id == keeper.Id);
+        LivingWorld.Simulation.Crime.CourtCustody.Put(world, keeper, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 1, city.Location, now + 240, now);
+        Assert.NotEqual(keeper.Id, OpenHouseDecision.KeeperOf(world, home)?.Id);
+        Assert.DoesNotContain(OpenHouseDecision.Read(world, world.StreetRules.OpenHouses!, city, 1, 1).Company, w => w.Npc.Id == keeper.Id);
+    }
+
     [Fact]
     public void Rule_off_never_opens_a_house()
     {

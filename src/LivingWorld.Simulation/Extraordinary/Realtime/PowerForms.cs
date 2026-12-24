@@ -74,6 +74,7 @@ public static partial class PowerForms
         // paga na mesma conta em que foi conferido, antes de sair da forma de agora: se não couber, nada mudou
         var paid = ExtraordinaryInvocationEngine.PayCosts(world, ctx, npc, power.Id, form.Costs);
         if (!paid.IsSuccess) return Result<Unit>.Fail($"{PlayerCommands.Conflict} {paid.Error}");
+        if (!npc.IsAlive) return Result<Unit>.Ok(Unit.Value); // #1158: o preço o matou antes da troca
         PowerEmissions.Refresh(world, ctx, npc);
         long? had = world.CarrierOf(npc.Id)!.Runtime is { EnergyMilli: not null, FormId: not null } ? PowerEnergy.NowMilli(world, world.CarrierOf(npc.Id)!) : null;
         if (world.CarrierOf(npc.Id)!.Runtime?.FormId is not null) Leave(world, ctx, npc, "troca");
