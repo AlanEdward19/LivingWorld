@@ -54,8 +54,8 @@ public static class BodyPeril
     internal static (string Id, string Text) CauseOf(WorldState world, Npc dead)
     {
         long tick = dead.DeathDate!.Value.TotalHours;
-        for (int i = world.Facts.Count - 1; i >= 0 && world.Facts[i].Tick >= tick; i--)
-            if (world.Facts[i] is { } fact && fact.Participants.Contains(dead.Id) && Told(dead, fact.Kind, fact.Payload) is { } told) return told;
+        foreach (var id in world.HistoryIndex.ByEntity(dead.Id).Reverse()) // só os dele: a lista do mundo não está na ordem do tempo (#827, o fato do ano)
+            if (world.FindFact(id) is { } fact && fact.Tick >= tick && Told(dead, fact.Kind, fact.Payload) is { } told) return told;
         if (dead.ThirstNeed.ValueAt(tick) <= 0) return Told(dead, WorldEventKind.Dehydration, "")!.Value;
         if (dead.HungerZeroSinceTick is not null) return Told(dead, WorldEventKind.Starvation, "")!.Value;
         return ("unknown", "morreu");
