@@ -169,14 +169,24 @@ public sealed partial class BehaviorDecisionSystem
     }
 
     /// <summary>#908: quem não tem teto vai à banca pela água do banho (<see cref="LivingWorld.Simulation.Objects.HomeLife.LacksWashWater"/>); sem moeda, só se ela é também o poço
-    /// (<see cref="DrawFromWell"/>). Quem dorme não levanta por isso.</summary>
+    /// (<see cref="DrawFromWell"/>) ou aceita ajuda em troca (#1223, <see cref="LivingWorld.Simulation.Objects.WashWork"/>). Quem dorme não levanta por isso.</summary>
     internal static bool FetchesWashWater(WorldState world, Npc npc, MarketIndex marketIndex)
     {
         if (npc.ExtraNeeds is null || !world.EconomyRules.Enabled || npc.CurrentAction == ActionType.Sleep || !LivingWorld.Simulation.Objects.HomeLife.LacksWashWater(world, npc)) return false;
         if (NearestProvisionMarket(world, world.FindHousehold(npc.Household!.Value)!, marketIndex) is not { } market) return false;
         var water = new ResourceType(world.EconomyRules.WaterResourceId);
         return market.Stock.GetValueOrDefault(water) > 0 && market.Prices.TryGetValue(water, out var price) && price > 0
-            && (npc.Wallet.Amount >= price || IsWell(world, market, water));
+            && (npc.Wallet.Amount >= price || IsWell(world, market, water) || LivingWorld.Simulation.Objects.WashWork.Open(world, npc, market));
+    }
+
+    /// <summary>#1223: sem teto e precisando de banho, a água dele vem antes da conversa, do ócio, da saída de quem não tem emprego e do cochilo de quem não está cansado (<c>sleepAbove</c>); a ida
+    /// começada vai até o fim. A fome, a sede e o sono críticos vêm sempre antes. Só com a regra no dado (<see cref="LivingWorld.Domain.Objects.WashWorkRule"/>).</summary>
+    private static bool WashComesFirst(WorldState world, Npc npc, ActionType candidate, bool justCompleted, long tick)
+    {
+        if (npc.ExtraNeeds is null || LivingWorld.Simulation.Objects.WashWork.RuleOf(world) is not { } rule || candidate is ActionType.Buy or ActionType.Travel) return false;
+        if (HasCriticalSurvivalNeed(npc, tick) || 100 - npc.SleepAt(tick) > CriticalDeficit) return false;
+        return candidate is ActionType.Socialize or ActionType.Idle || (candidate == ActionType.Work && npc.Employer is null)
+            || (candidate == ActionType.Sleep && npc.SleepAt(tick) >= rule.SleepAbove) || (npc.CurrentAction == ActionType.Buy && !justCompleted);
     }
 
     /// <summary>AD-182 (08c item 147): o resto deixado na banca vale a volta antecipada se soma ao menos
@@ -291,7 +301,7 @@ public sealed partial class BehaviorDecisionSystem
             if (world.FindNpc(members[i]) is not { IsAlive: true } m || m.Id == npc.Id || 100 - m.HungerAt(now) <= world.NeedsRules.UrgencyThreshold) continue;
             hungry = provisioning.ChildHungerSendsShopper && m.CurrentLocation == home.Location
                     && stages.LifeStageOf(m.AgeYears(world.CurrentDate)) is LivingWorld.Domain.Population.Body.LifeStage.Child
-                || provisioning.DependentHungerSendsShopper != false && (LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, m.Id)
+                || provisioning.DependentHungerSendsShopper != false && (LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, m.Id) || world.Crime?.Court?.CustodyOf(m.Id.Value) is not null // #165: o preso come da despensa da casa e não vai à banca
                     || !LivingWorld.Simulation.Crime.Theft.CanBuy(world, m, world.EconomyRules.FoodResourceId));
         }
 
@@ -305,7 +315,7 @@ public sealed partial class BehaviorDecisionSystem
         if (world.FineTime && npc.CurrentAction == ActionType.Buy) return false; // #263: no passo fino a decisão cai no meio da compra: quem já está na banca a termina; o outro da casa a caminho não a cobre (largava a compra pela metade e voltava do zero). No passo de hora a decisão já a acha feita (o hash não muda)
         var members = household.Members; // índice, não foreach: o enumerador pela interface alocava a cada decisão
         for (int i = 0; i < members.Count; i++)
-            if (members[i] is var memberId && memberId != npc.Id && world.FindNpc(memberId) is { IsAlive: true } member
+            if (members[i] is var memberId && memberId != npc.Id && !world.IsHeld(memberId) && world.FindNpc(memberId) is { IsAlive: true } member
                 && (member.CurrentAction == ActionType.Buy || member.CurrentAction == ActionType.Travel && member.TravelPurpose == ActionType.Buy))
                 return true;
         return false;
