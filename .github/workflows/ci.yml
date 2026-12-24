@@ -170,7 +170,7 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     name: nightly (reference seeds ${{ matrix.shard }}/7)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120 # a seed mais cara gastou 66 min de CPU na máquina local
     strategy:
       fail-fast: false
       matrix:

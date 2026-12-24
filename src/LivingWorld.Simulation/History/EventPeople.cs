@@ -16,7 +16,8 @@ public static class EventPeople
     internal static int[]? FieldsOf(WorldEventKind kind) => kind switch
     {
         WorldEventKind.Birth => [2, 0, 1],
-        WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded or WorldEventKind.StillBirth => FirstTwo,
+        WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded or WorldEventKind.StillBirth
+            or WorldEventKind.DeathNewsHeard => FirstTwo, // #144: quem soube e quem morreu
         WorldEventKind.CourtshipRejected or WorldEventKind.CombatEncounterStarted => [1, 2],
 
         // o primeiro número é de outra coisa, e a pessoa vem depois
@@ -28,6 +29,8 @@ public static class EventPeople
         WorldEventKind.LoanGranted or WorldEventKind.StructureDamaged => [3], // tomador; autor do dano
         WorldEventKind.WorkMaterialArrived => [7], // quem trouxe a carga
         WorldEventKind.AuthoredImmigration => [2], // a lista de quem chegou
+        WorldEventKind.DiseaseIntroduced => [3], // #166: doença|nome|cidade|quem adoeceu primeiro
+        WorldEventKind.HouseholdQuarantined => [1, 2], // #166: casa|quem decidiu|doente
 
         // só a casa vem no evento: a gente é quem mora nela (ver OfHouse)
         WorldEventKind.RentUnpaid or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned => None,
@@ -42,7 +45,8 @@ public static class EventPeople
             or WorldEventKind.WorkResumed or WorldEventKind.WorkAbandoned or WorldEventKind.WorkWeatherLost or WorldEventKind.WorkMaterialShort
             or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.HouseDestroyed or WorldEventKind.GridFailure
             or WorldEventKind.WorldEnded or WorldEventKind.DistantWorldEnded or WorldEventKind.StrangerFell or WorldEventKind.StrangerLost
-            or WorldEventKind.RelicFell or WorldEventKind.WindStorm or WorldEventKind.GaleBegan or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
+            or WorldEventKind.RelicFell or WorldEventKind.WindStorm or WorldEventKind.GaleBegan or WorldEventKind.GaleWarning or WorldEventKind.GalePassed or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
+        WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic or WorldEventKind.DiseaseExtinct => None, // #166: o número é da doença
 
         // o primeiro número é a pessoa de quem o evento fala
         WorldEventKind.Death or WorldEventKind.Starvation or WorldEventKind.Dehydration or WorldEventKind.Exhaustion or WorldEventKind.Disease
@@ -65,6 +69,7 @@ public static class EventPeople
             or WorldEventKind.UnionEnded or WorldEventKind.AffairStarted or WorldEventKind.AffairDiscovered or WorldEventKind.UnwedPregnancy
             or WorldEventKind.VocationChosen or WorldEventKind.DesignPrototyped or WorldEventKind.PrototypeFailed or WorldEventKind.DesignLearned
             or WorldEventKind.DesignSold or WorldEventKind.PrototypeStarted or WorldEventKind.PrototypeStalled or WorldEventKind.PrototypeResumed
+            or WorldEventKind.PieceInvented or WorldEventKind.PieceTrialFailed or WorldEventKind.PieceCopied
             or WorldEventKind.PrototypeEnded or WorldEventKind.Emigrated or WorldEventKind.SupportPaid or WorldEventKind.SiteWorkJoined
             or WorldEventKind.SiteWorkLeft or WorldEventKind.HouseSold or WorldEventKind.ChildAbandoned or WorldEventKind.CharacterArrived
             or WorldEventKind.CharacterJoinedFamily or WorldEventKind.TravelerDeparted or WorldEventKind.TravelerArrived
@@ -87,7 +92,8 @@ public static class EventPeople
             or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed
             or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
             or WorldEventKind.WorkMaterialShort => 1,
-        WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed => 2,
+        WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed or WorldEventKind.DiseaseIntroduced => 2,
+        WorldEventKind.DiseaseEmerged => 5,
         _ => -1,
     };
 

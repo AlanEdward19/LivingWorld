@@ -45,7 +45,7 @@ public class MigrationSystemTests
             ScenarioRunner.DefaultCalendar, seed: 17, ScenarioRunner.DefaultMap(17),
             ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules,
             ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules,
-            economyRules: economyRules, cityRules: rules);
+            economyRules: economyRules, economyCatalog: ScenarioRunner.DefaultEconomyCatalog, cityRules: rules);
     }
 
     private static TickContext MakeCtx(WorldState world) => new(world, world.Rng, world.Scheduler);
@@ -113,13 +113,13 @@ public class MigrationSystemTests
 
     /// <summary>Npc "cru" (sem passar por PopulationSeeder — que casa adultos automaticamente em
     /// households próprios e poluiria a lista que <see cref="MigrationSystem"/> itera).</summary>
-    private static Npc MakeNpc(WorldState world, long id, CityId city, CellCoord? location = null)
+    private static Npc MakeNpc(WorldState world, long id, CityId city, CellCoord? location = null, ProfessionType? profession = null)
     {
         var resolved = location ?? world.FindCity(city)?.Location ?? ScenarioRunner.DefaultVillageLocation;
         return new(
             new NpcId(id), $"npc-{id}", Sex.Male, world.CurrentDate.AddYears(-30), ScenarioRunner.DefaultCulture,
             resolved, motherId: null, fatherId: null, household: null, health: 80,
-            personality: NeutralPersonality, profession: ProfessionType.None, currentLocation: resolved,
+            personality: NeutralPersonality, profession: profession ?? ProfessionType.None, currentLocation: resolved,
             city: city);
     }
 
@@ -159,6 +159,23 @@ public class MigrationSystemTests
 
         Assert.Equal(destination.Id, npc.City);
         Assert.Equal(destination.Id, household.City);
+    }
+
+    [Fact]
+    public void A_homeless_person_a_player_conducts_does_not_move_city_on_its_own()
+    {
+        var world = MakeWorld(MakeRules(foodWeight: 1));
+        var (origin, destination) = MakeTwoCities(world);
+        var (npc, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 0, destinationFood: 1000);
+        household.Evict(0);
+        Assert.True(npc.Incarnate("alan").IsSuccess);
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+        Assert.Null(household.PendingRelocationCity);
+
+        npc.ReleaseController();
+        new MigrationSystem().Tick(world, MakeCtx(world));
+        Assert.Equal(destination.Id, household.PendingRelocationCity); // sem jogador, muda como antes
     }
 
     [Fact]
@@ -276,27 +293,28 @@ public class MigrationSystemTests
 
     // --- T5 (CITYGROW, Edge Case "mapa sem célula livre em lugar nenhum") ---
 
-    [Fact]
-    public void Household_relocates_out_of_a_land_scarce_city_even_though_it_would_normally_score_best_on_food()
+    /// <summary>Sem casa e sem chão para fazer uma, só um teto vazio muda a vida dela: a casa vai para a vila que tem um, mesmo com comida
+    /// pior. #141: sem casa vazia lá, fica, porque a falta de chão é a mesma dos dois lados.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_homeless_household_on_a_full_map_moves_only_to_a_city_with_an_empty_house(bool emptyHouse)
     {
         int w = ScarcityProbeShape.Max(c => c.X) + 1, h = ScarcityProbeShape.Max(c => c.Y) + 1;
         var world = MakeWorldWithTinyMap(MakeRules(foodWeight: 1), width: w, height: h, seed: 701);
         var (origin, destination) = MakeTwoCities(world);
-        // Prédio idêntico à sonda de escassez (mesmo BuildingId/typeId), ocupando o mapa inteiro
-        // (== bounding box do footprint): CityOccupancy.IsLandScarce vira true pro mundo inteiro.
+        // Prédio idêntico à sonda de escassez, ocupando o mapa inteiro: a falta de chão vale para as duas cidades.
         world.AddBuilding(new Building(
-            new BuildingId(1), origin.Id, buildingTypeId: 1, completedAtTick: 0,
-            position: new CellCoord(0, 0), orientation: 0));
-        // Comida melhor na origem (destino sem comida): sem a escassez, a origem venceria o score.
+            new BuildingId(1), destination.Id, buildingTypeId: emptyHouse ? LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId : 1,
+            completedAtTick: 0, position: new CellCoord(0, 0), orientation: 0));
+        Assert.True(LivingWorld.Simulation.Cities.CityOccupancy.IsLandScarce(world, origin, ScarcityProbeShape));
         var (npc, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 1000, destinationFood: 0);
 
         new MigrationSystem().Tick(world, MakeCtx(world));
 
-        // O score de "ficar" na origem foi forçado ao mínimo teórico -> destino (score normal,
-        // não escasso) vence mesmo com comida pior, provando que a escassez de terra decide.
-        Assert.Equal(destination.Id, household.PendingRelocationCity);
+        Assert.Equal(emptyHouse ? destination.Id : null, household.PendingRelocationCity);
         CompletePendingMigrations(world);
-        Assert.Equal(destination.Id, npc.City);
+        Assert.Equal(emptyHouse ? destination.Id : origin.Id, npc.City);
     }
 
     /// <summary>#141: a falta de chão é do mapa inteiro. Quem já tem casa não a larga por isso: antes, com o mapa cheio, todas as casas do
@@ -666,6 +684,62 @@ public class MigrationSystemTests
         Assert.All(homes, home => Assert.Null(home.PendingRelocationCity));
     }
 
+    /// <summary>#141: ficar e ir passam pela mesma conta. Em duas vilas iguais, com as mesmas pessoas, comida e vagas, ninguém muda: antes
+    /// as vagas e a comida das oficinas só contavam na vila dos outros, e a casa ia e voltava.</summary>
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0, 1)]
+    public void Between_twin_villages_nobody_moves(double employmentWeight, double foodWeight)
+    {
+        var world = MakeWorld(MakeRules(employmentWeight, foodWeight));
+        var (left, right) = MakeTwoCities(world);
+        foreach (var (city, i) in new[] { (left, 0), (right, 1) })
+        {
+            for (int n = 1; n <= 3; n++)
+            {
+                var head = MakeNpc(world, i * 10 + n, city.Id, profession: Farmer);
+                world.AddNpc(head);
+                var home = new Household(new HouseholdId(i * 10 + n), city.Location, head.Id, [head.Id], city: city.Id);
+                home.Evict(0); // sem teto, pensa em sair
+                head.JoinHousehold(home.Id);
+                world.AddHousehold(home);
+            }
+            AddShop(world, i + 1, city, FieldType, vacancies: 2, food: 2);
+        }
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+
+        Assert.All(world.Households, home => Assert.Null(home.PendingRelocationCity));
+    }
+
+    /// <summary>#141: só a vaga do ofício de quem procura conta como emprego do outro lado.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Only_openings_of_its_own_trade_draw_a_household(bool ownTrade)
+    {
+        var world = MakeWorld(MakeRules(employmentWeight: 1, foodWeight: 0));
+        var (origin, destination) = MakeTwoCities(world);
+        var head = MakeNpc(world, 1, origin.Id, profession: Farmer);
+        world.AddNpc(head);
+        var home = new Household(new HouseholdId(1), origin.Location, head.Id, [head.Id], city: origin.Id);
+        head.JoinHousehold(home.Id);
+        world.AddHousehold(home);
+        AddShop(world, 1, destination, ownTrade ? FieldType : FieldType + 1_000, vacancies: 5, food: 0);
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+
+        Assert.Equal(ownTrade ? destination.Id : null, home.PendingRelocationCity);
+    }
+
+    private static readonly ProfessionType Farmer = new(ScenarioRunner.DefaultEconomyCatalog.LocationTypeByProfession.Keys.Min());
+    private static readonly int FieldType = ScenarioRunner.DefaultEconomyCatalog.LocationTypeByProfession[Farmer.Id];
+
+    private static void AddShop(WorldState world, long id, City city, int type, int vacancies, long food) =>
+        world.AddWorkplace(new Workplace(
+            new WorkplaceId(id), new LocationType(type), city.Location, vacancies, [], new Dictionary<ResourceType, long> { [Food] = food },
+            Money.Zero, new Dictionary<ResourceType, long>(), city: city.Id));
+
     [Fact]
     public void Families_stop_leaving_for_a_village_when_those_on_the_way_already_eat_its_food()
     {
@@ -678,5 +752,48 @@ public class MigrationSystemTests
 
         new MigrationSystem().Tick(world, MakeCtx(world)); // no dia seguinte ainda estão na estrada
         Assert.Equal(5, homes.Count(home => home.PendingRelocationCity == village.Id));
+    }
+
+    /// <summary>#923: a família de quem é conduzido não muda de cidade sem ele decidir; a mesma família sem jogador muda.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_household_with_a_conducted_adult_does_not_move_to_another_city_on_its_own(bool conducted)
+    {
+        var world = MakeWorld(MakeRules(foodWeight: 1));
+        var (origin, destination) = MakeTwoCities(world);
+        var (npc, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 0, destinationFood: 1000);
+        if (conducted) Assert.True(npc.Incarnate("alan").IsSuccess);
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+
+        Assert.Equal(conducted ? (CityId?)null : destination.Id, household.PendingRelocationCity);
+    }
+
+    /// <summary>#923: a pergunta que os sistemas fazem antes de decidir pela casa: mora nela um adulto ou idoso vivo que um jogador conduz? Criança conduzida não conta, nem quem já morreu.</summary>
+    [Theory]
+    [InlineData(30, true, true)]
+    [InlineData(70, true, true)]
+    [InlineData(10, true, false)]
+    [InlineData(30, false, false)]
+    public void A_household_has_a_conducted_adult_only_while_a_living_grown_member_is_conducted(int age, bool conducted, bool expected)
+    {
+        var world = MakeWorld(MakeRules());
+        var (origin, destination) = MakeTwoCities(world);
+        var (_, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 0, destinationFood: 0);
+        Assert.False(MigrationSystem.HasConductedAdult(world, household));
+
+        var member = new Npc(
+            new NpcId(3), "npc-3", Sex.Female, world.CurrentDate.AddYears(-age), ScenarioRunner.DefaultCulture,
+            origin.Location, motherId: null, fatherId: null, household: household.Id, health: 80,
+            personality: NeutralPersonality, profession: ProfessionType.None, currentLocation: origin.Location, city: origin.Id);
+        world.AddNpc(member);
+        household.AddMember(member.Id);
+        if (conducted) Assert.True(member.Incarnate("alan").IsSuccess);
+
+        Assert.Equal(expected, MigrationSystem.HasConductedAdult(world, household)); // não precisa ser o chefe
+
+        member.Die(world.CurrentDate);
+        Assert.False(MigrationSystem.HasConductedAdult(world, household));
     }
 }
