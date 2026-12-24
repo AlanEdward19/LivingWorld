@@ -229,6 +229,7 @@ public sealed partial class WorldState
     {
         bool joins = FindBuilding(building) is { } home && ObjectCatalog?.FamilyBedsFor(home.BuildingTypeId) is not null
             && _households.Any(h => h.Dwelling == building && h.Id != household.Id && !h.IsEmpty);
+        LivingWorld.Simulation.Invention.Hands.HouseMoves(this, household, interior); // #1228
         household.MoveIn(building, interior);
         if (!joins) return;
         household.JoinedHomeAtTick = CurrentDate.TotalHours;
