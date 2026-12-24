@@ -324,6 +324,7 @@ public class DefaultPeriodSeederTests
     [Theory]
     [InlineData("Cosmos")]
     [InlineData("Presence")]
+    [InlineData("Dearth")]
     [InlineData("PoolLife")]
     [InlineData("Extraordinary")] // #697
     public void SeedIfEmpty_gives_every_preset_the_new_block_and_upgrades_a_stored_one_without_it(string block)
@@ -478,7 +479,7 @@ public class DefaultPeriodSeederTests
         var (repository, _) = EmptyRepository();
         var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
         var old = today.DeepClone().AsObject();
-        Assert.True(old.Remove("Cosmos") && old.Remove("Presence") && old.Remove("PoolLife") && old.Remove("Extraordinary") && old["Climate"]!["Weather"]!.AsObject().Remove("Planet"), "o preset de hoje traz todos");
+        Assert.True(old.Remove("Cosmos") && old.Remove("Presence") && old.Remove("Dearth") && old.Remove("PoolLife") && old.Remove("Extraordinary") && old["Climate"]!["Weather"]!.AsObject().Remove("Planet"), "o preset de hoje traz todos");
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {
             PeriodId = FirstPresetId(),
@@ -530,6 +531,7 @@ public class DefaultPeriodSeederTests
     [Theory]
     [InlineData("Cosmos")]
     [InlineData("Presence")]
+    [InlineData("Dearth")]
     [InlineData("PoolLife")]
     public void SeedIfEmpty_does_not_give_the_new_block_to_a_preset_someone_edited(string block)
     {
