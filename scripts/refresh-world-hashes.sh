@@ -41,5 +41,9 @@ PY
 LW_RECORD_ACTION_SWITCHES=1 bash scripts/test.sh --project longrunning --no-build --filter "FullyQualifiedName~Record_action_switches_baseline"
 # A taxa de colapso da história também: um evento novo de rotina já a muda.
 LW_RECORD_HISTORY_COLLAPSE=1 bash scripts/test.sh --scenarios --no-build --filter "FullyQualifiedName~Record_history_collapse_when_explicitly_requested"
+# Vínculos e lembranças da vila padrão (20 sementes, 10 anos, uma corrida só para os dois; ~2 min).
+LW_RECORD_VILLAGE_DECADE=1 bash scripts/test.sh --scenarios --no-build --filter "FullyQualifiedName~Record_village_decade"
+# Bytes gravados por pessoa a 1.000 e a 5.000 (só o disco; tempo e alocação do sensor ficam como estão).
+LW_RECORD_SCALE_STORAGE=1 bash scripts/test.sh --project longrunning --no-build --filter "FullyQualifiedName~Record_scale_storage_baseline_when_explicitly_requested"
 git --no-pager diff --stat -- tests/golden tests/baselines tests/LivingWorld.Tests.Unit/Performance/OptimizationEquivalenceTests.cs
 echo "Regravado. Explique no PR por que o mundo mudou (rules/tests.md) e confira: bash scripts/world-baselines.sh --no-build"

@@ -46,9 +46,9 @@
       "SlopeError": 0.00046
     },
     "CityRules": {
-      "BytesPerAlive": 2.6,
-      "SlopePerYear": 2E-05,
-      "SlopeError": 0.00046
+      "BytesPerAlive": 26.8,
+      "SlopePerYear": 0.00069,
+      "SlopeError": 0.0005
     },
     "ClimateRules": {
       "BytesPerAlive": 12.1,
@@ -71,14 +71,14 @@
       "SlopeError": 0.00318
     },
     "Crime": {
-      "BytesPerAlive": 40.8,
-      "SlopePerYear": 0.00376,
-      "SlopeError": 0.00079
+      "BytesPerAlive": 68.7,
+      "SlopePerYear": 0.00275,
+      "SlopeError": 0.001
     },
     "CrimeRules": {
-      "BytesPerAlive": 12.6,
-      "SlopePerYear": 2E-05,
-      "SlopeError": 0.00046
+      "BytesPerAlive": 18.6,
+      "SlopePerYear": 0.00069,
+      "SlopeError": 0.0005
     },
     "DiseaseRules": {
       "BytesPerAlive": 39.1,
