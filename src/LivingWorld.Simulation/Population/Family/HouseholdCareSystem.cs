@@ -144,9 +144,6 @@ public sealed class HouseholdCareSystem : ISimulationSystem
         var target = world.FindHousehold(host.Household!.Value)!;
         if (old is not null) ServiceSystem.Dismiss(world, ctx, old, "mudanca"); // #192: a casa se desfaz: o criado volta para a dele
         var movers = old is null ? [elder] : old.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive).OrderBy(n => n.Id.Value).ToList();
-        if (old is not null)
-            foreach (var (resource, amount) in old.Stock.OrderBy(s => s.Key.Id).ToList())
-                if (amount > 0 && old.Withdraw(resource, amount).IsSuccess) target.Deposit(resource, amount);
         foreach (var mover in movers)
         {
             if (old is not null)
@@ -158,7 +155,13 @@ public sealed class HouseholdCareSystem : ISimulationSystem
             mover.JoinHousehold(target.Id);
             if (world.Crime?.Court?.Wards?.Find(w => w.Child == mover.Id.Value) is { } ward) ward.Home = target.Id.Value; // #165: a criança acolhida segue com quem a acolheu
         }
-        if (old is not null) HouseholdCleanup.DissolveIfEmpty(world, ctx, old);
+        if (old is not null)
+        {
+            // depois das pessoas: a carga que alguém tinha pousado em casa (#1228) cai na despensa quando ele sai, e vai junto
+            foreach (var (resource, amount) in old.Stock.OrderBy(s => s.Key.Id).ToList())
+                if (amount > 0 && old.Withdraw(resource, amount).IsSuccess) target.Deposit(resource, amount);
+            HouseholdCleanup.DissolveIfEmpty(world, ctx, old);
+        }
         ctx.LogEvent(WorldEventKind.ElderTakenIn, $"{elder.Id.Value}|{host.Id.Value}|{target.Id.Value}|{bond}", sourceSystem: SystemName);
         return true;
     }

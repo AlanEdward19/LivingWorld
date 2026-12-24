@@ -123,7 +123,7 @@ public sealed partial class WorldState
             _canonicalMemories.Add(memory);
         else
             _volatileMemories.Add(memory);
-        _typedMemories = null;
+        if (memory.Kind is not null) _typedMemories = null; // sem tipo, não está no índice
     }
 
     /// <summary>#690: uma lembrança vivida noutro universo entra neste, com número daqui. Devolve o número.</summary>

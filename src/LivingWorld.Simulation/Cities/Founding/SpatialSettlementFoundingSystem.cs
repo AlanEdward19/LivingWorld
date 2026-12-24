@@ -194,7 +194,9 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
 
             // CurrentLocation identifica quem fundou o cluster; a partir daqui ela se torna a
             // residência estável usada por sono e pelas próximas avaliações de migração. Quem já mora ali (#173) segue na sua casa.
-            household.JoinCity(newCity.Id, going is null ? head.CurrentLocation : FoundingParty.PlaceOf(world, household));
+            var place = going is null ? head.CurrentLocation : FoundingParty.PlaceOf(world, household);
+            LivingWorld.Simulation.Invention.Hands.HouseMoves(world, household, place); // #1228
+            household.JoinCity(newCity.Id, place);
             foreach (var memberId in household.Members.OrderBy(id => id.Value))
             {
                 var member = world.FindNpc(memberId);
