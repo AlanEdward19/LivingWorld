@@ -3,21 +3,22 @@ using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Family;
 
 namespace LivingWorld.Simulation.Behavior.Needs;
 
 // #147: a revisão do dia (os estados que enchem ou gastam, e o humor de quem segue com a necessidade baixa).
 public static partial class InnerNeeds
 {
-    private const double PantryDaysFull = 4;
-    private const int FriendsFull = 3;
-    private const int MoodDays = 2 * ReviewDays;
-    private const int RespectSample = 8;
+    private const int RespectSample = 4;
 
-    private static void Review(WorldState world, NeedTables tables, Npc npc, NeedLevels state, long tick)
+    private static void Review(WorldState world, NeedTables tables, Npc npc, NeedLevels state, long nowMs)
     {
+        long tick = nowMs / WorldMillis.PerHour;
         var affect = PsycheMechanic.AffectOf(world, npc, tick);
         for (int i = 0; i < tables.Count; i++)
         {
@@ -30,18 +31,24 @@ public static partial class InnerNeeds
             }
             state.StateRates()[i] = NeedTables.Milli(perHour);
         }
-        if (state.Low != 0 && (state.ReviewedDay / ReviewDays & 1) == 0) FeelTheLack(world, tables, npc, state, tick);
+        if (state.Low == 0)
+        {
+            state.MoodMs = nowMs; // nada falta: a conta recomeça na próxima falta
+            return;
+        }
+        long days = state.TakeMoodDays(nowMs, world.Calendar.HoursPerDay * WorldMillis.PerHour, world.NeedsRules.Catalog!.MoodDays);
+        if (days > 0) FeelTheLack(world, tables, npc, state, tick, days);
     }
 
-    /// <summary>A necessidade que segue baixa pesa no humor (AD-138), pelas emoções que já existem: um acréscimo a cada
-    /// <see cref="MoodDays"/> dias, somado num só (cada escrita recria a vida interior inteira da pessoa).</summary>
-    private static void FeelTheLack(WorldState world, NeedTables tables, Npc npc, NeedLevels state, long tick)
+    /// <summary>A necessidade que segue baixa pesa no humor (AD-138), pelas emoções que já existem: os
+    /// <paramref name="days"/> dias desde o último acréscimo, somados num só (cada escrita recria a vida interior inteira da pessoa).</summary>
+    private static void FeelTheLack(WorldState world, NeedTables tables, Npc npc, NeedLevels state, long tick, long days)
     {
         double fear = 0, anger = 0, shame = 0, grief = 0, lonely = 0;
         for (int i = 0; i < tables.Count; i++)
         {
             if ((state.Low & 1 << i) == 0 || tables.Inner[i].Mood is not { } mood) continue;
-            double amount = MoodDays * mood.PerDay * Lack(tables, state, i);
+            double amount = days * mood.PerDay * Lack(tables, state, i);
             switch (mood.Emotion)
             {
                 case Emotion.Fear: fear += amount; break;
@@ -77,6 +84,10 @@ public static partial class InnerNeeds
             case NeedState.Respect: return RespectFor(world, npc);
             case NeedState.Employed: return npc.Employer is null ? 0 : 1;
             case NeedState.Parent: return HasChildAtHome(world, npc) ? 1 : 0;
+            case NeedState.Retired: return HouseholdCare.IsRetired(world, npc.Id) ? 1 : 0;
+            case NeedState.Grandparent: return HasYoungAtHome(world, npc, grandchild: true) ? 1 : 0;
+            case NeedState.Teaching: return HouseholdCare.IsRetired(world, npc.Id) && HasYoungAtHome(world, npc, grandchild: false) ? 1 : 0;
+            case NeedState.Caregiver: return world.HouseholdCare is { } care && (care.IsCaregiver(npc.Id.Value) || care.IsHelper(npc.Id.Value)) ? 1 : 0;
             default: return 0;
         }
     }
@@ -89,16 +100,16 @@ public static partial class InnerNeeds
         if (!world.EconomyRules.Enabled) return 1; // sem economia ninguém guarda comida: a despensa não assusta
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } home) return 0;
         double days = home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) / (double)Math.Max(1, home.Members.Count);
-        return Math.Clamp(days / PantryDaysFull, 0, 1);
+        return Math.Clamp(days / world.NeedsRules.Catalog!.PantryDaysFull, 0, 1);
     }
 
     private static double FriendsOf(WorldState world, Npc npc)
     {
         if (world.RelationshipsFrom(npc.Id) is not { } owned) return 0;
-        int friends = 0;
-        for (int i = 0; i < owned.Count && friends < FriendsFull; i++)
+        int friends = 0, full = world.NeedsRules.Catalog!.FriendsFull;
+        for (int i = 0; i < owned.Count && friends < full; i++)
             if (owned[i].Affection > 0) friends++;
-        return friends / (double)FriendsFull;
+        return friends / (double)full;
     }
 
     /// <summary>O respeito médio de quem a conhece (0..1): até <see cref="RespectSample"/> das pessoas que ela também conhece, espalhadas pela
@@ -126,6 +137,22 @@ public static partial class InnerNeeds
                 return true;
         return false;
     }
+
+    /// <summary>Mora com uma criança; com <paramref name="grandchild"/>, só conta o neto.</summary>
+    private static bool HasYoungAtHome(WorldState world, Npc npc, bool grandchild)
+    {
+        if (npc.Household is not { } id || world.FindHousehold(id) is not { } home) return false;
+        var members = home.Members;
+        for (int i = 0; i < members.Count; i++)
+            if (members[i] != npc.Id && world.FindNpc(members[i]) is { IsAlive: true } member
+                && (!grandchild || IsChildOf(world, member.MotherId, npc.Id) || IsChildOf(world, member.FatherId, npc.Id))
+                && world.LifeStageRules.LifeStageOf(member.AgeYears(world.CurrentDate)) == LifeStage.Child)
+                return true;
+        return false;
+    }
+
+    private static bool IsChildOf(WorldState world, NpcId? child, NpcId parent) =>
+        child is { } id && world.FindNpc(id) is { } who && (who.MotherId == parent || who.FatherId == parent);
 
     private static bool HomeHas(WorldState world, Npc npc, string objectId)
     {

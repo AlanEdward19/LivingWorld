@@ -2,10 +2,13 @@ using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Behavior.Needs;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior;
 using LivingWorld.Simulation.Behavior.Needs;
+using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Snapshot;
 using LivingWorld.Tests.Shared.Behavior;
 using LivingWorld.Tests.Shared.Cities;
 
@@ -75,6 +78,98 @@ public class NeedCatalogTests
         clock.Run(world, 72);
         clock.Run(copy, 72);
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(copy));
+    }
+
+    [Fact]
+    public void Levels_survive_the_positional_snapshot_whole_and_as_a_delta()
+    {
+        var (world, clock) = MenuWorlds.Load(Village, 3);
+        clock.Run(world, 5 * world.Calendar.HoursPerDay);
+        byte[] whole = PositionalSnapshot.EncodeFull(world, out var kept);
+        SameLevels(world, PositionalSnapshot.DecodeFull(whole));
+        clock.Run(world, 12 * world.Calendar.HoursPerDay); // passa de uma revisão e de um acréscimo no humor
+        var copy = PositionalSnapshot.DecodeDelta(PositionalSnapshot.EncodeDelta(world, kept), whole);
+        SameLevels(world, copy);
+        clock.Run(world, 72);
+        clock.Run(copy, 72);
+        SameLevels(world, copy);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(copy));
+    }
+
+    private static void SameLevels(WorldState world, WorldState copy)
+    {
+        var people = world.AliveNpcIndex.Alive.Where(n => n.InnerNeeds is not null).ToList();
+        Assert.NotEmpty(people);
+        foreach (var npc in people)
+        {
+            NeedLevels mine = npc.InnerNeeds!, theirs = copy.FindNpc(npc.Id)!.InnerNeeds!;
+            Assert.Equal(mine.Values, theirs.Values);
+            Assert.Equal((mine.SettledMs, mine.ReviewedDay, mine.MoodMs, mine.Low), (theirs.SettledMs, theirs.ReviewedDay, theirs.MoodMs, theirs.Low));
+        }
+    }
+
+    /// <summary>Quem vive algo todo dia é revisto todo dia; a falta de 32 dias pesa no humor os mesmos 32 dias de quem não viveu nada.</summary>
+    [Fact]
+    public void A_lack_weighs_on_the_mood_once_per_day_however_often_it_is_reviewed()
+    {
+        double quiet = FeltIn(32, eventful: false), eventful = FeltIn(32, eventful: true);
+        Assert.True(quiet > 0.2, $"a falta mal se sentiu: {quiet:F3}");
+        Assert.InRange(eventful, quiet * 0.95, quiet * 1.05);
+    }
+
+    private static double FeltIn(int days, bool eventful)
+    {
+        var (world, _) = MenuWorlds.Load(Village, 3);
+        var tables = world.NeedsRules.Catalog!.Tables;
+        var npc = world.AliveNpcIndex.Alive.First(n => n.AgeYears(world.CurrentDate) is > 20 and < 40);
+        double felt = 0;
+        for (int day = 0; day <= days; day++)
+        {
+            long tick = (long)day * world.Calendar.HoursPerDay;
+            if (npc.InnerNeeds is { } state)
+            {
+                state.Levels().Clear(); // tudo em falta, sempre o mesmo tanto
+                if (eventful) InnerNeeds.Lived(npc);
+            }
+            double before = PsycheMechanic.AffectOf(world, npc, tick).Loneliness;
+            InnerNeeds.Settle(world, tables, npc, tick * WorldMillis.PerHour);
+            felt += PsycheMechanic.AffectOf(world, npc, tick).Loneliness - before;
+        }
+        return felt * days * 24 * WorldMillis.PerHour / npc.InnerNeeds!.MoodMs; // por dia já pesado: o último pedaço espera a próxima revisão
+    }
+
+    [Fact]
+    public void Only_whole_days_not_yet_felt_are_taken()
+    {
+        const long day = 24 * WorldMillis.PerHour;
+        var state = new NeedLevels([0, 0], 0, 0, moodMs: 0);
+        Assert.Equal(0, state.TakeMoodDays(8 * day - 1, day, 8));
+        Assert.Equal(9, state.TakeMoodDays(9 * day + 5, day, 8));
+        Assert.Equal(0, state.TakeMoodDays(10 * day, day, 8));
+        Assert.Equal(8, state.TakeMoodDays(17 * day, day, 8));
+    }
+
+    /// <summary>Quanto é despensa cheia, quantos amigos bastam e de quanto em quanto se revê são dado: o mesmo mundo com outro valor segue outro caminho.</summary>
+    [Theory]
+    [InlineData("PantryDaysFull", 30.0)]
+    [InlineData("FriendsFull", 40)]
+    [InlineData("ReviewDays", 1)]
+    [InlineData("MoodDays", 2)]
+    public void What_counts_as_full_and_how_often_is_data(string field, double value) =>
+        Assert.NotEqual(HashAfter(15, null), HashAfter(15, root => root[DefaultNeeds.Block]![field] = field == "PantryDaysFull" ? value : (int)value));
+
+    [Theory]
+    [InlineData("PantryDaysFull", 0)]
+    [InlineData("FriendsFull", 0)]
+    [InlineData("ReviewDays", 0)]
+    [InlineData("MoodDays", 61)]
+    public void A_bad_threshold_names_the_field(string field, int value)
+    {
+        var root = Behavior(_ => { });
+        root[DefaultNeeds.Block]![field] = value;
+        var loaded = BehaviorScenarioLoader.Load(root.ToJsonString());
+        Assert.False(loaded.IsSuccess);
+        Assert.StartsWith("NeedCatalog." + field, loaded.Error);
     }
 
     private static JsonObject Behavior(Action<JsonArray> edit)

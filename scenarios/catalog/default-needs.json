@@ -1,6 +1,11 @@
 {
+  "_comment": "Quedas, pesos e linhas calibrados nas medições de #147 (o dia de 24 h, o turno de trabalho e a variedade dos dias); não vêm de fonte externa. Só fome, sede, sono e companhia seguem a fisiologia do motor.",
   "NeedCatalog": {
     "MinAgeYears": 12,
+    "ReviewDays": 4,
+    "MoodDays": 8,
+    "PantryDaysFull": 4,
+    "FriendsFull": 3,
     "Needs": [
       { "Id": "hunger", "DecayPerHour": 2.0, "SatisfiedBy": [{ "Action": "Eat" }] },
       { "Id": "thirst", "DecayPerHour": 3.0, "SatisfiedBy": [{ "Action": "Eat" }] },
@@ -8,13 +13,15 @@
       { "Id": "social", "DecayPerHour": 1.0, "SatisfiedBy": [{ "Action": "Socialize" }] },
       {
         "Id": "safety", "DecayPerHour": 1.0, "Low": 45,
+        "Name": "Segurança", "Color": "#7fb069", "Alert": "Você se sente em perigo",
         "SatisfiedBy": [
           {"Place": "Home", "PerHour": 1.4},
           {"State": "Pantry", "PerHour": 0.8},
           {"State": "Fear", "PerHour": -4},
           {"State": "Harm", "PerHour": -3},
           {"State": "Famine", "PerHour": -1.5},
-          {"State": "Homeless", "PerHour": -1}
+          {"State": "Homeless", "PerHour": -1},
+          {"Place": "Held", "PerHour": -3}
         ],
         "Places": {"Home": 100, "Square": -40, "Market": -20, "Stroll": -20},
         "HoardGain": 0.5,
@@ -23,12 +30,14 @@
       },
       {
         "Id": "belonging", "DecayPerHour": 1.1, "Low": 45,
+        "Name": "Pertencer", "Color": "#e58fb1", "Alert": "Você sente falta dos seus",
         "SatisfiedBy": [
           {"Company": "Own", "Amount": 12},
           {"Company": "Anyone", "Amount": 3},
           {"State": "Family", "PerHour": 0.2},
           {"State": "Friends", "PerHour": 0.2},
-          {"Place": "Square", "PerHour": 10}
+          {"Place": "Square", "PerHour": 10},
+          {"Place": "Held", "PerHour": -0.5}
         ],
         "Actions": {"Socialize": 45},
         "Places": {"Friend": 120, "Home": 20, "Square": 100},
@@ -37,27 +46,38 @@
       },
       {
         "Id": "esteem", "DecayPerHour": 1.1, "Low": 40,
+        "Name": "Estima", "Color": "#d9b44a", "Alert": "Você sente que ninguém repara em você",
         "SatisfiedBy": [
           {"Action": "Work", "PerHour": 0.8},
           {"State": "Skill", "PerHour": 0.9},
           {"State": "Owner", "PerHour": 0.6},
           {"State": "Respect", "PerHour": 0.6},
-          {"State": "Shame", "PerHour": -2}
+          {"State": "Shame", "PerHour": -2},
+          {"State": "Retired", "PerHour": 0.6},
+          {"State": "Teaching", "PerHour": 0.4},
+          {"Company": "Visit", "Amount": 4}
         ],
         "Places": {"Square": 500, "Friend": 40},
         "Mood": {"Emotion": "Anger", "PerDay": 0.003}
       },
       {
         "Id": "purpose", "DecayPerHour": 0.6, "Low": 40,
+        "Name": "Propósito", "Color": "#a28bd4", "Alert": "Seus dias parecem vazios",
         "SatisfiedBy": [
           {"Action": "Work", "PerHour": 2.2},
-          {"State": "Parent", "PerHour": 0.35}
+          {"State": "Parent", "PerHour": 0.35},
+          {"State": "Retired", "PerHour": 0.6},
+          {"State": "Grandparent", "PerHour": 0.35},
+          {"State": "Teaching", "PerHour": 0.3},
+          {"State": "Caregiver", "PerHour": 0.35},
+          {"Company": "Visit", "Amount": 5}
         ],
         "Places": {"Square": 400, "Market": 300},
         "Mood": {"Emotion": "Loneliness", "PerDay": 0.005}
       },
       {
         "Id": "rest", "DecayPerHour": 1.0, "Low": 50,
+        "Name": "Descanso", "Color": "#6fa8dc", "Alert": "Você precisa descansar",
         "SatisfiedBy": [
           {"Action": "Work", "PerHour": -4},
           {"Action": "Sleep", "PerHour": 6},
@@ -71,6 +91,7 @@
       },
       {
         "Id": "leisure", "DecayPerHour": 0.5, "Low": 50,
+        "Name": "Lazer", "Color": "#f2a65a", "Alert": "Você está com tédio",
         "SatisfiedBy": [
           {"Place": "Square", "PerHour": 40},
           {"Action": "Socialize", "PerHour": 1.5},

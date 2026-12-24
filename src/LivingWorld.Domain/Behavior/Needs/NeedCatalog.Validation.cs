@@ -23,6 +23,10 @@ public static class NeedCatalogValidation
     private static string? Check(NeedCatalog catalog)
     {
         if (catalog.MinAgeYears is < 0 or > 120) return "NeedCatalog.MinAgeYears: fora de [0,120]";
+        if (catalog.ReviewDays is < 1 or > 60) return "NeedCatalog.ReviewDays: fora de [1,60]";
+        if (catalog.MoodDays is < 1 or > 60) return "NeedCatalog.MoodDays: fora de [1,60]";
+        if (Out(catalog.PantryDaysFull, 0.1, 365)) return "NeedCatalog.PantryDaysFull: fora de [0.1,365]";
+        if (catalog.FriendsFull is < 1 or > 100) return "NeedCatalog.FriendsFull: fora de [1,100]";
         var seen = new HashSet<string>(StringComparer.Ordinal);
         int inner = 0;
         foreach (var need in catalog.Needs)
@@ -31,6 +35,7 @@ public static class NeedCatalogValidation
             string at = $"NeedCatalog.Needs[{need.Id}]";
             if (!seen.Add(need.Id)) return $"{at}.Id: repetido";
             if (!NeedCatalog.IsBody(need.Id)) inner++;
+            if (need.Name is { } name && string.IsNullOrWhiteSpace(name)) return $"{at}.Name: vazio";
             if (Out(need.DecayPerHour, 0, 100)) return $"{at}.DecayPerHour: fora de [0,100]";
             if (Out(need.Weight, 0, 5)) return $"{at}.Weight: fora de [0,5]";
             if ((NeedCatalog.IsBody(need.Id) ? CheckBody(need, at) : CheckInner(catalog, need, at)) is { } error) return error;
@@ -95,6 +100,7 @@ public static class NeedCatalogValidation
         if (alone > 1 || alone == 1 && (source.Action is not null || source.Place is not null))
             return $"{at}: State, Object e Company não se combinam com outra condição";
         if (source.Action is { } action && !Enum.IsDefined(action)) return $"{at}.Action: ação desconhecida";
+        if (source.Company is { } company && !Enum.IsDefined(company)) return $"{at}.Company: companhia desconhecida";
         if (source.State is { } state && !Enum.IsDefined(state)) return $"{at}.State: estado desconhecido";
         if (source.Place is { } place)
         {

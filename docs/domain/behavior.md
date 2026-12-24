@@ -70,6 +70,13 @@ trabalha -> metalurgia sobe -> produz melhor -> ganha mais
 
 A LLM pode **narrar** essa trajetória; o cálculo é do motor e a narração nunca o altera.
 
+## Alguém à beira da morte por perto (#1214)
+
+Um doente não é uma ameaça. Quem vê de perto alguém com a saúde no limite segue no que o corpo e a casa pedem: trabalhar, comprar,
+comer (também a sopa do celeiro), dormir na própria cama. Só se afasta quem está fora de casa à toa ou conversando, e ninguém foge
+da própria casa. Vale com ou sem `Symptoms.help`; quem acode é regra do socorro ([symptoms.md](symptoms.md)). Dado:
+`NeedsRules.DyingInSight` (`DyingInSightRules.Legacy` = todos fogem, como antes).
+
 ## Ver também
 - [inner-needs.md](inner-needs.md) — as necessidades como dado do cenário (segurança, pertencer, estima, propósito, descanso, lazer)
 - [npc.md](npc.md) — necessidades, personalidade e habilidades que alimentam a nota

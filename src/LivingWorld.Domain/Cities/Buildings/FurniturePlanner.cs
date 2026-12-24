@@ -208,9 +208,10 @@ public static class FurniturePlanner
     public static CellCoord? StartOf(IReadOnlyDictionary<CellCoord, BuildingMaterial> materials, int floor)
     {
         var wanted = floor == 0 ? BuildingMaterial.Door : BuildingMaterial.Stair;
-        foreach (var kv in materials.OrderBy(kv => kv.Key.Y).ThenBy(kv => kv.Key.X))
-            if (kv.Value == wanted) return kv.Key;
-        return null;
+        CellCoord? first = null; // a primeira por linha e coluna, sem ordenar a planta
+        foreach (var (cell, material) in materials)
+            if (material == wanted && (first is not { } known || cell.Y < known.Y || cell.Y == known.Y && cell.X < known.X)) first = cell;
+        return first;
     }
 
     /// <summary>Giro (graus) que põe o fundo da peça (-z) numa parede da célula (norte, oeste, leste, sul, nessa ordem); nulo se nenhum lado tem parede.</summary>
@@ -227,8 +228,12 @@ public static class FurniturePlanner
     /// por uma aresta de <paramref name="walls"/>.</summary>
     public static bool AllReachable(HashSet<CellCoord> walkable, HashSet<CellCoord> blocked, CellCoord from, IReadOnlySet<WallEdge>? walls = null)
     {
-        var seen = new HashSet<CellCoord> { from };
-        var queue = new Queue<CellCoord>([from]);
+        var seen = _seen ??= [];
+        var queue = _queue ??= new Queue<CellCoord>();
+        seen.Clear();
+        queue.Clear();
+        seen.Add(from);
+        queue.Enqueue(from);
         while (queue.Count > 0)
         {
             var cell = queue.Dequeue();
@@ -240,6 +245,12 @@ public static class FurniturePlanner
             }
         }
 
-        return walkable.All(cell => blocked.Contains(cell) || seen.Contains(cell));
+        foreach (var cell in walkable)
+            if (!blocked.Contains(cell) && !seen.Contains(cell)) return false;
+        return true;
     }
+
+    // rascunho da busca, um por thread: quem procura lugar para um móvel a refaz por célula e giro (#304)
+    [ThreadStatic] private static HashSet<CellCoord>? _seen;
+    [ThreadStatic] private static Queue<CellCoord>? _queue;
 }

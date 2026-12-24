@@ -8,6 +8,8 @@ delas é do motor; as outras são **de dentro** e o motor não conhece nenhuma p
 | Campo | O que diz |
 |---|---|
 | `MinAgeYears` | idade a partir da qual as de dentro existem |
+| `ReviewDays`, `MoodDays` | de quantos em quantos dias a pessoa relê os estados (4) e a falta pesa no humor (8) |
+| `PantryDaysFull`, `FriendsFull` | dias de comida por pessoa que valem despensa cheia (4) e amigos que valem o máximo (3) |
 | `VenueLocationTypeIds` | tipos de local de trabalho que são lugar de lazer (a taverna, o salão) |
 | `Needs[].Id`, `DecayPerHour`, `Weight` | nome, queda por hora (0 a 100 pontos) e peso na decisão |
 | `SatisfiedBy[]` | o que enche (ou gasta, negativo): `Action`, `Place` ou os dois juntos; `Object` da casa; `State`; `Company` |
@@ -35,14 +37,19 @@ o bloco nada novo é lido nem gravado. Os dois ao mesmo tempo só valem se disse
 | `rest` | dormir, ficar parado (mais em casa) | trabalho | descansa depois do turno; exausto, pode perder o dia |
 | `leisure` | largo, passeio, conversa | tempo | vai ao largo ou passear e não repete o que acabou de fazer |
 
+**De onde vêm os números:** as quedas, os pesos, as linhas e os quatro limites acima são **calibrados**, não tirados de fonte: foram escolhidos medindo o dia da
+vila (um turno cobre o dia de propósito, uma noite de sono cobre o descanso, a semana sem largo pede largo), com ablação por necessidade e várias sementes. A
+fisiologia (fome, sede, sono) segue a do motor.
+
 O sci-fi de teste declara outras (`open-space`, `crew`), com um local do cenário como lugar de lazer. O `sandbox-casal` tem catálogo próprio (#255) e não usa este.
 
 ## Como roda
 
 - O nível é de cada pessoa (`Npc.InnerNeeds`), em milésimos, e é acertado quando ela já ia despertar: o tempo que passou × a taxa da ação e do lugar em que estava.
   Nenhum passo por tick, nenhum despertar novo, nenhuma alocação por acerto.
-- Os estados são lidos a cada 4 dias de cada pessoa, num despertar que ela já teria, ou no despertar seguinte ao que ela viveu (um furto, uma perda). A emoção de quem
-  segue em falta entra aí, a cada duas leituras (a soma dos 8 dias num acréscimo só).
+- Os estados são lidos a cada `ReviewDays` dias de cada pessoa, num despertar que ela já teria, ou no despertar seguinte ao que ela viveu (um furto, uma perda).
+- A falta pesa no humor na leitura, pelos dias inteiros que passaram desde o último acréscimo (`NeedLevels.MoodMs`), quando já somam `MoodDays`: reler mais vezes não
+  cobra duas vezes o mesmo dia, e a conta recomeça quando nada falta.
 - A decisão lê primeiro um bit por necessidade baixa: com tudo em dia, é uma comparação.
 - Na decisão urgente o puxão é um termo da utilidade (`InnerNeed`, visível no rastro) abaixo do teto de `CriticalBodyOverridesLeisure`: lazer não mata de fome.
 - Luto e vergonha que recolhem a pessoa vêm antes: recolhida, ela não sai por lazer.

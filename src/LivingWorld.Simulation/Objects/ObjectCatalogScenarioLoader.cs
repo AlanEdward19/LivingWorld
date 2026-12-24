@@ -137,7 +137,7 @@ public static class ObjectCatalogScenarioLoader
         if (root["Illness"] is { } illnessNode) // #321: as doenças do sandbox (depois dos objetos e dos sintomas: o remédio é um uso, cada perfil um episódio)
         {
             if (needCatalog is null) return Fail("Illness: precisa do bloco Needs (a doença vive no corpo do sandbox)");
-            var illness = IllnessLoader.Parse(illnessNode, objects, needCatalog.Symptoms);
+            var illness = IllnessLoader.Parse(illnessNode, objects, needCatalog.Symptoms, needCatalog.Needs);
             if (!illness.IsSuccess) return Fail(illness.Error!);
             needCatalog = needCatalog with { Illness = illness.Value };
         }
@@ -174,7 +174,9 @@ public static class ObjectCatalogScenarioLoader
             needCatalog = needCatalog with { Repair = repair.Value };
         }
 
-        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut, familyBeds.Value));
+        var making = MakingLoader.Parse(root["Making"], home.Value, needCatalog, careers.Value, moods.Value); // #304: depois da loja, da oficina e das aspirações
+        if (!making.IsSuccess) return Fail(making.Error!);
+        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut, familyBeds.Value, making.Value));
     }
 
     private static bool IsTypeKey(string key) =>

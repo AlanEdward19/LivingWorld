@@ -39,10 +39,16 @@ public static class DwellingCapacity
     public static Dictionary<BuildingId, int> TenantsByBuilding(WorldState world)
     {
         var tenants = new Dictionary<BuildingId, int>();
+        TenantsByBuilding(world, tenants);
+        return tenants;
+    }
+
+    /// <summary>#147 (custo): a mesma conta numa tabela que quem chama reaproveita (vem vazia).</summary>
+    internal static void TenantsByBuilding(WorldState world, Dictionary<BuildingId, int> tenants)
+    {
         foreach (var household in world.Households)
             if (household.Dwelling is { } dwelling)
                 tenants[dwelling] = tenants.GetValueOrDefault(dwelling) + 1;
-        return tenants;
     }
 
     /// <summary>Célula de casa do domicílio no prédio (#226): a de piso logo à frente da porta, por dentro (em linha reta com a abertura), onde

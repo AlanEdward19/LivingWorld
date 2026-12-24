@@ -4,6 +4,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
+using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Multiverse;
@@ -61,11 +62,12 @@ public static class CrossingRoll
         new(ResolutionResult.Failure, null, Hurt(world, ctx, npc, ResolutionResult.Failure));
 
     /// <summary>O hospedeiro não pôde levar adiante a passagem (outro jogador entrou, o destino sumiu): quem a abriu não foi, então o que
-    /// ela custou volta a ele, e a história registra que ficou. O ferimento de uma passagem que saiu torta não se desfaz.</summary>
+    /// ela custou volta a ele, e a história registra que ficou. O ferimento de uma passagem que saiu torta não se desfaz, e
+    /// o que o uso fez ao corpo (#1158: cansaço, saúde que cobriu o que faltava, dano) também não: a passagem se abriu, e abri-la foi o esforço.</summary>
     public static void CallOff(WorldState world, TickContext ctx, Npc npc, CrossingPrice paid)
     {
         ExtraordinaryInvocationEngine.Refund(world, ctx, npc, paid.Costs);
-        if (paid.Artifact is { } artifact && npc.AddCarried(artifact, 1, long.MaxValue).IsSuccess) world.RecordResourceProduced(artifact, 1);
+        if (paid.Artifact is { } artifact && Hands.Add(world, npc, artifact, 1, long.MaxValue).IsSuccess) world.RecordResourceProduced(artifact, 1);
         ctx.LogEvent(WorldEventKind.CrossingWentWrong, string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|Refused|0"), sourceSystem: Crossing.SourceSystem);
     }
 

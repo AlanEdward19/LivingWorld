@@ -13,10 +13,13 @@ namespace LivingWorld.Simulation.Behavior.Needs;
 // Cada leitura começa pelos bits de quem está baixo: com tudo em dia (o caso comum) é uma comparação.
 public static partial class InnerNeeds
 {
+    /// <summary>Os níveis de quem tem algo baixo que ainda pode pesar no que faz. O corpo que o jogador conduz sente a falta, mas ela não escolhe por ele.</summary>
+    private static NeedLevels? Wanting(Npc npc) => npc.InnerNeeds is { Low: not 0 } state && npc.ControllerId is null ? state : null;
+
     /// <summary>Pontos por ação de tudo o que está baixo, em <paramref name="into"/> (uma casa por ação); falso = nada baixo puxa ação.</summary>
     internal static bool FillPulls(WorldState world, Npc npc, double[] into)
     {
-        if (npc.InnerNeeds is not { Low: not 0 } state || TablesOf(world.NeedsRules) is not { } tables) return false;
+        if (Wanting(npc) is not { } state || TablesOf(world.NeedsRules) is not { } tables) return false;
         int low = state.Low & tables.PullsMask;
         if (low == 0 || state.Count != tables.Count) return false;
         Array.Clear(into);
@@ -44,7 +47,7 @@ public static partial class InnerNeeds
     /// sono urgente a escolha é a da utilidade, onde o lazer tem teto (<see cref="PsycheRules.CriticalBodyOverridesLeisure"/>).</summary>
     internal static ActionType ShapeRoutine(WorldState world, NeedTables tables, TickContext ctx, Npc npc, ActionType routine, bool justCompleted, long now)
     {
-        if (npc.InnerNeeds is not { Low: not 0 } state) return routine;
+        if (Wanting(npc) is not { } state) return routine;
         if (routine is ActionType.Idle or ActionType.Socialize)
         {
             int low = state.Low & (tables.PullsMask | tables.VarietyMask);
@@ -71,7 +74,7 @@ public static partial class InnerNeeds
     /// (<see cref="NeedKind.AvoidsHarmers"/>), o desconto de ir aonde essa pessoa está.</summary>
     internal static double Destination(WorldState world, Npc npc, NeedPlace place, CellCoord cell, double weight, double outside)
     {
-        if (npc.InnerNeeds is not { Low: not 0 } state || TablesOf(world.NeedsRules) is not { } tables) return weight;
+        if (Wanting(npc) is not { } state || TablesOf(world.NeedsRules) is not { } tables) return weight;
         int low = state.Low & tables.PlacesMask;
         double extra = 0;
         if (low != 0)
@@ -102,7 +105,7 @@ public static partial class InnerNeeds
     /// <summary>Fração a mais na meta de despensa (0 = nada).</summary>
     internal static double Hoard(WorldState world, Npc npc)
     {
-        if (npc.InnerNeeds is not { Low: not 0 } state || TablesOf(world.NeedsRules) is not { } tables || (state.Low & tables.HoardMask) == 0) return 0;
+        if (Wanting(npc) is not { } state || TablesOf(world.NeedsRules) is not { } tables || (state.Low & tables.HoardMask) == 0) return 0;
         double gain = 0;
         for (int i = 0; i < tables.Count; i++)
             if ((state.Low & tables.HoardMask & 1 << i) != 0) gain += tables.Inner[i].HoardGain * Lack(tables, state, i);
@@ -112,7 +115,7 @@ public static partial class InnerNeeds
     /// <summary>Apelo a mais de conversar com os seus (0 = nada).</summary>
     internal static double OwnAppeal(WorldState world, Npc npc)
     {
-        if (npc.InnerNeeds is not { Low: not 0 } state || TablesOf(world.NeedsRules) is not { } tables || (state.Low & tables.OwnMask) == 0) return 0;
+        if (Wanting(npc) is not { } state || TablesOf(world.NeedsRules) is not { } tables || (state.Low & tables.OwnMask) == 0) return 0;
         double appeal = 0;
         for (int i = 0; i < tables.Count; i++)
             if ((state.Low & tables.OwnMask & 1 << i) != 0) appeal += tables.Inner[i].OwnAppeal * Lack(tables, state, i);

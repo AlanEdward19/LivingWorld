@@ -30,7 +30,7 @@ static func surface_detail(add: Callable, cell: Vector2i, center: Vector3, style
 				var tilt := (Scenery.cell_hash(cell, 60 + i) - 0.5) * 0.02 * broken
 				add.call(at + Vector3(0, tilt, 0), Vector3(half - 0.04, 0.025, half - 0.04), Color("8e8c88") * (0.88 + Scenery.cell_hash(cell, 40 + i) * 0.2))
 	for i in int(style.get("tufts", 0)): # capim que volta na beira de trilha pouco pisada
-		var side := Vector3(Scenery.cell_hash(cell, 70 + i) - 0.5, 0, Scenery.cell_hash(cell, 80 + i) - 0.5).normalized() * (w * 0.5 + 0.04)
+		var side := Vector3(Scenery.cell_hash(cell, 70 + i) - 0.5, 0, Scenery.cell_hash(cell, 80 + i) - 0.5).normalized() * minf(w * 0.5 + 0.04, 0.45) # #1002: sem passar da célula (a vizinha pode ser uma casa)
 		add.call(center + side + Vector3(0, 0.02, 0), Vector3(0.09, 0.05, 0.09), Style.GRASS * (0.9 + Scenery.cell_hash(cell, 90 + i) * 0.2))
 
 
@@ -72,7 +72,7 @@ static func access(add: Callable, building: Dictionary, via: Dictionary = {}) ->
 	if door.is_empty():
 		return
 	var out: Vector3 = door.out
-	var face: Vector3 = Grid.to_world(door.cell) + out * 0.5
+	var face: Vector3 = Grid.flat(door.cell) + out * 0.5
 	var across := Vector3(absf(out.z), 0, absf(out.x))
 	match kind:
 		"alley":
@@ -110,7 +110,7 @@ static func access_path(add: Callable, building: Dictionary, via: Dictionary) ->
 	for i in cells.size():
 		var cell: Vector2i = cells[i]
 		var h := float(high.get(cell, 0.0))
-		var center := Grid.to_world(cell)
+		var center := Grid.flat(cell)
 		if h > 0.0: # por cima: laje do vizinho com guarda-corpo
 			add.call(center + Vector3(0, h + 0.03, 0), Vector3(0.5, 0.05, 0.5), Color(Style.ACCESS_STYLES.roof.plan))
 			add.call(center + Vector3(0.24, h + 0.2, 0), Vector3(0.03, 0.3, 0.5), WOOD * 0.85)
@@ -119,7 +119,7 @@ static func access_path(add: Callable, building: Dictionary, via: Dictionary) ->
 		for j in [i - 1, i + 1]: # vizinha alta na rota: a escada sobe dela para lá
 			if j >= 0 and j < cells.size() and float(high.get(cells[j], 0.0)) > 0.0:
 				up = float(high[cells[j]])
-				_stair(add, center, Grid.to_world(cells[j]) - center, up)
+				_stair(add, center, Grid.flat(cells[j]) - center, up)
 		if up > 0.0:
 			continue
 		var pieces := 2 if state == "reserved" else 1
@@ -128,7 +128,7 @@ static func access_path(add: Callable, building: Dictionary, via: Dictionary) ->
 			var shift := Vector3.ZERO if pieces == 1 else Vector3((k - 0.5) * 0.3, 0, 0)
 			add.call(center + shift + Vector3(0, 0.02, 0), Vector3(size, 0.022, size), ground)
 	if state == "reserved" and not cells.is_empty(): # estacas na ponta: daqui sai a rua reservada
-		var tip := Grid.to_world(cells[cells.size() - 1])
+		var tip := Grid.flat(cells[cells.size() - 1])
 		for side in [-1.0, 1.0]:
 			add.call(tip + Vector3(side * 0.3, 0.12, side * 0.3), Vector3(0.035, 0.24, 0.035), Style.WORK_STYLE.stake)
 

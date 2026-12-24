@@ -9,7 +9,7 @@ namespace LivingWorld.Simulation.Behavior.Needs;
 
 /// <summary>#147: as necessidades de dentro (segurança, pertencer, estima, propósito, descanso, lazer: o que o catálogo do cenário declarar).
 /// O nível é acertado no despertar que a pessoa já teria, pelo que ela fez e onde desde o último; os estados (medo, despensa, ofício) são lidos
-/// a cada <see cref="ReviewDays"/> dias dela, ou no despertar seguinte ao que ela viveu. Nada por tick, nenhum despertar novo, nenhum sorteio. Sem catálogo, quem chama nem entra aqui.</summary>
+/// a cada <see cref="NeedCatalog.ReviewDays"/> dias dela, ou no despertar seguinte ao que ela viveu. Nada por tick, nenhum despertar novo, nenhum sorteio. Sem catálogo, quem chama nem entra aqui.</summary>
 public static partial class InnerNeeds
 {
     /// <summary>As tabelas do catálogo do mundo, ou nulo sem necessidade de dentro.</summary>
@@ -27,8 +27,9 @@ public static partial class InnerNeeds
             npc.SetInnerNeeds(state);
         }
         long elapsed = nowMs - state.SettledMs;
+        int reviewDays = world.NeedsRules.Catalog!.ReviewDays;
         long day = nowMs / WorldMillis.PerHour / world.Calendar.HoursPerDay;
-        bool review = state.ReviewedDay == NeedLevels.Unreviewed || day - state.ReviewedDay >= ReviewDays;
+        bool review = state.ReviewedDay == NeedLevels.Unreviewed || day - state.ReviewedDay >= reviewDays;
         if (elapsed <= 0 && !review) return;
 
         var action = npc.CurrentAction ?? ActionType.Idle;
@@ -52,14 +53,11 @@ public static partial class InnerNeeds
         if (review)
         {
             // a primeira revisão marca o dia da pessoa: o mundo inteiro não revê no mesmo dia
-            state.ReviewedDay = state.ReviewedDay == NeedLevels.Unreviewed ? day - npc.Id.Value % ReviewDays : day;
-            Review(world, tables, npc, state, nowMs / WorldMillis.PerHour);
+            state.ReviewedDay = state.ReviewedDay == NeedLevels.Unreviewed ? day - npc.Id.Value % reviewDays : day;
+            Review(world, tables, npc, state, nowMs);
         }
         npc.InnerNeedsSettled();
     }
-
-    /// <summary>De quantos em quantos dias os estados (despensa, ofício, amigos, medo) são lidos de novo. O que a pessoa vive (<see cref="Lived"/>) antecipa.</summary>
-    internal const int ReviewDays = 4;
 
     /// <summary>Ela viveu algo que se lembra (um furto, uma perda): os estados são relidos no próximo despertar.</summary>
     internal static void Lived(Npc npc)
@@ -71,12 +69,13 @@ public static partial class InnerNeeds
     {
         var values = new int[tables.Count * 2];
         for (int i = 0; i < tables.Count; i++) values[i] = NeedTables.Milli(tables.Inner[i].Initial);
-        return new NeedLevels(values, nowMs, reviewedDay: NeedLevels.Unreviewed);
+        return new NeedLevels(values, nowMs, reviewedDay: NeedLevels.Unreviewed, moodMs: nowMs);
     }
 
     /// <summary>Onde a pessoa está, para as fontes de lugar.</summary>
     internal static NeedPlace PlaceOf(WorldState world, Npc npc, ActionType action)
     {
+        if (world.IsHeld(npc.Id)) return NeedPlace.Held;
         if (action == ActionType.Work) return NeedPlace.Work;
         if (action == ActionType.Travel) return NeedPlace.Elsewhere;
         var here = npc.CurrentLocation;
@@ -127,20 +126,19 @@ public static partial class InnerNeeds
     {
         if (TablesOf(world.NeedsRules) is not { HasCompany: true } tables || npc.InnerNeeds is not { } state || state.Count != tables.Count) return;
         bool own = affection > 0 || npc.Household is { } h && other.Household == h || LivingWorld.Simulation.Population.Family.RelationshipSystem.IsKin(npc, other);
-        bool changed = false;
+        bool visit = tables.HasVisit && npc.Household is { } hosts && other.Household != hosts
+            && world.FindHousehold(hosts) is { IsHomeless: false } home && home.Location == npc.CurrentLocation;
+        var gain = tables.CompanyGain(own, visit);
         var level = state.Levels();
-        for (int i = 0; i < tables.Count; i++)
+        int low = state.Low;
+        for (int i = 0; i < gain.Length; i++)
         {
-            var sources = tables.Inner[i].SatisfiedBy;
-            for (int s = 0; s < sources.Count; s++)
-                if (sources[s].Company is { } with && (with == NeedCompany.Anyone || own))
-                {
-                    level[i] = Math.Clamp(level[i] + NeedTables.Milli(sources[s].Amount), 0, NeedLevels.Full);
-                    if (level[i] >= tables.Low[i]) state.Low &= ~(1 << i);
-                    changed = true;
-                }
+            if (gain[i] == 0) continue;
+            level[i] = Math.Clamp(level[i] + gain[i], 0, NeedLevels.Full);
+            if (level[i] >= tables.Low[i]) low &= ~(1 << i);
         }
-        if (changed) npc.InnerNeedsSettled();
+        state.Low = low;
+        npc.InnerNeedsSettled();
     }
 
     /// <summary>Quanto falta (0..peso) à necessidade <paramref name="need"/> abaixo da linha dela.</summary>

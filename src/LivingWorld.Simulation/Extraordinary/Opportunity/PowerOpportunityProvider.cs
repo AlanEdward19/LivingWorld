@@ -50,7 +50,7 @@ public static class PowerOpportunityProvider
                     descriptor.Mode, DecisionOrigin, carrier.IsManifested))
                 continue;
             // ADR-0073: em recarga não se oferece; quem esconde não mostra diante dos outros; o que mira alguém sai na briga, não no ócio
-            if (PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId)) > 0
+            if (PowerWeakness.Silences(world, carrier, powerId) || PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId)) > 0
                 || descriptor.Effects.Any(PowerRealtimeLoader.IsWilled)
                 || descriptor.Manifestations.Count > 0 && (concealed ??= PowerConduct.Hides(world, npc) && PowerWitness.AnyoneSees(world, npc))) continue;
 
@@ -64,9 +64,14 @@ public static class PowerOpportunityProvider
                 continue;
             }
 
+            var (pays, danger, strain) = PowerToll.Gauge(world, npc, descriptor); // #1158: o que cobra do corpo pesa na vontade de usar
+            if (!pays) continue;
+
             if (AfterlifeOpportunity.For(world, npc, descriptor, effects) is { } beyond) // #217: o alvo é um morto
             {
-                if (beyond.Opportunity is { } one) results.Add(one);
+                if (beyond.Opportunity is { } one)
+                    results.Add(descriptor.Toll is null ? one
+                        : PowerToll.Weighed(npc, descriptor, one.MechanicToken, danger, strain) with { SuggestedTarget = one.SuggestedTarget, Pull = one.Pull });
                 continue;
             }
 
@@ -76,7 +81,7 @@ public static class PowerOpportunityProvider
                 {
                     if (registry.Resolve(effectToken) is null) continue;
                     if (!seenTokens.Add(effectToken)) continue;
-                    results.Add(PowerOpportunity.FromDescriptor(descriptor, effectToken));
+                    results.Add(descriptor.Toll is null ? PowerOpportunity.FromDescriptor(descriptor, effectToken) : PowerToll.Weighed(npc, descriptor, effectToken, danger, strain));
                 }
                 catch
                 {

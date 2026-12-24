@@ -24,11 +24,23 @@ public sealed class PhysiologySystem : ISimulationSystem
     public void Tick(WorldState world, TickContext ctx)
     {
         var rules = world.NeedsRules.Physiology;
-        if (!rules.Enabled) return;
         long now = ctx.CurrentTick;
         var alive = world.AliveNpcIndex.Alive; // em ordem de id; nada aqui mata
         for (int i = 0; i < alive.Count; i++)
-            DailyUpdate(world, rules, alive[i], now);
+        {
+            if (alive[i].Harms is { } harms) Mend(world, alive[i], harms, now);
+            if (rules.Enabled) DailyUpdate(world, rules, alive[i], now);
+        }
+    }
+
+    /// <summary>#1158: o dano que sara melhora em quem tem quem cuide dele em casa (<see cref="SickBehavior.ChooseCaregiver"/>), mais depressa onde a medicina
+    /// ajuda. Não depende de poderes: quem se feriu com eles e foi para um mundo sem nenhum também sara.</summary>
+    private static void Mend(WorldState world, Npc npc, IReadOnlyList<BodyHarm> harms, long now)
+    {
+        bool mends = false;
+        for (int i = 0; i < harms.Count; i++) mends |= harms[i].HealMilli > 0;
+        if (!mends || SickBehavior.ChooseCaregiver(world, world.DiseaseRules, npc, now) is null) return;
+        npc.SetHarms([.. harms.Select(h => h with { LostMilli = h.LostMilli - (long)Math.Round(h.HealMilli * (1 + world.DiseaseRules.CareLevel)) }).Where(h => h.LostMilli > 0)]);
     }
 
     /// <summary>Um dia de fisiologia de um NPC.</summary>

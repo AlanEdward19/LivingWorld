@@ -52,7 +52,7 @@ public static class BuildWorks
                 var city = world.FindActiveCity(new CityId(work.City));
                 if (city is null) { Abandon(world, ctx, work, "cidade"); continue; }
                 work.City = city.Id.Value;
-                if (OwnerGone(world, work)) { Abandon(world, ctx, work, "sem-dono"); continue; }
+                if (OwnerGone(world, work)) { Abandon(world, ctx, work, MovedAway(world, work) ? "mudou-se" : "sem-dono"); continue; }
                 long idle = now - work.LastProgressTick;
                 if (idle > rules.SiteStaleMonths * world.Calendar.HoursPerMonth) { Abandon(world, ctx, work, "sem-mao"); continue; }
                 if (!work.Stalled && idle > rules.StallDays * (long)world.Calendar.HoursPerDay)
@@ -87,7 +87,7 @@ public static class BuildWorks
             if (npc is { IsAlive: true, Employer: null } && SiteWork.WorkOf(world, npc) is not null) { i++; continue; } // ainda na obra
             var shopId = new LivingWorld.Domain.Shared.WorkplaceId(leave[i][1]);
             leave.RemoveAt(i);
-            if (npc is not { IsAlive: true, Employer: null } || world.FindWorkplace(shopId) is not { Closed: false } shop
+            if (npc is not { IsAlive: true, Employer: null } || LivingWorld.Simulation.Population.Family.HouseholdCare.IsRetired(world, npc.Id) || world.FindWorkplace(shopId) is not { Closed: false } shop
                 || shop.Employees.Count >= shop.MaxVacancies) continue;
             shop.Hire(npc.Id);
             npc.Hire(shop.Id);
@@ -114,7 +114,14 @@ public static class BuildWorks
         }
     }
 
-    internal static string TypeOf(BuildWork work) => work.Kind switch { BuildKind.House => "casa", BuildKind.Repair => "reparo", _ => "oficina" };
+    internal static string TypeOf(BuildWork work) => work.Kind switch
+    {
+        BuildKind.House => "casa",
+        BuildKind.Repair => "reparo",
+        BuildKind.Well => "poco",
+        BuildKind.Fountain => "chafariz",
+        _ => "oficina",
+    };
 
     /// <summary>Ninguém responde pela obra. O reparo o idoso também encomenda: ele mora ali e paga.</summary>
     internal static bool OwnerGone(WorldState world, BuildWork work)
@@ -122,11 +129,22 @@ public static class BuildWorks
         if (work.Kind == BuildKind.Repair && (work.Household == BuildWork.CityPays || world.FindBuilding(new BuildingId(work.Building)) is null))
             return world.FindBuilding(new BuildingId(work.Building)) is null; // a cidade é dona; sem prédio não há o que reparar
         if (work.Kind == BuildKind.Workshop) return world.FindNpc(new NpcId(work.Owner)) is not { IsAlive: true };
-        if (world.FindHousehold(new HouseholdId(work.Household)) is not { IsEmpty: false } home) return true;
+        if (work.ByCity) return false; // #194: a cidade encomenda
+        if (MovedAway(world, work)) return true;
+        return world.FindHousehold(new HouseholdId(work.Household)) is not { } home || !CanOrder(world, home, elders: work.Kind == BuildKind.Repair);
+    }
+
+    /// <summary>#194: a família que abria o poço no quintal já não mora naquela casa: a obra não é mais dela.</summary>
+    private static bool MovedAway(WorldState world, BuildWork work) =>
+        work is { IsWater: true, ByCity: false } && world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home && home.Dwelling?.Value != work.Building;
+
+    /// <summary>A casa tem um adulto vivo (ou, com <paramref name="elders"/>, um idoso) que encomende e responda pela obra.</summary>
+    internal static bool CanOrder(WorldState world, Household home, bool elders = false)
+    {
         foreach (var id in home.Members)
             if (world.FindNpc(id) is { IsAlive: true } npc && (IsAdult(world, npc)
-                || (work.Kind == BuildKind.Repair && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Elder))) return false;
-        return true;
+                || (elders && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Elder))) return true;
+        return false;
     }
 
     private static bool IsAdult(WorldState world, Npc npc) =>
@@ -134,8 +152,13 @@ public static class BuildWorks
 
     // ---------------------------------------------------------------- casa nova
 
+    // #147 (custo): as duas tabelas do dia, por thread, esvaziadas a cada uso: nascer e crescer de novo todo dia era 5% dos bytes por tick
+    [ThreadStatic] private static Dictionary<BuildingId, int>? _tenants;
+    [ThreadStatic] private static Dictionary<BuildingId, long>? _hosts;
+
     /// <summary>Casas que precisam de moradia, em ordem de id, uma vez por semana cada (pelo id e pelo dia): muda para uma casa vazia
-    /// da cidade se houver; senão abre a obra.</summary>
+    /// da cidade se houver; senão abre a obra. #923: a casa onde mora um adulto conduzido por um jogador não troca de teto nem encomenda casa sozinha;
+    /// a família que está sem teto, ou ele só, ocupa uma casa vazia como qualquer outra (#908), sem pagar nada. A obra só abre se outro adulto a encomenda e paga (<see cref="OrdererOf"/>).</summary>
     private static void StartHouses(WorldState world, TickContext ctx)
     {
         long day = ctx.CurrentTick / world.Calendar.HoursPerDay;
@@ -147,8 +170,10 @@ public static class BuildWorks
             if (world.Calendar.WeekdayOf(household.Id.Value + day) != 0 || household.IsEmpty || household.PendingRelocationCity is not null) continue;
             if (tenants is null)
             {
-                tenants = DwellingCapacity.TenantsByBuilding(world);
-                host = [];
+                (tenants, host) = (_tenants ??= [], _hosts ??= []);
+                tenants.Clear();
+                host.Clear();
+                DwellingCapacity.TenantsByBuilding(world, tenants);
                 foreach (var h in world.Households)
                     if (h.Dwelling is { } d && !h.IsEmpty && (!host.TryGetValue(d, out long first) || h.Id.Value < first)) host[d] = h.Id.Value;
                 building = [];
@@ -164,7 +189,7 @@ public static class BuildWorks
                     members.Add(npc);
                     adult |= IsAdult(world, npc);
                 }
-            if (!adult) continue;
+            if (!adult || household.Dwelling is { } roof && world.FindBuilding(roof) is not null && LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household)) continue;
             if (TakeVacant(world, city, household, tenants, members)) continue;
             if (StartHouse(world, ctx, city, household, members)) building.Add(household.Id.Value);
         }
@@ -209,7 +234,7 @@ public static class BuildWorks
             if (tenants.GetValueOrDefault(b.Id) > 0 || LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id)) continue;
             places ??= HomePlaces.Of(world, city.Id, members);
             quarter ??= QuarterYearly(world, city, bounds, members);
-            double cost = places.YearlyCost(world, b.Position.Value) + quarter.Value * Quarter.PlaceSqualor(world, b);
+            double cost = places.YearlyCost(world, b.Position.Value) + quarter.Value * Quarter.PlaceSqualor(world, b) + WorkPlaces.NuisanceYearly(world, b.Position.Value); // #195
             if (cost >= bestCost) continue;
             best = b;
             bestCost = cost;
@@ -217,6 +242,7 @@ public static class BuildWorks
         if (best is null || !WorthMoving(world, household, places!, bestCost, quarter ?? 0)) return false;
         if (household.Dwelling is { } old) tenants[old] = Math.Max(0, tenants.GetValueOrDefault(old) - 1);
         world.MoveHousehold(household, best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
+        Founding.FounderHouse.MovedIn(world, household, best.Id); // #195
         tenants[best.Id] = 1;
         return true;
     }
@@ -233,11 +259,29 @@ public static class BuildWorks
         return LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId;
     }
 
+    /// <summary>Quem encomenda a casa: o chefe. #923: na família de um adulto conduzido por um jogador, um adulto que ninguém conduz (o chefe, ou o de menor id); nulo se não há, e a obra espera o jogador.</summary>
+    private static long? OrdererOf(WorldState world, Household household, List<Npc> members)
+    {
+        if (!LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household)) return household.Head.Value;
+        return members.Where(n => n.ControllerId is null && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) is not LifeStage.Child)
+            .OrderBy(n => n.Id != household.Head).ThenBy(n => n.Id.Value).FirstOrDefault()?.Id.Value;
+    }
+
+    /// <summary>#923: o preço de uma casa na cidade: as horas dela na diária de hoje e o material de quem vende mais barato (sem quem venda, busca-se na natureza).</summary>
+    private static long PriceOf(WorldState world, City city)
+    {
+        var resource = new ResourceType(world.StreetRules.HouseMaterialResourceId);
+        long unit = !world.StreetRules.MaterialOnSite ? 0 : world.Workplaces.Where(w => w.City == city.Id && !w.Closed && w.Stock.GetValueOrDefault(resource) > 0)
+            .Select(w => w.Prices.GetValueOrDefault(resource)).Where(p => p > 0).DefaultIfEmpty(0).Min();
+        return RepairWorks.CostOf(world, 1000) + unit * world.StreetRules.HouseMaterialUnits;
+    }
+
     /// <summary>Abre a obra da casa: o lote pelo perfil da família (ofício, tamanho, meios), o quintal só se ela pode pagar o foro da
     /// terra dele (senão o lote sem quintal), o material comprado se alguém vende e ela pode pagar (senão buscado na natureza) e as
     /// horas = casa + quintal + material. O canteiro ocupa o lote desde já.</summary>
     internal static bool StartHouse(WorldState world, TickContext ctx, City city, Household household, List<Npc> members)
     {
+        if (OrdererOf(world, household, members) is not { } orderer) return false;
         var rules = world.StreetRules;
         long now = ctx.CurrentTick;
         int typeId = HouseTypeOf(world);
@@ -247,7 +291,15 @@ public static class BuildWorks
         var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, typeId, now, shape: shape);
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
         long dayWage = PavingDecision.DayWage(world);
-        long budget = Math.Max(0, PavingDecision.MeansOf(world, household.Id.Value) - dayWage * rules.SiteReserveDays);
+        long means = PavingDecision.MeansOf(world, household.Id.Value, orderer);
+        long budget = Math.Max(0, means - dayWage * rules.SiteReserveDays);
+        if (LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household))
+        {
+            // #923: sem o dinheiro de quem é conduzido, os outros precisam cobrir a casa inteira; o que sobra do preço é o que o quintal pode custar
+            long left = means - PriceOf(world, city);
+            if (left < 0) return false;
+            budget = Math.Min(budget, left);
+        }
         // a família escolhe o lote entre os possíveis pelo que ele custa a ela: as idas de cada dia (água, mercado, o trabalho de
         // cada um) pelo valor da hora nos anos da casa, mais o foro do quintal; o quintal que ela não pode pagar fica de fora
         var places = HomePlaces.Of(world, city.Id, members);
@@ -256,6 +308,8 @@ public static class BuildWorks
         int croftArea = 0;
         long fee = 0;
         double best = double.MaxValue;
+        bool first = Founding.FounderHouse.Awaits(world, city, household); // #195: quem fundou escolhe primeiro: o lote mais perto do largo
+        int depth = int.MaxValue;
         // #214: sem lote para a casa que quer, a família aceita a casa menor antes de seguir apertada
         foreach (var option in BuildingSizes.Choices(world, typeId, wanted))
         {
@@ -268,11 +322,13 @@ public static class BuildWorks
                     int area = CroftArea(candidate, lot.Orientation, lot.Croft);
                     long lotFee = rules.CroftFeeDaysPerCell * dayWage * area;
                     if (lotFee > budget) continue;
-                    double cost = places.YearlyCost(world, lot.Origin) * rules.PaybackYears + lotFee;
+                    double cost = (places.YearlyCost(world, lot.Origin) + WorkPlaces.NuisanceYearly(world, lot.Origin)) * rules.PaybackYears + lotFee;
                     if (quarter > 0)
                         cost += quarter * rules.PaybackYears * Quarter.SiteSqualor(world, lot.Origin,
                             BuildingFootprintGenerator.Generate(candidate.Id, typeId, lot.Orientation, shape), lot.Croft);
-                    if (cost >= best) continue;
+                    int steps = first ? Founding.FounderHouse.StreetDepth(world, city, lot.Origin, BuildingFootprintGenerator.Generate(candidate.Id, typeId, lot.Orientation, shape)) : 0;
+                    if (steps > depth || (steps == depth || !first) && cost >= best) continue;
+                    depth = steps;
                     best = cost;
                     chosen = (lot.Origin, lot.Orientation, lot.Croft);
                     croftArea = area;
@@ -281,7 +337,7 @@ public static class BuildWorks
         }
         if (chosen is null) return false; // sem lote de rua que a casa possa ter: segue apertada
         if (!WorthMoving(world, household, places, (best - fee) / Math.Max(1, rules.PaybackYears), quarter)) return false; // longe demais: vale mais seguir apertada onde está
-        if (fee > 0 && PavingDecision.PayFrom(world, ctx, city, [household.Id.Value], fee))
+        if (fee > 0 && PavingDecision.PayFrom(world, ctx, city, [household.Id.Value], fee, orderer))
         {
             city.CreditTreasury(new Money(fee));
             world.RecordTreasury(city.Id, now, revenue: fee, spending: 0);
@@ -289,10 +345,10 @@ public static class BuildWorks
         else fee = 0;
         var site = chosen.Value;
         // AD-194: com o material no canteiro, ele chega carga por carga pelas horas da obra; sem a regra, vira horas na abertura
-        var (materialHours, spent) = rules.MaterialOnSite ? (0L, 0L) : Material(world, ctx, city, household, site.Position, budget - fee);
+        var (materialHours, spent) = rules.MaterialOnSite ? (0L, 0L) : Material(world, ctx, city, household, site.Position, budget - fee, orderer);
         long hours = rules.HouseHours + (long)croftArea * rules.CroftHoursPerCell + materialHours;
         Open(world, ctx, city, BuildKind.House, typeId, site.Position, site.Orientation, site.Croft, household.Id.Value,
-            household.Head.Value, hours, spent + fee, $"{household.Id.Value}|{hours}|{croftArea}|{spent + fee}", shape);
+            orderer, hours, spent + fee, $"{household.Id.Value}|{hours}|{croftArea}|{spent + fee}", shape);
         return true;
     }
 
@@ -332,7 +388,7 @@ public static class BuildWorks
                     lots++;
                     long lotFee = rules.CroftFeeDaysPerCell * dayWage * CroftArea(candidate, lot.Orientation, lot.Croft);
                     if (lotFee > budget) continue;
-                    double cost = places.YearlyCost(world, lot.Origin) * rules.PaybackYears + lotFee;
+                    double cost = (places.YearlyCost(world, lot.Origin) + WorkPlaces.NuisanceYearly(world, lot.Origin)) * rules.PaybackYears + lotFee;
                     if (cost < best) { best = cost; bestFee = lotFee; }
                 }
         }
@@ -387,7 +443,7 @@ public static class BuildWorks
 
     /// <summary>Material da casa: comprado de quem vende na cidade (o mais barato, desempate por id) se a casa pode pagar tudo, e então
     /// só as viagens de carregar até o lote; senão as horas de buscar na natureza.</summary>
-    private static (long Hours, long Spent) Material(WorldState world, TickContext ctx, City city, Household household, CellCoord site, long budget)
+    private static (long Hours, long Spent) Material(WorldState world, TickContext ctx, City city, Household household, CellCoord site, long budget, long orderer)
     {
         var rules = world.StreetRules;
         var resource = new ResourceType(rules.HouseMaterialResourceId);
@@ -400,7 +456,7 @@ public static class BuildWorks
             if (seller is null || p < price || (p == price && w.Id.Value < seller.Id.Value)) { seller = w; price = p; }
         }
         if (seller is null || units <= 0 || units * price > budget
-            || !PavingDecision.PayFrom(world, ctx, city, [household.Id.Value], units * price)) return (rules.HouseGatherHours, 0);
+            || !PavingDecision.PayFrom(world, ctx, city, [household.Id.Value], units * price, orderer)) return (rules.HouseGatherHours, 0);
         seller.Withdraw(resource, units);
         seller.CreditTreasury(new Money(units * price));
         world.RecordResourceConsumed(resource, units);
@@ -457,7 +513,8 @@ public static class BuildWorks
     /// <summary>Os ajudantes sem jornal da obra: os adultos da casa que encomenda (sempre), e até <see cref="StreetRules.HelpersMax"/>
     /// parentes (pais, filhos, irmãos) e vizinhos de afeto da cidade que querem: vontade = (1 o parente, afeto/100 o vizinho) ×
     /// (meio + metade da generosidade) × a parte das horas livres que a ida deixa − metade da necessidade da própria casa (quem
-    /// precisa de jornal vai à obra paga), a partir de <see cref="StreetRules.HelpMin"/>. Quem já trabalha noutra obra, não.</summary>
+    /// precisa de jornal vai à obra paga), a partir de <see cref="StreetRules.HelpMin"/>. Quem já trabalha noutra obra, não. #194: na obra
+    /// de água da cidade, no lugar da família e dos parentes, quem vai tirar água dela.</summary>
     internal static void RefreshHelpers(WorldState world, BuildWork work)
     {
         var rules = world.StreetRules;
@@ -471,7 +528,7 @@ public static class BuildWorks
                     adults.Add(npc);
                     if (Free(world, npc, work) && !Nursing(world, npc)) helpers.Add(npc.Id.Value);
                 }
-        if (adults.Count > 0 && rules.HelpersMax > 0)
+        if ((adults.Count > 0 || work.ByCity) && rules.HelpersMax > 0)
         {
             var site = new CellCoord(work.X, work.Y);
             var willing = new List<(double Value, long Id)>();
@@ -494,6 +551,9 @@ public static class BuildWorks
                     Consider(world, work, friend, relations[i].Affection / 100.0, site, willing);
                 }
             }
+            if (work.ByCity)
+                foreach (var (neighbour, bond) in Wells.WellWorks.Users(world, work))
+                    if (IsAdult(world, neighbour)) Consider(world, work, neighbour, bond, site, willing);
             willing.Sort((a, b) => a.Value != b.Value ? b.Value.CompareTo(a.Value) : a.Id.CompareTo(b.Id));
             for (int i = 0; i < willing.Count && i < rules.HelpersMax; i++) helpers.Add(willing[i].Id);
             // AD-195: dia de mutirão para a família da casa (a obra é dela) e para quem quer muito (vontade ≥ MutiraoDayMin)
@@ -518,10 +578,11 @@ public static class BuildWorks
         }
     }
 
-    /// <summary>Não está na turma paga de nenhuma obra nem ajudando outra (a primeira que o pegou fica com ele).</summary>
+    /// <summary>Ninguém o prende, não está na turma paga de nenhuma obra nem ajudando outra (a primeira que o pegou fica com ele).</summary>
     private static bool Free(WorldState world, Npc npc, BuildWork work)
     {
-        if (SiteWork.WorkOf(world, npc) is not null) return false;
+        if (SiteWork.WorkOf(world, npc) is not null || world.IsHeld(npc.Id) // #165: nem o preso
+            || LivingWorld.Simulation.Population.Family.HouseholdCare.IsRetired(world, npc.Id)) return false; // #151: obra é trabalho pesado
         var other = SiteWork.HelpOf(world, npc);
         return other is null || ReferenceEquals(other, work);
     }
@@ -615,6 +676,14 @@ public static class BuildWorks
         WorkMaterial.ReturnLeftover(world, work); // AD-194
         WorkHaul.Release(world, work); // AD-195: quem estava com carga a leva para casa
         SiteWork.Touch(world);
+        if (work.IsWater)
+        {
+            long done = WorkEvents.Log(ctx, WorldEventKind.BuildWorkDone, work.Id, work.City, TypeOf(work), work.X, work.Y,
+                $"{work.Building}|{work.HoursByCrew}|{work.HoursByHelpers}|{work.Paid}|{(now - work.StartTick) / world.Calendar.HoursPerDay}",
+                cause: work.StartEventId);
+            Wells.WellWorks.Finished(world, ctx, work, done); // #194
+            return;
+        }
         if (world.FindBuilding(new BuildingId(work.Building)) is not { } building) return;
         if (work.Kind == BuildKind.Repair) RepairWorks.Finish(world, building, work);
         else building.Complete(now);
@@ -622,7 +691,10 @@ public static class BuildWorks
         if (work.Kind == BuildKind.House)
         {
             if (world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home)
+            {
                 world.MoveHousehold(home, building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
+                Founding.FounderHouse.MovedIn(world, home, building.Id); // #195
+            }
         }
         else if (work.Kind == BuildKind.Workshop) LivingWorld.Simulation.Economy.Venture.VentureFounding.OpenBuilt(world, ctx, work, building);
         WorkEvents.Log(ctx, WorldEventKind.BuildWorkDone, work.Id, work.City, TypeOf(work), work.X, work.Y,
@@ -644,8 +716,9 @@ public static class BuildWorks
         if (work.Escrow > 0) Refund(world, ctx, work);
         foreach (long id in work.Crew)
             ctx.LogEvent(WorldEventKind.SiteWorkLeft, $"{id}|{work.Id}|desfeita", sourceSystem: SiteWork.SourceSystem);
+        string why = work.IsWater && reason != "cidade" && world.StreetRules.Wells is not null ? Wells.WellWorks.Abandoned(world, ctx, work, reason == "sem-mao") : "";
         long donePm = work.HoursTotal <= 0 ? 0 : (work.HoursTotal - Math.Max(0, work.HoursLeft)) * 1000 / work.HoursTotal;
-        WorkEvents.Log(ctx, WorldEventKind.WorkAbandoned, work.Id, work.City, TypeOf(work), work.X, work.Y, $"{reason}|{donePm}",
+        WorkEvents.Log(ctx, WorldEventKind.WorkAbandoned, work.Id, work.City, TypeOf(work), work.X, work.Y, why.Length > 0 ? $"{reason}|{donePm}|{why}" : $"{reason}|{donePm}",
             cause: work.StartEventId);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
     }
@@ -722,7 +795,7 @@ internal sealed class HomePlaces
         // a água: a fonte de verdade da AD-185 (a ida a pé pela rota, como a casa vai buscar); sem ela, o poço que vende
         double water;
         if (LivingWorld.Simulation.Economy.Supply.WaterFetch.On(world))
-            water = LivingWorld.Simulation.Economy.Supply.WaterFetch.SourceFor(world, cell) is { } source ? source.Ticks : Nearest(_water) is > 0 and var sold ? sold : 24;
+            water = LivingWorld.Simulation.Economy.Supply.WaterFetch.SourceAt(world, cell) is { } source ? source.Ticks : Nearest(_water) is > 0 and var sold ? sold : 24;
         else
         {
             water = Nearest(_water);

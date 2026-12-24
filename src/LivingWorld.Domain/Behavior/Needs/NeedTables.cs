@@ -5,7 +5,7 @@ namespace LivingWorld.Domain.Behavior.Needs;
 public sealed class NeedTables
 {
     /// <summary>Lugares em que se fica (o do amigo e o do passeio são destinos: quem está lá está em <see cref="NeedPlace.Elsewhere"/>).</summary>
-    private const int Stands = (int)NeedPlace.Venue + 1;
+    private const int Stands = (int)NeedPlace.Held + 1;
     private const int PlaceCount = (int)NeedPlace.Stroll + 1;
     public static int ActionCount { get; } = Enum.GetValues<ActionType>().Length;
 
@@ -42,11 +42,21 @@ public sealed class NeedTables
     /// <summary>Alguma necessidade ganha com a conversa.</summary>
     public bool HasCompany { get; }
 
+    private readonly int[] _company;
+
+    /// <summary>Alguma necessidade ganha com a visita recebida.</summary>
+    public bool HasVisit { get; }
+
+    /// <summary>Milésimos que uma conversa dá a cada necessidade: com qualquer um, mais o que dá ser um dos seus (<paramref name="own"/>) e o que dá
+    /// ter vindo à casa dela (<paramref name="visit"/>).</summary>
+    public ReadOnlySpan<int> CompanyGain(bool own, bool visit) => _company.AsSpan(((own ? 1 : 0) + (visit ? 2 : 0)) * Count, Count);
+
     public NeedTables(NeedCatalog catalog)
     {
         Inner = catalog.Needs.Where(n => !NeedCatalog.IsBody(n.Id)).ToArray();
         int n = Inner.Length;
         _rate = new int[ActionCount * Stands * n];
+        _company = new int[4 * n];
         Low = new int[n];
         PerMissing = new double[n];
         Pull = new double[n * ActionCount];
@@ -62,7 +72,15 @@ public sealed class NeedTables
                     _rate[Row(a, p) + i] = Milli(-need.DecayPerHour);
             foreach (var source in need.SatisfiedBy)
             {
-                if (source.Company is not null) { HasCompany = true; continue; }
+                if (source.Company is { } with)
+                {
+                    HasCompany = true;
+                    HasVisit |= with == NeedCompany.Visit;
+                    for (int c = 0; c < 4; c++)
+                        if (with == NeedCompany.Anyone || with == NeedCompany.Own && (c & 1) != 0 || with == NeedCompany.Visit && (c & 2) != 0)
+                            _company[c * n + i] += Milli(source.Amount);
+                    continue;
+                }
                 if (source.State is not null || source.Object is not null) continue;
                 for (int a = 0; a < ActionCount; a++)
                 {

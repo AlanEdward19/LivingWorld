@@ -65,7 +65,7 @@ func test_located_event_becomes_a_clickable_marker_that_fades() -> void:
 	var id: int = app.world_view.events.positions.keys()[0]
 	await app.inspect(Registry.ref(Registry.EVENT, id))
 	check("Incêndio no celeiro" in app.inspector.text, app.inspector.text)
-	eq(app.inspector.focus_button.visible, true, "Ir até lá")
+	eq(app.inspector.main_button.text, "Ir até lá")
 	app.world_view.events.advance(EventMarkers.LIFETIME + 1.0)
 	eq(app.world_view.events.count(), 0, "o marcador some com o tempo")
 	app.queue_free()

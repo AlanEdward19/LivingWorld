@@ -11,13 +11,14 @@ public sealed class NeedLevels
     public const int Full = 100_000;
 
     [JsonConstructor]
-    public NeedLevels(int[] values, long settledMs, long reviewedDay, int low = 0)
+    public NeedLevels(int[] values, long settledMs, long reviewedDay, long moodMs, int low = 0)
     {
         if (values.Length > Cells) throw new ArgumentOutOfRangeException(nameof(values), values.Length, $"no máximo {NeedCatalog.MaxInner} necessidades de dentro");
         _length = values.Length;
         values.CopyTo(All());
         SettledMs = settledMs;
         ReviewedDay = reviewedDay;
+        MoodMs = moodMs;
         Low = low;
     }
 
@@ -54,6 +55,18 @@ public sealed class NeedLevels
 
     /// <summary>Dia da última revisão dos estados.</summary>
     public long ReviewedDay { get; set; }
+
+    /// <summary>Até que instante (ms) a falta já pesou no humor: só os dias depois dele ainda contam, por mais vezes que ela seja revista.</summary>
+    public long MoodMs { get; set; }
+
+    /// <summary>Os dias inteiros de falta que ainda não pesaram, quando já somam <paramref name="every"/> (antes disso, zero), dando-os por pesados.</summary>
+    public long TakeMoodDays(long nowMs, long dayMs, int every)
+    {
+        long days = (nowMs - MoodMs) / dayMs;
+        if (days < every) return 0;
+        MoodMs += days * dayMs;
+        return days;
+    }
 
     /// <summary>Um bit por necessidade abaixo da linha: zero = nada pesa, e quem decide nem lê o resto.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

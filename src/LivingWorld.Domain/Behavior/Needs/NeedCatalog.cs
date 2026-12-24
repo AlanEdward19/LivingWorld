@@ -17,6 +17,9 @@ public enum NeedPlace : byte
     Venue,
     Friend,
     Stroll,
+
+    /// <summary>Preso, sequestrado, asilado ou escondido: a cela não é casa nem largo, esteja onde estiver.</summary>
+    Held,
 }
 
 /// <summary>#147: com quem se conversou.</summary>
@@ -26,6 +29,9 @@ public enum NeedCompany : byte
 
     /// <summary>Parente, da mesma casa ou alguém de quem gosta.</summary>
     Own,
+
+    /// <summary>Alguém de fora que veio à casa dela.</summary>
+    Visit,
 }
 
 /// <summary>#147: estado do mundo ou da pessoa (0..1) que enche ou gasta a necessidade. Lido uma vez por dia da pessoa, num despertar que já existe.</summary>
@@ -49,7 +55,7 @@ public enum NeedState : byte
     /// <summary>Mora com alguém.</summary>
     Family,
 
-    /// <summary>Pessoas de quem gosta (três ou mais = 1).</summary>
+    /// <summary>Pessoas de quem gosta (<see cref="NeedCatalog.FriendsFull"/> ou mais = 1).</summary>
     Friends,
 
     /// <summary>A melhor habilidade sobre o teto.</summary>
@@ -64,6 +70,18 @@ public enum NeedState : byte
 
     /// <summary>Tem filho vivo na casa.</summary>
     Parent,
+
+    /// <summary>Largou o trabalho porque o corpo não dá mais (#151).</summary>
+    Retired,
+
+    /// <summary>Tem neto criança na casa.</summary>
+    Grandparent,
+
+    /// <summary>Em casa, depois de parar, ensina a criança que mora ali (#151).</summary>
+    Teaching,
+
+    /// <summary>Cuida de um velho ou cobre a gestante da casa (#151).</summary>
+    Caregiver,
 }
 
 /// <summary>#147: uma fonte da necessidade. As condições declaradas valem juntas: a ação, o lugar, o objeto da casa, a companhia ou o estado.
@@ -91,6 +109,11 @@ public sealed record NeedMood(Emotion Emotion, double PerDay);
 public sealed record NeedKind
 {
     public required string Id { get; init; }
+
+    /// <summary>O nome, a cor da barra e o aviso de quando falta, para a ficha da pessoa; sem nome, a ficha não a mostra.</summary>
+    public string? Name { get; init; }
+    public string? Color { get; init; }
+    public string? Alert { get; init; }
     public double DecayPerHour { get; init; }
     public double Weight { get; init; } = 1;
     public IReadOnlyList<NeedSource> SatisfiedBy { get; init; } = [];
@@ -139,6 +162,18 @@ public sealed record NeedCatalog
     /// <summary>Tipos de local de trabalho que são lugar de lazer.</summary>
     public IReadOnlyList<int> VenueLocationTypeIds { get; init; } = [];
 
+    /// <summary>De quantos em quantos dias os estados (despensa, ofício, amigos, medo) de cada pessoa são lidos de novo.</summary>
+    public int ReviewDays { get; init; } = 4;
+
+    /// <summary>Dias seguidos de falta que entram juntos no humor.</summary>
+    public int MoodDays { get; init; } = 8;
+
+    /// <summary>Dias de comida por pessoa da casa com que a despensa conta como cheia (<see cref="NeedState.Pantry"/> = 1).</summary>
+    public double PantryDaysFull { get; init; } = 4;
+
+    /// <summary>Pessoas de quem gosta com que <see cref="NeedState.Friends"/> = 1.</summary>
+    public int FriendsFull { get; init; } = 3;
+
     private NeedTables? _tables;
 
     /// <summary>As tabelas prontas do catálogo (só leitura, montadas uma vez).</summary>
@@ -157,7 +192,8 @@ public sealed record NeedCatalog
 
     // As tabelas são derivadas: dois catálogos iguais seguem iguais tenham ou não montado as suas.
     public bool Equals(NeedCatalog? other) =>
-        other is not null && ReferenceEquals(Needs, other.Needs) && MinAgeYears == other.MinAgeYears && ReferenceEquals(VenueLocationTypeIds, other.VenueLocationTypeIds);
+        other is not null && ReferenceEquals(Needs, other.Needs) && MinAgeYears == other.MinAgeYears && ReviewDays == other.ReviewDays
+        && MoodDays == other.MoodDays && PantryDaysFull == other.PantryDaysFull && FriendsFull == other.FriendsFull && ReferenceEquals(VenueLocationTypeIds, other.VenueLocationTypeIds);
 
     public override int GetHashCode() => HashCode.Combine(Needs, MinAgeYears, VenueLocationTypeIds);
 }

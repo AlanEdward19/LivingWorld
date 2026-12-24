@@ -2,6 +2,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Ecology;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 
 namespace LivingWorld.Simulation.History;
 
@@ -20,6 +21,12 @@ public static class SignificanceCalculator
             [WorldEventKind.SearchGaveUp] = 0.6,
             [WorldEventKind.PresumedDead] = 0.85, // AD-196: pesa como uma morte
             [WorldEventKind.Returned] = 0.75,
+            [WorldEventKind.CultureEmerged] = 0.95, // #115: um povo novo
+            [WorldEventKind.OrganizationFounded] = 0.55, // #116
+            [WorldEventKind.OrganizationJoined] = 0.15,
+            [WorldEventKind.OrganizationLeft] = 0.15,
+            [WorldEventKind.OrganizationLeaderChanged] = 0.45,
+            [WorldEventKind.OrganizationDissolved] = 0.5,
             [WorldEventKind.LearnedAlive] = 0.6, // #63
             [WorldEventKind.TravelerDeparted] = 0.85, // #690: como um sumiço
             [WorldEventKind.TravelerArrived] = 0.75,
@@ -28,6 +35,10 @@ public static class SignificanceCalculator
             [WorldEventKind.AsteroidImpact] = 1.0,
             [WorldEventKind.HouseDestroyed] = 0.6,
             [WorldEventKind.WindStorm] = 0.6,
+            [WorldEventKind.GaleBegan] = 0.5,
+            [WorldEventKind.GaleInjury] = 0.5,
+            [WorldEventKind.GaleWarning] = 0.4,
+            [WorldEventKind.GalePassed] = 0.4,
             [WorldEventKind.GridFailure] = 0.8,
             [WorldEventKind.WorldEnded] = 1.0,
             [WorldEventKind.DeadReturned] = 0.95, // #217: um morto de volta marca a cidade mais que uma morte
@@ -36,6 +47,8 @@ public static class SignificanceCalculator
             [WorldEventKind.HouseAbandoned] = 0.6,
             [WorldEventKind.GhostDeparted] = 0.5,
             [WorldEventKind.PastLifeRecalled] = 0.6,
+            [WorldEventKind.RetiredFromWork] = 0.35, // #151
+            [WorldEventKind.ElderTakenIn] = 0.5,
             // #697: cada elo da cadeia fica no registro de fatos
             [WorldEventKind.DistantWorldEnded] = 1.0,
             [WorldEventKind.StrangerFell] = 1.0,
@@ -46,6 +59,8 @@ public static class SignificanceCalculator
             [WorldEventKind.RelicFound] = 1.0,
             [WorldEventKind.RelicMade] = 1.0,
             [WorldEventKind.PowerAwakened] = 1.0,
+            [WorldEventKind.PowerWeakened] = 1.0, // #1155: só sai quando alguém ainda não sabia
+            [WorldEventKind.DeathNewsHeard] = 0.2, // #144: a morte já é o fato
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,
             [WorldEventKind.PossessionConcluded] = 0.7,
@@ -61,6 +76,11 @@ public static class SignificanceCalculator
             [WorldEventKind.Disease] = 0.8,
             [WorldEventKind.OutbreakStarted] = 0.7,
             [WorldEventKind.OutbreakEnded] = 0.6,
+            [WorldEventKind.DiseaseEmerged] = 0.75, // #166
+            [WorldEventKind.DiseaseBecameEndemic] = 0.6,
+            [WorldEventKind.DiseaseExtinct] = 0.5,
+            [WorldEventKind.DiseaseIntroduced] = 0.75,
+            [WorldEventKind.HouseholdQuarantined] = 0.35,
             [WorldEventKind.Accident] = 0.8,
             [WorldEventKind.OldAge] = 0.85,
             [WorldEventKind.TheftDiscovered] = 0.4,
@@ -73,6 +93,12 @@ public static class SignificanceCalculator
             [WorldEventKind.Executed] = 0.9,
             [WorldEventKind.Banished] = 0.65,
             [WorldEventKind.InheritanceDisputed] = 0.4,
+            [WorldEventKind.OfficeTaken] = 0.3, // #165: a corte
+            [WorldEventKind.Arrested] = 0.45,
+            [WorldEventKind.Released] = 0.3,
+            [WorldEventKind.Pardoned] = 0.5,
+            [WorldEventKind.OutlawReturned] = 0.6,
+            [WorldEventKind.AsylumTaken] = 0.5,
             [WorldEventKind.DomesticViolence] = 0.5,
             [WorldEventKind.Kidnapped] = 0.8,
             [WorldEventKind.KidnappingEnded] = 0.7,
@@ -127,11 +153,17 @@ public static class SignificanceCalculator
             return 0;
 
         var people = EventPeople.Of(evt, world);
-        return Weigh(evt.Kind, people.Count, people.Any(id => world.FindNpc(id) is { IsAlive: true }));
+        double weight = Weigh(evt.Kind, people.Count, people.Any(id => world.FindNpc(id) is { IsAlive: true }));
+        return evt.Kind == WorldEventKind.Death && PowerToll.CauseIn(evt.Payload) is not null ? Math.Clamp(weight * OwnPowerDeath, 0, 1) : weight;
     }
+
+    /// <summary>#166: o que acontece ao povo inteiro e não a alguém: pesa por si, sem contar gente.</summary>
+    private static bool IsCollective(WorldEventKind kind) => kind is WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic
+        or WorldEventKind.DiseaseExtinct or WorldEventKind.DiseaseIntroduced;
 
     private static double Weigh(WorldEventKind kind, int people, bool anyoneAlive)
     {
+        if (IsCollective(kind)) return BaseWeightByKind[kind];
         // o que vem do céu é de todos: pesa como o que toca uma pessoa viva, sem citar nenhuma (#969)
         if (EventPeople.OfEveryone(kind)) (people, anyoneAlive) = (1, true);
         double participantFactor = Math.Min(1.0, 0.5 + people * 0.15);
@@ -148,6 +180,9 @@ public static class SignificanceCalculator
     }
 
     private const double DeadScope = 0.85;
+
+    /// <summary>#1158: morrer do próprio poder é raro e fica no registro, onde a morte comum cai logo abaixo do limiar.</summary>
+    private const double OwnPowerDeath = 1.05;
 
     public static bool MeetsThreshold(WorldEvent evt, WorldState world, HistoryRules rules) =>
         rules.Enabled && Compute(evt, world, rules) >= rules.SkeletonSignificanceThreshold;

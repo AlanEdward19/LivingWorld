@@ -49,6 +49,14 @@ public class Symptoms320Tests
         Assert.True(d.MaxScore <= HomeLife.Catalog(Couple(body: false, 7, seed).World)!.Symptoms!.Faint!.Above, $"a nota de risco chegou a {d.MaxScore:F1} num dia comum");
     }
 
+    /// <summary>#1141: a água da rede fechada. A torneira (<c>Shopping.tap</c>) enchia o pote a cada hora cheia, no mesmo passo em que Rafael decide, e só depois <see cref="NoWater"/> o esvaziava.</summary>
+    private static void TapShut(System.Text.Json.Nodes.JsonObject root)
+    {
+        var shopping = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Shopping"]!.DeepClone().AsObject();
+        Assert.True(shopping.Remove("tap"));
+        root["Shopping"] = shopping;
+    }
+
     /// <summary>A casa sem água e a sede de Rafael em zero (o teste as zera a cada passo, como um calor sem água): ele não tem o que beber.</summary>
     private static void NoWater(WorldState w, Npc rafael, long ms)
     {
@@ -63,7 +71,7 @@ public class Symptoms320Tests
     [Fact]
     public void With_thirst_held_at_zero_the_body_faints_where_it_stands_and_wakes_dizzy()
     {
-        var run = Couple(body: false, 18, 275);
+        var run = Couple(body: false, 18, 275, TapShut);
         var (world, rafael) = (run.World, run.Rafael);
         BodyTask? fell = null;
         bool slept = false, wokeDizzy = false;
@@ -138,7 +146,7 @@ public class Symptoms320Tests
     {
         long Fall()
         {
-            var run = Couple(body: false, 18, 11);
+            var run = Couple(body: false, 18, 11, TapShut);
             long at = -1;
             Live(run, 1, w =>
             {
