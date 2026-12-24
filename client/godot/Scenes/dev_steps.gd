@@ -195,6 +195,20 @@ static func run(app: Node, steps: Array) -> void:
 						dup += 1
 				print("talklines: jogador=%d respostas=%d repetidas=%d %s" % [app.conversation.lines.filter(func(l): return l.who == "Você").size(),
 					app.conversation.lines.filter(func(l): return l.who != "Você").size(), dup, app.conversation.lines.map(func(l): return "%s: %s" % [l.who, l.text])])
+			"aside": # #1225: `aside:X,Y` move a câmera até a pessoa escolhida ficar no ponto X,Y da tela (px lógicos); `aside:-60` = a 60 px da ficha
+				var who: Node3D = app.director.person_node(app.selected_npc)
+				if who != null:
+					var xy: PackedStringArray = arg.split(",")
+					var spot: Vector2 = Vector2(float(xy[0]), float(xy[1])) if xy.size() > 1 else app.inspector.get_global_rect().position + Vector2(float(arg), 120)
+					var eye: Camera3D = app.rig.camera
+					var ray := eye.project_ray_origin(spot)
+					var toward := eye.project_ray_normal(spot)
+					var ground := ray + toward * ((who.global_position.y - ray.y) / toward.y)
+					app.rig.focus(app.rig.target + who.global_position - ground)
+			"controls": # #1190: `controls[:rótulo]` conta os botões à vista na barra do topo e na ficha de quem observa
+				var seen := func(root: Node) -> Array:
+					return root.find_children("*", "BaseButton", true, false).filter(func(b): return b.is_visible_in_tree()).map(func(b): return b.text.strip_edges())
+				print("controls %s: barra=%s ficha=%s tela=%d" % [arg, seen.call(app.top_bar), seen.call(app.inspector), seen.call(app._ui).size()])
 			"city": # `city:<id>` entra nessa cidade (AD-193: a fumaça escolhe a que tem obra); sem id, a primeira
 				var ids: Array = app.store.cities.keys()
 				if arg != "":
@@ -1111,9 +1125,27 @@ static func run(app: Node, steps: Array) -> void:
 				print("guide: ", guide.steps.size(), " passos; passo ", guide.index + 1, ": ", guide.steps[guide.index].text if guide.visible else "(fechado)")
 			"xray": # AD-177: raio-x, planta, ficha da rua mais usada e do lote com quintal, contagem do chão
 				app.reading.toggle_xray()
+			"clean": # #308: só captura: some com os painéis (`clean:0` os traz de volta)
+				app._ui.visible = arg == "0"
+				app.toasts.visible = arg == "0"
 			"focuscell": # #243: só captura: `focuscell:x,y` põe a câmera na célula (sem corpo), para fotografar a árvore cortada e o toco
 				var cell_xy := arg.split(",")
 				app.focus_point(Vector3((float(cell_xy[0]) + 0.5) * Grid.CELL, 0.0, (float(cell_xy[1]) + 0.5) * Grid.CELL))
+			"underground": # #308: `underground:section[,linha]` abre o corte do chão, `underground:cave[,boca]` entra na gruta, `underground:walk,<s>` anda para a frente nela, `underground:off` fecha
+				match arg.get_slice(",", 0):
+					"section":
+						await app.underground.toggle_section(int(arg.get_slice(",", 1)) if arg.contains(",") else Grid.to_cell(app.rig.target).y)
+					"cave":
+						app.underground.explore(int(arg.get_slice(",", 1)) if arg.contains(",") else -1)
+					"walk":
+						for _i in int(float(arg.get_slice(",", 1)) * 20.0):
+							app.underground.walk(Vector2(0, -1), 0.05)
+					_:
+						app.underground.close()
+				print("underground: estado=", app.underground.state, " linha=", app.underground.row, " celula=", app.underground.at, " galeria=", app.underground.cells.size())
+			"hills": # #308: quantos blocos de relevo, e os triângulos que a placa desenhou no quadro (o nível de detalhe por distância)
+				print("hills: blocos=", app.world_view.terrain.ground_mesh.get_child_count(), " triangulos=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+					" chamadas=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 			"focuswork": # AD-193: câmera e ficha na primeira obra do escopo (captura da fumaça)
 				for work_id in app.store.works:
 					app.focus_point(app.point_of({"kind": "work", "id": int(work_id)}))

@@ -62,7 +62,14 @@ func rebuild(fairs: Dictionary) -> void:
 static func place(stall: Dictionary) -> Transform3D:
 	var back: Vector3 = DIRS[clampi(int(stall.side), 0, 3)]
 	var turned := Basis(Vector3.UP, atan2(-back.x, -back.z)).scaled(Vector3.ONE * Grid.units(1.0))
-	return Transform3D(turned, Grid.to_world(stall.cell) + back * 0.5)
+	var foot := Grid.flat(stall.cell) + back * 0.5
+	if Grid.hilly(): # #308: a mesa fica de nível, no ponto mais baixo do chão dela: nenhum pé no ar
+		var low := INF
+		for corner in [Vector3(-WIDTH_M / 2.0, 0, GAP_M), Vector3(WIDTH_M / 2.0, 0, GAP_M), Vector3(-WIDTH_M / 2.0, 0, GAP_M + DEPTH_M), Vector3(WIDTH_M / 2.0, 0, GAP_M + DEPTH_M)]:
+			var at: Vector3 = foot + turned * corner
+			low = minf(low, Grid.lift_at(at.x, at.z))
+		foot.y = low
+	return Transform3D(turned, foot)
 
 
 ## A planta (unidades) da mesa no chão, para quem desvia.

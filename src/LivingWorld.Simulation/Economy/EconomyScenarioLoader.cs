@@ -172,6 +172,12 @@ public static class EconomyScenarioLoader
         return Result<EconomyRules>.Ok(rules);
     }
 
+    private static readonly System.Text.Json.JsonSerializerOptions MineJson = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+    };
+
     private static Result<EconomyCatalog> ParseCatalog(JsonObject root)
     {
         if (root["Recipes"] is not JsonObject recipesNode)
@@ -210,6 +216,16 @@ public static class EconomyScenarioLoader
                 var toolResult = ToolUse.Create(toolResource, kit, wear, untooled);
                 if (!toolResult.IsSuccess) return Result<EconomyCatalog>.Fail($"Recipes[{key}].{toolResult.Error}");
                 recipe = recipe with { Tool = toolResult.Value };
+            }
+
+            if (recipeNode["Mine"] is { } mineNode) // #308: o ofício que cava o subsolo, opcional
+            {
+                MiningRules? mine;
+                try { mine = System.Text.Json.JsonSerializer.Deserialize<MiningRules>(mineNode, MineJson); }
+                catch (System.Text.Json.JsonException e) { return Result<EconomyCatalog>.Fail($"Recipes[{key}].Mine{e.Path?.TrimStart('$')}: {e.Message}"); }
+                if (mine is null) return Result<EconomyCatalog>.Fail($"Recipes[{key}].Mine: bloco inválido");
+                if (MiningRules.Validate(mine) is { } mineError) return Result<EconomyCatalog>.Fail($"Recipes[{key}].Mine.{mineError}");
+                recipe = recipe with { Mine = mine };
             }
 
             recipes[locationTypeId] = recipe;

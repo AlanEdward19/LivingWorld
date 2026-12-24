@@ -268,6 +268,10 @@ public sealed partial class PlayerCommandGateway(
                     npc => new { npcId = npc.Id.Value, playerId, disappearedAtTick = npc.DisappearedAtTick, away = npc.IsAway, dazed = npc.Will is { Dazed: true } }),
                 _ => new PlayerReply(StatusCodes.Status400BadRequest, null, "comando: não é de jogador"),
             };
+            // #600: quem acabou de entrar num corpo já age no passo fino (o guia segura o relógio antes do primeiro tick)
+            if (reply.Ok
+                && command.Kind is PlayerCommandKind.Incarnate or PlayerCommandKind.Switch or PlayerCommandKind.Create or PlayerCommandKind.Character)
+                simulation.AdoptRhythm(players);
             if (players.Log.Last is { } accepted && !ReferenceEquals(accepted, before)) AppendSince(before);
             if (reply.Ok && command.Kind is (PlayerCommandKind.Incarnate or PlayerCommandKind.Switch or PlayerCommandKind.Logout)) Mind.Forget(playerId);
             if (captive is { } held && reply.Ok) AfterOrder(world, playerId, command, held); // #207: a pessoa presa pensa sobre a ordem
@@ -472,6 +476,13 @@ public sealed partial class PlayerCommandGateway(
                 clear = LivingWorld.Simulation.Players.PlayerNature.Clear(world).Select(z => new { x = z.X, y = z.Y, w = z.Width, h = z.Height }).ToList(),
             };
         }
+    }
+
+    /// <summary>#956: a pose sem comando: não anda, não para e não entra no registro.</summary>
+    public PlayerPose? Pose(string playerId)
+    {
+        lock (library.Gate)
+            return PlayerCommands.ControlledBy(host.Current, playerId) is null ? null : PoseOf(host.Current, playerId);
     }
 
     /// <summary>#248: a máscara de passos ao redor do corpo (a regra do chão do motor: parede, porta, soleira, canto, entre prédios, borda) e
