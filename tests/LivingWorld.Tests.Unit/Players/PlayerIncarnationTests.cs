@@ -61,7 +61,7 @@ public class PlayerIncarnationTests
         var changed = after.Select(p => p.Key).Union(before.Select(p => p.Key))
             .Where(k => (before[k]?.ToJsonString() ?? "") != (after[k]?.ToJsonString() ?? "")).ToList();
         string[] stopping = ["CurrentAction", "ControlledAction", "ActionStartedAtMs", "ActionStartedTick", "ActionStartedAtTick", "ActionPhaseMs", "CurrentLocation",
-            "Interior", "LastMovedTick", "LastMovedAtHour", "TravelLegEndMs", "TravelLegTo", "Fine", "NextWakeTick"];
+            "Interior", "LastMovedTick", "LastMovedAtHour", "TravelLegEndMs", "TravelLegTo", "TravelFrom", "Fine", "NextWakeTick"];
         Assert.All(changed, k => Assert.Contains(k, stopping));
         Assert.Equal(LivingWorld.Domain.Behavior.ActionType.Idle, npc.CurrentAction);
         Assert.Equal(LivingWorld.Domain.Behavior.ActionType.Idle, npc.ControlledAction);

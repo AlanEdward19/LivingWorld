@@ -477,6 +477,7 @@
   "Emergence": {
     "Enabled": true
   },
+  "TownHistory": {},
   "CitiesEnabled": true,
   "CityLayout": {
     "Sizes": {

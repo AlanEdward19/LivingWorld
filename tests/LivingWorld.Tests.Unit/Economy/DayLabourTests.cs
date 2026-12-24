@@ -359,6 +359,54 @@ public sealed class DayLabourTests
         Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.DayJobTaken && e.Payload.StartsWith($"{one.Id.Value}|", StringComparison.Ordinal));
     }
 
+    /// <summary>#1258: a mãe presa não pega trabalho por dia, com o bebê na cela ou não; a mulher da casa que dá o peito ao bebê dela também não.
+    /// Com a mãe em casa, ou com o bebê na cela, a outra segue livre para trabalhar.</summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public void Who_nurses_the_baby_of_a_jailed_mother_takes_no_day_job_away_from_the_baby(bool jailed, bool milk)
+    {
+        var (world, _, free) = RichHouse(8);
+        long now = world.CurrentDate.TotalHours;
+        var women = free.Where(n => n.Sex == Sex.Female).Take(2).ToList();
+        var (nurse, mother) = (women[0], women[1]);
+        long birth = now - 200 * Day; // já passou o resguardo
+        foreach (var woman in women)
+        {
+            woman.SetReproduction(new ReproductiveState(Parity: 1, LastBirthTick: birth, InfecundUntilTick: now + 200 * Day));
+            if (milk || woman == nurse) woman.MarkLactation(now); // sem leite, o bebê não vai com a mãe para a cela
+        }
+        var home = world.FindHousehold(nurse.Household!.Value)!;
+        world.FindHousehold(mother.Household!.Value)!.RemoveMember(mother.Id);
+        home.AddMember(mother.Id);
+        mother.JoinHousehold(home.Id);
+        var baby = new Npc(world.NextNpcIdAndAdvance(), "Lia", Sex.Female, world.CurrentDate.AddHours(-200 * Day), mother.Culture, home.Location, mother.Id, null,
+            household: null, health: 100, personality: mother.Personality, profession: mother.Profession, currentLocation: home.Location, city: mother.City);
+        baby.SetGestationAtBirth(268);
+        world.AddNpc(baby);
+        home.AddMember(baby.Id);
+        baby.JoinHousehold(home.Id);
+        baby.MarkNursed(now);
+        var farm = world.Workplaces.First(w => w.LocationType.Id == 1);
+        world.FindCropAt(farm.Location)!.Ripen(now, 1_000_000);
+        foreach (var woman in women)
+            world.DayLabourBook.Add(new DayJob { Npc = woman.Id.Value, Kind = DayJobKind.Harvest, Payer = farm.Id.Value, UntilTick = now + Month });
+        if (jailed) CourtCustody.Put(world, mother, CustodyKind.Sentence, 1, farm.Location, now + Month, now);
+        bool nurses = jailed && !milk;
+        Assert.Equal(nurses, Lactation.FindCaregiver(world, baby, now)?.Id == nurse.Id);
+
+        var sink = new Sink();
+        System().Tick(world, Ctx(world, sink));
+
+        Assert.Equal(!nurses, world.DayLabour!.JobOf(nurse.Id.Value) is not null);
+        Assert.Equal(!jailed, world.DayLabour.JobOf(mother.Id.Value) is not null);
+        var ended = sink.Events.Where(e => e.Kind == WorldEventKind.DayJobEnded).ToDictionary(e => long.Parse(e.Payload.Split('|')[0]), e => e.Payload.Split('|')[3]);
+        Assert.Equal(nurses ? "cuidado" : null, ended.GetValueOrDefault(nurse.Id.Value));
+        Assert.Equal(jailed ? "preso" : null, ended.GetValueOrDefault(mother.Id.Value));
+        Assert.DoesNotContain(world.DayLabour.Idle, i => i.Npc == nurse.Id.Value || i.Npc == mother.Id.Value);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
