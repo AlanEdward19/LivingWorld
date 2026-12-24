@@ -47,6 +47,12 @@ public static class EventInvolvementReader
             WorldEventKind.Verdict => new(AuthorId: L(0), VictimId: L(1), CaseId: L(2), Amount: L(6),
                 Outcome: S(4) is { } verdict ? $"{verdict}:{S(5)}" : null),
             WorldEventKind.Banished => new(SubjectId: L(0), CaseId: L(1), Outcome: S(3)),
+            WorldEventKind.OfficeTaken => new(SubjectId: L(0), Outcome: S(2)), // #165: a corte
+            WorldEventKind.Arrested => new(SubjectId: L(0), CaseId: L(1), Outcome: S(3)),
+            WorldEventKind.Released => new(SubjectId: L(0), CaseId: L(1), Outcome: S(2), Amount: L(3)),
+            WorldEventKind.Pardoned => new(SubjectId: L(0), OtherId: L(1), CaseId: L(2), Outcome: S(4), Amount: L(5)),
+            WorldEventKind.OutlawReturned => new(SubjectId: L(0), CaseId: L(1), HouseholdId: L(2)),
+            WorldEventKind.AsylumTaken => new(SubjectId: L(0), CaseId: L(1), Outcome: S(2)),
             WorldEventKind.InheritanceDisputed => new(SubjectId: L(0), OtherId: L(1), RelatedIds: Ids(L(2)), Amount: L(3)),
             WorldEventKind.Homicide or WorldEventKind.Executed or WorldEventKind.Death or WorldEventKind.Starvation
                 or WorldEventKind.Dehydration or WorldEventKind.Exhaustion or WorldEventKind.Accident or WorldEventKind.OldAge

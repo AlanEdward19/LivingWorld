@@ -185,7 +185,7 @@ internal static class WellSources
         if (npc.Wallet.Amount >= price) return npc.TryDebitWallet(new Money(price)).IsSuccess;
         if (home is null) return false;
         foreach (var id in home.Members.OrderBy(m => m.Value))
-            if (world.FindNpc(id) is { IsAlive: true } member && member.Wallet.Amount >= price) return member.TryDebitWallet(new Money(price)).IsSuccess;
+            if (world.FindNpc(id) is { IsAlive: true } member && member.Wallet.Amount >= price && !world.IsHeld(id)) return member.TryDebitWallet(new Money(price)).IsSuccess;
         return false;
     }
 

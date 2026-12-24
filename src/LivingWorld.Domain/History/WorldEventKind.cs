@@ -603,10 +603,28 @@ public enum WorldEventKind
     /// <summary>#194: o poço que ninguém cuidou desabou e sumiu — mesmo payload.</summary>
     WellAbandoned,
 
+    /// <summary>#165: alguém assumiu um ofício da cidade — payload: <c>npcId|cidadeId|oficio (juiz, guarda)|como (respeito, riqueza, idade, heranca, contratado)</c>.</summary>
+    OfficeTaken,
+
+    /// <summary>#165: um acusado (ou o fora da lei reconhecido) foi preso até a corte — payload: <c>npcId|casoId|crime|como (flagrante, guarda, reconhecido, entregou-se)</c>.</summary>
+    Arrested,
+
+    /// <summary>#165: alguém deixou a prisão — payload: <c>npcId|casoId|como (fianca, sem_sustento, sem_caso, inocentado, cumpriu, sentenca)|fianca paga|dias</c>.</summary>
+    Released,
+
+    /// <summary>#165: quem julga perdoou, em todo ou em parte — payload: <c>npcId|juizId|casoId|pena de antes|pena que ficou|pago</c>.</summary>
+    Pardoned,
+
+    /// <summary>#165: um banido voltou escondido para a casa dos seus — payload: <c>npcId|casoId|casaId|dias fora</c>.</summary>
+    OutlawReturned,
+
+    /// <summary>#165: um acusado que fugia entrou no asilo do lugar que o cenário declara — payload: <c>npcId|casoId|crime</c>.</summary>
+    AsylumTaken,
+
     /// <summary>#204: alguém chegou a passeio ao bairro denso de outra cidade — payload: <c>npcId|cidadeDele|cidadeVisitada|x|y|horasDeCaminho</c>.</summary>
     VisitorArrived,
 
     /// <summary>#204: o visitante foi embora — payload: <c>npcId|cidadeDele|cidadeVisitada|x|y|horasLá|noites|moedaDaCama|moedaDoMercado|motivo
-    /// (tempo, trabalho, medo, comida, cama, cidade, interrompida)</c>.</summary>
+    /// (tempo, trabalho, medo, comida, cama, cidade, preso, interrompida)</c>.</summary>
     VisitorLeft,
 }
