@@ -12,6 +12,7 @@ const ProcessRenderer := preload("res://Scenes/render/process_renderer.gd")
 const EventMarkers := preload("res://Scenes/render/event_markers.gd")
 const CropRenderer := preload("res://Scenes/render/crop_renderer.gd")
 const FaunaRenderer := preload("res://Scenes/render/fauna_renderer.gd")
+const MineRenderer := preload("res://Scenes/render/mine_renderer.gd")
 const ItemRenderer := preload("res://Scenes/render/item_renderer.gd")
 const GroundRenderer := preload("res://Scenes/render/ground_renderer.gd")
 const RouteLine := preload("res://Scenes/render/route_line.gd")
@@ -39,6 +40,7 @@ var processes: ProcessRenderer
 var events: EventMarkers
 var crops: CropRenderer
 var fauna: FaunaRenderer
+var mines ## MineRenderer (#308)
 var items: ItemRenderer
 var fairs: FairStalls ## #788
 var ground: GroundRenderer ## ruas e lotes que o motor expõe (AD-177)
@@ -138,6 +140,8 @@ func build_next() -> bool:
 			items.name = "ItemRenderer"
 			items.ground_at = ground_at
 			add_child(items)
+			mines = MineRenderer.new() # #308: as bocas de gruta e de mina na encosta
+			add_child(mines)
 			fairs = FairStalls.new() # #788
 			fairs.name = "FairStalls"
 			fairs.posts = buildings.posts
@@ -283,6 +287,21 @@ func _on_reloaded(kind: String) -> void:
 	_relabel()
 	FrameCost.add("reload.labels", started)
 	staging = false
+
+
+## #308: as alturas do chão mudaram com o mundo aberto: o terreno monta de novo em segundo plano e o que pousa nele é reassentado.
+func relief_changed() -> void:
+	terrain.rebuild(store)
+	buildings.settle(store)
+	buildings.posts.lamps_moved = true # a luz do lampião acompanha o chão
+	_rebuild_crops()
+	_rebuild_fauna()
+	_rebuild_items()
+	_rebuild_fairs()
+	mines.redraw()
+	npcs.reseat()
+	cities.relift(store)
+	_mark_ground()
 
 
 var _drawn_scope := ""
@@ -499,7 +518,7 @@ func building_center(id: int) -> Vector3:
 		hi = Vector2i(maxi(hi.x, cell.x), maxi(hi.y, cell.y))
 	if info.footprint.is_empty():
 		return Grid.to_world(info.cell) + Vector3(0.5, 0, 0.5)
-	return Vector3((lo.x + hi.x + 1) / 2.0, 0, (lo.y + hi.y + 1) / 2.0)
+	return Vector3((lo.x + hi.x + 1) / 2.0, Grid.lift_of(lo), (lo.y + hi.y + 1) / 2.0)
 
 
 ## Nível de LOD pelo escopo e pelo zoom: mundo, cidade ou perto.

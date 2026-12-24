@@ -95,7 +95,8 @@ internal static class PavingDecision
         long hours = 0;
         double hoursSavedPerYear = 0;
         var state = StreetRoutes.StateOf(world);
-        double gain = StreetRoutes.FactorOf(rules, GroundSurface.Dirt) - StreetRoutes.FactorOf(rules, surface);
+        double gain = StreetRoutes.FactorOf(rules, GroundSurface.Dirt) - StreetRoutes.FactorOf(rules, surface)
+            + LivingWorld.Simulation.Invention.Transport.PavingGain(world, city.Id, surface); // #179: a carga também anda mais depressa
         foreach (var (index, passes) in chosen)
         {
             long h = HoursFor(world, ground.CellOf(index), surface, material.Value.Source);
