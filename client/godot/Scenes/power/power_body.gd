@@ -360,6 +360,7 @@ func apply(dt: float) -> void:
 		climb.turned(a.basis)
 		if _ends.is_empty() and _rigged(): # começou agora: o membro parte de onde a pose de sempre o tem
 			_ends = [0, 1, 2, 3].map(_read_limb)
+			_drawn = Transform3D(a.basis, drawn_at())
 	if pose != "" or not _now.is_empty():
 		_pose(dt)
 	elif lift > 0.0 or carry != Vector3.ZERO:
@@ -397,6 +398,7 @@ const JOINT := 0.13 ## u por quadro: nem andam mais que isto
 const FOLD := Vector2(0.16, 0.2) ## u: a perna e o braço que trocam de lugar não se fecham mais que isto (a junta rodopiaria)
 
 var _ends: Array = [] ## #953: como as duas pernas e os dois braços ficaram no quadro anterior, vistos do corpo ([ponta, eixo, para onde a junta aponta, junta]); vazio em quem não escala
+var _drawn := Transform3D() ## o corpo como foi desenhado no quadro anterior
 var _loose := 0.0 ## s desde que largou a casa: o limite do passo do membro afrouxa até sumir
 
 
@@ -415,6 +417,9 @@ func _clear_house(dt: float) -> void:
 	var tips: Array = SHOE.map(func(p: Vector3) -> Array: return [p, 0.014])
 	var late := false
 	_ends = []
+	var now := Transform3D(_actor.basis, drawn_at())
+	var moved := now.affine_inverse() * _drawn # do corpo de antes ao de agora: onde a mão e o pé ficariam se não saíssem do lugar
+	_drawn = now
 	for n in 4:
 		var limb := _limb(n, off)
 		var tip: Node3D = rig._hands[n % 2] if n > 1 else rig._ankles[n % 2]
@@ -446,6 +451,8 @@ func _clear_house(dt: float) -> void:
 		if n < was.size() and _joint_of(limb).distance_to(was[n][3]) > JOINT * most / STEADY:
 			late = true
 			_ease_joint(limb, was[n], JOINT * most / STEADY)
+		if held and n < was.size():
+			_settle(limb, was[n], moved, most / STEADY)
 		tip.basis = (frame * limb.node.basis * limb.joint.basis).inverse() * (limb.turn as Basis)
 		_ends.append([_end_of(limb), _axis(limb), _pole(limb), _joint_of(limb)])
 	if held and rig._hem.visible:
@@ -498,6 +505,49 @@ func _ease_joint(limb: Dictionary, was: Array, most: float) -> void:
 			return
 
 
+const FAULT := 0.008 ## u: até aqui o membro conta como fora da casa
+const LEAP := 0.13 ## u por quadro: nem a ponta nem a junta andam mais que isto em volta do corpo
+const LIFTS: Array[float] = [0.0, 0.04, 0.09]
+const TURNS: Array[float] = [0.0, 0.4, -0.4, 1.0, -1.0]
+
+
+## O quanto a posição do membro erra: o que entra na casa e o que passa do passo de um quadro. 0 = serve.
+func _fault(limb: Dictionary, was: Array, pace: float) -> float:
+	var end := _end_of(limb)
+	var joint := _joint_of(limb)
+	var over := maxf(end.distance_to(was[0]) - LEAP * pace, 0.0) + maxf(joint.distance_to(was[3]) - LEAP * pace, 0.0)
+	return over + maxf(maxf(_worst(_tips_at(limb, end)).length(), _worst(_bones_at(limb, end, joint)).length()) - FAULT, 0.0)
+
+
+## Sair da casa e andar pouco brigam na beira do telhado. Quando nem um nem outro coube, vale a posição do quadro anterior (que estava fora da casa),
+## parada no mundo ou um pouco acima, com a junta girada até caber.
+func _settle(limb: Dictionary, was: Array, moved: Transform3D, pace: float) -> void:
+	var best := _fault(limb, was, pace)
+	if best <= 0.0:
+		return
+	var root: Vector3 = (limb.frame as Transform3D) * (limb.node as Node3D).position - (limb.off as Vector3)
+	var kept := moved * (was[0] as Vector3)
+	var joint := moved * (was[3] as Vector3) - root
+	var end := _end_of(limb)
+	var pole := _pole(limb)
+	for from: Vector3 in [kept, end]:
+		for up in LIFTS:
+			var to := from + Vector3(0, up, 0)
+			var axis := (to - root).normalized()
+			var side := joint - axis * joint.dot(axis)
+			side = side.normalized() if side.length() > 0.005 else (pole - axis * pole.dot(axis)).normalized()
+			for turned in TURNS:
+				_bend(limb, to, side.rotated(axis, turned))
+				var fault := _fault(limb, was, pace)
+				if fault < best - 0.0005:
+					best = fault
+					end = _end_of(limb)
+					pole = _pole(limb)
+					if best <= 0.0:
+						return
+	_bend(limb, end, pole)
+
+
 ## Da raiz à ponta do membro (unitário), visto do corpo.
 func _axis(limb: Dictionary) -> Vector3:
 	return (_end_of(limb) + limb.off - (limb.frame as Transform3D) * (limb.node as Node3D).position).normalized()
@@ -525,23 +575,27 @@ func _bend(limb: Dictionary, end: Vector3, pole: Vector3) -> void:
 
 ## Tira o membro da casa, para o lugar livre mais perto de `last`; devolve onde a ponta ficou.
 func _free(limb: Dictionary, last: Vector3) -> Vector3:
-	var node: Node3D = limb.node
-	var frame: Transform3D = limb.frame
 	for n in 10:
 		var now := _end_of(limb)
 		var back := last - now if n < 6 else Vector3.ZERO # não coube daquele lado: a saída mais curta
-		var tips: Array = (limb.tips as Array).map(func(t: Array) -> Array: return [now + (limb.turn as Basis) * (t[0] as Vector3), t[1]])
-		var root: Vector3 = frame * node.position - limb.off
-		var knee: Vector3 = frame * (node.position + node.basis * Vector3(0, -limb.upper, 0)) - limb.off
-		var bones: Array = (limb.bones as Array).map(func(b: Array) -> Array: return [knee.lerp(now, b[0]) if b[0] >= 0.0 else knee.lerp(root, -b[0]), b[1]])
-		var need := _worst(tips, back)
-		var bent := _worst(bones, back)
+		var need := _worst(_tips_at(limb, now), back)
+		var bent := _worst(_bones_at(limb, now, _joint_of(limb)), back)
 		if maxf(need.length(), bent.length()) < 0.001:
 			break
 		if n > 4: # girar a junta não bastou: a ponta anda também
 			need += bent * 0.4
 		_bend(limb, now + need, _pole(limb) * 0.1 + bent)
 	return _end_of(limb)
+
+
+## Os pontos da mão ou do pé, e os do braço ou da perna, que não podem entrar na casa: [ponto, grossura].
+func _tips_at(limb: Dictionary, end: Vector3) -> Array:
+	return (limb.tips as Array).map(func(t: Array) -> Array: return [end + (limb.turn as Basis) * (t[0] as Vector3), t[1]])
+
+
+func _bones_at(limb: Dictionary, end: Vector3, joint: Vector3) -> Array:
+	var root: Vector3 = (limb.frame as Transform3D) * (limb.node as Node3D).position - (limb.off as Vector3)
+	return (limb.bones as Array).map(func(b: Array) -> Array: return [joint.lerp(end, b[0]) if b[0] >= 0.0 else joint.lerp(root, -b[0]), b[1]])
 
 
 ## O maior dos deslocamentos de que os pontos ([ponto, grossura]) precisam.

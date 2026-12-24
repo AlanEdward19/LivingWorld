@@ -19,6 +19,7 @@ const BACK := "back" ## do telhado à beira, de costas para a rua
 const CLEAR := 0.235 ## do eixo do corpo à parede: o peito e o joelho cabem
 const NEAR_EAVE := 0.35
 const HOLD := 0.32 ## por fora do beiral, o quanto acima do vão a mão alcança a beira
+const GRASP := 1.05 ## a mão alcança até aqui, dos pés para cima, por fora do beiral
 const ARM := 0.24 ## até aqui o braço chega à parede sem o tronco se inclinar
 const BACK_LEN := 0.46 ## do quadril ao ombro
 const TALL := 1.22 ## dos pés ao alto do cabelo
@@ -59,6 +60,7 @@ var _size := 1.0
 var _foot := Vector2.ZERO ## o ponto da parede em que está
 var _out := Vector2.ZERO ## para fora dela
 var _lip := {"reach": 0.0, "top": 0.0, "under": 0.0}
+var _grip := 0.0 ## a altura em que a mão mais alta segura a beira (na empena uma fica acima da outra)
 var _s := 0.0 ## quanto do caminho já andou
 var _v := 0.0
 var _off := Vector3.ZERO ## do ponto calculado ao desenhado, sumindo
@@ -176,6 +178,11 @@ func _measure(point: Vector2, hold: Variant) -> void:
 		var other := Hull.lip(skin, _foot + side * k, _out)
 		if other.reach > 0.0:
 			_lip = {"reach": maxf(_lip.reach, other.reach), "top": maxf(_lip.top, other.top), "under": minf(_lip.under, other.under)}
+	_grip = 0.0
+	for k in [-1.0, 1.0]:
+		var held := Hull.lip(skin, _foot + Vector2(-_out.y, _out.x) * HAND.x * _size * k, _out)
+		if held.reach > FACE:
+			_grip = maxf(_grip, _hold_y(held))
 
 
 func _legs() -> Vector3: # rente à parede, por baixo do beiral, por fora dele
@@ -196,10 +203,15 @@ func _long() -> float:
 ## Ninguém para no vão embaixo do beiral, onde a mão não alcança nem a parede nem a beira: ou ainda está na parede, ou já segura a beira por fora.
 func _perch(want: float) -> float:
 	var legs := _legs()
-	var outside := minf(legs.x + legs.y + HOLD * _size, _long())
+	var outside := minf(legs.y + maxf(legs.x + HOLD * _size, _grip - GRASP * _size), _long())
 	if legs.y <= FACE or want <= legs.x or want >= outside:
 		return want
 	return legs.x if want < legs.x + minf(legs.x, legs.y * 0.5) else outside
+
+
+## A altura em que a mão segura aquela beira.
+func _hold_y(lip: Dictionary) -> float:
+	return maxf((lip.under + lip.top) * 0.5, lip.top - 0.07 * _size)
 
 
 ## [distância à parede, altura] a `s` do começo do caminho.
@@ -465,7 +477,7 @@ func _reach(i: int, late: float, side: float, rest: Vector3) -> Vector3:
 		if mine.reach > FACE:
 			lip = mine
 	if rest.y > 0.5 and eave and y < lip.top + 0.15 * _size: # sob o beiral a mão fica na parede; a caminho de fora a parede fica longe e ela segura a beira
-		y = minf(y, lip.under - 0.1 * _size) if _s <= legs.x + legs.y * 0.4 else maxf((lip.under + lip.top) * 0.5, lip.top - 0.07 * _size)
+		y = minf(y, lip.under - 0.1 * _size) if _s <= legs.x + legs.y * 0.4 else _hold_y(lip)
 		p.y = (y - at.y) / _size
 	if y > lip.top - 0.02: # por cima da beira: apoia no telhado
 		var inside: float = lip.reach - ON_TOP

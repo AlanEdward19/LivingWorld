@@ -30,7 +30,7 @@ func _walls() -> Array:
 ## O quanto o ponto está dentro da casa desenhada (u): dentro da planta, abaixo do telhado; fora dela, na espessura do beiral.
 func _inside(skin: Dictionary, p: Vector3) -> float:
 	var over: bool = skin.cells.has(Vector2i(floori(p.x), floori(p.z)))
-	if not over and p.y < skin.base - 1.0: # fora da planta e abaixo de qualquer beiral
+	if not over and p.y < skin.tiles.map(func(tile: Dictionary) -> float: return tile.box.position.y).min(): # fora da planta e abaixo de qualquer beiral
 		return 0.0
 	var top := Hull.surface(skin, p.x, p.z)
 	if over:
@@ -57,13 +57,13 @@ func _to_house(skin: Dictionary, p: Vector3, out: Vector2) -> float:
 
 
 func _deepest(actor, skin: Dictionary) -> Array:
-	var worst := [0.0, ""]
+	var worst := [0.0, "", Vector3.ZERO]
 	for part in ClipProbe.body_meshes(actor):
 		var xf: Transform3D = part.global_transform
 		for p in ClipProbe.mesh_points(part.mesh):
 			var deep := _inside(skin, xf * p)
 			if deep > worst[0]:
-				worst = [deep, ClipProbe.part_label(actor, part)]
+				worst = [deep, ClipProbe.part_label(actor, part), xf * p]
 	return worst
 
 
@@ -112,12 +112,11 @@ func test_a_hipped_roof() -> void:
 
 func _whole_climb(form: String, floors: int) -> void:
 	NpcActor.frozen = false
-	var trace := OS.has_environment("LW_CLIP_TRACE") # diz cada quadro em que algo entra, e quanto
 	for wall in _walls():
 		var scene := ClimbScene.new()
 		scene.build(tree, form, floors, SIZE)
 		var skin := Hull.of(scene.house)
-		var r := {"deep": 0.0, "deep_at": "", "hop": 0.0, "hop_at": "", "off_wall": 0.0, "gap": 0.0, "last": Vector3.INF, "limbs": [], "flick": 0.0, "flick_at": "", "poses": {}, "held": 0, "stood": 0, "hold_at": ""}
+		var r := {"deep": 0.0, "deep_at": "", "hop": 0.0, "hop_at": "", "off_wall": 0.0, "gap": 0.0, "last": Vector3.INF, "limbs": [], "flick": 0.0, "flick_at": "", "poses": {}, "held": 0, "stood": 0, "hold_at": "", "trace": []}
 		scene.play(wall[0], wall[1], wall[2], func(name: String, i: int, k: int) -> bool:
 			var actor = scene.actor
 			if actor.power == null:
@@ -141,13 +140,13 @@ func _whole_climb(form: String, floors: int) -> void:
 					if far > r.flick:
 						r.flick = far
 						r.flick_at = "%s, %s %d, quadro %d" % [["mão esquerda", "mão direita", "pé esquerdo", "pé direito", "cotovelo esquerdo", "cotovelo direito", "joelho esquerdo", "joelho direito"][n], name, k, i]
-					if trace and far > FLICK_U:
-						print("pula: %s %d %s | %s %d q%d | membro %d %.3f | pose %s" % [form, floors, wall[1], name, k, i, n, far, actor.power.pose])
+					if far > FLICK_U:
+						r.trace.append("pula %s %d q%d membro %d %.3f %s" % [name, k, i, n, far, actor.power.pose])
 			r.limbs = limbs
 			if i % (2 if k in [4, 8] else 6) == 0: # na beira, quadro sim, quadro não
 				var deep := _deepest(actor, skin)
-				if trace and deep[0] > CLIP_U:
-					print("entra: %s %d %s | %s %d q%d | %s %.3f | pose %s modo %s" % [form, floors, wall[1], name, k, i, deep[1], deep[0], actor.power.pose, actor.power.climb.mode if actor.power.climb != null else "-"])
+				if deep[0] > CLIP_U:
+					r.trace.append("entra %s %d q%d %s %.3f %s/%s em %s, corpo %s rumo %.2f" % [name, k, i, deep[1], deep[0], actor.power.pose, actor.power.climb.mode if actor.power.climb != null else "-", deep[2] - at, at, actor.rotation.y])
 				if deep[0] > r.deep:
 					r.deep = deep[0]
 					r.deep_at = "%s, %s %d, quadro %d" % [deep[1], name, k, i]
@@ -170,9 +169,9 @@ func _whole_climb(form: String, floors: int) -> void:
 		check(r.held > 0 and r.stood > 0, "%s: houve o que medir" % where)
 		check(r.poses.has("climb"), "%s: tem a pose de escalar (%s)" % [where, r.poses.keys()])
 		check(not r.poses.has("hover") and not r.poses.has("fly") and not r.poses.has("glide"), "%s: não paira nem voa (%s)" % [where, r.poses.keys()])
-		check(r.deep <= CLIP_U, "%s: %.3f u dentro da casa (%s)" % [where, r.deep, r.deep_at])
+		check(r.deep <= CLIP_U, "%s: %.3f u dentro da casa (%s): %s" % [where, r.deep, r.deep_at, "; ".join(r.trace.slice(0, 14))])
 		check(r.hop <= HOP_U, "%s: saltou %.2f u num quadro (%s)" % [where, r.hop, r.hop_at])
-		check(r.flick <= FLICK_U, "%s: um membro pula %.2f u num quadro (%s)" % [where, r.flick, r.flick_at])
+		check(r.flick <= FLICK_U, "%s: um membro pula %.2f u num quadro (%s): %s" % [where, r.flick, r.flick_at, "; ".join(r.trace.slice(0, 14))])
 		check(r.off_wall <= 0.1, "%s: agarrado, a mão fica a %.2f u da casa (%s)" % [where, r.off_wall, r.hold_at])
 		check(r.gap <= 0.035, "%s: em pé no telhado, a sola a %.3f u da água" % [where, r.gap])
 		check(scene.actor.power == null or scene.actor.power.climb == null, "%s: de volta ao chão nada sobra" % where)

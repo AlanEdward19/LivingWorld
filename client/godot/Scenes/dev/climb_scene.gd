@@ -51,10 +51,15 @@ func build(tree: SceneTree, form: String, floors: int, size: Vector2i, legacy_st
 	made.merged = false
 	tree.root.add_child(made)
 	var plan: Array = []
+	var walls: Array = [] # as arestas da borda, como o motor as manda: a parede desenhada acaba no beiral, também na casa de sótão
 	for y in size.y:
 		for x in size.x:
-			plan.append({"cell": Vector2i(x, y), "material": 1})
-	house = made.make_building({"id": id, "cell": AT, "floors": floors, "type": -1, "footprint": plan, "walls": [], "doors": []}, legacy_state)
+			var cell := Vector2i(x, y)
+			plan.append({"cell": cell, "material": 3})
+			for step: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if not Rect2i(Vector2i.ZERO, size).has_point(cell + step):
+					walls.append({"a": cell.min(cell + step), "b": cell.max(cell + step), "material": 1})
+	house = made.make_building({"id": id, "cell": AT, "floors": floors, "type": -1, "footprint": plan, "walls": walls, "doors": []}, legacy_state)
 	made.add_child(house)
 	NpcLook.era = era
 	layer = PowerLayer.new()
