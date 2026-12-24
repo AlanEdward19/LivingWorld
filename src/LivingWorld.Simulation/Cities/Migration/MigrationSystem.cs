@@ -130,6 +130,9 @@ public sealed class MigrationSystem : ISimulationSystem
                 member.JoinHousehold(household.Id);
                 member.SetCurrentAction(ActionType.Travel, ctx.CurrentTick);
             }
+            // #201: esta partida não passa pela decisão de sair, que é quem pega as pequenas: quem está em casa já sai com elas
+            foreach (var memberId in household.Members)
+                if (world.FindNpc(memberId) is { IsAlive: true } mover) LivingWorld.Simulation.Population.Family.ChildCare.TakeAllOnMove(world, mover, ctx.CurrentTick);
         }
     }
 

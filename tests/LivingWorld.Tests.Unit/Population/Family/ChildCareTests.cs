@@ -118,31 +118,27 @@ public class ChildCareTests
         Assert.Null(off.Mother.Arms);
     }
 
-    /// <summary>#923: levar a criança é escolha de quem conduz, com ordem dada ou não; e a pequena conduzida não é levada por ninguém.</summary>
+    /// <summary>Quem está nas mãos de um jogador não leva a criança por conta própria nem é levado; quando ele devolve a escolha ao motor, leva
+    /// como qualquer um (a paridade de <c>PlayerIncarnationTests</c>).</summary>
     [Fact]
     public void Who_is_conducted_by_a_player_neither_takes_a_child_nor_is_taken()
     {
         var led = House(SmallChildRules.Default);
         led.Mother.Incarnate("jogador");
-        Assert.Null(led.Mother.ControlledAction);
+        led.Mother.SetControlledAction(ActionType.Idle); // o que a posse faz (PlayerCommands.StopOnPossession)
         Leave(led.World, led.Mother, led.Far, stay: 9);
         ChildCare.TakeAllOnMove(led.World, led.Mother, led.World.CurrentDate.TotalHours);
         Assert.Null(led.Child.CarriedBy);
         Assert.Null(led.Mother.Arms);
-        led.Mother.ReleaseController(); // de volta ao motor, ela leva
+        led.Mother.SetControlledAction(null); // o jogador devolve a escolha ao motor: ela leva
         Leave(led.World, led.Mother, led.Far, stay: 9);
         Assert.Equal(led.Mother.Id.Value, led.Child.CarriedBy);
 
         var small = House(SmallChildRules.Default);
         small.Child.Incarnate("jogador");
+        small.Child.SetControlledAction(ActionType.Idle);
         Leave(small.World, small.Mother, small.Far, stay: 9);
         Assert.Null(small.Child.CarriedBy);
-
-        // sob ordem alheia (a posse), sem jogador: também não
-        var held = House(SmallChildRules.Default);
-        held.Child.SetControlledAction(ActionType.Idle);
-        Leave(held.World, held.Mother, held.Far, stay: 9);
-        Assert.Null(held.Child.CarriedBy);
     }
 
     [Fact]
@@ -395,21 +391,27 @@ public class ChildCareTests
         Assert.True(LivingWorld.Simulation.Health.Lactation.TryNurse(world, child, now)); // sem colo, o leite também não exige presença
     }
 
+    /// <summary><paramref name="motherAt"/>: em casa, fora dela ou já no destino, sem a pequena (a casa inteira morria de sede à espera dela).</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void On_a_move_to_another_city_nobody_leaves_the_baby_to_walk_alone(bool motherAway)
+    [InlineData("casa")]
+    [InlineData("fora")]
+    [InlineData("destino")]
+    public void On_a_move_to_another_city_nobody_leaves_the_baby_to_walk_alone(string motherAt)
     {
+        bool motherAway = motherAt != "casa";
         var (world, home, mother, child, far) = House(SmallChildRules.Default, inWorld: FromFile("{}"));
         Assert.True(world.CityRules.Enabled);
         var brother = Person(world, Sex.Male, 9, home, home.Location, mother);
         var city = new LivingWorld.Domain.Cities.City(world.NextCityId(), new CellCoord(home.Location.X + 30, home.Location.Y), 0, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty);
         world.AddCity(city);
         long now = world.CurrentDate.TotalHours;
-        if (motherAway) mother.MoveTo(far, now);
+        if (motherAway) mother.MoveTo(motherAt == "fora" ? far : city.Location, now);
         home.BeginRelocation(city.Id);
         Assert.Null(ChildCare.MovingTo(world, child, home, city.Location)); // espera em casa
         Assert.Equal(city.Location, ChildCare.MovingTo(world, brother, home, city.Location));
+        brother.MoveTo(city.Location, now);
+        Assert.Null(ChildCare.MovingTo(world, brother, home, city.Location)); // já chegou: vive ali enquanto espera
+        brother.MoveTo(home.Location, now);
         Assert.Equal(motherAway ? home.Location : city.Location, ChildCare.MovingTo(world, mother, home, city.Location));
 
         var clock = new WorldClock([new LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem(), new LivingWorld.Simulation.Cities.Migration.RelocationArrivalSystem()]);
@@ -420,13 +422,34 @@ public class ChildCareTests
             foreach (var npc in new[] { mother, brother, child })
                 LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ScheduleWake(world, ctx, npc.Id.Value, world.CurrentDate.TotalHours + 1);
             clock.Tick(world);
-            if (child.CurrentLocation != was) Assert.Equal(mother.CurrentLocation, child.CurrentLocation);
+            if (child.CurrentLocation != was && Math.Abs(child.CurrentLocation.X - home.Location.X) > 3) Assert.Equal(mother.CurrentLocation, child.CurrentLocation); // na porta de casa ela brinca
             was = child.CurrentLocation;
         }
         Assert.Null(home.PendingRelocationCity);
         Assert.Equal(city.Location, home.Location);
         Assert.Equal(city.Location, child.CurrentLocation);
         Assert.Null(child.CarriedBy);
+    }
+
+    /// <summary>A partida que a migração manda não passa pela decisão de sair: quem está em casa já sai com a pequena nos braços.</summary>
+    [Fact]
+    public void The_household_the_migration_sends_away_leaves_with_the_child_in_arms()
+    {
+        var world = FromFile("{}");
+        var (_, home, mother, child, _) = House(SmallChildRules.Default, inWorld: world);
+        var now = world.ActiveCities().First();
+        mother.JoinCity(now.Id);
+        child.JoinCity(now.Id);
+        var outside = new CellCoord(now.Location.X + 400, now.Location.Y); // fora da cidade: a casa procura outra
+        home.MoveIn(new BuildingId(0), outside);
+        mother.MoveTo(outside, world.CurrentDate.TotalHours);
+        child.MoveTo(outside, world.CurrentDate.TotalHours);
+        world.AddCity(new LivingWorld.Domain.Cities.City(world.NextCityId(), new CellCoord(now.Location.X + 30, now.Location.Y), 0, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty));
+
+        new LivingWorld.Simulation.Cities.Migration.MigrationSystem().Tick(world, Ctx(world));
+
+        Assert.NotNull(home.PendingRelocationCity);
+        Assert.Equal(mother.Id.Value, child.CarriedBy);
     }
 
     [Fact]
