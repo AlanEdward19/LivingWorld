@@ -70,6 +70,9 @@ Cada mundo para na primeira cisão, e todas tiveram um acontecimento como causa.
 mesmas 20 sementes. Para repetir: `LW_CULTURE_ARM=far LW_CULTURE_STOP=1 LW_CULTURE_FROM=1 LW_CULTURE_TO=20 bash scripts/test.sh
 --project longrunning --filter "Category=Report&FullyQualifiedName~CultureCenturyReport.Peoples"` (`near`, `off`: os outros braços; ~40 min por mundo).
 
+Conferido no motor de 24/12/2026 (`6acc544a`), nas sementes 1 a 8: 7 de 8 sem contato (anos 39 a 56)
+e 0 de 8 por estrada (uma delas parou no ano 92).
+
 A migração também foi calibrada em mundo inteiro (3 vilas de 100, 20 anos). Dentro de um povo só, a casa típica fica a 5,5 pontos do
 perfil da cidade e 1 em 100 passa de 9 a 10, só pelo temperamento. A tolerância é 6: quem mal passa dela pensa em sair uma vez em
 décadas; a 15 pontos (outro povo), uma vez a cada cinco anos. O peso 5 faz, a 15 pontos, a cidade dos seus valer ~40% mais.
