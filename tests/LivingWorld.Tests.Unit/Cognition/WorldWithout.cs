@@ -46,14 +46,14 @@ internal static class WorldWithout
         });
     }
 
-    /// <summary>A vila daquele tempo. A de antes da conversa também não tinha o lugar da oficina (#195), o poço (#194), a cozinha da carestia (#191) nem a
-    /// corte (#165); a de antes dos vieses já tinha tudo isso.</summary>
+    /// <summary>A vila daquele tempo. A de antes da conversa também não tinha o lugar da oficina (#195), o poço (#194), a cozinha da carestia (#191), a
+    /// corte (#165) nem a história das cidades (#827); a de antes dos vieses já tinha tudo isso.</summary>
     private static (WorldState World, WorldClock Clock) Village(string rule, ulong seed, PsycheRules psyche)
     {
         var needs = ScenarioRunner.DefaultNeedsRules with { Psyche = psyche };
         if (rule != "gossip") return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default, needsRules: needs);
         var layout = ScenarioRunner.DefaultCityLayout;
-        return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default, crimeRules: CrimeRules.Default with { Court = null },
+        return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default with { Towns = null } /* #827 */, crimeRules: CrimeRules.Default with { Court = null },
             needsRules: needs with
             {
                 DyingInSight = DyingInSightRules.Legacy, // #1214: na vila de antes todos fugiam do doente

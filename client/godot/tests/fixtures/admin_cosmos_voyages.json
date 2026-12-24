@@ -1,0 +1,331 @@
+{
+ "timeMs": 32400000,
+ "hazards": [
+  {
+   "id": "dust",
+   "name": "Nuvem de poeira"
+  },
+  {
+   "id": "rock",
+   "name": "Choque com uma rocha"
+  },
+  {
+   "id": "flare",
+   "name": "Jato de radiação"
+  },
+  {
+   "id": "star",
+   "name": "Passagem rente a uma estrela"
+  },
+  {
+   "id": "fault",
+   "name": "Defeito a bordo"
+  }
+ ],
+ "voyages": [
+  {
+   "id": "end--3-1-1335.12.10.11_3-0",
+   "fromId": "1335.12.10.11_3",
+   "toId": "home_world",
+   "fromName": "Jolamar III",
+   "species": "sp-a445e55a",
+   "endId": "end--3-1",
+   "endType": "giantImpact",
+   "endAtMs": -9036308565485,
+   "departMs": -9047652897470,
+   "plannedArriveMs": 2249178447,
+   "etaMs": null,
+   "fromLy": [
+    26712.29583793746,
+    240.20442032690048,
+    214.0252087965691
+   ],
+   "toLy": [
+    26659.999988601263,
+    10.000010948525322,
+    55
+   ],
+   "accelerationG": 1,
+   "maxVelocityC": 0.999,
+   "status": "underway",
+   "posLy": [
+    26660.01390514255,
+    10.061271052501667,
+    55.042318480571424
+   ],
+   "distanceLy": 284.6365102860722,
+   "leftLy": 0.07574512696188772,
+   "velocityC": 0.37387484491851103,
+   "quality": 0.014079453518518519,
+   "fuel": 0.00017655031934699024,
+   "hull": 0.10501622416376455,
+   "supportYears": 2.474054611760958,
+   "health": 0.5840809465985488,
+   "ageYears": 2.7721514672662124,
+   "chance": 0.22,
+   "moments": [
+    {
+     "atMs": -9047652897470,
+     "kind": "departed",
+     "what": null,
+     "name": null,
+     "hull": 0,
+     "fuel": 0,
+     "supportYears": 0,
+     "health": 0,
+     "delayDays": 0,
+     "offKm": 0
+    },
+    {
+     "atMs": -9042380359110,
+     "kind": "hazard",
+     "what": "star",
+     "name": "Passagem rente a uma estrela",
+     "hull": 4.047752351235864e-05,
+     "fuel": 1.7137175641003704e-06,
+     "supportYears": 0,
+     "health": 5.3739840479570295e-06,
+     "delayDays": 0,
+     "offKm": 0
+    },
+    {
+     "atMs": -6123451573511,
+     "kind": "hazard",
+     "what": "fault",
+     "name": "Defeito a bordo",
+     "hull": 0,
+     "fuel": 0.0003837164429371508,
+     "supportYears": 0.6547366599154139,
+     "health": 0,
+     "delayDays": 104.7259101219095,
+     "offKm": 0
+    },
+    {
+     "atMs": -4208171869791,
+     "kind": "hazard",
+     "what": "dust",
+     "name": "Nuvem de poeira",
+     "hull": 0.035138492596536994,
+     "fuel": 0.0012685160640890183,
+     "supportYears": 0,
+     "health": 0,
+     "delayDays": 0,
+     "offKm": 0
+    },
+    {
+     "atMs": -777961010174,
+     "kind": "hazard",
+     "what": "fault",
+     "name": "Defeito a bordo",
+     "hull": 0,
+     "fuel": 0.003956925778527515,
+     "supportYears": 0.9861475176703877,
+     "health": 0,
+     "delayDays": 12.246106462062393,
+     "offKm": 0
+    },
+    {
+     "atMs": -393171856464,
+     "kind": "hazard",
+     "what": "rock",
+     "name": "Choque com uma rocha",
+     "hull": 0.8598048057161861,
+     "fuel": 0.001939057647225686,
+     "supportYears": 0.10566652781197845,
+     "health": 0.18284190313435206,
+     "delayDays": 0,
+     "offKm": 0.2065861953568223
+    }
+   ]
+  },
+  {
+   "id": "end--3-1-1335.12.10.11_3-1",
+   "fromId": "1335.12.10.11_3",
+   "toId": "home_world",
+   "fromName": "Jolamar III",
+   "species": "sp-a445e55a",
+   "endId": "end--3-1",
+   "endType": "giantImpact",
+   "endAtMs": -9036308565485,
+   "departMs": -9038616762046,
+   "plannedArriveMs": 11285920639,
+   "etaMs": 11285920639,
+   "fromLy": [
+    26712.295840644798,
+    240.20441972467682,
+    214.02520873042383
+   ],
+   "toLy": [
+    26659.999991932324,
+    9.999986409044732,
+    55
+   ],
+   "accelerationG": 1,
+   "maxVelocityC": 0.999,
+   "status": "underway",
+   "posLy": [
+    26660.01166815482,
+    10.051384717892063,
+    55.03550594866965
+   ],
+   "distanceLy": 284.63652949416763,
+   "leftLy": 0.06355149656064776,
+   "velocityC": 0.3454558720078341,
+   "quality": 0.11866435425925925,
+   "fuel": 0.0004918151904935436,
+   "hull": 0.999982317948147,
+   "supportYears": 5.7311647414960945,
+   "health": 0.7889438267013555,
+   "ageYears": 1.6301702390563322,
+   "chance": 1,
+   "moments": [
+    {
+     "atMs": -9038616762046,
+     "kind": "departed",
+     "what": null,
+     "name": null,
+     "hull": 0,
+     "fuel": 0,
+     "supportYears": 0,
+     "health": 0,
+     "delayDays": 0,
+     "offKm": 0
+    },
+    {
+     "atMs": -9033344226290,
+     "kind": "hazard",
+     "what": "star",
+     "name": "Passagem rente a uma estrela",
+     "hull": 1.768205185304761e-05,
+     "fuel": 6.3063219192461966e-06,
+     "supportYears": 0,
+     "health": 1.2157728472300024e-05,
+     "delayDays": 0,
+     "offKm": 0
+    }
+   ]
+  },
+  {
+   "id": "end--2-0-1324.-9.-17.13_1-0",
+   "fromId": "1324.-9.-17.13_1",
+   "toId": "home_world",
+   "fromName": "Nevetanor I",
+   "species": "sp-0c8a102c",
+   "endId": "end--2-0",
+   "endType": "giantImpact",
+   "endAtMs": -4761292649054,
+   "departMs": -4793792805654,
+   "plannedArriveMs": 9532895626879,
+   "etaMs": 9532895626878,
+   "fromLy": [
+    26485.344900315165,
+    -161.936912608411,
+    -324.40562114330356
+   ],
+   "toLy": [
+    26659.999998292828,
+    10.000015712638433,
+    55
+   ],
+   "accelerationG": 1,
+   "maxVelocityC": 0.999,
+   "status": "underway",
+   "posLy": [
+    26543.667535588876,
+    -104.52195663711136,
+    -197.71057519871744
+   ],
+   "distanceLy": 451.68056846094277,
+   "leftLy": 300.85072518926995,
+   "velocityC": 0.9989999999999999,
+   "quality": 0.21857735511574075,
+   "fuel": 0.0320089798953561,
+   "hull": 1,
+   "supportYears": 25.862819835927954,
+   "health": 0.8992117887745986,
+   "ageYears": 1.8216345714739157,
+   "chance": 0.9,
+   "moments": [
+    {
+     "atMs": -4793792805654,
+     "kind": "departed",
+     "what": null,
+     "name": null,
+     "hull": 0,
+     "fuel": 0,
+     "supportYears": 0,
+     "health": 0,
+     "delayDays": 0,
+     "offKm": 0
+    }
+   ]
+  },
+  {
+   "id": "end--2-0-1324.-9.-17.13_1-1",
+   "fromId": "1324.-9.-17.13_1",
+   "toId": "home_world",
+   "fromName": "Nevetanor I",
+   "species": "sp-0c8a102c",
+   "endId": "end--2-0",
+   "endType": "giantImpact",
+   "endAtMs": -4761292649054,
+   "departMs": -4773997414616,
+   "plannedArriveMs": 9552690888486,
+   "etaMs": 9552690888486,
+   "fromLy": [
+    26485.34490117675,
+    -161.93691392971365,
+    -324.405621043327
+   ],
+   "toLy": [
+    26660.000012484365,
+    9.999990307627149,
+    55
+   ],
+   "accelerationG": 1,
+   "maxVelocityC": 0.999,
+   "status": "underway",
+   "posLy": [
+    26543.42522910687,
+    -104.76050662832222,
+    -198.2369522666363
+   ],
+   "distanceLy": 451.68056436365276,
+   "leftLy": 301.4773719034159,
+   "velocityC": 0.9989999999999999,
+   "quality": 0.4476906773148148,
+   "fuel": 0.03559606752030243,
+   "hull": 1,
+   "supportYears": 30.605998711689047,
+   "health": 0.8342218155878782,
+   "ageYears": 1.4791403306877573,
+   "chance": 0.9,
+   "moments": [
+    {
+     "atMs": -4773997414616,
+     "kind": "departed",
+     "what": null,
+     "name": null,
+     "hull": 0,
+     "fuel": 0,
+     "supportYears": 0,
+     "health": 0,
+     "delayDays": 0,
+     "offKm": 0
+    },
+    {
+     "atMs": -1334290487247,
+     "kind": "hazard",
+     "what": "flare",
+     "name": "Jato de radiação",
+     "hull": 0,
+     "fuel": 0,
+     "supportYears": 0,
+     "health": 0.09108333698259677,
+     "delayDays": 0,
+     "offKm": 0
+    }
+   ]
+  }
+ ]
+}

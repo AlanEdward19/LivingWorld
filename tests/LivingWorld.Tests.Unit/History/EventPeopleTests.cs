@@ -156,6 +156,17 @@ public class EventPeopleTests
         Assert.Equal([new NpcId(5)], Assert.Single(world.Facts).Participants);
     }
 
+    /// <summary>#1166: a reação a uma passagem entra na vida de quem reagiu e de quem atravessava.</summary>
+    [Fact]
+    public void A_witnessed_passage_names_who_reacted_and_who_was_crossing()
+    {
+        var world = World(threshold: 0);
+
+        Ctx(world).LogEvent(WorldEventKind.PassageWitnessed, "5|7|Light|Flee|Open", sourceSystem: "teste");
+
+        Assert.Equal([new NpcId(5), new NpcId(7)], Assert.Single(world.Facts).Participants);
+    }
+
     [Theory]
     [InlineData(WorldEventKind.AsteroidImpact, "999999|2|3|4")]
     [InlineData(WorldEventKind.GridFailure, "1|2|3")]
@@ -191,7 +202,7 @@ public class EventPeopleTests
         "npcId", "npcIds", "npcAId", "spouseAId", "pretendenteId", "candidatoId", "fundadorId", "attackerId", "defenderId", "childId", "hostId", "ajudanteId",
         "compradorId", "mortoId", "pacienteZeroId", "ladraoId", "criancaId", "quemSaiuId", "infielId", "traidoId", "aprendizId", "maeId", "donoId",
         "autorId", "agressorId", "denuncianteId", "acusadoId", "herdeiroId", "vitimaId", "tomadorId", "pagadorId", "quemId", "quem", "observadorId",
-        "quemVoltouId", "fantasmaId", "criançaId", "vendedorId", "paiId", "quemSoubeId", "spouseBId", "npcBId", "quemDecidiuId", "doenteId",
+        "quemVoltouId", "fantasmaId", "criançaId", "vendedorId", "paiId", "quemSoubeId", "quemAtravessaId", "spouseBId", "npcBId", "quemDecidiuId", "doenteId",
         "liderId", "novoLiderId", "antigoLiderId", "juizId", "idosoId", "acolhedorId",
     ];
 
