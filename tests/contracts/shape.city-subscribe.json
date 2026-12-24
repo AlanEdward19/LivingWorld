@@ -183,6 +183,7 @@
           "species": "string"
         }
       ],
+      "bodyReach": "number",
       "buildingStates": [
         {
           "buildingId": "number",
@@ -257,6 +258,7 @@
               "material": "number"
             }
           ],
+          "houseOfFounderId?": "number",
           "id": {
             "value": "number"
           },

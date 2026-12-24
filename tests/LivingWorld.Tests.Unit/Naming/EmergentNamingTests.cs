@@ -1,11 +1,14 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Visual.Observable;
+using LivingWorld.Domain.Cultures;
 using LivingWorld.Domain.Emergence;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Naming;
+using LivingWorld.Domain.Organizations;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Cultures;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Naming;
 using LivingWorld.Simulation.Scenarios;
@@ -60,6 +63,34 @@ public class EmergentNamingTests
         var clock = new WorldClock([new EmergentNamingSystem()], sink: log);
         clock.Run(world, world.Calendar.HoursPerMonth);
         return log;
+    }
+
+    /// <summary>O que o mundo já tinha quando o bloco foi ligado (remédio, povo separado, ideologia, organização) ganha nome na passada do mês, de quem é dele.</summary>
+    [Fact]
+    public void A_remedy_a_people_an_ideology_and_an_organization_are_named_by_their_own_people()
+    {
+        var (world, maker, _, stranger, _) = Discovered();
+        var remedy = Preparation.Create(ChemistryRules.Fertility, [new Ingredient(1, 2)], maker.Id.Value, 0, 0);
+        var chemistry = world.Invention!.Chemistry ??= new ChemistryLedger();
+        chemistry.Add(remedy);
+        chemistry.Learn(new KnownPreparation(maker.Id.Value, remedy.Id, 1000, DesignOrigin.Invented, 0, 500, 0));
+        world.UseCultures(new CultureRules { Ideologies = new() });
+        world.Cultures!.Ensure(9, _ => (int[])world.CultureModel!.Norm.Clone()).Parent = maker.Culture.Id;
+        var ideology = new Ideology { Id = 1, Founder = stranger.Id.Value, City = stranger.City.Value, Axes = [0], Values = [9_000] };
+        ideology.Add(new IdeologyFollower(stranger.Id.Value, 0));
+        world.Cultures.Ideologies = [ideology];
+        world.UseOrganizations(new OrganizationRules());
+        var guild = new Organization(1, "guilda", maker.City, null, 0, [maker.Id.Value], [new OrganizationMember(maker.Id.Value, 0, OrganizationMember.Member)]);
+        guild.Lead(maker.Id.Value, 0);
+        world.Organizations!.Add(guild);
+        Month(world);
+
+        int? NamedBy(string entity) => world.Denominations!.Items.Where(d => d.Entity == entity).Select(d => (int?)d.Culture).SingleOrDefault();
+        Assert.Equal(maker.Culture.Id, NamedBy(Denominating.OfRemedy(remedy.Id)));
+        Assert.Equal(9, NamedBy(Denominating.OfCulture(9)));
+        Assert.Equal(stranger.Culture.Id, NamedBy(Denominating.OfIdeology(1)));
+        Assert.Equal(maker.Culture.Id, NamedBy(Denominating.OfOrganization(1)));
+        Assert.Null(NamedBy(Denominating.OfCulture(maker.Culture.Id))); // o povo do começo já tem o nome do período
     }
 
     [Fact]

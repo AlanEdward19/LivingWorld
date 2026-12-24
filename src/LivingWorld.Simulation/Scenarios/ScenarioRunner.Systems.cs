@@ -119,7 +119,11 @@ public static partial class ScenarioRunner
         new MaterializationSystem(),
         new SettlementFoundingSystem(),
         new SpatialSettlementFoundingSystem(),
+        new LivingWorld.Simulation.Cultures.IdeologySystem(), // #61: lê o ano que a cultura vai virar logo a seguir (só com CultureValues.Ideologies)
+        new LivingWorld.Simulation.Cultures.CultureSystem(), // #115: a virada do ano da cultura, com cidades e casas do ano já no lugar
+        new LivingWorld.Simulation.Organizations.OrganizationSystem(), // #116: o mês das organizações, com laços, casas e cidades do mês já no lugar
         new PlayerSearchSystem(),
+        new LivingWorld.Simulation.Cognition.DeathNews(), // #144: só por evento agendado
         new PossessionSystem(), // AD-197f: a disputa de vontade da posse comum (só eventos agendados)
         new PlayerWalkSystem(), // #248: o corpo conduzido anda a cada tick fino pelo rumo mantido (só eventos agendados)
         new BodyTaskSystem(), // #243: cortar lenha rende unidade a unidade, no instante em que sai (só eventos agendados)

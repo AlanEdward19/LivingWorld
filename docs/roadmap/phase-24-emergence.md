@@ -6,7 +6,7 @@ entidade emergente existe, funciona e entra na conta **antes de ter nome** (ADR-
 Nomear é etiquetar o que o motor já instanciou — nunca criar fato.
 
 > **Status: parcial.** Entregue: mobilidade por composição (AD-110), consumo por todo deslocamento (#61 fatia A) e invenção física sobre água (AD-141, `docs/domain/invention.md`).
-> Nomeação por cultura, limiar de novidade e linhagens: `docs/domain/emergent-names.md`. Resto (ideologia, potência): #61. As tasks não entregues continuam com critério de intenção; o critério final é escrito ao ativar a fatia (`rules/eval-criteria.md`).
+> Nomeação por cultura, limiar de novidade e linhagens: `docs/domain/emergent-names.md`. Ideologia: `docs/domain/ideology.md`. Resto (potência): #61. As tasks não entregues continuam com critério de intenção; o critério final é escrito ao ativar a fatia (`rules/eval-criteria.md`).
 
 ## Tasks
 1. **Especiação como aritmética**: distância genética acumulada (Fase 7) + isolamento

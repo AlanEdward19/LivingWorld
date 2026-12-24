@@ -19,6 +19,7 @@ const NEAR := 0.2 ## #597: até tanto (células) do começo, o BLEND cobre; alé
 
 var cells: Array = [] ## Vector2i da rota, como veio
 var points := PackedVector3Array()
+var ground := PackedFloat32Array() ## #308: a altura do chão em cada ponto; vazio no mundo plano
 var along := PackedFloat32Array() ## distância acumulada até cada ponto
 var total := 0.0
 var start_tick := 0.0
@@ -28,6 +29,7 @@ var position := Vector3.ZERO
 var heading := Vector3.ZERO
 var start_offset := Vector3.ZERO
 var done := false
+var done_at := INF ## #1129: o tick em que se viu a chegada: dali em diante o ponto não muda e `step` não refaz a conta
 var taper := 0.0 ## 0 nas pontas e 1 no meio (o desvio de AD-197r some nas pontas: chega e sai do lugar exato)
 var pace := 0.0 ## #597: células por hora do mundo (o passo da perna do motor); a caminhada inteira anda nele
 var lead := 0.0 ## #597: o trecho de onde estava desenhado até o começo da rota (0 quando perto: o BLEND cobre)
@@ -49,13 +51,17 @@ func setup(route_cells: Array, start: float, arrival: float, from: Vector3, heig
 	points.resize(route_cells.size() + first)
 	along.resize(route_cells.size() + first)
 	if first > 0:
-		points[0] = Vector3(from.x, 0.0, from.z)
+		points[0] = Grid.on_ground(from, minf(float(heights.get(0, 0.0)), 0.0)) # #308: quem sai de um lugar de gruta parte do piso dela
 		for i in via.size():
 			points[i + 1] = via[i]
 	for i in route_cells.size():
 		points[i + first] = Grid.to_world(route_cells[i], float(heights.get(i, 0.0)))
 	for i in points.size():
 		along[i] = 0.0 if i == 0 else along[i - 1] + points[i].distance_to(points[i - 1])
+	ground = PackedFloat32Array()
+	if Grid.hilly():
+		for point in points:
+			ground.append(Grid.lift_at(point.x, point.z))
 	total = along[points.size() - 1]
 	lead = along[first]
 	pace = (total - lead) / (arrival - start)
@@ -64,6 +70,14 @@ func setup(route_cells: Array, start: float, arrival: float, from: Vector3, heig
 	start_offset = offset if first == 0 else Vector3.ZERO
 	position = from
 	return true
+
+
+## #308: o relevo mudou no meio da caminhada (um lote nivelado): cada ponto fica à mesma altura do chão de agora.
+func relift() -> void:
+	for i in ground.size():
+		var now := Grid.lift_at(points[i].x, points[i].z)
+		points[i].y += now - ground[i]
+		ground[i] = now
 
 
 ## #597: o passo da perna em m/s de mundo (o que o boneco anda; o mesmo com o trecho de chegada até a rota).
@@ -88,6 +102,8 @@ func fraction(tick: float) -> float:
 
 ## Põe `position`/`heading` no ponto da rota em que o boneco está neste tick: o que o passo da perna anda desde a saída.
 func step(tick: float) -> void:
+	if done and tick >= done_at:
+		return
 	var d := fraction(tick) * total
 	var last := points.size() - 1
 	while cursor < last - 1 and along[cursor + 1] < d:
@@ -103,7 +119,10 @@ func step(tick: float) -> void:
 		position += Vector3(-heading.z, 0, heading.x).normalized() * LANE * taper
 	if d < BLEND:
 		position += start_offset * (1.0 - d / BLEND)
+	if not ground.is_empty(): # #308: entre duas células o corpo pisa a encosta, não a corda reta entre elas
+		position.y += Grid.lift_at(position.x, position.z) - lerpf(ground[cursor], ground[cursor + 1], f)
 	done = d >= total
+	done_at = tick if done else INF
 
 
 ## #838: os pontos desta rota que o boneco ainda não alcançou, sem o último, se a próxima (`next_cells`) sai de onde esta acaba.

@@ -8,6 +8,7 @@ const Soundscape := preload("res://Scenes/soundscape.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
+const CavePlaces := preload("res://Scenes/cave_places.gd") ## #308: quem dorme na gruta fica dentro dela
 const CareerPanel := preload("res://Scenes/career_panel.gd") ## #298: os avisos da pessoa e os da casa (o lixo de quem jogou comida fora)
 
 signal menu_requested() ## F10 ou "Voltar ao menu" na pausa: o Boot volta ao menu principal
@@ -24,7 +25,7 @@ const Registry := preload("res://Store/entity_registry.gd")
 const PowerWire := preload("res://Scenes/power/power_wire.gd") ## #692: o bloco `Presentation` do cenário
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
-const DevSteps := preload("res://Scenes/dev_steps.gd")
+const DevSteps := preload("res://Scenes/dev/step_args.gd")
 const FamilyBuilder := preload("res://Scenes/family_builder.gd")
 const AppUi := preload("res://Scenes/app_ui.gd")
 const Shortcuts := preload("res://Scenes/shortcuts.gd")
@@ -43,6 +44,7 @@ const MenuSteps := preload("res://Scenes/menu/menu_steps.gd")
 const CityReading := preload("res://Scenes/city_reading.gd")
 const RoadSync := preload("res://Scenes/road_sync.gd")
 const RoadBook := preload("res://Store/road_book.gd")
+const DeltaPrep := preload("res://Store/delta_prep.gd")
 const CosmosGate := preload("res://Scenes/cosmos/cosmos_gate.gd")
 
 var transport
@@ -81,13 +83,14 @@ var ghost ## #783: o fantasma que o corpo do jogador vê
 var feedback ## #232: sons, poeira e números do retorno de ação
 var creator ## AD-197q: criador de personagem pelo motor
 var spectating := false ## #63 (Fase 25 task 6): só assistir: nenhuma superfície de escrita no mundo (nada vai a /players/*)
-var spectate_button: Button
+var observer_menu ## #1190: Scenes/observer_menu.gd, o ☰ da barra
 var spectator_banner: Label
 const SPECTATOR_TEXT := "Modo espectador: você vê o mundo como ele é (a verdade, não o que alguém acredita). Nada aqui age no mundo."
 var admin_window
 var family_builder
 var economy
 var technology
+var society ## história da cidade (#125)
 var timeline ## linha do tempo dos acontecimentos (EventTimeline)
 var reading ## CityReading (AD-177): pilha sob o cursor (Tab), raio-x (X) e planta (P)
 var cosmos ## #689: CosmosGate, a porta do mapa para o planeta, o sistema, a galáxia e o multiverso
@@ -106,7 +109,6 @@ var player_frame ## #222: PlayerFrame
 var aim_highlight ## #233: AimHighlight, o anel do alvo do E
 var reach_ring ## #234: ReachRing, o alcance do golpe em volta do corpo quando mira alguém
 var weather_label: Label ## AD-180: indicador do tempo do dia
-var top_buttons: Dictionary = {} ## #533: os botões que encurtam em janela estreita
 var last_weather: Dictionary = {} ## #533: o último tempo do motor sob a câmera (o texto da barra junta com a estação)
 var loading: Control
 var tooltip: PanelContainer
@@ -121,7 +123,7 @@ var home_freight ## #265: HomeFreightLayer, o transporte do móvel (nas mãos, c
 var modal ## #240: Modal, o registro único de popup aberto
 var popup_hold ## #240: PopupHold, o pedido de pausa de popup ao motor
 var first_steps ## FirstSteps: dicas da primeira vez e ajuda
-var help_button: Button
+var menu_button: Button ## #1190: o ☰, que abre o menu de quem observa
 var world_button: Button ## "◀ Mapa do mundo", só dentro de uma cidade
 var curtain: ColorRect ## cortina que se abre ao chegar o primeiro retrato
 var curtain_label: Label ## #552: o que a cortina espera (vazio na abertura do mundo)
@@ -213,6 +215,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	director = FollowDirector.new(self)
 	stream = CursorStream.new(transport, get_tree())
 	stream.validate_shapes = validate_shapes
+	stream.prepare_delta = DeltaPrep.prepare # #1092
 	stream.prepare = store.prepare_snapshot # #536: o retrato do mundo/cidade é lido fora do quadro
 	stream.delta_check_every = 30 if validate_shapes else 1 # AD-189: no jogo, amostra (os testes conferem tudo)
 	if sleeper.is_valid():
@@ -271,9 +274,16 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	_world_named = false
 	if resume_body:
 		_resume_early() # #563: o corpo lembrado volta enquanto o mundo baixa (sem esperar): começa assim que o nome do mundo chega
-	await all_of([_load_actions.bind(mine), _load_calendar.bind(mine), _load_world_info.bind(mine), PowerWire.load_into.bind(self, mine)])
+	await all_of([_load_actions.bind(mine), _load_calendar.bind(mine), _load_world_info.bind(mine), _load_relief.bind(mine), PowerWire.load_into.bind(self, mine)])
 	if mine != _starts:
 		return
+	world_view.terrain.use_relief(relief_view) # depois da escala: metros viram unidades da grade
+	CavePlaces.use(relief_view)
+	world_view.mines.show_caves(relief_view.get("caveMouths", []))
+	if not Grid.hilly():
+		world_view.mines.show_mines([]) # a mina do mundo de antes não fica no plano
+	refresh_mines()
+	store.buildings_changed.connect(func(_ids: Array) -> void: refresh_relief())
 	mark_entry("info")
 	await _hold_world_for_body()
 	if mine != _starts:
@@ -327,6 +337,59 @@ func _load_world_info(mine: int) -> void:
 		technology.axis_names = identity.axes
 
 
+## #308: o relevo do motor antes do primeiro desenho (mundo plano, ou servidor sem a rota: o chão de sempre).
+func _load_relief(mine: int) -> void:
+	var response: Dictionary = await api.world_relief()
+	if mine != _starts:
+		return
+	relief_view = response.body if response.ok and response.body is Dictionary else {}
+
+
+var relief_view: Dictionary = {} ## #308: a última resposta de `GET /world/relief`
+var _relief_pending := false
+var _relief_again := false ## outro prédio chegou com o pedido em curso: a resposta pode não o ter
+var underground ## Underground (#308): o corte do chão (U) e a gruta por dentro (G)
+var _mines_pending := false
+
+
+## #308: as minas abertas (`GET /world/mines`), no passo das árvores; só em mundo com relevo.
+func refresh_mines() -> void:
+	if _mines_pending or not Grid.hilly() or api == null or world_view == null:
+		return
+	_mines_pending = true
+	var response: Dictionary = await api.world_mines()
+	_mines_pending = false
+	if response.ok and is_inside_tree():
+		world_view.mines.show_mines(response.body.mines)
+
+
+## #308: um prédio novo nivela o lote dele na encosta: as alturas mudam e o chão é refeito em segundo plano. Só em mundo com relevo.
+func refresh_relief() -> void:
+	if not Grid.hilly():
+		return
+	if _relief_pending:
+		_relief_again = true
+		return
+	_relief_pending = true
+	_relief_again = false
+	var mine := _starts
+	var response: Dictionary = await api.world_relief()
+	while mine == _starts and is_inside_tree() and world_view != null and world_view.terrain.building():
+		await get_tree().process_frame # o outro fio ainda lê as alturas de antes
+	_relief_pending = false
+	if mine != _starts or not is_inside_tree():
+		return
+	if _relief_again:
+		refresh_relief()
+	if not response.ok:
+		return
+	relief_view = response.body
+	world_view.npcs.keep_heights()
+	if world_view.terrain.use_relief(relief_view):
+		CavePlaces.use(relief_view)
+		world_view.relief_changed()
+
+
 ## #238: a chave do mundo (o nome, ou o período) das preferências locais; #563: o Continuar a espera para achar o corpo lembrado.
 func _on_world_named(identity: Dictionary, mine: int) -> void:
 	if mine != _starts:
@@ -365,8 +428,7 @@ func _on_clock_status(status: Dictionary) -> void:
 	if not bool(status.isPaused):
 		admin_window.note_running()
 	pause_label.text = admin_window.pause_banner(status)
-	pause_label.tooltip_text = pause_label.text
-	pause_label.visible = pause_label.text != "" # #533: vazia, a faixa de pausa não toma espaço do clima
+	_show_pause()
 	NpcActor.frozen = clock_paused(status)
 	# rota (AD-181); #222: pelo ritmo do motor; #596 (AD-404): o instante com a fração (não a hora cheia) e o Δ do tick em vigor
 	world_view.npcs.clock.set_status(WorldTime.hours_f(status.get("atMs"), -1.0), hours_per_second(status), clock_paused(status),
@@ -609,6 +671,7 @@ func _process(delta: float) -> void:
 	_trees_clock += delta
 	if _trees_clock >= TREES_EVERY:
 		refresh_trees()
+		refresh_mines()
 	if player_hud != null and player_hud.is_active:
 		_player_view_effects()
 	elif not _eye_hidden.is_empty() or _marked != -1:
@@ -645,6 +708,7 @@ func _process(delta: float) -> void:
 		director.watch_step(delta)
 		director.step(delta)
 		follow_label.text = director.label()
+	selection.keep_name_clear()
 	_hover_clock += delta
 	if _hover_clock >= 0.07:
 		_update_hover(_hover_clock)
@@ -918,6 +982,28 @@ func _apply_model(id: int, profession: int, age_years: float) -> void:
 
 
 ## NPC em foco mudou de ação: toca o som do catálogo (só o selecionado, para não virar barulho de multidão).
+## #956: o motor moveu o corpo do jogador: se foi sem ordem dele (o livre-arbítrio), a posição na tela é relida.
+func _on_engine_moved(id: int, _from: Vector2i, to: Vector2i, _action: int) -> void:
+	if player_hud != null and player_hud.is_active and id == player_hud.npc_id:
+		player_hud.engine_at(to)
+
+
+## #956: o que o motor diz do poder do corpo do jogador (no ar, disparando): quem se desloca por poder próprio não saiu do lugar sem querer.
+func _on_body_observed(id: int) -> void:
+	if player_hud != null and player_hud.is_active and id == player_hud.npc_id and store.npcs.has(id):
+		player_hud.note_power(store.npcs[id].get("power", {}))
+
+
+## #956: o corpo já está longe demais para andar até lá na tela: corta a cena (a cortina cobre e abre) e diz o que houve.
+func _on_body_carried(text: String) -> void:
+	cover_entry(true, 0.35, text)
+	cover_entry(false, CARRIED_CUT_S)
+	toasts.push(text)
+
+
+const CARRIED_CUT_S := 0.8
+
+
 func _on_focus_action(id: int, _from: Vector2i, _to: Vector2i, action: int) -> void:
 	if id == selected_npc:
 		ambience.play_action(action)
@@ -956,6 +1042,9 @@ func _update_hover(delta: float) -> void:
 	if player_mode or (cosmos != null and cosmos.active()): # AD-197p: a mira diz o que o E alcançaria; a dica grande do espectador não aparece
 		tooltip.visible = false
 		return
+	if underground != null and underground.is_open(): # #308: o painel do corte diz o que está sob o mouse
+		tooltip.visible = false
+		return
 	selection.update_hover(delta)
 
 
@@ -971,7 +1060,23 @@ func _show_city_summary(city_id: String) -> void:
 # --- janelas (WindowRouter) -------------------------------------------------
 
 func _info_windows() -> Array:
-	return [brain_panel, narrative, economy, technology, admin_window]
+	return [brain_panel, narrative, economy, technology, society, admin_window]
+
+
+## #1190: a lista de pessoas (L); aberta pelo menu, o foco vai para ela: quem está no controle ou no teclado já anda pelos nomes.
+func toggle_people(focus: bool = false) -> void:
+	list_panel.visible = not list_panel.visible
+	if not list_panel.visible:
+		return
+	if list_panel.rows.is_empty():
+		await list_panel.load_page()
+	if focus and list_panel.visible:
+		list_panel.focus_list()
+
+
+func toggle_minimap() -> void: # #222: minimapa sob demanda (K)
+	minimap_wanted = not minimap_wanted
+	minimap.visible = minimap_wanted
 
 
 ## Compatibilidade com quem pedia "só uma": agora as janelas convivem; `keep` só vem para a frente.
@@ -1011,7 +1116,7 @@ func _toggle_admin() -> void:
 func _probe_technologies(culture_id: int) -> void:
 	var response: Dictionary = await api.technologies(culture_id)
 	if culture_id == npc_panel.culture_id:
-		npc_panel.tech_button.visible = response.ok and not response.body.is_empty() and npc_panel.lod != 2
+		npc_panel.has_technologies = response.ok and not response.body.is_empty() and npc_panel.lod != 2
 
 
 func open_treasury(city_id: String) -> void:
@@ -1042,6 +1147,12 @@ func open_beliefs(city_id: String) -> void:
 	if city_id != "":
 		await narrative.show_beliefs(city_id, city_panel.city_name)
 		router.opened(narrative)
+
+
+func open_city_history(city_id: String) -> void:
+	if city_id != "":
+		await society.show_city(city_id, city_panel.city_name)
+		router.opened(society)
 
 
 func _toggle_reports() -> void:
@@ -1255,17 +1366,12 @@ func open_creator() -> void:
 func set_spectating(on: bool) -> bool:
 	if on and player_hud.is_active:
 		toasts.push("Saia do personagem antes de só assistir.")
-		if spectate_button != null:
-			spectate_button.set_pressed_no_signal(false)
 		return false
 	spectating = on
-	if spectate_button != null:
-		spectate_button.set_pressed_no_signal(on)
 	if spectator_banner != null:
 		spectator_banner.visible = on
-	if npc_panel != null and npc_panel.get("incarnate_button") != null:
-		npc_panel.incarnate_button.disabled = on
-		npc_panel.incarnate_button.tooltip_text = "Modo espectador: só assistir" if on else ""
+	if inspector != null:
+		inspector.update_actions() # #1190: quem só assiste tem "Seguir" como ação principal
 	return true
 
 
@@ -1850,6 +1956,8 @@ func _on_camera_mode(mode: String) -> void:
 	if crosshair != null:
 		crosshair.visible = mode != rig.ISO and not (modal != null and modal.active)
 	set_player_mode(mode != rig.ISO and player_hud != null and player_hud.is_active)
+	if world_view != null and world_view.building_labels != null:
+		world_view.building_labels.set_street_view(mode != rig.ISO) # #998
 	if player_hud != null and player_hud.is_active: # AD-197r: o olho fica na altura da cabeça; na 1ª pessoa a própria cabeça não se desenha
 		var own = world_view.npc_nodes.get(player_hud.npc_id)
 		if own != null:
@@ -1888,6 +1996,12 @@ func sync_chrome() -> void:
 		help_label.visible = not player_mode and not creating
 	if top_bar != null:
 		top_bar.visible = not player_mode and not creating
+		_show_pause()
+
+
+## #1225: o aviso de pausa fica sob a barra, inteiro, e aparece junto com ela (quem joga tem a própria faixa).
+func _show_pause() -> void:
+	pause_label.visible = pause_label.text != "" and top_bar.visible
 
 
 func set_player_mode(on: bool) -> void:
@@ -1896,6 +2010,8 @@ func set_player_mode(on: bool) -> void:
 		return
 	player_mode = on
 	player_hud.set_rpg(on)
+	if on and reading != null and not reading.labels_on:
+		reading.set_labels(true) # #1190: os nomes desligados são de quem observa; quem joga vê as placas
 	if side_panel != null:
 		side_panel.visible = not on
 	if list_panel != null and on:
@@ -1916,7 +2032,7 @@ func set_player_mode(on: bool) -> void:
 		help_label.text = AppUi.PLAYER_HELP if on else AppUi.HELP
 	sync_chrome() # #222: a moldura mostra as teclas e a hora do jogador
 	if world_view != null and world_view.cities != null:
-		world_view.cities.set_labels_visible(not on) # #246: a placa 3D da cidade ("1 na cidade · 0 na rua · parado 1") cobria a tela em 3ª pessoa
+		world_view.cities.set_labels_visible(not on and reading.labels_on) # #246: a placa 3D da cidade ("1 na cidade · 0 na rua · parado 1") cobria a tela em 3ª pessoa
 	if on:
 		announce_area()
 		fade_key_hints()
@@ -2071,7 +2187,7 @@ func player_actor() -> Node3D:
 func _follow_body_scope() -> void:
 	if _seeking_body or _inside_busy or (stage != null and stage.active) or _inside_by_body >= 0 or not store.kind in ["City", "World"]:
 		return
-	var want: Array = BodyScope.wanted(store.kind, player_hud.fine, store.city, store.cities)
+	var want: Array = BodyScope.wanted(store.kind, player_hud.fine, store.city, store.cities, store.body_reach)
 	if want.is_empty() or not body_scope.may_ask(Time.get_ticks_msec()):
 		return
 	_seeking_body = true
@@ -2088,7 +2204,8 @@ func _seek_body() -> void:
 		var city_id := String(scope.get("cityId", {}).get("value", "")) if scope.get("cityId") is Dictionary else ""
 		if int(scope.get("kind", 0)) == 1 and city_id != "" and (store.kind != "City" or String(store.city.get("id", "")) != city_id):
 			await enter_scope("City", city_id)
-		elif int(scope.get("kind", 0)) == 0 and store.kind != "World":
+		elif int(scope.get("kind", 0)) == 0 and store.kind != "World" and (player_hud.fine == Vector2.INF \
+				or not BodyScope.wanted(store.kind, player_hud.fine, store.city, store.cities, store.body_reach).is_empty()): # #956: perto da borda a cidade serve
 			await enter_scope("World", "")
 	_body_missing_since = Time.get_ticks_msec() # dá tempo ao novo fluxo de trazer o corpo antes de perguntar de novo
 	_seeking_body = false

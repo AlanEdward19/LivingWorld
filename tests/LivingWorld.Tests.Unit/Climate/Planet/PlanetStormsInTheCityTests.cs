@@ -170,4 +170,32 @@ public sealed class PlanetStormsInTheCityTests
         Assert.InRange(mean, -0.06, 0.06);
         Assert.InRange(sd, 0.94, 1.06);
     }
+
+    /// <summary>#966: o vento do ciclone chega à cidade. Dias de vendaval por ano contra os da Irlanda (Met Éireann: Valentia 9, Dublin 8, Shannon 7,
+    /// Claremorris 5), do interior da Inglaterra (menos de 6) e de lugares sem ele.</summary>
+    [Theory]
+    [InlineData("Valentia", 51.9, -10.2, 3, 14)]
+    [InlineData("Dublin", 53.4, -6.2, 3, 14)]
+    [InlineData("Shannon", 52.7, -8.9, 3, 14)]
+    [InlineData("Claremorris", 53.7, -9, 3, 14)]
+    [InlineData("Birmingham", 52.5, -1.9, 0.5, 6)]
+    [InlineData("Paris", 48.9, 2.4, 0, 3)]
+    [InlineData("Cairo", 30, 31.2, 0, 0.2)]
+    public void Midlatitude_cyclones_bring_the_gales_of_the_temperate_coast(string place, double lat, double lon, double least, double most)
+    {
+        const int Years = 10;
+        var rules = new StormRules { Gale = new GaleRules { CycloneWindShare = 1 } };
+        PlanetWeather windy = new(Climate, 7, 24, 360, rules), silent = new(Climate, 7, 24, 360, new StormRules { Gale = new GaleRules() });
+        var site = Site(lat, lon);
+        double Days(PlanetWeather weather) => (PlanetStorms.WindsFrom(weather, site, 0, 24 * 360 * Years, 17.2) ?? []).Chunk(24).Count(d => d.Max() >= 17.2) / (double)Years;
+        double days = Days(windy);
+        Assert.True(days >= least && days <= most, $"{place}: {days} dias por ano");
+        Assert.True(Days(silent) <= 0.3, "sem o campo, só o furacão");
+        for (int day = 0; day < 360; day++) // o tempo do dia vê o mesmo vento, e a chuva não muda
+        {
+            var (a, b) = (PlanetStorms.Passing(windy, rules, site, day, 24), PlanetStorms.Passing(silent, silent.Storms!, site, day, 24));
+            Assert.Equal((b.CycloneNear, b.RainMm), (a.CycloneNear, a.RainMm));
+            Assert.True(a.WindMs == b.WindMs || a.WindMs >= 17.2 && PlanetStorms.WindsFrom(windy, site, day * 24, 24, 17.2) is not null);
+        }
+    }
 }

@@ -14,6 +14,10 @@ A coisa ganha nome **na hora em que nasce**, dado pelo povo de quem a fez; cada 
 | Técnica composta | `technology:{categoria}:{vetor}` | cultura que a tem |
 | Ofício nascido ([emergent-trades](emergent-trades.md)) | `trade:{id}` | cultura de quem o exerce (com ou sem este bloco) |
 | Linhagem | `lineage:{id}` | cultura de quem é dela |
+| Remédio e outro preparado | `remedy:{id}` | cultura de quem sabe preparar |
+| Povo separado ([culture](culture.md)) | `culture:{id}` | ele mesmo |
+| Ideologia ([ideology](ideology.md)) | `ideology:{id}` | cultura de cada adepto |
+| Organização | `organization:{id}` | cultura dos membros |
 
 Tipo novo de coisa entra com `AtBirth` onde ele nasce e uma linha em `EmergentNamingSystem.Sources`. O **fato** (cultura, coisa, token, quando, quem) é canônico
 (`Denominations`). O **texto** não: é uma palavra feita das sílabas da cultura e do token, sempre a mesma; a LLM pode propor outra, que só troca o
@@ -60,6 +64,6 @@ Quem ainda está só na população agregada de uma cidade não entra na conta; 
 
 ## Leitura e medida
 - `GET /names`: o que tem nome, em que cultura, o texto e de onde veio. `GET /designs/{id}`: `name` e `variationOf`; a ficha da peça mostra o nome.
-- `dotnet LivingWorld.Workers.dll names-probe <seed> <anos> [on|off|unnamed|labels]`: o mesmo mundo com e sem emergência, sem nomes, ou com rótulos escritos.
+- `dotnet LivingWorld.Workers.dll names-probe <seed> <anos> [on|off|unnamed|labels|creedless]`: o mesmo mundo com e sem emergência, sem nomes, com rótulos escritos ou sem ideologias.
 
 Ver também: [invention](invention.md) · [names](names.md) · [genetics-and-family](genetics-and-family.md) · [fase 24](../roadmap/phase-24-emergence.md)

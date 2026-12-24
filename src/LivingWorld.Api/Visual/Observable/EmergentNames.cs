@@ -1,7 +1,9 @@
 using LivingWorld.Domain.Emergence;
+using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Naming;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Cultures;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Naming;
 using LivingWorld.Simulation.Population.Naming;
@@ -14,7 +16,8 @@ public static class EmergentNames
 {
     public const string Composed = "composed";
 
-    private const string Trade = "trade:", Design = "design:", Technology = "technology:", Lineage = "lineage:";
+    private const string Trade = "trade:", Design = "design:", Technology = "technology:", Lineage = "lineage:",
+        Remedy = "remedy:", Culture = "culture:", Ideology = "ideology:", Organization = "organization:";
 
     /// <summary>O texto de todas as denominações, na ordem em que foram dadas.</summary>
     public static IReadOnlyList<(Denomination Given, string Text, string Source)> All(WorldState world, PresentationNames names)
@@ -38,7 +41,7 @@ public static class EmergentNames
     public static string? OfDesign(WorldState world, PresentationNames names, int designId)
     {
         if (world.Denominations is null) return null;
-        string entity = Denominating.OfDesign(world, designId);
+        string entity = world.Invention?.Chemistry?.Find(designId) is not null ? Denominating.OfRemedy(designId) : Denominating.OfDesign(world, designId);
         foreach (var (given, text, _) in All(world, names)) if (given.Entity == entity) return text;
         return null;
     }
@@ -52,11 +55,30 @@ public static class EmergentNames
         if (entity.StartsWith(Lineage, StringComparison.Ordinal))
             return int.TryParse(entity.AsSpan(Lineage.Length), out int lineage) && world.LineageBook?.Find(lineage) is { } split
                 ? $"o povo que se separou{(world.Cities.FirstOrDefault(c => c.Id == split.City)?.Name is { } city ? $" em {city}" : "")} depois de gerações sem gente de fora" : null;
+        if (NumberAfter(entity, Remedy) is { } remedy)
+            return world.Invention?.Chemistry?.Find((int)remedy) is not { } made ? null
+                : made.Target == ChemistryRules.Fertility ? "um preparado para não engravidar"
+                : world.DiseaseRules.Find(made.Target)?.Name is { Length: > 0 } illness ? $"um preparado contra {illness}" : "um preparado contra uma doença";
+        if (NumberAfter(entity, Culture) is { } culture)
+            return world.Cultures?.Find((int)culture) is { } people ? $"o povo que nasceu{In(world, people.City)} e passou a viver do próprio jeito" : null;
+        if (NumberAfter(entity, Ideology) is { } ideology)
+            return world.Cultures?.Ideologies?.Find(i => i.Id == ideology) is { } preached ? $"um jeito de viver pregado{In(world, preached.City)}: {Preached(world, preached)}" : null;
+        if (NumberAfter(entity, Organization) is { } organization)
+            return world.Organizations?.Find(organization) is { } group ? $"um grupo ({group.Type}) fundado{In(world, group.City.Value)}" : null;
         if (!entity.StartsWith(Design, StringComparison.Ordinal) || !int.TryParse(entity.AsSpan(Design.Length), out int design)) return null;
-        if (DesignQuery.Of(world, design) is not { IsSuccess: true, Value: { Lost: false } made }) return null;
-        string use = made.Function switch { "carry" => "levar coisas consigo", "haul" => "puxar carga por terra", _ => "atravessar a água" };
-        return made.Parts.Count == 1 ? $"uma peça inteira para {use}" : $"uma peça de {made.Parts.Count} partes para {use}";
+        if (DesignQuery.Of(world, design) is not { IsSuccess: true, Value: { Lost: false } piece }) return null;
+        string use = piece.Function switch { "carry" => "levar coisas consigo", "haul" => "puxar carga por terra", _ => "atravessar a água" };
+        return piece.Parts.Count == 1 ? $"uma peça inteira para {use}" : $"uma peça de {piece.Parts.Count} partes para {use}";
     }
+
+    private static long? NumberAfter(string entity, string kind) =>
+        entity.StartsWith(kind, StringComparison.Ordinal) && long.TryParse(entity.AsSpan(kind.Length), out long id) ? id : null;
+
+    private static string In(WorldState world, Guid? city) => world.Cities.FirstOrDefault(c => c.Id.Value == city)?.Name is { } name ? $" em {name}" : "";
+
+    /// <summary>O que a ideologia quer mais e menos, contra a norma da época, nas palavras do cenário.</summary>
+    private static string Preached(WorldState world, Ideology ideology) => CultureQuery.IdeologyOf(world, ideology) is { } view
+        ? string.Join(", ", view.Preaches.Select(p => $"{(p.Value >= p.Norm ? "mais" : "menos")} {p.Axis}")) : "";
 
     private static int? TradeOf(Denomination given) =>
         given.Entity.StartsWith(Trade, StringComparison.Ordinal) && int.TryParse(given.Entity.AsSpan(Trade.Length), out int id) ? id : null;

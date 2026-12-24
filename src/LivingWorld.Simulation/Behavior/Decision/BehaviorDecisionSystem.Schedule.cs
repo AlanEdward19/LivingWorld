@@ -27,7 +27,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.CurrentAction != ActionType.Travel) return null;
         long now = world.CurrentDate.TotalHours;
         var departed = _departure; // AD-157b: a saída acabou de calcular destino e ida (mesma pessoa, mesmo tick)
-        bool known = ReferenceEquals(departed.World, world) && departed.Npc == npc.Id.Value && departed.Tick == now && departed.From == npc.CurrentLocation && departed.Purpose == npc.TravelPurpose;
+        bool known = ReferenceEquals(departed.World, world) && departed.Npc == npc.Id.Value && departed.AtMs == world.CurrentDate.TotalMilliseconds && departed.From == npc.CurrentLocation && departed.Purpose == npc.TravelPurpose;
         var destination = known ? departed.Destination : TravelDestinationOf(world, npc, marketIndex) ?? npc.CurrentLocation;
         if (destination == npc.CurrentLocation) return null;
         if (ExtraordinaryLocomotion.Resolve(world, npc).HasModifier) return null;
@@ -63,7 +63,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.CurrentAction != ActionType.Travel) return null;
         long now = world.CurrentDate.TotalHours;
         var departed = _departure;
-        bool known = ReferenceEquals(departed.World, world) && departed.Npc == npc.Id.Value && departed.Tick == now && departed.From == npc.CurrentLocation && departed.Purpose == npc.TravelPurpose;
+        bool known = ReferenceEquals(departed.World, world) && departed.Npc == npc.Id.Value && departed.AtMs == world.CurrentDate.TotalMilliseconds && departed.From == npc.CurrentLocation && departed.Purpose == npc.TravelPurpose;
         var destination = known ? departed.Destination : TravelDestinationOf(world, npc, marketIndex) ?? npc.CurrentLocation;
         if (destination == npc.CurrentLocation) return null;
         return (destination, npc.ActionStartedAtMs
@@ -98,6 +98,7 @@ public sealed partial class BehaviorDecisionSystem
     internal static bool NeedsRestocking(WorldState world, Npc npc, MarketIndex marketIndex, bool duringWork = false, bool ask = false)
     {
         var economy = world.EconomyRules;
+        if (!duringWork && FetchesWashWater(world, npc, marketIndex)) return true;
         if (!economy.Enabled || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)) return false; // #298: a casa do sandbox vai ao mercado pela lista dela
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return false;
         var provisioning = world.NeedsRules.Provisioning;
@@ -161,6 +162,17 @@ public sealed partial class BehaviorDecisionSystem
             || (!waterFetched && Affords(npc, market, economy.WaterResourceId, waterStock, members, target, shortfall));
     }
 
+    /// <summary>#908: quem não tem teto vai à banca pela água do banho (<see cref="LivingWorld.Simulation.Objects.HomeLife.LacksWashWater"/>); sem moeda, só se ela é também o poço
+    /// (<see cref="DrawFromWell"/>). Quem dorme não levanta por isso.</summary>
+    internal static bool FetchesWashWater(WorldState world, Npc npc, MarketIndex marketIndex)
+    {
+        if (npc.ExtraNeeds is null || !world.EconomyRules.Enabled || npc.CurrentAction == ActionType.Sleep || !LivingWorld.Simulation.Objects.HomeLife.LacksWashWater(world, npc)) return false;
+        if (NearestProvisionMarket(world, world.FindHousehold(npc.Household!.Value)!, marketIndex) is not { } market) return false;
+        var water = new ResourceType(world.EconomyRules.WaterResourceId);
+        return market.Stock.GetValueOrDefault(water) > 0 && market.Prices.TryGetValue(water, out var price) && price > 0
+            && (npc.Wallet.Amount >= price || IsWell(world, market, water));
+    }
+
     /// <summary>AD-182 (08c item 147): o resto deixado na banca vale a volta antecipada se soma ao menos
     /// <see cref="LivingWorld.Domain.Invention.MarketTripRules.ReturnMinDays"/> de consumo da casa num recurso; com menos, a casa
     /// espera a despensa pedir a compra de sempre (a marca sem unidades, do poço ou de snapshot antigo, também). Regra desligada: volta.</summary>
@@ -219,6 +231,8 @@ public sealed partial class BehaviorDecisionSystem
             ? ActionType.Travel
         : LivingWorld.Simulation.Invention.FishingOuting.HomewardOf(world, npc) is not null // #176: o peixe não espera
             ? ActionType.Travel
+        : LivingWorld.Simulation.Economy.Supply.Freight.OnTheWay(world, npc) // #179: o portador na estrada segue
+            ? ActionType.Work
         // #68: o encontro marcado vai no tempo livre; o que não pode esperar (ou já começou) passa à frente do turno e do sono
         : GoesToEncounter(world, npc, routineAction is ActionType.Work or ActionType.Sleep, ask)
             ? ActionType.Travel
@@ -252,24 +266,31 @@ public sealed partial class BehaviorDecisionSystem
         ? LivingWorld.Simulation.Invention.Leavings.WouldFetch(world, npc)
         : LivingWorld.Simulation.Invention.Leavings.WantsToFetch(world, npc, world.CurrentDate.TotalHours);
 
-    /// <summary>AD-184: crescido que pode pagar uma unidade de comida, a casa sem comida e uma criança dela com fome urgente em casa,
-    /// sem ninguém já indo comprar: a compra passa à frente do trabalho, do ócio e da conversa. Só leitura.</summary>
-    internal static bool ChildHungerSendsShopper(WorldState world, Npc npc, ActionType candidate, long now)
+    /// <summary>AD-184: crescido que pode pagar uma unidade de comida, a casa sem comida e uma criança dela com fome urgente em casa (#1215: ou
+    /// qualquer morador com fome urgente que não consegue comprar), sem ninguém já indo comprar: a compra passa à frente do trabalho, do ócio e da
+    /// conversa. Só leitura.</summary>
+    internal static bool HouseHungerSendsShopper(WorldState world, Npc npc, ActionType candidate, long now)
     {
         if (candidate is not (ActionType.Work or ActionType.Idle or ActionType.Socialize) || !world.EconomyRules.Enabled
-            || !world.NeedsRules.Provisioning.ChildHungerSendsShopper || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)
+            || world.NeedsRules.Provisioning is { ChildHungerSendsShopper: false, DependentHungerSendsShopper: false } || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)
             || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home
             || world.EconomyRules.FoodIn(home.Stock) >= 1) return false;
         var stages = world.LifeStageRules;
         if (stages.LifeStageOf(npc.AgeYears(world.CurrentDate)) is LivingWorld.Domain.Population.Body.LifeStage.Child) return false;
-        bool hungryChild = false;
+        var provisioning = world.NeedsRules.Provisioning;
+        bool hungry = false;
         var members = home.Members;
-        for (int i = 0; i < members.Count && !hungryChild; i++)
-            hungryChild = world.FindNpc(members[i]) is { IsAlive: true } m && m.Id != npc.Id && m.CurrentLocation == home.Location
-                && stages.LifeStageOf(m.AgeYears(world.CurrentDate)) is LivingWorld.Domain.Population.Body.LifeStage.Child
-                && 100 - m.HungerAt(now) > world.NeedsRules.UrgencyThreshold;
+        for (int i = 0; i < members.Count && !hungry; i++)
+        {
+            if (world.FindNpc(members[i]) is not { IsAlive: true } m || m.Id == npc.Id || 100 - m.HungerAt(now) <= world.NeedsRules.UrgencyThreshold) continue;
+            hungry = provisioning.ChildHungerSendsShopper && m.CurrentLocation == home.Location
+                    && stages.LifeStageOf(m.AgeYears(world.CurrentDate)) is LivingWorld.Domain.Population.Body.LifeStage.Child
+                || provisioning.DependentHungerSendsShopper != false && (LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, m.Id)
+                    || !LivingWorld.Simulation.Crime.Theft.CanBuy(world, m, world.EconomyRules.FoodResourceId));
+        }
+
         // só se há banca com comida que a carteira paga (sem ela, largar o trabalho não traz pão e a cidade parava de colher)
-        return hungryChild && !HouseholdShopperOut(world, npc, home) && LivingWorld.Simulation.Crime.Theft.CanBuy(world, npc, world.EconomyRules.FoodResourceId);
+        return hungry && !HouseholdShopperOut(world, npc, home) && LivingWorld.Simulation.Crime.Theft.CanBuy(world, npc, world.EconomyRules.FoodResourceId);
     }
 
     /// <summary>Alguém da casa (fora o próprio) está no mercado ou a caminho dele para comprar (AD-148).</summary>

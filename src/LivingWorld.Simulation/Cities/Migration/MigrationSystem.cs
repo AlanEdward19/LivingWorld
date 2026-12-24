@@ -4,10 +4,12 @@ using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Cities.Spatial;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cities.Migration;
@@ -17,7 +19,8 @@ namespace LivingWorld.Simulation.Cities.Migration;
 // Cada fator normalizado em [0,1], score = soma dos pesos * nível:
 //   - Emprego: fração de materializados da cidade com Npc.Employer != null (sem materializado,
 //     nível neutro 1.0 — não há dado para julgar).
-//   - Comida: mesmo nível 0-100 de CityGrowthSystem.FoodStock, normalizado pra [0,1].
+//   - Comida: mesmo nível 0-100 de CityGrowthSystem.FoodStock, normalizado pra [0,1]. Com cozinha de carestia aberta (#191), o nível
+//     é outro: por quantos dos dias até a ceifa há comida, contando a panela, e quem está sem comida não muda para onde há menos (#1197).
 //   - Segurança: nenhuma fonte de dado existe em Foundation — nível sempre neutro 0.5.
 //   - Laços familiares: fração de MotherId/FatherId/Spouse vivos do household que já residem na
 //     cidade candidata.
@@ -67,7 +70,7 @@ public sealed class MigrationSystem : ISimulationSystem
     public void Tick(WorldState world, TickContext ctx)
     {
         var activeCities = world.ActiveCities().OrderBy(city => city.Id.Value).ToList();
-        if (!world.CityRules.Enabled || activeCities.Count < 2) return;
+        if (!world.CityRules.Enabled || activeCities.Count < 2 || LivingWorld.Simulation.Climate.Gales.HoldsDepartures(world)) return; // #966: a mudança espera o vendaval
         var rules = world.CityRules;
         // ponytail: cache por CityId dentro do Tick (não por household) — households da mesma
         // cidade não repetem o scan de mapa inteiro; cachear entre ticks só se aparecer no profiling.
@@ -86,9 +89,10 @@ public sealed class MigrationSystem : ISimulationSystem
         var grownBounds = new Dictionary<CityId, (long Population, CityBounds Bounds)>();
         foreach (var household in world.Households.OrderBy(h => h.Id.Value).ToList())
         {
-            if (household.PendingRelocationCity is not null) continue;
+            if (household.PendingRelocationCity is not null || SoloHousehold.IsConductedAlone(world, household)) continue;
             var head = world.FindNpc(household.Head);
             if (head is not { IsAlive: true }) continue; // só household materializado decide
+            if (HasConductedAdult(world, household)) continue; // #923: a mudança levaria junto quem é conduzido
 
             var currentCity = head.City;
             bool landScarce = IsLandScarce(currentCity);
@@ -100,9 +104,13 @@ public sealed class MigrationSystem : ISimulationSystem
             var safety = safetyCache ??= new SafetyCache();
             double bestScore = landScarce ? double.NegativeInfinity : ScoreOf(world, rules, household, currentCity, safety);
 
+            // #1197: na carestia, a casa sem comida não troca a cidade da panela por uma com menos comida (nem por emprego: não haveria o que comprar)
+            double leastFood = !landScarce && !household.IsHomeless && Economy.Relief.DearthKitchen.AnyOpen(world) && LacksFood(world, rules, household)
+                ? FoodLevel(world, currentCity) : 0;
             foreach (var candidate in activeCities)
             {
                 if (candidate.Id == currentCity) continue;
+                if (leastFood > 0 && FoodLevel(world, candidate.Id) < leastFood) continue;
                 double score = ScoreOf(world, rules, household, candidate.Id, safety);
                 // Hysteresis: a candidate must beat bestScore by more than HysteresisMargin
                 // (relative) to be worth relocating for -- see HysteresisMargin doc above. When
@@ -129,16 +137,25 @@ public sealed class MigrationSystem : ISimulationSystem
         }
     }
 
+    /// <summary>#923: mora na casa um adulto conduzido por um jogador: a casa só muda de cidade, ou de teto dentro dela, se ele decidir.</summary>
+    internal static bool HasConductedAdult(WorldState world, Household household)
+    {
+        foreach (var id in household.Members)
+            if (world.FindNpc(id) is { IsAlive: true, ControllerId: not null } member
+                && world.LifeStageRules.LifeStageOf(member.AgeYears(world.CurrentDate)) is not LifeStage.Child) return true;
+        return false;
+    }
+
     private static bool NeedsMigration(
         WorldState world, CityRules rules, Household household, Npc head, bool landScarce,
         IReadOnlyList<City> activeCities, Dictionary<CityId, (long Population, CityBounds Bounds)> grownBounds)
     {
         if (landScarce || household.IsHomeless)
             return true;
+        if (LivingWorld.Simulation.Cultures.CultureMechanic.WantsOut(world, household, head.City)) // #115
+            return true;
 
-        long aliveMembers = household.Members.Count(id => world.FindNpc(id) is { IsAlive: true });
-        double minimumFood = aliveMembers * (1.0 - rules.FoodShortageThreshold / 100.0);
-        bool householdLacksFood = world.EconomyRules.FoodIn(household.Stock) < minimumFood;
+        bool householdLacksFood = LacksFood(world, rules, household);
         bool cityLacksFood = FoodLevel(world, head.City) < 1.0 - rules.FoodShortageThreshold / 100.0;
         if (householdLacksFood && cityLacksFood)
             return true;
@@ -162,6 +179,12 @@ public sealed class MigrationSystem : ISimulationSystem
         return !bounds.Contains(household.Location);
     }
 
+    private static bool LacksFood(WorldState world, CityRules rules, Household household)
+    {
+        long aliveMembers = household.Members.Count(id => world.FindNpc(id) is { IsAlive: true });
+        return world.EconomyRules.FoodIn(household.Stock) < aliveMembers * (1.0 - rules.FoodShortageThreshold / 100.0);
+    }
+
     private static bool HasVacancyFor(WorldState world, Npc npc, CityId cityId)
     {
         if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(LivingWorld.Simulation.Population.Trades.TradeWork.PlacedTradeOf(world, npc).Id, out int locationTypeId))
@@ -174,10 +197,15 @@ public sealed class MigrationSystem : ISimulationSystem
     }
 
     private static double ScoreOf(WorldState world, CityRules rules, Household household, CityId cityId, SafetyCache safety) =>
-        rules.MigrationEmploymentWeight * EmploymentLevel(world, cityId)
+        Belonging(world, household, cityId) * (rules.MigrationEmploymentWeight * EmploymentLevel(world, cityId)
         + rules.MigrationFoodWeight * FoodLevel(world, cityId)
         + rules.MigrationSecurityWeight * SecurityLevel(world, household, cityId, safety) // ver SPEC_DEVIATION acima
-        + rules.MigrationFamilyTiesWeight * FamilyTiesLevel(world, household, cityId);
+        + rules.MigrationFamilyTiesWeight * FamilyTiesLevel(world, household, cityId));
+
+    /// <summary>#115: o quanto a casa se reconhece na cidade (1 = de todo, ou sem o bloco de cultura). Fator, não parcela: a nota segue
+    /// positiva e a margem de histerese segue proporcional.</summary>
+    private static double Belonging(WorldState world, Household household, CityId cityId) => world.CultureRules is { } cultures
+        ? 1 / (1 + cultures.DissonanceWeight * LivingWorld.Simulation.Cultures.CultureMechanic.Dissonance(world, household, cityId)) : 1;
 
     /// <summary>Por tick: limite crescido e parte suja (casas de sujeira ≥ <c>DenseSqualor</c>) de cada cidade, calculados uma vez.</summary>
     internal sealed class SafetyCache
@@ -242,6 +270,7 @@ public sealed class MigrationSystem : ISimulationSystem
     private static double FoodLevel(WorldState world, CityId cityId)
     {
         long population = CityPopulationQuery.Population(world, cityId);
+        if (Economy.Relief.DearthKitchen.AnyOpen(world)) return Economy.Relief.DearthKitchen.FoodUntilHarvest(world, cityId, population); // #1197
         if (population <= 0) return 1.0;
         var economy = world.EconomyRules;
         long food = world.Households.Where(h => h.City == cityId).Sum(h => economy.FoodIn(h.Stock));

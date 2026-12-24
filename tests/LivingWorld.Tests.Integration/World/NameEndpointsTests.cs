@@ -3,7 +3,10 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Naming;
+using LivingWorld.Simulation.Cultures;
 using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Invention;
+using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -43,5 +46,40 @@ public sealed class NameEndpointsTests : IClassFixture<LivingWorldApiFactory>
         var card = JsonNode.Parse(await client.GetStringAsync($"/designs/{design.Id}"))!;
         Assert.Equal((text, 0), (card["name"]?.GetValue<string>(), card["variationOf"]!.GetValue<int>())); // 0 = é uma invenção própria
         Assert.Equal(text, JsonNode.Parse(await client.GetStringAsync("/names"))![0]!["text"]!.GetValue<string>());
+    }
+
+    /// <summary>#61: ideologia, cultura, remédio e organização também têm nome e uma frase que diz o que são; a ideologia aparece em <c>GET /cultures</c>.</summary>
+    [Fact]
+    public async Task What_people_believe_make_and_found_is_named_and_said_in_words()
+    {
+        var client = _factory.CreateClient();
+        var scenario = JsonNode.Parse(File.ReadAllText(Path.Combine(WorldCreateEndpointsTests.FindRepoRoot(), "scenarios", "test-living-village.json")))!.AsObject();
+        scenario["Seed"] = 9612;
+        scenario["EmergentNames"] = new JsonObject();
+        scenario["CultureValues"] = new JsonObject { ["Ideologies"] = new JsonObject() };
+        var created = await client.PostAsJsonAsync("/worlds/create", new { scenarioJson = scenario.ToJsonString(), name = "Ideias" });
+        Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync());
+
+        var world = _factory.Services.GetRequiredService<WorldHost>().Current;
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        new CultureSystem().Tick(world, ctx);
+        Assert.Empty(JsonNode.Parse(await client.GetStringAsync("/cultures"))!["ideologies"]!.AsArray());
+        var founder = world.Npcs.First(n => n is { IsAlive: true, CultureValues: not null });
+        IdeologySystem.Preach(world, ctx, world.CultureRules!.Ideologies!, world.Cultures!, founder, new SortedDictionary<int, int> { [0] = 9_000, [1] = 500 }, null);
+        var remedy = Preparation.Create(ChemistryRules.Fertility, [new Ingredient(1, 2)], founder.Id.Value, 0, 0);
+        (world.Invention!.Chemistry ??= new ChemistryLedger()).Add(remedy);
+        world.Cultures!.Ensure(77, _ => (int[])world.CultureModel!.Norm.Clone()).City = founder.City.Value;
+        world.DenominationsToWrite().Add(new Denomination($"remedy:{remedy.Id}", founder.Culture.Id, 11, 0, founder.Id.Value));
+        world.DenominationsToWrite().Add(new Denomination("culture:77", 77, 12, 0, null));
+
+        var ideology = Assert.Single(JsonNode.Parse(await client.GetStringAsync("/cultures"))!["ideologies"]!.AsArray())!;
+        Assert.Equal((founder.Id.Value, founder.Name, 1, 1), (ideology["founderId"]!.GetValue<long>(), ideology["founder"]!.GetValue<string>(),
+            ideology["followers"]!.GetValue<int>(), ideology["ever"]!.GetValue<int>()));
+        Assert.Equal(["individualismo", "coletivismo"], ideology["preaches"]!.AsArray().Select(p => p!["axis"]!.GetValue<string>()));
+
+        var names = JsonNode.Parse(await client.GetStringAsync("/names"))!.AsArray().ToDictionary(n => n!["entity"]!.GetValue<string>(), n => n!["what"]?.GetValue<string>());
+        Assert.EndsWith(": mais individualismo, menos coletivismo", names["ideology:1"]);
+        Assert.Equal("um preparado para não engravidar", names[$"remedy:{remedy.Id}"]);
+        Assert.StartsWith("o povo que nasceu em ", names["culture:77"]);
     }
 }

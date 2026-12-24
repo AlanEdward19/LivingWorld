@@ -19,10 +19,7 @@ public sealed class ExtraordinaryPassiveTickSystem : ISimulationSystem
 
     public void Tick(WorldState world, TickContext ctx)
     {
-        if (!world.Extraordinary.Enabled) return;
-        bool any = false;
-        foreach (var descriptor in world.Extraordinary.Descriptors) any |= descriptor.Mode == "Passive";
-        if (!any) return; // nenhum poder deste mundo age sozinho: a hora não lista os poderes de cada portador
+        if (!world.Extraordinary.Enabled || !AnyPassivePower(world.Extraordinary.Descriptors)) return;
 
         foreach (var (carrierState, npc) in world.LivingCarriers()) // AD-156: só vivos, ordem de id
         {
@@ -35,6 +32,7 @@ public sealed class ExtraordinaryPassiveTickSystem : ISimulationSystem
             {
                 string powerId = descriptor.Id;
                 if (descriptor.Mode != "Passive") continue;
+                if (LivingWorld.Simulation.Extraordinary.Realtime.PowerWeakness.Silences(world, carrierState, powerId)) continue; // #1155
                 if (!ExtraordinaryManifestationCondition.IsMet(descriptor.ManifestationCondition, world, npc)
                     && !BondMechanic.HasOathEffect(descriptor))
                     continue;
@@ -49,5 +47,13 @@ public sealed class ExtraordinaryPassiveTickSystem : ISimulationSystem
                         Origin: ExtraordinaryInvocationOrigin.Triggered));
             }
         }
+    }
+
+    /// <summary>Algum poder deste mundo age sozinho? Sem nenhum, a hora não passa pelos poderes de cada portador (#765).</summary>
+    private static bool AnyPassivePower(IReadOnlyList<LivingWorld.Domain.Extraordinary.PowerDescriptor> descriptors)
+    {
+        for (int i = 0; i < descriptors.Count; i++)
+            if (descriptors[i].Mode == "Passive") return true;
+        return false;
     }
 }

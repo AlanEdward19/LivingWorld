@@ -17,6 +17,14 @@ public static class Denominating
 
     public static string OfLineage(int lineage) => FormattableString.Invariant($"lineage:{lineage}");
 
+    public static string OfIdeology(int ideology) => FormattableString.Invariant($"ideology:{ideology}");
+
+    public static string OfRemedy(int preparation) => FormattableString.Invariant($"remedy:{preparation}");
+
+    public static string OfCulture(int culture) => FormattableString.Invariant($"culture:{culture}");
+
+    public static string OfOrganization(long organization) => FormattableString.Invariant($"organization:{organization}");
+
     /// <summary>Registra que <paramref name="culture"/> deu nome a <paramref name="entity"/>; nulo se já tinha dado.</summary>
     internal static Denomination? Give(WorldState world, TickContext ctx, string entity, int culture, long? by)
     {

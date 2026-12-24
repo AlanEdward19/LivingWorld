@@ -31,7 +31,7 @@ static func apply_delta(roads: Dictionary, upserts: Array, removed: Array) -> Di
 			roads.erase(cell)
 			changed = true
 	for raw in upserts:
-		var parsed = Ground.road(raw)
+		var parsed = raw[Ground.READY] if raw is Dictionary and raw.has(Ground.READY) else Ground.road(raw)
 		if parsed == null:
 			continue
 		var before = roads.get(parsed.cell)

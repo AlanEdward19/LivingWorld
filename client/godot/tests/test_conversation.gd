@@ -217,10 +217,9 @@ func test_app_button_and_t_key_start_a_conversation_and_esc_ends_it() -> void:
 	await app.start(transport, false)
 	await app.select_npc(7)
 
-	var button: Button = _find_button(app.npc_panel, "Conversar (T)")
-	button.pressed.emit()
+	await app.inspector.choose("talk")
 	await tree.process_frame
-	eq(app.conversation.is_open, true, "o botão Conversar abre")
+	eq(app.conversation.is_open, true, "Conversar abre")
 
 	var esc := InputEventKey.new()
 	esc.keycode = KEY_ESCAPE

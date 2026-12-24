@@ -197,6 +197,7 @@
           "species": "string"
         }
       ],
+      "bodyReach": "number",
       "buildingStates": [
         {
           "buildingId": "number",
@@ -239,6 +240,7 @@
           "groundDoors?": "[]",
           "groundFootprint": "[]",
           "groundWalls?": "[]",
+          "houseOfFounderId?": "number",
           "id": {
             "value": "number"
           },

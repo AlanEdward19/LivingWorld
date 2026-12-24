@@ -119,18 +119,18 @@ public static class FishingOuting
         double skilled = Population.Trades.TradeWork.Output(world, npc, Domain.Population.Trades.TradeActivity.Fishing); // #96: quem sabe tira mais
         double grams = Math.Min(Fishing.GramsPerHour(world, npc.City, craft) * skilled * hours * (0.75 + 0.5 * ctx.DrawFor("fishing-luck", unchecked(npc.Id.Value * 1_000_003L + now))),
             Math.Max(0, craft.PayloadG - ledger.CarriedGrams(npc.Id.Value, rules)));
+        if (grams > 0) NotePractice(world, npc, f, hours, now); // antes do sorteio da ração inteira: a mesma tarde não pode valer num dia e no outro não
         long units = CropSystem.RoundStochastic(grams / unitG, ctx, "fishing-catch", npc.Id.Value, now);
         units = Math.Min(units, Fishing.Take(world, npc.City, units * unitG) / unitG);
         if (units <= 0) return;
         ledger.Carry(npc.Id.Value, Fish(world).Id, (int)units);
-        NotePractice(world, npc, f, hours, now);
         world.RecordResourceProduced(Fish(world), units);
         world.InventionTally.FishGrams += units * unitG;
         world.InventionTally.FishFoodUnits += units;
     }
 
-    /// <summary>#96: a pescaria que deu peixe é prática de pesca. A ida e a volta (uma vez no dia) também são a jornada de quem vive da água, mas andar
-    /// não ensina a pescar.</summary>
+    /// <summary>#96: a pescaria com a peça na mão e peixe na água é prática de pesca, mesmo no dia em que nada mordeu. A ida e a volta
+    /// (uma vez no dia) também são a jornada de quem vive da água, mas andar não ensina a pescar.</summary>
     private static void NotePractice(WorldState world, Npc npc, in Fisher before, int hours, long now)
     {
         if (world.EmergentTradeRules is null) return;
