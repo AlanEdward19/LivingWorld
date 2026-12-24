@@ -1726,6 +1726,7 @@ func _on_player_fine(at: Vector2) -> void:
 			node.set_self(true) # AD-197q: a pessoa nova chega ao desenho depois de entrar (corpo materializado agora)
 			node.set_first_person(rig.mode == rig.FIRST) # AD-197s: e a própria cabeça some se já está na 1ª pessoa
 		node.driven = true
+		node.near_pieces = player_hud.body.furniture # #592: o pé da frente para antes do móvel
 		node.set_fine(at)
 		if not node.use_boxes.is_empty() and node.global_position.distance_to(node.get_meta("anchor_at", node.global_position)) > 0.02:
 			_anchor_player(node, true) # #589: o corpo chegou ao lugar do uso depois do começo: mede de novo de lá
