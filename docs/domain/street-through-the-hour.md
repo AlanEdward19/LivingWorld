@@ -45,8 +45,8 @@ De hora em hora os despertares ficam na hora cheia: quando o jogador entrava (ou
 acorda na rua perto de casa ou na troca da rotina, se vierem antes; quem já devia ter saído sai dentro de uma pausa (sorteio por pessoa).
 Só adianta o despertar guardado: no passo fino seguido, nada muda.
 "Já entrou" é do mundo (`WorldState.InFineStep`, nulo de hora em hora), não do relógio: o mundo salvo no meio da hora e reaberto segue de onde
-estava (#771). Memória "deste tick" no motor usa o instante em ms como chave, nunca a hora: no passo fino a hora tem centenas de ticks. A que vale por mais tempo (o valor do trabalho do dia, a visão da hora) vai no mundo salvo. A que só muda com o
-mundo (onde há árvore) confere a cada tick os carimbos do que ela lê: prédios, calçada e gente.
+estava (#771). Memória "deste tick" no motor usa o instante em ms como chave, nunca a hora: no passo fino a hora tem centenas de ticks. A que vale por mais tempo (o valor do trabalho e quem divide o pote no dia, a visão da hora) vai no mundo salvo. A que só muda com o
+mundo (onde há árvore, as barracas da feira) confere os carimbos do que ela lê: prédios, calçada e gente.
 
 ## Medida (`WalkThroughHourReport`, Category=Report; rode com `LW_WALK_OUT=arquivo`)
 Janelas de 30 s de dia sem ninguém andando, 6–21 h (a noite antes no passo fino), semente → antes / depois: cidade-media 4242
