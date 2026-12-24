@@ -42,6 +42,18 @@ static func route(list: Variant) -> Array:
 	return out if out.size() >= 2 else []
 
 
+## `npc.postRoute` (#653): o caminho a pé da entrada do lugar de trabalho ao posto. Vêm só os cantos: entre dois, anda-se reto ou na diagonal.
+static func post_route(list: Variant) -> Array:
+	var corners := route(list)
+	var out: Array = corners.slice(0, 1)
+	for i in range(1, corners.size()):
+		var go: Vector2i = corners[i] - corners[i - 1]
+		var one := Vector2i(signi(go.x), signi(go.y))
+		for k in maxi(absi(go.x), absi(go.y)):
+			out.append(corners[i - 1] + one * (k + 1))
+	return out
+
+
 ## `npc.routeOver` (AD-185): índices de `route` que passam por cima (escada, laje, telhado); fora da rota é descartado.
 static func route_over(list: Variant, size: int) -> Array:
 	var out: Array = []

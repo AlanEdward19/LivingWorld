@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
+const Grid := preload("res://Scenes/grid.gd")
 const FRAME := 1.0 / 160.0
 
 
@@ -131,4 +132,133 @@ func test_who_is_settled_wakes_up_when_anything_changes() -> void:
 	actor.move_to(Vector2i(3, 2), 0.1)
 	_run(actor, 8)
 	check(actor.position.x > 2.6, "e sai do lugar quando há passo a dar")
+	_done(actor)
+
+
+## No plano, com a sonda do chão e fora do pulo: assentado, `advance_motion` sai logo na primeira conta.
+func _settled_body() -> Counted:
+	var actor := _body()
+	NpcActor.world_skips = false
+	NpcActor.world_leaps = false
+	NpcActor.world_rate = 0.0 # sem relógio: um segundo de quadro é um segundo de mundo
+	actor.ground_zone = {}
+	actor.ground_probe = func(_at: Vector3) -> float: return NAN
+	_run(actor, 3)
+	return actor
+
+
+func _rests(actor: Counted, why: String) -> void:
+	actor.writes = 0
+	_run(actor, 30)
+	check(actor._calm, "%s: assentado" % why)
+	eq(actor.writes, 0, "%s: nada a escrever" % why)
+
+
+## #653: dar passagem é desenho por cima do lugar dele: anda, para sem escrever nada, e volta quando já não é preciso.
+func test_who_gave_way_rests_there_and_comes_back() -> void:
+	var actor := _settled_body()
+	var home := actor.position
+	_rests(actor, "no lugar dele")
+	actor.aside_goal = Vector3(0.2, 0, 0)
+	_run(actor, 1)
+	check(actor.position.x > home.x and actor.position.x < home.x + 0.1, "começa a afastar-se, sem saltar (%.3f)" % (actor.position.x - home.x))
+	_run(actor, 400)
+	check(actor.position.is_equal_approx(home + Vector3(0.2, 0, 0)), "deu passagem")
+	_rests(actor, "a dar passagem")
+	actor.aside_goal = Vector3.ZERO
+	_run(actor, 400)
+	check(actor.position.is_equal_approx(home), "voltou ao lugar")
+	_rests(actor, "de volta")
+	_done(actor)
+
+
+## #653: a chegada ao lugar dele na célula: parado ali não escreve nada, e tudo o que muda a rota ou o lugar o põe de novo a andar.
+func test_who_arrived_at_the_post_rests_and_wakes_up_with_the_route() -> void:
+	var actor := _settled_body()
+	actor.set_spread(Vector3(0.2, 0, 0.1))
+	actor.set_route(_row(2, 6), 10.0, 10.01)
+	for i in 60:
+		NpcActor.world_tick += 0.0002
+		_run(actor, 1)
+	_run(actor, 400)
+	var post := Grid.to_world(Vector2i(6, 2)) + actor.spread
+	check(actor.walk.done and actor.position.is_equal_approx(post), "no posto")
+	check(actor.at_rest(), "parado no ponto desenhado, que não é o da rota")
+	_rests(actor, "no posto")
+	actor.aside_goal = Vector3(0, 0, 0.2)
+	_run(actor, 400)
+	check(actor.position.is_equal_approx(post + Vector3(0, 0, 0.2)), "dá passagem no fim da rota")
+	_rests(actor, "a dar passagem no posto")
+	actor.aside_goal = Vector3.ZERO
+	_run(actor, 400)
+	actor.set_spread(Vector3(-0.2, 0, 0))
+	_run(actor, 400)
+	post = Grid.to_world(Vector2i(6, 2)) + actor.spread
+	check(actor.position.is_equal_approx(post), "outro lugar na mesma célula")
+	_rests(actor, "no lugar novo")
+	actor.walk.from_tick = NpcActor.world_tick - 0.005 # a hora da rota mudou (`npc_renderer._keep_place`): já não chegou
+	_run(actor, 1)
+	check(not actor.walk.done and actor.position.distance_to(post) > 0.5, "a chegada vista antes não o prende")
+	NpcActor.world_tick += 0.02
+	_run(actor, 400)
+	_rests(actor, "chegou outra vez")
+	actor.frozen = true # a rota chega com o mundo em pausa, e o relógio volta a andar
+	actor.set_route(range(6, 1, -1).map(func(x): return Vector2i(x, 2)), NpcActor.world_tick, NpcActor.world_tick + 0.01)
+	_run(actor, 5)
+	check(actor.position.is_equal_approx(post), "em pausa não anda")
+	actor.frozen = false
+	NpcActor.world_tick += 0.005
+	_run(actor, 1)
+	check(actor.position.x < post.x - 0.5, "e ao retomar segue a rota nova")
+	_done(actor)
+
+
+## #653: na cidade é `tick` que pergunta se a pessoa está parada; a resposta poupa a chamada do movimento, e tudo o que a acorda ainda a acorda.
+func test_tick_says_who_rests_and_any_change_wakes_them() -> void:
+	var actor := _settled_body()
+	actor.writes = 0
+	check(actor.tick(FRAME, true, false) and actor.tick(FRAME, false, false), "parado: diz que sim, perto e longe")
+	eq(actor.writes, 0, "e nada a escrever")
+	actor.aside_goal = Vector3(0.2, 0, 0)
+	check(not actor.tick(FRAME, true, false) and actor.position.x > actor._to.x, "dá passagem: anda")
+	actor.aside_goal = Vector3.ZERO
+	for i in 400:
+		actor.tick(FRAME, true, false)
+	check(actor.tick(FRAME, true, false), "voltou a parar")
+	actor._frozen_at = Vector3.INF
+	check(not actor.tick(FRAME, true, false), "o terreno mudou: volta a olhar o chão")
+	actor.tick(FRAME, true, false)
+	actor.set_route(_row(2, 6), NpcActor.world_tick, NpcActor.world_tick + 0.01)
+	check(not actor.tick(FRAME, true, false), "com rota não está parado")
+	_done(actor)
+
+
+## #653: longe da margem a pergunta pelo relevo é feita uma vez por célula. O relevo que chega (`world_view._reground`) e a célula ao lado dele valem logo.
+func test_who_walks_on_dry_ground_asks_once_per_cell_and_still_finds_the_bank() -> void:
+	var actor := _body()
+	NpcActor.world_skips = false
+	NpcActor.world_leaps = false
+	var zone := {Vector2i(9, 2): true}
+	actor.ground_zone = zone
+	actor.ground_probe = func(_at: Vector3) -> float: return -0.2
+	actor.set_route(_row(2, 12), 10.0, 10.1)
+	var dry := 0
+	while actor.position.x < 5.0:
+		NpcActor.world_tick += 0.0005
+		_run(actor, 1)
+		dry += int(actor._dry_cell == Grid.to_cell(actor.position))
+	check(dry > 10 and actor.position.y == 0.0, "na rua: %d quadros sem perguntar" % dry)
+	while actor.position.x < 9.4:
+		NpcActor.world_tick += 0.0002
+		_run(actor, 1)
+		if Grid.to_cell(actor.position).x >= 8:
+			eq(actor._dry_cell, NpcActor.NO_CELL, "ao lado da margem pergunta em todo quadro")
+	check(actor.position.y < -0.1, "na margem pisa no chão medido (%.2f)" % actor.position.y)
+	zone.clear()
+	_run(actor, 3)
+	check(actor.position.y == 0.0, "sem relevo, de volta ao plano")
+	zone[Grid.to_cell(actor.position)] = true
+	actor._frozen_at = Vector3.INF
+	_run(actor, 1)
+	check(actor.position.y < -0.1, "o relevo que chega na célula seca vale no quadro seguinte (%.2f)" % actor.position.y)
 	_done(actor)
