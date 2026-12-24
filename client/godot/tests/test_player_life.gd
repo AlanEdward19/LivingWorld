@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 ## #63 (AD-366): a vida do personagem próprio no cliente: sair do mundo, voltar onde estava, o relatório do que mudou (quanto tempo,
 ## quem o deu por morto, quem chorou e casou de novo, quem já sabe), a pessoa possuída que retoma a vida, o espectador e a pausa.
 
+const ActionMenu := preload("res://Scenes/action_menu.gd")
 const PlayerHud := preload("res://Scenes/player_hud.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const ReturnPanel := preload("res://Scenes/return_panel.gd")
@@ -152,7 +153,7 @@ func test_spectator_mode_has_no_write_surface_and_says_it_sees_the_truth() -> vo
 	eq(transport.calls.filter(func(c: String) -> bool: return c.begins_with("POST /players/")), [], "nada vai a /players/*")
 	eq([app.player_hud.is_active, app.spectator_banner.visible], [false, true])
 	check("verdade" in app.spectator_banner.text, "a faixa diz que se vê a verdade")
-	eq(app.spectate_button.button_pressed, true)
+	eq(ActionMenu.find(app.observer_menu.entries(), "spectate").on, true, "o menu mostra o modo ligado")
 
 	app.set_spectating(false)
 	await app.incarnate(7)
