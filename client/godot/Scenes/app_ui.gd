@@ -26,6 +26,8 @@ const TechnologyWindow := preload("res://Scenes/technology_window.gd")
 const SocietyWindow := preload("res://Scenes/society_window.gd")
 const PlayerHud := preload("res://Scenes/player_hud.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
+const PlayerMenu := preload("res://Scenes/player_menu.gd") ## #1189
+const KeyLessons := preload("res://Scenes/key_lessons.gd")
 const BuyMode := preload("res://Scenes/buy_mode.gd")
 const AimHighlight := preload("res://Scenes/aim_highlight.gd")
 const ReachRing := preload("res://Scenes/reach_ring.gd")
@@ -48,7 +50,7 @@ const Prewarm := preload("res://Scenes/render/prewarm.gd")
 
 const HELP := "Clique: ver · Duplo clique: entrar · Botão direito: mover · Roda ou + −: zoom · C: menu · F1: atalhos"
 ## AD-197p: atalhos do modo jogador (3ª/1ª pessoa), no lugar dos do espectador.
-const PLAYER_HELP := "WASD: andar · Mouse: olhar · E: interagir · Clique: bater · Tab: ordens · C: 1ª/3ª pessoa · Z: soltar o cursor · Esc: pausa"
+const PLAYER_HELP := "WASD: andar · Mouse: olhar · E: interagir · Clique: bater · P: menu · C: 1ª/3ª pessoa · Z: soltar o cursor · Esc: pausa"
 const LauncherText := preload("res://Scenes/menu/launcher_text.gd")
 
 
@@ -406,6 +408,9 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	ui.add_child(app.player_frame)
 	app.player_hud.frame = app.player_frame
 	app.player_frame.focus.wanted = func() -> bool: return app.settings == null or app.settings.fight_focus # #929
+	if app.settings != null:
+		quiet_player(app, app.settings)
+	app.player_menu = PlayerMenu.new(app)
 	app.player_frame.chosen.connect(func(entry: Dictionary): app.player_hud.interact(entry))
 	app.player_frame.speed_chosen.connect(func(speed: int): app.player_hud.set_speed(speed)) # #260: pausa/1×/2×/3× no HUD
 	app.player_frame.go_now_requested.connect(func(): app.player_hud.go_now()) # #267: o turno sem armadilha
@@ -532,6 +537,15 @@ static func hold_hover_on_open(app) -> void:
 	app.modal.changed.connect(func(active: bool):
 		if active:
 			app.hold_hover())
+
+
+## #1189: em repouso a tela de quem joga tem só o que importa agora, e as dicas das teclas que faltam aprender. A escolha e o que se
+## aprendeu moram nas preferências.
+static func quiet_player(app, settings) -> void:
+	app.player_frame.focus.rest_wanted = func() -> bool: return not settings.full_card
+	app.player_frame.focus.keep_open = func(open: bool): settings.full_card = open; settings.save()
+	app.player_frame.lessons = KeyLessons.new(settings)
+	app.player_frame.refresh_keys()
 
 
 static func _calendar(app) -> Dictionary:
@@ -775,6 +789,7 @@ static func build_scene(app) -> void:
 		FrameCost.add("app.build_scene", started)
 		await _breathe(app)
 		started = Time.get_ticks_usec()
+	app.world_view.npcs.clock.start_real_time() # #653: até o primeiro status
 	app.world_view.bind(app.store, app.labels)
 	app.world_view.npcs.catalog = app.catalog
 	app.world_view.npcs.model_of = app.registry.model_of

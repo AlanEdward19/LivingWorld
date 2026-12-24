@@ -34,7 +34,8 @@ public static class PostpartumCare
         bool covered = false;
         foreach (var id in household.Members)
         {
-            if (id == mother.Id || id == baby.Id || world.FindNpc(id) is not { IsAlive: true } other || other.City != baby.City) continue;
+            if (id == mother.Id || id == baby.Id || world.FindNpc(id) is not { IsAlive: true } other || other.City != baby.City
+                || world.IsHeld(id)) continue; // #165: quem está preso não está em casa para dar o peito nem para cobrir
             if (Lactation.CanNurse(world, other, tick)) return 0;
             covered |= world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
                 && !SickBehavior.IsBedridden(world, other.Id);
