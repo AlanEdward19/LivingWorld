@@ -63,7 +63,7 @@ public class FishingOutingTests
         Assert.Equal(with.Produced, with.InWorld + with.Eaten);
     }
 
-    /// <summary>#96: com ofícios emergentes ligados, as horas da pescaria que deu peixe são a prática de quem pesca.</summary>
+    /// <summary>#96: com ofícios emergentes ligados, as horas da pescaria são a prática de quem pesca.</summary>
     [Fact]
     public void The_hours_at_the_water_are_the_practice_a_trade_is_born_from()
     {
@@ -79,7 +79,7 @@ public class FishingOutingTests
             clock.Run(world, 10 * world.Calendar.HoursPerDay);
             int i = world.Invention!.FisherIndex(npc.Id.Value);
             long noted = world.TradeBook?.FindPractice(npc.Id.Value, "activity:Fishing")?.Hours ?? 0;
-            if (i >= 0) // as da margem que deram peixe e, uma vez por dia, a ida e a volta
+            if (i >= 0) // as da margem e, uma vez por dia, a ida e a volta
             {
                 double walk = 2.0 * LivingWorld.Simulation.Emergence.Mobility.TravelMs(world, npc, home.Location, new CellCoord(world.Invention.Fishers![i].X, world.Invention.Fishers[i].Y), 1.0, sheltered: true) / LivingWorld.Domain.Shared.WorldMillis.PerHour;
                 Assert.InRange(noted, 1, world.Invention.Fishers[i].HoursEver + (10 * Math.Round(walk)));
@@ -89,6 +89,30 @@ public class FishingOutingTests
 
         Assert.True(Hours(craft: true) > 0);
         Assert.Equal(0, Hours(craft: false));
+    }
+
+    /// <summary>#96: a tarde inteira na água conta como prática também no dia em que nada mordeu; sem peixe nenhum na água, ninguém vive dela.</summary>
+    [Theory]
+    [InlineData(200, true)]
+    [InlineData(0, false)]
+    public void An_afternoon_that_catches_nothing_is_still_practice_unless_the_water_is_empty(int fishKgPerCell, bool counts)
+    {
+        var (world, clock, ctx) = NewWorld();
+        world.UseTrades(null, new LivingWorld.Domain.Population.Trades.EmergentTradeRules());
+        world.UseInvention(world.InventionRules! with { FishGramsPerHour = 1, FishKgPerWaterCell = fishKgPerCell }); // quase nunca dá uma ração inteira
+        var home = ByTheWater(world);
+        var npc = Fishing.Freest(world, home, world.InventionRules!)!;
+        home.Withdraw(new ResourceType(1), home.Stock.GetValueOrDefault(new ResourceType(1)) - (3L * home.Members.Count));
+        InventionWorldTests.GiveCraft(world, npc);
+        Fishing.Month(world, ctx);
+        clock.Run(world, 10 * world.Calendar.HoursPerDay);
+
+        long atWater = world.Invention!.Fishers![world.Invention.FisherIndex(npc.Id.Value)].HoursEver;
+        long noted = world.TradeBook?.FindPractice(npc.Id.Value, "activity:Fishing")?.Hours ?? 0;
+        Assert.True(atWater > 0);
+        Assert.Equal(0, world.ResourceProduced.GetValueOrDefault(Fish));
+        if (counts) Assert.True(noted >= atWater, $"pescou {atWater} h, contaram {noted} h");
+        else Assert.Equal(0, noted);
     }
 
     /// <summary>#96: andar até a água entra na jornada do mês, mas não ensina a pescar.</summary>

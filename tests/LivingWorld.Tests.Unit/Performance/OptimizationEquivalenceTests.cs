@@ -43,9 +43,10 @@ public class OptimizationEquivalenceTests
     // #441 (AD-350): regravados de propósito: na vila de código quem chega ao fim do passeio curto sem ninguém ao alcance desiste e volta (o destino da saída, como no sandbox)
     // #431 (AD-352): regravados de propósito: quem está no posto (no prédio pela célula, sem cômodo) não é companhia de quem está na rua (`SocialInteractions.InReach`); com a regra antiga os hashes são os de antes, byte a byte;
     // vila 90 d, sementes 1–6: vivos, mortos e social médio iguais; fome e parte de cada ação iguais (semente 3: fome 72,2 → 72,1, trabalho 21,8 → 21,9%, conversa 12,6 → 12,5%, comer 7,0 → 6,9%)
-    [InlineData(1UL, "ae655cb03164ed544c4406d0abb811045441bc1ae8b74e32b602cf15b03c8e04", "8cac47906f6207655d155649b351b819a61e6a1fb66c240c86ef711faba6827a")]
+    // #771: só o volátil regravado, e só pelo estado novo (`LaborOfDay`, o valor do trabalho de hoje, agora vai no mundo salvo): sem o campo os hashes das sementes 1 e 2 são os de antes, byte a byte; o canônico é o mesmo
+    [InlineData(1UL, "dafc06e9670a5e89eb72e770809a1e59ef982e3c31596ca37556956e65fa1ba8", "b6562c9e2cf48e174638d120b8db1d7749ae56c24a239e13d96190c90413c803")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "13abd74ca10310362439a54f60ca0899c7e1fb5751bdf29fed5cfef106067093", "9291f646d537e955496a56251e1814db018fb918a34a9489e98da1991097aea7")]
+    [InlineData(2UL, "936db6701097c05c0d816f44f81206e27518e1f48a1f7583832e234383f3c7c8", "591e7a7123cd5dd0f7257ad82d5c5b387d391b17ff6e952c752b5a282b67c990")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {

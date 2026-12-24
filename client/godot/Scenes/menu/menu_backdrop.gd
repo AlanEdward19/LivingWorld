@@ -10,6 +10,7 @@ const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const LateFree := preload("res://Contract/late_free.gd")
+const WarmReader := preload("res://Scenes/menu/warm_reader.gd")
 
 signal _frame() ## o quadro deste fundo: quem espera por ele não acorda num fundo que já saiu
 ## #546: o que monta um lugar (os renderizadores do jogo, ~10 mil linhas) é lido em segundo plano, atrás da imagem parada: a partida até o
@@ -109,20 +110,15 @@ func _ready() -> void:
 ## Os scripts que montam um lugar, já (testes, ou quem não pode esperar).
 func _parts() -> GDScript:
 	if _stage_gd == null:
-		_stage_gd = ResourceLoader.load_threaded_get(STAGE) if _reading() else load(STAGE)
+		_stage_gd = load(STAGE)
 	return _stage_gd
-
-
-static func _reading() -> bool:
-	return ResourceLoader.load_threaded_get_status(STAGE) in [ResourceLoader.THREAD_LOAD_IN_PROGRESS, ResourceLoader.THREAD_LOAD_LOADED]
 
 
 ## Espera os scripts sem prender o quadro.
 func read_parts() -> void:
 	if _stage_gd == null and not FrameCost.unbounded_slices and not ResourceLoader.has_cached(STAGE):
-		if not _reading():
-			ResourceLoader.load_threaded_request(STAGE)
-		while _stage_gd == null and ResourceLoader.load_threaded_get_status(STAGE) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		WarmReader.want(WarmReader.STAGE)
+		while _stage_gd == null and WarmReader.pending(STAGE):
 			await _frame
 	_parts()
 

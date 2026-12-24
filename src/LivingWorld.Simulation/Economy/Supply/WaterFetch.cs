@@ -100,6 +100,20 @@ public static class WaterFetch
         return world.FindHousehold(new HouseholdId(other)) is { IsEmpty: false, IsHomeless: false } p && p.Dwelling == dwelling ? p : null;
     }
 
+    /// <summary>#1143: a conta de hoje de quem divide o pote, para o mundo salvo; nula se ninguém a pediu ainda.</summary>
+    internal static IReadOnlyList<PotPair>? PotsOfToday(WorldState world) =>
+        world.Ground is { PotIndex: { } index } ground && ground.PotIndexDay == world.CurrentDate.TotalHours / Math.Max(1, world.Calendar.HoursPerDay)
+            ? [.. index.Where(p => p.Key < p.Value).OrderBy(p => p.Key).Select(p => new PotPair(p.Key, p.Value))] : null;
+
+    /// <summary>#1143: o mundo reaberto segue com a conta que já valia hoje.</summary>
+    internal static void RestorePots(WorldState world, IReadOnlyList<PotPair> pairs)
+    {
+        if (world.Ground is not { } ground) return;
+        ground.PotIndex = [];
+        foreach (var (a, b) in pairs) (ground.PotIndex[a], ground.PotIndex[b]) = (b, a);
+        ground.PotIndexDay = world.CurrentDate.TotalHours / Math.Max(1, world.Calendar.HoursPerDay);
+    }
+
     private static Dictionary<long, long> BuildPotIndex(WorldState world, LivingWorld.Simulation.Cities.Streets.GroundLedger ground)
     {
         var index = new Dictionary<long, long>();
@@ -284,12 +298,12 @@ public static class WaterFetch
     internal static bool SipAtHome(WorldState world, Npc npc, ActionType chosen, long nightHours, long now)
     {
         if (!world.NaturalWaterRules.Fetch.DrinkAtMealLine || !On(world)) return false;
-        if (npc.CurrentAction == ActionType.Sleep && chosen == ActionType.Sleep) return false; // dormindo não bebe
-        int line = 100 - world.NeedsRules.MealTimeDeficit;
         int thirst = npc.ThirstAt(now);
+        bool urgent = 100 - thirst > world.NeedsRules.UrgencyThreshold;
+        if (npc.CurrentAction == ActionType.Sleep && chosen == ActionType.Sleep && !(urgent && npc.ExtraNeeds is not null)) return false; // dormindo não bebe; #1141: a sede urgente acorda quem vive com o corpo do catálogo (a fraqueza emendava um sono no outro e a pessoa morria com o pote ao lado)
+        int line = 100 - world.NeedsRules.MealTimeDeficit;
         bool due = thirst <= line || (chosen == ActionType.Sleep && thirst - world.NeedsRules.ThirstDecayPerHour * nightHours <= line);
-        if (!due || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home || npc.CurrentLocation != home.Location
-            || PotWater(world, home) <= 0) return false;
+        if (!due || npc.Household is not { } h || world.FindHousehold(h) is not { } home || !PotAtHand(world, npc, home, urgent) || PotWater(world, home) <= 0) return false;
         if (npc.AgeYears(world.CurrentDate) < world.NaturalWaterRules.Fetch.SelfDrinkAgeYears && !CarerHome(world, home, npc)) return false;
         DrinkFromPantry(world, npc, now);
         if (npc.ThirstAt(now) <= thirst) return false;
@@ -309,13 +323,22 @@ public static class WaterFetch
         return true;
     }
 
+    /// <summary>#1141: o pote está ao alcance da mão: na célula do domicílio; sem teto, com a família (o que é dela está com ela); e, com a sede já urgente, em qualquer canto do prédio para quem se
+    /// cuida sozinho. A sede comum de quem vive com os usos se mata na pia: a urgente em casa diz que ela não serviu (não coube na planta, a água cortada, ocupada), e a pessoa morria no quarto
+    /// com o pote cheio na cozinha.</summary>
+    private static bool PotAtHand(WorldState world, Npc npc, Household home, bool urgent) =>
+        home.IsHomeless || npc.CurrentLocation == home.Location
+        || (urgent && npc.ExtraNeeds is not null && (npc.ControllerId is null || LivingWorld.Simulation.Objects.CriticalNeeds.FreeBody(world, npc))
+            && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc));
+
     /// <summary>Um crescido da casa (ou de quem divide o pote) em casa e acordado.</summary>
     private static bool CarerHome(WorldState world, Household home, Npc child)
     {
         var partner = PotPartner(world, home);
         foreach (var hh in partner is null ? new[] { home } : new[] { home, partner })
             foreach (var id in hh.Members)
-                if (id != child.Id && world.FindNpc(id) is { IsAlive: true } m && Grown(world, m) && m.CurrentLocation == home.Location
+                if (id != child.Id && world.FindNpc(id) is { IsAlive: true } m && Grown(world, m)
+                    && (home.IsHomeless ? m.CurrentLocation == child.CurrentLocation : PotAtHand(world, m, home, urgent: true))
                     && m.CurrentAction != ActionType.Sleep) return true;
         return false;
     }
@@ -481,7 +504,12 @@ public static class WaterFetch
         // o veículo de terra da casa leva um barril se a rota da casa até a fonte o comporta (AD-176)
         // AD-197n: quem puxa o veículo da casa (o jogador que o levou) usa esse; os outros, o melhor da casa, como sempre
         var pulled = world.Invention!.HaulerHeldBy(npc.Id.Value, inv);
-        if (inv.LandVehicles && (pulled.Exists ? pulled : LivingWorld.Simulation.Invention.Gear.HaulerOf(world, npc, home.Id.Value)) is { Exists: true } hauler && hauler.CapacityG > weight
+        if (inv.Haul is not null) // #179: o meio que ele trouxe, no caminho da volta
+        {
+            long means = LivingWorld.Simulation.Invention.Transport.CapacityG(world, npc, npc.CurrentLocation, home.Location, weight);
+            if (means > weight) { volume += (means - weight) * 1000L / Math.Max(1, inv.WaterDensityKgM3); weight = means; lidded = false; }
+        }
+        else if (inv.LandVehicles && (pulled.Exists ? pulled : LivingWorld.Simulation.Invention.Gear.HaulerOf(world, npc, home.Id.Value)) is { Exists: true } hauler && hauler.CapacityG > weight
             && LivingWorld.Simulation.Cities.Streets.StreetRoutes.CartFits(world, home.Location, npc.CurrentLocation))
         {
             weight = hauler.CapacityG;

@@ -13,8 +13,6 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
 {
     private readonly Dictionary<string, ISimulationSystem> _byName = systems.ToDictionary(s => s.Name);
     private readonly IRunsBetweenHours[] _betweenHours = systems.OfType<IRunsBetweenHours>().ToArray();
-    private bool _wasFine; // #594: o tick anterior era fino (não é estado do mundo: o Δ é entrada)
-    private WorldState? _fineWorld;
 
     public IReadOnlyList<ISimulationSystem> Systems => systems;
     public int MaxIterationsPerTick => maxIterationsPerTick;
@@ -58,9 +56,12 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
         int intoHour = world.CurrentDate.MillisecondOfHour;
         world.TickDeltaMs = deltaMs;
         bool fine = world.FineTime;
-        if (fine && !(_wasFine && ReferenceEquals(_fineWorld, world))) NpcWakeScheduler.CatchUpOnFineEntry(world); // #594: entrou no passo fino
-        _wasFine = fine;
-        _fineWorld = world;
+        if (fine && world.InFineStep is null)
+        {
+            NpcWakeScheduler.CatchUpOnFineEntry(world); // #594: entrou no passo fino
+            LivingWorld.Simulation.Extraordinary.Realtime.PowerWeakness.OnFineEntry(world); // #1155
+        }
+        world.NoteStep(fine); // #771: do mundo, não do relógio: salvo no meio da hora e reaberto, ele não entra de novo
         if (world.OpeningPassMs is { } opening) // #290: a hora em que o mundo começa também tem a sua passada (antes a primeira era a da hora seguinte)
         {
             world.ClearOpeningPass();

@@ -187,7 +187,7 @@ const RELATIONS := {"mother": "Mãe", "father": "Pai", "spouse": "Cônjuge", "ch
 	"worker": "Trabalhador(a)", "owner": "Dono(a)", "owns": "É dono(a) de", "resident": "Morador(a)", "member": "Morador(a)",
 	"head": "Chefe", "building": "Prédio", "city": "Cidade", "farm": "Fazenda", "market": "Mercado", "object": "Objeto",
 	"design": "Design", "holder": "Com", "dead": "De quem era", "fetcher": "Foi buscar", "carrier": "Está levando",
-	"founder": "Fundador(a)", "merged-into": "Juntou-se a"}
+	"founder": "Fundador(a)", "founder-house": "Casa de quem fundou", "merged-into": "Juntou-se a"}
 const MAX_SERVER_LINKS := 12 ## a ficha da cidade lista todos os prédios: os primeiros bastam (o resto é clicável no mapa)
 
 
@@ -227,6 +227,13 @@ static func merge_links(first: Array, second: Array) -> Array:
 			seen[k] = true
 			out.append(link)
 	return out
+
+
+## #1225: na ficha da pessoa, uma linha para a casa e uma para o trabalho. O prédio com o mesmo nome da casa ou do local de trabalho já
+## listado repetia a linha; ele segue a um clique, na ficha dela ou dele. Prédio com outro nome diz algo novo e fica.
+static func without_twin_buildings(links: Array, registry) -> Array:
+	var titles := links.filter(func(link): return String(link[1].kind) in [Registry.HOUSEHOLD, Registry.WORKPLACE]).map(func(link): return registry.title_of(link[1]).to_lower())
+	return links.filter(func(link): return String(link[1].kind) != Registry.BUILDING or not registry.title_of(link[1]).to_lower() in titles)
 
 
 ## Local de trabalho: o servidor dá nome, dono e trabalhadores (links); sem a rota, quem já teve a ficha aberta.

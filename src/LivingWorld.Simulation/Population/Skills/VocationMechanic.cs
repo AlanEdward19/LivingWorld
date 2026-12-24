@@ -108,13 +108,14 @@ public static class VocationMechanic
         if (youth.Household is not { } homeId || world.FindHousehold(homeId) is not { } home) return (0, 0);
         int profession = 0;
         double force = -1;
+        double norm = LivingWorld.Simulation.Cultures.CultureMechanic.CityFactor(world, static m => m.VocationPressure, youth); // #115
         foreach (var memberId in home.Members.OrderBy(m => m.Value))
         {
             if (memberId == youth.Id || world.FindNpc(memberId) is not { IsAlive: true } adult) continue;
             if (adult.Profession == ProfessionType.None) continue;
             if (stages.LifeStageOf(adult.AgeYears(world.CurrentDate)) is not (LifeStage.Adult or LifeStage.Elder)) continue;
             bool owns = world.Workplaces.Any(w => w.Owner == adult.Id);
-            double f = rules.PressureOf(adult.Personality, owns);
+            double f = rules.PressureOf(adult.Personality, owns, norm);
             if (f > force) (force, profession) = (f, adult.Profession.Id);
         }
         return force < 0 ? (0, 0) : (profession, force);

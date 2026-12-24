@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population.Trades;
 using LivingWorld.Domain.Shared;
@@ -15,12 +16,12 @@ public class ActivityTradesTests
 {
     private const int Seeds = 12;
 
-    /// <summary>Doze mundos por braço, seis anos (a obra) ou dez (a pesca: com a pescaria de verdade da #176 cada ida custa a tarde e a caminhada). Medido
-    /// em 20 sementes: a pesca nasceu em 3, a obra em 8 e, sem a causa, nenhuma das duas em nenhuma. O mínimo fica abaixo da taxa medida, porque qualquer mudança do motor sorteia mundos novos; o controle é que não admite exceção.</summary>
+    /// <summary>Doze mundos por braço, seis anos (a obra) ou dez (a pesca). Medido em 20 sementes: a pesca nasceu em 18, a obra em 8 e, sem a causa,
+    /// nenhuma das duas em nenhuma. O mínimo fica abaixo da taxa medida, porque qualquer mudança do motor sorteia mundos novos; o controle é que não admite exceção.</summary>
     [Theory]
-    [InlineData(TradeActivity.Fishing, 10, 120)]
-    [InlineData(TradeActivity.SiteWork, 16, 72)]
-    public void Work_without_a_place_becomes_a_trade_where_it_feeds_people_for_years_and_never_without_its_cause(string activity, int farmJobs, int months)
+    [InlineData(TradeActivity.Fishing, 10, 120, 6)]
+    [InlineData(TradeActivity.SiteWork, 16, 72, 2)]
+    public void Work_without_a_place_becomes_a_trade_where_it_feeds_people_for_years_and_never_without_its_cause(string activity, int farmJobs, int months, int least)
     {
         var born = new bool[Seeds];
         var control = new bool[Seeds];
@@ -34,7 +35,7 @@ public class ActivityTradesTests
             Assert.All(people, n => Assert.Null(n.Employer)); // empregado, a pessoa volta ao ofício do lugar
         });
 
-        Assert.True(born.Count(b => b) >= 2, $"nasceu em {born.Count(b => b)} de {Seeds}: {string.Join(' ', born)}");
+        Assert.True(born.Count(b => b) >= least, $"nasceu em {born.Count(b => b)} de {Seeds}: {string.Join(' ', born)}");
         Assert.All(control, Assert.False);
     }
 
@@ -48,13 +49,20 @@ public class ActivityTradesTests
         root["BuildingRecipes"]!["12"] = JsonNode.Parse("""{"Inputs": {}, "TicksToBuild": 200000, "HousingCapacityProvided": 0}"""); // uma catedral
         root["Cities"]![0]!["Treasury"] = 600000;
         root["EmergentTrades"] = new JsonObject { ["MinMonths"] = 36, ["RecognitionChancePm"] = 200, ["MinPractitioners"] = 2 };
+        if (!works)
+        {
+            MoveToTheShore(root);
+            // o passo de verdade (1,4 m/s em células de 1,5 m), como nos mundos do menu: no mapa padrão três células custam quatro horas
+            foreach (string weight in new[] { "Base", "AltitudeWeight" }) root["CostWeights"]![weight] = WorldScale.CellMeters / 1.4 / 3600;
+        }
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);
         var (world, clock) = loaded.Value;
         if (works && cause) Assert.True(ConstructionSystem.StartConstruction(world, world.Cities[0].Id, 12).IsSuccess);
         if (!works)
         {
-            world.UseInvention(world.InventionRules! with { FishKgPerWaterCell = 5000 });
+            // peixe que chega para todos e 30 m de água à vista (20 células de 1,5 m): a vila inteira é ribeirinha, e não só a casa que caiu na margem
+            world.UseInvention(world.InventionRules! with { FishKgPerWaterCell = 5000, WaterObservationRadius = 20 });
             // nos dois braços: a água chega à casa; com a ida à fonte, que vem antes de todo trabalho livre, o dia de quem pescaria vai nela
             world.NaturalWaterRules = world.NaturalWaterRules with { Fetch = LivingWorld.Domain.Economy.WaterFetchRules.Off };
         }
@@ -64,6 +72,22 @@ public class ActivityTradesTests
             clock.Run(world, world.Calendar.HoursPerMonth);
         }
         return world;
+    }
+
+    /// <summary>A mesma vila, inteira, na beira d'água mais próxima, nos dois braços: no mapa sorteado ela às vezes nasce sem água nenhuma ao alcance, ou com a
+    /// beira a quatro horas de caminhada, e aí a causa da pesca não existe.</summary>
+    private static void MoveToTheShore(JsonObject root)
+    {
+        var map = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World.Map;
+        var places = root["Workplaces"]!.AsArray().Concat(root["Cities"]!.AsArray()).Select(p => p!.AsObject()).ToList();
+        var centre = new CellCoord((int)root["Cities"]![0]!["X"]!, (int)root["Cities"]![0]!["Y"]!);
+        bool Dry(CellCoord c) => map.TryGetCell(c, out var cell) && !cell.HasWater;
+        var by = map.Cells.Select(c => new CellCoord(c.Coord.X - centre.X, c.Coord.Y - centre.Y))
+            .Where(d => Fishing.WaterCellsNear(map, new CellCoord(centre.X + d.X, centre.Y + d.Y), 1) > 0
+                && places.TrueForAll(p => Dry(new CellCoord((int)p["X"]! + d.X, (int)p["Y"]! + d.Y))))
+            .OrderBy(d => d.X * d.X + d.Y * d.Y).ThenBy(d => d.X).ThenBy(d => d.Y).First();
+        foreach (var place in places) (place["X"], place["Y"]) = ((int)place["X"]! + by.X, (int)place["Y"]! + by.Y);
+        (root["VillageX"], root["VillageY"]) = ((int)root["VillageX"]! + by.X, (int)root["VillageY"]! + by.Y);
     }
 
     /// <summary>Uma canoa em cada casa com água por perto: a causa da pesca (a peça que o mundo pode inventar), posta no começo.</summary>
