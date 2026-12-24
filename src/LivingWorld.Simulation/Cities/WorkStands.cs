@@ -92,6 +92,9 @@ internal static class WorkStands
         return (derived.Blocked ??= BlockedCells(world)).Contains(cell);
     }
 
+    /// <summary>As de <see cref="BlockedCells"/>, guardadas enquanto o conjunto de prédios não muda (só para ler).</summary>
+    internal static IReadOnlySet<CellCoord> KnownBlockedCells(WorldState world) => DerivedOf(world).Blocked ??= BlockedCells(world);
+
     /// <summary>Células (mundo) cobertas por planta de prédio (#308: ou tomadas por mina e gruta): ali não é campo.</summary>
     internal static HashSet<CellCoord> BlockedCells(WorldState world)
     {

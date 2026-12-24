@@ -21,7 +21,7 @@ internal static class MountainValley
 
     internal static (WorldState World, WorldClock Clock) Load(ulong seed, bool relief)
     {
-        var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vale-da-serra"))!.AsObject();
+        var root = JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor("vale-da-serra")!)!.AsObject();
         root["Seed"] = seed;
         if (!relief)
         {

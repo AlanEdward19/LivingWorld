@@ -27,14 +27,14 @@ public static class ReliefEndpoints
     public static void MapReliefEndpoints(this WebApplication app, WorldHost host, object gate, PresentationNameResolver names)
     {
         app.MapGet("/world/relief", () => { lock (gate) return Results.Ok(Of(host.Current)); });
-        app.MapGet("/world/mines", () => { lock (gate) return Results.Ok(new { mines = MinesOf(host.Current, names.For(host.Current.PeriodId)) }); });
+        app.MapGet("/world/mines", () => { lock (gate) return Results.Ok(new { mines = MinesOf(host.Current, names.For(host.Current)) }); });
         app.MapGet("/world/ground", (int x, int y) =>
         {
-            lock (gate) return CoreOf(host.Current, new CellCoord(x, y), names.For(host.Current.PeriodId)) is { } core ? Results.Ok(core) : Results.NotFound();
+            lock (gate) return CoreOf(host.Current, new CellCoord(x, y), names.For(host.Current)) is { } core ? Results.Ok(core) : Results.NotFound();
         });
         app.MapGet("/world/section", (int y) =>
         {
-            lock (gate) return SectionOf(host.Current, y, names.For(host.Current.PeriodId)) is { } section ? Results.Ok(section) : Results.NotFound();
+            lock (gate) return SectionOf(host.Current, y, names.For(host.Current)) is { } section ? Results.Ok(section) : Results.NotFound();
         });
     }
 

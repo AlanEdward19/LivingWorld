@@ -106,7 +106,8 @@ public static class ScenarioLoaderV2
             writtenWeather?["Planet"]?["Atmosphere"] as System.Text.Json.Nodes.JsonObject);
         if (!litClimate.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(litClimate.Error!);
         var climateRules = stopAfterWorkplaces ? litClimate.Value
-            : LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather);
+            : LivingWorld.Simulation.Climate.WorldPlace.Settled(LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather),
+                cosmos.Value is not null, definition.Map.Seed);
         if (!stopAfterWorkplaces) LivingWorld.Simulation.Climate.ScenarioPlanet.Release();
         var world = new WorldState(
             calendar, definition.Map.Seed, definition.Map,

@@ -176,6 +176,21 @@ public class HillGroundTests
         }
     }
 
+    /// <summary>No passo fino a hora tem centenas de ticks: a árvore sob o poço novo some no tick seguinte, como no mundo reaberto, não na virada da hora.</summary>
+    [Fact]
+    public void A_shaft_opened_in_the_middle_of_the_hour_clears_its_trees_at_the_next_fine_step()
+    {
+        var (world, clock) = MountainVillage.Load();
+        clock.Run(world, 1, 2000);
+        long hour = world.CurrentDate.TotalHours;
+        var tree = world.Map.Cells.Select(c => c.Coord).First(c => PlayerNature.TreeAt(world, c) is not null);
+        var ledger = world.MineBook();
+        ledger.Add(ledger.Open(MountainVillage.MineOf(world).Id.Value), new MineCut { X = tree.X, Y = tree.Y, Shaft = true });
+        clock.Run(world, 1, 2000);
+        Assert.Equal(hour, world.CurrentDate.TotalHours);
+        Assert.Null(PlayerNature.TreeAt(world, tree));
+    }
+
     [Fact]
     public void Each_cave_bed_is_one_body_away_from_the_next_and_reached_from_the_mouth()
     {

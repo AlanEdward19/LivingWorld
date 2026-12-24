@@ -114,6 +114,7 @@ public class PackBlockCoverageTests
         ["Home"] = new("""{"paints":[{"id":"ambar","name":"Âmbar","color":"d9a441","kind":"wall"}]}""", Sandbox: true),
         ["Spoilage"] = new("""{"eatFirst":2}""", "\"Spoilage.eatFirst\"", Sandbox: true),
         ["Shopping"] = new("""{"groceries":{"perMemberPerDay":4}}""", "\"Shopping.groceries.perMemberPerDay\"", Sandbox: true),
+        ["Making"] = new("""{"wish":{"chance":9}}""", "\"Making.wish.chance\"", Sandbox: true),
         ["Illness"] = new("""{"carerFactor":3}""", "\"Illness.carerFactor\"", Sandbox: true),
         ["Pregnancy"] = new("""{"weekOffset":3}""", "\"Pregnancy.weekOffset\"", Sandbox: true),
         ["Wear"] = new("""{"items":[{"object":"shower","name":"a resistência do chuveiro","uses":["shower"],"lifeHours":40,"wornAt":1,"startAge":1,"breakPerHour":0.05,"broken":{"slow":0.5,"moment":"cold-shower"},"repair":{"hours":18,"cost":8,"to":0}}]}""", "\"Wear.items/shower\"", Sandbox: true),
