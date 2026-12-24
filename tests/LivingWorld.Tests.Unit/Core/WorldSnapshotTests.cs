@@ -146,6 +146,7 @@ public class WorldSnapshotTests
         dearth.Remember(2, 7);
         world.UseDearth(LivingWorld.Domain.Economy.DearthRules.Default, dearth);
         world.UsePoolLife(LivingWorld.Domain.Cities.PoolLifeRules.Default); // #212: sem o bloco some do snapshot
+        world.SetTownYear([new(world.Npcs[0].City, "famine", WorldEventKind.Starvation, 2, 5, 9)]); // #827: ano sem série some do snapshot
         world.UsePeriodRules([new(LivingWorld.Simulation.Periods.PeriodTransformationKind.Disappear, [1], [], 9_000)]); // #910: sem regra declarada some do snapshot
         world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules { UniverseId = "u" }); // #688: sem o bloco some do snapshot
         world.RestoreSky(new LivingWorld.Simulation.Cosmos.SkyLedger { ScannedToMs = 9, Agenda = [new(7, "a")], BlackoutUntilMs = 5, Dust = [new() { Id = "d", StartMs = 3, PeakCenti = 200 }] }); // #688: só existe com o bloco Cosmos

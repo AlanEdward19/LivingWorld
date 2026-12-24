@@ -454,6 +454,9 @@ public static class WorldSnapshot
         rehydrated.UsePoolLife( // #212: ausente = quem sai do agregado chega sozinho
             node.TryGetPropertyValue("PoolLife", out var poolLifeNode) && poolLifeNode is not null
                 ? poolLifeNode.Deserialize<LivingWorld.Domain.Cities.PoolLifeRules>(JsonOptions) : null);
+        rehydrated.SetTownYear( // #827: ausente = nada em série no ano
+            node.TryGetPropertyValue("TownYear", out var townYearNode) && townYearNode is not null
+                ? townYearNode.Deserialize<List<LivingWorld.Simulation.History.Towns.TownSeries>>(JsonOptions) : null);
         rehydrated.UseCosmos( // #688: ausente = mundo sem cosmos
             node.TryGetPropertyValue("CosmosRules", out var cosmosNode) && cosmosNode is not null
                 ? cosmosNode.Deserialize<LivingWorld.Domain.Cosmos.CosmosRules>(JsonOptions) : null);
