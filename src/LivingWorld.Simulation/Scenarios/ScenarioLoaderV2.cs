@@ -163,6 +163,10 @@ public static class ScenarioLoaderV2
             return Result<(WorldState, WorldClock)>.Fail(unknown); // #756: a correspondência fala do que existe neste cenário
         world.UseMultiverse(multiverse.Value);
         world.UsePresence(presence.Value); // #68: bloco opcional Presence
+        // #115: cultura como estado; sem o bloco opcional CultureValues o mundo é o de antes
+        var cultures = LivingWorld.Simulation.Cultures.CultureScenarioBlock.Read(json);
+        if (!cultures.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(cultures.Error!);
+        world.UseCultures(cultures.Value!.Rules);
         // AD-196: o que acontece com quem some e não volta é dado de cenário; bloco opcional
         // {"Players": {"Abandonment": "DeclareDead", "DeclareDeadAfterDays": 2555, "PresumedDeadMayReturn": false}}; ausente = padrão
         if (System.Text.Json.Nodes.JsonNode.Parse(json)?["Players"] is { } playersNode)

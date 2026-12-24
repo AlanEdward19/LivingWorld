@@ -20,6 +20,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.SearchGaveUp] = "A procura por uma pessoa desaparecida chegou ao fim",
             [WorldEventKind.PresumedDead] = "Uma pessoa desaparecida foi dada como morta",
             [WorldEventKind.Returned] = "Uma pessoa desaparecida voltou para casa",
+            [WorldEventKind.CultureEmerged] = "Uma cidade passou a se reconhecer como um povo com cultura própria",
             [WorldEventKind.LearnedAlive] = "Alguém soube que uma pessoa desaparecida está viva",
             [WorldEventKind.TravelerDeparted] = "Alguém partiu para outro universo",
             [WorldEventKind.TravelerArrived] = "Alguém chegou de outro universo",

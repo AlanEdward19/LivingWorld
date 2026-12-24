@@ -67,7 +67,7 @@ internal static class Quarter
             var state = StreetRoutes.StateOf(world);
             int w = state.W, h = state.H;
             var own = new List<int>(footprint.Count);
-            int ownAlt = 0;
+            double ownAlt = 0;
             foreach (var c in footprint)
             {
                 int x = origin.X + c.Cell.X, y = origin.Y + c.Cell.Y;

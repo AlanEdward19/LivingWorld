@@ -40,7 +40,7 @@ public static class FactPeople
             && back.Payload.Split('|') is [var who, _, var days, ..] && who == death.Payload && days == $"{(back.Tick - death.Tick) / world.Calendar.HoursPerDay}");
 
     /// <summary>Os tipos cujo registro começa por um número que não é de pessoa: doença, casa, oficina, dinheiro, empréstimo, espólio, obra, poço, prédio,
-    /// planta, animal de tração, luta, livro, relato, vento, acontecimento do céu ou viagem de quem caiu dele. Tipo novo que comece assim entra aqui.</summary>
+    /// planta, animal de tração, luta, livro, relato, vento, acontecimento do céu, cultura ou viagem de quem caiu dele. Tipo novo que comece assim entra aqui.</summary>
     internal static bool StartsWithAnotherNumber(WorldEventKind kind) => kind is
         WorldEventKind.OutbreakStarted or WorldEventKind.OutbreakEnded
         or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.GridFailure or WorldEventKind.WorldEnded or WorldEventKind.WindStorm or WorldEventKind.GaleBegan or WorldEventKind.GaleWarning or WorldEventKind.GalePassed
@@ -58,5 +58,6 @@ public static class FactPeople
         or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned
         or WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied or WorldEventKind.DraftAnimalSold
         or WorldEventKind.CombatEncounterStarted or WorldEventKind.CombatRound
-        or WorldEventKind.FactRecorded or WorldEventKind.ReportConverted or WorldEventKind.BookLost or WorldEventKind.BookRediscovered;
+        or WorldEventKind.FactRecorded or WorldEventKind.ReportConverted or WorldEventKind.BookLost or WorldEventKind.BookRediscovered
+        or WorldEventKind.CultureEmerged;
 }

@@ -55,7 +55,7 @@ public static class CityOccupancy
         var ground = GroundOfCity(world, city, bounds, placingId);
         var occupied = ground.Occupied;
         var network = CityStreets.Of(world, city);
-        var guard = level < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, null, clearance: level == 0 ? ground.Clearance : null) : null;
+        var guard = GroundGuard.WithMines(level < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, null, clearance: level == 0 ? ground.Clearance : null) : null, world);
         // Só lê os marcos do passe (gravados com ocupação que é subconjunto desta): pular origens que já
         // falharam antes não muda o resultado, só evita varrer de novo bounds já cheios.
         int from = 0;
@@ -522,7 +522,8 @@ public static class CityOccupancy
             int y1 = Math.Min(grown.Origin.Y + grown.Height + ring, core.Origin.Y + core.Height + chain);
             reach = new CityBounds(new CellCoord(x0, y0), Math.Max(0, x1 - x0), Math.Max(0, y1 - y0));
         }
-        return trodden is null && boxes is null && reach is null ? ground : ground.WithBar(new LotBar(trodden, boxes?.ToArray() ?? [], reach));
+        var mines = world.Mines; // #308: o poço e o monte de rejeito
+        return trodden is null && boxes is null && reach is null && mines is null ? ground : ground.WithBar(new LotBar(trodden, boxes?.ToArray() ?? [], reach, mines));
     }
 
     private static bool NearBounds(CityBounds bounds, CellCoord cell, int ring) =>
@@ -614,6 +615,7 @@ public static class CityOccupancy
             var guard = loose < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, doorstep, world.Map.Width, world.Map.Height,
                     clearance: loose == 0 ? ground.Clearance : null, rows: loose == 0 ? rows : null) // #659: o vão entre fileiras só no degrau com folga
                 : doorstep is { } step && world.StreetsOn ? GroundGuard.DoorOnMap(step, world.Map.Width, world.Map.Height) : null;
+            guard = GroundGuard.WithMines(guard, world);
             ulong shapeHash = ShapeHash(shape, level);
             var position = ScanForFreeOriginFrom(
                 ground.Occupied, bounds, shape, policy, plan?.ScanStartFor(shapeHash, id.Value) ?? 0, out int scanIndex, guard);

@@ -71,6 +71,20 @@ public class EventPeopleTests
         Assert.All(world.Facts, f => Assert.Equal(city, f.Location));
     }
 
+    /// <summary>#115: o povo novo não cita ninguém, e ainda assim entra na história do mundo padrão, na cidade dele.</summary>
+    [Fact]
+    public void A_new_people_enters_the_history_of_its_city_and_not_of_the_person_with_its_number()
+    {
+        var world = World();
+        var (person, city) = (world.Npcs.First(n => n.IsAlive), world.Cities.First().Id);
+
+        Ctx(world).LogEvent(WorldEventKind.CultureEmerged, $"{person.Id.Value}|{city.Value}|1|4.2|60", sourceSystem: "CultureSystem");
+
+        var fact = Assert.Single(world.Facts);
+        Assert.Empty(fact.Participants);
+        Assert.Equal(city, fact.Location);
+    }
+
     [Theory]
     [InlineData(WorldEventKind.Evicted)]
     [InlineData(WorldEventKind.HouseAbandoned)]
@@ -184,6 +198,7 @@ public class EventPeopleTests
     [
         "poçoId", "motivo", "reportId", "bookId", "correctsFactId", "cidadeId", "encounterId", "plantId", "doençaId", "domicilioId", "localId", "oficinaId",
         "viagemId", "fall", "casaId", "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId", "ventoEmDécimosDeMetroPorSegundo", "animalId",
+        "culturaNovaId",
     ];
 
     private static IEnumerable<(WorldEventKind Kind, string[] Fields)> DocumentedPayloads()

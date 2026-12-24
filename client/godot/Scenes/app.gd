@@ -8,6 +8,7 @@ const Soundscape := preload("res://Scenes/soundscape.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
+const CavePlaces := preload("res://Scenes/cave_places.gd") ## #308: quem dorme na gruta fica dentro dela
 const CareerPanel := preload("res://Scenes/career_panel.gd") ## #298: os avisos da pessoa e os da casa (o lixo de quem jogou comida fora)
 
 signal menu_requested() ## F10 ou "Voltar ao menu" na pausa: o Boot volta ao menu principal
@@ -272,9 +273,16 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	_world_named = false
 	if resume_body:
 		_resume_early() # #563: o corpo lembrado volta enquanto o mundo baixa (sem esperar): começa assim que o nome do mundo chega
-	await all_of([_load_actions.bind(mine), _load_calendar.bind(mine), _load_world_info.bind(mine), PowerWire.load_into.bind(self, mine)])
+	await all_of([_load_actions.bind(mine), _load_calendar.bind(mine), _load_world_info.bind(mine), _load_relief.bind(mine), PowerWire.load_into.bind(self, mine)])
 	if mine != _starts:
 		return
+	world_view.terrain.use_relief(relief_view) # depois da escala: metros viram unidades da grade
+	CavePlaces.use(relief_view)
+	world_view.mines.show_caves(relief_view.get("caveMouths", []))
+	if not Grid.hilly():
+		world_view.mines.show_mines([]) # a mina do mundo de antes não fica no plano
+	refresh_mines()
+	store.buildings_changed.connect(func(_ids: Array) -> void: refresh_relief())
 	mark_entry("info")
 	await _hold_world_for_body()
 	if mine != _starts:
@@ -326,6 +334,59 @@ func _load_world_info(mine: int) -> void:
 	_on_world_named(identity, mine)
 	if identity.period_id != "" or not identity.axes.is_empty():
 		technology.axis_names = identity.axes
+
+
+## #308: o relevo do motor antes do primeiro desenho (mundo plano, ou servidor sem a rota: o chão de sempre).
+func _load_relief(mine: int) -> void:
+	var response: Dictionary = await api.world_relief()
+	if mine != _starts:
+		return
+	relief_view = response.body if response.ok and response.body is Dictionary else {}
+
+
+var relief_view: Dictionary = {} ## #308: a última resposta de `GET /world/relief`
+var _relief_pending := false
+var _relief_again := false ## outro prédio chegou com o pedido em curso: a resposta pode não o ter
+var underground ## Underground (#308): o corte do chão (U) e a gruta por dentro (G)
+var _mines_pending := false
+
+
+## #308: as minas abertas (`GET /world/mines`), no passo das árvores; só em mundo com relevo.
+func refresh_mines() -> void:
+	if _mines_pending or not Grid.hilly() or api == null or world_view == null:
+		return
+	_mines_pending = true
+	var response: Dictionary = await api.world_mines()
+	_mines_pending = false
+	if response.ok and is_inside_tree():
+		world_view.mines.show_mines(response.body.mines)
+
+
+## #308: um prédio novo nivela o lote dele na encosta: as alturas mudam e o chão é refeito em segundo plano. Só em mundo com relevo.
+func refresh_relief() -> void:
+	if not Grid.hilly():
+		return
+	if _relief_pending:
+		_relief_again = true
+		return
+	_relief_pending = true
+	_relief_again = false
+	var mine := _starts
+	var response: Dictionary = await api.world_relief()
+	while mine == _starts and is_inside_tree() and world_view != null and world_view.terrain.building():
+		await get_tree().process_frame # o outro fio ainda lê as alturas de antes
+	_relief_pending = false
+	if mine != _starts or not is_inside_tree():
+		return
+	if _relief_again:
+		refresh_relief()
+	if not response.ok:
+		return
+	relief_view = response.body
+	world_view.npcs.keep_heights()
+	if world_view.terrain.use_relief(relief_view):
+		CavePlaces.use(relief_view)
+		world_view.relief_changed()
 
 
 ## #238: a chave do mundo (o nome, ou o período) das preferências locais; #563: o Continuar a espera para achar o corpo lembrado.
@@ -610,6 +671,7 @@ func _process(delta: float) -> void:
 	_trees_clock += delta
 	if _trees_clock >= TREES_EVERY:
 		refresh_trees()
+		refresh_mines()
 	if player_hud != null and player_hud.is_active:
 		_player_view_effects()
 	elif not _eye_hidden.is_empty() or _marked != -1:
@@ -957,6 +1019,9 @@ func hover_held(mouse: Vector2) -> bool:
 
 func _update_hover(delta: float) -> void:
 	if player_mode or (cosmos != null and cosmos.active()): # AD-197p: a mira diz o que o E alcançaria; a dica grande do espectador não aparece
+		tooltip.visible = false
+		return
+	if underground != null and underground.is_open(): # #308: o painel do corte diz o que está sob o mouse
 		tooltip.visible = false
 		return
 	selection.update_hover(delta)

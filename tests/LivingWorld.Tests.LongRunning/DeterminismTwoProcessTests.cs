@@ -81,6 +81,16 @@ public class DeterminismTwoProcessTests
     }
 
     [Fact]
+    public void Same_seed_forms_the_same_cultures_in_the_same_order_across_two_separate_processes()
+    {
+        string a = RunCommand("culture-hash 5 25920");
+        string b = RunCommand("culture-hash 5 25920");
+
+        Assert.Equal(a, b);
+        Assert.True(a.Split(';')[1].Split(',').Length >= 3, $"menos de duas culturas novas, o teste não mediu a ordem: {a}");
+    }
+
+    [Fact]
     public void Same_seed_writes_the_same_epidemic_across_two_separate_processes()
     {
         string a = RunCommand("disease-hash 5 8640");

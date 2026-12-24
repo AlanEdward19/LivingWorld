@@ -69,6 +69,12 @@ func hit_at(screen: Vector2) -> Dictionary:
 	if thing != null:
 		var parts := String(thing).split(":")
 		return Registry.ref(Registry.LEAVING if parts[0] == "leaving" else Registry.ITEM, int(parts[1]))
+	var mine = nearest(app.world_view.mines.mines, camera, screen, 26.0) # #308: vazios no mundo plano
+	if mine != null:
+		return {"kind": "mine", "id": int(mine)}
+	var cave = nearest(app.world_view.mines.caves, camera, screen, 26.0)
+	if cave != null:
+		return {"kind": "cave", "id": int(cave)}
 	var well = nearest(app.world_view.wells.positions, camera, screen, 22.0) # #194: o poço pronto ou a cova dele
 	if well != null:
 		var named := String(well).split(":")
@@ -152,6 +158,10 @@ func describe(hit: Dictionary) -> String:
 	var store = app.store
 	var id = entity.id
 	match String(entity.kind):
+		"cave":
+			return "Boca de gruta · %s\nclique: andar por dentro" % app.world_view.mines.shelter_text(int(id), store.npcs, store.names)
+		"mine":
+			return app.world_view.mines.describe(int(id)) + "\nclique: ver o corte do chão"
 		Registry.PERSON:
 			var npc = store.npcs.get(int(id))
 			var action := -1 if npc == null else int(npc.action)
@@ -396,6 +406,10 @@ func pick(screen_position: Vector2, double_click: bool) -> void:
 	if hit.is_empty():
 		return
 	match String(hit.kind):
+		"cave":
+			app.underground.explore(int(hit.id))
+		"mine":
+			app.underground.toggle_section(app.world_view.mines.line_of(int(hit.id)))
 		Registry.BUILDING:
 			if double_click:
 				app.enter_building(int(hit.id))
