@@ -1122,6 +1122,8 @@ public sealed class InventionTally
     public long AloneAway, AloneContent, AloneNotLonely, AloneNowhere;
     // AD-185: buscar água andando (idas, chegadas em casa com água, unidades trazidas, goles na fonte, idas pela sede urgente,
     // idas de quem tem emprego, socorro de água a casa sem quem busque e unidades dele)
+    /// <summary>#194: horas de rota (ida e volta) das idas de água que chegaram em casa.</summary>
+    public double WaterRouteHours;
     public long WaterTrips, WaterTripsHome, WaterUnitsHome, DrankAtSource, WaterTripsByThirst, WaterTripsByEmployed;
     public long WaterAidGiven, WaterAidUnits;
     // #196: horas de gente na bancada, protótipos largados (morte, mudança, meses sem hora) e quem viu a peça sendo feita

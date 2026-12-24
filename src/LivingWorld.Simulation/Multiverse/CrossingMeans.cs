@@ -59,6 +59,7 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
                 paid = new CrossingPrice(request.Costs ?? []);
                 state.Answered(request);
             }
+            if (!npc.IsAlive) return Result<CrossingAttempt>.Fail("npcId: o preço do poder matou quem ia atravessar"); // #1158
         }
         var attempt = CrossingRoll.Attempt(world, ctx, npc, toMs);
         if (Artifact is { } artifact && (artifact.Consumed || attempt.Result == ResolutionResult.CriticalFailure))

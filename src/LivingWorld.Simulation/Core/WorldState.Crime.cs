@@ -17,6 +17,10 @@ public sealed partial class WorldState
     [Canonical, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CrimeLedger? Crime { get; private set; }
 
+    /// <summary>#165: alguém o prende agora (a cadeia, o asilo, o esconderijo ou o cativeiro de um sequestro): não sai para trabalhar, levar carga nem
+    /// ajudar numa obra. A consulta de quem escolhe gente para um serviço fora de casa.</summary>
+    internal bool IsHeld(NpcId npc) => Crime is { AnyHeld: true } crime && crime.Holds(npc.Value);
+
     internal bool CrimeOn => CrimeRules is { Enabled: true } && Crime is not null;
 
     /// <summary>Liga violência, justiça e herança (criação do mundo) ou restaura o estado guardado (snapshot).</summary>

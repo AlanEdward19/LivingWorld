@@ -135,6 +135,7 @@ public static class PlayerGround
         int floor = FloorOf(npc);
         if (TerrainRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor)) is { } refusal)
             return Result<Unit>.Fail(refusal);
+        if (PlayerCustody.LeaveRefusal(world, npc, to) is { } held) return Result<Unit>.Fail(held); // #165
         // AD-197u: a célula (1,5 m, 2,25 m²) comporta gente; só barra quando já está cheia (PlayerRules.CellCrowd)
         int crowd = CrowdAt(world, npc, to, floor, npc.Interior?.Building, out var someone);
         if (crowd > 0 && crowd >= world.Players.CellCrowd) return Result<Unit>.Fail($"move: {PossessorLore.NameFor(world, npc, someone!)} está ali");
@@ -211,7 +212,7 @@ public static class PlayerGround
     /// do canto de cima à esquerda): para cada célula, um bit por vizinha (<c>(dy+1)·3+(dx+1)</c>, sem o do meio) dizendo se o passo é permitido
     /// pela regra do chão (<see cref="TerrainRefusal"/>); a gente na célula é regra à parte (<see cref="PlayerRules.CellCrowd"/>). Uma só
     /// leitura dos prédios da janela, não uma por passo.</summary>
-    public static int[] Mask(WorldState world, int floor, BuildingId? ownBuilding, CellCoord center, int radius)
+    public static int[] Mask(WorldState world, int floor, BuildingId? ownBuilding, CellCoord center, int radius, Npc? body = null)
     {
         int x0 = center.X - radius - 1, y0 = center.Y - radius - 1, side = 2 * radius + 3;
         var spots = new Dictionary<CellCoord, Spot?>();
@@ -247,7 +248,9 @@ public static class PlayerGround
                     for (int dx = -1; dx <= 1; dx++)
                     {
                         if (dx == 0 && dy == 0) continue;
-                        if (TerrainRefusal(world, floor, ownBuilding, from, new CellCoord(from.X + dx, from.Y + dy), Lookup) is null) bits |= 1 << ((dy + 1) * 3 + (dx + 1));
+                        var step = new CellCoord(from.X + dx, from.Y + dy);
+                        if (body is not null && !PlayerCustody.KeepsIn(world, body, step)) continue; // #165: a beira da cela, para o cliente prever como a parede
+                        if (TerrainRefusal(world, floor, ownBuilding, from, step, Lookup) is null) bits |= 1 << ((dy + 1) * 3 + (dx + 1));
                     }
                 mask[j * inner + i] = bits;
             }
