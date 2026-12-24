@@ -42,6 +42,15 @@ public static class ObjectUsage
         if (npc.BodyTask is { Action: Action } task && world.CurrentDate.TotalMilliseconds >= task.UntilMs && task.Doing) Step(world, ctx, npc, task.StartedAtMs);
     }
 
+    /// <summary>#1147 (<c>bedtime.chain</c>): de hora em hora, o uso de quem mora junto que já acabou dentro da hora que passou assenta antes de esta pessoa decidir. Sem isto o vaso usado das 18:00 às 18:05 ainda parecia ocupado às 19:00
+    /// para quem decidia antes do evento do fim: a casa inteira esperava, o vaso ficava vazio e só às 20:00 alguém ia (um uso a cada duas horas; a família de cinco perdia o sono, a saúde, o emprego e a comida na fila).</summary>
+    internal static void SettleHousemates(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (world.FineTime || npc.ExtraNeeds is null || npc.Household is not { } household || world.FindHousehold(household) is not { Members.Count: > 1 } home || CriticalNeeds.RulesOf(world) is not { Bedtime.Chain: true }) return;
+        foreach (var member in home.Members)
+            if (member != npc.Id && world.FindNpc(member) is { IsAlive: true, BodyTask: { Action: Action, Doing: true } } mate) SettleDue(world, ctx, mate);
+    }
+
     /// <summary>A peça e o uso resolvidos (ou o motivo da recusa). Não olha quem usa.</summary>
     public static Result<UseTarget> Resolve(WorldState world, long buildingId, int piece, string useId)
     {
@@ -324,11 +333,12 @@ public static class ObjectUsage
 
         long duration = npc.BodyTask is { PlannedMs: > 0 } planned ? planned.PlannedMs : DurationMs(world, npc, use, now); // #295: o trecho da sessão do passatempo já diz quanto dura
         if (FurnitureWear.EffectOf(world, target.Building.Id.Value, target.Piece, use.Id) is { Slow: not 1.0 } worn) duration = Math.Max(MinuteMs, (long)Math.Round(duration * worn.Slow)); // #424: o fogão gasto cozinha mais devagar; o banho frio é rápido
-        long until = now + duration;
-        npc.Step(until, 0, now);
+        long start = world.FineTime ? now : Doors.TurnMs(world, npc, target, now); // #922: de hora em hora, a vez dela no banheiro vem quando o outro acaba, minutos depois da hora cheia
+        long until = start + duration;
+        npc.Step(until, 0, start);
         bool wasAuto = npc.BodyTask is { Auto: true }; // o passatempo por vontade continua por vontade ao chegar na peça (o corpo do jogador anda até ela): o comando do jogador ainda o interrompe
-        npc.SetBodyTask(new BodyTask(Action, now, until) { Use = use.Id, Building = target.Building.Id.Value, Piece = target.Piece, Doing = true, LastMs = now, Auto = wasAuto });
-        ScheduleSlice(ctx, npc, now, until, duration);
+        npc.SetBodyTask(new BodyTask(Action, start, until) { Use = use.Id, Building = target.Building.Id.Value, Piece = target.Piece, Doing = true, LastMs = start, Auto = wasAuto });
+        ScheduleSlice(ctx, npc, start, until, duration);
         Noise.Keep(world, ctx, npc, use.Id, now, until); // #283: a TV e o chuveiro seguem tocando: o sorteio volta quando o sono de quem dorme muda de faixa
         return Result<Unit>.Ok(Unit.Value);
     }
@@ -452,6 +462,17 @@ public static class ObjectUsage
     /// uma hora: o vaso, o banho, o pijama e a ceia levavam 4 a 5 h.</summary>
     internal static bool Chains(WorldState world, Npc npc, long now) =>
         !world.FineTime && npc.ControllerId is null && npc.ExtraNeeds is not null && CriticalNeeds.RulesOf(world) is { Bedtime.Chain: true } && Rhythm.WantsBed(world, npc, now);
+
+    /// <summary>#1147 (<c>bedtime.chain</c>): de hora em hora, com uma necessidade crítica do corpo (o sono à parte), desde quando dentro da hora que passou a pessoa estava livre em casa para atendê-la; nulo se não há
+    /// pressa ou se ela acabou de chegar. O banheiro da casa atendia uma pessoa por hora: cinco pessoas com a bexiga a zero esperavam cinco horas por um uso de cinco minutos.</summary>
+    internal static long? PressingSinceMs(WorldState world, Npc npc, long now)
+    {
+        if (world.FineTime || npc.ControllerId is not null || npc.ExtraNeeds is null || npc.CurrentAction != ActionType.Idle || npc.ActionStartedAtMs >= now
+            || CriticalNeeds.RulesOf(world) is not { Bedtime.Chain: true } || !CriticalNeeds.AtHomeNow(world, npc)) return null;
+        bool pressing = false;
+        foreach (var c in CriticalNeeds.Now(world, npc, now)) pressing |= c.Id != "sleep";
+        return pressing ? Math.Max(npc.StepReadyAtMs, Math.Max(npc.ActionStartedAtMs, now - WorldMillis.PerHour + 1)) : null;
+    }
 
     /// <summary>#412: o uso que acabou de começar neste tick começou, de verdade, em <paramref name="freeMs"/> (o fim do anterior, dentro da hora que passou) ou quando a peça ou o cômodo privado ficou livre (<see cref="HourUses"/>). Se também já acabou, assenta agora, com os efeitos no
     /// instante deles. Verdadeiro se o corpo ficou livre de novo (<c>StepReadyAtMs</c> diz desde quando); falso se o uso segue além de agora.</summary>

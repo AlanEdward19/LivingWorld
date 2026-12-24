@@ -1,28 +1,28 @@
-name: Melhoria
-description: Sugira uma ideia ou melhoria
+name: Improvement
+description: Suggest an idea or an improvement
 labels: ["enhancement", "triage"]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: Que problema isso resolve?
-      description: O que você quer que o mundo faça (ou que você consiga fazer) e o que impede hoje.
+      label: What problem does this solve?
+      description: What you want the world to do (or to be able to do yourself), and what prevents it today.
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Proposta
-      description: Quem produz o estado novo e quem o consome no motor? Como um teste provaria o efeito?
+      label: Proposal
+      description: What produces the new state, and what consumes it in the engine? How would a test prove the effect?
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternativas consideradas
+      label: Alternatives considered
   - type: checkboxes
     id: contribute
     attributes:
-      label: Contribuição
+      label: Contribution
       options:
-        - label: Quero trabalhar nisso
+        - label: I want to work on this

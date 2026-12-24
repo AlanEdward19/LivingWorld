@@ -59,6 +59,7 @@ males de criança caíam "under four or five years old", "Aged" acima de ~60); a
 ## Gancho para a medicina
 
 `DiseaseRules.CareLevel` (0 na vila) multiplica as reduções de letalidade e duração que cada perfil declara.
+Com a química do cenário (#177), quem se trata com um preparado tem o cuidado dele no lugar: [invention-chemistry](invention-chemistry.md).
 
 ## Medir
 
