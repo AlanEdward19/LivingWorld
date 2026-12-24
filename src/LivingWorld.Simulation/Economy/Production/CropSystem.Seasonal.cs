@@ -63,7 +63,7 @@ public sealed partial class CropSystem
                 if (field.LastSeedSown > 0 && field.Development >= ag.DevelopmentToMaturity && month >= ag.EarliestRipeningMonth && month < ag.FailMonth)
                 {
                     double climate = world.ClimateFactorAt(farm.Location, tick) / 1000.0;
-                    field.Ripen(tick, (long)Math.Floor(field.EffectiveSeedMilli / 1000.0 * ag.YieldPerSeed * climate));
+                    field.Ripen(tick, (long)Math.Floor(field.EffectiveSeedMilli / 1000.0 * ag.YieldPerSeed * climate * SoilFactor(world, farm)));
                 }
             }
             else if (field.Status == CropStatus.Mature)

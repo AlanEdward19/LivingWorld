@@ -36,9 +36,9 @@ public class PowerPlaceTests
         Assert.InRange(FromTown(a.World, at), 11.5, 12.5);
 
         Place(a.World, a.Hero, at);
-        Assert.Equal("poeira", PowerEmissions.WeaknessOf(a.World, a.Hero, a.State));
+        Assert.Equal("poeira", PowerEmissions.WeaknessOf(a.World, a.Hero, a.State, "p"));
         Place(a.World, a.Hero, new CellCoord(at.X + 4, at.Y));
-        Assert.Null(PowerEmissions.WeaknessOf(a.World, a.Hero, a.State));
+        Assert.Null(PowerEmissions.WeaknessOf(a.World, a.Hero, a.State, "p"));
 
         // o mundo reaberto acha o mesmo lugar
         var again = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));
