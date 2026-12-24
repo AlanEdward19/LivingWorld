@@ -1107,6 +1107,24 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#165: o banido volta ao mundo (escondido na casa dos seus): deixa de contar como ausente, com fome, sede e sono de quem andou.
+    /// Só vale para quem saiu vivo (<see cref="Emigrated"/>); quem morreu não volta. Devolve se voltou.</summary>
+    public bool ReturnFromExile(CellCoord at, int needs, long tick)
+    {
+        if (DeathDate is null || !Emigrated) return false;
+        ReleaseController(); // um mundo gravado antes de o banimento soltar quem conduzia
+        DeathDate = null;
+        Emigrated = false;
+        Employer = null;
+        CourtingWith = null;
+        SetHunger(needs, tick);
+        SetThirst(needs, tick);
+        SetSleep(needs, tick);
+        MoveTo(at, tick);
+        TouchCanonical();
+        return true;
+    }
+
     /// <summary>#217: o fantasma partiu; a pessoa segue morta.</summary>
     public void DepartAsGhost()
     {
