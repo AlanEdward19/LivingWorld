@@ -330,8 +330,9 @@ WorldClock ClockFor(WorldState restored) => new(
     ScenarioRunner.DefaultSystems(conversationSessions: sessions, chronicles: chronicles, extraordinary: restored.Extraordinary), sink: worldSink);
 app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, ClockFor);
 // #690: linhas do tempo e universos (desligado sem o bloco `Multiverse` no cenário)
-app.MapMultiverseEndpoints(new MultiverseService(worldHost, savedWorlds, simulationHost, playerGateway, packLibrary,
-    app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), ClockFor), worldHost, playerTokens, playerPolicy);
+var multiverse = new MultiverseService(worldHost, savedWorlds, simulationHost, playerGateway, packLibrary,
+    app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), ClockFor);
+app.MapMultiverseEndpoints(multiverse, worldHost, playerTokens, playerPolicy);
 app.MapWorldPreviewEndpoints(packLibrary);
 LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary);
 LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64
@@ -354,7 +355,7 @@ app.MapBrainEndpoints(worldHost); // AD-160b: ler o cérebro
 app.MapCosmosEndpoints(worldHost); // #688: o universo do mundo (só com o bloco Cosmos)
 app.MapVoyageEndpoints(worldHost); // #1179: as viagens a caminho, para quem administra
 app.MapObservationScopeEndpoints(worldHost);
-app.MapAdminEndpoints(worldHost, simulationHost, chronicles);
+app.MapAdminEndpoints(worldHost, simulationHost, chronicles, multiverse);
 simulationHost.OnPauseExpired = pause =>
 {
     using var scope = app.Services.CreateScope();

@@ -22,6 +22,21 @@
         ],
         "type": "object"
       },
+      "AdminRewriteRequest": {
+        "properties": {
+          "enter": {
+            "default": false,
+            "type": "boolean"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "AdminSpeedRequest": {
         "properties": {
           "ticksPerSecond": {
@@ -2261,6 +2276,46 @@
         ]
       }
     },
+    "/admin/events/{factId}/rewrite": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "factId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AdminRewriteRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/admin/history/truth": {
       "get": {
         "parameters": [
@@ -2296,6 +2351,18 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/admin/rewrites": {
+      "get": {
         "responses": {
           "200": {
             "description": "OK"
@@ -3484,6 +3551,14 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pinned",
+            "schema": {
+              "default": false,
+              "type": "boolean"
             }
           }
         ],
