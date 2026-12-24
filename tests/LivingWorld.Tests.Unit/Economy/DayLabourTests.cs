@@ -62,13 +62,16 @@ public sealed class DayLabourTests
     /// <summary>Trabalha de verdade: emprego, obra ou trato por dia (sem nada disso a ação "trabalhar" é ficar parado).</summary>
     private static bool Working(WorldState world, Npc npc) => npc.Employer is not null || SiteWork.WorkOf(world, npc) is not null || DayWork.JobOf(world, npc) is not null;
 
+    /// <summary>As mesmas 20 sementes e o mesmo limite de 18 em 20 para quem ainda trabalha no 12º mês e para os dias trabalhados. Quem trabalhou ao
+    /// menos um dia no ano é julgado pela média pareada, com intervalo de 95%: uma obra de rua curta dá um dia a quase todos nos dois lados, e a
+    /// contagem de vitórias empata (sementes 3 e 12: 10 a 10). Em 60 sementes a regra vence em 55 nessa conta e em 59 no 12º mês.</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void In_a_full_village_the_dismissed_work_again_within_a_year_and_without_the_rule_they_do_not()
     {
         var arms = ParallelSeeds.Map(1, Seeds, seed =>
         {
-            (int Back, int Days, int Jobs, bool Coin) Run(DayLabourRules? rules)
+            (int Back, int Still, int Days, int Jobs, bool Coin) Run(DayLabourRules? rules)
             {
                 var (world, clock, sink) = Create(rules, seed);
                 clock.Run(world, 6 * Month);
@@ -76,20 +79,28 @@ public sealed class DayLabourTests
                 bool same = true;
                 (world, var gone) = DismissFromAFullVillage(world, Dismissed);
                 var hours = gone.ToDictionary(n => n, _ => 0);
+                var lastMonth = gone.ToDictionary(n => n, _ => 0);
                 for (int h = 0; h < Year; h++)
                 {
                     clock.Run(world, 1);
                     foreach (var id in gone)
-                        if (world.FindNpc(id) is { IsAlive: true, CurrentAction: ActionType.Work } npc && Working(world, npc)) hours[id]++;
+                        if (world.FindNpc(id) is { IsAlive: true, CurrentAction: ActionType.Work } npc && Working(world, npc))
+                        {
+                            hours[id]++;
+                            if (h >= Year - Month) lastMonth[id]++;
+                        }
                     if (h % Day == 0) same &= Coin(world) == coin;
                 }
-                return (hours.Count(p => p.Value >= 8), hours.Values.Sum() / 8, sink.Events.Count(e => e.Kind == WorldEventKind.DayJobTaken), same);
+                return (hours.Count(p => p.Value >= 8), lastMonth.Count(p => p.Value >= 8), hours.Values.Sum() / 8, sink.Events.Count(e => e.Kind == WorldEventKind.DayJobTaken), same);
             }
             return (On: Run(DayLabourRules.Default), Off: Run(null));
         });
-        string text = string.Join(" ", arms.Select(a => $"{a.On.Back}/{a.Off.Back}({a.On.Days}/{a.Off.Days})"));
+        string text = string.Join(" ", arms.Select(a => $"{a.On.Back}/{a.Off.Back};{a.On.Still}/{a.Off.Still}({a.On.Days}/{a.Off.Days})"));
         Assert.All(arms, a => Assert.True(a.On.Coin && a.Off.Coin, "moeda"));
-        Assert.True(arms.Count(a => a.On.Back > a.Off.Back) >= Needed, text);
+        Assert.True(arms.Count(a => a.On.Still > a.Off.Still) >= Needed, text);
+        var more = arms.Select(a => (double)(a.On.Back - a.Off.Back)).ToList();
+        double mean = more.Average(), half = 2.093 * Math.Sqrt(more.Sum(d => (d - mean) * (d - mean)) / (more.Count - 1) / more.Count); // t de 19 graus
+        Assert.True(mean - half >= 1, $"{mean:F2} ± {half:F2} a mais: {text}");
         Assert.True(arms.Count(a => a.On.Days > a.Off.Days) >= Needed, text);
         Assert.All(arms, a => Assert.Equal(0, a.Off.Jobs));
     }
