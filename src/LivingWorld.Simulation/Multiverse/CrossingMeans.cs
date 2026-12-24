@@ -58,11 +58,14 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
                 paid = new CrossingPrice(request.Costs ?? []);
                 state.Answered(request);
             }
+            if (!npc.IsAlive) return Result<CrossingAttempt>.Fail(Killed); // #1158
         }
         var attempt = CrossingRoll.Attempt(world, ctx, npc, toMs);
         if (Artifact is { } artifact && Spend(world, npc, artifact, attempt.Result) is { } spent) paid = new CrossingPrice([], spent);
         return Result<CrossingAttempt>.Ok(attempt);
     }
+
+    private const string Killed = "npcId: o preço do poder matou quem ia atravessar";
 
     /// <summary>A passagem deste meio (#1166); nulo = atravessa na hora.</summary>
     public PassageRules? PassageIn(WorldState world) => world.Multiverse?.Rules.PassageOf(PowerId, Artifact?.ResourceId);
@@ -81,6 +84,7 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
         var invoked = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, power, npc.Id);
         if (invoked.Error?.StartsWith("resolution:", StringComparison.Ordinal) == true) return Result<CrossingAttempt?>.Ok(Unopened(invoked.Error));
         if (!invoked.IsSuccess) return Result<CrossingAttempt?>.Fail(invoked.Error!);
+        if (!npc.IsAlive) return Result<CrossingAttempt?>.Fail(Killed);
         if (world.Multiverse!.OngoingOf(npc.Id) is { } begun) world.TouchMultiverse().Put(begun with { ToMs = toMs, ToSeed = toSeed, LineName = lineName });
         return Result<CrossingAttempt?>.Ok(null);
     }

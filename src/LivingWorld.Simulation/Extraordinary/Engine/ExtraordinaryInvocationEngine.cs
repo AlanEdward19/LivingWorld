@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -8,6 +9,7 @@ using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Opportunity;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Engine;
@@ -76,6 +78,8 @@ public static class ExtraordinaryInvocationEngine
 
         var plan = prepared.Value!;
         long priorId = attemptId;
+        var toll = world.FindNpc(invocation.CarrierId) is { } body && PowerEffects.Find(world, invocation.PowerId) is { Toll: not null } tolled ? (Body: body, Power: tolled) : default; // #1158
+        int health = toll.Body?.Health ?? 0;
         foreach (var cost in plan.Costs)
         {
             cost.Apply(ResolutionResult.Success);
@@ -83,9 +87,11 @@ public static class ExtraordinaryInvocationEngine
                 WorldEventKind.ExtraordinaryCostPaid, $"{prefix}{cost.Token}", source, priorId);
         }
 
+        bool bled = toll.Body?.Health < health;
         if (plan.Resolution is ResolutionResult.Failure or ResolutionResult.CriticalFailure)
         {
             ApplyFailureModes(ctx, prefix, plan.FailureModes, attemptId);
+            if (toll.Body is not null) PowerToll.Charge(world, ctx, toll.Body, toll.Power, plan.Missing, bled, prefix, attemptId);
             return Fail(ctx, prefix, $"resolution:{plan.Resolution}", attemptId);
         }
 
@@ -106,6 +112,8 @@ public static class ExtraordinaryInvocationEngine
             && world.FindNpc(invocation.CarrierId) is { IsAlive: true } user) PowerWitness.Shown(world, ctx, user, shown);
         if (plan.Resolution == ResolutionResult.PartialSuccess)
             ApplyFailureModes(ctx, prefix, plan.FailureModes, attemptId);
+        if (toll.Body is not null) PowerToll.Charge(world, ctx, toll.Body, toll.Power, plan.Missing, bled, prefix, attemptId);
+        if (world.Multiverse?.Ongoing is not null) Passages.Paid(world, invocation.CarrierId, invocation.PowerId); // #1166: o preço de abrir não é agressão
 
         return Result<ExtraordinaryInvocationResult>.Ok(new ExtraordinaryInvocationResult(
             invocation.InvocationId, plan.Resolution, plan.Costs.Count, plan.Effects.Count));
@@ -169,7 +177,7 @@ public static class ExtraordinaryInvocationEngine
             world, descriptor, invocation, carrier, primaryTarget, ctx);
         if (!resolution.IsSuccess) return Result<InvocationPlan>.Fail(resolution.Error!);
         return Result<InvocationPlan>.Ok(new InvocationPlan(
-            costs.Value!, effects.Value!, failureModes.Value!, resolution.Value));
+            costs.Value.Paid, effects.Value!, failureModes.Value!, resolution.Value, costs.Value.Missing));
     }
 
     /// <summary>Quem o uso alcança. O efeito que fere de perto só vale ao alcance do braço e à vista (ADR-0073): com alvo, a recusa sai antes de
@@ -316,62 +324,157 @@ public static class ExtraordinaryInvocationEngine
         costs.Count == 0 ? null : PrepareCosts(ExtraordinaryMechanicRegistry.Default, CostContext(world, ctx, carrier, powerId, 0), costs).Error;
 
     /// <summary>Paga os custos fora de uma invocação, com o mesmo registro; o que não couber é o erro, sem pagar nada.</summary>
+    /// <param name="use">É um uso do poder: cansa e pode ferir (#1158). Falso = mais uma parte de um uso que já fez isso (a etapa de uma travessia).</param>
     /// <returns>O que foi cobrado, na medida cobrada.</returns>
-    internal static Result<IReadOnlyList<string>> PayCosts(WorldState world, TickContext ctx, Npc carrier, string powerId, IReadOnlyList<string> costs)
+    internal static Result<IReadOnlyList<string>> PayCosts(WorldState world, TickContext ctx, Npc carrier, string powerId, IReadOnlyList<string> costs, bool use = true)
     {
-        if (costs.Count == 0) return Result<IReadOnlyList<string>>.Ok([]);
+        var power = PowerEffects.Find(world, powerId);
+        if (costs.Count == 0 && (power?.Toll is null || !use)) return Result<IReadOnlyList<string>>.Ok([]);
         var context = CostContext(world, ctx, carrier, powerId, world.NextEventId);
         var prepared = PrepareCosts(ExtraordinaryMechanicRegistry.Default, context, costs);
         if (!prepared.IsSuccess) return Result<IReadOnlyList<string>>.Fail(prepared.Error!);
         world.NextEventIdAndAdvance(); // só quem paga gasta o número
-        foreach (var cost in prepared.Value!)
+        int health = carrier.Health;
+        foreach (var cost in prepared.Value.Paid)
         {
             cost.Apply(ResolutionResult.Success);
             ctx.LogEvent(WorldEventKind.ExtraordinaryCostPaid, Prefix(context.Invocation) + cost.Token, "ExtraordinaryInvocationEngine");
         }
-        return Result<IReadOnlyList<string>>.Ok([.. prepared.Value!.Select(c => c.Token)]);
+        bool bled = carrier.Health < health;
+        if (use) PowerToll.Charge(world, ctx, carrier, power, prepared.Value.Missing, bled, Prefix(context.Invocation), context.Invocation.InvocationId); // #1158
+        else PowerToll.Cover(world, ctx, carrier, power, prepared.Value.Missing, bled, Prefix(context.Invocation));
+        return Result<IReadOnlyList<string>>.Ok([.. prepared.Value.Paid.Select(c => c.Token)]);
+    }
+
+    /// <summary>#1158: os custos com o esforço de agora, a saúde que cobriria o que falta (0 se não dá para pagar) e a que o próprio custo pede. Só lê.</summary>
+    internal static (IReadOnlyList<string> Costs, int Missing, int Health) CostsNow(WorldState world, TickContext ctx, Npc carrier, string powerId, IReadOnlyList<string> costs)
+    {
+        var context = CostContext(world, ctx, carrier, powerId, 0);
+        var scaled = ScaleCosts(ExtraordinaryMechanicRegistry.Default, context, costs);
+        if (!scaled.IsSuccess) return (costs, 0, 0);
+        var prepared = PrepareCosts(ExtraordinaryMechanicRegistry.Default, context, costs);
+        return ([.. scaled.Value!.Select(c => c.Declaration)], prepared.IsSuccess ? prepared.Value.Missing : 0, scaled.Value!.Where(c => c.Key == HealthFailureKey).Sum(c => c.Amount));
+    }
+
+    /// <summary>#1166: o mesmo que <see cref="CostsNow"/>, para um uso que abre uma passagem: o do poder e o de cada etapa, na ordem em que saem. O cansaço do uso
+    /// já pesa da abertura em diante; o descanso até lá não se conta, para o que se lê nunca ser menos do que se cobra. A etapa que não couber não cobra: ela
+    /// se interrompe. <c>Own</c> = a saúde que cobre o que falta só do custo do poder.</summary>
+    internal static (IReadOnlyList<string> Costs, int Missing, int Health, int Own) PassageCostsNow(
+        WorldState world, TickContext ctx, Npc carrier, PowerDescriptor power, PassageRules passage)
+    {
+        var registry = ExtraordinaryMechanicRegistry.Default;
+        var context = CostContext(world, ctx, carrier, power.Id, 0);
+        double perMissing = power.Toll?.HealthPerMissing ?? 0, tired = power.Toll is { Tires: true } toll ? toll.StrainPerUse : 0;
+        var left = new Dictionary<string, long>(StringComparer.Ordinal);
+        var total = new List<(string Key, int Amount)>();
+        int missing = 0, own = 0;
+        foreach (var (costs, more, covers, first) in new[] { (power.Costs, 0d, true, true), (passage.Prepare.Costs, 0, true, false),
+            (passage.Open.Costs, tired, true, false), (passage.Pass.Costs, tired, true, false), (passage.Arrive.Costs, 0, false, false) }) // do outro lado o poder já não cobra do corpo
+        {
+            if (ScaleCosts(registry, context, costs, more) is not { IsSuccess: true, Value: { } scaled }) continue;
+            var after = new Dictionary<string, long>(StringComparer.Ordinal);
+            double uncovered = 0;
+            bool fits = true;
+            foreach (var (_, key, amount) in scaled)
+            {
+                var mechanic = registry.Resolve(key);
+                if (!after.TryGetValue(key, out long has) && !left.TryGetValue(key, out has))
+                {
+                    if (mechanic?.CostAvailable(context, key) is not { IsSuccess: true, Value: var there }) { fits = false; break; }
+                    has = there - (key == HealthFailureKey ? missing : 0);
+                }
+                if (amount > has && (!covers || perMissing <= 0 || key == HealthFailureKey || mechanic is not (EnergyCostMechanic or CarrierCostMechanic))) { fits = false; break; }
+                uncovered += Math.Max(0, amount - has);
+                after[key] = Math.Max(0, has - amount);
+            }
+            if (!fits && !first) continue;
+            foreach (var (key, value) in after) left[key] = value;
+            int health = PowerToll.Covers(perMissing, uncovered);
+            if (left.TryGetValue(HealthFailureKey, out long body)) left[HealthFailureKey] = body - health;
+            missing += health;
+            if (first) own = health;
+            foreach (var (_, key, amount) in scaled)
+            {
+                int same = total.FindIndex(c => c.Key == key);
+                if (same < 0) total.Add((key, amount));
+                else total[same] = (key, total[same].Amount + amount);
+            }
+        }
+        return ([.. total.Select(c => $"{c.Key}:{c.Amount}")], missing, total.Where(c => c.Key == HealthFailureKey).Sum(c => c.Amount), own);
     }
 
     private static ExtraordinaryMechanicContext CostContext(WorldState world, TickContext ctx, Npc carrier, string powerId, long id) =>
         new(world, ctx, new ExtraordinaryInvocation(id, carrier.Id, powerId, carrier.Id), carrier, carrier, ExtraordinaryMechanicKind.Cost);
 
-    private static Result<IReadOnlyList<PreparedMutation>> PrepareCosts(
-        IExtraordinaryMechanicRegistry registry,
-        ExtraordinaryMechanicContext ctx,
-        IReadOnlyList<string> declarations)
+    /// <summary>Os custos como são cobrados agora: a fraqueza ao tipo e o esforço (#1158) já contados.</summary>
+    private static Result<List<(string Declaration, string Key, int Amount)>> ScaleCosts(
+        IExtraordinaryMechanicRegistry registry, ExtraordinaryMechanicContext ctx, IReadOnlyList<string> declarations, double more = 0)
     {
         var parsedCosts = new List<(string Declaration, string Key, int Amount)>();
+        var power = PowerEffects.Find(ctx.World, ctx.Invocation.PowerId);
+        double strain = power?.Toll is not null && ctx.World.CarrierOf(ctx.Carrier.Id) is { } state ? PowerToll.StrainOf(ctx.World, state, power) + more : 0;
         foreach (var declaration in declarations)
         {
             var scaled = ScaleTypedMagnitude(ctx, registry, declaration, ctx.Carrier, isCost: true);
             if (!scaled.IsSuccess)
-                return Result<IReadOnlyList<PreparedMutation>>.Fail(scaled.Error!);
-            parsedCosts.Add(scaled.Value);
+                return Result<List<(string, string, int)>>.Fail(scaled.Error!);
+            var cost = scaled.Value;
+            if (strain > 0 && PowerToll.Raised(power!.Toll!, strain, cost.Amount) is var raised && raised != cost.Amount) cost = ($"{cost.Key}:{raised}", cost.Key, raised);
+            parsedCosts.Add(cost);
         }
+        return Result<List<(string, string, int)>>.Ok(parsedCosts);
+    }
 
-        foreach (var group in parsedCosts.GroupBy(cost => cost.Key, StringComparer.Ordinal))
+    /// <summary>O que sai de cada conta e, no poder que deixa passar do limite, a saúde que cobre o que falta (#1158).</summary>
+    private static Result<(IReadOnlyList<PreparedMutation> Paid, int Missing)> PrepareCosts(
+        IExtraordinaryMechanicRegistry registry,
+        ExtraordinaryMechanicContext ctx,
+        IReadOnlyList<string> declarations)
+    {
+        static Result<(IReadOnlyList<PreparedMutation>, int)> Refused(string error) => Result<(IReadOnlyList<PreparedMutation>, int)>.Fail(error);
+        var scaled = ScaleCosts(registry, ctx, declarations);
+        if (!scaled.IsSuccess) return Refused(scaled.Error!);
+        var parsedCosts = scaled.Value!;
+        double perMissing = parsedCosts.Count == 0 ? 0 : PowerEffects.Find(ctx.World, ctx.Invocation.PowerId)?.Toll?.HealthPerMissing ?? 0, uncovered = 0;
+        foreach (var group in parsedCosts.GroupBy(cost => cost.Key, StringComparer.Ordinal).ToList())
         {
             long required = group.Sum(cost => (long)cost.Amount);
             var mechanic = registry.Resolve(group.Key);
             if (mechanic is null)
-                return Result<IReadOnlyList<PreparedMutation>>.Fail($"Costs: alvo não suportado '{group.Key}'");
+                return Refused($"Costs: alvo não suportado '{group.Key}'");
             var available = mechanic.CostAvailable(ctx, group.Key);
             if (!available.IsSuccess)
-                return Result<IReadOnlyList<PreparedMutation>>.Fail(available.Error!);
-            if (required > available.Value)
-                return Result<IReadOnlyList<PreparedMutation>>.Fail($"Costs[{group.Key}]: insuficiente");
+                return Refused(available.Error!);
+            if (required <= available.Value) continue;
+            if (perMissing <= 0 || group.Key == HealthFailureKey || mechanic is not (EnergyCostMechanic or CarrierCostMechanic))
+                return Refused($"Costs[{group.Key}]: insuficiente");
+            uncovered += required - available.Value;
+            PayWhatThereIs(parsedCosts, group.Key, available.Value);
         }
 
         var result = new List<PreparedMutation>();
         foreach (var (declaration, key, amount) in parsedCosts)
         {
+            if (amount == 0) continue; // #1158: a conta já estava vazia, a saúde cobre tudo
             var mechanic = registry.Resolve(key)!;
             var prepared = mechanic.PrepareCost(ctx, declaration, amount);
             if (!prepared.IsSuccess)
-                return Result<IReadOnlyList<PreparedMutation>>.Fail(prepared.Error!);
+                return Refused(prepared.Error!);
             result.Add(prepared.Value!);
         }
-        return Result<IReadOnlyList<PreparedMutation>>.Ok(result);
+        return Result<(IReadOnlyList<PreparedMutation>, int)>.Ok((result, PowerToll.Covers(perMissing, uncovered)));
+    }
+
+    /// <summary>#1158: destes custos sai só o que há.</summary>
+    private static void PayWhatThereIs(List<(string Declaration, string Key, int Amount)> costs, string key, long left)
+    {
+        for (int i = 0; i < costs.Count; i++)
+        {
+            if (costs[i].Key != key) continue;
+            int paid = (int)Math.Min(left, costs[i].Amount);
+            costs[i] = ($"{key}:{paid}", key, paid);
+            left -= paid;
+        }
     }
 
     private static readonly string HealthFailureKey = CarrierCostMechanic.KeyPrefix + NpcStatAccessors.Health.Key;
@@ -470,5 +573,6 @@ public static class ExtraordinaryInvocationEngine
         IReadOnlyList<PreparedMutation> Costs,
         IReadOnlyList<PreparedMutation> Effects,
         IReadOnlyList<PreparedFailureMode> FailureModes,
-        ResolutionResult Resolution);
+        ResolutionResult Resolution,
+        int Missing);
 }

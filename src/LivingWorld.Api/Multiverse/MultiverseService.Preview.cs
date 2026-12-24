@@ -1,3 +1,5 @@
+using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure;
@@ -64,21 +66,29 @@ public sealed partial class MultiverseService
     private static List<PreviewPerson> People(IEnumerable<OnlyHere> people, HashSet<long> known) =>
         [.. people.Select(p => new PreviewPerson(p.Id.Value, p.Name, p.AgeYears, known.Contains(p.Id.Value))).OrderByDescending(p => p.Known).ThenBy(p => p.NpcId).Take(PreviewPeople)];
 
+    /// <summary>O que o poder cobra agora, já com o cansaço, somadas as etapas se a travessia leva tempo (#1166).</summary>
+    private IReadOnlyList<string> CostsOf(WorldState world, Npc npc, PowerDescriptor power, PassageRules? passage)
+    {
+        var ctx = ContextOf(world, new BufferingWorldEventSink());
+        return passage is null ? ExtraordinaryInvocationEngine.CostsNow(world, ctx, npc, power.Id, power.Costs).Costs : ExtraordinaryInvocationEngine.PassageCostsNow(world, ctx, npc, power, passage).Costs;
+    }
+
     /// <summary>O meio que <see cref="CrossingMeans"/> escolheria, com a dificuldade e as chances de <see cref="CrossingRoll"/>.</summary>
     private PassageView PassageOf(WorldState world, Voyager voyager, Npc npc, long? toMs)
     {
         var rules = world.Multiverse!.Rules;
         var means = CrossingMeans.Of(world, npc, jump: toMs is not null);
         var power = means?.PowerId is { } id ? world.Extraordinary.Descriptors.FirstOrDefault(d => d.Id == id) : null;
+        var passage = means?.PassageIn(world);
         int difficulty = CrossingRoll.Difficulty(world, toMs, npc);
         double Chance(ResolutionResult result) => CrossingRoll.Chance(result, difficulty);
         string? refusal = Unfit(world, voyager, out _, out _)
             ?? (means is null ? "Você precisa de um poder ou de um objeto que abra o caminho."
                 : toMs is { } to && means.ReachMs is { } reach && world.CurrentDate.TotalMilliseconds - to > reach ? "É longe demais para esse poder."
-                : power is not null && ExtraordinaryInvocationEngine.CostRefusal(world, ContextOf(world, new BufferingWorldEventSink()), npc, power.Id, power.Costs) is not null
+                : power is not null && ExtraordinaryInvocationEngine.CostRefusal(world, ContextOf(world, new BufferingWorldEventSink()), npc, power.Id, [.. power.Costs, .. passage?.Prepare.Costs ?? []]) is not null
                     ? "Você não tem agora o que a passagem cobra. Veja o custo e se recupere antes." : null);
         return new PassageView(means is null ? "none" : power is null ? "object" : "power", means is null ? null : power?.Name ?? power?.Id ?? _players.Names?.For(world)?.Resource(means.Artifact!.ResourceId),
-            means?.Artifact?.Consumed ?? false, power?.Costs ?? [], power is { Reliability: not "Guaranteed" }, means?.ReachMs, refusal, difficulty,
+            means?.Artifact?.Consumed ?? false, power is null ? [] : CostsOf(world, npc, power, passage), power is { Reliability: not "Guaranteed" }, means?.ReachMs, refusal, difficulty,
             Chance(ResolutionResult.Success) + Chance(ResolutionResult.CriticalSuccess), Chance(ResolutionResult.PartialSuccess),
             Chance(ResolutionResult.Failure), Chance(ResolutionResult.CriticalFailure), rules.Travel.Injury, toMs is null ? 0 : rules.Travel.DriftDays);
     }
