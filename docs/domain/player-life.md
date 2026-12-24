@@ -81,7 +81,7 @@ conversa, não usa poder nem furta. Começa 10 min de mundo depois da última or
 Sem água nem comida ele morre como qualquer um. Onde o catálogo de necessidades o atende pela casa, vale a
 regra do catálogo; sem casa que o atenda, ou preso longe dela (o vaso e o banho também chamam), vale esta.
 No catálogo, quem não tem teto segura a bexiga e a sujeira (humor, vergonha e laço) até a linha em que o dado
-tira saúde; aí se alivia na rua e se lava no rio a pé ou com a água que sobra, que busca na banca ou no poço (`HomeLife`). Uma ordem que segue em curso
+tira saúde; aí se alivia na rua e se lava no rio a pé ou com a água que sobra, que busca na banca ou no poço (sem moeda: `washing-without-a-home.md`, #1223). Uma ordem que segue em curso
 (Trabalhar, Comer) não é "sem ordem". Na luta e na forma que acaba ele fica, salvo pelo que mata (`player-combat.md`, #958). Nada novo é gravado.
 Quem não tem domicílio (chegou de fora, é cópia de alguém), conduzido ou não, ganha na primeira necessidade
 urgente um só dele, sem teto (`SoloHousehold`), que some quando casa. Se um jogador o conduz, o motor não o muda
