@@ -313,14 +313,20 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>A rotina passa pelo humor (AD-138): no dia em que o luto ou a vergonha pesam, a pessoa não vai trabalhar ou não
     /// sai para conversar e fica onde está (em casa, quase sempre). Um sorteio por pessoa e por dia contra o recolhimento do
     /// momento, então o dia é inteiro (não foge do trabalho uma hora sim, outra não) e a falta cai com o luto. Calmo: nada.</summary>
-    internal static ActionType MoodShapesRoutine(WorldState world, TickContext ctx, Npc npc, ActionType routine, long now)
+    internal static ActionType MoodShapesRoutine(WorldState world, TickContext ctx, Npc npc, ActionType routine, long now) =>
+        MoodShapesRoutine(world, ctx, npc, routine, now, out _);
+
+    /// <param name="byBody">Quem trocou a rotina foi o corpo (cólica, adolescência), não o humor (#143).</param>
+    internal static ActionType MoodShapesRoutine(WorldState world, TickContext ctx, Npc npc, ActionType routine, long now, out bool byBody)
     {
+        byBody = false;
         if (routine is not (ActionType.Work or ActionType.Socialize)) return routine;
         long day = now / world.Calendar.HoursPerDay;
         if (routine == ActionType.Work)
         {
             routine = HormonesShapeWorkday(world, ctx, npc, now, day);
-            if (routine != ActionType.Work) return routine;
+            byBody = routine != ActionType.Work;
+            if (byBody) return routine;
         }
         if (npc.Psyche is not { } psyche || now >= psyche.CalmFromTick) return routine;
         double withdrawal = routine == ActionType.Work

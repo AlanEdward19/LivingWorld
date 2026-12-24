@@ -20,11 +20,15 @@ public sealed partial class BehaviorDecisionSystem
     /// <see cref="NpcCognitionLog"/>, e derivar pressões/oportunidades custava mais que a
     /// própria escolha da ação.</summary>
     internal readonly struct UtilityDecision(
-        ActionType action, PendingPowerInvocation? pendingPower, Func<DecisionTrace> trace, WinnerRecount? recount = null)
+        ActionType action, PendingPowerInvocation? pendingPower, Func<DecisionTrace> trace, WinnerRecount? recount = null,
+        IReadOnlyList<UtilityContribution>? terms = null)
     {
         public ActionType Action { get; } = action;
         public PendingPowerInvocation? PendingPower { get; } = pendingPower;
         public DecisionTrace Trace => trace();
+
+        /// <summary>Os termos de todas as ações pontuadas (só com o rastro ligado): o que a escuta do observatório lê (#143).</summary>
+        public IReadOnlyList<UtilityContribution>? Terms { get; } = terms;
 
         /// <summary>AD-167: o que recontar a vencedora com os grupos precisa (só com o cérebro ligado).</summary>
         public WinnerRecount? Recount { get; } = recount;
@@ -173,7 +177,7 @@ public sealed partial class BehaviorDecisionSystem
         DecisionContext ctx, WakeReason wakeReason, ActionType? previousIntent, ActionType best, double bestScore,
         List<(ActionType Action, double Score)> scored, List<UtilityContribution> terms, PendingPowerInvocation? bestPending,
         WinnerRecount? recount = null) =>
-        new(best, bestPending, () => BuildDecisionTrace(ctx, wakeReason, previousIntent, best, bestScore, scored, terms), recount);
+        new(best, bestPending, () => BuildDecisionTrace(ctx, wakeReason, previousIntent, best, bestScore, scored, terms), recount, terms);
 
     /// <summary>Rastro feito só do que decidiu (AD-138, achado 11): as pressões e os fatores são os termos da utilidade da ação
     /// vencedora, com o peso que tiveram; os negativos são os termos que tiraram dela e as alternativas com a nota que tiveram.
@@ -324,10 +328,13 @@ public sealed partial class BehaviorDecisionSystem
         return scarcest < Math.Max(1, household.Members.Count) * ctx.ProvisionTargetDays;
     }
 
+    /// <summary>Confiança ou afeto a partir de que o vínculo é forte.</summary>
+    internal const int StrongBond = 60;
+
     private static bool HasStrongBond(IReadOnlyList<RelationshipFact> known) =>
         known is LazyRelationshipFacts lazy
-            ? lazy.AnyBondAtLeast(60)
-            : known.Any(r => r.Trust >= 60 || r.Affection >= 60);
+            ? lazy.AnyBondAtLeast(StrongBond)
+            : known.Any(r => r.Trust >= StrongBond || r.Affection >= StrongBond);
 
     /// <summary>#145: o alarme mais forte entre as ameaças e traições de que se lembra (pelo tipo, nunca pelo texto), agora: some em dias.
     /// Lido aqui, e não ao montar o contexto, porque o contexto reaproveita as memórias enquanto nenhuma muda.</summary>

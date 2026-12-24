@@ -9,5 +9,6 @@ public sealed record CitySample(string Id, IReadOnlyDictionary<string, double> M
 public sealed record WorldYearSample(
     int Year, long Tick, IReadOnlyDictionary<string, double> World, IReadOnlyList<CitySample> Cities);
 
-/// <summary>A série de um mundo (uma seed): uma <see cref="WorldYearSample"/> por ano.</summary>
-public sealed record SeedRun(ulong Seed, IReadOnlyList<WorldYearSample> Years);
+/// <summary>A série de um mundo (uma seed): uma <see cref="WorldYearSample"/> por ano. <see cref="Individuals"/> (issue #143): o índice de
+/// vivacidade das pessoas no horizonte inteiro.</summary>
+public sealed record SeedRun(ulong Seed, IReadOnlyList<WorldYearSample> Years, IReadOnlyDictionary<string, double>? Individuals = null);

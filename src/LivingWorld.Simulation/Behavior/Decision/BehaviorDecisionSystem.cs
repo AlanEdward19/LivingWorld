@@ -250,7 +250,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 }
                 else if (urgent)
                 {
-                    bool recordTrace = ShouldRecordCognitionTrace(world, npc);
+                    var probe = world.DecisionProbe is { Listening: true } listening ? listening : null; // #143: só no observatório
+                    bool logTrace = ShouldRecordCognitionTrace(world, npc), recordTrace = logTrace || probe is not null;
                     var provision = ProvisionViewFor(world, npc, marketIndex); // AD-148
                     var decision = SelectByUtility(
                         DecisionContextBuilder.Build(world, npc, now, recordTrace ? null : _relations, // AD-197l: sem rastro, não sai da decisão
@@ -324,7 +325,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                                 EligibilityOf(world, npc), candidate, now);
                     }
 
-                    if (recordTrace)
+                    probe?.Urgent(decision.Terms, decision.Action, candidate);
+                    if (logTrace)
                         world.CognitionLog.Record(npc.Id, now, decision.Trace);
                 }
                 else
@@ -344,10 +346,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         candidate = ActionType.Idle;
                     if (workHour) { diag.NonUrgentAtWork++; if (candidate == ActionType.Buy) diag.RestockAtWork++; }
                     var beforeMood = candidate;
-                    candidate = MoodShapesRoutine(world, ctx, npc, candidate, now); // AD-138: luto e vergonha recolhem
+                    candidate = MoodShapesRoutine(world, ctx, npc, candidate, now, out bool byBody); // AD-138: luto e vergonha recolhem
+                    var afterMood = candidate; // #143: a ceia, logo abaixo, é costume da casa, não emoção
                     if (candidate is ActionType.Sleep && SupperBeforeSleep(world, npc, catalog, now)) candidate = ActionType.Eat; // AD-157b
                     if (workHour && candidate != beforeMood) diag.MoodAtWork++;
+                    var beforeBrain = candidate;
                     if (brainOn) candidate = BrainWeighsRoutine(world, npc, candidate, now, justCompleted, catalog, stage); // AD-160b: tempo livre
+                    if (world.DecisionProbe is { Listening: true } probe) probe.Calm(beforeMood, afterMood, byBody, byBrain: candidate != beforeBrain); // #143
                 }
 
                 if (MealTimeAtHome(world, npc, candidate, now)) candidate = ActionType.Eat; // AD-157b
