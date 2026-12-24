@@ -43,6 +43,9 @@ public sealed partial class WorldState
     /// <summary>#353: muda a cada prédio que entra ou sai do mundo (a origem guardada de um prédio vale enquanto ele não muda). Volátil.</summary>
     internal long BuildingsStamp { get; private set; }
 
+    /// <summary>#186: o índice derivado das casas abertas.</summary>
+    internal readonly LivingWorld.Simulation.Cities.Houses.OpenHouses.Index OpenHouseIndex = new();
+
     /// <summary>#496 (custo): a foto do índice de células de prédio (<see cref="LivingWorld.Simulation.Cities.BuildingGroundIndex"/>). Derivada, fora do estado canônico; trocada inteira (quem lê em paralelo não trava).</summary>
     internal LivingWorld.Simulation.Cities.BuildingGroundIndex.Snapshot? GroundCover;
 
@@ -80,6 +83,16 @@ public sealed partial class WorldState
         _buildingById.Remove(building.Id);
         BuildingsStamp++;
         Building.TouchLayoutVersion();
+    }
+
+    /// <summary>#186: o prédio cresceu: o de agora entra no lugar do de antes (mesmo id, mesma posição na lista).</summary>
+    internal void ReplaceBuilding(Building old, Building grown)
+    {
+        int at = _buildings.IndexOf(old);
+        if (at < 0) return;
+        _buildings[at] = grown;
+        _buildingById[grown.Id] = grown;
+        BuildingsStamp++;
     }
 
     public City? FindCity(CityId id) => _cityById.GetValueOrDefault(id);

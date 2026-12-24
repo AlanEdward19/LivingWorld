@@ -102,6 +102,11 @@ public static class EventInvolvementReader
             WorldEventKind.BuildWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: S(2), BuildingId: L(5)),
             WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned
                 => new(WellId: L(0), CityId: S(1), Outcome: S(2), Motive: S(5)), // #194
+            // #186: a casa que atende gente de fora
+            WorldEventKind.HouseOpened => new(SubjectId: L(2), BuildingId: L(0), HouseholdId: L(1), Outcome: S(6), Motive: S(5)),
+            WorldEventKind.HouseClosed => new(BuildingId: L(0), HouseholdId: L(1), Outcome: S(4), Motive: S(2)),
+            WorldEventKind.BedTaken => new(SubjectId: L(0), BuildingId: L(1), HouseholdId: L(2), Amount: L(3), Motive: S(4)),
+            WorldEventKind.BedLeft => new(HouseholdId: L(0), BuildingId: L(1), Motive: S(2)),
             WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: "calcamento"),
             WorldEventKind.SiteWorkJoined or WorldEventKind.SiteWorkLeft => new(SubjectId: L(0), WorkId: L(1), Outcome: S(2)),
             _ => new(SubjectId: LivingWorld.Simulation.History.EventPeople.Of(evt, world) is [var first, ..] ? first.Value : null), // #969: o primeiro número nem sempre é de gente

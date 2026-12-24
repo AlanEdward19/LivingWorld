@@ -113,7 +113,7 @@ public sealed partial class BehaviorDecisionSystem
         if (!(share > 0) || rest.Location != npc.CurrentLocation) return;
         double best = rest.RecoveryEfficiency;
         if (rest.Kind == RestPlaceKind.Lodging
-            && !(share >= 0.5 && GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location) is { } room && GuestLodging.TryCharge(npc, room)))
+            && !(share >= 0.5 && GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location) is { } room && GuestLodging.TryCharge(world, npc, room)))
             best = world.RestPlaceCatalog.GroundEfficiency;
         int before = npc.SleepAt(tick);
         double missing = 100 * best - before;
@@ -132,7 +132,7 @@ public sealed partial class BehaviorDecisionSystem
 
         // Diária de hospedagem (lodging-and-rent): paga ao fim da noite; sem pagar, dorme no chão onde está.
         if (rest.Kind == RestPlaceKind.Lodging
-            && !(GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location) is { } room && GuestLodging.TryCharge(npc, room)))
+            && !(GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location) is { } room && GuestLodging.TryCharge(world, npc, room)))
         {
             npc.SetSleep((int)(100 * world.RestPlaceCatalog.GroundEfficiency), tick);
             return;
@@ -389,7 +389,8 @@ public sealed partial class BehaviorDecisionSystem
             purchaseDays = (int)Math.Ceiling(purchaseDays * LivingWorld.Simulation.Cognition.PsycheMechanic.HoardFactor(world, npc, world.CurrentDate.TotalHours));
             // AD-145: compra o que falta para a meta, não a meta inteira por cima do que já há. Antes cada ida ao mercado por
             // comida trazia a água da meta de novo, e a casa ao lado do rio (que já bebe de graça) juntava milhares de água.
-            long quantity = Math.Max(MinimumPurchaseQuantity, household.Members.Count * purchaseDays);
+            long quantity = Math.Max(MinimumPurchaseQuantity, household.Members.Count * purchaseDays)
+                + (isFood ? LivingWorld.Simulation.Cities.Houses.OpenHouses.Larder(world, household, purchaseDays) : 0); // #186: e o que ela serve a quem vem de fora
             var provisioning = world.NeedsRules.Provisioning;
             if (provisioning.TopUp || world.FamilyRules.Pressure?.TopUpPurchases == true) quantity -= (isFood ? econ.FreshIn(household.Stock) : 0) + LivingWorld.Simulation.Objects.FoodSpoilage.UsableStock(world, household, resourceId, world.CurrentDate.TotalMilliseconds); // #322: o estragado não conta como o que já há
             if (quantity <= 0) { if (isFood) tally.FoodTargetMet++; continue; }

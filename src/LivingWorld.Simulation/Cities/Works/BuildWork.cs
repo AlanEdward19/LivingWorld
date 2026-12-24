@@ -1,8 +1,9 @@
 namespace LivingWorld.Simulation.Cities.Works;
 
 /// <summary>O que a obra levanta (AD-184): a casa de uma família ou a oficina de quem empreende. ADR-0073: ou o reparo de um prédio
-/// danificado, que segue de pé e em uso. #194: ou um poço ou um chafariz.</summary>
-public enum BuildKind : byte { House = 0, Workshop = 1, Repair = 2, Well = 3, Fountain = 4 }
+/// danificado, que segue de pé e em uso. #194: ou um poço ou um chafariz. #186: <see cref="Refit"/> é a reforma dentro de um prédio pronto,
+/// que segue em uso enquanto ela anda.</summary>
+public enum BuildKind : byte { House = 0, Workshop = 1, Repair = 2, Well = 3, Fountain = 4, Refit = 5 }
 
 /// <summary>AD-195: uma viagem de material de alguém da obra: vai à fonte (a despensa da casa, a banca de quem vende ou a mata), pega
 /// a carga nas mãos e volta ao lote. <see cref="Stage"/> 0 = indo à fonte, 1 = voltando com a carga.</summary>
@@ -112,6 +113,10 @@ public sealed class BuildWork
     public long Loan { get; set; }
     /// <summary>Texto da origem do capital para o evento de abertura (<c>origem|necessario|proprio|herdado</c>).</summary>
     public string? Origin { get; set; }
+
+    /// <summary>#186: o que a reforma prepara (<see cref="BuildKind.Refit"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Houses.HouseFit? Fit { get; set; }
 
     // Poço e chafariz (#194). <see cref="Building"/> é a casa em cujo quintal ele fica (-1 = da cidade, e então Household = -1 e o tesouro paga).
     /// <summary>O poço que esta obra conserta; nulo = obra nova.</summary>

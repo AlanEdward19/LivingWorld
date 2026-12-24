@@ -22,7 +22,7 @@ public class MenuWorkOpensTests
         var sink = new Sink();
         var clock = new WorldClock(baseClock.Systems, baseClock.MaxIterationsPerTick, sink);
         long limit = world.Calendar.HoursPerYear * 4;
-        // a obra de poço (#194) também recebe material e pode vir antes: o que se espera é a carga de uma obra de casa
+        // a obra de poço (#194) e a reforma (#186) também recebem material e podem vir antes: o que se espera é a carga de uma obra de casa
         HashSet<string> Houses() => sink.Events.Where(e => e.Kind == WorldEventKind.BuildWorkStarted && e.Payload.Split('|')[2] == "casa")
             .Select(e => e.Payload.Split('|')[0]).ToHashSet();
         bool HouseGotMaterial()

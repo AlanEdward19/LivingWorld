@@ -1,0 +1,217 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Objects;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Objects;
+
+namespace LivingWorld.Simulation.Cities.Houses;
+
+/// <summary>#186: a casa aberta no dia a dia. Quem vai atrás de gente tem a mesa dela como um lugar a mais; quem está à mesa come da
+/// despensa da casa e paga a quem atende; quem tem a despensa curta leva comida da porta. Nada nasce aqui: a comida sai da despensa de
+/// quem serve e a moeda, da carteira de quem come.</summary>
+public static class OpenHouses
+{
+    /// <summary>Quais prédios atendem agora: derivado, guardado no mundo e fora do snapshot.</summary>
+    internal sealed class Index
+    {
+        public long Version = -1, Stamp = -1;
+        public Building[] Open = [];
+    }
+
+    /// <summary>Os prédios que atendem gente de fora, por id.</summary>
+    internal static Building[] Of(WorldState world)
+    {
+        var index = world.OpenHouseIndex;
+        long version = Building.OpenVersion;
+        if (index.Version == version && index.Stamp == world.BuildingsStamp) return index.Open;
+        List<Building>? open = null;
+        var all = world.Buildings;
+        for (int i = 0; i < all.Count; i++)
+            if (all[i].Open is not null) (open ??= []).Add(all[i]);
+        open?.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
+        index.Open = open?.ToArray() ?? [];
+        index.Version = version;
+        index.Stamp = world.BuildingsStamp;
+        return index.Open;
+    }
+
+    /// <summary>A regra vale neste mundo: rua de verdade (a obra existe) e casa em que se entra sem campainha.</summary>
+    internal static OpenHouseRules? RulesOf(WorldState world) =>
+        world.StreetsOn && world.EconomyRules.Enabled && world.StreetRules.OpenHouses is { } rules
+            && !LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.DoorbellVisits(world) ? rules : null;
+
+    /// <summary>A mesa aberta mais perto de <paramref name="from"/> a que a pessoa pode ir e pagar; nulo se não há.</summary>
+    internal static CellCoord? TableNear(WorldState world, Npc npc, CellCoord from)
+    {
+        var open = Of(world);
+        if (open.Length == 0 || RulesOf(world) is not { } rules) return null;
+        CellCoord? best = null;
+        int bestCells = int.MaxValue;
+        foreach (var building in open)
+        {
+            var house = building.Open!;
+            if (house.Seats <= 0 || building.City != npc.City || npc.Household?.Value == house.Household) continue;
+            if (npc.Wallet.Amount < house.MealPrice * rules.VisitsPerMonth) continue;
+            if (world.FindHousehold(new HouseholdId(house.Household)) is not { } home) continue;
+            int cells = Cells(home.Location, from);
+            if (cells > rules.ReachCells || cells >= bestCells) continue;
+            (best, bestCells) = (home.Location, cells);
+        }
+        return best;
+    }
+
+    /// <summary>Há casa aberta com cama (o caminho rápido de quem procura onde dormir).</summary>
+    internal static bool AnyBed(WorldState world)
+    {
+        foreach (var building in Of(world))
+            if (building.Open!.Beds > 0) return true;
+        return false;
+    }
+
+    /// <summary>A cama livre de casa aberta para quem está a mais de <see cref="OpenHouseRules.LodgeCells"/> de casa, mais perto que a
+    /// casa dele e que <paramref name="nearest"/> (a hospedagem achada antes); a noite é a parte do mês do aluguel, com folga de um terço.</summary>
+    internal static GuestLodging.Room? BedFor(WorldState world, Npc npc, long homeDistance, long nearest)
+    {
+        if (world.StreetRules.OpenHouses is not { } rules || homeDistance <= rules.LodgeCells) return null;
+        Building? best = null;
+        long bestDistance = Math.Min(homeDistance, nearest);
+        long nightly = 0;
+        foreach (var building in Of(world))
+        {
+            var house = building.Open!;
+            if (house.Beds <= 0 || building.Position is not { } position || house.Household == npc.Household?.Value) continue;
+            long distance = Cells(npc.CurrentLocation, position);
+            long price = Math.Max(1, house.BedRent * 4 / (3 * Math.Max(1, world.Calendar.DaysPerMonth)));
+            if (distance >= bestDistance || npc.Wallet.Amount < price || house.Guests.Count + Sleeping(world, building, npc) >= house.Beds) continue;
+            (best, bestDistance, nightly) = (building, distance, price);
+        }
+        return best is null ? null : new GuestLodging.Room(best, null, nightly, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
+    }
+
+    private static int Sleeping(WorldState world, Building building, Npc asking)
+    {
+        int count = 0;
+        foreach (var other in world.AliveNpcIndex.Alive)
+            if (other.Id != asking.Id && other.Interior is { } interior && interior.Building == building.Id
+                && (other.Household is not { } id || world.FindHousehold(id)?.Dwelling != building.Id)
+                && other.CurrentAction == ActionType.Sleep) count++;
+        return count;
+    }
+
+    /// <summary>A pessoa mantém uma casa aberta com mesa (à noite ela fica em casa, para atender).</summary>
+    internal static bool Keeps(WorldState world, Npc npc)
+    {
+        foreach (var building in Of(world))
+            if (building.Open is { Seats: > 0 } house && house.Keeper == npc.Id.Value) return true;
+        return false;
+    }
+
+    /// <summary>Quem sai a passeio e chega a uma casa aberta é freguês dela: com fome, come; sem fome, toma um copo; com a despensa de casa
+    /// curta, leva comida. Sem lugar à mesa, sem ninguém da casa ali ou sem comida, não é atendido (e a casa sabe disso).</summary>
+    internal static void Serve(WorldState world, Npc npc, long tick)
+    {
+        var open = Of(world);
+        if (open.Length == 0) return;
+        foreach (var building in open)
+        {
+            var house = building.Open!;
+            if (house.Seats <= 0 || npc.Household?.Value == house.Household) continue;
+            if (world.FindHousehold(new HouseholdId(house.Household)) is not { } home || home.Location != npc.CurrentLocation) continue;
+            ServeAt(world, npc, tick, house, home);
+            return;
+        }
+    }
+
+    private static void ServeAt(WorldState world, Npc npc, long tick, OpenHouse house, Household home)
+    {
+        if (Host(world, home) is not { } host) return;
+        world.TouchBuildings(); // o hash guarda os prédios enquanto ninguém diz que mudaram
+        if (house.SeatHour != tick) (house.SeatHour, house.Seated) = (tick, 0);
+        if (++house.Seated > house.Seats) { house.TurnedAway++; return; }
+
+        var econ = world.EconomyRules;
+        var food = new ResourceType(econ.FoodResourceId);
+        bool hungry = 100 - npc.HungerAt(tick) >= world.NeedsRules.UrgencyThreshold / 2.0;
+        var what = hungry ? food : new ResourceType(econ.WaterResourceId);
+        long price = hungry ? house.MealPrice : Math.Max(1, house.MealPrice / 3);
+        // a casa não serve a comida do próprio dia seguinte
+        if (home.Stock.GetValueOrDefault(what) <= home.Members.Count || npc.Wallet.Amount < price) { house.TurnedAway++; return; }
+        if (!home.Withdraw(what, 1).IsSuccess || !npc.TryDebitWallet(new Money(price)).IsSuccess) return;
+        host.CreditWallet(new Money(price));
+        world.RecordResourceConsumed(what, 1);
+        if (hungry)
+        {
+            npc.SetHunger(Math.Max(npc.HungerAt(tick), ObjectUse.ConsumeLevel(world, food, ObjectEffectTargets.Hunger)), tick);
+            house.Portions++;
+        }
+        npc.SetThirst(100, tick);
+        house.Earn(HouseAct.Meal, price);
+        house.Served++;
+        house.ServedTotal++;
+        TakeHome(world, npc, house, home, host, food);
+    }
+
+    /// <summary>A comida levada da porta: quem tem menos de dois dias na despensa leva o que a casa tem de sobra e ele pode pagar.</summary>
+    private static void TakeHome(WorldState world, Npc npc, OpenHouse house, Household home, Npc host, ResourceType food)
+    {
+        if (npc.Household is not { } id || world.FindHousehold(id) is not { } mine) return;
+        long people = Math.Max(1, mine.Members.Count);
+        long wanted = people * 2 - mine.Stock.GetValueOrDefault(food);
+        long spare = home.Stock.GetValueOrDefault(food) - home.Members.Count * 2L;
+        long price = GoodsPrice(world, house);
+        long units = Math.Min(Math.Min(wanted, spare), npc.Wallet.Amount / price);
+        if (units <= 0 || !home.Withdraw(food, units).IsSuccess) return;
+        npc.TryDebitWallet(new Money(units * price));
+        host.CreditWallet(new Money(units * price));
+        mine.Deposit(food, units);
+        house.Portions += (int)units;
+        house.Earn(HouseAct.Goods, units * price);
+    }
+
+    internal static long GoodsPrice(WorldState world, OpenHouse house) =>
+        Math.Max(1, house.MealPrice * world.StreetRules.OpenHouses!.GoodsPricePm / Math.Max(1, world.StreetRules.OpenHouses.MealPricePm));
+
+    /// <summary>Quem é da casa e está a estas células da entrada vê quem chega.</summary>
+    private const int HostCells = 6;
+
+    /// <summary>Quem recebe: quem atende, se está em casa e acordado; senão outro adulto da casa.</summary>
+    private static Npc? Host(WorldState world, Household home)
+    {
+        Npc? any = null;
+        long keeper = -1;
+        foreach (var building in Of(world))
+            if (building.Open!.Household == home.Id.Value) keeper = building.Open.Keeper;
+        foreach (var id in home.Members)
+        {
+            if (world.FindNpc(id) is not { IsAlive: true } npc || Cells(npc.CurrentLocation, home.Location) > HostCells || npc.CurrentAction == ActionType.Sleep
+                || !OpenHouseDecision.CanHost(world, npc)) continue;
+            if (npc.Id.Value == keeper) return npc;
+            if (any is null || npc.Id.Value < any.Id.Value) any = npc;
+        }
+        return any;
+    }
+
+    /// <summary>A comida a mais que a casa que atende compra: o que sai por mês, na parte dos dias que a compra cobre.</summary>
+    internal static long Larder(WorldState world, Household household, int purchaseDays)
+    {
+        foreach (var building in Of(world))
+            if (building.Open is { Seats: > 0 } house && house.Household == household.Id.Value)
+                return house.Seats + (long)Math.Max(house.Portions, house.PortionsBefore) * purchaseDays / Math.Max(1, world.Calendar.DaysPerMonth);
+        return 0;
+    }
+
+    /// <summary>A casa mora de aluguel numa cama de outra casa.</summary>
+    internal static Building? GuestOf(WorldState world, Household household)
+    {
+        foreach (var building in Of(world))
+            if (building.Open!.Guests.Contains(household.Id.Value) && household.Dwelling == building.Id) return building;
+        return null;
+    }
+
+    internal static int Cells(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
+}

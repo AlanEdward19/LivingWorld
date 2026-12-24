@@ -30,6 +30,7 @@ public static class EventPeople
             or WorldEventKind.LeavingsLeft or WorldEventKind.LeavingsCollected // espólio|morto ou quem recolheu
             or WorldEventKind.OrganizationFounded or WorldEventKind.OrganizationJoined or WorldEventKind.OrganizationLeft => Second, // #116: organização|quem fundou, entrou ou saiu
         WorldEventKind.SettlementFounded => [2], // cidade|mãe|fundador
+        WorldEventKind.HouseOpened => [2], // prédio|casa|quem atende
         WorldEventKind.LoanGranted or WorldEventKind.StructureDamaged => [3], // tomador; autor do dano
         WorldEventKind.WorkMaterialArrived => [7], // quem trouxe a carga
         WorldEventKind.AuthoredImmigration => [2], // a lista de quem chegou
@@ -54,6 +55,7 @@ public static class EventPeople
             or WorldEventKind.CultureEmerged // #115: povos e cidade
             or WorldEventKind.OrganizationDissolved // #116: a organização e a cidade
             or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned // poço (#194)
+            or WorldEventKind.HouseClosed or WorldEventKind.BedLeft // prédio e casa (#186)
             or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
         WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic or WorldEventKind.DiseaseExtinct => None, // #166: o número é da doença
 
@@ -87,6 +89,7 @@ public static class EventPeople
             or WorldEventKind.GhostDeparted or WorldEventKind.PastLifeRecalled
             or WorldEventKind.StrangerFound or WorldEventKind.StrangerRaised or WorldEventKind.RelicFound or WorldEventKind.RelicMade
             or WorldEventKind.PowerAwakened or WorldEventKind.PowerWeakened or WorldEventKind.GaleInjury
+            or WorldEventKind.BedTaken // #186
             or WorldEventKind.OfficeTaken or WorldEventKind.Arrested or WorldEventKind.Released or WorldEventKind.OutlawReturned or WorldEventKind.AsylumTaken // #165
             or WorldEventKind.RetiredFromWork => First,
         WorldEventKind.ElderTakenIn => FirstTwo, // #151: o velho e quem o acolheu

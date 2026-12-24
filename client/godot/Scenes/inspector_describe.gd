@@ -35,6 +35,17 @@ static func building_state(store, registry, id: int) -> Dictionary:
 	if bool(state.closed):
 		lines.append("Fechado")
 	var links: Array = []
+	var use: Dictionary = state.get("use", {})
+	if not use.is_empty(): # #186: o que ele faz para quem é de fora
+		lines.append("Uso: %s" % String(use.label))
+		if int(use.seats) > 0:
+			lines.append("Lugares à mesa: %d (refeição a %d)" % [int(use.seats), int(use.meal_price)])
+		if int(use.beds) > 0:
+			lines.append("Camas de aluguel: %d, ocupadas: %d (%d por mês)" % [int(use.beds), use.guests.size(), int(use.bed_rent)])
+		if int(use.income) > 0:
+			lines.append("Rendeu no último ano: %d" % int(use.income))
+		if int(use.keeper_id) >= 0:
+			links.append(_person("Quem atende", int(use.keeper_id)))
 	if int(state.owner_id) >= 0:
 		links.append(_person("Dono(a)", int(state.owner_id)))
 	if int(state.workplace_id) >= 0:

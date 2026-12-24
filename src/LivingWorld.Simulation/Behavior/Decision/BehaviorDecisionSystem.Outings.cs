@@ -67,7 +67,7 @@ public sealed partial class BehaviorDecisionSystem
 
     [ThreadStatic] private static (WorldState? World, long Npc, long AtMs, CellCoord From, CellCoord? Result) _leisure; // #771: a chave é o instante, não a hora
 
-    private enum LeisureKind : byte { Home, Square, Market, Friend, Stroll }
+    private enum LeisureKind : byte { Home, Square, Market, Friend, Stroll, Table }
 
     private static CellCoord? LeisureDestinationOf(WorldState world, Npc npc, MarketIndex marketIndex)
     {
@@ -132,9 +132,9 @@ public sealed partial class BehaviorDecisionSystem
             : LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.HoursToBed(world, npc, rhythm, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)), now) <= rhythm.HomewardBeforeBedHours;
         double outside = rhythm is not null && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.IsDark(world, rhythm, now) ? rhythm.DarkOutingFactor : 1;
 
-        Span<(LeisureKind Kind, CellCoord Cell, double Weight)> options = stackalloc (LeisureKind, CellCoord, double)[5];
+        Span<(LeisureKind Kind, CellCoord Cell, double Weight)> options = stackalloc (LeisureKind, CellCoord, double)[6];
         int count = 0;
-        if (home is { IsHomeless: false }) options[count++] = (LeisureKind.Home, home.Location, 20 + tired / 2 + (evening ? 30 : 0));
+        if (home is { IsHomeless: false }) options[count++] = (LeisureKind.Home, home.Location, 20 + tired / 2 + (evening ? 30 : 0) + (LivingWorld.Simulation.Cities.Houses.OpenHouses.Keeps(world, npc) ? 30 : 0)); // #186: quem mantém mesa aberta fica para atender
 
         if (world.FindCity(npc.City) is { } city && Near(city.Location, anchor, maxCells))
             options[count++] = (LeisureKind.Square, city.Location, (10 + lonely / 2 - (evening ? 6 : 0)) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, city.Location, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, city.Location, now)); // #378: o largo que ela achou vazio a essa hora pesa menos
@@ -145,6 +145,11 @@ public sealed partial class BehaviorDecisionSystem
 
         if (FriendHome(world, npc, anchor, maxCells) is { } friendHome && friendHome != anchor)
             options[count++] = (LeisureKind.Friend, friendHome, (10 + lonely / 2 - (evening ? 6 : 0)) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, friendHome, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, friendHome, now)); // #398: a casa que achou vazia a essa hora pesa menos
+
+        // #186: a mesa aberta de alguém: há gente e luz lá, também à noite (o escuro pesa menos que para o largo)
+        if (LivingWorld.Simulation.Cities.Houses.OpenHouses.TableNear(world, npc, anchor) is { } table && table != anchor)
+            options[count++] = (LeisureKind.Table, table, (10 + lonely / 2) * (outside < 1 ? Math.Max(outside, rules.OpenHouses!.DarkFactor) : 1)
+                * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, table, world.CurrentDate.TotalMilliseconds));
 
         long key = unchecked(npc.Id.Value * 1_000_003L + now / Math.Max(1, rules.OutingBlockHours));
         if (!evening && StrollTarget(world, npc, anchor, key) is { } stroll)

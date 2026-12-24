@@ -158,8 +158,11 @@ public static class SiteWork
         if (LivingWorld.Simulation.Invention.PrototypeBench.DestinationOf(world, npc) is { } bench) return bench; // #196: só fora de qualquer obra
         CellCoord? cell = WorkOf(world, npc) is { } site ? HaulTarget(site, npc) ?? SiteOf(world, site)
             : HelpingNow(world, npc) && HelpOf(world, npc) is { } build ? HaulTarget(build, npc) ?? new CellCoord(build.X, build.Y) : null;
-        return cell is { } c && LivingWorld.Simulation.Climate.WeatherNow.OutdoorWorkable(world, c) ? c : null;
+        return cell is { } c && (Indoors(WorkOf(world, npc)?.Build ?? HelpOf(world, npc)) || LivingWorld.Simulation.Climate.WeatherNow.OutdoorWorkable(world, c)) ? c : null;
     }
+
+    /// <summary>#186: a reforma é dentro do prédio: a chuva e a neve não a param.</summary>
+    private static bool Indoors(BuildWork? build) => build is { Fit: not null };
 
     /// <summary>AD-195: quem está numa viagem de material vai à fonte ou volta ao lote, não ao lote direto.</summary>
     private static CellCoord? HaulTarget(BuildWork? build, Npc npc) =>
@@ -482,7 +485,7 @@ public static class SiteWork
         {
             // AD-195: o ajudante na fonte da viagem de material (despensa, mata) também está na obra: a hora conta como andamento
             if (HelpOf(world, npc) is { } help && (npc.CurrentLocation == new CellCoord(help.X, help.Y) || WorkHaul.AtSource(help, npc))
-                && LivingWorld.Simulation.Climate.WeatherNow.OutdoorWorkable(world, npc.CurrentLocation)) // AD-180: dia perdido
+                && (Indoors(help) || LivingWorld.Simulation.Climate.WeatherNow.OutdoorWorkable(world, npc.CurrentLocation))) // AD-180: dia perdido
                 BuildWorks.Progress(world, ctx, help, npc, Math.Min(now - startedAt, world.StreetRules.CrewHoursPerDay), paid: 0, now,
                     atSite: npc.CurrentLocation == new CellCoord(help.X, help.Y));
             LivingWorld.Simulation.Invention.PrototypeBench.Clock(world, ctx, npc, startedAt, now); // #196
@@ -492,7 +495,7 @@ public static class SiteWork
         bool hauling = site.Build is { } hb ? WorkHaul.AtSource(hb, npc)
             : site.Project is { Hauls: not null } hp && site.City is { } hc && QueueHaul.AtSource(hc, hp, npc);
         if (!hauling && npc.CurrentLocation != SiteOf(world, site)) return; // não estava lá: a ida não é jornada
-        if (!LivingWorld.Simulation.Climate.WeatherNow.OutdoorWorkable(world, npc.CurrentLocation)) return; // AD-180: dia perdido
+        if (!Indoors(site.Build) && !LivingWorld.Simulation.Climate.WeatherNow.OutdoorWorkable(world, npc.CurrentLocation)) return; // AD-180: dia perdido
         long hours = Math.Min(now - startedAt, world.StreetRules.CrewHoursPerDay);
         if (hours <= 0) return;
         if (world.FindActiveCity(new CityId(site.CityId)) is not { } city) return;

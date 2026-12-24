@@ -123,6 +123,8 @@ static func what(work: Dictionary) -> String:
 			return "casa"
 		"oficina":
 			return "oficina"
+		"reforma": # #186: obra dentro de um prédio em uso
+			return "reforma"
 		"poco": # #194: obra de água (também o conserto): não tem prédio
 			return "poço"
 		"chafariz":

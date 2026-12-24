@@ -193,7 +193,7 @@ func _restage(touched: Dictionary) -> void:
 static func signature(state: Dictionary, work: Dictionary = {}) -> String:
 	if not work.is_empty(): # AD-193: canteiro — muda de forma com o décimo da obra e com o material no lote
 		return "site|%d|%d" % [Works.stage(work), int(round(Works.pile_fraction(work) * 4.0))]
-	return "%s|%s|%s" % [Dress.style_of(state), Dress.sign_text(state), bool(state.get("closed", false))]
+	return "%s|%s|%s|%s" % [Dress.style_of(state), Dress.sign_text(state), bool(state.get("closed", false)), Dress.use_key(state)]
 
 
 ## AD-193: a obra andou (fração, turma, material): redesenha o canteiro só quando a forma desenhada muda.

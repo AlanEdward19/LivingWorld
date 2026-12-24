@@ -35,12 +35,13 @@ public static class DwellingCapacity
     /// cada pergunta (paredes, conjunto de células) custava mais que o resto da conta, e a casa em metros tem muito mais arestas.</summary>
     public static int FloorsOf(Building building) => BuildingLayoutCache.Of(building).Layout.Floors;
 
-    /// <summary>Domicílios por prédio em que moram agora, de uma só passada (O(domicílios)).</summary>
+    /// <summary>Domicílios por prédio em que moram agora, de uma só passada (O(domicílios)). #186: quem aluga uma cama não ocupa vaga de
+    /// família (a cama é do piso que sobrava, não um andar).</summary>
     public static Dictionary<BuildingId, int> TenantsByBuilding(WorldState world)
     {
         var tenants = new Dictionary<BuildingId, int>();
         foreach (var household in world.Households)
-            if (household.Dwelling is { } dwelling)
+            if (household.Dwelling is { } dwelling && Houses.OpenHouses.GuestOf(world, household) is null)
                 tenants[dwelling] = tenants.GetValueOrDefault(dwelling) + 1;
         return tenants;
     }
