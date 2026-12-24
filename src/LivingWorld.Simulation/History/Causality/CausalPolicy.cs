@@ -86,6 +86,7 @@ public static class CausalPolicy
         WorldEventKind.AffairStarted, WorldEventKind.VocationChosen, WorldEventKind.UnwedPregnancy,
         WorldEventKind.ResourceLost, WorldEventKind.Minted, WorldEventKind.Destroyed,
         WorldEventKind.Trade, WorldEventKind.BookLost, WorldEventKind.DesignSold, WorldEventKind.ProfitDrawn, WorldEventKind.VentureFounded,
+        WorldEventKind.DraftAnimalBorn, WorldEventKind.DraftAnimalDied, WorldEventKind.DraftAnimalSold, // #179: o rebanho é da natureza e da venda
         WorldEventKind.LeavingsCollected, // AD-168: recolher o espólio é contabilidade, como a venda
         WorldEventKind.LoanGranted,
         WorldEventKind.StreetWorkStarted, // AD-176: decisão de calçar (quem paga decide pelo uso do trecho)
