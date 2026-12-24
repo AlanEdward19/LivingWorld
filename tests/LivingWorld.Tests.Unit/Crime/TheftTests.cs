@@ -324,4 +324,27 @@ public class TheftTests
         Assert.True(world.Npcs.Any(n => n.IsAlive), "a vila se extinguiu");
         Assert.Contains(sink.Of(WorldEventKind.TheftCommitted), e => e.Payload.Split('|')[3] == "fome");
     }
+
+    /// <summary>#923: o crime que o motor agendou não é cometido por quem um jogador conduz (o autor é sempre a segunda parte do evento, em todos os tipos).</summary>
+    [Theory]
+    [InlineData("T", false)]
+    [InlineData("T", true)]
+    [InlineData("F", false)]
+    [InlineData("F", true)]
+    public void A_conducted_person_does_not_commit_the_scheduled_crime(string kind, bool conducted)
+    {
+        var world = New(Rules(), CrimeRules.Default);
+        var actor = Add(world, Average);
+        Home(world, Here, actor);
+        var neighbour = Add(world, Honest, at: new CellCoord(3, 1));
+        Home(world, new CellCoord(3, 1), neighbour).Deposit(new ResourceType(world.EconomyRules.FoodResourceId), 30);
+        Starve(actor, 5);
+        if (conducted) Assert.True(actor.Incarnate("alan").IsSuccess);
+        var sink = new Sink();
+        string payload = kind == "T" ? $"T|{actor.Id.Value}|{(int)TheftMotive.Hunger}" : $"F|{actor.Id.Value}|{neighbour.Id.Value}|ofensa";
+
+        new CrimeSystem().HandleEvent(world, Ctx(world, sink), new LivingWorld.Simulation.Scheduling.ScheduledEvent(1, 1, CrimeSystem.SystemName, payload));
+
+        Assert.Equal(!conducted, sink.Of(kind == "T" ? WorldEventKind.TheftCommitted : WorldEventKind.Assault).Any());
+    }
 }

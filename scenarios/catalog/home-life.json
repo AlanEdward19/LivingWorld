@@ -1890,7 +1890,7 @@
    "places": [
     {"locationType": 8, "walkMin": 5, "stayMin": 20, "diet": 0.35, "gains": [{"need": "hunger", "amount": 45}, {"need": "thirst", "amount": 15}, {"need": "fun", "amount": 5}]},
     {"locationType": 9, "walkMin": 10, "stayMin": 45, "diet": 0.75, "gains": [{"need": "hunger", "amount": 60}, {"need": "thirst", "amount": 20}, {"need": "fun", "amount": 14}, {"need": "social", "amount": 8}]}],
-   "lunch": {"box": [{"resource": 3, "share": 1}, {"resource": 1, "share": 0.9}], "packMin": 30}},
+   "lunch": {"box": [{"resource": 3, "share": 1}, {"resource": 1, "share": 0.9}, {"resource": 4, "share": 0.9}], "packMin": 30, "plate": 60}},
   "supply": [
    {"locationType": 6, "resource": 1, "keep": 300, "everyDays": 2, "unitCost": 1, "hour": 6},
    {"locationType": 7, "resource": 1, "keep": 120, "everyDays": 1, "unitCost": 1, "hour": 6},
