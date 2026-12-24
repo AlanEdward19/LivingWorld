@@ -10,13 +10,13 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Simulation.Cities.Visits;
 
 /// <summary>#204 (custo): o que cada cidade tem para quem pensa em visitá-la (as casas de bairro denso, o lugar mais denso, o limite), guardado
-/// entre uma pessoa e outra. Função pura do estado: a chave é tudo de que a conta depende (prédios, ruas, moradores), e não a hora, para quem só
+/// entre uma pessoa e outra. Função pura do estado: a chave é tudo de que a conta depende (prédios, ruas, poços, moradores), e não a hora, para quem só
 /// lê (o painel do cérebro) nunca mudar o que o motor vê. Derivado, fora do estado gravado.</summary>
 internal static class CitySights
 {
     private sealed class Book
     {
-        public (object? Streets, long Routes, long Buildings, long Layout) Place;
+        public (object? Streets, long Routes, long Wells, long Buildings, long Layout) Place;
         public readonly Dictionary<CityId, (double Houses, CellCoord? Sight)> Dense = [];
         public (long Buildings, long Layout, long Living, long Moves) People = (-1, -1, -1, -1);
         public readonly List<(CityId City, long Pool, bool Merged)> Cities = [];
@@ -30,8 +30,8 @@ internal static class CitySights
     internal static (double Houses, CellCoord? Sight) DensePart(WorldState world, City city)
     {
         var book = Books.GetOrCreateValue(world);
-        var (streets, routes) = Quarter.PlaceKey(world);
-        var key = (streets, routes, world.BuildingsStamp, Building.LayoutVersion);
+        var (streets, routes, wells) = Quarter.PlaceKey(world);
+        var key = (streets, routes, wells, world.BuildingsStamp, Building.LayoutVersion);
         if (!ReferenceEquals(book.Place.Streets, key.streets) || book.Place != key)
         {
             book.Place = key;

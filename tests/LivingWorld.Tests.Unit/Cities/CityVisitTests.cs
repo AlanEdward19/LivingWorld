@@ -476,4 +476,19 @@ public class CityVisitTests
         for (int i = 0; i < 100; i++) VisitChoice.Decide(fresh.World, fresh.Head, fresh.Now);
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - start < 100 * 64, $"{GC.GetAllocatedBytesForCurrentThread() - start} B em 100 perguntas");
     }
+
+    /// <summary>#194: o poço muda a água, e com ela a sujeira, das casas em volta; a fama do bairro guardada tem de ver.</summary>
+    [Fact]
+    public void A_well_dug_in_the_quarter_changes_what_is_kept_about_it()
+    {
+        var s = Set();
+        double before = CitySights.DensePart(s.World, s.Town).Houses;
+        var home = s.World.BuildingsIn(s.Town.Id).First(b => b.Position is not null && CityOccupancy.IsDwelling(s.World, b.BuildingTypeId)).Position!.Value;
+        (s.World.Ground!.Wells ??= []).Add(new LivingWorld.Simulation.Cities.Wells.Well
+        {
+            Id = s.World.Ground.NextWorkId++, City = s.Town.Id.Value, X = home.X - 1, Y = home.Y - 1, DepthM = 6, Level = 400,
+        });
+        LivingWorld.Simulation.Cities.Wells.WellSources.Changed(s.World);
+        Assert.NotEqual(before, CitySights.DensePart(s.World, s.Town).Houses);
+    }
 }

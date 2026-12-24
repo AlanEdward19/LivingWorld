@@ -580,6 +580,29 @@ public enum WorldEventKind
     /// <summary>#1155: alguma coisa enfraqueceu um portador à vista de quem não sabia — payload: <c>npcId|tipo</c>.</summary>
     PowerWeakened,
 
+    /// <summary>#116: gente em confiança mútua funda uma organização — payload: <c>organizacaoId|liderId|tipo|cidadeId|membros</c>.</summary>
+    OrganizationFounded,
+    /// <summary>#116: alguém entrou — payload: <c>organizacaoId|npcId|tipo</c>.</summary>
+    OrganizationJoined,
+    /// <summary>#116: alguém deixou de poder ser membro (mudou de cidade ou de ofício) — payload: <c>organizacaoId|npcId|tipo</c>.</summary>
+    OrganizationLeft,
+    /// <summary>#116: outro assume; a causa é a saída (ou a morte) de quem liderava — payload:
+    /// <c>organizacaoId|novoLiderId|antigoLiderId|tipo|regra</c>.</summary>
+    OrganizationLeaderChanged,
+    /// <summary>#116: sobrou gente de menos e ela acabou; a causa é a última saída — payload:
+    /// <c>organizacaoId|tipo|cidadeId|membros que restavam</c>.</summary>
+    OrganizationDissolved,
+
+    /// <summary>#194: um poço ou chafariz ficou sem água — payload: <c>poçoId|cidadeId|tipo (poco, chafariz)|x|y|motivo</c> (estiagem,
+    /// sem-cuidado, uso). Vem da obra que o ergueu.</summary>
+    WellDried,
+
+    /// <summary>#194: o poço que secou voltou a dar água — mesmo payload, sem motivo.</summary>
+    WellRefilled,
+
+    /// <summary>#194: o poço que ninguém cuidou desabou e sumiu — mesmo payload.</summary>
+    WellAbandoned,
+
     /// <summary>#204: alguém chegou a passeio ao bairro denso de outra cidade — payload: <c>npcId|cidadeDele|cidadeVisitada|x|y|horasDeCaminho</c>.</summary>
     VisitorArrived,
 

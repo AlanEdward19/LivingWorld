@@ -124,6 +124,8 @@ public sealed partial class WorldState
         {
             foreach (var work in ground.Builds) // AD-184: a obra encomendada segue a cidade
                 if (work.City == daughter.Id.Value) work.City = mother.Id.Value;
+            foreach (var well in ground.Wells ?? []) // #194: o poço também
+                if (well.City == daughter.Id.Value) well.City = mother.Id.Value;
             ground.SiteIndex = null;
         }
 

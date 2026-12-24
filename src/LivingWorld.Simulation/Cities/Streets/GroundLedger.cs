@@ -130,6 +130,18 @@ public sealed class GroundLedger
     public int BuildsDone { get; set; }
     public int BuildsAbandoned { get; set; }
 
+    /// <summary>#194: poços e chafarizes prontos, por id (o da obra que os ergueu); nulo enquanto nenhum foi feito.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<LivingWorld.Simulation.Cities.Wells.Well>? Wells { get; set; }
+
+    /// <summary>#194: obras de água largadas, por quem as encomendou: o que ficou cavado e até quando não se chama gente de novo; nulo sem nenhuma.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<LivingWorld.Simulation.Cities.Wells.WellTry>? WellTries { get; set; }
+
+    /// <summary>#194: muda quando um poço nasce, some, seca, volta a dar água ou muda de quem pode tirar (volátil: só invalida caches).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal long WellVersion { get; set; }
+
     /// <summary>#204: visitas de lazer a outra cidade (em curso, passadas e a renda que deixaram); nulo enquanto ninguém viajou.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LivingWorld.Simulation.Cities.Visits.VisitLedger? Visits { get; set; }

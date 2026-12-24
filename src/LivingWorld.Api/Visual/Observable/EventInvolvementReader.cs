@@ -88,6 +88,8 @@ public static class EventInvolvementReader
             // AD-194: carga chegou: quem a trouxe é o sujeito
             WorldEventKind.WorkMaterialArrived => new(WorkId: L(0), CityId: S(1), Outcome: S(2), SubjectId: L(7), Amount: L(6)),
             WorldEventKind.BuildWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: S(2), BuildingId: L(5)),
+            WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned
+                => new(WellId: L(0), CityId: S(1), Outcome: S(2), Motive: S(5)), // #194
             WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: "calcamento"),
             // #204: a visita a outra cidade: quem foi, a cidade visitada, o que gastou lá e por que saiu (a célula vai na posição do evento)
             WorldEventKind.VisitorArrived => new(SubjectId: L(0), CityId: S(2)),
@@ -130,6 +132,7 @@ public static class EventInvolvementReader
                 or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
                 or WorldEventKind.WorkMaterialShort or WorldEventKind.PrototypeStarted or WorldEventKind.PrototypeStalled
                 or WorldEventKind.PrototypeResumed or WorldEventKind.PrototypeEnded
+                or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned
                 or WorldEventKind.VisitorArrived or WorldEventKind.VisitorLeft => (3, 4),
             WorldEventKind.StreetWorkStarted => (7, 8),
             WorldEventKind.StreetWorkDone => (6, 7),
