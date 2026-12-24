@@ -91,8 +91,9 @@ public sealed class WindDamageTests
         Assert.All(hurt, e => Assert.InRange(int.Parse(e.Payload.Split('|')[2], System.Globalization.CultureInfo.InvariantCulture), 1, 50));
         int still = world.Buildings.Count(b => b.DamagePm > 0);
         Assert.True(still <= hurt.Count / 3, $"{still} de {hurt.Count} ainda feridos");
-        Assert.DoesNotContain(log.Events, e => e.Kind == WorldEventKind.WorkAbandoned && e.Payload.Contains("|reparo|", StringComparison.Ordinal)
-            && e.Payload.Contains("|sem-dono|", StringComparison.Ordinal));
+        // a obra só fica sem dono quando quem morava ali partiu ou morreu desde a véspera (#164: a moça de 18 anos que morava só emigrou), nunca com o idoso ainda em casa
+        Assert.All(log.Events.Where(e => e.Kind == WorldEventKind.WorkAbandoned && e.Payload.Contains("|reparo|", StringComparison.Ordinal) && e.Payload.Contains("|sem-dono|", StringComparison.Ordinal)),
+            e => Assert.Contains(log.Events, was => was.Kind is WorldEventKind.Emigrated or WorldEventKind.Death && was.Tick <= e.Tick && was.Tick >= e.Tick - world.Calendar.HoursPerDay));
     }
 
     /// <summary>O mundo com planeta salvo antes da #317 não tem o campo: grava igual, abre nas duas formas com o mesmo hash e segue sem o dano.</summary>

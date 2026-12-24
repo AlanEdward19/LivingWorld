@@ -101,16 +101,18 @@ public class SocialAndSurvivalRealismTests
     public void A_faded_bond_between_people_who_are_not_kin_is_forgotten()
     {
         var (world, clock) = ScenarioRunner.Create(3);
-        clock.Run(world, 2 * Year);
-
-        long now = world.CurrentDate.TotalHours;
-        long stale = (Rules.ContactLossThresholdDays + 2L * Bonds.FadeEveryDays) * 24;
-        // o que esfriou entre duas passadas da regra só é esquecido na seguinte: cada um deles tem de sumir nela, a não ser que os dois se vejam antes
-        var faded = world.Relationships.Where(kv => now - kv.Value.LastContactTick > stale && kv.Value.IsFaded(Rules.NeutralAxisValue)
-            && !RelationshipSystem.IsKin(world.FindNpc(kv.Key.From), world.FindNpc(kv.Key.To))).ToDictionary(kv => kv.Key, kv => kv.Value.LastContactTick);
-        Assert.True(faded.Count <= 2, $"{faded.Count} vínculos frios à espera: a regra não está esquecendo");
-        clock.Run(world, Bonds.FadeEveryDays * 24);
-        Assert.All(faded, was => Assert.False(world.Relationships.TryGetValue(was.Key, out var kept) && kept.LastContactTick == was.Value, $"{was.Key} esfriou e ficou"));
+        clock.Run(world, 2 * Year - Bonds.FadeEveryDays * 24);
+        // o que esfriou entre duas passadas da regra só é esquecido na seguinte (#164: a confiança também cai de uma vez, em quem soube de uma agressão): o que já estava frio antes de uma passada tem de
+        // sumir nela, a não ser que os dois se vejam antes. Nenhum fica, em três passadas seguidas; se a regra não esquecesse, os frios se juntariam aqui
+        for (int pass = 0; pass < 3; pass++)
+        {
+            long now = world.CurrentDate.TotalHours;
+            long stale = (Rules.ContactLossThresholdDays + 2L * Bonds.FadeEveryDays) * 24;
+            var faded = world.Relationships.Where(kv => now - kv.Value.LastContactTick > stale && kv.Value.IsFaded(Rules.NeutralAxisValue)
+                && !RelationshipSystem.IsKin(world.FindNpc(kv.Key.From), world.FindNpc(kv.Key.To))).ToDictionary(kv => kv.Key, kv => kv.Value.LastContactTick);
+            clock.Run(world, Bonds.FadeEveryDays * 24);
+            Assert.All(faded, was => Assert.False(world.Relationships.TryGetValue(was.Key, out var kept) && kept.LastContactTick == was.Value, $"{was.Key} esfriou e ficou"));
+        }
     }
 
     [Fact]
