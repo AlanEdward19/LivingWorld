@@ -379,7 +379,7 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 		npc.intent = int(visual.intent) if visual.get("intent") != null else -1
 		npc.intent_target = String(visual.intentTarget) if visual.get("intentTarget") != null else ""
 		npc.started = WorldTime.hours_of(visual, "actionStartedAtMs", -1)
-	npc.aloft = visual.get("power") is Dictionary and visual.power.get("air") is Dictionary # #653: voa, salta ou balança (ADR-0073): não pisa no chão
+	npc.aloft = visual.get("power") is Dictionary and visual.power.get("air") is Dictionary # #653: voa, salta ou balança (ADR-0073): não pisa no chão e está fora das regras de quem anda na rua
 	var before_power: Dictionary = previous.get("power", {}) if previous is Dictionary else {}
 	if visual.get("power") is Dictionary: # #692: o poder à vista; quem não porta poder não tem a chave
 		npc["power"] = Parse.power(visual.power)
@@ -392,10 +392,10 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 	# AD-185: saída explícita da viagem e os índices da rota que passam por cima (escada, laje, telhado)
 	npc.departed = WorldTime.hours_f(visual.get("routeDepartedAtMs"), -1.0) if not npc.route.is_empty() else -1.0
 	npc.route_over = Parse.route_over(visual.get("routeOver"), npc.route.size())
+	npc.post_route = Parse.post_route(visual.get("postRoute")) # #653: da entrada do trabalho ao posto
 	if npc.obs.has("name") and String(npc.obs.name) != "":
 		names[int(npc.id)] = String(npc.obs.name)
 	return npc.obs != before or npc.target != before_target or npc.get("power", {}) != before_power
-
 
 func _load_interior(payload: Dictionary) -> void:
 	var layout: Dictionary = payload.layout

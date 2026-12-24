@@ -2182,7 +2182,7 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 				if body.pos != before_pos:
 					walk_stats.snaps += 1
 			elif body.pos == Vector2.INF or (_walk_dir == Vector2.ZERO and body.velocity == Vector2.ZERO):
-				body.reconcile_to(server)
+				body.carry_to(server)
 		else:
 			# o motor não deixou andar (parede, gente, canto): para de prever nesse rumo em vez de entrar e voltar.
 			# #229: só vale com duas respostas paradas seguidas (a aceleração suave não é recusa)
