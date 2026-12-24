@@ -57,6 +57,7 @@ public static class ScenarioPackBlocks
         .. Group(WorldRulesScenarioLoader.LoadClimate, "Climate"),
         .. Group(WorldRulesScenarioLoader.LoadTheft, "Theft"),
         .. Group(WorldRulesScenarioLoader.LoadCrime, "Crime"),
+        .. Group(PeriodDefinitionValidator.Validate, ScenarioRules.BlockId), // #162: qualquer regra do mundo, conferida por cima do cenário inteiro
         .. Group(json => NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Naming"),
         .. Group(json => AppearanceScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Appearance"),
         .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter "

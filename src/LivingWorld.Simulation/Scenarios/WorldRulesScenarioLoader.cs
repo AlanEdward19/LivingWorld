@@ -59,21 +59,59 @@ public static class WorldRulesScenarioLoader
         try { rules = System.Text.Json.JsonSerializer.Deserialize<WeatherRules>(block.ToJsonString(), WeatherJson); }
         catch (System.Text.Json.JsonException e) { error = $"Climate.Weather: {e.Message}"; return WeatherRules.Default; }
         if (rules is null) { error = "Climate.Weather: bloco inválido"; return WeatherRules.Default; }
+        if (Validate(rules) is { } wrong) { error = $"Climate.Weather.{wrong}"; return WeatherRules.Default; }
+        return rules;
+    }
+
+    /// <summary>O tempo do lugar tem doze meses, latitude no planeta e chuva que não é negativa; o planeta (#309) e a tectônica (#310) têm os
+    /// próprios limites físicos. Devolve o campo e o motivo, ou nulo.</summary>
+    public static string? Validate(WeatherRules rules)
+    {
         foreach (var (name, list) in new[] { ("MeanTempC", rules.MeanTempC), ("DiurnalRangeC", rules.DiurnalRangeC),
             ("WetDaysPerMonth", rules.WetDaysPerMonth), ("RainMmPerMonth", rules.RainMmPerMonth), ("AnomalySdC", rules.AnomalySdC), ("WindMs", rules.WindMs) })
-            if (list.Count != 12 || list.Any(v => !double.IsFinite(v))) { error = $"Climate.Weather.{name}: precisa de 12 valores"; return WeatherRules.Default; }
-        if (rules.LatitudeDeg is < -90 or > 90) { error = "Climate.Weather.LatitudeDeg: fora de [-90,90]"; return WeatherRules.Default; }
-        if (rules.WetDaysPerMonth.Any(v => v < 0) || rules.RainMmPerMonth.Any(v => v < 0)) { error = "Climate.Weather: chuva negativa"; return WeatherRules.Default; }
-        // #309: o planeta (corpo, órbita, lua) é dado com limites físicos; fora deles o cenário falha apontando o campo
-        if (rules.Planet is { } planet && LivingWorld.Domain.Astronomy.PlanetAstronomy.Validate(planet) is { } planetError)
-        { error = $"Climate.Weather.Planet.{planetError}"; return WeatherRules.Default; }
-        // #310: a tectônica do planeta também é dado com limites físicos
-        if (rules.Planet?.Tectonics is { } tectonics && LivingWorld.Domain.Tectonics.PlanetTectonics.Validate(tectonics) is { } tectonicsError)
-        { error = $"Climate.Weather.Planet.Tectonics.{tectonicsError}"; return WeatherRules.Default; }
-        // #311 e #312: ar e mar são dados com limites físicos
-        if (rules.Planet is { } body && LivingWorld.Domain.Atmosphere.PlanetClimate.Validate(body) is { } climateError)
-        { error = $"Climate.Weather.Planet.{climateError}"; return WeatherRules.Default; }
-        return rules;
+            if (list.Count != 12 || list.Any(v => !double.IsFinite(v))) return $"{name}: precisa de 12 valores";
+        if (rules.LatitudeDeg is < -90 or > 90) return "LatitudeDeg: fora de [-90,90]";
+        foreach (var (name, list) in new[] { ("WetDaysPerMonth", rules.WetDaysPerMonth), ("RainMmPerMonth", rules.RainMmPerMonth) })
+            if (list.Any(v => v < 0)) return $"{name}: chuva negativa";
+        if (rules.Planet is not { } planet) return null;
+        if (LivingWorld.Domain.Astronomy.PlanetAstronomy.Validate(planet) is { } planetError) return $"Planet.{planetError}";
+        if (planet.Tectonics is { } tectonics && LivingWorld.Domain.Tectonics.PlanetTectonics.Validate(tectonics) is { } tectonicsError)
+            return $"Planet.Tectonics.{tectonicsError}";
+        return LivingWorld.Domain.Atmosphere.PlanetClimate.Validate(planet) is { } climateError ? $"Planet.{climateError}" : null; // #311 e #312: ar e mar
+    }
+
+    /// <summary>As faixas de cada doença, inteiras (#162): chance e parte em [0,1], dias que não voltam no tempo, estação de doze meses, id único.</summary>
+    public static string? Validate(DiseaseRules rules)
+    {
+        if (rules.OutbreakPopulationThreshold < 1) return "OutbreakPopulationThreshold: deve ser >= 1";
+        if (rules.OutbreakDailyChance is < 0 or > 1) return "OutbreakDailyChance: fora de [0,1]";
+        if (rules.Enabled && rules.Diseases.Count == 0) return "Diseases: ligado exige ao menos uma doença";
+        var ids = new HashSet<int>();
+        foreach (var d in rules.Diseases)
+        {
+            string at = $"Diseases[{d.Id}]";
+            if (!ids.Add(d.Id)) return $"Diseases: id {d.Id} duplicado";
+            foreach (var (name, value) in new (string, double?)[]
+            {
+                (nameof(d.ContagionPerContactDay), d.ContagionPerContactDay), (nameof(d.Lethality), d.Lethality), (nameof(d.HouseholdContagionPerDay), d.HouseholdContagionPerDay),
+                (nameof(d.CrewContagionPerDay), d.CrewContagionPerDay), (nameof(d.CommunityContagionPerContact), d.CommunityContagionPerContact),
+                (nameof(d.ImportAnnualChance), d.ImportAnnualChance), (nameof(d.BedriddenShare), d.BedriddenShare), (nameof(d.MildSeverity), d.MildSeverity),
+                (nameof(d.LethalityReductionAtFullCare), d.LethalityReductionAtFullCare), (nameof(d.DurationReductionAtFullCare), d.DurationReductionAtFullCare),
+                (nameof(d.SequelaChance), d.SequelaChance), (nameof(d.Avoidance), d.Avoidance),
+            })
+                if (value is < 0 or > 1) return $"{at}.{name}: fora de [0,1]";
+            if (d.DurationDays < 1) return $"{at}.DurationDays: deve ser >= 1";
+            foreach (var (name, value) in new (string, double)[]
+            {
+                (nameof(d.ImmunityDays), d.ImmunityDays), (nameof(d.IncubationDays), d.IncubationDays), (nameof(d.IncubationJitterDays), d.IncubationJitterDays),
+                (nameof(d.ContagiousBeforeOnsetDays), d.ContagiousBeforeOnsetDays), (nameof(d.ContagiousDays), d.ContagiousDays ?? 0), (nameof(d.HealthPenalty), d.HealthPenalty),
+                (nameof(d.MalnutritionLethalityFactor), d.MalnutritionLethalityFactor), (nameof(d.SequelaFrailtyYears), d.SequelaFrailtyYears),
+            })
+                if (value < 0) return $"{at}.{name}: não pode ser negativo";
+            if (d.SeasonByMonth is { } season && (season.Count != 12 || season.Any(v => v < 0))) return $"{at}.SeasonByMonth: precisa de 12 pesos, nenhum negativo";
+        }
+
+        return null;
     }
 
     public static Result<TheftRules> LoadTheft(string json)
@@ -109,55 +147,9 @@ public static class WorldRulesScenarioLoader
         if (block is null) return Result<CrimeRules?>.Ok(rules);
         if (block.ContainsKey("Enabled") && !Bool(block, "Enabled", out _)) return Result<CrimeRules?>.Fail("Crime.Enabled: campo inválido");
         if (Bool(block, "Enabled", out bool enabled) && !enabled) return Result<CrimeRules?>.Ok(null);
-        if (Merge(typeof(CrimeRules), rules, block, "Crime", out var merged) is { } wrong) return Result<CrimeRules?>.Fail(wrong);
+        if (RuleReader.Merge(typeof(CrimeRules), rules, block, "Crime", out var merged, allowNull: false) is { } wrong) return Result<CrimeRules?>.Fail(wrong);
         return Result<CrimeRules?>.Ok((CrimeRules)merged!);
     }
-
-    /// <summary>As regras de <paramref name="defaults"/> com os campos de <paramref name="given"/> no lugar; devolve o erro com o caminho do campo.</summary>
-    private static string? Merge(Type type, object defaults, JsonObject given, string path, out object? merged)
-    {
-        merged = null;
-        var fields = type.GetProperties().Where(p => p.CanWrite).ToDictionary(p => p.Name, StringComparer.Ordinal);
-        var node = System.Text.Json.JsonSerializer.SerializeToNode(defaults, type, RulesJson)!.AsObject();
-        foreach (var (name, value) in given)
-        {
-            string at = $"{path}.{name}";
-            if (!fields.TryGetValue(name, out var field)) return $"{at}: campo desconhecido";
-            bool part = field.PropertyType.Namespace == typeof(CrimeRules).Namespace && field.PropertyType.IsClass;
-            if (part)
-            {
-                if (value is not JsonObject inner) return $"{at}: objeto inválido";
-                if (Merge(field.PropertyType, field.GetValue(defaults) ?? Activator.CreateInstance(field.PropertyType)!, inner, at, out var child) is { } wrong) return wrong;
-                node[name] = System.Text.Json.JsonSerializer.SerializeToNode(child, field.PropertyType, RulesJson);
-                continue;
-            }
-            if (value is null) return $"{at}: valor inválido";
-            object? parsed;
-            try { parsed = System.Text.Json.JsonSerializer.Deserialize(value, field.PropertyType, RulesJson); }
-            catch (System.Text.Json.JsonException) { return $"{at}: valor inválido"; }
-            if (OutOfRange(name, parsed, field.GetValue(defaults)) is { } range) return $"{at}: {range}";
-            node[name] = value.DeepClone();
-        }
-        merged = System.Text.Json.JsonSerializer.Deserialize(node, type, RulesJson)!;
-        return type.GetMethod("Invalid", Type.EmptyTypes)?.Invoke(merged, null) is string invalid ? $"{path}.{invalid}" : null;
-    }
-
-    /// <summary>O que vale para todo campo de crime: nada negativo (salvo onde o padrão já é: "nenhum"), chance e fração até 1, prazo que divide a partir de 1.</summary>
-    private static string? OutOfRange(string name, object? value, object? standard)
-    {
-        if (value is not (int or long or double)) return value is Enum e && !Enum.IsDefined(e.GetType(), e) ? "valor inválido" : null;
-        double x = Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
-        double usual = standard is int or long or double ? Convert.ToDouble(standard, System.Globalization.CultureInfo.InvariantCulture) : 0;
-        if (x < 0 && usual >= 0) return "não pode ser negativo";
-        if (x > 1 && usual <= 1 && (name.EndsWith("Chance", StringComparison.Ordinal) || name.EndsWith("Share", StringComparison.Ordinal))) return "fora de [0,1]";
-        if (x < 1 && (name.EndsWith("LifeDays", StringComparison.Ordinal) || name.EndsWith("EveryDays", StringComparison.Ordinal))) return "deve ser >= 1";
-        return null;
-    }
-
-    private static readonly System.Text.Json.JsonSerializerOptions RulesJson = new()
-    {
-        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
-    };
 
     private static JsonObject? Block(string json, string name, out string? error)
     {

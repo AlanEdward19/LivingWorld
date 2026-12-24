@@ -8,8 +8,8 @@
   "BiomeIds": [1],
   "ResourceIds": [],
   "CostWeights": {
-    "Base": 1.0,
-    "AltitudeWeight": 0.5,
+    "Base": 0.0002976190476190476,
+    "AltitudeWeight": 0.0002976190476190476,
     "TerrainWeight": { "1": 1.0, "2": 1.5, "3": 3.0 }
   },
   "Settlements": [{ "Name": "living-village", "X": 20, "Y": 20 }],
@@ -81,7 +81,8 @@
       "Inputs": {},
       "Outputs": { "1": 10, "2": 8 },
       "RequiresCellResource": null,
-      "MaxWorkersPerCycle": 80
+      "MaxWorkersPerCycle": 80,
+      "Tool": { "ResourceId": 4, "KitPerWorker": 3, "WearPerWorkerYear": 2, "UntooledOutput": 0.6 }
     },
     "2": {
       "Inputs": {},

@@ -1,12 +1,10 @@
-using System.Text.Json.Nodes;
 using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Observation;
-using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Workers;
 
-/// <summary>Modo CLI <c>scenario-deaths &lt;cenario.json&gt; &lt;seed-inicial&gt; &lt;seeds&gt; &lt;anos&gt;</c> (AD-135): roda um cenário JSON
+/// <summary>Modo CLI <c>scenario-deaths &lt;cenario.json&gt; &lt;seed-inicial&gt; &lt;seeds&gt; &lt;anos&gt; [pacote.json...]</c> (AD-135): roda um cenário JSON
 /// em seeds consecutivas e imprime, por seed, mortes de fome e de sede e a população final.</summary>
 public static class ScenarioDeathsCommand
 {
@@ -22,17 +20,12 @@ public static class ScenarioDeathsCommand
         }
     }
 
-    public static int Run(string path, ulong firstSeed, int seeds, int years)
+    public static int Run(string json, ulong firstSeed, int seeds, int years)
     {
-        string json = File.ReadAllText(path);
         var rows = new (long Starv, long Dehyd, int Alive)[seeds];
         Parallel.For(0, seeds, i =>
         {
-            var root = JsonNode.Parse(json)!;
-            root["Seed"] = firstSeed + (ulong)i;
-            var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
-            if (!loaded.IsSuccess) throw new InvalidOperationException(loaded.Error);
-            var (world, baseClock) = loaded.Value;
+            var (world, baseClock) = ScenarioSource.World(json, firstSeed + (ulong)i);
             var counter = new Counter();
             var clock = new WorldClock(baseClock.Systems, baseClock.MaxIterationsPerTick, counter);
             clock.Run(world, (long)years * world.Calendar.HoursPerYear);

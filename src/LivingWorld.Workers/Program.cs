@@ -28,8 +28,10 @@ if (args.Length == 6 && args[0] == "civ-report")
     return CivilizationReportCommand.Run(args[1], ulong.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]), args[5]);
 
 // Demografia do cenário padrão de código (AD-130): `dotnet <dll> demography-report <seed-inicial> <seeds> <anos> <aquecimento>`.
-if (args.Length == 5 && args[0] == "demography-report")
-    return DemographyReportCommand.Run(ulong.Parse(args[1]), int.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]));
+// #162: `... <cenario.json> [pacote.json...]` mede o mundo de um cenário.
+if (args.Length >= 5 && args[0] == "demography-report")
+    return DemographyReportCommand.Run(ulong.Parse(args[1]), int.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]),
+        args.Length > 5 ? ScenarioSource.Read(args[5], args.Skip(6)) : null);
 
 // Traço neutro (AD-163, 08 item 2): `dotnet <dll> trait-drift <seed-inicial> <seeds> <anos>`.
 if (args.Length == 4 && args[0] == "trait-drift")
@@ -40,8 +42,8 @@ if (args.Length == 4 && args[0] == "cognition-report")
     return CognitionReportCommand.Run(ulong.Parse(args[1]), int.Parse(args[2]), int.Parse(args[3]));
 
 // Mortes de fome e sede de um cenário JSON (AD-135): `dotnet <dll> scenario-deaths <cenario.json> <seed-inicial> <seeds> <anos>`.
-if (args.Length == 5 && args[0] == "scenario-deaths")
-    return ScenarioDeathsCommand.Run(args[1], ulong.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]));
+if (args.Length >= 5 && args[0] == "scenario-deaths")
+    return ScenarioDeathsCommand.Run(ScenarioSource.Read(args[1], args.Skip(5)), ulong.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]));
 
 // Mortes de fome com a situação da casa (AD-140): `dotnet <dll> starvation-trace <seed-inicial> <seeds> <anos>`.
 if (args.Length == 4 && args[0] == "starvation-trace")

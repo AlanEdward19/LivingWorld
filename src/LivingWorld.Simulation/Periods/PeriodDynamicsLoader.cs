@@ -210,6 +210,19 @@ public static class PeriodDynamicsLoader
         return Result<IReadOnlyList<PeriodTransformationRule>>.Ok(rules);
     }
 
+    /// <summary>#162: a mesma conferência para as mudanças declaradas em <c>Rules.Period</c>; nulo = tudo certo.</summary>
+    internal static string? WrongRule(IReadOnlyList<PeriodTransformationRule> rules)
+    {
+        foreach (var rule in rules)
+        {
+            if (rule.TriggerTick < 0) return "Dynamics.TransformationRules[].TriggerTick: deve ser maior ou igual a zero";
+            if (ValidateCardinality(rule.Kind, rule.SourceProfessionIds ?? [], rule.TargetProfessionIds ?? []) is { } wrong) return wrong;
+            if (rule.SourceProfessionIds is null || rule.TargetProfessionIds is null) return "Dynamics.TransformationRules[]: SourceProfessionIds e TargetProfessionIds são obrigatórios";
+        }
+
+        return null;
+    }
+
     private static string? ValidateCardinality(PeriodTransformationKind kind, IReadOnlyList<int> sources, IReadOnlyList<int> targets) => kind switch
     {
         PeriodTransformationKind.Emerge when sources.Count != 0 || targets.Count != 1 =>
