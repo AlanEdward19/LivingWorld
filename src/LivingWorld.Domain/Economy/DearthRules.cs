@@ -35,7 +35,7 @@ public sealed record DearthKitchenRules
     public int RollHours { get; init; } = 6;
 
     /// <summary>Na ceifa que não dá a semente toda e a mesa, a parte do grão cortado no dia que vira a comida de quem não tem o que comer, até a
-    /// comida da ceifa inteira; o resto vai para a semente. Zero = primeiro a semente toda.</summary>
+    /// comida de um dia; o resto vai para a semente. Zero = primeiro a semente toda.</summary>
     public double TableShareOfReaping { get; init; } = 0.5;
 
     /// <summary>O primeiro campo fora do intervalo, com o intervalo; nulo = tudo certo.</summary>

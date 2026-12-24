@@ -68,11 +68,11 @@ internal static class DearthKitchen
     {
         if (seedMissing <= 0 || !On(world)) return 0;
         var rules = world.DearthRules!.Kitchen!;
+        bool covers = Covers(world, field, seedMissing, residents, harvestDays);
+        if (!covers && rules.TableShareOfReaping <= 0 || !OneDayAtMost(world, field.Barn, residents)) return 0; // já há a comida do dia
         long table = (long)Math.Ceiling(Mouths(world, farm.City).Count * rules.MealsPerMouth / rules.ShareOfRation);
-        // o campo dá para tudo: a mesa leva a comida do dia, e a semente vem logo
-        if (Covers(world, field, seedMissing, residents, harvestDays)) return Math.Min(reaped, Math.Max(0, table - field.Barn));
-        // não dá: a parte da mesa fica no celeiro até a comida da ceifa inteira (só se corta em dia seco, e come-se em todos)
-        return Math.Min((long)Math.Floor(reaped * rules.TableShareOfReaping), Math.Max(0, table * harvestDays - field.Barn));
+        long most = covers ? reaped : (long)Math.Floor(reaped * rules.TableShareOfReaping);
+        return Math.Min(most, Math.Max(0, table - field.Barn));
     }
 
     /// <summary>Na ceifa, a panela serve o prato do dia inteiro, sem esticar o grão até a colheita (ela é esta): quando o campo dá para tudo, ou

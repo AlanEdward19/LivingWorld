@@ -151,8 +151,8 @@ public sealed class DearthKitchenTests
     [InlineData(40_000, 0.5, 80, 80)] // grão em pé para a semente e para a mesa: come-se do que se ceifa
     [InlineData(6_000, 0.5, 80, 40)] // o que está em pé mal dá a semente: metade do corte do dia é de quem não tem o que comer (#1197)
     [InlineData(6_000, 0, 80, 0)] // sem a regra, a semente toda vem primeiro, e a vila morria no meio da ceifa
-    [InlineData(40_000, 0.5, 100_000, 250)] // com o campo cheio, só a comida do dia: a semente vem logo atrás
-    [InlineData(6_000, 0.5, 100_000, 250 * 40)] // e no curto, no máximo a comida da ceifa inteira: só se corta em dia seco, e come-se em todos
+    [InlineData(40_000, 0.5, 100_000, 250)] // nos dois, no máximo a comida de um dia
+    [InlineData(6_000, 0.5, 100_000, 250)]
     public void At_the_harvest_the_hungry_eat_of_what_they_reap_and_the_seed_takes_the_rest(long standing, double share, long reaped, long expected)
     {
         var rules = DearthRules.Default with { Kitchen = new DearthKitchenRules { TableShareOfReaping = share } };
@@ -165,6 +165,17 @@ public sealed class DearthKitchenTests
         Assert.Equal(0, DearthKitchen.FromTheReaping(world, farm, field, reaped: 1_000, seedMissing: 0, residents, harvestDays: 40)); // sem semente a guardar nada muda
         field.StoreBarn(10_000);
         Assert.Equal(0, DearthKitchen.FromTheReaping(world, farm, field, reaped: 1_000, seedMissing: 10_000, residents, harvestDays: 40)); // já há comida do dia
+    }
+
+    [Fact]
+    public void A_world_saved_before_the_table_share_opens_with_the_default()
+    {
+        var (world, _, _, _) = Dearth(DearthRules.Default);
+        var saved = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
+        Assert.True(saved["DearthRules"]!["Kitchen"]!.AsObject().Remove("TableShareOfReaping"));
+        var reopened = WorldSnapshot.Deserialize(saved.ToJsonString());
+        Assert.Equal(DearthRules.Default.Kitchen!.TableShareOfReaping, reopened.DearthRules!.Kitchen!.TableShareOfReaping);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
     }
 
     /// <summary>#1197: as três fazendas da cidade média soltavam, cada uma, a ração da cidade inteira.</summary>
