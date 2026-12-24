@@ -3,6 +3,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.History.Distortion;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History;
 using LivingWorld.Simulation.History.Books;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Narrative;
@@ -137,6 +138,24 @@ public class AdminHistoryTests
         Assert.False(AdminHistory.Event(world, Admin, new FactId(999_999)).IsSuccess);
         Assert.Equal(world.Facts.Count, AdminHistory.Truth(world, Admin, 0).Value!.Total);
         Assert.Contains(AdminHistory.Truth(world, Admin, 5).Value!.Items, f => f.Id == fact.Id.Value);
+    }
+
+    /// <summary>Mundo salvo antes da #856: a ninhada foi gravada com o número de uma pessoa. O console não a mostra como se fosse de gente.</summary>
+    [Fact]
+    public void An_animal_recorded_as_a_person_in_an_old_world_shows_in_no_list_and_has_no_event()
+    {
+        var old = World();
+        var person = NewFact(old);
+        var litter = SignificanceCalculator.TryRecord(new WorldEvent(5, WorldEventKind.Birth, $"{old.Npcs[0].Id.Value}|900|901"), old,
+            HistoryRules.Default with { SkeletonSignificanceThreshold = 0 }).Value!;
+        var world = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(old));
+        Assert.NotNull(world.FindFact(litter.Id)); // continua gravado
+
+        var notable = AdminHistory.Notable(world, Admin, 0, 0).Value!;
+
+        Assert.Equal((1, person.Id.Value), (notable.Total, Assert.Single(notable.Items).Id));
+        Assert.False(AdminHistory.Event(world, Admin, litter.Id).IsSuccess);
+        Assert.True(AdminHistory.Event(world, Admin, person.Id).IsSuccess);
     }
 
     /// <summary>Página a página, com o mundo andando no meio, vem tudo, uma vez só e na ordem.</summary>
