@@ -11,7 +11,8 @@ namespace LivingWorld.Simulation.Multiverse;
 /// <summary>Uma pessoa entre dois universos: quem ela é (<paramref name="HomeSeed"/> e <paramref name="Home"/>, a identidade que não muda),
 /// de onde saiu agora e tudo o que leva. <paramref name="Body"/> é o NPC como o snapshot o grava (habilidades, genoma, feridas, roupa,
 /// carga); a moeda (<paramref name="Coin"/>) saiu do universo de origem e só entra no de destino ao chegar.
-/// <paramref name="SplitAt"/>: nulo = a própria pessoa; senão, a cópia dela que nasceu com essa linha (<see cref="TravelerLink"/>).</summary>
+/// <paramref name="SplitAt"/>: nulo = a própria pessoa; senão, a cópia dela que nasceu com essa linha (<see cref="TravelerLink"/>).
+/// <paramref name="Words"/>: o que os números de lá querem dizer (#756); <paramref name="Waiting"/>: o que ela sabe e lá não se usava.</summary>
 public sealed record TravelerCapsule(
     string CrossingId, ulong HomeSeed, NpcId Home, ulong FromSeed, NpcId FromBody, string FromPeriod, long LeftAtMs, long Coin, JsonObject Body,
     IReadOnlyList<CapsuleMemory> Memories, IReadOnlyList<CapsuleBond> Bonds,
@@ -19,7 +20,9 @@ public sealed record TravelerCapsule(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UniverseLineage? HomeLineage = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UniverseLineage? FromLineage = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CapsulePowers? Powers = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CapsulePowers? Powers = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CatalogWords? Words = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ForeignKnowledge? Waiting = null);
 
 /// <summary>O que o poder leva além do portador: os objetos que o dão, as doses no corpo (nulo = de lá não se mede dose) e o que as leis de lá
 /// conhecem (<paramref name="KnownPowers"/>, <paramref name="KnownObjects"/>). O que lá não existe não se perdeu na viagem: esperou em casa.

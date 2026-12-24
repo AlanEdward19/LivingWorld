@@ -5,6 +5,7 @@ using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Afterlife;
@@ -79,6 +80,29 @@ public sealed partial class Afterlife217Tests
         Assert.True(dead.IsAlive);
         Assert.DoesNotContain(arm.Sink.Events, e => e.Kind is WorldEventKind.Birth or WorldEventKind.StillBirth
             && e.SourceSystem == nameof(NatalitySystem) && e.Payload.Split('|').Contains(dead.Id.Value.ToString()));
+    }
+
+    /// <summary>#144: quem não estava junto só saberia da morte dias depois. Se ele volta antes disso, ninguém começa um luto por quem está
+    /// vivo, e o recado da primeira morte não adianta o da segunda.</summary>
+    [Fact]
+    public void The_news_still_on_its_way_dies_with_the_death_that_was_undone()
+    {
+        var arm = Village();
+        var (dead, spouse, _) = Family(arm.World);
+        var healer = Stranger(arm, dead);
+        Give(arm, healer, Raise);
+        dead.MoveTo(new LivingWorld.Domain.Geography.CellCoord(spouse.CurrentLocation.X + 25, spouse.CurrentLocation.Y), arm.Now);
+        Kill(arm, dead);
+        Assert.Contains(arm.World.DeathNews!.Of(dead.Id.Value)!.Waiting, w => w.Id == spouse.Id.Value);
+        Assert.Contains(arm.World.PendingEvents, e => DeathNews.IsNewsOf(e, dead.Id));
+
+        Assert.True(Use(arm, healer, Raise, dead).IsSuccess);
+
+        Assert.Null(arm.World.DeathNews?.Of(dead.Id.Value));
+        Assert.DoesNotContain(arm.World.PendingEvents, e => DeathNews.IsNewsOf(e, dead.Id));
+        arm.Days(8);
+        Assert.DoesNotContain(arm.Of(WorldEventKind.DeathNewsHeard), e => e.Payload.Split('|')[1] == dead.Id.Value.ToString());
+        Assert.DoesNotContain(spouse.Psyche?.Memories ?? [], m => m.Kind == LifeEventKind.SpouseDied);
     }
 
     /// <summary>Voltou e morreu de novo antes da próxima aparição: a primeira assombração não segue aparecendo ao lado da segunda.</summary>

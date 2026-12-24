@@ -15,13 +15,14 @@ public sealed class MultiverseState
     private readonly List<AbsentPerson> _absent;
     private readonly List<CrossingRequest> _requests;
     private readonly List<Recollection> _recollections;
+    private readonly List<WaitingKnowledge> _waiting;
     private List<WorldIncursion>? _incursions;
     private List<IncursionDeed>? _deeds;
 
     public MultiverseState(MultiverseRules rules, UniverseLineage? lineage = null, IReadOnlyList<TravelerLink>? travelers = null,
         IReadOnlyList<AbsentPerson>? absent = null, IReadOnlyList<CrossingRequest>? requests = null, long nextCrossing = 0,
-        IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null,
-        IReadOnlyList<Recollection>? recollections = null)
+        IReadOnlyList<Recollection>? recollections = null, IReadOnlyList<WaitingKnowledge>? waiting = null,
+        IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null)
     {
         Rules = rules;
         Lineage = lineage;
@@ -29,6 +30,7 @@ public sealed class MultiverseState
         _absent = [.. absent ?? []];
         _requests = [.. requests ?? []];
         _recollections = [.. recollections ?? []];
+        _waiting = [.. waiting ?? []];
         NextCrossing = nextCrossing;
         _incursions = incursions is { Count: > 0 } ? [.. incursions] : null;
         _deeds = deeds is { Count: > 0 } ? [.. deeds] : null;
@@ -52,6 +54,10 @@ public sealed class MultiverseState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<Recollection>? Recollections => _recollections.Count == 0 ? null : _recollections;
 
+    /// <summary>O que cada um sabe e aqui não existe (#756), seja visitante ou daqui; nulo = nada.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WaitingKnowledge>? Waiting => _waiting.Count == 0 ? null : _waiting;
+
     /// <summary>Número da próxima travessia que sai daqui (parte do id dela).</summary>
     public long NextCrossing { get; private set; }
 
@@ -66,6 +72,9 @@ public sealed class MultiverseState
     /// <summary>De onde é o corpo <paramref name="body"/>, se veio de fora.</summary>
     public TravelerLink? LinkOf(NpcId body) => _travelers.Find(t => t.Body == body);
 
+    /// <summary>O que o corpo <paramref name="body"/> sabe e aqui não existe.</summary>
+    public ForeignKnowledge? WaitingOf(NpcId body) => _waiting.Find(w => w.Body == body)?.Knowledge;
+
     /// <summary>A pessoa daqui está em outro universo (ou a caminho): o corpo dela espera, e só a volta dela o retoma.</summary>
     public bool IsAbsent(NpcId home) => _absent.Exists(a => a.Home == home);
 
@@ -74,6 +83,11 @@ public sealed class MultiverseState
     {
         _travelers.RemoveAll(t => t.Body == link.Body);
         _travelers.Add(link);
+    }
+    internal void Awaits(NpcId body, ForeignKnowledge? knowledge)
+    {
+        _waiting.RemoveAll(w => w.Body == body);
+        if (knowledge is not null) _waiting.Add(new WaitingKnowledge(body, knowledge));
     }
     internal void Left(AbsentPerson person) => _absent.Add(person);
     internal void CameBack(NpcId home) => _absent.RemoveAll(a => a.Home == home);
@@ -124,6 +138,9 @@ public sealed record AbsentPerson(
     NpcId Home, string CrossingId, ulong ToSeed, long LeftAtMs, long Coin,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? InTransit = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool InAddedRoom = false);
+
+/// <summary>O que o corpo <paramref name="Body"/> daqui sabe e só vale em outro mundo.</summary>
+public sealed record WaitingKnowledge(NpcId Body, ForeignKnowledge Knowledge);
 
 /// <summary>A lembrança <paramref name="Memory"/> daqui é a <paramref name="FromId"/> do universo <paramref name="FromSeed"/>, onde foi vivida.</summary>
 public sealed record Recollection(long Memory, ulong FromSeed, long FromId);

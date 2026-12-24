@@ -30,6 +30,8 @@ public static class SignificanceCalculator
             [WorldEventKind.AsteroidImpact] = 1.0,
             [WorldEventKind.HouseDestroyed] = 0.6,
             [WorldEventKind.WindStorm] = 0.6,
+            [WorldEventKind.GaleBegan] = 0.5,
+            [WorldEventKind.GaleInjury] = 0.5,
             [WorldEventKind.GridFailure] = 0.8,
             [WorldEventKind.WorldEnded] = 1.0,
             [WorldEventKind.DeadReturned] = 0.95, // #217: um morto de volta marca a cidade mais que uma morte
@@ -48,6 +50,7 @@ public static class SignificanceCalculator
             [WorldEventKind.RelicFound] = 1.0,
             [WorldEventKind.RelicMade] = 1.0,
             [WorldEventKind.PowerAwakened] = 1.0,
+            [WorldEventKind.DeathNewsHeard] = 0.2, // #144: a morte já é o fato
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,
             [WorldEventKind.PossessionConcluded] = 0.7,
