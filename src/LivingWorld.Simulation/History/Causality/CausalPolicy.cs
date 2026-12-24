@@ -73,6 +73,7 @@ public static class CausalPolicy
         WorldEventKind.BookRediscovered,
         WorldEventKind.HouseDestroyed, // #688: vem do impacto
         WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.StrangerLost, WorldEventKind.RelicFound, // #697: cada elo vem do anterior
+        WorldEventKind.CultureEmerged, // #115: vem do que mais marcou a cidade desde que ela tem aquele povo
     ];
 
     private static readonly WorldEventKind[] Roots =
