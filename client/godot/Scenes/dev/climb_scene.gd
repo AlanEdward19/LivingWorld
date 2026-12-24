@@ -24,6 +24,9 @@ const RUN_CELLS := 3.0 ## células/s no telhado
 const INSIDE := 0.25 ## o motor pisa isto para dentro da beira
 const ID := 5
 const AT := Vector2i(10, 10)
+## As medidas do motor (`WorldScale`), que o jogo recebe em `GET /world/info`. Sem elas a casa sai com andar de 1,5 m, mais baixa que a pessoa,
+## ou com as medidas que outro teste deixou.
+const ENGINE_SCALE := {"cellMeters": 1.5, "floorMeters": 3.0, "windowSillMeters": 1.0, "windowMeters": 1.0, "doorMeters": 2.0, "doorWidthMeters": 0.9}
 
 var house: Node3D
 var actor: Node3D
@@ -31,10 +34,14 @@ var director
 var layer
 var here := Vector2.ZERO ## a posição que o motor daria (células)
 var clock := 0.0 ## ms
+var _scale_before: Dictionary = {}
 
 
 ## A casa na forma pedida (o id é o que a sorteia); `size` em células.
 func build(tree: SceneTree, form: String, floors: int, size: Vector2i, legacy_state: Dictionary = {}) -> void:
+	_scale_before = {"cellMeters": Grid.cell_meters, "floorMeters": Grid.floor_meters, "windowSillMeters": Grid.window_sill_meters,
+		"windowMeters": Grid.window_meters, "doorMeters": Grid.door_meters, "doorWidthMeters": Grid.door_width_meters}
+	Grid.use_scale(ENGINE_SCALE)
 	var era := NpcLook.era
 	NpcLook.era = "modern" if form in ["shed", "flat", "gable", "hipped"] else "medieval"
 	var id := 0
@@ -71,6 +78,7 @@ func free_all() -> void:
 	actor.free()
 	layer.free()
 	house.get_parent().free()
+	Grid.use_scale(_scale_before)
 
 
 func top_m() -> float:
