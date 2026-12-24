@@ -81,6 +81,8 @@ public static class Leavings
                     && how != "achado" && Grown(world, other))
                     Collect(world, ctx, other, pile, how);
             }
+        for (long pile = id; pile <= last; pile++)
+            if (ledger.LeavingIndex(pile) >= 0) KnownLeavings.Witnessed(world, pile, at); // #164: quem estava por perto viu onde ficou
         return true;
     }
 
@@ -149,7 +151,11 @@ public static class Leavings
             var leaving = world.Invention.Leavings![i];
             if (Cosmos.Landings.StaysPut(world, id, npc)) continue; // #697: o casco do que caiu do céu
             if (ClaimKind(world, leaving, npc) is { } how) Collect(world, ctx, npc, id, how);
-            else MaybeSteal(world, ctx, npc, leaving);
+            else
+            {
+                KnownLeavings.Learn(world, id, npc.Id.Value); // #164: passou por ali e viu
+                MaybeSteal(world, ctx, npc, leaving);
+            }
         }
     }
 
@@ -248,7 +254,7 @@ public static class Leavings
         return (Math.Max(0, weight), Math.Max(0, dry), Math.Max(0, Math.Min(wet, dry)));
     }
 
-    private static bool CanTakeSomething(WorldState world, Npc npc, in Leaving l)
+    internal static bool CanTakeSomething(WorldState world, Npc npc, in Leaving l)
     {
         var rules = world.InventionRules!;
         if (l.ItemId != 0 && (rules.Cargo is null || Lifts(world, npc, l.ItemId))) return true;

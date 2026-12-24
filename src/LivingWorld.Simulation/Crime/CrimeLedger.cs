@@ -25,6 +25,93 @@ public sealed class Captivity
     public int HoldY { get; set; }
     public long Ransom { get; set; }
     public long CaseId { get; set; } = -1;
+
+    /// <summary>#164: as casas que a família já revirou nesta volta da busca, em ordem. Nulo = nenhuma.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<long>? Searched { get; set; }
+
+    /// <summary>#164: quem leva a conversa do resgate entre a família e o sequestrador (0 = ninguém).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long Broker { get; set; }
+}
+
+/// <summary>#164: uma ida a pé do crime em curso: o ladrão a caminho do alvo que escolheu, o parente de casa em casa atrás de quem foi levado,
+/// quem saiu para beber. A pessoa anda no mapa (a perna da viagem) e fica fora da rotina até o evento da chegada.</summary>
+public sealed class Errand
+{
+    public long Npc { get; set; }
+    public ErrandKind Kind { get; set; }
+    public long DepartMs { get; set; }
+
+    /// <summary>Quando chega (ou, já no lugar, quando acaba o que foi fazer).</summary>
+    public long UntilMs { get; set; }
+    public int ToX { get; set; }
+    public int ToY { get; set; }
+
+    /// <summary>Já chegou e está no lugar (a busca na casa, a mesa da taverna).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool There { get; set; }
+
+    /// <summary>O alvo: casa, oficina, espólio ou peça (<see cref="TargetKind"/>); na busca e na bebida, a casa e o local.</summary>
+    public long TargetId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public byte TargetKind { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public byte Motive { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int ResourceId { get; set; }
+
+    /// <summary>Quem viu o ladrão passar, em ordem de id. Nulo = ninguém.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<long>? SeenBy { get; set; }
+
+    /// <summary>Busca: por quem, e o instante em que este dia de busca acaba.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long Captive { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long BudgetEndMs { get; set; }
+}
+
+public enum ErrandKind : byte
+{
+    Theft = 1,
+    Search = 2,
+    Drink = 3,
+}
+
+/// <summary>#164: quem sabe de um espólio no chão (viu ou ouviu falar), em ordem de quando soube.</summary>
+public sealed class LeavingTalk
+{
+    public long LeavingId { get; set; }
+    public List<long> Knowers { get; set; } = [];
+}
+
+/// <summary>#164: a marca (0..100) que a violência da casa deixou em quem cresceu nela: não decai, e pesa na propensão do adulto.</summary>
+public sealed class UpbringingMark
+{
+    public long Npc { get; set; }
+    public int Mark { get; set; }
+}
+
+/// <summary>#164: uma gravidez que veio de violência e a criança dela (0 = ainda não nasceu), até a mãe decidir.</summary>
+public sealed class UnwantedConception
+{
+    public long Mother { get; set; }
+    public long Father { get; set; }
+    public long Tick { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long Child { get; set; }
+
+    /// <summary>O marido não aceitou a gravidez.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Shunned { get; set; }
+}
+
+/// <summary>#164: um estado de alguém até um instante (hora do mundo): agrediu há pouco, está embriagado.</summary>
+public sealed class TimedMark
+{
+    public long Npc { get; set; }
+    public long UntilTick { get; set; }
 }
 
 /// <summary>Mágoa de <see cref="Holder"/> contra <see cref="Target"/> (AD-150): inimizade duradoura com motivo, intensidade
@@ -124,6 +211,94 @@ public sealed class CrimeLedger
     /// <summary>#165: juiz e guardas de cada cidade, presos, fianças, dívidas de pena e foras da lei. Nulo enquanto nada disso existe.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CourtLedger? Court { get; set; }
+
+    /// <summary>#164: idas a pé em curso (em ordem de pessoa), espólios de que se fala, marcas da infância (em ordem de pessoa), gravidezes de
+    /// violência, quem acabou de agredir e quem está embriagado. Cada lista é nula enquanto está vazia: fora do snapshot e do hash.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<Errand>? Errands { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<LeavingTalk>? LeavingTalks { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<UpbringingMark>? Upbringing { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<UnwantedConception>? Unwanted { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<TimedMark>? Aggressors { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<TimedMark>? Drunk { get; set; }
+
+    public Errand? ErrandOf(long npc)
+    {
+        if (Errands is null) return null;
+        foreach (var e in Errands) if (e.Npc == npc) return e;
+        return null;
+    }
+
+    public void PutErrand(Errand errand)
+    {
+        Errands ??= [];
+        int i = 0;
+        while (i < Errands.Count && Errands[i].Npc < errand.Npc) i++;
+        if (i < Errands.Count && Errands[i].Npc == errand.Npc) Errands[i] = errand;
+        else Errands.Insert(i, errand);
+    }
+
+    public void EndErrand(Errand errand)
+    {
+        if (Errands is null) return;
+        Errands.Remove(errand);
+        if (Errands.Count == 0) Errands = null;
+    }
+
+    /// <summary>A marca da infância de alguém (0..100; 0 = nenhuma).</summary>
+    public int MarkOf(long npc)
+    {
+        if (Upbringing is null) return 0;
+        int lo = 0, hi = Upbringing.Count - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (Upbringing[mid].Npc == npc) return Upbringing[mid].Mark;
+            if (Upbringing[mid].Npc < npc) lo = mid + 1; else hi = mid - 1;
+        }
+        return 0;
+    }
+
+    public void AddMark(long npc, int amount)
+    {
+        if (amount <= 0) return;
+        Upbringing ??= [];
+        int i = 0;
+        while (i < Upbringing.Count && Upbringing[i].Npc < npc) i++;
+        if (i == Upbringing.Count || Upbringing[i].Npc != npc) Upbringing.Insert(i, new UpbringingMark { Npc = npc });
+        Upbringing[i].Mark = Math.Min(100, Upbringing[i].Mark + amount);
+    }
+
+    /// <summary>O estado vale agora para esta pessoa.</summary>
+    public static bool Active(List<TimedMark>? marks, long npc, long now)
+    {
+        if (marks is null) return false;
+        foreach (var m in marks) if (m.Npc == npc) return m.UntilTick > now;
+        return false;
+    }
+
+    /// <summary>Marca (ou renova) o estado, em ordem de pessoa.</summary>
+    public static List<TimedMark> Until(List<TimedMark>? marks, long npc, long until)
+    {
+        marks ??= [];
+        int i = 0;
+        while (i < marks.Count && marks[i].Npc < npc) i++;
+        if (i < marks.Count && marks[i].Npc == npc) marks[i].UntilTick = Math.Max(marks[i].UntilTick, until);
+        else marks.Insert(i, new TimedMark { Npc = npc, UntilTick = until });
+        return marks;
+    }
+
+    /// <summary>Tira os estados vencidos; nulo se nada sobrou.</summary>
+    public static List<TimedMark>? Live(List<TimedMark>? marks, long now)
+    {
+        marks?.RemoveAll(m => m.UntilTick <= now);
+        return marks is { Count: > 0 } ? marks : null;
+    }
 
     /// <summary>Preso por alguém: no cativeiro de um sequestro ou sob a guarda da corte (cadeia, asilo, esconderijo).</summary>
     public bool Holds(long npc) => CaptivityOf(npc) is not null || Court?.CustodyOf(npc) is not null;

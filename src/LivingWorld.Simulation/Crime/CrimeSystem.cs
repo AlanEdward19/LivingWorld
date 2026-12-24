@@ -20,7 +20,8 @@ namespace LivingWorld.Simulation.Crime;
     WorldEventKind.CrimeReported, WorldEventKind.Verdict, WorldEventKind.Executed, WorldEventKind.Banished,
     WorldEventKind.InheritanceDisputed, WorldEventKind.DomesticViolence, WorldEventKind.Kidnapped, WorldEventKind.KidnappingEnded,
     WorldEventKind.SexualAssault, WorldEventKind.OfficeTaken, WorldEventKind.Arrested, WorldEventKind.Released, WorldEventKind.Pardoned,
-    WorldEventKind.OutlawReturned, WorldEventKind.AsylumTaken], Consumers = ["timeline.crime"])]
+    WorldEventKind.OutlawReturned, WorldEventKind.AsylumTaken, WorldEventKind.FledHome,
+    WorldEventKind.UnwantedPregnancy, WorldEventKind.UnwantedChild], Consumers = ["timeline.crime"])]
 public sealed class CrimeSystem : ISimulationSystem
 {
     public const string SystemName = "crime";
@@ -45,16 +46,18 @@ public sealed class CrimeSystem : ISimulationSystem
         // um sorteio por pessoa e motivo; a conta (temperamento, corpo, medo) só para quem o sorteio cai abaixo do teto da
         // chance — o mesmo resultado de calcular sempre, sem o custo diário de ler o corpo de todo mundo
         double body = MaxBody(world);
+        if (crime) Settle(world, ctx, day, now);
+        double nurture = Violence.NurtureCeiling(world); // #164: a marca da infância e a bebida sobem o teto, não a chance de quem não as tem
         double theftCeiling = theft.OpportunityPerYear * Math.Max(1.0, theft.PovertyFactor) * MaxInclination(theft) * Pow(body, theft.SexAgeExponent) / daysPerYear;
         double quarrelCeiling = fights
-            ? violence!.QuarrelPerYear * Pow(body, violence.SexAgeExponent) * 1.5 * 1.5 * (1 + violence.AngerGain) / daysPerYear : 0;
+            ? violence!.QuarrelPerYear * Pow(body, violence.SexAgeExponent) * 1.5 * 1.5 * (1 + violence.AngerGain) * nurture / daysPerYear : 0;
         // AD-154: crimes contra a pessoa, cada um com chave própria e stream próprio (desligados, o resto do dia não muda)
         var person = crime ? world.CrimeRules! : null;
         var domestic = person is { DomesticOn: true } ? person.Domestic : null;
         var kidnap = person is { KidnappingOn: true } ? person.Kidnapping : null;
         var sexual = person is { SexualViolenceOn: true } ? person.SexualViolence : null;
         var prng = domestic is not null || kidnap is not null || sexual is not null ? ctx.OneShot($"crime-person-day-{day}") : null;
-        double bodyPow = person is null ? 1 : Pow(body, person.Violence.SexAgeExponent);
+        double bodyPow = person is null ? 1 : Pow(body, person.Violence.SexAgeExponent) * nurture;
         double domesticCeiling = domestic is null ? 0 : DomesticViolence.CeilingPerYear(domestic, bodyPow) / daysPerYear;
         double kidnapCeiling = kidnap is null ? 0 : Kidnapping.CeilingPerYear(kidnap, bodyPow) / daysPerYear;
         double sexualCeiling = sexual is null ? 0 : SexualViolence.CeilingPerYear(sexual, bodyPow) / daysPerYear;
@@ -88,6 +91,19 @@ public sealed class CrimeSystem : ISimulationSystem
         if (fights) GrudgeFights(world, ctx, violence!, daysPerYear, guards, rng);
         if (kidnap is not null || world.Crime?.Captives is not null) Kidnapping.Daily(world, ctx, day);
         if (crime && world.CrimeRules!.Justice.Enabled) Justice.Daily(world, ctx, day);
+        if (person?.DrinkOn is { } drink) Tavern.Plan(world, ctx, drink, day);
+    }
+
+    /// <summary>#164: o que vence de um dia para o outro: quem agrediu há pouco, os embriagados, a conversa sobre espólios e as marcas de quem morreu.</summary>
+    private static void Settle(WorldState world, TickContext ctx, long day, long now)
+    {
+        var ledger = world.Crime!;
+        if (ledger.Aggressors is not null) ledger.Aggressors = CrimeLedger.Live(ledger.Aggressors, now);
+        if (ledger.Drunk is not null) ledger.Drunk = CrimeLedger.Live(ledger.Drunk, now);
+        if (ledger.LeavingTalks is not null) KnownLeavings.Daily(world, ctx, day);
+        if (day % 30 != 0) return;
+        if (ledger.Upbringing is { } marks && marks.RemoveAll(m => world.FindNpc(new NpcId(m.Npc)) is not { IsAlive: true }) > 0 && marks.Count == 0) ledger.Upbringing = null;
+        if (ledger.Unwanted is { } unwanted && unwanted.RemoveAll(u => world.FindNpc(new NpcId(u.Mother)) is not { IsAlive: true }) > 0 && unwanted.Count == 0) ledger.Unwanted = null;
     }
 
     /// <summary>AD-154: um sorteio por pessoa e crime contra a pessoa (doméstica, sequestro, sexual); a conta (temperamento,
@@ -297,15 +313,29 @@ public sealed class CrimeSystem : ISimulationSystem
     {
         var parts = (evt.Payload ?? "").Split('|');
         if (parts.Length < 3) return;
-        if (Find(world, parts[1]) is { ControllerId: not null }) return; // #923: o crime que o motor sorteou não é cometido por quem é conduzido (parts[1] é sempre o autor)
+        // #164: a gravidez que aparece e a criança que nasceu são da vida da mãe, não um crime dela: seguem valendo para quem é conduzida
+        if (parts[0] is not (UnwantedPregnancies.ShowsPrefix or UnwantedPregnancies.ChildPrefix)
+            && Find(world, parts[1]) is { ControllerId: not null }) return; // #923: o crime que o motor sorteou não é cometido por quem é conduzido (parts[1] é sempre o autor)
         var rng = ctx.OneShot($"crime-act-{evt.Id}");
         if (parts[0] == "T" && world.TheftRules.Enabled)
         {
             if (Find(world, parts[1]) is not { IsAlive: true } thief || Held(world, thief)) return;
             var motive = (TheftMotive)int.Parse(parts[2], CultureInfo.InvariantCulture);
             int resource = parts.Length > 3 && int.TryParse(parts[3], CultureInfo.InvariantCulture, out int r) ? r : -1;
-            if (Theft.FindTarget(world, thief, motive, rng: rng, resourceId: resource) is { } target && (motive == TheftMotive.Hunger || !Watched(world, thief, target, rng)))
-                Theft.Commit(world, ctx, thief, motive, target, rng);
+            if (Theft.FindTarget(world, thief, motive, rng: rng, resourceId: resource) is { } target
+                && !TheftTrip.Go(world, ctx, thief, motive, target, rng)) // #164: ocupado agora, tenta mais tarde
+            {
+                int delays = parts.Length > 4 ? int.Parse(parts[4], CultureInfo.InvariantCulture) : 0;
+                if (delays < Errands.MaxDelays) ctx.ScheduleEvent(ctx.CurrentTick + 1, SystemName, $"T|{thief.Id.Value}|{(int)motive}|{resource}|{delays + 1}");
+            }
+        }
+        else if (parts[0] == Errands.Prefix)
+        {
+            if (Find(world, parts[1]) is { } walker) Errands.OnEvent(world, ctx, walker, parts[2], rng);
+        }
+        else if (parts[0] == Tavern.Prefix)
+        {
+            if (Find(world, parts[1]) is { IsAlive: true } drinker) Tavern.Leave(world, ctx, drinker, long.Parse(parts[2], CultureInfo.InvariantCulture));
         }
         else if (parts[0] == "F" && parts.Length >= 4 && world.CrimeOn && world.CrimeRules!.Violence.Enabled)
         {
@@ -323,6 +353,15 @@ public sealed class CrimeSystem : ISimulationSystem
     private static void HandlePersonCrime(WorldState world, TickContext ctx, string[] parts, WorldRng rng)
     {
         var rules = world.CrimeRules!;
+        // #164: a família que sai à procura, a gravidez que aparece e a decisão sobre a criança
+        if (parts[0] is SearchTrip.Prefix or UnwantedPregnancies.ShowsPrefix or UnwantedPregnancies.ChildPrefix)
+        {
+            if (Find(world, parts[1]) is not { } first || Find(world, parts[2]) is not { } second) return;
+            if (parts[0] == SearchTrip.Prefix) SearchTrip.Leave(world, ctx, first, second, int.Parse(parts[3], CultureInfo.InvariantCulture), rng);
+            else if (parts[0] == UnwantedPregnancies.ShowsPrefix) UnwantedPregnancies.Shows(world, ctx, first, second);
+            else UnwantedPregnancies.Decide(world, ctx, first, second, again: parts.Length > 3);
+            return;
+        }
         if (Find(world, parts[1]) is not { IsAlive: true } offender || Find(world, parts[2]) is not { IsAlive: true } victim) return;
         if (Held(world, offender) || Held(world, victim)) return;
         switch (parts[0])
@@ -341,7 +380,7 @@ public sealed class CrimeSystem : ISimulationSystem
 
     /// <summary>Quem planejou o furto (fora a fome, que não espera) desiste se há gente acordada olhando: cada uma pesa pela aversão a risco do
     /// ladrão (o ousado arrisca, o cauteloso espera outra vez). A vítima do batedor de carteira não conta.</summary>
-    private static bool Watched(WorldState world, Npc thief, TheftTarget target, WorldRng rng)
+    internal static bool Watched(WorldState world, Npc thief, TheftTarget target, WorldRng rng)
     {
         double caution = thief.Personality.RiskAversion / 100.0;
         foreach (var other in world.AliveNpcIndex.At(target.Where).OrderBy(n => n.Id.Value))

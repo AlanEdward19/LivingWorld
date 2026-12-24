@@ -18,7 +18,9 @@ public static class EventPeople
         WorldEventKind.Birth => [2, 0, 1],
         WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded or WorldEventKind.StillBirth
             or WorldEventKind.DeathNewsHeard // #144: quem soube e quem morreu
-            or WorldEventKind.Pardoned => FirstTwo, // #165: o perdoado e quem julga
+            or WorldEventKind.Pardoned // #165: o perdoado e quem julga
+            or WorldEventKind.UnwantedPregnancy or WorldEventKind.UnwantedChild => FirstTwo, // #164: a mãe e o autor; a criança e a mãe
+        WorldEventKind.FledHome => [0, 1, 5], // #164: quem fugiu, de quem e quem o recebeu
         WorldEventKind.CourtshipRejected or WorldEventKind.CombatEncounterStarted
             or WorldEventKind.OrganizationLeaderChanged => [1, 2], // #116: o novo líder e o antigo
 

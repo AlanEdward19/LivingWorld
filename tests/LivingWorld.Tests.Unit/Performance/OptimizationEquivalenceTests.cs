@@ -352,15 +352,20 @@ public class OptimizationEquivalenceTests
     private static ActionType ReferencePerception(WorldState world, Npc npc, ActionType candidate, int radius)
     {
         if (radius < 0) return candidate;
-        bool threat = false, otherNpc = false;
+        bool chased = false, threat = false, otherNpc = false;
         foreach (var other in world.Npcs.Where(n => n.IsAlive))
         {
             if (other.Id == npc.Id) continue;
             if (Math.Max(Math.Abs(npc.CurrentLocation.X - other.CurrentLocation.X),
                     Math.Abs(npc.CurrentLocation.Y - other.CurrentLocation.Y)) > radius) continue;
             otherNpc = true;
+            // #164: com a regra, quem acabou de agredir (fora os da casa e o que a parede esconde) também é perigo; quem está com a saúde no fim, sempre
+            if (world.CrimeRules?.Danger is { Enabled: true }
+                && LivingWorld.Simulation.Crime.CrimeLedger.Active(world.Crime!.Aggressors, other.Id.Value, world.CurrentDate.TotalHours)
+                    && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other) && npc.Spouse != other.Id && other.Spouse != npc.Id && (npc.Household is null || npc.Household != other.Household)) chased = true;
             if (other.Health <= 1) threat = true;
         }
+        if (chased) return ActionType.Travel; // #164: do agressor foge até quem trabalha
         if (threat) // #1214: o trabalho segue, e ninguém foge da própria casa
             return candidate == ActionType.Work || npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home && home.Location == npc.CurrentLocation
                 ? candidate : ActionType.Travel;
@@ -387,6 +392,20 @@ public class OptimizationEquivalenceTests
                             BehaviorDecisionSystem.ApplyPerceptionWithin(world, npc, candidate, radius));
         }
 
+        var crime = world.CrimeRules!;
+        AssertAllMatch();                                   // #164: ninguém agrediu
+        LivingWorld.Simulation.Crime.Violence.MarkAggressor(world, alive[5], world.CurrentDate.TotalHours);
+        alive[0].SetHealth(1);                              // um ferido e um agressor ao mesmo tempo
+        AssertAllMatch();
+        var bystander = alive.First(n => n.IsAlive && n.Id != alive[5].Id && !LivingWorld.Simulation.Crime.Violence.Domestic(n, alive[5]));
+        var street = alive[5].CurrentLocation;
+        while (LivingWorld.Simulation.Players.PlayerGround.BuildingIdAt(world, street) is not null) street = new(street.X + 1, street.Y);
+        foreach (var npc in new[] { alive[5], bystander }) { npc.ExitBuilding(); npc.MoveTo(street, world.CurrentDate.TotalHours); } // os dois na rua: à vista
+        AssertAllMatch();
+        Assert.Equal(ActionType.Travel, BehaviorDecisionSystem.ApplyPerceptionWithin(world, bystander, ActionType.Work, 60));
+        alive[0].SetHealth(80);
+
+        world.CrimeRules = crime with { Danger = null };    // sem a regra, só o ferido
         AssertAllMatch();                                   // ninguém em perigo
         alive[0].SetHealth(1);                              // um em perigo
         AssertAllMatch();

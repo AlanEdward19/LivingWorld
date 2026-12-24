@@ -402,12 +402,14 @@ public static class PowerArtifacts
     }
 
     /// <summary>O objeto de maior valor que outra casa da cidade tem à mão do ladrão; nulo se não há, ou se ele não tem casa onde guardar.</summary>
-    internal static TheftTarget? Loot(WorldState world, Npc thief)
+    /// <param name="itemId">Só esta peça (a que o ladrão saiu para buscar, #164); 0 = a de maior valor.</param>
+    internal static TheftTarget? Loot(WorldState world, Npc thief, long itemId = 0)
     {
         if (world.PowerOrigins is not { Artifacts.Count: > 0 } origins || thief.Household is not { } own) return null;
         TheftTarget? best = null;
         foreach (var state in origins.Artifacts)
         {
+            if (itemId > 0 && state.ItemId != itemId) continue;
             if (RuleOf(world, state) is not { Value: > 0 } rule || (best?.Value ?? 0) >= rule.Value || GroundOf(world, state.ItemId) is not null
                 || ItemOf(world, state.ItemId) is not { } item || item.HouseholdId == own.Value || item.City != thief.City
                 || world.FindHousehold(new HouseholdId(item.HouseholdId)) is not { IsEmpty: false } home || PlaceOf(world, state) is not { } at) continue;
@@ -415,6 +417,14 @@ public static class PowerArtifacts
             best = new TheftTarget(TheftTargetKind.Artifact, keeper, home, null, 0, 1, 0, rule.Value, at, ItemId: state.ItemId);
         }
         return best;
+    }
+
+    /// <summary>A peça dá poder (não é furtada como uma peça inventada qualquer, #164).</summary>
+    internal static bool IsArtifact(WorldState world, long itemId)
+    {
+        if (world.PowerOrigins is not { Artifacts.Count: > 0 } origins) return false;
+        foreach (var state in origins.Artifacts) if (state.ItemId == itemId) return true;
+        return false;
     }
 
     /// <summary>Levado: a peça é da casa do ladrão desde já, e quem a portava perde o que ela dava.</summary>

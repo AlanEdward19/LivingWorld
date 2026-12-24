@@ -366,6 +366,7 @@ public class SocietyTrajectoryTests
             WorldEventKind.DeadReturned, WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.RelicFound, WorldEventKind.RelicMade, WorldEventKind.PowerAwakened, WorldEventKind.PowerWeakened,
             WorldEventKind.Pardoned, // #165: o perdoado
             WorldEventKind.ElderTakenIn,
+            WorldEventKind.FledHome, WorldEventKind.UnwantedPregnancy, WorldEventKind.UnwantedChild, // #164: quem fugiu, a mãe, a criança
             WorldEventKind.CompensatingCorrection, // gravada pela operação, já com as pessoas do fato corrigido
         ];
         var heavy = Enum.GetValues<WorldEventKind>().Where(k => SignificanceCalculator.CanMeetThreshold(k, HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 }));

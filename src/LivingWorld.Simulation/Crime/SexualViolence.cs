@@ -85,6 +85,8 @@ internal static class SexualViolence
         ctx.LogEvent(WorldEventKind.SexualAssault,
             $"{offender.Id.Value}|{victim.Id.Value}|{category}|{outcome.Seers}|{outcome.CaseId}|{(conceived ? 1 : 0)}", Theft.SourceName);
 
+        if (conceived) UnwantedPregnancies.Conceived(world, ctx, victim, offender); // #164
+
         var tie = world.GetOrCreateRelationship(new RelationshipKey(victim.Id, offender.Id), now);
         tie.ApplyEvent(RelationshipEventType.Betrayal, world.FamilyRules);
         tie.ApplyEvent(RelationshipEventType.Betrayal, world.FamilyRules);

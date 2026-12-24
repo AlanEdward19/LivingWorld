@@ -50,7 +50,7 @@ public class JusticeTests
 
         Assert.Equal(50, thief.Wallet.Amount);
         Assert.Empty(world.Crime!.Cases);
-        Assert.EndsWith("|levou|0|-1", Assert.Single(sink.Of(WorldEventKind.TheftCommitted)).Payload);
+        Assert.EndsWith("|levou|0|-1|0|0", Assert.Single(sink.Of(WorldEventKind.TheftCommitted)).Payload); // #164: os dois últimos são o tempo de caminho e quem o viu nele
         Assert.Empty(sink.Of(WorldEventKind.TheftDiscovered));
     }
 

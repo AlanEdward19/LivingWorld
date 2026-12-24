@@ -55,6 +55,25 @@ public class PowerOriginsTests
         Assert.Equal(3, AttributeMechanic.StrengthMultiplier(a.World, bearer), 6);
     }
 
+    /// <summary>#164: quem furta o objeto anda até ele como até qualquer outro bem, e leva aquele objeto, não a peça comum da casa.</summary>
+    [Fact]
+    public void The_thief_walks_to_the_object_and_only_then_takes_it()
+    {
+        var a = Of(3, $"{Gift}, {Other}", "comum", block: Artifact());
+        var victim = Bearer(a);
+        var thief = a.World.Npcs.First(n => n.IsAlive && n.Household is not null && n.Household != victim.Household && n.AgeYears(a.World.CurrentDate) >= 18);
+        var target = PowerArtifacts.Loot(a.World, thief)!.Value;
+        Place(a.World, thief, new CellCoord(target.Where.X + 6, target.Where.Y));
+
+        Assert.True(TheftTrip.Go(a.World, a.Ctx, thief, TheftMotive.Hunger, target, a.World.Rng.OneShot("go")));
+        var errand = a.World.Crime!.ErrandOf(thief.Id.Value)!;
+        Assert.Equal((target.ItemId, victim.Household!.Value.Value), (errand.TargetId, ItemOf(a).HouseholdId)); // a caminho: ainda é da vítima
+        Assert.Equal((target.Kind, target.ItemId, target.Value), Theft.Planned(a.World, thief, errand) is { } there ? (there.Kind, there.ItemId, there.Value) : default);
+
+        Place(a.World, victim, new CellCoord(target.Where.X, target.Where.Y + 9)); // saiu de lá com ele: quem chega não acha nada
+        Assert.Null(Theft.Planned(a.World, thief, errand));
+    }
+
     [Fact]
     public void A_stolen_object_takes_its_power_to_the_thief_and_the_victim_loses_it()
     {

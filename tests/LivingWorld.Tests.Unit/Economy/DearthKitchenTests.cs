@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
@@ -283,6 +284,33 @@ public sealed class DearthKitchenTests
         Assert.Equal(out_, Pantry(world, home)); // duzentas tentativas levam só o do dia
         Assert.Equal(1_000 - out_, Barns(world));
         Assert.Null(Target(world, thief));
+    }
+
+    /// <summary>#164 com a #191: o ladrão vai a pé até a cozinha e leva o prato quando chega; quem chega com a panela vazia não leva nada.</summary>
+    [Fact]
+    public void The_thief_walks_to_the_kitchen_and_finds_there_only_what_is_still_out()
+    {
+        var (world, thief, _, _) = Thieves(HalfRation, near: 2, far: 0, barn: 1_000);
+        long out_ = OpenKitchen(world);
+        var home = world.FindHousehold(thief.Household!.Value)!;
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, new NoSink());
+        var target = Target(world, thief)!.Value;
+        var farm = target.Where;
+        Assert.Equal(TheftTargetKind.Barn, target.Kind);
+        for (ulong i = 0; i < 200; i++)
+        {
+            thief.SetCurrentAction(ActionType.Idle, Now(world));
+            thief.MoveTo(new CellCoord(farm.X + 3, farm.Y), Now(world));
+            Assert.True(TheftTrip.Go(world, ctx, thief, TheftMotive.Hunger, target, new WorldRng(i)));
+            var errand = world.Crime!.ErrandOf(thief.Id.Value)!;
+            long before = Barns(world);
+            Assert.Equal(ActionType.Travel, thief.CurrentAction);
+            Errands.OnEvent(world, ctx, thief, $"{errand.DepartMs}", new WorldRng(i));
+            Assert.Null(world.Crime.ErrandOf(thief.Id.Value));
+            Assert.InRange(before - Barns(world), 0, target.Units);
+        }
+        Assert.Equal(out_, Pantry(world, home));
+        Assert.Equal(1_000 - out_, Barns(world));
     }
 
     private static long OpenKitchen(WorldState world)

@@ -88,6 +88,7 @@ internal static class DomesticViolence
         // mesmo piso da briga: ferido vivo nunca fica com saúde ≤ 1 (a percepção trata como perigo e a casa fugiria dele)
         bool lethal = rng.NextDouble() < rules.LethalChance * strength || victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
         string bond = Bond(aggressor, victim);
+        Violence.MarkAggressor(world, aggressor, now);
         var outcome = Justice.OnCrime(world, ctx, lethal ? CrimeKind.Homicide : CrimeKind.DomesticAssault, aggressor, victim,
             victim.Id.Value, victim.CurrentLocation, harm, bond, motive, caught: false, rng, victimKnows: true);
         ctx.LogEvent(WorldEventKind.DomesticViolence,
@@ -95,6 +96,9 @@ internal static class DomesticViolence
             Theft.SourceName);
 
         var children = ChildrenAtHome(world, aggressor, victim);
+        if (crime.AftermathOn is { } after) // #164: a casa violenta marca quem cresce nela (quem apanha e quem vê)
+            foreach (var child in children)
+                world.Crime!.AddMark(child.Id.Value, child.Id == victim.Id ? after.VictimMark : after.WitnessMark);
         if (lethal)
         {
             NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, killer: aggressor.Id);
@@ -119,11 +123,14 @@ internal static class DomesticViolence
             double grievance = rules.SpouseGrievance * (harm >= rules.SevereHarm || repeated ? 1.0 : rules.ToleratedGrievanceShare);
             victim.SetUnion(union with { Grievance = Math.Min(100, union.Grievance + grievance) });
         }
-        if (!world.NeedsRules.Psyche.Enabled) return;
-        PsycheMechanic.Experience(world, victim, LifeEventKind.Violence, aggressor.Id.Value, now, place: victim.CurrentLocation);
-        foreach (var child in children)
-            if (child.Id != victim.Id)
-                PsycheMechanic.Experience(world, child, LifeEventKind.Violence, aggressor.Id.Value, now, rules.WitnessChildImpact);
+        if (world.NeedsRules.Psyche.Enabled)
+        {
+            PsycheMechanic.Experience(world, victim, LifeEventKind.Violence, aggressor.Id.Value, now, place: victim.CurrentLocation);
+            foreach (var child in children)
+                if (child.Id != victim.Id)
+                    PsycheMechanic.Experience(world, child, LifeEventKind.Violence, aggressor.Id.Value, now, rules.WitnessChildImpact);
+        }
+        HomeFlight.Consider(world, ctx, aggressor, victim, bond, harm, repeated, rng); // #164: pode fugir de casa
     }
 
     /// <summary>Crianças da casa de quem bate (as que crescem vendo), em ordem de id.</summary>

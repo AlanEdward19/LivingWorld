@@ -167,6 +167,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
+            // #164: a caminho de um furto, na busca de quem foi levado ou na taverna: o evento da chegada o devolve à rotina
+            if (world.Crime?.Errands is not null && LivingWorld.Simulation.Crime.Errands.Holds(world, npc))
+            {
+                if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
+                else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
+                continue;
+            }
             // #697: quem caiu do céu espera onde caiu, ou vai nos braços de quem o achou, até ter uma casa
             if (LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc))
             {
@@ -206,6 +213,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 world, npc, rules, catalog, now, nowMs, marketIndex, ctx, occupancy,
                 cityPopulationCache, cityBoundsCache);
             if (!npc.IsAlive && LivingWorld.Simulation.Extraordinary.Realtime.PowerToll.Weighs(world, npc)) continue; // #1158: morreu de usar o próprio poder
+            if (justCompleted && actionBefore == ActionType.Steal && world.Crime?.Errands is not null && LivingWorld.Simulation.Crime.Errands.Holds(world, npc))
+            {
+                // #164: decidiu furtar e saiu a caminho do alvo
+                if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
+                else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
+                continue;
+            }
             if (unsettled) StandWhereTheBodyIs(world, npc, now, nowMs, occupancy); // #317
             if (npc.ExtraNeeds is not null)
             {

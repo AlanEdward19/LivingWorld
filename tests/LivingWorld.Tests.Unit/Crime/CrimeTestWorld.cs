@@ -27,11 +27,11 @@ internal static class CrimeTestWorld
         public IEnumerable<WorldEvent> Of(LivingWorld.Domain.History.WorldEventKind kind) => Events.Where(e => e.Kind == kind);
     }
 
-    public static WorldState New(TheftRules? theft = null, CrimeRules? crime = null, ulong seed = 1,
+    public static WorldState New(TheftRules? theft = null, CrimeRules? crime = null, ulong seed = 1, LivingWorld.Domain.Geography.Map.WorldMap? map = null,
         LivingWorld.Domain.Ontogeny.OntogenyRules? ontogeny = null)
     {
         var world = new WorldState(
-            Calendar, seed, ScenarioRunner.DefaultMap(1), ScenarioRunner.DefaultPopulationCatalog,
+            Calendar, seed, map ?? ScenarioRunner.DefaultMap(1), ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog,
             ScenarioRunner.DefaultLifeStageRules, economyRules: ScenarioRunner.DefaultEconomyRules,
             economyCatalog: ScenarioRunner.DefaultEconomyCatalog, familyRules: ScenarioRunner.DefaultFamilyRules,

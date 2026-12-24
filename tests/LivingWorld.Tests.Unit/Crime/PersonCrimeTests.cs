@@ -185,7 +185,7 @@ public class PersonCrimeTests
     [Fact]
     public void A_ransom_kidnapping_holds_the_child_at_the_captor_s_house_fed_from_his_pantry_and_the_paid_ransom_moves_coin_without_creating_it()
     {
-        var world = New(crime: Rules() with { Kidnapping = new KidnappingRules { RansomPayPerDay = 1, EscapePerDay = 0, SearchFindPerDay = 0 } });
+        var world = New(crime: Rules() with { RansomTalks = null, Kidnapping = new KidnappingRules { RansomPayPerDay = 1, EscapePerDay = 0, SearchFindPerDay = 0 } });
         var rules = world.CrimeRules!;
         var captor = Add(world, Hot, at: Away);
         var jail = Home(world, Away, captor);

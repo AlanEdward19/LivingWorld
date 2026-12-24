@@ -318,6 +318,9 @@ public sealed partial class InventionLedger
         return false;
     }
 
+    /// <summary>#164: a peça não está na casa: no chão com um espólio ou na mão de alguém.</summary>
+    internal bool IsOut(long itemId) => InLeaving(itemId) || IsHeld(itemId);
+
     /// <summary>Muda o dono de uma peça (o herdeiro que a buscou, o ladrão que a levou).</summary>
     internal void GiveItem(long itemId, long householdId, CityId city)
     {

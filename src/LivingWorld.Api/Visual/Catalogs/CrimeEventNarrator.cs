@@ -54,6 +54,15 @@ public static class CrimeEventNarrator
                 $"{Who(0)} agrediu em casa {Bond(At(2), G)} {Who(1)} ({Motive(At(3), G)}): {(At(5) == "morto" ? "morreu" : $"{G(1, "ferido", "ferida")}, perdeu {At(4)} de saúde")}",
             WorldEventKind.Kidnapped => $"{Who(0)} sequestrou {Who(1)} ({Motive(At(2), G)}){(At(4) is "" or "0" ? "" : $", pediu {At(4)} moedas de resgate")}; {Seen(At(5))}",
             WorldEventKind.KidnappingEnded => Freed(At, Who, G),
+            // #164: a consequência na casa, sem detalhe de ato nenhum
+            WorldEventKind.FledHome => $"{Who(0)} saiu de casa por causa da violência de {Who(1)} e {At(4) switch { "outra-vila" => "foi para outro povoado", "parente" => $"foi morar com {Who(5)}, da família", _ => $"foi morar com {Who(5)}" }}",
+            WorldEventKind.UnwantedPregnancy => $"A gravidez de {Who(0)} apareceu; {At(2) switch { "marido-aceita" => "o marido ficou ao lado dela", "marido-rejeita" => "o marido se afastou dela", "casamento" => $"a norma do lugar impôs o casamento com {Who(1)}", _ => "ela não tem marido" }}",
+            WorldEventKind.UnwantedChild => At(2) switch
+            {
+                "aceita" => $"{Who(1)} decidiu criar {Who(0)}",
+                "entregue" => $"{Who(1)} entregou {Who(0)} para outra casa criar",
+                _ => $"{Who(0)} ficou com {Who(1)}: nenhuma casa pôde {G(0, "acolhê-lo", "acolhê-la")}",
+            },
             // limite da fatia (AD-154): só o nome do crime, autor e vítima; nenhum detalhe do ato
             WorldEventKind.SexualAssault => At(2) == "crianca"
                 ? $"{Who(0)} cometeu estupro de vulnerável contra a criança {Who(1)}"
@@ -69,14 +78,18 @@ public static class CrimeEventNarrator
             "pessoa" => $"de {who(1)}",
             "casa" => $"da casa de {who(1)}",
             "banca" => $"da oficina de {who(1)}",
+            "espolio" => "do que ficou no chão", // #164
             "artefato" => $"de {who(1)}",
+            "peca" => $"da casa de {who(1)}",
             "celeiro" => "do celeiro",
             _ => $"da caixa da oficina de {who(1)}",
         };
-        string what = at(4) == "moeda" ? $"{at(5)} moedas" : at(4) == "artefato" ? "um objeto que dá poder" : $"{at(5)} de {at(4)}";
+        string what = at(4) switch { "moeda" => $"{at(5)} moedas", "peca" => "uma peça", "artefato" => "um objeto que dá poder", _ => $"{at(5)} de {at(4)}" };
+        string way = at(11) is "" or "0" ? "" : $"; {at(11)} {(at(11) == "1" ? "pessoa notou" : "pessoas notaram")} a passagem dele"; // #164
+        if (way.Length > 0) way = way.Replace("dele", g(0, "dele", "dela"), StringComparison.Ordinal);
         return at(7) == "levou"
-            ? $"{who(0)} furtou {what} {from} ({Motive(at(3), g)}, valor {at(6)}); {Seen(at(8))}"
-            : $"{who(0)} tentou furtar {from} ({Motive(at(3), g)}) e falhou; {Seen(at(8))}";
+            ? $"{who(0)} furtou {what} {from} ({Motive(at(3), g)}, valor {at(6)}); {Seen(at(8))}{way}"
+            : $"{who(0)} tentou furtar {from} ({Motive(at(3), g)}) e falhou; {Seen(at(8))}{way}";
     }
 
     private static string Verdict(Func<int, string> at, Func<int, string> who, Gender g)
@@ -121,7 +134,8 @@ public static class CrimeEventNarrator
 
     private static string Freed(Func<int, string> at, Func<int, string> who, Gender g) => at(2) switch
     {
-        "resgate" => $"{who(0)} voltou para casa depois de {at(3)} dias: a família pagou {at(4)} moedas a {who(1)}",
+        "resgate" => $"{who(0)} voltou para casa depois de {at(3)} dias: a família pagou {at(4)} moedas a {who(1)}{(at(7) is "" or "-1" ? "" : $", com {who(7)} fazendo a ponte")}",
+        "casamento" => $"a família de {who(0)} aceitou o casamento com {who(1)} depois de {at(3)} dias, por {at(4)} moedas", // #164: só onde a norma permite
         "fuga" => $"{who(0)} fugiu do cativeiro de {who(1)} depois de {at(3)} dias",
         "achada" => $"{who(0)} foi {g(0, "achado", "achada")} pela família no cativeiro de {who(1)} depois de {at(3)} dias",
         "morte" => $"{who(0)} morreu no cativeiro de {who(1)}",
@@ -134,6 +148,7 @@ public static class CrimeEventNarrator
     private static string Motive(string motive, Gender g) => motive switch
     {
         "temperamento" => "por temperamento",
+        "bebida" => "depois de beber", // #164
         "desemprego" => "sem trabalho",
         "resgate" => "por resgate",
         "posse" => "para ficar com a pessoa",

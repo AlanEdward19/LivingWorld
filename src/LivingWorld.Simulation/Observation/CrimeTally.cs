@@ -32,6 +32,12 @@ public sealed class CrimeTally
     public SortedDictionary<string, long> Releases { get; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, long> Offices { get; } = new(StringComparer.Ordinal);
 
+    // #164: a ida a pé, quem viu no caminho, a fuga de casa, a gravidez de violência e a decisão sobre a criança
+    public long TheftWalks, TheftWalkMs, TheftsSeenOnTheWay;
+    public SortedDictionary<string, long> Flights { get; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, long> UnwantedReactions { get; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, long> UnwantedDecisions { get; } = new(StringComparer.Ordinal);
+
     public void Record(WorldEvent evt)
     {
         if (evt.Tick < MeasureFromTick) return;
@@ -43,6 +49,8 @@ public sealed class CrimeTally
                 Thefts++;
                 if (At(7) != "levou") TheftsFailed++;
                 if (At(8) == "0") TheftsUnseen++;
+                if (long.TryParse(At(10), NumberStyles.Integer, CultureInfo.InvariantCulture, out long walked) && walked > 0) { TheftWalks++; TheftWalkMs += walked; }
+                if (At(11) is not ("" or "0")) TheftsSeenOnTheWay++;
                 TheftsByMotive[At(3)] = TheftsByMotive.GetValueOrDefault(At(3)) + 1;
                 TheftsByGood[At(4)] = TheftsByGood.GetValueOrDefault(At(4)) + 1;
                 return;
@@ -93,6 +101,9 @@ public sealed class CrimeTally
                 if (At(3) == "fuga") Fled++; else Banished++;
                 return;
             case WorldEventKind.InheritanceDisputed: Disputes++; return;
+            case WorldEventKind.FledHome: Flights[At(4)] = Flights.GetValueOrDefault(At(4)) + 1; return;
+            case WorldEventKind.UnwantedPregnancy: UnwantedReactions[At(2)] = UnwantedReactions.GetValueOrDefault(At(2)) + 1; return;
+            case WorldEventKind.UnwantedChild: UnwantedDecisions[At(2)] = UnwantedDecisions.GetValueOrDefault(At(2)) + 1; return;
             case WorldEventKind.Arrested: Arrests++; return;
             case WorldEventKind.Released: Releases[At(2)] = Releases.GetValueOrDefault(At(2)) + 1; return;
             case WorldEventKind.Pardoned: Pardons++; return;
@@ -121,6 +132,7 @@ public sealed class CrimeTally
         sb.AppendLine(inv, $"justica_por_crime denuncias[{Dict(t => t.ReportsByKind)}] condenados[{Dict(t => t.ConvictedByKind)}] inocentes[{Dict(t => t.InnocentByKind)}]");
         sb.AppendLine(inv, $"justica_por_seed_ano denuncias={PerYear(t => t.Reports)} (falsas={PerYear(t => t.FalseReports)}) julgamentos={PerYear(t => t.Verdicts)} condenados={PerYear(t => t.Convicted)} (inocentes={PerYear(t => t.InnocentConvicted)}) punicoes[{Dict(t => t.Punishments)}] forcas={PerYear(t => t.Executions)} banidos={PerYear(t => t.Banished)} fugas={PerYear(t => t.Fled)} disputas_heranca={PerYear(t => t.Disputes)}");
         sb.AppendLine(inv, $"corte_por_seed_ano prisoes={PerYear(t => t.Arrests)} solturas[{Dict(t => t.Releases)}] perdoes={PerYear(t => t.Pardons)} apelacoes={PerYear(t => t.Appeals)} asilos={PerYear(t => t.Asylums)} banidos_que_voltaram={PerYear(t => t.OutlawReturns)} oficios[{Dict(t => t.Offices)}] socorro_comida={PerYear(t => t.ReliefFood)}");
+        sb.AppendLine(inv, $"conduta_por_seed_ano furtos_a_pe={PerYear(t => t.TheftWalks)} (min_por_ida={Sum(t => t.TheftWalkMs) / 60000.0 / Math.Max(1, Sum(t => t.TheftWalks)):F1} vistos_no_caminho={PerYear(t => t.TheftsSeenOnTheWay)}) fugas_de_casa[{Dict(t => t.Flights)}] ({100.0 * Sum(t => t.Flights.Values.Sum()) / Math.Max(1, Sum(t => t.Domestic)):F1}% das domésticas) gravidez_de_violencia[{Dict(t => t.UnwantedReactions)}] crianca[{Dict(t => t.UnwantedDecisions)}]");
         long personal = Sum(t => t.Domestic + t.Kidnaps + t.Sexual);
         sb.AppendLine(inv, $"corte_taxas inocentes_condenados={1e5 * Sum(t => t.InnocentConvicted) / Math.Max(1e-9, py):F1}/100mil/ano denuncias_tardias={Sum(t => t.LateReports)} de {personal} crimes contra a pessoa ({100.0 * Sum(t => t.LateReports) / Math.Max(1, personal):F2}%)");
         return sb.ToString();
