@@ -99,6 +99,66 @@
         },
         "type": "object"
       },
+      "CityTale": {
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "reportId": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "toldAtMs": {
+            "format": "int64"
+          },
+          "toldMagnitude": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "reportId",
+          "kind",
+          "text",
+          "toldAtMs",
+          "toldMagnitude"
+        ],
+        "type": "object"
+      },
+      "CityTalesResponse": {
+        "properties": {
+          "cityId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "tales": {
+            "items": {
+              "$ref": "#/components/schemas/CityTale"
+            },
+            "type": "array"
+          },
+          "view": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "cityId",
+          "view",
+          "tales"
+        ],
+        "type": "object"
+      },
       "CityTreasury": {
         "properties": {
           "balance": {
@@ -2739,6 +2799,66 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/cities/{id}/trajectory": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "view",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CityTalesResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Not Found"
           }
         },
         "tags": [

@@ -635,6 +635,7 @@ public class DiseaseEvolutionTests
     [InlineData("npc")]
     [InlineData("doença")]
     [InlineData("campo")]
+    [InlineData("nome")]
     [InlineData("alvo")]
     [InlineData("cidade")]
     [InlineData("imune")]
@@ -650,6 +651,7 @@ public class DiseaseEvolutionTests
             "npc" => new DiseaseIntroduction { DiseaseId = 1, NpcId = 999 },
             "doença" => new DiseaseIntroduction { DiseaseId = 77, NpcId = 1 },
             "campo" => new DiseaseIntroduction { NpcId = 1, Profile = new DiseaseProfile(0, 2, 0, 5, 5) },
+            "nome" => new DiseaseIntroduction { NpcId = 1, Profile = new DiseaseProfile(0, 0.1, 0, 5, 5) { Name = "peste|2" } }, // o separador do registro
             "alvo" => new DiseaseIntroduction { DiseaseId = 1, NpcId = 1, City = "x" },
             "cidade" => new DiseaseIntroduction { DiseaseId = 1, City = "não existe" },
             _ => new DiseaseIntroduction { DiseaseId = 1, NpcId = world.Npcs[0].Id.Value },
@@ -658,6 +660,27 @@ public class DiseaseEvolutionTests
         Assert.False(DiseaseIntroductions.Apply(world, Ctx(world, sink), request).IsSuccess);
         Assert.Empty(sink.Events);
         Assert.Equal(before, WorldSnapshot.CanonicalHash(world));
+    }
+
+    /// <summary>O nome que o motor monta com a palavra do cenário não leva o separador do registro: a cidade e a pessoa do acontecimento seguem no lugar.</summary>
+    [Fact]
+    public void A_scenario_word_with_the_separator_does_not_shift_the_event()
+    {
+        var evolution = Quiet with { SignWords = Quiet.SignWords.ToDictionary(kv => kv.Key, kv => kv.Value + "|9") };
+        var world = NewWorld(Rules(evolution, Cough));
+        Village(world, 2);
+        var sink = new Sink();
+        Assert.True(DiseaseIntroductions.Apply(world, Ctx(world, sink), new DiseaseIntroduction { NpcId = 1, Profile = new DiseaseProfile(0, 0.1, 0, 5, 5) }).IsSuccess);
+        var told = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.DiseaseIntroduced).Payload.Split('|');
+        Assert.Equal((4, "1"), (told.Length, told[3]));
+    }
+
+    [Fact]
+    public void A_scenario_disease_with_the_separator_in_its_name_is_refused()
+    {
+        string? Error(string name) => DiseaseScenarioJson.Load(DiseaseScenarioJson.Write(Rules(null, Cough with { Name = name })), true).Error;
+        Assert.Contains("Name", Error("tosse|2"));
+        Assert.Null(Error("tosse 2"));
     }
 
     [Fact]
