@@ -865,16 +865,16 @@ func room_boxes() -> Array:
 	return out
 
 
-## #722: o andar da casa em que o ponto está, ou -1 fora dela.
+## #722: o andar da casa em que o ponto (do mundo) está, ou -1 fora dela. O térreo fica no patamar do lote (#308), não na altura zero.
 func level_at(at: Vector3) -> int:
-	var level := floori(at.y / Grid.floor_height() + 0.02)
+	var level := floori((at.y - position.y) / Grid.floor_height() + 0.02)
 	return level if covers(Grid.to_cell(at), level) else -1
 
 
 ## O piso debaixo do ponto (u), ou NAN fora da casa.
 func floor_under(at: Vector3) -> float:
 	var level := level_at(at)
-	return level * Grid.floor_height() if level >= 0 else NAN
+	return position.y + level * Grid.floor_height() if level >= 0 else NAN
 
 
 ## O espaço livre do cômodo em volta do ponto, do piso ao forro (vazio fora da casa).
@@ -887,7 +887,7 @@ func room_at(at: Vector3) -> AABB:
 	if not _spaces.has(key):
 		var rooms: Dictionary = _room_cells.get(level, {})
 		var mine: int = rooms.get(cell, 0)
-		var base := level * Grid.floor_height()
+		var base := position.y + level * Grid.floor_height()
 		_spaces[key] = PowerRoom.space(PowerRoom.free_rect(cell, func(c: Vector2i) -> bool: return covers(c, level) and rooms.get(c, 0) == mine), base, base + wall_height())
 	return _spaces[key]
 
@@ -900,7 +900,7 @@ func panels_near(at: Vector3, reach: float) -> Array:
 
 
 func _level_walls(level: int) -> Array:
-	var base := level * Grid.floor_height()
+	var base := position.y + level * Grid.floor_height()
 	return _panels.get(level, []).map(func(rect: Rect2) -> AABB:
 		return AABB(Vector3(rect.position.x * Grid.CELL, base, rect.position.y * Grid.CELL), Vector3(rect.size.x * Grid.CELL, wall_height(), rect.size.y * Grid.CELL)))
 

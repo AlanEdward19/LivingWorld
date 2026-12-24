@@ -103,6 +103,11 @@ static func strips(cells: Dictionary) -> Array[Rect2i]:
 	return out
 
 
+## #308: onde o corpo está no mundo. O da casa aberta é filho dela, e ela fica no patamar do lote: a posição dele só vale lá dentro.
+static func at_of(body: Node3D) -> Vector3:
+	return body.global_position if body.is_inside_tree() else body.position
+
+
 ## O que está de pé a até `reach` (u) de `at`: prédios, cercas e postes.
 static func around(at: Vector3, reach: float, buildings: Dictionary, room = null) -> Array:
 	var out: Array = []

@@ -53,10 +53,11 @@ static func room_of(app, at: Vector3) -> Dictionary:
 	var node = app.world_view.building_nodes.get(id) if id != null else null
 	if node == null or (_open(app) and id == app.stage.covered_building):
 		return {}
-	var top: float = (node.get_meta("shell", AABB()) as AABB).end.y
+	var shell: AABB = node.get_meta("shell", AABB()) # já no patamar do lote (`building_renderer.raise`)
+	var top := shell.end.y
 	if at.y > top:
 		return {} # voa por cima
-	return {"box": Room.space(Room.free_rect(cell, func(c: Vector2i) -> bool: return walls.get(c) == id), 0.0, top), "shut": true}
+	return {"box": Room.space(Room.free_rect(cell, func(c: Vector2i) -> bool: return walls.get(c) == id), shell.position.y, top), "shut": true}
 
 
 static func solids_of(app, at: Vector3, reach: float) -> Array:

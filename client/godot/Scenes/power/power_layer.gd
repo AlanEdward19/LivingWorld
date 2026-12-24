@@ -297,12 +297,13 @@ func _anchor(fx) -> void:
 		var unit := body.scale.y
 		fx.tall = 1.15 * unit
 		var lift: float = body.power.lift * unit if body.get("power") != null and fx.data.kind != "ground" else 0.0 # quem voa leva a aura junto; a marca fica no chão
-		fx.feet = body.position + Vector3(0, lift, 0)
-		fx.from = body.position + _socket(body, String(fx.kind.SOCKET)) if fx.kind.SOCKET != "" else fx.feet
+		var at := Room.at_of(body)
+		fx.feet = at + Vector3(0, lift, 0)
+		fx.from = at + _socket(body, String(fx.kind.SOCKET)) if fx.kind.SOCKET != "" else fx.feet
 	elif fx.age == 0.0:
 		fx.feet = Vector3(fx.from.x, height_under(fx.from), fx.from.z)
 	if fx.target != null and is_instance_valid(fx.target) and not fx.memory.fixed_to:
-		fx.to = fx.target.position + Vector3(0, 0.68 * fx.target.scale.y, 0)
+		fx.to = Room.at_of(fx.target) + Vector3(0, 0.68 * fx.target.scale.y, 0)
 	elif fx.age == 0.0 and not fx.memory.fixed_to and fx.actor != null and is_instance_valid(fx.actor):
 		fx.to = fx.from + Vector3(sin(fx.actor.rotation.y), 0, cos(fx.actor.rotation.y)) * 4.0
 
@@ -315,8 +316,10 @@ static func _socket(body: Node3D, socket: String) -> Vector3:
 	return body.basis * at
 
 
+## A célula e o andar do ponto, contado do chão dali (#308: todo o lote de uma casa está no patamar dela).
 static func _spot(at: Vector3) -> Vector3i:
-	return Vector3i(floori(at.x / Room.Grid.CELL), floori(at.y / Room.Grid.floor_height() + 0.02), floori(at.z / Room.Grid.CELL))
+	var cell := Room.Grid.to_cell(at)
+	return Vector3i(cell.x, floori((at.y - Room.Grid.lift_of(cell)) / Room.Grid.floor_height() + 0.02), cell.y)
 
 
 ## #722: em que cômodo o efeito está agora. O que vai de um ponto a outro ocupa os cômodos das duas pontas; o que estoura longe, o de lá.

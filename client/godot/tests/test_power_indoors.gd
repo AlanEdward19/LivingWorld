@@ -253,3 +253,119 @@ func test_the_floor_and_the_free_space_follow_the_storey() -> void:
 	eq(PowerRoom.free_rect(Vector2i(0, 0), func(c: Vector2i) -> bool: return c.x in [0, 1] and c.y == 0), Rect2i(0, 0, 2, 1), "cresce até onde é livre")
 	check(not PowerIndoors.solids_of(app, _spot(1.5, 0.5), 1.0).is_empty(), "as paredes de dentro seguram o corpo e o golpe")
 	_end()
+
+
+const PAD_M := 5.1 ## a altura do lote alto (m): não é múltiplo da de um andar
+
+
+## #308: a casa num lote alto, na encosta: a planta inteira no patamar, como o motor a nivela, e o chão em volta sobe com x.
+func _on_a_high_lot(occupants: Array) -> float:
+	var corners := PackedFloat32Array()
+	for y in 31:
+		for x in 31:
+			corners.append(PAD_M if Rect2i(AT, Vector2i(5, 3)).has_point(Vector2i(x, y)) else 1.0 + x * 0.35)
+	Grid.use_hills(corners.to_byte_array(), 30, 30)
+	_setup(occupants)
+	return Grid.lift_of(AT)
+
+
+func _off_the_hill() -> void:
+	_end()
+	Grid.clear_hills()
+
+
+## O que a casa responde sobre cada ponto dela e da rua, com o patamar `lot` descontado das alturas.
+func _answers(lot: float) -> Array:
+	var out: Array = []
+	var up := Vector3(0, lot, 0)
+	for high: float in [0.0, 0.5, 1.7, Grid.floor_height(), Grid.floor_height() + 0.5]:
+		for spot: Vector2 in [Vector2(0.5, 0.5), Vector2(3.5, 0.5), Vector2(1.5, 1.5)]:
+			var at := _spot(spot.x, spot.y, high) + up
+			var room: AABB = view.room_at(at)
+			out.append([view.level_at(at), snappedf(view.floor_under(at) - lot, 0.001), snappedf(layer.height_under(at) - lot, 0.001),
+				(room.position - up).snappedf(0.001), room.size.snappedf(0.001),
+				view.panels_near(at, 1.0).map(func(box: AABB) -> Array: return [(box.position - up).snappedf(0.001), box.size.snappedf(0.001)]),
+				view.walls_between(at, _spot(3.5, 0.5) + up), view.walls_between(_spot(0.5, 0.5, 0.8) + up, at)])
+	return out
+
+
+func test_a_house_on_a_high_lot_answers_as_on_the_plain() -> void:
+	_setup([])
+	var plain := _answers(0.0)
+	_end()
+	var lot := _on_a_high_lot([])
+	check(lot > Grid.floor_height(), "o lote está mais alto que um andar")
+	var high := _answers(lot)
+	for i in plain.size():
+		eq(high[i], plain[i], "ponto %d: andar, piso, cômodo, paredes e som" % i)
+	_off_the_hill()
+
+
+## Quem usa o poder no andar de cima: o efeito sai do corpo que se vê, no cômodo dele, e vai até o corpo do alvo.
+func _upstairs(lot: float) -> void:
+	view.set_floor(1)
+	_run(0.1)
+	eq(layer.active(), 1, "um uso, um efeito")
+	var fx = layer._live[0]
+	var floor_y := lot + Grid.floor_height()
+	_near(fx.feet.y, floor_y, 0.001, "nos pés de quem usa")
+	check(fx.from.y > floor_y and fx.from.y < floor_y + InteriorView.wall_height(), "sai do corpo, dentro do andar")
+	var box: AABB = fx.indoors.get("box", AABB())
+	_near(box.position.y, floor_y, 0.001, "o cômodo começa no piso dele")
+	_near(box.size.x, 2.0 * Grid.CELL, 0.001, "e é o do corpo, não a casa")
+	for part in fx.parts:
+		_near((part.get_instance_shader_parameter("room_lo") as Vector3).y, floor_y - PowerLayer.FLOOR_DIP, 0.001, "o recorte acompanha")
+	var spec := {"actor": view.occupant_nodes[2]}
+	_near(director._aim({"target": -1, "has_cell": true, "cell": AT}, "ground", spec).y, floor_y, 0.001, "mira o piso do andar dele")
+	_near(director._aim({"target": -1, "has_cell": false, "hit_at": Vector3(AT.x + 0.5, Grid.floor_meters + 0.9, AT.y + 0.5)}, "ground", spec).y, floor_y, 0.001, "o golpe marca o piso em que parou")
+	_near(director._aim({"target": -1, "has_cell": false, "hit_at": Vector3(AT.x + 0.5, Grid.floor_meters + 0.9, AT.y + 0.5)}, "beam", spec).y, floor_y + Grid.units(0.9), 0.001, "na altura que o motor diz")
+	var at_them = layer.find(layer.play("feixe-aurora", {"actor": view.occupant_nodes[2], "target": view.occupant_nodes[1]}))
+	check(at_them.to.y > floor_y and at_them.to.y < floor_y + InteriorView.wall_height(), "acerta o alvo no andar dele")
+
+
+func test_upstairs_on_the_plain() -> void:
+	_setup([_who(1, 0, null, 1), _who(2, 3, _using("aura-brasa"), 1)])
+	_upstairs(0.0)
+	_end()
+
+
+func test_upstairs_on_a_high_lot() -> void:
+	var lot := _on_a_high_lot([_who(1, 0, null, 1), _who(2, 3, _using("aura-brasa"), 1)])
+	_upstairs(lot)
+	_off_the_hill()
+
+
+func test_the_body_on_a_high_lot_is_held_by_its_own_walls() -> void:
+	var lot := _on_a_high_lot([_who(2, 3, _using("aura-brasa"))])
+	var state: Dictionary = {"actor": view.occupant_nodes[2], "body": view.occupant_nodes[2].power, "upright": 0.0, "fire_left": 1.0, "speed": 0.0, "change": 0,
+		"wind": 0.0, "seen_from": Vector3.INF, "power": {"charge": 0.0}}
+	director._look_around(state, 0.0)
+	check(not state.body.solids.is_empty(), "as paredes do cômodo o seguram")
+	for solid in state.body.solids:
+		_near((solid[2] as AABB).position.y, 0.0, 0.001, "no plano em que o corpo foi posto")
+	_near(view.occupant_nodes[2].global_position.y, lot, 0.001, "e ele está no patamar")
+	_off_the_hill()
+
+
+func test_the_storey_changes_on_the_stairs_and_not_halfway_up_the_wall() -> void:
+	var lot := _on_a_high_lot([])
+	var storey := func(high: float) -> int: return PowerLayer._spot(_spot(0.5, 0.5, lot + high)).y
+	var one := Grid.floor_height()
+	eq([storey.call(0.0), storey.call(one * 0.9), storey.call(one), storey.call(one * 1.9)], [0, 0, 1, 1], "conta do piso do lote")
+	_off_the_hill()
+
+
+func test_a_shut_house_on_a_high_lot_starts_at_its_own_ground() -> void:
+	var lot := _on_a_high_lot([])
+	app.stage.active = false
+	var shell := Node3D.new()
+	shell.set_meta("shell", AABB(Vector3(AT.x, lot, AT.y), Vector3(4, 5, 2)))
+	app.world_view.building_nodes[HOUSE] = shell
+	for x in 4:
+		for y in 2:
+			app.world_view.npcs.room.walls[AT + Vector2i(x, y)] = HOUSE
+	var box: AABB = PowerIndoors.room_of(app, _spot(0.5, 0.5, lot + 0.5)).box
+	_near(box.position.y, lot, 0.001, "do patamar")
+	_near(box.end.y, lot + 5.0, 0.001, "ao telhado")
+	_off_the_hill()
+	shell.free()

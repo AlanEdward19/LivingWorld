@@ -279,7 +279,7 @@ func _aim(cast: Dictionary, kind: String, spec: Dictionary) -> Variant:
 	if stop != null:
 		if cast.target >= 0 and node_of.is_valid():
 			spec.target = node_of.call(cast.target) # o escudo dela responde se o golpe chegou nela
-		var point := Vector3(stop.x * Grid.CELL, 0.0, stop.z * Grid.CELL)
+		var point := Grid.on_ground(Vector3(stop.x * Grid.CELL, 0.0, stop.z * Grid.CELL))
 		var high := Grid.units(stop.y) # a altura do motor já conta o andar
 		point.y = layer.height_under(point + Vector3(0, high, 0)) if kind == "ground" else layer.height_under(point) + high
 		return point
@@ -292,7 +292,7 @@ func _aim(cast: Dictionary, kind: String, spec: Dictionary) -> Variant:
 			return null
 	if not cast.has_cell:
 		return null
-	var at: Vector3 = Grid.to_world(cast.cell, spec.actor.position.y) # quem mira no andar de cima mira no piso dele
+	var at: Vector3 = Grid.flat(cast.cell, Room.at_of(spec.actor).y) # quem mira no andar de cima mira no piso dele
 	at.y = layer.height_under(at) + (Grid.units(TETHER_UP_M) if kind == "tether" else (0.0 if kind == "ground" else 0.6))
 	return at
 
@@ -414,7 +414,8 @@ func _look_around(state: Dictionary, delta: float) -> void:
 		state.seen_from = Vector3.INF
 	elif state.seen_from.distance_to(state.actor.position) > RELOOK_U:
 		state.seen_from = state.actor.position
-		body.solids = solids_of.call(state.actor.position, REACH_U)
+		var at := Room.at_of(state.actor)
+		body.solids = solids_of.call(at, REACH_U).map(Room._raised.bind(state.actor.position.y - at.y)) # o corpo se mede no plano em que foi posto
 
 
 ## A transformação: o corpo carrega até ela estourar, e nesse quadro sai na forma nova.
@@ -444,7 +445,7 @@ func _climb(state: Dictionary, delta: float, now_ms: float) -> void:
 	var body = state.body
 	var air: Dictionary = state.power.air
 	var metres := height_m(air, now_ms)
-	var body_at: Vector3 = state.actor.position
+	var body_at := Room.at_of(state.actor)
 	body.high = maxf(body_at.y - Grid.lift_at(body_at.x, body_at.z), 0.0) / maxf(state.actor.scale.y, 0.01) if not air.get("route", []).is_empty() else 0.0
 	if not air.get("route", []).is_empty(): # a viagem de um NPC: a rota desenhada já traz a altura (`npc_renderer._apply_route`)
 		metres = 0.0
@@ -463,7 +464,7 @@ func _climb(state: Dictionary, delta: float, now_ms: float) -> void:
 	body.lift = maxf(0.0, body.lift - maxf(FALL_MIN_U, body.lift * CLIMB) * delta)
 	if body.lift == 0.0 and state.fell > 0.3:
 		body.strike_pose("land", true)
-		layer.thump(state.actor.position, clampf(state.fell * 0.06, 0.12, 0.6))
+		layer.thump(Room.at_of(state.actor), clampf(state.fell * 0.06, 0.12, 0.6))
 		state.fell = 0.0
 
 

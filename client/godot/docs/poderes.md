@@ -44,6 +44,7 @@ O ocupante traz o mesmo `power` de quem está na rua, e a casa aberta o entrega 
 cômodo: as peças usam a variante do programa presa à caixa dele (a da rua não muda), e o que vai de um ponto a outro ocupa os cômodos das
 duas pontas. A luz faz sombra nas paredes, no máximo 3 de uma vez. O som perde volume e agudo a cada parede ou laje até o corpo do jogador;
 pelo vão da porta passa inteiro. Na casa fechada nada aparece na rua, nenhuma luz sai e o som chega abafado. O rastro não é cortado.
+No relevo (#308), andar, piso e paredes contam do patamar do lote, e o boneco da casa aberta entra na conta pela posição no mundo.
 
 ## Teclas (só com poder no corpo; trocáveis em Opções > Controles)
 
