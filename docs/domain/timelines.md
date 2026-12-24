@@ -58,8 +58,8 @@ esperam em disco e vivem o que faltou quando alguém os visita. O passado gravad
 | `timeline` | instantes a que dá para voltar, ramos, fatos notáveis e o que atravessou |
 | `jump` | volta a um instante gravado e abre a linha; para a frente, vive o tempo que falta |
 | `enter` | vai a outro universo, simulando antes o que ele deve (andamento em `jobs/{id}` ou `jobs/current`; `DELETE` cancela) |
-| `DELETE universes/{id}`, `collect` | apaga uma linha, ou todas as que nada segura (admin) |
-| `/admin/events/{id}/rewrite` | reescreve um fato (#62): linha nova antes dele, com quem mandou, quando e qual fato; `/admin/rewrites` lista |
+| `DELETE universes/{id}`, `collect` | apaga uma linha (`?pinned=true`: mesmo fixada), ou todas as que nada segura (admin) |
+| `/admin/events/{id}/rewrite` | reescreve um fato (#62): linha nova antes dele, com quem mandou, quando e qual fato; nasce fixada; `/admin/rewrites` lista |
 | `diff`, `preview` | duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado (`playerId`: marca os conhecidos dele); o que se acha num instante, o custo e o risco de ir |
 
 O viajante chega como um corpo novo, com vínculo para quem ele é lá; em casa consta como sumido e, na volta, retoma

@@ -151,6 +151,31 @@ func test_a_line_is_deleted_only_after_the_question_and_never_one_that_is_held()
 	opened[0].queue_free()
 
 
+## #62: a linha que o console abriu nasce marcada para ficar. A limpeza não a leva; quem criou o mundo pode.
+func test_a_line_marked_to_stay_is_deleted_by_who_made_the_world() -> void:
+	var opened := await _open()
+	var screen = opened[1]
+	_universes[2] = _line("b", "mae", "A outra", 80, 200, false, ["pinned"])
+	_universes[3] = _line("a1", "a", "Neta", 70, 75, false, ["traveler", "pinned"])
+	opened[2].on("DELETE /multiverse/universes/b?pinned=true", func(_path):
+		_universes = _universes.filter(func(u): return u.id != "b")
+		return {"status": 200, "body": {}})
+	check(await screen.data.load_all(), "relê as linhas")
+	screen.lines.refresh()
+	screen.show_tab(1)
+	var row := func(id: String) -> int: return screen.lines.tree.rows.find_custom(func(r): return r.universe.id == id)
+	screen.lines.tree.select(row.call("a1"))
+	check(screen.lines.delete_button.disabled and "viajante" in screen.lines.delete_button.tooltip_text, "com alguém dentro, a marca não é o que segura")
+	screen.lines.tree.select(row.call("b"))
+	check(not screen.lines.delete_button.disabled, "só marcada: dá para apagar")
+	screen.lines.delete_button.pressed.emit()
+	check("marcada para ficar" in Kit.all_text(screen.confirm_panel), "a pergunta diz que ela é protegida")
+	screen.confirm_yes.pressed.emit()
+	check(await wait_until(func(): return screen.lines.tree.rows.size() == 3), "a linha some da árvore")
+	eq(opened[2].count_calls("DELETE /multiverse/universes/b?pinned=true"), 1)
+	opened[0].queue_free()
+
+
 func test_going_to_another_line_asks_first_and_names_it() -> void:
 	var opened := await _open()
 	var screen = opened[1]

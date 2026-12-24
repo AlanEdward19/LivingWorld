@@ -136,6 +136,31 @@ public class FactRewriteTests
         Assert.True(host.Service.Rewrite(after.Id, "ana", null, enter: false).Ok);
     }
 
+    /// <summary>A linha do console é marco: esquecida, a coleta leva a outra e deixa ela. Só a ordem que solta a marca a apaga, e nunca se outra
+    /// coisa a segura.</summary>
+    [Fact]
+    public void The_line_is_a_protected_mark_that_only_an_explicit_order_deletes()
+    {
+        using var host = new MultiverseHost(rules: new MultiverseRules { AbandonDays = 2 });
+        host.Live(3, wait: true);
+        var fact = Remember(host.World);
+        host.Live(1, wait: true);
+        var common = host.Service.Jump(DayMs, enter: false, null, "admin").Value!.Universe!.Id;
+        var line = host.Service.Rewrite(fact.Id, "ana", null, enter: false).Value!.Universe;
+        Assert.Equal(["pinned"], line.AnchorKinds);
+        host.Live(5, wait: true);
+        Assert.Equal([common], host.Service.Collect().Value!.Removed);
+        Assert.Equal(409, host.Service.Remove(line.Id).Status);
+
+        var mother = host.Library.CurrentId;
+        host.Enter(line.Id);
+        Assert.Equal(409, host.Service.Remove(line.Id, evenPinned: true).Status); // aberta
+        Assert.Contains("pinned", host.View(line.Id).AnchorKinds); // recusada, a marca fica
+        host.Enter(mother);
+        Assert.True(host.Service.Remove(line.Id, evenPinned: true).Ok);
+        Assert.Equal((0, null), (host.Service.Rewrites().Count, host.Library.Info(line.Id)));
+    }
+
     /// <summary>O menu de mundos salvos não troca o mundo aberto enquanto o fato é procurado: a linha nasceria do mundo errado.</summary>
     [Fact]
     public async Task Another_save_cannot_be_opened_between_finding_the_fact_and_opening_the_line()
@@ -182,7 +207,12 @@ public class FactRewriteTests
         foreach (string open in new[] { "/multiverse/universes", "/multiverse/timeline" })
             Assert.DoesNotContain("ana-do-console", await factory.CreateClient().GetStringAsync(open));
 
+        string line = $"/multiverse/universes/{lines[0]!["universeId"]!.GetValue<string>()}";
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync(line)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await factory.CreateClient().DeleteAsync($"{line}?pinned=true")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.DeleteAsync($"{line}?pinned=true")).StatusCode);
+
         var audit = await admin.GetFromJsonAsync<List<AdminAuditRecord>>("/admin/audit");
-        Assert.Equal(["event.rewrite", "rewrites"], audit!.Where(a => a.Actor == "ana-do-console").Select(a => a.Action));
+        Assert.Equal(["event.rewrite", "rewrites", "multiverse.delete", "multiverse.delete"], audit!.Where(a => a.Actor == "ana-do-console").Select(a => a.Action));
     }
 }

@@ -1,4 +1,4 @@
-# Reescrever um fato (issue #62, fatia D) [Estado: Em rascunho, espera o dono]
+# Reescrever um fato (issue #62, fatia D) [Estado: Em revisão]
 
 ## Problema
 
@@ -42,6 +42,10 @@ tick. A ordem custa o mesmo que um `jump`.
 `/multiverse/diff` (#690) já compara duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado. Falta a amostra de
 fatos diferentes por significância, que fica para uma entrega própria.
 
-## Espera o dono
+6. A linha nasce fixada: a coleta não a leva, e apagá-la sem `pinned=true` dá 409. Com ele, só a marca deixa de segurar: aberta, com viajante ou
+   com outra linha saída dela, continua recusada e a marca fica. Na tela, "Apagar esta linha" vale para a que só a marca segura, e a pergunta avisa.
 
-O que "reescrever" significa para quem usa, e se a linha aberta pelo console conta como protegida da coleta.
+## Decidido depois
+
+A orquestração, por delegação do dono (24/12, no PR #852; reversível): a linha do console é marco protegido, com botão para o admin apagar.
+Escolher o que acontece no lugar do fato é a #1130, que espera a palavra dele.

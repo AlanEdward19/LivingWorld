@@ -4,7 +4,9 @@
   "factKind": "string",
   "factMs": "number",
   "universe": {
-    "anchorKinds": "[]",
+    "anchorKinds": [
+      "string"
+    ],
     "anchors": "number",
     "bytes": "number",
     "collectable": "boolean",

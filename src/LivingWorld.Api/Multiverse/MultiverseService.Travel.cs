@@ -135,7 +135,11 @@ public sealed partial class MultiverseService
                     long at = built.World.CurrentDate.TotalMilliseconds;
                     registry.Add(info.WorldId, plan.Owner, UniverseKind.Branch, info.Name, built.World.Seed, built.World.OriginSeed(), at, at);
                     registry.Describe(info.WorldId, built.World);
-                    if (rewrite is not null) registry.Rewrote(info.WorldId, rewrite);
+                    if (rewrite is not null)
+                    {
+                        registry.Rewrote(info.WorldId, rewrite);
+                        registry.Pin(info.WorldId, true); // marco do console: a coleta não a leva, só a ordem de apagar
+                    }
                     registry.Append("branched", [plan.Owner, info.WorldId], info.Name, [at, at]);
                     Persist(registry);
                     return new Branch(info.WorldId, built.World, at);
