@@ -38,6 +38,7 @@ var weak := "" ## o que enfraquece o corpo agora, como ele o sente (#1155)
 var hurt := "" ## o que os poderes já deixaram no corpo e o que portá-los tira por dia (#1158)
 var warning := "" ## o preço e o risco do uso que espera a confirmação, no alto do painel
 var _warning_left := 0.0
+const FORM_KEY := "forma:"
 var _armed := {} ## id do poder ou "forma:<id>" -> {until: ms da máquina, death: %}: o preço já foi mostrado
 var selected := 0
 var page := 0
@@ -120,17 +121,25 @@ func say(text: String) -> void:
 	_wake()
 
 
+## #1158: o risco de morrer (%) que o jogador leu deste item, para o motor recusar se já subiu; -1 = não cobra do corpo.
+func risk_read(key: String, item: Dictionary) -> float:
+	var price: Dictionary = item.get("price", {})
+	return -1.0 if price.is_empty() else float(_armed.get(key, price).death)
+
+
 ## #1158: o uso perigoso mostra o preço e o risco e só sai no segundo pedido. Verdadeiro = pode sair. Se o risco de morrer sobe, avisa de novo.
 func confirm(key: String, item: Dictionary) -> bool:
 	var price: Dictionary = item.get("price", {})
 	if not price.get("dangerous", false):
+		_armed.erase(key)
 		return true
 	var now := Time.get_ticks_msec()
 	var seen: Dictionary = _armed.get(key, {})
-	_armed[key] = {"until": now + CONFIRM_MS, "death": price.death}
 	warning = ""
 	if not seen.is_empty() and now <= seen.until and price.death <= seen.death:
+		seen.until = now + CONFIRM_MS
 		return true
+	_armed[key] = {"until": now + CONFIRM_MS, "death": price.death}
 	warning = "%s: %s. De novo para confirmar." % [item.name, price.text]
 	_warning_left = CONFIRM_MS / 1000.0
 	_wake()
@@ -154,6 +163,13 @@ func find(id: String) -> Dictionary:
 	for power in powers:
 		if power.id == id:
 			return power
+	return {}
+
+
+func find_form(id: String) -> Dictionary:
+	for form in forms:
+		if form.id == id:
+			return form
 	return {}
 
 
@@ -204,7 +220,7 @@ func pick_form(i: int) -> void:
 	if not forms[i].usable:
 		say(forms[i].why if forms[i].why != "" else "Esta forma não está pronta.")
 		return
-	if confirm("forma:" + forms[i].id, forms[i]):
+	if confirm(FORM_KEY + forms[i].id, forms[i]):
 		form_chosen.emit(forms[i].id)
 
 

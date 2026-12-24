@@ -11,6 +11,7 @@ using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Opportunity;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Health;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Snapshot;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
@@ -37,7 +38,11 @@ public class PowerTollTests
 
     private static void Days(PowerArena a, int days)
     {
-        for (int i = 0; i < days; i++) PowerToll.Daily(a.World, a.Ctx);
+        for (int i = 0; i < days; i++)
+        {
+            new PhysiologySystem().Tick(a.World, a.Ctx);
+            PowerToll.Daily(a.World, a.Ctx);
+        }
     }
 
     private static List<WorldEvent> Deaths(PowerArena a, Npc npc) =>

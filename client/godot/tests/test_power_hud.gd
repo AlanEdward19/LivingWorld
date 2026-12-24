@@ -22,17 +22,22 @@ const VIEW := {"manifested": true, "energy": 62.5, "energyMax": 100.0, "energyPe
 
 class FakeApi extends RefCounted:
 	var sent: Array = []
+	var risks: Array = [] # o risco lido que cada pedido levou
 	var answer: Dictionary = {}
 	func player_powers(_p: String) -> Dictionary:
 		sent.append(["list"])
 		return {"ok": true, "status": 200, "body": VIEW}
-	func player_power_use(_p: String, id: String, npc: int = -1, cell: Variant = null, height: float = -1.0) -> Dictionary:
+	func player_power_use(_p: String, id: String, npc: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0) -> Dictionary:
+		if risk >= 0.0:
+			risks.append(risk)
 		sent.append(["use", id, npc, cell] if height < 0.0 else ["height", id, height])
 		return answer
 	func player_power_charge(_p: String, on: bool) -> Dictionary:
 		sent.append(["charge", on])
 		return answer
-	func player_power_form(_p: String, id: String) -> Dictionary:
+	func player_power_form(_p: String, id: String, risk: float = -1.0) -> Dictionary:
+		if risk >= 0.0:
+			risks.append(risk)
 		sent.append(["form", id])
 		return answer
 
@@ -131,6 +136,7 @@ func test_a_dangerous_use_shows_the_price_and_waits_for_the_second_press() -> vo
 	play.input(_key(KEY_1))
 	eq(hud.api.sent, [["use", "p-feixe", -1, null]], "o segundo confirma")
 	eq(play.view.warning, "", "e o aviso sai")
+	eq(hud.api.risks, [12.5], "e leva o risco que ele leu, para o motor recusar se subiu")
 	play.input(_key(KEY_1))
 	eq(hud.api.sent.size(), 2, "logo em seguida não pergunta de novo")
 	costly.powers[0].price.deathPercent = 40.0
@@ -147,6 +153,33 @@ func test_a_dangerous_use_shows_the_price_and_waits_for_the_second_press() -> vo
 	check(play.view._foot().begins_with("Saúde máxima −12, visão −30%, o poder tira 0,5 de saúde máxima por dia"), "o que ficou no corpo: %s" % play.view._foot())
 	play.view._process(7.0)
 	eq(play.view.warning, "", "o aviso não fica para sempre")
+	hud.free()
+
+
+## #1158: entre ler e confirmar o corpo apanhou; o motor recusa, o painel relê e o toque seguinte mostra o risco de agora.
+func test_a_risk_that_grew_since_it_was_read_is_shown_again() -> void:
+	var made: Array = await _play()
+	var hud = made[0]
+	var play = made[1]
+	var costly: Dictionary = VIEW.duplicate(true)
+	costly.powers[0]["price"] = {"costs": [], "strain": 0.0, "health": 0, "dangerous": true, "deathPercent": 10.0, "wearPerDay": 0.0, "harms": []}
+	play.view.set_view(costly)
+	hud.api.answer = {"ok": false, "status": 409, "body": {"error": "conflict: seenDeathPercent: o risco de morrer subiu para 60%"}}
+	hud.api.sent.clear()
+	play.press("p-feixe")
+	play.press("p-feixe")
+	eq(hud.api.risks, [10.0], "confirma com o que leu")
+	check(play.view.hint.contains("risco de morrer subiu para 60%"), play.view.hint)
+	check(play._dirty, "e a lista vai ser relida")
+	costly.powers[0].price.deathPercent = 60.0
+	play.view.set_view(costly)
+	play.press("p-feixe")
+	eq(hud.api.sent.size(), 1, "o risco novo pede outra confirmação")
+	check(play.view.warning.contains("60% de chance de morrer"), play.view.warning)
+	costly.powers[0].erase("price")
+	play.view.set_view(costly)
+	play.press("p-feixe")
+	eq(hud.api.risks, [10.0], "o poder que não cobra do corpo não manda risco")
 	hud.free()
 
 

@@ -101,31 +101,53 @@ public static class PowerToll
         double strain = StrainOf(world, carrier, power);
         var (tokens, missing, declared) = ExtraordinaryInvocationEngine.CostsNow(world, ctx, npc, power.Id, costs);
         var harms = new List<PowerHarmRule>();
-        var (death, danger) = Assess(npc, toll, strain, declared + missing, missing > 0, harms);
+        var (death, danger) = Assess(npc, toll, strain, declared, missing, harms);
         return new PowerPrice(tokens, strain, declared + missing, death, danger, harms, missing > 0);
     }
 
-    /// <summary>A chance de morrer e o tamanho do risco de um uso que tira <paramref name="drained"/> de saúde com certeza; <paramref name="can"/> recebe os
-    /// danos que podem sair.</summary>
-    private static (double Death, double Danger) Assess(Npc npc, PowerTollDescriptor toll, double strain, int drained, bool overdrawn, List<PowerHarmRule>? can)
+    /// <summary>Um dano que pode tirar saúde neste uso: a ferida sai da saúde; <paramref name="Ceiling"/>, da saúde máxima.</summary>
+    private readonly record struct Blow(double Chance, int Wound, int Ceiling);
+
+    /// <summary>A chance de morrer, somados todos os danos que podem sair no mesmo uso, e o tamanho do risco. <paramref name="can"/> recebe esses danos.</summary>
+    /// <param name="declared">A saúde que o próprio custo tira.</param>
+    /// <param name="missing">A saúde que cobre o que falta.</param>
+    private static (double Death, double Danger) Assess(Npc npc, PowerTollDescriptor toll, double strain, int declared, int missing, List<PowerHarmRule>? can)
     {
-        int room = Math.Max(1, npc.Health - AliveNpcIndex.EndangeredHealth);
-        double survives = drained >= room ? 0 : 1, loss = drained / (2.0 * room);
+        bool overdrawn = missing > 0;
+        int drained = declared + missing, room = Math.Max(1, npc.Health - AliveNpcIndex.EndangeredHealth);
+        double loss = drained / (2.0 * room);
+        Span<Blow> blows = stackalloc Blow[PowerTollDescriptor.MaxHarms];
+        int count = 0;
         for (int i = 0; i < toll.Harms.Count; i++)
         {
             var rule = toll.Harms[i];
             if (rule.Chance <= 0 || !Applies(rule, strain, overdrawn) || PowerFormTokens.Harm(rule.Harm) is not { IsSuccess: true, Value: var (kind, amount) }) continue;
             can?.Add(rule);
-            if (kind == PowerFormTokens.Wound && drained + amount >= room || kind == BodyHarm.Health && npc.HealthCeiling() - amount <= AliveNpcIndex.EndangeredHealth)
-                survives *= 1 - rule.Chance;
-            else loss += rule.Chance * (kind switch
+            if (kind is PowerFormTokens.Wound or BodyHarm.Health) blows[count++] = kind == PowerFormTokens.Wound ? new Blow(rule.Chance, amount, 0) : new Blow(rule.Chance, 0, amount);
+            if (kind == PowerFormTokens.Wound && drained + amount >= room || kind == BodyHarm.Health && npc.HealthCeiling() - amount <= AliveNpcIndex.EndangeredHealth) continue; // só este já mata
+            loss += rule.Chance * (kind switch
             {
                 PowerFormTokens.Wound => amount / (2.0 * room),
                 PowerFormTokens.Age => amount / 40.0,
                 _ => amount / 100.0,
             });
         }
+        double survives = Survives(blows[..count], room - drained, npc.HealthCeiling() - AliveNpcIndex.EndangeredHealth - missing);
         return (1 - survives, 1 - survives * (1 - Math.Min(1, loss)));
+    }
+
+    /// <summary>A chance de sair vivo de todas as combinações de <paramref name="blows"/>, na ordem em que <see cref="Charge"/> cobra: morre quem fica sem folga na
+    /// saúde (<paramref name="room"/>) ou na saúde máxima que resta para ela (<paramref name="ceiling"/>).</summary>
+    private static double Survives(ReadOnlySpan<Blow> blows, int room, int ceiling)
+    {
+        if (room <= 0 || ceiling <= 0) return 0;
+        int wounds = 0, lost = 0;
+        foreach (var blow in blows) (wounds, lost) = (wounds + blow.Wound, lost + blow.Ceiling);
+        if (room > wounds && ceiling > wounds + lost) return 1; // nem todos juntos matam
+        var first = blows[0];
+        var rest = blows[1..];
+        double hit = Survives(rest, room - first.Wound, ceiling - first.Wound - first.Ceiling);
+        return first.Chance >= 1 ? hit : first.Chance * hit + (1 - first.Chance) * Survives(rest, room, ceiling);
     }
 
     // --- a conta do dia a dia, sem montar o preço ---
@@ -183,7 +205,7 @@ public static class PowerToll
             uncovered += asked - has;
         }
         int missing = Covers(toll.HealthPerMissing, uncovered);
-        return (true, Assess(npc, toll, strain, (int)declared + missing, missing > 0, can: null).Danger, strain);
+        return (true, Assess(npc, toll, strain, (int)declared, missing, can: null).Danger, strain);
     }
 
     // --- o que ele aceita arriscar ---
@@ -222,15 +244,13 @@ public static class PowerToll
         npc.SetHarms(harms);
     }
 
-    /// <summary>Uma vez por dia: portar o poder que desgasta tira saúde máxima, até a morte; e o dano que sara melhora em quem tem quem cuide dele em casa
-    /// (<see cref="SickBehavior.ChooseCaregiver"/>), mais depressa onde a medicina ajuda.</summary>
+    /// <summary>Uma vez por dia: portar o poder que desgasta tira saúde máxima, até a morte. O dano que sara melhora no <see cref="PhysiologySystem"/>, que roda
+    /// também onde não há poderes.</summary>
     internal static void Daily(WorldState world, TickContext ctx)
     {
         if (world.Extraordinary.Descriptors.Any(d => d.Toll is { WearPerDay: > 0 }))
             foreach (var (carrier, npc) in world.LivingCarriers())
                 if (npc.IsAlive) Wear(world, ctx, npc, carrier);
-        foreach (var npc in world.AliveNpcIndex.Alive)
-            if (npc.Harms is { } harms) Heal(world, npc, harms, ctx.CurrentTick);
     }
 
     private static void Wear(WorldState world, TickContext ctx, Npc npc, ExtraordinaryCarrierState carrier)
@@ -240,13 +260,5 @@ public static class PowerToll
         if (wear <= 0) return;
         Harm(npc, BodyHarm.Health, (long)Math.Round(wear * 1000), careDays: 0);
         if (npc.HealthCeiling() <= AliveNpcIndex.EndangeredHealth) NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, WearCause);
-    }
-
-    private static void Heal(WorldState world, Npc npc, IReadOnlyList<BodyHarm> harms, long tick)
-    {
-        bool heals = false;
-        for (int i = 0; i < harms.Count; i++) heals |= harms[i].HealMilli > 0;
-        if (!heals || SickBehavior.ChooseCaregiver(world, world.DiseaseRules, npc, tick) is null) return;
-        npc.SetHarms([.. harms.Select(h => h with { LostMilli = h.LostMilli - (long)Math.Round(h.HealMilli * (1 + world.DiseaseRules.CareLevel)) }).Where(h => h.LostMilli > 0)]);
     }
 }

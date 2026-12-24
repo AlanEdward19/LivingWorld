@@ -12,6 +12,9 @@ namespace LivingWorld.Domain.Extraordinary;
 public sealed record PowerTollDescriptor(
     double StrainPerUse, double RestPerHour, double CostPercentPerStrain, double HealthPerMissing, double WearPerDay, IReadOnlyList<PowerHarmRule> Harms)
 {
+    /// <summary>Quantos danos um poder pode ter: a chance de morrer é contada em todas as combinações deles.</summary>
+    public const int MaxHarms = 12;
+
     /// <summary>O esforço muda alguma coisa? Senão ninguém o guarda.</summary>
     [JsonIgnore] public bool Tires => StrainPerUse > 0 && (CostPercentPerStrain > 0 || Harms.Any(h => h.AboveStrain > 0));
 }

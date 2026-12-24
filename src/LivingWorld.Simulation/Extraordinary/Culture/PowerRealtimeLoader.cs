@@ -124,6 +124,7 @@ internal static class PowerRealtimeLoader
         if (block.Count == 0) throw new FieldError($"{at}: diga ao menos um campo");
         double perMissing = Number(block, at, "HealthPerMissing", 0, 0, 100);
         if (block["Harms"] is not (null or JsonArray)) throw new FieldError($"{at}.Harms: deve ser uma lista");
+        if (block["Harms"] is JsonArray { Count: > PowerTollDescriptor.MaxHarms }) throw new FieldError($"{at}.Harms: no máximo {PowerTollDescriptor.MaxHarms}");
         var harms = new List<PowerHarmRule>();
         foreach (var entry in block["Harms"] as JsonArray ?? [])
         {

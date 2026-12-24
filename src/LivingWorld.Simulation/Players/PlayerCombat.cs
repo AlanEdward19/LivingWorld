@@ -229,6 +229,7 @@ public static class PlayerCombat
                 break;
             case CombatReaction.Flee:
                 if (!LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Escape(world, ctx, victim, aggressor)) StepAway(world, ctx, victim, aggressor, 2);
+                if (!victim.IsAlive) return reaction; // #1158: o próprio poder o matou ao fugir
                 until = now + 2000;
                 if (victim.Personality.Extroversion >= 40 && !LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(victim, aggressor, now) // ADR-0073: quem começou não é acudido
                     && Helpers(world, ctx, victim, aggressor) is { Count: > 0 } helpers)

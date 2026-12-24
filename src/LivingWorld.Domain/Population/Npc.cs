@@ -1039,7 +1039,11 @@ public sealed class Npc
         if (Reproduction?.Pregnancy is not null) Reproduction = Reproduction with { Pregnancy = null };
         StepReadyAtMs = 0;
         JumpUntilMs = 0;
-        if (HealthCeiling() < health) SetHarms(Harms!.Where(h => h.Kind != BodyHarm.Health).Append(new BodyHarm(BodyHarm.Health, (100 - health) * 1000L)).ToArray()); // #1158
+        if (HealthCeiling() < health) // #1158: a saúde máxima perdida encolhe até caber; cada dano segue sarando no ritmo dele
+        {
+            long lost = Harms!.Where(h => h.Kind == BodyHarm.Health).Sum(h => h.LostMilli), fits = (100 - health) * 1000L;
+            SetHarms([.. Harms!.Select(h => h.Kind == BodyHarm.Health ? h with { LostMilli = h.LostMilli * fits / lost } : h).Where(h => h.LostMilli > 0)]);
+        }
         SetHealth(health);
     }
 

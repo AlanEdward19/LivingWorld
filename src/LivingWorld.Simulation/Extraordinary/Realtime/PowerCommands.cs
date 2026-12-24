@@ -94,6 +94,10 @@ public static class PowerCommands
     }
 
     /// <summary>O voo que este poder já sustenta, ou nulo.</summary>
+    /// <summary>Já voa ou escala por este poder? Usá-lo de novo só muda a altura.</summary>
+    internal static bool Holds(WorldState world, Npc npc, string powerId) =>
+        Steering(world, npc, powerId) is not null || PowerMobility.Climbing(world, npc, powerId) is not null;
+
     private static PowerAscend? Steering(WorldState world, Npc npc, string powerId)
     {
         if (PowerMobility.AirOf(world, npc) is not { Kind: PowerAir.Flight } air || air.PowerId != powerId || PowerEffects.Find(world, powerId) is not { } power) return null;

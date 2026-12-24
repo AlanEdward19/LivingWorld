@@ -64,14 +64,16 @@ public static class PowerOpportunityProvider
                 continue;
             }
 
-            if (AfterlifeOpportunity.For(world, npc, descriptor, effects) is { } beyond) // #217: o alvo é um morto
-            {
-                if (beyond.Opportunity is { } one) results.Add(one);
-                continue;
-            }
-
             var (pays, danger, strain) = PowerToll.Gauge(world, npc, descriptor); // #1158: o que cobra do corpo pesa na vontade de usar
             if (!pays) continue;
+
+            if (AfterlifeOpportunity.For(world, npc, descriptor, effects) is { } beyond) // #217: o alvo é um morto
+            {
+                if (beyond.Opportunity is { } one)
+                    results.Add(descriptor.Toll is null ? one
+                        : PowerToll.Weighed(npc, descriptor, one.MechanicToken, danger, strain) with { SuggestedTarget = one.SuggestedTarget, Pull = one.Pull });
+                continue;
+            }
 
             foreach (string effectToken in effects)
             {
