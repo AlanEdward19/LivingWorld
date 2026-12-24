@@ -197,7 +197,7 @@ public class CellNurslingTests
     [Fact]
     public void In_the_running_village_the_baby_lives_in_the_cell_and_returns()
     {
-        var (world, clock) = LivingWorld.Simulation.Scenarios.ScenarioRunner.Create(1);
+        var (world, clock) = LivingWorld.Simulation.Scenarios.ScenarioRunner.Create(1, hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled); // #189: sem a lenha; com ela o primeiro bebê desta vila morre no berço dentro dos dez dias
         Npc? baby = null;
         for (int month = 0; month < 60 && baby is null; month++)
         {

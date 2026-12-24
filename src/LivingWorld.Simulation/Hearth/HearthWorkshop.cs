@@ -55,4 +55,20 @@ public static class HearthWorkshop
         workplace.Deposit(resource, made, world.EconomyRules);
         return made;
     }
+
+    /// <summary>A sobra do pátio sem dono, já fora do caixa e paga a cota dos sócios, dividida por igual entre a turma do mês (o resto da conta volta ao caixa): a mata é de todos e quem corta
+    /// vende por conta própria. Se fosse para o tesouro, como na oficina da cidade, a lenha virava um imposto: tirava ~9.000 moedas por ano das casas, e a
+    /// cidade chegou a guardar um terço da moeda da vila. Falso quando não é um pátio ou não há turma: aí segue o caminho das outras.</summary>
+    internal static bool PayCrew(WorldState world, Workplace workplace, long surplus)
+    {
+        if (world.HearthRules is not { } rules || workplace.Owner is not null || workplace.LocationType.Id != rules.Yard.LocationTypeId) return false;
+        var crew = new List<LivingWorld.Domain.Population.Npc>();
+        foreach (var id in workplace.Employees)
+            if (world.FindNpc(id) is { IsAlive: true } npc) crew.Add(npc);
+        if (crew.Count == 0) return false;
+        long share = surplus / crew.Count;
+        if (surplus > share * crew.Count) workplace.CreditTreasury(new Money(surplus - share * crew.Count));
+        if (share > 0) foreach (var npc in crew) npc.CreditWallet(new Money(share));
+        return true;
+    }
 }

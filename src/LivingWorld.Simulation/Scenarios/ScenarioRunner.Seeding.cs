@@ -81,7 +81,7 @@ public static partial class ScenarioRunner
             var (yardLocation, yardBuilding) = PlaceDefaultWorkplaceBuilding(world, city, hearth.Yard.LocationTypeId, workers: hearth.Yard.MaxVacancies * mult);
             world.AddWorkplace(new Workplace(
                 world.NextWorkplaceIdAndAdvance(), new LocationType(hearth.Yard.LocationTypeId), yardLocation, maxVacancies: hearth.Yard.MaxVacancies * mult,
-                employees: [], stock: new Dictionary<ResourceType, long>(), treasury: new Money(hearth.Yard.Treasury),
+                employees: [], stock: new Dictionary<ResourceType, long>(), treasury: new Money(hearth.Yard.Treasury * mult),
                 prices: new Dictionary<ResourceType, long> { [new ResourceType(hearth.FuelResourceId)] = hearth.FuelPrice }, city: city.Id,
                 building: yardBuilding));
         }

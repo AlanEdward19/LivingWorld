@@ -80,7 +80,7 @@ public static class HearthScenarioLoader
         {
             if (world.Workplaces.Any(w => w.City == city.Id && w.LocationType.Id == rules.Yard.LocationTypeId)) continue;
             var placed = WorkplacePlacer.Place(world, new InitialWorkplace(new LocationType(rules.Yard.LocationTypeId), city.Location, rules.Yard.MaxVacancies * sets,
-                new Dictionary<ResourceType, long>(), new Money(rules.Yard.Treasury),
+                new Dictionary<ResourceType, long>(), new Money(rules.Yard.Treasury * sets),
                 new Dictionary<ResourceType, long> { [new ResourceType(rules.FuelResourceId)] = rules.FuelPrice }));
             if (!placed.IsSuccess) return Result<Unit>.Fail(placed.Error!);
         }

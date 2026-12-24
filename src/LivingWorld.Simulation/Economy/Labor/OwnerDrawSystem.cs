@@ -62,6 +62,7 @@ public sealed class OwnerDrawSystem : ISimulationSystem
 
             if (world.FindCity(workplace.City) is not { } city || !workplace.TryDebitTreasury(new Money(draw)).IsSuccess) continue;
             long toCity = draw - Venture.VentureShares.PayPartners(world, ctx, workplace, draw, SystemName);
+            if (Hearth.HearthWorkshop.PayCrew(world, workplace, toCity)) continue; // #189: a sobra da lenha é de quem a cortou na mata comum
             city.CreditTreasury(new Money(toCity));
             world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: toCity, spending: 0);
             ctx.LogEvent(WorldEventKind.ProfitDrawn, $"{workplace.Id.Value}|city-{city.Id.Value}|{toCity}", sourceSystem: SystemName);

@@ -11,7 +11,10 @@ public sealed record WoodYardRules
 
     /// <summary>250 kg cortados, rachados e carregados num dia (escolhido).</summary>
     public long UnitsPerWorkerDay { get; init; } = 5;
-    public long Treasury { get; init; } = 50_000;
+
+    /// <summary>O caixa de partida para cada <see cref="MaxVacancies"/> vagas: a reserva que paga a folha até a lenha se vender (~12 meses da turma cheia), e
+    /// nada além, porque o que passa da reserva é dividido entre os lenheiros.</summary>
+    public long Treasury { get; init; } = 13_000;
 
     /// <summary>Peso do ofício no sorteio da gente inicial (os outros valem 1): quem corta lenha quase todo vem do campo no frio.</summary>
     public double InitialWeight { get; init; } = 0.03;

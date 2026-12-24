@@ -107,4 +107,45 @@ public sealed class HearthYardTests
 
         Assert.Equal(commanded, sent == 0);
     }
+
+    /// <summary>A mata é comum: o que o pátio junta acima da reserva é de quem cortou. Sem turma, ou em outra oficina da cidade, vai para o tesouro.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void The_surplus_of_the_yard_belongs_to_the_crew_and_not_to_the_city(bool yard, bool manned)
+    {
+        var world = ScenarioRunner.Create(1).World;
+        var shop = world.Workplaces.First(w => w.LocationType.Id == (yard ? Rules.Yard.LocationTypeId : 1));
+        Assert.Null(shop.Owner);
+        var crew = shop.Employees.Select(id => world.Npcs.First(n => n.Id == id)).ToList();
+        if (!yard && crew.Count == 0)
+        {
+            var hand = world.Npcs.First(n => n.IsAlive && n.Employer is null);
+            Assert.True(shop.Hire(hand.Id).IsSuccess);
+            hand.Hire(shop.Id);
+            crew.Add(hand);
+        }
+        if (!manned)
+            foreach (var npc in crew)
+            {
+                shop.Fire(npc.Id);
+                npc.Fire();
+            }
+        Assert.NotEmpty(crew);
+        foreach (var other in world.Workplaces) other.TryDebitTreasury(other.Treasury); // só esta oficina tem o que distribuir
+        shop.CreditTreasury(new(200_000));
+        var city = world.Cities.First(c => c.Id == shop.City);
+        city.TryDebitTreasury(city.Treasury); // nem a cidade cobre a falta das outras
+        long Purse() => crew.Sum(n => n.Wallet.Amount);
+        long All() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount);
+        var (purse, treasury, all) = (Purse(), city.Treasury.Amount, All());
+
+        new LivingWorld.Simulation.Economy.Labor.OwnerDrawSystem().Tick(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler));
+
+        bool toCrew = yard && manned;
+        Assert.Equal(toCrew, Purse() > purse);
+        Assert.Equal(!toCrew, city.Treasury.Amount > treasury);
+        Assert.Equal(all, All()); // nenhuma moeda nasce nem some
+    }
 }
