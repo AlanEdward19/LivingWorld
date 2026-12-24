@@ -194,6 +194,48 @@ public class TradeEmergenceTests
         Months(world, 1);
     }
 
+    /// <summary>Quem largou a obra guarda os meses que viveu dela, não o trabalho: não vira construtor depois de parar nem de se aposentar (#760).</summary>
+    [Fact]
+    public void Only_who_still_lives_from_the_work_takes_the_trade_and_never_who_retired()
+    {
+        var (world, _, _) = Village(smiths: 0);
+        world.UseTrades(null, Rules with { RecognitionChancePm = 0 }); // anos de obra antes de a cidade a tratar por ofício
+        var people = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 20 and < 60).Take(6).ToList();
+        foreach (var npc in people)
+        {
+            if (npc.Employer is { } id) world.FindWorkplace(id)!.Fire(npc.Id);
+            npc.Fire();
+        }
+        for (int month = 0; month < 12; month++) BuildFor(world, people);
+        var (still, stopped, retired) = (people.Take(4).ToList(), people[4], people[5]);
+        int before = stopped.Profession.Id, trade = retired.Profession.Id;
+        world.HouseholdCareBook.EnsureElder(retired.Id.Value, world.CurrentDate.TotalHours); // no próprio mês em que ainda trabalhou
+
+        world.UseTrades(null, Rules);
+        BuildFor(world, [.. still, retired]);
+
+        var building = world.TradeBook!.Trades.Single();
+        Assert.All(still, n => Assert.Equal(building.ProfessionId, n.Profession.Id));
+        Assert.Equal((before, trade), (stopped.Profession.Id, retired.Profession.Id));
+        BuildFor(world, [.. still, stopped]); // quem volta à obra é do ofício outra vez
+        Assert.Equal((building.ProfessionId, trade), (stopped.Profession.Id, retired.Profession.Id));
+    }
+
+    /// <summary>#165: quem está preso guarda o emprego, e o mês na cadeia não é prática.</summary>
+    [Fact]
+    public void A_month_held_with_the_job_kept_does_not_count_as_practice()
+    {
+        var (world, _, smiths) = Village(smiths: 5);
+        world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        Months(world, 4);
+        world.Crime!.Captives = [new LivingWorld.Simulation.Crime.Captivity { Victim = smiths[0].Id.Value, Offender = smiths[1].Id.Value }];
+        Months(world, 1);
+
+        int MonthsOf(Npc npc) => world.TradeBook!.Practices.Single(p => p.Npc == npc.Id.Value).Months;
+        Assert.NotNull(smiths[0].Employer);
+        Assert.Equal((3, 5), (MonthsOf(smiths[0]), MonthsOf(smiths[1])));
+    }
+
     [Fact]
     public void A_builder_still_finds_the_job_of_the_trade_he_had_and_goes_back_to_it()
     {
