@@ -62,10 +62,10 @@ do traído na descoberta do caso (`UnionSystem`). Briga e furto ficam para a fat
   do mesmo avô. Consumidores: mortalidade mensal e concepção.
 
 ## Contracepção
-Não existe por padrão. Só uma tecnologia da categoria `fertility-control` adotada pela cidade
-(o motor de emergência decide se alguém a inventa) protege a usuária (sorteio fixo × norma),
-depois dos filhos que ela quer, com a eficácia do vetor e a falha do resto. Hoje nenhuma
-categoria assim emerge: o gancho existe, sem conteúdo escrito à mão.
+Não existe por padrão. Com a química do cenário ligada (`Invention.Chemistry`, #177), só protege o preparado que alguém
+inventou e que **ela** usa: efeito medido × fidelidade de quem fez, e a falha é o resto
+([invention-chemistry](invention-chemistry.md)). Sem química, vale o gancho do AD-139: uma tecnologia da categoria
+`fertility-control` adotada pela cidade (nenhuma emerge hoje).
 
 ## Números
 Fontes, conferência e medidas em `docs/decisions-log.md` (AD-139). Medida de 20 seeds:

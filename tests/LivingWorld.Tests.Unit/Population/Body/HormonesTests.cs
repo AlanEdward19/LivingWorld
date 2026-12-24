@@ -251,7 +251,8 @@ public class HormonesTests
         Assert.Equal(int.MaxValue, MonthsToConceive(chaste, chasteWoman, 3));
     }
 
-    private static (WorldState World, Npc Mother, Npc Father, Npc Grandmother, Sink Sink) PregnantUnwed(Personality fatherTemper, bool fatherMarried)
+    private static (WorldState World, Npc Mother, Npc Father, Npc Grandmother, Sink Sink) PregnantUnwed(Personality fatherTemper, bool fatherMarried,
+        string? conducted = null)
     {
         var rules = UnionRules.Medieval with { Intimacy = IntimacyRules.Medieval with { ForcedMarriageShare = 1 } };
         var world = World(unions: rules);
@@ -266,6 +267,7 @@ public class HormonesTests
             Wed(father, wife);
         }
         else Home(world, father);
+        if (conducted is not null) Assert.True((conducted == "a mãe" ? mother : father).Incarnate("alan").IsSuccess);
         long now = world.CurrentDate.TotalHours;
         mother.BecomePregnant(world.CurrentDate.AddDays(150));
         mother.SetReproduction(new ReproductiveState(Pregnancy: new PregnancyState(now - 110 * 24, now + 150 * 24, father.Id.Value, "F", 268, false)));
@@ -284,6 +286,17 @@ public class HormonesTests
 
         Assert.Equal(father.Id, mother.Spouse);
         Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.UnwedPregnancy && e.Payload.EndsWith("|casamento"));
+    }
+
+    /// <summary>#923: ninguém casa à força quem um jogador conduz, seja a mãe, seja o pai.</summary>
+    [Theory]
+    [InlineData("a mãe")]
+    [InlineData("o pai")]
+    public void When_the_pregnancy_shows_a_conducted_parent_is_not_married_by_the_engine(string conducted)
+    {
+        var (_, mother, father, _, _) = PregnantUnwed(Mid with { Loyalty = 100 }, fatherMarried: false, conducted);
+
+        Assert.Equal(((NpcId?)null, (NpcId?)null), (mother.Spouse, father.Spouse));
     }
 
     [Fact]
@@ -349,5 +362,35 @@ public class HormonesTests
         var teen = Person(world, Sex.Female, 16);
 
         Assert.InRange(Preterm(NatalitySystem.PretermRisk(rules.Endocrine, teen, 16, twins: true)) / Preterm(1.0), 6.0, 12.0);
+    }
+
+    /// <summary>#923: um filho não vem sozinho para quem um jogador conduz, no casamento ou no namoro, seja a mãe, seja o pai; solto o corpo, volta a vir.</summary>
+    [Theory]
+    [InlineData(true, "ninguém")]
+    [InlineData(true, "a mãe")]
+    [InlineData(true, "o pai")]
+    [InlineData(false, "ninguém")]
+    [InlineData(false, "a mãe")]
+    [InlineData(false, "o pai")]
+    public void A_conducted_person_does_not_conceive_on_their_own(bool married, string conducted)
+    {
+        var (world, woman, man) = Courting(UnionRules.Medieval with { Intimacy = IntimacyRules.Medieval with { CourtingPerMonth = 1 } });
+        if (married)
+        {
+            world = World();
+            (woman, man) = (Person(world, Sex.Female, 25), Person(world, Sex.Male, 27));
+            Home(world, woman, man);
+            Wed(woman, man);
+        }
+        var body = conducted == "a mãe" ? woman : conducted == "o pai" ? man : null;
+        if (body is not null)
+        {
+            Assert.True(body.Incarnate("alan").IsSuccess);
+            Assert.Equal(int.MaxValue, MonthsToConceive(world, woman, 6));
+            body.ReleaseController();
+        }
+
+        Assert.NotEqual(int.MaxValue, MonthsToConceive(world, woman, 6));
+        Assert.Equal(man.Id.Value, woman.Reproduction!.Pregnancy!.FatherId);
     }
 }
