@@ -140,11 +140,11 @@ public sealed partial class HearthSystem : ISimulationSystem
             int age = npc.AgeYears(world.CurrentDate);
             frailty += age < 1 || age >= 60 ? rules.FrailWeight : 1;
             if (world.LifeStageRules.LifeStageOf(age) == LivingWorld.Domain.Population.Body.LifeStage.Child) continue;
-            if (npc.ControlMode is not null || npc.ControlledAction is not null) continue; // o corpo que o jogador conduz: a moeda e o dia são dele
+            if (npc.ControlMode is not null || npc.ControlledAction is not null || world.IsHeld(npc.Id)) continue; // o corpo que o jogador conduz, ou o preso: a moeda e o dia não são da casa
             cash += npc.Wallet.Amount;
             if (keeper is null || npc.Id == household.Head) keeper = npc;
             if (world.LifeStageRules.LifeStageOf(age) != LivingWorld.Domain.Population.Body.LifeStage.Adult || npc.PregnantUntil is not null) continue;
-            if (npc.Employer is null) idle ??= npc; else worker ??= npc;
+            if (LivingWorld.Simulation.Economy.Labor.Daily.DayWork.HasWork(world, npc)) worker ??= npc; else idle ??= npc;
         }
         var ag = world.AgricultureRules;
         double perPerson = ag.Enabled ? ag.HandKeepPerYear / (double)(world.Calendar.DaysPerMonth * world.Calendar.MonthsPerYear) : 1;

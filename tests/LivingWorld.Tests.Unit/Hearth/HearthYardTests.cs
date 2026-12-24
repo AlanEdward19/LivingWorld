@@ -108,6 +108,50 @@ public sealed class HearthYardTests
         Assert.Equal(commanded, sent == 0);
     }
 
+    /// <summary>Quem está preso não cata lenha para a casa; quem tem trato por dia (#172) só vai se não há outro livre.</summary>
+    [Fact]
+    public void The_woods_are_for_who_is_free_not_for_the_jailed_nor_for_who_works_by_the_day()
+    {
+        var world = ScenarioRunner.Create(1).World;
+        foreach (var npc in world.Npcs)
+        {
+            npc.TryDebitWallet(npc.Wallet);
+            npc.Fire();
+        }
+        foreach (var house in world.Households)
+            if (house.Stock.GetValueOrDefault(new(Rules.FuelResourceId)) is > 0 and var units) house.Withdraw(new(Rules.FuelResourceId), units);
+        foreach (var house in world.Hearth!.Houses) house.EmberMilli = 0;
+        // em cada casa com dois adultos o primeiro tem trato ou está preso; em cada casa de um só, ele está preso
+        var kept = new HashSet<long>();
+        var alone = new HashSet<long>();
+        bool jail = false;
+        long now = world.CurrentDate.TotalHours;
+        foreach (var house in world.Households)
+        {
+            var grown = house.Members.Select(id => world.Npcs.First(n => n.Id == id)).Where(n => n.IsAlive && n.PregnantUntil is null
+                && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Adult).ToList();
+            if (grown.Count == 0) continue;
+            if (grown.Count == 1) alone.Add(house.Id.Value);
+            kept.Add(grown[0].Id.Value);
+            if (jail || grown.Count == 1)
+                LivingWorld.Simulation.Crime.CourtCustody.Put(world, grown[0], LivingWorld.Simulation.Crime.CustodyKind.Sentence, 1, world.FindActiveCity(grown[0].City)!.Location, now + 90 * DayHours, now);
+            else
+                world.DayLabourBook.Add(new() { Npc = grown[0].Id.Value, Payer = house.Id.Value, UntilTick = now + 90 * DayHours });
+            jail = !jail;
+        }
+        Assert.True(kept.Count - alone.Count >= 6);
+        var sent = new List<(long House, long Npc)>();
+        var clock = new WorldClock(ScenarioRunner.DefaultSystems().Where(s => s.Name is "climate-year" or "weather" or HearthSystem.SystemName).ToList());
+        for (int day = 0; day < 5; day++)
+        {
+            clock.Run(world, DayHours);
+            sent.AddRange(world.Hearth.Houses.Where(h => h.GatherDay >= 0).Select(h => (h.Household, h.Gatherer)));
+        }
+
+        Assert.NotEmpty(sent);
+        Assert.DoesNotContain(sent, s => kept.Contains(s.Npc) || alone.Contains(s.House));
+    }
+
     /// <summary>A mata é comum: o que o pátio junta acima da reserva é de quem cortou. Sem turma, ou em outra oficina da cidade, vai para o tesouro.</summary>
     [Theory]
     [InlineData(true, true)]

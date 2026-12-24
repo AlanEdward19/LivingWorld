@@ -153,7 +153,7 @@ public sealed partial class HearthSystem
         var members = household.Members;
         for (int i = 0; i < members.Count; i++)
         {
-            if (world.FindNpc(members[i]) is not { IsAlive: true, ControlMode: null, ControlledAction: null } npc || npc.Wallet.Amount <= 0
+            if (world.FindNpc(members[i]) is not { IsAlive: true, ControlMode: null, ControlledAction: null } npc || npc.Wallet.Amount <= 0 || world.IsHeld(npc.Id)
                 || world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Child) continue;
             total += npc.Wallet.Amount;
             if (richest is null || npc.Wallet.Amount > richest.Wallet.Amount
