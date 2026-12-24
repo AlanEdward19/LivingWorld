@@ -179,6 +179,10 @@ public static class PlayerChannelEndpoints
             return gateway.Reach(playerId) is { } offers
                 ? new JsonObject { ["seq"] = seq, ["ok"] = true, ["status"] = 200, ["body"] = JsonSerializer.SerializeToNode(new { offers }, Wire) }
                 : new JsonObject { ["seq"] = seq, ["ok"] = false, ["status"] = 404, ["error"] = $"{PlayerCommands.NotFound} jogador não controla nenhum NPC" };
+        if (command == "pose") // #956: a pose sem comando
+            return gateway.Pose(playerId) is { } pose
+                ? new JsonObject { ["seq"] = seq, ["ok"] = true, ["status"] = 200, ["body"] = JsonSerializer.SerializeToNode(pose, Wire) }
+                : new JsonObject { ["seq"] = seq, ["ok"] = false, ["status"] = 404, ["error"] = $"{PlayerCommands.NotFound} jogador não controla nenhum NPC" };
         if (command == "ground") // #248: a máscara de passos ao redor do corpo
             return gateway.Ground(playerId, node?["r"]?.GetValue<int>() ?? 8) is { } ground
                 ? new JsonObject { ["seq"] = seq, ["ok"] = true, ["status"] = 200, ["body"] = JsonSerializer.SerializeToNode(ground, Wire) }

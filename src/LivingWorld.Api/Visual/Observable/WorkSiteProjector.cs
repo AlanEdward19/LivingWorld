@@ -86,11 +86,11 @@ public static class WorkSiteProjector
     public static WorkSiteVisual Of(WorldState world, BuildWork work, PresentationNames names)
     {
         var site = new CellCoord(work.X, work.Y);
-        int? typeId = world.FindBuilding(new BuildingId(work.Building)) is { } canteiro ? canteiro.BuildingTypeId : null;
+        int? typeId = work.IsWater ? null : world.FindBuilding(new BuildingId(work.Building)) is { } canteiro ? canteiro.BuildingTypeId : null;
         return new WorkSiteVisual(work.Id, BuildWorks.TypeOf(work), work.City.ToString(), site,
             Fraction(work.HoursTotal - Math.Max(0, work.HoursLeft), work.HoursTotal))
         {
-            BuildingId = work.Building,
+            BuildingId = work.IsWater ? null : work.Building, // #194: o poço no quintal não é canteiro da casa
             BuildingTypeId = typeId,
             TypeName = work.Kind == BuildKind.Granary ? "reforma do celeiro" : typeId is { } t ? names.BuildingType(t) : null, // #168
             Stalled = work.Stalled,
