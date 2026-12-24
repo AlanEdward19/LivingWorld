@@ -28,7 +28,8 @@ public class ApiContractTests
             [new LivingWorld.Api.Visual.Observable.CarriedVisual(1, 3, "trigo")], new(9, 77));
         public static readonly LivingWorld.Api.Visual.Observable.CityDensityVisual Density = new(12, 30, [new(ActionType.Work, 5)], 14.5, 4);
         public static readonly LivingWorld.Api.Visual.Observable.EventInvolved Involved = new(
-            1, 2, 3, 4, [5L], 6, 7, 8, 9, 10, 11, "city", 12, "levou", true);
+            1, 2, 3, 4, [5L], 6, 7, 8, 9, 10, 11, "city", 12, "levou", true)
+        { WellId = 13 };
         public static readonly LivingWorld.Api.Visual.Observable.BuildingStateVisual BuildingState = new(
             7, -1, "casa", "dwelling,workplace", 1, 2, "fazenda", 3, [4L], [5L], [6L], [new(1, 20, "trigo")], 40, false);
         public static readonly LivingWorld.Api.Visual.Observable.CropVisual Crop = new(
@@ -68,6 +69,9 @@ public class ApiContractTests
         public static readonly LivingWorld.Api.Visual.Observable.CarVisual Car = new(19, Cell, 1, 0, "5b7fa6", new(1, 0, 3_600_000, 375, true) { Route = [Cell, new(5, 4)] })
         { SizeM = [4.2, 1.8, 1.5], Style = new Dictionary<string, string> { ["glass"] = "34495c" } };
 
+        // #194: poço de casa com todo campo preenchido
+        public static readonly LivingWorld.Api.Visual.Observable.WellVisual Well = new(13, "poco", "00000000-0000-0000-0000-000000000001", Cell, "pago", false)
+        { BuildingId = 7, HouseholdId = 2, Fill = 0.7, Condition = 0.9, DepthM = 6, Price = 1, BuiltTick = 3 };
         // #788: a feira de rua aberta, com barraca e produto
         public static readonly LivingWorld.Api.Visual.Observable.FairVisual Fair = new(17, "feira", Cell, 7, 13)
         {
@@ -126,6 +130,8 @@ public class ApiContractTests
         // #296: o carro parado na vaga, sem tamanho nem estilo no dado
         private static readonly LivingWorld.Api.Visual.Observable.CarVisual Car = new(20, Cell, 0, 1, "9aa5b1");
 
+        // #194: chafariz da cidade (sem casa nem quintal)
+        private static readonly LivingWorld.Api.Visual.Observable.WellVisual Well = new(14, "chafariz", "22222222-2222-2222-2222-222222222222", Cell, "livre", true);
         // #788: a feira sem nome nem horário no dado, com um produto sem nome
         private static readonly LivingWorld.Api.Visual.Observable.FairVisual Fair = new(18, null, Cell, null, null)
         { Goods = LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Observable.FairGoodVisual>.Of([new(9, null, 0, 1)]) };
@@ -144,6 +150,7 @@ public class ApiContractTests
             Objects = [Object],
             Roads = [Road],
             Works = [Work],
+            Wells = [Well],
             Fairs = [Fair],
             Cars = [Car],
         };
@@ -159,6 +166,7 @@ public class ApiContractTests
                 LeavingUpserts = [Leaving],
                 ObjectUpserts = [Object],
                 WorkUpserts = [Work],
+                WellUpserts = [Well],
                 FairUpserts = [Fair],
                 CarUpserts = [Car],
             };
@@ -201,6 +209,7 @@ public class ApiContractTests
                 { Lot = new([cell], [cell], cell) { Access = "street" },
                   Work = new LivingWorld.Simulation.Cities.Works.WorkView(11, "casa", cell, 0.25, false, 1, 1, 1000, 2) }],
             Works = [ObservableSample.Work], // AD-193
+            Wells = [ObservableSample.Well], // #194
             Fairs = [ObservableSample.Fair], // #788
             Cars = [ObservableSample.Car], // #296
         };
@@ -512,6 +521,8 @@ public class ApiContractTests
             Climate = ObservableSample.Climate,
             WorkUpserts = [ObservableSample.Work],
             WorkRemoved = [11L],
+            WellUpserts = [ObservableSample.Well],
+            WellRemoved = [13L],
             FairUpserts = [ObservableSample.Fair],
             CarUpserts = [ObservableSample.Car],
             FairRemoved = [17L],
