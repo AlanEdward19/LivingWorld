@@ -19,6 +19,7 @@ public class PackBlockCoverageTests
         ["CostWeights"] = new("""{"AltitudeWeight":0.09}""", "\"CostWeights.AltitudeWeight\""),
         ["Cosmos"] = new("""{"UniverseId":"teste","Systems":[{"Id":"vizinha","Name":"Vizinha","PositionLy":[4,0,0]}]}"""),
         ["Presence"] = new("""{"Water":{"MaxWalkHours":5}}"""),
+        ["Dearth"] = new("""{"Kitchen":{"MealsPerMouth":3},"Theft":{}}"""),
         ["PoolLife"] = new("""{"Families":{"ChildMaxAge":19},"Memories":{"MinAgeYears":9}}"""),
         ["Multiverse"] = new("""{"AbandonDays":7,"Travel":{"DriftDays":3},"Artifacts":[{"ResourceId":1,"Consumed":true}],"Incursions":{"Causes":[{"Id":"sino","Name":"O sino partido","Kind":"Order","Force":0.4}],"Relief":{"StudyMax":0.5}}}"""),
         ["ProfessionIds"] = new("[91]", Invalid: "[\"x\"]"),

@@ -70,6 +70,7 @@ var _blend_rig := false ## #589: o desenho guardado para a mistura era o do rig 
 var _drawn_rig := false ## #589: o último quadro foi desenhado com o rig
 var _blend_lying := false ## #589: a mistura em curso entra ou sai do deitado (o corpo gira 90°: a meio caminho a perna varre o chão)
 var _last_effective := ""
+var _pose_due := true ## #1002: em pausa, falta desenhar a pose de agora (nasceu, mudou de ação, de detalhe ou de lugar)
 var _rig = null ## #230: esqueleto articulado (npc_rig.gd), só de perto; longe é null e não custa nada
 var full_rig := false: ## prévia do criador: sempre articulado e com rosto
 	set(value):
@@ -129,6 +130,7 @@ var use_motion := "" ## #315: a animação do uso que o corpo do jogador faz ago
 var use_boxes: Array = []: ## #589: as peças perto do lugar do uso, medidas no referencial dele (use_anchor.gd; o interior e o app dizem): o corpo senta, deita e se apoia nelas
 	set(value):
 		use_boxes = value
+		_pose_due = true
 		has_use_boxes = not value.is_empty()
 var has_use_boxes := false ## #612: há peças do uso (guardado na troca: a pose da multidão não pergunta à lista a cada quadro)
 var rest_yaw := NAN ## #315: para onde o corpo se vira quando para no lugar do uso (NAN = sem lugar)
@@ -677,6 +679,7 @@ func apply_observable(obs: Dictionary, catalog = null) -> void:
 		return
 	var before := spec
 	spec = next
+	_pose_due = true
 	if spec.is_empty():
 		return
 	_apply_look(before)
@@ -818,6 +821,7 @@ func _refresh_face() -> void:
 
 func set_action(new_action: int, labels, p_use_pose: String = "") -> void:
 	_frozen_at = Vector3.INF # #611: deitar ou levantar em pausa também acha o chão de novo
+	_pose_due = true
 	action = new_action
 	use_pose = p_use_pose
 	pose = p_use_pose if UseMotion.has(p_use_pose) else Anim.pose_for(new_action, p_use_pose) # #315: a pose de cada uso da casa
@@ -832,6 +836,7 @@ func set_use_motion(name: String) -> void:
 	if next == use_motion:
 		return
 	use_motion = next
+	_pose_due = true
 	_sync_props()
 
 
@@ -854,6 +859,7 @@ func set_far(value: bool) -> void:
 	if far_lod == value:
 		return
 	far_lod = value
+	_pose_due = true
 	_refresh_thought()
 	_sync_rig()
 	for limb in _arms + _legs:
@@ -872,6 +878,7 @@ func set_bubble(value: bool) -> void:
 	if bubble == value:
 		return
 	bubble = value
+	_pose_due = true
 	_refresh_thought()
 	_sync_rig()
 	_body.visible = not value
@@ -924,6 +931,7 @@ func _sync_rig() -> void:
 		_rig.activate(self)
 	else:
 		_rig.deactivate(self, false)
+	_pose_due = true
 	_reset_pose() # #589: o desenho do outro esqueleto (a pelve baixa do rig sobre as pernas simples) não fica até o LOD posar de novo
 
 
@@ -999,6 +1007,7 @@ func _sync_props() -> void:
 
 func enable_bed(enabled: bool) -> void:
 	use_bed = enabled
+	_pose_due = true
 	_sync_props()
 
 
@@ -1304,6 +1313,7 @@ func advance_motion(dt: float, plain := false) -> void:
 	if frozen:
 		if _has_probe and (position != _frozen_at or _footing != (0.0 if in_air() else 1.0)): # #611: com o mundo em pausa também se pisa no chão (o mundo nasce pausado)
 			_on_ground()
+			_pose_due = true
 		return
 	if avoid != avoid_goal:
 		avoid = avoid.lerp(avoid_goal, minf(1.0, dt * 10.0))
@@ -1547,10 +1557,43 @@ func _on_plane() -> Vector3:
 ## Pose: só quando o NPC está à vista; `dt` pode ser o tempo acumulado de quadros pulados.
 func animate(dt: float) -> void:
 	if frozen:
+		if _pose_due and not far_lod and not bubble:
+			_pose_still()
 		return
 	_clock += dt
 	if not far_lod and not bubble:
 		_animate(dt)
+		_pose_due = false
+
+
+## #1002: o mundo nasce em pausa: quem aparece ou muda nela recebe a pose uma vez, já assentada (sem mistura e sem o relógio andar), e os
+## quadros seguintes não a refazem. No meio de um passo o ritmo fica como está.
+const SETTLE_S := 1.0
+func _pose_still() -> void:
+	_last_effective = ""
+	_blend = 1.0
+	_face_now()
+	if _has_probe:
+		_on_ground()
+	_animate(0.0 if is_moving() or power != null else SETTLE_S)
+	if _has_probe and _lies(_last_effective): # deitado, o corpo assenta onde a malha encosta: só com a pose pronta
+		_on_ground()
+	_pose_due = false
+
+
+## #1002: em pausa não há quadros para virar aos poucos: o corpo parado já fica no rumo a que `_animate` o levaria.
+func _face_now() -> void:
+	var still := base_pose()
+	if is_moving():
+		return
+	if not is_nan(rest_yaw):
+		rotation.y = rest_yaw
+	elif still == "work" and not is_nan(work_yaw):
+		rotation.y = work_yaw
+	elif face_point != Vector3.INF and still != "sleep" and String(spec.get("sick_pose", "")) != "bed":
+		var to := face_point - position
+		if to.length() > 0.2:
+			rotation.y = atan2(to.x, to.z)
 
 
 func advance(dt: float) -> void:

@@ -120,7 +120,7 @@ public sealed partial class BehaviorDecisionSystem
             ActionType.Buy => BuyKey(world, npc, marketIndex),
             ActionType.Work => WorkKey(world, npc),
             ActionType.Sleep => SleepKey(world, npc),
-            ActionType.Eat => EatDestinationOf(world, npc) is { } eat && eat != here && HomeOf(world, npc) is { } h ? Key("household", h.Id.Value) : null,
+            ActionType.Eat => EatKey(world, npc),
             _ => null,
         };
         if (purpose is not null) return purpose;
@@ -139,6 +139,15 @@ public sealed partial class BehaviorDecisionSystem
 
     private static string? BuyKey(WorldState world, Npc npc, MarketIndex marketIndex) =>
         NearestEssentialsMarket(world, npc, marketIndex) is { } market && market.Location != npc.CurrentLocation ? Key("workplace", market.Id.Value) : null;
+
+    /// <summary>A casa onde vai comer ou, na carestia, o celeiro com a cozinha (#191).</summary>
+    private static string? EatKey(WorldState world, Npc npc)
+    {
+        if (EatDestinationOf(world, npc) is not { } eat || eat == npc.CurrentLocation) return null;
+        if (world.Dearth is not null && LivingWorld.Simulation.Economy.Relief.DearthKitchen.Calls(world, npc, world.CurrentDate.TotalHours) is { Workplace: { } kitchen })
+            return Key("workplace", kitchen);
+        return HomeOf(world, npc) is { } home ? Key("household", home.Id.Value) : null;
+    }
 
     private static string? WorkKey(WorldState world, Npc npc)
     {
