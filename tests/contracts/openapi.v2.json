@@ -1406,6 +1406,15 @@
               "null",
               "string"
             ]
+          },
+          "seenDeathPercent": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ]
           }
         },
         "type": "object"
@@ -1423,6 +1432,15 @@
           },
           "powerId": {
             "type": "string"
+          },
+          "seenDeathPercent": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ]
           },
           "x": {
             "format": "int32",
@@ -5132,6 +5150,28 @@
     },
     "/players/{playerId}/persuade": {
       "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/players/{playerId}/pose": {
+      "get": {
         "parameters": [
           {
             "in": "path",

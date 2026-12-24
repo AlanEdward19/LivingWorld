@@ -15,7 +15,7 @@ public sealed record OrganizationLeader(long Npc, long FromTick,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? UntilTick = null);
 
 /// <summary>Uma organização do mundo (#116). Continua sem o fundador; acabada, fica como lápide (<see cref="EndedAtTick"/>), sem membros
-/// nem moeda. O tesouro nunca fica negativo.</summary>
+/// nem moeda, salvo a reserva do que ainda avaliza (<see cref="Heirs"/>). O tesouro nunca fica negativo.</summary>
 public sealed class Organization
 {
     /// <summary>Reputação de quem não tem nome na cidade, ou é visto como qualquer um dela.</summary>
@@ -48,16 +48,22 @@ public sealed class Organization
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? EndedAtTick { get; private set; }
 
+    /// <summary>#786: numa lápide com reserva, os membros do fim, que dividem o que sobrar quando a última dívida avalizada fechar. Nulo
+    /// (fora do snapshot) quando não há reserva.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<long>? Heirs { get; private set; }
+
+    public void SetHeirs(IReadOnlyList<long>? heirs) => Heirs = heirs;
+
     [JsonConstructor]
     public Organization(long id, string type, CityId city, int? profession, long foundedAtTick, IReadOnlyList<long> founders,
         IReadOnlyList<OrganizationMember>? members = null, IReadOnlyList<OrganizationLeader>? leaders = null, Money treasury = default,
-        double reputation = NeutralReputation, long? endedAtTick = null)
+        double reputation = NeutralReputation, long? endedAtTick = null, IReadOnlyList<long>? heirs = null)
     {
         (Id, Type, City, Profession, FoundedAtTick) = (id, type, city, profession, foundedAtTick);
         Founders = founders;
         _members = members is null ? [] : [.. members];
         _leaders = leaders is null ? [] : [.. leaders];
-        (Treasury, Reputation, EndedAtTick) = (treasury, reputation, endedAtTick);
+        (Treasury, Reputation, EndedAtTick, Heirs) = (treasury, reputation, endedAtTick, heirs);
     }
 
     [JsonIgnore] public bool IsActive => EndedAtTick is null;

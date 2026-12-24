@@ -40,7 +40,7 @@ public sealed partial class WorldState
 
         public (long Obstacles, int Surfaces, bool Ford) Stamp;
         public int Shafts; // #308: o poço novo muda por onde se passa
-        public Dictionary<(LivingWorld.Domain.Geography.CellCoord, LivingWorld.Domain.Geography.CellCoord), IReadOnlyList<LivingWorld.Domain.Geography.CellCoord>> Paths { get; } = new();
+        public Dictionary<(LivingWorld.Domain.Geography.CellCoord, LivingWorld.Domain.Geography.CellCoord, bool Stairs), IReadOnlyList<LivingWorld.Domain.Geography.CellCoord>> Paths { get; } = new();
     }
 
     internal readonly record struct PoseStep(long StartMs, LivingWorld.Domain.Geography.CellCoord From, LivingWorld.Domain.Geography.CellCoord To,

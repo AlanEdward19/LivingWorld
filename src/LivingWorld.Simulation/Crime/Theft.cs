@@ -352,7 +352,8 @@ internal static class Theft
     {
         var rules = world.TheftRules;
         long tick = ctx.CurrentTick;
-        double success = rules.BaseSuccess * Math.Max(0.0, 1.0 - GuardsIn(world, thief.City) * rules.GuardEffect);
+        double success = rules.BaseSuccess * Math.Max(0.0, 1.0 - GuardsIn(world, thief.City) * rules.GuardEffect)
+            * (1.0 - CityWatch.TheftEffect(world, thief.City)); // #165: a guarda da cidade
         bool took = rng.NextDouble() < success;
         long qty = 0, value = 0;
         if (took) (qty, value) = Move(world, ctx, thief, target);
