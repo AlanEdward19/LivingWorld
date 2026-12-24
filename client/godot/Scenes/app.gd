@@ -2183,7 +2183,10 @@ func _cover_followed() -> void:
 ## do recorte não vale, e a fachada pisca quando a câmera passa por uma quina.
 func _cover_body(body: Node3D) -> void:
 	if body != null and rig.camera.is_inside_tree():
-		world_view.buildings.set_cover_segment(rig.camera.global_position, (body.position if body.get("power") == null else body.power.drawn_at()) + Vector3(0, rig.eye_height() * 0.55, 0), maxf(get_process_delta_time(), 0.001))
+		var at := body.global_position if body.is_inside_tree() else body.position # #308: o morador da casa aberta é filho dela, que fica no patamar do lote
+		if body.get("power") != null:
+			at += body.power.drawn_at() - body.position
+		world_view.buildings.set_cover_segment(rig.camera.global_position, at + Vector3(0, rig.eye_height() * 0.55, 0), maxf(get_process_delta_time(), 0.001))
 	else:
 		world_view.buildings.clear_cover_segment()
 
