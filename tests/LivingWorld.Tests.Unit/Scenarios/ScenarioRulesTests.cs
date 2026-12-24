@@ -5,6 +5,7 @@ using LivingWorld.Domain.Climate;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Cosmos;
 using LivingWorld.Domain.Crime;
+using LivingWorld.Domain.Cultures;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Emergence;
 using LivingWorld.Domain.Extraordinary;
@@ -12,6 +13,7 @@ using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Ontogeny;
+using LivingWorld.Domain.Organizations;
 using LivingWorld.Domain.Performance;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
@@ -83,6 +85,9 @@ public sealed class ScenarioRulesTests
         ["Invention"] = InventionRules.Default with { PantryNeedsPresence = false },
         ["Player"] = new PlayerRules { DeclareDeadAfterDays = 900 },
         ["Presence"] = PresenceRules.Default,
+        ["Dearth"] = DearthRules.Default,
+        ["Culture"] = new CultureRules { Enabled = true },
+        ["Organization"] = new OrganizationRules { Enabled = true },
         ["Period"] = new List<PeriodTransformationRule> { new(PeriodTransformationKind.Emerge, [], [97], 48) },
     };
 

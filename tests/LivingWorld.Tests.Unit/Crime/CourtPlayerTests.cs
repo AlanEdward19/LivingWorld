@@ -79,6 +79,30 @@ public class CourtPlayerTests
         Assert.Equal((cell, ActionType.Sleep), (npc.CurrentLocation, npc.CurrentAction));
     }
 
+    /// <summary>#908: o corpo conduzido e sem ordem se cuida sozinho; o do preso não sai da cela por isso: come e bebe de quem paga por ele.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_care_of_an_idle_body_never_takes_the_jailed_player_out_of_the_cell(bool jailed)
+    {
+        var (arm, npc, _, _, cell) = Jailed(CustodyKind.Sentence);
+        var w = arm.World;
+        if (!jailed) w.Crime!.Court!.Custody.Clear();
+        long now = w.CurrentDate.TotalHours;
+        npc.SetHunger(5, now);
+        npc.SetThirst(5, now);
+        w.ReplaceNpcWake(npc.Id.Value, now + 1);
+        bool cared = false;
+        for (int hour = 0; hour < 48; hour++)
+        {
+            arm.Clock.Run(w, 1);
+            cared |= npc.CurrentAction is ActionType.Travel or ActionType.Buy or ActionType.Eat;
+            if (jailed) Assert.True(PlayerCustody.KeepsIn(w, npc, PlayerGround.PoseOf(w, npc)), $"saiu da cela na hora {hour}, fazendo {npc.CurrentAction}");
+        }
+        Assert.Equal(!jailed, cared); // solto, o mesmo corpo vai atrás de água e comida
+        if (jailed) Assert.True(npc.IsAlive && npc.HungerAt(w.CurrentDate.TotalHours) > 5 && npc.ThirstAt(w.CurrentDate.TotalHours) > 5);
+    }
+
     [Fact]
     public void The_time_left_counts_down_and_nobody_free_has_a_custody_to_show()
     {

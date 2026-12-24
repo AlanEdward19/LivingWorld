@@ -21,6 +21,9 @@ Antes as pressões de renda e de proteger a casa e as oportunidades conhecidas a
 em nada (achado 11); saíram. Teste de intervenção (`ThoughtIsMotiveTests`): tirar um termo do
 rastro mexe na nota da vencedora no sentido do sinal e, se ele era decisivo, muda a escolha.
 
+Na decisão de conversar, a entrada do rastro diz também **com quem** foi a conversa (`with`, #144); a pessoa tem esse mesmo parceiro
+como alvo da ação, e é para ele que o corpo se vira no cliente.
+
 Log estruturado (campos tipados, não texto livre), sob o mesmo teto de bytes/NPC da Fase 9 —
 e só grava quando o NPC está no escopo observado (`observational-lod.md` task 13): ninguém
 audita a decisão de quem ninguém está olhando.

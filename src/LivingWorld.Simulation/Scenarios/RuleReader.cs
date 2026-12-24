@@ -29,7 +29,7 @@ internal static class RuleReader
     private static readonly Type[] Validators =
     [
         typeof(WorldRulesScenarioLoader), typeof(LivingWorld.Domain.Cosmos.CosmosValidation), typeof(LivingWorld.Domain.Astronomy.PlanetAstronomy),
-        typeof(LivingWorld.Domain.Tectonics.PlanetTectonics),
+        typeof(LivingWorld.Domain.Tectonics.PlanetTectonics), typeof(LivingWorld.Domain.Health.DiseaseProfileCheck),
     ];
 
     /// <summary>Campos em que o negativo tem sentido, embora o padrão seja zero ou mais.</summary>

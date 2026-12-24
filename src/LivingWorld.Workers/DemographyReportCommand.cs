@@ -31,6 +31,7 @@ public static class DemographyReportCommand
             extraordinary: powers?.Invoke(), cityLayout: CityLayoutSwitch.Rules(), climateRules: WeatherSwitch.ClimateRules(), // AD-173, AD-180
             naturalWaterRules: CityLayoutSwitch.NaturalWaterRules(), // AD-185
             presenceRules: PresenceSwitch.Rules(), // #68
+            dearthRules: DearthSwitch.Rules(), // #191
             create: scenarioJson is null ? null : ScenarioSource.World(scenarioJson, firstSeed + (ulong)i),
             observe: powers is null ? null : world => { powerTallies[i] = new PowerGeneticsReport.Tally(world); return null; },
             afterMonth: powers is null ? null : (_, m) => powerTallies[i]!.SampleMonth(m)));

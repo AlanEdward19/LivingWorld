@@ -168,7 +168,7 @@ public static class PeriodDefinitionValidator
         { Rules = null! };
         if (rules.Error is { } wrong)
             return Result<PeriodDefinition>.Fail(wrong);
-        var rest = ScenarioWorldRules.Load(json, rules);
+        var rest = ScenarioWorldRules.Load(json, rules, definition.Disease);
         return rest.IsSuccess ? Result<PeriodDefinition>.Ok(definition with { Rules = rest.Value! }) : Result<PeriodDefinition>.Fail(rest.Error!);
     }
 

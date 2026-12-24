@@ -2,12 +2,15 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Cosmos;
+using LivingWorld.Domain.Cultures;
 using LivingWorld.Domain.Ecology;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Invention;
+using LivingWorld.Domain.Organizations;
 using LivingWorld.Domain.Performance;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
@@ -19,17 +22,19 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Simulation.Scenarios;
 
 /// <summary>As regras do mundo que não têm bloco próprio no cenário, ou cujo bloco só liga e desliga (#162): o padrão de sempre, os interruptores
-/// (<c>CropYear</c>, <c>NaturalWater</c>, <c>Invention</c>, <c>Brain</c>, <c>Players</c>, <c>Naming</c>, <c>Cosmos</c>, <c>Presence</c>) e, por cima, o bloco <c>Rules</c>.</summary>
+/// (<c>CropYear</c>, <c>NaturalWater</c>, <c>Invention</c>, <c>Brain</c>, <c>Players</c>, <c>Naming</c>, <c>HouseholdCare</c>, <c>Cosmos</c>, <c>Presence</c>, <c>Dearth</c>,
+/// <c>CultureValues</c>, <c>Organizations</c>) e, por cima, o bloco <c>Rules</c>.</summary>
 public sealed record ScenarioWorldRules(
     FamilyRules Family, LifeStageRules LifeStage, BodyRules Body, PerfRules Perf, HistoryRules History,
     IReadOnlyList<AnimalSpeciesRules> AnimalSpecies, IReadOnlyList<PlantSpeciesRules> PlantSpecies,
     IReadOnlyList<BiomeSeasonTemperatureRules> BiomeSeasonTemperature, CombatRules Combat,
     AgricultureRules Agriculture, NaturalWaterRules NaturalWater,
-    InventionRules? Invention, BrainRules? Brain, PlayerRules? Player, CosmosRules? Cosmos, PresenceRules? Presence)
+    InventionRules? Invention, BrainRules? Brain, PlayerRules? Player, CosmosRules? Cosmos, PresenceRules? Presence,
+    DearthRules? Dearth, CultureRules? Culture, OrganizationRules? Organization)
 {
     private static readonly string[] Switches = ["CropYear", "NaturalWater", "Invention", "Brain"];
 
-    public static Result<ScenarioWorldRules> Load(string json, ScenarioRules rules)
+    public static Result<ScenarioWorldRules> Load(string json, ScenarioRules rules, DiseaseRules? diseases = null)
     {
         var root = JsonNode.Parse(json)!.AsObject();
         foreach (var block in Switches)
@@ -37,6 +42,8 @@ public sealed record ScenarioWorldRules(
                 return Result<ScenarioWorldRules>.Fail($"{block}.Enabled: true ou false");
         // AD-183: costume de nome declarado (bloco opcional Naming); ausente = o sorteio por cultura
         var family = LivingWorld.Simulation.Population.Naming.NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules);
+        if (!family.IsSuccess) return Result<ScenarioWorldRules>.Fail(family.Error!);
+        family = LivingWorld.Simulation.Population.Family.HouseholdCareScenarioBlock.Apply(json, family.Value!); // #151
         if (!family.IsSuccess) return Result<ScenarioWorldRules>.Fail(family.Error!);
 
         // AD-196: o que acontece com quem some e não volta é dado de cenário; ausente = padrão
@@ -68,8 +75,15 @@ public sealed record ScenarioWorldRules(
         var presence = LivingWorld.Simulation.Population.Presence.PresenceScenarioBlock.Read(json); // #68
         if (!presence.IsSuccess) return Result<ScenarioWorldRules>.Fail(presence.Error!);
 
-        var invention = InventionScenarioReader.Read(root["Invention"]); // AD-141, #176
+        var invention = InventionScenarioReader.Read(root["Invention"], diseases ?? DiseaseRules.Disabled); // AD-141, #176, #177, #179
         if (!invention.IsSuccess) return Result<ScenarioWorldRules>.Fail(invention.Error!);
+
+        var dearth = LivingWorld.Simulation.Economy.Relief.DearthScenarioBlock.Read(json); // #191
+        if (!dearth.IsSuccess) return Result<ScenarioWorldRules>.Fail(dearth.Error!);
+        var cultures = LivingWorld.Simulation.Cultures.CultureScenarioBlock.Read(json); // #115
+        if (!cultures.IsSuccess) return Result<ScenarioWorldRules>.Fail(cultures.Error!);
+        var organizations = LivingWorld.Simulation.Organizations.OrganizationScenarioBlock.Read(json); // #116
+        if (!organizations.IsSuccess) return Result<ScenarioWorldRules>.Fail(organizations.Error!);
 
         var world = new ScenarioWorldRules(
             rules.Over(nameof(WorldState.FamilyRules), family.Value!),
@@ -94,7 +108,12 @@ public sealed record ScenarioWorldRules(
             rules.Over<BrainRules?>(nameof(WorldState.BrainRules), Off(root, "Brain") ? null : BrainRules.Default, offBy: "Brain"),
             rules.Over(nameof(WorldState.PlayerRules), players),
             rules.Over(nameof(WorldState.CosmosRules), cosmos.Value, offBy: "Cosmos"),
-            rules.Over(nameof(WorldState.PresenceRules), presence.Value));
+            rules.Over(nameof(WorldState.PresenceRules), presence.Value),
+            rules.Over(nameof(WorldState.DearthRules), dearth.Value),
+            rules.Over(nameof(WorldState.CultureRules), cultures.Value!.Rules, offBy: Given(root, "CultureValues")),
+            rules.Over(nameof(WorldState.OrganizationRules), organizations.Value!.Rules, offBy: Given(root, "Organizations")));
+        if (rules.Error is null && world.Culture is { } culture && CultureModel.Create(culture) is { IsSuccess: false } wrongCulture)
+            return Result<ScenarioWorldRules>.Fail($"{ScenarioRules.BlockId}.Culture.{wrongCulture.Error}");
         return rules.Error is { } wrong ? Result<ScenarioWorldRules>.Fail(wrong)
             : WrongPossession(world.Player) is { } wrongMinutes ? Result<ScenarioWorldRules>.Fail($"{ScenarioRules.BlockId}.Player.{wrongMinutes}")
             : Result<ScenarioWorldRules>.Ok(world);
@@ -106,6 +125,9 @@ public sealed record ScenarioWorldRules(
         { SightingMinutesValue: < 1 or > 1440 } => "Possession.SightingMinutesValue: deve ficar entre 1 e 1440", // #1059
         _ => null,
     };
+
+    /// <summary>O nome do bloco, se o cenário o traz: com ele presente, a regra nula foi desligada de propósito.</summary>
+    private static string? Given(JsonObject root, string block) => root[block] is null ? null : block;
 
     private static bool Off(JsonObject root, string block) => root[block]?["Enabled"]?.GetValue<bool>() == false;
 }

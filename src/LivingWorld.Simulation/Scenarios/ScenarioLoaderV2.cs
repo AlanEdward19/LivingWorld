@@ -30,10 +30,11 @@ public static class ScenarioLoaderV2
     /// <param name="progress">AD-175: avisado com cada etapa de <see cref="ScenarioLoadStages"/> ao começá-la; só informa
     /// (a tela de carregamento do cliente), não muda nada no mundo nem na ordem do que é montado.</param>
     /// <param name="names">#732: recebe os nomes que o cenário declara e diz quais o mundo guarda (os que o período dele não tem). Nulo: não guarda nenhum.</param>
+    /// <param name="shared">As crônicas e as conversas que quem hospeda o mundo lê; sem elas, o relógio usa instâncias só dele.</param>
     public static Result<(WorldState World, WorldClock Clock)> LoadWorld(
         string json, int maxIterationsPerTick = 1000, Action<string>? progress = null,
-        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null) =>
-        Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false, names);
+        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null, HostedSystems? shared = null) =>
+        Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false, names, shared);
 
     /// <summary>#162: o mesmo mundo, com regras prontas em código no lugar das do JSON (o braço de comparação do teste de paridade).</summary>
     internal static Result<(WorldState World, WorldClock Clock)> LoadWorld(string json, IReadOnlyDictionary<string, object> codeRules) =>
@@ -62,7 +63,7 @@ public static class ScenarioLoaderV2
 
     private static Result<(WorldState World, WorldClock Clock)> Load(
         string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces,
-        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null, ScenarioRules? codeRules = null)
+        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null, HostedSystems? shared = null, ScenarioRules? codeRules = null)
     {
         progress?.Invoke(ScenarioLoadStages.Terrain);
         if (LivingWorld.Simulation.Packs.PeriodPacks.NotApplied(json) is { } packs) return Result<(WorldState, WorldClock)>.Fail(packs); // #812
@@ -114,7 +115,8 @@ public static class ScenarioLoaderV2
             writtenWeather?["Planet"]?["Atmosphere"] as System.Text.Json.Nodes.JsonObject);
         if (!litClimate.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(litClimate.Error!);
         var climateRules = stopAfterWorkplaces ? litClimate.Value
-            : LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather);
+            : LivingWorld.Simulation.Climate.WorldPlace.Settled(LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather),
+                rules.Cosmos is not null, definition.Map.Seed);
         if (!stopAfterWorkplaces) LivingWorld.Simulation.Climate.ScenarioPlanet.Release();
         var world = new WorldState(
             calendar, definition.Map.Seed, definition.Map,
@@ -138,8 +140,11 @@ public static class ScenarioLoaderV2
             objectCatalog: definition.Objects,
             agricultureRules: rules.Agriculture, naturalWaterRules: rules.NaturalWater);
         world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
+        world.UseDearth(rules.Dearth); // #191: bloco opcional Dearth
         if (names is not null) world.DeclareNames(names(PeriodCatalog.From(definition)));
         world.UseInvention(rules.Invention);
+        // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
+        // (cada sub-bloco, como Justice ou Court, muda só os campos que traz; o validador do período já recusou o campo errado pelo nome)
         world.UseCrime(definition.Crime);
         world.UseBrain(rules.Brain);
         // #690: linhas do tempo e universos; bloco opcional {"Multiverse": {...}}; ausente = desligado, mundo igual ao de antes
@@ -150,6 +155,8 @@ public static class ScenarioLoaderV2
         world.UseMultiverse(multiverse.Value);
         if (rules.Player is { } players) world.UsePlayers(players);
         world.UsePresence(rules.Presence);
+        world.UseCultures(rules.Culture); // #115: sem o bloco opcional CultureValues o mundo é o de antes
+        world.UseOrganizations(rules.Organization); // #116: idem, bloco Organizations
         world.UseCosmos(rules.Cosmos);
         var poolLife = LivingWorld.Simulation.Cities.Pool.PoolLifeScenarioBlock.Read(json);
         if (!poolLife.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(poolLife.Error!);
@@ -353,7 +360,7 @@ public static class ScenarioLoaderV2
         // catálogo antes de qualquer sistema do mesmo tick sortear profissão por ele
         // (NatalitySystem/MaterializationSystem/PopulationSeeder).
         IReadOnlyList<ISimulationSystem> systems =
-            ScenarioRunner.DefaultSystems(extraordinary: definition.Extraordinary);
+            ScenarioRunner.DefaultSystems(conversationSessions: shared?.Conversations, chronicles: shared?.Chronicles, extraordinary: definition.Extraordinary);
 
         // #269: o tempo do dia roda na primeira hora do dia; um mundo que começa às 07:00 ficava sem tempo (e sem nascer nem pôr do sol do motor: o cliente caía no 5–19 de
         // sempre e a luz só mudava de um dia para o outro) até a meia-noite. Gera o tempo do dia de partida já na carga.

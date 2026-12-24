@@ -17,14 +17,14 @@ public static class LifeEventIntake
     private const string DeathSource = "NpcDeath";
     private const string BirthSource = "NatalitySystem";
 
-    public static void OnEvent(WorldState world, WorldEventKind kind, string payload, string sourceSystem, long tick)
+    public static void OnEvent(WorldState world, WorldEventKind kind, string payload, string sourceSystem, long tick, Scheduling.TickContext? ctx = null)
     {
         switch (kind)
         {
             case WorldEventKind.Death or WorldEventKind.Starvation or WorldEventKind.Dehydration or WorldEventKind.Exhaustion
                 or WorldEventKind.Disease or WorldEventKind.MaternalDeath or WorldEventKind.Homicide or WorldEventKind.Executed
                 when sourceSystem == DeathSource:
-                if (FindAt(world, payload, 0) is { } dead) Mourn(world, dead, tick);
+                if (FindAt(world, payload, 0) is { } dead) Mourn(world, dead, tick, ctx);
                 return;
             case WorldEventKind.PresumedDead:
                 // AD-196: a morte presumida enluta como uma morte, venha de NpcDeath ou do declarado que segue vivo e sumido
@@ -33,7 +33,7 @@ public static class LifeEventIntake
             case WorldEventKind.Accident or WorldEventKind.OldAge
                 when sourceSystem == DeathSource && world.NeedsRules.Psyche.MournEveryDeath:
                 // AD-166: a morte por acidente ou velhice enluta como as outras
-                if (FindAt(world, payload, 0) is { } departed) Mourn(world, departed, tick);
+                if (FindAt(world, payload, 0) is { } departed) Mourn(world, departed, tick, ctx);
                 return;
             case WorldEventKind.TheftCommitted when Field(payload, 7) == "levou":
                 // AD-150: a vítima sente a perda mesmo sem saber quem foi (quem foi, se souber, vem no TheftDiscovered)
@@ -87,6 +87,11 @@ public static class LifeEventIntake
                     Experience(world, stayer, abandoned ? LifeEventKind.Abandoned : LifeEventKind.Separated, leaver, tick);
                     return;
                 }
+            case WorldEventKind.CourtshipRejected when Field(payload, 0) == nameof(LivingWorld.Domain.Population.Family.CourtshipRejectionReason.SemResposta):
+                // #923: o noivado que não andou acaba com tristeza dos dois, mais leve que o fim de um casamento
+                Experience(world, IdAt(payload, 1), LifeEventKind.Separated, IdAt(payload, 2), tick, 0.5);
+                Experience(world, IdAt(payload, 2), LifeEventKind.Separated, IdAt(payload, 1), tick, 0.5);
+                return;
             case WorldEventKind.AffairDiscovered:
                 {
                     long betrayed = IdAt(payload, 0), unfaithful = IdAt(payload, 1);
@@ -119,6 +124,7 @@ public static class LifeEventIntake
                     return;
                 }
             case WorldEventKind.OrphanTakenIn:
+            case WorldEventKind.ElderTakenIn: // #151: quem é acolhido guarda quem o acolheu
                 Experience(world, IdAt(payload, 0), LifeEventKind.TakenIn, IdAt(payload, 1), tick);
                 return;
             case WorldEventKind.DesignPrototyped when world.InventionRules is { } invention && Field(payload, 2) is "0" or "3":
@@ -154,7 +160,7 @@ public static class LifeEventIntake
 
     /// <summary>Quem morreu enluta cônjuge, pais, filhos, irmãos e amigos, cada um na medida do vínculo. Filhos e irmãos são
     /// achados numa passada pelos vivos: a morte é rara, então isso custa pouco por ano mesmo a milhares de NPCs.</summary>
-    private static void Mourn(WorldState world, Npc dead, long tick)
+    private static void Mourn(WorldState world, Npc dead, long tick, Scheduling.TickContext? ctx = null)
     {
         var rules = world.NeedsRules.Psyche;
         if (!rules.Enabled) return;
@@ -193,9 +199,14 @@ public static class LifeEventIntake
             Offer(world.FindNpc(targets[i]), LifeEventKind.FriendDied, bond.Affection / 100.0);
         }
 
+        if (ctx is not null) DeathNews.Open(world, ctx, dead, mourned); // #144: quem não estava junto só sabe quando a notícia chega
+        var byPower = Gossip.OwnPowerDeath(world, dead.Id); // #1158: a causa fica com quem o perdeu
         foreach (var (id, (kind, scale)) in mourned)
             if (world.FindNpc(new NpcId(id)) is { } mourner)
+            {
+                if (byPower is not null) Gossip.LearnDeath(world, mourner, byPower, dead.CurrentLocation, from: null, tick);
                 PsycheMechanic.Experience(world, mourner, kind, deadId, tick, scale);
+            }
     }
 
     private static void Experience(WorldState world, long npcId, LifeEventKind kind, long other, long tick, double scale = 1.0,

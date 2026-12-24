@@ -123,6 +123,21 @@ func test_camera_sways_in_front_of_the_village() -> void:
 	backdrop.free()
 
 
+## #308: as alturas da serra são estáticas: quem volta ao menu saindo dela vê a vila do título no plano.
+func test_the_title_is_flat_after_a_world_of_hills_308() -> void:
+	var corners := PackedFloat32Array()
+	corners.resize(65 * 65)
+	corners.fill(30.0)
+	Grid.use_hills(corners.to_byte_array(), 64, 64)
+	var backdrop := _backdrop()
+	check(not Grid.hilly(), "as alturas do mundo anterior saíram")
+	eq(backdrop.stage.season.size(), 2, "o horizonte do título recebe a estação e a cor do rio")
+	for node: Node3D in backdrop.stage.buildings.nodes.values():
+		eq(float(node.get_meta("level", 0.0)), 0.0, "a casa fica no plano")
+	backdrop.free()
+	Grid.clear_hills()
+
+
 func test_title_shows_before_the_village_is_built() -> void:
 	FrameCost.unbounded_slices = false
 	var backdrop := _backdrop()

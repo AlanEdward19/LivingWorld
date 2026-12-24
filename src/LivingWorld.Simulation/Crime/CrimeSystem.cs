@@ -297,6 +297,7 @@ public sealed class CrimeSystem : ISimulationSystem
     {
         var parts = (evt.Payload ?? "").Split('|');
         if (parts.Length < 3) return;
+        if (Find(world, parts[1]) is { ControllerId: not null }) return; // #923: o crime que o motor sorteou não é cometido por quem é conduzido (parts[1] é sempre o autor)
         var rng = ctx.OneShot($"crime-act-{evt.Id}");
         if (parts[0] == "T" && world.TheftRules.Enabled)
         {

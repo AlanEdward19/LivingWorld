@@ -3,24 +3,60 @@
     "Scenario": "default",
     "Seed": 42,
     "Ticks": 3650,
-    "CanonicalHash": "f7cac20142dd92dee7cd8d3452d8dd8c6ed76df0a0ce52bd6639269670841f61"
+    "CanonicalHash": "031f57cbe56408c7fb2391febee916f516ee469592adfc5c6ab5c85b97b37576"
   },
   {
     "Scenario": "default",
     "Seed": 43,
     "Ticks": 3650,
-    "CanonicalHash": "133df7bbd65b8b05170b436da7f73423b3dcf886068e1e7717472fc09c68177f"
+    "CanonicalHash": "344600d65937dc0d03fc2aac73155529515c1ca99ee9898b20d30f5eb346a4af"
   },
   {
     "Scenario": "default",
     "Seed": 42,
     "Ticks": 100,
-    "CanonicalHash": "3294179105490eff2f03ee349a72a64725577ddafbc35794dc58be868f98950f"
+    "CanonicalHash": "087922021128d86024d3a5311ef0b35b7168a0efd6c938ecc63fee955fb9ab32"
   },
   {
     "Scenario": "default",
     "Seed": 42,
     "Ticks": 17280,
-    "CanonicalHash": "8d8ee587cf297133b82ae1e39931a8052c0f44e29a286ef144407bad25e9ef58"
+    "CanonicalHash": "50c61024e357903c07a086ee41c46002a4afae2e01bdf1f859bfeb3c201ec492"
+  },
+  {
+    "Scenario": "disease-evolution-off",
+    "Seed": 42,
+    "Ticks": 3650,
+    "CanonicalHash": "bc0090fb869d56f596c5911f2988333477be73de9dbe5c50974c3d726ea77f9b"
+  },
+  {
+    "Scenario": "disease-evolution-off",
+    "Seed": 42,
+    "Ticks": 17280,
+    "CanonicalHash": "fb34ba2f2d8f8d25be5eeab7e958e56240430a26e191f1abab7df8437bfc8f55"
+  },
+  {
+    "Scenario": "reproduction-extras-off",
+    "Seed": 42,
+    "Ticks": 3650,
+    "CanonicalHash": "b9377c7435a25c20871699a0a7719174c0e003a678f0bd8a66d991728a87ed8a"
+  },
+  {
+    "Scenario": "reproduction-extras-off",
+    "Seed": 42,
+    "Ticks": 17280,
+    "CanonicalHash": "1398ebddfc333e815e37992e7f641217b895122cb5710926bc7f3ad737d28d6c"
+  },
+  {
+    "Scenario": "household-care-off",
+    "Seed": 42,
+    "Ticks": 3650,
+    "CanonicalHash": "18a22240083fb520eeb39a416e75f41903c1b1e4b54cf55676dad1f7358093ce"
+  },
+  {
+    "Scenario": "household-care-off",
+    "Seed": 42,
+    "Ticks": 17280,
+    "CanonicalHash": "edbaca202b8cab98427c029e0f272a1e4cd925ae9f754e8c2d91b9df710fc3fd"
   }
 ]

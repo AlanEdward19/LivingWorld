@@ -149,6 +149,91 @@ func test_a_refused_action_warns_and_losing_control_ends_the_hud() -> void:
 	hud.free()
 
 
+## #908: o tempo do jogador, com o que ameaça o corpo e a perda dele, na forma do contrato.
+func _time(extra: Dictionary) -> Dictionary:
+	var view := {"rhythm": "RealTime", "timeScale": 1, "skipping": false, "sleeping": false, "canSkip": false, "playersPresent": 1, "tickDeltaMs": 60000}
+	view.merge(extra)
+	return {"status": 200, "body": view}
+
+
+const THIRSTY := "Perigo: você está morrendo de sede. Beba água já."
+
+
+func test_a_refused_order_on_a_dead_body_says_what_it_died_of() -> void: # #908
+	var transport := _transport()
+	var hud := _hud(transport)
+	await hud.incarnate(7, "Ana")
+	transport.on("GET /players/p-1/time", _time({"loss": {"npcId": 7, "cause": "Dehydration", "text": "morreu de sede", "atMs": 1}}))
+	transport.on("POST /players/p-1/action", {"status": 404, "body": {"error": "not_found: jogador não controla este NPC"}})
+
+	await hud.act("Eat")
+
+	eq(hud.is_active, false)
+	eq(hud.status_text, "Ana morreu de sede. Você não controla mais Ana.")
+	hud.free()
+
+
+func test_the_clock_reading_tells_the_death_even_without_an_order_and_ignores_another_body() -> void: # #908
+	var transport := _transport()
+	var hud := _hud(transport)
+	await hud.incarnate(7, "Ana")
+	transport.on("GET /players/p-1/time", _time({"loss": {"npcId": 9, "cause": "Dehydration", "text": "morreu de sede", "atMs": 1}}))
+	await hud.refresh_time()
+	eq(hud.is_active, true, "a morte de outro corpo não tira este")
+
+	transport.on("GET /players/p-1/time", _time({"loss": {"npcId": 7, "cause": "frio", "text": "morreu de frio", "atMs": 1}}))
+	await hud.refresh_time()
+
+	eq(hud.is_active, false)
+	eq(hud.status_text, "Ana morreu de frio. Você não controla mais Ana.")
+	hud.free()
+
+
+func test_a_danger_warns_once_leaves_the_screen_when_over_and_warns_again_if_it_returns() -> void: # #908
+	var transport := _transport()
+	var hud := _hud(transport)
+	var held: Array = []
+	var gone: Array = []
+	hud.held_warning.connect(func(text: String): held.append(text))
+	hud.warning_gone.connect(func(prefix: String): gone.append(prefix))
+	await hud.incarnate(7, "Ana")
+	var danger := _time({"danger": [{"id": "thirst", "text": THIRSTY}]})
+
+	transport.on("GET /players/p-1/time", danger)
+	await hud.refresh_time()
+	await hud.refresh_time()
+	eq(held, [THIRSTY], "um aviso por perigo, não um por leitura")
+	eq(gone, [])
+
+	transport.on("GET /players/p-1/time", _time({}))
+	await hud.refresh_time()
+	eq(gone, [THIRSTY], "bebeu: o aviso sai")
+
+	transport.on("GET /players/p-1/time", danger)
+	await hud.refresh_time()
+	eq(held.size(), 2, "voltou o perigo, volta o aviso")
+	hud.free()
+
+
+func test_the_boarding_house_is_told_once_with_the_rent() -> void: # #908
+	var transport := _transport()
+	var hud := _hud(transport)
+	var held: Array = []
+	hud.held_warning.connect(func(text: String): held.append(text))
+	await hud.incarnate(7, "Ana")
+	var text := "Você mora num quarto de pensão: 100 moedas por mês."
+
+	transport.on("GET /players/p-1/time", _time({"lodging": {"buildingId": 12, "rentPerMonth": 100, "text": text}}))
+	await hud.refresh_time()
+	await hud.refresh_time()
+	eq(held, [text], "dito uma vez, não a cada leitura")
+
+	transport.on("GET /players/p-1/time", _time({}))
+	await hud.refresh_time()
+	eq(held.size(), 1, "saiu da pensão: nada a dizer")
+	hud.free()
+
+
 func test_logout_posts_and_shows_that_the_character_disappeared_without_an_internal_tick() -> void:
 	var transport := _transport()
 	var hud := _hud(transport)
@@ -233,16 +318,6 @@ func test_responses_are_checked_against_frozen_shapes() -> void:
 	hud.free()
 
 
-func _find_button(node: Node, text: String) -> Button:
-	for child in node.get_children():
-		if child is Button and child.text == text:
-			return child
-		var found := _find_button(child, text)
-		if found != null:
-			return found
-	return null
-
-
 func _app_transport() -> Object:
 	var transport := _transport()
 	transport.on("GET /visual/catalog/actions", {"status": 200, "body": CATALOG})
@@ -266,7 +341,8 @@ func test_app_button_and_i_key_incarnate_the_selected_npc_and_the_camera_follows
 	app.world_view.npc_nodes[7] = node
 	await app.select_npc(7)
 
-	_find_button(app.npc_panel, "Jogar com esta pessoa (I)").pressed.emit()
+	eq(app.inspector.main_button.text, "Jogar com esta pessoa (I)")
+	app.inspector.main_button.pressed.emit()
 	await tree.process_frame
 	eq(app.player_hud.is_active, true, "o botão encarna")
 	eq(app.rig.following, node, "a câmera segue o personagem")
