@@ -48,6 +48,27 @@ public sealed class NameEndpointsTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(text, JsonNode.Parse(await client.GetStringAsync("/names"))![0]!["text"]!.GetValue<string>());
     }
 
+    /// <summary>Os nomes crescem no laço de tick: a ficha da peça espera a trava da biblioteca, como <c>/names</c>.</summary>
+    [Theory]
+    [InlineData("/names")]
+    [InlineData("/designs/1")]
+    [InlineData("/designs/by-fact/1")]
+    public async Task Names_are_read_under_the_lock_of_the_tick_loop(string route)
+    {
+        var client = _factory.CreateClient();
+        await client.GetAsync(route); // a primeira chamada paga a subida do servidor
+        var library = _factory.Services.GetRequiredService<LivingWorld.Api.World.SavedWorldLibrary>();
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var tick = new Thread(() => { lock (library.Gate) { held.Set(); release.Wait(); } });
+        tick.Start();
+        held.Wait();
+        var read = client.GetAsync(route);
+        try { Assert.NotSame(read, await Task.WhenAny(read, Task.Delay(500))); }
+        finally { release.Set(); tick.Join(); }
+        await read;
+    }
+
     /// <summary>#61: ideologia, cultura, remédio e organização também têm nome e uma frase que diz o que são; a ideologia aparece em <c>GET /cultures</c>.</summary>
     [Fact]
     public async Task What_people_believe_make_and_found_is_named_and_said_in_words()
