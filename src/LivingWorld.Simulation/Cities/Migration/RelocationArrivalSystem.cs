@@ -53,6 +53,7 @@ public sealed class RelocationArrivalSystem : ISimulationSystem
 
             foreach (var npc in aliveMembers.OrderBy(npc => npc!.Id.Value))
                 npc!.JoinCity(destinationCityId);
+            LivingWorld.Simulation.Invention.Hands.HouseMoves(world, household, destination.Location); // #1228
             household.CompleteRelocation(destinationCityId, destination.Location);
             foreach (var npc in aliveMembers)
                 if (npc!.Arms is not null) LivingWorld.Simulation.Population.Family.ChildCare.OnDecided(world, npc); // #201: a casa é aqui: as pequenas descem do colo

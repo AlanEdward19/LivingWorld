@@ -181,7 +181,7 @@ public static partial class PowerMobility
     internal static string? ClimbRefusal(WorldState world, Npc npc, CellCoord? target, double heightM)
     {
         if (heightM < 0) return "z: a altura começa em 0";
-        if (PowerCombat.IsHeld(world, npc)) return $"{PlayerCommands.Conflict} movement: {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("preso", "presa", npc.Sex)}";
+        if (PowerCombat.IsHeld(world, npc)) return $"{PlayerCommands.Conflict} movement: {npc.Name} está {PowerCombat.HeldWord(npc)}";
         var air = AirOf(world, npc)!;
         if (world.FindBuilding(new BuildingId(air.AnchorBuilding ?? 0)) is not { } building) return $"{PlayerCommands.Conflict} movement: a parede não está mais ali";
         if (!OnRoof(world, npc, air)) return heightM <= 0 ? DeadEnd(world, npc, air, _ => PlayerGround.PoseOf(world, npc)) : null;

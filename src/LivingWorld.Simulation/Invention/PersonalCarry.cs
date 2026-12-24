@@ -383,9 +383,9 @@ public static class PersonalCarry
             if (home is { IsEmpty: false })
             {
                 home.Deposit(new ResourceType(load.ResourceId), load.Quantity); // casa desfeita não guarda nada
-                if (load.Owner == Hands.Work) world.RecordResourceProduced(new ResourceType(load.ResourceId), load.Quantity); // volta à conta (AD-195)
+                if (Hands.Kind(load.Owner) == Hands.Work) world.RecordResourceProduced(new ResourceType(load.ResourceId), load.Quantity); // volta à conta (AD-195)
             }
-            else if (load.Owner != Hands.Work) world.RecordResourceConsumed(new ResourceType(load.ResourceId), load.Quantity);
+            else if (Hands.Kind(load.Owner) != Hands.Work) world.RecordResourceConsumed(new ResourceType(load.ResourceId), load.Quantity);
             ledger.Carry(npcId, load.ResourceId, -load.Quantity, load.Owner);
         }
     }
