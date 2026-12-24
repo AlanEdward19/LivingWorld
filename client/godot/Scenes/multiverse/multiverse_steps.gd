@@ -8,7 +8,8 @@ extends RefCounted
 ## (Apagar esta linha) · mvyes (confirma apagar) · mvwalk[:rótulo] (Abrir à minha frente, anda até lá e mede como mvgo) ·
 ## mvdoor (só abre a passagem na rua) · #1167, quem joga: mvmeans[:object] (abre a régua do poder que atravessa, ou do objeto nas mãos) ·
 ## mvhold[:segundos] (segura até chegar, medindo como mvgo; com segundos, solta antes) · mvdiary (o que o personagem sabe) ·
-## mvplace:wall (leva o corpo a encarar a parede mais perto) · mvplace:slope (leva-o à ladeira mais forte em volta, virado para cima).
+## mvplace:wall (leva o corpo a encarar a parede mais perto) · mvplace:slope (leva-o à ladeira mais forte em volta, virado para cima) ·
+## mvother:poder (quem administra dá o poder a quem está mais perto na rua e manda usá-lo; o corpo vai até perto e olha: a passagem dos outros).
 
 const FrameClock := preload("res://Scenes/dev/frame_clock.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -35,6 +36,9 @@ static func run_step(app: Node, name: String, arg: String, rest: Array) -> bool:
 		return false
 	if name == "mvplace":
 		print("mvplace: ", await _place(app, arg))
+		return false
+	if name == "mvother":
+		print("mvother: ", await _other(app, arg))
 		return false
 	var screen = gate.screen
 	if screen == null and name == "mvclose":
@@ -158,6 +162,40 @@ static func _place(app: Node, where: String) -> String:
 	await steps.run(app, ["walkto:%f,%f,2.5" % [beyond.x, beyond.y]])
 	var there := Vector2(actor.position.x, actor.position.z) / Grid.CELL
 	return "parede a %.1f m, dentro=%s" % [there.distance_to(goal) * Grid.cell_meters, app.stage != null and app.stage.active]
+
+
+## A passagem de quem não é o jogador, vista de perto.
+static func _other(app: Node, power: String) -> String:
+	var actor = app.player_actor()
+	if actor == null:
+		return "FALHOU, ninguém é conduzido"
+	var chosen = null
+	var id := -1
+	for other in app.world_view.npc_nodes:
+		var node = app.world_view.npc_nodes[other]
+		if node == actor or not node.is_visible_in_tree():
+			continue
+		if chosen == null or node.position.distance_to(actor.position) < chosen.position.distance_to(actor.position):
+			chosen = node
+			id = int(other)
+	if chosen == null:
+		return "FALHOU, ninguém à vista"
+	var steps = load("res://Scenes/dev_steps.gd")
+	var way: Vector3 = actor.position.direction_to(chosen.position)
+	var stop: Vector3 = chosen.position - way * Grid.units(5.0)
+	if actor.position.distance_to(chosen.position) > Grid.units(6.0):
+		await steps.run(app, ["walkto:%f,%f,40" % [stop.x / Grid.CELL, stop.z / Grid.CELL]])
+	for verb in ["grant", "invoke"]:
+		var response: Dictionary = await app.api.transport.request("POST", "/authoring/npcs/%d/extraordinary/%s" % [id, verb], {"powerId": power})
+		if verb == "invoke" and int(response.get("status", 0)) >= 300:
+			return "FALHOU, o motor recusou: %s" % response
+	var until := Time.get_ticks_msec() + 15000
+	while app.multiverse.watch == null and Time.get_ticks_msec() < until:
+		await app.get_tree().process_frame
+	if not is_instance_valid(chosen):
+		return "FALHOU, a pessoa saiu de vista"
+	await steps.run(app, ["walkto:%f,%f,0.2" % [chosen.position.x / Grid.CELL, chosen.position.z / Grid.CELL]])
+	return "%s a %.1f m, %s" % [app.store.npcs.get(id, {}).get("name", id), actor.position.distance_to(chosen.position) / Grid.CELL * Grid.cell_meters, "à vista" if app.multiverse.watch != null else "FALHOU, ninguém percebeu"]
 
 
 ## Para onde o chão sobe em `at`, e quanto por unidade.

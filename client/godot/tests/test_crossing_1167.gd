@@ -314,19 +314,50 @@ func test_the_portal_opens_before_the_wall_and_never_through_it() -> void:
 	var build := func(rects: Array) -> void:
 		app.world_view.buildings.nodes[900].set_meta("solid", rects.map(func(r): return AABB(Vector3(r.position.x, 0, r.position.y) * Grid.CELL, Vector3(r.size.x, 3, r.size.y) * Grid.CELL)))
 	var meters := func() -> float: return at.call().distance_to(from) * Grid.cell_meters
+	var clear := func() -> bool: # o anel que se desenha, de ponta a ponta, sem entrar em parede
+		var middle: Vector2 = at.call()
+		var half: Vector2 = from.direction_to(middle).orthogonal() * Glow.RING * Glow.PortalDoor.LOOK.scale * glow.size
+		return app.world_view.buildings.nodes[900].get_meta("solid").all(func(wall): return range(-10, 11).all(func(i):
+			return not Rect2(wall.position.x, wall.position.z, wall.size.x, wall.size.z).has_point((middle + half * i / 10.0) * Grid.CELL)))
 	build.call([Rect2(-2, 1.5 + Grid.units(1.6), 7, 0.1)])
 	check(at.call().y < 1.5 + Grid.units(1.6) and meters.call() >= Glow.LEAST_M, "com a parede a 1,6 m, mais perto: %s" % at.call())
 	eq(snappedf(at.call().x, 0.01), 1.5, "e ainda à frente")
 	build.call([Rect2(-2, 1.5 + Grid.units(0.6), 7, 0.1)])
 	check(at.call().y < 1.5 + Grid.units(0.6) and meters.call() >= Glow.LEAST_M, "de cara para ela, vira-se: %s" % at.call())
+	check(clear.call(), "e o anel inteiro cabe ao lado dela")
 	build.call([Rect2(0, 0, 3, 0.1), Rect2(0, 3, 3, 0.1), Rect2(0, 0, 0.1, 3), Rect2(3, 0, 0.1, 3)])
 	check(Rect2(0.1, 0.1, 2.9, 2.9).has_point(at.call()), "num quarto pequeno, dentro dele: %s" % at.call())
-	var side := Grid.units(0.8) # um corredor de 1,6 m: o anel inteiro não cabe
-	build.call([Rect2(1.5 - side - 0.1, -3, 0.1, 10), Rect2(1.5 + side, -3, 0.1, 10)])
-	check(at.call().distance_to(from) * Grid.cell_meters >= Glow.LEAST_M and glow.size == Glow.TIGHT, "no corredor estreito, menor: %s" % glow.size)
+	check(clear.call(), "com o anel inteiro dentro do quarto")
+	for wide in [1.6, 2.0]: # corredores em que o anel inteiro (2,2 m) não cabe
+		var side := Grid.units(wide / 2.0)
+		build.call([Rect2(1.5 - side - 0.1, -3, 0.1, 10), Rect2(1.5 + side, -3, 0.1, 10)])
+		check(meters.call() >= Glow.LEAST_M and glow.size == Glow.TIGHT, "no corredor de %.1f m, menor: %s" % [wide, glow.size])
+		check(clear.call(), "e o anel cabe entre as paredes dele")
 	build.call([])
 	at.call()
 	eq(glow.size, 1.0, "e com espaço, inteira")
+	app.queue_free()
+
+
+## Num mundo com serra o barranco conta como parede: a passagem se abre onde dá para entrar andando; na rampa suave, à frente e no chão dela.
+func test_the_portal_opens_where_he_can_walk_in_and_not_up_the_bank() -> void:
+	var app = await _play(_transport())
+	var actor = app.player_actor()
+	actor.rotation.y = 0.0 # olha para +z, morro acima
+	var glow := Glow.new(app)
+	for rise in [2.0, 0.25]: # metros por célula: barranco e rampa
+		var corners := PackedFloat32Array()
+		for z in 21:
+			for x in 21:
+				corners.append(maxf(z - 10.0, 0.0) * rise)
+		Grid.use_hills(corners.to_byte_array(), 20, 20)
+		actor.position = Vector3(10.5, Grid.lift_at(10.5, 10.0), 10.0) * Grid.CELL
+		var at: Vector3 = glow.spot(actor)
+		var far := Vector2(at.x - actor.position.x, at.z - actor.position.z).length() / Grid.CELL * Grid.cell_meters
+		check(absf(at.y - actor.position.y) <= Grid.units(Glow.STEP_M), "na altura dos pés: %.2f" % (at.y - actor.position.y))
+		check(far >= Glow.LEAST_M and absf(at.y - Grid.lift_at(at.x, at.z)) < 0.01, "a %.1f m e no chão" % far)
+		eq(absf(at.x - actor.position.x) < 0.01 and at.z > actor.position.z, rise < 1.0, "só a rampa deixa abrir à frente")
+	Grid.clear_hills()
 	app.queue_free()
 
 

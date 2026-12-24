@@ -10,10 +10,11 @@ const AURA := {"id": "concentracao", "kind": "aura", "colors": ["#ffd27a", "#5b7
 	"sound": {"wave": "sine", "baseHz": 110, "sweep": 0.2, "noise": 0.2, "gain": 0.3}}
 const AHEAD_M := 2.2 ## onde a passagem se abre, com o caminho livre
 const LEAST_M := 1.0 ## mais perto que isto da parede, abre-se para outro lado
-const HALF_M := 0.75 ## a metade da largura do anel aceso
-const TIGHT := 0.6 ## num corredor em que ele não cabe, abre-se uma passagem deste tamanho
+const RING := preload("res://Scenes/power/kinds/portal.gd").RING ## a meia largura do anel aceso, em células, na escala 1
+const TIGHT := 0.55 ## num corredor em que ele não cabe, abre-se uma passagem deste tamanho
 const GAP_M := 0.15 ## a folga até a parede
 const PROBE_M := 0.15
+const STEP_M := 0.8 ## mais alto ou mais fundo que isto em relação aos pés, ninguém entraria andando: conta como parede
 const SHARE := {"prepare": 0.45, "open": 1.0} ## a força da cena no fim de cada etapa
 
 var app
@@ -64,6 +65,11 @@ func spot(actor) -> Vector3:
 	var from := Vector2(actor.position.x, actor.position.z) / Grid.CELL
 	var walls: Array = app.player_neighborhood(from)[0].map(func(entry): return (entry[0] as Rect2).grow(Grid.units(GAP_M)))
 	var ground = app.player_hud.body.ground if actor == app.player_actor() else null
+	var height := func(at: Vector2) -> float: # o andar da casa é plano
+		if app.stage != null and app.stage.active:
+			return actor.position.y
+		var y: float = app.world_view.ground_at(Vector3(at.x, 0, at.y) * Grid.CELL)
+		return Grid.lift_at(at.x * Grid.CELL, at.y * Grid.CELL) if is_nan(y) else y
 	var heading := Vector2(sin(actor.rotation.y), cos(actor.rotation.y))
 	var way := heading
 	var far := -1.0
@@ -71,7 +77,7 @@ func spot(actor) -> Vector3:
 		size = fits
 		for turn in [0, 1, -1, 2, -2, 3, -3, 4]:
 			var side: Vector2 = heading.rotated(turn * PI / 4.0)
-			var free := _free(from, side, walls, ground, fits * Grid.units(HALF_M))
+			var free := _free(from, side, walls, ground, height, fits * RING * PortalDoor.LOOK.scale)
 			if free > far + 0.05:
 				far = free
 				way = side
@@ -80,22 +86,24 @@ func spot(actor) -> Vector3:
 		if far >= Grid.units(LEAST_M):
 			break
 	var at := from + way * far
-	var height: float = actor.position.y if app.stage != null and app.stage.active else app.world_view.ground_at(Vector3(at.x, 0, at.y) * Grid.CELL)
-	return Vector3(at.x * Grid.CELL, actor.position.y if is_nan(height) else height, at.y * Grid.CELL)
+	return Vector3(at.x * Grid.CELL, height.call(at), at.y * Grid.CELL)
 
 
-## A que distância (em células) de `from`, no rumo `way`, cabe a passagem mais longe: o caminho até ela livre das paredes desenhadas e do chão que o
-## motor não deixa pisar, e o anel dela, de meia largura `half` (em células), sem encostar em parede. 0 = não cabe.
-static func _free(from: Vector2, way: Vector2, walls: Array, ground, half: float) -> float:
+## A que distância (em células) de `from`, no rumo `way`, cabe a passagem mais longe: o caminho até ela livre das paredes desenhadas do chão que o motor não
+## deixa pisar e do barranco, e o anel dela, de meia largura `half` (em células), sem encostar em parede. 0 = não cabe.
+static func _free(from: Vector2, way: Vector2, walls: Array, ground, height: Callable, half: float) -> float:
 	var most := Grid.units(AHEAD_M)
 	var went := 0.0
 	var fits := 0.0
+	var foot: float = height.call(from)
 	while went < most - 0.001:
 		var next := minf(went + Grid.units(PROBE_M), most)
 		var at := from + way * next
 		if _in_wall(at, walls) and not _in_wall(from + way * went, walls): # quem já está rente à parede se afasta dela
 			break
 		if ground != null and ground.is_valid() and not ground.can_step(Vector2i((from + way * went).floor()), Vector2i(at.floor())):
+			break
+		if absf(height.call(at) - foot) > Grid.units(STEP_M):
 			break
 		went = next
 		if not [-1.0, -0.67, -0.33, 0.0, 0.33, 0.67, 1.0].any(func(part): return _in_wall(at + way.orthogonal() * half * part, walls)):
