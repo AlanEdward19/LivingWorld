@@ -11,6 +11,7 @@ const SkyWatch := preload("res://Scenes/sky/sky_watch.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const Works := preload("res://Store/work_book.gd")
 const WorkDescribe := preload("res://Scenes/work_describe.gd")
+const WellDescribe := preload("res://Scenes/well_describe.gd")
 const ActionMenu := preload("res://Scenes/action_menu.gd")
 const SheetActions := preload("res://Scenes/sheet_actions.gd") ## #1190: a ação principal e o "Mais"
 const PackView := preload("res://Scenes/pack_view.gd") ## #456: "Leva: 2 comida, 1,5 L de água" na ficha da pessoa
@@ -233,7 +234,7 @@ func refresh(auto: bool = false) -> void:
 	var kind := String(current.kind)
 	_kind.text = {"person": "Pessoa", "building": "Prédio", "city": "Cidade", "process": "Processo", "object": "Objeto",
 		"workplace": "Local de trabalho", "household": "Casa", "event": "Evento", "crop": "Lavoura", "animal": "Animal",
-		"fauna": "Bando", "leaving": "Espólio", "item": "Objeto inventado", "street": "Rua", "work": "Obra"}.get(kind, kind)
+		"fauna": "Bando", "leaving": "Espólio", "item": "Objeto inventado", "street": "Rua", "work": "Obra", "well": "Fonte de água"}.get(kind, kind)
 	if kind == Registry.LEAVING and SkyWatch.from_the_sky(store.leavings.get(int(current.id), {})):
 		_kind.text = "Do céu"
 	var links: Array = []
@@ -389,6 +390,8 @@ func _describe_sync(entity: Dictionary) -> Dictionary:
 			return Describe.street(store, String(id))
 		Registry.WORK: # AD-193
 			return WorkDescribe.describe(store, registry, WorkDescribe.work_of(store, int(id), server_body), hours_per_day.call(), date_of)
+		Registry.WELL: # #194
+			return WellDescribe.describe(store, int(id), server_body, date_of)
 	return {"text": "", "links": []}
 
 

@@ -973,6 +973,8 @@ func point_of(entity: Dictionary) -> Vector3:
 				return Vector3.INF
 			var at: Vector3 = world_view.building_center(int(work.building_id)) if int(work.building_id) >= 0 else Vector3.INF
 			return at if at != Vector3.INF else Grid.to_world(work.cell)
+		Registry.WELL:
+			return world_view.wells.positions.get("well:%d" % int(id), Vector3.INF)
 	return Vector3.INF
 
 
@@ -1754,20 +1756,20 @@ func _on_player_predicted(delta: Vector2i) -> void:
 	if node == null:
 		return
 	_predicted_from = node.cell
-	node.move_to(node.cell + delta, player_hud.step_seconds)
+	node.move_to(node.cell + delta, player_hud.step_seconds, true)
 
 
 func _on_player_confirmed(x: int, y: int) -> void:
 	var node = world_view.npc_nodes.get(player_hud.npc_id)
 	_predicted_from = Vector2i(x, y)
 	if node != null and node.cell != Vector2i(x, y):
-		node.move_to(Vector2i(x, y), 0.08) # o motor diz onde o corpo está: a previsão errada é corrigida
+		node.move_to(Vector2i(x, y), 0.08, true) # o motor diz onde o corpo está: a previsão errada é corrigida
 
 
 func _on_player_rejected() -> void:
 	var node = world_view.npc_nodes.get(player_hud.npc_id)
 	if node != null and node.cell != _predicted_from:
-		node.move_to(_predicted_from, 0.08)
+		node.move_to(_predicted_from, 0.08, true)
 
 
 ## #233: o alvo do E sob a mira ganha o anel (um só por vez); sem alvo ou fora do modo jogador, some.

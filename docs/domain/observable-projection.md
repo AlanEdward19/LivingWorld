@@ -23,6 +23,7 @@ passados 2 s com mais por entrar do que já entrou, vem um snapshot.
 | `cities[].density` (Mundo) | `inside`, `pooled`, `actions[]{action,count}`, `temperatureC` | quem está dentro, sem mandar cada um |
 | `buildings[]` | `floors`, `groundFootprint[]`, `value`, `lodging` | planta completa: prédio novo desenha pelo delta |
 | `npcs[]` (AD-185) | `routeDepartedTick`, `routeOver[]` (índices em `route`) | saída da viagem; células por cima (escada, laje, telhado) |
+| `npcs[]` (#653) | `postRoute[]` | os cantos do caminho da entrada do trabalho ao posto; ausente a até 1,5 célula dela |
 | `buildings[].lot` (AD-185) | `accessCells[]`, `accessViaBuildingId`, `accessState` (`reserved`/`planned`/`trodden`) | geometria do acesso |
 | `buildingStates[]` | `typeName`, `function`, `workplaceId`, `locationTypeId/Name`, `ownerId`, `householdIds`, `residentIds`, `workerIds`, `stock[]`, `pantryUnits`, `closed`, `lit` (AD-189) | função e ocupação; aceso = gente acordada dentro depois do pôr do sol |
 | `crops[]` | `plot`, `resourceId/Name`, `status`, `stage`, `fraction`, `thirsty`, `sownHectares`, `arableHectares`, `standing`, `farmId`, `ownerId`, `expectedHarvest` | lavoura |
