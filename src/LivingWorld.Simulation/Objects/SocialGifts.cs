@@ -67,9 +67,12 @@ internal static class SocialGifts
     internal static bool TryInitiate(WorldState world, TickContext ctx, Npc npc, SocialCatalog catalog, long nowMs)
     {
         if (world.Illness is not { Cases.Count: > 0 } ledger || !world.Extraordinary.Enabled) return false;
-        if (world.CarrierOf(npc.Id) is null && ledger.CaseOf(npc.Id.Value) is null) return false; // nem doente nem com dom: nada a oferecer nem a pedir
-        foreach (var c in ledger.Cases.ToArray()) // a conversa pode mudar o livro
+        bool bears = world.CarrierOf(npc.Id) is not null;
+        if (!bears && ledger.CaseOf(npc.Id.Value) is null) return false; // nem doente nem com dom: nada a oferecer nem a pedir
+        for (int i = 0; i < ledger.Cases.Count; i++) // por índice: uma recusa pode mudar o livro
         {
+            var c = ledger.Cases[i];
+            if (!bears && c.Npc != npc.Id.Value) continue; // sem dom, só a própria doença interessa
             if (c.EasedMs != 0 || nowMs < c.OnsetMs || world.FindNpc(new NpcId(c.Npc)) is not { IsAlive: true } sick || sick.City != npc.City) continue;
             double felt = Illness.FeltNow(world, sick, nowMs);
             foreach (var def in catalog.Interactions)

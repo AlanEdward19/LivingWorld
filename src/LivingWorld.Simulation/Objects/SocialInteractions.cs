@@ -222,11 +222,11 @@ public static partial class SocialInteractions
         return true;
     }
 
-    /// <summary>O motivo de a interação não valer agora entre <paramref name="actor"/> e <paramref name="target"/>; nulo se vale. Não sorteia nada.</summary>
-    public static string? Unavailable(WorldState world, SocialCatalog catalog, SocialInteractionDef def, Npc actor, Npc target, long nowMs)
+    /// <summary>O motivo de a interação não valer agora entre <paramref name="actor"/> e <paramref name="target"/>; nulo se vale. Não sorteia nada. <paramref name="seen"/>: quem chama já viu que os dois estão à vista (<see cref="InSight"/>).</summary>
+    public static string? Unavailable(WorldState world, SocialCatalog catalog, SocialInteractionDef def, Npc actor, Npc target, long nowMs, bool seen = false)
     {
         if (!actor.IsAlive || !target.IsAlive || actor.Id == target.Id) return Text(catalog, "far", actor, target, "indisponível");
-        if (!InSight(world, catalog, actor, target)) return Text(catalog, "far", actor, target, "longe demais");
+        if (!seen && !InSight(world, catalog, actor, target)) return Text(catalog, "far", actor, target, "longe demais");
         if (Occupied(world, actor, nowMs, starts: true)) return Text(catalog, "actorBusy", actor, target, "você está no meio de outra coisa"); // #534: sem gênero na frase
         if (target.CurrentAction == ActionType.Sleep && PlayerTasks.Of(world, target) is null) return Text(catalog, "targetAsleep", actor, target, "{target} está dormindo");
         if (Occupied(world, target, nowMs)) return Text(catalog, "targetBusy", actor, target, "{target} não está disponível agora");

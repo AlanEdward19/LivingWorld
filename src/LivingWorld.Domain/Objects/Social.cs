@@ -167,4 +167,8 @@ public sealed record SocialInteractionDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AcceptedText = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RefusedText = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CompatibleWithUse = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialGift? Gift = null); // #305
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialGift? Gift = null) // #305
+{
+    /// <summary>#305: a chave de "já chamou hoje" no livro de hábitos (<see cref="SocialInitiative.OncePerDay"/>), feita uma vez: a iniciativa a consulta a cada pessoa ao alcance.</summary>
+    [JsonIgnore] public string InvitedKey { get; } = "invited:" + Id;
+}

@@ -31,10 +31,13 @@ public static class FaithMechanic
     private static double Level(WorldState world, FaithRules rules, Npc npc, long nowMs)
     {
         double level = rules.Base + rules.PerYear * Math.Max(0, npc.AgeYears(world.CurrentDate) - rules.FromAge);
-        foreach (var (trait, weight) in rules.Traits) level += weight * (SocialInteractions.Trait(npc.Personality, trait) - 50) / 50.0;
-        if (rules.Jitter > 0) level += rules.Jitter * Upbringing.GetValue(npc, n => new Drawn(2 * world.Rng.OneShot($"faith-{n.Id.Value}").NextDouble() - 1)).Value; // a criação de cada um: o mesmo sorteio a vida toda
+        foreach (var (trait, weight) in rules.Weights) level += weight * (SocialInteractions.Trait(npc.Personality, trait) - 50) / 50.0;
+        if (rules.Jitter > 0) level += rules.Jitter * (Upbringing.TryGetValue(npc, out var drawn) ? drawn : Draw(world, npc)).Value; // a criação de cada um: o mesmo sorteio a vida toda
         return Math.Clamp(level + Lived(rules, world.Faith?.Of(npc.Id.Value), nowMs), 0, 100);
     }
+
+    private static Drawn Draw(WorldState world, Npc npc) => // à parte: a captura do lambda alocaria também na leitura
+        Upbringing.GetValue(npc, n => new Drawn(2 * world.Rng.OneShot($"faith-{n.Id.Value}").NextDouble() - 1));
 
     /// <summary>O que sobra do deslocamento: volta <c>DriftPerDay</c> pontos por dia ao que o caráter pede.</summary>
     private static double Lived(FaithRules rules, FaithShift? shift, long nowMs)

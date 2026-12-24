@@ -285,7 +285,7 @@ public static partial class SocialInteractions
         if (Pick(world, ctx, npc, catalog, now) is not { } pick || !Start(world, ctx, npc, pick.With, pick.Def.Id).IsSuccess) return false;
         if (pick.Def.Initiative!.OncePerDay)
         {
-            world.CareersLedger().MarkHabitDone(npc.Id.Value, InvitedKey + pick.Def.Id, now / DayMs(world), now);
+            world.CareersLedger().MarkHabitDone(npc.Id.Value, pick.Def.InvitedKey, now / DayMs(world), now);
             world.CareersChanged();
         }
 
@@ -311,15 +311,18 @@ public static partial class SocialInteractions
         {
             var mine = Rel(world, npc, other);
             if (mine?.LastSocial is not null && now - mine.LastSocialMs < rules.CooldownMin * 60_000L) continue;
+            if (other.CurrentAction == ActionType.Sleep && PlayerTasks.Of(world, other) is null || Occupied(world, other, now)) continue; // dormindo ou ocupado: nenhuma interação vale (Unavailable), e a rota até ele não precisa ser feita
             double affection = mine?.Affection ?? 0;
+            bool seated = Sitting(world, other, now);
+            bool? sight = null; // #305: a pessoa está à vista ou não para todas as interações: uma rota por pessoa, e não uma por item do catálogo
             foreach (var def in catalog.Interactions)
             {
                 if (def.Initiative is not { } init || (other.ControllerId is not null && !init.ToPlayer) || affection < init.AffectionMin
                     || init.FaithMin > 0 && (faith ??= FaithMechanic.LevelOf(world, npc, now) ?? 0) < init.FaithMin // #305: só quem crê chama para rezar
-                    || init.OncePerDay && world.Careers?.HabitDoneOf(npc.Id.Value, InvitedKey + def.Id)?.Day == now / DayMs(world)) continue;
+                    || init.OncePerDay && world.Careers?.HabitDoneOf(npc.Id.Value, def.InvitedKey)?.Day == now / DayMs(world)) continue;
                 double below = init.Below ?? rules.InitiateBelow, level = HomeLife.Value(world, npc, init.Need ?? rules.InitiateNeed, now) ?? below;
                 bool wished = MoodMechanic.WishesInteraction(world, npc, def.Id, other.Id.Value, now);
-                if (level >= below && !wished || Unavailable(world, catalog, def, npc, other, now) is not null) continue;
+                if (level >= below && !wished || seated && !def.CompatibleWithUse && !Joins(def, other) || !(sight ??= InSight(world, catalog, npc, other)) || Unavailable(world, catalog, def, npc, other, now, seen: true) is not null) continue;
                 double score = init.Weight * (1 + affection / 100.0) * (1 + Math.Max(0, below - level) / Math.Max(1, below)) * Bias(world, npc, def.Category, now, ref biases) * (wished ? 3 : 1) + rng.NextDouble() * 0.25; // #262: o humor muda o que ele puxa
                 if (score > bestScore) (bestScore, best, bestWith) = (score, def, other);
             }
@@ -327,8 +330,6 @@ public static partial class SocialInteractions
 
         return best is not null && bestWith is not null ? (best, bestWith) : null;
     }
-
-    private const string InvitedKey = "invited:"; // #305: a interação chamada hoje (SocialInitiative.OncePerDay)
 
     private static long DayMs(WorldState world) => world.Calendar.HoursPerDay * (long)WorldMillis.PerHour;
 

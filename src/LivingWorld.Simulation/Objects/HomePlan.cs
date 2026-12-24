@@ -136,7 +136,7 @@ public static class HomePlan
     // ---------------------------------------------------------------- "já almocei hoje" (canônico)
 
     /// <summary>Prefixo da chave, no livro de hábitos, dos passatempos <c>oncePerDay</c>.</summary>
-    private const string PastimeKey = "pastime:";
+    private const string PastimeKey = PlanPastime.DonePrefix;
 
     private static bool DoneOn(WorldState world, long npc, string habit, long day) => world.Careers?.HabitDoneOf(npc, habit) is { } d && d.Day == day;
 
@@ -532,11 +532,11 @@ public static class HomePlan
         for (int hi = 0; hi < pt.Items.Count; hi++)
         {
             var item = pt.Items[hi];
-            if (item.OncePerDay && DoneOn(world, npc.Id.Value, PastimeKey + item.Id, nowMs / DayMs(world))) continue; // já fez hoje (por pessoa, pelo dia do mundo)
+            if (session is not null && item.AfterSession) continue; // #295: o afazer espera o fim do programa (a louça fica para depois do filme)
+            if (item.OncePerDay && DoneOn(world, npc.Id.Value, item.DoneKey, nowMs / DayMs(world))) continue; // já fez hoje (por pessoa, pelo dia do mundo)
             if (!AllHold(world, npc, home, catalog, item.When, nowMs)) continue;
             double weight = item.Weight + (item.Need is null ? 0 : item.PerDeficit * Math.Max(0, 100 - (HomeLife.Value(world, npc, item.Need, nowMs) ?? 100)));
             if (session is { } open && item.HasSession && item.Id != open.Item) continue; // #295: no meio da sessão (a TV) a pessoa não zapeia para outro lazer; conversa, visita e afazer seguem no sorteio
-            if (session is not null && item.AfterSession) continue; // #295: o afazer espera o fim do programa (a louça fica para depois do filme)
             if (item.AfterMeal && MealsOut.ChoresWait(world, npc)) continue; // #349: alguém da casa está cozinhando agora
             if (item.AfterMeal && (MealAtHand(world, npc, nowMs) || item.ReadyWithinMin > 0 && FoodSpoilage.ReadySince(world, npc, nowMs - item.ReadyWithinMin * 60_000L))) continue; // #397: e com a comida pronta feita há pouco (`readyWithinMin`) à espera da mesa; #289 (AD-321): com a refeição da casa para começar (a comida no fogão, o cônjuge chegando à mesa) a louça espera o fim dela: lava-se uma vez, depois de comer
             if (item.Taste is { } taste) weight += Taste(world, npc, taste); // #297: o caráter, a aspiração e a prática pesam o gosto (nunca portão)
@@ -605,7 +605,7 @@ public static class HomePlan
             {
                 if (PastimeOuting.Start(world, ctx, npc, item, pt.LeaveSlackMin, rng, nowMs))
                 {
-                    if (item.OncePerDay) { world.CareersLedger().MarkHabitDone(npc.Id.Value, PastimeKey + item.Id, nowMs / DayMs(world), nowMs); world.CareersChanged(); }
+                    if (item.OncePerDay) { world.CareersLedger().MarkHabitDone(npc.Id.Value, item.DoneKey, nowMs / DayMs(world), nowMs); world.CareersChanged(); }
                     return item.Name ?? item.Id;
                 }
             }
@@ -615,7 +615,7 @@ public static class HomePlan
                 && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, chosen.Piece, chosen.Use ?? item.Use, planned).IsSuccess)
             {
                 if (npc.BodyTask is { } started) npc.SetBodyTask(started with { Auto = true }); // por vontade dela: o jogador a interrompe com um comando
-                if (item.OncePerDay) { world.CareersLedger().MarkHabitDone(npc.Id.Value, PastimeKey + item.Id, nowMs / DayMs(world), nowMs); world.CareersChanged(); }
+                if (item.OncePerDay) { world.CareersLedger().MarkHabitDone(npc.Id.Value, item.DoneKey, nowMs / DayMs(world), nowMs); world.CareersChanged(); }
                 if (sessionUntil > 0) { world.CareersLedger().SetSession(npc.Id.Value, item.Id, sessionUntil); world.CareersChanged(); }
                 return NameOfUse(catalog.Find(pieces[chosen.Piece].Id)?.Uses, chosen.Use ?? item.Use) ?? item.Id;
             }

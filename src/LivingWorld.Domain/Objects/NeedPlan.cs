@@ -90,6 +90,10 @@ public sealed record PlanPastime(
     /// #397: <see cref="ReadyWithinMin"/>: e a comida pronta (o alimento <c>ready</c> da despensa) feita em casa há menos que isso, à espera de quem vai comer, também segura o afazer; 0 desliga.</summary>
     public bool HasSession => SessionMaxMin > 0;
 
+    /// <summary>A chave do item no livro de hábitos (<see cref="OncePerDay"/>), feita uma vez: o ranking a consulta a cada escolha.</summary>
+    [JsonIgnore] public string DoneKey { get; } = DonePrefix + Id;
+    public const string DonePrefix = "pastime:";
+
     // #300: Invite = id da interação conjunta do catálogo social (ver TV junto): quem começa este lazer chama antes o cônjuge livre em casa; aceito, os dois fazem a atividade a dois; recusado, a pessoa segue sozinha.
 }
 

@@ -11,6 +11,9 @@ public sealed record FaithRules(
     IReadOnlyDictionary<string, double> Practices, IReadOnlyList<FaithLevel> Levels)
 {
     public const string Witness = "witness", Relief = "relief";
+
+    /// <summary>Os pesos em lista, na ordem do dado: a fé é lida a cada despertar, e percorrer o dicionário aloca um enumerador por leitura.</summary>
+    [JsonIgnore] public KeyValuePair<string, double>[] Weights { get; } = [.. Traits];
 }
 
 /// <summary>Uma faixa da fé: do nível <c>From</c> em diante a tela a chama de <c>Label</c> (<c>LabelFemale</c> para a mulher).</summary>
