@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -94,6 +95,36 @@ public static class PowerToll
         if (hurt > 0 || bled || npc.HealthCeiling() <= AliveNpcIndex.EndangeredHealth) PowerWeakness.Hurt(world, ctx, npc, hurt, UseCause);
     }
 
+    /// <summary>Mais uma parte de um uso que já cansou e já arriscou o corpo (a etapa de uma travessia, #1166): só a saúde que cobre o que faltou.</summary>
+    internal static void Cover(WorldState world, TickContext ctx, Npc npc, PowerDescriptor? power, int missing, bool bled, string prefix)
+    {
+        if (power?.Toll is null || !npc.IsAlive || missing <= 0 && !bled) return;
+        if (missing > 0) ctx.LogEvent(WorldEventKind.ExtraordinaryCostPaid, $"{prefix}carrier.health:{missing}", PowerRealtimeSystem.SystemName);
+        PowerWeakness.Hurt(world, ctx, npc, missing, UseCause);
+    }
+
+    /// <summary>A passagem que usar <paramref name="power"/> abre neste mundo (#1166), ou nulo.</summary>
+    internal static PassageRules? PassageOf(WorldState world, PowerDescriptor power)
+    {
+        if (world.Multiverse?.Rules is not { Passages: not null } rules) return null;
+        for (int i = 0; i < power.Effects.Count; i++)
+            if (power.Effects[i].StartsWith(MultiverseMechanic.CrossToken, StringComparison.Ordinal) || power.Effects[i].StartsWith(MultiverseMechanic.JumpPrefix, StringComparison.Ordinal))
+                return rules.PassageOf(power.Id, null);
+        return null;
+    }
+
+    /// <summary>O preço de um uso agora: o do poder e, se ele abre uma passagem, o de todas as etapas dela.</summary>
+    internal static PowerPrice? PriceOfUse(WorldState world, TickContext ctx, Npc npc, PowerDescriptor power)
+    {
+        if (PassageOf(world, power) is not { } passage) return PriceOf(world, ctx, npc, power, power.Costs);
+        if (power.Toll is not { } toll || world.CarrierOf(npc.Id) is not { } carrier) return null;
+        double strain = StrainOf(world, carrier, power);
+        var (tokens, missing, declared, own) = ExtraordinaryInvocationEngine.PassageCostsNow(world, ctx, npc, power, passage);
+        var harms = new List<PowerHarmRule>();
+        var (death, danger) = Assess(npc, toll, strain, declared, missing, own > 0, harms);
+        return new PowerPrice(tokens, strain, declared + missing, death, danger, harms, missing > 0);
+    }
+
     /// <summary>Quanto o poder cobra e arrisca agora, sem usar; nulo se ele não tem o bloco.</summary>
     internal static PowerPrice? PriceOf(WorldState world, TickContext ctx, Npc npc, PowerDescriptor power, IReadOnlyList<string> costs)
     {
@@ -101,7 +132,7 @@ public static class PowerToll
         double strain = StrainOf(world, carrier, power);
         var (tokens, missing, declared) = ExtraordinaryInvocationEngine.CostsNow(world, ctx, npc, power.Id, costs);
         var harms = new List<PowerHarmRule>();
-        var (death, danger) = Assess(npc, toll, strain, declared, missing, harms);
+        var (death, danger) = Assess(npc, toll, strain, declared, missing, missing > 0, harms);
         return new PowerPrice(tokens, strain, declared + missing, death, danger, harms, missing > 0);
     }
 
@@ -111,9 +142,9 @@ public static class PowerToll
     /// <summary>A chance de morrer, somados todos os danos que podem sair no mesmo uso, e o tamanho do risco. <paramref name="can"/> recebe esses danos.</summary>
     /// <param name="declared">A saúde que o próprio custo tira.</param>
     /// <param name="missing">A saúde que cobre o que falta.</param>
-    private static (double Death, double Danger) Assess(Npc npc, PowerTollDescriptor toll, double strain, int declared, int missing, List<PowerHarmRule>? can)
+    /// <param name="overdrawn">Faltou para o custo do próprio poder.</param>
+    private static (double Death, double Danger) Assess(Npc npc, PowerTollDescriptor toll, double strain, int declared, int missing, bool overdrawn, List<PowerHarmRule>? can)
     {
-        bool overdrawn = missing > 0;
         int drained = declared + missing, room = Math.Max(1, npc.Health - AliveNpcIndex.EndangeredHealth);
         double loss = drained / (2.0 * room);
         Span<Blow> blows = stackalloc Blow[PowerTollDescriptor.MaxHarms];
@@ -184,11 +215,12 @@ public static class PowerToll
     {
         if (power.Toll is not { } toll || world.CarrierOf(npc.Id) is not { } carrier) return (true, 0, 0);
         double strain = StrainOf(world, carrier, power), uncovered = 0;
-        if (Bills.GetValue(power.Costs, Read).Accounts is not { } accounts)
+        var passage = PassageOf(world, power); // #1166: a travessia cobra também em cada etapa
+        if (passage is not null || Bills.GetValue(power.Costs, Read).Accounts is not { } accounts)
         {
             var ctx = new TickContext(world, world.Rng, world.Scheduler);
-            return ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, power.Id, power.Costs) is null
-                ? (true, PriceOf(world, ctx, npc, power, power.Costs)!.Danger, strain) : (false, 0, strain);
+            return ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, power.Id, passage is null ? power.Costs : [.. power.Costs, .. passage.Prepare.Costs]) is null
+                ? (true, PriceOfUse(world, ctx, npc, power)!.Danger, strain) : (false, 0, strain);
         }
         long declared = 0;
         foreach (var account in accounts)
@@ -205,7 +237,7 @@ public static class PowerToll
             uncovered += asked - has;
         }
         int missing = Covers(toll.HealthPerMissing, uncovered);
-        return (true, Assess(npc, toll, strain, (int)declared, missing, can: null).Danger, strain);
+        return (true, Assess(npc, toll, strain, (int)declared, missing, missing > 0, can: null).Danger, strain);
     }
 
     // --- o que ele aceita arriscar ---

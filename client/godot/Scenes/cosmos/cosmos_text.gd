@@ -115,7 +115,7 @@ static func happening(events: Array, now_ms: float) -> Array:
 			lines.append(["Agora", event_name(e)])
 		elif now_ms > e.end_ms and now_ms - e.start_ms < TODAY_MS:
 			lines.append(["Hoje", event_name(e)])
-		elif now_ms < e.start_ms and now_ms >= e.warning_ms:
+		elif now_ms < e.start_ms and now_ms >= e.warning_ms and e.kind != "arrival": # #1181: quem vem ninguém daqui espera; o painel de administrador é que diz
 			lines.append(["Em " + span(e.start_ms - now_ms), event_name(e)])
 	return lines.slice(0, MAX_EVENTS)
 
