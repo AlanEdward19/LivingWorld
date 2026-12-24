@@ -98,7 +98,7 @@ func time_entries() -> Array:
 	var hud = app.player_hud
 	var frame = app.player_frame
 	var view: Dictionary = hud.time_view
-	var out: Array = frame.speed_entries()
+	var out: Array = frame.speed_entries(true)
 	if bool(view.get("skipping", false)):
 		out.append(LINE)
 		out.append({"id": "wake", "text": "Acordar" if bool(view.get("sleeping", false)) else "Parar de pular o tempo", "run": func(): hud.wake()})

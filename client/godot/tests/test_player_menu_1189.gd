@@ -11,6 +11,7 @@ const KeyLessons := preload("res://Scenes/key_lessons.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
+const Grid := preload("res://Scenes/grid.gd")
 const TIME := {"canSkip": true, "speed": 1, "speeds": [1, 3, 10, 60, 300], "timeScale": 1.0}
 const WELL := {"health": 90, "hunger": 60, "thirst": 70, "sleep": 80, "social": 75}
 
@@ -273,4 +274,42 @@ func test_the_frame_alone_keeps_everything_and_nothing_runs_per_frame() -> void:
 	var bare := PlayerFrame.new()
 	eq(bare.focus.toggle(), false, "sem preferências, a moldura é a de sempre")
 	bare.free()
+	await _end(made)
+
+
+## A lista aberta segura o mundo de quem joga sozinho: o botão diz "Pausado", então a marca é a da pausa e a velocidade de volta se lê.
+func test_the_time_list_says_it_is_paused_and_which_speed_comes_back() -> void:
+	var made := await _play()
+	var app = made[0]
+	var marked := func() -> Array: return app.player_menu.time_entries().filter(func(e): return e.get("on", false)).map(func(e): return e.id)
+	var back := func() -> Array: return app.player_menu.time_entries().filter(func(e): return "volta a esta" in String(e.get("text", ""))).map(func(e): return e.id)
+	app.player_hud.apply_time(TIME.merged({"speed": 1}, true))
+	app.player_menu.open_time()
+	eq([app.player_frame.speed_button.text, marked.call(), back.call()], ["Pausado ▾", ["speed0"], ["speed1"]], "aberta em 1×")
+	eq(app.player_menu.popup.get_item_text(0), "Pausado agora", "e a lista na tela diz o mesmo que o botão")
+	app.player_menu.popup.hide()
+	await tree.process_frame
+	eq(app.player_frame.speed_button.text, "1× ▾", "fechada, o tempo corre de novo")
+	app.player_hud.apply_time(TIME.merged({"speed": 10}, true))
+	app.player_hud.apply_time(TIME.merged({"speed": 0}, true))
+	eq([marked.call(), back.call()], [["speed0"], ["speed3"]], "pausado por quem joga: volta à velocidade de antes")
+	app.player_hud.apply_time(TIME.merged({"speed": 1, "skipping": true}, true))
+	eq(back.call(), ["speed6"], "pulando o tempo, volta ao pulo")
+	await _end(made)
+
+
+## #308: o corte do chão e a gruta são de quem observa: com um corpo, U é o livre-arbítrio e G troca de pessoa, e o menu não os oferece.
+func test_the_views_below_the_ground_are_not_offered_with_a_body() -> void:
+	var made := await _play()
+	var app = made[0]
+	var heights := PackedFloat32Array()
+	heights.resize(9)
+	Grid.use_hills(heights.to_byte_array(), 2, 2)
+	check(Grid.hilly(), "o mundo tem relevo")
+	var ids := ActionMenu.ids(app.player_menu.entries() + app.player_menu.time_entries())
+	check(not "section" in ids and not "cave" in ids, str(ids))
+	for code in [KEY_U, KEY_G]:
+		_press(app, code)
+		eq(app.underground.is_open(), false, "a tecla não abre a vista de baixo")
+	Grid.clear_hills()
 	await _end(made)

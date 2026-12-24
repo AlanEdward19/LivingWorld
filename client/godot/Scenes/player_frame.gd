@@ -1246,15 +1246,22 @@ func show_clock() -> void:
 
 
 ## #1189: os degraus como itens do menu do relógio, com a marca no que vale agora (o mesmo de antes, um botão por degrau). O pulo só para
-## quem pode pular.
-func speed_entries() -> Array:
+## quem pode pular. `held`: a lista aberta segura o mundo de quem joga sozinho (#240), então a marca é a da pausa. Parado, o degrau a que o
+## tempo volta diz isso.
+func speed_entries(held := false) -> Array:
 	var out: Array = []
+	var stopped := speed_now == 0 or (held and alone)
+	var back := TimeRuler.SKIP if skipping else (engine_speed if engine_speed != 0 else _running_speed)
 	for i in speed_values.size():
 		var value := int(speed_values[i])
 		var entry := {"id": "speed%d" % i, "text": "Pausa" if value == 0 else ("Pular o tempo" if value == TimeRuler.SKIP else speed_text(value)),
-			"on": value == speed_now, "tip": TimeRuler.tooltip(value, i, _speed_view), "run": func(): speed_chosen.emit(value)}
+			"on": value == (0 if stopped else speed_now), "tip": TimeRuler.tooltip(value, i, _speed_view), "run": func(): speed_chosen.emit(value)}
 		if value != 0:
 			entry.text += "  ·  %s por segundo" % TimeRuler.rate_text(value, _speed_view)
+			if stopped and value == back:
+				entry.text += "  ·  volta a esta"
+		elif stopped:
+			entry.text = "Pausado agora"
 		if i <= 9:
 			entry["key"] = KEY_0 + i
 		if value == TimeRuler.SKIP and not can_skip_time:
