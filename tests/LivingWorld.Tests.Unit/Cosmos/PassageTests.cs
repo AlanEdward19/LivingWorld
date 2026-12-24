@@ -120,6 +120,7 @@ public sealed class PassageTests(ITestOutputHelper output)
         var craft = MenuCraft();
         var ends = new SortedDictionary<PassageEnd, int>();
         int found = 0, hurt = 0, trips = 0;
+        double health = 0;
         for (ulong seed = 1; seed <= 6; seed++)
         {
             var world = Of(Rules(craft, 200), seed);
@@ -128,11 +129,12 @@ public sealed class PassageTests(ITestOutputHelper output)
                 var p = Passage.Of(world, plain with { Quality = craft.QualityOf(world.Rules.Life, plain.People.Stage, (plain.Voyage.DepartMs - plain.End.Data.WarningMs!.Value) / (double)Day) });
                 trips++;
                 ends[p.End] = ends.GetValueOrDefault(p.End) + 1;
+                if (p.End == PassageEnd.Arrived) health += p.Health;
                 if (p.End == PassageEnd.Arrived && p.Health < 0.6) hurt++;
                 if (p.End == PassageEnd.Arrived && p.Moments.Any(m => m.Kind == PassageMomentKind.Found)) found++;
             }
         }
-        output.WriteLine($"{trips}: {string.Join(", ", ends)}; achados {found}; muito feridos {hurt}");
+        output.WriteLine($"{trips}: {string.Join(", ", ends)}; achados {found}; muito feridos {hurt}; saúde média de quem chega {health / ends[PassageEnd.Arrived]:0.00}");
         Assert.Equal(4, ends.Count);
         Assert.InRange(ends[PassageEnd.Arrived] / (double)trips, 0.6, 0.9);
         Assert.True(found > 0 && hurt > 0);

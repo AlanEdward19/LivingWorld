@@ -55,7 +55,7 @@ Quem não chega não deixa sinal aqui: ninguém tinha como saber. Desviada para 
 
 ## Medido
 Com o dado do menu (`scenarios/cosmos/menu.json`), 256 viagens de até 500 anos-luz: 203 chegam (79%; 5 delas achadas à deriva), 30 morrem a bordo, 14 se
-desfazem e 9 se perdem à deriva. Quem chega vem com ~70% da saúde. Nas sementes 1 a 20 por 100 anos, as 6 chegadas de antes seguem, até oito meses mais tarde.
+desfazem e 9 se perdem à deriva. Quem chega vem em média com 73% da saúde. Nas sementes 1 a 20 por 100 anos, as 6 chegadas de antes seguem, até oito meses mais tarde.
 Custo de um ano da vila pequena: 101,3% do tempo e 101,2% da alocação do mesmo mundo sem o bloco. Calcular uma viagem leva ~2 ms, uma vez.
 
 ## Limites
