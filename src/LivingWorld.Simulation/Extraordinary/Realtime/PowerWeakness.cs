@@ -47,7 +47,6 @@ internal static class PowerWeakness
         var had = carrier.Runtime?.Weakened;
         if (rules is null && had is null) return null;
         if (npc.IsAway) return had; // fora do mundo o corpo está parado
-        if (had is null && PowerEffects.Weaknesses(world, carrier).Length == 0) return null;
         long now = world.CurrentDate.TotalMilliseconds;
         List<PowerWeakened>? next = null;
         int had0 = had?.Count ?? 0, kept = 0; // quantas de had seguem iguais, na mesma ordem: a lista só se monta na primeira diferença

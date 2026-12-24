@@ -19,7 +19,7 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 internal static class PowerEmissions
 {
     /// <summary>Um emissor e onde ele está: o lugar e a jazida não se movem; o animal e o objeto são achados a cada conferência.</summary>
-    private sealed class Source(PowerEmitter emitter, PowerEmission emission, List<CellCoord> at, double cells, PowerWeaknessRule? rule)
+    internal sealed class Source(PowerEmitter emitter, PowerEmission emission, List<CellCoord> at, double cells, PowerWeaknessRule? rule)
     {
         /// <summary>#1155: a regra do tipo que ele emana, ou nulo.</summary>
         public PowerWeaknessRule? Rule => rule;
@@ -32,15 +32,13 @@ internal static class PowerEmissions
 
     /// <summary><see cref="Doses"/>: por exposição, na ordem do dado, os emissores que a alimentam.</summary>
     /// <param name="Reaches">Por fraqueza com regra (#1155), o que emana o tipo dela.</param>
-    private sealed record Field(PowerOriginRules Rules, Source[] Sources, Source[][] Doses, Reach[] Reaches);
-
-    /// <summary>Os emissores do mundo, na ordem do dado: montados uma vez por mundo. Derivado, fora do estado.</summary>
-    private static readonly ConditionalWeakTable<WorldState, Field> Fields = [];
+    internal sealed record Field(PowerOriginRules Rules, Source[] Sources, Source[][] Doses, Reach[] Reaches);
 
     private static readonly ConditionalWeakTable<WorldMap, ConcurrentDictionary<int, List<CellCoord>>> DepositsByMap = [];
 
+    /// <summary>Os emissores do mundo, na ordem do dado: montados uma vez por mundo.</summary>
     private static Field FieldOf(WorldState world, PowerOriginRules rules) =>
-        Fields.TryGetValue(world, out var had) && ReferenceEquals(had.Rules, rules) ? had : Build(world, rules);
+        world.Emitting is { } had && ReferenceEquals(had.Rules, rules) ? had : Build(world, rules);
 
     private static Field Build(WorldState world, PowerOriginRules rules)
     {
@@ -63,7 +61,7 @@ internal static class PowerEmissions
             rules.Exposures.Select(x => sources.Where(s => s.Emitter.DosePerHour > 0 && s.Emitter.Type == x.Type).ToArray()).ToArray(),
             [.. (rules.Weaknesses ?? []).Select(rule => sources.Where(s => ReferenceEquals(s.Rule, rule)).ToList()).Where(of => of.Count > 0)
                 .Select(of => new Reach(of[0].Rule!, of))]);
-        if (settled) Fields.AddOrUpdate(world, field);
+        if (settled) world.Emitting = field;
         return field;
     }
 
@@ -107,7 +105,7 @@ internal static class PowerEmissions
 
     /// <summary>#1155: o que emana o tipo de uma regra. O que não se move é medido uma vez por célula, para todos os portadores, e de novo quando um prédio
     /// muda (a parede pode barrar).</summary>
-    private sealed class Reach
+    internal sealed class Reach
     {
         public PowerWeaknessRule Rule { get; }
         public Source[] Still { get; }
@@ -184,11 +182,13 @@ internal static class PowerEmissions
     private static string? Weakening(WorldState world, ExtraordinaryCarrierState carrier, CellCoord cell, bool located)
     {
         if (world.Extraordinary.Origins is not { Emitters.Count: > 0 } rules) return null;
-        string[] types = PowerEffects.Weaknesses(world, carrier);
-        if (types.Length == 0) return null;
+        string[]? types = null;
         foreach (var source in FieldOf(world, rules).Sources)
         {
-            if (source.Rule is not null || Array.IndexOf(types, source.Emitter.Type) < 0) continue;
+            if (source.Rule is not null || !Moves(source) && !Reaches(source, cell)) continue; // quase sempre longe: a distância antes do resto
+            types ??= PowerEffects.Weaknesses(world, carrier);
+            if (types.Length == 0) return null;
+            if (Array.IndexOf(types, source.Emitter.Type) < 0) continue;
             if (!located) Locate(world, source);
             if (Reaches(source, cell)) return source.Emitter.Type;
         }
