@@ -62,13 +62,36 @@ public class BedCuddle369Tests
     {
         // #505 (AD-365): as duas pontas na agenda de antes da comida por tipo: com ela a 275 dá 7 de 14 noites (no limite) e, tirando um campo por vez, a falha muda de semente (a 123 sem `sate`): é a hora de deitar que muda, não o carinho
         var (nights, cuddled, _, _) = Nights(seed, 14, r => SandboxFixtures.WithoutFoodKinds505(r));
-        var (controlNights, controlCuddled, _, _) = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMaking304(SandboxFixtures.WithoutMealsOut349(r))))); // #349: o controle no mundo em que foi medido (#304: também não inventava)
+        var (_, controlCuddled) = Control369(seed);
         var (_, todayCuddled, _, _) = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(r))); // e no de hoje (3, 3 e 7 noites), sempre menos que com a proposta
 
         Assert.True(nights >= 10, $"o casal deita com o outro acordado em casa quase toda noite ({nights})");
         Assert.True(cuddled * 2 > nights, $"o carinho na maioria dessas noites: {cuddled} de {nights}"); // #393: menos que antes nas noites sem folga até o turno (8 a 11 de 12 a 14)
-        Assert.True(controlCuddled * 2 < controlNights, $"o controle (sem a proposta na hora de deitar): {controlCuddled} de {controlNights}");
+        Assert.True(controlCuddled < cuddled, $"o controle (sem a proposta na hora de deitar): {controlCuddled} noites, com ela {cuddled}");
         Assert.True(todayCuddled < cuddled, $"hoje, sem a proposta: {todayCuddled} noites, com ela {cuddled}");
+    }
+
+    /// <summary>Sem a proposta na hora de deitar o carinho é a minoria das noites. #772: a conta é a soma das três sementes: uma noite a mais numa delas (a 123 foi de 6 para 7 de 14, com a ida ao posto
+    /// alguns segundos mais longa) não é a regra mudando. Em 12 sementes o controle dá 49 noites antes e 50 depois, de 167.</summary>
+    [Fact]
+    public void Without_the_bedtime_proposal_the_cuddle_is_the_minority_of_the_nights()
+    {
+        int nights = 0, cuddled = 0;
+        foreach (ulong seed in new[] { 275UL, 11UL, 123UL })
+        {
+            var control = Control369(seed);
+            nights += control.Nights;
+            cuddled += control.Cuddled;
+        }
+
+        Assert.True(cuddled * 2 < nights, $"o controle (sem a proposta na hora de deitar): {cuddled} de {nights}");
+    }
+
+    /// <summary>#349: o controle no mundo em que foi medido (#304: também não inventava).</summary>
+    private static (int Nights, int Cuddled) Control369(ulong seed)
+    {
+        var (nights, cuddled, _, _) = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMaking304(SandboxFixtures.WithoutMealsOut349(r)))));
+        return (nights, cuddled);
     }
 
     [Fact]

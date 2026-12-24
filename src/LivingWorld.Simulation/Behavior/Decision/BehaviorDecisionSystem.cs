@@ -582,8 +582,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (departing && LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is not null) // #488: quem esperava gente ali com ela como a única companhia fica só a partir de agora
                 LivingWorld.Simulation.Objects.SocialOuting.Left(world, npc, null, nowMs, marketIndex); // o destino só se pede se houver quem fica (custo)
             world.WakeCounters.RecordWake(npc.Id.Value, actionBefore, npc.CurrentAction, withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
-            var leg = fine ? TravelLegNow(world, npc, marketIndex) : null;
-            if (leg is { } aimed && (departing ? LeaveFromPose(world, npc, aimed.To) : TurnOnTheWay(world, ctx, npc, aimed.To, nowMs))) leg = TravelLegNow(world, npc, marketIndex); // #614: de onde o corpo está
+            var held = npc.TravelStand;
+            var leg = fine ? TravelLegNow(world, npc, marketIndex, reserve: true) : null;
+            if (leg is { } aimed && (departing ? LeaveFromPose(world, npc, aimed.To) : TurnOnTheWay(world, ctx, npc, aimed.To, nowMs, held))) leg = TravelLegNow(world, npc, marketIndex); // #614: de onde o corpo está
             // #607: a ida para onde a pessoa já está não é viagem: a companhia está ali (AD-186), ou ela já chegou à casa nova da mudança e quer dormir. Faz ali mesmo agora; antes ficava "em viagem" sem sair do
             // lugar até o próximo despertar (20 min na conversa, 4 h na cama)
             if (departing && fine && leg is null && travelPurpose is ActionType.Socialize or ActionType.Sleep && !ExtraordinaryLocomotion.Resolve(world, npc).HasModifier)
@@ -706,7 +707,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (world.FineTime)
             {
                 // AD-197h: no passo fino a viagem dura o caminho em ms (um trajeto curto leva minutos)
-                if (npc.TravelLegTo is { } heading && heading != destination) return false; // #872: o destino mudou no caminho: ela vira onde está; a conta da ida nova pelo relógio da antiga a dava por chegada
+                var end = LivingWorld.Simulation.Cities.StandReservation.EndOf(world, npc, destination); // #772: até o posto guardado
+                if (npc.TravelLegTo is { } heading && heading != end) return false; // #872: o destino mudou no caminho: ela vira onde está; a conta da ida nova pelo relógio da antiga a dava por chegada
                 // #660: a ida gravada de hora em hora chega quando a perna diz (a pose anda por ela), e acerta a sobra na conta de hora em
                 // hora: a pé (mesmo de quem voa agora) e sem o chão de dentro do lote, como foi cobrada na saída
                 if (OnHourlyLegTo(npc, destination))
@@ -716,7 +718,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 }
                 else
                 {
-                    long tripMs = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.TravelOrigin, destination);
+                    long tripMs = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.TravelOrigin, end);
                     if (nowMs - npc.ActionStartedAtMs < tripMs) return false;
                     LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.PayTrip(world, ctx, npc, tripMs); // ADR-0073: voar ou correr por poder custa
                 }
@@ -736,6 +738,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             // no fim do passeio, a pessoa "via" os colegas que saíam junto: não contava a espera sozinha e ficava as 2–3 h da conversa parada ali
             if (LivingWorld.Simulation.Objects.SocialOuting.LeavingWakes(world)) StepOutFor(world, npc, destination);
             MoveTracked(npc, destination, now, occupancy);
+            LivingWorld.Simulation.Cities.StandReservation.Take(world, npc, destination); // #772: a viagem acabou no posto: está nele, comece o turno já ou não
             LivingWorld.Simulation.Climate.Gales.OnArrived(world, npc, destination); // #317: o abrigo cheio de gente
             LivingWorld.Simulation.Invention.Leavings.OnArrived(world, ctx, npc, destination); // AD-168: o espólio no caminho
             LivingWorld.Simulation.Economy.Supply.Freight.OnArrived(world, npc, destination); // #179: pega ou entrega o frete

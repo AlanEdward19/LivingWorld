@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Players;
@@ -28,7 +29,7 @@ public class PowerTurnOnTheWay872Tests
         long start = a.Hero.ActionStartedAtMs;
         Assert.Equal(ActionType.Travel, a.Hero.CurrentAction);
         a.Fast((int)((a.Hero.TravelLegEndMs - start) / 2));
-        Assert.Equal((ActionType.Travel, post.Location), (a.Hero.CurrentAction!.Value, a.Hero.TravelLegTo!.Value));
+        Assert.Equal((ActionType.Travel, StandReservation.EndOf(a.World, a.Hero, post.Location)), (a.Hero.CurrentAction!.Value, a.Hero.TravelLegTo!.Value)); // #772: até o posto guardado
         Assert.Equal(energy, a.Energy, 3); // no meio da ida ainda não pagou nada
         return (a, start, energy);
     }
@@ -41,7 +42,7 @@ public class PowerTurnOnTheWay872Tests
         a.Hero.Hire(second.Id);
         a.World.ReplaceNpcWakeAtMs(a.Hero.Id.Value, a.World.CurrentDate.TotalMilliseconds + Fine);
         a.Fast(Fine);
-        Assert.Equal(second.Location, a.Hero.TravelLegTo);
+        Assert.Equal(StandReservation.EndOf(a.World, a.Hero, second.Location), a.Hero.TravelLegTo); // #772
         long turned = a.Hero.ActionStartedAtMs;
         Assert.True(turned > start);
         Assert.Equal(PerSecond * (turned - start) / 1000.0, energy - a.Energy, 1); // a primeira perna, na virada

@@ -110,6 +110,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     /// <summary>Quantos NPCs vivos estão em cada célula do térreo (a pose dentro de prédio, em coordenadas do mundo).</summary>
     private Dictionary<CellCoord, int> CrowdOnGround(WorldState world) => CrowdOnGround(world, _crowd);
 
+    /// <summary>A mesma conta em <paramref name="crowd"/>. #772: no passo fino, o posto guardado por quem está a caminho também conta.</summary>
     internal static Dictionary<CellCoord, int> CrowdOnGround(WorldState world, Dictionary<CellCoord, int> crowd)
     {
         crowd.Clear();
@@ -123,6 +124,9 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
                     crowd[at] = crowd.GetValueOrDefault(at) + 1;
                 }
         }
+        if (world.FineTime)
+            foreach (var npc in world.AliveNpcIndex.Travellers())
+                if (npc.TravelStand is { } held) crowd[held] = crowd.GetValueOrDefault(held) + 1;
 
         return crowd;
     }
