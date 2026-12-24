@@ -31,16 +31,16 @@ internal static class CharacterNursing
 
     /// <summary>Há na casa quem possa amamentar (a mãe registrada que mora ali, ou outra que amamenta agora)? Só lê.</summary>
     public static bool CanBeNursed(WorldState world, Household? home, IReadOnlyList<Npc> parents) =>
-        home is not null && (MotherAt(home, parents) is not null || Wet(world, home) is not null);
+        home is not null && (MotherAt(world, home, parents) is not null || Wet(world, home) is not null);
 
-    private static Npc? MotherAt(Household home, IReadOnlyList<Npc> parents) =>
-        parents.FirstOrDefault(p => p is { Sex: Sex.Female, IsAlive: true } && p.Household == home.Id && p.City == home.City);
+    private static Npc? MotherAt(WorldState world, Household home, IReadOnlyList<Npc> parents) =>
+        parents.FirstOrDefault(p => p is { Sex: Sex.Female, IsAlive: true } && p.Household == home.Id && p.City == home.City && !world.IsTakenAway(p.Id)); // #1258
 
     private static Npc? Wet(WorldState world, Household home)
     {
         long now = world.CurrentDate.TotalHours;
         foreach (var id in home.Members.OrderBy(m => m.Value))
-            if (world.FindNpc(id) is { } woman && woman.City == home.City && Lactation.CanNurse(world, woman, now)) return woman;
+            if (world.FindNpc(id) is { } woman && woman.City == home.City && !world.IsTakenAway(id) && Lactation.CanNurse(world, woman, now)) return woman;
         return null;
     }
 
@@ -57,7 +57,7 @@ internal static class CharacterNursing
     /// <summary>Quem amamenta o bebê nascido em <paramref name="birth"/>, ou o motivo de não haver ninguém.</summary>
     public static Result<CharacterNurse> NurseFor(WorldState world, Household? home, IReadOnlyList<Npc> parents, WorldDate birth)
     {
-        var mother = home is null ? null : MotherAt(home, parents);
+        var mother = home is null ? null : MotherAt(world, home, parents);
         if (mother is not null && BirthFits(world, mother, birth)) return Result<CharacterNurse>.Ok(new CharacterNurse(mother, true));
         if (home is not null && Wet(world, home) is { } other) return Result<CharacterNurse>.Ok(new CharacterNurse(other, false));
         int months = (int)(Lactation.Rules(world).WeaningEndDays / world.Calendar.DaysPerMonth);

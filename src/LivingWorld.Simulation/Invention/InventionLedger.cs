@@ -145,6 +145,9 @@ public sealed partial class InventionLedger
     public List<PrototypeWork>? Prototypes { get; set; }
 
     internal void TouchPrototypes() => Version++;
+    /// <summary>#187: recados, códigos e quem espera. Nulo até o primeiro recado.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SignalLedger? Signals { get; set; }
 
     /// <summary>AD-185: quem saiu para buscar água (ordenado por pessoa): a casa, a fonte, quando saiu e se já volta carregado. Nulo
     /// enquanto ninguém foi: o snapshot antigo abre igual.</summary>
@@ -461,7 +464,8 @@ public sealed partial class InventionLedger
     internal byte FunctionOf(int designId)
     {
         if (HaulDesigns is { Count: > 0 } haul && haul.BinarySearch(designId) >= 0) return 2;
-        return CarryDesigns.Count > 0 && CarryDesigns.BinarySearch(designId) >= 0 ? (byte)1 : (byte)0;
+        if (CarryDesigns.Count > 0 && CarryDesigns.BinarySearch(designId) >= 0) return 1;
+        return Signals is { Designs.Count: > 0 } signals && signals.Designs.BinarySearch(designId) >= 0 ? SignalInvention.Function : (byte)0; // #187
     }
 
     internal void MarkHaulDesign(int designId)
@@ -1132,4 +1136,6 @@ public sealed class InventionTally
     public long HandcartTrips, PackAnimalTrips, TeamTrips, MeansKmGrams;
     public long FreightOrdered, FreightTrips, FreightUnits, FreightNoCarrier, FreightDropped;
     public long AnimalsBorn, AnimalsDied, AnimalsStarved, AnimalsSold, VehicleRepairs;
+    // #187: recados a pé e por peça, e a invenção do meio
+    public long MessagesOnFoot, MessagesByDesign, SignalAttempts, SignalFailures, SignalInventions, SignalTaught, SignalNoBase, SignalChain;
 }
