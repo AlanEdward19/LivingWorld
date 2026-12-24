@@ -20,7 +20,8 @@ Vale a mesma conta para o NPC e para o corpo do jogador. A caminhada é a do lug
 | acima de `minWalkMin` | sempre que o carro está livre |
 
 E só se: o carro está na vaga, vazio; a pessoa tem `minAgeYears` (18); ir de carro é mais rápido; e ninguém da casa sai com ele
-para o turno antes da volta, com `slackMin` (10) de folga.
+para o turno antes da volta, com `slackMin` (10) de folga. O veículo que a casa inventou ([invenção](invention-sandbox.md)) concorre
+com o carro: vai-se no que chega antes, e nunca nos dois.
 
 - **Turno fora do bairro**: o carro é de quem tem a caminhada mais longa até o emprego. Ele sai de casa mais tarde, porque
   chega mais depressa. No sandbox de hoje todo emprego fica a 1 min, e todos vão a pé.
@@ -30,7 +31,7 @@ para o turno antes da volta, com `slackMin` (10) de folga.
   vaga ao posto (`CarTrip.Foot`). Enquanto anda, o carro está parado na vaga, reservado, e a recusa diz com quem está a chave.
 - **Olhar a loja** (`window-shop`): se a loja fica longe, vai de carro como na compra.
 - **Passear de carro** (`day-trip`): um passatempo de quem gosta de novidade, longe, de 40 a 90 min. Só existe com o carro, e a
-  volta é antes da refeição da casa: o casal segue comendo junto.
+  volta é antes da refeição da casa: o casal segue comendo junto. Com o cônjuge acabando de se levantar, espera.
 
 ## A ida
 `HomeEdit.Trip` (`CarTrip`) guarda quem dirige, a hora de sair e de voltar, a rota pelas ruas e o tempo por célula
