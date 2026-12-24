@@ -33,7 +33,7 @@ static func spot(cell: Vector2i, face: Vector3, cells: Dictionary) -> Vector3:
 	var side_cell := Vector2i(roundi(side.x), roundi(side.z))
 	if not cells.has(cell + side_cell) and cells.has(cell - side_cell):
 		side = -side # a fachada continua do outro lado (porta na quina do prédio)
-	return Grid.to_world(cell) + face * (0.5 + Grid.units(WALL_GAP_M)) + side * Grid.units(DOOR_AXIS_M)
+	return Grid.flat(cell) + face * (0.5 + Grid.units(WALL_GAP_M)) + side * Grid.units(DOOR_AXIS_M)
 
 
 static func clearance() -> float:
