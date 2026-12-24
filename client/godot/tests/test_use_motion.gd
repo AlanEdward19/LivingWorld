@@ -112,7 +112,7 @@ func test_each_use_puts_the_body_in_its_pose_on_the_piece() -> void:
 				UseMotion.SIT:
 					# #589: o quadril assenta no topo MEDIDO do assento desenhado sob ele (não numa altura fixa de 45 cm)
 					var k: float = Grid.cell_meters * actor.scale.y
-					var seat: Dictionary = UseAnchor.top_under(actor.use_boxes, -0.12, 0.12, -0.1, 0.1, BodyPose.HIP_Y * k * 1.6)
+					var seat: Dictionary = UseAnchor.top_under(actor.use_boxes, -0.12, 0.12, -0.1, 0.1, BodyPose.HIP_Y * k * 1.6, UseMotion.SEAT_COVER)
 					check(float(seat.top) > 0.0, tag + ": o assento sob o quadril foi medido na peça")
 					var hip: float = float(seat.top) / k + UseMotion.PELVIS_LOW
 					check(rig.sit_w > 0.9, tag + ": sentado (pés à frente pelo IK)")
@@ -248,6 +248,20 @@ func test_a_fainted_body_falls_on_the_floor_where_it_was_not_like_sleeping() -> 
 	check(actor._blink < 0.2, "olhos fechados")
 	check(not actor._legs[0].rotation.is_equal_approx(actor._legs[1].rotation), "uma perna dobrada, a outra esticada (largado)")
 	view.free()
+
+
+## #600: quem acode ou cai vindo de outro andar aparece no andar do motor: nenhum deslize em linha reta através do piso.
+func test_who_comes_from_another_floor_to_aid_or_falls_does_not_glide_through_the_floor() -> void:
+	var chair: Dictionary = _catalog().filter(func(d): return d.id == "chair")[0]
+	var fallen := _bodied(7, Vector2i(3, 4), "fallen")
+	for pose in ["kneel", "fallen"]:
+		var view := _view(chair, [fallen, _occupant(9, IDLE)])
+		var other = view.occupant_nodes[9]
+		_settle(other, 0.3)
+		other.place(Grid.to_world(Vector2i(14, 14), Grid.floor_height())) # em cima da célula (4, 4) da casa, que começa em (10, 10)
+		view.set_occupants([fallen, _bodied(9, Vector2i(4, 4), pose, 7 if pose == "kneel" else -1)])
+		check(absf(other.position.y) < 0.05, "%s: já no andar de quem caiu (altura %.2f)" % [pose, other.position.y])
+		view.free()
 
 
 func test_who_aids_kneels_beside_the_fallen_facing_them() -> void:

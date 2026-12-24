@@ -135,6 +135,40 @@ func test_every_use_pose_keeps_every_body_out_of_the_floor_and_the_piece() -> vo
 	check(seen >= 120, "conferiu todas as poses em todos os corpos (%d)" % seen)
 
 
+## #600: quem senta ou deita está SOBRE a peça medida (Cadeira, Cama e todo uso assentado do catálogo), e o detector vê quem senta longe dela:
+## o mesmo corpo do jogador (ancorado por `anchor_boxes`, como em `app._anchor_player`), no lugar do uso e a 2 células dele.
+func test_the_seated_body_is_over_the_measured_seat_and_a_far_one_is_seen_in_the_air() -> void:
+	var seen := {}
+	var flat := func(_p: Vector3) -> float: return 0.0
+	for descriptor in _catalog():
+		for use in descriptor.uses:
+			var pose := String(use.pose)
+			if not (UseMotion.seated(pose) or UseMotion.base_of(pose) == UseMotion.LIE):
+				continue
+			for b in BODIES.size():
+				var view := _view(descriptor, [_occupant(7, IDLE, descriptor.id, use.id)])
+				var actor = view.occupant_nodes[7]
+				actor.apply_observable(BODIES[b])
+				_worst(view, actor, 1.5)
+				var tag := "%s/%s (%s) corpo %d" % [descriptor.id, use.id, pose, b]
+				check(ClipWatch.resting(actor), "%s: o corpo está assentado" % tag)
+				var gap := ClipProbe.rest_gap(actor, flat, _boxes(view))
+				check(gap <= ClipProbe.REST_M, "%s: sobre o assento medido (ar de %.1f cm)" % [tag, gap * 100.0])
+				var slot: Vector3 = actor.position
+				actor.position = slot + Vector3(2.0, 0.0, 2.0) # #600: o uso começou com o corpo longe da peça
+				actor.use_boxes = view.anchor_boxes(actor.position, actor.rotation.y)
+				actor.set_use_motion(pose)
+				for _n in 40:
+					actor.position = slot + Vector3(2.0, 0.0, 2.0)
+					actor.advance(0.05)
+				gap = ClipProbe.rest_gap(actor, flat, _boxes(view))
+				if UseMotion.seated(pose):
+					check(gap > ClipProbe.REST_M, "%s: longe da peça, está sentado no ar (%.1f cm)" % [tag, gap * 100.0])
+				seen[String(descriptor.id)] = true
+				view.free()
+	check(seen.size() >= 4, "assentos e camas conferidos: %s" % str(seen.keys()))
+
+
 ## Na rua: andar, parar e voltar a andar em cada ação, em cada corpo, com o rig ligado (câmera perto): nada abaixo do chão.
 func test_walking_in_the_street_keeps_every_body_above_the_ground() -> void:
 	NpcActor.frozen = false

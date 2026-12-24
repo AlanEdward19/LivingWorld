@@ -8,12 +8,14 @@ using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Production;
+using LivingWorld.Simulation.Economy.Relief;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
@@ -35,7 +37,7 @@ public sealed class GaleTests
     private sealed record Village(WorldState World, WorldClock Clock, Log Log, long End, double Wind);
 
     /// <summary>A vila uma hora antes do primeiro vendaval que chega entre 9 h e 15 h e ainda cresce por 6 h; <paramref name="gale"/> nulo = sem a regra.</summary>
-    private static Village BeforeTheGale(string? gale)
+    private static Village BeforeTheGale(string? gale, int hoursBefore = 1, int from = 9, int to = 15)
     {
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!;
         root["Seed"] = 7;
@@ -55,10 +57,10 @@ public sealed class GaleTests
         Assert.NotNull(winds);
         double Wind(long hour) => winds[hour];
         long at = world.CurrentDate.TotalHours + 48;
-        while (Wind(at) < 17.2 || Wind(at - 1) >= 17.2 || Wind(at + 6) < 19 || at % 24 is < 9 or > 15) Assert.True(++at < 3 * world.Calendar.HoursPerYear, "nenhum vendaval em 3 anos");
+        while (Wind(at) < 17.2 || Wind(at - 1) >= 17.2 || Wind(at + 6) < 19 || at % 24 < from || at % 24 > to) Assert.True(++at < 3 * world.Calendar.HoursPerYear, "nenhum vendaval em 3 anos");
         var log = new Log();
         var clock = new WorldClock(loaded.Value.Clock.Systems, loaded.Value.Clock.MaxIterationsPerTick, log);
-        clock.Run(world, at - 1 - world.CurrentDate.TotalHours);
+        clock.Run(world, at - hoursBefore - world.CurrentDate.TotalHours);
         log.Events.Clear(); // os vendavais de antes, que chegaram noutra hora
         long end = at;
         while (Wind(end) >= 17.2) end++;
@@ -254,6 +256,81 @@ public sealed class GaleTests
         Assert.True(left, $"{goes.Id.Value} não saiu: {goes.CurrentAction}");
     }
 
+    /// <summary>Na carestia: ninguém tem comida nem moeda, e o celeiro serve. Uma casa com uma criança que não vai só, todos nela, sem fome nem sede.</summary>
+    private static (Household Home, Npc Child, Workplace Farm) Dearth(WorldState world)
+    {
+        long now = world.CurrentDate.TotalHours;
+        var water = new ResourceType(world.EconomyRules.WaterResourceId);
+        world.UseDearth(DearthRules.Default);
+        world.Invention?.Carried.Clear();
+        foreach (var home in world.Households)
+        {
+            foreach (var (resource, units) in home.Stock.ToList()) if (resource != water && units > 0) home.Withdraw(resource, units);
+            foreach (var id in home.Members) if (world.FindNpc(id) is { } m && m.Wallet.Amount > 0) m.TryDebitWallet(m.Wallet);
+        }
+        var farm = world.Workplaces.OrderBy(w => w.Id.Value).First(w => w.LocationType.Id == CropSystem.DefaultFarmLocationTypeId && world.FindCropAt(w.Location) is not null);
+        world.FindCropAt(farm.Location)!.StoreBarn(200_000);
+        DearthKitchen.Open(world, farm, rationing: true, 200_000, seedMissing: 0, days: 100);
+        bool Waits(Npc n) => world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Child && !DearthKitchen.CanGo(world, n);
+        var house = world.Households.OrderBy(h => h.Id.Value).First(h => !h.IsHomeless && h.City == farm.City && h.Location != farm.Location
+            && h.Members.Select(m => world.FindNpc(m)!) is var all && all.Any(Waits) && all.Count(n => DearthKitchen.CanGo(world, n)) >= 2);
+        house.Deposit(water, 100);
+        foreach (var m in house.Members.Select(id => world.FindNpc(id)!))
+        {
+            m.ExitBuilding();
+            m.MoveTo(house.Location, now);
+            m.SetCurrentAction(ActionType.Idle, now);
+            m.SetHunger(95, now);
+            m.SetThirst(100, now);
+            m.SetSleep(100, now);
+        }
+        return (house, house.Members.Select(m => world.FindNpc(m)!).First(Waits), farm);
+    }
+
+    /// <summary>A pessoa decide agora: sai para comer dentro da hora?</summary>
+    private static bool LeavesToEat(Village v, Npc npc)
+    {
+        v.World.ReplaceNpcWakeAtMs(npc.Id.Value, v.World.CurrentDate.TotalMilliseconds + 60_000);
+        for (int m = 0; m < 55; m++)
+        {
+            v.Clock.Tick(v.World, 60_000);
+            if (npc is { CurrentAction: ActionType.Travel, TravelPurpose: ActionType.Eat }) return true;
+        }
+        return false;
+    }
+
+    /// <summary>#966 com a cozinha do celeiro (#191): na carestia, a ida para comer lá espera em casa com o vendaval a uma hora; à beira de morrer, vai.</summary>
+    [Theory]
+    [InlineData("{}", 25, true)]
+    [InlineData("""{ "WarningHours": 3 }""", 25, false)]
+    [InlineData("""{ "WarningHours": 3 }""", 3, true)]
+    public void The_walk_to_the_granary_waits_out_a_warned_gale(string gale, int hunger, bool goes)
+    {
+        var v = BeforeTheGale(gale);
+        var (home, _, farm) = Dearth(v.World);
+        long now = v.World.CurrentDate.TotalHours;
+        var hungry = home.Members.Select(m => v.World.FindNpc(m)!).First(n => DearthKitchen.CanGo(v.World, n));
+        hungry.SetHunger(hunger, now);
+        Assert.Equal(farm.Location, DearthKitchen.Calls(v.World, hungry, now)!.Value.Cell);
+        Assert.Equal(goes, LeavesToEat(v, hungry));
+        if (!goes) Assert.False(Gales.InTheOpen(v.World, hungry));
+    }
+
+    /// <summary>Na carestia ninguém tem com que pagar, mas o celeiro serve: um crescido sai no vendaval pela criança à beira de morrer de fome.</summary>
+    [Fact]
+    public void Someone_without_a_coin_goes_to_the_granary_for_a_starving_child()
+    {
+        var v = BeforeTheGale("{}");
+        v.Clock.Run(v.World, 1);
+        Assert.True(Gales.WindNow(v.World) > 0);
+        var (home, child, _) = Dearth(v.World);
+        long now = v.World.CurrentDate.TotalHours;
+        child.SetHunger(3, now);
+        var goes = Assert.Single(home.Members.Select(m => v.World.FindNpc(m)!), n => !Gales.Shelters(v.World, n, now));
+        Assert.NotEqual(child.Id, goes.Id);
+        Assert.True(LeavesToEat(v, goes));
+    }
+
     /// <summary>O vento de cada hora sai do caminho da tempestade, não do snapshot: salvo no meio do vendaval, na hora cheia ou com gente no meio do
     /// caminho, nos dois formatos, o mundo reaberto segue igual.</summary>
     [Theory]
@@ -282,6 +359,61 @@ public sealed class GaleTests
     {
         for (int s = seconds; s is > 0 and < 3600; s += 10) clock.Tick(world, 10_000);
         clock.Run(world, 12);
+    }
+
+    /// <summary>#966: com o aviso, o céu fecha três horas antes, o trabalho no campo segue, e na hora anterior a rua se recolhe: o vendaval só encontra
+    /// na rua quem a sede ou a fome obriga, também quando ele chega logo depois da meia-noite. No fim, uma notícia com as horas e o maior vento.</summary>
+    [Theory]
+    [InlineData(9, 15)]
+    [InlineData(1, 2)]
+    public void A_warned_village_is_indoors_when_the_gale_arrives(int from, int to)
+    {
+        var v = BeforeTheGale("""{ "WarningHours": 3 }""", hoursBefore: 4, from, to);
+        long arrives = v.World.CurrentDate.TotalHours + 4;
+        Assert.DoesNotContain(v.Log.Events, e => e.Kind == WorldEventKind.GaleWarning);
+        v.Clock.Run(v.World, 1);
+        var warning = Assert.Single(v.Log.Events, e => e.Kind == WorldEventKind.GaleWarning);
+        Assert.Equal($"{Math.Round(v.Wind * 10)}|3", warning.Payload);
+        int working = InTheOpen(v.World);
+        v.Clock.Run(v.World, 1);
+        if (from == 9) Assert.True(working >= 5 && InTheOpen(v.World) >= 5, $"na rua a três horas: {working}; a duas: {InTheOpen(v.World)}");
+        v.Clock.Run(v.World, 1);
+        // na rua, só quem está à beira de morrer de fome ou de sede (na vila da madrugada, uma pessoa sozinha com sede)
+        var exposed = v.World.AliveNpcIndex.Alive.Where(n => Gales.InTheOpen(v.World, n)).ToList();
+        Assert.DoesNotContain(exposed, n => Gales.Shelters(v.World, n, v.World.CurrentDate.TotalHours));
+        Assert.True(exposed.Count <= 1, $"{exposed.Count} na rua");
+        v.Clock.Run(v.World, 1);
+        Assert.Equal(arrives, v.World.CurrentDate.TotalHours);
+        Assert.Equal($"{Math.Round(v.Wind * 10)}|{exposed.Count}", Assert.Single(v.Log.Events, e => e.Kind == WorldEventKind.GaleBegan).Payload);
+
+        v.Clock.Run(v.World, v.End - arrives);
+        var passed = Assert.Single(v.Log.Events, e => e.Kind == WorldEventKind.GalePassed).Payload.Split('|').Select(int.Parse).ToArray();
+        Assert.Equal(Math.Min(72, v.End - arrives), passed[1]);
+        Assert.True(passed[0] >= Math.Round(v.Wind * 10));
+        Assert.Single(v.Log.Events, e => e.Kind == WorldEventKind.GaleWarning);
+    }
+
+    /// <summary>#966: a família que ia mudar de cidade não parte com o vendaval já avisado; sem aviso, a mesma família parte.</summary>
+    [Theory]
+    [InlineData("""{ "WarningHours": 3 }""", false)]
+    [InlineData("{}", true)]
+    public void Nobody_moves_to_another_city_under_a_warning(string gale, bool leaves)
+    {
+        var v = BeforeTheGale(gale, hoursBefore: 2);
+        foreach (var household in v.World.Households) household.Evict(v.World.CurrentDate.TotalHours); // sem teto, toda casa procura outra cidade
+        Assert.Equal(!leaves, Gales.HoldsDepartures(v.World));
+        new LivingWorld.Simulation.Cities.Migration.MigrationSystem().Tick(v.World, new TickContext(v.World, v.World.Rng, v.World.Scheduler));
+        Assert.Equal(leaves, v.World.Households.Any(h => h.PendingRelocationCity is not null));
+    }
+
+    /// <summary>#966: sem o campo não há aviso nem notícia do fim, e a rua só se esvazia quando o vento chega.</summary>
+    [Fact]
+    public void An_unwarned_village_is_caught_in_the_street()
+    {
+        var v = BeforeTheGale("{}", hoursBefore: 4);
+        v.Clock.Run(v.World, v.End - v.World.CurrentDate.TotalHours + 1);
+        Assert.DoesNotContain(v.Log.Events, e => e.Kind is WorldEventKind.GaleWarning or WorldEventKind.GalePassed);
+        Assert.True(int.Parse(Assert.Single(v.Log.Events, e => e.Kind == WorldEventKind.GaleBegan).Payload.Split('|')[1]) >= 5);
     }
 
     /// <summary>A linha do tempo filha aberta no meio do vendaval tem outra semente, mas o mesmo planeta: o mesmo vento, hora a hora, e a gente dela
@@ -341,4 +473,18 @@ public sealed class GaleTests
     [InlineData(17.2, 20.8, 2, "Gale.CropLoss")]
     public void A_bad_rule_fails_naming_the_field(double wind, double hurt, double crop, string field) =>
         Assert.StartsWith(field, StormRules.Validate(new StormRules { Gale = new() { WindMs = wind, HurtMs = hurt, CropLoss = crop } }));
+
+    /// <summary>#966: os campos do aviso e do ciclone também se conferem na borda, e ausentes não vão ao snapshot.</summary>
+    [Theory]
+    [InlineData(-0.1, 3, "Gale.CycloneWindShare")]
+    [InlineData(2.1, 3, "Gale.CycloneWindShare")]
+    [InlineData(1.0, 0, "Gale.WarningHours")]
+    [InlineData(1.0, 13, "Gale.WarningHours")]
+    public void A_bad_warning_or_cyclone_share_fails_naming_the_field(double share, int hours, string field)
+    {
+        Assert.StartsWith(field, StormRules.Validate(new StormRules { Gale = new() { CycloneWindShare = share, WarningHours = hours } }));
+        string absent = System.Text.Json.JsonSerializer.Serialize(new GaleRules());
+        Assert.DoesNotContain("CycloneWindShare", absent);
+        Assert.DoesNotContain("WarningHours", absent);
+    }
 }
