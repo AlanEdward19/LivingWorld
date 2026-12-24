@@ -486,7 +486,12 @@ public class CityVisitTests
         var home = s.World.BuildingsIn(s.Town.Id).First(b => b.Position is not null && CityOccupancy.IsDwelling(s.World, b.BuildingTypeId)).Position!.Value;
         var well = new LivingWorld.Simulation.Cities.Wells.Well
         {
-            Id = s.World.Ground!.NextWorkId++, City = s.Town.Id.Value, X = home.X - 1, Y = home.Y - 1, DepthM = 6, Level = 400,
+            Id = s.World.Ground!.NextWorkId++,
+            City = s.Town.Id.Value,
+            X = home.X - 1,
+            Y = home.Y - 1,
+            DepthM = 6,
+            Level = 400,
         };
         (s.World.Ground.Wells ??= []).Add(well);
         LivingWorld.Simulation.Cities.Wells.WellSources.Changed(s.World);
