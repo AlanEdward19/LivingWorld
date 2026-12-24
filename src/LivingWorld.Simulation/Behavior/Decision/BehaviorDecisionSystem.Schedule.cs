@@ -598,7 +598,7 @@ public sealed partial class BehaviorDecisionSystem
         var date = world.CurrentDate;
         long now = date.TotalHours, nowMs = date.TotalMilliseconds;
         bool fine = world.FineTime;
-        if (fine) StopOnTheWay(world, npc, nowMs); // #872: quem já ia a outro lugar segue ao posto de onde está
+        if (fine) StopOnTheWay(world, ctx, npc, nowMs); // #872: quem já ia a outro lugar segue ao posto de onde está
         var destination = WorkDestinationOf(world, npc);
         var chosen = destination is { } dest && dest != npc.CurrentLocation ? ActionType.Travel : ActionType.Work;
         var index = MarketIndex.BuildForTick(world);
@@ -667,26 +667,30 @@ public sealed partial class BehaviorDecisionSystem
 
     /// <summary>#872: quem larga a ida no meio passa a estar onde o corpo está, à toa, como o corpo que o jogador toma na rua (<see cref="LivingWorld.Simulation.Players.PlayerCommands.TakeTheWheel"/>);
     /// quem ia voando desce ali. Falso se não estava no caminho ou se ainda não saiu do lugar.</summary>
-    private static bool StopOnTheWay(WorldState world, Npc npc, long nowMs, GroundOccupancy? occupancy = null)
+    internal static bool StopOnTheWay(WorldState world, TickContext ctx, Npc npc, long nowMs, GroundOccupancy? occupancy = null)
     {
-        if (RoadPoseOf(world, npc) is not { } here || here == npc.CurrentLocation) return false;
-        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.StopFlight(world, null, npc)) return true;
-        npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
-        long tick = nowMs / LivingWorld.Domain.Shared.WorldMillis.PerHour;
-        if (occupancy is null) npc.MoveTo(here, tick);
-        else MoveTracked(npc, here, tick, occupancy);
+        if (RoadOf(world, npc) is not { } road || road.Here == npc.CurrentLocation && road.From == road.Here) return false;
+        if (!LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.StopFlight(world, ctx, npc))
+        {
+            npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
+            long tick = nowMs / LivingWorld.Domain.Shared.WorldMillis.PerHour;
+            if (occupancy is null) npc.MoveTo(road.Here, tick);
+            else MoveTracked(npc, road.Here, tick, occupancy);
+        }
+        PayRoad(world, ctx, npc, road);
         return true;
     }
 
     /// <summary>#614: quem muda de destino no meio do caminho vira ali, de onde o corpo está: a ida nova começa neste instante e nesta célula. Antes ela recomeçava da origem com a
     /// saída antiga: a pessoa saltava para a rota nova (até 50 células) ou já "chegava". Falso se o destino é o mesmo, ou se ela já passa por ele (chega no próximo tick).
     /// #772: <paramref name="held"/> é o posto para onde ela ia: o corpo está no caminho dele, que contorna os prédios; o posto guardado agora vale para a ida nova.</summary>
-    private static bool TurnOnTheWay(WorldState world, Npc npc, CellCoord to, long nowMs, CellCoord? held)
+    internal static bool TurnOnTheWay(WorldState world, TickContext ctx, Npc npc, CellCoord to, long nowMs, CellCoord? held = null)
     {
         if (npc.TravelLegTo is not { } heading || heading == to) return false;
         var stand = npc.TravelStand;
         npc.SetTravelStand(held);
         var here = TravelPose.CellAt(world, npc, nowMs);
+        var road = RoadOf(world, npc);
         npc.SetTravelStand(stand);
         if (here == to) return false;
         var purpose = npc.TravelPurpose;
@@ -694,6 +698,7 @@ public sealed partial class BehaviorDecisionSystem
         npc.SetTravelPurpose(purpose);
         npc.SetTravelStand(stand);
         npc.SetTravelFrom(here);
+        PayRoad(world, ctx, npc, road);
         return true;
     }
 }
