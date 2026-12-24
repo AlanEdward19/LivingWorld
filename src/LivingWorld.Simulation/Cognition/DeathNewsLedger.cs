@@ -26,6 +26,10 @@ public sealed class UnheardDeath
     /// <summary>A casa da pessoa ao morrer (-1 = nenhuma): é a ela que a notícia vai primeiro.</summary>
     public long Home { get; set; } = -1;
 
+    /// <summary>#1158: o fato da morte, quando foi o próprio poder que a matou: a causa chega com a notícia. Nulo = outra morte.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Fact { get; set; }
+
     public bool Found { get; set; }
     public List<DeathMourner> Waiting { get; set; } = [];
     public List<long> Knowers { get; set; } = [];
