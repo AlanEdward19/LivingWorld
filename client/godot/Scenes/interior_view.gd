@@ -1329,7 +1329,7 @@ func set_occupants(occupants: Array) -> void:
 		elif not body.is_empty():
 			bodies.append([actor, body, Grid.to_world(cell, level * Grid.floor_height()), fresh, entering])
 		else:
-			var arriving: bool = use.active and not fresh and is_nan(actor.rest_yaw) and actor.position.distance_to(use.position) < 2.5
+			var arriving: bool = use.active and not fresh and is_nan(actor.rest_yaw) and actor.position.distance_to(use.position) < 2.5 and _same_level(actor, use.position)
 			# #627: ainda a caminho da mesma peça (o retrato da casa chegou de novo no meio da ida): segue andando, não aparece nela
 			var on_the_way: bool = use.active and actor.is_moving() and actor._to.distance_to(use.position) < 0.02
 			if arriving: # #315: entra no uso andando até a peça; ao parar vira para onde ela manda e a pose mistura (sentar, deitar)
@@ -1679,11 +1679,16 @@ func _body_of(occupant: Dictionary) -> Dictionary:
 	return {"pose": String(body.pose), "with": int(body.with) if body.get("with") != null else -1}
 
 
+## #600: o corpo está no andar do ponto `at`? De outro andar ele não desliza até lá (atravessaria o piso): aparece no andar dele.
+static func _same_level(actor: Node3D, at: Vector3) -> bool:
+	return absf(actor.position.y - at.y) < Grid.floor_height() * 0.5
+
+
 ## #320: quem caiu fica no chão onde estava (sem saltar para o meio da célula, virado como vinha); quem acode se ajoelha ao lado do peito de
 ## quem caiu (pelo lado em que chegou), de frente para ele, e chega andando. Sem o caído à vista, ajoelha na própria célula.
 func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, entering: bool) -> void:
 	if body.pose != "kneel":
-		if fresh or Vector2(actor.spot().x - spot.x, actor.spot().z - spot.z).length() > 0.75:
+		if fresh or not _same_level(actor, spot) or Vector2(actor.spot().x - spot.x, actor.spot().z - spot.z).length() > 0.75:
 			actor.place(spot)
 		if entering or fresh:
 			actor.glide_to(actor.spot(), 0.05) # para onde está (a passada em curso não continua)
@@ -1705,7 +1710,7 @@ func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, en
 	actor.rest_yaw = atan2(chest.x - at.x, chest.z - at.z)
 	if actor.spot().distance_to(at) < 0.02 or (actor.is_moving() and actor._to.distance_to(at) < 0.02):
 		return
-	if not fresh and actor.veil == null and actor.position.distance_to(at) < 2.5:
+	if not fresh and actor.veil == null and actor.position.distance_to(at) < 2.5 and _same_level(actor, at):
 		actor.glide_to(at, pace_seconds.call(actor.npc_id, actor.position, at)) # vai acudir no passo dele
 	else:
 		actor.place(at)
