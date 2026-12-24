@@ -21,8 +21,8 @@ const DT := 0.016
 
 
 ## O interior como o app o guarda (`WorldStore.interior`), lido do que o motor mandou.
-func _interior() -> Dictionary:
-	var payload: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/menu_family_house.json"))
+func _interior(fixture: String = "menu_family_house") -> Dictionary:
+	var payload: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/%s.json" % fixture))
 	check(payload is Dictionary, "a planta do motor existe e é JSON")
 	var store := WorldStore.new()
 	store._load_interior(payload)
@@ -92,12 +92,23 @@ func test_the_menu_house_is_a_family_house_with_three_playable_rooms_downstairs_
 ## Em cada cômodo do térreo e no quarto de cima, com o corpo no meio e encostado nos cantos, em qualquer giro: nenhuma parede opaca entre a
 ## câmera e o corpo, a parede opaca cobre menos de 30% da tela e o corpo fica em quadro (o corte de parede e a câmera de dentro).
 func test_in_every_room_the_inside_camera_frames_the_body_through_the_cut_walls() -> void:
+	_frames_the_body_everywhere("menu_family_house")
+
+
+## #1147 pôs no andar de cima a peça que não cabe no térreo: nas duas casas do menu em que isso acontece primeiro (a de três andares do
+## Altos do Varal e a pequena da vila), a mesma régua, com o corpo também ao lado da peça que subiu.
+func test_the_house_with_a_piece_sent_upstairs_keeps_the_same_framing() -> void:
+	_frames_the_body_everywhere("upstairs_house_altos")
+	_frames_the_body_everywhere("upstairs_house_vila")
+
+
+func _frames_the_body_everywhere(fixture: String) -> void:
 	var kept := Grid.floor_meters
 	Grid.floor_meters = 3.0
-	var info := _interior()
+	var info := _interior(fixture)
 	var worst := 0.0
 	var worst_floor := 1.0
-	for level in [0, 1]:
+	for level in int(info.floors):
 		for kind in _rooms(info, level):
 			var cells: Array = _rooms(info, level)[kind]
 			var lo := Vector2(INF, INF)
@@ -110,6 +121,8 @@ func test_in_every_room_the_inside_camera_frames_the_body_through_the_cut_walls(
 			for c: Vector2i in cells: # o canto mais perto de cada lado (encostado na parede)
 				var at := Vector2(c.x + 0.5, c.y + 0.5)
 				if at.distance_to(lo) < 1.0 or at.distance_to(hi) < 1.0:
+					spots.append(at)
+				elif level > 0 and info.objects.furniture.any(func(piece): return piece.get("cell") is Dictionary and int(piece.get("floor", 0)) == level and absi(int(piece.cell.x) - c.x) + absi(int(piece.cell.y) - c.y) == 1):
 					spots.append(at)
 			for at: Vector2 in spots:
 				for yaw_deg in [0.0, 90.0, 180.0, 270.0, 45.0]:
@@ -134,7 +147,7 @@ func test_in_every_room_the_inside_camera_frames_the_body_through_the_cut_walls(
 						view.update_near(rig.camera.global_position)
 					var cam: Transform3D = rig.camera.global_transform
 					var chest := actor.global_position + Vector3(0, view.wall_height() * 0.55, 0)
-					var tag := "andar %d, %s, corpo em %s, giro %s" % [level, kind, at, yaw_deg]
+					var tag := "%s, andar %d, %s, corpo em %s, giro %s" % [fixture, level, kind, at, yaw_deg]
 					check(not view.opaque_between(cam.origin, chest), "nenhuma parede opaca entre a câmera e o corpo: %s" % tag)
 					var cover := view.opaque_cover(cam, rig.camera.fov, ASPECT)
 					worst = maxf(worst, cover)
@@ -149,5 +162,5 @@ func test_in_every_room_the_inside_camera_frames_the_body_through_the_cut_walls(
 					view.release_guided()
 					for node in [view, actor, rig]:
 						node.queue_free()
-	print("  casa do menu: pior chão do cômodo à vista %d%%, pior parede opaca na tela %d%%" % [roundi(worst_floor * 100.0), roundi(worst * 100.0)])
+	print("  %s: pior chão do cômodo à vista %d%%, pior parede opaca na tela %.1f%%" % [fixture, roundi(worst_floor * 100.0), worst * 100.0])
 	Grid.floor_meters = kept

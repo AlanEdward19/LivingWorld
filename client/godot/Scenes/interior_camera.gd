@@ -16,9 +16,8 @@ const FOV_DEG := 70.0
 const ASPECT := 1.6 ## proporção da tela que o enquadramento garante (a de 16:10; as mais largas só ganham sobra)
 const CAP_RATIO := 2.2 ## o braço nunca passa disto vezes o braço da 3ª pessoa de rua
 const ROOM_PAD_M := 0.5 ## #268: folga em volta do cômodo enquadrado (vê-se um pouco do que há nas portas)
-const CLEARANCE_M := 1.2 ## folga da câmera acima do topo das paredes
-const CLEARANCE_NARROW_M := 2.4 ## #517: e no cômodo de até NARROW_M no lado menor, numa casa de vários
-const NARROW_M := 3.2
+const CLEARANCE_M := 1.6 ## folga da câmera acima do topo das paredes no andar de um cômodo só
+const CLEARANCE_ROOMS_M := 2.4 ## #517: e no de vários
 const MIN_SIN := 0.35 ## seno mínimo da inclinação (evita braço infinito com o olhar quase horizontal)
 const OUTSIDE_MARGIN_M := 2.2 ## #267: a câmera pode passar da parede da casa até esta folga (ela está acima das paredes cortadas); mais que isso é "de fora e de lado"
 
@@ -63,17 +62,14 @@ static func arm_for(eye: Vector3, pitch: float, entry: Array, zoom: float, third
 	var fit := span(entry, eye) * FILL * 0.5 / tan(deg_to_rad(FOV_DEG) * 0.5)
 	if back != Vector3.ZERO and eye != Vector3.INF:
 		fit = fit_arm(eye, back, focus(eye, entry))
-	var over := (box.end.y + Grid.units(clearance_m(eye, entry) if is_inf(limit) else TALK_CLEARANCE_M) - eye.y) / down
+	var over := (box.end.y + Grid.units(clearance_m(entry) if is_inf(limit) else TALK_CLEARANCE_M) - eye.y) / down
 	return minf(maxf(minf(fit, limit), over), third_arm * CAP_RATIO) * zoom # #268: o teto vale antes do zoom (a rodinha sempre aproxima)
 
 
-## #517: a folga acima do topo das paredes (m): no cômodo raso de casa com vários cômodos a parede do fundo está logo atrás do corpo e, com a câmera
-## baixa, tapava um terço da tela; dali a câmera sobe.
-static func clearance_m(eye: Vector3, entry: Array) -> float:
-	if eye == Vector3.INF or entry.size() < 6 or not (entry[5] is Array) or (entry[5] as Array).size() < 2:
-		return CLEARANCE_M
-	var box := focus(eye, entry)
-	return lerpf(CLEARANCE_NARROW_M, CLEARANCE_M, smoothstep(NARROW_M, SMALL_SPAN_M, minf(box.size.x, box.size.z) * Grid.cell_meters))
+## #517: a folga acima do topo das paredes (m): no andar de vários cômodos (os de 3 a 4 m) a parede do fundo está logo atrás do corpo e, com a
+## câmera baixa, tapava um terço da tela; dali a câmera sobe. No cômodo grande quem manda no braço é o enquadramento do chão, não esta folga.
+static func clearance_m(entry: Array) -> float:
+	return CLEARANCE_ROOMS_M if entry.size() > 5 and entry[5] is Array and (entry[5] as Array).size() > 1 else CLEARANCE_M
 
 
 ## #268: o braço que põe os quatro cantos do chão do cômodo (com a folga `ROOM_PAD_M`) dentro do campo de visão (vertical `FOV_DEG`, tela `ASPECT`, com a sobra
