@@ -37,6 +37,7 @@ testemunha.
 10. Cenário com marco, número ou campo errado é recusado com o nome do campo; sem o bloco, a cidade não conta. Pacotes podem somar regras.
 11. A cidade fundada por qualquer dos dois sistemas conta a fundação, com ou sem evento no log.
 12. Fatos por ano, tamanho do mundo salvo e custo do motor medidos antes e depois.
+13. Na janela da cidade, o relato do ano ("A fome matou várias pessoas no mesmo ano") não se confunde com o de uma pessoa e não entrega a contagem verdadeira.
 
 ## Estado salvo e hash
 
