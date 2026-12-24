@@ -1,0 +1,197 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.History.Distortion;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History.Distortion;
+
+namespace LivingWorld.Simulation.Cognition;
+
+/// <summary>O assunto da conversa (#144). Um fato da história entra na cabeça de quem o viveu ou viu; daí só sai de boca em boca, um relato
+/// por conversa, com o erro de quem lembra e a distorção da tradição oral (Fase 10). Quem não viu nem ouviu não sabe. O que se ouve pesa:
+/// a escassez na compra, o perigo no lugar aonde se vai.</summary>
+internal static class Gossip
+{
+    private const double Ln2 = 0.6931471805599453;
+
+    private static bool On(WorldState world, out GossipRules rules)
+    {
+        rules = world.NeedsRules.Psyche.GossipOrDefault;
+        return world.HistoryRules.Enabled && world.NeedsRules.Psyche.Enabled && rules is { Topic: true, Capacity: > 0 };
+    }
+
+    // ---------------- quem viu ----------------
+
+    /// <summary>O fato acabou de entrar na história: sabem dele quem fazia parte e, com a chance de ver do crime, até
+    /// <see cref="GossipRules.MaxWitnesses"/> pessoas que estavam na mesma célula.</summary>
+    public static void OnFact(WorldState world, Fact fact)
+    {
+        if (!On(world, out var rules) || fact.Participants.Count == 0) return;
+        var first = world.FindNpc(fact.Participants[0]);
+        if (first is null) return;
+        var place = first.CurrentLocation;
+        var version = new HeardFact(fact.Id.Value, fact.Kind, KnowledgeCatalog.Of(fact.Kind), fact.Participants[0].Value,
+            fact.Participants.Count > 1 ? fact.Participants[1].Value : Knowledge.Nobody, fact.Tick,
+            (int)Math.Round(Math.Clamp(fact.Significance, 0, 1) * 100), Hops: 0, From: Knowledge.Nobody, fact.Tick,
+            KnowledgeCatalog.Of(fact.Kind) == KnowledgeKind.Danger ? place : null);
+        foreach (var id in fact.Participants)
+            if (world.FindNpc(id) is { IsAlive: true } lived) Learn(world, lived, version, rules);
+
+        var here = world.AliveNpcIndex.At(place);
+        if (here.Count == 0) return;
+        var justice = Testimony.RulesOf(world);
+        int seen = 0;
+        foreach (var other in here.Count == 1 ? here : here.OrderBy(n => n.Id.Value).ToList())
+        {
+            if (seen == rules.MaxWitnesses) return;
+            if (fact.Participants.Contains(other.Id)) continue;
+            double chance = other.CurrentAction == ActionType.Sleep ? justice.SleepingSeeChance : justice.WitnessSeeChance;
+            if (world.Rng.DrawFor("gossip-saw", unchecked(fact.Id.Value * 1_000_003L + other.Id.Value)) >= chance) continue;
+            Learn(world, other, version, rules);
+            seen++;
+        }
+    }
+
+    // ---------------- a conversa ----------------
+
+    /// <summary>Uma conversa de verdade entre os dois: primeiro a notícia de uma morte que um dos dois ainda espera; senão, um relato que
+    /// quem puxou a conversa conhece, ou um do outro. No máximo um por conversa.</summary>
+    public static void Converse(WorldState world, Npc speaker, Npc listener, long tick, Scheduling.TickContext ctx)
+    {
+        if (DeathNews.PassOn(world, ctx, speaker, listener)) return;
+        if ((speaker.Psyche?.Heard ?? listener.Psyche?.Heard) is null || !On(world, out var rules)) return;
+        if (!Tell(world, speaker, listener, tick, rules, ctx)) Tell(world, listener, speaker, tick, rules, ctx);
+    }
+
+    private static bool Tell(WorldState world, Npc teller, Npc hearer, long tick, GossipRules rules, Scheduling.TickContext ctx)
+    {
+        if (teller.Psyche?.Heard is not { Count: > 0 } known || !world.HistoryRules.MediumFidelityByType.TryGetValue(TransmissionMediumType.OralTradition, out var oral)) return false;
+        double affection = world.Relationships.TryGetValue(new RelationshipKey(teller.Id, hearer.Id), out var bond) ? Math.Clamp(bond.Affection, 0, 100) : 0;
+        long key = unchecked((teller.Id.Value * 1_000_003L + hearer.Id.Value) * 1_000_003L + tick);
+        if (world.Rng.DrawFor("gossip-tell", key) >= rules.TellBase + rules.TellPerAffection * affection / 100) return false;
+
+        int best = -1;
+        double bestScore = rules.ForgetBelow;
+        for (int i = 0; i < known.Count; i++)
+        {
+            var fact = known[i];
+            if (fact.Hops >= oral.ReachHops || fact.From == hearer.Id.Value || fact.Who == hearer.Id.Value || fact.Whom == hearer.Id.Value || Knows(hearer, fact.Fact)) continue;
+            double score = InterestOf(world, teller, hearer, fact, tick, rules);
+            if (score > bestScore) { bestScore = score; best = i; }
+        }
+        if (best < 0) return false;
+        var told = Retold(world, teller, hearer, known[best], tick);
+        Learn(world, hearer, told, rules);
+        if (IsDeath(told.What)) DeathNews.HeardOf(world, ctx, told.Who, hearer, teller.Id.Value); // o nome que chegou, certo ou trocado
+        return true;
+    }
+
+    private static bool IsDeath(WorldEventKind kind) => kind is WorldEventKind.Death or WorldEventKind.Starvation or WorldEventKind.Dehydration
+        or WorldEventKind.Exhaustion or WorldEventKind.Disease or WorldEventKind.MaternalDeath or WorldEventKind.Homicide or WorldEventKind.Executed
+        or WorldEventKind.Accident or WorldEventKind.OldAge;
+
+    /// <summary>Fazia parte do fato da morte que acaba de entrar na história: sabe já.</summary>
+    internal static bool KnowsOfDeath(Npc npc, long dead, long tick)
+    {
+        if (npc.Psyche?.Heard is not { } heard) return false;
+        for (int i = 0; i < heard.Count; i++) if (heard[i].Who == dead && heard[i].Tick == tick && IsDeath(heard[i].What)) return true;
+        return false;
+    }
+
+    /// <summary>O que vale a pena contar: a gravidade, o quanto ainda é novidade, o quanto toca quem conta (lembrança dele com a pessoa) e se
+    /// quem ouve conhece a pessoa.</summary>
+    private static double InterestOf(WorldState world, Npc teller, Npc hearer, in HeardFact fact, long tick, GossipRules rules)
+    {
+        double fresh = FreshnessOf(world, fact, tick, rules);
+        if (fresh * fact.Magnitude / 100 <= rules.ForgetBelow) return 0;
+        double touched = 0;
+        var lived = teller.Psyche!.Memories;
+        for (int i = 0; i < lived.Count; i++)
+            if (lived[i].Other == fact.Who && lived[i].Other != 0)
+                touched = Math.Max(touched, PsycheMechanic.StrengthOf(world.NeedsRules.Psyche, lived[i], tick, world.Calendar.HoursPerDay) / 100);
+        return fact.Magnitude / 100.0 * fresh * (1 + 0.5 * touched + 0.5 * (1 - Testimony.DistanceTo(world, hearer, fact.Who)));
+    }
+
+    private static double FreshnessOf(WorldState world, in HeardFact fact, long tick, GossipRules rules) =>
+        DeterministicMath.Exp(-Ln2 * Math.Max(0, tick - fact.Tick) / (rules.InterestHalfLifeDays * world.Calendar.HoursPerDay));
+
+    /// <summary>A versão que chega ao ouvinte: a lembrança de quem conta mais uma passagem da tradição oral. A troca da pessoa certa é a
+    /// da testemunha, não uma pessoa inventada.</summary>
+    private static HeardFact Retold(WorldState world, Npc teller, Npc hearer, in HeardFact fact, long tick)
+    {
+        var said = Testimony.RecallOf(world, teller, fact, tick);
+        var people = new List<NpcId>(2);
+        if (said.Who >= 0) people.Add(new NpcId(said.Who));
+        if (said.Whom >= 0) people.Add(new NpcId(said.Whom));
+        var before = new DistortedPayload(people, said.Magnitude / 100.0, said.When, "", "", 0, said.Kind);
+        var after = DistortionEngine.Retell(before, TransmissionMediumType.OralTradition, world.HistoryRules,
+            world.Rng.OneShot(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"gossip-{fact.Fact}-{teller.Id.Value}-{hearer.Id.Value}-{tick}")), world);
+        long who = after.Participants.Count > 0 ? after.Participants[0].Value : Knowledge.Nobody;
+        long whom = after.Participants.Count > 1 ? after.Participants[1].Value : Knowledge.Nobody;
+        if (who >= 0 && who != said.Who && who != said.Whom) who = Testimony.WrongPerson(world, teller.Id, new NpcId(said.Who), [], tick);
+        return said with
+        {
+            Who = who,
+            Whom = whom,
+            When = after.Tick,
+            Magnitude = (int)Math.Round(Math.Clamp(after.Magnitude, 0, 1) * 100),
+            Kind = after.Kind,
+            Hops = fact.Hops + 1,
+            From = teller.Id.Value,
+            Tick = tick,
+        };
+    }
+
+    private static bool Knows(Npc npc, long fact)
+    {
+        if (npc.Psyche?.Heard is not { } heard) return false;
+        for (int i = 0; i < heard.Count; i++) if (heard[i].Fact == fact) return true;
+        return false;
+    }
+
+    /// <summary>Guarda o relato: os esquecidos saem e, no teto, o menos interessante dá lugar.</summary>
+    internal static void Learn(WorldState world, Npc npc, in HeardFact fact, GossipRules rules)
+    {
+        var psyche = npc.Psyche ?? PsycheState.Empty;
+        var kept = new List<HeardFact>(rules.Capacity + 1);
+        if (psyche.Heard is { } had)
+            foreach (var old in had)
+                if (old.Fact != fact.Fact && Weight(old, fact.Tick) > rules.ForgetBelow) kept.Add(old);
+        kept.Add(fact);
+        if (kept.Count > rules.Capacity)
+        {
+            int weakest = 0;
+            for (int i = 1; i < kept.Count; i++) if (Weight(kept[i], fact.Tick) < Weight(kept[weakest], fact.Tick)) weakest = i;
+            kept.RemoveAt(weakest);
+        }
+        npc.SetPsyche(psyche with { Heard = kept.ToArray() });
+
+        double Weight(in HeardFact f, long at) => f.Magnitude / 100.0 * FreshnessOf(world, f, at, rules);
+    }
+
+    // ---------------- o que pesa na decisão ----------------
+
+    private sealed record Merged(IReadOnlyList<Knowledge> Common, IReadOnlyList<Knowledge> All);
+
+    /// <summary>As crenças que pesam na decisão: as da cidade (o cânone) e as que esta pessoa viu ou ouviu. Reaproveitadas enquanto nem a
+    /// cabeça dela nem o cânone mudam; sem relato com tipo, a lista da cidade passa direto.</summary>
+    public static IReadOnlyList<Knowledge> BeliefsWith(IReadOnlyList<Knowledge> common, PsycheState? psyche)
+    {
+        if (psyche?.Heard is not { } heard) return common;
+        int typed = 0;
+        for (int i = 0; i < heard.Count; i++) if (heard[i].Kind != KnowledgeKind.None) typed++;
+        if (typed == 0) return common;
+        if (Cache.TryGetValue(psyche, out var had) && ReferenceEquals(had.Common, common)) return had.All;
+        var all = new List<Knowledge>(common.Count + typed);
+        all.AddRange(common);
+        foreach (var fact in heard) if (fact.Kind != KnowledgeKind.None) all.Add(fact.ToKnowledge());
+        var merged = new Merged(common, all.ToArray());
+        Cache.AddOrUpdate(psyche, merged);
+        return merged.All;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PsycheState, Merged> Cache = new();
+}
