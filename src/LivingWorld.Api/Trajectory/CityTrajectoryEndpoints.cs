@@ -48,7 +48,7 @@ public static class CityTrajectoryEndpoints
                     {
                         var tales = SocietyTaleQuery.Of(host.Current, city);
                         return tales.IsSuccess
-                            ? Results.Ok(new CityTalesResponse(id, Belief, tales.Value!.Select(t => new CityTale(t.ReportId, t.Kind, TextOf(t.Kind), t.ToldTick, t.ToldMagnitude)).ToList()))
+                            ? Results.Ok(new CityTalesResponse(id, Belief, tales.Value!.Select(t => new CityTale(t.ReportId, t.Kind, LivingEventPresentationCatalog.Describe(Enum.Parse<WorldEventKind>(t.Kind), t.Milestone), t.ToldTick, t.ToldMagnitude)).ToList()))
                             : Results.NotFound(tales.Error);
                     }
 
