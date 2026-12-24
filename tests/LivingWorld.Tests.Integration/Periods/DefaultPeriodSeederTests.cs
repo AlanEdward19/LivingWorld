@@ -243,6 +243,61 @@ public class DefaultPeriodSeederTests
         Assert.Equal([], current.Select(p => p.Key).Union(now.Select(p => p.Key)).Where(key => !JsonNode.DeepEquals(current[key], now[key]))); // o preset gravado fica igual ao de agora
     }
 
+    /// <summary>#182: o preset gravado com a cama de cada um e sem o descanso do chão ganha o do dado, numa versão nova; com o bloco editado, fica como está.</summary>
+    [Theory]
+    [InlineData(8, 2)]
+    [InlineData(5, 1)]
+    public void SeedIfEmpty_gives_the_floor_rest_only_to_a_stored_preset_nobody_edited(int max, int version)
+    {
+        var (repository, _) = EmptyRepository();
+        var current = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!;
+        var old = current.DeepClone();
+        old["FamilyBeds"]!["-1"]!.AsObject().Remove("floorRest");
+        old["FamilyBeds"]!["-1"]!["max"] = max;
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(version, latest.Version);
+        if (version == 2) Assert.True(JsonNode.DeepEquals(current, JsonNode.Parse(latest.PayloadJson)));
+    }
+
+    /// <summary>#195: o preset gravado sem o incômodo da ferraria ganha o do dado, numa versão nova; com o traçado editado, fica como está.</summary>
+    [Theory]
+    [InlineData(null, 2)]
+    [InlineData(9, 1)]
+    public void SeedIfEmpty_gives_the_forge_nuisance_only_to_a_stored_layout_nobody_edited(int? square, int version)
+    {
+        var (repository, _) = EmptyRepository();
+        var current = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!;
+        var old = current.DeepClone();
+        old["CityLayout"]!.AsObject().Remove("Streets");
+        if (square is { } cells) old["CityLayout"]!["SquareRadiusCells"] = cells;
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(version, latest.Version);
+        if (version == 2) Assert.True(JsonNode.DeepEquals(current, JsonNode.Parse(latest.PayloadJson)));
+    }
+
     /// <summary>#516: a mobília que alguém editou não é trocada pela do código para ganhar as camas.</summary>
     [Fact]
     public void SeedIfEmpty_does_not_replace_the_furniture_someone_edited_to_give_the_family_beds()
@@ -386,16 +441,19 @@ public class DefaultPeriodSeederTests
         Assert.Equal(2, repository.FindLatestVersion(FirstPresetId())!.Version);
     }
 
-    /// <summary>#317: o preset gravado com o planeta de antes do dano do vento ganha a regra numa versão nova, só se ninguém o editou.</summary>
+    /// <summary>#317: o preset gravado com o planeta de antes das tempestades (ou só do vendaval) ganha as regras numa versão nova, só se ninguém o editou.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SeedIfEmpty_gives_the_wind_damage_to_a_stored_planet_only_if_nobody_edited_it(bool edited)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void SeedIfEmpty_gives_the_storm_rules_to_a_stored_planet_only_if_nobody_edited_it(bool edited, bool hadWindDamage)
     {
         var (repository, _) = EmptyRepository();
         var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
         var old = today.DeepClone().AsObject();
-        Assert.True(old["Climate"]!["Weather"]!["Planet"]!["Atmosphere"]!.AsObject().Remove("Storms"), "o preset de hoje liga a regra");
+        var air = old["Climate"]!["Weather"]!["Planet"]!["Atmosphere"]!.AsObject();
+        Assert.True(hadWindDamage ? air["Storms"]!.AsObject().Remove("Gale") : air.Remove("Storms"), "o preset de hoje liga a regra");
         if (edited) old["Climate"]!["Weather"]!["LatitudeDeg"] = 25;
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {

@@ -103,6 +103,25 @@ public sealed class CourtshipSystem : ISimulationSystem
             return;
         }
 
+        // #923: o namoro já vinha quando um jogador assumiu um dos dois: o casamento espera, mês a mês, até ele soltar o corpo; quem ninguém conduz
+        // desiste depois de alguns meses, contados só enquanto há um lado livre esperando. Os meses de espera vão no próprio evento (o terceiro campo), sem estado novo na pessoa
+        if (a.ControllerId is not null || b.ControllerId is not null)
+        {
+            int waited = parts.Length > 2 ? int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0;
+            var waiting = a.ControllerId is null ? a : b.ControllerId is null ? b : null;
+            if (waiting is null || waited < world.FamilyRules.Unions.EngagementWaitMonths)
+            {
+                ctx.ScheduleEvent(ctx.CurrentTick + world.Calendar.HoursPerMonth, Name, FormattableString.Invariant($"{parts[0]}|{parts[1]}|{(waiting is null ? waited : waited + 1)}") + (parts.Length > 3 ? "|" + parts[3] : ""));
+                return;
+            }
+            var absent = waiting == a ? b : a;
+            ctx.LogEvent(WorldEventKind.CourtshipRejected,
+                $"{CourtshipRejectionReason.SemResposta}|{waiting.Id.Value}|{absent.Id.Value}", sourceSystem: "CourtshipSystem");
+            a.EndCourtship();
+            b.EndCourtship();
+            return;
+        }
+
         // AD-158: no fim do namoro a posse vaga pode ter ido a outro casal; sem do que viver, não casam
         if (!Holdings.HasLivelihood(world, a, b))
         {
@@ -113,15 +132,16 @@ public sealed class CourtshipSystem : ISimulationSystem
             return;
         }
 
-        // #192: prometidos sem casa ou sem renda esperam juntar, até o que o costume tolera de noivado
+        // #192: prometidos sem casa ou sem renda esperam juntar, até o que o costume tolera de noivado. Conta à parte (o quarto campo) dos
+        // meses que esperaram por quem um jogador conduz: uma espera não gasta a outra
         if (!MarriageMeans.CanSetUp(world, a, b))
         {
-            int waited = parts.Length > 2 ? int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) + 1 : 1;
+            int waited = parts.Length > 3 ? int.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture) + 1 : 1;
             int days = world.FamilyRules.CourtshipDurationDays;
             if (waited * (long)days <= MarriageMeans.CustomOf(world, a)!.BetrothalMonths * (long)world.Calendar.DaysPerMonth)
             {
                 ctx.ScheduleEvent(world.CurrentDate.AddDays(days).TotalHours, SystemName,
-                    string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{parts[0]}|{parts[1]}|{waited}"));
+                    string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{parts[0]}|{parts[1]}|{(parts.Length > 2 ? parts[2] : "0")}|{waited}"));
                 return;
             }
             ctx.LogEvent(WorldEventKind.CourtshipRejected,
@@ -468,6 +488,7 @@ public sealed class CourtshipSystem : ISimulationSystem
 
     private static bool IsSeekerEligible(Npc npc, WorldState world, LifeStageRules lifeStageRules, WorldDate now) =>
         npc.IsAlive
+        && npc.ControllerId is null // #923: cortejar e aceitar corte são de quem conduz
         && IsAdult(npc, lifeStageRules, now)
         && MayCourt(npc, world, now);
 

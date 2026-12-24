@@ -72,6 +72,12 @@ public class MultiverseDomainTests
     [InlineData("""{"Multiverse":{"Artifacts":[{"ResourceId":0}]}}""", "Multiverse.Artifacts[0].ResourceId")]
     [InlineData("""{"Multiverse":{"Artifacts":[{"ResourceId":1,"Jump":false,"Cross":false}]}}""", "Multiverse.Artifacts[0]")]
     [InlineData("""{"Multiverse":{"MaxUniverse":2}}""", "MaxUniverse")]
+    [InlineData("""{"Multiverse":{"Words":{"Skills":null}}}""", "Multiverse.Words.Skills")]
+    [InlineData("""{"Multiverse":{"Words":{"Resources":[{"Id":0,"Key":"ferro"}]}}}""", "Multiverse.Words.Resources[0].Id")]
+    [InlineData("""{"Multiverse":{"Words":{"Skills":[{"Id":1,"Key":"a"},{"Id":1,"Key":"b"}]}}}""", "Multiverse.Words.Skills[1].Id")]
+    [InlineData("""{"Multiverse":{"Words":{"Skills":[{"Id":1,"Key":" "}]}}}""", "Multiverse.Words.Skills[0].Key")]
+    [InlineData("""{"Multiverse":{"Words":{"Skills":[{"Id":1,"Key":"a"},{"Id":2,"Key":"a"}]}}}""", "Multiverse.Words.Skills[1].Key")]
+    [InlineData("""{"Multiverse":{"Words":{"Professions":[{"Id":1,"Key":"a","Nearest":["b"]},{"Id":2,"Key":"b"}]}}}""", "Multiverse.Words.Professions[0].Nearest[0]")]
     public void Bad_block_is_refused_with_the_field_name(string json, string field)
     {
         var read = MultiverseScenarioBlock.Read(json);

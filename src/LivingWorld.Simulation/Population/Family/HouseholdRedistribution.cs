@@ -53,7 +53,7 @@ public static class HouseholdRedistribution
         Household? best = null;
         foreach (var relativeId in CandidateRelativeIds(child, world, lifeStageRules, now))
         {
-            if (world.FindNpc(relativeId) is not { IsAlive: true, Service: null, Household: { } householdId }) continue; // #192: a casa em que o irmão serve não é da família
+            if (world.FindNpc(relativeId) is not { IsAlive: true, ControllerId: null, Service: null, Household: { } householdId }) continue; // #923: acolher é de quem conduz; #192: a casa em que o irmão serve não é da família
             if (world.FindHousehold(householdId) is not { } home) continue;
             if (best is null || home.Members.Count < best.Members.Count) best = home;
         }
