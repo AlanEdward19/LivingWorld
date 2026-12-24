@@ -424,6 +424,7 @@ public class GossipTests
     {
         var needs = ScenarioRunner.DefaultNeedsRules;
         var (world, clock) = ScenarioRunner.Create((ulong)seed, historyRules: HistoryRules.Default,
+            economyRules: ScenarioRunner.DefaultEconomyRules with { Circulation = null }, // #168: nem o destino da moeda
             needsRules: needs with { Psyche = needs.Psyche with { Gossip = GossipRules.Disabled } },
             diseaseRules: LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null }, // #166: a vila de antes também não tinha doença que muda
             cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { Places = null } },
