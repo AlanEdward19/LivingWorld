@@ -61,7 +61,7 @@ descritivo, jamais um novo fato sobre o mundo.
 ## Conhecimento limitado é invariante
 
 Um NPC só sabe o que **viu, ouviu, aprendeu ou lhe contaram**. Rumores se propagam por
-interação e chegam distorcidos, atrasados ou errados. Duas cidades podem acreditar em
+interação e chegam distorcidos, atrasados ou errados (o como está em [historical-memory.md](historical-memory.md)). Duas cidades podem acreditar em
 versões incompatíveis da mesma batalha, e isso é correto, não inconsistência.
 
 Copiar estado global para dentro da memória de um NPC — o preço real do trigo em outra
