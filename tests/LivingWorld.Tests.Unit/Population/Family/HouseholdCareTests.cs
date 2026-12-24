@@ -417,6 +417,32 @@ public class HouseholdCareTests
         Assert.Equal(maid.Id, HouseholdCare.ChooseHelper(world, Rules, elder, home, now));
     }
 
+    /// <summary>#173: o homem que criou o enteado é o pai dele: na velhice, é o enteado quem cuida e quem o acolhe.</summary>
+    [Fact]
+    public void The_stepson_looks_after_the_man_who_raised_him()
+    {
+        foreach (bool raised in new[] { true, false })
+        {
+            var world = World(Rules);
+            var elder = Person(world, Sex.Male, 75);
+            var lodger = Person(world, Sex.Male, 30);
+            var stepson = Person(world, Sex.Male, 30);
+            if (raised) stepson.SetSocialFather(new SocialFather(elder.Id.Value, 0, ByMarriage: true));
+            var home = House(world, elder, lodger, stepson);
+            Assert.Equal(raised ? stepson.Id : lodger.Id, HouseholdCare.ChooseCaregiver(world, Rules, elder, home, world.CurrentDate.TotalHours));
+
+            home.RemoveMember(lodger.Id);
+            home.RemoveMember(stepson.Id);
+            House(world, stepson);
+            elder.SetBody(1.65, 60, world.BodyRules.Growth.MuscleTarget(Sex.Male, 30, 60, 0.5));
+            elder.SetHealth(40);
+            HouseholdCareSystem.OnMonthlyBody(world, Ctx(world), Rules, elder, world.CurrentDate.TotalHours);
+            var sink = new Sink();
+            Day(world, sink);
+            Assert.Equal(raised ? "filho" : null, sink.Events.SingleOrDefault(e => e.Kind == WorldEventKind.ElderTakenIn)?.Payload.Split('|')[3]);
+        }
+    }
+
     [Fact]
     public void The_weights_of_who_takes_the_elder_in_are_scenario_data()
     {
