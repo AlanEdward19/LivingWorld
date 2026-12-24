@@ -29,6 +29,8 @@ internal static class WellSources
         public readonly Dictionary<(CellCoord, long, bool), WaterSource?> Best = [];
         public readonly Dictionary<CellCoord, Well> ByCell = [];
         public readonly Dictionary<long, Well> ByBuilding = [];
+        /// <summary>O cântaro mais caro de cada cidade onde alguém cobra.</summary>
+        public readonly Dictionary<Guid, long> TopPrice = [];
     }
 
     private static readonly ConditionalWeakTable<WorldState, Memo> Memos = new();
@@ -55,10 +57,12 @@ internal static class WellSources
         memo.Best.Clear();
         memo.ByCell.Clear();
         memo.ByBuilding.Clear();
+        memo.TopPrice.Clear();
         foreach (var well in ground.Wells!)
         {
             memo.ByCell.TryAdd(well.Cell, well);
             if (!well.IsPublic) memo.ByBuilding.TryAdd(well.Building, well);
+            if (well.Access == WellAccess.Paid) memo.TopPrice[well.City] = Math.Max(well.Price, memo.TopPrice.GetValueOrDefault(well.City));
         }
         return memo;
     }
@@ -79,9 +83,7 @@ internal static class WellSources
     public static bool CanPay(WorldState world, Household home)
     {
         if (!Any(world)) return false;
-        long price = 0;
-        foreach (var well in world.Ground!.Wells!)
-            if (well.Access == WellAccess.Paid && well.City == home.City.Value) price = Math.Max(price, well.Price);
+        long price = Of(world).TopPrice.GetValueOrDefault(home.City.Value);
         return price > 0 && PavingDecision.MeansOf(world, home.Id.Value) >= price;
     }
 
@@ -101,8 +103,11 @@ internal static class WellSources
             best = new(spring.Cell, hours, spring.Ticks, null, false);
             bestCost = 2 * hours * hourValue;
         }
-        foreach (var well in Nearest(world, from, rules.RadiusCells, pays))
+        Span<int> near = stackalloc int[Considered];
+        int count = Nearest(world, from, rules.RadiusCells, pays, near);
+        for (int i = 0; i < count; i++)
         {
+            var well = world.Ground!.Wells![near[i]];
             double hours = StreetRoutes.CostOf(world, from, well.Cell).Cost;
             double cost = 2 * hours * hourValue + (well.Access == WellAccess.Paid ? well.Price : 0);
             if (cost >= bestCost) continue;
@@ -115,21 +120,27 @@ internal static class WellSources
         return best;
     }
 
-    /// <summary>Os poços com água de que se pode tirar, dos mais perto em linha reta (empate: menor id).</summary>
-    private static List<Well> Nearest(WorldState world, CellCoord from, int radius, bool pays)
+    /// <summary>Os poços com água de que se pode tirar, dos mais perto em linha reta (empate: menor id): os índices em
+    /// <paramref name="near"/>, já em ordem; devolve quantos.</summary>
+    private static int Nearest(WorldState world, CellCoord from, int radius, bool pays, Span<int> near)
     {
-        var near = new List<(int D2, Well Well)>();
-        foreach (var well in world.Ground!.Wells!)
+        var wells = world.Ground!.Wells!;
+        Span<int> far = stackalloc int[near.Length];
+        int count = 0;
+        for (int w = 0; w < wells.Count; w++)
         {
+            var well = wells[w];
             if (well.Dry || well.Access == WellAccess.Private || (well.Access == WellAccess.Paid && !pays)) continue;
             int dx = well.X - from.X, dy = well.Y - from.Y;
             if (Math.Abs(dx) > radius || Math.Abs(dy) > radius) continue;
-            near.Add((dx * dx + dy * dy, well));
+            int d2 = dx * dx + dy * dy, at = count;
+            while (at > 0 && (d2 < far[at - 1] || (d2 == far[at - 1] && well.Id < wells[near[at - 1]].Id))) at--;
+            if (at == near.Length) continue;
+            if (count < near.Length) count++;
+            for (int i = count - 1; i > at; i--) (near[i], far[i]) = (near[i - 1], far[i - 1]);
+            (near[at], far[at]) = (w, d2);
         }
-        near.Sort((a, b) => a.D2 != b.D2 ? a.D2.CompareTo(b.D2) : a.Well.Id.CompareTo(b.Well.Id));
-        var result = new List<Well>(Considered);
-        for (int i = 0; i < near.Count && i < Considered; i++) result.Add(near[i].Well);
-        return result;
+        return count;
     }
 
     /// <summary>O valor de uma hora no lugar: o jornal do dia pelas horas da jornada.</summary>

@@ -224,6 +224,64 @@ public class WellTests
         Assert.Equal(2, well.Income); // a casa dona não paga
     }
 
+    /// <summary>A pergunta pela fonte roda a cada escolha de cada pessoa: o preço mais caro e os poços mais perto saem do memo, sem alocar, e
+    /// são os mesmos de uma conta feita do zero, também depois que um dono muda de regra ou um poço seca.</summary>
+    [Fact]
+    public void The_source_kept_in_memory_is_the_one_a_full_count_finds_and_asking_allocates_nothing()
+    {
+        var (world, clock, _) = Village();
+        clock.Run(world, 24);
+        var city = Town(world);
+        var homes = Homes(world, city);
+        for (int i = 0; i < homes.Count; i++)
+        {
+            var well = Dig(world, city, new CellCoord(homes[i].Location.X + 1, homes[i].Location.Y), homes[i]);
+            (well.Access, well.Price) = ((WellAccess)(i % 3), i % 3 == 1 ? i : 0);
+        }
+        WellSources.Changed(world);
+
+        void Check()
+        {
+            var wells = world.Ground!.Wells!;
+            long top = wells.Where(w => w.Access == WellAccess.Paid).Max(w => w.Price);
+            foreach (var home in homes)
+            {
+                Assert.Equal(PavingDecision.MeansOf(world, home.Id.Value) >= top, WellSources.CanPay(world, home));
+                foreach (bool pays in new[] { false, true })
+                {
+                    var near = wells.Where(w => !w.Dry && w.Access != WellAccess.Private && (pays || w.Access != WellAccess.Paid))
+                        .OrderBy(w => (w.X - home.Location.X) * (w.X - home.Location.X) + (w.Y - home.Location.Y) * (w.Y - home.Location.Y)).ThenBy(w => w.Id)
+                        .Take(4).ToList();
+                    if (WellSources.For(world, home.Location, building: -1, pays) is not { Well: { } chosen }) continue;
+                    Assert.Contains(chosen, near);
+                    double Cost(Well w) => 2 * StreetRoutes.CostOf(world, home.Location, w.Cell).Cost * WellSources.HourValue(world) + w.Price;
+                    Assert.Equal(near.Min(Cost), Cost(chosen));
+                }
+            }
+        }
+
+        Check();
+        foreach (var home in homes)
+            foreach (var id in home.Members)
+                if (world.FindNpc(id) is { IsAlive: true } member) member.CreditWallet(new Money(homes.Count));
+        Assert.Contains(homes, h => WellSources.CanPay(world, h));
+        var dearest = world.Ground!.Wells!.Where(w => w.Access == WellAccess.Paid).MaxBy(w => w.Price)!;
+        dearest.Price = 1_000_000;
+        WellSources.Changed(world);
+        Assert.DoesNotContain(homes, h => WellSources.CanPay(world, h));
+        dearest.Access = WellAccess.Private;
+        world.Ground.Wells!.First(w => w.Access == WellAccess.Free).Dry = true;
+        WellSources.Changed(world);
+        Assert.Contains(homes, h => WellSources.CanPay(world, h));
+        Check();
+
+        foreach (var home in homes) WaterFetch.SourceOf(world, home); // a primeira pergunta preenche o memo
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+            foreach (var home in homes) WaterFetch.SourceOf(world, home);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
     [Fact]
     public void The_owner_decides_by_character_who_may_draw()
     {
