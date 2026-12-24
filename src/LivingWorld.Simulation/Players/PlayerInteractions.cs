@@ -111,6 +111,7 @@ public static partial class PlayerInteractions
                 if (stall.Prices.Count == 0 || (stall.Building is not null && !Near(at, inside, stall.Location, stall.Building)) || !Objects.Groceries.HasStallNow(world, stall)) continue;
                 var counter = Objects.FairGround.CounterNear(world, stall, at); // #788: na feira, a frente da barraca mais perto
                 if (!Near(at, inside, counter, stall.Building)) continue;
+                if (stall.Building is null && inside is { } indoors && PlayerGround.BuildingIdAt(world, counter) != indoors.Value) continue; // #349: a barraca encostada na parede de fora não se alcança de dentro de casa
                 var goods = stall.Prices.Where(p => p.Value > 0).OrderBy(p => p.Key.Id)
                     .Select(p => new InteractionResource(p.Key.Id, stall.Stock.GetValueOrDefault(p.Key), p.Value)).ToList();
                 var verbs = new List<string>();
