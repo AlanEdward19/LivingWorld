@@ -175,7 +175,7 @@ public static class BodySymptoms
             long window = (rules.Faint?.RepeatHours ?? 24) * (long)WorldMillis.PerHour;
             long helpWindow = (rules.Help?.EveryH ?? 0) * (long)WorldMillis.PerHour;
             bool stale = state.HelpedMs > 0 && ms - state.HelpedMs >= helpWindow;
-            bool followed = Illness.UnderCare(world, state, ms);
+            bool followed = Illness.UnderCare(world, npc, state, ms);
             stale |= state.SeenMs is not null && !followed;
             foreach (var e in state.Episodes) stale |= e.EndMs <= ms;
             foreach (var f in state.Faints) stale |= ms - f >= window;
