@@ -7,7 +7,8 @@ namespace LivingWorld.Tests.Integration.Cities;
 /// <summary>AD-194: o mundo da cidade média criado pelo caminho do menu (o payload do período, o mesmo da API) abre obra de casa para
 /// o casal que mora de favor, e a carga de material chega ao lote. Seed 1 (a seed 7 ainda não acha lote de rua dentro dos limites;
 /// diagnóstico da AD-194). #192: a cidade nasce com solteiros só de 16 a 20 anos; com o costume eles esperam idade e meios, e a primeira
-/// obra vem no 6º ano, não no 2º.</summary>
+/// obra vem no 6º ano, não no 2º. #173: aqui sem a regra de parentes: com ela a cidade não se parte numa vila de quatro a oito pessoas (que abria
+/// obra), os jovens servem mais cedo nas casas que já há, e a primeira obra só vem no 15º ano, longe demais para este teste.</summary>
 public class MenuWorkOpensTests
 {
     private sealed class Sink : IWorldEventSink
@@ -22,7 +23,11 @@ public class MenuWorkOpensTests
     public void The_menu_city_opens_a_house_work_and_material_reaches_the_lot(bool marriageCustom, int years)
     {
         var (world, baseClock) = MenuWorlds.Load("cidade-media", 1,
-            marriageCustom ? null : root => root["Marriage"] = new System.Text.Json.Nodes.JsonObject { ["Enabled"] = false }); // #192: casa-se assim que se quer
+            root =>
+            {
+                root["Kin"] = new System.Text.Json.Nodes.JsonObject { ["Enabled"] = false };
+                if (!marriageCustom) root["Marriage"] = new System.Text.Json.Nodes.JsonObject { ["Enabled"] = false }; // #192: casa-se assim que se quer
+            });
         var sink = new Sink();
         var clock = new WorldClock(baseClock.Systems, baseClock.MaxIterationsPerTick, sink);
         long limit = world.Calendar.HoursPerYear * years;
