@@ -232,7 +232,15 @@ public sealed class DimensionPortalSystem : ISimulationSystem
 
     public void Tick(WorldState world, TickContext ctx)
     {
-        if (!world.Extraordinary.Enabled) return;
+        if (!world.Extraordinary.Enabled || !AnyPortal(world.ExtraordinaryCarriers)) return;
         DimensionMechanic.ApplyPortals(world, ctx);
+    }
+
+    /// <summary>Alguém mantém um portal? Toda hora: sem portal não monta a consulta (#765).</summary>
+    private static bool AnyPortal(IReadOnlyList<ExtraordinaryCarrierState> carriers)
+    {
+        for (int i = 0; i < carriers.Count; i++)
+            if (carriers[i].DimensionalPortals is { Count: > 0 }) return true;
+        return false;
     }
 }
