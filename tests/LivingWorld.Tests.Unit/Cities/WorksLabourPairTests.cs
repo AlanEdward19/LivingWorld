@@ -98,7 +98,7 @@ public class WorksLabourPairTests
             var (world, clock) = MenuWorlds.Load("cidade-media", 2, streets: streets);
             var sink = new Sink();
             new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink).Run(world, 4 * 360 * 24);
-            return sink.Events.Count(e => e.Kind == WorldEventKind.StreetWorkDone);
+            return sink.Events.Count(e => e.Kind == WorldEventKind.StreetWorkDone && e.Payload.Split('|')[4] != "1"); // uma célula é a prova da técnica, não uma rua
         }
 
         int on = 0, off = 0;
