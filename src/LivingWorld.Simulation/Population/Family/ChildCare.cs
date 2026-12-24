@@ -166,6 +166,15 @@ public static class ChildCare
         return false;
     }
 
+    /// <summary>A casa inteira parte por ordem de um sistema (a migração, a vaga em outra cidade #172): esta partida não passa pela decisão de
+    /// sair, que é quem pega as pequenas, então quem está em casa já sai com elas.</summary>
+    internal static void HouseLeaves(WorldState world, Household home, long now)
+    {
+        if (RulesOf(world) is null) return;
+        foreach (var id in home.Members)
+            if (world.FindNpc(id) is { IsAlive: true } mover) TakeAllOnMove(world, mover, now);
+    }
+
     /// <summary>Saiu de casa para a cidade nova: leva todas as pequenas que ainda estão nela. Ninguém fica, então não há risco a pesar, e o peso
     /// de todas alonga o passo.</summary>
     internal static void TakeAllOnMove(WorldState world, Npc npc, long now)

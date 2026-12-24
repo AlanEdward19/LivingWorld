@@ -13,9 +13,10 @@ namespace LivingWorld.Tests.Unit.Objects;
 /// do mundo através da parede geminada enquanto a pessoa estava dentro (usando a TV), e a passada horária, que tira do prédio quem não dorme nem trabalha, largava o corpo nessa célula.</summary>
 public class HouseBoundary324Tests
 {
-    private static (WorldState World, WorldClock Clock) Load(ulong seed)
+    private static (WorldState World, WorldClock Clock) Load(ulong seed, bool partyWalls = false)
     {
         var root = SandboxFixtures.Parse();
+        if (partyWalls) SmallMaps.OldNeighborhood(root); // #468: o bairro novo não tem casa geminada; a divisa se mede no mapa em que ela existe
         root["Seed"] = seed;
         var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(result.IsSuccess, result.Error);
@@ -70,7 +71,7 @@ public class HouseBoundary324Tests
     [InlineData(31UL)]
     public void Nobody_crosses_the_party_wall_into_the_neighbours_house(ulong seed)
     {
-        var run = Playtest13Tests.Couple(body: false, 7, seed);
+        var run = Playtest13Tests.Couple(body: false, 7, seed, r => SmallMaps.OldNeighborhood(r)); // #468: as casas 7 e 8 só são geminadas no mapa antigo
         int seen = 0;
         string first = "";
         var calledInto = new Dictionary<long, long>();
@@ -87,7 +88,7 @@ public class HouseBoundary324Tests
     [Fact]
     public void Control_a_body_put_on_the_neighbours_side_of_the_wall_is_seen()
     {
-        var (world, _) = Load(11);
+        var (world, _) = Load(11, partyWalls: true);
         var marcos = world.Npcs.Single(n => n.Name == "Marcos");
         Assert.Equal(7L, world.FindHousehold(marcos.Household!.Value)!.Dwelling!.Value.Value);
         if (marcos.Interior is not null) marcos.ExitBuilding();
