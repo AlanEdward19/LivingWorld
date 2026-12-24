@@ -28,7 +28,7 @@ internal static class OpenHouseDecision
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (npc.City != city.Id || npc.Household is not { } id || world.FindHousehold(id) is not { } home || home.PendingRelocationCity is not null) continue;
-            if (!BuildWorks.IsAdult(world, npc)) continue;
+            if (!BuildWorks.IsAdult(world, npc) || world.IsHeld(npc.Id)) continue; // #165: o preso não procura mesa nem cama
             bool lonely = 100 - npc.SocialAt(now) > world.NeedsRules.UrgencyThreshold
                 || (npc.Psyche is { } p && now < p.CalmFromTick && LivingWorld.Simulation.Cognition.PsycheMechanic.AffectOf(world, npc, now).Loneliness >= lonelyAt);
             if (lonely && npc.Wallet.Amount >= mealPrice * rules.VisitsPerMonth) want.Company.Add((npc, home.Location));
@@ -120,7 +120,7 @@ internal static class OpenHouseDecision
         int bestScore = int.MinValue;
         foreach (var id in home.Members)
         {
-            if (world.FindNpc(id) is not { IsAlive: true } npc || !BuildWorks.IsAdult(world, npc)) continue;
+            if (world.FindNpc(id) is not { IsAlive: true } npc || !BuildWorks.IsAdult(world, npc) || world.IsHeld(id)) continue;
             int score = npc.Personality.Extroversion + (npc.Employer is null ? 100 : 0);
             if (score > bestScore || (score == bestScore && npc.Id.Value < best!.Id.Value)) (best, bestScore) = (npc, score);
         }
