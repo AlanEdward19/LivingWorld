@@ -388,6 +388,7 @@ func refresh_relief() -> void:
 	if world_view.terrain.use_relief(relief_view):
 		CavePlaces.use(relief_view)
 		world_view.relief_changed()
+		session.relief_changed()
 
 
 ## #238: a chave do mundo (o nome, ou o período) das preferências locais; #563: o Continuar a espera para achar o corpo lembrado.
@@ -2122,6 +2123,12 @@ func _reconcile_placement() -> void:
 		await enter_building(building)
 		face_into_room()
 		_inside_busy = false
+	elif building >= 0 and stage.active and _inside_by_body >= 0 and _inside_by_body != building: # #1243: de uma casa direto para outra (passou a quem está nela)
+		_inside_busy = true
+		await exit_building()
+		_inside_busy = false
+		await _reconcile_placement()
+		return
 	elif building < 0 and _inside_by_body >= 0:
 		_inside_busy = true
 		_inside_by_body = -1
