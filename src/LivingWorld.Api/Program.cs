@@ -354,6 +354,7 @@ app.MapWatchlistEndpoints(worldHost);
 app.MapDecisionSandboxEndpoints(worldHost);
 app.MapBrainEndpoints(worldHost); // AD-160b: ler o cérebro
 app.MapCosmosEndpoints(worldHost); // #688: o universo do mundo (só com o bloco Cosmos)
+app.MapVoyageEndpoints(worldHost); // #1179: as viagens a caminho, para quem administra
 app.MapObservationScopeEndpoints(worldHost);
 app.MapAdminEndpoints(worldHost, simulationHost, chronicles, multiverse);
 simulationHost.OnPauseExpired = pause =>
