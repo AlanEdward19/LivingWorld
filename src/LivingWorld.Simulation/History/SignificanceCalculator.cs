@@ -94,6 +94,12 @@ public static class SignificanceCalculator
             [WorldEventKind.Executed] = 0.9,
             [WorldEventKind.Banished] = 0.65,
             [WorldEventKind.InheritanceDisputed] = 0.4,
+            [WorldEventKind.OfficeTaken] = 0.3, // #165: a corte
+            [WorldEventKind.Arrested] = 0.45,
+            [WorldEventKind.Released] = 0.3,
+            [WorldEventKind.Pardoned] = 0.5,
+            [WorldEventKind.OutlawReturned] = 0.6,
+            [WorldEventKind.AsylumTaken] = 0.5,
             [WorldEventKind.DomesticViolence] = 0.5,
             [WorldEventKind.Kidnapped] = 0.8,
             [WorldEventKind.KidnappingEnded] = 0.7,

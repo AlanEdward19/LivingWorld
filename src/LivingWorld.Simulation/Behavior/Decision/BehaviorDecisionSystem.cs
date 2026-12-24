@@ -161,7 +161,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 continue;
             }
             // AD-154: quem está preso num sequestro fica fora da rotina, no cativeiro (come do que o sequestrador tem)
-            if (world.Crime?.Captives is not null && LivingWorld.Simulation.Crime.Kidnapping.Hold(world, npc, now))
+            // #165: e o preso da corte, o asilado e o banido escondido, com a comida de quem paga por eles
+            if (world.Crime is { AnyHeld: true } && !(world.Multiverse?.Ongoing is not null && LivingWorld.Simulation.Multiverse.Passages.Holds(world, npc.Id)) // #1166: quem foge por uma passagem não se deita
+                && (LivingWorld.Simulation.Crime.Kidnapping.Hold(world, npc, now) || LivingWorld.Simulation.Crime.CourtCustody.Hold(world, npc, now)))
             {
                 NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;

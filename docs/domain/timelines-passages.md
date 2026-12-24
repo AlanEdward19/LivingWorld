@@ -56,6 +56,15 @@ A consequência é a declarada em `Breaks`: `Injury` (saúde, nunca mata), `Refu
 `Swept`, só em `Pass`: a passagem a leva assim mesmo, e ela chega longe do lugar. **Causa que não está em `Breaks` não interrompe aquela etapa.**
 Quem sai do jogo no meio deixa a etapa parada; ela segue quando o personagem volta.
 
+## Aberta de dentro da cela
+
+`Held` é estar seguro **por alguém**; estar preso pela cidade ([court-and-prison.md](court-and-prison.md)) não impede abrir a passagem. Quem
+parte da cadeia ou do asilo **fugiu**: a cela se esvazia (`Released` com `fuga` ou `fuga_asilo`), o caso se fecha, a fiança se perde e ele vira
+fora da lei. Enquanto está em outro tempo ou universo a corte não o alcança nem o esquece; se volta e anda solto, pode ser reconhecido a cada dia
+(`OutlawSpottedPerDay`) e a corte o perdoa ou bane. Para o banido escondido, nada muda: já era fora da lei. O sequestrado que some escapou
+(`KidnappingEnded` com `fuga`). Quem está preso e vê a passagem de outro não corre nem vai junto.
+Preso que ninguém conduz segue a rotina da cela e não decide usar o poder para fugir.
+
 ## Quem percebe
 
 A luz se vê acordado e sem parede no caminho; o som atravessa parede; o tremor acorda quem dorme. Cada pessoa percebe uma vez, guarda a lembrança

@@ -71,6 +71,7 @@ public static partial class PowerMobility
     {
         if (Aloft(world, npc) && !(perched && AirOf(world, npc) is { Kind: PowerAir.Climb })) return $"movement: {npc.Name} já está no ar";
         if (PowerCombat.IsHeld(world, npc)) return $"movement: {npc.Name} está {PowerCombat.HeldWord(npc)}";
+        if (world.IsHeld(npc.Id)) return $"movement: {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("preso", "presa", npc.Sex)}"; // #165
         if (npc.Interior is not null || PlayerGround.InsideBuilding(world, npc) is not null) return "movement: precisa de céu aberto";
         return null;
     }

@@ -123,7 +123,7 @@ internal static class PassageWitnesses
     /// <summary>Dono do próprio corpo e do próprio tempo.</summary>
     private static bool Free(WorldState world, Npc npc) =>
         npc.IsAlive && npc.ControllerId is null && npc.ControlledAction is null && npc.BodyTask is null && npc.CurrentAction != ActionType.Sleep
-        && !PowerCombat.IsHeld(world, npc) && world.Crime?.CaptivityOf(npc.Id.Value) is null && PowerMobility.AirOf(world, npc) is null
+        && !PowerCombat.IsHeld(world, npc) && !world.IsHeld(npc.Id) && PowerMobility.AirOf(world, npc) is null
         && !Objects.Visits.Holds(world, npc) && !Objects.HomeHaulTrip.Holds(world, npc);
 
     /// <summary>Um passo de cada um que corre por causa da passagem, na ordem em que a perceberam. A lista se grava uma vez por passo, não por pessoa.</summary>

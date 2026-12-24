@@ -36,7 +36,7 @@ public static class Passages
     /// (<paramref name="price"/>); nulo = pode.</summary>
     internal static string? Refusal(WorldState world, TickContext ctx, Npc npc, PassageRules passage, string source, IReadOnlyList<string> price) =>
         world.Multiverse!.OngoingOf(npc.Id) is not null || world.Multiverse.Requests.Any(r => r.Npc == npc.Id) ? "Multiverse: já há uma travessia aberta"
-        : PowerCombat.IsHeld(world, npc) ? "Multiverse: quem está preso não abre passagem"
+        : PowerCombat.IsHeld(world, npc) ? "Multiverse: quem está seguro por alguém não abre passagem"
         : ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, source, [.. price, .. passage.Prepare.Costs]);
 
     /// <summary>Começa a etapa de preparo de quem <see cref="Refusal"/> deixou. O poder com dois efeitos que atravessam abre uma passagem só, a do primeiro.</summary>

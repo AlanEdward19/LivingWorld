@@ -27,12 +27,27 @@ public static class CrimeEventNarrator
             WorldEventKind.Assault =>
                 $"{Who(0)} agrediu {Who(1)} ({Motive(At(2), G)}): {(At(4) == "morto" ? "morreu" : $"{G(1, "ferido", "ferida")}, perdeu {At(3)} de saúde")}; {Seen(At(5))}",
             WorldEventKind.CrimeReported =>
-                $"{Who(0)} denunciou {Who(1)} por {At(3)}{(At(4) == "0" ? $" (acusação falsa: não foi {G(1, "ele", "ela")})" : "")}",
+                $"{Who(0)} denunciou {Who(1)} por {At(3)}{(At(6) == "tardia" ? ", depois de calar" : "")}{(At(4) == "0" ? $" (acusação falsa: não foi {G(1, "ele", "ela")})" : "")}",
             WorldEventKind.Verdict => Verdict(At, Who, G),
-            WorldEventKind.Banished => (At(3) == "fuga"
-                ? $"{Who(0)} fugiu da vila antes do julgamento por {At(2)}"
-                : $"{Who(0)} foi {G(0, "banido", "banida")} da vila por {At(2)}")
+            WorldEventKind.Banished => (At(3) switch
+            {
+                "fuga" => $"{Who(0)} fugiu da vila antes do julgamento por {At(2)}",
+                "abjurou" => $"{Who(0)} deixou o asilo e jurou não voltar à vila, acusação de {At(2)}", // #165
+                "reincidente" => $"{Who(0)} tinha voltado às escondidas e foi {G(0, "banido", "banida")} de novo",
+                _ => $"{Who(0)} foi {G(0, "banido", "banida")} da vila por {At(2)}",
+            })
                 + (At(4) is "" or "0" ? "" : $"; {At(4)} moedas confiscadas para o caixa da cidade"),
+            // #165: a corte como gente
+            WorldEventKind.OfficeTaken => At(2) == "juiz"
+                ? $"{Who(0)} passou a presidir a corte ({At(3) switch { "riqueza" => "a maior riqueza", "idade" => "a mais idade", "heranca" => "por herança", _ => "o maior respeito" }})"
+                : $"{Who(0)} entrou para a guarda da cidade",
+            WorldEventKind.Arrested => $"{Who(0)} foi {G(0, "preso", "presa")} até a corte por {At(2)} ({At(3) switch { "flagrante" => $"{G(0, "pego", "pega")} no ato", "guarda" => "pela guarda", "vizinhos" => "pelos vizinhos", "reconhecido" => $"{G(0, "reconhecido", "reconhecida")} depois de voltar", _ => "deixou o asilo e se entregou" }})",
+            WorldEventKind.Released when At(2) == "fuga" => $"{Who(0)} sumiu da cela depois de {At(4)} dias, e a corte {G(0, "o", "a")} procura",
+            WorldEventKind.Released when At(2) == "fuga_asilo" => $"{Who(0)} sumiu do asilo depois de {At(4)} dias, e a corte {G(0, "o", "a")} procura",
+            WorldEventKind.Released => $"{Who(0)} deixou a prisão depois de {At(4)} dias ({At(2) switch { "fianca" => $"a família pagou {At(3)} moedas de fiança", "sem_sustento" => "ninguém tinha como sustentar a prisão", "sem_caso" => "o caso acabou", "inocentado" => G(0, "inocentado", "inocentada"), _ => "cumpriu a pena" }})",
+            WorldEventKind.Pardoned => $"{Who(1)} perdoou {Who(0)}: a pena de {Penalty(At(3))} virou {Penalty(At(4))}{(At(5) is "" or "0" ? "" : $"; a família pagou {At(5)} moedas")}",
+            WorldEventKind.OutlawReturned => $"{Who(0)}, {G(0, "banido", "banida")} há {At(3)} dias, voltou às escondidas para a casa dos seus",
+            WorldEventKind.AsylumTaken => $"{Who(0)}, {G(0, "acusado", "acusada")} de {At(2)}, buscou asilo",
             WorldEventKind.Executed => $"{Who(0)} foi {G(0, "enforcado", "enforcada")} por sentença",
             WorldEventKind.Homicide => $"{Who(0)} foi {G(0, "morto", "morta")} numa agressão",
             WorldEventKind.InheritanceDisputed => $"{Who(0)} e {Who(1)} brigaram pela herança de {Who(2)} ({At(3)} moedas)",
@@ -78,10 +93,24 @@ public static class CrimeEventNarrator
             "castigo" => "açoite no pelourinho (não tinha como pagar)",
             "banimento" => "banimento",
             "forca" => "forca",
+            // #165: a pena proporcional
+            "reposicao" => $"repor o que tirou (pagou {at(6)} moedas agora)",
+            "trabalho" => $"pagou {at(6)} moedas e deve dias de trabalho",
+            "cadeia" => $"cadeia, e pagou {at(6)} moedas",
+            "acoite" => $"castigo no pelourinho, e pagou {at(6)} moedas",
             _ => at(5),
         };
-        return $"{who(0)} foi {g(0, "condenado", "condenada")} por {at(3)}: {sentence}{truth}";
+        string relief = at(10) is "" or "0" ? "" : $"; a cidade mandou {at(10)} de comida para a casa";
+        string judge = at(8) is "" or "-1" ? "" : $" ({(at(9) == "apelacao" ? "mantido na apelação; " : "")}julgou {who(8)})";
+        return $"{who(0)} foi {g(0, "condenado", "condenada")} por {at(3)}: {sentence}{relief}{judge}{truth}";
     }
+
+    private static string Penalty(string name) => name switch
+    {
+        "acoite" => "castigo no pelourinho",
+        "reposicao" => "reposição",
+        _ => name,
+    };
 
     /// <summary>O laço de quem apanhou (pessoa 1) no gênero dela: "a filha", "a mãe", "outra moradora,"; "o cônjuge" serve aos dois.</summary>
     private static string Bond(string bond, Gender g) => bond switch
