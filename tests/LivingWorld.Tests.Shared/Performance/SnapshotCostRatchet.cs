@@ -35,12 +35,12 @@ public static class SnapshotCostRatchet
     /// <summary>Folga da alocação: os buffers vêm do pool e a mediana de rodadas varia menos de 2%.</summary>
     public const double AllocationTolerance = 0.10;
 
-    /// <summary>Folga do relógio: a razão contra o trabalho fixo pela rodada mais rápida, variou até ±8% em processos separados na
-    /// mesma máquina; três vezes isso só pega regressão de verdade.</summary>
+    /// <summary>Folga do relógio. #583: a razão é a mediana das rodadas, cada uma contra o trabalho fixo medido logo antes e logo depois
+    /// dela. O mesmo código fica em ±4% entre processos; a rodada mais rápida de cada lado chegava a passar da folga sozinha.</summary>
     public const double ClockTolerance = 0.25;
 
     private const long OneMonthTicks = 30 * 24;
-    private const int Rounds = 11;
+    private const int Rounds = 33;
 
     public sealed record Work(Dictionary<string, long> BySection, long BlockBytes);
 
@@ -105,11 +105,12 @@ public static class SnapshotCostRatchet
             delta.Add(TimeOf(() => Encode(world, snapshotBase)));
         }
 
-        double unit = fixedWork.Min(); // outro processo na máquina só atrasa: a rodada mais rápida dos dois lados é a que se compara
+        fixedWork.Add(TimeOf(yardstick.Run).Millis); // a última rodada também tem trabalho fixo dos dois lados
         Clock Of(List<(double Millis, double Allocated)> rounds)
         {
-            double millis = rounds.Min(r => r.Millis);
-            return new Clock(Math.Round(millis, 2), Math.Round(millis / unit, 4), Math.Round(Median(rounds.Select(r => r.Allocated))));
+            // a máquina muda de velocidade no meio da medida: cada gravação se compara com a vizinhança dela
+            double ratio = Median(rounds.Select((r, i) => 2 * r.Millis / (fixedWork[i] + fixedWork[i + 1])));
+            return new Clock(Math.Round(rounds.Min(r => r.Millis), 2), Math.Round(ratio, 4), Math.Round(Median(rounds.Select(r => r.Allocated))));
         }
 
         return (Of(full), Of(delta));
