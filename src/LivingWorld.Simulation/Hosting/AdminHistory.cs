@@ -45,7 +45,7 @@ public static class AdminHistory
     {
         if (double.IsNaN(minSignificance)) return Result<AdminFactPage>.Fail("minSignificance: número inválido");
         if (Refusal(world, take, after, MaxTake, out var last) is { } refusal) return Result<AdminFactPage>.Fail(refusal);
-        var found = world.Facts.Where(f => f.Significance >= minSignificance && f.Tick >= fromTick).ToList();
+        var found = world.Facts.Where(f => f.Significance >= minSignificance && f.Tick >= fromTick && world.HistoryIndex.Reads(f.Id)).ToList();
         return Page(world, found.Count, MostNotable(found.Where(f => last is null || Rank(f).CompareTo(Rank(last)) > 0)).Select(HistoryTruthGateway.ViewOf), take ?? DefaultTake);
     }
 
@@ -72,10 +72,10 @@ public static class AdminHistory
         return last is null ? "after: não é deste mundo; comece de novo sem ele" : null;
     }
 
-    /// <summary>O fato com todos os documentos atrelados. Falha se ele não existe.</summary>
+    /// <summary>O fato com todos os documentos atrelados. Falha se ele não existe ou se é de bicho, gravado como de gente antes da #856.</summary>
     public static Result<AdminEventDetail> Event(WorldState world, AdminAccess access, FactId id, ChronicleGenerationSystem? chronicles = null)
     {
-        if (world.FindFact(id) is not { } fact) return Result<AdminEventDetail>.Fail("Fact: não existe");
+        if (world.FindFact(id) is not { } fact || !world.HistoryIndex.Reads(id)) return Result<AdminEventDetail>.Fail("Fact: não existe");
 
         var versions = new List<DistortedReport>();
         var documents = new List<AdminDocument>();
