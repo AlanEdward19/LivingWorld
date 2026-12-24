@@ -73,7 +73,8 @@ deles. Cada leva é um fato na história de quem recebe (`RefugeesArrived`), cau
 | `POST incursions/{id}/end` | admin encerra já com o desfecho pedido |
 
 Ninguém mais entra num universo que acabou nem volta ao passado dele. Quem abria passagem para lá quando o prazo venceu fica onde está, com o preço de volta.
-Num dia de colisão, quem ninguém conduz e termina uma passagem no meio do dia parte na virada seguinte; quem joga parte na hora.
+Quem termina uma passagem em etapas no meio de um dia de colisão some daqui na hora, como em qualquer dia. Se ninguém o conduz, o registro só o conhece na virada seguinte, para a ordem da história
+ser a mesma em qualquer máquina: é na virada que ele chegaria. Se até lá não há mais para onde ir, ele volta a si com o preço de volta.
 
 As datas são as do universo aberto. A colisão só é decidida na virada do dia dele: o prazo que a rota mostra já é essa virada. `universes[].ended` traz a ficha de um universo que acabou.
 

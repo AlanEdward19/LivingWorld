@@ -132,11 +132,22 @@ public sealed class MultiverseState
         if (knowledge is not null) _waiting.Add(new WaitingKnowledge(body, knowledge));
     }
     internal void Left(AbsentPerson person) => _absent.Add(person);
+    internal void Bind(NpcId home, CrossingRequest request)
+    {
+        int at = _absent.FindIndex(a => a.Home == home);
+        _absent[at] = _absent[at] with { Bound = request };
+    }
     internal void CameBack(NpcId home) => _absent.RemoveAll(a => a.Home == home);
     internal void Settle(string crossingId)
     {
         int at = _absent.FindIndex(a => a.CrossingId == crossingId);
         if (at >= 0) _absent[at] = _absent[at] with { InTransit = null };
+    }
+    /// <summary>O hospedeiro disse a que universo chega quem saiu sem que o registro pudesse ouvir (<see cref="AbsentPerson.Bound"/>).</summary>
+    internal void Routed(string crossingId, ulong toSeed)
+    {
+        int at = _absent.FindIndex(a => a.CrossingId == crossingId);
+        if (at >= 0) _absent[at] = _absent[at] with { ToSeed = toSeed, Bound = null };
     }
     internal void Recalled(Recollection recollection) => _recollections.Add(recollection);
     internal void Forgot(IReadOnlySet<long> kept) => _recollections.RemoveAll(r => !kept.Contains(r.Memory));
@@ -200,11 +211,14 @@ public sealed record TravelerLink(
 
 /// <summary>Quem é daqui e saiu para <paramref name="ToSeed"/>. Enquanto a chegada não é confirmada, <paramref name="InTransit"/> guarda
 /// a pessoa e o que ela leva: é a parcela "em trânsito" da conservação, e é dela que se desfaz uma travessia interrompida.
-/// <paramref name="InAddedRoom"/>: saiu de dentro de um cômodo acrescentado à casa (#984); a célula sozinha não diz se ele já estava lá.</summary>
+/// <paramref name="InAddedRoom"/>: saiu de dentro de um cômodo acrescentado à casa (#984); a célula sozinha não diz se ele já estava lá.
+/// <paramref name="Bound"/>: já passou, no meio de um dia em que o registro é também da fatia ao lado (#691); para onde vai se resolve por este pedido na virada, e até lá
+/// <paramref name="ToSeed"/> é zero.</summary>
 public sealed record AbsentPerson(
     NpcId Home, string CrossingId, ulong ToSeed, long LeftAtMs, long Coin,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? InTransit = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool InAddedRoom = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool InAddedRoom = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CrossingRequest? Bound = null);
 
 /// <summary>O que o corpo <paramref name="Body"/> daqui sabe e só vale em outro mundo.</summary>
 public sealed record WaitingKnowledge(NpcId Body, ForeignKnowledge Knowledge);

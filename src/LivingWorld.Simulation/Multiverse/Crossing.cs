@@ -73,6 +73,13 @@ public static partial class Crossing
     /// <summary>A chegada está registrada fora daqui: o que era "em trânsito" deixa de estar nas contas deste universo.</summary>
     public static void Settle(WorldState world, string crossingId) => world.TouchMultiverse().Settle(crossingId);
 
+    /// <summary>#691: como <see cref="Leave"/>, sem destino ainda: ele passa já, e o hospedeiro diz na virada do dia aonde chega (<see cref="AbsentPerson.Bound"/>).</summary>
+    public static void LeaveBound(WorldState world, TickContext ctx, Npc npc, CrossingRequest request)
+    {
+        Leave(world, ctx, npc, 0, request);
+        world.TouchMultiverse().Bind(npc.Id, request);
+    }
+
     /// <summary>A travessia nunca chegou (queda no meio): a pessoa volta a si onde estava.</summary>
     public static Npc Undo(WorldState world, TickContext ctx, AbsentPerson absent)
     {

@@ -10,6 +10,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Multiverse.Incursions;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Integration.Multiverse.Incursions;
 
@@ -255,5 +256,109 @@ public class RiftAndPassageTests
         Assert.Equal(home, host.Library.CurrentId);
         Assert.Same(me, PlayerCommands.ControlledBy(host.World, Player));
         Assert.Equal(90, me.Health);
+    }
+
+    private static void Ask(WorldState world, NpcId who, ulong? toSeed = null, long? toMs = null, NpcId[]? with = null, string[]? costs = null) =>
+        world.TouchMultiverse().Request(new CrossingRequest(who, world.CurrentDate.TotalMilliseconds, Power, toMs, costs, new CrossingAttempt(ResolutionResult.Success, toMs, 0), toSeed, Passage: "fenda", With: with));
+
+    /// <summary>Num dia de colisão o registro é também da fatia ao lado. Quem ninguém conduz e passa no meio do dia sai daqui no mesmo instante, com o corpo que tinha; o registro só o conhece na
+    /// virada. Com a fatia pronta antes, presa até o fim do dia, ou o mundo fechado e reaberto no meio, a história é a mesma.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Passing_in_the_middle_of_a_collision_day_leaves_at_once_and_tells_the_same_story()
+    {
+        static string Tell(bool stuck, bool reopen)
+        {
+            string directory = Directory.CreateTempSubdirectory("lw-passagem-").FullName;
+            var rules = Rules with { CatchUpMaxDays = 4 };
+            var host = new MultiverseHost(directory, rules);
+            try
+            {
+                host.Live(4);
+                var line = Line(host, "Devedora");
+                host.Live(20); // ela deve vinte dias: há fatia todo dia
+                Assert.True(host.Service.StartIncursion(new StartIncursionRequest(line)).Ok);
+                host.LiveWaiting(1, hours: MultiverseHost.Day - 1);
+                while (host.Library.Waits!()) Thread.Sleep(1);
+                if (stuck)
+                    lock (host.Library.Gate) Half();
+                else Half();
+                while (host.Library.Waits!()) Thread.Sleep(1);
+                host.Host.Clock.Tick(host.World);
+                host.Library.Save(host.World);
+                Assert.Equal(4, host.Service.Registry()!.Crossings.Count);
+                Assert.DoesNotContain(host.World.Multiverse!.Absent, a => a.Bound is not null || a.InTransit is not null);
+                host.LiveWaiting(1);
+                host.Library.Closing!();
+                var registry = host.Service.Registry()!;
+                return string.Join('\n', registry.Journal.Select(e => $"{e.Kind} {e.Payload} {string.Join(',', e.Universes)}")
+                    .Concat(registry.Crossings.Select(c => $"{c.Id} {c.To} {c.ArrivesAtMs} {c.Waiting is null}")).Append(WorldSnapshot.CanonicalHash(host.World)));
+            }
+            finally { host.Dispose(); Directory.Delete(directory, true); }
+
+            void Half()
+            {
+                host.Host.Clock.Tick(host.World); // a virada chama a fatia
+                host.Library.Save(host.World);
+                if (!stuck) host.Library.Settling!();
+                for (int hour = 0; hour < 10; hour++) host.Host.Clock.Tick(host.World);
+                host.Host.Clock.Tick(host.World, 100);
+                var world = host.World;
+                var people = Adults(world).Take(4).ToArray();
+                Assert.Equal(4, people.Length);
+                foreach (var npc in people) Ready(world, npc, ArrivalSpot.For(world, npc).Cell);
+                int alive = world.AliveNpcIndex.Alive.Count;
+                Ask(world, people[1].Id, toSeed: host.Service.Registry()!.Universes.Single(u => u.Name == "Devedora").Seed, with: [people[0].Id]);
+                Ask(world, people[2].Id, toMs: 3 * DayMs);
+                Ask(world, people[3].Id); // para onde for mais perto
+                host.Host.Clock.Tick(world, 100);
+                Assert.All(people, n => Assert.True(n.IsAway));
+                Assert.Equal(alive - 4, world.AliveNpcIndex.Alive.Count);
+                Assert.Empty(world.Multiverse!.Requests);
+                Assert.Empty(host.Service.Registry()!.Crossings);
+                Assert.Equal(new[] { 1, 0, 2, 3 }.Select(i => people[i].Id), world.Multiverse.Absent.Where(a => a.Bound is not null).Select(a => a.Home));
+                Assert.All(world.Multiverse.Absent.Where(a => a.Bound is not null), a => Assert.Equal(90, a.InTransit!.Body.Health)); // ninguém paga de novo
+                if (reopen)
+                {
+                    host.Library.Save(world);
+                    host.Dispose();
+                    host = new MultiverseHost(directory, rules);
+                    Assert.Equal(4, host.World.Multiverse!.Absent.Count(a => a.Bound is not null));
+                }
+                host.Host.Clock.Tick(host.World, WorldMillis.PerHour - 200);
+                while (host.World.CurrentDate.Hour != MultiverseHost.Day - 1) host.Host.Clock.Tick(host.World);
+            }
+        }
+        string story = Tell(stuck: false, reopen: false);
+        Assert.Equal(story, Tell(stuck: true, reopen: false));
+        Assert.Equal(story, Tell(stuck: false, reopen: true));
+    }
+
+    /// <summary>O destino acaba enquanto ele está a caminho e o registro ainda não o conhece: na virada os dois voltam a si, com o que tinham e com o preço.</summary>
+    [Fact]
+    public void Who_left_on_a_collision_day_comes_back_if_there_is_nowhere_to_arrive()
+    {
+        using var host = Host();
+        host.Live(4);
+        var (other, gone) = (Line(host, "Irmã"), Line(host, "Acabado", 3 * DayMs));
+        Assert.True(host.Service.StartIncursion(new StartIncursionRequest(other)).Ok);
+        host.LiveWaiting(0, hours: 10);
+        host.Host.Clock.Tick(host.World, 100);
+        var world = host.World;
+        var pair = Adults(world).Take(2).ToArray();
+        foreach (var npc in pair) Ready(world, npc, ArrivalSpot.For(world, npc).Cell);
+        pair[0].SetHealth(90 - Price); // já pagou
+        (int alive, long supply) = (world.AliveNpcIndex.Alive.Count, WorldEnding.Coin(world));
+        Ask(world, pair[0].Id, SeedOf(host, gone), with: [pair[1].Id], costs: [$"carrier.health:{Price}"]);
+        host.Host.Clock.Tick(world, 100);
+        Assert.All(pair, n => Assert.True(n.IsAway));
+        Finish(host, gone);
+        host.Host.Clock.Tick(world, WorldMillis.PerHour - 200);
+        host.LiveWaiting(0, hours: MultiverseHost.Day - world.CurrentDate.Hour);
+        Assert.All(pair, n => Assert.True(n.IsAlive && !n.IsAway));
+        Assert.Equal([90, 90], pair.Select(n => n.Health));
+        Assert.Equal((alive, supply), (world.AliveNpcIndex.Alive.Count, WorldEnding.Coin(world)));
+        Assert.Empty(world.Multiverse!.Absent);
+        Assert.DoesNotContain(host.Service.Registry()!.Crossings, c => c.To == gone);
     }
 }
