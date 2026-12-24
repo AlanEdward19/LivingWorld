@@ -183,6 +183,7 @@
           "species": "string"
         }
       ],
+      "bodyReach": "number",
       "buildingStates": [
         {
           "buildingId": "number",
