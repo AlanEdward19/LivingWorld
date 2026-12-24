@@ -534,9 +534,9 @@ public static class CareerWork
                 WorkTalk.AtBreak(world, npc, job, at, nowMs); // #357: na pausa, o colega do mesmo posto
                 foreach (var gain in pause.Gains)
                 {
-                    double eaten = gain.Need == "hunger" && gain.Amount > 0 ? MealsOut.AtBreak(world, npc, job, at, nowMs) : 1; // #349: a marmita, o almoço comprado ou nada
-                    if (eaten <= 0) continue;
-                    HomeLife.Add(world, npc, gain.Need, gain.Amount * eaten, nowMs);
+                    double points = gain.Need == "hunger" && gain.Amount > 0 ? MealsOut.LunchGain(world, npc, job, gain.Amount, at, nowMs) : gain.Amount; // #349: a marmita, o almoço comprado ou nada
+                    if (points == 0) continue;
+                    HomeLife.Add(world, npc, gain.Need, points, nowMs);
                     if (gain.Amount > 0 && npc.ExtraNeeds is not null) HomePlan.NoteServed(world, npc, gain.Need, Math.Min(at, nowMs)); // #278: a pausa do turno (o almoço do cargo) também serve a necessidade: "já almocei hoje" vale no instante da pausa
                 }
             }
@@ -587,9 +587,9 @@ public static class CareerWork
             if (at <= boundary || at > nowMs) continue;
             foreach (var gain in pause.Gains)
             {
-                double eaten = gain.Need == "hunger" && gain.Amount > 0 ? MealsOut.AtBreak(world, npc, null, at, nowMs) : 1; // #349
-                if (eaten <= 0) continue;
-                HomeLife.Add(world, npc, gain.Need, gain.Amount * eaten, nowMs);
+                double points = gain.Need == "hunger" && gain.Amount > 0 ? MealsOut.LunchGain(world, npc, null, gain.Amount, at, nowMs) : gain.Amount; // #349
+                if (points == 0) continue;
+                HomeLife.Add(world, npc, gain.Need, points, nowMs);
                 if (gain.Amount > 0) HomePlan.NoteServed(world, npc, gain.Need, Math.Min(at, nowMs)); // o almoço do turno também vale como "já almocei hoje"
             }
         }

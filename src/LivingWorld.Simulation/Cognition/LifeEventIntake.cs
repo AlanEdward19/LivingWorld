@@ -87,6 +87,11 @@ public static class LifeEventIntake
                     Experience(world, stayer, abandoned ? LifeEventKind.Abandoned : LifeEventKind.Separated, leaver, tick);
                     return;
                 }
+            case WorldEventKind.CourtshipRejected when Field(payload, 0) == nameof(LivingWorld.Domain.Population.Family.CourtshipRejectionReason.SemResposta):
+                // #923: o noivado que não andou acaba com tristeza dos dois, mais leve que o fim de um casamento
+                Experience(world, IdAt(payload, 1), LifeEventKind.Separated, IdAt(payload, 2), tick, 0.5);
+                Experience(world, IdAt(payload, 2), LifeEventKind.Separated, IdAt(payload, 1), tick, 0.5);
+                return;
             case WorldEventKind.AffairDiscovered:
                 {
                     long betrayed = IdAt(payload, 0), unfaithful = IdAt(payload, 1);
@@ -119,6 +124,7 @@ public static class LifeEventIntake
                     return;
                 }
             case WorldEventKind.OrphanTakenIn:
+            case WorldEventKind.ElderTakenIn: // #151: quem é acolhido guarda quem o acolheu
                 Experience(world, IdAt(payload, 0), LifeEventKind.TakenIn, IdAt(payload, 1), tick);
                 return;
             case WorldEventKind.DesignPrototyped when world.InventionRules is { } invention && Field(payload, 2) is "0" or "3":
@@ -194,9 +200,13 @@ public static class LifeEventIntake
         }
 
         if (ctx is not null) DeathNews.Open(world, ctx, dead, mourned); // #144: quem não estava junto só sabe quando a notícia chega
+        var byPower = Gossip.OwnPowerDeath(world, dead.Id); // #1158: a causa fica com quem o perdeu
         foreach (var (id, (kind, scale)) in mourned)
             if (world.FindNpc(new NpcId(id)) is { } mourner)
+            {
+                if (byPower is not null) Gossip.LearnDeath(world, mourner, byPower, dead.CurrentLocation, from: null, tick);
                 PsycheMechanic.Experience(world, mourner, kind, deadId, tick, scale);
+            }
     }
 
     private static void Experience(WorldState world, long npcId, LifeEventKind kind, long other, long tick, double scale = 1.0,

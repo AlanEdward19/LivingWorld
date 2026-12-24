@@ -63,7 +63,7 @@ public sealed partial class CropSystem
                 if (field.LastSeedSown > 0 && field.Development >= ag.DevelopmentToMaturity && month >= ag.EarliestRipeningMonth && month < ag.FailMonth)
                 {
                     double climate = world.ClimateFactorAt(farm.Location, tick) / 1000.0;
-                    field.Ripen(tick, (long)Math.Floor(field.EffectiveSeedMilli / 1000.0 * ag.YieldPerSeed * climate));
+                    field.Ripen(tick, (long)Math.Floor(field.EffectiveSeedMilli / 1000.0 * ag.YieldPerSeed * climate * SoilFactor(world, farm)));
                 }
             }
             else if (field.Status == CropStatus.Mature)
@@ -76,7 +76,13 @@ public sealed partial class CropSystem
                 Harvest(world, ctx, ag, farm, field, workers, food, residents, farmsPerCity);
             }
 
-            StockShop(world, econ, ag, farm, field, farms, residents, food);
+            // #191: a semente que ainda falta para semear não entra na conta da cozinha do celeiro (com o campo semeado, a do ano seguinte sai da colheita)
+            bool reaping = field.Status == CropStatus.Mature;
+            long seedMissing = Relief.DearthKitchen.On(world) && (field.LastSeedSown == 0 || reaping)
+                ? Math.Max(0, SeedTarget(ag, farm, field, residents, farmsPerCity) - field.SeedReserve) : 0;
+            // na ceifa, com grão em pé para a semente e para a mesa, o prato do dia não espera a próxima colheita: ela é esta
+            bool plenty = reaping && Relief.DearthKitchen.ServesTheReaping(world, farm, field, seedMissing, residents.GetValueOrDefault(farm.City), ag.MaxHarvestDays);
+            StockShop(world, econ, ag, farm, field, farms, residents, food, reaping ? 0 : seedMissing, plenty);
             if (monthStart)
                 SpoilStores(ctx, ag, farm, field, food);
         }
@@ -167,7 +173,7 @@ public sealed partial class CropSystem
         for (int i = workplace.Employees.Count - 1; i >= 0 && hands > 0 && !ag.LandTakesAnotherHand(field.ArableSeed, hands - 1); i--)
         {
             if (world.FindNpc(workplace.Employees[i]) is not { IsAlive: true } npc
-                || world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Adult) continue;
+                || !LivingWorld.Simulation.Population.Family.HouseholdCare.HasShift(world, npc, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)))) continue;
             (released ??= []).Add(npc);
             hands--;
         }
@@ -234,7 +240,8 @@ public sealed partial class CropSystem
         double labor = 0;
         foreach (var npc in workers)
             labor += AttributeMechanic.StrengthMultiplier(world, npc) * BodyMechanic.WorkCapacityMultiplier(world, npc)
-                * world.OntogenyRules.FineMotorWorkFactor(npc.Development); // AD-163: a mão ainda inábil ceifa menos
+                * world.OntogenyRules.FineMotorWorkFactor(npc.Development) // AD-163: a mão ainda inábil ceifa menos
+                * LivingWorld.Simulation.Invention.Transport.ReapingGain(world, workers, npc, farm.Location); // #179: quem tem carro tira o feixe da roça mais depressa
         labor *= ToolMechanic.OutputFactor(world, farm, workers.Count); // sem foice e sega a ceifa anda devagar (AD-144)
         // AD-180: grão molhado não se corta (o que fica em pé debulha); a luz do dia limita a jornada
         labor *= Climate.WeatherNow.CanReap(world, farm.Location) ? Climate.WeatherNow.DaylightFactor(world) : 0;
@@ -242,12 +249,15 @@ public sealed partial class CropSystem
         if (reaped > 0)
         {
             world.RecordResourceProduced(food, reaped);
-            long toSeed = Math.Min(reaped, Math.Max(0, SeedTarget(ag, farm, field, residents, farmsPerCity) - field.SeedReserve));
+            long seedMissing = Math.Max(0, SeedTarget(ag, farm, field, residents, farmsPerCity) - field.SeedReserve);
+            // #191: quem ceifa com fome come do que ceifou
+            long meals = Relief.DearthKitchen.FromTheReaping(world, farm, field, reaped, seedMissing, residents.GetValueOrDefault(farm.City), ag.MaxHarvestDays);
+            long toSeed = Math.Min(reaped - meals, seedMissing);
             field.StoreSeed(toSeed);
             // AD-149: com a vila toda na ceifa, a parte em espécie vai às casas da turma inteira da ceifa (quem a fazenda tomou),
             // não só às de quem estava com a foice na mão na hora da passada do dia
             var gang = ag.WholeVillageReaps ? ToolMechanic.Hands(world, farm) : workers;
-            long toHomes = ShareWithReapers(world, ag, gang, food, (long)Math.Floor((reaped - toSeed) * ag.ReaperShare));
+            long toHomes = ShareWithReapers(world, ag, gang, food, (long)Math.Floor((reaped - toSeed - meals) * ag.ReaperShare));
             field.StoreBarn(reaped - toSeed - toHomes);
         }
 
@@ -282,20 +292,31 @@ public sealed partial class CropSystem
     /// dias de consumo de quem mora na cidade, dentro da capacidade do estoque.</summary>
     private static void StockShop(
         WorldState world, EconomyRules econ, AgricultureRules ag, Workplace farm, CropBatch field,
-        List<(Workplace Farm, CropBatch Field)> farms, Dictionary<CityId, long> residents, ResourceType food)
+        List<(Workplace Farm, CropBatch Field)> farms, Dictionary<CityId, long> residents, ResourceType food, long seedMissing, bool plenty)
     {
-        long capacity = econ.CapacityOf(food, farm.LocationType);
-        long target = Math.Min(capacity, ag.ShopStockDaysPerPerson * Math.Max(1, residents.GetValueOrDefault(farm.City)));
-        long missing = target - farm.Stock.GetValueOrDefault(food);
+        long Missing(Workplace stall) => Math.Min(econ.CapacityOf(food, stall.LocationType),
+            ag.ShopStockDaysPerPerson * Math.Max(1, residents.GetValueOrDefault(farm.City))) - stall.Stock.GetValueOrDefault(food);
+        long missing = Missing(farm);
         // racionamento: o celeiro solta por dia no máximo o que dura até a próxima colheita; em ano normal não aperta, na
         // carestia todos comem menos em vez de comer tudo e morrer juntos semanas depois
-        long cityBarn = 0;
+        long cityBarn = 0, cityMissing = 0;
+        int sharing = 0;
         foreach (var (other, otherField) in farms)
-            if (other.City == farm.City) cityBarn += otherField.Barn;
-        long ration = Math.Max(1, cityBarn / DaysToNextHarvest(world, ag, field));
+        {
+            if (other.City != farm.City) continue;
+            cityBarn += otherField.Barn;
+            cityMissing += Math.Max(0, Missing(other));
+            sharing++;
+        }
+        long days = DaysToNextHarvest(world, ag, field);
+        // #1197: a ração do dia é uma só para a cidade. Cada fazenda soltava a ração inteira: com três, a cidade comia o triplo do que durava até
+        // a colheita, e o celeiro acabava meses antes dela. Se a ração cobre o que todas as vendas pedem, ninguém divide nada.
+        if (Relief.DearthKitchen.On(world) && cityMissing > cityBarn / days) cityBarn /= sharing;
+        long ration = Math.Max(1, cityBarn / days);
         // AD-182 (08c item 148): a venda sabe que o celeiro está racionando (o vendedor reparte a compra; ver DearthSaleDays)
         farm.SetRationedSale(ag.DearthSaleDays > 0 && missing > ration);
-        missing = Math.Min(missing, ration);
+        long pot = Relief.DearthKitchen.Open(world, farm, missing > ration, cityBarn, seedMissing, plenty ? 1 : days); // #191: a parte da ração do dia que vira refeição
+        missing = Math.Min(missing, Math.Max(0, ration - pot));
         if (missing <= 0) return;
 
         long taken = field.TakeBarn(missing);

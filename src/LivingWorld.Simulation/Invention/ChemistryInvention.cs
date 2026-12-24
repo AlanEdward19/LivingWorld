@@ -231,7 +231,7 @@ public static class ChemistryInvention
     {
         if (infection.RemedyId == 0 || Rules(world) is not { } rules || world.Invention!.Chemistry is not { } ledger) return;
         bool good = false;
-        if (survived && world.DiseaseRules.Find(infection.Disease) is { } profile)
+        if (survived && world.FindDisease(infection.Disease) is { } profile)
         {
             double usual = Math.Max(1, profile.DurationDays * (1 - Math.Clamp(world.DiseaseRules.CareLevel * profile.DurationReductionAtFullCare, 0, 0.9))) * world.Calendar.HoursPerDay;
             double sooner = Math.Max(0, 1 - (infection.EndTick - infection.OnsetTick) / usual);

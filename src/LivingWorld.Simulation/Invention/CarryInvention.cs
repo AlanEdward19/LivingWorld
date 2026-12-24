@@ -26,7 +26,7 @@ internal static class CarryInvention
             {
                 // AD-157b: o que sai do mundo com a pessoa vai ao razão de consumido (antes sumia da conta: conservação)
                 var load = ledger.Carried[i];
-                if (load.Owner != Hands.Work) world.RecordResourceConsumed(new LivingWorld.Domain.Geography.ResourceType(load.ResourceId), load.Quantity);
+                if (Hands.Kind(load.Owner) != Hands.Work) world.RecordResourceConsumed(new LivingWorld.Domain.Geography.ResourceType(load.ResourceId), load.Quantity);
                 ledger.Carry(load.NpcId, load.ResourceId, -load.Quantity, load.Owner);
             }
         Minds(world, ctx, now);
@@ -56,7 +56,7 @@ internal static class CarryInvention
             }
             if (mind.BusyUntilTick > now || frustration < rules.FrustrationThresholdMinutes || ledger.OrderIndex(mind.NpcId) >= 0
                 || PrototypeBench.Busy(world, mind.NpcId)) continue;
-            if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home) continue;
+            if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home || PrototypeBench.TooFrail(world, npc)) continue;
             // AD-149 (backlog 05 item 12b): a casa que já tem recipiente e ainda sente a compra cortada tenta melhorá-lo — antes
             // parava no primeiro oco que servia e nenhuma seed chegava a uma peça presa ao corpo
             var carrier = ledger.BestCarrier(home.Value, rules);

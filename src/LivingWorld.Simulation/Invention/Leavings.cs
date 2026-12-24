@@ -59,9 +59,14 @@ public static class Leavings
         while (i < ledger.Carried.Count && ledger.Carried[i].NpcId == deadId)
         {
             var load = ledger.Carried[i];
-            ledger.Leave(id, load.ResourceId, load.Quantity);
-            units += load.Quantity;
-            if (load.Owner == Hands.Work) world.RecordResourceProduced(new ResourceType(load.ResourceId), load.Quantity); // o material da obra volta à conta: está no chão
+            if (Hands.IsLaid(load.Owner) && home is { IsEmpty: false }) // #1228: o que ficou em casa é da casa, não cai onde a pessoa morreu
+                home.Deposit(new ResourceType(load.ResourceId), load.Quantity);
+            else
+            {
+                ledger.Leave(id, load.ResourceId, load.Quantity);
+                units += load.Quantity;
+            }
+            if (Hands.Kind(load.Owner) == Hands.Work) world.RecordResourceProduced(new ResourceType(load.ResourceId), load.Quantity); // o material da obra volta à conta: está no chão
             ledger.Carry(deadId, load.ResourceId, -load.Quantity, load.Owner);
         }
         foreach (long other in others)
@@ -234,6 +239,7 @@ public static class Leavings
         for (i = i >= 0 ? i : ~i; i < ledger.Carried.Count && ledger.Carried[i].NpcId == npc.Id.Value; i++)
         {
             var c = ledger.Carried[i];
+            if (Hands.IsLaid(c.Owner)) continue; // #1228: ficou em casa
             weight -= (long)c.Quantity * rules.UnitGramsOf(c.ResourceId);
             long ml = (long)c.Quantity * rules.UnitMlOf(c.ResourceId);
             dry -= ml;
@@ -409,7 +415,7 @@ public static class Leavings
         return (Math.Max(units, item ? 1 : 0), Math.Max(value, item ? 1 : 0));
     }
 
-    private static void DropIfEmpty(WorldState world, long leavingId)
+    internal static void DropIfEmpty(WorldState world, long leavingId)
     {
         var ledger = world.Invention!;
         int i = ledger.LeavingIndex(leavingId);

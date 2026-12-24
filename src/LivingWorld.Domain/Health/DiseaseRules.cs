@@ -127,6 +127,14 @@ public sealed record DiseaseRules(
     /// <summary>Nível de medicina da época (0 = nenhum); multiplica as reduções de cada perfil.</summary>
     public double CareLevel { get; init; }
 
+    /// <summary>#166: a lista de doenças muda durante a vida do mundo (mutação, salto de bicho). Nulo = lista fixa; fora do snapshot e do hash.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DiseaseEvolutionRules? Evolution { get; init; }
+
+    /// <summary>#166: doenças que o cenário solta no mundo num dia marcado, nas mesmas regras da intervenção do console.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<DiseaseIntroduction>? Introductions { get; init; }
+
     /// <summary>Perfil pelo id (lista curta do cenário); nulo se não existe.</summary>
     public DiseaseProfile? Find(int id)
     {
@@ -155,6 +163,14 @@ public sealed record Infection(NpcId Npc, int Disease, long EndTick)
     /// <summary>Tick em que o surto importado começou (o caso herda de quem passou); −1 = caso esporádico do ambiente.</summary>
     public long OutbreakTick { get; init; } = -1;
     public CityId OutbreakCity { get; init; }
+
+    /// <summary>#166: a casa (id) que se fechou por causa deste doente (medo da doença): ninguém dela trabalha fora nem conversa.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? ClosedHouse { get; init; }
+
+    /// <summary>#166: o prazo da casa fechada; nela a porta se abre mesmo com o doente de cama.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? ClosedUntilTick { get; init; }
 
     /// <summary>#177: o preparado com que se tratou; 0 = nenhum (fora do snapshot: sem química o hash é o de antes).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]

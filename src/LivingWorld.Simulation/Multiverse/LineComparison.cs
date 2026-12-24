@@ -3,6 +3,7 @@ using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History.Towns;
 
 namespace LivingWorld.Simulation.Multiverse;
 
@@ -20,6 +21,7 @@ public sealed class LineDigest
     private readonly ulong _seed;
     private readonly UniverseLineage? _lineage;
     private readonly WorldDate _now;
+    private readonly long _hoursPerYear;
     private readonly Dictionary<long, Person> _people;
     private readonly Dictionary<long, WorldDate> _archived;
     private readonly Dictionary<(long Mother, string Name), Person> _children = [];
@@ -30,7 +32,7 @@ public sealed class LineDigest
 
     public LineDigest(WorldState world)
     {
-        (_seed, _lineage, _now) = (world.Seed, world.Multiverse?.Lineage, world.CurrentDate);
+        (_seed, _lineage, _now, _hoursPerYear) = (world.Seed, world.Multiverse?.Lineage, world.CurrentDate, world.Calendar.HoursPerYear);
         _people = world.Npcs.ToDictionary(n => n.Id.Value, n => new Person(n.Name, n.BirthDate, n.IsAlive, n.DeathDate is not null, n.MotherId?.Value));
         foreach (var child in _people.Values.Where(p => p.Mother is not null)) _children[(child.Mother!.Value, child.Name)] = child;
         // o arquivo dos mortos é um só para a linha inteira: num instante antigo ele já traz quem ainda vai morrer
@@ -56,14 +58,16 @@ public sealed class LineDigest
 
     public LineFigures Figures(long since) => new(NowMs, _population, _births.Count(ms => ms > since), _deaths.Count(ms => ms > since), _wealth, _cities, _technologies);
 
-    /// <summary>O primeiro fato depois da separação que o outro lado não viveu igual (o que os dois viveram, na mesma hora, não separa).</summary>
-    public Fact? FirstFactNotIn(LineDigest there, long since)
+    /// <summary>Os fatos depois da separação que o outro lado não viveu igual, na ordem em que aconteceram (o que os dois viveram, na mesma hora, não separa).</summary>
+    public List<Fact> FactsNotIn(LineDigest there, long since)
     {
         long horizon = Math.Min(NowMs, there.NowMs);
         var known = there._facts.Where(f => f.Tick * WorldMillis.PerHour >= since).Select(Words).ToHashSet();
-        return _facts.Where(f => f.Tick * WorldMillis.PerHour >= since && f.Tick * WorldMillis.PerHour <= horizon && !known.Contains(Words(f)))
-            .OrderBy(f => f.Tick).ThenBy(f => f.Id.Value).FirstOrDefault();
+        return [.. _facts.Where(f => f.Tick * WorldMillis.PerHour >= since && f.Tick * WorldMillis.PerHour <= horizon && !known.Contains(Words(f)) && Closed(f))
+            .OrderBy(f => f.Tick).ThenBy(f => f.Id.Value)];
 
+        // o fato que resume o ano (#827) só existe depois da virada, com a data do último caso: antes de os dois lados virarem o ano, não separa ninguém
+        bool Closed(Fact fact) => TownHistory.SeriesOf(fact) is null || (fact.Tick / _hoursPerYear + 1) * _hoursPerYear * WorldMillis.PerHour < horizon;
         static (long, WorldEventKind, string) Words(Fact fact) => (fact.Tick, fact.Kind, fact.Payload);
     }
 
@@ -96,15 +100,15 @@ public sealed class LineDigest
 
 /// <summary>#690: duas linhas lado a lado. Só lê. Universos sem raiz comum não têm gente em comum: comparam-se os números.</summary>
 public sealed record LineComparison(
-    long? SharedUntilMs, LineFigures A, LineFigures B, Fact? FirstOnlyInA, Fact? FirstOnlyInB,
+    long? SharedUntilMs, LineFigures A, LineFigures B, IReadOnlyList<Fact> FactsOnlyInA, IReadOnlyList<Fact> FactsOnlyInB,
     IReadOnlyList<OnlyHere> OnlyInA, IReadOnlyList<OnlyHere> OnlyInB, int SameInBoth)
 {
     /// <param name="oneLine">Os dois são a mesma linha em dois instantes, mesmo que o mais antigo tenha sido gravado pela mãe dela.</param>
     public static LineComparison Between(LineDigest a, LineDigest b, bool oneLine = false)
     {
-        if (LineDigest.SharedUntilMs(a, b) is not { } since) return new LineComparison(null, a.Figures(0), b.Figures(0), null, null, [], [], 0);
+        if (LineDigest.SharedUntilMs(a, b) is not { } since) return new LineComparison(null, a.Figures(0), b.Figures(0), [], [], [], [], 0);
         var onlyA = a.PeopleNotIn(b, since, oneLine);
-        return new LineComparison(since, a.Figures(since), b.Figures(since), a.FirstFactNotIn(b, since), b.FirstFactNotIn(a, since),
+        return new LineComparison(since, a.Figures(since), b.Figures(since), a.FactsNotIn(b, since), b.FactsNotIn(a, since),
             onlyA, b.PeopleNotIn(a, since, oneLine), a.Alive - onlyA.Count);
     }
 }

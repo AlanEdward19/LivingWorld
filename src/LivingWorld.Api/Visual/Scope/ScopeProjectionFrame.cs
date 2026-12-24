@@ -93,26 +93,79 @@ public sealed class ScopeProjectionFrame
         }
     }
 
-    /// <summary>#921: os vivos à vista dentro dos limites de uma cidade, por id, sem montar os das outras.</summary>
-    public IEnumerable<ScopedNpc> NpcsIn(CityId city) => (_npcs ?? Scoped(city)).Where(npc => npc.InCity(city));
+    /// <summary>#921: os vivos à vista dentro dos limites de uma cidade, por id, sem montar os das outras. #956: e quem está perto de <paramref name="bodies"/>
+    /// (<see cref="BodiesIn"/>): os moradores já estão à mão; os de fora só são olhados se há alguém de outra cidade no mundo.</summary>
+    public IEnumerable<ScopedNpc> NpcsIn(CityId city, IReadOnlyList<CellCoord> bodies)
+    {
+        if (bodies.Count == 0) return (_npcs ?? Scoped(city)).Where(npc => npc.InCity(city));
+        if (_npcs is not null) return _npcs.Where(npc => npc.InCity(city) || BodyReach.Near(bodies, npc.Npc.CurrentLocation));
+        var seen = Scoped(city);
+        seen.RemoveAll(npc => !npc.InCity(city) && !BodyReach.Near(bodies, npc.Npc.CurrentLocation));
+        var alive = World.AliveNpcIndex.Alive;
+        if (alive.Count == World.AliveNpcIndex.LivingIn(city).Count) return seen;
+        int residents = seen.Count;
+        for (int i = 0; i < alive.Count; i++)
+            if (alive[i].City != city && BodyReach.Near(bodies, alive[i].CurrentLocation) && InSight(alive[i])) seen.Add(ScopedOf(alive[i]));
+        if (seen.Count > residents) seen.Sort((a, b) => a.Npc.Id.Value.CompareTo(b.Npc.Id.Value));
+        return seen;
+    }
 
-    /// <summary>#921: os vivos do escopo do Mundo: de mudança ou fora dos limites da cidade deles.</summary>
-    public IEnumerable<ScopedNpc> NpcsInWorld => Npcs.Where(npc => npc.InWorld);
+    /// <summary>#921: os vivos do escopo do Mundo: de mudança ou fora dos limites da cidade deles. #956: e o corpo conduzido, sempre, e quem está perto de <paramref name="bodies"/>.</summary>
+    public IEnumerable<ScopedNpc> NpcsInWorld(IReadOnlyList<CellCoord> bodies) => World.AliveNpcIndex.Driven.Count == 0
+        ? Npcs.Where(npc => npc.InWorld)
+        : Npcs.Where(npc => npc.InWorld || npc.Npc.ControllerId is not null || BodyReach.Near(bodies, npc.Npc.CurrentLocation));
+
+    /// <summary>#956: onde estão os corpos conduzidos cuja vizinhança o escopo mostra (ver <see cref="BodyReach"/>): no Mundo, os que estão
+    /// no campo, longe das cidades (dentro ou perto de uma, a gente em volta vem no retrato dela, e o do Mundo leva só o próprio corpo); na
+    /// Cidade, quem está dentro ou perto do limite e o morador dela que está no campo (dentro de outra cidade, ele é do retrato da outra). O laço monta um quadro por escopo para todos os que o assinam, então
+    /// ele leva a vizinhança de cada jogador. Sem ninguém conduzindo, vazio e sem conta nenhuma: o retrato é o de sempre. Quem está fora do mapa (turno,
+    /// mercado) não conta: a figura some de propósito (#263).</summary>
+    public IReadOnlyList<CellCoord> BodiesIn(CityId? city)
+    {
+        var driven = World.AliveNpcIndex.Driven;
+        if (driven.Count == 0) return [];
+        var cells = new List<CellCoord>(driven.Count);
+        foreach (var npc in driven)
+        {
+            var cell = npc.CurrentLocation;
+            // na Cidade, os limites das outras só são pedidos para o morador que está longe dela
+            bool shown = city is not { } id ? !NearAnyCity(cell, BodyReach.Cells - BodyReach.Handover)
+                : BoundsOf(id) is { } bounds && Near(bounds, cell, BodyReach.Cells + BodyReach.Handover) || npc.City == id && !NearAnyCity(cell, 0);
+            if (shown && InSight(npc)) cells.Add(cell);
+        }
+        return cells;
+    }
+
+    private bool NearAnyCity(CellCoord cell, int reach)
+    {
+        foreach (var bounds in CityBounds.Values)
+            if (Near(bounds, cell, reach)) return true;
+        return false;
+    }
+
+    /// <summary>A célula está dentro do limite ou a até <paramref name="reach"/> células dele.</summary>
+    private static bool Near(CityBounds bounds, CellCoord cell, int reach) =>
+        cell.X >= bounds.Origin.X - reach && cell.X < bounds.Origin.X + bounds.Width + reach
+        && cell.Y >= bounds.Origin.Y - reach && cell.Y < bounds.Origin.Y + bounds.Height + reach;
+
+    /// <summary>#263: quem está no turno de trabalho (fora do mapa) não é desenhado; #788: na barraca da feira, sim.</summary>
+    private bool InSight(Npc npc) => npc.IsAlive && (World.Careers is null || !LivingWorld.Simulation.Objects.FairGround.OutOfSight(World, npc));
+
+    private ScopedNpc ScopedOf(Npc npc)
+    {
+        CellCoord? relocation = npc.Household is { } home && World.FindHousehold(home)?.PendingRelocationCity is { } destination
+            ? World.FindCity(destination)?.Location : null;
+        var bounds = BoundsOf(npc.City);
+        bool insideCity = bounds is { } known && NpcScopeResolver.Resolve(npc, known).Kind == NpcScopeKind.City;
+        return new ScopedNpc(npc, relocation, bounds is not null, insideCity);
+    }
 
     private List<ScopedNpc> Scoped(CityId? only)
     {
         var scoped = new List<ScopedNpc>();
         var npcs = only is { } city ? World.AliveNpcIndex.LivingIn(city) : World.Npcs;
         for (int i = 0; i < npcs.Count; i++)
-        {
-            var npc = npcs[i];
-            if (!npc.IsAlive || World.Careers is not null && LivingWorld.Simulation.Objects.FairGround.OutOfSight(World, npc)) continue; // #263: quem está no turno de trabalho (fora do mapa) não é desenhado; #788: na barraca da feira, sim
-            CellCoord? relocation = npc.Household is { } home && World.FindHousehold(home)?.PendingRelocationCity is { } destination
-                ? World.FindCity(destination)?.Location : null;
-            var bounds = BoundsOf(npc.City);
-            bool insideCity = bounds is { } known && NpcScopeResolver.Resolve(npc, known).Kind == NpcScopeKind.City;
-            scoped.Add(new ScopedNpc(npc, relocation, bounds is not null, insideCity));
-        }
+            if (InSight(npcs[i])) scoped.Add(ScopedOf(npcs[i]));
 
         // Mesma ordem da projeção anterior (por id); a lista do motor já vem assim, ordenar só quando não vier.
         for (int i = 1; i < scoped.Count; i++)

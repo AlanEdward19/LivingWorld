@@ -231,6 +231,16 @@ public sealed class OutingState
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public long Store { get; set; }
+
+    /// <summary>#1027: na feira (<c>stall</c>, quem vende; <c>fair</c>, quem passeia): a chegada à barraca <see cref="Stall"/> (fica <see cref="StayMs"/> nela) e as moedas que as vendas já renderam a quem vende.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long AtMs { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int Stall { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long Earned { get; set; }
 }
 
 public sealed class PastimeSession

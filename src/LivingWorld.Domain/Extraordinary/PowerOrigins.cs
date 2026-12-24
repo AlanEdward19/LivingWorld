@@ -16,6 +16,10 @@ public sealed record PowerOriginRules(
     /// <summary>#697 (ADR-0076): o que o corpo feito para outro lugar pode aqui, e o que o esforço desperta. Nulos = nada disto, e fora do JSON.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerBiology>? Biology { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerTraining>? Training { get; init; }
+
+    /// <summary>#1155: o que cada tipo faz com quem é fraco a ele, e como os cortes se somam (nulo = vale o maior).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerWeaknessRule>? Weaknesses { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? WeaknessSum { get; init; }
 }
 
 /// <summary>#697: os poderes de quem tem o corpo feito para uma gravidade <see cref="GravityRatio"/> vezes a daqui, ou mais, e para uma estrela
@@ -35,8 +39,10 @@ public sealed record PowerTraining(string Power, int Skill, double Level);
 /// <param name="Hours"><c>made</c>: quanto tempo a peça de origem está na casa antes de alguém saber o que fazer dela.</param>
 public sealed record PowerArrival(string From, double Share, double PerKm2Year, double SeenKm, int Skill, double Level, long Hours);
 
-/// <summary>A gravidade (em g) e a luz da estrela (1 = a de costume) do lugar.</summary>
-public sealed record PowerEnvironment(double GravityG, double Star)
+/// <summary>A gravidade (em g) e a luz da estrela (1 = a de costume) do lugar. <see cref="StarK"/> (#1156) é a temperatura dela, que lhe dá a cor;
+/// nula = a da estrela do cosmo ou, sem ele, a do nosso Sol.</summary>
+public sealed record PowerEnvironment(
+    double GravityG, double Star, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? StarK = null)
 {
     public static PowerEnvironment Usual { get; } = new(1, 1);
 }

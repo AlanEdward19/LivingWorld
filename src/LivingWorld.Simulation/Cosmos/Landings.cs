@@ -296,11 +296,16 @@ public static class Landings
 
     // ---- quem olha de fora ----
 
+    /// <summary>#1181: o que alguém deste mundo sabe do céu: quem vem de outro mundo ninguém espera; a chegada só se conhece depois da queda. O que
+    /// se vê antes é a luz (<see cref="CraftSights"/>).</summary>
+    public static IReadOnlyList<CosmosEvent> Known(IReadOnlyList<CosmosEvent> events, long nowMs) =>
+        [.. events.Where(e => e.Kind != CosmosEventKind.Arrival || e.StartMs <= nowMs)];
+
     /// <summary>A mesma janela de <see cref="CosmosEvents.Window"/>, com o que só o mundo sabe: onde cai, o que ficou no chão e as pedras.</summary>
     public static IReadOnlyList<CosmosEvent> Window(WorldState world, long from, long to, Predicate<CosmosEventKind>? wanted)
     {
         var cosmos = world.Cosmos!;
-        var events = cosmos.Events.Window(from, to, wanted).ToList();
+        var events = cosmos.Events.Window(from, to, wanted, world.Sky?.Orders).ToList();
         for (int i = 0; i < events.Count; i++)
         {
             var e = events[i];

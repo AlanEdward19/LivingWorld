@@ -17,6 +17,8 @@ const ACCEL := 5.0 ## níveis por segundo²: a câmera arranca e para, não pula
 const SUN_SIDE := 0.85 ## de lado para o sol (rad): dia, terminador e um fio de noite
 const PAN_S := 1.2 ## o deslize de uma estrela à outra
 const BODY_FLOOR := 0.74 ## até onde se desce num corpo que não tem mapa
+const TIE_S := 1.5 ## o deslize até o que se segue, e de volta
+const AROUND := 1.5 ## quantas vezes a distância entre os dois cabe na altura da vista
 const FOREIGN_FLOOR := 2.86 ## e num universo que o servidor não descreve por dentro
 
 var model
@@ -29,7 +31,10 @@ var yaw_goal := 0.0
 var pitch_goal := 0.0
 var map_yaw := PI / 4.0 ## giro e inclinação da câmera do mapa na hora em que ela entregou
 var map_offset := Vector2.ZERO ## do centro do mapa ao alvo da câmera do mapa (m, leste/sul)
+var hold := -INF ## #1087: a viagem para casa não desce deste nível enquanto a cidade não está montada
 var route := {} ## viagem: {universe, system, body, level}
+var follow: Callable = Callable() ## #1181: segue algo: devolve onde ele está agora (m, como `positions`), ou vazio
+var follow_level := true ## a altura também é dela: enquadra o que se segue e o corpo em foco, até o jogador mexer na roda
 var need_system: Callable = Callable() ## pede ao dado um sistema ainda não lido
 
 # saída do quadro
@@ -47,6 +52,8 @@ var _pan := PackedFloat64Array([0.0, 0.0, 0.0])
 var _pan_t := 1.0
 var _slip := 0.0 ## quanto o planeta girou sob a câmera desde que ela deixou de acompanhar o chão
 var _last_spin := NAN
+var _tie := 0.0 ## 0..1: quanto o foco já é o do que se segue
+var _tied := PackedFloat64Array([0.0, 0.0, 0.0]) ## do corpo em foco a ele
 
 
 func _init(p_model) -> void:
@@ -68,6 +75,7 @@ func floor_level() -> float:
 
 func zoom(clicks: float) -> void:
 	route = {}
+	follow_level = false
 	goal = clampf(goal + clicks * WHEEL, floor_level(), Scale.MULTIVERSE)
 
 
@@ -76,7 +84,15 @@ func orbit(delta: Vector2) -> void:
 	pitch_goal = clampf(pitch_goal - delta.y, -1.5 - Scale.pitch_at(level), 1.3 - Scale.pitch_at(level))
 
 
+## Passa a enquadrar, junto do corpo em foco, o que `where` diz; a vista desce sozinha conforme os dois se aproximam.
+func keep_with(where: Callable) -> void:
+	route = {}
+	follow = where
+	follow_level = true
+
+
 func travel(to: Dictionary) -> void:
+	follow = Callable()
 	route = {"universe": to.get("universe", model.universe_id), "system": to.get("system", model.system_id), "body": to.get("body", ""), "level": float(to.level)}
 
 
@@ -111,9 +127,19 @@ func _step_route() -> void:
 		return
 	if _pan_t < 1.0:
 		return
-	goal = clampf(route.level, floor_level(), Scale.MULTIVERSE)
-	if absf(level - goal) < 0.01:
+	goal = clampf(maxf(route.level, hold), floor_level(), Scale.MULTIVERSE)
+	if hold <= route.level and absf(level - goal) < 0.01:
 		route = {}
+
+
+func _step_follow(delta: float) -> void:
+	var on := follow.is_valid()
+	_tie = move_toward(_tie, 1.0 if on else 0.0, delta / TIE_S)
+	if not on or not follow_level or not route.is_empty():
+		return
+	var gap := M.length(_tied)
+	if _tie > 0.0 and gap > 0.0:
+		goal = clampf(model.scale.level_of(maxf(gap * AROUND, model.scale.height(Scale.PLANET))), Scale.PLANET, Scale.GALAXY)
 
 
 ## Troca o foco sem mover a imagem: a diferença entre o foco velho e o novo vira um deslize que se desfaz devagar.
@@ -142,6 +168,7 @@ func step(delta: float, t_ms: float, hour: float) -> void:
 	_hour = hour
 	model.settle(delta)
 	_step_route()
+	_step_follow(delta)
 	var top := minf(MAX_SPEED, MAX_DECADES / maxf(model.scale.steepness(level), 0.01))
 	var left := goal - level
 	_speed = move_toward(_speed, clampf(left * EASE + signf(left) * LAST_SPEED, -top, top), ACCEL * delta)
@@ -180,7 +207,20 @@ func place(t_ms: float, hour: float) -> void:
 	frame = _frame(u)
 	basis = (frame * Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)).orthonormalized()
 	focus = M.add(_focus_at(u), _pan, 1.0 - smoothstep(0.0, 1.0, _pan_t))
+	if _tie > 0.0 or follow.is_valid():
+		_look_between()
 	eye = M.add(focus, M.from3(basis.z, distance))
+
+
+## O meio do caminho entre o corpo em foco e o que se segue; ao soltar, volta sem pulo.
+func _look_between() -> void:
+	var here: PackedFloat64Array = model.positions[model.body_id] if model.at_home() else focus
+	if follow.is_valid():
+		var there: PackedFloat64Array = follow.call()
+		if there.size() == 3:
+			_tied = M.add(there, here, -1.0)
+	var middle := M.add(here, _tied, 0.5)
+	focus = M.add(focus, M.add(middle, focus, -1.0), smoothstep(0.0, 1.0, _tie))
 
 
 ## Os eixos em que a câmera gira: o chão do mapa, a eclíptica, o disco da galáxia.

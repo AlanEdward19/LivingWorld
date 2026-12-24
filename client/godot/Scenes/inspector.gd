@@ -10,16 +10,21 @@ const Describe := preload("res://Scenes/inspector_describe.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const Works := preload("res://Store/work_book.gd")
 const WorkDescribe := preload("res://Scenes/work_describe.gd")
+const WellDescribe := preload("res://Scenes/well_describe.gd")
+const ActionMenu := preload("res://Scenes/action_menu.gd")
+const SheetActions := preload("res://Scenes/sheet_actions.gd") ## #1190: a ação principal e o "Mais"
 const PackView := preload("res://Scenes/pack_view.gd") ## #456: "Leva: 2 comida, 1,5 L de água" na ficha da pessoa
 
 signal follow_requested(entity: Dictionary)
+signal unfollow_requested()
+signal city_enter_requested(city_id: String)
 signal enter_requested(building_id: int)
 signal trades_requested(workplace_id: int)
 signal focus_requested(point: Vector3)
 signal inspected(entity: Dictionary)
 
 const REFRESH_SECONDS := 1.0
-const FOLLOWABLE := [Registry.PERSON, Registry.HOUSEHOLD, Registry.CITY]
+const LINK_COLOR := "9fc8f0"
 
 var reader
 var registry
@@ -29,24 +34,26 @@ var hours_per_day: Callable = func() -> float: return 24.0
 var date_of: Callable = func(tick: int) -> String: return "tick %d" % tick
 var event_point: Callable = func(_id: int) -> Vector3: return Vector3.INF
 var point_of: Callable = func(_entity: Dictionary) -> Vector3: return Vector3.INF ## onde a entidade está na cena ("Ir até lá")
+var watching_only: Callable = func() -> bool: return false ## #1190: só assistir (não há como encarnar)
+var is_followed: Callable = func(_entity: Dictionary) -> bool: return false
+var city_is_open: Callable = func(_id: String) -> bool: return false
 var current: Dictionary = {} ## {kind, id}; vazio = fechado
 var history: Array = [] ## referências anteriores (Voltar)
 var text := "" ## corpo da ficha genérica (o que não é pessoa nem cidade), testável
 var link_refs: Array = [] ## referências dos links mostrados agora, na ordem
 var npc_panel
 var city_panel
-var back_button: Button
-var follow_button: Button
-var enter_button: Button
-var trades_button: Button
-var focus_button: Button
+var main_button: Button ## #1190: a ação principal; com o `more_button`, os dois únicos botões da ficha
+var more_button: Button
+var more_popup: PopupMenu = null
+var link_texts: Array = [] ## o texto de cada link mostrado, na ordem de `link_refs`
 var _title: Label
 var _kind: Label
 var _generic: Label
 var _extra: Label ## pessoa e cidade: corpo visível e história recente (o resto vai em `_generic`)
 var extra_text := "" ## testável
 var server_body: Variant = null ## última resposta de /entities para a entidade em foco (null = sem rota ou falhou)
-var _links: VBoxContainer
+var _links: RichTextLabel ## #1190: os vínculos são texto clicável num nó só, não um botão por linha
 var _timer: Timer
 var _request := 0
 var _link_keys: Array = []
@@ -64,15 +71,10 @@ func _init() -> void:
 	add_theme_stylebox_override("panel", card)
 	var box := VBoxContainer.new()
 	add_child(box)
-	var header := HBoxContainer.new()
-	box.add_child(header)
-	back_button = _button(header, "◀ Voltar", back)
 	_kind = Label.new()
 	_kind.modulate = Color(1, 1, 1, 0.6)
-	_kind.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(_kind)
-	follow_button = _button(header, "Seguir", func(): follow_requested.emit(current))
-	_button(header, "✕", close)
+	_kind.add_theme_font_size_override("font_size", 13)
+	box.add_child(_kind)
 	_title = Label.new()
 	_title.add_theme_font_size_override("font_size", 20)
 	box.add_child(_title)
@@ -80,6 +82,9 @@ func _init() -> void:
 	box.add_child(npc_panel)
 	city_panel = Panels.CityPanel.new()
 	box.add_child(city_panel)
+	_actions_row(box)
+	npc_panel.details.get_parent().remove_child(npc_panel.details) # #1190: o essencial, os dois botões e só então o resto da ficha
+	box.add_child(npc_panel.details)
 	_generic = Label.new()
 	_generic.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_generic.custom_minimum_size.x = 280
@@ -89,12 +94,17 @@ func _init() -> void:
 	_extra.custom_minimum_size.x = 280
 	_extra.modulate = Color(1, 1, 1, 0.85)
 	box.add_child(_extra)
-	var actions := HBoxContainer.new()
-	box.add_child(actions)
-	enter_button = _button(actions, "Entrar", func(): enter_requested.emit(int(current.id)))
-	trades_button = _button(actions, "Vendas", func(): trades_requested.emit(int(current.id)))
-	focus_button = _button(actions, "Ir até lá", func(): focus_requested.emit(_point(current)))
-	_links = VBoxContainer.new()
+	_links = RichTextLabel.new()
+	_links.bbcode_enabled = true
+	_links.fit_content = true
+	_links.scroll_active = false
+	_links.meta_underlined = false
+	_links.custom_minimum_size.x = 280
+	_links.add_theme_font_size_override("normal_font_size", 14)
+	_links.add_theme_constant_override("line_separation", 6)
+	_links.meta_clicked.connect(func(meta: Variant): open_link(int(meta)))
+	_links.meta_hover_started.connect(func(_meta: Variant): _links.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND)
+	_links.meta_hover_ended.connect(func(_meta: Variant): _links.mouse_default_cursor_shape = Control.CURSOR_ARROW)
 	box.add_child(_links)
 	_timer = Timer.new()
 	_timer.wait_time = REFRESH_SECONDS
@@ -104,12 +114,64 @@ func _init() -> void:
 	visible = false
 
 
-func _button(parent: Control, label: String, action: Callable) -> Button:
-	var button := Button.new()
-	button.text = label
-	button.pressed.connect(action)
-	parent.add_child(button)
-	return button
+func _actions_row(box: Control) -> void:
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	main_button = Button.new()
+	main_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_button.custom_minimum_size.y = 36
+	main_button.clip_text = true
+	for state in [["normal", "3a6fb0"], ["hover", "4a82c8"]]: # #222: a ação principal em destaque
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(state[1])
+		style.set_corner_radius_all(7)
+		main_button.add_theme_stylebox_override(state[0], style)
+	main_button.pressed.connect(run_main)
+	row.add_child(main_button)
+	more_button = Button.new()
+	more_button.text = "Mais ▾"
+	more_button.tooltip_text = "O resto do que dá para fazer aqui (O)"
+	more_button.pressed.connect(open_more)
+	row.add_child(more_button)
+
+
+## #1190: o texto da ação principal segue o que vale agora (seguindo, vira "Parar de seguir"); só mexe no botão quando muda.
+func update_actions() -> void:
+	if current.is_empty():
+		return
+	var actions := SheetActions.of(self)
+	main_button.visible = not actions.is_empty()
+	if actions.is_empty():
+		return
+	var label := String(actions[0].text)
+	if actions[0].has("key"):
+		label += " (%s)" % OS.get_keycode_string(actions[0].key)
+	if main_button.text != label:
+		main_button.text = label
+		main_button.tooltip_text = label
+
+
+func run_main() -> void:
+	var actions := SheetActions.of(self) if is_open() else []
+	if not actions.is_empty():
+		await actions[0].run.call()
+		update_actions()
+
+
+func open_more() -> void:
+	if more_popup != null and is_instance_valid(more_popup) and more_popup.visible:
+		more_popup.hide()
+	elif is_open():
+		more_popup = ActionMenu.open(more_button, SheetActions.more(self))
+
+
+## Escolhe uma ação da ficha pelo id, a principal ou uma do "Mais"; false se ela não vale agora.
+func choose(id: String) -> bool:
+	return is_open() and await ActionMenu.choose(actions_now(), id)
+
+
+func actions_now() -> Array:
+	return SheetActions.of(self).slice(0, 1) + SheetActions.more(self)
 
 
 func _on_timer() -> void:
@@ -171,12 +233,7 @@ func refresh(auto: bool = false) -> void:
 	var kind := String(current.kind)
 	_kind.text = {"person": "Pessoa", "building": "Prédio", "city": "Cidade", "process": "Processo", "object": "Objeto",
 		"workplace": "Local de trabalho", "household": "Casa", "event": "Evento", "crop": "Lavoura", "animal": "Animal",
-		"fauna": "Bando", "leaving": "Espólio", "item": "Objeto inventado", "street": "Rua", "work": "Obra"}.get(kind, kind)
-	back_button.disabled = history.is_empty()
-	follow_button.visible = kind in FOLLOWABLE
-	enter_button.visible = kind == Registry.BUILDING
-	trades_button.visible = kind == Registry.WORKPLACE
-	focus_button.visible = kind == Registry.EVENT or point_of.call(current) != Vector3.INF
+		"fauna": "Bando", "leaving": "Espólio", "item": "Objeto inventado", "street": "Rua", "work": "Obra", "well": "Fonte de água"}.get(kind, kind)
 	var links: Array = []
 	var body = await _server(current)
 	if ticket != _request:
@@ -206,7 +263,7 @@ func refresh(auto: bool = false) -> void:
 			if carried != "":
 				extra.append(carried)
 		Registry.CITY:
-			await _show_city(String(current.id))
+			await _show_city(String(current.id), body)
 			if ticket != _request:
 				return
 			text = ""
@@ -221,6 +278,8 @@ func refresh(auto: bool = false) -> void:
 			text = built.text
 			links = built.links
 	links = Describe.merge_links(links, Describe.server_links(body))
+	if kind == Registry.PERSON:
+		links = Describe.without_twin_buildings(links, registry)
 	var recent := Describe.recent_lines(registry, body, date_of)
 	if not recent.is_empty():
 		extra.append("História recente:")
@@ -238,10 +297,12 @@ func refresh(auto: bool = false) -> void:
 	_title.text = heading.left(1).to_upper() + heading.substr(1) # #225: "casa dos Morrenow" abre a ficha como "Casa dos Morrenow"
 	_title.visible = kind != Registry.PERSON and kind != Registry.CITY
 	npc_panel.visible = kind == Registry.PERSON and text == ""
+	npc_panel.details.visible = npc_panel.visible and npc_panel.lod != 2
 	city_panel.visible = kind == Registry.CITY
 	_generic.text = text
 	_generic.visible = text != ""
 	_set_links(links)
+	update_actions()
 
 
 ## #456: o nome do recurso pelo catálogo do registro (a ficha já traz o nome do período quando o mundo tem um).
@@ -249,7 +310,7 @@ func _resource_name(id: int) -> String:
 	return String(registry.resources.get(id, "recurso %d" % id)) if registry != null else "recurso %d" % id
 
 
-func _show_city(city_id: String) -> void:
+func _show_city(city_id: String, sheet: Variant) -> void:
 	if store.kind == "City" and String(store.city.get("id", "")) == city_id:
 		city_panel.show_city(store.city)
 		return
@@ -258,6 +319,8 @@ func _show_city(city_id: String) -> void:
 		var payload: Dictionary = response.body.payload
 		city_panel.show_city({"id": city_id, "name": payload.name, "indicators": payload.indicators,
 			"pendingResidentIds": payload.get("pendingResidentIds", [])})
+	elif int(response.status) == 404 and sheet is Dictionary: # a ficha existe e o retrato ao vivo não: a cidade foi absorvida (#125)
+		city_panel.show_ended(city_id, String(sheet.get("name", "")))
 
 
 ## Links da pessoa: mãe, pai, cônjuge, filhos conhecidos, casa, trabalho e a cidade onde está.
@@ -294,7 +357,12 @@ func _describe_item(entity: Dictionary) -> Dictionary:
 	if object != null and reader != null and reader.has_method("design"):
 		var response: Dictionary = await reader.design(int(object.design_id))
 		design = response.body if response.ok else null
-	return Describe.item(store, int(entity.id), design)
+	var built := Describe.item(store, int(entity.id), design)
+	var state = server_body.get("state") if server_body is Dictionary else null
+	var known := Describe.item_reading(state.get("reading") if state is Dictionary else null)
+	if known != "":
+		built.text += "\n" + known
+	return built
 
 
 func _describe_sync(entity: Dictionary) -> Dictionary:
@@ -324,6 +392,8 @@ func _describe_sync(entity: Dictionary) -> Dictionary:
 			return Describe.street(store, String(id))
 		Registry.WORK: # AD-193
 			return WorkDescribe.describe(store, registry, WorkDescribe.work_of(store, int(id), server_body), hours_per_day.call(), date_of)
+		Registry.WELL: # #194
+			return WellDescribe.describe(store, int(id), server_body, date_of)
 	return {"text": "", "links": []}
 
 
@@ -414,25 +484,26 @@ func _describe_object(object_id: String) -> Dictionary:
 func _set_links(links: Array) -> void:
 	var wanted: Array = links.map(func(link): return "%s|%s|%s" % [link[0], Registry.key(link[1]), registry.title_of(link[1])])
 	if wanted == _link_keys:
-		return # atualização sozinha sem mudança: não refaz os botões a cada segundo
+		return # atualização sozinha sem mudança: não refaz os links a cada segundo
 	_link_keys = wanted
 	link_refs = []
-	for child in _links.get_children():
-		child.queue_free()
+	link_texts = []
+	_links.clear()
+	_links.visible = not links.is_empty()
 	for link in links:
 		var entity: Dictionary = link[1]
 		link_refs.append(entity)
-		var button := Button.new()
 		var title: String = registry.title_of(entity)
 		# #222: sem repetir o papel quando o nome já o diz ("Prédio: Prédio tipo 1" vira "Prédio tipo 1")
-		button.text = title if title.to_lower().begins_with(String(link[0]).to_lower()) else "%s: %s" % [link[0], title]
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.flat = true # #222: vínculos como lista leve (linhas clicáveis), não uma pilha de botões
-		button.add_theme_font_size_override("font_size", 14)
-		button.add_theme_color_override("font_color", Color("9fc8f0"))
-		button.text = "› " + button.text
-		button.pressed.connect(func(): inspect(entity))
-		_links.add_child(button)
+		var line: String = title if title.to_lower().begins_with(String(link[0]).to_lower()) else "%s: %s" % [link[0], title]
+		link_texts.append(line)
+		if link_refs.size() > 1:
+			_links.newline()
+		_links.push_meta(link_refs.size() - 1)
+		_links.push_color(Color(LINK_COLOR))
+		_links.add_text("› " + line)
+		_links.pop()
+		_links.pop()
 
 
 ## Para testes e atalhos: aperta o link N como o usuário faria.
