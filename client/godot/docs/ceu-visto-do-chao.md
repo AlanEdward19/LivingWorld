@@ -8,7 +8,7 @@ O motor diz o quê, onde, quando, de que rumo e de que tamanho. O cliente só mo
 | --- | --- |
 | Riscos no céu | `meteorShower`: o radiante e a taxa por hora. Só de noite, com céu aberto e a câmera na rua |
 | Bola de fogo, rastro, luz que gira as sombras | `impact`, `fall`, `arrival`: `entryAzimuthDeg`, `entryAltitudeDeg`, `diameterM` e a hora |
-| Estouro no ar | `impact` com `type` `airburst`: não toca o chão nem deixa cova |
+| Estouro no ar | `impact` com `type` `airburst`: a bola incha e se apaga no céu; não toca o chão nem deixa cova |
 | Estrondo | sai no toque e viaja a 343 m/s até quem olha; de longe, abafado; dentro de casa, mais baixo |
 | Cova | `craterKm`, na `cell`; a brasa apaga em horas, a cova se alisa em pouco mais de um ano. Na serra, ela e o casco seguem a encosta e se reassentam se o chão mudar |
 | Casco ou pedra | o objeto do mundo (`leavings` com `fellMs`), com as peças e os materiais do projeto (`/designs/{id}`) |

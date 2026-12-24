@@ -442,6 +442,14 @@ func test_what_bursts_in_the_air_leaves_nothing_on_the_ground() -> void:
 	_run(made[0], made[1], 5.0)
 	check(made[1].falls["air"].age > 0.0, "estourou")
 	eq(made[1].marks, null, "nem cova nem fumaça")
+	var show = made[1].falls["air"]
+	show.pose(0.1)
+	check(show.ball.visible, "e a bola ainda brilha no céu")
+	var early: float = show.burst_now()
+	show.pose(1.0)
+	check(show.burst_now() < early, "apagando-se")
+	show.pose(4.0)
+	check(not show.ball.visible, "até sumir")
 	await _end(made[0], made[1])
 
 

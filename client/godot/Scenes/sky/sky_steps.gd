@@ -81,8 +81,8 @@ static func run(app, arg: String) -> void:
 	var body := {"events": [{"id": "captura-" + what, "kind": data.kind, "bodyId": "", "startMs": at, "endMs": at, "lat": 0.0, "lon": 0.0, "magnitude": data.get("magnitude", 0.0), "data": data}]}
 	watch.take(body, now - 1.0, now + 1.0)
 	var event: Dictionary = watch.events["captura-" + what]
+	watch._done[event.id] = event.start_ms # senão a de poucas horas atrás conta como notícia, e a queda corre de novo
 	if not extra.has("horas"):
-		watch._done[event.id] = event.start_ms
 		var show = watch.show_fall(event, watch.host.ground(Grid.to_world(cell)))
 		if not live:
 			show.pose(-extra.antes if extra.has("antes") else extra.depois)

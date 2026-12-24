@@ -1532,8 +1532,8 @@ static func run(app: Node, steps: Array) -> void:
 				app.store.climate_changed.emit()
 				await app.get_tree().process_frame
 				print("air: névoa=", app.world_view.mist.level, " fumaça=", app.world_view.buildings.smoke_push)
-			"mist": # só medida (#926): lençóis de névoa na câmera de gente (`mist:1` ou `mist:2`)
-				app.world_view.mist.material.set_shader_parameter("street_one", arg != "2")
+			"mist": # só medida (#926): quantos lençóis de névoa se pintam (`mist:1` ou `mist:2`)
+				app.world_view.mist.material.set_shader_parameter("one_sheet", arg != "2")
 			"streeteye": # só captura e medida (#926): `streeteye:X,Z,GRAUS` põe o olho de uma pessoa na rua, na célula X,Z, virado GRAUS (0 = norte)
 				var spot := arg.split(",")
 				var walker: Camera3D = app.get_node_or_null("StreetEye")

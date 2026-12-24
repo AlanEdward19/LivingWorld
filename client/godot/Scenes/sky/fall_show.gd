@@ -227,6 +227,11 @@ func flash_now() -> float:
 	return smoothstep(0.0, 0.05, _flash_age + 0.02) * pow(clampf(1.0 - _flash_age / 1.6, 0.0, 1.0), 2.2) * S.flash_at(far_m(), energy_mt()) * lerpf(1.6, 0.6, host.daylight())
 
 
+## Quem estoura no ar não tem fogo no chão: é a própria bola que incha e se apaga no céu.
+func burst_now() -> float:
+	return maxf(exp(-age * 1.5) - 0.02, 0.0) if stop > 0.0 else 0.0
+
+
 func _boom() -> void:
 	var m := far_m()
 	if visible and not host.calm(): # a opção promete sem clarão nem tremor, como nos poderes
@@ -269,11 +274,11 @@ func reach() -> float:
 
 func _draw() -> void:
 	var here := at()
-	var bright := S.blaze(left, lead) if age < 0.0 else 0.0
+	var bright := S.blaze(left, lead) if age < 0.0 else burst_now()
 	ball.visible = bright > 0.0
 	if ball.visible:
 		ball.position = here
-		_put(ball, {"back": dir, "size": clampf(Grid.units(size_m()) * 2.0, 1.4, 90.0), "least": lerpf(0.007, 0.026, bright) * clampf(size_m() / 3.0, 1.0, 3.0), "blaze": bright * (0.55 if host.calm() else 1.0), "clock": clock, "tint": Vector3(TINT.r, TINT.g, TINT.b)})
+		_put(ball, {"back": dir, "size": clampf(Grid.units(size_m()) * 2.0, 1.4, 90.0), "least": lerpf(0.007, 0.026, bright) * clampf(size_m() / 3.0, 1.0, 3.0) * (1.0 if age < 0.0 else 2.0), "blaze": bright * (0.55 if host.calm() else 1.0), "clock": clock, "tint": Vector3(TINT.r, TINT.g, TINT.b)})
 	var push: Vector2 = host.wind()
 	var lit: Color = host.light()
 	var gone := clampf(age / STAYS_S, 0.0, 1.0)

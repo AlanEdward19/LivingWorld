@@ -15,13 +15,14 @@ const CALM := Vector2(2.0, 7.0) ## m/s: até o primeiro valor o vento não a mex
 const SHEET := 0.26 ## o quanto um lençol cobre, no máximo, visto de cima
 const PRIORITY := -8 ## depois da água (`water_renderer.gd` PRIORITY), antes da fumaça, dos rótulos e do resto que é transparente
 const CLOSED := Vector2(0.45, 0.7) ## cobertura do céu (`weather_look.cloud_cover`): até o primeiro valor há raios; do segundo em diante, nenhum
-## Na câmera de gente os lençóis ficam abaixo do olho e cobrem quase todo o chão, com leitura de sombra em cada ponto: com `true` ela usa um
-## só, à altura do joelho (metade dos pontos pintados). `false` = os dois, como na vista de cima. O passo `mist:1|2` troca na hora, para medir.
-const STREET_ONE := true
+## Cada lençol paga a leitura da sombra em cada ponto do chão: com `true` pinta-se um só, à altura do joelho (metade dos pontos), e na vista de
+## cima ele leva também a névoa do outro. `false` = os dois. O passo `mist:1|2` troca na hora, para medir.
+const ONE_SHEET := true
 const STREET_HEIGHT := 0.4
 ## O lençol é plano: sem isto, cortava parede, tronco e gente numa linha reta. A névoa rala à medida que o que está atrás dela sobe até a
 ## altura do lençol; fica inteira a partir desta parte da altura dele acima do que se vê (o chão está a 1,0).
 const MEET := 0.75
+const FAINT := 0.012 ## cobertura abaixo da qual a névoa não se vê
 const LAYER_DRIFT := 0.4 ## o lençol de cima anda isto a mais que o de baixo
 const DRIFT_LAP := 5.0 ## a deriva volta a zero aqui: tem de dar um número inteiro de voltas do ruído nos dois lençóis (5 e 5 × 1,4 = 7), senão o de cima salta
 
@@ -36,7 +37,7 @@ uniform vec4 map_rect = vec4(0.0);
 uniform vec3 room_min = vec3(0.0);
 uniform vec3 room_max = vec3(0.0);
 uniform float rays = 1.0; // 0 com o céu fechado: a névoa fica por igual, sem faixa de sol nem sombra
-uniform bool street_one = true;
+uniform bool one_sheet = true;
 uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
 varying float rise; // a altura do lençol sobre o chão
 varying vec3 up; // a normal do chão embaixo dele: na encosta ele é inclinado
@@ -44,9 +45,12 @@ varying float pool; // quanto a névoa junta ali: tudo no fundo do vale, nada na
 varying vec3 wpos;
 varying float layer;
 ROOM_RAY
+float density(vec2 at, float of) { // rala para cima: sem degrau no tronco e na parede
+	return smoothstep(0.25 + of * 0.2, 0.75, texture(noise, at * 0.021 + drift * (1.0 + of * LAYER_DRIFT) + of * 0.37).r) * mix(1.0, 0.3, of);
+}
 void vertex() {
 	rise = UV2.x;
-	if (street_one && PROJECTION_MATRIX[3][3] < 0.5) {
+	if (one_sheet) {
 		rise = STREET_HEIGHT;
 		VERTEX = UV.x > 0.5 ? vec3(0.0) : VERTEX + vec3(0.0, STREET_HEIGHT - UV2.x, 0.0); // o de cima vira um ponto: nada a pintar
 	}
@@ -59,8 +63,14 @@ void fragment() {
 	float off = length(max(max(map_rect.xy - wpos.xz, wpos.xz - map_rect.xy - map_rect.zw), vec2(0.0))); // por ponto: o lençol só tem os quatro cantos
 	bool flat_view = PROJECTION_MATRIX[3][3] > 0.5;
 	vec3 ray = flat_view ? -INV_VIEW_MATRIX[2].xyz : normalize(wpos - INV_VIEW_MATRIX[3].xyz);
-	float n = texture(noise, wpos.xz * 0.021 + drift * (1.0 + layer * LAYER_DRIFT) + layer * 0.37).r;
-	float body = smoothstep(0.25 + layer * 0.2, 0.75, n) * amount * pool * (1.0 - smoothstep(0.0, REACH, off)) * mix(1.0, 0.3, layer); // rala para cima: sem degrau no tronco e na parede
+	float body = density(wpos.xz, layer);
+	if (one_sheet && flat_view) {
+		body += density(wpos.xz, 1.0);
+	}
+	body *= amount * pool * (1.0 - smoothstep(0.0, REACH, off));
+	if (sheet * body < FAINT * 0.3) {
+		discard; // nem de lado se veria: sai antes de ler o que está atrás
+	}
 	float seen = flat_view ? 1.0 : smoothstep(1.0, 5.0, -VERTEX.z);
 	if (room_max.y > room_min.y && enters_room(wpos, ray, room_min, room_max)) {
 		seen = 0.0;
@@ -73,7 +83,7 @@ void fragment() {
 	ALBEDO = vec3(0.9, 0.93, 0.97);
 	ROUGHNESS = 1.0;
 	ALPHA = min(sheet * body / max(abs(dot(ray, ground)), 0.3), 0.3) * seen; // de lado atravessa mais névoa
-	if (ALPHA < 0.012) {
+	if (ALPHA < FAINT) {
 		discard; // onde não se vê, não paga a luz nem a sombra
 	}
 }
@@ -104,11 +114,11 @@ func _init() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER.replace("ROOM_RAY", Weather.ROOM_RAY).replace("REACH", str(Sheets.REACH)).replace("LAYER_DRIFT", str(LAYER_DRIFT)).replace("STREET_HEIGHT", str(STREET_HEIGHT)).replace("MEET", str(MEET))
+		_shader.code = SHADER.replace("ROOM_RAY", Weather.ROOM_RAY).replace("REACH", str(Sheets.REACH)).replace("LAYER_DRIFT", str(LAYER_DRIFT)).replace("STREET_HEIGHT", str(STREET_HEIGHT)).replace("MEET", str(MEET)).replace("FAINT", str(FAINT))
 	material = ShaderMaterial.new()
 	material.shader = _shader
 	material.render_priority = PRIORITY
-	material.set_shader_parameter("street_one", STREET_ONE)
+	material.set_shader_parameter("one_sheet", ONE_SHEET)
 	material.set_shader_parameter("noise", Backdrop.noise_texture())
 	material.set_shader_parameter("sheet", SHEET)
 	material_override = material
