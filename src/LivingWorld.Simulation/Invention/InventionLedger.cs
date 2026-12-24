@@ -904,7 +904,7 @@ public sealed partial class InventionLedger
         return -1;
     }
 
-    /// <summary>#1228: a linha do que a pessoa deixou pousado em casa, ou -1.</summary>
+    /// <summary>#1228: a primeira linha do que a pessoa deixou pousado em casa, ou -1.</summary>
     internal int LaidIndex(long npcId)
     {
         int i = CarriedIndex(npcId, int.MinValue);

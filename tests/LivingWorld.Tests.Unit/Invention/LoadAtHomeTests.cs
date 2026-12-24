@@ -12,6 +12,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Invention;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Simulation.Snapshot;
@@ -166,7 +167,7 @@ public class LoadAtHomeTests
         long total = world.Invention!.CarriedTotal(Timber.Id), stock = shop.Stock.GetValueOrDefault(Timber);
         world.Invention.FreightOrders = [new FreightOrder(1, Timber.Id, 2, shop.Id.Value, shop.Id.Value, npc.City, npc.Id.Value, true, world.CurrentDate.TotalHours)];
         Leave(world, npc, ActionType.Buy);
-        Assert.True(Hands.LeftAtHome(world, npc, Timber.Id));
+        Assert.True(Hands.LeftAtHome(world, npc, Timber.Id, Hands.Freight));
         npc.MoveTo(shop.Location, world.CurrentDate.TotalHours);
         Freight.Day(world);
         Assert.Single(world.Invention.FreightOrders!);
@@ -187,6 +188,100 @@ public class LoadAtHomeTests
         PersonalCarry.Forget(world, npc.Id.Value, new TickContext(world, world.Rng, world.Scheduler, new NoSink()));
         Assert.Equal(before + 3, home.Stock.GetValueOrDefault(Timber));
         Assert.False(world.Invention!.CarriesOrHolds(npc.Id.Value));
+    }
+
+    [Fact]
+    public void Player_who_takes_the_body_picks_the_load_up_on_the_way_out_and_delivers_it()
+    {
+        var (world, _, npc, home) = Loaded();
+        var city = world.FindCity(npc.City)!;
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, new NoSink());
+        var recipe = BuildingRecipe.Create(new Dictionary<ResourceType, long> { [Timber] = 3 }, 6, 4).Value!;
+        var project = new ConstructionProject(city.Id, 1, new Dictionary<ResourceType, long>(), 6)
+        { SiteX = city.Location.X + 3, SiteY = city.Location.Y + 3, WorkId = 9_000, Crew = [npc.Id.Value], Hauls = [new() { Npc = npc.Id.Value, Stage = 1, Resource = Timber.Id, Units = 3 }] };
+        Leave(world, npc, ActionType.Buy);
+        npc.MoveTo(home.Location, world.CurrentDate.TotalHours);
+        Assert.True(npc.Incarnate("jogador").IsSuccess);
+
+        PlayerCommands.TakeTheWheel(world, npc);
+        Assert.Equal((Timber.Id, 3L), Hands.Of(world, npc));
+
+        npc.MoveTo(new CellCoord(project.SiteX, project.SiteY), world.CurrentDate.TotalHours);
+        QueueHaul.Tick(world, ctx, city, project, recipe);
+        Assert.Equal(3, project.MaterialOnSite![Timber.Id]);
+        Assert.Null(project.Hauls);
+    }
+
+    [Fact]
+    public void Player_away_from_home_does_not_reach_the_load_left_there()
+    {
+        var (world, _, npc, home) = Loaded();
+        Leave(world, npc, ActionType.Buy);
+        npc.MoveTo(new CellCoord(home.Location.X + 9, home.Location.Y), world.CurrentDate.TotalHours);
+        Assert.True(npc.Incarnate("jogador").IsSuccess);
+        PlayerCommands.TakeTheWheel(world, npc);
+        Assert.False(Hands.Busy(world, npc));
+        Assert.True(Hands.LeftAtHome(world, npc, Timber.Id));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_changes_house_carries_the_load_out_or_leaves_it_behind(bool present)
+    {
+        var (world, _, npc, old) = Loaded();
+        var city = world.FindCity(npc.City)!;
+        Leave(world, npc, ActionType.Buy);
+        npc.MoveTo(present ? old.Location : new CellCoord(old.Location.X + 9, old.Location.Y), world.CurrentDate.TotalHours);
+        bool alone = old.Members.Count == 1;
+        long behind = alone ? city.Stock.GetValueOrDefault(Timber) : old.Stock.GetValueOrDefault(Timber);
+        old.RemoveMember(npc.Id);
+        LivingWorld.Simulation.Population.Family.SoloHousehold.Found(world, npc);
+
+        Assert.False(Hands.LeftAtHome(world, npc, Timber.Id));
+        Assert.Equal(present ? 3 : 0, Hands.Of(world, npc).Quantity);
+        Assert.Equal(behind + (present ? 0 : 3), alone ? city.Stock.GetValueOrDefault(Timber) : old.Stock.GetValueOrDefault(Timber));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void House_that_moves_takes_the_load_in_the_hands_or_with_the_pantry(bool present)
+    {
+        var (world, _, npc, home) = Loaded();
+        Leave(world, npc, ActionType.Buy);
+        npc.MoveTo(present ? home.Location : new CellCoord(home.Location.X + 9, home.Location.Y), world.CurrentDate.TotalHours);
+        long before = home.Stock.GetValueOrDefault(Timber);
+
+        world.MoveHousehold(home, home.Dwelling!.Value, new CellCoord(home.Location.X + 40, home.Location.Y));
+
+        Assert.False(Hands.LeftAtHome(world, npc, Timber.Id));
+        Assert.Equal(present ? 3 : 0, Hands.Of(world, npc).Quantity);
+        Assert.Equal(before + (present ? 0 : 3), home.Stock.GetValueOrDefault(Timber));
+    }
+
+    [Fact]
+    public void Work_that_ends_with_the_hands_full_still_gives_back_the_load_left_at_home()
+    {
+        var other = new ResourceType(1);
+        foreach (bool queue in new[] { true, false })
+        {
+            var (world, _, npc, home) = Loaded();
+            var city = world.FindCity(npc.City)!;
+            Leave(world, npc, ActionType.Buy);
+            Assert.True(Hands.PickUp(world, npc, other, 1, 1).IsSuccess);
+            long square = city.Stock.GetValueOrDefault(Timber), pantry = home.Stock.GetValueOrDefault(Timber);
+            if (queue)
+                ConstructionWorks.ReturnLeftover(city, new ConstructionProject(city.Id, 1, new Dictionary<ResourceType, long>(), 6)
+                { SiteX = city.Location.X + 3, SiteY = city.Location.Y + 3, WorkId = 9_000, Crew = [npc.Id.Value], Hauls = [new() { Npc = npc.Id.Value, Stage = 1, Resource = Timber.Id, Units = 3 }] }, world);
+            else
+                WorkHaul.Release(world, new BuildWork { MaterialResource = Timber.Id, Hauls = [new() { Npc = npc.Id.Value, Stage = 1, Units = 3 }] });
+
+            Assert.False(Hands.LeftAtHome(world, npc, Timber.Id));
+            Assert.Equal((other.Id, 1L), Hands.Of(world, npc));
+            Assert.Equal(square + (queue ? 3 : 0), city.Stock.GetValueOrDefault(Timber));
+            Assert.Equal(pantry + (queue ? 0 : 3), home.Stock.GetValueOrDefault(Timber));
+        }
     }
 
     [Theory]

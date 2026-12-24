@@ -237,6 +237,7 @@ public static class PlayerCommands
         if (pose != npc.CurrentLocation) npc.MoveTo(pose, world.CurrentDate.TotalHours);
         if (npc.Interior is { Floor.Value: 0 }) npc.ExitBuilding();
         if (npc.ControlledAction is null) npc.SetControlledAction(ActionType.Idle);
+        LivingWorld.Simulation.Invention.Hands.OnTheWayOut(world, npc); // #1228
     }
 
     /// <summary>AD-197e: golpe no alvo ao alcance (a mesma célula ou a vizinha) pelo mesmo caminho da briga de qualquer NPC

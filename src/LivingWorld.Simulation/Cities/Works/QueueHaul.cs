@@ -96,9 +96,8 @@ internal static class QueueHaul
     private static void BackToSquare(WorldState world, City city, ConstructionHaul trip)
     {
         if (trip.Stage != 1 || world.FindNpc(new NpcId(trip.Npc)) is not { IsAlive: true } npc) return;
-        LivingWorld.Simulation.Invention.Hands.Lift(world, npc); // #1228: a que ficou pousada em casa também
-        if (LivingWorld.Simulation.Invention.Hands.Of(world, npc).ResourceId != trip.Resource) return;
-        long back = LivingWorld.Simulation.Invention.Hands.Take(world, npc).Quantity;
+        long back = LivingWorld.Simulation.Invention.Hands.TakeBack(world, npc, trip.Resource); // #1228: a que ficou pousada em casa também
+        if (back <= 0) return;
         city.DepositStock(new ResourceType(trip.Resource), back);
         world.RecordResourceProduced(new ResourceType(trip.Resource), back);
     }

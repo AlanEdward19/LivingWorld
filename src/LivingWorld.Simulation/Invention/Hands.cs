@@ -27,12 +27,21 @@ public static class Hands
     internal static bool IsLaid(byte owner) => (owner & Laid) != 0;
 
     /// <summary>#1228: saindo de casa. Para o trabalho ou o frete leva a carga; para qualquer outra coisa a deixa em casa: com ela nas mãos não
-    /// se traz água nem compra, e quem mora só morria de fome com dinheiro no bolso.</summary>
+    /// se traz água nem compra, e quem mora só morria de fome com dinheiro no bolso. O corpo que um jogador conduz leva sempre: quem escolhe é ele.</summary>
     internal static void AtTheDoor(WorldState world, Npc npc)
     {
-        if (npc.ControllerId is not null || world.Invention is not { Carried.Count: > 0 } ledger || world.InventionRules?.Cargo is not { SetsLoadDown: not false }) return;
-        if (npc.TravelPurpose == LivingWorld.Domain.Behavior.ActionType.Work || LivingWorld.Simulation.Economy.Supply.Freight.OnTheWay(world, npc)) Lift(world, npc);
+        if (world.Invention is not { Carried.Count: > 0 } ledger || world.InventionRules?.Cargo is not { SetsLoadDown: not false }) return;
+        if (npc.ControllerId is not null || npc.TravelPurpose == LivingWorld.Domain.Behavior.ActionType.Work
+            || LivingWorld.Simulation.Economy.Supply.Freight.OnTheWay(world, npc)) Lift(world, npc);
         else if (ledger.HandsIndex(npc.Id.Value) is >= 0 and var i && ledger.Carried[i] is { Owner: Work or Freight } load) Mark(ledger, load, (byte)(load.Owner | Laid));
+    }
+
+    /// <summary>O corpo conduzido anda pelas próprias pernas, sem a porta do motor: se está em casa, pega o que ficou pousado ali.</summary>
+    internal static void OnTheWayOut(WorldState world, Npc npc)
+    {
+        if (npc.ControllerId is null || world.Invention is not { Carried.Count: > 0 } ledger || ledger.LaidIndex(npc.Id.Value) < 0) return;
+        if (npc.Household is { } h && world.FindHousehold(h) is { } home && npc.CurrentLocation == home.Location
+            || LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc)) Lift(world, npc);
     }
 
     /// <summary>Pega de volta o que deixou pousado em casa; de mãos cheias, fica para a próxima.</summary>
@@ -42,9 +51,56 @@ public static class Hands
         Mark(ledger, ledger.Carried[i], Kind(ledger.Carried[i].Owner));
     }
 
+    private static int LaidIndex(WorldState world, Npc npc, int resource, byte kind) =>
+        world.Invention is { Carried.Count: > 0 } ledger ? ledger.CarriedIndex(npc.Id.Value, resource, (byte)(kind | Laid)) : -1;
+
     /// <summary>Deixou em casa uma carga deste recurso (quem a espera no lote ou na oficina continua a esperar).</summary>
-    internal static bool LeftAtHome(WorldState world, Npc npc, int resource) =>
-        world.Invention is { Carried.Count: > 0 } ledger && ledger.LaidIndex(npc.Id.Value) is >= 0 and var i && ledger.Carried[i].ResourceId == resource;
+    internal static bool LeftAtHome(WorldState world, Npc npc, int resource, byte kind = Work) => LaidIndex(world, npc, resource, kind) >= 0;
+
+    /// <summary>A viagem acabou: devolve quanto havia dela, pousado em casa (sem passar pelas mãos, que podem estar cheias) ou nas mãos; 0 = nada.</summary>
+    internal static long TakeBack(WorldState world, Npc npc, int resource, byte kind = Work)
+    {
+        if (LaidIndex(world, npc, resource, kind) is >= 0 and var i)
+        {
+            var load = world.Invention!.Carried[i];
+            world.Invention.Carry(load.NpcId, load.ResourceId, -load.Quantity, load.Owner);
+            return load.Quantity;
+        }
+        return Of(world, npc).ResourceId == resource ? Take(world, npc).Quantity : 0;
+    }
+
+    /// <summary>#1228: a pessoa trocou de casa ou ficou sem ela. O que tinha pousado na de antes não aparece na nova, longe dali.</summary>
+    internal static void LeftHouse(WorldState world, Npc npc, HouseholdId? before)
+    {
+        if (world.Invention is not { Carried.Count: > 0 } ledger || ledger.LaidIndex(npc.Id.Value) < 0) return;
+        SettleLaid(world, npc, before is { } id ? world.FindHousehold(id) : null);
+    }
+
+    /// <summary>#1228: a casa inteira muda de lugar, e a despensa vai com ela.</summary>
+    internal static void HouseMoves(WorldState world, Household home, CellCoord to)
+    {
+        if (to == home.Location || world.Invention is not { Carried.Count: > 0 } ledger) return;
+        foreach (var id in home.Members)
+            if (ledger.LaidIndex(id.Value) >= 0 && world.FindNpc(id) is { IsAlive: true } npc) SettleLaid(world, npc, home);
+    }
+
+    /// <summary>Quem está em casa sai com a carga nas mãos, se cabe; o resto fica na despensa, ou no largo se ali não mora mais ninguém. A viagem
+    /// que a esperava acaba como a de quem morreu no caminho.</summary>
+    private static void SettleLaid(WorldState world, Npc npc, Household? home)
+    {
+        var ledger = world.Invention!;
+        if (home is not null && npc.CurrentLocation == home.Location) Lift(world, npc);
+        while (ledger.LaidIndex(npc.Id.Value) is >= 0 and var i)
+        {
+            var load = ledger.Carried[i];
+            var resource = new ResourceType(load.ResourceId);
+            ledger.Carry(load.NpcId, load.ResourceId, -load.Quantity, load.Owner);
+            if (home is { IsEmpty: false }) home.Deposit(resource, load.Quantity);
+            else if (world.FindCity(npc.City) is { } city) city.DepositStock(resource, load.Quantity);
+            else ledger.Carry(load.NpcId, load.ResourceId, load.Quantity); // fora de cidade não há largo: segue com ele, como o lanche
+            if (Kind(load.Owner) == Work) world.RecordResourceProduced(resource, load.Quantity); // volta à conta do estoque
+        }
+    }
 
     private static void Mark(InventionLedger ledger, LivingWorld.Domain.Invention.CarriedLoad load, byte owner)
     {

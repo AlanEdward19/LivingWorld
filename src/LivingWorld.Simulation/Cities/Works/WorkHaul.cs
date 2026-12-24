@@ -393,10 +393,10 @@ internal static class WorkHaul
     /// <summary>Quem sai da obra com a carga a leva para a despensa de casa (ou a segura, sem casa).</summary>
     private static void KeepLoad(WorldState world, Npc npc, ResourceType resource)
     {
-        LivingWorld.Simulation.Invention.Hands.Lift(world, npc); // #1228: a que ficou pousada em casa já está lá
-        var (held, units) = LivingWorld.Simulation.Invention.Hands.Of(world, npc);
-        if (held != resource.Id || npc.Household is not { } h || world.FindHousehold(h) is not { } home) return;
-        LivingWorld.Simulation.Invention.Hands.GiveTo(world, npc, home);
+        if (npc.Household is not { } h || world.FindHousehold(h) is not { } home) return;
+        long units = LivingWorld.Simulation.Invention.Hands.TakeBack(world, npc, resource.Id); // #1228: a que ficou pousada em casa também
+        if (units <= 0) return;
+        home.Deposit(resource, units);
         world.RecordResourceProduced(resource, units); // AD-195: o que era da obra volta à despensa
     }
 
