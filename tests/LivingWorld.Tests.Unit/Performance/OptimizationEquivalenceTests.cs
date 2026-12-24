@@ -62,7 +62,10 @@ public class OptimizationEquivalenceTests
     /// <summary>A economia padrão sem a #903, a #168, a #170 e a #171.</summary>
     private static readonly LivingWorld.Domain.Economy.EconomyRules BeforeTheEconomySlice = ScenarioRunner.DefaultEconomyRules with
     {
-        Credit = LivingWorld.Domain.Economy.CreditRules.Default, Circulation = null, Reactive = null, Tenure = null,
+        Credit = LivingWorld.Domain.Economy.CreditRules.Default,
+        Circulation = null,
+        Reactive = null,
+        Tenure = null,
     };
 
     /// <summary>#903, #168, #170 e #171 desligadas: a vila é a que a <c>main</c> tinha antes delas, byte a byte (os hashes são os dela).</summary>
