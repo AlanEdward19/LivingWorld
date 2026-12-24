@@ -214,6 +214,12 @@ public static class ChildCare
         return null;
     }
 
+    /// <summary>Quem está a caminho com ela no colo agora, ou nulo. Só lê: quem desfaz o vínculo é <see cref="CarrierOf"/>. O lugar guardado dela é o da
+    /// saída até quem a leva chegar, como o dele; o corpo está com ele, no caminho.</summary>
+    public static Npc? OnTheWayWith(WorldState world, Npc child) =>
+        child.CarriedBy is { } id && world.FindNpc(new NpcId(id)) is { IsAlive: true, CurrentAction: ActionType.Travel, Arms: { } arms } carrier
+            && arms.Children.Contains(child.Id.Value) && carrier.CurrentLocation == child.CurrentLocation ? carrier : null;
+
     /// <summary>Desfaz o vínculo dos dois lados: quem a levava deixa de carregar o peso dela, e as que <paramref name="npc"/> levava ficam onde estão.</summary>
     internal static void Release(WorldState world, Npc npc)
     {
@@ -249,6 +255,13 @@ public static class ChildCare
     {
         if (HomeOf(world, carrier) is { IsHomeless: false } home && AtHome(world, carrier, home)) Release(world, carrier);
         else Settle(world, carrier);
+    }
+
+    /// <summary><paramref name="npc"/> saiu de <paramref name="from"/> fora da viagem do motor (agarrado ou assustado no caminho, conduzido por
+    /// jogador): a do colo está onde ele está.</summary>
+    public static void Follow(WorldState world, Npc npc, CellCoord from, long tick)
+    {
+        if (npc.Arms is not null && npc.CurrentLocation != from) OnMoved(world, npc, from, npc.CurrentLocation, tick, null);
     }
 
     /// <summary>Quem leva andou de <paramref name="from"/> até <paramref name="cell"/>: as pequenas que estavam com ele foram junto; em casa, descem

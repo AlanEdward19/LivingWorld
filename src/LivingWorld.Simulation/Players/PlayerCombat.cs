@@ -319,7 +319,9 @@ public static class PlayerCombat
                 }
             if (best is not { } step) return;
             if (who.CurrentAction == ActionType.Travel) who.SetCurrentActionAtMs(ActionType.Idle, Now(world));
+            var left = who.CurrentLocation;
             who.MoveTo(step, ctx.CurrentTick);
+            LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, who, left, ctx.CurrentTick); // #201
         }
     }
 

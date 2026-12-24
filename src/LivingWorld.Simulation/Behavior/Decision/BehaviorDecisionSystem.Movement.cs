@@ -34,7 +34,10 @@ public sealed partial class BehaviorDecisionSystem
         else if (LivingWorld.Simulation.Climate.Gales.AtOpenPost(world, npc)) here = LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, npc);
         else return;
         npc.ExitBuilding();
-        if (here != npc.CurrentLocation) MoveTracked(npc, here, now, occupancy);
+        var from = npc.CurrentLocation;
+        if (here == from) return;
+        MoveTracked(npc, here, now, occupancy);
+        if (npc.Arms is not null) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, from, here, now, occupancy); // #201: a do colo para com quem a leva
     }
 
     private static string AmbientPurpose(ActionType action) => action switch

@@ -117,7 +117,9 @@ public static partial class PowerMobility
         {
             var here = PlayerGround.PoseOf(world, npc);
             npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+            var left = npc.CurrentLocation;
             npc.MoveTo(here, ctx.CurrentTick);
+            LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, left, ctx.CurrentTick); // #201
         }
         if (npc.Fine is not { } pose) return;
         var (x, y) = PlayerCombat.Where(world, npc);

@@ -229,7 +229,9 @@ public static class PowerCombat
         {
             var here = PlayerGround.PoseOf(world, target);
             target.SetCurrentActionAtMs(ActionType.Idle, now);
+            var left = target.CurrentLocation;
             target.MoveTo(here, ctx.CurrentTick);
+            LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, target, left, ctx.CurrentTick); // #201
         }
         if (target.Fine is { } pose) target.SetFine(pose with { HeadingX = 0, HeadingY = 0, Run = false, AtMs = now });
         double Force(Npc who) => (who.MuscleMass + 5) * AttributeMechanic.StrengthMultiplier(world, who);

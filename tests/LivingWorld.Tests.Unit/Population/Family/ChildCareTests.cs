@@ -9,6 +9,7 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Invention;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -370,6 +371,62 @@ public class ChildCareTests
         Assert.Equal(far, child.CurrentLocation);
         Assert.Null(child.CarriedBy);
         Assert.Null(mother.Arms); // na cadeia não segue com o peso dela
+    }
+
+    /// <summary>O lugar guardado da pequena é o da saída até quem a leva chegar; o corpo faz o caminho com ele (o vendaval mostrou: ela saltava 38 m
+    /// na chegada). O cliente recebe a mesma rota dos dois.</summary>
+    [Fact]
+    public void On_the_way_the_child_in_arms_is_where_the_carrier_is()
+    {
+        var (world, home, mother, child, far) = House(SmallChildRules.Default);
+        Leave(world, mother, far, stay: 9);
+        SetOnTheWay(world, mother, far);
+        new WorldClock([]).Tick(world, 600_000);
+        var way = PlayerGround.PoseOf(world, mother);
+        Assert.NotEqual(home.Location, way);
+        Assert.NotEqual(far, way);
+        Assert.Equal(way, PlayerGround.PoseOf(world, child));
+        Assert.True(LivingWorld.Simulation.Climate.Gales.InTheOpen(world, child)); // na rua com ela
+
+        var seen = LivingWorld.Api.Visual.Scope.LivingScopeProjector.Build(world, new LivingWorld.Api.Visual.Scope.VisualScope(
+            LivingWorld.Api.Visual.Scope.VisualScopeKind.City, world.ActiveCities().First().Id.Value.ToString()));
+        var hers = seen.Npcs.Single(n => n.Id == mother.Id);
+        var its = seen.Npcs.Single(n => n.Id == child.Id);
+        Assert.NotNull(hers.Route);
+        Assert.Equal(hers.Route, its.Route);
+        Assert.Equal((hers.RouteDepartedAtMs, hers.RouteArrivalAtMs), (its.RouteDepartedAtMs, its.RouteArrivalAtMs));
+
+        child.SetCarriedBy(null); // controle: sem o colo, está onde o motor a guarda
+        Assert.Equal(home.Location, PlayerGround.PoseOf(world, child));
+    }
+
+    /// <summary>Quem larga a viagem no meio (o vendaval, um susto, um jogador que passa a conduzir) para onde o corpo está: a do colo para com ele, não
+    /// volta sozinha para o ponto de partida; e quem segue a pé conduzido a leva até em casa.</summary>
+    [Fact]
+    public void Who_stops_halfway_keeps_the_child_in_arms()
+    {
+        var (world, home, mother, child, far) = House(SmallChildRules.Default);
+        Leave(world, mother, far, stay: 9);
+        SetOnTheWay(world, mother, far);
+        new WorldClock([]).Tick(world, 600_000);
+        var way = PlayerGround.PoseOf(world, mother);
+        PlayerCommands.TakeTheWheel(world, mother);
+        Assert.Equal(way, mother.CurrentLocation);
+        Assert.Equal(way, child.CurrentLocation);
+        Assert.Equal(mother.Id.Value, child.CarriedBy);
+        var from = mother.CurrentLocation;
+        mother.MoveTo(home.Location, world.CurrentDate.TotalHours);
+        ChildCare.Follow(world, mother, from, world.CurrentDate.TotalHours);
+        Assert.Equal(home.Location, child.CurrentLocation);
+        Assert.Null(child.CarriedBy); // em casa, desce do colo
+        Assert.Null(mother.Arms);
+    }
+
+    private static void SetOnTheWay(WorldState world, Npc who, CellCoord to)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        who.SetCurrentActionAtMs(ActionType.Travel, now);
+        who.SetTravelLeg(to, now + 1_200_000);
     }
 
     [Fact]
