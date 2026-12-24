@@ -258,9 +258,21 @@ static func run(app: Node, steps: Array) -> void:
 					eye.look_at_from_position(pose * Vector3(away * 0.35, 1.9, away), pose * Vector3(0, 1.1, 0.2))
 					eye.current = true
 					print("fairview: ", stalls, " compradores=", app.store.npcs.values().filter(func(n): return n.get("target") is Dictionary and n.target.get("kind") == "stall").map(func(n): return [n.get("name"), n.cell]))
-			"streetcar": # #296: `streetcar[:casa[,distância]|wait]` põe uma câmera (só captura) que segue o carro da casa (sem casa, o 1º que estiver na rua); imprime os carros. `streetcar:off` os esconde (contar desenhos)
+			"streetcar": # #296: `streetcar[:casa[,distância]|wait|go|back]` põe uma câmera (só captura) que segue o carro da casa (sem casa, o 1º que estiver na rua); imprime os carros. `streetcar:off` os esconde (contar desenhos)
 				if arg in ["on", "off"]:
 					app.world_view.cars.visible = arg == "on"
+				elif arg == "go": # o corpo sai de carro para as compras, pela ordem do menu "Sair ▸" (para o `perf` da saída)
+					var trips: Array = (await app.player_hud._reach_entries()).filter(func(e): return e.get("verb") == "errands_menu")
+					var rides: Array = app.player_hud.errand_entries(trips[0]).filter(func(e): return "de carro" in String(e.text)) if not trips.is_empty() else []
+					print("streetcar: ", rides[0].text if not rides.is_empty() else "nenhuma ida de carro", " -> ", await HouseScene.use(app, rides[0]) if not rides.is_empty() else "FALHOU")
+				elif arg == "back": # corre a 60× até perto de um minuto antes de um carro chegar, e volta a 1× (para o `perf` da volta)
+					await app.player_hud.set_speed(60)
+					for i in 6000:
+						if app.store.cars.values().any(func(c): return not c.trip.is_empty() and c.trip.home > app.world_view.npcs.clock.tick and c.trip.home - app.world_view.npcs.clock.tick < 0.025):
+							break
+						await app.get_tree().create_timer(0.05).timeout
+					await app.player_hud.set_speed(1)
+					print("streetcar: volta em (min): ", app.store.cars.values().filter(func(c): return not c.trip.is_empty()).map(func(c): return snappedf((c.trip.home - app.world_view.npcs.clock.tick) * 60.0, 0.1)))
 				else:
 					var layer: Node3D = app.world_view.cars
 					if arg == "wait": # espera (até 5 min reais) um carro andar na rua
