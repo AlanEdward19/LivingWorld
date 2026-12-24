@@ -38,6 +38,12 @@ public class CivilizationScopeTests
         foreach (var npc in alive.Where(n => n.City == first.Id
             && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Adult).Take(3))
             npc.JoinCity(b.Id);
+        // #468: a terceira cidade também é da cena, e não da sorte da semente: no mapa em metros reais a semente 2 não funda a segunda em 3 anos
+        var c = new City(world.NextCityId(), new CellCoord(5, 5), 0, null, AggregatePopulationPool.Empty, treasury: new Money(300), name: "D");
+        world.AddCity(c);
+        foreach (var npc in alive.Where(n => n.City == first.Id
+            && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Adult).Take(2))
+            npc.JoinCity(c.Id);
         for (int i = 0; i < 5; i++) world.AddBuilding(new Building(world.NextBuildingIdAndAdvance(), b.Id, 10, 0));
         world.Workplaces.First().JoinCity(b.Id);
 

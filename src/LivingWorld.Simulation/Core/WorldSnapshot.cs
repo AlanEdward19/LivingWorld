@@ -400,6 +400,9 @@ public static class WorldSnapshot
         rehydrated.RestoreCredit( // AD-155: ausente = nunca houve crédito
             node.TryGetPropertyValue("Credit", out var creditNode) && creditNode is not null
                 ? creditNode.Deserialize<LivingWorld.Simulation.Economy.Credit.CreditLedger>(JsonOptions) : null);
+        rehydrated.RestoreDayLabour( // #172: ausente = ninguém por dia nem parado
+            node.TryGetPropertyValue("DayLabour", out var dayLabourNode) && dayLabourNode is not null
+                ? dayLabourNode.Deserialize<LivingWorld.Simulation.Economy.Labor.Daily.DayLabourLedger>(JsonOptions) : null);
         rehydrated.RestorePossession( // AD-197f: ausente = ninguém estranhou ninguém
             node.TryGetPropertyValue("Possession", out var possessionNode) && possessionNode is not null
                 ? possessionNode.Deserialize<LivingWorld.Simulation.Players.PossessionLedger>(JsonOptions) : null);

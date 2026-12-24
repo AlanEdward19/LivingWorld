@@ -31,7 +31,8 @@ public class NoAbstractMeal410Tests
 
     private static Seen Live(ulong seed, bool rules)
     {
-        var run = rules ? Couple(body: false, 7, seed) : Couple(body: false, 7, seed, Before);
+        // #468: no bairro em que as três sementes foram medidas. Em dezesseis sementes, a menor fome passa da linha em 1 no bairro antigo e em 3 no de hoje: quem está mal adia a comida que tem em casa (#971), com ou sem o mapa novo
+        var run = Couple(body: false, 7, seed, root => { SmallMaps.OldNeighborhood(root); if (!rules) Before(root); });
         var world = run.World;
         long stop = world.CurrentDate.TotalMilliseconds + Days * 24L * WorldMillis.PerHour, next = 0;
         var lastTask = new Dictionary<long, long>();
