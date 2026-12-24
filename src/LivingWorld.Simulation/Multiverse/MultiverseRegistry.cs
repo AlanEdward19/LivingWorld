@@ -140,12 +140,12 @@ public sealed class MultiverseRegistry
 
     /// <summary>O ponto único por onde um acontecimento entra na história de dois (ou mais) universos: aparece na linha do tempo de cada
     /// um, com a data local. A data omitida é a de agora em cada lado.</summary>
-    public MultiversalEvent Append(string kind, IReadOnlyList<Guid> universes, string payload, IReadOnlyList<long>? atMs = null, long? causeId = null)
+    public MultiversalEvent Append(string kind, IReadOnlyList<Guid> universes, string payload, IReadOnlyList<long>? atMs = null, long? causeId = null, EventPerson? who = null)
     {
         if (universes.Count == 0) throw new ArgumentException("evento multiversal sem universo", nameof(universes));
         if (atMs is not null && atMs.Count != universes.Count) throw new ArgumentException("uma data por universo", nameof(atMs));
         var evt = new MultiversalEvent(NextEvent++, kind, [.. universes],
-            atMs is not null ? [.. atMs] : [.. universes.Select(id => Find(id) is { } u ? NowMs(u) : 0)], payload, causeId);
+            atMs is not null ? [.. atMs] : [.. universes.Select(id => Find(id) is { } u ? NowMs(u) : 0)], payload, causeId, who);
         _journal.Add(evt);
         if (_journal.Count > JournalCap) _journal.RemoveRange(0, _journal.Count - JournalCap);
         return evt;

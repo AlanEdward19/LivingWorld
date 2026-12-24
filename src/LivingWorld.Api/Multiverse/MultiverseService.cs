@@ -290,6 +290,7 @@ public sealed partial class MultiverseService
     public TimelineView? Timeline(Guid? universeId, int limit, string? playerId = null)
     {
         Dictionary<long, (string Name, WorldDate Birth)>? known = null;
+        EventPerson[] people = [];
         HashSet<Guid>? lines = null;
         (ulong HomeSeed, NpcId Home, ulong? SplitAt) self = default;
         // de gente, só de quem ele conhece; de uma cidade inteira (#827), só o que a cidade dele conta; o que não é de ninguém nem de lugar nenhum, todos veem
@@ -314,6 +315,7 @@ public sealed partial class MultiverseService
             if (playerId is not null)
             {
                 known = KnownTo(playerId);
+                people = [.. known.Select(p => PersonOf(world, new NpcId(p.Key), p.Value.Birth))];
                 me = VoyagerOf(playerId) is { } voyager ? world.FindNpc(voyager.Npc) : null;
                 if (me is not null) self = world.Multiverse?.LinkOf(me.Id) is { } link ? (link.HomeSeed, link.Home, link.SplitAt) : (world.Seed, me.Id, null);
                 lines = [_library.CurrentId, .. (KnownLines(playerId) ?? []).Select(l => l.Id)];
@@ -360,8 +362,8 @@ public sealed partial class MultiverseService
         // de quem passou de uma linha a outra, só o que ele sabe: entre linhas que conhece e, se há um nome, de quem conhece; quem só olhou não deixa rastro
         bool Heard(MultiversalEvent e) => e.Universes.All(Reads) && e.Kind switch
         {
-            "crossed" => known!.Values.Any(p => p.Name == e.Payload),
-            StayedEvent => known!.Values.Any(p => e.Payload.StartsWith($"{p.Name}: ", StringComparison.Ordinal)),
+            "crossed" or StayedEvent => e.Who is { } who ? people.Any(p => p.Same(who))
+                : known!.Values.Any(p => p.Name == e.Payload), // gravado antes de o evento dizer quem é
             "entered" => false,
             _ => true,
         };

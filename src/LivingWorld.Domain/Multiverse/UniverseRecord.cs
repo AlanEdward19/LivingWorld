@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Domain.Multiverse;
 
@@ -33,7 +34,15 @@ public sealed record FactRewrite(string Actor, long OrderedAtMs, long FactId, st
 
 /// <summary>Um fato que pertence a mais de um universo (ramificação, travessia, coleta; a incursão da #691), com a data de cada lado em
 /// <paramref name="AtMs"/>, na ordem de <paramref name="Universes"/>. Mora no registro, nunca no estado de um mundo: contar que uma
-/// filha nasceu não pode mudar o hash da mãe.</summary>
+/// filha nasceu não pode mudar o hash da mãe. <paramref name="Who"/>: de quem ele fala, quando é de alguém; nulo nos gravados antes disso, que só têm o nome.</summary>
 public sealed record MultiversalEvent(
     long Id, string Kind, IReadOnlyList<Guid> Universes, IReadOnlyList<long> AtMs, string Payload,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? CauseId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? CauseId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EventPerson? Who = null);
+
+/// <summary>Uma pessoa, em qualquer linha: a linha de onde ela é, o número que tem lá e quando nasceu. Nome não serve: dois podem ter o mesmo.</summary>
+public sealed record EventPerson(ulong HomeSeed, NpcId Home, long BornMs)
+{
+    /// <summary>A mesma pessoa, ou ela mesma na linha que se separou da dela: o número e o nascimento são os de antes da separação.</summary>
+    public bool Same(EventPerson other) => Home == other.Home && (HomeSeed == other.HomeSeed || BornMs == other.BornMs);
+}

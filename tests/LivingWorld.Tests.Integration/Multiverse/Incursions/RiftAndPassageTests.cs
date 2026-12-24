@@ -298,6 +298,32 @@ public class RiftAndPassageTests
         string[] Refusals(string? player) => [.. host.Service.Timeline(home, 50, player)!.Events.Where(e => e.Kind == "crossing.refused").Select(e => e.Payload)];
     }
 
+    /// <summary>De um homônimo quem joga não lê nada: o evento diz quem é a pessoa. Do que foi gravado antes disso só resta o nome, e vale ele.</summary>
+    [Theory]
+    [InlineData("crossed")]
+    [InlineData("crossing.refused")]
+    public void The_player_does_not_read_of_a_namesake(string kind)
+    {
+        using var host = Host();
+        host.Live(4);
+        var (home, other) = (host.Library.CurrentId, Line(host, "Irmã"));
+        var me = Embodied(host);
+        ulong seed = host.World.Seed;
+        var registry = host.Service.Registry()!;
+        string said = kind == "crossed" ? me.Name : $"{me.Name}: porque sim";
+        long born = me.BirthDate.TotalMilliseconds;
+        long Told(EventPerson? who) => registry.Append(kind, [home], said, [0], who: who).Id;
+        var (own, twin, namesake, abroad) = (Told(new(seed, me.Id, born)), Told(new(SeedOf(host, other), me.Id, born)), Told(new(seed, new NpcId(999_999), born)), Told(new(SeedOf(host, other), me.Id, born + 1)));
+        long old = Told(null);
+
+        var read = host.Service.Timeline(home, 50, Player)!.Events.Select(e => e.Id).ToHashSet();
+        Assert.Superset(new HashSet<long> { own, twin }, read); // ele, e ele mesmo na linha irmã
+        Assert.DoesNotContain(namesake, read);
+        Assert.DoesNotContain(abroad, read);
+        Assert.Equal(kind == "crossed", read.Contains(old));
+        Assert.Superset(new HashSet<long> { own, twin, namesake, abroad, old }, host.Service.Timeline(home, 50)!.Events.Select(e => e.Id).ToHashSet());
+    }
+
     private static void Ask(WorldState world, NpcId who, ulong? toSeed = null, long? toMs = null, NpcId[]? with = null, string[]? costs = null) =>
         world.TouchMultiverse().Request(new CrossingRequest(who, world.CurrentDate.TotalMilliseconds, Power, toMs, costs, new CrossingAttempt(ResolutionResult.Success, toMs, 0), toSeed, Passage: "fenda", With: with));
 

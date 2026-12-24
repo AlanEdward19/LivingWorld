@@ -59,7 +59,7 @@ public sealed partial class MultiverseService
             CrossingRoll.CallOff(world, _library.ContextOf(world), npc, request.Paid, why);
             _library.Save(world);
             if (registry is null) return;
-            Stayed(registry, _library.CurrentId, npc, why, world.CurrentDate.TotalMilliseconds);
+            Stayed(registry, _library.CurrentId, npc.Name, PersonOf(world, npc.Id, npc.BirthDate), why, world.CurrentDate.TotalMilliseconds);
             Persist(registry);
         }
     }
@@ -116,10 +116,11 @@ public sealed partial class MultiverseService
         var (registry, from, world, _, _) = origin;
         var home = registry.Universes.FirstOrDefault(u => u.Seed == capsule.HomeSeed)?.Id ?? from;
         var crossing = new OpenCrossing(capsule.CrossingId, home, capsule.Home, to.Id, capsule, arrivesAtMs, capsule.SplitAt);
+        var who = new EventPerson(capsule.HomeSeed, capsule.Home, world.FindNpc(capsule.FromBody)!.BirthDate.TotalMilliseconds);
         known.Add(() =>
         {
             registry.Open(crossing);
-            registry.Append("crossed", [from, to.Id], name, [capsule.LeftAtMs, arrivesAtMs]);
+            registry.Append("crossed", [from, to.Id], name, [capsule.LeftAtMs, arrivesAtMs], who: who);
             Crossing.Settle(world, crossing.Id);
         });
         return crossing;
@@ -292,11 +293,15 @@ public sealed partial class MultiverseService
         else if (why == CrossingRefusal.Gone) CrossingRoll.CallOff(world, ctx, npc, request.Paid, why);
         else CrossingRoll.Fizzle(world, ctx, npc, why);
         long now = world.CurrentDate.TotalMilliseconds;
-        known.Add(() => Stayed(registry, id, npc, why, now));
+        var who = PersonOf(world, npc.Id, npc.BirthDate);
+        known.Add(() => Stayed(registry, id, npc.Name, who, why, now));
     }
 
-    private static void Stayed(MultiverseRegistry registry, Guid id, Npc npc, CrossingRefusal why, long atMs) =>
-        registry.Append(StayedEvent, [id], $"{npc.Name}: {CrossingRoll.Tell(why)}", [atMs]);
+    private static void Stayed(MultiverseRegistry registry, Guid id, string name, EventPerson who, CrossingRefusal why, long atMs) =>
+        registry.Append(StayedEvent, [id], $"{name}: {CrossingRoll.Tell(why)}", [atMs], who: who);
+
+    private static EventPerson PersonOf(WorldState world, NpcId npc, WorldDate birth) =>
+        world.Multiverse?.LinkOf(npc) is { } link ? new(link.HomeSeed, link.Home, birth.TotalMilliseconds) : new(world.Seed, npc, birth.TotalMilliseconds);
 
     private CrossingRefusal WhyNot(MultiverseRegistry registry, WorldState world, CrossingRequest request, CrossingRefusal otherwise) =>
         request.ToMs is not null ? Full(registry, world.Multiverse!.Rules) is null ? otherwise : CrossingRefusal.Full

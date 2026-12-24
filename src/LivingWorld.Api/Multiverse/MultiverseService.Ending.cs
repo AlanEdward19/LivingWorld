@@ -77,7 +77,8 @@ public sealed partial class MultiverseService
                 if (!CrossingStages.Unmake(place.World, place.Context, crossing)) continue;
                 changed = true;
                 var npc = place.World.FindNpc(crossing.Npc)!;
-                known.Add(() => Stayed(place.Registry, place.Id, npc, CrossingRefusal.Gone, now));
+                var who = PersonOf(place.World, npc.Id, npc.BirthDate);
+                known.Add(() => Stayed(place.Registry, place.Id, npc.Name, who, CrossingRefusal.Gone, now));
             }
         return changed;
     }
