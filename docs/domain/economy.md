@@ -81,12 +81,12 @@ terra da fazenda, a obra da cidade e o espólio sem herdeiro ficam sem dono. JSO
 **Lucro.** Todo mês, depois da folha, o caixa acima de 12 meses (`WorkingCapitalPayrollMonths`) da folha possível (a atual
 ou a dos adultos da cidade até as vagas) sai na fração `SurplusDrawShare` (1 no cenário de código; 0 = desligado, padrão de JSON e snapshot antigo; nome serializado antigo
 `SurplusLevyShare`): à carteira do dono, ou ao tesouro da cidade, que paga a esmola (`OwnerDrawSystem`, evento
-`ProfitDrawn`). Absorve o dízimo provisório da AD-140. Sem dono, a cidade também cobre a falta até a reserva (a fazenda
-comum dá prejuízo no salário fixo). A moeda só muda de dono. A esmola é racionada pelos dias até a virada do mês e vem
+`ProfitDrawn`). Absorve o dízimo provisório da AD-140. A fazenda comum fecha a conta no preço e no grão, e a cidade só cobre a
+emergência e devolve a sobra do cofre (#168, [coin-circulation.md](coin-circulation.md)). A moeda só muda de dono. A esmola é racionada pelos dias até a virada do mês e vem
 depois da família de origem (AD-145, [population-pressure.md](population-pressure.md)).
 **Ferramenta.** A receita pode declarar `Tool`: cada trabalhador precisa de um jogo (3 kg de ferro no lavrador), cada dia
 trabalhado gasta (2 kg/ano) e sem ferramenta o trabalho rende 60% (lavrar, ceifar, tirar água). A fazenda compra o jogo
-da ferraria; a ferraria trabalha por encomenda (não faz além do que falta aos clientes mais um mês de desgaste), vende a
+da ferraria, e as casas a panela e a faca (#168); a ferraria trabalha por encomenda (o que falta aos clientes mais um mês de desgaste), vende a
 preço que segue o custo e a fila (#170, [wages-and-prices.md](wages-and-prices.md)). Mais uma mão ali vale só a encomenda que a lotação
 atual não cobre (produto marginal): o mestre não toma quem não precisa, e o ferreiro ocioso vai à lavoura.
 
@@ -96,5 +96,5 @@ atual não cobre (produto marginal): o mestre não toma quem não precisa, e o f
 - [behavior.md](behavior.md) — como o NPC escolhe trabalhar, comprar ou roubar
 - [society.md](society.md) — tecnologia e cultura definindo o que é produzível
 - [simulation-lod.md](simulation-lod.md) — economia agregada fora do detalhe
-- [time-and-ticks.md](time-and-ticks.md) — salário mensal, consumo diário · [history.md](history.md) — crises viram registro
+- [time-and-ticks.md](time-and-ticks.md) — salário mensal, consumo diário · [day-labour.md](day-labour.md) — trabalho por dia (#172) · [history.md](history.md) — crises viram registro
 - [venture.md](venture.md) — quem abre o próprio negócio e com que dinheiro (AD-152)

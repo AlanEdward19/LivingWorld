@@ -50,11 +50,15 @@ internal static class DearthKitchen
         foreach (var home in world.Households)
             if (home.City == city && !home.IsEmpty && InNeed(world, home))
                 foreach (var id in home.Members)
-                    if (world.FindNpc(id) is { IsAlive: true } m) mouths.Add(m);
+                    if (world.FindNpc(id) is { IsAlive: true } m && !Jailed(world, m)) mouths.Add(m);
         foreach (var npc in world.AliveNpcIndex.Alive)
-            if (npc.Household is null && npc.City == city && InNeed(world, npc)) mouths.Add(npc);
+            if (npc.Household is null && npc.City == city && InNeed(world, npc) && !Jailed(world, npc)) mouths.Add(npc);
         return mouths;
     }
+
+    /// <summary>#165: o preso e o asilado não vêm à panela nem estão em casa para receber o prato: comem de quem os guarda, e sem ninguém que os
+    /// sustente saem sob palavra (<c>CourtCustody</c>). Contá-los deixaria uma refeição parada por dia.</summary>
+    private static bool Jailed(WorldState world, Npc npc) => world.Crime?.Court?.AwayFromHome(npc.Id.Value) ?? false;
 
     /// <summary>O que ainda está em pé nesta fazenda dá a semente que falta e a parte dela da mesa da cidade até o fim da ceifa: só então se come
     /// antes de guardar a semente.</summary>
@@ -206,8 +210,10 @@ internal static class DearthKitchen
 
     private static long Carried(WorldState world, Npc npc) => world.Invention?.CarriedQuantity(npc.Id.Value, Food(world).Id) ?? 0;
 
-    /// <summary>Pode ir sozinho ao celeiro: a mesma régua de quem vai sozinho à fonte (idade, já anda fora de casa, não está de cama).</summary>
-    internal static bool CanGo(WorldState world, Npc npc) => Supply.WaterFetch.CanFetch(world, npc);
+    /// <summary>Pode ir sozinho ao celeiro: a mesma régua de quem vai sozinho à fonte (idade, já anda fora de casa, não está de cama), e ninguém o
+    /// prende (#165). O banido escondido em casa não sai: alguém da casa vai por ele.</summary>
+    internal static bool CanGo(WorldState world, Npc npc) =>
+        Supply.WaterFetch.CanFetch(world, npc) && world.Crime?.Court?.CustodyOf(npc.Id.Value) is null;
 
     private static bool InNeed(WorldState world, Npc npc) =>
         Carried(world, npc) < 1

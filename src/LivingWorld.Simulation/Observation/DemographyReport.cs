@@ -320,10 +320,11 @@ public static class DemographyReport
         if (ventureRuns.Count > 0) sb.Append(VentureTally.Summarize(ventureRuns, hoursPerYear));
         var creditRuns = runs.Where(r => r.Credit is not null).Select(r => r.Credit!).ToList();
         if (creditRuns.Count > 0) sb.Append(CreditTally.Summarize(creditRuns));
+        foreach (var r in runs) if (r.Credit is { } c) sb.AppendLine(c.SeedLine(r.Seed)); // #903: para parear dois braços
         sb.Append(InventionSummary.Summarize(runs.Where(r => r.Invention is not null).Select(r => r.Invention!).ToList()));
         sb.Append(NeedDistressTally.Summarize(runs.Where(r => r.Distress is not null).Select(r => (r.Seed, r.Distress!)).ToList(), hoursPerYear));
         foreach (var r in runs) sb.AppendLine(MeasureLine(r, hoursPerYear, followUpEnd));
-        foreach (var r in runs) if (r.Economy is { } money) sb.AppendLine(money.Line(r.Seed));
+        foreach (var r in runs) if (r.Economy is { } money) { sb.AppendLine(money.Line(r.Seed)); sb.AppendLine(money.FlowLine(r.Seed)); }
         foreach (var r in runs) if (r.Labor is { } labor) sb.AppendLine(labor.Line(r.Seed));
         foreach (var r in runs) if (r.Wages is { } wages) sb.AppendLine(wages.Line(r.Seed));
         return sb.ToString();

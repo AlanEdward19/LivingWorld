@@ -470,6 +470,17 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#161: o gêmeo do mesmo óvulo (mesmo sexo e mesmo genótipo). Ausente do snapshot de quem não tem.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? IdenticalTwin { get; private set; }
+
+    public void SetIdenticalTwin(NpcId twin)
+    {
+        if (IdenticalTwin == twin.Value) return;
+        IdenticalTwin = twin.Value;
+        TouchCanonical();
+    }
+
     /// <summary>Troca a taxa de decaimento da sede (custo basal de poder manifesto, AD-156) a partir de <paramref name="tick"/>.</summary>
     public void SetThirstDecayRate(double ratePerHour, long tick)
     {
@@ -787,9 +798,10 @@ public sealed class Npc
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
-        IReadOnlyList<BodyHarm>? harms = null)
+        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null)
     {
         CultureValues = cultureValues;
+        IdenticalTwin = identicalTwin;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         WarnedNeeds = warnedNeeds;
@@ -1087,6 +1099,24 @@ public sealed class Npc
         Die(date);
         Emigrated = true;
         TouchCanonical();
+    }
+
+    /// <summary>#165: o banido volta ao mundo (escondido na casa dos seus): deixa de contar como ausente, com fome, sede e sono de quem andou.
+    /// Só vale para quem saiu vivo (<see cref="Emigrated"/>); quem morreu não volta. Devolve se voltou.</summary>
+    public bool ReturnFromExile(CellCoord at, int needs, long tick)
+    {
+        if (DeathDate is null || !Emigrated) return false;
+        ReleaseController(); // um mundo gravado antes de o banimento soltar quem conduzia
+        DeathDate = null;
+        Emigrated = false;
+        Employer = null;
+        CourtingWith = null;
+        SetHunger(needs, tick);
+        SetThirst(needs, tick);
+        SetSleep(needs, tick);
+        MoveTo(at, tick);
+        TouchCanonical();
+        return true;
     }
 
     /// <summary>#217: o fantasma partiu; a pessoa segue morta.</summary>

@@ -74,6 +74,7 @@ public static partial class ScenarioRunner
         new NatalitySystem(),
         new LivingWorld.Simulation.Ontogeny.MilestoneProgressSystem(),
         new OrphanCareSystem(),
+        new HouseholdCareSystem(), // #151: quem cobre a gestante e quem cuida do velho
         new NeedsDecaySystem(),
         new PhysiologySystem(),
         new LivingWorld.Simulation.Population.Body.GrowthSystem(),
@@ -83,6 +84,7 @@ public static partial class ScenarioRunner
         new BuildingOccupancySystem(),
         new ResourceProcessSystem(),
         new EmploymentSystem(),
+        new LivingWorld.Simulation.Economy.Labor.Daily.DayLabourSystem(DefaultSkillsRules), // #172: por dia, a busca fora e o tempo parado
         new RelationshipSystem(),
         new MutualAidSystem(),
         new SkillPracticeSystem(DefaultSkillsRules),
@@ -98,9 +100,11 @@ public static partial class ScenarioRunner
         new ShopManagementSystem(DefaultSkillsRules), // #170: demissão por encomenda em queda e o salário do mês, antes do giro
         new LivingWorld.Simulation.Economy.Credit.WorkingCapitalSystem(DefaultSkillsRules), // AD-155: giro antes da folha
         new WagePaymentSystem(),
+        new LivingWorld.Simulation.Economy.Circulation.HomeWaresSystem(), // #168: a casa repõe a faca, a panela e a ferramenta de quintal
         new LivingWorld.Simulation.Careers.CareerSystem(), // #263: o turno, o salário do empregador e as contas da casa (só com o bloco Careers e gente no livro)
         new LivingWorld.Simulation.Economy.Credit.CreditSystem(), // AD-155: parcela, calote e falência antes do lucro
         new OwnerDrawSystem(),
+        new LivingWorld.Simulation.Economy.Circulation.CityPurseSystem(), // #168: obra, imposto e partilha do cofre da cidade
         new LivingWorld.Simulation.Economy.Venture.VentureSystem(DefaultSkillsRules), // AD-152: quem abre o próprio negócio
         new LivingWorld.Simulation.Cities.Streets.StreetGroundSystem(), // AD-176: pisoteio, superfície e decisão de calçar
         new LivingWorld.Simulation.Cities.Streets.PavingWorksSystem(), // AD-176: a obra de calçamento

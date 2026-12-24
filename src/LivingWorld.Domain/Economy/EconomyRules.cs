@@ -78,6 +78,18 @@ public sealed record EconomyRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CreditRules? Credit { get; init; }
 
+    /// <summary>#168: o destino da moeda (<see cref="CirculationRules"/>). Nulo: como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CirculationRules? Circulation { get; init; }
+
+    /// <summary>#168: a moeda inicial repartida (<see cref="InitialCoinRules"/>). Nulo: fica nos caixas declarados.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public InitialCoinRules? InitialCoin { get; init; }
+
+    /// <summary>#172: trabalho por dia, busca de vaga e tempo parado (<see cref="DayLabourRules"/>). Nulo: só a obra chama diarista.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DayLabourRules? DayLabour { get; init; }
+
     /// <summary>#170: salário, preço e quadro da oficina que reagem ao estado; nulo = tabela fixa (fora do snapshot).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ReactiveRules? Reactive { get; init; }

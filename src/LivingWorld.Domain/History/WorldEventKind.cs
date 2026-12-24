@@ -603,6 +603,46 @@ public enum WorldEventKind
     /// <summary>#194: o poço que ninguém cuidou desabou e sumiu — mesmo payload.</summary>
     WellAbandoned,
 
+    /// <summary>#165: alguém assumiu um ofício da cidade — payload: <c>npcId|cidadeId|oficio (juiz, guarda)|como (respeito, riqueza, idade, heranca, contratado)</c>.</summary>
+    OfficeTaken,
+
+    /// <summary>#165: um acusado (ou o fora da lei reconhecido) foi preso até a corte — payload: <c>npcId|casoId|crime|como (flagrante, guarda, reconhecido, entregou-se)</c>.</summary>
+    Arrested,
+
+    /// <summary>#165: alguém deixou a prisão — payload: <c>npcId|casoId|como (fianca, sem_sustento, sem_caso, inocentado, cumpriu, sentenca)|fianca paga|dias</c>.</summary>
+    Released,
+
+    /// <summary>#165: quem julga perdoou, em todo ou em parte — payload: <c>npcId|juizId|casoId|pena de antes|pena que ficou|pago</c>.</summary>
+    Pardoned,
+
+    /// <summary>#165: um banido voltou escondido para a casa dos seus — payload: <c>npcId|casoId|casaId|dias fora</c>.</summary>
+    OutlawReturned,
+
+    /// <summary>#165: um acusado que fugia entrou no asilo do lugar que o cenário declara — payload: <c>npcId|casoId|crime</c>.</summary>
+    AsylumTaken,
+
+    /// <summary>#151: o corpo não dá mais para o trabalho pesado e a pessoa larga o ofício — payload: <c>npcId|capacidade (0–100)</c>.</summary>
+    RetiredFromWork,
+
+    /// <summary>#151: um idoso que depende de cuidado foi morar com quem cuide dele — payload: <c>idosoId|acolhedorId|casaId|laco</c>.</summary>
+    ElderTakenIn,
+
+    /// <summary>#172: alguém sem emprego foi chamado por dia — payload: <c>npcId|tipo (ceifa, casa)|oficinaId ou casaId|jornal</c>.</summary>
+    DayJobTaken,
+
+    /// <summary>#172: o trato por dia acabou — payload: <c>npcId|tipo|oficinaId ou casaId|motivo (fim, emprego, preso, corpo, cuidado…)|horas|pago</c>.</summary>
+    DayJobEnded,
+
+    /// <summary>#172: parado há muito, alguém achou vaga em outra cidade e partiu com a casa — payload: <c>npcId|cidadeId|oficinaId|moradores</c>.</summary>
+    MovedForWork,
+
+    /// <summary>#168: a casa comprou peças de ferro (faca, panela, ferramenta de quintal) da oficina — payload:
+    /// <c>casaId|oficinaId|recursoId|unidades|moeda</c>.</summary>
+    HomeWaresBought,
+
+    /// <summary>#168: a cidade repartiu parte do que passa da reserva do cofre entre as casas — payload: <c>cidadeId|moeda|moradores|porMorador</c>.</summary>
+    CommonsShared,
+
     /// <summary>#170: o salário de uma oficina passou por um décimo da tabela do ofício — payload: <c>oficinaId|ofícioId|antesPm|depoisPm</c>
     /// (milésimos da tabela).</summary>
     WageChanged,

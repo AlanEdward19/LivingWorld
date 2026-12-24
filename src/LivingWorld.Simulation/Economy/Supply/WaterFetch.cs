@@ -98,6 +98,14 @@ public static class WaterFetch
         return false;
     }
 
+    private static bool AnotherCanFetch(WorldState world, Household home, Npc except)
+    {
+        var members = home.Members;
+        for (int i = 0; i < members.Count; i++)
+            if (members[i] != except.Id && !world.IsHeld(members[i]) && world.FindNpc(members[i]) is { } m && CanFetch(world, m) && NearHome(world, m, home)) return true; // #165: nem o preso
+        return false;
+    }
+
     /// <summary>Unidades de água da casa por morador abaixo de <paramref name="days"/> dias.</summary>
     private static bool Below(WorldState world, Household home, int days)
     {
@@ -185,7 +193,7 @@ public static class WaterFetch
     /// devolve verdadeiro para a decisão virar a viagem. Fonte na própria célula da casa: enche já, sem viagem.</summary>
     internal static bool WantsToFetch(WorldState world, Npc npc, long now)
     {
-        var (way, source, employed, well, own) = PlanFetch(world, npc);
+        var (way, source, employed, well, own) = PlanFetch(world, npc, now);
         if (way == FetchWay.None) return false;
         var home = world.FindHousehold(npc.Household!.Value)!;
         if (way == FetchWay.FillAtHome) { Fill(world, npc, home, now, well); Unload(world, npc, home, walked: !own); return false; } // #194: no quintal, sem viagem
@@ -203,17 +211,19 @@ public static class WaterFetch
     }
 
     /// <summary>#841: a resposta que <see cref="WantsToFetch"/> daria agora, sem encher nada nem começar a ida.</summary>
-    internal static bool WouldFetch(WorldState world, Npc npc) => PlanFetch(world, npc).Way is FetchWay.FillAtSource or FetchWay.Go;
+    internal static bool WouldFetch(WorldState world, Npc npc) => PlanFetch(world, npc, world.CurrentDate.TotalHours).Way is FetchWay.FillAtSource or FetchWay.Go;
 
     private enum FetchWay : byte { None, FillAtHome, FillAtSource, Go }
 
     /// <summary>O que fazer pela água da casa agora. Só leitura: quem age é <see cref="WantsToFetch"/>.</summary>
-    private static (FetchWay Way, CellCoord Source, bool Employed, LivingWorld.Simulation.Cities.Wells.Well? Well, bool Own) PlanFetch(WorldState world, Npc npc)
+    private static (FetchWay Way, CellCoord Source, bool Employed, LivingWorld.Simulation.Cities.Wells.Well? Well, bool Own) PlanFetch(WorldState world, Npc npc, long now)
     {
         if (!On(world) || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false, IsEmpty: false } home) return default;
         var rules = world.NaturalWaterRules.Fetch;
         // o caso comum primeiro (a água da casa ainda dá): uma leitura de estoque, sem olhar corpo nem fonte
         if (!Below(world, home, rules.RefillBelowDays) || !CanFetch(world, npc) || !NearHome(world, npc, home)) return default;
+        // #151: a gestante no fim, a parida e o velho dependente deixam a ida a quem mais da casa possa ir
+        if (LivingWorld.Simulation.Population.Family.HouseholdCare.Spared(world, npc, now) && AnotherCanFetch(world, home, npc)) return default;
         bool employed = Employed(world, npc);
         if (employed && !Below(world, home, rules.EmployedBelowDays) && FreeMemberCanGo(world, home, npc)) return default;
         // um vai por todos; com a água abaixo de um dia, vai mais de um (a sede não espera a volta do primeiro)
@@ -432,6 +442,35 @@ public static class WaterFetch
         world.InventionTally.DrankAtSource++;
     }
 
+    /// <summary>#172: o pote da casa está abaixo da meta e a fonte fica fora dela: há água por buscar.</summary>
+    internal static bool PotToFill(WorldState world, Household house) =>
+        On(world) && Below(world, house, world.NaturalWaterRules.DaysOfSupply) && SourceFor(world, house.Location) is { } source && source.Cell != house.Location;
+
+    /// <summary>#172: quem serve por dia nesta casa sai a buscar a água dela (o pote abaixo da meta, ninguém já na ida, fonte ao alcance).
+    /// Com <paramref name="ask"/>, só responde: não começa a ida.</summary>
+    internal static bool StartFor(WorldState world, Npc npc, Household house, long now, bool ask = false)
+    {
+        if (!On(world) || !Below(world, house, world.NaturalWaterRules.DaysOfSupply) || !CanFetch(world, npc)
+            || FetcherOut(world, house.Id.Value, npc.Id.Value) || SourceFor(world, house.Location) is not { } source || source.Cell == house.Location) return false;
+        if (!ask) Start(world, npc, house.Id.Value, source.Cell, now);
+        return true;
+    }
+
+    /// <summary>A casa para onde a volta leva a água: a da pessoa ou a que ela serve por dia (#172).</summary>
+    private static Household? TripHome(WorldState world, Npc npc, in WaterTrip trip)
+    {
+        if (npc.Household is { } own && own.Value == trip.HouseholdId) return world.FindHousehold(own);
+        return LivingWorld.Simulation.Economy.Labor.Daily.DayWork.CarriesFor(world, npc, trip.HouseholdId) ? world.FindHousehold(new HouseholdId(trip.HouseholdId)) : null;
+    }
+
+    /// <summary>#172: já encheu na fonte e volta com a água da casa <paramref name="household"/>.</summary>
+    internal static bool CarryingTo(WorldState world, Npc npc, long household)
+    {
+        if (world.Invention?.WaterTrips is not { Count: > 0 } trips) return false;
+        int i = world.Invention.WaterTripIndex(npc.Id.Value);
+        return i >= 0 && trips[i].Returning && trips[i].HouseholdId == household;
+    }
+
     private static void Start(WorldState world, Npc npc, long household, CellCoord source, long now)
     {
         world.Invention!.PutWaterTrip(new WaterTrip(npc.Id.Value, household, source.X, source.Y, now, Returning: false));
@@ -441,11 +480,11 @@ public static class WaterFetch
     /// <summary>A volta carregado: quem já encheu na fonte vai para casa antes de qualquer outra coisa que não seja urgente.</summary>
     internal static bool HeadingHome(WorldState world, Npc npc)
     {
-        if (world.Invention?.WaterTrips is not { Count: > 0 } || npc.Household is not { } h) return false;
+        if (world.Invention?.WaterTrips is not { Count: > 0 }) return false;
         int i = world.Invention.WaterTripIndex(npc.Id.Value);
         if (i < 0) return false;
         var trip = world.Invention.WaterTrips![i];
-        if (!trip.Returning || trip.HouseholdId != h.Value || world.FindHousehold(h) is not { } home || home.Location == npc.CurrentLocation)
+        if (!trip.Returning || TripHome(world, npc, trip) is not { } home || home.Location == npc.CurrentLocation)
             return false;
         return true;
     }
@@ -458,7 +497,7 @@ public static class WaterFetch
         if (i < 0) return null;
         var trip = world.Invention.WaterTrips![i];
         if (trip.Returning)
-            return npc.Household is { } h && h.Value == trip.HouseholdId && world.FindHousehold(h) is { } home ? home.Location : null;
+            return TripHome(world, npc, trip)?.Location;
         return Active(world, trip) ? new CellCoord(trip.X, trip.Y) : null;
     }
 
@@ -502,7 +541,19 @@ public static class WaterFetch
         }
         if (trip.Returning && home is not null && cell == home.Location)
         {
-            Unload(world, npc, home);
+            if (npc.Household == home.Id) Unload(world, npc, home);
+            else
+            {
+                // #172: a casa a que serve recebe só a água; o farnel é de quem trabalha
+                var water = Water(world);
+                int brought = world.Invention.CarriedQuantity(npc.Id.Value, water.Id);
+                if (brought > 0)
+                {
+                    world.Invention.Carry(npc.Id.Value, water.Id, -brought);
+                    home.Deposit(water, brought);
+                }
+                LivingWorld.Simulation.Economy.Labor.Daily.DayWork.Delivered(world, ctx, npc, trip.StartTick);
+            }
             if (world.StreetsOn) world.InventionTally.WaterRouteHours += 2 * LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostOf(world, home.Location, new CellCoord(trip.X, trip.Y)).Cost;
             world.Invention.RemoveWaterTrip(npc.Id.Value);
         }
@@ -615,7 +666,8 @@ public static class WaterFetch
         foreach (var trip in list.ToList())
         {
             var npc = world.FindNpc(new NpcId(trip.NpcId));
-            bool moved = npc?.Household is not { } h || h.Value != trip.HouseholdId;
+            bool moved = (npc?.Household is not { } h || h.Value != trip.HouseholdId)
+                && !(npc is not null && LivingWorld.Simulation.Economy.Labor.Daily.DayWork.CarriesFor(world, npc, trip.HouseholdId)); // #172: a ida de quem serve a casa
             if (npc is not { IsAlive: true } || moved || !Active(world, trip)) world.Invention.RemoveWaterTrip(trip.NpcId);
         }
     }

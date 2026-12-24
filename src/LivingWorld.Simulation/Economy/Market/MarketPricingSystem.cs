@@ -47,9 +47,15 @@ public sealed class MarketPricingSystem : ISimulationSystem
                 // Escassez sobe pelo menos 1: com preço inteiro, round(1 x 1,2) = 1 prendia o preço no piso para sempre.
                 long scaled = factor > 1 ? (long)Math.Ceiling(currentPrice * factor) : (long)Math.Round(currentPrice * factor);
                 long newPrice = Math.Clamp(scaled, floor, ceiling);
-                // AD-191: o grão da fazenda também é caro quando o celeiro da cidade não cobre até a colheita mais a reserva
-                if (resource.Id == rules.FoodResourceId && BarnScarcityPrice(world, workplace, floor) is { } barnPrice)
-                    newPrice = Math.Clamp(Math.Max(newPrice, barnPrice), floor, ceiling);
+                if (resource.Id == rules.FoodResourceId)
+                {
+                    // #168: a fazenda comum não vende abaixo do que paga a folha. AD-191: o celeiro que não cobre até a colheita mais a reserva
+                    // encarece o grão, em cima do piso ou do custo, o que for maior (a falta se vê também na fazenda que cobra o custo)
+                    double? cost = Circulation.CommonFarm.CostPrice(world, workplace);
+                    if (cost is { } c) newPrice = Math.Max(newPrice, (long)c);
+                    if (BarnScarcityPrice(world, workplace, Math.Max(floor, cost ?? 0)) is { } barnPrice) newPrice = Math.Max(newPrice, barnPrice);
+                    newPrice = Math.Clamp(newPrice, floor, ceiling);
+                }
 
                 workplace.SetPrice(resource, newPrice);
                 if (resource.Id == rules.FoodResourceId) CraftPricing.RememberFoodPrice(world, workplace, newPrice);
@@ -58,9 +64,9 @@ public sealed class MarketPricingSystem : ISimulationSystem
     }
 
     /// <summary>AD-191 (<see cref="AgricultureRules.BarnReserveYears"/>): o preço que o celeiro curto pede na venda da fazenda — o piso
-    /// vezes a cobertura (celeiro e banca das fazendas da cidade ÷ o que os moradores comem até a próxima colheita, mais a margem)
+    /// (ou o custo da fazenda comum, #168) vezes a cobertura (celeiro e banca das fazendas da cidade ÷ o que os moradores comem até a próxima colheita, mais a margem)
     /// elevada a −<see cref="AgricultureRules.BarnPriceExponent"/>; nulo com o celeiro cobrindo, fora da fazenda ou com a regra desligada.</summary>
-    internal static long? BarnScarcityPrice(WorldState world, Workplace farm, long floor)
+    internal static long? BarnScarcityPrice(WorldState world, Workplace farm, double floor)
     {
         var ag = world.AgricultureRules;
         if (!ag.Enabled || ag.BarnReserveYears <= 0 || farm.LocationType.Id != CropSystem.DefaultFarmLocationTypeId) return null;

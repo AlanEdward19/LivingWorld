@@ -21,7 +21,15 @@ public sealed class LaborTally(WorldState world) : IWorldEventSink
     public int IdleAdultYears { get; private set; }
     public int CountedAdults { get; private set; }
 
-    private readonly List<(long Npc, long Tick, long Hours)> _watch = [];
+    /// <summary>Trabalhava no 12º mês depois da demissão (com emprego, ou uma jornada no mês).</summary>
+    public int WorkingAtYear { get; private set; }
+    /// <summary>Dias trabalhados nos 12 meses seguintes à demissão, somados.</summary>
+    public double DaysAfter { get; private set; }
+    public int DayJobs { get; private set; }
+    public int MovedForWork { get; private set; }
+
+    private sealed class Watched { public long Npc, Tick, Hours, HoursAt11; public bool Back, Eleven; }
+    private readonly List<Watched> _watch = [];
     private readonly Dictionary<long, int> _hoursThisYear = [];
     private readonly Dictionary<long, long> _hoursEver = [];
     private readonly SortedDictionary<long, double> _rankAt15 = [];
@@ -30,10 +38,12 @@ public sealed class LaborTally(WorldState world) : IWorldEventSink
 
     public void Record(WorldEvent evt)
     {
+        if (evt.Kind == WorldEventKind.DayJobTaken) DayJobs++;
+        if (evt.Kind == WorldEventKind.MovedForWork) MovedForWork++;
         if (evt.Kind != WorldEventKind.Fired || evt.SourceSystem is not ("economy-credit" or "economy-working-capital")) return;
         long npc = long.Parse(evt.Payload.Split('|')[0], CultureInfo.InvariantCulture);
         Dismissed++;
-        _watch.Add((npc, evt.Tick, _hoursEver.GetValueOrDefault(npc)));
+        _watch.Add(new Watched { Npc = npc, Tick = evt.Tick, Hours = _hoursEver.GetValueOrDefault(npc) });
     }
 
     public void SampleHour()
@@ -42,7 +52,7 @@ public sealed class LaborTally(WorldState world) : IWorldEventSink
         {
             if (npc.CurrentAction != ActionType.Work) continue;
             // sem emprego nem trato, "trabalhar" é ficar parado: não conta
-            if (npc.Employer is null && LivingWorld.Simulation.Cities.Streets.SiteWork.WorkOf(world, npc) is null) continue;
+            if (npc.Employer is null && LivingWorld.Simulation.Cities.Streets.SiteWork.WorkOf(world, npc) is null && LivingWorld.Simulation.Economy.Labor.Daily.DayWork.JobOf(world, npc) is null) continue;
             _hoursThisYear[npc.Id.Value] = _hoursThisYear.GetValueOrDefault(npc.Id.Value) + 1;
             _hoursEver[npc.Id.Value] = _hoursEver.GetValueOrDefault(npc.Id.Value) + 1;
         }
@@ -53,12 +63,15 @@ public sealed class LaborTally(WorldState world) : IWorldEventSink
         long now = world.CurrentDate.TotalHours, year = world.Calendar.HoursPerYear;
         for (int i = _watch.Count - 1; i >= 0; i--)
         {
-            var (id, tick, hours) = _watch[i];
-            var npc = world.FindNpc(new NpcId(id));
-            bool back = npc is { IsAlive: true } && (npc.Employer is not null || _hoursEver.GetValueOrDefault(id) - hours >= DayHours);
-            if (back) Returned++;
-            else if (now - tick >= year || npc is not { IsAlive: true }) NotReturned++;
-            else continue;
+            var w = _watch[i];
+            var npc = world.FindNpc(new NpcId(w.Npc));
+            long ever = _hoursEver.GetValueOrDefault(w.Npc);
+            w.Back |= npc is { IsAlive: true } && (npc.Employer is not null || ever - w.Hours >= DayHours);
+            if (!w.Eleven && now - w.Tick >= year - year / 12) { w.Eleven = true; w.HoursAt11 = ever; }
+            if (now - w.Tick < year && npc is { IsAlive: true }) continue;
+            if (w.Back) Returned++; else NotReturned++;
+            if (npc is { IsAlive: true } && (npc.Employer is not null || ever - w.HoursAt11 >= DayHours)) WorkingAtYear++;
+            DaysAfter += (ever - w.Hours) / (double)DayHours;
             _watch.RemoveAt(i);
         }
         foreach (var w in world.Workplaces)
@@ -120,7 +133,7 @@ public sealed class LaborTally(WorldState world) : IWorldEventSink
             if (r < 0.5) { lowN++; if (owner) lowOwner++; } else { highN++; if (owner) highOwner++; }
         }
         var sb = new StringBuilder();
-        sb.Append(inv, $"trabalho seed={seed} demitidos={Dismissed} voltaram12={Returned} nao_voltaram12={NotReturned}");
+        sb.Append(inv, $"trabalho seed={seed} demitidos={Dismissed} voltaram12={Returned} nao_voltaram12={NotReturned} no_mes12={WorkingAtYear} dias12={DaysAfter / Math.Max(1, Returned + NotReturned):F1} jornadas={DayJobs} mudaram={MovedForWork}");
         sb.Append(inv, $" dias_adulto_ano={WorkDays / Math.Max(1, CountedAdults):F1} sem_trabalho_no_ano={IdleAdultYears / (double)Math.Max(1, CountedAdults):F4}");
         sb.Append(inv, $" mob_pobre_n={lowN} mob_pobre_dono={lowOwner} mob_rico_n={highN} mob_rico_dono={highOwner} mob_pares={_pairs.Count} mob_corr={Correlation(_pairs):F3}");
         return sb.ToString();

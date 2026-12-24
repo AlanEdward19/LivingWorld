@@ -200,7 +200,7 @@ public sealed partial class BehaviorDecisionSystem
     }
 
     /// <summary><paramref name="justBought"/>: quem acabou de comprar come do que comprou, mesmo longe de casa (AD-147).</summary>
-    private static bool TryApplyEat(WorldState world, Npc npc, long tick, bool justBought = false)
+    internal static bool TryApplyEat(WorldState world, Npc npc, long tick, bool justBought = false)
     {
         bool fed = TryApplyEatCore(world, npc, tick, justBought);
         if (fed && npc.ExtraNeeds is not null)
@@ -222,7 +222,9 @@ public sealed partial class BehaviorDecisionSystem
         }
 
         // AD-134: o lactente mama; no desmame, parte das refeições já é papa da despensa. Sem leite, só a papa (com risco).
-        bool nursed = LivingWorld.Simulation.Health.Lactation.TryNurse(world, npc, tick);
+        // #161: a mãe com tristeza pós-parto deixa passar parte das mamadas que ninguém da casa cobre
+        bool nursed = !LivingWorld.Simulation.Health.PostpartumCare.MissesFeed(world, npc, tick)
+            && LivingWorld.Simulation.Health.Lactation.TryNurse(world, npc, tick);
         if (nursed && TakesMilkThisFeed(world, npc, tick))
         {
             npc.SetHunger(100, tick);
@@ -447,6 +449,9 @@ public sealed partial class BehaviorDecisionSystem
             LivingWorld.Simulation.Objects.FoodSpoilage.Bought(world, npc, resource, quantity, price.Amount); // #322: a parte fresca da compra tem validade; a compra entra na conta da casa
         }
 
+        // #1223: a comida levou a moeda (ou não havia nenhuma) e a água do banho ficou por pagar: ajuda na banca em troca dela
+        if (LivingWorld.Simulation.Objects.WashWork.RuleOf(world) is not null)
+            bought |= LivingWorld.Simulation.Objects.WashWork.Begin(world, ctx ?? new TickContext(world, world.Rng, world.Scheduler), npc, market);
         if (!bought) tally.AttemptsNothingBought++;
         // AD-147: o que ficou no mercado por não caber é frustração de carregar; o recipiente de quem compra é visto por quem está ali
         if (world.InventionOn)

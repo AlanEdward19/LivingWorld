@@ -39,7 +39,7 @@ public sealed partial class CropSystem
         foreach (var (farm, field) in farms)
         {
             float t = temperature.At(farm.Location);
-            var workers = vacancyIndex.PresentWorkersAt(farm);
+            var workers = LivingWorld.Simulation.Economy.Labor.Daily.DayWork.WithReapers(world, farm, vacancyIndex.PresentWorkersAt(farm)); // #172: e quem ceifa por dia
             // AD-180: chuva forte, neve no chão e terra congelada param a lavra
             bool canWorkField = t >= ag.MinFieldWorkTemperature && Climate.WeatherNow.OutdoorWorkable(world, farm.Location);
 
@@ -84,7 +84,7 @@ public sealed partial class CropSystem
             bool plenty = reaping && Relief.DearthKitchen.ServesTheReaping(world, farm, field, seedMissing, residents.GetValueOrDefault(farm.City), ag.MaxHarvestDays);
             StockShop(world, econ, ag, farm, field, farms, residents, food, reaping ? 0 : seedMissing, plenty);
             if (monthStart)
-                SpoilStores(ctx, ag, farm, field, food);
+                SpoilStores(world, ctx, ag, farm, field, food);
         }
     }
 
@@ -173,7 +173,7 @@ public sealed partial class CropSystem
         for (int i = workplace.Employees.Count - 1; i >= 0 && hands > 0 && !ag.LandTakesAnotherHand(field.ArableSeed, hands - 1); i--)
         {
             if (world.FindNpc(workplace.Employees[i]) is not { IsAlive: true } npc
-                || world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Adult) continue;
+                || !LivingWorld.Simulation.Population.Family.HouseholdCare.HasShift(world, npc, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)))) continue;
             (released ??= []).Add(npc);
             hands--;
         }
@@ -337,6 +337,19 @@ public sealed partial class CropSystem
             farm.Deposit(food, taken, econ);
     }
 
+    /// <summary>#168: o que há nos celeiros da cidade além do que ela come, com todos à mesa, até a próxima colheita. Zero quando o celeiro raciona.</summary>
+    internal static long BarnSurplus(WorldState world, Workplace farm, CropBatch field)
+    {
+        var ag = world.AgricultureRules;
+        long barns = 0, residents = 0;
+        foreach (var other in world.Workplaces)
+            if (other.City == farm.City && !other.Closed && other.LocationType.Id == farm.LocationType.Id && world.FindCropAt(other.Location) is { } crop) barns += crop.Barn;
+        foreach (var household in world.Households)
+            if (household.City == farm.City) residents += household.Members.Count;
+        double perDay = ag.HandKeepPerYear / (double)(world.Calendar.DaysPerMonth * world.Calendar.MonthsPerYear);
+        return Math.Max(0, barns - (long)Math.Ceiling(residents * perDay * DaysToNextHarvest(world, ag, field)));
+    }
+
     /// <summary>AD-190: a venda (ou a semeadura) que tira grão do celeiro de outra fazenda da cidade paga a ela o preço de hoje da
     /// própria venda, até o caixa que tem. Antes o grão passava de graça e o dinheiro da venda ficava só com a fazenda perto das
     /// casas: a da borda (AD-185) produzia para o celeiro comum, não vendia, deixava de pagar a folha (WageUnpaid de 57 a 1.103
@@ -369,11 +382,12 @@ public sealed partial class CropSystem
     }
 
     /// <summary>Ratos, mofo e caruncho: perda mensal do celeiro e da semente equivalente à perda anual da regra.</summary>
-    private static void SpoilStores(TickContext ctx, AgricultureRules ag, Workplace farm, CropBatch field, ResourceType food)
+    private static void SpoilStores(WorldState world, TickContext ctx, AgricultureRules ag, Workplace farm, CropBatch field, ResourceType food)
     {
         if (ag.BarnLossPerYear <= 0) return;
         double monthly = MonthlyRate(ag.BarnLossPerYear);
         long tick = ctx.CurrentTick;
+        monthly *= Circulation.CityPurseSystem.GranaryLossFactor(world, farm, tick); // #168: o celeiro reformado guarda melhor
         LogLost(ctx, farm, food, field.TakeBarn(RoundStochastic(field.Barn * monthly, ctx, "barn-loss", farm.Id.Value, tick)));
         LogLost(ctx, farm, food, field.TakeSeed(RoundStochastic(field.SeedReserve * monthly, ctx, "seed-loss", farm.Id.Value, tick)));
     }
