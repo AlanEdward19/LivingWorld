@@ -25,7 +25,7 @@ public static partial class PowerMobility
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier || carrier.Runtime?.WeakenedBy is not null) return null;
         (string, PowerClimb Climb)? best = null;
         foreach (var power in PowerEffects.Powers(world, carrier))
-            foreach (string effect in power.Effects)
+            foreach (string effect in PowerEffects.Effects(world, carrier, power, power.Effects))
                 if (ClimbMechanic.Climb.TryParse(effect, out var climb) && (best is not { } had || climb.Mps > had.Climb.Mps)) best = (power.Id, climb);
         return best;
     }
@@ -183,7 +183,7 @@ public static partial class PowerMobility
         var air = AirOf(world, npc)!;
         if (world.FindBuilding(new BuildingId(air.AnchorBuilding ?? 0)) is not { } building) return $"{PlayerCommands.Conflict} movement: a parede não está mais ali";
         if (!OnRoof(world, npc, air)) return heightM <= 0 ? DeadEnd(world, npc, air, _ => PlayerGround.PoseOf(world, npc)) : null;
-        if (PowerEmissions.WeaknessOf(world, npc, world.CarrierOf(npc.Id)!) is { } type) return $"{PlayerCommands.Conflict} powerId: '{type}' enfraquece {npc.Name}";
+        if (PowerEmissions.WeaknessOf(world, npc, world.CarrierOf(npc.Id)!, air.PowerId) is { } type) return $"{PlayerCommands.Conflict} powerId: '{type}' enfraquece {npc.Name}";
         double top = HeightM(building);
         return heightM >= top ? string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} z: já está no telhado, a {top} m")
             : Beside(world, npc, target, c => OpenGround(world, c)) is null ? $"{PlayerCommands.Conflict} movement: chegue à beira do telhado para descer"

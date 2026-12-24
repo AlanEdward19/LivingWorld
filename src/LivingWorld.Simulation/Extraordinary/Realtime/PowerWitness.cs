@@ -87,6 +87,16 @@ public static class PowerWitness
         return false;
     }
 
+    /// <summary>#1155: quem está acordado e o vê agora, em ordem de id.</summary>
+    internal static List<Npc> Watching(WorldState world, Npc npc)
+    {
+        var here = PlayerGround.PoseOf(world, npc);
+        long? inside = PlayerGround.InsideBuilding(world, npc);
+        int sight = Sight(world);
+        bool through = SeeThroughMechanic.Exists(world);
+        return Around(world, here, sight).Where(n => InView(world, n, npc, here, inside, sight, through)).DistinctBy(n => n.Id).OrderBy(n => n.Id.Value).ToList();
+    }
+
     /// <summary>#825: quem pode testemunhar um crime em <paramref name="where"/>, em ordem de id: quem está na célula e, se o crime foi com poder e o cenário
     /// pede (<see cref="PowerConductRules.SeenStrikes"/>), todos que enxergam o autor.</summary>
     internal static List<Npc> Of(WorldState world, Npc offender, CellCoord where, string motive)
