@@ -167,6 +167,28 @@ public static class SiteWork
         site.Build is { } build ? HaulTarget(build, npc)
         : site.Project is { Hauls: not null } project && site.City is { } city ? QueueHaul.TargetOf(city, project, npc) : null;
 
+    /// <summary>#179: a pessoa tem uma viagem de material de obra em aberto. As mãos são uma só: com ela, não pega frete.</summary>
+    internal static bool Hauls(WorldState world, Npc npc)
+    {
+        foreach (var work in world.Ground?.Builds ?? [])
+            foreach (var trip in work.Hauls) if (trip.Npc == npc.Id.Value) return true;
+        if (WorkOf(world, npc) is { Project.Hauls: { } hauls })
+            foreach (var trip in hauls) if (trip.Npc == npc.Id.Value) return true;
+        return false;
+    }
+
+    /// <summary>#179: o peso (g) do material que a pessoa vai buscar em <paramref name="source"/> para a obra em que trabalha; 0 = não vai.</summary>
+    internal static long HaulGrams(WorldState world, Npc npc, CellCoord source)
+    {
+        var rules = world.InventionRules!;
+        foreach (var work in world.Ground?.Builds ?? [])
+            foreach (var trip in work.Hauls)
+                if (trip.Npc == npc.Id.Value) return trip.Stage == 0 && new CellCoord(trip.X, trip.Y) == source ? trip.Units * rules.UnitGramsOf(work.MaterialResource) : 0;
+        if (WorkOf(world, npc) is { Project.Hauls: { } hauls })
+            foreach (var trip in hauls) if (trip.Npc == npc.Id.Value) return trip.Units * rules.UnitGramsOf(trip.Resource);
+        return 0;
+    }
+
     /// <summary>Jornal de uma hora: o jornal do dia (<see cref="PavingDecision.DayWage"/>) pelas horas da jornada.</summary>
     internal static long HourWage(WorldState world) =>
         Math.Max(1, PavingDecision.DayWage(world) / Math.Max(1, world.StreetRules.CrewHoursPerDay));
