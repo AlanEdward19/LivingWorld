@@ -36,6 +36,8 @@ O ambiente: `OneShot("ill-amb-{npc}-{dia}")`, uma chance por dia e perfil (taxa 
   tratamento (encurta o resto da doença pelo `doctorShorten` do perfil), alívio e atestado de 3 dias.
   Também vai quem alguém da casa (ou a visita) chamou por estar muito mal (`help-called`, #320): a ida é urgente
   (larga o turno). Sem doença no corpo é só a consulta: examina e orienta (aviso `ill-checkup`, texto `checkup`).
+  Quem foi examinado segue o tratamento pelos dias do atestado, sem nova ligação, salvo se desmaiar ou cair com outra
+  doença depois da consulta, também a do motor ([disease.md](disease.md), #166).
 - **Não visita** com a doença em `avoidVisitAbove` (20); quem falou com o doente depois do sintoma não o visita.
 - Sarou: imunidade pelo perfil e aviso.
 

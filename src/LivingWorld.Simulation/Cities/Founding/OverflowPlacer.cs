@@ -40,7 +40,7 @@ public static class OverflowPlacer
         var occupied = CityOccupancy.OccupiedCellsOfCity(world, city, bounds, id);
         return ResolveOverflowPositionGiven(
             occupied, bounds, id, footprintShape, world.Map.Width, world.Map.Height, startRadius, out foundRadius,
-            PlacementPolicy.For(world.Map, level));
+            PlacementPolicy.For(world.Map, level), GroundGuard.WithMines(null, world));
     }
 
     /// <summary>Mesma busca em anéis crescentes de <see cref="ResolveOverflowPosition"/>, mas

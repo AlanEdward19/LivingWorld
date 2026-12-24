@@ -134,6 +134,33 @@ func test_in_every_room_both_bodies_are_whole_and_apart_and_the_camera_stays_clo
 	Grid.floor_meters = kept
 
 
+## #308: a casa num lote da encosta (o patamar a 24 m): quem conversa é desenhado no espaço da casa, e o quadro é o mesmo do plano.
+func test_the_house_on_a_hillside_frames_the_pair_as_on_the_plain() -> void:
+	var made := _stage()
+	var view: Node3D = made[0]
+	var room: AABB = view.room_boxes()[0]
+	var mid := Vector2(room.get_center().x, room.get_center().z) / Grid.CELL
+	var seen: Array = []
+	for terrace in [0.0, 16.0]:
+		view.position.y = terrace
+		var own := _body(1, mid - Vector2(0.5, 0), 1.07)
+		var other := _body(2, mid + Vector2(0.5, 0), 1.0)
+		other.reparent(view, false)
+		var rig := _rig(view, made[1], own, 90.0)
+		check(absf(own.global_position.y - terrace) < 0.001 and absf(other.global_position.y - terrace) < 0.001, "os dois no piso da casa")
+		_run(rig, view, 100)
+		rig.frame_talk(other, func() -> Array: return PANELS)
+		_run(rig, view, 200)
+		seen.append([TalkProbe.body_rect(rig.camera, own), TalkProbe.body_rect(rig.camera, other), rig.arm])
+		_check_whole({"me": seen[-1][0], "them": seen[-1][1]}, "patamar a %.0f" % terrace)
+		view.release_guided()
+		for node in [rig, own, other]:
+			node.free()
+	check((seen[0][0] as Rect2).position.distance_to((seen[1][0] as Rect2).position) < 1.0 and absf(seen[0][2] - seen[1][2]) < 0.01, "o mesmo quadro nos dois: %s" % [seen])
+	made[0].free()
+	made[1].free()
+
+
 ## A roda não muda o tamanho do par: com ela em 1,8 um corpo de 170 px caía a 94. Aproximada (0,4) a câmera recua o que falta para caber.
 func test_the_wheel_does_not_shrink_the_pair() -> void:
 	var kept := Grid.floor_meters
