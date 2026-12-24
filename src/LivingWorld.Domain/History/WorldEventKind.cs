@@ -579,4 +579,45 @@ public enum WorldEventKind
 
     /// <summary>#1155: alguma coisa enfraqueceu um portador à vista de quem não sabia — payload: <c>npcId|tipo</c>.</summary>
     PowerWeakened,
+
+    /// <summary>#116: gente em confiança mútua funda uma organização — payload: <c>organizacaoId|liderId|tipo|cidadeId|membros</c>.</summary>
+    OrganizationFounded,
+    /// <summary>#116: alguém entrou — payload: <c>organizacaoId|npcId|tipo</c>.</summary>
+    OrganizationJoined,
+    /// <summary>#116: alguém deixou de poder ser membro (mudou de cidade ou de ofício) — payload: <c>organizacaoId|npcId|tipo</c>.</summary>
+    OrganizationLeft,
+    /// <summary>#116: outro assume; a causa é a saída (ou a morte) de quem liderava — payload:
+    /// <c>organizacaoId|novoLiderId|antigoLiderId|tipo|regra</c>.</summary>
+    OrganizationLeaderChanged,
+    /// <summary>#116: sobrou gente de menos e ela acabou; a causa é a última saída — payload:
+    /// <c>organizacaoId|tipo|cidadeId|membros que restavam</c>.</summary>
+    OrganizationDissolved,
+
+    /// <summary>#194: um poço ou chafariz ficou sem água — payload: <c>poçoId|cidadeId|tipo (poco, chafariz)|x|y|motivo</c> (estiagem,
+    /// sem-cuidado, uso). Vem da obra que o ergueu.</summary>
+    WellDried,
+
+    /// <summary>#194: o poço que secou voltou a dar água — mesmo payload, sem motivo.</summary>
+    WellRefilled,
+
+    /// <summary>#194: o poço que ninguém cuidou desabou e sumiu — mesmo payload.</summary>
+    WellAbandoned,
+
+    /// <summary>#165: alguém assumiu um ofício da cidade — payload: <c>npcId|cidadeId|oficio (juiz, guarda)|como (respeito, riqueza, idade, heranca, contratado)</c>.</summary>
+    OfficeTaken,
+
+    /// <summary>#165: um acusado (ou o fora da lei reconhecido) foi preso até a corte — payload: <c>npcId|casoId|crime|como (flagrante, guarda, reconhecido, entregou-se)</c>.</summary>
+    Arrested,
+
+    /// <summary>#165: alguém deixou a prisão — payload: <c>npcId|casoId|como (fianca, sem_sustento, sem_caso, inocentado, cumpriu, sentenca)|fianca paga|dias</c>.</summary>
+    Released,
+
+    /// <summary>#165: quem julga perdoou, em todo ou em parte — payload: <c>npcId|juizId|casoId|pena de antes|pena que ficou|pago</c>.</summary>
+    Pardoned,
+
+    /// <summary>#165: um banido voltou escondido para a casa dos seus — payload: <c>npcId|casoId|casaId|dias fora</c>.</summary>
+    OutlawReturned,
+
+    /// <summary>#165: um acusado que fugia entrou no asilo do lugar que o cenário declara — payload: <c>npcId|casoId|crime</c>.</summary>
+    AsylumTaken,
 }

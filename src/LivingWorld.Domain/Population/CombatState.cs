@@ -60,6 +60,9 @@ public sealed record CombatState
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long AnswersUntilMs { get; init; }
 
+    /// <summary>#1158: por quem vai à luta com um poder que cobra do corpo; 0 = por si.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Defends { get; init; }
+
     /// <summary>ADR-0073: quem começou contra esta pessoa, do ataque mais antigo ao mais recente. Quem só devolveu não entra.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<CombatAggressor>? Aggressors { get; init; }
 

@@ -17,6 +17,9 @@ public static class PowerEffects
         /// <summary>#1155: o que resta dos efeitos, pelo corte de cada poder: montado uma vez por combinação.</summary>
         public ConcurrentDictionary<string, string[]> Left { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>#1158: algum cobra do corpo.</summary>
+        public bool Tolled { get; } = Powers.Any(power => power.Toll is not null);
+
         /// <summary>Os poderes com que se voa.</summary>
         public PowerDescriptor[] Flying { get; } = [.. Powers.Where(power => power.Effects.Any(e => MovementEffectMechanic.Flight.TryParse(e, out _)
             || GravityMechanic.TryParseSelf(e, out double weight) && weight == GravityMechanic.FlightThreshold))];
@@ -112,6 +115,9 @@ public static class PowerEffects
             >= 1000 => [],
             var cut => PowerDamping.Of(world, carrier, effects, 1 - cut / 1000.0),
         };
+
+    /// <summary>#1158: algum poder de agora cobra do corpo?</summary>
+    internal static bool Tolled(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Tolled;
 
     /// <summary>Os poderes de agora com que ele voa.</summary>
     internal static PowerDescriptor[] Flying(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Flying;
