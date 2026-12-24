@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
@@ -114,6 +115,35 @@ public class LastHunger1147Tests
         Set(world, marina, "hunger", 70);
         Assert.True(Groceries.Shop(world, Ctx(world), marina, Now(world)));
         Assert.Null(world.Food!.Of(home.Id.Value)!.Trip!.Meal);
+    }
+
+    /// <summary>Enquanto o enjoo é forte (80 ou mais) nada desce, com a fome a zero e a despensa cheia; quando ele passa, a pessoa come nas horas seguintes, com a comida de casa.</summary>
+    [Fact]
+    public void Who_gets_over_strong_nausea_eats_in_the_next_hours()
+    {
+        var (world, clock, _, rafael, home) = Week(8);
+        Empty(home);
+        home.Deposit(Food, 60);
+        Assert.True(BodySymptoms.Start(world, rafael, new SymptomCause("test-nausea", [new SymptomPeak("nausea", 90)], RiseMin: 0, HoldMin: 240, FallMin: 60), Now(world)));
+        Set(world, rafael, "hunger", 3);
+        Assert.NotNull(BodySymptoms.Refusing(world, rafael, "hunger", Now(world)));
+        int strong = 0;
+        while (BodySymptoms.Intensity(world, rafael, "nausea", Now(world)) >= 80)
+        {
+            Assert.True(Level(world, rafael, "hunger") <= 3, $"comeu com enjoo forte, na hora {strong}");
+            clock.Tick(world);
+            Assert.True(++strong <= 6, "o enjoo forte não passou"); // vomitar alivia antes das quatro horas
+        }
+
+        Assert.True(strong > 0);
+        double best = 0; // o melhor nível das três horas: comeu, e a fome volta a cair com o tempo
+        for (int h = 0; h < 3; h++)
+        {
+            clock.Tick(world);
+            best = Math.Max(best, Level(world, rafael, "hunger"));
+        }
+
+        Assert.True(best > 45, $"fome no máximo {best:0} nas três horas depois de o enjoo forte passar");
     }
 
     /// <summary>Com menos de um dia de comida para a casa, o tédio não segura a compra (a bexiga e o banho seguram); com comida para dias, segura.</summary>
