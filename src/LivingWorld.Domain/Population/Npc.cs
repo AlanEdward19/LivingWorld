@@ -499,6 +499,17 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#161: o gêmeo do mesmo óvulo (mesmo sexo e mesmo genótipo). Ausente do snapshot de quem não tem.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? IdenticalTwin { get; private set; }
+
+    public void SetIdenticalTwin(NpcId twin)
+    {
+        if (IdenticalTwin == twin.Value) return;
+        IdenticalTwin = twin.Value;
+        TouchCanonical();
+    }
+
     /// <summary>Troca a taxa de decaimento da sede (custo basal de poder manifesto, AD-156) a partir de <paramref name="tick"/>.</summary>
     public void SetThirstDecayRate(double ratePerHour, long tick)
     {
@@ -816,10 +827,11 @@ public sealed class Npc
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
-        IReadOnlyList<BodyHarm>? harms = null, CellCoord? travelStand = null)
+        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, CellCoord? travelStand = null)
     {
         TravelStand = travelStand;
         CultureValues = cultureValues;
+        IdenticalTwin = identicalTwin;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         WarnedNeeds = warnedNeeds;

@@ -3,8 +3,6 @@ using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Extraordinary.Mechanics;
-using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Realtime;
@@ -17,13 +15,7 @@ public static class PowerEnergy
 {
     private const int FullMastery = 100_000;
 
-    public static PowerEnergyDescriptor? DescriptorOf(WorldState world, ExtraordinaryCarrierState carrier)
-    {
-        PowerEnergyDescriptor? best = null;
-        foreach (var descriptor in PowerEffects.Powers(world, carrier))
-            if (descriptor.Energy is { } energy && (best is null || energy.Max > best.Max)) best = energy;
-        return best;
-    }
+    public static PowerEnergyDescriptor? DescriptorOf(WorldState world, ExtraordinaryCarrierState carrier) => PowerEffects.Held(world, carrier).Energy;
 
     /// <summary>O poder que dá esta reserva.</summary>
     private static string OwnerOf(WorldState world, ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy)
@@ -34,56 +26,71 @@ public static class PowerEnergy
     }
 
     public static long MaxMilli(WorldState world, ExtraordinaryCarrierState carrier) =>
-        DescriptorOf(world, carrier) is { } energy ? MaxMilli(world, carrier, energy) : 0;
+        PowerEffects.Held(world, carrier) is ({ } energy, var form) ? MaxMilli(carrier, energy, form) : 0;
 
-    private static long MaxMilli(WorldState world, ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy)
+    private static long MaxMilli(ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy, PowerFormDescriptor? form)
     {
         double mastery = (carrier.Runtime?.MasteryMilli ?? 0) / (double)FullMastery;
-        double form = PowerEffects.ActiveForm(world, carrier)?.EnergyFactor ?? 1;
-        return (long)Math.Round(energy.Max * 1000 * (1 + energy.MasteryScale * mastery) * form);
+        return (long)Math.Round(energy.Max * 1000 * (1 + energy.MasteryScale * mastery) * (form?.EnergyFactor ?? 1));
     }
 
     /// <summary>A energia agora, em milésimos. Só lê. Portador que nunca gastou está na reserva inicial do dado.</summary>
-    public static long NowMilli(WorldState world, ExtraordinaryCarrierState carrier)
+    public static long NowMilli(WorldState world, ExtraordinaryCarrierState carrier) => Reserve(world, carrier).Now;
+
+    /// <summary>A energia agora e a reserva cheia, na mesma leitura.</summary>
+    internal static (long Now, long Max) Reserve(WorldState world, ExtraordinaryCarrierState carrier) =>
+        PowerEffects.Held(world, carrier) is ({ } energy, var form) ? Reserve(world, carrier, energy, form) : (0, 0);
+
+    /// <summary>Quanto da reserva há, em %; sem reserva, tudo.</summary>
+    internal static double Percent((long Now, long Max) reserve) => reserve.Max > 0 ? 100.0 * reserve.Now / reserve.Max : 100;
+
+    internal static (long Now, long Max) Reserve(WorldState world, ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy, PowerFormDescriptor? form)
     {
-        if (DescriptorOf(world, carrier) is not { } energy) return 0;
-        long max = MaxMilli(world, carrier, energy);
-        if (carrier.Runtime is not { EnergyMilli: { } stored } runtime) return (long)Math.Round(max * Math.Clamp(energy.Start, 0, 1));
+        long max = MaxMilli(carrier, energy, form);
+        if (carrier.Runtime is not { EnergyMilli: { } stored } runtime) return ((long)Math.Round(max * Math.Clamp(energy.Start, 0, 1)), max);
         long elapsed = Math.Max(0, world.CurrentDate.TotalMilliseconds - runtime.EnergyAtMs);
-        return (long)Math.Clamp(Math.Round(stored + runtime.EnergyPerHour * 1000 * elapsed / WorldMillis.PerHour), 0, max);
+        return ((long)Math.Clamp(Math.Round(stored + runtime.EnergyPerHour * 1000 * elapsed / WorldMillis.PerHour), 0, max), max);
     }
 
     /// <summary>Saldo por hora nas condições de agora: as fontes que valem, a carga e menos o gasto da forma ativa e do voo.</summary>
     internal static double RatePerHour(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy)
     {
-        if (npc.IsAway) return 0; // fora do mundo o corpo não gasta nem recupera
-        double rate = 0;
+        var (rate, stored) = Flow(world, npc, carrier, energy);
+        return stored < 0 ? rate - stored : rate;
+    }
+
+    /// <summary>O saldo por hora sem o sol guardado no corpo, e quanto dele entra (positivo) ou volta à reserva (negativo): <c>#1156</c>.</summary>
+    private static (double Rate, double Stored) Flow(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy)
+    {
+        if (npc.IsAway) return (0, 0); // fora do mundo o corpo não gasta nem recupera
+        double rate = 0, sun = 0;
         for (int i = 0; carrier.Runtime?.WeakenedBy is null && i < energy.Regen.Count; i++)
         {
             var parsed = PowerFormTokens.Regen(energy.Regen[i]);
             if (!parsed.IsSuccess) continue; // a carga recusa; só o descritor montado em código chega aqui
             var (source, perHour) = parsed.Value;
-            rate += perHour * source switch
+            double income = perHour * source switch
             {
                 PowerEnergySource.Rest => npc.CurrentAction == ActionType.Sleep ? 1 : 0,
-                PowerEnergySource.Sun => InSun(world, npc) ? PowerBody.StarFactor(world, carrier) : 0,
+                PowerEnergySource.Sun => PowerSun.Yield(world, npc, carrier, energy),
                 PowerEnergySource.Food => npc.HungerAt(world.CurrentDate.TotalHours) / 100.0,
                 PowerEnergySource.Training => (carrier.Runtime?.MasteryMilli ?? 0) / (double)FullMastery,
                 _ => 1,
             };
+            rate += income;
+            if (source == PowerEnergySource.Sun) sun += income;
         }
-        if (rate > 0 && carrier.Runtime?.Weakened is not null) rate *= 1 - PowerWeakness.CutPm(world, carrier, OwnerOf(world, carrier, energy)) / 1000.0; // #1155
+        double left = carrier.Runtime?.WeakenedBy is not null ? 0
+            : carrier.Runtime?.Weakened is not null ? 1 - PowerWeakness.CutPm(world, carrier, OwnerOf(world, carrier, energy)) / 1000.0 : 1; // #1155
+        if (rate > 0) rate *= left;
         if (carrier.Runtime?.ChargeFromMs is not null) rate += energy.ChargePerSecond * 3600;
         if (PowerEffects.ActiveForm(world, carrier) is { } form) rate -= form.DrainPerSecond * 3600;
         if (carrier.Runtime?.Air is { } air) rate -= air.EnergyPerSecond * 3600;
-        return rate;
+        return (rate, energy.Sun?.Store is { } store ? PowerSun.StoreRate(world, carrier, store, sun * left, rate, left) : 0);
     }
 
     /// <summary>Viajando ou dormindo não se carrega por vontade.</summary>
     internal static bool CanCharge(Npc npc) => npc.CurrentAction is not (ActionType.Travel or ActionType.Sleep);
-
-    private static bool InSun(WorldState world, Npc npc) =>
-        !ExtraordinaryManifestationCondition.IsMet("world:is-night", world, npc) && PlayerGround.InsideBuilding(world, npc) is null;
 
     /// <summary>O estado com a energia acertada até agora (e o domínio ganho carregando); nada muda no mundo. Quem grava usa <see cref="Commit"/>.</summary>
     internal static PowerRuntime Settled(WorldState world, ExtraordinaryCarrierState carrier)
@@ -96,6 +103,7 @@ public static class PowerEnergy
         {
             EnergyMilli = NowMilli(world, carrier),
             EnergyAtMs = now,
+            SunMilli = SunMilli(world, carrier, energy),
             MasteryMilli = Practice(runtime.MasteryMilli, practiced),
         };
     }
@@ -111,20 +119,39 @@ public static class PowerEnergy
             carrier = carrier with { Runtime = Settled(world, carrier) };
             world.UpsertExtraordinaryCarrier(carrier);
         }
-        else if (DescriptorOf(world, carrier) is not null)
-            (runtime.EnergyMilli, runtime.EnergyAtMs) = (NowMilli(world, carrier), world.CurrentDate.TotalMilliseconds);
+        else
+            SettleAccounts(world, carrier, runtime);
         return carrier;
     }
 
     /// <summary>O saldo por hora das condições de agora, no próprio registro que <see cref="SettleInPlace"/> acertou.</summary>
     internal static void RateInPlace(WorldState world, Npc npc, ExtraordinaryCarrierState carrier)
     {
-        if (DescriptorOf(world, carrier) is { } energy) carrier.Runtime!.EnergyPerHour = RatePerHour(world, npc, carrier, energy);
+        if (DescriptorOf(world, carrier) is { } energy) Rate(carrier.Runtime!, Flow(world, npc, carrier, energy));
     }
 
-    private static ExtraordinaryCarrierState Rated(WorldState world, Npc npc, ExtraordinaryCarrierState settled) =>
-        settled.Runtime is { } runtime && DescriptorOf(world, settled) is { } energy
-            ? settled with { Runtime = runtime with { EnergyPerHour = RatePerHour(world, npc, settled, energy) } } : settled;
+    private static void Rate(PowerRuntime runtime, (double Rate, double Stored) flow) =>
+        (runtime.EnergyPerHour, runtime.SunPerHour) = (flow.Stored < 0 ? flow.Rate - flow.Stored : flow.Rate, flow.Stored);
+
+    /// <summary>As contas do registro acertadas até agora, no lugar.</summary>
+    private static void SettleAccounts(WorldState world, ExtraordinaryCarrierState carrier, PowerRuntime runtime)
+    {
+        if (DescriptorOf(world, carrier) is { } energy)
+            (runtime.EnergyMilli, runtime.SunMilli, runtime.EnergyAtMs) =
+                (NowMilli(world, carrier), SunMilli(world, carrier, energy), world.CurrentDate.TotalMilliseconds);
+    }
+
+    /// <summary>O sol guardado agora; sem o bloco, o que já estava gravado.</summary>
+    private static long? SunMilli(WorldState world, ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy) =>
+        energy.Sun?.Store is { } store ? PowerSun.StoredMilli(world, carrier, store) : carrier.Runtime?.SunMilli;
+
+    private static ExtraordinaryCarrierState Rated(WorldState world, Npc npc, ExtraordinaryCarrierState settled)
+    {
+        if (settled.Runtime is null || DescriptorOf(world, settled) is not { } energy) return settled;
+        var runtime = settled.Runtime with { };
+        Rate(runtime, Flow(world, npc, settled, energy));
+        return settled with { Runtime = runtime };
+    }
 
     /// <summary>O portador ganhou ou perdeu um poder: a reserva é acertada com a conta de antes, e a quantidade que havia é a que fica.</summary>
     internal static ExtraordinaryCarrierState Carried(WorldState world, Npc npc, ExtraordinaryCarrierState before, ExtraordinaryCarrierState after)
@@ -140,9 +167,10 @@ public static class PowerEnergy
     {
         if (carrier.Runtime is not { EnergyMilli: not null, ChargeFromMs: null }) return true;
         if (DescriptorOf(world, carrier) is not { } energy) return false;
+        if (energy.Sun is { } sun && !PowerSun.Steady(world, carrier, sun)) return true; // #1156: a altura, o tempo e a sombra mudam com a hora
         for (int i = 0; i < energy.Regen.Count; i++)
             if (PowerFormTokens.Regen(energy.Regen[i]) is { IsSuccess: true, Value.Source: var source }
-                && (source == PowerEnergySource.Food || source == PowerEnergySource.Sun && world.CurrentDate.Hour is (6 or 18))) return true;
+                && (source == PowerEnergySource.Food || source == PowerEnergySource.Sun && energy.Sun is null && world.CurrentDate.Hour is (6 or 18))) return true;
         return false;
     }
 
@@ -151,16 +179,16 @@ public static class PowerEnergy
     {
         if (world.CarrierOf(npc.Id) is not { } carrier || DescriptorOf(world, carrier) is not { } energy) return;
         var runtime = carrier.Runtime;
-        if (runtime?.EnergyMilli is null && energy.Start >= 1) return; // cheia e nunca gasta
+        if (runtime?.EnergyMilli is null && energy.Start >= 1 && energy.Sun?.Store is null) return; // cheia e nunca gasta
         bool interrupted = runtime?.ChargeFromMs is not null && !CanCharge(npc);
-        double rate = RatePerHour(world, npc, carrier, energy);
-        if (!interrupted && runtime?.EnergyMilli is not null && rate == runtime.EnergyPerHour) return; // a conta de sempre segue valendo
+        var flow = Flow(world, npc, carrier, energy);
+        if (!interrupted && runtime?.EnergyMilli is not null && (flow.Stored < 0 ? flow.Rate - flow.Stored : flow.Rate) == runtime.EnergyPerHour
+            && flow.Stored == runtime.SunPerHour) return; // a conta de sempre segue valendo
         if (runtime is { EnergyMilli: not null, ChargeFromMs: null })
         {
             // o mesmo saldo, acertado agora: no lugar, sem refazer o portador
-            runtime.EnergyMilli = NowMilli(world, carrier);
-            runtime.EnergyAtMs = world.CurrentDate.TotalMilliseconds;
-            runtime.EnergyPerHour = rate;
+            SettleAccounts(world, carrier, runtime);
+            Rate(runtime, flow);
         }
         else
         {

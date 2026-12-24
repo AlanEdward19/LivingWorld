@@ -123,7 +123,9 @@ public static class TravelPose
                 var leg = fresh ?? (npc.CurrentLocation, npc.ActionStartedAtMs);
                 npc.SetTravelLeg(leg.To, leg.EndMs);
                 // #607: e o despertar vem para a chegada em ms: o da hora em hora (a hora cheia, ou o fim da ação) deixava a pessoa horas parada no fim da perna
-                if (fresh is not null && world.PendingWakeMsOf(npc.Id.Value) is { } pending && leg.EndMs < pending) world.ReplaceNpcWakeAtMs(npc.Id.Value, Math.Max(now, leg.EndMs));
+                // #151: quem saiu à toa sem ter aonde ir (de hora em hora) não chega a lugar nenhum: olha em volta já, pela regra da rua, em vez de esperar a hora cheia "em viagem"
+                long wake = fresh is not null ? leg.EndMs : BehaviorDecisionSystem.OutdoorsWakeMs(world, npc, now);
+                if (world.PendingWakeMsOf(npc.Id.Value) is { } pending && wake < pending) world.ReplaceNpcWakeAtMs(npc.Id.Value, Math.Max(now, wake));
             }
             Place(world, index, cache, npc, now);
         }
