@@ -104,7 +104,7 @@ internal static class Justice
             seers++;
             long pointed = offender.Id.Value;
             if (!caught && rng.NextDouble() < rules.MisidentifyChance)
-                pointed = WrongPerson(world, witness, offender, present.Where(p => p != victim).ToList(), now);
+                pointed = Testimony.WrongPerson(world, witness.Id, offender.Id, present.Where(p => p != victim).ToList(), now);
             named[pointed] = named.GetValueOrDefault(pointed) + 1;
             knowers.Add(new CaseKnower { Npc = witness.Id.Value, Accused = pointed, Value = value });
         }
@@ -156,23 +156,6 @@ internal static class Justice
         // AD-154: o crime de dentro de casa ou às escondidas só mancha a fama quando alguém de fora viu ou quando é denunciado
         if (!IsPersonal(kind) || seers > 0) AddInfamy(world, accused, rules.InfamyPerCrime, !IsProperty(kind), now);
         return new CrimeOutcome(crime.Id, seers, accused);
-    }
-
-    /// <summary>Quem a memória troca pelo culpado: o de pior fama entre os conhecidos de quem viu, senão outro presente.</summary>
-    private static long WrongPerson(WorldState world, Npc witness, Npc offender, List<Npc> present, long now)
-    {
-        long best = -1;
-        double worst = -1;
-        foreach (var id in world.RelationshipTargetsOf(witness.Id))
-        {
-            if (id == offender.Id || world.FindNpc(id) is not { IsAlive: true }) continue;
-            double infamy = ReputationOf(world, id.Value, now);
-            if (infamy > worst) { worst = infamy; best = id.Value; }
-        }
-        if (best >= 0) return best;
-        foreach (var other in present)
-            if (other.Id != witness.Id) return other.Id.Value;
-        return offender.Id.Value;
     }
 
     private static long? Suspect(WorldState world, Npc suspector, Npc offender, long now)
@@ -233,7 +216,7 @@ internal static class Justice
             if (rng.NextDouble() < rules.RumorDistortChance)
             {
                 if (rng.NextDouble() < 0.5 && world.FindNpc(new NpcId(teller.Npc)) is { } t && world.FindNpc(new NpcId(crime.Offender)) is { } off)
-                    accused = WrongPerson(world, t, off, [], now);
+                    accused = Testimony.WrongPerson(world, t.Id, off.Id, [], now);
                 else value = value + value / 2 + 1;
             }
             crime.Knowers.Add(new CaseKnower { Npc = heard.Value, Accused = accused, Value = value });

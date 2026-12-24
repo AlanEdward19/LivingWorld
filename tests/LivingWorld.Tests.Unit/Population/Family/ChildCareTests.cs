@@ -118,6 +118,27 @@ public class ChildCareTests
         Assert.Null(off.Mother.Arms);
     }
 
+    /// <summary>#923: levar a criança é escolha de quem conduz, com ordem dada ou não; e a pequena conduzida não é levada por ninguém.</summary>
+    [Fact]
+    public void Who_is_conducted_by_a_player_neither_takes_a_child_nor_is_taken()
+    {
+        var led = House(SmallChildRules.Default);
+        led.Mother.Incarnate("jogador");
+        Assert.Null(led.Mother.ControlledAction);
+        Leave(led.World, led.Mother, led.Far, stay: 9);
+        ChildCare.TakeAllOnMove(led.World, led.Mother, led.World.CurrentDate.TotalHours);
+        Assert.Null(led.Child.CarriedBy);
+        Assert.Null(led.Mother.Arms);
+        led.Mother.ReleaseController(); // de volta ao motor, ela leva
+        Leave(led.World, led.Mother, led.Far, stay: 9);
+        Assert.Equal(led.Mother.Id.Value, led.Child.CarriedBy);
+
+        var small = House(SmallChildRules.Default);
+        small.Child.Incarnate("jogador");
+        Leave(small.World, small.Mother, small.Far, stay: 9);
+        Assert.Null(small.Child.CarriedBy);
+    }
+
     [Fact]
     public void A_heavier_burden_and_a_smaller_risk_tip_the_choice_to_leaving()
     {

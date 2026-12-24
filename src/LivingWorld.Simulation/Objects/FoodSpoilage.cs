@@ -371,7 +371,27 @@ public static class FoodSpoilage
     /// servido da panela, ele comia a sobra antes de passar (sem luz, ninguém mais se intoxicava com a refeição estragada) e deixava a crua envelhecer até o lixo (semente 280, 0 → 2).</summary>
     private static bool Serves(WorldState world, SpoilageRules rules, Npc npc, ObjectUseDef use, long ms) =>
         rules.Serving() && use.Produces is not { Count: > 0 } && (use.UntilFull is not null
-            || rules.NightServes && RestedWake.NightLine(world, "hunger") is { } night && use.DurationMin <= night.MaxMin && RestedWake.NightWake(world, npc, ms)); // #386: na madrugada, sem a refeição (só o uso curto), o lanche leva a sobra pronta em vez da crua
+            || rules.NightServes && RestedWake.NightLine(world, "hunger") is { } night && use.DurationMin <= night.MaxMin && RestedWake.NightWake(world, npc, ms) // #386: na madrugada, sem a refeição (só o uso curto), o lanche leva a sobra pronta em vez da crua
+            || StandsToEat(world, npc, use));
+
+    /// <summary>#1147: na casa pequena em que a mesa e a cadeira não couberam não há a refeição inteira: come-se de pé, e o lanche leva o que há (a panela pronta, o arroz e feijão). Sem isto a pessoa passava
+    /// fome por dias com o mantimento na despensa, que contava como comida em casa e segurava até a ida ao mercado.</summary>
+    private static bool StandsToEat(WorldState world, Npc npc, ObjectUseDef use)
+    {
+        if (!Feeds(use) || world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home) return false;
+        foreach (var piece in HomeFurniture.Of(home, catalog))
+            if (piece.Spot is not null && catalog.Find(piece.Id)?.Uses is { } uses)
+                foreach (var other in uses)
+                    if (other.UntilFull is not null && Feeds(other)) return false;
+        return true;
+
+        static bool Feeds(ObjectUseDef u)
+        {
+            foreach (var e in u.Effects)
+                if (e.Need == "hunger" && e.PerHour > 0) return true;
+            return false;
+        }
+    }
 
     /// <summary>#341: a ceia: em casa, na hora de deitar, o uso curto vem antes da refeição inteira (<c>bedtime.topUp</c>) e leva a sobra pronta, como na madrugada: sem isto, quem ia deitar comia a crua com a
     /// sobra na geladeira. Só muda o prato (<see cref="Served"/>): o peso (<see cref="Priority"/>) segue preferindo a mesa a quem ainda pode sentar.</summary>

@@ -127,7 +127,7 @@ public static class MarriageMeans
     private static long GiftOf(WorldState world, Npc child, NpcId? parentId)
     {
         if (CustomOf(world, child) is not { DowryShare: > 0 } custom || parentId is not { } id || id == child.Id
-            || world.FindNpc(id) is not { IsAlive: true } parent) return 0;
+            || world.FindNpc(id) is not { IsAlive: true, ControllerId: null } parent) return 0; // #923: dar o dote é de quem conduz
         int mouths = 1;
         if (parent.Household is { } home && world.FindHousehold(home) is { } house) mouths = Math.Max(1, house.Members.Count);
         double reserve = custom.DowryReserveMonths * HouseholdMeans.MonthlyCostPerPerson(world) * mouths / 2;

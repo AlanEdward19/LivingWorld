@@ -148,10 +148,19 @@ internal static class Kidnapping
             CaseId = outcome.CaseId,
         });
         LivingWorld.Simulation.Population.Family.ChildCare.Release(world, victim); // #201: tirada do colo, ou obrigado a largar quem levava
-        victim.MoveTo(home.Location, now);
+        Put(victim, home.Location, now);
         victim.SetCurrentAction(ActionType.Sleep, now);
         ctx.LogEvent(WorldEventKind.Kidnapped,
             $"{offender.Id.Value}|{victim.Id.Value}|{motive}|{category}|{ransom}|{outcome.Seers}|{outcome.CaseId}", Theft.SourceName);
+    }
+
+    /// <summary>#1050: a vítima muda de lugar sem andar até lá: sai do cômodo em que estava e larga o passo fino, senão a pose, o alcance e o
+    /// desenho seguiriam na casa de onde foi tirada.</summary>
+    private static void Put(Npc victim, CellCoord cell, long now)
+    {
+        if (victim.Interior is not null) victim.ExitBuilding();
+        if (victim.Fine is not null) victim.SetFine(null);
+        victim.MoveTo(cell, now);
     }
 
     /// <summary>A hora de quem está preso (chamada pela decisão no lugar da rotina): fica na célula do cativeiro, deitado; com
@@ -160,7 +169,7 @@ internal static class Kidnapping
     {
         if (world.Crime?.CaptivityOf(npc.Id.Value) is not { } held) return false;
         var cell = new CellCoord(held.HoldX, held.HoldY);
-        if (npc.CurrentLocation != cell) npc.MoveTo(cell, now);
+        if (npc.CurrentLocation != cell || npc.Interior is not null) Put(npc, cell, now); // o Interior: o save de antes do #1050
         if (npc.CurrentAction != ActionType.Sleep) npc.SetCurrentAction(ActionType.Sleep, now);
         int urgent = 100 - world.NeedsRules.UrgencyThreshold;
         if (npc.SleepAt(now) <= urgent) npc.SetSleep((int)(100 * world.RestPlaceCatalog.GroundEfficiency), now);
@@ -269,7 +278,7 @@ internal static class Kidnapping
                     paid, category, held.Motive, caught: finder is not null, rng, victimKnows: true).CaseId;
             Violence.AddGrudge(world, victim.Id.Value, offender.Id.Value, "sequestro", rules.Violence.AssaultGrudge, now);
             if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, victim, LifeEventKind.Kidnapped, offender.Id.Value, now, place: heldAt);
-            if (victim.Household is { } h && world.FindHousehold(h) is { } home) victim.MoveTo(home.Location, now);
+            if (victim.Household is { } h && world.FindHousehold(h) is { } home) Put(victim, home.Location, now);
             victim.SetCurrentAction(ActionType.Idle, now);
         }
 
@@ -280,10 +289,15 @@ internal static class Kidnapping
             foreach (var kin in Violence.KinOf(world, victim))
             {
                 if (kin.Id == offender.Id) continue;
+                if (outcome == "morte")
+                {
+                    DeathNews.KinMurdered(world, kin, victim, offender.Id.Value, rules.Violence.KinKilledGrudge, now, victim.CurrentLocation); // #144: ao saber
+                    continue;
+                }
                 Violence.AddGrudge(world, kin.Id.Value, offender.Id.Value, "vinganca",
-                    outcome == "morte" ? rules.Violence.KinKilledGrudge : rules.Kidnapping!.KinGrudge, now);
+                    rules.Kidnapping!.KinGrudge, now);
                 if (world.NeedsRules.Psyche.Enabled)
-                    PsycheMechanic.Experience(world, kin, outcome == "morte" ? LifeEventKind.KinMurdered : LifeEventKind.KinAssaulted, offender.Id.Value, now, place: heldAt);
+                    PsycheMechanic.Experience(world, kin, LifeEventKind.KinAssaulted, offender.Id.Value, now, place: heldAt);
                 if (known is not null && !known.Knowers.Exists(k => k.Npc == kin.Id.Value))
                     known.Knowers.Add(new CaseKnower { Npc = kin.Id.Value, Accused = offender.Id.Value, Value = paid });
             }
