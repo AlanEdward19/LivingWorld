@@ -39,7 +39,7 @@ public static class FactPeople
         world.HistoryIndex.ByEntity(id).Select(world.FindFact).Any(f => f is { Kind: WorldEventKind.DeadReturned } back && back.Tick >= death.Tick
             && back.Payload.Split('|') is [var who, _, var days, ..] && who == death.Payload && days == $"{(back.Tick - death.Tick) / world.Calendar.HoursPerDay}");
 
-    /// <summary>Os tipos cujo registro começa por um número que não é de pessoa: doença, casa, oficina, dinheiro, empréstimo, espólio, obra, prédio,
+    /// <summary>Os tipos cujo registro começa por um número que não é de pessoa: doença, casa, oficina, dinheiro, empréstimo, espólio, obra, poço, prédio,
     /// planta, luta, livro, relato, vento, acontecimento do céu ou viagem de quem caiu dele. Tipo novo que comece assim entra aqui.</summary>
     internal static bool StartsWithAnotherNumber(WorldEventKind kind) => kind is
         WorldEventKind.OutbreakStarted or WorldEventKind.OutbreakEnded
@@ -54,6 +54,7 @@ public static class FactPeople
         or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed or WorldEventKind.WorkAbandoned
         or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkMaterialShort or WorldEventKind.WorkWeatherLost
         or WorldEventKind.StructureDamaged or WorldEventKind.PlantMatured
+        or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned
         or WorldEventKind.CombatEncounterStarted or WorldEventKind.CombatRound
         or WorldEventKind.FactRecorded or WorldEventKind.ReportConverted or WorldEventKind.BookLost or WorldEventKind.BookRediscovered;
 }

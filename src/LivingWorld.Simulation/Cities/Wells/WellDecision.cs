@@ -37,7 +37,7 @@ internal static class WellDecision
     {
         foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
         {
-            if (Busy(world, city) || !WellTechnique.Knows(world, city.Id)) continue;
+            if (Busy(world, city) || !WellTechnique.Knows(world, city.Id)) continue; // Best pula quem espera e a obra que ninguém faria
             if (Best(world, city) is { } plan) WellWorks.Open(world, ctx, city, plan);
         }
     }
@@ -49,7 +49,8 @@ internal static class WellDecision
         return false;
     }
 
-    /// <summary>A água de cada casa da cidade agora, com a fila de quem divide a fonte.</summary>
+    /// <summary>A água de cada casa da cidade agora, com a fila de quem divide a fonte. A casa longe de toda água conta com a ida que teria de
+    /// fazer: é a que mais precisa do poço.</summary>
     public static List<WaterUse> UsesOf(WorldState world, CityId city)
     {
         var uses = new List<WaterUse>();
@@ -57,7 +58,8 @@ internal static class WellDecision
         double tripsPerMember = world.Calendar.DaysPerMonth * (double)world.Calendar.MonthsPerYear / WellSources.TripUnits(world);
         foreach (var home in world.Households)
         {
-            if (home.City != city || home.IsEmpty || home.IsHomeless || SourceOf(world, home) is not { } source) continue;
+            if (home.City != city || home.IsEmpty || home.IsHomeless) continue;
+            var source = SourceOf(world, home);
             uses.Add(new(home, home.Members.Count * tripsPerMember, source, 0));
             sharing[source.Cell] = sharing.GetValueOrDefault(source.Cell) + 1;
         }
@@ -66,7 +68,19 @@ internal static class WellDecision
         return uses;
     }
 
-    private static WaterSource? SourceOf(WorldState world, Household home) => LivingWorld.Simulation.Economy.Supply.WaterFetch.SourceOf(world, home);
+    /// <summary>A fonte da casa; sem nenhuma ao alcance, a água da natureza por mais longe que esteja (<see cref="Nature"/>).</summary>
+    public static WaterSource SourceOf(WorldState world, Household home) =>
+        LivingWorld.Simulation.Economy.Supply.WaterFetch.SourceOf(world, home) ?? Nature(world, home);
+
+    /// <summary>A água da natureza mais perto da casa, com as horas de verdade mesmo além do que alguém anda por dia; sem nenhuma no raio, o
+    /// fim do alcance.</summary>
+    public static WaterSource Nature(WorldState world, Household home)
+    {
+        var fetch = world.NaturalWaterRules.Fetch;
+        return LivingWorld.Simulation.Economy.Supply.NaturalWaterSystem.NearestWater(world, home.Location, fetch.RadiusCells) is { } spring
+            ? new(spring.Cell, StreetRoutes.CostOf(world, home.Location, spring.Cell).Cost, spring.Ticks, null, false)
+            : new(home.Location, fetch.MaxWalkHours, fetch.MaxWalkHours, null, false);
+    }
 
     private static double TripHours(WorldState world, WaterSource source, int sharing)
     {
@@ -83,17 +97,25 @@ internal static class WellDecision
         return oneWay * (1 + LivingWorld.Simulation.Emergence.Mobility.LoadFactorOfKg(world.StreetRules, kg));
     }
 
-    /// <summary>A obra que mais vale agora; nula se nenhuma paga.</summary>
+    /// <summary>A obra que mais vale agora entre as que alguém faria; nula se nenhuma paga ou ninguém quer nenhuma.</summary>
     public static WellPlan? Best(WorldState world, City city)
     {
         var uses = UsesOf(world, city.Id);
         if (uses.Count == 0) return null;
         var ground = new WellGround(world);
-        var best = Public(world, city, uses, ground);
+        var plans = PublicPlans(world, city, uses, ground);
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
         foreach (var use in uses)
-            if (Private(world, city, ground, bounds, use) is { } plan && (best is null || plan.Net > best.Value.Net)) best = plan;
-        return best;
+            if (Private(world, city, ground, bounds, use) is { } plan) plans.Add(plan);
+        return FirstDoable(world, city, plans);
+    }
+
+    /// <summary>Das obras que pagam, a que mais vale entre as que têm quem as faça (<see cref="WellWorks.HasHands"/>).</summary>
+    private static WellPlan? FirstDoable(WorldState world, City city, List<WellPlan> plans)
+    {
+        foreach (var plan in plans.OrderByDescending(p => p.Net)) // estável: no empate, a primeira achada
+            if (WellWorks.HasHands(world, WellWorks.Draft(city, plan))) return plan;
+        return null;
     }
 
     // ---------------------------------------------------------------- o do quintal
@@ -108,6 +130,7 @@ internal static class WellDecision
         if (!BuildWorks.CanOrder(world, use.Home)) return null; // só crianças em casa: ninguém encomenda
         double saved = use.TripsPerYear * (use.HoursPerTrip - rules.WellDrawHours);
         foreach (var other in world.Ground!.Builds) if (other.Household == use.Home.Id.Value) return null;
+        if (WellWorks.Waiting(world, city.Id.Value, dwelling.Value)) return null;
         if (world.FindBuilding(dwelling) is not { UnderWork: null } house || YardCell(ground, house) is not { } cell) return null;
         var members = new List<Npc>();
         bool adult = false;
@@ -119,7 +142,7 @@ internal static class WellDecision
             }
         if (!adult) return null;
         int depth = DepthAt(world, cell);
-        long hours = (long)depth * rules.HoursPerMeter;
+        long hours = WellWorks.HoursLeftAt(world, cell, (long)depth * rules.HoursPerMeter);
         int material = depth * rules.MaterialPerMeter;
         long cost = CostOf(world, hours, material);
         double clean = BuildWorks.QuarterYearly(world, city, bounds, members) * Quarter.YardWellRelief(world, house, cell) * world.StreetRules.PaybackYears;
@@ -149,30 +172,33 @@ internal static class WellDecision
 
     /// <summary>O poço ou o chafariz da cidade: o lugar, entre os que ficam perto de quem mais gasta com água, que mais tempo poupa a todos; o
     /// tesouro tem de poder pagar. O chafariz (água da nascente por cano) quando a técnica dá e ele vale mais que o poço.</summary>
-    public static WellPlan? Public(WorldState world, City city, List<WaterUse> uses, WellGround? ground = null)
+    public static WellPlan? Public(WorldState world, City city, List<WaterUse> uses) =>
+        FirstDoable(world, city, PublicPlans(world, city, uses, new WellGround(world)));
+
+    /// <summary>As obras da cidade que pagam, uma por lugar e tipo.</summary>
+    private static List<WellPlan> PublicPlans(WorldState world, City city, List<WaterUse> uses, WellGround ground)
     {
+        var plans = new List<WellPlan>();
         var rules = world.StreetRules.Wells!;
         var fetching = uses.Where(u => !u.Source.Own).ToList();
-        if (fetching.Count == 0) return null;
+        if (fetching.Count == 0 || WellWorks.Waiting(world, city.Id.Value, BuildWork.CityPays)) return plans;
         double upper = 0;
         foreach (var u in fetching) upper += u.HoursPerYear;
-        if (Worth(world, upper) <= CostOf(world, (long)rules.BaseDepthM * rules.HoursPerMeter, 0)) return null; // nem poupando tudo pagaria
-        ground ??= new WellGround(world);
-        WellPlan? best = null;
+        if (Worth(world, upper) <= CostOf(world, (long)rules.BaseDepthM * rules.HoursPerMeter, 0)) return plans; // nem poupando tudo pagaria
         bool pipes = WellTechnique.KnowsPipes(world, city.Id);
         foreach (var cell in Spots(world, city, ground, fetching))
         {
             Consider(WellKind.Well, cell);
             if (pipes) Consider(WellKind.Fountain, cell);
         }
-        return best;
+        return plans;
 
         void Consider(WellKind kind, CellCoord cell)
         {
             int depth = kind == WellKind.Well ? DepthAt(world, cell) : 0;
             long hours;
             int material;
-            if (kind == WellKind.Well) (hours, material) = ((long)depth * rules.HoursPerMeter, depth * rules.MaterialPerMeter);
+            if (kind == WellKind.Well) (hours, material) = (WellWorks.HoursLeftAt(world, cell, (long)depth * rules.HoursPerMeter), depth * rules.MaterialPerMeter);
             else
             {
                 if (SpringOf(world, cell) is not { } spring) return;
@@ -196,7 +222,7 @@ internal static class WellDecision
                 if (StreetRoutes.CostOf(world, use.Home.Location, cell).Cost < use.Source.Hours) trips += use.TripsPerYear;
             saved -= trips * rules.QueueHoursPerHouse * gains.Count;
             double net = Worth(world, saved) - cost;
-            if (net > 0 && (best is null || net > best.Value.Net)) best = new WellPlan(kind, cell, null, depth, hours, material, saved, cost, net);
+            if (net > 0) plans.Add(new WellPlan(kind, cell, null, depth, hours, material, saved, cost, net));
         }
     }
 

@@ -32,6 +32,10 @@ public sealed record WellRules
     /// <summary>Horas a mais do primeiro poço (tentativa e erro: ninguém sabe ainda), em milésimos da obra.</summary>
     public int TrialExtraPm { get; init; } = 500;
 
+    /// <summary>Meses que quem encomendou espera, por obra seguida largada sem mão, antes de encomendar outra: quem chamou e ninguém veio não
+    /// chama de novo no mês seguinte.</summary>
+    public int RetryMonths { get; init; } = 6;
+
     // ---------------------------------------------------------------- o tempo que ele poupa
 
     /// <summary>Horas de encher o cântaro na nascente (concha, esperar a água assentar), num poço (içar o balde) e na bica do chafariz.</summary>

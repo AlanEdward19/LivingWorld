@@ -11,8 +11,13 @@ Código: `src/LivingWorld.Simulation/Cities/Wells/`.
 2. **Decisão** (`WellDecision`), uma vez por mês por cidade, uma obra por vez: a de maior valor líquido.
    - quintal: horas poupadas da casa em `PaybackYears` + o que a água limpa em casa vale para ela − custo;
    - cidade: horas poupadas de todas as casas para quem o lugar novo fica mais perto (com a fila) − custo; o tesouro tem de poder pagar.
+   A casa longe de toda água entra na conta com a ida que teria de fazer: é a que mais precisa (#1141).
+   Só abre a obra que alguém faria hoje (`HasHands`): a família, parente ou vizinho que ajude, ou diarista que aceite o jornal.
 3. **Obra** (`WellWorks`): entra na mesma lista da casa e da oficina (`BuildWork`), com material, diarista pago, dia de tempo ruim e obra
    parada. Na da cidade, quem vai tirar água dali ajuda nas horas livres, com vontade proporcional à parte da ida que deixa de andar.
+   Quem mora sem fonte ao alcance cava mesmo com o pote seco; com fonte, a ida à água vem antes da obra.
+   Largada por falta de mão, o evento diz por quê e quem encomendou espera `RetryMonths` por vez seguida (`WellTry`); a cova aberta poupa as
+   horas dela a quem a retomar. A família que se muda larga a obra do quintal.
 4. **Uso** (`WaterFetch` + `WellSources`): cada casa busca na fonte que menos custa entre a natureza e os poços que a deixam tirar. Quem tem
    poço no quintal não faz viagem.
 5. **Vida** (`WellSystem`, diário): mina água, gasta-se, seca, é consertado se vale, ou some (`WellAbandoned`).

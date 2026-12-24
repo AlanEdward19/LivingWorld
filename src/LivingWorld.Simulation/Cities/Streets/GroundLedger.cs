@@ -134,6 +134,10 @@ public sealed class GroundLedger
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<LivingWorld.Simulation.Cities.Wells.Well>? Wells { get; set; }
 
+    /// <summary>#194: obras de água largadas, por quem as encomendou: o que ficou cavado e até quando não se chama gente de novo; nulo sem nenhuma.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<LivingWorld.Simulation.Cities.Wells.WellTry>? WellTries { get; set; }
+
     /// <summary>#194: muda quando um poço nasce, some, seca, volta a dar água ou muda de quem pode tirar (volátil: só invalida caches).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     internal long WellVersion { get; set; }

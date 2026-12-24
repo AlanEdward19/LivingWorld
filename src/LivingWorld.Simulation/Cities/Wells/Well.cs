@@ -49,3 +49,21 @@ public sealed class Well
     [JsonIgnore]
     public LivingWorld.Domain.Geography.CellCoord Cell => new(X, Y);
 }
+
+/// <summary>#194: a obra de água que ficou no meio, canônica no <see cref="Streets.GroundLedger"/>: quem encomendou lembra que ninguém veio e
+/// espera, e a cova aberta poupa as horas dela a quem a retomar, a mesma casa ou a família que morar lá depois.</summary>
+public sealed class WellTry
+{
+    public Guid City { get; set; }
+    /// <summary>A casa do quintal; -1 = da cidade.</summary>
+    public long Building { get; set; } = -1;
+    public bool Repair { get; set; }
+    public int X { get; set; }
+    public int Y { get; set; }
+    /// <summary>Horas de poço já cavadas nesta célula.</summary>
+    public long HoursDone { get; set; }
+    /// <summary>Vezes seguidas que ninguém veio.</summary>
+    public int Fails { get; set; }
+    /// <summary>Antes deste tick ninguém é chamado de novo.</summary>
+    public long RetryTick { get; set; }
+}

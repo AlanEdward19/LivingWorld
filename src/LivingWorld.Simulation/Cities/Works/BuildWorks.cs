@@ -52,7 +52,7 @@ public static class BuildWorks
                 var city = world.FindActiveCity(new CityId(work.City));
                 if (city is null) { Abandon(world, ctx, work, "cidade"); continue; }
                 work.City = city.Id.Value;
-                if (OwnerGone(world, work)) { Abandon(world, ctx, work, "sem-dono"); continue; }
+                if (OwnerGone(world, work)) { Abandon(world, ctx, work, MovedAway(world, work) ? "mudou-se" : "sem-dono"); continue; }
                 long idle = now - work.LastProgressTick;
                 if (idle > rules.SiteStaleMonths * world.Calendar.HoursPerMonth) { Abandon(world, ctx, work, "sem-mao"); continue; }
                 if (!work.Stalled && idle > rules.StallDays * (long)world.Calendar.HoursPerDay)
@@ -130,8 +130,13 @@ public static class BuildWorks
             return world.FindBuilding(new BuildingId(work.Building)) is null; // a cidade é dona; sem prédio não há o que reparar
         if (work.Kind == BuildKind.Workshop) return world.FindNpc(new NpcId(work.Owner)) is not { IsAlive: true };
         if (work.ByCity) return false; // #194: a cidade encomenda
+        if (MovedAway(world, work)) return true;
         return world.FindHousehold(new HouseholdId(work.Household)) is not { } home || !CanOrder(world, home, elders: work.Kind == BuildKind.Repair);
     }
+
+    /// <summary>#194: a família que abria o poço no quintal já não mora naquela casa: a obra não é mais dela.</summary>
+    private static bool MovedAway(WorldState world, BuildWork work) =>
+        work is { IsWater: true, ByCity: false } && world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home && home.Dwelling?.Value != work.Building;
 
     /// <summary>A casa tem um adulto vivo (ou, com <paramref name="elders"/>, um idoso) que encomende e responda pela obra.</summary>
     internal static bool CanOrder(WorldState world, Household home, bool elders = false)
@@ -704,8 +709,9 @@ public static class BuildWorks
         if (work.Escrow > 0) Refund(world, ctx, work);
         foreach (long id in work.Crew)
             ctx.LogEvent(WorldEventKind.SiteWorkLeft, $"{id}|{work.Id}|desfeita", sourceSystem: SiteWork.SourceSystem);
+        string why = work.IsWater && reason != "cidade" && world.StreetRules.Wells is not null ? Wells.WellWorks.Abandoned(world, ctx, work, reason == "sem-mao") : "";
         long donePm = work.HoursTotal <= 0 ? 0 : (work.HoursTotal - Math.Max(0, work.HoursLeft)) * 1000 / work.HoursTotal;
-        WorkEvents.Log(ctx, WorldEventKind.WorkAbandoned, work.Id, work.City, TypeOf(work), work.X, work.Y, $"{reason}|{donePm}",
+        WorkEvents.Log(ctx, WorldEventKind.WorkAbandoned, work.Id, work.City, TypeOf(work), work.X, work.Y, why.Length > 0 ? $"{reason}|{donePm}|{why}" : $"{reason}|{donePm}",
             cause: work.StartEventId);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
     }
