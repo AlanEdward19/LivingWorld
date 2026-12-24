@@ -82,6 +82,7 @@ func _step() -> void:
 				return
 			terrain.clear_zones = place.clear + Village.clearing(place.focus, place.reach, place.angle)
 		1:
+			Grid.clear_hills() # #308: as alturas são estáticas: o lugar do título é plano, também depois de sair de um mundo de serra
 			terrain.rebuild(store)
 		2:
 			buildings.rebuild(store, focus())
