@@ -1,8 +1,8 @@
 # Lavar-se sem ter casa (#1223)
 
 Quem chega de fora, sem teto nem parente, ganha a moeda do dia no fim da tarde e gasta tudo em comida. A água do
-banho ficava sempre por pagar: a higiene passava dias no zero e tirava 1 de saúde por hora. Em 24 sementes do
-sandbox, só 5 dessas pessoas acabavam dez dias com saúde 40 ou mais.
+banho ficava sempre por pagar: a higiene passava dias perto do zero, onde cada hora é um risco a mais de adoecer
+(`neglect`, #1150; antes dela, a sujeira tirava saúde a cada hora).
 
 ## O que o motor faz
 Com `NeedCritical.washWork` no catálogo da casa (`WashWork`, dado):
@@ -15,8 +15,8 @@ Com `NeedCritical.washWork` no catálogo da casa (`WashWork`, dado):
 - **Quando vai.** Na mesma linha em que quem tem casa procura o chuveiro (`seekBelow` da higiene). A ida vem antes da
   conversa, do ócio, da saída de quem não tem emprego e do cochilo de quem tem sono acima de `sleepAbove`; começada,
   vai até o fim. Fome, sede e sono críticos vêm sempre antes.
-- **Com a água na mão.** Lava-se logo, em vez de esperar a sujeira tirar saúde e beber a água nesse tempo.
-  À beira do rio a água não acaba, e vale a regra da #908: segura até a linha em que perde saúde.
+- **Com a água na mão.** Lava-se logo, em vez de esperar a linha em que a sujeira faz mal e beber a água nesse tempo.
+  À beira do rio a água não acaba, e vale a regra da #908: segura até essa linha.
 - **A roupa.** Suja, a roupa vestida apressa a sujeira do corpo, e na rua não há cesto nem varal. No banho, a pessoa
   enxágua a peça que já iria ao cesto. Ela gasta como em qualquer lavagem e fica surrada, mas não se desfaz.
 
@@ -33,7 +33,9 @@ Sem a chave `washWork`, tudo fica como antes. Quem tem casa não passa por nada 
 São valores de jogo, não de fonte histórica.
 
 ## Medida
-24 sementes, dez dias, recém-chegada solta e sem casa: saúde 40 ou mais em 24 de 24 (menor 56); sem a regra, 5 de 24.
+24 sementes, dez dias (240 h), recém-chegada solta e sem casa. Horas abaixo da linha em que a sujeira adoece: média de
+1,4 e no máximo 14; sem a regra, 77,8 e no máximo 161. A saúde acaba igual nos dois lados, de 57 a 70 com a regra e de
+60 a 70 sem ela, e adoeceram 3 em cada: em dez dias não se vê diferença de saúde.
 
 ## Testes
 `WashWork1223Tests`: as 24 sementes com o controle sem a regra; a moeda e a água conservadas; a interrupção; a idade; a

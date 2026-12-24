@@ -56,37 +56,44 @@ public class WashWork1223Tests(ITestOutputHelper output)
         clock.Run(world, ticks * hours, step);
     }
 
-    private static (int Health, bool Frozen) TenDays(ulong seed, Action<JsonObject>? change)
+    private static (int Health, bool Frozen, int Filthy, bool Sick) TenDays(ulong seed, Action<JsonObject>? change)
     {
         var (world, clock, npc) = Newcomer(seed, change);
-        bool frozen = false;
+        bool frozen = false, sick = false;
+        int filthy = 0;
+        double line = HomeLife.HealthLine(world, "hygiene")!.Value;
         for (int h = 0; h < 240 && npc.IsAlive; h++)
         {
             Hours(world, clock, 1);
             frozen |= WeatherSystem.RoughNightC(world, npc) is < 0;
+            if (Clean(world, npc) < line) filthy++;
+            sick |= Illness.CaseOf(world, npc) is not null;
         }
-        return (npc.IsAlive ? npc.Health : 0, frozen);
+        return (npc.IsAlive ? npc.Health : 0, frozen, filthy, sick);
     }
 
-    private static (int Health, bool Frozen)[] Seeds(Action<JsonObject>? change)
+    private static (int Health, bool Frozen, int Filthy, bool Sick)[] Seeds(Action<JsonObject>? change)
     {
-        var all = new (int, bool)[24];
+        var all = new (int, bool, int, bool)[24];
         Parallel.For(0, all.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i => all[i] = TenDays((ulong)i + 1, change));
         return all;
     }
 
-    /// <summary>O aceite: nas 24 sementes, dez dias sem casa e sem jogador acabam com a saúde no piso ou acima (fora a noite de geada ao relento). Sem a regra, a maioria acaba abaixo.</summary>
+    /// <summary>O aceite: nas 24 sementes, dez dias sem casa e sem jogador acabam com a saúde no piso ou acima (fora a noite de geada ao relento) e menos de um dia
+    /// abaixo da linha em que a sujeira adoece. Sem a regra, a maioria passa dias assim. (Até a #1150 a sujeira tirava saúde a cada hora, e o controle acabava abaixo do piso.)</summary>
     [Fact]
     [Trait("Speed", "Slow")]
-    public void In_every_seed_the_newcomer_without_a_home_keeps_her_health_for_ten_days()
+    public void In_every_seed_the_newcomer_without_a_home_keeps_her_health_and_stays_clean_for_ten_days()
     {
         var with = Seeds(null);
         var without = Seeds(critical => Assert.True(critical.Remove("washWork")));
+        output.WriteLine($"horas imunda: {string.Join(' ', with.Select(x => x.Filthy))}; sem: {string.Join(' ', without.Select(x => x.Filthy))}; doentes {with.Count(x => x.Sick)} e {without.Count(x => x.Sick)}");
         output.WriteLine($"com a regra: {string.Join(' ', with.Select(r => r.Health))}; sem: {string.Join(' ', without.Select(r => r.Health))}; geada: {with.Count(r => r.Frozen)}");
 
         Assert.All(with, r => Assert.True(r.Frozen || r.Health >= HealthFloor, $"saúde {r.Health}"));
         Assert.True(with.Count(r => !r.Frozen) >= 20, "quase todas as sementes têm de valer");
-        Assert.True(without.Count(r => r.Health < HealthFloor) >= 12, "controle: sem a regra a maioria perde a saúde");
+        Assert.All(with, r => Assert.True(r.Filthy < 24, $"{r.Filthy} horas imunda"));
+        Assert.True(without.Count(r => r.Filthy >= 24) >= 12, "controle: sem a regra a maioria passa dias imunda");
     }
 
     /// <summary>Na banca, sem moeda, sem água e suja, pronta para o serviço.</summary>

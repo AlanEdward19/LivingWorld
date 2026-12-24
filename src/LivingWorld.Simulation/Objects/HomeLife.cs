@@ -325,7 +325,7 @@ public static class HomeLife
     {
         double level = Value(world, npc, def.Id, nowMs) ?? def.Start;
         bool hurts = def.Effects!.Any(e => NeedEffectTargets.Harms(e) && level < e.Below);
-        bool early = !hurts && WashWork.RuleOf(world) is not null && level < WashLine(world, def) && !WaterAtHand(world, npc); // #1223: quem carrega a água do banho não espera a sujeira tirar saúde, senão a bebe antes (a do rio não acaba: vale a #908)
+        bool early = !hurts && WashWork.RuleOf(world) is not null && level < WashLine(world, def) && !WaterAtHand(world, npc); // #1223: quem carrega a água do banho não espera a sujeira fazer mal, senão a bebe antes (a do rio não acaba: vale a #908)
         if (!hurts && !early || world.ObjectCatalog is not { } catalog) return;
         foreach (var piece in catalog.Objects)
             foreach (var use in piece.Uses ?? [])
