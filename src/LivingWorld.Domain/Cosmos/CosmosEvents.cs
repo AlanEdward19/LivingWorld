@@ -463,7 +463,7 @@ public sealed class CosmosEvents
         foreach (var c in Castaways(from, to, orders))
         {
             var e = Arrival(c.Voyage);
-            into.Add(e with { StartMs = c.EndMs, EndMs = c.EndMs, Lat = null, Lon = null, Data = e.Data with { PeakMs = c.EndMs, ShipYears = c.AboardYears, Type = c.End.Data.Type, DiameterM = SizeM(_rules.Flight.Capsule) } });
+            into.Add(e with { StartMs = c.EndMs, EndMs = c.EndMs, Lat = null, Lon = null, Data = e.Data with { PeakMs = c.EndMs, WarningMs = _rules.Flight.Craft?.Glow is { } glow ? c.Passage!.SeenFromMs(glow, _rules.NakedEyeMagnitude) : null, ShipYears = c.AboardYears, Type = c.End.Data.Type, DiameterM = SizeM(_rules.Flight.Capsule) } });
         }
         foreach (var v in _rules.Voyages)
             if (Plan(v) is { } voyage) into.Add(Arrival(voyage, v.Name, v.Lat, v.Lon));

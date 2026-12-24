@@ -41,9 +41,6 @@ public sealed record SmallChildRules
     /// <summary>Sem ninguém que dê de comer e beber, o choro traz um vizinho quando o déficit chega aqui (0–100).</summary>
     public int NeighbourHearsDeficit { get; init; } = 80;
 
-    /// <summary>O leite pede a mulher ao lado da criança. Falso = mama de longe, como antes.</summary>
-    public bool MilkNeedsPresence { get; init; } = true;
-
     /// <summary>Erro que cita o campo, ou nulo se os números servem.</summary>
     public string? Validate()
     {

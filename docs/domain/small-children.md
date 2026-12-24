@@ -1,7 +1,7 @@
 # Criança pequena e quem cuida dela (`FamilyRules.SmallChild`)
 
 > Abaixo de 5 anos a criança vai com quem cuida dela ou fica com alguém (#201). Dado em `SmallChildRules`, bloco opcional `SmallChild`
-> do cenário; `"Enabled": false` desliga e ela volta a ficar em casa. Medição: `LW_SMALLCHILD=off|nocarry|nomilk`.
+> do cenário; `"Enabled": false` desliga e ela volta a ficar em casa. Medição: `LW_SMALLCHILD=off|nocarry`.
 
 ## Levar ou deixar (`ChildCare.OnDeparture`)
 - A pergunta só existe ao sair de casa e só quando a pequena ficaria sem ninguém: se alguém da casa com 8 anos ou mais fica, ela fica
@@ -29,7 +29,10 @@ de todas. A mudança só se completa quando não ficou nenhuma para trás que al
 - Abaixo de 3 anos ela não se serve da despensa: precisa de alguém da casa ali. O choro de sede acorda quem dorme.
 - Sem ninguém, sede e fome sobem até um vizinho ouvir (déficit 80, onde o aperto começa).
 - O acidente da idade é 10 vezes mais provável por hora só (sorteio na saída, `Accident`).
-- O leite pede a mulher ao lado (`MilkNeedsPresence`); antes o bebê mamava com a mãe na lavoura.
+- Ninguém dá o peito de longe: na hora de mamar, quem tem leite está ao lado, a mãe antes das outras da casa; quem está presa só amamenta
+  o filho que está com ela na cela. Antes o bebê mamava com a mãe na lavoura.
+- O lactente que estava no colo da mãe presa vai com ela para a cela, é ela quem o olha lá, e na soltura volta nos braços dela. As outras
+  pequenas que ela levava ficam com quem é da casa. Quem está preso não conta como guarda de quem ficou.
 
 ## Números
 Escolhas sem fonte exata: risco por hora 0,15, necessidade 0,4, peso 0,5, fator do acidente 10, vizinho em 80. Os estudos dos róis de

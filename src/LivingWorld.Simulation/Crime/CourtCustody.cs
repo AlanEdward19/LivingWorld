@@ -19,7 +19,7 @@ internal static class CourtCustody
     /// <summary>A hora de quem está preso, em asilo ou escondido (no lugar da rotina): fica na célula e, com fome ou sede, come de quem paga.</summary>
     public static bool Hold(WorldState world, Npc npc, long now)
     {
-        if (world.Crime?.Court?.CustodyOf(npc.Id.Value) is not { } held) return false;
+        if (world.Crime?.Court?.CustodyOf(npc.Id.Value) is not { } held) return CellNursling.Hold(world, npc, now);
         StayPut(world, npc, new CellCoord(held.X, held.Y), now, indoors: held.Kind is CustodyKind.Hidden or CustodyKind.Asylum);
         int urgent = 100 - world.NeedsRules.UrgencyThreshold;
         if (npc.SleepAt(now) <= urgent) npc.SetSleep((int)(100 * world.RestPlaceCatalog.GroundEfficiency), now);
@@ -48,7 +48,7 @@ internal static class CourtCustody
 
     /// <summary>Uma porção de quem paga: a despensa da casa do preso, a dos parentes na cidade, senão a cidade compra numa banca. Nulo
     /// (e o preso marcado como sem sustento) quando ninguém tem.</summary>
-    private static ResourceType? Feed(WorldState world, Npc npc, Custody held, ResourceType resource, long now)
+    internal static ResourceType? Feed(WorldState world, Npc npc, Custody held, ResourceType resource, long now)
     {
         bool Take(HouseholdId? id) => id is { } h && world.FindHousehold(h) is { } home && home.Withdraw(resource, 1).IsSuccess;
         bool fed = Take(npc.Household);
@@ -105,6 +105,7 @@ internal static class CourtCustody
         });
         Kidnapping.Put(npc, cell, now); // #1050: levado de dentro de casa, sai do cômodo
         npc.SetCurrentAction(ActionType.Sleep, now);
+        CellNursling.Follow(world, npc, now);
     }
 
     /// <summary>Prende até a corte. A cadeia é a casa da guarda no centro da cidade (o prédio próprio é da #124).</summary>
@@ -119,8 +120,10 @@ internal static class CourtCustody
 
     public static void Release(WorldState world, TickContext ctx, Custody held, string how, long bail = 0, bool silent = false)
     {
+        if (world.FindNpc(new NpcId(held.Npc)) is { } leaving) CellNursling.GoHome(world, leaving, ctx.CurrentTick, freed: true);
         world.Crime!.Court!.Custody.Remove(held);
         if (world.FindNpc(new NpcId(held.Npc)) is not { IsAlive: true } npc) return;
+        LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, npc, ctx.CurrentTick);
         npc.SetCurrentAction(ActionType.Idle, ctx.CurrentTick);
         if (!silent)
             ctx.LogEvent(WorldEventKind.Released,
@@ -292,6 +295,7 @@ internal static class CourtCustody
             child.LeaveHousehold(world.CurrentDate);
             home.AddMember(child.Id);
             child.JoinHousehold(homeId);
+            LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, child, world.CurrentDate.TotalHours); // #1258: volta ao peito da mãe, se o leite não secou
         }
     }
 

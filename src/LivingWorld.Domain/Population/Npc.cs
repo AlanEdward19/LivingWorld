@@ -175,6 +175,23 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#614: a célula de onde o corpo partiu na viagem em curso, quando não é a do lugar em que estava (<see cref="CurrentLocation"/>): o canteiro da roça, a bancada, a
+    /// cama, ou o ponto da rua em que mudou de destino. Vale só enquanto viaja, no passo fino. Fora do JSON quando nula: o mundo de hora em hora tem os bytes de antes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CellCoord? TravelFrom { get; private set; }
+
+    /// <summary>#614: de onde a viagem em curso conta (o tempo, a pose e a rota desenhada).</summary>
+    [JsonIgnore]
+    public CellCoord TravelOrigin => TravelFrom ?? CurrentLocation;
+
+    public void SetTravelFrom(CellCoord? cell)
+    {
+        if (cell == CurrentLocation) cell = null;
+        if (TravelFrom == cell) return;
+        TravelFrom = cell;
+        TouchCanonical();
+    }
+
     /// <summary>#353: o tempo de caminho que o passo de hora cheia ainda não cobrou (ms, entre −½ h e ½ h). De hora em hora a viagem
     /// ocupa as horas inteiras mais perto do caminho real somado a esta sobra; a diferença fica para a próxima ida. Assim a ida de
     /// segundos não ocupa a hora, e o tempo de caminho do mundo é o real. Omitido do snapshot quando 0.</summary>
@@ -817,7 +834,7 @@ public sealed class Npc
         long? pubertyTick = null, uint genome = 0, bool emigrated = false, long inheritance = 0, ulong powerGenome = 0,
         string? controlledPowerId = null, long? presumedDeadAtTick = null,
         PossessionMode? controlMode = null, CaptiveMind? captive = null, WillContest? will = null, int actionPhaseMs = 0,
-        long travelLegEndMs = 0, CellCoord? travelLegTo = null, int travelCarryMs = 0, long? carriedBy = null, Family.ArmsLoad? arms = null, long? arrivedAtTick = null,
+        long travelLegEndMs = 0, CellCoord? travelLegTo = null, int travelCarryMs = 0, CellCoord? travelFrom = null, long? carriedBy = null, Family.ArmsLoad? arms = null, long? arrivedAtTick = null,
         long stepReadyAtMs = 0, FinePose? fine = null, long jumpUntilMs = 0, CombatState? combat = null, BodyTask? bodyTask = null,
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
@@ -868,6 +885,7 @@ public sealed class Npc
         TravelLegEndMs = travelLegEndMs;
         TravelLegTo = travelLegTo;
         TravelCarryMs = travelCarryMs;
+        TravelFrom = travelFrom;
         CarriedBy = carriedBy;
         Arms = arms;
         StepReadyAtMs = stepReadyAtMs;
@@ -1494,6 +1512,7 @@ public sealed class Npc
     {
         var previous = CurrentLocation;
         CurrentLocation = destination;
+        TravelFrom = null;
         if (previous != destination)
             LocationObserver?.Invoke(this, previous);
         TouchCanonical();
@@ -1513,6 +1532,7 @@ public sealed class Npc
         ActionPhaseMs = 0;
         TravelLegEndMs = 0;
         TravelLegTo = null;
+        TravelFrom = null;
         if (action != ActionType.Travel)
             TravelPurpose = null;
         if (action != ActionType.UsePower)

@@ -60,6 +60,7 @@ public sealed class TeleportMechanic : ExtraordinaryMechanic
     internal static void Move(WorldState world, Npc npc, CellCoord destination, long tick)
     {
         var from = npc.CurrentLocation;
+        if (npc.Interior is not null) npc.ExitBuilding(); // #614: o destino nunca é um prédio; sem sair, o corpo seguia lá dentro e a próxima viagem partia de lá
         npc.MoveTo(destination, tick);
         LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, from, tick); // #201: o que está no colo vai junto
     }

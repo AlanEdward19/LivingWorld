@@ -2,6 +2,8 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.History;
+using LivingWorld.Simulation.History.Towns;
+using LivingWorld.Simulation.History.Trajectory;
 
 namespace LivingWorld.Simulation.Scheduling;
 
@@ -28,13 +30,17 @@ public sealed class TickContext(WorldState world, WorldRngRegistry rng, EventSch
         // Record before witness-loss handling, even when there is no external sink.
         if (world.HistoryRules.Enabled && kind is not (WorldEventKind.FactRecorded
             or WorldEventKind.ReportConverted or WorldEventKind.CompensatingCorrection
-            or WorldEventKind.PossessionResisted or WorldEventKind.NpcInstantiated)
-            && SignificanceCalculator.CanMeetThreshold(kind, world.HistoryRules))
+            or WorldEventKind.PossessionResisted or WorldEventKind.NpcInstantiated))
         {
-            var recorded = SignificanceCalculator.TryRecord(
-                new WorldEvent(CurrentTick, kind, payload, eventId, causeEventId, sourceSystem), world, world.HistoryRules);
-            if (recorded.IsSuccess && sourceSystem is not (LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.SystemName or LivingWorld.Simulation.Ecology.FloraLifecycleSystem.SystemName))
-                LivingWorld.Simulation.Cognition.Gossip.OnFact(world, recorded.Value!); // #144: quem viu passa a saber (bicho e planta não: o número deles não é o de uma pessoa, #856)
+            bool ofNature = SignificanceCalculator.IsOfNature(sourceSystem);
+            bool ofTown = world.HistoryRules.Towns is not null && !ofNature && SocietyMilestones.EventKinds.Contains(kind) // #827: o que é da cidade pesa por ela
+                && TownHistory.OnEvent(world, this, new WorldEvent(CurrentTick, kind, payload, eventId, causeEventId, sourceSystem));
+            if (!ofTown && SignificanceCalculator.CanMeetThreshold(kind, world.HistoryRules))
+            {
+                var recorded = SignificanceCalculator.TryRecord(
+                    new WorldEvent(CurrentTick, kind, payload, eventId, causeEventId, sourceSystem), world, world.HistoryRules);
+                if (recorded.IsSuccess && !ofNature) LivingWorld.Simulation.Cognition.Gossip.OnFact(world, recorded.Value!); // #144: quem viu passa a saber (bicho e planta não: o número deles não é o de uma pessoa, #856)
+            }
         }
         sink?.Record(new WorldEvent(CurrentTick, kind, payload, eventId, causeEventId, sourceSystem));
         // AD-138: quem viveu o evento lembra e sente (consumidor do log, no mesmo instante; eventos sem vivência saem cedo)

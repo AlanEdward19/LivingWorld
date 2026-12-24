@@ -4,7 +4,7 @@ using LivingWorld.Simulation.Scenarios;
 namespace LivingWorld.Workers;
 
 /// <summary>Medição da criança pequena com quem cuida dela (#201), só para os relatórios: <c>LW_SMALLCHILD</c> vazio = padrão; <c>off</c> =
-/// desligado; <c>nocarry</c> = ninguém a leva; <c>nomilk</c> = mama de longe, como antes.</summary>
+/// desligado; <c>nocarry</c> = ninguém a leva.</summary>
 public static class SmallChildSwitch
 {
     public static FamilyRules? FamilyRules(FamilyRules? baseRules)
@@ -16,7 +16,6 @@ public static class SmallChildSwitch
         {
             "off" => rules with { SmallChild = null },
             "nocarry" => rules with { SmallChild = SmallChildRules.Default with { MaxPerCarrier = 0 } },
-            "nomilk" => rules with { SmallChild = SmallChildRules.Default with { MilkNeedsPresence = false } },
             _ => throw new ArgumentException($"LW_SMALLCHILD: '{raw}' desconhecido"),
         };
     }

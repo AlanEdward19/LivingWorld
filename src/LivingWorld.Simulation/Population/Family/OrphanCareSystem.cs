@@ -51,7 +51,8 @@ public sealed class OrphanCareSystem : ISimulationSystem
             if (!npc.IsAlive || rules.LifeStageOf(npc.AgeYears(now)) != LifeStage.Child) continue;
             bool covered = npc.Household is { } id && world.FindHousehold(id) is { } home
                 && HouseholdRedistribution.HasLivingAdultOrElder(world, home, rules, now);
-            if (!covered && !LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc)) (orphans ??= []).Add(npc); // #697: quem caiu espera ser achado
+            if (!covered && LivingWorld.Simulation.Crime.CellNursling.CellOf(world, npc, now.TotalHours) is null // #1258: está na cela com a mãe
+                && !LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc)) (orphans ??= []).Add(npc); // #697: quem caiu espera ser achado
         }
         if (orphans is null) return;
         orphans.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value)); // ordena só quem precisa, não o mundo todo
@@ -174,6 +175,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
         var group = new List<Npc>();
         foreach (var id in home.Members)
             if (id != gone.Id && !world.IsHeld(id) && world.FindNpc(id) is { IsAlive: true, IsAway: false } child
+                && LivingWorld.Simulation.Crime.CellNursling.CellOf(world, child, world.CurrentDate.TotalHours) is null // #1258: está na cela com a mãe
                 && world.LifeStageRules.LifeStageOf(child.AgeYears(world.CurrentDate)) == LifeStage.Child) group.Add(child);
         if (group.Count == 0 || CaregiverFor(world, group[0], group: group) is not var (caregiver, bond)) return;
         foreach (var child in group) Move(world, ctx, child, caregiver, bond, detach: true);

@@ -495,6 +495,93 @@ public class ChildCareTests
         Assert.Equal((there, mother.Id.Value), (child.CurrentLocation, child.CarriedBy!.Value));
     }
 
+    private static void Milk(WorldState world, Npc woman, long now)
+    {
+        woman.SetReproduction(new LivingWorld.Domain.Population.Body.ReproductiveState(Parity: 1, LastBirthTick: now - 24));
+        woman.MarkLactation(now);
+    }
+
+    /// <summary>#1258 com #201: o lactente que a mãe levava nos braços vai com ela para a cela, é ela quem o olha e amamenta lá, e na soltura
+    /// volta nos braços dela. A irmã vai para o pai. A presa não conta como guarda de quem ficou, nem com a cadeia ao lado.</summary>
+    [Fact]
+    public void The_nursling_in_arms_follows_the_jailed_mother_to_the_cell_and_comes_back_in_her_arms()
+    {
+        var (world, home, mother, sister, far) = House(SmallChildRules.Default, childAge: 3);
+        long now = world.CurrentDate.TotalHours;
+        var baby = Person(world, Sex.Female, 0, home, home.Location, mother, 5);
+        baby.SetGestationAtBirth(280);
+        Milk(world, mother, now);
+        Leave(world, mother, far, stay: 9);
+        Arrive(world, mother, far);
+        Assert.Equal(2, mother.Arms!.Children.Count);
+        var father = Person(world, Sex.Male, 35, home, home.Location);
+        var ctx = Ctx(world);
+
+        Assert.True(LivingWorld.Simulation.Crime.CourtCustody.Arrest(world, ctx, mother, 1, "furto", "flagrante"));
+
+        var cell = mother.CurrentLocation;
+        Assert.NotEqual(home.Location, cell);
+        Assert.Null(mother.Arms);
+        Assert.Equal((cell, (long?)null), (baby.CurrentLocation, baby.CarriedBy));
+        Assert.Equal((home.Location, (long?)null), (sister.CurrentLocation, sister.CarriedBy));
+        Assert.False(ChildCare.LeavesSmallBehind(world, home, home.Location)); // numa mudança a casa não espera pelo que está na cela
+        Assert.True(ChildCare.CryWakes(world, home, baby));
+        Assert.True(LivingWorld.Simulation.Health.Lactation.TryNurse(world, baby, now));
+        Leave(world, father, far, stay: 9);
+        Assert.Equal([sister.Id.Value], father.Arms!.Children); // o da cela não espera em casa por ele
+        father.MoveTo(far, now);
+        ChildCare.Release(world, father);
+        sister.MoveTo(cell, now);
+        Assert.False(ChildCare.CryWakes(world, home, sister));
+
+        LivingWorld.Simulation.Crime.CourtCustody.Release(world, ctx, world.Crime!.Court!.CustodyOf(mother.Id.Value)!, "cumpriu");
+
+        Assert.Equal((cell, mother.Id.Value), (baby.CurrentLocation, baby.CarriedBy!.Value));
+        Arrive(world, mother, home.Location);
+        Assert.Equal((home.Location, (long?)null), (baby.CurrentLocation, baby.CarriedBy));
+    }
+
+    /// <summary>Ninguém dá o peito de longe: com a mãe na lavoura, mama na outra da casa que tem leite e está ao lado; sem nenhuma, papa.</summary>
+    [Fact]
+    public void With_the_mother_away_the_baby_nurses_from_the_other_woman_beside_it()
+    {
+        var (world, home, mother, baby, far) = House(SmallChildRules.Default, childAge: 0, weight: 5);
+        long now = world.CurrentDate.TotalHours;
+        baby.SetGestationAtBirth(280);
+        Milk(world, mother, now);
+        var aunt = Person(world, Sex.Female, 25, home, home.Location);
+        Milk(world, aunt, now);
+        world.CurrentDate = world.CurrentDate.AddHours(5);
+        now += 5;
+        Assert.True(LivingWorld.Simulation.Health.Lactation.TryNurse(world, baby, now));
+        Assert.Equal((now, now - 5), (mother.LastLactationTick!.Value, aunt.LastLactationTick!.Value)); // a mãe antes
+
+        mother.MoveTo(far, now);
+        Assert.True(LivingWorld.Simulation.Health.Lactation.TryNurse(world, baby, now));
+        Assert.Equal(now, aunt.LastLactationTick!.Value);
+        aunt.MoveTo(far, now);
+        Assert.False(LivingWorld.Simulation.Health.Lactation.TryNurse(world, baby, now));
+    }
+
+    /// <summary>#872: quem larga a ida no meio fica onde o corpo está, e a do colo com ele.</summary>
+    [Fact]
+    public void Who_stops_on_the_way_still_has_the_child_in_arms()
+    {
+        var (world, _, mother, child, far) = House(SmallChildRules.Default);
+        Leave(world, mother, far, stay: 9);
+        world.CurrentDate = world.CurrentDate.AddMilliseconds(WorldMillis.PerHour);
+        world.TickDeltaMs = 2000;
+        long now = world.CurrentDate.TotalMilliseconds;
+        mother.SetCurrentActionAtMs(ActionType.Travel, now - 600_000);
+        mother.SetTravelLeg(far, now + 600_000);
+        var left = mother.CurrentLocation;
+
+        Assert.True(LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.StopOnTheWay(world, Ctx(world), mother, now));
+
+        Assert.NotEqual(left, mother.CurrentLocation);
+        Assert.Equal((mother.CurrentLocation, mother.Id.Value), (child.CurrentLocation, child.CarriedBy!.Value));
+    }
+
     private static void SetOnTheWay(WorldState world, Npc who, CellCoord to)
     {
         long now = world.CurrentDate.TotalMilliseconds;

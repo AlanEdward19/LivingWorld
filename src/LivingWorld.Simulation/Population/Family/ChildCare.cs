@@ -42,7 +42,7 @@ public static class ChildCare
     private static bool MinderStays(WorldState world, SmallChildRules rules, Household home, Npc leaving)
     {
         for (int i = 0; i < home.Members.Count; i++)
-            if (home.Members[i] is var id && id != leaving.Id && world.FindNpc(id) is { IsAlive: true } m && AtHome(world, m, home) && m.CurrentAction != ActionType.Travel
+            if (home.Members[i] is var id && id != leaving.Id && !world.IsTakenAway(id) && world.FindNpc(id) is { IsAlive: true } m && AtHome(world, m, home) && m.CurrentAction != ActionType.Travel
                 && Minds(world, rules, m) && !SickBehavior.IsBedridden(world, m.Id)) return true;
         return false;
     }
@@ -51,11 +51,15 @@ public static class ChildCare
     private static bool Minds(WorldState world, SmallChildRules rules, Npc npc) =>
         npc.AgeYears(world.CurrentDate) >= rules.MinderFromAgeYears && !HouseholdCare.IsDependent(world, npc.Id);
 
+    /// <summary>O lactente que está na cela com a mãe (#1258): é ela quem cuida dele, e ninguém o leva nem o espera em casa.</summary>
+    private static bool InCell(WorldState world, Npc child) =>
+        LivingWorld.Simulation.Crime.CellNursling.CellOf(world, child, world.CurrentDate.TotalHours) is not null;
+
     private static bool StaysBehind(WorldState world, SmallChildRules rules, Household home, Npc leaving, NpcId id, out Npc child)
     {
         child = null!;
         if (id == leaving.Id || world.FindNpc(id) is not { IsAlive: true, CarriedBy: null, ControlledAction: null } found || !IsSmall(world, rules, found)
-            || !AtHome(world, found, home) || found.CurrentAction == ActionType.Travel) return false;
+            || !AtHome(world, found, home) || found.CurrentAction == ActionType.Travel || InCell(world, found)) return false;
         child = found;
         return true;
     }
@@ -133,7 +137,7 @@ public static class ChildCare
     }
 
     private static bool Waits(WorldState world, SmallChildRules rules, Npc? child) =>
-        child is { IsAlive: true, CarriedBy: null, ControlledAction: null } && IsSmall(world, rules, child) && !world.IsHeld(child.Id);
+        child is { IsAlive: true, CarriedBy: null, ControlledAction: null } && IsSmall(world, rules, child) && !world.IsHeld(child.Id) && !InCell(world, child);
 
     /// <summary>Para onde <paramref name="npc"/> vai na mudança da casa para <paramref name="city"/>: a pequena espera que a busquem (nulo), quem a
     /// busca passa antes em casa, mesmo que já tenha chegado lá sem ela, e os outros seguem; quem já chegou vive ali o dia dele (nulo: come, bebe
@@ -267,6 +271,17 @@ public static class ChildCare
     public static void Follow(WorldState world, Npc npc, CellCoord from, long tick)
     {
         if (npc.Arms is not null && npc.CurrentLocation != from) OnMoved(world, npc, from, npc.CurrentLocation, tick, null);
+    }
+
+    /// <summary>A mãe sai da cadeia e leva nos braços o filho que estava com ela lá dentro. Falso = não o leva (sem a regra, em casa, de cama ou
+    /// sob ordem): quem chama o põe em casa.</summary>
+    internal static bool CarriesOut(WorldState world, Npc mother, Npc child, long now)
+    {
+        if (RulesOf(world) is not { } rules || !mother.IsAlive || mother.ControlledAction is not null || mother.CurrentLocation != child.CurrentLocation
+            || HomeOf(world, mother) is not { IsHomeless: false } home || AtHome(world, mother, home) || SickBehavior.IsBedridden(world, mother.Id)
+            || (mother.Arms?.Children.Count ?? 0) >= rules.MaxPerCarrier) return false;
+        PickUp(world, mother, [.. mother.Arms?.Children ?? [], child.Id.Value], (mother.Arms?.Grams ?? 0) + GramsOf(world, rules, child), now);
+        return true;
     }
 
     /// <summary><paramref name="npc"/> vai para onde a pequena não vai (preso, sequestrado, banido, noutro mundo): ela fica com alguém da casa
@@ -418,10 +433,14 @@ public static class ChildCare
     internal static bool CryWakes(WorldState world, Household home, Npc child) =>
         RulesOf(world) is { } rules && MinderHere(world, rules, home, child);
 
-    private static bool MinderHere(WorldState world, SmallChildRules rules, Household home, Npc child)
+    /// <summary>Alguém com idade ao lado dela. Quem está preso só olha o filho que está com ele na cela, nunca quem ficou, mesmo que a cadeia
+    /// seja na célula da casa.</summary>
+    internal static bool MinderHere(WorldState world, SmallChildRules rules, Household home, Npc child)
     {
+        bool cell = InCell(world, child);
         for (int i = 0; i < home.Members.Count; i++)
-            if (home.Members[i] is var id && id != child.Id && world.FindNpc(id) is { IsAlive: true } m && Together(world, m, child)
+            if (home.Members[i] is var id && id != child.Id && (cell ? id == child.MotherId : !world.IsTakenAway(id))
+                && world.FindNpc(id) is { IsAlive: true } m && Together(world, m, child)
                 && Minds(world, rules, m)) return true;
         return false;
     }

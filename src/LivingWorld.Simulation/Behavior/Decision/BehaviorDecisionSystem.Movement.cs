@@ -25,19 +25,21 @@ public sealed partial class BehaviorDecisionSystem
     {
         if (npc.ControllerId is not null || npc.ControlledAction is not null || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is not null) return;
         CellCoord here;
+        RoadSoFar? road = null;
         if (npc.CurrentAction == ActionType.Travel)
         {
             if (npc.TravelLegTo is not { } to || to == npc.CurrentLocation || npc.TravelLegEndMs <= nowMs) return;
             here = TravelPose.CellAt(world, npc, nowMs);
+            road = RoadOf(world, npc);
             npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
         }
         else if (LivingWorld.Simulation.Climate.Gales.AtOpenPost(world, npc)) here = LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, npc);
         else return;
         npc.ExitBuilding();
         var from = npc.CurrentLocation;
-        if (here == from) return;
-        MoveTracked(npc, here, now, occupancy);
-        if (npc.Arms is not null) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, from, here, now, occupancy); // #201: a do colo para com quem a leva
+        if (here != from) MoveTracked(npc, here, now, occupancy);
+        if (npc.Arms is not null && here != from) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, from, here, now, occupancy); // #201: a do colo para com quem a leva
+        PayRoad(world, null, npc, road);
     }
 
     private static string AmbientPurpose(ActionType action) => action switch

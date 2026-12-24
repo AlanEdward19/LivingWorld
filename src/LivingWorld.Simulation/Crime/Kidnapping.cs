@@ -151,6 +151,7 @@ internal static class Kidnapping
         LivingWorld.Simulation.Population.Family.ChildCare.Release(world, victim); // #201: tirada do colo, ou obrigado a largar quem levava
         Put(victim, home.Location, now);
         victim.SetCurrentAction(ActionType.Sleep, now);
+        LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, victim, now); // #1258
         ctx.LogEvent(WorldEventKind.Kidnapped,
             $"{offender.Id.Value}|{victim.Id.Value}|{motive}|{category}|{ransom}|{outcome.Seers}|{outcome.CaseId}", Theft.SourceName);
     }
@@ -289,6 +290,7 @@ internal static class Kidnapping
             if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, victim, LifeEventKind.Kidnapped, offender.Id.Value, now, place: heldAt);
             if (victim.Household is { } h && world.FindHousehold(h) is { } home) Put(victim, home.Location, now);
             victim.SetCurrentAction(ActionType.Idle, now);
+            LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, victim, now); // #1258
         }
 
         // a família sabe quem foi quando a vítima volta ou quando alguém viu o sequestro

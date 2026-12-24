@@ -87,6 +87,19 @@ func height(u: float) -> float:
 	return pow(10.0, y)
 
 
+## O nível (de 0 para cima) em que a vista tem `h` metros de altura.
+func level_of(h: float) -> float:
+	var low := 0.0
+	var high := MULTIVERSE
+	for _i in 24:
+		var mid := (low + high) * 0.5
+		if height(mid) < h:
+			low = mid
+		else:
+			high = mid
+	return high
+
+
 ## Quantas vezes 10 a altura muda por nível em `u`.
 func steepness(u: float) -> float:
 	return absf(log(height(u + 0.005) / height(u - 0.005)) / log(10.0)) / 0.01

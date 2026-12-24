@@ -15,6 +15,7 @@ using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.History.Books;
+using LivingWorld.Simulation.History.Trajectory;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Tests.Integration.Visual;
 using LivingWorld.Tests.Shared;
@@ -86,6 +87,33 @@ public class CityTrajectoryEndpointTests
         ApiContractTests.Optional(shape["milestones"]![0]!, "otherCity", "string");
         ApiContractTests.Optional(shape["milestones"]![0]!, "eventId", "number"); // nulo na fundação sem evento
         ApiContractTests.AssertMatchesContract("shape.city-trajectory-truth.json", shape);
+    }
+
+    /// <summary>#827: a fome do ano é de muita gente; a morte de uma pessoa, contada na mesma cidade, segue sendo de uma. Quem lê não recebe a contagem verdadeira.</summary>
+    [Theory]
+    [InlineData(WorldEventKind.Starvation, SocietyMilestones.Famine, "A fome matou várias pessoas no mesmo ano", "A fome causou uma morte")]
+    [InlineData(WorldEventKind.Dehydration, SocietyMilestones.Thirst, "A sede matou várias pessoas no mesmo ano", "A sede causou uma morte")]
+    [InlineData(WorldEventKind.Emigrated, SocietyMilestones.Emigration, "Várias pessoas foram embora no mesmo ano", "Alguém sem trabalho foi embora buscar a vida")]
+    [InlineData(WorldEventKind.Emigrated, SocietyMilestones.Arrival, "Várias pessoas chegaram no mesmo ano", "Alguém sem trabalho foi embora buscar a vida")]
+    public async Task The_bad_year_of_a_city_is_not_told_as_the_story_of_one_person(WorldEventKind kind, string milestone, string ofTheYear, string ofOne)
+    {
+        using var factory = NewFactory();
+        var world = factory.Services.GetRequiredService<WorldHost>().Current;
+        var city = NewCity(world);
+        var person = world.Npcs[0].Id;
+        Tell(new Fact(world.NextFactIdAndAdvance(), 9, kind, [], city.Id, 0.9, $"{milestone}|{city.Id.Value}|37|1|9"));
+        Tell(new Fact(world.NextFactIdAndAdvance(), 10, kind, [person], city.Id, 0.9, $"{person.Value}|x|{city.Id.Value}"));
+
+        string body = await factory.CreateClient().GetStringAsync($"/cities/{city.Id.Value}/trajectory");
+
+        Assert.Equal([ofTheYear, ofOne], JsonNode.Parse(body)!["tales"]!.AsArray().Select(t => t!["text"]!.GetValue<string>()));
+        Assert.DoesNotContain("37", string.Concat(JsonNode.Parse(body)!["tales"]!.AsArray().Select(t => t!["text"]!.GetValue<string>())));
+
+        void Tell(Fact fact)
+        {
+            world.AddFact(fact);
+            CanonSlotManager.Admit(city, new ReportState(world.NextReportIdAndAdvance(), fact.Id, city.Id, TransmissionMediumType.OralTradition, 0, 0.9, fact.Tick, fact.Tick), world.HistoryRules, fact.Tick);
+        }
     }
 
     /// <summary>A causa já foi gravada, não é marco, e só o que ainda espera na memória aponta para ela, passando por outro que também espera.</summary>
