@@ -477,18 +477,22 @@ public class CityVisitTests
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - start < 100 * 64, $"{GC.GetAllocatedBytesForCurrentThread() - start} B em 100 perguntas");
     }
 
-    /// <summary>#194: o poço muda a água, e com ela a sujeira, das casas em volta; a fama do bairro guardada tem de ver.</summary>
+    /// <summary>#194: o poço muda a água, e com ela a sujeira, das casas em volta; a fama do bairro guardada tem de ver o que seca sem que
+    /// prédio nem rua mudem.</summary>
     [Fact]
-    public void A_well_dug_in_the_quarter_changes_what_is_kept_about_it()
+    public void A_well_of_the_quarter_that_dries_changes_what_is_kept_about_it()
     {
         var s = Set();
-        double before = CitySights.DensePart(s.World, s.Town).Houses;
         var home = s.World.BuildingsIn(s.Town.Id).First(b => b.Position is not null && CityOccupancy.IsDwelling(s.World, b.BuildingTypeId)).Position!.Value;
-        (s.World.Ground!.Wells ??= []).Add(new LivingWorld.Simulation.Cities.Wells.Well
+        var well = new LivingWorld.Simulation.Cities.Wells.Well
         {
-            Id = s.World.Ground.NextWorkId++, City = s.Town.Id.Value, X = home.X - 1, Y = home.Y - 1, DepthM = 6, Level = 400,
-        });
+            Id = s.World.Ground!.NextWorkId++, City = s.Town.Id.Value, X = home.X - 1, Y = home.Y - 1, DepthM = 6, Level = 400,
+        };
+        (s.World.Ground.Wells ??= []).Add(well);
         LivingWorld.Simulation.Cities.Wells.WellSources.Changed(s.World);
-        Assert.NotEqual(before, CitySights.DensePart(s.World, s.Town).Houses);
+        double full = CitySights.DensePart(s.World, s.Town).Houses;
+        well.Dry = true;
+        LivingWorld.Simulation.Cities.Wells.WellSources.Changed(s.World);
+        Assert.NotEqual(full, CitySights.DensePart(s.World, s.Town).Houses);
     }
 }
