@@ -7,6 +7,7 @@ extends PanelContainer
 const Panels := preload("res://Scenes/panels.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 const Describe := preload("res://Scenes/inspector_describe.gd")
+const SkyWatch := preload("res://Scenes/sky/sky_watch.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const Works := preload("res://Store/work_book.gd")
 const WorkDescribe := preload("res://Scenes/work_describe.gd")
@@ -172,6 +173,8 @@ func refresh(auto: bool = false) -> void:
 	_kind.text = {"person": "Pessoa", "building": "Prédio", "city": "Cidade", "process": "Processo", "object": "Objeto",
 		"workplace": "Local de trabalho", "household": "Casa", "event": "Evento", "crop": "Lavoura", "animal": "Animal",
 		"fauna": "Bando", "leaving": "Espólio", "item": "Objeto inventado", "street": "Rua", "work": "Obra"}.get(kind, kind)
+	if kind == Registry.LEAVING and SkyWatch.from_the_sky(store.leavings.get(int(current.id), {})):
+		_kind.text = "Do céu"
 	back_button.disabled = history.is_empty()
 	follow_button.visible = kind in FOLLOWABLE
 	enter_button.visible = kind == Registry.BUILDING
@@ -321,7 +324,7 @@ func _describe_sync(entity: Dictionary) -> Dictionary:
 		Registry.FAUNA:
 			return Describe.fauna(store, String(id))
 		Registry.LEAVING:
-			return Describe.leaving(store, registry, int(id))
+			return Describe.leaving(store, registry, int(id), date_of)
 		Registry.STREET:
 			return Describe.street(store, String(id))
 		Registry.WORK: # AD-193

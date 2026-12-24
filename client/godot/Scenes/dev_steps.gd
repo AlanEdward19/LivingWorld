@@ -1962,6 +1962,8 @@ static func run(app: Node, steps: Array) -> void:
 				return
 			"cosmos": # #689: `cosmos:planeta`, `cosmos:sistema`, `cosmos:galaxia`, `cosmos:multiverso`… (Scenes/cosmos/cosmos_steps.gd)
 				await preload("res://Scenes/cosmos/cosmos_steps.gd").run(app, arg)
+			"skyfall": # #904: a queda e a chuva vistas do chão (Scenes/sky/sky_steps.gd)
+				await preload("res://Scenes/sky/sky_steps.gd").run(app, arg)
 			"mvopen", "mvpick", "mvfact", "mvask", "mvhome", "mvback", "mvclose", "mvinfo", "mvphoto", "mvcancel", "mvgo", "mvname", "mvtab", "mvline", "mvpin", "mventer", "mvdelete", "mvyes", "mvwalk", "mvdoor": # #695: a viagem no tempo
 				if await MultiverseSteps.run_step(app, name, arg, steps.slice(steps.find(step) + 1)):
 					return

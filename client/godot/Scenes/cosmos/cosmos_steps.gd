@@ -103,6 +103,8 @@ static func go(app, view, look: Dictionary) -> bool:
 ## #1181: segue uma nave. Sem nenhuma a caminho, ou com `anos`, usa a do exemplo, com `luz=1` (a olho nu) ou `luz=2` (observatório) como quem joga a vê.
 static func _craft(app, view, extra: Dictionary) -> void:
 	var data = view.data
+	if not extra.has("anos") and not extra.has("luz"):
+		await data.load_crafts()
 	if data.underway > 0 and not extra.has("anos") and not extra.has("luz"):
 		view.hud.oversee(true)
 		var limit := Time.get_ticks_msec() + 20000

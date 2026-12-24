@@ -193,7 +193,7 @@ static func leaving(raw: Dictionary) -> Dictionary:
 		"household_id": _int_or(raw.get("householdId")), "heir_household_id": _int_or(raw.get("heirHouseholdId")),
 		"tick": WorldTime.hours_of(raw, "atMs"), "units": _i(raw, "units", 0), "item_id": _int_or(raw.get("itemId")),
 		"design_id": _int_or(raw.get("designId")), "fetcher_id": _int_or(raw.get("fetcherId")),
-		"carrier_id": _int_or(raw.get("carrierId"))}
+		"carrier_id": _int_or(raw.get("carrierId")), "fell_ms": float(raw.fellMs) if raw.get("fellMs") != null else -1.0}
 
 
 ## Peça inventada: casa dona, quem leva, onde está, à venda; forma e material da peça raiz (o resto em /designs/{id}).
