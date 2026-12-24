@@ -58,6 +58,9 @@ public static class EventInvolvementReader
                 or WorldEventKind.Dehydration or WorldEventKind.Exhaustion or WorldEventKind.Accident or WorldEventKind.OldAge
                 => new(SubjectId: L(0)),
             WorldEventKind.Disease => new(SubjectId: L(0), Outcome: S(1)),
+            // #151: quem largou o trabalho pesado e com que capacidade (0–100); quem foi acolhido, por quem, em que casa e por que laço
+            WorldEventKind.RetiredFromWork => new(SubjectId: L(0), Amount: L(1)),
+            WorldEventKind.ElderTakenIn => new(SubjectId: L(0), OtherId: L(1), HouseholdId: L(2), Motive: S(3)),
             WorldEventKind.UnionEnded => new(SubjectId: L(0), OtherId: L(1), Outcome: S(2), HouseholdId: L(3)),
             WorldEventKind.RentUnpaid => new(HouseholdId: L(0), BuildingId: L(1), Amount: L(2)),
             WorldEventKind.Evicted => new(HouseholdId: L(0), BuildingId: L(1)),

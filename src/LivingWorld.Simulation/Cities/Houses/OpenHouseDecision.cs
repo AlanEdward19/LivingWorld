@@ -7,6 +7,8 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Health;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cities.Houses;
@@ -18,7 +20,10 @@ namespace LivingWorld.Simulation.Cities.Houses;
 internal static class OpenHouseDecision
 {
     /// <summary>A gente de uma cidade com falta: só, com moeda para a mesa; e atrás de cama.</summary>
-    internal sealed record Want(List<(Npc Npc, CellCoord Home)> Company, List<(Npc Npc, CellCoord Home, string Why)> Bed);
+    internal sealed record Want(List<Seeker> Company, List<Seeker> Bed);
+
+    /// <summary>Uma pessoa com falta, onde ela mora e, atrás de cama, por quê.</summary>
+    internal readonly record struct Seeker(Npc Npc, CellCoord Home, string Why);
 
     internal static Want Read(WorldState world, OpenHouseRules rules, City city, long mealPrice, long bedRent)
     {
@@ -28,11 +33,11 @@ internal static class OpenHouseDecision
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (npc.City != city.Id || npc.Household is not { } id || world.FindHousehold(id) is not { } home || home.PendingRelocationCity is not null) continue;
-            if (!BuildWorks.IsAdult(world, npc) || world.IsHeld(npc.Id)) continue; // #165: o preso não procura mesa nem cama
+            if (!BuildWorks.IsAdult(world, npc) || world.IsHeld(npc.Id) || HouseholdCare.IsDependent(world, npc.Id)) continue; // #165, #151: o preso e o idoso que depende de outro não procuram mesa nem cama
             bool lonely = 100 - npc.SocialAt(now) > world.NeedsRules.UrgencyThreshold
                 || (npc.Psyche is { } p && now < p.CalmFromTick && LivingWorld.Simulation.Cognition.PsycheMechanic.AffectOf(world, npc, now).Loneliness >= lonelyAt);
-            if (lonely && npc.Wallet.Amount >= mealPrice * rules.VisitsPerMonth) want.Company.Add((npc, home.Location));
-            if (BedNeed(world, rules, npc, home) is { } why && npc.Wallet.Amount >= bedRent * 2) want.Bed.Add((npc, home.Location, why));
+            if (lonely && npc.Wallet.Amount >= mealPrice * rules.VisitsPerMonth) want.Company.Add(new(npc, home.Location, ""));
+            if (BedNeed(world, rules, npc, home) is { } why && npc.Wallet.Amount >= bedRent * 2) want.Bed.Add(new(npc, home.Location, why));
         }
         return want;
     }
@@ -113,32 +118,31 @@ internal static class OpenHouseDecision
         return rules.MonthlyChance * opportunity * ((p.Ambition + p.Extroversion) / 200.0) * (1 - p.RiskAversion / 200.0);
     }
 
-    /// <summary>Quem atenderia: o adulto da casa sem emprego, e entre iguais o de mais convívio.</summary>
+    /// <summary>Pode receber quem chega: adulto que não está preso (#165), de cama nem depende de outro (#151). Quem largou o trabalho pesado
+    /// pode: servir a mesa de casa é leve.</summary>
+    internal static bool CanHost(WorldState world, Npc npc) =>
+        BuildWorks.IsAdult(world, npc) && !world.IsHeld(npc.Id) && !HouseholdCare.IsDependent(world, npc.Id) && !SickBehavior.IsBedridden(world, npc.Id);
+
+    /// <summary>Quem atenderia: o adulto da casa sem emprego, e entre iguais o de mais convívio; o aposentado só se não há outro.</summary>
     internal static Npc? KeeperOf(WorldState world, Household home)
     {
         Npc? best = null;
         int bestScore = int.MinValue;
         foreach (var id in home.Members)
         {
-            if (world.FindNpc(id) is not { IsAlive: true } npc || !BuildWorks.IsAdult(world, npc) || world.IsHeld(id)) continue;
-            int score = npc.Personality.Extroversion + (npc.Employer is null ? 100 : 0);
+            if (world.FindNpc(id) is not { IsAlive: true } npc || !CanHost(world, npc)) continue;
+            int score = npc.Personality.Extroversion + (npc.Employer is null ? 100 : 0) - (HouseholdCare.IsRetired(world, id) ? 1000 : 0);
             if (score > bestScore || (score == bestScore && npc.Id.Value < best!.Id.Value)) (best, bestScore) = (npc, score);
         }
         return best;
     }
 
-    private static (int Count, long First) Near<T>(List<T> people, Household home, int reach) where T : struct
+    private static (int Count, long First) Near(List<Seeker> people, Household home, int reach)
     {
         int count = 0;
         long first = -1;
-        foreach (var item in people)
+        foreach (var (npc, cell, _) in people)
         {
-            var (npc, cell) = item switch
-            {
-                ValueTuple<Npc, CellCoord> c => (c.Item1, c.Item2),
-                ValueTuple<Npc, CellCoord, string> b => (b.Item1, b.Item2),
-                _ => throw new InvalidOperationException(),
-            };
             if (npc.Household == home.Id || OpenHouses.Cells(cell, home.Location) > reach) continue;
             count++;
             if (first < 0 || npc.Id.Value < first) first = npc.Id.Value;
