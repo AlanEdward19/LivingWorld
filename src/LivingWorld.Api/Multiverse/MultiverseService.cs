@@ -181,11 +181,14 @@ public sealed partial class MultiverseService
             var view = View(registry, record);
             bool unpin = evenPinned && record.Pinned;
             if (unpin) registry.Pin(id, false);
-            string? held = HeldBy(id) ?? (Discard(registry, record) ? null : "este universo está em uso");
-            if (held is not null)
+            try
             {
-                if (unpin) registry.Pin(id, true);
-                return Outcome<UniverseView>.Refuse(409, held);
+                if (HeldBy(id) is { } held) return Outcome<UniverseView>.Refuse(409, held);
+                if (!Discard(registry, record)) return Outcome<UniverseView>.Refuse(409, "este universo está em uso");
+            }
+            finally
+            {
+                if (unpin) registry.Pin(id, true); // recusado ou com erro no disco, continua protegido; apagado, já não está no registro
             }
             Persist(registry);
             return view;

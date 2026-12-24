@@ -157,6 +157,11 @@ public class FactRewriteTests
         Assert.Equal(409, host.Service.Remove(line.Id, evenPinned: true).Status); // aberta
         Assert.Contains("pinned", host.View(line.Id).AnchorKinds); // recusada, a marca fica
         host.Enter(mother);
+        var held = host.Library.Held;
+        host.Library.Held = _ => throw new IOException("disco");
+        Assert.Throws<IOException>(() => host.Service.Remove(line.Id, evenPinned: true));
+        host.Library.Held = held;
+        Assert.Contains("pinned", host.View(line.Id).AnchorKinds); // o erro no meio também não tira a proteção
         Assert.True(host.Service.Remove(line.Id, evenPinned: true).Ok);
         Assert.Equal((0, null), (host.Service.Rewrites().Count, host.Library.Info(line.Id)));
     }
