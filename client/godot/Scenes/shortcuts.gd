@@ -64,6 +64,10 @@ static func handle(app, event: InputEvent) -> void:
 		if app.player_hud.is_active and not app.player_hud.body_keys_off():
 			app.strike_at(app.aim_point()) # #267: o golpe na pessoa sob a mira (Shift+clique também)
 		return
+	if app.player_mode and event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "person_menu"):
+		if not app.player_hud.typing():
+			app.player_menu.open() # #1189
+		return
 	if app.player_mode and event is InputEventKey and event.pressed and not event.keycode in PLAYER_KEYS:
 		return
 	if event is InputEventKey and event.pressed:
@@ -129,6 +133,8 @@ static func handle(app, event: InputEvent) -> void:
 					app.stage.set_floor(app.stage.interior_view.current_floor - 1)
 	elif event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_START or event.is_action_pressed("ui_cancel")):
 		escape(app) # controle: Start ou B fazem o mesmo que Esc
+	elif event is InputEventJoypadButton and event.pressed and app.player_mode and event.button_index == JOY_BUTTON_BACK:
+		app.player_menu.open() # #1189
 	elif event is InputEventJoypadButton and event.pressed and not app.player_mode:
 		match event.button_index: # #1190: quem observa, no controle: Select abre o menu, Y o "Mais" da ficha, A a ação principal
 			JOY_BUTTON_BACK:

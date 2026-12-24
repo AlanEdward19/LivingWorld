@@ -147,7 +147,7 @@ static func run(app: Node, steps: Array) -> void:
 				var view: Vector2 = app.get_viewport().get_visible_rect().size
 				var rects: Dictionary = {}
 				var named := {"card": frame.card, "busy": frame.busy_panel, "relation": frame.relation, "hints": frame.hints, "prompt": frame.prompt,
-					"guard": frame.guard_label, "cooldown": frame.cooldown, "clock": frame.clock_label, "goal": frame.goal_label, "speed": frame.speed_box}
+					"guard": frame.guard_label, "cooldown": frame.cooldown, "clock": frame.clock_label, "goal": frame.goal_label, "speed": frame.top_box}
 				for key in named:
 					if named[key] != null and named[key].is_visible_in_tree() and named[key].size.x > 0.0:
 						rects[key] = named[key].get_global_rect()
@@ -835,12 +835,25 @@ static func run(app: Node, steps: Array) -> void:
 					print("rooms: cômodo ", Vector2(box.position.x, box.position.z) / cell_size, " tam=", Vector2(box.size.x, box.size.z) / cell_size)
 				if arg == "cam":
 					print("rooms: braço=", snappedf(app.rig.arm, 0.01), " inclinação=", snappedf(rad_to_deg(app.rig.view_pitch), 0.1), " corpo=", app.player_hud.fine)
+			"quietui": # #1189: a tela de quem joga como no jogo de verdade (as medidas correm sem preferências); `quietui:known` com as teclas já aprendidas
+				var quiet = preload("res://Scenes/menu/game_settings.gd").new()
+				quiet.path = "user://quietui.cfg"
+				if arg == "known":
+					for lesson in app.AppUi.KeyLessons.TAUGHT.values() + ["show_all"]:
+						quiet.lessons[lesson] = 9
+				app.AppUi.quiet_player(app, quiet)
+				app.player_frame.focus.refresh()
+			"playermenu": # #1189: abre o menu da pessoa (`playermenu:time` o do relógio)
+				if arg == "time":
+					app.player_menu.open_time()
+				else:
+					app.player_menu.open()
 			"ruler": # #535: a régua do tempo como cada modo a mostra (rótulos, degrau marcado, dica); `ruler:open` abre o seletor do observador
 				var picker: OptionButton = app.clock_panel.speed_picker
 				var watched: Array = []
 				for ri in picker.item_count:
 					watched.append(picker.get_item_text(ri))
-				var played: Array = app.player_frame.speed_buttons.map(func(b): return String(b.text)) if app.player_frame != null else []
+				var played: Array = app.player_frame.speed_values.map(func(v): return app.player_frame.speed_text(int(v))) if app.player_frame != null else []
 				print("ruler: observador=", watched, " marcado=", picker.get_item_text(picker.selected) if picker.selected >= 0 else "", " dica=", picker.tooltip_text.replace("
 ", " "),
 					" | jogador=", played, " marcado=", app.player_frame.speed_now if app.player_frame != null else "", " visível=", app.player_frame.speed_box.visible if app.player_frame != null else false)

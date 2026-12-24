@@ -11,9 +11,10 @@ signal blocked_changed() ## #634: uma janela abriu ou fechou: o estado do relóg
 
 const BARS := [["health", "Saúde", Color("5fb36b")], ["hunger", "Fome", Color("e0a43a")], ["thirst", "Sede", Color("4aa3df")],
 	["sleep", "Sono", Color("9b7fd1")]]
-const HINTS := "WASD andar   Shift correr   Espaço pular   E interagir (segure: roda)   Clique ir até/interagir\nI mochila   J metas   O carreira   C câmera   Q ombro   + − zoom   F1 ajuda   Esc menu" ## #227: duas linhas (cabe em 1280); #543: só o que vale agora (casa, tempo e briga entram pelo contexto)
+const HINTS := "WASD andar   Shift correr   Espaço pular   E interagir (segure: roda)   Clique ir até/interagir\nI mochila   J metas   O carreira   C câmera   Q ombro   + − zoom   F1 ajuda   P menu" ## #227: duas linhas (cabe em 1280); #543: só o que vale agora (casa, tempo e briga entram pelo contexto)
 const HOME_HINTS := "B comprar   V paredes   " ## #543: comprar e cortar paredes só valem dentro de casa (fora o B e o V só dizem que não dá)
 const GoalsPanel := preload("res://Scenes/goals_panel.gd")
+const KeyLessons := preload("res://Scenes/key_lessons.gd") ## #1189
 const CareerPanel := preload("res://Scenes/career_panel.gd") ## #263: emprego, desempenho, contas e vagas (tecla O)
 const NeedIcon := preload("res://Scenes/need_icon.gd")
 const PackView := preload("res://Scenes/pack_view.gd") ## #456: a mochila de verdade (recipiente, capacidade, conteúdos)
@@ -33,7 +34,7 @@ const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: as teclas troc
 ## #574: cada dica de tecla é "<tecla> <palavra>" (o texto acima traz as padrão); trocada nas Opções, a faixa diz a nova.
 const KEYED_HINTS: Array[Array] = [["run", "correr"], ["jump", "pular"], ["interact", "interagir"], ["backpack", "mochila"],
 	["goals", "metas"], ["career", "carreira"], ["camera", "câmera"], ["shoulder", "ombro"], ["buy", "comprar"], ["walls", "paredes"],
-	["strike", "golpe"]]
+	["strike", "golpe"], ["person_menu", "menu"]]
 const COMBAT_HINTS := "   R golpe   Botão direito/F bloquear   Ctrl esquivar" ## #234: combate (o golpe é R ou Shift+clique parado); #543: só numa briga (o motor diz o golpe, a guarda ou o golpe recebido)
 ## #543 (auditoria AAA): o leiaute do HUD do jogador. O cartão tem largura fixa no canto de baixo à esquerda (o texto quebra em vez de alargar
 ## e invadir a faixa de teclas); a faixa de teclas e os avisos moram à direita dele, embaixo; a dica do E fica logo abaixo do miolo da tela.
@@ -81,8 +82,14 @@ var career_label: Label ## #263: cargo e próximo turno (ou "no trabalho até...
 var career_panel: PanelContainer ## #263: a carreira por inteiro (tecla O)
 var clock_label: Label
 var speed_box: HBoxContainer ## #260: pausa/1×/2×/3× no canto de cima (só quando o motor deixa: sozinho no mundo)
-var speed_buttons: Array[Button] = []
-var speed_values: Array = [] ## #261: o valor que cada botão pede ao motor (0 = pausa, depois a lista de velocidades do cenário); as teclas 0–9 pegam daqui
+var top_box: HBoxContainer ## #1189: os botões fixos: `speed_box` (pausa e velocidade) e o ☰ da pessoa
+var pause_button: Button
+var speed_button: Button ## abre a lista das velocidades (player_menu.gd)
+var menu_button: Button ## abre o menu da pessoa (tecla P)
+var lessons = null ## #1189: key_lessons.gd, as teclas que a pessoa já sabe; nulo = a faixa inteira sempre
+var _speed_view: Dictionary = {}
+var _running_speed := 1 ## a última velocidade com o tempo andando: o ▶ volta a ela
+var speed_values: Array = [] ## #261: o valor que cada degrau pede ao motor (0 = pausa, depois a lista de velocidades do cenário); as teclas 0–9 pegam daqui
 var speed_now := 1 ## o degrau aceso (#634: com o mundo parado é a pausa, não a velocidade de antes)
 var engine_speed := 1 ## #634: a velocidade que o motor diz (0 pausa; a janela aberta não a muda)
 var skipping := false ## #634: o motor está pulando o tempo
@@ -345,17 +352,25 @@ func _init() -> void:
 	pause_label = _label(14, Color("ffe9a6"))
 	pause_band.add_child(pause_label)
 	add_child(pause_band)
+	top_box = HBoxContainer.new() # #1189: os três botões fixos de quem joga: pausa, velocidade e o menu da pessoa
+	top_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	top_box.offset_top = 12
+	top_box.offset_right = -16
+	top_box.offset_left = -16
+	top_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	top_box.add_theme_constant_override("separation", 4)
+	add_child(top_box)
 	speed_box = HBoxContainer.new()
-	speed_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	speed_box.offset_top = 12
-	speed_box.offset_right = -16
-	speed_box.offset_left = -190
-	speed_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	speed_box.add_theme_constant_override("separation", 4)
-	speed_box.alignment = BoxContainer.ALIGNMENT_END
 	speed_box.visible = false
-	add_child(speed_box)
-	_build_speed_buttons(DEFAULT_SPEEDS)
+	top_box.add_child(speed_box)
+	pause_button = _clock_button(speed_box, "", func(): show_clock(); speed_chosen.emit(_running_speed if speed_now == 0 else 0))
+	speed_button = _clock_button(speed_box, "", Callable()) # #1189: a lista das velocidades (player_menu.gd)
+	speed_button.tooltip_text = "Velocidade do tempo e dormir"
+	menu_button = _clock_button(top_box, "☰", Callable())
+	menu_button.tooltip_text = "Menu do personagem (%s)" % PlayPrefs.label("person_menu")
+	speed_values = [0] + DEFAULT_SPEEDS
+	show_clock()
 	goal_label = _label(14, Color(1, 1, 1, 0.9)) # #543: mais claro (a meta é lida de dia, sobre o céu claro)
 	goal_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	goal_label.offset_top = 40
@@ -406,6 +421,7 @@ func _init() -> void:
 	backing.content_margin_right = 8.0
 	backing.content_margin_top = 2.0
 	backing.content_margin_bottom = 2.0
+	_hints_back = backing
 	hints.add_theme_stylebox_override("normal", backing)
 	add_child(hints)
 	cooldown = ProgressBar.new() # #234: recarga discreta sob a mira (só enquanto o corpo se recupera do golpe)
@@ -540,6 +556,9 @@ func refresh_keys() -> void:
 func _refresh_hints() -> void:
 	if hints != null:
 		var text := hint_text(_hint_speeds, _hint_combat, _hint_inside)
+		if lessons != null:
+			text = lessons.trim(text)
+		hints.add_theme_stylebox_override("normal", _hints_back if text != "" else StyleBoxEmpty.new()) # aprendidas todas, não sobra nem o fundo
 		if text != hints.text:
 			wake_hints() # #573: o contexto mudou: a faixa volta a 100%
 		hints.text = text
@@ -580,6 +599,42 @@ func _dim_hints_later(token: int) -> void:
 func _input(event: InputEvent) -> void:
 	if _hints_rest > 0.0 and event is InputEventKey and event.pressed and not event.echo:
 		wake_hints()
+	if lessons == null or blocked or not is_visible_in_tree():
+		return
+	if event is InputEventKey and event.pressed and not event.echo and not _typing():
+		learn(lessons.pressed(event))
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		learn(lessons.used("click"))
+
+
+func _typing() -> bool:
+	var owner := get_viewport().gui_get_focus_owner()
+	return owner is LineEdit or owner is TextEdit
+
+
+## #1189: a faixa mudou: aprendeu uma tecla (a dica dela sai) ou apertou uma que não faz nada (a faixa inteira volta por uns segundos).
+func learn(changed: bool) -> void:
+	if not changed:
+		return
+	_refresh_hints()
+	if lessons.recalling():
+		_recall_token += 1
+		_forget_later(_recall_token)
+
+
+var _recall_token := 0
+var _hints_back: StyleBoxFlat
+
+
+func _forget_later(token: int) -> void:
+	await get_tree().create_timer(KeyLessons.RECALL_S + 0.05).timeout
+	if token == _recall_token and is_inside_tree():
+		_refresh_hints()
+
+
+## O corpo está dentro de um prédio (comprar e paredes valem).
+func is_inside() -> bool:
+	return _hint_inside
 
 
 static func _wrap(label: Label, width: float) -> Label:
@@ -604,6 +659,8 @@ static func _label(size: int, color: Color) -> Label:
 
 ## O corpo como o motor o diz (ficha `/npcs/{id}`): nome, o que faz e as quatro barras.
 func set_body(name: String, action: String, needs: Dictionary) -> void:
+	if name != name_label.text:
+		focus.greet() # #1189: corpo novo: a ficha inteira por uns segundos
 	name_label.text = name
 	_engine_action = action
 	_show_action()
@@ -750,9 +807,10 @@ func _process(delta: float) -> void:
 
 ## #929: do cartão, o que a luta recolhe: o bloco da vida, a fila e as barras que não são a saúde nem estão na linha vermelha.
 ## `every` traz também o que agora está vazio ou crítico: na volta nada pode ficar transparente.
-func life_parts(every := false) -> Array[Control]:
+## #1189: em repouso (`rest`) a fila de ações fica: ela é do que se está fazendo agora.
+func life_parts(every := false, rest := false) -> Array[Control]:
 	var parts: Array[Control] = [life]
-	if every or _queue_size > 0:
+	if every or _queue_size > 0 and not rest:
 		parts.append(queue_label)
 	for id in _rows:
 		if id != "health" and (every or not _rows[id].critical):
@@ -765,12 +823,12 @@ func fight_sides() -> Array:
 	return [[hints, "self_modulate:a"], [goal_label, "modulate:a"], [relation, "modulate:a"], [turn_box, "modulate:a"]]
 
 
-func place_fight(folded: bool) -> void:
+func place_fight(folded: bool, rest := false) -> void:
 	life.visible = not folded
-	queue_label.visible = _queue_size > 0 and not folded
+	queue_label.visible = _queue_size > 0 and (rest or not folded)
 	_show_turn_box()
 	fight_hint.text = "%s mostra tudo" % PlayPrefs.label("show_all")
-	fight_hint.visible = folded
+	fight_hint.visible = folded and not (rest and lessons != null and lessons.knows("show_all"))
 	for id in _rows:
 		var kept: bool = id == "health" or _rows[id].critical
 		_rows[id].row.visible = kept or not folded
@@ -778,7 +836,7 @@ func place_fight(folded: bool) -> void:
 			_rows[id].row.modulate.a = 1.0 if kept else 0.0
 	if folded:
 		life.modulate.a = 0.0
-		queue_label.modulate.a = 0.0
+		queue_label.modulate.a = 1.0 if rest else 0.0
 
 
 var floor_label: Label = null ## #595: o "Andar 1 de 2" da casa (é da cena da casa; o HUD só o põe na pilha, acima da faixa de teclas)
@@ -847,7 +905,7 @@ func place_toasts() -> void:
 func hud_layout() -> Dictionary:
 	var out := {}
 	var named := {"card": card, "busy": busy_panel, "relation": relation, "hints": hints, "prompt": prompt, "guard": guard_label,
-		"cooldown": cooldown, "clock": clock_label, "goal": goal_label, "speed": speed_box, "turn": turn_box, "away": away_panel,
+		"cooldown": cooldown, "clock": clock_label, "goal": goal_label, "speed": top_box, "turn": turn_box, "away": away_panel,
 		"floor": floor_label}
 	for key in named:
 		var node: Control = named[key]
@@ -1147,10 +1205,9 @@ func set_speed(view: Dictionary) -> void:
 	skipping = bool(view.get("skipping", false)) # #535: o tempo pula (dormir, acelerar, crescer, ação longa): o Pular fica marcado
 	var list: Array = TimeRuler.rungs_of(view)
 	if speed_values.size() != list.size() + 1 or speed_values.slice(1) != list:
-		_build_speed_buttons(list)
-	for i in speed_buttons.size(): # #535: os degraus valem no tempo do motor (o pulo só para quem pode pular)
-		speed_buttons[i].tooltip_text = TimeRuler.tooltip(int(speed_values[i]), i, view)
-		speed_buttons[i].disabled = int(speed_values[i]) == TimeRuler.SKIP and not can_skip_time
+		speed_values = [0]
+		speed_values.append_array(list)
+	_speed_view = view
 	var keys := list.size() if can else 0 # #543: sem poder mudar o tempo (outro jogador no mundo), a faixa não oferece as teclas do tempo
 	if keys != _hint_speeds:
 		_hint_speeds = keys
@@ -1179,8 +1236,31 @@ func show_clock() -> void:
 		pause_label.text = pause_text(menu_panel != null and menu_panel.visible)
 		place_pause_band()
 	speed_now = ClockState.lit(state, engine_speed)
-	for i in speed_buttons.size():
-		speed_buttons[i].set_pressed_no_signal(int(speed_values[i]) == speed_now)
+	if pause_button == null:
+		return
+	if state == ClockState.RUNNING:
+		_running_speed = engine_speed
+	pause_button.text = "▶" if speed_now == 0 else "II"
+	pause_button.tooltip_text = "Soltar o tempo (%s)" % speed_text(_running_speed) if speed_now == 0 else TimeRuler.tooltip(0, 0, _speed_view)
+	speed_button.text = "%s ▾" % ("Pausado" if speed_now == 0 else speed_text(speed_now))
+
+
+## #1189: os degraus como itens do menu do relógio, com a marca no que vale agora (o mesmo de antes, um botão por degrau). O pulo só para
+## quem pode pular.
+func speed_entries() -> Array:
+	var out: Array = []
+	for i in speed_values.size():
+		var value := int(speed_values[i])
+		var entry := {"id": "speed%d" % i, "text": "Pausa" if value == 0 else ("Pular o tempo" if value == TimeRuler.SKIP else speed_text(value)),
+			"on": value == speed_now, "tip": TimeRuler.tooltip(value, i, _speed_view), "run": func(): speed_chosen.emit(value)}
+		if value != 0:
+			entry.text += "  ·  %s por segundo" % TimeRuler.rate_text(value, _speed_view)
+		if i <= 9:
+			entry["key"] = KEY_0 + i
+		if value == TimeRuler.SKIP and not can_skip_time:
+			entry["off"] = "O tempo só pula quando você está sozinho no mundo"
+		out.append(entry)
+	return out
 
 
 ## #261: a lista de velocidades do motor (`speeds`; sem ela, 1..`maxSpeed` como na #260).
@@ -1202,30 +1282,20 @@ func speed_for_key(digit: int) -> int:
 	return int(speed_values[digit]) if digit >= 0 and digit < speed_values.size() else NO_KEY
 
 
-func _build_speed_buttons(list: Array) -> void:
-	for child in speed_box.get_children():
-		speed_box.remove_child(child)
-		child.queue_free()
-	speed_buttons.clear()
-	speed_values = [0]
-	speed_values.append_array(list)
-	speed_box.offset_left = -(16 + 44 * speed_values.size())
-	for i in speed_values.size():
-		var value := int(speed_values[i])
-		var button := Button.new()
-		button.text = speed_text(value)
-		button.tooltip_text = speed_tip(i, value)
-		button.toggle_mode = true
-		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(40, 30)
-		for state in [["normal", Color(0.05, 0.06, 0.09, 0.72)], ["hover", Color(0.15, 0.17, 0.22, 0.85)], ["pressed", Color("b0873a")]]:
-			var look := _style(state[1], 8)
-			look.content_margin_left = 8 # #535: sete degraus (com "Pular") cabem ao lado da meta em 1280 px
-			look.content_margin_right = 8
-			button.add_theme_stylebox_override(state[0], look)
-		button.pressed.connect(func(): show_clock(); speed_chosen.emit(value)) # #634: o clique não deixa dois acesos; o motor diz o novo
-		speed_box.add_child(button)
-		speed_buttons.append(button)
+func _clock_button(parent: Control, text: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(40, 30)
+	for state in [["normal", Color(0.05, 0.06, 0.09, 0.72)], ["hover", Color(0.15, 0.17, 0.22, 0.85)], ["pressed", Color("b0873a")]]:
+		var look := _style(state[1], 8)
+		look.content_margin_left = 8
+		look.content_margin_right = 8
+		button.add_theme_stylebox_override(state[0], look)
+	if action.is_valid():
+		button.pressed.connect(action)
+	parent.add_child(button)
+	return button
 
 
 ## A dica sob a mira: "E  Comprar comida (5) · Banca", ou nada. `text` é a linha do motor ("Alvo: Verbo ...").
