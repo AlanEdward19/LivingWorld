@@ -208,3 +208,49 @@ func test_a_long_history_is_built_over_several_frames_and_stops_when_the_window_
 		await tree.process_frame
 	eq(window.rows.size(), built, "fechada, não monta mais nada")
 	window.queue_free()
+
+
+## Trocar de visão ou de cidade no meio da montagem não mistura as duas listas nem deixa sobra.
+func test_changing_view_or_city_in_the_middle_of_the_building_shows_only_the_last_one() -> void:
+	var many := []
+	var tales := {"a": [], "b": []}
+	for i in 400:
+		many.append(MILESTONES.milestones[1].merged({"firstAtMs": i * H, "lastAtMs": i * H}, true))
+		for id in tales:
+			tales[id].append({"reportId": i, "kind": "Starvation", "text": "%s%d" % [id, i], "toldAtMs": i * H, "toldMagnitude": 0.8})
+	var transport := _transport()
+	transport.on("GET /cities/a/trajectory?view=truth", {"status": 200, "body": MILESTONES.merged({"milestones": many}, true)})
+	for id in tales:
+		transport.on("GET /cities/%s/trajectory?view=belief" % id, {"status": 200, "body": {"cityId": id, "view": "belief", "tales": tales[id]}})
+	var window := _window(transport)
+	tree.root.add_child(window)
+	var truth := range(400).map(func(i): return "dia %d: Partidas" % i)
+	for change in [
+			["relatos → verdade", func(): window.show_city("a", "Alfa"), func(): await window.set_view("truth"), truth],
+			["verdade → relatos", func(): window.set_view("truth"), func(): await window.set_view("belief"), range(400).map(func(i): return "dia %d: a%d" % [i, i])],
+			["verdade → outra cidade", func(): window.set_view("truth"), func(): await window.show_city("b", "Beta"), range(400).map(func(i): return "dia %d: b%d" % [i, i])]]:
+		change[1].call()
+		await tree.process_frame
+		check(window.rows.size() > 0 and window.rows.size() < 400, "%s: parou no meio (%d)" % [change[0], window.rows.size()])
+		await change[2].call()
+		for _i in 40:
+			await tree.process_frame # a montagem abandonada teria tempo de pôr o resto dela
+		check(window.rows.map(func(r): return r.title) == change[3], "%s: só a última lista, inteira e em ordem" % change[0])
+		eq(window._list.get_child_count(), 400, change[0])
+	window.queue_free()
+
+
+## O nome que se dá no console do jogo é o que fica na auditoria de quem leu a verdade.
+func test_the_name_given_in_the_console_goes_with_the_reading_of_the_truth() -> void:
+	OS.set_environment("LW_ENGINE_SCOPE_TOKEN", "chave-de-teste")
+	var fake := Inspector.transport()
+	fake.on("GET /cities/city-a/trajectory?view=belief", {"status": 200, "body": TALES})
+	fake.on("GET /cities/city-a/trajectory?view=truth", {"status": 200, "body": MILESTONES})
+	var app = await Inspector.make_app(tree, fake)
+	app.admin_window.actor_input.text = " Joana "
+	app.admin_window.actor_input.text_changed.emit(" Joana ")
+	await app.open_city_history("city-a")
+	await app.society.set_view("truth")
+	OS.unset_environment("LW_ENGINE_SCOPE_TOKEN")
+	eq(fake.headers_of.get("GET /cities/city-a/trajectory?view=truth"), [{"X-Engine-Scope": "chave-de-teste", "X-Admin-Actor": "Joana"}])
+	app.queue_free()

@@ -176,6 +176,23 @@ public class CityTrajectoryEndpointTests
         Assert.All(entries, a => Assert.Equal(world.CurrentDate.TotalHours, a.Tick));
     }
 
+    /// <summary>Ninguém lê a verdade sem ficar registrado: se a auditoria não grava, a resposta não sai, e o mundo não fica preso.</summary>
+    [Fact]
+    public async Task When_the_audit_cannot_be_written_the_truth_is_not_told_and_the_tales_still_are()
+    {
+        using var factory = NewFactory();
+        var city = NewCity(factory.Services.GetRequiredService<WorldHost>().Current);
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add(HistoryEndpoints.ScopeHeader, Token);
+        using (var scope = factory.Services.CreateScope())
+            scope.ServiceProvider.GetRequiredService<WorldDbContext>().Database.ExecuteSqlRaw("ALTER TABLE AdminAudit RENAME TO Broken");
+
+        var truth = await client.GetAsync($"/cities/{city.Id.Value}/trajectory?view=truth");
+        Assert.Equal(HttpStatusCode.InternalServerError, truth.StatusCode);
+        Assert.DoesNotContain("milestones", await truth.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/cities/{city.Id.Value}/trajectory")).StatusCode);
+    }
+
     /// <summary>O tick muda o mundo com a trava na mão: quem lê espera por ela já para achar a cidade, e não só para ler o log.</summary>
     [Theory]
     [InlineData("belief")]

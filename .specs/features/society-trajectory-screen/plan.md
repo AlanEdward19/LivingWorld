@@ -35,7 +35,7 @@ O motor já sabe contar a história de uma cidade (fatias A e D), mas nada a mos
 8. Vazio, recusa e erro têm texto próprio.
 9. A cidade absorvida, que não tem retrato ao vivo, abre o próprio painel e a própria história; as outras citadas aparecem pelo nome.
 10. Quem leu a verdade fica na auditoria do console (`city.truth`): o nome de `X-Admin-Actor`, a cidade e quantos marcos recebeu. Relato,
-    recusa e cidade desconhecida não entram.
+    recusa e cidade desconhecida não entram. Se a auditoria não grava, a verdade não sai.
 11. As duas visões esperam a trava do tick já para achar a cidade.
 12. A lista longa entra aos poucos, sem travar o quadro, e para se a janela fecha ou troca de visão.
 
