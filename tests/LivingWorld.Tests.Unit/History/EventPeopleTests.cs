@@ -203,13 +203,14 @@ public class EventPeopleTests
         "compradorId", "mortoId", "pacienteZeroId", "ladraoId", "criancaId", "quemSaiuId", "infielId", "traidoId", "aprendizId", "maeId", "donoId",
         "autorId", "agressorId", "denuncianteId", "acusadoId", "herdeiroId", "vitimaId", "tomadorId", "pagadorId", "quemId", "quem", "observadorId",
         "quemVoltouId", "fantasmaId", "criançaId", "vendedorId", "paiId", "quemSoubeId", "quemAtravessaId", "spouseBId", "npcBId", "quemDecidiuId", "doenteId",
+        "liderId", "novoLiderId", "antigoLiderId",
     ];
 
     private static readonly HashSet<string> Things =
     [
         "motivo", "reportId", "bookId", "correctsFactId", "cidadeId", "encounterId", "plantId", "doençaId", "domicilioId", "localId", "oficinaId",
         "viagemId", "fall", "casaId", "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId", "ventoEmDécimosDeMetroPorSegundo", "animalId",
-        "culturaNovaId",
+        "culturaNovaId", "organizacaoId",
     ];
 
     private static IEnumerable<(WorldEventKind Kind, string[] Fields)> DocumentedPayloads()

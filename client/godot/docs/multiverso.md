@@ -12,7 +12,7 @@
    mundo, sem pergunta. O risco é refeito a cada resposta do motor, com o que soltar agora faria e quem está reagindo em volta.
 4. **Soltar desiste** e devolve o corpo na hora; o aviso diz o que isso custou. Depois que o mundo começa a se desfazer já não há volta.
 5. Do outro lado ele cai e se levanta tonto. Se mudou de tempo, o relógio diz **Que dia é hoje?** até ele ler um jornal, conversar ou viver um dia ali.
-6. **F6**, **Tempo ⟲** na barra e **Linhas do tempo** na pausa abrem o diário: o que ele sabe de cada linha. Dali não se vai a lugar nenhum.
+6. **F6**, **☰ › Linhas do tempo** e a pausa abrem o diário: o que ele sabe de cada linha. Dali não se vai a lugar nenhum.
 
 ## Para quem administra o mundo
 

@@ -18,10 +18,10 @@ var app
 var data: Data
 var screen: TimeScreen = null
 var passage: Passage = null
-var button: Button = null
 var diary: DiaryScreen = null
 var stage: CrossingStage = null ## a passagem que se abre no corpo, ou a tontura da chegada
 var _watching := false
+var offered := false ## este mundo tem linhas do tempo: o menu ☰ (#1190) e a pausa ganham a opção
 var door: PortalDoor = null ## a passagem aberta na rua, à espera de quem ande até ela
 var _opening := false
 var _paused := false ## o relógio corria e esta tela o parou
@@ -33,22 +33,18 @@ func _init(p_app) -> void:
 	data = Data.new(app.api)
 
 
-## Pergunta uma vez se este mundo tem linhas do tempo; tendo, a barra ganha o botão e a pausa, a opção.
+## Pergunta uma vez se este mundo tem linhas do tempo; tendo, o menu ☰ e a pausa ganham a opção.
 func offer() -> void:
-	if not await data.probe() or not is_instance_valid(app) or button != null or app.world_button == null:
+	if not await data.probe() or not is_instance_valid(app) or offered:
 		return
-	button = Button.new()
-	button.text = "Tempo ⟲"
-	button.tooltip_text = "O que a pessoa que você conduz sabe das linhas do tempo (F6)"
-	button.pressed.connect(visit)
-	app.world_button.add_sibling(button)
+	offered = true
 	app.admin_window.offer_lines(open)
 	if app.pause_menu != null:
 		app.pause_menu.offer_time_travel()
 	watch_date()
 
 
-## O que a tecla, a barra e a pausa abrem: quem conduz alguém lê o diário, que não leva a lugar nenhum.
+## O que a tecla, o menu ☰ e a pausa abrem: quem conduz alguém lê o diário, que não leva a lugar nenhum.
 func visit() -> bool:
 	if app.player_hud.is_active:
 		return await open_diary()

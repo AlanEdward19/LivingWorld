@@ -115,7 +115,7 @@ func _build() -> void:
 	frame.offset_right = -20
 	panel.add_child(frame)
 	var box := VBoxContainer.new()
-	box.custom_minimum_size.x = 0 if arriving else 400
+	box.custom_minimum_size.x = 260 if arriving else 400
 	box.add_theme_constant_override("separation", 8)
 	frame.add_child(box)
 	step_label = Kit.text("", box, 20, Kit.GOLD)

@@ -1,6 +1,6 @@
 extends Control
 ## Primeiros passos dentro do mundo: na primeira vez, 6 dicas curtas, uma por vez, presas perto da parte da tela de que
-## falam (Enter: próxima · Esc: pular todas). Ficam lembradas nas preferências locais; o botão "?" reabre. Também
+## falam (Enter: próxima · Esc: pular todas). Ficam lembradas nas preferências locais; a Ajuda (F1) reabre. Também
 ## guarda o painel de Ajuda com todos os atalhos.
 
 signal finished()
@@ -11,10 +11,10 @@ const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const TIPS: Array[Dictionary] = [
 	{"text": "Arraste com o botão direito do mouse para andar pelo mundo. A rodinha aproxima e afasta (ou use W A S D e Q/E).", "anchor": ""},
 	{"text": "Clique numa pessoa para saber quem ela é: nome, família e o que está fazendo agora.", "anchor": "inspector"},
-	{"text": "Na ficha, aperte Seguir (ou a tecla F) e a câmera vai junto com a pessoa.", "anchor": "inspector"},
-	{"text": "Aqui fica o tempo: pausar, andar um passo e acelerar.", "anchor": "clock_panel"},
+	{"text": "Na ficha, o botão grande é a ação principal e o resto fica em Mais. A tecla F segue a pessoa com a câmera.", "anchor": "inspector"},
+	{"text": "Aqui fica o tempo: pausar e acelerar.", "anchor": "clock_panel"},
 	{"text": "Aperte N para ir ao próximo acontecimento, ou V para só assistir o mundo acontecer.", "anchor": "minimap"},
-	{"text": "Esqueceu algo? O botão ? mostra as dicas e os atalhos de novo. Esc abre o menu de pausa.", "anchor": "help_button"},
+	{"text": "Tudo o mais está neste menu: camadas do mapa, lista de pessoas, ajuda e opções (tecla C).", "anchor": "menu_button"},
 ]
 ## #222: com um personagem, a ajuda mostra os comandos do jogo (o resto é do observador).
 const PLAYER_SHORTCUTS: Array[Array] = [
@@ -62,7 +62,9 @@ const SHORTCUTS: Array[Array] = [
 	["Ver quem é", "clique numa pessoa, casa ou cidade"],
 	["Voltar na ficha", "Backspace"],
 	["Entrar numa casa", "duplo clique · PgUp/PgDn troca o andar"],
-	["Seguir", "F (ou botão Seguir na ficha)"],
+	["Menu", "C (no controle, Select)"],
+	["Mais opções da ficha · ação principal", "O · Enter (no controle, Y · A)"],
+	["Seguir", "F"],
 	["Próximo acontecimento", "N"],
 	["Só assistir", "V"],
 	["Lista de pessoas", "L"],
@@ -78,10 +80,10 @@ const SHORTCUTS: Array[Array] = [
 	["Prédio de trás sob o cursor", "Tab · Alt + rodinha"],
 	["Som liga/desliga", "M"],
 	["Minimapa", "K"],
-	["Fechar janela · menu de pausa", "Esc"],
+	["Fechar janela ou ficha · menu de pausa", "Esc"],
 	["Diário das linhas do tempo (mundo que as tem)", "F6"], # #1167
 	["Console do mundo", "F8"],
-	["Esta ajuda", "? ou F1"],
+	["Esta ajuda", "F1"],
 	["Voltar ao menu principal", "F10"],
 ]
 

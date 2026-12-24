@@ -117,6 +117,7 @@ public static partial class ScenarioRunner
         new SettlementFoundingSystem(),
         new SpatialSettlementFoundingSystem(),
         new LivingWorld.Simulation.Cultures.CultureSystem(), // #115: a virada do ano da cultura, com cidades e casas do ano já no lugar
+        new LivingWorld.Simulation.Organizations.OrganizationSystem(), // #116: o mês das organizações, com laços, casas e cidades do mês já no lugar
         new PlayerSearchSystem(),
         new LivingWorld.Simulation.Cognition.DeathNews(), // #144: só por evento agendado
         new LivingWorld.Simulation.Multiverse.PassageSystem(), // #1166: a travessia em etapas (só eventos agendados)

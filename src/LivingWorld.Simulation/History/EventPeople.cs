@@ -17,15 +17,17 @@ public static class EventPeople
     {
         WorldEventKind.Birth => [2, 0, 1],
         WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded or WorldEventKind.StillBirth
-            or WorldEventKind.DeathNewsHeard // #144: quem soube e quem morreu
-            or WorldEventKind.PassageWitnessed => FirstTwo, // #1166: quem reagiu e quem atravessa
-        WorldEventKind.CourtshipRejected or WorldEventKind.CombatEncounterStarted => [1, 2],
+            or WorldEventKind.PassageWitnessed // #1166: quem reagiu e quem atravessa
+            or WorldEventKind.DeathNewsHeard => FirstTwo, // #144: quem soube e quem morreu
+        WorldEventKind.CourtshipRejected or WorldEventKind.CombatEncounterStarted
+            or WorldEventKind.OrganizationLeaderChanged => [1, 2], // #116: o novo líder e o antigo
 
         // o primeiro número é de outra coisa, e a pessoa vem depois
         WorldEventKind.OutbreakStarted // doença|paciente zero
             or WorldEventKind.ProfitDrawn or WorldEventKind.VentureFounded or WorldEventKind.WorkplaceBankrupt // oficina|dono
             or WorldEventKind.LoanRepaid or WorldEventKind.LoanDefaulted // empréstimo|tomador
-            or WorldEventKind.LeavingsLeft or WorldEventKind.LeavingsCollected => Second, // espólio|morto ou quem recolheu
+            or WorldEventKind.LeavingsLeft or WorldEventKind.LeavingsCollected // espólio|morto ou quem recolheu
+            or WorldEventKind.OrganizationFounded or WorldEventKind.OrganizationJoined or WorldEventKind.OrganizationLeft => Second, // #116: organização|quem fundou, entrou ou saiu
         WorldEventKind.SettlementFounded => [2], // cidade|mãe|fundador
         WorldEventKind.LoanGranted or WorldEventKind.StructureDamaged => [3], // tomador; autor do dano
         WorldEventKind.WorkMaterialArrived => [7], // quem trouxe a carga
@@ -49,6 +51,7 @@ public static class EventPeople
             or WorldEventKind.RelicFell or WorldEventKind.WindStorm or WorldEventKind.GaleBegan or WorldEventKind.GaleWarning or WorldEventKind.GalePassed
             or WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied or WorldEventKind.DraftAnimalSold // animal e casa (#179)
             or WorldEventKind.CultureEmerged // #115: povos e cidade
+            or WorldEventKind.OrganizationDissolved // #116: a organização e a cidade
             or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
         WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic or WorldEventKind.DiseaseExtinct => None, // #166: o número é da doença
 
@@ -96,9 +99,9 @@ public static class EventPeople
             or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed
             or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
             or WorldEventKind.WorkMaterialShort or WorldEventKind.CultureEmerged => 1,
-        WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed or WorldEventKind.DiseaseIntroduced => 2,
+        WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed or WorldEventKind.DiseaseIntroduced or WorldEventKind.OrganizationDissolved => 2,
         WorldEventKind.DiseaseEmerged => 5,
-        WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied => 3,
+        WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied or WorldEventKind.OrganizationFounded => 3,
         _ => -1,
     };
 

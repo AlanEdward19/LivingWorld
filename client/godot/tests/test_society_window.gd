@@ -5,6 +5,7 @@ const SocietyWindow := preload("res://Scenes/society_window.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
 
+const ActionMenu := preload("res://Scenes/action_menu.gd")
 const Inspector := preload("res://tests/test_inspector.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 
@@ -160,7 +161,7 @@ func test_the_credential_goes_only_with_the_truth() -> void:
 
 
 ## A absorvida não tem retrato ao vivo (404): o painel é dela, e o botão abre a história dela, não a da cidade que estava aberta antes.
-func test_the_button_of_an_absorbed_city_opens_its_own_history() -> void:
+func test_the_sheet_of_an_absorbed_city_opens_its_own_history() -> void:
 	var fake := Inspector.transport()
 	fake.on("GET /cities/", {"status": 200, "body": {"cityId": "city-b", "view": "belief", "tales": []}})
 	var app = await Inspector.make_app(tree, fake)
@@ -171,16 +172,22 @@ func test_the_button_of_an_absorbed_city_opens_its_own_history() -> void:
 		"state": {"id": "city-b", "name": "Beta", "mergedIntoCityId": "city-a"}, "links": [], "events": []}})
 	await app.inspector.inspect(Registry.ref(Registry.CITY, "city-a"))
 	await app.inspector.inspect(Registry.ref(Registry.CITY, "city-b"))
-	eq([app.city_panel.city_id, app.city_panel.city_name, app.city_panel.treasury_button.visible], ["city-b", "Beta", false])
+	eq([app.city_panel.city_id, app.city_panel.city_name], ["city-b", "Beta"])
+	var offered := ActionMenu.ids(app.inspector.actions_now())
+	for id in ["enter_city", "treasury", "anonymous"]:
+		check(not id in offered, "a cidade que acabou não oferece %s: %s" % [id, offered])
+	eq(app.inspector.main_button.text, "História da cidade", "a principal da cidade que acabou")
 	check("não existe mais" in app.city_panel.text, app.city_panel.text)
 
-	app.city_panel.find_children("*", "Button", true, false).filter(func(b): return b.text == "História da cidade")[0].pressed.emit()
+	await app.inspector.choose("history")
 	await tree.process_frame
 	eq(app.society._title.text, "História de Beta")
 	eq(fake.calls.filter(func(c): return "/trajectory" in c), ["GET /cities/city-b/trajectory?view=belief"] as Array[String])
 
 	await app.inspector.inspect(Registry.ref(Registry.CITY, "city-a"))
-	eq(app.city_panel.treasury_button.visible, true, "a cidade viva tem tesouro de novo")
+	offered = ActionMenu.ids(app.inspector.actions_now())
+	for id in ["history", "treasury"]:
+		check(id in offered, "a cidade viva tem %s: %s" % [id, offered])
 	app.queue_free()
 
 

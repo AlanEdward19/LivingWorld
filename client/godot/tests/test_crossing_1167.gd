@@ -97,8 +97,8 @@ func test_the_key_and_the_button_open_a_diary_that_leads_nowhere() -> void:
 	eq(app.multiverse.diary.find_children("*", "Button", true, false).size(), 1, "só há o que fechar")
 	app.multiverse.close()
 	check(not app.multiverse.active(), "fecha")
-	app.multiverse.button.pressed.emit()
-	check(await wait_until(func(): return app.multiverse.diary != null), "a barra também")
+	app.pause_menu.time_button.pressed.emit()
+	check(await wait_until(func(): return app.multiverse.diary != null), "a pausa também")
 	eq(_asked(transport, "POST /multiverse"), 0, "nada foi pedido ao motor")
 	app.queue_free()
 
@@ -269,6 +269,8 @@ func test_who_lands_falls_and_gets_up() -> void:
 	app.multiverse.land()
 	var stage = app.multiverse.stage
 	check(stage != null and stage.arriving, "a tontura tem cena")
+	await tree.process_frame
+	check(stage.step_label.size.x >= 200.0 and stage.step_label.size.y < 80.0, "a frase da chegada cabe deitada, e não uma letra por linha: %s" % stage.step_label.size)
 	check(not app.player_hud.input_blocked.call(), "quem o prende é o motor, não a tela")
 	transport.on("GET /multiverse/crossing", _heard(null))
 	check(await wait_until(func(): return app.multiverse.stage == null, 400), "e passa")
