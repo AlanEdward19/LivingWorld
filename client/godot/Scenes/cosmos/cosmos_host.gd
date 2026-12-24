@@ -160,7 +160,7 @@ func calm() -> bool:
 
 ## O mapa passa a ter esta célula no meio: é ali que a descida termina. Devolve o deslocamento, como `map_camera`.
 func aim(cell: Vector2i) -> Vector2:
-	app.rig.target = Vector3(cell.x + 0.5, app.rig.target.y, cell.y + 0.5)
+	app.rig.center_on(Grid.to_world(cell))
 	return map_camera().offset
 
 

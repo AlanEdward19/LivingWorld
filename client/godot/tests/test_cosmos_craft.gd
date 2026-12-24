@@ -9,6 +9,9 @@ const Sample := preload("res://Scenes/cosmos/cosmos_sample.gd")
 const Craft := preload("res://Scenes/cosmos/cosmos_craft.gd")
 const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
+const Host := preload("res://Scenes/cosmos/cosmos_host.gd")
+const Rig := preload("res://Scenes/camera_rig.gd")
+const Grid := preload("res://Scenes/grid.gd")
 const NOW := 1.0e10
 
 
@@ -121,6 +124,25 @@ func test_who_only_plays_also_ends_where_the_light_fell() -> void:
 	v.step(Kit.DT)
 	eq(v.host.aimed, Vector2i(3, 4), "a luz sumiu e a câmera desce onde ela caiu")
 	await _drop(v)
+
+
+class _Game:
+	var rig := Rig.new()
+	var store := {"map_size": Vector2i(20, 20)}
+
+
+## A mira move a câmera do mapa de verdade: só trocar o alvo a deixava parada onde estava antes da subida.
+func test_the_map_is_already_centered_where_it_fell() -> void:
+	var game := _Game.new()
+	tree.root.add_child(game.rig)
+	game.rig.focus(Vector3(9, 0, 9))
+	var offset := Host.new(game).aim(Vector2i(3, 4))
+	eq(game.rig.position, Grid.to_world(Vector2i(3, 4)), "a queda no meio da vista")
+	eq(offset, (Vector2(3.5, 4.5) - Vector2(10, 10)) * Grid.cell_meters)
+	for _i in 5:
+		game.rig._process(0.1)
+	eq(game.rig.position, Grid.to_world(Vector2i(3, 4)), "e um passeio antigo não a tira de lá")
+	game.rig.queue_free()
 
 
 func test_an_order_shows_the_chance_before_and_after() -> void:
