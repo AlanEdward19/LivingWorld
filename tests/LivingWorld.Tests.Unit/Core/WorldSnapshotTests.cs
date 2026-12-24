@@ -138,15 +138,16 @@ public class WorldSnapshotTests
         world.UsePeriodRules([new(LivingWorld.Simulation.Periods.PeriodTransformationKind.Disappear, [1], [], 9_000)]); // #910: sem regra declarada some do snapshot
         world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules { UniverseId = "u" }); // #688: sem o bloco some do snapshot
         world.RestoreSky(new LivingWorld.Simulation.Cosmos.SkyLedger { ScannedToMs = 9, Agenda = [new(7, "a")], BlackoutUntilMs = 5, Dust = [new() { Id = "d", StartMs = 3, PeakCenti = 200 }] }); // #688: só existe com o bloco Cosmos
-        world.RestorePossession(new LivingWorld.Simulation.Players.PossessionLedger { Suspicions = [new() { Observer = 1, Body = 2, Value = 10, Tick = 3 }] }); // AD-197f: livro vazio some do snapshot
+        world.RestorePossession(new LivingWorld.Simulation.Players.PossessionLedger { Suspicions = [new() { Observer = 1, Body = 2, Value = 10, Tick = 3, Seen = new(1, 2, 0, 0, 5), Untold = [4] }] }); // AD-197f: livro vazio some do snapshot
         world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules()); // #690: sem o bloco Multiverse some do snapshot
         world.RestoreAfterlife(new LivingWorld.Simulation.Extraordinary.Afterlife.AfterlifeLedger // #217: livro vazio some do snapshot
         {
             Fallen = [new() { Npc = 1, Tick = 2, RetryTick = 3, Shares = [new(2, 5)], Shops = [new(1, 2)] }],
-            Hauntings = [new() { Ghost = 1, Building = 1, X = 1, Y = 1, EveryHours = 6, Strength = 50, DepartsAtTick = 90, RetryTick = 4, Witnesses = [2], Dread = [new() { Household = 1, Value = 10 }] }],
+            Hauntings = [new() { Ghost = 1, Building = 1, X = 1, Y = 1, EveryHours = 6, Strength = 50, AppearedAtTick = 3, DepartsAtTick = 90, RetryTick = 4, Witnesses = [2], Dread = [new() { Household = 1, Value = 10 }] }],
             PastLives = [new() { Child = 2, Donor = 1, X = 1, Y = 1, Kept = new([new(3, 10, 10, 10)], [new(LivingWorld.Domain.Extraordinary.PastLifeTrace.Mother, 40, 3)], [new(LivingWorld.Domain.Cognition.LifeEventKind.PastLifeMet, 1, 2, 3, 4)]) }],
         });
         world.RestoreReturnNews(new LivingWorld.Simulation.Players.ReturnNewsLedger { Entries = [new() { Npc = 1, BackTick = 2, Days = 3, Unaware = [new() { Id = 2, Strength = 50 }], Knowers = [3] }] }); // #63: sem notícia correndo o livro some do snapshot
+        world.RestoreDeathNews(new LivingWorld.Simulation.Cognition.DeathNewsLedger { Entries = [new() { Dead = 1, Tick = 2, Home = 3, Waiting = [new() { Id = 2, Scale = 1 }], Knowers = [3] }] }); // #144: sem morte por saber o livro some do snapshot
         world.RestoreTrees(new LivingWorld.Simulation.Players.TreeLedger { Cuts = [new() { X = 3, Y = 4, Left = 2, AtMs = 5000 }] }); // #243: livro de árvores vazio some do snapshot
         world.RestoreLights(new LivingWorld.Simulation.Objects.LightLedger { On = [new() { Building = 1, Piece = 2 }] }); // #258: sem luz ligada some do snapshot
         world.RestoreDoors(new LivingWorld.Simulation.Objects.DoorLedger { Marks = [new() { Building = 1, Ax = 1, Ay = 1, Bx = 2, By = 1, State = 1, Who = 1, Why = "privacy", SinceMs = 1, Knocks = [2] }] }); // #325: sem porta mexida o livro some do snapshot
@@ -162,6 +163,7 @@ public class WorldSnapshotTests
             Errands = [new() { Npc = 2, For = 1, Kind = "remedy", Place = 1, AtMs = 5, BackMs = 6, Done = true }],
             Tally = new(StringComparer.Ordinal) { ["cold|visit"] = 1 },
         });
+        world.RestoreMakings(new LivingWorld.Simulation.Objects.MakingLedger { Kinds = [new() { Id = "made-1", Inventor = 1 }] }); // #304: sem peça inventada some do snapshot
         world.RestoreCareers(new LivingWorld.Simulation.Careers.CareerLedger // #263: livro de carreiras vazio some do snapshot
         {
             Jobs = [new() { Npc = 1, Career = "escritorio", Level = 1, Employer = 1, Good = 1, Bad = 1, Absences = 1, Score = 50, Shifts = 2, Earned = 3, ShiftDay = 1, DepartMs = 1, ArriveMs = 2, WorkEndMs = 3, ReturnMs = 0, PendingScore = 5 }],
@@ -273,7 +275,19 @@ public class WorldSnapshotTests
             CombatEncounterStatus.Active));
         world.AddEnvironmentTemperatureAdjustment(new EnvironmentTemperatureAdjustment(
             world.Map.Regions[0].Id, 1.5f, world.CurrentDate.TotalHours + 24));
+        FillFineStepMemory(world);
         return world;
+    }
+
+    /// <summary>#771: o que o mundo salvo no meio do passo fino lembra; sem nada a lembrar, cada campo some do snapshot.</summary>
+    internal static void FillFineStepMemory(WorldState world)
+    {
+        world.NoteStep(fine: true);
+        world.PendingTradeContacts.Add(new(new NpcId(1), new NpcId(2), new WorkplaceId(1), ResourceId: 1, Value: 3));
+        LivingWorld.Simulation.Economy.Labor.LaborValueIndex.BuildForTick(world).In(world.Npcs[0].City);
+        world.Npcs[0].PendingPowerInvocation = new LivingWorld.Domain.Extraordinary.PendingPowerInvocation("sample-power", "foresight.preview:Work", world.Npcs[1].Id);
+        LivingWorld.Simulation.Extraordinary.Mechanics.ForesightMechanic.Restore(world,
+            [new(world.CurrentDate.TotalHours, world.Npcs[0].Id, ActionType.Work, LivingWorld.Domain.Shared.ResolutionResult.Success)]);
     }
 
     // --- Cobertura por reflexão (task 7 / critério "cobertura do snapshot por reflexão") ---

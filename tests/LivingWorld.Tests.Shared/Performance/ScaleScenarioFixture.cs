@@ -138,14 +138,14 @@ public static class ScaleScenarioFixture
                 // AD-179: LW_AD179=off tira o chão da história e a carga no passo (separa custo de código de mundo com rua desde o dia 0)
                 (false, false) => (Environment.GetEnvironmentVariable("LW_AD179") == "off", Environment.GetEnvironmentVariable("LW_AD184") == "off") switch
                 {
-                    (true, var off184) => LivingWorld.Domain.Cities.CityLayoutRules.Default with { Streets = (off184 ? LivingWorld.Domain.Cities.StreetRules.Default.WithoutAd184() : LivingWorld.Domain.Cities.StreetRules.Default) with { HistoryRounds = 0, CarryPmPerKg = 0, SiteLoadKg = 0, NearestJob = !Ad185Off } },
+                    (true, var off184) => ScenarioRunner.DefaultCityLayout with { Streets = (off184 ? ScenarioRunner.DefaultCityLayout.Streets.WithoutAd184() : ScenarioRunner.DefaultCityLayout.Streets) with { HistoryRounds = 0, CarryPmPerKg = 0, SiteLoadKg = 0, NearestJob = !Ad185Off } },
                     // AD-184: LW_AD184=off mede a obra como na AD-179 (casa e oficina sem obra)
-                    (false, true) => LivingWorld.Domain.Cities.CityLayoutRules.Default with { Streets = LivingWorld.Domain.Cities.StreetRules.Default.WithoutAd184() with { NearestJob = !Ad185Off } },
+                    (false, true) => ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets.WithoutAd184() with { NearestJob = !Ad185Off } },
                     // AD-185: LW_AD185=off tira a ida de verdade à água e o emprego mais perto de casa
-                    _ => Ad185Off ? LivingWorld.Domain.Cities.CityLayoutRules.Default with { Streets = LivingWorld.Domain.Cities.StreetRules.Default with { NearestJob = false } } : null,
+                    _ => Ad185Off ? ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { NearestJob = false } } : null,
                 },
                 (true, false) => LivingWorld.Domain.Cities.CityLayoutRules.Off,
-                (var off, true) => (off ? LivingWorld.Domain.Cities.CityLayoutRules.Off : LivingWorld.Domain.Cities.CityLayoutRules.Default)
+                (var off, true) => (off ? LivingWorld.Domain.Cities.CityLayoutRules.Off : ScenarioRunner.DefaultCityLayout)
                     with
                 { Streets = LivingWorld.Domain.Cities.StreetRules.Off },
             }),
@@ -154,6 +154,9 @@ public static class ScaleScenarioFixture
             plantSpeciesRules: ScalePlantSpeciesRules,
             objectCatalog: objectCatalog,
             extraordinary: extraordinary,
+            // #606: LW_MEASURE_LIGHT=1 mede com a cama seguindo o sol, como nos mundos do menu
+            actionCatalog: Environment.GetEnvironmentVariable("LW_MEASURE_LIGHT") == "1"
+                ? ScenarioRunner.DefaultActionCatalog with { Rhythm = ScenarioRunner.DefaultLivingRhythm with { Light = ScenarioRunner.DefaultLight } } : null,
             climateRules: climateRules,
             naturalWaterRules: Ad185Off ? LivingWorld.Domain.Economy.NaturalWaterRules.Default with { Fetch = LivingWorld.Domain.Economy.WaterFetchRules.Off } : null);
 

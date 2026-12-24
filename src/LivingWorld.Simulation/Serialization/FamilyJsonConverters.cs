@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Population.Family;
@@ -22,8 +23,15 @@ public sealed class RelationshipKeyConverter : JsonConverter<RelationshipKey>
         return new RelationshipKey(new NpcId(long.Parse(parts[0])), new NpcId(long.Parse(parts[1])));
     }
 
-    public override void WriteAsPropertyName(Utf8JsonWriter writer, RelationshipKey value, JsonSerializerOptions options) =>
-        writer.WritePropertyName($"{value.From.Value},{value.To.Value}");
+    // Uma chave por relação do mundo a cada gravação: escrita direto em UTF-8, sem um texto por chave (#144).
+    public override void WriteAsPropertyName(Utf8JsonWriter writer, RelationshipKey value, JsonSerializerOptions options)
+    {
+        Span<byte> name = stackalloc byte[41]; // dois Int64 com sinal e a vírgula
+        value.From.Value.TryFormat(name, out int from, provider: CultureInfo.InvariantCulture);
+        name[from++] = (byte)',';
+        value.To.Value.TryFormat(name[from..], out int to, provider: CultureInfo.InvariantCulture);
+        writer.WritePropertyName(name[..(from + to)]);
+    }
 }
 
 /// <summary>Mesma necessidade de <see cref="RelationshipKeyConverter"/>, para a chave
