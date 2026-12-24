@@ -1715,6 +1715,8 @@
      "when": [{"kind": "stock", "id": "3", "max": 0}, {"kind": "stock", "id": "1", "min": 4}, {"kind": "need", "id": "hunger", "below": 75, "above": 35}]},
     {"id": "garden", "use": "water", "afterSession": true, "weight": 3, "oncePerDay": true, "taste": {"traits": {"agreeableness": 2, "riskaversion": 2}, "aspirations": {"comfort": 3, "creativity": 3}, "skill": 9, "perSkill": 0.3},
      "when": [{"kind": "owns", "id": "plant", "min": 1}]},
+    {"id": "fair-stroll", "kind": "outing", "afterSession": true, "name": "passear na feira", "weight": 45, "need": "social", "perDeficit": 0.5, "oncePerDay": true, "when": [],
+     "outing": {"place": "fair", "store": 7, "stayMin": [25, 50], "effects": [{"need": "fun", "perHour": 15}, {"need": "social", "perHour": 10}], "daylight": true, "dry": true}},
     {"id": "walk", "kind": "outing", "afterSession": true, "name": "caminhar pelo bairro", "weight": 3, "need": "fun", "perDeficit": 0.2, "oncePerDay": true, "taste": {"traits": {"conscientiousness": 2, "extroversion": 1}, "aspirations": {"comfort": 2}, "skill": 8, "perSkill": 0.4},
      "outing": {"place": "walk", "walkMin": 5, "stayMin": [20, 45], "effects": [{"need": "fun", "perHour": 25}, {"need": "sleep", "perHour": -6}, {"need": "hunger", "perHour": -4}], "practice": [{"skill": 8, "perHour": 3}]},
      "when": [{"kind": "need", "id": "sleep", "above": 45}]},
@@ -1882,12 +1884,15 @@
    "minuteCost": 0.75, "shelfWear": 0.1,
    "stores": [
     {"locationType": 6, "walkMin": 22, "shelfWear": 0.1},
-    {"locationType": 7, "walkMin": 0, "freshOnly": true, "fair": {"nearMin": 15, "belowDays": 3, "targetDays": 5, "stayMin": 30, "stalls": 4}}]},
+    {"locationType": 7, "walkMin": 0, "freshOnly": true, "fair": {"nearMin": 15, "belowDays": 4, "targetDays": 5, "stayMin": 30, "stalls": 4,
+     "sellers": {"minAgeYears": 18, "chance": 0.4, "jobless": 0.5, "cut": 0.5, "homesPerStall": 5, "perStall": 30, "setupMin": 15, "minHours": 2, "pauseHours": 2, "snack": 12,
+      "pauseGains": [{"need": "thirst", "amount": 30}, {"need": "bladder", "amount": 60}],
+      "effects": [{"need": "social", "perHour": 5}, {"need": "fun", "perHour": 2}, {"need": "sleep", "perHour": -1}]}}}]},
   "mealsOut": {"resource": 3, "hungerBelow": 65, "cookMin": 60, "slackMin": 10, "tiredBelow": 40, "tiredEveryHours": 72, "pointCoins": 0.15, "takeaway": true, "takeawayHoldMin": 120, "choresWait": true,
    "places": [
     {"locationType": 8, "walkMin": 5, "stayMin": 20, "diet": 0.35, "gains": [{"need": "hunger", "amount": 45}, {"need": "thirst", "amount": 15}, {"need": "fun", "amount": 5}]},
     {"locationType": 9, "walkMin": 10, "stayMin": 45, "diet": 0.75, "gains": [{"need": "hunger", "amount": 60}, {"need": "thirst", "amount": 20}, {"need": "fun", "amount": 14}, {"need": "social", "amount": 8}]}],
-   "lunch": {"box": [{"resource": 3, "share": 1}, {"resource": 1, "share": 0.9}], "packMin": 30}},
+   "lunch": {"box": [{"resource": 3, "share": 1}, {"resource": 1, "share": 0.9}, {"resource": 4, "share": 0.9}], "packMin": 30, "plate": 60}},
   "supply": [
    {"locationType": 6, "resource": 1, "keep": 300, "everyDays": 2, "unitCost": 1, "hour": 6},
    {"locationType": 7, "resource": 1, "keep": 120, "everyDays": 1, "unitCost": 1, "hour": 6},
@@ -1925,6 +1930,8 @@
     "accept": {"base": 0.35, "altruism": 0.25, "affection": 0.4, "trust": 0.3, "favor": 0.3, "kin": 0.4},
     "graceDays": 14, "gratitude": 4, "debt": 10, "repaidTrust": 5, "lateTrust": -10, "answerHours": 3}},
   "texts": {
+   "goSell": "{who} foi vender na feira.",
+   "sold": "{who} voltou da feira: +{coins} pelas vendas.",
    "goFair": "{who} saiu para a feira: é dia dela, e o fresco sai mais barato.",
    "goStore": "{who} saiu para a compra da semana: {place}.",
    "storedFrom": "{who} voltou da compra ({place}) com {n} de comida ({coins} moedas) e guardou tudo.",

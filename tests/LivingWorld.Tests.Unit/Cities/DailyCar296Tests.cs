@@ -5,6 +5,7 @@ using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
@@ -254,6 +255,31 @@ public class DailyCar296Tests
         Rain(true);
         Assert.NotNull(Go(11, 0)); // na chuva também
         Assert.Null(Go(5, 0));
+    }
+
+    /// <summary>O carro e o veículo que a casa inventou (#304) não saem na mesma ida: vai-se no que chega antes, e quem vai de carro não leva o outro nem conta como quem andou.</summary>
+    [Theory]
+    [InlineData(2.8, true)]
+    [InlineData(14.0, false)]
+    public void The_car_and_the_ride_the_house_made_never_leave_on_the_same_trip(double mps, bool byCar)
+    {
+        var run = Couple(body: false, 18, 275);
+        run.Host.Cycle(run.Service);
+        var (world, who) = (run.World, run.Marina);
+        world.AddKind(new ObjectDescriptor("made-1", "vehicle", [], 0, []), new HomeItem("made-1", "seat", 60, 0, 1000, Ride: new HomeRide(mps, 2)), new HomeHeft(20, 300),
+            new PlanGoal("made-1", "made-1", "x", 0, []));
+        world.MakingsLedger().Kinds.Add(new MadeKind { Id = "made-1", Inventor = -1, Ride = new RideShape(2, 0.6, 0.04, 1.1, 0.06) });
+        var edit = HomeCommands.Editable(world, HomeOf(world, who));
+        edit.Added.Add(new EditedPiece("made-1", 0, 0, 2, 2, 0));
+        edit.Touch();
+        long now = Now(world), walk = 40 * Minute, go = ShopTrip.GoMs(world, who, walk, 0, 20, now, onFoot: false);
+        Assert.Equal(byCar, DailyCar.GoMs(world, who, walk, 0, 20, now) == go);
+        Assert.Equal(byCar, go < Making.TripMs(world, who, walk, now));
+        double walked = Making.WalkedHours(world, who, now);
+        ShopTrip.Leave(world, Ctx(world), who, (now + go, now + 2 * go + 20 * Minute), "ga", "gb", now, who.CurrentLocation, null, walk);
+        Assert.Equal(byCar, HomeOf(world, who).Edit!.Trip is not null);
+        Assert.Equal(byCar ? 0 : 1, world.Makings!.Out.Count);
+        Assert.Equal(walked, Making.WalkedHours(world, who, now), 6);
     }
 
     /// <summary>Um carro, um motorista: com alguém da casa ao volante, mesmo sem encomenda nenhuma no livro dela, os outros vão a pé; quem dirige o carro de outra casa não conta.</summary>

@@ -47,7 +47,20 @@ public sealed record HomeCraft(int Hours, IReadOnlyDictionary<string, long> Mate
 /// <summary>Um móvel à venda: o objeto do catálogo, a categoria, o preço (moeda do mundo), a beleza que dá ao cômodo (pode ser negativa), o recurso em que a loja o guarda, se
 /// precisa ficar encostado na parede e em que cômodos pode ficar (nulo = em qualquer um).</summary>
 public sealed record HomeItem(
-    string Object, string Category, long Price, double Beauty, int Resource, bool Wall = false, IReadOnlyList<string>? Rooms = null, HomeCraft? Craft = null);
+    string Object, string Category, long Price, double Beauty, int Resource, bool Wall = false, IReadOnlyList<string>? Rooms = null, HomeCraft? Craft = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HomeRide? Ride = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Parts = null)
+{
+    /// <summary>#304: a peça é <paramref name="id"/> ou o leva embutido (<c>Parts</c>: as peças de que a inventada é feita).</summary>
+    public bool Includes(string id)
+    {
+        if (Object == id) return true;
+        if (Parts is { } parts)
+            for (int i = 0; i < parts.Count; i++)
+                if (parts[i] == id) return true;
+        return false;
+    }
+}
 
 /// <summary>Pintura de piso ou de parede: cor (hex), beleza (média no cômodo, vale pela fração pintada) e preço por célula de piso ou por trecho de parede.</summary>
 public sealed record HomePaint(string Id, string Name, string Kind, string Color, double Beauty = 0, long Price = 0, bool Default = false);

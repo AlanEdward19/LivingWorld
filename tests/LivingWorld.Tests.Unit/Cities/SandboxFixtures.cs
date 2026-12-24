@@ -67,6 +67,19 @@ public static class SandboxFixtures
         return root;
     }
 
+    /// <summary>#1027: a feira que abre sozinha, como antes (sem <c>fair.sellers</c> nem o passeio na feira): o controle, e o mundo do teste que mede outra coisa numa cena achada nele.</summary>
+    public static JsonObject WithoutFairSellers(JsonObject root)
+    {
+        var fair = Shopping349(root)["groceries"]!["stores"]!.AsArray().Select(s => s!["fair"]).First(f => f is not null)!.AsObject();
+        fair.Remove("sellers");
+        fair["belowDays"] = 3;
+        var plan = (root["DayPlan"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!).DeepClone();
+        var items = plan["pastimes"]!["items"]!.AsArray();
+        foreach (var item in items.Where(i => i!["id"]!.ToString() == "fair-stroll").ToList()) items.Remove(item);
+        root["DayPlan"] = plan;
+        return root;
+    }
+
     public static JsonObject WithoutFurnitureShop(JsonObject root)
     {
         WithoutTradesman(root); // #431: o ofício de reparos tem o posto na loja: sai junto com ela
@@ -78,7 +91,16 @@ public static class SandboxFixtures
         foreach (var start in starts.Where(n => n!["Member"]!.ToString() is "Marcos" or "Helena" or "Seu Tomás").ToList()) starts.Remove(start); // #285: o marceneiro saiu junto com a loja
         var extends = root["CatalogExtends"]!.AsArray();
         foreach (var node in extends.Where(n => n!.ToString() == "home-build").ToList()) extends.Remove(node);
+        WithoutMaking304(root); // #304: sem o bloco Home não há onde vender nem pôr a peça nova
         return DropOrphanTenancies(root); // #263: o aluguel da Helena sai com ela
+    }
+
+    /// <summary>#304: sem a invenção no sandbox, para o teste que tira do cenário o que ela exige (<c>Home</c>, <c>DayPlan.goals</c>) ou que mede a agenda de antes dela.</summary>
+    public static JsonObject WithoutMaking304(JsonObject root)
+    {
+        var extends = root["CatalogExtends"]!.AsArray();
+        foreach (var node in extends.Where(n => n!.ToString() == "making").ToList()) extends.Remove(node);
+        return root;
     }
 
     /// <summary>#272: o período traz também os três vizinhos (Helena, Marcos e Dona Lúcia, as famílias 4 e 5). Os testes de emprego, contas e dinheiro do casal, do comerciante e do marceneiro (#263, #264) querem o mundo de antes da

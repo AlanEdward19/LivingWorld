@@ -40,14 +40,14 @@ public static class DailyCar
     {
         if (RulesOf(world) is not { } rule || walkMs <= rule.ShortWalkMin * MinuteMs) return null; // perto: nem olha a casa
         if (walkMs <= rule.MinWalkMin * MinuteMs && units < rule.LoadUnits && WeatherNow.RowAt(world, npc.CurrentLocation) is not { Kind: not Precipitation.None }) return null;
-        if (DriveMs(world, rule, walkMs) is not { } go || go >= walkMs || !CanDrive(world, rule, npc) || HomeLife.HomeOf(world, npc) is not { } home || !AtHome(world, npc, home)) return null;
+        if (DriveMs(world, rule, walkMs) is not { } go || go >= Making.TripMs(world, npc, walkMs, nowMs) || !CanDrive(world, rule, npc) || HomeLife.HomeOf(world, npc) is not { } home || !AtHome(world, npc, home)) return null;
         return Needed(world, rule, npc, nowMs, nowMs + 2 * go + stayMin * MinuteMs) ? null : go;
     }
 
     /// <summary>A ida ao turno: de carro, se a caminhada é longa e é desta pessoa que o carro é de manhã (<see cref="Commuter"/>); senão a pé. A hora de sair de casa sai desta conta.</summary>
     public static long CommuteMs(WorldState world, Npc npc, long walkMs)
     {
-        if (RulesOf(world) is not { } rule || walkMs <= rule.MinWalkMin * MinuteMs || DriveMs(world, rule, walkMs) is not { } go || go >= walkMs) return walkMs;
+        if (RulesOf(world) is not { } rule || walkMs <= rule.MinWalkMin * MinuteMs || DriveMs(world, rule, walkMs) is not { } go || go >= Making.TripMs(world, npc, walkMs, world.CurrentDate.TotalMilliseconds)) return walkMs; // #304: o veículo que a casa fez e que chega antes
         return HouseOf(world, npc) is { } house && Commuter(world, rule, house)?.Id == npc.Id && HomeLife.HomeOf(world, npc) is { } home && AtHome(world, npc, home) ? go : walkMs;
     }
 

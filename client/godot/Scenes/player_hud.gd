@@ -124,6 +124,8 @@ var accelerate_button: Button
 var growth_row: GrowthRowScript ## #220
 var wake_button: Button
 var _last_wake := ""
+var _lodging_id := -1 ## #908: a pensão onde o corpo mora e que já foi dita (-1 = nenhuma)
+var _dangers := {} ## #908: id -> texto dos perigos de vida já avisados e que seguem (sede, fome, frio)
 ## AD-197p: no modo jogador (3ª/1ª pessoa) o topo é compacto: nome, ritmo, menu e sair. As ordens (ações, poderes, dormir e
 ## acelerar) ficam num menu que solta o cursor (Tab ou o botão); a mira mostra só o nome curto do que o E alcançaria, da oferta do motor.
 var rpg := false
@@ -292,6 +294,8 @@ func apply_time(view: Dictionary) -> void:
 	wake_button.visible = skipping and is_active
 	wake_button.text = "Acordar" if bool(view.get("sleeping", false)) else ("Parar de crescer" if bool(view.get("growing", false)) else "Parar de acelerar")
 	growth_row.apply(view, is_active)
+	_note_dangers(view.get("danger"))
+	_note_lodging(view.get("lodging"))
 	var reason := String(view.get("lastWakeReason", "")) if view.get("lastWakeReason") != null else ""
 	if _wake_status_until_ms > 0 and Time.get_ticks_msec() >= _wake_status_until_ms:
 		_wake_status_until_ms = 0
@@ -330,7 +334,55 @@ func refresh_time() -> void:
 		server_forgot()
 		return
 	if response.ok and response.body is Dictionary and is_active:
+		var died := loss_text(response.body, npc_id, npc_name)
+		if died != "":
+			_lost(died) # #908: o corpo morreu: a tela diz de quê
+			return
 		apply_time(response.body)
+
+
+## #908: um aviso por perigo que começa (o motor diz qual e a frase), segurado na tela; o que passou sai dela e volta a avisar se recomeçar.
+func _note_dangers(list: Variant) -> void:
+	var now := {}
+	if list is Array and is_active:
+		for entry in list:
+			now[String(entry.id)] = String(entry.text)
+	for id in _dangers:
+		if not now.has(id):
+			warning_gone.emit(_dangers[id])
+	for id in now:
+		if not _dangers.has(id):
+			held_warning.emit(now[id])
+	_dangers = now
+
+
+## #908: a pensão que acolheu o corpo, dita uma vez ao mudar para lá (ou ao tomar o corpo): onde mora e quanto paga. Depois fica nas metas (J).
+func _note_lodging(lodging: Variant) -> void:
+	var id := int(lodging.get("buildingId", -1)) if lodging is Dictionary and is_active else -1
+	if id != _lodging_id and id != -1:
+		held_warning.emit(String(lodging.get("text", "")))
+	_lodging_id = id
+
+
+## #908: "Ana morreu de sede. Você não controla mais Ana.", pela causa que o motor diz; "" se a morte não é deste corpo.
+static func loss_text(view: Variant, id: int, name: String) -> String:
+	var loss: Variant = view.get("loss") if view is Dictionary else null
+	if not loss is Dictionary or int(loss.get("npcId", -1)) != id:
+		return ""
+	return "%s %s. Você não controla mais %s." % [name, String(loss.get("text", "morreu")), name]
+
+
+## O motor recusou porque o corpo não é mais deste jogador. #908: se foi a morte, o aviso troca pela causa assim que o motor a diz.
+func _lost_control() -> void:
+	var id := npc_id
+	var name := npc_name
+	_lost("Você não controla mais %s." % name)
+	var response: Dictionary = await api.player_time(player_id)
+	if is_active or npc_id != id or not response.ok:
+		return
+	var died := loss_text(response.body, id, name)
+	if died != "":
+		_set_status(died)
 
 
 ## #542 (AD-382): o servidor não conhece mais a sessão (a API reiniciou): ao subir ele soltou o corpo pela regra da saída (AD-366), então
@@ -453,7 +505,7 @@ func _time_command(request_fn: Callable, note: String) -> void:
 	elif response.status == 409:
 		warning.emit("Só quem joga sozinho pode pular o tempo agora.")
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	else:
 		warning.emit("Não foi possível mudar o tempo (erro %d)." % response.status)
 
@@ -724,6 +776,8 @@ func _became(id: int, name: String) -> void:
 	npc_name = name
 	_set_body_sex(null) # #593: o corpo novo tem o sexo dele (o observável ou a ficha dizem)
 	_career_seen = 0 # #263: o corpo novo tem os avisos dele
+	_dangers = {}
+	_lodging_id = -1
 	_career_primed = false
 	if settings != null and settings.has_method("remember_body"):
 		settings.remember_body(world_key, id) # #273: o Continuar devolve este corpo
@@ -939,7 +993,7 @@ func act(action: String, power_id: String = "") -> void:
 		_sync_buttons()
 		_set_status("Pedido: %s." % (action_text(current_action) if action != "" else "o motor decide"))
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	elif response.status == 400:
 		warning.emit("Esta ação não é permitida agora (o servidor recusou).")
 		_sync_buttons()
@@ -1403,8 +1457,8 @@ func _someone_home(list: Variant) -> bool:
 	return false
 
 
-const ERRAND_WHERE := {"market": "foi ao mercado", "fair": "foi à feira", "store": "foi às compras", "meal": "foi comer fora", "doctor": "foi ao posto de saúde", "remedy": "foi comprar remédio", "clothes": "foi à loja de roupa", "walk": "foi caminhar pelo bairro", "trip": "foi passear de carro", "shop": "foi olhar a loja", "parts": "foi buscar a peça do conserto", "call": "foi atender um chamado fora do bairro"} ## #298: o `kind` da ida do motor
-const ERRAND_AT := {"market": "No mercado", "fair": "Na feira", "store": "Nas compras", "meal": "Comendo fora", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "trip": "Passeando de carro", "shop": "Olhando a loja", "parts": "Buscando a peça do conserto", "call": "Num chamado fora do bairro"}
+const ERRAND_WHERE := {"market": "foi ao mercado", "fair": "foi à feira", "stall": "foi vender na feira", "store": "foi às compras", "meal": "foi comer fora", "doctor": "foi ao posto de saúde", "remedy": "foi comprar remédio", "clothes": "foi à loja de roupa", "walk": "foi caminhar pelo bairro", "trip": "foi passear de carro", "shop": "foi olhar a loja", "parts": "foi buscar a peça do conserto", "call": "foi atender um chamado fora do bairro"} ## #298: o `kind` da ida do motor
+const ERRAND_AT := {"market": "No mercado", "fair": "Na feira", "stall": "Vendendo na feira", "store": "Nas compras", "meal": "Comendo fora", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "trip": "Passeando de carro", "shop": "Olhando a loja", "parts": "Buscando a peça do conserto", "call": "Num chamado fora do bairro"}
 
 
 ## #298: "Marina foi ao mercado — volta às 10:40" (o lugar com nome vem do motor: o posto do dado).
@@ -1725,7 +1779,7 @@ func send_walk(direction: Vector2, run: bool = false) -> void:
 		apply_pose(response.body, true)
 		running = bool(response.body.get("running", false))
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	elif direction != Vector2.ZERO:
 		_walk_refused = true
 		_refused_step(response)
@@ -1764,7 +1818,7 @@ func jump() -> void:
 		var scale := _time_scale()
 		jumped.emit(float(response.body.get("airMs", 0)) / 1000.0 / maxf(scale, 0.001))
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	else:
 		_refused_step(response)
 
@@ -1974,7 +2028,7 @@ func interrupt() -> void:
 		busy_changed.emit("", 0.0)
 		warning.emit(stopped)
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	else:
 		var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
 		warning.emit(BodyBusy.human_error(error))
@@ -2170,7 +2224,7 @@ func step(dx: int, dy: int) -> void:
 		return
 	rejected.emit()
 	if response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	elif response.status == 409:
 		warning.emit("Mundo pausado: o passo só anda quando o tempo voltar.")
 	elif response.status != 400:
@@ -2363,7 +2417,7 @@ func _go(target: Dictionary, label: String, then: Dictionary) -> void:
 		var stop := "(%s ou %s para)" % [PlayPrefs.move_label(), PlayPrefs.label("jump")] # #574: as teclas das Opções
 		warning.emit("Indo: %s…  %s" % [label, stop] if label != "" else "Indo…  %s" % stop)
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	else:
 		var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
 		refused.emit()
@@ -2401,7 +2455,7 @@ func _reach_entries() -> Array:
 	_busy = false
 	if not is_active or not response.ok or not (response.body is Dictionary):
 		if response.status == 404 and is_active:
-			_lost("Você não controla mais %s." % npc_name)
+			_lost_control()
 		return []
 	offers = response.body.get("offers", [])
 	return without_sale(without_own_door(PlayerFrame.game_entries(menu_entries(offers, resource_name_of), offers, fine, aim_look.call()), building_id), building_id)
@@ -2429,7 +2483,7 @@ func open_interactions() -> void:
 		return
 	if not response.ok or not (response.body is Dictionary):
 		if response.status == 404:
-			_lost("Você não controla mais %s." % npc_name)
+			_lost_control()
 		return
 	offers = response.body.get("offers", [])
 	if rpg and frame != null:
@@ -2714,7 +2768,7 @@ func interact(entry: Dictionary) -> void:
 		else:
 			_set_status(String(entry.get("text", "")))
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	else:
 		var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
 		refused.emit()
@@ -2868,7 +2922,7 @@ func _defend(kind: String) -> void:
 		defended.emit("Block" if kind == "block" else "Dodge")
 		note_fight()
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	else:
 		refused.emit()
 		warning.emit(CombatView.refusal_text(response.status, response.body, "A defesa não saiu"))
@@ -2951,7 +3005,7 @@ func logout() -> void:
 			return_button.visible = true
 			_sync_observer()
 	elif response.status == 404:
-		_lost("Você não controla mais %s." % npc_name)
+		_lost_control()
 	else:
 		warning.emit("Não foi possível sair (erro %d)." % response.status)
 

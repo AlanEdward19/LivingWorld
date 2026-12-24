@@ -12,7 +12,8 @@ using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
 namespace LivingWorld.Tests.Unit.Cities;
 
-/// <summary>#788: a feira de sábado se vê: as barracas no largo e quem foi a elas, só enquanto ela está aberta.</summary>
+/// <summary>#788: a feira de sábado se vê: as barracas no largo e quem foi a elas, só enquanto ela está aberta. A feira daqui é a que abre sozinha, com as quatro barracas (<see cref="SandboxFixtures.WithoutFairSellers"/>);
+/// quem vende nelas é de <see cref="FairSellers1027Tests"/>.</summary>
 public class Fair788Tests
 {
     private const long Hour = WorldMillis.PerHour, Day = 24 * Hour;
@@ -26,7 +27,7 @@ public class Fair788Tests
     [InlineData(280)]
     public void On_saturday_the_stalls_are_in_the_square_with_who_went_and_on_sunday_there_is_nothing(ulong seed)
     {
-        var run = Couple(body: false, 7, seed);
+        var run = Couple(body: false, 7, seed, root => SandboxFixtures.WithoutFairSellers(root));
         LivingScopeState? before = null;
         var seen = new HashSet<NpcId>();
         int open = 0;
@@ -70,7 +71,7 @@ public class Fair788Tests
     [Fact]
     public void The_stalls_lean_on_the_walls_and_close_no_street_and_no_door()
     {
-        var run = Couple(body: false, 7, 275);
+        var run = Couple(body: false, 7, 275, root => SandboxFixtures.WithoutFairSellers(root));
         while (run.World.CurrentDate.TotalMilliseconds < 5 * Day + 8 * Hour) run.Host.Cycle(run.Service);
         var world = run.World;
         var fair = Assert.Single(CityOf(world).Fairs);
@@ -94,6 +95,7 @@ public class Fair788Tests
         {
             var run = Couple(body: false, 7, 275, root =>
             {
+                SandboxFixtures.WithoutFairSellers(root);
                 var fair = SandboxFixtures.Shopping349(root)["groceries"]!["stores"]![1]!["fair"]!.AsObject();
                 if (stalls is null) fair.Remove("stalls");
             });
@@ -115,7 +117,7 @@ public class Fair788Tests
     [Fact]
     public void A_world_saved_before_the_issue_reopens_to_the_same_canonical_hash()
     {
-        string now = WorldSnapshot.Serialize(Couple(body: false, 7, 275).World), before = now.Replace(",\"Stalls\":4", "");
+        string now = WorldSnapshot.Serialize(Couple(body: false, 7, 275, root => SandboxFixtures.WithoutFairSellers(root)).World), before = now.Replace(",\"Stalls\":4", "");
         Assert.NotEqual(now, before);
         Assert.Equal(before, WorldSnapshot.Serialize(WorldSnapshot.Deserialize(before)));
     }
@@ -124,7 +126,7 @@ public class Fair788Tests
     [Fact]
     public void A_saturday_saved_in_the_middle_of_a_trip_without_the_chosen_stall_reopens_the_same()
     {
-        var run = Couple(body: false, 7, 275);
+        var run = Couple(body: false, 7, 275, root => SandboxFixtures.WithoutFairSellers(root));
         var world = run.World;
         while (world.Food?.Houses.Any(h => h.Trip?.Stall is not null) != true)
         {
@@ -152,7 +154,7 @@ public class Fair788Tests
     [Fact]
     public void Who_arrives_goes_to_the_empty_stall_and_keeps_it_when_the_others_leave()
     {
-        var run = Couple(body: false, 8, 275);
+        var run = Couple(body: false, 8, 275, root => SandboxFixtures.WithoutFairSellers(root));
         Until(run, 5 * Day + 8 * Hour);
         var world = run.World;
         long now = world.CurrentDate.TotalMilliseconds;
@@ -178,6 +180,7 @@ public class Fair788Tests
     /// <summary>Um largo de raio 5 com a feira neste ponto.</summary>
     private static void BigSquare(System.Text.Json.Nodes.JsonObject root, (int X, int Y) at)
     {
+        SandboxFixtures.WithoutFairSellers(root);
         root["CityLayout"]!["SquareRadiusCells"] = 5;
         var fair = root["Workplaces"]!.AsArray().Single(w => (int)w!["LocationTypeId"]! == 7)!;
         (fair["X"], fair["Y"]) = at;
@@ -208,7 +211,7 @@ public class Fair788Tests
     [InlineData(280)]
     public void Every_stall_is_reached_on_foot_from_every_home_and_nobody_stands_on_anyone(ulong seed)
     {
-        var run = Couple(body: false, 7, seed);
+        var run = Couple(body: false, 7, seed, root => SandboxFixtures.WithoutFairSellers(root));
         Until(run, 5 * Day + 8 * Hour);
         var world = run.World;
         var store = FairOf(world);

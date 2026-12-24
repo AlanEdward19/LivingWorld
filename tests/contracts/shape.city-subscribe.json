@@ -257,6 +257,7 @@
               "material": "number"
             }
           ],
+          "houseOfFounderId?": "number",
           "id": {
             "value": "number"
           },

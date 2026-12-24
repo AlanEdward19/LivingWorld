@@ -264,11 +264,11 @@ public static class LivingScopeProjector
     {
         (ActionType.Work, null) => npc.Employer is null,
         (ActionType.Sleep, null) => npc.Household is null,
-        (ActionType.Socialize, null) => npc.Spouse is null,
+        (ActionType.Socialize, null) => NpcInspectionQuery.TalkPartnerOf(npc) is null,
         (_, null) => true,
         (ActionType.Work, { Kind: "workplace" }) when npc.Employer is { } workplace => IsId(previous.Id, workplace.Value),
         (ActionType.Sleep, { Kind: "household" }) when npc.Household is { } household => IsId(previous.Id, household.Value),
-        (ActionType.Socialize, { Kind: "npc" }) when npc.Spouse is { } spouse => IsId(previous.Id, spouse.Value),
+        (ActionType.Socialize, { Kind: "npc" }) when NpcInspectionQuery.TalkPartnerOf(npc) is { } partner => IsId(previous.Id, partner.Value),
         _ => false,
     };
 
@@ -312,6 +312,7 @@ public static class LivingScopeProjector
                 // AD-173: o lote de verdade (quintal, passagem da porta à rua, rua da frente)
                 Lot = LotOf(world, city, building, resolved.Position, resolved.Croft),
                 Work = LivingWorld.Simulation.Cities.Works.WorkView.Of(world, building), // AD-184: canteiro
+                HouseOfFounderId = city.FounderHouse == building.Id.Value ? city.FounderId : null, // #195
                 DamagePm = building.DamagePm, // ADR-0073
             });
         }

@@ -33,13 +33,14 @@ internal static class ShopTrip
         return Math.Max(MinuteMs, walkMin * MinuteMs + (long)(cells * 1.4 * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps) * 1000));
     }
 
-    /// <summary>#296: quanto leva a ida: de carro, se é de carro que a pessoa vai agora; senão a caminhada.</summary>
-    public static long GoMs(WorldState world, Npc npc, long walkMs, long units, int stayMin, long nowMs) => DailyCar.GoMs(world, npc, walkMs, units, stayMin, nowMs) ?? walkMs;
+    /// <summary>#296: quanto leva a ida: de carro, se é de carro que a pessoa vai agora; senão a caminhada (<paramref name="onFoot"/>) ou, #304, o veículo que a casa fez.</summary>
+    public static long GoMs(WorldState world, Npc npc, long walkMs, long units, int stayMin, long nowMs, bool onFoot = true) =>
+        DailyCar.GoMs(world, npc, walkMs, units, stayMin, nowMs) ?? (onFoot ? walkMs : Making.TripMs(world, npc, walkMs, nowMs));
 
     /// <summary>A ida cabe agora? Devolve a chegada e a volta, ou nulo. <paramref name="ordered"/>: a ordem do jogador (o corpo conduzido vai mesmo com sono, na hora que ele quis; a loja aberta e o
     /// turno continuam valendo). <paramref name="woke"/>: #404, o sono acabou neste despertar (a ação ainda é a cama, mas a pessoa já está de pé).</summary>
-    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, Workplace store, int walkMin, int stayMin, int slackMin, long nowMs, bool ordered = false, bool hungry = false, bool noMeal = false, bool woke = false) =>
-        Plan(world, npc, GoMs(world, npc, WalkMs(world, npc, store, walkMin), 0, stayMin, nowMs), stayMin, slackMin, nowMs, store.LocationType.Id, ordered, hungry, noMeal, woke);
+    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, Workplace store, int walkMin, int stayMin, int slackMin, long nowMs, bool ordered = false, bool hungry = false, bool noMeal = false, bool woke = false, bool onFoot = false) =>
+        Plan(world, npc, GoMs(world, npc, WalkMs(world, npc, store, walkMin), 0, stayMin, nowMs, onFoot), stayMin, slackMin, nowMs, store.LocationType.Id, ordered, hungry, noMeal, woke);
 
     /// <summary>#297: a mesma conta com a ida já medida (<paramref name="goMs"/>) e o tipo de lugar cujo horário vale na chegada (0: nenhum, a caminhada pelo bairro).</summary>
     public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, long goMs, int stayMin, int slackMin, long nowMs, int locationType, bool ordered = false, bool hungry = false, bool noMeal = false, bool woke = false)
@@ -56,9 +57,11 @@ internal static class ShopTrip
     /// #296: a ida mais curta que a caminhada (<paramref name="walkMs"/>) é a do carro da casa (<see cref="DailyCar.GoMs"/>), até <paramref name="place"/>.</summary>
     public static void Leave(WorldState world, TickContext ctx, Npc npc, (long AtMs, long BackMs) plan, string arrive, string back, long nowMs, CellCoord? to = null, Workplace? place = null, long walkMs = 0)
     {
+        bool drives = plan.AtMs - nowMs < walkMs && plan.AtMs - nowMs < Making.TripMs(world, npc, walkMs, nowMs); // #296: mais curta que a pé e que no veículo feito em casa
+        if (!drives) Making.SetOut(world, npc, plan, toStore: to is not null, nowMs); // #304: a ida cansa a casa que anda demais; quem tem em que ir, vai nele
         Wardrobe.Door(world, npc, nowMs, plan.BackMs, offMap: true, to: to); // #361: no frio, o agasalho por cima; #388: o frio do lugar da loja também conta
         CareerWork.LeaveHome(world, ctx, npc, nowMs);
-        if (plan.AtMs - nowMs < walkMs) DailyCar.Depart(world, ctx, npc, place, plan.AtMs - nowMs, plan.BackMs, nowMs); // #296
+        if (drives) DailyCar.Depart(world, ctx, npc, place, plan.AtMs - nowMs, plan.BackMs, nowMs); // #296
         ctx.ScheduleEventAtMs(plan.AtMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{plan.AtMs}|{arrive}");
         ctx.ScheduleEventAtMs(plan.BackMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{plan.BackMs}|{back}");
     }
