@@ -21,9 +21,9 @@ public static class Passages
     /// <summary>De quanto em quanto tempo se olha se algo a interrompeu; no passo de uma hora, uma vez por passo.</summary>
     private const int CheckMs = 250;
 
-    /// <summary>A passagem de uma travessia em curso.</summary>
+    /// <summary>A passagem de uma travessia em curso. Se o cenário deixou de a declarar, as etapas que faltam não duram nem se interrompem.</summary>
     public static PassageRules RulesOf(WorldState world, OngoingCrossing crossing) =>
-        crossing.Rules ?? world.Multiverse!.Rules.Passages!.First(p => p.Id == crossing.Passage);
+        crossing.Rules ?? world.Multiverse!.Rules.Passages?.FirstOrDefault(p => p.Id == crossing.Passage) ?? new PassageRules { Id = crossing.Passage };
 
     /// <summary>Por que <paramref name="npc"/> não pode começar agora, com o preparo somado ao que o próprio poder ainda vai cobrar
     /// (<paramref name="price"/>); nulo = pode.</summary>

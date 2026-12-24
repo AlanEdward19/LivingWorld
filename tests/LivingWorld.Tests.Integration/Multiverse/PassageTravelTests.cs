@@ -9,7 +9,6 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
-using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -24,7 +23,10 @@ public class PassageTravelTests
 
     private static readonly PassageBreaks Safe = new()
     {
-        Injury = new PassageBreak(), Held = new PassageBreak { Refund = true }, Energy = new PassageBreak { Refund = true }, GiveUp = new PassageBreak { Refund = true, DazeMs = 500 },
+        Injury = new PassageBreak(),
+        Held = new PassageBreak { Refund = true },
+        Energy = new PassageBreak { Refund = true },
+        GiveUp = new PassageBreak { Refund = true, DazeMs = 500 },
     };
 
     private static MultiverseRules Rules(double follow = 0) => new()
