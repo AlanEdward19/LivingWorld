@@ -674,7 +674,7 @@ public class IncursionHostTests
             if (loop)
                 using (var back = new MultiverseHost(crashed, rules))
                 {
-                    Assert.Empty(back.Service.Registry()!.Crossings.Where(c => c.To == other));
+                    Assert.DoesNotContain(back.Service.Registry()!.Crossings, c => c.To == other);
                     Assert.All(leaving, npc => Assert.True(back.World.FindNpc(npc) is { IsAlive: true, DisappearedAtTick: null }));
                 }
             using (var back = new MultiverseHost(later, rules))
