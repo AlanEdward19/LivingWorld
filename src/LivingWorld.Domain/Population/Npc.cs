@@ -40,6 +40,10 @@ public sealed class Npc
     [JsonIgnore]
     public Action<Npc, CityId>? CityObserver { get; set; }
 
+    /// <summary>#956: avisa o índice dos vivos (derivado) quando alguém passa a conduzir este corpo ou o solta: quem precisa dos corpos conduzidos não varre os vivos.</summary>
+    [JsonIgnore]
+    public Action<Npc>? ControllerObserver { get; set; }
+
     /// <summary>AD-197l: avisa quem acompanha os viajantes (índice dos vivos, só no passo fino) quando o NPC começa ou deixa de viajar.</summary>
     [JsonIgnore]
     public Action<Npc>? TravelObserver { get; set; }
@@ -378,6 +382,7 @@ public sealed class Npc
     public void ReleaseController()
     {
         ControllerId = null;
+        ControllerObserver?.Invoke(this);
         ControlledAction = null;
         ControlledPowerId = null;
         ControlMode = null;
@@ -557,6 +562,7 @@ public sealed class Npc
         if (!IsAlive) return Result<Unit>.Fail("Npc: morto");
         if (ControllerId is not null) return Result<Unit>.Fail("Npc: já tem controlador");
         ControllerId = controllerId;
+        ControllerObserver?.Invoke(this);
         DisappearedAtTick = null; // quem volta a ser conduzido deixou de estar desaparecido
         TouchCanonical();
         return Result<Unit>.Ok(Unit.Value);
@@ -573,6 +579,7 @@ public sealed class Npc
     public void Disappear(long tick)
     {
         ControllerId = null;
+        ControllerObserver?.Invoke(this);
         ControlledAction = null;
         ControlledPowerId = null;
         ControlMode = null;
