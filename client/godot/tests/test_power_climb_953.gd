@@ -29,6 +29,30 @@ func _walls() -> Array:
 		[Vector2(16, 12.3), Vector2(1, 0), Vector2(13, 12.3)], [Vector2(10, 11.7), Vector2(-1, 0), Vector2(13, 11.7)]]
 
 
+var _lot := 0.0 ## #308: o patamar do lote da casa em teste; as contas abaixo são no plano dele
+
+
+## Põe a casa num lote alto (3,4 u), na encosta que sobe com x: a planta inteira no patamar, como o motor a nivela.
+func _hill() -> void:
+	var corners := PackedFloat32Array()
+	for y in 31:
+		for x in 31:
+			corners.append(5.1 if Rect2i(ClimbScene.AT, SIZE + Vector2i.ONE).has_point(Vector2i(x, y)) else 5.1 + (x - 13) * 0.15)
+	Grid.cell_meters = ClimbScene.ENGINE_SCALE.cellMeters
+	Grid.use_hills(corners.to_byte_array(), 30, 30)
+	_lot = Grid.lift_of(ClimbScene.AT)
+
+
+func _plain() -> void:
+	Grid.clear_hills()
+	_lot = 0.0
+
+
+## O ponto do mundo no plano do lote.
+func _in_lot(p: Vector3) -> Vector3:
+	return p - Vector3(0, _lot, 0)
+
+
 ## O quanto o ponto está dentro da casa desenhada (u): dentro da planta, abaixo do telhado; fora dela, na espessura do beiral.
 func _inside(skin: Dictionary, p: Vector3) -> float:
 	var over: bool = skin.cells.has(Vector2i(floori(p.x), floori(p.z)))
@@ -63,7 +87,7 @@ func _deepest(actor, skin: Dictionary) -> Array:
 	for part in ClipProbe.body_meshes(actor):
 		var xf: Transform3D = part.global_transform
 		for p in ClipProbe.mesh_points(part.mesh):
-			var deep := _inside(skin, xf * p)
+			var deep := _inside(skin, _in_lot(xf * p))
 			if deep > worst[0]:
 				worst = [deep, ClipProbe.part_label(actor, part), xf * p]
 	return worst
@@ -160,11 +184,11 @@ func _whole_climb(form: String, floors: int) -> void:
 			if name == "agarrado" and i > 30: # parado a meia altura: as mãos na parede
 				r.held += 1
 				for node in actor._rig._hands:
-					r.off_wall = maxf(r.off_wall, _to_house(skin, node.global_position, wall[1]))
+					r.off_wall = maxf(r.off_wall, _to_house(skin, _in_lot(node.global_position), wall[1]))
 			if name == "em pé" and i > 25: # no telhado: a sola na água
 				r.stood += 1
 				for node in actor._rig._ankles:
-					var p: Vector3 = node.global_position
+					var p := _in_lot(node.global_position)
 					r.gap = maxf(r.gap, absf((p.y - Hull.surface(skin, p.x, p.z)) / sqrt(1.0 + Hull.slope(skin, p.x, p.z).length_squared()) - 0.02 * actor.scale.y)) # em pé na água: a distância a ela, não a altura
 			return false)
 		var where := "%s de %d andar(es), parede %s" % [form, floors, wall[1]]
@@ -180,6 +204,39 @@ func _whole_climb(form: String, floors: int) -> void:
 		scene.cost.sort()
 		print("#953 custo, %s: %d us por quadro no meio, %d em 1 de cada 20, %d no pior" % [where, scene.cost[scene.cost.size() / 2], scene.cost[scene.cost.size() * 19 / 20], scene.cost[-1]])
 		scene.free_all()
+
+
+## #308: a mesma subida com a casa num lote alto, na encosta: a parede, o beiral e a água são os do patamar.
+func test_the_same_climb_on_a_high_lot() -> void:
+	_hill()
+	check(_lot > 2.0, "o lote está mais alto que um andar")
+	_whole_climb("gable", 1)
+	_whole_climb("flat", 1)
+	_plain()
+
+
+func test_a_leap_lands_on_the_roof_of_a_high_lot() -> void:
+	_hill()
+	test_a_leap_lands_on_the_roof()
+	_plain()
+
+
+func test_the_landing_ring_lies_on_the_roof_of_a_high_lot() -> void:
+	_hill()
+	test_the_landing_ring_lies_on_the_drawn_roof()
+	_plain()
+
+
+func test_a_power_on_the_roof_of_a_high_lot_is_outside() -> void:
+	_hill()
+	test_a_power_on_the_roof_is_not_inside_the_closed_house()
+	_plain()
+
+
+func test_the_camera_stays_out_of_the_house_on_a_high_lot() -> void:
+	_hill()
+	test_the_camera_stays_out_of_the_house()
+	_plain()
 
 
 ## O motor anda reto por dentro da chaminé: o corpo dá a volta nela.
@@ -253,14 +310,14 @@ func test_a_leap_lands_on_the_roof() -> void:
 		var at: Vector3 = scene.actor.power.drawn_at()
 		poses[scene.actor.power.pose] = true
 		if skin.cells.has(Vector2i(floori(at.x), floori(at.z))):
-			low = maxf(low, Hull.surface(skin, at.x, at.z) - at.y)
+			low = maxf(low, Hull.surface(skin, at.x, at.z) - _in_lot(at).y)
 		if last != Vector3.INF:
 			hop = maxf(hop, at.distance_to(last))
 		last = at
 	check(poses.has("land"), "aterrissa (%s)" % [poses.keys()])
 	check(low < 0.03, "não passa pelo telhado (%.3f u)" % low)
 	check(hop < 0.25, "sem salto (%.2f u num quadro)" % hop)
-	check(absf(last.y - Hull.surface(skin, last.x, last.z)) < 0.01, "e fica de pé na água")
+	check(absf(_in_lot(last).y - Hull.surface(skin, last.x, last.z)) < 0.01, "e fica de pé na água")
 	scene.free_all()
 
 
@@ -282,7 +339,7 @@ func test_the_landing_ring_lies_on_the_drawn_roof() -> void:
 			var low := INF
 			var high := -INF
 			for p in ring.mesh.get_faces():
-				var at: Vector3 = ring.transform * p
+				var at := _in_lot(ring.transform * p)
 				var y := Hull.surface(skin, at.x, at.z)
 				if not is_nan(y):
 					low = minf(low, at.y - y)
@@ -304,7 +361,7 @@ func test_a_power_on_the_roof_is_not_inside_the_closed_house() -> void:
 	app.world_view.building_nodes = {ClimbScene.ID: scene.house}
 	for cell in skin.cells:
 		app.world_view.npcs.room.walls[cell] = ClimbScene.ID
-	var tread := Hull.surface(skin, 12.6, 13.6)
+	var tread := Hull.surface(skin, 12.6, 13.6) + _lot
 	var hand := Vector3(12.6, tread + 0.5, 13.6)
 	check(hand.y < (scene.house.get_meta("shell") as AABB).end.y, "a mão está abaixo da cumeeira")
 	eq(PowerIndoors.room_of(app, hand), {}, "em cima da água é a rua")
@@ -330,7 +387,7 @@ func test_the_camera_stays_out_of_the_house() -> void:
 					var plan := PowerClimb.clear_arm(CameraRig.plan_third(eye, yaw, -0.25, 4.0, boxes), eye, yaw, -0.25, boxes)
 					var back := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -0.25) * Vector3(0, 0, 1)
 					var spot: Vector3 = eye + Vector3(0, plan.lift, 0) + Basis(Vector3.UP, yaw) * Vector3.RIGHT * float(plan.shoulder) + back * float(plan.arm)
-					check(_inside(skin, spot) <= 0.0, "%s, %s, rumo %.1f: a câmera entra na casa (%s)" % [kind, name, yaw, spot])
+					check(_inside(skin, _in_lot(spot)) <= 0.0, "%s, %s, rumo %.1f: a câmera entra na casa (%s)" % [kind, name, yaw, spot])
 				return false)
 		scene.free_all()
 

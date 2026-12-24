@@ -8,6 +8,9 @@ namespace LivingWorld.Simulation.Core;
 // Parte de WorldState — operações sobre poderes, construtos e combate. O estado (campos e propriedades) fica em WorldState.cs.
 public sealed partial class WorldState
 {
+    /// <summary>ADR-0073: o que emana dos emissores do mundo e onde (<see cref="LivingWorld.Simulation.Extraordinary.Realtime.PowerEmissions"/>). Derivado, fora do estado canônico.</summary>
+    internal LivingWorld.Simulation.Extraordinary.Realtime.PowerEmissions.Field? Emitting;
+
     private long _carriersVersion;
     private (long Carriers, AliveNpcIndex Index, long Alive, List<(ExtraordinaryCarrierState State, LivingWorld.Domain.Population.Npc Npc)> List)? _livingCarriers;
 

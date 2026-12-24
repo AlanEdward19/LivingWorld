@@ -1,0 +1,13 @@
+{
+  "cityId": "string",
+  "tales": [
+    {
+      "kind": "string",
+      "reportId": "number",
+      "text": "string",
+      "toldAtMs": "number",
+      "toldMagnitude": "number"
+    }
+  ],
+  "view": "string"
+}

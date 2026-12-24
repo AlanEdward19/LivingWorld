@@ -53,7 +53,8 @@ const ROUND := 0.07 ## u: o canto do caminho é arredondado neste tanto
 var skin: Dictionary = {}
 var id := -1
 var mode := "" ## WALL | ROOF | BACK | "" (soltou: só falta o desenho voltar ao lugar do motor)
-var at := Vector3.INF ## os pés desenhados (mundo)
+var at := Vector3.INF ## os pés desenhados, no plano do lote (é nele que a casca do prédio é medida); no mundo, `drawn`
+var lot := 0.0 ## #308: a altura do patamar do lote dele
 var yaw := 0.0
 
 var _size := 1.0
@@ -82,12 +83,16 @@ static func building_of(actor) -> int:
 func step(actor, air: Dictionary, node, dt: float) -> bool:
 	_size = maxf(actor.scale.y, 0.01)
 	_basis = actor.basis.orthonormalized()
-	var here: Vector3 = actor.position
+	var here: Vector3 = actor.position - Vector3(0, lot, 0)
 	var kind: String = air.get("kind", "")
 	var found := Hull.of(node) if kind in KINDS and node != null else {}
 	if found.is_empty():
 		_let_go(here, dt)
 		return false
+	if found.level != lot: # o mesmo lugar do mundo, contado do lote novo
+		here.y += lot - found.level
+		at.y += lot - found.level
+		lot = found.level
 	if air.anchor != id: # outro prédio: entra de novo, do ponto em que está
 		mode = ""
 	id = air.anchor
@@ -99,6 +104,16 @@ func step(actor, air: Dictionary, node, dt: float) -> bool:
 		_roof(actor, here, dt)
 	_stride(was, dt)
 	return true
+
+
+## Os pés desenhados, no mundo.
+func drawn() -> Vector3:
+	return at + Vector3(0, lot, 0)
+
+
+## De onde o corpo sai para a parede ou o telhado (mundo).
+func start_at(world: Vector3) -> void:
+	at = world - Vector3(0, lot, 0)
 
 
 ## O rumo com que o corpo é desenhado neste quadro: é nele que os membros são medidos.
@@ -150,6 +165,7 @@ func _wall(actor, here: Vector3, air: Dictionary, dt: float) -> void:
 	_off = _eased(_off, dt)
 	yaw = rotate_toward(yaw, faces, TURN * dt)
 	at = _spot(_s) + _off
+	at.y = maxf(at.y, here.y) # a encosta pode subir até a parede: os pés não entram nela
 
 
 ## Mola criticamente amortecida até `want`, sem passar de TOP_SPEED.

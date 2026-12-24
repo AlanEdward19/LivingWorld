@@ -28,6 +28,9 @@ public sealed partial class WorldState
     {
         _cities.Add(city);
         _cityById[city.Id] = city;
+        // #115: quem funda leva o jeito de viver da cidade-mãe
+        if (city.Culture.Values is null && city.FoundedFromCityId is { } from && FindCity(from)?.Culture is { Values: { } values } mother)
+            city.SetCulture(mother with { Values = [.. values], YearsApart = 0 });
     }
 
     public void AddBuilding(Building building)
@@ -94,6 +97,11 @@ public sealed partial class WorldState
     /// permanece em <c>AdoptedBy</c>; <c>OriginCity</c> segue apontando a filha (história).</summary>
     internal IReadOnlyList<int> MergeCityInto(City daughter, City mother)
     {
+        if (daughter.Culture.Values is { } theirs && mother.Culture.Values is { } ours) // #115: média pela população das duas
+        {
+            long a = Math.Max(1, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(this, mother.Id)), b = LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(this, daughter.Id);
+            mother.SetCulture(mother.Culture with { Values = [.. ours.Select((v, i) => (int)((v * a + theirs[i] * b) / (a + b)))] });
+        }
         foreach (var building in _buildings.Where(building => building.City == daughter.Id).OrderBy(building => building.Id.Value))
             building.JoinCity(mother.Id);
         foreach (var workplace in _workplaces.Where(workplace => workplace.City == daughter.Id).OrderBy(workplace => workplace.Id.Value))

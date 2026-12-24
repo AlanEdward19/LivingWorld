@@ -10,7 +10,8 @@ const LEVELS := 6 ## fatias do telhado para a câmera (`slabs`)
 const FLAT := 0.999
 
 
-## {cells, strips, base (alto da parede desenhada), top (alto da parede no motor), tiles, stacks (o que sai do telhado: chaminé, torre), fronts (o
+## No plano do lote, como o prédio é montado; `level` = o patamar em que ele está (#308), que `roof_under` e `slabs` já somam.
+## {cells, strips, level, base (alto da parede desenhada), top (alto da parede no motor), tiles, stacks (o que sai do telhado: chaminé, torre), fronts (o
 ## que está encostado na fachada: toldo, placa, barril)}; vazio se o prédio não tem telhado.
 static func of(node) -> Dictionary:
 	if node == null or not is_instance_valid(node):
@@ -23,7 +24,7 @@ static func of(node) -> Dictionary:
 		var strips: Array[Rect2] = []
 		for strip: Rect2i in Room.strips(roof.cells):
 			strips.append(Rect2(strip))
-		out = {"cells": roof.cells, "strips": strips, "base": float(roof.base), "top": float(roof.get("top", roof.base)), "fronts": roof.get("fronts", []),
+		out = {"cells": roof.cells, "strips": strips, "level": float(node.get_meta("level", 0.0)), "base": float(roof.base), "top": float(roof.get("top", roof.base)), "fronts": roof.get("fronts", []),
 			"tiles": roof.tiles.map(func(tile: Array) -> Dictionary: return _tile(tile[0], tile[1]))}
 		out["stepped"] = out.tiles.any(func(tile: Dictionary) -> bool: return tile.rim > 0.0)
 		out["stacks"] = roof.get("stacks", []).filter(func(box: AABB) -> bool: # a trave da empena fica por baixo das águas: não estorva
@@ -231,7 +232,7 @@ static func roof_under(buildings: Dictionary, point: Vector3) -> float:
 	for node: Node in buildings.values():
 		var shell: AABB = node.get_meta("shell", AABB())
 		if _over(shell, point.x, point.z) and (node.get_meta("roof", {}) as Dictionary).get("cells", {}).has(Vector2i(floori(point.x), floori(point.z))):
-			return surface(of(node), point.x, point.z)
+			return surface(of(node), point.x, point.z) + float(node.get_meta("level", 0.0))
 	return NAN
 
 
@@ -264,5 +265,7 @@ static func slabs(skin: Dictionary) -> Array:
 					low[axis] = maxf(low[axis], edge)
 			if high.x > low.x and high.z > low.z:
 				out.append(AABB(Vector3(low.x, y, low.z), Vector3(high.x - low.x, tall, high.z - low.z)))
+	if skin.level != 0.0:
+		out = out.map(func(box: AABB) -> AABB: return AABB(box.position + Vector3(0, skin.level, 0), box.size))
 	skin["slabs"] = out
 	return out

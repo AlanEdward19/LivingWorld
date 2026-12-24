@@ -54,18 +54,20 @@ static func room_of(app, at: Vector3) -> Dictionary:
 	var node = app.world_view.building_nodes.get(id) if id != null else null
 	if node == null or (_open(app) and id == app.stage.covered_building):
 		return {}
-	var top: float = (node.get_meta("shell", AABB()) as AABB).end.y
+	var shell: AABB = node.get_meta("shell", AABB()) # já no patamar do lote (`building_renderer.raise`)
+	var top := shell.end.y
 	if at.y > top or _over_roof(node, at):
 		return {} # voa por cima ou está no telhado (#953)
-	return {"box": Room.space(Room.free_rect(cell, func(c: Vector2i) -> bool: return walls.get(c) == id), 0.0, top), "shut": true}
+	return {"box": Room.space(Room.free_rect(cell, func(c: Vector2i) -> bool: return walls.get(c) == id), shell.position.y, top), "shut": true}
 
 
 ## Acima da água do telhado, ainda que abaixo da cumeeira. Só quem passa do alto da parede faz a casa ser medida.
 static func _over_roof(node, at: Vector3) -> bool:
-	if at.y <= float(node.get_meta("roof", {}).get("base", INF)):
+	var high := at.y - float(node.get_meta("level", 0.0)) # #308: a casca é medida no plano do lote
+	if high <= float(node.get_meta("roof", {}).get("base", INF)):
 		return false
 	var tread := ClimbSkin.surface(ClimbSkin.of(node), at.x, at.z)
-	return not is_nan(tread) and at.y > tread
+	return not is_nan(tread) and high > tread
 
 
 static func solids_of(app, at: Vector3, reach: float) -> Array:

@@ -246,7 +246,7 @@ func _thread(state: Dictionary, spec: Dictionary, now_ms: float) -> Variant:
 	var actor = state.actor
 	var wish: Variant = null
 	if air.get("hold") != null:
-		var held := Vector3(air.hold.x * Grid.CELL, Grid.units(air.hold.y) - Room.HOOK_DOWN, air.hold.z * Grid.CELL)
+		var held := Grid.on_ground(Vector3(air.hold.x * Grid.CELL, 0.0, air.hold.z * Grid.CELL), Grid.units(air.hold.y) - Room.HOOK_DOWN) # #308: o motor conta do chão dali
 		spec.normal = (actor.position - held).slide(Vector3.UP).normalized()
 		wish = held + spec.normal * (Room.TRIM + Room.HOOK_OUT)
 	if air.get("anchor", -1) < 0 or not thread_of.is_valid():
@@ -256,7 +256,7 @@ func _thread(state: Dictionary, spec: Dictionary, now_ms: float) -> Variant:
 	for i in THREAD_LOOKS:
 		var t := float(i) / (THREAD_LOOKS - 1)
 		var at: Vector3 = (actor.position as Vector3).lerp(land, t)
-		path.append(Vector3(at.x, Grid.units(height_m(air, lerpf(maxf(now_ms, air.start), air.end, t))) + 0.8 * actor.scale.y, at.z))
+		path.append(Grid.on_ground(at, Grid.units(height_m(air, lerpf(maxf(now_ms, air.start), air.end, t))) + 0.8 * actor.scale.y))
 	var found: Dictionary = thread_of.call(air.anchor, path, wish)
 	if found.is_empty():
 		return wish
@@ -280,7 +280,7 @@ func _aim(cast: Dictionary, kind: String, spec: Dictionary) -> Variant:
 	if stop != null:
 		if cast.target >= 0 and node_of.is_valid():
 			spec.target = node_of.call(cast.target) # o escudo dela responde se o golpe chegou nela
-		var point := Vector3(stop.x * Grid.CELL, 0.0, stop.z * Grid.CELL)
+		var point := Grid.on_ground(Vector3(stop.x * Grid.CELL, 0.0, stop.z * Grid.CELL))
 		var high := Grid.units(stop.y) # a altura do motor já conta o andar
 		point.y = layer.height_under(point + Vector3(0, high, 0)) if kind == "ground" else layer.height_under(point) + high
 		return point
@@ -293,7 +293,7 @@ func _aim(cast: Dictionary, kind: String, spec: Dictionary) -> Variant:
 			return null
 	if not cast.has_cell:
 		return null
-	var at: Vector3 = Grid.to_world(cast.cell, spec.actor.position.y) # quem mira no andar de cima mira no piso dele
+	var at: Vector3 = Grid.flat(cast.cell, Room.at_of(spec.actor).y) # quem mira no andar de cima mira no piso dele
 	at.y = layer.height_under(at) + (Grid.units(TETHER_UP_M) if kind == "tether" else (0.0 if kind == "ground" else 0.6))
 	return at
 
@@ -418,11 +418,13 @@ func _look_around(state: Dictionary, delta: float) -> void:
 		state.seen_from = Vector3.INF
 	elif state.seen_from.distance_to(state.actor.position) > RELOOK_U:
 		state.seen_from = state.actor.position
-		body.solids = solids_of.call(state.actor.position, REACH_U)
+		var at := Room.at_of(state.actor)
+		body.solids = solids_of.call(at, REACH_U)
 		var mine: Variant = building_at.call(body.climb.id) if body.climb != null and body.climb.mode != "" and building_at.is_valid() else null
 		if mine != null: # #953: do prédio em que está agarrado cuida a escalada
 			var own: Array = Room.solids_of(mine)
 			body.solids = body.solids.filter(func(solid: Array) -> bool: return not own.any(func(one: Array) -> bool: return is_same(one, solid)))
+		body.solids = body.solids.map(Room._raised.bind(state.actor.position.y - at.y)) # #308: o corpo se mede no plano em que foi posto
 
 
 ## A transformação: o corpo carrega até ela estourar, e nesse quadro sai na forma nova.
@@ -454,7 +456,8 @@ func _climb(state: Dictionary, delta: float, now_ms: float) -> void:
 	if (body.climb != null or air.get("kind", "") in Climb.KINDS) and _scale(state, delta):
 		return
 	var metres := height_m(air, now_ms)
-	body.high = maxf(state.actor.position.y, 0.0) / maxf(state.actor.scale.y, 0.01) if not air.get("route", []).is_empty() else 0.0
+	var body_at := Room.at_of(state.actor)
+	body.high = maxf(body_at.y - Grid.lift_at(body_at.x, body_at.z), 0.0) / maxf(state.actor.scale.y, 0.01) if not air.get("route", []).is_empty() else 0.0
 	if not air.get("route", []).is_empty(): # a viagem de um NPC: a rota desenhada já traz a altura (`npc_renderer._apply_route`)
 		metres = 0.0
 	var goal: float = Grid.units(metres) / maxf(state.actor.scale.y, 0.01) if metres > AIR_M else 0.0
@@ -478,7 +481,7 @@ func _climb(state: Dictionary, delta: float, now_ms: float) -> void:
 	body.lift = maxf(0.0, body.lift - maxf(FALL_MIN_U, body.lift * CLIMB) * delta)
 	if body.lift == 0.0 and state.fell > 0.3:
 		body.strike_pose("land", true)
-		layer.thump(state.actor.position, clampf(state.fell * 0.06, 0.12, 0.6))
+		layer.thump(Room.at_of(state.actor), clampf(state.fell * 0.06, 0.12, 0.6))
 		state.fell = 0.0
 
 
@@ -490,7 +493,7 @@ func _scale(state: Dictionary, delta: float) -> bool:
 		body.climb = Climb.new()
 	var mode: String = body.climb.mode
 	if mode == "" and state.seen: # estava à vista: sai do ponto em que foi desenhado
-		body.climb.at = body.drawn_at()
+		body.climb.start_at(body.drawn_at())
 	var held: bool = body.climb.step(state.actor, air, building_at.call(air.anchor) if building_at.is_valid() and air.has("anchor") else null, delta)
 	body.carry = body.climb.carry(state.actor.position)
 	if body.climb.mode != mode:
@@ -499,11 +502,11 @@ func _scale(state: Dictionary, delta: float) -> bool:
 		if body.climb.done() and (body.lift == 0.0 or not air.is_empty()):
 			body.climb = null
 		return false
-	body.lift = maxf((body.climb.at.y - state.actor.position.y) / maxf(state.actor.scale.y, 0.01), 0.0)
+	body.lift = maxf((body.climb.drawn().y - state.actor.position.y) / maxf(state.actor.scale.y, 0.01), 0.0)
 	state.rising = false
 	if state.fell > 0.0 and air.kind == "roof": # veio pelo ar
 		body.strike_pose("land", true)
-		layer.thump(body.climb.at, clampf((state.fell - body.lift) * 0.06, 0.12, 0.6))
+		layer.thump(body.climb.drawn(), clampf((state.fell - body.lift) * 0.06, 0.12, 0.6))
 	state.fell = 0.0
 	return true
 
