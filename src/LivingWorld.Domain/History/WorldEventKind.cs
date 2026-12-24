@@ -577,6 +577,22 @@ public enum WorldEventKind
     /// reconhecer como outro povo — payload: <c>culturaNovaId|cidadeId|culturaMaeId|distancia (pontos)|pessoas</c>.</summary>
     CultureEmerged,
 
+    /// <summary>#1155: alguma coisa enfraqueceu um portador à vista de quem não sabia — payload: <c>npcId|tipo</c>.</summary>
+    PowerWeakened,
+
+    /// <summary>#116: gente em confiança mútua funda uma organização — payload: <c>organizacaoId|liderId|tipo|cidadeId|membros</c>.</summary>
+    OrganizationFounded,
+    /// <summary>#116: alguém entrou — payload: <c>organizacaoId|npcId|tipo</c>.</summary>
+    OrganizationJoined,
+    /// <summary>#116: alguém deixou de poder ser membro (mudou de cidade ou de ofício) — payload: <c>organizacaoId|npcId|tipo</c>.</summary>
+    OrganizationLeft,
+    /// <summary>#116: outro assume; a causa é a saída (ou a morte) de quem liderava — payload:
+    /// <c>organizacaoId|novoLiderId|antigoLiderId|tipo|regra</c>.</summary>
+    OrganizationLeaderChanged,
+    /// <summary>#116: sobrou gente de menos e ela acabou; a causa é a última saída — payload:
+    /// <c>organizacaoId|tipo|cidadeId|membros que restavam</c>.</summary>
+    OrganizationDissolved,
+
     /// <summary>#151: o corpo não dá mais para o trabalho pesado e a pessoa larga o ofício — payload: <c>npcId|capacidade (0–100)</c>.</summary>
     RetiredFromWork,
 

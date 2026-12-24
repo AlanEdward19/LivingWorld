@@ -182,6 +182,7 @@ public class WorldSnapshotTests
             NextNotice = 2,
         });
         world.UseCultures(new LivingWorld.Domain.Cultures.CultureRules(), new LivingWorld.Simulation.Cultures.CultureLedger { Cultures = [new() { Id = 1, Reference = new int[11] }] }); // #115: sem o bloco some do snapshot
+        world.UseOrganizations(new LivingWorld.Domain.Organizations.OrganizationRules()); // #116: sem o bloco some do snapshot
         // AD-150: crime ligado com uma mágoa, para o mutador ter folha em Crime e CrimeRules.
         var crime = new LivingWorld.Simulation.Crime.CrimeLedger();
         crime.InsertGrudge(new LivingWorld.Simulation.Crime.Grudge { Holder = 1, Target = 2, Motive = "ofensa", Intensity = 40, Tick = 3 });

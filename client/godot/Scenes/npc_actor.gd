@@ -35,6 +35,7 @@ const GENE_STEP := 5 ## genes em passos de 5: no máximo 21 materiais por rampa,
 static var frozen := false
 static var labels_muted := false ## #260: com a roda do E aberta o nome sobre a pessoa some (não cobre a roda)
 const NAME_PIXEL_SIZE := 0.0015 ## #260: o nome tem tamanho fixo na tela (não incha quando a câmera chega perto). #540: ~15 px de cima e ~21 px na rua em 900 linhas (eram 11 e 15)
+const NAME_GAP := 10.0 ## #1225: px entre o nome e a ficha
 const NAME_FONT := 22
 ## Hora do mundo contínua (RouteClock), posta pelo renderizador a cada quadro: quem tem rota anda por ela.
 static var world_tick := 0.0
@@ -1022,6 +1023,31 @@ func _refresh_label() -> void:
 	var shown: String = Registry.unnamed.get(npc_id, display_name) # #209: quem possui não lê o nome que não sabe
 	label.text = ("%s\n%s" % [shown, label_text]) if shown != "" else label_text
 	label.visible = (_selected or _hovered) and not is_self and not labels_muted and not _card
+
+
+## #1225: o nome desliza para a esquerda até sair de trás da ficha (`rect`, na tela); retângulo vazio = volta ao lugar.
+func name_clear_of(rect: Rect2) -> void:
+	if _label == null:
+		return
+	var shift := 0.0
+	var camera := get_viewport().get_camera_3d() if rect.has_area() and _label.visible else null
+	if camera != null and not camera.is_position_behind(_label.global_position):
+		var zoom := camera.get_camera_projection().y.y if camera.projection == Camera3D.PROJECTION_PERSPECTIVE else 1.0
+		var unit := _label.pixel_size * zoom * get_viewport().get_visible_rect().size.y / 2.0 # px de tela por px do texto (`fixed_size`)
+		var text_size := _label.font if _label.font != null else ThemeDB.fallback_font
+		var half := text_size.get_multiline_string_size(_label.text, HORIZONTAL_ALIGNMENT_CENTER, -1, _label.font_size).x / 2.0 * unit
+		shift = shift_for(camera.unproject_position(_label.global_position), half, rect) / unit
+	if absf(shift - _label.offset.x) > 0.5:
+		_label.offset.x = shift
+
+
+## Quanto (px, negativo = para a esquerda) o texto de meia largura `half` centrado em `at` anda para não ficar atrás de `rect`. A pessoa
+## inteira atrás da ficha não muda nada: o nome fica com ela.
+static func shift_for(at: Vector2, half: float, rect: Rect2) -> float:
+	var area := rect.grow(NAME_GAP)
+	if at.y < area.position.y or at.y > area.end.y or at.x + half <= area.position.x or at.x - half >= area.position.x:
+		return 0.0
+	return area.position.x - at.x - half
 
 
 ## AD-197p: o corpo do próprio jogador: sem nome, ação nem anel sobre ele (quem joga já sabe quem é).

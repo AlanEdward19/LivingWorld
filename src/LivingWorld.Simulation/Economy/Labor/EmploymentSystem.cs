@@ -76,12 +76,18 @@ public sealed class EmploymentSystem : ISimulationSystem
             if (!LivingWorld.Simulation.Population.Family.HouseholdCare.CanBeHired(world, npc, world.LifeStageRules.LifeStageOf(age)) || !world.PopulationRules.IsTradeAge(age)) continue; // #532 (AD-375)
             seekers.Add(npc);
         }
-        if (!world.FamilyRules.Names.ReputationHiringOrder || seekers.Count < 2 || (world.Honor is null && !world.CrimeOn)) return seekers;
+        bool names = world.FamilyRules.Names.ReputationHiringOrder && (world.Honor is not null || world.CrimeOn);
+        if (seekers.Count < 2 || (!names && world.Organizations is null)) return seekers;
         long now = world.CurrentDate.TotalHours;
         var regard = new double[seekers.Count];
         bool any = false;
         for (int i = 0; i < seekers.Count; i++)
-            any |= (regard[i] = LivingWorld.Simulation.Population.Naming.Honor.RegardOf(world, seekers[i], now)) != 0;
+        {
+            regard[i] = names ? LivingWorld.Simulation.Population.Naming.Honor.RegardOf(world, seekers[i], now) : 0;
+            // #116: o membro leva o nome da organização dele
+            if (world.Organizations is not null) regard[i] += LivingWorld.Simulation.Organizations.OrganizationMechanic.HiringRegard(world, seekers[i]);
+            any |= regard[i] != 0;
+        }
         if (!any) return seekers;
         return Enumerable.Range(0, seekers.Count).OrderByDescending(i => regard[i]).Select(i => seekers[i]).ToList();
     }
