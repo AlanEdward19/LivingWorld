@@ -573,10 +573,10 @@ public static class BuildWorks
         }
     }
 
-    /// <summary>Não está na turma paga de nenhuma obra nem ajudando outra (a primeira que o pegou fica com ele).</summary>
+    /// <summary>Ninguém o prende, não está na turma paga de nenhuma obra nem ajudando outra (a primeira que o pegou fica com ele).</summary>
     private static bool Free(WorldState world, Npc npc, BuildWork work)
     {
-        if (SiteWork.WorkOf(world, npc) is not null) return false;
+        if (SiteWork.WorkOf(world, npc) is not null || world.IsHeld(npc.Id)) return false; // #165: nem o preso
         var other = SiteWork.HelpOf(world, npc);
         return other is null || ReferenceEquals(other, work);
     }

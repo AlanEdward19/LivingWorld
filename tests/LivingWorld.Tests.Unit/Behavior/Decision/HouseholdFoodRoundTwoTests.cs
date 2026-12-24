@@ -109,6 +109,25 @@ public sealed class HouseholdFoodRoundTwoTests
         Assert.False(Goes(LivingWorld.Domain.Behavior.ActionType.Work));
     }
 
+    /// <summary>#165: o preso come da despensa da casa e não vai à banca, por mais moeda que tenha: a fome dele manda alguém solto. E quem foi preso com a compra
+    /// na cabeça não conta como quem já foi comprar.</summary>
+    [Fact]
+    public void A_hungry_prisoner_with_money_sends_someone_free_and_is_never_the_shopper()
+    {
+        var (world, home, elder, earner) = ElderAndEarner(true);
+        long now = world.CurrentDate.TotalHours;
+        bool Goes() => BehaviorDecisionSystem.HouseHungerSendsShopper(world, earner, LivingWorld.Domain.Behavior.ActionType.Work, now);
+        elder.CreditWallet(new Money(500));
+        Assert.False(Goes()); // solto e com moeda, vai ele
+
+        LivingWorld.Simulation.Crime.CourtCustody.Put(world, elder, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, elder.CurrentLocation, null, now);
+        Assert.True(Goes());
+        elder.SetCurrentAction(LivingWorld.Domain.Behavior.ActionType.Buy, now);
+        Assert.False(BehaviorDecisionSystem.HouseholdShopperOut(world, earner, home));
+        world.Crime!.Court!.Custody.Clear();
+        Assert.True(BehaviorDecisionSystem.HouseholdShopperOut(world, earner, home));
+    }
+
     /// <summary>A prova da issue: por dois meses, quem ganha o pão é sozinho e gosta tanto do trabalho (personalidade e ganho aprendido) que a nota de trabalhar passa a de
     /// encher a despensa. Com a regra o velho sem moeda come; sem ela, a mesma casa o deixa com fome, com dinheiro no bolso e comida na banca.</summary>
     [Fact]

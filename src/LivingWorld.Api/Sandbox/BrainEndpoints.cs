@@ -18,7 +18,7 @@ public sealed record BrainValueDto(double Body, double Pantry, double Money, dou
 /// <summary>AD-184: a decisão do NPC sobre a obra — a dele (diarista, família, parente, mutirão) ou a melhor que contrata na cidade
 /// (candidato) — com os termos: jornal oferecido e o que ganha hoje por dia, a necessidade da casa (0–1), a parte da jornada que a
 /// ida deixa (0–1), o valor (o termo <c>SiteWork</c>), o mínimo para aceitar e o motivo (aceita, salario, carencia, dono, longe,
-/// turma-cheia, abaixo-do-minimo, sem-necessidade, idade, da-casa, outra-cidade, ou o papel de quem já está nela).</summary>
+/// turma-cheia, abaixo-do-minimo, sem-necessidade, idade, da-casa, outra-cidade, preso, ou o papel de quem já está nela).</summary>
 public sealed record BrainSiteWorkDto(
     long WorkId, string Role, LivingWorld.Domain.Geography.CellCoord Site, bool Joined, double OfferDay, double WageDay, double Need,
     double Share, double Value, double JoinMin, string Reason);
