@@ -195,6 +195,10 @@ static func run(app: Node, steps: Array) -> void:
 						dup += 1
 				print("talklines: jogador=%d respostas=%d repetidas=%d %s" % [app.conversation.lines.filter(func(l): return l.who == "Você").size(),
 					app.conversation.lines.filter(func(l): return l.who != "Você").size(), dup, app.conversation.lines.map(func(l): return "%s: %s" % [l.who, l.text])])
+			"controls": # #1190: `controls[:rótulo]` conta os botões à vista na barra do topo e na ficha de quem observa
+				var seen := func(root: Node) -> Array:
+					return root.find_children("*", "BaseButton", true, false).filter(func(b): return b.is_visible_in_tree()).map(func(b): return b.text.strip_edges())
+				print("controls %s: barra=%s ficha=%s tela=%d" % [arg, seen.call(app.top_bar), seen.call(app.inspector), seen.call(app._ui).size()])
 			"city": # `city:<id>` entra nessa cidade (AD-193: a fumaça escolhe a que tem obra); sem id, a primeira
 				var ids: Array = app.store.cities.keys()
 				if arg != "":

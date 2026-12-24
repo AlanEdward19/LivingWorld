@@ -81,7 +81,7 @@ var ghost ## #783: o fantasma que o corpo do jogador vê
 var feedback ## #232: sons, poeira e números do retorno de ação
 var creator ## AD-197q: criador de personagem pelo motor
 var spectating := false ## #63 (Fase 25 task 6): só assistir: nenhuma superfície de escrita no mundo (nada vai a /players/*)
-var spectate_button: Button
+var observer_menu ## #1190: Scenes/observer_menu.gd, o ☰ da barra
 var spectator_banner: Label
 const SPECTATOR_TEXT := "Modo espectador: você vê o mundo como ele é (a verdade, não o que alguém acredita). Nada aqui age no mundo."
 var admin_window
@@ -106,7 +106,6 @@ var player_frame ## #222: PlayerFrame
 var aim_highlight ## #233: AimHighlight, o anel do alvo do E
 var reach_ring ## #234: ReachRing, o alcance do golpe em volta do corpo quando mira alguém
 var weather_label: Label ## AD-180: indicador do tempo do dia
-var top_buttons: Dictionary = {} ## #533: os botões que encurtam em janela estreita
 var last_weather: Dictionary = {} ## #533: o último tempo do motor sob a câmera (o texto da barra junta com a estação)
 var loading: Control
 var tooltip: PanelContainer
@@ -121,7 +120,7 @@ var home_freight ## #265: HomeFreightLayer, o transporte do móvel (nas mãos, c
 var modal ## #240: Modal, o registro único de popup aberto
 var popup_hold ## #240: PopupHold, o pedido de pausa de popup ao motor
 var first_steps ## FirstSteps: dicas da primeira vez e ajuda
-var help_button: Button
+var menu_button: Button ## #1190: o ☰, que abre o menu de quem observa
 var world_button: Button ## "◀ Mapa do mundo", só dentro de uma cidade
 var curtain: ColorRect ## cortina que se abre ao chegar o primeiro retrato
 var curtain_label: Label ## #552: o que a cortina espera (vazio na abertura do mundo)
@@ -974,6 +973,22 @@ func _info_windows() -> Array:
 	return [brain_panel, narrative, economy, technology, admin_window]
 
 
+## #1190: a lista de pessoas (L); aberta pelo menu, o foco vai para ela: quem está no controle ou no teclado já anda pelos nomes.
+func toggle_people(focus: bool = false) -> void:
+	list_panel.visible = not list_panel.visible
+	if not list_panel.visible:
+		return
+	if list_panel.rows.is_empty():
+		await list_panel.load_page()
+	if focus and list_panel.visible:
+		list_panel.focus_list()
+
+
+func toggle_minimap() -> void: # #222: minimapa sob demanda (K)
+	minimap_wanted = not minimap_wanted
+	minimap.visible = minimap_wanted
+
+
 ## Compatibilidade com quem pedia "só uma": agora as janelas convivem; `keep` só vem para a frente.
 func _exclusive(keep) -> void:
 	if keep != null:
@@ -1011,7 +1026,7 @@ func _toggle_admin() -> void:
 func _probe_technologies(culture_id: int) -> void:
 	var response: Dictionary = await api.technologies(culture_id)
 	if culture_id == npc_panel.culture_id:
-		npc_panel.tech_button.visible = response.ok and not response.body.is_empty() and npc_panel.lod != 2
+		npc_panel.has_technologies = response.ok and not response.body.is_empty() and npc_panel.lod != 2
 
 
 func open_treasury(city_id: String) -> void:
@@ -1255,17 +1270,12 @@ func open_creator() -> void:
 func set_spectating(on: bool) -> bool:
 	if on and player_hud.is_active:
 		toasts.push("Saia do personagem antes de só assistir.")
-		if spectate_button != null:
-			spectate_button.set_pressed_no_signal(false)
 		return false
 	spectating = on
-	if spectate_button != null:
-		spectate_button.set_pressed_no_signal(on)
 	if spectator_banner != null:
 		spectator_banner.visible = on
-	if npc_panel != null and npc_panel.get("incarnate_button") != null:
-		npc_panel.incarnate_button.disabled = on
-		npc_panel.incarnate_button.tooltip_text = "Modo espectador: só assistir" if on else ""
+	if inspector != null:
+		inspector.update_actions() # #1190: quem só assiste tem "Seguir" como ação principal
 	return true
 
 
@@ -1896,6 +1906,8 @@ func set_player_mode(on: bool) -> void:
 		return
 	player_mode = on
 	player_hud.set_rpg(on)
+	if on and reading != null and not reading.labels_on:
+		reading.set_labels(true) # #1190: os nomes desligados são de quem observa; quem joga vê as placas
 	if side_panel != null:
 		side_panel.visible = not on
 	if list_panel != null and on:
@@ -1916,7 +1928,7 @@ func set_player_mode(on: bool) -> void:
 		help_label.text = AppUi.PLAYER_HELP if on else AppUi.HELP
 	sync_chrome() # #222: a moldura mostra as teclas e a hora do jogador
 	if world_view != null and world_view.cities != null:
-		world_view.cities.set_labels_visible(not on) # #246: a placa 3D da cidade ("1 na cidade · 0 na rua · parado 1") cobria a tela em 3ª pessoa
+		world_view.cities.set_labels_visible(not on and reading.labels_on) # #246: a placa 3D da cidade ("1 na cidade · 0 na rua · parado 1") cobria a tela em 3ª pessoa
 	if on:
 		announce_area()
 		fade_key_hints()

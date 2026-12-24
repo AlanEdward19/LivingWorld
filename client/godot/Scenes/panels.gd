@@ -92,6 +92,13 @@ class NpcListPanel extends PanelContainer:
 		pager.add_child(next)
 		box.add_child(pager)
 
+	## #1190: o foco no primeiro nome (setas ou direcional andam na lista; cada nome escolhido abre a ficha).
+	func focus_list() -> void:
+		if _list.item_count > 0:
+			_list.grab_focus()
+			if _list.get_selected_items().is_empty():
+				_list.select(0)
+
 	func search(text: String) -> void:
 		query = text
 		skip = 0
@@ -176,7 +183,6 @@ class NpcDetailPanel extends PanelContainer:
 		"ambition": ["ambicioso", "ambiciosa"], "loyalty": ["leal", "leal"], "altruism": ["altruísta", "altruísta"],
 		"impulsivity": ["impulsivo", "impulsiva"], "riskAversion": ["cauteloso", "cautelosa"]}
 	signal highlight(id: int)
-	signal follow_requested(id: int)
 	signal brain_requested(id: int)
 	signal conversation_requested(id: int)
 	signal biography_requested(id: int)
@@ -185,15 +191,11 @@ class NpcDetailPanel extends PanelContainer:
 	signal technologies_requested(culture_id: int)
 	signal warning(text: String)
 	var lod := 0
-	var incarnate_button: Button ## #63: o modo espectador o desliga (só assistir não escreve no mundo)
-	var _sheet_only: Array = [] ## botões e blocos que só fazem sentido para NPC detalhado (somem no morador anônimo)
 	var pooled_note: Label
-	var materialize_button: Button
 	signal culture_shown(culture_id: int)
 	var culture_id := -1
-	var tech_button: Button
+	var has_technologies := false ## a cultura já descobriu algo (o app confere): a ficha oferece a janela delas
 	var employer_id := -1
-	var trades_button: Button
 	signal model_known(id: int, profession: int, age_years: float)
 	var api
 	var labels
@@ -206,9 +208,10 @@ class NpcDetailPanel extends PanelContainer:
 	var text := ""
 	var details_text := ""
 	var bars: Dictionary = {} ## "Fome" -> ProgressBar
-	var _details: Label
+	var details: Label
 	var _title: Label
 	var _subtitle: Label
+	var _why: Label ## #1190: o motivo da ação de agora, do rastro da decisão
 	var _grid: VBoxContainer
 
 	static func _flat(color: Color, radius: int = 3) -> StyleBoxFlat:
@@ -229,6 +232,13 @@ class NpcDetailPanel extends PanelContainer:
 		_subtitle = Label.new()
 		_subtitle.modulate = Color(1, 1, 1, 0.75)
 		box.add_child(_subtitle)
+		_why = Label.new()
+		_why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_why.custom_minimum_size.x = 270
+		_why.add_theme_font_size_override("font_size", 14)
+		_why.add_theme_color_override("font_color", Color("ffe9a6"))
+		_why.visible = false
+		box.add_child(_why)
 		pooled_note = Label.new()
 		pooled_note.text = "Esta pessoa ainda é anônima: faz parte da multidão da cidade."
 		pooled_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -236,11 +246,6 @@ class NpcDetailPanel extends PanelContainer:
 		pooled_note.add_theme_color_override("font_color", Color("ffcf4a"))
 		pooled_note.visible = false
 		box.add_child(pooled_note)
-		materialize_button = Button.new()
-		materialize_button.text = "Ver em detalhe"
-		materialize_button.visible = false
-		materialize_button.pressed.connect(func(): materialize())
-		box.add_child(materialize_button)
 		_grid = VBoxContainer.new()
 		_grid.add_theme_constant_override("separation", 3)
 		box.add_child(_grid)
@@ -264,45 +269,12 @@ class NpcDetailPanel extends PanelContainer:
 			row.add_child(bar)
 			_grid.add_child(row)
 			bars[spec[0]] = bar
-		_details = Label.new()
-		_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_details.custom_minimum_size.x = 270
-		_details.add_theme_font_size_override("font_size", 14)
-		_details.modulate = Color(1, 1, 1, 0.8)
-		box.add_child(_details)
-		# #222: a ação principal em destaque; as outras numa grade de duas colunas
-		var incarnate := Button.new()
-		incarnate.text = "Jogar com esta pessoa (I)"
-		incarnate.custom_minimum_size.y = 38
-		incarnate.add_theme_stylebox_override("normal", _flat(Color("3a6fb0"), 7))
-		incarnate.add_theme_stylebox_override("hover", _flat(Color("4a82c8"), 7))
-		incarnate.pressed.connect(func(): incarnate_requested.emit(npc_id))
-		box.add_child(incarnate)
-		incarnate_button = incarnate
-		_sheet_only.append(incarnate)
-		var actions := GridContainer.new()
-		actions.columns = 2
-		actions.add_theme_constant_override("h_separation", 4)
-		actions.add_theme_constant_override("v_separation", 4)
-		box.add_child(actions)
-		_sheet_only.append(actions)
-		for spec in [["Seguir (F)", func(): follow_requested.emit(npc_id)], ["Conversar (T)", func(): conversation_requested.emit(npc_id)],
-				["Cérebro (B)", func(): brain_requested.emit(npc_id)], ["Biografia", func(): biography_requested.emit(npc_id)]]:
-			var button := Button.new()
-			button.text = spec[0]
-			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			button.pressed.connect(spec[1])
-			actions.add_child(button)
-		trades_button = Button.new()
-		trades_button.text = "Vendas do local de trabalho"
-		trades_button.visible = false
-		trades_button.pressed.connect(func(): trades_requested.emit(employer_id))
-		box.add_child(trades_button)
-		tech_button = Button.new()
-		tech_button.text = "Tecnologias da cultura"
-		tech_button.visible = false # só aparece se a cultura já descobriu algo (o app confere)
-		tech_button.pressed.connect(func(): technologies_requested.emit(culture_id))
-		box.add_child(tech_button)
+		details = Label.new()
+		details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		details.custom_minimum_size.x = 270
+		details.add_theme_font_size_override("font_size", 14)
+		details.modulate = Color(1, 1, 1, 0.8)
+		box.add_child(details)
 		visible = false
 
 	func show_npc(id: int) -> void:
@@ -332,26 +304,24 @@ class NpcDetailPanel extends PanelContainer:
 	## o pedido de modelo; o botão de tecnologias fica como estava.
 	func _present(id: int, npc: Dictionary, quiet: bool = false) -> void:
 		quiet = quiet and id == npc_id
-		var tech_was: bool = tech_button.visible
 		npc_id = id
 		lod = int(npc.get("lod", 0))
 		var anonymous := lod == 2
 		pooled_note.visible = anonymous
-		materialize_button.visible = anonymous
 		_grid.visible = not anonymous
-		_details.visible = not anonymous
-		for control in _sheet_only:
-			control.visible = not anonymous
+		details.visible = not anonymous
 		var action_text := ""
 		if labels != null and npc.get("currentAction") != null:
 			action_text = labels.label_for(int(npc.currentAction))
 		culture_id = int(npc.culture.id) if npc.get("culture") is Dictionary else -1
-		tech_button.visible = tech_was if quiet else false
+		if not quiet:
+			has_technologies = false
 		employer_id = int(npc.employer.value) if npc.get("employer") is Dictionary else -1
-		trades_button.visible = employer_id >= 0 and not anonymous
 		var named := String(npc.get("name", "")) != ""
 		_title.text = npc.name if named and not anonymous else "Pessoa anônima" # #593/#602: sem gênero suposto e sem o id interno
 		_subtitle.text = "faz parte da multidão da cidade" if anonymous else "%d anos%s" % [int(npc.ageYears), (" · " + action_text) if action_text != "" else ""]
+		_why.text = "" if anonymous else why_of(npc)
+		_why.visible = _why.text != ""
 		var values := {"Saúde": npc.health, "Fome": npc.hunger, "Sede": npc.thirst, "Sono": npc.sleep, "Social": npc.social}
 		for key in values:
 			bars[key].value = float(values[key])
@@ -359,7 +329,7 @@ class NpcDetailPanel extends PanelContainer:
 		text = "%s\nIdade %d · saúde %d\nFome %d · Sede %d · Sono %d · Social %d" % [
 			npc.name, int(npc.ageYears), int(npc.health), int(npc.hunger), int(npc.thirst), int(npc.sleep), int(npc.social)]
 		details_text = _describe(npc)
-		_details.text = details_text
+		details.text = details_text
 		detail = npc
 		visible = true
 		highlight.emit(id)
@@ -378,6 +348,37 @@ class NpcDetailPanel extends PanelContainer:
 	static func trait_word(key: String, sex: int) -> String:
 		var forms: Array = _TRAITS.get(key, [key, key])
 		return String(forms[0 if sex != 0 else 1])
+
+
+	## #1190: por que a pessoa faz o que faz, do que o motor anotou na última decisão (`cognitionTrace`): o termo que mais pesou na escolha.
+	## Sem rastro que explique (longe da câmera, ação da rotina, termo sem palavra), vale o que o motor diz por extenso em `thought`: o que ela faz
+	## e, parada, o motivo (#289). Sem nem isso, nada.
+	const REASONS := {"Hunger": "está com fome", "Thirst": "está com sede", "Provision": "quer ter comida guardada", "EmptyPantry": "a despensa está vazia",
+		"Sleep": "está com sono", "Social": "sente falta de companhia", "StrongBond": "quer ver quem é importante", "IncomeNeed": "precisa de dinheiro",
+		"SiteWork": "a obra paga o dia", "ScarcityBelief": "teme que falte comida", "FamineMemory": "lembra da fome que já passou",
+		"ThreatMemory": "lembra de um perigo", "Grief": "está de luto", "Fear": "está com medo", "Joy": "está alegre", "Shame": "está com vergonha",
+		"Solitude": "quer ficar só", "Comfort": "quer conforto"}
+
+	static func why_of(npc: Dictionary) -> String:
+		var traced := _traced_why(npc)
+		return traced if traced != "" else String(npc.thought) if npc.get("thought") != null else ""
+
+
+	static func _traced_why(npc: Dictionary) -> String:
+		var entries: Variant = npc.get("cognitionTrace")
+		if not entries is Array or entries.is_empty() or npc.get("currentAction") == null:
+			return ""
+		var trace: Dictionary = entries.back().get("trace", {})
+		if int(trace.get("winner", -1)) != int(npc.currentAction):
+			return ""
+		var best := ""
+		var weight := 0.0
+		for pressure in trace.get("topPressures", []):
+			var words: Array = pressure.get("factors", []).filter(func(f) -> bool: return REASONS.has(String(f)))
+			if not words.is_empty() and float(pressure.get("intensity", 0.0)) > weight:
+				weight = float(pressure.intensity)
+				best = String(REASONS[String(words[0])])
+		return "Porque " + best if best != "" else ""
 
 
 	func _describe(npc: Dictionary) -> String:
@@ -477,7 +478,6 @@ class CityPanel extends PanelContainer:
 	signal treasury_requested(city_id: String)
 	signal anonymous_requested(npc_id: int)
 	var anonymous_ids: Array = [] ## moradores do pool ainda anônimos (pendingResidentIds do snapshot da cidade)
-	var anonymous_button: Button
 	var text := ""
 	var city_id := ""
 	var city_name := ""
@@ -495,22 +495,6 @@ class CityPanel extends PanelContainer:
 		_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_body.custom_minimum_size.x = 270
 		box.add_child(_body)
-		var chronicle := Button.new()
-		chronicle.text = "Crônica"
-		chronicle.pressed.connect(func(): chronicle_requested.emit(city_id))
-		box.add_child(chronicle)
-		var beliefs := Button.new()
-		beliefs.text = "O que a cidade acredita"
-		beliefs.pressed.connect(func(): beliefs_requested.emit(city_id))
-		box.add_child(beliefs)
-		var treasury := Button.new()
-		treasury.text = "Tesouro"
-		treasury.pressed.connect(func(): treasury_requested.emit(city_id))
-		box.add_child(treasury)
-		anonymous_button = Button.new()
-		anonymous_button.visible = false
-		anonymous_button.pressed.connect(func(): if not anonymous_ids.is_empty(): anonymous_requested.emit(int(anonymous_ids[0].value)))
-		box.add_child(anonymous_button)
 		visible = false
 
 	## Indicador nulo ou ausente = "não medido" (o servidor ainda não tem fonte): mostra "—", nunca 0.
@@ -526,8 +510,6 @@ class CityPanel extends PanelContainer:
 		city_id = String(info.get("id", ""))
 		city_name = name
 		anonymous_ids = info.get("pendingResidentIds", [])
-		anonymous_button.visible = not anonymous_ids.is_empty()
-		anonymous_button.text = "Conhecer um dos %d moradores anônimos" % anonymous_ids.size()
 		text = "%s\nPopulação %s\nRiqueza %s · Saúde (média) %s\nDesigualdade %s · Economia %d · Habitação %d\nSegurança %s · Educação %s · Infraestrutura %s" % [
 			name, NumText.integer(int(indicators.population)), NumText.integer(int(indicators.wealth)), NumText.decimal(float(indicators.health)),
 			NumText.decimal(float(indicators.inequality), 2), int(indicators.economy), int(indicators.housing),
@@ -557,7 +539,6 @@ class ClockPanel extends HBoxContainer:
 
 	var play_button: Button ## #222: um botão só: ▶ quando pausado, ⏸ quando rodando
 	var speed_picker: OptionButton ## #222: a velocidade num seletor (cabia mal em cinco botões)
-	var more_button: MenuButton ## #222: Passo e +1 ano (raros) num menu "⋯"
 
 	func _init() -> void:
 		add_theme_constant_override("separation", 4)
@@ -577,15 +558,6 @@ class ClockPanel extends HBoxContainer:
 		speed_picker.item_selected.connect(func(index: int): choose(int(rungs[index])))
 		add_child(speed_picker)
 		_speed_buttons.append(speed_picker)
-		more_button = MenuButton.new()
-		more_button.text = "Avançar ▾"
-		more_button.tooltip_text = "Avançar o tempo"
-		more_button.flat = false
-		more_button.get_popup().add_item("Avançar uma hora", 0)
-		more_button.get_popup().add_item("Avançar um ano", 1)
-		more_button.get_popup().id_pressed.connect(func(id: int): command("step" if id == 0 else "advance-year"))
-		add_child(more_button)
-		_command_buttons.append(more_button)
 		_timer = Timer.new()
 		_timer.wait_time = 1.0
 		_timer.autostart = true

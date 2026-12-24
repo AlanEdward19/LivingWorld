@@ -7,6 +7,7 @@ const GUEST_BALLOON_M := 10.0 ## playtest 9: até onde a pessoa perto do corpo r
 
 const Panels := preload("res://Scenes/panels.gd")
 const UiTheme := preload("res://Scenes/ui_theme.gd")
+const ObserverMenu := preload("res://Scenes/observer_menu.gd") ## #1190: o ☰ da barra
 const Minimap := preload("res://Scenes/minimap.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
 const Feedback := preload("res://Scenes/feedback.gd")
@@ -43,7 +44,7 @@ const LoadingScreen := preload("res://Scenes/menu/loading_screen.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const Prewarm := preload("res://Scenes/render/prewarm.gd")
 
-const HELP := "Clique: ver · Duplo clique: entrar · Botão direito: mover · Roda ou + −: zoom · K: minimapa · F1: atalhos · Esc: menu"
+const HELP := "Clique: ver · Duplo clique: entrar · Botão direito: mover · Roda ou + −: zoom · C: menu · F1: atalhos"
 ## AD-197p: atalhos do modo jogador (3ª/1ª pessoa), no lugar dos do espectador.
 const PLAYER_HELP := "WASD: andar · Mouse: olhar · E: interagir · Clique: bater · Tab: ordens · C: 1ª/3ª pessoa · Z: soltar o cursor · Esc: pausa"
 const LauncherText := preload("res://Scenes/menu/launcher_text.gd")
@@ -115,21 +116,16 @@ static func _loading(app, theme: Theme) -> void:
 
 const TIME_SAMPLE := "Ano 100 · Mês 12 · Dia 30 · 00:00 · Entardecer  ⏸" ## #533: o pior relógio que a barra mostra (#557: o 100º ano é o "Ano 100")
 const SPEED_SAMPLE := "300×" ## #535: o seletor mostra os rótulos da régua do jogador (o tempo de jogo por segundo vai na dica)
-const COMPACT_BELOW := 1500.0 ## #533: abaixo disso (janela 1280) os botões trocam o texto por rótulos curtos, com a dica completa
+const COMPACT_BELOW := 1500.0 ## #533: abaixo disso (janela 1280) o "◀ Mundo" vira só a seta, com a dica completa
 
 
 static func text_width(control: Control, sample: String, size: int) -> float:
 	return ceilf(control.get_theme_font("font").get_string_size(sample, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 4.0
 
 
-## #533: a barra do topo cabe em qualquer largura: em janela estreita os botões ficam em rótulos curtos (a dica diz o resto).
+## #533: a barra do topo cabe em qualquer largura: #1190: são no máximo cinco controles (voltar ao mundo, o lugar, pausa, velocidade e o menu).
 static func fit_top_bar(app, width: float) -> void:
-	var compact := width < COMPACT_BELOW
-	var buttons: Dictionary = app.top_buttons
-	buttons.world.text = "◀" if compact else "◀ Mundo"
-	buttons.creator.text = "Pessoa +" if compact else "Pessoa nova"
-	buttons.spectate.text = "Assistir" if compact else "Só assistir"
-	buttons.more.text = "⋯" if compact else "Avançar ▾"
+	app.world_button.text = "◀" if width < COMPACT_BELOW else "◀ Mundo"
 
 
 static func _top_bar(app, ui: Control) -> void:
@@ -210,34 +206,11 @@ static func _top_bar(app, ui: Control) -> void:
 	app.clock_panel.speed_picker.custom_minimum_size.x = text_width(app.clock_panel.speed_picker, SPEED_SAMPLE, 16) + 44 # #533: todo degrau ocupa o mesmo lugar
 	if not app.admin_enabled:
 		app.clock_panel.set_control_enabled(false, LauncherText.no_admin())
-	if app.admin_enabled:
-		var console_button := Button.new()
-		console_button.text = "Admin" # #222: curto, a barra cabe em 1280–1600
-		console_button.tooltip_text = "Console do mundo (F8)"
-		console_button.pressed.connect(func(): app._toggle_admin())
-		bar.add_child(console_button)
-	var creator_button := Button.new() # AD-197q: entrar como pessoa nova, tirada do agregado de uma cidade pelo motor
-	creator_button.text = "Pessoa nova"
-	creator_button.tooltip_text = "Entrar no mundo como alguém da população de uma cidade"
-	creator_button.pressed.connect(func(): app.open_creator())
-	bar.add_child(creator_button)
-	app.spectate_button = Button.new() # #63 (Fase 25 task 6): só assistir, sem superfície de escrita
-	app.spectate_button.text = "Só assistir"
-	app.spectate_button.toggle_mode = true
-	app.spectate_button.tooltip_text = "Modo espectador: vê o mundo como ele é, sem encarnar nem criar ninguém"
-	app.spectate_button.toggled.connect(func(on: bool): app.set_spectating(on))
-	bar.add_child(app.spectate_button)
-	app.help_button = Button.new()
-	app.help_button.text = " ? "
-	app.help_button.tooltip_text = "Dicas e atalhos"
-	app.help_button.pressed.connect(func(): app.first_steps.toggle_help())
-	bar.add_child(app.help_button)
-	var menu_button := Button.new()
-	menu_button.text = "☰"
-	menu_button.tooltip_text = "Pausa, opções, voltar ao menu principal (F10) ou sair"
-	menu_button.pressed.connect(func(): app.pause_menu.toggle())
-	bar.add_child(menu_button)
-	app.top_buttons = {"world": app.world_button, "creator": creator_button, "spectate": app.spectate_button, "more": app.clock_panel.more_button}
+	app.menu_button = Button.new()
+	app.menu_button.text = "☰ Menu"
+	app.menu_button.tooltip_text = "Camadas do mapa, pessoas, ajuda, opções e sair (C)"
+	bar.add_child(app.menu_button)
+	app.observer_menu = ObserverMenu.new(app, app.menu_button)
 	ui.resized.connect(func(): fit_top_bar(app, ui.size.x))
 	fit_top_bar(app, ui.size.x)
 	app.banner = Label.new()
@@ -285,6 +258,11 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	inspector.event_point = func(id: int) -> Vector3: return app.world_view.events.positions.get(id, Vector3.INF)
 	inspector.point_of = func(entity: Dictionary) -> Vector3: return app.point_of(entity)
 	inspector.follow_requested.connect(func(entity: Dictionary): app.follow(entity))
+	inspector.unfollow_requested.connect(func(): app.unfollow())
+	inspector.city_enter_requested.connect(func(id: String): app.enter_scope("City", id))
+	inspector.watching_only = func() -> bool: return app.spectating
+	inspector.is_followed = func(entity: Dictionary) -> bool: return app.director.active() and app.registry.key(app.director.target) == app.registry.key(entity)
+	inspector.city_is_open = func(id: String) -> bool: return app.store.kind == "City" and String(app.store.city.get("id", "")) == id
 	inspector.enter_requested.connect(func(id: int): app.enter_building(id))
 	inspector.trades_requested.connect(func(id: int): app.open_trades(id))
 	inspector.focus_requested.connect(app.focus_point)
@@ -300,7 +278,6 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	npc_panel.skill_name_of = func(id: int) -> String: return String(app.registry.skills.get(id, "habilidade %d" % id))
 	npc_panel.highlight.connect(func(id: int): app._highlight(id))
 	npc_panel.model_known.connect(app._apply_model)
-	npc_panel.follow_requested.connect(func(_id: int): app.follow_selected())
 	npc_panel.incarnate_requested.connect(func(id: int): app.incarnate(id))
 	npc_panel.brain_requested.connect(func(id: int): app.open_brain(id))
 	npc_panel.conversation_requested.connect(func(id: int): app.talk_to(id))

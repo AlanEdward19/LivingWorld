@@ -1,5 +1,6 @@
 extends "res://tests/test_base.gd"
 
+const ActionMenu := preload("res://Scenes/action_menu.gd")
 const AdminWindow := preload("res://Scenes/admin_window.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
@@ -226,16 +227,6 @@ func test_closed_window_asks_nothing() -> void:
 	window.free()
 
 
-func _find_button(node: Node, text: String) -> Button:
-	for child in node.get_children():
-		if child is Button and child.text == text:
-			return child
-		var found := _find_button(child, text)
-		if found != null:
-			return found
-	return null
-
-
 func _app(enabled: bool, status: Dictionary = {}) -> Array:
 	var transport := _transport()
 	transport.on("GET /visual/catalog/actions", {"status": 200, "body": []})
@@ -279,7 +270,7 @@ func test_without_a_token_the_console_does_not_appear_or_open() -> void:
 	var made := await _app(false)
 	var app = made[0]
 
-	eq(_find_button(app, "Admin"), null, "sem LW_ADMIN_TOKEN não há botão")
+	check(not "console" in ActionMenu.ids(app.observer_menu.entries()), "sem LW_ADMIN_TOKEN o menu não tem o console")
 	var key := InputEventKey.new()
 	key.keycode = KEY_F8
 	key.pressed = true
@@ -300,8 +291,8 @@ func test_with_a_token_f8_and_the_button_toggle_and_esc_closes_and_results_open_
 	eq(app.admin_window.is_open, true, "F8 abre")
 	app._unhandled_input(key)
 	eq(app.admin_window.is_open, false, "F8 fecha")
-	_find_button(app, "Admin").pressed.emit()
-	eq(app.admin_window.is_open, true, "o botão abre")
+	check(await app.observer_menu.choose("console"), "o menu tem o console")
+	eq(app.admin_window.is_open, true, "o item do menu abre")
 
 	app.admin_window.search_input.text = "ana"
 	await app.admin_window.search()
