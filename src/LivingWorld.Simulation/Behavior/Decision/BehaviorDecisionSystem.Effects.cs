@@ -230,6 +230,8 @@ public sealed partial class BehaviorDecisionSystem
             return true;
         }
 
+        if (LivingWorld.Simulation.Economy.Relief.DearthKitchen.TryServe(world, npc, tick)) return true; // #191: a panela do celeiro
+
         var household = npc.Household is { } householdId ? world.FindHousehold(householdId) : null;
         // AD-147: a despensa fica em casa. Longe dela, come e bebe do que leva; sem isso, só a ração da oficina onde trabalha
         if (household is not null && !justBought && LivingWorld.Simulation.Invention.PersonalCarry.PantryOutOfReach(world, npc, household))
