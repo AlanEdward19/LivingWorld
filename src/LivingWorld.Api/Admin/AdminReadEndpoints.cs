@@ -1,3 +1,4 @@
+using LivingWorld.Api.Multiverse;
 using LivingWorld.Api.Realtime;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Shared;
@@ -30,6 +31,23 @@ public static partial class AdminEndpoints
         admin.MapGet("/history/truth", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, long? fromMs, int? take, string? after) =>
             Read(http, config, audit, library, host, "history.truth", "*", FormattableString.Invariant($"fromTick={From(fromMs)}{After(after)}"),
                 (world, access) => AdminHistory.Truth(world, access, From(fromMs), take, after), page => page.Items.Count));
+    }
+
+    /// <summary>Reescrever um fato (#62, fatia D): a intervenção abre uma linha nova e deixa a gênese nela; a auditoria só diz que houve o pedido.</summary>
+    private static void MapRewrites(RouteGroupBuilder admin, WorldHost host, MultiverseService multiverse)
+    {
+        admin.MapPost("/events/{factId:long}/rewrite", (HttpContext http, IConfiguration config, AdminAuditStore audit, long factId, AdminRewriteRequest? request) =>
+        {
+            if (Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            long tick = host.Current.CurrentDate.TotalHours;
+            var done = multiverse.Rewrite(new FactId(factId), access.Actor, request?.Name, request?.Enter ?? false);
+            if (!done.Ok) return Results.Json(new { error = done.Error }, statusCode: done.Status);
+            audit.Append(BranchId.Root, tick, access.Actor, "event.rewrite", FormattableString.Invariant($"{factId}"), $"universeId={done.Value!.Universe.Id}");
+            return Results.Ok(done.Value);
+        });
+
+        admin.MapGet("/rewrites", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library) =>
+            Read(http, config, audit, library, host, "rewrites", "*", "", (_, _) => Result<IReadOnlyList<RewriteView>>.Ok(multiverse.Rewrites()), lines => lines.Count));
     }
 
     /// <summary>A issue chama de <c>technology</c> o que o índice chama de técnica: os dois nomes valem.</summary>
