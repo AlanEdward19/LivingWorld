@@ -38,7 +38,7 @@ public class ScaleScenarioSensorTests
 
     [Theory]
     [InlineData(ScaleScenarioFixture.PopulationSmall)]
-    /// <summary>Disco é determinístico; µs/alloc só teto absoluto (variância de GC/carga).</summary>
+    /// <summary>Disco é determinístico; alocação presa à baseline; tempo só no teto absoluto (a catraca dele é o SystemCostTests).</summary>
     public void One_month_scale_run_stays_within_recorded_baseline(int initialPopulation)
     {
         AssertWithinBaseline(initialPopulation);
@@ -117,13 +117,10 @@ public class ScaleScenarioSensorTests
             sample.BytesPerAliveNpcPerYear, baseline.BytesPerAliveNpcPerYear, 0.01);
 
         // custo com doença, clima e furto desligados (o padrão): alocação por tick presa à baseline (+5%, estável entre máquinas);
-        // tempo só com folga larga (10x) porque µs varia com a máquina e a carga — pega regressão grosseira, não ruído.
+        // o tempo é do SystemCostTests (#158): o total e cada sistema em unidades da máquina, com folga de 25%, no lugar das 10x em µs que valiam aqui.
         Assert.True(
             sample.BytesAllocPerTick <= baseline.BytesAllocPerTick * 1.05,
             $"BytesAllocPerTick={sample.BytesAllocPerTick:F0} passa de 105% da baseline {baseline.BytesAllocPerTick:F0}");
-        Assert.True(
-            sample.MicrosPerAliveNpcTick <= baseline.MicrosPerAliveNpcTick * 10,
-            $"MicrosPerAliveNpcTick={sample.MicrosPerAliveNpcTick:F2} passa de 10x a baseline {baseline.MicrosPerAliveNpcTick:F2}");
 
         // snapshot-positional-binary AC 4: no fixture de 1.000 NPCs, no máximo 50% dos 131.737 B/NPC/ano medidos em JSON
         if (initialPopulation == ScaleScenarioFixture.PopulationSmall)
