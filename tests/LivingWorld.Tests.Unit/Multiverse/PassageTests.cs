@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Crime;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
@@ -8,6 +9,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Multiverse;
@@ -171,6 +173,86 @@ public class PassageTests
         Assert.Empty(world.Multiverse.Requests);
     }
 
+    // --- #165: abrir a passagem dentro da cela ---
+
+    private static Custody Jail(WorldState world, Npc npc, CustodyKind kind, bool onFile = true)
+    {
+        if (world.Crime is null) world.UseCrime(CrimeRules.Default);
+        long now = world.CurrentDate.TotalHours, id = world.Crime!.NextCaseId++;
+        if (onFile) world.Crime.Cases.Add(new CrimeCase { Id = id, Kind = CrimeKind.Assault, Accused = npc.Id.Value, Offender = npc.Id.Value, City = npc.City.Value, Tick = now });
+        CourtCustody.Put(world, npc, kind, id, PlayerGround.PoseOf(world, npc), kind == CustodyKind.Sentence ? now + 480 : null, now);
+        npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+        return world.Crime.Court!.CustodyOf(npc.Id.Value)!;
+    }
+
+    /// <summary>A hora da cela deitaria o preso, e quem dorme larga a passagem.</summary>
+    [Fact]
+    public void The_hour_in_the_cell_does_not_break_the_passage_of_a_prisoner()
+    {
+        var slow = Passage() with { Prepare = new PassageStage { Ms = (int)(2 * WorldMillis.PerHour), Breaks = Breaks(0, refund: true) } };
+        var (world, clock, carrier) = World(Rules(slow));
+        Jail(world, carrier, CustodyKind.Sentence);
+        Use(world, carrier);
+        world.ReplaceNpcWakeAtMs(carrier.Id.Value, world.CurrentDate.TotalMilliseconds + 1000);
+        Go(world, clock, 3000);
+        Assert.NotEqual(ActionType.Sleep, carrier.CurrentAction);
+        Assert.NotNull(world.Multiverse!.OngoingOf(carrier.Id));
+    }
+
+    [Theory]
+    [InlineData(CustodyKind.Awaiting, true, "fuga", CrimeKind.Assault)]
+    [InlineData(CustodyKind.Sentence, false, "fuga", CrimeKind.Escape)]
+    [InlineData(CustodyKind.Asylum, true, "fuga_asilo", CrimeKind.Assault)]
+    public void Leaving_the_cell_through_a_passage_is_an_escape_the_court_knows(CustodyKind kind, bool onFile, string how, CrimeKind wanted)
+    {
+        var (world, _, carrier) = World(Rules(Passage()));
+        var held = Jail(world, carrier, kind, onFile);
+        var court = world.Crime!.Court!;
+        court.Bonds.Add(new BailBond { Npc = carrier.Id.Value, CaseId = held.CaseId, Payer = Adult(world, 1).Id.Value, City = held.City, Coin = 5 });
+        var sink = new BufferingWorldEventSink();
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, sink);
+        var capsule = Crossing.Leave(world, ctx, carrier, 77);
+        Assert.False(world.Crime.Holds(carrier.Id.Value));
+        Assert.Contains(sink.Pending(), e => e.Kind == WorldEventKind.Released && e.Payload == $"{carrier.Id.Value}|{held.CaseId}|{how}|0|0");
+        Assert.Empty(court.Bonds); // a fiança não volta a quem pagou
+        Assert.DoesNotContain(world.Crime.Cases, c => c.Id == held.CaseId && !c.Closed);
+        CourtSession.Daily(world, ctx, 1, courtDay: true);
+        Assert.Equal((carrier.Id.Value, wanted), (Assert.Single(court.Outlaws).Npc, court.Outlaws[0].Kind)); // fora do alcance, mas não esquecido
+
+        var court1 = world.CrimeRules!.Court! with { OutlawSpottedPerDay = 1, OutlawPardonChance = 0, PardonBond = 0, PardonRegard = 0, PardonPaid = 0 };
+        world.UseCrime(world.CrimeRules with { Court = court1 }, world.Crime);
+        Crossing.Settle(world, capsule.CrossingId);
+        var back = Crossing.Arrive(world, ctx, capsule);
+        Assert.Equal((carrier.Id, true, false), (back.Id, back.IsAlive, world.Crime.Holds(back.Id.Value)));
+        CourtSession.Daily(world, ctx, 2, courtDay: false);
+        Assert.Equal(CustodyKind.Awaiting, court.CustodyOf(back.Id.Value)!.Kind); // reconhecido na rua
+        CourtSession.Daily(world, ctx, 3, courtDay: true);
+        Assert.True(back.Emigrated); // sem perdão, banido
+    }
+
+    [Fact]
+    public void The_hidden_outlaw_who_crosses_stays_an_outlaw_and_the_kidnapped_one_escapes_alive()
+    {
+        var (world, _, carrier) = World(Rules(Passage()));
+        Jail(world, carrier, CustodyKind.Hidden);
+        var court = world.Crime!.Court!;
+        court.Outlaws.Add(new Outlaw { Npc = carrier.Id.Value, Kind = CrimeKind.Theft, City = carrier.City.Value });
+        var sink = new BufferingWorldEventSink();
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, sink);
+        Crossing.Leave(world, ctx, carrier, 77);
+        Assert.False(world.Crime.Holds(carrier.Id.Value));
+        Assert.Equal(CrimeKind.Theft, Assert.Single(court.Outlaws).Kind);
+        Assert.DoesNotContain(sink.Pending(), e => e.Kind == WorldEventKind.Released); // a cidade nem sabia que ele estava ali
+
+        var (victim, offender) = (Adult(world, 0), Adult(world, 1));
+        var cell = victim.CurrentLocation;
+        world.Crime.Captives = [new Captivity { Victim = victim.Id.Value, Offender = offender.Id.Value, StartTick = ctx.CurrentTick, Motive = "resgate", HoldX = cell.X, HoldY = cell.Y }];
+        Crossing.Leave(world, ctx, victim, 77);
+        Assert.False(world.Crime.Holds(victim.Id.Value));
+        Assert.Contains(sink.Pending(), e => e.Kind == WorldEventKind.KidnappingEnded && e.Payload.StartsWith($"{victim.Id.Value}|{offender.Id.Value}|fuga|", StringComparison.Ordinal));
+        Assert.Equal((null, cell), (victim.DeathDate, victim.CurrentLocation));
+    }
+
     // --- #1158: o preço do corpo e as etapas ---
 
     private static PowerTollDescriptor Toll(double perMissing = 1, double strain = 0, double percent = 0, params PowerHarmRule[] harms) => new(strain, 0, percent, perMissing, 0, harms);
@@ -242,8 +324,10 @@ public class PassageTests
     {
         var rules = Passage() with
         {
-            HurtFrom = 100, Prepare = new PassageStage { Ms = PrepareMs, Costs = ["energy.spend:300"] },
-            Open = new PassageStage { Ms = OpenMs, Costs = ["energy.spend:400"] }, Pass = new PassageStage { Ms = PassMs, Costs = ["energy.spend:301"] },
+            HurtFrom = 100,
+            Prepare = new PassageStage { Ms = PrepareMs, Costs = ["energy.spend:300"] },
+            Open = new PassageStage { Ms = OpenMs, Costs = ["energy.spend:400"] },
+            Pass = new PassageStage { Ms = PassMs, Costs = ["energy.spend:301"] },
         };
         (WorldState, WorldClock, Npc) Fresh() => World(Rules(rules), toll: Toll(1, 10, 1), cost: "energy.spend:20");
         var (world, clock, carrier) = Fresh();
@@ -335,6 +419,25 @@ public class PassageTests
         Assert.Equal((before.Lasting + 1, before.Common, before.Danger + 1), Kept());
         See();
         Assert.Equal((before.Lasting + 1, before.Common, before.Danger + 1), Kept());
+    }
+
+    [Theory]
+    [InlineData("Flee")]
+    [InlineData("Follow")]
+    public void Who_is_in_a_cell_sees_the_passage_but_does_not_run(string wish)
+    {
+        double Of(string name) => name == wish ? 5 : 0;
+        var reactions = new PassageReactions { Flee = Of("Flee"), Stop = 0, Follow = Of("Follow") };
+        var (world, clock, carrier) = World(Rules(Passage(reactions, lightM: 11)));
+        var near = Adult(world, 1);
+        Beside(world, carrier, near, 5);
+        Jail(world, near, CustodyKind.Sentence);
+        var cell = PlayerGround.PoseOf(world, near);
+        Use(world, carrier);
+        Assert.Contains(world.Multiverse!.OngoingOf(carrier.Id)!.Witnesses!, w => w.Npc == near.Id && w.Moves == 0);
+        Go(world, clock, PrepareMs + OpenMs + PassMs);
+        Assert.Equal(cell, PlayerGround.PoseOf(world, near));
+        Assert.Null(Assert.Single(world.Multiverse.Requests).With);
     }
 
     /// <summary>Aceite (c) da #1166: quem está perto percebe e reage conforme o dado e o temperamento; quem está longe, não.</summary>

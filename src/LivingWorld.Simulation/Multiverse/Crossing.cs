@@ -11,6 +11,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Invention;
@@ -34,6 +35,7 @@ public static class Crossing
     public static TravelerCapsule Leave(WorldState world, TickContext ctx, Npc npc, ulong toSeed, CrossingRequest? request = null)
     {
         if (!npc.IsAlive) throw new InvalidOperationException("Multiverse: só quem está vivo e presente atravessa");
+        CourtCustody.Vanished(world, ctx, npc); // #165: a cela fica vazia, e a corte sabe
         PowerMobility.StepDown(world, ctx, npc); // #984: a volta é para a célula de onde saiu: que ela não seja um telhado
         bool inAddedRoom = PowerMobility.InAddedRoom(world, npc); // antes de ir: sair larga a planta em que o motor o pôs
         var state = world.TouchMultiverse();

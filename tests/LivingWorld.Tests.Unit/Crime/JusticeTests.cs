@@ -25,6 +25,10 @@ public class JusticeTests
         Justice = justice ?? new JusticeRules(),
     };
 
+    /// <summary>A justiça sem a corte como gente (#165 desligada): a multa, a forca e o banimento de antes. A pena proporcional tem os testes
+    /// dela em <see cref="CourtTests"/>.</summary>
+    private static CrimeRules WithoutCourt(JusticeRules justice) => Rules(justice) with { Court = null };
+
     private static TheftRules Sure => TheftRules.Default with { BaseSuccess = 1.0 };
 
     private static void Steal(WorldState world, Npc thief, Sink sink, string key = "t")
@@ -94,7 +98,7 @@ public class JusticeTests
     [Fact]
     public void The_victim_reports_and_the_court_fines_the_thief_with_restitution_and_coin_is_conserved()
     {
-        var world = New(Sure, Rules(new JusticeRules { WitnessSeeChance = 1, MisidentifyChance = 0, ReportChance = 1, FearSilence = 0, ConvictBase = 1, PettyTheftValue = 0 }));
+        var world = New(Sure, WithoutCourt(new JusticeRules { WitnessSeeChance = 1, MisidentifyChance = 0, ReportChance = 1, FearSilence = 0, ConvictBase = 1, PettyTheftValue = 0 }));
         var thief = Add(world, Criminal, wallet: 200);
         var victim = Add(world, Honest, wallet: 40);
         var sink = new Sink();
@@ -169,6 +173,7 @@ public class JusticeTests
     {
         var world = New(Sure, CrimeRules.Default with
         {
+            Court = null,
             Violence = new ViolenceRules { LethalChance = 1 },
             Justice = new JusticeRules { WitnessSeeChance = 1, MisidentifyChance = 0, ReportChance = 1, FearSilence = 0, ConvictBase = 1, HomicideFleeChance = 0 },
         });

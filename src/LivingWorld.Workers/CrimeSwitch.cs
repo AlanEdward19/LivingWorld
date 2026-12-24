@@ -4,6 +4,7 @@ namespace LivingWorld.Workers;
 
 /// <summary>Medição do crime contra a pessoa (AD-154), só para os relatórios: <c>LW_CRIME_OFF</c> com vírgulas tira a chave
 /// de cada crime (<c>domestic</c>, <c>kidnap</c>, <c>sexual</c>) para isolar o efeito de cada um; <c>flog</c> tira o açoite,
+/// <c>court</c> a corte como gente e a pena proporcional (#165) e <c>guard=x</c> quantos guardas por 100 moradores;
 /// <c>banish</c> o banimento do ladrão reincidente e <c>domestic=x</c> multiplica a chance da doméstica (AD-163). Vazio = padrão.</summary>
 public static class CrimeSwitch
 {
@@ -26,6 +27,9 @@ public static class CrimeSwitch
         // AD-163 (correções #12): fator na chance anual da violência doméstica, `domestic=x`
         if (keys.FirstOrDefault(k => k.StartsWith("domestic=", StringComparison.Ordinal)) is { } dv && rules.Domestic is { } d)
             rules = rules with { Domestic = d with { PerYear = d.PerYear * double.Parse(dv["domestic=".Length..], System.Globalization.CultureInfo.InvariantCulture) } };
+        if (keys.Contains("court")) rules = rules with { Court = null }; // #165
+        if (keys.FirstOrDefault(k => k.StartsWith("guard=", StringComparison.Ordinal)) is { } guard && rules.Court is { } court)
+            rules = rules with { Court = court with { GuardsPerHundred = double.Parse(guard["guard=".Length..], System.Globalization.CultureInfo.InvariantCulture) } };
         return rules;
     }
 }
