@@ -162,12 +162,13 @@ public class MigrationSystemTests
     }
 
     /// <summary>#1197: na carestia a casa que come da panela tem a despensa sempre vazia. Pesada só por ela, a cidade do celeiro parecia sem comida e a
-    /// família ia para um lugar vazio, longe da única panela.</summary>
+    /// família ia para um lugar vazio, longe da única panela. Só conta o que a cozinha serve hoje: grão trancado para a semente não segura ninguém.</summary>
     [Theory]
-    [InlineData(true, 0, null)] // a panela está aqui: fica
-    [InlineData(false, 0, 1)] // sem cozinha aberta, a conta de antes
-    [InlineData(true, 1, 1)] // a panela está lá: vai
-    public void With_a_dearth_kitchen_open_the_granary_that_feeds_it_counts_as_food(bool open, int barnCity, int? goesTo)
+    [InlineData(0, 0, 0, null)] // a panela está aqui: fica
+    [InlineData(null, 0, 0, 1)] // sem cozinha aberta, a conta de antes
+    [InlineData(1, 1, 0, 1)] // a panela está lá: vai
+    [InlineData(0, 1, 9, null)] // a panela daqui dá para metade, e lá só há celeiro que não serve ninguém: não é motivo para ir
+    public void With_a_dearth_kitchen_open_the_granary_that_feeds_it_counts_as_food(int? kitchenCity, int barnCity, int neighbours, int? goesTo)
     {
         var world = MakeWorld(MakeRules(foodWeight: 1), economy: true);
         var (origin, destination) = MakeTwoCities(world);
@@ -184,7 +185,11 @@ public class MigrationSystemTests
         field.StoreBarn(500);
         world.AddCropBatch(field);
         world.UseDearth(DearthRules.Default);
-        if (open) world.DearthBook.Set(farm.Id.Value, budget: 5, now: world.CurrentDate.TotalHours);
+        var kitchen = new Workplace(new WorkplaceId(2), new LocationType(1), cities[kitchenCity ?? 0].Location, 0, [],
+            new Dictionary<ResourceType, long>(), new Money(0), new Dictionary<ResourceType, long>(), cities[kitchenCity ?? 0].Id);
+        world.AddWorkplace(kitchen);
+        for (int i = 0; i < neighbours; i++) world.AddNpc(MakeNpc(world, 10 + i, origin.Id));
+        if (kitchenCity is not null) world.DearthBook.Set(kitchen.Id.Value, budget: 5, now: world.CurrentDate.TotalHours);
 
         new MigrationSystem().Tick(world, MakeCtx(world));
 

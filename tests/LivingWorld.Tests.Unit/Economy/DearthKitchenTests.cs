@@ -161,21 +161,30 @@ public sealed class DearthKitchenTests
         long kept = DearthKitchen.FromTheReaping(world, farm, Ripe(field, standing), reaped, seedMissing: 10_000, residents, harvestDays: 40);
         Assert.Equal(100, residents); // 100 bocas × 2 refeições ÷ 0,8 = 250 por dia
         Assert.Equal(expected, kept);
-        Assert.Equal(expected != 0, DearthKitchen.ServesTheReaping(world, field, 10_000, residents, 40));
+        Assert.Equal(expected != 0, DearthKitchen.ServesTheReaping(world, farm, field, 10_000, residents, 40));
         Assert.Equal(0, DearthKitchen.FromTheReaping(world, farm, field, reaped: 1_000, seedMissing: 0, residents, harvestDays: 40)); // sem semente a guardar nada muda
         field.StoreBarn(10_000);
         Assert.Equal(0, DearthKitchen.FromTheReaping(world, farm, field, reaped: 1_000, seedMissing: 10_000, residents, harvestDays: 40)); // já há comida do dia
     }
 
-    [Fact]
-    public void A_world_saved_before_the_table_share_opens_with_the_default()
+    /// <summary>#1197: a mesa é da cidade. Com o celeiro da fazenda vizinha cheio, esta não separa outra comida do dia do que ceifa.</summary>
+    [Theory]
+    [InlineData(0, 250)]
+    [InlineData(100, 150)]
+    [InlineData(250, 0)]
+    public void At_the_harvest_the_farms_of_a_city_set_one_table(long nextDoor, long expected)
     {
-        var (world, _, _, _) = Dearth(DearthRules.Default);
-        var saved = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
-        Assert.True(saved["DearthRules"]!["Kitchen"]!.AsObject().Remove("TableShareOfReaping"));
-        var reopened = WorldSnapshot.Deserialize(saved.ToJsonString());
-        Assert.Equal(DearthRules.Default.Kitchen!.TableShareOfReaping, reopened.DearthRules!.Kitchen!.TableShareOfReaping);
-        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+        var (world, _) = LivingWorld.Tests.Shared.Cities.MenuWorlds.Load("cidade-media", 4);
+        var farms = world.Workplaces.Where(w => w.LocationType.Id == CropSystem.DefaultFarmLocationTypeId).ToList();
+        foreach (var w in farms) world.FindCropAt(w.Location)!.TakeBarn(long.MaxValue);
+        foreach (var home in world.Households) Empty(world, home);
+        world.Invention?.Carried.Clear();
+        long residents = world.AliveNpcIndex.Alive.Count(n => n.City == farms[0].City);
+        long scale = residents * 10 / 4; // a comida de um dia: bocas × 2 ÷ 0,8
+        world.FindCropAt(farms[1].Location)!.StoreBarn(nextDoor * scale / 250);
+        long kept = DearthKitchen.FromTheReaping(world, farms[0], Ripe(world.FindCropAt(farms[0].Location)!, 6_000), 100_000, 10_000, residents, 40);
+        Assert.InRange(kept, expected * scale / 250 - 1, expected * scale / 250 + 1);
+        Assert.Equal(expected > 0, DearthKitchen.ServesTheReaping(world, farms[0], world.FindCropAt(farms[0].Location)!, 10_000, residents, 40));
     }
 
     /// <summary>#1197: as três fazendas da cidade média soltavam, cada uma, a ração da cidade inteira.</summary>

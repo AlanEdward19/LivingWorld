@@ -81,7 +81,7 @@ public sealed partial class CropSystem
             long seedMissing = Relief.DearthKitchen.On(world) && (field.LastSeedSown == 0 || reaping)
                 ? Math.Max(0, SeedTarget(ag, farm, field, residents, farmsPerCity) - field.SeedReserve) : 0;
             // na ceifa, com grão em pé para a semente e para a mesa, o prato do dia não espera a próxima colheita: ela é esta
-            bool plenty = reaping && Relief.DearthKitchen.ServesTheReaping(world, field, seedMissing, residents.GetValueOrDefault(farm.City), ag.MaxHarvestDays);
+            bool plenty = reaping && Relief.DearthKitchen.ServesTheReaping(world, farm, field, seedMissing, residents.GetValueOrDefault(farm.City), ag.MaxHarvestDays);
             StockShop(world, econ, ag, farm, field, farms, residents, food, reaping ? 0 : seedMissing, plenty);
             if (monthStart)
                 SpoilStores(ctx, ag, farm, field, food);

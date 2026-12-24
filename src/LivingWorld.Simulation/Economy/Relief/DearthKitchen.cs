@@ -56,9 +56,24 @@ internal static class DearthKitchen
         return mouths;
     }
 
-    /// <summary>O que ainda está em pé dá a semente que falta e a mesa de todos até o fim da ceifa: só então se come antes de guardar a semente.</summary>
-    internal static bool Covers(WorldState world, CropBatch field, long seedMissing, long residents, long harvestDays) =>
-        On(world) && field.Standing >= seedMissing + (long)Math.Ceiling(residents * world.DearthRules!.Kitchen!.MealsPerMouth) * harvestDays;
+    /// <summary>O que ainda está em pé nesta fazenda dá a semente que falta e a parte dela da mesa da cidade até o fim da ceifa: só então se come
+    /// antes de guardar a semente.</summary>
+    private static bool Covers(WorldState world, CropBatch field, long seedMissing, long residents, int farms, long harvestDays) =>
+        field.Standing >= seedMissing + (long)Math.Ceiling(residents * world.DearthRules!.Kitchen!.MealsPerMouth / Math.Max(1, farms)) * harvestDays;
+
+    /// <summary>O grão dos celeiros da cidade e quantas fazendas o guardam: a mesa é uma só, e qualquer cozinha serve do celeiro das outras.</summary>
+    private static (long Barn, int Farms) Barns(WorldState world, CityId city)
+    {
+        long barn = 0;
+        int farms = 0;
+        foreach (var w in world.Workplaces)
+            if (w.City == city && world.FindCropAt(w.Location) is { } field)
+            {
+                barn += field.Barn;
+                farms++;
+            }
+        return (barn, farms);
+    }
 
     /// <summary>Do grão ceifado hoje, o que fica para a panela de quem não tem o que comer, antes de encher a semente. Sem isso a primeira parte da
     /// ceifa ia inteira para a semente, a panela fechava com o trigo maduro no campo, e quem ceifava em jejum deixava metade dele cair.
@@ -68,21 +83,25 @@ internal static class DearthKitchen
     {
         if (seedMissing <= 0 || !On(world)) return 0;
         var rules = world.DearthRules!.Kitchen!;
-        bool covers = Covers(world, field, seedMissing, residents, harvestDays);
-        if (!covers && rules.TableShareOfReaping <= 0 || !OneDayAtMost(world, field.Barn, residents)) return 0; // já há a comida do dia
+        var (barn, farms) = Barns(world, farm.City);
+        bool covers = Covers(world, field, seedMissing, residents, farms, harvestDays);
+        if (!covers && rules.TableShare <= 0 || !OneDayAtMost(rules, barn, residents)) return 0; // já há a comida do dia
         long table = (long)Math.Ceiling(Mouths(world, farm.City).Count * rules.MealsPerMouth / rules.ShareOfRation);
-        long most = covers ? reaped : (long)Math.Floor(reaped * rules.TableShareOfReaping);
-        return Math.Min(most, Math.Max(0, table - field.Barn));
+        long most = covers ? reaped : (long)Math.Floor(reaped * rules.TableShare);
+        return Math.Min(most, Math.Max(0, table - barn));
     }
 
     /// <summary>Na ceifa, a panela serve o prato do dia inteiro, sem esticar o grão até a colheita (ela é esta): quando o campo dá para tudo, ou
-    /// quando o que há no celeiro é só a comida de hoje, separada do que se cortou.</summary>
-    internal static bool ServesTheReaping(WorldState world, CropBatch field, long seedMissing, long residents, long harvestDays) =>
-        Covers(world, field, seedMissing, residents, harvestDays)
-        || On(world) && world.DearthRules!.Kitchen!.TableShareOfReaping > 0 && OneDayAtMost(world, field.Barn, residents);
+    /// quando o que há nos celeiros da cidade é só a comida de hoje, separada do que se cortou.</summary>
+    internal static bool ServesTheReaping(WorldState world, Workplace farm, CropBatch field, long seedMissing, long residents, long harvestDays)
+    {
+        if (!On(world)) return false;
+        var rules = world.DearthRules!.Kitchen!;
+        var (barn, farms) = Barns(world, farm.City);
+        return Covers(world, field, seedMissing, residents, farms, harvestDays) || rules.TableShare > 0 && OneDayAtMost(rules, barn, residents);
+    }
 
-    private static bool OneDayAtMost(WorldState world, long barn, long residents) =>
-        barn < residents * world.DearthRules!.Kitchen!.MealsPerMouth / world.DearthRules.Kitchen.ShareOfRation;
+    private static bool OneDayAtMost(DearthKitchenRules rules, long barn, long residents) => barn < residents * rules.MealsPerMouth / rules.ShareOfRation;
 
     /// <summary>O rol do dia. Com panela para todas as bocas não há rol. Quando não dá, chama tantas quantas refeições há, a começar por quem
     /// está há mais tempo sem comer dela (quem nunca comeu, primeiro): sem isso, quem mora ao lado comeria todo dia a parte de quem mora longe.
@@ -137,16 +156,19 @@ internal static class DearthKitchen
         return open;
     }
 
-    /// <summary>Com alguma cozinha aberta, o grão dos celeiros desta cidade: é dele que a panela sai, e quem decide mudar de cidade por fome o
-    /// conta. A despensa sozinha não diz nada na carestia: a casa que come da panela a tem sempre vazia, e as famílias largavam a cidade do
-    /// celeiro por outra sem comida nenhuma. Nulo = não há cozinha aberta (vale só a despensa, como antes).</summary>
-    internal static long? BarnThatFeeds(WorldState world, CityId city)
+    /// <summary>Há cozinha de carestia aberta em algum lugar.</summary>
+    internal static bool AnyOpen(WorldState world) => world.Dearth is { Kitchens.Count: > 0 } && On(world);
+
+    /// <summary>As refeições que as cozinhas desta cidade servem hoje: a conta já deixa de fora a semente e o grão que tem de durar até a ceifa.
+    /// É o que a cidade tem a dar a quem está com a despensa vazia, e é por isso que quem pensa em mudar por fome a conta: a casa que come da
+    /// panela nunca tem despensa, e as famílias largavam a cidade do celeiro por outra sem comida nenhuma.</summary>
+    internal static long MealsToday(WorldState world, CityId city)
     {
-        if (world.Dearth is not { Kitchens.Count: > 0 } || !On(world)) return null;
-        long grain = 0;
-        foreach (var w in world.Workplaces)
-            if (w.City == city && !w.Closed && world.FindCropAt(w.Location) is { } field) grain += field.Barn;
-        return grain;
+        if (!AnyOpen(world)) return 0;
+        long meals = 0;
+        foreach (var k in world.Dearth!.Kitchens)
+            if (world.FindWorkplace(new WorkplaceId(k.Workplace)) is { Closed: false } farm && farm.City == city) meals += k.Budget;
+        return meals;
     }
 
     /// <summary>As casas socorridas há mais tempo que a memória da regra saem do livro, e com elas quem já não leva a refeição da panela.</summary>

@@ -19,8 +19,8 @@ namespace LivingWorld.Simulation.Cities.Migration;
 // Cada fator normalizado em [0,1], score = soma dos pesos * nível:
 //   - Emprego: fração de materializados da cidade com Npc.Employer != null (sem materializado,
 //     nível neutro 1.0 — não há dado para julgar).
-//   - Comida: mesmo nível 0-100 de CityGrowthSystem.FoodStock, normalizado pra [0,1]. Com cozinha de carestia aberta (#191), o grão
-//     do celeiro que a abastece conta também: ela não enche despensa, e a cidade que dava de comer parecia vazia.
+//   - Comida: mesmo nível 0-100 de CityGrowthSystem.FoodStock, normalizado pra [0,1]. Com cozinha de carestia aberta (#191), as
+//     refeições que ela serve hoje contam também, e quem está sem comida não muda para onde há menos ainda (#1197).
 //   - Segurança: nenhuma fonte de dado existe em Foundation — nível sempre neutro 0.5.
 //   - Laços familiares: fração de MotherId/FatherId/Spouse vivos do household que já residem na
 //     cidade candidata.
@@ -104,9 +104,13 @@ public sealed class MigrationSystem : ISimulationSystem
             var safety = safetyCache ??= new SafetyCache();
             double bestScore = landScarce ? double.NegativeInfinity : ScoreOf(world, rules, household, currentCity, safety);
 
+            // #1197: na carestia, a casa sem comida não troca a cidade da panela por uma com menos comida (nem por emprego: não haveria o que comprar)
+            double leastFood = !landScarce && !household.IsHomeless && Economy.Relief.DearthKitchen.AnyOpen(world) && LacksFood(world, rules, household)
+                ? FoodLevel(world, currentCity) : 0;
             foreach (var candidate in activeCities)
             {
                 if (candidate.Id == currentCity) continue;
+                if (leastFood > 0 && FoodLevel(world, candidate.Id) < leastFood) continue;
                 double score = ScoreOf(world, rules, household, candidate.Id, safety);
                 // Hysteresis: a candidate must beat bestScore by more than HysteresisMargin
                 // (relative) to be worth relocating for -- see HysteresisMargin doc above. When
@@ -149,9 +153,7 @@ public sealed class MigrationSystem : ISimulationSystem
         if (landScarce || household.IsHomeless)
             return true;
 
-        long aliveMembers = household.Members.Count(id => world.FindNpc(id) is { IsAlive: true });
-        double minimumFood = aliveMembers * (1.0 - rules.FoodShortageThreshold / 100.0);
-        bool householdLacksFood = world.EconomyRules.FoodIn(household.Stock) < minimumFood;
+        bool householdLacksFood = LacksFood(world, rules, household);
         bool cityLacksFood = FoodLevel(world, head.City) < 1.0 - rules.FoodShortageThreshold / 100.0;
         if (householdLacksFood && cityLacksFood)
             return true;
@@ -173,6 +175,12 @@ public sealed class MigrationSystem : ISimulationSystem
         // A posição corrente pode estar fora da cidade por trabalho, visita ou deslocamento.
         // Só a residência estável fora dos bounds representa falta real de moradia local.
         return !bounds.Contains(household.Location);
+    }
+
+    private static bool LacksFood(WorldState world, CityRules rules, Household household)
+    {
+        long aliveMembers = household.Members.Count(id => world.FindNpc(id) is { IsAlive: true });
+        return world.EconomyRules.FoodIn(household.Stock) < aliveMembers * (1.0 - rules.FoodShortageThreshold / 100.0);
     }
 
     private static bool HasVacancyFor(WorldState world, Npc npc, CityId cityId)
@@ -255,10 +263,10 @@ public sealed class MigrationSystem : ISimulationSystem
     private static double FoodLevel(WorldState world, CityId cityId)
     {
         long population = CityPopulationQuery.Population(world, cityId);
-        long? barn = Economy.Relief.DearthKitchen.BarnThatFeeds(world, cityId); // #191
-        if (population <= 0) return barn is 0 ? 0.0 : 1.0;
+        long meals = Economy.Relief.DearthKitchen.MealsToday(world, cityId); // #1197: a despensa de quem come da panela está sempre vazia
+        if (population <= 0) return Economy.Relief.DearthKitchen.AnyOpen(world) && meals == 0 ? 0.0 : 1.0; // na carestia, lugar vazio não é lugar farto
         var economy = world.EconomyRules;
-        long food = world.Households.Where(h => h.City == cityId).Sum(h => economy.FoodIn(h.Stock)) + (barn ?? 0);
+        long food = world.Households.Where(h => h.City == cityId).Sum(h => economy.FoodIn(h.Stock)) + meals;
         return Math.Min(1.0, food / (double)population);
     }
 
