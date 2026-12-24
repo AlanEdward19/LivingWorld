@@ -359,7 +359,9 @@ public class OptimizationEquivalenceTests
             otherNpc = true;
             if (other.Health <= 1) threat = true;
         }
-        if (threat) return ActionType.Travel;
+        if (threat) // #1214: o trabalho segue, e ninguém foge da própria casa
+            return candidate == ActionType.Work || npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home && home.Location == npc.CurrentLocation
+                ? candidate : ActionType.Travel;
         if (otherNpc && radius > 1) return ActionType.Socialize;
         return candidate;
     }

@@ -1,10 +1,11 @@
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Economy.Mining;
 using LivingWorld.Simulation.Players;
 
 namespace LivingWorld.Simulation.Core;
 
-// Parte de WorldState — a madeira das árvores tocadas (#243).
+// Parte de WorldState — a madeira das árvores tocadas (#243) e as minas (#308).
 public sealed partial class WorldState
 {
     /// <summary>As árvores cortadas em parte ou até o toco. Nulo enquanto ninguém cortou nada: omitido do snapshot e do hash (o mundo
@@ -31,5 +32,23 @@ public sealed partial class WorldState
     internal void DropEmptyTrees()
     {
         if (Trees is { Cuts.Count: 0 }) Trees = null;
+    }
+
+    /// <summary>#308: as minas abertas no subsolo. Nulo enquanto ninguém minerou: omitido do snapshot e do hash.</summary>
+    [Canonical, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MineLedger? Mines { get; private set; }
+
+    /// <summary>O livro das minas, criado no primeiro turno; marca o hash como sujo (quem chama vai mudar o livro).</summary>
+    internal MineLedger MineBook()
+    {
+        Mines ??= new MineLedger();
+        CanonicalHashCache.MarkPropertyDirty(nameof(Mines));
+        return Mines;
+    }
+
+    internal void RestoreMines(MineLedger? ledger)
+    {
+        Mines = ledger is { Mines.Count: > 0 } ? ledger : null;
+        CanonicalHashCache.MarkPropertyDirty(nameof(Mines));
     }
 }
