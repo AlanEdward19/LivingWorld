@@ -2040,7 +2040,8 @@
    "labels": {"Eat": "a refeição", "Travel": "a caminhada", "Socialize": "a conversa", "Visit": "a visita", "Away": "o que fazia fora"},
    "away": {"bladder": "toilet"},
    "resume": true,
-   "backToSleep": true
+   "backToSleep": true,
+   "midHour": true
   },
   "below": {
    "bladder": 14,

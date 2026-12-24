@@ -344,7 +344,7 @@ public static class CriticalNeeds
     /// anda até lá; quem dorme segue a regra do crítico; quem joga com o livre-arbítrio desligado decide sozinho.</summary>
     internal static void MidHour(WorldState world, Npc npc, long nowMs)
     {
-        if (world.FineTime || RulesOf(world)?.Interrupt is not { Away: { } away } it || npc.CurrentAction == ActionType.Sleep || CareerWork.IsAway(world, npc)) return;
+        if (world.FineTime || RulesOf(world)?.Interrupt is not { MidHour: true, Away: { } away } it || npc.CurrentAction == ActionType.Sleep || CareerWork.IsAway(world, npc)) return;
         foreach (var (need, useId) in away)
         {
             if (!it.Below.TryGetValue(need, out var line) || HomeLife.Value(world, npc, need, nowMs) is not { } level || level >= line) continue;

@@ -27,7 +27,7 @@ Substitui a perda de saúde por hora, que deixava gente do sandbox com a saúde 
   **recorrente** em mulheres após a menopausa ([Zhu 2020](https://europepmc.org/article/PMC/PMC7783248)). É ordem de
   grandeza, sobre uma base suposta de 0,1 caso/ano; o motor não separa por sexo nem dá esse caso a quem se cuida.
 
-**A ida ao vaso no passo de uma hora** (`CriticalNeeds.MidHour`): a pessoa faz uma coisa por hora, e 5 minutos de vaso
+**A ida ao vaso no passo de uma hora** (`interrupt.midHour`, `CriticalNeeds.MidHour`): a pessoa faz uma coisa por hora, e 5 minutos de vaso
 perdiam a vez para a conversa. Quem está acordado em casa, abaixo de `interrupt.below`, com o vaso funcionando, foi no meio
 da hora sem gastar a vez. No passo fino ela anda até lá. Quem dorme e quem desligou o livre-arbítrio ficam como antes.
 

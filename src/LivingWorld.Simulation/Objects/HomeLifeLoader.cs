@@ -433,8 +433,10 @@ public static class HomeLifeLoader
                     }
                 }
 
+                bool midHour = false; // #1150
+                if (io["midHour"] is not null && (io["midHour"] is not JsonValue mv || !mv.TryGetValue(out midHour))) return Result<NeedCatalog?>.Fail("NeedCritical.interrupt.midHour: verdadeiro ou falso");
                 interrupt = new NeedInterrupt(ibelow, actions, tasks, serves,
-                    io["resume"] is not JsonValue rv || !rv.TryGetValue(out bool rs) || rs, io["backToSleep"] is not JsonValue bv || !bv.TryGetValue(out bool bs) || bs, labels, away);
+                    io["resume"] is not JsonValue rv || !rv.TryGetValue(out bool rs) || rs, io["backToSleep"] is not JsonValue bv || !bv.TryGetValue(out bool bs) || bs, labels, away, midHour);
             }
 
             Dictionary<string, NeedGoalWords>? goalTexts = null; // #274: o texto da meta, brando ou crítico

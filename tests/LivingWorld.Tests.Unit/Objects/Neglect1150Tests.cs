@@ -94,7 +94,7 @@ public class Neglect1150Tests
         Assert.Equal(6, HomeLife.HealthLine(world, "bladder")); // segue contando como dano: o corpo volta para casa, o aviso diz que já faz mal
     }
 
-    public enum Scene { AwakeAtHome, Asleep, NotYet, NoToilet, PlayerDecides, FineStep }
+    public enum Scene { AwakeAtHome, Asleep, NotYet, NoToilet, PlayerDecides, FineStep, OlderData }
 
     [Theory]
     [InlineData(Scene.AwakeAtHome, true)]
@@ -103,9 +103,15 @@ public class Neglect1150Tests
     [InlineData(Scene.NoToilet, false)]
     [InlineData(Scene.PlayerDecides, false)]
     [InlineData(Scene.FineStep, false)]
+    [InlineData(Scene.OlderData, false)]
     public void In_the_hour_step_a_pressing_bladder_is_served_at_home_in_the_middle_of_the_hour(Scene scene, bool goes)
     {
-        var (world, clock) = Load();
+        var (world, clock) = Load(root =>
+        {
+            if (scene != Scene.OlderData) return; // o mundo gravado antes: sem o campo, um cuidado por hora
+            root["NeedCritical"] = Catalog()["NeedCritical"]!.DeepClone();
+            Assert.True(root["NeedCritical"]!["interrupt"]!.AsObject().Remove("midHour"));
+        });
         var npc = world.Npcs.First(n => n.IsAlive && HomeLife.HomeServes(world, n, "bladder"));
         npc.MoveTo(world.FindHousehold(npc.Household!.Value)!.Location, 0);
         npc.SetCurrentActionAtMs(scene == Scene.Asleep ? ActionType.Sleep : ActionType.Idle, Now(world));
@@ -173,6 +179,15 @@ public class Neglect1150Tests
         block["profiles"]![0]!["neglect"] = JsonNode.Parse(neglect);
         root["Illness"] = block;
         Assert.Contains(path, ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Error);
+    }
+
+    [Fact]
+    public void A_mid_hour_that_is_not_a_boolean_is_refused()
+    {
+        var root = SandboxFixtures.Parse();
+        root["NeedCritical"] = Catalog()["NeedCritical"]!.DeepClone();
+        root["NeedCritical"]!["interrupt"]!["midHour"] = "sim";
+        Assert.Contains("NeedCritical.interrupt.midHour", ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Error);
     }
 
     [Fact]
