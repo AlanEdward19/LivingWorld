@@ -20,7 +20,7 @@ internal static class CourtCustody
     public static bool Hold(WorldState world, Npc npc, long now)
     {
         if (world.Crime?.Court?.CustodyOf(npc.Id.Value) is not { } held) return false;
-        StayPut(world, npc, new CellCoord(held.X, held.Y), now);
+        StayPut(world, npc, new CellCoord(held.X, held.Y), now, indoors: held.Kind is CustodyKind.Hidden or CustodyKind.Asylum);
         int urgent = 100 - world.NeedsRules.UrgencyThreshold;
         if (npc.SleepAt(now) <= urgent) npc.SetSleep((int)(100 * world.RestPlaceCatalog.GroundEfficiency), now);
         var economy = world.EconomyRules;
@@ -34,11 +34,13 @@ internal static class CourtCustody
     }
 
     /// <summary>Fica na célula, deitado; quem o jogador conduz anda pela cela (<see cref="LivingWorld.Simulation.Players.PlayerCustody"/>) e só
-    /// deita se pediu.</summary>
-    internal static void StayPut(WorldState world, Npc npc, CellCoord cell, long now)
+    /// deita se pediu. <paramref name="indoors"/>: no esconderijo e no asilo, o cômodo daquele prédio também é o lugar dele (#1050).</summary>
+    internal static void StayPut(WorldState world, Npc npc, CellCoord cell, long now, bool indoors = false)
     {
         bool led = npc.ControllerId is not null;
-        if (npc.CurrentLocation != cell && !(led && LivingWorld.Simulation.Players.PlayerCustody.KeepsIn(world, npc, npc.CurrentLocation))) npc.MoveTo(cell, now);
+        bool away = npc.CurrentLocation != cell
+            || npc.Interior is { } room && !(indoors && LivingWorld.Simulation.Players.PlayerGround.At(world, cell)?.Building.Id == room.Building);
+        if (away && !(led && LivingWorld.Simulation.Players.PlayerCustody.KeepsIn(world, npc, LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, npc)))) Kidnapping.Put(npc, cell, now);
         if (led && npc.BodyTask is not null) return;
         var rest = led && npc.ControlledAction != ActionType.Sleep ? ActionType.Idle : ActionType.Sleep;
         if (npc.CurrentAction != rest) npc.SetCurrentAction(rest, now);
@@ -101,7 +103,7 @@ internal static class CourtCustody
             X = cell.X,
             Y = cell.Y,
         });
-        npc.MoveTo(cell, now);
+        Kidnapping.Put(npc, cell, now); // #1050: levado de dentro de casa, sai do cômodo
         npc.SetCurrentAction(ActionType.Sleep, now);
     }
 
