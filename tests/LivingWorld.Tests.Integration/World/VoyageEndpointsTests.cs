@@ -26,6 +26,9 @@ public sealed class VoyageEndpointsTests : IClassFixture<LivingWorldApiFactory>
         Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync());
 
         Assert.Equal(HttpStatusCode.Forbidden, (await player.GetAsync(Url)).StatusCode);
+        // #1181: quem só joga lê o céu daqui: uma nave longe não aparece, nem que existe
+        string sky = await player.GetStringAsync("/cosmos/voyages");
+        Assert.Empty(JsonNode.Parse(sky)!["lights"]!.AsArray());
         Assert.Equal(HttpStatusCode.Forbidden, (await player.PostAsJsonAsync($"{Url}/x/orders", new { kind = "refuel" })).StatusCode);
 
         var admin = _factory.CreateClient();
@@ -57,6 +60,31 @@ public sealed class VoyageEndpointsTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, (await Order(id, new { kind = "explode" })).StatusCode);
     }
 
+    /// <summary>#1181: na última noite, quem joga vê uma luz, sem saber de onde vem nem quando chega; o painel de quem administra diz tudo.</summary>
+    [Fact]
+    public async Task On_the_last_night_a_player_sees_only_a_light()
+    {
+        using var factory = new LivingWorldApiFactory();
+        var player = factory.CreateClient();
+        var admin = factory.CreateClient();
+        admin.DefaultRequestHeaders.Add("X-Admin-Token", LivingWorldApiFactory.AdminToken);
+        var scenario = WorldCreateEndpointsTests.FullValidScenario(seed: 1181);
+        var menu = JsonNode.Parse(File.ReadAllText(Path.Combine(WorldCreateEndpointsTests.FindRepoRoot(), "scenarios", "cosmos", "menu.json")))!;
+        scenario["Cosmos"] = menu["Cosmos"]!.DeepClone();
+        scenario["Cosmos"]!["Seed"] = 692;
+        scenario["Cosmos"]!["Events"]!["Exodus"]!["Craft"]!["Glow"]!["DryKg"] = 1e12; // uma nave enorme se vê semanas antes, pela mesma regra
+        var created = await player.PostAsJsonAsync("/worlds/create", new { scenarioJson = scenario.ToJsonString(), name = "Luz" });
+        Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync());
+
+        var sky = JsonNode.Parse(await player.GetStringAsync("/cosmos/voyages"))!;
+        ApiContractTests.AssertMatchesContract("shape.cosmos-voyages.json", ContractShapes.Of(sky));
+        Assert.NotEmpty(sky["lights"]!.AsArray());
+        Assert.All(sky["lights"]!.AsArray(), l => Assert.True(l!["etaMs"] is null && l["leftLy"] is null && l["velocityC"] is null));
+        var known = JsonNode.Parse(await admin.GetStringAsync(Url))!["voyages"]!.AsArray();
+        Assert.All(known, v => Assert.DoesNotContain(v!["id"]!.GetValue<string>(), sky.ToJsonString(), StringComparison.Ordinal));
+        Assert.All(known, v => Assert.DoesNotContain(v!["fromId"]!.GetValue<string>(), sky.ToJsonString(), StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task A_world_without_the_block_answers_404()
     {
@@ -64,5 +92,6 @@ public sealed class VoyageEndpointsTests : IClassFixture<LivingWorldApiFactory>
         var admin = factory.CreateClient();
         admin.DefaultRequestHeaders.Add("X-Admin-Token", LivingWorldApiFactory.AdminToken);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync(Url)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync("/cosmos/voyages")).StatusCode);
     }
 }

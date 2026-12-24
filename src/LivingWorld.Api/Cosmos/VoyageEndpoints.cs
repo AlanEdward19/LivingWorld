@@ -33,6 +33,12 @@ public static class VoyageEndpoints
     public sealed record OrderRequest(string Kind, double? Amount = null, string? Hazard = null, int? X = null, int? Y = null);
     public sealed record OrderResult(double ChanceBefore, VoyageView Voyage);
 
+    /// <summary>#1181: o que alguém deste mundo sabe de uma nave a caminho: a olho nu, um brilho num lugar do céu; com observatório, também
+    /// <paramref name="LeftLy"/>, <paramref name="VelocityC"/> e <paramref name="EtaMs"/>. Nunca de onde vem nem quem vem dentro.</summary>
+    /// <param name="PosLy">A direção de onde a luz chega: a olho nu, um ponto a um ano-luz naquele rumo.</param>
+    public sealed record LightView(string Id, double[] PosLy, double[] ToLy, double Magnitude, long? SinceMs, double? LeftLy, double? VelocityC, long? EtaMs);
+    public sealed record LightsView(long TimeMs, IReadOnlyList<LightView> Lights);
+
     /// <summary>O que se leu do mundo parado; a conta da chance é cara e roda depois, sem segurar o relógio.</summary>
     private sealed record Moment(CosmosWorld Cosmos, IReadOnlyList<VoyageOrder> Orders, long NowMs)
     {
@@ -42,6 +48,15 @@ public static class VoyageEndpoints
 
     public static void MapVoyageEndpoints(this WebApplication app, WorldHost host)
     {
+        app.MapGet("/cosmos/voyages", (SavedWorldLibrary library) =>
+        {
+            lock (library.Gate)
+            {
+                if (host.Current is not { Cosmos: not null } world) return Results.NotFound(new { error = "este mundo não tem o bloco Cosmos" });
+                return Results.Ok(new LightsView(world.CurrentDate.TotalMilliseconds, [.. CraftSights.Of(world).Select(Light)]));
+            }
+        });
+
         app.MapGet("/admin/cosmos/voyages", (HttpContext http, IConfiguration config, SavedWorldLibrary library) =>
         {
             if (AdminEndpoints.Authorize(http, config) is null) return Results.StatusCode(StatusCodes.Status403Forbidden);
@@ -74,6 +89,13 @@ public static class VoyageEndpoints
             }
             return given.IsSuccess ? Results.Ok(new OrderResult(before.Chance(was), View(after, given.Value!))) : Results.BadRequest(new { error = given.Error });
         });
+    }
+
+    private static LightView Light(CraftSight s)
+    {
+        var way = s.Glow.PosLy - s.ToLy;
+        var at = s.Measured ? s.Glow.PosLy : s.ToLy + way * (1 / Math.Max(way.Length, 1e-15));
+        return new LightView(s.Id, Pos(at), Pos(s.ToLy), Math.Round(s.Glow.Magnitude, 2), s.SinceMs, s.Measured ? s.Glow.LeftLy : null, s.Measured ? s.Glow.VelocityC : null, s.Measured ? s.ArriveMs : null);
     }
 
     private static IReadOnlyList<CraftHazard> Hazards(Moment at) => at.Cosmos.Rules.Events.Flight.Craft?.Hazards ?? [];
