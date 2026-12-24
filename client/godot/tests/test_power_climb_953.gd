@@ -13,6 +13,8 @@ const Parse := preload("res://Store/observable_parse.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const PlayerHud := preload("res://Scenes/player_hud.gd")
 const GroundGrid := preload("res://Scenes/ground_grid.gd")
+const PowerIndoors := preload("res://Scenes/power/power_indoors.gd")
+const IndoorsTest := preload("res://tests/test_power_indoors.gd")
 
 const CLIP_U := 0.02 ## u: a folga de contato do resto do projeto (2 a 3 cm)
 const HOP_U := 0.12 ## u por quadro: mais que isto é salto (o motor passa a beira de uma vez: mais de 0,6)
@@ -259,6 +261,54 @@ func test_a_leap_lands_on_the_roof() -> void:
 	check(low < 0.03, "não passa pelo telhado (%.3f u)" % low)
 	check(hop < 0.25, "sem salto (%.2f u num quadro)" % hop)
 	check(absf(last.y - Hull.surface(skin, last.x, last.z)) < 0.01, "e fica de pé na água")
+	scene.free_all()
+
+
+## #1019: o anel de onde o salto acaba fica por cima da água desenhada, que passa da altura do motor (o alto da parede), e deitado nela.
+func test_the_landing_ring_lies_on_the_drawn_roof() -> void:
+	NpcActor.frozen = false
+	for kind in HOUSES:
+		var scene := ClimbScene.new()
+		scene.build(tree, kind[0], kind[1], SIZE)
+		var skin := Hull.of(scene.house)
+		scene.here = Vector2(12.6, 17.0)
+		for cell: Vector2i in [Vector2i(12, 13), Vector2i(12, 12), Vector2i(12, 11), Vector2i(10, 10), Vector2i(15, 12)]:
+			var start := scene.clock
+			for i in 3:
+				scene.frame({"kind": "leap", "startMs": start, "endMs": start + 1200.0, "apex": 2.5, "toHeight": scene.top_m(), "toCell": {"x": cell.x, "y": cell.y}}, true)
+			var ring: MeshInstance3D = scene.director.landing
+			check(ring != null and ring.visible, "%s, %s: o salto marca onde acaba" % [kind, cell])
+			eq(Grid.to_cell(ring.position), cell, "%s: na célula do motor" % [kind])
+			var low := INF
+			var high := -INF
+			for p in ring.mesh.get_faces():
+				var at: Vector3 = ring.transform * p
+				var y := Hull.surface(skin, at.x, at.z)
+				if not is_nan(y):
+					low = minf(low, at.y - y)
+					high = maxf(high, at.y - y)
+			check(low > 0.0, "%s, %s: nada do anel fica sob o telhado (%.2f u)" % [kind, cell, low])
+			check(high < 0.45, "%s, %s: nem paira longe dele (%.2f u)" % [kind, cell, high])
+			scene.frame({}, true)
+		scene.free_all()
+
+
+## #722 com #953: quem usa poder de pé na água, abaixo da cumeeira, está na rua; sob o telhado, na casa fechada.
+func test_a_power_on_the_roof_is_not_inside_the_closed_house() -> void:
+	NpcActor.frozen = false
+	var scene := ClimbScene.new()
+	scene.build(tree, "gable", 1, SIZE)
+	var skin := Hull.of(scene.house)
+	var app := IndoorsTest.App.new()
+	app.stage.active = false
+	app.world_view.building_nodes = {ClimbScene.ID: scene.house}
+	for cell in skin.cells:
+		app.world_view.npcs.room.walls[cell] = ClimbScene.ID
+	var tread := Hull.surface(skin, 12.6, 13.6)
+	var hand := Vector3(12.6, tread + 0.5, 13.6)
+	check(hand.y < (scene.house.get_meta("shell") as AABB).end.y, "a mão está abaixo da cumeeira")
+	eq(PowerIndoors.room_of(app, hand), {}, "em cima da água é a rua")
+	check(PowerIndoors.room_of(app, Vector3(12.6, tread - 0.3, 13.6)).get("shut", false), "embaixo dela é a casa fechada")
 	scene.free_all()
 
 

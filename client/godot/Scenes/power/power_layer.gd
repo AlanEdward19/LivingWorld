@@ -30,6 +30,10 @@ const SHAKE_FULL_U := 8.0 ## até aqui o tremor chega inteiro; some em SHAKE_GON
 const SHAKE_GONE_U := 40.0
 const NEAR_TIE_U := 0.5 ## dois efeitos a esta diferença de distância estão "igualmente longe": sai o golpe mais velho
 const NEXT_TO_U := 1.6 ## u: o alvo a mais que isto do ponto do impacto não foi atingido
+const ACROSS := ["beam", "projectile", "tether"] ## vão de um ponto a outro: o espaço deles é o das duas pontas
+const UNDER_SKY := ["sky"] ## #722: é do céu da cidade: não cabe num cômodo
+const INDOOR_LIGHTS := 3 ## luzes com sombra de parede ao mesmo tempo; além delas o efeito fica sem a dele
+const FLOOR_DIP := 0.5 ## u: o que se deita no piso não é cortado por ele
 const FOV_BACK := 5.0 ## por segundo: a volta do campo de visão
 
 signal sounded(fx, stage: String, at: Vector3) ## o som liga aqui: stage = charge, fire, impact, loop
@@ -37,6 +41,10 @@ signal landed(at: Vector3, strength: float) ## alguém pousou com força
 
 var catalog = Presentation.new()
 var ground_at := Callable() ## (Vector3) -> altura do chão ou NAN
+var floor_at := Callable() ## #722: (Vector3) -> o piso do andar dele na casa aberta, ou NAN
+var room_of := Callable() ## #722: (Vector3) -> {} na rua, {box, shut} dentro de casa (`power_indoors.gd`)
+var walls_to := Callable() ## #722: (Vector3) -> paredes entre o ponto e quem ouve
+var wall_casters := 0 ## #722: a camada de desenho em que só as paredes de dentro fazem sombra
 var eye := Callable() ## () -> Vector3: onde está a câmera (tremor, som e detalhe pela distância)
 var shake_cb := Callable()
 var fov_cb := Callable() ## (graus)
@@ -133,6 +141,7 @@ func play_data(data: Dictionary, spec: Dictionary = {}) -> int:
 	if spec.has("plan") and clock_ms.is_valid() and float(spec.plan.hit) > float(spec.plan.start):
 		fx.plan = spec.plan
 	_anchor(fx)
+	_settle(fx)
 	if _live.size() >= MAX_EFFECTS:
 		var out = _least(fx)
 		if out == fx:
@@ -209,7 +218,8 @@ func _match_sky() -> void:
 	var day := daylight_now()
 	if absf(day - _day) > 0.03:
 		_day = day
-		Kit.material("puff").set_shader_parameter("day", day)
+		for inside in [false, true]:
+			Kit.material("puff", inside).set_shader_parameter("day", day)
 
 
 ## O baque de quem pousa: o chão treme conforme a queda e a distância.
@@ -256,6 +266,8 @@ func advance(delta: float) -> void:
 			_drop(fx)
 			continue
 		_anchor(fx)
+		if fx.had_actor and room_of.is_valid() and _spot(fx.from) != fx.spot:
+			_move_in(fx)
 		if not fx.solids.is_empty() and Room.blocked(fx.from, fx.to, fx.solids):
 			_drop(fx) # na hora: apagando aos poucos, cruzaria a parede nesse tempo
 			continue
@@ -302,7 +314,64 @@ static func _socket(body: Node3D, socket: String) -> Vector3:
 	return body.basis * at
 
 
+static func _spot(at: Vector3) -> Vector3i:
+	return Vector3i(floori(at.x / Room.Grid.CELL), floori(at.y / Room.Grid.floor_height() + 0.02), floori(at.z / Room.Grid.CELL))
+
+
+## #722: em que cômodo o efeito está agora. O que vai de um ponto a outro ocupa os cômodos das duas pontas; o que estoura longe, o de lá.
+func _settle(fx) -> void:
+	fx.spot = _spot(fx.from)
+	fx.indoors = {}
+	if not room_of.is_valid() or fx.data.kind in UNDER_SKY:
+		return
+	var away_: bool = fx.memory.fixed_to or fx.had_target
+	fx.indoors = room_of.call(fx.to if away_ and fx.kind.HITS_AT_START else fx.from)
+	if away_ and fx.data.kind in ACROSS and not fx.indoors.is_empty():
+		var there: Dictionary = room_of.call(fx.to)
+		if not there.is_empty():
+			fx.indoors = {"box": (fx.indoors.box as AABB).merge(there.box), "shut": fx.indoors.shut}
+
+
+## Quem anda com o efeito trocou de célula: se trocou de espaço, as peças e a luz acompanham.
+func _move_in(fx) -> void:
+	var before: Dictionary = fx.indoors
+	_settle(fx)
+	if fx.indoors.hash() != before.hash():
+		_house(fx)
+		_shade(fx)
+
+
+## As peças do efeito no material do cômodo (ou no da rua).
+func _house(fx) -> void:
+	for i in fx.parts.size():
+		if fx.programs[i] == "":
+			continue
+		var node: MeshInstance3D = fx.parts[i]
+		node.material_override = Kit.material(fx.programs[i], not fx.indoors.is_empty())
+		if not fx.indoors.is_empty():
+			var box: AABB = fx.indoors.box
+			node.set_instance_shader_parameter("room_lo", box.position - Vector3(0, FLOOR_DIP, 0))
+			node.set_instance_shader_parameter("room_hi", box.end)
+
+
+## A luz dele dentro de casa: a parede a segura, como a do abajur; da casa fechada nenhuma sai para a rua.
+func _shade(fx) -> void:
+	if fx.light == null:
+		return
+	var inside: bool = not fx.indoors.is_empty()
+	var held := _live.filter(func(other) -> bool: return other != fx and other.light != null and other.light.shadow_enabled).size()
+	if inside and (fx.indoors.shut or held >= INDOOR_LIGHTS):
+		_put_out(fx)
+		return
+	fx.light.shadow_enabled = inside
+	fx.light.shadow_caster_mask = wall_casters if inside else 0xFFFFFFFF
+
+
 func height_under(at: Vector3) -> float:
+	if floor_at.is_valid():
+		var storey: float = floor_at.call(at)
+		if not is_nan(storey):
+			return storey
 	if ground_at.is_valid():
 		var y: Variant = ground_at.call(at)
 		if y is float and not is_nan(y):
@@ -338,6 +407,9 @@ func _borrow(fx) -> void:
 		node.set_instance_shader_parameter("misc", Vector4(fx.width(), float(fx.data.noise), fx.seed_value, fx.size()))
 		node.set_instance_shader_parameter("p1", Vector4.ZERO)
 		fx.parts.append(node)
+		fx.programs.append(spec[0] if spec.size() <= 2 else "")
+	if not fx.indoors.is_empty():
+		_house(fx)
 	_used += count
 	if fx.mine and float(fx.data.light) > 0.0 and _free_lights.is_empty() and _lights.size() >= MAX_LIGHTS:
 		_free_light()
@@ -346,6 +418,7 @@ func _borrow(fx) -> void:
 		fx.light.light_color = fx.color(0).lerp(Color.WHITE, 0.15)
 		fx.light.light_energy = 0.0
 		fx.light.visible = true
+		_shade(fx)
 
 
 static func _paint(fx) -> Array:
@@ -364,6 +437,8 @@ func _make() -> MeshInstance3D:
 func _make_light() -> OmniLight3D:
 	var lamp := OmniLight3D.new()
 	lamp.shadow_enabled = false
+	lamp.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+	lamp.shadow_bias = 0.08
 	lamp.omni_attenuation = 1.3
 	lamp.light_specular = 0.4
 	add_child(lamp)
@@ -386,6 +461,7 @@ func _drop(fx) -> void:
 func _put_out(fx) -> void:
 	if fx.light != null:
 		fx.light.visible = false
+		fx.light.shadow_enabled = false
 		_free_lights.append(fx.light)
 		fx.light = null
 

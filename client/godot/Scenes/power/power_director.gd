@@ -281,7 +281,8 @@ func _aim(cast: Dictionary, kind: String, spec: Dictionary) -> Variant:
 		if cast.target >= 0 and node_of.is_valid():
 			spec.target = node_of.call(cast.target) # o escudo dela responde se o golpe chegou nela
 		var point := Vector3(stop.x * Grid.CELL, 0.0, stop.z * Grid.CELL)
-		point.y = layer.height_under(point) + (0.0 if kind == "ground" else Grid.units(stop.y))
+		var high := Grid.units(stop.y) # a altura do motor já conta o andar
+		point.y = layer.height_under(point + Vector3(0, high, 0)) if kind == "ground" else layer.height_under(point) + high
 		return point
 	if cast.target >= 0 and node_of.is_valid():
 		var other = node_of.call(cast.target)
@@ -292,7 +293,7 @@ func _aim(cast: Dictionary, kind: String, spec: Dictionary) -> Variant:
 			return null
 	if not cast.has_cell:
 		return null
-	var at := Grid.to_world(cast.cell)
+	var at: Vector3 = Grid.to_world(cast.cell, spec.actor.position.y) # quem mira no andar de cima mira no piso dele
 	at.y = layer.height_under(at) + (Grid.units(TETHER_UP_M) if kind == "tether" else (0.0 if kind == "ground" else 0.6))
 	return at
 
@@ -358,7 +359,7 @@ func _mark(arc: Dictionary) -> void:
 	if landing == null or not is_instance_valid(landing):
 		landing = Landing.new()
 		layer.add_child(landing)
-	landing.mark(arc.to, arc.get("to_height", 0.0), layer.height_under)
+	landing.mark(arc.to, arc.get("to_height", 0.0), layer.height_under, roof_at)
 
 
 func _advance(state: Dictionary, delta: float, now_ms: float) -> void:

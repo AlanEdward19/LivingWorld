@@ -7,6 +7,7 @@ const PowerLayer := preload("res://Scenes/power/power_layer.gd")
 const PowerDirector := preload("res://Scenes/power/power_director.gd")
 const PowerSound := preload("res://Scenes/power/power_sound.gd")
 const PowerPlay := preload("res://Scenes/power/power_play.gd")
+const Indoors := preload("res://Scenes/power/power_indoors.gd")
 const Room := preload("res://Scenes/power/power_room.gd")
 const ClimbSkin := preload("res://Scenes/power/climb_skin.gd")
 const FxKit := preload("res://Scenes/power/fx_kit.gd")
@@ -63,9 +64,7 @@ static func _build(app, catalog) -> void:
 		layer.add_child(sound)
 	var director := PowerDirector.new(layer)
 	director.open_side = func() -> bool: return app.rig.ots_side > 0.0 # sobre o ombro direito, quem se vê é a mão direita
-	director.node_of = func(id: int) -> Variant: return app.world_view.npc_nodes.get(id)
 	director.thread_of = func(id: int, path: Array, wish: Variant) -> Dictionary: return Room.thread(app.world_view.building_nodes, id, path, wish)
-	director.solids_of = func(at: Vector3, reach: float) -> Array: return Room.around(at, reach, app.world_view.building_nodes, app.world_view.npcs.room)
 	director.building_at = func(id: int) -> Variant: return app.world_view.building_nodes.get(id)
 	director.roof_at = func(at: Vector3) -> float: return ClimbSkin.roof_under(app.world_view.building_nodes, at)
 	app.world_view.npcs.powers = director
@@ -75,9 +74,11 @@ static func _build(app, catalog) -> void:
 	app.power_layer = layer
 	for id in app.world_view.npc_nodes: # quem já estava na cena
 		app.world_view.npcs.apply_observable(id)
+	Indoors.attach(app, layer, director)
 
 
 static func detach(app) -> void:
+	Indoors.detach(app)
 	if app.world_view.npcs != null:
 		app.world_view.npcs.powers_heard = Callable()
 		app.world_view.npcs.powers_wanted = Callable()
@@ -152,7 +153,7 @@ static func aim_of(app, power: Dictionary = {}) -> Dictionary:
 	var hit: Dictionary = app.selection.hit_at(at)
 	var look: Vector2 = hud.heading.call()
 	if not hit.is_empty() and String(hit.kind) == Registry.PERSON and int(hit.id) != hud.npc_id:
-		var other = app.world_view.npc_nodes.get(int(hit.id))
+		var other = Indoors.body_of(app, int(hit.id))
 		return aim_at(body.position, look, power, int(hit.id), other.position if other != null else null)
 	var ground: Dictionary = {} if app.stage != null and app.stage.active else app.selection.raycast(at)
 	return aim_at(body.position, look, power, -1, ground.get("position"))

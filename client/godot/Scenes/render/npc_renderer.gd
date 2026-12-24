@@ -472,6 +472,8 @@ func set_interior_hidden(ids: Dictionary) -> void:
 	for id in before:
 		if not ids.has(id) and nodes.has(id):
 			nodes[id].show_if(true)
+			if powers != null: # #722: saiu da casa aberta: o poder dela volta a ser deste boneco
+				apply_observable(id)
 	for id in ids:
 		if nodes.has(id):
 			nodes[id].show_if(false)
@@ -574,7 +576,7 @@ func apply_observable(id: int) -> void:
 	if powers == null and powers_wanted.is_valid() and not (npc.get("power", {}).get("air", {}) as Dictionary).is_empty():
 		powers_wanted.call() # reaplica quem está na cena, este corpo também
 		return
-	if powers != null: # #692: forma, efeitos e pose de poder (só existe com o bloco `Presentation` no cenário)
+	if powers != null and not interior_hidden.has(id): # #692: forma, efeitos e pose de poder (só existe com o bloco `Presentation` no cenário)
 		powers.observe(id, actor, npc.get("power", {}), clock.tick * 3600000.0)
 		if not actor.driven and not (npc.get("power", {}).get("air", {}).get("route", []) as Array).is_empty():
 			_apply_route(actor, npc, true)
