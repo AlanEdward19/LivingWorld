@@ -36,6 +36,10 @@ public sealed record OngoingCrossing(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? RunMs = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PassageRules? Rules = null);
 
+/// <summary>#1167: como uma travessia acabou deste lado. <paramref name="Cause"/> nulo: foi até o fim da abertura e a história não cedeu.
+/// <paramref name="Injury"/>: a saúde que isso custou.</summary>
+public sealed record PassageEnd(long AtMs, PassageStep Step, BreakCause? Cause, int Injury, bool Refund);
+
 /// <summary>Quem percebeu e o que faz. <paramref name="Moves"/>: quantas células ainda pode correr por causa disso (0 = já não corre).</summary>
 public sealed record PassageWitness(NpcId Npc, PassageSense Sense, PassageReaction Reaction,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Moves = 0);

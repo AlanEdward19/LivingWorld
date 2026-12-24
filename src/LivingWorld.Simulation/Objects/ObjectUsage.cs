@@ -394,6 +394,7 @@ public static class ObjectUsage
             HomePlan.OnUseDone(world, npc, target.Use.Id); // #279 (15c): a louça é da pia da casa (marca em dado), não um humor de cada um
             Wardrobe.OnUseDone(world, ctx, npc, target.Use.Id, now); // #316: trocar de roupa veste, lavar leva o cesto ao varal, o banho pede roupa limpa
             MoodMechanic.OnUse(world, npc, target.Use.Id, now, UsedShare(task, target.Use)); // #262: o uso acabou por inteiro: momentos e desejos (#267: pela fração que durou)
+            if (target.Use.Toggle == ObjectToggles.JobSearch) LivingWorld.Simulation.Multiverse.LostInTime.Learn(world, ctx, npc, "no jornal"); // #1167
             if (target.Use.Toggle == ObjectToggles.JobSearch) { LivingWorld.Simulation.Careers.CareerWork.Search(world, npc, now); HomePlan.AfterSearch(world, ctx, npc, now, task.Auto); } // #263: o jornal lista as vagas ao terminar; #279: quem decide sozinho se candidata
             bool repaired = HomeRepair.RulesOf(world)?.Use.Id == target.Use.Id;
             bool chains = Chains(world, npc, now);

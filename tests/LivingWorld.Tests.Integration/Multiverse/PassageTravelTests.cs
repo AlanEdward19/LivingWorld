@@ -288,4 +288,65 @@ public class PassageTravelTests
         }
         finally { Directory.Delete(directory, recursive: true); }
     }
+
+    /// <summary>#1167: quem cai em outro tempo não sabe que dia é até alguém dali contar, ou até viver um dia no lugar; e do que sabe das linhas, só entram
+    /// a em que está, a de onde é e as de que se lembra.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_falls_in_another_time_finds_out_the_date_there(bool talks)
+    {
+        using var host = new MultiverseHost(rules: Rules(), powers: Powers("multiverse.jump:3600"));
+        host.Live(6);
+        var home = host.Library.CurrentId;
+        var stranger = host.Service.Jump(2 * DayMs, false, "Que ele nunca viu", "admin").Value!.Universe!.Id;
+        Embodied(host);
+        Assert.True(host.Service.Passages(Player)!.DateKnown);
+        Assert.Equal([home], host.Service.KnownLines(Player)!.Select(l => l.Id));
+        Assert.True(host.Service.Jump(3 * DayMs, true, "A volta", Player, host.Service.VoyagerOf(Player)).Ok);
+        host.Through(Player);
+        var view = host.Service.Passages(Player)!;
+        Assert.Equal((false, false, host.Library.CurrentId), (view.DateKnown, view.Leaving, view.UniverseId));
+        var known = host.Service.KnownLines(Player)!;
+        Assert.Equal([(host.Library.CurrentId, false), (home, true)], known.Select(l => (l.Id, l.IsHome)));
+        Assert.DoesNotContain(known, l => l.Id == stranger);
+
+        var world = host.World;
+        var body = PlayerCommands.ControlledBy(world, Player)!;
+        var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        Assert.True(LostInTime.Is(reopened, body.Id));
+        if (talks) LostInTime.Talked(world, Context(world), body, world.Npcs.First(n => n.IsAlive && n.Id != body.Id));
+        else
+        {
+            for (int h = 0; h < 26; h++)
+            {
+                foreach (string need in new[] { "hunger", "thirst", "sleep" }) body.SetBuiltinNeedAtMs(need, 100, world.CurrentDate.TotalMilliseconds);
+                if (h < 23) Assert.True(LostInTime.Is(world, body.Id));
+                host.LiveHours(1);
+            }
+        }
+        Assert.True(host.Service.Passages(Player)!.DateKnown);
+        Assert.Contains(host.Service.KnownLines(Player)![0].Memories, m => m.Text.Contains(talks ? "conversando com" : "vivendo no lugar", StringComparison.Ordinal));
+    }
+
+    /// <summary>#1167: com dois poderes que voltam no tempo, vale o alcance do que ele usou, e não o do melhor.</summary>
+    [Fact]
+    public void The_chosen_power_decides_how_far_it_reaches()
+    {
+        var powers = new ExtraordinaryScenarioData(true, [
+            new PowerDescriptor(Power, "test", ["multiverse.jump:3600"], "Active", [], "Guaranteed", [], [], [], []),
+            new PowerDescriptor("power.curto", "test", ["multiverse.jump:1"], "Active", [], "Guaranteed", [], [], [], [])]);
+        using var host = new MultiverseHost(rules: Rules(), powers: powers);
+        host.Live(6);
+        var me = Embodied(host);
+        host.World.UpsertExtraordinaryCarrier(host.World.CarrierOf(me.Id)! with { PowerIds = [Power, "power.curto"] });
+        Assert.Equal(DayMs, host.Service.Preview(3 * DayMs, null, Player, "power.curto").Value!.Passage!.ReachMs);
+        Assert.NotNull(host.Service.Preview(3 * DayMs, null, Player, "power.curto").Value!.Passage!.Refusal);
+        Assert.Equal(3600 * DayMs, host.Service.Preview(3 * DayMs, null, Player).Value!.Passage!.ReachMs);
+        var voyager = host.Service.VoyagerOf(Player)!;
+        Assert.Equal(409, host.Service.Jump(3 * DayMs, true, null, Player, voyager with { PowerId = "power.curto" }).Status);
+        Assert.Null(host.World.Multiverse!.Ongoing);
+        Assert.True(host.Service.Jump(3 * DayMs, true, null, Player, voyager with { PowerId = Power }).Ok);
+        Assert.Equal(Power, host.World.Multiverse.OngoingOf(me.Id)!.Source);
+    }
 }

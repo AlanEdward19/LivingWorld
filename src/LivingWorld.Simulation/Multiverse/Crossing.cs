@@ -109,7 +109,7 @@ public static class Crossing
         state.Awaits(body.Id, waiting);
         PassageGround.Arrive(world, ctx, body, capsule, lost);
         Told(world, ctx, body, capsule, counterpart, lost);
-        if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage.Rules);
+        if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage.Rules, capsule.LeftAtMs);
         return body;
     }
 
@@ -140,7 +140,7 @@ public static class Crossing
         Told(world, ctx, body, capsule, state.LinkOf(own.Id)?.Counterpart, lost);
         LateReturn.Apply(world, ctx, body, LateReturn.ByPlayer);
         body.Reappear();
-        if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage.Rules);
+        if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage.Rules, capsule.LeftAtMs);
         return body;
     }
 

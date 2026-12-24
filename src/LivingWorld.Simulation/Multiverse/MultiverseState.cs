@@ -17,11 +17,13 @@ public sealed class MultiverseState
     private readonly List<WaitingKnowledge> _waiting;
     private readonly List<OngoingCrossing> _ongoing;
     private readonly List<GroundMark> _marks;
+    private readonly List<NpcId> _undated;
+    private readonly Dictionary<NpcId, PassageEnd> _ends = [];
 
     public MultiverseState(MultiverseRules rules, UniverseLineage? lineage = null, IReadOnlyList<TravelerLink>? travelers = null,
         IReadOnlyList<AbsentPerson>? absent = null, IReadOnlyList<CrossingRequest>? requests = null, long nextCrossing = 0,
         IReadOnlyList<Recollection>? recollections = null, IReadOnlyList<WaitingKnowledge>? waiting = null,
-        IReadOnlyList<OngoingCrossing>? ongoing = null, IReadOnlyList<GroundMark>? marks = null)
+        IReadOnlyList<OngoingCrossing>? ongoing = null, IReadOnlyList<GroundMark>? marks = null, IReadOnlyList<NpcId>? undated = null)
     {
         Rules = rules;
         Lineage = lineage;
@@ -32,6 +34,7 @@ public sealed class MultiverseState
         _waiting = [.. waiting ?? []];
         _ongoing = [.. ongoing ?? []];
         _marks = [.. marks ?? []];
+        _undated = [.. undated ?? []];
         NextCrossing = nextCrossing;
     }
 
@@ -64,6 +67,13 @@ public sealed class MultiverseState
     /// <summary>As marcas que as passagens deixaram no chão daqui (#1166); nulo = nenhuma.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<GroundMark>? Marks => _marks.Count == 0 ? null : _marks;
+
+    /// <summary>Quem caiu aqui de outro tempo e ainda não sabe que dia é (#1167, <see cref="LostInTime"/>); nulo = ninguém.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<NpcId>? Undated => _undated.Count == 0 ? null : _undated;
+
+    /// <summary>Como acabou a última travessia de quem alguém conduz, para a tela dizer (#1167). Não se grava, e nada do mundo a lê.</summary>
+    public PassageEnd? EndOf(NpcId npc) => _ends.GetValueOrDefault(npc);
 
     /// <summary>Alguém passou por uma passagem em etapas e só falta o hospedeiro levá-lo: ele não espera a virada do dia.</summary>
     [JsonIgnore]
@@ -130,6 +140,13 @@ public sealed class MultiverseState
         int at = _ongoing.FindIndex(o => o.Npc == crossing.Npc);
         if (at >= 0) _ongoing[at] = crossing; else _ongoing.Add(crossing);
     }
+
+    internal void Tell(NpcId npc, PassageEnd end) => _ends[npc] = end;
+    internal void LostTrack(NpcId npc)
+    {
+        if (!_undated.Contains(npc)) _undated.Add(npc);
+    }
+    internal void FoundDate(NpcId npc) => _undated.Remove(npc);
 
     internal void Ended(NpcId npc) => _ongoing.RemoveAll(o => o.Npc == npc);
 

@@ -12,8 +12,9 @@ namespace LivingWorld.Api.Multiverse;
 
 /// <summary>Quem atravessa com o pedido. <paramref name="PlayerId"/> assume o corpo que chega; <paramref name="ByOrder"/> (admin) não
 /// precisa de meio nem rola; <paramref name="Paid"/>: o poder já foi invocado dentro do mundo, falta só a história ceder.
+/// <paramref name="PowerId"/>: o poder com que quem joga disse que vai (#1167); nulo = o melhor que tiver.
 /// <paramref name="Request"/>: o pedido que uma travessia em etapas deixou (#1166): a história já respondeu, e ele diz quem vai junto.</summary>
-public sealed record Voyager(NpcId Npc, string? PlayerId = null, bool ByOrder = false, bool Paid = false, CrossingRequest? Request = null);
+public sealed record Voyager(NpcId Npc, string? PlayerId = null, bool ByOrder = false, bool Paid = false, CrossingRequest? Request = null, string? PowerId = null);
 
 // Parte de MultiverseService: a pessoa que atravessa (o corpo, a cápsula, a chegada) e as travessias que o próprio mundo pediu.
 public sealed partial class MultiverseService
@@ -36,22 +37,15 @@ public sealed partial class MultiverseService
             ? "Só dá para atravessar jogando sozinho: há outro jogador neste universo." : null;
     }
 
-    /// <summary>Paga e rola a travessia. O erro (com status) é a recusa sem custo: sem meio, longe demais.</summary>
-    private Outcome<Rolled> Try(WorldState world, Npc npc, Voyager voyager, long? toMs)
-    {
-        if (voyager.ByOrder) return new Rolled(new CrossingAttempt(ResolutionResult.Success, toMs, 0), null);
-        if (voyager.Request?.Rolled is { } rolled) return new Rolled(rolled, null);
-        var ctx = _library.ContextOf(world);
-        if (voyager.Paid) return new Rolled(CrossingRoll.Attempt(world, ctx, npc, toMs), null); // quem devolve é CallOff, com o pedido
-        if (CrossingMeans.Of(world, npc, jump: toMs is not null) is not { } means)
-            return Outcome<Rolled>.Refuse(403, "Quem atravessa precisa de um poder ou de um artefato que abra o caminho.");
-        if (toMs is { } to && means.ReachMs is { } reach && world.CurrentDate.TotalMilliseconds - to > reach)
-            return Outcome<Rolled>.Refuse(409, "toMs: longe demais para esse poder");
-        var used = means.Use(world, ctx, npc, toMs, out var paid);
-        return used.IsSuccess ? new Rolled(used.Value, paid) : Outcome<Rolled>.Refuse(409, used.Error!);
-    }
+    /// <summary>A história responde a quem vai: por ordem, sempre; quem já passou pela passagem traz a resposta dela. Quem joga só chega aqui sem ter começado
+    /// uma (<see cref="Prepare"/>) se não tem com que abrir nenhuma.</summary>
+    private Outcome<Rolled> Try(WorldState world, Npc npc, Voyager voyager, long? toMs) =>
+        voyager.ByOrder ? new Rolled(new CrossingAttempt(ResolutionResult.Success, toMs, 0))
+        : voyager.Request?.Rolled is { } rolled ? new Rolled(rolled)
+        : voyager.Paid ? new Rolled(CrossingRoll.Attempt(world, _library.ContextOf(world), npc, toMs))
+        : Outcome<Rolled>.Refuse(403, "Quem atravessa precisa de um poder ou de um artefato que abra o caminho.");
 
-    private sealed record Rolled(CrossingAttempt Attempt, CrossingPrice? Paid);
+    private sealed record Rolled(CrossingAttempt Attempt);
 
     /// <summary>Quem pagou não foi: a linha não abriu ou a chegada foi recusada. Só devolve a quem ficou no universo de onde ia sair.</summary>
     private void GiveBack(WorldState world, Voyager? voyager, CrossingPrice? paid)
@@ -275,6 +269,7 @@ public sealed partial class MultiverseService
             var hold = Hold(waits: true);
             var before = Running;
             _calledAway = true;
+            _leaving = player;
             Following = Task.Run(async () =>
             {
                 using (hold)
@@ -288,6 +283,7 @@ public sealed partial class MultiverseService
                         refused = request.ToMs is { } back ? Jump(back, true, request.LineName, request.Source, voyager).Error : await Visit(target!.Id, voyager, job);
                     }
                     catch (Exception e) { refused = e.Message; }
+                    _leaving = null;
                     if (!string.IsNullOrEmpty(refused)) CallOff(world, request, voyager, new MultiverseJobView(job, target?.Id ?? id, "refused", request.AtMs, request.AtMs, request.AtMs, 0, true, false, false, true, refused, npc.Id.Value));
                 }
             });

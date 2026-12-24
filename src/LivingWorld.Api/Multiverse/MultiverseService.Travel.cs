@@ -20,6 +20,7 @@ public sealed partial class MultiverseService
     private MultiverseJobView? _job;
     private string? _jobPlayer;
     private volatile bool _cancel, _calledAway;
+    private volatile string? _leaving; // o jogador que o hospedeiro está levando agora
     private Guid _cancelled, _chain; // o andamento cancelado; o que segue em rodadas (a travessia longa de um poder), enquanto segue
 
     public MultiverseJobView? Job(Guid id) => _job is { } job && job.JobId == id ? job : null;
@@ -59,7 +60,6 @@ public sealed partial class MultiverseService
             WorldState world;
             Guid here;
             CrossingAttempt attempt;
-            CrossingPrice? paid = null;
             long? traveler = null;
             lock (_library.Gate)
             {
@@ -82,26 +82,18 @@ public sealed partial class MultiverseService
                 {
                     var tried = Try(world, npc, voyager!, toMs);
                     if (!tried.Ok) return Outcome<JumpResponse>.Refuse(tried.Status, tried.Error);
-                    (attempt, paid) = tried.Value!;
+                    attempt = tried.Value!.Attempt;
                     traveler = npc.Id.Value;
                     if (!attempt.Opened) return new JumpResponse(null, world.CurrentDate.TotalMilliseconds, null, Label(attempt.Result), Detail(attempt), traveler);
                 }
             }
             var opened = OpenBranch(registry, here, world, () => _library.Save(world), attempt.ToMs!.Value, name, source, rewrite: rewrite);
-            if (!opened.Ok)
-            {
-                GiveBack(world, voyager, paid);
-                return Outcome<JumpResponse>.Refuse(opened.Status, opened.Error);
-            }
+            if (!opened.Ok) return Outcome<JumpResponse>.Refuse(opened.Status, opened.Error);
             var (id, child, at) = opened.Value!;
             NpcId? body;
             var lost = new List<LeftBehind>();
             try { body = enter || voyager is not null ? Arrive(registry, world, id, child, voyager, lost) : null; }
-            catch (WorldBusyException e) // a linha fica; quem ia, não foi
-            {
-                GiveBack(world, voyager, paid);
-                return Outcome<JumpResponse>.Refuse(409, e.Message);
-            }
+            catch (WorldBusyException e) { return Outcome<JumpResponse>.Refuse(409, e.Message); } // a linha fica; quem ia, não foi, e quem o chamou devolve o que custou
             lock (_library.Gate) return new JumpResponse(View(registry, registry.Find(id)!), at, null, Label(attempt.Result), Detail(Detail(attempt), lost), body?.Value);
         }
     }
@@ -189,7 +181,6 @@ public sealed partial class MultiverseService
             }
             bool living = false;
             var lost = new List<LeftBehind>();
-            CrossingPrice? paid = null;
             try
             {
                 var restored = RestoredWorld.Of(blocks);
@@ -209,14 +200,14 @@ public sealed partial class MultiverseService
                         if (Unfit(origin, voyager, out var body, out int status) is { } unfit) return Outcome<MultiverseJobView>.Refuse(status, unfit);
                         var tried = Try(origin, body!, voyager, null);
                         if (!tried.Ok) return Outcome<MultiverseJobView>.Refuse(tried.Status, tried.Error);
-                        (var attempt, paid) = tried.Value!;
+                        var attempt = tried.Value!.Attempt;
                         job = job with { Outcome = Label(attempt.Result), Detail = Detail(attempt) };
                         if (!attempt.Opened) return _job = job with { Stage = "refused", Done = true, ToMs = from, Progress = 1 };
                     }
                     if (to > from)
                     {
                         living = true;
-                        Start(job, world, sink, voyager, () => Arrive(registry, origin, id, world, voyager, lost), lost, () => GiveBack(origin, voyager, paid));
+                        Start(job, world, sink, voyager, () => Arrive(registry, origin, id, world, voyager, lost), lost);
                         return job;
                     }
                 }
@@ -225,7 +216,6 @@ public sealed partial class MultiverseService
             }
             catch (Exception e) when (e is InvalidDataException or WorldBusyException)
             {
-                GiveBack(origin, voyager, paid);
                 return Outcome<MultiverseJobView>.Refuse(409, e.Message);
             }
             finally { if (!living) _library.KeepOpen(null); }
@@ -241,13 +231,13 @@ public sealed partial class MultiverseService
         long from = world.CurrentDate.TotalMilliseconds;
         long to = Math.Min(toMs, from + world.Multiverse!.Rules.CatchUpMaxDays * DayMs(world));
         var job = new MultiverseJobView(Guid.NewGuid(), registry.ActiveId, "simulating", from, from, to, 0, false, false, to < toMs, false, "");
-        Start(job, world, null, null, null, [], null);
+        Start(job, world, null, null, null, []);
         return new JumpResponse(View(registry, registry.Find(registry.ActiveId)!), from, job);
     }
 
     /// <summary>Enquanto a simulação corre, o mundo aberto espera (<see cref="SavedWorldLibrary.Waits"/>) e não pode ser trocado
     /// (<see cref="SavedWorldLibrary.Moving"/>); a pausa e a velocidade de quem joga não são tocadas.</summary>
-    private void Start(MultiverseJobView job, WorldState world, BufferingWorldEventSink? sink, Voyager? voyager, Func<NpcId?>? arrive, List<LeftBehind> lost, Action? giveBack)
+    private void Start(MultiverseJobView job, WorldState world, BufferingWorldEventSink? sink, Voyager? voyager, Func<NpcId?>? arrive, List<LeftBehind> lost)
     {
         (_job, _jobPlayer, _cancel) = (job, voyager?.PlayerId, _cancelled == job.JobId);
         Running = Task.Run(() =>
@@ -273,11 +263,7 @@ public sealed partial class MultiverseService
             }
             catch (Exception e)
             {
-                lock (_library.Gate)
-                {
-                    _job = _job! with { Stage = "failed", Done = true, Failed = true, Error = e.Message };
-                    giveBack?.Invoke();
-                }
+                lock (_library.Gate) _job = _job! with { Stage = "failed", Done = true, Failed = true, Error = e.Message };
             }
             finally { _library.KeepOpen(null); }
         });

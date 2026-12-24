@@ -23,7 +23,14 @@ public static class Passages
 
     /// <summary>A passagem de uma travessia em curso. Se o cenário deixou de a declarar, as etapas que faltam não duram nem se interrompem.</summary>
     public static PassageRules RulesOf(WorldState world, OngoingCrossing crossing) =>
-        crossing.Rules ?? world.Multiverse!.Rules.Passages?.FirstOrDefault(p => p.Id == crossing.Passage) ?? new PassageRules { Id = crossing.Passage };
+        crossing.Rules ?? RulesOf(world, crossing.Passage) ?? new PassageRules { Id = crossing.Passage };
+
+    internal static PassageRules? RulesOf(WorldState world, string id) =>
+        id == PassageRules.Plain.Id ? PassageRules.Plain : world.Multiverse!.Rules.Passages?.FirstOrDefault(p => p.Id == id);
+
+    /// <summary>A passagem de <paramref name="npc"/> por este meio: a que o cenário declara ou, se alguém o conduz, a comum (#1167). Nulo = na hora.</summary>
+    internal static PassageRules? For(WorldState world, Npc npc, string? power, int? resource) =>
+        world.Multiverse is not { } state ? null : state.Rules.PassageOf(power, resource) ?? (npc.ControllerId is null ? null : PassageRules.Plain);
 
     /// <summary>Por que <paramref name="npc"/> não pode começar agora, com o preparo somado ao que o próprio poder ainda vai cobrar
     /// (<paramref name="price"/>); nulo = pode.</summary>
@@ -75,6 +82,11 @@ public static class Passages
             return;
         }
         string[] parts = payload.Split('|');
+        if (parts[0] == LostInTime.OverheardEvent)
+        {
+            if (world.FindNpc(new NpcId(long.Parse(parts[1], CultureInfo.InvariantCulture))) is { IsAlive: true } settled) LostInTime.Learn(world, ctx, settled, "vivendo no lugar");
+            return;
+        }
         var id = new NpcId(long.Parse(parts[0], CultureInfo.InvariantCulture));
         long number = long.Parse(parts[1], CultureInfo.InvariantCulture), at = evt.TargetMs;
         if (Current(world, id, number) is not { } crossing) return;
@@ -163,6 +175,7 @@ public static class Passages
             crossing = crossing with { Spent = CrossingMeans.Spend(world, npc, artifact, attempt.Result)?.Id };
         if (attempt.Opened) return crossing with { Rolled = attempt };
         End(world, crossing);
+        if (npc.ControllerId is not null) world.TouchMultiverse().Tell(npc.Id, new PassageEnd(world.CurrentDate.TotalMilliseconds, crossing.Step, null, attempt.Injury, false));
         return null;
     }
 
@@ -233,6 +246,7 @@ public static class Passages
             return true;
         }
         End(world, crossing);
+        if (npc.ControllerId is not null) world.TouchMultiverse().Tell(npc.Id, new PassageEnd(world.CurrentDate.TotalMilliseconds, crossing.Step, cause, injury, result.Refund));
         if (result.Refund) CrossingRoll.Refund(world, ctx, npc, new CrossingPrice(crossing.Costs ?? [], crossing.Spent is { } spent ? new Domain.Geography.ResourceType(spent) : null));
         return true;
     }
@@ -258,8 +272,9 @@ public static class Passages
     }
 
     /// <summary>A última etapa, já no universo de destino: a tontura de quem chegou, com quem está em volta percebendo.</summary>
-    internal static void Land(WorldState world, TickContext ctx, Npc body, PassageRules rules)
+    internal static void Land(WorldState world, TickContext ctx, Npc body, PassageRules rules, long leftAtMs)
     {
+        LostInTime.Lose(world, ctx, body, leftAtMs);
         long now = world.CurrentDate.TotalMilliseconds;
         if (rules.Arrive.Ms > 0) Daze(world, body, now + rules.Arrive.Ms);
         Enter(world, ctx, body, new OngoingCrossing(body.Id, world.TouchMultiverse().TakeCrossingNumber(), rules.Id, "", PassageStep.Arrive, now, now,

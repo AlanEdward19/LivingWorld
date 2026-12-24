@@ -37,7 +37,7 @@ public sealed class MultiverseMechanic : ExtraordinaryMechanic
         if (state.Requests.Any(r => r.Npc == carrier) || state.OngoingOf(carrier) is not null) return Result<PreparedMutation?>.Fail("Multiverse: já há uma travessia aberta");
         long now = world.CurrentDate.TotalMilliseconds;
         long? to = days.IsSuccess ? Math.Max(0, now - days.Value * (long)world.Calendar.HoursPerDay * WorldMillis.PerHour) : null;
-        if (state.Rules.PassageOf(ctx.Invocation.PowerId, null) is { } passage) // #1166: leva tempo, e pode ser interrompida
+        if (Passages.For(world, ctx.Carrier, ctx.Invocation.PowerId, null) is { } passage) // #1166: leva tempo, e pode ser interrompida
             return Passages.Refusal(world, ctx.Tick, ctx.Carrier, passage, ctx.Invocation.PowerId, world.Extraordinary.Descriptors.FirstOrDefault(d => d.Id == ctx.Invocation.PowerId)?.Costs ?? []) is { } refused ? Result<PreparedMutation?>.Fail(refused)
                 : Result<PreparedMutation?>.Ok(new PreparedMutation(declaration, _ => Passages.Begin(world, ctx.Tick, ctx.Carrier, passage, ctx.Invocation.PowerId, to)));
         return Result<PreparedMutation?>.Ok(new PreparedMutation(declaration, _ =>

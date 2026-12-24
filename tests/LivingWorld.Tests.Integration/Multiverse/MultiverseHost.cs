@@ -84,6 +84,20 @@ internal sealed class MultiverseHost : IDisposable
         return job;
     }
 
+    /// <summary>Quem joga começou uma passagem: o mundo anda até ela o levar, falhar ou ser desfeita, e o hospedeiro acabar. <paramref name="until"/>: para antes.</summary>
+    public void Through(string player, Func<bool>? until = null)
+    {
+        for (int at = 0; at < 60_000; at += 100)
+        {
+            if (until?.Invoke() == true) return;
+            Host.Clock.Tick(World, 100);
+            if (PlayerCommands.ControlledBy(World, player) is { } npc && World.Multiverse!.OngoingOf(npc.Id) is { Step: not PassageStep.Arrive }) continue;
+            Service.Following.GetAwaiter().GetResult();
+            return;
+        }
+        Assert.Fail("a passagem não acabou");
+    }
+
     public void Wait() => Service.Running.GetAwaiter().GetResult();
 
     public UniverseView View(Guid id) => Service.Universes().Single(u => u.Id == id);

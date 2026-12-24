@@ -1,4 +1,5 @@
 using LivingWorld.Api.Multiverse;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
@@ -43,6 +44,7 @@ public partial class TravelerTests
         var npc = Adult(host.World);
         npc.MarkPlayerCharacter(Player);
         Assert.True(host.Gateway.Embody(Player, npc.Id, PossessionMode.Common));
+        npc.SetCurrentActionAtMs(ActionType.Idle, host.World.CurrentDate.TotalMilliseconds); // quem dorme não abre passagem
         return npc;
     }
 
@@ -107,9 +109,10 @@ public partial class TravelerTests
         long bornMs = me.BirthDate.TotalMilliseconds;
 
         var jump = host.Service.Jump(4 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)).Value!;
-        Assert.True(jump.Outcome is "success" or "criticalSuccess" or "partialSuccess", jump.Outcome);
+        Assert.Equal(MultiverseService.Preparing, jump.Outcome); // #1167: nem sem passagem declarada quem joga atravessa na hora
+        host.Through(Player);
         var child = host.Library.CurrentId;
-        Assert.Equal(jump.NpcId, Body(host).Id.Value);
+        Assert.NotEqual(home, child);
         Assert.Equal(["traveler"], host.View(child).AnchorKinds.Except(["active"]));
         Assert.Contains("homeOfTraveler", host.View(home).AnchorKinds);
         for (int day = 0; day < 30; day++) // quem joga come e dorme: um corpo conduzido e parado morreria de fome
@@ -124,23 +127,23 @@ public partial class TravelerTests
 
         var entered = host.Service.Enter(home, host.Service.VoyagerOf(Player));
         Assert.True(entered.Ok, entered.Error);
-        host.Wait();
-        var job = host.Service.Job(entered.Value!.JobId)!;
+        host.Through(Player);
+        var job = host.Service.CurrentJob!;
         Assert.False(job.Failed, job.Error);
         Assert.Equal((true, home, me.Id.Value), (job.Entered, host.Library.CurrentId, job.NpcId!.Value));
 
-        // a casa andou 30 dias, como quem viajou: nem antes, nem depois
-        Assert.Equal(40 * DayMs, host.World.CurrentDate.TotalMilliseconds);
+        // a casa andou 30 dias, como quem viajou: nem antes, nem depois (fora os segundos das passagens; a dívida se paga em horas cheias)
+        Assert.InRange(host.World.CurrentDate.TotalMilliseconds, 40 * DayMs, 40 * DayMs + WorldMillis.PerHour);
         var back = Body(host);
         Assert.Equal((me.Id, house), (back.Id, back.Household!.Value));
-        Assert.Equal(livedMs, host.World.CurrentDate.TotalMilliseconds - back.BirthDate.TotalMilliseconds);
-        Assert.Equal(bornMs, back.BirthDate.TotalMilliseconds);
+        Assert.InRange(host.World.CurrentDate.TotalMilliseconds - back.BirthDate.TotalMilliseconds - livedMs, 0, WorldMillis.PerHour);
+        Assert.InRange(Math.Abs(bornMs - back.BirthDate.TotalMilliseconds), 0, WorldMillis.PerHour);
         Assert.Null(back.DisappearedAtTick);
         Assert.NotNull(host.World.FindNpc(relative.Id));
         Assert.Empty(host.World.Multiverse!.Absent);
         Assert.DoesNotContain("homeOfTraveler", host.View(home).AnchorKinds);
         host.Live(5); // e o mundo segue com ele
-        Assert.Equal(45 * DayMs, host.World.CurrentDate.TotalMilliseconds);
+        Assert.InRange(host.World.CurrentDate.TotalMilliseconds, 45 * DayMs, 45 * DayMs + WorldMillis.PerHour);
     }
 
     [Fact]
@@ -157,6 +160,7 @@ public partial class TravelerTests
         Assert.True(me.PickUp(new ResourceType(7), 2, 10).IsSuccess);
         var jump = host.Service.Jump(DayMs, true, null, Player, host.Service.VoyagerOf(Player));
         Assert.True(jump.Ok, jump.Error);
+        host.Through(Player);
         Assert.Equal((7, 1L), (Body(host).CarriedResourceId, Body(host).CarriedQuantity)); // um se gastou na travessia
     }
 
@@ -185,17 +189,18 @@ public partial class TravelerTests
         var line = host.Service.Jump(DayMs, false, null, "admin").Value!.Universe!.Id;
         host.Live(1);
         var home = host.Library.CurrentId;
-        Guid jobId;
-        lock (host.Library.Gate)
+        var entered = host.Service.Enter(line, host.Service.VoyagerOf(Player));
+        Assert.True(entered.Ok, entered.Error);
+        host.Through(Player, until: () => host.World.Multiverse!.OngoingOf(me.Id)!.Step == PassageStep.Pass);
+        lock (host.Library.Gate) // ele passa, e o destino ainda vai viver o que falta
         {
-            var entered = host.Service.Enter(line, host.Service.VoyagerOf(Player));
-            Assert.True(entered.Ok, entered.Error);
-            jobId = entered.Value!.JobId;
+            host.Host.Clock.Tick(host.World, 2000);
+            Assert.True(host.Service.Passages(Player)!.Leaving);
             var other = host.World.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.AgeYears(host.World.CurrentDate) > 20);
             Assert.True(host.Gateway.Embody("outro", other.Id, PossessionMode.Common));
         }
-        host.Wait();
-        var job = host.Service.Job(jobId)!;
+        host.Through(Player);
+        var job = host.Service.CurrentJob!;
         Assert.Equal((true, true, false), (job.Done, job.Failed, job.Entered));
         Assert.Contains("outro jogador", job.Error, StringComparison.Ordinal);
         Assert.Equal(home, host.Library.CurrentId);
@@ -250,9 +255,11 @@ public partial class TravelerTests
         var me = Embodied(host);
         Give(host.World, me);
         me.SetHealth(90);
-        var jump = host.Service.Jump(DayMs, true, null, Player, host.Service.VoyagerOf(Player)).Value!;
-        Assert.True(jump.Outcome is "failure" or "criticalFailure", jump.Outcome);
-        Assert.Null(jump.Universe);
+        Assert.True(host.Service.Jump(DayMs, true, null, Player, host.Service.VoyagerOf(Player)).Ok);
+        host.Through(Player);
+        var end = host.Service.Passages(Player)!;
+        Assert.Equal(("open", null, false, false), (end.Last!.Step, end.Last.Cause, end.Last.Refund, end.Leaving)); // a tela sabe que a história não cedeu
+        Assert.Equal(90 - me.Health, end.Last.Injury);
         Assert.Single(host.Service.Universes());
         Assert.True(me.Health < 90 && me.ControllerId == Player);
     }

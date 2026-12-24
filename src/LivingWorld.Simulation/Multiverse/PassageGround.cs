@@ -46,7 +46,7 @@ internal static class PassageGround
     /// <summary>A passagem se fecha atrás de <paramref name="npc"/>: o que vai com ele. Só quem a abriu marca e arrasta.</summary>
     internal static CapsulePassage? Depart(WorldState world, TickContext ctx, Npc npc, CrossingRequest? request)
     {
-        if (request?.Passage is not { } id || world.Multiverse!.Rules.Passages?.FirstOrDefault(p => p.Id == id) is not { } rules) return null;
+        if (request?.Passage is not { } id || Passages.RulesOf(world, id) is not { } rules) return null;
         var cell = PlayerGround.PoseOf(world, npc);
         if (request.Npc != npc.Id) return new CapsulePassage(rules, cell);
         Mark(world, ctx, rules, cell);

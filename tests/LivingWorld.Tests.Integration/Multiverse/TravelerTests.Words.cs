@@ -128,7 +128,7 @@ public partial class TravelerTests
         var means = CrossingMeans.Of(host.World, npc, jump: true);
         Assert.Equal(Relic, means!.Artifact!.ResourceId);
 
-        Assert.True(means.Use(host.World, Context(host.World), npc, DayMs, out var paid).IsSuccess);
+        var paid = new CrossingPrice([], CrossingMeans.Spend(host.World, npc, means.Artifact, ResolutionResult.Success));
         Assert.Equal((Relic, 1L), Hands.Of(host.World, npc));
         CrossingRoll.CallOff(host.World, Context(host.World), npc, paid); // a passagem recusada devolve o que custou
         Assert.Equal((Relic, 2L), Hands.Of(host.World, npc));
