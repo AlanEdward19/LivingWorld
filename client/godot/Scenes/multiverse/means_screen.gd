@@ -145,7 +145,7 @@ func _fill_instant() -> void:
 		var at := ruler.at_ms()
 		Kit.text("Há %s" % Words.span(ruler.now_ms - at, calendar), instant_box, 21, Color.WHITE)
 		if ruler.dated:
-			Kit.text(_upper(Words.date(at, calendar)), instant_box, 15)
+			Kit.text(Words.upper(Words.date(at, calendar)), instant_box, 15)
 		var gone: Array = (preview.get("gone", []) as Array).filter(func(p): return bool(p.get("known", false)))
 		if not gone.is_empty():
 			Kit.text("Ainda estava com vida:" if gone.size() == 1 else "Ainda estavam com vida:", instant_box, 15, Kit.GOLD)
