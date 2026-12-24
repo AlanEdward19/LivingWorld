@@ -377,7 +377,7 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	for i in 2:
 		var fp_need := Pose.foot_path(fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0), _stride, _lift, _duty)
 		var stance := fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0) < _duty
-		var ahead := _plant(a, i, fp_need.x * gait, stance)
+		var ahead: float = _plant(a, i, fp_need.x * gait, stance) if a.probe_now else fp_need.x * gait
 		reach_need = maxf(reach_need, Pose.drop_for_reach(ahead, fp_need.y * gait, a.thigh + a.shin))
 		if a.probe_now and (stance or gait < 0.5): # #589: o chão medido (a margem): o quadril desce até o pé que pisa mais baixo, parado
 			# também (o corpo fica no chão mais alto sob ele); soma com a abertura das pernas, que é medida no chão plano
@@ -391,7 +391,7 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 ## degrau ele perdia o chão): o `tz` do corpo de hoje que dá o mesmo ponto do mundo. Longe demais do passo (parou, virou), larga.
 const PLANT_SLACK := 0.06
 func _plant(a, i: int, tz: float, stance: bool) -> float:
-	if not a.probe_now or not stance or gait < 0.9 or sit_w > 0.0:
+	if not stance or gait < 0.9 or sit_w > 0.0:
 		_planted[i] = Vector2.INF
 		return tz
 	var fwd: Vector2 = Vector2(sin(a.rotation.y), cos(a.rotation.y)) * a.scale.x
@@ -515,7 +515,7 @@ func finalize(a, lying: bool) -> void:
 		if sit_w > 0.0: # #315: sentado, o pé sai do chão sob o quadril para a frente do assento
 			_foot_dy[i] += (_sit_foot.x - Pose.ANKLE_H) * sit_w
 			_foot_dz[i] += _sit_foot.y * sit_w
-		var tz := _plant(a, i, fp.x * g, u < _duty) + _foot_dz[i]
+		var tz: float = (_plant(a, i, fp.x * g, u < _duty) if a.probe_now else fp.x * g) + _foot_dz[i]
 		if tz > 0.0 and not a.near_pieces.is_empty() and a.driven and sit_w == 0.0 and g > 0.0: # #592: junto do móvel o último passo sai mais curto
 			tz = minf(tz, a.foot_room((-1.0 if i == 0 else 1.0) * _leg_x))
 		var across := (-1.0 if i == 0 else 1.0) * _leg_x if a.probe_now else 0.0 # no chão medido, o chão sob o próprio pé
