@@ -33,18 +33,22 @@ public sealed class MenuWorldOriginsTests
     [Fact]
     public void A_child_of_another_world_grows_into_what_that_world_made_of_the_body()
     {
-        // a primeira semente em que dois fogem do mesmo mundo, de gravidade que muda o corpo (a do dado: 1,2), e chegam no primeiro ano, crianças
-        ulong seed = MenuSkies.FirstSeed("vila-pequena", sky => sky.Events.Castaways(0, 360 * MenuSkies.Day) is [var a, var b]
-            && a.End.Id == b.End.Id && a.From.GravityMs2 > 1.2 * sky.World.GravityMs2 && a.ArriveAgeYears < 10 && b.ArriveAgeYears < 10);
+        // a primeira semente em que ao menos dois, crianças, chegam no primeiro ano, e todos os que vêm em 14 anos fugiram do mesmo mundo, de
+        // gravidade que muda o corpo (a do dado: 1,2)
+        const long years = 14 * 360 * MenuSkies.Day;
+        ulong seed = MenuSkies.FirstSeed("vila-pequena", sky => sky.Events.Castaways(0, 360 * MenuSkies.Day).Count >= 2 && sky.Events.Castaways(0, years) is var coming
+            && coming.All(c => c.End.Id == coming[0].End.Id && c.From.GravityMs2 > 1.2 * sky.World.GravityMs2 && c.ArriveAgeYears < 10));
         var (world, clock) = MenuWorlds.Load("vila-pequena", seed);
+        Assert.Equal(360 * 24, world.Calendar.HoursPerYear);
         clock.Run(world, 14 * world.Calendar.HoursPerYear);
         // um fim só no registro, e cada um a queda e o achado dele
-        var both = world.Sky!.Strangers!.Where(s => s.GravityG > 1.2 && s.FoundEvent != 0).ToList();
-        Assert.Equal(2, both.Count);
+        int came = world.Cosmos!.Events.Castaways(0, years).Count;
+        var all = world.Sky!.Strangers!.Where(s => s.FoundEvent != 0).ToList();
+        Assert.Equal(came, all.Count);
         Assert.Single(world.Facts, f => f.Kind == WorldEventKind.DistantWorldEnded);
-        Assert.Equal(2, world.Facts.Count(f => f.Kind == WorldEventKind.StrangerFell));
-        Assert.All(both, s => Assert.True(Fact(world, WorldEventKind.StrangerFound, $"{s.Npc}|")));
-        var from = both[0];
+        Assert.Equal(came, world.Facts.Count(f => f.Kind == WorldEventKind.StrangerFell));
+        Assert.All(all, s => Assert.True(Fact(world, WorldEventKind.StrangerFound, $"{s.Npc}|")));
+        var from = all[0];
         Assert.True(Fact(world, WorldEventKind.PowerAwakened, $"{from.Npc}|corpo-de-outra-gravidade|biology:"));
         Assert.Contains("corpo-de-outra-gravidade", world.CarrierOf(new NpcId(from.Npc))!.PowerIds);
     }
