@@ -65,6 +65,7 @@ public sealed class SettlementFoundingSystem : ISimulationSystem
             world.NextCityId(), foundingSite.Value, ctx.CurrentTick, motherCityId, extractedPool,
             name: CityNameGenerator.Generate(world, CityNameGenerator.FoundingCulture(world, motherCity), motherCity), poolNpcIds: extractedPoolNpcIds);
         world.AddCity(newCity);
+        History.Towns.TownHistory.Founded(world, ctx, newCity); // #827: aqui a fundação não vai ao log
         FoundingDotation.Transfer(motherCity, newCity, extractedPool.Count, extractedPool.Count + CityPopulationQuery.Population(world, motherCityId));
     }
 

@@ -42,6 +42,8 @@ public static class CrimeEventNarrator
                 ? $"{Who(0)} passou a presidir a corte ({At(3) switch { "riqueza" => "a maior riqueza", "idade" => "a mais idade", "heranca" => "por herança", _ => "o maior respeito" }})"
                 : $"{Who(0)} entrou para a guarda da cidade",
             WorldEventKind.Arrested => $"{Who(0)} foi {G(0, "preso", "presa")} até a corte por {At(2)} ({At(3) switch { "flagrante" => $"{G(0, "pego", "pega")} no ato", "guarda" => "pela guarda", "vizinhos" => "pelos vizinhos", "reconhecido" => $"{G(0, "reconhecido", "reconhecida")} depois de voltar", _ => "deixou o asilo e se entregou" }})",
+            WorldEventKind.Released when At(2) == "fuga" => $"{Who(0)} sumiu da cela depois de {At(4)} dias, e a corte {G(0, "o", "a")} procura",
+            WorldEventKind.Released when At(2) == "fuga_asilo" => $"{Who(0)} sumiu do asilo depois de {At(4)} dias, e a corte {G(0, "o", "a")} procura",
             WorldEventKind.Released => $"{Who(0)} deixou a prisão depois de {At(4)} dias ({At(2) switch { "fianca" => $"a família pagou {At(3)} moedas de fiança", "sem_sustento" => "ninguém tinha como sustentar a prisão", "sem_caso" => "o caso acabou", "inocentado" => G(0, "inocentado", "inocentada"), _ => "cumpriu a pena" }})",
             WorldEventKind.Pardoned => $"{Who(1)} perdoou {Who(0)}: a pena de {Penalty(At(3))} virou {Penalty(At(4))}{(At(5) is "" or "0" ? "" : $"; a família pagou {At(5)} moedas")}",
             WorldEventKind.OutlawReturned => $"{Who(0)}, {G(0, "banido", "banida")} há {At(3)} dias, voltou às escondidas para a casa dos seus",

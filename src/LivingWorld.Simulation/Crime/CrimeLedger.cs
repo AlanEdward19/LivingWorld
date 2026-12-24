@@ -12,8 +12,11 @@ public enum CrimeKind : byte
     /// <summary>ADR-0073: dano ao prédio de outra casa ou da cidade.</summary>
     Damage = 7,
 
+    /// <summary>#1166: a fuga da cadeia ou do asilo, quando o caso que o prendeu já não está nos autos. Só na ficha do fora da lei.</summary>
+    Escape = 8,
+
     /// <summary>#167: caçar onde a caça é do senhor. Sem vítima; vai à corte como o furto pequeno, e a multa é da cidade.</summary>
-    Poaching = 9, // 8 reservado no épico #687 (incêndio)
+    Poaching = 9,
 }
 
 /// <summary>Um cativeiro em curso (AD-154): quem está preso, por quem, por quê, desde quando, onde (a casa do sequestrador

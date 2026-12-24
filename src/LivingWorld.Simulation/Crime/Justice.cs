@@ -477,6 +477,7 @@ internal static class Justice
         CrimeKind.SexualAssault => "violencia_sexual",
         CrimeKind.Poaching => "caca_proibida",
         CrimeKind.Damage => "dano",
+        CrimeKind.Escape => "fuga",
         _ => "homicidio",
     };
 
