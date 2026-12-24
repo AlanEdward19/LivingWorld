@@ -541,6 +541,12 @@ public enum WorldEventKind
     /// vila)|deQuemOuviuId (-1 se ninguém em especial)|horasDepois</c>.</summary>
     DeathNewsHeard,
 
+    /// <summary>#966: o céu e o mar avisam que vem vendaval — payload: <c>ventoEmDécimosDeMetroPorSegundo (o da chegada)|horasAntes</c>.</summary>
+    GaleWarning,
+
+    /// <summary>#966: o vendaval passou — payload: <c>ventoEmDécimosDeMetroPorSegundo (o maior)|horas</c>.</summary>
+    GalePassed,
+
     /// <summary>#179: nasceu um animal de tração numa casa — payload: <c>animalId|espécie|casaId|cidadeId</c>.</summary>
     DraftAnimalBorn,
 
