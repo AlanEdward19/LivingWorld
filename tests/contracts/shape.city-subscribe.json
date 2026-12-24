@@ -435,6 +435,7 @@
             ],
             "subjectId?": "number",
             "victimId?": "number",
+            "wellId?": "number",
             "workId?": "null",
             "workplaceId?": "number"
           },
@@ -608,6 +609,12 @@
             "professionName?": "string",
             "sex": "string"
           },
+          "postRoute?": [
+            {
+              "x": "number",
+              "y": "number"
+            }
+          ],
           "power?": {
             "air?": {
               "anchor?": {
@@ -747,6 +754,26 @@
             "workId": "number",
             "workerIds": "[]"
           }
+        }
+      ],
+      "wells?": [
+        {
+          "access": "string",
+          "buildingId?": "number",
+          "builtAtMs": "number",
+          "cityId": "string",
+          "condition": "number",
+          "depthM": "number",
+          "dry": "boolean",
+          "fill": "number",
+          "householdId?": "number",
+          "id": "number",
+          "kind": "string",
+          "location": {
+            "x": "number",
+            "y": "number"
+          },
+          "price": "number"
         }
       ],
       "works": [
