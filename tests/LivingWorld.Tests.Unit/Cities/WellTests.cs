@@ -222,6 +222,18 @@ public class WellTests
         Assert.Equal((before - 2, purse + 2, coins, level - 5, 2L), (fetcher.Wallet.Amount, head.Wallet.Amount, Coins(world), well.Level, well.Income));
         WellSources.Draw(world, head, owner, well, 5);
         Assert.Equal(2, well.Income); // a casa dona não paga
+
+        // #165: quem busca sem moeda paga com a de alguém da casa, não com a de quem está preso
+        var others = neighbour.Members.Select(m => world.FindNpc(m)!).Where(n => n.IsAlive && n != fetcher).ToList();
+        foreach (var n in others.Append(fetcher)) n.TryDebitWallet(n.Wallet);
+        var saver = others[0];
+        saver.CreditWallet(new Money(10));
+        LivingWorld.Simulation.Crime.CourtCustody.Put(world, saver, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, saver.CurrentLocation, null, world.CurrentDate.TotalHours);
+        WellSources.Draw(world, fetcher, neighbour, well, 1);
+        Assert.Equal((10L, 2L), (saver.Wallet.Amount, well.Income));
+        world.Crime!.Court!.Custody.Clear();
+        WellSources.Draw(world, fetcher, neighbour, well, 1);
+        Assert.Equal((8L, 4L), (saver.Wallet.Amount, well.Income));
     }
 
     /// <summary>A pergunta pela fonte roda a cada escolha de cada pessoa: o preço mais caro e os poços mais perto saem do memo, sem alocar, e
