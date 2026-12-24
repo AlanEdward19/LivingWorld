@@ -37,6 +37,7 @@ os blocos abaixo vêm no mesmo nível (raiz do objeto), exceto onde indicado.
 | `UrgencyThreshold`, `MaxActionSelectionSteps` | int | sim |
 | `HysteresisEnabled` | bool | sim |
 | `ContinuityBonus`, `HomelessSleepEfficiency` | double | sim |
+| `SeekCompanyMaxCells` | int, até onde da casa se procura companhia (células de 1,5 m) | não (12) |
 | `MaxDurationHours` | objeto `{ "AçãoConhecida": horas }` | sim |
 | `RoutineSlots[]` | array de `{ ProfessionId?, Stage, HourStart, HourEnd, Action }` | sim |
 | `DefaultAction` | string (nome de ação conhecida do motor) | sim |
