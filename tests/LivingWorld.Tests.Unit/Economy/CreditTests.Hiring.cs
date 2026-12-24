@@ -59,6 +59,24 @@ public sealed partial class CreditTests
         Assert.True(Payroll.CanTakeOn(v.World, farm, new ProfessionType(1), seeker));
     }
 
+    /// <summary>Quem largou a forja por uma obra não é mão nova: com caixa para dois meses retoma a vaga; só a folha que falhou o deixa de fora.</summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void Who_comes_back_from_a_building_work_takes_the_kept_place_without_the_three_months(bool payrollFailed, bool returns)
+    {
+        var (v, shop, _, smith) = ShopAndSeeker(2);
+        Assert.False(Payroll.CanTakeOn(v.World, shop, smith.Profession, smith)); // uma mão nova não entraria
+        if (payrollFailed) shop.SetPayrollFailed(true);
+        v.World.Ground!.OnLeave.Add([smith.Id.Value, shop.Id.Value]);
+
+        LivingWorld.Simulation.Cities.Works.BuildWorks.Tick(v.World, v.Ctx);
+
+        Assert.Equal(returns, smith.Employer == shop.Id);
+        Assert.Equal(returns, shop.Employees.Contains(smith.Id));
+        Assert.Empty(v.World.Ground!.OnLeave);
+    }
+
     /// <summary>A oficina que acaba de abrir ainda não vendeu nada: o capital de giro da abertura já paga a primeira pessoa além do dono.</summary>
     [Fact]
     public void A_shop_that_just_opened_can_take_its_first_hand_before_selling_anything()
