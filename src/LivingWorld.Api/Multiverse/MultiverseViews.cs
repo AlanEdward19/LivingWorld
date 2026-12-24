@@ -120,3 +120,10 @@ public sealed record PassageWitnessView(long NpcId, string Name, string Sense, s
 public sealed record PassageNearView(long? NpcId, string Step, long SinceMs, long EndsMs, int X, int Y, double LightM, double SoundM, double TremorM, string Sense);
 
 public sealed record GroundMarkView(int X, int Y, double RadiusM, int Ease, long UntilMs);
+
+/// <summary>Resposta de <c>POST /admin/events/{factId}/rewrite</c>. <c>AtMs</c>: onde a linha nova começa, sempre antes de <c>FactMs</c>.</summary>
+public sealed record RewriteResponse(UniverseView Universe, long AtMs, long FactId, string FactKind, long FactMs);
+
+/// <summary>A gênese de uma linha nascida de um fato reescrito: quem mandou, que data era no mundo aberto e qual fato.</summary>
+public sealed record RewriteView(
+    Guid UniverseId, Guid? ParentId, string Name, long DivergeMs, string Actor, long OrderedAtMs, long FactId, string FactKind, long FactMs);

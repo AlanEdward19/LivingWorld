@@ -61,8 +61,8 @@ public static class MultiverseEndpoints
         group.MapPost("/universes", (CreateUniverseRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
             Write(http, config, audit, host, "multiverse.create", $"name={request.Name}", () => Reply(multiverse.CreateForeign(request), _ => false)));
 
-        group.MapDelete("/universes/{id:guid}", (Guid id, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
-            Write(http, config, audit, host, "multiverse.delete", $"universeId={id}", () => Reply(multiverse.Remove(id), _ => false)));
+        group.MapDelete("/universes/{id:guid}", (Guid id, HttpContext http, IConfiguration config, AdminAuditStore audit, bool pinned = false) =>
+            Write(http, config, audit, host, "multiverse.delete", $"universeId={id};pinned={pinned}", () => Reply(multiverse.Remove(id, evenPinned: pinned), _ => false)));
 
         group.MapPost("/collect", (HttpContext http, IConfiguration config, AdminAuditStore audit) =>
             Write(http, config, audit, host, "multiverse.collect", "", () => Reply(multiverse.Collect(), _ => false)));
