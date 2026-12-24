@@ -1,6 +1,8 @@
+using LivingWorld.Api.World;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Narrative;
 
 namespace LivingWorld.Api.Admin;
 
@@ -11,12 +13,12 @@ public sealed record AdminPauseResponse(bool IsPaused, string? Actor, string? Re
 /// <summary>Console de admin (Fase 26, ADR-0015), fisicamente separado da API de jogo: toda rota exige o cabeçalho
 /// <c>X-Admin-Token</c> igual a <c>ADMIN_TOKEN</c> (sem token configurado, 403) e toda ação, inclusive leitura, vai para a
 /// auditoria append-only. Pausa de admin tem teto em tempo real (<c>maxMs</c>) e retoma sozinha.</summary>
-public static class AdminEndpoints
+public static partial class AdminEndpoints
 {
     public const string TokenHeader = "X-Admin-Token";
     public const string ActorHeader = "X-Admin-Actor";
 
-    public static void MapAdminEndpoints(this WebApplication app, WorldHost host, SimulationHost simulation)
+    public static void MapAdminEndpoints(this WebApplication app, WorldHost host, SimulationHost simulation, ChronicleGenerationSystem chronicles)
     {
         var admin = app.MapGroup("/admin");
 
@@ -54,16 +56,19 @@ public static class AdminEndpoints
             return Results.Ok(State(simulation));
         });
 
-        admin.MapGet("/search", (HttpContext http, IConfiguration config, AdminAuditStore audit, string? q, string? kind) =>
+        admin.MapGet("/search", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, string? q, string? kind) =>
         {
             if (Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
 
-            var hits = AdminSearch.Npcs(host.Current, kind, q);
+            Result<IReadOnlyList<AdminNpcHit>> hits;
+            lock (library.Gate) hits = AdminSearch.Npcs(host.Current, kind, q);
             if (!hits.IsSuccess) return Results.BadRequest(new { error = hits.Error });
 
             audit.Append(BranchId.Root, host.Current.CurrentDate.TotalHours, access.Actor, "search", kind ?? "name", $"q={q!.Trim()};hits={hits.Value!.Count}");
             return Results.Ok(hits.Value);
         });
+
+        MapReads(admin, host, chronicles);
 
         admin.MapGet("/audit", (HttpContext http, IConfiguration config, AdminAuditStore audit, long? fromMs) =>
         {

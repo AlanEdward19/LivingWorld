@@ -108,6 +108,20 @@ public static class WaterFetch
         return world.FindHousehold(new HouseholdId(other)) is { IsEmpty: false, IsHomeless: false } p && p.Dwelling == dwelling ? p : null;
     }
 
+    /// <summary>#1143: a conta de hoje de quem divide o pote, para o mundo salvo; nula se ninguém a pediu ainda.</summary>
+    internal static IReadOnlyList<PotPair>? PotsOfToday(WorldState world) =>
+        world.Ground is { PotIndex: { } index } ground && ground.PotIndexDay == world.CurrentDate.TotalHours / Math.Max(1, world.Calendar.HoursPerDay)
+            ? [.. index.Where(p => p.Key < p.Value).OrderBy(p => p.Key).Select(p => new PotPair(p.Key, p.Value))] : null;
+
+    /// <summary>#1143: o mundo reaberto segue com a conta que já valia hoje.</summary>
+    internal static void RestorePots(WorldState world, IReadOnlyList<PotPair> pairs)
+    {
+        if (world.Ground is not { } ground) return;
+        ground.PotIndex = [];
+        foreach (var (a, b) in pairs) (ground.PotIndex[a], ground.PotIndex[b]) = (b, a);
+        ground.PotIndexDay = world.CurrentDate.TotalHours / Math.Max(1, world.Calendar.HoursPerDay);
+    }
+
     private static Dictionary<long, long> BuildPotIndex(WorldState world, LivingWorld.Simulation.Cities.Streets.GroundLedger ground)
     {
         var index = new Dictionary<long, long>();
