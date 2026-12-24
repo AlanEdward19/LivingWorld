@@ -195,14 +195,18 @@ func test_a_terrace_that_changes_redraws_who_gains_or_loses_a_window() -> void:
 	renderer.step()
 	eq(_facade(renderer, mine), before, "a vizinha voltou ao chão: as janelas voltam")
 	node = renderer.nodes[mine.id]
-	var theirs: Node3D = renderer.nodes[other.id]
-	var their_side := _on(_facade(renderer, other), -side)
 	_terraces(lot.y + 5, 6.0, 0.0) # só a casa sobe, dois andares
 	renderer.settle(store)
 	renderer.step()
 	check(not is_same(renderer.nodes[mine.id], node), "a casa mudou de patamar")
 	check(_on(_facade(renderer, mine), side).size() > _on(before, side).size(), "a casa subiu: janelas também no térreo desse lado")
-	check(_on(_facade(renderer, other), -side).size() < their_side.size(), "a vizinha, que ficou embaixo, perde as dela")
+	eq(_on(_facade(renderer, other), -side), [], "a vizinha, mais baixa que antes, segue de parede cega")
+	var theirs: Node3D = renderer.nodes[other.id]
+	_terraces(lot.y + 5, -9.0, 0.0) # só a casa desce, três andares: agora é a vizinha que passa por cima
+	renderer.settle(store)
+	renderer.step()
+	eq(_on(_facade(renderer, mine), side), [], "a casa afundou: parede cega")
+	check(_on(_facade(renderer, other), -side).size() > 0, "a vizinha, que ficou em cima, ganha janela")
 	check(not is_same(renderer.nodes[other.id], theirs), "e se refez sem ter saído do lugar")
 	renderer.free()
 	Grid.clear_hills()
