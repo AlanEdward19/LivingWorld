@@ -27,6 +27,7 @@ public class UnionLifeTests
     private static WorldState World(UnionRules? unions = null)
     {
         var family = ScenarioRunner.DefaultFamilyRules with { Unions = unions ?? UnionRules.Medieval };
+        if (family.Kin is { } kin) family = family with { Kin = kin with { AffairPerYear = family.Unions.AffairPerYear } }; // #173: a taxa do bloco vale no lugar da das uniões, e aqui se mede a das uniões
         var world = new WorldState(
             Calendar, 7, ScenarioRunner.DefaultMap(7), ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog,
