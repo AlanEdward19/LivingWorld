@@ -230,7 +230,7 @@ public class WorkPlacesTests
     public void A_world_saved_before_the_places_reopens_with_the_same_hash_and_the_rule_off()
     {
         var (world, _) = MenuWorlds.Load("vila-pequena", 1);
-        var (removed, same, reopened) = SavedBefore.Reopen(world, "Places", "FounderHouse");
+        var (removed, same, reopened) = SavedBefore.Reopen(LivingWorld.Tests.Shared.Snapshot.WholeLayoutSave.Reopen(world), "Places", "FounderHouse");
         Assert.Equal(1, removed);
         Assert.True(same);
         Assert.Null(reopened.StreetRules.Places);

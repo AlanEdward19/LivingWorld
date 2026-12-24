@@ -28,8 +28,31 @@ public sealed record CityRules(
 {
     /// <summary>AD-173: ruas, lotes e recuo. O mundo novo sempre grava a sua (o padrão, se o cenário não a traz);
     /// nulo num mundo reaberto = salvo antes disso, com a <see cref="CityLayoutRules.Unsaved"/> (#860).</summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    [System.Text.Json.Serialization.JsonIgnore]
     public CityLayoutRules? Layout { get; init; }
+
+    /// <summary>#1025: o mundo nasceu gravando só o que a planta dele muda (<see cref="CityLayoutChanges"/>). Falso = salvo antes disso, com a planta
+    /// inteira ou sem ela: segue escrito como era, para reabrir com o hash gravado.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool LayoutAsChanges { get; init; }
+
+    /// <summary>Só para o mundo gravado: a planta inteira.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("Layout")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CityLayoutRules? WholeLayout { get => LayoutChanges is null ? Layout : null; init => Layout = value; }
+
+    /// <summary>Só para o mundo gravado: o que a planta muda; vazio = nada.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public System.Text.Json.JsonElement? LayoutChanges
+    {
+        get => LayoutAsChanges && Layout is not null ? CityLayoutChanges.Of(Layout) : null;
+        init
+        {
+            if (value is not { } changes) return;
+            Layout = CityLayoutChanges.Apply(changes);
+            LayoutAsChanges = true;
+        }
+    }
 
     /// <summary>O traçado em vigor: o gravado no mundo, senão o de quando ele não era gravado.</summary>
     public CityLayoutRules EffectiveLayout() => Layout ?? CityLayoutRules.Unsaved;

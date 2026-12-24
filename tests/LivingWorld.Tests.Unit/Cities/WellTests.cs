@@ -93,7 +93,7 @@ public class WellTests
     {
         var (world, clock, _) = Village();
         clock.Run(world, 24 * 40);
-        var (removed, same, reopened) = SavedBefore.Reopen(world, "Wells");
+        var (removed, same, reopened) = SavedBefore.Reopen(LivingWorld.Tests.Shared.Snapshot.WholeLayoutSave.Reopen(world), "Wells");
         Assert.Equal(1, removed);
         Assert.True(same);
         Assert.Null(reopened.StreetRules.Wells);
@@ -118,7 +118,7 @@ public class WellTests
     /// <summary>O retrato sem o bloco <c>Wells</c> das regras de rua (a regra viaja no retrato, então o hash inteiro muda só por ele).</summary>
     private static string WithoutRule(WorldState world, int rules)
     {
-        var root = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        var root = LivingWorld.Tests.Shared.Snapshot.WholeLayoutSave.Of(world); // só na planta inteira o bloco das regras está nos dois mundos
         int removed = 0;
         Strip(root);
         Assert.Equal(rules, removed);

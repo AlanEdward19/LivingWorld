@@ -131,7 +131,7 @@ public class VillageStreets659Tests
     public void A_world_saved_before_these_fields_reloads_to_the_same_canonical_json()
     {
         var (world, _) = MenuWorlds.Load("vila-pequena", 1);
-        var saved = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        var saved = LivingWorld.Tests.Shared.Snapshot.WholeLayoutSave.Of(world);
         var layout = saved["CityRules"]!["Layout"]!.AsObject();
         foreach (string field in new[] { "LaneWidthCells", "RowGapCells", "SquareMapShare" }) Assert.True(layout.Remove(field), field);
 
@@ -156,7 +156,7 @@ public class VillageStreets659Tests
         fields["SquareMapShare"] = squareShare;
         var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
 
-        var written = JsonNode.Parse(WorldSnapshot.Serialize(world))!["CityRules"]!["Layout"]!;
+        var written = JsonNode.Parse(WorldSnapshot.Serialize(world))!["CityRules"]!["LayoutChanges"]!;
         Assert.Equal((lane, rowGap, squareShare), ((int)written["LaneWidthCells"]!, (int)written["RowGapCells"]!, (double)written["SquareMapShare"]!));
 
         var reopened = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.Write(world, null).Block);
@@ -164,6 +164,54 @@ public class VillageStreets659Tests
         Assert.Equal<(int?, int?, double?)>((lane, rowGap, squareShare), (rules.LaneWidthCells, rules.RowGapCells, rules.SquareMapShare));
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
         Assert.Equal(StreetLayoutStats.LotLines(world), StreetLayoutStats.LotLines(reopened));
+    }
+
+    /// <summary>#1025: o mundo novo grava só o que a planta dele muda em relação à congelada, e reabre com a planta com que nasceu. A planta inteira passava de 4 kB por mundo.</summary>
+    [Fact]
+    public void A_new_world_writes_only_what_its_layout_changes()
+    {
+        var (world, _) = ScenarioRunner.Create(1);
+        var written = JsonNode.Parse(WorldSnapshot.Serialize(world))!["CityRules"]!.AsObject();
+        Assert.False(written.ContainsKey("Layout"));
+        // um padrão mudou, ou um campo nasceu: aparece aqui, e é o que se quer (o mundo salvo antes não muda). Acrescente à lista; não mexa em layout-reference.json
+        Assert.Equal("""{"Streets":{"Places":{"NuisanceByLocationType":{"2":1}}}}""", written["LayoutChanges"]!.ToJsonString());
+        ReopensWithItsLayout("vila de código", world);
+    }
+
+    /// <summary>#1025: campo aninhado, nulo e zero fora do padrão também voltam iguais; quem não muda nada grava "nada muda", e não a falta da planta.</summary>
+    [Fact]
+    public void Nested_null_and_zero_changes_come_back()
+    {
+        var odd = CityLayoutRules.Default with { Sizes = null, SidewalkCells = 2, RowGapCells = 0, Streets = StreetRules.Default with { Wells = null, CrowdPersonsPerFloor = StreetRules.Default.CrowdPersonsPerFloor + 1 } };
+        foreach (var layout in new[] { odd, CityLayoutRules.Unsaved, CityLayoutRules.Off })
+        {
+            var (world, _) = ScenarioRunner.Create(1, cityLayout: layout);
+            Assert.NotNull(world.CityRules.LayoutChanges);
+            ReopensWithItsLayout(layout.ToString(), world);
+        }
+
+        var (same, _) = ScenarioRunner.Create(1, cityLayout: CityLayoutRules.Default);
+        Assert.Equal("{}", JsonNode.Parse(WorldSnapshot.Serialize(same))!["CityRules"]!["LayoutChanges"]!.ToJsonString());
+    }
+
+    /// <summary>#1025: a referência não muda. Falhou aqui? Desfaça a edição de <c>layout-reference.json</c>: todo mundo salvo depois da #1025 lê a planta por ela.</summary>
+    [Fact]
+    public void The_layout_reference_is_frozen()
+    {
+        using var stream = typeof(CityLayoutRules).Assembly.GetManifestResourceStream("city.layout-reference.json")!;
+        string text = JsonNode.Parse(stream)!.ToJsonString();
+        Assert.Equal("5379b5b0597d8ff4b0f214b89e728984615a8fe72e4231f1908778aa82e30664", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))));
+    }
+
+    /// <summary>#1025: o mundo salvo com a planta inteira segue gravado inteiro: abre e regrava com o mesmo hash.</summary>
+    [Fact]
+    public void A_world_saved_with_its_whole_layout_keeps_its_hash()
+    {
+        var saved = LivingWorld.Tests.Shared.Snapshot.WholeLayoutSave.Of(MenuWorlds.Load("vila-pequena", 1).World);
+        var old = WorldSnapshot.Deserialize(saved.ToJsonString());
+        Assert.True(JsonNode.DeepEquals(saved, JsonNode.Parse(WorldSnapshot.Serialize(old))));
+        Assert.Equal(WorldSnapshot.CanonicalHash(old), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(old))));
+        Assert.False(old.CityRules.LayoutAsChanges);
     }
 
     /// <summary>A vila que cresce depois da semeadura segue a mesma regra: a casa nova da fila de obra deixa rua e quintal.</summary>

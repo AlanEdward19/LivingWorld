@@ -6,4 +6,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- #1025: a planta congelada de que o mundo novo grava só a diferença; nunca editar (ver CityLayoutChanges) -->
+    <EmbeddedResource Include="Cities\layout-reference.json" LogicalName="city.layout-reference.json" />
+  </ItemGroup>
+
 </Project>

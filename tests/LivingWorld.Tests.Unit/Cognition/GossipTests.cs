@@ -444,7 +444,7 @@ public class GossipTests
             DyingInSight = null,
             Provisioning = world.NeedsRules.Provisioning with { DependentHungerSendsShopper = null },
         };
-        return WorldSnapshot.CanonicalHash(world);
+        return WorldSnapshot.CanonicalHash(LivingWorld.Tests.Shared.Snapshot.WholeLayoutSave.Reopen(world)); // #1025: o hash gravado é de quando a planta ia inteira
     });
 
     /// <summary>Desligada, a vila é a de antes da #144: os hashes gravados saíram do código da <c>main</c> que ainda não tinha a conversa, com a mesma
