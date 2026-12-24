@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using LivingWorld.Domain.Crime;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population.Family;
@@ -8,9 +7,9 @@ using LivingWorld.Domain.Shared;
 namespace LivingWorld.Simulation.Scenarios;
 
 /// <summary>#183: os costumes que mudam de uma época para outra e que o período pode declarar, cada bloco por cima do padrão do motor
-/// (<see cref="RuleBlock"/>): <c>Family</c> (riscos do parto, namoro, casa nova), <c>Unions</c> (separação, luto, tabu, intimidade), <c>Crime</c>
-/// (violência, justiça, herança), <c>Invention</c> e <c>CropYear</c> (a lavoura do ano agrícola). Bloco ausente = o padrão, como sempre foi.</summary>
-internal sealed record PeriodCustoms(FamilyRules Family, CrimeRules? Crime, InventionRules? Invention, AgricultureRules Agriculture)
+/// (<see cref="RuleBlock"/>): <c>Family</c> (riscos do parto, namoro, casa nova), <c>Unions</c> (separação, luto, tabu, intimidade),
+/// <c>Invention</c> e <c>CropYear</c> (a lavoura do ano agrícola). Bloco ausente = o padrão, como sempre foi.</summary>
+internal sealed record PeriodCustoms(FamilyRules Family, InventionRules? Invention, AgricultureRules Agriculture)
 {
     public static Result<PeriodCustoms> Load(JsonNode root, FamilyRules standard)
     {
@@ -19,9 +18,6 @@ internal sealed record PeriodCustoms(FamilyRules Family, CrimeRules? Crime, Inve
         var unions = RuleBlock.Over(root, "Unions", family.Value!.Unions);
         if (!unions.IsSuccess) return Result<PeriodCustoms>.Fail(unions.Error!);
         if (unions.Value!.Validate() is { } union) return Result<PeriodCustoms>.Fail(union);
-        var crime = RuleBlock.Over(root, "Crime", CrimeRules.Default);
-        if (!crime.IsSuccess) return Result<PeriodCustoms>.Fail(crime.Error!);
-        if (crime.Value!.Inheritance.SpouseShare is < 0 or > 1) return Result<PeriodCustoms>.Fail("Crime.Inheritance.SpouseShare: fora de [0,1]");
         // #177: a química do cenário só vale contra doença que ele tem
         var diseases = root["Invention"]?["Chemistry"] is null ? null : WorldRulesScenarioLoader.LoadDisease(root.ToJsonString()).Value;
         var invention = InventionScenarioReader.Read(root["Invention"], diseases ?? LivingWorld.Domain.Health.DiseaseRules.Disabled, Epochs.Declared(root));
@@ -30,7 +26,6 @@ internal sealed record PeriodCustoms(FamilyRules Family, CrimeRules? Crime, Inve
         if (!agriculture.IsSuccess) return Result<PeriodCustoms>.Fail(agriculture.Error!);
         return Result<PeriodCustoms>.Ok(new PeriodCustoms(
             family.Value! with { Unions = unions.Value! },
-            crime.Value!.Enabled ? crime.Value : null,
             invention.Value,
             agriculture.Value!.Enabled ? agriculture.Value : AgricultureRules.Disabled));
     }

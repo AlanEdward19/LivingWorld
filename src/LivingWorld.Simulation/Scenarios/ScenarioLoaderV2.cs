@@ -146,7 +146,9 @@ public static class ScenarioLoaderV2
             naturalWaterRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["NaturalWater"]?["Enabled"]?.GetValue<bool>() == false
                 ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
         world.UseInvention(customs.Value!.Invention); // AD-141: ligada por padrão; o bloco opcional {"Invention": {"Enabled": false}} desliga
-        world.UseCrime(customs.Value!.Crime); // AD-150: violência, justiça e herança ligadas por padrão; {"Crime": {"Enabled": false}} desliga
+        // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
+        // (cada sub-bloco, como Justice ou Court, muda só os campos que traz; o validador do período já recusou o campo errado pelo nome)
+        world.UseCrime(definition.Crime);
         world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
         world.UseDearth(dearth.Value); // #191: bloco opcional Dearth
         if (names is not null) world.DeclareNames(names(PeriodCatalog.From(definition)));
