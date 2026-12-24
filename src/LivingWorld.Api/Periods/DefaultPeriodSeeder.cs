@@ -465,11 +465,14 @@ public static class DefaultPeriodSeeder
         return JsonNode.Parse(stream)![block]!.DeepClone();
     }
 
-    /// <summary>Os universos que o preset já teve: o primeiro (vazio, tudo da semente) e o de antes de alguém poder vir de fora (#697).</summary>
+    /// <summary>Os universos que o preset já teve: o primeiro (vazio, tudo da semente), o de antes de alguém poder vir de fora (#697) e o de antes de a
+    /// nave poder falhar (#1179).</summary>
     private static bool FormerSky(JsonNode? sky)
     {
         if (sky is JsonObject { Count: 0 }) return true;
         var before = CosmosOf().AsObject();
+        before["Events"]!["Exodus"]!.AsObject().Remove("Craft");
+        if (JsonNode.DeepEquals(before, sky)) return true;
         before.Remove("Events");
         return JsonNode.DeepEquals(before, sky);
     }

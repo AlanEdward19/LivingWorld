@@ -464,9 +464,19 @@ public static partial class ScenarioRunner
         _ => throw new ArgumentException($"regra sem controle desligado: '{rule}'", nameof(rule)),
     };
 
-    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string? without = null)
+    /// <summary>#166: a cena do golden em que nenhuma doença nova surge: o mundo é o de antes da doença dinâmica, byte a byte.</summary>
+    public const string DiseaseEvolutionOff = "disease-evolution-off";
+
+    /// <summary><paramref name="scene"/>: <c>default</c>, <see cref="DiseaseEvolutionOff"/> ou o nome de uma regra opcional de família desligada
+    /// (<see cref="FamilyRulesWithout"/>).</summary>
+    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string scene = "default")
     {
-        var (world, clock) = Create(seed, familyRules: without is null ? null : FamilyRulesWithout(without));
+        var (world, clock) = scene switch
+        {
+            "default" => Create(seed),
+            DiseaseEvolutionOff => Create(seed, diseaseRules: LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null }),
+            _ => Create(seed, familyRules: FamilyRulesWithout(scene)),
+        };
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }
