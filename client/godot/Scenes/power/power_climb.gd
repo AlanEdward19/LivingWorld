@@ -398,9 +398,14 @@ func most_drop() -> float:
 	return lerpf(0.08, 0.05, minf(_steep() / STEEP, 1.0)) if treading() else INF
 
 
-## A sola acompanha a água do telhado.
+## A sola acompanha a água do telhado; na ponta do beiral, a da água à frente: reta, o bico do pé entraria nela.
 func tilt() -> Basis:
 	var s := Hull.slope(skin, at.x, at.z)
+	if s == Vector2.ZERO and shuffling():
+		for k: float in [0.08, 0.16, 0.3]:
+			s = Hull.slope(skin, at.x - _out.x * k, at.z - _out.y * k)
+			if s != Vector2.ZERO:
+				break
 	return Basis(Quaternion(Vector3.UP, (_basis.inverse() * Vector3(-s.x, 1.0, -s.y)).normalized()))
 
 
