@@ -37,12 +37,13 @@ public sealed class GaleTests
     private sealed record Village(WorldState World, WorldClock Clock, Log Log, long End, double Wind);
 
     /// <summary>A vila uma hora antes do primeiro vendaval que chega entre 9 h e 15 h e ainda cresce por 6 h; <paramref name="gale"/> nulo = sem a regra.</summary>
-    private static Village BeforeTheGale(string? gale, int hoursBefore = 1, int from = 9, int to = 15)
+    private static Village BeforeTheGale(string? gale, int hoursBefore = 1, int from = 9, int to = 15, bool splits = false)
     {
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!;
         root["Seed"] = 7;
         root["Multiverse"] = new JsonObject(); // para a linha do tempo filha
         root["Dearth"] = new JsonObject { ["Kitchen"] = new JsonObject(), ["Theft"] = new JsonObject() }; // a vila comida, e não a que passa fome: o menu não traz mais o socorro (#1197, #1211)
+        if (splits) root["Kin"] = new JsonObject { ["Enabled"] = false }; // #173: com a regra de parentes a vila não se parte em duas nos primeiros dias
         root["Climate"]!["Weather"]!["LatitudeDeg"] = 21;
         var planet = root["Climate"]!["Weather"]!["Planet"]!;
         planet["Tectonics"]!["SiteLongitudeDeg"] = 120;
@@ -400,7 +401,8 @@ public sealed class GaleTests
     [InlineData("{}", true)]
     public void Nobody_moves_to_another_city_under_a_warning(string gale, bool leaves)
     {
-        var v = BeforeTheGale(gale, hoursBefore: 2);
+        var v = BeforeTheGale(gale, hoursBefore: 2, splits: true);
+        Assert.True(v.World.ActiveCities().Count() > 1, "sem outra cidade não há para onde partir");
         foreach (var household in v.World.Households) household.Evict(v.World.CurrentDate.TotalHours); // sem teto, toda casa procura outra cidade
         Assert.Equal(!leaves, Gales.HoldsDepartures(v.World));
         new LivingWorld.Simulation.Cities.Migration.MigrationSystem().Tick(v.World, new TickContext(v.World, v.World.Rng, v.World.Scheduler));
