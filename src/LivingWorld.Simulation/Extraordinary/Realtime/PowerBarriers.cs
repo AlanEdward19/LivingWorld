@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
@@ -91,6 +93,9 @@ internal static class PowerBarriers
         return sides;
     }
 
+    /// <summary>As linhas já conferidas com os prédios como estão: quem mora por perto passa pelas mesmas células. Refeito quando um prédio muda.</summary>
+    private static readonly ConditionalWeakTable<BuildingGroundIndex.Snapshot, ConcurrentDictionary<(CellCoord From, CellCoord To, bool Stone, bool Wood), bool>> Lines = [];
+
     /// <summary>A linha de uma célula à outra atravessa a parede de um prédio de um dos materiais da regra?</summary>
     internal static bool Walled(WorldState world, CellCoord from, CellCoord to, PowerWeaknessRule rule)
     {
@@ -98,15 +103,23 @@ internal static class PowerBarriers
         for (int i = 0; i < rule.BlockedBy.Count; i++)
             if (PowerFormTokens.Barrier(rule.BlockedBy[i]) is { IsSuccess: true, Value.Wall: { } wall }) (stone, wood) = (stone || wall == BuildingMaterial.StoneWall, wood || wall == BuildingMaterial.WoodWall);
         if (!stone && !wood) return false;
-        int dx = to.X - from.X, dy = to.Y - from.Y, steps = Math.Max(Math.Abs(dx), Math.Abs(dy));
         var at = BuildingGroundIndex.Covering(world, from);
-        for (int i = 1; i <= steps; i++)
+        if (world.GroundCover is not { } ground) return false; // nenhum prédio
+        var known = Lines.GetOrCreateValue(ground);
+        var line = (from, to, stone, wood);
+        return known.TryGetValue(line, out bool stopped) ? stopped : known[line] = Crosses();
+
+        bool Crosses()
         {
-            var next = BuildingGroundIndex.Covering(world, new CellCoord(from.X + (int)Math.Round(dx * i / (double)steps), from.Y + (int)Math.Round(dy * i / (double)steps)));
-            if (next?.Id != at?.Id && (Stops(at) || Stops(next))) return true;
-            at = next;
+            int dx = to.X - from.X, dy = to.Y - from.Y, steps = Math.Max(Math.Abs(dx), Math.Abs(dy));
+            for (int i = 1; i <= steps; i++)
+            {
+                var next = BuildingGroundIndex.Covering(world, new CellCoord(from.X + (int)Math.Round(dx * i / (double)steps), from.Y + (int)Math.Round(dy * i / (double)steps)));
+                if (next?.Id != at?.Id && (Stops(at) || Stops(next))) return true;
+                at = next;
+            }
+            return false;
         }
-        return false;
 
         bool Stops(Building? building) => building is not null
             && (BuildingFootprintGenerator.WallMaterialOf(building.BuildingTypeId) == BuildingMaterial.StoneWall ? stone : wood);
