@@ -705,7 +705,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build", "clothes", "faith"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build", "clothes", "faith", "making"],
   "Furnishings": {
     "default": [
       "table",

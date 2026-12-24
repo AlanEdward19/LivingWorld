@@ -83,6 +83,7 @@ public class CityTreasury382Tests
             root.Remove("Tenancies");
             SandboxFixtures.WithoutHaulChoice(root); // #422: as duas pontas na agenda em que a cadência foi achada (a ida à loja de móveis muda o dia de quem compra); a busca é medida na NpcFetchesFurniture422Tests
             SandboxFixtures.WithoutFaith(root); // #305: a agenda em que a cadência foi achada; em 48 sementes a fé não muda a fome (menor de cada mundo 26,7 sem, 26,6 com)
+            SandboxFixtures.WithoutFairSellers(root); // #1027: a feira de sábado na abertura, em que o controle foi achado (a hora de cada casa já afasta a ida da anterior)
             if (!gap) SandboxFixtures.WithoutFreshRunGap(root);
         });
         var world = run.World;

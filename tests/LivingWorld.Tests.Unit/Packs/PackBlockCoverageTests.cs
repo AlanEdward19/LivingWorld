@@ -114,6 +114,7 @@ public class PackBlockCoverageTests
         ["Spoilage"] = new("""{"eatFirst":2}""", "\"Spoilage.eatFirst\"", Sandbox: true),
         ["Shopping"] = new("""{"groceries":{"perMemberPerDay":4}}""", "\"Shopping.groceries.perMemberPerDay\"", Sandbox: true),
         ["Faith"] = new("""{"base":77}""", "\"Faith.base\"", Sandbox: true), // #305
+        ["Making"] = new("""{"wish":{"chance":9}}""", "\"Making.wish.chance\"", Sandbox: true),
         ["Illness"] = new("""{"carerFactor":3}""", "\"Illness.carerFactor\"", Sandbox: true),
         ["Pregnancy"] = new("""{"weekOffset":3}""", "\"Pregnancy.weekOffset\"", Sandbox: true),
         ["Wear"] = new("""{"items":[{"object":"shower","name":"a resistência do chuveiro","uses":["shower"],"lifeHours":40,"wornAt":1,"startAge":1,"breakPerHour":0.05,"broken":{"slow":0.5,"moment":"cold-shower"},"repair":{"hours":18,"cost":8,"to":0}}]}""", "\"Wear.items/shower\"", Sandbox: true),
@@ -168,6 +169,18 @@ public class PackBlockCoverageTests
             Assert.StartsWith($"pacote 'errado': blocks.{id}", error);
             if (!TablesById.Contains(id)) Assert.Contains("campoErrado", error);
         }
+    }
+
+    /// <summary>O bloco opcional da invenção chega ao mundo por pacote, sem ter de escrever <c>Enabled</c>, e o campo errado dentro dele é recusado com o caminho.</summary>
+    [Fact]
+    public void A_pack_brings_the_optional_chemistry_of_invention()
+    {
+        var world = PackFixtures.World(PackFixtures.Village, PackFixtures.Pack("amostra", """{"Invention":{"Chemistry":{}}}""")).World;
+        Assert.NotNull(world.InventionRules!.Chemistry);
+        var error = PackFixtures.Refusal(PackFixtures.Village, PackFixtures.Pack("errado", """{"Invention":{"Chemistry":{"campoErrado":1}}}"""));
+        Assert.StartsWith("pacote 'errado': ", error);
+        Assert.Contains("Invention.Chemistry", error);
+        Assert.Contains("campoErrado", error);
     }
 
     /// <summary>Tabelas de id para número: o erro do cenário já recusa a chave que não é id, citando a tabela.</summary>

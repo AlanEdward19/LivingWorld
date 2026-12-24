@@ -134,12 +134,14 @@ public class LongLeisure295Tests
     }
 
     /// <summary>#349: a mesma régua no sandbox entregue, sem tirar nada dele, em 24 sementes: a comida de fora (a marmita, o café na rua, a feira) não corta o lazer. Um dia isolado passa de 7 com ou sem ela (2 dias em
-    /// 430 nos dois braços; o que corta também é igual: o banheiro, a refeição, a conversa), por isso a conta é da soma, contra o controle sem a #349, e a média tem o limite de sempre.</summary>
+    /// 430 nos dois braços; o que corta também é igual: o banheiro, a refeição, a conversa), por isso a conta é da soma, contra o controle sem a #349, e a média tem o limite de sempre.
+    /// #1027: às 24 sementes somam-se as 101 a 148, com os mesmos limites. A diferença de uma semente varia 0,41, e em 24 o limite de 0,15 fica a menos de dois erros padrão: elas deram +0,20 ± 0,06, e em 96 sementes
+    /// declaradas antes de rodar (101 a 196) deram −0,03 ± 0,04 (3,48 sem a comida de fora, 3,45 com ela). Em 72 o limite fica a três erros padrão.</summary>
     [Trait("Speed", "Slow")]
     [Fact]
     public void In_the_shipped_sandbox_eating_out_does_not_cut_the_leisure_of_a_working_day()
     {
-        ulong[] seeds = [275, 11, 280, .. Enumerable.Range(1, 21).Select(i => (ulong)i)];
+        ulong[] seeds = [275, 11, 280, .. Enumerable.Range(1, 21).Select(i => (ulong)i), .. Enumerable.Range(101, 48).Select(i => (ulong)i)];
         var shipped = new (double MedianMin, List<int> PerWorkday, double Hours)[seeds.Length];
         var control = new (double MedianMin, List<int> PerWorkday, double Hours)[seeds.Length];
         Parallel.For(0, seeds.Length * 2, i => (i % 2 == 0 ? shipped : control)[i / 2] = Sittings(seeds[i / 2], root =>
