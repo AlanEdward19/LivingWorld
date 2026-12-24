@@ -9,6 +9,7 @@ const Describe := preload("res://Scenes/inspector_describe.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const Parse := preload("res://Store/observable_parse.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const CarryScene := preload("res://Scenes/dev/carry_scene.gd")
 
 
 ## Uma caixa de 0,40 x 0,30 x 0,20 m com uma alça de outro material em cima.
@@ -118,6 +119,13 @@ func test_the_pulled_piece_follows_the_hill_under_it() -> void:
 		actor._trail_held()
 		gaps = _gaps(actor)
 		check(gaps.max() < 0.02 and gaps.min() > -0.02, "virou e a peça foi junto: %s" % [gaps])
+		var laid: Transform3D = actor._held.transform
+		actor._footing = 0.0
+		actor._trail_held()
+		check(not actor._held.transform.is_equal_approx(laid), "fora do chão ela fica rígida com quem a leva")
+		actor._footing = 1.0
+		actor._trail_held()
+		check(actor._held.transform.is_equal_approx(laid), "pousou no mesmo lugar: de volta ao chão")
 		actor.free()
 		Grid.clear_hills()
 
@@ -178,3 +186,31 @@ func test_the_texts_say_how_it_is_carried_and_what_it_measures() -> void:
 	eq(Describe.measures_text(null), "", "motor antigo")
 	check("leva uma peça nas costas" in Look.hint_of({"age": 30, "held": {"item_id": 1, "design_id": 2, "pose": "wear"}}), "dica da pessoa")
 	check(not "peça" in Look.hint_of({"age": 30, "held": {"item_id": 1, "design_id": 2, "pose": ""}}), "sem pose não inventa")
+
+
+## O passo que mede o FPS (`stress_carry`) só vale se as peças aparecem mesmo: nas três poses e no chão, e na forma de antes em `before`.
+func test_the_measuring_step_shows_the_pieces_in_every_way_and_the_old_shape_for_comparison() -> void:
+	for before in [false, true]:
+		var app := Node.new()
+		var script := GDScript.new()
+		script.source_code = "extends Node\nclass Store:\n\tvar objects := {}\n\tvar leavings := {}\n\tvar buildings := {}\nclass View:\n\tvar npcs\n\tvar items\nclass Rig:\n\tconst ISO := 0\n\tvar at := Vector3.INF\n\tfunc set_mode(_m): pass\n\tfunc follow(_n): pass\n\tfunc focus(p): at = p\n\tfunc set_zoom(_z): pass\nvar store := Store.new()\nvar world_view := View.new()\nvar rig := Rig.new()"
+		script.reload()
+		app.set_script(script)
+		var items := ItemRenderer.new()
+		var people := ItemRenderer.new() # só o `design_of` dele importa aqui
+		items.store = app.store
+		app.world_view.npcs = people
+		app.world_view.items = items
+		CarryScene.set_up(app, 40, before)
+		eq(app.store.objects.size(), 10, "uma peça no chão para cada quatro pessoas")
+		eq(items._multis.cylinder.multimesh.instance_count, 0 if before else 20, "no chão, as partes medidas; antes, uma forma por peça")
+		for cell in [Vector2i.ZERO, Vector2i(29, 29), Vector2i(10, 21)]:
+			check(Grid.to_world(CarryScene.near(cell)).distance_to(app.rig.at) < 8.0, "a gente fica junto da câmera")
+		var poses := {}
+		for i in 3:
+			var obs := CarryScene.observable(i)
+			poses[obs.held.pose] = DesignMesh.carry_point(people.design_of.call(obs.held.design_id)).get("name", "")
+		eq(poses, {"hold": "" if before else "hold", "wear": "" if before else "wear", "pull": "" if before else "pull"}, "uma peça de cada jeito")
+		items.free()
+		people.free()
+		app.free()

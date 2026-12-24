@@ -816,17 +816,24 @@ func _place_held() -> void:
 	_reparent_held(_body if pose == DesignMesh.WEAR else self)
 	_held.transform = place
 	_pulled = place if pose == DesignMesh.PULL else null
+	_pulled_box = place * _held.mesh.get_aabb()
+	_trailed_at = null
 	_trail_held()
 
 
 ## #47: a peça puxada tem o chão dela, atrás da pessoa: na encosta e na margem ela sobe, desce e se inclina com o que há sob as pontas. Quatro
-## alturas por quadro, só para quem puxa uma peça e está perto da câmera.
+## alturas por quadro, só para quem puxa uma peça, está perto da câmera e se mexeu (na margem medida, sempre).
+var _pulled_box := AABB()
+var _trailed_at: Variant = null ## onde a pessoa estava na última conta; null: refazer
 func _trail_held() -> void:
 	if _pulled == null or _held == null or not _held.visible:
 		return
 	var place: Transform3D = _pulled
 	if _footing > 0.0 and (_has_probe or Grid.hilly()):
-		var box := place * _held.mesh.get_aabb()
+		if transform == _trailed_at and not _has_probe:
+			return
+		_trailed_at = transform
+		var box := _pulled_box
 		var mid := box.get_center()
 		var back := _floor_under(Vector3(mid.x, 0.0, box.position.z))
 		var front := _floor_under(Vector3(mid.x, 0.0, box.end.z))
@@ -837,6 +844,8 @@ func _trail_held() -> void:
 		for axis in 3:
 			place.basis[axis].y += place.basis[axis].x * across + place.basis[axis].z * along
 		place.origin.y += (front + back) * 0.5 + (place.origin.x - mid.x) * across + (place.origin.z - mid.z) * along
+	else:
+		_trailed_at = null
 	if not _held.transform.is_equal_approx(place):
 		_held.transform = place
 
