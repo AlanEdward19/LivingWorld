@@ -307,7 +307,12 @@ public class NeedCatalogTests
     {
         var catalog = DefaultNeeds.ApplyTo(ScenarioRunner.DefaultNeedsRules).Catalog! with
         {
-            MinAgeYears = 9, ReviewDays = 7, MoodDays = 3, PantryDaysFull = 11, FriendsFull = 5, VenueLocationTypeIds = [8],
+            MinAgeYears = 9,
+            ReviewDays = 7,
+            MoodDays = 3,
+            PantryDaysFull = 11,
+            FriendsFull = 5,
+            VenueLocationTypeIds = [8],
         };
         int count = catalog.Tables.Count;
         Assert.Equal(catalog, catalog with { });
