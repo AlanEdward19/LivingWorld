@@ -19,7 +19,7 @@ public readonly record struct InventionMind(
 /// <summary>Tudo o que a invenção guarda no mundo (canônico, ADR-0014): designs vivos em ordem de nascimento, lápides, quem sabe o
 /// quê (ordenado por pessoa e design), instâncias e as mentes ocupadas com o problema (ordenadas por pessoa). Sem nada no tick 0:
 /// o cenário não tem bloco de designs. Os índices são derivados e reconstruídos ao mudar.</summary>
-public sealed class InventionLedger
+public sealed partial class InventionLedger
 {
     public List<Design> Designs { get; init; } = [];
     public List<DesignTombstone> Tombstones { get; init; } = [];
@@ -804,7 +804,7 @@ public sealed class InventionLedger
         Version++;
     }
 
-    /// <summary>#176: o material guardado de uma casa que acabou passa para <paramref name="to"/>; sem ninguém (0), perde-se. Devolve
+    /// <summary>#176: o material guardado de uma casa que acabou passa para <paramref name="to"/>; sem ninguém (-1), perde-se. Devolve
     /// os gramas perdidos.</summary>
     internal long MoveStored(long from, long to)
     {
@@ -812,7 +812,7 @@ public sealed class InventionLedger
         foreach (var row in Stored.Where(r => r.HouseholdId == from).ToList())
         {
             Store(from, row.MaterialId, -row.Grams);
-            if (to > 0) Store(to, row.MaterialId, row.Grams);
+            if (to >= 0) Store(to, row.MaterialId, row.Grams);
             else lost += row.Grams;
         }
         return lost;
@@ -1117,4 +1117,8 @@ public sealed class InventionTally
     public long WaterAidGiven, WaterAidUnits;
     // #196: horas de gente na bancada, protótipos largados (morte, mudança, meses sem hora) e quem viu a peça sendo feita
     public long BenchHours, BenchesAbandoned, BenchSightings;
+    // #179: saídas de casa por meio (carro à mão, animal de carga, carro com animal), g × km levados com um meio, frete, rebanho e conserto
+    public long HandcartTrips, PackAnimalTrips, TeamTrips, MeansKmGrams;
+    public long FreightOrdered, FreightTrips, FreightUnits, FreightNoCarrier, FreightDropped;
+    public long AnimalsBorn, AnimalsDied, AnimalsStarved, AnimalsSold, VehicleRepairs;
 }

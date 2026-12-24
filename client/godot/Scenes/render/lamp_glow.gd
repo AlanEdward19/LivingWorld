@@ -84,7 +84,8 @@ func places() -> Array[Transform3D]:
 		var face: Vector3 = posts.faces.get(id, Vector3(0, 0, 1))
 		for at: Vector2 in posts._lamps[id]:
 			if covered < 0 or not reach(at, face).intersects(covered_plan):
-				out.append(Transform3D(Basis(Vector3.UP, atan2(face.x, face.z)), Vector3(at.x, 0, at.y)))
+				var spot := Vector3(at.x, Grid.lift_at(at.x, at.y), at.y) # #308: deitada no chão da encosta
+				out.append(Transform3D(Grid.laid(Basis(Vector3.UP, atan2(face.x, face.z)), spot), spot))
 	return out
 
 

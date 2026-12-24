@@ -18,6 +18,7 @@ const Damage := preload("res://Scenes/power/structure_damage.gd")
 const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
 const PartyWalls := preload("res://Scenes/render/party_walls.gd")
+const SurfaceTextures := preload("res://Scenes/render/surface_textures.gd")
 
 const MATERIAL_WALL_STONE := 0
 const MATERIAL_WALL_WOOD := 1
@@ -60,6 +61,8 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	_unplotted.clear()
 	glow.in_city = store.kind == "City"
 	if store.kind != "City":
+		for id in _floors.keys():
+			_drop_floor(id)
 		for node in nodes.values(): # #536: a cidade inteira (600 prédios na metrópole) some aos poucos, não num quadro só (200 ms)
 			if is_instance_valid(node) and node.is_inside_tree():
 				_hiding.append(node)
@@ -90,6 +93,16 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	if Cost.unbounded_slices:
 		step(SLICE_MS * 1.5)
 	# #536: no jogo, a fila começa no `_process` deste mesmo quadro (com a fatia dele): antes eram duas fatias no quadro da troca de vista
+
+
+## #308: o chão mudou de altura (um lote novo foi nivelado): só o prédio que ficou fora do patamar dele é redesenhado.
+func settle(store) -> void:
+	for id in nodes.keys():
+		var info = store.buildings.get(id)
+		if info == null or info.footprint.is_empty():
+			continue
+		if absf(float(nodes[id].get_meta("level", 0.0)) - Grid.lift_of(info.cell + info.footprint[0].cell)) > 0.01:
+			upsert(info, store.building_states.get(id, {}))
 
 
 func _needs_drawing(store, id: Variant) -> bool:
@@ -262,6 +275,7 @@ func upsert(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	var node := _draw(info, state)
 	if xray or was_faded or opened.has(int(info.id)):
 		_fade(int(info.id), FADE if was_faded else 0.0)
+	_sync_floor(int(info.id))
 	return node
 
 
@@ -274,6 +288,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	if not work.is_empty() and not info.footprint.is_empty():
 		var site := Site.make(info, work, Grid.floor_height())
 		PartyWalls.trim(site, _beside[int(info.id)])
+		raise(site, info) # #308: depois do corte, que só olha a planta
 		add_child(site)
 		nodes[int(info.id)] = site
 		revision += 1
@@ -381,6 +396,49 @@ func set_opened(ids: Dictionary) -> void:
 	opened = ids.duplicate()
 	for id in changed:
 		_fade(id, FADE if faded.has(id) else 0.0)
+		_sync_floor(id)
+
+
+## #1002: o piso de tábuas da casa aberta (o prédio do mundo não tem piso: por dentro via-se a terra, a neve e a rua). Existe só enquanto ela
+## está aberta, fora do nó do prédio: o recorte e a translucidez não o tocam.
+const FLOOR_Y := 0.012 ## acima da terra, sem engolir o pé
+var _floors: Dictionary = {} ## id -> MeshInstance3D
+static var _floor_material: StandardMaterial3D
+
+
+func _sync_floor(id: int) -> void:
+	_drop_floor(id)
+	if not opened.has(id) or not nodes.has(id) or _store == null or not work_of.call(id).is_empty():
+		return
+	var info: Dictionary = _store.buildings.get(id, {})
+	if info.is_empty() or info.footprint.is_empty():
+		return
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_normal(Vector3.UP)
+	for entry in info.footprint:
+		var at: Vector2i = info.cell + entry.cell
+		for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+			tool.add_vertex(Vector3(at.x + corner.x, 0, at.y + corner.y))
+	if _floor_material == null:
+		_floor_material = StandardMaterial3D.new()
+		_floor_material.albedo_color = Color("c9b896")
+		_floor_material.roughness = 0.7
+		SurfaceTextures.apply(_floor_material, "planks", 1.0, true)
+	var boards := MeshInstance3D.new()
+	boards.name = "OpenFloor_%d" % id
+	boards.mesh = tool.commit()
+	boards.material_override = _floor_material
+	boards.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	boards.position.y = (nodes[id].get_meta("box", AABB()) as AABB).position.y + FLOOR_Y # no patamar do lote, como as paredes
+	add_child(boards)
+	_floors[id] = boards
+
+
+func _drop_floor(id: int) -> void:
+	if _floors.has(id):
+		_floors[id].free()
+		_floors.erase(id)
 
 
 ## Raio-x: todos os prédios translúcidos (telhado quase sumido) para ver ruas, lotes e quem anda entre as casas.
@@ -707,6 +765,7 @@ func passes_mouse(id: int) -> bool:
 
 func remove(id: int) -> void:
 	_erase(id)
+	_drop_floor(id)
 	_restage(_lots.drop(id))
 	_stands.erase(id)
 
@@ -820,6 +879,38 @@ func _make_window_material() -> StandardMaterial3D:
 
 
 func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
+	return raise(_assemble(info, state), info)
+
+
+## #308: o prédio pronto (montado no plano) sobe para o patamar do lote dele: as peças, o corpo que o clique acerta e as caixas que a câmera
+## e o corpo do jogador leem. O motor nivela o chão da planta (`/world/relief`), então a altura é uma só. No mundo plano, nada a fazer.
+static func raise(root: Node3D, info: Dictionary) -> Node3D:
+	var level := Grid.lift_of(info.cell + (info.footprint[0].cell if not info.footprint.is_empty() else Vector2i.ZERO))
+	if level == 0.0:
+		return root
+	root.set_meta("level", level)
+	var up := Vector3(0, level, 0)
+	for child in root.get_children():
+		(child as Node3D).position += up
+	for key in ["box", "shell"]:
+		if root.has_meta(key):
+			var box: AABB = root.get_meta(key)
+			box.position += up
+			root.set_meta(key, box)
+	for key in ["walls", "solid"]:
+		if root.has_meta(key):
+			root.set_meta(key, (root.get_meta(key) as Array).map(func(box: AABB) -> AABB: return AABB(box.position + up, box.size)))
+	if root.has_meta("chimneys"):
+		var tops: PackedVector3Array = root.get_meta("chimneys")
+		for i in tops.size():
+			tops[i] += up
+		root.set_meta("chimneys", tops)
+	if root.has_meta("door_at"):
+		root.set_meta("door_at", Vector3(root.get_meta("door_at")) + up)
+	return root
+
+
+func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Building_%d" % info.id
 	root.set_meta("building_id", info.id)
@@ -869,10 +960,10 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 		match material:
 			MATERIAL_WALL_STONE, MATERIAL_WALL_WOOD:
 				walls.append(AABB(Vector3(cell.x, 0, cell.y), Vector3(1, height, 1)))
-				_box(root, Vector3(1.0, height, 1.0), Grid.to_world(cell, height / 2.0), wall_materials[material])
-				_box(root, Vector3(1.04, 0.12, 1.04), Grid.to_world(cell, 0.06), trim, 0, "Trim") # rodapé
+				_box(root, Vector3(1.0, height, 1.0), Grid.flat(cell, height / 2.0), wall_materials[material])
+				_box(root, Vector3(1.04, 0.12, 1.04), Grid.flat(cell, 0.06), trim, 0, "Trim") # rodapé
 				for level in range(1, floors):
-					_box(root, Vector3(1.03, 0.07, 1.03), Grid.to_world(cell, level * Grid.floor_height()), trim, 0, "Trim") # friso entre andares
+					_box(root, Vector3(1.03, 0.07, 1.03), Grid.flat(cell, level * Grid.floor_height()), trim, 0, "Trim") # friso entre andares
 				for dir in DIRS:
 					if cells.has(cell + dir):
 						continue
@@ -881,24 +972,24 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 							var outward := Vector3(dir.x, 0, dir.y) * 0.505
 							var pane := Grid.units(Grid.window_meters) # ADR-0052: janela e peitoril em metros do motor
 							var window := _box(root, Vector3(pane if dir.x == 0 else 0.04, pane, pane if dir.y == 0 else 0.04),
-								Grid.to_world(cell, level * Grid.floor_height() + Grid.units(Grid.window_sill_meters) + pane / 2.0) + outward, window_material)
+								Grid.flat(cell, level * Grid.floor_height() + Grid.units(Grid.window_sill_meters) + pane / 2.0) + outward, window_material)
 							window.name = "Window"
 							windows.append(window)
 			MATERIAL_DOOR:
 				walls.append(AABB(Vector3(cell.x, 0, cell.y), Vector3(1, height, 1)))
-				_box(root, Vector3(1.0, height, 1.0), Grid.to_world(cell, height / 2.0), wall_materials[0])
+				_box(root, Vector3(1.0, height, 1.0), Grid.flat(cell, height / 2.0), wall_materials[0])
 				for dir in DIRS:
 					if not cells.has(cell + dir):
 						var outward := Vector3(dir.x, 0, dir.y)
 						if door_at == Vector3.INF:
-							door_at = Grid.to_world(cell) + outward * 0.5
+							door_at = Grid.flat(cell) + outward * 0.5
 							door_out = outward
 						var door_w := Grid.units(Grid.door_width_meters) # ADR-0052: porta em metros do motor
 						var door_h := Grid.units(Grid.door_meters)
 						var size := Vector3(door_w if dir.x == 0 else 0.1, door_h, door_w if dir.y == 0 else 0.1)
-						_box(root, size, Grid.to_world(cell, door_h / 2.0) + outward * 0.5, door).name = "Door"
+						_box(root, size, Grid.flat(cell, door_h / 2.0) + outward * 0.5, door).name = "Door"
 						_box(root, Vector3(0.9 if dir.x == 0 else 0.3, 0.06, 0.9 if dir.y == 0 else 0.3),
-							Grid.to_world(cell, 0.03) + outward * 0.78, step)
+							Grid.flat(cell, 0.03) + outward * 0.78, step)
 						_lamp_post(root, LampPosts.spot(cell, outward, cells)) # #636: encostado na fachada, fora da porta e da calçada
 			_:
 				pass
@@ -933,14 +1024,14 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 			node.mesh = pyramid
 			node.material_override = roof
 			node.rotation.y = PI / 4.0
-			node.position = Grid.to_world(cell, height + 0.31)
+			node.position = Grid.flat(cell, height + 0.31)
 			node.name = "Roof"
 			root.add_child(node, true) # #845: nome legível (Roof2...): sem ele, da segunda pirâmide em diante a peça deixava de ser telhado
 	if info.type == -1:
 		var chimney_cell: Vector2i = min_cell
 		var foot := _roof_y(made, min_cell, Vector2(chimney_cell) + Vector2(0.5, 0.5), height) # #540: a chaminé sai do telhado desta casa
-		_box(root, Vector3(Dress.u(0.22), Dress.u(0.7), Dress.u(0.22)), Grid.to_world(chimney_cell, foot + Dress.u(0.25)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1)), _shared_flat(Color("7a6a5c")), 0, "Chimney")
-		var chimney_top := Grid.to_world(chimney_cell, foot + Dress.u(0.65)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1))
+		_box(root, Vector3(Dress.u(0.22), Dress.u(0.7), Dress.u(0.22)), Grid.flat(chimney_cell, foot + Dress.u(0.25)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1)), _shared_flat(Color("7a6a5c")), 0, "Chimney")
+		var chimney_top := Grid.flat(chimney_cell, foot + Dress.u(0.65)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1))
 		root.set_meta("chimneys", PackedVector3Array([chimney_top])) # #527: mesclado, a fumaça é a do lote do quadrado
 		if not merged:
 			root.add_child(_smoke(chimney_top))
@@ -1100,7 +1191,7 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 			found.door_at = outer
 			found.door_out = face
 		_box(root, Vector3(door_w if outward.x == 0 else 0.1, door_h, door_w if outward.y == 0 else 0.1), middle + Vector3(0, door_h / 2.0, 0) + face * (depth / 2.0), door).name = "Door"
-		_box(root, Vector3(0.9 if outward.x == 0 else 0.3, 0.06, 0.9 if outward.y == 0 else 0.3), Grid.to_world(cell, 0.03) + face * 0.78, step)
+		_box(root, Vector3(0.9 if outward.x == 0 else 0.3, 0.06, 0.9 if outward.y == 0 else 0.3), Grid.flat(cell, 0.03) + face * 0.78, step)
 		_lamp_post(root, LampPosts.spot(cell, face, cells)) # #636: encostado na fachada, fora da porta e da calçada
 	return found
 
