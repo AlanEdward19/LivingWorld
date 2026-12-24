@@ -12,7 +12,8 @@ comida na hora tirava o furto, mas uma refeição por dia não sustenta quem tem
 Enquanto o celeiro raciona, a fazenda põe comida pronta para fora todo dia.
 
 1. **De onde sai**: da ração do dia, nunca por cima dela. `ShareOfRation` é a fatia que vira comida de cozinha; o resto vai à banca.
-   Se falta semente do ano seguinte, a conta do dia já nasce menor. Duas fazendas da mesma cidade dividem as mesmas bocas.
+   Se falta semente do ano seguinte, a conta do dia já nasce menor. As fazendas da mesma cidade dividem as mesmas bocas e, quando a ração
+   não cobre o que as vendas pedem, dividem também a ração: cada uma soltava a da cidade inteira, e o celeiro acabava meses antes da ceifa.
 2. **Quem come**: quem tem fome, sem comida em casa e sem moeda para comprar. Vai a pé, até `MaxWalkHours` horas, e come lá.
 3. **Quantas vezes**: `MealsPerMouth` refeições por boca por dia. Quem volta com fome é servido de novo.
 4. **O rol**: quando a panela não dá para todas as bocas, o celeiro chama pelo nome. Primeiro quem está há mais tempo sem comer dela,
@@ -22,9 +23,16 @@ Enquanto o celeiro raciona, a fazenda põe comida pronta para fora todo dia.
 6. **O que a ida não interrompe**: a ida que já começou ou que a sede mandou (a água, a entrega ao vizinho), salvo fome de 95 para cima.
 7. **O que se sabe**: de longe ninguém sabe que a panela acabou. Quem chega tarde descobre e conta em casa; no dia seguinte há outra.
 8. **Na ceifa**: se o que está em pé dá a semente toda e a mesa até o fim da ceifa, a panela enche do grão cortado no dia, antes da semente.
-   Sem isso a panela fechava com o trigo maduro no campo e quem ceifava em jejum deixava metade dele cair.
+   Sem isso a panela fechava com o trigo maduro no campo e quem ceifava em jejum deixava metade dele cair. Se o campo não dá para tudo,
+   a mesa fica com `TableShareOfReaping` do que se corta: com nada, a vila morria na ceifa e deixava a semente guardada para ninguém.
+   A mesa é uma por cidade e vai até a comida de um dia, somando os celeiros de todas as fazendas.
+   A metade (0,5) é escolha de projeto, sem fonte. Quase não pesa, porque o limite de um dia vale antes: com 0,25, 0,5 e 0,75 as mortes de fome
+   em 24 sementes × 5 anos dão 27, 24 e 24 na vila e 3, 3 e 3 na cidade média (colheita 2,2); 20, 22 e 22 e 30, 30 e 30 (colheita 1,9).
 9. **A sede de quem foi até lá**: quem está diante da banca e vê que ela não tem água vai à fonte, mesmo com moeda no bolso.
 10. **Nada vai para a despensa como estoque**: o grão guardado fica no celeiro, sob guarda.
+11. **Quem pensa em mudar de cidade** compara os dias de comida até a ceifa: a despensa por morador, mais a parte das bocas que a panela serve
+    por dia. Quem está sem comida não vai para onde há menos. Pesada só pela despensa, que ali está sempre vazia, a cidade que dava de comer
+    parecia sem nada, e as famílias iam morrer de fome num lugar vazio (#1197). Celeiro quase vazio serve quase nada e não segura ninguém.
 
 Sem o rol, a mesma comida matava: quem morava ao lado comia todo dia e quem morava longe, nunca. O corpo morre de jejum seguido, não de
 comer pouco; uma refeição a cada poucos dias para todos salva quase todos.

@@ -268,7 +268,7 @@ public static class DefaultPeriodSeeder
         if (!full.ContainsKey(ExtraordinaryKey)) full[ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey); // #697
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
         if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"] is JsonObject air && !air.ContainsKey("Storms")) air["Storms"] = StormsOf(); // #317
-        if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"]?["Storms"] is JsonObject storms && !storms.ContainsKey("Gale")) storms["Gale"] = new JsonObject();
+        if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"]?["Storms"] is JsonObject storms && (!storms.ContainsKey("Gale") || storms["Gale"] is JsonObject { Count: 0 })) storms["Gale"] = GaleOf(); // #317, #966
         return full;
     }
 
@@ -297,7 +297,10 @@ public static class DefaultPeriodSeeder
     };
 
     /// <summary>#317: as tempestades da Terra, com o vento forte ferindo os prédios e mandando as pessoas para debaixo de teto.</summary>
-    private static JsonObject StormsOf() => new() { ["WindDamage"] = new JsonObject(), ["Gale"] = new JsonObject() };
+    private static JsonObject StormsOf() => new() { ["WindDamage"] = new JsonObject(), ["Gale"] = GaleOf() };
+
+    /// <summary>#966: o ciclone das latitudes médias também sopra na cidade, e o vendaval avisa três horas antes.</summary>
+    private static JsonObject GaleOf() => new() { ["CycloneWindShare"] = 1.0, ["WarningHours"] = 3 };
 
     /// <summary>#225 (AD-333): a hora em que o mundo do menu começa: o nascer do sol que o motor calcula, não uma hora fixa.</summary>
     private const string StartOfDay = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.SunriseStart;
@@ -455,11 +458,14 @@ public static class DefaultPeriodSeeder
         return JsonNode.Parse(stream)![block]!.DeepClone();
     }
 
-    /// <summary>Os universos que o preset já teve: o primeiro (vazio, tudo da semente) e o de antes de alguém poder vir de fora (#697).</summary>
+    /// <summary>Os universos que o preset já teve: o primeiro (vazio, tudo da semente), o de antes de alguém poder vir de fora (#697) e o de antes de a
+    /// nave poder falhar (#1179).</summary>
     private static bool FormerSky(JsonNode? sky)
     {
         if (sky is JsonObject { Count: 0 }) return true;
         var before = CosmosOf().AsObject();
+        before["Events"]!["Exodus"]!.AsObject().Remove("Craft");
+        if (JsonNode.DeepEquals(before, sky)) return true;
         before.Remove("Events");
         return JsonNode.DeepEquals(before, sky);
     }

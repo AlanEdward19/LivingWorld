@@ -132,7 +132,8 @@ internal static class QueueHaul
         {
             bool busy = false;
             foreach (var trip in project.Hauls ?? []) if (trip.Npc == npcId) { busy = true; break; }
-            if (busy || world.FindNpc(new NpcId(npcId)) is not { IsAlive: true } npc || LivingWorld.Simulation.Invention.Hands.Busy(world, npc)) continue;
+            if (busy || world.FindNpc(new NpcId(npcId)) is not { IsAlive: true } npc || LivingWorld.Simulation.Invention.Hands.Busy(world, npc)
+                || LivingWorld.Simulation.Economy.Supply.Freight.OrderOf(world, npcId) is not null) continue; // #179
             long units = Math.Min(wantUnits, WorkHaul.CapacityUnits(world, npc, new ResourceType(want.Value)));
             (project.Hauls ??= []).Add(new ConstructionHaul { Npc = npcId, Resource = want.Value, Units = units });
             LivingWorld.Simulation.Cities.Streets.SiteWork.Touch(world);

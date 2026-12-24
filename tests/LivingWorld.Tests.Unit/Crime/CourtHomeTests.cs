@@ -94,6 +94,26 @@ public class CourtHomeTests
         Assert.Empty(world.Crime!.Court!.Wards!);
     }
 
+    /// <summary>A casa pobre junta a moeda na mão de quem compra: nunca na do chefe preso, que não vai à banca, e a dele não conta como recurso da casa.</summary>
+    [Fact]
+    public void The_family_of_a_prisoner_neither_hands_its_coin_to_him_nor_counts_on_his()
+    {
+        (long Head, long Spouse) After(bool jailed)
+        {
+            var (world, city) = Town();
+            var head = Resident(world, city, wallet: 40);
+            var spouse = Resident(world, city, sex: Sex.Female, wallet: 40);
+            House(world, city, new CellCoord(3, 3), head, spouse, Child(world, city, head, 4));
+            if (jailed) CourtCustody.Arrest(world, Ctx(world), head, 1, "furto", "guarda");
+            new MutualAidSystem().Tick(world, Ctx(world));
+            Assert.Equal(80, head.Wallet.Amount + spouse.Wallet.Amount);
+            return (head.Wallet.Amount, spouse.Wallet.Amount);
+        }
+
+        Assert.True(After(jailed: false).Head > 40); // solto, é ele quem compra pela casa
+        Assert.Equal((40, 40), After(jailed: true));
+    }
+
     /// <summary>Em toda prisão, não só na do furto por fome; e só a casa que precisa.</summary>
     [Theory]
     [InlineData(CrimeKind.Homicide, false, true)]

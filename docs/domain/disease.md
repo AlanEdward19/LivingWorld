@@ -2,6 +2,7 @@
 
 O motor não conhece nenhuma doença: cada uma é um **perfil de cenário** (`DiseaseProfile`), e o cenário de código usa
 `DiseasePresets.PreIndustrial` (vila medieval). Os cenários JSON continuam sem doença se não declaram o bloco `Disease`.
+Doença nova (mutação, salto de bicho, solta à mão), medo e quarentena: [disease-evolution](disease-evolution.md) (#166).
 
 ## Perfis da vila medieval
 

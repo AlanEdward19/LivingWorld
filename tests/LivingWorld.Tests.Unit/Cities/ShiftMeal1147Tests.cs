@@ -131,9 +131,8 @@ public class ShiftMeal1147Tests
 
         Assert.Equal(ActionType.Travel, BehaviorDecisionSystem.ApplyPerceptionWithin(world, marina, ActionType.Sleep, 1)); // #164: do agressor à vista, foge
         world.Crime.Aggressors = null;
-        Assert.Equal(ActionType.Sleep, BehaviorDecisionSystem.ApplyPerceptionWithin(world, marina, ActionType.Sleep, 1)); // do doente caído, não
-        world.CrimeRules = world.CrimeRules! with { Danger = null };
-        Assert.Equal(ActionType.Travel, BehaviorDecisionSystem.ApplyPerceptionWithin(world, marina, ActionType.Sleep, 1)); // sem a regra do #164, foge do doente, como antes
+        Assert.Equal(ActionType.Travel, BehaviorDecisionSystem.ApplyPerceptionWithin(world, marina, ActionType.Sleep, 1)); // do doente caído na rua também, se a cama é longe (#1214)
+        Assert.Equal(ActionType.Eat, BehaviorDecisionSystem.ApplyPerceptionWithin(world, marina, ActionType.Eat, 1)); // mas quem come fica
     }
 
     /// <summary>A saúde no limite por três dias: uma consulta e os dias de cuidado, não uma ligação e 50 moedas a cada quatro horas.</summary>
@@ -154,9 +153,34 @@ public class ShiftMeal1147Tests
 
         Assert.Equal(1, seen);
         var state = rafael.Symptoms!;
-        Assert.True(Illness.UnderCare(world, state, last!.Value + WorldMillis.PerHour));
-        Assert.False(Illness.UnderCare(world, state, last.Value + 5 * 24 * WorldMillis.PerHour)); // passados os dias do atestado, vale outra
-        Assert.False(Illness.UnderCare(world, state with { Faints = [last.Value + 1] }, last.Value + WorldMillis.PerHour)); // desmaiou depois: vale outra
+        Assert.True(Illness.UnderCare(world, rafael, state, last!.Value + WorldMillis.PerHour));
+        Assert.False(Illness.UnderCare(world, rafael, state, last.Value + 5 * 24 * WorldMillis.PerHour)); // passados os dias do atestado, vale outra
+        Assert.False(Illness.UnderCare(world, rafael, state with { Faints = [last.Value + 1] }, last.Value + WorldMillis.PerHour)); // desmaiou depois: vale outra
+    }
+
+    /// <summary>#166: a doença que começa depois da consulta é outro mal: chama-se o posto de novo. A que ele já tinha quando foi examinado, não.</summary>
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public void A_disease_that_starts_after_the_visit_is_worth_another_one(bool after, int visits)
+    {
+        var (world, clock, marina, rafael, _) = Hourly(7);
+        rafael.CreditWallet(new Money(5000));
+        int seen = 0;
+        long? last = null;
+        void Fall(long onset) => world.AddInfection(new LivingWorld.Domain.Health.Infection(rafael.Id, 1, onset + 24 * 10) { InfectedTick = onset, OnsetTick = onset, Symptomatic = true });
+        if (!after) Fall(world.CurrentDate.TotalHours);
+        for (int h = 0; h < 60; h++)
+        {
+            foreach (var need in new[] { "hunger", "thirst", "sleep", "bladder", "hygiene" }) Set(world, rafael, need, 90);
+            rafael.SetHealth(1);
+            clock.Tick(world);
+            if (rafael.Symptoms?.SeenMs is not { } at || at == last) continue;
+            last = at;
+            if (++seen == 1 && after) Fall(world.CurrentDate.TotalHours + 1);
+        }
+
+        Assert.Equal(visits, seen);
     }
 
     [Theory]

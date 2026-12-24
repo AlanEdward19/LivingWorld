@@ -129,8 +129,8 @@ public sealed record RansomTalksRules
         ?? ConductChecks.Chance(BrokerShare, nameof(BrokerShare));
 }
 
-/// <summary>#164: de quem a vizinhança foge. Com a regra, perigo é quem acabou de agredir; o ferido, o açoitado e o faminto não espantam
-/// ninguém. Nulo = como antes (perigo é quem está com a saúde no fim).</summary>
+/// <summary>#164: de quem a vizinhança foge. Com a regra, também de quem acabou de agredir, e dele foge até quem come ou trabalha. O que se
+/// faz diante de quem está à beira da morte é da <see cref="Behavior.DyingInSightRules"/> (#1214). Nulo = só ela.</summary>
 public sealed record DangerRules
 {
     public bool Enabled { get; init; } = true;

@@ -49,6 +49,8 @@ public sealed class TickContext(WorldState world, WorldRngRegistry rng, EventSch
         // #164: a criança que veio de violência nasceu: a mãe decide sobre ela dias depois (sem nenhuma gravidez assim, nada a ler)
         if (kind == WorldEventKind.Birth && world.Crime?.Unwanted is not null && sourceSystem == "NatalitySystem")
             LivingWorld.Simulation.Crime.UnwantedPregnancies.OnBirth(world, this, payload);
+        // #115: o que a cidade viveu empurra os valores dela na virada do ano
+        if (world.Cultures is not null) LivingWorld.Simulation.Cultures.CultureMechanic.OnEvent(world, kind, payload, sourceSystem, eventId);
         return eventId;
     }
 

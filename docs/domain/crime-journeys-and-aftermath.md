@@ -35,8 +35,8 @@ e que o sequestrador conhece pode levar a conversa: o pedido cai o dobro e ele f
 
 ## De quem se foge (`Danger`)
 Com a regra, a vizinhança se afasta de quem acabou de agredir (2 h) e está à vista: na rua ou no mesmo prédio. O que a
-parede esconde não tira ninguém da cama. Não se foge de quem está ferido, açoitado ou com fome. Quem mora com o
-agressor não foge por aqui (tem a fuga de casa). Antes, todos fugiam do ferido e o deixavam sem água.
+parede esconde não tira ninguém da cama. Do agressor foge até quem come ou trabalha; diante de quem está à beira da morte
+vale a regra da #1214 (só se afasta quem não tem o que fazer ali). Quem mora com o agressor não foge por aqui (tem a fuga de casa).
 
 ## Bebida (`Drink`)
 O cenário declara o recurso e os locais que o servem; a economia comum o produz (receita, insumo, salário) e o vende. À noite, quem tem

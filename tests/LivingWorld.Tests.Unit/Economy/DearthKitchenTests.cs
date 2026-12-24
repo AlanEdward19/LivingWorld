@@ -149,18 +149,67 @@ public sealed class DearthKitchenTests
     }
 
     [Theory]
-    [InlineData(40_000, true)] // grão em pé para a semente e para a mesa: come-se do que se ceifa
-    [InlineData(6_000, false)] // o que está em pé mal dá a semente: ela vem primeiro
-    public void At_the_harvest_the_hungry_eat_of_what_they_reap_and_the_seed_still_fills(long standing, bool eats)
+    [InlineData(40_000, 0.5, 80, 80)] // grão em pé para a semente e para a mesa: come-se do que se ceifa
+    [InlineData(6_000, 0.5, 80, 40)] // o que está em pé mal dá a semente: metade do corte do dia é de quem não tem o que comer (#1197)
+    [InlineData(6_000, 0, 80, 0)] // sem a regra, a semente toda vem primeiro, e a vila morria no meio da ceifa
+    [InlineData(40_000, 0.5, 100_000, 250)] // nos dois, no máximo a comida de um dia
+    [InlineData(6_000, 0.5, 100_000, 250)]
+    public void At_the_harvest_the_hungry_eat_of_what_they_reap_and_the_seed_takes_the_rest(long standing, double share, long reaped, long expected)
     {
-        var (world, _, farm, field) = Dearth(DearthRules.Default, barn: 0);
+        var rules = DearthRules.Default with { Kitchen = new DearthKitchenRules { TableShareOfReaping = share } };
+        var (world, _, farm, field) = Dearth(rules, barn: 0);
         long residents = world.AliveNpcIndex.Alive.Count(n => n.City == farm.City);
-        long kept = DearthKitchen.FromTheReaping(world, farm, Ripe(field, standing), reaped: 1_000, seedMissing: 10_000, residents, harvestDays: 40);
-        Assert.Equal(eats, kept > 0);
-        Assert.InRange(kept, 0, (long)Math.Ceiling(residents * 2 / 0.8));
+        long kept = DearthKitchen.FromTheReaping(world, farm, Ripe(field, standing), reaped, seedMissing: 10_000, residents, harvestDays: 40);
+        Assert.Equal(100, residents); // 100 bocas × 2 refeições ÷ 0,8 = 250 por dia
+        Assert.Equal(expected, kept);
+        Assert.Equal(expected != 0, DearthKitchen.ServesTheReaping(world, farm, field, 10_000, residents, 40));
         Assert.Equal(0, DearthKitchen.FromTheReaping(world, farm, field, reaped: 1_000, seedMissing: 0, residents, harvestDays: 40)); // sem semente a guardar nada muda
         field.StoreBarn(10_000);
         Assert.Equal(0, DearthKitchen.FromTheReaping(world, farm, field, reaped: 1_000, seedMissing: 10_000, residents, harvestDays: 40)); // já há comida do dia
+    }
+
+    /// <summary>#1197: a mesa é da cidade. Com o celeiro da fazenda vizinha cheio, esta não separa outra comida do dia do que ceifa.</summary>
+    [Theory]
+    [InlineData(0, 250, true)]
+    [InlineData(100, 150, true)]
+    [InlineData(250, 0, true)] // a comida do dia já está no celeiro ao lado: serve-se inteira hoje, sem esticar até a colheita
+    [InlineData(400, 0, false)] // há mais que a do dia: volta a ração
+    public void At_the_harvest_the_farms_of_a_city_set_one_table(long nextDoor, long expected, bool serves)
+    {
+        var (world, _) = LivingWorld.Tests.Shared.Cities.MenuWorlds.Load("cidade-media", 4);
+        var farms = world.Workplaces.Where(w => w.LocationType.Id == CropSystem.DefaultFarmLocationTypeId).ToList();
+        foreach (var w in farms) world.FindCropAt(w.Location)!.TakeBarn(long.MaxValue);
+        foreach (var home in world.Households) Empty(world, home);
+        world.Invention?.Carried.Clear();
+        long residents = world.AliveNpcIndex.Alive.Count(n => n.City == farms[0].City);
+        long scale = residents * 10 / 4; // a comida de um dia: bocas × 2 ÷ 0,8
+        world.FindCropAt(farms[1].Location)!.StoreBarn(nextDoor * scale / 250);
+        long kept = DearthKitchen.FromTheReaping(world, farms[0], Ripe(world.FindCropAt(farms[0].Location)!, 6_000), 100_000, 10_000, residents, 40);
+        Assert.InRange(kept, expected * scale / 250 - 1, expected * scale / 250 + 1);
+        Assert.Equal(serves, DearthKitchen.ServesTheReaping(world, farms[0], world.FindCropAt(farms[0].Location)!, 10_000, residents, 40));
+    }
+
+    /// <summary>#1197: as três fazendas da cidade média soltavam, cada uma, a ração da cidade inteira.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Farms_of_one_city_share_one_ration_of_the_day(bool on)
+    {
+        var (world, clock) = LivingWorld.Tests.Shared.Cities.MenuWorlds.Load("cidade-media", 4, root => { if (!on) root.Remove("Dearth"); });
+        var farms = world.Workplaces.Where(w => w.LocationType.Id == CropSystem.DefaultFarmLocationTypeId).ToList();
+        Assert.True(farms.Count(f => f.City == farms[0].City) == 3);
+        foreach (var farm in farms)
+        {
+            if (farm.Stock.GetValueOrDefault(Food(world)) is > 0 and var stock) farm.Withdraw(Food(world), stock);
+            var field = world.FindCropAt(farm.Location)!;
+            field.TakeBarn(field.Barn);
+            field.StoreBarn(3_000);
+        }
+        long ration = Barns(world) / CropSystem.DaysToNextHarvest(world, world.AgricultureRules, world.FindCropAt(farms[0].Location)!);
+        clock.Run(world, 2); // o mundo abre às 9 h, e a venda enche às 10 h
+        long released = farms.Sum(f => f.Stock.GetValueOrDefault(Food(world)));
+        if (on) Assert.InRange(released, 1, ration + farms.Count);
+        else Assert.True(released > 2 * ration, $"{released} com ração {ration}"); // a conta de antes, sem a cozinha no dado
     }
 
     private static CropBatch Ripe(CropBatch field, long standing)

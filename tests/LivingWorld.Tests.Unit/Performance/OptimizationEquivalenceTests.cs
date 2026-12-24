@@ -45,10 +45,10 @@ public class OptimizationEquivalenceTests
     // vila 90 d, sementes 1–6: vivos, mortos e social médio iguais; fome e parte de cada ação iguais (semente 3: fome 72,2 → 72,1, trabalho 21,8 → 21,9%, conversa 12,6 → 12,5%, comer 7,0 → 6,9%)
     // #771: só o volátil regravado, e só pelo estado novo (`LaborOfDay`, o valor do trabalho de hoje, agora vai no mundo salvo): sem o campo os hashes das sementes 1 e 2 são os de antes, byte a byte; o canônico é o mesmo
     // #165: canônico e volátil regravados de propósito: a corte é presidida por alguém da cidade, a guarda é ofício pago, a pena é proporcional (`CrimeRules.Court`, ligada no padrão);
-    // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte
-    [InlineData(1UL, "eb4a062e16455d7b13521c6efc40c4832cc58bb3d20bfe31f7cf495571868e88", "6370f281aa0bebde8055686ccb1c87a91b6858b3ce40ecfa39558c9dd1e7a6d8")]
+    // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte (conferido de novo sobre os poços do #194)
+    [InlineData(1UL, "da1483559d5e3881014296ee6fe64febd72c477086c4387aae1860640d1456f1", "172f6e780409b43d482ea21ee51b5982d99180fbed9b4bc0ef062a1facafb64a")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "f385875250a9f17aa032a7a3d7fdc2551aa93840661d8dd1442e1112791249df", "dd99abe008b9c0a358d9cd414bd0bd41db0d064e82764770eb728dcf606a6247")]
+    [InlineData(2UL, "80baa5d55673bd7e6c9914c9741c1d76a55010cc90688b98d70c937076ccf920", "b291bed2e7387a64d3f3ab960a52984d9c061b8a6014e193d03841a37f365ffe")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -352,20 +352,23 @@ public class OptimizationEquivalenceTests
     private static ActionType ReferencePerception(WorldState world, Npc npc, ActionType candidate, int radius)
     {
         if (radius < 0) return candidate;
-        bool threat = false, otherNpc = false;
+        bool chased = false, threat = false, otherNpc = false;
         foreach (var other in world.Npcs.Where(n => n.IsAlive))
         {
             if (other.Id == npc.Id) continue;
             if (Math.Max(Math.Abs(npc.CurrentLocation.X - other.CurrentLocation.X),
                     Math.Abs(npc.CurrentLocation.Y - other.CurrentLocation.Y)) > radius) continue;
             otherNpc = true;
-            // #164: com a regra, perigo é quem acabou de agredir (fora os da casa e o que a parede esconde); sem ela, quem está com a saúde no fim
+            // #164: com a regra, quem acabou de agredir (fora os da casa e o que a parede esconde) também é perigo; quem está com a saúde no fim, sempre
             if (world.CrimeRules?.Danger is { Enabled: true }
-                ? LivingWorld.Simulation.Crime.CrimeLedger.Active(world.Crime!.Aggressors, other.Id.Value, world.CurrentDate.TotalHours)
-                    && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other) && npc.Spouse != other.Id && other.Spouse != npc.Id && (npc.Household is null || npc.Household != other.Household)
-                : other.Health <= 1) threat = true;
+                && LivingWorld.Simulation.Crime.CrimeLedger.Active(world.Crime!.Aggressors, other.Id.Value, world.CurrentDate.TotalHours)
+                    && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other) && npc.Spouse != other.Id && other.Spouse != npc.Id && (npc.Household is null || npc.Household != other.Household)) chased = true;
+            if (other.Health <= 1) threat = true;
         }
-        if (threat) return ActionType.Travel;
+        if (chased) return ActionType.Travel; // #164: do agressor foge até quem trabalha
+        if (threat) // #1214: o trabalho segue, e ninguém foge da própria casa
+            return candidate == ActionType.Work || npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home && home.Location == npc.CurrentLocation
+                ? candidate : ActionType.Travel;
         if (otherNpc && radius > 1) return ActionType.Socialize;
         return candidate;
     }
@@ -392,7 +395,7 @@ public class OptimizationEquivalenceTests
         var crime = world.CrimeRules!;
         AssertAllMatch();                                   // #164: ninguém agrediu
         LivingWorld.Simulation.Crime.Violence.MarkAggressor(world, alive[5], world.CurrentDate.TotalHours);
-        alive[0].SetHealth(1);                              // o ferido não espanta; quem agrediu, sim
+        alive[0].SetHealth(1);                              // um ferido e um agressor ao mesmo tempo
         AssertAllMatch();
         var bystander = alive.First(n => n.IsAlive && n.Id != alive[5].Id && !LivingWorld.Simulation.Crime.Violence.Domestic(n, alive[5]));
         var street = alive[5].CurrentLocation;
@@ -402,7 +405,7 @@ public class OptimizationEquivalenceTests
         Assert.Equal(ActionType.Travel, BehaviorDecisionSystem.ApplyPerceptionWithin(world, bystander, ActionType.Work, 60));
         alive[0].SetHealth(80);
 
-        world.CrimeRules = crime with { Danger = null };    // a regra de antes: perigo é o ferido
+        world.CrimeRules = crime with { Danger = null };    // sem a regra, só o ferido
         AssertAllMatch();                                   // ninguém em perigo
         alive[0].SetHealth(1);                              // um em perigo
         AssertAllMatch();

@@ -70,11 +70,11 @@ public static class PowerArtifacts
         return null;
     }
 
-    /// <summary>Onde estão os objetos deste id: com quem os porta, no chão ou na casa dona.</summary>
-    internal static void Places(WorldState world, string artifactId, List<CellCoord> places)
+    /// <summary>Onde estão os objetos deste id (menos as peças que <paramref name="hidden"/> tira): com quem os porta, no chão ou na casa dona.</summary>
+    internal static void Places(WorldState world, string artifactId, List<CellCoord> places, Func<long, bool>? hidden = null)
     {
         foreach (var state in world.PowerOrigins?.Artifacts ?? [])
-            if (state.ArtifactId == artifactId && PlaceOf(world, state) is { } at) places.Add(at);
+            if (state.ArtifactId == artifactId && hidden?.Invoke(state.ItemId) != true && PlaceOf(world, state) is { } at) places.Add(at);
     }
 
     private static CellCoord? PlaceOf(WorldState world, PowerArtifactState state)

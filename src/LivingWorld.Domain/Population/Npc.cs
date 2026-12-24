@@ -40,6 +40,10 @@ public sealed class Npc
     [JsonIgnore]
     public Action<Npc, CityId>? CityObserver { get; set; }
 
+    /// <summary>#956: avisa o índice dos vivos (derivado) quando alguém passa a conduzir este corpo ou o solta: quem precisa dos corpos conduzidos não varre os vivos.</summary>
+    [JsonIgnore]
+    public Action<Npc>? ControllerObserver { get; set; }
+
     /// <summary>AD-197l: avisa quem acompanha os viajantes (índice dos vivos, só no passo fino) quando o NPC começa ou deixa de viajar.</summary>
     [JsonIgnore]
     public Action<Npc>? TravelObserver { get; set; }
@@ -85,7 +89,26 @@ public sealed class Npc
     /// <summary>#63 (AD-366): anda para frente só na volta do personagem próprio que ficou fora do mundo (<see cref="ReturnToWorld"/>): a
     /// idade biológica não conta o tempo fora.</summary>
     public WorldDate BirthDate { get; private set; }
-    public CultureId Culture { get; }
+    public CultureId Culture { get; private set; }
+
+    /// <summary>#115: a pessoa passa a se reconhecer noutra cultura (a cisão da cidade em que vive). O idioma não muda.</summary>
+    public void AdoptCulture(CultureId culture)
+    {
+        if (Culture == culture) return;
+        Culture = culture;
+        TouchCanonical();
+    }
+
+    /// <summary>#115: os próprios valores, um por eixo de cultura (unidade de <c>CultureModel</c>). Nulo = mundo sem o bloco de
+    /// cultura ou quem ainda não passou por uma virada de ano: omitido do snapshot. Só <c>CultureSystem</c> grava.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int[]? CultureValues { get; private set; }
+
+    public void SetCultureValues(int[] values)
+    {
+        CultureValues = values;
+        TouchCanonical();
+    }
     public CellCoord BirthLocation { get; }
     public NpcId? MotherId { get; private set; }
     public NpcId? FatherId { get; private set; }
@@ -338,6 +361,7 @@ public sealed class Npc
     public void ReleaseController()
     {
         ControllerId = null;
+        ControllerObserver?.Invoke(this);
         ControlledAction = null;
         ControlledPowerId = null;
         ControlMode = null;
@@ -517,6 +541,7 @@ public sealed class Npc
         if (!IsAlive) return Result<Unit>.Fail("Npc: morto");
         if (ControllerId is not null) return Result<Unit>.Fail("Npc: já tem controlador");
         ControllerId = controllerId;
+        ControllerObserver?.Invoke(this);
         DisappearedAtTick = null; // quem volta a ser conduzido deixou de estar desaparecido
         TouchCanonical();
         return Result<Unit>.Ok(Unit.Value);
@@ -533,6 +558,7 @@ public sealed class Npc
     public void Disappear(long tick)
     {
         ControllerId = null;
+        ControllerObserver?.Invoke(this);
         ControlledAction = null;
         ControlledPowerId = null;
         ControlMode = null;
@@ -760,11 +786,14 @@ public sealed class Npc
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
-        string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null)
+        string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
+        IReadOnlyList<BodyHarm>? harms = null)
     {
+        CultureValues = cultureValues;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         WarnedNeeds = warnedNeeds;
+        Harms = harms;
         Symptoms = symptoms;
         Wardrobe = wardrobe;
         SleepRecoverPerHour = sleepRecoverPerHour;
@@ -1010,6 +1039,11 @@ public sealed class Npc
         if (Reproduction?.Pregnancy is not null) Reproduction = Reproduction with { Pregnancy = null };
         StepReadyAtMs = 0;
         JumpUntilMs = 0;
+        if (HealthCeiling() < health) // #1158: a saúde máxima perdida encolhe até caber; cada dano segue sarando no ritmo dele
+        {
+            long lost = Harms!.Where(h => h.Kind == BodyHarm.Health).Sum(h => h.LostMilli), fits = (100 - health) * 1000L;
+            SetHarms([.. Harms!.Select(h => h.Kind == BodyHarm.Health ? h with { LostMilli = h.LostMilli * fits / lost } : h).Where(h => h.LostMilli > 0)]);
+        }
         SetHealth(health);
     }
 
@@ -1197,10 +1231,34 @@ public sealed class Npc
     private static int NeedAsInt(LazyNeed need, long tick) =>
         (int)Math.Round(need.ValueAt(tick), MidpointRounding.AwayFromZero);
 
+    /// <summary>#1158: os danos que ficaram no corpo; nulo = nenhum. Omitido enquanto nulo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<BodyHarm>? Harms { get; private set; }
+
+    /// <summary>Quanto resta da saúde máxima ou de um sentido (0 a 100).</summary>
+    public int Left(string kind)
+    {
+        long lost = 0;
+        for (int i = 0; Harms is not null && i < Harms.Count; i++)
+            if (Harms[i].Kind == kind) lost += Harms[i].LostMilli;
+        return (int)Math.Clamp(100 - lost / 1000, 0, 100);
+    }
+
+    /// <summary>A saúde que o corpo ainda pode ter.</summary>
+    public int HealthCeiling() => Left(BodyHarm.Health);
+
+    /// <summary>Troca os danos que ficaram; a saúde cai para o que ainda cabe.</summary>
+    public void SetHarms(IReadOnlyList<BodyHarm>? harms)
+    {
+        Harms = harms is { Count: > 0 } ? harms : null;
+        if (Health > HealthCeiling()) SetHealth(HealthCeiling());
+        else TouchCanonical();
+    }
+
     public void SetHealth(int health)
     {
         int previous = Health;
-        Health = Math.Clamp(health, 0, 100);
+        Health = Math.Clamp(health, 0, Harms is null ? 100 : HealthCeiling());
         if (previous != Health)
             HealthObserver?.Invoke(this, previous);
         TouchCanonical();

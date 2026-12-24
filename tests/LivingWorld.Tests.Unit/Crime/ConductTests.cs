@@ -598,8 +598,9 @@ public class ConductTests
         world.CurrentDate = world.CurrentDate.AddHours(3);
         victim.SetHealth(AliveNpcIndex.EndangeredHealth);
         Assert.Equal(ActionType.Eat, Seen());
+        world.CurrentDate = world.CurrentDate.AddHours(-3); // o agressor de novo à vista, e a regra desligada: ninguém larga a comida
         world.CrimeRules = world.CrimeRules! with { Danger = null };
-        Assert.Equal(ActionType.Travel, Seen()); // sem a regra, o de antes
+        Assert.Equal(ActionType.Eat, Seen());
     }
 
     [Theory]

@@ -21,13 +21,15 @@ public sealed partial class BehaviorDecisionSystem
         var index = world.AliveNpcIndex;
         // Sem ninguém em perigo no mundo não há ameaça a achar; com raio ≤ 1 a mera presença de outros
         // também não muda nada (só raio > 1 aproxima socialmente): o resultado é o candidato.
-        // #164: com a regra, perigo é quem acabou de agredir (fora ele mesmo e os da casa dele); o ferido, o açoitado e o faminto não espantam ninguém
-        bool fromAggressor = world.CrimeOn && world.CrimeRules!.Danger is { Enabled: true };
-        var aggressors = fromAggressor ? world.Crime!.Aggressors : null;
-        long tick = world.CurrentDate.TotalHours;
-        bool anyEndangered = fromAggressor ? aggressors is not null : index.EndangeredCount > 0;
+        // #164: quem acabou de agredir (fora ele mesmo e os da casa dele) também é perigo, e dele foge até quem come ou dorme; do doente, só quem não tem o que fazer ali (#1214)
+        var aggressors = world.CrimeOn && world.CrimeRules!.Danger is { Enabled: true } ? world.Crime!.Aggressors : null;
+        long tick = aggressors is null ? 0 : world.CurrentDate.TotalHours;
+        bool anyDying = index.EndangeredCount > 0, anyEndangered = anyDying || aggressors is not null;
         if (!anyEndangered && radius <= 1) return candidate;
+        bool stays = anyDying && StaysNearTheDying(world, npc, candidate);
+        if (stays && radius <= 1 && aggressors is null) return candidate; // nem procura: vendo ou não, a escolha é a mesma
 
+        bool chased = false;
         bool threat = false;
         bool otherNpc = false;
         long? within = null; // o prédio onde o observador está (lido só se houver alguém em perigo ao alcance)
@@ -56,21 +58,21 @@ public sealed partial class BehaviorDecisionSystem
             if (other.Id == npc.Id) return false;
             if (Chebyshev(origin, other.CurrentLocation) > radius) return false;
             otherNpc = true;
-            if (fromAggressor
-                ? aggressors is not null && LivingWorld.Simulation.Crime.CrimeLedger.Active(aggressors, other.Id.Value, tick)
-                    && !LivingWorld.Simulation.Crime.Violence.Domestic(npc, other)
-                    // #1147: nem do agressor que a parede esconde; no mesmo prédio, ou os dois na rua, foge-se dele
-                    && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other)
-                : other.Health <= AliveNpcIndex.EndangeredHealth && !OutOfSight(other))
+            // #1147: nem do agressor que a parede esconde; no mesmo prédio, ou os dois na rua, foge-se dele
+            if (aggressors is not null && LivingWorld.Simulation.Crime.CrimeLedger.Active(aggressors, other.Id.Value, tick)
+                && !LivingWorld.Simulation.Crime.Violence.Domestic(npc, other)
+                && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other))
+                return chased = true;
+            if (other.Health <= AliveNpcIndex.EndangeredHealth && !OutOfSight(other))
                 threat = true;
-            return threat || (!anyEndangered && radius > 1);
+            return threat && (!stays || aggressors is null) || (!anyEndangered && radius > 1);
         }
 
         // #487 (AD-353): com o socorro no dado (Symptoms.help, #320), quem está em perigo no mesmo prédio (o colega caído no posto, o doente da casa) é alguém a acudir, não uma ameaça
         // de que fugir: quem está no prédio vem ver e liga para o posto de saúde (CallingHelp). A fuga sem destino nem fim levava o colega para casa, a rotina o devolvia ao posto e lá
         // ele fugia de novo, a cada despertar, até ser demitido pelo desempenho. #1147: nem do que a parede esconde: o doente na casa ao lado (ou no andar de cima da própria casa) tirava a
         // vizinhança da cama hora após hora, para o largo e de volta, até o sono, a saúde e a fome dela irem a zero também. O perigo na rua, à vista de quem está na rua, ou sem o socorro no
-        // dado, segue sendo de onde se foge.
+        // dado, segue sendo de onde se afasta quem não tem o que fazer ali (#1214).
         bool OutOfSight(Npc other)
         {
             if (!withinRead)
@@ -83,11 +85,22 @@ public sealed partial class BehaviorDecisionSystem
             return aid && (within is not null || LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other) is not null);
         }
 
-        if (threat) return ActionType.Travel;
+        if (chased) return ActionType.Travel;
+        if (threat) return stays ? candidate : ActionType.Travel;
         // #1147: ver ou ouvir longe aproxima quem está à toa, não quem vai dormir, comer ou trabalhar. O herói de sentidos aguçados sempre tem alguém ao alcance: toda decisão dele virava conversa, e ele passava semanas
         // sem dormir, perdia as refeições e o emprego.
         if (otherNpc && radius > 1 && (npc.ExtraNeeds is null || candidate is ActionType.Idle or ActionType.Socialize or ActionType.Travel)) return ActionType.Socialize;
         return candidate;
+    }
+
+    /// <summary>#1214: a escolha não muda por causa de alguém à beira da morte por perto (<see cref="DyingInSightRules"/>): o que o corpo e a casa pedem
+    /// segue, e ninguém foge da própria casa. Quem está fora à toa, conversando ou ainda longe da cama se afasta.</summary>
+    private static bool StaysNearTheDying(WorldState world, Npc npc, ActionType candidate)
+    {
+        var rules = world.NeedsRules.DyingInSightOrDefault;
+        if (rules.NecessitiesGoOn && (candidate is ActionType.Eat or ActionType.Buy or ActionType.Work or ActionType.Cry
+            || candidate == ActionType.Sleep && (SleepDestinationOf(world, npc) is not { } bed || bed == npc.CurrentLocation))) return true;
+        return rules.NobodyFleesHome && npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home && home.Location == npc.CurrentLocation;
     }
 
     private static int Chebyshev(CellCoord a, CellCoord b) =>
