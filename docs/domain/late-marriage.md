@@ -28,6 +28,7 @@ possa pagar. Entre as que podem, escolhe pela precisão e pelo afeto a quem mand
 - Muda-se para lá de verdade: dorme, come da despensa e anda a partir dela. A bolsa dele não é a da casa.
 - Contrato de um ano: enquanto vale, não namora. Na virada recebe a soldada e decide se fica preso mais um ano ou se dá aviso,
   o que faz quando já juntou metade do que montar casa pede.
+- Quem está preso (#165) não vai servir nem toma criado; a moeda dele não banca a soldada, e o mês preso não rende soldada.
 - Volta para a casa de origem (ou a de um parente) se a casa acaba, muda de cidade ou não paga, se engravida, se os irmãos
   pequenos ficaram sós, ou aos `LeaveAge` anos. Quem casa sai da casa dele, não da do patrão. Quem morre servindo recebe o que
   lhe devem (vai aos herdeiros). O personagem de um jogador nunca é mandado a servir, nem com o dono ausente.

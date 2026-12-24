@@ -152,7 +152,7 @@ func input(event: InputEvent) -> bool:
 			_used_number = false
 			view.set_process(true)
 		elif was_held and not _used_number:
-			use(view.powers[view.selected].id)
+			press(view.powers[view.selected].id)
 		return true
 	if view.held and event.keycode >= KEY_1 and event.keycode <= KEY_9:
 		if event.pressed:
@@ -162,7 +162,7 @@ func input(event: InputEvent) -> bool:
 				view.page = (view.page + 1) % view.pages()
 				view.queue_redraw()
 			elif view.power_at(n) != "":
-				use(view.power_at(n))
+				press(view.power_at(n))
 		return true
 	if PlayPrefs.is_key(event, "charge") and view.energy_max > 0.0:
 		if event.pressed or _charging:
@@ -200,6 +200,13 @@ func _wheel_input(event: InputEvent) -> bool:
 	return false
 
 
+## A tecla do poder: o uso perigoso mostra antes o preço e o risco (#1158) e sai no segundo toque.
+func press(id: String) -> void:
+	view.select(id)
+	if view.confirm(id, view.find(id)):
+		use(id)
+
+
 ## Usa o poder. "" = o motor aplicou; senão, por que não.
 func use(id: String) -> String:
 	wake()
@@ -207,7 +214,8 @@ func use(id: String) -> String:
 	if hud.has_method("note_power_use"):
 		hud.note_power_use() # #956: o salto, o fio e o teletransporte movem o corpo por ordem dele
 	var at: Dictionary = aim.call(view.find(id))
-	var response: Dictionary = await _ask(func(): return await api.player_power_use(hud.player_id, id, int(at.get("npc", -1)), at.get("cell")))
+	var risk: float = view.risk_read(id, view.find(id))
+	var response: Dictionary = await _ask(func(): return await api.player_power_use(hud.player_id, id, int(at.get("npc", -1)), at.get("cell"), -1.0, risk))
 	if response.is_empty() or not response.ok:
 		return _why_not(response)
 	var use_result: Dictionary = response.body.get("use", {}) if response.body.get("use") is Dictionary else {}
@@ -268,7 +276,8 @@ func charge(on: bool) -> void:
 ## Troca de forma ("" = o corpo de sempre). "" = o motor aceitou; senão, por que não.
 func change_form(id: String) -> String:
 	wake()
-	var response: Dictionary = await _ask(func(): return await api.player_power_form(hud.player_id, id))
+	var risk: float = view.risk_read(PowerHud.FORM_KEY + id, view.find_form(id))
+	var response: Dictionary = await _ask(func(): return await api.player_power_form(hud.player_id, id, risk))
 	return _why_not(response) if response.is_empty() or not response.ok else ""
 
 
@@ -294,4 +303,5 @@ func _ask(send: Callable, always: bool = false) -> Dictionary:
 	elif not always:
 		var why: Variant = response.body.get("error") if response.body is Dictionary else null
 		view.say(PowerHud.reason(why) if why is String else "O motor não respondeu (erro %d)." % response.status)
+		wake(true) # a lista envelheceu (o risco subiu, o corpo mudou): relê, e o próximo toque mostra o de agora
 	return response

@@ -151,6 +151,16 @@ public sealed class CourtshipSystem : ISimulationSystem
             return;
         }
 
+        // #165: a família do outro desfaz o noivado de quem tem má fama, uma vez só, na hora do casamento (o furto, a violência)
+        if (LivingWorld.Simulation.Crime.Fame.BreaksEngagement(world, ctx, a, b))
+        {
+            ctx.LogEvent(WorldEventKind.CourtshipRejected,
+                $"{CourtshipRejectionReason.MaFama}|{a.Id.Value}|{b.Id.Value}", sourceSystem: "CourtshipSystem");
+            a.EndCourtship();
+            b.EndCourtship();
+            return;
+        }
+
         ctx.LogEvent(WorldEventKind.CourtshipSucceeded, OrderedPairPayload(a.Id, b.Id), sourceSystem: "CourtshipSystem");
         MarriageSystem.Marry(world, ctx, a, b);
         a.EndCourtship();

@@ -246,6 +246,44 @@ public class MarriageCustomTests
         Assert.Equal(WorldSnapshot.Serialize(world), WorldSnapshot.Serialize(reopened));
     }
 
+    private static void Jail(WorldState world, Npc npc) => LivingWorld.Simulation.Crime.CourtCustody.Put(
+        world, npc, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, npc.CurrentLocation, null, world.CurrentDate.TotalHours);
+
+    [Fact]
+    public void Who_is_held_neither_goes_to_serve_nor_takes_a_servant()
+    {
+        var (free, began) = Fair(off: false);
+        var sent = free.Npcs.First(n => n.Service is not null);
+        var host = began.Events.First(e => e.Kind == WorldEventKind.ServiceBegan).Payload.Split('|');
+
+        var (world, _) = Fair(off: false, before: w => Jail(w, w.FindNpc(sent.Id)!));
+        Assert.Null(world.FindNpc(sent.Id)!.Service);
+
+        (world, _) = Fair(off: false, before: w => Jail(w, w.FindNpc(new NpcId(long.Parse(host[1])))!));
+        Assert.Contains(world.Npcs, n => n.Service is not null); // as outras casas tomaram os seus
+        Assert.DoesNotContain(world.Npcs, n => n.Service is not null && n.Household!.Value.Value == long.Parse(host[2]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_months_a_servant_spends_held_earn_no_wage(bool held)
+    {
+        var world = World();
+        var homes = Homes(world);
+        var youth = Person(world, Sex.Male, 18, homes[0]);
+        world.FindNpc(homes[1].Head)!.CreditWallet(new Money(50_000));
+        ServiceSystem.Begin(world, Ctx(world), youth, homes[1], world.FindNpc(homes[1].Head)!);
+        if (held) Jail(world, youth);
+        for (int month = 0; month < 3; month++)
+        {
+            world.CurrentDate = world.CurrentDate.AddDays(world.Calendar.DaysPerMonth);
+            new ServiceSystem().Tick(world, Ctx(world));
+        }
+        ServiceSystem.End(world, Ctx(world), youth, "voltou");
+        Assert.Equal(!held, youth.Wallet.Amount > 0);
+    }
+
     [Fact]
     public void A_culture_without_service_reopens_without_service()
     {
