@@ -358,12 +358,18 @@ func treading() -> bool:
 	return mode == ROOF or mode == BACK
 
 
-## O quanto o telhado sobe (u do boneco) sob um ponto do boneco, a partir de onde ele pisa.
-func rise(local: Vector3) -> float:
+## O quanto o telhado sobe (u do boneco) sob um ponto do boneco, a partir de onde ele pisa. `beyond` = passando a beira, o ponto ainda fora dela já
+## conta a altura da beira à frente: na empena o pé do lado alto passa por cima dela, não através.
+func rise(local: Vector3, beyond := false) -> float:
 	if not treading():
 		return 0.0
 	var p := at + _basis * Vector3(local.x, 0, local.z) * _size
 	var y := Hull.surface(skin, p.x, p.z)
+	if beyond and is_nan(y) and shuffling():
+		for k: float in [0.12, 0.25, 0.4, 0.55]:
+			y = Hull.surface(skin, p.x - _out.x * k, p.z - _out.y * k)
+			if not is_nan(y):
+				break
 	return 0.0 if is_nan(y) else clampf((y - at.y + (_off.y if mode == ROOF else 0.0)) / _size, -Pose.MAX_STEP, UPHILL)
 
 

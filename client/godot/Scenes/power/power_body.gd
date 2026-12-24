@@ -387,7 +387,7 @@ func _raise(by: float) -> void: # o corpo inteiro sobe, na pose em que está
 		_actor._rig._pelvis.position += off
 
 
-const SHOE: Array[Vector3] = [Vector3(0, 0, 0.12), Vector3(0, 0, -0.03), Vector3(-0.036, -0.012, 0.0), Vector3(0.036, -0.012, 0.0), Vector3(-0.03, -0.012, 0.09), Vector3(0.03, -0.012, 0.09)]
+const SHOE: Array[Vector3] = [Vector3(0, 0, 0.12), Vector3(0, 0, -0.03), Vector3(-0.036, -0.012, 0.0), Vector3(0.036, -0.012, 0.0), Vector3(-0.03, -0.012, 0.09), Vector3(0.03, -0.012, 0.09), Vector3(-0.025, -0.012, -0.022), Vector3(0.025, -0.012, -0.022)]
 const STEADY := 0.09 ## u por quadro (a 60 por segundo): a mão e o pé não andam mais que isto em volta do corpo quando a pose troca
 const LEG_AT: Array = [[-0.5, 0.06], [0.0, 0.05], [0.35, 0.045], [0.65, 0.035]] ## o que da perna não entra na casa: [onde (-1 raiz, 0 junta, 1 ponta), grossura]
 const ARM_AT: Array = [[0.0, 0.055], [0.5, 0.05], [0.9, 0.035]]
@@ -506,6 +506,7 @@ func _ease_joint(limb: Dictionary, was: Array, most: float) -> void:
 
 
 const FAULT := 0.003 ## u: até aqui o membro conta como fora da casa
+const GOOD := 0.008
 const LEAP := 0.13 ## u por quadro: nem a ponta nem a junta andam mais que isto em volta do corpo
 const LIFTS: Array[float] = [0.0, 0.025, 0.09]
 const TURNS: Array[float] = [0.0, 0.4, -0.4, 1.0, -1.0]
@@ -549,6 +550,9 @@ func _settle(limb: Dictionary, was: Array, moved: Transform3D, pace: float) -> v
 					pole = _pole(limb)
 					if best <= 0.0:
 						return
+			if best <= GOOD: # não vale procurar mais: abaixo da folga de contato
+				_bend(limb, end, pole)
+				return
 	_bend(limb, end, pole)
 
 
@@ -862,7 +866,7 @@ func _draw(a, dt: float) -> void:
 		var foot: Vector3 = _now.feet[i] + off
 		foot.y = maxf(foot.y, (lift if roofed else 0.0) + _sole_need(Basis(_now.soles[i] as Quaternion)))
 		if roofed: # #953: e no telhado, a água dele
-			foot.y += climb.rise(_now.feet[i])
+			foot.y += climb.rise(_now.feet[i], true)
 		elif rig != null and a.probe_now: # #611: na margem cada pé da pose acha o chão dele
 			foot.y += a.foot_ground(foot.z, foot.x)
 		var leg: Node3D = a._legs[i]
