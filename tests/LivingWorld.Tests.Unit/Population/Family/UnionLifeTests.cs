@@ -223,6 +223,34 @@ public class UnionLifeTests
         Assert.False(SeparationSupport.Pay(world, ctx, wife)); // quem cria o filho não deve sustento a si mesma
     }
 
+    /// <summary>#165: a moeda do avô que mora com a criança dispensa o sustento; com ele preso, ela não compra o pão da casa e o pai paga.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_coin_of_a_prisoner_in_the_childs_home_does_not_spare_the_support(bool jailed)
+    {
+        var world = World(UnionRules.Medieval with { SupportChildUntilAge = 12 });
+        var husband = Person(world, Sex.Male, 35);
+        var wife = Person(world, Sex.Female, 32);
+        var home = Home(world, husband, wife, Person(world, Sex.Female, 3, wife, husband));
+        home.Withdraw(new ResourceType(1), 120); // quem sai não leva nada
+        home.Withdraw(new ResourceType(2), 60);
+        Wed(husband, wife);
+        var ctx = Ctx(world, new Sink());
+        UnionDissolution.Separate(world, ctx, wife, husband, UnionEndMode.Separation);
+        home.Deposit(new ResourceType(1), 400);
+        husband.CreditWallet(new Money(500));
+        var grandfather = Person(world, Sex.Male, 62);
+        grandfather.CreditWallet(new Money(50_000));
+        var carerHome = world.FindHousehold(wife.Household!.Value)!;
+        carerHome.AddMember(grandfather.Id);
+        grandfather.JoinHousehold(carerHome.Id);
+        if (world.Crime is null) world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        if (jailed) LivingWorld.Simulation.Crime.CourtCustody.Put(world, grandfather, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, grandfather.CurrentLocation, null, world.CurrentDate.TotalHours);
+
+        Assert.Equal(jailed, SeparationSupport.Pay(world, ctx, husband));
+    }
+
     [Fact]
     public void After_a_separation_the_person_courts_again_only_when_the_norm_allows()
     {

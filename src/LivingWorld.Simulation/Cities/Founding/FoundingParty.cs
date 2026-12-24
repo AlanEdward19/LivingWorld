@@ -42,7 +42,7 @@ internal static class FoundingParty
         long year = ctx.CurrentTick / world.Calendar.HoursPerYear;
         foreach (var roof in settled.GroupBy(h => h.Dwelling?.Value ?? -1 - h.Id.Value)) // sem moradia, cada casa é um grupo
         {
-            if (roof.Any(h => MigrationSystem.HasConductedAdult(world, h))) continue;
+            if (roof.Any(h => MigrationSystem.HasConductedAdult(world, h) || h.Members.Any(world.IsHeld))) continue; // #165: ninguém parte e deixa um dos seus preso
             if (2 * roof.Count(Wants) > roof.Count()) going.AddRange(roof);
         }
         going.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));

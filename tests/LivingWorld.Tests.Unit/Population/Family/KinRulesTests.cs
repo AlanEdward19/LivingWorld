@@ -439,6 +439,61 @@ public class KinRulesTests
         }
     }
 
+    // ------------------------------------------------------------------ prisão (#165)
+
+    private static void Jail(WorldState world, Npc npc) => LivingWorld.Simulation.Crime.CourtCustody.Put(
+        world, npc, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, npc.CurrentLocation, null, world.CurrentDate.TotalHours);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_family_with_someone_held_does_not_leave_to_found_a_town(bool held)
+    {
+        var (world, mother, _) = Outpost(3, families: 5, KinRules.Default);
+        MakeBold(world);
+        world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        var man = world.Npcs.First(n => n is { IsAlive: true, Sex: Sex.Male } && n.City == mother.Id && n.Spouse is not null);
+        if (held) Jail(world, man);
+        var daughter = Found(world, mother);
+        Assert.NotNull(daughter); // os outros fundam do mesmo jeito
+        Assert.Equal(held ? mother.Id : daughter.Id, world.FindHousehold(man.Household!.Value)!.City);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_house_whose_only_dweller_is_held_does_not_shelter_a_runaway(bool held)
+    {
+        var world = World(KinRules.Default);
+        var homes = Homes(world);
+        var mother = Person(world, Sex.Female, 70, homes[0]);
+        var man = Person(world, Sex.Male, 35, homes[2], mother);
+        var (roof, brother) = NewHome(world, Sex.Male, 40, homes[1].Location, homes[1].City);
+        var ties = world.FamilyRules.RelationshipDeltas.ToDictionary(d => d.Key, _ => 0.0);
+        ties[(RelationshipEventType.Cohabitation, RelationshipAxis.Affection)] = 90;
+        world.GetOrCreateRelationship(new RelationshipKey(brother.Id, man.Id), 0).ApplyEvent(RelationshipEventType.Cohabitation, world.FamilyRules with { RelationshipDeltas = ties });
+        NpcDeath.Apply(world, Ctx(world), mother, WorldEventKind.Death);
+        if (held) Jail(world, brother);
+        Assert.Equal(!held, UnionDissolution.Desert(world, Ctx(world), man)!.Id == roof.Id);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Who_shelters_a_child_until_the_mother_leaves_prison_does_not_become_the_father(bool held)
+    {
+        var world = World(KinRules.Default);
+        var homes = Homes(world);
+        var mother = Person(world, Sex.Female, 30, homes[0]);
+        var child = Person(world, Sex.Male, 4, homes[0], mother);
+        var host = Person(world, Sex.Male, 40, homes[1]);
+        if (held) Jail(world, mother);
+        else NpcDeath.Apply(world, Ctx(world), mother, WorldEventKind.Death);
+        OrphanCareSystem.Move(world, Ctx(world), child, host, "parente", detach: true);
+        Assert.Equal(homes[1].Id, child.Household);
+        Assert.Equal(held ? null : host.Id.Value, child.SocialFather?.Father);
+    }
+
     // ------------------------------------------------------------------ dado e desligado
 
     /// <summary>Abre o mundo de volta nos dois formatos: quem cria a criança continua sendo o pai dela.</summary>

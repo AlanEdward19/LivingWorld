@@ -45,7 +45,7 @@ inclusive). Sem ninguém, segue só e sem teto, como antes. Com outro povoado, v
 - Cada chefe responde uma vez por ano se vai (abertura e ambição contra aversão a risco; os pais que ficariam pesam contra); de
   despensa vazia ninguém sai para começar do zero. As famílias de um mesmo teto seguem a maioria. Se as que vão não bastam, a vila não nasce, e o aglomerado pode tentar de novo no mês seguinte.
 - Encostado na mãe, o aglomerado continua parte dela: a vila nova seria unida a ela no mês seguinte.
-- Teto onde mora um adulto conduzido por jogador fica com a mãe (#923).
+- Teto onde mora um adulto conduzido por jogador fica com a mãe (#923); teto de onde alguém está preso também fica (#165).
 
 ## Medida
 Vila padrão, 20 sementes × 100 anos (sem a regra → com ela, ainda com casos a 0,05): irmãos criados separados por 12 meses ou mais 6,2 →

@@ -138,7 +138,7 @@ public static class UnionDissolution
         foreach (var friend in world.AliveNpcIndex.Alive)
         {
             if (friend.Id == leaver.Id || friend.City != leaver.City || friend.Household is not { } hid || hid == left?.Id) continue;
-            if (friend.Service is not null || friend.ControllerId is not null) continue; // #923: abrir a casa é de quem conduz
+            if (friend.Service is not null || friend.ControllerId is not null || world.IsHeld(friend.Id)) continue; // #923: abrir a casa é de quem conduz; #165: o preso não abre
             if (!world.Relationships.TryGetValue(new RelationshipKey(friend.Id, leaver.Id), out var tie)) continue;
             if (tie.Affection < ShelterAffection || tie.Affection <= bestAffection) continue;
             if (world.LifeStageRules.LifeStageOf(friend.AgeYears(world.CurrentDate)) == LifeStage.Child) continue;
@@ -147,7 +147,8 @@ public static class UnionDissolution
         return best;
 
         // #923: na casa de quem é conduzido, só ele recebe alguém
-        bool Opens(Household home) => home is { IsHomeless: false, PendingRelocationCity: null } && world.FindNpc(home.Head) is not { ControllerId: not null };
+        bool Opens(Household home) => home is { IsHomeless: false, PendingRelocationCity: null } && world.FindNpc(home.Head) is not { ControllerId: not null }
+            && home.Members.Any(m => world.FindNpc(m) is { IsAlive: true } && !world.IsHeld(m)); // #165: alguém solto que abra a porta
     }
 
     internal static IEnumerable<Household> KinHomes(WorldState world, Npc npc)

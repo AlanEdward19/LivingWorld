@@ -18,6 +18,7 @@ public static class HouseholdRedistribution
             .Select(id => world.FindNpc(id))
             .Where(n => n is { IsAlive: true })
             .Cast<Npc>()
+            .Where(n => !(world.Crime?.Court?.AwayFromHome(n.Id.Value) ?? false)) // #165: o preso segue dono da casa
             .ToList();
 
         foreach (var child in survivors)
@@ -31,6 +32,8 @@ public static class HouseholdRedistribution
             }
             else if (!OrphanCareSystem.TryTakeIn(world, ctx, child, detach: false))
                 CreateUnitaryHousehold(world, child);
+            if (world.Crime?.Court is { Custody.Count: > 0 } && child.Household is { } host)
+                LivingWorld.Simulation.Crime.CourtCustody.Entrust(world, child, household, host); // #165: volta quando quem está preso sair
         }
 
         HouseholdCleanup.DissolveIfEmpty(world, ctx, household);
@@ -41,6 +44,7 @@ public static class HouseholdRedistribution
     {
         for (int i = 0; i < household.Members.Count; i++)
             if (world.FindNpc(household.Members[i]) is { IsAlive: true } npc
+                && !(world.Crime?.Court?.AwayFromHome(npc.Id.Value) ?? false) // #165: quem está preso ou em asilo não cuida da casa
                 && lifeStageRules.LifeStageOf(npc.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder) return true;
         return false;
     }
@@ -54,6 +58,7 @@ public static class HouseholdRedistribution
         foreach (var relativeId in CandidateRelativeIds(child, world, lifeStageRules, now))
         {
             if (world.FindNpc(relativeId) is not { IsAlive: true, ControllerId: null, Service: null, Household: { } householdId }) continue; // #923: acolher é de quem conduz; #192: a casa em que o irmão serve não é da família
+            if (world.Crime?.Court?.AwayFromHome(relativeId.Value) ?? false) continue; // #165: quem está preso não acolhe
             if (world.FindHousehold(householdId) is not { } home) continue;
             if (best is null || home.Members.Count < best.Members.Count) best = home;
         }

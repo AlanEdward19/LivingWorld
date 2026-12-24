@@ -50,6 +50,9 @@ public static class Fatherhood
         if (world.FamilyRules.Kin is null || man.Sex != Sex.Male || child.FatherId == man.Id || child.SocialFather?.Father == man.Id.Value) return;
         if (world.LifeStageRules.LifeStageOf(child.AgeYears(world.CurrentDate)) != LifeStage.Child) return;
         if (child.SocialFather is { ByMarriage: true }) return; // o pai pelo casamento segue sendo o da lei
+        if (Awaited(child.MotherId) || Awaited(Role(world, child))) return; // #165: acolhida só até o pai ou a mãe sair da prisão
         child.SetSocialFather(new SocialFather(man.Id.Value, world.CurrentDate.TotalHours, ByMarriage: false));
+
+        bool Awaited(NpcId? parent) => parent is { } id && world.IsHeld(id) && world.FindNpc(id) is { IsAlive: true };
     }
 }

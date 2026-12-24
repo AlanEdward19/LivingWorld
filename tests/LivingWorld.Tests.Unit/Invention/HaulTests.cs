@@ -12,6 +12,7 @@ using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Emergence;
@@ -434,6 +435,31 @@ public partial class HaulTests
             Assert.Equal(carriers, orders.Count);
             Assert.Equal(20, orders.Sum(o => o.Units));
         }
+    }
+
+    /// <summary>#165: o frete não cai para quem está preso (na cadeia ou num cativeiro), nem fica com ele se o prendem antes de pegar a carga.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Freight_never_goes_to_who_is_held_and_passes_to_another_when_the_carrier_is_taken(bool jailed)
+    {
+        var (world, seller, buyer, _, resource) = Shops();
+        foreach (var id in seller.Employees.Concat(buyer.Employees).ToList()) world.FindNpc(id)!.Die(world.CurrentDate); // só um morador pode ir
+        var city = world.FindCity(seller.City)!;
+        city.CreditTreasury(new Money(10_000));
+        world.UseInvention(world.InventionRules! with { Haul = Haul with { FreightCarriers = 1 } }, world.Invention);
+        long Next()
+        {
+            Freight.Request(world, city, null, resource, 5, [seller], city.Treasury);
+            return Assert.Single(world.Invention!.FreightOrders!).CarrierId;
+        }
+
+        long first = Next();
+        if (jailed) CourtCustody.Put(world, world.FindNpc(new NpcId(first))!, CustodyKind.Sentence, 0, city.Location, null, world.CurrentDate.TotalHours);
+        else world.Crime!.Captives = [new Captivity { Victim = first, Offender = -1 }];
+        Freight.Day(world); // preso a caminho da banca: a encomenda acaba
+        Assert.Null(world.Invention!.FreightOrders);
+        Assert.NotEqual(first, Next());
     }
 
     [Fact]

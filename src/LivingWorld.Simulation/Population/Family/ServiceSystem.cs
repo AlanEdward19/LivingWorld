@@ -38,6 +38,7 @@ public sealed class ServiceSystem : ISimulationSystem
         if (serving is not null)
             foreach (var npc in serving)
                 if (WhyEnds(world, npc) is { } why) End(world, ctx, npc, why);
+                else if (world.IsHeld(npc.Id)) npc.SetService(npc.Service! with { PaidUntilTick = npc.Service.PaidUntilTick + world.Calendar.HoursPerMonth }); // #165: o mês preso não rende soldada
                 else if (fair) Renew(world, ctx, npc);
         if (seeking is not null) Place(world, ctx, seeking);
     }
@@ -50,13 +51,13 @@ public sealed class ServiceSystem : ISimulationSystem
     {
         if (CustomOf(world, npc) is not { Leaning: > 0 } custom) return false;
         int age = npc.AgeYears(world.CurrentDate);
-        if (age < FromAge(world, custom) || age > custom.ToAge || !Free(world, npc) || npc.CourtingWith is not null) return false;
+        if (age < FromAge(world, custom) || age > custom.ToAge || !Free(world, npc) || npc.CourtingWith is not null || world.IsHeld(npc.Id)) return false; // #165: preso não procura casa
         if (npc.Household is not { } id || world.FindHousehold(id) is not { PendingRelocationCity: null } home) return false;
         int kids = 0, grown = 0;
         foreach (var memberId in home.Members)
         {
             if (memberId == npc.Id || world.FindNpc(memberId) is not { IsAlive: true } m) continue;
-            if (IsChild(world, m)) kids++; else grown++;
+            if (IsChild(world, m)) kids++; else if (!world.IsHeld(memberId)) grown++; // #165: quem está preso não cuida
         }
         if (grown == 0 && kids > 0) return false; // a casa depende dele
         double crowd = Math.Min(1, (kids + grown) / 6.0);
@@ -145,7 +146,7 @@ public sealed class ServiceSystem : ISimulationSystem
         foreach (var home in world.Households)
         {
             if (home.IsEmpty || home.Dwelling is null || home.PendingRelocationCity is not null) continue;
-            if (world.FindNpc(home.Head) is not { IsAlive: true, Service: null, ControllerId: null } head || IsChild(world, head)) continue; // #923: tomar criado é de quem conduz
+            if (world.FindNpc(home.Head) is not { IsAlive: true, Service: null, ControllerId: null } head || IsChild(world, head) || world.IsHeld(home.Head)) continue; // #923: tomar criado é de quem conduz; #165: preso não toma
             if (CustomOf(world, head) is not { } custom) continue;
             int kids = 0, hands = 0, frail = 0, serving = 0, living = 0;
             long purse = 0;
@@ -154,11 +155,12 @@ public sealed class ServiceSystem : ISimulationSystem
                 if (world.FindNpc(id) is not { IsAlive: true } m) continue;
                 living++;
                 if (m.Service is not null) { serving++; continue; }
-                if (m.ControllerId is null) purse += m.Wallet.Amount; // #923: o dinheiro de quem é conduzido não banca criado novo
+                bool held = world.IsHeld(id); // #165: a boca conta, a moeda e o braço de quem está preso não
+                if (m.ControllerId is null && !held) purse += m.Wallet.Amount; // #923: o dinheiro de quem é conduzido não banca criado novo
                 int age = m.AgeYears(world.CurrentDate);
                 if (age <= childMax) kids++;
                 else if (world.LifeStageRules.LifeStageOf(age) == LifeStage.Elder) frail++;
-                else if (m.Id != head.Id && m.Id != head.Spouse) hands++;
+                else if (m.Id != head.Id && m.Id != head.Spouse && !held) hands++;
             }
             double need = 0.3 * Math.Min(3, kids) + 0.4 * Math.Min(2, frail) + (hands == 0 ? 0.4 : 0) - 0.4 * serving;
             if (world.FamilyRules.Kin is not null && hands == 0 && OwnsShop(world, head)) need += 0.4; // #173: mestre sem aprendiz
@@ -240,7 +242,7 @@ public sealed class ServiceSystem : ISimulationSystem
         foreach (var memberId in home.Members.OrderByDescending(m => m == home.Head).ThenBy(m => m.Value).ToList())
         {
             if (paid >= due) break;
-            if (world.FindNpc(memberId) is not { IsAlive: true, Service: null } payer || payer.Wallet.Amount <= 0) continue;
+            if (world.FindNpc(memberId) is not { IsAlive: true, Service: null } payer || payer.Wallet.Amount <= 0 || world.IsHeld(memberId)) continue;
             if (payer.ControllerId is not null && memberId != home.Head) continue; // #923: quem é conduzido só paga o criado que tomou como chefe
             long take = Math.Min(due - paid, payer.Wallet.Amount);
             if (!payer.TryDebitWallet(new Money(take)).IsSuccess) continue;

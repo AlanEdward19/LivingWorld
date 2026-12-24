@@ -14,6 +14,7 @@ using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Economy.Production;
 using LivingWorld.Simulation.Economy.Relief;
 using LivingWorld.Simulation.Multiverse;
@@ -247,6 +248,10 @@ public sealed class GaleTests
         home.Deposit(resource, 1);
         Assert.All(members.Where(n => n != waits), n => Assert.True(Gales.Shelters(v.World, n, now))); // há na despensa: ninguém sai por ele
         Assert.True(home.Withdraw(resource, home.Stock[resource]).IsSuccess);
+        var first = Assert.Single(members, n => !Gales.Shelters(v.World, n, now));
+        CourtCustody.Put(v.World, first, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, first.CurrentLocation, null, now); // #165: preso, não sai por ninguém: vai outro
+        Assert.NotEqual(first, Assert.Single(members, n => !Gales.Shelters(v.World, n, now)));
+        v.World.Crime!.Court!.Custody.Clear();
         var goes = Assert.Single(members, n => !Gales.Shelters(v.World, n, now));
         bool left = false;
         for (int m = 0; m < 120 && !left; m++)
