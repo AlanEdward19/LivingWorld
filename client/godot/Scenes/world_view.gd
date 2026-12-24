@@ -14,6 +14,7 @@ const CropRenderer := preload("res://Scenes/render/crop_renderer.gd")
 const FaunaRenderer := preload("res://Scenes/render/fauna_renderer.gd")
 const MineRenderer := preload("res://Scenes/render/mine_renderer.gd")
 const ItemRenderer := preload("res://Scenes/render/item_renderer.gd")
+const WellRenderer := preload("res://Scenes/render/well_renderer.gd")
 const GroundRenderer := preload("res://Scenes/render/ground_renderer.gd")
 const RouteLine := preload("res://Scenes/render/route_line.gd")
 const BuildingLabels := preload("res://Scenes/render/building_labels.gd")
@@ -42,6 +43,7 @@ var crops: CropRenderer
 var fauna: FaunaRenderer
 var mines ## MineRenderer (#308)
 var items: ItemRenderer
+var wells: WellRenderer ## poços e chafarizes (#194)
 var fairs: FairStalls ## #788
 var ground: GroundRenderer ## ruas e lotes que o motor expõe (AD-177)
 var building_labels: BuildingLabels ## função/nome dos prédios, só de perto
@@ -120,6 +122,7 @@ func build_next() -> bool:
 			npcs.ground_probe = ground_at # #611: os pés no chão desenhado, onde ele não é plano (o leito e a margem do rio)
 			npcs.ground_zone = terrain.relief
 			npcs.posts = buildings.posts # #636: quem anda ou é espalhado numa célula cheia não atravessa o poste de lampião
+			npcs.room.water = terrain.under_water # #653: ninguém se desvia para dentro do rio
 			add_child(npcs)
 		3:
 			processes = ProcessRenderer.new()
@@ -142,6 +145,9 @@ func build_next() -> bool:
 			add_child(items)
 			mines = MineRenderer.new() # #308: as bocas de gruta e de mina na encosta
 			add_child(mines)
+			wells = WellRenderer.new()
+			wells.name = "WellRenderer"
+			add_child(wells)
 			fairs = FairStalls.new() # #788
 			fairs.name = "FairStalls"
 			fairs.posts = buildings.posts
@@ -169,11 +175,12 @@ func bind(p_store, p_labels) -> void:
 	crops.store = store
 	fauna.store = store
 	items.store = store
+	wells.store = store
 	ground.store = store
 	store.roads_changed.connect(_mark_ground)
 	store.building_removed.connect(_on_building_gone)
 	npcs.building_point = building_center
-	ground.edges_changed.connect(npcs.use_edges.bind(ground)) # #673: a ferramenta de quem trabalha não atravessa cerca nem parede
+	ground.edges_changed.connect(npcs.use_edges.bind(ground)) # #673: a ferramenta de quem trabalha não atravessa cerca nem parede; #653: nem quem desvia de alguém
 	route_line.target_of = npcs.goal_point
 	store.reloaded.connect(_on_reloaded)
 	store.npc_observed.connect(npcs.apply_observable)
@@ -181,6 +188,7 @@ func bind(p_store, p_labels) -> void:
 	store.crops_changed.connect(_rebuild_crops)
 	store.fauna_changed.connect(_rebuild_fauna)
 	store.items_changed.connect(_rebuild_items)
+	store.wells_changed.connect(_refresh_wells)
 	store.fairs_changed.connect(_rebuild_fairs)
 	store.climate_changed.connect(_apply_climate)
 	store.npc_changed.connect(npcs.on_changed)
@@ -267,6 +275,7 @@ func _on_reloaded(kind: String) -> void:
 		_rebuild_fauna()
 	if _layer_changed("items", [scope_key, store.leavings, store.objects, bounds], scope_changed):
 		_rebuild_items()
+	_refresh_wells()
 	if _layer_changed("fairs", [scope_key, store.fairs], scope_changed):
 		_rebuild_fairs()
 	FrameCost.add("reload.layers", started)
@@ -299,6 +308,7 @@ func relief_changed() -> void:
 	_rebuild_items()
 	_rebuild_fairs()
 	mines.redraw()
+	wells.rebuild() # #194: a assinatura do desenho não olha a altura
 	npcs.reseat()
 	cities.relift(store)
 	_mark_ground()
@@ -389,6 +399,12 @@ func _rebuild_items() -> void:
 	items.rebuild()
 
 
+## Poço novo, secando, gasto ou em obra (#194): o desenho compara o que mostra e só refaz se mudou.
+func _refresh_wells() -> void:
+	wells.bounds_filter = _scope_bounds()
+	wells.refresh()
+
+
 ## #788: as barracas da feira que abriu, fechou ou esgotou (só no escopo Cidade).
 func _rebuild_fairs() -> void:
 	fairs.rebuild(store.fairs if store.kind == "City" else {})
@@ -461,6 +477,7 @@ func _on_buildings_changed(ids: Array) -> void:
 func _on_works_changed(ids: Array) -> void:
 	if store.kind != "City":
 		return
+	_refresh_wells()
 	var missing := {}
 	for id in ids:
 		var work = store.works.get(int(id))
