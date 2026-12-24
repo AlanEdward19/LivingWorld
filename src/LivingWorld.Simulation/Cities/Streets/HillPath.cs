@@ -14,11 +14,11 @@ internal static class HillPath
 
     private static readonly (int Dx, int Dy)[] Sides = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 
-    internal static IReadOnlyList<CellCoord> Of(WorldState world, MapGeology g, CellCoord origin, CellCoord destination)
+    internal static IReadOnlyList<CellCoord> Of(WorldState world, MapGeology g, CellCoord origin, CellCoord destination, bool stairs = false)
     {
         var from = BedOf(world, g, origin);
         var to = BedOf(world, g, destination);
-        if (from is null && to is null) return AroundMines(world, StreetRoutes.GroundPathOf(world, origin, destination));
+        if (from is null && to is null) return AroundMines(world, StreetRoutes.GroundPathOf(world, origin, destination, stairs), stairs);
         var path = new List<CellCoord>();
         if (from is { } a && to is { } b && a.Cave == b.Cave) // de um lugar a outro da mesma gruta: sem sair
         {
@@ -39,7 +39,7 @@ internal static class HillPath
         }
         if (to is { } entering) end = entering.Cave.Front;
         if (start == end) Add(path, start);
-        else foreach (var cell in AroundMines(world, StreetRoutes.GroundPathOf(world, start, end))) Add(path, cell);
+        else foreach (var cell in AroundMines(world, StreetRoutes.GroundPathOf(world, start, end, stairs), stairs)) Add(path, cell);
         if (to is { } into)
         {
             AddStep(path, into.Cave.Front, into.Cave.Mouth);
@@ -67,9 +67,10 @@ internal static class HillPath
 
     /// <summary>Troca cada trecho sobre chão de mina pela volta mais curta em volta dele. Quem já está ali sai andando; destino tomado pela mina, ou
     /// cercado por ela, não se alcança: o caminho acaba na última célula livre, e ninguém atravessa.</summary>
-    private static IReadOnlyList<CellCoord> AroundMines(WorldState world, IReadOnlyList<CellCoord> path)
+    private static IReadOnlyList<CellCoord> AroundMines(WorldState world, IReadOnlyList<CellCoord> path, bool stairs)
     {
         if (world.Mines is not { } mines) return path;
+        if (!stairs) path = OffCorners(world, mines, path);
         int first = 0;
         while (first < path.Count && !mines.Keeps(path[first])) first++;
         if (first == path.Count) return path;
@@ -87,8 +88,42 @@ internal static class HillPath
             }
             // a mina só toma chão com volta livre (MineSpoil.FreeAround, MineLedger.KeepsClear); a ponta cercada é a rede de segurança
             if (last == path.Count || Around(world, mines, path, i - 1, last) is not { } around) return result;
-            foreach (var cell in around.Way) Add(result, cell);
+            foreach (var cell in stairs ? around.Way : Slanted(world, mines, around.Way)) Add(result, cell);
             i = around.End;
+        }
+        return result;
+    }
+
+    /// <summary>#660: o passo em diagonal que raspa a quina da mina vira dois retos: pela célula livre do lado; com mina (ou parede) dos dois
+    /// lados, pela da mina, e a volta em torno dela é procurada como a das outras. A mesma lista se nenhum raspa.</summary>
+    private static IReadOnlyList<CellCoord> OffCorners(WorldState world, MineLedger mines, IReadOnlyList<CellCoord> path)
+    {
+        List<CellCoord>? result = null;
+        for (int i = 1; i < path.Count; i++)
+        {
+            CellCoord a = path[i - 1], b = path[i], byX = new(b.X, a.Y), byY = new(a.X, b.Y);
+            bool diagonal = Math.Abs(a.X - b.X) == 1 && Math.Abs(a.Y - b.Y) == 1;
+            if (diagonal && (mines.Keeps(byX) || mines.Keeps(byY)))
+            {
+                result ??= [.. path.Take(i)];
+                result.Add(!mines.Keeps(byX) && Open(world, byX) ? byX : !mines.Keeps(byY) && Open(world, byY) ? byY : mines.Keeps(byX) ? byX : byY);
+            }
+            result?.Add(b);
+        }
+        return result ?? path;
+    }
+
+    /// <summary>#660: a volta, achada em passos retos, andada em diagonal onde as quatro células da quina são chão livre.</summary>
+    private static List<CellCoord> Slanted(WorldState world, MineLedger mines, List<CellCoord> way)
+    {
+        bool Free(CellCoord cell) => !mines.Keeps(cell) && Open(world, cell);
+        var result = new List<CellCoord>(way.Count);
+        for (int i = 0; i < way.Count; i++)
+        {
+            result.Add(way[i]);
+            if (i + 2 >= way.Count) continue;
+            CellCoord a = way[i], b = way[i + 2];
+            if (Math.Abs(a.X - b.X) == 1 && Math.Abs(a.Y - b.Y) == 1 && Free(a) && Free(b) && Free(new(a.X, b.Y)) && Free(new(b.X, a.Y))) i++;
         }
         return result;
     }

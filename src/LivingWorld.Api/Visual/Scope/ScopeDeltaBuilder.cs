@@ -47,6 +47,8 @@ public static class ScopeDeltaBuilder
             RoadRemoved = ReferenceEquals(before.Roads, after.Roads) ? [] : Removed(before.Roads, after.Roads, item => item.Cell),
             WorkUpserts = Changed(before.Works, after.Works, item => item.Id),
             WorkRemoved = Removed(before.Works, after.Works, item => item.Id),
+            WellUpserts = Changed(before.Wells, after.Wells, item => item.Id),
+            WellRemoved = Removed(before.Wells, after.Wells, item => item.Id),
             FairUpserts = Changed(before.Fairs, after.Fairs, item => item.Id),
             FairRemoved = Removed(before.Fairs, after.Fairs, item => item.Id),
         };
@@ -225,6 +227,7 @@ public static class LivingDeltaReducer
             Climate = delta.Climate ?? (delta.Tick > state.Tick ? state.Climate?.AtTick(delta.Tick) : state.Climate),
             Roads = Merge(state.Roads, delta.RoadUpserts, delta.RoadRemoved, item => item.Cell, item => (item.Cell.Y, item.Cell.X)),
             Works = Merge(state.Works, delta.WorkUpserts, delta.WorkRemoved, item => item.Id),
+            Wells = Merge(state.Wells, delta.WellUpserts, delta.WellRemoved, item => item.Id),
             Fairs = Merge(state.Fairs, delta.FairUpserts, delta.FairRemoved, item => item.Id),
             Tick = delta.Tick,
         };

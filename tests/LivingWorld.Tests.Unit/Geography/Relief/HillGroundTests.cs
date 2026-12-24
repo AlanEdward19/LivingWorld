@@ -76,6 +76,40 @@ public class HillGroundTests
         Assert.True(compared >= 4);
     }
 
+    /// <summary>#660 com #308: em volta da mina anda-se em diagonal, sem raspar a quina dela; a ida gravada de hora em hora segue a escada.
+    /// Controle: a rota do chão, sem a volta, passa pela mina.</summary>
+    [Fact]
+    public void The_way_around_the_mine_is_walked_in_diagonal_steps_and_the_hourly_one_in_stairs()
+    {
+        var (world, shaft) = Dug();
+        int reach = shaft.SpoilCells + 4, compared = 0, crossed = 0, slanted = 0;
+        foreach (var centre in new[] { shaft.Cell, new CellCoord(shaft.SpoilX, shaft.SpoilY) })
+            for (int dx = -reach; dx <= reach; dx += 2)
+                foreach (int side in new[] { -reach, reach })
+                {
+                    CellCoord a = new(centre.X + dx, centre.Y + side), b = new(centre.X - dx / 2, centre.Y - side);
+                    if (world.Map.Geology!.IndexOf(a) < 0 || world.Map.Geology.IndexOf(b) < 0 || HillGround.Takes(world, a) || HillGround.Takes(world, b)) continue;
+                    var walked = StreetRoutes.PathOf(world, a, b);
+                    var stairs = StreetRoutes.PathOf(world, a, b, stairs: true);
+                    if (walked[^1] != b || stairs[^1] != b) continue;
+                    compared++;
+                    if (StreetRoutes.GroundPathOf(world, a, b).Any(world.Mines!.Keeps)) crossed++;
+                    Assert.DoesNotContain(stairs, world.Mines!.Keeps);
+                    Assert.DoesNotContain(walked, world.Mines!.Keeps);
+                    Assert.True(walked.Count <= stairs.Count, $"de {a} a {b}: {walked.Count} células, a escada tem {stairs.Count}");
+                    for (int i = 1; i < walked.Count; i++)
+                    {
+                        if (walked[i].X == walked[i - 1].X || walked[i].Y == walked[i - 1].Y) continue;
+                        slanted++;
+                        Assert.False(world.Mines!.Keeps(new(walked[i].X, walked[i - 1].Y)) || world.Mines.Keeps(new(walked[i - 1].X, walked[i].Y)),
+                            $"de {walked[i - 1]} a {walked[i]} pela quina da mina");
+                    }
+                    // a volta dos prédios (o caminho até o posto) também não entra na mina
+                    Assert.DoesNotContain(StreetRoutes.AroundBuildings(world, walked), world.Mines!.Keeps);
+                }
+        Assert.True(compared >= 6 && crossed > 0 && slanted > 0, $"{compared} idas, {crossed} pela mina sem a volta, {slanted} passos em diagonal");
+    }
+
     [Fact]
     public void There_is_always_free_ground_all_around_the_mine_and_no_building_takes_it()
     {

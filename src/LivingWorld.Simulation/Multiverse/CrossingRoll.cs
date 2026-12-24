@@ -62,7 +62,8 @@ public static class CrossingRoll
         new(ResolutionResult.Failure, null, Hurt(world, ctx, npc, ResolutionResult.Failure));
 
     /// <summary>O hospedeiro não pôde levar adiante a passagem (outro jogador entrou, o destino sumiu): quem a abriu não foi, então o que
-    /// ela custou volta a ele, e a história registra que ficou. O ferimento de uma passagem que saiu torta não se desfaz.</summary>
+    /// ela custou volta a ele, e a história registra que ficou. O ferimento de uma passagem que saiu torta não se desfaz, e
+    /// o que o uso fez ao corpo (#1158: cansaço, saúde que cobriu o que faltava, dano) também não: a passagem se abriu, e abri-la foi o esforço.</summary>
     public static void CallOff(WorldState world, TickContext ctx, Npc npc, CrossingPrice paid)
     {
         ExtraordinaryInvocationEngine.Refund(world, ctx, npc, paid.Costs);
