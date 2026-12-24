@@ -155,7 +155,7 @@ static func _place(app: Node, where: String) -> String:
 		await steps.run(app, ["walkto:%f,%f,0.6" % [up.x, up.y]])
 		return "ladeira de %.0f graus" % rad_to_deg(atan(_rise(app, at).length()))
 	var beyond := goal + way * 3.0 # o que ainda falta é só o olhar: contra a parede o corpo não anda, mas se vira
-	await steps.run(app, ["walkto:%f,%f,1.0" % [beyond.x, beyond.y]])
+	await steps.run(app, ["walkto:%f,%f,2.5" % [beyond.x, beyond.y]])
 	var there := Vector2(actor.position.x, actor.position.z) / Grid.CELL
 	return "parede a %.1f m, dentro=%s" % [there.distance_to(goal) * Grid.cell_meters, app.stage != null and app.stage.active]
 
@@ -213,6 +213,12 @@ static func _hold(app: Node, screen, arg: String, rest: Array) -> bool:
 			said["foto" + stage.state.mine.step] = true
 			await RenderingServer.frame_post_draw
 			app.get_viewport().get_texture().get_image().save_png(_photos.path_join("preparo_%s.png" % String(stage.state.mine.step).to_lower()))
+			var portal = app.power_layer.find(stage.glow._portal) if app.power_layer != null and stage.glow._portal != 0 else null
+			if portal != null:
+				var body = app.player_actor()
+				var gap := Vector2(portal.to.x - body.position.x, portal.to.z - body.position.z)
+				print("mvhold: a passagem a %.1f m, %.0f graus para o lado, %.1f m acima do pé, tamanho %.1f" % [gap.length() / Grid.CELL * Grid.cell_meters,
+					rad_to_deg(Vector2(sin(body.rotation.y), cos(body.rotation.y)).angle_to(gap)), (portal.to.y - body.position.y) / Grid.CELL * Grid.cell_meters, stage.glow.size])
 		if is_instance_valid(stage) and stage.state.get("mine") is Dictionary and not said.has(stage.state.mine.step):
 			said[stage.state.mine.step] = true
 			print("mvhold: aos %.1f s, %s | %s" % [(Time.get_ticks_msec() - from) / 1000.0, stage.step_label.text, Kit.all_text(stage.panel).replace("\n", " / ")])

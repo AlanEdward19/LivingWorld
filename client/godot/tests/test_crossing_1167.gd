@@ -321,6 +321,12 @@ func test_the_portal_opens_before_the_wall_and_never_through_it() -> void:
 	check(at.call().y < 1.5 + Grid.units(0.6) and meters.call() >= Glow.LEAST_M, "de cara para ela, vira-se: %s" % at.call())
 	build.call([Rect2(0, 0, 3, 0.1), Rect2(0, 3, 3, 0.1), Rect2(0, 0, 0.1, 3), Rect2(3, 0, 0.1, 3)])
 	check(Rect2(0.1, 0.1, 2.9, 2.9).has_point(at.call()), "num quarto pequeno, dentro dele: %s" % at.call())
+	var side := Grid.units(0.8) # um corredor de 1,6 m: o anel inteiro não cabe
+	build.call([Rect2(1.5 - side - 0.1, -3, 0.1, 10), Rect2(1.5 + side, -3, 0.1, 10)])
+	check(at.call().distance_to(from) * Grid.cell_meters >= Glow.LEAST_M and glow.size == Glow.TIGHT, "no corredor estreito, menor: %s" % glow.size)
+	build.call([])
+	at.call()
+	eq(glow.size, 1.0, "e com espaço, inteira")
 	app.queue_free()
 
 

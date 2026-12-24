@@ -10,13 +10,15 @@ const AURA := {"id": "concentracao", "kind": "aura", "colors": ["#ffd27a", "#5b7
 	"sound": {"wave": "sine", "baseHz": 110, "sweep": 0.2, "noise": 0.2, "gain": 0.3}}
 const AHEAD_M := 2.2 ## onde a passagem se abre, com o caminho livre
 const LEAST_M := 1.0 ## mais perto que isto da parede, abre-se para outro lado
-const HALF_M := 0.45 ## a metade da largura que tem de caber
+const HALF_M := 0.75 ## a metade da largura do anel aceso
+const TIGHT := 0.6 ## num corredor em que ele não cabe, abre-se uma passagem deste tamanho
 const GAP_M := 0.15 ## a folga até a parede
 const PROBE_M := 0.15
 const SHARE := {"prepare": 0.45, "open": 1.0} ## a força da cena no fim de cada etapa
 
 var app
 var _actor = null
+var size := 1.0 ## quanto da passagem inteira coube no último `spot`
 var _aura := 0
 var _portal := 0
 
@@ -51,7 +53,10 @@ func dress(actor, step: String, force: float) -> void:
 	if live != null:
 		live.charge = force
 	if step == "open" and _portal == 0:
-		_portal = layer.play_data(Presentation.parse({"effects": [PortalDoor.LOOK]}).effects[PortalDoor.LOOK.id], {"actor": actor, "to": spot(actor), "loop": true})
+		var at := spot(actor)
+		var look := PortalDoor.LOOK.duplicate()
+		look.scale *= size
+		_portal = layer.play_data(Presentation.parse({"effects": [look]}).effects[look.id], {"actor": actor, "to": at, "loop": true})
 
 
 ## Onde a passagem se abre: à frente do corpo até onde a parede deixa; sem espaço ali, para o lado com mais. Olha a vizinhança uma vez só.
@@ -62,35 +67,44 @@ func spot(actor) -> Vector3:
 	var heading := Vector2(sin(actor.rotation.y), cos(actor.rotation.y))
 	var way := heading
 	var far := -1.0
-	for turn in [0, 1, -1, 2, -2, 3, -3, 4]:
-		var side: Vector2 = heading.rotated(turn * PI / 4.0)
-		var free := _free(from, side, walls, ground)
-		if free > far + 0.05:
-			far = free
-			way = side
-		if far >= Grid.units(LEAST_M) and (turn == 0 or far >= Grid.units(AHEAD_M) - 0.05):
+	for fits in [1.0, TIGHT]:
+		size = fits
+		for turn in [0, 1, -1, 2, -2, 3, -3, 4]:
+			var side: Vector2 = heading.rotated(turn * PI / 4.0)
+			var free := _free(from, side, walls, ground, fits * HALF_M)
+			if free > far + 0.05:
+				far = free
+				way = side
+			if far >= Grid.units(LEAST_M) and (turn == 0 or far >= Grid.units(AHEAD_M) - 0.05):
+				break
+		if far >= Grid.units(LEAST_M):
 			break
 	var at := from + way * far
 	var height: float = actor.position.y if app.stage != null and app.stage.active else app.world_view.ground_at(Vector3(at.x, 0, at.y) * Grid.CELL)
 	return Vector3(at.x * Grid.CELL, actor.position.y if is_nan(height) else height, at.y * Grid.CELL)
 
 
-## Quantas células livres há de `from` no rumo `way`, com a largura da passagem, pelas paredes desenhadas e pelo chão que o motor deixa pisar.
-static func _free(from: Vector2, way: Vector2, walls: Array, ground) -> float:
-	var step := Grid.units(PROBE_M)
-	var side := way.orthogonal() * Grid.units(HALF_M)
-	var free := 0.0
-	while free < Grid.units(AHEAD_M) - 0.001:
-		var next := from + way * minf(free + step, Grid.units(AHEAD_M))
-		for point in [next, next + side, next - side]:
-			if walls.any(func(wall): return wall.has_point(point)):
-				return free
-		if ground != null and ground.is_valid():
-			var here := from + way * free
-			if not ground.can_step(Vector2i(here.floor()), Vector2i(next.floor())):
-				return free
-		free = minf(free + step, Grid.units(AHEAD_M))
-	return free
+## A que distância (em células) de `from`, no rumo `way`, cabe a passagem mais longe: o caminho até ela livre das paredes desenhadas e do chão que o
+## motor não deixa pisar, e o anel dela, de meia largura `half`, sem encostar em parede. 0 = não cabe.
+static func _free(from: Vector2, way: Vector2, walls: Array, ground, half: float) -> float:
+	var most := Grid.units(AHEAD_M)
+	var went := 0.0
+	var fits := 0.0
+	while went < most - 0.001:
+		var next := minf(went + Grid.units(PROBE_M), most)
+		var at := from + way * next
+		if _in_wall(at, walls) and not _in_wall(from + way * went, walls): # quem já está rente à parede se afasta dela
+			break
+		if ground != null and ground.is_valid() and not ground.can_step(Vector2i((from + way * went).floor()), Vector2i(at.floor())):
+			break
+		went = next
+		if not [-1.0, -0.67, -0.33, 0.0, 0.33, 0.67, 1.0].any(func(part): return _in_wall(at + way.orthogonal() * half * part, walls)):
+			fits = went
+	return fits
+
+
+static func _in_wall(at: Vector2, walls: Array) -> bool:
+	return walls.any(func(wall): return wall.has_point(at))
 
 
 ## Apaga o que acendeu; o corpo volta ao de sempre.

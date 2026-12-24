@@ -12,7 +12,7 @@ const MeansScreen := preload("res://Scenes/multiverse/means_screen.gd")
 const DiaryScreen := preload("res://Scenes/multiverse/diary_screen.gd")
 const CrossingStage := preload("res://Scenes/multiverse/crossing_stage.gd")
 const PassageWatch := preload("res://Scenes/multiverse/passage_watch.gd")
-const PASSAGE_STAGE := 178 ## `WorldEventKind.PassageStage`: o contrato manda o número (conferido por teste)
+const PASSAGE_STAGE := 181 ## `WorldEventKind.PassageStage`: o contrato manda o número (conferido por teste)
 const DATE_POLL_S := 2.0 ## só enquanto ele não sabe que dia é
 const Words := preload("res://Scenes/multiverse/multiverse_text.gd")
 
