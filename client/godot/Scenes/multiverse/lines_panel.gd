@@ -140,7 +140,7 @@ func _show_buttons(chosen: Dictionary) -> void:
 	enter_button.tooltip_text = "Você já está nesta linha" if here else ("Este universo acabou: não há para onde ir" if over else "")
 	pin_button.visible = not (pinned and here)
 	pin_button.text = "Comparar com a minha" if pinned else "Fixar para comparar"
-	var held := Words.held(chosen)
+	var held := "" if Words.only_pinned(chosen) else Words.held(chosen)
 	delete_button.visible = creator
 	delete_button.disabled = held != "" or here
 	delete_button.tooltip_text = "Você está nesta linha" if here else ("Não dá para apagar: %s" % held if held != "" else "")
