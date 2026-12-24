@@ -117,6 +117,7 @@ public static partial class ScenarioRunner
         new MaterializationSystem(),
         new SettlementFoundingSystem(),
         new SpatialSettlementFoundingSystem(),
+        new LivingWorld.Simulation.Cultures.CultureSystem(), // #115: a virada do ano da cultura, com cidades e casas do ano já no lugar
         new PlayerSearchSystem(),
         new LivingWorld.Simulation.Cognition.DeathNews(), // #144: só por evento agendado
         new PossessionSystem(), // AD-197f: a disputa de vontade da posse comum (só eventos agendados)

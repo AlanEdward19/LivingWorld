@@ -99,7 +99,8 @@ static func shown(base: Color, tint: Array) -> Color:
 ## tipo de terreno do motor, por id). Um quadrado por célula que o motor manda; vértices compartilhados nos cantos. #611: a célula com água
 ## tem mais um vértice no centro (`centers`: célula -> índice, depois dos cantos) e quatro triângulos: a margem desce dos cantos ao fundo.
 ## `quoins`: os cantos (índices) que baixam `QUOIN` e tocam terra seca.
-static func build(terrain: Dictionary, rivers: Dictionary, colors: Array) -> Dictionary:
+## #308: `rocks` (célula → cor) pinta a rocha à mostra; ela conta como terra (a neve e a estação a cobrem).
+static func build(terrain: Dictionary, rivers: Dictionary, colors: Array, rocks: Dictionary = {}) -> Dictionary:
 	if terrain.is_empty():
 		return {}
 	var lo := Vector2i(1 << 30, 1 << 30)
@@ -131,7 +132,7 @@ static func build(terrain: Dictionary, rivers: Dictionary, colors: Array) -> Dic
 	var n := 0
 	for cell: Vector2i in terrain:
 		var wet: bool = rivers.has(cell)
-		var color: Color = Palette.earthy(BED_COLOR if wet else colors[(int(terrain[cell]) - 1) % colors.size()]) # #452: chão da paleta
+		var color: Color = Palette.earthy(BED_COLOR if wet else rocks.get(cell, colors[(int(terrain[cell]) - 1) % colors.size()])) # #452: chão da paleta
 		var i := (cell.y - lo.y) * nx + (cell.x - lo.x)
 		var dry := 0.0 if wet else 1.0
 		for corner in 4:

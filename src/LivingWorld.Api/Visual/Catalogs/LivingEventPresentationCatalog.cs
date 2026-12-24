@@ -20,6 +20,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.SearchGaveUp] = "A procura por uma pessoa desaparecida chegou ao fim",
             [WorldEventKind.PresumedDead] = "Uma pessoa desaparecida foi dada como morta",
             [WorldEventKind.Returned] = "Uma pessoa desaparecida voltou para casa",
+            [WorldEventKind.CultureEmerged] = "Uma cidade passou a se reconhecer como um povo com cultura própria",
             [WorldEventKind.LearnedAlive] = "Alguém soube que uma pessoa desaparecida está viva",
             [WorldEventKind.TravelerDeparted] = "Alguém partiu para outro universo",
             [WorldEventKind.TravelerArrived] = "Alguém chegou de outro universo",
@@ -110,6 +111,9 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.AidGiven] = "Alguém ajudou uma família em necessidade",
             [WorldEventKind.SupportPaid] = "Um pai ou mãe separado mandou sustento para a casa do filho",
             [WorldEventKind.LeavingsLeft] = "O que alguém levava ao morrer ficou onde caiu",
+            [WorldEventKind.DraftAnimalBorn] = "Nasceu um animal de tração",
+            [WorldEventKind.DraftAnimalDied] = "Morreu um animal de tração",
+            [WorldEventKind.DraftAnimalSold] = "Uma casa vendeu um animal de tração",
             [WorldEventKind.LeavingsCollected] = "Alguém recolheu o que outra pessoa deixou no caminho ao morrer",
             [WorldEventKind.StreetWorkStarted] = "Começou uma obra de calçamento na rua",
             [WorldEventKind.StreetWorkDone] = "Uma rua ficou calçada",
@@ -182,6 +186,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PowerAwakened] = "Uma capacidade extraordinária despertou em alguém",
             [WorldEventKind.GaleWarning] = "O céu fecha no horizonte: vem vendaval",
             [WorldEventKind.GalePassed] = "O vendaval passou: a rua volta a encher",
+            [WorldEventKind.PowerWeakened] = "Alguma coisa enfraqueceu quem tem uma capacidade extraordinária",
         };
 
     public static string Describe(WorldEventKind kind) =>

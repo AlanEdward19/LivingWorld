@@ -89,7 +89,9 @@ public static class Mobility
     /// <paramref name="sheltered"/>: sem o chão do dia (debaixo de teto, #255; ou a pergunta "é perto?", AD-180).</summary>
     private static double TravelHours(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool sheltered)
     {
-        double body = Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc)); // AD-179 (item 175): andar carregado é mais lento
+        // #179: com a regra da carga puxada, o meio, o piso e a subida dizem o passo
+        double body = Math.Max(0.1, bodyMultiplier * (world.InventionRules?.Haul is null ? LoadFactor(world, npc)
+            : LivingWorld.Simulation.Invention.Transport.PaceFactor(world, npc, origin, destination))); // AD-179 (item 175): andar carregado é mais lento
         LivingWorld.Simulation.Cities.Streets.StreetRoute? route = null;
         double cost;
         int water;
@@ -126,7 +128,7 @@ public static class Mobility
     /// tempo) ou o piso abaixo do limite, a conta inteira de sempre.</summary>
     public static bool FartherThan(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, long threshold)
     {
-        if (world.StreetsOn && origin != destination
+        if (world.StreetsOn && origin != destination && !LivingWorld.Simulation.Invention.Transport.Laden(world, npc.Id.Value) // #179: o passo do meio depende da rota
             && LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostFloor(world, origin, destination) is { } floor
             && !(world.InventionOn && npc.Household is { } h && LivingWorld.Simulation.Invention.Gear.CraftOf(world, npc, h.Value).SpeedMmS > 0))
         {
@@ -147,7 +149,7 @@ public static class Mobility
     /// ao posto (verdadeiro) ou à cama, que a hora pergunta de novo (#525): o teto do caminho fica guardado por pessoa.</summary>
     public static long? TravelTicksCeiling(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool? toWork = null)
     {
-        if (!world.StreetsOn || origin == destination
+        if (!world.StreetsOn || origin == destination || LivingWorld.Simulation.Invention.Transport.Laden(world, npc.Id.Value)
             || (toWork is { } work ? LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination, npc.Id.Value, work)
                 : LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination)) is not { } ceiling) return null;
         double hours = Math.Max(0, ceiling) * Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc));
