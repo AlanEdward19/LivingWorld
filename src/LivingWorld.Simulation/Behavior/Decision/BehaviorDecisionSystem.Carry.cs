@@ -31,6 +31,8 @@ public sealed partial class BehaviorDecisionSystem
             && !LivingWorld.Simulation.Economy.Supply.WaterFetch.HeadingHome(world, npc)
             && !LivingWorld.Simulation.Population.Presence.Encounters.Carries(world, npc.Id.Value)) // #68: o que é de outra casa não entra nesta
         {
+            // #191: a refeição da panela é de quem espera em casa: só sai das mãos lá dentro (perto não basta)
+            if (world.Dearth is { Hands: not null } && !LivingWorld.Simulation.Economy.Relief.DearthKitchen.Deliver(world, npc, home, now)) return;
             // AD-182 (08c item 111): o recipiente de quem está indo comprar perto de casa fica com ele até a compra acabar
             if (!carries && PersonalCarry.HoldsForMarket(world, npc, home)) return;
             PersonalCarry.Unpack(world, npc, home); // em casa (a despensa ao alcance da hora)
@@ -140,6 +142,8 @@ public sealed partial class BehaviorDecisionSystem
     /// oficina dá a ração), a pessoa volta para comer. Devolve a casa quando é preciso voltar.</summary>
     private static CellCoord? EatDestinationOf(WorldState world, Npc npc)
     {
+        if (world.Dearth is not null && LivingWorld.Simulation.Economy.Relief.DearthKitchen.Calls(world, npc, world.CurrentDate.TotalHours) is { } kitchen)
+            return kitchen.Cell; // #191: na carestia, a cozinha do celeiro (ou a casa, com a refeição de quem espera)
         if (!world.InventionOn || !world.InventionRules!.PantryNeedsPresence) return null; // sem despensa em casa, come onde está
         if (npc.Household is not { } h || world.FindHousehold(h) is not { } home) return null;
         if (!PersonalCarry.PantryOutOfReach(world, npc, home)) return null; // a despensa está ao alcance (o caso comum)
