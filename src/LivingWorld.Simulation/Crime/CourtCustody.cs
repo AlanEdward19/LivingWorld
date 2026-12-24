@@ -266,7 +266,7 @@ internal static class CourtCustody
             if (held is not { IsAlive: true, Household: { } homeId } || world.FindHousehold(homeId) is not { } home
                 || world.FindNpc(new NpcId(ward.Child)) is not { IsAlive: true, Household: { } hostId } child || hostId.Value != ward.Home
                 || world.LifeStageRules.LifeStageOf(child.AgeYears(world.CurrentDate)) != LifeStage.Child || hostId == homeId) continue;
-            world.FindHousehold(hostId)?.RemoveMember(child.Id);
+            if (world.FindHousehold(hostId) is { } host) LivingWorld.Simulation.Population.Family.HouseholdHead.Leave(world, host, child);
             child.LeaveHousehold(world.CurrentDate);
             home.AddMember(child.Id);
             child.JoinHousehold(homeId);

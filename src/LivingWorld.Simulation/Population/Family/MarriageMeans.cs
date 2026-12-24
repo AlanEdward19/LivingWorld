@@ -10,8 +10,8 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Population.Family;
 
-/// <summary>O que uma rodada anual do namoro já contou: terra e casas vagas por cidade, dote e vontade por pessoa. Só vale dentro
-/// da rodada (nada casa nem muda de casa durante ela).</summary>
+/// <summary>O que uma rodada anual (do namoro ou da feira do serviço) já contou: terra e casas vagas por cidade, dote e vontade por pessoa.
+/// Só vale dentro da rodada, enquanto ninguém casa nem muda de casa: quem muda alguém a limpa.</summary>
 public sealed class MarriageRound
 {
     internal Dictionary<CityId, int> Land { get; } = [];
@@ -135,8 +135,8 @@ public static class MarriageMeans
     }
 
     /// <summary>Quem serve já juntou, com o dote, metade do que montar casa pede (a outra metade é de quem casar com ele).</summary>
-    internal static bool HasHalfTheSetup(WorldState world, Npc npc) =>
-        2 * (npc.Wallet.Amount + DowryOf(world, npc)) >= Need(world, npc, npc, settled: false, null);
+    internal static bool HasHalfTheSetup(WorldState world, Npc npc, MarriageRound? round = null) =>
+        2 * (npc.Wallet.Amount + DowryOf(world, npc, round)) >= Need(world, npc, npc, settled: false, round);
 
     /// <summary>No casamento, os pais põem o enxoval: cada um dá a parte do costume, até somar o que montar casa custa ao casal, tenha ele
     /// poupança ou não. Quem já entra em casa montada não recebe. A moeda só muda de mão.</summary>

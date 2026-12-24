@@ -40,6 +40,7 @@ public static class CausalPolicy
         WorldEventKind.Arrested, WorldEventKind.Released, WorldEventKind.Pardoned, WorldEventKind.OutlawReturned, WorldEventKind.AsylumTaken, // #165
         // Família
         WorldEventKind.CourtshipSucceeded, WorldEventKind.Marriage, WorldEventKind.OrphanTakenIn,
+        WorldEventKind.ElderTakenIn, WorldEventKind.RetiredFromWork, // #151: vêm da queda da capacidade
         WorldEventKind.PowerInherited, WorldEventKind.MilestoneRegressed,
         WorldEventKind.UnionEnded, WorldEventKind.AffairDiscovered, WorldEventKind.SupportPaid,
         WorldEventKind.ServiceEnded, WorldEventKind.DowryPaid, // #192: o fim vem do contrato; o dote, do casamento combinado

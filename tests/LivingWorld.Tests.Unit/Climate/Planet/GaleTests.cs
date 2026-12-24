@@ -38,13 +38,12 @@ public sealed class GaleTests
     private sealed record Village(WorldState World, WorldClock Clock, Log Log, long End, double Wind);
 
     /// <summary>A vila uma hora antes do primeiro vendaval que chega entre 9 h e 15 h e ainda cresce por 6 h; <paramref name="gale"/> nulo = sem a regra.</summary>
-    private static Village BeforeTheGale(string? gale, int hoursBefore = 1, int from = 9, int to = 15, bool splits = false)
+    private static Village BeforeTheGale(string? gale, int hoursBefore = 1, int from = 9, int to = 15)
     {
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!;
         root["Seed"] = 7;
         root["Multiverse"] = new JsonObject(); // para a linha do tempo filha
         root["Dearth"] = new JsonObject { ["Kitchen"] = new JsonObject(), ["Theft"] = new JsonObject() }; // a vila comida, e não a que passa fome: o menu não traz mais o socorro (#1197, #1211)
-        if (splits) root["Kin"] = new JsonObject { ["Enabled"] = false }; // #173: com a regra de parentes a vila não se parte em duas nos primeiros dias
         root["Climate"]!["Weather"]!["LatitudeDeg"] = 21;
         var planet = root["Climate"]!["Weather"]!["Planet"]!;
         planet["Tectonics"]!["SiteLongitudeDeg"] = 120;
@@ -128,7 +127,8 @@ public sealed class GaleTests
     public void Whoever_stays_in_the_street_is_hurt()
     {
         var v = BeforeTheGale("""{ "HurtMs": 17.2, "HurtPerHourPerMs": 1 }""");
-        var outside = v.World.AliveNpcIndex.Alive.Where(n => n.CurrentAction == ActionType.Idle && !n.IsAway).Take(2).ToList();
+        var outside = v.World.AliveNpcIndex.Alive.Where(n => !n.IsAway
+            && v.World.LifeStageRules.LifeStageOf(n.AgeYears(v.World.CurrentDate)) == LifeStage.Child).Take(2).ToList(); // criança não sai sozinha na folga; o adulto à toa voltaria para casa
         foreach (var npc in outside)
         {
             var street = npc.CurrentLocation;
@@ -406,9 +406,14 @@ public sealed class GaleTests
     [InlineData("{}", true)]
     public void Nobody_moves_to_another_city_under_a_warning(string gale, bool leaves)
     {
-        var v = BeforeTheGale(gale, hoursBefore: 2, splits: true);
-        Assert.True(v.World.ActiveCities().Count() > 1, "sem outra cidade não há para onde partir");
-        foreach (var household in v.World.Households) household.Evict(v.World.CurrentDate.TotalHours); // sem teto, toda casa procura outra cidade
+        var v = BeforeTheGale(gale, hoursBefore: 2);
+        var near = v.World.Cities[0].Location;
+        v.World.AddCity(new LivingWorld.Domain.Cities.City(new CityId(new Guid(77, 0, 0, new byte[8])), new CellCoord(near.X + 12, near.Y), v.World.CurrentDate.TotalHours, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty)); // a vila pode ter uma cidade só nesta semana
+        foreach (var household in v.World.Households)
+        {
+            household.Evict(v.World.CurrentDate.TotalHours); // sem teto e sem comida, toda casa procura outra cidade
+            foreach (var (good, held) in household.Stock.ToList()) household.Withdraw(good, held);
+        }
         Assert.Equal(!leaves, Gales.HoldsDepartures(v.World));
         new LivingWorld.Simulation.Cities.Migration.MigrationSystem().Tick(v.World, new TickContext(v.World, v.World.Rng, v.World.Scheduler));
         Assert.Equal(leaves, v.World.Households.Any(h => h.PendingRelocationCity is not null));

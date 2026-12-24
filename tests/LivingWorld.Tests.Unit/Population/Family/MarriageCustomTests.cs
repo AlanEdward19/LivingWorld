@@ -249,6 +249,23 @@ public class MarriageCustomTests
     private static void Jail(WorldState world, Npc npc) => LivingWorld.Simulation.Crime.CourtCustody.Put(
         world, npc, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, npc.CurrentLocation, null, world.CurrentDate.TotalHours);
 
+    /// <summary>Quem sai de casa procura a de um parente: a de quem serve é a do patrão, e não conta.</summary>
+    [Fact]
+    public void The_masters_house_is_not_a_kin_home()
+    {
+        var world = World();
+        var homes = Homes(world);
+        var mother = Person(world, Sex.Female, 50, homes[0]);
+        var one = Person(world, Sex.Male, 20, homes[0], mother: mother.Id);
+        var other = Person(world, Sex.Male, 22, homes[1], mother: mother.Id);
+        Assert.Equal([homes[0].Id, homes[1].Id], UnionDissolution.KinHomes(world, one).Select(h => h.Id));
+        long now = world.CurrentDate.TotalHours;
+        other.SetService(new ServiceState(homes[0].Id.Value, now, now, now));
+        Assert.Equal([homes[0].Id], UnionDissolution.KinHomes(world, one).Select(h => h.Id));
+        mother.SetService(new ServiceState(0, now, now, now));
+        Assert.Empty(UnionDissolution.KinHomes(world, one));
+    }
+
     [Fact]
     public void Who_is_held_neither_goes_to_serve_nor_takes_a_servant()
     {
@@ -262,6 +279,21 @@ public class MarriageCustomTests
         (world, _) = Fair(off: false, before: w => Jail(w, w.FindNpc(new NpcId(long.Parse(host[1])))!));
         Assert.Contains(world.Npcs, n => n.Service is not null); // as outras casas tomaram os seus
         Assert.DoesNotContain(world.Npcs, n => n.Service is not null && n.Household!.Value.Value == long.Parse(host[2]));
+    }
+
+    /// <summary>#173: a criança acolhida só até o pai ou a mãe sair da prisão fica onde os seus a buscam.</summary>
+    [Fact]
+    public void Who_waits_for_a_parent_in_prison_does_not_go_to_serve()
+    {
+        var sent = Fair(off: false).World.Npcs.First(n => n.Service is not null);
+        var (world, _) = Fair(off: false, before: w =>
+        {
+            var parent = w.Npcs.First(n => n.IsAlive && n.Id != sent.Id && n.Household != sent.Household);
+            Jail(w, parent);
+            w.Crime!.Court!.Wards = [new LivingWorld.Simulation.Crime.Ward { Child = sent.Id.Value, Held = parent.Id.Value, Home = w.FindNpc(sent.Id)!.Household!.Value.Value }];
+        });
+        Assert.Null(world.FindNpc(sent.Id)!.Service);
+        Assert.Contains(world.Npcs, n => n.Service is not null);
     }
 
     [Theory]
