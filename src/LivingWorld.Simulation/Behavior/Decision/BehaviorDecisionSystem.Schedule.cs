@@ -214,7 +214,7 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>AD-185: com a fonte a pé não mais longe que o mercado, a casa traz a água de lá (de graça): o mercado é só pela comida.</summary>
     internal static bool WaterFromSource(WorldState world, LivingWorld.Domain.Population.Family.Household household, Workplace market) =>
         LivingWorld.Simulation.Economy.Supply.WaterFetch.On(world)
-        && LivingWorld.Simulation.Economy.Supply.WaterFetch.SourceFor(world, household.Location) is { } source
+        && LivingWorld.Simulation.Economy.Supply.WaterFetch.SourceOf(world, household) is { } source
         && source.Ticks <= Mobility.HouseholdTicks(world, household, household.Location, market.Location);
 
     private static bool Affords(Npc npc, Workplace market, int resourceId, long stock, int members, double target,
@@ -285,7 +285,7 @@ public sealed partial class BehaviorDecisionSystem
             if (world.FindNpc(members[i]) is not { IsAlive: true } m || m.Id == npc.Id || 100 - m.HungerAt(now) <= world.NeedsRules.UrgencyThreshold) continue;
             hungry = provisioning.ChildHungerSendsShopper && m.CurrentLocation == home.Location
                     && stages.LifeStageOf(m.AgeYears(world.CurrentDate)) is LivingWorld.Domain.Population.Body.LifeStage.Child
-                || provisioning.DependentHungerSendsShopper != false && (LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, m.Id)
+                || provisioning.DependentHungerSendsShopper != false && (LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, m.Id) || world.Crime?.Court?.CustodyOf(m.Id.Value) is not null // #165: o preso come da despensa da casa e não vai à banca
                     || !LivingWorld.Simulation.Crime.Theft.CanBuy(world, m, world.EconomyRules.FoodResourceId));
         }
 
@@ -299,7 +299,7 @@ public sealed partial class BehaviorDecisionSystem
         if (world.FineTime && npc.CurrentAction == ActionType.Buy) return false; // #263: no passo fino a decisão cai no meio da compra: quem já está na banca a termina; o outro da casa a caminho não a cobre (largava a compra pela metade e voltava do zero). No passo de hora a decisão já a acha feita (o hash não muda)
         var members = household.Members; // índice, não foreach: o enumerador pela interface alocava a cada decisão
         for (int i = 0; i < members.Count; i++)
-            if (members[i] is var memberId && memberId != npc.Id && world.FindNpc(memberId) is { IsAlive: true } member
+            if (members[i] is var memberId && memberId != npc.Id && !world.IsHeld(memberId) && world.FindNpc(memberId) is { IsAlive: true } member
                 && (member.CurrentAction == ActionType.Buy || member.CurrentAction == ActionType.Travel && member.TravelPurpose == ActionType.Buy))
                 return true;
         return false;

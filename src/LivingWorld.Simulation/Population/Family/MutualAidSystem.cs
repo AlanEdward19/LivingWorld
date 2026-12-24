@@ -77,29 +77,40 @@ public sealed class MutualAidSystem : ISimulationSystem
             && LivingWorld.Simulation.Economy.Supply.WaterFetch.NoFetcher(world, household))
             RelieveWater(world, ctx, household, members, day, water);
 
+        var atHand = AtHand(world, members); // #165: a moeda da casa é a de quem está solto
+
         // Quem faz as compras da casa: o chefe se for adulto ou idoso, senão o primeiro adulto ou idoso, senão o chefe.
-        var head = members.FirstOrDefault(m => m.Id == household.Head) ?? members[0];
-        var recipient = IsGrown(world, head) ? head : members.FirstOrDefault(m => IsGrown(world, m)) ?? head;
+        var head = atHand.FirstOrDefault(m => m.Id == household.Head) ?? atHand[0];
+        var recipient = IsGrown(world, head) ? head : atHand.FirstOrDefault(m => IsGrown(world, m)) ?? head;
         // AD-191: quem compra pela casa é quem tem o marco de comprar (o chefe primeiro); a moeda de quem não compra vai a ele
         bool purse = world.FamilyRules.Pressure is { PurseToShopper: true };
-        if (purse && !CanBuy(world, recipient) && members.Where(m => IsGrown(world, m)).FirstOrDefault(m => CanBuy(world, m)) is { } shopper)
+        if (purse && !CanBuy(world, recipient) && atHand.Where(m => IsGrown(world, m)).FirstOrDefault(m => CanBuy(world, m)) is { } shopper)
             recipient = shopper;
-        ShareWithinHousehold(world, members, recipient, count * dailyCostPerPerson * RelieveDays, dailyCostPerPerson,
+        ShareWithinHousehold(world, atHand, recipient, count * dailyCostPerPerson * RelieveDays, dailyCostPerPerson,
             keepNothingIfCannotBuy: purse);
 
         // AD-191: só conta a moeda de quem sabe comprar
-        long wallets = purse ? members.Where(m => CanBuy(world, m)).Sum(m => m.Wallet.Amount) : members.Sum(m => m.Wallet.Amount);
+        long wallets = purse ? atHand.Where(m => CanBuy(world, m)).Sum(m => m.Wallet.Amount) : atHand.Sum(m => m.Wallet.Amount);
         // AD-166: moeda sem comida à venda ao alcance não alimenta; a casa conta como sem recurso e a ajuda vai em comida
         bool moneyBuysFood = world.FamilyRules.Pressure is not { AidSeesFoodForSale: true } pressure
                              || FoodForSaleWithin(world, household, food, pressure.AidMarketReachHours);
         // AD-182 (08c item 149): moeda na mão de quem não sabe comprar não alimenta; a ajuda vai em comida
-        if (moneyBuysFood && world.FamilyRules.Pressure is { AidSeesWhoCanBuy: true } && !SomeoneCanBuy(world, members))
+        if (moneyBuysFood && world.FamilyRules.Pressure is { AidSeesWhoCanBuy: true } && !SomeoneCanBuy(world, atHand))
             moneyBuysFood = false;
         if (moneyBuysFood && wallets >= count * dailyCostPerPerson * NeedyWalletDays) return;
 
         // a moeda que falta para a semana (≤ 0 na casa com moeda e sem comida à venda: aí só a comida é socorro)
         long deficit = count * dailyCostPerPerson * RelieveDays - wallets;
         RelieveHousehold(world, ctx, household, members, recipient, deficit, dailyCostPerPerson, unitPrice, day, food, moneyBuysFood);
+    }
+
+    /// <summary>#165: os moradores que podem sair com a própria moeda. A carteira de quem está preso não compra pão, nem recebe a dos outros; a boca dele
+    /// segue na conta (a casa manda a comida à cadeia). Todos, se ninguém está solto.</summary>
+    private static List<Npc> AtHand(WorldState world, List<Npc> members)
+    {
+        if (!members.Exists(m => world.IsHeld(m.Id))) return members;
+        var free = members.FindAll(m => !world.IsHeld(m.Id));
+        return free.Count > 0 ? free : members;
     }
 
     private static List<Npc> AliveMembers(WorldState world, Household household, long count)
@@ -285,7 +296,7 @@ public sealed class MutualAidSystem : ISimulationSystem
         // #116: a caixa comum da organização de quem mora ali, antes da esmola da cidade
         if (world.Organizations is not null && deficit > 0)
             deficit = LivingWorld.Simulation.Organizations.OrganizationMechanic.Relieve(world, ctx, members, recipient, deficit, SystemName);
-        if (deficit <= 0 || members.Sum(m => m.Wallet.Amount) >= members.Count * dailyCostPerPerson) return;
+        if (deficit <= 0 || AtHand(world, members).Sum(m => m.Wallet.Amount) >= members.Count * dailyCostPerPerson) return;
         if (AlmsGiver(world, household) is not { } city) return;
         if (world.FamilyRules.Pressure?.RationedAlms == true) _alms.Add((recipient, deficit, city));
         else GiveAlms(world, ctx, city, recipient, deficit);
