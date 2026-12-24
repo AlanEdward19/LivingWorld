@@ -125,6 +125,7 @@ internal static class WorkHaul
                         }
                     }
                     if (work.CutStock < trip.Units && (working || work.CutStock <= 0)) continue;
+                    if (LivingWorld.Simulation.Invention.Hands.Busy(world, npc)) { work.Hauls.RemoveAt(i); continue; } // a pilha fica na mata para outro
                     trip.Units = Math.Min(trip.Units, work.CutStock);
                     work.CutStock -= trip.Units;
                 }
@@ -166,7 +167,8 @@ internal static class WorkHaul
         foreach (var list in (ReadOnlySpan<List<long>>)[work.Crew, work.Helpers])
         {
             foreach (long id in list)
-                if (!Hauling(work, id) && world.FindNpc(new NpcId(id)) is { IsAlive: true } npc && !LivingWorld.Simulation.Invention.Hands.Busy(world, npc) && npc.City.Value == work.City)
+                if (!Hauling(work, id) && world.FindNpc(new NpcId(id)) is { IsAlive: true } npc && !LivingWorld.Simulation.Invention.Hands.Busy(world, npc) && npc.City.Value == work.City
+                    && LivingWorld.Simulation.Economy.Supply.Freight.OrderOf(world, id) is null) // #179: quem já vai buscar um frete não tem mãos para isto
                 { who = npc; break; }
             if (who is not null) break;
         }
@@ -268,6 +270,7 @@ internal static class WorkHaul
     /// <summary>Pega a carga na fonte: tira da despensa, compra da banca (paga quem encomenda) ou corta na mata; devolve o que pegou.</summary>
     private static long Take(WorldState world, TickContext ctx, LivingWorld.Domain.Cities.City city, BuildWork work, HaulTrip trip, Npc npc, ResourceType resource)
     {
+        if (LivingWorld.Simulation.Invention.Hands.Busy(world, npc)) return 0; // antes de pagar: de mãos cheias não leva, e a compra sumiria
         long units = Math.Min(trip.Units, CapacityUnits(world, npc, resource, new CellCoord(work.X, work.Y)));
         switch (trip.Source)
         {
@@ -341,7 +344,7 @@ internal static class WorkHaul
                 {
                     if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
                     var tree = new CellCoord(site.X + dx, site.Y + dy);
-                    if (PlayerNature.TreeAt(world, tree) is null || PlayerNature.Left(world, tree, now) <= 0) continue;
+                    if (PlayerNature.TreeAt(world, tree) is null || PlayerNature.Left(world, tree, now) <= 0 || HillGround.Takes(world, tree)) continue;
                     tried++;
                     if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(map, site, tree)) return tree;
                 }
@@ -353,7 +356,7 @@ internal static class WorkHaul
                 {
                     if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
                     var cell = new CellCoord(site.X + dx, site.Y + dy);
-                    if (!map.TryGetCell(cell, out var mapCell) || !mapCell.Resources.Contains(resource)) continue;
+                    if (!map.TryGetCell(cell, out var mapCell) || !mapCell.Resources.Contains(resource) || HillGround.Takes(world, cell)) continue;
                     tried++;
                     if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(map, site, cell)) return cell;
                     if (tried >= 6) break;
@@ -376,10 +379,11 @@ internal static class WorkHaul
         foreach (var (_, raw) in options.OrderBy(o => o.Distance).ThenBy(o => o.Cell.X).ThenBy(o => o.Cell.Y))
         {
             var cell = new CellCoord(Math.Clamp(raw.X, 0, world.Map.Width - 1), Math.Clamp(raw.Y, 0, world.Map.Height - 1));
+            if (HillGround.Takes(world, cell)) continue;
             first ??= cell;
             if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(world.Map, site, cell)) return cell;
         }
-        return first!.Value;
+        return first ?? site;
     }
 
     private static long HomeOf(WorldState world, BuildWork work) =>

@@ -303,6 +303,7 @@ public sealed partial record InventionRules
     public string? Validate()
     {
         foreach (var m in Materials) if (m.Validate() is { } error) return error;
+        if (Chemistry?.Validate() is { } chemistry) return $"Chemistry.{chemistry}"; // #177
         if (Materials.Select(m => m.Id).Distinct().Count() != Materials.Count) return "Materials: ids repetidos";
         if (WaterDensityKgM3 <= 0 || GravityMmS2 <= 0 || HumanPowerW <= 0 || WalkPaceMmS <= 0) return "natureza ou corpo inválidos";
         if (JointEfficiencyPm.Count != 5 || JointMinutes.Count != 5) return "JointEfficiencyPm/JointMinutes: 5 valores";

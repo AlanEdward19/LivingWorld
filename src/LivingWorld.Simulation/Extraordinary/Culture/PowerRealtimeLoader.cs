@@ -7,7 +7,7 @@ using LivingWorld.Simulation.Extraordinary.Realtime;
 
 namespace LivingWorld.Simulation.Extraordinary.Culture;
 
-/// <summary>ADR-0073: os blocos opcionais <c>Energy</c>, <c>Forms[]</c> e <c>Cast</c> de um descritor. Estrito: campo desconhecido ou fora
+/// <summary>ADR-0073: os blocos opcionais <c>Energy</c>, <c>Forms[]</c>, <c>Cast</c> e <c>Toll</c> (#1158) de um descritor. Estrito: campo desconhecido ou fora
 /// da faixa recusa o cenário citando o descritor e o campo.</summary>
 internal static class PowerRealtimeLoader
 {
@@ -30,16 +30,17 @@ internal static class PowerRealtimeLoader
 
     private static string At(string id, string field) => $"Extraordinary.Descriptors[{id}].{field}";
 
-    internal static Result<(PowerEnergyDescriptor? Energy, IReadOnlyList<PowerFormDescriptor>? Forms, PowerCastDescriptor? Cast, string? Name)> Load(JsonObject item, string id)
+    internal static Result<(PowerEnergyDescriptor? Energy, IReadOnlyList<PowerFormDescriptor>? Forms, PowerCastDescriptor? Cast, string? Name, PowerTollDescriptor? Toll)> Load(JsonObject item, string id)
     {
         try
         {
-            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?, string?)>.Ok(
-                (Energy(item["Energy"], At(id, "Energy")), Forms(item["Forms"], id), Cast(item["Cast"], At(id, "Cast")), Text(item, $"Extraordinary.Descriptors[{id}]", "Name")));
+            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?, string?, PowerTollDescriptor?)>.Ok(
+                (Energy(item["Energy"], At(id, "Energy")), Forms(item["Forms"], id), Cast(item["Cast"], At(id, "Cast")), Text(item, $"Extraordinary.Descriptors[{id}]", "Name"),
+                    Toll(item["Toll"], At(id, "Toll"))));
         }
         catch (FieldError error)
         {
-            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?, string?)>.Fail(error.Message);
+            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?, string?, PowerTollDescriptor?)>.Fail(error.Message);
         }
     }
 
@@ -114,6 +115,39 @@ internal static class PowerRealtimeLoader
         if (node is null) return null;
         var block = Object(node, at, "EffectId", "WindupMs", "DurationMs", "CooldownMs");
         return new PowerCastDescriptor(Text(block, at, "EffectId"), Whole(block, at, "WindupMs"), Whole(block, at, "DurationMs"), Whole(block, at, "CooldownMs"));
+    }
+
+    private static PowerTollDescriptor? Toll(JsonNode? node, string at)
+    {
+        if (node is null) return null;
+        var block = Object(node, at, "StrainPerUse", "RestPerHour", "CostPercentPerStrain", "HealthPerMissing", "WearPerDay", "Harms");
+        if (block.Count == 0) throw new FieldError($"{at}: diga ao menos um campo");
+        double perMissing = Number(block, at, "HealthPerMissing", 0, 0, 100);
+        if (block["Harms"] is not (null or JsonArray)) throw new FieldError($"{at}.Harms: deve ser uma lista");
+        if (block["Harms"] is JsonArray { Count: > PowerTollDescriptor.MaxHarms }) throw new FieldError($"{at}.Harms: no máximo {PowerTollDescriptor.MaxHarms}");
+        var harms = new List<PowerHarmRule>();
+        foreach (var entry in block["Harms"] as JsonArray ?? [])
+        {
+            string any = $"{at}.Harms[]";
+            var rule = Object(entry, any, "Harm", "Chance", "AboveStrain", "Overdrawn", "CareDays");
+            string harm = Text(rule, any, "Harm") ?? throw new FieldError($"{any}.Harm: campo obrigatório ausente");
+            if (PowerFormTokens.Harm(harm) is { IsSuccess: false, Error: var error }) throw new FieldError($"{any}.Harm: {error}");
+            string of = $"{at}.Harms[{harm}]";
+            bool overdrawn = false;
+            if (rule["Overdrawn"] is { } flag && !(flag is JsonValue value && value.TryGetValue(out overdrawn))) throw new FieldError($"{of}.Overdrawn: use true ou false");
+            if (overdrawn && perMissing == 0) throw new FieldError($"{of}.Overdrawn: pede HealthPerMissing no poder, senão nunca falta");
+            double care = Number(rule, of, "CareDays", 0, 0, 36_500);
+            if (care > 0 && PowerFormTokens.Harm(harm).Value.Kind is PowerFormTokens.Wound or PowerFormTokens.Age)
+                throw new FieldError($"{of}.CareDays: só vale para health, sight e hearing");
+            harms.Add(new PowerHarmRule(harm, Number(rule, of, "Chance", 1, 0, 1), Number(rule, of, "AboveStrain", 0, 0, MaxNumber), overdrawn, care));
+        }
+        return new PowerTollDescriptor(
+            Number(block, at, "StrainPerUse", 1, 0, MaxNumber),
+            Number(block, at, "RestPerHour", 0, 0, MaxNumber),
+            Number(block, at, "CostPercentPerStrain", 0, 0, 1000),
+            perMissing,
+            Number(block, at, "WearPerDay", 0, 0, 100),
+            harms);
     }
 
     private static string? Known(string token, ExtraordinaryMechanicKind kind) =>

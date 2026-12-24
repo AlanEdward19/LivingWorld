@@ -31,6 +31,7 @@ public static class DemographyReportCommand
             naturalWaterRules: CityLayoutSwitch.NaturalWaterRules(), // AD-185
             costWeights: Environment.GetEnvironmentVariable("LW_REGION") == "1" ? ScenarioRunner.RegionalCostWeights : null, // #178: o mapa de região, onde a água custa horas
             presenceRules: PresenceSwitch.Rules(), // #68
+            dearthRules: DearthSwitch.Rules(), // #191
             observe: powers is null ? null : world => { powerTallies[i] = new PowerGeneticsReport.Tally(world); return null; },
             afterMonth: powers is null ? null : (_, m) => powerTallies[i]!.SampleMonth(m)));
         Console.Write(DemographyReport.Summarize(runs, years, warmupYears, ScenarioRunner.DefaultCalendar.HoursPerYear));

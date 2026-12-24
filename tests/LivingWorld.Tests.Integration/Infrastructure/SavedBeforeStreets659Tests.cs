@@ -72,6 +72,18 @@ public class SavedBeforeStreets659Tests
         Assert.Equal(recorded[3..], StreetLayoutStats.LotLines(again));
     }
 
+    /// <summary>#1197: a vila em carestia, com a cozinha do celeiro aberta, gravada pela <c>main</c> do #909 (sem <c>TableShareOfReaping</c>), abre com o hash
+    /// que ela gravou. Um campo com valor escrito ao reabrir recusava o jogo salvo.</summary>
+    [Fact]
+    public void A_village_saved_with_its_dearth_kitchen_open_before_the_table_share_opens_with_its_hash()
+    {
+        var (_, world, recorded, _) = Open("cozinha-aberta-sem-parte-da-mesa");
+        Assert.Equal(recorded[1], WorldSnapshot.CanonicalHash(world));
+        Assert.NotEmpty(world.Dearth!.Kitchens);
+        Assert.Null(world.DearthRules!.Kitchen!.TableShareOfReaping);
+        Assert.Equal(LivingWorld.Domain.Economy.DearthKitchenRules.DefaultTableShare, world.DearthRules.Kitchen.TableShare);
+    }
+
     /// <summary>O hash do que se leu, na forma em que foi gravado: estes mundos são de antes de a tecnologia por cidade sair (#175) e, depois de abertos, já vêm convertidos.</summary>
     private static string? SavedHash(string name)
     {

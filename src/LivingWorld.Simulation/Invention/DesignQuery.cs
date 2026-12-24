@@ -24,7 +24,13 @@ public sealed record DesignView(
     int Id, bool Lost, long InventorId, long Tick, int ParentId, int SecondParentId, string Origin,
     IReadOnlyList<DesignPartView> Parts, IReadOnlyList<MaterialLookView> Materials,
     bool Works, string Failure, int SpeedMmS, long PayloadKg, int DraftMm, int MetacentricMm, int Knowers, int Items,
-    int Accounts = 0, long LostTick = 0, string Function = "crossing", HoldsView? Holds = null);
+    int Accounts = 0, long LostTick = 0, string Function = "crossing", HoldsView? Holds = null, PreparationView? Preparation = null);
+
+/// <summary>#177: o que um preparado (função "remedy" ou "contraceptive") é e o que o avaliador mediu: a doença que trata (0 = não
+/// engravidar), a mistura (substância e doses), a parte dos casos que evita e a toxicidade (0..1), quem usa agora e se alguém já confirmou o que era suspeita.</summary>
+public sealed record PreparationView(int Target, string TargetName, IReadOnlyList<PreparationPartView> Mix, double Efficacy, double Toxicity, int Minutes, int Users, bool Confirmed = false);
+
+public sealed record PreparationPartView(int Substance, string Name, int Doses);
 
 /// <summary>O que um design de carregar mede (AD-147): volume oco e a parte estanque (ml), massa própria e carga que aguenta (g), e
 /// se se prende ao corpo. Nulo nos designs de travessia.</summary>
@@ -43,6 +49,9 @@ public static class DesignQuery
                 ledger.Known.Count(k => k.DesignId == d.Id && world.FindNpc(new NpcId(k.NpcId)) is { IsAlive: true }),
                 ledger.Items.Count(i => i.DesignId == d.Id), FunctionName(ledger.FunctionOf(d.Id))))
             .Concat(ledger.Tombstones.Select(t => new DesignListing(t.DesignId, true, false, 0, 0)))
+            .Concat((ledger.Chemistry?.Preparations ?? []).Select(p => new DesignListing(p.Id, false, true,
+                ledger.Chemistry!.Known.Count(k => k.DesignId == p.Id), 0, FunctionName(p))))
+            .Concat((ledger.Chemistry?.Lost ?? []).Select(t => new DesignListing(t.DesignId, true, false, 0, 0)))
             .OrderBy(l => l.Id).ToList();
     }
 
@@ -51,7 +60,9 @@ public static class DesignQuery
         if (world.Invention is not { } ledger || world.InventionRules is not { } rules) return Result<DesignView>.Fail(Unknown);
         if (ledger.FindDesign(id) is not { } design)
         {
-            foreach (var t in ledger.Tombstones)
+            if (ledger.Chemistry?.Find(id) is { } preparation && rules.Chemistry is { } chemistry)
+                return Result<DesignView>.Ok(Of(world, ledger.Chemistry, preparation, chemistry));
+            foreach (var t in ledger.Tombstones.Concat(ledger.Chemistry?.Lost ?? []))
                 if (t.DesignId == id)
                     return Result<DesignView>.Ok(new DesignView(id, true, t.InventorId, t.InventedTick, 0, 0, "", [], [], false, "", 0, 0, 0, 0, 0, 0,
                         t.Accounts, t.LostTick));
@@ -76,6 +87,19 @@ public static class DesignQuery
             parts, materials, Works(ledger, design, rules), failure.ToString(), perf.SpeedMmS, perf.PayloadG / 1000,
             perf.DraftMm, perf.MetacentricMm, knowers, items, Function: FunctionName(ledger.FunctionOf(id)),
             Holds: carry ? new HoldsView(held.InnerMl, held.WatertightMl, held.MassG, held.CapacityG, held.Worn) : null));
+    }
+
+    private static string FunctionName(Preparation p) => p.Target == ChemistryRules.Fertility ? "contraceptive" : "remedy";
+
+    private static DesignView Of(WorldState world, ChemistryLedger ledger, Preparation p, ChemistryRules rules)
+    {
+        var effect = rules.Target(p.Target) is { } target ? ChemistryEvaluator.Evaluate(p.Ingredients, target, rules) : default;
+        string name = p.Target == ChemistryRules.Fertility ? rules.Axes[0] : world.DiseaseRules.Find(p.Target)?.Name ?? "";
+        return new DesignView(p.Id, false, p.InventorId, p.Tick, p.ParentId, 0, nameof(DesignOrigin.Invented), [], [],
+            effect.Works, effect.Failure.ToString(), 0, 0, 0, 0, ledger.Known.Count(k => k.DesignId == p.Id), 0, Function: FunctionName(p),
+            Preparation: new PreparationView(p.Target, name,
+                p.Ingredients.Select(i => new PreparationPartView(i.Substance, rules.Substance(i.Substance)?.Name ?? "", i.Doses)).ToList(),
+                effect.EfficacyPm / 1000.0, effect.ToxicityPm / 1000.0, effect.Minutes, ledger.Users.Count(u => u.PreparationId == p.Id), p.ConfirmedTick is not null));
     }
 
     internal static string FunctionName(byte function) =>

@@ -39,13 +39,25 @@ internal static class Strangers
 
     // ---- a queda ----
 
-    /// <summary>Procura sinal de gente e mira a maior povoação, com um erro pequeno: o lugar fica certo antes de chegar.</summary>
-    public static void Aim(WorldState world, TickContext ctx, CosmosWorld cosmos, string id, long atMs)
+    /// <summary>Procura sinal de gente e mira a maior povoação, com um erro pequeno: o lugar fica certo antes de chegar. #1179: o que houve no caminho
+    /// pode tirá-la do rumo, e uma ordem pode dizer a célula; falso = desce longe do mapa.</summary>
+    public static bool Aim(WorldState world, TickContext ctx, CosmosWorld cosmos, Castaway who)
     {
-        var rng = ctx.OneShot($"{id}-fall");
+        if (who.Passage is { Away: true }) return false;
+        var rng = ctx.OneShot($"{who.Id}-fall");
         double Off() => cosmos.Rules.Events.Flight.AimErrorKm / CellKm * QuantitativeGenetics.Normal(rng);
         var center = Settlement(world) ?? new CellCoord(world.Map.Width / 2, world.Map.Height / 2);
-        Landings.Aim(world, id, CosmosEventKind.Arrival, atMs, (long)Math.Round(center.X + Off()), (long)Math.Round(center.Y + Off()));
+        long x = (long)Math.Round(center.X + Off()), y = (long)Math.Round(center.Y + Off());
+        if (who.Passage is { Cell: { } cell }) (x, y) = cell;
+        else if (who.Passage is { OffKm: > 0 and var off })
+        {
+            double turns = rng.NextDouble();
+            x += (long)Math.Round(off / CellKm * DeterministicMath.CosTurns(turns));
+            y += (long)Math.Round(off / CellKm * DeterministicMath.SinTurns(turns));
+            if (x < 0 || y < 0 || x >= world.Map.Width || y >= world.Map.Height) return false;
+        }
+        Landings.Aim(world, who.Id, CosmosEventKind.Arrival, who.EndMs, x, y);
+        return true;
     }
 
     private static CellCoord? Settlement(WorldState world)
@@ -58,13 +70,19 @@ internal static class Strangers
     public static void Fall(WorldState world, TickContext ctx, CosmosWorld cosmos, Castaway who)
     {
         var rules = cosmos.Rules.Events.Flight;
-        if (Landings.Find(world, who.Id) is null) Aim(world, ctx, cosmos, who.Id, who.Voyage.ArriveMs);
+        if (Landings.Find(world, who.Id) is null && !Aim(world, ctx, cosmos, who))
+        {
+            // desceu onde ninguém daqui a vê: só o registro sabe, e a causa dele é o fim do mundo de que fugiu
+            if (who.End.StartMs <= ctx.CurrentMs) Lost(ctx, who.Id, "far", End(world, ctx, who));
+            else CosmosSystem.Later(world, who.End.StartMs, CosmosSystem.Fall, who);
+            return;
+        }
         var fall = Landings.Touch(world, Landings.Find(world, who.Id)!);
         // quem partiu no primeiro aviso pode chegar antes do fim: aí o fim entra no registro no dia dele
         long? ended = who.End.StartMs <= ctx.CurrentMs ? End(world, ctx, who) : null;
         if (ended is null) CosmosSystem.Later(world, who.End.StartMs, CosmosSystem.Ended, who);
         long fell = ctx.LogEvent(WorldEventKind.StrangerFell,
-            $"{who.Id}|{who.From.Id}|{who.Voyage.DepartMs}|{Num(who.Voyage.ShipYears)}|{Num(who.Voyage.DistanceLy)}|{fall.X}|{fall.Y}|{who.End.Id}|{who.End.StartMs}", Source, ended);
+            $"{who.Id}|{who.From.Id}|{who.Voyage.DepartMs}|{Num(who.AboardYears)}|{Num(who.Voyage.DistanceLy)}|{fall.X}|{fall.Y}|{who.End.Id}|{who.End.StartMs}", Source, ended);
         fall = fall with { Event = fell, Stage = SkyFallStage.Done };
 
         var (omens, seen) = (cosmos.Rules.Events.Omens, cosmos.Rules.Events.Falling.SeenKm);
@@ -132,7 +150,7 @@ internal static class Strangers
         var npc = new Npc(
             id, PersonNaming.NameStranger(world, near.Culture, sex, id), sex,
             world.CurrentDate.AddHours(-(long)(who.ArriveAgeYears * world.Calendar.HoursPerYear)), near.Culture, at,
-            motherId: null, fatherId: null, household: null, health: 100,
+            motherId: null, fatherId: null, household: null, health: who.Passage is { } trip ? Math.Clamp((int)Math.Ceiling(100 * trip.Health), 1, 100) : 100,
             personality: Personality.RollFrom(Rng("personality")), profession: ProfessionType.None, currentLocation: at,
             rateGene: RateGene.RollInitial(Rng("rategene")), vitality: HeredityService.RollInitialVitality(Rng("vitality")),
             upbringing: HeredityService.RollInitialUpbringing(Rng("upbringing")), city: near.City,

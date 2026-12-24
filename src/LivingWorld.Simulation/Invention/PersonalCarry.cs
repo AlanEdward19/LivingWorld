@@ -290,7 +290,7 @@ public static class PersonalCarry
         }
         var food = new ResourceType(econ.FoodResourceId);
         if (econ.FreshFoodResourceId > 0 && ledger.CarriedQuantity(npc.Id.Value, econ.FreshFoodResourceId) > 0) food = new ResourceType(econ.FreshFoodResourceId); // #176: o fresco primeiro
-        if (100 - npc.HungerAt(tick) > deficit && ledger.CarriedQuantity(npc.Id.Value, food.Id) > 0)
+        if (100 - npc.HungerAt(tick) > deficit && ledger.CarriedQuantity(npc.Id.Value, food.Id) > 0 && !LivingWorld.Simulation.Economy.Relief.DearthKitchen.Spoken(world, npc.Id.Value, food.Id)) // #191: o da panela é de quem espera
         {
             ledger.Carry(npc.Id.Value, food.Id, -1);
             npc.SetHunger(Math.Max(npc.HungerAt(tick), ObjectUse.ConsumeLevel(world, food, ObjectEffectTargets.Hunger)), tick);
@@ -308,7 +308,8 @@ public static class PersonalCarry
         if (!ledger.CarriesAnything(npc.Id.Value)) return false;
         var econ = world.EconomyRules;
         return (100 - npc.ThirstAt(tick) > urgencyThreshold && ledger.CarriedQuantity(npc.Id.Value, econ.WaterResourceId) > 0)
-            || (100 - npc.HungerAt(tick) > urgencyThreshold && (ledger.CarriedQuantity(npc.Id.Value, econ.FoodResourceId) > 0
+            || (100 - npc.HungerAt(tick) > urgencyThreshold && ((ledger.CarriedQuantity(npc.Id.Value, econ.FoodResourceId) > 0
+                    && !LivingWorld.Simulation.Economy.Relief.DearthKitchen.Spoken(world, npc.Id.Value, econ.FoodResourceId))
                 || (econ.FreshFoodResourceId > 0 && ledger.CarriedQuantity(npc.Id.Value, econ.FreshFoodResourceId) > 0)));
     }
 

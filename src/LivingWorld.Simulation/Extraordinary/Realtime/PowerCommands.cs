@@ -29,7 +29,7 @@ public static class PowerCommands
             return $"{PlayerCommands.NotFound} powerId: {npc.Name} não porta o poder '{powerId}'";
         if (!ExtraordinaryInvocationEngine.IsAvailable(power.Mode, ExtraordinaryInvocationOrigin.Authored, carrier.IsManifested))
             return $"{PlayerCommands.Conflict} powerId: o poder age sozinho ou não está manifestado";
-        if (PowerEmissions.WeaknessOf(world, npc, carrier) is { } type) return $"{PlayerCommands.Conflict} powerId: '{type}' enfraquece {npc.Name}";
+        if (PowerEmissions.WeaknessOf(world, npc, carrier, powerId) is { } type) return $"{PlayerCommands.Conflict} powerId: '{type}' enfraquece {npc.Name}";
         long wait = PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId));
         if (wait > 0) return string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} powerId: o poder ainda se recupera (faltam {wait} ms)");
         return ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, powerId, power.Costs) is { } cost ? $"{PlayerCommands.Conflict} {cost}" : null;
@@ -88,12 +88,16 @@ public static class PowerCommands
         PowerEmissions.Refresh(world, ctx, npc);
         StopCharge(world, ctx, npc);
         var done = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, powerId, target ?? npc.Id, cell, targetHeightM: heightM);
-        if (done.IsSuccess) PowerArtifacts.Wear(world, ctx, npc);
+        if (done.IsSuccess && npc.IsAlive) PowerArtifacts.Wear(world, ctx, npc);
         long ready = world.CarrierOf(npc.Id) is { } after ? PowerCasts.ReadyInMs(world, after, PowerCasts.TimerKey(powerId)) : 0;
         return Result<PowerUseResult>.Ok(new PowerUseResult(powerId, done.IsSuccess, done.Error, ready));
     }
 
     /// <summary>O voo que este poder já sustenta, ou nulo.</summary>
+    /// <summary>Já voa ou escala por este poder? Usá-lo de novo só muda a altura.</summary>
+    internal static bool Holds(WorldState world, Npc npc, string powerId) =>
+        Steering(world, npc, powerId) is not null || PowerMobility.Climbing(world, npc, powerId) is not null;
+
     private static PowerAscend? Steering(WorldState world, Npc npc, string powerId)
     {
         if (PowerMobility.AirOf(world, npc) is not { Kind: PowerAir.Flight } air || air.PowerId != powerId || PowerEffects.Find(world, powerId) is not { } power) return null;
@@ -121,7 +125,22 @@ public static class PowerCommands
         PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { ChargeFromMs = world.CurrentDate.TotalMilliseconds } });
         PowerForms.PlanTraining(world, npc);
         PowerForms.Reschedule(world, ctx, npc);
+        if (npc.ControllerId is not null && FullAtMs(world, npc) is { } full) PlayerStance.LookBy(world, npc, full); // #958
         return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>#958: quando a reserva que ele carrega enche, no saldo de agora; nulo se não carrega ou se o gasto vence a carga.</summary>
+    internal static long? FullAtMs(WorldState world, Npc npc)
+    {
+        if (world.CarrierOf(npc.Id) is not { Runtime: { ChargeFromMs: not null, EnergyPerHour: > 0 } runtime } carrier) return null;
+        long missing = Math.Max(0, PowerEnergy.MaxMilli(world, carrier) - PowerEnergy.NowMilli(world, carrier));
+        return world.CurrentDate.TotalMilliseconds + (long)Math.Ceiling(missing / 1000.0 / runtime.EnergyPerHour * WorldMillis.PerHour);
+    }
+
+    /// <summary>#958: com a reserva cheia não há o que carregar: a carga do corpo conduzido acaba, mesmo que o "soltei a tecla" tenha se perdido.</summary>
+    internal static void StopFullCharge(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (npc.ControllerId is not null && FullAtMs(world, npc) <= world.CurrentDate.TotalMilliseconds) StopCharge(world, ctx, npc);
     }
 
     /// <summary>Andar, usar, trocar de forma ou apanhar encerra a carga (o que já carregou fica).</summary>
@@ -137,6 +156,7 @@ public static class PowerCommands
     {
         if (formId is not null) return PowerForms.Switch(world, ctx, npc, formId);
         if (world.CarrierOf(npc.Id)?.Runtime?.FormId is null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} formId: nenhuma forma ativa");
+        if (PowerWeakness.HoldsForm(world.CarrierOf(npc.Id)!)) return Result<Unit>.Fail(PowerForms.HeldRefusal(npc));
         PowerForms.Leave(world, ctx, npc, "vontade");
         return Result<Unit>.Ok(Unit.Value);
     }

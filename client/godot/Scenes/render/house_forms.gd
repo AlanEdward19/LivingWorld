@@ -34,6 +34,8 @@ const OLD_LARGE: Array[String] = ["hipped", "timbered", "gambrel", "cottage"]
 const NEW_HOMES: Array[String] = ["gable", "flat", "hipped", "shed"]
 const SMALL_CELLS := 28 ## até aqui (células de planta) a casa antiga é das pequenas; a do motor cresce com os moradores e a posse
 
+const SETBACK := 0.004 ## #965: a parede da divisa recua um fio onde há janela acima da vizinha: o vidro aparece sem passar da linha
+
 static var _meshes: Dictionary = {} ## "forma|medidas" -> {roof, gable}
 
 
@@ -201,7 +203,7 @@ static func _gable(made: Dictionary) -> ArrayMesh:
 	var profile: PackedVector2Array = made.profile
 	var wall := 0.22
 	for side: float in [-1.0, 1.0]:
-		var outer: float = side * made.along / 2.0
+		var outer: float = side * (made.along / 2.0 - (SETBACK if int(made.get("flush", 0)) & (1 if side < 0.0 else 2) != 0 else 0.0))
 		var inner: float = side * (made.along / 2.0 - wall)
 		for i in profile.size() - 1:
 			var a := profile[i]

@@ -13,7 +13,7 @@ namespace LivingWorld.Tests.Integration.Cities;
 /// <c>LW_MENU_YEARS</c> (padrão 20), <c>LW_MENU_SEEDS</c> (1,2,7), <c>LW_MENU_PERIODS</c> (os três do menu), <c>LW_MENU_PAR</c>
 /// (mundos em paralelo, padrão 2) e <c>LW_MENU_PATCH</c> (objeto JSON fundido no payload, para ablação: ex.
 /// <c>{"Climate":{"Weather":{"Enabled":false}}}</c>). #489: <c>LW_MENU_LONELY=1</c> anda de hora em hora e escreve as linhas <c>solidao</c>
-/// (<see cref="LonelinessTally"/>); #202: <c>LW_MENU_DISTRESS=1</c>, a linha <c>aflicao</c>; #677: <c>LW_MENU_BANISH=ano</c> bane, no fim desse ano, o mais rico sem casa com adulto nem herdeiro (a moeda
+/// (<see cref="LonelinessTally"/>); #202: <c>LW_MENU_DISTRESS=1</c>, a linha <c>aflicao</c>; <c>LW_PRESENCE=off</c> e <c>LW_DEARTH=off</c> tiram a regra; #677: <c>LW_MENU_BANISH=ano</c> bane, no fim desse ano, o mais rico sem casa com adulto nem herdeiro (a moeda
 /// que sai com ele fica no RESUMO); <c>LW_AD192</c> como na vila de código (<c>StreetRules.WithAd192Mode</c>), para o pareado.</summary>
 [Trait("Category", "Report")]
 public class MenuWorldsYearsReport
@@ -234,6 +234,9 @@ public class MenuWorldsYearsReport
         if (Environment.GetEnvironmentVariable("LW_AD192") is { Length: > 0 } ad192) // #489: o pareado das regras da saída (nowentout, noleftalone...)
             root["CityLayout"] = System.Text.Json.JsonSerializer.SerializeToNode(LivingWorld.Domain.Cities.CityLayoutRules.Default with
             { Streets = LivingWorld.Domain.Cities.StreetRules.Default.WithAd192Mode(ad192) });
+        // #202, #191: o braço sem a regra, no mesmo binário (tira o bloco do cenário)
+        if (Environment.GetEnvironmentVariable("LW_PRESENCE") == "off") root.Remove("Presence");
+        if (Environment.GetEnvironmentVariable("LW_DEARTH") == "off") root.Remove("Dearth");
         if (!string.IsNullOrEmpty(patch)) Merge(root, JsonNode.Parse(patch)!.AsObject());
         var loaded = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         if (!loaded.IsSuccess) throw new InvalidOperationException($"{period}: {loaded.Error}");
@@ -271,6 +274,8 @@ public class MenuWorldsYearsReport
             world.NaturalWaterRules = world.NaturalWaterRules with { Fetch = world.NaturalWaterRules.Fetch with { NoEmptyTrips = false } };
         if (off.Contains("customary") && world.CrimeRules is { } crime)
             world.CrimeRules = crime with { Justice = crime.Justice with { CustomaryValue = false } };
+        if (off.Contains("court") && world.CrimeRules is { } courts) // #165: sem a corte como gente nem a pena proporcional
+            world.CrimeRules = courts with { Court = null };
         if (off.Contains("canearn"))
             world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { IncomeNeedNeedsWork = false } };
         if (off.Contains("anystall"))

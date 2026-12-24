@@ -56,13 +56,15 @@ public static class DecisionContextBuilder
         bool canEarn = npc.Wallet.Amount >= 1 || CanEarn(world, npc); // só pesa sem moeda (IncomeNeed): o caminho comum não procura obra
 
         var (planHunger, planThirst) = PlanLines(world, npc);
+        var culture = world.CultureModel; // #115: referências ao que já existe, nada alocado por decisão
+        var values = culture is null ? null : LivingWorld.Simulation.Cultures.CultureMechanic.ValuesOf(world, culture, npc);
 
         // AD-197m: a decisão sem rastro reaproveita o mesmo contexto de NPC em NPC no tick
         return reuseContext is not null
             ? reuseContext.Reset(npc.Id, tick, needs, body, household, memories, beliefs, relationships, powers, personality, current, previews,
-                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst)
+                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst, values, culture)
             : new DecisionContext(npc.Id, tick, needs, body, household, memories, beliefs, relationships, powers, personality, current, previews,
-                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst);
+                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst, values, culture);
     }
 
     /// <summary>#278: o fator de urgência do plano do dia sobre a fome e a sede (o nível abaixo do qual pesam agora; 0 = nada). Só quem tem catálogo de necessidades e plano paga: o mundo grande sai no primeiro teste.</summary>
@@ -124,7 +126,7 @@ public static class DecisionContextBuilder
         LivingWorld.Simulation.Cognition.KnowledgeMechanic.Recall(world, npc.Id, needs, DefaultMemoryRecallCount, llmRules ?? LlmRules.Default);
 
     internal static IReadOnlyList<Knowledge> BuildBeliefSlice(WorldState world, Npc npc) =>
-        NpcBeliefQuery.KnowledgeOf(world, npc.Id);
+        LivingWorld.Simulation.Cognition.Gossip.BeliefsWith(NpcBeliefQuery.KnowledgeOf(world, npc.Id), npc.Psyche); // #144: mais o que ela mesma viu ou ouviu
 
     internal static IReadOnlyList<RelationshipFact> BuildRelationshipSlice(WorldState world, Npc npc) =>
         KnownRelationshipsOf(world, npc.Id);

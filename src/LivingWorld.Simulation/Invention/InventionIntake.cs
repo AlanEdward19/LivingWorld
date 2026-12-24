@@ -122,6 +122,7 @@ public static class InventionIntake
             if (kind == WorldEventKind.Starvation) world.InventionTally.StarvedAway++; else world.InventionTally.DehydratedAway++;
         }
         Forget(world, dead, tick);
+        ChemistryInvention.Forget(world, dead, tick); // #177
         PersonalCarry.Forget(world, dead, ctx, eventId); // AD-147: o que levava fica com a casa; AD-168: longe dela, no chão
     }
 

@@ -48,13 +48,14 @@ public sealed class NatalitySystem : ISimulationSystem
         {
             var mother = alive[i];
             if (mother.Sex != Sex.Female || mother.PregnantUntil is not null) continue;
+            if (mother.ControllerId is not null) continue; // #923: ter um filho é de quem conduz (no casamento, a escolha é a #955)
             if (mother.Reproduction is { } history && history.InfecundUntilTick > now) continue;
 
             // AD-139: casada concebe pelo ciclo (sexo regular); quem não é casada, só no mês em que houve sexo
             var spouse = FindLivingSpouse(world, mother);
             double sexChance = 1.0;
             var partner = spouse ?? (intimacy.Enabled ? NonMaritalPartner(world, mother, intimacy, now, out sexChance) : null);
-            if (partner is null) continue;
+            if (partner is null or { ControllerId: not null }) continue; // #923: o pai conduzido também
 
             // Mesmo teto de população viva usado por split-on-death (fase 16.4).
             if (populationRules.RemainingAliveSlots(alive.Count) <= 0) return;
@@ -108,11 +109,11 @@ public sealed class NatalitySystem : ISimulationSystem
 
     /// <summary>Com quem uma mulher sem cônjuge pode ter sexo neste mês (AD-139) e a chance de ter: o namorado, o amante
     /// (caso com um casado) ou alguém de quem ela gosta e que gosta dela; a chance da norma vezes o temperamento dos dois
-    /// (impulsividade e aversão a risco, já com o impulso da adolescência).</summary>
+    /// (impulsividade e aversão a risco, já com o impulso da adolescência). #923: quem um jogador conduz não entra nisso sozinho.</summary>
     internal static Npc? NonMaritalPartner(WorldState world, Npc woman, IntimacyRules rules, long now, out double chance)
     {
         chance = 0;
-        if (!Endocrine.IsPubertal(world, woman, now)) return null;
+        if (woman.ControllerId is not null || !Endocrine.IsPubertal(world, woman, now)) return null;
         Npc? partner;
         double basis;
         if (woman.CourtingWith is { } c && world.FindNpc(c) is { IsAlive: true, Sex: Sex.Male } suitor && suitor.CourtingWith == woman.Id)
@@ -122,7 +123,7 @@ public sealed class NatalitySystem : ISimulationSystem
             (partner, basis) = (lover, rules.LoverPerMonth);
         else
             (partner, basis) = (CasualPartner(world, woman, rules), rules.CasualPerMonth);
-        if (partner is null || basis <= 0 || !Endocrine.IsPubertal(world, partner, now)) return null;
+        if (partner is null or { ControllerId: not null } || basis <= 0 || !Endocrine.IsPubertal(world, partner, now)) return null;
         chance = Math.Clamp(basis * Temperament(world, woman, now) * Temperament(world, partner, now), 0, 1);
         return partner;
     }
@@ -177,7 +178,7 @@ public sealed class NatalitySystem : ISimulationSystem
         for (int i = 0; i < targets.Count && i < relations.Count; i++)
         {
             if (relations[i].Affection < bestAffection) continue;
-            if (world.FindNpc(targets[i]) is not { IsAlive: true, Sex: Sex.Male } man || man.City != woman.City) continue;
+            if (world.FindNpc(targets[i]) is not { IsAlive: true, Sex: Sex.Male, ControllerId: null } man || man.City != woman.City) continue;
             if (!world.Relationships.TryGetValue(new RelationshipKey(man.Id, woman.Id), out var back) || back.Affection < rules.CasualAffectionMin) continue;
             if (Kinship.IsTaboo(world, woman, man)) continue;
             (best, bestAffection) = (man, relations[i].Affection);
@@ -189,13 +190,16 @@ public sealed class NatalitySystem : ISimulationSystem
     /// a inventou), ela é usuária (sorteio fixo contra a norma) e já tem os filhos que quer. Sem tecnologia: 0, sem custo.</summary>
     public static double ContraceptiveProtection(WorldState world, Npc woman)
     {
+        // #177: com a química no mundo vale o que ela mesma usa e o efeito medido, nunca uma categoria de tecnologia
+        if (LivingWorld.Simulation.Invention.ChemistryInvention.Rules(world) is { } chemistry)
+            return LivingWorld.Simulation.Invention.ChemistryInvention.Protection(world, chemistry, woman);
         if (world.Technologies.Count == 0) return 0;
         var rules = world.PopulationRules.Fertility.Contraception;
         if ((woman.Reproduction?.Parity ?? 0) < rules.DesiredChildren) return 0;
         double best = 0;
         foreach (var tech in world.Technologies)
         {
-            if (tech.Category != rules.Category || tech.Culture != woman.Culture || !tech.AdoptedBy.Contains(woman.City)) continue;
+            if (tech.Category != rules.Category || !LivingWorld.Simulation.Cultures.CultureMechanic.Knows(world, tech, woman.Culture) || !tech.AdoptedBy.Contains(woman.City)) continue;
             double axes = tech.Vector.Axes.Length == 0 ? 0 : tech.Vector.Axes.Average();
             best = Math.Max(best, Math.Clamp(axes / Math.Max(1, rules.AxisMax), 0, 1) * rules.MaxEfficacy);
         }
@@ -367,6 +371,7 @@ public sealed class NatalitySystem : ISimulationSystem
         }
 
         ApplyDeliveryStrain(mother, physiology, risk);
+        LivingWorld.Simulation.Invention.ChemistryInvention.OnBirth(world, mother, father); // #177: um filho a mais do que a casa quer
         PostpartumMood(world, ctx, mother, now);
         LivingWorld.Simulation.Health.Lactation.RefreshHousehold(world, mother, now);
     }
@@ -400,7 +405,8 @@ public sealed class NatalitySystem : ISimulationSystem
         if (father is { IsAlive: true })
         {
             outcome = "abandono";
-            bool free = FindLivingSpouse(world, father) is null && (father.Union?.CourtFromTick ?? 0) <= ctx.CurrentTick
+            bool free = father.ControllerId is null && mother.ControllerId is null // #923: quem é conduzido não é casado à força pelo motor
+                && FindLivingSpouse(world, father) is null && (father.Union?.CourtFromTick ?? 0) <= ctx.CurrentTick
                 && (father.CourtingWith is null || father.CourtingWith == mother.Id) && !Kinship.IsTaboo(world, mother, father);
             double accept = rules.ForcedMarriageShare * (0.5 + father.Personality.Loyalty / 100.0);
             if (free && ctx.OneShot($"natality-shows-{mother.Id.Value}-{evt.Id}").NextDouble() < accept)
@@ -470,6 +476,8 @@ public sealed class NatalitySystem : ISimulationSystem
         LivingWorld.Simulation.Population.Body.BodyGrowth.InitializeNewborn(world, baby, mother, father);
 
         baby.JoinCity(mother.City);
+        // #115: sem ontogenia ninguém aprende a falar mês a mês; o filho de quem mudou de povo fala a língua que ela fala
+        if (!world.OntogenyRules.Enabled && mother.NativeLanguage is { } spoken) baby.SetNativeLanguage(spoken);
         world.AddNpc(baby);
         if (world.OntogenyRules.Enabled)
             baby.SetDevelopment(LivingWorld.Domain.Ontogeny.DevelopmentState.Newborn);

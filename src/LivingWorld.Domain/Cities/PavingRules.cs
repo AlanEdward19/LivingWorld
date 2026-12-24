@@ -3,7 +3,7 @@ using LivingWorld.Domain.Shared;
 namespace LivingWorld.Domain.Cities;
 
 /// <summary>Quem descobre como calçar a rua (AD-176; #175: separado da emergência antiga, que saiu). Bloco <c>Paving</c> do cenário; ausente =
-/// ninguém descobre. As contas da obra e do chão continuam em <see cref="StreetRules"/>.</summary>
+/// ninguém descobre. Vale também para o saber de cavar poço (#194). As contas da obra e do chão continuam em <see cref="StreetRules"/>.</summary>
 /// <param name="Enabled">Alguém pode descobrir a técnica.</param>
 /// <param name="AxisMax">Teto de cada eixo da técnica; o de habilidade diz se ela chega à pedra.</param>
 /// <param name="MinSkill">Habilidade (0–100) que alguém da cidade precisa ter.</param>

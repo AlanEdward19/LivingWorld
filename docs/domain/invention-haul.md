@@ -23,6 +23,9 @@ Cada cidade tem um pasto comum finito, com crescimento logístico, parado com ne
 deixa de trabalhar, não cruza e morre. O filhote só obedece depois de domado por quem na casa sabe lidar com animal; o saber se aprende
 lidando e passa a quem mora junto. A casa com adultos demais vende a quem não tem. Eventos: nascimento, morte (com causa) e venda.
 
+Os limiares e as taxas (corpo que trabalha e que cruza, ração que mantém, velhice, doma, ensino, preço do não domado) são dado do bloco:
+`HaulRules`, um campo com sua unidade para cada um. Fora da faixa, o cenário não abre e o erro diz o campo.
+
 ## Frete
 O insumo de uma oficina (ou o material da cidade) só chega se um empregado do comprador, ou de quem vende, for buscar. Ele paga e pega na
 banca, e entrega na volta; no caminho a carga está nas mãos dele e na conta do mundo. Sem portador, nada chega. `Freight: false` volta ao
@@ -36,6 +39,12 @@ só larga com fome ou sede à beira da morte. Sem isso a ida de 9 a 14 h nunca a
 ## Desgaste
 Cada viagem gasta da vida do veículo t·km ÷ `WearTonKm`, mais no piso áspero. Quem na casa sabe fazer o design (ou alguém da cidade, pago)
 conserta com material e horas; o que o tempo gastou não volta.
+
+## Na ficha do objeto
+`GET /entities/object/{id}` traz `state.reading`. Qualquer um vê a ideia geral: se a peça leva menos, o mesmo ou mais do que uma pessoa nas costas
+(`FootCarryKg`) e se está em bom estado, gasta ou quase quebrando (os terços da vida de uma peça daquele material e qualidade). Quem a leva, é da
+casa dona ou a fez e a tem à venda vê peso, carga máxima e quanto resta de vida: o cliente diz quem olha em `?playerId=`, com o token da sessão.
+Sem o bloco `Haul`, o campo não vem; nem para a peça que voa (#178).
 
 ## Números e fontes
 | Dado | Valor | Fonte |

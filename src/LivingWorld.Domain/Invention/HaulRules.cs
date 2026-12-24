@@ -99,6 +99,9 @@ public sealed record HaulRules
     public int WearTonKm { get; init; } = 1500;
     public int RepairWorkPm { get; init; } = 300;
 
+    /// <summary>Só se abre o conserto depois de o uso levar esta parte (‰) da vida do veículo.</summary>
+    public int RepairFromPm { get; init; } = 200;
+
     /// <summary>Que parte (‰) do trabalho de ceifar e de juntar material é levar a carga: a parte que o veículo ou o animal encurta.</summary>
     public int CartingPm { get; init; } = 250;
 
@@ -115,8 +118,45 @@ public sealed record HaulRules
     public int GrassKgPerHa { get; init; } = 2500;
     public int GrassGrowthPm { get; init; } = 400;
 
+    /// <summary>O que brota por mês mesmo no pasto rapado: parte (‰) do pasto cheio, da raiz e da semente que ficaram.</summary>
+    public int BareGrassPm { get; init; } = 10;
+
+    /// <summary>Quanto come o que ainda cresce (‰ do adulto) e que parte (‰) da gestação, no fim dela, a fêmea não trabalha.</summary>
+    public int YoungFeedPm { get; init; } = 500;
+    public int RestBeforeBirthPm { get; init; } = 167;
+
+    /// <summary>Quanto (‰ do preço) vale o animal sem doma nenhuma: o domado vale o preço inteiro.</summary>
+    public int UntrainedPricePm { get; init; } = 500;
+
     /// <summary>Quantos animais adultos da mesma espécie uma casa mantém; o que passa disso, vende.</summary>
     public int KeepPerHome { get; init; } = 2;
+
+    /// <summary>A partir de quanto obedece (‰) o animal serve ao trabalho, com que corpo (‰) aguenta trabalhar e com que corpo cruza.</summary>
+    public int ObeysPm { get; init; } = 500;
+    public int FitPm { get; init; } = 300;
+    public int FertilePm { get; init; } = 600;
+
+    /// <summary>Que parte (‰) da ração o mantém como está: com mais engorda, com menos emagrece, <see cref="ConditionStepPm"/> do corpo por
+    /// mês entre comer tudo e nada.</summary>
+    public int UpkeepFeedPm { get; init; } = 700;
+    public int ConditionStepPm { get; init; } = 400;
+
+    /// <summary>Quantas vezes mais morre o animal magro, a chance por mês (‰) do que passou da idade e até que parte (‰) da vida a fêmea cruza.</summary>
+    public int ThinDeathTimes { get; init; } = 10;
+    public int OldDeathPm { get; init; } = 150;
+    public int BreedUntilPm { get; init; } = 800;
+
+    /// <summary>A lida (‰): o que sabe quem começa o mundo com um animal; quanto rende a doma de quem não sabe nada; a partir de que parte da
+    /// idade adulta se doma; quanto se aprende por mês lidando e quanto ensina a quem mora junto, e até que parte do que sabe.</summary>
+    public int FirstOwnerSkillPm { get; init; } = 600;
+    public int NoviceHandlingPm { get; init; } = 300;
+    public int TrainFromPm { get; init; } = 667;
+    public int PracticePm { get; init; } = 30;
+    public int TeachStepPm { get; init; } = 40;
+    public int TaughtUpToPm { get; init; } = 700;
+
+    /// <summary>Idade (anos) a partir da qual quem mora junto aprende a lida.</summary>
+    public int LearnerMinAgeYears { get; init; } = 7;
 
     /// <summary>As espécies de tração e de carga do mundo; vazio = só gente puxa.</summary>
     public IReadOnlyList<DraftSpecies> Animals { get; init; } =
@@ -154,6 +194,18 @@ public sealed record HaulRules
         if (AnimalFordMm < 0) return "Haul.AnimalFordMm: deve ser >= 0";
         if (WearTonKm < 1) return "Haul.WearTonKm: deve ser > 0";
         if (RepairWorkPm is < 0 or > 1000) return "Haul.RepairWorkPm: de 0 a 1000";
+        (string Name, int Value)[] shares =
+        [
+            (nameof(RepairFromPm), RepairFromPm), (nameof(ObeysPm), ObeysPm), (nameof(FitPm), FitPm), (nameof(FertilePm), FertilePm),
+            (nameof(UpkeepFeedPm), UpkeepFeedPm), (nameof(ConditionStepPm), ConditionStepPm), (nameof(OldDeathPm), OldDeathPm),
+            (nameof(BreedUntilPm), BreedUntilPm), (nameof(FirstOwnerSkillPm), FirstOwnerSkillPm), (nameof(NoviceHandlingPm), NoviceHandlingPm),
+            (nameof(TrainFromPm), TrainFromPm), (nameof(PracticePm), PracticePm), (nameof(TeachStepPm), TeachStepPm), (nameof(TaughtUpToPm), TaughtUpToPm),
+            (nameof(BareGrassPm), BareGrassPm), (nameof(YoungFeedPm), YoungFeedPm), (nameof(RestBeforeBirthPm), RestBeforeBirthPm),
+            (nameof(UntrainedPricePm), UntrainedPricePm),
+        ];
+        foreach (var (name, value) in shares) if (value is < 0 or > 1000) return $"Haul.{name}: de 0 a 1000";
+        if (LearnerMinAgeYears is < 0 or > 150) return "Haul.LearnerMinAgeYears: de 0 a 150";
+        if (ThinDeathTimes is < 1 or > 1000) return "Haul.ThinDeathTimes: de 1 a 1000";
         if (CartingPm is < 0 or > 1000) return "Haul.CartingPm: de 0 a 1000";
         if (FreightPatienceDays < 1) return "Haul.FreightPatienceDays: deve ser > 0";
         if (FreightCarriers is < 1 or > 100) return "Haul.FreightCarriers: de 1 a 100";

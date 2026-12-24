@@ -7,7 +7,7 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cities.Streets;
 
-/// <summary>Uma vez por ano, quem descobre como calçar (<see cref="PavingTechnique"/>, AD-176) e para que cidades a técnica passa: uma cidade
+/// <summary>Uma vez por ano, quem descobre como calçar (<see cref="PavingTechnique"/>, AD-176) ou cavar poço (<see cref="LivingWorld.Simulation.Cities.Wells.WellTechnique"/>, #194) e para que cidades cada técnica passa: uma cidade
 /// da mesma cultura a adota quando alguém dela tem vínculo forte com alguém de uma cidade que já a usa. #175: era carona do sistema de
 /// tecnologia antigo, que saiu com o vetor de mobilidade.</summary>
 [LivingCapability("STREETS", Events = [WorldEventKind.TechnologyDiscovered, WorldEventKind.TechnologyAdopted], Consumers = ["behavior.travel"])]
@@ -23,6 +23,7 @@ public sealed class PavingTechniqueSystem : ISimulationSystem
         if (!world.PavingRules.Enabled) return;
         var residents = AliveResidentsByCity(world);
         PavingTechnique.Tick(world, ctx, residents, PendingCities(world), SystemName);
+        LivingWorld.Simulation.Cities.Wells.WellTechnique.Tick(world, ctx, residents); // #194: e a de cavar poço
         Spread(world, ctx, residents);
     }
 
@@ -65,7 +66,8 @@ public sealed class PavingTechniqueSystem : ISimulationSystem
             foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
             {
                 if (adopters.Contains(city.Id) || !residents.TryGetValue(city.Id, out var people)) continue;
-                if (people[0].Culture != tech.Culture) continue;
+                if (!LivingWorld.Simulation.Cultures.CultureMechanic.Knows(world, tech,
+                    LivingWorld.Simulation.Cultures.CultureMechanic.DominantOf(world, city.Id, people[0].Culture))) continue;
                 if (HasTieTo(world, people, adopters, world.PavingRules.SpreadAffinity)) newcomers.Add(city.Id);
             }
             if (newcomers.Count == 0) continue;

@@ -104,6 +104,15 @@ public class AirWorldTests
         Assert.Null(AirCrossing.Of(withLine, a, a.Household!.Value.Value, water, from, to));
     }
 
+    /// <summary>O dono ainda não decidiu se a ficha mostra o que a peça ergue: não sai leitura nenhuma, em vez da conta de quem flutua.</summary>
+    [Fact]
+    public void A_flying_piece_has_no_reading_on_its_sheet_even_for_its_owner()
+    {
+        var world = World(new CargoRules().ApplyTo(Rules) with { Haul = new HaulRules() });
+        var owner = Give(world, Kite);
+        Assert.Null(ItemReading.Of(world, world.Invention!.Items[^1], owner));
+    }
+
     [Fact]
     public void The_wind_of_the_day_decides_where_one_drifts()
     {

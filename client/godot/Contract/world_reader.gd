@@ -9,6 +9,7 @@ class _Pending:
 
 var tick := -1 ## hora do mundo do último status do relógio; muda = cache vencido
 var registry ## EntityRegistry (opcional)
+var viewer: Callable ## #179: quem joga agora ("" = só observa); a ficha de um objeto traz os números a quem o usa ou possui
 var _npc_cache: Dictionary = {} ## id -> {tick, response}
 var _pending: Dictionary = {} ## caminho -> _Pending
 
@@ -65,18 +66,21 @@ var _designs: Dictionary = {} ## id do design -> resposta (o id é o hash da est
 
 
 ## `GET /entities/{kind}/{id}` (AD-170): {kind, id, name, state, links[], recentEvents[]}, em cache até a hora do mundo mudar.
-## A ficha de pessoa alimenta também o cache de `/npcs/{id}` (cérebro, seguir e inspetor não pedem de novo) e o registro.
+## A de objeto diz quem olha (`viewer`). A ficha de pessoa alimenta também o cache de `/npcs/{id}` (cérebro, seguir e inspetor não pedem de novo) e o registro.
 func entity(kind: String, id: Variant) -> Dictionary:
-	var key := "%s/%s" % [kind, str(id)]
+	var path := "/entities/%s/%s" % [kind, str(id).uri_encode()]
+	var who := String(viewer.call()) if kind == "object" and viewer.is_valid() else ""
+	if who != "":
+		path += "?playerId=%s" % who.uri_encode()
+	var key := path
 	var cached = _entity_cache.get(key)
 	if cached != null and int(cached.tick) == tick:
 		return cached.response
-	var path := "/entities/%s/%s" % [kind, str(id).uri_encode()]
 	if _pending.has(path):
 		return await _pending[path].done
 	var pending := _Pending.new()
 	_pending[path] = pending
-	var response: Dictionary = _entity_checked(path, await transport.request("GET", path), kind)
+	var response: Dictionary = _entity_checked(path, await transport.request("GET", path, null, _player_headers() if who != "" else {}), kind)
 	_pending.erase(path)
 	if response.ok and response.body is Dictionary:
 		_entity_cache[key] = {"tick": tick, "response": response}

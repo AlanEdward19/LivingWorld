@@ -57,6 +57,7 @@ public sealed class EmploymentSystem : ISimulationSystem
         foreach (var npc in JobSeekers(world))
         {
             if (WorkplaceThatHires(world, vacancyIndex, npc) is not { } workplace) continue;
+            if (LivingWorld.Simulation.Crime.Fame.EmployerRefuses(world, ctx, npc, workplace.Id.Value)) continue; // #165: a má fama
             if (!workplace.Hire(npc.Id).IsSuccess) continue;
             npc.Hire(workplace.Id);
             ctx.LogEvent(WorldEventKind.Hired, $"{npc.Id.Value}|{workplace.Id.Value}", sourceSystem: "EmploymentSystem");
@@ -70,17 +71,23 @@ public sealed class EmploymentSystem : ISimulationSystem
         var seekers = new List<LivingWorld.Domain.Population.Npc>();
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
-            if (npc.Employer is not null || !npc.IsAlive) continue;
+            if (npc.Employer is not null || !npc.IsAlive || world.Crime?.Court?.CustodyOf(npc.Id.Value) is not null) continue; // #165: o preso não procura emprego
             int age = npc.AgeYears(world.CurrentDate);
             if (world.LifeStageRules.LifeStageOf(age) != LifeStage.Adult || !world.PopulationRules.IsTradeAge(age)) continue; // #532 (AD-375)
             seekers.Add(npc);
         }
-        if (!world.FamilyRules.Names.ReputationHiringOrder || seekers.Count < 2 || (world.Honor is null && !world.CrimeOn)) return seekers;
+        bool names = world.FamilyRules.Names.ReputationHiringOrder && (world.Honor is not null || world.CrimeOn);
+        if (seekers.Count < 2 || (!names && world.Organizations is null)) return seekers;
         long now = world.CurrentDate.TotalHours;
         var regard = new double[seekers.Count];
         bool any = false;
         for (int i = 0; i < seekers.Count; i++)
-            any |= (regard[i] = LivingWorld.Simulation.Population.Naming.Honor.RegardOf(world, seekers[i], now)) != 0;
+        {
+            regard[i] = names ? LivingWorld.Simulation.Population.Naming.Honor.RegardOf(world, seekers[i], now) : 0;
+            // #116: o membro leva o nome da organização dele
+            if (world.Organizations is not null) regard[i] += LivingWorld.Simulation.Organizations.OrganizationMechanic.HiringRegard(world, seekers[i]);
+            any |= regard[i] != 0;
+        }
         if (!any) return seekers;
         return Enumerable.Range(0, seekers.Count).OrderByDescending(i => regard[i]).Select(i => seekers[i]).ToList();
     }

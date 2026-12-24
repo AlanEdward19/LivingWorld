@@ -17,10 +17,12 @@ const PAD := 10.0
 const BACK := Color(0.05, 0.06, 0.09, 0.78)
 const INK := Color("eef2f7")
 const DIM := Color(1, 1, 1, 0.62)
+const WARN := Color("ffb46b")
 const REST := Color("8fb7d9") ## a cor de quem não tem forma nem dado
 const WHEEL_R := 176.0
 const WHEEL_HOLE := 74.0
 const WHEEL_AIM := 26.0 ## px de mouse até a roda escolher um setor
+const CONFIRM_MS := 6000 ## #1158: por quanto tempo o aviso do preço vale como lido; cada uso renova
 const CAN_RATE := 6.0 ## 1/s: o ponteiro do medidor chega ao valor do motor
 
 var catalog = null ## `presentation.gd`; nulo = só os textos do motor
@@ -32,6 +34,12 @@ var energy_max := 0.0
 var charging := false
 var form_id := ""
 var form_left_ms := -1.0
+var weak := "" ## o que enfraquece o corpo agora, como ele o sente (#1155)
+var hurt := "" ## o que os poderes já deixaram no corpo e o que portá-los tira por dia (#1158)
+var warning := "" ## o preço e o risco do uso que espera a confirmação, no alto do painel
+var _warning_left := 0.0
+const FORM_KEY := "forma:"
+var _armed := {} ## id do poder ou "forma:<id>" -> {until: ms da máquina, death: %}: o preço já foi mostrado
 var selected := 0
 var page := 0
 var held := false ## a tecla dos poderes está segurada: os números estão armados
@@ -75,17 +83,19 @@ func set_view(view: Dictionary) -> void:
 		powers.append({"id": String(raw.id), "name": label_of(raw), "kind": fx.get("kind", ""), "colors": fx.get("colors", [REST, REST, Color.WHITE]),
 			"ready_ms": wait, "total_ms": float(_totals.get(String(raw.id), 0.0)), "usable": bool(raw.get("usable", true)),
 			"why": reason(raw.get("refusal")), "aim": (raw.aim if raw.get("aim") is String else "") if raw.has("needsTarget") else "?",
-			"range_m": float(raw.get("rangeM", 0.0)), "needs_target": bool(raw.get("needsTarget", true)), "max_height_m": ceiling(raw.get("effects"))}) # o que o motor aceita como alvo, para a mira não pedir o que ele recusa
+			"range_m": float(raw.get("rangeM", 0.0)), "needs_target": bool(raw.get("needsTarget", true)), "max_height_m": ceiling(raw.get("effects")), "price": price_of(raw.get("price"))}) # o que o motor aceita como alvo, para a mira não pedir o que ele recusa
 	forms = []
 	var listed: Array = view.get("forms", [])
 	if not listed.is_empty():
 		forms.append({"id": "", "name": "Corpo de sempre", "color": REST, "known": true, "active": view.get("formId") == null, "usable": view.get("formId") != null,
-			"ready_ms": 0.0, "why": "", "note": ""})
+			"ready_ms": 0.0, "why": "", "note": "", "price": {}})
 	for raw in listed:
 		var look: Dictionary = catalog.forms.get(String(raw.id), {}) if catalog != null else {}
 		forms.append({"id": String(raw.id), "name": label_of(raw, String(look.get("name", ""))), "color": form_color(look), "known": bool(raw.get("known", true)),
 			"active": bool(raw.get("active", false)), "usable": bool(raw.get("usable", true)), "ready_ms": float(raw.get("readyInMs", 0)), "why": reason(raw.get("refusal")),
-			"note": _form_note(raw)})
+			"note": _form_note(raw), "price": price_of(raw.get("price"))})
+	weak = weakness(view.get("weakened"))
+	hurt = toll_of(view)
 	energy_max = float(view.get("energyMax", 0.0))
 	form_left_ms = float(view.formEndsInMs) if view.get("formEndsInMs") != null else -1.0
 	selected = clampi(selected, 0, maxi(powers.size() - 1, 0))
@@ -111,6 +121,31 @@ func say(text: String) -> void:
 	_wake()
 
 
+## #1158: o risco de morrer (%) que o jogador leu deste item, para o motor recusar se já subiu; -1 = não cobra do corpo.
+func risk_read(key: String, item: Dictionary) -> float:
+	var price: Dictionary = item.get("price", {})
+	return -1.0 if price.is_empty() else float(_armed.get(key, price).death)
+
+
+## #1158: o uso perigoso mostra o preço e o risco e só sai no segundo pedido. Verdadeiro = pode sair. Se o risco de morrer sobe, avisa de novo.
+func confirm(key: String, item: Dictionary) -> bool:
+	var price: Dictionary = item.get("price", {})
+	if not price.get("dangerous", false):
+		_armed.erase(key)
+		return true
+	var now := Time.get_ticks_msec()
+	var seen: Dictionary = _armed.get(key, {})
+	warning = ""
+	if not seen.is_empty() and now <= seen.until and price.death <= seen.death:
+		seen.until = now + CONFIRM_MS
+		return true
+	_armed[key] = {"until": now + CONFIRM_MS, "death": price.death}
+	warning = "%s: %s. De novo para confirmar." % [item.name, price.text]
+	_warning_left = CONFIRM_MS / 1000.0
+	_wake()
+	return false
+
+
 func note_used(id: String, cooldown_ms: float) -> void:
 	_flash[id] = 1.0
 	for power in powers:
@@ -128,6 +163,13 @@ func find(id: String) -> Dictionary:
 	for power in powers:
 		if power.id == id:
 			return power
+	return {}
+
+
+func find_form(id: String) -> Dictionary:
+	for form in forms:
+		if form.id == id:
+			return form
 	return {}
 
 
@@ -178,7 +220,8 @@ func pick_form(i: int) -> void:
 	if not forms[i].usable:
 		say(forms[i].why if forms[i].why != "" else "Esta forma não está pronta.")
 		return
-	form_chosen.emit(forms[i].id)
+	if confirm(FORM_KEY + forms[i].id, forms[i]):
+		form_chosen.emit(forms[i].id)
 
 
 ## O setor (0 em cima, no sentido do relógio) para onde o vetor aponta.
@@ -195,6 +238,64 @@ static func ceiling(effects: Variant) -> float:
 		if String(token).begins_with("movement.ascend:"):
 			top = maxf(top, String(token).get_slice(":", 1).to_float())
 	return top
+
+
+## O que o enfraquece mais agora: "Fraco 60%", com o tipo quando ele já descobriu o que é; "" = nada.
+static func weakness(raw: Variant) -> String:
+	var most := {}
+	for item in raw if raw is Array else []:
+		if most.is_empty() or float(item.get("strength", 0.0)) > float(most.get("strength", 0.0)):
+			most = item
+	if most.is_empty():
+		return ""
+	return "Fraco %d%%%s" % [roundi(float(most.get("strength", 0.0))), " (%s)" % label_of({"id": most.type}).to_lower() if most.get("type") is String else ""]
+
+
+## #1158: o preço de um uso agora, do motor: {dangerous, death, text}; vazio = o poder não cobra do corpo.
+static func price_of(raw: Variant) -> Dictionary:
+	if not raw is Dictionary:
+		return {}
+	var out: Array[String] = []
+	var death := float(raw.get("deathPercent", 0.0))
+	if death > 0.0:
+		out.append("%s de chance de morrer" % percent(death))
+	if int(raw.get("health", 0)) > 0:
+		out.append("tira %d de saúde" % int(raw.health))
+	for item in raw.get("harms", []):
+		var parts := String(item.get("harm", "")).split(":")
+		var amount := parts[1].to_int() if parts.size() > 1 else 0
+		var what: String = {"wound": "ferir (%d)", "health": "perder %d de saúde máxima", "sight": "perder %d%% da visão", "hearing": "perder %d%% da audição",
+			"age": "envelhecer %d anos"}.get(parts[0], "")
+		if what != "":
+			out.append("%s de %s" % [percent(float(item.get("percent", 0.0))), what % amount])
+	if float(raw.get("strain", 0.0)) > 0.0:
+		out.append("cansaço %d" % roundi(float(raw.strain)))
+	return {"dangerous": bool(raw.get("dangerous", false)), "death": death, "text": ", ".join(out)}
+
+
+static func percent(value: float) -> String:
+	return ("%.1f%%" % value).replace(".", ",") if value < 10.0 and absf(value - roundf(value)) > 0.04 else "%d%%" % roundi(value)
+
+
+## #1158: o que já ficou no corpo ("Saúde máxima −12, visão −30%") e o que só portar os poderes tira por dia.
+static func toll_of(view: Dictionary) -> String:
+	var out: Array[String] = []
+	for kind in [["health", "saúde máxima −%s", ""], ["sight", "visão −%s", "%"], ["hearing", "audição −%s", "%"]]:
+		var lost := 0.0
+		var raws: Variant = view.get("harms")
+		for item in raws if raws is Array else []:
+			if item.get("kind") == kind[0]:
+				lost += float(item.get("lost", 0.0))
+		if lost > 0.0:
+			out.append(kind[1] % (("%d" % maxi(1, roundi(lost))) + kind[2]))
+	var wear := 0.0
+	for raw in view.get("powers", []):
+		if raw.get("price") is Dictionary:
+			wear += float(raw.price.get("wearPerDay", 0.0))
+	if wear > 0.0:
+		out.append("o poder tira %s de saúde máxima por dia" % ("%.1f" % wear).replace(".", ",").trim_suffix(",0"))
+	var text := ", ".join(out)
+	return text.left(1).to_upper() + text.substr(1)
 
 
 ## O nome que o motor diz (`name`, campo opcional), o do bloco `Presentation` (`known`) ou, na falta dos dois, o id escrito como gente
@@ -244,6 +345,9 @@ func _form_note(raw: Dictionary) -> String:
 		out.append("gasta %s de energia por segundo" % ("%.1f" % float(raw.drainPerSecond)).replace(".", ","))
 	if float(raw.get("durationMs", 0)) > 0.0:
 		out.append("dura %s%s" % [seconds(float(raw.durationMs)), " s" if float(raw.durationMs) < 60000.0 else " min"])
+	var price := price_of(raw.get("price"))
+	if price.get("text", "") != "":
+		out.append(price.text)
 	return " · ".join(out)
 
 
@@ -282,6 +386,11 @@ func _process(delta: float) -> void:
 	if _hint_left > 0.0:
 		_hint_left -= delta
 		alive = true
+	if warning != "":
+		_warning_left -= delta
+		alive = true
+		if _warning_left <= 0.0:
+			warning = ""
 	if absf(_shown_energy - energy) > 0.05:
 		_shown_energy = lerpf(_shown_energy, energy, 1.0 - exp(-CAN_RATE * delta))
 		alive = true
@@ -301,7 +410,12 @@ func panel_size() -> Vector2:
 	var rows := ceili(float(shown) / PER_ROW)
 	var wide := mini(shown, PER_ROW)
 	var slots := Vector2(wide * (SLOT + GAP), rows * (SLOT + GAP) - GAP)
-	return Vector2(slots.x + RING * 2.0 + PAD * 2.0, maxf(RING * 2.0, slots.y) + PAD * 2.0 + 18.0)
+	return Vector2(slots.x + RING * 2.0 + PAD * 2.0, maxf(RING * 2.0, slots.y) + PAD * 2.0 + 18.0 + _warning_height(slots.x + RING * 2.0))
+
+
+## O aviso do preço faz o painel crescer para cima, com o texto quebrado em linhas: nada dele se corta.
+func _warning_height(width: float) -> float:
+	return 0.0 if warning == "" else get_theme_default_font().get_multiline_string_size(warning, HORIZONTAL_ALIGNMENT_LEFT, width, 12).y + GAP
 
 
 var bottom_right := Vector2.ZERO: ## onde o painel acaba (a moldura diz)
@@ -321,12 +435,16 @@ func _draw() -> void:
 		return
 	var rect := panel_rect()
 	draw_style_box(_box(BACK, 12), rect)
-	var center := Vector2(rect.end.x - PAD - RING, rect.position.y + PAD + RING)
+	var top := _warning_height(rect.size.x - PAD * 2.0)
+	if warning != "":
+		var font := get_theme_default_font()
+		draw_multiline_string(font, rect.position + Vector2(PAD, PAD + font.get_ascent(12)), warning, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, WARN)
+	var center := Vector2(rect.end.x - PAD - RING, rect.position.y + PAD + RING + top)
 	_draw_ring(center)
 	var first := page * PAGE
 	for i in range(first, mini(powers.size(), first + PAGE)):
 		var n := i - first
-		var at := rect.position + Vector2(PAD + (n % PER_ROW) * (SLOT + GAP), PAD + (n / PER_ROW) * (SLOT + GAP))
+		var at := rect.position + Vector2(PAD + (n % PER_ROW) * (SLOT + GAP), PAD + top + (n / PER_ROW) * (SLOT + GAP))
 		_draw_slot(powers[i], Rect2(at, Vector2.ONE * SLOT), n + 1, i == selected)
 	var foot := _foot()
 	_text(foot, Vector2(rect.position.x + PAD, rect.end.y - 8.0), 12, INK if hint != "" and _hint_left > 0.0 else DIM, rect.size.x - PAD * 2.0)
@@ -338,6 +456,9 @@ func _foot() -> String:
 	if _hint_left > 0.0 and hint != "":
 		return hint
 	var out: Array[String] = []
+	for state in [weak, hurt]:
+		if state != "":
+			out.append(state)
 	if not powers.is_empty():
 		out.append("%s+1–%d usar" % [PlayPrefs.label("power"), mini(powers.size() - page * PAGE, PAGE)])
 	if energy_max > 0.0:
@@ -345,7 +466,10 @@ func _foot() -> String:
 	if forms.size() > 1:
 		out.append("%s formas" % PlayPrefs.label("forms"))
 	if flying:
-		return "%s subir   %s descer (segure)" % [PlayPrefs.label("jump"), PlayPrefs.label("descend")]
+		out = ["%s subir   %s descer (segure)" % [PlayPrefs.label("jump"), PlayPrefs.label("descend")]]
+		for state in [hurt, weak]:
+			if state != "":
+				out.push_front(state)
 	return "   ".join(out)
 
 

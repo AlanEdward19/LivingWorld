@@ -134,14 +134,16 @@ public class CivilizationScopeTests
     {
         var s = Build();
         var sample = s.Observer.Sample(s.World);
-        var first = s.World.Technologies[0].OriginCity;
+        var first = s.World.Technologies.First(t => t.Category == "c").OriginCity;
+        // #194: nos 3 anos antes da montagem o mundo pode ter aprendido uma técnica sozinho (cavar poço); ela conta além das montadas
+        var learned = s.World.Technologies.Where(t => t.Category != "c").ToList();
 
         // #175: conta também os designs que a cidade tem (o mundo de 3 anos pode já ter algum); no mundo, cada um uma vez
         var designs = LivingWorld.Simulation.Invention.DesignAdoption.ByCity(s.World);
         int DesignsOf(CityId city) => designs.GetValueOrDefault(city)?.Count ?? 0;
-        Assert.Equal(2 + DesignsOf(first), sample.Cities.Single(c => c.Id == first.ToString()).Metrics["technologies"]);
+        Assert.Equal(2 + learned.Count(t => t.AdoptedBy.Contains(first)) + DesignsOf(first), sample.Cities.Single(c => c.Id == first.ToString()).Metrics["technologies"]);
         Assert.Equal(1 + DesignsOf(s.B.Id), sample.Cities.Single(c => c.Id == s.B.Id.ToString()).Metrics["technologies"]);
-        Assert.Equal(2 + designs.Values.SelectMany(d => d).Distinct().Count(), sample.World["technologies"]);
+        Assert.Equal(2 + learned.Count(t => t.AdoptedBy.Count > 0) + designs.Values.SelectMany(d => d).Distinct().Count(), sample.World["technologies"]);
     }
 
     [Fact]
