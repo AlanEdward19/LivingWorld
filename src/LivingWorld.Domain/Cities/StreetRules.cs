@@ -253,6 +253,7 @@ public sealed partial record StreetRules(
         Favors = new(),
         PavingNeed = new(),
         WorkSkillId = 12,
+        WorkSkillName = "Construção",
         WorkSkillPerHour = 0.01,
         WorkSkillGain = 0.5,
     };

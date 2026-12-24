@@ -21,7 +21,7 @@ internal readonly record struct ToolPick(long Home, long Shop, CellCoord At, boo
 /// (<c>ToolMechanic.OrderBook</c>). O tempo sai também da prática, do corpo, da espécie e do porte da árvore, e só há corte com luz.</summary>
 internal static class Felling
 {
-    private const long WornOut = 1_000_000;
+    internal const long WornOut = 1_000_000;
 
     /// <summary>A ferramenta de corte do mundo: a da regra ou a da economia; nula sem a regra ou sem ferramenta na economia.</summary>
     public static int? ToolOf(WorldState world)
@@ -131,16 +131,20 @@ internal static class Felling
         return Shop(world, work, tool) is { } shop ? new(orderer, shop.Id.Value, shop.Location, true, true) : null;
     }
 
-    private static Household? HomeWithTool(WorldState world, long home, ResourceType tool) =>
+    /// <summary>A casa se tem uma peça livre (fora das que já estão na mão de alguém).</summary>
+    internal static Household? HomeWithTool(WorldState world, long home, ResourceType tool) =>
         world.FindHousehold(new HouseholdId(home)) is { IsEmpty: false } h && h.Stock.GetValueOrDefault(tool) > InUse(world, home, -1) ? h : null;
 
-    /// <summary>Quantas ferramentas da casa (ou do local) já estão com alguém na mata.</summary>
+    /// <summary>Quantas ferramentas da casa (ou do local) já estão com alguém na mata: quem corta para uma obra e o corpo conduzido que corta para si.</summary>
     private static int InUse(WorldState world, long home, long shop)
     {
         int used = 0;
         foreach (var work in world.Ground!.Builds)
             foreach (var trip in work.Hauls)
                 if ((home >= 0 && trip.ToolHome == home) || (shop >= 0 && trip.ToolShop == shop)) used++;
+        if (home >= 0 && world.FindHousehold(new HouseholdId(home)) is { } house) // o jogador só leva a da própria casa
+            foreach (var id in house.Members)
+                if (world.FindNpc(id) is { IsAlive: true, BodyTask: { Action: PlayerTasks.Gather, ToolHome: { } held } } && held == home) used++;
         return used;
     }
 

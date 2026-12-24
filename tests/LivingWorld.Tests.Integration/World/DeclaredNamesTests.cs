@@ -162,9 +162,12 @@ public sealed class DeclaredNamesTests : IDisposable
         string saved = WorldSnapshot.Serialize(world);
         Assert.DoesNotContain(nameof(WorldState.DeclaredNames), saved, StringComparison.Ordinal); // é o formato de quem foi salvo antes da #732
         Assert.Null(WorldSnapshot.Deserialize(saved).DeclaredNames);
-        Assert.Null(JsonNode.Parse(await client.GetStringAsync("/world/info"))!["names"]);
+        // #205: a única que o mundo soma é a habilidade de obra, da regra; a ficha e as metas leem o mesmo nome
+        Assert.Equal("{\"skills\":{\"12\":\"Constru\\u00E7\\u00E3o\"}}", JsonNode.Parse(await client.GetStringAsync("/world/info"))!["names"]!.ToJsonString());
+        Assert.Equal("Construção", server.Services.GetRequiredService<PresentationNameResolver>().For(world).Skill(world.StreetRules.WorkSkillId!.Value));
         var resolver = server.Services.GetRequiredService<PresentationNameResolver>();
-        Assert.Same(resolver.For(Period), resolver.For(world));
+        Assert.Same(resolver.For(Period).Professions, resolver.For(world).Professions);
+        Assert.Same(resolver.For(world), resolver.For(world));
     }
 
     [Fact]

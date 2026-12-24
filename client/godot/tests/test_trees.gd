@@ -226,6 +226,8 @@ func test_the_bar_says_how_many_units_are_out() -> void:
 	var busy := BodyBusy.new()
 	busy.note_pose({"busy": {"action": "gather", "untilMs": 1000000, "totalMs": 500000, "remainingMs": 300000, "units": 5, "done": 2}}, 0.0, 1.0)
 	eq(busy.text(0.0), "Cortando lenha — 40% · 2 de 5 · faltam 5 min", "40% de 5 unidades: duas já saíram")
+	busy.note_pose({"busy": {"action": "gather", "untilMs": 1000000, "totalMs": 500000, "remainingMs": 300000, "units": 5, "done": 2, "untooled": true}}, 0.0, 1.0)
+	eq(busy.text(0.0), "Cortando lenha — 40% · 2 de 5 · sem ferramenta · faltam 5 min", "#205: a barra diz por que demora")
 	busy.note_pose({"busy": {"action": "work", "untilMs": 1000000, "totalMs": 500000, "remainingMs": 300000}}, 0.0, 1.0)
 	check(String(busy.text(0.0)).find(" de ") < 0, "ação sem unidades não fala em unidades")
 

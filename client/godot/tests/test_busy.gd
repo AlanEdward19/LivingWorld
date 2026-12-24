@@ -228,6 +228,13 @@ func test_the_gather_offer_reads_cut_wood_at_the_tree_and_aims_the_ring_at_the_t
 	var entries := PlayerHud.menu_entries(offers, func(id: int): return "Madeira")
 	eq(entries.size(), 1, "uma linha")
 	eq(PlayerFrame.prompt_text(String(entries[0].text)), "Cortar lenha · Árvore", "o rótulo diz árvore, não mata")
+	# #205: o motor diz quanto leva e, sem ferramenta, por que demora
+	for said in [[{"ms": 39600000}, "Cortar lenha (cerca de 11 h) · Árvore"],
+			[{"ms": 194400000, "tooledMs": 39600000, "noTool": "none"}, "Cortar lenha (sem ferramenta em casa: cerca de 54 h; com uma, 11 h) · Árvore"],
+			[{"ms": 194400000, "tooledMs": 39600000, "noTool": "in-use"}, "Cortar lenha (a ferramenta da casa está em uso: cerca de 54 h; com uma, 11 h) · Árvore"]]:
+		var timed: Dictionary = (offers[0] as Dictionary).duplicate()
+		timed["cut"] = said[0]
+		eq(PlayerFrame.prompt_text(String(PlayerHud.menu_entries([timed], func(id: int): return "Madeira")[0].text)), said[1], "o tempo do corte")
 	var made: Array = await _hud()
 	var hud = made[0]
 	var aimed: Array = []

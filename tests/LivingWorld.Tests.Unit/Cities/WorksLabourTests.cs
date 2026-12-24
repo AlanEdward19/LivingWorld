@@ -314,11 +314,11 @@ public class WorksLabourTests
     public void A_world_saved_before_these_rules_reopens_with_the_same_hash_and_the_rules_off()
     {
         var (world, _) = MenuWorlds.Load("vila-pequena", 1);
-        var (removed, same, reopened) = SavedBefore.Reopen(world, "Felling", "Queue", "Favors", "PavingNeed", "WorkSkillId", "WorkSkillPerHour", "WorkSkillGain");
-        Assert.Equal(7, removed);
+        var (removed, same, reopened) = SavedBefore.Reopen(world, "Felling", "Queue", "Favors", "PavingNeed", "WorkSkillId", "WorkSkillName", "WorkSkillPerHour", "WorkSkillGain");
+        Assert.Equal(8, removed);
         Assert.True(same);
         var rules = reopened.StreetRules;
-        Assert.True(rules is { Felling: null, Queue: null, Favors: null, PavingNeed: null, WorkSkillId: null, WorkSkillPerHour: null, WorkSkillGain: null });
+        Assert.True(rules is { Felling: null, Queue: null, Favors: null, PavingNeed: null, WorkSkillId: null, WorkSkillName: null, WorkSkillPerHour: null, WorkSkillGain: null });
         // com as regras desligadas nada novo entra no estado: um ano depois o retrato ainda é o de antes
         var (off, clock) = MenuWorlds.Load("vila-pequena", 1, streets: r => r.With205Mode("off"));
         clock.Run(off, off.Calendar.HoursPerYear);

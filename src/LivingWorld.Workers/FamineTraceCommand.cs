@@ -12,7 +12,7 @@ namespace LivingWorld.Workers;
 /// furtos de comida, ajudas em moeda e em comida, esmolas e banidos. Só lê o mundo. <c>LW_PROVISION=-carry</c> desliga a carga.</summary>
 public static class FamineTraceCommand
 {
-    private sealed class Sink : IWorldEventSink
+    public sealed class Sink : IWorldEventSink
     {
         public long Thefts, AidMoney, AidFood, AidFoodUnits, Alms, Banished, Starved;
 
@@ -26,6 +26,7 @@ public static class FamineTraceCommand
                     AidFood++;
                     AidFoodUnits += long.Parse(evt.Payload.Split('|')[2], CultureInfo.InvariantCulture);
                     break;
+                case WorldEventKind.AidGiven when evt.Payload.EndsWith("|work", StringComparison.Ordinal): break; // #205: horas de obra, nem moeda nem comida
                 case WorldEventKind.AidGiven: AidMoney++; break;
                 case WorldEventKind.Banished when evt.Payload.Split('|').ElementAtOrDefault(3) != "fuga": Banished++; break;
                 case WorldEventKind.Starvation: Starved++; break;

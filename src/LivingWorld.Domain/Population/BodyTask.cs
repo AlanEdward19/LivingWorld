@@ -25,6 +25,9 @@ public sealed record BodyTask(string Action, long StartedAtMs, long UntilMs)
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int CellY { get; init; }
 
+    /// <summary>#205: a casa de quem é a ferramenta na mão de quem corta; nula = corta sem ferramenta. A peça conta como em uso até a tarefa acabar.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? ToolHome { get; init; }
+
     /// <summary>#255: o uso de objeto em curso. <see cref="Use"/> é o id do uso no catálogo, <see cref="Building"/> e <see cref="Piece"/> dizem qual peça
     /// de qual prédio; <see cref="Doing"/> é falso enquanto o corpo anda até o lugar de uso e verdadeiro quando a ação começou;
     /// <see cref="LastMs"/> é até quando os efeitos já foram aplicados (o resto entra a cada fatia, ao interromper e ao fim).</summary>

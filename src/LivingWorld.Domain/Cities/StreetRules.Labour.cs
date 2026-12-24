@@ -117,6 +117,9 @@ public sealed partial record StreetRules
     /// (<see cref="WorkSkillPerHour"/>, 10 mil horas para o mestre) e rende até <see cref="WorkSkillGain"/> a mais; nula = sem prática.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? WorkSkillId { get; init; }
+    /// <summary>O nome dela na tela, onde o período não dá outro ao mesmo id.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? WorkSkillName { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public double? WorkSkillPerHour { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -125,12 +128,12 @@ public sealed partial record StreetRules
     /// <summary>#205 desligada (<c>LW_205=off</c>, ou uma só: <c>nofelling</c>, <c>noqueue</c>, <c>nofavors</c>, <c>nopaving</c>, <c>noskill</c>).</summary>
     public StreetRules With205Mode(string mode) => mode switch
     {
-        "off" => this with { Felling = null, Queue = null, Favors = null, PavingNeed = null, WorkSkillId = null, WorkSkillPerHour = null, WorkSkillGain = null },
+        "off" => this with { Felling = null, Queue = null, Favors = null, PavingNeed = null, WorkSkillId = null, WorkSkillName = null, WorkSkillPerHour = null, WorkSkillGain = null },
         "nofelling" => this with { Felling = null },
         "noqueue" => this with { Queue = null },
         "nofavors" => this with { Favors = null },
         "nopaving" => this with { PavingNeed = null },
-        "noskill" => this with { WorkSkillId = null, WorkSkillPerHour = null, WorkSkillGain = null },
+        "noskill" => this with { WorkSkillId = null, WorkSkillName = null, WorkSkillPerHour = null, WorkSkillGain = null },
         _ => this,
     };
 }

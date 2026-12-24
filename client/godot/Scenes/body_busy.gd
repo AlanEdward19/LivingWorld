@@ -34,6 +34,7 @@ var total_ms := 0.0 ## duração em ms de mundo
 var _end_msec := 0.0 ## instante real (Time.get_ticks_msec) em que acaba
 var _real_total_ms := 0.0
 var _factor := 1.0 ## ms de mundo por ms real em vigor (1 em tempo real na escala 1; ~28800 com o mundo acelerado a 8 h/s)
+var untooled := false ## #205: corta sem ferramenta (o motor diz)
 var units := 0 ## #243: na coleta, quantas unidades a sessão tira (o motor diz); a unidade k sai em k/units do tempo
 var accelerated := false ## #241: o motor acelera o mundo até a ação acabar (jogador sozinho: salto de tempo)
 var frozen := false ## #543: o mundo parou (pausa do jogador, do admin ou de popup): o que falta não anda, a barra fica onde está
@@ -72,6 +73,7 @@ func note_pose(pose: Dictionary, now_msec: float, scale: float) -> bool:
 	facing = float(busy.get("facing", 0.0))
 	slot = Vector2(float(busy.slotFx), float(busy.slotFy)) if busy.get("slotFx") != null else Vector2.INF
 	units = int(busy.units) if busy.get("units") != null else 0 # o motor manda `units: null` fora da coleta
+	untooled = busy.get("untooled") == true
 	accelerated = bool(busy.get("accelerated", false))
 	total_ms = maxf(1.0, float(busy.get("totalMs", 1)))
 	var factor := maxf(scale, 0.001)
@@ -187,6 +189,8 @@ func text(now_msec: float) -> String:
 	var line := "%s — %d%%" % [name_now(), roundi(fraction(now_msec) * 100.0)]
 	if units > 1:
 		line += " · %d de %d" % [mini(units, int(floor(fraction(now_msec) * units + 0.0001))), units] # #243: quantas já saíram
+	if action == "gather" and untooled:
+		line += " · sem ferramenta" # #205
 	if accelerated:
 		return line + " · tempo acelerado"
 	var left := world_left_ms(now_msec)
@@ -204,6 +208,21 @@ static func left_text(world_ms: float) -> String:
 func blocked_note() -> String:
 	var word := preload("res://Scenes/gender_text.gd").pick(sex, "Ocupado", "Ocupada") # #593: no gênero do corpo
 	return "%s: %s (%s para parar)" % [word, name_now().to_lower(), preload("res://Scenes/play_prefs.gd").label("jump")] # #574: a tecla das Opções
+
+
+## #205: quanto o corte leva e, sem ferramenta, por que demora (`cut` da oferta da mata); "" quando o motor não diz.
+static func cut_note(cut: Variant) -> String:
+	if not cut is Dictionary:
+		return ""
+	if cut.get("noTool") == null:
+		return " (cerca de %s)" % _about(float(cut.ms))
+	var why := "a ferramenta da casa está em uso" if String(cut.noTool) == "in-use" else "sem ferramenta em casa"
+	return " (%s: cerca de %s; com uma, %s)" % [why, _about(float(cut.ms)), _about(float(cut.get("tooledMs", 0)))]
+
+
+## "54 h", "40 min": um tempo de mundo arredondado, para comparar.
+static func _about(world_ms: float) -> String:
+	return "%d h" % roundi(world_ms / 3600000.0) if world_ms >= 3600000.0 else left_text(world_ms)
 
 
 ## #255: a frase de quando o jogador para o uso (o nome vem do catálogo do motor).

@@ -25,7 +25,7 @@ public static class EventInvolvementReader
             WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.AffairStarted
                 => new(SubjectId: L(0), OtherId: L(1)),
             WorldEventKind.SupportPaid => new(SubjectId: L(0), OtherId: L(1), Amount: L(3), RelatedIds: Ids(L(2))),
-            WorldEventKind.AidGiven => new(SubjectId: L(0), OtherId: L(1), Amount: L(2), Motive: S(4)),
+            WorldEventKind.AidGiven => new(SubjectId: L(0), OtherId: L(1), Amount: S(3) == "work" ? null : L(2), Motive: S(4)), // #205: a ajuda na obra traz horas, não valor
             // AD-183: os motivos do nome que o motor grava no evento
             WorldEventKind.CourtshipRejected => new(SubjectId: L(1), OtherId: L(2), Outcome: S(0),
                 Motive: S(0) == "MesmoNome" ? "mesmo-nome" : null),

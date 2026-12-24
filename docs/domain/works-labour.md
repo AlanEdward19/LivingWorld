@@ -25,7 +25,9 @@ Nos testes e relatórios, `LW_205=off` desliga todas, e `nofelling|noqueue|nofav
 - **Luz**: ninguém sai se não chega com luz e corta uma hora antes de voltar; quem corta larga a tempo da volta e a jornada dele começa mais cedo
   pela ida, nunca antes do nascer do sol. O tronco pela metade fica na pilha e quem vem depois continua dele;
   quem passa uma semana sem voltar à mata cede a viagem a outro.
-- **Jogador**: `PlayerTasks` usa a mesma conta e gasta a ferramenta da casa dele.
+- **Jogador**: `PlayerTasks` usa a mesma conta. A peça que ele leva (`BodyTask.ToolHome`) conta como em uso, e a que outro levou não serve a ele. Só essa
+  se gasta; se ela acaba na mão, o corte para. A oferta da mata diz o tempo e, sem ferramenta, o motivo e o tempo com uma (`cut`: `ms`, `tooledMs`,
+  `noTool` = `none` ou `in-use`); a tarefa em curso diz `busy.untooled`.
 
 Bronze corta quase como aço (Mathieu e Meyer, 1997), por isso só há "com" e "sem". Aproximações: o pinho usa o valor genérico de pinho, o amieiro o do
 amieiro-vermelho, o bordo o do bordo-vermelho e o freixo o do freixo-branco. Não achamos horas publicadas por peça de madeira lavrada: a base continua
@@ -33,14 +35,15 @@ a da AD-184.
 
 ## Levantar parede (#169)
 
-- Quem trabalha em obra ganha prática (`WorkSkillId`) e rende até +50%; é chamado primeiro.
-- A obra da vez na fila da cidade é a de maior nota: falta de moradia × 3, adultos sem vaga × 2, obra de todos 0,5, parte já paga × 1. A que está em
+- Quem trabalha em obra ganha prática (`WorkSkillId`, com o nome de tela em `WorkSkillName`) e rende até +50%; é chamado primeiro.
+- A obra da vez na fila da cidade é a de maior nota: falta de moradia × 3, gente sem vaga × 2 (só quem poderia ser contratado: fora aposentado,
+  dependente, acamado e preso), obra de todos 0,5, parte já paga × 1. A que está em
   andamento só cede a vez a outra que passe dela por 0,5. A escolha é diária.
 
 ## O favor (#206, `WorkFavors.cs`)
 
 - Hora de ajuda na obra de outra casa vira favor entre as casas e dívida na relação (0,5 por hora). A dívida já pesa no empréstimo e na ajuda.
-- Quem deve favor quer ajudar mais a casa que o ajudou, e as horas dele pagam. A obra pronta deixa a lembrança dos dois lados (`AidGiven|work`).
+- Quem deve favor quer ajudar mais a casa que o ajudou, e as horas dele pagam. A obra pronta deixa a lembrança dos dois lados (`AidGiven|work`, em horas).
 - Sem volta em 360 dias, cada mês tira 2 de afeto e confiança de quem ajudou, e o assunto aparece na conversa. No dobro do prazo, ninguém cobra mais.
 - Quem recebe dá uma refeição a cada 6 h, da despensa, se sobra. A mesa pesa para quem decide ir.
 - O dia de mutirão é o descanso da cultura (o dia em que os ofícios do cenário param); sem ele, o dia de cada um.

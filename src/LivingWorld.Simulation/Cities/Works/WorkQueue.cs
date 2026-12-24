@@ -1,8 +1,10 @@
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
-using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Health;
+using LivingWorld.Simulation.Population.Family;
 
 namespace LivingWorld.Simulation.Cities.Works;
 
@@ -62,12 +64,21 @@ internal static class WorkQueue
             int adults = 0, idle = 0;
             foreach (var npc in world.AliveNpcIndex.Alive)
             {
-                if (npc.City != city.Id || world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LifeStage.Adult) continue;
+                if (npc.City != city.Id || !CouldWork(world, npc)) continue;
                 adults++;
                 if (npc.Employer is null) idle++;
             }
             return new(population <= 0 ? 0 : Math.Clamp((population - housing) / (double)population, 0, 1), adults == 0 ? 0 : idle / (double)adults);
         }
+    }
+
+    /// <summary>Procuraria vaga se houvesse: a mesma régua da contratação (<see cref="HouseholdCare.CanBeHired"/> e a idade de ofício), menos quem está de
+    /// cama, preso ou depende de outro.</summary>
+    private static bool CouldWork(WorldState world, Npc npc)
+    {
+        int age = npc.AgeYears(world.CurrentDate);
+        return HouseholdCare.CanBeHired(world, npc, world.LifeStageRules.LifeStageOf(age)) && world.PopulationRules.IsTradeAge(age)
+            && !HouseholdCare.IsDependent(world, npc.Id) && !SickBehavior.IsBedridden(world, npc.Id) && !world.IsHeld(npc.Id);
     }
 
     internal static double Score(WorkQueueRules rules, Need need, BuildingRecipe recipe, ConstructionProject project)

@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Naming;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Core;
@@ -62,13 +63,33 @@ public sealed class PresentationNameResolver(IServiceScopeFactory scopes)
     public PresentationNames For(WorldState world)
     {
         var period = For(world.PeriodId);
-        if (world.DeclaredNames is not { } own) return period;
+        if (OwnNames(world) is not { } own) return period;
         lock (_gate)
         {
             if (_own is { } kept && ReferenceEquals(kept.Period, period) && ReferenceEquals(kept.Own, own)) return kept.Names;
             var names = DeclaredNames.Over(period, own);
             _own = (period, own, names);
             return names;
+        }
+    }
+
+    private (PresentationNames Period, WorldNames? Declared, StreetRules Rules, WorldNames? Shown)? _shown;
+
+    /// <summary>O que este mundo soma aos nomes do período: os do cenário dele (#732) e, #205, o da habilidade de obra, que é da regra e não do
+    /// período. Quem já dá nome ao mesmo id (período ou cenário) fica com o seu.</summary>
+    public WorldNames? OwnNames(WorldState world)
+    {
+        var (declared, rules) = (world.DeclaredNames, world.StreetRules);
+        if (rules is not { WorkSkillId: { } id, WorkSkillName: { } name }) return declared;
+        var period = For(world.PeriodId);
+        lock (_gate)
+        {
+            if (_shown is { } kept && ReferenceEquals(kept.Period, period) && ReferenceEquals(kept.Declared, declared) && ReferenceEquals(kept.Rules, rules)) return kept.Shown;
+            var shown = declared;
+            if (period.Skill(id) is null && declared?.Skills?.ContainsKey(id) != true)
+                shown = (declared ?? new WorldNames()) with { Skills = new Dictionary<int, string>(declared?.Skills ?? new Dictionary<int, string>()) { [id] = name } };
+            _shown = (period, declared, rules, shown);
+            return shown;
         }
     }
 
