@@ -28,7 +28,13 @@ horas: o dia do planeta pode ter 6 ou 240 h.
   tempo do dia; a chuva comum do mês desconta a que eles trazem em média, para a do lugar continuar a mesma → safra, conforto, obra, trabalho ao ar livre, que já liam o tempo.
 - **Prédio** (#317, `WindDamage`): vento acima de 25,7 m/s destrói parte da estrutura (metade a 74,7 m/s; Emanuel 2011, casa de hoje), e cada
   dia só acrescenta o que o vento subiu desde a véspera: um vendaval de vários dias conta pelo dia mais forte, e o que amaina e volta a subir fere de novo. Entra no `DamagePm` do prédio e na obra de reparo paga pelo dono (ADR-0073). Dado: `Storms.WindDamage`
-  (ausente ou nulo = sem dano; o mundo do menu o liga). Ferido, árvore e enchente ainda faltam na #317; prédio interditado ou caído, na #754.
+  (ausente ou nulo = sem dano; o mundo do menu o liga). Prédio interditado ou caído: #754.
+- **Gente e lavoura** (#317, `Gales`): na hora em que o vento da tempestade passa de 17,2 m/s (força 8 de Beaufort), quem está na rua larga o que
+  faz, de onde o corpo está (no meio do caminho, no canteiro), e corre para casa ou, a mais de 15 min dela, para a casa ou a oficina com prédio mais
+  perto, onde cada um fica num lugar do piso. Quem trabalha debaixo de teto segue; os outros não saem, salvo à beira de morrer de fome ou sede, ou
+  quem vai buscar o que falta em casa para a criança ou o doente que está (um por casa; quem precisa espera). Acima de 20,8 m/s (força 9), cada hora na rua pode ferir,
+  também o corpo do jogador, e o fraco morre. O grão em pé perde 20% por dia. O vento de cada hora sai do caminho da tempestade, fora do snapshot.
+  Dado: `Storms.Gale` (ausente ou nulo = nada; o mundo do menu o liga).
 
 ## Rota `GET /planet/{bodyId}/weather?atMs=`
 `bodyId` = `home` ou `home_world` (o planeta da cidade). `atMs` = hora do mundo em ms (ausente = agora). Resposta: `w` 72, `h` 36 (linha 0 no norte,
@@ -48,6 +54,18 @@ perigosa à menos (furacão, tempestade tropical, depressão, ciclone; em cada t
 
 **Onde erra**: 44% das tempestades nomeadas nascem no norte (observado 69%): o Pacífico sul rende demais (32 contra 10) e o Atlântico norte de
 menos (4 contra 14), e o Atlântico sul tem ~6 por ano (observado ~0). A grade da rota sai em ~4 ms.
+
+## Onde se vê um vendaval (sementes 2, 7, 47, 194 e 612; lugares de 4 em 4° até 60°, 40 anos)
+| Tempestades por século com vento de | 17,2 m/s ou mais | 25,7 ou mais (fere prédio) | 33 ou mais |
+|---|---|---|---|
+| Litoral, 10–30° | 23 | 9 | 4 |
+| Litoral, 30–40° (temperado) | 4 (4) | 1 (1) | 0,3 |
+| Litoral, 40–50° | 0,9 | 0,4 | 0,2 |
+| Interior, 20–30° | 1,4 | 0,2 | 0 |
+| O resto | até 1 | até 0,2 | 0 |
+
+A vila do menu nasce em lugar temperado (entre 37 e 47° nestas cinco sementes): a maioria dos jogadores não vê nenhum. No litoral de 10 a 30°, um a
+cada quatro anos. O ciclone das latitudes médias, que na Terra dá o vendaval de inverno, aqui só traz chuva.
 
 ## Ver também
 [climate.md](climate.md) · [planet-atmosphere.md](planet-atmosphere.md) · [ADR-0071](../adr/ADR-0071-atmosfera-e-oceano-do-planeta.md)
