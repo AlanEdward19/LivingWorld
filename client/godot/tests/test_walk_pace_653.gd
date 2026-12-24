@@ -357,3 +357,17 @@ func test_walking_and_turning_writes_the_body_once_a_frame_and_keeps_its_size() 
 		actor._place(actor.position, Vector3(1, 0, 0), FRAME)
 	check(absf(angle_difference(actor.rotation.y, PI * 0.5)) <= 0.0021, "acaba virado para o rumo certo")
 	app.queue_free()
+
+
+## O relógio que volta com a pessoa já num trecho adiante, sem `rewind`: ela fica no começo dele, na faixa, na reta e na esquina. Dividido
+## pelo alcance da esquina (0 na reta), o lado dava um ponto que não existe, e na esquina jogava o corpo a várias células da rua.
+func test_a_clock_that_goes_back_keeps_the_body_on_the_street() -> void:
+	for cells in [[Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2), Vector2i(5, 2)], [Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2), Vector2i(4, 3)]]:
+		var walk := RouteWalk.new()
+		check(walk.setup(cells, 0.0, 1.0, Grid.to_world(cells[0])), "monta")
+		walk.step(1.0)
+		check(walk.done, "chegou")
+		walk.step(0.4)
+		var corner := Grid.to_world(cells[2])
+		check(walk.position.is_finite() and not walk.done, "o ponto existe (%s)" % walk.position)
+		check(walk.position.distance_to(corner) <= RouteWalk.LANE + 0.001, "no começo do último trecho, na faixa (%s)" % walk.position)

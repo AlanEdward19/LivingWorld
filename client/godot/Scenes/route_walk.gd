@@ -136,7 +136,7 @@ func step(tick: float) -> void:
 	var d := clampf((tick - from_tick) * pace, 0.0, total)
 	if d > _ends or cursor != _segment: # noutro trecho: o rumo e os lados dele são contados uma vez, e não a cada quadro
 		_enter(d)
-	var into := d - _begins
+	var into := maxf(d - _begins, 0.0) # o relógio que volta sem `rewind` deixa `d` antes do trecho (o cursor só avança): fica no começo dele
 	var left_here := _ends - d
 	position = points[cursor] + heading * clampf(into * _per_length, 0.0, 1.0) if _per_length > 0.0 else points[cursor + 1]
 	centre = position
