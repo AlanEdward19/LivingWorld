@@ -349,6 +349,11 @@ public static class WorldSnapshot
             animalSpeciesRules, plantSpeciesRules, biomeSeasonTemperatureRules,
             nextHistoryEventId, combatEncounters, nextCombatEncounterId, combatRules, tradeLedger, treasuryLedger, diseaseRules, infections, immunities, climateRules, climateYears, theftRules, emergenceRules, ontogenyRules, technologies, appearanceRules, objectCatalog, agricultureRules, naturalWaterRules);
         rehydrated.AssignPeriod(periodId);
+        rehydrated.UseDearth( // #191: ausente = sem o socorro da carestia
+            node.TryGetPropertyValue("DearthRules", out var dearthRulesNode) && dearthRulesNode is not null
+                ? dearthRulesNode.Deserialize<LivingWorld.Domain.Economy.DearthRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Dearth", out var dearthNode) && dearthNode is not null
+                ? dearthNode.Deserialize<LivingWorld.Simulation.Economy.Relief.DearthLedger>(JsonOptions) : null);
         rehydrated.AssignPacks( // #106: ausentes no mundo sem pacote e no salvo antigo
             node.TryGetPropertyValue(nameof(WorldState.Packs), out var packsNode) && packsNode is not null
                 ? packsNode.Deserialize<List<LivingWorld.Simulation.Packs.AppliedPack>>(JsonOptions) : null);
