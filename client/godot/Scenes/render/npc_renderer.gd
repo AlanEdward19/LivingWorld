@@ -18,6 +18,7 @@ const PoseLod := preload("res://Scenes/render/pose_lod.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
+const CavePlaces := preload("res://Scenes/cave_places.gd")
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
@@ -273,6 +274,10 @@ func _join(id: int, cell: Vector2i) -> void:
 func _leave(id: int, cell: Vector2i) -> void:
 	var members: Array = cell_members.get(cell, [])
 	members.erase(id)
+	var leaving = nodes.get(id)
+	if leaving != null and leaving.has_meta("in_cave"):
+		leaving.remove_meta("in_cave")
+		leaving.rest_yaw = NAN
 	if members.is_empty():
 		cell_members.erase(cell)
 	else:
@@ -301,10 +306,15 @@ static func clear_of_posts(spot: Vector3, posts, center := Vector3.INF) -> Vecto
 func _respread(cell: Vector2i) -> void:
 	var members: Array = cell_members.get(cell, [])
 	var bank: Variant = spring_bank(cell)
+	var sink := CavePlaces.sink(cell) # #308: o lugar de gruta fica no piso dela
 	var stall: Variant = stall_offsets(cell, members) if bank == null else null
 	var offsets: Dictionary = stall if stall != null else spread_offsets(members) if bank == null else bank_offsets(members, bank)
 	for id in offsets:
 		var actor = nodes.get(id)
+		if actor != null and sink != 0.0 and not actor.driven:
+			offsets[id] += Vector3(0, sink, 0)
+			actor.rest_yaw = CavePlaces.yaw_of(cell)
+			actor.set_meta("in_cave", true)
 		if actor != null: # #616: o rearranjo anda no passo da pessoa (antes 0,35 s reais fixos: 2,6 m/s a 1×, lento a 300×)
 			var spot: Vector3 = Grid.to_world(actor.cell) + offsets[id]
 			if stall == null: # #788: a fila da barraca já fica fora da mesa; recuar para o centro juntaria os dois da frente
@@ -312,6 +322,27 @@ func _respread(cell: Vector2i) -> void:
 			if actor.action == WORK:
 				spot = _work_spot(actor, spot, offsets)
 			actor.set_spread(spot - Grid.to_world(actor.cell), pace_seconds(id, actor.position, spot, NpcActor.SPREAD_S))
+
+
+var _kept_heights := {} ## #308: id -> alturas acima do chão de antes de o relevo mudar
+
+
+## #308: antes de o relevo mudar (um lote nivelado): a que altura do chão cada um está.
+func keep_heights() -> void:
+	_kept_heights.clear()
+	for id in nodes:
+		_kept_heights[id] = nodes[id].heights_above()
+
+
+## #308: as alturas do chão mudaram: quem está parado, andando ou no meio de um passo volta à mesma altura do chão de agora.
+func reseat() -> void:
+	for id in _kept_heights:
+		if nodes.has(id):
+			nodes[id].stand_above(_kept_heights[id])
+	_kept_heights.clear()
+	for cell in cell_members.keys():
+		if CavePlaces.beds.has(cell):
+			_respread(cell) # o piso da gruta não mudou, só a encosta em cima dele
 
 
 ## #673: o quintal ou os prédios mudaram: quem trabalha confere de novo se o golpe cabe onde está.
@@ -523,6 +554,8 @@ func spawn(info: Dictionary) -> void:
 	nodes[info.id] = actor
 	if not _apply_route(actor, info):
 		_join(int(info.id), info.cell)
+		if actor.has_meta("in_cave"): # #308: aparece já no piso da gruta, sem descer pela pedra
+			actor.settle_on_hill()
 	else: # entrou no escopo no meio da viagem: já no ponto da rota pelo tempo decorrido, sem passar pela célula de partida
 		actor.walk.step(clock.tick)
 		actor.position = actor.walk.position
@@ -774,10 +807,15 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 		start = float(info.get("started", -1))
 	if start < 0.0 or start >= arrival:
 		start = actor.walk.start_tick if actor.walk != null and actor.walk.end_tick == arrival else minf(clock.tick, arrival - 1.0)
-	if actor.walk != null and actor.walk.same(cells, start, arrival):
+	var placed: Array = [cells, {}] if flies else CavePlaces.route(cells, {})
+	if actor.walk != null and actor.walk.same(placed[0], start, arrival):
 		return true # AD-189: a mesma rota em curso: nem procura as alturas de novo (varria todos os prédios)
 	_finishing.erase(int(info.id))
-	if not actor.set_route(cells, start, arrival, over_heights(cells, info.get("route_over", [])) if not flies else flight_heights(air.route_heights)):
+	if flies: # #653: quem voa vai na altura do motor; não entra pela boca da gruta nem desce ao piso dela
+		placed[1] = flight_heights(air.route_heights)
+	else:
+		placed = CavePlaces.route(cells, over_heights(cells, info.get("route_over", [])))
+	if not actor.set_route(placed[0], start, arrival, placed[1]):
 		return false
 	if hold:
 		actor.walk.hold(clock.tick)

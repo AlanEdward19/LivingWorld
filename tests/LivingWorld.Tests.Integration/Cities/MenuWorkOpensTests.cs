@@ -22,11 +22,18 @@ public class MenuWorkOpensTests
         var sink = new Sink();
         var clock = new WorldClock(baseClock.Systems, baseClock.MaxIterationsPerTick, sink);
         long limit = world.Calendar.HoursPerYear * 4;
-        for (long h = 0; h < limit && !sink.Events.Any(e => e.Kind == WorldEventKind.WorkMaterialArrived); h += world.Calendar.HoursPerMonth)
-            clock.Run(world, world.Calendar.HoursPerMonth);
-        var houses = sink.Events.Where(e => e.Kind == WorldEventKind.BuildWorkStarted && e.Payload.Split('|')[2] == "casa")
+        // a obra de poço (#194) e a reforma (#186) também recebem material e podem vir antes: o que se espera é a carga de uma obra de casa
+        HashSet<string> Houses() => sink.Events.Where(e => e.Kind == WorldEventKind.BuildWorkStarted && e.Payload.Split('|')[2] == "casa")
             .Select(e => e.Payload.Split('|')[0]).ToHashSet();
-        Assert.NotEmpty(houses);
-        Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.WorkMaterialArrived && houses.Contains(e.Payload.Split('|')[0]));
+        bool HouseGotMaterial()
+        {
+            var houses = Houses();
+            return sink.Events.Any(e => e.Kind == WorldEventKind.WorkMaterialArrived && houses.Contains(e.Payload.Split('|')[0]));
+        }
+        for (long h = 0; h < limit && !HouseGotMaterial(); h += world.Calendar.HoursPerMonth)
+            clock.Run(world, world.Calendar.HoursPerMonth);
+        var log = string.Join(" ; ", sink.Events.Take(8).Select(e => $"{e.Tick} {e.Kind} {e.Payload}"));
+        Assert.True(Houses().Count > 0, log);
+        Assert.True(HouseGotMaterial(), log);
     }
 }

@@ -100,7 +100,7 @@ public class AimlessTravel406Tests
         long now = mother.World.CurrentDate.TotalHours;
         // o que a decisão da mãe deixa na thread (a chegada em casa, no mesmo tick, já o apagaria: por isso é posto à mão)
         typeof(BehaviorDecisionSystem).GetField("_offDutyAway", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
-            .SetValue(null, ((WorldState?)mother.World, mother.Lonely.Id.Value, now));
+            .SetValue(null, ((WorldState?)mother.World, mother.Lonely.Id.Value, mother.World.CurrentDate.TotalMilliseconds));
         Assert.Equal(BehaviorDecisionSystem.SeekGate.Open, Gate(mother.World, mother.Lonely));
         Assert.Equal(BehaviorDecisionSystem.SeekGate.Away, Gate(line.World, line.Lonely));
 

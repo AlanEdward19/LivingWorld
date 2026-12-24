@@ -60,3 +60,17 @@ func test_the_drawn_house_has_the_drain_only_with_the_technique() -> void:
 	plain.free()
 	better.free()
 	renderer.free()
+
+
+func test_the_kept_shape_is_redone_when_only_the_roof_technique_changes() -> void:
+	const Walls := preload("res://Scenes/render/party_walls.gd")
+	var cells := []
+	for x in 3:
+		for y in 3:
+			cells.append({"cell": Vector2i(x, y), "material": 0})
+	for id in 40: # a que nasce de palha e a que não: em todas a forma guardada só vale para a mesma técnica
+		var info := {"id": id, "type": -1, "cell": Vector2i(4, 4), "floors": 1, "footprint": cells, "walls": [], "doors": []}
+		var kept := Walls.stand(info, _state())
+		check(Walls.still(kept, info, "dwelling", 0), "a mesma técnica aproveita a forma")
+		check(not Walls.still(kept, info, "dwelling", 1), "o telhado refeito não aproveita a forma de palha")
+		check(Walls.stand(info, _state([_part("roof", 1)])).made.form != "thatched", "refeito com técnica, larga a palha")

@@ -77,6 +77,10 @@ static func body_of(state: Dictionary) -> Dictionary:
 ## ao rebocado claro, o telhado da palha à telha e à lousa (mais deitado: telha não precisa da água íngreme da palha), a janela cresce.
 const WALL_CRAFT := [Color("b99a72"), Color("a8624a"), Color("d8d2c4")]
 const ROOF_CRAFT := [Color("8d6b45"), Color("a8502f"), Color("4c5563")]
+static func roof_craft(state: Dictionary) -> int: ## a forma do telhado depende dela (`PartyWalls.still`)
+	return int(state.get("fabric", {}).get("roof", 0))
+
+
 static func crafted(body: Dictionary, fabric: Dictionary) -> Dictionary:
 	var wall := clampi(int(fabric.get("wall", 0)), 0, WALL_CRAFT.size())
 	if wall > 0:

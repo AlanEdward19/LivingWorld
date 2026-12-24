@@ -117,23 +117,28 @@ public static class PowerConduct
         bool gentle = npc.Personality.Agreeableness >= 60 || target.Health <= MercyHealth;
         string? best = null;
         double most = 0;
-        foreach (var power in PowerEffects.Powers(world, world.CarrierOf(npc.Id)!))
+        var carrier = world.CarrierOf(npc.Id)!;
+        foreach (var power in PowerEffects.Powers(world, carrier))
         {
             if (!Fights(power) || PowerCommands.UseRefusal(world, ctx, npc, power.Id) is not null) continue;
             double worth = 0;
-            foreach (string effect in power.Effects)
+            foreach (string effect in PowerEffects.Effects(world, carrier, power, power.Effects))
             {
                 if (GrabMechanic.Grab.TryParse(effect, out var grab))
                     worth = PowerCombat.GrabRefusal(world, npc, target, grab) is null && !PowerCombat.IsHeld(world, target) ? Math.Max(worth, gentle ? 1000 : 1) : -1;
                 else if (PowerShots.TryRead(effect, out var shot))
                     worth = PowerShots.Refusal(world, npc, target, null, shot) is null && !(shot.Kind == PowerShotKind.Burst && Bystanders(world, npc, target, shot.RadiusM))
                         && PowerShots.WouldStrike(world, npc, target, null, shot) is [var only] && only.Id == target.Id // a parede ou outra pessoa no caminho: não atira
-                        ? Math.Max(worth, shot.Damage) : -1;
+                        ? Math.Max(worth, shot.Damage * Edge(shot.Type)) : -1;
                 else if (PowerCombat.ContactDamage(effect) is > 0 and var damage)
-                    worth = PowerCombat.ReachRefusal(world, npc, target) is null ? Math.Max(worth, damage) : -1;
+                    worth = PowerCombat.ReachRefusal(world, npc, target) is null
+                        ? Math.Max(worth, damage * Edge(ExtraordinaryMechanicSupport.TrySplitTypedMagnitude(effect, out _, out string type) ? type : "")) : -1;
                 if (worth < 0) break;
             }
             if (worth > most && (worth >= 1000 || target.Health > MercyHealth)) (most, best) = (worth, power.Id);
+
+            // #1155: contra a fraqueza que ele acredita que o alvo tem, o mesmo dano vale o dobro (o que uma vulnerabilidade de costume dá)
+            int Edge(string type) => PowerWeakness.Exploits(world, npc, target, power, type) ? 2 : 1;
         }
         return best;
     }

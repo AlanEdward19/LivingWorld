@@ -14,7 +14,11 @@ const SCREEN_TEXT_PX := 22.0 ## #269: altura máxima do texto do rótulo na tela
 const GLYPH_PX := 64 ## tamanho da fonte desenhada (nítida mesmo encolhida): o tamanho no mundo vem do `pixel_size`
 var labels: Dictionary = {} ## id do prédio -> Label3D
 var shown := false
+var names_on := true ## #1190: desligado no menu de quem observa, nenhum nome de lugar aparece (nem a placa da fachada)
 var _clock := 0.0
+## #998: na rua (3ª e 1ª pessoa) a parede tapa o nome, e ele só aparece até onde ainda se lê (13 px numa tela de 900). Na vista de cima, por cima de tudo.
+const STREET_REACH := 9.0
+var street_view := false
 var hidden_by_overlap: Dictionary = {} ## id -> true: o rótulo que cederia lugar a outro mais perto (#267)
 
 
@@ -51,6 +55,9 @@ func _process(delta: float) -> void:
 
 ## Esconde os rótulos que cobririam outros pela tela da câmera `camera`: os rótulos de prédio (só quando aparecem) e as placas de texto dos prédios (grupo `building_signs`, o texto da fachada).
 func declutter(camera: Camera3D) -> void:
+	if not names_on:
+		_show_signs(false) # a fachada refeita agora nasce com a placa à vista
+		return
 	var items: Array = []
 	var nodes := {}
 	var height := float(get_viewport().get_visible_rect().size.y) if is_inside_tree() else 900.0
@@ -68,6 +75,8 @@ func declutter(camera: Camera3D) -> void:
 		if not is_instance_valid(label) or not label.is_inside_tree() or camera.is_position_behind(label.global_position):
 			continue
 		var world := label.global_position
+		if label.visibility_range_end > 0.0 and camera.global_position.distance_to(world) > label.visibility_range_end:
+			continue # #998: fora do alcance não se vê: não esconde a placa de trás
 		var screen := camera.unproject_position(world)
 		var distance := maxf(0.5, camera.global_position.distance_to(world))
 		var scale_px := height / (2.0 * distance * tan(fov * 0.5)) if camera.projection == Camera3D.PROJECTION_PERSPECTIVE else height / maxf(camera.size, 0.1)
@@ -94,6 +103,18 @@ static func fit_to_screen(label: Label3D, scale_px: float) -> void:
 	label.pixel_size = clampf(SCREEN_TEXT_PX / (float(GLYPH_PX) * maxf(scale_px, 0.001)), cap * 0.2, cap)
 
 
+func set_names(on: bool) -> void:
+	names_on = on
+	visible = on
+	_show_signs(on)
+
+
+func _show_signs(on: bool) -> void:
+	if is_inside_tree():
+		for sign_text in get_tree().get_nodes_in_group(SIGN_GROUP):
+			sign_text.visible = on
+
+
 func rebuild(store, registry, building_nodes: Dictionary) -> void:
 	for label in labels.values():
 		if label.is_inside_tree():
@@ -111,7 +132,7 @@ func rebuild(store, registry, building_nodes: Dictionary) -> void:
 		label.name = "Label_%d" % int(id)
 		label.text = text_for(store.buildings[id], store.building_states.get(id, {}), registry)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.no_depth_test = true
+		_see_through(label)
 		label.pixel_size = 0.0045
 		label.font_size = 40
 		label.outline_size = 12
@@ -172,6 +193,20 @@ static func text_for(building: Dictionary, state: Dictionary, registry) -> Strin
 		var first := String(functions[0])
 		return String(Describe.FUNCTION_NAMES.get(first, first)).capitalize()
 	return "Casa" if int(building.get("type", -1)) == -1 else "Prédio" # #602: nunca o id interno
+
+
+## #998: a câmera foi para a rua ou voltou para a vista de cima. Só na troca de modo: nada por quadro.
+func set_street_view(on: bool) -> void:
+	if on == street_view:
+		return
+	street_view = on
+	for label in labels.values():
+		_see_through(label)
+
+
+func _see_through(label: Label3D) -> void:
+	label.no_depth_test = not street_view
+	label.visibility_range_end = STREET_REACH if street_view else 0.0
 
 
 ## Mostra os rótulos só de perto (e só na cidade).

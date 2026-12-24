@@ -3,24 +3,36 @@
     "Scenario": "default",
     "Seed": 42,
     "Ticks": 3650,
-    "CanonicalHash": "6eb2d7bc676673ec23d632249728781857ca33b65089cd67aa9e0a9df1dc16af"
+    "CanonicalHash": "0429a321e95393fb6440b70ed7da42fc84a9c822941c4f189ced455938de793b"
   },
   {
     "Scenario": "default",
     "Seed": 43,
     "Ticks": 3650,
-    "CanonicalHash": "b9bbd9e6ac2690709addd94e4b8b86d391e82c8ed327ba15f1bc251594a18fcf"
+    "CanonicalHash": "3d3b6e20aedfc3451b39c3a3dc616d4206c2aa0c88ee470709bccef2dfd9fd89"
   },
   {
     "Scenario": "default",
     "Seed": 42,
     "Ticks": 100,
-    "CanonicalHash": "7bc3b0cbb1e3eb5d88b31c5401cc5752382dbaae225454b2b49365878bbd0bec"
+    "CanonicalHash": "cdde0982f7408efd42eeaa3b8a5bcbe5d2eb838f5dca94c86df10c461e6c4c28"
   },
   {
     "Scenario": "default",
     "Seed": 42,
     "Ticks": 17280,
-    "CanonicalHash": "90642fe175a9f2e595a01b1805e34c21fc20e3dfe9b21df473f1ba22fd8700cb"
+    "CanonicalHash": "1833b07f41878c0598f00b340f7570fc2408263167756e8164f9d20e2a511b17"
+  },
+  {
+    "Scenario": "disease-evolution-off",
+    "Seed": 42,
+    "Ticks": 3650,
+    "CanonicalHash": "07eb6952979b49320d6a2bf3ce0566c84906fbc4357a656613dfdd1c60229797"
+  },
+  {
+    "Scenario": "disease-evolution-off",
+    "Seed": 42,
+    "Ticks": 17280,
+    "CanonicalHash": "310dc437572174c6a1441c41ad3f701ddbe917d786845acf5110c6062d14ef8b"
   }
 ]
