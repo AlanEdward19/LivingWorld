@@ -47,12 +47,7 @@ internal static class QueueHaul
                 var npc = world.FindNpc(new NpcId(trip.Npc));
                 if (npc is not { IsAlive: true } || !project.Crew.Contains(trip.Npc))
                 {
-                    if (npc is { IsAlive: true } && trip.Stage == 1 && LivingWorld.Simulation.Invention.Hands.Of(world, npc).ResourceId == trip.Resource) // a carga volta ao largo
-                    {
-                        long back = LivingWorld.Simulation.Invention.Hands.Take(world, npc).Quantity;
-                        city.DepositStock(new ResourceType(trip.Resource), back);
-                        world.RecordResourceProduced(new ResourceType(trip.Resource), back); // volta ao estoque: sai do que a obra consumiu
-                    }
+                    BackToSquare(world, city, trip);
                     hauls.RemoveAt(i);
                     continue;
                 }
@@ -77,6 +72,7 @@ internal static class QueueHaul
                 }
                 else if (trip.Stage == 1 && npc.CurrentLocation == site)
                 {
+                    if (LivingWorld.Simulation.Invention.Hands.LeftAtHome(world, npc, trip.Resource)) continue; // #1228: a carga ficou em casa, vem na próxima saída
                     var (res, units) = LivingWorld.Simulation.Invention.Hands.Take(world, npc);
                     hauls.RemoveAt(i);
                     if (res != trip.Resource || units <= 0) continue;
@@ -94,6 +90,25 @@ internal static class QueueHaul
             }
         if (project.Hauls is { Count: 0 }) project.Hauls = null;
         Assign(world, ctx, city, project, recipe, id, site);
+    }
+
+    /// <summary>A carga de quem não a leva mais ao lote volta ao largo (e sai do que a obra consumiu).</summary>
+    private static void BackToSquare(WorldState world, City city, ConstructionHaul trip)
+    {
+        if (trip.Stage != 1 || world.FindNpc(new NpcId(trip.Npc)) is not { IsAlive: true } npc) return;
+        LivingWorld.Simulation.Invention.Hands.Lift(world, npc); // #1228: a que ficou pousada em casa também
+        if (LivingWorld.Simulation.Invention.Hands.Of(world, npc).ResourceId != trip.Resource) return;
+        long back = LivingWorld.Simulation.Invention.Hands.Take(world, npc).Quantity;
+        city.DepositStock(new ResourceType(trip.Resource), back);
+        world.RecordResourceProduced(new ResourceType(trip.Resource), back);
+    }
+
+    /// <summary>#1228: a obra da fila acabou ou foi largada: a carga de quem estava no caminho volta ao largo. Sem isto ficava nas mãos dele para sempre.</summary>
+    internal static void Release(WorldState world, City city, ConstructionProject project)
+    {
+        if (world.InventionRules?.Cargo is { SetsLoadDown: not false })
+            foreach (var trip in project.Hauls ?? []) BackToSquare(world, city, trip);
+        project.Hauls = null;
     }
 
     private static void Assign(WorldState world, TickContext ctx, City city, ConstructionProject project, BuildingRecipe recipe, long id, CellCoord site)

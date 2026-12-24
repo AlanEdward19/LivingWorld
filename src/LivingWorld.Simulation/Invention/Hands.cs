@@ -17,6 +17,41 @@ public static class Hands
     /// O insumo do frete (#179) é de quem o comprou e segue na conta do estoque.
     public const byte Pack = 0, Own = 1, Work = 2, Freight = 3;
 
+    /// <summary>#1228: a marca do que ficou pousado em casa (a madeira da obra, o insumo do frete) enquanto a pessoa saiu para outra coisa.
+    /// Segue sendo a linha dela, mas não pesa, não ocupa e não está nas mãos.</summary>
+    public const byte Laid = 8;
+
+    /// <summary>De quem é a linha, esteja nas mãos ou pousada em casa.</summary>
+    internal static byte Kind(byte owner) => (byte)(owner & ~Laid);
+
+    internal static bool IsLaid(byte owner) => (owner & Laid) != 0;
+
+    /// <summary>#1228: saindo de casa. Para o trabalho ou o frete leva a carga; para qualquer outra coisa a deixa em casa: com ela nas mãos não
+    /// se traz água nem compra, e quem mora só morria de fome com dinheiro no bolso.</summary>
+    internal static void AtTheDoor(WorldState world, Npc npc)
+    {
+        if (npc.ControllerId is not null || world.Invention is not { Carried.Count: > 0 } ledger || world.InventionRules?.Cargo is not { SetsLoadDown: not false }) return;
+        if (npc.TravelPurpose == LivingWorld.Domain.Behavior.ActionType.Work || LivingWorld.Simulation.Economy.Supply.Freight.OnTheWay(world, npc)) Lift(world, npc);
+        else if (ledger.HandsIndex(npc.Id.Value) is >= 0 and var i && ledger.Carried[i] is { Owner: Work or Freight } load) Mark(ledger, load, (byte)(load.Owner | Laid));
+    }
+
+    /// <summary>Pega de volta o que deixou pousado em casa; de mãos cheias, fica para a próxima.</summary>
+    internal static void Lift(WorldState world, Npc npc)
+    {
+        if (world.Invention is not { Carried.Count: > 0 } ledger || ledger.LaidIndex(npc.Id.Value) is not (>= 0 and var i) || Busy(world, npc)) return;
+        Mark(ledger, ledger.Carried[i], Kind(ledger.Carried[i].Owner));
+    }
+
+    /// <summary>Deixou em casa uma carga deste recurso (quem a espera no lote ou na oficina continua a esperar).</summary>
+    internal static bool LeftAtHome(WorldState world, Npc npc, int resource) =>
+        world.Invention is { Carried.Count: > 0 } ledger && ledger.LaidIndex(npc.Id.Value) is >= 0 and var i && ledger.Carried[i].ResourceId == resource;
+
+    private static void Mark(InventionLedger ledger, LivingWorld.Domain.Invention.CarriedLoad load, byte owner)
+    {
+        ledger.Carry(load.NpcId, load.ResourceId, -load.Quantity, load.Owner);
+        ledger.Carry(load.NpcId, load.ResourceId, load.Quantity, owner);
+    }
+
     internal static bool OneInventory(WorldState world) => world.InventionOn && world.InventionRules!.Cargo is not null;
 
     /// <summary>O recurso e a quantidade nas mãos; (0, 0) = vazias.</summary>

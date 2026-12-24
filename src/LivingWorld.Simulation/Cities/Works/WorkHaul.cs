@@ -136,6 +136,7 @@ internal static class WorkHaul
             }
             else if (trip.Stage == 1 && npc.CurrentLocation == site)
             {
+                if (LivingWorld.Simulation.Invention.Hands.LeftAtHome(world, npc, resource.Id)) continue; // #1228: a carga ficou em casa, vem na próxima saída
                 var (res, units) = LivingWorld.Simulation.Invention.Hands.Take(world, npc);
                 work.Hauls.RemoveAt(i);
                 if (res != work.MaterialResource || units <= 0) continue;
@@ -392,6 +393,7 @@ internal static class WorkHaul
     /// <summary>Quem sai da obra com a carga a leva para a despensa de casa (ou a segura, sem casa).</summary>
     private static void KeepLoad(WorldState world, Npc npc, ResourceType resource)
     {
+        LivingWorld.Simulation.Invention.Hands.Lift(world, npc); // #1228: a que ficou pousada em casa já está lá
         var (held, units) = LivingWorld.Simulation.Invention.Hands.Of(world, npc);
         if (held != resource.Id || npc.Household is not { } h || world.FindHousehold(h) is not { } home) return;
         LivingWorld.Simulation.Invention.Hands.GiveTo(world, npc, home);
