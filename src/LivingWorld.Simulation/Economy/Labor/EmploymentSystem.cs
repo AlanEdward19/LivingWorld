@@ -99,7 +99,7 @@ public sealed class EmploymentSystem : ISimulationSystem
         if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out var locationTypeId)) return null;
         if (world.StreetsOn && world.StreetRules.NearestJob) return NearestThatHires(world, npc, locationTypeId, city ?? npc.City);
         var workplace = vacancyIndex.FirstWorkplaceWithVacancy(locationTypeId, city ?? npc.City);
-        if (workplace is null || !Payroll.CanPay(world, workplace, npc.Profession)) return null;
+        if (workplace is null || !Payroll.CanTakeOn(world, workplace, npc.Profession, npc)) return null;
         if (!LivingWorld.Simulation.Economy.Production.ToolMechanic.NeedsHands(world, workplace)) return null;
         if (!LivingWorld.Simulation.Economy.Production.CropSystem.LandNeedsHands(world, workplace)) return null;
         return workplace;
@@ -116,7 +116,7 @@ public sealed class EmploymentSystem : ISimulationSystem
         {
             if (workplace.Closed || workplace.LocationType.Id != locationTypeId || workplace.City != city
                 || workplace.Employees.Count >= workplace.MaxVacancies) continue;
-            if (!Payroll.CanPay(world, workplace, npc.Profession)
+            if (!Payroll.CanTakeOn(world, workplace, npc.Profession, npc)
                 || !LivingWorld.Simulation.Economy.Production.ToolMechanic.NeedsHands(world, workplace)
                 || !LivingWorld.Simulation.Economy.Production.CropSystem.LandNeedsHands(world, workplace)) continue;
             double cost = LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostOf(world, from, workplace.Location).Cost;

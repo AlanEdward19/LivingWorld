@@ -41,6 +41,15 @@ public sealed class CreditTally(WorldState world) : IWorldEventSink
     public int LaidOffFounded { get; private set; }
     private readonly HashSet<long> _laidOff = [];
     private readonly HashSet<string> _foundingLoans = new(StringComparer.Ordinal);
+    /// <summary>#903: demitidos por falta de caixa que a mesma oficina já tinha demitido, pelo mesmo motivo, há menos de <see cref="CycleDays"/> dias
+    /// (<see cref="LaidOffAgain"/>), ou que ela mesma tinha contratado há menos disso (<see cref="LaidOffFresh"/>); e os meses de oficina de dono aberta.</summary>
+    public const int CycleDays = 60;
+    public int LaidOffAgain { get; private set; }
+    public int LaidOffFresh { get; private set; }
+    public int ShopMonths { get; private set; }
+    public int Founded { get; private set; }
+    public double LaidOffPerShopYear => ShopMonths == 0 ? 0 : LaidOff * (double)world.Calendar.MonthsPerYear / ShopMonths;
+    private readonly Dictionary<(long Npc, long Shop), long> _hiredAt = [], _laidOffAt = [];
     private long? _initialMoney;
     private readonly List<(long Npc, long Tick)> _watch = [];
 
@@ -70,7 +79,11 @@ public sealed class CreditTally(WorldState world) : IWorldEventSink
                 Lost += long.Parse(p[3], CultureInfo.InvariantCulture);
                 DefaultHow[p[5]] = DefaultHow.GetValueOrDefault(p[5]) + 1;
                 break;
+            case WorldEventKind.Hired when p.Length >= 2:
+                _hiredAt[Pair(p)] = evt.Tick;
+                break;
             case WorldEventKind.VentureFounded when p.Length >= 2:
+                Founded++;
                 if (_laidOff.Remove(long.Parse(p[1], CultureInfo.InvariantCulture))) LaidOffFounded++;
                 break;
             case WorldEventKind.WorkplaceBankrupt:
@@ -78,11 +91,23 @@ public sealed class CreditTally(WorldState world) : IWorldEventSink
                 break;
             case WorldEventKind.Fired when p.Length >= 2 && evt.SourceSystem is "economy-credit" or "economy-working-capital":
                 if (evt.SourceSystem == "economy-credit") Freed++; else LaidOff++;
-                if (evt.SourceSystem != "economy-credit") _laidOff.Add(long.Parse(p[0], CultureInfo.InvariantCulture));
+                if (evt.SourceSystem != "economy-credit")
+                {
+                    _laidOff.Add(long.Parse(p[0], CultureInfo.InvariantCulture));
+                    var pair = Pair(p);
+                    if (Recent(_laidOffAt, pair, evt.Tick)) LaidOffAgain++;
+                    if (Recent(_hiredAt, pair, evt.Tick)) LaidOffFresh++;
+                    _laidOffAt[pair] = evt.Tick;
+                }
                 _watch.Add((long.Parse(p[0], CultureInfo.InvariantCulture), evt.Tick));
                 break;
         }
     }
+
+    private static (long, long) Pair(string[] p) => (long.Parse(p[0], CultureInfo.InvariantCulture), long.Parse(p[1], CultureInfo.InvariantCulture));
+
+    private bool Recent(Dictionary<(long, long), long> at, (long, long) pair, long tick) =>
+        at.TryGetValue(pair, out long then) && tick - then < CycleDays * (long)world.Calendar.HoursPerDay;
 
     /// <summary>Fim do mês: quem ficou livre há um ano vira contagem; a moeda total confere com a cunhada e a destruída.</summary>
     public void SampleMonth()
@@ -98,6 +123,8 @@ public sealed class CreditTally(WorldState world) : IWorldEventSink
             _watch.RemoveAt(i);
         }
 
+        foreach (var w in world.Workplaces) if (w is { Closed: false, Owner: not null }) ShopMonths++;
+
         long total = world.MoneyDestroyed.Amount - world.MoneyMinted.Amount;
         foreach (var n in world.Npcs) total += n.Wallet.Amount;
         foreach (var w in world.Workplaces) total += w.Treasury.Amount;
@@ -106,6 +133,10 @@ public sealed class CreditTally(WorldState world) : IWorldEventSink
         _initialMoney ??= total;
         MaxDrift = Math.Max(MaxDrift, Math.Abs(total - _initialMoney.Value));
     }
+
+    /// <summary>#903: uma linha por semente, só <c>chave=valor</c>.</summary>
+    public string SeedLine(ulong seed) => string.Create(CultureInfo.InvariantCulture,
+        $"demissao seed={seed} por_caixa={LaidOff} por_oficina_ano={LaidOffPerShopYear:F3} de_novo_60d={LaidOffAgain} recem_contratado_60d={LaidOffFresh} oficina_meses={ShopMonths} abertos={Founded} falencias={Bankruptcies}");
 
     public static string Summarize(IReadOnlyList<CreditTally> runs)
     {
@@ -117,6 +148,7 @@ public sealed class CreditTally(WorldState world) : IWorldEventSink
         sb.AppendLine(inv, $"credito emprestimos={granted} seeds_com_algum={seedsWith}/{runs.Count} principal_medio={(granted > 0 ? runs.Sum(r => r.Principal) / (double)granted : 0):F0} finalidade[{string.Join(' ', Purposes.Select((p, i) => $"{p}={runs.Sum(r => r.ByPurpose[i])}"))}]");
         sb.AppendLine(inv, $"  quitados={runs.Sum(r => r.Repaid)} calotes={runs.Sum(r => r.Defaulted)} (taxa={(closed > 0 ? 100.0 * runs.Sum(r => r.Defaulted) / closed : 0):F1}% dos encerrados) perdido_pelos_credores={runs.Sum(r => r.Lost)} como[{string.Join(' ', runs.SelectMany(r => r.DefaultHow).GroupBy(k => k.Key).OrderBy(g => g.Key).Select(g => $"{g.Key}={g.Sum(x => x.Value)}"))}]");
         sb.AppendLine(inv, $"  falencias={runs.Sum(r => r.Bankruptcies)} empregados_liberados={runs.Sum(r => r.Freed)} demitidos_por_caixa={runs.Sum(r => r.LaidOff)} um_ano_depois: trabalhando={runs.Sum(r => r.Reabsorbed)} sem_trabalho={runs.Sum(r => r.StillIdle)} partiram_ou_morreram={runs.Sum(r => r.Gone)} demitidos_que_abriram={runs.Sum(r => r.LaidOffFounded)}");
+        sb.AppendLine(inv, $"  ciclo: demitidos_de_novo_60d={runs.Sum(r => r.LaidOffAgain)} contratados_ha_menos_de_60d={runs.Sum(r => r.LaidOffFresh)} oficina_ano={runs.Sum(r => r.ShopMonths) / 12.0:F0}");
         sb.Append("  por decada (parente/conhecido/rico/cidade):");
         for (int d = 0; d < Decades; d++)
             sb.Append(inv, $" {d * 10}:{string.Join('/', Enumerable.Range(0, Kinds.Length).Select(k => runs.Sum(r => r.Granted[d, k])))}");

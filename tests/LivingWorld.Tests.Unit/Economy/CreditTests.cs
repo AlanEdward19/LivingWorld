@@ -14,7 +14,7 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Tests.Unit.Economy;
 
 /// <summary>AD-155: empréstimo em moeda que existe, parcela, calote, capital de giro e falência.</summary>
-public sealed class CreditTests
+public sealed partial class CreditTests
 {
     private const int Forge = 2;
 

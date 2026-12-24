@@ -52,6 +52,7 @@ public static class AgricultureSwitch
         if (keys.Contains("nomeal")) { econ = econ with { NoWorkMeal = true }; changed = true; } // AD-151: sem refeição do empregador
         // AD-155: só para medir: E20 desligado (o dono larga a oficina como no AD-152) e o crédito todo desligado
         if (keys.Contains("noownerkeeps")) { econ = econ with { Venture = econ.Venture! with { OwnerKeepsShop = false } }; changed = true; }
+        if (Number("hire") is { } hire && econ.Credit is { } credit) { econ = econ with { Credit = credit with { HiringPayrollMonths = hire } }; changed = true; } // #903: hire=0 desliga
         if (keys.Contains("nocredit")) { econ = econ with { Credit = null }; changed = true; }
         return changed ? econ : null;
     }

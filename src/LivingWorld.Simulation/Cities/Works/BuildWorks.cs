@@ -88,7 +88,8 @@ public static class BuildWorks
             var shopId = new LivingWorld.Domain.Shared.WorkplaceId(leave[i][1]);
             leave.RemoveAt(i);
             if (npc is not { IsAlive: true, Employer: null } || world.FindWorkplace(shopId) is not { Closed: false } shop
-                || shop.Employees.Count >= shop.MaxVacancies) continue;
+                || shop.Employees.Count >= shop.MaxVacancies
+                || (world.EconomyRules.Credit is { HiringPayrollMonths: > 0 } && !LivingWorld.Simulation.Economy.Labor.Payroll.CanTakeOn(world, shop, npc.Profession, npc))) continue; // #903
             shop.Hire(npc.Id);
             npc.Hire(shop.Id);
             ctx.LogEvent(WorldEventKind.Hired, $"{npc.Id.Value}|{shop.Id.Value}", sourceSystem: SiteWork.SourceSystem);
