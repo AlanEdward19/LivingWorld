@@ -123,6 +123,16 @@ public sealed class WeatherSystem : ISimulationSystem
         ledger.Reindex();
     }
 
+    /// <summary>A sensação (°C) da noite para quem dorme ao relento, com o agasalho que tem (#316: ele esquenta a noite fora); abaixo de zero, pode matar.
+    /// Nulo para quem tem teto. #908: o cliente avisa o jogador pela mesma conta.</summary>
+    internal static double? RoughNightC(WorldState world, Npc npc)
+    {
+        if (!world.WeatherOn || world.ClimateRules.Weather is not { RoughSleepDeathPerDegNight: > 0 }) return null;
+        if (npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false }) return null;
+        return WeatherNow.RowAt(world, npc.CurrentLocation) is { } row
+            ? WeatherNow.ApparentC(row.MinCenti / 100.0, row) + LivingWorld.Simulation.Objects.Wardrobe.BestWarmthC(world, npc) : null;
+    }
+
     /// <summary>A noite ao relento (AD-180): quem não tem casa dorme onde está; numa noite abaixo de zero (sensação, com o vento) o
     /// risco de morrer de frio cresce com os graus abaixo de zero, maior para criança pequena e velho. Só nas noites de geada, e só
     /// quem não tem teto: a casa (sem lenha nem roupa no motor) é o abrigo.</summary>
@@ -138,10 +148,7 @@ public sealed class WeatherSystem : ISimulationSystem
         for (int i = 0; i < alive.Count; i++)
         {
             var npc = alive[i];
-            if (npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false }) continue;
-            if (WeatherNow.RowAt(world, npc.CurrentLocation) is not { } row) continue;
-            double night = WeatherNow.ApparentC(row.MinCenti / 100.0, row) + LivingWorld.Simulation.Objects.Wardrobe.BestWarmthC(world, npc); // #316: o agasalho que a pessoa tem esquenta a noite fora
-            if (night >= 0) continue;
+            if (RoughNightC(world, npc) is not { } night || night >= 0) continue;
             double age = Math.Max(0, ctx.CurrentTick - npc.BirthDate.TotalHours) / (double)world.Calendar.HoursPerYear;
             double p = rules.RoughSleepDeathPerDegNight * -night * (age < 5 || age >= 60 ? rules.RoughSleepVulnerableFactor : 1);
             if (world.Rng.DrawFor("weather-exposure", unchecked(npc.Id.Value * 1_000_003L + day)) < p) (dying ??= []).Add(npc);

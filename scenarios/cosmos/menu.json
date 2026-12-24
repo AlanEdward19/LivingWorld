@@ -35,6 +35,14 @@
         {"Id": "ice", "Kind": "ice", "InnerKm": 4487936121.0, "OuterKm": 7479893535.0, "InclinationDeg": 12, "Count": 3000}
       ]
     },
+    "Events": {
+      "Exodus": {
+        "Capsule": [
+          {"Shape": "Capsule", "LengthMm": 2100, "WidthMm": 1100, "HeightMm": 1100, "WallMm": 12, "Material": 5, "Parent": -1},
+          {"Shape": "Box", "LengthMm": 700, "WidthMm": 60, "HeightMm": 500, "Material": 5, "OffsetXMm": -800}
+        ]
+      }
+    },
     "Systems": [
       {"Id": "brasa", "Name": "Brasa Negra", "PositionLy": [26682, -20, 67], "Star": {"Kind": "BlackHole", "MassSolar": 9, "AgeGyr": 3, "AccretionPerYear": 2e-11}, "Bodies": []}
     ]

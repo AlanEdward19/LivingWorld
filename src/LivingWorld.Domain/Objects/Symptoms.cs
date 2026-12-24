@@ -120,9 +120,10 @@ public sealed record SymptomEpisode(string Cause, long StartMs, int RiseMin, int
 /// <c>HelpedMs</c>: a última vez que alguém veio ver como ele está (o "chama ajuda" não repete antes do prazo); <c>CallMs</c>: a ligação ao posto que ainda espera o horário dele (0 = nenhuma).</summary>
 public sealed record SymptomState(IReadOnlyList<SymptomEpisode> Episodes, IReadOnlyList<long> Faints,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long HelpedMs = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long CallMs = 0)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long CallMs = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? SeenMs = null)
 {
     public static readonly SymptomState Empty = new([], []);
 
-    [JsonIgnore] public bool IsEmpty => Episodes.Count == 0 && Faints.Count == 0 && HelpedMs == 0 && CallMs == 0;
+    [JsonIgnore] public bool IsEmpty => Episodes.Count == 0 && Faints.Count == 0 && HelpedMs == 0 && CallMs == 0 && SeenMs is null;
 }
