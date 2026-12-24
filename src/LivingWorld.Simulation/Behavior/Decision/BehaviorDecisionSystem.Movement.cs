@@ -70,7 +70,7 @@ public sealed partial class BehaviorDecisionSystem
         // #371: quem está dentro de um prédio não dá o passo à toa da rua: o passo levava a célula para fora da casa com o corpo ainda lá dentro (no sofá, de pijama), e a passada horária
         // o punha na rua no meio do uso; no posto (a lavoura, a oficina), o passo da lida tirava a célula do posto e a passada horária o soltava do prédio. Sair do prédio é a ida (a viagem tira dele na saída)
         if (npc.Interior is not null || npc.CarriedBy is not null) return; // #201: a pequena no colo não anda por conta
-        if (LivingWorld.Simulation.Climate.Gales.WindNow(world) > 0) return; // #317: no vendaval ninguém sai a passo
+        if (LivingWorld.Simulation.Climate.Gales.Threat(world) > 0) return; // #317: no vendaval ninguém sai a passo
         // #469 (AD-345): em casa (qualquer célula da planta da própria casa), à toa ou conversando, a pessoa não dá o passo da rua: andar pela casa é do interior (a cama,
         // os objetos) e sair é a ida (o passeio de #242). Com a casa em metros o passo caía noutra célula da mesma casa, e deitar virava uma ida de 1,5 m de volta à cama
         // Só no mundo sem a vida de casa do sandbox (visitas, objetos): lá quem está em casa já está posto no interior (a regra de cima) e o resto segue como era

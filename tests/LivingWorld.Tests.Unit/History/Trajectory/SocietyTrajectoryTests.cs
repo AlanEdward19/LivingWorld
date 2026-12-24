@@ -361,7 +361,7 @@ public class SocietyTrajectoryTests
             WorldEventKind.Birth, WorldEventKind.Death, WorldEventKind.Starvation, WorldEventKind.Dehydration, WorldEventKind.Exhaustion, WorldEventKind.Disease,
             WorldEventKind.Accident, WorldEventKind.OldAge, WorldEventKind.MaternalDeath, WorldEventKind.StillBirth, WorldEventKind.Homicide, WorldEventKind.Executed,
             WorldEventKind.PresumedDead, WorldEventKind.PlayerDisappeared, WorldEventKind.DisappearedFound, WorldEventKind.Returned, WorldEventKind.Banished,
-            WorldEventKind.TravelerDeparted, WorldEventKind.TravelerArrived, WorldEventKind.Marriage, WorldEventKind.CourtshipSucceeded, WorldEventKind.ChildAbandoned,
+            WorldEventKind.TravelerDeparted, WorldEventKind.TravelerArrived, WorldEventKind.Marriage, WorldEventKind.ServiceBegan, WorldEventKind.DowryPaid, WorldEventKind.CourtshipSucceeded, WorldEventKind.ChildAbandoned,
             WorldEventKind.Kidnapped, WorldEventKind.KidnappingEnded, WorldEventKind.SexualAssault, WorldEventKind.PossessionExpelled, WorldEventKind.PossessionConcluded,
             WorldEventKind.DeadReturned, WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.RelicFound, WorldEventKind.RelicMade, WorldEventKind.PowerAwakened,
             WorldEventKind.CompensatingCorrection, // gravada pela operação, já com as pessoas do fato corrigido

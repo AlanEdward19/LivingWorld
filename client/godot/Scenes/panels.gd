@@ -474,10 +474,12 @@ class NpcDetailPanel extends PanelContainer:
 class CityPanel extends PanelContainer:
 	signal chronicle_requested(city_id: String)
 	signal beliefs_requested(city_id: String)
+	signal history_requested(city_id: String)
 	signal treasury_requested(city_id: String)
 	signal anonymous_requested(npc_id: int)
 	var anonymous_ids: Array = [] ## moradores do pool ainda anônimos (pendingResidentIds do snapshot da cidade)
 	var anonymous_button: Button
+	var treasury_button: Button
 	var text := ""
 	var city_id := ""
 	var city_name := ""
@@ -503,10 +505,14 @@ class CityPanel extends PanelContainer:
 		beliefs.text = "O que a cidade acredita"
 		beliefs.pressed.connect(func(): beliefs_requested.emit(city_id))
 		box.add_child(beliefs)
-		var treasury := Button.new()
-		treasury.text = "Tesouro"
-		treasury.pressed.connect(func(): treasury_requested.emit(city_id))
-		box.add_child(treasury)
+		var history := Button.new()
+		history.text = "História da cidade"
+		history.pressed.connect(func(): history_requested.emit(city_id))
+		box.add_child(history)
+		treasury_button = Button.new()
+		treasury_button.text = "Tesouro"
+		treasury_button.pressed.connect(func(): treasury_requested.emit(city_id))
+		box.add_child(treasury_button)
 		anonymous_button = Button.new()
 		anonymous_button.visible = false
 		anonymous_button.pressed.connect(func(): if not anonymous_ids.is_empty(): anonymous_requested.emit(int(anonymous_ids[0].value)))
@@ -525,6 +531,7 @@ class CityPanel extends PanelContainer:
 		var name: String = info.name if info.name != "" else "Cidade"
 		city_id = String(info.get("id", ""))
 		city_name = name
+		treasury_button.visible = true
 		anonymous_ids = info.get("pendingResidentIds", [])
 		anonymous_button.visible = not anonymous_ids.is_empty()
 		anonymous_button.text = "Conhecer um dos %d moradores anônimos" % anonymous_ids.size()
@@ -533,6 +540,18 @@ class CityPanel extends PanelContainer:
 			NumText.decimal(float(indicators.inequality), 2), int(indicators.economy), int(indicators.housing),
 			_measured(indicators, "security"), _measured(indicators, "education"), _measured(indicators, "infrastructure")]
 		_title.text = name
+		_body.text = text.substr(text.find("\n") + 1)
+		visible = true
+
+	## #125: cidade que acabou não tem retrato ao vivo nem tesouro, mas continua com nome e com história.
+	func show_ended(id: String, name: String) -> void:
+		city_id = id
+		city_name = name if name != "" else "Cidade"
+		anonymous_ids = []
+		anonymous_button.visible = false
+		treasury_button.visible = false
+		text = "%s\nEsta cidade não existe mais." % city_name
+		_title.text = city_name
 		_body.text = text.substr(text.find("\n") + 1)
 		visible = true
 
