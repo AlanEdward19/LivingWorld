@@ -1,6 +1,9 @@
 using System.Diagnostics;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared;
@@ -73,6 +76,13 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         Assert.True(packed.Empty.Length == 0, line);
     }
 
+    /// <summary>#1147 (decisão por delegação, reversível): a única folga do zero de fome. Agora mesmo a pessoa está com enjoo forte (80 ou mais, nada desce) e há comida em casa. Quem melhora come nas
+    /// horas seguintes: <c>LastHunger1147Tests.Who_gets_over_strong_nausea_eats_in_the_next_hours</c>.</summary>
+    private static bool TooSickToEat(WorldState world, Npc npc) =>
+        BodySymptoms.Intensity(world, npc, "nausea", world.CurrentDate.TotalMilliseconds) >= 80
+        && npc.Household is { } id && world.FindHousehold(id) is { } home
+        && new[] { 1, 3, 4 }.Any(r => home.Stock.GetValueOrDefault(new ResourceType(r)) > 0); // comida crua, refeição, feijão com arroz
+
     /// <summary>A semente é fixa (694), para as medidas se compararem; <c>LW_HERO_PACKS_SEED</c> pede outra.</summary>
     private static ulong Seed => ulong.TryParse(Environment.GetEnvironmentVariable("LW_HERO_PACKS_SEED"), out ulong seed) ? seed : 694;
 
@@ -114,7 +124,7 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
             for (int hour = month == 0 ? 2 : 0; hour < world.Calendar.HoursPerMonth; hour++)
             {
                 clock.Tick(world);
-                if (hour % 6 == 0) zero += world.AliveNpcIndex.Alive.Count(n => n.HungerAt(world.CurrentDate.TotalHours) <= 0);
+                if (hour % 6 == 0) zero += world.AliveNpcIndex.Alive.Count(n => n.HungerAt(world.CurrentDate.TotalHours) <= 0 && !TooSickToEat(world, n));
             }
             foreach (var home in world.Households)
             {
