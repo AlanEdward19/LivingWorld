@@ -33,7 +33,8 @@ public static partial class AdminEndpoints
                 (world, access) => AdminHistory.Truth(world, access, From(fromMs), take, after), page => page.Items.Count));
     }
 
-    /// <summary>Reescrever um fato (#62, fatia D): a intervenção abre uma linha nova e deixa a gênese nela; a auditoria só diz que houve o pedido.</summary>
+    /// <summary>Reescrever um fato (#62, fatia D): a intervenção abre uma linha nova e deixa a gênese nela; a auditoria só diz que houve o pedido. E comparar
+    /// duas linhas (fatia E), para ver no que deu.</summary>
     private static void MapRewrites(RouteGroupBuilder admin, WorldHost host, MultiverseService multiverse)
     {
         admin.MapPost("/events/{factId:long}/rewrite", (HttpContext http, IConfiguration config, AdminAuditStore audit, long factId, AdminRewriteRequest? request) =>
@@ -48,6 +49,19 @@ public static partial class AdminEndpoints
 
         admin.MapGet("/rewrites", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library) =>
             Read(http, config, audit, library, host, "rewrites", "*", "", (_, _) => Result<IReadOnlyList<RewriteView>>.Ok(multiverse.Rewrites()), lines => lines.Count));
+
+        admin.MapGet("/diff", (HttpContext http, IConfiguration config, AdminAuditStore audit, Guid? a, Guid? b, long? atMs, int? take) =>
+        {
+            if (Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (b is not { } other) return Results.BadRequest(new { error = "b: diga com que universo comparar" }); // obrigatório aqui, depois do token
+            int limit = take ?? AdminHistory.DefaultTake;
+            if (limit < 1 || limit > AdminHistory.MaxTake) return Results.BadRequest(new { error = $"take: entre 1 e {AdminHistory.MaxTake}" });
+            long tick = host.Current.CurrentDate.TotalHours;
+            var found = multiverse.DiffWithFacts(a, other, atMs, limit); // monta os mundos fora do portão: o tick não espera
+            if (!found.Ok) return Results.Json(new { error = found.Error }, statusCode: found.Status);
+            audit.Append(BranchId.Root, tick, access.Actor, "diff", $"{found.Value!.Lines.A}|{other}", $"atMs={atMs};hits={found.Value.InA.Items.Count + found.Value.InB.Items.Count}");
+            return Results.Ok(found.Value);
+        });
     }
 
     /// <summary>A issue chama de <c>technology</c> o que o índice chama de técnica: os dois nomes valem.</summary>
