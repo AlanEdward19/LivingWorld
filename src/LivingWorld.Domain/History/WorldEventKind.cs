@@ -577,6 +577,9 @@ public enum WorldEventKind
     /// reconhecer como outro povo — payload: <c>culturaNovaId|cidadeId|culturaMaeId|distancia (pontos)|pessoas</c>.</summary>
     CultureEmerged,
 
+    /// <summary>#1155: alguma coisa enfraqueceu um portador à vista de quem não sabia — payload: <c>npcId|tipo</c>.</summary>
+    PowerWeakened,
+
     /// <summary>#116: gente em confiança mútua funda uma organização — payload: <c>organizacaoId|liderId|tipo|cidadeId|membros</c>.</summary>
     OrganizationFounded,
     /// <summary>#116: alguém entrou — payload: <c>organizacaoId|npcId|tipo</c>.</summary>
