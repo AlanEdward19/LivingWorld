@@ -85,7 +85,26 @@ public sealed class Npc
     /// <summary>#63 (AD-366): anda para frente só na volta do personagem próprio que ficou fora do mundo (<see cref="ReturnToWorld"/>): a
     /// idade biológica não conta o tempo fora.</summary>
     public WorldDate BirthDate { get; private set; }
-    public CultureId Culture { get; }
+    public CultureId Culture { get; private set; }
+
+    /// <summary>#115: a pessoa passa a se reconhecer noutra cultura (a cisão da cidade em que vive). O idioma não muda.</summary>
+    public void AdoptCulture(CultureId culture)
+    {
+        if (Culture == culture) return;
+        Culture = culture;
+        TouchCanonical();
+    }
+
+    /// <summary>#115: os próprios valores, um por eixo de cultura (unidade de <c>CultureModel</c>). Nulo = mundo sem o bloco de
+    /// cultura ou quem ainda não passou por uma virada de ano: omitido do snapshot. Só <c>CultureSystem</c> grava.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int[]? CultureValues { get; private set; }
+
+    public void SetCultureValues(int[] values)
+    {
+        CultureValues = values;
+        TouchCanonical();
+    }
     public CellCoord BirthLocation { get; }
     public NpcId? MotherId { get; private set; }
     public NpcId? FatherId { get; private set; }
@@ -760,10 +779,12 @@ public sealed class Npc
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
-        string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, ServiceState? service = null, SocialFather? socialFather = null)
+        string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
+        ServiceState? service = null, SocialFather? socialFather = null)
     {
         Service = service;
         SocialFather = socialFather;
+        CultureValues = cultureValues;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         WarnedNeeds = warnedNeeds;

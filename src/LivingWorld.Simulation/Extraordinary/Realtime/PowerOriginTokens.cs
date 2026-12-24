@@ -1,4 +1,8 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
 
 namespace LivingWorld.Simulation.Extraordinary.Realtime;
 
@@ -12,6 +16,12 @@ public enum PowerBondKind { Touch, Hours, Genotype }
 
 /// <summary>#697: com quem fugiu de outro mundo, do céu, ou feito de outro objeto.</summary>
 public enum PowerArrivalKind { Stranger, Fall, Made }
+
+/// <summary>#1155: em quem uma fraqueza age.</summary>
+public enum PowerSubjectKind { Stranger, Culture, Source }
+
+/// <summary>#1155: o que barra o que emana: a parede de um prédio (<see cref="Wall"/>) ou uma caixa fechada do material, com ao menos essa parede.</summary>
+public readonly record struct PowerBarrier(BuildingMaterial? Wall, int Material, int WallMm);
 
 public readonly record struct PowerBond(PowerBondKind Kind, int Hours);
 
@@ -54,6 +64,44 @@ public static partial class PowerFormTokens
         ["made", { Length: > 0 } of] => Result<(PowerArrivalKind, string)>.Ok((PowerArrivalKind.Made, of)),
         _ => Result<(PowerArrivalKind, string)>.Fail($"token '{token}' inválido (use stranger, fall ou made:<id>)"),
     };
+
+    /// <summary>#1155: <c>box:&lt;material&gt;:&lt;parede mm&gt;</c> (uma caixa fechada em que cabe o objeto) ou <c>wall:&lt;stone|wood&gt;</c> (a parede de um prédio
+    /// no caminho).</summary>
+    public static Result<PowerBarrier> Barrier(string token) => Read(BarrierRead, token, static t => t.Split(':') switch
+    {
+        ["box", var material, var wall] when Whole(material, out int of) && Whole(wall, out int mm) && of > 0 && mm > 0 => Result<PowerBarrier>.Ok(new(null, of, mm)),
+        ["wall", "stone"] => Result<PowerBarrier>.Ok(new(BuildingMaterial.StoneWall, 0, 0)),
+        ["wall", "wood"] => Result<PowerBarrier>.Ok(new(BuildingMaterial.WoodWall, 0, 0)),
+        _ => Result<PowerBarrier>.Fail($"token '{t}' inválido (use box:<material>:<parede mm> ou wall:<stone|wood>)"),
+    });
+
+    private static readonly ConcurrentDictionary<string, Result<PowerBarrier>> BarrierRead = new(StringComparer.Ordinal);
+
+    /// <summary>#1155: <c>&lt;traço&gt;:&lt;±n&gt;</c>, os traços de <c>mind.alter-trait</c>.</summary>
+    public static Result<(string Name, int Amount)> Trait(string token) => Read(TraitRead, token, static t =>
+        t.Split(':') is [var trait, var amount] && MindMechanic.TryCanonicalTrait(trait, out string name)
+            && int.TryParse(amount, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int n) && n is >= -100 and <= 100 and not 0
+            ? Result<(string, int)>.Ok((name, n)) : Result<(string, int)>.Fail($"token '{t}' inválido (use <traço>:<±1-100>)"));
+
+    private static readonly ConcurrentDictionary<string, Result<(string, int)>> TraitRead = new(StringComparer.Ordinal);
+
+    /// <summary>#1155: <c>&lt;fear|anger|joy|grief|shame&gt;:&lt;1-100&gt;</c>.</summary>
+    public static Result<(string Name, int Amount)> Emotion(string token) => Read(EmotionRead, token, static t =>
+        t.Split(':') is [var emotion, var level] && Emotions.Contains(emotion) && Level(level, out int strong)
+            ? Result<(string, int)>.Ok((emotion, strong)) : Result<(string, int)>.Fail($"token '{t}' inválido (use <fear|anger|joy|grief|shame>:<1-100>)"));
+
+    private static readonly ConcurrentDictionary<string, Result<(string, int)>> EmotionRead = new(StringComparer.Ordinal);
+
+    /// <summary>#1155: <c>stranger</c> (veio de outro mundo), <c>culture:&lt;id&gt;</c> ou <c>source:&lt;origem do poder&gt;</c>.</summary>
+    public static Result<(PowerSubjectKind Kind, string Key, int Id)> Subject(string token) => Read(SubjectRead, token, static t => t.Split(':') switch
+    {
+        ["stranger"] => Result<(PowerSubjectKind, string, int)>.Ok((PowerSubjectKind.Stranger, "", 0)),
+        ["culture", var id] when Whole(id, out int culture) => Result<(PowerSubjectKind, string, int)>.Ok((PowerSubjectKind.Culture, "", culture)),
+        ["source", { Length: > 0 } source] => Result<(PowerSubjectKind, string, int)>.Ok((PowerSubjectKind.Source, source, 0)),
+        _ => Result<(PowerSubjectKind, string, int)>.Fail($"token '{t}' inválido (use stranger, culture:<id> ou source:<origem do poder>)"),
+    });
+
+    private static readonly ConcurrentDictionary<string, Result<(PowerSubjectKind, string, int)>> SubjectRead = new(StringComparer.Ordinal);
 
     private static bool Whole(string text, out int value) =>
         int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out value);

@@ -32,6 +32,8 @@ public static class EstateSystem
         if (wallet <= 0 && stockUnits <= 0 && owned.Count == 0) return;
 
         var norm = world.CrimeOn ? world.CrimeRules!.Inheritance : null;
+        if (norm is not null && world.CultureModel is not null) // #115: a parte da viúva é a que a cidade acha justa
+            norm = norm with { SpouseShare = Math.Clamp(norm.SpouseShare * LivingWorld.Simulation.Cultures.CultureMechanic.CityFactor(world, static m => m.SpouseShare, dead), 0, 1) };
         var heirs = norm is null ? HeirsOf(world, dead) : NormHeirs(world, dead);
         long toCity = 0;
         long[] shares = [];
