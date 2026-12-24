@@ -122,6 +122,38 @@ public class PlayerSessionTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.NotFound, local.StatusCode); // modo local: o playerId da rota vale, e ele não controla ninguém
     }
 
+    /// <summary>#908: o tempo do jogador avisa a sede perigosa e, morto o corpo, diz de quê; sem nada a dizer, os dois campos não vão.</summary>
+    [Fact]
+    public async Task The_player_time_warns_of_a_deadly_thirst_and_tells_what_the_body_died_of()
+    {
+        _factory.Services.GetRequiredService<SimulationHost>().Resume();
+        var (client, session) = await Session();
+        long id = FreeNpc();
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/players/{id}/incarnate", new { })).StatusCode);
+        var gate = _factory.Services.GetRequiredService<LivingWorld.Api.World.SavedWorldLibrary>().Gate;
+        async Task<JsonObject> Time() => (await client.GetFromJsonAsync<JsonObject>($"/players/{session.PlayerId}/time"))!;
+        void Change(Action<WorldState, LivingWorld.Domain.Population.Npc> change)
+        {
+            lock (gate) change(World(), World().FindNpc(new LivingWorld.Domain.Shared.NpcId(id))!);
+        }
+
+        Change((w, npc) => { npc.SetThirst(90, w.CurrentDate.TotalHours); npc.SetHunger(90, w.CurrentDate.TotalHours); });
+        var calm = await Time();
+        Change((w, npc) => npc.SetThirst(5, w.CurrentDate.TotalHours));
+        var thirsty = await Time();
+        Change((w, npc) => npc.SetThirst(0, w.CurrentDate.TotalHours));
+        Change((w, npc) => LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(w,
+            new LivingWorld.Simulation.Scheduling.TickContext(w, w.Rng, w.Scheduler, new LivingWorld.Infrastructure.EventLog.BufferingWorldEventSink()), npc, LivingWorld.Domain.History.WorldEventKind.Dehydration));
+        var dead = await Time();
+
+        Assert.False(calm.ContainsKey("loss"));
+        Assert.DoesNotContain(calm["danger"]?.AsArray() ?? [], d => d!["id"]!.GetValue<string>() == "thirst");
+        Assert.Contains("sede", thirsty["danger"]!.AsArray().Single(d => d!["id"]!.GetValue<string>() == "thirst")!["text"]!.GetValue<string>());
+        Assert.False(dead.ContainsKey("danger"));
+        Assert.Equal((id, "Dehydration", "morreu de sede"), (dead["loss"]!["npcId"]!.GetValue<long>(), dead["loss"]!["cause"]!.GetValue<string>(), dead["loss"]!["text"]!.GetValue<string>()));
+        Assert.Equal(System.Text.Json.JsonValueKind.Number, dead["loss"]!["atMs"]!.GetValueKind());
+    }
+
     private async Task<WebSocket> Channel(string token)
     {
         var ws = _factory.Server.CreateWebSocketClient();

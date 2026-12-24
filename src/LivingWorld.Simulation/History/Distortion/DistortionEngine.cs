@@ -86,6 +86,13 @@ public static class DistortionEngine
         return current with { HopCount = nextHop, LastHopTick = nowTick };
     }
 
+    /// <summary>#144: uma passagem de boca em boca de uma versão que já não é o fato: a taxa do meio decide se distorce, e o operador é o
+    /// mesmo do relato histórico.</summary>
+    public static DistortedPayload Retell(DistortedPayload said, TransmissionMediumType medium, HistoryRules rules, WorldRng rng, WorldState world) =>
+        rules.MediumFidelityByType.TryGetValue(medium, out var fidelity) && rng.NextDouble() < fidelity.DistortionRatePerHop
+            ? Apply(SelectOperator(rules, rng), said, rng, world)
+            : said;
+
     public static DistortedReport Materialize(
         ReportState report,
         Fact origin,

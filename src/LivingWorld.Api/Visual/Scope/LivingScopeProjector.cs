@@ -266,11 +266,11 @@ public static class LivingScopeProjector
     {
         (ActionType.Work, null) => npc.Employer is null,
         (ActionType.Sleep, null) => npc.Household is null,
-        (ActionType.Socialize, null) => npc.Spouse is null,
+        (ActionType.Socialize, null) => NpcInspectionQuery.TalkPartnerOf(npc) is null,
         (_, null) => true,
         (ActionType.Work, { Kind: "workplace" }) when npc.Employer is { } workplace => IsId(previous.Id, workplace.Value),
         (ActionType.Sleep, { Kind: "household" }) when npc.Household is { } household => IsId(previous.Id, household.Value),
-        (ActionType.Socialize, { Kind: "npc" }) when npc.Spouse is { } spouse => IsId(previous.Id, spouse.Value),
+        (ActionType.Socialize, { Kind: "npc" }) when NpcInspectionQuery.TalkPartnerOf(npc) is { } partner => IsId(previous.Id, partner.Value),
         _ => false,
     };
 
@@ -314,6 +314,7 @@ public static class LivingScopeProjector
                 // AD-173: o lote de verdade (quintal, passagem da porta à rua, rua da frente)
                 Lot = LotOf(world, city, building, resolved.Position, resolved.Croft),
                 Work = LivingWorld.Simulation.Cities.Works.WorkView.Of(world, building), // AD-184: canteiro
+                HouseOfFounderId = city.FounderHouse == building.Id.Value ? city.FounderId : null, // #195
                 DamagePm = building.DamagePm, // ADR-0073
             });
         }
@@ -339,7 +340,7 @@ public static class LivingScopeProjector
                 var involved = EventInvolvementReader.Read(world, evt);
                 return new NotableVisualEvent(
                     evt.Tick, evt.Kind, CrimeEventNarrator.Describe(world, evt) ?? LivingEventPresentationCatalog.Describe(evt.Kind),
-                    EventInvolvementReader.LocationOf(world, evt, involved) ?? LocationOf(world, evt))
+                    EventInvolvementReader.LocationOf(world, evt, involved))
                 { Involved = involved, EventId = evt.EventId };
             });
         var founding = world.ActiveCities()
@@ -355,13 +356,6 @@ public static class LivingScopeProjector
             .DistinctBy(evt => (evt.Tick, evt.Kind, evt.Label))
             .OrderBy(evt => evt.Tick).ThenBy(evt => evt.Kind)
             .ToList();
-    }
-
-    private static CellCoord? LocationOf(WorldState world, WorldEvent evt)
-    {
-        var first = evt.Payload.Split('|')[0];
-        if (!long.TryParse(first, out var npcValue)) return null;
-        return world.Npcs.FirstOrDefault(npc => npc.Id.Value == npcValue)?.CurrentLocation;
     }
 
     private static IReadOnlyList<IndicatorUpdate> BuildIndicators(CityIndicatorValues values) =>

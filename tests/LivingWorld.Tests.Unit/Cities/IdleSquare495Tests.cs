@@ -94,6 +94,7 @@ public class IdleSquare495Tests
                 long nowMs = world.CurrentDate.TotalMilliseconds;
                 foreach (var builtin in new[] { "hunger", "thirst" }) tomas.SetBuiltinNeedAtMs(builtin, 100, nowMs);
                 foreach (var need in tomas.ExtraNeeds!.Keys.ToList()) tomas.SetExtraNeed(need, new LazyNeed(100, nowMs, tomas.ExtraNeeds[need].DecayRatePerHour)); // #508: tudo em dia: a casa não o chamaria de volta (o teste compara o sorteio da folga)
+                tomas.SetWardrobe(null); // #961: nem o casaco: com o frio à frente (semente 7, 15 h) a casa também o chamaria
                 var square = world.FindCity(tomas.City)!.Location;
                 var home = world.FindHousehold(tomas.Household!.Value)!.Location;
                 long at = world.CurrentDate.TotalHours;

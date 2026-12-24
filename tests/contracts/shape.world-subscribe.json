@@ -240,6 +240,7 @@
           "groundDoors?": "[]",
           "groundFootprint": "[]",
           "groundWalls?": "[]",
+          "houseOfFounderId?": "number",
           "id": {
             "value": "number"
           },

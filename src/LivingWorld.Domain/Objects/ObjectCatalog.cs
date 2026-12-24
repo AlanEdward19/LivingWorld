@@ -55,8 +55,9 @@ public sealed record ObjectDescriptor(
 
 /// <summary>#266: o modelo procedural do móvel como dado: <c>Kind</c> escolhe o gerador genérico do cliente (cama, sofá, geladeira...), <c>SizeM</c> é [largura, profundidade, altura]
 /// em metros (cabe na pegada: <see cref="ObjectFootprint"/>, célula de 1,5 m) <c>Style</c> dá as cores por material (madeira, tecido, metal, cerâmica, destaque) e <c>Align</c> diz onde o modelo fica na pegada (<c>back</c>: encostado no fundo, junto à parede; <c>center</c>: no meio). O código do cliente só
-/// conhece os geradores; o que cada móvel é (tamanho, cor, tipo) vem do cenário.</summary>
-public sealed record ObjectModel(string Kind, IReadOnlyList<double> SizeM, IReadOnlyDictionary<string, string>? Style = null, string Align = "back");
+/// conhece os geradores; o que cada móvel é (tamanho, cor, tipo) vem do cenário. <c>With</c> (#304): outros modelos que vão em cima deste (a peça que nasceu de juntar duas).</summary>
+public sealed record ObjectModel(string Kind, IReadOnlyList<double> SizeM, IReadOnlyDictionary<string, string>? Style = null, string Align = "back",
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ObjectModel>? With = null);
 
 /// <summary>#266: a pegada do móvel em células da planta (largura, profundidade), com a frente voltada para +z e o fundo para -z no giro 0; sem <c>Footprint</c> no descritor vale 1×1.
 /// A célula de origem (<c>Spot.Cell</c>) é a de trás à esquerda (a que fica em (0,0) do móvel); o giro (0, 90, 180, 270) gira a pegada em volta dela. Funções puras.</summary>
@@ -97,8 +98,10 @@ public static class ObjectFootprint
 /// acende quando o motor diz que é noite e a casa está ocupada; o objeto não tem estado de ligado e desligado ainda.</summary>
 public sealed record ObjectLight(string Color, double RangeM, double Energy, double HeightM);
 
-/// <summary>#516: as camas pela gente da casa (<c>FamilyBeds</c>, por tipo de prédio): quem não tem lugar nas camas da mobília ganha um <c>Object</c> (a enxerga), até <c>Max</c> por casa.</summary>
-public sealed record FamilyBedRule(string Object, int Max);
+/// <summary>#516: as camas pela gente da casa (<c>FamilyBeds</c>, por tipo de prédio): quem não tem lugar nas camas da mobília ganha um <c>Object</c> (a enxerga), até <c>Max</c> por casa.
+/// #182: <c>FloorRest</c> (0 a 1) é o quanto se recupera o sono de quem fica sem leito e dorme no chão de casa; nulo = descansa como se tivesse leito.</summary>
+public sealed record FamilyBedRule(string Object, int Max,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? FloorRest = null);
 
 /// <summary>Catálogo de objetos do cenário: descritores e a mobília por tipo de prédio (chave "default" ou o id numérico).
 /// Nulo no mundo = cenário sem <c>Objects</c>: omitido do snapshot e do hash (opt-in). <c>LeftOut</c> (#300, <c>FurnishingsLeftOut</c>): por tipo de prédio, o objeto que a mobília
@@ -112,7 +115,8 @@ public sealed record ObjectCatalog(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CareerCatalog? Careers = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HomeCatalog? Home = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? LeftOut = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, FamilyBedRule>? FamilyBeds = null)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, FamilyBedRule>? FamilyBeds = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MakingRules? Making = null)
 {
     public const int CurrentFormat = 1;
 
