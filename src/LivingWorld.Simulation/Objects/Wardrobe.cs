@@ -1018,6 +1018,12 @@ public static class Wardrobe
         ShopTrip.Return(world, ctx, npc);
     }
 
+    /// <summary>#1264: pega no meio da ida à loja de roupa: o que comprou está com ela, e a volta não acontece.</summary>
+    internal static void CutTrip(WorldState world, Npc npc)
+    {
+        if (npc.Wardrobe is { Trip: { Out: true } } state) npc.SetWardrobe(state with { Trip = null });
+    }
+
     // ------------------------------------------------------------------------------------------------ despertar
 
     /// <summary>Quando olhar de novo por causa da roupa: a abertura da janela da roupa do cargo antes do turno e, em casa e acordada com motivo de troca, daqui a <c>retryMin</c> (o guarda-roupa estava ocupado).

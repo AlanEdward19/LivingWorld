@@ -572,6 +572,14 @@ public static class Visits
         Forget(world, state);
     }
 
+    /// <summary>#1264: pega a caminho da visita ou nela: a visita acaba ali, sem a volta para casa.</summary>
+    internal static void Cut(WorldState world, Npc npc)
+    {
+        if (Of(world, npc.Id.Value) is not { } state) return;
+        if (npc.BodyTask is { Action: Action }) npc.SetBodyTask(null);
+        Forget(world, state);
+    }
+
     private static void Forget(WorldState world, VisitState state)
     {
         world.Careers?.Visits?.Remove(state);

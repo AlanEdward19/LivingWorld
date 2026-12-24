@@ -68,9 +68,10 @@ public static class PossessionWitness
     }
 
     /// <summary>O quanto <paramref name="observer"/> crê em possessão (0 a 1, #208): os valores dele (o alvo <c>belief.possession</c> da
-    /// cultura) sobre o que o mundo dá a ver — inteiro onde o extraordinário existe, metade onde não. Zero = nunca conclui.</summary>
+    /// cultura) e a fé que ele tem (#305, a mesma conta de quem admira um dom) sobre o que o mundo dá a ver — inteiro onde o extraordinário existe, metade onde não. Zero = nunca conclui.</summary>
     internal static double Belief(WorldState world, Npc observer) => Math.Clamp(
-        (world.Extraordinary.Enabled ? 1.0 : 0.5) * CultureMechanic.PersonFactor(world, static m => m.PossessionBelief, observer), 0, 1);
+        (world.Extraordinary.Enabled ? 1.0 : 0.5) * CultureMechanic.PersonFactor(world, static m => m.PossessionBelief, observer)
+            * LivingWorld.Simulation.Objects.FaithMechanic.AweOf(world, observer, world.CurrentDate.TotalMilliseconds), 0, 1);
 
     private static void Observe(WorldState world, TickContext ctx, Npc body, double deviation, Npc? addressed = null)
     {

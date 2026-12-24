@@ -32,6 +32,23 @@ public class Faith305Tests
 
     private static bool AtService(WorldState world, Npc npc) => world.Careers?.Outings?.Any(o => o.Npc == npc.Id.Value && o.Item == "service") == true;
 
+    /// <summary>#208, #305: uma conta só de crença: a fé de cada um pesa no quanto ele crê em possessão, e sem o bloco <c>Faith</c> a crença é a de antes.</summary>
+    [Fact]
+    public void The_faith_of_each_one_weighs_in_the_belief_in_possession()
+    {
+        static double Belief(int faith)
+        {
+            var run = Couple(body: false, edit: r => r["Faith"] = Block(f => { f["base"] = faith; f["jitter"] = 0; f["perYear"] = 0; f["traits"] = new JsonObject(); }));
+            return LivingWorld.Simulation.Players.PossessionWitness.Belief(run.World, run.Marina);
+        }
+
+        var before = Couple(body: false, edit: r => SandboxFixtures.WithoutFaith(r));
+        double plain = LivingWorld.Simulation.Players.PossessionWitness.Belief(before.World, before.Marina);
+        Assert.Equal(before.World.Extraordinary.Enabled ? 1 : 0.5, plain);
+        double none = Belief(0), some = Belief(40);
+        Assert.True(none < some && none < 1, $"{none} {some}");
+    }
+
     // ---------------- 30 dias: decisões, não rótulo ----------------
 
     /// <summary>O aceite: em 30 dias quem crê reza e vai à roda; quem crê pouco nunca; e no mundo sem o bloco ninguém faz nada disso.</summary>

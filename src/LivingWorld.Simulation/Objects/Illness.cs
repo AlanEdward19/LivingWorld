@@ -260,7 +260,7 @@ public static class Illness
     /// larga o que fazia como larga para o turno; antes a ligação esperava cada uso acabar e o doente deitava com o posto fechando.</summary>
     private static bool Able(WorldState world, IllnessRules rules, Npc npc, long ms, bool resting, bool urgent = false)
     {
-        if (npc.ControllerId is not null || !npc.IsAlive || CareerWork.IsAway(world, npc) || Visits.Holds(world, npc) || Fainting.Holds(npc) || !CriticalNeeds.AtHomeNow(world, npc)) return false;
+        if (npc.ControllerId is not null || !npc.IsAlive || world.IsHeld(npc.Id) || CareerWork.IsAway(world, npc) || Visits.Holds(world, npc) || Fainting.Holds(npc) || !CriticalNeeds.AtHomeNow(world, npc)) return false;
         if (!urgent && (npc.BodyTask is { Auto: false } || npc.UseQueue is { Count: > 0 })) return false;
         if (npc.CurrentAction != ActionType.Sleep) return true;
         int hour = (int)(ms % DayMs(world) / HourMs);
@@ -464,7 +464,15 @@ public static class Illness
         npc.SetCurrentActionAtMs(ActionType.Idle, now);
         PlayerCommands.WakeNow(world, npc);
         CareerWork.EnterHome(world, ctx, npc);
-        if (errand.Kind == ErrandMedicine && rules?.Medicine is { } med && world.FindNpc(new NpcId(errand.For)) is { IsAlive: true } sick) TryDose(world, ctx, rules, med, sick, now); // trouxe o remédio: toma já
+        if (errand.Kind == ErrandMedicine && rules?.Medicine is { } med && world.FindNpc(new NpcId(errand.For)) is { IsAlive: true } sick && !world.IsHeld(sick.Id)) TryDose(world, ctx, rules, med, sick, now); // trouxe o remédio: toma já
+    }
+
+    /// <summary>#1264: pega no meio da ida ao médico ou à farmácia: acaba ali.</summary>
+    internal static void CutErrand(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (world.Illness?.ErrandOf(npc.Id.Value) is not { } errand) return;
+        errand.BackMs = world.CurrentDate.TotalMilliseconds;
+        ErrandStep(world, ctx, npc, errand.BackMs, "ib");
     }
 
     /// <summary>Na loja: compra as doses (moeda e estoque mudam de mão, como a compra de qualquer um) e quem atende é um contato.</summary>

@@ -105,6 +105,15 @@ public static class PastimeOuting
         Settle(world, npc, trip.Item, trip.BackMs - trip.LeftMs, atMs);
     }
 
+    /// <summary>#1264: pega no meio da saída: conta o tempo que ficou fora. Quem vendia na feira larga a banca (o que vendeu já é dela).</summary>
+    internal static void Cut(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (Of(world, npc) is not { } trip) return;
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        Remove(world, trip);
+        if (trip.Stage != Go && trip.Place != FairSellers.Selling) Settle(world, npc, trip.Item, Math.Min(nowMs, trip.BackMs) - trip.LeftMs, nowMs);
+    }
+
     /// <summary>A ida ao largo começou e a pessoa ainda está em casa: este despertar é a saída (o decisor troca o cuidado pela viagem da folga).</summary>
     public static bool HeadsOut(WorldState world, Npc npc) => npc.ControllerId is null && Of(world, npc) is { Stage: Go } && CriticalNeeds.AtHomeNow(world, npc);
 

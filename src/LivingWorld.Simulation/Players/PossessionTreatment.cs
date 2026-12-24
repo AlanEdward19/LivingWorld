@@ -123,7 +123,8 @@ public static class PossessionTreatment
             if (other.Profession.Id != rules.Profession || other.City != body.City || other.Id == body.Id || other.Skills.Get(skill) < rules.MinSkill
                 || !Believes(world, rules, other)) continue;
             known = true;
-            if (Free(world, other) && (healer is null || other.Skills.Get(skill) > healer.Skills.Get(skill))) healer = other;
+            if (Free(world, other) && !Population.Family.HouseholdCare.StaysHome(world, other, world.CurrentDate.TotalHours) // #760: o dia é de cuidar do idoso, ou do resguardo
+                && (healer is null || other.Skills.Get(skill) > healer.Skills.Get(skill))) healer = other;
         }
         return (healer, known);
     }

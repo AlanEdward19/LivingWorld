@@ -45,6 +45,7 @@ internal static class ShopTrip
     /// <summary>#297: a mesma conta com a ida já medida (<paramref name="goMs"/>) e o tipo de lugar cujo horário vale na chegada (0: nenhum, a caminhada pelo bairro).</summary>
     public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, long goMs, int stayMin, int slackMin, long nowMs, int locationType, bool ordered = false, bool hungry = false, bool noMeal = false, bool woke = false)
     {
+        if (Crime.Seizure.Holds(world, npc)) return null; // #1264
         if (!ordered && (npc.CurrentAction == ActionType.Sleep && !woke || !hungry && (Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs)) || npc.BodyTask is { Auto: false } || npc.UseQueue is { Count: > 0 })) return null; // #404: com fome e a despensa vazia (`hungry`) a cama espera a compra
         if (CareerWork.CatalogOf(world) is not { } careers || !ordered && !noMeal && HomePlan.MealAtHand(world, npc, nowMs)) return null; // a refeição da casa vem antes da loja; #404: sem o que comer em casa (`noMeal`) não há refeição a esperar
         long at = nowMs + goMs, back = at + stayMin * MinuteMs + goMs;

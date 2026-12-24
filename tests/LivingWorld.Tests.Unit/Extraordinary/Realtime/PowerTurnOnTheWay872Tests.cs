@@ -1,7 +1,9 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Crime;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Players;
@@ -52,12 +54,14 @@ public class PowerTurnOnTheWay872Tests
         Assert.InRange(energy - a.Energy, both - 1, both + 0.1); // e a segunda, na chegada (o motor a vê até 0,5 s depois)
     }
 
-    public enum Drop { AnotherAction, TheWheel, Grabbed }
+    public enum Drop { AnotherAction, TheWheel, Grabbed, Jailed, Kidnapped }
 
     [Theory]
     [InlineData(Drop.AnotherAction)]
     [InlineData(Drop.TheWheel)]
     [InlineData(Drop.Grabbed)]
+    [InlineData(Drop.Jailed)] // #1264
+    [InlineData(Drop.Kidnapped)]
     public void Who_drops_the_trip_pays_the_road_so_far_once(Drop drop)
     {
         var (a, start, energy) = Midway();
@@ -67,10 +71,17 @@ public class PowerTurnOnTheWay872Tests
         {
             case Drop.AnotherAction: Assert.True(BehaviorDecisionSystem.StopOnTheWay(a.World, a.Ctx, a.Hero, now)); break;
             case Drop.TheWheel: PlayerCommands.TakeTheWheel(a.World, a.Hero); break;
+            case Drop.Jailed:
+                a.World.UseCrime(CrimeRules.Default with { Court = new CourtRules() });
+                CourtCustody.Put(a.World, a.Hero, CustodyKind.Awaiting, 0, here, null, a.World.CurrentDate.TotalHours);
+                break;
+            case Drop.Kidnapped:
+                Seizure.Take(a.World, a.Hero, here, a.World.CurrentDate.TotalHours);
+                break;
             default: PowerCombat.Grab(a.World, a.Ctx, a.Other, a.Hero, new PowerGrab(100_000, 4000)); break;
         }
 
-        Assert.Equal((ActionType.Idle, here), (a.Hero.CurrentAction!.Value, a.Hero.CurrentLocation));
+        Assert.Equal((drop is Drop.Jailed or Drop.Kidnapped ? ActionType.Sleep : ActionType.Idle, here), (a.Hero.CurrentAction!.Value, a.Hero.CurrentLocation));
         double road = PerSecond * (now - start) / 1000.0;
         Assert.Equal(road, energy - a.Energy, 3);
         BehaviorDecisionSystem.StopOnTheWay(a.World, a.Ctx, a.Hero, now);

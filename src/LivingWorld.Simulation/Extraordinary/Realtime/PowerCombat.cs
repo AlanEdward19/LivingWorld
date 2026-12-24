@@ -251,6 +251,7 @@ public static class PowerCombat
         long until = now + (long)Math.Max(1, Math.Round(grab.HoldMs * Grip(world, npc, target)));
         PlayerCombat.NoteIncoming(target, CombatOutcome.Hit, 0, npc.Id.Value, now);
         target.SetCombat(target.Combat! with { HeldUntilMs = until, HeldBy = npc.Id.Value });
+        Crime.Seizure.Grabbed(world, ctx, target); // #1264: nem o carro nem a caminhada o levam dali
         if (world.CrimeOn) Violence.AddGrudge(world, target.Id.Value, npc.Id.Value, "agressao", world.CrimeRules!.Violence.AssaultGrudge / 2, ctx.CurrentTick);
         if (world.FineTime && target.ControllerId is null) world.ReplaceNpcWakeAtMs(target.Id.Value, until);
         LivingWorld.Simulation.Multiverse.Passages.OnHeld(world, ctx, target); // #1166: segurar quem atravessa interrompe a travessia

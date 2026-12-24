@@ -601,11 +601,34 @@ public class DailyCar296Tests
                 run.Host.Cycle(run.Service);
             }
 
-            if (Now(world) < trip.HomeMs + walk) Assert.Equal(cell, marina.CurrentLocation); // daí em diante é a volta do passeio, sem carro (#1264)
+            Assert.Equal(cell, marina.CurrentLocation); // nem o carro nem a volta do passeio (#1264)
         }
 
         Assert.Null(home.Edit!.Trip);
         Assert.Null(DailyCar.Out(world, home));
+    }
+
+    /// <summary>#1264: agarrado por um poder com o carro na rua: a ida acaba ali, o corpo não anda mais e o carro volta sozinho.</summary>
+    [Fact]
+    public void Who_is_grabbed_at_the_wheel_is_not_driven_on_by_the_car()
+    {
+        var (run, home, trip) = Out();
+        var (world, marina) = (run.World, run.Marina);
+        run.Host.SetAccelerated(false);
+        run.Host.SetManualDelta(500);
+        long leg = (trip.Route.Count - 1) * trip.CellMs;
+        Until(run, () => Now(world) >= trip.OutMs + leg / 2);
+        var cell = marina.CurrentLocation;
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Grab(world, Ctx(world), run.Rafael, marina, new LivingWorld.Simulation.Extraordinary.Mechanics.PowerGrab(100_000, (int)(2 * leg)));
+        Assert.True(Seizure.Holds(world, marina));
+        Assert.False(DailyCar.OnRoad(world, marina) || CareerWork.IsAway(world, marina));
+        while (Seizure.Holds(world, marina))
+        {
+            Assert.Equal(cell, marina.CurrentLocation);
+            run.Host.Cycle(run.Service);
+        }
+
+        Until(run, () => home.Edit?.Trip is null, 6);
     }
 
     /// <summary>Solto antes da hora da volta: está onde foi solto, e o carro, que segue o combinado, não o puxa para a rua.</summary>

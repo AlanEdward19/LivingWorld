@@ -548,6 +548,16 @@ public static class Groceries
         if (!trip.Delivery) ShopTrip.Return(world, ctx, npc);
     }
 
+    /// <summary>#1264: pega no meio da ida: a sacola já paga vai à despensa e a casa deixa de esperar; sem ter chegado ao balcão, a casa pode mandar outro.</summary>
+    internal static void CutTrip(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (!IsAway(world, npc) || world.Food!.Of(npc.Household!.Value.Value) is not { Trip: { } trip } house) return;
+        long last = house.LastRunMs;
+        trip.BackMs = world.CurrentDate.TotalMilliseconds;
+        TripEvent(world, ctx, npc, trip.BackMs, "gb");
+        if (!trip.Done) house.LastRunMs = last;
+    }
+
     /// <summary>O que a sacola trouxe vai à despensa e à geladeira, com o aviso.</summary>
     private static void PutAway(WorldState world, GroceryRules g, Npc npc, Household household, HouseFood house, GroceryTrip trip, Workplace? from, long nowMs)
     {
