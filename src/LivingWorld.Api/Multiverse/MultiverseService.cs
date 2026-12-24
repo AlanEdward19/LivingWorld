@@ -5,6 +5,7 @@ using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure;
 using LivingWorld.Simulation.Core;
@@ -258,14 +259,19 @@ public sealed partial class MultiverseService
 
     /// <summary>A linha do tempo de um universo (o aberto, sem id): instantes a que dá para voltar, ramos, os <paramref name="limit"/>
     /// fatos mais pesados em ordem de data e o que atravessou. Universo parado é lido do disco sem ser montado.
-    /// Com <paramref name="playerId"/>, só os fatos de quem o personagem conhece, e os que não são de ninguém (#1167).</summary>
+    /// Com <paramref name="playerId"/>, só os fatos de quem o personagem conhece, os que a cidade dele conta e os que não são de ninguém (#1167).</summary>
     public TimelineView? Timeline(Guid? universeId, int limit, string? playerId = null)
     {
         Dictionary<long, (string Name, WorldDate Birth)>? known = null;
         HashSet<Guid>? lines = null;
-        bool Tells(Fact f, Func<long, bool> samePerson) => known is null || f.Participants.Count == 0 || f.Participants.Any(p => known.ContainsKey(p.Value) && samePerson(p.Value));
+        (ulong HomeSeed, NpcId Home, ulong? SplitAt) self = default;
+        // de gente, só de quem ele conhece; de uma cidade inteira (#827), só o que a cidade dele conta; o que não é de ninguém nem de lugar nenhum, todos veem
+        bool Tells(Fact f, Func<long, bool> knows, IReadOnlySet<FactId> told) =>
+            known is null || (f.Participants.Count > 0 ? f.Participants.Any(p => knows(p.Value)) : f.Location is null || told.Contains(f.Id));
         bool Reads(Guid line) => lines?.Contains(line) != false;
         TimelineView view;
+        Npc? me = null;
+        ulong seed;
         bool sprung;
         SnapshotBlocks? blocks = null;
         IReadOnlyList<Fact> facts = [];
@@ -281,14 +287,18 @@ public sealed partial class MultiverseService
             if (playerId is not null)
             {
                 known = KnownTo(playerId);
+                me = VoyagerOf(playerId) is { } voyager ? world.FindNpc(voyager.Npc) : null;
+                if (me is not null) self = world.Multiverse?.LinkOf(me.Id) is { } link ? (link.HomeSeed, link.Home, link.SplitAt) : (world.Seed, me.Id, null);
                 lines = [_library.CurrentId, .. (KnownLines(playerId) ?? []).Select(l => l.Id)];
                 if (!Reads(id)) return null; // a que ele não conhece, para ele não existe
             }
             sprung = record?.ParentId is not null;
+            seed = record?.Seed ?? world.Seed;
             long now = record is null ? world.CurrentDate.TotalMilliseconds : registry!.NowMs(record);
             if (open)
             {
-                facts = [.. Notable(world.Facts.Where(f => world.HistoryIndex.Reads(f.Id) && Tells(f, _ => true)), limit)];
+                var told = (me is null ? null : world.FindCity(me.City))?.CanonSlots.Select(s => s.OriginFactId).ToHashSet() ?? [];
+                facts = [.. Notable(world.Facts.Where(f => world.HistoryIndex.Reads(f.Id) && Tells(f, id => known!.ContainsKey(id), told)), limit)];
                 foreach (var who in facts.SelectMany(f => f.Participants))
                     if (world.FindNpc(who) is { } npc) names[who.Value] = npc.Name;
             }
@@ -305,7 +315,12 @@ public sealed partial class MultiverseService
         if (blocks is not null) // fora do portão: abrir o bloco é o que demora
         {
             var past = _pasts.Of(blocks);
-            facts = [.. past.Facts.Where(f => Tells(f, id => past.People.TryGetValue(id, out var there) && LineDigest.Same(known![id], there)))]; // depois da separação o mesmo id pode ser de outra pessoa
+            var there = past.BodyOf(self, seed); // o corpo dele lá tem outro número
+            var told = past.ToldTo(there);
+            facts = [.. past.Facts.Where(f => Tells(f, Knows, told))];
+
+            // depois da separação o mesmo id pode ser de outra pessoa
+            bool Knows(long id) => id == there?.Value || known!.TryGetValue(id, out var person) && past.People.TryGetValue(id, out var same) && LineDigest.Same(person, same);
         }
         return view with
         {

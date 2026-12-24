@@ -4,7 +4,9 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.History.Distortion;
 using LivingWorld.Domain.Invention;
+using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
@@ -555,6 +557,54 @@ public class PassageTravelTests
         Assert.Equal(home, host.Service.Timeline(there, 200, Player)!.ParentId);
         var met = host.World.Relationships.Keys.Where(k => k.From == body.Id).Select(k => k.To.Value).Append(body.Id.Value).ToHashSet();
         Assert.All(mine.Facts, f => Assert.True(f.Participants.Count == 0 || f.Participants.Any(met.Contains)));
+    }
+
+    /// <summary>#1167 com a #827: a fome de uma cidade não cita ninguém. Quem joga só a lê se a cidade do personagem a conta, na linha aberta e na que ele deixou.</summary>
+    [Fact]
+    public void A_player_reads_of_a_town_only_what_the_town_of_the_character_tells()
+    {
+        using var host = new MultiverseHost(rules: Rules(), powers: Powers("multiverse.jump:3600"));
+        host.Live(6);
+        var me = Embodied(host);
+        var home = host.Library.CurrentId;
+        var (untold, told, nobodys, own) = Happen(me, 920_000);
+        Assert.Equal([untold, told, nobodys, own], Read(null));
+        Assert.Equal([told, nobodys, own], Read(Player));
+
+        Assert.True(host.Service.Jump(3 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)).Ok);
+        host.Through(Player);
+        Assert.NotEqual((home, me.Id), (host.Library.CurrentId, PlayerCommands.ControlledBy(host.World, Player)!.Id));
+        Assert.Equal([untold, told, nobodys, own], Read(null));
+        Assert.Equal([told, nobodys, own], Read(Player)); // lá o corpo dele tinha outro número
+
+        var visited = host.Library.CurrentId;
+        var abroad = PlayerCommands.ControlledBy(host.World, Player)!;
+        (untold, told, nobodys, own) = Happen(abroad, 940_000);
+        host.World.AddNpcMemory(abroad.Id, MemoryCategory.Episodic, "o que viu lá", 90, host.World.CurrentDate.TotalHours, [], abroad.CurrentLocation, 50); // é por lembrar que ele conhece a linha
+        host.Enter(home, host.Service.VoyagerOf(Player)! with { ByOrder = true });
+        Assert.Equal((home, me.Id), (host.Library.CurrentId, PlayerCommands.ControlledBy(host.World, Player)!.Id));
+        home = visited; // agora é a visitada que ficou para trás
+        Assert.Equal([untold, told, nobodys, own], Read(null));
+        Assert.Equal([told, nobodys, own], Read(Player));
+
+        FactId[] Read(string? player) => [.. host.Service.Timeline(home, 500, player)!.Facts.Where(f => f.Id > untold.Value - 1 && f.Id < untold.Value + 4).Select(f => new FactId(f.Id)).OrderBy(f => f.Value)];
+
+        (FactId Untold, FactId Told, FactId Nobodys, FactId Own) Happen(Npc self, long from)
+        {
+            var world = host.World;
+            var town = world.FindCity(self.City)!;
+            var all = (Of(world, from + 1, null, town.Id), Told: Of(world, from + 2, null, town.Id), Of(world, from + 3, null, null), Of(world, from + 4, self.Id, town.Id));
+            long now = world.CurrentDate.TotalHours;
+            town.SetCanonSlots([.. town.CanonSlots, new ReportState(world.NextReportIdAndAdvance(), all.Told, town.Id, TransmissionMediumType.OralTradition, 0, 0.9, now, now)]);
+            return all;
+        }
+
+        static FactId Of(WorldState world, long id, NpcId? who, CityId? city)
+        {
+            long now = world.CurrentDate.TotalHours;
+            world.AddFact(new Fact(new FactId(id), now, WorldEventKind.Starvation, who is { } one ? [one] : [], city, 0.95, who is { } hungry ? $"{hungry.Value}|de fome" : $"famine|{city?.Value}|9|{now}|{now}"));
+            return new FactId(id);
+        }
     }
 
     /// <summary>#1167: o diário relê a linha de onde a pessoa veio sem abrir o bloco outra vez, e quando essa linha vive mais a leitura é a nova.</summary>
