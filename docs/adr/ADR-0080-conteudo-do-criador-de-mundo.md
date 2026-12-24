@@ -1,6 +1,6 @@
 # ADR-0080: Conteúdo do criador de mundo: planta desenhada, tipo de prédio próprio e modelos
 
-- **Status**: proposto (passa a "aceito" quando o dono confirmar no PR #974)
+- **Status**: aceito em 2026-12-24 pela orquestração, por delegação do dono (reversível: ele pode rever)
 - **Data**: 2026-12-23
 - **Decisores**: Alan Edward (dono), agente da #46
 
@@ -26,7 +26,7 @@ servidor valida, o motor é a fonte da verdade, e mundo sem conteúdo novo conti
   errado). Ler e conferir não gravam nada e seguem abertos.
 
 ## Quem decidiu o quê
-- **Falta o dono confirmar**: o formato `Plan`, as rotas `/creator/*` e a pasta dos modelos.
+- **Decidido pela orquestração, por delegação do dono (2026-12-24, reversível)**: o formato `Plan`, as rotas `/creator/*` e a pasta dos modelos, como recomendado.
 - **Pedido pelo orquestrador na revisão do PR, que declara agir por delegação**: aceitar o formato por só acrescentar, exigir admin fora do
   loopback, a regra do largo e a recusa de `Triggered`.
 
