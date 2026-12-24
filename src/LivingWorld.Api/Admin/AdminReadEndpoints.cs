@@ -1,0 +1,61 @@
+using LivingWorld.Api.Realtime;
+using LivingWorld.Api.World;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Infrastructure.Repositories;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Narrative;
+
+namespace LivingWorld.Api.Admin;
+
+/// <summary>Leituras do console sobre o mundo inteiro (#62): entidades, eventos marcantes com documentos e a Verdade. Passam todas
+/// por <see cref="Read"/>, que exige o token, lê com o relógio parado entre dois ticks e registra a leitura na auditoria.</summary>
+public static partial class AdminEndpoints
+{
+    private static void MapReads(RouteGroupBuilder admin, WorldHost host, ChronicleGenerationSystem chronicles)
+    {
+        admin.MapGet("/entities", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, string? q, string? kind, int? take, string? after) =>
+            Read(http, config, audit, library, host, "entities", kind ?? "*", $"q={q?.Trim()}{After(after)}",
+                (world, _) => AdminEntityIndex.Find(world, KindOf(kind), q, take, after), page => page.Items.Count));
+
+        admin.MapGet("/events", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, double? minSignificance, long? fromMs, int? take, string? after) =>
+            Read(http, config, audit, library, host, "events", "*", FormattableString.Invariant($"minSignificance={minSignificance ?? 0};fromTick={From(fromMs)}{After(after)}"),
+                (world, access) => AdminHistory.Notable(world, access, minSignificance ?? 0, From(fromMs), take, after), page => page.Items.Count));
+
+        admin.MapGet("/events/{factId:long}", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, long factId) =>
+            Read(http, config, audit, library, host, "event", FormattableString.Invariant($"{factId}"), "",
+                (world, access) => AdminHistory.Event(world, access, new FactId(factId), chronicles), detail => detail.Documents.Count,
+                StatusCodes.Status404NotFound));
+
+        admin.MapGet("/history/truth", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, long? fromMs, int? take, string? after) =>
+            Read(http, config, audit, library, host, "history.truth", "*", FormattableString.Invariant($"fromTick={From(fromMs)}{After(after)}"),
+                (world, access) => AdminHistory.Truth(world, access, From(fromMs), take, after), page => page.Items.Count));
+    }
+
+    /// <summary>A issue chama de <c>technology</c> o que o índice chama de técnica: os dois nomes valem.</summary>
+    private static string? KindOf(string? kind) => string.Equals(kind?.Trim(), "technology", StringComparison.OrdinalIgnoreCase) ? "technique" : kind;
+
+    private static string After(string? after) => string.IsNullOrEmpty(after) ? "" : $";after={after}";
+
+    private static long From(long? fromMs) => WireMillis.HoursFrom(fromMs ?? 0);
+
+    /// <summary>Uma leitura de admin: 403 sem token, o status de falha se a consulta recusar, e uma linha na auditoria se responder.</summary>
+    private static IResult Read<T>(
+        HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, WorldHost host, string action, string target,
+        string detail, Func<WorldState, AdminAccess, Result<T>> query, Func<T, int> hits, int onFailure = StatusCodes.Status400BadRequest)
+    {
+        if (Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
+
+        Result<T> found;
+        long tick;
+        lock (library.Gate) // o tick muda as listas do mundo enquanto se lê
+        {
+            tick = host.Current.CurrentDate.TotalHours;
+            found = query(host.Current, access);
+        }
+        if (!found.IsSuccess) return Results.Json(new { error = found.Error }, statusCode: onFailure);
+
+        audit.Append(BranchId.Root, tick, access.Actor, action, target, $"{detail};hits={hits(found.Value!)}".TrimStart(';'));
+        return Results.Ok(found.Value);
+    }
+}

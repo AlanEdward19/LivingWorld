@@ -12,6 +12,7 @@ const CaveMesh := preload("res://Scenes/render/cave_mesh.gd")
 const MineRenderer := preload("res://Scenes/render/mine_renderer.gd")
 const Underground := preload("res://Scenes/underground.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
+const CityGround := preload("res://tests/test_city_ground.gd")
 const AppTest := preload("res://tests/test_app.gd")
 const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
 const CavePlaces := preload("res://Scenes/cave_places.gd")
@@ -748,6 +749,22 @@ func test_powers_and_damage_meet_the_building_on_its_terrace() -> void:
 	check((wounds.get_node("Wall") as MeshInstance3D).mesh.get_aabb().end.y < 5.0, "montadas no plano, uma vez só")
 	made.queue_free()
 	Grid.clear_hills()
+
+
+## #1002: o piso da casa aberta fica no patamar dela, também quando o chão é nivelado com a casa já aberta.
+func test_the_floor_of_the_open_house_follows_its_terrace() -> void:
+	var app = await CityGround.city_app(tree)
+	app.set_process(false)
+	var made = app.world_view.buildings
+	made.set_opened({4: true})
+	var low: float = made.get_node("OpenFloor_4").position.y
+	var store = made._store
+	_hills(60, 60, func(_x, _y): return 24.0) # 16 unidades
+	made.settle(store)
+	var boards = made.get_node_or_null("OpenFloor_4")
+	check(boards != null and absf(boards.position.y - low - 16.0) < 0.001, "o piso subiu com a casa")
+	Grid.clear_hills()
+	app.queue_free()
 
 
 ## A mesa da feira fica de nível na encosta, sem pé no ar.
