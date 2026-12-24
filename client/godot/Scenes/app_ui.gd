@@ -315,6 +315,8 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.city_panel.beliefs_requested.connect(func(city_id: String): app.open_beliefs(city_id))
 	app.city_panel.history_requested.connect(func(city_id: String): app.open_city_history(city_id))
 	app.store.npc_changed.connect(app._on_focus_action)
+	app.store.npc_changed.connect(app._on_engine_moved) # #956
+	app.store.npc_observed.connect(app._on_body_observed) # #956
 	FrameCost.add("app.build_ui", started)
 	await _breathe(app)
 	started = Time.get_ticks_usec()
@@ -382,6 +384,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.input_blocked = func() -> bool: return app.modal.active or (app.multiverse != null and app.multiverse.holds_body()) # #240: qualquer popup aberto, não só a conversa; #695: sob a passagem o corpo não anda
 	app.player_hud.target_changed.connect(app._on_player_target)
 	app.player_hud.placed.connect(app._on_player_placed)
+	app.player_hud.carried.connect(app._on_body_carried) # #956
 	app.player_hud.struck.connect(app._on_player_struck)
 	app.player_hud.struck_result.connect(app._on_player_struck_result) # #234: combate: reação no alvo e no corpo pelo resultado do motor
 	app.player_hud.defended.connect(app._on_player_defended)

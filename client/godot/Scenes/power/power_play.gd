@@ -208,6 +208,8 @@ func use(id: String) -> String:
 	if power.jump or power.cross: # #1167: o destino vem antes; quem abre a passagem é quem segura, na régua
 		hud.passage_wanted.emit({"id": id, "name": power.name, "jump": power.jump, "cross": power.cross})
 		return ""
+	if hud.has_method("note_power_use"):
+		hud.note_power_use() # #956: o salto, o fio e o teletransporte movem o corpo por ordem dele
 	var at: Dictionary = aim.call(view.find(id))
 	var response: Dictionary = await _ask(func(): return await api.player_power_use(hud.player_id, id, int(at.get("npc", -1)), at.get("cell")))
 	if response.is_empty() or not response.ok:
