@@ -378,6 +378,9 @@ public static class WorldSnapshot
                 ? organizationRulesNode.Deserialize<LivingWorld.Domain.Organizations.OrganizationRules>(JsonOptions) : null,
             node.TryGetPropertyValue("Organizations", out var organizationsNode) && organizationsNode is not null
                 ? organizationsNode.Deserialize<LivingWorld.Simulation.Organizations.OrganizationLedger>(JsonOptions) : null);
+        rehydrated.RestoreDiseases( // #166: ausente = nenhuma doença nasceu no mundo
+            node.TryGetPropertyValue("Diseases", out var diseasesNode) && diseasesNode is not null
+                ? diseasesNode.Deserialize<DiseaseLedger>(JsonOptions) : null);
         rehydrated.RestoreHonor( // AD-183: ausente = ninguém fez nada de que se fale
             node.TryGetPropertyValue("Honor", out var honorNode) && honorNode is not null
                 ? honorNode.Deserialize<LivingWorld.Simulation.Population.Naming.HonorLedger>(JsonOptions) : null);
