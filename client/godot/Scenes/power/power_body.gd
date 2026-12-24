@@ -387,7 +387,7 @@ func _pose(dt: float) -> void:
 
 
 func _goal(name: String, t: float, turning: float) -> Dictionary:
-	var goal := Poses.target(name, t, power, turning)
+	var goal := Poses.target(name, t, power, turning, _actor.hip_y)
 	if other_hand and name in SIDED:
 		goal = Poses.mirror(goal)
 	if aim != null and name in AIMED:
@@ -402,18 +402,18 @@ func _read() -> Dictionary:
 	var a = _actor
 	var body: Transform3D = a._body.transform
 	var out := {"body": body.basis.orthonormalized().get_rotation_quaternion(), "head": a._head.quaternion, "hands": [], "feet": [], "soles": [], "knees": [Vector3(-0.15, 0, 1), Vector3(0.15, 0, 1)]}
-	out.hip = body * Vector3(0, Pose.HIP_Y, 0)
+	out.hip = body * Vector3(0, _actor.hip_y, 0)
 	for i in 2:
 		var arm: Transform3D = body * a._arms[i].transform
 		var leg: Transform3D = a._legs[i].transform
 		if _rigged():
 			out.hands.append(arm * (Vector3(0, -Pose.UPPER_ARM, 0) + a._rig._elbows[i].basis * Vector3(0, -Pose.FOREARM, 0)))
 			var shin: Basis = leg.basis * a._rig._knees[i].basis
-			out.feet.append(leg * Vector3(0, -Pose.THIGH, 0) + shin * Vector3(0, -Pose.SHIN, 0))
+			out.feet.append(leg * Vector3(0, -_actor.thigh, 0) + shin * Vector3(0, -_actor.shin, 0))
 			out.soles.append((shin * a._rig._ankles[i].basis).orthonormalized().get_rotation_quaternion())
 		else:
 			out.hands.append(arm * Vector3(0, -0.31, 0))
-			out.feet.append(leg * Vector3(0, -0.34, 0))
+			out.feet.append(leg * Vector3(0, Pose.ANKLE_H - _actor.hip_y, 0))
 			out.soles.append(Quaternion.IDENTITY)
 	return out
 
@@ -447,8 +447,8 @@ func _bones(at: Dictionary) -> Array:
 	var size: float = _actor.scale.y
 	var turned := Basis(at.body as Quaternion)
 	var hip := _world(at.hip)
-	var neck := _world(at.hip + turned * (Vector3(0, 0.86, 0) - Vector3(0, Pose.HIP_Y, 0)))
-	var crown := _world(at.hip + turned * (Vector3(0, 0.90, 0) - Vector3(0, Pose.HIP_Y, 0) + Basis(at.head as Quaternion) * Vector3(0, 0.13, 0.02)))
+	var neck := _world(at.hip + turned * (Vector3(0, 0.86, 0) - Vector3(0, _actor.hip_y, 0)))
+	var crown := _world(at.hip + turned * (Vector3(0, 0.90, 0) - Vector3(0, _actor.hip_y, 0) + Basis(at.head as Quaternion) * Vector3(0, 0.13, 0.02)))
 	return [[hip, neck, TRUNK_R * size], [neck, crown, TRUNK_R * size], [hip, _world(at.feet[0]), LEG_R * size], [hip, _world(at.feet[1]), LEG_R * size]]
 
 
@@ -475,7 +475,7 @@ func _fit(dt: float) -> Array:
 	_shift += Room.push(home, bones, solids)
 	var inverse: Basis = _actor.basis.inverse()
 	for i in 2:
-		var shoulder: Vector3 = _now.hip + Basis(_now.body as Quaternion) * (_actor._arms[i].position - Vector3(0, Pose.HIP_Y, 0))
+		var shoulder: Vector3 = _now.hip + Basis(_now.body as Quaternion) * (_actor._arms[i].position - Vector3(0, _actor.hip_y, 0))
 		for _turn in (1 if _rigged() else 3): # o braço inteiro (corpo simples) não encolhe: gira até a ponta caber
 			if not _rigged():
 				hands[i] = shoulder + (hands[i] - shoulder).normalized() * 0.36
@@ -516,12 +516,12 @@ func _settle_joints(a, rig, hip: Vector3) -> Vector3:
 		var leg: Transform3D = a._legs[i].transform
 		if rig == null:
 			bones.append([at.call(arm.origin), at.call(arm * Vector3(0, -0.36, 0)), HAND_R * size])
-			bones.append([at.call(leg.origin), at.call(leg * Vector3(0, -0.36, 0)), LEG_R * size])
+			bones.append([at.call(leg.origin), at.call(leg * Vector3(0, -_actor.hip_y, 0)), LEG_R * size])
 			continue
 		var elbow: Vector3 = arm * Vector3(0, -Pose.UPPER_ARM, 0)
-		var knee: Vector3 = leg * Vector3(0, -Pose.THIGH, 0)
+		var knee: Vector3 = leg * Vector3(0, -_actor.thigh, 0)
 		var shin: Basis = leg.basis * rig._knees[i].basis
-		var ankle: Vector3 = knee + shin * Vector3(0, -Pose.SHIN, 0)
+		var ankle: Vector3 = knee + shin * Vector3(0, -_actor.shin, 0)
 		var sole: Basis = shin * rig._ankles[i].basis
 		bones.append([at.call(arm.origin), at.call(elbow), SLEEVE_R * size])
 		bones.append([at.call(elbow), at.call(elbow + arm.basis * rig._elbows[i].basis * Vector3(0, -Pose.FOREARM - 0.05, 0)), HAND_R * size])
@@ -547,7 +547,7 @@ func _draw(a, dt: float) -> void:
 	var hip: Vector3 = _now.hip + off
 	var leg_x: float = rig._leg_x if rig != null else a.LEG_X
 	a._body.rotation = turned.get_euler()
-	a._body.position = hip - turned * Vector3(0, Pose.HIP_Y, 0)
+	a._body.position = hip - turned * Vector3(0, _actor.hip_y, 0)
 	a._head.rotation = Basis(_now.head as Quaternion).get_euler()
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
@@ -562,12 +562,12 @@ func _draw(a, dt: float) -> void:
 		leg.position = root
 		if rig == null:
 			arm.basis = _point(hand)
-			leg.basis = _point(_clear_of_ground(foot - root, root.y))
+			leg.basis = _point(_clear_of_ground(foot - root, root.y, _actor.hip_y))
 			continue
 		var sol := _elbow(i, arm.position, hand)
 		arm.basis = sol.basis
 		rig._elbows[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
-		sol = Pose.solve_limb(foot - root, Pose.THIGH, Pose.SHIN, turned * (_now.knees[i] as Vector3) if pose in Poses.AIRBORNE else _now.knees[i])
+		sol = Pose.solve_limb(foot - root, _actor.thigh, _actor.shin, turned * (_now.knees[i] as Vector3) if pose in Poses.AIRBORNE else _now.knees[i])
 		leg.basis = sol.basis
 		var knee := Basis(Vector3.RIGHT, float(sol.flex))
 		rig._knees[i].basis = knee
@@ -601,20 +601,20 @@ func _fold_hem(rig) -> void:
 	var inverse: Basis = _actor._body.basis.inverse()
 	var wide := 1.0
 	var length: float = rig._hem_len
+	var free: Vector3 = _actor._torso_base
 	for step_down in range(1, 9):
 		var v: float = (rig._hem_len - TOP) * step_down / 8.0
 		var need := 0.0
 		for i in 2:
 			var down: Vector3 = (inverse * _actor._legs[i].basis * Vector3.DOWN).normalized() # a coxa vista do tronco
-			var reach: float = minf(v / maxf(-down.y, 0.05), Pose.THIGH)
+			var reach: float = minf(v / maxf(-down.y, 0.05), _actor.thigh)
 			var x: float = (-1.0 if i == 0 else 1.0) * rig._leg_x + down.x * reach
-			need = maxf(need, sqrt(x * x + pow(down.z * reach / DEEP, 2.0)) + THIGH_R)
+			need = maxf(need, sqrt(pow(x / free.x, 2.0) + pow(down.z * reach / (DEEP * free.z), 2.0)) + THIGH_R / (DEEP * free.z * maxf(-down.y, 0.4))) # #592: na roda deste corpo; a coxa inclinada ocupa mais que o raio
 		var ratio: float = need / (rig._hem_waist + slope * (v + TOP))
 		if ratio > WIDEST:
 			length = v + TOP - (rig._hem_len - TOP) / 8.0
 			break
 		wide = maxf(wide, ratio)
-	var free: Vector3 = _actor._torso_base
 	rig._hem.scale = Vector3(free.x * wide, minf(rig._hem.scale.y, clampf(length / rig._hem_len, 0.35, 1.0)), free.z * wide)
 	rig._hem_free = Vector3.ZERO # a pose de sempre refaz a dela
 
@@ -625,9 +625,9 @@ static func _point(to: Vector3) -> Basis:
 
 
 ## A perna inteira não dobra: abre o que for preciso para a ponta não passar do chão.
-static func _clear_of_ground(to: Vector3, height: float) -> Vector3:
+static func _clear_of_ground(to: Vector3, height: float, leg: float) -> Vector3:
 	var dir := to.normalized()
-	var most := clampf((height - 0.055) / 0.36, 0.0, 1.0)
+	var most := clampf((height - 0.055) / leg, 0.0, 1.0)
 	if -dir.y <= most:
 		return dir
 	var flat := Vector2(dir.x, dir.z)

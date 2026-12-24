@@ -30,7 +30,8 @@ Uma vez por mês, só com o bloco no cenário:
    deixa de contar em `MaxTrades`. Se a prática volta, volta o mesmo, com o mesmo id e salário.
 
 Obra e pesca não têm lugar de trabalho: não há vaga nem folha delas. A jornada de quem tem o ofício da obra é paga pelo que rende a mais, e a pesca se
-paga em peixe. Quem vive delas não emigra por falta de emprego e segue podendo ser contratado pelo ofício que tinha antes, ao qual volta.
+paga em peixe. Quem vive delas não emigra nem conta como parado (#172) por falta de emprego, e segue podendo ser contratado pelo ofício que tinha antes, ao qual volta. Quem se muda por uma vaga no lugar do
+seu ofício nascido o leva consigo.
 Quem junta um ofício a outro continua praticando a habilidade do lugar, então a peça que ele faz segue melhorando.
 
 O que nasce depende do mundo. Na vila padrão quase sempre é lavoura com artesanato. A obra nasceu em 8 de 20 mundos com uma

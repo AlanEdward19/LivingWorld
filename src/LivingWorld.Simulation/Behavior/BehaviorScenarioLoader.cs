@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Population;
@@ -79,6 +80,10 @@ public static class BehaviorScenarioLoader
         if (root.ContainsKey("MealTimeDeficit") && (!TryGetInt(root, "MealTimeDeficit", out mealDeficit) || mealDeficit is < 1 or > 100))
             return Result<NeedsRules>.Fail("MealTimeDeficit: fora de [1,100]");
 
+        int company = PsycheRules.Default.SeekCompanyMaxCells; // #468: opcional: até onde, da casa, a pessoa procura companhia; num bairro em metros reais o largo fica a mais de 12 células
+        if (root.ContainsKey("SeekCompanyMaxCells") && (!TryGetInt(root, "SeekCompanyMaxCells", out company) || company is < 1 or > 1000))
+            return Result<NeedsRules>.Fail("SeekCompanyMaxCells: fora de [1,1000]");
+
         double recover = 0; // #270: opcional (0 = o sono sobe de uma vez ao fim da ação)
         if (root.ContainsKey("SleepRecoverPerHour") && (!TryGetDouble(root, "SleepRecoverPerHour", out recover) || recover is < 0 or > 100))
             return Result<NeedsRules>.Fail("SleepRecoverPerHour: fora de [0,100]");
@@ -101,6 +106,8 @@ public static class BehaviorScenarioLoader
             hungerDecay, thirstDecay, sleepDecay, socialDecay,
             urgencyThreshold, maxActionSelectionSteps, hysteresisEnabled, continuityBonus, homelessSleepEfficiency,
             starvationHours);
+        if (created.IsSuccess && company != created.Value!.Psyche.SeekCompanyMaxCells)
+            created = Result<NeedsRules>.Ok(created.Value! with { Psyche = created.Value!.Psyche with { SeekCompanyMaxCells = company } });
         return created.IsSuccess && (mealDeficit > 0 || recover > 0 || sleepHunger > 0 || sleepThirst > 0) ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit, SleepRecoverPerHour = recover, SleepHungerFactor = sleepHunger, SleepThirstFactor = sleepThirst, SleepNightHours = night }) : created;
     }
 
