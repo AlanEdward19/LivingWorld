@@ -95,20 +95,25 @@ public static class HomeFurniture
         int remaining = lodgingBeds - ground.Take(lodgingBeds).Count(s => s is not null);
         var familySpots = ground.Skip(lodgingBeds + furnishing.Count).Where(s => s is not null).ToList();
         var upperSpots = new FurnitureSpot?[upper.Count];
+        // #1147: a peça do térreo que não coube nele (o fogão da casa de 4 x 4) sobe também, por último: sem fogão, o arroz da despensa não vira comida e a casa passava fome com o andar de cima vazio
+        var homeless = Enumerable.Range(0, furnishing.Count).Where(i => ground[lodgingBeds + i] is null).ToList();
         var lodgingUp = new List<FurnitureSpot>();
         for (int floor = 1; floor < layout.Floors; floor++)
         {
             int beds = remaining, kin = familyMax - familySpots.Count;
             var left = Enumerable.Range(0, upper.Count).Where(i => upperSpots[i] is null).ToList();
-            if (beds + kin + left.Count == 0) break;
-            var spots = PlanFloor(floor, [.. Enumerable.Repeat("bed", beds), .. left.Select(i => upper[i]), .. Enumerable.Repeat(family?.Object ?? "", kin)], null);
+            if (beds + kin + left.Count + homeless.Count == 0) break;
+            var spots = PlanFloor(floor, [.. Enumerable.Repeat("bed", beds), .. left.Select(i => upper[i]), .. Enumerable.Repeat(family?.Object ?? "", kin), .. homeless.Select(i => furnishing[i])], null);
             for (int i = 0; i < spots.Count; i++)
             {
                 if (spots[i] is not { } spot) continue;
                 if (i < beds) { lodgingUp.Add(spot); remaining--; }
                 else if (i < beds + left.Count) upperSpots[left[i - beds]] = spot;
-                else familySpots.Add(spot);
+                else if (i < beds + left.Count + kin) familySpots.Add(spot);
+                else { int slot = homeless[i - beds - left.Count - kin]; result[slot] = result[slot] with { Spot = spot }; }
             }
+
+            homeless.RemoveAll(slot => result[slot].Spot is not null);
         }
 
         for (int i = 0; i < upper.Count; i++) result.Add(Piece(upper[i], furnishing.Count + i, upperSpots[i]));

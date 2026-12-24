@@ -28,7 +28,7 @@ internal static class CityYears
         var dead = new HashSet<(WorldEventKind Kind, NpcId Who)>();
         foreach (var fact in world.Facts)
         {
-            if (!watched.ContainsKey(fact.Kind)) continue;
+            if (!watched.ContainsKey(fact.Kind) || !world.HistoryIndex.Reads(fact.Id)) continue;
             CityId? where = FromTheSky(fact.Kind) ? null : fact.Location; // o que vem do céu é de todas as cidades
             if (where is { } place ? place != city && place != parent : !FromTheSky(fact.Kind)) continue; // o resto só conta com lugar
             // morte conta gente, uma vez: o surto registra a dele e a da pessoa, e o bicho morto de fome entra no registro com o número dele

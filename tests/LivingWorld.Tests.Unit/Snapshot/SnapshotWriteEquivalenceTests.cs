@@ -49,6 +49,8 @@ public class SnapshotWriteEquivalenceTests
         var reference = SnapshotWriteReference.Block(1, SnapshotWriteReference.DeltaBody(world, referenceBase, null));
         Assert.Equal(reference, PositionalSnapshot.EncodeDelta(world, fresh));
         Assert.Equal(reference, PositionalSnapshot.EncodeDelta(world, restored));
+        Assert.Equal( // e, aplicado à base, devolve o mundo de agora: sem o que a base tinha e ele já não tem (#290, #771)
+            WorldSnapshot.Serialize(world), WorldSnapshot.Serialize(PositionalSnapshot.DecodeDelta(PositionalSnapshot.EncodeDelta(world, fresh), full)));
         Assert.Equal(
             SnapshotWriteReference.Block(1, SnapshotWriteReference.DeltaBody(world, referenceBase, dirty)),
             PositionalSnapshot.EncodeDelta(world, fresh, dirty));

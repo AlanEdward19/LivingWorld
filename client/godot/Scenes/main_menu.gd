@@ -21,7 +21,7 @@ const SavedWorldsMenu := preload("res://Scenes/saved_worlds_menu.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const LocalServer := preload("res://Contract/local_server.gd")
 const WORLD_TOUCHUP := "res://Scenes/world_touchup.gd" ## #546: o editor de retoques e o de famílias (~0,2 s) são lidos depois do título
-const FAMILY_BUILDER := "res://Scenes/family_builder.gd" ## na tela (boot.gd, `WARM`) ou ao abrir
+const FAMILY_BUILDER := "res://Scenes/family_builder.gd" ## na tela (`menu/warm_reader.gd`) ou ao abrir
 const WorldEditor := preload("res://Scenes/world_editor.gd")
 
 const START_TIMEOUT := 90 ## segundos esperando o mundo ligado pelo próprio cliente
