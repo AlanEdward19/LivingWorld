@@ -64,6 +64,30 @@ public class Faith305Tests
         Assert.Empty(control.World.ExtraordinaryCarriers);
     }
 
+    /// <summary>A reza não tira a gente da feira de sábado: em 96 sementes declaradas antes de rodar, as horas com freguês do sandbox entregue são as do mundo sem a fé (na medida, em outras 192: 2,92 sem e 2,96 com, ± 0,08).</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Faith_does_not_empty_the_saturday_fair()
+    {
+        const int seeds = 96;
+        int[] with = new int[seeds], without = new int[seeds];
+        Parallel.For(0, 2 * seeds, i =>
+        {
+            var run = Couple(body: false, seed: (ulong)(401 + i / 2), edit: i % 2 == 0 ? null : r => SandboxFixtures.WithoutFaith(r));
+            var hours = new HashSet<long>();
+            Live(run, 6, w =>
+            {
+                if (Now(w) / DayMs != 5) return;
+                foreach (var npc in w.Npcs)
+                    if (npc.IsAlive && FairGround.StallOf(w, npc) is not null && PastimeOuting.Of(w, npc) is not { Place: FairSellers.Selling }) hours.Add(Now(w) / HourMs);
+            });
+            (i % 2 == 0 ? with : without)[i / 2] = hours.Count;
+        });
+        string table = $"horas com freguês: {without.Average():F2} sem a fé, {with.Average():F2} com ela";
+        Assert.True(with.Average() >= 2.5, table);
+        Assert.True(with.Average() >= without.Average() - 0.3, table); // três erros padrão da diferença
+    }
+
     /// <summary>O aceite: o dom entra numa decisão causal. A mesma doença, no mesmo dia, em Dona Lúcia (devota), em seis sementes: na maioria ela é aliviada (saiu para a casa de quem tem o dom, ou quem o tem a viu e ofereceu) e sara antes do que sararia; quem a benzeu
     /// pagou com o corpo e descansa. Sem fé, a mesma pessoa, com a mesma vizinha, nunca vai.</summary>
     [Fact]
