@@ -6,7 +6,7 @@ Dado: `Cosmos.Events.Exodus` (`ExodusRules`).
 | Elo | O que decide | Evento | Onde |
 |---|---|---|---|
 | Causa | `Events.Ends`: impacto gigante, supernova, estrela que incha, maré | `DistantWorldEnded` | `CosmosEvents` |
-| Transporte | civilização no nível `Life.InterstellarStage`; `PerEnd` em média; parte entre o aviso e o fim; tempo e envelhecimento pela relatividade | (em `StrangerFell`) | `Exodus` |
+| Transporte | civilização no nível `Life.InterstellarStage`; `PerEnd` em média; parte entre o aviso e o fim; tempo e envelhecimento pela relatividade; com `Exodus.Craft`, pode não chegar ([cosmos-voyages.md](cosmos-voyages.md)) | (em `StrangerFell`) | `Exodus` |
 | Chegada | mira a maior povoação, com erro `AimErrorKm`, e cai na célula livre mais perto; quem está acordado se assusta | `StrangerFell` | `Strangers.Fall` |
 | Descoberta | alguém decide ir, anda até lá e acha; se ninguém vai, quem caiu morre de sede, fome ou frio | `StrangerFound` ou `StrangerLost` | `Landings` |
 | Vínculo | `OrphanCareSystem`: laço × meios × generosidade; o achado dá `RescueBond` de afeto a quem achou, que leva a criança a pé até a casa | `OrphanTakenIn`, `StrangerRaised` | `Strangers.Deliver` |

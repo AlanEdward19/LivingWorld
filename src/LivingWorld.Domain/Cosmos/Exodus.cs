@@ -24,6 +24,10 @@ public sealed record ExodusRules
     public IReadOnlyList<DesignPart>? Capsule { get; init; }
     public long CapsuleLifeHours { get; init; } = 876_600;
 
+    /// <summary>#1179: a nave e os perigos do caminho. Nulo = a viagem perfeita: todos chegam, no instante de antes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CraftRules? Craft { get; init; }
+
     /// <summary>Afeto (0 a 100) que nasce entre quem achou e quem foi achado: pesa na escolha de quem acolhe, não a decide.</summary>
     public int RescueBond { get; init; } = 60;
 
@@ -55,7 +59,24 @@ public sealed record FallRules
 }
 
 /// <summary>#697: alguém a caminho daqui: de que fim fugiu, quem é o povo dele, de que corpo veio e a viagem.</summary>
-public sealed record Castaway(string Id, CosmosEvent End, CelestialBody From, Civilization People, double Insolation, Voyage Voyage, double DepartAgeYears, double ArriveAgeYears);
+public sealed record Castaway(string Id, CosmosEvent End, CelestialBody From, Civilization People, double Insolation, Voyage Voyage, double DepartAgeYears, double ArriveAgeYears)
+{
+    /// <summary>#1179: quão boa é a nave (0 a 1), e o que acontece a ela no caminho; sem o bloco <c>Craft</c>, nulo: chega como previsto.</summary>
+    public double Quality { get; init; }
+    public Passage? Passage { get; init; }
+
+    /// <summary>Alguma ordem de quem administra já entrou na conta.</summary>
+    internal bool Ordered { get; init; }
+    public double AboardYears => Passage?.AboardYears ?? Voyage.ShipYears;
+
+    public bool Arrives => Passage is null or { End: PassageEnd.Arrived };
+
+    /// <summary>A mesma viagem com estas ordens.</summary>
+    public Castaway Under(CosmosWorld world, IReadOnlyList<VoyageOrder> orders) => Exodus.Fly(world, this, orders);
+
+    /// <summary>Quando a viagem acaba: a chegada, ou o instante em que se perde.</summary>
+    public long EndMs => Passage?.EndMs ?? Voyage.ArriveMs;
+}
 
 /// <summary>#697: a fuga de um mundo, função pura do fim dele e da semente.</summary>
 internal static class Exodus
@@ -78,18 +99,39 @@ internal static class Exodus
                 long warned = end.Data.WarningMs ?? end.StartMs, depart = warned + (long)CosmosMath.Range(ref rng, 0, end.StartMs - warned);
                 string id = $"{end.Id}-{from.Id}-{i}";
                 var voyage = new Voyage(id, from.Id, world.WorldBodyId, At(system, from, depart), At(world.Home, world.World, depart), depart, life.ShipAccelerationG, life.ShipMaxVelocityC);
-                yield return new Castaway(id, end, from, people, system.Insolation(from), voyage, age, age + rules.AgingAboard * voyage.ShipYears);
+                yield return new Castaway(id, end, from, people, system.Insolation(from), voyage, age, age + rules.AgingAboard * voyage.ShipYears)
+                {
+                    Quality = rules.Craft is { } craft ? craft.QualityOf(life, people.Stage, (depart - warned) / CosmosEvents.DayMs) : 0,
+                };
             }
         }
     }
 
-    /// <summary>Quanto tempo (ms), no máximo, separa um fim sorteado da chegada de quem fugiu dele.</summary>
+    /// <summary>#1179: a mesma fuga com o que lhe acontece no caminho; sem o bloco <c>Craft</c>, tal como estava.</summary>
+    public static Castaway Fly(CosmosWorld world, Castaway who, IReadOnlyList<VoyageOrder>? orders = null)
+    {
+        var rules = world.Rules.Events.Flight;
+        if (rules.Craft is null) return who;
+        var passage = Passage.Of(world, who, orders);
+        return who with { Passage = passage, Ordered = orders is not null, ArriveAgeYears = who.DepartAgeYears + rules.AgingAboard * passage.AboardYears };
+    }
+
+    /// <summary>Quanto tempo (ms), no máximo, separa um fim sorteado da chegada de quem fugiu dele, sem ordem de quem administra.</summary>
     public static long LongestMs(CosmosWorld world)
     {
         var life = world.Rules.Life;
         // o sorteio é por setor: a estrela pode estar uma diagonal além do raio
         double farthest = world.Rules.Events.Ends.WithinLy + 2 * world.Rules.Galaxy.SectorLy;
-        return new Voyage("", "", "", default, new Vec3(farthest, 0, 0), 0, life.ShipAccelerationG, life.ShipMaxVelocityC).ArriveMs;
+        var straight = new Voyage("", "", "", default, new Vec3(farthest, 0, 0), 0, life.ShipAccelerationG, life.ShipMaxVelocityC);
+        if (world.Rules.Events.Flight.Craft is not { } craft) return straight.ArriveMs;
+        // #1179: os atrasos do caminho, com folga de sobra para o azar, e o tempo de quem ficou à deriva e foi achado
+        double late = 3 * craft.DriftYears;
+        foreach (var h in craft.Hazards)
+        {
+            double mean = h.PerLy * farthest + h.PerYear * straight.ShipYears;
+            late += (mean + 10 * Math.Sqrt(mean) + 10) * h.DelayDays.Max * CosmosEvents.DayMs / Voyage.YearMs;
+        }
+        return straight.ArriveMs + (long)(late * Voyage.YearMs);
     }
 
     internal static Vec3 At(PlanetarySystem system, CelestialBody? body, long ms) =>
