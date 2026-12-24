@@ -141,6 +141,10 @@ func test_crop_animal_leaving_and_invented_object_are_drawn_and_inspectable() ->
 	app.queue_free()
 
 
+func _me() -> String:
+	return "eu"
+
+
 ## #179: quem só olha a peça tem a ideia geral; quem joga diz quem é e a ficha traz os números que o motor deu.
 func test_object_sheet_shows_the_idea_to_a_watcher_and_the_numbers_to_its_user() -> void:
 	var fake = O.transport()
@@ -152,7 +156,7 @@ func test_object_sheet_shows_the_idea_to_a_watcher_and_the_numbers_to_its_user()
 	await app.enter_scope("City", "city-a")
 	await app.inspect(Registry.ref(Registry.ITEM, 501))
 	check("Leva mais do que uma pessoa carrega · está gasto" in app.inspector.text and not "kg" in app.inspector.text, app.inspector.text)
-	app.api.viewer = func() -> String: return "eu"
+	app.api.viewer = _me
 	await app.inspector.refresh()
 	check("Pesa 24 kg · carga máxima 80 kg" in app.inspector.text and "Falta 42% da vida para quebrar" in app.inspector.text, app.inspector.text)
 	app.queue_free()
