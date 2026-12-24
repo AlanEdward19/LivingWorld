@@ -46,6 +46,6 @@ quando chega e na última semana, a barra e a lista de metas (`homeNotice` em `G
 
 ## O que se vê e se mede
 A ficha do prédio mostra o dono da casa. `posse …` no `demography-report` conta trocas, calotes por pessoa-ano, dias sem
-teto e terra particular. `LW_AG=posse` liga a regra na vila padrão.
+teto e terra particular. Vem ligada na vila padrão; `LW_AG=noposse` desliga.
 
 Os números são estimativas de jogo, com fonte a conferir; todos trocam no cenário (`"Tenure": {}`).

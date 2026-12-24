@@ -18,6 +18,7 @@ using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Simulation.Snapshot;
 using LivingWorld.Tests.Shared;
 
 namespace LivingWorld.Tests.Unit.Economy;
@@ -622,6 +623,20 @@ public sealed class TenureTests
         clock.Run(world, 25 * Day);
         new WorldClock(clock.Systems, clock.MaxIterationsPerTick, new Sink()).Run(copy, 25 * Day);
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(copy));
+    }
+
+    /// <summary>O livro muda sem avisar ninguém: o hash e a gravação leem o dono de agora, não o de quando o hash foi feito da última vez.</summary>
+    [Fact]
+    public void The_hash_and_the_saved_block_follow_every_change_of_owner()
+    {
+        var (world, _, _) = Village();
+        string before = WorldSnapshot.CanonicalHash(world);
+        PositionalSnapshot.EncodeFull(world, out _);
+        var title = world.Titles!.Homes.First(t => t.Owner >= 0);
+        title.Owner = HomeTitle.Commune;
+        Assert.NotEqual(before, WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(IncrementalHasher.Compute(world, useCache: false), WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(HomeTitle.Commune, PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)).Titles!.HomeOf(title.Building)!.Owner);
     }
 
     [Fact]

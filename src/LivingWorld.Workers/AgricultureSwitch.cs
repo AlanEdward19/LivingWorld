@@ -71,6 +71,7 @@ public static class AgricultureSwitch
         if (keys.Contains("nodemand")) { econ = econ with { Reactive = econ.Reactive! with { FoodDemand = null } }; changed = true; }
         if (keys.Contains("nolayoff")) { econ = econ with { Reactive = econ.Reactive! with { Layoff = null } }; changed = true; }
         if (keys.Contains("posse")) { econ = econ with { Tenure = TenureRules.Default }; changed = true; } // #171: dono de casa e de terra
+        if (keys.Contains("noposse")) { econ = econ with { Tenure = null }; changed = true; }
         return changed ? econ : null;
     }
 }

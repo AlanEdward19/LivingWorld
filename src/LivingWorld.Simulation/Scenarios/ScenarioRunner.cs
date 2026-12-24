@@ -288,6 +288,7 @@ public static partial class ScenarioRunner
         Circulation = CirculationRules.Default, // #168: ferro das casas, minério, fazenda comum que fecha a conta e o cofre que gasta
         DayLabour = DayLabourRules.Default, // #172: trabalho por dia e volta ao trabalho
         Reactive = ReactiveRules.Default, // #170: salário, preço e quadro da oficina que reagem ao estado
+        Tenure = TenureRules.Default, // #171: dono, venda, aluguel, herança e garantia de casa e terra (ADR-0086)
     };
 
     /// <summary>#202: na vila de código a água entre casas só chega com alguém que a leva. Os cenários JSON escolhem no bloco <c>Presence</c>.</summary>

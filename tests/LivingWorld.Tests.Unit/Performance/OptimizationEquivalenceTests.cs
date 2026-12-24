@@ -71,6 +71,19 @@ public class OptimizationEquivalenceTests
         Assert.Equal(volatileHash, WorldSnapshot.VolatileHash(world));
     }
 
+    /// <summary>#171: com <c>Tenure = null</c> ninguém é dono de casa nem de terra e a vila é a de antes da regra, byte a byte.</summary>
+    [Theory]
+    [InlineData("4e0a9f9ee49d6a407c905f1e24f849d7d359993433edf486d62ec0510df5b004", "f05bacd9584dc8261c4885cb97b32d802f7fc8a9aa98868b6e69786eb1c82299", 1UL)]
+    [InlineData("370271487bea07a3bfba7be2577d7cb860f0294de28706fb18deb32b4f40f7a9", "a536c5db2b281f347bde4d54e4340ea9da3867809acc8a7f2858792c24b37bc7", 2UL)]
+    public void Without_tenure_the_village_keeps_the_hashes_from_before_it(string canonical, string volatileHash, ulong seed)
+    {
+        var (world, clock) = ScenarioRunner.Create(seed, economyRules: ScenarioRunner.DefaultEconomyRules with { Tenure = null });
+        clock.Run(world, 90 * 24);
+
+        Assert.Equal(canonical, WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(volatileHash, WorldSnapshot.VolatileHash(world));
+    }
+
     // --- Hash de stream sem alocação ---
 
     [Fact]

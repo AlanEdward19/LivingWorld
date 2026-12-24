@@ -1,6 +1,7 @@
 using System.Globalization;
 using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Credit;
 using LivingWorld.Simulation.Economy.Tenure;
 
 namespace LivingWorld.Simulation.Observation;
@@ -28,7 +29,8 @@ public sealed class TenureTally(WorldState world) : IWorldEventSink
                 _moves[$"{f[0]}-{f[4]}"] = _moves.GetValueOrDefault($"{f[0]}-{f[4]}") + 1;
                 break;
             case WorldEventKind.LoanGranted:
-                if (worldEvent.Payload.Split('|')[4] is "abertura" or "reabertura") Openings++;
+                string purpose = worldEvent.Payload.Split('|')[4];
+                if (purpose == Lending.PurposeTag(LoanPurpose.Founding) || purpose == Lending.PurposeTag(LoanPurpose.Reopening)) Openings++;
                 break;
             case WorldEventKind.LoanDefaulted: Defaults++; break;
             case WorldEventKind.DebtJudged: Judged++; break;
