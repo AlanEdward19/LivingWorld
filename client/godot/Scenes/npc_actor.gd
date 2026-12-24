@@ -996,7 +996,7 @@ func foot_ground(ahead: float, across: float = 0.0) -> float:
 		var fwd := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 		var lateral := Vector3(cos(rotation.y), 0.0, -sin(rotation.y)) * across * scale.x # o pé do lado dele (`across`, unidades)
 		var high := -INF
-		for along in [ahead - HEEL, ahead, ahead + TOE]:
+		for along in [ahead - HEEL, ahead, ahead + TOE * 0.5, ahead + TOE]: # a soleira estreita cabia entre o meio e a ponta
 			var y: Variant = ground_probe.call(position + fwd * along * scale.x + lateral)
 			if not y is float or is_nan(y): # chão plano ali (rua, lote): a altura da rota naquele ponto
 				y = _base_y + (_route_dy(d, along) if route else 0.0)

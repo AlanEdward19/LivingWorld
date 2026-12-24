@@ -519,28 +519,42 @@ func test_feet_follow_the_ground_on_a_slope_a_step_and_a_door_threshold() -> voi
 			actor.free()
 
 
-## #592: o degrau chega em qualquer fase do passo: em 16 distâncias o pé que pisou não perde a quina (a ponta 6 mm mais longa que a medida, ou o
-## pé que derivava no apoio, punha 13 cm de sapato dentro do degrau). A criança de 1,28 m ainda raspa a coxa num degrau de 18 cm: fica de fora.
-func test_the_planted_foot_never_sinks_into_the_step_in_any_phase_of_the_stride() -> void:
+## #592: o degrau e a soleira chegam em qualquer fase do passo: em 16 distâncias o pé que pisou não entra na quina (a ponta 6 mm mais longa que
+## a medida, ou o pé que derivava no apoio, punha 13 cm de sapato no degrau) nem fica no ar com só o bico nela. (No degrau de 18 cm
+## a canela de trás do adulto e a coxa da criança ainda raspam a quina em 1 a 3 cm; no jogo o chão medido é só a margem do rio, sem quina.)
+func test_the_planted_foot_neither_sinks_into_nor_hovers_over_an_edge_in_any_phase_of_the_stride() -> void:
 	NpcActor.frozen = false
-	for b in 3:
-		for k in 16:
-			var edge := 2.0 + k * 0.045
-			var ground := func(p: Vector3) -> float: return 0.12 if p.x > edge else 0.0
-			var actor := NpcActor.new()
-			tree.root.add_child(actor)
-			actor.setup(5, Vector2i(0, 0), IDLE, ActionLabels.new())
-			actor.apply_observable(BODIES[b])
-			actor.set_detail(true)
-			actor.ground_probe = ground
-			actor.move_to(Vector2i(4, 0), 4.0)
-			var worst := 0.0
-			for i in 72:
-				actor.advance(0.05)
-				if i >= 10:
-					worst = maxf(worst, float(ClipProbe.probe(actor, ground, [], true).floor_m))
-			check(worst < 0.01, "corpo %d, degrau em %.3f: %.1f cm dentro" % [b, edge, worst * 100.0])
-			actor.free()
+	for step in [[0.12, 9.0], [0.02, 0.12]]: # altura e largura (células): o degrau de 18 cm e a soleira de 3 cm
+		for b in BODIES.size():
+			for k in 16:
+				var edge := 2.0 + k * 0.045
+				var ground := func(p: Vector3) -> float: return step[0] if p.x > edge and p.x < edge + step[1] else 0.0
+				var actor := NpcActor.new()
+				tree.root.add_child(actor)
+				actor.setup(5, Vector2i(0, 0), IDLE, ActionLabels.new())
+				actor.apply_observable(BODIES[b])
+				actor.set_detail(true)
+				actor.ground_probe = ground
+				actor.move_to(Vector2i(4, 0), 4.0)
+				var feet: Array = []
+				for i in 2:
+					feet.append_array(actor._rig._ankles[i].find_children("*", "MeshInstance3D", true, false))
+				var deep := 0.0
+				var hover := 0.0
+				for i in 72:
+					actor.advance(0.05)
+					if i < 10:
+						continue
+					var r := ClipProbe.probe(actor, ground, [], true)
+					deep = maxf(deep, float(r.floor_m) if r.floor_part == "pé" else 0.0)
+					var lowest := INF
+					for foot: MeshInstance3D in feet:
+						for p in ClipProbe.mesh_points(foot.mesh):
+							var w: Vector3 = foot.global_transform * p
+							lowest = minf(lowest, (w.y - float(ground.call(w))) * Grid.cell_meters)
+					hover = maxf(hover, lowest)
+				check(deep < 0.01 and hover < 0.02, "corpo %d, quina de %.2f em %.3f: %.1f cm dentro, %.1f cm no ar" % [b, step[0], edge, deep * 100.0, hover * 100.0])
+				actor.free()
 
 
 ## #589: no jogo, o chão que não é plano é a margem do rio, que desce dentro da célula com água até o leito (`terrain_surface.gd`, #611).
