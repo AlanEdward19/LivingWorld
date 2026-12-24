@@ -16,7 +16,7 @@ internal static class HeardFactText
         var lines = new List<string>(heard.Count);
         foreach (var fact in heard)
         {
-            if (WhatOf(fact.What) is not { } what) continue;
+            if ((fact.About is { } cause ? $"o que enfraquece alguém, {cause}" : WhatOf(fact.What)) is not { } what) continue;
             long days = Math.Max(0, world.CurrentDate.TotalHours - fact.When) / world.Calendar.HoursPerDay;
             string source = fact.Hops == 0 ? "viu" : world.FindNpc(new NpcId(fact.From)) is { } teller ? $"ouviu de {teller.Name}" : "ouviu dizer";
             string when = days == 0 ? "hoje" : days == 1 ? "há um dia" : $"há uns {days} dias";

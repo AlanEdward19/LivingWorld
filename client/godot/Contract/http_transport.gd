@@ -6,6 +6,7 @@ const Channel := preload("res://Contract/channel.gd")
 const Cost := preload("res://Contract/frame_cost.gd")
 const LateFree := preload("res://Contract/late_free.gd")
 const CursorStream := preload("res://Contract/cursor_stream.gd")
+const PacketQueue := preload("res://Contract/packet_queue.gd")
 const DroppableRequest := preload("res://Contract/droppable_request.gd")
 
 const DROPPABLE_PATHS := ["/worlds/preview"] ## #106: conta longa que o jogador pode largar no meio (`cancel`)
@@ -29,6 +30,7 @@ class WsChannel extends "res://Contract/channel.gd":
 	var peer := WebSocketPeer.new()
 	var _announced_close := false
 	var _skipped := false
+	var _queue := PacketQueue.new() ## #1092: a mensagem grande é lida fora do quadro, sem perder a ordem
 
 	func poll() -> void:
 		peer.poll()
@@ -39,23 +41,31 @@ class WsChannel extends "res://Contract/channel.gd":
 						_skipped = true
 						peer.get_packet() # o snapshot de abertura do canal: já temos o da assinatura
 						continue
-					var started := Time.get_ticks_usec()
-					var parsed = JSON.parse_string(peer.get_packet().get_string_from_utf8())
-					Cost.add("parse", started)
-					if parsed != null:
-						message.emit(parsed)
+					_queue.read_ahead = read_ahead
+					_queue.push(peer.get_packet())
+					_deliver()
+				_deliver()
 			WebSocketPeer.STATE_CLOSED:
-				if not _announced_close:
+				_deliver()
+				if not _announced_close and not _queue.waiting(): # o que já tinha chegado entra antes do aviso da queda
 					_announced_close = true
 					closed.emit()
 
+	func _deliver() -> void:
+		var ready := _queue.take()
+		while not ready.is_empty():
+			message.emit(ready[0])
+			ready = _queue.take()
+
 	func close() -> void:
 		_announced_close = true
+		_queue.clear()
 		peer.close()
 
 	## #542: o transporte saiu: fecha o socket e avisa quem guarda o canal, como uma queda, uma vez só. Quem esperava resposta por ele
 	## (um comando do jogador mandado no fechar, como soltar a pausa de popup) é solto com status 0 em vez de ficar preso para sempre.
 	func drop() -> void:
+		_queue.clear()
 		peer.close()
 		if not _announced_close:
 			_announced_close = true
