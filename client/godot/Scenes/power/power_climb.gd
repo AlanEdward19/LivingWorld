@@ -366,7 +366,7 @@ func rise(local: Vector3, beyond := false) -> float:
 	var p := at + _basis * Vector3(local.x, 0, local.z) * _size
 	var y := Hull.surface(skin, p.x, p.z)
 	if beyond and is_nan(y) and shuffling():
-		for k: float in [0.12, 0.25, 0.4, 0.55]:
+		for k: float in [0.03, 0.07, 0.12, 0.18, 0.25, 0.35, 0.5]:
 			y = Hull.surface(skin, p.x - _out.x * k, p.z - _out.y * k)
 			if not is_nan(y):
 				break

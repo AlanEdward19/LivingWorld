@@ -446,7 +446,7 @@ func _clear_house(dt: float) -> void:
 			if held:
 				var got := _free(limb, last) - next
 				if n < 2 and climb.treading() and Vector2(got.x, got.z).length() > 0.015: # a platibanda ou a beira no caminho do pé: primeiro ele sobe
-					_bend(limb, last + Vector3(0, most, 0), _pole(limb))
+					_bend(limb, moved * last + Vector3(0, most, 0), _pole(limb)) # de onde estava no mundo, não no corpo que anda
 					_free(limb, last)
 		if n < was.size() and _joint_of(limb).distance_to(was[n][3]) > JOINT * most / STEADY:
 			late = true
@@ -505,8 +505,9 @@ func _ease_joint(limb: Dictionary, was: Array, most: float) -> void:
 			return
 
 
-const FAULT := 0.003 ## u: até aqui o membro conta como fora da casa
-const GOOD := 0.008
+const FAULT := 0.008 ## u: até aqui o membro conta como fora da casa (a sola pisada já toca a água nisto)
+const OVER_EDGE := 0.3 ## passando a beira o quadril quase não desce atrás do pé mais baixo: as coxas passam por cima dela
+const GOOD := 0.004 ## o erro que ainda serve, para não procurar mais
 const LEAP := 0.13 ## u por quadro: nem a ponta nem a junta andam mais que isto em volta do corpo
 const LIFTS: Array[float] = [0.0, 0.025, 0.09]
 const TURNS: Array[float] = [0.0, 0.4, -0.4, 1.0, -1.0]
@@ -684,7 +685,8 @@ func _goal(name: String, t: float, turning: float) -> Dictionary:
 		if to.length() > AIM_MIN_U:
 			goal = Poses.face(goal, angle_difference(_actor.rotation.y, atan2(to.x, to.z)))
 	if climb != null and climb.treading() and not name in Poses.AIRBORNE: # #953: o quadril desce até o pé mais baixo na água do telhado (cada pé acha a dele em `_draw`)
-		goal.hip.y += minf(0.0, minf(climb.rise(goal.feet[0]), climb.rise(goal.feet[1])))
+		var down := minf(0.0, minf(climb.rise(goal.feet[0]), climb.rise(goal.feet[1])))
+		goal.hip.y += down * (OVER_EDGE if climb.shuffling() else 1.0)
 		for i in 2:
 			if goal.hands[i].y < 0.2: # o punho do pouso
 				goal.hands[i].y += climb.rise(goal.hands[i])
