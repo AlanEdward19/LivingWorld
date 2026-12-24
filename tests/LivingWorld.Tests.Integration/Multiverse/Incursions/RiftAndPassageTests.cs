@@ -374,7 +374,7 @@ public class RiftAndPassageTests
         host.LiveWaiting(0, hours: MultiverseHost.Day - world.CurrentDate.Hour);
         pair = [.. pair.Select(n => world.FindNpc(n.Id)!)];
         Assert.All(pair, n => Assert.True(n.IsAlive && !n.IsAway));
-        Assert.Equal([full ? 90 - Price : 90, 90], pair.Select(n => n.Health));
+        Assert.Equal(new[] { full ? 90 - Price : 90, 90 }, pair.Select(n => n.Health));
         Assert.Equal((alive, supply), (world.AliveNpcIndex.Alive.Count, WorldEnding.Coin(world)));
         Assert.Empty(world.Multiverse!.Absent);
         Assert.DoesNotContain(host.Service.Registry()!.Crossings, c => c.To == gone);
