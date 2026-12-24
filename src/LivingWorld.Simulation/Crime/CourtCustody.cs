@@ -103,6 +103,7 @@ internal static class CourtCustody
             X = cell.X,
             Y = cell.Y,
         });
+        LivingWorld.Simulation.Objects.DailyCar.Lose(world, npc); // #296: ao volante ou longe com o carro da casa, a ida acaba ali
         Kidnapping.Put(npc, cell, now); // #1050: levado de dentro de casa, sai do cômodo
         npc.SetCurrentAction(ActionType.Sleep, now);
     }

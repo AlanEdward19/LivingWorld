@@ -147,6 +147,7 @@ internal static class Kidnapping
             Ransom = ransom,
             CaseId = outcome.CaseId,
         });
+        LivingWorld.Simulation.Objects.DailyCar.Lose(world, victim); // #296
         Put(victim, home.Location, now);
         victim.SetCurrentAction(ActionType.Sleep, now);
         ctx.LogEvent(WorldEventKind.Kidnapped,

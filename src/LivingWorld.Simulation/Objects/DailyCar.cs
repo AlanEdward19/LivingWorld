@@ -54,7 +54,7 @@ public static class DailyCar
     private static long? DriveMs(WorldState world, HomeDaily rule, long walkMs) =>
         HomeFreight.HaulOf(world) is { } haul && HomeFreight.VehicleOf(haul) is { } car ? (long)(rule.ParkMin * MinuteMs + walkMs * Math.Max(0.3, world.Players.WalkMps) / car.Mps) : null;
 
-    private static bool CanDrive(WorldState world, HomeDaily rule, Npc npc) => npc.IsAlive && npc.AgeYears(world.CurrentDate) >= rule.MinAgeYears;
+    private static bool CanDrive(WorldState world, HomeDaily rule, Npc npc) => npc.IsAlive && !world.IsHeld(npc.Id) && npc.AgeYears(world.CurrentDate) >= rule.MinAgeYears;
 
     /// <summary>O carro está na vaga de casa, vazio e sem ninguém ao volante.</summary>
     private static bool AtHome(WorldState world, Npc npc, Building home)
@@ -151,6 +151,15 @@ public static class DailyCar
         Step(world, ctx, home, trip.OutMs);
     }
 
+    /// <summary>Quem dirigia foi preso, sequestrado ou saiu do mundo no meio da ida: dali em diante ela não mexe no corpo, nem se ele for solto antes da hora da volta. O carro na rua volta à vaga na hora marcada;
+    /// o que ainda estava nela (ela andava até ele, ou já o tinha deixado) fica lá. A casa só sabe com quem ele saiu e quando voltava (<see cref="Out"/>).</summary>
+    internal static void Lose(WorldState world, Npc npc)
+    {
+        if (TripOf(world, npc) is not var (home, trip)) return;
+        home.Edit!.Trip = InPark(trip, world.CurrentDate.TotalMilliseconds) ? null : trip with { Lost = true };
+        world.TouchBuildings();
+    }
+
     /// <summary>Quem dirigia chegou: o carro está na vaga e o corpo, de onde saiu (em casa ou no posto).</summary>
     internal static void End(WorldState world, TickContext ctx, Npc npc)
     {
@@ -168,10 +177,10 @@ public static class DailyCar
     {
         if (home.Edit?.Trip is not { } trip || trip.OutMs != outMs) return;
         long now = world.CurrentDate.TotalMilliseconds, leg = LegMs(trip), foot = FootMs(trip), end = trip.HomeMs + foot;
-        if (now >= end + MinuteMs) { Park(world, ctx, home); return; }
+        if (now >= (trip.Lost ? trip.HomeMs : end + MinuteMs)) { Park(world, ctx, home); return; }
         var walk = WalkSpot(trip, now);
         var spot = BodySpot(trip, now);
-        if (world.FindNpc(new NpcId(trip.Driver)) is { IsAlive: true } driver)
+        if (!trip.Lost && world.FindNpc(new NpcId(trip.Driver)) is { IsAlive: true } driver)
         {
             var at = spot ?? new CellCoord(trip.RestX, trip.RestY);
             if (driver.CurrentLocation != at) driver.MoveTo(at, ctx.CurrentTick);
@@ -191,7 +200,7 @@ public static class DailyCar
         if (home.Edit is not { Trip: { } trip } edit) return;
         edit.Trip = null;
         world.TouchBuildings();
-        if (trip.Foot is null) Noise.Outside(world, ctx, home, trip.Route[0], trip.Driver, Noise.EventCar, world.CurrentDate.TotalMilliseconds);
+        if (trip.Foot is null || trip.Lost) Noise.Outside(world, ctx, home, trip.Route[0], trip.Driver, Noise.EventCar, world.CurrentDate.TotalMilliseconds);
     }
 
     /// <summary>A rota do carro da vaga ao lugar (a vaga em frente a ele, ou o ponto por onde se deixa o mapa), desviando dos carros parados, e se ele some no fim. Sem lugar ou sem caminho, a reta mais comprida
@@ -279,9 +288,9 @@ public static class DailyCar
     /// <summary>O carro está na vaga de casa embora a ida não tenha acabado: quem dirige ainda anda até ele, ou já o deixou lá.</summary>
     internal static bool InPark(CarTrip trip, long nowMs) => trip.Foot is not null && (nowMs < trip.OutMs || nowMs >= trip.HomeMs);
 
-    /// <summary>A ida de carro em curso desta pessoa, com a casa dela, ou nula.</summary>
+    /// <summary>A ida de carro em curso desta pessoa, com a casa dela, ou nula (também se ela já não volta com ele, <see cref="Lose"/>).</summary>
     private static (Building Home, CarTrip Trip)? TripOf(WorldState world, Npc npc) =>
-        HomeLife.HomeOf(world, npc) is { Edit.Trip: { } trip } home && trip.Driver == npc.Id.Value ? (home, trip) : null;
+        HomeLife.HomeOf(world, npc) is { Edit.Trip: { Lost: false } trip } home && trip.Driver == npc.Id.Value ? (home, trip) : null;
 
     /// <summary>A célula do carro que anda no mapa agora; nula com ele parado no destino ou fora do mapa.</summary>
     internal static CellCoord? Spot(CarTrip trip, long nowMs)

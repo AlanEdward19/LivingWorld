@@ -28,7 +28,9 @@ public static class CarProjector
         if (cars.Count == 0 || HomeFreight.HaulOf(world) is not { } haul || HomeFreight.VehicleOf(haul) is not { } look) return [];
         var size = ValueList<double>.Of(look.SizeM ?? []);
         return cars.Select(c => new CarVisual(c.Home, c.Cell, c.HeadX, c.HeadY, look.Color,
-            c.Trip is { } t ? new CarTripVisual(t.Driver, t.OutMs, t.HomeMs, t.CellMs, t.Off) { Route = ValueList<CellCoord>.Of(t.Route) } : null)
+            c.Trip is { } t ? new CarTripVisual(t.Lost ? 0 : t.Driver, // quem foi preso no caminho não se desenha ao volante
+                 t.OutMs, t.HomeMs, t.CellMs, t.Off)
+            { Route = ValueList<CellCoord>.Of(t.Route) } : null)
         { SizeM = size, Style = look.Style }).ToList();
     }
 }
