@@ -61,6 +61,9 @@ public class MeasureHarness
         // LW_MEASURE_CARGO=1 liga a carga como coisa física (#176): peça num lugar só, tampa, material, peixe e vista
         if (Environment.GetEnvironmentVariable("LW_MEASURE_CARGO") == "1" && world.InventionRules is { } invention)
             world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(invention));
+        // LW_MEASURE_HAUL=1 liga a carga puxada (#179) sobre a de cima: compare com LW_MEASURE_CARGO=1
+        else if (Environment.GetEnvironmentVariable("LW_MEASURE_HAUL") == "1" && world.InventionRules is { } hauled)
+            world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(hauled) with { Haul = new LivingWorld.Domain.Invention.HaulRules() });
         // LW_MEASURE_MULTIVERSE=1 liga o bloco Multiverse (#690): mede o custo dele na mesma árvore
         if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "1") world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules());
         // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo

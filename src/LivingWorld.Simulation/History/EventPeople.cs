@@ -45,7 +45,10 @@ public static class EventPeople
             or WorldEventKind.WorkResumed or WorldEventKind.WorkAbandoned or WorldEventKind.WorkWeatherLost or WorldEventKind.WorkMaterialShort
             or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.HouseDestroyed or WorldEventKind.GridFailure
             or WorldEventKind.WorldEnded or WorldEventKind.DistantWorldEnded or WorldEventKind.StrangerFell or WorldEventKind.StrangerLost
-            or WorldEventKind.RelicFell or WorldEventKind.WindStorm or WorldEventKind.GaleBegan or WorldEventKind.GaleWarning or WorldEventKind.GalePassed or WorldEventKind.CultureEmerged or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
+            or WorldEventKind.RelicFell or WorldEventKind.WindStorm or WorldEventKind.GaleBegan or WorldEventKind.GaleWarning or WorldEventKind.GalePassed
+            or WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied or WorldEventKind.DraftAnimalSold // animal e casa (#179)
+            or WorldEventKind.CultureEmerged // #115: povos e cidade
+            or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
         WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic or WorldEventKind.DiseaseExtinct => None, // #166: o número é da doença
 
         // o primeiro número é a pessoa de quem o evento fala
@@ -94,6 +97,7 @@ public static class EventPeople
             or WorldEventKind.WorkMaterialShort or WorldEventKind.CultureEmerged => 1,
         WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed or WorldEventKind.DiseaseIntroduced => 2,
         WorldEventKind.DiseaseEmerged => 5,
+        WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied => 3,
         _ => -1,
     };
 
