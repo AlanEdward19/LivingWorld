@@ -41,7 +41,8 @@ public class AuthoredHouseholdsTests
         var cai = world.Npcs.Single(n => n.Name == "Cai");
         Assert.Equal(Sex.Female, ana.Sex);
         Assert.Equal(34, ana.AgeYears(world.CurrentDate));
-        Assert.Equal(90, ana.Personality.Extroversion);
+        Assert.Equal(new Personality(90, 80, 70, 60, 50, 40, 30, 20, 10, 5), ana.Personality); // #150: o que o autor escreve não amadurece ao nascer
+        Assert.Equal(0UL, ana.TraitDrift);
         Assert.Equal(2, beto.Profession.Id);
         Assert.Equal(beto.Id, ana.Spouse);
         Assert.Equal(ana.Id, beto.Spouse);
