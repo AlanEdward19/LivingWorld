@@ -37,7 +37,7 @@ internal static class SexualViolence
         {
             if (other is not { IsAlive: true } || other.Id == offender.Id || other.City != offender.City) return;
             if (other.AgeYears(world.CurrentDate) < rules.MinVictimAgeYears) return;
-            if (world.Crime!.CaptivityOf(other.Id.Value) is not null) return;
+            if (world.Crime!.Holds(other.Id.Value)) return;
             pool[other.Id.Value] = other;
         }
         foreach (var id in world.RelationshipTargetsOf(offender.Id)) Consider(world.FindNpc(id));

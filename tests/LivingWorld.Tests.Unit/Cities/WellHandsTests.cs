@@ -61,6 +61,29 @@ public class WellHandsTests
         Assert.Null(WellDecision.Best(world, city));
     }
 
+    /// <summary>#165: quem está preso (na cadeia ou num cativeiro) não cava: com todos assim nenhuma obra de água abre; soltos, abre.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void People_who_are_held_are_not_hands_for_a_well(bool jailed)
+    {
+        var (world, city, sink) = Village();
+        var plan = WellDecision.Public(world, city, WellDecision.UsesOf(world, city.Id))!.Value;
+        bool Hands() => WellWorks.HasHands(world, WellWorks.Draft(city, plan));
+        Assert.True(Hands());
+
+        foreach (var npc in world.Npcs.Where(n => n.IsAlive).ToList())
+            if (jailed) LivingWorld.Simulation.Crime.CourtCustody.Put(world, npc, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, city.Location, null, world.CurrentDate.TotalHours);
+            else (world.Crime!.Captives ??= []).Add(new LivingWorld.Simulation.Crime.Captivity { Victim = npc.Id.Value, Offender = -1 });
+        Assert.False(Hands());
+        WellDecision.Monthly(world, Ctx(world, sink));
+        Assert.Empty(Water(world));
+
+        world.Crime!.Court?.Custody.Clear();
+        world.Crime.Captives = null;
+        Assert.True(Hands());
+    }
+
     [Fact]
     public void A_work_nobody_came_to_says_why_and_waits_longer_each_time()
     {

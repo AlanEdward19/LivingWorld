@@ -345,7 +345,7 @@ app.MapCultureEndpoints(worldHost); // #115
 app.MapOrganizationEndpoints(worldHost); // #116
 app.MapDesignEndpoints(worldHost);
 LivingWorld.Api.Planet.PlanetEndpoints.MapPlanetEndpoints(app, worldHost); // #311, #312: o planeta vivo (contrato do #687)
-LivingWorld.Api.Visual.Observable.EntityEndpoints.MapEntityEndpoints(app, worldHost); // AD-170: ficha genérica por tipo
+LivingWorld.Api.Visual.Observable.EntityEndpoints.MapEntityEndpoints(app, worldHost, playerTokens, playerPolicy); // AD-170: ficha genérica por tipo
 app.MapSimulationControlEndpoints();
 app.MapRealtimeEndpoints();
 app.MapActionLabelEndpoints();
