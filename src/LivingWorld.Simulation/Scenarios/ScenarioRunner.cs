@@ -406,6 +406,7 @@ public static partial class ScenarioRunner
         LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null, // AD-173: nulo = DefaultCityLayout (ruas e lotes)
         CostWeights? costWeights = null, // AD-197o2: nulo = 1,5 m por célula; RegionalCostWeights = célula de ~250 m (mapa de região, sem planta)
         LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null, // #68: nulo = DefaultPresenceRules; PresenceRules sem mecânica = nenhuma exige encontro
+        LivingWorld.Domain.Economy.DearthRules? dearthRules = null, // #191: nulo = DearthRules.Default; DearthRules sem parte nenhuma = sem o socorro
         ActionCatalog? actionCatalog = null) // #282: nulo = o ritmo pessoal de DefaultActionCatalog (testes trocam o dado do ritmo ou voltam à tabela)
     {
         var rules = economyRules ?? DefaultEconomyRules;
@@ -427,6 +428,7 @@ public static partial class ScenarioRunner
             naturalWaterRules: naturalWaterRules ?? NaturalWaterRules.Default, extraordinary: extraordinary,
             cityRules: LivingWorld.Domain.Cities.CityRules.Disabled with { Layout = cityLayout ?? DefaultCityLayout });
         world.UseInvention(inventionRules ?? DefaultInventionRules); // AD-141
+        world.UseDearth(dearthRules ?? LivingWorld.Domain.Economy.DearthRules.Default); // #191: os cenários JSON escolhem no bloco Dearth
         world.UseCrime(crimeRules ?? LivingWorld.Domain.Crime.CrimeRules.Default); // AD-150
         world.UsePresence(presenceRules ?? DefaultPresenceRules);
         world.UseBrain(LivingWorld.Domain.Cognition.BrainRules.Default); // AD-160b: cérebro ligado no cenário de código
