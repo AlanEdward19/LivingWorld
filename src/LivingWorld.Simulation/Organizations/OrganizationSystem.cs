@@ -14,7 +14,7 @@ namespace LivingWorld.Simulation.Organizations;
 [LivingCapability("ORGANIZATIONS",
     Events = [WorldEventKind.OrganizationFounded, WorldEventKind.OrganizationJoined, WorldEventKind.OrganizationLeft,
         WorldEventKind.OrganizationLeaderChanged, WorldEventKind.OrganizationDissolved],
-    Consumers = ["family.mutual-aid", "economy.employment"])]
+    Consumers = ["family.mutual-aid", "economy.employment", "economy.credit", "population.skills"])]
 [RunsAfter(typeof(RelationshipSystem))]
 public sealed class OrganizationSystem : ISimulationSystem
 {
@@ -162,6 +162,8 @@ public sealed class OrganizationSystem : ISimulationSystem
     private static void Knock(WorldState world, TickContext ctx, OrganizationType type, Organization organization, Npc npc, long month)
     {
         if (OrganizationMechanic.TrustOfAcquaintances(world, organization, npc.Id) is not { } trust || trust < type.AdmissionTrust) return;
+        if (type.Guarantee is not null && world.Credit?.DefaultedSince(npc.Id.Value, ctx.CurrentTick
+                - (long)world.EconomyRules.Credit!.DefaultMemoryYears * world.Calendar.HoursPerYear) == true) return; // quem avaliza não aceita mau pagador
         double chance = type.JoinPerMonth * organization.Reputation / Organization.NeutralReputation;
         if (ctx.DrawFor("organization-join", unchecked((npc.Id.Value * 1_000_003L + organization.Id) * 1_000_003L + month)) >= chance) return;
         OrganizationMechanic.Admit(world, ctx, organization.Id, npc);
