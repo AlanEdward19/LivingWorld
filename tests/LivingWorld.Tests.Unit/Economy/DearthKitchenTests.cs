@@ -169,10 +169,11 @@ public sealed class DearthKitchenTests
 
     /// <summary>#1197: a mesa é da cidade. Com o celeiro da fazenda vizinha cheio, esta não separa outra comida do dia do que ceifa.</summary>
     [Theory]
-    [InlineData(0, 250)]
-    [InlineData(100, 150)]
-    [InlineData(250, 0)]
-    public void At_the_harvest_the_farms_of_a_city_set_one_table(long nextDoor, long expected)
+    [InlineData(0, 250, true)]
+    [InlineData(100, 150, true)]
+    [InlineData(250, 0, true)] // a comida do dia já está no celeiro ao lado: serve-se inteira hoje, sem esticar até a colheita
+    [InlineData(400, 0, false)] // há mais que a do dia: volta a ração
+    public void At_the_harvest_the_farms_of_a_city_set_one_table(long nextDoor, long expected, bool serves)
     {
         var (world, _) = LivingWorld.Tests.Shared.Cities.MenuWorlds.Load("cidade-media", 4);
         var farms = world.Workplaces.Where(w => w.LocationType.Id == CropSystem.DefaultFarmLocationTypeId).ToList();
@@ -184,7 +185,7 @@ public sealed class DearthKitchenTests
         world.FindCropAt(farms[1].Location)!.StoreBarn(nextDoor * scale / 250);
         long kept = DearthKitchen.FromTheReaping(world, farms[0], Ripe(world.FindCropAt(farms[0].Location)!, 6_000), 100_000, 10_000, residents, 40);
         Assert.InRange(kept, expected * scale / 250 - 1, expected * scale / 250 + 1);
-        Assert.Equal(expected > 0, DearthKitchen.ServesTheReaping(world, farms[0], world.FindCropAt(farms[0].Location)!, 10_000, residents, 40));
+        Assert.Equal(serves, DearthKitchen.ServesTheReaping(world, farms[0], world.FindCropAt(farms[0].Location)!, 10_000, residents, 40));
     }
 
     /// <summary>#1197: as três fazendas da cidade média soltavam, cada uma, a ração da cidade inteira.</summary>

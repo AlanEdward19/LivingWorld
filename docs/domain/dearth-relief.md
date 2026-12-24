@@ -25,10 +25,12 @@ Enquanto o celeiro raciona, a fazenda põe comida pronta para fora todo dia.
 8. **Na ceifa**: se o que está em pé dá a semente toda e a mesa até o fim da ceifa, a panela enche do grão cortado no dia, antes da semente.
    Sem isso a panela fechava com o trigo maduro no campo e quem ceifava em jejum deixava metade dele cair. Se o campo não dá para tudo,
    a mesa fica com `TableShareOfReaping` do que se corta: com nada, a vila morria na ceifa e deixava a semente guardada para ninguém.
+   A mesa é uma por cidade e vai até a comida de um dia, somando os celeiros de todas as fazendas.
 9. **A sede de quem foi até lá**: quem está diante da banca e vê que ela não tem água vai à fonte, mesmo com moeda no bolso.
 10. **Nada vai para a despensa como estoque**: o grão guardado fica no celeiro, sob guarda.
-11. **Quem pensa em mudar de cidade** conta o celeiro da panela como comida. Pesada só pela despensa, que ali está sempre vazia, a cidade que
-    dava de comer parecia sem nada, e as famílias iam morrer de fome num lugar vazio (#1197).
+11. **Quem pensa em mudar de cidade** compara os dias de comida até a ceifa: a despensa por morador, mais a parte das bocas que a panela serve
+    por dia. Quem está sem comida não vai para onde há menos. Pesada só pela despensa, que ali está sempre vazia, a cidade que dava de comer
+    parecia sem nada, e as famílias iam morrer de fome num lugar vazio (#1197). Celeiro quase vazio serve quase nada e não segura ninguém.
 
 Sem o rol, a mesma comida matava: quem morava ao lado comia todo dia e quem morava longe, nunca. O corpo morre de jejum seguido, não de
 comer pouco; uma refeição a cada poucos dias para todos salva quase todos.

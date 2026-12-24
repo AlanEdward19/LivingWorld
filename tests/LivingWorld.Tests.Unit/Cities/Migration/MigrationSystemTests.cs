@@ -162,13 +162,16 @@ public class MigrationSystemTests
     }
 
     /// <summary>#1197: na carestia a casa que come da panela tem a despensa sempre vazia. Pesada só por ela, a cidade do celeiro parecia sem comida e a
-    /// família ia para um lugar vazio, longe da única panela. Só conta o que a cozinha serve hoje: grão trancado para a semente não segura ninguém.</summary>
+    /// família ia para um lugar vazio, longe da única panela. Conta a parte das bocas que a cozinha serve por dia, contra a despensa em
+    /// dias até a ceifa: um grão por pessoa não é fartura, e grão que não serve ninguém não chama ninguém.</summary>
     [Theory]
     [InlineData(0, 0, 0, null)] // a panela está aqui: fica
     [InlineData(null, 0, 0, 1)] // sem cozinha aberta, a conta de antes
     [InlineData(1, 1, 0, 1)] // a panela está lá: vai
+    [InlineData(0, 0, 9, null, 1)] // a panela daqui dá para um quarto, e lá há um grão por pessoa: lá a comida acaba amanhã
+    [InlineData(0, 0, 9, 1, 700)] // e lá há comida para quase um ano: vai
     [InlineData(0, 1, 9, null)] // a panela daqui dá para metade, e lá só há celeiro que não serve ninguém: não é motivo para ir
-    public void With_a_dearth_kitchen_open_the_granary_that_feeds_it_counts_as_food(int? kitchenCity, int barnCity, int neighbours, int? goesTo)
+    public void With_a_dearth_kitchen_open_the_granary_that_feeds_it_counts_as_food(int? kitchenCity, int barnCity, int neighbours, int? goesTo, int pantryThere = 0)
     {
         var world = MakeWorld(MakeRules(foodWeight: 1), economy: true);
         var (origin, destination) = MakeTwoCities(world);
@@ -189,6 +192,15 @@ public class MigrationSystemTests
             new Dictionary<ResourceType, long>(), new Money(0), new Dictionary<ResourceType, long>(), cities[kitchenCity ?? 0].Id);
         world.AddWorkplace(kitchen);
         for (int i = 0; i < neighbours; i++) world.AddNpc(MakeNpc(world, 10 + i, origin.Id));
+        if (pantryThere > 0)
+        {
+            var settled = MakeNpc(world, 99, destination.Id);
+            world.AddNpc(settled);
+            var home = new Household(new HouseholdId(2), destination.Location, settled.Id, [settled.Id], city: destination.Id);
+            settled.JoinHousehold(home.Id);
+            home.Deposit(new ResourceType(world.EconomyRules.FoodResourceId), pantryThere);
+            world.AddHousehold(home);
+        }
         if (kitchenCity is not null) world.DearthBook.Set(kitchen.Id.Value, budget: 5, now: world.CurrentDate.TotalHours);
 
         new MigrationSystem().Tick(world, MakeCtx(world));

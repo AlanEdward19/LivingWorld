@@ -19,8 +19,8 @@ namespace LivingWorld.Simulation.Cities.Migration;
 // Cada fator normalizado em [0,1], score = soma dos pesos * nível:
 //   - Emprego: fração de materializados da cidade com Npc.Employer != null (sem materializado,
 //     nível neutro 1.0 — não há dado para julgar).
-//   - Comida: mesmo nível 0-100 de CityGrowthSystem.FoodStock, normalizado pra [0,1]. Com cozinha de carestia aberta (#191), as
-//     refeições que ela serve hoje contam também, e quem está sem comida não muda para onde há menos ainda (#1197).
+//   - Comida: mesmo nível 0-100 de CityGrowthSystem.FoodStock, normalizado pra [0,1]. Com cozinha de carestia aberta (#191), o nível
+//     é outro: por quantos dos dias até a ceifa há comida, contando a panela, e quem está sem comida não muda para onde há menos (#1197).
 //   - Segurança: nenhuma fonte de dado existe em Foundation — nível sempre neutro 0.5.
 //   - Laços familiares: fração de MotherId/FatherId/Spouse vivos do household que já residem na
 //     cidade candidata.
@@ -263,10 +263,10 @@ public sealed class MigrationSystem : ISimulationSystem
     private static double FoodLevel(WorldState world, CityId cityId)
     {
         long population = CityPopulationQuery.Population(world, cityId);
-        long meals = Economy.Relief.DearthKitchen.MealsToday(world, cityId); // #1197: a despensa de quem come da panela está sempre vazia
-        if (population <= 0) return Economy.Relief.DearthKitchen.AnyOpen(world) && meals == 0 ? 0.0 : 1.0; // na carestia, lugar vazio não é lugar farto
+        if (Economy.Relief.DearthKitchen.AnyOpen(world)) return Economy.Relief.DearthKitchen.FoodUntilHarvest(world, cityId, population); // #1197
+        if (population <= 0) return 1.0;
         var economy = world.EconomyRules;
-        long food = world.Households.Where(h => h.City == cityId).Sum(h => economy.FoodIn(h.Stock)) + meals;
+        long food = world.Households.Where(h => h.City == cityId).Sum(h => economy.FoodIn(h.Stock));
         return Math.Min(1.0, food / (double)population);
     }
 
