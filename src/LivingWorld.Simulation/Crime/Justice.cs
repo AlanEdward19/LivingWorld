@@ -482,6 +482,7 @@ internal static class Justice
         CrimeKind.Kidnapping => "sequestro",
         CrimeKind.SexualAssault => "violencia_sexual",
         CrimeKind.Damage => "dano",
+        CrimeKind.Escape => "fuga",
         _ => "homicidio",
     };
 

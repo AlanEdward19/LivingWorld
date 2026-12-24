@@ -445,7 +445,14 @@ internal static class CourtSession
         for (int i = 0; i < court.Outlaws.Count; i++)
         {
             var outlaw = court.Outlaws[i];
-            if (world.FindNpc(new NpcId(outlaw.Npc)) is not { } npc || (!npc.IsAlive && !npc.Emigrated)) { court.Outlaws.RemoveAt(i--); continue; }
+            if (world.FindNpc(new NpcId(outlaw.Npc)) is not { } npc || (!npc.IsAlive && !npc.Emigrated && !npc.IsAway)) { court.Outlaws.RemoveAt(i--); continue; }
+            if (npc.IsAway) continue; // #1166: fugiu para onde a corte não alcança; o que deve o espera
+            if (npc.IsAlive && court.CustodyOf(outlaw.Npc) is null && npc.City.Value == outlaw.City) // voltou, e anda solto
+            {
+                if (rng.NextDouble() < rules.OutlawSpottedPerDay * (1 + CityWatch.Density(world, npc.City)))
+                    CourtCustody.Arrest(world, ctx, npc, outlaw.CaseId, Justice.KindName(outlaw.Kind), "reconhecido");
+                continue;
+            }
             if (!npc.IsAlive && outlaw.Returns < rules.OutlawMaxReturns && rng.NextDouble() < back) CourtCustody.ReturnHidden(world, ctx, outlaw);
         }
     }

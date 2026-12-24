@@ -2,9 +2,11 @@ using System.Text.Json.Nodes;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Circulation;
+using LivingWorld.Simulation.Economy.Labor.Daily;
 using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Economy.Production;
 using LivingWorld.Simulation.Scenarios;
@@ -336,6 +338,31 @@ public sealed class CirculationTests
         long kept = city.Treasury.Amount;
         new CityPurseSystem().Tick(world, Ctx(world));
         Assert.Equal(kept, city.Treasury.Amount);
+    }
+
+    /// <summary>Encontro com a #172: a partilha enche as carteiras; quem tem folga recusa o dia no começo e o aceita depois de um tempo parado.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_lives_on_the_common_share_takes_day_work_again_after_a_while_idle(bool purse)
+    {
+        var (world, clock, _) = Create(purse ? new CirculationRules { CityPurse = new CityPurseRules() } : new CirculationRules { HomeWares = new HomeWaresRules() });
+        clock.Run(world, Day);
+        var npc = world.Npcs.First(n => n.IsAlive && n.Household is not null && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Adult);
+        Assert.True(world.Workplaces.OrderByDescending(w => w.Treasury.Amount).First().TryDebitTreasury(new Money(50_000)).IsSuccess);
+        npc.CreditWallet(new Money(50_000));
+        var home = world.FindHousehold(npc.Household!.Value)!.Location;
+        void IdleFor(int days)
+        {
+            world.DayLabourBook.Idle.Clear();
+            world.DayLabourBook.Idle.Add(new IdleSpell { Npc = npc.Id.Value, Since = world.CurrentDate.TotalHours - (long)days * Day });
+        }
+        IdleFor(0);
+        Assert.Equal(0, DayWork.OfferValue(world, npc, home)); // acabou de parar: vive do guardado
+        IdleFor(world.EconomyRules.DayLabour!.SearchAfterDays);
+        double later = DayWork.OfferValue(world, npc, home);
+        if (purse) Assert.True(later >= world.StreetRules.SiteJoinMin, $"{later}");
+        else Assert.Equal(0, later); // sem a partilha a conta é a de antes
     }
 
     [Fact]
