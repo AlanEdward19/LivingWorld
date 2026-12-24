@@ -98,6 +98,14 @@ public static class WaterFetch
         return false;
     }
 
+    private static bool AnotherCanFetch(WorldState world, Household home, Npc except)
+    {
+        var members = home.Members;
+        for (int i = 0; i < members.Count; i++)
+            if (members[i] != except.Id && !world.IsHeld(members[i]) && world.FindNpc(members[i]) is { } m && CanFetch(world, m) && NearHome(world, m, home)) return true; // #165: nem o preso
+        return false;
+    }
+
     /// <summary>Unidades de água da casa por morador abaixo de <paramref name="days"/> dias.</summary>
     private static bool Below(WorldState world, Household home, int days)
     {
@@ -185,7 +193,7 @@ public static class WaterFetch
     /// devolve verdadeiro para a decisão virar a viagem. Fonte na própria célula da casa: enche já, sem viagem.</summary>
     internal static bool WantsToFetch(WorldState world, Npc npc, long now)
     {
-        var (way, source, employed, well, own) = PlanFetch(world, npc);
+        var (way, source, employed, well, own) = PlanFetch(world, npc, now);
         if (way == FetchWay.None) return false;
         var home = world.FindHousehold(npc.Household!.Value)!;
         if (way == FetchWay.FillAtHome) { Fill(world, npc, home, now, well); Unload(world, npc, home, walked: !own); return false; } // #194: no quintal, sem viagem
@@ -203,17 +211,19 @@ public static class WaterFetch
     }
 
     /// <summary>#841: a resposta que <see cref="WantsToFetch"/> daria agora, sem encher nada nem começar a ida.</summary>
-    internal static bool WouldFetch(WorldState world, Npc npc) => PlanFetch(world, npc).Way is FetchWay.FillAtSource or FetchWay.Go;
+    internal static bool WouldFetch(WorldState world, Npc npc) => PlanFetch(world, npc, world.CurrentDate.TotalHours).Way is FetchWay.FillAtSource or FetchWay.Go;
 
     private enum FetchWay : byte { None, FillAtHome, FillAtSource, Go }
 
     /// <summary>O que fazer pela água da casa agora. Só leitura: quem age é <see cref="WantsToFetch"/>.</summary>
-    private static (FetchWay Way, CellCoord Source, bool Employed, LivingWorld.Simulation.Cities.Wells.Well? Well, bool Own) PlanFetch(WorldState world, Npc npc)
+    private static (FetchWay Way, CellCoord Source, bool Employed, LivingWorld.Simulation.Cities.Wells.Well? Well, bool Own) PlanFetch(WorldState world, Npc npc, long now)
     {
         if (!On(world) || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false, IsEmpty: false } home) return default;
         var rules = world.NaturalWaterRules.Fetch;
         // o caso comum primeiro (a água da casa ainda dá): uma leitura de estoque, sem olhar corpo nem fonte
         if (!Below(world, home, rules.RefillBelowDays) || !CanFetch(world, npc) || !NearHome(world, npc, home)) return default;
+        // #151: a gestante no fim, a parida e o velho dependente deixam a ida a quem mais da casa possa ir
+        if (LivingWorld.Simulation.Population.Family.HouseholdCare.Spared(world, npc, now) && AnotherCanFetch(world, home, npc)) return default;
         bool employed = Employed(world, npc);
         if (employed && !Below(world, home, rules.EmployedBelowDays) && FreeMemberCanGo(world, home, npc)) return default;
         // um vai por todos; com a água abaixo de um dia, vai mais de um (a sede não espera a volta do primeiro)
@@ -563,6 +573,7 @@ public static class WaterFetch
         for (ci = ci >= 0 ? ci : ~ci; ci < world.Invention.Carried.Count && world.Invention.Carried[ci].NpcId == npc.Id.Value; ci++)
         {
             var load = world.Invention.Carried[ci];
+            if (LivingWorld.Simulation.Invention.Hands.IsLaid(load.Owner)) continue; // #1228: ficou em casa
             loadedG += (long)load.Quantity * inv.UnitGramsOf(load.ResourceId);
             if (load.ResourceId == water.Id) carried += load.Quantity;
         }

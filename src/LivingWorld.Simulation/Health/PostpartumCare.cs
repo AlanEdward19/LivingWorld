@@ -38,7 +38,8 @@ public static class PostpartumCare
                 || world.IsHeld(id)) continue; // #165: quem está preso não está em casa para dar o peito nem para cobrir
             if (Lactation.CanNurse(world, other, tick)) return 0;
             covered |= world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
-                && !SickBehavior.IsBedridden(world, other.Id);
+                && !SickBehavior.IsBedridden(world, other.Id)
+                && !LivingWorld.Simulation.Population.Family.HouseholdCare.IsDependent(world, other.Id); // #151: a avó que depende de cuidado não cobre a mamada
         }
         return covered ? missing * (1 - rules.PostpartumCareCover) : missing;
     }
