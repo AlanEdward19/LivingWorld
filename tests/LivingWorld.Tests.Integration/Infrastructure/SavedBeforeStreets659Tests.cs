@@ -6,8 +6,8 @@ using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Multiverse;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Snapshot;
 using LivingWorld.Tests.Shared.Cities;
+using LivingWorld.Tests.Shared.Snapshot;
 using Microsoft.EntityFrameworkCore;
 
 namespace LivingWorld.Tests.Integration.Infrastructure;
@@ -25,7 +25,7 @@ public class SavedBeforeStreets659Tests
         var (runner, world, recorded, repository) = Open(name);
 
         Assert.Equal(savedLayout, world.CityRules.Layout is not null);
-        Assert.Equal(recorded[1], SavedHash(name));
+        Assert.Equal(recorded[1], OldSaves.HashBeforeConversion(world));
         Assert.Equal(12, world.Buildings.Count(b => b.Position is null));
         Assert.Equal(recorded[3..], StreetLayoutStats.LotLines(world));
 
@@ -42,7 +42,7 @@ public class SavedBeforeStreets659Tests
     {
         var (_, world, recorded, _) = Open("modern-55-sem-planta-gravada");
         Assert.Null(world.CityRules.Layout);
-        Assert.Equal(recorded[1], SavedHash("modern-55-sem-planta-gravada"));
+        Assert.Equal(recorded[1], OldSaves.HashBeforeConversion(world));
         var placed = world.Buildings.Where(b => b.Position is not null).Select(b => b.Id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToHashSet();
         string[] Kept(IEnumerable<string> lines) => [.. lines.Where(l => placed.Contains(l.Split(' ')[0])).Select(l => l[..l.IndexOf(" quintal", StringComparison.Ordinal)])];
         Assert.True(placed.Count > 20, $"só {placed.Count} prédios com posição gravada");
@@ -78,17 +78,10 @@ public class SavedBeforeStreets659Tests
     public void A_village_saved_with_its_dearth_kitchen_open_before_the_table_share_opens_with_its_hash()
     {
         var (_, world, recorded, _) = Open("cozinha-aberta-sem-parte-da-mesa");
-        Assert.Equal(recorded[1], WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(recorded[1], OldSaves.HashBeforeConversion(world));
         Assert.NotEmpty(world.Dearth!.Kitchens);
         Assert.Null(world.DearthRules!.Kitchen!.TableShareOfReaping);
         Assert.Equal(LivingWorld.Domain.Economy.DearthKitchenRules.DefaultTableShare, world.DearthRules.Kitchen.TableShare);
-    }
-
-    /// <summary>O hash do que se leu, na forma em que foi gravado: estes mundos são de antes de a tecnologia por cidade sair (#175) e, depois de abertos, já vêm convertidos.</summary>
-    private static string? SavedHash(string name)
-    {
-        PositionalSnapshot.Decode(File.ReadAllBytes(Path.Combine(RepoRoot(), "tests", "fixtures", "saves", name + ".lwsnap")), 0, null, _ => null, out _, out string? saved);
-        return saved;
     }
 
     /// <summary>Abre o mundo gravado em <c>tests/fixtures/saves</c> pelo caminho do jogo.</summary>

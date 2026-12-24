@@ -371,7 +371,7 @@ public class WorldPackTests
         string json = text.ReadToEnd();
         var world = WorldSnapshot.Deserialize(json);
 
-        Assert.Equal("73abe750aee84c4eaeddb15173363fb3e7e6b50b56cf9318ee4b1dfc794c15a7", OldSaves.HashBeforeConversion(world, json));
+        Assert.Equal("73abe750aee84c4eaeddb15173363fb3e7e6b50b56cf9318ee4b1dfc794c15a7", OldSaves.HashBeforeConversion(world));
         Assert.Null(world.Packs);
         Assert.Null(world.Presentation);
     }

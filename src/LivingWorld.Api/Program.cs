@@ -230,7 +230,7 @@ app.MapGet("/world/info", () =>
         periodId = world.PeriodId,
         packs = world.Packs ?? [], // #106: os pacotes que entraram na criação
         names = world.DeclaredNames, // #732: os nomes que o cenário deste mundo soma aos do período; nulo sem diferença
-        technologyAxes = Array.Empty<string>(), // #175: os eixos saíram com a tecnologia antiga; o campo fica até o dono decidir tirá-lo
+        technologyAxes = Array.Empty<string>(), // #175: obsoleto: os eixos saíram com a tecnologia antiga; fica, vazio, para não quebrar quem lê
         // ADR-0052: a escala do mundo (metros por célula e as medidas de prédio que o cliente desenha)
         scale = new
         {
@@ -261,7 +261,7 @@ app.MapGet("/world/info", () =>
             },
         },
     });
-});
+}).WithDescription("`technologyAxes` está obsoleto: vem sempre vazio desde a #175 e só fica para não quebrar quem o lê.");
 
 // #243: as árvores cortadas (em parte ou até o toco), com a madeira de cada uma: o cliente desenha o estado do motor
 app.MapGet("/world/trees", () => Results.Ok(playerGateway.Trees()));

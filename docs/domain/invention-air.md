@@ -22,11 +22,18 @@ ninguém tenta. Nada proíbe voar e nada diz como: a busca compõe partes, a son
 - **Linha**: a peça presa leva uma linha para a outra margem, e o vau guiado por ela custa metade. Precedente: em 1848 uma pipa levou a
   primeira linha da ponte de Niágara. Quanto mais larga a água, mais pesa a linha; num vau curto não compensa.
 - **A bordo**: a peça que ergue a pessoa a leva na velocidade do vento, só se ele sopra para lá (até 45°) e não passa de 8 m/s.
-- Vale o vento do dia (`WeatherNow`). A escolha é pelo menor tempo, entre a pé, embarcação e ar.
+- Vale o vento da **saída** (`WeatherNow`), guardado com a viagem (`AirTrip`) até a chegada: se o dia vira no caminho, quem foi a pé segue a
+  pé e quem voou voou, com as mesmas horas. A escolha é pelo menor tempo, entre a pé, embarcação e ar. Quem se muda de cidade vai a pé.
+- As peças são lidas por casa: quem não tem nenhuma não paga nada pela regra, por mais peças que haja no mundo.
+
+## Na ficha do objeto
+Com a leitura da peça ligada (bloco `Haul`), quem usa ou possui vê o peso, quanto ela ergue com o vento de hoje e quanto falta para levá-lo;
+os outros só sabem se hoje ela sobe e se leva uma pessoa. A linha não leva ninguém, por mais que a peça puxe.
 
 ## Queda
 Cada subida de gente arrisca um acidente (5‰ com peça perfeita, mais com peça ruim), e a prova que quebra derruba quem está nela. A
 lâmina aberta freia. A altura que sobra fere e pode matar: metade morre a 14,8 m. Evento `FlightFell`; a morte é acidente, "queda no ar".
+A queda da travessia sai na hora seguinte e não vale para quem, nesse meio-tempo, saiu do mundo ou foi preso.
 
 ## Materiais só do ar
 Entram na lista por `Air.Materials`, com id próprio, e não aparecem nas outras buscas.

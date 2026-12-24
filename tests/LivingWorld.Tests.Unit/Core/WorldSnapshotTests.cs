@@ -201,6 +201,7 @@ public class WorldSnapshotTests
         });
         // ADR-0073: um objeto que dá poder e uma dose, para o mutador ter folha em PowerOrigins (sem origem declarada some do snapshot).
         world.SetPowerOrigins(new LivingWorld.Domain.Extraordinary.PowerOriginState([new(7, "aro", 1, 3, ["brasa"])], [new(1, "brasa", 500, 3)]) { Placed = true });
+        world.RestoreHouseholdCare(new LivingWorld.Simulation.Population.Family.CareLedger { Elders = [new() { Npc = 1, SinceTick = 3, Dependent = true, Caregiver = 2 }] }); // #151: sem ninguém para cuidar o livro some do snapshot
         // taxes-treasury: livro do tesouro vazio não tem folha primitiva pro mutador genérico perturbar.
         world.RecordTreasury(city.Id, tick: 5, revenue: 3, spending: 1);
         // disease-epidemics: infecções e imunidades vazias não têm folha primitiva pro mutador genérico.
@@ -287,6 +288,7 @@ public class WorldSnapshotTests
         world.AddEnvironmentTemperatureAdjustment(new EnvironmentTemperatureAdjustment(
             world.Map.Regions[0].Id, 1.5f, world.CurrentDate.TotalHours + 24));
         world.RestoreDiseases(new LivingWorld.Domain.Health.DiseaseLedger(1001, 1, [], [])); // #166: sem doença nascida o livro some do snapshot; depois da corrida, para ela não limpar os casos acima
+        world.LegacyCityTechnology = "{}"; // #175: só um mundo da época da tecnologia por cidade tem
         FillFineStepMemory(world);
         return world;
     }

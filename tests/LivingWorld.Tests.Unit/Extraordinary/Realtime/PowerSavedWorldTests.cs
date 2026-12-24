@@ -23,6 +23,7 @@ public sealed class PowerSavedWorldTests
         ("CulturalResponses", "Origins"), (null, "PowerOrigins"), (null, "DamagePm"), (null, "RepairPm"), (null, "HeldUntilMs"), (null, "HeldBy"), (null, "AnswersTo"),
         (null, "AnswersUntilMs"), (null, "Aggressors"), ("CulturalResponses", "Conduct"), ("Doses", "Practice"),
         ("Hops", "About"), ("Reliability", "Toll"), (null, "Strain"), (null, "Harms"), (null, "Defends"), ("Knowers", "Fact"),
+        ("MasteryPerUse", "Sun"), ("MasteryPerUse", "WeakBelow"), (null, "StarK"), (null, "SunMilli"), (null, "SunPerHour"), // #1156
     ];
 
     [Fact]
@@ -90,7 +91,7 @@ public sealed class PowerSavedWorldTests
         string saved = text.ReadToEnd();
         foreach (var world in new[] { WorldSnapshot.Deserialize(saved), PositionalSnapshot.DecodeFull(File.ReadAllBytes(path + ".bin")) })
         {
-            Assert.Equal("76063695bfe92cd995850238dfb739af007519dafdc558732e08eb9315968ce4", OldSaves.HashBeforeConversion(world, saved));
+            Assert.Equal("76063695bfe92cd995850238dfb739af007519dafdc558732e08eb9315968ce4", OldSaves.HashBeforeConversion(world));
             Assert.Null(world.Extraordinary.Conduct);
             Assert.Null(world.PowerOrigins!.Practice);
             var id = new LivingWorld.Domain.Shared.NpcId(0);

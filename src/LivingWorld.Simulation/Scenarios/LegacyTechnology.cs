@@ -1,15 +1,15 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Cities;
-using LivingWorld.Domain.Emergence;
 using LivingWorld.Simulation.Cities.Streets;
-using LivingWorld.Simulation.Invention;
-using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Scenarios;
 
 /// <summary>A regra de conversão de mundos salvos com a tecnologia antiga (#175): a de mobilidade era um vetor sem física e sem quem soubesse, então
-/// é descartada (com os protótipos dela a caminho) e o passo volta ao do corpo e do que cada um tem; a técnica de calçar fica como estava.
-/// O que se inventou de verdade (<c>Invention</c>) não muda.</summary>
+/// para de valer (com os protótipos dela a caminho) e o passo volta ao do corpo e do que cada um tem; a técnica de calçar fica como estava.
+/// O que se inventou de verdade (<c>Invention</c>) não muda. Nada se apaga: o que saiu fica em <see cref="WorldState.LegacyCityTechnology"/>, com o
+/// lugar que tinha em cada lista, e dá para refazer o mundo como estava.</summary>
 internal static class LegacyTechnology
 {
     private const string OldSystem = "tech-discovery";
@@ -32,30 +32,37 @@ internal static class LegacyTechnology
         return rules.Validate().IsSuccess ? rules : d with { Enabled = enabled };
     }
 
-    internal static List<Technology> Kept(List<Technology> technologies)
+    /// <summary>Converte a árvore lida, no lugar: tira o que não vale mais, guarda no campo legado e passa o calçar para o sistema dele.</summary>
+    internal static void Convert(JsonObject tree)
     {
-        technologies.RemoveAll(static t => t.Category == OldMobility);
-        return technologies;
-    }
+        if (!tree.TryGetPropertyValue(OldRules, out var rules)) return;
+        var kept = new JsonObject { [OldRules] = rules?.DeepClone() };
+        Take(tree["Technologies"], "Technologies", static t => Text(t, "Category") == OldMobility);
+        var invention = tree["Invention"] as JsonObject;
+        // a bancada (#196) em que alguém montava a técnica de mobilidade da cidade
+        if (Take(invention?["Prototypes"], "Prototypes", static b => Text(b, "Payload")?.StartsWith("M|", StringComparison.Ordinal) == true)) invention!.Remove("Prototypes");
+        Take(tree["PendingEvents"], "PendingEvents", static e => Text(e, "SystemName") == OldSystem && !IsPaving(e));
+        foreach (var e in tree["PendingEvents"] as JsonArray ?? [])
+            if (Text(e, "SystemName") == OldSystem) e!["SystemName"] = PavingTechniqueSystem.SystemName;
+        tree.Remove(OldRules);
+        if (rules is JsonObject old && PavingOf(old) is { } paving) tree["PavingRules"] = JsonSerializer.SerializeToNode(paving, WorldSnapshot.SnapshotJsonOptions);
+        tree[nameof(WorldState.LegacyCityTechnology)] = kept.ToJsonString();
 
-    /// <summary>A bancada (#196) em que alguém montava a técnica de mobilidade da cidade some com ela.</summary>
-    internal static InventionLedger? Kept(InventionLedger? ledger)
-    {
-        if (ledger?.Prototypes is { } benches && benches.RemoveAll(static b => b.Payload.StartsWith("M|", StringComparison.Ordinal)) > 0 && benches.Count == 0)
-            ledger.Prototypes = null;
-        return ledger;
-    }
-
-    internal static List<ScheduledEvent> Kept(List<ScheduledEvent> events)
-    {
-        if (!events.Exists(static e => e.SystemName == OldSystem)) return events;
-        var kept = new List<ScheduledEvent>(events.Count);
-        foreach (var e in events)
+        // devolve se a lista ficou vazia por isto
+        bool Take(JsonNode? list, string name, Func<JsonNode?, bool> gone)
         {
-            if (e.SystemName != OldSystem) kept.Add(e);
-            else if (e.Payload?.StartsWith(PavingTechnique.PayloadPrefix, StringComparison.Ordinal) == true)
-                kept.Add(new ScheduledEvent(e.Id, e.TargetMs, PavingTechniqueSystem.SystemName, e.Payload));
+            if (list is not JsonArray rows) return false;
+            var taken = new JsonArray();
+            for (int i = 0; i < rows.Count; i++)
+                if (gone(rows[i])) taken.Add(new JsonObject { ["At"] = i, ["Row"] = rows[i]!.DeepClone() });
+            if (taken.Count == 0) return false;
+            for (int i = taken.Count - 1; i >= 0; i--) rows.RemoveAt(taken[i]!["At"]!.GetValue<int>());
+            kept[name] = taken;
+            return rows.Count == 0;
         }
-        return kept;
     }
+
+    private static bool IsPaving(JsonNode? e) => Text(e, "Payload")?.StartsWith(PavingTechnique.PayloadPrefix, StringComparison.Ordinal) == true;
+
+    private static string? Text(JsonNode? row, string field) => row?[field] is JsonValue v && v.TryGetValue(out string? text) ? text : null;
 }

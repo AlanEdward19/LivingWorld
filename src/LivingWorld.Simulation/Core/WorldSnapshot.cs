@@ -93,6 +93,7 @@ public static class WorldSnapshot
     internal static WorldState FromNode(JsonObject node)
     {
         SnapshotStringInterning.Resolve(node);
+        LegacyTechnology.Convert(node); // #175
 
         var calendar = node["Calendar"].Deserialize<WorldCalendar>(JsonOptions)!;
         // ADR-0050: save antigo (só horas) entra como o começo da hora; o conversor lê também o resto dentro da hora
@@ -109,7 +110,7 @@ public static class WorldSnapshot
         var npcWakes = node.TryGetPropertyValue("PendingNpcWakes", out var npcWakesNode) && npcWakesNode is not null
             ? npcWakesNode.Deserialize<List<PendingNpcWake>>(JsonOptions)!
             : [];
-        pendingEvents = LegacyTechnology.Kept(ExtractLegacyNpcWakes(pendingEvents, npcWakes));
+        pendingEvents = ExtractLegacyNpcWakes(pendingEvents, npcWakes);
         var nextEventId = node["NextEventId"]!.Deserialize<long>();
         var nextHistoryEventId = node.TryGetPropertyValue("NextHistoryEventId", out var nextHistoryNode)
             && nextHistoryNode is not null
@@ -313,7 +314,6 @@ public static class WorldSnapshot
         var pavingRules =
             node.TryGetPropertyValue("PavingRules", out var pavingRulesNode) && pavingRulesNode is not null
                 ? pavingRulesNode.Deserialize<PavingRules>(JsonOptions)!
-                : node["EmergenceRules"] is JsonObject oldRules && LegacyTechnology.PavingOf(oldRules) is { } converted ? converted // #175
                 : PavingRules.Disabled;
         var ontogenyRules =
             node.TryGetPropertyValue("OntogenyRules", out var ontogenyRulesNode) && ontogenyRulesNode is not null
@@ -329,7 +329,7 @@ public static class WorldSnapshot
                 : null;
         var technologies =
             node.TryGetPropertyValue("Technologies", out var technologiesNode) && technologiesNode is not null
-                ? LegacyTechnology.Kept(technologiesNode.Deserialize<List<Technology>>(JsonOptions)!)
+                ? technologiesNode.Deserialize<List<Technology>>(JsonOptions)!
                 : [];
         var climateYears =
             node.TryGetPropertyValue("ClimateYears", out var climateYearsNode) && climateYearsNode is not null
@@ -351,6 +351,7 @@ public static class WorldSnapshot
             animalSpeciesRules, plantSpeciesRules, biomeSeasonTemperatureRules,
             nextHistoryEventId, combatEncounters, nextCombatEncounterId, combatRules, tradeLedger, treasuryLedger, diseaseRules, infections, immunities, climateRules, climateYears, theftRules, pavingRules, ontogenyRules, technologies, appearanceRules, objectCatalog, agricultureRules, naturalWaterRules);
         rehydrated.AssignPeriod(periodId);
+        rehydrated.LegacyCityTechnology = node["LegacyCityTechnology"]?.GetValue<string>(); // #175: só vai de uma gravação à outra
         rehydrated.UseDearth( // #191: ausente = sem o socorro da carestia
             node.TryGetPropertyValue("DearthRules", out var dearthRulesNode) && dearthRulesNode is not null
                 ? dearthRulesNode.Deserialize<LivingWorld.Domain.Economy.DearthRules>(JsonOptions) : null,
@@ -369,7 +370,7 @@ public static class WorldSnapshot
             node.TryGetPropertyValue("InventionRules", out var inventionRulesNode) && inventionRulesNode is not null
                 ? inventionRulesNode.Deserialize<LivingWorld.Domain.Invention.InventionRules>(JsonOptions) : null,
             node.TryGetPropertyValue("Invention", out var inventionNode) && inventionNode is not null
-                ? LegacyTechnology.Kept(inventionNode.Deserialize<LivingWorld.Simulation.Invention.InventionLedger>(JsonOptions)) : null);
+                ? inventionNode.Deserialize<LivingWorld.Simulation.Invention.InventionLedger>(JsonOptions) : null);
         rehydrated.UseCrime( // AD-150: ausente = mundo antigo (sem briga nem corte, herança toda ao cônjuge)
             node.TryGetPropertyValue("CrimeRules", out var crimeRulesNode) && crimeRulesNode is not null
                 ? crimeRulesNode.Deserialize<LivingWorld.Domain.Crime.CrimeRules>(JsonOptions) : null,
@@ -388,6 +389,9 @@ public static class WorldSnapshot
         rehydrated.RestoreDiseases( // #166: ausente = nenhuma doença nasceu no mundo
             node.TryGetPropertyValue("Diseases", out var diseasesNode) && diseasesNode is not null
                 ? diseasesNode.Deserialize<DiseaseLedger>(JsonOptions) : null);
+        rehydrated.RestoreHouseholdCare( // #151: ausente = ninguém precisa de cuidado
+            node.TryGetPropertyValue("HouseholdCare", out var careNode) && careNode is not null
+                ? careNode.Deserialize<LivingWorld.Simulation.Population.Family.CareLedger>(JsonOptions) : null);
         rehydrated.RestoreHonor( // AD-183: ausente = ninguém fez nada de que se fale
             node.TryGetPropertyValue("Honor", out var honorNode) && honorNode is not null
                 ? honorNode.Deserialize<LivingWorld.Simulation.Population.Naming.HonorLedger>(JsonOptions) : null);

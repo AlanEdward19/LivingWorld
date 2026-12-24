@@ -10,6 +10,7 @@ using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Snapshot;
+using LivingWorld.Tests.Shared.Snapshot;
 using Microsoft.EntityFrameworkCore;
 
 namespace LivingWorld.Tests.Integration.World;
@@ -57,12 +58,16 @@ public class OldTechnologySaveTests
         Assert.Equal(tick, world.CurrentDate.TotalHours);
         Assert.Equal(PavingTechnique.Category, Assert.Single(world.Technologies).Category); // a de mobilidade ficou para trás
         Assert.True(world.PavingRules.Enabled);
+        Assert.Equal(Save()[withDelta ? "deltaHash" : "hash"]!.GetValue<string>(), OldSaves.HashBeforeConversion(world)); // nada se apagou: dá para voltar
+        string legacy = world.LegacyCityTechnology!;
+        Assert.Contains("\"mobility\"", legacy);
 
         var sink = new BufferingWorldEventSink();
         new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink).Run(world, 48);
         runner.Snapshot(world, sink);
         var again = new PersistentWorldRunner(new SqliteWorldRepository(context), BranchId.Root, snapshotIntervalTicks: 1).LoadLatest()!;
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(again));
+        Assert.Equal(legacy, again.LegacyCityTechnology); // e segue guardado de gravação em gravação
     }
 
     /// <summary>O bloco gravado com o multiverso (#690) ligado: a versão que tinha as duas coisas também precisa abrir linhas.</summary>

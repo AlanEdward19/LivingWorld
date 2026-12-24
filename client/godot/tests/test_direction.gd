@@ -5,6 +5,7 @@ extends "res://tests/test_base.gd"
 const T := preload("res://tests/test_inspector.gd")
 const O := preload("res://tests/observable_fixtures.gd")
 const Registry := preload("res://Store/entity_registry.gd")
+const Describe := preload("res://Scenes/inspector_describe.gd")
 
 const NARRATED := "texto narrado que nunca pode aparecer"
 
@@ -160,6 +161,17 @@ func test_object_sheet_shows_the_idea_to_a_watcher_and_the_numbers_to_its_user()
 	await app.inspector.refresh()
 	check("Pesa 24 kg · carga máxima 80 kg" in app.inspector.text and "Falta 42% da vida para quebrar" in app.inspector.text, app.inspector.text)
 	app.queue_free()
+
+
+## #178: a peça que voa diz o que ergue com o vento de hoje e o que falta para levar quem olha.
+func test_flying_piece_sheet_tells_what_it_lifts_today_and_what_is_missing_for_a_person() -> void:
+	var idea := Describe.item_reading({"load": "less", "wear": "good", "flies": true})
+	eq(idea, "Hoje sobe, mas não leva uma pessoa · está em bom estado", "quem só olha tem a ideia")
+	var mine := {"load": "less", "wear": "good", "flies": true, "massG": 3000, "capacityG": 2000, "personShortG": 60000, "lifeLeftPm": 900}
+	var text := Describe.item_reading(mine)
+	check("Pesa 3 kg · ergue 2 kg com o vento de hoje" in text and "Falta erguer 60 kg para levar você" in text, text)
+	mine.merge({"load": "more", "personShortG": 0}, true)
+	check("Leva você" in Describe.item_reading(mine), Describe.item_reading(mine))
 
 
 func test_snapshot_outside_the_contract_says_so_instead_of_hanging_on_connecting() -> void:

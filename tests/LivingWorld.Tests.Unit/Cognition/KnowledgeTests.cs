@@ -323,7 +323,7 @@ public class KnowledgeTests
 
         foreach (var world in new[] { json, positional })
         {
-            Assert.Equal("2beb3951800acb3e1343039ddad902fa25e44515b5a058ec7b1ac85d2c83bae9", OldSaves.HashBeforeConversion(world, saved));
+            Assert.Equal("2beb3951800acb3e1343039ddad902fa25e44515b5a058ec7b1ac85d2c83bae9", OldSaves.HashBeforeConversion(world));
             Assert.Equal(5, world.CanonicalMemories.Count);
             Assert.All(world.CanonicalMemories, m => Assert.Null(m.Kind));
         }

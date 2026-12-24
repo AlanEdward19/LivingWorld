@@ -737,7 +737,7 @@ public class ChemistryTests(ITestOutputHelper output)
     {
         var world = OldSaves.Open(OldSaves.Village);
 
-        Assert.Equal(OldSaves.VillageHash, OldSaves.HashBeforeConversion(world, OldSaves.Text(OldSaves.Village)));
+        Assert.Equal(OldSaves.VillageHash, OldSaves.HashBeforeConversion(world));
         new WorldClock(ScenarioRunner.DefaultSystems()).Run(world, 24 * 5);
         Assert.Null(world.InventionRules!.Chemistry);
         Assert.Null(world.Invention!.Chemistry);

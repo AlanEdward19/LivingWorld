@@ -7,6 +7,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Invention;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared.Snapshot;
@@ -145,6 +146,34 @@ public class PrototypeBenchTests
         world.AddInfection(new Infection(npc.Id, 1, now + 100) { Symptomatic = true, Bedridden = true });
         Assert.Equal("doenca", PrototypeBench.BlockedBy(world, npc, work));
         Assert.False(PrototypeBench.Now(world, npc));
+    }
+
+    /// <summary>#151: antes a regra do cuidado proibia o aposentado de "trabalhar", e o velho hábil escolhido para a peça nunca chegava à
+    /// bancada: 24 de 30 vilas não inventavam nada em 5 anos (sem a regra, todas em até dois).</summary>
+    [Fact]
+    public void The_retired_finish_the_piece_and_the_dependent_old_do_not_start_one()
+    {
+        var (world, clock, sink) = World();
+        var npc = Idle(world);
+        clock.Run(world, 24 + 10);
+        if (npc.Employer is not null) { world.FindWorkplace(npc.Employer.Value)!.Fire(npc.Id); npc.Fire(); }
+        long now = world.CurrentDate.TotalHours;
+        var elder = world.HouseholdCareBook.EnsureElder(npc.Id.Value, now);
+        elder.Dependent = false;
+        Assert.True(HouseholdCare.KeepsFromWork(world, npc, now)); // sem peça: não há trabalho para ele
+
+        var work = OpenCarry(world, npc, sink);
+        work.Steps.RemoveRange(0, work.Steps.Count - 1); // só a montagem, debaixo de teto
+        world.FindHousehold(npc.Household!.Value)!.Deposit(new ResourceType(world.EconomyRules.WaterResourceId), 200);
+        npc.SetHunger(100, now);
+        npc.SetThirst(100, now);
+        Assert.NotNull(PrototypeBench.DestinationOf(world, npc));
+        Assert.False(HouseholdCare.KeepsFromWork(world, npc, now));
+
+        elder.Dependent = true;
+        Assert.True(PrototypeBench.TooFrail(world, npc));
+        Assert.Equal("doenca", PrototypeBench.BlockedBy(world, npc, work));
+        Assert.True(HouseholdCare.KeepsFromWork(world, npc, now));
     }
 
     [Fact]
@@ -301,7 +330,7 @@ public class PrototypeBenchTests
     public void A_world_saved_before_the_bench_reopens_with_the_same_hash_and_its_deadline_still_runs()
     {
         var world = OldSaves.Open(OldSaves.Village);
-        Assert.Equal(OldSaves.VillageHash, OldSaves.HashBeforeConversion(world, OldSaves.Text(OldSaves.Village)));
+        Assert.Equal(OldSaves.VillageHash, OldSaves.HashBeforeConversion(world));
         Assert.False(PrototypeBench.On(world));
         var sink = new Sink();
         new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink).Run(world, 24 * 3);

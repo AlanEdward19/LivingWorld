@@ -60,7 +60,7 @@ internal static class Gear
         }
         // #178: a peça que hoje atravessa pelo ar mais depressa que a pé
         if (ledger.AirDesigns is not null && StreetRoutes.WaterCells(world, npc.CurrentLocation, destination) is > 0 and var over
-            && AirCrossing.Of(world, npc, house, over, npc.CurrentLocation, destination) is { } aloft
+            && AirCrossing.Of(world, npc, house, over, npc.CurrentLocation, destination, leaving: true) is { } aloft
             && aloft.ExtraCost < WaterCrossing.ExtraCost(world.Map, rules, over, 0)) ledger.HoldAlso(id, aloft.ItemId);
         if (LivingWorld.Simulation.Economy.Supply.WaterFetch.Outbound(world, npc) && Spill.ClosedBeatsJar(world, npc, home, destination)
             && PersonalCarry.RoomOf(world, npc).ItemId is not 0 and var closed) ledger.HoldAlso(id, closed);

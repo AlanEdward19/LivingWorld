@@ -3265,6 +3265,18 @@
         ]
       }
     },
+    "/cosmos/voyages": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/cultures": {
       "get": {
         "responses": {
@@ -3498,6 +3510,46 @@
     },
     "/multiverse/collect": {
       "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/multiverse/crossing": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -6060,6 +6112,7 @@
     },
     "/world/info": {
       "get": {
+        "description": "\u0060technologyAxes\u0060 est\u00E1 obsoleto: vem sempre vazio desde a #175 e s\u00F3 fica para n\u00E3o quebrar quem o l\u00EA.",
         "responses": {
           "200": {
             "description": "OK"

@@ -68,7 +68,10 @@ public sealed class InventionSystem : ISimulationSystem
         if (world.InventionRules!.Air is not null && f[0] == "A" && f.Length == 7 && Design.Decode(f[6]) is { } flown) // #178
             return AirInvention.CompletePrototype(world, ctx, npc, flown, (DesignOrigin)Int(f[2]), Int(f[3]), f[4] == "1");
         if (world.InventionRules!.Air is not null && f[0] == "F" && f.Length == 4)
+        {
+            if (npc.IsAway || world.Crime?.Court?.AwayFromHome(npc.Id.Value) == true) return 0; // saiu do mundo ou foi preso antes da queda: não vale mais
             AirInvention.Fall(world, ctx, npc, world.Invention!.FindDesign(Int(f[2]))?.Parts ?? [], Int(f[2]), Int(f[3]), ctx.OneShot($"fall-{npc.Id.Value}-{ctx.CurrentTick}"));
+        }
         else if (f[0] == "B" && f.Length == 4 && world.Invention!.FindDesign(Int(f[2])) is { } design)
             CompleteBuild(world, ctx, npc, design, Int(f[3]));
         else if (f[0] == ChemistryInvention.EventPrefix && f.Length == 6 && Preparation.Decode(f[3]) is { } mix)
@@ -110,7 +113,7 @@ public sealed class InventionSystem : ISimulationSystem
             }
             if (mind.BusyUntilTick > now || frustration < rules.FrustrationThresholdMinutes || ledger.OrderIndex(mind.NpcId) >= 0
                 || PrototypeBench.Busy(world, mind.NpcId)) continue;
-            if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home) continue;
+            if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home || PrototypeBench.TooFrail(world, npc)) continue;
             if (ledger.BestCraftSpeed(home.Value, rules) > 0) continue;
 
             var rng = ctx.OneShot($"invent-{npc.Id.Value}-{now}");
@@ -138,7 +141,7 @@ public sealed class InventionSystem : ISimulationSystem
 
     /// <summary>#178: sabe fazer uma peça de ar e a casa ainda não tem nenhuma.</summary>
     private static bool CanFly(InventionLedger ledger, KnownDesign known, long home) =>
-        ledger.IsAir(known.DesignId) && !ledger.FlyersOf(null, home, atHome: true).Any();
+        ledger.IsAir(known.DesignId) && !ledger.HasFlyer(home);
 
     /// <summary>Concebe variantes a partir do que conhece, julga com a crença e manda construir a melhor que acredita funcionar.</summary>
     private static void StartInvention(WorldState world, TickContext ctx, Npc npc, InventionMind mind, double skill, WorldRng rng, long now)
