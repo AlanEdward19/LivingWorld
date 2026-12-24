@@ -101,6 +101,24 @@ func show_for(what: Dictionary) -> void:
 	reset_size()
 
 
+## O relógio anda entre uma leitura do servidor e outra: a ficha de uma nave acompanha, como o nome ao lado dela.
+func tick() -> void:
+	if not visible or shown.get("kind", "") != "craft":
+		return
+	var c: Dictionary = view.craft_of(shown.id)
+	if c.is_empty():
+		return
+	var lines := Voyage.lines(c, view.now_ms)
+	if lines.size() * 2 != _rows.get_child_count():
+		show_for(shown)
+		return
+	for i in lines.size():
+		for side in 2:
+			var label: Label = _rows.get_child(i * 2 + side)
+			if label.text != str(lines[i][side]):
+				label.text = str(lines[i][side])
+
+
 ## O texto inteiro (testes e leitor).
 func text() -> String:
 	var out := _title.text + "\n" + _kind.text

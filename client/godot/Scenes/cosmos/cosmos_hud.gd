@@ -131,11 +131,13 @@ func follow(delta: float) -> void:
 	_hint.modulate.a = 1.0 if _saying > 0.0 else 1.0 - 0.6 * smoothstep(12.0, 16.0, _age)
 	_ladder.position = Vector2(size.x - 132.0, (size.y - _ladder.size.y) * 0.5)
 	card.position = Vector2(24.0, top + 74.0)
+	card.tick()
 	if _oversee != null:
 		_oversee.position = Vector2(size.x - 24.0 - _oversee.size.x, top)
 		if orders != null:
 			orders.position = Vector2(size.x - 156.0 - orders.size.x, top + 44.0)
 			if orders.visible:
+				orders.tick()
 				orders.fit(size.y - orders.position.y - ORDERS_END)
 	for i in _rungs.size():
 		_rungs[i].set_pressed_no_signal(Scale.RUNGS.size() - 1 - i == Scale.rung(u))

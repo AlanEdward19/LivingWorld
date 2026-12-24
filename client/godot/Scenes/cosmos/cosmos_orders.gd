@@ -3,13 +3,13 @@ extends PanelContainer
 ## só abre por escolha: aberto, a vista mostra o que ninguém do mundo sabe. Quem decide o efeito e a chance é o motor.
 
 const Voyage := preload("res://Scenes/cosmos/cosmos_voyage.gd")
-const Text := preload("res://Scenes/cosmos/cosmos_text.gd")
 const EMPTY := "Nenhuma nave a caminho."
 
 var view
 var picked := "" ## a viagem escolhida
 var said := "" ## a resposta da última ordem
 var waiting := false
+var _changed := "" ## a viagem que a última ordem mudou: a resposta diz também em quanto tempo ela chega, pela hora de agora
 var _scroll: ScrollContainer ## só a lista rola: as ordens e a resposta ficam sempre à vista
 var _reveal := 0 ## quadros em que a escolhida ainda é trazida para dentro da lista
 var _list: VBoxContainer
@@ -81,9 +81,19 @@ func craft() -> Dictionary:
 func pick(id: String) -> void:
 	if id != picked:
 		said = ""
+		_changed = ""
 	picked = id
 	_reveal = 2
 	fill()
+
+
+func tick() -> void:
+	var now := said if said != "" else ("" if picked != "" else EMPTY)
+	if _changed != "" and _changed == picked:
+		var c := craft()
+		now += " Chega em %s." % Voyage.until(c, view.now_ms) if not is_nan(c.eta_ms) else " Assim não chega."
+	if _note.text != now:
+		_note.text = now
 
 
 ## A altura que o painel pode ter: a lista fica com o que as ordens e a resposta deixam. Chamado a cada quadro com o painel aberto.
@@ -125,7 +135,7 @@ func fill() -> void:
 		for h in view.data.hazards:
 			_hazard.add_item(str(h.get("name", h.get("id", ""))))
 	_orders.visible = picked != ""
-	_note.text = said if said != "" else ("" if picked != "" else EMPTY)
+	tick()
 	for button in _buttons:
 		button.disabled = waiting
 	reset_size()
@@ -141,6 +151,7 @@ func give(order: Dictionary) -> void:
 			return
 		body["hazard"] = view.data.hazards[_hazard.selected].id
 	waiting = true
+	_changed = ""
 	said = "Mandando…"
 	fill()
 	var got: Dictionary = await view.data.order(c.id, body)
@@ -149,8 +160,8 @@ func give(order: Dictionary) -> void:
 	waiting = false
 	if got.ok and not got.craft.is_empty():
 		var now: Dictionary = got.craft
-		said = "%s: a chance de chegar era %s e agora é %s. %s" % [Voyage.ORDERS.get(body.kind, body.kind).capitalize().left(1) + Voyage.ORDERS.get(body.kind, body.kind).substr(1), Voyage.percent(got.before), Voyage.percent(now.chance),
-			"Chega em %s." % Text.span(now.eta_ms - view.now_ms) if not is_nan(now.eta_ms) else "Assim não chega."]
+		said = "%s: a chance de chegar era %s e agora é %s." % [Voyage.ORDERS.get(body.kind, body.kind).capitalize().left(1) + Voyage.ORDERS.get(body.kind, body.kind).substr(1), Voyage.percent(got.before), Voyage.percent(now.chance)]
+		_changed = c.id
 	else:
 		said = "Não deu: " + str(got.get("why", "a resposta não veio inteira"))
 	fill()
