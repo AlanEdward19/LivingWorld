@@ -6,6 +6,9 @@ const Grid := preload("res://Scenes/grid.gd")
 const Look := preload("res://Scenes/render/weather_look.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Settings := preload("res://Scenes/menu/game_settings.gd")
+const Prewarm := preload("res://Scenes/render/prewarm.gd")
+const Warm := preload("res://Scenes/sky/sky_warm.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
 const HOUR_MS := 3.6e6
 const ASK_AGAIN_MS := 15000 ## o projeto que não veio só é pedido de novo depois disto
 
@@ -119,6 +122,21 @@ func leavings() -> Dictionary:
 ## O que já tocou o chão, para a dica e o clique.
 func landed(ids: Dictionary) -> void:
 	app.world_view.items.set_landed(ids)
+
+
+## Deixa prontos os programas, as malhas e os sons da queda, um por quadro folgado, diante da câmera do jogo.
+func warm() -> void:
+	if FrameCost.unbounded_slices or app.rig == null:
+		return
+	var holder := Node3D.new()
+	var items: Array[Callable] = Warm.steps(holder)
+	if items.is_empty():
+		holder.free()
+		return
+	holder.name = "SkyPrewarm"
+	holder.position = Vector3(0, -0.5, -4)
+	app.rig.camera.add_child(holder)
+	Prewarm._drive(holder, items)
 
 
 func hold() -> Node:

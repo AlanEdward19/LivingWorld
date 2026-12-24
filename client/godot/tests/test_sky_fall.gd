@@ -9,6 +9,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const Items := preload("res://Scenes/render/item_renderer.gd")
 const Host := preload("res://Scenes/sky/sky_host.gd")
 const Steps := preload("res://Scenes/sky/sky_steps.gd")
+const Warm := preload("res://Scenes/sky/sky_warm.gd")
 const NOW := 1.0e10
 const DT := 1.0 / 30.0
 const CELL := Vector2i(40, 45)
@@ -588,3 +589,46 @@ func test_the_street_eye_stands_on_the_ground() -> void:
 	var eye: Vector3 = Steps.eye_at(Vector3(40.0, 0.0, 30.0), 1.7)
 	check(absf(eye.y - (12.0 + Grid.units(1.7))) < 0.01, "%s" % eye)
 	Grid.clear_hills()
+
+
+## A primeira queda não pode montar nada no quadro dela: todo programa que ela, a chuva e a cova desenham tem de estar no aquecimento.
+func test_everything_the_fall_draws_is_ready_before_the_first_one() -> void:
+	Warm.kept.clear()
+	var holder := Node3D.new()
+	tree.root.add_child(holder)
+	for item in Warm.steps(holder):
+		item.call()
+	var ready := holder.get_children().map(func(node: Node) -> Shader: return node.material_override.shader)
+	for file in DirAccess.get_files_at("res://shaders/sky"):
+		if file.ends_with(".gdshader"):
+			check(ready.has(load("res://shaders/sky/" + file)), "%s fica pronto antes" % file)
+	var got := _watch([])
+	got[1].take({"events": [_landing("a", "impact", NOW + 1000.0, 7)]}, NOW - 1.0, NOW + 1.0e6)
+	var show = got[1].show_fall(got[1].events["a"], Vector3(CELL.x, 0.0, CELL.y))
+	show.pose(0.1)
+	var drawn: Array = show.find_children("*", "MeshInstance3D", true, false)
+	check(drawn.size() >= 9, "a bola, o rastro e as sete peças do toque estão em cena (%d)" % drawn.size())
+	for node in drawn:
+		check(ready.has(node.material_override.shader), "%s já estava pronto" % node.material_override.shader.resource_path)
+	eq(Warm.steps(holder).size(), 0, "uma vez por sessão")
+	holder.free()
+	await _end(got[0], got[1])
+
+
+func test_only_a_world_with_a_sky_warms_it_up() -> void:
+	var got := _watch([])
+	got[1].tick(0.01, false)
+	await tree.process_frame
+	eq(got[0].warmed, 1, "a primeira resposta do céu aquece")
+	got[1]._read_at = -INF
+	got[1]._read_ms -= Watch.EVERY_MS * 2.0
+	got[1].look()
+	await tree.process_frame
+	eq([got[0].warmed, _calls.size()], [1, 2], "a segunda leitura não repete")
+	await _end(got[0], got[1])
+	got = _watch([])
+	_answer = {"status": 404, "body": null}
+	got[1].tick(0.01, false)
+	await tree.process_frame
+	eq(got[0].warmed, 0, "mundo sem cosmos não paga nada")
+	await _end(got[0], got[1])

@@ -21,6 +21,7 @@ var left := {} ## leavings
 var projects := {} ## design id -> {parts, materials}
 var asked: Array = [] ## projetos pedidos
 var on_land := {} ## os que já se pode apontar
+var warmed := 0 ## quantas vezes o céu pediu para aquecer
 var flashes: Array = []
 var shakes: Array = []
 
@@ -44,6 +45,7 @@ func flash(level: float) -> void: flashes.append(level)
 func shake(amount: float) -> void: shakes.append(amount)
 func leavings() -> Dictionary: return left
 func hold() -> Node: return self
+func warm() -> void: warmed += 1
 func landed(ids: Dictionary) -> void: on_land = ids
 
 

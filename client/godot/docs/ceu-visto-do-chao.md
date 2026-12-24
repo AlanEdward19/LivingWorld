@@ -37,6 +37,7 @@ valem para o estrondo. Duas quedas juntas: só uma faz sombra.
 | `sky_math.gd` | as contas: rumo, descida, som, clarão, riscos |
 | `fall_show.gd`, `meteor_show.gd` | a queda e a chuva; nascem na hora e morrem no fim |
 | `sky_marks.gd` | cova, casco e fumaça; só gasta quadro enquanto fumega |
+| `sky_warm.gd` | ruído, malhas, sons e programas prontos antes da primeira queda, um por quadro, quando o mundo tem céu |
 | `sky_steps.gd` | os passos de captura |
 
 Shaders em `shaders/sky/`; sons sintetizados por `tools/make_audio.gd`. Fogo e poeira usam os programas dos poderes.

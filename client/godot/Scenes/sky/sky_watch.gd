@@ -136,6 +136,8 @@ func read(now: float) -> void:
 	var first := is_nan(_read_ms)
 	_read_ms = now
 	take(got.get("body"), from, now + AHEAD_MS)
+	if first: # este mundo tem céu: o que a queda desenha fica pronto agora, e não no quadro dela
+		host.warm()
 	for id in events:
 		if events[id].start_ms > now:
 			_foreseen[id] = true
