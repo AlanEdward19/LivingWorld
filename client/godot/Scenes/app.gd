@@ -208,6 +208,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	api = WorldReader.new(transport)
 	api.validate_shapes = validate_shapes
 	api.registry = registry
+	api.viewer = _viewer_id # método, e não função anônima: guardada no leitor, ela derrubava o Godot ao encerrar
 	labels = ActionLabels.new()
 	session = Session.new(self)
 	selection = Selection.new(self)
@@ -291,6 +292,11 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	loading.set_stage(AppUi.LoadingScreen.RECEIVING) # #536: a barra anda com o trabalho de verdade
 	await stream.subscribe("World")
 	mark_entry("mundo")
+
+
+## #179: quem joga agora, para a ficha de um objeto; "" quando só se observa.
+func _viewer_id() -> String:
+	return player_hud.player_id if player_hud != null and player_hud.is_active else ""
 
 
 ## #563: roda as tarefas (corrotinas) ao mesmo tempo e espera todas.
