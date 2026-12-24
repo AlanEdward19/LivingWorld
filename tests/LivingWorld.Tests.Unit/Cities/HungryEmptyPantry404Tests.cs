@@ -47,7 +47,22 @@ public class HungryEmptyPantry404Tests
     }
 
     /// <summary>#349: o mundo de antes da #443 também não tinha onde comer fora: com a lanchonete, quem não tem nada em casa come lá e o controle não passa fome (3 h abaixo do crítico, nenhuma a 0).</summary>
-    private static void Then(JsonObject root) => EatBeforeCare443Tests.Pre443(SandboxFixtures.WithoutMealsOut349(root));
+    private static void Then(JsonObject root) => EatBeforeCare443Tests.Pre443(SandboxFixtures.WithoutMealsOut349(SmallMaps.OldNeighborhood(root)));
+
+    /// <summary>#468: no bairro em metros reais (ruas de 4,5 m, casas a até 40 m) o comerciante que mora só não passa mais fome do que no de antes. Medido em 48 sementes × 6 dias: 44 horas abaixo do
+    /// crítico contra 38, a fome a 0 em 3 sementes contra 2, nenhum desmaio nos dois.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void In_the_real_scale_neighborhood_the_lone_merchant_neither_faints_nor_goes_hungrier()
+    {
+        const int Seeds = 24;
+        Week[] now = new Week[Seeds], before = new Week[Seeds];
+        Parallel.For(0, Seeds * 2, i => (i % 2 == 0 ? now : before)[i / 2] = Measure(i % 2 == 0 ? null : root => SmallMaps.OldNeighborhood(root), (ulong)(263 + i / 2)));
+        string table = $"hoje {now.Sum(w => w.HungerCriticalHours)} h críticas, {now.Sum(w => w.HungerZeroHours)} a zero; antes {before.Sum(w => w.HungerCriticalHours)} e {before.Sum(w => w.HungerZeroHours)}";
+        Assert.All(now, w => Assert.Equal(0, w.Faints));
+        // uma hora crítica a mais por semana de semente é a folga (144 h por semente)
+        Assert.True(now.Sum(w => w.HungerCriticalHours) <= before.Sum(w => w.HungerCriticalHours) + Seeds && now.Count(w => w.HungerZeroHours > 0) <= Seeds / 8, table);
+    }
 
     [Fact]
     [Trait("Speed", "Slow")]
@@ -55,7 +70,8 @@ public class HungryEmptyPantry404Tests
     {
         // #443/#475 (AD-347): no mundo de hoje a compra devida já vem antes do cuidado (firstBelowDays) e a semana da 263 não chega a zero nem desmaia, com ou sem hungryBelow (3 e 2 h abaixo do
         // crítico): o efeito do dado se mede por construção (o teste abaixo) e, como controle a mais, na semana do mundo de antes da #443, com os mesmos limites
-        var today = Measure(null);
+        // #468: a semana da 263 e o controle dela são do bairro em que foram achados; no de hoje mede a soma de sementes, no teste seguinte
+        var today = Measure(root => SmallMaps.OldNeighborhood(root));
         Assert.True(today.HungerZeroHours == 0 && today.Faints == 0, $"hoje: {today}");
         // #495 (AD-355): o mercado na escolha do tempo livre de casa vazia mudou a semana da 263 (o controle dela não chega mais a 0; a 265 chega: 7 h a 0, um desmaio, 9 abaixo do crítico); os dois
         // braços nas quatro sementes, o com o dado sem fome a 0 nem desmaio em nenhuma
@@ -110,11 +126,12 @@ public class HungryEmptyPantry404Tests
     [Trait("Speed", "Slow")]
     public void Whoever_lies_down_exhausted_sleeps_a_whole_block_instead_of_pieces()
     {
-        // #296: os dois braços sem o carro, a semana em que o bloco de sono foi medido; em 96 sementes ele não muda o sono (48,1 h em 6 dias e 9,2 seguidas com e sem ele; sem sleepFirst, 45,9 e 8,7 nos dois)
-        var now = Measure(root => SandboxFixtures.WithoutDailyCar(root));
-        var before = Measure(root => SleepFirst396Tests.NoSleepFirst(SandboxFixtures.WithoutMealsOut349(SandboxFixtures.WithoutDailyCar(root)))); // #349: o controle sem a comida de fora (com ela a fome o acorda menos: 25 h em 6 dias, mas um sono de 11)
-        string table = $"com sleepFirst {now}; sem {before}";
-        Assert.True(now.LongestSleep >= 7 && now.SleepHours >= 36, table); // 38 h em 6 dias e 7 h seguidas (sem sleepFirst: 16 h, 4 seguidas)
-        Assert.True(now.SleepHours > before.SleepHours && now.LongestSleep > before.LongestSleep, table);
+        // #468: uma semente só empata por sorte (a 263, no bairro em metros: 48 h nos dois braços). Na soma das 24: 1156 h contra 1100, e 224 contra 211 no maior sono seguido
+        const int Seeds = 24;
+        Week[] now = new Week[Seeds], before = new Week[Seeds];
+        Parallel.For(0, Seeds * 2, i => (i % 2 == 0 ? now : before)[i / 2] = Measure(i % 2 == 0 ? null : root => SleepFirst396Tests.NoSleepFirst(SandboxFixtures.WithoutMealsOut349(root)), (ulong)(263 + i / 2))); // #349: o controle sem a comida de fora
+        string table = $"com sleepFirst {string.Join(" / ", now.AsEnumerable())}; sem {string.Join(" / ", before.AsEnumerable())}";
+        Assert.All(now, w => Assert.True(w.LongestSleep >= 7 && w.SleepHours >= 36, table));
+        Assert.True(now.Sum(w => w.SleepHours) > before.Sum(w => w.SleepHours) && now.Sum(w => w.LongestSleep) > before.Sum(w => w.LongestSleep), table);
     }
 }

@@ -114,6 +114,11 @@ public static class ScaleScenarioFixture
             { Streets = (rules ?? LivingWorld.Domain.Cities.CityLayoutRules.Default).Streets.WithAd192Mode(mode) }
             : rules;
 
+    /// <summary>#172: LW_MEASURE_DAY_LABOUR=1 liga a regra no mundo de escala, que tem economia própria; sem ela a medida não passa pelo código novo.</summary>
+    private static EconomyRules MeasuredEconomy => Environment.GetEnvironmentVariable("LW_MEASURE_DAY_LABOUR") == "1"
+        ? ScaleEconomyRules with { DayLabour = DayLabourRules.Default }
+        : ScaleEconomyRules;
+
     private static bool Ad185Off => Environment.GetEnvironmentVariable("LW_AD185") == "off";
 
     public static (WorldState World, WorldClock Clock) CreateWorld(
@@ -126,7 +131,7 @@ public static class ScaleScenarioFixture
             seed,
             initialPopulation: initialPopulation,
             historyRules: historyRules,
-            economyRules: ScaleEconomyRules,
+            economyRules: MeasuredEconomy,
             familyRules: ScaleFamilyRules,
             populationRules: ScalePopulationRules,
             perfRules: PerfRules.ScaleSensorInitial,

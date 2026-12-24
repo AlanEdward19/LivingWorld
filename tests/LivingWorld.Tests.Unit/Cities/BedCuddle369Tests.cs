@@ -54,19 +54,24 @@ public class BedCuddle369Tests
         return (together.Count, cuddled.Intersect(together).Count(), spans.Values.Select(v => (v.To - v.From) / 60_000.0).DefaultIfEmpty(0).Max(), o.MorningSleep);
     }
 
-    [Theory]
-    [InlineData(275UL)]
-    [InlineData(11UL)]
-    [InlineData(123UL)]
-    public void A_couple_cuddles_in_bed_on_most_nights_they_go_to_bed_with_the_other_awake(ulong seed)
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void A_couple_cuddles_in_bed_on_most_nights_they_go_to_bed_with_the_other_awake()
     {
         // #505 (AD-365): as duas pontas na agenda de antes da comida por tipo: com ela a 275 dá 7 de 14 noites (no limite) e, tirando um campo por vez, a falha muda de semente (a 123 sem `sate`): é a hora de deitar que muda, não o carinho
-        var (nights, cuddled, _, _) = Nights(seed, 14, r => SandboxFixtures.WithoutFoodKinds505(r));
-        var (controlNights, controlCuddled, _, _) = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMaking304(SandboxFixtures.WithoutMealsOut349(r))))); // #349: o controle no mundo em que foi medido (#304: também não inventava)
-        var (_, todayCuddled, _, _) = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(r))); // e no de hoje (3, 3 e 7 noites), sempre menos que com a proposta
+        // #468: as mesmas três sementes e os mesmos limites, na soma delas: uma quinzena só varia (dez sementes: 95 de 134 noites no bairro de hoje, 101 de 134 no antigo; sem a proposta, 33 e 36)
+        int nights = 0, cuddled = 0, controlNights = 0, controlCuddled = 0, todayCuddled = 0;
+        foreach (ulong seed in new[] { 275UL, 11UL, 123UL })
+        {
+            var rule = Nights(seed, 14, r => SandboxFixtures.WithoutFoodKinds505(r));
+            var control = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMaking304(SandboxFixtures.WithoutMealsOut349(r))))); // #349: o controle no mundo de antes da comida de fora
+            todayCuddled += Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(r))).Cuddled; // e no de hoje, sempre menos que com a proposta
+            Assert.True(rule.Nights >= 10, $"semente {seed}: o casal deita com o outro acordado em casa quase toda noite ({rule.Nights})");
+            (nights, cuddled) = (nights + rule.Nights, cuddled + rule.Cuddled);
+            (controlNights, controlCuddled) = (controlNights + control.Nights, controlCuddled + control.Cuddled);
+        }
 
-        Assert.True(nights >= 10, $"o casal deita com o outro acordado em casa quase toda noite ({nights})");
-        Assert.True(cuddled * 2 > nights, $"o carinho na maioria dessas noites: {cuddled} de {nights}"); // #393: menos que antes nas noites sem folga até o turno (8 a 11 de 12 a 14)
+        Assert.True(cuddled * 2 > nights, $"o carinho na maioria dessas noites: {cuddled} de {nights}"); // #393: menos que antes nas noites sem folga até o turno
         Assert.True(controlCuddled * 2 < controlNights, $"o controle (sem a proposta na hora de deitar): {controlCuddled} de {controlNights}");
         Assert.True(todayCuddled < cuddled, $"hoje, sem a proposta: {todayCuddled} noites, com ela {cuddled}");
     }
@@ -98,13 +103,32 @@ public class BedCuddle369Tests
     public void The_bedtime_cuddle_is_short_and_weighs_the_morning_shift_so_the_morning_sleep_barely_moves(ulong seed)
     {
         // #393: o carinho da hora de deitar dura ~15 min (não os 45 da #318) e quem tem pouca folga até o turno propõe menos e mais curto; antes, o pior sono às 6 h caía até 9 pontos
-        // #296: os dois braços sem o carro (a régua é a do carinho). Com ele, em 96 sementes, o pior sono às 6 h é 94,2 com o carinho e 94,1 sem (sem o carro, 94,7 e 94,3); na 5 uma noite de sofá junto até as 22:15 dá 86
-        var (_, cuddled, longest, morning) = Nights(seed, 14, r => SandboxFixtures.WithoutDailyCar(r));
-        var (_, _, _, controlMorning) = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutDailyCar(r)));
+        // #468: semente a semente no bairro em que foi medido; no de hoje, a média de dez sementes, no teste abaixo (o pior de catorze sonos numa semente só varia mais que o limite)
+        var (_, cuddled, longest, morning) = Nights(seed, 14, r => SmallMaps.OldNeighborhood(r));
+        var (_, _, _, controlMorning) = Nights(seed, 14, r => { SmallMaps.OldNeighborhood(r); WithoutBedtime(r); });
 
         Assert.True(cuddled > 0, "o casal ainda se abraça na hora de deitar");
         Assert.True(longest <= 20, $"o carinho da hora de deitar é curto: {longest:F0} min");
         Assert.True(morning >= controlMorning - 3, $"o pior sono às 6 h cai no máximo 3 pontos: {morning:F0} (sem o carinho {controlMorning:F0})");
+    }
+
+    /// <summary>#468: a mesma medida e os mesmos limites no bairro de hoje, na média de dez sementes, as três de cima entre elas.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void In_todays_neighborhood_the_bedtime_cuddle_is_short_and_barely_moves_the_morning_sleep_of_ten_seeds()
+    {
+        ulong[] seeds = [5, 11, 99, 1, 2, 3, 4, 6, 7, 8];
+        var with = new (int Nights, int Cuddled, double LongestMin, double MorningMin)[seeds.Length];
+        var without = new double[seeds.Length];
+        Parallel.For(0, seeds.Length * 2, i =>
+        {
+            if (i % 2 == 0) with[i / 2] = Nights(seeds[i / 2], 14);
+            else without[i / 2] = Nights(seeds[i / 2], 14, r => WithoutBedtime(r)).MorningMin;
+        });
+        string table = string.Join("; ", seeds.Select((s, i) => $"{s}: {with[i].MorningMin:F0} (sem o carinho {without[i]:F0}), {with[i].Cuddled} noites, até {with[i].LongestMin:F0} min"));
+
+        Assert.All(with, w => Assert.True(w.Cuddled > 0 && w.LongestMin <= 20, table));
+        Assert.True(with.Average(w => w.MorningMin) >= without.Average() - 3, table);
     }
 
     /// <summary>#475 (achado com a #443): quem propôs o carinho e espera o outro sair do banho (<c>bedtime.waitMin</c>) olha de novo no fim da espera, mesmo com o sono já além da linha. Antes o

@@ -10,7 +10,7 @@ Quando a escolha da hora é **À toa** ou **Conversar** (o refino de local, `Ref
 Nada de lugar novo: só o que o motor já tem.
 - **Casa** (`Household.Location`), o **largo** (o centro da cidade), o **mercado** mais perto de casa, a **casa de quem a pessoa
   mais gosta** (afeto > 0, mesma cidade; os laços sociais) e um **passeio curto** (3, 5 ou 8 células, 4,5 a 12 m, da casa, numa das oito direções, só em
-  terreno alcançável a pé). Tudo a até `SeekCompanyMaxCells` (12) da casa.
+  terreno alcançável a pé). Tudo a até `SeekCompanyMaxCells` da casa (12; o cenário o declara: 24 no sandbox, #468).
 - **O peso de cada lugar vem do estado**: cansaço (sono) e fim do dia (19 h; com `Rhythm`, perto da cama da pessoa) pesam a casa; a falta de gente (necessidade social)
   pesa largo, mercado e conhecido; o passeio só de dia. O sorteio é `world.Rng.DrawFor("outing", pessoa × bloco)`, sem stream
   guardado: a mesma pessoa no mesmo bloco de 6 h (`OutingBlockHours`) escolhe o mesmo lugar, então quem chegou fica.

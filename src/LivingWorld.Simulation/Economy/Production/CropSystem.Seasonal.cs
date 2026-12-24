@@ -39,7 +39,7 @@ public sealed partial class CropSystem
         foreach (var (farm, field) in farms)
         {
             float t = temperature.At(farm.Location);
-            var workers = vacancyIndex.PresentWorkersAt(farm);
+            var workers = LivingWorld.Simulation.Economy.Labor.Daily.DayWork.WithReapers(world, farm, vacancyIndex.PresentWorkersAt(farm)); // #172: e quem ceifa por dia
             // AD-180: chuva forte, neve no chão e terra congelada param a lavra
             bool canWorkField = t >= ag.MinFieldWorkTemperature && Climate.WeatherNow.OutdoorWorkable(world, farm.Location);
 
