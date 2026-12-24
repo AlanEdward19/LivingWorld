@@ -321,11 +321,11 @@ playerGateway.Mind.Provider = llm.Provider is LivingWorld.AI.RuleBasedLlmProvide
 playerGateway.Mind.ProviderName = llm.Name;
 playerGateway.Mind.Emotions = LlmProviderFactory.KnownEmotions;
 playerGateway.Mind.Budget = llm.Budget;
-app.MapNarrativeEndpoints(worldHost, chronicles);
-app.MapHistoryEndpoints(worldHost);
+app.MapNarrativeEndpoints(worldHost, chronicles, savedWorlds.Gate);
+app.MapHistoryEndpoints(worldHost, savedWorlds.Gate);
 app.MapPeriodsEndpoints(packLibrary);
 app.MapWorldStartEndpoints(packLibrary);
-app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary);
+app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary, new HostedSystems(sessions, chronicles));
 WorldClock ClockFor(WorldState restored) => new(
     ScenarioRunner.DefaultSystems(conversationSessions: sessions, chronicles: chronicles, extraordinary: restored.Extraordinary), sink: worldSink);
 app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, ClockFor);
@@ -354,7 +354,7 @@ app.MapDecisionSandboxEndpoints(worldHost);
 app.MapBrainEndpoints(worldHost); // AD-160b: ler o cérebro
 app.MapCosmosEndpoints(worldHost); // #688: o universo do mundo (só com o bloco Cosmos)
 app.MapObservationScopeEndpoints(worldHost);
-app.MapAdminEndpoints(worldHost, simulationHost);
+app.MapAdminEndpoints(worldHost, simulationHost, chronicles);
 simulationHost.OnPauseExpired = pause =>
 {
     using var scope = app.Services.CreateScope();
