@@ -154,9 +154,9 @@ public static class Mobility
     public static long? TravelTicksCeiling(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool? toWork = null)
     {
         if (!world.StreetsOn || origin == destination || LivingWorld.Simulation.Invention.Transport.Laden(world, npc.Id.Value)
-            || (toWork is { } work ? LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination, npc.Id.Value, work)
+            || (toWork is { } work ? LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination, npc.Id.Value, work, inside: world.FineTime)
                 : LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination)) is not { } ceiling) return null;
-        if (world.FineTime) ceiling += LivingWorld.Simulation.Cities.Streets.StreetRoutes.InsideCost(world, origin, destination); // #660: a mesma parcela de TravelHours
+        if (world.FineTime && toWork is null) ceiling += LivingWorld.Simulation.Cities.Streets.StreetRoutes.InsideCost(world, origin, destination); // #660: a mesma parcela de TravelHours
         double hours = Math.Max(0, ceiling) * Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc));
         if (LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, origin, out var row))
             hours *= Math.Max(LivingWorld.Simulation.Climate.WeatherNow.TravelFactor(world, row, 0),
