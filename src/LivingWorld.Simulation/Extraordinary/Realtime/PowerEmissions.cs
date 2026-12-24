@@ -5,6 +5,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Players;
@@ -29,7 +30,8 @@ internal static class PowerEmissions
     }
 
     /// <summary><see cref="Doses"/>: por exposição, na ordem do dado, os emissores que a alimentam.</summary>
-    private sealed record Field(PowerOriginRules Rules, Source[] Sources, Source[][] Doses);
+    /// <param name="Reaches">Por fraqueza com regra (#1155), o que emana o tipo dela.</param>
+    private sealed record Field(PowerOriginRules Rules, Source[] Sources, Source[][] Doses, Reach[] Reaches);
 
     /// <summary>Os emissores do mundo, na ordem do dado: montados uma vez por mundo. Derivado, fora do estado.</summary>
     private static readonly ConditionalWeakTable<WorldState, Field> Fields = [];
@@ -57,7 +59,9 @@ internal static class PowerEmissions
                 }, emitter.RadiusM / world.Players.CellM, PowerWeakness.RuleOf(world, emitter.Type)));
             }
         var field = new Field(rules, sources.ToArray(),
-            rules.Exposures.Select(x => sources.Where(s => s.Emitter.DosePerHour > 0 && s.Emitter.Type == x.Type).ToArray()).ToArray());
+            rules.Exposures.Select(x => sources.Where(s => s.Emitter.DosePerHour > 0 && s.Emitter.Type == x.Type).ToArray()).ToArray(),
+            [.. (rules.Weaknesses ?? []).Select(rule => sources.Where(s => ReferenceEquals(s.Rule, rule)).ToList()).Where(of => of.Count > 0)
+                .Select(of => new Reach(of[0].Rule!, [.. of.Where(s => !Moves(s))], [.. of.Where(Moves)]))]);
         if (settled) Fields.AddOrUpdate(world, field);
         return field;
     }
@@ -66,10 +70,12 @@ internal static class PowerEmissions
     private static List<CellCoord> Deposits(WorldMap map, int resource) => DepositsByMap.GetOrCreateValue(map)
         .GetOrAdd(resource, id => map.Cells.Where(c => c.Resources.Any(r => r.Id == id)).Select(c => c.Coord).ToList());
 
+    private static bool Moves(Source source) => source.Emission.Kind is PowerEmissionKind.Animal or PowerEmissionKind.Artifact;
+
     /// <summary>Acha agora o que se move.</summary>
     private static void Locate(WorldState world, Source source)
     {
-        if (source.Emission.Kind is not (PowerEmissionKind.Animal or PowerEmissionKind.Artifact)) return;
+        if (!Moves(source)) return;
         source.At.Clear();
         if (source.Emission.Kind == PowerEmissionKind.Artifact) PowerArtifacts.Places(world, source.Emission.Key, source.At);
         else
@@ -96,25 +102,64 @@ internal static class PowerEmissions
     /// <summary>Em quantos passos a proximidade se mede: andar uma célula não muda o efeito a cada vez.</summary>
     private const int NearSteps = 20;
 
+    /// <summary>#1155: o que emana o tipo de uma regra. O que não se move é medido uma vez por célula, para todos os portadores, e de novo quando um prédio
+    /// muda (a parede pode barrar).</summary>
+    private sealed class Reach(PowerWeaknessRule rule, Source[] still, Source[] moving)
+    {
+        public PowerWeaknessRule Rule => rule;
+        public Source[] Still => still;
+        public Source[] Moving => moving;
+        public bool Walls { get; } = still.Length > 0 && PowerBarriers.Walls(rule);
+        public volatile Measured Cells = new(null);
+    }
+
+    private sealed record Measured(BuildingGroundIndex.Snapshot? Ground)
+    {
+        public ConcurrentDictionary<CellCoord, int> Near { get; } = new();
+    }
+
     /// <summary>#1155: quão perto a pessoa está do que emana o tipo da regra (milésimos, em <see cref="NearSteps"/> passos): 1000 até onde o efeito é
     /// inteiro, e dali em linha reta até nada no alcance do emissor. O que está barrado não conta.</summary>
     internal static int NearPm(WorldState world, CellCoord cell, PowerWeaknessRule rule, bool located)
     {
         if (world.Extraordinary.Origins is not { Emitters.Count: > 0 } rules) return 0;
-        int best = 0;
-        foreach (var source in FieldOf(world, rules).Sources)
+        foreach (var reach in FieldOf(world, rules).Reaches)
         {
-            if (!ReferenceEquals(source.Rule, rule)) continue;
-            if (!located) Locate(world, source);
-            var places = source.Emission.Kind == PowerEmissionKind.Artifact && PowerBarriers.Boxes(rule) ? PowerBarriers.Unboxed(world, source.Emission.Key, rule) : source.At;
-            foreach (var at in places)
+            if (!ReferenceEquals(reach.Rule, rule)) continue;
+            int best = reach.Still.Length > 0 ? StillPm(world, cell, reach) : 0;
+            foreach (var source in reach.Moving)
             {
-                double dx = at.X - cell.X, dy = at.Y - cell.Y, squared = dx * dx + dy * dy;
-                if (squared > source.MostSquared) continue;
-                double meters = Math.Sqrt(squared) * world.Players.CellM, reach = source.Emitter.RadiusM;
-                int near = rule.FullWithinM is not { } full || meters <= full ? 1000 : 1000 / NearSteps * (int)Math.Ceiling(NearSteps * (reach - meters) / (reach - full));
-                if (near > best && !PowerBarriers.Walled(world, at, cell, rule)) best = near;
+                if (!located) Locate(world, source);
+                best = Nearest(world, cell, rule, source,
+                    source.Emission.Kind == PowerEmissionKind.Artifact && PowerBarriers.Boxes(rule) ? PowerBarriers.Unboxed(world, source.Emission.Key, rule) : source.At, best);
             }
+            return best;
+        }
+        return 0;
+    }
+
+    private static int StillPm(WorldState world, CellCoord cell, Reach reach)
+    {
+        var cells = reach.Cells;
+        if (reach.Walls)
+        {
+            BuildingGroundIndex.Covered(world, cell); // refaz a foto dos prédios se algum mudou
+            if (!ReferenceEquals(cells.Ground, world.GroundCover)) reach.Cells = cells = new Measured(world.GroundCover);
+        }
+        if (cells.Near.TryGetValue(cell, out int best)) return best;
+        foreach (var source in reach.Still) best = Nearest(world, cell, reach.Rule, source, source.At, best);
+        return cells.Near[cell] = best;
+    }
+
+    private static int Nearest(WorldState world, CellCoord cell, PowerWeaknessRule rule, Source source, List<CellCoord> places, int best)
+    {
+        foreach (var at in places)
+        {
+            double dx = at.X - cell.X, dy = at.Y - cell.Y, squared = dx * dx + dy * dy;
+            if (squared > source.MostSquared) continue;
+            double meters = Math.Sqrt(squared) * world.Players.CellM, reach = source.Emitter.RadiusM;
+            int near = rule.FullWithinM is not { } full || meters <= full ? 1000 : 1000 / NearSteps * (int)Math.Ceiling(NearSteps * (reach - meters) / (reach - full));
+            if (near > best && !PowerBarriers.Walled(world, at, cell, rule)) best = near;
         }
         return best;
     }

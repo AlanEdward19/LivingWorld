@@ -181,6 +181,9 @@ public class PowerWeaknessTests
         Assert.Equal(right ? 5 : 1, Strength(a), 6);
         At(a, door); // do lado de dentro com ela
         Assert.Equal(1, Strength(a), 6);
+        a.World.RemoveBuilding(a.World.Buildings.First(b => b.Id == building.Id));
+        At(a, step); // sem o prédio não há parede: o que se mediu nesta célula não vale mais
+        Assert.Equal(1, Strength(a), 6);
     }
 
     // --- aceite: a de hoje segue igual ---
@@ -300,6 +303,19 @@ public class PowerWeaknessTests
         Assert.Equal(1, Strength(a), 6);
         Pass(a, 60);
         Assert.Equal(5, Strength(a), 6);
+    }
+
+    [Fact]
+    public void What_began_in_the_hourly_step_goes_on_at_the_right_instant_in_the_fine_one()
+    {
+        var a = One("\"FullDoseSeconds\": 10");
+        Assert.False(a.World.FineTime);
+        Place(a.World, a.Hero, Near);
+        PowerEmissions.Refresh(a.World, a.Ctx, a.Hero);
+        Assert.Equal(0, a.State.Runtime!.WeakDueMs); // na hora, a hora cheia acerta
+        Assert.Equal(5, Strength(a), 6);
+        a.Fast(5100); // parado: só o instante marcado na entrada do passo fino faz a dose contar
+        Assert.Equal(3, Strength(a), 6);
     }
 
     [Theory]

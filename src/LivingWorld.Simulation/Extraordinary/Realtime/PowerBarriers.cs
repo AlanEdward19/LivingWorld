@@ -21,6 +21,14 @@ internal static class PowerBarriers
         return false;
     }
 
+    /// <summary>A regra fala de alguma parede?</summary>
+    internal static bool Walls(PowerWeaknessRule rule)
+    {
+        for (int i = 0; i < rule.BlockedBy.Count; i++)
+            if (PowerFormTokens.Barrier(rule.BlockedBy[i]) is { IsSuccess: true, Value.Wall: not null }) return true;
+        return false;
+    }
+
     /// <summary>Onde estão os objetos deste id que ninguém guardou numa caixa que barra.</summary>
     internal static List<CellCoord> Unboxed(WorldState world, string artifactId, PowerWeaknessRule rule)
     {
