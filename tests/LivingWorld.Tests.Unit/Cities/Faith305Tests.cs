@@ -151,6 +151,38 @@ public class Faith305Tests
         Assert.Equal(before, FaithMechanic.LevelOf(world, rafael, Now(world) + 60 * DayMs)!.Value, 6);
         FaithMechanic.Practiced(world, rafael, "coffee", Now(world)); // o que não é prática não mexe
         Assert.Equal(before + 12, Faith(world, rafael), 6);
+        FaithMechanic.Practiced(world, rafael, "relief", Now(world)); // de novo no mesmo dia rende menos: sobravam 3 de 15
+        Assert.Equal(before + 12 + 12 * 0.2, Faith(world, rafael), 6);
+    }
+
+    /// <summary>Um ano de vida: quem reza todo dia não vira devoto por isso. A população segue espalhada pelas faixas, cada um perto do que o caráter pede; no controle, sem o rendimento que diminui, a maioria acaba fervorosa.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void After_a_year_faith_is_still_spread_among_the_people()
+    {
+        static (int Fervent, int Bands, double Range, double Moved) Year(ulong seed, double shiftMax)
+        {
+            var run = Couple(body: false, seed: seed, edit: r => r["Faith"] = Block(f => f["shiftMax"] = shiftMax));
+            var start = run.World.Npcs.ToDictionary(n => n.Id, n => Faith(run.World, n));
+            Live(run, 365);
+            var alive = run.World.Npcs.Where(n => n.IsAlive).ToList();
+            var levels = alive.Select(n => Faith(run.World, n)).ToList();
+            int Band(double level) => FaithMechanic.RulesOf(run.World)!.Levels.Count(b => level >= b.From);
+            int top = FaithMechanic.RulesOf(run.World)!.Levels.Count;
+            return (levels.Count(l => Band(l) == top), levels.Select(Band).Distinct().Count(), levels.Max() - levels.Min(), alive.Where(n => start.ContainsKey(n.Id)).Average(n => Faith(run.World, n) - start[n.Id]));
+        }
+
+        var seeds = new ulong[] { 275, 11, 280 };
+        double shipped = Catalog()["Faith"]!["shiftMax"]!.GetValue<double>();
+        var years = new (int Fervent, int Bands, double Range, double Moved)[seeds.Length * 2];
+        Parallel.For(0, years.Length, i => years[i] = Year(seeds[i / 2], i % 2 == 0 ? shipped : 100));
+        var kept = years.Where((_, i) => i % 2 == 0).ToList();
+        var without = years.Where((_, i) => i % 2 == 1).ToList();
+        string table = $"com: {string.Join("; ", kept)} | sem: {string.Join("; ", without)}";
+        Assert.All(kept, y => Assert.True(y.Bands >= 3 && y.Range >= 30, table));
+        Assert.True(kept.Average(y => y.Moved) < 7, table);
+        Assert.True(kept.Sum(y => y.Fervent) * 2 <= without.Sum(y => y.Fervent), table);
+        Assert.True(without.Average(y => y.Moved) > 15, table);
     }
 
     // ---------------- o jogador, pela mesma regra ----------------
@@ -196,15 +228,84 @@ public class Faith305Tests
         Assert.Null(FaithMechanic.ViewOf(world, rafael, Now(world))!.Gifts);
     }
 
-    /// <summary>Quem joga e tem o dom não paga por iniciativa de outro: ninguém pede a bênção começando a interação por ele; a visita diz a que veio.</summary>
-    [Fact]
-    public void Nobody_spends_the_gift_of_the_body_a_player_conducts()
+    /// <summary>O corpo conduzido só benze por ordem do jogador; com o livre-arbítrio ligado, ou sem ninguém o conduzindo (o controle), o motor o faz benzer como a qualquer um. O mesmo pedido, nas três situações.</summary>
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    [InlineData(false, false, true)]
+    public void The_conducted_body_only_blesses_by_order_unless_free_will_is_on(bool conducted, bool freeWill, bool blesses)
     {
-        var (world, _, _, _, marina, rafael) = Couple(body: true);
+        var (world, clock, _, _, marina, rafael) = Couple(body: conducted, startHour: 10);
+        Assert.Equal(conducted, marina.ControllerId is not null);
+        if (conducted) CriticalNeeds.SetFreeWill(world, marina, freeWill);
         Assert.True(Illness.Introduce(world, rafael, "cold", Now(world) - 36 * HourMs));
-        FaithMechanic.Practiced(world, rafael, "relief", Now(world));
+        for (int i = 0; i < 5; i++) FaithMechanic.Practiced(world, rafael, "relief", Now(world));
+        foreach (var npc in new[] { marina, rafael }) npc.SetCurrentActionAtMs(ActionType.Idle, Now(world));
         Beside(rafael, marina, 0);
-        Assert.False(SocialGifts.TryInitiate(world, Ctx(world), rafael, SocialInteractions.CatalogOf(world)!, Now(world)));
+        Assert.Equal(blesses, SocialGifts.TryInitiate(world, Ctx(world), rafael, SocialInteractions.CatalogOf(world)!, Now(world)));
+        for (int i = 0; i < 3600 && Illness.CaseOf(world, rafael) is { EasedMs: 0 } && SocialInteractions.Active(rafael); i++) clock.Tick(world, 500);
+        Assert.Equal(blesses, Illness.CaseOf(world, rafael)!.EasedMs > 0);
+    }
+
+    /// <summary>Quem vai doente pedir a bênção vai embora com ela: não faz sala na casa dos outros, e a conversa de visita nem começa.</summary>
+    [Fact]
+    public void Who_went_sick_for_the_blessing_leaves_as_soon_as_it_is_given()
+    {
+        int seen = 0;
+        foreach (ulong seed in new ulong[] { 275, 11, 280, 5, 7, 99 })
+        {
+            var run = Couple(body: false, seed: seed);
+            var lucia = Who(run.World, "Dona Lúcia");
+            Live(run, 1);
+            Assert.True(Illness.Introduce(run.World, lucia, "cold", Now(run.World) - 24 * HourMs));
+            long stop = Now(run.World) + 4 * DayMs;
+            while (Now(run.World) < stop && Illness.CaseOf(run.World, lucia) is { SoughtMs: 0 }) run.Host.Cycle(run.Service);
+            run.Host.SetAccelerated(false);
+            run.Host.SetManualDelta(30_000);
+            stop = Math.Min(stop, Now(run.World) + 3 * HourMs);
+            bool inside = false;
+            while (Now(run.World) < stop)
+            {
+                run.Host.Cycle(run.Service);
+                bool now = run.World.Careers?.Visits?.Any(v => v.Visitor == lucia.Id.Value && v is { Purpose: not null, Stage: "inside" }) == true;
+                if (now) Assert.True(lucia.BodyTask is null or { Use: "ask-blessing" }, $"fazia sala: {lucia.BodyTask?.Use}");
+                if (inside && !now) break;
+                inside = now;
+            }
+
+            if (!inside || Illness.CaseOf(run.World, lucia) is not { EasedMs: > 0 } c) continue; // nesta semente ela não foi, ou não houve bênção na visita
+            seen++;
+            Assert.InRange(Now(run.World) - c.EasedMs, 0, 2 * 60_000);
+        }
+
+        Assert.True(seen >= 2, $"só {seen} visitas com bênção");
+    }
+
+    /// <summary>O poder que veio de fora do cenário (um objeto, #305) não reescreve os genes de quem o segura: só quem o cenário dotou os tem explicados.</summary>
+    [Fact]
+    public void A_power_got_later_does_not_rewrite_the_genes()
+    {
+        var world = Couple(body: false).World;
+        var (marina, rafael) = (Who(world, "Marina"), Who(world, "Rafael"));
+        var locus = Assert.Single(PowerGenome.Layout(world.Extraordinary));
+        Assert.Equal(1, PowerGenome.Dose(locus, PowerGenome.Of(world, marina))); // a dotada pelo cenário
+        LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.Hold(world, rafael, ["benzer"], world.CurrentDate.TotalHours);
+        Assert.Contains("benzer", world.CarrierOf(rafael.Id)!.PowerIds);
+        Assert.Equal(0, PowerGenome.Dose(locus, PowerGenome.Of(world, rafael)));
+    }
+
+    /// <summary>Quem morre sai do livro da fé; a conta das práticas do mundo fica.</summary>
+    [Fact]
+    public void The_dead_leave_the_faith_ledger()
+    {
+        var world = Couple(body: false).World;
+        var (paulo, rafael) = (Who(world, "Paulo"), Who(world, "Rafael"));
+        foreach (var npc in new[] { paulo, rafael }) FaithMechanic.Practiced(world, npc, "pray", Now(world));
+        string before = WorldSnapshot.CanonicalHash(world);
+        LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Ctx(world), paulo, LivingWorld.Domain.History.WorldEventKind.Death);
+        Assert.Equal([rafael.Id.Value], world.Faith!.Shifts.Select(s => s.Npc));
+        Assert.Equal(2, Tally(world, "pray"));
+        Assert.NotEqual(before, WorldSnapshot.CanonicalHash(world));
     }
 
     // ---------------- raro e herdado ----------------

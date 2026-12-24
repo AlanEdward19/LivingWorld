@@ -352,7 +352,7 @@ public static class Visits
                 else Decide(world, ctx, npc, host, state, rules);
                 return;
             case "inside":
-                if (now < state.UntilMs && HostStays(world, host, state, rules)) { Schedule(ctx, npc, state, NextCheck(rules, now, state.UntilMs)); return; }
+                if (state.Purpose is null ? now < state.UntilMs && HostStays(world, host, state, rules) : StillAsking(world, npc, host, state, rules, now)) { Schedule(ctx, npc, state, NextCheck(rules, state, now)); return; }
                 Leave(world, ctx, npc, state, rules); // #286: a estada acabou, ou quem recebeu saiu (o turno, a rua) ou foi dormir: a visita se despede e vai embora
                 return;
             default: // leave
@@ -456,23 +456,30 @@ public static class Visits
         if (world.Illness is { Cases.Count: > 0 } && host.Household is { } hostHome && world.FindHousehold(hostHome) is { } hosts) // #321: a visita recebida é contato com quem está na casa
             foreach (var id in hosts.Members)
                 if (world.FindNpc(id) is { IsAlive: true } member && (member.Id == host.Id || PlayerGround.InsideBuilding(world, member) == state.Building)) Illness.OnContact(world, ctx, visitor, member, "visit", now);
-        NextPhase(world, ctx, visitor, state, "inside", now + rules.StayMin * MinuteMs);
+        NextPhase(world, ctx, visitor, state, "inside", now + (state.Purpose is null ? rules.StayMin : rules.RingWaitMin) * MinuteMs); // #305: quem veio pelo dom não fica de visita: espera só a resposta
         state.Asker = null;
-        Schedule(ctx, visitor, state, NextCheck(rules, now, state.UntilMs));
+        Schedule(ctx, visitor, state, NextCheck(rules, state, now));
         if (PlayerHost(world, world.FindHousehold(host.Household!.Value)!, rules) is { } listener)
             Notify(world, listener, NoticeKind, Text(rules, first ? "enteredFirst" : "entered", visitor, listener, "{actor} entrou"), null);
         if (rules.StayInteraction.Length > 0 && PlayerGround.InsideBuilding(world, visitor) == state.Building && PlayerGround.InsideBuilding(world, host) == state.Building) // quem o jogador conduz no térreo não tem Interior: vale o chão do prédio
         {
             Beside(world, ctx, visitor, host, state.Building);
-            if (state.Purpose is not { } purpose || !SocialGifts.AskOnArrival(world, ctx, visitor, [host.Id, .. world.FindHousehold(host.Household!.Value)!.Members.Where(m => m != host.Id)], purpose)) // #305
-                SocialInteractions.Start(world, ctx, visitor, host, rules.StayInteraction);
+            if (state.Purpose is { } purpose) SocialGifts.AskOnArrival(world, ctx, visitor, [host.Id, .. world.FindHousehold(host.Household!.Value)!.Members.Where(m => m != host.Id)], purpose); // #305
+            else SocialInteractions.Start(world, ctx, visitor, host, rules.StayInteraction);
         }
 
         world.CareersChanged();
     }
 
     /// <summary>#286: o próximo olhar da estada: a cada <c>hostCheckMin</c> do dado (0: só o fim da estada).</summary>
-    private static long NextCheck(VisitRules rules, long now, long untilMs) => rules.HostCheckMin > 0 ? Math.Min(untilMs, now + rules.HostCheckMin * MinuteMs) : untilMs;
+    private static long NextCheck(VisitRules rules, VisitState state, long now) =>
+        state.Purpose is not null ? now + MinuteMs : rules.HostCheckMin > 0 ? Math.Min(state.UntilMs, now + rules.HostCheckMin * MinuteMs) : state.UntilMs;
+
+    /// <summary>#305: quem veio doente pelo dom fica enquanto o recebe ou, se é o jogador quem decide usá-lo, pelo tempo que se espera à porta; aliviado ou sem resposta, vai embora: doente não faz sala.</summary>
+    private static bool StillAsking(WorldState world, Npc npc, Npc? host, VisitState state, VisitRules rules, long now) =>
+        SocialInteractions.Active(npc)
+        || now < state.UntilMs && Illness.CaseOf(world, npc) is { EasedMs: 0 } && HostStays(world, host, state, rules)
+            && host is { ControllerId: not null } && !CriticalNeeds.FreeWill(world, host);
 
     /// <summary>#286: quem recebeu ainda está com a visita: vivo, acordado, fora do turno e em casa (ou à porta, ao alcance da campainha, a mesma régua do jogador e do NPC). Dona Lúcia ficou 4,5 h na casa do
     /// casal depois que Rafael, que a recebeu, saiu para o trabalho: a estada acaba pelo estado de quem recebe, não só pelo relógio ou pela conversa.</summary>

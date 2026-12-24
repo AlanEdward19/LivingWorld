@@ -147,7 +147,6 @@ public class LongLeisure295Tests
         var control = new (double MedianMin, List<int> PerWorkday, double Hours)[seeds.Length];
         Parallel.For(0, seeds.Length * 2, i => (i % 2 == 0 ? shipped : control)[i / 2] = Sittings(seeds[i / 2], root =>
         {
-            SandboxFixtures.WithoutFaith(root); // #305: os dois braços sem a fé (a régua é a da comida de fora). Com ela, em 96 sementes, a média é 3,40 (3,48 sem) e os dias acima de 7 são 9 em 1.724 (4 em 1.725)
             if (i % 2 == 1) SandboxFixtures.WithoutMealsOut349(root);
         }));
         List<int> days = shipped.SelectMany(s => s.PerWorkday).ToList(), before = control.SelectMany(s => s.PerWorkday).ToList();

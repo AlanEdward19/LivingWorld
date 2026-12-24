@@ -15,11 +15,12 @@ public static class FaithLoader
         if (node is null) return Result<FaithRules?>.Ok(null);
         if (node is not JsonObject o) return Fail($"{Root}: precisa ser um objeto {{base, levels, ...}}");
         if (!Number(o["base"], out double start) || start is < 0 or > 100) return Fail($"{Root}.base: de 0 a 100 (a fé de quem tem o caráter no meio)");
-        double jitter = 0, perYear = 0, fromAge = 0, drift = 1;
+        double jitter = 0, perYear = 0, fromAge = 0, drift = 1, shiftMax = 100;
         if (!Optional(o["jitter"], 0, 50, ref jitter)) return Fail($"{Root}.jitter: de 0 a 50 (o sorteio fixo de cada pessoa, para cada lado)");
         if (!Optional(o["perYear"], -5, 5, ref perYear)) return Fail($"{Root}.perYear: de -5 a 5 (pontos por ano de vida acima de fromAge)");
         if (!Optional(o["fromAge"], 0, 150, ref fromAge) || fromAge != Math.Floor(fromAge)) return Fail($"{Root}.fromAge: anos inteiros de 0 a 150");
         if (!Optional(o["driftPerDay"], 0, 100, ref drift)) return Fail($"{Root}.driftPerDay: de 0 a 100 (pontos por dia de volta ao que o caráter pede)");
+        if (!Optional(o["shiftMax"], 1, 100, ref shiftMax)) return Fail($"{Root}.shiftMax: de 1 a 100 (até onde o que a pessoa vive a afasta do que o caráter pede)");
 
         var traits = new SortedDictionary<string, double>(StringComparer.Ordinal);
         if (o["traits"] is { } traitNode)
@@ -54,7 +55,7 @@ public static class FaithLoader
 
         return levels[0].From > 0
             ? Fail($"{Root}.levels[0].from: a primeira faixa começa em 0")
-            : Result<FaithRules?>.Ok(new FaithRules(start, jitter, traits, perYear, (int)fromAge, drift, practices, levels));
+            : Result<FaithRules?>.Ok(new FaithRules(start, jitter, traits, perYear, (int)fromAge, drift, practices, levels, shiftMax));
     }
 
     private static Result<FaithRules?> Fail(string error) => Result<FaithRules?>.Fail(error);
