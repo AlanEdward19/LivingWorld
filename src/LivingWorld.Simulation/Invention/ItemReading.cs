@@ -6,7 +6,8 @@ namespace LivingWorld.Simulation.Invention;
 
 /// <summary>#179: o que se sabe de uma peça inventada ao olhá-la. A ideia geral é de qualquer um: <see cref="Load"/> diz se leva "less", "same" ou
 /// "more" do que uma pessoa nas costas ("none" = não funciona); <see cref="Wear"/>, se está "good", "worn" ou "failing" (os terços da vida). Os números
-/// só vêm para quem a usa ou possui: peso e carga em gramas, e a vida que resta em ‰ e em horas do mundo, se ninguém mais a gastar.</summary>
+/// só vêm para quem a usa ou possui: peso e carga em gramas, e a vida que resta em ‰ e em horas do mundo, se ninguém mais a gastar. A peça que voa
+/// (#178) não tem leitura.</summary>
 public sealed record ItemReading(
     string Load, string Wear,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? MassG = null,
@@ -20,6 +21,7 @@ public sealed record ItemReading(
     {
         if (world.InventionRules is not { Haul: not null } rules || world.Invention is not { } ledger
             || ledger.FindDesign(item.DesignId) is not { } design) return null;
+        if (ledger.IsAir(design.Id)) return null; // #178: mostrar o que ela ergue espera a aprovação do dono; a conta da água daria um número errado
         var (mass, capacity) = Measure(design, ledger.FunctionOf(design.Id), rules);
         capacity = capacity * item.QualityPm / 1000;
         long body = rules.FootCarryKg * 1000L;
