@@ -116,6 +116,21 @@ public class LastHunger1147Tests
         Assert.Null(world.Food!.Of(home.Id.Value)!.Trip!.Meal);
     }
 
+    /// <summary>Com menos de um dia de comida para a casa, o tédio não segura a compra (a bexiga e o banho seguram); com comida para dias, segura.</summary>
+    [Theory]
+    [InlineData("fun", 3, false)]
+    [InlineData("fun", 60, true)]
+    [InlineData("bladder", 3, true)]
+    [InlineData("hygiene", 3, true)]
+    public void Boredom_does_not_hold_the_groceries_of_an_almost_empty_house(string need, int food, bool holds)
+    {
+        var (world, marina, _, home) = Hourly(9);
+        Empty(home);
+        home.Deposit(Food, food);
+        Set(world, marina, need, 0);
+        Assert.Equal(holds, ObjectUsage.HasCriticalNeed(world, marina, Now(world), Groceries.CriticalFirst(world, marina, Now(world))));
+    }
+
     /// <summary>Quem não tem fome vê a de quem está em casa.</summary>
     [Theory]
     [InlineData(20, true)]

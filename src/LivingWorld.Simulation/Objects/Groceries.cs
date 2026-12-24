@@ -429,7 +429,9 @@ public static class Groceries
     /// <c>hungryBelow</c>, o sono também (#404: a cama espera a compra). O casal com a fome a 0, imundo e exausto ficava à toa das 18 h às 22 h com o mercado aberto, sem ir.</summary>
     public static Func<string, bool>? CriticalFirst(WorldState world, Npc npc, long nowMs)
     {
-        if (Of(world) is not { FirstBelowDays: > 0 } g || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || DaysOf(world, g, household, nowMs) is var days && days >= 0.25) return null;
+        if (Of(world) is not { FirstBelowDays: > 0 } g || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || DaysOf(world, g, household, nowMs) is var days && days >= Math.Max(EmptyDays, g.TopUp.BelowDays)) return null;
+        // #1147: o tédio não segura a compra de quem tem menos de um dia de comida para a casa: o pai com a diversão a 0 via TV até a hora do turno e voltava às 22 h, e os filhos passavam a noite com a despensa vazia
+        if (days >= EmptyDays) return CriticalNeeds.HourChain(world) && household.Members.Count > 1 ? id => id != "fun" : null;
         var vital = CriticalNeeds.RulesOf(world)?.SleepFirst;
         bool bedWaits = HungryAndEmpty(world, g, npc, days, nowMs);
         return id => id != "hunger" && (id == "sleep" ? !bedWaits : vital?.Contains(id) != false);
