@@ -130,6 +130,7 @@ func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: 
 	_clear()
 	visible = true
 	origin = p_origin
+	position.y = Grid.lift_of(p_origin) # #308: a casa em foco é montada no plano e fica no patamar do lote
 	_beside = beside_of.call(int(info.get("building", -1)))
 	_labels = labels
 	floor_count = int(info.floors)
@@ -167,7 +168,7 @@ func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: 
 		mesh.size = Vector3(Grid.CELL, 0.1, Grid.CELL)
 		slab.mesh = mesh
 		slab.material_override = _material(Color("8a4b3c"))
-		slab.position = Grid.to_world(cell)
+		slab.position = Grid.flat(cell)
 		roof.add_child(slab)
 		var lid := MeshInstance3D.new()
 		var lid_mesh := BoxMesh.new()
@@ -175,7 +176,7 @@ func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: 
 		lid.mesh = lid_mesh
 		lid.material_override = _material(Color("c8bba2"))
 		lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # o forro não escurece a casa: o sol segue o do mundo
-		lid.position = Grid.to_world(cell)
+		lid.position = Grid.flat(cell)
 		ceiling.add_child(lid)
 	add_child(roof)
 	add_child(ceiling)
@@ -307,7 +308,7 @@ func _footprint_center(factory, piece_id: String, yaw: float) -> Vector2:
 func _add_object(factory, piece_id: String, variation: int, cell: Vector2i, parent: Node3D, yaw: float = 0.0) -> Node3D:
 	var node: Node3D = factory.build(piece_id, variation)
 	var center := _footprint_center(factory, piece_id, yaw)
-	node.position += Grid.to_world(cell) + Vector3(center.x, 0.0, center.y) * Grid.CELL
+	node.position += Grid.flat(cell) + Vector3(center.x, 0.0, center.y) * Grid.CELL
 	node.rotation.y = yaw
 	parent.add_child(node)
 	var light: Dictionary = factory.light_of(piece_id)
@@ -434,7 +435,7 @@ static func _relative(node: Node, root: Node) -> Transform3D:
 
 func _register_point(piece_id: String, cell: Vector2i, parent: Node3D, center: Vector2 = Vector2.ZERO) -> void:
 	var level := int(parent.get_parent().position.y / Grid.floor_height()) if parent.get_parent() is Node3D else 0
-	object_points.append({"id": piece_id, "level": level, "position": Grid.to_world(cell, level * Grid.floor_height() + 0.35) + Vector3(center.x, 0.0, center.y) * Grid.CELL})
+	object_points.append({"id": piece_id, "level": level, "position": Grid.flat(cell, position.y + level * Grid.floor_height() + 0.35) + Vector3(center.x, 0.0, center.y) * Grid.CELL})
 
 
 ## Peças do andar visível (para a seleção): [{id, level, position}].
@@ -452,7 +453,7 @@ func _register_slot(piece_id: String, cell: Vector2i, yaw: float, level: int, ce
 	if not _use_slots.has(piece_id):
 		_use_slots[piece_id] = []
 	# #266: o ponto de uso é medido a partir do centro da pegada (o corpo deita no meio da cama de duas células)
-	_use_slots[piece_id].append({"base": Grid.to_world(cell, level * Grid.floor_height()) + Vector3(center.x, 0.0, center.y) * Grid.CELL, "yaw": yaw, "level": level, "fx": fx,
+	_use_slots[piece_id].append({"base": Grid.flat(cell, level * Grid.floor_height()) + Vector3(center.x, 0.0, center.y) * Grid.CELL, "yaw": yaw, "level": level, "fx": fx,
 		"cells": FurnitureFootprint.cells(cell, _footprints.get(piece_id, Vector2i(1, 1)), roundi(rad_to_deg(yaw))) if planned else []}) # #516: só a peça que o motor pôs diz quem está nela
 
 
@@ -465,7 +466,7 @@ func _add_piece(piece_id: String, cell: Vector2i, parent: Node3D) -> void:
 	mesh.size = Vector3(size[0], size[1], size[2])
 	node.mesh = mesh
 	node.material_override = _material(Color(String(spec.color)))
-	node.position = Grid.to_world(cell, size[1] / 2.0)
+	node.position = Grid.flat(cell, size[1] / 2.0)
 	parent.add_child(node)
 	_register_point(piece_id, cell, parent)
 	_register_piece(node)
@@ -480,11 +481,11 @@ func _add_cell(parent: Node3D, entry: Dictionary, level: int) -> void:
 		WALL_STONE, WALL_WOOD: # #226: a parede é painel fino (ver _add_panels); a célula dela é piso útil, como o resto do cômodo
 			mesh.size = Vector3(Grid.CELL, 0.08, Grid.CELL)
 			node.material_override = _floor_material(Vector2i(int(entry.cell.x), int(entry.cell.y)), level)
-			node.position = Grid.to_world(cell, 0.0)
+			node.position = Grid.flat(cell, 0.0)
 		STAIR: # #222: degraus que sobem até o andar de cima (antes um bloco chato)
 			mesh.size = Vector3(Grid.CELL, 0.06, Grid.CELL)
 			node.material_override = _material(Color("c9b896"), "planks")
-			node.position = Grid.to_world(cell, 0.0)
+			node.position = Grid.flat(cell, 0.0)
 			var steps := 6
 			for k in steps:
 				var step := MeshInstance3D.new()
@@ -493,16 +494,16 @@ func _add_cell(parent: Node3D, entry: Dictionary, level: int) -> void:
 				box.size = Vector3(Grid.CELL * 0.85, rise * (k + 1), Grid.CELL / float(steps))
 				step.mesh = box
 				step.material_override = _material(Color("b08a5a"), "wood")
-				step.position = Grid.to_world(cell, rise * (k + 1) / 2.0) + Vector3(0, 0, -Grid.CELL / 2.0 + Grid.CELL / float(steps) * (k + 0.5))
+				step.position = Grid.flat(cell, rise * (k + 1) / 2.0) + Vector3(0, 0, -Grid.CELL / 2.0 + Grid.CELL / float(steps) * (k + 0.5))
 				parent.add_child(step)
 		DOOR: # #226: a célula da porta é piso inteiro (a abertura e a verga ficam na aresta, ver _add_panels)
 			mesh.size = Vector3(Grid.CELL, 0.06, Grid.CELL)
 			node.material_override = _material(Color("8a6a43"), "planks")
-			node.position = Grid.to_world(cell, 0.0)
+			node.position = Grid.flat(cell, 0.0)
 		_:
 			mesh.size = Vector3(Grid.CELL, 0.08, Grid.CELL)
 			node.material_override = _floor_material(Vector2i(int(entry.cell.x), int(entry.cell.y)), level)
-			node.position = Grid.to_world(cell, 0.0)
+			node.position = Grid.flat(cell, 0.0)
 	node.mesh = mesh
 	parent.add_child(node)
 
@@ -682,7 +683,7 @@ func _add_panels(parent: Node3D, plan: Dictionary, level: int, walls: Array, doo
 		trim.position = Vector3(node.position.x, trim_box.size.y / 2.0, node.position.z)
 		parent.add_child(trim)
 		var panes := _add_window(parent, panel, level, center, box.size)
-		_walls.append({"node": node, "mesh": box, "cell": cell, "edge": node.position - Grid.to_world(cell, wall_height() / 2.0), "trim": trim, "panes": panes})
+		_walls.append({"node": node, "mesh": box, "cell": cell, "edge": node.position - Grid.flat(cell, wall_height() / 2.0), "trim": trim, "panes": panes})
 	_panels[level] = rects
 
 
@@ -850,7 +851,7 @@ func open_direction(from: Vector2, heading: Vector2) -> Vector2:
 
 ## #227: a caixa do andar visível no mundo (a câmera do jogador não sai dela) e as caixas dos painéis finos desse andar.
 func floor_box() -> AABB:
-	var base := current_floor * Grid.floor_height()
+	var base := position.y + current_floor * Grid.floor_height()
 	return AABB(Vector3(_bounds.position.x * Grid.CELL, base, _bounds.position.y * Grid.CELL),
 		Vector3(_bounds.size.x * Grid.CELL, Grid.floor_height(), _bounds.size.y * Grid.CELL))
 
@@ -858,7 +859,7 @@ func floor_box() -> AABB:
 ## #268: as caixas dos cômodos do andar visível (a planta do motor: o retângulo que cobre as células de cada um), no mesmo espaço de `floor_box`.
 func room_boxes() -> Array:
 	var out: Array = []
-	var base := current_floor * Grid.floor_height()
+	var base := position.y + current_floor * Grid.floor_height()
 	for rect: Rect2 in _room_rects.get(current_floor, []):
 		out.append(AABB(Vector3(rect.position.x * Grid.CELL, base, rect.position.y * Grid.CELL), Vector3(rect.size.x * Grid.CELL, Grid.floor_height(), rect.size.y * Grid.CELL)))
 	return out
@@ -922,7 +923,7 @@ func walls_between(ear: Vector3, at: Vector3) -> int:
 
 func wall_boxes() -> Array:
 	var out: Array = []
-	var base := current_floor * Grid.floor_height()
+	var base := position.y + current_floor * Grid.floor_height()
 	for rect: Rect2 in _panels.get(current_floor, []):
 		out.append(AABB(Vector3(rect.position.x * Grid.CELL, base, rect.position.y * Grid.CELL), Vector3(rect.size.x * Grid.CELL, wall_height(), rect.size.y * Grid.CELL)))
 	return out
@@ -1036,7 +1037,7 @@ func set_floor(level: int) -> void:
 ## #227: o forro aparece só com o jogador dentro e a câmera abaixo dele; de cima (maquete ou câmera alta) some e a casa se vê aberta.
 func update_ceiling(camera_y: float) -> void:
 	if ceiling != null:
-		ceiling.visible = immersive and camera_y < ceiling.position.y
+		ceiling.visible = immersive and camera_y < position.y + ceiling.position.y # #308: a câmera vem em altura do mundo; a casa, no patamar do lote
 
 
 const FADE_WALL_NEAR := 0.5 ## unidades: parede mais perto que isto da câmera some; some por inteiro e volta opaca até FADE_WALL_FAR
@@ -1338,7 +1339,7 @@ func adopt_switched(id: int, actor: Node3D, level: int) -> void:
 ## O corpo adotado volta a ser só do mundo: ao chão do térreo (a altura que a casa deu some com ela).
 func release_guided() -> void:
 	if _adopted != null and is_instance_valid(_adopted):
-		_set_height(_adopted, 0.0)
+		_set_height(_adopted, position.y)
 	_adopted = null
 	guided_id = -1
 
@@ -1346,7 +1347,7 @@ func release_guided() -> void:
 func place_guided(level: int) -> void:
 	if _adopted == null or not is_instance_valid(_adopted):
 		return
-	_set_height(_adopted, level * Grid.floor_height())
+	_set_height(_adopted, position.y + level * Grid.floor_height())
 	_adopted.set_meta("floor", level)
 
 
@@ -1382,6 +1383,8 @@ func set_occupants(occupants: Array) -> void:
 		var fresh: bool = actor == null
 		if actor == null:
 			actor = NpcFigure.create(self, id, cell, action, _labels, WorldStore.look_of(occupant.get("appearance")), figure_context)
+			actor.on_hills = false # #308: a casa já está no patamar do lote; dentro dela o chão é o piso
+			actor.position = Grid.flat(cell)
 			actor.set_detail(true) # #315: dentro da casa o corpo é o de perto (joelhos, cotovelos, rosto): sentar, deitar e as mãos no móvel
 			occupant_nodes[id] = actor
 		elif actor.spec.is_empty(): # o dado do motor chegou depois do boneco
@@ -1396,15 +1399,15 @@ func set_occupants(occupants: Array) -> void:
 		if actor.driven: # #226: o corpo do jogador anda pela posição fina (colisão nos painéis); a célula do motor só corrige o andar
 			actor.position.y = level * Grid.floor_height()
 		elif not body.is_empty():
-			bodies.append([actor, body, Grid.to_world(cell, level * Grid.floor_height()), fresh, entering])
+			bodies.append([actor, body, Grid.flat(cell, level * Grid.floor_height()), fresh, entering])
 		else:
-			var arriving: bool = use.active and not fresh and is_nan(actor.rest_yaw) and actor.position.distance_to(use.position) < 2.5
+			var arriving: bool = use.active and not fresh and is_nan(actor.rest_yaw) and actor.position.distance_to(use.position) < 2.5 and _same_level(actor, use.position)
 			# #627: ainda a caminho da mesma peça (o retrato da casa chegou de novo no meio da ida): segue andando, não aparece nela
 			var on_the_way: bool = use.active and actor.is_moving() and actor._to.distance_to(use.position) < 0.02
 			if arriving: # #315: entra no uso andando até a peça; ao parar vira para onde ela manda e a pose mistura (sentar, deitar)
 				actor.glide_to(use.position, pace_seconds.call(id, actor.position, use.position))
 			elif not on_the_way:
-				actor.place(use.position if use.active else Grid.to_world(cell, level * Grid.floor_height()))
+				actor.place(use.position if use.active else Grid.flat(cell, level * Grid.floor_height()))
 				actor.rotation.y = use.facing if use.active else actor.rotation.y
 			actor.rest_yaw = use.facing if use.active else NAN
 			_fit_work(actor, cell, level, use.active)
@@ -1749,11 +1752,16 @@ func _body_of(occupant: Dictionary) -> Dictionary:
 	return {"pose": String(body.pose), "with": int(body.with) if body.get("with") != null else -1}
 
 
+## #600: o corpo está no andar do ponto `at`? De outro andar ele não desliza até lá (atravessaria o piso): aparece no andar dele.
+static func _same_level(actor: Node3D, at: Vector3) -> bool:
+	return absf(actor.position.y - at.y) < Grid.floor_height() * 0.5
+
+
 ## #320: quem caiu fica no chão onde estava (sem saltar para o meio da célula, virado como vinha); quem acode se ajoelha ao lado do peito de
 ## quem caiu (pelo lado em que chegou), de frente para ele, e chega andando. Sem o caído à vista, ajoelha na própria célula.
 func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, entering: bool) -> void:
 	if body.pose != "kneel":
-		if fresh or Vector2(actor.spot().x - spot.x, actor.spot().z - spot.z).length() > 0.75:
+		if fresh or not _same_level(actor, spot) or Vector2(actor.spot().x - spot.x, actor.spot().z - spot.z).length() > 0.75:
 			actor.place(spot)
 		if entering or fresh:
 			actor.glide_to(actor.spot(), 0.05) # para onde está (a passada em curso não continua)
@@ -1775,7 +1783,7 @@ func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, en
 	actor.rest_yaw = atan2(chest.x - at.x, chest.z - at.z)
 	if actor.spot().distance_to(at) < 0.02 or (actor.is_moving() and actor._to.distance_to(at) < 0.02):
 		return
-	if not fresh and actor.veil == null and actor.position.distance_to(at) < 2.5:
+	if not fresh and actor.veil == null and actor.position.distance_to(at) < 2.5 and _same_level(actor, at):
 		actor.glide_to(at, pace_seconds.call(actor.npc_id, actor.position, at)) # vai acudir no passo dele
 	else:
 		actor.place(at)
@@ -1901,7 +1909,7 @@ func set_view_direction(direction: Vector3) -> void:
 	_view_dir = flat
 	for wall in _walls:
 		var cell: Vector2i = wall.cell
-		var offset := Grid.to_world(cell) + Vector3(wall.get("edge", Vector3.ZERO)) * 2.0 - _center
+		var offset := Grid.flat(cell) + Vector3(wall.get("edge", Vector3.ZERO)) * 2.0 - _center
 		var near: bool = not immersive and offset.dot(flat) > 0.4
 		var wall_node: Node3D = wall.node
 		if wall.get("lintel", false): # a verga some no lado cortado (a parede ali está na altura do joelho)

@@ -26,12 +26,16 @@ public sealed record PowerFormView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Refusal,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
 
+/// <summary>#1155: algo que o enfraquece agora: a força (0 a 100) e o tipo, omitido enquanto ele não descobriu o que é.</summary>
+public sealed record PowerWeakenedView([property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Type, double Strength);
+
 /// <summary>ADR-0073: tudo o que o jogador precisa para listar, usar, carregar e trocar de forma. Só lê.</summary>
 public sealed record PowersView(
     bool Manifested, double Energy, double EnergyMax, double EnergyPerSecond, bool Charging, double Mastery,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FormId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? FormEndsInMs,
-    IReadOnlyList<PowerView> Powers, IReadOnlyList<PowerFormView> Forms)
+    IReadOnlyList<PowerView> Powers, IReadOnlyList<PowerFormView> Forms,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PowerWeakenedView>? Weakened = null)
 {
     public static PowersView Of(WorldState world, TickContext ctx, Npc npc)
     {
@@ -61,6 +65,7 @@ public sealed record PowersView(
                 return new PowerFormView(found.Form.Id, found.Power.Id, PowerForms.Knows(carrier, found.Form), carrier.Runtime?.FormId == found.Form.Id,
                     found.Form.Learn, found.Form.Costs, found.Form.Scale, found.Form.DrainPerSecond, found.Form.DurationMs,
                     PowerCasts.ReadyInMs(world, carrier, PowerForms.TimerKey(found.Form.Id)), refusal is null, found.Form.EffectId, refusal, found.Form.Name);
-            }).ToList());
+            }).ToList(),
+            PowerWeakness.Felt(npc, carrier));
     }
 }

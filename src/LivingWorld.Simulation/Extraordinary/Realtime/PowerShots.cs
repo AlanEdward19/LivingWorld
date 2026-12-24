@@ -183,7 +183,7 @@ public static class PowerShots
         long now = world.CurrentDate.TotalMilliseconds;
         var bodies = Struck(world, npc, targetId, shot, from, stop);
         foreach (var body in bodies)
-            PowerCombat.Hit(world, ctx, npc, body, shot.Type, shot.Damage * Falloff(world, shot, stop, body), now, sinceMs: use.StartMs);
+            PowerCombat.Hit(world, ctx, npc, body, shot.Type, shot.Damage * Falloff(world, shot, stop, body), now, sinceMs: use.StartMs, powerId: use.PowerId);
         if (targetId != npc.Id.Value && bodies.TrueForAll(b => b.Id.Value != targetId) && world.FindNpc(new NpcId(targetId)) is { IsAlive: true } missed)
             PlayerCombat.NoteIncoming(missed, CombatOutcome.Missed, 0, npc.Id.Value, now);
         if (shot.Kind == PowerShotKind.Burst) StructureDamage.Blast(world, ctx, npc, stop, shot);

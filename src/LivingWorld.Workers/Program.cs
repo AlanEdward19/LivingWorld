@@ -110,12 +110,22 @@ if (args.Length == 3 && args[0] == "lodging-hash")
 
 // Modo CLI usado pelo teste de determinismo entre processos: calcula os
 // hashes de um cenário e sai, sem subir o host. `dotnet <dll> hash <seed> <ticks>`.
-if (args.Length == 3 && args[0] == "hash")
+if (args.Length is 3 or 4 && args[0] == "hash")
 {
     var seed = ulong.Parse(args[1]);
     var ticks = long.Parse(args[2]);
-    var (canonical, volatileHash) = ScenarioRunner.RunAndHash(seed, ticks);
+    var (canonical, volatileHash) = ScenarioRunner.RunAndHash(seed, ticks, args.Length == 4 ? args[3] : "default");
     Console.WriteLine($"{canonical};{volatileHash}");
+    return 0;
+}
+
+// #166: as doenças que nasceram no mundo (mutação e salto de bicho), em ordem, com todos os parâmetros. O teste de dois processos
+// exige o mesmo texto. `dotnet <dll> disease-ledger <seed> <ticks>`.
+if (args.Length == 3 && args[0] == "disease-ledger")
+{
+    var (world, clock) = ScenarioRunner.Create(ulong.Parse(args[1]));
+    clock.Run(world, long.Parse(args[2]));
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(world.Diseases));
     return 0;
 }
 
@@ -209,6 +219,18 @@ if (args.Length == 3 && args[0] == "disease-hash")
     var (world, clock) = ScenarioRunner.Create(ulong.Parse(args[1]), diseaseRules: disease);
     clock.Run(world, long.Parse(args[2]));
     Console.WriteLine($"{WorldSnapshot.CanonicalHash(world)};{world.Infections.Count};{world.Npcs.Count(n => !n.IsAlive)}");
+    return 0;
+}
+
+// #115: vila com cultura ligada; o teste de dois processos exige as mesmas culturas, na mesma ordem, e o mesmo hash.
+// `dotnet <dll> culture-hash <seed> <ticks>`: hash canônico, depois `id:cultura-mãe:cidade:tick` de cada cultura.
+if (args.Length == 3 && args[0] == "culture-hash")
+{
+    // limiar baixo e uma virada só: a cisão cabe no horizonte do teste
+    var cultures = new LivingWorld.Domain.Cultures.CultureRules { SplitDistance = 0.05, SplitYears = 1, PersonalSpread = 10 };
+    var (world, clock) = ScenarioRunner.Create(ulong.Parse(args[1]), initialPopulation: 100, cultureRules: cultures);
+    clock.Run(world, long.Parse(args[2]));
+    Console.WriteLine($"{WorldSnapshot.CanonicalHash(world)};{string.Join(',', world.Cultures!.Cultures.Select(c => $"{c.Id}:{c.Parent}:{c.City}:{c.FoundedAtTick}"))}");
     return 0;
 }
 
