@@ -3,6 +3,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Invention;
@@ -152,6 +153,46 @@ public class AirWorldTests
         InventionIntake.OnTravelArrived(world, who, from, to, world.CurrentDate.TotalHours, ctx);
         Assert.Equal((1, 0), (world.InventionTally.AirAboardTrips, world.InventionTally.FootWaterTrips));
         Assert.Null(world.Invention!.AirMindOf(who.Id.Value)); // não perdeu tempo na água
+    }
+
+    /// <summary>#872: quem vira no meio paga o trecho andado pelo que a ida inteira foi (o vento da saída e o rumo que tinha), e a ida nova sai dali com o vento de agora.</summary>
+    [Theory]
+    [InlineData(50, 1, 0)]
+    [InlineData(150, 0, 1)]
+    public void Who_turns_midway_pays_the_stretch_by_the_way_it_was_left(int wind, int flown, int waded)
+    {
+        var (world, who, from, to, ctx) = Leave(cargo: false, wind);
+        who.ExitBuilding();
+        who.SetTravelPurpose(LivingWorld.Domain.Behavior.ActionType.Work);
+        who.SetTravelLeg(to, who.ActionStartedAtMs + 4 * WorldMillis.PerHour);
+        world.CurrentDate = world.CurrentDate.AddHours(3);
+        world.TickDeltaMs = 2000;
+        long now = world.CurrentDate.TotalMilliseconds;
+        var here = TravelPose.CellAt(world, who, now);
+        Assert.True(here != from && here != to && WaterCrossing.CellsBetween(world.Map, from, here) > 0, "a premissa é estar no meio, com água atrás");
+        for (int y = 0; y < world.Map.Height; y++)
+            for (int x = 0; x < world.Map.Width; x++) Blow(world, new CellCoord(x, y), 200 - wind, 270); // o tempo virou: quem voou não voaria, e quem foi a pé também não
+
+        Assert.True(BehaviorDecisionSystem.TurnOnTheWay(world, ctx, who, from, now));
+
+        Assert.Equal((flown, waded), (world.InventionTally.AirAboardTrips, world.InventionTally.FootWaterTrips));
+        Assert.Equal(here, who.TravelOrigin);
+    }
+
+    /// <summary>#614: quem parte da bancada ou da cama sai de onde o corpo está: é dali que a ida pelo ar conta.</summary>
+    [Fact]
+    public void The_flight_counts_from_where_the_body_left()
+    {
+        var (world, who, from, to, ctx) = Leave(cargo: false, wind: 50);
+        long usual = Mobility.TravelMs(world, who, from, to, 1.0);
+        who.MoveTo(new CellCoord(from.X, from.Y + 1), world.CurrentDate.TotalHours);
+        who.SetTravelFrom(from);
+        AirCrossing.OnDeparture(world, who);
+        Blow(world, from, 150, 90);
+
+        Assert.Equal(usual, Mobility.TravelMs(world, who, from, to, 1.0));
+        InventionIntake.OnTravelArrived(world, who, from, to, world.CurrentDate.TotalHours, ctx);
+        Assert.Equal(1, world.InventionTally.AirAboardTrips);
     }
 
     [Fact]

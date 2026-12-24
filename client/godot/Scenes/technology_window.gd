@@ -6,7 +6,7 @@ const WorldTime := preload("res://Contract/world_time.gd")
 signal closed()
 signal warning(text: String)
 
-const FUNCTIONS := {"crossing": "atravessar a água", "carry": "carregar coisas", "haul": "levar carga por terra", "air": "ir pelo ar"} ## o que a sonda diz que a peça faz
+const FUNCTIONS := {"crossing": "atravessar a água", "carry": "carregar coisas", "haul": "levar carga por terra", "air": "ir pelo ar", "signal": "avisar de longe"} ## o que a sonda diz que a peça faz
 
 var api
 var date_of: Callable = func(tick: int) -> String: return "tick %d" % tick

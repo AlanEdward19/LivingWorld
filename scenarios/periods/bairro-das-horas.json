@@ -545,6 +545,7 @@
     "Streets": {"Pavement": {"Street": "Stone", "Sidewalk": "Gravel", "SidewalkWidth": 1}, "ClearAroundBuildingsCells": 4}
   },
   "Paving": {"Enabled": true},
+  "TownHistory": {},
   "CitiesEnabled": true,
   "FoodShortageThreshold": 0.1,
   "HousingShortageThreshold": 0.1,

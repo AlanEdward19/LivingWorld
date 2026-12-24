@@ -15,7 +15,7 @@ namespace LivingWorld.Simulation.Invention;
 /// sonda. Nenhum nome aqui: a peça presa por linha leva a linha para a outra margem; a que ergue uma pessoa a leva a bordo.</summary>
 internal static class AirInvention
 {
-    public const byte Function = 3;
+    public const byte Function = 4;
 
     /// <summary>O que a física diz que a ideia resolve: levar gente, levar a linha ou nada; como falha e quanto vale a pena.</summary>
     internal readonly record struct Judgment(bool Works, bool Aboard, FailureMode Failure, long Score);

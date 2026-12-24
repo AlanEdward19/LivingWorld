@@ -476,6 +476,7 @@
   "Paving": {
     "Enabled": true
   },
+  "TownHistory": {},
   "CitiesEnabled": true,
   "CityLayout": {
     "Sizes": {

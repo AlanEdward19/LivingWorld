@@ -29,19 +29,19 @@ internal static class AirCrossing
     {
         if (world.Invention is not { AirDesigns: not null } ledger || world.InventionRules!.Air is null) return;
         if (npc.Household is not { } h || !ledger.HasFlyer(h.Value)) { ledger.ForgetAirTrip(npc.Id.Value); return; }
-        var from = npc.CurrentLocation;
+        var from = npc.TravelOrigin;
         var row = WeatherNow.RowAt(world, from);
         ledger.PutAirTrip(new AirTrip(npc.Id.Value, npc.ActionStartedAtMs, from.X, from.Y, row?.WindDecims ?? -1, row?.WindFromDeg ?? 0, ledger.NextItemId));
     }
 
     /// <summary>A travessia pelo ar mais barata: para quem está a caminho, com o vento da saída e o que levou; para os outros (e para quem está de
     /// saída, <paramref name="leaving"/>), com o vento de agora e as peças à mão. Nulo se nenhuma serve.</summary>
-    internal static Passage? Of(WorldState world, Npc? npc, long householdId, int water, CellCoord from, CellCoord to, bool leaving = false)
+    internal static Passage? Of(WorldState world, Npc? npc, long householdId, int water, CellCoord from, CellCoord to, bool leaving = false, AirTrip? paid = null)
     {
         var rules = world.InventionRules!;
         if (water <= 0 || rules.Air is not { } air || world.Invention!.FlyersAt(householdId) is not { } flyers) return null;
-        AirTrip? trip = null;
-        if (!leaving && npc is { CurrentAction: ActionType.Travel } && from == npc.CurrentLocation)
+        AirTrip? trip = paid;
+        if (trip is null && !leaving && npc is { CurrentAction: ActionType.Travel } && from == npc.TravelOrigin)
         {
             if (world.Invention.AirTripOf(npc.Id.Value) is not { } left || left.StartMs != npc.ActionStartedAtMs) return null; // saiu sem peça que voa
             if (left.FromX == from.X && left.FromY == from.Y) trip = left; // senão já chegou, e pensa na próxima ida
@@ -72,6 +72,18 @@ internal static class AirCrossing
         }
     }
 
+    /// <summary>A ida que saiu em <paramref name="startMs"/> foi pelo ar? A ida inteira, com o vento da saída, mesmo que se pague só o trecho andado:
+    /// quem vira no meio não muda o que fez até ali. Com a água dela e as horas que poupou.</summary>
+    internal static (Passage How, int Water, double SavedHours)? Flown(WorldState world, Npc npc, long householdId, int craft, CellCoord from, CellCoord heading, long startMs)
+    {
+        if (world.Invention!.AirTripOf(npc.Id.Value) is not { } trip || trip.StartMs != startMs || trip.FromX != from.X || trip.FromY != from.Y) return null;
+        int water = LivingWorld.Simulation.Cities.Streets.StreetRoutes.WaterCells(world, from, heading);
+        if (water <= 0 || Of(world, npc, householdId, water, from, heading, paid: trip) is not { } how) return null;
+        var (foot, byCraft) = WaterCrossing.Hours(world, water, craft);
+        double usual = Math.Min(foot, byCraft);
+        return how.ExtraCost < usual ? (how, water, usual - how.ExtraCost) : null;
+    }
+
     /// <summary>A velocidade (mm/s) com que a peça leva esta pessoa hoje; nulo se não a ergue, se o vento é forte demais ou sopra para outro lado.</summary>
     private static int? Aboard(InventionRules rules, in Flight f, long metres, long riderG, int wind, int? windFrom, CellCoord from, CellCoord to, short qualityPm)
     {
@@ -96,11 +108,11 @@ internal static class AirCrossing
 
     /// <summary>A chegada de quem foi pelo ar: conta a viagem, mostra a peça a quem está perto e, a bordo, arrisca a queda (agendada para a hora
     /// seguinte: ninguém morre no meio da decisão dos outros).</summary>
-    internal static void OnArrived(WorldState world, Scheduling.TickContext? ctx, Npc npc, CellCoord destination, in Passage passage, double usualExtra)
+    internal static void OnArrived(WorldState world, Scheduling.TickContext? ctx, Npc npc, CellCoord destination, in Passage passage, double savedHours)
     {
         var tally = world.InventionTally;
         if (passage.Aboard) tally.AirAboardTrips++; else tally.AirLineTrips++;
-        tally.HoursSavedX10 += (long)Math.Round(10 * (usualExtra - passage.ExtraCost));
+        tally.HoursSavedX10 += (long)Math.Round(10 * savedHours);
         InventionIntake.Sighted(world, npc, destination, passage.DesignId);
         if (!passage.Aboard || ctx is null) return;
         var air = world.InventionRules!.Air!;

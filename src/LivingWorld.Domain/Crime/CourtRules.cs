@@ -112,6 +112,11 @@ public sealed record CourtRules
     public double AidRefusal { get; init; } = 0.6;
     public double ViolentFameFactor { get; init; } = 1.3;
 
+    /// <summary>#1258: o costume de deixar o lactente em casa quando a mãe é presa. Falso (o costume documentado): ele vai com ela para a
+    /// cela e volta com ela. Fora do mundo salvo enquanto falso.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NurslingStaysHome { get; init; }
+
     /// <summary>O primeiro campo fora da faixa, com o nome dele, ou nulo se todos valem.</summary>
     public string? Invalid()
     {

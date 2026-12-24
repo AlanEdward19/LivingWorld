@@ -65,6 +65,7 @@ public static partial class ScenarioRunner
         new OutbreakSystem(),
         new LivingWorld.Simulation.Cities.Streets.PavingTechniqueSystem(),
         new LivingWorld.Simulation.Invention.InventionSystem(),
+        new LivingWorld.Simulation.History.Towns.TownHistorySystem(), // #827: a fome do ano, contada uma vez
         new FactToReportConversionScheduler(),
         new BookRediscoverySystem(),
         new ColdArchiveSystem(),
