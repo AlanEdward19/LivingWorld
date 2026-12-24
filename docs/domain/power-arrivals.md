@@ -27,11 +27,11 @@ cópia dele e não muda. Um pacote soma os seus: as listas `Biology`, `Training`
 
 | O que aconteceu | Vezes | Mundos |
 |---|---|---|
-| Alguém de outro mundo achado e criado; o corpo ou o sangue dele despertou depois | 6; 4 | 4; 3 |
+| Alguém de outro mundo achado e criado; o corpo ou o sangue dele despertou depois | 6; 3 | 4; 2 |
 | Objeto que veio junto | 4 | 3 |
-| Pedra que caiu e foi achada; alguém que mudou por morar perto dela | 6; 8 | 6; 4 |
+| Pedra que caiu e foi achada; alguém que mudou por morar perto dela | 6; 8 | 6; 3 |
 | Objeto feito da pedra | 6 | 6 |
-| Esforço de anos | 17 | 8 |
+| Esforço de anos | 29 | 14 |
 
 A taxa de quedas (`PerKm2Year` 6e-6) é escolha de ficção: dá 0,4 por século no círculo de 15 km em que se vê a queda.
 
