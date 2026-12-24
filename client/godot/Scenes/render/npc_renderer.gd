@@ -23,6 +23,7 @@ const SideRoom := preload("res://Scenes/render/side_room.gd")
 const GiveWay := preload("res://Scenes/render/give_way.gd")
 const CavePlaces := preload("res://Scenes/cave_places.gd")
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
+const DesignMesh := preload("res://Scenes/render/design_mesh.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
 const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a posição, o cliente só interpola
@@ -1192,6 +1193,9 @@ func _aim(actor, npc: Dictionary) -> void:
 func _apply_held(actor, design_id: int) -> void:
 	var body = design_of.call(design_id)
 	if body is Dictionary:
+		if not DesignMesh.carry_point(body).is_empty():
+			actor.set_held_design(body)
+			return
 		var parts: Array = body.get("parts", [])
 		var materials: Array = body.get("materials", [])
 		var shape := String(parts[0].get("shape", "cylinder")) if not parts.is_empty() else "cylinder"

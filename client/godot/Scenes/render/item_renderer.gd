@@ -55,6 +55,45 @@ func look_of(design_id: int, shape: String, material: int) -> Dictionary:
 	return {"shape": shape if shape in SHAPES else "box", "color": MATERIAL_PALETTE[posmod(material, MATERIAL_PALETTE.size())]}
 
 
+## #47: a peça com as partes e o tamanho que o motor mediu (uma instância por parte, nas mesmas quatro malhas); devolve a altura dela, ou 0 se o
+## design ainda não chegou ou não diz como se usa (fica a forma genérica).
+func _measured(design_id: int, at: Vector3, lists: Dictionary) -> float:
+	var body = design_of.call(design_id)
+	if not (body is Dictionary) or not (body.get("usePoints") is Array):
+		return 0.0
+	var colors := {}
+	for look in body.get("materials", []):
+		colors[int(look.id)] = Color(String(look.get("color", "#8a6a43")))
+	var unit := Grid.units(1.0)
+	var laid := Transform3D(Grid.laid(Basis.from_scale(Vector3.ONE * unit), at), at) # #308: na encosta a peça se deita nela: nem ponta enterrada, nem ponta no ar
+	var top := 0.0
+	for part in body.get("parts", []):
+		var shape := String(part.shape)
+		if not lists.has(shape):
+			continue
+		var place := part_transform(part)
+		top = maxf(top, (place * AABB(Vector3.ONE * -0.5, Vector3.ONE)).end.y * unit)
+		lists[shape].append([laid * place, colors.get(int(part.material), MATERIAL_PALETTE[0])])
+	return top
+
+
+## Da malha de lado 1 (`Props.shape_mesh`) à parte medida, em metros: o tamanho, o deitar do eixo e o lugar dela na peça.
+static func part_transform(part: Dictionary) -> Transform3D:
+	var size: Array = part.size
+	var by := Vector3.ONE
+	match String(part.shape):
+		"cylinder":
+			by = Vector3(float(size[0]) * 2.0, float(size[1]), float(size[0]) * 2.0)
+		"capsule":
+			by = Vector3(float(size[0]) / 0.3, float(size[1]), float(size[0]) / 0.3)
+		"sphere":
+			by = Vector3.ONE * float(size[0]) * 2.0
+		_:
+			by = Vector3(float(size[0]), float(size[1]), float(size[2]))
+	var turn := Basis(Vector3.BACK, PI / 2.0) if String(part.get("axis", "")) == "x" else Basis()
+	return Transform3D(turn * Basis.from_scale(by), Vector3(float(part.offset[0]), float(part.offset[1]), float(part.offset[2])))
+
+
 func _covered() -> Dictionary:
 	var cells := {}
 	for building in store.buildings.values():
@@ -117,6 +156,10 @@ func rebuild() -> void:
 			continue
 		var look := look_of(int(object.design_id), String(object.shape), int(object.material))
 		var at := _grounded(Grid.to_world(object.cell) + Vector3(-0.2, 0, 0.2))
+		var top := _measured(int(object.design_id), at, lists)
+		if top > 0.0:
+			positions["item:%d" % int(id)] = at + Vector3(0, top, 0)
+			continue
 		lists[look.shape].append([Transform3D(Basis().scaled(Vector3.ONE * SIZE), at + Vector3(0, SIZE / 2.0, 0)), look.color])
 		positions["item:%d" % int(id)] = at + Vector3(0, SIZE, 0)
 	for shape in SHAPES:
