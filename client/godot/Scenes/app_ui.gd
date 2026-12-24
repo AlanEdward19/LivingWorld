@@ -382,6 +382,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 		app.frame_conversation(id) # #631: a câmera põe os dois no quadro (o painel fica na coluna da direita)
 		app.conversation.attach(id, name if name != "" else app.registry.person_name(id), session)) # #631: o T não passa pela lista de ofertas: o nome vem de quem é
 	app.player_hud.input_blocked = func() -> bool: return app.modal.active or (app.multiverse != null and app.multiverse.holds_body()) # #240: qualquer popup aberto, não só a conversa; #695: sob a passagem o corpo não anda
+	app.player_hud.crossing = func() -> bool: return app.multiverse != null and app.multiverse.holds_body()
 	app.player_hud.target_changed.connect(app._on_player_target)
 	app.player_hud.placed.connect(app._on_player_placed)
 	app.player_hud.carried.connect(app._on_body_carried) # #956

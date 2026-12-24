@@ -1663,6 +1663,7 @@ func _end_glide() -> void:
 
 ## Saiu do personagem: a câmera volta à isométrica do espectador e para de segui-lo.
 func player_released() -> void:
+	set_date_known(true) # #1167: quem não sabia era ele
 	if _glide_t >= 0.0: # #252: saiu no meio do deslize da troca de corpo
 		_glide_t = -1.0
 		if _glide_anchor != null and is_instance_valid(_glide_anchor):

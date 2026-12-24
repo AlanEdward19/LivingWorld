@@ -1,4 +1,5 @@
 using LivingWorld.Api.Multiverse;
+using LivingWorld.Api.Players;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
@@ -6,6 +7,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
@@ -317,7 +319,7 @@ public class PassageTravelTests
         var body = PlayerCommands.ControlledBy(world, Player)!;
         var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
         Assert.True(LostInTime.Is(reopened, body.Id));
-        if (talks) LostInTime.Talked(world, Context(world), body, world.Npcs.First(n => n.IsAlive && n.Id != body.Id));
+        if (talks) LostInTime.Talked(world, body, world.Npcs.First(n => n.IsAlive && n.Id != body.Id));
         else
         {
             for (int h = 0; h < 26; h++)
@@ -397,5 +399,140 @@ public class PassageTravelTests
         Assert.DoesNotContain(mine.Facts, f => f.Id == 910_001);
         Assert.Equal(all.Instants, mine.Instants);
         Assert.All(mine.Facts, f => Assert.True(f.Participants.Count == 0 || f.Participants.Any(p => p == me.Id.Value || met.Contains(p))));
+    }
+
+    /// <summary>#1167: quem não sabe que dia é e sai do jogo antes de viver o dia não o perde: ele recomeça na volta. Quem morre ou parte deixa a conta daqui.</summary>
+    [Fact]
+    public void The_day_that_tells_the_date_waits_for_who_is_away()
+    {
+        using var host = new MultiverseHost(rules: Rules(), powers: Powers("multiverse.jump:3600"));
+        host.Live(6);
+        Embodied(host);
+        Assert.True(host.Service.Jump(3 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)).Ok);
+        host.Through(Player);
+        var world = host.World;
+        var id = PlayerCommands.ControlledBy(world, Player)!.Id;
+        PlayerAway.Leave(world, Context(world), world.FindNpc(id)!);
+        host.LiveHours(30);
+        Assert.True(LostInTime.Is(world, id));
+        PlayerAway.Return(world, Context(world), world.FindNpc(id)!);
+        host.LiveHours(25);
+        Assert.False(LostInTime.Is(world, id));
+
+        foreach (bool dies in new[] { true, false })
+        {
+            var other = Adult(world, dies ? 1 : 2);
+            world.TouchMultiverse().LostTrack(other.Id);
+            LostInTime.LiveADay(world, Context(world), other);
+            if (dies)
+            {
+                other.Die(world.CurrentDate);
+                host.LiveHours(25);
+                Assert.False(LostInTime.Is(world, other.Id));
+                continue;
+            }
+            var capsule = Crossing.Leave(world, Context(world), other, 77);
+            Assert.False(LostInTime.Is(world, other.Id));
+            Assert.True(capsule.Undated); // e leva a dúvida consigo: chegar perto da mesma data não conta que dia é
+            Crossing.Undo(world, Context(world), Assert.Single(world.Multiverse!.Absent, a => a.Home == other.Id));
+            Assert.True(LostInTime.Is(world, other.Id));
+        }
+    }
+
+    /// <summary>#1167: a conversa que o jogador puxa com qualquer pessoa também conta que dia é.</summary>
+    [Fact]
+    public void Talking_to_someone_tells_the_date()
+    {
+        using var host = new MultiverseHost(rules: Rules(), powers: Powers("multiverse.jump:3600"));
+        host.Live(6);
+        var me = Embodied(host);
+        var world = host.World;
+        var other = world.Npcs.First(n => n.IsAlive && n.Id != me.Id && n.AgeYears(world.CurrentDate) > 17 && !world.Relationships.ContainsKey(new RelationshipKey(n.Id, me.Id)));
+        Ready(world, other, me.CurrentLocation, gifted: false);
+        world.TouchMultiverse().LostTrack(me.Id);
+        Assert.False(host.Service.Passages(Player)!.DateKnown);
+        var said = PlayerInteractions.Interact(world, Context(world), me, "person", other.Id.Value, "talk");
+        Assert.True(said.IsSuccess, said.Error);
+        Assert.True(host.Service.Passages(Player)!.DateKnown);
+    }
+
+    /// <summary>#1167: a passagem só anda com o tempo correndo. Parado por quem joga, começar o solta; parado por quem administra, não começa.</summary>
+    [Fact]
+    public void A_stopped_clock_never_holds_a_passage()
+    {
+        using var host = new MultiverseHost(rules: Rules(), powers: Powers("multiverse.jump:3600"));
+        host.Live(6);
+        var me = Embodied(host);
+        host.Simulation.Pause();
+        var refused = host.Service.Jump(3 * DayMs, true, null, Player, host.Service.VoyagerOf(Player));
+        Assert.Equal((409, true), (refused.Status, refused.Error.Contains("parado", StringComparison.Ordinal)));
+        Assert.Equal((null, 90), (host.World.Multiverse!.Ongoing, me.Health)); // nem começou nem cobrou
+        host.Simulation.Resume();
+        Assert.Equal(200, host.Gateway.Execute(Player, new PlayerCommandRequest(PlayerCommandKind.Speed, Speed: 0)).Status);
+        Assert.True(host.Simulation.PlayerPaused(host.World));
+        Assert.True(host.Service.Jump(3 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)).Ok);
+        Assert.False(host.Simulation.PlayerPaused(host.World));
+    }
+
+    /// <summary>#1167: a prévia soma o que o preparo cobra ao preço do poder: o que ela libera, o motor começa.</summary>
+    [Fact]
+    public void The_preview_refuses_what_the_preparation_cannot_charge()
+    {
+        var rules = Rules();
+        var passage = rules.Passages![0];
+        rules = rules with { Passages = [passage with { Prepare = passage.Prepare with { Costs = ["carrier.health:10"] } }] };
+        using var host = new MultiverseHost(rules: rules, powers: Powers("multiverse.jump:3600"));
+        host.Live(6);
+        var me = Embodied(host);
+        foreach (int health in new[] { 12, 90 })
+        {
+            me.SetHealth(health);
+            bool allowed = host.Service.Preview(3 * DayMs, null, Player).Value!.Passage!.Refusal is null;
+            Assert.Equal(health == 90, allowed);
+            Assert.Equal(allowed, host.Service.Jump(3 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)).Ok);
+        }
+    }
+
+    /// <summary>#1167: morrer no meio do preparo acaba com a passagem, e quem jogava já não conduz ninguém.</summary>
+    [Fact]
+    public void Dying_during_the_preparation_ends_the_passage()
+    {
+        using var host = new MultiverseHost(rules: Rules(), powers: Powers("multiverse.jump:3600"));
+        host.Live(6);
+        var me = Embodied(host);
+        var home = host.Library.CurrentId;
+        Assert.True(host.Service.Jump(3 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)).Ok);
+        Go(host, 2000);
+        me.Die(host.World.CurrentDate);
+        Go(host, 12_000);
+        Assert.Equal((home, null, 0), (host.Library.CurrentId, host.World.Multiverse!.Ongoing, host.World.Multiverse.Requests.Count));
+        Assert.Null(host.Service.Passages(Player)); // a rota responde 404: o corpo se perdeu
+    }
+
+    /// <summary>#1167: de uma linha, quem joga lê só o que o personagem conhece: nem linha, nem ramo, nem viagem de desconhecido.</summary>
+    [Fact]
+    public void The_line_a_player_reads_hides_the_lines_and_the_trips_it_does_not_know()
+    {
+        using var host = new MultiverseHost(rules: Rules(), powers: Powers("multiverse.jump:3600"));
+        host.Live(6);
+        var home = host.Library.CurrentId;
+        var hidden = host.Service.Jump(2 * DayMs, false, "Que ele nunca viu", "admin").Value!.Universe!.Id;
+        var me = Embodied(host);
+        Assert.Contains(host.Service.Timeline(home, 200)!.Branches, b => b.UniverseId == hidden);
+        Assert.Null(host.Service.Timeline(hidden, 200, Player));
+        var mine = host.Service.Timeline(home, 200, Player)!;
+        Assert.Empty(mine.Branches);
+        Assert.DoesNotContain(mine.Events, e => e.Universes.Contains(hidden));
+
+        string name = me.Name;
+        Assert.True(host.Service.Jump(3 * DayMs, true, "A volta", Player, host.Service.VoyagerOf(Player)).Ok);
+        host.Through(Player);
+        var (there, body) = (host.Library.CurrentId, PlayerCommands.ControlledBy(host.World, Player)!);
+        mine = host.Service.Timeline(home, 200, Player)!; // a de casa ele conhece, e o que há nela é dos mesmos de lá
+        Assert.Equal([there], mine.Branches.Select(b => b.UniverseId));
+        Assert.Contains(mine.Events, e => e.Kind == "crossed" && e.Payload == name);
+        Assert.Equal(home, host.Service.Timeline(there, 200, Player)!.ParentId);
+        var met = host.World.Relationships.Keys.Where(k => k.From == body.Id).Select(k => k.To.Value).Append(body.Id.Value).ToHashSet();
+        Assert.All(mine.Facts, f => Assert.True(f.Participants.Count == 0 || f.Participants.Any(met.Contains)));
     }
 }

@@ -96,8 +96,7 @@ func _grow(delta: float) -> void:
 		if sound != null:
 			sound.swell(0.0)
 		return
-	var rate: float = app.player_hud.world_rate if app.player_hud.world_rate > 0.0 else 1.0
-	var now := _at_ms + (Time.get_ticks_msec() - _heard_ms) * rate
+	var now := _at_ms + (Time.get_ticks_msec() - _heard_ms) * Glow.rate(app)
 	var loud := 0.0
 	var quake := 0.0
 	for one in people.values():

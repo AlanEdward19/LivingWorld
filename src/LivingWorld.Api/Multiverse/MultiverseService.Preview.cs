@@ -75,7 +75,8 @@ public sealed partial class MultiverseService
         string? refusal = Unfit(world, voyager, out _, out _)
             ?? (means is null ? "Você precisa de um poder ou de um objeto que abra o caminho."
                 : toMs is { } to && means.ReachMs is { } reach && world.CurrentDate.TotalMilliseconds - to > reach ? "É longe demais para esse poder."
-                : power is not null && ExtraordinaryInvocationEngine.CostRefusal(world, ContextOf(world, new BufferingWorldEventSink()), npc, power.Id, power.Costs) is not null
+                : ExtraordinaryInvocationEngine.CostRefusal(world, ContextOf(world, new BufferingWorldEventSink()), npc, power?.Id ?? CrossingMeans.ObjectId(means.Artifact!.ResourceId),
+                    [.. power?.Costs ?? [], .. means.PassageIn(world, npc)?.Prepare.Costs ?? []]) is not null // o mesmo que o motor soma ao começar
                     ? "Você não tem agora o que a passagem cobra. Veja o custo e se recupere antes." : null);
         return new PassageView(means is null ? "none" : power is null ? "object" : "power", means is null ? null : power?.Name ?? power?.Id ?? _players.Names?.For(world)?.Resource(means.Artifact!.ResourceId),
             means?.Artifact?.Consumed ?? false, power?.Costs ?? [], power is { Reliability: not "Guaranteed" }, means?.ReachMs, refusal, difficulty,

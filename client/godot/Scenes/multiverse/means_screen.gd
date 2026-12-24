@@ -3,8 +3,9 @@ extends "res://Scenes/multiverse/time_screen.gd"
 ## linhas que o personagem conhece. Segurar abre a passagem; soltar desiste. Custo, risco e o tempo de cada etapa estão sempre à vista, e não
 ## há pergunta de confirmação: quem segura, vai.
 
-signal began(trip: Dictionary, key: int) ## `key`: a tecla que segura (0 = o botão do mouse)
+signal began(trip: Dictionary, key: int) ## `key`: a tecla que segura (0 = o botão do mouse, como em `CrossingStage`)
 
+const CrossingStage := preload("res://Scenes/multiverse/crossing_stage.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 
 var means := {} ## {id, name, jump, cross}
@@ -47,7 +48,7 @@ func _ready() -> void:
 	Kit.button("Ainda não (Esc)", buttons, close)
 	go_button = Kit.button("Segure para abrir a passagem (Enter)", buttons, func(): pass)
 	go_button.add_theme_color_override("font_color", Kit.GOLD)
-	go_button.button_down.connect(func(): hold(0 if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else KEY_SPACE if Input.is_key_pressed(KEY_SPACE) else KEY_ENTER))
+	go_button.button_down.connect(func(): hold(CrossingStage.pressing()))
 	var here: Dictionary = data.current()
 	places = places.filter(func(line): return not bool(line.isCurrent))
 	for line in places:

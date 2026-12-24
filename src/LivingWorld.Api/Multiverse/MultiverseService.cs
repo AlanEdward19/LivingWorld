@@ -260,8 +260,12 @@ public sealed partial class MultiverseService
     /// Com <paramref name="playerId"/>, só os fatos de quem o personagem conhece, e os que não são de ninguém (#1167).</summary>
     public TimelineView? Timeline(Guid? universeId, int limit, string? playerId = null)
     {
-        Func<Fact, bool> tells = _ => true;
+        Dictionary<long, (string Name, WorldDate Birth)>? known = null;
+        HashSet<Guid>? lines = null;
+        bool Tells(Fact f, Func<long, bool> samePerson) => known is null || f.Participants.Count == 0 || f.Participants.Any(p => known.ContainsKey(p.Value) && samePerson(p.Value));
+        bool Reads(Guid line) => lines?.Contains(line) != false;
         TimelineView view;
+        bool sprung;
         SnapshotBlocks? blocks = null;
         IReadOnlyList<Fact> facts = [];
         Dictionary<long, string> names = [];
@@ -275,33 +279,47 @@ public sealed partial class MultiverseService
             if (record is null && !open) return null;
             if (playerId is not null)
             {
-                var known = KnownTo(playerId);
-                tells = f => f.Participants.Count == 0 || f.Participants.Any(p => known.ContainsKey(p.Value));
+                known = KnownTo(playerId);
+                lines = [_library.CurrentId, .. (KnownLines(playerId) ?? []).Select(l => l.Id)];
+                if (!Reads(id)) return null; // a que ele não conhece, para ele não existe
             }
+            sprung = record?.ParentId is not null;
             long now = record is null ? world.CurrentDate.TotalMilliseconds : registry!.NowMs(record);
             if (open)
             {
-                facts = [.. Notable(world.Facts.Where(f => world.HistoryIndex.Reads(f.Id) && tells(f)), limit)];
+                facts = [.. Notable(world.Facts.Where(f => world.HistoryIndex.Reads(f.Id) && Tells(f, _ => true)), limit)];
                 foreach (var who in facts.SelectMany(f => f.Participants))
                     if (world.FindNpc(who) is { } npc) names[who.Value] = npc.Name;
             }
             else blocks = _library.ReadBlocks(id);
             var instants = _library.Instants(id);
             _library.CloseIdleFiles();
-            view = new TimelineView(id, record?.ParentId, record?.Name ?? world.Name, record?.DivergeMs ?? 0, now, record?.SimulatedToMs ?? now,
+            view = new TimelineView(id, record?.ParentId is { } parent && Reads(parent) ? parent : null, record?.Name ?? world.Name, record?.DivergeMs ?? 0, now, record?.SimulatedToMs ?? now,
                 [.. instants.Select(i => new TimelineInstant(i.Tick * WorldMillis.PerHour, i.Owner))],
-                [.. (registry?.Universes ?? []).Where(u => u.ParentId == id).OrderBy(u => u.DivergeMs).ThenBy(u => u.Id).Select(u => new TimelineBranch(u.Id, u.DivergeMs))],
+                [.. (registry?.Universes ?? []).Where(u => u.ParentId == id && Reads(u.Id)).OrderBy(u => u.DivergeMs).ThenBy(u => u.Id).Select(u => new TimelineBranch(u.Id, u.DivergeMs))],
                 [],
-                [.. (registry?.Journal ?? []).Where(e => e.Universes.Contains(id)).Select(e =>
+                [.. (registry?.Journal ?? []).Where(e => e.Universes.Contains(id) && (known is null || Heard(e))).Select(e =>
                     new TimelineEvent(e.Id, e.Kind, e.AtMs[e.Universes.ToList().IndexOf(id)], e.Universes, e.Payload, e.CauseId))]);
         }
-        if (blocks is not null) facts = [.. PersistentWorldRunner.FactsOf(blocks).Where(tells)]; // fora do portão: abrir o bloco é o que demora
+        if (blocks is not null) // fora do portão: abrir o bloco é o que demora
+        {
+            var there = known is null ? null : new LineDigest(RestoredWorld.Of(blocks).World); // depois da separação o mesmo id pode ser de outra pessoa
+            facts = [.. PersistentWorldRunner.FactsOf(blocks).Where(f => Tells(f, id => known![id] is var person && there!.Has(id, person.Name, person.Birth)))];
+        }
         return view with
         {
             Facts = [.. Notable(facts, limit).Select(f => new TimelineFact(f.Id.Value, f.Tick * WorldMillis.PerHour, f.Kind.ToString(),
                 LivingEventPresentationCatalog.Describe(f.Kind), Math.Round(f.Significance, 4), [.. f.Participants.Select(p => p.Value)],
-                view.ParentId is not null && f.Tick * WorldMillis.PerHour <= view.DivergeMs,
+                sprung && f.Tick * WorldMillis.PerHour <= view.DivergeMs,
                 [.. f.Participants.Where(p => names.ContainsKey(p.Value)).Select(p => names[p.Value])]))],
+        };
+
+        // de quem passou de uma linha a outra, só o que ele sabe: entre linhas que conhece e, se há um nome, de quem conhece; quem só olhou não deixa rastro
+        bool Heard(MultiversalEvent e) => e.Universes.All(Reads) && e.Kind switch
+        {
+            "crossed" => known!.Values.Any(p => p.Name == e.Payload),
+            "entered" => false,
+            _ => true,
         };
     }
 

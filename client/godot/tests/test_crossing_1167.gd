@@ -11,6 +11,8 @@ const PlayerHud := preload("res://Scenes/player_hud.gd")
 const PowerHud := preload("res://Scenes/power/power_hud.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
+const Glow := preload("res://Scenes/multiverse/passage_glow.gd")
+const Grid := preload("res://Scenes/grid.gd")
 const DAY := 86400000
 const MEANS := {"id": "fio-das-horas", "name": "Fio das horas", "jump": true, "cross": true}
 const STEPS := [{"step": "prepare", "ms": 8000, "costs": ["carrier.sleep:5"], "lightM": 12, "soundM": 0, "tremorM": 0},
@@ -209,11 +211,12 @@ func test_comfort_options_quiet_the_camera_and_the_flash() -> void:
 		stage._grow(0.2)
 	check(stage.force > 0.4, "a cena cresceu: %.2f" % stage.force)
 	eq(app.rig.shake_amount, 0.0, "sem tremor")
+	eq(app.rig.fx_fov, 0.0, "nem a vista se fecha sozinha")
 	check(is_equal_approx((stage.edge.material as ShaderMaterial).get_shader_parameter("force"), stage.force * 0.5), "e a borda pela metade")
 	app.settings.shake = true
 	stage._shook = 1.0
 	stage._grow(0.2)
-	check(app.rig.shake_amount > 0.0, "ligado, treme")
+	check(app.rig.shake_amount > 0.0 and app.rig.fx_fov < 0.0, "ligado, treme e se fecha")
 	held = false
 	app.queue_free()
 
@@ -288,6 +291,168 @@ func test_without_the_case_there_is_no_node_and_nothing_is_asked() -> void:
 	check(app.multiverse.stage == null and app.get_node_or_null("CrossingStage") == null and app.multiverse.screen == null, "nenhum nó")
 	await tree.create_timer(1.0).timeout
 	eq(transport.calls.slice(asked).filter(func(c): return "/multiverse" in c), [], "nem pedido")
+	app.queue_free()
+
+
+# --- os lugares e os casos difíceis ----------------------------------------------
+
+func test_the_portal_opens_before_the_wall_and_never_through_it() -> void:
+	var app = await _play(_transport())
+	var actor = app.player_actor()
+	actor.position = Vector3(1.5, 0, 1.5) * Grid.CELL
+	actor.rotation.y = 0.0 # olha para +z
+	var glow := Glow.new(app)
+	var from := Vector2(1.5, 1.5)
+	var at := func() -> Vector2:
+		var spot: Vector3 = glow.spot(actor)
+		return Vector2(spot.x, spot.z) / Grid.CELL
+	eq(snappedf(at.call().y - from.y, 0.01), snappedf(Grid.units(Glow.AHEAD_M), 0.01), "de caminho livre, à frente")
+	var walls: Array = []
+	app.world_view.buildings.nodes[900] = Node3D.new()
+	app.world_view.add_child(app.world_view.buildings.nodes[900])
+	app.world_view.buildings.nodes[900].set_meta("box", AABB(Vector3(-4, 0, -4), Vector3(12, 3, 12)))
+	var build := func(rects: Array) -> void:
+		app.world_view.buildings.nodes[900].set_meta("solid", rects.map(func(r): return AABB(Vector3(r.position.x, 0, r.position.y) * Grid.CELL, Vector3(r.size.x, 3, r.size.y) * Grid.CELL)))
+	var meters := func() -> float: return at.call().distance_to(from) * Grid.cell_meters
+	build.call([Rect2(-2, 1.5 + Grid.units(1.6), 7, 0.1)])
+	check(at.call().y < 1.5 + Grid.units(1.6) and meters.call() >= Glow.LEAST_M, "com a parede a 1,6 m, mais perto: %s" % at.call())
+	eq(snappedf(at.call().x, 0.01), 1.5, "e ainda à frente")
+	build.call([Rect2(-2, 1.5 + Grid.units(0.6), 7, 0.1)])
+	check(at.call().y < 1.5 + Grid.units(0.6) and meters.call() >= Glow.LEAST_M, "de cara para ela, vira-se: %s" % at.call())
+	build.call([Rect2(0, 0, 3, 0.1), Rect2(0, 3, 3, 0.1), Rect2(0, 0, 0.1, 3), Rect2(3, 0, 0.1, 3)])
+	check(Rect2(0.1, 0.1, 2.9, 2.9).has_point(at.call()), "num quarto pequeno, dentro dele: %s" % at.call())
+	app.queue_free()
+
+
+func test_leaving_the_body_leaves_the_doubt_with_it() -> void:
+	var transport = _transport()
+	transport.on("GET /multiverse/crossing", _heard(null, {"dateKnown": false}))
+	var app = await _play(transport)
+	await app.multiverse.offer()
+	check(await wait_until(func(): return not app.date_known), "ele não sabe")
+	app.player_hud.is_active = false
+	app.player_released()
+	check(app.date_known and "Mês" in app.time_label.text, "quem só assiste lê a data: %s" % app.time_label.text)
+	app.player_hud.is_active = true
+	transport.on("GET /multiverse/crossing", _heard(null, {"dateKnown": false}))
+	app.multiverse.watch_date()
+	check(await wait_until(func(): return not app.date_known, 400), "o mesmo corpo de novo")
+	app.player_hud.npc_id = 8 # trocou de corpo sem largar
+	transport.on("GET /multiverse/crossing", _heard(null, {"npcId": 8}))
+	check(await wait_until(func(): return app.date_known, 400), "o outro sabe")
+	check(not app.toasts.history.any(func(said): return "Agora você sabe" in said), "e não descobriu nada: %s" % [app.toasts.history])
+	app.queue_free()
+
+
+func test_the_pause_and_the_wait_do_not_tell_the_hidden_date() -> void:
+	var transport = _transport()
+	var app = await _play(transport)
+	app.clock_panel.status = {"year": 0, "atMs": 0, "isPaused": true}
+	app.set_date_known(false)
+	await app.pause_menu.open()
+	eq(app.pause_menu.world_line.text, "", "nem o ano")
+	app.pause_menu.visible = false
+	app.set_date_known(true)
+	transport.on("GET /multiverse/crossing", _heard(null, {"leaving": true}))
+	transport.on("GET /multiverse/jobs/current", {"status": 200, "body": {"jobId": "j", "universeId": "mae", "stage": "simulating", "fromMs": 0, "atMs": 60 * DAY, "toMs": 90 * DAY, "progress": 0.5,
+		"done": false, "failed": false, "entered": false, "partial": false, "error": "", "npcId": 7}})
+	app.multiverse._cover_up()
+	app.multiverse._await_other_side("filha", "eu")
+	check(await wait_until(func(): return "50%" in Kit.all_text(app.multiverse.passage)), "diz o andamento: %s" % Kit.all_text(app.multiverse.passage))
+	check(not "mês" in Kit.all_text(app.multiverse.passage), "e não a data de lá: %s" % Kit.all_text(app.multiverse.passage))
+	app.multiverse.passage.queue_free()
+	app.queue_free()
+
+
+func test_a_stopped_clock_stops_the_bar() -> void:
+	var transport = _transport()
+	transport.on("GET /multiverse/crossing", _heard(_mine("open", {"endsMs": 90 * DAY + 400})))
+	var app = await _play(transport)
+	var stage = await _hold(app, transport)
+	check(await wait_until(func(): return stage.state.get("mine") != null), "o motor falou")
+	app.clock_panel.status = {"isPaused": false}
+	app.player_hud.paused = true
+	stage._heard_ms = Time.get_ticks_msec() - 200
+	eq(stage.share(), 0.0, "parado, não anda")
+	stage._grow(0.1)
+	check("parado" in stage.step_label.text, stage.step_label.text)
+	app.player_hud.paused = false
+	check(stage.share() > 0.0, "correndo, anda")
+	eq(app.player_hud.clock_state(), "running", "e o jogo não diz que há um menu aberto")
+	held = false
+	app.queue_free()
+
+
+func test_a_paused_world_refuses_and_says_so() -> void:
+	var transport = _transport()
+	transport.on("POST /multiverse/jump", {"status": 409, "body": {"error": "O mundo está parado por quem o administra. A passagem só se abre com o tempo correndo."}})
+	var app = await _play(transport)
+	(await _choose(app)).hold(0)
+	check(await wait_until(func(): return app.multiverse.stage == null), "não fica fingindo")
+	check("parado" in app.toasts.history.back(), app.toasts.history.back())
+	app.queue_free()
+
+
+func test_losing_the_body_is_not_the_world_going_silent() -> void:
+	var transport = _transport()
+	transport.on("GET /multiverse/crossing", _heard(_mine("prepare")))
+	var app = await _play(transport)
+	var stage = await _hold(app, transport)
+	check(await wait_until(func(): return stage.state.get("mine") != null), "o motor falou")
+	var gone := {"status": 404, "body": {"error": "Este mundo não tem linhas do tempo, ou você não conduz ninguém."}}
+	transport.on("GET /multiverse/crossing", gone) # morreu no meio do preparo
+	check(await wait_until(func(): return app.multiverse.stage == null), "acaba já, sem esperar o silêncio")
+	eq(app.toasts.history.back(), CrossingStage.LOST)
+	eq(app.rig.fx_fov, 0.0, "e nada fica aceso")
+	transport.on("DELETE /multiverse/crossing", {"status": 409, "body": {"error": "Só desiste quem conduz alguém neste universo."}})
+	transport.on("GET /multiverse/crossing", _heard(_mine("prepare")))
+	stage = await _hold(app, transport)
+	check(await wait_until(func(): return stage.state.get("mine") != null), "outra vez")
+	transport.on("GET /multiverse/crossing", gone)
+	var whys: Array = []
+	stage.over.connect(func(why): whys.append(why))
+	stage.let_go()
+	check(await wait_until(func(): return app.multiverse.stage == null), "soltando, também")
+	eq(whys, [CrossingStage.LOST])
+	app.queue_free()
+
+
+func test_any_key_that_presses_the_button_also_holds_it() -> void:
+	for code in [KEY_KP_ENTER, KEY_ENTER, KEY_SPACE]:
+		var press := InputEventKey.new()
+		press.keycode = code
+		press.pressed = true
+		Input.parse_input_event(press)
+		Input.flush_buffered_events()
+		eq(CrossingStage.pressing(), code, "a tecla %d" % code)
+		check(CrossingStage.is_held(code), "segurada")
+		var release: InputEventKey = press.duplicate()
+		release.pressed = false
+		Input.parse_input_event(release)
+		Input.flush_buffered_events()
+		check(not CrossingStage.is_held(code), "e solta")
+	check(not CrossingStage.is_held(CrossingStage.PAD), "sem controle, o botão A não segura nada")
+
+
+func test_the_speed_he_had_comes_back_after_the_passage() -> void:
+	var transport = _transport()
+	transport.on("GET /multiverse/crossing", _heard(_mine("prepare")))
+	transport.on("POST /players/eu/speed", {"status": 200, "body": {"speed": 60, "rhythm": "RealTime", "timeScale": 1.0}})
+	var app = await _play(transport)
+	app.player_hud.time_view = {"speed": 60}
+	var stage = await _hold(app, transport)
+	check(await wait_until(func(): return stage.state.get("mine") != null), "o motor falou")
+	eq(_asked(transport, "POST /players/eu/speed"), 0, "durante a passagem é 1×")
+	held = false
+	check(await wait_until(func(): return _asked(transport, "POST /players/eu/speed") == 1), "desistiu: volta a 60×")
+	eq(transport.bodies["POST /players/eu/speed"][0].speed, 60)
+	transport.on("GET /multiverse/crossing", _heard(null))
+	app.multiverse.land(60)
+	check(await wait_until(func(): return _asked(transport, "POST /players/eu/speed") == 2, 400), "e do outro lado também, passada a tontura")
+	app.player_hud.time_view = {"speed": 1}
+	app.multiverse.land()
+	check(await wait_until(func(): return app.multiverse.stage == null, 400), "chega de novo")
+	eq(_asked(transport, "POST /players/eu/speed"), 2, "quem ia a 1× fica como estava")
 	app.queue_free()
 
 

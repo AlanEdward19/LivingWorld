@@ -91,7 +91,7 @@ public static class Passages
         string[] parts = payload.Split('|');
         if (parts[0] == LostInTime.OverheardEvent)
         {
-            if (world.FindNpc(new NpcId(long.Parse(parts[1], CultureInfo.InvariantCulture))) is { IsAlive: true } settled) LostInTime.Learn(world, ctx, settled, "vivendo no lugar");
+            LostInTime.Lived(world, new NpcId(long.Parse(parts[1], CultureInfo.InvariantCulture)));
             return;
         }
         var id = new NpcId(long.Parse(parts[0], CultureInfo.InvariantCulture));
@@ -279,9 +279,8 @@ public static class Passages
     }
 
     /// <summary>A última etapa, já no universo de destino: a tontura de quem chegou, com quem está em volta percebendo.</summary>
-    internal static void Land(WorldState world, TickContext ctx, Npc body, PassageRules rules, long leftAtMs)
+    internal static void Land(WorldState world, TickContext ctx, Npc body, PassageRules rules)
     {
-        LostInTime.Lose(world, ctx, body, leftAtMs);
         AtOwnPace(world, body);
         long now = world.CurrentDate.TotalMilliseconds;
         if (rules.Arrive.Ms > 0) Daze(world, body, now + rules.Arrive.Ms);
@@ -310,6 +309,7 @@ public static class Passages
     /// <summary>Dado por morto fora do mundo, ou levado para outro universo no meio dela: ninguém volta para acabá-la.</summary>
     internal static void Drop(WorldState world, NpcId npc)
     {
+        LostInTime.Forget(world, npc);
         if (world.Multiverse?.OngoingOf(npc) is { } crossing) End(world, crossing);
     }
 }

@@ -7,11 +7,13 @@ extends RefCounted
 ## mvtab:0|1 (régua | as linhas) · mvline:N (escolhe a linha) · mvpin (Fixar para comparar) · mventer (Ir para esta linha) · mvdelete
 ## (Apagar esta linha) · mvyes (confirma apagar) · mvwalk[:rótulo] (Abrir à minha frente, anda até lá e mede como mvgo) ·
 ## mvdoor (só abre a passagem na rua) · #1167, quem joga: mvmeans[:object] (abre a régua do poder que atravessa, ou do objeto nas mãos) ·
-## mvhold[:segundos] (segura até chegar, medindo como mvgo; com segundos, solta antes) · mvdiary (o que o personagem sabe).
+## mvhold[:segundos] (segura até chegar, medindo como mvgo; com segundos, solta antes) · mvdiary (o que o personagem sabe) ·
+## mvplace:wall (leva o corpo a encarar a parede mais perto) · mvplace:slope (leva-o à ladeira mais forte em volta, virado para cima).
 
 const FrameClock := preload("res://Scenes/dev/frame_clock.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
+const Grid := preload("res://Scenes/grid.gd")
 const ARRIVE_S := 240.0
 const PHOTO_AT := [0.25, 0.5, 0.75, 1.0]
 
@@ -30,6 +32,9 @@ static func run_step(app: Node, name: String, arg: String, rest: Array) -> bool:
 		return false
 	if name == "mvmeans":
 		print("mvmeans: ", await _open_means(app, arg))
+		return false
+	if name == "mvplace":
+		print("mvplace: ", await _place(app, arg))
 		return false
 	var screen = gate.screen
 	if screen == null and name == "mvclose":
@@ -112,6 +117,55 @@ static func run_step(app: Node, name: String, arg: String, rest: Array) -> bool:
 		"mvgo":
 			return await _go(app, screen, arg, rest)
 	return false
+
+
+## Põe o corpo, andando, onde a passagem tem mais dificuldade de se abrir.
+static func _place(app: Node, where: String) -> String:
+	var actor = app.player_actor()
+	if actor == null:
+		return "FALHOU, ninguém é conduzido"
+	var from := Vector2(actor.position.x, actor.position.z) / Grid.CELL
+	var goal := Vector2.INF
+	if where == "slope":
+		var steepest := 0.0
+		for x in range(-12, 13):
+			for y in range(-12, 13):
+				var rise := _rise(app, from + Vector2(x, y))
+				if rise.length() > steepest and app.player_neighborhood(from + Vector2(x, y))[0].is_empty():
+					steepest = rise.length()
+					goal = from + Vector2(x, y)
+	else:
+		var walls: Array = app.player_neighborhood(from)[0].map(func(entry): return entry[0])
+		if walls.is_empty() and app.world_view.buildings != null: # na rua, sem parede por perto: a do prédio mais próximo
+			for node in app.world_view.buildings.nodes.values():
+				walls.append_array(node.get_meta("solid", []).map(func(wall): return Rect2(wall.position.x, wall.position.z, wall.size.x, wall.size.z)))
+		for wall: Rect2 in walls:
+			var nearest := from.clamp(wall.position, wall.end)
+			if goal == Vector2.INF or nearest.distance_to(from) < goal.distance_to(from):
+				goal = nearest
+	if goal == Vector2.INF:
+		return "FALHOU, não há %s por perto" % where
+	var way := from.direction_to(goal)
+	var steps = load("res://Scenes/dev_steps.gd")
+	await steps.run(app, ["walkto:%f,%f,%f" % [goal.x, goal.y, 40.0 if where == "slope" else clampf(from.distance_to(goal), 1.5, 40.0)]])
+	if where == "slope":
+		var at := Vector2(actor.position.x, actor.position.z) / Grid.CELL
+		way = _rise(app, at).normalized()
+		var up := at + way * 4.0
+		await steps.run(app, ["walkto:%f,%f,0.6" % [up.x, up.y]])
+		return "ladeira de %.0f graus" % rad_to_deg(atan(_rise(app, at).length()))
+	var beyond := goal + way * 3.0 # o que ainda falta é só o olhar: contra a parede o corpo não anda, mas se vira
+	await steps.run(app, ["walkto:%f,%f,1.0" % [beyond.x, beyond.y]])
+	var there := Vector2(actor.position.x, actor.position.z) / Grid.CELL
+	return "parede a %.1f m, dentro=%s" % [there.distance_to(goal) * Grid.cell_meters, app.stage != null and app.stage.active]
+
+
+## Para onde o chão sobe em `at`, e quanto por unidade.
+static func _rise(app: Node, at: Vector2) -> Vector2:
+	var here := Vector3(at.x, 0, at.y) * Grid.CELL
+	var rise := Vector2(app.world_view.ground_at(here + Vector3.RIGHT) - app.world_view.ground_at(here + Vector3.LEFT),
+		app.world_view.ground_at(here + Vector3.BACK) - app.world_view.ground_at(here + Vector3.FORWARD)) / 2.0
+	return rise if rise.is_finite() else Vector2.ZERO
 
 
 ## Pelo caminho de quem joga: usa o primeiro poder que atravessa, ou a oferta do objeto.

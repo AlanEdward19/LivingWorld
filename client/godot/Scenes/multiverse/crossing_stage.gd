@@ -13,10 +13,12 @@ const Sound := preload("res://Scenes/multiverse/passage_sound.gd")
 const PortalDoor := preload("res://Scenes/multiverse/portal_door.gd")
 const Presentation := preload("res://Scenes/power/presentation.gd")
 const Glow := preload("res://Scenes/multiverse/passage_glow.gd")
+const PAD := -1
 const POLL_S := 0.25
 const MUTE_MS := 10000
 const FOV := 9.0 ## graus que a vista se fecha até a passagem se abrir
 const SHAKE_EVERY_S := 0.22
+const LOST := "Você perdeu o corpo no meio do caminho, e a passagem se fechou."
 const DAZE_S := 2.4 ## o corpo se levanta e a vista assenta ao menos por isto depois de o lugar aparecer
 const EDGE := "shader_type canvas_item; uniform vec4 tint : source_color; uniform float force; void fragment() { vec2 p = (UV - 0.5) * 2.0; COLOR = vec4(tint.rgb, smoothstep(0.55, 1.55, length(p)) * force * tint.a); }"
 
@@ -24,7 +26,7 @@ var app
 var data
 var player := ""
 var title := ""
-var key := 0 ## a tecla que segura (0 = o botão do mouse)
+var key := 0 ## a tecla que segura (0 = o botão do mouse, `PAD` = o botão A do controle)
 var holding := Callable() ## () -> bool: ainda segura? (os testes trocam)
 var state := {} ## a última resposta do motor
 var arriving := false
@@ -59,7 +61,7 @@ func prepare(p_title: String, passage: Dictionary, p_key: int) -> void:
 	title = p_title
 	key = p_key
 	if not holding.is_valid():
-		holding = func() -> bool: return Input.is_key_pressed(key) if key != 0 else Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		holding = func() -> bool: return is_held(key)
 	sound = Sound.new()
 	sound.muted = app.ambience.muted
 	add_child(sound)
@@ -67,6 +69,23 @@ func prepare(p_title: String, passage: Dictionary, p_key: int) -> void:
 	step_label.text = title
 	risk.show_chances(passage)
 	notes.text = "\n".join(PackedStringArray(Words.price(passage)))
+
+
+static func is_held(p_key: int) -> bool:
+	match p_key:
+		0:
+			return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		PAD:
+			return Input.get_connected_joypads().any(func(pad): return Input.is_joy_button_pressed(pad, JOY_BUTTON_A))
+	return Input.is_key_pressed(p_key)
+
+
+## Com o que se apertou o botão da tela, para saber quando soltar.
+static func pressing() -> int:
+	for candidate in [0, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, PAD]:
+		if is_held(candidate):
+			return candidate
+	return KEY_ENTER
 
 
 ## Chegou: cai, se levanta e fica tonto enquanto o motor disser.
@@ -162,6 +181,10 @@ func _listen() -> void:
 		return
 	if response.ok:
 		hear(response.body)
+	elif response.status == 404: # o motor respondeu: quem se conduzia já não está ali
+		_finish("" if arriving else LOST)
+	elif response.status != 0:
+		_finish("" if arriving else data.refusal(response))
 	elif Time.get_ticks_msec() - _heard_ms > MUTE_MS:
 		_finish("" if arriving else "O mundo parou de responder, e a passagem se fechou.")
 
@@ -195,8 +218,7 @@ func share() -> float:
 	var mine: Variant = state.get("mine")
 	if not mine is Dictionary or int(mine.endsMs) <= int(mine.sinceMs):
 		return 0.0
-	var rate: float = app.player_hud.world_rate if app.player_hud.world_rate > 0.0 else 1.0
-	var now := float(state.atMs) + (Time.get_ticks_msec() - _heard_ms) * rate
+	var now := float(state.atMs) + (Time.get_ticks_msec() - _heard_ms) * Glow.rate(app)
 	return clampf((now - float(mine.sinceMs)) / (float(mine.endsMs) - float(mine.sinceMs)), 0.0, 1.0)
 
 
@@ -206,17 +228,24 @@ func _grow(delta: float) -> void:
 	var part := share()
 	if mine is Dictionary:
 		step_label.text = "%s · %s · %s" % [title, Words.STEPS.get(step, step), Words.seconds((1.0 - part) * (float(mine.endsMs) - float(mine.sinceMs)))]
+		if Glow.rate(app) == 0.0:
+			step_label.text = "%s · o tempo está parado, e a passagem espera" % title
 		bar.value = part
 	force = move_toward(force, Glow.goal(step, part), delta * 0.8)
 	glow.dress(app.player_actor(), step, force)
-	app.rig.fx_fov = -FOV * force
+	app.rig.fx_fov = -FOV * force if _moves() else 0.0
 	(edge.material as ShaderMaterial).set_shader_parameter("force", force * (0.5 if _calm() else 1.0))
 	sound.swell(force)
 	_shook += delta
 	if step == "open" and _shook >= SHAKE_EVERY_S:
 		_shook = 0.0
-		app.rig.shake_enabled = app.settings == null or app.settings.shake
+		app.rig.shake_enabled = _moves()
 		app.rig.add_shake(0.10 + 0.12 * force)
+
+
+## A câmera pode se mexer sozinha? (Opções)
+func _moves() -> bool:
+	return app.settings == null or app.settings.shake
 
 
 func _calm() -> bool:
@@ -238,7 +267,7 @@ func _settle() -> void:
 		left = maxf(left, 0.35 * (1.0 - share()))
 	force = left
 	(edge.material as ShaderMaterial).set_shader_parameter("force", left)
-	if app.settings == null or app.settings.shake:
+	if _moves():
 		app.rig.fx_fov = sin(_age * 2.6) * 5.0 * left
 
 
@@ -255,9 +284,10 @@ func let_go() -> void:
 	var response: Dictionary = await data.give_up(player)
 	if not is_inside_tree():
 		return
-	if response.status == 409:
+	if response.status == 409: # já não dava, ou já não há corpo: a pergunta seguinte diz qual
 		response = await data.crossing(player)
-		response.status = 200 if response.ok else 0
+		if not is_inside_tree():
+			return
 	if response.status == 200 and response.body is Dictionary:
 		var mine: Variant = response.body.get("mine")
 		if bool(response.body.leaving) or mine is Dictionary:
@@ -265,7 +295,7 @@ func let_go() -> void:
 			return
 		over.emit(Words.ended(response.body.last) if response.body.get("last") is Dictionary else "Você soltou, e a passagem se fechou.")
 		return
-	over.emit("O mundo não respondeu.")
+	over.emit(LOST if response.status == 404 else data.refusal(response))
 
 
 func _cover() -> void:

@@ -1,3 +1,4 @@
+using LivingWorld.Api.Players;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -23,7 +24,10 @@ public sealed partial class MultiverseService
         if (voyager.ByOrder || voyager.Paid || CrossingMeans.Of(world, npc, jump: toMs is not null, voyager.PowerId) is not { } means || means.PassageIn(world, npc) is null) return null;
         if (toMs is { } to && means.ReachMs is { } reach && world.CurrentDate.TotalMilliseconds - to > reach)
             return Outcome<Prepared>.Refuse(409, "toMs: longe demais para esse poder");
+        if (_players.PauseRefusal() is not null) return Outcome<Prepared>.Refuse(409, "O mundo está parado por quem o administra. A passagem só se abre com o tempo correndo.");
         var begun = means.Begin(world, _library.ContextOf(world), npc, toMs, toSeed, string.IsNullOrWhiteSpace(name) ? null : name.Trim());
+        if (begun.IsSuccess && voyager.PlayerId is { } player && _simulation.PlayerPaused(world))
+            _players.Execute(player, new PlayerCommandRequest(PlayerCommandKind.Speed, Speed: 1)); // parado por ele mesmo: abrir a passagem é soltar o tempo
         return !begun.IsSuccess ? Outcome<Prepared>.Refuse(409, begun.Error!)
             : begun.Value is { } failed ? new Prepared(Label(failed.Result), Detail(failed))
             : new Prepared(Preparing, "A passagem começou a se abrir. Fique onde está.");

@@ -1045,6 +1045,9 @@ func intent_for(keys: Vector2i) -> Vector2i:
 	return Vector2i(roundi(snapped.x), roundi(snapped.y))
 
 
+var crossing: Callable = Callable() ## #1167: o app liga: () -> bool, o corpo está preso a uma passagem (as teclas não são dele, mas o tempo corre)
+
+
 ## #240: há popup central aberto (o registro único do app, via `input_blocked`).
 func popup_open() -> bool:
 	return input_blocked.is_valid() and input_blocked.call()
@@ -1991,7 +1994,7 @@ func world_stopped() -> bool:
 
 ## #634 (AD-413): o estado do relógio de quem joga, pela mesma regra da moldura (faixa de pausa e degrau aceso).
 func clock_state() -> String:
-	return ClockState.of(paused, popup_open() and holds_alone(), speed_now(), skipping_time())
+	return ClockState.of(paused, popup_open() and holds_alone() and not (crossing.is_valid() and crossing.call()), speed_now(), skipping_time())
 
 
 ## #634: o aviso de tempo real ("Agora o tempo corre em tempo real…") só com o tempo correndo: com uma janela aberta (o guia da 1ª

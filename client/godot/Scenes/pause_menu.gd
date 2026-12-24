@@ -101,7 +101,7 @@ func open() -> void:
 	Kit.fade_in(self)
 	continue_button.grab_focus()
 	var status: Dictionary = app.clock_panel.status if app != null else {}
-	world_line.text = CalendarText.year_text(int(status.year)) if status.has("year") else ""
+	world_line.text = CalendarText.year_text(int(status.year)) if status.has("year") and app.date_known else "" # #1167: quem caiu em outro tempo não lê aqui o ano
 	if app != null and app.clock_panel.can_control and status.has("isPaused") and not bool(status.isPaused):
 		paused_by_us = true
 		await app.clock_panel.command("pause")

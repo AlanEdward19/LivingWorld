@@ -128,7 +128,7 @@ func _cross(arrival: Dictionary) -> void:
 		while arrival.passage.undone > LAND_AT:
 			await get_tree().process_frame
 		if app != null:
-			app.multiverse.land()
+			app.multiverse.land(int(arrival.get("speed", 0)))
 		while arrival.passage.undone > 0.0:
 			await get_tree().process_frame
 	else:

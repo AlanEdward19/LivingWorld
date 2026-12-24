@@ -24,6 +24,8 @@ var diary: DiaryScreen = null
 var stage: CrossingStage = null ## a passagem que se abre no corpo, ou a tontura da chegada
 var watch: PassageWatch = null ## a passagem de outra pessoa, por perto
 var _watching := false
+var _dated := -1 ## de quem é `app.date_known` (−1 = de quem se conduz)
+var _speed := 0 ## a velocidade do tempo de antes da passagem: o motor a baixa a 1×, e ela volta no fim
 var offered := false ## este mundo tem linhas do tempo: o menu ☰ (#1190) e a pausa ganham a opção
 var door: PortalDoor = null ## a passagem aberta na rua, à espera de quem ande até ela
 var _opening := false
@@ -177,6 +179,7 @@ func begin(trip: Dictionary, key: int) -> void:
 		return
 	var player: String = app.player_hud.player_id
 	var before := String(data.current().get("id", ""))
+	_speed = 0 if app.player_hud.skipping_time() else app.player_hud.speed_now()
 	close()
 	var mine := CrossingStage.new()
 	stage = mine
@@ -205,6 +208,22 @@ func _let_down(why: String) -> void:
 		old.queue_free()
 	if why != "":
 		app.toasts.push(why)
+	if passage == null:
+		_speed_up()
+
+
+## A passagem acabou: o tempo volta a correr como quem joga tinha escolhido.
+func _speed_up() -> void:
+	var speed := _speed
+	_speed = 0
+	var hud = app.player_hud
+	if speed <= 1 or not hud.is_active:
+		return
+	var response: Dictionary = await hud.api.player_speed(hud.player_id, speed)
+	if response.ok and response.body is Dictionary and is_instance_valid(app) and hud.is_active:
+		hud.apply_time(response.body)
+		hud.speed_changed.emit(speed)
+		app.toasts.push("O tempo volta a correr a %d×." % speed)
 
 
 ## Já não há volta: o mundo se desfaz enquanto o motor leva o corpo.
@@ -233,6 +252,7 @@ func _cover_up() -> void:
 func _await_other_side(before: String, player: String) -> Dictionary:
 	var until := Time.get_ticks_msec() + int(mute_s * 1000.0)
 	var sent := false
+	var bodiless := false
 	while Time.get_ticks_msec() < until:
 		var heard := await _ask(data.crossing.bind(player))
 		if heard.ok:
@@ -244,18 +264,22 @@ func _await_other_side(before: String, player: String) -> Dictionary:
 			if not bool(heard.body.leaving) and heard.body.get("mine") == null:
 				return job.body if job.ok and bool(job.body.done) and not bool(job.body.entered) else {"done": true, "entered": false, "mute": false, "lost": true}
 			if job.ok and not bool(job.body.done):
-				_show_job(job.body, not sent)
+				_show_job(job.body, not sent, false) # a data de lá ele descobre lá
 				if _cancelled and not sent:
 					sent = true
 					data.cancel(String(job.body.jobId), player)
+		elif heard.status == 404 and bodiless: # duas vezes seguidas: não é a troca de mundo, é o corpo que se foi
+			return {"done": true, "entered": false, "error": CrossingStage.LOST}
 		else:
 			passage.wait("O mundo não responde.\nTentando de novo…")
+		bodiless = heard.status == 404
 		await app.get_tree().create_timer(Data.POLL_S).timeout
 	return {"done": true, "entered": false, "mute": true, "lost": true}
 
 
 ## #1167: o App nasceu do outro lado: o corpo cai e se levanta quando o lugar aparece.
-func land() -> void:
+func land(speed := 0) -> void:
+	_speed = speed
 	app.popup_hold.set_reason("arrival", false)
 	data.available = true
 	watch_date()
@@ -274,13 +298,17 @@ func watch_date() -> void:
 		return
 	_watching = true
 	while is_instance_valid(app) and app.is_inside_tree() and app.player_hud.is_active:
+		var who: int = app.player_hud.npc_id
 		var heard: Dictionary = await data.crossing(app.player_hud.player_id)
 		if not is_instance_valid(app) or not app.is_inside_tree():
 			return
+		if not app.player_hud.is_active or app.player_hud.npc_id != who: # largou ou trocou de corpo enquanto se perguntava
+			continue
 		if heard.ok:
 			if heard.body.get("mine") is Dictionary and String(heard.body.mine.step) != "arrive" and not busy():
 				await _pick_up()
-			var found: bool = bool(heard.body.dateKnown) and not app.date_known
+			var found: bool = bool(heard.body.dateKnown) and not app.date_known and _dated in [-1, who]
+			_dated = who
 			app.set_date_known(bool(heard.body.dateKnown))
 			if found:
 				app.toasts.push("Agora você sabe que dia é: %s." % Words.date(int(heard.body.atMs), calendar()))
@@ -290,6 +318,7 @@ func watch_date() -> void:
 		if not is_instance_valid(app):
 			return
 	_watching = false
+	_dated = -1
 
 
 ## #1167: alguém começou uma etapa de passagem. Quem joga olha em volta; o motor diz se ele percebe.
@@ -400,7 +429,7 @@ func shut_door() -> void:
 func _follow(job: Dictionary, trip: Dictionary, before: String, player: String) -> Dictionary:
 	var sent := false
 	while not bool(job.get("done", true)):
-		_show_job(job, not sent)
+		_show_job(job, not sent, app.date_known)
 		if _cancelled and not sent:
 			sent = true
 			data.cancel(String(job.jobId), player) # sem esperar: quem diz se o servidor ainda está lá é a pergunta seguinte, que tem limite
@@ -415,8 +444,8 @@ func _follow(job: Dictionary, trip: Dictionary, before: String, player: String) 
 	return job
 
 
-func _show_job(job: Dictionary, can_cancel: bool) -> void:
-	passage.show_progress(float(job.progress), "O mundo vive o tempo\nem que você esteve fora:\n%s%d%%" % [Words.date(int(job.atMs), calendar()) + " · " if app.date_known else "", int(float(job.progress) * 100.0)], can_cancel)
+func _show_job(job: Dictionary, can_cancel: bool, dated: bool) -> void:
+	passage.show_progress(float(job.progress), "O mundo vive o tempo\nem que você esteve fora:\n%s%d%%" % [Words.date(int(job.atMs), calendar()) + " · " if dated else "", int(float(job.progress) * 100.0)], can_cancel)
 
 
 var mute_s := 10.0 ## sem ouvir o servidor por este tempo, a passagem devolve o jogo
@@ -489,6 +518,7 @@ func _stay(why: String) -> void:
 	var old := passage
 	passage = null
 	await old.remake()
+	_speed_up()
 
 
 ## Para onde a câmera olhava (a cidade vazia é o mapa inteiro).
@@ -510,4 +540,4 @@ func _arrive(end: Dictionary, trip: Dictionary) -> void:
 	var old := passage
 	passage = null
 	app.crossed.emit({"npcId": int(end.npcId) if end.get("npcId") != null else -1, "text": text, "passage": old, "view": _view(),
-		"landed": bool(end.get("landed", false)), "dateKnown": known})
+		"landed": bool(end.get("landed", false)), "dateKnown": known, "speed": _speed})
