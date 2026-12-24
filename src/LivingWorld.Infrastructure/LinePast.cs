@@ -1,13 +1,26 @@
 using System.Security.Cryptography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Multiverse;
 
 namespace LivingWorld.Infrastructure;
 
-/// <summary>#1167: o que se lê de um universo parado sem montar o mundo dele: os fatos de gente e quem é cada pessoa gravada ali.</summary>
-public sealed record LinePast(IReadOnlyList<Fact> Facts, IReadOnlyDictionary<long, (string Name, WorldDate Birth)> People)
+/// <summary>#1167: o que se lê de um universo parado sem montar o mundo dele: os fatos de gente, quem é cada pessoa gravada ali, onde ela mora
+/// (<paramref name="Homes"/>), o que cada cidade conta (<paramref name="Told"/>) e quem veio de outra linha (<paramref name="Travelers"/>).</summary>
+public sealed record LinePast(
+    IReadOnlyList<Fact> Facts, IReadOnlyDictionary<long, (string Name, WorldDate Birth)> People, IReadOnlyDictionary<long, CityId> Homes,
+    IReadOnlyDictionary<CityId, IReadOnlySet<FactId>> Told, IReadOnlyList<TravelerLink> Travelers)
 {
-    internal static readonly LinePast Empty = new([], new Dictionary<long, (string, WorldDate)>());
+    internal static readonly LinePast Empty = new([], new Dictionary<long, (string, WorldDate)>(), new Dictionary<long, CityId>(), new Dictionary<CityId, IReadOnlySet<FactId>>(), []);
+
+    /// <summary>O número que tem aqui, na linha de <paramref name="seed"/>, a pessoa <paramref name="who"/>; nulo se nunca esteve nela.</summary>
+    public NpcId? BodyOf((ulong HomeSeed, NpcId Home, ulong? SplitAt) who, ulong seed) =>
+        who.HomeSeed == seed && who.SplitAt is null ? who.Home
+            : Travelers.FirstOrDefault(t => (t.HomeSeed, t.Home, t.SplitAt) == who)?.Body;
+
+    /// <summary>O que a cidade de <paramref name="who"/> conta aqui.</summary>
+    public IReadOnlySet<FactId> ToldTo(NpcId? who) =>
+        who is { } id && Homes.TryGetValue(id.Value, out var city) && Told.TryGetValue(city, out var told) ? told : new HashSet<FactId>();
 }
 
 /// <summary>Os últimos instantes lidos. A chave é o próprio conteúdo gravado: linha que viveu mais, ou foi regravada, é outra leitura, e nada precisa ser

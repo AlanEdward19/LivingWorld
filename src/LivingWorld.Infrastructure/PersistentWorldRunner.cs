@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.History.Distortion;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
@@ -279,8 +280,13 @@ public sealed class PersistentWorldRunner(
         var people = (Read<List<StoredPerson>>(nameof(WorldState.Npcs)) ?? []).ToDictionary(p => p.Id.Value);
         PeopleHistory.Life Life(long id) => people.TryGetValue(id, out var person) ? new PeopleHistory.Life(true, person.DeathDate?.TotalHours) : default;
         var creatures = PeopleHistory.OfCreatures(facts, Read<long>(nameof(WorldState.NextNpcId)), Read<WorldCalendar>(nameof(WorldState.Calendar))!, Life);
-        return new LinePast(creatures.Count == 0 ? facts : [.. facts.Where(f => !creatures.Contains(f.Id))], people.ToDictionary(p => p.Key, p => (p.Value.Name, p.Value.BirthDate)));
+        return new LinePast(creatures.Count == 0 ? facts : [.. facts.Where(f => !creatures.Contains(f.Id))], people.ToDictionary(p => p.Key, p => (p.Value.Name, p.Value.BirthDate)),
+            people.ToDictionary(p => p.Key, p => p.Value.City),
+            (Read<List<StoredCity>>(nameof(WorldState.Cities)) ?? []).ToDictionary(c => c.Id, c => (IReadOnlySet<FactId>)(c.CanonSlots ?? []).Select(s => s.OriginFactId).ToHashSet()),
+            Read<StoredTravelers>(nameof(WorldState.Multiverse))?.Travelers ?? []);
     }
 
-    private sealed record StoredPerson(NpcId Id, string Name, WorldDate BirthDate, WorldDate? DeathDate);
+    private sealed record StoredPerson(NpcId Id, string Name, WorldDate BirthDate, WorldDate? DeathDate, CityId City);
+    private sealed record StoredCity(CityId Id, List<ReportState>? CanonSlots);
+    private sealed record StoredTravelers(List<TravelerLink>? Travelers);
 }
