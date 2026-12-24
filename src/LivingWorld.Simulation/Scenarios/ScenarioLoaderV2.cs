@@ -171,6 +171,10 @@ public static class ScenarioLoaderV2
         var cultures = LivingWorld.Simulation.Cultures.CultureScenarioBlock.Read(json);
         if (!cultures.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(cultures.Error!);
         world.UseCultures(cultures.Value!.Rules);
+        // #116: organizações; sem o bloco opcional Organizations o mundo é o de antes
+        var organizations = LivingWorld.Simulation.Organizations.OrganizationScenarioBlock.Read(json);
+        if (!organizations.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(organizations.Error!);
+        world.UseOrganizations(organizations.Value!.Rules);
         // AD-196: o que acontece com quem some e não volta é dado de cenário; bloco opcional
         // {"Players": {"Abandonment": "DeclareDead", "DeclareDeadAfterDays": 2555, "PresumedDeadMayReturn": false}}; ausente = padrão
         if (System.Text.Json.Nodes.JsonNode.Parse(json)?["Players"] is { } playersNode)

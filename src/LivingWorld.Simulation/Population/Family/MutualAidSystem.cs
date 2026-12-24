@@ -281,6 +281,9 @@ public sealed class MutualAidSystem : ISimulationSystem
             (foodNeed, deficit) = NeighboursFeed(world, ctx, household, memberIds, recipient, foodNeed, deficit, unitPrice, day, food,
                 fedFrom, reserveDays, neighbourRules.NeighbourAidHouses);
 
+        // #116: a caixa comum da organização de quem mora ali, antes da esmola da cidade
+        if (world.Organizations is not null && deficit > 0)
+            deficit = LivingWorld.Simulation.Organizations.OrganizationMechanic.Relieve(world, ctx, members, recipient, deficit, SystemName);
         if (deficit <= 0 || members.Where(m => m.Service is null).Sum(m => m.Wallet.Amount) >= members.Count * dailyCostPerPerson) return; // #192: a soldada do criado não tira a esmola da casa
         if (AlmsGiver(world, household) is not { } city) return;
         if (world.FamilyRules.Pressure?.RationedAlms == true) _alms.Add((recipient, deficit, city));
