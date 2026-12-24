@@ -67,11 +67,16 @@ public sealed record NeedCritical(IReadOnlyDictionary<string, double> Below, int
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Said = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? SleepFirst = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool EatByUse = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? VitalFirst = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? VitalFirst = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WashWorkRule? WashWork = null)
 {
     /// <summary>As linhas de procura em lista ordenada pelo id (percorrer o dicionário aloca um enumerador por chamada no caminho quente do despertar).</summary>
     [JsonIgnore] public KeyValuePair<string, double>[] SeekOrdered { get; } = Seek is null ? [] : [.. Seek.OrderBy(m => m.Key, StringComparer.Ordinal)];
 }
+
+/// <summary>#1223 (<c>washWork</c>, em <see cref="NeedCritical"/>): quem não tem teto nem moeda ajuda na banca por <c>Minutes</c> minutos em troca da água do banho, a partir de <c>MinAgeYears</c>
+/// anos; com o sono acima de <c>SleepAbove</c>, o banho vem antes do cochilo; <c>Label</c> é o que o cliente mostra enquanto isso. Sem a chave, quem não pode pagar a água segue sujo, como antes.</summary>
+public sealed record WashWorkRule(int Minutes, int MinAgeYears, double SleepAbove, string Label);
 
 /// <summary>#396 (<c>SleepFirst</c>, em <see cref="NeedCritical"/>): o sono vence o cuidado que pode esperar. Com o sono abaixo do crítico (<c>Below.sleep</c>) só as necessidades da lista, críticas também (a bexiga, a fome, a sede),
 /// reabrem a vigília: a higiene, a refeição de procura, a roupa, o passatempo esperam a manhã. O mesmo depois de <c>bedtime.routineMin</c> passados da hora de deitar da pessoa
