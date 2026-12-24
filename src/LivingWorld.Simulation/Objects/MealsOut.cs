@@ -281,6 +281,14 @@ public static class MealsOut
         return 0;
     }
 
+    /// <summary>#1147: longe de casa e com fome, num posto sem marmita própria (a banca da feira), a pessoa come o que trouxe: uma unidade sai da despensa, como na pausa do turno comum. Casa sem comida, nada.</summary>
+    internal static bool EatPacked(WorldState world, Npc npc, long nowMs)
+    {
+        if (PlateOf(world) is not { } plate || BodySymptoms.Refusing(world, npc, Hunger, nowMs) is not null || FromPantry(world, null, npc, nowMs) is not (> 0 and var share)) return false;
+        HomeLife.Add(world, npc, Hunger, plate * share, nowMs);
+        return true;
+    }
+
     /// <summary>A pausa de comer do turno: quanto da fome dela a pessoa mata (0 a 1). A marmita que levou; senão o almoço comprado no lugar mais barato aberto na hora; senão nada. Sem <c>lunch</c> no dado, 1
     /// (a pausa alimenta de graça). <paramref name="job"/> nulo: o turno comum, sem carreira (a marmita sai da despensa na hora).</summary>
     internal static double AtBreak(WorldState world, Npc npc, CareerJob? job, long atMs, long nowMs) => AtBreak(world, npc, job, atMs, nowMs, out _);

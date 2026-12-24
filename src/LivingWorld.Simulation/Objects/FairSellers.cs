@@ -138,6 +138,7 @@ public static class FairSellers
         else if (stage == "op" && trip.Place == Selling && atMs > trip.AtMs && atMs < trip.AtMs + trip.StayMs)
         {
             foreach (var gain in rules.PauseGains) HomeLife.Add(world, npc, gain.Need, gain.Amount, atMs);
+            if (CriticalNeeds.HourChain(world) && CriticalNeeds.HungryNow(world, npc, world.CurrentDate.TotalMilliseconds)) MealsOut.EatPacked(world, npc, world.CurrentDate.TotalMilliseconds); // #1147: a banca vende o que tem, e pode não ter: a comida é a que trouxe de casa
             Snack(world, npc, store, rules, null); // o que come da própria banca ela paga à feira, sem parte
         }
     }

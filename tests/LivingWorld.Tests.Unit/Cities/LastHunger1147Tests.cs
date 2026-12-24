@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
@@ -228,21 +229,46 @@ public class LastHunger1147Tests
     [Fact]
     public void Who_sells_at_the_fair_eats_until_not_hungry_and_pays()
     {
+        var (world, fair, npc, home, trip) = Stall();
+        Empty(home);
+        npc.CreditWallet(new Money(5000));
+        fair.Deposit(Food, 50, world.EconomyRules);
+        long wallet = npc.Wallet.Amount, stock = fair.Stock.GetValueOrDefault(Food), price = fair.Prices.GetValueOrDefault(Food);
+        FairSellers.Event(world, npc, trip, Now(world), "op");
+        Assert.InRange(Level(world, npc, "hunger"), 45, 70);
+        long eaten = stock - fair.Stock.GetValueOrDefault(Food);
+        Assert.True(eaten > 1);
+        Assert.Equal(eaten * price, wallet - npc.Wallet.Amount);
+    }
+
+    /// <summary>Com a banca vazia, quem vende come na pausa o que trouxe da despensa de casa, uma unidade; sem comida em casa, não come do nada.</summary>
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(0, false)]
+    public void At_an_empty_stall_the_seller_eats_what_came_from_home(int pantry, bool eats)
+    {
+        var (world, fair, npc, home, trip) = Stall();
+        Empty(home);
+        if (pantry > 0) home.Deposit(Food, pantry);
+        if (fair.Stock.GetValueOrDefault(Food) is > 0 and var all) fair.Withdraw(Food, all);
+        FairSellers.Event(world, npc, trip, Now(world), "op");
+        Assert.Equal(eats, Level(world, npc, "hunger") > 45);
+        Assert.Equal(eats ? pantry - 1 : 0, home.Stock.GetValueOrDefault(Food));
+    }
+
+    private static (WorldState World, Workplace Fair, Npc Seller, Household Home, OutingState Trip) Stall()
+    {
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "periods", "altos-do-varal.json")))!.AsObject();
         root.Remove("Packs");
         root["Seed"] = 280;
         var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         var fair = world.Workplaces.First(w => FairGround.RuleOf(world, w)?.Sellers is { Snack: > 0 });
-        var npc = world.Npcs.First(n => n.IsAlive && n.ExtraNeeds is not null);
-        npc.CreditWallet(new Money(5000));
-        fair.Deposit(Food, 50, world.EconomyRules);
+        var npc = world.Npcs.First(n => n.IsAlive && n.ExtraNeeds is not null && n.Household is not null);
+        var home = world.FindHousehold(npc.Household!.Value)!;
+        Assert.NotNull(FoodSpoilage.Open(world, home, Now(world)));
         Set(world, npc, "hunger", 5);
-        long now = Now(world), wallet = npc.Wallet.Amount, stock = fair.Stock.GetValueOrDefault(Food), price = fair.Prices.GetValueOrDefault(Food);
+        long now = Now(world);
         var trip = new OutingState { Npc = npc.Id.Value, Item = FairSellers.Selling, Place = FairSellers.Selling, Store = fair.Id.Value, AtMs = now - WorldMillis.PerHour, StayMs = 4 * WorldMillis.PerHour };
-        FairSellers.Event(world, npc, trip, now, "op");
-        Assert.InRange(Level(world, npc, "hunger"), 45, 70);
-        long eaten = stock - fair.Stock.GetValueOrDefault(Food);
-        Assert.True(eaten > 1);
-        Assert.Equal(eaten * price, wallet - npc.Wallet.Amount);
+        return (world, fair, npc, home, trip);
     }
 }
