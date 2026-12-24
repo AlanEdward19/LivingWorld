@@ -26,6 +26,7 @@ public static class NpcDeath
     {
         NpcInstantiationMechanic.OnCarrierDeath(world, ctx, npc, killer);
         ServiceSystem.Close(world, ctx, npc, "morte"); // #192: a casa acerta a soldada (que vai aos herdeiros) e quem voltar da morte não serve mais
+        LivingWorld.Simulation.Crime.CellNursling.GoHome(world, npc, ctx.CurrentTick); // #1258: morta na cela, o filho volta para casa
         npc.Die(world.CurrentDate);
         EstateSystem.Settle(world, ctx, npc);
         SoulMechanic.OnCarrierDeath(world, ctx, npc);

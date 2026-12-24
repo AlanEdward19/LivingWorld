@@ -3,6 +3,8 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.History;
+using LivingWorld.Simulation.History.Towns;
+using LivingWorld.Simulation.History.Trajectory;
 using LivingWorld.Simulation.Observation;
 
 namespace LivingWorld.Simulation.Cities.Pool;
@@ -33,9 +35,13 @@ internal static class CityYears
             if (where is { } place ? place != city && place != parent : !FromTheSky(fact.Kind)) continue; // o resto só conta com lugar
             // morte conta gente, uma vez: o surto registra a dele e a da pessoa, e o bicho morto de fome entra no registro com o número dele
             if (DemographyDeath.IsNpcDeath(fact.Kind) && (Died(world, fact) is not { } who || !dead.Add((fact.Kind, who)))) continue;
+            // o fato que resume o ano (#827) vale pelos casos dele; quem chegou não é quem partiu, embora o evento seja um só
+            string? series = TownHistory.SeriesOf(fact);
+            if (series == SocietyMilestones.Arrival) continue;
+            int cases = series is null ? 1 : TownHistory.CasesOf(fact);
             var key = (where, fact.Kind, fact.Tick / world.Calendar.HoursPerYear);
             var seen = years.GetValueOrDefault(key);
-            years[key] = (seen.Count + 1, Math.Max(seen.Tick, fact.Tick));
+            years[key] = (seen.Count + cases, Math.Max(seen.Tick, fact.Tick));
         }
         return years.SelectMany(y => watched[y.Key.Kind].Where(r => y.Value.Count >= r.MinPerYear)
                 .Select(r => new Lived(y.Key.City, r, y.Key.Year, y.Value.Count, y.Value.Tick)))

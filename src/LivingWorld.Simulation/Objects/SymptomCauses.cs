@@ -44,7 +44,7 @@ public static class SymptomCauses
         var at = (inside is { } id ? WeatherNow.DoorstepOf(world, id) : null) ?? npc.CurrentLocation; // #341: dentro, o tempo é o da casa, igual em todo cômodo
         if (WeatherNow.RowAt(world, at) is not { } row) return null;
         double feel = WeatherNow.ApparentC(WeatherNow.TemperatureAt(world, at, world.CurrentDate.TotalHours), row);
-        return inside is not null ? feel - heat.IndoorDropC : feel;
+        return inside is not null || LivingWorld.Simulation.Crime.CellNursling.UnderRoof(world, npc) ? feel - heat.IndoorDropC : feel;
     }
 
     private static void Heat(WorldState world, TickContext ctx, Npc npc, SymptomRules rules, HeatRules heat, long ms)

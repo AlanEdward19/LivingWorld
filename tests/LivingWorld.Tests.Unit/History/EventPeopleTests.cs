@@ -205,6 +205,7 @@ public class EventPeopleTests
         "quemVoltouId", "fantasmaId", "criançaId", "vendedorId", "paiId", "quemSoubeId", "quemAtravessaId", "spouseBId", "npcBId", "quemDecidiuId", "doenteId",
         "jovemId", "chefeId", "quemDáId", "filhoId", "cônjugeId", // #192
         "liderId", "novoLiderId", "antigoLiderId", "juizId", "idosoId", "acolhedorId",
+        "quemPede", "quemOuviu",
     ];
 
     private static readonly HashSet<string> Things =

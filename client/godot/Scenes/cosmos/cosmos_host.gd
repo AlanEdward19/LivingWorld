@@ -14,6 +14,7 @@ const GROUND := 0.5 ## refletância de um chão comum: onde a luz do mapa é med
 const QUIET_AT := 0.08 ## nível em que a cidade já não se ouve (o mapa sai da tela junto)
 const WATER := 4 ## a cor da água em TERRAIN_COLORS
 const SHADOW := 120.0 ## alcance da sombra do sol no jogo (`app_ui.gd`)
+const TOWN_NEAR := 6 ## a queda a até tantas células da beira de uma vila pequena ainda a tem à vista
 const CROWN := Color(0.325, 0.55, 0.2475) ## a copa de verão (a média do sorteio de `scenery.gd`)
 
 var app
@@ -156,6 +157,17 @@ func map_camera() -> Dictionary:
 	return {"yaw": app.rig.yaw, "offset": (Vector2(app.rig.target.x, app.rig.target.z) - _middle()) * Grid.cell_meters}
 
 
+## #1181: Opções: efeitos sem clarão.
+func calm() -> bool:
+	return app.settings != null and app.settings.reduce_flash
+
+
+## O mapa passa a ter esta célula no meio: é ali que a descida termina. Devolve o deslocamento, como `map_camera`.
+func aim(cell: Vector2i) -> Vector2:
+	app.rig.center_on(Grid.to_world(cell))
+	return map_camera().offset
+
+
 func cities() -> Array:
 	var out: Array = []
 	var middle := _middle()
@@ -223,9 +235,22 @@ func city_ready(id: String) -> bool:
 	return app._city_drawn(id) and not scene.staging and scene.buildings.pending_count() == 0 and scene.buildings.batches.pending() == 0 and not scene.ground.drawing()
 
 
-## Põe a câmera do mapa no enquadramento da cidade: é para ele que a descida vai.
-func settle_city() -> void:
-	app.rig.target = Grid.on_ground(app.city_center()) # #308: a cidade pode estar num patamar da serra
+## A cidade que se vê com esta célula no meio da tela, a mais perto; "" = nenhuma.
+func town_by(cell: Vector2i) -> String:
+	var best := ""
+	var least := INF
+	for id in app.store.cities:
+		var box: Rect2i = app.store.cities[id].bounds
+		var away := Vector2(cell - box.get_center()).length()
+		if away < least and box.size != Vector2i.ZERO and box.grow(maxi(maxi(box.size.x, box.size.y) / 2, TOWN_NEAR)).has_point(cell):
+			least = away
+			best = String(id)
+	return best
+
+
+## Põe a câmera do mapa no enquadramento da cidade: é para ele que a descida vai. Com `spot` (#1181), a altura é a dela e o meio é essa célula.
+func settle_city(spot := Vector2i(-1, -1)) -> void:
+	app.rig.target = Grid.on_ground(app.city_center() if spot.x < 0 else Grid.flat(spot)) # #308: a cidade pode estar num patamar da serra
 	app.rig._goal_active = false
 	app.rig.set_zoom(app.rig._zoom_goal)
 	_zoom = app.rig.zoom_size
