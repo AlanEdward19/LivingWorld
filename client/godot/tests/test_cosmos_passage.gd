@@ -155,7 +155,6 @@ func test_the_haze_leaves_early_and_the_map_gets_its_camera_back() -> void:
 	var back: float = app.rig.camera.position.z
 	var far: float = app.rig.camera.far
 	var shade: float = app._sun.directional_shadow_max_distance
-	eq(app._sun.shadow_caster_mask & (1 << 11), 0, "#722: a peça que segura a luz dos poderes não faz sombra do sol")
 	var host := Host.new(app)
 	host.hold_map(0.05, 900.0 * Host.Grid.cell_meters, false)
 	check(app.rig.camera.position.z > back and app._sun.directional_shadow_max_distance > shade, "na subida a câmera recua, e a sombra vai junto")

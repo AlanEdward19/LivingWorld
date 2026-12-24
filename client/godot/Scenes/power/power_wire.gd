@@ -308,14 +308,34 @@ static func nearest(app, own: int) -> Node3D:
 	return best
 
 
+## O cômodo da casa aberta em que a câmera mira (o mais perto dela), ou nada na rua.
+static func _stress_room(app) -> AABB:
+	var best := AABB()
+	if app.stage == null or not app.stage.active:
+		return best
+	var gap := INF
+	for box: AABB in app.stage.interior_view.room_boxes():
+		var off: Vector3 = app.rig.target - app.rig.target.clamp(box.position, box.end)
+		if off.length_squared() < gap:
+			gap = off.length_squared()
+			best = box
+	return best
+
+
 ## Passo `fxstress:<n>`: mantém n efeitos vivos em volta do alvo da câmera (em laço) até `fxstress:0`.
 static func dev_stress(app, count: int) -> String:
 	if app.power_layer == null:
 		attach(app, Presentation.parse(JSON.parse_string(FileAccess.get_file_as_string(DEV_CATALOG))))
 	app.power_layer.clear()
 	var ids: Array = app.power_layer.catalog.effects.keys().filter(func(id: String) -> bool: return not app.power_layer.catalog.effects[id].kind in ["eyes", "sky"])
+	var room := _stress_room(app)
 	for i in count:
-		var at: Vector3 = app.rig.target + Vector3.FORWARD.rotated(Vector3.UP, i * 2.39996) * sqrt(i + 1.0) * 1.1
+		var way := Vector3.FORWARD.rotated(Vector3.UP, i * 2.39996)
+		var at: Vector3 = app.rig.target + way * sqrt(i + 1.0) * 1.1
 		at.y = app.power_layer.height_under(at) + 0.6
-		app.power_layer.play(ids[i % ids.size()], {"from": at, "to": at + Vector3(3, 0, 1), "loop": true})
+		var to := at + Vector3(3, 0, 1)
+		if room.size != Vector3.ZERO: # com a casa aberta, todos no cômodo que se vê, virados para o meio dele
+			to = Vector3(room.get_center().x, room.position.y + 0.6, room.get_center().z)
+			at = to + way * sqrt((i + 0.5) / count) * (room.size * 0.5 - Vector3(0.5, 0, 0.5))
+		app.power_layer.play(ids[i % ids.size()], {"from": at, "to": to, "loop": true})
 	return "%d efeitos vivos, %d desenhos (orçamento %d), %d nós criados" % [app.power_layer.active(), app.power_layer.draws(), PowerLayer.MAX_DRAWS, app.power_layer.nodes_made()]

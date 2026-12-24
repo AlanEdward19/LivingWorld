@@ -32,10 +32,6 @@ const BASEBOARD := Color("5e4630")
 ## #306: a camada (11) das paredes e vergas: só elas fazem sombra da luz do abajur (a luz não atravessa a parede para o cômodo ao lado). Móveis
 ## e corpos de fora da máscara deixam a sombra da luminária barata (medido: com tudo fazendo sombra, duas luzes acesas custavam ~12% do quadro).
 const LAMP_SHADOW_LAYER := 1 << 10
-## #722: a camada (12) da sombra dos poderes: as paredes e vergas do andar numa peça só, que não aparece e não faz sombra do sol nem do abajur.
-## São 2 desenhos por luz em vez de dois por parede (medido: com as paredes soltas, 3 luzes de poder custavam 9% do quadro).
-const POWER_SHADOW_LAYER := 1 << 11
-const POWER_CAST_STEP := 0.25 ## u: a sombra de dois hemisférios é calculada por vértice; parede comprida sem divisão a entortava
 const IDLE_ACTION := 5 ## #271: `ActionType.Idle` no contrato do motor: à toa não leva balão de ação (o humor sim)
 const BED_SIDE_M := 0.27 ## #315: dois na mesma cama de casal: cada um deita no seu lado (o de menor id à esquerda), a esta distância do meio
 const ANCHOR_REACH := 1.2 ## #589: unidades além da meia diagonal da peça: até onde as peças contam para o corpo em uso (a mesa da cadeira, o vaso ao lado)
@@ -118,8 +114,6 @@ var _pane_material: StandardMaterial3D ## #306: a janela por dentro: o céu do d
 var _daylight := -1.0
 var _wet: Dictionary = {} ## #306: células locais do andar em construção com piso de azulejo
 var _room_cells := {} ## #722: por andar, célula absoluta -> número do cômodo do motor (0 no andar sem cômodos)
-var _lintels := {} ## #722: nível -> [AABB] vergas das portas, no espaço do andar
-var _power_walls := {} ## #722: nível -> a peça que segura a luz dos poderes, feita no primeiro poder do andar
 var _spaces := {} ## #722: célula com o andar -> o espaço livre em volta dela (feito na primeira pergunta)
 var powers_told := Callable() ## #722: (id, boneco ou null, `power` do motor ou null): quem está à vista nesta casa; sem o bloco `Presentation`, ninguém liga
 var immersive := false ## #227: o jogador está na casa: nada de corte de maquete, as paredes ficam na altura inteira
@@ -136,8 +130,6 @@ func close() -> void:
 func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: int = -1, lodging_units: int = 0) -> void:
 	_clear()
 	visible = true
-	if p_origin != origin:
-		_power_walls.clear() # outra casa: só paga a peça se tiver poder
 	origin = p_origin
 	position.y = Grid.lift_of(p_origin) # #308: a casa em foco é montada no plano e fica no patamar do lote
 	if _adopted != null and is_instance_valid(_adopted): # #1243: o corpo é adotado antes de a casa ter a altura dela: sobe ou desce com ela
@@ -161,8 +153,6 @@ func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: 
 		_add_panels(node, plan, level, _walls_of(floor_layout, info, level), _doors_of(floor_layout, info, level))
 		add_child(node)
 		floor_nodes[level] = node
-		if _power_walls.has(level): # a casa foi refeita com poder à vista
-			hold_power_light(level)
 	roof = Node3D.new()
 	roof.name = "Roof"
 	ceiling = Node3D.new()
@@ -657,7 +647,6 @@ func _rooms_of(info: Dictionary, level: int) -> Dictionary:
 func _add_panels(parent: Node3D, plan: Dictionary, level: int, walls: Array, doors: Array) -> void:
 	_plans[level] = plan
 	var rects: Array = []
-	_lintels[level] = []
 	for opening in WallPanels.openings(doors, plan):
 		var span: Rect2 = opening.rect
 		var door_h := Grid.units(Grid.door_meters)
@@ -669,7 +658,6 @@ func _add_panels(parent: Node3D, plan: Dictionary, level: int, walls: Array, doo
 		var middle := Vector2(origin) + span.get_center()
 		lintel.position = Vector3(middle.x * Grid.CELL, door_h + top.size.y / 2.0, middle.y * Grid.CELL)
 		lintel.layers = 1 | LAMP_SHADOW_LAYER
-		_lintels[level].append(AABB(lintel.position - top.size / 2.0, top.size))
 		parent.add_child(lintel)
 		var lintel_cell: Vector2i = origin + Vector2i(opening.cell)
 		_walls.append({"node": lintel, "mesh": top, "cell": lintel_cell, "lintel": true, "level": level})
@@ -908,30 +896,6 @@ func room_at(at: Vector3) -> AABB:
 	return _spaces[key]
 
 
-## #722: a luz dos poderes para nas paredes deste andar, inteiras mesmo quando a vista as desenha baixas. Refeita com a casa.
-func hold_power_light(level: int) -> void:
-	if is_instance_valid(_power_walls.get(level)) or not floor_nodes.has(level):
-		return
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var up := Vector3(0, position.y + level * Grid.floor_height(), 0)
-	var boxes: Array = _level_walls(level).map(func(box: AABB) -> AABB: return AABB(box.position - up, box.size)) + _lintels.get(level, [])
-	for box: AABB in boxes:
-		var wall := BoxMesh.new()
-		wall.size = box.size
-		wall.subdivide_width = floori(box.size.x / POWER_CAST_STEP)
-		wall.subdivide_height = floori(box.size.y / POWER_CAST_STEP)
-		wall.subdivide_depth = floori(box.size.z / POWER_CAST_STEP)
-		tool.append_from(wall, 0, Transform3D(Basis(), box.get_center()))
-	var node := MeshInstance3D.new()
-	node.name = "PowerShade"
-	node.mesh = tool.commit()
-	node.layers = POWER_SHADOW_LAYER
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	floor_nodes[level].add_child(node)
-	_power_walls[level] = node
-
-
 ## As paredes do andar do ponto a até `reach` (u) dele.
 func panels_near(at: Vector3, reach: float) -> Array:
 	var level := level_at(at)
@@ -1042,7 +1006,6 @@ func _clear() -> void:
 	_lamp_level = -1.0
 	_lit_key = ""
 	_panels.clear()
-	_lintels.clear()
 	_plans.clear()
 	_view_dir = Vector3.ZERO
 	_immersive_applied = false

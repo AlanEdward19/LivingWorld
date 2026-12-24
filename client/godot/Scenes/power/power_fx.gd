@@ -3,12 +3,10 @@ extends RefCounted
 ## desenhar é o interpretador do `kind` (`kinds/<kind>.gd`): `parts(fx)` diz as peças, por ordem de importância; `step(fx)` as move.
 
 const Grid := preload("res://Scenes/grid.gd")
-const WallPanels := preload("res://Scenes/wall_panels.gd")
 
 const FADE_IN := 0.14
 const FADE_OUT := 0.32
-const LIGHT_GAP := WallPanels.THICKNESS + 0.03 ## u: a luz fica a isto do limite do cômodo, na frente da parede e não dentro dela
-const SHORT_GAP := 0.8 ## u: a luz sem sombra vai mais para o meio do cômodo, porque só alcança até a parede mais próxima
+const LIGHT_BACK_M := 1.0 ## m: perto da parede a luz recua do efeito até isto, para alcançar mais do cômodo; além disso não pareceria vir dele
 const CALM_LIGHT := 0.95 ## com "Reduzir clarões" a luz na rua não passa do que uma aura acende
 
 var id := 0
@@ -40,7 +38,6 @@ var mine := false ## sai do corpo do jogador: nunca perde a vez
 var plan: Dictionary = {} ## {start, hit} em ms de mundo: quando o motor diz que sai e que bate
 var solids: Array = [] ## paredes que ele não pode cruzar (o fio): cruzou, some antes de ser desenhado
 var indoors: Dictionary = {} ## #722: {box, shut, house, rooms}: o cômodo (ou o prédio fechado) em que ele está; {} na rua
-var _lit: Array = [] ## o último `show_light`: refeito quando a luz perde a sombra no meio do quadro
 var spot := Vector3i.MAX ## célula e andar em que `indoors` foi perguntado
 var programs: Array = [] ## o programa de cada peça; "" = material só dele
 var walls := 0 ## paredes entre ele e quem ouve
@@ -122,27 +119,39 @@ func _lit_room(at: Vector3) -> AABB:
 	return best
 
 
-## #722: dentro de casa a luz fica do lado de cá da parede, mesmo quando o golpe segue para fora. A que tem sombra para nas paredes; a que
-## não tem alcança só até a parede, o piso ou o forro mais próximo.
+## #722: dentro de casa a luz não tem sombra (uma só custava 5% do quadro): alcança até a parede mais próxima e, perto de uma, recua para o
+## meio do cômodo, o que aumenta o alcance.
 func _light_indoors(at: Vector3, reach: float) -> void:
 	var box := _lit_room(at)
-	var gap := (Vector3.ONE * (LIGHT_GAP if light.shadow_enabled else SHORT_GAP)).min(box.size * 0.5)
-	light.position = at.clamp(box.position + (Vector3(gap.x, 0.05, gap.z) if light.shadow_enabled else gap), box.end - gap)
-	if not light.shadow_enabled:
-		var near := (light.position - box.position).min(box.end - light.position)
-		reach = minf(reach, minf(near.x, minf(near.y, near.z)))
-	light.omni_range = reach
+	var half := box.size * 0.5
+	var spot_ := at.clamp(box.position, box.end)
+	var near := (spot_ - box.position).min(box.end - spot_)
+	var r := room_reach(near.x, near.z, Grid.units(back_m), minf(reach, minf(half.x, half.z)))
+	var rise := 0.05
+	if not past_slab:
+		r = minf(r, half.y)
+		rise = r
+	light.position = spot_.clamp(box.position + Vector3(r, rise, r), box.end - Vector3(r, rise, r))
+	light.omni_range = r
 
 
-func relight() -> void:
-	if light != null and not _lit.is_empty():
-		show_light(_lit[0], _lit[1], _lit[2])
+static var back_m := LIGHT_BACK_M # DIAGNOSTICO
+static var past_slab := false # DIAGNOSTICO
+
+
+## Até onde a luz alcança sem tocar parede: `a` e `b` são as distâncias às paredes dos dois eixos, `back` o quanto ela pode recuar no total.
+static func room_reach(a: float, b: float, back: float, want: float) -> float:
+	var near := minf(a, b)
+	var far := maxf(a, b)
+	var r := near + back # recua só da mais próxima
+	if r > far: # das duas, na diagonal
+		r = (near + far + sqrt(2.0 * back * back - (far - near) * (far - near))) * 0.5
+	return minf(r, want)
 
 
 func show_light(at: Vector3, energy: float, reach: float) -> void:
 	if light == null:
 		return
-	_lit = [at, energy, reach]
 	if indoors.is_empty():
 		light.position = at
 		light.omni_range = reach

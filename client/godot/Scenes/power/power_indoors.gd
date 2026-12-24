@@ -6,14 +6,12 @@ extends RefCounted
 const Grid := preload("res://Scenes/grid.gd")
 const Room := preload("res://Scenes/power/power_room.gd")
 const Parse := preload("res://Store/observable_parse.gd")
-const InteriorView := preload("res://Scenes/interior_view.gd")
 
 const EAR := 0.95 ## em alturas do corpo
 const BELOW := 0.5 ## u abaixo do piso: o que se deita no chão não é cortado
 
 
 static func attach(app, layer, director) -> void:
-	layer.wall_casters = InteriorView.POWER_SHADOW_LAYER
 	layer.room_of = func(at: Vector3) -> Dictionary: return room_of(app, at)
 	layer.floor_at = func(at: Vector3) -> float: return app.stage.interior_view.floor_under(at) if _open(app) else NAN
 	layer.walls_to = func(at: Vector3) -> int: return walls_to(app, at)
@@ -46,7 +44,6 @@ static func room_of(app, at: Vector3) -> Dictionary:
 	if _open(app):
 		var box: AABB = app.stage.interior_view.room_at(at)
 		if box.size != Vector3.ZERO:
-			app.stage.interior_view.hold_power_light(app.stage.interior_view.level_at(at))
 			return {"box": box, "shut": false, "house": app.stage.covered_building}
 	var walls: Dictionary = app.world_view.npcs.room.walls
 	var cell := Grid.to_cell(at)

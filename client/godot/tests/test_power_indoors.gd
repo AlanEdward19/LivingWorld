@@ -9,6 +9,8 @@ const PowerDirector := preload("res://Scenes/power/power_director.gd")
 const PowerIndoors := preload("res://Scenes/power/power_indoors.gd")
 const PowerRoom := preload("res://Scenes/power/power_room.gd")
 const WallPanels := preload("res://Scenes/wall_panels.gd")
+const PowerWire := preload("res://Scenes/power/power_wire.gd")
+const PowerFx := preload("res://Scenes/power/power_fx.gd")
 const FxKit := preload("res://Scenes/power/fx_kit.gd")
 const InteriorView := preload("res://Scenes/interior_view.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
@@ -42,10 +44,16 @@ class Stage:
 	var interior_view
 
 
+class Rig:
+	var target := Vector3.ZERO
+
+
 class App:
 	var world_view := World.new()
 	var stage := Stage.new()
 	var player_hud = null
+	var power_layer = null
+	var rig := Rig.new()
 
 
 var app: App
@@ -180,7 +188,7 @@ func test_the_effect_stays_in_its_room() -> void:
 	_near(box.end.y, InteriorView.wall_height(), 0.001, "e até o forro")
 	for i in fx.parts.size():
 		eq(fx.parts[i].material_override, FxKit.material(fx.programs[i], true), "o material do cômodo")
-		_near((fx.parts[i].get_instance_shader_parameter("room_hi") as Vector3).x, box.end.x, 0.001)
+		_near((fx.parts[i].get_instance_shader_parameter("room_hi") as Vector3).x, box.end.x - WallPanels.THICKNESS, 0.001, "nada por cima da parede cortada")
 	var across = layer.find(layer.play("feixe-aurora", {"from": _spot(0.5, 1.5), "to": _spot(3.5, 1.5)}))
 	_near((across.indoors.box as AABB).end.x, (AT.x + 4) * Grid.CELL, 0.001, "o que atravessa a porta ocupa os dois cômodos")
 	var out = layer.find(layer.play("aura-brasa", {"from": _spot(-5.5, 0.5)}))
@@ -208,46 +216,54 @@ func _short(fx, message: String) -> void:
 	check(r > 0.0 and (fx.indoors.box as AABB).grow(0.001).encloses(AABB(at - Vector3.ONE * r, Vector3.ONE * r * 2.0)), "%s: alcance %.2f em %s passa de %s" % [message, r, at, fx.indoors.box])
 
 
-func test_one_light_casts_the_walls_and_keeps_it_to_the_end() -> void:
+## #722: dentro de casa nenhuma luz de poder faz sombra (uma custava 5% do quadro) nem passa da caixa do cômodo, onde quer que o efeito esteja.
+func test_no_power_light_leaves_the_room() -> void:
 	_setup([])
-	var made: Array = []
-	for i in 4:
-		made.append(layer.find(layer.play("aura-brasa", {"from": _spot(0.5 + 0.3 * i, 0.5), "loop": true})))
-	_run(0.5)
-	eq(made[0].light.shadow_enabled, true, "a do primeiro para nas paredes")
-	eq(made[0].light.shadow_caster_mask, InteriorView.POWER_SHADOW_LAYER, "só as paredes fazem sombra nela")
-	for i in [1, 2, 3]:
-		check(made[i].light != null, "os outros seguem iluminando")
-		_short(made[i], "a do %dº" % (i + 1))
-	var reach: float = made[1].light.omni_range
-	layer.stop(made[2].id)
-	_run(1.0)
-	eq(made[0].light.shadow_enabled, true, "ninguém a toma no meio")
-	layer.stop(made[0].id)
-	for i in 60:
-		_run(0.02)
-		_short(made[1], "quem já estava aceso não a herda")
-		check(absf(made[1].light.omni_range - reach) < 0.4, "e não pisca: %.2f para %.2f" % [reach, made[1].light.omni_range])
-	var next = layer.find(layer.play("aura-brasa", {"from": _spot(0.5, 0.5)}))
-	eq(next.light.shadow_enabled, true, "ela vai para o próximo que chega")
+	var lit := {} # o rastro só acende andando
+	for id in layer.catalog.effects:
+		if layer.catalog.effects[id].kind in PowerLayer.UNDER_SKY or float(layer.catalog.effects[id].light) <= 0.0:
+			continue
+		for at: Vector3 in [_spot(0.05, 0.05), _spot(1.0, 1.0), _spot(1.9, 0.4), _spot(0.3, 1.95, 1.9), _spot(2.1, 1.0)]:
+			var fx = layer.find(layer.play(id, {"from": at, "to": _spot(9.0, 0.7), "loop": true}))
+			for i in 40:
+				layer.advance(1.0 / 60.0)
+				if fx.light != null and fx.light.light_energy > 0.0 and not fx.indoors.is_empty():
+					lit[id] = true
+					_short(fx, "%s em %s" % [id, at])
+			layer.clear()
+	check(lit.size() >= 9, "quase todos acendem: %s" % [lit.keys()])
 	var street = layer.find(layer.play("aura-brasa", {"from": _spot(-5.5, 0.5)}))
-	eq(street.light.shadow_enabled, false, "na rua, como sempre")
-	check(street.light.omni_range > 2.0, "e sem corte de alcance")
+	_run(0.2)
+	check(street.light.omni_range > 2.0, "na rua o alcance é o de sempre")
 	_end()
 
 
-func test_the_player_takes_the_light_that_casts_the_walls() -> void:
-	_setup([_who(1, 0), _who(2, 1)])
-	var first = layer.find(layer.play("aura-brasa", {"actor": view.occupant_nodes[1], "loop": true}))
+## O passo de medir e fotografar (`fxstress`): com a casa aberta os efeitos ficam todos no cômodo que a câmera mira, não na rua.
+func test_the_stress_step_plays_inside_the_room_in_view() -> void:
+	_setup([])
+	app.power_layer = layer
+	app.rig.target = _spot(3.0, 0.4)
+	PowerWire.dev_stress(app, 6)
+	eq(layer.active(), 6)
+	for fx in layer._live:
+		check(not fx.indoors.is_empty(), "%s em %s ficou na rua" % [fx.data.kind, fx.from])
+		check(fx.from.x > (AT.x + 2) * Grid.CELL and fx.from.x < (AT.x + 4) * Grid.CELL, "no cômodo mirado")
+	_end()
+
+
+## Perto da parede a luz recua para o meio do cômodo: alcança mais, sem se afastar do efeito mais que o limite nem dar salto quando ele anda.
+func test_the_light_steps_back_from_the_wall_to_reach_further() -> void:
+	_near(PowerFx.room_reach(0.2, 3.0, 0.5, 9.0), 0.7, 0.001, "só de uma parede")
+	_near(PowerFx.room_reach(0.2, 0.2, 0.5, 9.0), 0.2 + 0.5 / sqrt(2.0), 0.001, "do canto, na diagonal")
+	_near(PowerFx.room_reach(2.0, 3.0, 0.5, 1.4), 1.4, 0.001, "longe de todas, o alcance do efeito")
+	_near(PowerFx.room_reach(0.2, 0.7 + 0.0001, 0.5, 9.0), PowerFx.room_reach(0.2, 0.7 - 0.0001, 0.5, 9.0), 0.001, "sem salto de um caso para o outro")
+	_setup([])
+	var fx = layer.find(layer.play("aura-brasa", {"from": _spot(0.1, 1.0), "loop": true}))
 	_run(0.3)
-	eq(first.light.shadow_enabled, true)
-	view.occupant_nodes[2].driven = true
-	var own = layer.find(layer.play("aura-brasa", {"actor": view.occupant_nodes[2], "loop": true}))
-	eq(own.light.shadow_enabled, true, "a do jogador para nas paredes")
-	_short(first, "a que perdeu a vez, já no mesmo quadro")
-	layer.play("aura-brasa", {"actor": view.occupant_nodes[1], "loop": true})
-	_run(0.3)
-	eq(own.light.shadow_enabled, true, "e fica com ele")
+	var near: float = fx.from.x - (fx.indoors.box as AABB).position.x
+	check(fx.light.omni_range > near + 0.3, "alcança mais que a parede ao lado: %.2f" % fx.light.omni_range)
+	var off := Vector2(fx.light.position.x - fx.from.x, fx.light.position.z - fx.from.z).length()
+	check(off <= Grid.units(PowerFx.LIGHT_BACK_M) + 0.001, "e segue junto do efeito: %.2f" % off)
 	_end()
 
 
@@ -259,10 +275,11 @@ func test_the_hit_on_a_wall_stays_on_the_side_of_who_shot() -> void:
 			continue
 		var fx = layer.find(layer.play(id, {"from": _spot(0.5, 0.5), "to": _spot(9.0, 0.7)}))
 		_run(0.1)
-		_near(fx.to.x, (AT.x + 2) * Grid.CELL - WallPanels.THICKNESS, 0.001, "%s para na frente da parede" % id)
+		_near(fx.to.x, (AT.x + 2) * Grid.CELL - PowerLayer.WALL_FRONT, 0.001, "%s para na frente da parede" % id)
 		check(absf((fx.to.z - fx.from.z) / (fx.to.x - fx.from.x) - 0.2 / 8.5) < 0.001, "sem mudar de rumo")
 	var free = layer.find(layer.play("feixe-aurora", {"from": _spot(0.5, 1.5), "to": _spot(3.5, 1.5)}))
 	eq(free.to, _spot(3.5, 1.5), "pela porta ele segue até onde ia")
+	check(PowerLayer.WALL_FRONT >= WallPanels.THICKNESS + FxKit.ROOM_FADE, "onde o recorte ainda não o apaga")
 	check(FxKit.ROOM_AHEAD <= WallPanels.THICKNESS, "o clarão não avança mais que uma parede")
 	var code: String = FxKit.material("glow", true).shader.code
 	check(code.contains("room_shown = world;") and code.contains("room_hi - room_shown"), "e o que ele avança também é cortado nela")
@@ -300,26 +317,6 @@ func test_the_light_of_a_shot_past_the_wall_stays_in_the_room() -> void:
 				check((fx.indoors.box as AABB).grow(-0.04).has_point(fx.light.position), "a luz saiu do cômodo: %s de %s" % [fx.light.position, fx.indoors.box])
 		check(seen > 20, "a luz acende")
 		_end()
-
-
-func test_one_piece_per_floor_holds_the_light_and_only_after_a_power() -> void:
-	_setup([])
-	var shades := func() -> Array: return view.find_children("PowerShade*", "MeshInstance3D", true, false)
-	eq(shades.call().size(), 0, "casa sem poder não paga nada")
-	for x in [0.5, 1.5, 3.5]:
-		layer.play("aura-brasa", {"from": _spot(x, 0.5)})
-	eq(shades.call().size(), 1, "uma peça para o andar todo")
-	var shade: MeshInstance3D = shades.call()[0]
-	eq(shade.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "não aparece")
-	eq(shade.layers, InteriorView.POWER_SHADOW_LAYER, "e só a luz dos poderes a vê")
-	var box: AABB = shade.global_transform * shade.get_aabb()
-	for wall: AABB in view._level_walls(0):
-		check(box.grow(0.001).encloses(wall), "cobre a parede %s" % wall)
-	var points: PackedVector3Array = shade.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	check(points.size() > 500, "em malha fina: %d vértices" % points.size())
-	view.show_interior(_house([]), AT, ActionLabels.new())
-	eq(shades.call().size(), 1, "a casa refeita (tinta, reforma) segue segurando a luz")
-	_end()
 
 
 func test_a_shut_house_keeps_light_and_effect_inside() -> void:
