@@ -19,7 +19,9 @@ public class SavedWithMisplacedPeople1077Tests
     public void A_world_saved_with_people_off_the_map_opens_with_everyone_in_place_and_goes_on()
     {
         var (world, clock) = MenuWorlds.Load("vila-pequena", 2);
-        clock.Run(world, (2 * world.Calendar.HoursPerDay) + 2); // de madrugada: quase todos na cama
+        // a hora antes da virada do dia, com quase todos em casa: gravado mais cedo, quem sai volta ao mapa sozinho e o controle abaixo só parava por um atrasado
+        clock.Run(world, 2 * world.Calendar.HoursPerDay);
+        clock.Run(world, world.Calendar.HoursPerDay - 1 - (world.CurrentDate.TotalHours % world.Calendar.HoursPerDay));
         var right = world.Npcs.Where(n => n.IsAlive && n.Interior is not null).ToDictionary(n => n.Id, n => n.CurrentLocation);
         Assert.True(right.Count > 10, $"só {right.Count} dentro de prédio");
         foreach (var npc in world.Npcs.Where(n => right.ContainsKey(n.Id))) npc.MoveTo(npc.Interior!.LocalCell, 0);
