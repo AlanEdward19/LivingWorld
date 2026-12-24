@@ -1,3 +1,5 @@
+using LivingWorld.Simulation.History.Queries;
+
 namespace LivingWorld.Api.Multiverse;
 
 /// <summary>Um universo em <c>GET /multiverse/universes</c> (contrato do épico #687). <c>NowMs</c>: que data é lá agora;
@@ -41,6 +43,12 @@ public sealed record DiffSide(
 public sealed record DiffPerson(long NpcId, string Name, int AgeYears, string Elsewhere, bool Known);
 
 public sealed record DiffFact(long AtMs, string Kind, string Label, IReadOnlyList<long> Participants, bool Known);
+
+/// <summary>Resposta de <c>GET /admin/diff</c>: a comparação do jogo e, de cada lado, os fatos que o outro não viveu.</summary>
+public sealed record AdminDiffView(DiffView Lines, AdminDiffFacts InA, AdminDiffFacts InB);
+
+/// <summary>Os fatos só deste lado, os mais marcantes primeiro. <c>Total</c> conta todos; <c>Items</c> é cortado no limite do pedido.</summary>
+public sealed record AdminDiffFacts(int Total, IReadOnlyList<TruthFactView> Items);
 
 /// <summary>Resposta de <c>GET /multiverse/preview</c>: o que se acha ao voltar a <c>AtMs</c> (o instante gravado que vale para o pedido) e o que a
 /// passagem custa. <c>Gone</c>: quem vivia lá e já não vive aqui (primeiro quem o viajante conhece); <c>NotBorn</c>: quem vive aqui e lá ainda não
