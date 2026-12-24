@@ -376,7 +376,7 @@ public sealed class StrangerTests(ITestOutputHelper output)
     public void Without_the_block_nobody_comes()
     {
         const long century = 36525L * Day;
-        ulong seed = MenuSkies.FirstSeed("vila-pequena", sky => sky.Events.Castaways(0, century).Count > 0);
+        ulong seed = MenuSkies.FirstSeed("vila-pequena", "alguém que chega em cem anos", sky => sky.Events.Castaways(0, century).Count > 0);
         var cosmos = MenuWorlds.Load("vila-pequena", seed).World.Cosmos!;
         Assert.NotEmpty(cosmos.Events.Castaways(0, century));
         var without = cosmos.Rules with { Events = cosmos.Rules.Events with { Exodus = null } };
