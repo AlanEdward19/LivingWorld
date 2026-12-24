@@ -89,7 +89,7 @@ public static class BuildWorks
             leave.RemoveAt(i);
             if (npc is not { IsAlive: true, Employer: null } || LivingWorld.Simulation.Population.Family.HouseholdCare.IsRetired(world, npc.Id) || world.FindWorkplace(shopId) is not { Closed: false } shop
                 || shop.Employees.Count >= shop.MaxVacancies
-                || (world.EconomyRules.Credit is { HiringPayrollMonths: > 0 } && !LivingWorld.Simulation.Economy.Labor.Payroll.CanTakeOn(world, shop, npc.Profession, npc))) continue; // #903
+                || (world.EconomyRules.Credit is { HiringPayrollMonths: > 0 } && !LivingWorld.Simulation.Economy.Labor.Payroll.CanPay(world, shop, npc.Profession))) continue; // #903: não é mão nova, a folha já o contava; só a que falhou o manda procurar outra
             shop.Hire(npc.Id);
             npc.Hire(shop.Id);
             ctx.LogEvent(WorldEventKind.Hired, $"{npc.Id.Value}|{shop.Id.Value}", sourceSystem: SiteWork.SourceSystem);

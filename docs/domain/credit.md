@@ -42,8 +42,8 @@ dos judeus ingleses (2 dinheiros por libra por semana, ~43% ao ano) como o caro 
 - **Contratar só com caixa** (#903, `HiringPayrollMonths`, 3): a oficina de dono só toma mais uma mão se o caixa paga três meses da
   folha já com ela (`Payroll.CanTakeOn`). Antes bastava a última folha ter fechado: ela contratava, demitia no fim do mês e
   contratava outro (86% dos demitidos por caixa estavam lá havia menos de 60 dias). O dono entra sempre; a oficina da cidade
-  também contrata, porque a cidade cobre a folha. Valem a mesma pergunta a troca de emprego, a vocação, a volta da obra e a conta de quem
-  pensa em abrir. O número é do cenário (`Credit.HiringPayrollMonths`); ausente ou
+  também contrata, porque a cidade cobre a folha. Valem a mesma pergunta a troca de emprego, a vocação e a conta de quem
+  pensa em abrir. Quem volta de uma obra não é mão nova: retoma a vaga se a última folha fechou (`CanPay`). O número é do cenário (`Credit.HiringPayrollMonths`); ausente ou
   zero desliga, e é o que um mundo salvo antes traz. Três meses é o giro que o dono pede emprestado (`WorkingLoanPayrollMonths`) e metade do
   caixa com que a oficina abre, que por isso já paga a primeira pessoa além do dono. **Sem fonte histórica: a conferir.**
 - **Comida no aperto** (`FoodCredit`, no mesmo sistema): a casa com menos de 7 dias de comida por pessoa e sem dinheiro para
