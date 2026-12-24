@@ -1,62 +1,68 @@
-# Verificação independente da #827 (rodada 6)
+# Verificação independente da #827 (rodada 7)
 
-Commit local `4855812ec`; conferi só a diferença desde `17bddb4c0`. Veredito: **APROVADO**, com dois pontos sem teste e as ressalvas abaixo.
+Commit local `7877d3cc4` (main `ffd3c6e59` junta). Conferi o que mudou desde `4855812ec`, aprovado na rodada 6.
+Veredito: **APROVADO**, sem nada que impeça a entrega. Há três observações.
 
-## A falha da rodada 5
-Corrigida. O jogador que morre de velhice continua lendo "morreu de velhice" depois da virada, mesmo com a fome do ano gravada no fim da
-lista com data passada (`BodyPeril.cs:57`). Voltar ao código antigo derruba
-`The_player_reads_the_same_cause_of_death_after_the_year_closes`.
-
-## Alguém deixou de ser achado em `BodyPeril.CauseOf`?
-Comparei a resposta com uma varredura da lista inteira, para cada morto do mundo.
-
-| Caso | Mortos | Divergências |
-|---|---|---|
-| Mundos gravados por uma main antiga (vila e test-civilization) | 10 e 81 | 0 |
-| Dois mundos de 3 anos: vivo, reaberto de JSON e do posicional | 11 e 9 em cada um | 0 |
-| Voltou da morte e morreu de novo, com fato de bicho de mesmo número depois | 1, vivo e reaberto de JSON | 0 |
-
-Quatro mortos da vila não têm fato de morte gravado: a causa sai "morreu". Quem está no arquivo frio não chega a `CauseOf`: `LossOf` só
-olha `world.Npcs`, como antes. Isso é da leitura; não rodei.
-
-## As outras mudanças
+## As sugestões da rodada 6
 | Ponto | Resultado |
 |---|---|
-| `LineComparison.cs:70` | testado em 16 pares em volta da virada: a mesma fome nunca separa; a que só um lado teve aparece quando os dois passam da virada |
-| Mínimo de dois (`TownHistory.cs:56`) | certo, com teste |
-| Frase em `LivingEventPresentationCatalog.Describe(Fact)` | certa nos quatro marcos, sem a contagem |
-| Comentário de `TownHistory.Record` | certo |
+| `CityYears.cs:41` conta as partidas pelos casos | certo: 6 partidas, `{n}` = 6; contar 1 por fato derruba o teste |
+| `CityYears.cs:40` ignora as chegadas | certo: tirar a linha derruba o teste |
+| Frase do ano na linha do tempo e na comparação | as duas mutações que sobreviviam agora morrem em `LineDiffTests` |
+
+## As junções da main
+| Arquivo | Resultado |
+|---|---|
+| `WorldState.Cities.cs:100` (`MergeCityInto`) | os dois valem. `BeforeMerge` e a média de cultura só leem a população: entre eles a ordem não importa, e os dois vêm antes de os moradores mudarem de cidade |
+| `FactPeople.cs` | os 65 tipos da lista da main estão em `EventPeople` sem pessoa no primeiro campo; nenhum se perdeu |
+| `TickContext.cs` | a chamada nova da #115 ficou; o filtro de bicho e planta é o mesmo |
+| `GossipTests.cs` | `Towns = null` e `Evolution = null` juntos; nenhum limite afrouxado |
+
+Cenário sem o bloco segue igual à main nova: mesmo hash em `test-civilization`, `vale-da-serra` e `default` com 5.000 horas, e em dois
+mundos gravados pela main, reabertos e levados por mais 9.000 horas.
+
+## O teste que saiu de `SocietyTrajectoryTests`
+A garantia continua. `EventPeopleTests.Every_kind_of_event_declares_where_its_people_are` reprova todo tipo novo sem declaração, pesado ou
+não, e `The_people_of_every_kind_match_the_documented_payload` reprova a declaração que contradiz o formato documentado. Só passa um tipo
+declarado errado e sem `payload:` no comentário; o teste antigo também dependia de quem o declarasse.
+
+## Os eventos novos da main
+Gravei cada um dos 189 tipos com e sem o bloco, com limiar 0,4 e 0. Nenhum vira dois fatos nem se perde. Só os sete marcos da cidade mudam,
+como esperado; doença nova, organização, cultura, poço, animal de tração, corte e prisão dão o mesmo resultado nos dois casos. Em três cenários rodados de
+4 a 6 anos não há fato repetido.
+
+## Cenários
+O bloco está em todos os 10 arquivos de `scenarios/` e `scenarios/periods/` com `CitiesEnabled: true`. Os cinco sem ele têm as cidades
+desligadas; os mundos do menu recebem o bloco de `DefaultPeriodSeeder.cs:269` e `:493`.
+
+## Observações
+1. `CityYears.cs:41`: se o limiar de significância for até 0,35, cada partida também vira fato e o ano conta em dobro. Rodei com 0,3:
+   6 partidas, `{n}` = 12. Nenhum cenário chega lá, porque `ScenarioLoaderV2.cs:133` fixa 0,4, e os padrões não usam `Emigrated`.
+2. `DiseaseIntroductions.cs:63` (defeito da main, #166): doença solta numa região com duas cidades grava `OutbreakStarted` de novo a cada
+   troca de cidade na lista. Rodei com 40 casos: 2 fatos na mesma cidade, com e sem este PR. Com ele, a cidade conta o mesmo surto duas vezes.
+3. Povo novo e doença nova viram fato, mas não são marcos em `SocietyMilestones`, e os moradores não os contam como da cidade. Organização,
+   poço, animal de tração e prisão ficam abaixo do limiar de 0,4 e nem viram fato. Já era assim na main.
 
 ## Mutações (em cópia à parte, já apagada)
 | Mutação | Resultado |
 |---|---|
-| `CauseOf` antigo; sem `Closed`; sem o mínimo de dois; ano errado em `Closed` | mortas |
-| Frase de uma pessoa na crônica (`FactText.cs:18`) e na janela da cidade | mortas |
-| Frase de uma pessoa na linha do tempo (`MultiverseService.cs:295`) | **sobrevive** |
-| Frase de uma pessoa na comparação de universos (`MultiverseService.Diff.cs:92`) | **sobrevive** |
-| `CauseOf` sem o corte da hora da morte | sobrevive: falta o caso de quem voltou e cuja segunda morte não virou fato |
-| `CauseOf` sem inverter a ordem; `<=` no lugar de `<` em `Closed` | sobrevivem; não achei caso em que mudem a resposta |
-
-## Outros leitores dos fatos
-Li todos os que usam `world.Facts`, `HistoryIndex` ou a data do fato. Dois ainda supõem que o passado não ganha fato novo ou que cada fato
-é uma pessoa. Nenhum quebra os cenários da casa.
-- `ChronicleGenerationSystem.cs`: a crônica do mês sai no fim do mês e fica guardada. A fome do ano ganha a data do último caso, num mês já
-  publicado, e nenhuma crônica mensal a cita, salvo se o último caso for no último mês. Rodei: 0 crônicas. Uma janela lida antes da virada
-  também fica sem ela. A janela do jogo pede o período até agora e a mostra.
-- `CityYears.cs:29`: num cenário que ponha `Emigrated` em `PoolLife`, o fato do ano conta como uma partida. Rodei com 6 partidas: `{n}` = 1.
-  Os padrões não usam `Emigrated`, e as mortes não sofrem, porque o fato do ano não cita gente.
-
-Sem problema: `InventionIntake`, `CrossingRoll`, `SocietyLegacyQuery`, `HistoryTruthGateway`, `AdminHistory`, `NpcBiographyQuery`,
-`LineageQuery`, `PeopleHistory`, `PlayerDiary`, `EntityInspectionQuery`, `MultiverseService.Rewrite`.
+| Sem `BeforeMerge`; `BeforeMerge` depois de os moradores mudarem | mortas |
+| Média de cultura depois de os moradores mudarem | morta |
+| `BeforeMerge` logo depois da média de cultura | sobrevive: dá o mesmo resultado |
+| Tipo novo sem declaração; `PowerWeakened` sem declaração | mortas |
+| `OrganizationFounded` e tipo novo declarados como de pessoa, com formato documentado | mortas |
+| Tipo novo declarado errado e sem formato documentado | sobrevive (ver acima) |
+| Partida contada como 1; chegada contada; as duas frases do ano | mortas |
 
 ## Testes
-Passaram, por `scripts/test.sh`: 261 de unidade (história das cidades, corpo do jogador, fofoca, trajetória, arquitetura, `PeopleHistory`,
-narrativa) e 156 de integração (multiverso, `FactTextTests`, `CityTrajectoryEndpointTests`).
+Passaram, por `scripts/test.sh`: 230 de unidade (história das cidades, `EventPeople`, trajetória, culturas, junção), mais 638 (fofoca, retrato,
+pacotes, fundação, corpo do jogador, arquitetura, organizações, doenças) e 246 de integração (multiverso, frases, janela da cidade, períodos).
 
-## Ressalvas da rodada 5 que continuam
-- `toldMagnitude` sai na resposta da janela da cidade; sem distorção, com o peso e a população, dá para chegar à contagem.
-- Critério 12 em parte: o custo e o tamanho não foram medidos neste commit.
+## Ressalvas anteriores que continuam
+- A crônica mensal não cita a fome do ano, salvo se o último caso for no último mês; a janela do jogo a mostra.
+- `toldMagnitude` sai na janela da cidade; com o peso e a população dá para chegar à contagem.
+- Critério 12 em parte: custo e tamanho não medidos neste commit.
 
 ## Não verificado
-`tests/golden`, LongRunning, `verify.sh`, CI, tela do cliente, custo e tamanho neste commit, e `CivilizationDiversityBaselineTests`
-(vermelho conhecido).
+A suíte inteira (só li o número informado), `tests/golden`, LongRunning, `verify.sh`, CI, tela do cliente, custo e tamanho, os quatro períodos
+que pedem pacotes (não os rodei) e `CivilizationDiversityBaselineTests` (vermelho conhecido, à espera da #1242).
