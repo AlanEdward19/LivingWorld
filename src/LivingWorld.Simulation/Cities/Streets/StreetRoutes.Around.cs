@@ -91,6 +91,7 @@ public static partial class StreetRoutes
                     int next = y * w + x;
                     long owner = OwnerAt(world, new CellCoord(x, y));
                     if (owner != 0 && owner != ownO && owner != ownD) continue;
+                    if (next != to && world.Mines?.Keeps(new CellCoord(x, y)) == true) continue; // #308: a volta do prédio não entra no poço nem no monte
                     if (dx != 0 && dy != 0 && !Clear(world, at % w, at / w, x, y)) continue;
                     int step = dx != 0 && dy != 0 ? 14 : 10;
                     int total = spent + step + (state.Net[next] ? 0 : step / 5) + (owner != 0 ? 20 * step : 0) + (state.Water[next] ? 10 * step : 0);
@@ -103,10 +104,11 @@ public static partial class StreetRoutes
         return null;
     }
 
-    /// <summary>O passo em diagonal com as quatro células da quina do mesmo dono.</summary>
+    /// <summary>O passo em diagonal com as quatro células da quina do mesmo dono, e nenhuma dos lados na mina.</summary>
     private static bool Clear(WorldState world, int x, int y, int toX, int toY)
     {
         long own = OwnerAt(world, new CellCoord(x, y));
+        if (world.Mines is { } mines && (mines.Keeps(new CellCoord(toX, y)) || mines.Keeps(new CellCoord(x, toY)))) return false;
         return OwnerAt(world, new CellCoord(toX, toY)) == own && OwnerAt(world, new CellCoord(toX, y)) == own && OwnerAt(world, new CellCoord(x, toY)) == own;
     }
 }

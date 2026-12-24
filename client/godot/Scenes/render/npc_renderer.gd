@@ -21,6 +21,7 @@ const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 const SideRoom := preload("res://Scenes/render/side_room.gd")
 const GiveWay := preload("res://Scenes/render/give_way.gd")
+const CavePlaces := preload("res://Scenes/cave_places.gd")
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
@@ -466,7 +467,7 @@ func _passing(id: int, actor) -> float:
 					continue
 				var its = other.walk
 				if its.waiting or absf(other.position.x - actor.position.x) >= wide or absf(other.position.z - actor.position.z) >= wide \
-						or absf(other.position.y - actor.position.y) >= level:
+						or absf(_height(other.position) - _height(actor.position)) >= level:
 					continue
 				if ahead == Vector3.ZERO:
 					ahead = Vector3(walk.heading.x, 0, walk.heading.z).normalized()
@@ -537,7 +538,7 @@ func _meeting(actor, lead: float, react: float) -> float:
 				continue
 			var rel: Vector3 = its.position - base
 			var near: float = own + its.pace * hours + body
-			if rel.x * rel.x + rel.z * rel.z > near * near or absf(other.position.y - actor.position.y) >= level:
+			if rel.x * rel.x + rel.z * rel.z > near * near or absf(_height(other.position) - _height(actor.position)) >= level:
 				continue
 			var at := _closest(actor, other, hours)
 			var when := at.x.z
@@ -727,7 +728,7 @@ func _oncoming(actor, ahead: Vector3, right: Vector3, run: float) -> bool:
 					continue
 				var rel: Vector3 = other.position - base
 				var along := rel.dot(ahead)
-				if along < -body or along > far or absf(rel.y) >= level or absf(rel.dot(right) - lane) >= body:
+				if along < -body or along > far or absf(_height(other.position) - _height(base)) >= level or absf(rel.dot(right) - lane) >= body:
 					continue
 				if other.walk.waiting or ahead.dot(other.walk.heading) < -0.3 * other.walk.heading.length():
 					return true
@@ -811,6 +812,10 @@ func _join(id: int, cell: Vector2i) -> void:
 func _leave(id: int, cell: Vector2i) -> void:
 	var members: Array = cell_members.get(cell, [])
 	members.erase(id)
+	var leaving = nodes.get(id)
+	if leaving != null and leaving.has_meta("in_cave"):
+		leaving.remove_meta("in_cave")
+		leaving.rest_yaw = NAN
 	if members.is_empty():
 		cell_members.erase(cell)
 	else:
@@ -839,10 +844,15 @@ static func clear_of_posts(spot: Vector3, posts, center := Vector3.INF) -> Vecto
 func _respread(cell: Vector2i) -> void:
 	var members: Array = cell_members.get(cell, [])
 	var bank: Variant = spring_bank(cell)
+	var sink := CavePlaces.sink(cell) # #308: o lugar de gruta fica no piso dela
 	var stall: Variant = stall_offsets(cell, members) if bank == null else null
 	var offsets: Dictionary = stall if stall != null else spread_offsets(members) if bank == null else bank_offsets(members, bank)
 	for id in offsets:
 		var actor = nodes.get(id)
+		if actor != null and sink != 0.0 and not actor.driven:
+			offsets[id] += Vector3(0, sink, 0)
+			actor.rest_yaw = CavePlaces.yaw_of(cell)
+			actor.set_meta("in_cave", true)
 		if actor != null: # #616: o rearranjo anda no passo da pessoa (antes 0,35 s reais fixos: 2,6 m/s a 1×, lento a 300×)
 			var spot: Vector3 = Grid.to_world(actor.cell) + offsets[id]
 			if stall == null: # #788: a fila da barraca já fica fora da mesa; recuar para o centro juntaria os dois da frente
@@ -850,6 +860,27 @@ func _respread(cell: Vector2i) -> void:
 			if actor.action == WORK:
 				spot = _work_spot(actor, spot, offsets)
 			actor.set_spread(spot - Grid.to_world(actor.cell), pace_seconds(id, actor.position, spot, NpcActor.SPREAD_S))
+
+
+var _kept_heights := {} ## #308: id -> alturas acima do chão de antes de o relevo mudar
+
+
+## #308: antes de o relevo mudar (um lote nivelado): a que altura do chão cada um está.
+func keep_heights() -> void:
+	_kept_heights.clear()
+	for id in nodes:
+		_kept_heights[id] = nodes[id].heights_above()
+
+
+## #308: as alturas do chão mudaram: quem está parado, andando ou no meio de um passo volta à mesma altura do chão de agora.
+func reseat() -> void:
+	for id in _kept_heights:
+		if nodes.has(id):
+			nodes[id].stand_above(_kept_heights[id])
+	_kept_heights.clear()
+	for cell in cell_members.keys():
+		if CavePlaces.beds.has(cell):
+			_respread(cell) # o piso da gruta não mudou, só a encosta em cima dele
 
 
 ## #673: o quintal ou os prédios mudaram: quem trabalha confere de novo se o golpe cabe onde está.
@@ -1063,6 +1094,8 @@ func spawn(info: Dictionary) -> void:
 	if not _apply_route(actor, info):
 		actor.post_way = info.get("post_route", []) # #653: quem abre o mundo já no posto aparece nele e sai por este caminho
 		_join(int(info.id), info.cell)
+		if actor.has_meta("in_cave"): # #308: aparece já no piso da gruta, sem descer pela pedra
+			actor.settle_on_hill()
 	else: # entrou no escopo no meio da viagem: já no ponto da rota pelo tempo decorrido, sem passar pela célula de partida
 		actor.walk.step(clock.tick)
 		actor.position = actor.walk.position
@@ -1257,7 +1290,8 @@ func _go(id: int, actor, was, to_cell: Vector2i) -> void:
 	_follow_jump() # como em `_apply_route`: o relógio já voltou; a perna nova nasce na hora certa e não é acertada outra vez no quadro
 	var post: Array = store.npcs[id].get("post_route", [])
 	var goal: Vector3 = Grid.to_world(to_cell) + actor.spread
-	if _world_rate() > 0.0 and not actor.driven and not actor.aloft and ground_meters(actor.position, goal) > STEP_CELLS * Grid.cell_meters:
+	if _world_rate() > 0.0 and not actor.driven and not actor.aloft and ground_meters(actor.position, goal) > STEP_CELLS * Grid.cell_meters \
+			and not CavePlaces.beds.has(to_cell) and not CavePlaces.beds.has(Grid.to_cell(actor.position)): # #308: o lugar da gruta não tem caminho a direito pela encosta
 		var way := _way_to(actor, was, post, to_cell)
 		var length := 0.0
 		for i in range(1, way.size()):
@@ -1361,11 +1395,16 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 		start = float(info.get("started", -1))
 	if start < 0.0 or start >= arrival:
 		start = actor.walk.start_tick if actor.walk != null and actor.walk.end_tick == arrival else minf(clock.tick, arrival - 1.0)
-	if actor.walk != null and actor.walk.same(cells, start, arrival):
+	var placed: Array = [cells, {}] if flies else CavePlaces.route(cells, {})
+	if actor.walk != null and actor.walk.same(placed[0], start, arrival):
 		return true # AD-189: a mesma rota em curso: nem procura as alturas de novo (varria todos os prédios)
 	_finishing.erase(int(info.id))
 	_follow_jump() # o relógio já voltou (o aviso chegou antes do quadro): acerta quem anda antes da perna nova, que já nasce na hora certa
-	if not actor.set_route(cells, start, arrival, over_heights(cells, info.get("route_over", [])) if not flies else flight_heights(air.route_heights)):
+	if flies: # #653: quem voa vai na altura do motor; não entra pela boca da gruta nem desce ao piso dela
+		placed[1] = flight_heights(air.route_heights)
+	else:
+		placed = CavePlaces.route(cells, over_heights(cells, info.get("route_over", [])))
+	if not actor.set_route(placed[0], start, arrival, placed[1]):
 		return false
 	_lift(actor, info)
 	actor.walk.lane = actor.walk.lane_goal # a rota nova sai de onde o corpo está desenhado: nada a mudar aos poucos
@@ -1389,9 +1428,14 @@ func _lift(actor, info: Dictionary) -> void:
 func note_leaving(actor, start: float) -> void:
 	var top := 0.0
 	for point in actor.walk.points:
-		top = maxf(top, point.y)
+		top = maxf(top, _height(point))
 	var door: Vector2i = actor.walk.cells[0]
 	_leaving.get_or_add(Vector4i(door.x, door.y, roundi(start * 3600.0), roundi(top / Grid.units(LEVEL_M))), []).append(actor.npc_id)
+
+
+## A altura acima do chão dali (#308: na encosta, dois na mesma rua estão a alturas diferentes e ao mesmo nível).
+static func _height(at: Vector3) -> float:
+	return at.y - Grid.lift_at(at.x, at.z)
 
 
 ## Desenhado na tela neste quadro (sem câmera, no raio da vista).

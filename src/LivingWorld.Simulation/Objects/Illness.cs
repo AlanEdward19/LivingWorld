@@ -369,13 +369,13 @@ public static class Illness
     /// <summary>#298: o posto do cenário (a taxa e o nome, para o rótulo da ordem do jogador); nulo sem ele.</summary>
     public static IllnessDoctor? DoctorOf(WorldState world) => RulesOf(world)?.Doctor;
 
-    /// <summary>#1147: quem já foi examinado segue o que o posto mandou pelos dias do atestado (<c>doctor.noteDays</c>): ninguém liga de novo por causa do mesmo mal, só se a pessoa desmaiar depois da consulta. Sem isto a
+    /// <summary>#1147: quem já foi examinado segue o que o posto mandou pelos dias do atestado (<c>doctor.noteDays</c>): ninguém liga de novo por causa do mesmo mal, só se a pessoa desmaiar ou cair com outra doença (a do motor, #166) depois da consulta. Sem isto a
     /// saúde no limite, que leva semanas para voltar, custava uma consulta a cada quatro horas: 50 moedas e duas horas fora de cada vez, até a casa ficar sem comida e o doente sem almoço.</summary>
-    internal static bool UnderCare(WorldState world, SymptomState state, long ms)
+    internal static bool UnderCare(WorldState world, Npc npc, SymptomState state, long ms)
     {
         if (state.SeenMs is not { } seen || RulesOf(world) is not { Doctor: { } doctor } || ms - seen >= doctor.NoteDays * DayMs(world)) return false;
         foreach (var faint in state.Faints) if (faint > seen) return false;
-        return true;
+        return !Health.SickBehavior.FellIllBetween(world, npc.Id, seen, ms);
     }
 
     /// <summary>#320 ("chama ajuda"): alguém ligou para o posto e o doente vai à consulta agora, se o posto atende nesta hora e ele pode ir (quem ninguém conduz, em casa, com o dinheiro). Sem caso de doença

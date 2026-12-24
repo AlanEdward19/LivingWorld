@@ -351,10 +351,10 @@ func test_walking_and_turning_writes_the_body_once_a_frame_and_keeps_its_size() 
 	check(turned > 60, "controle: virou em %d quadros" % turned)
 	check(absf(angle_difference(actor.rotation.y, atan2(actor.walk.heading.x, actor.walk.heading.z))) < 1.0, "olha para onde anda")
 	for k in 1000:
-		actor._place(actor.position, Vector3(sin(k * 2.0), 0.0, cos(k * 2.0)), FRAME)
+		actor._draw_at(actor.position, Vector3(sin(k * 2.0), 0.0, cos(k * 2.0)), FRAME)
 	check(actor.scale.distance_to(size) < 0.0001, "o tamanho do corpo é o mesmo: %s e %s" % [size, actor.scale])
 	for k in 60:
-		actor._place(actor.position, Vector3(1, 0, 0), FRAME)
+		actor._draw_at(actor.position, Vector3(1, 0, 0), FRAME)
 	check(absf(angle_difference(actor.rotation.y, PI * 0.5)) <= 0.0021, "acaba virado para o rumo certo")
 	app.queue_free()
 
