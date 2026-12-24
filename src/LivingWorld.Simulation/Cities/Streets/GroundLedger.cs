@@ -142,6 +142,10 @@ public sealed class GroundLedger
     [System.Text.Json.Serialization.JsonIgnore]
     internal long WellVersion { get; set; }
 
+    /// <summary>#204: visitas de lazer a outra cidade (em curso, passadas e a renda que deixaram); nulo enquanto ninguém viajou.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Simulation.Cities.Visits.VisitLedger? Visits { get; set; }
+
     /// <summary>AD-184: quem trabalha em que obra (diarista ou ajudante) — índice volátil, refeito do canônico quando alguém entra
     /// ou sai de uma turma (<see cref="LivingWorld.Simulation.Cities.Streets.SiteWork.Touch"/>).</summary>
     [System.Text.Json.Serialization.JsonIgnore]

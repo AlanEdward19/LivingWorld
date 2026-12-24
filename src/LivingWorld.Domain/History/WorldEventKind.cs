@@ -620,4 +620,11 @@ public enum WorldEventKind
 
     /// <summary>#165: um acusado que fugia entrou no asilo do lugar que o cenário declara — payload: <c>npcId|casoId|crime</c>.</summary>
     AsylumTaken,
+
+    /// <summary>#204: alguém chegou a passeio ao bairro denso de outra cidade — payload: <c>npcId|cidadeDele|cidadeVisitada|x|y|horasDeCaminho</c>.</summary>
+    VisitorArrived,
+
+    /// <summary>#204: o visitante foi embora — payload: <c>npcId|cidadeDele|cidadeVisitada|x|y|horasLá|noites|moedaDaCama|moedaDoMercado|motivo
+    /// (tempo, trabalho, medo, comida, cama, cidade, preso, interrompida)</c>.</summary>
+    VisitorLeft,
 }

@@ -77,6 +77,8 @@ public sealed partial class BehaviorDecisionSystem
             ? water
         : LivingWorld.Simulation.Invention.FishingOuting.HomewardOf(world, npc) is { } withFish
             ? withFish // #176: com o peixe na mão, para casa
+        : LivingWorld.Simulation.Cities.Visits.CityVisits.Destination(world, npc) is { } visited
+            ? visited // #204: a visita a outra cidade: ida, lugares de lá e volta
         : LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != npc.CurrentLocation
             ? meeting // #68: a ida ao encontro
         : RelocationDestinationOf(world, npc) is { } relocationDest
@@ -109,6 +111,8 @@ public sealed partial class BehaviorDecisionSystem
         if (LivingWorld.Simulation.Economy.Supply.WaterFetch.ErrandDestination(world, npc) is { } water && water != here)
             return HomeOf(world, npc) is { } home && home.Location == water ? Key("household", home.Id.Value) : CellKey("water", water);
         if (LivingWorld.Simulation.Invention.FishingOuting.HomewardOf(world, npc) is not null) return Key("household", npc.Household!.Value.Value); // #176
+        if (LivingWorld.Simulation.Cities.Visits.CityVisits.Destination(world, npc) is { } visited)
+            return HomeOf(world, npc) is { } returning && returning.Location == visited ? Key("household", returning.Id.Value) : CellKey("site", visited); // #204
         if (LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != here)
             return LivingWorld.Simulation.Cosmos.Landings.Target(world, npc) is { } fallen ? fallen : LivingWorld.Simulation.Population.Presence.Encounters.Bound(world, npc) is { } bound
                 ? bound.Person >= 0 ? Key("npc", bound.Person) : Key("household", bound.House) : CellKey("water", meeting);

@@ -21,6 +21,7 @@ public sealed partial class BehaviorDecisionSystem
     /// (só para quem conversa); sem ela, o destino do tempo livre. Nulo: fica onde está. A ida em curso segue o destino guardado no intento.</summary>
     internal static CellCoord? OutingDestinationOf(WorldState world, Npc npc, ActionType candidate, MarketIndex marketIndex)
     {
+        if (LivingWorld.Simulation.Cities.Visits.CityVisits.There(world, npc)) return null; // #204: de visita, fica nos lugares da visita
         if (!world.StreetRules.AfterWorkOutings)
             return candidate == ActionType.Socialize ? CompanyDestinationOf(world, npc) : null; // como antes: só a ida atrás de companhia
         // a ida em curso (ou recém-chegada) de um passeio segue o destino guardado no intento; a viagem por outro motivo que chegou (o posto) decide de novo

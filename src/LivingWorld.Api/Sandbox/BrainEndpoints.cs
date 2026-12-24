@@ -22,6 +22,13 @@ public sealed record BrainValueDto(double Body, double Pantry, double Money, dou
 public sealed record BrainSiteWorkDto(
     long WorkId, string Role, LivingWorld.Domain.Geography.CellCoord Site, bool Joined, double OfferDay, double WageDay, double Need,
     double Share, double Value, double JoinMin, string Reason);
+
+/// <summary>#204: a decisão de ir a passeio ao bairro denso de outra cidade: se vai, o motivo (vai, na-visita, medo, sem-curiosidade, sem-fama,
+/// longe, vontade, sem-mercado, dinheiro, hora, mantimento, cuidado, crianca, casa, idade, compromisso,
+/// conduzido, necessidades-da-casa, sem-outra-cidade), a cidade pesada e os termos da vontade.</summary>
+public sealed record BrainVisitDto(
+    bool Goes, string Reason, string? CityId, double Curiosity, double Fame, double Fear, double Boredom, double Will, long WalkHours, long Purse);
+
 /// <summary>AD-183: por que um termo da decisão tem o valor que tem, quando o nome pesou: <c>xara</c> = o luto é pelo avô/avó (ou
 /// pai/mãe) de quem a pessoa leva o nome (<see cref="OtherId"/> = o morto). Só termos que somaram algo na leitura.</summary>
 public sealed record BrainMotiveDto(UtilityTerm Term, string Motive, long OtherId);
@@ -31,7 +38,7 @@ public sealed record BrainMotiveDto(UtilityTerm Term, string Motive, long OtherI
 /// <see cref="Motives"/> (AD-183): o nome por trás de um termo (vazio quando o nome não pesou).</summary>
 public sealed record BrainReadingResponse(
     bool Enabled, IReadOnlyList<BrainSynapseDto> Synapses, IReadOnlyList<BrainScoreDto> Scores, BrainValueDto? Value,
-    IReadOnlyList<BrainMotiveDto>? Motives = null, BrainSiteWorkDto? SiteWork = null);
+    IReadOnlyList<BrainMotiveDto>? Motives = null, BrainSiteWorkDto? SiteWork = null, BrainVisitDto? Visit = null);
 
 /// <summary>"Ler o cérebro" (ADR-0046, opção b): projeção volátil do canônico; nunca escreve no mundo.</summary>
 public static class BrainEndpoints
@@ -56,9 +63,16 @@ public static class BrainEndpoints
                 reading.Scores.OrderBy(kv => kv.Key).Select(kv => new BrainScoreDto(kv.Key, kv.Value)).ToList(), value,
                 NameMotives(world, new NpcId(id), reading.Synapses.Any(s => s.Term == UtilityTerm.Grief && s.Value != 0))
                     .Concat(CareMotives(world, new NpcId(id), reading.Synapses.Any(s => s.Action == ActionType.Socialize && s.Term == UtilityTerm.Social && s.Value != 0)))
-                    .ToList(), site));
+                    .ToList(), site, VisitOf(world, new NpcId(id))));
         });
     }
+
+    /// <summary>#204: por que a pessoa iria, ou não, visitar outra cidade agora; nulo com a regra desligada.</summary>
+    public static BrainVisitDto? VisitOf(LivingWorld.Simulation.Core.WorldState world, NpcId id) =>
+        LivingWorld.Simulation.Cities.Visits.CityVisits.On(world) && world.FindNpc(id) is { IsAlive: true } npc
+        && LivingWorld.Simulation.Cities.Visits.VisitChoice.Decide(world, npc, world.CurrentDate.TotalHours) is { } v
+            ? new BrainVisitDto(v.Goes, v.Reason, v.City == default ? null : v.City.Value.ToString(), v.Curiosity, v.Fame, v.Fear, v.Boredom, v.Will, v.WalkHours, v.Purse)
+            : null;
 
     /// <summary>AD-186: <c>procurar-companhia</c> no termo <c>Social</c> = está só e, se for conversar, sai atrás de alguém
     /// (<see cref="BrainMotiveDto.OtherId"/> = quem; −1 = o largo); <c>acolher-crianca</c> no termo <c>Provision</c> = a casa dele

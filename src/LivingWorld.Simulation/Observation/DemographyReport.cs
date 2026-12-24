@@ -40,10 +40,13 @@ public sealed class DemographyTally(WorldState world) : IWorldEventSink
     public ReproductiveLifeTally Reproduction { get; } = new(world);
     /// <summary>Crime, violência e justiça (AD-150).</summary>
     public CrimeTally Crime { get; } = new();
+    /// <summary>Visitas de lazer entre cidades e a renda que deixam (#204).</summary>
+    public VisitTally Visits { get; } = new();
 
     public void Record(WorldEvent evt)
     {
         Crime.Record(evt);
+        Visits.Record(evt);
         Body.OnEvent(evt);
         Family.Record(evt);
         Disease.OnEvent(evt);
@@ -298,6 +301,7 @@ public static class DemographyReport
         sb.Append(BodyHealthTally.Summarize(runs.Select(r => (r.Tally.Body, followUpEnd)).ToList()));
         sb.Append(DiseaseTally.Summarize(runs.Select(r => r.Tally.Disease).ToList()));
         sb.Append(CrimeTally.Summarize(runs.Select(r => (r.Tally.Crime, r.Tally.PersonYears, r.Tally.PersonYears > 0 ? (double)(years - warmupYears) : 0.0)).ToList()));
+        sb.Append(VisitTally.Summarize(runs.Select(r => (r.Seed, r.Tally.Visits)).ToList()));
         var foods = runs.Where(r => r.Food is not null).Select(r => r.Food!).ToList();
         if (foods.Count > 0) sb.Append(FoodTally.Summarize(foods, warmupYears, 12));
         var economies = runs.Where(r => r.Economy is not null).Select(r => r.Economy!).ToList();

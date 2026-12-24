@@ -29,12 +29,17 @@ internal static class Quarter
 
     private static readonly ConditionalWeakTable<WorldState, Cache> Caches = new();
 
+    /// <summary>De que a sujeira de um lugar depende: com a mesma chave, <see cref="PlaceSqualor"/> dá o mesmo valor.</summary>
+    internal static (object State, long Version, long Wells) PlaceKey(WorldState world)
+    {
+        long wells = Wells.WellSources.Version(world); // #194: a fonte de cada casa muda com os poços
+        return world.StreetsOn && StreetRoutes.StateOf(world) is var state ? (state, state.RouteVersion, wells) : (world.Map, Building.LayoutVersion, wells);
+    }
+
     private static Cache CacheOf(WorldState world)
     {
         var cache = Caches.GetOrCreateValue(world);
-        object? state = world.StreetsOn ? StreetRoutes.StateOf(world) : world.Map;
-        long version = world.StreetsOn ? ((StreetRouteState)state).RouteVersion : Building.LayoutVersion;
-        long wells = Wells.WellSources.Version(world); // #194: a fonte de cada casa muda com os poços
+        var (state, version, wells) = PlaceKey(world);
         if (!ReferenceEquals(cache.State, state) || cache.Version != version || cache.Wells != wells)
         {
             cache.Wells = wells;
@@ -176,14 +181,19 @@ internal static class Quarter
     public static double HygieneFactor(StreetRules rules, double squalor) =>
         Math.Clamp(1 + rules.HygieneGain * (squalor - rules.HygieneReference), rules.HygieneFloor, rules.HygieneMax);
 
+    /// <summary>A parte da aversão que vem do temperamento: medo de risco e pouca estabilidade somam, a abertura tira.</summary>
+    internal static double TraitRegard(StreetRules rules, Npc npc)
+    {
+        var p = npc.Personality;
+        return rules.RegardTraitWeight * ((p.RiskAversion - 50) / 50.0 + (50 - p.EmotionalStability) / 50.0 - (p.Openness - 50) / 50.0);
+    }
+
     /// <summary>Aversão (−1 curiosidade … +1 medo e nojo) de <paramref name="npc"/> à parte suja da cidade <paramref name="city"/>.</summary>
     public static double Aversion(WorldState world, Npc npc, City city, CityBounds bounds)
     {
         var rules = world.StreetRules;
         bool local = bounds.Contains(npc.BirthLocation);
-        var p = npc.Personality;
-        double value = (local ? rules.RegardLocal : rules.RegardOutsider)
-            + rules.RegardTraitWeight * ((p.RiskAversion - 50) / 50.0 + (50 - p.EmotionalStability) / 50.0 - (p.Openness - 50) / 50.0);
+        double value = (local ? rules.RegardLocal : rules.RegardOutsider) + TraitRegard(rules, npc);
         if (npc.Household is { } h && world.FindHousehold(h) is { } home && home.City == city.Id)
             value -= rules.RegardHabit * Math.Min(1, HomeSqualor(world, home));
         value += Math.Min(rules.RegardCrimeMax, rules.RegardPerCrime * KnownCrimesOfDense(world, npc, city));
