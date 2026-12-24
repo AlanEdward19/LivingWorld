@@ -446,12 +446,16 @@ public sealed partial class BehaviorDecisionSystem
             LivingWorld.Simulation.Objects.FoodSpoilage.Bought(world, npc, resource, quantity, price.Amount); // #322: a parte fresca da compra tem validade; a compra entra na conta da casa
         }
 
+        // #1223: a comida levou a moeda (ou não havia nenhuma) e a água do banho ficou por pagar: ajuda na banca em troca dela
+        if (LivingWorld.Simulation.Objects.WashWork.RuleOf(world) is not null)
+            bought |= LivingWorld.Simulation.Objects.WashWork.Begin(world, ctx ?? new TickContext(world, world.Rng, world.Scheduler), npc, market);
         if (!bought) tally.AttemptsNothingBought++;
         // AD-147: o que ficou no mercado por não caber é frustração de carregar; o recipiente de quem compra é visto por quem está ali
         if (world.InventionOn)
         {
             if (cut > 0) LivingWorld.Simulation.Invention.PersonalCarry.FeltCargoCut(world, npc, household, market.Location, cut, cargoStart - cargo);
             LivingWorld.Simulation.Invention.InventionMarket.NoteTrip(world, household, market.Location, cargoStart, cargo, cut); // AD-153
+            if (cargoStart != long.MaxValue) LivingWorld.Simulation.Invention.Transport.Bought(world, npc, household, market.Location, cargoStart - cargo); // #179: a compra pesa na volta
             if (cut > 0 && world.InventionRules!.MarketTrip.ReturnByLeftUnits)
             {
                 world.Invention!.SetLeftUnitsAtMarket(household.Id.Value, econ.FoodResourceId, leftFood);

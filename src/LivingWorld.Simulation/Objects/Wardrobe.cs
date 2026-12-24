@@ -1047,6 +1047,20 @@ public static class Wardrobe
         if (Math.Abs(rate - lazy.DecayRatePerHour) > 1e-9) npc.SetExtraNeed(need, lazy.WithDecayRateAtMs(rate, nowMs));
     }
 
+    /// <summary>#1223: quem se lava na rua não tem cesto nem varal: enxágua no corpo a roupa vestida que já iria ao cesto (<c>hamperAt</c>). Gasta a peça como qualquer lavagem
+    /// (<c>wearPerWash</c>), até o ponto em que se desfaria: a única roupa do corpo fica surrada, mas fica.</summary>
+    internal static void RinseWorn(WorldState world, Npc npc, string need, long nowMs)
+    {
+        if (Rules(world) is not { } rules || rules.Effects.HygieneNeed != need || npc.Wardrobe is not { WornGarment: { } worn } state || Dirt(rules, state, worn, nowMs) < rules.HamperAt) return;
+        double condition = Math.Min(worn.Condition, Math.Max(rules.WornOutBelow, worn.Condition - rules.Laundry.WearPerWash));
+        npc.SetWardrobe(state with
+        {
+            Items = [.. state.Items.Select(g => g.Id == worn.Id ? g with { WornMs = 0, Condition = condition } : g)],
+            WornSinceMs = state.WornSinceMs < 0 ? state.WornSinceMs : nowMs,
+        });
+        Sweat(world, npc, nowMs);
+    }
+
     /// <summary>O peso da roupa no laço de quem conversa com a pessoa (soma: suja, surrada); 0 sem roupa.</summary>
     public static double BondPenalty(WorldState world, Npc npc, long nowMs)
     {

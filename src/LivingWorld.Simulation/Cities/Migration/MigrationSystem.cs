@@ -22,6 +22,8 @@ namespace LivingWorld.Simulation.Cities.Migration;
 //   - #141: os dois são os da cidade com a casa morando nela, pela mesma conta para ficar e para ir (MigrationOutlook): contam ela, quem
 //     já está a caminho, as vagas do ofício de cada um e a comida das oficinas. Antes a cidade vazia valia 1.0 em ambos e quem estava a caminho não contava: na carestia todas as casas iam juntas
 //     para a vila deserta (157 de 173 pessoas numa estação), a lavoura ficava sem gente e o mundo morria de fome.
+//   - Com cozinha de carestia aberta (#191), o nível de comida é outro: por quantos dos dias até a ceifa há comida, contando a panela, e quem está
+//     sem comida não muda para onde há menos (#1197). A conta segue a mesma para ficar e para ir.
 //   - Segurança: nenhuma fonte de dado existe em Foundation — nível sempre neutro 0.5.
 //   - Laços familiares: fração de MotherId/FatherId/Spouse vivos do household que já residem na
 //     cidade candidata.
@@ -112,9 +114,13 @@ public sealed class MigrationSystem : ISimulationSystem
             var safety = safetyCache ??= new SafetyCache();
             double bestScore = roofElsewhere ? double.NegativeInfinity : ScoreOf(world, rules, household, currentCity, safety, outlook);
 
+            // #1197: na carestia, a casa sem comida não troca a cidade da panela por uma com menos comida (nem por emprego: não haveria o que comprar)
+            double leastFood = !roofElsewhere && !household.IsHomeless && Economy.Relief.DearthKitchen.AnyOpen(world) && LacksFood(world, rules, household)
+                ? outlook.FoodLevel(currentCity, household) : 0;
             foreach (var candidate in activeCities)
             {
                 if (candidate.Id == currentCity || (roofElsewhere && !HasRoof(candidate.Id))) continue;
+                if (leastFood > 0 && outlook.FoodLevel(candidate.Id, household) < leastFood) continue;
                 double score = ScoreOf(world, rules, household, candidate.Id, safety, outlook);
                 // Hysteresis: a candidate must beat bestScore by more than HysteresisMargin
                 // (relative) to be worth relocating for -- see HysteresisMargin doc above. When
@@ -175,10 +181,10 @@ public sealed class MigrationSystem : ISimulationSystem
     {
         if (landScarce || household.IsHomeless)
             return true;
+        if (LivingWorld.Simulation.Cultures.CultureMechanic.WantsOut(world, household, head.City)) // #115
+            return true;
 
-        long aliveMembers = AliveMembers(world, household);
-        double minimumFood = aliveMembers * (1.0 - rules.FoodShortageThreshold / 100.0);
-        bool householdLacksFood = world.EconomyRules.FoodIn(household.Stock) < minimumFood;
+        bool householdLacksFood = LacksFood(world, rules, household);
         bool cityLacksFood = outlook.PantryLevel(head.City) < 1.0 - rules.FoodShortageThreshold / 100.0;
         if (householdLacksFood && cityLacksFood)
             return true;
@@ -202,6 +208,12 @@ public sealed class MigrationSystem : ISimulationSystem
         return !bounds.Contains(household.Location);
     }
 
+    private static bool LacksFood(WorldState world, CityRules rules, Household household)
+    {
+        long aliveMembers = household.Members.Count(id => world.FindNpc(id) is { IsAlive: true });
+        return world.EconomyRules.FoodIn(household.Stock) < aliveMembers * (1.0 - rules.FoodShortageThreshold / 100.0);
+    }
+
     private static bool HasVacancyFor(WorldState world, Npc npc, CityId cityId)
     {
         if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out int locationTypeId))
@@ -214,10 +226,15 @@ public sealed class MigrationSystem : ISimulationSystem
     }
 
     private static double ScoreOf(WorldState world, CityRules rules, Household household, CityId cityId, SafetyCache safety, MigrationOutlook outlook) =>
-        rules.MigrationEmploymentWeight * outlook.EmploymentLevel(cityId, household)
+        Belonging(world, household, cityId) * (rules.MigrationEmploymentWeight * outlook.EmploymentLevel(cityId, household)
         + rules.MigrationFoodWeight * outlook.FoodLevel(cityId, household)
         + rules.MigrationSecurityWeight * SecurityLevel(world, household, cityId, safety) // ver SPEC_DEVIATION acima
-        + rules.MigrationFamilyTiesWeight * FamilyTiesLevel(world, household, cityId);
+        + rules.MigrationFamilyTiesWeight * FamilyTiesLevel(world, household, cityId));
+
+    /// <summary>#115: o quanto a casa se reconhece na cidade (1 = de todo, ou sem o bloco de cultura). Fator, não parcela: a nota segue
+    /// positiva e a margem de histerese segue proporcional.</summary>
+    private static double Belonging(WorldState world, Household household, CityId cityId) => world.CultureRules is { } cultures
+        ? 1 / (1 + cultures.DissonanceWeight * LivingWorld.Simulation.Cultures.CultureMechanic.Dissonance(world, household, cityId)) : 1;
 
     /// <summary>Por tick: limite crescido e parte suja (casas de sujeira ≥ <c>DenseSqualor</c>) de cada cidade, calculados uma vez.</summary>
     internal sealed class SafetyCache

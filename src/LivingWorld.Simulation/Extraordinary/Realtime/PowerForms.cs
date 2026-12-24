@@ -48,11 +48,22 @@ public static partial class PowerForms
         if (!carrier.IsManifested) return $"{PlayerCommands.Conflict} formId: o poder não está manifestado";
         long wait = PowerCasts.ReadyInMs(world, carrier, TimerKey(formId));
         if (wait > 0) return string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} formId: a forma ainda se recupera (faltam {wait} ms)");
-        if (PowerEmissions.WeaknessOf(world, npc, carrier) is { } type) return $"{PlayerCommands.Conflict} formId: '{type}' enfraquece {npc.Name}";
-        if (LossOf(world, ctx, npc, carrier, found.Form) is { } loss) return $"{PlayerCommands.Conflict} formId: {npc.Name} não sustenta a forma agora ({loss})";
+        if (PowerEmissions.WeaknessOf(world, npc, carrier, found.Power.Id) is { } type) return $"{PlayerCommands.Conflict} formId: '{type}' enfraquece {npc.Name}";
+        if (PowerWeakness.HoldsForm(carrier)) return HeldRefusal(npc);
+        if (LossOf(world, ctx, npc, PowerWeakness.Live(world, npc, carrier), found) is { } loss) return $"{PlayerCommands.Conflict} formId: {npc.Name} não sustenta a forma agora ({loss})";
         if (found.Form.DrainPerSecond > 0 && PowerEnergy.NowMilli(world, carrier) <= 0) return $"{PlayerCommands.Conflict} formId: sem energia";
         return ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, found.Power.Id, found.Form.Costs) is { } cost
             ? $"{PlayerCommands.Conflict} {cost}" : null;
+    }
+
+    internal static string HeldRefusal(Npc npc) => $"{PlayerCommands.Conflict} formId: o que enfraquece {npc.Name} não deixa trocar de forma";
+
+    /// <summary>#1155: posto na forma pelo que o enfraquece: sem pagar nem ter aprendido, até o efeito acabar.</summary>
+    internal static void Force(WorldState world, TickContext ctx, Npc npc, string formId)
+    {
+        if (Find(world, world.CarrierOf(npc.Id)!, formId) is not { } found || world.CarrierOf(npc.Id)!.Runtime?.FormId == formId) return;
+        if (world.CarrierOf(npc.Id)!.Runtime?.FormId is not null) Leave(world, ctx, npc, "fraqueza");
+        Assume(world, ctx, npc, found, null);
     }
 
     /// <summary>Assume a forma: paga, sai da anterior (que entra em recarga) e marca o fim.</summary>
@@ -63,9 +74,21 @@ public static partial class PowerForms
         // paga na mesma conta em que foi conferido, antes de sair da forma de agora: se não couber, nada mudou
         var paid = ExtraordinaryInvocationEngine.PayCosts(world, ctx, npc, power.Id, form.Costs);
         if (!paid.IsSuccess) return Result<Unit>.Fail($"{PlayerCommands.Conflict} {paid.Error}");
+        if (!npc.IsAlive) return Result<Unit>.Ok(Unit.Value); // #1158: o preço o matou antes da troca
         PowerEmissions.Refresh(world, ctx, npc);
         long? had = world.CarrierOf(npc.Id)!.Runtime is { EnergyMilli: not null, FormId: not null } ? PowerEnergy.NowMilli(world, world.CarrierOf(npc.Id)!) : null;
         if (world.CarrierOf(npc.Id)!.Runtime?.FormId is not null) Leave(world, ctx, npc, "troca");
+        Assume(world, ctx, npc, (power, form), had);
+        PowerWitness.Shown(world, ctx, npc, power);
+        PowerArtifacts.Wear(world, ctx, npc);
+        PlayerStance.Stay(world, npc); // #958
+        return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>O corpo entra na forma agora, com a energia que <paramref name="had"/> (nulo = a que sobrou no corpo de base).</summary>
+    private static void Assume(WorldState world, TickContext ctx, Npc npc, (PowerDescriptor Power, PowerFormDescriptor Form) found, long? had)
+    {
+        string formId = found.Form.Id;
         var carrier = world.CarrierOf(npc.Id)!;
         var settled = PowerEnergy.Settled(world, carrier);
         long now = world.CurrentDate.TotalMilliseconds;
@@ -76,11 +99,7 @@ public static partial class PowerForms
         });
         Refresh(world, npc);
         Reschedule(world, ctx, npc);
-        ctx.LogEvent(WorldEventKind.PowerFormChanged, $"{npc.Id.Value}|{power.Id}|{formId}|assumiu", PowerRealtimeSystem.SystemName);
-        PowerWitness.Shown(world, ctx, npc, power);
-        PowerArtifacts.Wear(world, ctx, npc);
-        PlayerStance.Stay(world, npc); // #958
-        return Result<Unit>.Ok(Unit.Value);
+        ctx.LogEvent(WorldEventKind.PowerFormChanged, $"{npc.Id.Value}|{found.Power.Id}|{formId}|assumiu", PowerRealtimeSystem.SystemName);
     }
 
     /// <summary>Grava a troca. A reserva cresce ou encolhe com a forma, mas a energia é a que havia: trocar não cria nenhuma, e o que não cabe na
@@ -113,9 +132,10 @@ public static partial class PowerForms
     {
         PowerMobility.Reschedule(world, ctx, npc); // o voo gasta a mesma reserva
         if (world.CarrierOf(npc.Id) is not { Runtime: { FormId: not null } runtime } carrier || PowerEffects.ActiveForm(world, carrier) is not { } form) return;
+        bool held = PowerWeakness.HoldsForm(carrier); // sem prazo nem gasto que a acabe
         long now = world.CurrentDate.TotalMilliseconds;
-        long until = form.DurationMs > 0 ? runtime.FormSinceMs + form.DurationMs : long.MaxValue;
-        if (form.DrainPerSecond > 0 && PowerEnergy.DescriptorOf(world, carrier) is { } energy
+        long until = !held && form.DurationMs > 0 ? runtime.FormSinceMs + form.DurationMs : long.MaxValue;
+        if (!held && form.DrainPerSecond > 0 && PowerEnergy.DescriptorOf(world, carrier) is { } energy
             && PowerEnergy.RatePerHour(world, npc, carrier, energy) is < 0 and var rate)
             until = Math.Min(until, now + (long)Math.Ceiling(PowerEnergy.NowMilli(world, carrier) / 1000.0 / -rate * WorldMillis.PerHour));
         if (until == long.MaxValue) until = 0;
@@ -139,21 +159,21 @@ public static partial class PowerForms
     internal static void CheckLoss(WorldState world, TickContext ctx, Npc npc)
     {
         if (world.CarrierOf(npc.Id) is not { Runtime.FormId: not null } carrier) return;
-        if (PowerEffects.ActiveForm(world, carrier) is not { } form) Leave(world, ctx, npc, "poder");
-        else if (LossOf(world, ctx, npc, carrier, form) is { } loss) Leave(world, ctx, npc, loss);
+        if (Find(world, carrier, carrier.Runtime.FormId) is not { } found) Leave(world, ctx, npc, "poder");
+        else if (!PowerWeakness.HoldsForm(carrier) && LossOf(world, ctx, npc, carrier, found) is { } loss) Leave(world, ctx, npc, loss);
     }
 
-    private static string? LossOf(WorldState world, TickContext ctx, Npc npc, ExtraordinaryCarrierState carrier, PowerFormDescriptor form)
+    private static string? LossOf(WorldState world, TickContext ctx, Npc npc, ExtraordinaryCarrierState carrier, (PowerDescriptor Power, PowerFormDescriptor Form) found)
     {
         if (!carrier.IsManifested) return "poder";
-        foreach (string token in form.Loss)
+        for (int i = 0; i < found.Form.Loss.Count; i++) // sem enumerador: corre a cada passo de quem anda perto do que o enfraquece
         {
-            var rule = PowerFormTokens.Loss(token);
+            var rule = PowerFormTokens.Loss(found.Form.Loss[i]);
             if (!rule.IsSuccess) continue;
             switch (rule.Value.Kind)
             {
                 case PowerLossKind.Stat when NpcStatAccessors.TryGet(rule.Value.Key, out var stat) && stat.Read(npc, ctx.CurrentTick) < rule.Value.Level: return stat.Key;
-                case PowerLossKind.Weakness when carrier.Runtime?.WeakenedBy is not null: return "fraqueza";
+                case PowerLossKind.Weakness when PowerWeakness.CutPm(world, carrier, found.Power.Id) > 0: return "fraqueza";
                 case PowerLossKind.Sleep when npc.CurrentAction == ActionType.Sleep: return "sono";
                 case PowerLossKind.Emotion when Feels(world, npc, rule.Value.Key, ctx.CurrentTick) >= rule.Value.Level: return "emocao";
             }
@@ -161,7 +181,8 @@ public static partial class PowerForms
         return null;
     }
 
-    private static double Feels(WorldState world, Npc npc, string emotion, long tick)
+    /// <summary>A emoção agora, de 0 a 100.</summary>
+    internal static double Feels(WorldState world, Npc npc, string emotion, long tick)
     {
         var affect = PsycheMechanic.AffectOf(world, npc, tick);
         return 100 * emotion switch

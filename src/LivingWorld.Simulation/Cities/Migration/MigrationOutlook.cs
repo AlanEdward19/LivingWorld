@@ -19,10 +19,12 @@ internal sealed class MigrationOutlook(WorldState world)
         public int ComingPeople, ComingHomes;
         public long ComingFood;
         public readonly Dictionary<int, int> ComingSeekers = [];
+        public (double Served, double RationsEach)? Dearth;
     }
 
     private Dictionary<CityId, City>? _cities;
     private readonly Dictionary<int, int> _seekers = [];
+    private readonly bool _dearth = LivingWorld.Simulation.Economy.Relief.DearthKitchen.AnyOpen(world);
 
     private City Of(CityId id)
     {
@@ -73,7 +75,7 @@ internal sealed class MigrationOutlook(WorldState world)
     public double PantryLevel(CityId id)
     {
         var city = Of(id);
-        return city.Population <= 0 ? 1.0 : Math.Min(1.0, city.Pantries / (double)city.Population);
+        return Level(city, id, city.Pantries, city.Population);
     }
 
     /// <summary>Rações por pessoa (até 1) com <paramref name="home"/> em <paramref name="id"/>; a despensa dela vai junto.</summary>
@@ -81,9 +83,16 @@ internal sealed class MigrationOutlook(WorldState world)
     {
         var city = Of(id);
         long people = city.Population + city.ComingPeople + Joining(home, id);
-        if (people <= 0) return 1.0;
-        long food = city.Pantries + city.Shops + city.ComingFood + (home.City == id ? 0 : world.EconomyRules.FoodIn(home.Stock));
-        return Math.Min(1.0, food / (double)people);
+        long pantries = city.Pantries + city.ComingFood + (home.City == id ? 0 : world.EconomyRules.FoodIn(home.Stock));
+        return Level(city, id, _dearth ? pantries : pantries + city.Shops, people); // na carestia a oficina já conta pela panela
+    }
+
+    /// <summary>Rações por pessoa, até 1; com cozinha de carestia aberta (#1197), a parte dos dias até a ceifa em que há comida, contando a panela.</summary>
+    private double Level(City city, CityId id, long food, long people)
+    {
+        if (!_dearth) return people <= 0 ? 1.0 : Math.Min(1.0, food / (double)people);
+        var (served, each) = city.Dearth ??= LivingWorld.Simulation.Economy.Relief.DearthKitchen.FoodUntilHarvest(world, id);
+        return Math.Min(1.0, served + (people > 0 ? food / (people * each) : 0));
     }
 
     /// <summary>Parte das pessoas com trabalho, com <paramref name="home"/> em <paramref name="id"/>: cada um que procura só ocupa vaga do
