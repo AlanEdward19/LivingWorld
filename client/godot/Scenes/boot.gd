@@ -23,6 +23,7 @@ const MENU_STEPS := "res://Scenes/menu/menu_steps.gd"
 signal _quit_ready()
 
 const CROSS_WAIT_MS := 30000 ## #695: a passagem abre depois disto mesmo que o mundo de lá não termine de ser desenhado
+const LAND_AT := 0.5 ## #1167: quanto do mundo ainda falta aparecer quando quem chegou cai
 const HIDE_MS := 700 ## #1093: se a parte dos scripts em leitura passar disto ao fechar, a janela é minimizada enquanto ela acaba
 const QUIT_GRACE := 2.0 ## no máximo isto à espera do servidor ao fechar a janela
 
@@ -118,11 +119,20 @@ func _cross(arrival: Dictionary) -> void:
 	arrival.passage.stage = "desmontar"
 	await load("res://Scenes/multiverse/dismantle.gd").run(old)
 	arrival.passage.stage = "montar"
-	_open_app({"arrival": arrival, "resume_body": int(arrival.npcId) >= 0})
+	_open_app({"arrival": arrival, "resume_body": int(arrival.npcId) >= 0, "date_known": bool(arrival.get("dateKnown", true))})
 	var until := Time.get_ticks_msec() + CROSS_WAIT_MS
 	while app != null and not app.on_stage() and Time.get_ticks_msec() < until:
 		await get_tree().process_frame
-	await arrival.passage.remake()
+	if bool(arrival.get("landed", false)): # #1167: o corpo cai quando o lugar começa a aparecer
+		arrival.passage.remake()
+		while arrival.passage.undone > LAND_AT:
+			await get_tree().process_frame
+		if app != null:
+			app.multiverse.land()
+		while arrival.passage.undone > 0.0:
+			await get_tree().process_frame
+	else:
+		await arrival.passage.remake()
 	if app != null:
 		app.toasts.push(String(arrival.text))
 

@@ -204,6 +204,10 @@ func _wheel_input(event: InputEvent) -> bool:
 func use(id: String) -> String:
 	wake()
 	view.select(id)
+	var power: Dictionary = view.find(id)
+	if power.jump or power.cross: # #1167: o destino vem antes; quem abre a passagem é quem segura, na régua
+		hud.passage_wanted.emit({"id": id, "name": power.name, "jump": power.jump, "cross": power.cross})
+		return ""
 	var at: Dictionary = aim.call(view.find(id))
 	var response: Dictionary = await _ask(func(): return await api.player_power_use(hud.player_id, id, int(at.get("npc", -1)), at.get("cell")))
 	if response.is_empty() or not response.ok:

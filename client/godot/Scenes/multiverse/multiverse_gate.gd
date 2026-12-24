@@ -1,11 +1,17 @@
 extends RefCounted
 ## #695: a porta entre o jogo e o multiverso, o único pedaço que existe com a tela fechada (sem nó e sem `_process`). Abre a tela, manda a
 ## travessia e acompanha; quando se chega, o Boot troca o App pelo do universo novo por baixo da passagem (`app.crossed`).
+## #1167: quem administra o mundo escolhe na tela inteira (`open`). Quem joga só vai pelo meio que tem: a régua dele (`open_means`), a passagem
+## aberta enquanto segura (`begin`) e, da tela, só o diário do que sabe (`open_diary`).
 
 const Data := preload("res://Scenes/multiverse/multiverse_data.gd")
 const TimeScreen := preload("res://Scenes/multiverse/time_screen.gd")
 const Passage := preload("res://Scenes/multiverse/passage.gd")
 const PortalDoor := preload("res://Scenes/multiverse/portal_door.gd")
+const MeansScreen := preload("res://Scenes/multiverse/means_screen.gd")
+const DiaryScreen := preload("res://Scenes/multiverse/diary_screen.gd")
+const CrossingStage := preload("res://Scenes/multiverse/crossing_stage.gd")
+const DATE_POLL_S := 2.0 ## só enquanto ele não sabe que dia é
 const Words := preload("res://Scenes/multiverse/multiverse_text.gd")
 
 var app
@@ -13,6 +19,9 @@ var data: Data
 var screen: TimeScreen = null
 var passage: Passage = null
 var button: Button = null
+var diary: DiaryScreen = null
+var stage: CrossingStage = null ## a passagem que se abre no corpo, ou a tontura da chegada
+var _watching := false
 var door: PortalDoor = null ## a passagem aberta na rua, à espera de quem ande até ela
 var _opening := false
 var _paused := false ## o relógio corria e esta tela o parou
@@ -30,15 +39,40 @@ func offer() -> void:
 		return
 	button = Button.new()
 	button.text = "Tempo ⟲"
-	button.tooltip_text = "Voltar no tempo e mudar de linha (F6)"
-	button.pressed.connect(open)
+	button.tooltip_text = "O que a pessoa que você conduz sabe das linhas do tempo (F6)"
+	button.pressed.connect(visit)
 	app.world_button.add_sibling(button)
+	app.admin_window.offer_lines(open)
 	if app.pause_menu != null:
 		app.pause_menu.offer_time_travel()
+	watch_date()
 
 
+## O que a tecla, a barra e a pausa abrem: quem conduz alguém lê o diário, que não leva a lugar nenhum.
+func visit() -> bool:
+	if app.player_hud.is_active:
+		return await open_diary()
+	if app.clock_panel.can_control:
+		return await open()
+	app.toasts.push("Só quem criou o mundo muda de linha sem entrar em alguém." if data.available or await data.probe() else NO_LINES)
+	return false
+
+
+## Há janela ou passagem à vista?
 func active() -> bool:
-	return screen != null
+	return screen != null or diary != null
+
+
+func busy() -> bool:
+	return active() or _opening or passage != null or stage != null
+
+
+## O corpo está preso à passagem? (soltou a tecla: já não está)
+func holds_body() -> bool:
+	return passage != null or stage != null and not stage.gone and not stage.arriving
+
+
+const NO_LINES := "Este mundo não tem linhas do tempo. Dá para ligar isso ao criar um mundo novo."
 
 
 func calendar() -> Dictionary:
@@ -53,7 +87,7 @@ func toggle() -> void:
 
 
 func open() -> bool:
-	if active() or _opening or passage != null:
+	if busy():
 		return active()
 	_opening = true
 	var ready: bool = (data.available or await data.probe()) and await _pause() and await data.load_all()
@@ -62,7 +96,7 @@ func open() -> bool:
 		return false
 	if not ready:
 		_resume()
-		app.toasts.push("Este mundo não tem linhas do tempo. Dá para ligar isso ao criar um mundo novo." if data.asked and not data.available else "O mundo não respondeu.")
+		app.toasts.push(NO_LINES if data.asked and not data.available else "O mundo não respondeu.")
 		return false
 	if app.rig.cursor_captured:
 		app.rig.set_cursor_captured(false)
@@ -80,11 +114,204 @@ func open() -> bool:
 	return true
 
 
+## #1167: as linhas que o personagem conhece e o que lembra delas.
+func open_diary() -> bool:
+	if busy():
+		return active()
+	_opening = true
+	var answer: Dictionary = await data.known(app.player_hud.player_id)
+	_opening = false
+	if not is_instance_valid(app) or not app.is_inside_tree() or not app.player_hud.is_active:
+		return false
+	if not answer.ok:
+		app.toasts.push(NO_LINES if answer.status in [404, 409] else "O mundo não respondeu.")
+		return false
+	diary = DiaryScreen.new()
+	diary.known = answer.body
+	diary.calendar = calendar()
+	diary.traveler = app.player_hud.npc_name
+	diary.closed.connect(close)
+	_show_screen(diary)
+	return true
+
+
+## #1167: concentrou-se num meio {id, name, jump, cross}: a régua com o que ele alcança.
+func open_means(means: Dictionary) -> bool:
+	if busy() or not app.player_hud.is_active:
+		return false
+	_opening = true
+	var player: String = app.player_hud.player_id
+	var ready: bool = (data.available or await data.probe()) and await data.load_all(player)
+	var answer: Dictionary = await data.known(player) if ready else {"ok": false}
+	_opening = false
+	if not is_instance_valid(app) or not app.is_inside_tree() or not app.player_hud.is_active:
+		return false
+	if not answer.ok:
+		app.toasts.push("Aqui o tempo não cede." if data.asked and not data.available else "O mundo não respondeu.")
+		return false
+	var made := MeansScreen.new()
+	made.data = data
+	made.calendar = calendar()
+	made.player_id = player
+	made.traveler = app.player_hud.npc_name
+	made.means = means
+	made.places = answer.body
+	made.dated = app.date_known
+	made.closed.connect(close)
+	made.began.connect(begin)
+	screen = made
+	_show_screen(made)
+	CrossingStage.foretell(app)
+	return true
+
+
+func _show_screen(control: Control) -> void:
+	if app.rig.cursor_captured:
+		app.rig.set_cursor_captured(false)
+	app._ui.add_child(control)
+	app.modal.watch(control) # jogando, o motor segura o tempo como em qualquer janela
+
+
+## #1167: segurou. O corpo se prepara no mundo, o motor conta as etapas, e soltar desiste.
+func begin(trip: Dictionary, key: int) -> void:
+	if passage != null or stage != null:
+		return
+	var player: String = app.player_hud.player_id
+	var before := String(data.current().get("id", ""))
+	close()
+	var mine := CrossingStage.new()
+	stage = mine
+	mine.setup(app, data, player)
+	app.add_child(mine)
+	mine.over.connect(_let_down)
+	mine.cover_wanted.connect(_carry.bind(trip, before, player))
+	mine.prepare(String(trip.title), trip.passage, key)
+	var power := String(trip.powerId)
+	var request: Callable = data.jump.bind(int(trip.atMs), player, true, "", power) if trip.kind == "jump" else data.enter.bind(String(trip.universeId), player, true, power)
+	var response: Dictionary = await request.call()
+	if not is_instance_valid(mine) or stage != mine:
+		return
+	if response.ok and String(response.body.get("outcome", "")) != "preparing":
+		_let_down(_why(response.body)) # o próprio poder falhou antes de a passagem começar
+	elif response.ok or response.status == 0: # sem resposta, a pergunta seguinte diz se começou
+		mine.accepted()
+	else:
+		_let_down(response.error)
+
+
+func _let_down(why: String) -> void:
+	var old := stage
+	stage = null
+	if old != null:
+		old.queue_free()
+	if why != "":
+		app.toasts.push(why)
+
+
+## Já não há volta: o mundo se desfaz enquanto o motor leva o corpo.
+func _carry(trip: Dictionary, before: String, player: String) -> void:
+	if passage != null:
+		return
+	_cover_up()
+	await passage.undo(String(trip.title), trip.kind == "jump")
+	_let_down("")
+	var end := await _await_other_side(before, player)
+	if end.is_empty() or not bool(end.get("entered", false)):
+		await _stay(_why(end))
+		return
+	_arrive(end, trip)
+
+
+func _cover_up() -> void:
+	_cancelled = false
+	passage = Passage.new()
+	passage.sound.muted = app.ambience.muted
+	passage.cancel_asked.connect(func(): _cancelled = true)
+	app.get_parent().add_child(passage)
+
+
+## Espera o motor pôr o corpo do outro lado; mostra o andamento quando o mundo de lá ainda tem tempo a viver.
+func _await_other_side(before: String, player: String) -> Dictionary:
+	var until := Time.get_ticks_msec() + int(mute_s * 1000.0)
+	var sent := false
+	while Time.get_ticks_msec() < until:
+		var heard := await _ask(data.crossing.bind(player))
+		if heard.ok:
+			until = Time.get_ticks_msec() + int(mute_s * 1000.0)
+			if String(heard.body.universeId) != before:
+				await _ask(data.look)
+				return {"done": true, "entered": true, "landed": true, "universe": data.current(), "atMs": int(heard.body.atMs), "npcId": int(heard.body.npcId), "dateKnown": bool(heard.body.dateKnown)}
+			var job := await _ask(data.job.bind("current"))
+			if not bool(heard.body.leaving) and heard.body.get("mine") == null:
+				return job.body if job.ok and bool(job.body.done) and not bool(job.body.entered) else {"done": true, "entered": false, "mute": false, "lost": true}
+			if job.ok and not bool(job.body.done):
+				_show_job(job.body, not sent)
+				if _cancelled and not sent:
+					sent = true
+					data.cancel(String(job.body.jobId), player)
+		else:
+			passage.wait("O mundo não responde.\nTentando de novo…")
+		await app.get_tree().create_timer(Data.POLL_S).timeout
+	return {"done": true, "entered": false, "mute": true, "lost": true}
+
+
+## #1167: o App nasceu do outro lado: o corpo cai e se levanta quando o lugar aparece.
+func land() -> void:
+	app.popup_hold.set_reason("arrival", false)
+	data.available = true
+	watch_date()
+	if not app.player_hud.is_active or stage != null:
+		return
+	stage = CrossingStage.new()
+	stage.setup(app, data, app.player_hud.player_id)
+	app.add_child(stage)
+	stage.over.connect(_let_down)
+	stage.arrive()
+
+
+## #1167: ele sabe que dia é? Pergunta de novo, de tempos em tempos, só enquanto não sabe. Na volta ao jogo, a passagem que ninguém mais segura se fecha.
+func watch_date() -> void:
+	if _watching or not data.available:
+		return
+	_watching = true
+	while is_instance_valid(app) and app.is_inside_tree() and app.player_hud.is_active:
+		var heard: Dictionary = await data.crossing(app.player_hud.player_id)
+		if not is_instance_valid(app) or not app.is_inside_tree():
+			return
+		if heard.ok:
+			if heard.body.get("mine") is Dictionary and String(heard.body.mine.step) != "arrive" and not busy():
+				await _pick_up()
+			var found: bool = bool(heard.body.dateKnown) and not app.date_known
+			app.set_date_known(bool(heard.body.dateKnown))
+			if found:
+				app.toasts.push("Agora você sabe que dia é: %s." % Words.date(int(heard.body.atMs), calendar()))
+			if app.date_known:
+				break
+		await app.get_tree().create_timer(DATE_POLL_S).timeout
+		if not is_instance_valid(app):
+			return
+	_watching = false
+
+
+## Quem saiu do jogo no meio de uma passagem volta sem a segurar.
+func _pick_up() -> void:
+	var player: String = app.player_hud.player_id
+	var answer: Dictionary = await data.give_up(player)
+	if answer.status == 200 and answer.body is Dictionary and answer.body.get("last") is Dictionary:
+		app.toasts.push(Words.ended(answer.body.last))
+	elif answer.status == 409 and (await data.look()).ok:
+		_carry({"kind": "jump", "title": "Atravessando"}, String(data.current().get("id", "")), player)
+
+
 func close() -> void:
+	if diary != null:
+		diary.queue_free()
+		diary = null
 	if screen == null:
 		return
 	var old := screen
 	screen = null
+	old.visible = false # o popup solta o mundo já, e não no fim do quadro: a passagem que começa agora não pode achar a janela aberta
 	old.queue_free()
 	_resume()
 
@@ -113,11 +340,7 @@ func travel(trip: Dictionary) -> void:
 	shut_door()
 	var player: String = app.player_hud.player_id if app.player_hud.is_active else ""
 	close()
-	_cancelled = false
-	passage = Passage.new()
-	passage.sound.muted = app.ambience.muted
-	passage.cancel_asked.connect(func(): _cancelled = true)
-	app.get_parent().add_child(passage)
+	_cover_up()
 	await passage.undo(String(trip.title), trip.kind == "jump")
 	var before := String(data.current().get("id", ""))
 	var jump: bool = trip.kind == "jump"
@@ -163,7 +386,7 @@ func shut_door() -> void:
 func _follow(job: Dictionary, trip: Dictionary, before: String, player: String) -> Dictionary:
 	var sent := false
 	while not bool(job.get("done", true)):
-		passage.show_progress(float(job.progress), "O mundo vive o tempo\nem que você esteve fora:\n%s · %d%%" % [Words.date(int(job.atMs), calendar()), int(float(job.progress) * 100.0)], not sent)
+		_show_job(job, not sent)
 		if _cancelled and not sent:
 			sent = true
 			data.cancel(String(job.jobId), player) # sem esperar: quem diz se o servidor ainda está lá é a pergunta seguinte, que tem limite
@@ -176,6 +399,10 @@ func _follow(job: Dictionary, trip: Dictionary, before: String, player: String) 
 		else:
 			return {"failed": true, "error": "o servidor parou de dizer como vai a travessia"}
 	return job
+
+
+func _show_job(job: Dictionary, can_cancel: bool) -> void:
+	passage.show_progress(float(job.progress), "O mundo vive o tempo\nem que você esteve fora:\n%s%d%%" % [Words.date(int(job.atMs), calendar()) + " · " if app.date_known else "", int(float(job.progress) * 100.0)], can_cancel)
 
 
 var mute_s := 10.0 ## sem ouvir o servidor por este tempo, a passagem devolve o jogo
@@ -259,12 +486,14 @@ func _arrive(end: Dictionary, trip: Dictionary) -> void:
 	app.stream.close() # o mundo aberto no servidor já é outro: o que vier não é deste
 	app.interior_stream.close()
 	var where: String = String(end.universe.name) if end.get("universe") != null else String(data.universe(String(trip.get("universeId", ""))).get("name", ""))
-	var text := "Você está em %s, %s." % [where, Words.date(int(end.atMs), calendar())]
+	var known: bool = end.get("dateKnown", true) # #1167: quem caiu em outro tempo não sabe ainda que dia é, nem o jogo diz
+	var text := "Você está em %s, %s." % [where, Words.date(int(end.atMs), calendar())] if known else "Você caiu em outro tempo. Um jornal ou uma conversa dirá que dia é."
 	if end.get("detail") != null and String(end.detail) != "":
 		text += " " + String(end.detail)
 	if bool(end.get("partial", false)):
 		text += " Este mundo ainda não alcançou o seu: volte quando quiser que ele viva o resto."
-	passage.arrive(where)
+	passage.arrive(where if known else "")
 	var old := passage
 	passage = null
-	app.crossed.emit({"npcId": int(end.npcId) if end.get("npcId") != null else -1, "text": text, "passage": old, "view": _view()})
+	app.crossed.emit({"npcId": int(end.npcId) if end.get("npcId") != null else -1, "text": text, "passage": old, "view": _view(),
+		"landed": bool(end.get("landed", false)), "dateKnown": known})

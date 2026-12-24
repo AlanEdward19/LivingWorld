@@ -63,7 +63,11 @@ func observe(id: int, actor, power: Dictionary, now_ms: float) -> void:
 	if state != null and state.actor != actor:
 		forget(id)
 		state = null
-	if layer.catalog.is_empty() and not power.is_empty(): # cenário sem `Presentation`: só o corpo fora do chão, que é do motor
+	var braced := 0.0
+	if id != DEV_ID and _people.has(DEV_ID) and _people[DEV_ID].actor == actor: # quem se concentrava passou a ter poder à vista: um estado só por corpo
+		braced = _people[DEV_ID].brace
+		forget(DEV_ID)
+	if layer.catalog.is_empty() and id != DEV_ID and not power.is_empty(): # cenário sem `Presentation`: só o corpo fora do chão, que é do motor
 		power = {"manifested": false, "form": "", "charge": 0.0, "energy": 0.0, "energy_max": 0.0, "casts": [], "air": power.air}
 	if power.is_empty() or actor == null:
 		if state != null:
@@ -74,7 +78,7 @@ func observe(id: int, actor, power: Dictionary, now_ms: float) -> void:
 		if not _shows(power):
 			return
 		state = {"actor": actor, "body": PowerBody.new(actor), "aura": 0, "casts": {}, "change": 0, "fire": "", "fire_left": 0.0, "last": actor.position,
-			"yaw": actor.rotation.y, "speed": 0.0, "fell": 0.0, "rising": false, "leaving": false, "seen_from": Vector3.INF, "upright": 0.0, "wind": 0.0}
+			"yaw": actor.rotation.y, "speed": 0.0, "fell": 0.0, "rising": false, "leaving": false, "seen_from": Vector3.INF, "upright": 0.0, "wind": 0.0, "brace": braced}
 		actor.power = state.body
 		_people[id] = state
 		_tell()
@@ -194,6 +198,27 @@ func _strike(state: Dictionary, kind: String, seconds: float) -> void:
 	state.fire = "fire" if kind in TWO_HANDS else "cast"
 	state.fire_left = maxf(THROW_S if kind == "tether" else FIRE_HOLD_S, seconds)
 	state.body.strike_pose(state.fire, true)
+
+
+## #1167: o corpo se concentra (`k` 0..1) por algo que não é um uso de poder à vista, como abrir uma passagem; 0 = solta.
+func brace(actor, k: float) -> void:
+	for id in _people:
+		if _people[id].actor == actor and id != DEV_ID:
+			_people[id].brace = k
+			return
+	if k > 0.0:
+		observe(DEV_ID, actor, {"manifested": false, "form": "", "charge": k, "energy": 0.0, "energy_max": 0.0, "casts": [], "air": {}}, 0.0)
+	elif _people.has(DEV_ID) and _people[DEV_ID].actor == actor:
+		observe(DEV_ID, actor, {}, 0.0)
+
+
+## #1167: cai e se levanta, como quem pousa mal.
+func fall(actor) -> void:
+	brace(actor, 0.01)
+	for state in _people.values():
+		if state.actor == actor:
+			state.body.strike_pose("land", true)
+	brace(actor, 0.0)
 
 
 ## O gesto do disparo sem uso do motor (os passos de desenvolvimento): o corpo volta ao de sempre depois dele.
@@ -372,7 +397,7 @@ func _advance(state: Dictionary, delta: float, now_ms: float) -> void:
 		state.last = actor.position
 		state.yaw = actor.rotation.y
 	state.fire_left = maxf(0.0, state.fire_left - delta)
-	state.wind = 0.0
+	state.wind = state.brace
 	for entry in state.casts.values():
 		if entry.when > 0.0:
 			var release: float = entry.cast.get("release", 0.0)

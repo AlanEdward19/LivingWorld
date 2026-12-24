@@ -256,9 +256,11 @@ public sealed partial class MultiverseService
     private static string Text(ulong seed) => seed.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>A linha do tempo de um universo (o aberto, sem id): instantes a que dá para voltar, ramos, os <paramref name="limit"/>
-    /// fatos mais pesados em ordem de data e o que atravessou. Universo parado é lido do disco sem ser montado.</summary>
-    public TimelineView? Timeline(Guid? universeId, int limit)
+    /// fatos mais pesados em ordem de data e o que atravessou. Universo parado é lido do disco sem ser montado.
+    /// Com <paramref name="playerId"/>, só os fatos de quem o personagem conhece, e os que não são de ninguém (#1167).</summary>
+    public TimelineView? Timeline(Guid? universeId, int limit, string? playerId = null)
     {
+        Func<Fact, bool> tells = _ => true;
         TimelineView view;
         SnapshotBlocks? blocks = null;
         IReadOnlyList<Fact> facts = [];
@@ -271,10 +273,15 @@ public sealed partial class MultiverseService
             var record = registry?.Find(id);
             bool open = id == _library.CurrentId;
             if (record is null && !open) return null;
+            if (playerId is not null)
+            {
+                var known = KnownTo(playerId);
+                tells = f => f.Participants.Count == 0 || f.Participants.Any(p => known.ContainsKey(p.Value));
+            }
             long now = record is null ? world.CurrentDate.TotalMilliseconds : registry!.NowMs(record);
             if (open)
             {
-                facts = [.. Notable(world.Facts.Where(f => world.HistoryIndex.Reads(f.Id)), limit)];
+                facts = [.. Notable(world.Facts.Where(f => world.HistoryIndex.Reads(f.Id) && tells(f)), limit)];
                 foreach (var who in facts.SelectMany(f => f.Participants))
                     if (world.FindNpc(who) is { } npc) names[who.Value] = npc.Name;
             }
@@ -288,7 +295,7 @@ public sealed partial class MultiverseService
                 [.. (registry?.Journal ?? []).Where(e => e.Universes.Contains(id)).Select(e =>
                     new TimelineEvent(e.Id, e.Kind, e.AtMs[e.Universes.ToList().IndexOf(id)], e.Universes, e.Payload, e.CauseId))]);
         }
-        if (blocks is not null) facts = PersistentWorldRunner.FactsOf(blocks); // fora do portão: abrir o bloco é o que demora
+        if (blocks is not null) facts = [.. PersistentWorldRunner.FactsOf(blocks).Where(tells)]; // fora do portão: abrir o bloco é o que demora
         return view with
         {
             Facts = [.. Notable(facts, limit).Select(f => new TimelineFact(f.Id.Value, f.Tick * WorldMillis.PerHour, f.Kind.ToString(),

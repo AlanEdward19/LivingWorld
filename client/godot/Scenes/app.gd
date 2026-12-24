@@ -150,6 +150,7 @@ var quick_start := false
 var quick_entered := false ## a entrada do início rápido terminou (entrou no corpo ou desistiu)
 signal quick_entry_done
 var resume_body := false ## #273: veio do Continuar: ao abrir, reencarna o corpo da última sessão (guardado nas preferências), sem escolher de novo
+var date_known := true ## #1167: falso = quem você conduz caiu em outro tempo e ainda não sabe que dia é
 var arrival := {} ## #695: {npcId, text, view}: este App nasceu de uma travessia (o servidor já pôs o jogador no corpo que chegou)
 var multiverse ## #695: MultiverseGate
 var settled := false ## #695: a entrada terminou (mundo desenhado e, se houver, corpo enquadrado)
@@ -516,6 +517,12 @@ static func hours_per_second(status: Dictionary) -> float:
 	return float(status.get("ticksPerSecond", 1.0)) / DevSteps.ReelSteps.pace
 
 
+func set_date_known(known: bool) -> void:
+	if known != date_known:
+		date_known = known
+		_update_time_label()
+
+
 func _update_time_label(status: Dictionary = {}) -> void:
 	var s: Dictionary = status if not status.is_empty() else clock_panel.status
 	if s.is_empty():
@@ -524,11 +531,12 @@ func _update_time_label(status: Dictionary = {}) -> void:
 	var weather := Season.hud_text(store.climate) if store != null else ""
 	# #557: o ano também sai da data mostrada (a partir de 1, `calendar_text.gd`) e do mesmo relógio do dia e da hora: na virada do ano,
 	# no pulo, o `year` do status ficava para trás do "Mês 1 · Dia 1"
-	time_label.text = "Ano %d · Mês %d · Dia %d · %s · %s%s" % [date.year, date.month, date.day, day_cycle.clock_text(),
+	var day: String = ("Ano %d · Mês %d · Dia %d" % [date.year, date.month, date.day]) if date_known else "Que dia é hoje?"
+	time_label.text = "%s · %s · %s%s" % [day, day_cycle.clock_text(),
 		day_cycle.phase_name(), "  ⏸" if clock_paused(s) else ""] # #533: a estação e a temperatura foram para o clima (o relógio tem largura fixa)
 	_show_weather()
 	if player_frame != null: # #222: a hora do modo jogador, curta (dia, hora, fase e tempo)
-		player_frame.set_clock("Dia %d · %s · %s%s%s" % [date.day, day_cycle.clock_text(), day_cycle.phase_name(),
+		player_frame.set_clock("%s · %s · %s%s%s" % ["Dia %d" % date.day if date_known else "Dia ?", day_cycle.clock_text(), day_cycle.phase_name(),
 			(" · " + weather) if weather != "" else "", player_suffix(s, player_frame.clock_state())])
 
 
@@ -1410,6 +1418,8 @@ var _curtain_tween: Tween
 ## O corpo encarnado: a câmera o segue em 3ª pessoa e o HUD mostra os poderes que ele porta.
 func _drive(id: int) -> void:
 	_take_body(id)
+	if multiverse != null:
+		multiverse.watch_date()
 	await _load_powers(id)
 
 

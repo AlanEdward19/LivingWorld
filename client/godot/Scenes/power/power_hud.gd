@@ -75,7 +75,8 @@ func set_view(view: Dictionary) -> void:
 		powers.append({"id": String(raw.id), "name": label_of(raw), "kind": fx.get("kind", ""), "colors": fx.get("colors", [REST, REST, Color.WHITE]),
 			"ready_ms": wait, "total_ms": float(_totals.get(String(raw.id), 0.0)), "usable": bool(raw.get("usable", true)),
 			"why": reason(raw.get("refusal")), "aim": (raw.aim if raw.get("aim") is String else "") if raw.has("needsTarget") else "?",
-			"range_m": float(raw.get("rangeM", 0.0)), "needs_target": bool(raw.get("needsTarget", true)), "max_height_m": ceiling(raw.get("effects"))}) # o que o motor aceita como alvo, para a mira não pedir o que ele recusa
+			"range_m": float(raw.get("rangeM", 0.0)), "needs_target": bool(raw.get("needsTarget", true)), "max_height_m": ceiling(raw.get("effects")),
+			"jump": leads(raw, "multiverse.jump"), "cross": leads(raw, "multiverse.cross")}) # o que o motor aceita como alvo, para a mira não pedir o que ele recusa
 	forms = []
 	var listed: Array = view.get("forms", [])
 	if not listed.is_empty():
@@ -187,6 +188,11 @@ static func sector_at(aim: Vector2, count: int) -> int:
 
 
 ## --- textos -------------------------------------------------------------------------------------------------------------------
+
+## #1167: o poder leva a outro tempo ou a outra linha?
+static func leads(raw: Dictionary, way: String) -> bool:
+	return raw.get("effects") is Array and raw.effects.any(func(token) -> bool: return String(token).get_slice(":", 0) == way)
+
 
 ## Até onde o poder sobe (m): o que ele declara em `movement.ascend:<m>:<m/s>`; 0 = não voa em altura.
 static func ceiling(effects: Variant) -> float:

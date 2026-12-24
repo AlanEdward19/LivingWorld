@@ -21,12 +21,13 @@ public sealed record CrossingPrice(IReadOnlyList<string> Costs, ResourceType? Ar
 public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, long? ReachMs)
 {
     /// <summary>O meio de <paramref name="npc"/>, ou nulo sem nenhum. O poder vem antes do objeto (não se gasta); entre poderes, o de
-    /// maior alcance. <paramref name="powerId"/>: só este poder (#1167, quem joga disse com qual vai).</summary>
+    /// maior alcance. <paramref name="powerId"/>: só este poder (#1167, quem joga disse com qual vai), ou só o objeto (<see cref="ObjectId"/>).</summary>
     public static CrossingMeans? Of(WorldState world, Npc npc, bool jump, string? powerId = null)
     {
         if (world.Multiverse is not { } state) return null;
         CrossingMeans? best = null;
-        foreach (var opportunity in PowerOpportunityProvider.ApplicableTo(world, npc, world.CurrentDate.TotalHours))
+        bool byObject = powerId?.StartsWith(ObjectPrefix, StringComparison.Ordinal) == true;
+        if (!byObject) foreach (var opportunity in PowerOpportunityProvider.ApplicableTo(world, npc, world.CurrentDate.TotalHours))
         {
             if (powerId is not null && opportunity.PowerId != powerId) continue;
             if (jump && MultiverseMechanic.Jump.TryParse(opportunity.MechanicToken, out int days))
@@ -36,10 +37,19 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
             }
             else if (!jump && MultiverseMechanic.Cross.Accepts(opportunity.MechanicToken)) best ??= new CrossingMeans(opportunity.PowerId, null, null);
         }
-        if (best is not null || powerId is not null || Hands.Of(world, npc) is not { Quantity: > 0 } held) return best;
+        if (best is not null || (powerId is not null && !byObject) || Hands.Of(world, npc) is not { Quantity: > 0 } held) return best;
         return state.Rules.Artifacts.FirstOrDefault(a => a.ResourceId == held.ResourceId && (jump ? a.Jump : a.Cross)) is { } artifact
             ? new CrossingMeans(null, artifact, null) : null;
     }
+
+    private const string ObjectPrefix = "object:";
+
+    /// <summary>O nome do objeto como meio, no lugar do id de um poder.</summary>
+    public static string ObjectId(int resource) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{ObjectPrefix}{resource}");
+
+    /// <summary>#1167: o objeto que atravessa e que <paramref name="npc"/> leva nas mãos agora; nulo = nenhum.</summary>
+    public static TravelArtifact? HeldArtifact(WorldState world, Npc npc) =>
+        world.Multiverse is { Rules.Artifacts.Count: > 0 } state && Hands.Of(world, npc) is { Quantity: > 0 } held ? state.Rules.Artifacts.FirstOrDefault(a => a.ResourceId == held.ResourceId) : null;
 
     /// <summary>A passagem de <paramref name="npc"/> por este meio (#1166); nulo = ninguém o conduz e o cenário não a declara: atravessa na hora.</summary>
     public PassageRules? PassageIn(WorldState world, Npc npc) => Passages.For(world, npc, PowerId, Artifact?.ResourceId);
@@ -50,7 +60,7 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
     {
         if (PowerId is not { } power)
         {
-            var (passage, source) = (PassageIn(world, npc)!, $"object:{Artifact!.ResourceId}");
+            var (passage, source) = (PassageIn(world, npc)!, ObjectId(Artifact!.ResourceId));
             if (Passages.Refusal(world, ctx, npc, passage, source, []) is { } refused) return Result<CrossingAttempt?>.Fail(refused);
             Passages.Begin(world, ctx, npc, passage, source, toMs, Artifact.ResourceId, toSeed, lineName);
             return Result<CrossingAttempt?>.Ok(null);

@@ -122,6 +122,20 @@ func play(kind: String) -> void:
 		create_tween().tween_property(_voices.between, "volume_db", -60.0, 1.2)
 
 
+## O coro sozinho, tão alto quanto `force` (0..1): 0 = cala. Usado antes de o mundo se desfazer (#1167).
+func swell(force: float) -> void:
+	var voice: AudioStreamPlayer = _voices.get("between")
+	if voice == null or muted:
+		return
+	if force <= 0.0:
+		voice.stop()
+		return
+	if not voice.playing and _streams.has("between"):
+		voice.stream = _streams.between
+		voice.play()
+	voice.volume_db = lerpf(-42.0, VOLUME_DB, sqrt(force))
+
+
 func _exit_tree() -> void:
 	if _task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_task)

@@ -46,11 +46,18 @@ public static class Passages
         if (world.Multiverse!.OngoingOf(npc.Id) is not null) return;
         long now = world.CurrentDate.TotalMilliseconds;
         StandStill(world, ctx, npc);
+        AtOwnPace(world, npc);
         var state = world.TouchMultiverse();
         var crossing = new OngoingCrossing(npc.Id, state.TakeCrossingNumber(), passage.Id, source, PassageStep.Prepare, now, now, PlayerGround.PoseOf(world, npc),
             npc.Health, toMs, toSeed, lineName, artifact);
         Enter(world, ctx, npc, crossing, PassageStep.Prepare, now);
         Start(world, ctx, npc.Id, now);
+    }
+
+    /// <summary>A 300× as etapas de quem joga passariam num piscar: o hospedeiro volta o tempo a 1×, como na campainha (#272).</summary>
+    private static void AtOwnPace(WorldState world, Npc npc)
+    {
+        if (npc.ControllerId is not null) world.SlowRequested = true;
     }
 
     /// <summary>Quem a abriu desiste (o jogador larga a tecla). Devolve por que já não dá, ou nulo.</summary>
@@ -275,6 +282,7 @@ public static class Passages
     internal static void Land(WorldState world, TickContext ctx, Npc body, PassageRules rules, long leftAtMs)
     {
         LostInTime.Lose(world, ctx, body, leftAtMs);
+        AtOwnPace(world, body);
         long now = world.CurrentDate.TotalMilliseconds;
         if (rules.Arrive.Ms > 0) Daze(world, body, now + rules.Arrive.Ms);
         Enter(world, ctx, body, new OngoingCrossing(body.Id, world.TouchMultiverse().TakeCrossingNumber(), rules.Id, "", PassageStep.Arrive, now, now,

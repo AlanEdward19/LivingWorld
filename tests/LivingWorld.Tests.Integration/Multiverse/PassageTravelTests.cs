@@ -2,6 +2,7 @@ using LivingWorld.Api.Multiverse;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.History;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
@@ -348,5 +349,51 @@ public class PassageTravelTests
         Assert.Null(host.World.Multiverse!.Ongoing);
         Assert.True(host.Service.Jump(3 * DayMs, true, null, Player, voyager with { PowerId = Power }).Ok);
         Assert.Equal(Power, host.World.Multiverse.OngoingOf(me.Id)!.Source);
+    }
+
+    /// <summary>#1167: o objeto que atravessa aparece no que o corpo pode fazer; escolher por ali não vende a casa nem atravessa, e quem tem também um poder diz
+    /// com qual dos dois vai.</summary>
+    [Fact]
+    public void Object_in_the_hands_is_offered_as_a_means_and_can_be_chosen_over_the_power()
+    {
+        const int key = 7;
+        using var host = new MultiverseHost(rules: Rules() with { Artifacts = [new TravelArtifact(key)] }, powers: Powers("multiverse.jump:3600"));
+        host.Live(6);
+        var me = Embodied(host);
+        Assert.DoesNotContain(PlayerInteractions.Offers(host.World, me), o => o.Kind == PlayerInteractions.CrossingKind);
+        me.TakeCarried();
+        Assert.True(me.PickUp(new ResourceType(key), 1, 10).IsSuccess);
+        var offer = Assert.Single(PlayerInteractions.Offers(host.World, me), o => o.Kind == PlayerInteractions.CrossingKind);
+        Assert.Equal((key, "jump"), ((int)offer.Id, offer.Verbs[0]));
+        string hash = WorldSnapshot.CanonicalHash(host.World);
+        Assert.False(PlayerInteractions.Interact(host.World, Context(host.World), me, offer.Kind, offer.Id, "jump").IsSuccess);
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(host.World));
+
+        Assert.Equal("power", host.Service.Preview(3 * DayMs, null, Player).Value!.Passage!.Means);
+        Assert.Equal("object", host.Service.Preview(3 * DayMs, null, Player, CrossingMeans.ObjectId(key)).Value!.Passage!.Means);
+        Assert.True(host.Service.Jump(3 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)! with { PowerId = CrossingMeans.ObjectId(key) }).Ok);
+        Assert.Equal(CrossingMeans.ObjectId(key), host.World.Multiverse!.OngoingOf(me.Id)!.Source);
+        Assert.True(host.World.SlowRequested); // e o tempo volta a 1×: a 300× as etapas passariam num piscar
+    }
+
+    /// <summary>#1167: a régua de quem joga conta só o que o personagem dele pode saber: os fatos de quem ele conhece e os que não são de ninguém.</summary>
+    [Fact]
+    public void The_history_a_player_reads_is_only_of_who_the_character_knows()
+    {
+        using var host = new MultiverseHost(rules: Rules(), powers: Powers("multiverse.jump:3600"));
+        host.Live(6);
+        var me = Embodied(host);
+        var world = host.World;
+        var met = world.Relationships.Keys.Where(k => k.From == me.Id).Select(k => k.To.Value).Append(me.Id.Value).ToHashSet();
+        var stranger = world.Npcs.First(n => !met.Contains(n.Id.Value));
+        foreach (var (id, who) in new[] { (910_001L, stranger.Id), (910_002L, me.Id) })
+            world.AddFact(new Fact(new FactId(id), world.CurrentDate.TotalHours, WorldEventKind.Starvation, [who], null, 0.95, $"{who.Value}|de fome"));
+        var all = host.Service.Timeline(null, 200)!;
+        Assert.Contains(all.Facts, f => f.Id == 910_001);
+        var mine = host.Service.Timeline(null, 200, Player)!;
+        Assert.Contains(mine.Facts, f => f.Id == 910_002);
+        Assert.DoesNotContain(mine.Facts, f => f.Id == 910_001);
+        Assert.Equal(all.Instants, mine.Instants);
+        Assert.All(mine.Facts, f => Assert.True(f.Participants.Count == 0 || f.Participants.Any(p => p == me.Id.Value || met.Contains(p))));
     }
 }

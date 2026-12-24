@@ -59,9 +59,9 @@ func _ready() -> void:
 		await close()
 		if app != null and app.player_hud != null:
 			await app.player_hud.logout())
-	time_button = Kit.big_button("Viajar no tempo", _box, func(): # #695
+	time_button = Kit.big_button("Linhas do tempo", _box, func(): # #695, #1167
 		await close()
-		app.multiverse.open())
+		app.multiverse.visit())
 	time_button.visible = false
 	save_button = Kit.big_button("Salvar agora", _box, save_now, 48)
 	Kit.big_button("Opções", _box, show_options, 48)

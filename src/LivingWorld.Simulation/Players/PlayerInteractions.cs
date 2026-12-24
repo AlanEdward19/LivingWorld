@@ -152,6 +152,8 @@ public static partial class PlayerInteractions
         VisitOffers(world, npc, offers); // #272
         LoanOffers(world, npc, at, offers); // #360: o pedido de ajuda de quem está no aperto
         FreightOffers(world, npc, at, offers); // #265
+        if (LivingWorld.Simulation.Multiverse.CrossingMeans.HeldArtifact(world, npc) is { } key) // #1167: o que leva nas mãos abre passagem; o destino se escolhe na régua
+            offers.Add(Offer(CrossingKind, key.ResourceId, "", [.. new[] { key.Jump ? "jump" : null, key.Cross ? "cross" : null }.OfType<string>()], at, [new InteractionResource(key.ResourceId, 1, 0)]));
         // #267: vender a casa só do menu dela (de dentro): na soleira, o E principal nunca é "Vender · Sua casa"
         if (sale is not null) offers.Add(sale);
         return offers;
@@ -172,6 +174,9 @@ public static partial class PlayerInteractions
         }
         return pantry is null && !hasBed ? null : (pantry, hasBed);
     }
+
+    /// <summary>#1167: o objeto que atravessa. A oferta só diz que dá: quem abre a passagem, com o destino, é <c>POST /multiverse/jump</c> ou <c>/enter</c>.</summary>
+    public const string CrossingKind = "crossing";
 
     /// <summary>Faz a interação, se ela está na oferta de agora. Erros começam como os de <see cref="PlayerCommands"/> (a borda mapeia
     /// 404, 409, 400); a recusa da vontade começa com <see cref="PlayerCommands.Refused"/>.</summary>
@@ -222,6 +227,7 @@ public static partial class PlayerInteractions
                 ? Fail(hit.Error!) : Done(offer, verb, 0, 0),
             ("person", _) => PlayerOrders.AbandonChild(world, ctx, npc, world.FindNpc(new NpcId(id))!) is { IsSuccess: false } left
                 ? Fail(left.Error!) : Done(offer, verb, 0, 0),
+            (CrossingKind, _) => Fail("interact: a passagem se abre com o destino escolhido"),
             _ => Sale(world, ctx, npc, new BuildingId(id), offer),
         };
     }

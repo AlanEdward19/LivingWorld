@@ -6,8 +6,15 @@ const Words := preload("res://Scenes/multiverse/multiverse_text.gd")
 var chances: Array = [] ## [texto, cor, parte 0..1]
 
 
+## De novo com as mesmas chances não refaz nada.
 func show_chances(passage: Dictionary) -> void:
-	chances = Words.OUTCOMES.map(func(o): return [o[1], o[2], float(passage[o[0]])])
+	var now := Words.OUTCOMES.map(func(o): return [o[1], o[2], float(passage[o[0]])])
+	if now == chances:
+		return
+	chances = now
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
 	add_theme_constant_override("separation", 6)
 	var bar := Control.new()
 	bar.custom_minimum_size.y = 18

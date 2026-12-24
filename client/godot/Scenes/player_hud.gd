@@ -38,6 +38,7 @@ signal speed_changed(speed: int) ## #260: o motor aceitou a velocidade (0 pausa,
 signal both_away_changed(on: bool, text: String) ## #267: todos da casa estão no trabalho: o app mostra a cena clara ("Os dois estão fora — Rafael volta às 17:40") com a opção de pular
 signal buy_requested() ## #264: B pede o modo comprar e construir (o app sobe a câmera sobre a casa)
 signal walls_cycled() ## #260: V pede outro modo das paredes (cortadas, inteiras, baixas)
+signal passage_wanted(means: Dictionary) ## #1167: concentrou-se num poder ou objeto que atravessa {id, name, jump, cross}: o app abre a régua dele
 signal acted(verb: String) ## #224: o motor aceitou o verbo (o app toca o gesto no corpo)
 signal target_changed(kind: String, id: int, cell: Vector2) ## #233: o alvo do E sob a mira (cell = INF: nenhum); o app realça
 signal arrival_facing(direction: Vector2) ## #225: na primeira posse, o rumo da porta para fora que o motor diz (`start.facing`, grade x,y): o app vira o olhar para a rua
@@ -2528,6 +2529,11 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			for use in offer.uses:
 				entries.append({"text": String(use.name), "kind": kind, "id": int(offer.id), "verb": String(use.id), "resource": -1})
 			continue
+		if kind == PASSAGE_KIND: # #1167: o objeto que atravessa: o destino se escolhe na régua
+			var held: String = name_of.call(int(offer.id)) if name_of.is_valid() else "o que leva nas mãos"
+			entries.append({"text": "Concentrar-se em %s" % held, "kind": kind, "id": int(offer.id), "verb": "concentrate", "resource": -1, "name": held,
+				"jump": "jump" in offer.verbs, "cross": "cross" in offer.verbs})
+			continue
 		for verb in offer.get("verbs", []):
 			if has_social and String(verb) == "talk":
 				continue
@@ -2551,6 +2557,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 	return entries + leave
 
 
+const PASSAGE_KIND := "crossing"
 const ERRANDS_KIND := "errands" ## #298: a oferta de sair de casa (o motor: `PlayerInteractions.Errands`)
 const MARKET_VERB := "market"
 const CRAVING_VERB := "craving" ## #420: a ida ao mercado só pelo desejo da gestante ("Comprar sorvete para Marina (desejo)"): vai direto, sem a lista
@@ -2718,6 +2725,10 @@ func interact(entry: Dictionary) -> void:
 		close_menu()
 		warning.emit(String(entry.get("text", "Esperando…")))
 		await _go({"npcId": int(entry.id)}, String(entry.get("title", "")), {})
+		return
+	if String(entry.get("kind", "")) == PASSAGE_KIND:
+		close_menu()
+		passage_wanted.emit({"id": "object:%d" % int(entry.id), "name": entry.name, "jump": entry.jump, "cross": entry.cross})
 		return
 	if bool(entry.get("disabled", false)): # #259: a interação que não vale agora diz por quê (o motivo é do motor) e não pede nada
 		refused.emit()

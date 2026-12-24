@@ -2,11 +2,12 @@ extends RefCounted
 ## #695: passos de `--steps` da viagem no tempo, para fotos e medidas (só pelo que o jogador aperta):
 ## mvopen · mvpick:N (instante; negativo conta do fim) · mvfact:N (antes do N-ésimo fato à vista) · mvask (Voltar para este dia) · mvhome
 ## (Voltar para casa) · mvback (Ainda não) · mvclose · mvgo[:rótulo] (Abrir a passagem; mede os quadros até chegar e segue o roteiro lá) ·
-## mvphoto:pasta (a próxima travessia grava uma foto por etapa ali; estraga a medida) ·
+## mvphoto:pasta (a próxima travessia grava uma foto por etapa ali, com o preparo do mvhold; estraga a medida) ·
 ## mvcancel (a próxima travessia desiste assim que der) · mvinfo (o que a tela diz) · mvname:nome (o da linha nova, depois de mvask) ·
 ## mvtab:0|1 (régua | as linhas) · mvline:N (escolhe a linha) · mvpin (Fixar para comparar) · mventer (Ir para esta linha) · mvdelete
 ## (Apagar esta linha) · mvyes (confirma apagar) · mvwalk[:rótulo] (Abrir à minha frente, anda até lá e mede como mvgo) ·
-## mvdoor (só abre a passagem na rua).
+## mvdoor (só abre a passagem na rua) · #1167, quem joga: mvmeans[:object] (abre a régua do poder que atravessa, ou do objeto nas mãos) ·
+## mvhold[:segundos] (segura até chegar, medindo como mvgo; com segundos, solta antes) · mvdiary (o que o personagem sabe).
 
 const FrameClock := preload("res://Scenes/dev/frame_clock.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -24,7 +25,16 @@ static func run_step(app: Node, name: String, arg: String, rest: Array) -> bool:
 	if name == "mvopen":
 		print("mvopen: ", await gate.open())
 		return false
+	if name == "mvdiary":
+		print("mvdiary: ", await gate.open_diary(), " | ", Kit.all_text(gate.diary).replace("\n", " / ") if gate.diary != null else app.toasts.history.back())
+		return false
+	if name == "mvmeans":
+		print("mvmeans: ", await _open_means(app, arg))
+		return false
 	var screen = gate.screen
+	if screen == null and name == "mvclose":
+		gate.close()
+		return false
 	if screen == null:
 		print("%s: FALHOU, a tela não está aberta" % name)
 		return false
@@ -90,12 +100,78 @@ static func run_step(app: Node, name: String, arg: String, rest: Array) -> bool:
 		"mvclose":
 			gate.close()
 		"mvinfo":
+			if screen.lines == null: # a régua de quem joga
+				print("mvinfo: ", Kit.all_text(screen).replace("\n", " / "), " | instantes=", screen.ruler.instants.size(), " | pode=", not screen.go_button.disabled)
+				return false
 			print("mvinfo: ", screen.heading.text.get_slice("\n", 0), " | instantes=", screen.ruler.instants.size(), " fatos=", screen.ruler.facts.size(), " ramos=", screen.ruler.branches.size(),
 				" | ", Kit.all_text(screen.instant_box).replace("\n", " / "), " | ", Kit.all_text(screen.passage_box).replace("\n", " / "), " | casa=", screen.home_button.text if screen.home_button.visible else "-",
 				" | linhas=", screen.lines.tree.rows.map(func(r): return r.universe.name), " | ", screen.lines.summary.text, " | ", " || ".join(screen.lines.sides.map(func(b): return Kit.all_text(b).replace("\n", " / "))))
+		"mvhold":
+			await _settle(app, screen)
+			return await _hold(app, screen, arg, rest)
 		"mvgo":
 			return await _go(app, screen, arg, rest)
 	return false
+
+
+## Pelo caminho de quem joga: usa o primeiro poder que atravessa, ou a oferta do objeto.
+static func _open_means(app: Node, which: String) -> String:
+	var hud = app.player_hud
+	if which == "object":
+		var answer: Dictionary = await app.api.player_interactions(hud.player_id)
+		var offers: Array = answer.body.get("offers", []) if answer.ok else []
+		var entry: Array = hud.menu_entries(offers.filter(func(o): return o.kind == hud.PASSAGE_KIND), hud.resource_name_of)
+		if entry.is_empty():
+			return "FALHOU, nada nas mãos atravessa"
+		hud.interact(entry[0])
+	else:
+		var until := Time.get_ticks_msec() + 15000
+		while (hud.power_play == null or hud.power_play.view.powers.is_empty()) and Time.get_ticks_msec() < until:
+			await app.get_tree().create_timer(0.2).timeout
+		var able: Array = hud.power_play.view.powers.filter(func(p): return p.jump or p.cross) if hud.power_play != null else []
+		if able.is_empty():
+			return "FALHOU, o corpo não tem poder que atravesse"
+		await hud.power_play.use(able[0].id)
+	for _i in 100:
+		if app.multiverse.screen != null:
+			await _settle(app, app.multiverse.screen)
+			return "aberta"
+		await app.get_tree().create_timer(0.1).timeout
+	return "FALHOU, a régua não abriu"
+
+
+## Segura até o mundo se desfazer (e mede a travessia) ou por `seconds`; conta quem é quem em cada etapa e os piores quadros do preparo.
+static func _hold(app: Node, screen, arg: String, rest: Array) -> bool:
+	if screen.go_button.disabled:
+		print("mvhold: FALHOU, ", Kit.all_text(screen.passage_box).replace("\n", " / "))
+		return false
+	var gate = app.multiverse
+	var from := Time.get_ticks_msec()
+	var seconds := float(arg) if arg.is_valid_float() else INF
+	screen.hold(0)
+	var stage = gate.stage
+	stage.holding = func(): return (Time.get_ticks_msec() - from) / 1000.0 < seconds
+	var clock: FrameClock = await FrameClock.from_next_frame(app.get_tree())
+	var times: Array[float] = []
+	var said := {}
+	while is_instance_valid(stage) and gate.stage == stage and gate.passage == null:
+		await app.get_tree().process_frame
+		times.append(clock.tick())
+		if _photos != "" and is_instance_valid(stage) and stage.state.get("mine") is Dictionary and stage.share() > 0.6 and not said.has("foto" + stage.state.mine.step):
+			said["foto" + stage.state.mine.step] = true
+			await RenderingServer.frame_post_draw
+			app.get_viewport().get_texture().get_image().save_png(_photos.path_join("preparo_%s.png" % String(stage.state.mine.step).to_lower()))
+		if is_instance_valid(stage) and stage.state.get("mine") is Dictionary and not said.has(stage.state.mine.step):
+			said[stage.state.mine.step] = true
+			print("mvhold: aos %.1f s, %s | %s" % [(Time.get_ticks_msec() - from) / 1000.0, stage.step_label.text, Kit.all_text(stage.panel).replace("\n", " / ")])
+	var sum: float = times.reduce(func(a, b): return a + b, 0.0)
+	var worst: float = times.max() if not times.is_empty() else 0.0
+	print("mvhold: preparo de %.1f s, %d quadros, média %.1f ms, acima de 100 ms: %d, pior %.1f ms (o %dº)" % [sum, times.size(), sum / maxi(times.size(), 1) * 1000.0,
+		times.filter(func(t): return t > 0.1).size(), worst * 1000.0, times.find(worst) + 1])
+	if gate.passage == null:
+		print("mvhold: ficou: ", app.toasts.history.back() if not app.toasts.history.is_empty() else "")
+		return false
+	return await _measure(app, arg, rest)
 
 
 static func _settle(app: Node, screen) -> void:

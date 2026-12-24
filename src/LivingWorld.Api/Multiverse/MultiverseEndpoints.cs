@@ -18,9 +18,10 @@ public static class MultiverseEndpoints
 
         group.MapGet("/universes", () => Results.Ok(multiverse.Universes()));
 
-        group.MapGet("/timeline", (Guid? universeId, int? limit) =>
-            limit is < 1 or > MaxFacts ? Results.BadRequest(new { error = $"limit: de 1 a {MaxFacts}" })
-            : multiverse.Timeline(universeId, limit ?? DefaultFacts) is { } timeline ? Results.Ok(timeline)
+        group.MapGet("/timeline", (Guid? universeId, int? limit, string? playerId, HttpContext http) =>
+            playerId is not null && PlayerEndpoints.Identify(http, tokens, players.Required, playerId) is { } refused ? refused // diz de quem ele sabe
+            : limit is < 1 or > MaxFacts ? Results.BadRequest(new { error = $"limit: de 1 a {MaxFacts}" })
+            : multiverse.Timeline(universeId, limit ?? DefaultFacts, playerId) is { } timeline ? Results.Ok(timeline)
             : Results.NotFound(new { error = "universeId: universo desconhecido" }));
 
         group.MapGet("/diff", (Guid? a, Guid b, long? atMs, int? limit, string? playerId, HttpContext http) =>

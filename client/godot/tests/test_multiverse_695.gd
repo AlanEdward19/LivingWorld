@@ -183,8 +183,13 @@ func test_the_key_opens_the_screen_and_no_player_key_may_take_it() -> void:
 	var key := InputEventKey.new()
 	key.pressed = true
 	key.keycode = KEY_F6
+	app.clock_panel.can_control = false
 	app._unhandled_input(key)
-	check(await wait_until(func(): return app.multiverse.active()), "F6 abre")
+	check(await wait_until(func(): return not app.toasts.history.is_empty()), "quem só assiste ouve por que não")
+	check(app.multiverse.screen == null and "Só quem criou" in app.toasts.history.back(), app.toasts.history.back())
+	app.clock_panel.can_control = true
+	app._unhandled_input(key)
+	check(await wait_until(func(): return app.multiverse.active()), "F6 abre para quem administra")
 	app.multiverse.close()
 	check(not app.multiverse.active(), "e fecha")
 	check(load("res://Scenes/play_prefs.gd").RESERVED.has(KEY_F6), "F6 não é tecla trocável")

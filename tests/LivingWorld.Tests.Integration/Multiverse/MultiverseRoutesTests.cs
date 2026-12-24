@@ -68,7 +68,7 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/multiverse/diff?b={Guid.NewGuid()}")).StatusCode);
 
         Contract("multiverse-preview", await Json(await admin.GetAsync("/multiverse/preview?toMs=0")));
-        // a prévia de um jogador diz quem ele conhece: só a sessão dele a lê
+        // a prévia de um jogador diz quem ele conhece: só a sessão dele a lê (#1167: a linha do tempo filtrada por ele, também)
         var me = _factory.CreateClient();
         var session = await Json(await me.PostAsync("/sessions", null));
         string mine = session["playerId"]!.GetValue<string>();
@@ -77,6 +77,8 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await me.GetAsync("/multiverse/preview?toMs=0&playerId=outro")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await me.GetAsync($"/multiverse/diff?b={universes[1]!["id"]}&playerId={mine}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await me.GetAsync($"/multiverse/diff?b={universes[1]!["id"]}&playerId=outro")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await me.GetAsync($"/multiverse/timeline?playerId={mine}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await me.GetAsync("/multiverse/timeline?playerId=outro")).StatusCode);
         me.DefaultRequestHeaders.Authorization = new("Bearer", "nao-existe");
         Assert.Equal(HttpStatusCode.Unauthorized, (await me.GetAsync($"/multiverse/preview?toMs=0&playerId={mine}")).StatusCode);
         // o jogador com o token do dono pode pedir como jogador: aí vale a regra dele
