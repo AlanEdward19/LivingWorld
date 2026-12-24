@@ -36,7 +36,8 @@ public sealed class MenuWorldOriginsTests
         // a primeira semente em que ao menos dois, crianças, chegam no primeiro ano, e todos os que vêm em 14 anos fugiram do mesmo mundo, de
         // gravidade que muda o corpo (a do dado: 1,2)
         const long years = 14 * 360 * MenuSkies.Day;
-        ulong seed = MenuSkies.FirstSeed("vila-pequena", sky => sky.Events.Castaways(0, 360 * MenuSkies.Day).Count >= 2 && sky.Events.Castaways(0, years) is var coming
+        ulong seed = MenuSkies.FirstSeed("vila-pequena", "ao menos duas crianças no primeiro ano, e todos os que vêm em 14 anos do mesmo mundo, de gravidade 1,2 vez a daqui ou mais",
+            sky => sky.Events.Castaways(0, 360 * MenuSkies.Day).Count >= 2 && sky.Events.Castaways(0, years) is var coming
             && coming.All(c => c.End.Id == coming[0].End.Id && c.From.GravityMs2 > 1.2 * sky.World.GravityMs2 && c.ArriveAgeYears < 10));
         var (world, clock) = MenuWorlds.Load("vila-pequena", seed);
         Assert.Equal(360 * 24, world.Calendar.HoursPerYear);
