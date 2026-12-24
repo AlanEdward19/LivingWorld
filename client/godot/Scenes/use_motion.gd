@@ -21,6 +21,7 @@ const SLEEP_ACTION := 1 ## ActionType.Sleep: quem dorme sentado (cochilo do sof�
 ## chão (#611: faltava descontar a pelve, e o pé ficava 11 cm no ar em qualquer chão)
 const PELVIS_LOW := 0.075
 const KNEE_CLEAR := 0.07
+const SEAT_COVER := 0.25 ## #600: a parte só é assento se cobre este tanto do quadril (cada metade do sofá cobre 45%; a almofada solta, 8%)
 const KNEE_SEAT := Pose.ANKLE_H + Pose.SHIN - PELVIS_LOW
 const BLEND_RATE := 7.0 ## 1/s: as mãos entram no alvo do uso em ~0,4 s (sem estalo ao chegar e ao levantar)
 const BODY_TASKS := ["faint", "aid", "retch"] ## #320: tarefas do corpo do jogador que não são uso de móvel, mas têm pose do motor (caído, acudindo; #322: vomitando na rua)
@@ -370,7 +371,7 @@ static func _sit(a, spec: Dictionary, rig_on: bool) -> float:
 	var k := _k(a)
 	var seat: Dictionary = {"top": -1.0, "front": 0.0}
 	if not a.use_boxes.is_empty():
-		seat = UseAnchor.top_under(a.use_boxes, -0.12, 0.12, -0.1, 0.1, Pose.HIP_Y * k * 1.6)
+		seat = UseAnchor.top_under(a.use_boxes, -0.12, 0.12, -0.1, 0.1, Pose.HIP_Y * k * 1.6, SEAT_COVER)
 	var found: bool = float(seat.top) > 0.0
 	var top: float = float(seat.top) / k if found else KNEE_SEAT
 	var hip := top + PELVIS_LOW
@@ -380,9 +381,10 @@ static func _sit(a, spec: Dictionary, rig_on: bool) -> float:
 	a._body.position = Vector3(0, hip - Pose.HIP_Y, hz)
 	a._body.rotation.x = -float(spec.get("recline", 0.0))
 	if found: # as costas e a saia longe do encosto (avança) e o tronco longe da mesa à frente (recua: vale mais, a mesa é o que se vê)
-		hz += _clear_back(a, rig_on)
+		var support: float = float(seat.top) + UseAnchor.SINK_M + 0.01 # #600: o assento apoia, não empurra (a saia encosta nele)
+		hz += _clear_back(a, rig_on, false, support)
 		a._body.position.z = hz
-		var ahead := _settle(a, rig_on, false, float(seat.top) + UseAnchor.SINK_M + 0.01)
+		var ahead := _settle(a, rig_on, false, support)
 		hz += ahead
 		a._body.position.z = hz
 	# a coxa deita no assento (o joelho na altura do quadril, logo além da borda) e a canela pende dela: o pé chega ao chão se a canela
@@ -507,7 +509,7 @@ static func _settle(a, rig_on: bool, apply_legs: bool = true, support: float = -
 
 
 ## #589: sentado, quanto o corpo avança para as costas e a roda da saia não entrarem no encosto e nos braços do assento (unidades, >= 0).
-static func _clear_back(a, rig_on: bool, apply_legs: bool = false) -> float:
+static func _clear_back(a, rig_on: bool, apply_legs: bool = false, support: float = -INF) -> float:
 	if a.use_boxes.is_empty():
 		return 0.0
 	var k := _k(a)
@@ -534,7 +536,7 @@ static func _clear_back(a, rig_on: bool, apply_legs: bool = false) -> float:
 		var q: Vector3 = xf * p
 		# o que começa atrás do ponto, ou atrás do meio do corpo (o ponto que já passou do vidro fino ainda é empurrado de volta por ele)
 		var cx := _side(a, rig_on) * k
-		var face := UseAnchor.face_behind(a.use_boxes, q.y * k, cx - 0.12, cx + 0.12, maxf(q.z * k + 0.05, a._body.position.z * k - 0.05))
+		var face := UseAnchor.face_behind(a.use_boxes, q.y * k, cx - 0.12, cx + 0.12, maxf(q.z * k + 0.05, a._body.position.z * k - 0.05), support)
 		if face > -INF:
 			shift = maxf(shift, face + UseAnchor.CLEAR_M - q.z * k)
 	var hz := shift / k

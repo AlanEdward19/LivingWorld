@@ -30,6 +30,8 @@ public static class SignificanceCalculator
             [WorldEventKind.WindStorm] = 0.6,
             [WorldEventKind.GaleBegan] = 0.5,
             [WorldEventKind.GaleInjury] = 0.5,
+            [WorldEventKind.GaleWarning] = 0.4,
+            [WorldEventKind.GalePassed] = 0.4,
             [WorldEventKind.GridFailure] = 0.8,
             [WorldEventKind.WorldEnded] = 1.0,
             [WorldEventKind.DeadReturned] = 0.95, // #217: um morto de volta marca a cidade mais que uma morte
@@ -64,6 +66,11 @@ public static class SignificanceCalculator
             [WorldEventKind.Disease] = 0.8,
             [WorldEventKind.OutbreakStarted] = 0.7,
             [WorldEventKind.OutbreakEnded] = 0.6,
+            [WorldEventKind.DiseaseEmerged] = 0.75, // #166
+            [WorldEventKind.DiseaseBecameEndemic] = 0.6,
+            [WorldEventKind.DiseaseExtinct] = 0.5,
+            [WorldEventKind.DiseaseIntroduced] = 0.75,
+            [WorldEventKind.HouseholdQuarantined] = 0.35,
             [WorldEventKind.Accident] = 0.8,
             [WorldEventKind.OldAge] = 0.85,
             [WorldEventKind.TheftDiscovered] = 0.4,
@@ -133,8 +140,13 @@ public static class SignificanceCalculator
         return Weigh(evt.Kind, people.Count, people.Any(id => world.FindNpc(id) is { IsAlive: true }));
     }
 
+    /// <summary>#166: o que acontece ao povo inteiro e não a alguém: pesa por si, sem contar gente.</summary>
+    private static bool IsCollective(WorldEventKind kind) => kind is WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic
+        or WorldEventKind.DiseaseExtinct or WorldEventKind.DiseaseIntroduced;
+
     private static double Weigh(WorldEventKind kind, int people, bool anyoneAlive)
     {
+        if (IsCollective(kind)) return BaseWeightByKind[kind];
         // o que vem do céu é de todos: pesa como o que toca uma pessoa viva, sem citar nenhuma (#969)
         if (EventPeople.OfEveryone(kind)) (people, anyoneAlive) = (1, true);
         double participantFactor = Math.Min(1.0, 0.5 + people * 0.15);
