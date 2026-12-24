@@ -6,15 +6,15 @@ using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Careers;
-using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Health;
 
 namespace LivingWorld.Simulation.Cities.Visits;
 
-/// <summary>#204: ir ou não ir, e por quê. <see cref="Reason"/>: vai, na-visita, sem-regra, sem-outra-cidade, idade, casa, cuidado, crianca,
+/// <summary>#204: ir ou não ir, e por quê. <see cref="Reason"/>: vai, na-visita, sem-regra, conduzido, necessidades-da-casa, sem-outra-cidade, idade, casa, cuidado, crianca,
 /// mantimento, sem-mercado, dinheiro, medo, sem-curiosidade, sem-fama, longe, hora, vontade. Os termos são os que entraram na conta.</summary>
 public readonly record struct VisitVerdict(bool Goes, string Reason, CityId City, double Curiosity = 0, double Fame = 0, double Fear = 0, double Boredom = 0,
     double Will = 0, long WalkHours = 0, long HoursThere = 0, long Purse = 0, CellCoord Sight = default);
@@ -31,6 +31,9 @@ public static class VisitChoice
     {
         if (!CityVisits.On(world)) return None;
         if (CityVisits.Of(world, npc.Id.Value) is { } going) return new VisitVerdict(true, "na-visita", new CityId(going.To));
+        // quem o jogador conduz e quem vive pelo catálogo de necessidades (o sandbox) não vai: o corpo dele tem outro dono ou outra rotina
+        if (npc.ControllerId is not null) return None with { Reason = "conduzido" };
+        if (npc.ExtraNeeds is not null) return None with { Reason = "necessidades-da-casa" };
         var rules = world.StreetRules.CityVisits!;
         if (npc.AgeYears(world.CurrentDate) < rules.MinAgeYears
             || !BehaviorDecisionSystem.EligibilityOf(world, npc).Allows(ActionType.Travel)) return None with { Reason = "idade" };
@@ -41,12 +44,21 @@ public static class VisitChoice
 
         VisitVerdict best = None with { Reason = "sem-outra-cidade" };
         var cities = world.Cities;
-        for (int i = 0; i < cities.Count; i++) // por índice: a cada pessoa que pensa nisso, nenhuma alocação
+        if (cities.Count > 1)
         {
-            var city = cities[i];
-            if (city.Id == npc.City || city.MergedIntoCityId is not null) continue;
-            var one = Weigh(world, npc, city, now);
-            if (best.City == default || one.Will > best.Will || (one.Will == best.Will && string.CompareOrdinal(one.City.Value.ToString("N"), best.City.Value.ToString("N")) < 0)) best = one;
+            // o que ela sabe de cada cidade, numa passada só pelos casos e pelos conhecidos: nenhuma alocação a cada pessoa que pensa nisso
+            Span<bool> crimes = cities.Count <= 64 ? stackalloc bool[cities.Count] : new bool[cities.Count];
+            Span<double> news = cities.Count <= 64 ? stackalloc double[cities.Count] : new double[cities.Count];
+            bool any = CrimesKnown(world, npc, crimes);
+            double stranger = Quarter.TraitRegard(world.StreetRules, npc) + world.StreetRules.RegardOutsider;
+            if (stranger < 0 || any) News(world, npc, now, news);
+            for (int i = 0; i < cities.Count; i++)
+            {
+                var city = cities[i];
+                if (city.Id == npc.City || city.MergedIntoCityId is not null) continue;
+                var one = Weigh(world, npc, city, now, stranger, crimes[i], news[i]);
+                if (best.City == default || one.Will > best.Will || (one.Will == best.Will && one.City.Value.CompareTo(best.City.Value) < 0)) best = one;
+            }
         }
         if (!best.Goes) return best;
 
@@ -61,19 +73,17 @@ public static class VisitChoice
         return there < rules.MinHoursThere ? best with { Goes = false, Reason = "hora" } : best with { HoursThere = there, Purse = purse };
     }
 
-    private static VisitVerdict Weigh(WorldState world, Npc npc, City city, long now)
+    private static VisitVerdict Weigh(WorldState world, Npc npc, City city, long now, double stranger, bool crime, double news)
     {
         var rules = world.StreetRules.CityVisits!;
-        bool crime = KnowsCrimeOf(world, npc, city);
         // o mais barato primeiro: nem como forasteiro teria curiosidade; depois, se ouviu falar; só então o limite da cidade e as casas dela
-        double stranger = Quarter.TraitRegard(world.StreetRules, npc) + world.StreetRules.RegardOutsider;
         if (stranger >= 0 && !crime) return None with { City = city.Id, Reason = "sem-curiosidade", Will = -stranger };
-        double heard = Heard(world, npc, city, now, crime);
+        double heard = Math.Clamp((news + (crime ? 1 : 0)) / Math.Max(1, rules.KnownByContacts), 0, 1);
         if (heard <= 0) return None with { City = city.Id, Reason = "sem-fama", Will = -1 };
         double regard = Regard(world, npc, city);
         var seen = None with { City = city.Id, Curiosity = Math.Max(0, -regard), Fear = Math.Max(0, regard) };
         if (regard >= 0) return seen with { Reason = crime ? "medo" : "sem-curiosidade", Will = -regard };
-        var (dense, sight) = DensePart(world, city);
+        var (dense, sight) = CitySights.DensePart(world, city);
         double fame = Math.Min(1, dense / Math.Max(1, rules.FullFameHouses)) * heard;
         if (fame <= 0 || sight is not { } place) return seen with { Reason = "sem-fama", Will = -1 };
         long walk = Mobility.TravelTicks(world, npc, npc.CurrentLocation, place, 1.0);
@@ -88,58 +98,61 @@ public static class VisitChoice
     internal static double Fear(WorldState world, Npc npc, City city) => KnowsCrimeOf(world, npc, city) ? Math.Max(0, Regard(world, npc, city)) : 0;
 
     private static double Regard(WorldState world, Npc npc, City city) =>
-        Quarter.Aversion(world, npc, city, CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds);
+        Quarter.Aversion(world, npc, city, CitySights.BoundsOf(world, city));
 
     private static bool KnowsCrimeOf(WorldState world, Npc npc, City city)
     {
         if (world.Crime is not { } ledger) return false;
-        long me = npc.Id.Value;
         foreach (var c in ledger.Cases)
-        {
-            if (c.City != city.Id.Value) continue;
-            if (c.Victim == me) return true;
-            foreach (var k in c.Knowers)
-                if (k.Npc == me) return true;
-        }
+            if (c.City == city.Id.Value && Knows(c, npc.Id.Value)) return true;
         return false;
     }
 
-    /// <summary>Quantas casas de bairro denso a cidade tem, cada uma pela parte do caminho entre a casa típica e a do bairro denso (0–1), e o lugar
-    /// mais denso dela (empate pelo prédio mais antigo).</summary>
-    internal static (double Houses, CellCoord? Sight) DensePart(WorldState world, City city)
+    private static bool Knows(CrimeCase c, long person)
     {
-        var rules = world.StreetRules;
-        double span = Math.Max(0.01, rules.DenseSqualor - rules.HygieneReference), houses = 0, most = 0;
-        LivingWorld.Domain.Cities.Buildings.Building? densest = null;
-        foreach (var b in world.Buildings)
-        {
-            if (b.City != city.Id || b.Position is null || b.UnderWork is not null || !CityOccupancy.IsDwelling(world, b.BuildingTypeId)) continue;
-            double part = Math.Min(1, (Quarter.PlaceSqualor(world, b) - rules.HygieneReference) / span);
-            if (part <= 0) continue;
-            houses += part;
-            if (part > most) (most, densest) = (part, b);
-        }
-        return (houses, densest is { Position: { } at } ? DwellingCapacity.InteriorCellOf(densest, at) : null);
+        if (c.Victim == person) return true;
+        foreach (var k in c.Knowers)
+            if (k.Npc == person) return true;
+        return false;
     }
 
-    /// <summary>Quanto a pessoa ouviu falar do bairro (0–1): conhecidos que moram lá, que foram e gostaram (quem não gostou desconta) e os casos de
-    /// lá que chegaram a ela pelo boato.</summary>
-    private static double Heard(WorldState world, Npc npc, City city, long now, bool crime)
+    /// <summary>As notícias que a pessoa tem de cada cidade, na ordem de <see cref="WorldState.Cities"/>: conhecidos que moram lá, que foram e
+    /// gostaram (quem não gostou desconta). O caso de lá que chegou pelo boato soma à parte.</summary>
+    private static void News(WorldState world, Npc npc, long now, Span<double> news)
     {
-        double news = crime ? 1 : 0;
         var past = world.Ground!.Visits?.Past;
         long keep = (long)world.StreetRules.CityVisits!.NoveltyDays * world.Calendar.HoursPerDay;
         var targets = world.RelationshipTargetsOf(npc.Id);
         for (int i = 0; i < targets.Count; i++)
         {
-            var other = targets[i];
-            if (world.FindNpc(other) is not { IsAlive: true } known) continue;
-            if (known.City == city.Id) { news++; continue; }
-            if (past is null) continue;
+            if (world.FindNpc(targets[i]) is not { IsAlive: true } known) continue;
+            if (known.City != npc.City && IndexOf(world, known.City) is >= 0 and var at) news[at]++;
+            if (past is not { Count: > 0 }) continue;
             foreach (var p in past)
-                if (p.Npc == other.Value && p.City == city.Id.Value && now - p.EndTick < keep) news += p.Good ? 1 : -1;
+                if (p.Npc == known.Id.Value && p.City != known.City.Value && now - p.EndTick < keep && IndexOf(world, new CityId(p.City)) is >= 0 and var there)
+                    news[there] += p.Good ? 1 : -1;
         }
-        return Math.Clamp(news / Math.Max(1, world.StreetRules.CityVisits.KnownByContacts), 0, 1);
+    }
+
+    /// <summary>As cidades de que a pessoa conhece crime (vítima ou pelo boato); verdadeiro se há alguma.</summary>
+    private static bool CrimesKnown(WorldState world, Npc npc, Span<bool> crimes)
+    {
+        if (world.Crime is not { } ledger) return false;
+        bool any = false;
+        foreach (var c in ledger.Cases)
+        {
+            if (!Knows(c, npc.Id.Value) || IndexOf(world, new CityId(c.City)) is not (>= 0 and var at)) continue;
+            crimes[at] = any = true;
+        }
+        return any;
+    }
+
+    private static int IndexOf(WorldState world, CityId city)
+    {
+        var cities = world.Cities;
+        for (int i = 0; i < cities.Count; i++)
+            if (cities[i].Id == city) return i;
+        return -1;
     }
 
     /// <summary>A novidade (0–1): 0 na volta da última visita, inteira passados os dias da regra.</summary>

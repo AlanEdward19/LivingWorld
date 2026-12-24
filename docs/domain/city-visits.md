@@ -19,12 +19,22 @@ Não vai quem cuida de doente, tem alguém à espera, está de cama, grávida, d
 menos de 16 anos, não tem folga de `MinHoursThere` (3 h) fora a viagem, ou não tem dinheiro. O dinheiro da viagem é `PurseShare` (10%) do que
 passa de `SpareFoodDays` (60) dias de comida da casa.
 
+Também não vai quem o jogador conduz (`conduzido`) nem quem vive pelo catálogo de necessidades (`necessidades-da-casa`): **no sandbox ninguém
+visita outra cidade** (#1207). A recusa está na própria decisão, então o painel diz o mesmo que o motor faz.
+
 `GET /npcs/{id}/brain` traz em `visit` a decisão de agora: se vai, o motivo (`medo`, `sem-fama`, `dinheiro`, `hora`…) e cada termo da conta.
 
 ## A viagem (`CityVisits.Steer`)
 A visita guarda o passo (indo, lá, voltando) e a célula para onde a pessoa anda; o caminho é o da rota, como qualquer outro. Lá ela passeia e conversa
 junto da casa mais densa; com fome ou sede vai à banca mais perto e come pago; à noite paga uma cama. Vai embora no fim do tempo, na hora do trabalho, quando sabe
 de crime do bairro (**encurta**), ou sem comida ou cama que o dinheiro pague. Busca de água, mudança de cidade e perda da casa encerram a visita.
+
+Quem fica de cama não passeia nem viaja: antes de sair, desiste; no caminho, volta; lá, fica no quarto enquanto o dinheiro da viagem paga cama e
+comida, mesmo passado o tempo da visita, e só sem elas vai para casa.
+
+## Custo (`CitySights`)
+As casas de bairro denso e o limite de cada cidade ficam guardados entre uma pessoa e outra. A chave é o que a conta lê (prédios, ruas,
+moradores), não a hora: a leitura do painel no meio da hora não muda o que o motor vê.
 
 ## O dinheiro fica lá (`VisitSpending`)
 - **Cama**: a estalagem com diária (`GuestLodging`) se houver; senão um lugar na casa de uma família, a menos apertada, uma pessoa

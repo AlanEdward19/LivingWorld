@@ -28,11 +28,14 @@ internal static class Quarter
 
     private static readonly ConditionalWeakTable<WorldState, Cache> Caches = new();
 
+    /// <summary>De que a sujeira de um lugar depende: com a mesma chave, <see cref="PlaceSqualor"/> dá o mesmo valor.</summary>
+    internal static (object State, long Version) PlaceKey(WorldState world) =>
+        world.StreetsOn && StreetRoutes.StateOf(world) is var state ? (state, state.RouteVersion) : (world.Map, Building.LayoutVersion);
+
     private static Cache CacheOf(WorldState world)
     {
         var cache = Caches.GetOrCreateValue(world);
-        object? state = world.StreetsOn ? StreetRoutes.StateOf(world) : world.Map;
-        long version = world.StreetsOn ? ((StreetRouteState)state).RouteVersion : Building.LayoutVersion;
+        var (state, version) = PlaceKey(world);
         if (!ReferenceEquals(cache.State, state) || cache.Version != version)
         {
             cache.State = state;

@@ -24,7 +24,8 @@ public sealed record BrainSiteWorkDto(
     double Share, double Value, double JoinMin, string Reason);
 
 /// <summary>#204: a decisão de ir a passeio ao bairro denso de outra cidade: se vai, o motivo (vai, na-visita, medo, sem-curiosidade, sem-fama,
-/// longe, vontade, sem-mercado, dinheiro, hora, mantimento, cuidado, crianca, casa, idade, sem-outra-cidade), a cidade pesada e os termos da vontade.</summary>
+/// longe, vontade, sem-mercado, dinheiro, hora, mantimento, cuidado, crianca, casa, idade, compromisso,
+/// conduzido, necessidades-da-casa, sem-outra-cidade), a cidade pesada e os termos da vontade.</summary>
 public sealed record BrainVisitDto(
     bool Goes, string Reason, string? CityId, double Curiosity, double Fame, double Fear, double Boredom, double Will, long WalkHours, long Purse);
 

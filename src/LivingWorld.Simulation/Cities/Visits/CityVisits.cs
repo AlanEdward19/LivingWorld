@@ -45,8 +45,7 @@ public static class CityVisits
         var rules = world.StreetRules.CityVisits!;
         long day = now / world.Calendar.HoursPerDay;
         if ((npc.Id.Value + day) % Math.Max(1, rules.ThinkEveryDays) != 0) return false; // o caso comum: uma conta
-        if (npc.ControllerId is not null || npc.ExtraNeeds is not null || Of(world, npc.Id.Value) is not null) return false;
-        if (VisitChoice.Decide(world, npc, now) is not { Goes: true } choice) return false;
+        if (Of(world, npc.Id.Value) is not null || VisitChoice.Decide(world, npc, now) is not { Goes: true } choice) return false;
         var ledger = world.Ground!.Visits ??= new VisitLedger();
         Prune(world, ledger, now);
         ledger.Put(new CityVisit(npc.Id.Value, npc.City.Value, choice.City.Value, VisitPhase.Going, choice.Sight.X, choice.Sight.Y, now, -1,
@@ -65,17 +64,19 @@ public static class CityVisits
             return End(world, ctx, npc, v, now, "interrompida", candidate);
         var here = npc.CurrentLocation;
         var target = new CellCoord(v.X, v.Y);
+        bool ill = LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, npc.Id);
         switch (v.Phase)
         {
             case VisitPhase.Going:
                 if (here == target) { v = Arrive(world, ctx, npc, v, now); break; }
+                if (ill && here == home.Location) return End(world, ctx, npc, v, now, "doente", candidate); // adoeceu antes de sair: fica na cama
                 if (here == home.Location && candidate == ActionType.Eat) return candidate; // come em casa antes de sair
-                if (Critical(npc, now)) return TurnBack(world, v, home, now);
+                if (ill || Critical(npc, now)) return TurnBack(world, v, home, now);
                 return ActionType.Travel;
             case VisitPhase.Returning:
                 return here == home.Location ? End(world, ctx, npc, v, now, "", candidate) : ActionType.Travel;
         }
-        return Stay(world, ctx, npc, v, home, candidate, now);
+        return Stay(world, ctx, npc, v, home, candidate, now, ill);
     }
 
     private static bool Critical(Npc npc, long now) => 100 - npc.ThirstAt(now) > CriticalDeficit || 100 - npc.HungerAt(now) > CriticalDeficit;
@@ -89,12 +90,12 @@ public static class CityVisits
         return v;
     }
 
-    private static ActionType Stay(WorldState world, TickContext ctx, Npc npc, CityVisit v, Household home, ActionType candidate, long now)
+    private static ActionType Stay(WorldState world, TickContext ctx, Npc npc, CityVisit v, Household home, ActionType candidate, long now, bool ill)
     {
         var city = world.FindActiveCity(new CityId(v.To));
         if (city is null) return Leave(world, ctx, npc, v, home, now, "cidade");
         if (candidate == ActionType.Work && VisitChoice.HoursUntilWork(world, npc, now, 1) == 0) return Leave(world, ctx, npc, v, home, now, "trabalho");
-        if (now >= v.LeaveTick) return Leave(world, ctx, npc, v, home, now, "tempo");
+        if (now >= v.LeaveTick && !ill) return Leave(world, ctx, npc, v, home, now, "tempo");
         if (VisitChoice.Fear(world, npc, city) > 0) return Leave(world, ctx, npc, v, home, now, "medo"); // soube de crime lá: encurta
         int meal = world.NeedsRules.MealTimeDeficit;
         if (100 - npc.HungerAt(now) >= meal || 100 - npc.ThirstAt(now) >= meal)
@@ -104,7 +105,8 @@ public static class CityVisits
             if (!VisitSpending.EatOut(world, npc, market, ref v, now)) return Leave(world, ctx, npc, v, home, now, "comida");
             world.Ground!.Visits!.Put(v);
         }
-        if (candidate != ActionType.Sleep) return ActionType.Socialize; // passeia e conversa onde está
+        // quem adoeceu lá não passeia nem viaja de cama: fica no quarto enquanto o dinheiro paga, e só sem cama ou comida volta
+        if (candidate != ActionType.Sleep && !ill) return ActionType.Socialize; // passeia e conversa onde está
         if (now < v.BedUntil) return ActionType.Sleep; // a cama desta noite já está paga
         if (VisitSpending.RoomFor(world, npc, city, v) is not { } room) return Leave(world, ctx, npc, v, home, now, "cama");
         if (room.Cell != npc.CurrentLocation) return Walk(world, v, room.Cell);

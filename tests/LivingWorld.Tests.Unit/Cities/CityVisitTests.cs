@@ -172,7 +172,7 @@ public class CityVisitTests
         Meet(with, 4);
         var without = Set(dense: false);
         Meet(without, 4);
-        Assert.True(VisitChoice.DensePart(with.World, with.Town).Houses > VisitChoice.DensePart(without.World, without.Town).Houses);
+        Assert.True(CitySights.DensePart(with.World, with.Town).Houses > CitySights.DensePart(without.World, without.Town).Houses);
     }
 
     [Fact]
@@ -256,13 +256,16 @@ public class CityVisitTests
     [Fact]
     public void A_world_saved_before_the_visits_reopens_with_the_same_hash_and_nobody_travels()
     {
-        var s = Set(on: false);
+        var s = Set(); // com a regra e a viagem em curso: há o que apagar
         Free(s);
         Meet(s, 4);
-        s.Clock.Run(s.World, 48);
-        var (_, same, reopened) = SavedBefore.Reopen(s.World, "CityVisits", "Visits");
+        for (int h = 0; h < 40 * 24 && s.Events.Visits.Count == 0; h++) s.Clock.Run(s.World, 1);
+        Assert.NotEmpty(s.World.Ground!.Visits!.Now);
+        var (removed, same, reopened) = SavedBefore.Reopen(s.World, "CityVisits", "Visits");
+        Assert.Equal(2, removed); // a regra e o livro das visitas
         Assert.True(same);
         Assert.Null(reopened.StreetRules.CityVisits);
+        Assert.Null(reopened.Ground!.Visits);
         Assert.Equal("sem-regra", VisitChoice.Decide(reopened, reopened.FindNpc(s.Head.Id)!, s.Now).Reason);
     }
 
@@ -373,5 +376,104 @@ public class CityVisitTests
         }
         Assert.True(Fame(true) > Fame(null));
         Assert.True(Fame(null) > Fame(false));
+    }
+
+    /// <summary>A pessoa numa visita na fase pedida, na célula pedida, e de cama se <paramref name="ill"/>.</summary>
+    private static CityVisit Put(Scene s, VisitPhase phase, CellCoord at, bool ill, long bedUntil = 0)
+    {
+        var npc = s.Head;
+        npc.MoveTo(at, s.Now);
+        npc.SetHunger(100, s.Now);
+        npc.SetThirst(100, s.Now);
+        var sight = CitySights.DensePart(s.World, s.Town).Sight!.Value;
+        var spot = phase == VisitPhase.There ? at : sight;
+        var visit = new CityVisit(npc.Id.Value, s.Hamlet.Id.Value, s.Town.Id.Value, phase, spot.X, spot.Y, s.Now - 5, s.Now - 5, s.Now - 1, 1_000) with { BedUntil = bedUntil };
+        (s.World.Ground!.Visits ??= new VisitLedger()).Put(visit);
+        if (ill) s.World.AddInfection(new LivingWorld.Domain.Health.Infection(npc.Id, 1, s.Now + 200) { Symptomatic = true, Bedridden = true });
+        return visit;
+    }
+
+    private static LivingWorld.Domain.Behavior.ActionType Steer(Scene s, LivingWorld.Domain.Behavior.ActionType candidate) =>
+        CityVisits.Steer(s.World, new LivingWorld.Simulation.Scheduling.TickContext(s.World, s.World.Rng, s.World.Scheduler, s.Events), s.Head, candidate, s.Now);
+
+    [Fact]
+    public void Who_falls_ill_during_the_stay_keeps_to_the_bed_instead_of_strolling()
+    {
+        var well = Set();
+        Free(well);
+        Put(well, VisitPhase.There, well.Town.Location, ill: false, bedUntil: well.Now + 5);
+        Assert.Equal(LivingWorld.Domain.Behavior.ActionType.Travel, Steer(well, LivingWorld.Domain.Behavior.ActionType.Idle)); // são: acabou o tempo, volta
+
+        var ill = Set();
+        Free(ill);
+        Put(ill, VisitPhase.There, ill.Town.Location, ill: true, bedUntil: ill.Now + 5);
+        Assert.Equal(LivingWorld.Domain.Behavior.ActionType.Sleep, Steer(ill, LivingWorld.Domain.Behavior.ActionType.Eat)); // de cama e sem fome: no quarto pago
+        Assert.Equal(VisitPhase.There, CityVisits.Of(ill.World, ill.Head.Id.Value)!.Phase);
+
+        var broke = Set();
+        Free(broke, money: 0);
+        Put(broke, VisitPhase.There, broke.Town.Location, ill: true);
+        Assert.Equal(LivingWorld.Domain.Behavior.ActionType.Travel, Steer(broke, LivingWorld.Domain.Behavior.ActionType.Sleep)); // sem cama que pague: vai para a de casa
+        Assert.Equal(VisitPhase.Returning, CityVisits.Of(broke.World, broke.Head.Id.Value)!.Phase);
+    }
+
+    [Fact]
+    public void Who_falls_ill_before_arriving_turns_back_or_does_not_leave()
+    {
+        var atHome = Set();
+        Put(atHome, VisitPhase.Going, atHome.Family.Location, ill: true);
+        Assert.Equal(LivingWorld.Domain.Behavior.ActionType.Sleep, Steer(atHome, LivingWorld.Domain.Behavior.ActionType.Sleep));
+        Assert.Null(CityVisits.Of(atHome.World, atHome.Head.Id.Value));
+
+        var onTheWay = Set();
+        Put(onTheWay, VisitPhase.Going, new CellCoord(onTheWay.Family.Location.X + 1, onTheWay.Family.Location.Y), ill: true);
+        Assert.Equal(LivingWorld.Domain.Behavior.ActionType.Travel, Steer(onTheWay, LivingWorld.Domain.Behavior.ActionType.Sleep));
+        var back = CityVisits.Of(onTheWay.World, onTheWay.Head.Id.Value)!;
+        Assert.Equal((VisitPhase.Returning, onTheWay.Family.Location), (back.Phase, new CellCoord(back.X, back.Y)));
+    }
+
+    /// <summary>O painel do cérebro mostra <see cref="VisitChoice.Decide"/>: ele tem de recusar a mesma gente que o motor não manda.</summary>
+    [Fact]
+    public void The_verdict_refuses_the_people_the_engine_never_sends()
+    {
+        var s = Set();
+        Free(s);
+        Meet(s, 4);
+        Assert.Equal("vai", VisitChoice.Decide(s.World, s.Head, s.Now).Reason);
+        s.Head.SetExtraNeed("banho", new LazyNeed(50, s.Now, 1));
+        Assert.Equal((false, "necessidades-da-casa"), (VisitChoice.Decide(s.World, s.Head, s.Now).Goes, VisitChoice.Decide(s.World, s.Head, s.Now).Reason));
+        Assert.True(s.Head.Incarnate("jogador").IsSuccess);
+        Assert.Equal((false, "conduzido"), (VisitChoice.Decide(s.World, s.Head, s.Now).Goes, VisitChoice.Decide(s.World, s.Head, s.Now).Reason));
+    }
+
+    /// <summary>A conta guardada por cidade é a de agora: muda com prédio novo e com morador que chega, e perguntar outra vez não aloca.</summary>
+    [Fact]
+    public void What_is_kept_about_a_city_follows_its_houses_and_people_and_asking_again_allocates_nothing()
+    {
+        var s = Set();
+        Free(s);
+        Meet(s, 4);
+        VisitChoice.Decide(s.World, s.Head, s.Now);
+        double before = CitySights.DensePart(s.World, s.Town).Houses;
+        var at = FreeCorner(s.World, s.Town, 14);
+        for (int i = 0; i < 3; i++)
+            s.World.AddBuilding(new Building(s.World.NextBuildingIdAndAdvance(), s.Town.Id, House, s.Now, new CellCoord(at.X + 3 * i, at.Y), 0, croftCells: 0));
+        StreetGroundSystem.Occupied(s.World, s.Now);
+        Assert.True(CitySights.DensePart(s.World, s.Town).Houses > before);
+        foreach (var npc in s.World.Npcs.Where(n => n.IsAlive && n.City == s.Town.Id).ToList())
+        {
+            npc.JoinCity(s.Hamlet.Id);
+            foreach (var city in s.World.Cities)
+                Assert.Equal(CityOccupancy.ResolveGrownBounds(s.World, city, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(s.World, city.Id)).Bounds,
+                    CitySights.BoundsOf(s.World, city));
+        }
+
+        var fresh = Set();
+        Free(fresh);
+        Meet(fresh, 4);
+        for (int i = 0; i < 3; i++) VisitChoice.Decide(fresh.World, fresh.Head, fresh.Now);
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++) VisitChoice.Decide(fresh.World, fresh.Head, fresh.Now);
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - start < 100 * 64, $"{GC.GetAllocatedBytesForCurrentThread() - start} B em 100 perguntas");
     }
 }

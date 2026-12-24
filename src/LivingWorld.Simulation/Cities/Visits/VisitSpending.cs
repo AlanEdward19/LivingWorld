@@ -26,8 +26,9 @@ internal static class VisitSpending
     {
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
         long? best = null;
-        foreach (var w in world.Workplaces)
-            if (w.City == city && w.Prices.TryGetValue(food, out var price) && price > 0 && (best is null || price < best))
+        var places = world.Workplaces;
+        for (int i = 0; i < places.Count; i++) // por índice: quem pensa em ir pergunta a cada folga
+            if (places[i] is var w && w.City == city && w.Prices.TryGetValue(food, out var price) && price > 0 && (best is null || price < best))
                 best = price;
         return best;
     }
