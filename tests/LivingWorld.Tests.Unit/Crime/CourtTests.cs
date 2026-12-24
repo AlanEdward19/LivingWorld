@@ -494,6 +494,40 @@ public class CourtTests
         Assert.Null(world.Crime.Court.CustodyOf(thief.Id.Value));
     }
 
+    /// <summary>Quem está preso e ninguém pode sustentar sai sob palavra no dia seguinte, antes ou depois da sentença; o caso segue aberto. Com comida na despensa, fica.</summary>
+    [Theory]
+    [InlineData(CustodyKind.Awaiting)]
+    [InlineData(CustodyKind.Sentence)]
+    public void Whom_nobody_can_feed_is_let_out_on_parole_and_the_case_goes_on(CustodyKind kind)
+    {
+        foreach (bool fed in new[] { false, true })
+        {
+            var (world, city) = Town();
+            var accused = Resident(world, city);
+            var home = House(world, city, new CellCoord(3, 3), accused);
+            home.Deposit(new ResourceType(world.EconomyRules.WaterResourceId), 100);
+            if (fed) home.Deposit(new ResourceType(world.EconomyRules.FoodResourceId), 100);
+            var crime = Case(world, city, accused, Resident(world, city), caught: true);
+            CourtCustody.Put(world, accused, kind, crime.Id, city.Location, kind == CustodyKind.Sentence ? 1000 * Hpd : null, 0);
+            accused.SetHunger(5, 0);
+            Assert.True(CourtCustody.Hold(world, accused, 0));
+            var sink = new Sink();
+
+            CourtSession.Daily(world, Ctx(world, sink), 1, courtDay: false);
+
+            Assert.False(crime.Closed);
+            if (fed)
+            {
+                Assert.Equal(kind, world.Crime!.Court!.CustodyOf(accused.Id.Value)!.Kind);
+                Assert.Empty(sink.Of(WorldEventKind.Released));
+                continue;
+            }
+
+            Assert.Null(world.Crime!.Court!.CustodyOf(accused.Id.Value));
+            Assert.Equal([$"{accused.Id.Value}", $"{crime.Id}", "sem_sustento"], Assert.Single(sink.Of(WorldEventKind.Released)).Payload.Split('|')[..3]);
+        }
+    }
+
     [Fact]
     public void Someone_who_really_died_never_returns_as_an_outlaw()
     {
