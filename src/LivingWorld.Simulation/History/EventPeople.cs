@@ -55,6 +55,7 @@ public static class EventPeople
             or WorldEventKind.TradeForgotten // #96: o ofício que ninguém mais sabe
             or WorldEventKind.LineageSplit or WorldEventKind.IdeologyFaded // #61: a linhagem ou a ideologia, e a cidade
             or WorldEventKind.OrganizationDissolved // #116: a organização e a cidade
+            or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned // poço (#194)
             or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
         WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic or WorldEventKind.DiseaseExtinct => None, // #166: o número é da doença
 
@@ -102,7 +103,8 @@ public static class EventPeople
             or WorldEventKind.AuthoredWorkplaceFounded or WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone
             or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed
             or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
-            or WorldEventKind.WorkMaterialShort or WorldEventKind.CultureEmerged or WorldEventKind.IdeologyFaded => 1,
+            or WorldEventKind.WorkMaterialShort or WorldEventKind.CultureEmerged or WorldEventKind.IdeologyFaded
+            or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned => 1,
         WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed or WorldEventKind.DiseaseIntroduced or WorldEventKind.OrganizationDissolved
             or WorldEventKind.TradeEmerged or WorldEventKind.TradeForgotten or WorldEventKind.LineageSplit or WorldEventKind.IdeologyFounded => 2,
         WorldEventKind.DiseaseEmerged => 5,

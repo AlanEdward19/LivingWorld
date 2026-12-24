@@ -1,13 +1,16 @@
 using System.Diagnostics;
+using LivingWorld.Domain.Cultures;
 using LivingWorld.Domain.Population.Trades;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Cultures;
+using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared.Performance;
 
 namespace LivingWorld.Tests.LongRunning.Performance;
 
 /// <summary>Custo de um bloco opcional sem o ruído de comparar processos (#96): dois mundos da mesma seed no mesmo processo, um com o bloco, um sem,
 /// avançam um dia cada, alternando quem vai primeiro. Cada dia dá uma razão; a mediana dos dias é a resposta e os pares do mesmo braço contra
-/// ele mesmo (<c>controle</c>) dizem o quanto ela pode errar. Só roda com <c>LW_MEASURE_PAIR</c>=<c>trades</c> ou <c>names</c>; grava em <c>LW_MEASURE_OUT</c>.</summary>
+/// ele mesmo (<c>controle</c>) dizem o quanto ela pode errar. Só roda com <c>LW_MEASURE_PAIR</c>=<c>trades</c>, <c>names</c> ou <c>ideologies</c>; grava em <c>LW_MEASURE_OUT</c>.</summary>
 [Trait("Category", "Scenario")]
 [Trait("Category", "Measure")]
 [Trait("Category", "Report")]
@@ -23,7 +26,24 @@ public class PairedMeasureHarness
             world.UseEmergentNames(new LivingWorld.Domain.Naming.EmergentNameRules(), new LivingWorld.Domain.Invention.NoveltyRules());
             world.UseLineages(new LivingWorld.Domain.Population.Lineages.LineageRules());
         },
+        ["ideologies"] = world => // #61: um terço dos adultos segue uma doutrina
+        {
+            Cultured(world, new IdeologyRules());
+            var adults = world.AliveNpcIndex.Alive.Where(n => n is { IsAlive: true, CultureValues: not null } && !CultureSystem.IsChild(world, n)).ToList();
+            var ideology = IdeologySystem.Preach(world, new TickContext(world, world.Rng, world.Scheduler), world.CultureRules!.Ideologies!, world.Cultures!,
+                adults[0], new SortedDictionary<int, int> { [0] = 1_000, [1] = 9_000 }, null);
+            for (int i = 3; i < adults.Count; i += 3) ideology.Add(new IdeologyFollower(adults[i].Id.Value, 0, ideology.Founder));
+        },
     };
+
+    /// <summary>O que os dois mundos do par têm, para a razão ser só do bloco medido.</summary>
+    private static readonly Dictionary<string, Action<WorldState>> Bases = new() { ["ideologies"] = world => Cultured(world, null) };
+
+    private static void Cultured(WorldState world, IdeologyRules? ideologies)
+    {
+        world.UseCultures(CultureRules.Medieval with { Ideologies = ideologies });
+        new CultureSystem().Tick(world, new TickContext(world, world.Rng, world.Scheduler)); // dá os valores de cada um
+    }
 
     [Fact]
     public void Measure()
@@ -31,18 +51,20 @@ public class PairedMeasureHarness
         if (Environment.GetEnvironmentVariable("LW_MEASURE_PAIR") is not { Length: > 0 } name) return;
         int people = int.TryParse(Environment.GetEnvironmentVariable("LW_MEASURE_POP"), out int pop) ? pop : 1000;
         var lines = new List<string>();
+        var basis = Bases.GetValueOrDefault(name) ?? (_ => { });
         for (int pair = 0; pair < 8; pair++)
         {
-            lines.Add($"{name} {Ratio(Blocks[name], people, (ulong)(42 + pair), flip: pair % 2 == 1)}");
-            lines.Add($"controle {Ratio(_ => { }, people, (ulong)(42 + pair), flip: pair % 2 == 1)}");
+            lines.Add($"{name} {Ratio(basis, Blocks[name], people, (ulong)(42 + pair), flip: pair % 2 == 1)}");
+            lines.Add($"controle {Ratio(basis, basis, people, (ulong)(42 + pair), flip: pair % 2 == 1)}");
         }
         File.WriteAllLines(Environment.GetEnvironmentVariable("LW_MEASURE_OUT") ?? "pair.txt", lines);
     }
 
-    private static string Ratio(Action<WorldState> block, int people, ulong seed, bool flip)
+    private static string Ratio(Action<WorldState> basis, Action<WorldState> block, int people, ulong seed, bool flip)
     {
         var plain = ScaleScenarioFixture.CreateWorld(seed, people);
         var with = ScaleScenarioFixture.CreateWorld(seed, people);
+        basis(plain.World);
         block(with.World);
         var ratios = new List<double>();
         double timeOff = 0, timeOn = 0, bytesOff = 0, bytesOn = 0;
