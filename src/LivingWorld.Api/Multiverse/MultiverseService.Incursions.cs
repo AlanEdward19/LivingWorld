@@ -284,7 +284,8 @@ public sealed partial class MultiverseService
             }
             catch (Exception e) // nada se perdeu: a virada de amanhã tenta de novo, de onde parou
             {
-                lock (_library.Gate) _slice = new MultiverseJobView(Guid.NewGuid(), slices[0].Universe, "failed", 0, 0, 0, 0, true, false, false, true, e.Message);
+                _log?.LogError(e, "A fatia do universo parado {Universe} falhou", slices[Math.Min(lived, slices.Count - 1)].Universe);
+                lock (_library.Gate) _slice = new MultiverseJobView(Guid.NewGuid(), slices[Math.Min(lived, slices.Count - 1)].Universe, "failed", 0, 0, 0, 0, true, false, false, true, e.Message);
             }
             finally
             {
@@ -318,6 +319,7 @@ public sealed partial class MultiverseService
                 }
                 catch (Exception e)
                 {
+                    _log?.LogError(e, "A colisão {Incursion} falhou", incursionId);
                     lock (_library.Gate) // nada se perdeu: a próxima virada de dia tenta de novo, de onde parou
                         _job = new MultiverseJobView(Guid.NewGuid(), _library.CurrentId, "failed", 0, 0, 0, 0, true, false, false, true, e.Message);
                 }

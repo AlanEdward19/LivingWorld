@@ -141,7 +141,8 @@ public sealed partial class SavedWorldLibrary
         lock (Gate)
         {
             if (!_info.ContainsKey(id)) return null;
-            FinishDailySave(wait: true);
+            // o último instante de um universo parado não depende do save do dia do aberto, que ainda se codifica: esperar por ele aqui prenderia o portão, e o mundo com ele
+            if (ms is not null || _dailySave?.Info.WorldId == id) FinishDailySave(wait: true);
             if (ms is not { } until) return Open(id).Runner.Read();
             var instant = Instants(id).LastOrDefault(i => i.Tick * WorldMillis.PerHour <= until, (-1, default));
             return instant.Tick < 0 ? null : Open(instant.Owner).Runner.Read(instant.Tick);

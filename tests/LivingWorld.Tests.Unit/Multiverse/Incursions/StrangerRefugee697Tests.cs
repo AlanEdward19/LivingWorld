@@ -1,5 +1,4 @@
 using LivingWorld.Domain.Multiverse;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Cosmos;

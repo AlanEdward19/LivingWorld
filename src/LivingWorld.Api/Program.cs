@@ -333,7 +333,7 @@ WorldClock ClockFor(WorldState restored) => new(
 app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, ClockFor);
 // #690: linhas do tempo e universos (desligado sem o bloco `Multiverse` no cenário)
 app.MapMultiverseEndpoints(new MultiverseService(worldHost, savedWorlds, simulationHost, playerGateway, packLibrary,
-    app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), ClockFor), worldHost, playerTokens, playerPolicy);
+    app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), ClockFor, app.Services.GetRequiredService<ILogger<MultiverseService>>()), worldHost, playerTokens, playerPolicy);
 app.MapWorldPreviewEndpoints(packLibrary);
 LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary);
 LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64

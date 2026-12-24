@@ -29,13 +29,14 @@ public sealed partial class MultiverseService
     private readonly PresentationNameResolver _names;
     private readonly Func<WorldState, WorldClock> _clockFor;
     private readonly MultiverseStore _store;
+    private readonly ILogger? _log;
     private readonly object _doors = new(); // uma travessia por vez; sempre antes do Gate, nunca com ele preso
     private int _moving, _waiting;
 
     public MultiverseService(WorldHost host, SavedWorldLibrary library, SimulationHost simulation, PlayerCommandGateway players, PackLibrary packs,
-        PresentationNameResolver names, Func<WorldState, WorldClock> clockFor)
+        PresentationNameResolver names, Func<WorldState, WorldClock> clockFor, ILogger<MultiverseService>? log = null)
     {
-        (_host, _library, _simulation, _players, _packs, _names, _clockFor) = (host, library, simulation, players, packs, names, clockFor);
+        (_host, _library, _simulation, _players, _packs, _names, _clockFor, _log) = (host, library, simulation, players, packs, names, clockFor, log);
         _store = new MultiverseStore(library.WorldsDirectory);
         library.Saved = OnSaved;
         library.Moving = () => Busy || _moving > 0 || Slicing ? BusyError : null;
