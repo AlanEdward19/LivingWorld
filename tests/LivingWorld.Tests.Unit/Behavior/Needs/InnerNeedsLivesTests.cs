@@ -1,7 +1,5 @@
-using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Behavior.Needs;
-using LivingWorld.Domain.Crime;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
@@ -10,7 +8,6 @@ using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Population.Family;
-using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared.Behavior;
 using LivingWorld.Tests.Shared.Cities;
 

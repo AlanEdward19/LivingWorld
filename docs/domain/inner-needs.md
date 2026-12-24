@@ -18,10 +18,12 @@ delas é do motor; as outras são **de dentro** e o motor não conhece nenhuma p
 | `Places` | peso somado a cada destino do tempo livre (`Home`, `Square`, `Market`, `Friend`, `Stroll`, `Venue`) |
 | `Variety` | pontos contra repetir no tempo livre o que se acabou de fazer |
 | `HoardGain`, `AvoidsHarmers`, `OwnAppeal`, `SkipsWork` | guarda mais comida, evita quem lhe fez mal, procura os seus, pode deixar o turno |
+| `Name`, `Color`, `Alert` | o nome, a cor da barra e o aviso na ficha da pessoa (sem `Name`, a ficha não a mostra) |
 | `Mood` | a emoção (AD-138) que cresce por dia enquanto falta |
 
 Estados (`State`, de 0 a 1): `Fear`, `Shame`, `Grief`, `Harm`, `Famine`, `Pantry`, `Homeless`, `Family`, `Friends`, `Skill`, `Owner`, `Respect`, `Employed`,
-`Parent`. As do corpo só aceitam queda, peso e a ação que o motor já usa. Todo erro é na borda e nomeia o campo.
+`Parent`, `Retired`, `Grandparent`, `Teaching`, `Caregiver`. Companhia (`Company`): `Anyone`, `Own` (os seus) e `Visit` (quem veio à casa dela). O lugar `Held` é a
+cela, o cativeiro, o asilo e o esconderijo, onde quer que fiquem. As do corpo só aceitam queda, peso e a ação que o motor já usa. Todo erro é na borda e nomeia o campo.
 
 **Formato antigo:** `HungerDecayPerHour` e os outros três campos soltos seguem valendo. Declarar só as quatro no catálogo dá o mesmo mundo, hash a hash; sem
 o bloco nada novo é lido nem gravado. Os dois ao mesmo tempo só valem se disserem o mesmo.
@@ -42,6 +44,13 @@ vila (um turno cobre o dia de propósito, uma noite de sono cobre o descanso, a 
 fisiologia (fome, sede, sono) segue a do motor.
 
 O sci-fi de teste declara outras (`open-space`, `crew`), com um local do cenário como lugar de lazer. O `sandbox-casal` tem catálogo próprio (#255) e não usa este.
+
+## Quem não leva a vida de todo dia
+
+- **Preso, sequestrado, asilado ou escondido:** a cela não é casa nem largo. Segurança e pertencer caem a cada hora, e a rotina não corre lá: ninguém sai para atendê-las.
+- **Quem parou de trabalhar porque o corpo não dá mais (#151):** o que já tinha de propósito e estima fica. O neto criança em casa, ensinar a criança que mora ali, cuidar
+  de alguém e a visita que chega os enchem.
+- **O corpo que o jogador conduz:** o nível corre e aparece na ficha (`catalogNeeds` e `needHint`), mas a falta não escolhe ação, destino nem dia de trabalho por ele.
 
 ## Como roda
 

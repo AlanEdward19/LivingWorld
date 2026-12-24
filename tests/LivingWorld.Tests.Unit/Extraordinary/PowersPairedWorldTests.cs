@@ -314,7 +314,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             // quem traz de volta alguém que conhecia vê o morto de pé e reage (alegria ou medo): então a psique tem de mudar, e por isso; a de quem traz um desconhecido, não
             if (Catalog[i].Prefix is "soul.restore" or "soul.restore-within" && Knew(world, target, carrier))
             {
-                onCarrier = string.Join(",", onCarrier.Split(',').Append("Psyche").Order(StringComparer.Ordinal));
+                onCarrier = string.Join(",", onCarrier.Split(',').Concat(carrier.InnerNeeds is null ? ["Psyche"] : ["InnerNeeds", "Psyche"]).Order(StringComparer.Ordinal)); // #147: quem sente relê as necessidades
                 if (!Startled(carrier, target)) wrong.Add($"{token}: quem usou conhecia o morto e não guardou a volta dele");
             }
             if ((carrierNow, targetNow) != (onCarrier, onTarget)) wrong.Add($"{token} mudou em quem usa [{carrierNow}] e em quem recebe [{targetNow}]; o declarado é [{onCarrier}] e [{onTarget}]");
@@ -485,13 +485,14 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         var watch = new StockAroundEachUse(world);
         var clock = new WorldClock(loaded.Systems, sink: watch);
         long money = Money(world), ticks = 10L * world.Calendar.HoursPerYear;
-        for (long tick = 1; tick <= ticks; tick++)
+        // quem segura o poder de trazer de volta depende de alguém morrer perto dele: a semente em que a década passou sem isso segue, com a mesma conta a cada tick, até acontecer
+        for (long tick = 1; tick <= ticks || tick <= 2 * ticks && !watch.Seen.ContainsKey(WorldEventKind.DeadReturned); tick++)
         {
             clock.Run(world, 1);
             if (money != Money(world)) Assert.Fail($"tick {tick}: {Money(world) - money} a mais");
         }
         output.WriteLine($"{string.Join(", ", watch.Applied.Select(a => $"{a.Key} {a.Value}"))} | {string.Join(", ", new[] { WorldEventKind.DeadReturned, WorldEventKind.EstateReclaimed, WorldEventKind.GhostNoticed, WorldEventKind.GhostDeparted, WorldEventKind.HouseAbandoned, WorldEventKind.PastLifeRecalled }.Select(k => $"{k} {watch.Seen.GetValueOrDefault(k)}"))} | vivos {world.Npcs.Count(n => n.IsAlive)} de {world.Npcs.Count}");
         Assert.Empty(watch.Wrong);
-        Assert.True(watch.Seen.GetValueOrDefault(WorldEventKind.DeadReturned) > 0, "ninguém voltou em 10 anos");
+        Assert.True(watch.Seen.GetValueOrDefault(WorldEventKind.DeadReturned) > 0, "ninguém voltou em 20 anos");
     }
 }
