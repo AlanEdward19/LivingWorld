@@ -1376,7 +1376,7 @@ public static class CareerWork
             }
 
             if (state.Open == 0) continue;
-            if (!human && nowMs >= state.DueMs - DayMs(world) && PayBill(world, ctx, voice, bill.Id, nowMs).IsSuccess) continue; // quem ninguém conduz paga a conta antes do vencimento, se pode
+            if (!human && nowMs >= state.DueMs - DayMs(world) && !LivingWorld.Simulation.Objects.Groceries.FoodBeforeBill(world, voice, state, nowMs) && PayBill(world, ctx, voice, bill.Id, nowMs).IsSuccess) continue; // quem ninguém conduz paga a conta antes do vencimento, se pode
             if (!state.Warned && nowMs >= state.DueMs - DayMs(world) && nowMs < state.DueMs)
             {
                 state.Warned = true;

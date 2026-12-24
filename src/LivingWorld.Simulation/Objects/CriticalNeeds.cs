@@ -135,6 +135,9 @@ public static class CriticalNeeds
         return false;
     }
 
+    /// <summary>O passo de uma hora com a rotina encadeada (<c>bedtime.chain</c>): a pessoa só decide na hora cheia, e o que cabe nos minutos da hora é encadeado. O jogo em tempo real não passa por aqui.</summary>
+    internal static bool HourChain(WorldState world) => !world.FineTime && RulesOf(world) is { Bedtime.Chain: true };
+
     internal static long RetryMs(NeedCritical rules) => rules is { RetryMin: > 0 } ? rules.RetryMin * 60_000L : WorldMillis.PerHour;
 
     public static bool AtHomeNow(WorldState world, Npc npc) => AtHome(world, npc);
@@ -544,7 +547,7 @@ public static class CriticalNeeds
         // #274: a conta da casa vencida, se há com que pagar (dado `payBills`): sem isso a água e a luz cortadas fechavam o vaso e o banho do corpo livre
         if (rules.PayBills && world.Careers is { Bills.Count: > 0 } books && npc.Household is { } billHome)
             foreach (var bill in books.Bills.Where(b => b.Household == billHome.Value && b.Open > 0 && nowMs >= b.DueMs).ToList())
-                if (CareerWork.PayBill(world, ctx, npc, bill.Bill, nowMs).IsSuccess)
+                if (!Groceries.FoodBeforeBill(world, npc, bill, nowMs) && CareerWork.PayBill(world, ctx, npc, bill.Bill, nowMs).IsSuccess)
                     Say(world, npc, catalog, nowMs, $"{npc.GivenName} pagou a conta de {CareerWork.CatalogOf(world)?.FindBill(bill.Bill)?.Name ?? bill.Bill}.");
         // #274: a fila que sobrou sem nada em curso trancava o livre-arbítrio para sempre (o corpo parado fora de casa chegava a tudo 0 e saúde 0 em dias): começa o que dá, descarta o que não dá
         if (npc.UseQueue is { Count: > 0 }) return ObjectUsage.DrainQueue(world, ctx, npc);
@@ -796,6 +799,15 @@ public static class CriticalNeeds
             if (ObjectUsage.TryCritical(world, ctx, npc, vital[pick]) is not null) return true;
         }
     }
+
+    /// <summary>A fome abaixo da linha em que o corpo procura comida (<c>seek</c>).</summary>
+    internal static bool HungryNow(WorldState world, Npc npc, long nowMs) =>
+        RulesOf(world) is { Seek: { } seek } && seek.TryGetValue("hunger", out double line) && (HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) < line;
+
+    /// <summary>#1147: no passo de uma hora, quem está na rua à toa ou conversando, com fome e com comida em casa, volta para comer. Sem isto passava horas fora, a uma quadra da despensa, até a fome crítica.</summary>
+    internal static bool HungryAwayFromPantry(WorldState world, Npc npc, long nowMs) =>
+        HourChain(world) && HungryNow(world, npc, nowMs) && !AtHomeNow(world, npc) && !CareerWork.IsAway(world, npc) && Groceries.RulesOf(world)?.Groceries is { } g
+        && npc.Household is { } hid && world.FindHousehold(hid) is { } household && Groceries.DaysOf(world, g, household, nowMs) >= Groceries.EmptyDays && BodySymptoms.Refusing(world, npc, "hunger", nowMs) is null;
 
     /// <summary>#443: a necessidade vital (<c>vitalFirst</c>) abaixo da linha crítica (<c>below</c>) que o uso <paramref name="next"/> da fila não atende: ela passa na frente dele (a roupa depois do banho, a lavagem
     /// esperam a refeição). Nulo se nenhuma; a mais abaixo da linha primeiro.</summary>
