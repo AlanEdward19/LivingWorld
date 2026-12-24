@@ -189,7 +189,9 @@ public static class HomeLifeLoader
                     var path = $"{at}.effects[{e}]";
                     if (list[e] is not JsonObject eo || !Number(eo["below"], out var below) || below is < 0 or > 100) return Result<NeedCatalog?>.Fail($"{path}.below: número de 0 a 100");
                     if (!Text(eo["target"], out var target) || !NeedEffectTargets.Known.Contains(target)) return Result<NeedCatalog?>.Fail($"{path}.target: use {string.Join("|", NeedEffectTargets.Known)}");
-                    if (!Number(eo["perHour"], out var per)) return Result<NeedCatalog?>.Fail($"{path}.perHour: número");
+                    double per = -1;
+                    if (target == NeedEffectTargets.Sickness) { if (eo["perHour"] is not null) return Result<NeedCatalog?>.Fail($"{path}.perHour: não vale para {target} (o risco é de Illness.profiles[].neglect)"); }
+                    else if (!Number(eo["perHour"], out per)) return Result<NeedCatalog?>.Fail($"{path}.perHour: número");
                     effects.Add(new NeedEffect(below, target, per));
                 }
             }

@@ -4,7 +4,8 @@ namespace LivingWorld.Domain.Objects;
 
 /// <summary>#255: reação de uma necessidade do catálogo quando o nível cai abaixo de <c>Below</c> (0–100). <c>Target</c> é um
 /// mecanismo genérico do motor, nunca uma regra de uma necessidade: <c>health</c> (saúde por hora de mundo), <c>social</c> (a solidão cresce
-/// mais rápido, por hora) e <c>bond</c> (cada conversa da pessoa com alguém pesa no laço dos dois). <c>PerHour</c> é a magnitude (negativa: piora).</summary>
+/// mais rápido, por hora) e <c>bond</c> (cada conversa da pessoa com alguém pesa no laço dos dois). <c>PerHour</c> é a magnitude (negativa: piora).
+/// <c>sickness</c> (#1150) não tira nada na hora: abaixo da linha corre o risco de adoecer que cada doença declara para a necessidade (<see cref="IllnessProfile.Neglect"/>); não tem magnitude.</summary>
 public sealed record NeedEffect(double Below, string Target, double PerHour);
 
 /// <summary>Alvos de <see cref="NeedEffect"/> que o motor conhece.</summary>
@@ -13,7 +14,11 @@ public static class NeedEffectTargets
     public const string Health = "health";
     public const string Social = "social";
     public const string Bond = "bond";
-    public static readonly IReadOnlyList<string> Known = [Health, Social, Bond];
+    public const string Sickness = "sickness";
+    public static readonly IReadOnlyList<string> Known = [Health, Social, Bond, Sickness];
+
+    /// <summary>#1150: o efeito faz mal ao corpo: tira saúde por hora ou expõe a uma doença.</summary>
+    public static bool Harms(NeedEffect effect) => effect.PerHour < 0 && effect.Target is Health or Sickness;
 }
 
 /// <summary>#255: uma necessidade declarada no cenário (higiene, diversão, bexiga...): nome, nível de partida, taxa de queda por hora, abaixo de

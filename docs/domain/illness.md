@@ -12,9 +12,24 @@
 | enxaqueca | ambiente 1/ano (16–50) | — | não | dor forte por horas | — |
 | crise alérgica | ambiente 0,8/ano, primavera | — | não | leve | — |
 | pneumonia | ambiente 0,003/ano (0,012 após 60) | 48–96 h | 48 h | febre alta, procura médico logo | 60 d |
+| infecção urinária | só o descuido com a bexiga | 24–72 h | não | dor ~3 dias, febre baixa | — |
 
 A gravidade sorteada (`severity`) escala o pico e a duração do episódio. Média: ~2,2 resfriados por adulto/ano,
 ~4,4 episódios de qualquer coisa por adulto/ano.
+
+## Descuido (#1150)
+`profiles[].neglect {necessidade: casos a mais por ano}`: cada hora com a necessidade abaixo da linha do efeito `sickness`
+dela (bexiga 6, higiene 8) corre a fração horária dessa taxa. Uma tarde apertada quase nunca adoece; viver assim, sim.
+Substitui a perda de saúde por hora, que deixava gente do sandbox com a saúde no zero em 22% das horas.
+- **Higiene** (resfriado 0,6, virose 0,13): lavar as mãos corta 21% das doenças respiratórias (IC 5–34%) e 31% das
+  intestinais (19–42%), [Aiello 2008](https://europepmc.org/article/MED/18556606). Sem isso a taxa sobe 1/0,79 e 1/0,69.
+- **Bexiga** (urinária 0,8): prender "sempre" tem razão de chances 8,8 (IC 2,4–32), num caso-controle de infecção
+  **recorrente** em mulheres após a menopausa ([Zhu 2020](https://europepmc.org/article/PMC/PMC7783248)). É ordem de
+  grandeza, sobre uma base suposta de 0,1 caso/ano; o motor não separa por sexo nem dá esse caso a quem se cuida.
+
+**A ida ao vaso no passo de uma hora** (`CriticalNeeds.MidHour`): a pessoa faz uma coisa por hora, e 5 minutos de vaso
+perdiam a vez para a conversa. Quem está acordado em casa, abaixo de `interrupt.below`, com o vaso funcionando, foi no meio
+da hora sem gastar a vez. No passo fino ela anda até lá. Quem dorme e quem desligou o livre-arbítrio ficam como antes.
 
 ## Contágio (no evento, nunca por tick)
 Chance por contato e via (`contact`): `talk` (a conversa começa), `visit` (a visita entra: visitante × quem está

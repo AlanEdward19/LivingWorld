@@ -150,6 +150,7 @@ public static class Illness
     {
         if (RulesOf(world) is not { } rules || npc.ExtraNeeds is null || !npc.IsAlive) return;
         if (ms % DayMs(world) < HourMs) Ambient(world, ctx, rules, npc, ms);
+        Neglect(world, ctx, rules, npc, ms);
         if (CaseOf(world, npc) is not { } c) return;
         var profile = rules.Find(c.Profile);
         if (profile is null || ms >= c.EndMs) { Recover(world, rules, npc, c, profile, ms); return; }
@@ -179,6 +180,26 @@ public static class Illness
             if (roll >= rate || world.Illness?.IsImmune(npc.Id.Value, profile.Id, ms) == true) continue;
             Infect(world, npc, profile, "ambient", null, ms, rng);
             return;
+        }
+    }
+
+    /// <summary>#1150: o descuido (a bexiga presa, o corpo sem banho): cada hora com a necessidade abaixo da linha do efeito <c>sickness</c> corre a fração horária dos casos a mais por ano do perfil. Quem se
+    /// aperta uma tarde quase nunca adoece; quem vive assim adoece mais. Sem estado novo: o tempo exposto é a própria soma das horas.</summary>
+    private static void Neglect(WorldState world, TickContext ctx, IllnessRules rules, Npc npc, long ms)
+    {
+        if (HomeLife.Catalog(world) is not { } catalog) return;
+        foreach (var need in catalog.Needs)
+        {
+            if (need.Effects is not { } effects) continue;
+            double line = 0;
+            foreach (var e in effects) if (e.Target == NeedEffectTargets.Sickness) line = Math.Max(line, e.Below);
+            if (line <= 0 || (HomeLife.Value(world, npc, need.Id, ms) ?? 100) >= line) continue;
+            foreach (var profile in rules.Profiles)
+            {
+                if (profile.Neglect is not { } neglect || !neglect.TryGetValue(need.Id, out var perYear) || perYear <= 0 || !Susceptible(world, npc, profile, ms)) continue;
+                var rng = ctx.OneShot($"ill-neglect-{need.Id}-{profile.Id}-{npc.Id.Value}-{ms}");
+                if (rng.NextDouble() < perYear / world.Calendar.HoursPerYear && Infect(world, npc, profile, "neglect", null, ms, rng)) return;
+            }
         }
     }
 
