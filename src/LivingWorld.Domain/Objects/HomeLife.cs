@@ -4,7 +4,8 @@ namespace LivingWorld.Domain.Objects;
 
 /// <summary>#255: reação de uma necessidade do catálogo quando o nível cai abaixo de <c>Below</c> (0–100). <c>Target</c> é um
 /// mecanismo genérico do motor, nunca uma regra de uma necessidade: <c>health</c> (saúde por hora de mundo), <c>social</c> (a solidão cresce
-/// mais rápido, por hora) e <c>bond</c> (cada conversa da pessoa com alguém pesa no laço dos dois). <c>PerHour</c> é a magnitude (negativa: piora).</summary>
+/// mais rápido, por hora) e <c>bond</c> (cada conversa da pessoa com alguém pesa no laço dos dois). <c>PerHour</c> é a magnitude (negativa: piora).
+/// <c>sickness</c> (#1150) não tira nada na hora: abaixo da linha corre o risco de adoecer que cada doença declara para a necessidade (<see cref="IllnessProfile.Neglect"/>); não tem magnitude.</summary>
 public sealed record NeedEffect(double Below, string Target, double PerHour);
 
 /// <summary>Alvos de <see cref="NeedEffect"/> que o motor conhece.</summary>
@@ -13,7 +14,11 @@ public static class NeedEffectTargets
     public const string Health = "health";
     public const string Social = "social";
     public const string Bond = "bond";
-    public static readonly IReadOnlyList<string> Known = [Health, Social, Bond];
+    public const string Sickness = "sickness";
+    public static readonly IReadOnlyList<string> Known = [Health, Social, Bond, Sickness];
+
+    /// <summary>#1150: o efeito faz mal ao corpo: tira saúde por hora ou expõe a uma doença.</summary>
+    public static bool Harms(NeedEffect effect) => effect.PerHour < 0 && effect.Target is Health or Sickness;
 }
 
 /// <summary>#255: uma necessidade declarada no cenário (higiene, diversão, bexiga...): nome, nível de partida, taxa de queda por hora, abaixo de
@@ -96,10 +101,12 @@ public sealed record NeedGoalWords(string Mild, string Critical,
 /// (nome de <c>ActionType</c>: Eat, Travel, Socialize); <c>Tasks</c>: as tarefas do corpo que cedem (<c>use</c>, <c>social</c>, <c>go</c>); <c>Serves</c>: o que cada ação já atende (Eat atende fome e sede: não é interrompida por elas);
 /// <c>Resume</c>: o uso interrompido volta à fila depois do cuidado; <c>BackToSleep</c>: de madrugada, depois do cuidado, volta a dormir; <c>Labels</c>: como o aviso chama cada ação. Em <c>Serves</c> a chave <c>use:id</c> vale para um uso do catálogo. Vale para o corpo que o motor conduz e para o corpo livre (livre-arbítrio).
 /// #368 <c>Away</c>: fora de casa, a necessidade que cruza a linha é atendida pelo uso do catálogo do lugar onde a pessoa está (necessidade → id do uso): na casa visitada, a peça dela que tem o uso; no posto, na loja ou no
-/// médico (o turno, a ida fora do mapa), o efeito do mesmo uso. Sem a chave, quem está fora segue sem cuidado até voltar.</summary>
+/// médico (o turno, a ida fora do mapa), o efeito do mesmo uso. Sem a chave, quem está fora segue sem cuidado até voltar.
+/// #1150 <c>MidHour</c>: no passo de uma hora, o que está em <c>Away</c> também se atende em casa no meio da hora, sem gastar a vez da pessoa.</summary>
 public sealed record NeedInterrupt(IReadOnlyDictionary<string, double> Below, IReadOnlyList<string>? Actions = null, IReadOnlyList<string>? Tasks = null,
     IReadOnlyDictionary<string, IReadOnlyList<string>>? Serves = null, bool Resume = true, bool BackToSleep = true, IReadOnlyDictionary<string, string>? Labels = null,
-    IReadOnlyDictionary<string, string>? Away = null);
+    IReadOnlyDictionary<string, string>? Away = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool MidHour = false);
 
 /// <summary>#271 (<c>Before</c>, o <c>bedtime.before</c> do dado): antes de deitar, quem ainda está abaixo do nível de cada necessidade listada (bexiga, higiene) passa por ela primeiro (o vaso, o banho), para ninguém acordar de madrugada com a bexiga em 9; vale para o corpo livre e para o parceiro. #270: a hora de deitar do corpo livre (livre-arbítrio ligado) NÃO é mais uma janela de relógio (#281): vem do estado da pessoa (<c>DayPlan.rhythm.bed</c>: cansaço, escuro, cronotipo, hábito, o cônjuge, o compromisso), sem ordem do jogador, ele vai à cama
 /// sem esperar o sono ficar crítico. <c>QueueMax</c> (em <see cref="NeedCritical"/>): quantas necessidades críticas ele atende em fila num só despertar; <c>QuietWithFreeWill</c>: com o livre-arbítrio ligado o aviso crítico não derruba o tempo. <c>Seek</c> (playtest 7): os níveis abaixo dos quais o corpo livre já procura atender a necessidade, antes do crítico (como o parceiro, que procura abaixo de <c>SeekBelow</c>): fome, sede, bexiga, higiene. <c>WakeForCritical</c>: quem dorme (ordem de Sono que o livre-arbítrio ou a cama deu) acorda para uma necessidade crítica que não é o sono, se ainda não está exausto (sono acima do crítico).

@@ -593,6 +593,16 @@ public enum WorldEventKind
     /// <c>organizacaoId|tipo|cidadeId|membros que restavam</c>.</summary>
     OrganizationDissolved,
 
+    /// <summary>#194: um poço ou chafariz ficou sem água — payload: <c>poçoId|cidadeId|tipo (poco, chafariz)|x|y|motivo</c> (estiagem,
+    /// sem-cuidado, uso). Vem da obra que o ergueu.</summary>
+    WellDried,
+
+    /// <summary>#194: o poço que secou voltou a dar água — mesmo payload, sem motivo.</summary>
+    WellRefilled,
+
+    /// <summary>#194: o poço que ninguém cuidou desabou e sumiu — mesmo payload.</summary>
+    WellAbandoned,
+
     /// <summary>#170: o salário de uma oficina passou por um décimo da tabela do ofício — payload: <c>oficinaId|ofícioId|antesPm|depoisPm</c>
     /// (milésimos da tabela).</summary>
     WageChanged,
