@@ -301,6 +301,19 @@ public class NeedCatalogTests
                 $"{station.Inner[need].Id}: todos no mesmo nível, ninguém viveu nada diferente");
     }
 
+    /// <summary>A cópia com outras necessidades monta as próprias tabelas, mesmo depois de o original ter montado as dele, e uma cópia sem mudança é igual em todos os campos.</summary>
+    [Fact]
+    public void A_copy_of_the_catalog_has_its_own_tables()
+    {
+        var catalog = DefaultNeeds.ApplyTo(ScenarioRunner.DefaultNeedsRules).Catalog! with
+        {
+            MinAgeYears = 9, ReviewDays = 7, MoodDays = 3, PantryDaysFull = 11, FriendsFull = 5, VenueLocationTypeIds = [8],
+        };
+        int count = catalog.Tables.Count;
+        Assert.Equal(catalog, catalog with { });
+        Assert.Equal(count - 1, (catalog with { Needs = [.. catalog.Needs.Where(n => n.Id != "leisure")] }).Tables.Count);
+    }
+
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

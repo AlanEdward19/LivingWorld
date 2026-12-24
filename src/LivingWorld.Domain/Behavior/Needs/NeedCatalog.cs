@@ -176,6 +176,13 @@ public sealed record NeedCatalog
 
     private NeedTables? _tables;
 
+    public NeedCatalog() { }
+
+    // a cópia (with) monta as próprias tabelas: as do original são das necessidades dele
+    private NeedCatalog(NeedCatalog from) =>
+        (Needs, MinAgeYears, VenueLocationTypeIds, ReviewDays, MoodDays, PantryDaysFull, FriendsFull) =
+        (from.Needs, from.MinAgeYears, from.VenueLocationTypeIds, from.ReviewDays, from.MoodDays, from.PantryDaysFull, from.FriendsFull);
+
     /// <summary>As tabelas prontas do catálogo (só leitura, montadas uma vez).</summary>
     [JsonIgnore]
     public NeedTables Tables => _tables ??= new NeedTables(this);
