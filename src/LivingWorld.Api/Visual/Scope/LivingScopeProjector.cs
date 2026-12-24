@@ -39,11 +39,12 @@ public static class LivingScopeProjector
         var focusedBounds = focusedCity is { } focus ? frame.BoundsOf(focus) : null;
         var cityBounds = isWorld ? frame.CityBounds : null;
 
+        var bodies = focusedCity is not null || isWorld ? frame.BodiesIn(focusedCity) : [];
         var npcs = new List<NpcVisual>();
         var rest = new List<ProcessVisual>();
         var eat = new List<ProcessVisual>();
         var carry = new List<ProcessVisual>();
-        foreach (var scoped in focusedCity is { } id ? frame.NpcsIn(id) : isWorld ? frame.NpcsInWorld : [])
+        foreach (var scoped in focusedCity is { } id ? frame.NpcsIn(id, bodies) : isWorld ? frame.NpcsInWorld(bodies) : []) // #956: e quem está perto dos corpos conduzidos
         {
             var npc = scoped.Npc;
             npcs.Add(frame.NpcVisualOf(scoped, NpcVisualOf));
@@ -131,13 +132,15 @@ public static class LivingScopeProjector
             ? BuildIndicators(CityPopulationQuery.Indicators(world, indicatorCity))
             : [];
 
-        // a cidade: dentro dos limites dela; o Mundo: fora dos de todas
-        bool InScope(CellCoord cell) => focusedBounds is { } mine ? mine.Contains(cell) : cityBounds is not null && !cityBounds.Values.Any(bounds => bounds.Contains(cell));
+        // a cidade: dentro dos limites dela; o Mundo: fora dos de todas; e, nos dois, o que está perto de um corpo conduzido (#956)
+        bool InScope(CellCoord cell) => (focusedBounds is { } mine ? mine.Contains(cell) : cityBounds is not null && !cityBounds.Values.Any(bounds => bounds.Contains(cell)))
+            || BodyReach.Near(bodies, cell);
         var climateCell = focusedCity is { } climateCity && world.FindCity(climateCity) is { } focused
             ? focused.Location
             : new CellCoord(world.Map.Width / 2, world.Map.Height / 2);
         return new LivingScopeState(npcs, cities, buildings, processes, indicators, Events(world, events))
         {
+            BodyReach = BodyReach.Cells,
             BuildingStates = frame.BuildingStates(visibleBuildings),
             Crops = ObservableProjector.Crops(observable, InScope),
             Animals = focusedCity is not null ? ObservableProjector.Animals(observable, InScope) : [],

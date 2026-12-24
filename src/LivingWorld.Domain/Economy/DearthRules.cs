@@ -34,13 +34,26 @@ public sealed record DearthKitchenRules
     /// <summary>Quando a panela não dá para todas as bocas, por estas horas ela é de quem está no rol do dia; o que sobrar é de quem vier.</summary>
     public int RollHours { get; init; } = 6;
 
+    /// <summary>Na ceifa que não dá a semente toda e a mesa, a parte do grão cortado no dia que vira a comida de quem não tem o que comer, até a
+    /// comida de um dia; o resto vai para a semente. Zero = primeiro a semente toda. Nulo = <see cref="DefaultTableShare"/>, e fica fora do JSON:
+    /// o mundo gravado antes do campo reabre com o hash que tinha.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? TableShareOfReaping { get; init; }
+
+    /// <summary>Metade para cada lado: escolha de projeto, sem fonte. A comparação com 0,25 e 0,75 está em <c>docs/domain/dearth-relief.md</c>.</summary>
+    public const double DefaultTableShare = 0.5;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double TableShare => TableShareOfReaping ?? DefaultTableShare;
+
     /// <summary>O primeiro campo fora do intervalo, com o intervalo; nulo = tudo certo.</summary>
     public string? Problem() =>
         ShareOfRation is not (> 0 and <= 1) ? "ShareOfRation: maior que 0, até 1"
         : MealsPerMouth is not (> 0 and <= 10) ? "MealsPerMouth: maior que 0, até 10"
         : MaxWalkHours is < 1 or > 24 ? "MaxWalkHours: de 1 a 24"
         : MealsForHousebound is < 0 or > 5 ? "MealsForHousebound: de 0 a 5"
-        : RollHours is < 0 or > 24 ? "RollHours: de 0 a 24" : null;
+        : RollHours is < 0 or > 24 ? "RollHours: de 0 a 24"
+        : TableShare is not (>= 0 and <= 1) ? "TableShareOfReaping: de 0 a 1" : null;
 }
 
 /// <summary>O furto de comida que compensa. Com a banca vazia, o ladrão olha as despensas que têm mais de <see cref="WorthDays"/> dias de comida

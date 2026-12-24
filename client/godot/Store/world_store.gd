@@ -194,6 +194,7 @@ func _adopt(draft, scope: String) -> void:
 	wells = draft.wells
 	fairs = draft.fairs
 	climate = draft.climate
+	body_reach = draft.body_reach
 	if scope == "City":
 		city = draft.city
 		pending_footprints = draft.pending_footprints
@@ -204,6 +205,10 @@ func _adopt(draft, scope: String) -> void:
 	rivers = draft.rivers
 	climate_regions = draft.climate_regions
 	cities = draft.cities
+
+
+## #956: até quantas células além da borda o corpo do jogador segue no retrato da cidade, com a vila desenhada (o motor diz; 0 = servidor antigo).
+var body_reach := 0
 
 
 func _load_world(payload: Dictionary) -> void:
@@ -249,6 +254,12 @@ func _load_world(payload: Dictionary) -> void:
 		npcs[npc_id] = _npc(npc_id, cell_of(marker.location), visual.get("currentAction"), "", look_of(marker.get("appearance")),
 			visual.get("relocationDestination"))
 		_observe(npcs[npc_id], visual)
+	for npc_id in living: # #956: o corpo conduzido e quem está perto dele vêm mesmo dentro do limite de uma cidade (não são "externos")
+		if not npcs.has(npc_id):
+			var near: Dictionary = living[npc_id]
+			npcs[npc_id] = _npc(npc_id, cell_of(near.location), near.get("currentAction"), "", look_of(near.get("appearance")),
+				near.get("relocationDestination"))
+			_observe(npcs[npc_id], near)
 	_load_processes(state)
 	_load_observable(state)
 	cities_changed.emit()
@@ -301,6 +312,7 @@ func _clear_observable() -> void:
 ## Prédio, lavoura, fauna, espólio, objetos e clima do snapshot (`livingState`); ausente = vazio.
 func _load_observable(state: Dictionary) -> void:
 	_clear_observable()
+	body_reach = Parse._i(state, "bodyReach", 0)
 	for raw in _list(state, "buildingStates"):
 		var parsed := Parse.building_state(raw)
 		building_states[parsed.building_id] = parsed
