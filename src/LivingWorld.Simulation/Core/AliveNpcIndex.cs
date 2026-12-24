@@ -303,33 +303,29 @@ public sealed class AliveNpcIndex
     /// <summary>#921: como <see cref="LivingIn"/>, sem ligar: nulo se o acompanhamento está desligado.</summary>
     internal IReadOnlyList<Npc>? LivingInIfTracked(CityId city) => _byCity is null ? null : _byCity.TryGetValue(city, out var people) ? people : [];
 
-    private List<Npc>? _driven;
+    private readonly List<Npc> _driven = [];
+    private int _drivenCount;
 
-    /// <summary>#956: os vivos que um jogador conduz, sem ordem; liga o acompanhamento na primeira vez (uma varredura dos vivos), como <see cref="LivingIn"/>. Depois disso, num mundo
-    /// sem jogador, a pergunta não custa nada.</summary>
-    internal IReadOnlyList<Npc> Driven
-    {
-        get
-        {
-            if (_driven is not null) return _driven;
-            var ready = new List<Npc>();
-            foreach (var npc in _alive)
-                if (npc.ControllerId is not null) ready.Add(npc);
-            foreach (var npc in _alive) npc.ControllerObserver = OnControllerChanged;
-            return _driven = ready;
-        }
-    }
+    /// <summary>#956: os vivos que um jogador conduz, sem ordem, mantidos pelo aviso do próprio corpo desde a montagem do índice. Só com a trava do mundo.</summary>
+    internal IReadOnlyList<Npc> Driven => _driven;
+
+    /// <summary>#1246: quantos são. Pode ser lido sem a trava do mundo (o status do jogo): é um número publicado no instante em que um corpo ganha ou perde quem o conduz,
+    /// morre, sai do mundo ou volta, nunca uma volta por lista que o laço pode estar mudando.</summary>
+    internal int DrivenCount => Volatile.Read(ref _drivenCount);
 
     private void TrackController(Npc npc)
     {
-        npc.ControllerObserver = _driven is null ? null : OnControllerChanged; // um índice anterior (reconstruído) não segue avisando este NPC
-        if (npc.ControllerId is not null) _driven?.Add(npc);
+        npc.ControllerObserver = _onControllerChanged ??= OnControllerChanged; // um índice anterior (reconstruído) não segue avisando este NPC
+        if (npc.ControllerId is not null) OnControllerChanged(npc);
     }
+
+    private Action<Npc>? _onControllerChanged;
 
     private void OnControllerChanged(Npc npc)
     {
-        _driven!.Remove(npc);
-        if (npc.ControllerId is not null) _driven.Add(npc);
+        _driven.Remove(npc);
+        if (npc is { IsAlive: true, ControllerId: not null }) _driven.Add(npc);
+        Volatile.Write(ref _drivenCount, _driven.Count);
     }
 
     private static readonly Comparer<Npc> ById = Comparer<Npc>.Create((a, b) => a.Id.Value.CompareTo(b.Id.Value));
@@ -619,7 +615,7 @@ public sealed class AliveNpcIndex
         npc.LocationObserver = null;
         npc.CityObserver = null;
         npc.ControllerObserver = null;
-        _driven?.Remove(npc);
+        if (_driven.Remove(npc)) Volatile.Write(ref _drivenCount, _driven.Count);
         UntrackCity(npc, npc.City);
         npc.TravelObserver = null;
         _travellers.Remove(npc.Id.Value);
