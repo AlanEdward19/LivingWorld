@@ -111,6 +111,7 @@ public class PositionalSnapshotTests
         world.CreditBook.AddArrear(1, 2, 3); // AD-155: livro do crédito vazio some do snapshot
         world.RestoreHonor(new LivingWorld.Simulation.Population.Naming.HonorLedger { Records = [new() { Npc = 1, Honor = 5 }] }); // AD-183
         world.SetPowerOrigins(new LivingWorld.Domain.Extraordinary.PowerOriginState([], [new(1, "brasa", 500, 3)]) { Placed = true }); // ADR-0073: sem origem declarada some do snapshot
+        world.RestoreDiseases(new LivingWorld.Domain.Health.DiseaseLedger(1001, 1, [], [])); // #166: sem doença nascida o livro some do snapshot
         LivingWorld.Tests.Unit.Core.WorldSnapshotTests.FillFineStepMemory(world); // #771: sem nada a lembrar do meio da hora, somem do snapshot
         var tree = WorldSnapshot.BuildPersistentTree(world);
 
