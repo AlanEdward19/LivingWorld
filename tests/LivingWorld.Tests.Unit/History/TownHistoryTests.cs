@@ -70,6 +70,7 @@ public class TownHistoryTests
         Assert.Equal(t.Daughter.Id, founding.Location);
         Assert.Equal([t.People[0].Id], founding.Participants);
         Assert.Contains(founding.Id, t.World.HistoryIndex.ByEntity(t.People[0].Id)); // entra na biografia de quem fundou
+        Assert.Contains(t.People[0].Psyche!.Heard!, h => h.Fact == founding.Id.Value); // e quem fundou sabe em pessoa: pode contar numa conversa (#144)
     }
 
     [Fact]

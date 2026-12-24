@@ -4,6 +4,7 @@ using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Queries;
+using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.History.Distortion;
 using LivingWorld.Simulation.History.Trajectory;
@@ -91,6 +92,7 @@ internal static class TownHistory
             city, Math.Clamp(significance, 0, 1), payload);
         world.AddFact(fact);
         FactToReportConversionScheduler.Schedule(world, ctx, fact.Id, city);
+        Gossip.OnFact(world, fact); // #144: quem fundou ou descobriu, e quem estava ali, também sabe em pessoa
         return true;
     }
 

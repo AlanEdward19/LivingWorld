@@ -140,11 +140,13 @@ internal static class Resurrection
         Rethink(world);
     }
 
-    /// <summary>O que a vida de antes deixou marcado não vale para esta: a morte já sorteada para o mês e o parto da gravidez que não voltou.</summary>
+    /// <summary>O que a vida de antes deixou marcado não vale para esta: a morte já sorteada para o mês, o parto da gravidez
+    /// que não voltou e a notícia da morte que ainda não tinha chegado a alguém (#144).</summary>
     private static void ForgetOldFate(WorldState world, TickContext ctx, NpcId id)
     {
+        DeathNews.Forget(world, id);
         foreach (var evt in world.PendingEvents)
-            if (MortalitySystem.IsDeathOf(evt, id) || NatalitySystem.IsPregnancyOf(evt, id)) ctx.CancelEvent(evt.Id);
+            if (MortalitySystem.IsDeathOf(evt, id) || NatalitySystem.IsPregnancyOf(evt, id) || DeathNews.IsNewsOf(evt, id)) ctx.CancelEvent(evt.Id);
     }
 
     /// <summary>A casa: a do cônjuge que ainda é dele; senão a sua, se ainda existe; senão a do parente mais próximo da cidade; senão
