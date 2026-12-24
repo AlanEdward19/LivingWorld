@@ -17,6 +17,9 @@ public class RuntimeHistoryCostTests(ITestOutputHelper output)
         // fastest sample of each arm is the closest to its true cost. The median of 5 flaked at 1.034-1.04 on unchanged
         // code; more rounds plus the minimum keep the 3% budget strict without charging runner noise to the system.
         const int rounds = 9, ticks = 720;
+        // #583: at 0.4 a month of this world records nothing. The 294 facts it used to record were births and deaths of
+        // animals read as people's, which #898 fixed. At 0.2 people's own events (mostly hirings) give about a thousand.
+        const double threshold = 0.2;
         var disabled = new List<double>();
         var enabled = new List<double>();
         // Alternate arms to avoid always charging JIT and thermal drift to the same arm.
@@ -24,7 +27,7 @@ public class RuntimeHistoryCostTests(ITestOutputHelper output)
         {
             foreach (bool on in round % 2 == 0 ? new[] { false, true } : new[] { true, false })
             {
-                var rules = on ? HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 } : HistoryRules.Disabled;
+                var rules = on ? HistoryRules.Default with { SkeletonSignificanceThreshold = threshold } : HistoryRules.Disabled;
                 var (world, clock) = ScaleScenarioFixture.CreateWorld(42, 1000, rules);
                 GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
                 long npcTicks = 0;
@@ -37,7 +40,7 @@ public class RuntimeHistoryCostTests(ITestOutputHelper output)
                 sw.Stop();
                 double micros = sw.Elapsed.TotalMicroseconds / npcTicks;
                 if (round >= 0) (on ? enabled : disabled).Add(micros);
-                if (on) Assert.NotEmpty(world.Facts);
+                if (on) Assert.InRange(world.Facts.Count(f => f.Participants.Count > 0), 294, int.MaxValue); // people's facts, no fewer than before
             }
         }
         double before = disabled.Min();
