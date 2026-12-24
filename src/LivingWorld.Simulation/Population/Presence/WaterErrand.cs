@@ -165,21 +165,18 @@ internal static class WaterErrand
     private static void Wake(WorldState world, TickContext ctx, long npcId, long now) =>
         LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ScheduleWake(world, ctx, npcId, now + 1);
 
-    private static (Household From, Npc Bearer)? Nearest(WorldState world, Household home, CellCoord at, List<long>? passed, bool outside)
+    /// <summary>Quem vem: da casa mais perto com água sobrando; sem nenhuma, da mais perto que possa encher na fonte. No empate, a de menor id.
+    /// #842: procura em volta de <paramref name="at"/> e para na primeira que serve, sem ordenar a cidade.</summary>
+    internal static (Household From, Npc Bearer)? Nearest(WorldState world, Household home, CellCoord at, List<long>? passed, bool outside)
     {
-        var near = new List<(bool Dry, long Distance, long Id, Household From)>();
-        foreach (var other in world.Households)
-        {
-            if (other.IsEmpty || other.IsHomeless || (other.Id == home.Id && !outside) || other.City != home.City) continue;
-            long d = Math.Abs((long)other.Location.X - at.X) + Math.Abs((long)other.Location.Y - at.Y);
-            near.Add((Spare(world, other) <= 0, d, other.Id.Value, other));
-        }
-        near.Sort((a, b) => a.Dry != b.Dry ? a.Dry.CompareTo(b.Dry) : a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : a.Id.CompareTo(b.Id));
+        var near = world.HomesNear(home.City);
         long reach = world.PresenceRules!.Water!.MaxWalkHours;
-        foreach (var (_, _, _, from) in near)
-            if (HasWaterToGive(world, from) && BearerOf(world, from, except: passed) is { } bearer && Hours(world, from.Location, at) <= reach)
-                return (from, bearer);
-        return null;
+        return Among(dry: false) ?? Among(dry: true);
+
+        (Household, Npc)? Among(bool dry) => near.First(at,
+            other => !other.IsEmpty && !other.IsHomeless && (other.Id != home.Id || outside) && Spare(world, other) <= 0 == dry,
+            from => HasWaterToGive(world, from) && BearerOf(world, from, except: passed) is { } bearer && Hours(world, from.Location, at) <= reach
+                ? (from, bearer) : ((Household, Npc)?)null);
     }
 
     /// <summary>O pedido ainda faz sentido: a casa segue com menos água que a semana, a pessoa segue de cama.</summary>
@@ -196,10 +193,9 @@ internal static class WaterErrand
     /// há como (a ida acaba).</summary>
     internal static bool TakeLoad(WorldState world, Npc npc, Encounter e, long now)
     {
-        if (npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } own) { world.EncounterBook.Remove(e); return false; }
+        var (way, units, source) = PlanLoad(world, npc, e);
         var water = WaterFetch.Water(world);
-        long units = Math.Min(e.Units, WaterFetch.RoomForWater(world, npc, own));
-        if (world.Map.TryGetCell(npc.CurrentLocation, out var here) && here.HasWater)
+        if (way == LoadWay.FromSource)
         {
             WaterFetch.DrinkHere(world, npc, now);
             if (units <= 0) { world.EncounterBook.Remove(e); return false; }
@@ -208,17 +204,40 @@ internal static class WaterErrand
             SetOut(world, npc, e, EncounterStage.Carrying, Encounters.PlaceOf(world, e), now);
             return true;
         }
-        if (WaterFetch.NearHome(world, npc, own) && Math.Min(units, Spare(world, own)) is > 0 and var fromPantry && own.Withdraw(water, fromPantry).IsSuccess)
+        if (way == LoadWay.FromPantry)
         {
-            world.Invention!.Carry(npc.Id.Value, water.Id, (int)fromPantry);
+            world.FindHousehold(npc.Household!.Value)!.Withdraw(water, units);
+            world.Invention!.Carry(npc.Id.Value, water.Id, (int)units);
             SetOut(world, npc, e, EncounterStage.Carrying, Encounters.PlaceOf(world, e), now);
             return true;
         }
-        if (e.Stage == EncounterStage.Fetching) return true; // a caminho da fonte
-        if (WaterFetch.SourceFor(world, own.Location) is not { } source) { world.EncounterBook.Remove(e); return false; }
-        (e.SourceX, e.SourceY) = (source.Cell.X, source.Cell.Y);
-        SetOut(world, npc, e, EncounterStage.Fetching, source.Cell, now);
+        if (way == LoadWay.OnTheWay) return true;
+        if (way == LoadWay.None) { world.EncounterBook.Remove(e); return false; }
+        (e.SourceX, e.SourceY) = (source.X, source.Y);
+        SetOut(world, npc, e, EncounterStage.Fetching, source, now);
         return true;
+    }
+
+    /// <summary>#841: para onde a ida levaria a pessoa se começasse agora; nulo = não há como. Só leitura.</summary>
+    internal static CellCoord? WouldHeadTo(WorldState world, Npc npc, Encounter e) => PlanLoad(world, npc, e) switch
+    {
+        (LoadWay.FromSource, > 0, _) or (LoadWay.FromPantry, _, _) => Encounters.PlaceOf(world, e),
+        (LoadWay.OnTheWay, _, _) => new CellCoord(e.SourceX, e.SourceY),
+        (LoadWay.ToSource, _, var source) => source,
+        _ => null,
+    };
+
+    private enum LoadWay : byte { None, FromSource, FromPantry, OnTheWay, ToSource }
+
+    /// <summary>De onde sai a água desta ida. Só leitura: quem pega é <see cref="TakeLoad"/>.</summary>
+    private static (LoadWay Way, long Units, CellCoord Source) PlanLoad(WorldState world, Npc npc, Encounter e)
+    {
+        if (npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } own) return default;
+        long units = Math.Min(e.Units, WaterFetch.RoomForWater(world, npc, own));
+        if (world.Map.TryGetCell(npc.CurrentLocation, out var here) && here.HasWater) return (LoadWay.FromSource, units, default);
+        if (WaterFetch.NearHome(world, npc, own) && Math.Min(units, Spare(world, own)) is > 0 and var fromPantry) return (LoadWay.FromPantry, fromPantry, default);
+        if (e.Stage == EncounterStage.Fetching) return (LoadWay.OnTheWay, 0, default); // a caminho da fonte
+        return WaterFetch.SourceFor(world, own.Location) is { } source ? (LoadWay.ToSource, 0, source.Cell) : default;
     }
 
     /// <summary>O encontro: a água passa das mãos de quem trouxe para a casa (com alguém dela ali para receber) ou para quem está de cama; quem

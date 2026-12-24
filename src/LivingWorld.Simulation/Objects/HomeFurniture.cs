@@ -21,6 +21,12 @@ public static class HomeFurniture
 
     private static readonly ConditionalWeakTable<Building, Plan> Cache = new();
 
+    /// <summary>#894: o plano da casa (o lugar de cada peça, e o de todas as camas da gente dela) não depende de quantas camas já foram postas nem do que o morador mudou: guardado à parte, pôr uma cama a
+    /// mais não refaz a conta.</summary>
+    private sealed record Layout(ObjectCatalog Catalog, CachedBuildingLayout Origin, IReadOnlyList<HomePiece> Pieces, int FamilyStart, int FamilyMax);
+
+    private static readonly ConditionalWeakTable<Building, Layout> Layouts = new();
+
     /// <summary>Mobília do prédio com <paramref name="lodgingBeds"/> camas de hospedagem (0 = só a do catálogo; esse caso fica em cache).</summary>
     public static IReadOnlyList<HomePiece> Of(Building building, ObjectCatalog catalog, int lodgingBeds = 0)
     {
@@ -29,12 +35,36 @@ public static class HomeFurniture
         int version = building.Edit?.Version ?? -1;
         if (Cache.TryGetValue(building, out var cached) && ReferenceEquals(cached.Catalog, catalog) && ReferenceEquals(cached.Origin, origin) && cached.Version == version
             && cached.FamilyBeds == building.FamilyBeds) return cached.Pieces;
-        var pieces = Compute(building, catalog, 0);
+        if (!Layouts.TryGetValue(building, out var plan) || !ReferenceEquals(plan.Catalog, catalog) || !ReferenceEquals(plan.Origin, origin))
+        {
+            var (all, familyStart, familyMax, _) = Planned(building, catalog, 0);
+            Layouts.AddOrUpdate(building, plan = new Layout(catalog, origin, all, familyStart, familyMax));
+        }
+
+        var pieces = Finished(building, catalog, plan.Pieces, plan.FamilyStart, plan.FamilyMax);
         Cache.AddOrUpdate(building, new Plan(catalog, origin, version, building.FamilyBeds, pieces));
         return pieces;
     }
 
     private static IReadOnlyList<HomePiece> Compute(Building building, ObjectCatalog catalog, int lodgingBeds)
+    {
+        var (planned, familyStart, familyMax, lodging) = Planned(building, catalog, lodgingBeds);
+        var result = Finished(building, catalog, planned, familyStart, familyMax);
+        result.AddRange(lodging);
+        return result;
+    }
+
+    /// <summary>O plano com as camas que já foram postas e o que o morador mudou.</summary>
+    private static List<HomePiece> Finished(Building building, ObjectCatalog catalog, IReadOnlyList<HomePiece> planned, int familyStart, int familyMax)
+    {
+        var result = new List<HomePiece>(planned);
+        for (int i = building.FamilyBeds; i < familyMax; i++) result[familyStart + i] = result[familyStart + i] with { Spot = null };
+        ApplyEdit(building, result);
+        if (building.Edit is not null) YieldToEdits(building, catalog, result, familyStart, familyMax);
+        return result;
+    }
+
+    private static (List<HomePiece> Pieces, int FamilyStart, int FamilyMax, List<HomePiece> Lodging) Planned(Building building, ObjectCatalog catalog, int lodgingBeds)
     {
         // #264: o planejador trabalha na planta e nos cômodos de ORIGEM (a obra do morador não reembaralha a mobília do catálogo); a compra, a venda e a mudança entram por cima
         var layout = BuildingLayoutCache.BaseOf(building).Layout;
@@ -58,31 +88,35 @@ public static class HomeFurniture
         int remaining = lodgingBeds - ground.Take(lodgingBeds).Count(s => s is not null);
         var familySpots = ground.Skip(lodgingBeds + furnishing.Count).Where(s => s is not null).ToList();
         var upperSpots = new FurnitureSpot?[upper.Count];
+        // #1147: a peça do térreo que não coube nele (o fogão da casa de 4 x 4) sobe também, por último: sem fogão, o arroz da despensa não vira comida e a casa passava fome com o andar de cima vazio
+        var homeless = Enumerable.Range(0, furnishing.Count).Where(i => ground[lodgingBeds + i] is null).ToList();
         var lodgingUp = new List<FurnitureSpot>();
         for (int floor = 1; floor < layout.Floors; floor++)
         {
             int beds = remaining, kin = familyMax - familySpots.Count;
             var left = Enumerable.Range(0, upper.Count).Where(i => upperSpots[i] is null).ToList();
-            if (beds + kin + left.Count == 0) break;
-            var spots = PlanFloor(floor, [.. Enumerable.Repeat("bed", beds), .. left.Select(i => upper[i]), .. Enumerable.Repeat(family?.Object ?? "", kin)], null);
+            if (beds + kin + left.Count + homeless.Count == 0) break;
+            var spots = PlanFloor(floor, [.. Enumerable.Repeat("bed", beds), .. left.Select(i => upper[i]), .. Enumerable.Repeat(family?.Object ?? "", kin), .. homeless.Select(i => furnishing[i])], null);
             for (int i = 0; i < spots.Count; i++)
             {
                 if (spots[i] is not { } spot) continue;
                 if (i < beds) { lodgingUp.Add(spot); remaining--; }
                 else if (i < beds + left.Count) upperSpots[left[i - beds]] = spot;
-                else familySpots.Add(spot);
+                else if (i < beds + left.Count + kin) familySpots.Add(spot);
+                else { int slot = homeless[i - beds - left.Count - kin]; result[slot] = result[slot] with { Spot = spot }; }
             }
+
+            homeless.RemoveAll(slot => result[slot].Spot is not null);
         }
 
         for (int i = 0; i < upper.Count; i++) result.Add(Piece(upper[i], furnishing.Count + i, upperSpots[i]));
         int familyStart = result.Count;
-        for (int i = 0; i < familyMax; i++) result.Add(Piece(family!.Object, familyStart + i, i < building.FamilyBeds && i < familySpots.Count ? familySpots[i] : null));
-        ApplyEdit(building, result);
-        if (building.Edit is not null) YieldToEdits(building, catalog, result, familyStart, familyMax);
+        for (int i = 0; i < familyMax; i++) result.Add(Piece(family!.Object, familyStart + i, i < familySpots.Count ? familySpots[i] : null));
+        var lodging = new List<HomePiece>();
         for (int i = 0; i < lodgingBeds; i++)
-            if (ground[i] is { } spot) result.Add(new HomePiece("bed", 0, spot));
-        foreach (var spot in lodgingUp) result.Add(new HomePiece("bed", 0, spot));
-        return result;
+            if (ground[i] is { } spot) lodging.Add(new HomePiece("bed", 0, spot));
+        foreach (var spot in lodgingUp) lodging.Add(new HomePiece("bed", 0, spot));
+        return (result, familyStart, familyMax, lodging);
 
         HomePiece Piece(string id, int slot, FurnitureSpot? spot) => new(id, ObjectVariation.Index(catalog.Find(id)?.VariationSeed ?? 0, slot), spot);
 

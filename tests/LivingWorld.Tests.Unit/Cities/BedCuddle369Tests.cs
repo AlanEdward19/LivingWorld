@@ -62,7 +62,7 @@ public class BedCuddle369Tests
     {
         // #505 (AD-365): as duas pontas na agenda de antes da comida por tipo: com ela a 275 dá 7 de 14 noites (no limite) e, tirando um campo por vez, a falha muda de semente (a 123 sem `sate`): é a hora de deitar que muda, não o carinho
         var (nights, cuddled, _, _) = Nights(seed, 14, r => SandboxFixtures.WithoutFoodKinds505(r));
-        var (controlNights, controlCuddled, _, _) = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMealsOut349(r)))); // #349: o controle no mundo em que foi medido
+        var (controlNights, controlCuddled, _, _) = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMaking304(SandboxFixtures.WithoutMealsOut349(r))))); // #349: o controle no mundo em que foi medido (#304: também não inventava)
         var (_, todayCuddled, _, _) = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(r))); // e no de hoje (3, 3 e 7 noites), sempre menos que com a proposta
 
         Assert.True(nights >= 10, $"o casal deita com o outro acordado em casa quase toda noite ({nights})");
