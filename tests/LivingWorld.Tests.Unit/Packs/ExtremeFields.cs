@@ -115,6 +115,7 @@ internal static class ExtremeFields
         root["CityLayout"] = JsonSerializer.SerializeToNode(new CityLayoutRules { SidewalkCells = 1, Sizes = new() { HouseholdsPerHouse = 1 } });
         root["Reproduction"] = JsonSerializer.SerializeToNode(ReproductionRules.Default);
         root["Invention"] = new JsonObject { ["Cargo"] = JsonSerializer.SerializeToNode(new LivingWorld.Domain.Invention.CargoRules()), ["Haul"] = JsonSerializer.SerializeToNode(new LivingWorld.Domain.Invention.HaulRules()) };
+        root["Invention"]!["Air"] = JsonSerializer.SerializeToNode(new LivingWorld.Domain.Invention.AirRules(), new JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } });
         root["Players"] = JsonSerializer.SerializeToNode(new PlayerRules(), ScenarioPackBlocks.PlayersStrict);
         root["Cosmos"] = JsonNode.Parse(PackFixtures.Read("cosmos", "solar.json"))!["Cosmos"]!.DeepClone();
         root["Climate"]!["Weather"] = JsonSerializer.SerializeToNode(WeatherRules.Default with { Planet = PlanetRules.Default with { Tectonics = new TectonicsRules() } });

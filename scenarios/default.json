@@ -177,7 +177,7 @@
     }
   },
   "Emergence": { "Enabled": true },
-  "Invention": { "Cargo": {}, "Haul": {} },
+  "Invention": { "Cargo": {}, "Haul": {}, "Air": {} },
   "Cities": [
     {
       "Name": "vila",

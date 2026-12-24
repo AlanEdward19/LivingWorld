@@ -11,7 +11,7 @@ namespace LivingWorld.Simulation.Invention;
 public sealed record DesignPartView(string Shape, IReadOnlyList<double> Size, IReadOnlyList<double> Offset, string Axis, double WallM, string Joint, int Parent, int Material, int Coating);
 
 /// <summary>Linha de <c>GET /designs</c>. <c>Function</c> (AD-147): "crossing" (atravessar água) ou "carry" (levar consigo); AD-153:
-/// "haul" (levar por terra, puxado).</summary>
+/// "haul" (levar por terra, puxado); #178: "air" (atravessar pelo ar).</summary>
 public sealed record DesignListing(int Id, bool Lost, bool Works, int Knowers, int Items, string Function = "crossing");
 
 /// <summary>Aparência de um material: cor, acabamento (0..1), grão (0..1), condutividade (0..1). O cliente deriva albedo,
@@ -86,7 +86,8 @@ public static class DesignQuery
         bool haul = ledger.FunctionOf(id) == HaulInvention.Function;
         Sounding? sound = ledger.FunctionOf(id) == SignalInvention.Function && rules.Signals is { } signals ? PhysicsEvaluator.Sound(design.Parts, rules, signals) : null;
         var held = carry ? ledger.ContainmentOf(design, rules) : default;
-        var failure = haul ? ledger.HaulageOf(design, rules).Failure : carry ? held.Failure
+        var failure = ledger.IsAir(id) && rules.Air is not null ? ledger.FlightOf(design, rules).Failure
+             : haul ? ledger.HaulageOf(design, rules).Failure : carry ? held.Failure
             : sound is { } heard ? heard.Failure : perf.Failure;
         return Result<DesignView>.Ok(new DesignView(
             design.Id, false, design.InventorId, design.Tick, design.ParentId, design.SecondParentId, design.Origin.ToString(),
@@ -126,11 +127,12 @@ public static class DesignQuery
     }
 
     private static string FunctionName(byte function) =>
-        function == SignalInvention.Function ? "signal" : function == HaulInvention.Function ? "haul" : function == CarryInvention.Function ? "carry" : "crossing";
+        function == AirInvention.Function ? "air" : function == SignalInvention.Function ? "signal" : function == HaulInvention.Function ? "haul" : function == CarryInvention.Function ? "carry" : "crossing";
 
     /// <summary>Funciona pela sonda da sua função: travessia, conter (AD-147) ou terra (AD-153).</summary>
     private static bool Works(InventionLedger ledger, Design design, InventionRules rules) => ledger.FunctionOf(design.Id) switch
     {
+        AirInvention.Function => rules.Air is not null && ledger.FlightOf(design, rules).Works, // #178
         HaulInvention.Function => ledger.HaulageOf(design, rules).Works,
         CarryInvention.Function => ledger.ContainmentOf(design, rules).Works,
         SignalInvention.Function => rules.Signals is { } signals && PhysicsEvaluator.Sound(design.Parts, rules, signals).Works,

@@ -113,7 +113,10 @@ public static class Mobility
         if (water > 0 && world.InventionOn)
         {
             int craft = npc.Household is { } h ? LivingWorld.Simulation.Invention.Gear.CraftOf(world, npc, h.Value).SpeedMmS : 0;
-            cost += LivingWorld.Simulation.Invention.WaterCrossing.ExtraCost(world.Map, world.InventionRules!, water, craft);
+            double extra = LivingWorld.Simulation.Invention.WaterCrossing.ExtraCost(world.Map, world.InventionRules!, water, craft);
+            if (!sheltered && world.Invention!.AirDesigns is not null && npc.Household is { } house) // #178: ou pelo ar, com o vento do dia
+                extra = LivingWorld.Simulation.Invention.AirCrossing.Cheaper(world, npc, house.Value, water, origin, destination, extra);
+            cost += extra;
         }
         double hours = Math.Max(0, cost) * body;
         // #255: o passo debaixo de teto (o piso da casa, a porta) não pega neve nem lama: só o corpo que anda de verdade pede isto
@@ -203,14 +206,14 @@ public static class Mobility
         if (world.StreetsOn)
         {
             route = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Get(world, origin, destination);
-            hours = WithWater(world, household.Id, route.Cost, route.Water);
+            hours = WithWater(world, household.Id, route.Cost, route.Water, origin, destination);
         }
         else
         {
             int water = world.InventionOn ? LivingWorld.Simulation.Invention.WaterCrossing.CellsBetween(world.Map, origin, destination) : 0;
             // sem água e sem o chão do dia, a hora de cima guardada por par (a mesma conta); com ele, o custo cru
             hours = water > 0
-                ? WithWater(world, household.Id, LivingWorld.Domain.Geography.Spatial.MovementCost.Between(world.Map, origin, destination), water)
+                ? WithWater(world, household.Id, LivingWorld.Domain.Geography.Spatial.MovementCost.Between(world.Map, origin, destination), water, origin, destination)
                 : LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, origin, out _)
                     ? LivingWorld.Domain.Geography.Spatial.MovementCost.Between(world.Map, origin, destination)
                     : LivingWorld.Simulation.Economy.Market.TravelTicksCache.Between(world.Map, origin, destination);
@@ -220,12 +223,14 @@ public static class Mobility
     }
 
     /// <summary>AD-176/AD-141: o custo do caminho com a água dele (o vau a pé ou a embarcação da casa), quando a invenção está ligada.</summary>
-    private static double WithWater(WorldState world, HouseholdId household, double cost, int water)
+    private static double WithWater(WorldState world, HouseholdId household, double cost, int water, CellCoord origin, CellCoord destination)
     {
         if (water > 0 && world.InventionOn)
         {
             var rules = world.InventionRules!;
-            cost += LivingWorld.Simulation.Invention.WaterCrossing.ExtraCost(world.Map, rules, water, world.Invention!.BestCraftSpeed(household.Value, rules));
+            double extra = LivingWorld.Simulation.Invention.WaterCrossing.ExtraCost(world.Map, rules, water, world.Invention!.BestCraftSpeed(household.Value, rules));
+            cost += world.Invention.AirDesigns is null ? extra // #178: ou pelo ar, com o vento do dia
+                : LivingWorld.Simulation.Invention.AirCrossing.Cheaper(world, null, household.Value, water, origin, destination, extra);
         }
         return Math.Max(0, cost);
     }

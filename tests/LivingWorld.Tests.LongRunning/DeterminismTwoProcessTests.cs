@@ -174,6 +174,16 @@ public class DeterminismTwoProcessTests
     }
 
     [Fact]
+    public void Same_seed_flies_the_same_designs_across_two_separate_processes()
+    {
+        string a = RunCommand("air-hash 3 17280"); // #178: ideias, provas, falhas e os ids do que voa
+        string b = RunCommand("air-hash 3 17280");
+
+        Assert.Equal(a, b);
+        Assert.True(int.Parse(a.Split(';')[1]) > 0, "nada voou: o teste não mediu nada");
+    }
+
+    [Fact]
     public void Same_seed_inherits_the_same_looks_across_two_separate_processes()
     {
         string a = RunCommand("appearance-hash 5 17280");

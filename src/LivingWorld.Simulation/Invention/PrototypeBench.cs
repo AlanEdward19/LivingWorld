@@ -245,7 +245,7 @@ public static class PrototypeBench
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
         bool carry = work.Payload[0] == 'C';
-        if (!carry && work.Payload[0] != 'P') return; // a técnica é da cidade: espalha-se por vínculo
+        if (!carry && work.Payload[0] is not ('P' or 'A')) return; // a técnica é da cidade: espalha-se por vínculo
         int r = rules.SightRadius, looked = 0;
         for (int dy = -r; dy <= r; dy++)
             for (int dx = -r; dx <= r; dx++)

@@ -29,6 +29,7 @@ public static class DemographyReportCommand
             agricultureRules: AgricultureSwitch.AgricultureRules(), economyRules: AgricultureSwitch.EconomyRules(), crimeRules: CrimeSwitch.CrimeRules(),
             extraordinary: powers?.Invoke(), cityLayout: CityLayoutSwitch.Rules(), climateRules: WeatherSwitch.ClimateRules(), // AD-173, AD-180
             naturalWaterRules: CityLayoutSwitch.NaturalWaterRules(), // AD-185
+            costWeights: Environment.GetEnvironmentVariable("LW_REGION") == "1" ? ScenarioRunner.RegionalCostWeights : null, // #178: o mapa de região, onde a água custa horas
             presenceRules: PresenceSwitch.Rules(), // #68
             dearthRules: DearthSwitch.Rules(), // #191
             observe: powers is null ? null : world => { powerTallies[i] = new PowerGeneticsReport.Tally(world); return null; },

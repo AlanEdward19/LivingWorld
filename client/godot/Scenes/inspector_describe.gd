@@ -151,6 +151,8 @@ static func item(store, id: int, design: Variant) -> Dictionary:
 
 const ITEM_LOADS := {"less": "Leva menos do que uma pessoa carrega", "same": "Leva o que uma pessoa carrega", "more": "Leva mais do que uma pessoa carrega",
 	"none": "Não serve para levar nada"}
+## #178: a peça que voa, com o vento de hoje.
+const ITEM_LIFTS := {"less": "Hoje sobe, mas não leva uma pessoa", "same": "Hoje leva uma pessoa pelo ar", "more": "Hoje leva uma pessoa pelo ar", "none": "Hoje não sobe"}
 const ITEM_WEAR := {"good": "está em bom estado", "worn": "está gasto", "failing": "está quase quebrando"}
 
 
@@ -158,9 +160,13 @@ const ITEM_WEAR := {"good": "está em bom estado", "worn": "está gasto", "faili
 static func item_reading(reading: Variant) -> String:
 	if not (reading is Dictionary):
 		return ""
-	var lines: Array[String] = ["%s · %s" % [String(ITEM_LOADS.get(String(reading.get("load", "")), "")), String(ITEM_WEAR.get(String(reading.get("wear", "")), ""))]]
+	var flies := bool(reading.get("flies", false))
+	var lines: Array[String] = ["%s · %s" % [String((ITEM_LIFTS if flies else ITEM_LOADS).get(String(reading.get("load", "")), "")), String(ITEM_WEAR.get(String(reading.get("wear", "")), ""))]]
 	if reading.get("massG") != null:
-		lines.append("Pesa %s · carga máxima %s" % [PackView.weight_text(int(reading.massG)), PackView.weight_text(int(reading.get("capacityG", 0)))])
+		lines.append(("Pesa %s · ergue %s com o vento de hoje" if flies else "Pesa %s · carga máxima %s") % [PackView.weight_text(int(reading.massG)), PackView.weight_text(int(reading.get("capacityG", 0)))])
+		if flies:
+			var short := int(reading.get("personShortG", 0))
+			lines.append("Leva você" if short <= 0 else "Falta erguer %s para levar você" % PackView.weight_text(short))
 		lines.append("Falta %d%% da vida para quebrar" % roundi(float(reading.get("lifeLeftPm", 0)) / 10.0))
 	return "\n".join(lines)
 

@@ -24,6 +24,7 @@ public static class DesignWorkshop
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
         var perf = PhysicsEvaluator.Evaluate(design.Parts, rules, rules.ReferenceRiderKg);
+        if (ledger.IsAir(design.Id)) perf = perf with { BuildMinutes = ledger.FlightOf(design, rules).BuildMinutes }; // #178
         if (RawMaterials.On(world))
         {
             // #176: o trabalho de fazer, mais o de colher só o que se colheu; sem todo o material a encomenda espera
@@ -159,13 +160,14 @@ public static class DesignWorkshop
         double skill = InventionSystem.Skill(npc, rules);
         var rng = ctx.OneShot($"build-{npc.Id.Value}-{now}");
         int noise = (int)(rules.ManufacturingNoisePm * (100 - skill) / 100 + (1000 - order.FidelityPm) / 4);
-        var built = DesignSearch.AsBuilt(design.Parts, rules.Materials, noise, rng);
+        var built = DesignSearch.AsBuilt(design.Parts, rules.AllMaterials, noise, rng);
         byte function = ledger.FunctionOf(design.Id);
         bool carry = CarryInvention.IsCarryFamily(function); // AD-147: recipiente passa pela sonda de conter; AD-153: veículo, pela de terra
         var perf = carry ? default : PhysicsEvaluator.Evaluate(built, rules, InventionSystem.RiderKg(npc, rules));
         var held = function == CarryInvention.Function ? PhysicsEvaluator.Contain(built, rules) : default;
         var hauled = function == HaulInvention.Function ? PhysicsEvaluator.Haul(built, rules) : default;
-        bool works = function == HaulInvention.Function ? hauled.Works : carry ? held.Works : perf.Works;
+        var aloft = function == AirInvention.Function ? AirInvention.Check(world, npc, built) : FailureMode.None; // #178: a sonda de ar
+        bool works = function == AirInvention.Function ? aloft == FailureMode.None : function == HaulInvention.Function ? hauled.Works : carry ? held.Works : perf.Works;
         if (carry && !works)
         {
             world.InventionTally.BuildFailures++;
@@ -182,7 +184,7 @@ public static class DesignWorkshop
             world.InventionTally.BuildFailures++;
             if (order.MarketId is not null) world.InventionTally.SaleBuildFailures++;
             Salvage(world, npc, design.Parts);
-            InventionSystem.Fail(world, ctx, npc, mind, perf.Failure, null, now, build: true);
+            InventionSystem.Fail(world, ctx, npc, mind, function == AirInvention.Function ? aloft : perf.Failure, null, now, build: true);
             int i = ledger.MindIndex(npc.Id.Value); // desanima: só volta a tentar daqui a uns meses
             ledger.PutMind(ledger.Minds[i] with { BusyUntilTick = now + rules.RetryAfterFailureMonths * world.Calendar.HoursPerMonth });
             return;

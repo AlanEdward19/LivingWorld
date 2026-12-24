@@ -13,7 +13,10 @@ public static class InventionIntake
 {
     private const string DeathSource = "NpcDeath";
 
-    public static void OnTravelArrived(WorldState world, Npc npc, CellCoord origin, CellCoord destination, long tick)
+    /// <summary>O que a água entre os dois lugares cobra de quem a atravessou. #872: quem vira ou larga a ida no meio paga o trecho; <paramref name="heading"/> é para
+    /// onde ia, e a ida inteira (que saiu em <paramref name="startMs"/>) diz se foi pelo ar.</summary>
+    public static void OnTravelArrived(WorldState world, Npc npc, CellCoord origin, CellCoord destination, long tick,
+        Scheduling.TickContext? ctx = null, long? startMs = null, CellCoord? heading = null)
     {
         int water = LivingWorld.Simulation.Cities.Streets.StreetRoutes.WaterCells(world, origin, destination); // AD-176: a da rota real
         if (water == 0) return;
@@ -22,6 +25,11 @@ public static class InventionIntake
         var best = npc.Household is { } h ? Gear.CraftOf(world, npc, h.Value) : default; // #176: a que está com a pessoa
         int craft = best.SpeedMmS;
         var (foot, byCraft) = WaterCrossing.Hours(world, water, craft);
+        if (rules.Air is not null && npc.Household is { } house && AirCrossing.Flown(world, npc, house.Value, craft, origin, heading ?? destination, startMs ?? npc.ActionStartedAtMs) is { } flown) // #178
+        {
+            AirCrossing.OnArrived(world, ctx, npc, destination, flown.How, flown.SavedHours * water / flown.Water);
+            return;
+        }
         if (craft > 0 && byCraft < foot)
         {
             world.InventionTally.CraftWaterTrips++;
@@ -35,6 +43,7 @@ public static class InventionIntake
         // #214: minutos inteiros de vau; o vau de menos de um minuto (as poças da vila em metros, ~1,5 m cada) não pesa — arredondar fazia 30 s valerem um minuto
         int minutes = (int)Math.Floor(foot * 60);
         if (minutes <= 0) return;
+        if (rules.Air is not null) AirInvention.Crossed(world, npc, water); // #178: a água que ela quer vencer
         int index = ledger.MindIndex(npc.Id.Value);
         var mind = index >= 0 ? ledger.Minds[index] : new InventionMind(npc.Id.Value, 0, 0, 0, 0, Domain.Invention.FailureMode.None, null, 0);
         ledger.PutMind(mind with { FrustrationMinutes = (int)Math.Min(int.MaxValue / 2, (long)mind.FrustrationMinutes + minutes) });
@@ -124,6 +133,7 @@ public static class InventionIntake
         var ledger = world.Invention!;
         int mind = ledger.MindIndex(npcId);
         if (mind >= 0) ledger.Minds.RemoveAt(mind);
+        ledger.ForgetAir(npcId); // #178
         Messages.Forget(world, npcId); // #187
         var forgotten = new List<int>();
         for (int i = ledger.Known.Count - 1; i >= 0; i--)
