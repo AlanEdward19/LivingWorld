@@ -162,11 +162,11 @@ public sealed class CrimeSystem : ISimulationSystem
     {
         double fromGuards = Math.Min(1.0, (guards?.GetValueOrDefault(npc.City.Value) ?? 0) * world.TheftRules.GuardEffect);
         fromGuards = Math.Max(fromGuards, CityWatch.TheftEffect(world, npc.City)); // #165: a guarda da cidade
-        if (!world.CrimeOn || !world.CrimeRules!.Justice.Enabled) return 0.5 * fromGuards * BiasMechanic.RulesOf(world, npc).LossRatioOf(npc.Personality); // #163: ser pego é a perda
+        if (!world.CrimeOn || !world.CrimeRules!.Justice.Enabled) return 0.5 * fromGuards;
         double city = Justice.CityDeterrence(world, npc.City, now);
         double own = PsycheMechanic.Strongest(world, npc, LifeEventKind.Punished, now) / 100.0;
-        return world.CrimeRules.Justice.DeterrenceWeight * Math.Max(Math.Max(city, own), fromGuards)
-            * BiasMechanic.RulesOf(world, npc).LossRatioOf(npc.Personality);
+        // #163: o medo de ser punido pesa mais em quem sente mais a perda; a guarda na rua estorva qualquer um por igual
+        return world.CrimeRules.Justice.DeterrenceWeight * Math.Max(Math.Max(city, own) * BiasMechanic.RulesOf(world, npc).LossRatioOf(npc.Personality), fromGuards);
     }
 
     /// <summary>Furto planejado: só quem o temperamento leva além da barreira moral (mais a dissuasão); a miséria multiplica.</summary>

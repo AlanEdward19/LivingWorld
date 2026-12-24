@@ -30,9 +30,9 @@ internal static class BiasMechanic
 {
     public static BiasRules RulesOf(WorldState world) => world.NeedsRules.Psyche.BiasesOrDefault;
 
-    /// <summary>As regras que pesam em <paramref name="npc"/>: quem o jogador conduz não sofre viés, a escolha e o dinheiro são de quem conduz. O que ele
-    /// faz e vê ainda vira hábito e preço sabido (<see cref="Began"/>, <see cref="SawPrice"/>), para quando ninguém o conduzir.</summary>
-    public static BiasRules RulesOf(WorldState world, Npc npc) => npc.ControllerId is null ? RulesOf(world) : BiasRules.Disabled;
+    /// <summary>As regras que pesam em <paramref name="npc"/>: em ordem do jogador (também a de ficar parado) não há viés, a escolha e o dinheiro são de quem
+    /// conduz; o corpo que ele devolveu ao motor vive como um igual sem jogador. O que se faz e se vê ainda vira hábito e preço sabido.</summary>
+    public static BiasRules RulesOf(WorldState world, Npc npc) => npc.ControlledAction is null ? RulesOf(world) : BiasRules.Disabled;
 
     public static BiasSnapshot SnapshotOf(WorldState world, Npc npc, long tick, double marketDanger)
     {

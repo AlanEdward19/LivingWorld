@@ -309,7 +309,7 @@ public class PowerTollTests
         int Uses(ulong seed, string harms)
         {
             var a = Of(seed, Taxed($"\"StrainPerUse\": 0{harms}", costs: "\"carrier.hunger:1\"", effects: "\"npc.health:1\"", extra: ""), "dom", player: false);
-            for (int hour = 0; hour < 10 * a.World.Calendar.HoursPerDay && a.Hero.IsAlive; hour++)
+            for (int hour = 0; hour < 20 * a.World.Calendar.HoursPerDay && a.Hero.IsAlive; hour++) // 20 dias: em 10, três das vinte não usavam nem o barato e o empate não compara nada
             {
                 a.Hero.SetSocial(0, a.World.CurrentDate.TotalHours); // sozinho nos dois mundos: o mesmo motivo para usar
                 a.Clock.Tick(a.World);

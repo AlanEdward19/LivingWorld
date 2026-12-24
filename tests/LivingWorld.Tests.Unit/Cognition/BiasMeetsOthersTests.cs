@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -10,7 +11,7 @@ using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Unit.Cognition;
 
-/// <summary>#163 com o que veio de outras frentes: quem o jogador conduz não sofre viés, e quem está preso ou depende de cuidado não abre negócio
+/// <summary>#163 com o que veio de outras frentes: a ordem do jogador não sofre viés, e quem está preso ou depende de cuidado não abre negócio
 /// nem parte, por mais que o temperamento o empurre.</summary>
 public class BiasMeetsOthersTests
 {
@@ -31,13 +32,17 @@ public class BiasMeetsOthersTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Biases_weigh_on_who_decides_alone_and_never_on_who_the_player_conducts(bool conducted)
+    public void Biases_weigh_on_who_decides_alone_and_never_on_an_order_of_the_player(bool conducted)
     {
         var (world, npc) = Loose();
         npc.CreditWallet(new Money(1000));
         long tick = world.CurrentDate.TotalHours;
-        BiasMechanic.Began(world, npc, LivingWorld.Domain.Behavior.ActionType.Work, tick);
-        if (conducted) Assert.True(npc.Incarnate("alan").IsSuccess);
+        BiasMechanic.Began(world, npc, ActionType.Work, tick);
+        if (conducted)
+        {
+            Assert.True(npc.Incarnate("alan").IsSuccess);
+            npc.SetControlledAction(ActionType.Buy);
+        }
 
         Assert.Equal(conducted, BiasMechanic.PatienceOf(world, npc) == 1);
         Assert.Equal(conducted, BiasMechanic.DareOf(world, npc) == 1);
@@ -46,8 +51,8 @@ public class BiasMeetsOthersTests
         BiasMechanic.OnPayday(world, npc, 400, tick);
         Assert.Equal(conducted, npc.Wallet.Amount == before); // o dinheiro de quem é conduzido não some no dia do pagamento
 
-        npc.ReleaseController();
-        Assert.NotEqual(1, BiasMechanic.PatienceOf(world, npc)); // solto, volta a ser quem é
+        npc.SetControlledAction(null);
+        Assert.NotEqual(1, BiasMechanic.PatienceOf(world, npc)); // devolvido ao motor, volta a ser quem é
     }
 
     [Theory]
