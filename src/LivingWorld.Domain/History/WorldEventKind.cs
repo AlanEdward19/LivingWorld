@@ -540,4 +540,36 @@ public enum WorldEventKind
     /// <summary>#144: alguém próximo soube de uma morte que não viu — payload: <c>quemSoubeId|mortoId|como (testemunha, procura, conversa,
     /// vila)|deQuemOuviuId (-1 se ninguém em especial)|horasDepois</c>.</summary>
     DeathNewsHeard,
+
+    /// <summary>#966: o céu e o mar avisam que vem vendaval — payload: <c>ventoEmDécimosDeMetroPorSegundo (o da chegada)|horasAntes</c>.</summary>
+    GaleWarning,
+
+    /// <summary>#966: o vendaval passou — payload: <c>ventoEmDécimosDeMetroPorSegundo (o maior)|horas</c>.</summary>
+    GalePassed,
+
+    /// <summary>#166: o povo reconheceu uma doença que não existia (terceiro caso) — payload:
+    /// <c>doençaId|nome|origem|maeId (vazio = nenhuma)|especie (vazio = nenhuma)|cidadeId</c> (origem: Mutation, Animal).</summary>
+    DiseaseEmerged,
+
+    /// <summary>#166: a doença nova circula há anos: é da terra — payload: <c>doençaId|nome|casos|mortes</c>.</summary>
+    DiseaseBecameEndemic,
+
+    /// <summary>#166: uma doença que o mundo criou deixou de existir — payload: <c>doençaId|nome|casos|mortes|diasQueDurou</c>.</summary>
+    DiseaseExtinct,
+
+    /// <summary>#166: alguém de fora do mundo (console, cenário) soltou uma doença nele — payload:
+    /// <c>doençaId|nome|cidadeId|npcIds</c>.</summary>
+    DiseaseIntroduced,
+
+    /// <summary>#166: por medo da doença, uma casa com doente se fechou — payload: <c>casaId|quemDecidiuId|doenteId|doençaId</c>.</summary>
+    HouseholdQuarantined,
+
+    /// <summary>#179: nasceu um animal de tração numa casa — payload: <c>animalId|espécie|casaId|cidadeId</c>.</summary>
+    DraftAnimalBorn,
+
+    /// <summary>#179: morreu um animal de tração — payload: <c>animalId|espécie|casaId|cidadeId|causa (fome, velhice, doenca, solto)</c>.</summary>
+    DraftAnimalDied,
+
+    /// <summary>#179: uma casa vendeu um animal de tração a outra — payload: <c>animalId|espécie|casaVendedoraId|casaCompradoraId|preço</c>.</summary>
+    DraftAnimalSold,
 }

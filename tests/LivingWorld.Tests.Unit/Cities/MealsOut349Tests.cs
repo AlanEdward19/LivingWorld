@@ -394,7 +394,12 @@ public class MealsOut349Tests
     /// <summary>Sábado de manhã, a feira aberta e a Marina livre em casa, com comida até a renda e dinheiro só para parte da lista da feira.</summary>
     private static (Run Run, Household Home, HouseFood Food) SaturdayShort(bool body, double days)
     {
-        var (run, home, food) = House(hour: 8, body: body);
+        var (run, home, food) = House(hour: 8, body: body, edit: root =>
+        {
+            // #1027: vende quem não tem emprego. Com a chance de todos, nesta semente era a própria Marina quem vendia, e ela só voltava com a feira já fechada
+            var sellers = SandboxFixtures.Shopping349(root)["groceries"]!["stores"]!.AsArray().Select(x => x!["fair"]).First(f => f is not null)!["sellers"]!;
+            (sellers["chance"], sellers["jobless"]) = (0.0, 1.0);
+        });
         var world = run.World;
         RunUntil(run, () => world.CurrentDate.TotalMilliseconds >= (5 * 24 + 8) * (long)WorldMillis.PerHour && food.Trip is null && CriticalNeeds.AtHomeNow(world, run.Marina) && !CareerWork.IsAway(world, run.Marina), hours: 200);
         long now = world.CurrentDate.TotalMilliseconds, price = world.Workplaces.Single(w => w.LocationType.Id == Fair).Prices[Food];

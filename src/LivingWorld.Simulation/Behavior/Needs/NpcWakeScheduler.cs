@@ -67,9 +67,13 @@ public static class NpcWakeScheduler
         bool waterBound = current == ActionType.Travel && (LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
                 || LivingWorld.Simulation.Population.Presence.Encounters.OnTheWay(world, npc)) // #68: a ida ao encontro é igual
             && world.Invention is { } carry && !carry.CarriesOrHolds(npc.Id.Value);
+        bool freightBound = !waterBound && LivingWorld.Simulation.Economy.Supply.Freight.OnTheWay(world, npc); // #179: o frete também segue até chegar
+        waterBound |= freightBound;
         Consider(ref next, ref cause, NextNeedWake(npc.HungerNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: feeding || waterBound), WakeCause.NeedCrossing);
         if (waterBound)
             Consider(ref next, ref cause, NextThresholdCrossing(npc.HungerNeed, now, LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit), WakeCause.NeedCrossing);
+        if (freightBound)
+            Consider(ref next, ref cause, NextThresholdCrossing(npc.ThirstNeed, now, LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit), WakeCause.NeedCrossing);
         Consider(ref next, ref cause, NextNeedWake(npc.ThirstNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: feeding || waterBound), WakeCause.NeedCrossing);
         Consider(ref next, ref cause, NextNeedWake(npc.SleepNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: resting || waterBound), WakeCause.NeedCrossing);
         Consider(ref next, ref cause, waterBound ? NextNeedWake(npc.SocialNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: true)
@@ -228,10 +232,14 @@ public static class NpcWakeScheduler
         bool waterBound = current == ActionType.Travel && (LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
                 || LivingWorld.Simulation.Population.Presence.Encounters.OnTheWay(world, npc)) // #68: a ida ao encontro é igual
             && world.Invention is { } carry && !carry.CarriesOrHolds(npc.Id.Value);
+        bool freightBound = !waterBound && LivingWorld.Simulation.Economy.Supply.Freight.OnTheWay(world, npc); // #179: o frete também segue até chegar
+        waterBound |= freightBound;
         double urgency = needsRules.UrgencyThreshold;
         Consider(ref next, ref cause, NeedWakeMs(npc.HungerNeed, nowMs, urgency, feeding || waterBound), WakeCause.NeedCrossing);
         if (waterBound)
             Consider(ref next, ref cause, CrossingMs(npc.HungerNeed, nowMs, LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit), WakeCause.NeedCrossing);
+        if (freightBound)
+            Consider(ref next, ref cause, CrossingMs(npc.ThirstNeed, nowMs, LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit), WakeCause.NeedCrossing);
         Consider(ref next, ref cause, NeedWakeMs(npc.ThirstNeed, nowMs, urgency, feeding || waterBound), WakeCause.NeedCrossing);
         Consider(ref next, ref cause, NeedWakeMs(npc.SleepNeed, nowMs, urgency, resting || waterBound), WakeCause.NeedCrossing);
         long social = CrossingMs(npc.SocialNeed, nowMs, urgency);
@@ -275,6 +283,9 @@ public static class NpcWakeScheduler
             // depois da saída, e só então dormia, comia ou começava o turno. Quem mudou de motivo no meio do caminho e já andou o bastante para o destino novo chega no próximo tick
             if (travelArrivalMs is { } reach && reach < next && !(npc.TravelLegTo is { } to && world.IsExtraordinaryConstructCell(to))) { next = Math.Max(nowMs + 1, reach); cause = WakeCause.TravelArrival; }
         }
+        // #958: o corpo conduzido à toa não recomeça a ação: passadas as horas dela, ficava sempre "atrasado" e só olhava de hora em hora (o aviso da saúde saiu 57 min depois da linha).
+        // #908: sem o catálogo ninguém mais pergunta pelo fim da luta nem pela reserva cheia, atrasado ou não
+        if (npc.ControllerId is not null && LivingWorld.Simulation.Objects.CriticalNeeds.DueMs(world, npc, nowMs) is var due && due < next) { next = due; cause = WakeCause.NeedCrossing; }
         world.WakeCounters.RecordScheduled(npc.Id.Value, cause, npc.CurrentAction);
 
         double reaction = AttributeMechanic.ReactionSpeedMultiplier(world, npc);

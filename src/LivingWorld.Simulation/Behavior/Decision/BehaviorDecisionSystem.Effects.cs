@@ -230,6 +230,8 @@ public sealed partial class BehaviorDecisionSystem
             return true;
         }
 
+        if (LivingWorld.Simulation.Economy.Relief.DearthKitchen.TryServe(world, npc, tick)) return true; // #191: a panela do celeiro
+
         var household = npc.Household is { } householdId ? world.FindHousehold(householdId) : null;
         // AD-147: a despensa fica em casa. Longe dela, come e bebe do que leva; sem isso, só a ração da oficina onde trabalha
         if (household is not null && !justBought && LivingWorld.Simulation.Invention.PersonalCarry.PantryOutOfReach(world, npc, household))
@@ -450,6 +452,7 @@ public sealed partial class BehaviorDecisionSystem
         {
             if (cut > 0) LivingWorld.Simulation.Invention.PersonalCarry.FeltCargoCut(world, npc, household, market.Location, cut, cargoStart - cargo);
             LivingWorld.Simulation.Invention.InventionMarket.NoteTrip(world, household, market.Location, cargoStart, cargo, cut); // AD-153
+            if (cargoStart != long.MaxValue) LivingWorld.Simulation.Invention.Transport.Bought(world, npc, household, market.Location, cargoStart - cargo); // #179: a compra pesa na volta
             if (cut > 0 && world.InventionRules!.MarketTrip.ReturnByLeftUnits)
             {
                 world.Invention!.SetLeftUnitsAtMarket(household.Id.Value, econ.FoodResourceId, leftFood);
@@ -472,14 +475,16 @@ public sealed partial class BehaviorDecisionSystem
         return (int)Math.Min(MaxProvisionDays, Math.Max(PurchaseDaysOfSupply, Math.Ceiling(ProvisionTargetDays + tripDays) + ProvisionSlackDays));
     }
 
+    private static bool IsWell(WorldState world, Workplace shop, ResourceType water) =>
+        world.EconomyCatalog.Recipes.TryGetValue(shop.LocationType.Id, out var recipe) && recipe.Outputs.ContainsKey(water.Id);
+
     /// <summary>Poço da aldeia: sem dinheiro, a casa leva água para uns dias de graça, só o que o estoque da oficina tem, e só de
     /// uma oficina cuja receita produz água (um mercado qualquer não dá água). O estoque muda de lugar (oficina para despensa),
     /// nada some nem nasce, e a retirada entra no livro de trocas com valor 0 (não é venda, mas é movimento).</summary>
     private static bool DrawFromWell(
         WorldState world, Workplace well, LivingWorld.Domain.Population.Family.Household household, ResourceType water, ref long cargo, ref long cut)
     {
-        if (!world.EconomyCatalog.Recipes.TryGetValue(well.LocationType.Id, out var recipe) || !recipe.Outputs.ContainsKey(water.Id))
-            return false;
+        if (!IsWell(world, well, water)) return false;
 
         // só enche o que falta: casa com a água dos próximos dias não esvazia o estoque do dono do poço
         long wanted = Math.Max(WellMinimumDraw, household.Members.Count * WellDaysOfSupply) - household.Stock.GetValueOrDefault(water);

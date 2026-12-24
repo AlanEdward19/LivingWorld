@@ -98,6 +98,7 @@ public sealed partial class BehaviorDecisionSystem
     internal static bool NeedsRestocking(WorldState world, Npc npc, MarketIndex marketIndex, bool duringWork = false, bool ask = false)
     {
         var economy = world.EconomyRules;
+        if (!duringWork && FetchesWashWater(world, npc, marketIndex)) return true;
         if (!economy.Enabled || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)) return false; // #298: a casa do sandbox vai ao mercado pela lista dela
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return false;
         var provisioning = world.NeedsRules.Provisioning;
@@ -161,6 +162,17 @@ public sealed partial class BehaviorDecisionSystem
             || (!waterFetched && Affords(npc, market, economy.WaterResourceId, waterStock, members, target, shortfall));
     }
 
+    /// <summary>#908: quem não tem teto vai à banca pela água do banho (<see cref="LivingWorld.Simulation.Objects.HomeLife.LacksWashWater"/>); sem moeda, só se ela é também o poço
+    /// (<see cref="DrawFromWell"/>). Quem dorme não levanta por isso.</summary>
+    internal static bool FetchesWashWater(WorldState world, Npc npc, MarketIndex marketIndex)
+    {
+        if (npc.ExtraNeeds is null || !world.EconomyRules.Enabled || npc.CurrentAction == ActionType.Sleep || !LivingWorld.Simulation.Objects.HomeLife.LacksWashWater(world, npc)) return false;
+        if (NearestProvisionMarket(world, world.FindHousehold(npc.Household!.Value)!, marketIndex) is not { } market) return false;
+        var water = new ResourceType(world.EconomyRules.WaterResourceId);
+        return market.Stock.GetValueOrDefault(water) > 0 && market.Prices.TryGetValue(water, out var price) && price > 0
+            && (npc.Wallet.Amount >= price || IsWell(world, market, water));
+    }
+
     /// <summary>AD-182 (08c item 147): o resto deixado na banca vale a volta antecipada se soma ao menos
     /// <see cref="LivingWorld.Domain.Invention.MarketTripRules.ReturnMinDays"/> de consumo da casa num recurso; com menos, a casa
     /// espera a despensa pedir a compra de sempre (a marca sem unidades, do poço ou de snapshot antigo, também). Regra desligada: volta.</summary>
@@ -219,6 +231,8 @@ public sealed partial class BehaviorDecisionSystem
             ? ActionType.Travel
         : LivingWorld.Simulation.Invention.FishingOuting.HomewardOf(world, npc) is not null // #176: o peixe não espera
             ? ActionType.Travel
+        : LivingWorld.Simulation.Economy.Supply.Freight.OnTheWay(world, npc) // #179: o portador na estrada segue
+            ? ActionType.Work
         // #68: o encontro marcado vai no tempo livre; o que não pode esperar (ou já começou) passa à frente do turno e do sono
         : GoesToEncounter(world, npc, routineAction is ActionType.Work or ActionType.Sleep, ask)
             ? ActionType.Travel
