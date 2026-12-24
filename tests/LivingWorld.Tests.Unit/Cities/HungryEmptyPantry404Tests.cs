@@ -126,10 +126,12 @@ public class HungryEmptyPantry404Tests
     [Trait("Speed", "Slow")]
     public void Whoever_lies_down_exhausted_sleeps_a_whole_block_instead_of_pieces()
     {
-        var now = Measure(null);
-        var before = Measure(root => SleepFirst396Tests.NoSleepFirst(SandboxFixtures.WithoutMealsOut349(root))); // #349: o controle sem a comida de fora (com ela a fome o acorda menos: 25 h em 6 dias, mas um sono de 11)
-        string table = $"com sleepFirst {now}; sem {before}";
-        Assert.True(now.LongestSleep >= 7 && now.SleepHours >= 36, table); // 38 h em 6 dias e 7 h seguidas (sem sleepFirst: 16 h, 4 seguidas)
-        Assert.True(now.SleepHours > before.SleepHours && now.LongestSleep > before.LongestSleep, table);
+        // #468: uma semente só empata por sorte (a 263, no bairro em metros: 48 h nos dois braços). Na soma das 24: 1156 h contra 1100, e 224 contra 211 no maior sono seguido
+        const int Seeds = 24;
+        Week[] now = new Week[Seeds], before = new Week[Seeds];
+        Parallel.For(0, Seeds * 2, i => (i % 2 == 0 ? now : before)[i / 2] = Measure(i % 2 == 0 ? null : root => SleepFirst396Tests.NoSleepFirst(SandboxFixtures.WithoutMealsOut349(root)), (ulong)(263 + i / 2))); // #349: o controle sem a comida de fora
+        string table = $"com sleepFirst {string.Join(" / ", now.AsEnumerable())}; sem {string.Join(" / ", before.AsEnumerable())}";
+        Assert.All(now, w => Assert.True(w.LongestSleep >= 7 && w.SleepHours >= 36, table));
+        Assert.True(now.Sum(w => w.SleepHours) > before.Sum(w => w.SleepHours) && now.Sum(w => w.LongestSleep) > before.Sum(w => w.LongestSleep), table);
     }
 }
