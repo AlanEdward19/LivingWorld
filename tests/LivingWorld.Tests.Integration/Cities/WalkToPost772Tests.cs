@@ -78,14 +78,14 @@ public class WalkToPost772Tests
             {
                 if (npc.TravelStand is not { } stand || npc.TravelLegTo != stand || !seen.Add((npc.Id.Value, npc.ActionStartedAtMs))) continue;
                 double body = BodyMechanic.MovementCostMultiplier(world, npc);
-                long whole = Mobility.TravelMs(world, npc, npc.CurrentLocation, stand, body), street = Mobility.TravelMs(world, npc, npc.CurrentLocation, stand, body, step: true);
-                if (street <= 1000 || LotOf(world, npc.CurrentLocation) is { } home && home == LotOf(world, stand)) continue; // o mínimo de um segundo, ou nem sai do prédio
-                var path = StreetRoutes.PathOf(world, npc.CurrentLocation, stand);
+                long whole = Mobility.TravelMs(world, npc, npc.TravelOrigin, stand, body), street = Mobility.TravelMs(world, npc, npc.TravelOrigin, stand, body, step: true);
+                if (street <= 1000 || LotOf(world, npc.TravelOrigin) is { } home && home == LotOf(world, stand)) continue; // o mínimo de um segundo, ou nem sai do prédio
+                var path = StreetRoutes.PathOf(world, npc.TravelOrigin, stand);
                 int sill = path.Count - 1; // a soleira: a última célula da rota antes do lote do posto
                 if (LotOf(world, stand) is { } lot)
                     while (sill > 0 && LotOf(world, path[sill]) == lot) sill--;
                 double drawn = path[sill] == stand ? 0 : MovementCost.Between(world.Map, path[sill], stand) * body * WorldMillis.PerHour;
-                Assert.True(Math.Abs(whole - street - drawn) <= Math.Max(2, drawn * 0.05), $"{npc.Id} {npc.CurrentLocation}→{stand}: {whole - street} ms dentro do lote, desenhados {drawn:F0}");
+                Assert.True(Math.Abs(whole - street - drawn) <= Math.Max(2, drawn * 0.05), $"{npc.Id} {npc.TravelOrigin}→{stand}: {whole - street} ms dentro do lote, desenhados {drawn:F0}");
                 if (drawn > 0) inside++;
                 else outside++;
             }
@@ -114,14 +114,14 @@ public class WalkToPost772Tests
             foreach (var npc in world.AliveNpcIndex.Travellers())
             {
                 if (npc.TravelStand is not { } stand || npc.TravelLegTo != stand) continue;
-                long own = Owner(npc.CurrentLocation), end = Owner(stand), at = Owner(PlayerGround.PoseOf(world, npc));
+                long own = Owner(npc.TravelOrigin), end = Owner(stand), at = Owner(PlayerGround.PoseOf(world, npc));
                 Assert.True(at == 0 || at == own || at == end, $"{npc.Id} no prédio {at} a caminho de {stand}, {world.CurrentDate}");
                 checkedPoses++;
                 if (!seen.Add((npc.Id.Value, npc.ActionStartedAtMs))) continue;
-                var route = StreetRoutes.PathOf(world, npc.CurrentLocation, stand);
+                var route = StreetRoutes.PathOf(world, npc.TravelOrigin, stand);
                 var way = StreetRoutes.AroundBuildings(world, route);
                 if (way.Count == 0 || Length(way) <= Length(route) * 1.02) continue;
-                long street = Mobility.TravelMs(world, npc, npc.CurrentLocation, stand, BodyMechanic.MovementCostMultiplier(world, npc)), taken = npc.TravelLegEndMs - npc.ActionStartedAtMs;
+                long street = Mobility.TravelMs(world, npc, npc.TravelOrigin, stand, BodyMechanic.MovementCostMultiplier(world, npc)), taken = npc.TravelLegEndMs - npc.ActionStartedAtMs;
                 Assert.True(Math.Abs(taken - street * Length(way) / Length(route)) <= 2 + taken * 0.01, $"{npc.Id}: {taken} ms, a rota {street} ms, a volta {Length(way) / Length(route):F2}× mais longa");
                 around++;
             }

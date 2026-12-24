@@ -38,15 +38,16 @@ public static class TravelPose
         return Along(world, npc, to, endMs, atMs);
     }
 
-    /// <summary>A célula da rota de <see cref="Npc.CurrentLocation"/> a <paramref name="to"/> na fração do tempo entre a saída e
+    /// <summary>A célula da rota de <see cref="Npc.TravelOrigin"/> a <paramref name="to"/> na fração do tempo entre a saída e
     /// <paramref name="endMs"/>.</summary>
     private static CellCoord Along(WorldState world, Npc npc, CellCoord to, long endMs, long atMs)
     {
         long startMs = npc.ActionStartedAtMs;
-        if (to == npc.CurrentLocation || atMs <= startMs || endMs <= startMs) return npc.CurrentLocation;
+        var from = npc.TravelOrigin; // #614: de onde o corpo partiu
+        if (to == from || atMs <= startMs || endMs <= startMs) return from;
         if (atMs >= endMs) return to;
         var path = TripPath(world, npc, to);
-        if (path.Count == 0) return npc.CurrentLocation;
+        if (path.Count == 0) return from;
         long index = (path.Count - 1) * (atMs - startMs) / (endMs - startMs);
         return path[(int)Math.Clamp(index, 0, path.Count - 1)];
     }
@@ -54,8 +55,8 @@ public static class TravelPose
     /// <summary>As células da viagem em curso: a gravada de hora em hora (<see cref="HourlyLeg"/>) segue a pé pela escada de antes, mesmo que um
     /// poder apareça no meio dela (#660); as outras, as do voo ou as do chão (ADR-0073: quem voa vai por cima).</summary>
     private static IReadOnlyList<CellCoord> TripPath(WorldState world, Npc npc, CellCoord to) => HourlyLeg(npc)
-        ? PathOf(world, npc.CurrentLocation, to, stairs: true)
-        : LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripCells(world, npc, npc.CurrentLocation, to);
+        ? PathOf(world, npc.TravelOrigin, to, stairs: true)
+        : LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripCells(world, npc, npc.TravelOrigin, to);
 
     /// <summary>A rota real entre dois lugares, guardada por par (depende só do mapa e da rede de ruas, que o carimbo de rotas
     /// acompanha): o viajante não refaz o caminho a cada tick fino.</summary>
@@ -136,22 +137,23 @@ public static class TravelPose
         long startMs = npc.ActionStartedAtMs, endMs = npc.TravelLegEndMs;
         long id = npc.Id.Value;
         if (cache.Steps.TryGetValue(id, out var step) && now < step.NextMs && step.StartMs == startMs && step.EndMs == endMs
-            && step.From == npc.CurrentLocation && step.To == to)
+            && step.From == npc.TravelOrigin && step.To == to)
             return;
         var (cell, next) = Step(world, npc, to, endMs, now);
         index.SetPose(npc, cell);
-        cache.Steps[id] = new WorldState.PoseStep(startMs, npc.CurrentLocation, to, endMs, next);
+        cache.Steps[id] = new WorldState.PoseStep(startMs, npc.TravelOrigin, to, endMs, next);
     }
 
     /// <summary>A célula de agora (a mesma de <see cref="Along"/>) e o primeiro instante em que ela muda.</summary>
     private static (CellCoord Cell, long NextMs) Step(WorldState world, Npc npc, CellCoord to, long endMs, long atMs)
     {
         long startMs = npc.ActionStartedAtMs;
-        if (to == npc.CurrentLocation || endMs <= startMs) return (npc.CurrentLocation, long.MaxValue);
-        if (atMs <= startMs) return (npc.CurrentLocation, startMs + 1);
+        var from = npc.TravelOrigin;
+        if (to == from || endMs <= startMs) return (from, long.MaxValue);
+        if (atMs <= startMs) return (from, startMs + 1);
         if (atMs >= endMs) return (to, long.MaxValue);
         var path = TripPath(world, npc, to);
-        if (path.Count < 2) return (path.Count == 0 ? npc.CurrentLocation : path[0], endMs);
+        if (path.Count < 2) return (path.Count == 0 ? from : path[0], endMs);
         long span = endMs - startMs, segments = path.Count - 1;
         long index = Math.Clamp(segments * (atMs - startMs) / span, 0, segments);
         long next = index >= segments ? endMs : startMs + ((index + 1) * span + segments - 1) / segments;
