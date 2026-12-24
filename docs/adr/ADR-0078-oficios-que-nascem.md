@@ -5,7 +5,7 @@
 - **Decisores**: orquestração (por delegação do dono), agente da #96
 
 ## Contexto
-A [ADR-0013](ADR-0013-open-emergence.md) diz que o motor cria a estrutura e a LLM só dá o nome. Ofício e habilidade ainda eram catálogo fixo do período: por mais
+A [ADR-0013](ADR-0013-emergencia-aberta-motor-estrutura-llm-nome.md) diz que o motor cria a estrutura e a LLM só dá o nome. Ofício e habilidade ainda eram catálogo fixo do período: por mais
 que uma vila vivesse de um trabalho novo, ele nunca virava ofício, e o autor de um mundo não podia declarar o seu sem mexer no motor.
 
 ## Decisão
@@ -19,7 +19,7 @@ que uma vila vivesse de um trabalho novo, ele nunca virava ofício, e o autor de
   emigra por falta de emprego, e continua podendo ser contratado pelo ofício que tinha antes.
 - **Esquecer é reversível**: sai do que se escolhe, do lugar e da tabela de salários; se a prática volta, volta o mesmo, com o mesmo id. Id nunca é reusado.
 
-## Escolhas da orquestração, a confirmar pelo dono
+## Escolhas da orquestração, por delegação do dono (reversíveis)
 1. O bloco `EmergentTrades` nasce **desligado**; ligar por padrão depende de a corrida de 100 anos passar em 20 sementes.
 2. O nome proposto por LLM só existe na conta do jogador e só se ele ligou a LLM (`LLM_PROVIDER` `claude` ou `ollama`; o padrão é regra).
 3. O contrato novo (campos em `Dynamics`, o bloco e `GET /world/catalog`) é só adição opcional.
