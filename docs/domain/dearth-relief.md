@@ -26,6 +26,8 @@ Enquanto o celeiro raciona, a fazenda põe comida pronta para fora todo dia.
    Sem isso a panela fechava com o trigo maduro no campo e quem ceifava em jejum deixava metade dele cair. Se o campo não dá para tudo,
    a mesa fica com `TableShareOfReaping` do que se corta: com nada, a vila morria na ceifa e deixava a semente guardada para ninguém.
    A mesa é uma por cidade e vai até a comida de um dia, somando os celeiros de todas as fazendas.
+   A metade (0,5) é escolha de projeto, sem fonte. Quase não pesa, porque o limite de um dia vale antes: com 0,25, 0,5 e 0,75 as mortes de fome
+   em 24 sementes × 5 anos dão 27, 24 e 24 na vila e 3, 3 e 3 na cidade média (colheita 2,2); 20, 22 e 22 e 30, 30 e 30 (colheita 1,9).
 9. **A sede de quem foi até lá**: quem está diante da banca e vê que ela não tem água vai à fonte, mesmo com moeda no bolso.
 10. **Nada vai para a despensa como estoque**: o grão guardado fica no celeiro, sob guarda.
 11. **Quem pensa em mudar de cidade** compara os dias de comida até a ceifa: a despensa por morador, mais a parte das bocas que a panela serve
