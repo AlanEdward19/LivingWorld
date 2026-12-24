@@ -9,6 +9,9 @@ herdam: o que a vida fez não passa para eles. Números em `PsycheRules.Personal
 - Em torno de 50, em sino, com desvio de 18 pontos (`BirthSpread`), no lugar do sorteio uniforme.
 - A herança segue o modelo de sempre: média dos pais, mais segregação com metade da variância da população, mais sorteio próprio, no
   peso do cenário. A variância se mantém de geração em geração.
+- Quem se parece se gosta mais, e a hora de acordar segue o temperamento. As duas contas foram calibradas com traços espalhados por igual;
+  por isso comparam a diferença na régua da população (`GapScale`). Sem ela, em sino, todos se gostariam mais e acordariam juntos.
+- O traço que o autor escreve fica exatamente como escrito: não recebe a mudança da idade.
 
 ## Amadurecer
 A cada aniversário, dos 18 aos 75, a pessoa anda um ano na curva declarada (`Maturation`), em passo próprio (de nada a duas vezes
@@ -46,9 +49,15 @@ Muitos traços pesam na mesma escolha; cada um tem ao menos um desfecho seu (`Tr
 | Aversão ao risco | guarda mais dias de comida |
 
 ## Fontes
-Roberts, Walton e Viechtbauer 2006 (maturação); Josef et al. 2016 (risco); Sparrow et al. 2021 (altruísmo); Srivastava et al. 2003 (desvio);
-Specht et al. 2011 e Bleidorn et al. 2018 (acontecimentos); Barrick e Mount 1991; Judge e Kammeyer-Mueller 2012; Kimball 1990. Todas a
-conferir; ambição, lealdade e o tamanho das marcas são escolha do modelo.
+**Direção conferida no resumo publicado** (os pontos por idade não foram conferidos no texto completo):
+- Roberts, Walton e Viechtbauer 2006: disciplina e estabilidade sobem pela vida adulta; a abertura cede depois dos 50.
+- Srivastava et al. 2003: disciplina e amabilidade sobem dos 21 aos 60. O desvio de 18 pontos ao nascer não aparece no resumo.
+- Josef et al. 2016: o gosto pelo risco cai com a idade, com trajetória diferente em cada pessoa.
+- Sparrow et al. 2021: os mais velhos são mais altruístas (g = 0,61 entre jovens e velhos).
+- Bleidorn, Hopwood e Lucas 2018: acontecimentos podem mudar a personalidade, mas a evidência de como e quando ainda é preliminar.
+
+**Não conferidas:** Specht et al. 2011; Barrick e Mount 1991; Judge e Kammeyer-Mueller 2012 (o que a ambição faz com o treino); Kimball 1990.
+**Escolha do modelo:** ambição, lealdade e o tamanho de todas as marcas da vida.
 
 ## Ver também
 [npc.md](npc.md) · [genetics-and-family.md](genetics-and-family.md) · [inner-life.md](inner-life.md) · [behavior.md](behavior.md)
