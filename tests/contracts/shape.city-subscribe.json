@@ -497,6 +497,7 @@
           "carrierId?": "number",
           "deadId": "number",
           "designId?": "number",
+          "fellMs?": "number",
           "fetcherId?": "number",
           "heirHouseholdId?": "number",
           "householdId?": "number",

@@ -637,6 +637,14 @@ public class ApiContractTests
                     obj.Clear();
                     foreach (var (key, value) in ordered) obj[key] = value;
                 }
+                // #904: `fellMs` do objeto no chão só vem no que caiu do céu (a amostra não tem): opcional tipado
+                if (obj.ContainsKey("deadId") && obj.ContainsKey("units") && !obj.ContainsKey("fellMs?"))
+                {
+                    obj["fellMs?"] = "number";
+                    var ordered = obj.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => (p.Key, p.Value)).ToList();
+                    obj.Clear();
+                    foreach (var (key, value) in ordered) obj[key] = value;
+                }
                 foreach (var child in obj.Select(p => p.Value).ToList()) Walk(child);
             }
             else if (n is JsonArray arr)
