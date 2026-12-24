@@ -15,7 +15,7 @@ Blocos que passaram a poder ser declarados (ausentes = o padrão de sempre; `Sce
 |---|---|
 | `Family` | risco do parto e do recém-nascido, namoro, enxoval |
 | `Unions` | separação, luto, tabu de parentesco, intimidade |
-| `Crime` | violência, quem julga, pena, herança |
+| `Crime` | violência, quem julga, pena, corte e guarda (`Court`), herança |
 | `Invention`, `CropYear` | além de `Enabled`, os números de cada regra |
 | `Emergence.Known` | técnicas que o mundo já sabe no primeiro dia: `[{"Category": "paving", "Axes": [7, 7, 5]}]` |
 | `Reproduction.Contraception.PostponeUntilAgeYears` | até que idade quem tem contraceptivo adia o primeiro filho (0 = não adia) |

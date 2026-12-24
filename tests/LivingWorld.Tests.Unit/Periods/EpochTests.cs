@@ -49,6 +49,20 @@ public class EpochTests
         Assert.True(ScenarioLoaderV2.LoadWorld(root.ToJsonString()).IsSuccess);
     }
 
+    /// <summary>#165: a corte diz o mesmo que a justiça da época: onde ninguém manda não há corte nem guarda, e onde o castigo não fere o corpo a
+    /// pena mais grave é a cadeia, tenha a pessoa quantas condenações tiver.</summary>
+    [Theory]
+    [MemberData(nameof(Ids))]
+    public void The_court_of_an_epoch_agrees_with_its_justice(string id)
+    {
+        var world = ScenarioLoaderV2.LoadWorld(Root(id).ToJsonString()).Value.Item1;
+        var justice = world.CrimeRules!.Justice;
+        if (justice.Authority == LivingWorld.Domain.Crime.JusticeAuthority.None) { Assert.Null(world.CrimeRules.CourtOn); return; }
+        if (justice.CorporalHarm > 0) return;
+        var theft = new LivingWorld.Simulation.Crime.CrimeCase { Kind = LivingWorld.Simulation.Crime.CrimeKind.Theft, Value = 1_000_000 };
+        Assert.Equal(LivingWorld.Simulation.Crime.SentenceDegree.Jail, LivingWorld.Simulation.Crime.CourtSession.DegreeOf(world, theft, 50, 40));
+    }
+
     [Theory]
     [MemberData(nameof(Ids))]
     public void A_field_nobody_reads_is_refused_in_an_epoch(string id)

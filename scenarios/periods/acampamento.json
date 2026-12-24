@@ -71,6 +71,7 @@
   "Enabled": true,
   "Violence": { "QuarrelPerYear": 0.016, "LethalChance": 0.04 },
   "Justice": { "Authority": "None" },
+  "Court": { "Enabled": false },
   "Inheritance": { "SpouseShare": 0.5, "WorkplaceToEldestSon": false, "DisputeChance": 0.1 }
  },
  "Theft": { "Enabled": true, "DiscoveryChance": 0.6 },

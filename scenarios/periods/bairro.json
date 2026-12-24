@@ -97,6 +97,7 @@
    "ExecutionShare": 0,
    "BanishAfterConvictions": 1000
   },
+  "Court": { "FlogFrom": 1000, "BanishFrom": 1000 },
   "Inheritance": { "SpouseShare": 0.5, "WorkplaceToEldestSon": false, "DisputeChance": 0.15 }
  },
  "Theft": { "Enabled": true, "DiscoveryChance": 0.5 },
