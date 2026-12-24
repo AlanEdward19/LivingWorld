@@ -183,6 +183,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PowerAwakened] = "Uma capacidade extraordinária despertou em alguém",
             [WorldEventKind.GaleWarning] = "O céu fecha no horizonte: vem vendaval",
             [WorldEventKind.GalePassed] = "O vendaval passou: a rua volta a encher",
+            [WorldEventKind.PowerWeakened] = "Alguma coisa enfraqueceu quem tem uma capacidade extraordinária",
         };
 
     public static string Describe(WorldEventKind kind) =>
