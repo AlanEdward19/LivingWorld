@@ -339,16 +339,21 @@ public class PowerWeaknessTests
         Assert.Equal(flies, a.Hero.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel);
     }
 
-    [Fact]
-    public void A_silenced_power_is_not_offered_nor_used_in_the_daily_life_of_an_npc()
+    /// <summary>#1209: a fraqueza sem regra vale aqui como a que tem regra, e como já valia para o jogador.</summary>
+    [Theory]
+    [InlineData("\"Powers\": [\"cura\"]")]
+    [InlineData(null)]
+    public void A_silenced_power_is_not_offered_nor_used_in_the_daily_life_of_an_npc(string? rule)
     {
         string heal = Power("cura", "\"npc.sleep:5\"", extra: Weak);
-        var a = Of(3, $"{Strong}, {heal}", "cura", player: false, block: Origins(Emitter("brasa", 1, 1), Rule("brasa", "\"Powers\": [\"cura\"]")));
+        var a = Of(3, $"{Strong}, {heal}", "cura", player: false, block: rule is null ? $"\"Origins\": {{ \"Emitters\": [{Emitter("brasa", 1, 1)}] }}" : Origins(Emitter("brasa", 1, 1), Rule("brasa", rule)));
         bool Offered() => LivingWorld.Simulation.Extraordinary.Opportunity.PowerOpportunityProvider.ApplicableTo(a.World, a.Hero, a.Ctx.CurrentTick).Any(o => o.PowerId == "cura");
         bool Works() => LivingWorld.Simulation.Extraordinary.Engine.ExtraordinaryInvocationEngine.InvokeAuthored(a.World, a.Ctx, a.Hero.Id, "cura", a.Hero.Id).IsSuccess;
         Assert.Equal((true, true), (Offered(), Works()));
         Place(a.World, a.Hero, Near);
         Assert.Equal((false, false), (Offered(), Works()));
+        Place(a.World, a.Hero, Away);
+        Assert.Equal((true, true), (Offered(), Works()));
     }
 
     // --- o corpo ---

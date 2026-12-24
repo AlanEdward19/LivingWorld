@@ -64,7 +64,9 @@ public static partial class ScenarioRunner
     public static readonly PopulationRules DefaultPopulationRules = PopulationRules.Create(
         DefaultLifeTable, fertilityMinAge: 16, fertilityMaxAge: 45, annualConceptionChance: 0.25, gestationDays: 270,
         conditionalInitialMortality: true)
-        .Value ?? throw new InvalidOperationException("population rules default inválida — bug no cenário, não no gerador");
+        .Value is { } populationDefaults
+        ? populationDefaults with { Transitions = ReproductiveTransitionRules.PreIndustrial } // #161: mundo novo nasce com as transições do corpo
+        : throw new InvalidOperationException("population rules default inválida — bug no cenário, não no gerador");
 
     // Conteúdo real do cenário medieval: decaimento por hora tal que sede
     // (33h) e sono (67h) esgotam antes de fome (50h) sem comer/dormir — pressão de sobrevivência
@@ -462,15 +464,16 @@ public static partial class ScenarioRunner
     /// <summary>#166: a cena do golden em que nenhuma doença nova surge: o mundo é o de antes da doença dinâmica, byte a byte.</summary>
     public const string DiseaseEvolutionOff = "disease-evolution-off";
 
+    /// <summary>#161: a cena do golden sem tristeza no cuidado, sem ciclo que falha e sem gêmeos idênticos: o mundo de antes, byte a byte.</summary>
+    public const string ReproductionExtrasOff = "reproduction-extras-off";
+
     public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string scenario = "default")
     {
-        var rules = scenario switch
-        {
-            "default" => null,
-            DiseaseEvolutionOff => LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null },
-            _ => throw new ArgumentException($"cena desconhecida: {scenario}"),
-        };
-        var (world, clock) = Create(seed, diseaseRules: rules);
+        if (scenario is not ("default" or DiseaseEvolutionOff or ReproductionExtrasOff)) throw new ArgumentException($"cena desconhecida: {scenario}");
+        // cada cena desligada desliga também a regra que veio depois da dela: o hash gravado segue provando o mundo de antes dela
+        var (world, clock) = Create(seed,
+            diseaseRules: scenario == DiseaseEvolutionOff ? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null } : null,
+            populationRules: scenario is ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultPopulationRules with { Transitions = null } : null);
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }

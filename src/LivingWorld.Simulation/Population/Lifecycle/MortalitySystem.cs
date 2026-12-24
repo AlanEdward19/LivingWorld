@@ -163,9 +163,17 @@ public sealed class MortalitySystem : ISimulationSystem
         var lactation = physiology.Lactation;
         double ageDays = Math.Max(0, tick - npc.BirthDate.TotalHours) / (double)world.Calendar.HoursPerDay;
         // quem já existia quando o mundo começou (sem gestação registrada) não teve a amamentação simulada
-        if (lactation.Enabled && npc.GestationAtBirthDays is not null && ageDays < lactation.WeaningEndDays
-            && (npc.LastNursedTick is not { } nursed || tick - nursed > lactation.NursedRecentlyDays * world.Calendar.HoursPerDay))
-            multiplier *= lactation.UnnursedHazardByAgeMonths.At(ageYears * world.Calendar.MonthsPerYear);
+        if (lactation.Enabled && npc.GestationAtBirthDays is not null && ageDays < lactation.WeaningEndDays)
+        {
+            // #161: com a mãe triste e ninguém que cubra, o risco de quem não mama entra na parte do cuidado que falta
+            double missing = npc.LastNursedTick is not { } nursed || tick - nursed > lactation.NursedRecentlyDays * world.Calendar.HoursPerDay
+                ? 1 : LivingWorld.Simulation.Health.PostpartumCare.Deficit(world, npc, tick);
+            if (missing > 0)
+            {
+                double unnursed = lactation.UnnursedHazardByAgeMonths.At(ageYears * world.Calendar.MonthsPerYear);
+                multiplier *= missing >= 1 ? unnursed : 1 + (unnursed - 1) * missing;
+            }
+        }
         return multiplier;
     }
 
