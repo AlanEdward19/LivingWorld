@@ -345,6 +345,11 @@ public class TheftTests
 
         new CrimeSystem().HandleEvent(world, Ctx(world, sink), new LivingWorld.Simulation.Scheduling.ScheduledEvent(1, 1, CrimeSystem.SystemName, payload));
 
+        // #164: quem furta vai a pé; a chegada é outro evento do mesmo autor
+        Assert.Equal(kind == "T" && !conducted, world.Crime!.ErrandOf(actor.Id.Value) is not null);
+        if (world.Crime.ErrandOf(actor.Id.Value) is { } trip)
+            new CrimeSystem().HandleEvent(world, Ctx(world, sink), new LivingWorld.Simulation.Scheduling.ScheduledEvent(2, 2, CrimeSystem.SystemName, $"{Errands.Prefix}|{actor.Id.Value}|{trip.DepartMs}"));
+
         Assert.Equal(!conducted, sink.Of(kind == "T" ? WorldEventKind.TheftCommitted : WorldEventKind.Assault).Any());
     }
 }

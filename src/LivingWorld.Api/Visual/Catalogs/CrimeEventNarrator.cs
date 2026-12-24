@@ -81,6 +81,7 @@ public static class CrimeEventNarrator
             "espolio" => "do que ficou no chão", // #164
             "artefato" => $"de {who(1)}",
             "peca" => $"da casa de {who(1)}",
+            "celeiro" => "do celeiro",
             _ => $"da caixa da oficina de {who(1)}",
         };
         string what = at(4) switch { "moeda" => $"{at(5)} moedas", "peca" => "uma peça", "artefato" => "um objeto que dá poder", _ => $"{at(5)} de {at(4)}" };

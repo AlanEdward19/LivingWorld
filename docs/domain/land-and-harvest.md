@@ -61,7 +61,8 @@ não comprava: a primeira casa a chegar levava a semana inteira do pouco que sa�
 - O preço já sobe com a escassez (`MarketPricingSystem`). Medir o de antes: `LW_AG=olddearth`.
 - **Tentado e retirado**: socorro em grão da cidade (o tesouro comprava do celeiro e entregava às casas cuja moeda não compra).
   Por cima da ração do dia, adiantava o consumo e matava no fim da carestia (4,6× as mortes de fome); de dentro da ração, 2,5×
-  as mortes de fome e +38% de furtos (80 × 15). A causa não foi isolada (pedido de issue no AD-182).
+  as mortes de fome e +38% de furtos (80 × 15). As causas e a saída
+  estão em [dearth-relief.md](dearth-relief.md) (#191).
 
 ## Grão que move braços, preço e reserva (AD-191)
 - **A lavoura vale o grão na escolha de emprego** (`AgricultureRules.FieldLaborValue`, `LaborValueIndex`): fora da ceifa, o que a mão
