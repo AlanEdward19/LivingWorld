@@ -452,6 +452,20 @@ public static class HomeLifeLoader
             }
 
             double retryMin = 0; // #278: de quanto em quanto tempo quem cruzou uma linha e não achou como se atender tenta de novo
+            WashWorkRule? washWork = null; // #1223: o serviço na banca em troca da água do banho
+            if (co["washWork"] is { } wwn)
+            {
+                if (wwn is not JsonObject ww || !Number(ww["minutes"], out double wwMin) || wwMin is < 5 or > 480 || wwMin != Math.Floor(wwMin))
+                    return Result<NeedCatalog?>.Fail("NeedCritical.washWork.minutes: minutos inteiros de 5 a 480");
+                if (!Number(ww["minAgeYears"], out double wwAge) || wwAge is < 0 or > 100 || wwAge != Math.Floor(wwAge))
+                    return Result<NeedCatalog?>.Fail("NeedCritical.washWork.minAgeYears: anos inteiros de 0 a 100");
+                if (!Number(ww["sleepAbove"], out double wwSleep) || wwSleep is < 0 or > 100)
+                    return Result<NeedCatalog?>.Fail("NeedCritical.washWork.sleepAbove: nível de 0 a 100");
+                if (ww["label"] is not JsonValue wwl || !wwl.TryGetValue(out string? wwLabel) || string.IsNullOrWhiteSpace(wwLabel))
+                    return Result<NeedCatalog?>.Fail("NeedCritical.washWork.label: texto obrigatório");
+                washWork = new WashWorkRule((int)wwMin, (int)wwAge, wwSleep, wwLabel);
+            }
+
             if (co["retryMin"] is not null && (!Number(co["retryMin"], out retryMin) || retryMin is < 0 or > 60)) return Result<NeedCatalog?>.Fail("NeedCritical.retryMin: minutos de 0 a 60");
             Dictionary<string, string>? said = null; // #278: as frases do diário do cuidado
             if (co["said"] is JsonObject sd)
@@ -465,7 +479,8 @@ public static class HomeLifeLoader
             critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure, (int)retryMin, said,
                 sleepFirst, // #396
                 co["eatByUse"] is JsonValue ebu && ebu.TryGetValue(out bool byUse) && byUse, // #410
-                vitalFirst); // #443
+                vitalFirst, // #443
+                washWork);
         }
 
         AutoLightRules? autoLight = null; // #274: a luz que acende sozinha
