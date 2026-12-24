@@ -118,6 +118,16 @@ public sealed record HaulRules
     public int GrassKgPerHa { get; init; } = 2500;
     public int GrassGrowthPm { get; init; } = 400;
 
+    /// <summary>O que brota por mês mesmo no pasto rapado: parte (‰) do pasto cheio, da raiz e da semente que ficaram.</summary>
+    public int BareGrassPm { get; init; } = 10;
+
+    /// <summary>Quanto come o que ainda cresce (‰ do adulto) e que parte (‰) da gestação, no fim dela, a fêmea não trabalha.</summary>
+    public int YoungFeedPm { get; init; } = 500;
+    public int RestBeforeBirthPm { get; init; } = 167;
+
+    /// <summary>Quanto (‰ do preço) vale o animal sem doma nenhuma: o domado vale o preço inteiro.</summary>
+    public int UntrainedPricePm { get; init; } = 500;
+
     /// <summary>Quantos animais adultos da mesma espécie uma casa mantém; o que passa disso, vende.</summary>
     public int KeepPerHome { get; init; } = 2;
 
@@ -144,6 +154,9 @@ public sealed record HaulRules
     public int PracticePm { get; init; } = 30;
     public int TeachStepPm { get; init; } = 40;
     public int TaughtUpToPm { get; init; } = 700;
+
+    /// <summary>Idade (anos) a partir da qual quem mora junto aprende a lida.</summary>
+    public int LearnerMinAgeYears { get; init; } = 7;
 
     /// <summary>As espécies de tração e de carga do mundo; vazio = só gente puxa.</summary>
     public IReadOnlyList<DraftSpecies> Animals { get; init; } =
@@ -187,8 +200,11 @@ public sealed record HaulRules
             (nameof(UpkeepFeedPm), UpkeepFeedPm), (nameof(ConditionStepPm), ConditionStepPm), (nameof(OldDeathPm), OldDeathPm),
             (nameof(BreedUntilPm), BreedUntilPm), (nameof(FirstOwnerSkillPm), FirstOwnerSkillPm), (nameof(NoviceHandlingPm), NoviceHandlingPm),
             (nameof(TrainFromPm), TrainFromPm), (nameof(PracticePm), PracticePm), (nameof(TeachStepPm), TeachStepPm), (nameof(TaughtUpToPm), TaughtUpToPm),
+            (nameof(BareGrassPm), BareGrassPm), (nameof(YoungFeedPm), YoungFeedPm), (nameof(RestBeforeBirthPm), RestBeforeBirthPm),
+            (nameof(UntrainedPricePm), UntrainedPricePm),
         ];
         foreach (var (name, value) in shares) if (value is < 0 or > 1000) return $"Haul.{name}: de 0 a 1000";
+        if (LearnerMinAgeYears is < 0 or > 150) return "Haul.LearnerMinAgeYears: de 0 a 150";
         if (ThinDeathTimes is < 1 or > 1000) return "Haul.ThinDeathTimes: de 1 a 1000";
         if (CartingPm is < 0 or > 1000) return "Haul.CartingPm: de 0 a 1000";
         if (FreightPatienceDays < 1) return "Haul.FreightPatienceDays: deve ser > 0";

@@ -23,6 +23,9 @@ Cada cidade tem um pasto comum finito, com crescimento logístico, parado com ne
 deixa de trabalhar, não cruza e morre. O filhote só obedece depois de domado por quem na casa sabe lidar com animal; o saber se aprende
 lidando e passa a quem mora junto. A casa com adultos demais vende a quem não tem. Eventos: nascimento, morte (com causa) e venda.
 
+Os limiares e as taxas (corpo que trabalha e que cruza, ração que mantém, velhice, doma, ensino, preço do não domado) são dado do bloco:
+`HaulRules`, um campo com sua unidade para cada um. Fora da faixa, o cenário não abre e o erro diz o campo.
+
 ## Frete
 O insumo de uma oficina (ou o material da cidade) só chega se um empregado do comprador, ou de quem vende, for buscar. Ele paga e pega na
 banca, e entrega na volta; no caminho a carga está nas mãos dele e na conta do mundo. Sem portador, nada chega. `Freight: false` volta ao

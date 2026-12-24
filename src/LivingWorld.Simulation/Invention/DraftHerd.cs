@@ -22,7 +22,7 @@ internal static class DraftHerd
     /// <summary>Puxa ou carrega agora: adulto, domado e com corpo; a fêmea no fim da prenhez descansa.</summary>
     internal static bool Works(WorldState world, in DraftAnimal a) =>
         world.InventionRules!.Haul is { } haul && haul.SpeciesOf(a.Species) is { } s && a.TrainedPm >= haul.ObeysPm && a.ConditionPm >= haul.FitPm && Adult(world, a, s)
-        && (a.DueTick == 0 || a.DueTick - world.CurrentDate.TotalHours > Hours(world, s.GestationDays) / 6);
+        && (a.DueTick == 0 || a.DueTick - world.CurrentDate.TotalHours > Hours(world, s.GestationDays) * haul.RestBeforeBirthPm / 1000);
 
     internal static void Month(WorldState world, TickContext ctx)
     {
@@ -105,7 +105,7 @@ internal static class DraftHerd
             long kg = p < 0 ? full : pastures[p].Kg;
             bool grows = world.FindCity(city) is not { } c || WeatherNow.RowAt(world, c.Location) is not { } row
                 || WeatherNow.Ground(world.ClimateRules.Weather!, row) is not (GroundWeather.Snow or GroundWeather.Frozen);
-            if (grows && full > 0) kg = Math.Min(full, kg + Math.Max(full / 100, haul.GrassGrowthPm * kg / 1000 * (full - kg) / full));
+            if (grows && full > 0) kg = Math.Min(full, kg + Math.Max(full * haul.BareGrassPm / 1000, haul.GrassGrowthPm * kg / 1000 * (full - kg) / full));
             long need = 0;
             foreach (var a in herd) if (a.City == city) need += NeedKg(world, a);
             long eaten = Math.Min(kg, need);
@@ -127,9 +127,9 @@ internal static class DraftHerd
         pastures.Sort((a, b) => a.City.Value.CompareTo(b.City.Value));
     }
 
-    /// <summary>Quilos de matéria seca do mês; o que ainda cresce come a metade.</summary>
-    private static long NeedKg(WorldState world, in DraftAnimal a) => world.InventionRules!.Haul!.SpeciesOf(a.Species) is not { } s ? 0
-        : (long)s.MassKg * s.FeedPm * world.Calendar.DaysPerMonth / 1000 / (Adult(world, a, s) ? 1 : 2);
+    /// <summary>Quilos de matéria seca do mês; o que ainda cresce come menos.</summary>
+    private static long NeedKg(WorldState world, in DraftAnimal a) => world.InventionRules!.Haul is not { } haul || haul.SpeciesOf(a.Species) is not { } s ? 0
+        : (long)s.MassKg * s.FeedPm * world.Calendar.DaysPerMonth / 1000 * (Adult(world, a, s) ? 1000 : haul.YoungFeedPm) / 1000;
 
     private static void Breed(WorldState world, TickContext ctx)
     {
@@ -187,7 +187,7 @@ internal static class DraftHerd
             }
             ledger.PutDrover(best.Id.Value, skill + Math.Max(1, haul.PracticePm * (1000 - skill) / 1000));
             foreach (var id in home.Members)
-                if (id != best.Id && world.FindNpc(id) is { IsAlive: true } learner && learner.AgeYears(world.CurrentDate) >= rules.MinInventorAgeYears / 2
+                if (id != best.Id && world.FindNpc(id) is { IsAlive: true } learner && learner.AgeYears(world.CurrentDate) >= haul.LearnerMinAgeYears
                     && ledger.DroverSkill(id.Value) is var known && known < skill * haul.TaughtUpToPm / 1000)
                     ledger.PutDrover(id.Value, Math.Min(skill * haul.TaughtUpToPm / 1000, known + haul.TeachStepPm));
         }
@@ -205,7 +205,7 @@ internal static class DraftHerd
         {
             var sold = group.OrderBy(a => a.TrainedPm).ThenBy(a => a.Id).First();
             if (world.FindHousehold(new HouseholdId(sold.HouseholdId)) is not { } seller || world.FindNpc(seller.Head) is not { IsAlive: true } owner) continue;
-            long price = Math.Max(1, haul.SpeciesOf(sold.Species)!.PriceDays * PavingDecision.DayWage(world) * (500 + sold.TrainedPm / 2) / 1000);
+            long price = Math.Max(1, haul.SpeciesOf(sold.Species)!.PriceDays * PavingDecision.DayWage(world) * (haul.UntrainedPricePm + (1000 - haul.UntrainedPricePm) * sold.TrainedPm / 1000) / 1000);
             var buyer = world.Households.Where(h => !h.IsEmpty && !h.IsHomeless && h.City == sold.City && ledger.HerdOf(h.Id.Value) is null
                     && world.FindNpc(h.Head) is { IsAlive: true } head && head.Wallet.Amount >= price + h.Members.Count * InventionMarket.FoodReserveDays)
                 .OrderByDescending(h => h.Members.Any(m => ledger.CarryMindIndex(m.Value) >= 0)).ThenBy(h => h.Id.Value).FirstOrDefault();
