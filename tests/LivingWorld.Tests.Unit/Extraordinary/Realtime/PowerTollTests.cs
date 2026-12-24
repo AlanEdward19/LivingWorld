@@ -323,6 +323,20 @@ public class PowerTollTests
         Assert.True(less >= 18, $"{less}/20: {string.Join(" ", seen)}");
     }
 
+    /// <summary>Morreu do uso no meio da própria decisão: a decisão para ali, ninguém escolhe mais nada por ela.</summary>
+    [Fact]
+    public void Who_dies_of_the_daily_use_decides_nothing_more()
+    {
+        var a = Of(7, Taxed("\"StrainPerUse\": 0, \"Harms\": [{ \"Harm\": \"wound:100\", \"Chance\": 0.2 }]", costs: "\"carrier.hunger:1\"", effects: "\"npc.health:1\"", extra: ""), "dom", player: false);
+        for (int hour = 0; hour < 10 * a.World.Calendar.HoursPerDay && a.Hero.IsAlive; hour++)
+        {
+            a.Hero.SetSocial(0, a.World.CurrentDate.TotalHours);
+            a.Clock.Tick(a.World);
+        }
+        Assert.Contains(PowerToll.UseCause, Assert.Single(Deaths(a, a.Hero)).Payload);
+        Assert.True(a.Hero.ActionStartedAtTick < a.World.CurrentDate.TotalHours, "começou outra ação depois de morta");
+    }
+
     private static void Love(PowerArena a, Npc loved)
     {
         var bond = a.World.GetOrCreateRelationship(new(a.Hero.Id, loved.Id), a.Ctx.CurrentTick);
