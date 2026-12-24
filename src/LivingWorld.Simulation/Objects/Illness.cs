@@ -339,11 +339,9 @@ public static class Illness
         Groceries.RulesOf(world)?.Groceries is { } g && (HomeLife.Value(world, npc, "hunger", ms) ?? 100) < g.LeaveHungerAbove && npc.Household is { } hid && world.FindHousehold(hid) is { } household
         && Groceries.DaysOf(world, g, household, ms) >= Groceries.EmptyDays && BodySymptoms.Refusing(world, npc, "hunger", ms) is null;
 
-    /// <summary>#1147: no passo de uma hora, com fome e a despensa vazia, o dinheiro da comida de um dia da casa não vai para a consulta: o mal-estar é a fome, e a taxa levava as últimas moedas de uma casa em
-    /// jejum. Quem paga as duas coisas vai.</summary>
+    /// <summary>#1147: com fome e a despensa vazia, a consulta espera a comida do dia (<see cref="Groceries.FoodFirst"/>): o mal-estar é a fome.</summary>
     private static bool FoodBeforeFee(WorldState world, Npc npc, long fee, long ms) =>
-        CriticalNeeds.HourChain(world) && Groceries.RulesOf(world)?.Groceries is { } g && CriticalNeeds.HungryNow(world, npc, ms) && npc.Household is { } hid && world.FindHousehold(hid) is { } household
-        && Groceries.DaysOf(world, g, household, ms) < Groceries.EmptyDays && HomePlan.HouseMoney(world, npc) - fee < Groceries.PerDay(g, household) * Groceries.FreshPrice(world, g);
+        CriticalNeeds.HungryNow(world, npc, ms) && Groceries.FoodFirst(world, npc, fee, Groceries.EmptyDays, ms);
 
     /// <summary>A consulta: no horário do posto (a chegada e o fim da consulta dentro dele, num dia de atendimento) e com dinheiro para pagar. O próprio doente vai (deitado de dia, levanta).</summary>
     private static bool TryDoctor(WorldState world, TickContext ctx, IllnessRules rules, IllnessDoctor doctor, Npc npc, long ms, bool urgent)

@@ -46,6 +46,16 @@ public static class Groceries
 
     internal static double PerDay(GroceryRules g, Household household) => Math.Max(1, household.Members.Count) * g.PerMemberPerDay;
 
+    /// <summary>#1147: no passo de uma hora, com menos de <paramref name="belowDays"/> dias de comida em casa, o dinheiro da comida de um dia não vai para o gasto de <paramref name="cost"/> que pode esperar (a consulta,
+    /// a conta): ele levava as últimas moedas, e a casa passava dias em jejum. Quem paga as duas coisas paga.</summary>
+    internal static bool FoodFirst(WorldState world, Npc npc, long cost, double belowDays, long ms) =>
+        CriticalNeeds.HourChain(world) && RulesOf(world)?.Groceries is { } g && npc.Household is { } hid && world.FindHousehold(hid) is { } household
+        && DaysOf(world, g, household, ms) < belowDays && HomePlan.HouseMoney(world, npc) - cost < PerDay(g, household) * FreshPrice(world, g);
+
+    /// <summary>#1147: a conta atrasada espera a comida do dia (<see cref="FoodFirst"/>), até o aviso de despejo.</summary>
+    internal static bool FoodBeforeBill(WorldState world, Npc npc, LivingWorld.Simulation.Careers.BillState bill, long ms) =>
+        !bill.EvictWarned && RulesOf(world)?.Groceries is { } g && FoodFirst(world, npc, bill.Open + bill.Fee, g.TopUp.BelowDays, ms);
+
     /// <summary>Os dias de comida da casa: o que não estragou (a refeição pronta conta; #360: o básico seco também) pelo que a casa come por dia.</summary>
     public static double DaysOf(WorldState world, GroceryRules g, Household household, long ms) =>
         (FoodSpoilage.UsableStock(world, household, g.Resource, ms) + FoodSpoilage.UsableStock(world, household, g.MealResource, ms)

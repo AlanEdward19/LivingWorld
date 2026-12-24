@@ -192,6 +192,30 @@ public class LastHunger1147Tests
         Assert.Equal(goes, went);
     }
 
+    /// <summary>A conta atrasada espera a comida do dia; paga quem tem para as duas, quem tem comida em casa e quem já recebeu o aviso de despejo.</summary>
+    [Theory]
+    [InlineData(70, 1, false, false)]
+    [InlineData(2000, 1, false, true)]
+    [InlineData(70, 40, false, true)]
+    [InlineData(70, 1, true, true)]
+    public void The_late_bill_waits_for_the_food_of_the_day(long coins, int pantry, bool warned, bool pays)
+    {
+        var (world, clock, marina, rafael, home) = Week(7);
+        world.CareersLedger().Bills.RemoveAll(b => b.Household == home.Id.Value);
+        var bill = new BillState { Household = home.Id.Value, Bill = "iptu", Open = 60, Fee = 6, EvictWarned = warned, DueMs = Now(world) - WorldMillis.PerHour, NextIssueDay = 1000 };
+        world.CareersLedger().Bills.Add(bill);
+        for (int h = 0; h < 24 && bill.Open > 0; h++)
+        {
+            Empty(home);
+            home.Deposit(Food, pantry);
+            foreach (var npc in new[] { marina, rafael }) npc.TryDebitWallet(npc.Wallet);
+            rafael.CreditWallet(new Money(coins));
+            clock.Tick(world);
+        }
+
+        Assert.Equal(pays, bill.Open == 0);
+    }
+
     /// <summary>De pé há menos tempo do que leva a marmita: no passo de uma hora esses minutos não existem, e quem acorda na hora de sair leva o almoço.</summary>
     [Fact]
     public void Who_wakes_at_the_hour_of_leaving_still_takes_the_lunchbox()
