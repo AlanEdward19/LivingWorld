@@ -149,7 +149,7 @@ public static class Wardrobe
     private static double? Felt(WorldState world, Npc npc, ClothesRules rules)
     {
         if (world.Weather is null) return null;
-        if (Players.PlayerGround.InsideBuilding(world, npc) is not { } id) return Apparent(world, npc.CurrentLocation) + (npc.BodyTask is { Action: HomeFreight.DriveAction or HomeHaulTrip.RideAction } ? rules.Moments.IndoorC : 0); // #296: a cabine do carro também abriga
+        if (Players.PlayerGround.InsideBuilding(world, npc) is not { } id) return Apparent(world, npc.CurrentLocation) + (npc.BodyTask is { } task && HomeHaulTrip.InCar(task) ? rules.Moments.IndoorC : 0); // #296: a cabine do carro também abriga
         return Apparent(world, WeatherNow.DoorstepOf(world, id) ?? npc.CurrentLocation) + rules.Moments.IndoorC;
     }
 

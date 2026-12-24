@@ -119,6 +119,77 @@ public class DailyCar296Tests
         Until(run, () => run.World.Buildings.All(b => b.Edit?.Trip is null)); // e nenhum ficou perdido
     }
 
+    /// <summary>Quem sai de casa de carro anda da porta até ele, e dele até a porta na volta, à vista; os segundos cabem na hora marcada de chegada e de volta.</summary>
+    [Fact]
+    public void Who_leaves_home_by_car_walks_from_the_door_to_it_and_back_and_the_walk_is_inside_the_time_of_the_trip()
+    {
+        var (run, home, trip) = Out();
+        var (world, marina) = (run.World, run.Marina);
+        var door = PlayerGround.DoorOf(home)!.Value;
+        long walk = trip.Foot!.Count * trip.FootCellMs, back = world.Careers!.Outings!.Single(o => o.Npc == marina.Id.Value).BackMs;
+        Assert.Equal(back, trip.HomeMs + walk);
+        Assert.Equal((door.Door, door.Doorstep), (trip.Foot[0], trip.Foot[1]));
+        Assert.Equal(1, Math.Max(Math.Abs(trip.Foot[^1].X - trip.Route[0].X), Math.Abs(trip.Foot[^1].Y - trip.Route[0].Y))); // acaba ao lado do carro
+        Assert.InRange(trip.FootCellMs, (long)(world.Players.CellM / world.Players.WalkMps * 1000) - 1, (long)(world.Players.CellM / world.Players.WalkMps * 1000) + 1); // no passo de gente
+
+        run.Host.SetAccelerated(false);
+        run.Host.SetManualDelta(250);
+        List<CellCoord> going = [], coming = [];
+        while (Now(world) < back - 1)
+        {
+            bool parked = Now(world) < trip.OutMs || Now(world) >= trip.HomeMs;
+            if (parked)
+            {
+                var state = CityOf(world);
+                var at = state.Npcs.Single(n => n.Id == marina.Id).Location;
+                var list = Now(world) < trip.OutMs ? going : coming;
+                if (list.Count == 0 || list[^1] != at) list.Add(at);
+                Assert.Equal(trip.Route[0], DailyCar.Spot(trip, Now(world))); // o carro espera na vaga
+            }
+            else run.Host.SetManualDelta(Now(world) < trip.HomeMs - 6 * Minute ? 5 * (int)Minute : 250);
+            run.Host.Cycle(run.Service);
+        }
+
+        Assert.Equal(trip.Foot, going);
+        Assert.Equal(trip.Foot.Reverse(), coming);
+        run.Host.SetManualDelta(null);
+        Until(run, () => home.Edit?.Trip is null, 1);
+        Assert.Equal(home.Id.Value, PlayerGround.InsideBuilding(world, marina));
+    }
+
+    /// <summary>Quem busca o móvel de carro e quem vai junto também andam até ele e dele até a porta.</summary>
+    [Fact]
+    public void Who_fetches_the_sofa_and_who_goes_along_walk_to_the_car_and_from_it_to_the_door()
+    {
+        var run = Couple(body: false, startHour: 16, seed: 4226);
+        var world = run.World;
+        var home = HomeOf(world, run.Marina);
+        NpcFetchesFurniture422Tests.BuyAsPlan(world, run.Marina, "sofa");
+        var (door, park) = (PlayerGround.DoorOf(home)!.Value, HomeFreight.FrontOf(world, home)!.Value.Park);
+        Until(run, () => HomeHaulTrip.IsAway(run.Marina) && HomeHaulTrip.IsAway(run.Rafael), 48);
+        run.Host.SetAccelerated(false);
+        run.Host.SetManualDelta(250);
+        Dictionary<long, List<CellCoord>> afoot = new() { [run.Marina.Id.Value] = [], [run.Rafael.Id.Value] = [] };
+        bool drove = false;
+        while (HomeHaulTrip.IsAway(run.Marina))
+        {
+            drove |= HomeFreight.DriverOf(world, home) is not null;
+            foreach (var who in new[] { run.Marina, run.Rafael })
+                if (who.BodyTask is { } task && !HomeHaulTrip.InCar(task) && (afoot[who.Id.Value] is not { Count: > 0 } seen || seen[^1] != who.CurrentLocation)) afoot[who.Id.Value].Add(who.CurrentLocation);
+            if (HomeFreight.DriverOf(world, home) is null) Assert.Equal(park, HomeFreight.CarCell(world, home)); // o carro espera na vaga
+            Assert.Null(DailyCar.GoMs(world, run.Marina, 2 * Hour, 100, 30, Now(world))); // ninguém mais o pega
+            run.Host.Cycle(run.Service);
+        }
+
+        Assert.True(drove);
+        foreach (var cells in afoot.Values)
+        {
+            Assert.Equal((door.Door, door.Doorstep), (cells[0], cells[1]));
+            Assert.Contains(park, cells); // desceu do carro
+            Assert.Equal(door.Doorstep, cells[^1] == door.Door ? cells[^2] : cells[^1]);
+        }
+    }
+
     [Fact]
     public void Who_leaves_by_car_is_seen_driving_the_whole_route_out_and_back_and_the_car_with_them()
     {
@@ -139,7 +210,7 @@ public class DailyCar296Tests
             Assert.Equal(trip.Route, car.Trip.Route);
             var drawn = state.Npcs.SingleOrDefault(n => n.Id == marina.Id);
             var resident = CityProjector.Build(world, marina.City).Value!.Residents.SingleOrDefault(r => r.Id == marina.Id);
-            var spot = DailyCar.Spot(trip, Now(world));
+            var spot = DailyCar.BodySpot(trip, Now(world));
             Assert.Equal(spot, drawn?.Location);
             Assert.Equal(spot, resident?.Location);
             if (spot is { } at) cells.Add(at);
@@ -394,7 +465,8 @@ public class DailyCar296Tests
             Assert.Equal(car, trip?.Driver == rafael.Id.Value);
             if (car)
             {
-                Assert.Equal((job.DepartMs, job.ReturnMs), (trip!.OutMs, trip.HomeMs));
+                long walk = trip!.Foot!.Count * trip.FootCellMs;
+                Assert.Equal((job.DepartMs, job.ReturnMs), (trip.OutMs - walk, trip.HomeMs + walk)); // a pé até o carro, dentro da hora
                 Assert.Null(DailyCar.GoMs(world, run.Marina, 40 * Minute, 0, 20, Now(world))); // o outro fica a pé
                 Until(run, () => HomeOf(world, rafael).Edit?.Trip is null);
                 Assert.InRange(Now(world), trip.HomeMs, trip.HomeMs + 6 * Minute);
@@ -418,6 +490,8 @@ public class DailyCar296Tests
         Drive(run, run.Rafael);
         string after = string.Join('\n', PlayerInteractions.Offers(world, run.Marina).SelectMany(o => o.Uses ?? []).Select(u => u.Name));
         Assert.DoesNotContain("min de carro", after);
+        Assert.Contains("Rafael já vem buscar o carro", HomeCommands.Check(world, run.Marina, home.Id.Value, "drive:shop").Error); // ainda anda da porta até ele
+        Until(run, () => Now(world) >= home.Edit!.Trip!.OutMs);
         Assert.Contains("o carro saiu com Rafael", HomeCommands.Check(world, run.Marina, home.Id.Value, "drive:shop").Error);
         var view = HomeView.Of(world, run.Marina)!.Haul!.Car!;
         Assert.Equal(("Rafael", true), (view.With, view.BackText is { Length: > 0 }));
@@ -521,7 +595,6 @@ public class DailyCar296Tests
         var copy = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(run.World, out _));
         Assert.Equal(WorldSnapshot.CanonicalHash(run.World), WorldSnapshot.CanonicalHash(copy));
         Assert.NotNull(copy.FindBuilding(home.Id)!.Edit!.Trip);
-        Assert.DoesNotContain("FootCellMs", WorldSnapshot.Serialize(run.World)); // quem sai de casa não grava caminhada
 
         static int Strip(JsonNode? node) => node switch
         {

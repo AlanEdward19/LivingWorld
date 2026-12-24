@@ -33,7 +33,7 @@ public sealed record CarSpot(int X, int Y);
 
 /// <summary>#296: o carro da casa na rua numa ida do dia a dia. <c>Route</c>: da vaga de casa até onde ele para ou, com <c>Off</c>, até onde deixa o mapa; anda uma célula a cada <c>CellMs</c>, de <c>OutMs</c> em
 /// diante na ida e chegando à vaga em <c>HomeMs</c> na volta (a posição é conta do relógio). <c>RestX</c>, <c>RestY</c>: onde o corpo de quem dirige fica enquanto está fora, como em toda ida fora do mapa.
-/// <c>Foot</c>: o que quem dirige anda a pé antes de <c>OutMs</c> e, ao contrário, depois de <c>HomeMs</c> (do posto até o carro na vaga de casa, o chamado), uma célula a cada <c>FootCellMs</c>; nulo: sai de casa.</summary>
+/// <c>Foot</c>: o que quem dirige anda a pé antes de <c>OutMs</c> e, ao contrário, depois de <c>HomeMs</c> (da porta de casa, ou do posto no chamado, até o carro na vaga), uma célula a cada <c>FootCellMs</c>; nulo: sem caminho a pé até ele.</summary>
 public sealed record CarTrip(long Driver, long OutMs, long HomeMs, long CellMs, int RestX, int RestY, IReadOnlyList<CellCoord> Route, bool Off,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CellCoord>? Foot = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long FootCellMs = 0);

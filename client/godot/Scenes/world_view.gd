@@ -377,19 +377,25 @@ func _scope_bounds() -> Rect2i:
 	return store.city.get("bounds", Rect2i()) if store.kind == "City" else Rect2i()
 
 
+## #956: na cidade o motor manda só o que está no limite dela ou perto do corpo do jogador: o filtro vai até esse alcance.
+func _reach_bounds() -> Rect2i:
+	var bounds := _scope_bounds()
+	return bounds.grow(store.body_reach) if bounds.size != Vector2i.ZERO else bounds
+
+
 func _rebuild_crops() -> void:
-	crops.bounds_filter = _scope_bounds()
+	crops.bounds_filter = _reach_bounds()
 	crops.rebuild()
 	_rebuild_processes() # trabalho na lavoura desenhada vira barra
 
 
 func _rebuild_fauna() -> void:
-	fauna.bounds_filter = _scope_bounds()
+	fauna.bounds_filter = _reach_bounds()
 	fauna.rebuild()
 
 
 func _rebuild_items() -> void:
-	items.bounds_filter = _scope_bounds()
+	items.bounds_filter = _reach_bounds()
 	items.rebuild()
 
 
@@ -450,6 +456,7 @@ func _rebuild_npcs() -> void:
 func _rebuild_processes() -> void:
 	var started := Time.get_ticks_usec()
 	processes.bounds_filter = store.city.get("bounds", Rect2i()) if store.kind == "City" else Rect2i()
+	processes.power_filter = _reach_bounds()
 	processes.rebuild()
 	FrameCost.add("processes", started) # AD-189: diagnóstico do bench
 
