@@ -14,6 +14,7 @@ const SCREEN_TEXT_PX := 22.0 ## #269: altura máxima do texto do rótulo na tela
 const GLYPH_PX := 64 ## tamanho da fonte desenhada (nítida mesmo encolhida): o tamanho no mundo vem do `pixel_size`
 var labels: Dictionary = {} ## id do prédio -> Label3D
 var shown := false
+var names_on := true ## #1190: desligado no menu de quem observa, nenhum nome de lugar aparece (nem a placa da fachada)
 var _clock := 0.0
 ## #998: na rua (3ª e 1ª pessoa) a parede tapa o nome, e ele só aparece até onde ainda se lê (13 px numa tela de 900). Na vista de cima, por cima de tudo.
 const STREET_REACH := 9.0
@@ -54,6 +55,9 @@ func _process(delta: float) -> void:
 
 ## Esconde os rótulos que cobririam outros pela tela da câmera `camera`: os rótulos de prédio (só quando aparecem) e as placas de texto dos prédios (grupo `building_signs`, o texto da fachada).
 func declutter(camera: Camera3D) -> void:
+	if not names_on:
+		_show_signs(false) # a fachada refeita agora nasce com a placa à vista
+		return
 	var items: Array = []
 	var nodes := {}
 	var height := float(get_viewport().get_visible_rect().size.y) if is_inside_tree() else 900.0
@@ -97,6 +101,18 @@ static func fit_to_screen(label: Label3D, scale_px: float) -> void:
 		Palette.legible(label) # #452: o contorno acompanha a fonte maior (antes ficava fino: 12 px numa fonte de 64)
 	var cap := float(label.get_meta("max_pixel"))
 	label.pixel_size = clampf(SCREEN_TEXT_PX / (float(GLYPH_PX) * maxf(scale_px, 0.001)), cap * 0.2, cap)
+
+
+func set_names(on: bool) -> void:
+	names_on = on
+	visible = on
+	_show_signs(on)
+
+
+func _show_signs(on: bool) -> void:
+	if is_inside_tree():
+		for sign_text in get_tree().get_nodes_in_group(SIGN_GROUP):
+			sign_text.visible = on
 
 
 func rebuild(store, registry, building_nodes: Dictionary) -> void:

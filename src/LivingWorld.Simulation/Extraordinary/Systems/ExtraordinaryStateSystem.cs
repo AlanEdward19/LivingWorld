@@ -231,6 +231,7 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         {
             PowerMobility.Land(world, ctx, npc); // sem estado de portador não há queda: quem estava no ar ou num telhado já está na rua
             PowerPractices.Keep(world, npcId, world.CarrierOf(npcId)!);
+            PowerWeakness.Release(npc, world.CarrierOf(npcId)); // #1155
             world.RemoveExtraordinaryCarrier(npcId);
         }
         else

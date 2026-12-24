@@ -8,6 +8,7 @@ const Look := preload("res://Scenes/npc_look.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Style := preload("res://Scenes/render/street_style.gd")
 const Works := preload("res://Store/work_book.gd")
+const Wells := preload("res://Store/well_book.gd")
 
 const NEAR_PIXELS := 32.0
 
@@ -74,6 +75,10 @@ func hit_at(screen: Vector2) -> Dictionary:
 	var cave = nearest(app.world_view.mines.caves, camera, screen, 26.0)
 	if cave != null:
 		return {"kind": "cave", "id": int(cave)}
+	var well = nearest(app.world_view.wells.positions, camera, screen, 22.0) # #194: o poço pronto ou a cova dele
+	if well != null:
+		var named := String(well).split(":")
+		return Registry.ref(Registry.WELL if named[0] == "well" else Registry.WORK, int(named[1]))
 	var crop = nearest(app.world_view.crops.positions, camera, screen, 22.0)
 	if crop != null:
 		return Registry.ref(Registry.CROP, int(crop))
@@ -205,6 +210,15 @@ func describe(hit: Dictionary) -> String:
 					Registry.STAGE_NAMES.get(String(crop.stage), String(crop.stage)), int(crop.expected)]
 		Registry.ANIMAL, Registry.FAUNA, Registry.LEAVING, Registry.ITEM:
 			return "%s\nclique: ficha" % app.registry.title_of(entity)
+		Registry.WELL:
+			var well = store.wells.get(int(id))
+			if well != null:
+				return "%s · %s\nclique: ficha" % [app.registry.title_of(entity), Wells.summary(well)]
+		Registry.WORK: # #194: a cova do poço (a obra com canteiro é dica do prédio)
+			var work = store.works.get(int(id))
+			if work != null:
+				return "%s · %d%% feita%s\nclique: ficha" % [app.registry.title_of(entity), int(round(float(work.progress) * 100.0)),
+					(" · parada (%s)" % String(work.halt)) if String(work.halt) != "" else ""]
 		Registry.OBJECT:
 			return "%s\nclique: ficha do objeto" % app.registry.title_of(entity)
 		Registry.STREET:
@@ -386,10 +400,26 @@ func sync_card() -> void:
 		node.set_card(true)
 
 
+var _name_node: Node3D ## a pessoa cujo nome saiu de trás da ficha
+
+
+## #1225: o nome sobre a pessoa escolhida sai de trás da ficha aberta. Sem ficha de pessoa à vista não há conta nenhuma.
+func keep_name_clear() -> void:
+	var open: bool = app.inspector != null and app.inspector.npc_panel.is_visible_in_tree()
+	var node: Node3D = app.director.person_node(app.selected_npc) if open and app.director != null else null
+	if is_instance_valid(_name_node) and _name_node != node:
+		_name_node.name_clear_of(Rect2())
+	_name_node = node if node != null and node.has_method("name_clear_of") else null
+	if _name_node != null:
+		_name_node.name_clear_of(app.inspector.get_global_rect().intersection(app.side_panel.get_global_rect()))
+
+
 ## Clique simples abre a ficha; duplo clique entra (prédio ou cidade).
 func pick(screen_position: Vector2, double_click: bool) -> void:
 	var hit: Dictionary = hit_at(screen_position)
 	if hit.is_empty():
+		if not Input.is_key_pressed(KEY_SHIFT): # Shift+arrastar gira a câmera: não é um clique no chão
+			app.inspector.close() # #1190: clicar no chão vazio fecha a ficha
 		return
 	match String(hit.kind):
 		"cave":

@@ -13,7 +13,7 @@ namespace LivingWorld.Simulation.Economy.Credit;
 
 /// <summary>Uma proposta de empréstimo ainda não executada: quem empresta (pessoa ou tesouro da cidade), quanto, por quanto tempo e
 /// com que acréscimo. <see cref="Due"/> é o que se devolve; <see cref="Installment"/>, a parcela do mês.</summary>
-internal sealed record LoanOffer(Npc? Lender, City? City, long Amount, double AnnualCharge, int TermMonths, long ChargeCap, string Kind = "cidade")
+internal sealed record LoanOffer(Npc? Lender, City? City, long Amount, double AnnualCharge, int TermMonths, long ChargeCap, string Kind = "cidade", long Guarantor = 0)
 {
     public long Charge => (long)Math.Ceiling(Amount * AnnualCharge * TermMonths / 12.0);
     public long Due => Amount + Charge;
@@ -36,8 +36,20 @@ internal sealed class LendRefusal
 
 internal static class Lending
 {
+    /// <summary>Quem empresta. #786: se ninguém aceita o tomador só pela palavra e ele é membro de uma organização que avaliza, procura
+    /// de novo com o aval no lugar da oficina.</summary>
     public static LoanOffer? Find(WorldState world, Npc borrower, long amount, int termMonths, bool collateral, long monthlyCapacity,
         LendRefusal? why = null)
+    {
+        if (Search(world, borrower, amount, termMonths, collateral, monthlyCapacity, why) is { } offer) return offer;
+        if (collateral || world.Organizations is null || !world.CreditOn || amount <= 0 || termMonths <= 0) return null;
+        long worst = amount + Offer(world.EconomyRules.Credit!, null, null, amount, world.EconomyRules.Credit!.AnnualCharge, termMonths).ChargeCap;
+        return Organizations.OrganizationMechanic.GuarantorOf(world, borrower, worst) is not { } guarantor ? null
+            : Search(world, borrower, amount, termMonths, collateral: true, monthlyCapacity, why) is { } backed ? backed with { Guarantor = guarantor.Id } : null;
+    }
+
+    private static LoanOffer? Search(WorldState world, Npc borrower, long amount, int termMonths, bool collateral, long monthlyCapacity,
+        LendRefusal? why)
     {
         if (!world.CreditOn || amount <= 0 || termMonths <= 0 || monthlyCapacity <= 0) return null;
         var rules = world.EconomyRules.Credit!;
@@ -134,6 +146,7 @@ internal static class Lending
             Charged = offer.Charge,
             ChargeCap = Math.Max(offer.Charge, offer.ChargeCap),
             StartTick = ctx.CurrentTick,
+            Guarantor = offer.Guarantor,
         });
         if (offer.Lender is { } l)
         {

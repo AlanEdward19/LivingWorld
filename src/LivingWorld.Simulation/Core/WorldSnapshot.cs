@@ -378,6 +378,11 @@ public static class WorldSnapshot
                 ? cultureRulesNode.Deserialize<LivingWorld.Domain.Cultures.CultureRules>(JsonOptions) : null,
             node.TryGetPropertyValue("Cultures", out var culturesNode) && culturesNode is not null
                 ? culturesNode.Deserialize<LivingWorld.Simulation.Cultures.CultureLedger>(JsonOptions) : null);
+        rehydrated.UseOrganizations( // #116: ausente = mundo sem o bloco de organizações
+            node.TryGetPropertyValue("OrganizationRules", out var organizationRulesNode) && organizationRulesNode is not null
+                ? organizationRulesNode.Deserialize<LivingWorld.Domain.Organizations.OrganizationRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Organizations", out var organizationsNode) && organizationsNode is not null
+                ? organizationsNode.Deserialize<LivingWorld.Simulation.Organizations.OrganizationLedger>(JsonOptions) : null);
         rehydrated.RestoreDiseases( // #166: ausente = nenhuma doença nasceu no mundo
             node.TryGetPropertyValue("Diseases", out var diseasesNode) && diseasesNode is not null
                 ? diseasesNode.Deserialize<DiseaseLedger>(JsonOptions) : null);
