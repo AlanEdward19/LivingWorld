@@ -115,7 +115,9 @@ public static class SiteWork
         long now = world.CurrentDate.TotalHours;
         if (npc.HungerAt(now) < world.StreetRules.HelperNeedFloor || npc.ThirstAt(now) < world.StreetRules.HelperNeedFloor) return false;
         // AD-185: a casa sem água bastante manda primeiro à fonte (quem ajuda na obra é quem iria buscá-la)
-        if (LivingWorld.Simulation.Economy.Supply.WaterFetch.HomeNeedsWater(world, npc)) return false;
+        // #194: sem fonte ao alcance não há ida que mande primeiro, e o poço é a água que falta: quem mora longe de toda água cava
+        if (LivingWorld.Simulation.Economy.Supply.WaterFetch.HomeNeedsWater(world, npc)
+            && !(work.IsWater && LivingWorld.Simulation.Economy.Supply.WaterFetch.SourceOf(world, world.FindHousehold(npc.Household!.Value)!) is null)) return false;
         if (npc.Employer is null) return true;
         if (world.StreetRules.MutiraoDays && work.Mutirao.Contains(npc.Id.Value) && MutiraoToday(world, npc)) return true; // AD-195
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
@@ -392,19 +394,7 @@ public static class SiteWork
         int target = CrewTarget(world, site);
         if (crew.Count < target)
         {
-            var cityId = new CityId(site.CityId);
-            var index = Index(world);
-            List<(double Value, Npc Npc)>? willing = null;
-            double offerDay = rules.WageBidding ? PavingDecision.DayWage(world) * site.OfferPm / 1000.0 : 0;
-            foreach (var npc in world.AliveNpcIndex.Alive)
-            {
-                if (npc.City != cityId || index.ContainsKey(npc.Id.Value) || index.ContainsKey(-npc.Id.Value - 1)) continue;
-                if (npc.ControllerId is not null && npc.Employer is not null) continue; // #923: largar o emprego pela obra é de quem conduz
-                if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay)) continue;
-                double value = OfferValue(world, npc, site);
-                if (value >= rules.SiteJoinMin) (willing ??= []).Add((value, npc));
-            }
-            if (willing is not null)
+            if (Willing(world, site) is { } willing)
             {
                 willing.Sort((a, b) => a.Value != b.Value ? b.Value.CompareTo(a.Value) : a.Npc.Id.Value.CompareTo(b.Npc.Id.Value));
                 foreach (var (value, npc) in willing)
@@ -419,6 +409,25 @@ public static class SiteWork
             if (crew.Count < target) Raise(world, ctx, site);
         }
         if (changed) Touch(world);
+    }
+
+    /// <summary>Quem da cidade aceita hoje o jornal desta obra e não está noutra; nulo se ninguém.</summary>
+    internal static List<(double Value, Npc Npc)>? Willing(WorldState world, WorkSite site)
+    {
+        var rules = world.StreetRules;
+        var cityId = new CityId(site.CityId);
+        var index = Index(world);
+        List<(double Value, Npc Npc)>? willing = null;
+        double offerDay = rules.WageBidding ? PavingDecision.DayWage(world) * site.OfferPm / 1000.0 : 0;
+        foreach (var npc in world.AliveNpcIndex.Alive)
+        {
+            if (npc.City != cityId || index.ContainsKey(npc.Id.Value) || index.ContainsKey(-npc.Id.Value - 1)) continue;
+            if (npc.ControllerId is not null && npc.Employer is not null) continue; // #923: largar o emprego pela obra é de quem conduz
+            if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay)) continue;
+            double value = OfferValue(world, npc, site);
+            if (value >= rules.SiteJoinMin) (willing ??= []).Add((value, npc));
+        }
+        return willing;
     }
 
     /// <summary>O empregado larga o ofício pela obra (saiu, não foi demitido): a vaga fica livre e a carência de troca começa.</summary>
@@ -436,11 +445,11 @@ public static class SiteWork
     /// <summary>Sem braço bastante: a oferta sobe <see cref="StreetRules.OfferRaisePm"/> por semana, até o teto e até o que quem
     /// encomenda pode pagar pelas horas que faltam. O calçamento não sobe: ele só abriu porque o tempo poupado paga a obra no jornal
     /// do dia (<see cref="PavingDecision"/>); pagar o triplo tirava o ferreiro da forja para assentar cascalho e a metrópole ficava
-    /// sem ferramenta (medido: seed 7, 20 anos, de 507 para 227 moradores).</summary>
+    /// sem ferramenta (medido: seed 7, 20 anos, de 507 para 227 moradores). O poço (#194) abre pela mesma conta, então também não sobe.</summary>
     private static void Raise(WorldState world, TickContext ctx, WorkSite site)
     {
         var rules = world.StreetRules;
-        if (!rules.WageBidding || site.Paving is not null) return;
+        if (!rules.WageBidding || site.Paving is not null || site.Build is { IsWater: true }) return;
         long now = ctx.CurrentTick, week = (long)world.Calendar.DaysPerWeek * world.Calendar.HoursPerDay; // AD-293: a semana do calendário
         long last = site.LastRaiseTick;
         if (last > 0 && now - last < week) return;
