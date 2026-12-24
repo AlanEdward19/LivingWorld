@@ -19,7 +19,8 @@ namespace LivingWorld.Simulation.Cities.Migration;
 // Cada fator normalizado em [0,1], score = soma dos pesos * nível:
 //   - Emprego: fração de materializados da cidade com Npc.Employer != null (sem materializado,
 //     nível neutro 1.0 — não há dado para julgar).
-//   - Comida: mesmo nível 0-100 de CityGrowthSystem.FoodStock, normalizado pra [0,1].
+//   - Comida: mesmo nível 0-100 de CityGrowthSystem.FoodStock, normalizado pra [0,1]. Com cozinha de carestia aberta (#191), o grão
+//     do celeiro que a abastece conta também: ela não enche despensa, e a cidade que dava de comer parecia vazia.
 //   - Segurança: nenhuma fonte de dado existe em Foundation — nível sempre neutro 0.5.
 //   - Laços familiares: fração de MotherId/FatherId/Spouse vivos do household que já residem na
 //     cidade candidata.
@@ -254,9 +255,10 @@ public sealed class MigrationSystem : ISimulationSystem
     private static double FoodLevel(WorldState world, CityId cityId)
     {
         long population = CityPopulationQuery.Population(world, cityId);
-        if (population <= 0) return 1.0;
+        long? barn = Economy.Relief.DearthKitchen.BarnThatFeeds(world, cityId); // #191
+        if (population <= 0) return barn is 0 ? 0.0 : 1.0;
         var economy = world.EconomyRules;
-        long food = world.Households.Where(h => h.City == cityId).Sum(h => economy.FoodIn(h.Stock));
+        long food = world.Households.Where(h => h.City == cityId).Sum(h => economy.FoodIn(h.Stock)) + (barn ?? 0);
         return Math.Min(1.0, food / (double)population);
     }
 

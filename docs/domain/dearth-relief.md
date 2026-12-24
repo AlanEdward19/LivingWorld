@@ -1,8 +1,7 @@
 # Socorro na carestia: a cozinha do celeiro (#191)
 
 Bloco opcional `Dearth` do cenário (`{"Dearth": {"Kitchen": {}, "Theft": {}}}`). Sem ele o mundo é o de antes, com o mesmo hash.
-Vem ligado na vila de código, em `scenarios/default.json` e no sandbox; um pacote também pode mexer nele. Nos mundos do menu está desligado
-até o conserto da #1197: com a colheita forçada a render 2,2, a `vila-pequena` perdia mais gente de fome com ele (113 → 263 em 24 sementes).
+Vem ligado na vila de código, em `scenarios/default.json`, no sandbox e nos mundos do menu; um pacote também pode mexer nele.
 A ração do dia, a semente e o preço continuam em [land-and-harvest.md](land-and-harvest.md).
 
 ## O que deu errado antes (AD-182)
@@ -13,7 +12,8 @@ comida na hora tirava o furto, mas uma refeição por dia não sustenta quem tem
 Enquanto o celeiro raciona, a fazenda põe comida pronta para fora todo dia.
 
 1. **De onde sai**: da ração do dia, nunca por cima dela. `ShareOfRation` é a fatia que vira comida de cozinha; o resto vai à banca.
-   Se falta semente do ano seguinte, a conta do dia já nasce menor. Duas fazendas da mesma cidade dividem as mesmas bocas.
+   Se falta semente do ano seguinte, a conta do dia já nasce menor. As fazendas da mesma cidade dividem as mesmas bocas e, quando a ração
+   não cobre o que as vendas pedem, dividem também a ração: cada uma soltava a da cidade inteira, e o celeiro acabava meses antes da ceifa.
 2. **Quem come**: quem tem fome, sem comida em casa e sem moeda para comprar. Vai a pé, até `MaxWalkHours` horas, e come lá.
 3. **Quantas vezes**: `MealsPerMouth` refeições por boca por dia. Quem volta com fome é servido de novo.
 4. **O rol**: quando a panela não dá para todas as bocas, o celeiro chama pelo nome. Primeiro quem está há mais tempo sem comer dela,
@@ -23,9 +23,12 @@ Enquanto o celeiro raciona, a fazenda põe comida pronta para fora todo dia.
 6. **O que a ida não interrompe**: a ida que já começou ou que a sede mandou (a água, a entrega ao vizinho), salvo fome de 95 para cima.
 7. **O que se sabe**: de longe ninguém sabe que a panela acabou. Quem chega tarde descobre e conta em casa; no dia seguinte há outra.
 8. **Na ceifa**: se o que está em pé dá a semente toda e a mesa até o fim da ceifa, a panela enche do grão cortado no dia, antes da semente.
-   Sem isso a panela fechava com o trigo maduro no campo e quem ceifava em jejum deixava metade dele cair.
+   Sem isso a panela fechava com o trigo maduro no campo e quem ceifava em jejum deixava metade dele cair. Se o campo não dá para tudo,
+   a mesa fica com `TableShareOfReaping` do que se corta: com nada, a vila morria na ceifa e deixava a semente guardada para ninguém.
 9. **A sede de quem foi até lá**: quem está diante da banca e vê que ela não tem água vai à fonte, mesmo com moeda no bolso.
 10. **Nada vai para a despensa como estoque**: o grão guardado fica no celeiro, sob guarda.
+11. **Quem pensa em mudar de cidade** conta o celeiro da panela como comida. Pesada só pela despensa, que ali está sempre vazia, a cidade que
+    dava de comer parecia sem nada, e as famílias iam morrer de fome num lugar vazio (#1197).
 
 Sem o rol, a mesma comida matava: quem morava ao lado comia todo dia e quem morava longe, nunca. O corpo morre de jejum seguido, não de
 comer pouco; uma refeição a cada poucos dias para todos salva quase todos.

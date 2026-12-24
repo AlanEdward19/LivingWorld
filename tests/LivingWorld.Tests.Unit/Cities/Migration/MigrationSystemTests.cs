@@ -31,10 +31,10 @@ public class MigrationSystemTests
             foundingDefensibilityThreshold: 0.5, foundingLeadershipThreshold: 0.5,
             organizationTicks: 10, materializationIdleTicksBeforeEligible: 5).Value!;
 
-    private static WorldState MakeWorld(CityRules rules)
+    private static WorldState MakeWorld(CityRules rules, bool economy = false)
     {
         var economyRules = EconomyRules.Create(
-            enabled: false, foodResourceId: 1, waterResourceId: 2,
+            enabled: economy, foodResourceId: 1, waterResourceId: 2,
             capacityByResourceLocation: new Dictionary<(int, int), long>(),
             spoilagePerDayByResource: new Dictionary<int, double>(),
             wageByProfession: new Dictionary<int, long>(),
@@ -159,6 +159,36 @@ public class MigrationSystemTests
 
         Assert.Equal(destination.Id, npc.City);
         Assert.Equal(destination.Id, household.City);
+    }
+
+    /// <summary>#1197: na carestia a casa que come da panela tem a despensa sempre vazia. Pesada só por ela, a cidade do celeiro parecia sem comida e a
+    /// família ia para um lugar vazio, longe da única panela.</summary>
+    [Theory]
+    [InlineData(true, 0, null)] // a panela está aqui: fica
+    [InlineData(false, 0, 1)] // sem cozinha aberta, a conta de antes
+    [InlineData(true, 1, 1)] // a panela está lá: vai
+    public void With_a_dearth_kitchen_open_the_granary_that_feeds_it_counts_as_food(bool open, int barnCity, int? goesTo)
+    {
+        var world = MakeWorld(MakeRules(foodWeight: 1), economy: true);
+        var (origin, destination) = MakeTwoCities(world);
+        City[] cities = [origin, destination];
+        var npc = MakeNpc(world, 1, origin.Id);
+        world.AddNpc(npc);
+        var household = new Household(new HouseholdId(1), origin.Location, npc.Id, [npc.Id], city: origin.Id);
+        npc.JoinHousehold(household.Id);
+        world.AddHousehold(household);
+        var farm = new Workplace(new WorkplaceId(1), new LocationType(1), cities[barnCity].Location, 0, [],
+            new Dictionary<ResourceType, long>(), new Money(0), new Dictionary<ResourceType, long>(), cities[barnCity].Id);
+        world.AddWorkplace(farm);
+        var field = CropBatch.Create(world.NextCropBatchIdAndAdvance(), 1, farm.Location, 0, 1, waterRequired: 0).Value!;
+        field.StoreBarn(500);
+        world.AddCropBatch(field);
+        world.UseDearth(DearthRules.Default);
+        if (open) world.DearthBook.Set(farm.Id.Value, budget: 5, now: world.CurrentDate.TotalHours);
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+
+        Assert.Equal(goesTo is { } to ? cities[to].Id : null, household.PendingRelocationCity);
     }
 
     [Fact]
