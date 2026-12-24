@@ -52,10 +52,11 @@ public static class VisitChoice
             bool any = CrimesKnown(world, npc, crimes);
             double stranger = Quarter.TraitRegard(world.StreetRules, npc) + world.StreetRules.RegardOutsider;
             if (stranger < 0 || any) News(world, npc, now, news);
+            var banned = world.Crime?.Court?.OutlawOf(npc.Id.Value);
             for (int i = 0; i < cities.Count; i++)
             {
                 var city = cities[i];
-                if (city.Id == npc.City || city.MergedIntoCityId is not null) continue;
+                if (city.Id == npc.City || city.MergedIntoCityId is not null || (banned is { } outlaw && outlaw.City == city.Id.Value)) continue; // #165: nem o banido à cidade que o expulsou
                 var one = Weigh(world, npc, city, now, stranger, crimes[i], news[i]);
                 if (best.City == default || one.Will > best.Will || (one.Will == best.Will && one.City.Value.CompareTo(best.City.Value) < 0)) best = one;
             }

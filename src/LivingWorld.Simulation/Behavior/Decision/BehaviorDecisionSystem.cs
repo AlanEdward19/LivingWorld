@@ -164,6 +164,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             // #165: e o preso da corte, o asilado e o banido escondido, com a comida de quem paga por eles
             if (world.Crime is { AnyHeld: true } && (LivingWorld.Simulation.Crime.Kidnapping.Hold(world, npc, now) || LivingWorld.Simulation.Crime.CourtCustody.Hold(world, npc, now)))
             {
+                LivingWorld.Simulation.Cities.Visits.CityVisits.Held(world, ctx, npc, now); // #204: a visita de quem foi preso acabou
                 NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }

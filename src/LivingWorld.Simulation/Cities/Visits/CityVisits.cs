@@ -79,6 +79,12 @@ public static class CityVisits
         return Stay(world, ctx, npc, v, home, candidate, now, ill);
     }
 
+    /// <summary>Preso, sequestrado ou escondido (#165): a visita acaba; ao sair, ele volta para casa e não ao passeio de antes.</summary>
+    internal static void Held(WorldState world, TickContext ctx, Npc npc, long now)
+    {
+        if (Of(world, npc.Id.Value) is { } v) End(world, ctx, npc, v, now, "preso", ActionType.Sleep);
+    }
+
     private static bool Critical(Npc npc, long now) => 100 - npc.ThirstAt(now) > CriticalDeficit || 100 - npc.HungerAt(now) > CriticalDeficit;
 
     private static CityVisit Arrive(WorldState world, TickContext ctx, Npc npc, CityVisit v, long now)

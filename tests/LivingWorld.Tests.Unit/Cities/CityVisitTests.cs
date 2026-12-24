@@ -432,6 +432,32 @@ public class CityVisitTests
         Assert.Equal((VisitPhase.Returning, onTheWay.Family.Location), (back.Phase, new CellCoord(back.X, back.Y)));
     }
 
+    /// <summary>#165: quem é preso durante a visita deixa de ser visitante; solto, não retoma o passeio.</summary>
+    [Fact]
+    public void Who_is_arrested_during_the_stay_is_no_longer_a_visitor()
+    {
+        var s = Set();
+        Free(s);
+        Put(s, VisitPhase.There, s.Town.Location, ill: false);
+        LivingWorld.Simulation.Crime.CourtCustody.Put(s.World, s.Head, LivingWorld.Simulation.Crime.CustodyKind.Awaiting, 1, s.Hamlet.Location, null, s.Now);
+        s.Clock.Run(s.World, 48);
+        Assert.Null(CityVisits.Of(s.World, s.Head.Id.Value));
+        var left = Assert.Single(s.Events.Visits, e => e.Payload.StartsWith($"{s.Head.Id.Value}|", StringComparison.Ordinal));
+        Assert.Equal((WorldEventKind.VisitorLeft, "preso"), (left.Kind, left.Payload.Split('|')[^1]));
+    }
+
+    /// <summary>#165: o banido não vai a passeio à cidade que o expulsou.</summary>
+    [Fact]
+    public void Who_was_banished_does_not_visit_the_city_that_banished()
+    {
+        var s = Set();
+        Free(s);
+        Meet(s, 4);
+        Assert.Equal("vai", VisitChoice.Decide(s.World, s.Head, s.Now).Reason);
+        (s.World.Crime!.Court ??= new LivingWorld.Simulation.Crime.CourtLedger()).Outlaws.Add(new LivingWorld.Simulation.Crime.Outlaw { Npc = s.Head.Id.Value, City = s.Town.Id.Value });
+        Assert.Equal((false, "sem-outra-cidade"), (VisitChoice.Decide(s.World, s.Head, s.Now).Goes, VisitChoice.Decide(s.World, s.Head, s.Now).Reason));
+    }
+
     /// <summary>O painel do cérebro mostra <see cref="VisitChoice.Decide"/>: ele tem de recusar a mesma gente que o motor não manda.</summary>
     [Fact]
     public void The_verdict_refuses_the_people_the_engine_never_sends()
