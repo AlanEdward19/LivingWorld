@@ -230,11 +230,24 @@ public static class MealsOut
     internal static void Pack(WorldState world, TickContext? ctx, Npc npc, CareerJob job, IReadOnlyList<ShiftBreak>? breaks, long nowMs)
     {
         job.Lunchbox = 0;
-        if (RulesOf(world)?.Lunch is null || npc.ExtraNeeds is null || breaks is null || !breaks.Any(b => b.Gains.Any(x => x.Need == Hunger && x.Amount > 0))) return;
+        if (npc.ExtraNeeds is null) return;
+        Bite(world, ctx, npc, nowMs);
+        if (RulesOf(world)?.Lunch is null || breaks is null || !breaks.Any(b => b.Gains.Any(x => x.Need == Hunger && x.Amount > 0))) return;
         job.Lunchbox = FromPantry(world, ctx, npc, nowMs);
     }
 
-    private static double FromPantry(WorldState world, TickContext? ctx, Npc npc, long nowMs)
+    /// <summary>#1147 (<c>bedtime.chain</c>): de hora em hora, quem ia sair com fome (abaixo da linha em que a procura, <c>seek</c>) come algo às pressas antes de fechar a porta, da despensa, como já se troca às pressas
+    /// (<c>Wardrobe.Hurry</c>). A hora entre acordar e sair não tem outro instante de decisão: sem isto a pessoa saía em jejum com a comida em casa.</summary>
+    private static void Bite(WorldState world, TickContext? ctx, Npc npc, long nowMs)
+    {
+        if (npc.ControllerId is not null || PlateOf(world) is not { } plate || CriticalNeeds.RulesOf(world) is not { Seek: { } seek }
+            || (HomeLife.Value(world, npc, Hunger, nowMs) ?? 100) is var level && (!seek.TryGetValue(Hunger, out double line) || level >= line) || BodySymptoms.Refusing(world, npc, Hunger, nowMs) is not null) return;
+        if (FromPantry(world, ctx, npc, nowMs, packed: false) is not (> 0 and var share)) return;
+        HomeLife.Add(world, npc, Hunger, plate * share, nowMs);
+        HomePlan.NoteServed(world, npc, Hunger, nowMs);
+    }
+
+    private static double FromPantry(WorldState world, TickContext? ctx, Npc npc, long nowMs, bool packed = true)
     {
         if (RulesOf(world)?.Lunch is not { } lunch || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || world.Food?.Of(hid.Value) is not { } house
             || nowMs - Rhythm.AnchorMs(world, npc, nowMs) < lunch.PackMin * MinuteMs) return 0; // acordou em cima da hora: saiu sem marmita
@@ -245,7 +258,7 @@ public static class MealsOut
             FoodSpoilage.Take(world, ctx, npc, use, nowMs);
             FoodNutrition.Finished(world, npc);
             household.Withdraw(new ResourceType(item.Resource), 1);
-            house.Lunchboxes++;
+            if (packed) house.Lunchboxes++;
             world.FoodChanged();
             return item.Share;
         }
@@ -255,8 +268,23 @@ public static class MealsOut
 
     /// <summary>A pausa de comer do turno: quanto da fome dela a pessoa mata (0 a 1). A marmita que levou; senão o almoço comprado no lugar mais barato aberto na hora; senão nada. Sem <c>lunch</c> no dado, 1
     /// (a pausa alimenta de graça). <paramref name="job"/> nulo: o turno comum, sem carreira (a marmita sai da despensa na hora).</summary>
-    internal static double AtBreak(WorldState world, Npc npc, CareerJob? job, long atMs, long nowMs)
+    internal static double AtBreak(WorldState world, Npc npc, CareerJob? job, long atMs, long nowMs) => AtBreak(world, npc, job, atMs, nowMs, out _);
+
+    /// <summary>#1147: os pontos de fome que a pausa de comer mata. A mesma porção da despensa que em casa enche a pessoa dava 27 a 30 pontos no posto, menos de três horas de fome: quem saía às 8 h alimentado voltava às
+    /// 18 h com a fome a zero. Com <see cref="LunchRules.Plate"/> no dado, o prato vale o que vale; sem ele, a fração dos pontos do cargo, como antes.</summary>
+    internal static double LunchGain(WorldState world, Npc npc, CareerJob? job, double amount, long atMs, long nowMs)
     {
+        double share = AtBreak(world, npc, job, atMs, nowMs, out var plate);
+        return share * Math.Max(amount, plate ?? 0);
+    }
+
+    /// <summary>#1147: o prato cheio vale no passo de uma hora com a rotina encadeada (<c>bedtime.chain</c>), em que quem volta do turno com fome não come nos minutos seguintes. Fora dele, os pontos do cargo.</summary>
+    private static double? PlateOf(WorldState world) =>
+        !world.FineTime && CriticalNeeds.RulesOf(world) is { Bedtime.Chain: true } ? RulesOf(world)?.Lunch?.Plate : null;
+
+    private static double AtBreak(WorldState world, Npc npc, CareerJob? job, long atMs, long nowMs, out double? plate)
+    {
+        plate = PlateOf(world);
         if (RulesOf(world) is not { Lunch: not null } m || npc.ExtraNeeds is null) return 1;
         if (job is { Lunchbox: > 0 and var share }) { job.Lunchbox = 0; return share; }
         if (job is null && FromPantry(world, null, npc, atMs) is > 0 and var packed) return packed;
@@ -270,6 +298,7 @@ public static class MealsOut
         {
             if (house is not null) { house.LunchesBought++; house.MealsOutCoins += coins; world.FoodChanged(); }
             FoodNutrition.AteOut(world, npc, to.Place.Diet, atMs);
+            if (plate is not null) foreach (var gain in to.Place.Gains) if (gain.Need == Hunger) plate = gain.Amount; // o prato pago é o do lugar
             if (npc.ControllerId is not null) Groceries.Say(world, npc, nowMs, "lunchBought", 1, coins, Groceries.PlaceName(world, to.Store));
             return 1;
         }
@@ -285,7 +314,7 @@ public static class MealsOut
         if (job.Lunchbox <= 0) return;
         double gain = 0;
         foreach (var b in breaks ?? []) foreach (var x in b.Gains) if (x.Need == Hunger) gain = Math.Max(gain, x.Amount);
-        HomeLife.Add(world, npc, Hunger, gain * job.Lunchbox, nowMs);
+        HomeLife.Add(world, npc, Hunger, Math.Max(gain, PlateOf(world) ?? 0) * job.Lunchbox, nowMs);
         job.Lunchbox = 0;
         if (npc.ExtraNeeds is not null) HomePlan.NoteServed(world, npc, Hunger, nowMs);
     }
