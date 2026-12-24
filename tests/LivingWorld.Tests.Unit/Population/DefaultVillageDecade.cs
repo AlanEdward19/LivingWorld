@@ -21,7 +21,7 @@ public static class DefaultVillageDecade
     /// <summary><paramref name="Alive"/>: índice = ano (0 = criação). <paramref name="Orphans"/>: observação dos 6 primeiros anos
     /// (<see cref="OrphanWatch"/>) e o hash do mês 72. <paramref name="Demography"/>: só nas seeds 1..<see cref="DemographySeeds"/>.</summary>
     public sealed record Run(ulong Seed, int[] Alive, string Hash, (int Deaths, int OrphanMonths, string Hash) Orphans,
-        DemographyReport.SeedResult? Demography, Names Naming, Memories Remembered);
+        DemographyReport.SeedResult? Demography, Names Naming, Memories Remembered, TieWatch.Ties Ties);
 
     /// <summary>#145, no ano final: lembranças da própria vida por adulto vivo (média em centésimos e a maior), quantas guardam lugar e as crenças pessoais.</summary>
     public sealed record Memories(int MeanPerAdult, int Most, int WithPlace, int Beliefs, int MostBeliefs);
@@ -55,6 +55,7 @@ public static class DefaultVillageDecade
     {
         var alive = new int[Years + 1];
         var watch = new OrphanWatch();
+        var ties = new TieWatch();
         string hash = "", orphanHash = "";
         Names naming = new(0, 0, 0, 0);
         Memories remembered = new(0, 0, 0, 0, 0);
@@ -66,6 +67,7 @@ public static class DefaultVillageDecade
             },
             afterMonth: (world, month) =>
             {
+                ties.AfterMonth(world);
                 if (month < OrphanWatch.Months) watch.AfterMonth(world);
                 if (month == OrphanWatch.Months - 1)
                 {
@@ -79,9 +81,10 @@ public static class DefaultVillageDecade
                 hash = WorldSnapshot.CanonicalHash(world);
                 naming = ObserveNames(world);
                 remembered = ObserveMemories(world);
+                ties.Close(world);
             });
         return new Run(seed, alive, hash, (watch.Deaths, watch.OrphanMonths, orphanHash),
-            seed <= DemographySeeds ? result : null, naming, remembered);
+            seed <= DemographySeeds ? result : null, naming, remembered, ties.Final!);
     }
 }
 

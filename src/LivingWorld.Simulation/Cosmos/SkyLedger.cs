@@ -68,6 +68,9 @@ public sealed class SkyLedger
     /// <summary>#697: os fins de mundo já registrados, uma vez cada.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<EndedWorld>? Ended { get; set; }
 
+    /// <summary>#1179: as ordens dadas às viagens, na ordem em que foram dadas: com o dado e a semente, refazem o que houve com cada uma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<VoyageOrder>? Orders { get; set; }
+
     /// <summary>Tempestade solar derrubou a rede: sem luz até este instante (0 = nunca faltou).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long BlackoutUntilMs { get; set; }
 }

@@ -26,7 +26,7 @@ public static class ScenarioPackBlocks
     /// <summary>Chaves da raiz do cenário que um pacote não mexe.</summary>
     public static readonly IReadOnlyDictionary<string, string> NotForPacks = Reasons(
         ("é a escolha de quem cria o mundo (mapa, lugares e pessoas)",
-            "Seed Width Height RegionSize Cells Settlements VillageX VillageY InitialPopulation Culture Cities Buildings Portals Workplaces "
+            "Seed Width Height RegionSize Relief Cells Settlements VillageX VillageY InitialPopulation Culture Cities Buildings Portals Workplaces "
             + "CapacityByResourceLocation AuthoredHouseholds CareerStart Tenancies StartHour"),
         ("é o período que escolhe os pacotes; um pacote não liga outro (use requires)", PeriodPacks.Key),
         ("é encanamento do arquivo de cenário", "CatalogExtends objectsFormat BillUses Epoch"),
@@ -60,7 +60,7 @@ public static class ScenarioPackBlocks
         .. Group(json => NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Naming"),
         .. Group(json => AppearanceScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Appearance"),
         .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter "
-            + "NeedStartCurve NeedCritical AutoLight DayPlan Symptoms Clothes Social Moods Careers Home Spoilage Shopping Illness Pregnancy Wear Repair"),
+            + "NeedStartCurve NeedCritical AutoLight DayPlan Symptoms Clothes Social Moods Careers Home Spoilage Shopping Illness Pregnancy Wear Repair Making"),
         new ScenarioPackBlock("Players", Shapes("Players"), root => Players(root["Players"])),
         .. Group(json => PeriodCustoms.Load(JsonNode.Parse(json)!, ScenarioRunner.DefaultFamilyRules), "Family Unions Crime CropYear"), // #183
         .. Names("Brain NaturalWater").Select(id => new ScenarioPackBlock(id, Shapes(id), root => Toggle(root, id))),
@@ -86,7 +86,7 @@ public static class ScenarioPackBlocks
         "Rhythm" => new PackShape(Append: ["Rhythm.Shifts"]), // o primeiro turno que serve vence: o acréscimo nunca muda o de um ofício que já tinha
         "Resources" => new PackShape(Keys: Map(("Resources", "Id")), Replaceable: false),
         "ProcessRecipes" => new PackShape(Append: ["ProcessRecipes"], Replaceable: false),
-        "Extraordinary" => new PackShape(Keys: Map(("Extraordinary.Origins.Exposures", "Type")),
+        "Extraordinary" => new PackShape(Keys: Map(("Extraordinary.Origins.Exposures", "Type"), ("Extraordinary.Origins.Weaknesses", "Type")),
             Append: ["Extraordinary.CulturalResponses", "Extraordinary.Origins.Biology", "Extraordinary.Origins.Training"]),
         "Players" => new PackShape(AnyCase: true),
         "Naming" => new PackShape(Keys: Map(("Naming.Cultures", "Culture"))),

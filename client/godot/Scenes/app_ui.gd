@@ -7,6 +7,7 @@ const GUEST_BALLOON_M := 10.0 ## playtest 9: até onde a pessoa perto do corpo r
 
 const Panels := preload("res://Scenes/panels.gd")
 const UiTheme := preload("res://Scenes/ui_theme.gd")
+const ObserverMenu := preload("res://Scenes/observer_menu.gd") ## #1190: o ☰ da barra
 const Minimap := preload("res://Scenes/minimap.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
 const Feedback := preload("res://Scenes/feedback.gd")
@@ -22,6 +23,7 @@ const NarrativeWindow := preload("res://Scenes/narrative_window.gd")
 const AdminWindow := preload("res://Scenes/admin_window.gd")
 const EconomyWindow := preload("res://Scenes/economy_window.gd")
 const TechnologyWindow := preload("res://Scenes/technology_window.gd")
+const SocietyWindow := preload("res://Scenes/society_window.gd")
 const PlayerHud := preload("res://Scenes/player_hud.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const BuyMode := preload("res://Scenes/buy_mode.gd")
@@ -32,6 +34,7 @@ const CharacterCreator := preload("res://Scenes/character_creator.gd")
 const PlayerProfile := preload("res://Contract/player_profile.gd")
 const WorldView := preload("res://Scenes/world_view.gd")
 const CameraRig := preload("res://Scenes/camera_rig.gd")
+const Underground := preload("res://Scenes/underground.gd")
 const SkyLife := preload("res://Scenes/sky_life.gd")
 const Ambience := preload("res://Scenes/ambience.gd")
 const DayCycle := preload("res://Scenes/day_cycle.gd")
@@ -43,7 +46,7 @@ const LoadingScreen := preload("res://Scenes/menu/loading_screen.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const Prewarm := preload("res://Scenes/render/prewarm.gd")
 
-const HELP := "Clique: ver · Duplo clique: entrar · Botão direito: mover · Roda ou + −: zoom · K: minimapa · F1: atalhos · Esc: menu"
+const HELP := "Clique: ver · Duplo clique: entrar · Botão direito: mover · Roda ou + −: zoom · C: menu · F1: atalhos"
 ## AD-197p: atalhos do modo jogador (3ª/1ª pessoa), no lugar dos do espectador.
 const PLAYER_HELP := "WASD: andar · Mouse: olhar · E: interagir · Clique: bater · Tab: ordens · C: 1ª/3ª pessoa · Z: soltar o cursor · Esc: pausa"
 const LauncherText := preload("res://Scenes/menu/launcher_text.gd")
@@ -77,6 +80,7 @@ static func build(app) -> void:
 	started = Time.get_ticks_usec()
 	_bottom(app, ui)
 	_overlays(app, ui)
+	app.underground.bind(app, ui)
 	app.minimap.visibility_changed.connect(func(): place_list(app)) # #436: a lista desce quando o minimapa aparece
 	place_list(app)
 	hold_hover_on_open(app)
@@ -115,21 +119,28 @@ static func _loading(app, theme: Theme) -> void:
 
 const TIME_SAMPLE := "Ano 100 · Mês 12 · Dia 30 · 00:00 · Entardecer  ⏸" ## #533: o pior relógio que a barra mostra (#557: o 100º ano é o "Ano 100")
 const SPEED_SAMPLE := "300×" ## #535: o seletor mostra os rótulos da régua do jogador (o tempo de jogo por segundo vai na dica)
-const COMPACT_BELOW := 1500.0 ## #533: abaixo disso (janela 1280) os botões trocam o texto por rótulos curtos, com a dica completa
+const CRUMB_CAP := 340.0 ## #1225: até onde o nome do lugar e o de quem se segue podem ir na barra
+const FOLLOW_CAP := 230.0
+const SIDE_W := 322.0 ## a coluna da ficha (e a margem dela)
+const COMPACT_BELOW := 1500.0 ## #533: abaixo disso (janela 1280) o "◀ Mundo" vira só a seta, com a dica completa
 
 
 static func text_width(control: Control, sample: String, size: int) -> float:
 	return ceilf(control.get_theme_font("font").get_string_size(sample, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 4.0
 
 
-## #533: a barra do topo cabe em qualquer largura: em janela estreita os botões ficam em rótulos curtos (a dica diz o resto).
+## #533: a barra do topo cabe em qualquer largura: #1190: são no máximo cinco controles (voltar ao mundo, o lugar, pausa, velocidade e o menu).
 static func fit_top_bar(app, width: float) -> void:
-	var compact := width < COMPACT_BELOW
-	var buttons: Dictionary = app.top_buttons
-	buttons.world.text = "◀" if compact else "◀ Mundo"
-	buttons.creator.text = "Pessoa +" if compact else "Pessoa nova"
-	buttons.spectate.text = "Assistir" if compact else "Só assistir"
-	buttons.more.text = "⋯" if compact else "Avançar ▾"
+	app.world_button.text = "◀" if width < COMPACT_BELOW else "◀ Mundo"
+
+
+## #1225: o rótulo da barra com a largura do próprio texto, até o teto (na barra estreita, metade). Roda quando o rótulo se redesenha, isto é,
+## quando o texto muda.
+static func fit_name(label: Label, cap: float, width: float) -> void:
+	var margins := label.get_theme_stylebox("normal").get_minimum_size().x
+	var wanted := 0.0 if label.text == "" else minf(text_width(label, label.text, label.get_theme_font_size("font_size")) + margins, cap * (0.5 if width < COMPACT_BELOW else 1.0))
+	if not is_equal_approx(label.custom_minimum_size.x, wanted):
+		label.custom_minimum_size.x = wanted
 
 
 static func _top_bar(app, ui: Control) -> void:
@@ -146,9 +157,7 @@ static func _top_bar(app, ui: Control) -> void:
 	app.breadcrumb.text = "Mundo"
 	app.breadcrumb.add_theme_font_size_override("font_size", 19)
 	app.breadcrumb.clip_text = true # #222: nome longo corta em vez de empurrar os botões para fora da tela
-	app.breadcrumb.custom_minimum_size.x = 150 # #533: o nome inteiro vai na dica; 230 empurrava os botões para fora do 1280
-	app.breadcrumb.size_flags_horizontal = Control.SIZE_EXPAND_FILL # #533: o nome da cidade leva uma parte da sobra, antes dos vãos
-	app.breadcrumb.size_flags_stretch_ratio = 6.0
+	app.breadcrumb.draw.connect(func(): fit_name(app.breadcrumb, CRUMB_CAP, app._ui.size.x)) # #1225: a largura do nome, não uma fatia da sobra
 	app.breadcrumb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	app.breadcrumb.mouse_filter = Control.MOUSE_FILTER_STOP # #222: clicar no nome da cidade abre a ficha dela
 	app.breadcrumb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -167,9 +176,10 @@ static func _top_bar(app, ui: Control) -> void:
 	app.follow_label.add_theme_color_override("font_color", Color("9fe0a8"))
 	app.follow_label.clip_text = true
 	app.follow_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	app.follow_label.draw.connect(func(): fit_name(app.follow_label, FOLLOW_CAP, app._ui.size.x)) # #1225: sem isto a largura era zero e o texto não aparecia
 	bar.add_child(app.follow_label)
 	var left_spacer := Control.new()
-	left_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_spacer.custom_minimum_size.x = 12
 	bar.add_child(left_spacer)
 	app.time_label = Label.new()
 	app.time_label.add_theme_font_size_override("font_size", 18)
@@ -185,20 +195,12 @@ static func _top_bar(app, ui: Control) -> void:
 	app.weather_label.clip_text = true # #222: o detalhe do tempo vai na dica; na barra, o que couber
 	app.weather_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
 	app.weather_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	app.weather_label.size_flags_stretch_ratio = 12.0 # #436/#533: disputa o espaço com a faixa de pausa do admin (4) e leva o grosso do que sobra (os vãos valem 1)
+	app.weather_label.size_flags_stretch_ratio = 100.0 # #1225: leva toda a sobra; o vão depois dele só vale sem clima
 	app.weather_label.visible = false
 	bar.add_child(app.weather_label)
 	var right_spacer := Control.new()
 	right_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(right_spacer)
-	app.pause_label = Label.new()
-	app.pause_label.clip_text = true
-	app.pause_label.custom_minimum_size.x = 0 # #222: some antes de empurrar os botões
-	app.pause_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	app.pause_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	app.pause_label.size_flags_stretch_ratio = 4.0
-	app.pause_label.add_theme_color_override("font_color", Color("ffcf4a"))
-	bar.add_child(app.pause_label)
 	app.clock_panel = Panels.ClockPanel.new()
 	app.clock_panel.api = app.api
 	app.clock_panel.status_changed.connect(app._on_clock_status)
@@ -210,55 +212,48 @@ static func _top_bar(app, ui: Control) -> void:
 	app.clock_panel.speed_picker.custom_minimum_size.x = text_width(app.clock_panel.speed_picker, SPEED_SAMPLE, 16) + 44 # #533: todo degrau ocupa o mesmo lugar
 	if not app.admin_enabled:
 		app.clock_panel.set_control_enabled(false, LauncherText.no_admin())
-	if app.admin_enabled:
-		var console_button := Button.new()
-		console_button.text = "Admin" # #222: curto, a barra cabe em 1280–1600
-		console_button.tooltip_text = "Console do mundo (F8)"
-		console_button.pressed.connect(func(): app._toggle_admin())
-		bar.add_child(console_button)
-	var creator_button := Button.new() # AD-197q: entrar como pessoa nova, tirada do agregado de uma cidade pelo motor
-	creator_button.text = "Pessoa nova"
-	creator_button.tooltip_text = "Entrar no mundo como alguém da população de uma cidade"
-	creator_button.pressed.connect(func(): app.open_creator())
-	bar.add_child(creator_button)
-	app.spectate_button = Button.new() # #63 (Fase 25 task 6): só assistir, sem superfície de escrita
-	app.spectate_button.text = "Só assistir"
-	app.spectate_button.toggle_mode = true
-	app.spectate_button.tooltip_text = "Modo espectador: vê o mundo como ele é, sem encarnar nem criar ninguém"
-	app.spectate_button.toggled.connect(func(on: bool): app.set_spectating(on))
-	bar.add_child(app.spectate_button)
-	app.help_button = Button.new()
-	app.help_button.text = " ? "
-	app.help_button.tooltip_text = "Dicas e atalhos"
-	app.help_button.pressed.connect(func(): app.first_steps.toggle_help())
-	bar.add_child(app.help_button)
-	var menu_button := Button.new()
-	menu_button.text = "☰"
-	menu_button.tooltip_text = "Pausa, opções, voltar ao menu principal (F10) ou sair"
-	menu_button.pressed.connect(func(): app.pause_menu.toggle())
-	bar.add_child(menu_button)
-	app.top_buttons = {"world": app.world_button, "creator": creator_button, "spectate": app.spectate_button, "more": app.clock_panel.more_button}
+	app.menu_button = Button.new()
+	app.menu_button.text = "☰ Menu"
+	app.menu_button.tooltip_text = "Camadas do mapa, pessoas, ajuda, opções e sair (C)"
+	bar.add_child(app.menu_button)
+	app.observer_menu = ObserverMenu.new(app, app.menu_button)
 	ui.resized.connect(func(): fit_top_bar(app, ui.size.x))
 	fit_top_bar(app, ui.size.x)
+	var notices := VBoxContainer.new() # #1225: os avisos sob a barra, um embaixo do outro e entre as colunas dos lados: cabem inteiros e não se cobrem
+	notices.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	notices.offset_left = SIDE_W
+	notices.offset_right = -SIDE_W
+	notices.offset_top = 60
+	notices.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(notices)
+	app.pause_label = Label.new() # quem pausou, desde quando e o motivo
+	app.pause_label.visible = false
+	app.pause_label.add_theme_color_override("font_color", Color("ffcf4a"))
 	app.banner = Label.new()
 	app.banner.visible = false
 	app.banner.add_theme_color_override("font_color", Color("ffcf4a"))
 	app.banner.add_theme_font_size_override("font_size", 22)
-	app.banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	app.banner.position = Vector2(-220, 80)
-	ui.add_child(app.banner)
 	app.spectator_banner = Label.new() # #63: a faixa do modo espectador (abaixo da barra do topo)
 	app.spectator_banner.visible = false
 	app.spectator_banner.text = app.SPECTATOR_TEXT
 	app.spectator_banner.add_theme_color_override("font_color", Color("9fd4ff"))
 	app.spectator_banner.add_theme_font_size_override("font_size", 15)
-	app.spectator_banner.add_theme_constant_override("outline_size", 5)
-	app.spectator_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
-	app.spectator_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	app.spectator_banner.offset_top = 52
-	app.spectator_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	app.spectator_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(app.spectator_banner)
+	var backing := StyleBoxFlat.new() # legível sobre a neve e sobre a noite
+	backing.bg_color = Color(0.05, 0.06, 0.09, 0.78)
+	backing.set_corner_radius_all(6)
+	backing.content_margin_left = 10
+	backing.content_margin_right = 10
+	backing.content_margin_top = 2
+	backing.content_margin_bottom = 3
+	notices.resized.connect(func(): for notice: Label in notices.get_children(): notice.queue_redraw())
+	for notice: Label in [app.pause_label, app.spectator_banner, app.banner]:
+		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		notice.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		notice.add_theme_stylebox_override("normal", backing)
+		notice.draw.connect(func(): fit_name(notice, notices.size.x, COMPACT_BELOW))
+		notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		notices.add_child(notice)
 
 
 static func _side(app, ui: Control, started: int = 0) -> void:
@@ -285,6 +280,11 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	inspector.event_point = func(id: int) -> Vector3: return app.world_view.events.positions.get(id, Vector3.INF)
 	inspector.point_of = func(entity: Dictionary) -> Vector3: return app.point_of(entity)
 	inspector.follow_requested.connect(func(entity: Dictionary): app.follow(entity))
+	inspector.unfollow_requested.connect(func(): app.unfollow())
+	inspector.city_enter_requested.connect(func(id: String): app.enter_scope("City", id))
+	inspector.watching_only = func() -> bool: return app.spectating
+	inspector.is_followed = func(entity: Dictionary) -> bool: return app.director.active() and app.registry.key(app.director.target) == app.registry.key(entity)
+	inspector.city_is_open = func(id: String) -> bool: return app.store.kind == "City" and String(app.store.city.get("id", "")) == id
 	inspector.enter_requested.connect(func(id: int): app.enter_building(id))
 	inspector.trades_requested.connect(func(id: int): app.open_trades(id))
 	inspector.focus_requested.connect(app.focus_point)
@@ -300,7 +300,6 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	npc_panel.skill_name_of = func(id: int) -> String: return String(app.registry.skills.get(id, "habilidade %d" % id))
 	npc_panel.highlight.connect(func(id: int): app._highlight(id))
 	npc_panel.model_known.connect(app._apply_model)
-	npc_panel.follow_requested.connect(func(_id: int): app.follow_selected())
 	npc_panel.incarnate_requested.connect(func(id: int): app.incarnate(id))
 	npc_panel.brain_requested.connect(func(id: int): app.open_brain(id))
 	npc_panel.conversation_requested.connect(func(id: int): app.talk_to(id))
@@ -314,7 +313,10 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.city_panel.anonymous_requested.connect(func(id: int): app.select_npc(id))
 	app.city_panel.chronicle_requested.connect(func(city_id: String): app.open_chronicle(city_id))
 	app.city_panel.beliefs_requested.connect(func(city_id: String): app.open_beliefs(city_id))
+	app.city_panel.history_requested.connect(func(city_id: String): app.open_city_history(city_id))
 	app.store.npc_changed.connect(app._on_focus_action)
+	app.store.npc_changed.connect(app._on_engine_moved) # #956
+	app.store.npc_observed.connect(app._on_body_observed) # #956
 	FrameCost.add("app.build_ui", started)
 	await _breathe(app)
 	started = Time.get_ticks_usec()
@@ -381,6 +383,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.input_blocked = func() -> bool: return app.modal.active or app.multiverse.passage != null # #240: qualquer popup aberto, não só a conversa; #695: sob a passagem o corpo não anda
 	app.player_hud.target_changed.connect(app._on_player_target)
 	app.player_hud.placed.connect(app._on_player_placed)
+	app.player_hud.carried.connect(app._on_body_carried) # #956
 	app.player_hud.struck.connect(app._on_player_struck)
 	app.player_hud.struck_result.connect(app._on_player_struck_result) # #234: combate: reação no alvo e no corpo pelo resultado do motor
 	app.player_hud.defended.connect(app._on_player_defended)
@@ -564,6 +567,11 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.technology = TechnologyWindow.new()
 	app.technology.api = app.api
 	app.technology.date_of = app._date_text
+	app.society = SocietyWindow.new()
+	app.society.api = app.api
+	app.society.date_of = app._date_text
+	app.society.actor_of = func() -> String: return app.admin_window.actor
+	app.society.city_name_of = func(id: String) -> String: return app.registry.title_of(app.registry.ref(app.registry.CITY, id))
 	FrameCost.add("app.build_ui", started) # #561: cada janela pesada num quadro (eram 100–160 ms sem rótulo, a tela de entrada parava)
 	await _breathe(app)
 	started = Time.get_ticks_usec()
@@ -572,7 +580,7 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.creator.hud = app.player_hud
 	app.creator.entered.connect(app._on_created)
 	app.router.host = ui
-	for window in [app.brain_panel, app.narrative, app.admin_window, app.economy, app.technology, app.creator]:
+	for window in [app.brain_panel, app.narrative, app.admin_window, app.economy, app.technology, app.society, app.creator]:
 		FrameCost.add("app.build_ui", started) # #561: uma janela por quadro (ao entrar na árvore cada uma monta e mede os seus textos)
 		await _breathe(app)
 		started = Time.get_ticks_usec()
@@ -791,6 +799,8 @@ static func build_scene(app) -> void:
 	app.rig.camera.current = true
 	if not FrameCost.unbounded_slices:
 		Prewarm.run(app.rig.camera, app.labels, app.world_view.buildings) # #536/#561: compila atrás da tela de entrada, não na cidade
+	app.underground = Underground.new() # #308: o corte do chão e a gruta por dentro
+	app.add_child(app.underground)
 	app._sun = DirectionalLight3D.new()
 	app._sun.shadow_enabled = true
 	app._sun.directional_shadow_max_distance = 120.0

@@ -84,7 +84,8 @@ public sealed record PowerAir(string PowerId, string Kind, long StartMs, long En
 
 /// <summary>ADR-0073: o estado em tempo real do portador, canônico e omitido do JSON enquanto nulo (poder sem energia, forma nem
 /// tempo tem os bytes de antes). A energia é guardada em milésimos no instante <see cref="EnergyAtMs"/> e lida por conta até
-/// agora: nada roda por tick. Só a conta da energia muda no lugar (o mesmo saldo, acertado noutro instante); o resto troca o registro.</summary>
+/// agora: nada roda por tick. Só a conta da energia (o mesmo saldo, acertado noutro instante) e o que o
+/// enfraquece (muda a cada passo de quem anda por perto) mudam no lugar; o resto troca o registro.</summary>
 public sealed record PowerRuntime
 {
     /// <summary>Nulo = nunca acertada: vale a reserva inicial do dado.</summary>
@@ -117,7 +118,28 @@ public sealed record PowerRuntime
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerCast>? Casts { get; init; }
 
     /// <summary>O tipo (material, lugar ou emissão) que o enfraquece agora: nenhum poder age enquanto está perto.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? WeakenedBy { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? WeakenedBy { get; set; }
+
+    /// <summary>#1155: as fraquezas com regra própria que agem agora, na ordem do dado, e quando a próxima muda; nulo = nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PowerWeakened>? Weakened
+    {
+        get => _weakened is { Count: > 0 } ? _weakened : null;
+        init => _weakened = value is null ? null : [.. value];
+    }
+    private List<PowerWeakened>? _weakened;
+
+    /// <summary>Troca o que o enfraquece no lugar: a lista vazia espera o próximo contato.</summary>
+    public void Weaken(IReadOnlyList<PowerWeakened>? all)
+    {
+        if (ReferenceEquals(all, _weakened)) return;
+        _weakened?.Clear();
+        if (all is null) return;
+        _weakened ??= new(all.Count);
+        for (int i = 0; i < all.Count; i++) _weakened.Add(all[i]);
+    }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long WeakDueMs { get; set; }
 
     /// <summary>O dia em que <see cref="Witnesses"/> viram o poder (cada um reage uma vez por dia).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long WitnessDay { get; init; }

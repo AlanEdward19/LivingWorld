@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -182,7 +183,8 @@ public sealed class StreetGroundSystem : ISimulationSystem
             var route = StreetRoutes.Get(world, ground.CellOf(from), ground.CellOf(to));
             cells.Clear();
             StreetRoutes.CellsOf(state, route, cells);
-            foreach (int c in cells) ground.AddPasses(c, count);
+            foreach (int c in cells)
+                if (world.Mines is not { } mines || !mines.Keeps(new CellCoord(c % ground.Width, c / ground.Width))) ground.AddPasses(c, count); // #308: ninguém pisa o monte
         }
     }
 

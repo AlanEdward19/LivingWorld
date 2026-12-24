@@ -19,40 +19,7 @@ public static class WorldRulesScenarioLoader
         if (block is null) return Result<DiseaseRules>.Ok(DiseaseRules.Disabled);
         if (!Bool(block, "Enabled", out bool enabled)) return Result<DiseaseRules>.Fail("Disease.Enabled: campo obrigatório ausente ou inválido");
 
-        var d = DiseaseRules.Disabled;
-        if (!Int(block, "OutbreakPopulationThreshold", d.OutbreakPopulationThreshold, out int threshold)
-            || !Dbl(block, "OutbreakDailyChance", d.OutbreakDailyChance, out double chance))
-            return Result<DiseaseRules>.Fail("Disease: campo numérico inválido");
-        if (threshold < 1) return Result<DiseaseRules>.Fail("Disease.OutbreakPopulationThreshold: deve ser >= 1");
-        if (chance is < 0 or > 1) return Result<DiseaseRules>.Fail("Disease.OutbreakDailyChance: fora de [0,1]");
-
-        var profiles = new List<DiseaseProfile>();
-        if (block["Diseases"] is not null)
-        {
-            if (block["Diseases"] is not JsonArray array) return Result<DiseaseRules>.Fail("Disease.Diseases: lista inválida");
-            foreach (var node in array)
-            {
-                if (node is not JsonObject o || !Int(o, "Id", int.MinValue, out int id) || id == int.MinValue
-                    || !Dbl(o, "ContagionPerContactDay", double.NaN, out double contagion) || double.IsNaN(contagion)
-                    || !Dbl(o, "Lethality", double.NaN, out double lethality) || double.IsNaN(lethality)
-                    || !Int(o, "DurationDays", 0, out int duration) || !Int(o, "ImmunityDays", 0, out int immunity))
-                    return Result<DiseaseRules>.Fail("Disease.Diseases[]: precisa de Id, ContagionPerContactDay, Lethality, DurationDays e ImmunityDays");
-                if (contagion is < 0 or > 1) return Result<DiseaseRules>.Fail($"Disease.Diseases[{id}].ContagionPerContactDay: fora de [0,1]");
-                if (lethality is < 0 or > 1) return Result<DiseaseRules>.Fail($"Disease.Diseases[{id}].Lethality: fora de [0,1]");
-                if (duration < 1) return Result<DiseaseRules>.Fail($"Disease.Diseases[{id}].DurationDays: deve ser >= 1");
-                if (immunity < 0) return Result<DiseaseRules>.Fail($"Disease.Diseases[{id}].ImmunityDays: não pode ser negativo");
-                if (profiles.Any(p => p.Id == id)) return Result<DiseaseRules>.Fail($"Disease.Diseases: id {id} duplicado");
-                // #183: o resto do perfil (via, incubação, fonte do ambiente, idade, estação…) também é dado do período
-                var profile = RuleBlock.Over(o, $"Disease.Diseases[{id}]", new DiseaseProfile(id, contagion, lethality, duration, immunity), Epochs.Declared(o.Root));
-                if (!profile.IsSuccess) return Result<DiseaseRules>.Fail(profile.Error!);
-                profiles.Add(profile.Value!);
-            }
-        }
-
-        if (enabled && profiles.Count == 0) return Result<DiseaseRules>.Fail("Disease.Diseases: ligado exige ao menos uma doença");
-        var rest = (JsonObject)block.DeepClone();
-        rest.Remove("Diseases");
-        return RuleBlock.Over(rest, "Disease", new DiseaseRules(enabled, profiles, threshold, chance), Epochs.Declared(block.Root));
+        return DiseaseScenarioJson.Load(block, enabled); // #166: todos os campos da regra e do perfil
     }
 
     public static Result<ClimateRules> LoadClimate(string json)
