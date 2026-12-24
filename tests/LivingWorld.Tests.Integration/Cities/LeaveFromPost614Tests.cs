@@ -1,7 +1,11 @@
 using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Snapshot;
 using LivingWorld.Tests.Shared.Cities;
@@ -91,34 +95,79 @@ public class LeaveFromPost614Tests
         Assert.Equal(arrivals[0], arrivals[1]);
     }
 
-    /// <summary>O mundo salvo antes da #614 não tem o campo: aberto no meio da ida, a perna conta do lugar de onde a pessoa saiu, como antes, e ela chega na hora gravada. Quem não viaja da pose não grava o campo,
-    /// e fora ele o mundo reaberto é o mesmo, byte a byte.</summary>
+    /// <summary>O mundo salvo antes da #614 não tem o campo: aberto no meio da ida, a perna conta do lugar de onde a pessoa saiu, como antes, e ela chega na hora gravada por aquele motor (contada do mesmo lugar).
+    /// No mundo de agora a hora gravada conta de onde o corpo saiu, e reaberto ele também chega nela. Quem não viaja da pose não grava o campo, e fora ele o mundo reaberto é o mesmo, byte a byte.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_world_saved_before_the_field_existed_opens_and_the_walker_arrives_on_the_recorded_hour(bool positional)
+    [InlineData(ActionType.Work, false)]
+    [InlineData(ActionType.Work, true)]
+    [InlineData(ActionType.Idle, false)]
+    [InlineData(ActionType.Idle, true)]
+    public void A_world_saved_before_the_field_existed_opens_and_the_walker_arrives_on_the_recorded_hour(ActionType purpose, bool positional)
     {
         var (world, clock) = MenuWorlds.Load("cidade-media", 7);
         clock.Run(world, 24);
         Assert.DoesNotContain("TravelFrom", WorldSnapshot.Serialize(world)); // de hora em hora o campo não existe
         while (world.CurrentDate.Hour != 9) clock.Run(world, 1);
-        for (int t = 0; t < 6 * 1800 && !world.Npcs.Any(n => n.TravelFrom is not null && n.TravelLegEndMs - world.CurrentDate.TotalMilliseconds > 10_000); t++) clock.Run(world, 1, 2000);
-        var walker = world.Npcs.First(n => n.TravelFrom is not null && n.TravelLegEndMs - world.CurrentDate.TotalMilliseconds > 10_000);
+        clock.Run(world, 1, 2000);
+        var walker = SendFromThePost(world, purpose);
+        var to = walker.TravelLegTo!.Value;
+        long end = walker.TravelLegEndMs;
 
         static string Strip(string json) => System.Text.RegularExpressions.Regex.Replace(json, "\"TravelFrom\":(\\{[^}]*\\}|\"[^\"]*\"),?", "");
-        string now = WorldSnapshot.Serialize(world), old = Strip(now);
-        Assert.DoesNotContain("TravelFrom", old);
-        var reopened = WorldSnapshot.Deserialize(old);
-        if (positional) reopened = Reopen(reopened, true); // sem o campo o bloco binário é o de antes: a árvore só leva o que está no JSON
-        Assert.Equal(Strip(WorldSnapshot.Serialize(WorldSnapshot.Deserialize(now))), WorldSnapshot.Serialize(reopened)); // os dois reabertos: só o campo os separa
-        var again = reopened.FindNpc(walker.Id)!;
-        Assert.Null(again.TravelFrom);
-        Assert.Equal(again.CurrentLocation, again.TravelOrigin);
-        var to = again.TravelLegTo!.Value;
-        long end = again.TravelLegEndMs;
-        while (again.CurrentLocation != to && reopened.CurrentDate.TotalMilliseconds < end + 60_000) clock.Run(reopened, 1, 2000);
-        Assert.Equal(to, again.CurrentLocation);
-        Assert.InRange(reopened.CurrentDate.TotalMilliseconds, end, end + 2000);
+        string now = WorldSnapshot.Serialize(world), stripped = Strip(now);
+        Assert.NotEqual(now, stripped);
+        Assert.Equal(Strip(WorldSnapshot.Serialize(WorldSnapshot.Deserialize(now))), WorldSnapshot.Serialize(WorldSnapshot.Deserialize(stripped))); // os dois reabertos: só o campo os separa
+        ArrivesOn(clock, Reopen(world, positional), walker.Id, to, end);
+
+        // o motor de antes gravava a ida contada do lugar em que a pessoa estava, sem o campo
+        foreach (var npc in world.Npcs.Where(n => n.TravelFrom is not null).ToList())
+        {
+            npc.SetTravelFrom(null);
+            RecordLeg(world, npc);
+        }
+
+        long before = walker.TravelLegEndMs;
+        Assert.NotEqual(end, before); // a premissa: os dois lugares dão horas diferentes
+        Assert.DoesNotContain("TravelFrom", WorldSnapshot.Serialize(world));
+        var old = Reopen(world, positional);
+        Assert.Equal(walker.CurrentLocation, old.FindNpc(walker.Id)!.TravelOrigin);
+        ArrivesOn(clock, old, walker.Id, to, before);
+    }
+
+    /// <summary>Alguém que está no posto do campo parte agora para longe, ao trabalho novo (<see cref="ActionType.Work"/>) ou num passeio (<see cref="ActionType.Idle"/>), como a decisão do passo fino o poria a caminho.</summary>
+    private static Npc SendFromThePost(WorldState world, ActionType purpose)
+    {
+        long nowMs = world.CurrentDate.TotalMilliseconds, hour = world.CurrentDate.TotalHours;
+        var npc = world.Npcs.Where(n => n.IsAlive && n.CurrentAction == ActionType.Work && n.Interior is not null && Cells(PlayerGround.PoseOf(world, n), n.CurrentLocation) > 3
+            && !n.HasUrgentNeed(world.NeedsRules, hour)).OrderBy(n => n.Id.Value).First();
+        var pose = PlayerGround.PoseOf(world, npc);
+        var post = world.Workplaces.Where(w => w.City == npc.City && Cells(w.Location, npc.CurrentLocation) > 20 && Cells(w.Location, pose) > 20).OrderBy(w => w.Id.Value).First();
+        if (purpose == ActionType.Work) npc.Hire(post.Id);
+        npc.ExitBuilding();
+        npc.SetCurrentActionAtMs(ActionType.Travel, nowMs);
+        npc.SetTravelPurpose(purpose);
+        npc.SetTravelFrom(pose);
+        if (purpose == ActionType.Idle) npc.SetIntent(ActionType.Socialize, hour, FormattableString.Invariant($"{post.Location.X},{post.Location.Y}"));
+        RecordLeg(world, npc);
+        Assert.Equal((pose, post.Location), (npc.TravelFrom!.Value, npc.TravelLegTo!.Value));
+        return npc;
+    }
+
+    /// <summary>A perna e o despertar da chegada, contados de onde a viagem conta.</summary>
+    private static void RecordLeg(WorldState world, Npc npc)
+    {
+        var (to, endMs) = BehaviorDecisionSystem.TravelLegNow(world, npc, MarketIndex.BuildForTick(world))!.Value;
+        npc.SetTravelLeg(to, endMs);
+        world.ReplaceNpcWakeAtMs(npc.Id.Value, endMs);
+    }
+
+    private static void ArrivesOn(WorldClock clock, WorldState world, NpcId id, CellCoord to, long end)
+    {
+        var npc = world.FindNpc(id)!;
+        Assert.Equal((to, end), (npc.TravelLegTo!.Value, npc.TravelLegEndMs));
+        while (npc.CurrentLocation != to && world.CurrentDate.TotalMilliseconds < end + 60_000) clock.Run(world, 1, 2000);
+        Assert.Equal(to, npc.CurrentLocation);
+        Assert.InRange(world.CurrentDate.TotalMilliseconds, end, end + 2000);
     }
 
     /// <summary>O diff do formato binário: a base tem a pessoa no caminho, partindo do posto; quando o diff é gravado ela já chegou, e o campo tem de sumir junto com a viagem.</summary>
