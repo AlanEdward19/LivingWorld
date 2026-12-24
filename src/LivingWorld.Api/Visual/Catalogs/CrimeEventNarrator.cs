@@ -57,6 +57,7 @@ public static class CrimeEventNarrator
             "casa" => $"da casa de {who(1)}",
             "banca" => $"da oficina de {who(1)}",
             "artefato" => $"de {who(1)}",
+            "celeiro" => "do celeiro",
             _ => $"da caixa da oficina de {who(1)}",
         };
         string what = at(4) == "moeda" ? $"{at(5)} moedas" : at(4) == "artefato" ? "um objeto que dá poder" : $"{at(5)} de {at(4)}";
