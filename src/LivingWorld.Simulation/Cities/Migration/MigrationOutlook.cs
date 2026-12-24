@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
@@ -16,9 +17,9 @@ internal sealed class MigrationOutlook(WorldState world)
         public int People, Employed;
         public long Population, Pantries, Shops;
         public readonly Dictionary<int, int> Openings = []; // por tipo de oficina
-        public int ComingPeople, ComingHomes;
-        public long ComingFood;
-        public readonly Dictionary<int, int> ComingSeekers = [];
+        public int ComingPeople, ComingHomes, LeavingPeople, LeavingEmployed;
+        public long ComingFood, LeavingFood;
+        public readonly Dictionary<int, int> Seekers = []; // quem procura trabalho ali: os moradores sem emprego que ficam e os que chegam
         public (double Served, double RationsEach)? Dearth;
     }
 
@@ -42,6 +43,7 @@ internal sealed class MigrationOutlook(WorldState world)
             if (!cities.TryGetValue(npc.City, out var city)) continue;
             city.People++;
             if (npc.Employer is not null) city.Employed++;
+            else Seek(city.Seekers, npc, 1);
         }
         var economy = world.EconomyRules;
         foreach (var home in world.Households)
@@ -54,19 +56,36 @@ internal sealed class MigrationOutlook(WorldState world)
             if (open > 0) city.Openings[shop.LocationType.Id] = city.Openings.GetValueOrDefault(shop.LocationType.Id) + open;
         }
         foreach (var home in world.Households)
-            if (home.PendingRelocationCity is { } destination && cities.TryGetValue(destination, out var city)) Add(city, destination, home);
+            if (home.PendingRelocationCity is { } destination && cities.TryGetValue(destination, out var city)) Add(cities, city, destination, home);
         return cities;
     }
 
-    /// <summary>A casa entrou na estrada para <paramref name="destination"/>: as próximas a decidir já contam com ela lá.</summary>
-    public void SetOut(Household home, CityId destination) => Add(Of(destination), destination, home);
+    /// <summary>A casa entrou na estrada para <paramref name="destination"/>: as próximas a decidir já contam com ela lá, e não de onde saiu.</summary>
+    public void SetOut(Household home, CityId destination)
+    {
+        var city = Of(destination);
+        Add(_cities!, city, destination, home);
+    }
 
-    private void Add(City city, CityId id, Household home)
+    private void Add(Dictionary<CityId, City> cities, City city, CityId id, Household home)
     {
         city.ComingHomes++;
-        city.ComingPeople += Joining(home, id);
-        if (home.City != id) city.ComingFood += world.EconomyRules.FoodIn(home.Stock);
-        AddSeekers(city.ComingSeekers, home, id);
+        if (home.City != id)
+        {
+            long food = world.EconomyRules.FoodIn(home.Stock);
+            city.ComingFood += food;
+            if (cities.TryGetValue(home.City, out var left)) left.LeavingFood += food;
+        }
+        foreach (var member in home.Members)
+        {
+            if (world.FindNpc(member) is not { IsAlive: true } npc || npc.City == id) continue;
+            city.ComingPeople++;
+            Seek(city.Seekers, npc, 1);
+            if (!cities.TryGetValue(npc.City, out var from)) continue;
+            from.LeavingPeople++;
+            if (npc.Employer is not null) from.LeavingEmployed++;
+            else Seek(from.Seekers, npc, -1);
+        }
     }
 
     public int HomesComingTo(CityId id) => Of(id).ComingHomes;
@@ -82,8 +101,8 @@ internal sealed class MigrationOutlook(WorldState world)
     public double FoodLevel(CityId id, Household home)
     {
         var city = Of(id);
-        long people = city.Population + city.ComingPeople + Joining(home, id);
-        long pantries = city.Pantries + city.ComingFood + (home.City == id ? 0 : world.EconomyRules.FoodIn(home.Stock));
+        long people = city.Population - city.LeavingPeople + city.ComingPeople + Joining(home, id);
+        long pantries = city.Pantries - city.LeavingFood + city.ComingFood + (home.City == id ? 0 : world.EconomyRules.FoodIn(home.Stock));
         return Level(city, id, _dearth ? pantries : pantries + city.Shops, people); // na carestia a oficina já conta pela panela
     }
 
@@ -96,16 +115,17 @@ internal sealed class MigrationOutlook(WorldState world)
     }
 
     /// <summary>Parte das pessoas com trabalho, com <paramref name="home"/> em <paramref name="id"/>: cada um que procura só ocupa vaga do
-    /// próprio ofício, e quem já está a caminho disputa as mesmas.</summary>
+    /// próprio ofício, e os moradores sem emprego e quem já está a caminho disputam as mesmas.</summary>
     public double EmploymentLevel(CityId id, Household home)
     {
         var city = Of(id);
-        int people = city.People + city.ComingPeople + Joining(home, id);
+        int people = city.People - city.LeavingPeople + city.ComingPeople + Joining(home, id);
         if (people == 0) return 1.0;
         _seekers.Clear();
-        foreach (var (trade, count) in city.ComingSeekers) _seekers[trade] = count;
-        AddSeekers(_seekers, home, id);
-        int employed = city.Employed;
+        foreach (var (trade, count) in city.Seekers) _seekers[trade] = count;
+        foreach (var member in home.Members)
+            if (world.FindNpc(member) is { IsAlive: true } npc && npc.City != id) Seek(_seekers, npc, 1); // o emprego de agora fica para trás
+        int employed = city.Employed - city.LeavingEmployed;
         foreach (var (trade, count) in _seekers) employed += Math.Min(count, city.Openings.GetValueOrDefault(trade));
         return employed / (double)people;
     }
@@ -118,16 +138,11 @@ internal sealed class MigrationOutlook(WorldState world)
         return count;
     }
 
-    /// <summary>Adultos da casa que procurariam trabalho em <paramref name="id"/>: quem mora lá sem emprego e todos os que chegam (o emprego
-    /// de agora fica para trás), pelo tipo de oficina do ofício.</summary>
-    private void AddSeekers(Dictionary<int, int> seekers, Household home, CityId id)
+    /// <summary>Quem está em idade de trabalhar procura vaga na oficina do próprio ofício.</summary>
+    private void Seek(Dictionary<int, int> seekers, Npc npc, int count)
     {
-        foreach (var member in home.Members)
-        {
-            if (world.FindNpc(member) is not { IsAlive: true } npc || (npc.City == id && npc.Employer is not null)) continue;
-            int age = npc.AgeYears(world.CurrentDate);
-            if (world.LifeStageRules.LifeStageOf(age) != LifeStage.Adult || !world.PopulationRules.IsTradeAge(age)) continue;
-            if (world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out int trade)) seekers[trade] = seekers.GetValueOrDefault(trade) + 1;
-        }
+        int age = npc.AgeYears(world.CurrentDate);
+        if (world.LifeStageRules.LifeStageOf(age) != LifeStage.Adult || !world.PopulationRules.IsTradeAge(age)) return;
+        if (world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out int trade)) seekers[trade] = seekers.GetValueOrDefault(trade) + count;
     }
 }

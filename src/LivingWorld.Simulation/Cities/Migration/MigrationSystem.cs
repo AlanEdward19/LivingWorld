@@ -147,8 +147,6 @@ public sealed class MigrationSystem : ISimulationSystem
         }
     }
 
-    private static int AliveMembers(WorldState world, Household household) => household.Members.Count(id => world.FindNpc(id) is { IsAlive: true });
-
     /// <summary>Casas prontas e sem ninguém, dentro de cada cidade: as que <c>BuildWorks</c> dá a quem está sem casa.</summary>
     private static Dictionary<CityId, int> EmptyHomes(WorldState world)
     {

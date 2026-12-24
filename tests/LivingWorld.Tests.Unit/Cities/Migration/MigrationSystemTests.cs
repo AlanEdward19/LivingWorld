@@ -732,8 +732,8 @@ public class MigrationSystemTests
         Assert.All(homes, home => Assert.Null(home.PendingRelocationCity));
     }
 
-    /// <summary>#141: ficar e ir passam pela mesma conta. Em duas vilas iguais, com as mesmas pessoas, comida e vagas, ninguém muda: antes
-    /// as vagas e a comida das oficinas só contavam na vila dos outros, e a casa ia e voltava.</summary>
+    /// <summary>#141: ficar e ir passam pela mesma conta. Em duas vilas iguais, com as mesmas pessoas, comida e vagas, ninguém muda em
+    /// dois meses: contar as vagas e a comida das oficinas só na vila dos outros faria toda casa partir.</summary>
     [Theory]
     [InlineData(1, 0)]
     [InlineData(0, 1)]
@@ -755,9 +755,80 @@ public class MigrationSystemTests
             AddShop(world, i + 1, city, FieldType, vacancies: 2, food: 2);
         }
 
-        new MigrationSystem().Tick(world, MakeCtx(world));
+        AssertNobodyMovesForTwoMonths(world);
+    }
 
-        Assert.All(world.Households, home => Assert.Null(home.PendingRelocationCity));
+    /// <summary>#141: a mesma vila ao lado, só que sem ninguém. Antes a vila deserta valia o máximo: todos iam, a de onde saíram ficava
+    /// deserta e valia o máximo, e todos voltavam. Agora cada casa muda no máximo uma vez.</summary>
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0, 1)]
+    public void Beside_an_empty_twin_village_no_household_goes_back_and_forth(double employmentWeight, double foodWeight)
+    {
+        var world = MakeWorld(MakeRules(employmentWeight, foodWeight));
+        var (left, right) = MakeTwoCities(world);
+        for (int n = 1; n <= 6; n++)
+        {
+            var head = MakeNpc(world, n, left.Id, profession: Farmer);
+            world.AddNpc(head);
+            var home = new Household(new HouseholdId(n), left.Location, head.Id, [head.Id], city: left.Id);
+            home.Evict(0);
+            head.JoinHousehold(home.Id);
+            world.AddHousehold(home);
+        }
+        AddShop(world, 1, left, FieldType, vacancies: 2, food: 2);
+        AddShop(world, 2, right, FieldType, vacancies: 2, food: 2);
+
+        var moves = world.Households.ToDictionary(h => h.Id, _ => 0);
+        for (int day = 0; day < 60; day++)
+        {
+            new MigrationSystem().Tick(world, MakeCtx(world));
+            foreach (var home in world.Households.Where(h => h.PendingRelocationCity is not null))
+            {
+                moves[home.Id]++;
+                world.FindNpc(home.Head)!.MoveTo(world.FindActiveCity(home.PendingRelocationCity!.Value)!.Location, world.CurrentDate.TotalHours);
+            }
+            new RelocationArrivalSystem().Tick(world, MakeCtx(world)); // chegam no mesmo dia
+            foreach (var home in world.Households) home.Evict(world.CurrentDate.TotalHours); // continuam sem teto: pensam em sair todo dia
+            world.CurrentDate = world.CurrentDate.AddHours(world.Calendar.HoursPerDay);
+        }
+
+        Assert.All(moves, m => Assert.InRange(m.Value, 0, 1));
+        Assert.Contains(moves, m => m.Value == 1); // metade cabe melhor na outra
+    }
+
+    /// <summary>Dois meses de decisão, dia a dia: em nenhum dia alguém está de mudança.</summary>
+    private static void AssertNobodyMovesForTwoMonths(WorldState world)
+    {
+        for (int day = 0; day < 60; day++)
+        {
+            new MigrationSystem().Tick(world, MakeCtx(world));
+            Assert.True(world.Households.All(h => h.PendingRelocationCity is null), $"dia {day}: há casa na estrada");
+            world.CurrentDate = world.CurrentDate.AddHours(world.Calendar.HoursPerDay);
+        }
+    }
+
+    /// <summary>#141: mapa cheio e nenhuma casa vazia, várias famílias sem casa: ninguém fica na estrada, nem vai e volta.</summary>
+    [Fact]
+    public void On_a_full_map_without_an_empty_house_nobody_is_ever_on_the_road()
+    {
+        int w = ScarcityProbeShape.Max(c => c.X) + 1, h = ScarcityProbeShape.Max(c => c.Y) + 1;
+        var world = MakeWorldWithTinyMap(MakeRules(foodWeight: 1), width: w, height: h, seed: 704);
+        var (origin, destination) = MakeTwoCities(world);
+        world.AddBuilding(new Building(new BuildingId(1), destination.Id, buildingTypeId: 1, completedAtTick: 0, position: new CellCoord(0, 0), orientation: 0));
+        for (int n = 1; n <= 6; n++)
+        {
+            var city = n % 2 == 0 ? origin : destination;
+            var head = MakeNpc(world, n, city.Id);
+            world.AddNpc(head);
+            var home = new Household(new HouseholdId(n), city.Location, head.Id, [head.Id], city: city.Id);
+            home.Evict(0);
+            home.Deposit(Food, n);
+            head.JoinHousehold(home.Id);
+            world.AddHousehold(home);
+        }
+
+        AssertNobodyMovesForTwoMonths(world);
     }
 
     /// <summary>#141: só a vaga do ofício de quem procura conta como emprego do outro lado.</summary>
@@ -796,10 +867,10 @@ public class MigrationSystemTests
         var homes = HungryTownBesideADesertedVillage(world, town, village, villageFood: 3);
 
         new MigrationSystem().Tick(world, MakeCtx(world));
-        Assert.Equal(5, homes.Count(home => home.PendingRelocationCity == village.Id)); // 3 rações para 5 = 0,60; para 6 = 0,50, não vale a mudança
+        Assert.Equal(3, homes.Count(home => home.PendingRelocationCity == village.Id)); // para o 4º: lá 3 rações para 4 = 0,75; aqui, sem os 3 que saíram, 5 para 7 = 0,71, não vale a mudança
 
         new MigrationSystem().Tick(world, MakeCtx(world)); // no dia seguinte ainda estão na estrada
-        Assert.Equal(5, homes.Count(home => home.PendingRelocationCity == village.Id));
+        Assert.Equal(3, homes.Count(home => home.PendingRelocationCity == village.Id));
     }
 
     /// <summary>#923: a família de quem é conduzido não muda de cidade sem ele decidir; a mesma família sem jogador muda.</summary>
