@@ -89,7 +89,9 @@ não mudam nada que se meça. O ensino muda: quem era criança chega ao fim com 
 | Bolsa | 6.552 | 6.255 | −297 ± 206 |
 
 Toda vila chega ao ano 100 com uma guilda viva, que trocou de líder 6,5 vezes em média (de 3 a 10); nenhuma vila acaba, em nenhum dos
-braços. O desemprego um pouco maior vem junto com mais adultos no ofício (+1,9 ± 0,8); a causa não foi isolada.
+braços. **O desemprego maior não é vaga perdida**: em 70 anos as vagas ocupadas não caem (73,8 → 74,6; +0,8 ± 0,5), mas há mais adultos
+(+2,1 ± 0,9), e cada adulto a mais vira meio emprego e meio parado. Tirar a preferência na fila, o ensino ou o socorro, um por vez, não
+aponta um culpado.
 
 ## Ver também
 - [society.md](society.md) — o contexto coletivo
