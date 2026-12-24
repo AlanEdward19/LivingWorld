@@ -66,6 +66,11 @@ imposto e lei. O escopo começa **simples e orientado a eventos** — o governo 
 pressões (fome, crime, dívida, derrota militar) em vez de rodar um modelo político
 completo. Profundidade se acrescenta depois, sobre a mesma base.
 
+## Organizações
+
+Guilda, governo, escola e facção são o mesmo primitivo: gente com líder, caixa e continuidade além do fundador. O tipo é
+dado do cenário. Ver [organizations.md](organizations.md).
+
 ## Períodos históricos
 
 O motor central é reutilizável. Pré-histórico, medieval, moderno, futurista e
