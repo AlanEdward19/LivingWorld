@@ -2651,7 +2651,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 						continue
 					var price := int(item.get("price", 0))
 					var resource_text: String = name_of.call(int(item.resourceId)) if name_of.is_valid() else "recurso %d" % int(item.resourceId)
-					var line := "%s: %s" % [title, VERB_TEXT[verb]] if String(verb) == "gather" else "%s: %s %s%s" % [title, VERB_TEXT[verb], resource_text,
+					var line := "%s: %s%s" % [title, VERB_TEXT[verb], BodyBusy.cut_note(offer.get("cut"))] if String(verb) == "gather" else "%s: %s %s%s" % [title, VERB_TEXT[verb], resource_text,
 						" (%d)" % price if price > 0 else ""] # #241: "Cortar lenha · Árvore" (a madeira é implícita)
 					entries.append({"text": line, "kind": kind, "id": int(offer.id), "verb": String(verb), "resource": int(item.resourceId)})
 			else:

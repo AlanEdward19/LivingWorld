@@ -147,7 +147,7 @@ public static class BuildWorks
         return false;
     }
 
-    private static bool IsAdult(WorldState world, Npc npc) =>
+    internal static bool IsAdult(WorldState world, Npc npc) =>
         world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Adult;
 
     // ---------------------------------------------------------------- casa nova
@@ -545,6 +545,11 @@ public static class BuildWorks
                     Consider(world, work, friend, relations[i].Affection / 100.0, site, willing);
                 }
             }
+            foreach (long debtor in WorkFavors.Debtors(world, work.Household)) // #206: as casas que esta já ajudou
+                if (world.FindHousehold(new HouseholdId(debtor)) is { } theirs)
+                    foreach (var id in theirs.Members.OrderBy(m => m.Value))
+                        if (seen.Add(id.Value) && world.FindNpc(id) is { IsAlive: true } owes && owes.City == cityId && IsAdult(world, owes))
+                            Consider(world, work, owes, 0, site, willing);
             if (work.ByCity)
                 foreach (var (neighbour, bond) in Wells.WellWorks.Users(world, work))
                     if (IsAdult(world, neighbour)) Consider(world, work, neighbour, bond, site, willing);
@@ -593,7 +598,9 @@ public static class BuildWorks
         double share = (free - 2 * StreetRoutes.CostOf(world, from, site).Cost) / free;
         if (!(share > 0)) return;
         double need = NeedOf(world, npc);
-        double value = bond * (0.5 + npc.Personality.Altruism / 200.0) * share - 0.5 * need;
+        bond += WorkFavors.Pull(world, npc, work); // #206: quem deve favor a esta casa quer ajudar de volta
+        double hunger = WorkFavors.CanFeed(world, work) ? 0.35 : 0.5; // a mesa de quem recebe pesa: com fome em casa, vai a quem dá de comer
+        double value = bond * (0.5 + npc.Personality.Altruism / 200.0) * share - hunger * need;
         if (value >= rules.HelpMin) willing.Add((value, npc.Id.Value));
     }
 
@@ -643,7 +650,9 @@ public static class BuildWorks
     internal static void Progress(WorldState world, TickContext ctx, BuildWork work, Npc npc, long hours, long paid, long now, bool atSite = true)
     {
         if (hours <= 0 || !world.Ground!.Builds.Contains(work)) return;
-        long done = (long)Math.Round(hours * LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, npc), MidpointRounding.AwayFromZero);
+        long done = (long)Math.Round(hours * LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, npc)
+            * Felling.BuildFactor(world, npc), MidpointRounding.AwayFromZero);
+        if (atSite) Felling.Practice(world, npc, hours); // #169: quem levanta parede aprende a levantar
         // AD-194: a parede só sobe com material no lote; AD-195: as horas de quem estava na fonte da viagem não sobem parede
         done = atSite ? WorkMaterial.Spend(world, ctx, work, npc, done) : 0;
         work.HoursLeft -= done;
@@ -667,6 +676,7 @@ public static class BuildWorks
         long now = ctx.CurrentTick;
         ground.Builds.Remove(work);
         ground.BuildsDone++;
+        WorkFavors.Remember(world, ctx, work); // #206
         WorkMaterial.ReturnLeftover(world, work); // AD-194
         WorkHaul.Release(world, work); // AD-195: quem estava com carga a leva para casa
         SiteWork.Touch(world);

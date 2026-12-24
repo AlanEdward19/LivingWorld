@@ -146,7 +146,8 @@ public enum WorldEventKind
 
     /// <summary>Ajuda mútua: alguém deu dinheiro a uma casa em necessidade — payload
     /// <c>ajudanteId|receptorId|valor[|food][|motivo]</c> (<c>food</c>: comida da despensa em vez de moeda; motivo, AD-183:
-    /// <c>xara</c> ou <c>linhagem</c>, quando o nome pesou; com motivo e moeda, o quarto campo vem vazio).</summary>
+    /// <c>xara</c> ou <c>linhagem</c>, quando o nome pesou; com motivo e moeda, o quarto campo vem vazio).
+    /// #206: <c>ajudanteId|receptorId|horas|work</c> é a ajuda na obra da casa, lembrada quando ela fica pronta.</summary>
     AidGiven,
 
     /// <summary>Morte por sede sustentada — payload: <c>npcId|sede|cidade</c> (mesmo molde de <see cref="Starvation"/>).</summary>

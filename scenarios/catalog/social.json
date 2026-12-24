@@ -1067,6 +1067,8 @@
     {"id": "ask-work", "say": "Estão precisando de gente no {place}? Eu queria a vaga de {title}.", "topic": "job"},
     {"id": "pay-debt", "say": "Vim acertar as {coins} moedas que te devo.", "topic": "owe"},
     {"id": "collect-debt", "say": "Lembra das {coins} moedas que te emprestei? Já dá para acertar?", "topic": "owed"},
+    {"id": "remind-favor", "say": "Lembra da força que dei na sua obra, {target}? Agora sou eu que preciso de braço.", "topic": "favor"},
+    {"id": "own-favor", "say": "Não esqueci a ajuda que você me deu na obra. Quando for a sua vez, pode me chamar.", "topic": "favorOwed"},
     {"id": "ask-relative", "say": "Você tem visto {relative} por aí?", "topic": "relative"},
     {"id": "apologize", "say": "Desculpa pelo outro dia. Fiquei mal com aquilo.", "topic": "quarrel", "interaction": "apologize"},
     {"id": "news", "say": "Tem alguma novidade por aqui?"},

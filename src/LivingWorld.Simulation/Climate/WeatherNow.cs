@@ -63,18 +63,21 @@ public static class WeatherNow
         : row.SoilPm >= r.WetAbovePm ? GroundWeather.Wet
         : GroundWeather.Dry;
 
+    /// <summary>Quanto a lama de agora alonga o passo fora do calçamento (1 seco).</summary>
+    public static double MudFactor(WeatherRules r, WeatherRegionRow row) => Ground(r, row) switch
+    {
+        GroundWeather.HeavyMud => r.HeavyMudTravelFactor,
+        GroundWeather.Mud => r.MudTravelFactor,
+        GroundWeather.Wet => r.WetTravelFactor,
+        _ => 1.0,
+    };
+
     /// <summary>Quanto o tempo alonga a viagem: a lama na parte da rota sem calçamento (<paramref name="softPm"/> ‰) e a neve na
     /// rota toda. 1 sem efeito.</summary>
     public static double TravelFactor(WorldState world, WeatherRegionRow row, int softPm)
     {
         var r = world.ClimateRules.Weather!;
-        double mud = Ground(r, row) switch
-        {
-            GroundWeather.HeavyMud => r.HeavyMudTravelFactor,
-            GroundWeather.Mud => r.MudTravelFactor,
-            GroundWeather.Wet => r.WetTravelFactor,
-            _ => 1.0,
-        };
+        double mud = MudFactor(r, row);
         double snow = Math.Min(r.MaxSnowTravelFactor, 1 + r.SnowTravelPerCm * row.SnowMm);
         return snow * (1 + softPm / 1000.0 * (mud - 1));
     }

@@ -1,6 +1,8 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Players;
@@ -16,7 +18,7 @@ public class PlayerTaskSkipTests
 {
     private sealed record Host(Arm Arm, SimulationHost Simulation, PlayerService Players, Npc Npc);
 
-    private static Host Cutting(ulong seed, bool secondPlayer = false)
+    private static Host Cutting(ulong seed, bool secondPlayer = false, bool tooled = true)
     {
         var arm = Village(seed, initialPopulation: 40);
         var w = arm.World;
@@ -29,8 +31,17 @@ public class PlayerTaskSkipTests
             var other = w.Npcs.First(n => n.IsAlive && n.Id != npc.Id && n.Employer is not null);
             Assert.True(players.Incarnate(w, other.Id, "bia").IsSuccess);
         }
-        var tree = w.Map.Cells.Select(c => c.Coord).Where(c => PlayerNature.TreeAt(w, c) is not null).OrderBy(c => c.Y).ThenBy(c => c.X).First();
+        var tree = w.Map.Cells.Select(c => c.Coord).Where(c => PlayerNature.TreeAt(w, c) is not null)
+            .OrderBy(c => w.StreetRules.Felling is { } f ? Felling.WoodFactor(w, f, c) : 1) // #205: a madeira mais mole do mapa: as 16 h são de uma árvore comum
+            .ThenBy(c => c.Y).ThenBy(c => c.X).First();
         Place(w, npc, tree);
+        if (Felling.ToolOf(w) is { } tool) // #205: o jogador corta com a ferramenta de casa; sem ela, a mesma lenha leva dias
+        {
+            var home = w.FindHousehold(npc.Household!.Value)!;
+            long had = home.Stock.GetValueOrDefault(new ResourceType(tool));
+            if (tooled && had == 0) home.Deposit(new ResourceType(tool), 1);
+            if (!tooled && had > 0) home.Withdraw(new ResourceType(tool), had);
+        }
         PlayerNature.Take(w, tree, w.CurrentDate.TotalMilliseconds, PlayerNature.Capacity(w, tree) - 2); // sobram duas unidades: 16 h de corte
         var offer = Assert.Single(PlayerService.Reach(w, "alan")!, o => o.Kind == "nature");
         Assert.True(players.Interact(w, "alan", "nature", offer.Id, "gather").IsSuccess);
@@ -82,6 +93,16 @@ public class PlayerTaskSkipTests
         Assert.Equal(2, h.Npc.CarriedQuantity);
         Assert.Contains(0L, seen.Take(seen.Count - 1)); // houve ciclos com nada, depois com uma, depois com as duas
         Assert.Contains(1L, seen);
+    }
+
+    /// <summary>#205: a regra da ferramenta vale para o corpo do jogador como para o NPC: o mesmo tronco, a mesma pessoa.</summary>
+    [Fact]
+    public void Without_a_tool_at_home_the_player_takes_longer_to_cut_the_same_wood()
+    {
+        var with = Cutting(3);
+        var without = Cutting(3, tooled: false);
+        double ratio = without.Npc.BodyTask!.PerUnitMs / (double)with.Npc.BodyTask!.PerUnitMs;
+        Assert.Equal(with.Arm.World.StreetRules.Felling!.UntooledFactor, ratio, 2);
     }
 
     [Fact]

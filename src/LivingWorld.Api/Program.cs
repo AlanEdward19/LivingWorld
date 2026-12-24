@@ -221,7 +221,7 @@ app.MapGet("/", () => "Hello World!");
 // Calendário do cenário: o cliente não assume mais dia de 24 h nem mês de 30 dias (godot-server-deltas, contrato congelado).
 // Identidade do mundo em andamento: o cliente descobre o período (nomes de catálogo) e os rótulos dos eixos de tecnologia sem
 // depender de ter criado o mundo nesta sessão (ADR-0027). `periodId` vazio = mundo criado sem informar o período.
-app.MapGet("/world/info", () =>
+app.MapGet("/world/info", (LivingWorld.Api.Visual.Observable.PresentationNameResolver resolver) =>
 {
     var world = worldHost.Current;
     return Results.Ok(new
@@ -229,7 +229,7 @@ app.MapGet("/world/info", () =>
         name = world.Name,
         periodId = world.PeriodId,
         packs = world.Packs ?? [], // #106: os pacotes que entraram na criação
-        names = world.DeclaredNames, // #732: os nomes que o cenário deste mundo soma aos do período; nulo sem diferença
+        names = resolver.OwnNames(world), // #732: os nomes que o cenário deste mundo soma aos do período, e o da habilidade de obra (#205); nulo sem diferença
         technologyAxes = world.EmergenceRules.AxisNames,
         // ADR-0052: a escala do mundo (metros por célula e as medidas de prédio que o cliente desenha)
         scale = new

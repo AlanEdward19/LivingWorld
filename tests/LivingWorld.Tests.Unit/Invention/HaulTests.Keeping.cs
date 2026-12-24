@@ -40,6 +40,7 @@ public partial class HaulTests
     public void Hands_who_has_a_load_to_fetch_for_a_building_is_not_sent_for_freight_and_the_other_way_around()
     {
         var (world, seller, buyer, _, resource) = Shops();
+        world.CurrentDate = world.CurrentDate.AddHours(8); // de dia: de noite ninguém sai para a mata (#205), com ou sem frete
         var crew = seller.Employees.Concat(buyer.Employees).Distinct().ToList();
         var work = Site(world, Ctx(world, new Sink()), crew, resource);
         foreach (var id in crew) work.Hauls.Add(new HaulTrip { Npc = id.Value, X = seller.Location.X, Y = seller.Location.Y, Source = "banca", Seller = seller.Id.Value, Units = 1 });

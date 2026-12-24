@@ -57,6 +57,10 @@ public sealed class PavingWork
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? OfferPm { get; set; }
 
+    /// <summary>#244: até onde o jornal desta obra pode subir (milésimos do jornal do dia): o que o tempo poupado paga; nulo, não sobe.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? WorthPm { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public long? LastRaiseTick { get; set; }
 
@@ -125,6 +129,22 @@ public sealed class GroundLedger
 
     /// <summary>AD-184: casas (ids) de casais que foram morar de favor com a família de onde saíram, até terem casa própria.</summary>
     public List<long> Lodgers { get; set; } = [];
+
+    /// <summary>#205: o gasto da ferramenta em uso de cada dono, em milionésimos (pares dono, gasto; casa = id, local de trabalho = −id−1).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<long[]>? ToolWear { get; set; }
+
+    /// <summary>#206: a ajuda em obra ainda sem volta, de casa para casa (na ordem em que nasceu).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<LivingWorld.Simulation.Cities.Works.WorkFavor>? Favors { get; set; }
+
+    /// <summary>#244: a lama do último ano em cada cidade, em milésimos de tempo a mais fora do calçamento (média móvel mensal).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SortedDictionary<string, int>? MudPm { get; set; }
+
+    /// <summary>#205: quem vai cortar na mata e quantos minutos mais cedo sai: índice volátil das viagens, refeito com <see cref="SiteIndex"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal Dictionary<long, int>? EarlyIndex { get; set; }
 
     /// <summary>AD-184: obras de prédio prontas e abandonadas desde o começo (relatório).</summary>
     public int BuildsDone { get; set; }

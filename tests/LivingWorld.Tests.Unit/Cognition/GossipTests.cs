@@ -420,7 +420,7 @@ public class GossipTests
     private static string BaselinesDir => Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "tests", "baselines");
 
     /// <summary>90 dias da vila padrão com história e a conversa desligada. O bloco sai da regra antes do hash: na vila de antes ele não existia. O lugar
-    /// da oficina (#195), o poço (#194), a cozinha da carestia (#191) e a corte (#165) também vieram depois, e ficam desligados.</summary>
+    /// da oficina (#195), o poço (#194), o trabalho de obra (#205), a cozinha da carestia (#191) e a corte (#165) também vieram depois, e ficam desligados.</summary>
     private static Dictionary<int, string> WithoutGossip() => new[] { 1, 2, 3 }.ToDictionary(seed => seed, seed =>
     {
         var needs = ScenarioRunner.DefaultNeedsRules;
@@ -434,7 +434,7 @@ public class GossipTests
             diseaseRules: LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null }, // #166: a vila de antes também não tinha doença que muda
             populationRules: ScenarioRunner.DefaultPopulationRules with { Transitions = null }, // #161: nem a tristeza no cuidado, nem o ciclo que falha, nem os gêmeos do mesmo óvulo
             familyRules: ScenarioRunner.DefaultFamilyRules with { Care = null }, // #151: nem o cuidado de gestante e idoso
-            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { Places = null, Wells = null } },
+            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets.With205Mode("off") with { Places = null, Wells = null } },
             dearthRules: new LivingWorld.Domain.Economy.DearthRules());
         clock.Run(world, 90 * Day);
         world.NeedsRules = world.NeedsRules with

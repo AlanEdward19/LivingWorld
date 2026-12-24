@@ -102,13 +102,39 @@ internal static class PavingDecision
             long h = HoursFor(world, ground.CellOf(index), surface, material.Value.Source);
             if (h < 0) return;
             hours += h;
-            hoursSavedPerYear += passes * 12.0 * state.Base * state.Terrain[index] * gain;
+            hoursSavedPerYear += passes * 12.0 * state.Base * state.Terrain[index]
+                * (gain + StreetRoutes.FactorOf(rules, GroundSurface.Dirt) * MireOf(world, city, passes)); // #244: a lama e o trilho que o calçamento tira
         }
         long dayWage = DayWage(world);
         long cost = CostOf(hours, dayWage, rules) + material.Value.Units * material.Value.Price;
         double hourValue = (double)dayWage / Math.Max(1, rules.CrewHoursPerDay);
         if (hoursSavedPerYear * rules.PaybackYears * hourValue < cost) return; // o tempo poupado não paga a obra
-        Open(world, ctx, city, surface, chosen.Select(c => c.Index).ToList(), hours, repair: false, material.Value);
+        Open(world, ctx, city, surface, chosen.Select(c => c.Index).ToList(), hours, repair: false, material.Value,
+            rules.PavingNeed is null ? null : (int)Math.Min(rules.OfferMaxPm, hoursSavedPerYear * rules.PaybackYears * hourValue * 1000 / Math.Max(1, cost)));
+    }
+
+    /// <summary>#244: quanto a lama e o trilho do tráfego alongam o passo na terra batida daqui, ao longo do ano (0 = chão seco e firme): a lama
+    /// medida na cidade e o trilho que as passagens do mês abrem. O calçamento tira os dois.</summary>
+    internal static double MireOf(WorldState world, City city, int passes)
+    {
+        if (world.StreetRules.PavingNeed is not { } need) return 0;
+        double mud = need.Mud && world.Ground!.MudPm is { } known ? known.GetValueOrDefault(city.Id.Value.ToString("N")) / 1000.0 : 0;
+        return mud + Math.Min(need.RutMax, need.RutPerPasses * passes / Math.Max(1, need.RutPasses));
+    }
+
+    /// <summary>#244: todo mês, a lama de agora (o mesmo fator que alonga a viagem) entra na média do ano de cada cidade.</summary>
+    internal static void MeasureMud(WorldState world)
+    {
+        if (world.StreetRules.PavingNeed is not { Mud: true } || !world.WeatherOn) return;
+        foreach (var city in world.ActiveCities())
+        {
+            if (LivingWorld.Simulation.Climate.WeatherNow.RowAt(world, city.Location) is not { } row) continue;
+            int now = (int)Math.Round((LivingWorld.Simulation.Climate.WeatherNow.MudFactor(world.ClimateRules.Weather!, row) - 1) * 1000);
+            var known = world.Ground!.MudPm ??= [];
+            string key = city.Id.Value.ToString("N");
+            int months = Math.Max(1, world.Calendar.MonthsPerYear);
+            known[key] = known.TryGetValue(key, out int before) ? (before * (months - 1) + now) / months : now;
+        }
     }
 
     /// <summary>AD-184: abre o trecho de teste da técnica de calçar numa célula (cascalho, o tesouro paga a turma). AD-192 (08d 183): o
@@ -122,7 +148,7 @@ internal static class PavingDecision
         {
             long withLay = HoursFor(world, at, GroundSurface.Gravel);
             if (withLay < 0) return false;
-            hours += Math.Max(0, withLay - world.StreetRules.GravelHoursPerCell); // assentar é a própria tentativa
+            hours += Math.Max(0, withLay - LayHours(world.StreetRules, GroundSurface.Gravel)); // assentar é a própria tentativa
         }
         var work = new PavingWork
         {
@@ -135,6 +161,7 @@ internal static class PavingDecision
             StartTick = ctx.CurrentTick,
             LastProgressTick = ctx.CurrentTick,
             Prototype = trial,
+            WorthPm = world.StreetRules.PavingNeed is null ? null : world.StreetRules.OfferMaxPm, // #244: uma célula só; sem oferta que suba ninguém testava
         };
         ground.Works.Add(work);
         work.StartEventId = ctx.LogEvent(WorldEventKind.StreetWorkStarted,
@@ -196,8 +223,15 @@ internal static class PavingDecision
         // AD-179 (item 175): a ida carregada (fonte → trecho) é mais lenta; a volta, de mãos vazias
         double haul = StreetRoutes.CostOf(world, s, cell).Cost * LivingWorld.Simulation.Emergence.Mobility.LoadFactorOfKg(rules, rules.SiteLoadKg)
             + StreetRoutes.CostOf(world, cell, s).Cost;
-        long lay = surface == GroundSurface.Stone ? rules.StoneHoursPerCell : rules.GravelHoursPerCell;
-        return lay + (long)Math.Ceiling(haul * rules.LoadsPerCell);
+        return LayHours(rules, surface) + (long)Math.Ceiling(haul * rules.LoadsPerCell);
+    }
+
+    /// <summary>Horas de assentar uma célula: pela área dela (#244), ou o número por célula da AD-176 sem a regra.</summary>
+    internal static long LayHours(StreetRules rules, GroundSurface surface)
+    {
+        if (rules.PavingNeed is not { } need) return surface == GroundSurface.Stone ? rules.StoneHoursPerCell : rules.GravelHoursPerCell;
+        double perM2 = surface == GroundSurface.Stone ? need.StoneHoursPerM2 : need.GravelHoursPerM2;
+        return Math.Max(1, (long)Math.Round(perM2 * WorldScale.CellMeters * WorldScale.CellMeters));
     }
 
     private static CellCoord? NearestSource(WorldState world, CellCoord cell, GroundSurface surface, int radius)
@@ -223,7 +257,7 @@ internal static class PavingDecision
 
     /// <summary>Abre a obra: as casas de frente pagam se todas podem a parte delas; senão o tesouro, se pode; senão não abre.</summary>
     private static void Open(WorldState world, TickContext ctx, City city, GroundSurface surface, List<int> cells, long hours, bool repair,
-        Material material)
+        Material material, int? worthPm = null)
     {
         var rules = world.StreetRules;
         long stoneMoney = material.Units * material.Price;
@@ -261,6 +295,7 @@ internal static class PavingDecision
             LastProgressTick = ctx.CurrentTick,
             Payers = payers,
             Paid = stoneMoney,
+            WorthPm = worthPm,
         };
         ground.Works.Add(work);
         work.StartEventId = ctx.LogEvent(WorldEventKind.StreetWorkStarted,

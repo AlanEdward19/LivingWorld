@@ -36,11 +36,12 @@ public sealed class WorkHaulSystem : ISimulationSystem
                 WorkHaul.Tick(world, ctx, work);
                 touched = true;
             }
+        ground.EarlyIndex = null; // #205: as viagens andaram
         if (touched) world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
         if (!QueueHaul.Walking(world)) return;
         bool queued = false;
         foreach (var city in world.ActiveCities())
-            if (city.ConstructionQueue.FirstOrDefault(p => p.TicksRemaining > 0) is { WorkId: not null, SiteX: >= 0 } project
+            if (WorkQueue.Current(world, city) is { WorkId: not null, SiteX: >= 0 } project
                 && world.CityCatalog.BuildingRecipes.TryGetValue(project.BuildingTypeId, out var recipe))
             {
                 QueueHaul.Tick(world, ctx, city, project, recipe);
@@ -58,7 +59,9 @@ internal static class WorkHaul
     public static CellCoord? TargetOf(BuildWork work, Npc npc)
     {
         foreach (var trip in work.Hauls)
-            if (trip.Npc == npc.Id.Value) return trip.Stage == 0 ? new CellCoord(trip.X, trip.Y) : new CellCoord(work.X, work.Y);
+            if (trip.Npc == npc.Id.Value)
+                return trip.ToolX is { } tx && trip.ToolY is { } ty ? new CellCoord(tx, ty) // #205: passa para pegar a ferramenta
+                    : trip.Stage == 0 ? new CellCoord(trip.X, trip.Y) : new CellCoord(work.X, work.Y);
         return null;
     }
 
@@ -85,12 +88,27 @@ internal static class WorkHaul
             {
                 if (npc is { IsAlive: true } && trip.Stage == 1) KeepLoad(world, npc, resource); // saiu da obra: a carga vai com ele
                 work.Hauls.RemoveAt(i);
+                SiteWork.Touch(world);
                 continue;
+            }
+            if (trip.ToolX is not null)
+            {
+                if (ctx.CurrentTick - trip.Started > 3L * world.Calendar.HoursPerDay) { work.Hauls.RemoveAt(i); continue; }
+                if (!Felling.Collect(world, ctx, city, work, trip, npc)) continue;
             }
             if (trip.Stage == 0 && !trip.Reached && npc.CurrentLocation != new CellCoord(trip.X, trip.Y)
                 && ctx.CurrentTick - trip.Started > 3L * world.Calendar.HoursPerDay)
             {
                 work.Hauls.RemoveAt(i); // três dias sem chegar à fonte (não pôde ir): a viagem passa a outro
+                continue;
+            }
+            if (trip is { Stage: 0, Reached: true, Source: "natureza" } && Felling.ToolOf(world) is not null
+                && ctx.CurrentTick - trip.Started > (world.Calendar.DaysPerWeek + 1L) * world.Calendar.HoursPerDay)
+            {
+                // #205: uma semana sem cortar (não voltou à mata): outro vai, e continua o tronco dele
+                work.CutBegun = Math.Max(work.CutBegun, trip.GatherDone);
+                work.Hauls.RemoveAt(i);
+                SiteWork.Touch(world);
                 continue;
             }
             if (trip.Stage == 0 && npc.CurrentLocation == new CellCoord(trip.X, trip.Y))
@@ -102,7 +120,15 @@ internal static class WorkHaul
                     // tiver ao largar o trabalho (fim da jornada, fome, noite): quem chega encontra o que outro cortou (um corta enquanto o
                     // outro carrega) e ninguém volta de mãos vazias depois de um dia de corte
                     long perUnit = Math.Max(1, trip.GatherHours / Math.Max(1, trip.Units));
-                    bool working = npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Work;
+                    // #205: sem luz para mais uma hora e a volta, larga e leva o que tem
+                    bool working = npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Work && Felling.LightToCut(world, npc.CurrentLocation, site);
+                    if (working && Felling.ToolOf(world) is not null)
+                    {
+                        trip.Started = ctx.CurrentTick;
+                        Felling.Hour(world, ctx, city, work, trip, npc);
+                    }
+                    if (trip.ToolX is not null) continue; // a ferramenta acabou: vai buscar outra
+                    perUnit = Math.Max(1, trip.GatherHours / Math.Max(1, trip.Units));
                     if (working && ++trip.GatherDone >= perUnit)
                     {
                         // #243: cada unidade sai da madeira da árvore (a mesma que o jogador corta): a árvore esgota e vira toco
@@ -118,6 +144,7 @@ internal static class WorkHaul
                                 (trip.X, trip.Y, work.WoodsX, work.WoodsY) = (next.X, next.Y, next.X, next.Y);
                                 trip.Reached = false;
                                 trip.Started = ctx.CurrentTick;
+                                if (Felling.ToolOf(world) is not null) Felling.Retime(world, work, trip, npc);
                                 continue;
                             }
                             work.WoodsX = -1;
@@ -128,6 +155,11 @@ internal static class WorkHaul
                     if (LivingWorld.Simulation.Invention.Hands.Busy(world, npc)) { work.Hauls.RemoveAt(i); continue; } // a pilha fica na mata para outro
                     trip.Units = Math.Min(trip.Units, work.CutStock);
                     work.CutStock -= trip.Units;
+                    if (Felling.ToolOf(world) is not null) // o tronco pela metade espera quem vem depois
+                    {
+                        work.CutBegun = Math.Max(work.CutBegun, trip.GatherDone);
+                        trip.GatherDone = 0;
+                    }
                 }
                 long took = Take(world, ctx, city, work, trip, npc, resource);
                 if (took <= 0) { work.Hauls.RemoveAt(i); continue; } // a fonte secou ou quem paga não pode: outra viagem depois
@@ -176,6 +208,14 @@ internal static class WorkHaul
         if (who is null) return;
         long units = Math.Min(missing, CapacityUnits(world, who, resource, new CellCoord(work.X, work.Y)));
         var trip = Plan(world, city, work, who, resource, units);
+        if (trip is { Source: "natureza" } && Felling.ToolOf(world) is not null)
+        {
+            var wood = new CellCoord(trip.X, trip.Y);
+            if (!Felling.WorthLeaving(world, who.CurrentLocation, wood, new CellCoord(work.X, work.Y))) return; // #205: amanhã, com luz
+            Felling.Equip(world, work, trip, who);
+            trip.EarlyMinutes = Felling.EarlyMinutes(world, who, wood);
+            (trip.GatherDone, work.CutBegun) = (work.CutBegun, 0);
+        }
         if (trip is null)
         {
             if (!work.MaterialShort)
@@ -387,7 +427,7 @@ internal static class WorkHaul
         return first ?? site;
     }
 
-    private static long HomeOf(WorldState world, BuildWork work) =>
+    internal static long HomeOf(WorldState world, BuildWork work) =>
         work.Kind == BuildKind.Workshop && world.FindNpc(new NpcId(work.Owner)) is { Household: { } h } ? h.Value : work.Household;
 
     /// <summary>Quem sai da obra com a carga a leva para a despensa de casa (ou a segura, sem casa).</summary>

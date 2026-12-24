@@ -38,7 +38,7 @@ public sealed class FoodTally(WorldState world) : IWorldEventSink
             case WorldEventKind.Dehydration when evt.SourceSystem == YearEventTally.DeathSource: _dehyd++; return;
             // AD-150: furto de comida (visto ou não); antes contava o furto descoberto, que era só de moeda
             case WorldEventKind.TheftCommitted when evt.Payload.Split('|').ElementAtOrDefault(4) == "comida": _theft++; return;
-            case WorldEventKind.AidGiven:
+            case WorldEventKind.AidGiven when !evt.Payload.EndsWith("|work", StringComparison.Ordinal): // #206: braço na obra não é comida
                 if (evt.Payload.StartsWith("city-", StringComparison.Ordinal)) _alms++; else _aid++;
                 return;
         }

@@ -121,7 +121,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.Minted] = "Novas moedas entraram em circulação",
             [WorldEventKind.Destroyed] = "Moedas saíram de circulação",
             [WorldEventKind.Marriage] = "Um casamento foi celebrado",
-            [WorldEventKind.AidGiven] = "Alguém ajudou uma família em necessidade",
+            [WorldEventKind.AidGiven] = "Alguém ajudou outra família",
             [WorldEventKind.SupportPaid] = "Um pai ou mãe separado mandou sustento para a casa do filho",
             [WorldEventKind.LeavingsLeft] = "O que alguém levava ao morrer ficou onde caiu",
             [WorldEventKind.DraftAnimalBorn] = "Nasceu um animal de tração",

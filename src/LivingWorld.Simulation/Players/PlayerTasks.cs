@@ -35,6 +35,9 @@ public sealed record BusyView(string Action, long UntilMs, long TotalMs, long Re
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public bool? Initiator { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? PartnerPose { get; init; }
+
+    /// <summary>#205 (aditivo, só no corte): verdadeiro quando ele corta sem ferramenta (e por isso demora).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public bool? Untooled { get; init; }
 }
 
 /// <summary>#241/#243: tarefas que ocupam o corpo conduzido (hoje, cortar lenha na mata). O padrão de toda ação que rende item: a unidade
@@ -61,7 +64,7 @@ public static class PlayerTasks
         if (LivingWorld.Simulation.Objects.HomeHaulTrip.ViewOf(world, task) is { } haul) return view with { Use = task.Action, Label = haul.Label, Phase = "walk", SlotFx = haul.Fx, SlotFy = haul.Fy }; // #422: buscando o móvel na loja
         if (PlayerGo.View(task) is { } go) return view with { Use = PlayerGo.Action, Label = go.Label, Phase = "walk", SlotFx = go.Fx, SlotFy = go.Fy }; // #267
         return task is { Action: Gather, PerUnitMs: > 0 }
-            ? view with { Units = task.Units, Done = Math.Min(task.Units, (now - task.StartedAtMs) / task.PerUnitMs), ResourceId = task.ResourceId }
+            ? view with { Units = task.Units, Done = Math.Min(task.Units, (now - task.StartedAtMs) / task.PerUnitMs), ResourceId = task.ResourceId, Untooled = Felling.ToolOf(world) is not null && task.ToolHome is null ? true : null }
             : view;
     }
 
@@ -74,13 +77,31 @@ public static class PlayerTasks
     /// que o corpo aguenta, sem a viagem: o jogador anda de verdade, em ms inteiros) e a sessão é o período todo até a árvore acabar:
     /// as unidades são as da madeira que resta (<paramref name="left"/>), no limite do que cabe nas mãos e do que o jogador pediu.
     /// Ficar até o fim derruba a árvore; parar antes deixa o que já saiu.</summary>
-    internal static (long Units, long PerUnitMs) CutSession(WorldState world, Npc npc, ResourceType resource, CellCoord from, CellCoord wood, long? wanted, long left)
+    internal static (long Units, long PerUnitMs) CutSession(WorldState world, Npc npc, ResourceType resource, CellCoord from, CellCoord wood, long? wanted, long left, bool? tooled = null)
     {
         long cap = WorkHaul.CapacityUnits(world, npc, resource);
-        long perUnitMs = Math.Max(1, (long)Math.Ceiling((double)WorkHaul.CutHours(world, from, wood, cap) * WorldMillis.PerHour / cap));
+        // #205: a mesma conta dos NPCs: com ferramenta de casa, pela prática, pelo corpo e pela árvore
+        double factor = Felling.Factor(world, npc, wood, tooled ?? ToolHome(world, npc) is not null);
+        long perUnitMs = Math.Max(1, (long)Math.Ceiling(WorkHaul.CutHours(world, from, wood, cap) * factor * WorldMillis.PerHour / cap));
         long units = Math.Clamp(Math.Max(1, left), 1, Math.Max(1, Room(world, npc, resource)));
         if (wanted is { } w) units = Math.Min(units, Math.Max(1, w));
         return (units, perUnitMs);
+    }
+
+    /// <summary>#205: a casa do corpo conduzido, se ela tem uma ferramenta de corte livre (a que outro levou à mata não conta); nula, ele corta sem.</summary>
+    internal static long? ToolHome(WorldState world, Npc npc) =>
+        Felling.ToolOf(world) is { } tool && npc.Household is { } h ? Felling.HomeWithTool(world, h.Value, new ResourceType(tool))?.Id.Value : null;
+
+    /// <summary>#205: o que o jogador lê antes de cortar: o tempo da sessão e, sem ferramenta, o tempo com uma e por que não a tem; nulo sem a regra.</summary>
+    internal static CutTime? CutOf(WorldState world, Npc npc, ResourceType resource, CellCoord from, CellCoord wood, long left)
+    {
+        if (Felling.ToolOf(world) is not { } tool) return null;
+        bool tooled = ToolHome(world, npc) is not null;
+        var (units, perUnitMs) = CutSession(world, npc, resource, from, wood, null, left, tooled);
+        if (tooled) return new(units * perUnitMs);
+        var (_, faster) = CutSession(world, npc, resource, from, wood, null, left, tooled: true);
+        bool owned = npc.Household is { } h && world.FindHousehold(h)?.Stock.GetValueOrDefault(new ResourceType(tool)) > 0;
+        return new(units * perUnitMs, units * faster, owned ? "in-use" : "none");
     }
 
     /// <summary>Quantas unidades ainda cabem nas mãos: a carga que o corpo aguenta menos o que já leva do mesmo recurso (0 se leva outra coisa).</summary>
@@ -98,7 +119,7 @@ public static class PlayerTasks
         long now = world.CurrentDate.TotalMilliseconds, start = Math.Max(now, npc.StepReadyAtMs), until = start + units * perUnitMs; // #604: o passo em curso acaba antes do 1º golpe
         npc.Step(until, 0, now);
         npc.SetBodyTask(new BodyTask(Gather, start, until)
-        { ResourceId = resource.Id, Units = units, PerUnitMs = perUnitMs, CellX = tree.X, CellY = tree.Y });
+        { ResourceId = resource.Id, Units = units, PerUnitMs = perUnitMs, CellX = tree.X, CellY = tree.Y, ToolHome = ToolHome(world, npc) });
         ScheduleNext(ctx, npc, start + perUnitMs, start);
     }
 
@@ -131,6 +152,10 @@ public static class PlayerTasks
                 break;
             }
             world.RecordResourceProduced(resource, 1);
+            if (Felling.ToolOf(world) is null) continue;
+            double hours = task.PerUnitMs / (double)WorldMillis.PerHour; // #205: quem corta aprende e gasta a ferramenta, como o NPC
+            Felling.Practice(world, npc, hours);
+            if (task.ToolHome is { } home && Felling.Wear(world, home, -1, hours)) { done++; ended = true; break; } // acabou na mão: o ritmo era o dela, e o corte para
         }
         if (ended || done >= task.Units)
         {

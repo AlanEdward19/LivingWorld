@@ -49,7 +49,7 @@ internal static class ToolMechanic
                 + (long)Math.Ceiling(workers * tool.WearPerWorkerYear / world.CurrentDate.Calendar.MonthsPerYear);
         }
 
-        return book;
+        return book + LivingWorld.Simulation.Cities.Works.Felling.Orders(world, city, resourceId); // #205: quem corta na mata sem ela
     }
 
     /// <summary>O artesão por encomenda só toma mais uma mão se a encomenda do dia passa do que a lotação atual faz (AD-144). O

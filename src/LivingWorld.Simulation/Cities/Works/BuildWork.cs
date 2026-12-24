@@ -22,6 +22,15 @@ public sealed class HaulTrip
     public long Started { get; set; }
     /// <summary>Já chegou à fonte ao menos uma vez (só a viagem que nunca chega é desfeita).</summary>
     public bool Reached { get; set; }
+
+    // #205: a ferramenta que vai à mata: a casa ou o local de quem ela é, onde passar para pegá-la (nulo = já com ele) e se é por comprar.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public long? ToolHome { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public long? ToolShop { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public int? ToolX { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public int? ToolY { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public bool ToolBuy { get; set; }
+    /// <summary>#205: minutos que a jornada de quem vai à mata começa mais cedo (a ida de casa até lá).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public int EarlyMinutes { get; set; }
 }
 
 /// <summary>Sócio de uma oficina em obra (AD-184): quanto pôs; a cota se acerta quando ela abre.</summary>
@@ -91,6 +100,10 @@ public sealed class BuildWork
     public int WoodsX { get; set; } = -1;
     public int WoodsY { get; set; } = -1;
     public long CutStock { get; set; }
+    /// <summary>#205: horas já cortadas de uma unidade que ficou pela metade na mata: quem vai depois continua dela.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public long CutBegun { get; set; }
+    /// <summary>#205: alguém foi cortar sem ferramenta por não achar nenhuma: a encomenda está no livro de quem a faz.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public bool ToolShort { get; set; }
 
     /// <summary>ADR-0073 (Kind = Repair): o dano, em milésimos, que esta obra repõe.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]

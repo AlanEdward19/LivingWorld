@@ -140,6 +140,8 @@ public static class DialogueOffers
                 text = text.Replace("{relative}", kin.Name);
                 break;
             case DialogueTopics.Quarrel when s.Quarrel: break;
+            case DialogueTopics.Favor when s.Favor(s.Other, s.Actor): break; // #206
+            case DialogueTopics.FavorOwed when s.Favor(s.Actor, s.Other): break;
             default: return null;
         }
 
@@ -201,6 +203,10 @@ public static class DialogueOffers
             Relative = RelativeKnownBy(world, actor, other);
             Quarrel = catalog is not null && Quarreled(world, catalog, actor, other);
         }
+
+        /// <summary>#206: a casa de <paramref name="debtor"/> recebeu ajuda numa obra da casa de <paramref name="creditor"/> e não a devolveu no tempo.</summary>
+        public bool Favor(Npc debtor, Npc creditor) =>
+            debtor.Household is { } owes && creditor.Household is { } gave && LivingWorld.Simulation.Cities.Works.WorkFavors.Overdue(World, owes.Value, gave.Value);
 
         /// <summary>A vaga para o jogador sem emprego onde a outra pessoa trabalha (o emprego dela, a casa de comércio de que é dona, ou o posto em que está empregada).</summary>
         private static CareerWork.Vacancy? VacancyWith(WorldState world, Npc actor, Npc other)

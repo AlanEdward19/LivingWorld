@@ -1,4 +1,6 @@
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
@@ -141,5 +143,21 @@ public class TreeYieldTests
         }
         Assert.Equal(Run(5, 60), Run(5, 60));
         Assert.NotEqual(Run(5, 60), Run(5, 3));
+    }
+
+    /// <summary>#205: o corpo conduzido corta na conta dos NPCs: sem a ferramenta em casa, <c>UntooledFactor</c> vezes mais devagar.</summary>
+    [Fact]
+    public void Cutting_without_the_tool_at_home_takes_the_untooled_time_of_the_rule()
+    {
+        long PerUnit(bool tooled)
+        {
+            var (arm, npc, service, _) = InTheWoods(3);
+            var tool = new ResourceType(Felling.ToolOf(arm.World)!.Value);
+            var home = arm.World.FindHousehold(npc.Household!.Value)!;
+            if (!tooled) Assert.True(home.Withdraw(tool, home.Stock.GetValueOrDefault(tool)).IsSuccess);
+            return Start(arm, service, out _).PerUnitMs;
+        }
+        double factor = InTheWoods(3).Arm.World.StreetRules.Felling!.UntooledFactor;
+        Assert.InRange(PerUnit(false) / (double)PerUnit(true), factor - 0.001, factor + 0.001);
     }
 }

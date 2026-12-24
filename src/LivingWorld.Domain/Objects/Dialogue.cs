@@ -22,10 +22,11 @@ public sealed record DialogueLineDef(
 
 /// <summary>#455: os estados que o motor sabe ler para uma fala aparecer. <c>hungry</c>: a meta de fome do jogador. <c>job</c>: o jogador sem emprego e uma vaga
 /// aberta onde a outra pessoa trabalha. <c>owe</c>/<c>owed</c>: a dívida do aperto entre os dois (o jogador deve / devem ao jogador). <c>relative</c>: um parente do
-/// jogador, fora da casa dele, que a outra pessoa conhece. <c>quarrel</c>: a última coisa entre os dois a magoou (a interação tira afeto de quem a recebe).</summary>
+/// jogador, fora da casa dele, que a outra pessoa conhece. <c>quarrel</c>: a última coisa entre os dois a magoou (a interação tira afeto de quem a recebe).
+/// <c>favor</c>/<c>favorOwed</c> (#206): a ajuda numa obra sem volta há mais que a carência (a casa dela deve à do jogador / a do jogador deve à dela).</summary>
 public static class DialogueTopics
 {
-    public const string Hungry = "hungry", Job = "job", Owe = "owe", Owed = "owed", Relative = "relative", Quarrel = "quarrel";
+    public const string Hungry = "hungry", Job = "job", Owe = "owe", Owed = "owed", Relative = "relative", Quarrel = "quarrel", Favor = "favor", FavorOwed = "favorOwed";
 
-    public static readonly IReadOnlyList<string> All = [Hungry, Job, Owe, Owed, Relative, Quarrel];
+    public static readonly IReadOnlyList<string> All = [Hungry, Job, Owe, Owed, Relative, Quarrel, Favor, FavorOwed];
 }

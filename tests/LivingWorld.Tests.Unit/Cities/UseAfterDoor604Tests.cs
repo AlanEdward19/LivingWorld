@@ -124,7 +124,8 @@ public class UseAfterDoor604Tests
     [Fact]
     public void The_last_minutes_of_a_cut_do_not_accept_another_cut_on_top()
     {
-        var (arm, npc, service, _) = InTheWoods(3);
+        var (arm, npc, service, at) = InTheWoods(3);
+        PlayerNature.Take(arm.World, at, arm.World.CurrentDate.TotalMilliseconds, PlayerNature.Capacity(arm.World, at) - 1); // sobra uma: o corpo aguenta sem beber
         var tree = Assert.Single(PlayerService.Reach(arm.World, "alan")!, o => o.Kind == "nature");
         Assert.True(service.Interact(arm.World, "alan", "nature", tree.Id, "gather", 1).IsSuccess);
         var first = npc.BodyTask!;

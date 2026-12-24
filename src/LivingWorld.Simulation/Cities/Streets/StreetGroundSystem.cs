@@ -48,6 +48,8 @@ public sealed class StreetGroundSystem : ISimulationSystem
         ground.Months++;
         if (ground.Months % Math.Max(1, rules.ReviewMonths) == 0) Review(ground, rules);
 
+        Works.WorkFavors.Monthly(world, ctx.CurrentTick); // #206
+        PavingDecision.MeasureMud(world); // #244
         PavingDecision.Monthly(world, ctx);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
     }

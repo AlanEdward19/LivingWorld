@@ -45,7 +45,22 @@ public static class SiteWork
     /// <summary>Alguém entrou ou saiu de uma turma (ou a obra acabou): o índice de quem trabalha onde se refaz na próxima consulta.</summary>
     internal static void Touch(WorldState world)
     {
-        if (world.Ground is { } ground) ground.SiteIndex = null;
+        if (world.Ground is { } ground) (ground.SiteIndex, ground.EarlyIndex) = (null, null);
+    }
+
+    /// <summary>#205: minutos que a jornada de quem vai cortar na mata começa mais cedo (0 para os outros).</summary>
+    internal static int EarlyOf(WorldState world, Npc npc)
+    {
+        if (world.Ground is not { Builds.Count: > 0 } ground || world.StreetRules.Felling is null) return 0;
+        if (ground.EarlyIndex is not { } index)
+        {
+            index = [];
+            foreach (var work in ground.Builds)
+                foreach (var trip in work.Hauls)
+                    if (trip is { Stage: 0, EarlyMinutes: > 0 }) index[trip.Npc] = trip.EarlyMinutes;
+            ground.EarlyIndex = index;
+        }
+        return index.Count == 0 ? 0 : index.GetValueOrDefault(npc.Id.Value);
     }
 
     private static Dictionary<long, object> Index(WorldState world)
@@ -76,7 +91,7 @@ public static class SiteWork
         foreach (var work in world.Ground!.Works.OrderBy(w => w.Id)) yield return new WorkSite(work, null, null);
         if (world.StreetRules.BuildNeedsCrew && world.CityRules.Enabled)
             foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
-                if (city.ConstructionQueue.FirstOrDefault(p => p.TicksRemaining > 0) is { SiteX: >= 0 } project)
+                if (WorkQueue.Current(world, city) is { SiteX: >= 0 } project)
                     yield return new WorkSite(null, city, project);
         foreach (var build in world.Ground.Builds.OrderBy(w => w.Id)) yield return new WorkSite(null, null, null, build);
     }
@@ -132,7 +147,10 @@ public static class SiteWork
     internal static bool MutiraoToday(WorldState world, Npc npc)
     {
         long day = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
-        int slot = world.Calendar.WeekdayOf(npc.Id.Value + day); // AD-293: a semana do calendário
+        // #206: o dia em que a cultura para (os ofícios do cenário); sem dia de descanso, o dia da semana de cada um
+        int slot = WorkFavors.RestDayOf(world, npc) is { } rest
+            ? world.Calendar.WeekdayOf(day - rest + world.Calendar.DaysPerWeek)
+            : world.Calendar.WeekdayOf(npc.Id.Value + day); // AD-293: a semana do calendário
         var agri = world.AgricultureRules;
         if (agri.Enabled && npc.Employer is { } id && world.FindWorkplace(id) is { } place && world.FindCropAt(place.Location) is not null)
         {
@@ -424,7 +442,7 @@ public static class SiteWork
             if (npc.ControllerId is not null && npc.Employer is not null) continue; // #923: largar o emprego pela obra é de quem conduz
             if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay)) continue;
             double value = OfferValue(world, npc, site);
-            if (value >= rules.SiteJoinMin) (willing ??= []).Add((value, npc));
+            if (value >= rules.SiteJoinMin) (willing ??= []).Add((value * Felling.BuildFactor(world, npc), npc)); // #169: quem tem prática é chamado primeiro
         }
         return willing;
     }
@@ -448,13 +466,14 @@ public static class SiteWork
     private static void Raise(WorldState world, TickContext ctx, WorkSite site)
     {
         var rules = world.StreetRules;
-        if (!rules.WageBidding || site.Paving is not null || site.Build is { IsWater: true }) return;
+        if (!rules.WageBidding || site.Paving is { WorthPm: null } || site.Build is { IsWater: true }) return;
         long now = ctx.CurrentTick, week = (long)world.Calendar.DaysPerWeek * world.Calendar.HoursPerDay; // AD-293: a semana do calendário
         long last = site.LastRaiseTick;
         if (last > 0 && now - last < week) return;
         long hours = Math.Max(1, HoursLeftOf(world, site));
         long dayWage = Math.Max(1, PavingDecision.DayWage(world));
         double cap = (double)Budget(world, site) * 1000 * Math.Max(1, rules.CrewHoursPerDay) / (hours * (double)dayWage);
+        if (site.Paving is { WorthPm: { } worth }) cap = Math.Min(cap, worth); // #244: só até o que o tempo poupado paga
         int next = (int)Math.Min(Math.Min(rules.OfferMaxPm, cap), site.OfferPm + rules.OfferRaisePm);
         if (next <= site.OfferPm)
         {
@@ -483,8 +502,11 @@ public static class SiteWork
             // AD-195: o ajudante na fonte da viagem de material (despensa, mata) também está na obra: a hora conta como andamento
             if (HelpOf(world, npc) is { } help && (npc.CurrentLocation == new CellCoord(help.X, help.Y) || WorkHaul.AtSource(help, npc))
                 && LivingWorld.Simulation.Climate.WeatherNow.OutdoorWorkable(world, npc.CurrentLocation)) // AD-180: dia perdido
+            {
+                WorkFavors.Helped(world, help, npc, Math.Min(now - startedAt, world.StreetRules.CrewHoursPerDay), now); // #206
                 BuildWorks.Progress(world, ctx, help, npc, Math.Min(now - startedAt, world.StreetRules.CrewHoursPerDay), paid: 0, now,
                     atSite: npc.CurrentLocation == new CellCoord(help.X, help.Y));
+            }
             LivingWorld.Simulation.Invention.PrototypeBench.Clock(world, ctx, npc, startedAt, now); // #196
             return;
         }
@@ -530,7 +552,9 @@ public static class SiteWork
             return;
         }
         // a força de quem trabalha rende mais horas de obra (o poder modula a base, AD-084), como na fila sem turma
-        long done = hauling ? 0 : (long)Math.Round(hours * LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, npc), MidpointRounding.AwayFromZero);
+        long done = hauling ? 0 : (long)Math.Round(hours * LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, npc)
+            * Felling.BuildFactor(world, npc), MidpointRounding.AwayFromZero);
+        if (!hauling) Felling.Practice(world, npc, hours);
         site.Project!.HoursBanked += done; // AD-195: as horas no largo buscando material são jornada paga, não passo da receita
         site.Project.HoursWorked += hours;
         site.Project.Paid += due;

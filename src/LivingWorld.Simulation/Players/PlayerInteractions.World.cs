@@ -256,7 +256,7 @@ public static partial class PlayerInteractions
         long left = PlayerNature.Left(world, tree.Cell, world.CurrentDate.TotalMilliseconds);
         var (units, _) = PlayerTasks.CutSession(world, npc, resource, home ?? tree.Cell, tree.Cell, null, left);
         var offer = Offer("nature", WaterId(tree.Cell), "Árvore", ["gather"], tree.Cell, [new InteractionResource(resource.Id, units, 0)]);
-        offers.Add(offer with { Fx = tree.FineX / (double)FinePose.PerCell, Fy = tree.FineY / (double)FinePose.PerCell });
+        offers.Add(offer with { Fx = tree.FineX / (double)FinePose.PerCell, Fy = tree.FineY / (double)FinePose.PerCell, Cut = PlayerTasks.CutOf(world, npc, resource, home ?? tree.Cell, tree.Cell, left) });
     }
 
     /// <summary>#239/#241/#243: cortar lenha na árvore ao alcance. O corte leva o tempo dos NPCs da obra por unidade
