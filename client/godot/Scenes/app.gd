@@ -388,6 +388,7 @@ func refresh_relief() -> void:
 	if world_view.terrain.use_relief(relief_view):
 		CavePlaces.use(relief_view)
 		world_view.relief_changed()
+		session.relief_changed()
 
 
 ## #238: a chave do mundo (o nome, ou o período) das preferências locais; #563: o Continuar a espera para achar o corpo lembrado.
@@ -1803,15 +1804,22 @@ func _on_player_acted(verb: String) -> void:
 		node.play_gesture(GESTURE_BY_VERB[verb])
 
 
+## O que a câmera enquadra (`action`: a do corpo; "" = nenhuma): com a conversa aberta, o par dela (#631/#665: o corpo que ia pegar um lanche
+## tirava o outro do quadro); senão os corpos do uso ou da interação (#246), já no "ir até".
+func _frame_scene(action: String) -> void:
+	if _talk_framed and conversation != null and conversation.is_open:
+		rig.set_scene_framing(true, talk_actor(conversation.npc_id))
+		return
+	var social := action.begins_with("social:")
+	rig.set_scene_framing(social or action.begins_with("use:"), _actor_by_id(player_hud.busy.partner) if social else null)
+
+
 ## #241: a ação que ocupa o corpo (cortar lenha...): o gesto da ação em laço enquanto o motor diz que dura; "" (acabou ou parou) o solta.
 func _on_player_busy(action: String, seconds: float) -> void:
 	var node = player_actor()
 	if node == null:
 		return
-	var scene := action != "" and (action.begins_with("use:") or action.begins_with("social:")) # inclui o "ir até" (o outro corpo já entra no quadro)
-	rig.set_scene_framing(scene, _actor_by_id(player_hud.busy.partner) if scene and action.begins_with("social:") else null) # #246: enquadra os corpos da cena
-	if not scene and _talk_framed and conversation != null and conversation.is_open: # #631: a ação acabou com a conversa aberta: segue o par da conversa
-		rig.set_scene_framing(true, talk_actor(conversation.npc_id))
+	_frame_scene(action)
 	var motion := UseMotion.for_kind(action, player_hud.busy.use_pose) # #315: cada uso da casa tem a animação própria do corpo (sentar, mexer a panela, digitar...)
 	node.set_use_motion(motion)
 	node.rest_yaw = deg_to_rad(player_hud.busy.facing) if motion != "" else NAN
@@ -2115,6 +2123,12 @@ func _reconcile_placement() -> void:
 		await enter_building(building)
 		face_into_room()
 		_inside_busy = false
+	elif building >= 0 and stage.active and _inside_by_body >= 0 and _inside_by_body != building: # #1243: de uma casa direto para outra (passou a quem está nela)
+		_inside_busy = true
+		await exit_building()
+		_inside_busy = false
+		await _reconcile_placement()
+		return
 	elif building < 0 and _inside_by_body >= 0:
 		_inside_busy = true
 		_inside_by_body = -1
@@ -2243,6 +2257,8 @@ func _player_view_effects() -> void:
 	var inside: bool = stage != null and stage.active # #227: dentro da casa o mundo não é desenhado; ninguém ao redor para esconder
 	var talking: bool = conversation != null and conversation.is_open # #631: a câmera enquadra o par: quem conversa nunca some, e o realce e o anel do corpo saem (vazavam pelo painel)
 	var partner: int = conversation.npc_id if talking else -1
+	if talking and own != null:
+		_keep_talk_framed(partner)
 	var want: Dictionary = {}
 	if own != null and not inside and rig.mode == rig.FIRST:
 		var radius: float = rig.near_person()
@@ -2377,7 +2393,6 @@ func talk_to(id: int) -> void:
 	await conversation.start(id, registry.person_name(id))
 
 
-const TALK_TURN := deg_to_rad(50.0) ## #631: a 3ª pessoa olha o par de lado (50° do eixo entre os dois): os dois corpos inteiros, nenhum atrás do outro
 var _talk_framed := false
 
 
@@ -2390,38 +2405,61 @@ func talk_actor(id: int) -> Node3D:
 	return _actor_by_id(id)
 
 
-## #631: o rumo da câmera para a conversa: na 1ª pessoa, o olhar em quem fala; na 3ª, o par visto de lado (TALK_TURN do eixo do corpo ao
-## outro, para o lado mais perto do olhar de agora; só na rua). `own` e `other` em x/z do mundo.
-static func talk_yaw(own: Vector2, other: Vector2, current: float, first: bool) -> float:
-	var toward := other - own
-	if toward.length() < 0.001:
-		return current
-	var straight := yaw_toward(toward)
-	if first:
-		return straight
-	var left := straight + TALK_TURN
-	var right := straight - TALK_TURN
-	return left if absf(wrapf(left - current, -PI, PI)) <= absf(wrapf(right - current, -PI, PI)) else right
-
-
 ## #631: a conversa do corpo abre com os dois no quadro: a câmera mira o meio do par e gira para vê-los de lado (na 1ª pessoa, olha para quem fala).
 func frame_conversation(id: int) -> void:
 	var own := player_actor()
 	var other := talk_actor(id)
 	if own == null or other == null or own == other or rig == null or rig.mode == rig.ISO:
 		return
-	rig.set_scene_framing(true, other)
-	if rig.mode == rig.FIRST or stage == null or not stage.active: # dentro da casa a câmera de cômodo (#268) já põe os dois de cima: girar a diagonaliza e a afasta
-		rig.yaw = talk_yaw(Vector2(own.position.x, own.position.z), Vector2(other.position.x, other.position.z), rig.yaw, rig.mode == rig.FIRST)
+	var own_at := Vector2(own.position.x, own.position.z)
+	var other_at := Vector2(other.position.x, other.position.z)
+	rig.frame_talk(other, _talk_covers, _talk_framed and not _talk_pair.is_empty() and rig.mode != _talk_pair[3])
+	if stage != null:
+		stage.interior_view.also_seen = other
 	_talk_framed = true
+	_talk_pair = [other, own_at, other_at, rig.mode]
+
+
+## O que cobre a tela durante a conversa: a coluna dela e o cartão do corpo.
+func _talk_covers() -> Array:
+	var out: Array = []
+	for panel in [conversation, player_frame.card if player_frame != null else null]:
+		if panel is Control and panel.is_visible_in_tree():
+			out.append(panel.get_global_rect())
+	return out
+
+
+## #665: a figura desenhada de quem conversa pode mudar com a conversa aberta (o motor a põe na casa: a da rua some e a de dentro está noutro
+## ponto), o par pode andar dentro de casa, e a conversa reaberta em cima da outra perde o quadro quando a de antes fecha. Refaz o
+## enquadramento só nesses casos; o giro do mouse do jogador fica.
+const TALK_MOVED := 0.5 ## unidades
+var _talk_pair: Array = []
+
+
+func _keep_talk_framed(id: int) -> void:
+	var own := player_actor()
+	var other := talk_actor(id)
+	if own == null or other == null or own == other:
+		return
+	var moved: bool = stage != null and stage.active and not _talk_pair.is_empty() \
+			and (Vector2(own.position.x, own.position.z).distance_to(_talk_pair[1]) >= TALK_MOVED
+			or Vector2(other.position.x, other.position.z).distance_to(_talk_pair[2]) >= TALK_MOVED)
+	if _talk_framed and not _talk_pair.is_empty() and other == _talk_pair[0] and not moved and rig.mode == _talk_pair[3]: # C troca de pessoa: outra conta
+		return
+	frame_conversation(id)
 
 
 func _unframe_conversation() -> void:
 	if not _talk_framed:
 		return
 	_talk_framed = false
-	if rig != null and (player_hud == null or not player_hud.busy.active()):
-		rig.set_scene_framing(false)
+	_talk_pair = []
+	if stage != null:
+		stage.interior_view.also_seen = null
+	if rig != null:
+		rig.set_scene_framing(false) # solta o par; se o corpo está num uso, a cena volta a ser a dele
+		if player_hud != null and player_hud.busy.active():
+			_frame_scene(player_hud.busy.kind())
 
 
 ## Criar família com o mundo rodando (ADR-0033): o mesmo criador de pessoas, enviado ao servidor família a família.
