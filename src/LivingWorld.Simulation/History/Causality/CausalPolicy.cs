@@ -30,6 +30,7 @@ public static class CausalPolicy
         WorldEventKind.Hired, WorldEventKind.Fired, WorldEventKind.WageUnpaid,
         WorldEventKind.RentUnpaid, WorldEventKind.Evicted, WorldEventKind.EstateSettled, WorldEventKind.Emigrated,
         WorldEventKind.AidGiven, WorldEventKind.TheftDiscovered,
+        WorldEventKind.OrganizationLeaderChanged, WorldEventKind.OrganizationDissolved, // #116: a saída de alguém
         // Crédito (AD-155): a quitação, o calote e a falência vêm de um empréstimo ou de uma folha que não fechou
         WorldEventKind.LoanRepaid, WorldEventKind.LoanDefaulted, WorldEventKind.WorkplaceBankrupt,
         // Crime e justiça (AD-150)
@@ -90,6 +91,7 @@ public static class CausalPolicy
         WorldEventKind.DraftAnimalBorn, WorldEventKind.DraftAnimalDied, WorldEventKind.DraftAnimalSold, // #179: o rebanho é da natureza e da venda
         WorldEventKind.LeavingsCollected, // AD-168: recolher o espólio é contabilidade, como a venda
         WorldEventKind.LoanGranted,
+        WorldEventKind.OrganizationFounded, WorldEventKind.OrganizationJoined, WorldEventKind.OrganizationLeft, // #116: a vontade de quem funda, entra e muda de vida
         WorldEventKind.StreetWorkStarted, // AD-176: decisão de calçar (quem paga decide pelo uso do trecho)
         WorldEventKind.SiteWorkJoined, WorldEventKind.SiteWorkLeft, // AD-179: a decisão do diarista (entrar ou sair da obra)
         WorldEventKind.PieceInvented, WorldEventKind.PieceTrialFailed, WorldEventKind.PieceCopied, // #304: a falta que a pessoa sente
