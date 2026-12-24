@@ -417,6 +417,80 @@ public class HouseholdCareTests
         Assert.InRange(better, 18, 20);
     }
 
+    private static void Jail(WorldState world, params Npc[] held)
+    {
+        if (world.Crime is null) world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        var custody = (world.Crime!.Court ??= new LivingWorld.Simulation.Crime.CourtLedger()).Custody;
+        custody.Clear();
+        custody.AddRange(held.Select(n => new LivingWorld.Simulation.Crime.Custody { Npc = n.Id.Value }));
+    }
+
+    /// <summary>#165: a filha presa deixa de cuidar do pai e o marido preso deixa de cobrir a gestante; outro da casa assume no dia, e ninguém
+    /// cuida em casa de quem está na prisão.</summary>
+    [Fact]
+    public void Someone_in_jail_neither_cares_nor_is_cared_for_at_home()
+    {
+        var world = World(Rules with { KinTakeIn = false });
+        var elder = Person(world, Sex.Male, 75);
+        var daughter = Person(world, Sex.Female, 30, mother: elder.Id);
+        var husband = Person(world, Sex.Male, 33, spouse: daughter.Id);
+        daughter.Marry(husband.Id);
+        var sister = Person(world, Sex.Female, 40);
+        House(world, elder, daughter, husband, sister);
+        Month(world, elder, 0.40);
+        Pregnant(world, daughter, 200);
+        (long? Care, long? Help) Book() => (world.HouseholdCare!.ElderOf(elder.Id.Value)!.Caregiver, world.HouseholdCare.MotherOf(daughter.Id.Value)!.Helper);
+
+        Day(world);
+        Assert.Equal((daughter.Id.Value, husband.Id.Value), Book());
+
+        Jail(world, daughter, husband);
+        Day(world);
+        Assert.Equal((sister.Id.Value, null), Book()); // a irmã assume o velho; a gestante presa não tem quem a cubra em casa
+
+        Jail(world, husband);
+        Day(world);
+        Assert.Equal((sister.Id.Value, sister.Id.Value), Book()); // de volta em casa, quem a cobre é a irmã
+
+        Jail(world, elder);
+        Day(world);
+        Assert.Null(Book().Care);
+    }
+
+    /// <summary>#165: preso o único que cuidava, o velho vai para a casa do outro filho; o velho preso fica onde está. A criança que ele tinha
+    /// acolhido vai junto e segue anotada na casa nova, para poder voltar quando quem cuidava dela sair.</summary>
+    [Fact]
+    public void The_elder_whose_carer_is_jailed_is_taken_in_with_the_child_he_was_keeping_and_a_jailed_elder_is_not_moved()
+    {
+        (WorldState World, Npc Elder, Npc Carer, Npc Child, Household Old, Household Sons) Scene()
+        {
+            var world = World(Rules with { HostWillingFloor = 1 });
+            var elder = Person(world, Sex.Male, 75);
+            var carer = Person(world, Sex.Female, 40);
+            var child = Person(world, Sex.Male, 6);
+            var son = Person(world, Sex.Male, 45, mother: elder.Id);
+            var old = House(world, elder, carer, child);
+            var sons = House(world, son);
+            Month(world, elder, 0.40);
+            Day(world);
+            Assert.Equal(carer.Id.Value, world.HouseholdCare!.ElderOf(elder.Id.Value)!.Caregiver);
+            return (world, elder, carer, child, old, sons);
+        }
+
+        var moved = Scene();
+        Jail(moved.World, moved.Carer);
+        var parent = Person(moved.World, Sex.Female, 30);
+        moved.World.Crime!.Court!.Wards = [new LivingWorld.Simulation.Crime.Ward { Child = moved.Child.Id.Value, Held = parent.Id.Value, Home = moved.Old.Id.Value }];
+        Day(moved.World);
+        Assert.Equal((moved.Sons.Id, moved.Sons.Id), (moved.Elder.Household!.Value, moved.Child.Household!.Value));
+        Assert.Equal(moved.Sons.Id.Value, Assert.Single(moved.World.Crime.Court.Wards!).Home);
+
+        var still = Scene();
+        Jail(still.World, still.Elder, still.Carer);
+        Day(still.World);
+        Assert.Equal(still.Old.Id, still.Elder.Household!.Value);
+    }
+
     private static double LifeYears(ulong seed, bool withKin)
     {
         var world = World(Rules with { KinTakeIn = false }, seed);

@@ -36,6 +36,11 @@ só: a ajuda de sempre (`MutualAidSystem`) chega à casa dele, até a esmola do 
 Os pesos são dado: `ChildBond` 1, `GrandchildBond` 0,7, `SiblingBond` 0,6, `NephewBond` 0,4, `AffectionBond` 0,5
 (× afeto, a partir de `MinimumAffection` 50), `HostMeansHalfMonths`, `HostPoorWeight`, `HostCrowding`, `HostWillingFloor`.
 
+## Quem está preso ou é mãe triste
+Na cadeia, no asilo, escondido ou sequestrado (`WorldState.IsHeld`, [court-and-prison.md](court-and-prison.md)), a pessoa não cuida nem
+cobre, e em casa ninguém deixa o trabalho por ela: outro da casa assume no dia. Sem outro, o velho procura um parente; a criança que
+ele acolhia vai junto e ainda volta para os seus. O velho dependente e o preso também não cobrem as mamadas da mãe triste (#161).
+
 ## Personagem de jogador
 Vale para o que o jogador criou, presente ou fora do mundo, e para o corpo que alguém conduz agora. O motor
 não tira o emprego dele, não o faz faltar ao trabalho e não o muda de casa. A casa em que ele mora não é

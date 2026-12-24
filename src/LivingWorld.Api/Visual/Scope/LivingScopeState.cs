@@ -66,6 +66,11 @@ public sealed record NpcVisual(
     /// prédio colado; ausente quando a rota toda é pelo chão.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<int>? RouteOver { get; init; }
+
+    /// <summary>#653: os cantos do caminho da entrada do lugar de trabalho até o posto (<see cref="Location"/>), em ordem; ausente = está junto dela. O
+    /// cliente anda por elas ao chegar e volta por elas ao sair: sem isto, ia em linha reta por dentro de prédio e de gente.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CellCoord>? PostRoute { get; init; }
 }
 public sealed record CityVisual(
     CityId Id, string Name, CellCoord Location, long Population, CellBounds Bounds,

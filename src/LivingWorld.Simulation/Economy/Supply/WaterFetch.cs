@@ -102,7 +102,7 @@ public static class WaterFetch
     {
         var members = home.Members;
         for (int i = 0; i < members.Count; i++)
-            if (members[i] != except.Id && world.FindNpc(members[i]) is { } m && CanFetch(world, m) && NearHome(world, m, home)) return true;
+            if (members[i] != except.Id && !world.IsHeld(members[i]) && world.FindNpc(members[i]) is { } m && CanFetch(world, m) && NearHome(world, m, home)) return true; // #165: nem o preso
         return false;
     }
 

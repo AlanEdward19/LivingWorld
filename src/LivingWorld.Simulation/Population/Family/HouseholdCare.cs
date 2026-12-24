@@ -109,7 +109,7 @@ public static class HouseholdCare
     {
         if (world.HouseholdCare is not { Elders.Count: > 0 } || Rules(world) is not { } rules) return 1.0;
         for (int i = 0; i < home.Members.Count; i++)
-            if (home.Members[i] != child && IsRetired(world, home.Members[i])) return rules.RetiredTeachingGain;
+            if (home.Members[i] != child && !world.IsHeld(home.Members[i]) && IsRetired(world, home.Members[i])) return rules.RetiredTeachingGain;
         return 1.0;
     }
 
@@ -166,9 +166,9 @@ public static class HouseholdCare
         return best;
     }
 
-    /// <summary>Vivo, com idade para cuidar e sem depender de cuidado.</summary>
+    /// <summary>Vivo, com idade para cuidar, sem depender de cuidado e sem ninguém que o prenda (#165: a cadeia, o asilo, o cativeiro).</summary>
     internal static bool CanCare(WorldState world, HouseholdCareRules rules, Npc npc, long now) =>
-        npc.IsAlive && now - npc.BirthDate.TotalHours >= rules.CaregiverMinAgeYears * (long)world.Calendar.HoursPerYear
+        npc.IsAlive && !world.IsHeld(npc.Id) && now - npc.BirthDate.TotalHours >= rules.CaregiverMinAgeYears * (long)world.Calendar.HoursPerYear
         && !IsDependent(world, npc.Id);
 
     private static double DayDraw(WorldState world, NpcId npc, long now)

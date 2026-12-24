@@ -156,6 +156,30 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
         public void Record(WorldEvent evt) { }
     }
 
+    /// <summary>#165: o pai preso e a ama presa seguem na casa do livro, mas não estão lá: o bebê fica como o da mãe sozinha, e volta a ter
+    /// quem cubra quando soltam.</summary>
+    [Fact]
+    public void Someone_in_jail_covers_no_feed_and_covers_again_when_released()
+    {
+        double Missing(Helper helper, bool jailed, bool released = false)
+        {
+            var world = HormonesTests.World(Rules(1));
+            world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+            var (_, baby) = Newborn(world, helper);
+            var other = world.FindHousehold(baby.Household!.Value)!.Members[^1];
+            var custody = (world.Crime!.Court ??= new LivingWorld.Simulation.Crime.CourtLedger()).Custody;
+            if (jailed) custody.Add(new LivingWorld.Simulation.Crime.Custody { Npc = other.Value });
+            if (released) custody.Clear();
+            return PostpartumCare.Deficit(world, baby, world.CurrentDate.TotalHours);
+        }
+
+        double alone = Missing(Helper.None, jailed: false);
+        Assert.True(alone > 0 && Missing(Helper.Father, jailed: false) < alone);
+        Assert.Equal(alone, Missing(Helper.Father, jailed: true));
+        Assert.Equal(alone, Missing(Helper.WetNurse, jailed: true));
+        Assert.Equal(0, Missing(Helper.WetNurse, jailed: true, released: true));
+    }
+
     /// <summary>A mamada que ninguém deu chega ao corpo: na refeição de verdade, sem papa em casa, o bebê segue com a fome que tinha.</summary>
     [Fact]
     public void A_missed_feed_leaves_the_baby_hungry_at_the_real_meal()

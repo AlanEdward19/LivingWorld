@@ -39,7 +39,8 @@ public sealed class HouseholdCareSystem : ISimulationSystem
             }
             if (HouseholdCare.MotherRestShare(world, rules, mother, now) <= 0) continue; // ainda não chegou o último terço
             if (StillCares(world, rules, mother, record.Helper, now)) continue;
-            long? helper = HomeOf(world, mother) is { } home ? HouseholdCare.ChooseHelper(world, rules, mother, home, now)?.Value : null;
+            // #165: presa, ela não está em casa para ser coberta
+            long? helper = !world.IsHeld(mother.Id) && HomeOf(world, mother) is { } home ? HouseholdCare.ChooseHelper(world, rules, mother, home, now)?.Value : null;
             if (helper == record.Helper) continue;
             record.Helper = helper;
             changed = true;
@@ -56,10 +57,11 @@ public sealed class HouseholdCareSystem : ISimulationSystem
             if (!record.Dependent) continue;
             var elder = world.FindNpc(new NpcId(record.Npc))!;
             if (StillCares(world, rules, elder, record.Caregiver, now)) continue;
-            long? caregiver = HomeOf(world, elder) is { } own ? HouseholdCare.ChooseCaregiver(world, rules, elder, own, now)?.Value : null;
+            bool held = world.IsHeld(elder.Id); // #165: o velho preso é sustentado na prisão; em casa ninguém deixa o trabalho por ele nem a casa se desfaz
+            long? caregiver = !held && HomeOf(world, elder) is { } own ? HouseholdCare.ChooseCaregiver(world, rules, elder, own, now)?.Value : null;
             changed |= caregiver != record.Caregiver;
             record.Caregiver = caregiver;
-            if (caregiver is not null || !rules.KinTakeIn || now < record.SearchAgainTick) continue;
+            if (caregiver is not null || held || !rules.KinTakeIn || now < record.SearchAgainTick) continue;
             record.SearchAgainTick = now + rules.TakeInRetryDays * (long)world.Calendar.HoursPerDay;
             changed = true;
             if (TakeIn(world, ctx, rules, elder, now) && HomeOf(world, elder) is { } taken)
@@ -74,7 +76,7 @@ public sealed class HouseholdCareSystem : ISimulationSystem
 
     /// <summary>Quem já cuida ainda mora na casa e pode: não se escolhe outro.</summary>
     private static bool StillCares(WorldState world, HouseholdCareRules rules, Npc person, long? current, long now) =>
-        current is { } id && world.FindNpc(new NpcId(id)) is { } who && person.Household is { } same && who.Household == same
+        current is { } id && !world.IsHeld(person.Id) && world.FindNpc(new NpcId(id)) is { } who && person.Household is { } same && who.Household == same
             && HouseholdCare.CanCare(world, rules, who, now) && !SickBehavior.IsBedridden(world, who.Id);
 
     private static Household? HomeOf(WorldState world, Npc person) => person.Household is { } id ? world.FindHousehold(id) : null;
@@ -153,6 +155,7 @@ public sealed class HouseholdCareSystem : ISimulationSystem
             }
             target.AddMember(mover.Id);
             mover.JoinHousehold(target.Id);
+            if (world.Crime?.Court?.Wards?.Find(w => w.Child == mover.Id.Value) is { } ward) ward.Home = target.Id.Value; // #165: a criança acolhida segue com quem a acolheu
         }
         if (old is not null) HouseholdCleanup.DissolveIfEmpty(world, ctx, old);
         ctx.LogEvent(WorldEventKind.ElderTakenIn, $"{elder.Id.Value}|{host.Id.Value}|{target.Id.Value}|{bond}", sourceSystem: SystemName);
