@@ -301,9 +301,7 @@ public class PrototypeBenchTests
     public void A_world_saved_before_the_bench_reopens_with_the_same_hash_and_its_deadline_still_runs()
     {
         var world = OldSaves.Open(OldSaves.Village);
-        // o arquivo é de antes de a tecnologia por cidade sair (#175): o hash gravado se confere no que se leu, e só então o mundo é convertido
-        Assert.Equal(OldSaves.VillageHash, LegacyTechnology.SavedHashOf(LivingWorld.Simulation.Snapshot.SnapshotStringInterning.Resolve(
-            System.Text.Json.Nodes.JsonNode.Parse(OldSaves.Text(OldSaves.Village))!.AsObject())));
+        Assert.Equal(OldSaves.VillageHash, OldSaves.HashBeforeConversion(world, OldSaves.Text(OldSaves.Village)));
         Assert.False(PrototypeBench.On(world));
         var sink = new Sink();
         new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink).Run(world, 24 * 3);

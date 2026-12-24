@@ -1,5 +1,8 @@
 using System.IO.Compression;
+using System.Text.Json.Nodes;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Shared.Snapshot;
 
@@ -24,6 +27,21 @@ public static class OldSaves
     {
         using var gz = new GZipStream(File.OpenRead(PathOf(name + ".json.gz")), CompressionMode.Decompress);
         return new StreamReader(gz).ReadToEnd();
+    }
+
+    /// <summary>#175: o hash que um mundo gravado antes de a tecnologia por cidade sair tem de dar depois de aberto: o do mundo aberto com as regras
+    /// antigas (<paramref name="saved"/>, o que foi gravado) no lugar das de calçar. Só a conversão é desfeita: um campo novo que aparecesse ao
+    /// abrir muda o hash e é visto.</summary>
+    public static string HashBeforeConversion(WorldState opened, string saved) =>
+        HashWithOldTechnology(opened, SnapshotStringInterning.Resolve(JsonNode.Parse(saved)!.AsObject())["EmergenceRules"]!);
+
+    /// <summary>O mesmo para um mundo de hoje, dadas as regras antigas que ele teria (<paramref name="emergence"/>).</summary>
+    public static string HashWithOldTechnology(WorldState world, JsonNode emergence)
+    {
+        var tree = SnapshotStringInterning.Resolve(JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject());
+        tree.Remove("PavingRules");
+        tree["EmergenceRules"] = emergence.DeepClone();
+        return LegacyTechnology.SavedHashOf(tree)!;
     }
 
     public static string PathOf(string file)

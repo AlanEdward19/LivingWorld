@@ -447,7 +447,7 @@ public class Making304Tests(ITestOutputHelper output)
     {
         var world = OldSaves.Open(OldSaves.Sandbox);
 
-        Assert.Equal(OldSaves.SandboxHash, WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(OldSaves.SandboxHash, OldSaves.HashBeforeConversion(world, OldSaves.Text(OldSaves.Sandbox)));
         new WorldClock(ScenarioRunner.DefaultSystems()).Run(world, 24 * 5);
         Assert.Null(world.Makings);
     }

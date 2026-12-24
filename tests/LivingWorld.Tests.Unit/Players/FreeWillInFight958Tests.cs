@@ -547,7 +547,7 @@ public class FreeWillInFight958Tests
         string json = WorldSnapshot.Serialize(old);
         Assert.DoesNotContain(field, json, StringComparison.OrdinalIgnoreCase);
         foreach (var reopened in new[] { old, WorldSnapshot.Deserialize(json), PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(old, out _)) })
-            Assert.Equal(OldSaves.SandboxHash, WorldSnapshot.CanonicalHash(reopened));
+            Assert.Equal(OldSaves.SandboxHash, OldSaves.HashBeforeConversion(reopened, OldSaves.Text(OldSaves.Sandbox)));
     }
 
     /// <summary>Na forma o aviso crítico pede tempo normal uma vez. Se o jogador acelera de novo, o motor mantém a velocidade e não repete o aviso, nem depois de <c>repeatHours</c>, enquanto a

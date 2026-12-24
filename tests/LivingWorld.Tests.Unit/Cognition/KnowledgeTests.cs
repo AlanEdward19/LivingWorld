@@ -13,6 +13,7 @@ using LivingWorld.Simulation.Llm;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared;
 using LivingWorld.Tests.Shared.Baselines;
+using LivingWorld.Tests.Shared.Snapshot;
 using LivingWorld.Tests.Unit.Population;
 
 namespace LivingWorld.Tests.Unit.Cognition;
@@ -316,12 +317,13 @@ public class KnowledgeTests
         string dir = Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "tests", "fixtures", "mente");
         using var text = new StreamReader(new System.IO.Compression.GZipStream(
             File.OpenRead(Path.Combine(dir, "mundo-antes-do-tipo.json.gz")), System.IO.Compression.CompressionMode.Decompress));
-        var json = WorldSnapshot.Deserialize(text.ReadToEnd());
+        string saved = text.ReadToEnd();
+        var json = WorldSnapshot.Deserialize(saved);
         var positional = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(File.ReadAllBytes(Path.Combine(dir, "mundo-antes-do-tipo.bin")));
 
         foreach (var world in new[] { json, positional })
         {
-            Assert.Equal("2beb3951800acb3e1343039ddad902fa25e44515b5a058ec7b1ac85d2c83bae9", WorldSnapshot.CanonicalHash(world));
+            Assert.Equal("2beb3951800acb3e1343039ddad902fa25e44515b5a058ec7b1ac85d2c83bae9", OldSaves.HashBeforeConversion(world, saved));
             Assert.Equal(5, world.CanonicalMemories.Count);
             Assert.All(world.CanonicalMemories, m => Assert.Null(m.Kind));
         }

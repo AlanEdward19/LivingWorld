@@ -4,6 +4,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Snapshot;
+using LivingWorld.Tests.Shared.Snapshot;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 
 namespace LivingWorld.Tests.Unit.Extraordinary.Realtime;
@@ -86,9 +87,10 @@ public sealed class PowerSavedWorldTests
     {
         string path = Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "tests", "fixtures", "poderes", "mundo-com-poderes-antes-da-conduta");
         using var text = new StreamReader(new System.IO.Compression.GZipStream(File.OpenRead(path + ".json.gz"), System.IO.Compression.CompressionMode.Decompress));
-        foreach (var world in new[] { WorldSnapshot.Deserialize(text.ReadToEnd()), PositionalSnapshot.DecodeFull(File.ReadAllBytes(path + ".bin")) })
+        string saved = text.ReadToEnd();
+        foreach (var world in new[] { WorldSnapshot.Deserialize(saved), PositionalSnapshot.DecodeFull(File.ReadAllBytes(path + ".bin")) })
         {
-            Assert.Equal("76063695bfe92cd995850238dfb739af007519dafdc558732e08eb9315968ce4", WorldSnapshot.CanonicalHash(world));
+            Assert.Equal("76063695bfe92cd995850238dfb739af007519dafdc558732e08eb9315968ce4", OldSaves.HashBeforeConversion(world, saved));
             Assert.Null(world.Extraordinary.Conduct);
             Assert.Null(world.PowerOrigins!.Practice);
             var id = new LivingWorld.Domain.Shared.NpcId(0);

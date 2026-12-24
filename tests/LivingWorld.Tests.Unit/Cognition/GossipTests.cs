@@ -14,6 +14,7 @@ using LivingWorld.Simulation.Llm;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared.Baselines;
+using LivingWorld.Tests.Shared.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Cognition;
 
@@ -441,7 +442,10 @@ public class GossipTests
             DyingInSight = null,
             Provisioning = world.NeedsRules.Provisioning with { DependentHungerSendsShopper = null },
         };
-        return WorldSnapshot.CanonicalHash(world);
+        // #175: a vila de antes levava no estado as regras da tecnologia por cidade, desligadas
+        return OldSaves.HashWithOldTechnology(world, System.Text.Json.Nodes.JsonNode.Parse("""
+            {"Enabled":false,"AxisNames":["pace","load","reach"],"AxisMax":7,"NoveltyThreshold":3,"PressureTravelTicks":4,"MinAffectedHouseholds":3,"MinSkill":20,"PrototypeResourceId":4,"PrototypeResourceCost":20,"PrototypeTicks":720,"PaceBonusPctPerPoint":8,"SpreadAffinity":10,"AxisCount":3}
+            """)!);
     });
 
     /// <summary>Desligada, a vila é a de antes da #144: os hashes gravados saíram do código da <c>main</c> que ainda não tinha a conversa, com a mesma
