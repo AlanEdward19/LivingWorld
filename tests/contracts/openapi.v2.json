@@ -3391,6 +3391,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

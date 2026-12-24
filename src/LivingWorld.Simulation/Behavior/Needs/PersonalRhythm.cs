@@ -259,7 +259,7 @@ internal static class PersonalRhythm
 
         if (r.SpouseShare <= 0) mate = null; // o cônjuge só entra na conta quando puxa o cronotipo
         var mateStage = mate is null ? default : world.LifeStageRules.LifeStageOf(mate.AgeYears(world.CurrentDate));
-        var shift = stage == LifeStage.Adult ? ShiftOf(world, npc, r, profession) : null;
+        var shift = LivingWorld.Simulation.Population.Family.HouseholdCare.HasShift(world, npc, stage) ? ShiftOf(world, npc, r, profession) : null;
         int tired = r.TiredPullHours > 0 && r.TiredBelow > 0 && sleep < r.TiredBelow ? sleep : NotTired; // acima da linha o sono não entra na conta
         if (!ReferenceEquals(memo.World, world) || memo.Used >= MaxPages) memo.Reset(world);
         // dois planos por pessoa (dia par e ímpar): a mesma decisão pergunta por hoje e por amanhã, e um não desfaz o outro

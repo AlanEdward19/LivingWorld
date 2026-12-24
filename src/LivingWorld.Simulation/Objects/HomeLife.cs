@@ -324,13 +324,16 @@ public static class HomeLife
     private static void CareOutdoors(WorldState world, Npc npc, Household onStreet, NeedDef def, long nowMs)
     {
         double level = Value(world, npc, def.Id, nowMs) ?? def.Start;
-        if (!def.Effects!.Any(e => NeedEffectTargets.Harms(e) && level < e.Below) || world.ObjectCatalog is not { } catalog) return;
+        bool hurts = def.Effects!.Any(e => NeedEffectTargets.Harms(e) && level < e.Below);
+        bool early = !hurts && WashWork.RuleOf(world) is not null && level < WashLine(world, def) && !WaterAtHand(world, npc); // #1223: quem carrega a água do banho não espera a sujeira fazer mal, senão a bebe antes (a do rio não acaba: vale a #908)
+        if (!hurts && !early || world.ObjectCatalog is not { } catalog) return;
         foreach (var piece in catalog.Objects)
             foreach (var use in piece.Uses ?? [])
             {
-                if (use.UntilFull != def.Id || use.Hidden || SpentOutdoors(world, npc, onStreet, use) is not { } spent) continue;
+                if (use.UntilFull != def.Id || use.Hidden || early && use.Consumes?.Any(c => c.Resource == world.EconomyRules.WaterResourceId) != true || SpentOutdoors(world, npc, onStreet, use) is not { } spent) continue;
                 foreach (var c in spent) onStreet.Withdraw(new ResourceType(c.Resource), c.Quantity);
                 Add(world, npc, def.Id, 100, nowMs);
+                if (WashWork.RuleOf(world) is not null) Wardrobe.RinseWorn(world, npc, def.Id, nowMs); // #1223
                 return;
             }
     }
@@ -353,12 +356,15 @@ public static class HomeLife
         long nowMs = world.CurrentDate.TotalMilliseconds;
         foreach (var def in needs.Needs)
         {
-            if (def.Effects?.Any(NeedEffectTargets.Harms) != true || (Value(world, npc, def.Id, nowMs) ?? def.Start) >= def.UrgentBelow) continue;
+            if (def.Effects?.Any(NeedEffectTargets.Harms) != true || (Value(world, npc, def.Id, nowMs) ?? def.Start) >= WashLine(world, def)) continue;
             var uses = catalog.Objects.SelectMany(o => o.Uses ?? []).Where(u => u.UntilFull == def.Id && !u.Hidden).ToList();
             if (uses.Count > 0 && uses.All(u => SpentOutdoors(world, npc, onStreet, u) is null)) return true;
         }
         return false;
     }
+
+    /// <summary>#1223: com o serviço em troca do banho no dado, quem não tem teto procura se lavar na mesma linha de quem tem casa (<c>seekBelow</c>); sem ele, só na urgência, como antes.</summary>
+    private static double WashLine(WorldState world, NeedDef def) => WashWork.RuleOf(world) is null ? def.UrgentBelow : Math.Max(def.UrgentBelow, def.SeekBelow ?? 0);
 
     /// <summary>#958: o nível abaixo do qual a necessidade tira saúde: a linha do próprio dado, ou o zero da fome, da sede e do sono (o motor mata quem fica nele). Nulo: não tira.</summary>
     internal static double? HealthLine(WorldState world, string need)

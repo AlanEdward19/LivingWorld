@@ -106,6 +106,7 @@ var follow_label: Label
 var time_label: Label
 var top_bar: Control ## #222: a barra do espectador (some no modo jogador)
 var player_frame ## #222: PlayerFrame
+var player_menu ## #1189: Scenes/player_menu.gd, o ☰ de quem joga e o menu do relógio
 var aim_highlight ## #233: AimHighlight, o anel do alvo do E
 var reach_ring ## #234: ReachRing, o alcance do golpe em volta do corpo quando mira alguém
 var weather_label: Label ## AD-180: indicador do tempo do dia
@@ -208,6 +209,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	api = WorldReader.new(transport)
 	api.validate_shapes = validate_shapes
 	api.registry = registry
+	api.viewer = _viewer_id # método, e não função anônima: guardada no leitor, ela derrubava o Godot ao encerrar
 	labels = ActionLabels.new()
 	session = Session.new(self)
 	selection = Selection.new(self)
@@ -291,6 +293,11 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	loading.set_stage(AppUi.LoadingScreen.RECEIVING) # #536: a barra anda com o trabalho de verdade
 	await stream.subscribe("World")
 	mark_entry("mundo")
+
+
+## #179: quem joga agora, para a ficha de um objeto; "" quando só se observa.
+func _viewer_id() -> String:
+	return player_hud.player_id if player_hud != null and player_hud.is_active else ""
 
 
 ## #563: roda as tarefas (corrotinas) ao mesmo tempo e espera todas.
@@ -388,6 +395,7 @@ func refresh_relief() -> void:
 	if world_view.terrain.use_relief(relief_view):
 		CavePlaces.use(relief_view)
 		world_view.relief_changed()
+		session.relief_changed()
 
 
 ## #238: a chave do mundo (o nome, ou o período) das preferências locais; #563: o Continuar a espera para achar o corpo lembrado.
@@ -2122,6 +2130,12 @@ func _reconcile_placement() -> void:
 		await enter_building(building)
 		face_into_room()
 		_inside_busy = false
+	elif building >= 0 and stage.active and _inside_by_body >= 0 and _inside_by_body != building: # #1243: de uma casa direto para outra (passou a quem está nela)
+		_inside_busy = true
+		await exit_building()
+		_inside_busy = false
+		await _reconcile_placement()
+		return
 	elif building < 0 and _inside_by_body >= 0:
 		_inside_busy = true
 		_inside_by_body = -1
