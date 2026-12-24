@@ -17,7 +17,8 @@ public static class EventPeople
     {
         WorldEventKind.Birth => [2, 0, 1],
         WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded or WorldEventKind.StillBirth
-            or WorldEventKind.DeathNewsHeard => FirstTwo, // #144: quem soube e quem morreu
+            or WorldEventKind.DeathNewsHeard // #144: quem soube e quem morreu
+            or WorldEventKind.Pardoned => FirstTwo, // #165: o perdoado e quem julga
         WorldEventKind.CourtshipRejected or WorldEventKind.CombatEncounterStarted
             or WorldEventKind.OrganizationLeaderChanged // #116: o novo líder e o antigo
             or WorldEventKind.IdeologyAdopted => [1, 2], // #61: quem aderiu e de quem a ouviu
@@ -88,6 +89,7 @@ public static class EventPeople
             or WorldEventKind.GhostDeparted or WorldEventKind.PastLifeRecalled
             or WorldEventKind.StrangerFound or WorldEventKind.StrangerRaised or WorldEventKind.RelicFound or WorldEventKind.RelicMade
             or WorldEventKind.PowerAwakened or WorldEventKind.PowerWeakened or WorldEventKind.GaleInjury
+            or WorldEventKind.OfficeTaken or WorldEventKind.Arrested or WorldEventKind.Released or WorldEventKind.OutlawReturned or WorldEventKind.AsylumTaken // #165
             or WorldEventKind.ThingNamed => First, // #61: quem deu o nome (-1 = ninguém em particular)
         _ => null,
     };

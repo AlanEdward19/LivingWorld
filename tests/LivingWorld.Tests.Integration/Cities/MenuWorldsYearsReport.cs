@@ -274,6 +274,8 @@ public class MenuWorldsYearsReport
             world.NaturalWaterRules = world.NaturalWaterRules with { Fetch = world.NaturalWaterRules.Fetch with { NoEmptyTrips = false } };
         if (off.Contains("customary") && world.CrimeRules is { } crime)
             world.CrimeRules = crime with { Justice = crime.Justice with { CustomaryValue = false } };
+        if (off.Contains("court") && world.CrimeRules is { } courts) // #165: sem a corte como gente nem a pena proporcional
+            world.CrimeRules = courts with { Court = null };
         if (off.Contains("canearn"))
             world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { IncomeNeedNeedsWork = false } };
         if (off.Contains("anystall"))

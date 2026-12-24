@@ -78,6 +78,32 @@ public sealed class KidnappedPose1050Tests
         }
     }
 
+    /// <summary>#165: a guarda também leva alguém de dentro de casa: ele sai do cômodo e a ocupação dos prédios não o põe de volta na cama. O banido
+    /// escondido na própria casa pode ficar nela.</summary>
+    [Fact]
+    public void The_arrested_leave_the_room_and_who_hides_at_home_may_keep_it()
+    {
+        var (world, ctx, _, accused, _, home) = Scene();
+        var room = accused.Interior!;
+        var square = world.FindActiveCity(accused.City)!.Location;
+        Assert.True(CourtCustody.Arrest(world, ctx, accused, 0, "furto", "guarda"));
+        Assert.Null(accused.Interior);
+        for (int hour = 0; hour < 3; hour++)
+        {
+            world.CurrentDate = world.CurrentDate.AddHours(1);
+            if (hour == 1) accused.EnterBuilding(room.Building, room.Floor, room.LocalCell); // o save de antes
+            Assert.True(CourtCustody.Hold(world, accused, world.CurrentDate.TotalHours));
+            new BuildingOccupancySystem().Tick(world, ctx);
+            Assert.Null(accused.Interior);
+            Assert.Equal(square, PlayerGround.PoseOf(world, accused));
+        }
+
+        CourtCustody.Put(world, accused, CustodyKind.Hidden, 0, home.Location, null, world.CurrentDate.TotalHours);
+        accused.EnterBuilding(room.Building, room.Floor, room.LocalCell);
+        Assert.True(CourtCustody.Hold(world, accused, world.CurrentDate.TotalHours));
+        Assert.Equal(room.Building, accused.Interior?.Building);
+    }
+
     [Fact]
     public void A_world_saved_with_the_captive_still_in_the_old_room_is_put_right_in_the_next_hour()
     {

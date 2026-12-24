@@ -88,7 +88,8 @@ public class MeasureHarness
     /// <summary>ADR-0073: LW_MEASURE_POWERS=plain mede com um poder antigo em 1 de cada 20 pessoas; =realtime dá às mesmas o poder com energia, formas,
     /// golpe, reação da cidade e origens. Os dois braços comparados separam o custo dos blocos novos do custo de ter poderes. O sufixo
     /// <c>-none</c> declara o mesmo dado sem ninguém com poder; <c>-sight</c> soma ver através de parede e o bloco <c>Conduct</c> (#825);
-    /// <c>-mineral</c> põe o que o enfraquece em 20 m no meio da cidade; <c>-weakness</c> dá a ele uma regra própria (#1155); <c>-weakness-town</c>, na cidade inteira.</summary>
+    /// <c>-mineral</c> põe o que o enfraquece em 20 m no meio da cidade; <c>-weakness</c> dá a ele uma regra própria (#1155); <c>-weakness-town</c>, na cidade inteira.
+    /// <c>-daily</c> troca o golpe por um efeito que o NPC usa no dia a dia e que cobra; <c>-toll</c> é o mesmo com o preço no corpo (#1158).</summary>
     private static string? Powers => Environment.GetEnvironmentVariable("LW_MEASURE_POWERS") is { Length: > 0 } mode ? mode : null;
 
     private static LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? MeasuredPowers(string? asked = null)
@@ -114,13 +115,19 @@ public class MeasureHarness
               , "Origins": { "Emitters": [{ "Id": "pedra", "Type": "brasa", "Source": "place:5:5", "RadiusM": 30, "DosePerHour": 1 }{{mineral}}]{{rules}},
               "Exposures": [{ "Type": "brasa", "Threshold": 1000, "Powers": ["medido"], "DecayPerDay": 10 }] }
               """ : "";
+        bool toll = mode.EndsWith("-toll", StringComparison.Ordinal), daily = toll || mode.EndsWith("-daily", StringComparison.Ordinal);
+        if (toll)
+            blocks += """
+                , "Toll": { "StrainPerUse": 5, "RestPerHour": 1, "CostPercentPerStrain": 1, "HealthPerMissing": 0.1, "WearPerDay": 0.01,
+                  "Harms": [{ "Harm": "sight:1", "Chance": 0.01, "CareDays": 5 }, { "Harm": "wound:5", "Chance": 0.05, "AboveStrain": 20 }] }
+                """;
         bool sight = mode.EndsWith("-sight", StringComparison.Ordinal);
         if (sight) origins += """, "Conduct": { "SightM": 100, "DefenseSeconds": 90, "SeenStrikes": true }""";
-        string effects = (real ? "\"attribute.strength:2\", \"combat.beam:luz:40:10\"" : "\"attribute.strength:2\"") + (sight ? ", \"perception.see-through:30\"" : "");
+        string effects = (real && !daily ? "\"attribute.strength:2\", \"combat.beam:luz:40:10\"" : "\"attribute.strength:2\"") + (sight ? ", \"perception.see-through:30\"" : "");
         string reaction = real ? ", \"Reaction\": \"fear:40\"" : "";
         var loaded = LivingWorld.Simulation.Extraordinary.Culture.ExtraordinaryScenarioLoader.Load($$"""
             { "Extraordinary": { "Enabled": true, "Descriptors": [{ "Id": "medido", "Source": "medida", "Mode": "Active", "Reliability": "Guaranteed",
-              "Effects": [{{effects}}], "Costs": [], "IntrinsicVulnerabilities": ["brasa"{{(near ? ", \"brasa-viva\"" : "")}}], "Manifestations": ["brilho"]{{blocks}} }],
+              "Effects": [{{effects}}], "Costs": [{{(daily ? "\"energy.spend:2\"" : "")}}], "IntrinsicVulnerabilities": ["brasa"{{(near ? ", \"brasa-viva\"" : "")}}], "Manifestations": ["brilho"]{{blocks}} }],
               "CulturalResponses": [{ "CultureId": 1, "Manifestation": "brilho", "Response": "costume"{{reaction}} }]{{origins}} } }
             """);
         Assert.True(loaded.IsSuccess, loaded.Error);

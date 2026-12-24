@@ -35,6 +35,7 @@ public sealed record PeriodDefinition(
     LivingWorld.Domain.Health.DiseaseRules? Disease = null,
     LivingWorld.Domain.Climate.ClimateRules? Climate = null,
     LivingWorld.Domain.Crime.TheftRules? Theft = null,
+    LivingWorld.Domain.Crime.CrimeRules? Crime = null,
     LivingWorld.Simulation.Packs.Presentation.WorldPresentation? Presentation = null,
     LivingWorld.Domain.Population.Trades.EmergentTradeRules? EmergentTrades = null,
     LivingWorld.Domain.Naming.EmergentNameRules? EmergentNames = null,
@@ -118,6 +119,9 @@ public static class PeriodDefinitionValidator
         var theftResult = LivingWorld.Simulation.Scenarios.WorldRulesScenarioLoader.LoadTheft(json);
         if (!theftResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(theftResult.Error!);
+        var crimeResult = LivingWorld.Simulation.Scenarios.WorldRulesScenarioLoader.LoadCrime(json);
+        if (!crimeResult.IsSuccess)
+            return Result<PeriodDefinition>.Fail(crimeResult.Error!);
 
         var presentationResult = LivingWorld.Simulation.Packs.Presentation.PresentationLoader.Load(System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject()); // #106: efeitos e formas, com ou sem pacote
         if (!presentationResult.IsSuccess)
@@ -148,7 +152,7 @@ public static class PeriodDefinitionValidator
             mapResult.Value!, population, behaviorResult.Value!, economyResult.Value!, cityResult.Value!, dynamics,
             descriptorsResult.Value!, resourcesResult.Value!.Catalog, resourcesResult.Value!.Recipes,
             extraordinaryResult.Value!, emergenceResult.Value!, ontogenyResult.Value!, appearanceResult.Value, objectsResult.Value,
-            diseaseResult.Value, climateResult.Value, theftResult.Value, presentationResult.Value, emergentTrades.Value,
+            diseaseResult.Value, climateResult.Value, theftResult.Value, crimeResult.Value, presentationResult.Value, emergentTrades.Value,
             emergentNames.Value, novelty.Value, lineages.Value));
     }
 
