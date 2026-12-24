@@ -15,6 +15,7 @@ using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 
@@ -86,6 +87,39 @@ public class LodgingSystemTests
         while (dir is not null && !File.Exists(Path.Combine(dir, "LivingWorld.sln")))
             dir = Directory.GetParent(dir)?.FullName;
         return dir ?? throw new InvalidOperationException("LivingWorld.sln não encontrado");
+    }
+
+    /// <summary>#908, #923: quem é conduzido e não tem teto entra na hospedagem do mês, só ou com um filho pequeno e nenhum outro adulto.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_homeless_person_a_player_conducts_is_taken_in_like_any_other(bool withChild)
+    {
+        var world = WorldWithInn();
+        var npc = world.FindNpc(Tenant(world, 0, 10 * Rent).Head)!;
+        world.FindHousehold(npc.Household!.Value)!.RemoveMember(npc.Id);
+        foreach (var other in world.Households.ToList()) world.RemoveHousehold(other.Id); // ninguém mais disputa a vaga
+        foreach (var someone in world.Npcs) someone.LeaveHousehold(world.CurrentDate);
+        LivingWorld.Simulation.Population.Family.SoloHousehold.Found(world, npc).Evict(world.CurrentDate.TotalHours);
+        var home = world.FindHousehold(npc.Household!.Value)!;
+        if (withChild)
+        {
+            var child = world.Npcs.First(n => n.IsAlive && n.Id != npc.Id && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Child);
+            home.AddMember(child.Id);
+            child.JoinHousehold(home.Id);
+        }
+        Assert.True(npc.Incarnate("alan").IsSuccess);
+
+        Assert.Null(PlayerHome.LodgingOf(world, npc));
+
+        Run(world);
+
+        Assert.Equal(Inn(world).Id, home.Dwelling);
+        Assert.False(home.IsHomeless);
+        var lodging = PlayerHome.LodgingOf(world, npc)!; // o jogador lê onde mora e quanto paga
+        Assert.Equal(Rent, lodging.RentPerMonth);
+        Assert.Contains($"{Rent} moedas por mês", lodging.Text);
+        Assert.Contains(PlayerGoals.Of(world, npc), g => g.Kind == "home.lodging" && g.Reason == lodging.Text);
     }
 
     [Fact]

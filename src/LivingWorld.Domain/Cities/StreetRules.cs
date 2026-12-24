@@ -246,6 +246,7 @@ public sealed partial record StreetRules(
     /// gravado antes delas não as tem no JSON, e tem de reabrir com o mesmo hash e o comportamento de antes (épica #687).</summary>
     public static StreetRules Default { get; } = new()
     {
+        Places = PlaceRules.Default,
         OpenHouses = new(),
     };
 

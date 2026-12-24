@@ -317,7 +317,7 @@ public static class SiteWork
             // a casa guarda a reserva de cada morador e põe na obra metade do que passa dela (o resto é a vida que segue)
             int members = world.FindHousehold(new HouseholdId(build.Household))?.Members.Count ?? 1;
             long reserve = PavingDecision.DayWage(world) * world.StreetRules.SiteReserveDays * Math.Max(1, members);
-            return Math.Max(0, PavingDecision.MeansOf(world, build.Household) - reserve) / 2;
+            return Math.Max(0, WorkMaterial.MeansOf(world, build) - reserve) / 2;
         }
         if (site.Paving is { Payers.Count: > 0 } work)
         {
@@ -376,6 +376,7 @@ public static class SiteWork
             foreach (var npc in world.AliveNpcIndex.Alive)
             {
                 if (npc.City != cityId || index.ContainsKey(npc.Id.Value) || index.ContainsKey(-npc.Id.Value - 1)) continue;
+                if (npc.ControllerId is not null && npc.Employer is not null) continue; // #923: largar o emprego pela obra é de quem conduz
                 if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay)) continue;
                 double value = OfferValue(world, npc, site);
                 if (value >= rules.SiteJoinMin) (willing ??= []).Add((value, npc));
@@ -510,13 +511,7 @@ public static class SiteWork
     /// fundador guardou (oficina). Falso sem mexer em nada se não tem.</summary>
     private static bool Pay(WorldState world, TickContext ctx, City city, WorkSite site, long due)
     {
-        if (site.Build is { Kind: BuildKind.Workshop } shop)
-        {
-            if (shop.Escrow < due) return false;
-            shop.Escrow -= due;
-            return true;
-        }
-        if (site.Build is { } house) return PavingDecision.PayFrom(world, ctx, city, WorkMaterial.PayersOf(house), due);
+        if (site.Build is { } build) return WorkMaterial.Pay(world, ctx, city, build, due);
         return PavingDecision.PayFrom(world, ctx, city, site.Paving?.Payers ?? [], due);
     }
 }
