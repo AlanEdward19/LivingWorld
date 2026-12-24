@@ -68,6 +68,31 @@ func test_the_city_draws_one_mist_mesh_only_while_there_is_mist_and_never_over_t
 	app.queue_free()
 
 
+## A deriva volta a zero de tempos em tempos: em nenhum dos dois lençóis a névoa pode saltar nessa hora.
+func test_the_mist_drifts_without_a_jump_when_the_drift_starts_over() -> void:
+	var mist := Mist.new()
+	mist.in_city = true
+	mist.apply(CALM, 6.0, 6.0, 18.0)
+	check("drift * (1.0 + layer * LAYER_DRIFT)" in Mist.SHADER and not "LAYER_DRIFT" in mist.material.shader.code, "a placa usa o mesmo passo do lençol de cima")
+	var before := Vector2.ZERO
+	var moved := 0.0
+	var starts_over := 0
+	var worst := 0.0
+	for i in 250:
+		mist.step(20.0)
+		var now: Vector2 = mist.material.get_shader_parameter("drift")
+		if i > 0 and now.x > before.x:
+			starts_over += 1
+		for layer in Mist.LAYERS.size():
+			var by := (now - before) * (1.0 + layer * Mist.LAYER_DRIFT)
+			worst = maxf(worst, (by - by.round()).length()) # o ruído se repete a cada 1: volta inteira não se vê
+			moved = maxf(moved, absf(by.x))
+		before = now
+	check(starts_over > 0 and moved > 1.0, "o teste passou pela volta")
+	check(worst < 0.06, "o maior passo num lençol foi %.3f do ruído" % worst)
+	mist.free()
+
+
 ## Céu fechado: a névoa pode ficar, os raios não.
 func test_a_closed_sky_has_no_sun_rays() -> void:
 	eq(Mist.rays(CALM), 1.0, "céu aberto")

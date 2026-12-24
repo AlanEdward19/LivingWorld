@@ -20,6 +20,8 @@ const CLOSED := Vector2(0.45, 0.7) ## cobertura do céu (`weather_look.cloud_cov
 const STREET_ONE := true
 const STREET_HEIGHT := 0.4
 const REACH := 9.0 ## unidades além da borda do mapa em que ela some
+const LAYER_DRIFT := 0.4 ## o lençol de cima anda isto a mais que o de baixo
+const DRIFT_LAP := 5.0 ## a deriva volta a zero aqui: tem de dar um número inteiro de voltas do ruído nos dois lençóis (5 e 5 × 1,4 = 7), senão o de cima salta
 
 const SHADER := """
 shader_type spatial;
@@ -47,7 +49,7 @@ void fragment() {
 	float off = length(max(max(map_rect.xy - wpos.xz, wpos.xz - map_rect.xy - map_rect.zw), vec2(0.0))); // por ponto: o lençol só tem os quatro cantos
 	bool flat_view = PROJECTION_MATRIX[3][3] > 0.5;
 	vec3 ray = flat_view ? -INV_VIEW_MATRIX[2].xyz : normalize(wpos - INV_VIEW_MATRIX[3].xyz);
-	float n = texture(noise, wpos.xz * 0.021 + drift * (1.0 + layer * 0.4) + layer * 0.37).r;
+	float n = texture(noise, wpos.xz * 0.021 + drift * (1.0 + layer * LAYER_DRIFT) + layer * 0.37).r;
 	float body = smoothstep(0.25 + layer * 0.2, 0.75, n) * amount * (1.0 - smoothstep(0.0, REACH, off)) * mix(1.0, 0.3, layer); // rala para cima: sem degrau no tronco e na parede
 	float seen = flat_view ? 1.0 : smoothstep(1.0, 5.0, -VERTEX.z);
 	if (room_max.y > room_min.y && enters_room(wpos, ray, room_min, room_max)) {
@@ -88,7 +90,7 @@ func _init() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER.replace("ROOM_RAY", Weather.ROOM_RAY).replace("REACH", str(REACH)).replace("STREET_HEIGHT", str(STREET_HEIGHT))
+		_shader.code = SHADER.replace("ROOM_RAY", Weather.ROOM_RAY).replace("REACH", str(REACH)).replace("LAYER_DRIFT", str(LAYER_DRIFT)).replace("STREET_HEIGHT", str(STREET_HEIGHT))
 	material = ShaderMaterial.new()
 	material.shader = _shader
 	material.render_priority = PRIORITY
@@ -135,7 +137,7 @@ func apply(weather: Dictionary, hour: float, sunrise: float, sunset: float) -> v
 func step(delta: float) -> void:
 	if not visible:
 		return
-	_drift = (_drift - (_push * 0.02 + Vector2(0.0006, 0.0003)) * delta).posmod(1.0)
+	_drift = (_drift - (_push * 0.02 + Vector2(0.0006, 0.0003)) * delta).posmod(DRIFT_LAP)
 	material.set_shader_parameter("drift", _drift)
 
 
