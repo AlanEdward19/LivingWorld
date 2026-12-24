@@ -10,6 +10,8 @@ signal closed()
 ## de novo custava um quadro inteiro (~100 ms numa cidade). Com isto ligado o primeiro pacote é descartado sem ler; o que saiu
 ## entre os dois aparece como lacuna no próximo delta e o replay o traz (o contrato de sempre).
 var skip_first_snapshot := false
+## #1092: o que o dono do canal quer feito numa mensagem grande junto da leitura, fora do quadro: (dado) -> void, só função estática.
+var read_ahead: Callable = Callable()
 
 
 func close() -> void:
