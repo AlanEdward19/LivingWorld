@@ -12,6 +12,7 @@ const Kit := preload("res://Scenes/power/fx_kit.gd")
 const Presentation := preload("res://Scenes/power/presentation.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const Room := preload("res://Scenes/power/power_room.gd")
+const WallPanels := preload("res://Scenes/wall_panels.gd")
 ## Um interpretador por `kind`. Efeito novo é só dado; `kind` novo é um arquivo a mais aqui.
 const NATURAL_MS := {"aura": 4000.0, "beam": 1600.0, "projectile": 900.0, "burst": 1600.0, "trail": 2000.0, "tether": 1500.0,
 	"transform": 2200.0, "shield": 4000.0, "eyes": 4000.0, "ground": 6000.0, "sky": 8000.0, "portal": 4000.0}
@@ -33,7 +34,7 @@ const NEAR_TIE_U := 0.5 ## dois efeitos a esta diferença de distância estão "
 const NEXT_TO_U := 1.6 ## u: o alvo a mais que isto do ponto do impacto não foi atingido
 const ACROSS := ["beam", "projectile", "tether"] ## vão de um ponto a outro: o espaço deles é o das duas pontas
 const UNDER_SKY := ["sky"] ## #722: é do céu da cidade: não cabe num cômodo
-const INDOOR_LIGHTS := 3 ## luzes com sombra de parede ao mesmo tempo; além delas o efeito fica sem a dele
+const STUB := 0.05 ## u: quem dispara colado na parede ainda tem um risco de golpe
 const FLOOR_DIP := 0.5 ## u: o que se deita no piso não é cortado por ele
 const FOV_BACK := 5.0 ## por segundo: a volta do campo de visão
 
@@ -61,6 +62,7 @@ var _free: Array[MeshInstance3D] = []
 var _made := 0
 var _lights: Array[OmniLight3D] = []
 var _free_lights: Array[OmniLight3D] = []
+var _shaded = null ## #722: o efeito cuja luz faz sombra nas paredes: um só dentro de casa (medido: cada uma custa ~3% do quadro)
 var _next := 1
 var _fov := 0.0
 var _used := 0 ## peças emprestadas agora
@@ -133,6 +135,7 @@ func play_data(data: Dictionary, spec: Dictionary = {}) -> int:
 	fx.charge = float(spec.get("charge", 0.0))
 	fx.from = spec.get("from", Vector3.ZERO)
 	fx.to = spec.get("to", fx.from + Vector3(0, 0, 4))
+	fx.aim = fx.to
 	fx.memory.fixed_to = spec.has("to")
 	fx.solids = spec.get("solids", [])
 	fx.normal = spec.get("normal", Vector3.ZERO)
@@ -303,9 +306,24 @@ func _anchor(fx) -> void:
 	elif fx.age == 0.0:
 		fx.feet = Vector3(fx.from.x, height_under(fx.from), fx.from.z)
 	if fx.target != null and is_instance_valid(fx.target) and not fx.memory.fixed_to:
-		fx.to = Room.at_of(fx.target) + Vector3(0, 0.68 * fx.target.scale.y, 0)
+		fx.aim = Room.at_of(fx.target) + Vector3(0, 0.68 * fx.target.scale.y, 0)
 	elif fx.age == 0.0 and not fx.memory.fixed_to and fx.actor != null and is_instance_valid(fx.actor):
-		fx.to = fx.from + Vector3(sin(fx.actor.rotation.y), 0, cos(fx.actor.rotation.y)) * 4.0
+		fx.aim = fx.from + Vector3(sin(fx.actor.rotation.y), 0, cos(fx.actor.rotation.y)) * 4.0
+	fx.to = _this_side(fx)
+
+
+## #722: a ponta do que vai de um lugar a outro, até a parede do cômodo: o impacto fica do lado de quem golpeou, não dentro nem atrás dela.
+static func _this_side(fx) -> Vector3:
+	if fx.indoors.is_empty() or not fx.data.kind in ACROSS:
+		return fx.aim
+	var box: AABB = fx.indoors.box
+	var line: Vector3 = fx.aim - fx.from
+	var part := 1.0
+	for axis in [Vector3.AXIS_X, Vector3.AXIS_Z]:
+		if line[axis] != 0.0:
+			var wall: float = box.end[axis] - WallPanels.THICKNESS if line[axis] > 0.0 else box.position[axis] + WallPanels.THICKNESS
+			part = minf(part, (wall - fx.from[axis]) / line[axis])
+	return fx.aim if part >= 1.0 else fx.from + line * maxf(part, minf(STUB / line.length(), 1.0))
 
 
 ## Ponto do corpo no mundo, relativo aos pés: o próprio ator diz onde está a mão ou o olho (a pose mexe), senão as proporções de sempre.
@@ -329,11 +347,12 @@ func _settle(fx) -> void:
 	if not room_of.is_valid() or fx.data.kind in UNDER_SKY:
 		return
 	var away_: bool = fx.memory.fixed_to or fx.had_target
-	fx.indoors = room_of.call(fx.to if away_ and fx.kind.HITS_AT_START else fx.from)
+	fx.indoors = room_of.call(fx.aim if away_ and fx.kind.HITS_AT_START else fx.from)
 	if away_ and fx.data.kind in ACROSS and not fx.indoors.is_empty():
-		var there: Dictionary = room_of.call(fx.to)
-		if not there.is_empty():
-			fx.indoors = {"box": (fx.indoors.box as AABB).merge(there.box), "shut": fx.indoors.shut}
+		var there: Dictionary = room_of.call(fx.aim)
+		if not there.is_empty() and there.house == fx.indoors.house: # a casa vizinha não é outro cômodo desta
+			fx.indoors = {"box": (fx.indoors.box as AABB).merge(there.box), "shut": fx.indoors.shut, "house": there.house, "rooms": [fx.indoors.box, there.box]}
+	fx.to = _this_side(fx)
 
 
 ## Quem anda com o efeito trocou de célula: se trocou de espaço, as peças e a luz acompanham.
@@ -358,17 +377,30 @@ func _house(fx) -> void:
 			node.set_instance_shader_parameter("room_hi", box.end)
 
 
-## A luz dele dentro de casa: a parede a segura, como a do abajur; da casa fechada nenhuma sai para a rua.
+## A luz dele dentro de casa. Uma só faz sombra nas paredes: a do primeiro que chega, até o efeito acabar, ou a do jogador, que a toma. As
+## outras são curtas (`PowerFx._light_indoors`). Quem já está aceso não a herda, para não mudar de alcance à vista. Da casa fechada nenhuma sai.
 func _shade(fx) -> void:
 	if fx.light == null:
 		return
 	var inside: bool = not fx.indoors.is_empty()
-	var held := _live.filter(func(other) -> bool: return other != fx and other.light != null and other.light.shadow_enabled).size()
-	if inside and (fx.indoors.shut or held >= INDOOR_LIGHTS):
+	if inside and fx.indoors.shut:
 		_put_out(fx)
 		return
-	fx.light.shadow_enabled = inside
+	if not inside:
+		_unshade(fx)
+	elif _shaded == null or (fx.mine and not _shaded.mine):
+		var before = _shaded
+		_shaded = fx
+		if before != null:
+			before.light.shadow_enabled = false
+			before.relight() # já curta neste quadro: sem sombra e com o alcance de antes, atravessaria a parede
+	fx.light.shadow_enabled = inside and _shaded == fx
 	fx.light.shadow_caster_mask = wall_casters if inside else 0xFFFFFFFF
+
+
+func _unshade(fx) -> void:
+	if _shaded == fx:
+		_shaded = null
 
 
 func height_under(at: Vector3) -> float:
@@ -441,7 +473,7 @@ func _make() -> MeshInstance3D:
 func _make_light() -> OmniLight3D:
 	var lamp := OmniLight3D.new()
 	lamp.shadow_enabled = false
-	lamp.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+	lamp.omni_shadow_mode = OmniLight3D.SHADOW_CUBE # a de dois hemisférios deixava uma faixa de luz do outro lado da parede, na emenda deles
 	lamp.shadow_bias = 0.08
 	lamp.omni_attenuation = 1.3
 	lamp.light_specular = 0.4
@@ -463,6 +495,7 @@ func _drop(fx) -> void:
 
 
 func _put_out(fx) -> void:
+	_unshade(fx)
 	if fx.light != null:
 		fx.light.visible = false
 		fx.light.shadow_enabled = false

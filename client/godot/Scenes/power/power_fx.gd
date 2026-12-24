@@ -3,10 +3,12 @@ extends RefCounted
 ## desenhar é o interpretador do `kind` (`kinds/<kind>.gd`): `parts(fx)` diz as peças, por ordem de importância; `step(fx)` as move.
 
 const Grid := preload("res://Scenes/grid.gd")
+const WallPanels := preload("res://Scenes/wall_panels.gd")
 
 const FADE_IN := 0.14
 const FADE_OUT := 0.32
-const LIGHT_GAP := 0.25 ## u: a luz fica a isto do limite do cômodo, na frente da parede (`WallPanels.THICKNESS`) e não dentro dela
+const LIGHT_GAP := WallPanels.THICKNESS + 0.03 ## u: a luz fica a isto do limite do cômodo, na frente da parede e não dentro dela
+const SHORT_GAP := 0.8 ## u: a luz sem sombra vai mais para o meio do cômodo, porque só alcança até a parede mais próxima
 const CALM_LIGHT := 0.95 ## com "Reduzir clarões" a luz na rua não passa do que uma aura acende
 
 var id := 0
@@ -20,6 +22,7 @@ var had_target := false ## apontava para um corpo
 var from := Vector3.ZERO ## a boca do efeito (a mão, o peito, a cabeça)
 var feet := Vector3.ZERO ## o chão sob quem faz
 var to := Vector3.ZERO
+var aim := Vector3.ZERO ## a ponta como foi pedida; dentro de casa `to` para na parede
 var normal := Vector3.ZERO ## para onde olha a superfície em que bate (a teia deita nela); zero = não dita
 var room := Vector4(9, 9, 9, 9) ## u de superfície à esquerda, à direita, acima e abaixo de `to`
 var tall := 1.15 ## altura do corpo (u)
@@ -36,7 +39,8 @@ var hit_age := -1.0
 var mine := false ## sai do corpo do jogador: nunca perde a vez
 var plan: Dictionary = {} ## {start, hit} em ms de mundo: quando o motor diz que sai e que bate
 var solids: Array = [] ## paredes que ele não pode cruzar (o fio): cruzou, some antes de ser desenhado
-var indoors: Dictionary = {} ## #722: {box, shut}: o cômodo (ou o prédio fechado) em que ele está; {} na rua
+var indoors: Dictionary = {} ## #722: {box, shut, house, rooms}: o cômodo (ou o prédio fechado) em que ele está; {} na rua
+var _lit: Array = [] ## o último `show_light`: refeito quando a luz perde a sombra no meio do quadro
 var spot := Vector3i.MAX ## célula e andar em que `indoors` foi perguntado
 var programs: Array = [] ## o programa de cada peça; "" = material só dele
 var walls := 0 ## paredes entre ele e quem ouve
@@ -106,17 +110,43 @@ func clock(i: int, k: float, on: float, bright: float = 1.0) -> void:
 		parts[i].set_instance_shader_parameter("fx", Vector4(age, k, on, bright * float(data.intensity) * layer.flash_scale()))
 
 
-## #722: a luz fica do lado de cá da parede e abaixo do topo dela, mesmo quando o golpe segue para fora do cômodo.
-func _in_room(at: Vector3) -> Vector3:
-	var box: AABB = indoors.box
-	var gap := Vector3(LIGHT_GAP, LIGHT_GAP, LIGHT_GAP).min(box.size * 0.5)
-	return at.clamp(box.position + Vector3(gap.x, 0.05, gap.z), box.end - gap)
+## #722: o cômodo em que a luz está (o que passa por uma porta tem dois): o mais perto do ponto.
+func _lit_room(at: Vector3) -> AABB:
+	var best: AABB = indoors.box
+	var gap := INF
+	for room_box: AABB in indoors.get("rooms", []):
+		var off := at.distance_squared_to(at.clamp(room_box.position, room_box.end))
+		if off < gap:
+			gap = off
+			best = room_box
+	return best
+
+
+## #722: dentro de casa a luz fica do lado de cá da parede, mesmo quando o golpe segue para fora. A que tem sombra para nas paredes; a que
+## não tem alcança só até a parede, o piso ou o forro mais próximo.
+func _light_indoors(at: Vector3, reach: float) -> void:
+	var box := _lit_room(at)
+	var gap := (Vector3.ONE * (LIGHT_GAP if light.shadow_enabled else SHORT_GAP)).min(box.size * 0.5)
+	light.position = at.clamp(box.position + (Vector3(gap.x, 0.05, gap.z) if light.shadow_enabled else gap), box.end - gap)
+	if not light.shadow_enabled:
+		var near := (light.position - box.position).min(box.end - light.position)
+		reach = minf(reach, minf(near.x, minf(near.y, near.z)))
+	light.omni_range = reach
+
+
+func relight() -> void:
+	if light != null and not _lit.is_empty():
+		show_light(_lit[0], _lit[1], _lit[2])
 
 
 func show_light(at: Vector3, energy: float, reach: float) -> void:
 	if light == null:
 		return
-	light.position = at if indoors.is_empty() else _in_room(at)
+	_lit = [at, energy, reach]
+	if indoors.is_empty():
+		light.position = at
+		light.omni_range = reach
+	else:
+		_light_indoors(at, reach)
 	var lit: float = energy * float(data.light) * layer.flash_scale()
 	light.light_energy = minf(lit, CALM_LIGHT) if layer.calm else lit
-	light.omni_range = reach

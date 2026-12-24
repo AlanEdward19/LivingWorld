@@ -41,13 +41,13 @@ static func body_of(app, id: int) -> Variant:
 	return inner if inner != null else app.world_view.npc_nodes.get(id)
 
 
-## {} na rua; {box, shut}: o espaço livre em volta do ponto, e se é de uma casa fechada.
+## {} na rua; {box, shut, house}: o espaço livre em volta do ponto, e se é de uma casa fechada.
 static func room_of(app, at: Vector3) -> Dictionary:
 	if _open(app):
 		var box: AABB = app.stage.interior_view.room_at(at)
 		if box.size != Vector3.ZERO:
 			app.stage.interior_view.hold_power_light(app.stage.interior_view.level_at(at))
-			return {"box": box, "shut": false}
+			return {"box": box, "shut": false, "house": app.stage.covered_building}
 	var walls: Dictionary = app.world_view.npcs.room.walls
 	var cell := Grid.to_cell(at)
 	var id = walls.get(cell)
@@ -58,7 +58,7 @@ static func room_of(app, at: Vector3) -> Dictionary:
 	var top := shell.end.y
 	if at.y > top:
 		return {} # voa por cima
-	return {"box": Room.space(Room.free_rect(cell, func(c: Vector2i) -> bool: return walls.get(c) == id), shell.position.y, top), "shut": true}
+	return {"box": Room.space(Room.free_rect(cell, func(c: Vector2i) -> bool: return walls.get(c) == id), shell.position.y, top), "shut": true, "house": id}
 
 
 static func solids_of(app, at: Vector3, reach: float) -> Array:

@@ -8,6 +8,7 @@ const PowerLayer := preload("res://Scenes/power/power_layer.gd")
 const PowerDirector := preload("res://Scenes/power/power_director.gd")
 const PowerIndoors := preload("res://Scenes/power/power_indoors.gd")
 const PowerRoom := preload("res://Scenes/power/power_room.gd")
+const WallPanels := preload("res://Scenes/wall_panels.gd")
 const FxKit := preload("res://Scenes/power/fx_kit.gd")
 const InteriorView := preload("res://Scenes/interior_view.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
@@ -199,22 +200,91 @@ func test_every_indoor_program_keeps_the_piece_and_adds_the_room() -> void:
 			check(inside.has(uniform.name), "%s: mantém `%s`" % [name, uniform.name])
 
 
-func test_the_light_stops_at_the_walls_and_only_a_few_cast_shadows() -> void:
+## A esfera sem sombra de uma luz não pode passar da parede, do piso nem do forro do cômodo: nada a seguraria.
+func _short(fx, message: String) -> void:
+	eq(fx.light.shadow_enabled, false, message + ": sem sombra")
+	var r: float = fx.light.omni_range
+	var at: Vector3 = fx.light.position
+	check(r > 0.0 and (fx.indoors.box as AABB).grow(0.001).encloses(AABB(at - Vector3.ONE * r, Vector3.ONE * r * 2.0)), "%s: alcance %.2f em %s passa de %s" % [message, r, at, fx.indoors.box])
+
+
+func test_one_light_casts_the_walls_and_keeps_it_to_the_end() -> void:
 	_setup([])
 	var made: Array = []
-	for i in PowerLayer.INDOOR_LIGHTS + 2:
-		made.append(layer.find(layer.play("aura-brasa", {"from": _spot(0.5, 0.5)})))
-	var lit: Array = made.filter(func(fx) -> bool: return fx.light != null)
-	eq(lit.size(), PowerLayer.INDOOR_LIGHTS, "só algumas luzes com sombra")
-	for fx in lit:
-		eq(fx.light.shadow_enabled, true, "a parede segura a luz")
-		eq(fx.light.shadow_caster_mask, InteriorView.POWER_SHADOW_LAYER, "só as paredes fazem sombra nela")
-	for fx in made:
-		layer.stop(fx.id)
-	_run(3.0)
+	for i in 4:
+		made.append(layer.find(layer.play("aura-brasa", {"from": _spot(0.5 + 0.3 * i, 0.5), "loop": true})))
+	_run(0.5)
+	eq(made[0].light.shadow_enabled, true, "a do primeiro para nas paredes")
+	eq(made[0].light.shadow_caster_mask, InteriorView.POWER_SHADOW_LAYER, "só as paredes fazem sombra nela")
+	for i in [1, 2, 3]:
+		check(made[i].light != null, "os outros seguem iluminando")
+		_short(made[i], "a do %dº" % (i + 1))
+	var reach: float = made[1].light.omni_range
+	layer.stop(made[2].id)
+	_run(1.0)
+	eq(made[0].light.shadow_enabled, true, "ninguém a toma no meio")
+	layer.stop(made[0].id)
+	for i in 60:
+		_run(0.02)
+		_short(made[1], "quem já estava aceso não a herda")
+		check(absf(made[1].light.omni_range - reach) < 0.4, "e não pisca: %.2f para %.2f" % [reach, made[1].light.omni_range])
+	var next = layer.find(layer.play("aura-brasa", {"from": _spot(0.5, 0.5)}))
+	eq(next.light.shadow_enabled, true, "ela vai para o próximo que chega")
 	var street = layer.find(layer.play("aura-brasa", {"from": _spot(-5.5, 0.5)}))
-	eq(street.light.shadow_enabled, false, "a mesma luz, na rua, volta ao de sempre")
+	eq(street.light.shadow_enabled, false, "na rua, como sempre")
+	check(street.light.omni_range > 2.0, "e sem corte de alcance")
 	_end()
+
+
+func test_the_player_takes_the_light_that_casts_the_walls() -> void:
+	_setup([_who(1, 0), _who(2, 1)])
+	var first = layer.find(layer.play("aura-brasa", {"actor": view.occupant_nodes[1], "loop": true}))
+	_run(0.3)
+	eq(first.light.shadow_enabled, true)
+	view.occupant_nodes[2].driven = true
+	var own = layer.find(layer.play("aura-brasa", {"actor": view.occupant_nodes[2], "loop": true}))
+	eq(own.light.shadow_enabled, true, "a do jogador para nas paredes")
+	_short(first, "a que perdeu a vez, já no mesmo quadro")
+	layer.play("aura-brasa", {"actor": view.occupant_nodes[1], "loop": true})
+	_run(0.3)
+	eq(own.light.shadow_enabled, true, "e fica com ele")
+	_end()
+
+
+## O golpe para na parede: o impacto e a luz ficam do lado de quem golpeou, a uma espessura de parede do limite do cômodo.
+func test_the_hit_on_a_wall_stays_on_the_side_of_who_shot() -> void:
+	_setup([])
+	for id in ["feixe-aurora", "orbe-brasa"]:
+		if not layer.catalog.effects.has(id):
+			continue
+		var fx = layer.find(layer.play(id, {"from": _spot(0.5, 0.5), "to": _spot(9.0, 0.7)}))
+		_run(0.1)
+		_near(fx.to.x, (AT.x + 2) * Grid.CELL - WallPanels.THICKNESS, 0.001, "%s para na frente da parede" % id)
+		check(absf((fx.to.z - fx.from.z) / (fx.to.x - fx.from.x) - 0.2 / 8.5) < 0.001, "sem mudar de rumo")
+	var free = layer.find(layer.play("feixe-aurora", {"from": _spot(0.5, 1.5), "to": _spot(3.5, 1.5)}))
+	eq(free.to, _spot(3.5, 1.5), "pela porta ele segue até onde ia")
+	check(FxKit.ROOM_AHEAD <= WallPanels.THICKNESS, "o clarão não avança mais que uma parede")
+	var code: String = FxKit.material("glow", true).shader.code
+	check(code.contains("room_shown = world;") and code.contains("room_hi - room_shown"), "e o que ele avança também é cortado nela")
+	_end()
+
+
+## Duas casas vizinhas: o golpe de uma não tem a outra como cômodo.
+func test_a_shot_does_not_join_the_house_next_door() -> void:
+	_setup([])
+	var shell := Node3D.new()
+	shell.set_meta("shell", AABB(Vector3(AT.x + 6, 0, AT.y), Vector3(3, 5, 2)))
+	app.world_view.building_nodes[HOUSE + 1] = shell
+	for x in 3:
+		for y in 2:
+			app.world_view.npcs.room.walls[AT + Vector2i(6 + x, y)] = HOUSE + 1
+	eq(PowerIndoors.room_of(app, _spot(7.5, 1.5)).get("shut", false), true, "o alvo está na casa ao lado")
+	var fx = layer.find(layer.play("feixe-aurora", {"from": _spot(2.5, 1.5), "to": _spot(7.5, 1.5)}))
+	_run(0.2)
+	_near((fx.indoors.box as AABB).end.x, (AT.x + 4) * Grid.CELL, 0.001, "o golpe fica na casa dele")
+	check(fx.light.position.x < (AT.x + 4) * Grid.CELL, "e a luz também")
+	_end()
+	shell.free()
 
 
 ## O golpe que segue além da parede (o motor manda o fim dele; o desenho corta): a luz não pode ir junto e acender o outro lado.
