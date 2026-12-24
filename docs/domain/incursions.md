@@ -28,6 +28,8 @@ O tempo cura a fronteira (`RecoverPerYear`). Cada universo tem no máximo uma in
 - Casa que cai usa a mesma regra do impacto e do terremoto do céu: ferido, morto e sem-teto são de verdade.
 - Quem está no contato pode passar a pé para o outro universo, sem poder e sem rolagem.
 
+![O céu da rua em cada etapa, de dia, à tarde e à noite, e os três fins](../media/incursion-sky.webp)
+
 ## Como parar
 
 - **Remover a causa**: sem quem abriu, sem o artefato ou sem a máquina, a força dela some.
@@ -39,6 +41,8 @@ O tempo cura a fronteira (`RecoverPerYear`). Cada universo tem no máximo uma in
 Ele vive o que deve antes do fim, um de cada vez, em fatias durante as etapas e ao lado do mundo aberto (andamento e cancelar em `jobs`). O tamanho
 da fatia é dado: `Debt.SlicePersonDays` dividido pela população mais `Debt.WorldPeople`, até `CatchUpMaxDays`. No prazo ele deve no máximo `Debt.WaitDays` (4); se
 não couber, a colisão espera (`waiting`, com `daysLeft` até ela e `owing` enquanto o que ele vive por dia não basta): o céu e o raio ficam, sem queda, fogo nem gente levada.
+O aberto anda mais devagar enquanto a fatia vive ao lado (40 a 160 ms por hora) e só a última hora do dia espera por ela. A virada do dia é gravada uma vez, no save do dia: o
+registro aprende quem atravessou, e a fatia começa, quando esse save entra no banco.
 Quem deve mais que `Debt.MaxDays` só colide se não houver outro par.
 
 ## Como acaba
