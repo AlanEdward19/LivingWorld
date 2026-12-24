@@ -148,6 +148,8 @@ public sealed class MigrationSystem : ISimulationSystem
     {
         if (landScarce || household.IsHomeless)
             return true;
+        if (LivingWorld.Simulation.Cultures.CultureMechanic.WantsOut(world, household, head.City)) // #115
+            return true;
 
         long aliveMembers = household.Members.Count(id => world.FindNpc(id) is { IsAlive: true });
         double minimumFood = aliveMembers * (1.0 - rules.FoodShortageThreshold / 100.0);
@@ -187,10 +189,15 @@ public sealed class MigrationSystem : ISimulationSystem
     }
 
     private static double ScoreOf(WorldState world, CityRules rules, Household household, CityId cityId, SafetyCache safety) =>
-        rules.MigrationEmploymentWeight * EmploymentLevel(world, cityId)
+        Belonging(world, household, cityId) * (rules.MigrationEmploymentWeight * EmploymentLevel(world, cityId)
         + rules.MigrationFoodWeight * FoodLevel(world, cityId)
         + rules.MigrationSecurityWeight * SecurityLevel(world, household, cityId, safety) // ver SPEC_DEVIATION acima
-        + rules.MigrationFamilyTiesWeight * FamilyTiesLevel(world, household, cityId);
+        + rules.MigrationFamilyTiesWeight * FamilyTiesLevel(world, household, cityId));
+
+    /// <summary>#115: o quanto a casa se reconhece na cidade (1 = de todo, ou sem o bloco de cultura). Fator, não parcela: a nota segue
+    /// positiva e a margem de histerese segue proporcional.</summary>
+    private static double Belonging(WorldState world, Household household, CityId cityId) => world.CultureRules is { } cultures
+        ? 1 / (1 + cultures.DissonanceWeight * LivingWorld.Simulation.Cultures.CultureMechanic.Dissonance(world, household, cityId)) : 1;
 
     /// <summary>Por tick: limite crescido e parte suja (casas de sujeira ≥ <c>DenseSqualor</c>) de cada cidade, calculados uma vez.</summary>
     internal sealed class SafetyCache

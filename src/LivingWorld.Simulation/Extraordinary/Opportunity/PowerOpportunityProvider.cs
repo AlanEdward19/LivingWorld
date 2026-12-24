@@ -50,7 +50,7 @@ public static class PowerOpportunityProvider
                     descriptor.Mode, DecisionOrigin, carrier.IsManifested))
                 continue;
             // ADR-0073: em recarga não se oferece; quem esconde não mostra diante dos outros; o que mira alguém sai na briga, não no ócio
-            if (PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId)) > 0
+            if (PowerWeakness.Silences(world, carrier, powerId) || PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId)) > 0
                 || descriptor.Effects.Any(PowerRealtimeLoader.IsWilled)
                 || descriptor.Manifestations.Count > 0 && (concealed ??= PowerConduct.Hides(world, npc) && PowerWitness.AnyoneSees(world, npc))) continue;
 
