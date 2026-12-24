@@ -66,10 +66,13 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
     }
 
     /// <summary>Nada mudou para o portador nesta hora (mesmos poderes agindo, mesma aparência, mesmo ritmo)? É a conta de <see cref="Resolve"/>
-    /// sem alocar: o portador parado, que é quase todos em quase toda hora, não é regravado.</summary>
+    /// sem alocar: o portador parado, que é quase todos em quase toda hora, não é regravado (#765). Na dúvida (estado trocado no meio da
+    /// varredura, ids fora de ordem, portal aberto) responde não, e o caminho completo decide.</summary>
     private static bool Settled(WorldState world, Npc npc, ExtraordinaryCarrierState carrier)
     {
         if (carrier.DimensionalPortals is not null) return false;
+        if (!ReferenceEquals(world.CarrierOf(npc.Id), carrier) || !InOrder(carrier.PowerIds)
+            || carrier.ManifestationState != (carrier.IsManifested ? "manifested" : "dormant")) return false;
         PowerDescriptor? looks = null, need = null;
         double senescence = 1;
         bool any = false;
@@ -89,11 +92,19 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
             && shown.SkinTint == (looks?.Appearance!.SkinTint ?? "") && shown.MovementTrail == (looks?.Appearance!.MovementTrail ?? "");
     }
 
-    private static bool Holds(IReadOnlyList<string> ids, string id)
+    internal static bool Holds(IReadOnlyList<string> ids, string id)
     {
         for (int i = 0; i < ids.Count; i++)
             if (string.Equals(ids[i], id, StringComparison.Ordinal)) return true;
         return false;
+    }
+
+    /// <summary>Os ids já estão na ordem em que <see cref="Resolve"/> os grava?</summary>
+    internal static bool InOrder(IReadOnlyList<string> ids)
+    {
+        for (int i = 1; i < ids.Count; i++)
+            if (string.CompareOrdinal(ids[i - 1], ids[i]) > 0) return false;
+        return true;
     }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
@@ -220,6 +231,7 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         {
             PowerMobility.Land(world, ctx, npc); // sem estado de portador não há queda: quem estava no ar ou num telhado já está na rua
             PowerPractices.Keep(world, npcId, world.CarrierOf(npcId)!);
+            PowerWeakness.Release(npc, world.CarrierOf(npcId)); // #1155
             world.RemoveExtraordinaryCarrier(npcId);
         }
         else

@@ -48,6 +48,10 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.Conflict, (await anyone.PostAsJsonAsync("/multiverse/jump", new { toMs = 0, playerId = "sem-corpo" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await anyone.PostAsJsonAsync("/multiverse/jump", new { toMs = 0, playerId = "sem-corpo", npcId = 1 })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync("/multiverse/jump", new { toMs = 0, npcId = 999999 })).StatusCode);
+        // #1166: a passagem em etapas é de quem conduz alguém num mundo que as tem
+        Assert.Equal(HttpStatusCode.Forbidden, (await anyone.GetAsync("/multiverse/crossing")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync("/multiverse/crossing?playerId=sem-corpo")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await anyone.DeleteAsync("/multiverse/crossing?playerId=sem-corpo")).StatusCode);
 
         var jump = await admin.PostAsJsonAsync("/multiverse/jump", new { toMs = 0, enter = false });
         Assert.Equal(HttpStatusCode.OK, jump.StatusCode);

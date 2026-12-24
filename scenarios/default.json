@@ -138,7 +138,19 @@
   ],
 
   "Presence": { "Water": {} },
+  "Dearth": { "Kitchen": {}, "Theft": {} },
   "PoolLife": { "Families": {}, "Memories": {} },
+  "TownHistory": {
+    "Events": [
+      { "Milestone": "founded", "Weight": 0.9 },
+      { "Milestone": "absorbed", "Weight": 0.9 },
+      { "Milestone": "outbreak_started", "Weight": 0.7 },
+      { "Milestone": "technology_discovered", "Weight": 0.6 },
+      { "Milestone": "famine", "Weight": 0.75, "MinPerYear": 3, "MinShare": 0.02 },
+      { "Milestone": "thirst", "Weight": 0.75, "MinPerYear": 3, "MinShare": 0.02 },
+      { "Milestone": "emigration", "Weight": 0.55, "MinPerYear": 3, "MinShare": 0.05 }
+    ]
+  },
   "CitiesEnabled": true,
   "FoodShortageThreshold": 0.1,
   "HousingShortageThreshold": 0.1,
@@ -165,7 +177,7 @@
     }
   },
   "Emergence": { "Enabled": true },
-  "Invention": { "Cargo": {} },
+  "Invention": { "Cargo": {}, "Haul": {} },
   "Cities": [
     {
       "Name": "vila",

@@ -56,14 +56,16 @@ public static class DecisionContextBuilder
         bool canEarn = npc.Wallet.Amount >= 1 || CanEarn(world, npc); // só pesa sem moeda (IncomeNeed): o caminho comum não procura obra
 
         var (planHunger, planThirst) = PlanLines(world, npc);
+        var culture = world.CultureModel; // #115: referências ao que já existe, nada alocado por decisão
+        var values = culture is null ? null : LivingWorld.Simulation.Cultures.CultureMechanic.ValuesOf(world, culture, npc);
         var bias = LivingWorld.Simulation.Cognition.BiasMechanic.SnapshotOf(world, npc, tick, marketDanger); // #163
 
         // AD-197m: a decisão sem rastro reaproveita o mesmo contexto de NPC em NPC no tick
         return reuseContext is not null
             ? reuseContext.Reset(npc.Id, tick, needs, body, household, memories, beliefs, relationships, powers, personality, current, previews,
-                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst, bias)
+                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst, values, culture, bias)
             : new DecisionContext(npc.Id, tick, needs, body, household, memories, beliefs, relationships, powers, personality, current, previews,
-                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst, bias);
+                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst, values, culture, bias);
     }
 
     /// <summary>#278: o fator de urgência do plano do dia sobre a fome e a sede (o nível abaixo do qual pesam agora; 0 = nada). Só quem tem catálogo de necessidades e plano paga: o mundo grande sai no primeiro teste.</summary>
@@ -84,6 +86,7 @@ public static class DecisionContextBuilder
         !world.NeedsRules.Psyche.IncomeNeedNeedsWork || npc.Employer is not null
         || (LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc) is not null
             && LivingWorld.Simulation.Invention.PrototypeBench.DestinationOf(world, npc) is null) // #196: a bancada não paga ninguém
+        || LivingWorld.Simulation.Economy.Supply.Freight.OrderOf(world, npc.Id.Value) is not null // #179: a cidade o chamou para buscar o material
         || LivingWorld.Simulation.Cities.Streets.SiteWork.OfferFor(world, npc) > 0;
 
     /// <summary>Emoções e lembrança de fome do NPC; nulo quando não há nada que pese (sem alocar). AD-287 (#245): com

@@ -7,9 +7,13 @@ extends RefCounted
 
 const Grid := preload("res://Scenes/grid.gd")
 const UseAnchor := preload("res://Scenes/use_anchor.gd")
+const Pose := preload("res://Scenes/body_pose.gd")
 
 const CONTACT_M := 0.02 ## contato: a malha pode encostar até 2 cm dentro da superfície (pele na almofada, sola no chão)
 const SOFT_M := 0.05 ## o macio (material `fabric` ou `leaf` do móvel: assento, colchão, coberta, folhagem) cede até 5 cm sob o corpo
+const REST_M := 0.05 ## #600: quem senta ou deita encosta no que o apoia: mais ar que isto entre o corpo e o assento é corpo sentado no nada
+const REST_NEAR_M := 0.12 ## o que apoia está sob o quadril (m, no plano)
+const REST_BODY_M := 0.35 ## até onde (m, no plano) o tronco e a coxa contam como apoiados (deitado, as costas encostam, não o quadril)
 const EDGE_STEP := 0.04 ## unidades do boneco: aresta mais longa que isto ganha pontos no meio (a canela fina atravessando uma tábua)
 
 static var _probe: Dictionary = {} ## Mesh -> PackedVector3Array (vértices únicos e pontos das arestas longas)
@@ -127,6 +131,38 @@ static func probe(actor: Node3D, floor_y: Callable, boxes: Array, uneven := fals
 		if low < INF and not uneven:
 			_against_floor(out, floor_y, low_at, actor, mesh_node)
 	return out
+
+
+## #600: o ar (m) entre o quadril de quem está sentado ou deitado e o que o apoia: o topo da peça sob ele ou, sem peça, o chão. Sentado longe
+## do assento dá a altura do assento; sobre ele, perto de zero (no macio, negativo: afunda). Conta o ponto mais baixo do tronco, do quadril e
+## da coxa perto do quadril; a saia só conta em quem está deitado (sentado, ela pende).
+static func rest_gap(actor: Node3D, floor_y: Callable, boxes: Array) -> float:
+	var meters := Grid.cell_meters
+	var hip: Vector3 = (actor._body as Node3D).global_transform * Vector3(0, Pose.HIP_Y, 0)
+	var near := REST_NEAR_M / meters
+	var parts := ["tronco", "quadril", "coxa"]
+	if (actor._body as Node3D).global_basis.y.normalized().y < 0.5:
+		parts.append("saia")
+	var low := INF
+	for part in body_meshes(actor):
+		var mesh_node := part as MeshInstance3D
+		if not part_label(actor, mesh_node) in parts:
+			continue
+		var xf := mesh_node.global_transform
+		for p in mesh_points(mesh_node.mesh):
+			var w := xf * p
+			if Vector2(w.x - hip.x, w.z - hip.z).length() <= REST_BODY_M / meters:
+				low = minf(low, w.y)
+	if low == INF:
+		return 0.0
+	var ground: Variant = floor_y.call(hip)
+	var top: float = float(ground) if ground is float and not is_nan(ground) else 0.0
+	for box in boxes:
+		var world: AABB = box.world
+		if world.end.y <= hip.y and world.end.y > top and world.position.x < hip.x + near and world.end.x > hip.x - near \
+				and world.position.z < hip.z + near and world.end.z > hip.z - near:
+			top = world.end.y
+	return (low - top) * meters
 
 
 static func _against_floor(out: Dictionary, floor_y: Callable, at: Vector3, actor: Node3D, mesh_node: MeshInstance3D) -> void:

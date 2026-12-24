@@ -40,6 +40,8 @@ public sealed record DecisionContext(
     bool CanEarn = true,
     double PlanHungerLine = 0,
     double PlanThirstLine = 0,
+    int[]? CultureValues = null,
+    LivingWorld.Domain.Cultures.CultureModel? Culture = null,
     LivingWorld.Simulation.Cognition.BiasSnapshot Bias = default)
 {
     // AD-197m: as propriedades têm set interno para a decisão reaproveitar o mesmo contexto de NPC em NPC no tick (Reset); por fora,
@@ -71,6 +73,10 @@ public sealed record DecisionContext(
     public double PlanHungerLine { get; internal set; } = PlanHungerLine;
     public double PlanThirstLine { get; internal set; } = PlanThirstLine;
 
+    /// <summary>#115: os valores de quem decide e as regras que dizem o peso deles por ação. Nulos sem cultura: nada pesa.</summary>
+    public int[]? CultureValues { get; internal set; } = CultureValues;
+    public LivingWorld.Domain.Cultures.CultureModel? Culture { get; internal set; } = Culture;
+
     /// <summary>#163: os vieses da pessoa (paciência, medo de perder, hábito, a casa em volta, o perigo da banca).</summary>
     public LivingWorld.Simulation.Cognition.BiasSnapshot Bias { get; internal set; } = Bias;
 
@@ -100,6 +106,8 @@ public sealed record DecisionContext(
         bool canEarn,
         double planHungerLine = 0,
         double planThirstLine = 0,
+        int[]? cultureValues = null,
+        LivingWorld.Domain.Cultures.CultureModel? culture = null,
         LivingWorld.Simulation.Cognition.BiasSnapshot bias = default)
     {
         NpcId = npcId;
@@ -125,6 +133,8 @@ public sealed record DecisionContext(
         CanEarn = canEarn;
         PlanHungerLine = planHungerLine;
         PlanThirstLine = planThirstLine;
+        CultureValues = cultureValues;
+        Culture = culture;
         Bias = bias;
         return this;
     }
