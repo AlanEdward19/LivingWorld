@@ -41,7 +41,7 @@ public sealed record TownHistoryRules
 
 /// <summary>Um marco de cidade que vira fato. <see cref="Milestone"/>: o nome dele no registro de marcos. <see cref="Weight"/>: o quanto pesa, de 0 a 1,
 /// comparado com <see cref="HistoryRules.SkeletonSignificanceThreshold"/>. No que vem em série (fome, sede, partidas), o ano inteiro é um
-/// fato só, com a contagem, e só a partir de <see cref="MinPerYear"/> casos que sejam ao menos <see cref="MinShare"/> da cidade (de 0 a 1): três mortes são
+/// fato só, com a contagem, e só a partir de <see cref="MinPerYear"/> casos (nunca menos de dois) que sejam ao menos <see cref="MinShare"/> da cidade (de 0 a 1): três mortes são
 /// fome numa aldeia, não numa capital. Quanto maior a parte atingida, mais pesa.</summary>
 public sealed record TownEventRule
 {

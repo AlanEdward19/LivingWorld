@@ -48,7 +48,7 @@ public static class CityTrajectoryEndpoints
                     {
                         var tales = SocietyTaleQuery.Of(host.Current, city);
                         return tales.IsSuccess
-                            ? Results.Ok(new CityTalesResponse(id, Belief, tales.Value!.Select(t => new CityTale(t.ReportId, t.Kind, TextOf(t), t.ToldTick, t.ToldMagnitude)).ToList()))
+                            ? Results.Ok(new CityTalesResponse(id, Belief, tales.Value!.Select(t => new CityTale(t.ReportId, t.Kind, LivingEventPresentationCatalog.Describe(Enum.Parse<WorldEventKind>(t.Kind), t.Milestone), t.ToldTick, t.ToldMagnitude)).ToList()))
                             : Results.NotFound(tales.Error);
                     }
 
@@ -85,16 +85,6 @@ public static class CityTrajectoryEndpoints
         m.Kind, m.FirstTick, m.LastTick, m.Count, m.EventId, m.OtherCity,
         m.Causes.Select(c => new CityMilestoneCause(c.EventId, c.Tick, c.Kind, TextOf(c.Kind), c.SourceSystem)).ToList(),
         m.Systems, m.ChainComplete, m.Before, m.After);
-
-    /// <summary>O relato que resume o ano de uma cidade (#827) fala de muita gente; o do dia, de uma pessoa. Sem a contagem: ela é a verdadeira.</summary>
-    internal static string TextOf(SocietyTale tale) => tale.Milestone switch
-    {
-        SocietyMilestones.Famine => "A fome matou várias pessoas no mesmo ano",
-        SocietyMilestones.Thirst => "A sede matou várias pessoas no mesmo ano",
-        SocietyMilestones.Emigration => "Várias pessoas foram embora no mesmo ano",
-        SocietyMilestones.Arrival => "Várias pessoas chegaram no mesmo ano",
-        _ => TextOf(tale.Kind),
-    };
 
     private static string TextOf(string kind) => LivingEventPresentationCatalog.Describe(Enum.Parse<WorldEventKind>(kind));
 }

@@ -45,7 +45,7 @@ internal static class TownHistory
             $"{daughter.Id.Value}|{daughter.FoundedFromCityId?.Value}|-1|");
     }
 
-    /// <summary>Fecha o ano: cada série que chegou ao mínimo vira um fato só, com a contagem. A cidade absorvida no meio do ano não tem mais quem
+    /// <summary>Fecha o ano: cada série que chegou ao mínimo (nunca um caso só, que já é a história de uma pessoa) vira um fato só, com a contagem. A cidade absorvida no meio do ano não tem mais quem
     /// conte; a que a absorveu conta por ela, e a parte atingida é a dos moradores de lá.</summary>
     public static void CloseYear(WorldState world, TickContext ctx)
     {
@@ -53,7 +53,7 @@ internal static class TownHistory
         if (world.HistoryRules is { Enabled: true, Towns: { } rules })
             foreach (var series in year.OrderBy(s => s.City.Value).ThenBy(s => s.Milestone, StringComparer.Ordinal))
             {
-                if (rules.Of(series.Milestone) is not { } rule || series.Count < rule.MinPerYear || Heir(world, series.City) is not { } teller) continue;
+                if (rules.Of(series.Milestone) is not { } rule || series.Count < Math.Max(2, rule.MinPerYear) || Heir(world, series.City) is not { } teller) continue;
                 double hit = (double)series.Count / (series.Count + (series.Left ?? CityPopulationQuery.Population(world, teller)));
                 if (hit < rule.MinShare) continue;
                 Record(world, ctx, series.Kind, series.LastTick, teller, null, rule.Weight + (1 - rule.Weight) * hit, string.Create(
@@ -92,7 +92,7 @@ internal static class TownHistory
             city, Math.Clamp(significance, 0, 1), payload);
         world.AddFact(fact);
         FactToReportConversionScheduler.Schedule(world, ctx, fact.Id, city);
-        Gossip.OnFact(world, fact); // #144: quem fundou ou descobriu, e quem estava ali, também sabe em pessoa
+        Gossip.OnFact(world, fact); // #144: quem fundou, e quem estava ali, também sabe em pessoa
         return true;
     }
 

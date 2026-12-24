@@ -6,6 +6,8 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.History.Distortion;
 using LivingWorld.Simulation.History.Towns;
 using LivingWorld.Simulation.History.Trajectory;
+using LivingWorld.Simulation.Multiverse;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Population.Naming;
 using LivingWorld.Simulation.Scenarios;
@@ -71,6 +73,52 @@ public class TownHistoryTests
         Assert.Equal([t.People[0].Id], founding.Participants);
         Assert.Contains(founding.Id, t.World.HistoryIndex.ByEntity(t.People[0].Id)); // entra na biografia de quem fundou
         Assert.Contains(t.People[0].Psyche!.Heard!, h => h.Fact == founding.Id.Value); // e quem fundou sabe em pessoa: pode contar numa conversa (#144)
+    }
+
+    /// <summary>O fato do ano entra no fim da lista com a data do último caso, que já passou: a morte do jogador, escrita antes dele, continua sendo achada.</summary>
+    [Fact]
+    public void The_player_reads_the_same_cause_of_death_after_the_year_closes()
+    {
+        var town = new Town(HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 });
+        var body = town.People[10];
+        body.Incarnate("alan");
+        town.Starve(0, 4);
+        town.Pass(500);
+        NpcDeath.Apply(town.World, town.Ctx, body, WorldEventKind.OldAge);
+        var before = BodyPeril.LossOf(town.World, "alan");
+        Assert.Equal("morreu de velhice", before!.Text);
+
+        town.Pass(town.Year);
+
+        Assert.True(town.Yearly("famine").Tick < body.DeathDate!.Value.TotalHours);
+        Assert.Equal(before, BodyPeril.LossOf(town.World, "alan"));
+    }
+
+    /// <summary>Um lado já virou o ano e o outro ainda não: a fome que os dois viveram não é diferença. Depois que os dois viram, só separa a que um deles não teve.</summary>
+    [Fact]
+    public void The_famine_both_lines_lived_does_not_part_them_while_one_has_not_closed_the_year()
+    {
+        Town Lived(int dead, long hours) { var town = new Town(); town.Starve(0, dead); town.Pass(hours); return town; }
+        int OnlyIn(Town a, Town b) => new LineDigest(a.World).FactsNotIn(new LineDigest(b.World), 0).Count(f => TownHistory.SeriesOf(f) is not null);
+        long year = new Town().Year;
+        var (closed, open) = (Lived(4, year + 48), Lived(4, year - 48));
+
+        Assert.Equal("4", closed.Yearly("famine").Payload.Split('|')[2]);
+        Assert.Equal((0, 0), (OnlyIn(closed, open), OnlyIn(open, closed)));
+        Assert.Equal((0, 0), (OnlyIn(closed, Lived(4, year + 72)), OnlyIn(Lived(4, year + 72), closed)));
+        Assert.Equal((1, 0), (OnlyIn(closed, Lived(0, year + 48)), OnlyIn(Lived(0, year + 48), closed)));
+    }
+
+    /// <summary>Uma morte só já é a história de quem morreu, mesmo no cenário que não diz o mínimo do ano.</summary>
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(2, 1)]
+    public void One_case_is_never_the_year_of_a_town(int dead, int told)
+    {
+        var town = new Town(HistoryRules.Default with { Towns = new TownHistoryRules { Events = [new TownEventRule { Milestone = "famine", Weight = 0.75 }] } });
+        town.Starve(0, dead);
+        town.Pass(town.Year + 2);
+        Assert.Equal(told, town.World.Facts.Count(f => TownHistory.SeriesOf(f) is not null));
     }
 
     [Fact]
