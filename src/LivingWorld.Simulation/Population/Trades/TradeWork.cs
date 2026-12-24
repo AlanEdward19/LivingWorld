@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Population.Trades;
@@ -37,6 +38,13 @@ internal static class TradeWork
     public static ProfessionType PlacedTradeOf(WorldState world, Npc npc) =>
         world.TradeBook?.Find(npc.Profession.Id) is { Activity: not null } && npc.PreviousProfession is { } before
             && world.EconomyCatalog.LocationTypeByProfession.ContainsKey(before.Id) ? before : npc.Profession;
+
+    /// <summary>O salário que <paramref name="shop"/> paga a um ofício próprio do mundo (escrito no cenário ou nascido) que se exerce ali; nulo
+    /// para os demais. A vaga é a mesma do ofício de origem do lugar: quem se muda por ela não larga o que sabe.</summary>
+    public static long? PaidHere(WorldState world, ProfessionType trade, Workplace shop) =>
+        world.Trades is { } own && own.Trades.Any(t => t.ProfessionId == trade.Id)
+            && world.EconomyCatalog.LocationTypeByProfession.TryGetValue(trade.Id, out int type) && type == shop.LocationType.Id
+            && world.EconomyRules.WageByProfession.TryGetValue(trade.Id, out long wage) ? wage : null;
 
     /// <summary>A pessoa vive da obra ou da água: fez dela as horas do mês no último mês contado ou neste.</summary>
     public static bool Sustains(WorldState world, Npc npc)

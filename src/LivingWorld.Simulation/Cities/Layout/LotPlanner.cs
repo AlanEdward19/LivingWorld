@@ -318,7 +318,8 @@ internal static class LotPlanner
             var own = new HashSet<CellCoord>();
             foreach (var c in shape.Cells) own.Add(new CellCoord(c.X + origin.X, c.Y + origin.Y));
             foreach (var c in shape.Croft) own.Add(new CellCoord(c.X + origin.X, c.Y + origin.Y));
-            if (PathToStreet(ground, network, map, doorstep, rules.PathCells, own) is null) continue;
+            if (PathToStreet(ground, network, map, doorstep, rules.PathCells, own) is not { } path) continue;
+            if (rules.PathLotsKeepFrontYard && path.Count < terms.FrontYard) continue; // #468: a porta não cola na rua nem cobre a calçada
             found = i;
             firm = Math.Min(firm, i);
             return (origin, terms.Croft, options[option].Orientation);

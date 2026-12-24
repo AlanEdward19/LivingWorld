@@ -101,6 +101,7 @@ public static class CausalPolicy
 
         WorldEventKind.TradeEmerged, WorldEventKind.TradeForgotten, WorldEventKind.ThingNamed, WorldEventKind.LineageSplit, // #96, #61: vem de anos de prática (estado), não de um evento
         WorldEventKind.StreetWorkStarted, // AD-176: decisão de calçar (quem paga decide pelo uso do trecho)
+        WorldEventKind.DayJobTaken, WorldEventKind.DayJobEnded, WorldEventKind.MovedForWork, // #172
         WorldEventKind.SiteWorkJoined, WorldEventKind.SiteWorkLeft, // AD-179: a decisão do diarista (entrar ou sair da obra)
         WorldEventKind.PieceInvented, WorldEventKind.PieceTrialFailed, WorldEventKind.PieceCopied, // #304: a falta que a pessoa sente
         WorldEventKind.HelpAsked, // #187: a necessidade da casa
