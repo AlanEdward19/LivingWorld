@@ -42,11 +42,11 @@ public static class ObjectUsage
         if (npc.BodyTask is { Action: Action } task && world.CurrentDate.TotalMilliseconds >= task.UntilMs && task.Doing) Step(world, ctx, npc, task.StartedAtMs);
     }
 
-    /// <summary>#1147: de hora em hora, o uso de quem mora junto que já acabou dentro da hora que passou assenta antes de esta pessoa decidir. Sem isto o vaso usado das 18:00 às 18:05 ainda parecia ocupado às 19:00
+    /// <summary>#1147 (<c>bedtime.chain</c>): de hora em hora, o uso de quem mora junto que já acabou dentro da hora que passou assenta antes de esta pessoa decidir. Sem isto o vaso usado das 18:00 às 18:05 ainda parecia ocupado às 19:00
     /// para quem decidia antes do evento do fim: a casa inteira esperava, o vaso ficava vazio e só às 20:00 alguém ia (um uso a cada duas horas; a família de cinco perdia o sono, a saúde, o emprego e a comida na fila).</summary>
     internal static void SettleHousemates(WorldState world, TickContext ctx, Npc npc)
     {
-        if (world.FineTime || npc.ExtraNeeds is null || npc.Household is not { } household || world.FindHousehold(household) is not { Members.Count: > 1 } home) return;
+        if (world.FineTime || npc.ExtraNeeds is null || npc.Household is not { } household || world.FindHousehold(household) is not { Members.Count: > 1 } home || CriticalNeeds.RulesOf(world) is not { Bedtime.Chain: true }) return;
         foreach (var member in home.Members)
             if (member != npc.Id && world.FindNpc(member) is { IsAlive: true, BodyTask: { Action: Action, Doing: true } } mate) SettleDue(world, ctx, mate);
     }
