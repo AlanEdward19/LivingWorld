@@ -14,12 +14,15 @@ const Rig := preload("res://Scenes/npc_rig.gd")
 const BodyPose := preload("res://Scenes/body_pose.gd")
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
+const BedRest := preload("res://Scenes/bed_rest.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 const PowerBody := preload("res://Scenes/power/power_body.gd")
 const DesignMesh := preload("res://Scenes/render/design_mesh.gd")
 
 const LEG_X := 0.08
+const SHOE_HALF := 0.05 ## meia largura do sapato
+const LEG_MESH := 0.36 ## o comprimento da malha da perna: a escala dela dá o do osso (a mesma malha para todo mundo)
 ## #237: o corpo deitado fica centrado na origem do ator (a pose antiga ia de z -1,43 a -0,28: com a origem na cama, o corpo cruzava a parede de trás)
 const LYING_SHIFT := 0.855
 const SKIN_TONES: Array[Color] = [Color("f1c9a5"), Color("e0ac7e"), Color("c68a5c"), Color("a06a44"), Color("7a4b30")]
@@ -76,6 +79,8 @@ var _blend_rig := false ## #589: o desenho guardado para a mistura era o do rig 
 var _drawn_rig := false ## #589: o último quadro foi desenhado com o rig
 var _blend_lying := false ## #589: a mistura em curso entra ou sai do deitado (o corpo gira 90°: a meio caminho a perna varre o chão)
 var _last_effective := ""
+var _abed := false ## deitado numa cama (`UseMotion.abed`)
+const LOOSE := {"long": "bob", "ponytail": "bob"}
 var _pose_due := true ## #1002: em pausa, falta desenhar a pose de agora (nasceu, mudou de ação, de detalhe ou de lugar)
 var _rig = null ## #230: esqueleto articulado (npc_rig.gd), só de perto; longe é null e não custa nada
 var full_rig := false: ## prévia do criador: sempre articulado e com rosto
@@ -91,6 +96,7 @@ var ground_probe := Callable(): ## (Vector3 do mundo) -> altura do chão ou NAN:
 var _has_probe := false ## #612: há sonda (guardado na troca: a multidão não pergunta à Callable a cada quadro)
 var probe_now := false ## #612: `probing()` deste quadro e o chão plano (`ground_flat()`), uma conta por pose: o rig lê daqui
 var flat_now := true
+var near_pieces: Array[Rect2] = [] ## #592: a planta dos móveis perto do corpo do jogador (células; a mesma do rumo dele, `PlayerBody.furniture`)
 var ground_zone = null ## #589: as células com relevo (Dictionary do terreno); a sonda só é consultada nelas. null = em todo lugar (testes)
 var _in_relief := false ## #589: o corpo está numa célula com relevo neste quadro (`_on_ground`)
 var _base_y := 0.0 ## #589: a altura do corpo pela rota do motor (ou parado) antes do chão medido; onde a sonda dá NAN vale esta
@@ -105,6 +111,9 @@ var _outfit_color: Variant = null ## cor do traje escolhido; vence a camisa do o
 var _cloth_base := Color("7a8b99") ## #316: a camisa sem a roupa do motor (ofício, traje do criador ou a cor da semente)
 var worn: Dictionary = {} ## #316: a peça vestida como o motor diz ({kind, color, dirt, condition}); vazia sem o catálogo de roupa
 var worn_outer: Dictionary = {} ## #361: o agasalho por cima (`outfit.outer`, mesma forma); vazio sem agasalho
+var hip_y := BodyPose.HIP_Y ## #592: a perna de quem é (`form`: a do adulto ou a curta da criança): altura do quadril em pé, coxa e canela
+var thigh := BodyPose.THIGH
+var shin := BodyPose.SHIN
 var _coat: StandardMaterial3D ## #361: material do agasalho (nasce no 1º agasalho vestido; depois só troca de cor)
 var _coat_node: MeshInstance3D ## #361: a casca do agasalho sobre o tronco (nasce no 1º agasalho; depois só liga e desliga)
 var label_text := ""
@@ -119,6 +128,7 @@ var _clock := 0.0
 var _body: Node3D ## tronco + cabeça + braços (gira/deita como um bloco)
 var _torso: MeshInstance3D
 var _head: Node3D
+const HEAD_AT := Vector3(0, 0.98, 0) ## a cabeça no corpo em pé; deitado, o pescoço a leva ao travesseiro (`BedRest`)
 var _arms: Array[Node3D] = []
 var _legs: Array[Node3D] = []
 var _tool: Node3D
@@ -262,7 +272,7 @@ func apply_outfit(outfit: Variant) -> void:
 	if coat_changed:
 		_sync_coat()
 	if _hat != null:
-		_hat.visible = String(worn.get("kind", "")) != "sleep" # de pijama, sem chapéu
+		_hat.visible = _wears_hat()
 		_fit_hair()
 	if power != null:
 		power.dress()
@@ -305,7 +315,7 @@ func _sync_coat() -> void:
 		_coat.roughness = Look.worn_roughness(dirt, condition)
 	var shell := on and not far_lod
 	if shell and _coat_node == null:
-		_coat_node = _part(_torso, NpcMesh.coat(), _coat, Vector3.ZERO)
+		_coat_node = _part(_torso, NpcMesh.coat(hip_y < BodyPose.HIP_Y), _coat, Vector3.ZERO)
 		_coat_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # a sombra do tronco já dá a silhueta: sombra sem custo a mais
 	if _coat_node != null:
 		_coat_node.visible = shell
@@ -383,7 +393,7 @@ func _build() -> void:
 	_torso = _part(_body, NpcMesh.torso("male"), _shirt, Vector3(0, 0.62, 0))
 	_shadow_parts.append(_torso)
 	_head = Node3D.new()
-	_head.position = Vector3(0, 0.98, 0)
+	_head.position = HEAD_AT
 	_body.add_child(_head)
 	_skin_mesh = _part(_head, NpcMesh.head(), skin, Vector3.ZERO)
 	_shadow_parts.append(_skin_mesh)
@@ -391,7 +401,8 @@ func _build() -> void:
 	_shadow_parts.append(_hair_mesh)
 	for side in [-1, 1]:
 		_arms.append(_limb(_body, Vector3(side * 0.22, 0.82, 0), NpcMesh.limb(0.34, 0.05, 0.042), _shirt, 0.34))
-		_legs.append(_limb(self, Vector3(side * 0.08, 0.36, 0), NpcMesh.limb(0.36, 0.066, 0.05), pants, 0.36))
+		_legs.append(_limb(self, Vector3(side * 0.08, hip_y, 0), NpcMesh.limb(LEG_MESH, 0.066, 0.05), pants, LEG_MESH))
+	plain_legs()
 
 	apply_look(look)
 	if not worn_outer.is_empty(): # #361: o agasalho chegou antes do corpo
@@ -432,7 +443,7 @@ func swing() -> Dictionary:
 	if _swing.is_empty():
 		var posture := String(spec.get("posture", ""))
 		_swing = SwingRoom.measure(_tool_kind, float({"slump": 0.18, "hunch": 0.12, "down": 0.08}.get(posture, 0.0)) + float(form.get("stoop", 0.0)),
-			float({"slump": 0.03, "hunch": 0.04, "light": 0.025}.get(posture, 0.0)))
+			float({"slump": 0.03, "hunch": 0.04, "light": 0.025}.get(posture, 0.0)), hip_y)
 	return _swing
 
 
@@ -472,8 +483,8 @@ func _get_bed() -> Node3D:
 		frame.size = Vector3(0.76, 0.06, 1.2)
 		_part(_bed, frame, _mat(Color("6b4a2b")), Vector3(0, 0.03, 0.0))
 		var pillow := BoxMesh.new()
-		pillow.size = Vector3(0.3, 0.07, 0.2)
-		_part(_bed, pillow, _mat(Color("ffffff")), Vector3(0, 0.17, -0.38)).set_meta("kind", "fabric")
+		pillow.size = Vector3(0.3, 0.05, 0.2) # #1249: baixo, para o pescoço alcançar com as costas no colchão
+		_part(_bed, pillow, _mat(Color("ffffff")), Vector3(0, 0.16, -0.45)).set_meta("kind", "fabric")
 	return _bed
 
 
@@ -645,6 +656,11 @@ func hat_for(trade_hat: String) -> String:
 	return trade_hat
 
 
+## De pijama ou deitado numa cama (#1249), sem chapéu.
+func _wears_hat() -> bool:
+	return String(worn.get("kind", "")) != "sleep" and not _abed
+
+
 func _set_hat(kind: String) -> void:
 	kind = hat_for(kind)
 	if _hat != null:
@@ -652,7 +668,7 @@ func _set_hat(kind: String) -> void:
 		_hat = null
 	_hat = Props.hat(_head, kind) # #650: o mesmo chapéu do observável (antes um cilindro à parte, que o cabelo volumoso atravessava)
 	if _hat != null:
-		_hat.visible = String(worn.get("kind", "")) != "sleep"
+		_hat.visible = _wears_hat()
 	_fit_hair()
 
 
@@ -664,7 +680,10 @@ func _fit_hair() -> void:
 	var kind := String(_hat.get_meta("kind", "")) if _hat != null and _hat.visible else ""
 	var curl := float(look.get("hair_curl", 0)) / 100.0
 	var volume := NpcMesh.hair_volume(curl)
-	_hair_mesh.mesh = NpcMesh.hair_under(String(_style.get("hair", "short")), kind, Props.hat_shell(kind), volume)
+	var cut := String(_style.get("hair", "short"))
+	if _abed: # #1249: o cabelo comprido e o rabo furavam o travesseiro e o colchão: deitado, só o que fica atrás da cabeça
+		cut = LOOSE.get(cut, cut)
+	_hair_mesh.mesh = NpcMesh.hair_under(cut, kind, Props.hat_shell(kind), volume)
 	# o volume dos cachos: sob o chapéu, o do degrau para o qual a malha foi cortada (noutra escala o corte saía da linha do chapéu)
 	_hair_mesh.scale = Vector3.ONE.lerp(NpcMesh.HAIR_FULL, curl) if Props.hat_shell(kind).is_empty() else NpcMesh.volume_scale(volume)
 	_shade_head()
@@ -707,7 +726,7 @@ func _apply_look(before: Dictionary) -> void:
 			_hat = null
 		_hat = Props.hat(_head, hat_for(String(spec.hat)))
 		if _hat != null:
-			_hat.visible = String(worn.get("kind", "")) != "sleep"
+			_hat.visible = _wears_hat()
 	_apply_style() # o cabelo sob o chapéu novo (#650) refaz lá
 	var skin := _skin_color * Look.SICK_SKIN if bool(spec.ill) else _skin_color
 	_skin_mesh.material_override = _shared_mat(skin)
@@ -749,6 +768,13 @@ func _apply_style() -> void:
 	_fit_hair() # #650: o corte novo, achatado sob o chapéu se houver
 	_hair_mesh.position = Vector3.ZERO
 	_torso.mesh = NpcMesh.torso(String(form.torso))
+	hip_y = float(form.hip_y)
+	thigh = float(form.thigh)
+	shin = float(form.shin)
+	if _coat_node != null:
+		_coat_node.mesh = NpcMesh.coat(hip_y < BodyPose.HIP_Y)
+	if _rig == null or not _rig.active: # com o rig as pernas são coxa e canela (ele as mede em `refit`)
+		plain_legs()
 	_pants_color = _style.pants
 	for leg in _legs:
 		leg.get_child(0).material_override = _shared_mat(_pants_color)
@@ -771,6 +797,14 @@ func _paint_hair() -> void:
 	if _hair_mesh.material_override != material:
 		_hair_mesh.material_override = material
 		_face_expression = "-"
+
+
+## #592: a perna simples (longe, sem joelho) do comprimento de quem a tem: a escala da malha comum.
+func plain_legs() -> void:
+	for leg in _legs:
+		var bone: Node3D = leg.get_child(0)
+		bone.scale.y = hip_y / LEG_MESH
+		bone.position.y = -hip_y / 2.0
 
 
 func _refresh_held() -> void:
@@ -1048,8 +1082,8 @@ func _sync_rig() -> void:
 
 ## Altura do chão sob o pé que vai `ahead` à frente, relativa ao corpo (unidades do boneco): o pé sobe o degrau e desce a rampa. Com o
 ## chão medido, o mais alto do calcanhar à ponta (#589: a ponta do pé que chega ao degrau já pisa nele, não entra nele).
-const HEEL := 0.04
-const TOE := 0.12
+const HEEL := 0.05 ## #592: a do sapato desenhado (`NpcMesh.shoe`): 6 mm a menos na ponta e o pé entrava na quina do degrau
+const TOE := 0.126
 ## #589: chão plano sob o corpo (sem a sonda e com a rota do motor sem desnível, ou parado): `foot_ground` dá 0 em todo ponto, e o rig
 ## pula as consultas extras do pé e da barra (o custo por pose fica o de antes do #589 na rua plana).
 var _flat_walk: RefCounted = null
@@ -1086,7 +1120,7 @@ func foot_ground(ahead: float, across: float = 0.0) -> float:
 		var fwd := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 		var lateral := Vector3(cos(rotation.y), 0.0, -sin(rotation.y)) * across * scale.x # o pé do lado dele (`across`, unidades)
 		var high := -INF
-		for along in [ahead - HEEL, ahead, ahead + TOE]:
+		for along in [ahead - HEEL, ahead, ahead + TOE * 0.5, ahead + TOE]: # a soleira estreita cabia entre o meio e a ponta
 			var y: Variant = ground_probe.call(position + fwd * along * scale.x + lateral)
 			if not y is float or is_nan(y): # chão plano ali (rua, lote): a altura da rota naquele ponto
 				y = _base_y + (_route_dy(d, along) if route else 0.0)
@@ -1095,6 +1129,18 @@ func foot_ground(ahead: float, across: float = 0.0) -> float:
 	elif route:
 		raw = _route_dy(d, ahead)
 	return clampf(raw / maxf(scale.y, 0.01), -BodyPose.MAX_STEP, BodyPose.MAX_STEP)
+
+
+## #592: até onde (unidades do boneco, à frente do corpo) o pé do lado `across` pode ir sem a ponta entrar num móvel de `near_pieces`; INF =
+## livre. O limite fica parado no mundo: o pé que já pisou encurtado não desliza. Só o corpo do jogador, que chega ao móvel andando solto.
+func foot_room(across: float) -> float:
+	var room := INF
+	var into := Transform2D(-rotation.y, Vector2(position.x, position.z)).affine_inverse()
+	for rect: Rect2 in near_pieces:
+		var there: Rect2 = into * Rect2(rect.position * Grid.CELL, rect.size * Grid.CELL)
+		if there.position.x < (across + SHOE_HALF) * scale.x and there.end.x > (across - SHOE_HALF) * scale.x and there.end.y > 0.0:
+			room = minf(room, there.position.y / scale.x - TOE)
+	return maxf(room, 0.0)
 
 
 func _route_dy(d: float, ahead: float) -> float:
@@ -1984,11 +2030,12 @@ func _bounce(wave: float, height: float) -> float:
 func _reset_pose() -> void:
 	_body.position = Vector3.ZERO
 	_body.rotation = Vector3.ZERO
+	_head.position = HEAD_AT
 	_head.rotation = Vector3.ZERO
 	for limb in _arms + _legs:
 		limb.rotation = Vector3.ZERO
 	for i in _legs.size():
-		_legs[i].position = Vector3(LEG_X * (-1 if i == 0 else 1), 0.36, 0)
+		_legs[i].position = Vector3(LEG_X * (-1 if i == 0 else 1), hip_y, 0)
 	_torso.scale = _torso_base
 	if _rig != null and _rig.active:
 		_rig.reset_joints()
@@ -2272,6 +2319,25 @@ func lying_rest() -> Array:
 	return _rest
 
 
+## #1249: como este corpo assenta na cama `boxes`: medido quando a cama, o corpo ou a roupa muda, não a cada quadro.
+var _lie_boxes: Array = []
+var _lie_key: Array = []
+var _lie: Dictionary = {}
+func bed_rest(boxes: Array, hip: float, k: float) -> Dictionary:
+	var key := [k, hip, hip_y, _torso.mesh, _torso_base, _coat_node.mesh if _coat_node != null and _coat_node.visible else null, _hair_mesh.mesh, _hair_mesh.scale, _hair_mesh.visible, _head.scale,
+		_head.get_child_count(), _hat.get_instance_id() if is_instance_valid(_hat) and _hat.visible else 0, _legs[0].get_child_count(), _body.get_child_count(), form, _rig != null and _rig.active]
+	if key != _lie_key or not (is_same(boxes, _lie_boxes) or boxes == _lie_boxes):
+		_lie_key = key
+		_lie = BedRest.solve(self, boxes, hip, k)
+	_lie_boxes = boxes
+	return _lie
+
+
+## A barra da roupa de quem está deitado numa peça medida: [giro, fundo] (`BedRest`); no chão, a de sempre.
+func hem_on_bed() -> Vector2:
+	return _lie.hem if not bare_floor and _lie.has("hem") and _lies(_last_effective) else Vector2(0.0, _torso_base.z)
+
+
 static func _lies(key: String) -> bool:
 	return key == "sleep" or UseMotion.lying(key)
 
@@ -2318,6 +2384,11 @@ func _animate(dt: float) -> void:
 			_blend = 0.0
 		_last_effective = key
 		_use_w = 0.0
+		if UseMotion.abed(key) != _abed: # #1249: na cama, sem chapéu e com o cabelo comprido recolhido
+			_abed = not _abed
+			if _hat != null:
+				_hat.visible = _wears_hat()
+			_fit_hair()
 	_reset_pose()
 	var own := UseMotion.drawn_here(key) # #315: o uso da casa desenha o corpo inteiro por cima da respiração parada
 	_use_w = BodyPose.approach(_use_w, 1.0 if own else 0.0, UseMotion.BLEND_RATE, maxf(dt, 0.0))
@@ -2397,7 +2468,7 @@ func _animate(dt: float) -> void:
 	var breath := sin(_clock * 1.7 + float(npc_id))
 	_torso.scale *= Vector3(1.0 + 0.008 * breath, 1.0 + 0.014 * breath, 1.0 + 0.012 * breath) # respiração
 	if rig_on:
-		_rig.locomotion(self, dt, moving)
+		_rig.locomotion(self, dt, moving, effective == "sleep" or UseMotion.lying(effective))
 	if effective == "walk" and running and not rig_on: # #224: correr: passada mais rápida e larga, corpo inclinado
 		var stride := sin(_clock * 15.0 + float(npc_id))
 		_legs[0].rotation.x = stride * 1.0
@@ -2447,6 +2518,9 @@ func _animate(dt: float) -> void:
 		if _blend_lying: # #589: deitar e levantar: a meio da mistura nada do corpo fica abaixo do chão (sobe o que a malha pede)
 			var low := UseMotion._lowest(global_transform.affine_inverse(), [_torso] + _legs[0].find_children("*", "MeshInstance3D", true, false)
 				+ _legs[1].find_children("*", "MeshInstance3D", true, false) + _head.find_children("*", "MeshInstance3D", true, false)) # #612: e a cabeça
+			var bed := _own_bed_boxes()
+			if not bed.is_empty(): # #1249: nem atravessa a cama própria, que ele já tem embaixo dos pés
+				low = minf(low, -BedRest.lift_over(self, bed, UseMotion._k(self)))
 			if low < 0.0:
 				_body.position.y -= low
 				for leg in _legs:
