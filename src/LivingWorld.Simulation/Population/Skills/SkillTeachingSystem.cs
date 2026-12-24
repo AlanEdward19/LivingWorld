@@ -343,7 +343,8 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         }
 
         double masterTeaching = master.Skills.Get(_rules.TeachingSkill);
-        double masterFactor = (masterSkill / _rules.Cap) * (1.0 + masterTeaching / _rules.Cap);
+        double masterFactor = (masterSkill / _rules.Cap) * (1.0 + masterTeaching / _rules.Cap)
+            * LivingWorld.Simulation.Organizations.OrganizationMechanic.TeachingFactor(world, master); // #786: a guilda obriga o mestre a ensinar
 
         double baseGain = _rules.Gain(apprentice.Skills.Get(skillType), SkillGainSource.Tutoring, apprentice.RateGene.Value);
         _pending.Add((skillType, baseGain * masterFactor * aptitude * _rules.LearnRateOf(skillType)));
