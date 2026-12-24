@@ -26,9 +26,9 @@ public static class FairGround
 
     private static readonly (int X, int Y)[] Sides = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 
-    private sealed record Layout(long Buildings, long Plans, long Hour, int Count, IReadOnlyList<FairStall> Stalls);
+    private sealed record Layout((long Buildings, long Plans, long Living, long Moves, CityId City, long Pool, int Count) Key, IReadOnlyList<FairStall> Stalls);
 
-    /// <summary>As barracas já escolhidas, por local: derivado do chão (fora do estado e do hash), refeito quando os prédios mudam ou a hora vira.</summary>
+    /// <summary>As barracas já escolhidas, por local: derivado do chão (fora do estado e do hash), refeito quando os prédios, a gente ou a cidade do local mudam (#1143: não quando a hora vira).</summary>
     private static readonly ConditionalWeakTable<Workplace, Layout> Known = new();
 
     /// <summary>A regra da feira deste local; nula se ele não é uma feira.</summary>
@@ -73,10 +73,11 @@ public static class FairGround
     internal static IReadOnlyList<FairStall> PlacesOf(WorldState world, Workplace store)
     {
         if (RuleOf(world, store) is not { Stalls: > 0 and var count }) return [];
-        long buildings = world.BuildingsStamp, plans = Building.LayoutVersion, hour = world.CurrentDate.TotalHours;
-        if (Known.TryGetValue(store, out var known) && known.Buildings == buildings && known.Plans == plans && known.Hour == hour && known.Count == count) return known.Stalls;
+        var city = world.FindActiveCity(store.City);
+        var key = (world.BuildingsStamp, Building.LayoutVersion, world.AliveNpcIndex.Version, world.AliveNpcIndex.CityMoves, city?.Id ?? default, (long)(city?.AggregatePool.Count ?? 0), count);
+        if (Known.TryGetValue(store, out var known) && known.Key == key) return known.Stalls;
         var stalls = Choose(world, store, count);
-        Known.AddOrUpdate(store, new Layout(buildings, plans, hour, count, stalls));
+        Known.AddOrUpdate(store, new Layout(key, stalls));
         return stalls;
     }
 

@@ -68,6 +68,27 @@ public class Fair788Tests
         Assert.True(seen.Count >= run.World.Food!.Houses.Count(h => h.FairRuns > 0), $"{seen.Count} pessoas vistas na feira"); // toda casa que foi foi vista
     }
 
+    /// <summary>#1143: a cidade do local muda no meio da hora (fundada ou fundida) e a rua dela passa por outro lugar: as barracas de agora são as que o mundo reaberto monta, não as da conta de antes.</summary>
+    [Fact]
+    public void The_stalls_follow_the_city_within_the_hour_in_the_reopened_world_too()
+    {
+        var run = Couple(body: false, 7, 275);
+        while (run.World.CurrentDate.TotalMilliseconds < 5 * Day + 8 * Hour) run.Host.Cycle(run.Service);
+        var world = run.World;
+        var store = Assert.Single(FairGround.OpenIn(world, world.ActiveCities().Single().Id));
+        var before = FairGround.PlacesOf(world, store);
+        // outra cidade com o largo ao lado: a rua dela passa onde estavam as barracas
+        var beside = new CellCoord(before[0].Cell.X - 8, before[0].Cell.Y);
+        var other = new LivingWorld.Domain.Cities.City(world.NextCityId(), beside, world.CurrentDate.TotalHours, store.City, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty, name: "Outra");
+        world.AddCity(other);
+        store.JoinCity(other.Id);
+        var after = FairGround.PlacesOf(world, store); // antes de reabrir: carregar prédios já refaz a conta
+        var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+
+        Assert.Equal(FairGround.PlacesOf(reopened, reopened.FindWorkplace(store.Id)!), after);
+        Assert.NotEqual(before, after);
+    }
+
     [Fact]
     public void The_stalls_lean_on_the_walls_and_close_no_street_and_no_door()
     {
