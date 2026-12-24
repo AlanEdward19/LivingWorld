@@ -50,7 +50,7 @@ internal static class FoundingParty
 
         bool Wants(Household home)
         {
-            if (world.EconomyRules.Enabled && MigrationSystem.LacksFood(world, home)) return false;
+            if (world.EconomyRules.Enabled && MigrationSystem.LacksFood(world, world.CityRules, home)) return false;
             var head = world.FindNpc(home.Head)!;
             double nerve = 0.6 + (head.Personality.Openness + head.Personality.Ambition - 2 * head.Personality.RiskAversion) / 400.0;
             if (HasParentLeftBehind(world, head, here)) nerve -= 0.2;
