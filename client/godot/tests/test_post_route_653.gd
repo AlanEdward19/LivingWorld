@@ -139,6 +139,28 @@ func test_who_reaches_the_workplace_at_the_end_of_a_time_skip_does_not_get_stuck
 	app.queue_free()
 
 
+## No pulo do tempo (1 h por segundo) ir da entrada ao posto dura menos de dois quadros: vai num passo, sem montar o caminho, e fica no posto.
+func test_in_a_time_skip_the_way_to_the_post_is_not_built_and_they_are_there() -> void:
+	for skip in [false, true]:
+		var app = await S.city_app(tree)
+		var npcs = _open(app)
+		_town(npcs, _barn())
+		_send(app, [_at(95, DOOR)])
+		npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+		npcs.clock.set_status(11.0, 1.0 if skip else ONE_X, false)
+		_send(app, [_at(95, POST, 1, CORNERS)])
+		var walker = npcs.nodes[95]
+		eq(walker.walk != null and walker.walk.own, not skip, "a 1 h/s não há caminho a montar" if skip else "controle: a 1× vai pelo caminho")
+		if skip:
+			for f in 60:
+				npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+			check(npcs.ground_meters(walker.position, Grid.to_world(POST) + walker.spread) < 0.1, "está no posto (%s)" % walker.position)
+			npcs.clock.set_status(npcs.clock.tick, ONE_X, false)
+			_send(app, [_at(95, DOOR, 5)])
+			check(walker.walk != null and walker.walk.own, "e a 1× volta pelo caminho por onde teria vindo")
+		app.queue_free()
+
+
 ## O aviso que faz o relógio voltar e o delta do posto chegam antes do mesmo quadro: a perna nova não é acertada pela volta que já passou.
 func test_a_post_that_arrives_with_the_clock_going_back_is_not_moved_twice() -> void:
 	var app = await S.city_app(tree)

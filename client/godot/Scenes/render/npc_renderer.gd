@@ -1285,12 +1285,13 @@ const STEP_CELLS := 1.5 ## #653: até aqui vai-se num passo; mais longe, por um 
 
 ## #653: `actor` vai para `to_cell` sem rota do motor. Mais longe que um passo, anda por um caminho como quem viaja: desvia, dá passagem e
 ## segue as paredes. Antes era um passo só, em linha reta: quem chegava à roça ia assim 9–47 m até o posto, por dentro de quem estivesse no
-## meio. `was`: a caminhada que ele fazia. Com o mundo parado, aparece lá.
+## meio. `was`: a caminhada que ele fazia. Com o mundo parado, aparece lá; no pulo do tempo o caminho todo dura menos de dois quadros, e vai num passo.
 func _go(id: int, actor, was, to_cell: Vector2i) -> void:
 	_follow_jump() # como em `_apply_route`: o relógio já voltou; a perna nova nasce na hora certa e não é acertada outra vez no quadro
 	var post: Array = store.npcs[id].get("post_route", [])
 	var goal: Vector3 = Grid.to_world(to_cell) + actor.spread
-	if _world_rate() > 0.0 and not actor.driven and not actor.aloft and ground_meters(actor.position, goal) > STEP_CELLS * Grid.cell_meters \
+	var hurry := _world_rate() * 3600.0
+	if hurry > 0.0 and hurry <= STEER_MAX_X and not actor.driven and not actor.aloft and ground_meters(actor.position, goal) > STEP_CELLS * Grid.cell_meters \
 			and not CavePlaces.beds.has(to_cell) and not CavePlaces.beds.has(Grid.to_cell(actor.position)): # #308: o lugar da gruta não tem caminho a direito pela encosta
 		var way := _way_to(actor, was, post, to_cell)
 		var length := 0.0
@@ -1411,7 +1412,7 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 	if hold:
 		actor.walk.hold(clock.tick)
 	if not actor.aloft:
-		note_leaving(actor, start)
+		note_leaving(actor, start, not placed[1].is_empty())
 	_pace[int(info.id)] = actor.walk.pace_mps()
 	return true
 
@@ -1425,10 +1426,11 @@ func _lift(actor, info: Dictionary) -> void:
 
 ## #653: `actor` ganhou rota neste quadro: entra na fila de quem sai da mesma porta no mesmo segundo e à mesma altura (quem voa, ou vai por
 ## cima dos telhados, não espera quem vai pelo chão).
-func note_leaving(actor, start: float) -> void:
+func note_leaving(actor, start: float, over := true) -> void:
 	var top := 0.0
-	for point in actor.walk.points:
-		top = maxf(top, _height(point))
+	if over: # sem altura nenhuma na rota, vai toda pelo chão
+		for point in actor.walk.points:
+			top = maxf(top, _height(point))
 	var door: Vector2i = actor.walk.cells[0]
 	_leaving.get_or_add(Vector4i(door.x, door.y, roundi(start * 3600.0), roundi(top / Grid.units(LEVEL_M))), []).append(actor.npc_id)
 
