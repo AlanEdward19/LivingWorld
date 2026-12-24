@@ -577,6 +577,9 @@ public enum WorldEventKind
     /// reconhecer como outro povo — payload: <c>culturaNovaId|cidadeId|culturaMaeId|distancia (pontos)|pessoas</c>.</summary>
     CultureEmerged,
 
+    /// <summary>#1155: alguma coisa enfraqueceu um portador à vista de quem não sabia — payload: <c>npcId|tipo</c>.</summary>
+    PowerWeakened,
+
     /// <summary>#194: um poço ou chafariz ficou sem água — payload: <c>poçoId|cidadeId|tipo (poco, chafariz)|x|y|motivo</c> (estiagem,
     /// sem-cuidado, uso). Vem da obra que o ergueu.</summary>
     WellDried,
