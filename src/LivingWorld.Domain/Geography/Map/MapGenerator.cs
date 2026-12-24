@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Geography.Relief;
 using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Domain.Geography.Map;
@@ -54,6 +55,40 @@ public static class MapGenerator
         var regions = RegionGrid.Partition(width, height, regionSize);
 
         return WorldMap.Create(width, height, seed, catalog, cost, cells, regions, settlements);
+    }
+
+    /// <summary>Células que o relevo contínuo aceita (o índice cabe em 24 bits na fila da drenagem).</summary>
+    public const int MaxReliefCells = 1 << 24;
+
+    /// <summary>#308 (ADR-0072): o mapa com relevo contínuo e subsolo. Terreno e bioma saem do declive, da altura, da umidade e da
+    /// temperatura (a tabela <see cref="ReliefRules.Covers"/>); a água, da drenagem; o recurso da célula, da cobertura e do que aflora do
+    /// subsolo. As regras já vêm validadas (<see cref="ReliefRules.Validate"/>).</summary>
+    public static Result<WorldMap> GenerateRelief(
+        ulong seed, int width, int height, int regionSize, GeographyCatalog catalog, CostWeights cost,
+        IReadOnlyList<SettlementAnchor> settlements, ReliefRules rules, GeologySite site, IReadOnlyList<CellCoord>? dryAnchors = null)
+    {
+        if (width <= 0 || height <= 0) return Result<WorldMap>.Fail($"Width/Height: dimensões devem ser positivas ({width}x{height})");
+        if ((long)width * height > MaxReliefCells) return Result<WorldMap>.Fail($"Width/Height: o relevo aceita até {MaxReliefCells} células ({width}x{height})");
+        var anchors = settlements.Select(s => s.Cell).Concat(dryAnchors ?? []).Distinct().ToList();
+        var geology = new MapGeology(new ReliefSpec(rules, site, seed, width, height, anchors, ReliefSpec.CurrentGenerator));
+
+        var gathered = rules.Covers.Select(c => (c.ResourceIds ?? []).Select(id => new ResourceType(id)).ToArray()).ToArray();
+        int? stone = rules.Subsoil?.StoneResourceId;
+        var cells = new List<MapCell>(width * height);
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                var coord = new CellCoord(x, y);
+                int index = geology.CoverIndexOf(coord);
+                var cover = rules.Covers[index];
+                bool water = geology.IsWater(coord);
+                IReadOnlyList<ResourceType> resources = water ? [] : gathered[index];
+                if (stone is { } stoneId && geology.HasBareRock(coord)) resources = [.. resources, new ResourceType(stoneId)];
+                if (geology.Outcrops(coord)) resources = [.. resources, new ResourceType(geology.VeinAt(coord)!.Value.Ore.ResourceId)];
+                int altitude = (int)Math.Round(geology.ElevationM(coord) / rules.AltitudeStepM, MidpointRounding.AwayFromZero);
+                cells.Add(MapCell.WithDerivedTemperature(coord, new TerrainType(cover.Terrain), new BiomeType(cover.Biome), altitude, water, resources));
+            }
+        return WorldMap.Create(width, height, seed, catalog, cost, cells, RegionGrid.Partition(width, height, regionSize), settlements, geology);
     }
 }
 

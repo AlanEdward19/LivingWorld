@@ -29,7 +29,7 @@ public static class PowerCommands
             return $"{PlayerCommands.NotFound} powerId: {npc.Name} não porta o poder '{powerId}'";
         if (!ExtraordinaryInvocationEngine.IsAvailable(power.Mode, ExtraordinaryInvocationOrigin.Authored, carrier.IsManifested))
             return $"{PlayerCommands.Conflict} powerId: o poder age sozinho ou não está manifestado";
-        if (PowerEmissions.WeaknessOf(world, npc, carrier) is { } type) return $"{PlayerCommands.Conflict} powerId: '{type}' enfraquece {npc.Name}";
+        if (PowerEmissions.WeaknessOf(world, npc, carrier, powerId) is { } type) return $"{PlayerCommands.Conflict} powerId: '{type}' enfraquece {npc.Name}";
         long wait = PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId));
         if (wait > 0) return string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} powerId: o poder ainda se recupera (faltam {wait} ms)");
         return ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, powerId, power.Costs) is { } cost ? $"{PlayerCommands.Conflict} {cost}" : null;
@@ -152,6 +152,7 @@ public static class PowerCommands
     {
         if (formId is not null) return PowerForms.Switch(world, ctx, npc, formId);
         if (world.CarrierOf(npc.Id)?.Runtime?.FormId is null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} formId: nenhuma forma ativa");
+        if (PowerWeakness.HoldsForm(world.CarrierOf(npc.Id)!)) return Result<Unit>.Fail(PowerForms.HeldRefusal(npc));
         PowerForms.Leave(world, ctx, npc, "vontade");
         return Result<Unit>.Ok(Unit.Value);
     }

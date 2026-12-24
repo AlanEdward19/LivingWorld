@@ -318,16 +318,6 @@ func test_responses_are_checked_against_frozen_shapes() -> void:
 	hud.free()
 
 
-func _find_button(node: Node, text: String) -> Button:
-	for child in node.get_children():
-		if child is Button and child.text == text:
-			return child
-		var found := _find_button(child, text)
-		if found != null:
-			return found
-	return null
-
-
 func _app_transport() -> Object:
 	var transport := _transport()
 	transport.on("GET /visual/catalog/actions", {"status": 200, "body": CATALOG})
@@ -351,7 +341,8 @@ func test_app_button_and_i_key_incarnate_the_selected_npc_and_the_camera_follows
 	app.world_view.npc_nodes[7] = node
 	await app.select_npc(7)
 
-	_find_button(app.npc_panel, "Jogar com esta pessoa (I)").pressed.emit()
+	eq(app.inspector.main_button.text, "Jogar com esta pessoa (I)")
+	app.inspector.main_button.pressed.emit()
 	await tree.process_frame
 	eq(app.player_hud.is_active, true, "o botão encarna")
 	eq(app.rig.following, node, "a câmera segue o personagem")

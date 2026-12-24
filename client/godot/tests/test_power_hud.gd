@@ -91,6 +91,22 @@ func test_the_list_of_the_engine_becomes_slots_ring_and_wheel() -> void:
 	made[0].free()
 
 
+## #1155: o corpo enfraquecido diz quanto, e do que só quando já descobriu.
+func test_a_weakened_body_says_how_much_and_of_what_it_knows() -> void:
+	var view := PowerHud.new()
+	view.set_view(VIEW)
+	check(not view._foot().contains("Fraco"), "sem o campo, nada muda")
+	var weak := VIEW.duplicate(true)
+	weak["weakened"] = [{"strength": 20.0, "type": "brasa"}, {"strength": 60.0}]
+	view.set_view(weak)
+	check(view._foot().begins_with("Fraco 60%   "), "a mais forte, sem o tipo que ele não sabe: %s" % view._foot())
+	weak["weakened"] = [{"strength": 100.0, "type": "brasa-viva"}]
+	view.flying = true
+	view.set_view(weak)
+	check(view._foot().begins_with("Fraco 100% (brasa viva)   ") and view._foot().contains("descer"), "voando também: %s" % view._foot())
+	view.free()
+
+
 func test_keys_use_powers_charge_and_change_form() -> void:
 	var made: Array = await _play()
 	var hud = made[0]

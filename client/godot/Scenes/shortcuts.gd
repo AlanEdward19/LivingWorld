@@ -4,7 +4,7 @@ extends RefCounted
 const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: o golpe do jogador tem a tecla das Opções
 
 ## Esc pula as dicas ou fecha a ajuda; depois fecha a janela da frente, a conversa e sai do prédio; sem nada aberto,
-## abre (ou fecha) o menu de pausa. Sair da cidade: botão "◀ Mapa do mundo" ou afastar a câmera.
+## abre (ou fecha) o menu de pausa. Sair da cidade: botão "◀ Mundo" ou afastar a câmera.
 ## Playtest 11 (o dono): com o jogador no corpo, Esc dentro de casa NÃO sai do foco da casa (desmontava o interior e o corpo parecia saltar para outro
 ## lugar): abre a pausa e nada se move. Só o observador sai do prédio com Esc.
 static func escape_pauses(app) -> bool:
@@ -35,12 +35,17 @@ static func escape(app) -> void:
 		return
 	if app.reading != null and app.reading.close_overlays():
 		return
+	if app.underground != null and app.underground.is_open(): # #1190: o B do controle sai do corte e da gruta (o Esc eles mesmos tratam)
+		app.underground.close()
+		return
 	if app.router.close_top():
 		return
 	if app.conversation.is_open:
 		app.conversation.end_conversation()
 	elif app.stage.active and not escape_pauses(app):
 		app.exit_building()
+	elif app.inspector.is_open() and not app.player_mode: # #1190: a ficha não tem mais o ✕
+		app.inspector.close()
 	elif app.pause_menu != null:
 		app.pause_menu.open()
 
@@ -93,27 +98,34 @@ static func handle(app, event: InputEvent) -> void:
 			KEY_M:
 				app.ambience.set_muted(not app.ambience.muted)
 			KEY_K: # #222: minimapa sob demanda
-				app.minimap_wanted = not app.minimap_wanted
-				app.minimap.visible = app.minimap_wanted
+				app.toggle_minimap()
 			KEY_N:
 				app.next_event()
 			KEY_V:
 				app.toggle_watch()
 			KEY_L:
-				app.list_panel.visible = not app.list_panel.visible
-				if app.list_panel.visible and app.list_panel.rows.is_empty():
-					app.list_panel.load_page()
+				app.toggle_people()
 			KEY_F:
 				if app.director.active():
 					app.unfollow()
 				else:
 					app.follow_selected()
+			KEY_C: # #1190: o menu ☰
+				app.observer_menu.open()
+			KEY_O: # #1190: o "Mais" da ficha aberta
+				app.inspector.open_more()
+			KEY_ENTER, KEY_KP_ENTER: # #1190: a ação principal da ficha (com um botão em foco, o Enter é dele)
+				app.inspector.run_main()
 			KEY_X: # raio-x: todos os prédios translúcidos (AD-177)
 				app.reading.toggle_xray()
 			KEY_P: # planta baixa da cidade
 				app.reading.toggle_plan()
 			KEY_H: # mapa de calor do pisoteio das ruas (AD-181)
 				app.reading.toggle_heat()
+			KEY_U: # #308: o corte do chão
+				app.underground.toggle_section()
+			KEY_G: # #308: a gruta por dentro
+				app.underground.explore()
 			KEY_TAB: # o prédio de trás sob o cursor
 				app.reading.cycle(app.get_viewport().get_mouse_position(), -1 if event.shift_pressed else 1)
 			KEY_PAGEUP, KEY_BRACKETRIGHT:
@@ -124,6 +136,14 @@ static func handle(app, event: InputEvent) -> void:
 					app.stage.set_floor(app.stage.interior_view.current_floor - 1)
 	elif event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_START or event.is_action_pressed("ui_cancel")):
 		escape(app) # controle: Start ou B fazem o mesmo que Esc
+	elif event is InputEventJoypadButton and event.pressed and not app.player_mode:
+		match event.button_index: # #1190: quem observa, no controle: Select abre o menu, Y o "Mais" da ficha, A a ação principal
+			JOY_BUTTON_BACK:
+				app.observer_menu.open()
+			JOY_BUTTON_Y:
+				app.inspector.open_more()
+			JOY_BUTTON_A:
+				app.inspector.run_main()
 	elif event is InputEventMouseButton and event.pressed and event.alt_pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		app.reading.cycle(event.position, 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1) # Alt+roda: igual ao Tab
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
