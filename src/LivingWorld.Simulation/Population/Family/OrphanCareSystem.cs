@@ -51,7 +51,8 @@ public sealed class OrphanCareSystem : ISimulationSystem
             if (!npc.IsAlive || rules.LifeStageOf(npc.AgeYears(now)) != LifeStage.Child) continue;
             bool covered = npc.Household is { } id && world.FindHousehold(id) is { } home
                 && HouseholdRedistribution.HasLivingAdultOrElder(world, home, rules, now);
-            if (!covered && !LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc)) (orphans ??= []).Add(npc); // #697: quem caiu espera ser achado
+            if (!covered && LivingWorld.Simulation.Crime.CellNursling.CellOf(world, npc, now.TotalHours) is null // #1258: está na cela com a mãe
+                && !LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc)) (orphans ??= []).Add(npc); // #697: quem caiu espera ser achado
         }
         if (orphans is null) return;
         orphans.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value)); // ordena só quem precisa, não o mundo todo
