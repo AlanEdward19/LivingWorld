@@ -38,6 +38,10 @@ Campo fora da faixa, custo que não existe ou poder que o cenário não tem são
 
 `Costs` é cobrado no começo da etapa, na mesma linguagem dos custos de um poder, além do que o próprio poder cobra ao ser usado.
 
+Com o bloco `Toll` do poder ([power-toll.md](power-toll.md)), a travessia é **um uso só**: o cansaço e os danos saem uma vez, ao abrir. Cada etapa
+cobra só os custos dela, com o cansaço daquele uso, e a saúde cobre o que faltar. Morrer pagando encerra a travessia ali, sem pedido pendente. A
+ferida do preço não conta como `Injury`. O preço lido e o risco de morrer somam todas as etapas. `Refund` devolve os custos, não a saúde que cobriu a falta.
+
 ## O que interrompe
 
 | Causa | Quando |
