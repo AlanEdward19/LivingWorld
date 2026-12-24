@@ -11,6 +11,7 @@ const Pose := preload("res://Scenes/body_pose.gd")
 
 const CONTACT_M := 0.02 ## contato: a malha pode encostar até 2 cm dentro da superfície (pele na almofada, sola no chão)
 const SOFT_M := 0.05 ## o macio (material `fabric` ou `leaf` do móvel: assento, colchão, coberta, folhagem) cede até 5 cm sob o corpo
+const PILLOW_M := 0.1 ## #1249: o travesseiro cede mais: a cabeça grande no corpo pequeno afunda nele em vez de dobrar o pescoço até o peito
 const REST_M := 0.05 ## #600: quem senta ou deita encosta no que o apoia: mais ar que isto entre o corpo e o assento é corpo sentado no nada
 const REST_NEAR_M := 0.12 ## o que apoia está sob o quadril (m, no plano)
 const REST_BODY_M := 0.35 ## até onde (m, no plano) o tronco e a coxa contam como apoiados (deitado, as costas encostam, não o quadril)
@@ -99,6 +100,7 @@ static func probe(actor: Node3D, floor_y: Callable, boxes: Array, uneven := fals
 		var mesh_node := part as MeshInstance3D
 		var xf := mesh_node.global_transform
 		var pts := mesh_points(mesh_node.mesh)
+		var pillowed: bool = actor.get("_abed") == true and part_label(actor, mesh_node) == "cabeça"
 		var near: AABB = (xf * mesh_node.mesh.get_aabb()).grow(0.01)
 		var reach := []
 		for box in boxes: # só as caixas que a caixa da parte toca (custo ~ contatos, não vértices × peças)
@@ -123,6 +125,8 @@ static func probe(actor: Node3D, floor_y: Callable, boxes: Array, uneven := fals
 				var depth := minf(d.x * sc.x, minf(d.y * sc.y, d.z * sc.z)) * meters
 				var thin := minf(half.x * sc.x, minf(half.y * sc.y, half.z * sc.z)) * meters
 				var allowed := (SOFT_M if bool(box.soft) else CONTACT_M)
+				if pillowed and bool(box.soft):
+					allowed = PILLOW_M
 				allowed = minf(allowed, thin * 0.5) if not bool(box.soft) else allowed # tábua fina: atravessar já é visível
 				if depth > allowed and depth - allowed > float(out.box_m):
 					out.box_m = depth - allowed
@@ -138,7 +142,7 @@ static func probe(actor: Node3D, floor_y: Callable, boxes: Array, uneven := fals
 ## da coxa perto do quadril; a saia só conta em quem está deitado (sentado, ela pende).
 static func rest_gap(actor: Node3D, floor_y: Callable, boxes: Array) -> float:
 	var meters := Grid.cell_meters
-	var hip: Vector3 = (actor._body as Node3D).global_transform * Vector3(0, Pose.HIP_Y, 0)
+	var hip: Vector3 = (actor._body as Node3D).global_transform * Vector3(0, actor.hip_y, 0)
 	var near := REST_NEAR_M / meters
 	var parts := ["tronco", "quadril", "coxa"]
 	if (actor._body as Node3D).global_basis.y.normalized().y < 0.5:

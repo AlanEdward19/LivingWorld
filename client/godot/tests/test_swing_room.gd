@@ -354,3 +354,26 @@ func test_no_tool_enters_a_facade_prop_and_the_owner_beside_it_keeps_the_tool() 
 			view.free()
 	check(float(past[0]) < 0.005, "a ferramenta entra %.1f cm no enfeite ou na parede: %s" % [float(past[0]) * 100.0, past[1]])
 	check(stale > 0.1, "o enfeite que chega depois da planta muda a posição de alguém (%.2f)" % stale)
+
+
+## #592: o tronco da criança gira no quadril dela, mais baixo que o do adulto: o alcance medido é o da ferramenta desenhada na mão de cada um.
+func test_the_measured_reach_is_the_one_of_the_drawn_tool_in_the_adult_and_in_the_child() -> void:
+	NpcActor.frozen = false
+	for stage in ["adult", "child"]:
+		var actor := NpcActor.new()
+		actor.setup(3, Vector2i.ZERO, 2, ActionLabels.new()) # trabalhando
+		actor.spec = {"stage": stage, "female": false, "tool": "hoe"}
+		tree.root.add_child(actor)
+		actor._apply_style()
+		actor.set_detail(true)
+		actor._set_tool_kind("hoe")
+		var ahead := 0.0
+		for i in 80:
+			actor.advance(0.05)
+			var into: Transform3D = actor.global_transform.affine_inverse()
+			for part in actor._tool.get_children() if actor._tool != null and actor._tool.visible else []:
+				for p: Vector3 in _corners(part.mesh):
+					ahead = maxf(ahead, (into * part.global_transform * p).z)
+		check(ahead > 0.2, "%s: a enxada foi à frente (%.2f)" % [stage, ahead])
+		check(absf(actor.swing().full.end.y - ahead) < 0.012, "%s: medido %.3f, desenhado %.3f" % [stage, actor.swing().full.end.y, ahead])
+		actor.free()
