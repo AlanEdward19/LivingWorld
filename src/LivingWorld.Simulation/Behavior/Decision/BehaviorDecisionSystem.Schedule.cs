@@ -27,7 +27,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.CurrentAction != ActionType.Travel) return null;
         long now = world.CurrentDate.TotalHours;
         var departed = _departure; // AD-157b: a saída acabou de calcular destino e ida (mesma pessoa, mesmo tick)
-        bool known = ReferenceEquals(departed.World, world) && departed.Npc == npc.Id.Value && departed.Tick == now && departed.From == npc.CurrentLocation && departed.Purpose == npc.TravelPurpose;
+        bool known = ReferenceEquals(departed.World, world) && departed.Npc == npc.Id.Value && departed.AtMs == world.CurrentDate.TotalMilliseconds && departed.From == npc.CurrentLocation && departed.Purpose == npc.TravelPurpose;
         var destination = known ? departed.Destination : TravelDestinationOf(world, npc, marketIndex) ?? npc.CurrentLocation;
         if (destination == npc.CurrentLocation) return null;
         if (ExtraordinaryLocomotion.Resolve(world, npc).HasModifier) return null;
@@ -63,7 +63,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.CurrentAction != ActionType.Travel) return null;
         long now = world.CurrentDate.TotalHours;
         var departed = _departure;
-        bool known = ReferenceEquals(departed.World, world) && departed.Npc == npc.Id.Value && departed.Tick == now && departed.From == npc.CurrentLocation && departed.Purpose == npc.TravelPurpose;
+        bool known = ReferenceEquals(departed.World, world) && departed.Npc == npc.Id.Value && departed.AtMs == world.CurrentDate.TotalMilliseconds && departed.From == npc.CurrentLocation && departed.Purpose == npc.TravelPurpose;
         var destination = known ? departed.Destination : TravelDestinationOf(world, npc, marketIndex) ?? npc.CurrentLocation;
         if (destination == npc.CurrentLocation) return null;
         return (destination, npc.ActionStartedAtMs
@@ -98,6 +98,7 @@ public sealed partial class BehaviorDecisionSystem
     internal static bool NeedsRestocking(WorldState world, Npc npc, MarketIndex marketIndex, bool duringWork = false, bool ask = false)
     {
         var economy = world.EconomyRules;
+        if (!duringWork && FetchesWashWater(world, npc, marketIndex)) return true;
         if (!economy.Enabled || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)) return false; // #298: a casa do sandbox vai ao mercado pela lista dela
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return false;
         var provisioning = world.NeedsRules.Provisioning;
@@ -159,6 +160,17 @@ public sealed partial class BehaviorDecisionSystem
         // cheia e a comida cara demais a ida não traz nada, e a pessoa ficava indo ao mercado sem parar em vez de viver.
         return (!foodBlocked && Affords(npc, market, economy.FoodResourceId, foodStock, members, target, shortfall))
             || (!waterFetched && Affords(npc, market, economy.WaterResourceId, waterStock, members, target, shortfall));
+    }
+
+    /// <summary>#908: quem não tem teto vai à banca pela água do banho (<see cref="LivingWorld.Simulation.Objects.HomeLife.LacksWashWater"/>); sem moeda, só se ela é também o poço
+    /// (<see cref="DrawFromWell"/>). Quem dorme não levanta por isso.</summary>
+    internal static bool FetchesWashWater(WorldState world, Npc npc, MarketIndex marketIndex)
+    {
+        if (npc.ExtraNeeds is null || !world.EconomyRules.Enabled || npc.CurrentAction == ActionType.Sleep || !LivingWorld.Simulation.Objects.HomeLife.LacksWashWater(world, npc)) return false;
+        if (NearestProvisionMarket(world, world.FindHousehold(npc.Household!.Value)!, marketIndex) is not { } market) return false;
+        var water = new ResourceType(world.EconomyRules.WaterResourceId);
+        return market.Stock.GetValueOrDefault(water) > 0 && market.Prices.TryGetValue(water, out var price) && price > 0
+            && (npc.Wallet.Amount >= price || IsWell(world, market, water));
     }
 
     /// <summary>AD-182 (08c item 147): o resto deixado na banca vale a volta antecipada se soma ao menos

@@ -78,7 +78,7 @@ internal static class DayWork
     {
         if (job.Kind == DayJobKind.Harvest)
             return world.FindWorkplace(new WorkplaceId(job.Payer)) is { } farm && farm.TryDebitTreasury(new Money(due)).IsSuccess;
-        return world.FindActiveCity(npc.City) is { } city && PavingDecision.PayFrom(world, ctx, city, [job.Payer], due, spareConducted: true);
+        return world.FindActiveCity(npc.City) is { } city && PavingDecision.PayFrom(world, ctx, city, [job.Payer], due, PavingDecision.NobodyOrdered);
     }
 
     internal static void End(WorldState world, TickContext ctx, DayJob job, string why)
