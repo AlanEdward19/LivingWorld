@@ -447,6 +447,8 @@ public static class WorldSnapshot
             rehydrated.PendingTradeContacts.AddRange(contacts.Deserialize<List<LivingWorld.Simulation.Economy.Trade.TradeContact>>(JsonOptions)!);
         if (node["LaborOfDay"] is { } labor)
             LivingWorld.Simulation.Economy.Labor.LaborValueIndex.Restore(rehydrated, labor.Deserialize<LivingWorld.Simulation.Economy.Labor.LaborOfDay>(JsonOptions)!);
+        if (node["PotsOfDay"] is { } pots)
+            LivingWorld.Simulation.Economy.Supply.WaterFetch.RestorePots(rehydrated, pots.Deserialize<List<PotPair>>(JsonOptions)!);
         if (node["ChosenPowers"] is { } powers)
             rehydrated.RestoreChosenPowers(powers.Deserialize<List<ChosenPower>>(JsonOptions)!);
         if (node["ForesightOfHour"] is { } foresight)

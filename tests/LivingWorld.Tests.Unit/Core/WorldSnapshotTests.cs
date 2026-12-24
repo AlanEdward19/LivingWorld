@@ -285,6 +285,7 @@ public class WorldSnapshotTests
         world.NoteStep(fine: true);
         world.PendingTradeContacts.Add(new(new NpcId(1), new NpcId(2), new WorkplaceId(1), ResourceId: 1, Value: 3));
         LivingWorld.Simulation.Economy.Labor.LaborValueIndex.BuildForTick(world).In(world.Npcs[0].City);
+        LivingWorld.Simulation.Economy.Supply.WaterFetch.RestorePots(world, [new(1, 20)]);
         world.Npcs[0].PendingPowerInvocation = new LivingWorld.Domain.Extraordinary.PendingPowerInvocation("sample-power", "foresight.preview:Work", world.Npcs[1].Id);
         LivingWorld.Simulation.Extraordinary.Mechanics.ForesightMechanic.Restore(world,
             [new(world.CurrentDate.TotalHours, world.Npcs[0].Id, ActionType.Work, LivingWorld.Domain.Shared.ResolutionResult.Success)]);
