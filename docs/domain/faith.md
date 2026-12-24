@@ -41,6 +41,8 @@ vale ("não está doente", "ainda se recupera", "está sem forças"). Vale tamb�
 está no menu da cadeira. A ficha do NPC e o painel de metas mostram a fé e o dom com a recarga (`faith` nas duas respostas).
 Ninguém gasta o dom do corpo que um jogador conduz: a campainha diz a que a visita veio, e é ele quem escolhe.
 
+A mesma conta (`FaithMechanic.AweOf`, de 0,5 a 1,5) pesa na admiração por um dom e na crença em possessão (`PossessionWitness.Belief`, #208).
+
 ## Catálogo que acrescenta
 - `ObjectUses` (objeto → usos): soma usos a um móvel que o mundo já tem, sem redeclará-lo; sem o móvel, nada.
 - `Extraordinary` num catálogo de `CatalogExtends`: sem bloco no cenário vale o do catálogo; com ele, entram só os poderes e as
