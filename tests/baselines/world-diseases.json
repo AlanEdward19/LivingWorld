@@ -1,0 +1,22 @@
+[
+  {"Born": 15, "FromAnimals": 0, "Recognized": 7, "Endemic": 4, "Extinct": 14, "RecognizedExtinct": 6, "Living": 1, "Waves": 143, "Cases": 7981, "Deaths": 82},
+  {"Born": 16, "FromAnimals": 5, "Recognized": 10, "Endemic": 6, "Extinct": 13, "RecognizedExtinct": 7, "Living": 3, "Waves": 110, "Cases": 3061, "Deaths": 53},
+  {"Born": 21, "FromAnimals": 4, "Recognized": 11, "Endemic": 2, "Extinct": 19, "RecognizedExtinct": 9, "Living": 2, "Waves": 140, "Cases": 4012, "Deaths": 40},
+  {"Born": 18, "FromAnimals": 4, "Recognized": 6, "Endemic": 5, "Extinct": 15, "RecognizedExtinct": 3, "Living": 3, "Waves": 206, "Cases": 8793, "Deaths": 168},
+  {"Born": 16, "FromAnimals": 4, "Recognized": 7, "Endemic": 3, "Extinct": 15, "RecognizedExtinct": 6, "Living": 1, "Waves": 83, "Cases": 4835, "Deaths": 71},
+  {"Born": 17, "FromAnimals": 2, "Recognized": 9, "Endemic": 4, "Extinct": 14, "RecognizedExtinct": 6, "Living": 3, "Waves": 189, "Cases": 7193, "Deaths": 138},
+  {"Born": 10, "FromAnimals": 1, "Recognized": 5, "Endemic": 3, "Extinct": 8, "RecognizedExtinct": 3, "Living": 2, "Waves": 31, "Cases": 2478, "Deaths": 43},
+  {"Born": 18, "FromAnimals": 0, "Recognized": 8, "Endemic": 4, "Extinct": 14, "RecognizedExtinct": 6, "Living": 4, "Waves": 117, "Cases": 5452, "Deaths": 69},
+  {"Born": 15, "FromAnimals": 1, "Recognized": 9, "Endemic": 5, "Extinct": 12, "RecognizedExtinct": 6, "Living": 3, "Waves": 139, "Cases": 5038, "Deaths": 49},
+  {"Born": 21, "FromAnimals": 2, "Recognized": 7, "Endemic": 4, "Extinct": 18, "RecognizedExtinct": 4, "Living": 3, "Waves": 168, "Cases": 3842, "Deaths": 43},
+  {"Born": 22, "FromAnimals": 10, "Recognized": 10, "Endemic": 5, "Extinct": 18, "RecognizedExtinct": 6, "Living": 4, "Waves": 99, "Cases": 6432, "Deaths": 89},
+  {"Born": 12, "FromAnimals": 3, "Recognized": 7, "Endemic": 4, "Extinct": 11, "RecognizedExtinct": 6, "Living": 1, "Waves": 54, "Cases": 1373, "Deaths": 20},
+  {"Born": 10, "FromAnimals": 0, "Recognized": 5, "Endemic": 3, "Extinct": 9, "RecognizedExtinct": 4, "Living": 1, "Waves": 190, "Cases": 2663, "Deaths": 56},
+  {"Born": 17, "FromAnimals": 0, "Recognized": 5, "Endemic": 3, "Extinct": 14, "RecognizedExtinct": 3, "Living": 3, "Waves": 174, "Cases": 5895, "Deaths": 89},
+  {"Born": 9, "FromAnimals": 0, "Recognized": 3, "Endemic": 3, "Extinct": 7, "RecognizedExtinct": 1, "Living": 2, "Waves": 103, "Cases": 2413, "Deaths": 56},
+  {"Born": 21, "FromAnimals": 6, "Recognized": 9, "Endemic": 4, "Extinct": 17, "RecognizedExtinct": 7, "Living": 4, "Waves": 157, "Cases": 7753, "Deaths": 120},
+  {"Born": 11, "FromAnimals": 2, "Recognized": 7, "Endemic": 5, "Extinct": 9, "RecognizedExtinct": 5, "Living": 2, "Waves": 76, "Cases": 3984, "Deaths": 75},
+  {"Born": 15, "FromAnimals": 3, "Recognized": 7, "Endemic": 4, "Extinct": 12, "RecognizedExtinct": 4, "Living": 3, "Waves": 84, "Cases": 3617, "Deaths": 60},
+  {"Born": 8, "FromAnimals": 0, "Recognized": 3, "Endemic": 2, "Extinct": 7, "RecognizedExtinct": 2, "Living": 1, "Waves": 67, "Cases": 3476, "Deaths": 40},
+  {"Born": 11, "FromAnimals": 4, "Recognized": 3, "Endemic": 2, "Extinct": 10, "RecognizedExtinct": 2, "Living": 1, "Waves": 119, "Cases": 2542, "Deaths": 30}
+]

@@ -22,6 +22,7 @@ const NarrativeWindow := preload("res://Scenes/narrative_window.gd")
 const AdminWindow := preload("res://Scenes/admin_window.gd")
 const EconomyWindow := preload("res://Scenes/economy_window.gd")
 const TechnologyWindow := preload("res://Scenes/technology_window.gd")
+const SocietyWindow := preload("res://Scenes/society_window.gd")
 const PlayerHud := preload("res://Scenes/player_hud.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const BuyMode := preload("res://Scenes/buy_mode.gd")
@@ -32,6 +33,7 @@ const CharacterCreator := preload("res://Scenes/character_creator.gd")
 const PlayerProfile := preload("res://Contract/player_profile.gd")
 const WorldView := preload("res://Scenes/world_view.gd")
 const CameraRig := preload("res://Scenes/camera_rig.gd")
+const Underground := preload("res://Scenes/underground.gd")
 const SkyLife := preload("res://Scenes/sky_life.gd")
 const Ambience := preload("res://Scenes/ambience.gd")
 const DayCycle := preload("res://Scenes/day_cycle.gd")
@@ -77,6 +79,7 @@ static func build(app) -> void:
 	started = Time.get_ticks_usec()
 	_bottom(app, ui)
 	_overlays(app, ui)
+	app.underground.bind(app, ui)
 	app.minimap.visibility_changed.connect(func(): place_list(app)) # #436: a lista desce quando o minimapa aparece
 	place_list(app)
 	hold_hover_on_open(app)
@@ -314,6 +317,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.city_panel.anonymous_requested.connect(func(id: int): app.select_npc(id))
 	app.city_panel.chronicle_requested.connect(func(city_id: String): app.open_chronicle(city_id))
 	app.city_panel.beliefs_requested.connect(func(city_id: String): app.open_beliefs(city_id))
+	app.city_panel.history_requested.connect(func(city_id: String): app.open_city_history(city_id))
 	app.store.npc_changed.connect(app._on_focus_action)
 	FrameCost.add("app.build_ui", started)
 	await _breathe(app)
@@ -564,6 +568,11 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.technology = TechnologyWindow.new()
 	app.technology.api = app.api
 	app.technology.date_of = app._date_text
+	app.society = SocietyWindow.new()
+	app.society.api = app.api
+	app.society.date_of = app._date_text
+	app.society.actor_of = func() -> String: return app.admin_window.actor
+	app.society.city_name_of = func(id: String) -> String: return app.registry.title_of(app.registry.ref(app.registry.CITY, id))
 	FrameCost.add("app.build_ui", started) # #561: cada janela pesada num quadro (eram 100–160 ms sem rótulo, a tela de entrada parava)
 	await _breathe(app)
 	started = Time.get_ticks_usec()
@@ -572,7 +581,7 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.creator.hud = app.player_hud
 	app.creator.entered.connect(app._on_created)
 	app.router.host = ui
-	for window in [app.brain_panel, app.narrative, app.admin_window, app.economy, app.technology, app.creator]:
+	for window in [app.brain_panel, app.narrative, app.admin_window, app.economy, app.technology, app.society, app.creator]:
 		FrameCost.add("app.build_ui", started) # #561: uma janela por quadro (ao entrar na árvore cada uma monta e mede os seus textos)
 		await _breathe(app)
 		started = Time.get_ticks_usec()
@@ -791,6 +800,8 @@ static func build_scene(app) -> void:
 	app.rig.camera.current = true
 	if not FrameCost.unbounded_slices:
 		Prewarm.run(app.rig.camera, app.labels, app.world_view.buildings) # #536/#561: compila atrás da tela de entrada, não na cidade
+	app.underground = Underground.new() # #308: o corte do chão e a gruta por dentro
+	app.add_child(app.underground)
 	app._sun = DirectionalLight3D.new()
 	app._sun.shadow_enabled = true
 	app._sun.directional_shadow_max_distance = 120.0

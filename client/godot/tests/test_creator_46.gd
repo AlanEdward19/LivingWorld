@@ -431,6 +431,10 @@ func test_an_own_building_type_writes_the_blocks_the_engine_already_reads() -> v
 	var makes: String = WorldEditor.with_building_type(SCENARIO, {"id": -1, "name": "Tecelagem", "furnishings": [], "rooms": [], "recipe": recipe})
 	eq(WorldEditor.read_recipes(makes).get("100"), recipe, "o que produz vai para Recipes, que o motor já lê")
 	check('"Recipe":' in WorldEditor.building_type_block(WorldEditor.read_building_types(makes)[0]), "e vai junto no modelo")
+	var mine := {"Inputs": {}, "Outputs": {"6": 3.0}, "MaxWorkersPerCycle": 6.0, "Mine": {"DigM3PerWorkerDay": 1.0, "ReachM": 130.0, "StoneUnitsPerM3": 1.0}} # #308
+	var digs: String = WorldEditor.with_building_type(SCENARIO, {"id": -1, "name": "Mina do norte", "furnishings": [], "rooms": [], "recipe": mine})
+	eq(WorldEditor.read_recipes(digs).get("100"), mine, "«o mesmo que» a mina leva o bloco que cava")
+	check('"Mine":' in WorldEditor.building_type_block(WorldEditor.read_building_types(digs)[0]), "também no modelo")
 	var open_list := SCENARIO.replace('"LocationTypeIds":[1,2]', '"LocationTypeIds":[]')
 	var own: String = WorldEditor.with_building_type(open_list, {"id": -1, "name": "Escola"})
 	check('"LocationTypeIds":[]' in own and '"Id":100' in own, "lista vazia (qualquer tipo vale) continua vazia: pôr só o novo proibiria os outros")

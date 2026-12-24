@@ -85,7 +85,8 @@ public static class DrawnPlanRules
         return null;
     }
 
-    /// <summary>Por que o prédio não pode ficar ali (ou nulo): fora do mapa, água, o largo da praça, outro prédio, ou porta de onde não se chega à rua.</summary>
+    /// <summary>Por que o prédio não pode ficar ali (ou nulo): fora do mapa, água, encosta íngreme, mina ou gruta (#308), o largo da praça, outro prédio, ou
+    /// porta de onde não se chega à rua. Na encosta em que se constrói, o chão da planta é nivelado como o de qualquer lote.</summary>
     public static string? SiteError(WorldState world, City city, DrawnPlan plan, CellCoord at, int orientation, BuildingId placing)
     {
         var footprint = BuildingFootprintGenerator.Generate(placing, 0, orientation, plan.Shape);
@@ -96,6 +97,8 @@ public static class DrawnPlanRules
             var cell = new CellCoord(at.X + part.Cell.X, at.Y + part.Cell.Y);
             if (!world.Map.TryGetCell(cell, out var ground)) return $"a planta sai do mapa em ({cell.X}, {cell.Y})";
             if (ground.HasWater) return $"há água em ({cell.X}, {cell.Y}): ali não se constrói";
+            if (!world.Map.IsBuildable(ground)) return $"a encosta é íngreme demais em ({cell.X}, {cell.Y}): ali não se constrói";
+            if (HillGround.Takes(world, cell) || world.Mines?.KeepsClear(cell) == true) return $"a mina ou a gruta está em ({cell.X}, {cell.Y}): ali não se constrói";
             if (streets.IndexOf(cell) is int street and >= 0 && streets.InSquare(street))
                 return $"cai na praça de '{city.Name}' em ({cell.X}, {cell.Y}): o largo fica livre"; // #659 (AD-421), como no local sem planta
             if (built.TryGetValue(cell, out var other)) return $"colide com o prédio {other.Value} em ({cell.X}, {cell.Y})";
@@ -121,7 +124,9 @@ public static class DrawnPlanRules
     private static bool ReachesStreet(WorldState world, City city, CellCoord front, HashSet<CellCoord> own, Dictionary<CellCoord, BuildingId> built)
     {
         var streets = CityStreets.Of(world, city);
-        bool Walkable(CellCoord c) => world.Map.TryGetCell(c, out var ground) && !ground.HasWater && !own.Contains(c) && !built.ContainsKey(c);
+        var hill = new HashSet<CellCoord>();
+        HillGround.AddTo(world, hill); // #308: pelo poço, pelo monte de rejeito e pela gruta não se passa
+        bool Walkable(CellCoord c) => world.Map.TryGetCell(c, out var ground) && !ground.HasWater && !own.Contains(c) && !built.ContainsKey(c) && !hill.Contains(c);
         if (!Walkable(front)) return false;
         var seen = new HashSet<CellCoord> { front };
         var queue = new Queue<CellCoord>(seen);

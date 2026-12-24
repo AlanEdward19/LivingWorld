@@ -15,7 +15,8 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>Onde o NPC trabalha: a oficina do emprego; sem emprego, a obra em que é diarista (AD-179) ou ajuda; com emprego, a
     /// obra da casa ou do parente nas horas livres de dia (AD-184).</summary>
     private static CellCoord? WorkDestinationOf(WorldState world, Npc npc) =>
-        LivingWorld.Simulation.Objects.HomeRepair.CallDestinationOf(world, npc) ?? LivingWorld.Simulation.Invention.FishingOuting.ShoreNow(world, npc) ?? (npc.Employer is { } workplaceId
+        LivingWorld.Simulation.Objects.HomeRepair.CallDestinationOf(world, npc) ?? LivingWorld.Simulation.Invention.FishingOuting.ShoreNow(world, npc)
+        ?? LivingWorld.Simulation.Economy.Supply.Freight.TargetOf(world, npc) ?? (npc.Employer is { } workplaceId
             ? LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
                 ? LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc)
                 : world.FindWorkplace(workplaceId)?.Location
@@ -120,7 +121,7 @@ public sealed partial class BehaviorDecisionSystem
             ActionType.Buy => BuyKey(world, npc, marketIndex),
             ActionType.Work => WorkKey(world, npc),
             ActionType.Sleep => SleepKey(world, npc),
-            ActionType.Eat => EatDestinationOf(world, npc) is { } eat && eat != here && HomeOf(world, npc) is { } h ? Key("household", h.Id.Value) : null,
+            ActionType.Eat => EatKey(world, npc),
             _ => null,
         };
         if (purpose is not null) return purpose;
@@ -140,9 +141,21 @@ public sealed partial class BehaviorDecisionSystem
     private static string? BuyKey(WorldState world, Npc npc, MarketIndex marketIndex) =>
         NearestEssentialsMarket(world, npc, marketIndex) is { } market && market.Location != npc.CurrentLocation ? Key("workplace", market.Id.Value) : null;
 
+    /// <summary>A casa onde vai comer ou, na carestia, o celeiro com a cozinha (#191).</summary>
+    private static string? EatKey(WorldState world, Npc npc)
+    {
+        if (EatDestinationOf(world, npc) is not { } eat || eat == npc.CurrentLocation) return null;
+        if (world.Dearth is not null && LivingWorld.Simulation.Economy.Relief.DearthKitchen.Calls(world, npc, world.CurrentDate.TotalHours) is { Workplace: { } kitchen })
+            return Key("workplace", kitchen);
+        return HomeOf(world, npc) is { } home ? Key("household", home.Id.Value) : null;
+    }
+
     private static string? WorkKey(WorldState world, Npc npc)
     {
         if (LivingWorld.Simulation.Invention.FishingOuting.ShoreNow(world, npc) is { } shore) return shore == npc.CurrentLocation ? null : HomeOf(world, npc)?.Location == shore ? Key("household", npc.Household!.Value.Value) : CellKey("water", shore); // #176
+        if (LivingWorld.Simulation.Economy.Supply.Freight.OrderOf(world, npc.Id.Value) is { } order // #179: a banca de quem vende ou quem comprou
+            && LivingWorld.Simulation.Economy.Supply.Freight.TargetOf(world, npc) is { } stop)
+            return stop == npc.CurrentLocation ? null : !order.Loaded ? Key("workplace", order.From) : order.To != LivingWorld.Simulation.Economy.Supply.Freight.City ? Key("workplace", order.To) : "city:" + order.City.Value;
         if (npc.Employer is { } employer)
             return world.FindWorkplace(employer) is { } work && work.Location != npc.CurrentLocation ? Key("workplace", employer.Value) : null;
         return LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc) is { } site && site != npc.CurrentLocation ? CellKey("site", site) : null;

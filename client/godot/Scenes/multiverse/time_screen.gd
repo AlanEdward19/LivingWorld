@@ -285,13 +285,14 @@ func _ask_enter(goal: Dictionary) -> void:
 
 
 func _ask_delete(goal: Dictionary) -> void:
-	_ask({"kind": "delete", "universeId": String(goal.id)}, "Apagar %s?" % String(goal.name),
-		"Tudo o que foi vivido só nessa linha se perde, e não há como desfazer. As outras linhas não mudam.", null)
+	var pinned := Words.only_pinned(goal)
+	_ask({"kind": "delete", "universeId": String(goal.id), "pinned": pinned}, "Apagar %s?" % String(goal.name),
+		("Ela foi marcada para ficar. " if pinned else "") + "Tudo o que foi vivido só nessa linha se perde, e não há como desfazer. As outras linhas não mudam.", null)
 
 
-func _delete(id: String) -> void:
+func _delete(id: String, pinned: bool) -> void:
 	confirm_yes.disabled = true
-	var why: String = await data.remove(id)
+	var why: String = await data.remove(id, pinned)
 	if not is_inside_tree():
 		return
 	if why != "":
@@ -329,7 +330,7 @@ func _ask(trip: Dictionary, question: String, detail: String, passage: Variant) 
 	Kit.button("Ainda não", buttons, close_confirm)
 	confirm_walk = null
 	if trip.kind == "delete":
-		confirm_yes = Kit.button("Apagar para sempre", buttons, func(): _delete(String(trip.universeId)))
+		confirm_yes = Kit.button("Apagar para sempre", buttons, func(): _delete(String(trip.universeId), bool(trip.pinned)))
 		confirm_yes.add_theme_color_override("font_color", Kit.ERROR)
 		return
 	if player_id != "":

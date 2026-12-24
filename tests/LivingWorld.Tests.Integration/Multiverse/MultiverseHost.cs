@@ -53,6 +53,7 @@ internal sealed class MultiverseHost : IDisposable
     public PlayerCommandGateway Gateway { get; }
     public MultiverseService Service { get; }
     public WorldState World => Host.Current;
+    public BufferingWorldEventSink Sink => _sink;
 
     public WorldClock ClockFor(WorldState world) => new(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: _sink);
 

@@ -18,8 +18,9 @@ Em `Workplaces[]` e em `AuthoredHouseholds[]` (cenário e rotas ao vivo), opcion
 - O desenho gira inteiro com o lote e vira o prédio de verdade: paredes, cômodos, leitos, postos de trabalho e pontos de uso saem dele
   (`DrawnPlanRules.CountsOf`). `MaxVacancies` fica opcional: vale o número de postos; pedir mais que isso é recusado.
 - Prédio desenhado sobe antes dos outros: um local sem planta não toma o lugar do desenho.
+- Em mundo com relevo (#308) o chão da planta é nivelado como o de todo lote. Se o local cava (`Mine` na receita), o prédio vai para junto do veio, desenhado ou não.
 
-**Recusas, com o campo e o motivo**: colide com o prédio N · há água em (x, y) · sai do mapa · cai no largo da praça (AD-421) · a porta não dá para fora / não alcança a rua ·
+**Recusas, com o campo e o motivo**: colide com o prédio N · há água em (x, y) · encosta íngreme demais · mina ou gruta · sai do mapa · cai no largo da praça (AD-421) · a porta não dá para fora / não alcança a rua ·
 escada solta, faltando ou em cima da porta · cômodo sem porta que leve à rua ou à escada · móvel fora do catálogo, fora do piso, sobre outro
 ou bloqueando a passagem · tipo de cômodo que o lugar não tem.
 

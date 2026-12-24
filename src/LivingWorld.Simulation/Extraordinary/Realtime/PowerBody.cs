@@ -41,7 +41,7 @@ public static class PowerBody
     internal static double StarFactor(WorldState world, ExtraordinaryCarrierState carrier)
     {
         double star = EnvironmentOf(world).Star;
-        foreach (string effect in PowerEffects.Of(world, carrier))
+        foreach (string effect in PowerEffects.Declared(world, carrier)) // o que a fraqueza corta sai da recuperação inteira
             if (Native(world, carrier, effect, out var native)) return Math.Clamp(star / native.Star, 0.1, 10);
         return star;
     }

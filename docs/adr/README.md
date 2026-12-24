@@ -71,3 +71,4 @@ conteúdo de ADR para dentro dele.
 | [0064](ADR-0064-tectonica-do-planeta.md) | Tectônica do planeta como dado: placas derivam relevo de continente, terra e mar, vulcão e sismo | proposto |
 | [0065](ADR-0065-ritmo-pessoal-no-mundo-grande.md) | Ritmo pessoal no mundo grande (estado, turno do lugar, luz do motor), sem tabela global de horas nem janela de saída | proposto |
 | [0066](ADR-0066-pacote-distribuivel.md) | Pacote distribuível: zip por plataforma, servidor self-contained, dados na pasta do usuário, release por tag | aceito |
+| [0082](ADR-0082-cultura-como-estado.md) | Cultura como estado: valores por pessoa e por cidade em eixos de dado, deriva anual e cisão; desligada por padrão | aceito |
