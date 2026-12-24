@@ -23,6 +23,9 @@ public static class ArrivalSpot
         return (FreeStreetCell(world, npc, anchor, facing) ?? anchor, facing);
     }
 
+    /// <summary>A rua livre mais perto de <paramref name="cell"/> (#1166: quem atravessa chega ao mesmo lugar do outro lado); nulo = nenhuma ao alcance.</summary>
+    internal static CellCoord? Near(WorldState world, Npc npc, CellCoord cell) => FreeStreetCell(world, npc, cell, default);
+
     /// <summary>A soleira do lugar onde a pessoa vai dormir e o rumo para fora da porta; sem prédio, o centro da cidade (rumo zero).</summary>
     public static (CellCoord Doorstep, CellCoord Facing) Anchor(WorldState world, Npc npc)
     {

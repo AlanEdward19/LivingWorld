@@ -67,6 +67,7 @@ public static partial class ScenarioRunner
         new OutbreakSystem(),
         new TechDiscoverySystem(),
         new LivingWorld.Simulation.Invention.InventionSystem(),
+        new LivingWorld.Simulation.History.Towns.TownHistorySystem(), // #827: a fome do ano, contada uma vez
         new FactToReportConversionScheduler(),
         new BookRediscoverySystem(),
         new ColdArchiveSystem(),
@@ -123,6 +124,7 @@ public static partial class ScenarioRunner
         new LivingWorld.Simulation.Organizations.OrganizationSystem(), // #116: o mês das organizações, com laços, casas e cidades do mês já no lugar
         new PlayerSearchSystem(),
         new LivingWorld.Simulation.Cognition.DeathNews(), // #144: só por evento agendado
+        new LivingWorld.Simulation.Multiverse.PassageSystem(), // #1166: a travessia em etapas (só eventos agendados)
         new PossessionSystem(), // AD-197f: a disputa de vontade da posse comum (só eventos agendados)
         new PlayerWalkSystem(), // #248: o corpo conduzido anda a cada tick fino pelo rumo mantido (só eventos agendados)
         new BodyTaskSystem(), // #243: cortar lenha rende unidade a unidade, no instante em que sai (só eventos agendados)
