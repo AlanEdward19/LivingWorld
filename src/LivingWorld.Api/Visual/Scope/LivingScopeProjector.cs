@@ -188,7 +188,7 @@ public static class LivingScopeProjector
             ActionStartedAtTick = npc.ActionStartedAtTick,
             ActionTarget = target,
             Intent = npc.CurrentIntent,
-            IntentTarget = carrier is null ? intentTarget : null,
+            IntentTarget = intentTarget, // #201: o da pequena no colo é o de quem a leva: onde a rota acaba
             IntentKey = npc.IntentTarget,
         };
     }
