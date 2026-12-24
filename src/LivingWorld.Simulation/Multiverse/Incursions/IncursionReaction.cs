@@ -23,6 +23,8 @@ public static class IncursionReaction
     /// <summary>Parte dos dias em que um curioso vai de fato, e a janela do dia.</summary>
     private const double LookShare = 0.35;
     private const int LookFrom = 8, LookUntil = 18;
+    /// <summary>Até onde do lugar sorteado se procura chão firme para o ponto de contato.</summary>
+    private const int SpotCells = 24;
 
     public static double Courage(WorldState world, Npc npc, long tick) =>
         Nerve(world, npc, tick, FearWeight);
@@ -92,7 +94,7 @@ public static class IncursionReaction
                 {
                     if (Math.Max(Math.Abs(x), Math.Abs(y)) != ring) continue;
                     var cell = new CellCoord(center.X + x, center.Y + y);
-                    if (!world.Map.TryGetCell(cell, out _) || BuildingGroundIndex.Covered(world, cell) || world.IsExtraordinaryConstructCell(cell)) continue;
+                    if (!Ground(world, cell) || BuildingGroundIndex.Covered(world, cell) || world.IsExtraordinaryConstructCell(cell)) continue;
                     if (RestPlaceResolver.IsReachable(world.Map, npc.CurrentLocation, cell)) return cell;
                 }
         return null;
@@ -106,8 +108,16 @@ public static class IncursionReaction
         ulong hash = StableHash.Mix(key);
         var center = world.Cities.OrderByDescending(c => world.Npcs.Count(n => n.IsAlive && n.City == c.Id)).ThenBy(c => c.Id.Value).FirstOrDefault()?.Location
             ?? new CellCoord(world.Map.Width / 2, world.Map.Height / 2);
-        return OnMap(world, new CellCoord(center.X + (int)(hash % 13) - 6, center.Y + (int)((hash >> 8) % 13) - 6));
+        var spot = OnMap(world, new CellCoord(center.X + (int)(hash % 13) - 6, center.Y + (int)((hash >> 8) % 13) - 6));
+        for (int ring = 0; ring <= SpotCells; ring++) // no chão firme mais perto dali; se não há, ali mesmo
+            for (int y = -ring; y <= ring; y++)
+                for (int x = -ring; x <= ring; x++)
+                    if (Math.Max(Math.Abs(x), Math.Abs(y)) == ring && Ground(world, new CellCoord(spot.X + x, spot.Y + y))) return new CellCoord(spot.X + x, spot.Y + y);
+        return spot;
     }
+
+    /// <summary>Chão em que se fica de pé: é onde os mundos se tocam e aonde se vai olhar ou se refugiar.</summary>
+    private static bool Ground(WorldState world, CellCoord cell) => world.Map.TryGetCell(cell, out var ground) && !ground.HasWater;
 
     public static CellCoord OnMap(WorldState world, CellCoord cell) => new(Math.Clamp(cell.X, 0, world.Map.Width - 1), Math.Clamp(cell.Y, 0, world.Map.Height - 1));
 }

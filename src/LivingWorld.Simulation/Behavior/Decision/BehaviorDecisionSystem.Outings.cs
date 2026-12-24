@@ -84,7 +84,7 @@ public sealed partial class BehaviorDecisionSystem
         // #691: a fenda entre dois universos: o medroso sai da região (e não volta na folga), o curioso vai olhar
         if (world.Multiverse?.Incursions is not null && LivingWorld.Simulation.Multiverse.Incursions.IncursionReaction.Decides(world, npc, out var rift))
         {
-            _leisure = (world, npc.Id.Value, now, npc.CurrentLocation, rift);
+            _leisure = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, rift); // a saída guarda este destino no intento
             return rift;
         }
         if (_onDuty) return null;

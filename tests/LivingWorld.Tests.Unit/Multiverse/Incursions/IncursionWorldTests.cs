@@ -283,6 +283,22 @@ public class IncursionWorldTests
         Assert.True(with.Inside < without.Inside, $"com medo, na região, de {afraid.Count} horas de gente: {with.Inside} ({with.Doing}) contra {without.Inside} ({without.Doing})");
     }
 
+    /// <summary>O ponto de contato fica onde gente pisa: nunca na água, mesmo com um rio passando pelo centro.</summary>
+    [Fact]
+    public void Worlds_touch_on_firm_ground()
+    {
+        int wet = 0;
+        for (ulong seed = 1; seed <= 12; seed++)
+        {
+            var (world, _, _) = Village(Rules(), people: 5, seed: seed);
+            var center = world.Cities.OrderByDescending(c => world.Npcs.Count(n => n.City == c.Id)).ThenBy(c => c.Id.Value).First().Location;
+            wet += world.Map.Cells.Count(c => c.HasWater && Math.Abs(c.Coord.X - center.X) <= 6 && Math.Abs(c.Coord.Y - center.Y) <= 6);
+            for (int id = 0; id < 100; id++)
+                Assert.True(world.Map.TryGetCell(IncursionReaction.SpotFor(world, $"incursion-{id}"), out var cell) && !cell.HasWater, $"semente {seed}, incursion-{id}: na água");
+        }
+        Assert.True(wet > 0, "nenhuma água perto do centro: o teste não prova nada");
+    }
+
     [Theory]
     [InlineData(IncursionOutcomeKind.Averted, false)]
     [InlineData(IncursionOutcomeKind.Scarred, true)]
