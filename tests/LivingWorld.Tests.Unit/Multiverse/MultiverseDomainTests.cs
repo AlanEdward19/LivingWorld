@@ -72,6 +72,12 @@ public class MultiverseDomainTests
     [InlineData("""{"Multiverse":{"Artifacts":[{"ResourceId":0}]}}""", "Multiverse.Artifacts[0].ResourceId")]
     [InlineData("""{"Multiverse":{"Artifacts":[{"ResourceId":1,"Jump":false,"Cross":false}]}}""", "Multiverse.Artifacts[0]")]
     [InlineData("""{"Multiverse":{"MaxUniverse":2}}""", "MaxUniverse")]
+    [InlineData("""{"Multiverse":{"Words":{"Skills":null}}}""", "Multiverse.Words.Skills")]
+    [InlineData("""{"Multiverse":{"Words":{"Resources":[{"Id":0,"Key":"ferro"}]}}}""", "Multiverse.Words.Resources[0].Id")]
+    [InlineData("""{"Multiverse":{"Words":{"Skills":[{"Id":1,"Key":"a"},{"Id":1,"Key":"b"}]}}}""", "Multiverse.Words.Skills[1].Id")]
+    [InlineData("""{"Multiverse":{"Words":{"Skills":[{"Id":1,"Key":" "}]}}}""", "Multiverse.Words.Skills[0].Key")]
+    [InlineData("""{"Multiverse":{"Words":{"Skills":[{"Id":1,"Key":"a"},{"Id":2,"Key":"a"}]}}}""", "Multiverse.Words.Skills[1].Key")]
+    [InlineData("""{"Multiverse":{"Words":{"Professions":[{"Id":1,"Key":"a","Nearest":["b"]},{"Id":2,"Key":"b"}]}}}""", "Multiverse.Words.Professions[0].Nearest[0]")]
     public void Bad_block_is_refused_with_the_field_name(string json, string field)
     {
         var read = MultiverseScenarioBlock.Read(json);
@@ -96,5 +102,34 @@ public class MultiverseDomainTests
         Assert.Equal(2 * year, InstantGrid.Aim(calendar, rules, 2 * year + 3 * month + 5, now, 0)); // velho: só a virada de ano sobrou
         Assert.Equal(5 * year, InstantGrid.Aim(calendar, rules, now - month, now, 5 * year + 6 * month)); // antes da separação: a grade da mãe é a dela
         Assert.False(InstantGrid.Keeps(calendar, rules, now - 4 * calendar.HoursPerDay - 1, now));
+    }
+
+    /// <summary>#217: a cópia que uma linha fez dele morre e volta por si: a viagem do original não muda, nem quando é ele que morre depois.</summary>
+    [Fact]
+    public void The_copy_that_dies_and_comes_back_keeps_its_own_journey()
+    {
+        var (home, line) = (Guid.Parse("00000000-0000-0000-0000-000000000001"), Guid.Parse("00000000-0000-0000-0000-000000000002"));
+        var registry = new MultiverseRegistry(home, home);
+        registry.Add(home, null, UniverseKind.Foreign, "casa", 1, 1, 0, 100);
+        registry.Add(line, home, UniverseKind.Branch, "linha", 2, 1, 50, 80);
+        var person = new NpcId(7);
+        var original = new OpenCrossing("a", home, person, line);
+        var copy = new OpenCrossing("b", home, person, line, SplitAt: 9);
+        registry.Open(original);
+        registry.Open(copy);
+
+        registry.Died(copy, "Ana", 60);
+        Assert.Equal([original], registry.Crossings);
+        var lost = Assert.Single(registry.Lost);
+        Assert.Equal(9UL, lost.SplitAt);
+        registry.CameBack(lost, copy.Id, "Ana", 70);
+
+        Assert.Empty(registry.Lost);
+        Assert.Equal([original, copy], registry.Crossings);
+        Assert.Equal([("died", 60L), ("returned", 70L)], registry.Journal.Select(e => (e.Kind, e.AtMs[0])));
+
+        registry.Died(copy, "Ana", 75);
+        registry.Open(original with { Id = "c" }); // o original segue viajando: a cópia continua morta
+        Assert.Equal(9UL, Assert.Single(registry.Lost).SplitAt);
     }
 }

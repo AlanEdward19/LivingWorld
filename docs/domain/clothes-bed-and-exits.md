@@ -8,7 +8,8 @@ corpo do jogador no livre-arbítrio, por dado (AD-311, AD-312).
   abaixo dessa sujeira vai para a cama (o de ontem, mais uma noite); acima, não. O loader o recusa na peça de cima.
 - **Sem troca sem fim**: quem veste uma peça suja não a troca por outra do cesto do mesmo tipo (`NeedsChange`).
 - **A lavagem do fim da tarde deixa o último de fora**: o último pijama do dono que ainda se veste fica fora da
-  máquina se ele deita antes de secar (`BedBefore`, a mesma previsão de cama do #359); de manhã lava.
+  máquina se ele deita antes de secar (`BedBefore`, a mesma previsão de cama do #359, mais o sono que ele terá até
+  secar, #961: o vigia que deita à tarde antes do turno); de manhã lava.
 - **A previsão de cama lê o hábito circular**: `PersonRhythm.BedMin` é negativo antes da meia-noite; `Asleep` o
   normaliza para o dia (antes a cama das 21 h caía no dia anterior e a previsão não a via; vale também para o agasalho).
 - **A febre que pede cama** (`BodySymptoms.WantsRest`) pede o pijama como a noite (`Wanted`); quem deita por ela
@@ -80,5 +81,7 @@ sono 33 h -> 38 h (sem `sleepFirst`, 16 h), fome a 0 por 11 h -> 0, desmaios 3 -
 **#412** (`bedtime.chain`): de hora em hora cada cuidado de minutos ocupava uma hora e a rotina levava 4 a 5 h. Agora o seguinte
 começa quando o anterior acabou, dentro da mesma hora (`ObjectUsage.FollowOn`, só para quem quer a cama); o passo fino não muda. No
 mesmo mundo, em 4 sementes (`BedtimeChain412Tests`), a maior vigília do Seu Joaquim cai de 20–23 h para 16–18 h, e o sono sobe para 49 h.
+**#922**: quem começa na mesma hora cheia tem o corpo ainda na entrada da casa, e o banheiro trancado parecia vazio. Agora a vez
+da pessoa vem quando acaba o uso em curso do outro no cômodo (`Doors.TurnMs`): ninguém divide o uso privado, e ninguém muda de plano.
 **#475**: a mesma ida já com menos de `firstBelowDays` (1) dia de comida ([meal-routine](meal-routine.md)); quem espera o
 outro para o carinho na cama olha de novo no fim de `bedtime.waitMin` (antes, com o sono além da linha, uma hora depois).

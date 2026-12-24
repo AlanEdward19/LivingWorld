@@ -3,8 +3,10 @@ using System.Text;
 using System.Text.Json;
 using LivingWorld.Api.Visual.Projection;
 using LivingWorld.Api.Visual.Scope;
+using LivingWorld.Api.World;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Hosting;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.Options;
 
@@ -21,13 +23,13 @@ public static class RealtimeEndpoints
     {
         app.UseWebSockets();
 
-        app.MapGet("/visual/subscribe", (VisualScopeKind scope, string? refId, ViewerMode mode, long? playerNpcId, RealtimeGateway gateway, WorldState world, LivingWorld.Api.Visual.Observable.PresentationNameResolver names,
+        app.MapGet("/visual/subscribe", (VisualScopeKind scope, string? refId, ViewerMode mode, long? playerNpcId, RealtimeGateway gateway, WorldHost host, SavedWorldLibrary library, LivingWorld.Api.Visual.Observable.PresentationNameResolver names,
             IOptions<JsonOptions> json) =>
         {
-            var result = gateway.Snapshot(new VisualScope(scope, refId ?? ""), mode);
-            if (!result.IsSuccess) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            var visualScope = new VisualScope(scope, refId ?? "");
+            if (!gateway.Authorize(visualScope, mode).IsSuccess) return Results.StatusCode(StatusCodes.Status403Forbidden);
 
-            var projected = WithProjectedPayload(result.Value!, world, playerNpcId, names.For(world.PeriodId));
+            var projected = Projected(gateway, host, library, names, visualScope, mode, playerNpcId);
             // #237: escopo que não resolve (cidade/prédio inexistente ou refId inválido) não é um snapshot: 404, nunca payload nulo
             if (projected.Payload is null) return Results.NotFound();
             // #548: o mesmo JSON de Results.Ok, mas inteiro com Content-Length. Escrito aos poucos ele saía em pedaços de ~4 KB
@@ -45,17 +47,16 @@ public static class RealtimeEndpoints
             return result.IsSuccess ? Results.Json(result.Value, VisualWire.For(result.Value)) : Results.StatusCode(StatusCodes.Status403Forbidden);
         });
 
-        app.MapGet("/visual/sse", async (HttpContext http, VisualScopeKind scope, string? refId, ViewerMode mode, long? playerNpcId, RealtimeGateway gateway, WorldState world, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
+        app.MapGet("/visual/sse", async (HttpContext http, VisualScopeKind scope, string? refId, ViewerMode mode, long? playerNpcId, RealtimeGateway gateway, WorldHost host, SavedWorldLibrary library, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
         {
             var visualScope = new VisualScope(scope, refId ?? "");
-            var snapshot = gateway.Snapshot(visualScope, mode);
-            if (!snapshot.IsSuccess)
+            if (!gateway.Authorize(visualScope, mode).IsSuccess)
             {
                 http.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return;
             }
 
-            var projected = WithProjectedPayload(snapshot.Value!, world, playerNpcId, names.For(world.PeriodId));
+            var projected = Projected(gateway, host, library, names, visualScope, mode, playerNpcId);
             if (projected.Payload is null)
             {
                 http.Response.StatusCode = StatusCodes.Status404NotFound; // #237: escopo que não resolve não é snapshot
@@ -81,11 +82,10 @@ public static class RealtimeEndpoints
         // MapGet (não Map genérico) — o handshake de WebSocket é uma requisição GET
         // com header Upgrade; MapGet é o verbo correto E o único que o gerador de OpenAPI
         // consegue documentar (Map genérico fica sem verbo, invisível pro doc).
-        app.MapGet("/visual/ws", async (HttpContext http, VisualScopeKind scope, string? refId, ViewerMode mode, long? playerNpcId, RealtimeGateway gateway, WorldState world, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
+        app.MapGet("/visual/ws", async (HttpContext http, VisualScopeKind scope, string? refId, ViewerMode mode, long? playerNpcId, RealtimeGateway gateway, WorldHost host, SavedWorldLibrary library, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
         {
             var visualScope = new VisualScope(scope, refId ?? "");
-            var snapshot = gateway.Snapshot(visualScope, mode);
-            if (!snapshot.IsSuccess)
+            if (!gateway.Authorize(visualScope, mode).IsSuccess)
             {
                 http.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return;
@@ -97,7 +97,7 @@ public static class RealtimeEndpoints
                 return;
             }
 
-            var projected = WithProjectedPayload(snapshot.Value!, world, playerNpcId, names.For(world.PeriodId));
+            var projected = Projected(gateway, host, library, names, visualScope, mode, playerNpcId);
             if (projected.Payload is null)
             {
                 http.Response.StatusCode = StatusCodes.Status404NotFound; // #237: escopo que não resolve não é snapshot
@@ -121,6 +121,18 @@ public static class RealtimeEndpoints
                     await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
             }
         });
+    }
+
+    /// <summary>#921: a leitura do escopo com o mundo parado (a mesma trava do laço de tick, como <c>/entities</c>): a projeção liga e lê índices que o motor mantém, e ver a
+    /// tela não pode mudar o mundo. O cursor é tirado sob a mesma trava, então ele e a cena são do mesmo instante. Só para quem já foi autorizado.</summary>
+    private static VisualSnapshotEnvelope<object?> Projected(RealtimeGateway gateway, WorldHost host, SavedWorldLibrary library,
+        LivingWorld.Api.Visual.Observable.PresentationNameResolver names, VisualScope scope, ViewerMode mode, long? playerNpcId)
+    {
+        lock (library.Gate)
+        {
+            var world = host.Current;
+            return WithProjectedPayload(gateway.Snapshot(scope, mode).Value!, world, playerNpcId, names.For(world));
+        }
     }
 
     /// <summary>O snapshot inicial

@@ -38,6 +38,12 @@ const NAME_PIXEL_SIZE := 0.0015 ## #260: o nome tem tamanho fixo na tela (não i
 const NAME_FONT := 22
 ## Hora do mundo contínua (RouteClock), posta pelo renderizador a cada quadro: quem tem rota anda por ela.
 static var world_tick := 0.0
+const SkipVeil := preload("res://Scenes/skip_veil.gd")
+var _drawn := false ## #782: já passou um quadro à vista: quem acabou de nascer não tem de onde sumir
+static var world_skips := false ## #782: o tempo pula: quem teria de saltar some e volta no lugar (`skip_veil.gd`), posto pelo NpcRenderer
+static var world_leaps := false ## #782: o tempo pula ou o relógio do mundo saltou neste quadro: só então se olha quem saltaria
+var veil = null ## #782: SkipVeil de quem está sumindo, fora do desenho ou voltando; nulo quase sempre
+var wanted := true ## #782: à vista pelo dono da cena (andar em foco, casa em foco), fora o véu do pulo
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
 
@@ -910,6 +916,7 @@ func _sync_rig() -> void:
 	var on: bool = _rig != null and _rig.active
 	if want == on:
 		return
+	_calm = false # #1129: com o rig o pé alcança a célula vizinha: olha o chão de novo
 	if want:
 		if _rig == null:
 			_rig = Rig.new()
@@ -1217,6 +1224,8 @@ func set_fine(at: Vector2) -> void:
 		_to = to
 		_duration = 0.15
 		_t = 0.0
+		if heading.length() > Grid.units(SkipVeil.OWN_M) and veil == null and visible:
+			SkipVeil.arrive(self) # #782: o motor o pôs longe (o pulo do tempo); a câmera vai junto, e ele aparece aos poucos
 	position = Vector3(to.x, position.y, to.z) # #611: na margem, a altura é a do chão medido até o próximo quadro medir de novo
 	cell = Vector2i(floori(at.x), floori(at.y))
 
@@ -1232,6 +1241,7 @@ func move_to(new_cell: Vector2i, duration: float) -> void:
 	if frozen: # pausado (passo manual): sem caminhada, o NPC aparece no destino
 		position = _to
 		_t = 1.0
+		SkipVeil.put(self, _from) # #782: as primeiras mudanças do pulo chegam com o relógio ainda parado
 
 
 func is_moving() -> bool:
@@ -1279,20 +1289,38 @@ func set_hovered(hovered: bool) -> void:
 
 
 ## Movimento (posição e rumo): roda todo quadro para todo NPC, assim a caminhada dura exatamente o passo do servidor.
-func advance_motion(dt: float) -> void:
+func advance_motion(dt: float, plain := false) -> void:
+	_drawn = true
+	# #1129: parado, assentado e sem nada mudado desde o último quadro: não há conta a refazer (com véu, só quando é ele quem pede)
+	if _calm and (plain or veil == null) and avoid == avoid_goal and (_t >= 1.0 if walk == null else (walk.done and world_tick >= walk.done_at)) \
+			and transform == _calm_at and _frozen_at == _calm_at.origin and aloft == _calm_aloft:
+		return
+	_calm = false
+	# #782: `plain` é o próprio véu pedindo o movimento de sempre. #1129: quem está parado e à vista não tem o que saltar: não passa pela conta
+	if not plain and (veil != null or (world_leaps and not at_rest())):
+		SkipVeil.step(self, dt)
+		return
 	if frozen:
 		if _has_probe and (position != _frozen_at or _footing != (0.0 if in_air() else 1.0)): # #611: com o mundo em pausa também se pisa no chão (o mundo nasce pausado)
 			_on_ground()
 		return
 	if avoid != avoid_goal:
 		avoid = avoid.lerp(avoid_goal, minf(1.0, dt * 10.0))
+		if avoid.is_equal_approx(avoid_goal):
+			avoid = avoid_goal
 	if walk != null:
+		var turning := false
 		walk.step(world_tick)
-		position = walk.position + avoid * walk.taper
+		_go(walk.position + avoid * walk.taper)
 		if not far_lod and walk.heading.length_squared() > 0.0001:
-			rotation.y = lerp_angle(rotation.y, atan2(walk.heading.x, walk.heading.z), minf(1.0, dt * 10.0))
+			var to_yaw := atan2(walk.heading.x, walk.heading.z)
+			if absf(angle_difference(rotation.y, to_yaw)) > 0.0005: # #1129: já virado, não reescreve
+				turning = true
+				rotation.y = lerp_angle(rotation.y, to_yaw, minf(1.0, dt * 10.0))
 		if _has_probe:
 			_on_ground(dt)
+			if walk.done and not turning:
+				_calm_down()
 		return
 	if _t < 1.0:
 		_t = minf(1.0, _t + dt / _duration)
@@ -1304,6 +1332,88 @@ func advance_motion(dt: float) -> void:
 			rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), minf(1.0, dt * 10.0))
 	if _has_probe:
 		_on_ground(dt)
+		if _t >= 1.0:
+			_calm_down()
+
+
+## #1129: guarda como ficou quem está parado no plano: enquanto nada disto mudar, `advance_motion` não refaz nada. Na margem do rio
+## (`_in_relief`) o chão é medido todo quadro, como antes. `_frozen_at` cai quando a ação ou o terreno mudam (#611).
+var _calm := false
+var _calm_at := Transform3D.IDENTITY
+var _calm_aloft := false
+func _calm_down() -> void:
+	if ground_zone == null or _in_relief or avoid != avoid_goal or _footing != (0.0 if in_air() else 1.0) or not at_rest():
+		return
+	_calm = true
+	_calm_at = transform
+	_calm_aloft = aloft
+
+
+## #1129: parado no lugar dele: sem passo a dar e com a rota (se há) já andada até o fim. Enquanto for assim, nada nele salta.
+func at_rest() -> bool:
+	if walk == null:
+		return _t >= 1.0
+	return walk.done and world_tick >= walk.done_at and position.x == walk.position.x and position.z == walk.position.z
+
+
+## #1129: escrever a posição refaz a transformação das ~30 peças do corpo, mesmo com o valor igual: só escreve quando muda (a altura do
+## chão medido não conta como mudança: quem a põe é `_on_ground`).
+func _go(to: Vector3) -> void:
+	if _on_plane() != to:
+		position = to
+
+
+## À vista ou não, pelo dono da cena; quem está fora do desenho pelo pulo (#782) segue fora até voltar.
+func show_if(on: bool) -> void:
+	wanted = on
+	visible = on and (veil == null or veil.phase != SkipVeil.GONE)
+
+
+## #782: o que falta andar (unidades) e não cabe no passo de gente: a rota inteira que resta ou o passo corrido até a célula. O passo que
+## dá tempo de se ver (uma célula por segundo no mundo sem jogador) não conta.
+func trip_left() -> float:
+	if walk != null:
+		return 0.0 if walk.done else walk.total * (1.0 - walk.fraction(world_tick))
+	if _t >= 1.0 or _from.distance_to(_to) <= Grid.units(SkipVeil.RUN_MPS) * _duration:
+		return 0.0
+	return position.distance_to(_to)
+
+
+## #782: fora do desenho: vai direto para onde o motor diz, sem o atraso de quem andou até a rota nem o passo a dar.
+func settle(dt: float) -> void:
+	if walk != null:
+		walk.from_tick = walk.start_tick - walk.lead / walk.pace
+		if frozen: # em pausa `advance_motion` não anda a rota: sem isto a pessoa voltava no lugar velho e saltava ao retomar
+			walk.step(world_tick)
+			_go(walk.position + avoid * walk.taper)
+	else:
+		_t = 1.0
+		_go(_to)
+	advance_motion(dt, true)
+
+
+## #782: quanto o relógio da rota já passou de onde o corpo parado pela pausa está (unidades): o que ele saltaria ao retomar.
+func route_gap() -> float:
+	if not frozen or walk == null:
+		return 0.0
+	walk.step(world_tick)
+	return Vector2(walk.position.x - position.x, walk.position.z - position.z).length()
+
+
+## #782: o lugar do corpo na cena: sumindo ou fora do desenho pelo pulo, é para onde ele vai, não onde ainda se vê.
+func spot() -> Vector3:
+	return position if veil == null or walk != null else _to
+
+
+## #782: põe o corpo num lugar sem passo (a casa em foco); no pulo, some de onde estava em vez de saltar.
+func place(to: Vector3) -> void:
+	var was := position
+	position = to
+	_from = to
+	_to = to
+	_t = 1.0
+	if (world_skips and _drawn) or veil != null:
+		SkipVeil.put(self, was)
 
 
 ## #589: com o chão medido (`ground_probe`: a rampa, o degrau, a soleira), o corpo vai na altura média do chão entre os pés (meia passada

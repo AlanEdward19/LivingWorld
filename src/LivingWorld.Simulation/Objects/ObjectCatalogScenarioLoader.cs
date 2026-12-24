@@ -174,14 +174,16 @@ public static class ObjectCatalogScenarioLoader
             needCatalog = needCatalog with { Repair = repair.Value };
         }
 
-        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut, familyBeds.Value));
+        var making = MakingLoader.Parse(root["Making"], home.Value, needCatalog, careers.Value, moods.Value); // #304: depois da loja, da oficina e das aspirações
+        if (!making.IsSuccess) return Fail(making.Error!);
+        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut, familyBeds.Value, making.Value));
     }
 
     private static bool IsTypeKey(string key) =>
         key == "default" || int.TryParse(key, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int typeId)
         && typeId.ToString(System.Globalization.CultureInfo.InvariantCulture) == key;
 
-    /// <summary>#516: o bloco opcional <c>FamilyBeds</c> ({"&lt;tipo&gt;": {object, max}}): a cama que cada morador sem lugar nas camas da mobília ganha, e quantas cabem por casa.</summary>
+    /// <summary>#516: o bloco opcional <c>FamilyBeds</c> ({"&lt;tipo&gt;": {object, max, floorRest?}}): a cama que cada morador sem lugar nas camas da mobília ganha, e quantas cabem por casa.</summary>
     private static Result<IReadOnlyDictionary<string, FamilyBedRule>?> ParseFamilyBeds(JsonNode? node, List<ObjectDescriptor> objects)
     {
         static Result<IReadOnlyDictionary<string, FamilyBedRule>?> No(string why) => Result<IReadOnlyDictionary<string, FamilyBedRule>?>.Fail(why);
@@ -195,7 +197,14 @@ public static class ObjectCatalogScenarioLoader
             if (!TryString(rule["object"], out var id) || objects.Find(o => o.Id == id) is not { } bed) return No($"FamilyBeds.{key}.object: objeto '{rule["object"]}' não existe em Objects");
             if (bed.Uses?.Any(u => u.Action == (int)LivingWorld.Domain.Behavior.ActionType.Sleep) != true) return No($"FamilyBeds.{key}.object: '{id}' precisa de um uso de dormir (uses com action 1)");
             if (rule["max"] is not JsonValue mv || !mv.TryGetValue(out int max) || max is < 1 or > 32) return No($"FamilyBeds.{key}.max: inteiro de 1 a 32");
-            rules[key] = new FamilyBedRule(id, max);
+            double? floorRest = null; // #182
+            if (rule["floorRest"] is { } fr)
+            {
+                if (fr is not JsonValue fv || !fv.TryGetValue(out double floor) || floor is not (>= 0 and <= 1)) return No($"FamilyBeds.{key}.floorRest: número de 0 a 1");
+                floorRest = floor;
+            }
+
+            rules[key] = new FamilyBedRule(id, max, floorRest);
         }
 
         return Result<IReadOnlyDictionary<string, FamilyBedRule>?>.Ok(rules);

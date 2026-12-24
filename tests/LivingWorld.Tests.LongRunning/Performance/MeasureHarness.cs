@@ -55,6 +55,12 @@ public class MeasureHarness
         if (Environment.GetEnvironmentVariable("LW_MEASURE_CULTURE") == "1") world.UseCultures(new LivingWorld.Domain.Cultures.CultureRules());
         // LW_MEASURE_NO_INVENTION=1 desliga a invenção (AD-143): mede o custo dela na mesma árvore, com o mesmo código
         if (Environment.GetEnvironmentVariable("LW_MEASURE_NO_INVENTION") == "1") world.UseInvention(null);
+        // LW_MEASURE_CHEMISTRY=1 liga o bloco opcional Invention.Chemistry (#177): mede o custo dele ligado
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_CHEMISTRY") == "1")
+            world.UseInvention((world.InventionRules ?? LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultInventionRules) with { Chemistry = new LivingWorld.Domain.Invention.ChemistryRules() });
+        // LW_MEASURE_CARGO=1 liga a carga como coisa física (#176): peça num lugar só, tampa, material, peixe e vista
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_CARGO") == "1" && world.InventionRules is { } invention)
+            world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(invention));
         // LW_MEASURE_MULTIVERSE=1 liga o bloco Multiverse (#690): mede o custo dele na mesma árvore
         if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "1") world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules());
         // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo
@@ -63,7 +69,7 @@ public class MeasureHarness
 
     /// <summary>ADR-0073: LW_MEASURE_POWERS=plain mede com um poder antigo em 1 de cada 20 pessoas; =realtime dá às mesmas o poder com energia, formas,
     /// golpe, reação da cidade e origens. Os dois braços comparados separam o custo dos blocos novos do custo de ter poderes. O sufixo
-    /// <c>-none</c> declara o mesmo dado sem ninguém com poder.</summary>
+    /// <c>-none</c> declara o mesmo dado sem ninguém com poder; <c>-sight</c> soma ver através de parede e o bloco <c>Conduct</c> (#825).</summary>
     private static string? Powers => Environment.GetEnvironmentVariable("LW_MEASURE_POWERS") is { Length: > 0 } mode ? mode : null;
 
     private static LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? MeasuredPowers()
@@ -81,7 +87,9 @@ public class MeasureHarness
               , "Origins": { "Emitters": [{ "Id": "pedra", "Type": "brasa", "Source": "place:5:5", "RadiusM": 30, "DosePerHour": 1 }],
               "Exposures": [{ "Type": "brasa", "Threshold": 1000, "Powers": ["medido"], "DecayPerDay": 10 }] }
               """ : "";
-        string effects = real ? "\"attribute.strength:2\", \"combat.beam:luz:40:10\"" : "\"attribute.strength:2\"";
+        bool sight = mode.EndsWith("-sight", StringComparison.Ordinal);
+        if (sight) origins += """, "Conduct": { "SightM": 100, "DefenseSeconds": 90, "SeenStrikes": true }""";
+        string effects = (real ? "\"attribute.strength:2\", \"combat.beam:luz:40:10\"" : "\"attribute.strength:2\"") + (sight ? ", \"perception.see-through:30\"" : "");
         string reaction = real ? ", \"Reaction\": \"fear:40\"" : "";
         var loaded = LivingWorld.Simulation.Extraordinary.Culture.ExtraordinaryScenarioLoader.Load($$"""
             { "Extraordinary": { "Enabled": true, "Descriptors": [{ "Id": "medido", "Source": "medida", "Mode": "Active", "Reliability": "Guaranteed",

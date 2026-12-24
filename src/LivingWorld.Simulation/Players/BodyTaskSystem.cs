@@ -98,15 +98,27 @@ public sealed class BodyTaskSystem : ISimulationSystem
             return;
         }
 
-        if (parts.Length == 3 && parts[2] is "oa" or "ob" && long.TryParse(parts[0], out long outingNpc) && long.TryParse(parts[1], out long outingAt))
+        if (parts.Length == 3 && parts[2] is "oa" or "ob" or "op" && long.TryParse(parts[0], out long outingNpc) && long.TryParse(parts[1], out long outingAt))
         {
-            if (world.FindNpc(new NpcId(outingNpc)) is { } outer) LivingWorld.Simulation.Objects.PastimeOuting.Event(world, ctx, outer, outingAt, parts[2]); // #297: a caminhada, a loja olhada
+            if (world.FindNpc(new NpcId(outingNpc)) is { } outer) LivingWorld.Simulation.Objects.PastimeOuting.Event(world, ctx, outer, outingAt, parts[2]); // #297: a caminhada, a loja olhada; #1027: a feira
             return;
         }
 
         if (parts.Length == 3 && parts[2] == "vo" && long.TryParse(parts[0], out long sickId))
         {
             if (world.FindNpc(new NpcId(sickId)) is { IsAlive: true } sick) LivingWorld.Simulation.Objects.Vomiting.At(world, ctx, sick); // #322: a náusea forte leva ao vaso
+            return;
+        }
+
+        if (parts.Length == 4 && parts[2] is PossessionPursuit.StartKind or PossessionPursuit.StepKind && long.TryParse(parts[0], out long angryId) && long.TryParse(parts[1], out long setOut) && long.TryParse(parts[3], out long possessed))
+        {
+            if (world.FindNpc(new NpcId(angryId)) is { IsAlive: true } angry) PossessionPursuit.Step(world, ctx, angry, setOut, possessed, starts: parts[2] == PossessionPursuit.StartKind); // #954: quem vai até o corpo possuído
+            return;
+        }
+
+        if (parts.Length == 4 && parts[2] == PossessionWitness.TellKind && long.TryParse(parts[0], out long teller) && long.TryParse(parts[1], out long rumoredMs) && long.TryParse(parts[3], out long strange))
+        {
+            PossessionWitness.TellLater(world, ctx, teller, rumoredMs, strange); // #1059: o boato espera quem mora junto acordar ou voltar
             return;
         }
 
