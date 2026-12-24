@@ -190,6 +190,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             }
             // #234: quem apanhou do jogador e marcou o revide (ou acode a quem pediu ajuda) golpeia na hora marcada
             if (npc.Combat is { RetaliateAtMs: > 0 }) LivingWorld.Simulation.Players.PlayerCombat.OnWake(world, ctx, npc, nowMs);
+            if (!npc.IsAlive && LivingWorld.Simulation.Extraordinary.Realtime.PowerToll.Weighs(world, npc)) continue; // #1158: o poder com que revidou o matou
             // AD-197f: a disputa de vontade da posse comum é checada quando o possuído desperta (sem evento agendado)
             if (npc.Will is { Controlled: true }) LivingWorld.Simulation.Players.PossessionContest.OnWake(world, ctx, npc, now);
             else if (npc.Will is { Dazed: true }) LivingWorld.Simulation.Players.PossessionContest.OnWakeDazed(world, npc, now); // #63: retoma o corpo quando a vontade volta
@@ -203,6 +204,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             bool justCompleted = TryCompleteAction(
                 world, npc, rules, catalog, now, nowMs, marketIndex, ctx, occupancy,
                 cityPopulationCache, cityBoundsCache);
+            if (!npc.IsAlive && LivingWorld.Simulation.Extraordinary.Realtime.PowerToll.Weighs(world, npc)) continue; // #1158: morreu de usar o próprio poder
             if (unsettled) StandWhereTheBodyIs(world, npc, now, nowMs, occupancy); // #317
             if (npc.ExtraNeeds is not null)
             {
