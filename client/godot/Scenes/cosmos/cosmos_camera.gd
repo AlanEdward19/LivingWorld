@@ -31,6 +31,7 @@ var yaw_goal := 0.0
 var pitch_goal := 0.0
 var map_yaw := PI / 4.0 ## giro e inclinação da câmera do mapa na hora em que ela entregou
 var map_offset := Vector2.ZERO ## do centro do mapa ao alvo da câmera do mapa (m, leste/sul)
+var hold := -INF ## #1087: a viagem para casa não desce deste nível enquanto a cidade não está montada
 var route := {} ## viagem: {universe, system, body, level}
 var follow: Callable = Callable() ## #1181: segue algo: devolve onde ele está agora (m, como `positions`), ou vazio
 var follow_level := true ## a altura também é dela: enquadra o que se segue e o corpo em foco, até o jogador mexer na roda
@@ -126,8 +127,8 @@ func _step_route() -> void:
 		return
 	if _pan_t < 1.0:
 		return
-	goal = clampf(route.level, floor_level(), Scale.MULTIVERSE)
-	if absf(level - goal) < 0.01:
+	goal = clampf(maxf(route.level, hold), floor_level(), Scale.MULTIVERSE)
+	if hold <= route.level and absf(level - goal) < 0.01:
 		route = {}
 
 

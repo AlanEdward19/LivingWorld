@@ -14,6 +14,7 @@ const GROUND := 0.5 ## refletância de um chão comum: onde a luz do mapa é med
 const QUIET_AT := 0.08 ## nível em que a cidade já não se ouve (o mapa sai da tela junto)
 const WATER := 4 ## a cor da água em TERRAIN_COLORS
 const SHADOW := 120.0 ## alcance da sombra do sol no jogo (`app_ui.gd`)
+const TOWN_NEAR := 6 ## a queda a até tantas células da beira de uma vila pequena ainda a tem à vista
 const CROWN := Color(0.325, 0.55, 0.2475) ## a copa de verão (a média do sorteio de `scenery.gd`)
 
 var app
@@ -25,6 +26,9 @@ var _held := false
 var _zoom := 0.0 ## o zoom do mapa na hora em que a visão abriu: é para ele que se volta
 var _help := true
 var _covered := false
+var _city := "" ## #1087: a cidade pedida durante a descida; vazio = nenhuma
+var _called := false ## já houve uma nesta visão: o escopo de cidade é desta viagem, não de quem entrou por outro caminho
+var _zoom_before := 0.0
 var _tasks: Array[int] = []
 var _voices := {} ## os sons da cidade -> volume que tinham na subida
 var _city_sang := true
@@ -36,7 +40,7 @@ func _init(p_app) -> void:
 
 ## A visão segue valendo? (mesma regra da porta)
 func still_allowed() -> bool:
-	return app.rig != null and app.rig.mode == app.rig.ISO and app.store.kind == "World"
+	return app.rig != null and app.rig.mode == app.rig.ISO and (app.store.kind == "World" or _called)
 
 
 ## `tick`: o do jogo no momento em que o servidor disse a hora. Quem reabre horas depois usa o par antigo, nunca a hora velha com o tique novo.
@@ -194,10 +198,69 @@ func hold_map(u: float, height_m: float, covered: bool) -> void:
 	if covered != _covered:
 		_covered = covered
 		app.get_viewport().disable_3d = covered
-		var mode := Node.PROCESS_MODE_DISABLED if covered else Node.PROCESS_MODE_INHERIT
-		for layer in [app.world_view, app.sky_life, app.ambience]: # parado, o som da cidade também pausa onde estava
-			if layer != null:
-				layer.process_mode = mode
+		_set_modes()
+
+
+## #1087: a cidade de destino é pedida e montada enquanto o mapa está coberto. O jogador chega com ela pronta, e não num terreno vazio.
+func call_city(id: String) -> void:
+	_city = id
+	_zoom_before = _zoom
+	_called = true
+	app.enter_scope("City", id) # sem await: com o servidor lento, quem espera é a câmera, no alto
+	_set_modes()
+
+
+## A viagem mudou de destino: o mapa volta a ser o do mundo.
+func leave_city() -> void:
+	_city = ""
+	_zoom = _zoom_before
+	app.enter_scope("World", "")
+	_set_modes()
+
+
+## O mapa do mundo já voltou, depois de `leave_city`?
+func map_ready() -> bool:
+	return app.store.kind == "World" and not app.world_view.staging
+
+
+## O servidor não trouxe a cidade a tempo: quem joga fica sabendo. O aviso some sozinho quando ela chega (`session.on_snapshot`).
+func city_late(name: String) -> void:
+	app.banner.text = "%s está demorando a chegar do servidor. Você está no mapa do mundo; a cidade abre assim que vier." % (name if name != "" else "A cidade")
+	app.banner.visible = true
+
+
+## A cidade pedida está inteira na cena: camadas, casas, malhas e chão?
+func city_ready(id: String) -> bool:
+	var scene = app.world_view
+	return app._city_drawn(id) and not scene.staging and scene.buildings.pending_count() == 0 and scene.buildings.batches.pending() == 0 and not scene.ground.drawing()
+
+
+## A cidade que se vê com esta célula no meio da tela, a mais perto; "" = nenhuma.
+func town_by(cell: Vector2i) -> String:
+	var best := ""
+	var least := INF
+	for id in app.store.cities:
+		var box: Rect2i = app.store.cities[id].bounds
+		var away := Vector2(cell - box.get_center()).length()
+		if away < least and box.size != Vector2i.ZERO and box.grow(maxi(maxi(box.size.x, box.size.y) / 2, TOWN_NEAR)).has_point(cell):
+			least = away
+			best = String(id)
+	return best
+
+
+## Põe a câmera do mapa no enquadramento da cidade: é para ele que a descida vai. Com `spot` (#1181), a altura é a dela e o meio é essa célula.
+func settle_city(spot := Vector2i(-1, -1)) -> void:
+	app.rig.target = Grid.on_ground(app.city_center() if spot.x < 0 else Grid.flat(spot)) # #308: a cidade pode estar num patamar da serra
+	app.rig._goal_active = false
+	app.rig.set_zoom(app.rig._zoom_goal)
+	_zoom = app.rig.zoom_size
+
+
+## Coberto, o mapa para; menos a cena enquanto monta a cidade que vai aparecer.
+func _set_modes() -> void:
+	for layer in [app.world_view, app.sky_life, app.ambience]: # parado, o som da cidade também pausa onde estava
+		if layer != null:
+			layer.process_mode = Node.PROCESS_MODE_DISABLED if _covered and not (_city != "" and layer == app.world_view) else Node.PROCESS_MODE_INHERIT
 
 
 func release_map() -> void:
