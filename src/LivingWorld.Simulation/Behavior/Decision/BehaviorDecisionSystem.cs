@@ -135,6 +135,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
             // #255: quem usa um objeto da casa (banho, vaso, TV...) fica nisso até acabar; o fim do uso o acorda, a decisão da hora não o tira dali
             LivingWorld.Simulation.Objects.ObjectUsage.SettleDue(world, ctx, npc);
+            LivingWorld.Simulation.Objects.ObjectUsage.SettleHousemates(world, ctx, npc); // #1147: a peça que quem mora junto já largou não parece ocupada
             if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.SocialInteractions.Action }) LivingWorld.Simulation.Objects.SocialInteractions.SettleDue(world, ctx, npc); // #259
             // #298 (#320): o desmaio vencido acorda aqui (tonto, o episódio do dado), antes de a decisão da hora pôr outro uso no lugar: o evento de volta a si da mesma hora pode vir depois
             if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.Fainting.FaintAction } fainted && nowMs >= fainted.UntilMs) LivingWorld.Simulation.Objects.Fainting.Wake(world, ctx, npc, fainted.StartedAtMs);
@@ -407,7 +408,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc) && !LivingWorld.Simulation.Objects.ObjectUsage.HasCriticalNeed(world, npc, nowMs, LivingWorld.Simulation.Objects.Groceries.CriticalFirst(world, npc, nowMs))
                     && LivingWorld.Simulation.Objects.Groceries.ShopsFirst(world, ctx, npc, nowMs, woke: justCompleted && npc.CurrentAction == ActionType.Sleep);
                 // #412 (bedtime.chain): de hora em hora a rotina da noite cabe na hora: o cuidado seguinte começa quando o anterior acabou, e só o que passa de agora ocupa a próxima
-                long freeMs = candidate == ActionType.Sleep && LivingWorld.Simulation.Objects.ObjectUsage.Chains(world, npc, nowMs) ? npc.StepReadyAtMs : nowMs;
+                bool bedChain = candidate == ActionType.Sleep && LivingWorld.Simulation.Objects.ObjectUsage.Chains(world, npc, nowMs);
+                // #1147: a necessidade crítica também não espera a hora cheia: quem passou a hora à toa em casa vai ao vaso assim que ele vaga, e come em seguida
+                long freeMs = bedChain ? npc.StepReadyAtMs : LivingWorld.Simulation.Objects.ObjectUsage.PressingSinceMs(world, npc, nowMs) ?? nowMs;
                 bool cared, caredBefore;
                 int chained = 0;
                 do
@@ -450,7 +453,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     if (!cared && npc.ExtraNeeds is not null && (npc.ControllerId is not null || (candidate is ActionType.Idle or ActionType.Socialize or ActionType.Sleep or ActionType.Eat || beforeShift) && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc))
                         && LivingWorld.Simulation.Objects.CriticalNeeds.OnWake(world, ctx, npc, nowMs)) cared = true;
                     if (!cared || freeMs >= nowMs || ++chained > MaxChainedCares || npc.BodyTask is null || !LivingWorld.Simulation.Objects.ObjectUsage.FollowOn(world, ctx, npc, freeMs, nowMs)) break;
-                    freeMs = npc.StepReadyAtMs;
+                    freeMs = bedChain || LivingWorld.Simulation.Objects.ObjectUsage.PressingSinceMs(world, npc, nowMs) is not null ? npc.StepReadyAtMs : nowMs;
                     tended = shopped = false;
                 }
                 while (true);
