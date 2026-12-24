@@ -26,6 +26,9 @@ public sealed partial class WorldState
     internal LivingWorld.Simulation.Climate.WorldPlace Place => _place ??= LivingWorld.Simulation.Climate.WorldPlace.Of(ClimateRules);
     private LivingWorld.Simulation.Climate.WorldPlace? _place;
 
+    /// <summary>#317: o vento de tempestade de hoje, hora a hora (derivado do caminho dela: fora do snapshot e do hash). Todo NPC pergunta por ele.</summary>
+    internal LivingWorld.Simulation.Climate.Gales.DayWind? GaleDay { get; set; }
+
     /// <summary>A poeira no ar, o apagão e até onde a agenda do céu foi feita. Nulo sem o bloco: omitido do snapshot e do hash.</summary>
     [Canonical, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SkyLedger? Sky { get; private set; }
