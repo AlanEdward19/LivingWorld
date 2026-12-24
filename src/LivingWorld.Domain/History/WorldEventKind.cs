@@ -564,6 +564,15 @@ public enum WorldEventKind
     /// <summary>#166: por medo da doença, uma casa com doente se fechou — payload: <c>casaId|quemDecidiuId|doenteId|doençaId</c>.</summary>
     HouseholdQuarantined,
 
+    /// <summary>#179: nasceu um animal de tração numa casa — payload: <c>animalId|espécie|casaId|cidadeId</c>.</summary>
+    DraftAnimalBorn,
+
+    /// <summary>#179: morreu um animal de tração — payload: <c>animalId|espécie|casaId|cidadeId|causa (fome, velhice, doenca, solto)</c>.</summary>
+    DraftAnimalDied,
+
+    /// <summary>#179: uma casa vendeu um animal de tração a outra — payload: <c>animalId|espécie|casaVendedoraId|casaCompradoraId|preço</c>.</summary>
+    DraftAnimalSold,
+
     /// <summary>#1155: alguma coisa enfraqueceu um portador à vista de quem não sabia — payload: <c>npcId|tipo</c>.</summary>
     PowerWeakened,
 }
