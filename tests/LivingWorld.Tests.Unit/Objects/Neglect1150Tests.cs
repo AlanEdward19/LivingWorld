@@ -169,7 +169,7 @@ public class Neglect1150Tests
     }
 
     [Theory]
-    [InlineData("""{ "fun": 1 }""", "Illness.profiles[0].neglect.fun")]
+    [InlineData("""{ "nada": 1 }""", "Illness.profiles[0].neglect.nada")]
     [InlineData("""{ "bladder": 51 }""", "Illness.profiles[0].neglect.bladder")]
     [InlineData("[1]", "Illness.profiles[0].neglect")]
     public void A_wrong_neglect_is_refused_with_its_path(string neglect, string path)

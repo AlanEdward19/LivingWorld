@@ -73,7 +73,7 @@ public static class IllnessLoader
                 if (ng is not JsonObject no) return Fail($"{at}.neglect: {{necessidade: casos a mais por ano}}");
                 neglect = new SortedDictionary<string, double>(StringComparer.Ordinal);
                 foreach (var (need, v) in no)
-                    if (needs?.Any(d => d.Id == need && d.Effects?.Any(e => e.Target == NeedEffectTargets.Sickness) == true) != true) return Fail($"{at}.neglect.{need}: necessidade de Needs com um efeito de alvo {NeedEffectTargets.Sickness}");
+                    if (needs?.Any(d => d.Id == need) != true) return Fail($"{at}.neglect.{need}: necessidade de Needs"); // a que o cenário redefiniu sem o alvo sickness fica sem o risco
                     else if (!Number(v, out var extra) || extra is < 0 or > 50) return Fail($"{at}.neglect.{need}: casos a mais por ano, de 0 a 50");
                     else neglect[need] = extra;
             }
