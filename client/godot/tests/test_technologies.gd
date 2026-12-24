@@ -120,12 +120,12 @@ func test_the_button_appears_only_when_the_culture_has_technologies() -> void:
 
 	await app.select_npc(8)
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, false, "cultura sem tecnologias: sem botão")
+	eq(app.npc_panel.has_technologies, false, "cultura sem tecnologias: sem botão")
 
 	await app.select_npc(7)
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, true, "cultura com tecnologias: botão")
-	_find_button(app.npc_panel, "Tecnologias da cultura").pressed.emit()
+	eq(app.npc_panel.has_technologies, true, "cultura com tecnologias: botão")
+	check(await app.inspector.choose("technologies"), "a ficha oferece a janela")
 	await tree.process_frame
 	eq(app.technology.is_open, true)
 	eq(app.technology.culture_id, 1, "abre a cultura do NPC")
@@ -138,7 +138,7 @@ func test_the_button_appears_only_when_the_culture_has_technologies() -> void:
 
 	await app.select_npc(8)
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, false, "trocar para cultura sem tecnologia esconde o botão")
+	eq(app.npc_panel.has_technologies, false, "trocar para cultura sem tecnologia esconde o botão")
 	app.queue_free()
 
 
@@ -191,13 +191,13 @@ func test_a_probe_error_hides_the_button_and_a_stale_probe_is_ignored() -> void:
 	await tree.process_frame
 	slow.release.emit()
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, true, "cultura 1 com tecnologias")
+	eq(app.npc_panel.has_technologies, true, "cultura 1 com tecnologias")
 
 	slow.on("GET /cultures/1/technologies", {"status": 500, "body": null})
 	slow.release.emit()
 	await app.select_npc(7)
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, false, "erro na checagem: botão oculto")
+	eq(app.npc_panel.has_technologies, false, "erro na checagem: botão oculto")
 
 	slow.on("GET /cultures/1/technologies", {"status": 200, "body": TECHS})
 	app.select_npc(7) # a checagem da cultura 1 fica pendente (transporte lento)
@@ -206,7 +206,7 @@ func test_a_probe_error_hides_the_button_and_a_stale_probe_is_ignored() -> void:
 	await tree.process_frame
 	slow.release.emit() # a resposta antiga da cultura 1 chega agora
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, false, "a resposta velha da cultura 1 não acende o botão da cultura 2")
+	eq(app.npc_panel.has_technologies, false, "a resposta velha da cultura 1 não acende o botão da cultura 2")
 	app.queue_free()
 
 
@@ -218,12 +218,12 @@ func test_a_server_error_in_the_probe_hides_the_button_for_real() -> void:
 	await app.start(transport, false)
 	await app.select_npc(7)
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, true, "com tecnologias: botão")
+	eq(app.npc_panel.has_technologies, true, "com tecnologias: botão")
 
 	transport.on("GET /cultures/1/technologies", {"status": 500, "body": null})
 	await app.select_npc(7)
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, false, "5xx na checagem: sem botão")
+	eq(app.npc_panel.has_technologies, false, "5xx na checagem: sem botão")
 	app.queue_free()
 
 
