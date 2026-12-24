@@ -5,7 +5,7 @@
         {
           "depthMeters": "number",
           "dug": "number",
-          "heap": {
+          "heap?": {
             "heightMeters": "number",
             "radiusMeters": "number",
             "x": "number",
@@ -13,13 +13,13 @@
           },
           "left": "number",
           "resourceId": "number",
-          "resourceName": "string",
+          "resourceName?": "string",
           "shaft": "boolean",
           "x": "number",
           "y": "number"
         }
       ],
-      "mouth": {
+      "mouth?": {
         "x": "number",
         "y": "number"
       },

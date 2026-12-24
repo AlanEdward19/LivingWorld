@@ -287,6 +287,28 @@ func _hilly_app() -> Node:
 	return app
 
 
+## A mina como o motor a responde depois da primeira célula: só o poço tem monte (`heap` nulo nas outras), e a esgotada não tem boca.
+func test_a_mine_past_its_first_cell_passes_the_contract_and_is_drawn() -> void:
+	var app = await _hilly_app()
+	check(await wait_until(func(): return Grid.hilly() and app.world_view.mines.caves.size() == 1), "o relevo chegou")
+	var mines = app.world_view.mines
+	var before: int = mines._mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()
+	var cut := {"x": 6, "y": 6, "depthMeters": 1.3, "dug": 1000, "resourceId": 6, "resourceName": "Minério de ferro", "left": 0, "shaft": true,
+		"heap": {"x": 8, "y": 8, "radiusMeters": 1.2, "heightMeters": 0.84}}
+	var next := {"x": 7, "y": 6, "depthMeters": 1.2, "dug": 1000, "resourceId": 6, "resourceName": null, "left": 3, "shaft": false, "heap": null}
+	app.api.transport.on("GET /world/mines", {"status": 200, "body": {"mines": [
+		{"workplaceId": 2, "spent": false, "mouth": {"x": 6, "y": 6}, "cuts": [cut, next]}, {"workplaceId": 3, "spent": true, "mouth": null, "cuts": []}]}})
+	app.api.validate_shapes = true # como no jogo: a resposta fora do contrato é recusada inteira
+	var response: Dictionary = await app.api.world_mines()
+	check(response.ok, "o contrato aceita a resposta: %s" % [response.errors])
+	await app.refresh_mines()
+	eq(mines.mine_list.size(), 2, "as minas chegaram ao desenho")
+	eq(mines.mines.keys(), [2], "só a que tem boca responde ao mouse")
+	check(mines._mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() > before, "o poço e o monte entraram na malha")
+	app.queue_free()
+	await tree.process_frame
+
+
 func test_the_keys_open_the_section_and_the_cave_and_give_the_view_back() -> void:
 	var app = await _hilly_app()
 	check(await wait_until(func(): return Grid.hilly() and app.world_view.mines.caves.size() == 1), "o relevo e a boca da gruta chegaram")
