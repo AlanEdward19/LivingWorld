@@ -7,7 +7,7 @@ using LivingWorld.Domain.Shared;
 namespace LivingWorld.Simulation.Scenarios;
 
 /// <summary>#183: os costumes que mudam de uma época para outra e que o período pode declarar, cada bloco por cima do padrão do motor
-/// (<see cref="RuleBlock"/>): <c>Family</c> (riscos do parto, namoro, casa nova), <c>Unions</c> (separação, luto, tabu, intimidade),
+/// (<see cref="RuleBlock"/>): <c>Family</c> (riscos do parto, namoro, casa nova, resguardo), <c>Unions</c> (separação, luto, tabu, intimidade),
 /// <c>Invention</c> e <c>CropYear</c> (a lavoura do ano agrícola). Bloco ausente = o padrão, como sempre foi.</summary>
 internal sealed record PeriodCustoms(FamilyRules Family, InventionRules? Invention, AgricultureRules Agriculture)
 {
@@ -41,13 +41,13 @@ internal sealed record PeriodCustoms(FamilyRules Family, InventionRules? Inventi
     }
 }
 
-/// <summary>#183: os números de família que o período declara no bloco <c>Family</c>.</summary>
+/// <summary>#183: os números de família que o período declara no bloco <c>Family</c>; <c>Care</c> é o resguardo e o cuidado do idoso (#151), nulo = desligado.</summary>
 internal sealed record FamilyNorms(
     double MaternalDeathRisk, double InfantDeathRisk, double CourtshipThreshold, int CourtshipDurationDays,
-    double UpbringingWealthWeight, IReadOnlyDictionary<int, long> MarriageInitialStock)
+    double UpbringingWealthWeight, IReadOnlyDictionary<int, long> MarriageInitialStock, HouseholdCareRules? Care)
 {
     public static FamilyNorms Of(FamilyRules r) => new(
-        r.MaternalDeathRisk, r.InfantDeathRisk, r.CourtshipThreshold, r.CourtshipDurationDays, r.UpbringingWealthWeight, r.MarriageInitialStock);
+        r.MaternalDeathRisk, r.InfantDeathRisk, r.CourtshipThreshold, r.CourtshipDurationDays, r.UpbringingWealthWeight, r.MarriageInitialStock, r.Care);
 
     public FamilyRules Over(FamilyRules r) => this == Of(r) ? r : r with
     {
@@ -57,6 +57,7 @@ internal sealed record FamilyNorms(
         CourtshipDurationDays = CourtshipDurationDays,
         UpbringingWealthWeight = UpbringingWealthWeight,
         MarriageInitialStock = MarriageInitialStock,
+        Care = Care,
     };
 
     public string? Error() =>
@@ -66,5 +67,5 @@ internal sealed record FamilyNorms(
         : CourtshipDurationDays <= 0 ? "CourtshipDurationDays: deve ser > 0"
         : UpbringingWealthWeight is not >= 0 ? "UpbringingWealthWeight: deve ser >= 0"
         : MarriageInitialStock.Any(s => s.Value < 0) ? "MarriageInitialStock: deve ser >= 0"
-        : null;
+        : Care?.Validate();
 }

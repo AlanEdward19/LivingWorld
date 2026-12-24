@@ -60,7 +60,8 @@
   "MaternalDeathRisk": 0.0001,
   "InfantDeathRisk": 0.001,
   "CourtshipDurationDays": 720,
-  "MarriageInitialStock": { "1": 50, "2": 50 }
+  "MarriageInitialStock": { "1": 50, "2": 50 },
+  "Care": { "ConfinementDays": 98, "ConfinementRestShare": 1, "RestShareWithoutHelp": 1 }
  },
  "Unions": {
   "SeparationPerYear": 0.6,

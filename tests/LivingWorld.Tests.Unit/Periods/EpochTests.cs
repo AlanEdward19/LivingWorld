@@ -63,6 +63,25 @@ public class EpochTests
         Assert.Equal(LivingWorld.Simulation.Crime.SentenceDegree.Jail, LivingWorld.Simulation.Crime.CourtSession.DegreeOf(world, theft, 50, 40));
     }
 
+    /// <summary>#151: o resguardo é da época: no bairro a licença tira a mãe do trabalho por 98 dias, com ou sem outro adulto em casa; aos 50 dias, no
+    /// padrão do motor (o acampamento), ela já voltou.</summary>
+    [Theory]
+    [InlineData("bairro", 1.0)]
+    [InlineData("acampamento", 0.0)]
+    public void The_rest_after_a_birth_is_the_one_of_the_epoch(string id, double share)
+    {
+        var world = ScenarioLoaderV2.LoadWorld(Root(id).ToJsonString()).Value.Item1;
+        var mother = world.AliveNpcIndex.Alive.First(n => n.Sex == LivingWorld.Domain.Population.Sex.Female && n.AgeYears(world.CurrentDate) is > 20 and < 35);
+        long now = world.CurrentDate.TotalHours, day = world.Calendar.HoursPerDay;
+        double Rest(int days)
+        {
+            mother.SetReproduction((mother.Reproduction ?? new LivingWorld.Domain.Population.Body.ReproductiveState()) with { LastBirthTick = now - days * day });
+            return LivingWorld.Simulation.Population.Family.HouseholdCare.MotherRestShare(world, world.FamilyRules.Care!, mother, now);
+        }
+        Assert.Equal(share, Rest(50));
+        Assert.Equal(0, Rest(99));
+    }
+
     [Theory]
     [MemberData(nameof(Ids))]
     public void A_field_nobody_reads_is_refused_in_an_epoch(string id)

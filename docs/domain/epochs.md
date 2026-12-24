@@ -13,7 +13,7 @@ Blocos que passaram a poder ser declarados (ausentes = o padrão de sempre; `Sce
 
 | Bloco | Decide |
 |---|---|
-| `Family` | risco do parto e do recém-nascido, namoro, enxoval |
+| `Family` | risco do parto e do recém-nascido, namoro, enxoval; `Care`: resguardo e cuidado do idoso (#151) |
 | `Unions` | separação, luto, tabu de parentesco, intimidade |
 | `Crime` | violência, quem julga, pena, corte e guarda (`Court`), herança |
 | `Invention`, `CropYear` | além de `Enabled`, os números de cada regra |
@@ -44,6 +44,9 @@ Os números de cada arquivo foram escolhidos e acertados até a demografia cair 
 5. OCDE, *Society at a Glance 2024* ([página](https://www.oecd.org/en/publications/society-at-a-glance-2024_918d8db3-en/full-report/fertility_748a5055.html)): 26,4 em 2000 a 29,5 em 2022.
 6. Banco Mundial, 2024: [OCDE](https://fred.stlouisfed.org/data/SPDYNCBRTINOED) 9,7; [mundo](https://fred.stlouisfed.org/data/SPDYNCBRTINWLD) 16,3;
    [renda baixa e média](https://fred.stlouisfed.org/data/SPDYNCBRTINLMY) 17,8.
+
+No bairro, quem dá à luz para de trabalhar por 98 dias, com ou sem outro adulto em casa: 14 semanas é a licença de boa parte dos países que
+ratificaram a convenção da OIT ([lista](https://en.wikipedia.org/wiki/Maternity_Protection_Convention,_2000)). O acampamento segue o padrão do motor: não achamos medida.
 
 ## O que ainda não muda com a época
 - No acampamento ainda corre moeda e banca: o motor não tem economia de partilha.
