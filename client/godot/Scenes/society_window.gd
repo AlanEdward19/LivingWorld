@@ -16,11 +16,13 @@ const MILESTONES := {
 	"technology_discovered": "Técnica descoberta", "technology_adopted": "Técnica adotada",
 	"sky_impact": "Impacto do céu", "grid_failure": "Queda de energia", "world_ended": "Fim do mundo"}
 const EPISODES := {"famine": ["morte", "mortes"], "thirst": ["morte", "mortes"], "emigration": ["pessoa", "pessoas"], "arrival": ["pessoa", "pessoas"]}
+const SLICE_US := 6000 ## quanto de um quadro a montagem da lista pode tomar: uma cidade de séculos tem centenas de marcos
 const INDICATORS := {"population": "habitantes"}
 
 var api
 var date_of: Callable = func(tick: int) -> String: return "tick %d" % tick
 var city_name_of: Callable = func(_id: String) -> String: return "outra cidade"
+var actor_of: Callable = func() -> String: return "admin" ## quem lê a verdade (o nome dado no console)
 var truth_enabled := OS.get_environment("LW_ENGINE_SCOPE_TOKEN") != "" ## sem a credencial, a escolha nem aparece
 var is_open := false
 var city_id := ""
@@ -99,9 +101,9 @@ func refresh() -> void:
 	_clear()
 	_request += 1
 	var mine := _request
-	var response: Dictionary = await api.trajectory(city_id, view)
+	var response: Dictionary = await api.trajectory(city_id, view, actor_of.call())
 	if mine == _request and is_open:
-		_render(response)
+		await _render(response, mine)
 
 
 func _clear() -> void:
@@ -114,7 +116,7 @@ func _clear() -> void:
 		child.queue_free()
 
 
-func _render(response: Dictionary) -> void:
+func _render(response: Dictionary, mine: int) -> void:
 	if response.status == 403:
 		_say("O servidor não aceitou a credencial para ver a verdade.")
 		return
@@ -124,26 +126,40 @@ func _render(response: Dictionary) -> void:
 		warning.emit("Não foi possível carregar a história da cidade (%s)." % why)
 		return
 	if view == "belief":
-		_render_tales(response.body.tales)
+		await _render_tales(response.body.tales, mine)
 	else:
 		_names = {}
 		for city in response.body.cities:
 			_names[String(city.id)] = String(city.name)
 		_render_legacy(response.body.get("legacy"))
-		_render_milestones(response.body.milestones)
+		await _render_milestones(response.body.milestones, mine)
 
 
-func _render_tales(tales: Array) -> void:
+## Passou da fatia: o resto da lista fica para o próximo quadro. Falso = a janela fechou ou já mostra outra coisa.
+func _breathe(slice: Array, mine: int) -> bool:
+	if is_inside_tree() and Time.get_ticks_usec() - slice[0] > SLICE_US:
+		await get_tree().process_frame
+		slice[0] = Time.get_ticks_usec()
+	return mine == _request and is_open
+
+
+func _render_tales(tales: Array, mine: int) -> void:
 	if tales.is_empty():
 		_say("Ninguém aqui conta nada sobre o passado ainda.")
+	var slice := [Time.get_ticks_usec()]
 	for tale in tales:
+		if not await _breathe(slice, mine):
+			return
 		_row("%s: %s" % [date_of.call(WorldTime.hours_of(tale, "toldAtMs")), String(tale.text)], "", [])
 
 
-func _render_milestones(milestones: Array) -> void:
+func _render_milestones(milestones: Array, mine: int) -> void:
 	if milestones.is_empty():
 		_say("Nenhum acontecimento marcou esta cidade até agora.")
+	var slice := [Time.get_ticks_usec()]
 	for m in milestones:
+		if not await _breathe(slice, mine):
+			return
 		var first: String = date_of.call(WorldTime.hours_of(m, "firstAtMs"))
 		var last: String = date_of.call(WorldTime.hours_of(m, "lastAtMs"))
 		var title := "%s: %s" % [first if first == last else "%s a %s" % [first, last], MILESTONES.get(m.kind, String(m.kind))]

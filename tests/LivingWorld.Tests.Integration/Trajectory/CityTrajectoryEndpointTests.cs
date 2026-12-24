@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using LivingWorld.Api.Admin;
 using LivingWorld.Api.Narrative;
+using LivingWorld.Api.Trajectory;
 using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Cities;
@@ -148,6 +150,52 @@ public class CityTrajectoryEndpointTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/cities/{Guid.NewGuid()}/trajectory")).StatusCode);
         client.DefaultRequestHeaders.Add(HistoryEndpoints.ScopeHeader, Token);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/cities/{Guid.NewGuid()}/trajectory?view=truth")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Whoever_reads_the_truth_of_a_city_stays_in_the_audit_and_whoever_reads_the_tales_does_not()
+    {
+        using var factory = NewFactory();
+        var world = factory.Services.GetRequiredService<WorldHost>().Current;
+        var city = NewCity(world);
+        var client = factory.CreateClient();
+        string truth = $"/cities/{city.Id.Value}/trajectory?view=truth";
+        await client.GetAsync(truth); // sem credencial
+        await client.GetAsync($"/cities/{city.Id.Value}/trajectory");
+        client.DefaultRequestHeaders.Add(HistoryEndpoints.ScopeHeader, Token);
+        await client.GetAsync($"/cities/{Guid.NewGuid()}/trajectory?view=truth"); // não leu nada
+        client.DefaultRequestHeaders.Add(AdminEndpoints.ActorHeader, " ana ");
+        int read = JsonNode.Parse(await client.GetStringAsync(truth))!["milestones"]!.AsArray().Count;
+        client.DefaultRequestHeaders.Remove(AdminEndpoints.ActorHeader);
+        await client.GetStringAsync(truth);
+
+        using var scope = factory.Services.CreateScope();
+        var entries = scope.ServiceProvider.GetRequiredService<AdminAuditStore>().Read(BranchId.Root, 0).Where(a => a.Action == CityTrajectoryEndpoints.AuditAction);
+        string target = city.Id.Value.ToString();
+        Assert.Equal([("ana", target, $"hits={read}"), (CityTrajectoryEndpoints.UnnamedReader, target, $"hits={read}")], entries.Select(a => (a.Actor, a.Target, a.Detail)));
+        Assert.All(entries, a => Assert.Equal(world.CurrentDate.TotalHours, a.Tick));
+    }
+
+    /// <summary>O tick muda o mundo com a trava na mão: quem lê espera por ela já para achar a cidade, e não só para ler o log.</summary>
+    [Theory]
+    [InlineData("belief")]
+    [InlineData("truth")]
+    public async Task Both_views_wait_for_the_tick_before_looking_at_the_world(string view)
+    {
+        using var factory = NewFactory();
+        var world = factory.Services.GetRequiredService<WorldHost>().Current;
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add(HistoryEndpoints.ScopeHeader, Token);
+        await client.GetAsync($"/cities/{Guid.NewGuid()}/trajectory?view={view}"); // o primeiro pedido paga a subida do servidor
+        Task<HttpResponseMessage> asking;
+        lock (factory.Services.GetRequiredService<SavedWorldLibrary>().Gate)
+        {
+            var next = world.NextCityId();
+            asking = Task.Run(() => client.GetAsync($"/cities/{next.Value}/trajectory?view={view}"));
+            Assert.False(SpinWait.SpinUntil(() => asking.IsCompleted, TimeSpan.FromSeconds(1)), "respondeu com o mundo no meio de um tick");
+            world.AddCity(new City(next, new CellCoord(2, 2), 0, null, AggregatePopulationPool.Empty));
+        }
+        Assert.Equal(HttpStatusCode.OK, (await asking).StatusCode);
     }
 
     [Fact]

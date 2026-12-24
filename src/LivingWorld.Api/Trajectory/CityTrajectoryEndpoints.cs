@@ -1,9 +1,11 @@
+using LivingWorld.Api.Admin;
 using LivingWorld.Api.Narrative;
 using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.History.Queries;
 using LivingWorld.Simulation.History.Trajectory;
 using LivingWorld.Simulation.Hosting;
@@ -29,13 +31,14 @@ public sealed record NamedCity(Guid Id, string Name);
 public sealed record CityMilestonesResponse(Guid CityId, string View, IReadOnlyList<CityMilestone> Milestones, SocietyLegacy? Legacy, IReadOnlyList<NamedCity> Cities);
 
 /// <summary><c>GET /cities/{id}/trajectory?view=belief|truth</c> (issue #125 fatia B). Sem <c>view</c>, responde o que os moradores contam.
-/// A verdade exige o mesmo cabeçalho de motor de <c>/history/truth</c> e sai em outro formato: as duas visões nunca vêm juntas.</summary>
+/// A verdade exige o mesmo cabeçalho de motor de <c>/history/truth</c> e sai em outro formato: as duas visões nunca vêm juntas.
+/// Quem leu a verdade de uma cidade fica na auditoria do console, com o nome de <c>X-Admin-Actor</c>.</summary>
 public static class CityTrajectoryEndpoints
 {
-    public const string Belief = "belief", Truth = "truth";
+    public const string Belief = "belief", Truth = "truth", AuditAction = "city.truth", UnnamedReader = "engine";
 
     public static void MapCityTrajectoryEndpoints(this WebApplication app, WorldHost host) =>
-        app.MapGet("/cities/{id:guid}/trajectory", (HttpContext http, IConfiguration config, SavedWorldLibrary library, Guid id, string? view) =>
+        app.MapGet("/cities/{id:guid}/trajectory", (HttpContext http, IConfiguration config, SavedWorldLibrary library, AdminAuditStore audit, Guid id, string? view) =>
         {
             var city = new CityId(id);
             switch (view ?? Belief)
@@ -52,6 +55,8 @@ public static class CityTrajectoryEndpoints
                 case Truth:
                     var scope = EngineScope.TryGrant(http.Request.Headers[HistoryEndpoints.ScopeHeader].FirstOrDefault(), config["HISTORY_ENGINE_SCOPE_TOKEN"]);
                     if (scope is null) return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    CityMilestonesResponse truth;
+                    long tick;
                     lock (library.Gate)
                     {
                         if (host.Current.FindCity(city) is null) return Results.NotFound("City: não existe");
@@ -59,9 +64,13 @@ public static class CityTrajectoryEndpoints
                         var milestones = SocietyTrajectoryQuery.Of(host.Current, city, events, scope).Value!;
                         var legacy = SocietyLegacyQuery.Of(host.Current, city, events, scope).Value;
                         var cited = milestones.Select(m => m.OtherCity).Append(legacy?.Heir).Concat((legacy?.Daughters ?? []).Select(d => (Guid?)d.City));
-                        return Results.Ok(new CityMilestonesResponse(id, Truth, milestones.Select(ToDto).ToList(), legacy,
-                            cited.OfType<Guid>().Distinct().Order().Select(c => host.Current.FindCity(new CityId(c))).OfType<City>().Select(c => new NamedCity(c.Id.Value, c.Name)).ToList()));
+                        tick = host.Current.CurrentDate.TotalHours;
+                        truth = new CityMilestonesResponse(id, Truth, milestones.Select(ToDto).ToList(), legacy,
+                            cited.OfType<Guid>().Distinct().Order().Select(c => host.Current.FindCity(new CityId(c))).OfType<City>().Select(c => new NamedCity(c.Id.Value, c.Name)).ToList());
                     }
+                    string? reader = http.Request.Headers[AdminEndpoints.ActorHeader].FirstOrDefault();
+                    audit.Append(BranchId.Root, tick, string.IsNullOrWhiteSpace(reader) ? UnnamedReader : reader.Trim(), AuditAction, id.ToString(), $"hits={truth.Milestones.Count}");
+                    return Results.Ok(truth);
 
                 default:
                     return Results.BadRequest($"view: use {Belief} ou {Truth}");

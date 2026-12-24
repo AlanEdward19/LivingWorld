@@ -57,6 +57,6 @@ consta; para quem mudou de cidade, só se sabe a chegada.
 ## Rota e janela
 
 `GET /cities/{id}/trajectory` responde o que os moradores contam. Com `?view=truth` e o cabeçalho `X-Engine-Scope`, responde os marcos
-e o legado, em outro formato. O log é filtrado no banco por tipo de evento (`LoadEventsWithCauses`), com as causas, e somado ao que
+e o legado, em outro formato, e grava na auditoria quem leu. O log é filtrado no banco por tipo de evento (`LoadEventsWithCauses`), com as causas, e somado ao que
 ainda não foi gravado. No jogo, o botão "História da cidade" do painel da cidade abre a janela; a escolha "Como aconteceu de verdade" só
 aparece com a credencial de motor no ambiente. Os números antes e depois ficam vazios enquanto o servidor não guardar a série.

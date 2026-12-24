@@ -150,10 +150,11 @@ func test_the_credential_goes_only_with_the_truth() -> void:
 	OS.set_environment("LW_ENGINE_SCOPE_TOKEN", "chave-de-teste")
 	var transport := _transport()
 	var window := _window(transport)
+	window.actor_of = func() -> String: return "ana"
 	await window.show_city("a", "Alfa")
 	await window.set_view("truth")
 	OS.unset_environment("LW_ENGINE_SCOPE_TOKEN")
-	eq(transport.headers_of.get("GET /cities/a/trajectory?view=truth"), [{"X-Engine-Scope": "chave-de-teste"}])
+	eq(transport.headers_of.get("GET /cities/a/trajectory?view=truth"), [{"X-Engine-Scope": "chave-de-teste", "X-Admin-Actor": "ana"}])
 	check(not transport.headers_of.has("GET /cities/a/trajectory?view=belief"), "os relatos não pedem credencial")
 	window.free()
 
@@ -181,3 +182,29 @@ func test_the_button_of_an_absorbed_city_opens_its_own_history() -> void:
 	await app.inspector.inspect(Registry.ref(Registry.CITY, "city-a"))
 	eq(app.city_panel.treasury_button.visible, true, "a cidade viva tem tesouro de novo")
 	app.queue_free()
+
+
+## Uma cidade de séculos tem centenas de marcos: a lista entra aos poucos, inteira e em ordem, e para se a janela fecha.
+func test_a_long_history_is_built_over_several_frames_and_stops_when_the_window_closes() -> void:
+	var many := []
+	for i in 300:
+		many.append(MILESTONES.milestones[1].merged({"firstAtMs": i * H, "lastAtMs": i * H}, true))
+	var transport := _transport()
+	transport.on("GET /cities/a/trajectory?view=truth", {"status": 200, "body": MILESTONES.merged({"milestones": many}, true)})
+	var window := _window(transport)
+	tree.root.add_child(window)
+	await window.show_city("a", "Alfa")
+	var frame := Engine.get_process_frames()
+	await window.set_view("truth")
+	check(Engine.get_process_frames() - frame > 1, "300 marcos não cabem num quadro só")
+	eq(window.rows.map(func(r): return r.title), range(300).map(func(i): return "dia %d: Partidas" % i))
+	window.set_view("belief")
+	window.set_view("truth")
+	await tree.process_frame
+	window.close()
+	var built: int = window.rows.size()
+	check(built < 300, "fechou no meio")
+	for _i in 5:
+		await tree.process_frame
+	eq(window.rows.size(), built, "fechada, não monta mais nada")
+	window.queue_free()

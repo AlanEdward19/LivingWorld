@@ -569,6 +569,7 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.society = SocietyWindow.new()
 	app.society.api = app.api
 	app.society.date_of = app._date_text
+	app.society.actor_of = func() -> String: return app.admin_window.actor
 	app.society.city_name_of = func(id: String) -> String: return app.registry.title_of(app.registry.ref(app.registry.CITY, id))
 	FrameCost.add("app.build_ui", started) # #561: cada janela pesada num quadro (eram 100–160 ms sem rótulo, a tela de entrada parava)
 	await _breathe(app)

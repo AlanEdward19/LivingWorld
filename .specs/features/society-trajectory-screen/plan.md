@@ -1,4 +1,4 @@
-# Trajetória da sociedade, fatias B e C (issue #125) [Estado: Em rascunho, espera o dono]
+# Trajetória da sociedade, fatias B e C (issue #125) [Estado: Em revisão]
 
 ## Problema
 
@@ -34,14 +34,19 @@ O motor já sabe contar a história de uma cidade (fatias A e D), mas nada a mos
 7. O clique abre a cadeia de causas; cadeia incompleta é avisada; cidade extinta abre com o legado.
 8. Vazio, recusa e erro têm texto próprio.
 9. A cidade absorvida, que não tem retrato ao vivo, abre o próprio painel e a própria história; as outras citadas aparecem pelo nome.
+10. Quem leu a verdade fica na auditoria do console (`city.truth`): o nome de `X-Admin-Actor`, a cidade e quantos marcos recebeu. Relato,
+    recusa e cidade desconhecida não entram.
+11. As duas visões esperam a trava do tick já para achar a cidade.
+12. A lista longa entra aos poucos, sem travar o quadro, e para se a janela fecha ou troca de visão.
 
 ## Dado guardado e desempenho
 
 Nenhum campo novo no mundo salvo e nada no tick. A janela só pede dados ao abrir ou trocar de visão, mas a leitura do log segura o mundo.
 Medido com mil pessoas: 73 dias simulados e repetidos até 100 anos dão 1.038.751 eventos (85 MB). Mundo calmo: 0,4 s para carregar e 1 ms
-para consultar. Mundo de fome (158 mil eventos lidos, causas incluídas): 1,6 s e 0,1 s; eram 20 s com uma varredura a cada 500 causas.
+para consultar. Mundo de fome (158 mil eventos lidos, causas incluídas): 1,4 a 2,1 s; com 224 mil lidos, até 3,7 s. Eram 20 s com uma varredura a cada 500 causas.
+Ler fora da trava é a #1194.
 
-## Espera o dono
+## Fica para depois
 
-A série de indicadores (`/cities/{id}/indicators/history` e os números antes e depois) depende de o servidor guardá-la. Até lá os dois
-lados chegam nulos e a janela não os mostra.
+A série de indicadores (`/cities/{id}/indicators/history` e os números antes e depois) é a #1195: até lá os dois lados chegam nulos e a janela
+não os mostra. A verdade para quem só assiste é a #1196. As duas esperam a palavra do dono.
