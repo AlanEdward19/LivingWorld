@@ -94,7 +94,9 @@ public sealed class MigrationSystem : ISimulationSystem
             if (HasConductedAdult(world, household)) continue; // #923: a mudança levaria junto quem é conduzido
 
             var currentCity = head.City;
-            bool landScarce = IsLandScarce(currentCity);
+            // #173: a falta de chão é do mapa inteiro, igual em toda cidade: quem já tem casa não ganha nada em sair dela. Sem isto, com o mapa
+            // cheio, todas as casas trocavam de cidade todo dia a partir da primeira cidade-filha, e a vila morria na estrada.
+            bool landScarce = (world.FamilyRules.Kin is null || household.Dwelling is null) && IsLandScarce(currentCity);
             if (!NeedsMigration(world, rules, household, head, landScarce, activeCities, grownBounds)) continue;
 
             City? bestCity = null;
@@ -142,6 +144,13 @@ public sealed class MigrationSystem : ISimulationSystem
         return false;
     }
 
+    /// <summary>A despensa não dá a ração mínima de quem vive na casa (<see cref="CityRules.FoodShortageThreshold"/>).</summary>
+    internal static bool LacksFood(WorldState world, Household household)
+    {
+        long aliveMembers = household.Members.Count(id => world.FindNpc(id) is { IsAlive: true });
+        return world.EconomyRules.FoodIn(household.Stock) < aliveMembers * (1.0 - world.CityRules.FoodShortageThreshold / 100.0);
+    }
+
     private static bool NeedsMigration(
         WorldState world, CityRules rules, Household household, Npc head, bool landScarce,
         IReadOnlyList<City> activeCities, Dictionary<CityId, (long Population, CityBounds Bounds)> grownBounds)
@@ -149,9 +158,7 @@ public sealed class MigrationSystem : ISimulationSystem
         if (landScarce || household.IsHomeless)
             return true;
 
-        long aliveMembers = household.Members.Count(id => world.FindNpc(id) is { IsAlive: true });
-        double minimumFood = aliveMembers * (1.0 - rules.FoodShortageThreshold / 100.0);
-        bool householdLacksFood = world.EconomyRules.FoodIn(household.Stock) < minimumFood;
+        bool householdLacksFood = LacksFood(world, household);
         bool cityLacksFood = FoodLevel(world, head.City) < 1.0 - rules.FoodShortageThreshold / 100.0;
         if (householdLacksFood && cityLacksFood)
             return true;

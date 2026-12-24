@@ -132,18 +132,22 @@ public static class UnionDissolution
     private static Household? Shelter(WorldState world, Npc leaver, Household? left)
     {
         foreach (var kin in KinHomes(world, leaver))
-            if (kin.Id != left?.Id && kin.City == leaver.City && kin is { IsHomeless: false, PendingRelocationCity: null }) return kin;
+            if (kin.Id != left?.Id && kin.City == leaver.City && Opens(kin)) return kin;
         Household? best = null;
         double bestAffection = 0;
         foreach (var friend in world.AliveNpcIndex.Alive)
         {
-            if (friend.Id == leaver.Id || friend.City != leaver.City || friend.Service is not null || friend.Household is not { } hid || hid == left?.Id) continue;
+            if (friend.Id == leaver.Id || friend.City != leaver.City || friend.Household is not { } hid || hid == left?.Id) continue;
+            if (friend.Service is not null || friend.ControllerId is not null) continue; // #923: abrir a casa é de quem conduz
             if (!world.Relationships.TryGetValue(new RelationshipKey(friend.Id, leaver.Id), out var tie)) continue;
             if (tie.Affection < ShelterAffection || tie.Affection <= bestAffection) continue;
             if (world.LifeStageRules.LifeStageOf(friend.AgeYears(world.CurrentDate)) == LifeStage.Child) continue;
-            if (world.FindHousehold(hid) is { IsHomeless: false, PendingRelocationCity: null } home) (best, bestAffection) = (home, tie.Affection);
+            if (world.FindHousehold(hid) is { } home && Opens(home)) (best, bestAffection) = (home, tie.Affection);
         }
         return best;
+
+        // #923: na casa de quem é conduzido, só ele recebe alguém
+        bool Opens(Household home) => home is { IsHomeless: false, PendingRelocationCity: null } && world.FindNpc(home.Head) is not { ControllerId: not null };
     }
 
     internal static IEnumerable<Household> KinHomes(WorldState world, Npc npc)

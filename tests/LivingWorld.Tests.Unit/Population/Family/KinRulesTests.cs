@@ -124,6 +124,7 @@ public class KinRulesTests
         Assert.Equal(father.Id, girl.FatherId); // o sangue segue registrado
         Assert.Equal(heirs, EstateSystem.NormHeirs(world, man).Count(h => h.Id == girl.Id));
 
+        girl.MoveTo(man.CurrentLocation, world.CurrentDate.TotalHours); // junto dele: longe, ela só saberia quando a notícia chegasse (#144)
         NpcDeath.Apply(world, Ctx(world), man, WorldEventKind.Death);
         Assert.Contains(girl.Psyche!.Memories, m => m.Kind == LivingWorld.Domain.Cognition.LifeEventKind.ParentDied && m.Other == man.Id.Value);
     }
@@ -229,7 +230,7 @@ public class KinRulesTests
 
     // ------------------------------------------------------------------ fundação
 
-    private static (WorldState World, City Mother, CellCoord Site) Outpost(ulong seed, int families, KinRules? kin)
+    private static (WorldState World, City Mother, CellCoord Site) Outpost(ulong seed, int families, KinRules? kin, bool economy = false)
     {
         var map = MapGenerator.Generate(seed, 300, 300, 300, new GeographyCatalog(new HashSet<int> { 1 }, new HashSet<int> { 1 }, new HashSet<int>()),
             new CostWeights(1.0, 0.5, new Dictionary<int, double> { [1] = 1.0 }), []).Value!;
@@ -239,7 +240,8 @@ public class KinRulesTests
             foundingDefensibilityThreshold: 0, foundingLeadershipThreshold: 0, organizationTicks: 10, materializationIdleTicksBeforeEligible: 5).Value!;
         var world = new WorldState(ScenarioRunner.DefaultCalendar, seed, map, ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog,
-            ScenarioRunner.DefaultLifeStageRules, cityRules: rules, familyRules: ScenarioRunner.DefaultFamilyRules with { Kin = kin });
+            ScenarioRunner.DefaultLifeStageRules, cityRules: rules, familyRules: ScenarioRunner.DefaultFamilyRules with { Kin = kin },
+            economyRules: economy ? ScenarioRunner.DefaultEconomyRules : null);
         var mother = new City(world.NextCityId(), new CellCoord(100, 100), 0, null, AggregatePopulationPool.Empty);
         world.AddCity(mother);
         var site = new CellCoord(200, 200);
@@ -282,6 +284,159 @@ public class KinRulesTests
             Assert.True(homes.Count >= 3 && world.Npcs.Count(n => n.City == daughter.Id) >= 12, $"seed {seed}: {homes.Count} famílias");
         }
         Assert.True(founded >= 5, $"só {founded} de 10 fundaram");
+    }
+
+    /// <summary>Chefe sem medo e que quer mudar: a casa vai sempre que perguntam.</summary>
+    private static void MakeBold(WorldState world)
+    {
+        foreach (var npc in world.Npcs) npc.RewritePersonality(Personality.Create(50, 50, 50, 50, 100, 100, 50, 50, 50, 0).Value!);
+    }
+
+    private static Building RoofAt(WorldState world, CellCoord site) => world.Buildings.Single(b => b.Position == site);
+
+    [Fact]
+    public void Who_lives_in_the_cluster_counts_even_when_out_and_who_passes_by_does_not()
+    {
+        var (world, mother, site) = Outpost(3, families: 4, KinRules.Default);
+        MakeBold(world);
+        foreach (var home in world.Households.Where(h => h.City == mother.Id)) home.LiveIn(RoofAt(world, site).Id);
+        foreach (var npc in world.Npcs) npc.MoveTo(new CellCoord(100, 100), 0); // todos fora, no trabalho e na feira
+        var daughter = Found(world, mother);
+        Assert.NotNull(daughter);
+        Assert.Equal(16, world.Npcs.Count(n => n.City == daughter.Id));
+        Assert.All(world.Households.Where(h => h.City == daughter.Id), h => Assert.Equal(site, h.Location)); // cada um segue na sua casa
+
+        var passing = Outpost(3, families: 4, KinRules.Default);
+        MakeBold(passing.World);
+        var elsewhere = new Building(passing.World.NextBuildingIdAndAdvance(), passing.Mother.Id, buildingTypeId: 1, completedAtTick: 0,
+            position: new CellCoord(100, 100), orientation: 0);
+        passing.World.AddBuilding(elsewhere);
+        foreach (var home in passing.World.Households.Where(h => h.City == passing.Mother.Id)) home.LiveIn(elsewhere.Id); // só estão de visita
+        Assert.Null(Found(passing.World, passing.Mother));
+    }
+
+    [Fact]
+    public void A_cluster_that_failed_to_found_tries_again_when_it_has_people_enough()
+    {
+        var (world, mother, site) = Outpost(3, families: 4, KinRules.Default);
+        MakeBold(world);
+        var system = new SpatialSettlementFoundingSystem();
+        system.Tick(world, Ctx(world));
+        var first = world.PendingEvents.Single(e => e.SystemName == SpatialSettlementFoundingSystem.SystemName);
+        var away = world.Households.Where(h => h.City == mother.Id).Take(2).ToList();
+        foreach (var home in away) world.FindNpc(home.Head)!.MoveTo(new CellCoord(100, 100), 0); // duas famílias saem durante a espera
+        system.HandleEvent(world, Ctx(world), first);
+        Assert.DoesNotContain(world.ActiveCities(), c => c.FoundedFromCityId == mother.Id);
+        Assert.Null(RoofAt(world, site).ClusterFoundingScheduledAtTick);
+
+        foreach (var home in away) world.FindNpc(home.Head)!.MoveTo(site, 0);
+        system.Tick(world, Ctx(world));
+        system.HandleEvent(world, Ctx(world), world.PendingEvents.Last(e => e.SystemName == SpatialSettlementFoundingSystem.SystemName));
+        Assert.Contains(world.ActiveCities(), c => c.FoundedFromCityId == mother.Id);
+    }
+
+    /// <summary>As famílias de um mesmo teto vão juntas, pela maioria: uma que não quer não prende as outras, e uma que quer não arrasta duas.</summary>
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(4, false)]
+    public void Families_under_one_roof_go_or_stay_together_by_the_majority(int afraid, bool founds)
+    {
+        var (world, mother, site) = Outpost(3, families: 5, KinRules.Default);
+        MakeBold(world);
+        var homes = world.Households.Where(h => h.City == mother.Id).ToList();
+        foreach (var home in homes) home.LiveIn(RoofAt(world, site).Id);
+        foreach (var home in homes.Take(afraid)) // chefe com medo e sem vontade: aceita uma vez em dez
+        {
+            var head = world.FindNpc(home.Head)!;
+            head.RewritePersonality(Personality.Create(50, 50, 50, 50, 0, 0, 50, 50, 50, 100).Value!);
+        }
+        var daughter = Found(world, mother);
+        Assert.Equal(founds, daughter is not null);
+        var towns = homes.Select(h => h.City).Distinct().ToList();
+        Assert.Equal(founds ? daughter!.Id : mother.Id, Assert.Single(towns));
+    }
+
+    /// <summary>Na fome a casa não sai para começar do zero: a vila nova morreria (e o que restou da mãe com ela).</summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(20, true)]
+    public void Who_has_an_empty_pantry_does_not_leave_to_found_a_town(int food, bool founds)
+    {
+        var (world, mother, _) = Outpost(3, families: 5, KinRules.Default, economy: true);
+        MakeBold(world);
+        foreach (var home in world.Households.Where(h => h.City == mother.Id))
+            if (food > 0) home.Deposit(new ResourceType(world.EconomyRules.FoodResourceId), food);
+        Assert.Equal(founds, Found(world, mother) is not null);
+    }
+
+    /// <summary>Encostada na mãe, a vila nova seria unida a ela no mês seguinte: não nasce. Longe, nasce com a mesma gente.</summary>
+    [Fact]
+    public void A_cluster_that_would_still_touch_the_mother_does_not_become_a_town()
+    {
+        foreach (bool touching in new[] { false, true })
+        {
+            var (world, mother, site) = Outpost(3, families: 4, KinRules.Default);
+            MakeBold(world);
+            var roof = RoofAt(world, site);
+            if (touching)
+            {
+                roof = new Building(world.NextBuildingIdAndAdvance(), mother.Id, buildingTypeId: 1, completedAtTick: 0,
+                    position: new CellCoord(mother.Location.X + 6, mother.Location.Y), orientation: 0);
+                world.AddBuilding(roof);
+            }
+            foreach (var home in world.Households.Where(h => h.City == mother.Id).ToList()) home.LiveIn(roof.Id);
+            foreach (var npc in world.Npcs.Where(n => n.City == mother.Id)) npc.MoveTo(roof.Position!.Value, 0);
+            new SpatialSettlementFoundingSystem().HandleEvent(world, Ctx(world), new ScheduledEvent(0, 0, SpatialSettlementFoundingSystem.SystemName,
+                $"{mother.Id.Value}|{roof.Id.Value}"));
+            Assert.Equal(!touching, world.ActiveCities().Any(c => c.FoundedFromCityId == mother.Id));
+        }
+    }
+
+    /// <summary>#923: quem é conduzido por um jogador não muda de cidade porque os vizinhos fundaram outra.</summary>
+    [Fact]
+    public void Who_is_conducted_by_a_player_is_not_taken_to_the_new_town()
+    {
+        foreach (bool conducted in new[] { false, true })
+        {
+            var (world, mother, _) = Outpost(3, families: 5, KinRules.Default);
+            MakeBold(world);
+            var woman = world.Npcs.First(n => n is { IsAlive: true, Sex: Sex.Female } && n.City == mother.Id && n.Spouse is not null);
+            if (conducted) woman.Incarnate("jogador");
+            var daughter = Found(world, mother);
+            Assert.NotNull(daughter); // os outros fundam do mesmo jeito
+            var hers = world.FindHousehold(woman.Household!.Value)!;
+            Assert.Equal(conducted ? mother.Id : daughter.Id, woman.City);
+            Assert.Equal(woman.City, hers.City);
+            Assert.All(hers.Members, id => Assert.Equal(woman.City, world.FindNpc(id)!.City));
+        }
+    }
+
+    /// <summary>#923: abrir a casa a quem largou a família é decisão de quem conduz: nem o amigo conduzido, nem o irmão que mora com um
+    /// chefe conduzido, põem o fugido para dentro.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Who_is_conducted_by_a_player_does_not_open_the_house_to_a_runaway(bool byBrother)
+    {
+        foreach (bool conducted in new[] { false, true })
+        {
+            var world = World(KinRules.Default);
+            var homes = Homes(world);
+            var mother = Person(world, Sex.Female, 70, homes[0]);
+            var man = Person(world, Sex.Male, 35, homes[2], mother);
+            var (roof, head) = NewHome(world, Sex.Male, 40, homes[1].Location, homes[1].City);
+            if (byBrother) Person(world, Sex.Male, 30, roof, mother);
+            else
+            {
+                var ties = world.FamilyRules.RelationshipDeltas.ToDictionary(d => d.Key, _ => 0.0);
+                ties[(RelationshipEventType.Cohabitation, RelationshipAxis.Affection)] = 90;
+                world.GetOrCreateRelationship(new RelationshipKey(head.Id, man.Id), 0).ApplyEvent(RelationshipEventType.Cohabitation, world.FamilyRules with { RelationshipDeltas = ties });
+            }
+            NpcDeath.Apply(world, Ctx(world), mother, WorldEventKind.Death); // sem a casa da mãe para onde voltar
+            if (conducted) head.Incarnate("jogador");
+            var refuge = UnionDissolution.Desert(world, Ctx(world), man)!;
+            Assert.Equal(!conducted, refuge.Id == roof.Id);
+        }
     }
 
     // ------------------------------------------------------------------ dado e desligado

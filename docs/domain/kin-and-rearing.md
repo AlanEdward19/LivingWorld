@@ -39,12 +39,19 @@ Sem outro povoado, quem abandona a casa procura teto na mesma vila: um parente; 
 inclusive). Sem ninguém, segue só e sem teto, como antes. Com outro povoado, vai embora para ele, como antes.
 
 ## Fundar outra vila
-- A cidade-filha nasce só com gente que a sustente: `FoundingFamilies` casas com casal ou crescidos dos dois sexos e `FoundingPeople`
-  pessoas (escolha, sem fonte: três famílias dividem a lavoura e dão par aos filhos).
-- Cada casa do aglomerado decide se vai (laço com quem fica, o que perde de comida e emprego). Se as que vão não bastam, a vila não
-  nasce; quem fica segue na cidade-mãe, com a casa onde está.
+- A cidade-filha nasce só com gente que a sustente: `FoundingFamilies` famílias (casal, ou adulto com criança) e `FoundingPeople`
+  pessoas (escolha, sem fonte: três famílias dividem a lavoura e dão par aos filhos). O criado não conta: ele volta para a casa dele.
+- Conta quem **mora** no aglomerado, esteja em casa ou no trabalho; quem só passa por ali não conta.
+- Cada chefe responde uma vez por ano se vai (abertura e ambição contra aversão a risco; os pais que ficariam pesam contra); de
+  despensa vazia ninguém sai para começar do zero. As famílias de um mesmo teto seguem a maioria. Se as que vão não bastam, a vila não nasce, e o aglomerado pode tentar de novo no mês seguinte.
+- Encostado na mãe, o aglomerado continua parte dela: a vila nova seria unida a ela no mês seguinte.
+- Teto onde mora um adulto conduzido por jogador fica com a mãe (#923).
 
 ## Medida
 Vila padrão, 20 sementes × 100 anos (sem a regra → com ela, ainda com casos a 0,05): irmãos criados separados por 12 meses ou mais 6,2 →
 **61,8%**; natalidade 38,1 → 39,0‰; mortalidade 32,3 → 32,5‰; vida ao nascer 31,1 → 30,8 anos; vivos no fim 143,8 → 154,9; nenhuma extinta.
 A faixa do teste está em `tests/baselines/siblings-apart.json`.
+
+Mundo de 100 pessoas (`default.json` com `InitialPopulation` 100), 20 sementes × 10 anos (sem a regra → com ela): vilas novas 128 → 27,
+nascidas com menos de 12 pessoas 124 → **0**, mundos que fundam 20 → 18, extintos 8 → 1 (o que sobra é a casa que troca de vila todo mês
+atrás de emprego, da migração, #141). Com as 20 pessoas do arquivo nenhum aglomerado chega a 12 moradores, e nenhuma vila nasce.

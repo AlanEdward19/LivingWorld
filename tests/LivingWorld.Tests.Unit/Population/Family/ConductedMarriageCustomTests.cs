@@ -1,4 +1,3 @@
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
@@ -7,7 +6,6 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
-using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Population.Family;
 

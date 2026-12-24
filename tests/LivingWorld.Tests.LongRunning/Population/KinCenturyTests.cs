@@ -30,23 +30,23 @@ public class KinCenturyTests
 }
 
 /// <summary>#173: o mundo pequeno (<c>scenarios/default.json</c>, 20 pessoas) partia no primeiro ano em "cidades" de três a sete moradores, que
-/// logo voltavam à mãe ou ficavam vazias. A vila padrão de 100 pessoas não funda nenhuma em 100 anos, com a regra ou sem ela, por isso a
-/// prova é aqui, pareada; a que nasce com famílias bastantes está em <c>KinRulesTests</c>.</summary>
+/// logo voltavam à mãe ou ficavam vazias. Com 100 pessoas o mesmo mundo funda, e a vila nasce com gente que a sustente.</summary>
 public class KinFoundingScenarioTests
 {
-    private static int[] DaughtersOfTheFirstYear(ulong seed, bool rule)
+    private static int[] DaughtersOfTheFirstYear(ulong seed, bool rule, int? people = null)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LivingWorld.sln"))) dir = dir.Parent;
         var json = JsonNode.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "scenarios", "default.json")))!.AsObject();
         json["Seed"] = seed;
+        if (people is { } count) json["InitialPopulation"] = count;
         if (!rule) json["Kin"] = new JsonObject { ["Enabled"] = false };
         var (world, clock) = ScenarioLoaderV2.LoadWorld(json.ToJsonString()).Value;
         Assert.Equal(rule, world.FamilyRules.Kin is not null);
         var sizes = new Dictionary<CityId, int>();
-        for (int month = 0; month < 12; month++)
+        for (long day = 0; day < world.Calendar.HoursPerYear / world.Calendar.HoursPerDay; day++) // no dia em que nasce, antes de alguém morrer ou mudar
         {
-            clock.Run(world, world.Calendar.HoursPerYear / 12);
+            clock.Run(world, world.Calendar.HoursPerDay);
             foreach (var city in world.Cities)
                 if (city.FoundedFromCityId is not null) sizes.TryAdd(city.Id, world.Npcs.Count(n => n.IsAlive && n.City == city.Id));
         }
@@ -61,5 +61,15 @@ public class KinFoundingScenarioTests
         int min = KinRules.Default.FoundingPeople;
         Assert.Contains(seeds, seed => DaughtersOfTheFirstYear(seed, rule: false).Any(size => size < min));
         Assert.All(seeds, seed => Assert.DoesNotContain(DaughtersOfTheFirstYear(seed, rule: true), size => size < min));
+    }
+    /// <summary>A regra não pode acabar com as vilas novas: já no primeiro ano o mundo de 100 pessoas funda, e nenhuma nasce abaixo do mínimo.</summary>
+    [Fact]
+    [Trait("Category", "Scenario")]
+    public void A_world_of_a_hundred_people_still_founds_towns_and_each_is_born_with_people_enough()
+    {
+        ulong[] seeds = [3, 8, 16, 18];
+        var born = seeds.Select(seed => DaughtersOfTheFirstYear(seed, rule: true, people: 100)).ToList();
+        Assert.True(born.Count(sizes => sizes.Length > 0) >= 3, $"fundaram {born.Count(sizes => sizes.Length > 0)} de {seeds.Length} mundos");
+        Assert.All(born.SelectMany(sizes => sizes), size => Assert.True(size >= KinRules.Default.FoundingPeople, $"vila nasceu com {size}"));
     }
 }

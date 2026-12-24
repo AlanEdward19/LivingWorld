@@ -36,7 +36,8 @@ public class FounderHouseTests
             new CostWeights(1.0, 0.5, new Dictionary<int, double> { [1] = 1.0 }), []).Value!;
         var world = new WorldState(ScenarioRunner.DefaultCalendar, seed, map, ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog,
-            ScenarioRunner.DefaultLifeStageRules, cityRules: Rules(on), familyRules: ScenarioRunner.DefaultFamilyRules);
+            ScenarioRunner.DefaultLifeStageRules, cityRules: Rules(on),
+            familyRules: ScenarioRunner.DefaultFamilyRules with { Kin = null }); // doze pessoas sós: com o grupo mínimo de famílias (#173) esta vila não nasceria, e aqui se mede a casa de quem funda
         var mother = new City(world.NextCityId(), new CellCoord(100, 100), 0, null, AggregatePopulationPool.Empty);
         world.AddCity(mother);
         var calm = Personality.Create(50, 50, 50, 50, 50, 50, 50, 50, 50, 50).Value!;

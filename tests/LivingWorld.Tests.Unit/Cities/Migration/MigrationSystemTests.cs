@@ -66,7 +66,7 @@ public class MigrationSystemTests
     /// grande demais pra ficar escasso sem centenas de prédios) — <paramref name="width"/>/<paramref
     /// name="height"/> controlam se o mapa fica totalmente ocupado (== bounding box do footprint)
     /// ou com margem livre (maior que a bounding box).</summary>
-    private static WorldState MakeWorldWithTinyMap(CityRules rules, int width, int height, ulong seed)
+    private static WorldState MakeWorldWithTinyMap(CityRules rules, int width, int height, ulong seed, bool kin = false)
     {
         var economyRules = EconomyRules.Create(
             enabled: false, foodResourceId: 1, waterResourceId: 2,
@@ -82,7 +82,8 @@ public class MigrationSystemTests
             ScenarioRunner.DefaultCalendar, seed, map,
             ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules,
             ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules,
-            economyRules: economyRules, cityRules: rules);
+            economyRules: economyRules, cityRules: rules,
+            familyRules: kin ? ScenarioRunner.DefaultFamilyRules : null);
     }
 
     private static void CompletePendingMigrations(WorldState world, int maxHours = 300)
@@ -314,6 +315,28 @@ public class MigrationSystemTests
         Assert.Equal(destination.Id, household.PendingRelocationCity);
         CompletePendingMigrations(world);
         Assert.Equal(destination.Id, npc.City);
+    }
+
+    /// <summary>#173: com o mapa cheio, todas as vilas estão sem terra; quem já tem casa não muda por isso (mudava todo dia, de lá para cá).
+    /// Sem casa, e com a regra desligada, segue como era.</summary>
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    public void With_the_kin_rule_who_has_a_house_does_not_leave_a_town_only_because_its_land_ran_out(bool kin, bool housed, bool leaves)
+    {
+        int w = ScarcityProbeShape.Max(c => c.X) + 1, h = ScarcityProbeShape.Max(c => c.Y) + 1;
+        var world = MakeWorldWithTinyMap(MakeRules(foodWeight: 1), width: w, height: h, seed: 701, kin: kin);
+        var (origin, destination) = MakeTwoCities(world);
+        world.AddBuilding(new Building(
+            new BuildingId(1), origin.Id, buildingTypeId: 1, completedAtTick: 0,
+            position: new CellCoord(0, 0), orientation: 0));
+        var (_, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 1000, destinationFood: 0);
+        if (housed) household.LiveIn(new BuildingId(1));
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+
+        Assert.Equal(leaves ? destination.Id : null, household.PendingRelocationCity);
     }
 
     [Fact]
