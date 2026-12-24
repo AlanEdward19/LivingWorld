@@ -242,6 +242,7 @@ public static class DefaultPeriodSeeder
     private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
 
     private const string PresenceKey = "Presence";
+    private const string DearthKey = "Dearth";
     private const string PoolLifeKey = "PoolLife";
 
     private const string ExtraordinaryKey = "Extraordinary";
@@ -262,11 +263,13 @@ public static class DefaultPeriodSeeder
         var full = stored.DeepClone().AsObject();
         if (full[CosmosKey] is null || FormerSky(full[CosmosKey])) full[CosmosKey] = CosmosOf();
         if (!full.ContainsKey(PresenceKey)) full[PresenceKey] = PresenceOf(); // #202
+        // #1197: o preset gravado nas horas em que o menu teve o socorro da carestia (#191) perde o bloco; o que alguém escreveu fica
+        if (JsonNode.DeepEquals(full[DearthKey], FormerDearth())) full.Remove(DearthKey);
         if (!full.ContainsKey(PoolLifeKey)) full[PoolLifeKey] = PoolLifeOf(); // #212
         if (!full.ContainsKey(ExtraordinaryKey)) full[ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey); // #697
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
         if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"] is JsonObject air && !air.ContainsKey("Storms")) air["Storms"] = StormsOf(); // #317
-        if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"]?["Storms"] is JsonObject storms && !storms.ContainsKey("Gale")) storms["Gale"] = new JsonObject();
+        if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"]?["Storms"] is JsonObject storms && (!storms.ContainsKey("Gale") || storms["Gale"] is JsonObject { Count: 0 })) storms["Gale"] = GaleOf(); // #317, #966
         return full;
     }
 
@@ -280,6 +283,9 @@ public static class DefaultPeriodSeeder
 
     /// <summary>#202: a ajuda de água entre casas com os números padrão de <c>WaterAidRules</c>.</summary>
     private static JsonObject PresenceOf() => new() { ["Water"] = new JsonObject() };
+    /// <summary>#1197: a cozinha do celeiro e o furto que compensa (#191), como o menu os teve. Ficam de fora até o conserto: num ano muito ruim, a
+    /// <c>vila-pequena</c> perdia mais gente de fome com eles do que sem.</summary>
+    private static JsonObject FormerDearth() => new() { ["Kitchen"] = new JsonObject(), ["Theft"] = new JsonObject() };
     /// <summary>#212: famílias e lembranças do agregado com os números padrão de <c>PoolLifeRules</c>.</summary>
     private static JsonObject PoolLifeOf() => new() { ["Families"] = new JsonObject(), ["Memories"] = new JsonObject() };
 
@@ -293,7 +299,10 @@ public static class DefaultPeriodSeeder
     };
 
     /// <summary>#317: as tempestades da Terra, com o vento forte ferindo os prédios e mandando as pessoas para debaixo de teto.</summary>
-    private static JsonObject StormsOf() => new() { ["WindDamage"] = new JsonObject(), ["Gale"] = new JsonObject() };
+    private static JsonObject StormsOf() => new() { ["WindDamage"] = new JsonObject(), ["Gale"] = GaleOf() };
+
+    /// <summary>#966: o ciclone das latitudes médias também sopra na cidade, e o vendaval avisa três horas antes.</summary>
+    private static JsonObject GaleOf() => new() { ["CycloneWindShare"] = 1.0, ["WarningHours"] = 3 };
 
     /// <summary>#225 (AD-333): a hora em que o mundo do menu começa: o nascer do sol que o motor calcula, não uma hora fixa.</summary>
     private const string StartOfDay = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.SunriseStart;

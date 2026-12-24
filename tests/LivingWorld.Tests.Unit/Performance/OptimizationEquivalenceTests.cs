@@ -44,9 +44,9 @@ public class OptimizationEquivalenceTests
     // #431 (AD-352): regravados de propósito: quem está no posto (no prédio pela célula, sem cômodo) não é companhia de quem está na rua (`SocialInteractions.InReach`); com a regra antiga os hashes são os de antes, byte a byte;
     // vila 90 d, sementes 1–6: vivos, mortos e social médio iguais; fome e parte de cada ação iguais (semente 3: fome 72,2 → 72,1, trabalho 21,8 → 21,9%, conversa 12,6 → 12,5%, comer 7,0 → 6,9%)
     // #771: só o volátil regravado, e só pelo estado novo (`LaborOfDay`, o valor do trabalho de hoje, agora vai no mundo salvo): sem o campo os hashes das sementes 1 e 2 são os de antes, byte a byte; o canônico é o mesmo
-    [InlineData(1UL, "7acd7fcf44281998c79e3c3e863d6e6d2444299f7fa641dc9fc53e42748ff753", "3dd093c858288a4ab72571d6d33674767fe8a9d24bdaf77bd907a635c4fdac8b")]
+    [InlineData(1UL, "45973ac659585e467533e0271ae89c9573c9643c36d0cb669bce0fbed701b6a4", "3dd093c858288a4ab72571d6d33674767fe8a9d24bdaf77bd907a635c4fdac8b")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "b52e51982191c88e3135279df2c5c2c473b3ef0e48bf86f3bf6c6934adea149b", "b19bfd9aefca9d4ee58801ff6e1d8d6971a6a4b850f6e487a726dd6f7dcbb370")]
+    [InlineData(2UL, "be3fd3605e26b9ef863f20e1d8a7975a8a1b54ae47ca3c5bc5d29e88377a282f", "b19bfd9aefca9d4ee58801ff6e1d8d6971a6a4b850f6e487a726dd6f7dcbb370")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -58,8 +58,8 @@ public class OptimizationEquivalenceTests
 
     /// <summary>#172: com <c>DayLabour = null</c> a vila é a de antes da regra, byte a byte: os hashes são os que a <c>main</c> tinha sem ela.</summary>
     [Theory]
-    [InlineData("fd43a02af815ba657ec86a88fc14d4f3dc5914d3e3ae79ef7a1dbe865d4dfcd1", "3dd093c858288a4ab72571d6d33674767fe8a9d24bdaf77bd907a635c4fdac8b", 1UL)]
-    [InlineData("c32cb883ef1e6ba3bdd2768baf081f164cb13de5bcfb4621e9d3a0189d8ef8e2", "b19bfd9aefca9d4ee58801ff6e1d8d6971a6a4b850f6e487a726dd6f7dcbb370", 2UL)]
+    [InlineData("45973ac659585e467533e0271ae89c9573c9643c36d0cb669bce0fbed701b6a4", "3dd093c858288a4ab72571d6d33674767fe8a9d24bdaf77bd907a635c4fdac8b", 1UL)]
+    [InlineData("be3fd3605e26b9ef863f20e1d8a7975a8a1b54ae47ca3c5bc5d29e88377a282f", "b19bfd9aefca9d4ee58801ff6e1d8d6971a6a4b850f6e487a726dd6f7dcbb370", 2UL)]
     public void Without_day_labour_the_village_keeps_the_hashes_from_before_it(string canonical, string volatileHash, ulong seed)
     {
         var (world, clock) = ScenarioRunner.Create(seed, economyRules: ScenarioRunner.DefaultEconomyRules with { DayLabour = null });

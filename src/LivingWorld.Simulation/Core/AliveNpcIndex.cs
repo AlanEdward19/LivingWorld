@@ -295,7 +295,6 @@ public sealed class AliveNpcIndex
                 if (!ready.TryGetValue(npc.City, out var people)) ready[npc.City] = people = [];
                 people.Add(npc); // _alive já vem em ordem de id
             }
-            foreach (var npc in _alive) npc.CityObserver = OnCityChanged;
             _byCity = ready;
         }
         return LivingInIfTracked(city)!;
@@ -308,7 +307,7 @@ public sealed class AliveNpcIndex
 
     private void TrackCity(Npc npc)
     {
-        npc.CityObserver = _byCity is null ? null : OnCityChanged; // um índice anterior (reconstruído) não segue avisando este NPC
+        npc.CityObserver = _onCityChanged ??= OnCityChanged; // um índice anterior (reconstruído) não segue avisando este NPC
         if (_byCity is null) return;
         if (!_byCity.TryGetValue(npc.City, out var people)) _byCity[npc.City] = people = [];
         int at = people.Count == 0 || people[^1].Id.Value < npc.Id.Value ? ~people.Count : people.BinarySearch(npc, ById);
@@ -322,8 +321,16 @@ public sealed class AliveNpcIndex
         if (at >= 0) people.RemoveAt(at);
     }
 
+    private Action<Npc, CityId>? _onCityChanged;
+
+    /// <summary>#1143: muda a cada vivo que troca de cidade; com <see cref="Version"/>, a marca da população de cada cidade.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal long CityMoves { get; private set; }
+
     private void OnCityChanged(Npc npc, CityId before)
     {
+        CityMoves++;
+        if (_byCity is null) return;
         UntrackCity(npc, before);
         TrackCity(npc);
     }

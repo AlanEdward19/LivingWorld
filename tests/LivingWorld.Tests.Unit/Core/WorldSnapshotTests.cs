@@ -134,6 +134,14 @@ public class WorldSnapshotTests
         world.UseBrain(LivingWorld.Domain.Cognition.BrainRules.Default);
         world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.Default with { Abandonment = LivingWorld.Domain.Population.AbandonmentPolicy.DeclareDead }); // AD-196: regra padrão some do snapshot
         world.UsePresence(LivingWorld.Domain.Population.Presence.PresenceRules.Default, new LivingWorld.Simulation.Population.Presence.EncounterLedger { NextId = 4, Items = [new() { Id = 3, Actor = 1, House = 2, Units = 5, DueTick = 90 }] }); // #68: sem a regra ou sem ida marcada some do snapshot
+        var dearth = new LivingWorld.Simulation.Economy.Relief.DearthLedger(); // #191: sem o bloco, ou em ano normal, some do snapshot
+        dearth.Set(3, 10, 5);
+        dearth.PutOnRoll(1, 3);
+        dearth.Ate(2, 6);
+        dearth.Take(1);
+        dearth.LearnOver(2, 3);
+        dearth.Remember(2, 7);
+        world.UseDearth(LivingWorld.Domain.Economy.DearthRules.Default, dearth);
         world.UsePoolLife(LivingWorld.Domain.Cities.PoolLifeRules.Default); // #212: sem o bloco some do snapshot
         world.UsePeriodRules([new(LivingWorld.Simulation.Periods.PeriodTransformationKind.Disappear, [1], [], 9_000)]); // #910: sem regra declarada some do snapshot
         world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules { UniverseId = "u" }); // #688: sem o bloco some do snapshot
@@ -287,6 +295,7 @@ public class WorldSnapshotTests
         world.NoteStep(fine: true);
         world.PendingTradeContacts.Add(new(new NpcId(1), new NpcId(2), new WorkplaceId(1), ResourceId: 1, Value: 3));
         LivingWorld.Simulation.Economy.Labor.LaborValueIndex.BuildForTick(world).In(world.Npcs[0].City);
+        LivingWorld.Simulation.Economy.Supply.WaterFetch.RestorePots(world, [new(1, 20)]);
         world.Npcs[0].PendingPowerInvocation = new LivingWorld.Domain.Extraordinary.PendingPowerInvocation("sample-power", "foresight.preview:Work", world.Npcs[1].Id);
         LivingWorld.Simulation.Extraordinary.Mechanics.ForesightMechanic.Restore(world,
             [new(world.CurrentDate.TotalHours, world.Npcs[0].Id, ActionType.Work, LivingWorld.Domain.Shared.ResolutionResult.Success)]);
