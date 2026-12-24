@@ -34,7 +34,7 @@ internal static class PassageWitnesses
         int reach = Cells(world, stage.ReachM), light = Cells(world, stage.LightM);
         bool through = SeeThroughMechanic.Exists(world);
         var known = (crossing.Witnesses ?? []).Select(w => w.Npc.Value).ToHashSet();
-        var fresh = new List<PassageWitness>();
+        var noticed = new List<(Npc Who, PassageSense How, double Closeness, bool Feared)>();
         foreach (var other in PowerWitness.Around(world, here, reach).DistinctBy(n => n.Id.Value).OrderBy(n => n.Id.Value))
         {
             if (other.Id == npc.Id || !other.IsAlive || known.Contains(other.Id.Value) || world.Multiverse!.OngoingOf(other.Id) is not null
@@ -44,9 +44,11 @@ internal static class PassageWitnesses
             PassageSense? sense = awake && meters <= stage.LightM && PowerWitness.InView(world, other, npc, here, inside, light, through) ? PassageSense.Light
                 : awake && meters <= stage.SoundM ? PassageSense.Sound
                 : meters <= stage.TremorM ? PassageSense.Tremor : null;
-            if (sense is { } how) fresh.Add(Feel(world, ctx, npc, crossing, other, how, 1 - meters / (2 * stage.ReachM)));
+            if (sense is { } how) noticed.Add((other, how, 1 - meters / (2 * stage.ReachM), KnowledgeMechanic.DangerAt(world, other, crossing.Cell, ctx.CurrentTick) > 0));
         }
-        if (fresh.Count == 0) return;
+        if (noticed.Count == 0) return;
+        // só depois de ler o medo de todos: cada lembrança gravada desfaz o índice que essa leitura usa
+        var fresh = noticed.ConvertAll(n => Feel(world, ctx, npc, crossing, n.Who, n.How, n.Closeness, n.Feared));
         world.TouchMultiverse().Put(world.Multiverse!.OngoingOf(npc.Id)! with
         {
             Witnesses = [.. crossing.Witnesses ?? [], .. fresh],
@@ -59,20 +61,22 @@ internal static class PassageWitnesses
 
     private static int Cells(WorldState world, double meters) => (int)Math.Ceiling(meters / world.Players.CellM);
 
-    private static PassageWitness Feel(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, Npc other, PassageSense sense, double closeness)
+    private static PassageWitness Feel(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, Npc other, PassageSense sense, double closeness, bool feared)
     {
         var rules = Passages.RulesOf(world, crossing).Reactions;
         var reaction = other.ControllerId is not null ? PassageReaction.Remember // quem o jogador conduz decide por si
             : Decide(world, ctx, npc, crossing, other, sense, closeness, rules);
         double nerves = closeness * (1.5 - other.Personality.EmotionalStability / 100.0);
+        // a primeira vez marca para sempre; quem já viu coisa assim guarda uma lembrança comum, que o resumo das memórias junta depois
+        bool used = other.Psyche?.Memories.Any(m => m.Kind == LifeEventKind.SawPower) == true;
         PsycheMechanic.Experience(world, other, LifeEventKind.SawPower, sense == PassageSense.Light ? npc.Id.Value : 0, ctx.CurrentTick, nerves,
             reaction == PassageReaction.Follow ? new LifeEventImpact(60, Fear: 0.1, Joy: 0.3) : new LifeEventImpact(60, Fear: reaction == PassageReaction.Flee ? 0.6 : 0.3));
         bool saw = sense == PassageSense.Light, arrived = crossing.Step == PassageStep.Arrive;
         world.AddNpcMemory(other.Id, MemoryCategory.Episodic, saw
                 ? arrived ? $"{other.Name} viu {npc.Name} surgir do nada" : $"{other.Name} viu {npc.Name} abrir uma passagem no ar"
                 : sense == PassageSense.Sound ? $"{other.Name} ouviu um estrondo que não soube explicar" : $"{other.Name} sentiu o chão tremer sem saber por quê",
-            saw ? 70 : 40, ctx.CurrentTick, saw ? [npc.Id] : [], crossing.Cell, LlmRules.Default.CanonicalMemoryImportanceThreshold,
-            reaction == PassageReaction.Flee ? KnowledgeKind.Danger : KnowledgeKind.None, saw ? npc.Id : null);
+            saw && !used ? 70 : 40, ctx.CurrentTick, saw ? [npc.Id] : [], crossing.Cell, LlmRules.Default.CanonicalMemoryImportanceThreshold,
+            reaction == PassageReaction.Flee && !feared ? KnowledgeKind.Danger : KnowledgeKind.None, saw ? npc.Id : null);
         if (sense == PassageSense.Tremor) PlayerCommands.WakeNow(world, other);
         if (reaction != PassageReaction.Remember)
             ctx.LogEvent(WorldEventKind.PassageWitnessed, string.Create(CultureInfo.InvariantCulture,

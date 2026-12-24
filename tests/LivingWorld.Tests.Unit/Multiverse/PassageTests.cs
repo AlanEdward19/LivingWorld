@@ -221,6 +221,29 @@ public class PassageTests
         Assert.Fail("sem rua livre perto do portador");
     }
 
+    /// <summary>Quem vê de novo não acumula lembranças para sempre: a decisão lê todas as que marcam, a cada escolha.</summary>
+    [Fact]
+    public void Seeing_it_again_does_not_pile_up_lasting_memories()
+    {
+        var reactions = new PassageReactions { Flee = 5, Stop = 0, Follow = 0, HoldMs = 5000 };
+        var (world, clock, carrier) = World(Rules(Passage(reactions, lightM: 11) with { Prepare = new PassageStage { Ms = 20_000, LightM = 11, Breaks = Breaks(0, true) } }));
+        var near = Adult(world, 1);
+        (int Lasting, int Common, int Danger) Kept() => (world.CanonicalMemories.Count(m => m.OwnerId == near.Id), world.VolatileMemories.Count(m => m.OwnerId == near.Id),
+            world.TypedMemoriesOf(near.Id).Count);
+        void See()
+        {
+            Beside(world, carrier, near, 5);
+            Use(world, carrier);
+            Assert.Contains(world.Multiverse!.OngoingOf(carrier.Id)!.Witnesses ?? [], w => w.Npc == near.Id);
+            Assert.Null(Passages.GiveUp(world, Context(world), carrier));
+        }
+        var before = Kept();
+        See();
+        Assert.Equal((before.Lasting + 1, before.Common, before.Danger + 1), Kept());
+        See();
+        Assert.Equal((before.Lasting + 1, before.Common + 1, before.Danger + 1), Kept());
+    }
+
     /// <summary>Aceite (c) da #1166: quem está perto percebe e reage conforme o dado e o temperamento; quem está longe, não.</summary>
     [Theory]
     [InlineData("Flee")]
