@@ -34,6 +34,7 @@ const CharacterCreator := preload("res://Scenes/character_creator.gd")
 const PlayerProfile := preload("res://Contract/player_profile.gd")
 const WorldView := preload("res://Scenes/world_view.gd")
 const CameraRig := preload("res://Scenes/camera_rig.gd")
+const Underground := preload("res://Scenes/underground.gd")
 const SkyLife := preload("res://Scenes/sky_life.gd")
 const Ambience := preload("res://Scenes/ambience.gd")
 const DayCycle := preload("res://Scenes/day_cycle.gd")
@@ -79,6 +80,7 @@ static func build(app) -> void:
 	started = Time.get_ticks_usec()
 	_bottom(app, ui)
 	_overlays(app, ui)
+	app.underground.bind(app, ui)
 	app.minimap.visibility_changed.connect(func(): place_list(app)) # #436: a lista desce quando o minimapa aparece
 	place_list(app)
 	hold_hover_on_open(app)
@@ -794,6 +796,8 @@ static func build_scene(app) -> void:
 	app.rig.camera.current = true
 	if not FrameCost.unbounded_slices:
 		Prewarm.run(app.rig.camera, app.labels, app.world_view.buildings) # #536/#561: compila atrás da tela de entrada, não na cidade
+	app.underground = Underground.new() # #308: o corte do chão e a gruta por dentro
+	app.add_child(app.underground)
 	app._sun = DirectionalLight3D.new()
 	app._sun.shadow_enabled = true
 	app._sun.directional_shadow_max_distance = 120.0

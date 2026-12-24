@@ -35,6 +35,9 @@ static func escape(app) -> void:
 		return
 	if app.reading != null and app.reading.close_overlays():
 		return
+	if app.underground != null and app.underground.is_open(): # #1190: o B do controle sai do corte e da gruta (o Esc eles mesmos tratam)
+		app.underground.close()
+		return
 	if app.router.close_top():
 		return
 	if app.conversation.is_open:
@@ -119,6 +122,10 @@ static func handle(app, event: InputEvent) -> void:
 				app.reading.toggle_plan()
 			KEY_H: # mapa de calor do pisoteio das ruas (AD-181)
 				app.reading.toggle_heat()
+			KEY_U: # #308: o corte do chão
+				app.underground.toggle_section()
+			KEY_G: # #308: a gruta por dentro
+				app.underground.explore()
 			KEY_TAB: # o prédio de trás sob o cursor
 				app.reading.cycle(app.get_viewport().get_mouse_position(), -1 if event.shift_pressed else 1)
 			KEY_PAGEUP, KEY_BRACKETRIGHT:

@@ -84,6 +84,50 @@ public sealed class CosmosWorld
         for (int i = 0; i < count; i++) yield return Galaxy.StarAt(Rules, _masses, Seed, sector, i);
     }
 
+    /// <summary>#1179: as estrelas a menos de <paramref name="near"/> anos-luz da reta entre os dois pontos: a que distância da partida, quão perto e a
+    /// semente dela. A de onde se parte e a aonde se vai não contam. Derivado e guardado: a mesma rota é perguntada muitas vezes.</summary>
+    internal IReadOnlyList<(double Ly, double Apart, ulong Star)> StarsAlong(Vec3 from, Vec3 to, double near)
+    {
+        lock (_along)
+        {
+            if (_along.TryGetValue((from, to, near), out var known)) return known;
+            if (_along.Count >= 64) _along.Clear();
+            return _along[(from, to, near)] = Along(from, to, near);
+        }
+    }
+    private readonly Dictionary<(Vec3, Vec3, double), IReadOnlyList<(double, double, ulong)>> _along = [];
+
+    private List<(double Ly, double Apart, ulong Star)> Along(Vec3 from, Vec3 to, double near)
+    {
+        const double Doorstep = 0.01; // dentro disso é a própria estrela de saída ou de chegada
+        double side = Rules.Galaxy.SectorLy, length = (to - from).Length, reach = near + side * Math.Sqrt(3) / 2;
+        var way = (to - from).Unit();
+        var found = new List<(double, double, ulong)>();
+        var seen = new HashSet<SectorCoord>();
+        (double Ly, double Apart) Of(Vec3 p)
+        {
+            double ly = Math.Clamp((p - from).Dot(way), 0, length);
+            return (ly, (p - from - way * ly).Length);
+        }
+        for (double start = 0; start < length; start += side)
+        {
+            Vec3 a = from + way * start, b = from + way * Math.Min(length, start + side), pad = new(near, near, near);
+            var low = SectorCoord.Of(new Vec3(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z)) - pad, side);
+            var high = SectorCoord.Of(new Vec3(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z)) + pad, side);
+            for (int x = low.X; x <= high.X; x++)
+                for (int y = low.Y; y <= high.Y; y++)
+                    for (int z = low.Z; z <= high.Z; z++)
+                    {
+                        var sector = new SectorCoord(x, y, z);
+                        if (!seen.Add(sector) || Of(new Vec3((x + 0.5) * side, (y + 0.5) * side, (z + 0.5) * side)).Apart > reach) continue;
+                        foreach (var star in StarsIn(sector))
+                            if (Of(star.PosLy) is var (ly, apart) && apart < near && ly > Doorstep && ly < length - Doorstep) found.Add((ly, apart, star.Seed));
+                    }
+        }
+        found.Sort();
+        return found;
+    }
+
     /// <summary>Nome declarado do sistema dessa estrela; as geradas não têm.</summary>
     public string? NameOf(StarAddress address)
     {
