@@ -405,13 +405,13 @@ internal static class PowerWeakness
     /// <summary>Deixou de ser portador com um efeito em curso: o traço volta ao que era.</summary>
     internal static void Release(Npc npc, ExtraordinaryCarrierState? carrier) => Unsway(npc, carrier?.Runtime?.Weakened ?? []);
 
-    /// <summary>Sustenta a emoção em volta desse nível: só soma o que falta, quando falta mais de um décimo.</summary>
+    /// <summary>Sustenta a emoção em volta desse nível: só soma o que falta, quando falta mais de um quinto.</summary>
     private static void Feel(WorldState world, Npc npc, PowerWeakened at, long tick)
     {
         if (at.StrengthPm == 0 || RuleOf(world, at.Type)?.Emotion is not { } token || PowerFormTokens.Emotion(token) is not { IsSuccess: true, Value: var (emotion, amount) }) return;
         double level = amount / 100.0 * at.StrengthPm / Full;
         double missing = level - PowerForms.Feels(world, npc, emotion, tick) / 100;
-        if (missing <= level / 10) return; // a emoção esfria devagar: um décimo a menos ainda é ela
+        if (missing <= level / 5) return; // a emoção esfria devagar: um quinto a menos ainda é ela
         PsycheMechanic.Feel(world, npc, tick, emotion switch
         {
             "fear" => new LifeEventImpact(0, Fear: missing),
@@ -440,7 +440,9 @@ internal static class PowerWeakness
     {
         if (!Gossip.On(world, out var gossip)) return; // sem história ou sem conversa, ninguém guarda relato
         var seers = PowerWitness.Watching(world, npc);
-        if (Knows(npc, npc, type) && seers.TrueForAll(s => Knows(s, npc, type))) return;
+        bool news = !Knows(npc, npc, type);
+        for (int i = 0; i < seers.Count && !news; i++) news = !Knows(seers[i], npc, type);
+        if (!news) return;
         ctx.LogEvent(WorldEventKind.PowerWeakened, $"{npc.Id.Value}|{type}", PowerRealtimeSystem.SystemName);
         if (Known(npc, npc, type) is not { } told) return;
         foreach (var seer in seers)

@@ -165,9 +165,9 @@ public static partial class PowerForms
     private static string? LossOf(WorldState world, TickContext ctx, Npc npc, ExtraordinaryCarrierState carrier, (PowerDescriptor Power, PowerFormDescriptor Form) found)
     {
         if (!carrier.IsManifested) return "poder";
-        foreach (string token in found.Form.Loss)
+        for (int i = 0; i < found.Form.Loss.Count; i++) // sem enumerador: corre a cada passo de quem anda perto do que o enfraquece
         {
-            var rule = PowerFormTokens.Loss(token);
+            var rule = PowerFormTokens.Loss(found.Form.Loss[i]);
             if (!rule.IsSuccess) continue;
             switch (rule.Value.Kind)
             {
