@@ -56,7 +56,7 @@ internal static class CarryInvention
             }
             if (mind.BusyUntilTick > now || frustration < rules.FrustrationThresholdMinutes || ledger.OrderIndex(mind.NpcId) >= 0
                 || PrototypeBench.Busy(world, mind.NpcId)) continue;
-            if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home) continue;
+            if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home || PrototypeBench.TooFrail(world, npc)) continue;
             // AD-149 (backlog 05 item 12b): a casa que já tem recipiente e ainda sente a compra cortada tenta melhorá-lo — antes
             // parava no primeiro oco que servia e nenhuma seed chegava a uma peça presa ao corpo
             var carrier = ledger.BestCarrier(home.Value, rules);
