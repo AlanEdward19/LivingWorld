@@ -60,10 +60,11 @@ public sealed record CultureRules
     public double MaxExperiencePerYear { get; init; } = 3;
 
     /// <summary>Cisão: a cidade cuja distância média (pontos) à referência da própria cultura passa de <see cref="SplitDistance"/> por
-    /// <see cref="SplitYears"/> anos seguidos forma cultura nova, se tiver <see cref="SplitMinResidents"/> moradores.</summary>
+    /// <see cref="SplitYears"/> anos seguidos forma cultura nova, se tiver <see cref="SplitMinResidents"/> moradores. Os anos são
+    /// uma geração: quem nasceu já no jeito novo é adulto. O mínimo de gente existe porque a média de um vilarejo oscila por acaso (#785).</summary>
     public double SplitDistance { get; init; } = 3;
-    public int SplitYears { get; init; } = 5;
-    public int SplitMinResidents { get; init; } = 20;
+    public int SplitYears { get; init; } = 25;
+    public int SplitMinResidents { get; init; } = 50;
 
     /// <summary>A referência da cultura acompanha as cidades dela por esta fração ao ano: a cultura inteira muda sem se dividir.</summary>
     public double ReferencePerYear { get; init; } = 0.1;
