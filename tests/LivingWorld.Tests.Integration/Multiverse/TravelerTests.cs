@@ -584,6 +584,9 @@ public partial class TravelerTests
             Assert.Contains("outro jogador", job.Error, StringComparison.Ordinal);
             Assert.Equal(home, host.Library.CurrentId);
             Assert.Contains(host.Library.Repository.LoadEvents(BranchId.Root), e => e.Kind == nameof(WorldEventKind.CrossingWentWrong) && e.Payload == $"{me.Id.Value}|Refused|0");
+            string why = CrossingRoll.Tell(CrossingRefusal.Held);
+            Assert.Contains(PlayerDiary.Of(host.World, me, Player, null, null), e => e.Text?.EndsWith(why, StringComparison.Ordinal) == true);
+            Assert.Contains(host.Service.Timeline(home, 50)!.Events, e => e.Payload == $"{me.Name}: {why}");
             Assert.False(host.Library.Waits!());
             return me.Health;
         }

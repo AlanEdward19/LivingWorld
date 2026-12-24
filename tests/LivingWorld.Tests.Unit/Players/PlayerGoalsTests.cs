@@ -2,6 +2,7 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
@@ -229,6 +230,35 @@ public class PlayerGoalsTests
         Assert.All(own, e => Assert.True(e.WhileControlled));
         Assert.Equal(diary.OrderByDescending(e => e.AtMs).Select(e => e.AtMs), diary.Select(e => e.AtMs));
         Assert.True(PlayerDiary.Milestones.Contains(LivingWorld.Domain.History.WorldEventKind.Marriage));
+    }
+
+    /// <summary>#691: o mundo guarda por que a passagem não levou a lugar nenhum. Onde ninguém foi recusado nada é escrito a mais: o save e o hash são os de sempre.</summary>
+    [Fact]
+    public void The_diary_says_why_a_crossing_led_nowhere_and_a_world_without_one_stays_as_it_was()
+    {
+        var (arm, npc, _) = Body(3);
+        var w = arm.World;
+        w.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules());
+        var ctx = new LivingWorld.Simulation.Scheduling.TickContext(w, w.Rng, w.Scheduler);
+        CrossingRoll.CallOff(w, ctx, npc, new CrossingPrice([])); // como se gravava antes: sem motivo
+        Assert.DoesNotContain("\"Stays\"", WorldSnapshot.Serialize(w), StringComparison.Ordinal);
+        Assert.Empty(Told(Reopened(w)));
+
+        CrossingRoll.CallOff(w, ctx, npc, new CrossingPrice([]), CrossingRefusal.Gone);
+        CrossingRoll.Fizzle(w, ctx, npc, CrossingRefusal.Full);
+        string[] said = [CrossingRoll.Tell(CrossingRefusal.Full), CrossingRoll.Tell(CrossingRefusal.Gone)];
+        foreach (var world in new[] { w, Reopened(w) })
+            Assert.All(said, why => Assert.Single(Told(world), t => t.EndsWith(why, StringComparison.Ordinal)));
+        for (int i = 0; i < 20; i++) CrossingRoll.Stay(w, ctx, npc, CrossingRefusal.Nowhere);
+        Assert.True(w.Multiverse!.Stays!.Count < 20);
+
+        static WorldState Reopened(WorldState world)
+        {
+            var opened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+            Assert.Equal((WorldSnapshot.CanonicalHash(world), WorldSnapshot.Serialize(world)), (WorldSnapshot.CanonicalHash(opened), WorldSnapshot.Serialize(opened)));
+            return opened;
+        }
+        string[] Told(WorldState at) => [.. PlayerDiary.Of(at, at.FindNpc(npc.Id)!, "alan", null, null).Select(e => e.Text).OfType<string>().Where(t => t.StartsWith("A passagem", StringComparison.Ordinal))];
     }
 
     [Fact]

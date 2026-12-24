@@ -20,6 +20,7 @@ public sealed class MultiverseState
     private readonly List<GroundMark> _marks;
     private readonly List<NpcId> _undated;
     private readonly Dictionary<NpcId, PassageEnd> _ends = [];
+    private readonly List<StayedBehind> _stays;
     private List<WorldIncursion>? _incursions;
     private List<IncursionDeed>? _deeds;
 
@@ -27,7 +28,7 @@ public sealed class MultiverseState
         IReadOnlyList<AbsentPerson>? absent = null, IReadOnlyList<CrossingRequest>? requests = null, long nextCrossing = 0,
         IReadOnlyList<Recollection>? recollections = null, IReadOnlyList<WaitingKnowledge>? waiting = null,
         IReadOnlyList<OngoingCrossing>? ongoing = null, IReadOnlyList<GroundMark>? marks = null, IReadOnlyList<NpcId>? undated = null,
-        IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null)
+        IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null, IReadOnlyList<StayedBehind>? stays = null)
     {
         Rules = rules;
         Lineage = lineage;
@@ -39,6 +40,7 @@ public sealed class MultiverseState
         _ongoing = [.. ongoing ?? []];
         _marks = [.. marks ?? []];
         _undated = [.. undated ?? []];
+        _stays = [.. stays ?? []];
         NextCrossing = nextCrossing;
         _incursions = incursions is { Count: > 0 } ? [.. incursions] : null;
         _deeds = deeds is { Count: > 0 } ? [.. deeds] : null;
@@ -77,6 +79,10 @@ public sealed class MultiverseState
     /// <summary>Quem caiu aqui de outro tempo e ainda não sabe que dia é (#1167, <see cref="LostInTime"/>); nulo = ninguém.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<NpcId>? Undated => _undated.Count == 0 ? null : _undated;
+
+    /// <summary>Quem abriu ou pegou uma passagem que não levou a lugar nenhum, e por quê (#691); nulo = ninguém.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<StayedBehind>? Stays => _stays.Count == 0 ? null : _stays;
 
     /// <summary>Como acabou a última travessia de quem alguém conduz, para a tela dizer (#1167). Não se grava, e nada do mundo a lê.</summary>
     public PassageEnd? EndOf(NpcId npc) => _ends.GetValueOrDefault(npc);
@@ -173,6 +179,15 @@ public sealed class MultiverseState
     }
     internal void FoundDate(NpcId npc) => _undated.Remove(npc);
 
+    /// <summary>Só as últimas de cada um: é lembrança, não livro.</summary>
+    internal void Stayed(StayedBehind stay)
+    {
+        if (_stays.Count(s => s.Npc == stay.Npc) >= StaysKept) _stays.RemoveAt(_stays.FindIndex(s => s.Npc == stay.Npc));
+        _stays.Add(stay);
+    }
+
+    private const int StaysKept = 8;
+
     internal void Ended(NpcId npc) => _ongoing.RemoveAll(o => o.Npc == npc);
 
     /// <summary>Uma marca por célula: a nova toma o lugar da que havia.</summary>
@@ -219,6 +234,10 @@ public sealed record AbsentPerson(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? InTransit = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool InAddedRoom = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CrossingRequest? Bound = null);
+
+/// <summary>A passagem de <paramref name="Npc"/> não levou a lugar nenhum em <paramref name="AtMs"/>, por <paramref name="Why"/>. Mora aqui, e não no fato: o fato de uma pessoa só pode pesar
+/// pouco demais para o registro, e ela precisa saber por que ficou.</summary>
+public sealed record StayedBehind(NpcId Npc, long AtMs, CrossingRefusal Why);
 
 /// <summary>O que o corpo <paramref name="Body"/> daqui sabe e só vale em outro mundo.</summary>
 public sealed record WaitingKnowledge(NpcId Body, ForeignKnowledge Knowledge);

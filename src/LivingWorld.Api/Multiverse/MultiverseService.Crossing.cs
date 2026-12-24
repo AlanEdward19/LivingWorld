@@ -49,14 +49,18 @@ public sealed partial class MultiverseService
     private sealed record Rolled(CrossingAttempt Attempt);
 
     /// <summary>Quem pagou não foi: a linha não abriu ou a chegada foi recusada. Só devolve a quem ficou no universo de onde ia sair.</summary>
-    private void GiveBack(WorldState world, Voyager? voyager, CrossingPrice? paid)
+    private void GiveBack(WorldState world, Voyager voyager, CrossingRequest request)
     {
-        if (voyager is null || paid is null) return;
         lock (_library.Gate)
         {
             if (!ReferenceEquals(world, _host.Current) || world.FindNpc(voyager.Npc) is not { IsAlive: true } npc) return;
-            CrossingRoll.CallOff(world, _library.ContextOf(world), npc, paid);
+            var registry = _store.Of(_library.CurrentId);
+            var why = registry is null ? CrossingRefusal.Held : WhyNot(registry, world, request, CrossingRefusal.Held);
+            CrossingRoll.CallOff(world, _library.ContextOf(world), npc, request.Paid, why);
             _library.Save(world);
+            if (registry is null) return;
+            Stayed(registry, _library.CurrentId, npc, why, world.CurrentDate.TotalMilliseconds);
+            Persist(registry);
         }
     }
 
@@ -279,19 +283,24 @@ public sealed partial class MultiverseService
     private const string StayedEvent = "crossing.refused";
 
     /// <summary>A passagem se abriu e ninguém foi: o destino escolhido deixou de existir, e o que ela custou volta; ou não havia nenhum, e é uma falha. Quem ia junto não paga nada. O motivo vai
-    /// para o registro, que quem administra lê, e, onde já houve colisão, para o fato que o diário da pessoa conta: sem ela, a história do mundo é letra por letra a de sempre.</summary>
+    /// para o registro, que quem administra lê, e para o diário da pessoa.</summary>
     private void Refused(Place place, Npc npc, CrossingRequest request, List<Action> known, bool opener = true)
     {
         var (registry, id, world, ctx, _) = place;
-        var why = request.ToMs is not null ? Full(registry, world.Multiverse!.Rules) is null ? CrossingRefusal.Nowhere : CrossingRefusal.Full
-            : request.ToSeed is null ? CrossingRefusal.Nowhere : CrossingRefusal.Gone;
-        CrossingRefusal? told = registry.Incursions?.Records.Count > 0 ? why : null;
-        if (!opener) CrossingRoll.Stay(ctx, npc, told);
-        else if (why == CrossingRefusal.Gone) CrossingRoll.CallOff(world, ctx, npc, request.Paid, told);
-        else CrossingRoll.Fizzle(world, ctx, npc, told);
+        var why = WhyNot(registry, world, request, CrossingRefusal.Nowhere);
+        if (!opener) CrossingRoll.Stay(world, ctx, npc, why);
+        else if (why == CrossingRefusal.Gone) CrossingRoll.CallOff(world, ctx, npc, request.Paid, why);
+        else CrossingRoll.Fizzle(world, ctx, npc, why);
         long now = world.CurrentDate.TotalMilliseconds;
-        known.Add(() => registry.Append(StayedEvent, [id], $"{npc.Name}: {CrossingRoll.Tell(why)}", [now]));
+        known.Add(() => Stayed(registry, id, npc, why, now));
     }
+
+    private static void Stayed(MultiverseRegistry registry, Guid id, Npc npc, CrossingRefusal why, long atMs) =>
+        registry.Append(StayedEvent, [id], $"{npc.Name}: {CrossingRoll.Tell(why)}", [atMs]);
+
+    private CrossingRefusal WhyNot(MultiverseRegistry registry, WorldState world, CrossingRequest request, CrossingRefusal otherwise) =>
+        request.ToMs is not null ? Full(registry, world.Multiverse!.Rules) is null ? otherwise : CrossingRefusal.Full
+        : request.ToSeed is { } seed && !registry.Universes.Any(u => u.Seed == seed && Stands(registry, u)) ? CrossingRefusal.Gone : otherwise;
 
     private static UniverseRecord? Target(MultiverseRegistry registry, Guid from, CrossingRequest request, ulong homeSeed) =>
         request.ToSeed is { } seed ? registry.Universes.FirstOrDefault(u => u.Seed == seed && u.Id != from && Stands(registry, u)) : Nearest(registry, from, homeSeed);
@@ -518,7 +527,7 @@ public sealed partial class MultiverseService
         long now = world.CurrentDate.TotalMilliseconds;
         if (target is not null) LeaveAll(place, npc, target, MultiverseRegistry.Across(registry.Find(id)!, now, target), request, known);
         else if (Past(place, request, attempt.ToMs!.Value, now, known) is { } line) LeaveAll(place, npc, line.Universe, line.AtMs, request, known);
-        else CrossingRoll.Fizzle(world, ctx, npc);
+        else Refused(place, npc, request, known);
     }
 
     /// <summary>A linha que se abre para quem saiu daqui em <paramref name="nowMs"/> rumo a <paramref name="toMs"/>; nulo = não se abriu.</summary>
@@ -573,7 +582,7 @@ public sealed partial class MultiverseService
         lock (_library.Gate)
         {
             (_job, _jobPlayer) = (job, voyager.PlayerId);
-            GiveBack(world, voyager, request.Paid);
+            GiveBack(world, voyager, request);
         }
     }
 

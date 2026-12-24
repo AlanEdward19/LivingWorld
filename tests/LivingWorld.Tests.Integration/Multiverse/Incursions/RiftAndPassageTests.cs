@@ -222,6 +222,9 @@ public class RiftAndPassageTests
             host.World.TouchMultiverse().Request(new CrossingRequest(npc.Id, host.World.CurrentDate.TotalMilliseconds, Power, Rolled: new CrossingAttempt(ResolutionResult.Success, null, 0), ToSeed: to));
             host.Host.Clock.Tick(host.World, 100);
             Assert.True(npc.IsAlive && !npc.IsAway);
+            string why = CrossingRoll.Tell(to is null ? CrossingRefusal.Nowhere : CrossingRefusal.Gone); // também onde nunca houve colisão
+            Assert.EndsWith(why, Assert.Single(PlayerDiary.Of(host.World, npc, Player, null, null), e => e.Kind == nameof(WorldEventKind.CrossingWentWrong)).Text, StringComparison.Ordinal);
+            Assert.Contains(host.Service.Timeline(home, 50)!.Events, e => e.Kind == "crossing.refused" && e.Payload == $"{npc.Name}: {why}");
         }
         Assert.Empty(host.World.Multiverse!.Requests);
         Assert.Empty(host.Service.Registry()!.Crossings);
@@ -257,6 +260,7 @@ public class RiftAndPassageTests
         Assert.Equal(home, host.Library.CurrentId);
         Assert.Same(me, PlayerCommands.ControlledBy(host.World, Player));
         Assert.Equal(90, me.Health);
+        Assert.Contains(PlayerDiary.Of(host.World, me, Player, null, null), e => e.Text?.EndsWith(CrossingRoll.Tell(CrossingRefusal.Gone), StringComparison.Ordinal) == true);
     }
 
     private static void Ask(WorldState world, NpcId who, ulong? toSeed = null, long? toMs = null, NpcId[]? with = null, string[]? costs = null) =>

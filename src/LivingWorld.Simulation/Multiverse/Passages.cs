@@ -81,7 +81,7 @@ public static class Passages
         if (crossing.Step == PassageStep.Arrive || world.FindNpc(crossing.Npc) is not { IsAlive: true } npc) return false;
         End(world, crossing);
         if (npc.ControllerId is not null) world.TouchMultiverse().Tell(npc.Id, new PassageEnd(world.CurrentDate.TotalMilliseconds, crossing.Step, null, 0, true, crossing.Paid));
-        CrossingRoll.CallOff(world, ctx, npc, new CrossingPrice(crossing.Costs ?? [], crossing.Spent is { } spent ? new Domain.Geography.ResourceType(spent) : null));
+        CrossingRoll.CallOff(world, ctx, npc, new CrossingPrice(crossing.Costs ?? [], crossing.Spent is { } spent ? new Domain.Geography.ResourceType(spent) : null), CrossingRefusal.Gone);
         return true;
     }
 

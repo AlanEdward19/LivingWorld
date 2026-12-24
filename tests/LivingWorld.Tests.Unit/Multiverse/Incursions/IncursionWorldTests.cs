@@ -344,7 +344,7 @@ public class IncursionWorldTests
         var (old, oldClock, _) = Village(null);
         Days(old, oldClock, 5);
         string saved = WorldSnapshot.Serialize(old);
-        foreach (string field in new[] { nameof(MultiverseRules.Incursions), nameof(MultiverseState.Deeds), nameof(CrossingRequest.ToSeed), nameof(UniverseRecord.Ended) })
+        foreach (string field in new[] { nameof(MultiverseRules.Incursions), nameof(MultiverseState.Deeds), nameof(MultiverseState.Stays), nameof(AbsentPerson.Bound), nameof(CrossingRequest.RiftTo), nameof(CrossingRequest.ToSeed), nameof(UniverseRecord.Ended) })
             Assert.DoesNotContain($"\"{field}\"", JsonNode.Parse(saved)!["Multiverse"]!.ToJsonString(), StringComparison.Ordinal);
         string hash = WorldSnapshot.CanonicalHash(old);
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(saved)));
@@ -355,7 +355,7 @@ public class IncursionWorldTests
         Days(old, oldClock, 1);
         byte[] delta = PositionalSnapshot.EncodeDelta(old, day);
         Assert.Equal(WorldSnapshot.CanonicalHash(old), WorldSnapshot.CanonicalHash(PositionalSnapshot.DecodeDelta(delta, full)));
-        foreach (string field in new[] { nameof(MultiverseRules.Incursions), nameof(MultiverseState.Deeds) })
+        foreach (string field in new[] { nameof(MultiverseRules.Incursions), nameof(MultiverseState.Deeds), nameof(MultiverseState.Stays) })
             Assert.DoesNotContain(field, PositionalSnapshot.ReadProperty(full, null, _ => null, nameof(WorldState.Multiverse))!.ToJsonString(), StringComparison.Ordinal);
         Days(reopened, new WorldClock(ScenarioRunner.DefaultSystems()), 1); // reaberto, vive igual
         Assert.Equal(WorldSnapshot.CanonicalHash(old), WorldSnapshot.CanonicalHash(reopened));

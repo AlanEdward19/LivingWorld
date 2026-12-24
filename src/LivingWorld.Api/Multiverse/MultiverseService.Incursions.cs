@@ -85,7 +85,7 @@ public sealed partial class MultiverseService
                     book.Put(running with { Force = running.Force + deed.Amount });
                 else if (rules.CauseOf(deed.CauseId!) is { } cause && (Partner(place, book, rules, deed.AlsoSeed) is { } other))
                     book.Start(registry, rules, id, other.Id, cause, elapsed, DayMs(world), deed.Amount, id, npc?.Id, npc?.Name, SpotOf(world, cause, npc));
-                else if (npc is { IsAlive: true }) CrossingRoll.Fizzle(world, ctx, npc); // rasgou para lugar nenhum
+                else if (npc is { IsAlive: true }) CrossingRoll.Fizzle(world, ctx, npc, CrossingRefusal.Nowhere); // rasgou para lugar nenhum
                 return true;
             case IncursionDeedKind.Mend when record is { Over: false }:
                 book.Put(record with { Mended = record.Mended + deed.Amount });
