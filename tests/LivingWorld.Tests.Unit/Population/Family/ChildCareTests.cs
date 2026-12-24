@@ -37,7 +37,8 @@ public class ChildCareTests
     private static Npc Person(WorldState world, Sex sex, int age, Household? home, CellCoord at, Npc? mother = null, double weight = 0)
     {
         var npc = new Npc(world.NextNpcIdAndAdvance(), "npc", sex, world.CurrentDate.AddYears(-age), new CultureId(1), at,
-            mother?.Id, null, household: null, health: 100, personality: Mid, profession: new ProfessionType(1), currentLocation: at);
+            mother?.Id, null, household: null, health: 100, personality: Mid, profession: new ProfessionType(1), currentLocation: at,
+            city: world.ActiveCities().First().Id);
         if (weight > 0) npc.SetBody(0.8, weight, 4);
         world.AddNpc(npc);
         if (home is null) return npc;
@@ -54,7 +55,7 @@ public class ChildCareTests
         var at = world.Households.First(h => !h.IsEmpty).Location;
         var mother = Person(world, Sex.Female, 30, null, at);
         var home = new Household(world.NextHouseholdIdAndAdvance(), at, mother.Id, [mother.Id],
-            new Dictionary<ResourceType, long> { [new ResourceType(1)] = 50, [new ResourceType(2)] = 50 });
+            new Dictionary<ResourceType, long> { [new ResourceType(1)] = 50, [new ResourceType(2)] = 50 }, city: mother.City);
         world.AddHousehold(home);
         mother.JoinHousehold(home.Id);
         var child = Person(world, Sex.Male, childAge, home, at, mother, weight);
@@ -389,7 +390,7 @@ public class ChildCareTests
         Assert.True(LivingWorld.Simulation.Climate.Gales.InTheOpen(world, child)); // na rua com ela
 
         var seen = LivingWorld.Api.Visual.Scope.LivingScopeProjector.Build(world, new LivingWorld.Api.Visual.Scope.VisualScope(
-            LivingWorld.Api.Visual.Scope.VisualScopeKind.City, world.ActiveCities().First().Id.Value.ToString()));
+            LivingWorld.Api.Visual.Scope.VisualScopeKind.City, mother.City.Value.ToString()));
         var hers = seen.Npcs.Single(n => n.Id == mother.Id);
         var its = seen.Npcs.Single(n => n.Id == child.Id);
         Assert.NotNull(hers.Route);
@@ -420,6 +421,78 @@ public class ChildCareTests
         Assert.Equal(home.Location, child.CurrentLocation);
         Assert.Null(child.CarriedBy); // em casa, desce do colo
         Assert.Null(mother.Arms);
+    }
+
+    /// <summary>O velho que depende de cuidado (#151) não olha a criança, não a leva nem a busca na mudança.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_elder_who_needs_care_does_not_mind_the_child(bool dependent)
+    {
+        var (world, home, mother, child, far) = House(SmallChildRules.Default);
+        var elder = Person(world, Sex.Female, 72, home, home.Location);
+        if (dependent) world.RestoreHouseholdCare(new CareLedger { Elders = [new() { Npc = elder.Id.Value, Dependent = true }] });
+        Assert.Equal(dependent, ChildCare.WouldBeAlone(world, mother));
+        Arrive(world, mother, far);
+        Assert.Equal(!dependent, ChildCare.CryWakes(world, home, child));
+        ChildCare.TakeAllOnMove(world, elder, world.CurrentDate.TotalHours);
+        Assert.Equal(!dependent, child.CarriedBy == elder.Id.Value);
+    }
+
+    public enum Gone { Arrested, Vanished, Crossed, Banished, Kidnapped }
+
+    /// <summary>Quem a levava foi para onde ela não vai: fica com quem está em casa, senão com quem é da casa e está fora, senão ela e o irmão
+    /// vão juntos para quem os acolhe. Nunca só na rua.</summary>
+    [Theory]
+    [InlineData(Gone.Arrested)]
+    [InlineData(Gone.Vanished)]
+    [InlineData(Gone.Crossed)]
+    [InlineData(Gone.Banished)]
+    [InlineData(Gone.Kidnapped)]
+    public void When_the_carrier_is_taken_away_the_child_is_never_left_alone_in_the_street(Gone how)
+    {
+        var work = new CellCoord(3, 0);
+        foreach (string who in new[] { "em casa", "fora", "ninguém" })
+        {
+            var (world, home, mother, child, far) = House(SmallChildRules.Default);
+            Leave(world, mother, far, stay: 9);
+            Arrive(world, mother, far);
+            Assert.Equal((far, mother.Id.Value), (child.CurrentLocation, child.CarriedBy!.Value));
+            var brother = Person(world, Sex.Male, 6, home, home.Location, mother);
+            var father = who == "ninguém" ? null : Person(world, Sex.Male, 35, home, who == "fora" ? new CellCoord(home.Location.X + work.X, home.Location.Y) : home.Location);
+
+            var ctx = Ctx(world);
+            var crime = new LivingWorld.Simulation.Crime.CrimeCase { Id = 1, Offender = mother.Id.Value, City = mother.City.Value };
+            if (how == Gone.Arrested) Assert.True(LivingWorld.Simulation.Crime.CourtCustody.Arrest(world, ctx, mother, 1, "furto", "flagrante"));
+            else if (how == Gone.Vanished) Disappearance.Apply(world, ctx, mother);
+            else if (how == Gone.Crossed) { world.UseMultiverse(new()); LivingWorld.Simulation.Multiverse.Crossing.Leave(world, ctx, mother, 99); }
+            else if (how == Gone.Banished) LivingWorld.Simulation.Crime.Justice.Banish(world, ctx, mother, crime, "sentenca");
+            else LivingWorld.Simulation.Crime.Kidnapping.Abduct(world, ctx, world.Npcs.First(n => n.IsAlive && n.Household != home.Id && n.Household is not null), mother, "resgate", 0, world.Rng.StreamFor("t", 1));
+
+            Assert.Null(mother.Arms);
+            if (father is null)
+            {
+                Assert.NotEqual(home.Id, child.Household);
+                Assert.Equal(child.Household, brother.Household);
+                Assert.Equal(world.FindHousehold(child.Household!.Value)!.Location, child.CurrentLocation);
+            }
+            else Assert.Equal((home.Id, father.CurrentLocation), (child.Household!.Value, child.CurrentLocation));
+            Assert.Equal(who == "fora" ? father!.Id.Value : null, child.CarriedBy);
+            if (who == "fora") Arrive(world, father!, home.Location); // no fim do dia ele a traz
+            if (father is not null) Assert.Equal((home.Location, (long?)null), (child.CurrentLocation, child.CarriedBy));
+        }
+    }
+
+    /// <summary>O poder que muda o corpo de lugar leva o que está no colo.</summary>
+    [Fact]
+    public void A_teleport_takes_the_child_in_arms_along()
+    {
+        var (world, _, mother, child, far) = House(SmallChildRules.Default);
+        Leave(world, mother, far, stay: 9);
+        Arrive(world, mother, far);
+        var there = new CellCoord(far.X + 6, far.Y + 2);
+        LivingWorld.Simulation.Extraordinary.Mechanics.TeleportMechanic.Move(world, mother, there, world.CurrentDate.TotalHours);
+        Assert.Equal((there, mother.Id.Value), (child.CurrentLocation, child.CarriedBy!.Value));
     }
 
     private static void SetOnTheWay(WorldState world, Npc who, CellCoord to)

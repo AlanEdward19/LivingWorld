@@ -441,6 +441,7 @@ internal static class Justice
             LivingWorld.Simulation.Players.PossessionContest.End(world, npc, ctx.CurrentTick);
             npc.ReleaseController();
         }
+        LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201
         npc.LeaveWorld(world.CurrentDate);
         long bundle = world.CrimeRules!.Justice.BanishBundleCoin ?? world.TheftRules.MaxCoinTaken;
         var keeper = Keeper(world, npc);

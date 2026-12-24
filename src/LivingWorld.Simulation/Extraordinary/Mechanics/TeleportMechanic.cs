@@ -41,7 +41,7 @@ public sealed class TeleportMechanic : ExtraordinaryMechanic
         if (blocked is not null) return Result<PreparedMutation?>.Fail(blocked);
 
         return Result<PreparedMutation?>.Ok(new PreparedMutation(
-            declaration, _ => Move(target, destination, ctx.Tick.CurrentTick)));
+            declaration, _ => Move(world, target, destination, ctx.Tick.CurrentTick)));
     }
 
     internal static string? DestinationError(WorldState world, CellCoord destination, Npc? occupantIgnore = null)
@@ -57,5 +57,10 @@ public sealed class TeleportMechanic : ExtraordinaryMechanic
         return null;
     }
 
-    internal static void Move(Npc npc, CellCoord destination, long tick) => npc.MoveTo(destination, tick);
+    internal static void Move(WorldState world, Npc npc, CellCoord destination, long tick)
+    {
+        var from = npc.CurrentLocation;
+        npc.MoveTo(destination, tick);
+        LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, from, tick); // #201: o que está no colo vai junto
+    }
 }

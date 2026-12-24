@@ -73,7 +73,7 @@ public static class Lactation
         foreach (var id in household.Members)
         {
             if (id == woman.Id || world.FindNpc(id) is not { } baby || !IsNursling(world, baby, tick)) continue;
-            if (FindCaregiver(world, baby, tick)?.Id == woman.Id) load += MilkShare(world, baby, tick);
+            if (FindCaregiver(world, baby, tick)?.Id == woman.Id) load += MilkShare(world, baby, tick) * (1 - PostpartumCare.Deficit(world, baby, tick));
         }
 
         return load;

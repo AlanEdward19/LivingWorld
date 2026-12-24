@@ -43,9 +43,13 @@ public static class ChildCare
     {
         for (int i = 0; i < home.Members.Count; i++)
             if (home.Members[i] is var id && id != leaving.Id && world.FindNpc(id) is { IsAlive: true } m && AtHome(world, m, home) && m.CurrentAction != ActionType.Travel
-                && m.AgeYears(world.CurrentDate) >= rules.MinderFromAgeYears && !SickBehavior.IsBedridden(world, m.Id)) return true;
+                && Minds(world, rules, m) && !SickBehavior.IsBedridden(world, m.Id)) return true;
         return false;
     }
+
+    /// <summary>Tem idade para olhar uma pequena e não depende, ele mesmo, de quem o cuide (#151).</summary>
+    private static bool Minds(WorldState world, SmallChildRules rules, Npc npc) =>
+        npc.AgeYears(world.CurrentDate) >= rules.MinderFromAgeYears && !HouseholdCare.IsDependent(world, npc.Id);
 
     private static bool StaysBehind(WorldState world, SmallChildRules rules, Household home, Npc leaving, NpcId id, out Npc child)
     {
@@ -78,7 +82,7 @@ public static class ChildCare
 
         double walk = Mobility.TravelMs(world, npc, home.Location, destination, BodyMechanic.MovementCostMultiplier(world, npc)) / (double)WorldMillis.PerHour;
         double away = 2 * walk + stayHours;
-        bool canCarry = npc.AgeYears(world.CurrentDate) >= rules.CarrierFromAgeYears;
+        bool canCarry = npc.AgeYears(world.CurrentDate) >= rules.CarrierFromAgeYears && !HouseholdCare.IsDependent(world, npc.Id);
         double care = 0.5 + (npc.Personality.Conscientiousness + npc.Personality.RiskAversion) / 200.0;
         int body = world.InventionRules!.FootCarryKg * 1000;
         List<long>? taken = null;
@@ -121,7 +125,7 @@ public static class ChildCare
         foreach (var id in home.Members)
         {
             if (world.FindNpc(id) is not { IsAlive: true, IsAway: false, ControlledAction: null, CarriedBy: null } m || m.AgeYears(world.CurrentDate) < rules.CarrierFromAgeYears
-                || SickBehavior.IsBedridden(world, id) || world.IsHeld(id)) continue; // #165: quem está preso não busca ninguém
+                || SickBehavior.IsBedridden(world, id) || world.IsHeld(id) || HouseholdCare.IsDependent(world, id)) continue; // #165: quem está preso não busca ninguém; #151: nem o velho que depende
             bool here = AtHome(world, m, home);
             if (best is null || (here && !bestHome) || (here == bestHome && m.Id.Value < best.Id.Value)) (best, bestHome) = (m, here);
         }
@@ -163,7 +167,8 @@ public static class ChildCare
     internal static void TakeAllOnMove(WorldState world, Npc npc, long now)
     {
         if (RulesOf(world) is not { } rules || HomeOf(world, npc) is not { IsHomeless: false } home || !AtHome(world, npc, home) || npc.ControlledAction is not null
-            || npc.CarriedBy is not null || SickBehavior.IsBedridden(world, npc.Id) || npc.AgeYears(world.CurrentDate) < rules.CarrierFromAgeYears) return;
+            || npc.CarriedBy is not null || SickBehavior.IsBedridden(world, npc.Id) || npc.AgeYears(world.CurrentDate) < rules.CarrierFromAgeYears
+            || HouseholdCare.IsDependent(world, npc.Id)) return;
         List<long>? taken = null;
         int grams = 0;
         foreach (var id in home.Members)
@@ -262,6 +267,46 @@ public static class ChildCare
     public static void Follow(WorldState world, Npc npc, CellCoord from, long tick)
     {
         if (npc.Arms is not null && npc.CurrentLocation != from) OnMoved(world, npc, from, npc.CurrentLocation, tick, null);
+    }
+
+    /// <summary><paramref name="npc"/> vai para onde a pequena não vai (preso, sequestrado, banido, noutro mundo): ela fica com alguém da casa
+    /// — em casa, se há quem a olhe ali; senão nos braços de quem é da casa e está fora — ou, sem ninguém, ela e os irmãos vão para quem os
+    /// acolhe. Nunca só no lugar de onde ele saiu.</summary>
+    internal static void HandOver(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (npc.Arms is not { } arms) return;
+        var small = new List<Npc>(arms.Children.Count);
+        foreach (long id in arms.Children)
+            if (world.FindNpc(new NpcId(id)) is { IsAlive: true } child && child.CarriedBy == npc.Id.Value && child.Household == npc.Household) small.Add(child);
+        Release(world, npc);
+        if (small.Count == 0 || RulesOf(world) is not { } rules || HomeOf(world, npc) is not { } home) return;
+        var keeper = KeeperOf(world, rules, home, npc);
+        if (keeper is null) OrphanCareSystem.TakeInTogether(world, ctx, home, npc);
+        else if (!AtHome(world, keeper, home))
+        {
+            foreach (var child in small) LivingWorld.Simulation.Crime.Kidnapping.Put(child, keeper.CurrentLocation, ctx.CurrentTick);
+            var all = keeper.Arms is { } had ? had.Children.Concat(small.Select(c => c.Id.Value)).ToList() : small.Select(c => c.Id.Value).ToList();
+            PickUp(world, keeper, all, (keeper.Arms?.Grams ?? 0) + small.Sum(c => GramsOf(world, rules, c)), ctx.CurrentTick);
+            return;
+        }
+        foreach (var child in small)
+            if (HomeOf(world, child) is { } to) LivingWorld.Simulation.Crime.Kidnapping.Put(child, to.Location, ctx.CurrentTick);
+    }
+
+    /// <summary>Quem da casa fica com as pequenas no lugar de <paramref name="gone"/>: quem já está em casa, depois o de menor id.</summary>
+    private static Npc? KeeperOf(WorldState world, SmallChildRules rules, Household home, Npc gone)
+    {
+        Npc? best = null;
+        bool bestHome = false;
+        foreach (var id in home.Members)
+        {
+            if (id == gone.Id || world.FindNpc(id) is not { IsAlive: true, IsAway: false, CarriedBy: null } m || !Minds(world, rules, m)
+                || SickBehavior.IsBedridden(world, id) || world.IsHeld(id)) continue;
+            bool here = AtHome(world, m, home);
+            if (!here && (m.ControlledAction is not null || m.AgeYears(world.CurrentDate) < rules.CarrierFromAgeYears)) continue; // quem age sob ordem não a recebe na rua
+            if (best is null || (here && !bestHome) || (here == bestHome && m.Id.Value < best.Id.Value)) (best, bestHome) = (m, here);
+        }
+        return best;
     }
 
     /// <summary>Quem leva andou de <paramref name="from"/> até <paramref name="cell"/>: as pequenas que estavam com ele foram junto; em casa, descem
@@ -377,7 +422,7 @@ public static class ChildCare
     {
         for (int i = 0; i < home.Members.Count; i++)
             if (home.Members[i] is var id && id != child.Id && world.FindNpc(id) is { IsAlive: true } m && Together(world, m, child)
-                && m.AgeYears(world.CurrentDate) >= rules.MinderFromAgeYears) return true;
+                && Minds(world, rules, m)) return true;
         return false;
     }
 

@@ -29,7 +29,7 @@ public static class DefaultVillageCentury
         ulong Seed, int[] Alive, double[] VitalityCv, int[] LaborMoves,
         double GateVitalityDifference, double GateOpennessDifference, string GateHash, double CenturySelfDifference, double CenturyOpennessSelfDifference,
         FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60,
-        WorldDiseaseCount Diseases, NuptialityTally? Nuptiality = null)
+        WorldDiseaseCount Diseases, CareHours Care, NuptialityTally? Nuptiality = null)
     {
         /// <summary>#156: o tamanho de cada seção do snapshot a cada <see cref="SnapshotPlateau.SampleYears"/> anos.</summary>
         public SnapshotPlateau.Sample[] Snapshot { get; init; } = [];
@@ -147,10 +147,18 @@ public static class DefaultVillageCentury
         var tally = family ? new FamilyLifeTally(real) : null;
         var familySink = tally is null ? null : new FamilyLifeScenarioTests.Sink(real, tally);
         FamilyLifeScenarioTests.Observed? familyLife = null;
+        var care = new CareHoursTally(real); // #151: horas de trabalho nos GateYears primeiros anos
         var nuptiality = new NuptialityTally(); // #192: natalidade, casamento e celibato do século
         var marriages = new NuptialitySink(real, nuptiality);
-        IWorldEventSink counted = new BothSinks(counter, marriages);
-        var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: familySink is null ? counted : new BothSinks(counted, familySink));
+        IWorldEventSink counters = new BothSinks(new BothSinks(counter, care), marriages);
+        var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: familySink is null ? counters : new BothSinks(counters, familySink));
+        bool sampling = true;
+        CareHours? careHours = null;
+        void Advance(long hours)
+        {
+            if (!sampling) { clock.Run(real, hours); return; }
+            for (long done = 0; done < hours; done += 3) { clock.Run(real, Math.Min(3, hours - done)); care.Sample(); }
+        }
         var control = NeutralDriftScenarioHarness.Create(seed, true);
         long start = real.CurrentDate.TotalHours;
         SkillByAgeScenarioTests.Curve? skill = null;
@@ -169,12 +177,12 @@ public static class DefaultVillageCentury
             {
                 for (int m = 0; m < real.Calendar.MonthsPerYear; m++)
                 {
-                    clock.Run(real, real.Calendar.HoursPerMonth);
+                    Advance(real.Calendar.HoursPerMonth);
                     tally.SampleMonth();
                 }
                 if (year == FamilyLifeScenarioTests.Years) familyLife = FamilyLifeScenarioTests.Collect(real, tally, familySink!);
             }
-            else clock.Run(real, real.Calendar.HoursPerYear);
+            else Advance(real.Calendar.HoursPerYear);
             if (year <= GateYears) control.Clock.Run(control.World, control.World.Calendar.HoursPerYear);
             alive[year] = real.Npcs.Count(n => n.IsAlive);
             cv[year] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
@@ -190,6 +198,8 @@ public static class DefaultVillageCentury
                 employed60 = living60.Count(n => n.Employer is not null);
             }
             if (year != GateYears) continue;
+            sampling = false;
+            careHours = care.Result(seed);
             var living = real.Npcs.Where(n => n.IsAlive).ToArray();
             var neutral = control.World.Npcs.Where(n => n.IsAlive).ToArray();
             gateVitality = Cv(living.Select(n => n.Vitality)) - Cv(neutral.Select(n => n.Vitality));
@@ -201,7 +211,7 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60, WorldDiseaseCount.Of(real), nuptiality)
+            skill, children60, employed60, WorldDiseaseCount.Of(real), careHours!, nuptiality)
         { Snapshot = snapshot.ToArray() };
     }
 

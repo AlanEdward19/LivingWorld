@@ -87,6 +87,7 @@ public sealed class DimensionMechanic : ExtraordinaryMechanic
             foreach (var npc in world.Npcs.Where(item => item.IsAlive).OrderBy(item => item.Id.Value))
             {
                 if (!start.TryGetValue(npc.Id, out var origin)) continue;
+                if (npc.CarriedBy is not null && LivingWorld.Simulation.Population.Family.ChildCare.CarrierOf(world, npc) is not null) continue; // #201: passa com quem a leva
                 CellCoord? destination = origin == portal.CellA
                     ? portal.CellB
                     : origin == portal.CellB
@@ -102,7 +103,7 @@ public sealed class DimensionMechanic : ExtraordinaryMechanic
                     && other.CurrentLocation == dest
                     && start.GetValueOrDefault(other.Id) != dest);
                 if (occupied) continue;
-                TeleportMechanic.Move(npc, dest, ctx.CurrentTick);
+                TeleportMechanic.Move(world, npc, dest, ctx.CurrentTick);
             }
         }
     }

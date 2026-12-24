@@ -200,7 +200,7 @@ public sealed partial class BehaviorDecisionSystem
     }
 
     /// <summary><paramref name="justBought"/>: quem acabou de comprar come do que comprou, mesmo longe de casa (AD-147).</summary>
-    private static bool TryApplyEat(WorldState world, Npc npc, long tick, bool justBought = false)
+    internal static bool TryApplyEat(WorldState world, Npc npc, long tick, bool justBought = false)
     {
         bool fed = TryApplyEatCore(world, npc, tick, justBought);
         if (fed && npc.ExtraNeeds is not null)
@@ -222,7 +222,9 @@ public sealed partial class BehaviorDecisionSystem
         }
 
         // AD-134: o lactente mama; no desmame, parte das refeições já é papa da despensa. Sem leite, só a papa (com risco).
-        bool nursed = LivingWorld.Simulation.Health.Lactation.TryNurse(world, npc, tick);
+        // #161: a mãe com tristeza pós-parto deixa passar parte das mamadas que ninguém da casa cobre
+        bool nursed = !LivingWorld.Simulation.Health.PostpartumCare.MissesFeed(world, npc, tick)
+            && LivingWorld.Simulation.Health.Lactation.TryNurse(world, npc, tick);
         if (nursed && TakesMilkThisFeed(world, npc, tick))
         {
             npc.SetHunger(100, tick);

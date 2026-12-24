@@ -326,7 +326,9 @@ public static partial class PowerMobility
 
     private static void Place(WorldState world, TickContext ctx, Npc npc, CellCoord cell, (long X, long Y)? exact)
     {
+        var left = npc.CurrentLocation;
         npc.MoveTo(cell, ctx.CurrentTick);
+        LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, left, ctx.CurrentTick); // #201
         if (npc.Fine is not { } pose) return;
         var (x, y) = exact ?? (cell.X * FinePose.PerCell + 500, cell.Y * FinePose.PerCell + 500);
         npc.SetFine(pose with { X = x, Y = y, AtMs = world.CurrentDate.TotalMilliseconds });

@@ -127,22 +127,18 @@ public sealed class GaleTests
     public void Whoever_stays_in_the_street_is_hurt()
     {
         var v = BeforeTheGale("""{ "HurtMs": 17.2, "HurtPerHourPerMs": 1 }""");
-        var outside = v.World.AliveNpcIndex.Alive.Where(n => n.CurrentAction == ActionType.Idle && !n.IsAway).Take(2).ToList();
-        void PutOut()
+        var outside = v.World.AliveNpcIndex.Alive.Where(n => !n.IsAway
+            && v.World.LifeStageRules.LifeStageOf(n.AgeYears(v.World.CurrentDate)) == LifeStage.Child).Take(2).ToList(); // criança não sai sozinha na folga; o adulto à toa voltaria para casa
+        foreach (var npc in outside)
         {
-            foreach (var npc in outside)
-            {
-                var street = npc.CurrentLocation;
-                while (BuildingGroundIndex.Covered(v.World, street)) street = new CellCoord(street.X + 1, street.Y);
-                npc.ExitBuilding();
-                npc.MoveTo(street, v.World.CurrentDate.TotalHours);
-                npc.SetControlledAction(ActionType.Idle);
-            }
+            var street = npc.CurrentLocation;
+            while (BuildingGroundIndex.Covered(v.World, street)) street = new CellCoord(street.X + 1, street.Y);
+            npc.ExitBuilding();
+            npc.MoveTo(street, v.World.CurrentDate.TotalHours);
+            npc.SetControlledAction(ActionType.Idle);
         }
-        PutOut();
         v.Clock.Run(v.World, 1);
         Assert.DoesNotContain(v.Log.Events, e => e.Kind == WorldEventKind.GaleInjury); // a hora de correr
-        PutOut(); // antes de o vento chegar, quem está à toa ainda passeia, e o passeio pode ter acabado em casa
         outside[0].SetHealth(80);
         outside[1].SetHealth(5);
         while (Gales.WindNow(v.World) > 0) v.Clock.Run(v.World, 1);
@@ -411,7 +407,13 @@ public sealed class GaleTests
     public void Nobody_moves_to_another_city_under_a_warning(string gale, bool leaves)
     {
         var v = BeforeTheGale(gale, hoursBefore: 2);
-        foreach (var household in v.World.Households) household.Evict(v.World.CurrentDate.TotalHours); // sem teto, toda casa procura outra cidade
+        var near = v.World.Cities[0].Location;
+        v.World.AddCity(new LivingWorld.Domain.Cities.City(new CityId(new Guid(77, 0, 0, new byte[8])), new CellCoord(near.X + 12, near.Y), v.World.CurrentDate.TotalHours, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty)); // a vila pode ter uma cidade só nesta semana
+        foreach (var household in v.World.Households)
+        {
+            household.Evict(v.World.CurrentDate.TotalHours); // sem teto e sem comida, toda casa procura outra cidade
+            foreach (var (good, held) in household.Stock.ToList()) household.Withdraw(good, held);
+        }
         Assert.Equal(!leaves, Gales.HoldsDepartures(v.World));
         new LivingWorld.Simulation.Cities.Migration.MigrationSystem().Tick(v.World, new TickContext(v.World, v.World.Rng, v.World.Scheduler));
         Assert.Equal(leaves, v.World.Households.Any(h => h.PendingRelocationCity is not null));

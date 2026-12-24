@@ -68,6 +68,10 @@ public sealed record FamilyRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public MarriageCustomRules? Marriage { get; init; }
 
+    /// <summary>Gestação, resguardo e velhice na rotina da casa (#151). Nulo = desligado (padrão; omitido do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public HouseholdCareRules? Care { get; init; }
+
     public static Result<FamilyRules> Create(
         IReadOnlyDictionary<(RelationshipEventType Type, RelationshipAxis Axis), double> relationshipDeltas,
         double decayPerDay,

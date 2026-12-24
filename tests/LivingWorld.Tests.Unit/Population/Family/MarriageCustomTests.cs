@@ -249,6 +249,23 @@ public class MarriageCustomTests
     private static void Jail(WorldState world, Npc npc) => LivingWorld.Simulation.Crime.CourtCustody.Put(
         world, npc, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, npc.CurrentLocation, null, world.CurrentDate.TotalHours);
 
+    /// <summary>Quem sai de casa procura a de um parente: a de quem serve é a do patrão, e não conta.</summary>
+    [Fact]
+    public void The_masters_house_is_not_a_kin_home()
+    {
+        var world = World();
+        var homes = Homes(world);
+        var mother = Person(world, Sex.Female, 50, homes[0]);
+        var one = Person(world, Sex.Male, 20, homes[0], mother: mother.Id);
+        var other = Person(world, Sex.Male, 22, homes[1], mother: mother.Id);
+        Assert.Equal([homes[0].Id, homes[1].Id], UnionDissolution.KinHomes(world, one).Select(h => h.Id));
+        long now = world.CurrentDate.TotalHours;
+        other.SetService(new ServiceState(homes[0].Id.Value, now, now, now));
+        Assert.Equal([homes[0].Id], UnionDissolution.KinHomes(world, one).Select(h => h.Id));
+        mother.SetService(new ServiceState(0, now, now, now));
+        Assert.Empty(UnionDissolution.KinHomes(world, one));
+    }
+
     [Fact]
     public void Who_is_held_neither_goes_to_serve_nor_takes_a_servant()
     {
