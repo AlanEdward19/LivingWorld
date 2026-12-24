@@ -1,58 +1,62 @@
-# Verificação independente da #827 (rodada 5)
+# Verificação independente da #827 (rodada 6)
 
-Commit `17bddb4c0`, comparado com a main `1f90b3f80`. Veredito: **REPROVADO por um item**. O resto da junção está certo.
-A rodada 4 aprovou `a6d48add7`; o defeito nasceu do encontro com código que a main trouxe depois.
+Commit local `4855812ec`; conferi só a diferença desde `17bddb4c0`. Veredito: **APROVADO**, com dois pontos sem teste e as ressalvas abaixo.
 
-## Falha
-**O jogador que morre pode ler a causa errada depois da virada do ano.** `TownHistory.cs:59` grava o fato do ano com a data da última
-morte da série, já passada, no fim de `world.Facts`. `BodyPeril.CauseOf` (`BodyPeril.cs:57`) lê a lista de trás para a frente e para no
-primeiro fato mais antigo que a morte. Ao topar com a fome do ano, desiste antes de achar a morte do jogador.
+## A falha da rodada 5
+Corrigida. O jogador que morre de velhice continua lendo "morreu de velhice" depois da virada, mesmo com a fome do ano gravada no fim da
+lista com data passada (`BodyPeril.cs:57`). Voltar ao código antigo derruba
+`The_player_reads_the_same_cause_of_death_after_the_year_closes`.
 
-Reprodução: quatro mortes de fome na hora 0, o corpo do jogador morre de velhice na hora 500, o ano vira.
+## Alguém deixou de ser achado em `BodyPeril.CauseOf`?
+Comparei a resposta com uma varredura da lista inteira, para cada morto do mundo.
 
-| | Antes da virada | Depois da virada |
+| Caso | Mortos | Divergências |
 |---|---|---|
-| Com `Towns` | "morreu de velhice" | "morreu de sede" |
-| Sem `Towns` | "morreu de velhice" | "morreu de velhice" |
+| Mundos gravados por uma main antiga (vila e test-civilization) | 10 e 81 | 0 |
+| Dois mundos de 3 anos: vivo, reaberto de JSON e do posicional | 11 e 9 em cada um | 0 |
+| Voltou da morte e morreu de novo, com fato de bicho de mesmo número depois | 1, vivo e reaberto de JSON | 0 |
 
-Nenhum teste pega. Falta um que feche o ano entre a morte do jogador e a leitura da causa.
+Quatro mortos da vila não têm fato de morte gravado: a causa sai "morreu". Quem está no arquivo frio não chega a `CauseOf`: `LossOf` só
+olha `world.Npcs`, como antes. Isso é da leitura; não rodei.
 
-## Pontos pedidos
+## As outras mudanças
 | Ponto | Resultado |
 |---|---|
-| `TickContext.cs` | certo: fato da cidade ou fato das pessoas, nunca os dois; com `Towns` nulo, o caminho é o da main |
-| `TownHistory.cs` e fofoca | certo: fundação e surto dão um fato e um relato por pessoa; o fato do ano não tem gente e não entra na fofoca |
-| `FactPeople.cs` | certo: todo tipo da lista da main, com os quatro de vendaval, está em `EventPeople`, que é igual ao da main |
-| Janela da cidade | certo nos quatro marcos: a frase é de várias pessoas e não traz a contagem |
-| Critério 13 | atendido no texto; ver a primeira ressalva |
-| Critério 12 | em parte: fatos e tamanho são de `a6d48add7`; o custo novo, do autor, é de um build anterior a este commit |
+| `LineComparison.cs:70` | testado em 16 pares em volta da virada: a mesma fome nunca separa; a que só um lado teve aparece quando os dois passam da virada |
+| Mínimo de dois (`TownHistory.cs:56`) | certo, com teste |
+| Frase em `LivingEventPresentationCatalog.Describe(Fact)` | certa nos quatro marcos, sem a contagem |
+| Comentário de `TownHistory.Record` | certo |
 
-## Mutações (em cópia à parte, desfeitas)
+## Mutações (em cópia à parte, já apagada)
 | Mutação | Resultado |
 |---|---|
-| Fato da cidade não avisa a fofoca (`TownHistory.cs:95`) | morta |
-| Fato das pessoas não avisa a fofoca (`TickContext.cs`) | morta |
-| Fato da cidade também vira fato das pessoas | morta |
-| Texto do ano volta a ser o de uma pessoa | morta nos 4 casos |
-| `SocietyTale` sem `Milestone` | morta |
-| Vendaval declarado como de pessoa em `EventPeople` | morta |
-| `FactPeople` sem os tipos de vento | morta só por `WindStorm`; os três de vendaval não têm caso próprio ali |
-| Tirar `!ofNature` da cidade ou da fofoca | sobrevivem, mas são equivalentes: `SocietyMilestones.Of` e `EventPeople.Of` já recusam |
-| `SeriesOf` sem exigir fato sem gente | sobrevive; na janela o texto não muda |
+| `CauseOf` antigo; sem `Closed`; sem o mínimo de dois; ano errado em `Closed` | mortas |
+| Frase de uma pessoa na crônica (`FactText.cs:18`) e na janela da cidade | mortas |
+| Frase de uma pessoa na linha do tempo (`MultiverseService.cs:295`) | **sobrevive** |
+| Frase de uma pessoa na comparação de universos (`MultiverseService.Diff.cs:92`) | **sobrevive** |
+| `CauseOf` sem o corte da hora da morte | sobrevive: falta o caso de quem voltou e cuja segunda morte não virou fato |
+| `CauseOf` sem inverter a ordem; `<=` no lugar de `<` em `Closed` | sobrevivem; não achei caso em que mudem a resposta |
+
+## Outros leitores dos fatos
+Li todos os que usam `world.Facts`, `HistoryIndex` ou a data do fato. Dois ainda supõem que o passado não ganha fato novo ou que cada fato
+é uma pessoa. Nenhum quebra os cenários da casa.
+- `ChronicleGenerationSystem.cs`: a crônica do mês sai no fim do mês e fica guardada. A fome do ano ganha a data do último caso, num mês já
+  publicado, e nenhuma crônica mensal a cita, salvo se o último caso for no último mês. Rodei: 0 crônicas. Uma janela lida antes da virada
+  também fica sem ela. A janela do jogo pede o período até agora e a mostra.
+- `CityYears.cs:29`: num cenário que ponha `Emigrated` em `PoolLife`, o fato do ano conta como uma partida. Rodei com 6 partidas: `{n}` = 1.
+  Os padrões não usam `Emigrated`, e as mortes não sofrem, porque o fato do ano não cita gente.
+
+Sem problema: `InventionIntake`, `CrossingRoll`, `SocietyLegacyQuery`, `HistoryTruthGateway`, `AdminHistory`, `NpcBiographyQuery`,
+`LineageQuery`, `PeopleHistory`, `PlayerDiary`, `EntityInspectionQuery`, `MultiverseService.Rewrite`.
 
 ## Testes
-Passaram, por `scripts/test.sh`: `TownHistoryTests` 21, `GossipTests` 18, `SocietyTrajectoryTests` 65, `EventPeopleTests` 44,
-`NatureFactsTests` 8, `PackBlockCoverageTests` 247, `SpatialSettlementFoundingSystemTests` 23, `PositionalSnapshotTests` 10, `BodyCare908Tests` 27 e, na
-integração, `CityTrajectoryEndpointTests` 13.
+Passaram, por `scripts/test.sh`: 261 de unidade (história das cidades, corpo do jogador, fofoca, trajetória, arquitetura, `PeopleHistory`,
+narrativa) e 156 de integração (multiverso, `FactTextTests`, `CityTrajectoryEndpointTests`).
 
-## Ressalvas (não reprovam)
-- `toldMagnitude` sai na resposta. Sem distorção, 4 mortos em 20 dão 0,80, e com o peso e a população se chega à contagem.
-  A janela não mostra o número, e o campo já existia.
-- `MinPerYear` omitido vale 1: um cenário assim diz "várias pessoas" por uma morte só. Os cenários da casa usam 3.
-- `FactText.cs:18` e a comparação de universos (`MultiverseService.Diff.cs:92`) ainda dizem "A fome causou uma morte" para o ano.
-- Pela leitura, `LineComparison.FactsNotIn` pode mostrar a fome do ano como diferença se só um dos lados já virou o ano. Não rodei.
-- O comentário de `TownHistory.cs:95` fala de quem descobriu, mas o evento de técnica não cita ninguém.
+## Ressalvas da rodada 5 que continuam
+- `toldMagnitude` sai na resposta da janela da cidade; sem distorção, com o peso e a população, dá para chegar à contagem.
+- Critério 12 em parte: o custo e o tamanho não foram medidos neste commit.
 
 ## Não verificado
-`tests/golden`, LongRunning, `verify.sh`, CI, tela do cliente, custo e tamanho neste commit, mundo gravado pela main atual e
-`CivilizationDiversityBaselineTests` (vermelho conhecido).
+`tests/golden`, LongRunning, `verify.sh`, CI, tela do cliente, custo e tamanho neste commit, e `CivilizationDiversityBaselineTests`
+(vermelho conhecido).

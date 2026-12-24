@@ -75,6 +75,9 @@ internal static class TownHistory
         fact.Participants.Count == 0 && fact.Kind is WorldEventKind.Starvation or WorldEventKind.Dehydration or WorldEventKind.Emigrated
             ? fact.Payload.Split('|')[0] : null;
 
+    /// <summary>Quantos casos resume um fato que tem <see cref="SeriesOf"/>.</summary>
+    public static int CasesOf(Fact fact) => int.Parse(fact.Payload.Split('|')[2], CultureInfo.InvariantCulture);
+
     private static void AddToYear(WorldState world, MilestoneRole role, WorldEvent evt)
     {
         var year = world.TownYear?.ToList() ?? [];

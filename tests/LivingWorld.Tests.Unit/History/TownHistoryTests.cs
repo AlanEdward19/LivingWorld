@@ -2,6 +2,7 @@ using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities.Pool;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.History.Distortion;
 using LivingWorld.Simulation.History.Towns;
@@ -107,6 +108,29 @@ public class TownHistoryTests
         Assert.Equal((0, 0), (OnlyIn(closed, open), OnlyIn(open, closed)));
         Assert.Equal((0, 0), (OnlyIn(closed, Lived(4, year + 72)), OnlyIn(Lived(4, year + 72), closed)));
         Assert.Equal((1, 0), (OnlyIn(closed, Lived(0, year + 48)), OnlyIn(Lived(0, year + 48), closed)));
+    }
+
+    /// <summary>Quem viveu na cidade lembra o ano pelos casos dele, e não por ser um fato só; a morte de cada um continua contada uma vez, e quem chegou não partiu.</summary>
+    [Fact]
+    public void The_memory_of_the_year_counts_who_left_and_who_died_and_not_the_facts()
+    {
+        var town = new Town(HistoryRules.Default with
+        {
+            SkeletonSignificanceThreshold = 0.4,
+            Towns = new TownHistoryRules
+            {
+                Events = [.. TownHistoryRules.Default.Events, new TownEventRule { Milestone = "arrival", Weight = 0.6 }],
+            }
+        });
+        town.Leave(0, 6);
+        foreach (var npc in town.People.Skip(10).Take(3)) town.Ctx.LogEvent(WorldEventKind.Emigrated, $"{npc.Id.Value}|{town.Daughter.Id.Value}|{town.Mother.Id.Value}", "emigration");
+        town.Starve(6, 4);
+        town.Pass(town.Year + 2);
+        Assert.Contains(town.World.Facts, f => TownHistory.SeriesOf(f) == "arrival");
+
+        var rules = new PoolMemoryRules { Events = [new PoolMemoryEvent { Kind = "Emigrated", Text = "viu partir {n}" }, new PoolMemoryEvent { Kind = "Starvation", Text = "fome {n}" }] };
+        var lived = CityYears.Remarkable(town.World, rules, town.Daughter.Id, null);
+        Assert.Equal([("Emigrated", 6), ("Starvation", 4)], lived.Select(l => (l.Rule.Kind, l.Count)).Order());
     }
 
     /// <summary>Uma morte só já é a história de quem morreu, mesmo no cenário que não diz o mínimo do ano.</summary>
