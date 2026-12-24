@@ -133,6 +133,37 @@ public class Faith305Tests
         Assert.All(relieved, k => Assert.True(devout[k].End < skeptic[k].End, table));
     }
 
+    /// <summary>#289 com #305: a ida pela bênção segue o costume de toda visita: quem levantou há meia hora não sai de casa; na mesma hora, de pé há cinco, sai.</summary>
+    [Fact]
+    public void Who_just_woke_does_not_leave_to_ask_for_the_blessing()
+    {
+        var run = Couple(body: false, startHour: 9);
+        var world = run.World;
+        var lucia = Who(world, "Dona Lúcia");
+        var marina = Who(world, "Marina");
+        world.Careers!.RemoveJob(marina.Id.Value);
+        bool Leaves(double awakeHours)
+        {
+            foreach (var (npc, hours) in new[] { (marina, 5.0), (lucia, awakeHours) })
+            {
+                var rhythm = world.CareersLedger().RhythmFor(npc.Id.Value);
+                (rhythm.Asleep, rhythm.WokeMs) = (false, Now(world) - (long)(hours * HourMs));
+            }
+
+            return Visits.SeekOut(world, Ctx(world), lucia, marina, "ask-blessing", 60, Now(world));
+        }
+
+        bool left = false;
+        for (long stop = Now(world) + 6 * HourMs; !left && Now(world) < stop; run.Host.Cycle(run.Service))
+        {
+            Assert.False(Leaves(0.5), "saiu de casa meia hora depois de acordar");
+            left = Leaves(5);
+        }
+
+        Assert.True(left, "de pé há cinco horas, sai");
+        Assert.Equal("ask-blessing", Visits.Of(world, lucia.Id.Value)?.Purpose);
+    }
+
     private static JsonObject Block(Action<JsonObject> edit)
     {
         var block = Catalog()["Faith"]!.DeepClone().AsObject();

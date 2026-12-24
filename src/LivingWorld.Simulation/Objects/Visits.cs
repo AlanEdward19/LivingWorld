@@ -141,11 +141,12 @@ public static class Visits
     }
 
     /// <summary>#305: <paramref name="npc"/> (em casa e livre: quem chama já viu) sai para a casa de <paramref name="host"/> por um motivo do catálogo (<paramref name="purpose"/>), a até <paramref name="maxM"/> metros porta a
-    /// porta, pelas regras de toda visita: de dia, com <paramref name="host"/> em casa, acordado e de pé há tempo, e com a ida inteira cabendo antes do compromisso dos dois. Verdadeiro se saiu.</summary>
+    /// porta, pelas regras de toda visita: de dia, com os dois de pé há tempo, <paramref name="host"/> em casa e acordado, e com a ida inteira cabendo antes do compromisso dos dois. Verdadeiro se saiu.</summary>
     internal static bool SeekOut(WorldState world, TickContext ctx, Npc npc, Npc host, string purpose, double maxM, long now)
     {
         if (RulesOf(world) is not { } rules || !world.FineTime || SocialInteractions.CatalogOf(world) is not { } catalog || HomeTending.IsDarkAt(world, now)) return false;
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { Dwelling: { } dwelling } || world.FindBuilding(dwelling) is not { Position: not null } mine || PlayerGround.DoorOf(mine) is not { } mineDoor) return false;
+        if (JustUp(world, rules, npc, now)) return false; // #289: nem pela bênção se sai de casa logo ao acordar
         if (host.Household is not { } theirs || world.FindHousehold(theirs) is not { Dwelling: { } there } home || world.FindBuilding(there) is not { Position: not null } house || PlayerGround.DoorOf(house) is not { } door) return false;
         int cells = Math.Max(Math.Abs(door.Doorstep.X - mineDoor.Doorstep.X), Math.Abs(door.Doorstep.Y - mineDoor.Doorstep.Y));
         if (cells * Math.Max(0.1, world.Players.CellM) > maxM || !Awake(world, host, catalog) || CannotAnswer(host, rules) || !InHome(world, host, there) || JustUp(world, rules, host, now) || !Fits(world, rules, npc, host, cells, now)) return false;

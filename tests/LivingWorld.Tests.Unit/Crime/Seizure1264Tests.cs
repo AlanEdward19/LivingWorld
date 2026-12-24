@@ -8,7 +8,6 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scheduling;
-using LivingWorld.Tests.Unit.Cities;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
 namespace LivingWorld.Tests.Unit.Crime;
@@ -31,7 +30,9 @@ public class Seizure1264Tests
     {
         world.UseCrime(CrimeRules.Default with
         {
-            Court = new CourtRules(), Kidnapping = new KidnappingRules { EscapePerDay = 0, SearchFindPerDay = 0 }, Justice = new JusticeRules { WitnessSeeChance = 0, SleepingSeeChance = 0 },
+            Court = new CourtRules(),
+            Kidnapping = new KidnappingRules { EscapePerDay = 0, SearchFindPerDay = 0 },
+            Justice = new JusticeRules { WitnessSeeChance = 0, SleepingSeeChance = 0 },
         });
         if (jail) CourtCustody.Put(world, npc, CustodyKind.Sentence, 0, world.FindActiveCity(npc.City)!.Location, world.CurrentDate.TotalHours + 60 * 24, world.CurrentDate.TotalHours);
         else Kidnapping.Abduct(world, Ctx(world), world.Npcs.Single(n => n.Name == "Dona Lúcia"), npc, "posse", 0, world.Rng.OneShot("k"));

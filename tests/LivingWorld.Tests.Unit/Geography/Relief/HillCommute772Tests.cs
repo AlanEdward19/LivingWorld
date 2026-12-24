@@ -1,7 +1,5 @@
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Behavior.Decision;
-using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
