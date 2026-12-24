@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
-## #913: vista de dentro, a parede de fora colada a outro prédio não tem janela (vidro, caixilho e peitoril): do outro lado está a casa do
-## lado, não o céu. É a mesma regra da fachada (#845). As vilas são as sorteadas no teste do #845, sem depender da planta do motor.
+## #913: vista de dentro, a parede de fora colada a outro prédio não tem janela (vidro, caixilho e peitoril) onde ele a cobre: do outro lado
+## está a casa do lado, não o céu. É a mesma regra da fachada (#845). As vilas são as sorteadas no teste do #845, sem depender da planta do motor.
 
 const Towns := preload("res://tests/test_party_walls_845.gd")
 const InteriorStage := preload("res://Scenes/interior_stage.gd")
@@ -9,6 +9,7 @@ const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 const PartyWalls := preload("res://Scenes/render/party_walls.gd")
 const WorldView := preload("res://Scenes/world_view.gd")
+const Grid := preload("res://Scenes/grid.gd")
 const Cost := preload("res://Contract/frame_cost.gd")
 
 
@@ -56,13 +57,32 @@ func _seen(stage: Control) -> Dictionary:
 	return out
 
 
-## As janelas de `all` que não dão para a célula de outro prédio.
-func _open_side(all: Dictionary, owners: Dictionary) -> Dictionary:
+## As janelas de `all` que o prédio colado, como está desenhado em `renderer`, não cobre (#965).
+func _open_side(all: Dictionary, owners: Dictionary, renderer: Node3D) -> Dictionary:
 	var out := {}
 	for at in all:
-		if not owners.has(at[1] + at[2]):
+		if not owners.has(at[1] + at[2]) or not _covered(renderer, owners[at[1] + at[2]], int(String(at[0]).get_slice("_", 1)), at[1], at[2]):
 			out[at] = true
 	return out
+
+
+## O desenho do prédio `other` chega ao peitoril da janela de `level` na aresta (célula, lado)? Pelos triângulos dele rentes à divisa
+## (parede, empena, testa do telhado), sem repetir a conta do cliente. `lift` = o patamar da casa da janela (#308).
+static func _covered(renderer: Node3D, other: int, level: int, cell: Vector2i, side: Vector2i, lift := 0.0) -> bool:
+	var v := Towns._drawn(renderer, other)
+	var out := Vector3(side.x, 0, side.y)
+	var along := Vector3(side.y, 0, side.x)
+	var sill := Vector3(cell.x + 0.5, lift + level * Grid.floor_height() + Grid.units(Grid.window_sill_meters) + 0.01, cell.y + 0.5) + out * 0.49
+	for i in range(0, v.size(), 3):
+		var lo := v[i].min(v[i + 1]).min(v[i + 2]) - Vector3.ONE * 0.05
+		if not AABB(lo, v[i].max(v[i + 1]).max(v[i + 2]) + Vector3.ONE * 0.05 - lo).intersects(AABB(sill - Vector3.ONE * 0.5, Vector3.ONE)):
+			continue
+		for k in range(-4, 5):
+			var from := sill + along * Grid.units(Grid.window_meters) * 0.49 * k / 4.0
+			var hit = Geometry3D.ray_intersects_triangle(from, out, v[i], v[i + 1], v[i + 2])
+			if hit != null and from.distance_to(hit) < 0.04:
+				return true
+	return false
 
 
 func _owners(store: RefCounted, except_id: int) -> Dictionary:
@@ -87,7 +107,7 @@ func test_no_window_on_a_wall_shared_with_another_building_and_the_others_stay()
 		if not store.buildings[id].has("walls"):
 			continue # servidor antigo, a parede é a célula: de dentro não há janela
 		var all := _windows(alone, store.buildings[id])
-		var expected := _open_side(all, _owners(store, id))
+		var expected := _open_side(all, _owners(store, id), renderer)
 		var got := _windows(beside, store.buildings[id])
 		check(got.hash() == expected.hash() or got == expected, "prédio %d: %d janelas por dentro, esperado %d (sozinho %d)" % [id, got.size(), expected.size(), all.size()])
 		blind += all.size() - expected.size()
@@ -152,12 +172,22 @@ func test_the_neighbours_read_from_the_store_are_the_ones_the_facade_uses() -> v
 			lots.put(id, store.buildings[id])
 		var touching := 0
 		var spent := 0
+		var measured := 0
 		for id in store.buildings:
 			var known := lots.around(id)
 			touching += int(not known.is_empty())
 			var started := Time.get_ticks_usec()
 			var got := PartyWalls.near(id, store.buildings)
 			spent += Time.get_ticks_usec() - started
+			started = Time.get_ticks_usec()
+			var stands := {}
+			for other in known.values():
+				if not stands.has(other):
+					stands[other] = PartyWalls.stand(store.buildings[other], store.building_states[other])
+			var levels := PartyWalls.blind(store.buildings[id], known, func(other: int) -> Dictionary: return stands[other])
+			measured += Time.get_ticks_usec() - started # #965: o teto do que o desenho de um prédio gasta a mais (lá a forma do vizinho fica guardada)
+			eq(PartyWalls.blind_in(id, store), levels, "vila %d, prédio %d: a janela tapada é a mesma pela store" % [town_seed, id])
 			eq(got, known, "vila %d, prédio %d" % [town_seed, id])
 		print("#913: vizinhos de uma casa entre %d prédios: %d us em média" % [store.buildings.size(), spent / store.buildings.size()])
+		print("#965: que janelas os vizinhos tapam: %d us por prédio, em média" % [measured / store.buildings.size()])
 		check(touching > 20, "a vila %d tem casas coladas (%d)" % [town_seed, touching])
