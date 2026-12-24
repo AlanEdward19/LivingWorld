@@ -12,7 +12,6 @@ signal universe_chosen(id: String) ## repassa o da vista, que nasce e morre: que
 var app
 var data
 var view = null
-var button: Button = null ## "Espaço ▲" na barra, só depois que o servidor respondeu
 var _opening := false
 
 
@@ -60,13 +59,14 @@ func raise(clicks: float) -> bool:
 	view.name = "Cosmos"
 	view.setup(data, host)
 	view.closed.connect(close)
-	view.arrived_city.connect(func(id: String) -> void: app.enter_scope("City", id))
+	view.arrived_city.connect(func(id: String) -> void:
+		if not app._city_drawn(id): # #1087: a descida já a trouxe montada
+			app.enter_scope("City", id))
 	view.universe_chosen.connect(universe_chosen.emit)
 	app.add_child(view)
 	view.camera.zoom(clicks)
 	if app.tooltip != null:
 		app.tooltip.visible = false
-	_offer_button()
 	return true
 
 
@@ -91,19 +91,16 @@ func shutdown() -> void:
 	data.close()
 
 
-## Depois da primeira resposta do servidor, a barra ganha o atalho: a visão deixa de depender de alguém achar o fim do zoom.
-func _offer_button() -> void:
-	if button != null or app.world_button == null:
-		return
-	button = Button.new()
-	button.text = "Espaço ▲"
-	button.tooltip_text = "Sobe do mapa ao planeta, ao sistema, à galáxia e ao multiverso (ou afaste a câmera até o fim)"
-	button.pressed.connect(func() -> void:
-		if active():
-			view.go_home()
-		elif await open(0.0):
-			view.go_level(1.0))
-	app.world_button.add_sibling(button)
+## #1190: o "Subir ao espaço" do menu ☰: só depois da primeira resposta do servidor e onde a visão abre (o mapa do mundo).
+func offered() -> bool:
+	return data.available and (active() or allowed())
+
+
+func toggle() -> void:
+	if active():
+		view.go_home()
+	elif await open(0.0):
+		view.go_level(1.0)
 
 
 ## Passos de captura e medida: usa o exemplo quando o servidor ainda não tem as rotas.

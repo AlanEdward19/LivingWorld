@@ -211,6 +211,8 @@ func press(id: String) -> void:
 func use(id: String) -> String:
 	wake()
 	view.select(id)
+	if hud.has_method("note_power_use"):
+		hud.note_power_use() # #956: o salto, o fio e o teletransporte movem o corpo por ordem dele
 	var at: Dictionary = aim.call(view.find(id))
 	var response: Dictionary = await _ask(func(): return await api.player_power_use(hud.player_id, id, int(at.get("npc", -1)), at.get("cell")))
 	if response.is_empty() or not response.ok:

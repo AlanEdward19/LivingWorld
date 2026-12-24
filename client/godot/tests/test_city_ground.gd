@@ -126,7 +126,7 @@ func test_street_and_lot_sheets_and_short_hover() -> void:
 	check("terra batida" in text and "9 pessoas" in text and "rua principal" in text, text)
 	eq(app.inspector.link_refs.map(func(r): return Registry.key(r)), ["city:city-a", "building:4"], "cidade e o prédio cuja porta dá aqui")
 	eq(app.inspector._title.text, "Rua principal de terra batida")
-	check(app.inspector.focus_button.visible, "Ir até lá")
+	eq(app.inspector.main_button.text, "Ir até lá")
 	await app.inspect(Registry.ref(Registry.STREET, "2,5"))
 	check("largo" in app.inspector.text, app.inspector.text)
 	var hover: String = app.selection.describe(Registry.ref(Registry.STREET, "3,4"))
