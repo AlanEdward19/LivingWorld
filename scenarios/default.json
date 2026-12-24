@@ -138,6 +138,7 @@
   ],
 
   "Presence": { "Water": {} },
+  "Dearth": { "Kitchen": {}, "Theft": {} },
   "PoolLife": { "Families": {}, "Memories": {} },
   "CitiesEnabled": true,
   "FoodShortageThreshold": 0.1,
