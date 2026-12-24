@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Text;
 using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Tests.Shared.Performance;
 
