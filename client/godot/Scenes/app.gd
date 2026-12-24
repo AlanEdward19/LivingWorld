@@ -497,6 +497,21 @@ static func lamp_level(daylight: float, occupied: bool) -> float:
 	return clampf((LAMP_OFF_ABOVE - daylight) / (LAMP_OFF_ABOVE - LAMP_FULL_BELOW), 0.0, 1.0)
 
 
+## #926: o ar da vila pelo tempo do motor e a hora da luz: a névoa baixa, a deriva dela e a fumaça das chaminés com o vento.
+func _update_air(delta: float) -> void:
+	var mist = world_view.mist
+	var now: Dictionary = world_view.weather.weather
+	mist.in_city = store.kind == "City"
+	mist.apply(now, day_cycle.hour, day_cycle.sunrise, day_cycle.sunset)
+	var open_house: AABB = world_view.weather.room
+	if mist.visible and open_house == AABB() and rig.mode != rig.ISO: # dentro de casa não há névoa
+		open_house = world_view.house_box_at(rig.camera.global_position)
+	mist.shelter(open_house)
+	mist.step(delta)
+	world_view.buildings.blow(WeatherLook.wind_push(now))
+	world_view.buildings.set_smoke_light(day_cycle.daylight())
+
+
 func _update_house_lights() -> void:
 	if stage == null or stage.interior_view == null or day_cycle == null:
 		return
@@ -718,6 +733,7 @@ func _process(delta: float) -> void:
 		world_view.terrain.cut_view(rig.target if open_wood else Vector3.INF, rig.zoom_size, rig.yaw, rig.iso_pitch) # #448: copa que tapa o foco
 		world_view.weather.shelter(_open_house_box()) # #540: não chove dentro da casa aberta
 		world_view.weather.set_daylight(day_cycle.daylight())
+		_update_air(delta)
 		world_view.followed_npc = int(director.target.id) if director != null and String(director.target.get("kind", "")) == Registry.PERSON else -1
 	if world_button != null:
 		world_button.visible = store.kind == "City" and not stage.active
