@@ -512,12 +512,12 @@ public static class MoodMechanic
         return false;
     }
 
-    /// <summary>#279: um desejo vivo se cumpre com esta interação, com esta pessoa (ou com qualquer uma, se o desejo não tem alvo)?</summary>
-    internal static bool WishesInteraction(WorldState world, Npc npc, string interaction, long otherNpc, long ms)
+    /// <summary>#279: um desejo vivo se cumpre com esta interação, com esta pessoa (ou com qualquer uma, se o desejo não tem alvo)? <paramref name="otherNpc"/> nulo: com alguém, seja quem for.</summary>
+    internal static bool WishesInteraction(WorldState world, Npc npc, string interaction, long? otherNpc, long ms)
     {
         if (CatalogOf(world) is not { } catalog || npc.Moods is not { Wishes.Count: > 0 } state) return false;
-        foreach (var w in state.Wishes)
-            if (ms - w.SinceMs < catalog.Rules.WishHours * WorldMillis.PerHour && (w.Other == 0 || w.Other == otherNpc + 1) && catalog.Wish(w.Id) is { Fulfill: { Kind: "social" } f } def && f.Interaction == interaction && !Lapsed(world, npc, def, ms)) return true;
+        for (int i = 0; i < state.Wishes.Count; i++) // #583: por índice: a iniciativa pergunta por par e por interação, e o foreach da interface aloca a cada vez
+            if (state.Wishes[i] is var w && ms - w.SinceMs < catalog.Rules.WishHours * WorldMillis.PerHour && (w.Other == 0 || otherNpc is not { } id || w.Other == id + 1) && catalog.Wish(w.Id) is { Fulfill: { Kind: "social" } f } def && f.Interaction == interaction && !Lapsed(world, npc, def, ms)) return true;
         return false;
     }
 
