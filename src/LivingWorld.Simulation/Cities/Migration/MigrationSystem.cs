@@ -4,6 +4,7 @@ using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Cities.Spatial;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Queries;
@@ -90,6 +91,7 @@ public sealed class MigrationSystem : ISimulationSystem
             if (household.PendingRelocationCity is not null || SoloHousehold.IsConductedAlone(world, household)) continue;
             var head = world.FindNpc(household.Head);
             if (head is not { IsAlive: true }) continue; // só household materializado decide
+            if (HasConductedAdult(world, household)) continue; // #923: a mudança levaria junto quem é conduzido
 
             var currentCity = head.City;
             bool landScarce = IsLandScarce(currentCity);
@@ -128,6 +130,15 @@ public sealed class MigrationSystem : ISimulationSystem
                 member.SetCurrentAction(ActionType.Travel, ctx.CurrentTick);
             }
         }
+    }
+
+    /// <summary>#923: mora na casa um adulto conduzido por um jogador: a casa só muda de cidade, ou de teto dentro dela, se ele decidir.</summary>
+    internal static bool HasConductedAdult(WorldState world, Household household)
+    {
+        foreach (var id in household.Members)
+            if (world.FindNpc(id) is { IsAlive: true, ControllerId: not null } member
+                && world.LifeStageRules.LifeStageOf(member.AgeYears(world.CurrentDate)) is not LifeStage.Child) return true;
+        return false;
     }
 
     private static bool NeedsMigration(
