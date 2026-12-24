@@ -74,3 +74,5 @@ para quem o sorteio cai abaixo do teto da chance. Ato, boato, denúncia e corte 
 ## Números
 Padrões em `TheftRules`, `ViolenceRules`, `JusticeRules`, `InheritanceRules`; fontes e a marca "precisa
 de conferência" no registro AD-150 de `docs/decisions-log.md`.
+
+O alvo do furto de comida na carestia e o peso de furtar de quem acabou de ser socorrido: [dearth-relief.md](dearth-relief.md).
