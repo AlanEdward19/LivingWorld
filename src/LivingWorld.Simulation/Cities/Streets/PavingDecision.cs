@@ -321,7 +321,7 @@ internal static class PavingDecision
             .Select(h => h.Id.Value).OrderBy(id => id).ToList();
     }
 
-    /// <summary>A casa gasta por conta própria (#168), sem encomenda de ninguém: a carteira de quem um jogador conduz fica de fora.</summary>
+    /// <summary>A casa gasta por conta própria, sem encomenda de ninguém: a carteira de quem um jogador conduz fica de fora.</summary>
     internal const long NobodyOrdered = -1;
 
     /// <summary>#923: numa obra encomendada por <paramref name="orderer"/>, o dinheiro de quem um jogador conduz só entra se foi ele que a encomendou; nulo: todas as carteiras.</summary>

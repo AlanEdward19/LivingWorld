@@ -30,8 +30,14 @@ public sealed class HomeWaresSystem : ISimulationSystem
     internal static ResourceType? WareOf(WorldState world)
     {
         int best = int.MaxValue;
-        foreach (var recipe in world.EconomyCatalog.Recipes.Values)
-            if (recipe.Tool is { } tool && tool.ResourceId < best) best = tool.ResourceId;
+        if (world.EconomyCatalog.Recipes is Dictionary<int, ProductionRecipe> concrete) // a decisão pergunta a toda hora: sem enumerador alocado
+        {
+            foreach (var recipe in concrete.Values)
+                if (recipe.Tool is { } tool && tool.ResourceId < best) best = tool.ResourceId;
+        }
+        else
+            foreach (var recipe in world.EconomyCatalog.Recipes.Values)
+                if (recipe.Tool is { } tool && tool.ResourceId < best) best = tool.ResourceId;
         return best == int.MaxValue ? null : new ResourceType(best);
     }
 
@@ -73,8 +79,9 @@ public sealed class HomeWaresSystem : ISimulationSystem
     internal static double KitOf(WorldState world, Household home, HomeWaresRules rules)
     {
         int adults = 0;
-        foreach (var id in home.Members)
-            if (world.FindNpc(id) is { IsAlive: true } npc
+        var members = home.Members;
+        for (int i = 0; i < members.Count; i++) // por índice: sem enumerador alocado
+            if (world.FindNpc(members[i]) is { IsAlive: true } npc
                 && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Child) adults++;
         return rules.KitPerHome + rules.KitPerAdult * adults;
     }

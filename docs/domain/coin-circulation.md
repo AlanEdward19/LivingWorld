@@ -17,7 +17,7 @@ que sobrava parava na cidade. As quatro peças moram em `EconomyRules.Circulatio
 ## Origem do ferro (`Ore`, `OreMechanic`)
 - O minério é do brejo da cidade: 5 de minério por 1 de ferro, 40 por pessoa e dia, a ida até a água mais perto da
   oficina come a jornada. Quem forja é quem cava, então cavar tira tempo da bigorna.
-- O depósito tem fim (200 mil) e recresce devagar (mil por ano). Esgotado, só sai o que recresceu.
+- O depósito tem fim (200 mil) e recresce devagar (mil por ano, sem perder a fração do dia). Esgotado, só sai o que recresceu.
 - O minério é cavado e fundido no mesmo dia: não há estoque dele. Sem comércio de ferro bruto entre cidades por ora.
 
 ## Fazenda comum que fecha a conta (`CommonFarm`)
@@ -25,7 +25,8 @@ que sobrava parava na cidade. As quatro peças moram em `EconomyRules.Circulatio
   abaixo da reserva de giro o preço sobe (até o dobro, no caixa vazio); acima dela, desce. Teto e piso do cenário valem.
   O celeiro que não cobre até a próxima colheita encarece o grão **em cima** desse custo, não do piso.
 - **Grão no salário:** com o caixa curto, até metade do salário vai em grão do celeiro ao preço da venda, até encher a
-  despensa da casa (45 dias por morador). Quem recebe grão não paga imposto sobre ele.
+  despensa da casa (45 dias por morador). Só sai o que passa do que a cidade come até a próxima colheita: na carestia
+  ninguém recebe em grão o que falta à ração dos outros. Quem recebe grão não paga imposto sobre ele.
 - **Cidade:** cobre só até um mês de folha. É socorro, e não mais o jeito normal de a fazenda pagar.
 
 ## O cofre da cidade (`CityPurse`, `CityPurseSystem`, mensal, depois do lucro)
@@ -33,7 +34,8 @@ Enquanto não há governo que decida (#117), a regra lê o estado:
 1. guarda 60 dias de jornal por morador para a fome (a esmola e o empréstimo saem daí);
 2. acima disso, não cobra imposto do salário;
 3. reforma o celeiro da fazenda comum quando o grão salvo em 5 anos paga a obra: obra de verdade, com turma de jornal
-   (`BuildKind.Granary`, [build-works.md](build-works.md)); a perda do celeiro cai pela metade e volta em 20 anos;
+   (`BuildKind.Granary`, [build-works.md](build-works.md)); a perda do celeiro cai pela metade e volta em 20 anos. A cidade
+   separa o dobro do jornal estimado e, sem braço, cobre até quatro altas da oferta (tudo em `CityPurseRules`);
 4. reparte 10% ao mês do que ainda sobra, por morador (evento `CommonsShared`).
 
 Poço, ponte e prédio com função própria são da #124.
