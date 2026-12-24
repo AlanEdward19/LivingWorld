@@ -172,6 +172,7 @@ public static class Crossing
     {
         if (!world.Extraordinary.Enabled)
         {
+            PowerWeakness.Release(body, capsule.Carrier); // #1155
             Pocket(world, capsule, false, lost);
             return;
         }
@@ -185,12 +186,13 @@ public static class Crossing
             .Union(waited, StringComparer.Ordinal).Union((home?.PowerIds ?? []).Except(capsule.Powers?.KnownPowers ?? [], StringComparer.Ordinal), StringComparer.Ordinal).ToList();
         if (powers.Count == 0)
         {
+            PowerWeakness.Release(body, capsule.Carrier); // #1155
             Pocket(world, capsule, false, lost);
             if ((capsule.Carrier ?? home) is { } had) PowerPractices.Keep(world, body.Id, had); // aqui ninguém conhece o poder dele, e ele não desaprende
             if (home is not null) world.RemoveExtraordinaryCarrier(body.Id); // perdeu lá o que tinha
             return;
         }
-        var carried = capsule.Carrier ?? home!;
+        var carried = capsule.Carrier ?? home! with { Runtime = home!.Runtime is { Weakened: not null } runtime ? runtime with { Weakened = null } : home.Runtime }; // #1155: o corpo já voltou sem o efeito
         var pocket = Pocket(world, capsule, true, lost);
         foreach (var kept in pocket ?? []) world.RecordResourceProduced(new ResourceType(kept.ResourceId), kept.Quantity);
         PowerAbsence.Arrive(world, ctx, body, PowerPractices.Recall(world, carried with

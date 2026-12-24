@@ -122,6 +122,8 @@ public static class DemographyReport
         public int MeasuredYears { get; init; }
         /// <summary>#168/#170/#172: volta ao trabalho, dias trabalhados e mobilidade social.</summary>
         public LaborTally? Labor { get; init; }
+        /// <summary>#170: salários e preços por ano.</summary>
+        public WageTally? Wages { get; init; }
         public TenureTally? Tenure { get; init; }
     }
 
@@ -143,11 +145,12 @@ public static class DemographyReport
         LivingWorld.Domain.Ontogeny.OntogenyRules? ontogenyRules = null, LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null,
         LivingWorld.Domain.Climate.ClimateRules? climateRules = null,
         LivingWorld.Domain.Economy.NaturalWaterRules? naturalWaterRules = null,
-        LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null)
+        LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null,
+        LivingWorld.Domain.Economy.DearthRules? dearthRules = null)
     {
         var (world, baseClock) = ScenarioRunner.Create(seed, familyRules: familyRules, needsRules: needsRules, inventionRules: inventionRules,
             agricultureRules: agricultureRules, economyRules: economyRules, crimeRules: crimeRules, extraordinary: extraordinary, ontogenyRules: ontogenyRules,
-            cityLayout: cityLayout, climateRules: climateRules, naturalWaterRules: naturalWaterRules, presenceRules: presenceRules);
+            cityLayout: cityLayout, climateRules: climateRules, naturalWaterRules: naturalWaterRules, presenceRules: presenceRules, dearthRules: dearthRules);
         if (brain is not null) world.UseBrain(brain); // AD-160b: nulo = o do cenário (ligado); BrainRules.Off desliga
         var extra = observe?.Invoke(world);
         var tally = new DemographyTally(world) { MeasureFromTick = warmupYears * world.Calendar.HoursPerYear };
@@ -165,6 +168,7 @@ public static class DemographyReport
         var credit = new CreditTally(world); // AD-155
         var distress = new NeedDistressTally(world) { MeasureFromTick = tally.MeasureFromTick }; // AD-157
         var labor = new LaborTally(world); // #168
+        var wages = new WageTally(world, ScenarioRunner.DefaultSkillsRules); // #170
         var tenure = new TenureTally(world); // #171
         var reference = new ReferenceTally(world) { MeasureFromTick = tally.MeasureFromTick }; // AD-163
         reference.Attach();
@@ -212,7 +216,7 @@ public static class DemographyReport
             tenure.SampleMonth();
             reference.SampleMonth();
             domestic.SampleMonth();
-            if ((m + 1) % world.Calendar.MonthsPerYear == 0) { reference.SampleYear(); labor.SampleYear(); }
+            if ((m + 1) % world.Calendar.MonthsPerYear == 0) { reference.SampleYear(); labor.SampleYear(); wages.SampleYear(); }
             afterMonth?.Invoke(world, m);
             minAlive = Math.Min(minAlive, world.AliveNpcIndex.Alive.Count);
             if (world.AliveNpcIndex.Alive.Count == 0) break;
@@ -229,6 +233,7 @@ public static class DemographyReport
             LodgerHouseMonths = lodgerMonths,
             MeasuredYears = Math.Max(0, years - warmupYears),
             Labor = labor,
+            Wages = wages,
             Tenure = tenure,
         };
     }
@@ -319,11 +324,13 @@ public static class DemographyReport
         if (ventureRuns.Count > 0) sb.Append(VentureTally.Summarize(ventureRuns, hoursPerYear));
         var creditRuns = runs.Where(r => r.Credit is not null).Select(r => r.Credit!).ToList();
         if (creditRuns.Count > 0) sb.Append(CreditTally.Summarize(creditRuns));
+        foreach (var r in runs) if (r.Credit is { } c) sb.AppendLine(c.SeedLine(r.Seed)); // #903: para parear dois braços
         sb.Append(InventionSummary.Summarize(runs.Where(r => r.Invention is not null).Select(r => r.Invention!).ToList()));
         sb.Append(NeedDistressTally.Summarize(runs.Where(r => r.Distress is not null).Select(r => (r.Seed, r.Distress!)).ToList(), hoursPerYear));
         foreach (var r in runs) sb.AppendLine(MeasureLine(r, hoursPerYear, followUpEnd));
-        foreach (var r in runs) if (r.Economy is { } money) sb.AppendLine(money.Line(r.Seed));
+        foreach (var r in runs) if (r.Economy is { } money) { sb.AppendLine(money.Line(r.Seed)); sb.AppendLine(money.FlowLine(r.Seed)); }
         foreach (var r in runs) if (r.Labor is { } labor) sb.AppendLine(labor.Line(r.Seed));
+        foreach (var r in runs) if (r.Wages is { } wages) sb.AppendLine(wages.Line(r.Seed));
         foreach (var r in runs) if (r.Tenure is { } tenure) sb.AppendLine(tenure.Line(r.Seed));
         return sb.ToString();
     }

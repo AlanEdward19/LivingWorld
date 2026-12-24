@@ -37,7 +37,7 @@ internal sealed record VentureCapital(
         VenturePlan? plan = null, Credit.LoanPurpose purpose = Credit.LoanPurpose.Founding,
         LivingWorld.Domain.Population.Skills.SkillType? tradeSkill = null)
     {
-        var spouse = founder.Spouse is { } spouseId && world.FindNpc(spouseId) is { IsAlive: true } s ? s : null;
+        var spouse = founder.Spouse is { } spouseId && world.FindNpc(spouseId) is { IsAlive: true, ControllerId: null } s ? s : null; // #923: o dinheiro de quem é conduzido não entra sem ele
         long free = Math.Max(0, founder.Wallet.Amount + (spouse?.Wallet.Amount ?? 0) - ReserveOf(world, rules, founder));
         long own = Math.Min(free, needed);
         var probe = world.VentureProbe;
@@ -189,7 +189,7 @@ internal sealed record VentureCapital(
         var kin = new List<Npc>();
         foreach (var npc in world.Npcs)
         {
-            if (!npc.IsAlive || npc.Id == founder.Id || npc.Id == founder.Spouse || !Grown(world, npc)) continue;
+            if (!npc.IsAlive || npc.ControllerId is not null || npc.Id == founder.Id || npc.Id == founder.Spouse || !Grown(world, npc)) continue;
             bool parent = founder.MotherId == npc.Id || founder.FatherId == npc.Id;
             bool child = npc.MotherId == founder.Id || npc.FatherId == founder.Id;
             bool sibling = (founder.MotherId is { } m && npc.MotherId == m) || (founder.FatherId is { } f && npc.FatherId == f);
@@ -206,7 +206,7 @@ internal sealed record VentureCapital(
         for (int i = 0; i < targets.Count; i++)
         {
             if (relations[i].Trust < rules.MinPartnerTrust) continue;
-            if (world.FindNpc(targets[i]) is not { IsAlive: true } friend || kin.Contains(friend) || friend.Id == founder.Spouse) continue;
+            if (world.FindNpc(targets[i]) is not { IsAlive: true, ControllerId: null } friend || kin.Contains(friend) || friend.Id == founder.Spouse) continue;
             if (!Grown(world, friend)) continue;
             if (!world.Relationships.TryGetValue(new RelationshipKey(friend.Id, founder.Id), out var back) || back.Trust < rules.MinPartnerTrust) continue;
             (friends ??= []).Add(friend);

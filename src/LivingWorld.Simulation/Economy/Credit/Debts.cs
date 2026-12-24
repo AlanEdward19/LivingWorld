@@ -86,6 +86,7 @@ internal static class Debts
                 ChargeCap = Part(cap),
                 StartTick = loan.StartTick,
                 Missed = loan.Missed,
+                Guarantor = loan.Guarantor,
             };
             if (part.Balance <= 0) continue;
             loan.Principal -= part.Principal;
@@ -111,12 +112,14 @@ internal static class Debts
         }
         var rules = world.EconomyRules.Credit!;
         var book = world.CreditBook;
+        long vouched = Organizations.OrganizationMechanic.DrawGuarantee(world, loan.Guarantor, Math.Max(0, loan.Balance)); // #786
+        if (vouched > 0) { PayLender(world, ctx, loan, vouched); how = "aval"; }
         long lost = Math.Max(0, loan.Balance);
         book.Loans.Remove(loan);
         long now = ctx.CurrentTick;
         if (markDebtor)
             book.MarkDefault(loan.Borrower, loan.Lender, now, now - (long)rules.DefaultMemoryYears * world.Calendar.HoursPerYear);
-        if (!loan.FromCity && world.FindNpc(new NpcId(loan.Lender)) is { IsAlive: true } lender
+        if (lost > 0 && !loan.FromCity && world.FindNpc(new NpcId(loan.Lender)) is { IsAlive: true } lender
             && world.FindNpc(new NpcId(loan.Borrower)) is { IsAlive: true } debtor)
         {
             var bond = world.GetOrCreateRelationship(new RelationshipKey(lender.Id, debtor.Id), now);
@@ -126,8 +129,10 @@ internal static class Debts
             LivingWorld.Simulation.Crime.Violence.AddGrudge(world, lender.Id.Value, debtor.Id.Value, "divida", rules.DefaultGrudge, now);
         }
 
-        ctx.LogEvent(WorldEventKind.LoanDefaulted, $"{loan.Id}|{loan.Borrower}|{loan.LenderTag}|{lost}|{seized}|{how}",
+        long defaulted = ctx.LogEvent(WorldEventKind.LoanDefaulted, $"{loan.Id}|{loan.Borrower}|{loan.LenderTag}|{lost}|{seized}|{how}",
             sourceSystem: CreditSystem.SystemName);
+        if (vouched > 0 && markDebtor) Organizations.OrganizationMechanic.Expel(world, ctx, loan.Guarantor, loan.Borrower, defaulted);
+        Organizations.OrganizationMechanic.ReleaseReserve(world, ctx, loan.Guarantor);
     }
 
     public static void Repaid(WorldState world, TickContext ctx, Loan loan)
@@ -142,6 +147,7 @@ internal static class Debts
         }
 
         ctx.LogEvent(WorldEventKind.LoanRepaid, $"{loan.Id}|{loan.Borrower}|{loan.LenderTag}|{loan.Paid}", sourceSystem: CreditSystem.SystemName);
+        Organizations.OrganizationMechanic.ReleaseReserve(world, ctx, loan.Guarantor);
     }
 
     /// <summary>O que a oficina vale para quem a toma em pagamento: o foro do lote, a obra e o equipamento, como na abertura.</summary>

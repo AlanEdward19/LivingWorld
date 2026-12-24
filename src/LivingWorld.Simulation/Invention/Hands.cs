@@ -14,7 +14,8 @@ public static class Hands
 {
     /// <summary>De quem é a linha: o lanche e a água da pessoa; o que leva nas mãos; o material de obra (já saiu da conta do estoque
     /// quando foi pego: <c>RecordResourceConsumed</c> da AD-195).</summary>
-    public const byte Pack = 0, Own = 1, Work = 2;
+    /// O insumo do frete (#179) é de quem o comprou e segue na conta do estoque.
+    public const byte Pack = 0, Own = 1, Work = 2, Freight = 3;
 
     internal static bool OneInventory(WorldState world) => world.InventionOn && world.InventionRules!.Cargo is not null;
 

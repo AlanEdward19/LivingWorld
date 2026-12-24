@@ -277,7 +277,8 @@ public static class HomePlan
 
     /// <summary>As necessidades que o plano pressiona agora (o hábito cuja janela está aberta e ainda não foi cumprida hoje; a antecipação do turno que vem), com o nível abaixo do qual elas pesam. É o único caminho do plano para a
     /// decisão: a utilidade do mundo e o <c>OnWake</c> do sandbox consomem a mesma lista (quem chama a guarda e usa índice: a lista não deve ser percorrida com foreach). Vazia sem plano ou sem catálogo de necessidades.
-    /// <paramref name="awake"/> (#961): conta os hábitos também de quem ainda está na cama: é a pergunta de quem vai se levantar e sair.</summary>
+    /// <paramref name="awake"/> (#961): conta os hábitos também de quem ainda está na cama: é a pergunta de quem vai se levantar e sair.
+    /// #1027: por isso conta também a refeição aberta em que a pessoa só espera o cônjuge (é em casa que se espera: fora dela, a fome a chamava de volta em 5 min) e olha as necessidades na queda da vigília.</summary>
     public static IReadOnlyList<Pressure> Pressures(WorldState world, Npc npc, long nowMs, bool awake = false)
     {
         if (npc.ExtraNeeds is null || Of(world) is not { } plan) return NoPressure;
@@ -289,13 +290,13 @@ public static class HomePlan
             {
                 var habit = plan.Habits[hi];
                 var view = ViewOf(world, npc, plan, habit, windows[hi], WindowDay(world, windows[hi]), nowMs);
-                if (view.Open && view.WaitUntilMs == 0) (list ??= []).Add(new Pressure(habit.Need, view.Line, habit));
+                if (view.Open && (view.WaitUntilMs == 0 || awake)) (list ??= []).Add(new Pressure(habit.Need, view.Line, habit));
             }
         }
 
         if (plan.Anticipate is { } look && NextCommitment(world, npc, nowMs) is { } next && nowMs >= next.Leave - Min(look.LeadMin) && nowMs < StillHomeUntil(world, npc, next, nowMs))
             foreach (var (need, margin) in look.Ordered)
-                if ((nowMs < next.Leave || CriticalNeeds.RulesOf(world)?.Interrupt?.Away?.ContainsKey(need) == true) && ProjectedLine(world, npc, need, margin, next, nowMs, look.LeadMin) is { } line) // #415: atrasada, só o vaso (interrupt.away)
+                if ((nowMs < next.Leave || CriticalNeeds.RulesOf(world)?.Interrupt?.Away?.ContainsKey(need) == true) && ProjectedLine(world, npc, need, margin, next, nowMs, look.LeadMin, awake) is { } line) // #415: atrasada, só o vaso (interrupt.away)
                     (list ??= []).Add(new Pressure(need, line, null));
 
         if (list is null) return NoPressure;
@@ -353,13 +354,13 @@ public static class HomePlan
     private static double SeekLineOf(WorldState world, string need) => CriticalNeeds.RulesOf(world)?.Seek is { } s && s.TryGetValue(need, out var line) ? line : 0;
 
     /// <summary>Quanto o nível cai (negativo) ou sobe até a volta do turno <paramref name="next"/>: a queda da necessidade no tempo fora, o que o cargo dá por hora e as pausas do cargo.</summary>
-    internal static double ShiftNet(WorldState world, Npc npc, string need, (long Start, long Leave) next)
+    internal static double ShiftNet(WorldState world, Npc npc, string need, (long Start, long Leave) next, bool awake = false)
     {
         if (world.Careers?.JobOf(npc.Id.Value) is not { } job || CareerWork.CatalogOf(world) is not { } catalog || catalog.Find(job.Career) is not { } def)
-            return CareerWork.CatalogOf(world)?.Plain is { } plain ? PlainNet(world, npc, need, next, plain) : 0; // #279: o turno comum (sem carreira) também é projetado, com os números do dado plainShift
+            return CareerWork.CatalogOf(world)?.Plain is { } plain ? PlainNet(world, npc, need, next, plain, awake) : 0; // #279: o turno comum (sem carreira) também é projetado, com os números do dado plainShift
         var level = def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)];
         double awayH = (next.Start - next.Leave) / (double)WorldMillis.PerHour + level.Hours + def.CommuteMin / 60.0;
-        double net = CriticalNeeds.LazyOf(npc, need) is { } lazy ? -npc.AwakeDecayRate(need, lazy.DecayRatePerHour) * awayH : 0; // #279: com a taxa de vigília (a de quem dorme agora vale menos)
+        double net = CriticalNeeds.LazyOf(npc, need) is { } lazy ? -UpRate(world, npc, need, lazy, awake) * awayH : 0; // #279: com a taxa de vigília (a de quem dorme agora vale menos)
         foreach (var e in level.AwayEffects)
             if (e.Need == need) net += e.PerHour * level.Hours;
         if (level.Breaks is { } breaks)
@@ -370,11 +371,15 @@ public static class HomePlan
         return net;
     }
 
+    /// <summary>A queda de vigília que a projeção usa; <paramref name="awake"/> (quem vai se levantar e sair) tira também o fator do sono da bexiga.</summary>
+    private static double UpRate(WorldState world, Npc npc, string need, LazyNeed lazy, bool awake) =>
+        awake ? HomeLife.AwakeRate(world, npc, need, lazy.DecayRatePerHour) : npc.AwakeDecayRate(need, lazy.DecayRatePerHour);
+
     /// <summary>#279: quanto o nível muda até a volta de um turno comum: a queda no tempo fora (a ida, as horas do trecho da rotina e a volta), os efeitos por hora e as pausas do dado <c>plainShift</c>.</summary>
-    private static double PlainNet(WorldState world, Npc npc, string need, (long Start, long Leave) next, PlainShift plain)
+    private static double PlainNet(WorldState world, Npc npc, string need, (long Start, long Leave) next, PlainShift plain, bool awake)
     {
         double hours = CareerWork.PlainShiftHours(world, npc, next.Start), lead = (next.Start - next.Leave) / (double)WorldMillis.PerHour;
-        double net = CriticalNeeds.LazyOf(npc, need) is { } lazy ? -npc.AwakeDecayRate(need, lazy.DecayRatePerHour) * (lead + hours + lead) : 0;
+        double net = CriticalNeeds.LazyOf(npc, need) is { } lazy ? -UpRate(world, npc, need, lazy, awake) * (lead + hours + lead) : 0;
         foreach (var e in plain.AwayEffects)
             if (e.Need == need) net += e.PerHour * hours;
         foreach (var b in plain.Breaks)
@@ -392,12 +397,12 @@ public static class HomePlan
     /// <summary>"Vou ficar N horas fora: chego à volta com pelo menos a margem?": o nível de hoje abaixo do qual a resposta é não (<c>margem − o que o turno muda</c>), de 0 a 100; nulo se a necessidade não existe para a pessoa.</summary>
     /// #323: quando nem saindo cheia a pessoa volta acima da margem (a bexiga da gravidez numa manhã de turno longo), a linha é o nível que a necessidade cheia alcança em meia janela de antecipação: vai
     /// uma vez antes de sair (no máximo duas), em vez de voltar ao vaso a cada poucos minutos (a linha em 100 nunca se cumpria).
-    private static double? ProjectedLine(WorldState world, Npc npc, string need, double margin, (long Start, long Leave) next, long nowMs, int leadMin)
+    private static double? ProjectedLine(WorldState world, Npc npc, string need, double margin, (long Start, long Leave) next, long nowMs, int leadMin, bool awake = false)
     {
         if (HomeLife.Value(world, npc, need, nowMs) is null) return null;
-        double line = margin - ShiftNet(world, npc, need, next);
+        double line = margin - ShiftNet(world, npc, need, next, awake);
         if (line < LazyNeed.Max) return Math.Max(line, 0);
-        double rate = CriticalNeeds.LazyOf(npc, need) is { } lazy ? Math.Max(0, npc.AwakeDecayRate(need, lazy.DecayRatePerHour)) : 0;
+        double rate = CriticalNeeds.LazyOf(npc, need) is { } lazy ? Math.Max(0, UpRate(world, npc, need, lazy, awake)) : 0;
         return Math.Clamp(LazyNeed.Max - rate * leadMin / 120.0, 0, LazyNeed.Max);
     }
 
@@ -421,7 +426,7 @@ public static class HomePlan
     {
         var list = Pressures(world, npc, nowMs, awake);
         for (int i = 0; i < list.Count; i++)
-            if ((HomeLife.Value(world, npc, list[i].Need, nowMs) ?? 100) < list[i].Line && !HomeLife.HomeCannotServe(world, npc, list[i].Need)) return true; // #495: só o que a casa atende agora
+            if (((awake ? HomeLife.AwakeValue(world, npc, list[i].Need, nowMs) : HomeLife.Value(world, npc, list[i].Need, nowMs)) ?? 100) < list[i].Line && !HomeLife.HomeCannotServe(world, npc, list[i].Need)) return true; // #495: só o que a casa atende agora
         return false;
     }
 
@@ -868,10 +873,10 @@ public static class HomePlan
         int n = 0;
         if (home.Edit?.Parcels is { } parcels)
             for (int i = 0; i < parcels.Count; i++)
-                if (parcels[i].Id == objectId) n++;
+                if (parcels[i].Id == objectId || catalog.Making is not null && catalog.Home?.Item(parcels[i].Id)?.Includes(objectId) == true) n++;
         var pieces = HomeFurniture.Of(home, catalog);
         for (int i = 0; i < pieces.Count; i++)
-            if (pieces[i].Spot is not null && pieces[i].Id == objectId) n++;
+            if (pieces[i].Spot is not null && (pieces[i].Id == objectId || catalog.Making is not null && catalog.Home?.Item(pieces[i].Id)?.Includes(objectId) == true)) n++; // #304: a peça que leva a outra embutida conta
         return n;
     }
 
@@ -897,6 +902,8 @@ public static class HomePlan
             "needed" => (PregnancyBody.LeavesToPartner(world, npc, nowMs) ? 0 : Wardrobe.Needed(world, npc, nowMs)) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #389: a peça de que alguém da casa precisa está no cesto (o único agasalho no frio, a roupa do turno), com a lavagem cabendo; #323: a gestante poupada a deixa ao marido em casa
             "spared" => (PregnancyBody.Spared(world, npc, nowMs) ? 1 : 0) is var sp && (c.Max is null || sp <= c.Max) && (c.Min is null || sp >= c.Min), // #323: a gestante poupada dos afazeres (fim da gravidez, enjoo forte): fica com o parceiro
             "broken" or "beauty" or "aspiration" or "worn" => FurnitureLack.Holds(world, npc, home, catalog, c), // #299: a peça quebrada, o cômodo sem graça, a aspiração; #424: a peça gasta
+            "walked" => Band(Making.WalkedHours(world, npc, nowMs)), // #304: as horas que a casa andou na semana, ao trabalho e às lojas
+            "cramped" => npc.Household is { } hid && Making.Cramped(world, hid.Value, c.Id, nowMs), // #304: a peça que a casa quis e não coube
             _ => false,
         };
     }
@@ -1032,7 +1039,7 @@ public static class HomePlan
             }
 
             if (!wants) continue;
-            if (!HasRoom(home, catalog, homeCatalog, goal)) continue; // sem lugar em casa, ninguém compra; #299: a peça que substitui outra precisa caber no lugar da velha (quem troca o fogão mede antes)
+            if (!HasRoom(home, catalog, homeCatalog, goal) && Making.NoRoom(world, hid.Value, goal.Buy, nowMs)) continue; // #304: a falta de lugar fica lembrada; sem lugar em casa, ninguém compra; #299: a peça que substitui outra precisa caber no lugar da velha (quem troca o fogão mede antes)
             long shortfall = item.Price - npc.Wallet.Amount; // #279: o cônjuge completa o que falta (a moeda só muda de mãos); #362: a reserva fica na casa, em qualquer carteira
             long helped = shortfall > 0 ? HelpWith(world, npc, shortfall, commit: true).Helped : 0;
             var bought = HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"buy:{goal.Buy}");
@@ -1045,7 +1052,8 @@ public static class HomePlan
             if (mine) { ledger.ClearSaving(hid.Value); world.CareersChanged(); }
             if (helped > 0) Note(world, partner!, nowMs, Phrase(plan, "helped", who: partner!.GivenName, item: catalog.Find(goal.Buy)?.Name ?? goal.Buy, what: npc.GivenName));
             var parcels = home.Edit!.Parcels;
-            int at = parcels.FindLastIndex(p => p.Id == goal.Buy && !Mine(p));
+            int at = parcels.Count - 1; // sem função anônima: ela alocaria uma captura por desejo do catálogo, comprado ou não (#304)
+            while (at >= 0 && (parcels[at].Id != goal.Buy || Mine(parcels[at]))) at--;
             if (at < 0) continue;
             Retag(world, home, at, npc.Id.Value); // o pedido é do plano: só ele o entrega e o põe no lugar
             world.CareersLedger().MarkGoalBought(hid.Value, day);
@@ -1093,7 +1101,7 @@ public static class HomePlan
     }
 
     /// <summary>Muda a marca do comprador do pedido na posição <paramref name="index"/> (a marca é do prédio: o hash dos prédios e o cache da planta se renovam, como em qualquer mudança de pedido).</summary>
-    private static void Retag(WorldState world, Building home, int index, long? buyer)
+    internal static void Retag(WorldState world, Building home, int index, long? buyer)
     {
         var parcels = home.Edit!.Parcels;
         parcels[index] = parcels[index] with { Buyer = buyer };

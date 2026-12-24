@@ -6,7 +6,6 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
-using LivingWorld.Simulation.Cities.Construction;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;
@@ -45,7 +44,7 @@ internal static class VentureFounding
 
         if (needed <= 0 || VentureCapital.Raise(world, rules, founder, needed, plan: plan, tradeSkill: trade.Skill) is not { } capital) return null;
         var shape = LivingWorld.Simulation.Cities.BuildingSizes.For(world, new BuildingId(world.NextBuildingId), buildingType, rules.MaxVacancies); // #214
-        if (Place(world, city, buildingType, ref shape) is not { } site)
+        if (Place(world, city, buildingType, trade.LocationTypeId, rules.MaxVacancies, founder, ref shape) is not { } site)
         {
             world.VentureProbe?.Mark("sem_lote");
             return null;
@@ -269,12 +268,14 @@ internal static class VentureFounding
             .OrderBy(r => r.Key).Select(r => (int?)r.Key).FirstOrDefault();
     }
 
-    private static (CellCoord Position, int Orientation)? Place(WorldState world, LivingWorld.Domain.Cities.City city, int buildingType, ref BuildingShape? shape)
+    private static (CellCoord Position, int Orientation)? Place(WorldState world, LivingWorld.Domain.Cities.City city, int buildingType,
+        int locationType, int crew, Npc founder, ref BuildingShape? shape)
     {
         var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, buildingType, world.CurrentDate.TotalHours, shape: shape);
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
         // AD-173: a oficina abre de frente para a rua (quem constrói escolhe a orientação); #214: sem chão seco, a oficina menor antes de cobrir rua ou água
-        if (BuildingPlacementResolver.ResolveSized(candidate, city, world, bounds, chooseOrientation: true) is not { } found) return null;
+        // #195: entre os lotes, o que serve a quem vai trabalhar nela e a quem compra, sem incomodar mais do que precisa
+        if (LivingWorld.Simulation.Cities.WorkPlaces.Resolve(candidate, city, world, bounds, locationType, crew, founder) is not { } found) return null;
         shape = found.Shape;
         return (found.Lot.Position, found.Lot.Orientation);
     }

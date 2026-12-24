@@ -101,8 +101,7 @@ internal static class DomesticViolence
             foreach (var kin in Violence.KinOf(world, victim))
             {
                 if (kin.Id == aggressor.Id) continue;
-                Violence.AddGrudge(world, kin.Id.Value, aggressor.Id.Value, "vinganca", violence.KinKilledGrudge, now);
-                if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, kin, LifeEventKind.KinMurdered, aggressor.Id.Value, now, place: victim.CurrentLocation);
+                DeathNews.KinMurdered(world, kin, victim, aggressor.Id.Value, violence.KinKilledGrudge, now, victim.CurrentLocation); // #144: ao saber
             }
             return;
         }

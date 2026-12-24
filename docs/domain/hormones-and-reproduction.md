@@ -22,13 +22,24 @@ gravidez e por sorteios fixos da pessoa (semente + id). Regras em `EndocrineRule
 - Cólica que limita (15% das mulheres): nos 2 primeiros dias metade dos dias de trabalho
   vira descanso e, na escolha urgente, `Work` perde e `Idle` ganha (termo `Menstruation`).
   Tensão pré-menstrual (20%): 4 dias de menos vontade de conviver.
+- **Antes da menopausa (#161)**: nos 6 anos antes de parar, cada ciclo pode passar sem ovular (de 0 a 90%).
+  Sem ovulação não vem a menstruação seguinte, e o intervalo dobra ou triplica. Dos 38 em diante a chance por
+  ovulação não cai mais com a idade: o que derruba as concepções é a ovulação que falta e a perda de gestação.
 - Quem come mal (desnutrição ≥ 0,2) perde saúde a cada ciclo (ferro, anemia).
 
 ## Gravidez de risco e pós-parto
 - Sexo decidido na concepção pelo cromossomo do pai (AD-130). Gêmeos (×6), mãe abaixo de
   18 anos (×1,5) e desnutrição (até ×2,5) multiplicam a chance de prematuro.
 - Tristeza pós-parto em 12% das mães: abatimento que dura meses (pesa como luto: rotina e
-  utilidade). O efeito direto no cuidado do bebê ainda não existe.
+  utilidade).
+- **No cuidado do bebê (#161, `PostpartumCare`)**: a mãe triste deixa passar mamadas na proporção da tristeza
+  que resta (até 40% no começo). Outra lactante da casa repõe tudo; outro adulto de pé, 70% (calibrado). O que falta vira
+  papa ou fome, e a parte correspondente do risco de quem não mama.
+
+## Gêmeos
+- 12 por mil partos. Três em cada dez pares vêm de um óvulo só (~3,6 por mil partos): mesmo sexo e mesmos
+  genes (doença, poder, estatura, vitalidade, aparência). O ambiente é de cada um: a altura, o peso e a
+  personalidade são só parecidos. `Npc.IdenticalTwin` liga os dois.
 
 ## Sexo fora da união e a reação
 - Casal casado concebe pelo ciclo. Sem cônjuge, só no mês em que há sexo: com o namorado,
@@ -51,11 +62,17 @@ do traído na descoberta do caso (`UnionSystem`). Briga e furto ficam para a fat
   do mesmo avô. Consumidores: mortalidade mensal e concepção.
 
 ## Contracepção
-Não existe por padrão. Só uma tecnologia da categoria `fertility-control` adotada pela cidade
-(o motor de emergência decide se alguém a inventa) protege a usuária (sorteio fixo × norma),
-depois dos filhos que ela quer, com a eficácia do vetor e a falha do resto. Hoje nenhuma
-categoria assim emerge: o gancho existe, sem conteúdo escrito à mão.
+Não existe por padrão. Com a química do cenário ligada (`Invention.Chemistry`, #177), só protege o preparado que alguém
+inventou e que **ela** usa: efeito medido × fidelidade de quem fez, e a falha é o resto
+([invention-chemistry](invention-chemistry.md)). Sem química, vale o gancho do AD-139: uma tecnologia da categoria
+`fertility-control` adotada pela cidade (nenhuma emerge hoje).
 
 ## Números
 Fontes, conferência e medidas em `docs/decisions-log.md` (AD-139). Medida de 20 seeds:
 `bash scripts/demography-report.sh` (linhas `reproducao`, `menarca`, `genetica_fim`).
+
+## Fontes da #161
+Weobong et al. 2015 (Gana rural): mãe deprimida, mortalidade ×2,86 até 6 meses e ×1,88 até 12.
+O'Hara e Swain 1996: 13% das mães. STRAW+10 e TREMIN: transição de 6 a 10 anos, ciclos pulados no fim.
+Monozigóticos: 3,5 a 4 por mil partos em qualquer população. Desligar tudo:
+`"Reproduction": {…, "Transitions": null}` (golden `reproduction-extras-off`). Mundo salvo sem o bloco reabre sem elas.

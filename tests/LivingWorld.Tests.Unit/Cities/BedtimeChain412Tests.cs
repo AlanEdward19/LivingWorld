@@ -16,6 +16,7 @@ public class BedtimeChain412Tests
     {
         var critical = (root["NeedCritical"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["NeedCritical"])!.DeepClone().AsObject();
         Assert.True(critical["bedtime"]!.AsObject().Remove("chain"));
+        critical["interrupt"]!.AsObject().Remove("midHour"); // #1150: a ida ao vaso no meio da hora também é de depois
         root["NeedCritical"] = critical;
     }
 
@@ -139,14 +140,14 @@ public class BedtimeChain412Tests
             LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(world, out _))));
 
         var old = JsonNode.Parse(saved)!;
-        Assert.Equal(1, Strip(old)); // o mundo de hoje grava o campo uma vez
+        Assert.Equal(2, Strip(old)); // o mundo de hoje grava o campo uma vez, e o da #1150 também
         Assert.Equal(WorldSnapshot.CanonicalHash(before), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(old.ToJsonString())));
         Assert.NotEqual(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(before));
     }
 
     private static int Strip(JsonNode? node) => node switch
     {
-        JsonObject o => (o["Bedtime"] is JsonObject bed && bed.Remove("Chain") ? 1 : 0) + o.ToList().Sum(p => Strip(p.Value)),
+        JsonObject o => (o["Bedtime"] is JsonObject bed && bed.Remove("Chain") ? 1 : 0) + (o["Interrupt"] is JsonObject cut && cut.Remove("MidHour") ? 1 : 0) + o.ToList().Sum(p => Strip(p.Value)),
         JsonArray a => a.Sum(Strip),
         _ => 0,
     };

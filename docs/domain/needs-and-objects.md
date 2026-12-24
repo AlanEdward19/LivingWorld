@@ -12,7 +12,7 @@ taxa e limites, objeto com usos, ação que dura, fila); o que cada coisa é vem
 ## Necessidades (`Needs` no cenário)
 `{id, name, start, decayPerHour, urgentBelow, color?, alert?, effects?:[{below, target, perHour}]}`.
 - Vivem em `Npc.ExtraNeeds` (`LazyNeed`: nada escrito por tick; nulo e fora do hash sem catálogo). `HomeLife.Seed` as dá ao nascer, à chegada e ao semear.
-- `effects` usa só alvos genéricos: `health` (saúde por hora), `social` (a solidão cresce mais rápido) e `bond` (cada conversa de quem está abaixo do limite
+- `effects` usa só alvos genéricos: `health` (saúde por hora), `sickness` (#1150: abre o risco de adoecer do `neglect` de [illness](illness.md); sem `perHour`), `social` (a solidão cresce mais rápido) e `bond` (cada conversa de quem está abaixo do limite
   piora o laço de quem ouve: `HomeLife.BondPenalty`, hoje em `PlayerInteractions.Talk`). `HomeLife.Hourly` roda no `NeedsDecaySystem` só para quem tem extras.
 - **As quatro de sempre** (fome, sede, sono, social) são entradas do mesmo bloco (#258): `{id: hunger|thirst|sleep|social, decayPerHour, variation?: {jitter}, startCurve?}`, mais `mealDeficit`, `survivalHours` e `sleepFactor` (fome), `sleepFactor` (sede), `recoverPerHour` e
   `nightHours` (sono). `BuiltinNeeds` as leva aos campos de raiz (`HungerDecayPerHour`...), que continuam valendo: o cenário usa uma forma ou outra, com o mesmo hash. O nível vive em `Npc.*Need`; a linha de urgência é uma só, `UrgencyThreshold`. Os usos agem nelas pelo id; a ficha traz todas (`NpcInspectionDto.CatalogNeeds`, `NeedHint`).

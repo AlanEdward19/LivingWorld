@@ -7,6 +7,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
+using LivingWorld.Simulation.Economy.Mining;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Population.Skills;
@@ -74,12 +75,13 @@ public sealed class ProductionSystem : ISimulationSystem
     {
         _stockBuffer.Clear();
         _stockBuffer.AddRange(household.Stock);
+        double bare = Circulation.HomeWaresSystem.SpoilageFactor(world, household); // #168: sem panela nem faca perde mais (1 sem a regra)
         foreach (var (resource, amount) in _stockBuffer)
         {
             if (!rules.SpoilagePerDayByResource.TryGetValue(resource.Id, out var rate) || rate <= 0 || amount <= 0) continue;
             if (resource.Id == rules.FreshFoodResourceId) continue; // #176: já estragou dia a dia
             double monthly = 1 - DeterministicMath.Exp(days * DeterministicMath.Log(1 - Math.Min(rate, 0.999999)));
-            double losing = amount * monthly;
+            double losing = amount * Math.Min(1, monthly * bare);
             if (world.InventionOn && world.InventionRules!.Cargo is not null) // #176: o que está no recipiente fechado dura mais
                 losing = LivingWorld.Simulation.Invention.Spill.PantryLoss(world, household, resource, amount, rate, days, losing);
             long spoiled = Math.Min(amount, CropSystem.RoundStochastic(losing, ctx, "household-spoilage", household.Id.Value * 64 + resource.Id, ctx.CurrentTick));
@@ -98,7 +100,8 @@ public sealed class ProductionSystem : ISimulationSystem
         if (presentWorkers.Count == 0 && ToolMechanic.MakesToOrder(world, recipe)) presentWorkers = ToolMechanic.Hands(world, workplace);
         if (presentWorkers.Count == 0) return;
 
-        if (recipe.RequiresCellResource is { } requiredResource
+        bool digs = MineWorks.Digs(world, recipe); // #308: a mina lê a camada; o recurso da célula da casa não importa
+        if (!digs && recipe.RequiresCellResource is { } requiredResource
             && !world.Map.CellAt(workplace.Location).Resources.Any(r => r.Id == requiredResource))
             return;
 
@@ -127,6 +130,18 @@ public sealed class ProductionSystem : ISimulationSystem
         double strengthMultiplier = StrengthMultiplierOf(world, presentWorkers, scale);
         double workCapacityMultiplier = WorkCapacityMultiplierOf(world, presentWorkers, scale);
 
+        if (digs)
+        {
+            foreach (var (resourceId, units) in MineWorks.Work(world, workplace, recipe, rules, scale * skillMultiplier * strengthMultiplier * workCapacityMultiplier * toolFactor))
+            {
+                var mined = new ResourceType(resourceId);
+                world.RecordResourceProduced(mined, units);
+                long spilled = workplace.Deposit(mined, units, rules);
+                if (spilled > 0) ctx.LogEvent(WorldEventKind.ResourceLost, $"{workplace.Id.Value}|{resourceId}|{spilled}", sourceSystem: "ProductionSystem");
+            }
+            return;
+        }
+
         foreach (var (resourceId, perWorker) in recipe.Outputs)
         {
             if (resourceId == rules.FoodResourceId && CropSystem.FieldsFeedFood(world))
@@ -138,10 +153,12 @@ public sealed class ProductionSystem : ISimulationSystem
                 ? world.ClimateFactorAt(workplace.Location, ctx.CurrentTick) / 1000.0
                 : 1.0;
             long produced = (long)(perWorker * scale * skillMultiplier * strengthMultiplier * workCapacityMultiplier * climate * toolFactor);
+            long forgeDay = produced;
             // ferramenta se faz por encomenda (AD-144): a oficina não enche o depósito além do que os clientes usam
             if (world.EconomyCatalog.IsTool(resourceId))
             {
                 produced = Math.Min(produced, Math.Max(0, ToolMechanic.OrderBook(world, workplace.City, resourceId) - workplace.Stock.GetValueOrDefault(resource)));
+                produced = Circulation.OreMechanic.Smelt(world, workplace, produced, forgeDay, effectiveWorkers, ctx.CurrentTick); // #168: o ferro vem do minério
                 if (produced <= 0) continue;
             }
             world.RecordResourceProduced(resource, produced); // conta o bruto, antes do clamp de capacidade

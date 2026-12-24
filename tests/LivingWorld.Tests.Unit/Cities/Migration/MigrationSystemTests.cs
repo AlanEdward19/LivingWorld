@@ -31,10 +31,10 @@ public class MigrationSystemTests
             foundingDefensibilityThreshold: 0.5, foundingLeadershipThreshold: 0.5,
             organizationTicks: 10, materializationIdleTicksBeforeEligible: 5).Value!;
 
-    private static WorldState MakeWorld(CityRules rules)
+    private static WorldState MakeWorld(CityRules rules, bool economy = false)
     {
         var economyRules = EconomyRules.Create(
-            enabled: false, foodResourceId: 1, waterResourceId: 2,
+            enabled: economy, foodResourceId: 1, waterResourceId: 2,
             capacityByResourceLocation: new Dictionary<(int, int), long>(),
             spoilagePerDayByResource: new Dictionary<int, double>(),
             wageByProfession: new Dictionary<int, long>(),
@@ -159,6 +159,70 @@ public class MigrationSystemTests
 
         Assert.Equal(destination.Id, npc.City);
         Assert.Equal(destination.Id, household.City);
+    }
+
+    /// <summary>#1197: na carestia a casa que come da panela tem a despensa sempre vazia. Pesada só por ela, a cidade do celeiro parecia sem comida e a
+    /// família ia para um lugar vazio, longe da única panela. Conta a parte das bocas que a cozinha serve por dia, contra a despensa em
+    /// dias até a ceifa: um grão por pessoa não é fartura, e grão que não serve ninguém não chama ninguém.</summary>
+    [Theory]
+    [InlineData(0, 0, 0, null)] // a panela está aqui: fica
+    [InlineData(null, 0, 0, 1)] // sem cozinha aberta, a conta de antes
+    [InlineData(1, 1, 0, 1)] // a panela está lá: vai
+    [InlineData(0, 0, 9, null, 1)] // a panela daqui dá para um quarto, e lá há um grão por pessoa: lá a comida acaba amanhã
+    [InlineData(0, 0, 9, 1, 700)] // e lá há comida para quase um ano: vai
+    [InlineData(0, 1, 9, null)] // a panela daqui dá para metade, e lá só há celeiro que não serve ninguém: não é motivo para ir
+    public void With_a_dearth_kitchen_open_the_granary_that_feeds_it_counts_as_food(int? kitchenCity, int barnCity, int neighbours, int? goesTo, int pantryThere = 0)
+    {
+        var world = MakeWorld(MakeRules(foodWeight: 1), economy: true);
+        var (origin, destination) = MakeTwoCities(world);
+        City[] cities = [origin, destination];
+        var npc = MakeNpc(world, 1, origin.Id);
+        world.AddNpc(npc);
+        var household = new Household(new HouseholdId(1), origin.Location, npc.Id, [npc.Id], city: origin.Id);
+        npc.JoinHousehold(household.Id);
+        world.AddHousehold(household);
+        var farm = new Workplace(new WorkplaceId(1), new LocationType(1), cities[barnCity].Location, 0, [],
+            new Dictionary<ResourceType, long>(), new Money(0), new Dictionary<ResourceType, long>(), cities[barnCity].Id);
+        world.AddWorkplace(farm);
+        var field = CropBatch.Create(world.NextCropBatchIdAndAdvance(), 1, farm.Location, 0, 1, waterRequired: 0).Value!;
+        field.StoreBarn(500);
+        world.AddCropBatch(field);
+        world.UseDearth(DearthRules.Default);
+        var kitchen = new Workplace(new WorkplaceId(2), new LocationType(1), cities[kitchenCity ?? 0].Location, 0, [],
+            new Dictionary<ResourceType, long>(), new Money(0), new Dictionary<ResourceType, long>(), cities[kitchenCity ?? 0].Id);
+        world.AddWorkplace(kitchen);
+        for (int i = 0; i < neighbours; i++) world.AddNpc(MakeNpc(world, 10 + i, origin.Id));
+        if (pantryThere > 0)
+        {
+            var settled = MakeNpc(world, 99, destination.Id);
+            world.AddNpc(settled);
+            var home = new Household(new HouseholdId(2), destination.Location, settled.Id, [settled.Id], city: destination.Id);
+            settled.JoinHousehold(home.Id);
+            home.Deposit(new ResourceType(world.EconomyRules.FoodResourceId), pantryThere);
+            world.AddHousehold(home);
+        }
+        if (kitchenCity is not null) world.DearthBook.Set(kitchen.Id.Value, budget: 5, now: world.CurrentDate.TotalHours);
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+
+        Assert.Equal(goesTo is { } to ? cities[to].Id : null, household.PendingRelocationCity);
+    }
+
+    [Fact]
+    public void A_homeless_person_a_player_conducts_does_not_move_city_on_its_own()
+    {
+        var world = MakeWorld(MakeRules(foodWeight: 1));
+        var (origin, destination) = MakeTwoCities(world);
+        var (npc, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 0, destinationFood: 1000);
+        household.Evict(0);
+        Assert.True(npc.Incarnate("alan").IsSuccess);
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+        Assert.Null(household.PendingRelocationCity);
+
+        npc.ReleaseController();
+        new MigrationSystem().Tick(world, MakeCtx(world));
+        Assert.Equal(destination.Id, household.PendingRelocationCity); // sem jogador, muda como antes
     }
 
     [Fact]
@@ -609,5 +673,48 @@ public class MigrationSystemTests
 
         Assert.Equal(origin.Id, head.City); // estabilizou -- nunca migrou, então nunca oscilou de volta
         Assert.Equal(origin.Id, household.City);
+    }
+
+    /// <summary>#923: a família de quem é conduzido não muda de cidade sem ele decidir; a mesma família sem jogador muda.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_household_with_a_conducted_adult_does_not_move_to_another_city_on_its_own(bool conducted)
+    {
+        var world = MakeWorld(MakeRules(foodWeight: 1));
+        var (origin, destination) = MakeTwoCities(world);
+        var (npc, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 0, destinationFood: 1000);
+        if (conducted) Assert.True(npc.Incarnate("alan").IsSuccess);
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+
+        Assert.Equal(conducted ? (CityId?)null : destination.Id, household.PendingRelocationCity);
+    }
+
+    /// <summary>#923: a pergunta que os sistemas fazem antes de decidir pela casa: mora nela um adulto ou idoso vivo que um jogador conduz? Criança conduzida não conta, nem quem já morreu.</summary>
+    [Theory]
+    [InlineData(30, true, true)]
+    [InlineData(70, true, true)]
+    [InlineData(10, true, false)]
+    [InlineData(30, false, false)]
+    public void A_household_has_a_conducted_adult_only_while_a_living_grown_member_is_conducted(int age, bool conducted, bool expected)
+    {
+        var world = MakeWorld(MakeRules());
+        var (origin, destination) = MakeTwoCities(world);
+        var (_, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 0, destinationFood: 0);
+        Assert.False(MigrationSystem.HasConductedAdult(world, household));
+
+        var member = new Npc(
+            new NpcId(3), "npc-3", Sex.Female, world.CurrentDate.AddYears(-age), ScenarioRunner.DefaultCulture,
+            origin.Location, motherId: null, fatherId: null, household: household.Id, health: 80,
+            personality: NeutralPersonality, profession: ProfessionType.None, currentLocation: origin.Location, city: origin.Id);
+        world.AddNpc(member);
+        household.AddMember(member.Id);
+        if (conducted) Assert.True(member.Incarnate("alan").IsSuccess);
+
+        Assert.Equal(expected, MigrationSystem.HasConductedAdult(world, household)); // não precisa ser o chefe
+
+        member.Die(world.CurrentDate);
+        Assert.False(MigrationSystem.HasConductedAdult(world, household));
     }
 }

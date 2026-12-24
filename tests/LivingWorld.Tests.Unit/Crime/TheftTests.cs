@@ -294,7 +294,8 @@ public class TheftTests
         var (world, _) = ScenarioRunner.Create(4); // #243: a semente 3 passou a dar 2 furtos (a obra corta madeira nas árvores de verdade e a trajetória mudou); o furto por semente varia de 2 a 340 em 5 anos
         var sink = new Sink();
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink);
-        long Total() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount);
+        long Total() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount)
+            + (world.Ground?.Builds.Sum(b => b.Escrow) ?? 0); // #168: a reforma do celeiro guarda na obra o jornal da turma
         long initial = Total() - (world.MoneyMinted.Amount - world.MoneyDestroyed.Amount);
         for (int month = 0; month < 60; month++)
         {
@@ -323,5 +324,28 @@ public class TheftTests
 
         Assert.True(world.Npcs.Any(n => n.IsAlive), "a vila se extinguiu");
         Assert.Contains(sink.Of(WorldEventKind.TheftCommitted), e => e.Payload.Split('|')[3] == "fome");
+    }
+
+    /// <summary>#923: o crime que o motor agendou não é cometido por quem um jogador conduz (o autor é sempre a segunda parte do evento, em todos os tipos).</summary>
+    [Theory]
+    [InlineData("T", false)]
+    [InlineData("T", true)]
+    [InlineData("F", false)]
+    [InlineData("F", true)]
+    public void A_conducted_person_does_not_commit_the_scheduled_crime(string kind, bool conducted)
+    {
+        var world = New(Rules(), CrimeRules.Default);
+        var actor = Add(world, Average);
+        Home(world, Here, actor);
+        var neighbour = Add(world, Honest, at: new CellCoord(3, 1));
+        Home(world, new CellCoord(3, 1), neighbour).Deposit(new ResourceType(world.EconomyRules.FoodResourceId), 30);
+        Starve(actor, 5);
+        if (conducted) Assert.True(actor.Incarnate("alan").IsSuccess);
+        var sink = new Sink();
+        string payload = kind == "T" ? $"T|{actor.Id.Value}|{(int)TheftMotive.Hunger}" : $"F|{actor.Id.Value}|{neighbour.Id.Value}|ofensa";
+
+        new CrimeSystem().HandleEvent(world, Ctx(world, sink), new LivingWorld.Simulation.Scheduling.ScheduledEvent(1, 1, CrimeSystem.SystemName, payload));
+
+        Assert.Equal(!conducted, sink.Of(kind == "T" ? WorldEventKind.TheftCommitted : WorldEventKind.Assault).Any());
     }
 }

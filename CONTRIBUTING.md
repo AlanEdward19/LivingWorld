@@ -1,68 +1,69 @@
-# Contribuindo com o Living World
+# Contributing to Living World
 
-Obrigado por ajudar. Este guia diz como contribuir e o que procuramos num pull request.
+Thank you for helping. This guide explains how to contribute and what we look for in a pull request.
 
-Ao participar, você concorda em seguir o nosso [Código de Conduta](CODE_OF_CONDUCT.md).
+By taking part, you agree to follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## Formas de contribuir
+## Ways to contribute
 
-- **Reportar um bug** ou **sugerir uma melhoria** pelos [modelos de issue](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
-- **Pegar uma issue.** As marcadas [`good first issue`](https://github.com/AlanEdward19/LivingWorld/labels/good%20first%20issue) são pequenas e bem delimitadas; [`help wanted`](https://github.com/AlanEdward19/LivingWorld/labels/help%20wanted) são maiores. A ordem do que vem depois do quê está no [ROADMAP.md](ROADMAP.md) e no campo "Blocked by" de cada issue.
-- **Conteúdo como dados:** períodos, profissões, objetos e cenários em `scenarios/` (nada disso exige mexer no motor).
-- **Melhorar a documentação** em `docs/`.
+- **Report a bug** or **suggest an improvement** with the [issue templates](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
+- **Pick up an issue.** The ones labeled [`good first issue`](https://github.com/AlanEdward19/LivingWorld/labels/good%20first%20issue) are small and well scoped; [`help wanted`](https://github.com/AlanEdward19/LivingWorld/labels/help%20wanted) ones are larger. What comes after what is in the [ROADMAP](ROADMAP.md) and in each issue's "Blocked by" field.
+- **Content as data:** periods, professions, objects and scenarios in `scenarios/`. None of it requires touching the engine.
+- **Improve the documentation** in `docs/`.
 
-Antes de começar uma issue, confira se ela está livre (sem assignee e sem PR aberto citando `#n`) e atribua-se a ela.
-Para mudanças maiores, abra uma issue primeiro para combinarmos a abordagem antes de você investir tempo.
+Internal documentation (`docs/`, `rules/`, the roadmap) is written in Portuguese. Issues and pull requests are welcome in English or Portuguese.
 
-## Ambiente
+Before starting an issue, check that it is free (no assignee and no open PR citing `#n`), then assign it to yourself.
+For larger changes, open an issue first so we can agree on the approach before you invest your time.
 
-Motor e API em .NET 10 / C#, cliente em Godot 4.7 (GDScript). Arquitetura em [docs/adr/](docs/adr/).
+## Setup
 
-1. Instale o [.NET SDK 10](https://dotnet.microsoft.com/download) e tenha `bash` (Git Bash no Windows).
-2. Rode o gate: `bash scripts/verify.sh` (docs, build, lint e testes rápidos). Ele precisa sair 0.
-3. Para o cliente, instale o [Godot 4.7](https://godotengine.org/) e rode `bash scripts/client-test.sh`.
+The engine and API are .NET 10 / C#; the client is Godot 4.7 (GDScript). The architecture is in [docs/adr/](docs/adr/).
 
-Use sempre os scripts de `scripts/` em vez de montar `dotnet test` à mão. Agentes de código: leiam o [AGENTS.md](AGENTS.md).
+1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download) and have `bash` available (Git Bash on Windows).
+2. Run the gate: `bash scripts/verify.sh` (docs, build, lint and fast tests). It must exit 0.
+3. For the client, install [Godot 4.7](https://godotengine.org/) and run `bash scripts/client-test.sh`.
 
-## Regras do motor (o que um revisor vai checar)
+Always use the scripts in `scripts/` instead of putting `dotnet test` together by hand. Coding agents: read [AGENTS.md](AGENTS.md).
 
-- **Determinismo.** Mesma seed + mesmos ticks = mesmo mundo. Nada de `Random` sem seed, `DateTime.Now` ou GUID
-  aleatório na simulação; toda aleatoriedade vem do RNG semeado do mundo ([rules/simulation-determinism.md](rules/simulation-determinism.md)).
-- **Coesão.** Sistema novo entra conectado: o que ele escreve precisa ter um consumidor causal real, e desligá-lo tem
-  de mudar o hash ([rules/living-world-cohesion.md](rules/living-world-cohesion.md)).
-- **LLM só interpreta.** A LLM propõe linguagem; o motor valida e aplica. Ela nunca escreve no estado do mundo
-  ([rules/llm-boundary.md](rules/llm-boundary.md)).
-- **Conteúdo é dado.** Profissão, recurso, período, forma de governo: catálogo no cenário, nunca `enum` em C#.
-- **Desempenho sem regressão.** Meça antes e depois e registre no PR: `bash scripts/compare-simulation-cost.sh`
-  (motor, teto +3% CPU e +2% alocação por NPC-tick) e `bash scripts/client-stress.sh` (cliente, FPS com 500 NPCs).
-- **Testes.** Comportamento novo tem teste; bug corrigido tem teste que falha sem o fix. Critérios seguem
-  [rules/eval-criteria.md](rules/eval-criteria.md): sem número mágico, braço de controle para efeito causal.
-- **Docs curtos.** Todo `.md` em `docs/` e `rules/` fica com no máximo 100 linhas (`bash scripts/check-docs.sh`).
-- **Decisões grandes.** Dependência nova, mudança de arquitetura ou de contrato público (rota, DTO, formato de
-  cenário ou snapshot) pede uma ADR em `docs/adr/` e conversa na issue antes do código.
+## Engine rules (what a reviewer will check)
 
-## Branches e pull requests
+- **Determinism.** Same seed + same ticks = same world. No unseeded `Random`, `DateTime.Now` or random GUID in the
+  simulation; all randomness comes from the world's seeded RNG ([rules/simulation-determinism.md](rules/simulation-determinism.md)).
+- **Cohesion.** A new system comes in connected: what it writes needs a real causal consumer, and turning it off has to
+  change the hash ([rules/living-world-cohesion.md](rules/living-world-cohesion.md)).
+- **The LLM only interprets.** The LLM proposes language; the engine validates and applies. It never writes to the world
+  state ([rules/llm-boundary.md](rules/llm-boundary.md)).
+- **Content is data.** Professions, resources, periods, forms of government: a catalog in the scenario, never a C# `enum`.
+- **No performance regressions.** Measure before and after and record it in the PR: `bash scripts/compare-simulation-cost.sh`
+  (engine, at most +3% CPU and +2% allocation per NPC-tick) and `bash scripts/client-stress.sh` (client, FPS with 500 NPCs).
+- **Tests.** New behavior has a test; a fixed bug has a test that fails without the fix. Criteria follow
+  [rules/eval-criteria.md](rules/eval-criteria.md): no magic numbers, and a control arm for causal effects.
+- **Short docs.** Every `.md` in `docs/` and `rules/` stays within 100 lines (`bash scripts/check-docs.sh`).
+- **Big decisions.** A new dependency, or a change to the architecture or to a public contract (route, DTO, scenario or
+  snapshot format), needs an ADR in `docs/adr/` and a conversation in the issue before the code.
 
-1. Faça um fork (ou, se tiver acesso, crie uma branch) a partir de `main`: `feat/…`, `fix/…`, `docs/…`, `chore/…`.
-2. Mudanças entram por pull request; mantenha o PR focado em uma coisa.
-3. Rode `bash scripts/verify.sh` antes de enviar (e `bash scripts/client-test.sh` se tocou `client/godot/`).
-4. Preencha o modelo de PR e ligue a issue (`Closes #123`).
+## Branches and pull requests
 
-### Mensagens de commit
+1. Fork the repository (or create a branch, if you have access) from `main`: `feat/…`, `fix/…`, `docs/…`, `chore/…`.
+2. Changes come in through pull requests; keep each PR focused on one thing.
+3. Run `bash scripts/verify.sh` before pushing (and `bash scripts/client-test.sh` if you touched `client/godot/`).
+4. Fill in the PR template and link the issue (`Closes #123`).
 
-Usamos [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `refactor:`, `test:`,
-`chore:`, `ci:`. Quando o trabalho fecha uma fase do roadmap, cite-a: `feat(phase-24): ...`. Assunto no imperativo.
+### Commit messages
 
-### O que nunca commitar
+We use [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `refactor:`, `test:`,
+`chore:`, `ci:`. When the work closes a roadmap phase, cite it: `feat(phase-24): ...`. Subject in the imperative.
 
-Segredos, chaves de API, `.env`, dados reais de pessoas, mundos salvos grandes. Não edite migração já aplicada nem
-código gerado.
+### Never commit
 
-## Problemas de segurança
+Secrets, API keys, `.env`, real personal data, or large saved worlds. Do not edit an applied migration or generated code.
 
-Não abra issue pública para vulnerabilidades. Veja o [SECURITY.md](SECURITY.md).
+## Security issues
 
-## Licença
+Do not open a public issue for vulnerabilities. See [SECURITY.md](SECURITY.md).
 
-Todos os direitos reservados ([LICENSE](LICENSE)). Ao contribuir, você concorda que sua contribuição seja distribuída sob a
-licença do projeto.
+## License
+
+All rights reserved ([LICENSE](LICENSE)). By contributing, you agree that your contribution is distributed under the
+project's license.

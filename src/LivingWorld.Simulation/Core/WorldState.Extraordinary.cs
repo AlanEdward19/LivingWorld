@@ -8,6 +8,9 @@ namespace LivingWorld.Simulation.Core;
 // Parte de WorldState — operações sobre poderes, construtos e combate. O estado (campos e propriedades) fica em WorldState.cs.
 public sealed partial class WorldState
 {
+    /// <summary>ADR-0073: o que emana dos emissores do mundo e onde (<see cref="LivingWorld.Simulation.Extraordinary.Realtime.PowerEmissions"/>). Derivado, fora do estado canônico.</summary>
+    internal LivingWorld.Simulation.Extraordinary.Realtime.PowerEmissions.Field? Emitting;
+
     private long _carriersVersion;
     private (long Carriers, AliveNpcIndex Index, long Alive, List<(ExtraordinaryCarrierState State, LivingWorld.Domain.Population.Npc Npc)> List)? _livingCarriers;
 
@@ -15,7 +18,7 @@ public sealed partial class WorldState
     /// continuam em <see cref="ExtraordinaryCarriers"/> (snapshot e história), mas as varreduras horárias não passam por
     /// eles. Refeito só quando a lista de portadores ou o conjunto de vivos muda; quem usa ainda confere
     /// <c>IsAlive</c>. Cada lista devolvida nunca é alterada (a mudança faz outra): pode ser varrida enquanto os portadores mudam, sem copiar.</summary>
-    internal IReadOnlyList<(ExtraordinaryCarrierState State, LivingWorld.Domain.Population.Npc Npc)> LivingCarriers()
+    internal List<(ExtraordinaryCarrierState State, LivingWorld.Domain.Population.Npc Npc)> LivingCarriers()
     {
         if (_livingCarriers is { } c && c.Carriers == _carriersVersion && ReferenceEquals(c.Index, AliveNpcIndex)
             && c.Alive == AliveNpcIndex.Version)

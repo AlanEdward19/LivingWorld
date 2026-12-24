@@ -33,6 +33,7 @@ public sealed class ColdTierArchive
             if (!deadNpc.TryDebitWallet(wallet).IsSuccess)
                 return false;
             world.BurnCirculatingMoney(ctx, wallet, "cold-archive");
+            world.PurchaseTally.ArchivedCoin += wallet.Amount;
         }
 
         _byId[deadNpc.Id.Value] = NpcSummary.From(deadNpc);

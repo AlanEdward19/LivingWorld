@@ -21,7 +21,8 @@ namespace LivingWorld.Simulation.Invention;
 /// que tem a peça pesca.</summary>
 [LivingCapability("INVENTION", Events = [WorldEventKind.DesignPrototyped, WorldEventKind.PrototypeFailed, WorldEventKind.DesignLearned,
         WorldEventKind.DesignSold, WorldEventKind.LeavingsLeft, WorldEventKind.LeavingsCollected, WorldEventKind.PrototypeStarted, WorldEventKind.PrototypeStalled,
-        WorldEventKind.PrototypeResumed, WorldEventKind.PrototypeEnded],
+        WorldEventKind.PrototypeResumed, WorldEventKind.PrototypeEnded,
+        WorldEventKind.DraftAnimalBorn, WorldEventKind.DraftAnimalDied, WorldEventKind.DraftAnimalSold],
     Consumers = ["behavior.travel", "economy.purchase", "economy.production", "cognition.memory", "needs.food"])]
 public sealed class InventionSystem : ISimulationSystem
 {
@@ -40,8 +41,11 @@ public sealed class InventionSystem : ISimulationSystem
         Minds(world, ctx, now);
         Knowers(world, ctx, now);
         CarryInvention.Month(world, ctx, now); // AD-147: o problema de carregar
+        ChemistryInvention.Month(world, ctx, now); // #177: remédio e contracepção
         Fishing.Month(world, ctx);
         RawMaterials.Regrow(world);
+        DraftHerd.Month(world, ctx); // #179: o rebanho de tração
+        VehicleRepair.Month(world);
     }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
@@ -63,6 +67,8 @@ public sealed class InventionSystem : ISimulationSystem
             return CarryInvention.CompletePrototype(world, ctx, npc, container, (DesignOrigin)Int(f[2]), Int(f[3]));
         if (f[0] == "B" && f.Length == 4 && world.Invention!.FindDesign(Int(f[2])) is { } design)
             CompleteBuild(world, ctx, npc, design, Int(f[3]));
+        else if (f[0] == ChemistryInvention.EventPrefix && f.Length == 6 && Preparation.Decode(f[3]) is { } mix)
+            ChemistryInvention.Complete(world, ctx, npc, Int(f[2]), mix, Int(f[4]), Int(f[5]));
         else if (f[0] == "M" && f.Length == 5)
             LivingWorld.Simulation.Emergence.TechDiscoverySystem.Discover(world, ctx, $"{f[2]}|{f[3]}|{f[4]}");
         return 0;
@@ -102,7 +108,7 @@ public sealed class InventionSystem : ISimulationSystem
             }
             if (mind.BusyUntilTick > now || frustration < rules.FrustrationThresholdMinutes || ledger.OrderIndex(mind.NpcId) >= 0
                 || PrototypeBench.Busy(world, mind.NpcId)) continue;
-            if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home) continue;
+            if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home || PrototypeBench.TooFrail(world, npc)) continue;
             if (ledger.BestCraftSpeed(home.Value, rules) > 0) continue;
 
             var rng = ctx.OneShot($"invent-{npc.Id.Value}-{now}");
@@ -391,7 +397,8 @@ public sealed class InventionSystem : ISimulationSystem
         }
     }
 
-    internal static Npc? PickLearner(WorldState world, Npc teacher, int designId, WorldRng rng)
+    /// <summary>Quem aprende com <paramref name="teacher"/>. <paramref name="knows"/>: quem já sabe, quando o saber não está no livro dos designs (#177).</summary>
+    internal static Npc? PickLearner(WorldState world, Npc teacher, int designId, WorldRng rng, Func<long, bool>? knows = null)
     {
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
@@ -409,7 +416,8 @@ public sealed class InventionSystem : ISimulationSystem
                     && friend.City == teacher.City && !candidates.Contains(friend))
                     candidates.Add(friend);
         }
-        candidates.RemoveAll(c => c.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || ledger.KnownBy(c.Id.Value).Any(k => k.DesignId == designId));
+        candidates.RemoveAll(c => c.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears
+            || (knows is null ? ledger.KnownBy(c.Id.Value).Any(k => k.DesignId == designId) : knows(c.Id.Value)));
         return candidates.Count == 0 ? null : candidates[(int)(rng.NextDouble() * candidates.Count)];
     }
 
@@ -427,14 +435,20 @@ public sealed class InventionSystem : ISimulationSystem
         world.Invention.Touch();
     }
 
+    /// <summary>A vida inteira de uma peça perfeita: a do material que dura menos.</summary>
+    internal static long FullLifeTicks(WorldState world, Design design)
+    {
+        int months = int.MaxValue;
+        foreach (var p in design.Parts) if (world.InventionRules!.Material(p.Material) is { } m) months = Math.Min(months, m.LifetimeMonths);
+        return (long)months * world.Calendar.HoursPerMonth;
+    }
+
     /// <summary>A peça feita por <paramref name="npc"/>: dura a vida do material mais curto × a qualidade (que sai da habilidade).</summary>
     internal static CraftedItem NewItem(WorldState world, Npc npc, Design design, double skill, long now)
     {
         var rules = world.InventionRules!;
-        int months = int.MaxValue;
-        foreach (var p in design.Parts) if (rules.Material(p.Material) is { } m) months = Math.Min(months, m.LifetimeMonths);
         short quality = (short)Math.Clamp(600 + 4 * (int)skill, 600, 1000);
-        long expires = now + (long)months * world.Calendar.HoursPerMonth * quality / 1000;
+        long expires = now + FullLifeTicks(world, design) * quality / 1000;
         return new CraftedItem(world.Invention!.NextItemId++, design.Id, npc.Household?.Value ?? 0, npc.City, now, expires, quality);
     }
 

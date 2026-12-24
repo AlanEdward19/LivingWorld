@@ -33,6 +33,8 @@ public static class EstateSystem
         if (wallet <= 0 && stockUnits <= 0 && owned.Count == 0) return;
 
         var norm = world.CrimeOn ? world.CrimeRules!.Inheritance : null;
+        if (norm is not null && world.CultureModel is not null) // #115: a parte da viúva é a que a cidade acha justa
+            norm = norm with { SpouseShare = Math.Clamp(norm.SpouseShare * LivingWorld.Simulation.Cultures.CultureMechanic.CityFactor(world, static m => m.SpouseShare, dead), 0, 1) };
         var heirs = norm is null ? HeirsOf(world, dead) : NormHeirs(world, dead);
         long toCity = 0;
         long[] shares = [];
@@ -89,6 +91,21 @@ public static class EstateSystem
 
         long seized = wallet - Math.Max(0, bundle);
         return seized > 0 ? PayCity(world, gone, seized) : 0;
+    }
+
+    /// <summary>A despensa de quem morava só e foi tirado do mundo: vai para a casa de <paramref name="keeper"/> (o herdeiro); sem ninguém, para o
+    /// estoque da cidade, de onde sai o socorro da corte. Sem cidade, fica na casa (a dissolução a registra como perda).</summary>
+    internal static void ForfeitPantry(WorldState world, Household home, Npc? keeper, CityId from)
+    {
+        var heir = keeper?.Household is { } id && id != home.Id ? world.FindHousehold(id) : null;
+        var city = heir is null ? world.FindCity(from) : null;
+        if (heir is null && city is null) return;
+        foreach (var (resource, units) in home.Stock.OrderBy(kv => kv.Key.Id).ToList())
+        {
+            if (units <= 0 || !home.Withdraw(resource, units).IsSuccess) continue;
+            if (heir is not null) heir.Deposit(resource, units);
+            else city!.DepositStock(resource, units);
+        }
     }
 
     /// <summary>Herdeiros pela norma (AD-150): cônjuge vivo e filhos vivos juntos (cônjuge primeiro, filhos por id); sem

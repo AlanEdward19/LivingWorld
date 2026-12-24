@@ -34,6 +34,8 @@ public sealed partial class BehaviorDecisionSystem
         if (stage != LifeStage.Adult || !world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate))) return; // #532 (AD-375): nem antes da idade de ofício
         if (LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world) is not null) return; // #285: com o catálogo de carreiras (o sandbox) o emprego é o da carreira (jornal, candidatura): a vaga do prédio não é tomada pela troca de ofício
 
+        if (npc.ControllerId is not null && npc.Employer is not null) return; // #923: largar o emprego é de quem conduz
+
         long now = ctx.CurrentTick;
         long cooldown = (long)JobChangeCooldownDays * world.CurrentDate.Calendar.HoursPerDay;
         if (npc.LastJobChangeTick is { } lastChange && now - lastChange < cooldown) return;
@@ -48,7 +50,7 @@ public sealed partial class BehaviorDecisionSystem
         // emprego que não paga não vale nada para quem trabalha: é o que faz o trabalhador sair da oficina falida
         double currentValue = current is null || !LivingWorld.Simulation.Economy.Labor.Payroll.CanPay(world, current, npc.Profession)
             ? 0
-            : PersonalValue(npc, rules, catalog, labor, current);
+            : PersonalValue(npc, rules, catalog, labor, current) * PayPull(world, current);
         // E20 (AD-155): o dono não larga a própria oficina enquanto ela paga: a oficina é dele, não um emprego a trocar
         if (currentValue > 0 && current!.Owner == npc.Id && world.EconomyRules.Venture is { OwnerKeepsShop: true }) return;
 
@@ -63,11 +65,11 @@ public sealed partial class BehaviorDecisionSystem
             var workplace = candidates[i];
             if (workplace == current || workplace.Employees.Count >= workplace.MaxVacancies) continue;
             if (ProfessionFor(catalog, labor, workplace.LocationType.Id, npc.Profession) is not { } offered) continue;
-            if (!LivingWorld.Simulation.Economy.Labor.Payroll.CanPay(world, workplace, offered)) continue;
+            if (!LivingWorld.Simulation.Economy.Labor.Payroll.CanTakeOn(world, workplace, offered, npc)) continue;
             // AD-149: a terra cheia não toma mais uma mão que não paga o que come (a mesma regra da contratação)
             if (!LivingWorld.Simulation.Economy.Production.CropSystem.LandNeedsHands(world, workplace)) continue;
 
-            double value = PersonalValue(npc, rules, catalog, labor, workplace);
+            double value = PersonalValue(npc, rules, catalog, labor, workplace) * PayPull(world, workplace);
             if (value > bestValue)
             {
                 best = workplace;
@@ -112,6 +114,9 @@ public sealed partial class BehaviorDecisionSystem
         npc.MarkJobChange(now);
         ctx.LogEvent(WorldEventKind.Hired, $"{npc.Id.Value}|{to.Id.Value}", sourceSystem: "LaborAllocation");
     }
+
+    /// <summary>#170: a oficina que paga acima da tabela puxa gente, a que paga abaixo a perde.</summary>
+    private static double PayPull(WorldState world, Workplace workplace) => LivingWorld.Simulation.Economy.Labor.WageMarket.PmOf(world, workplace) / 1000.0;
 
     private static double PersonalValue(
         Npc npc, SkillsRules rules, EconomyCatalog catalog, LaborValueIndex labor, Workplace workplace)

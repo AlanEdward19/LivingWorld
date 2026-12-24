@@ -49,6 +49,9 @@ public sealed class Loan
     /// <summary>Meses seguidos sem a parcela inteira.</summary>
     public int Missed { get; set; }
 
+    /// <summary>#786: a organização que responde pela dívida (0 = nenhuma, e não entra no snapshot).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Guarantor { get; set; }
+
     [JsonIgnore] public bool FromCity => Lender < 0;
     [JsonIgnore] public string LenderTag => FromCity ? $"city-{LenderCity}" : $"npc-{Lender}";
 }
