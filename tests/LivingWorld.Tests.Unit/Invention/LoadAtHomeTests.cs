@@ -106,6 +106,7 @@ public class LoadAtHomeTests
         }
         var water = new ResourceType(world.EconomyRules.WaterResourceId);
         home.Withdraw(water, home.Stock.GetValueOrDefault(water));
+        npc.TryDebitWallet(npc.Wallet); // sem moeda, a água só vem da fonte: a compra do dia na feira encobria a regra
         int dry = 0;
         for (int h = 0; h < 20 * 24 && npc.IsAlive; h++)
         {
@@ -294,5 +295,136 @@ public class LoadAtHomeTests
         var back = positional ? PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)) : WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
         Assert.True(Hands.LeftAtHome(back, back.FindNpc(npc.Id)!, Timber.Id));
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(back));
+    }
+
+    /// <summary>A pessoa com a viagem de material em aberto na obra da fila da cidade, com o jornal que ela aceita (sem moeda em casa).</summary>
+    private static (LivingWorld.Domain.Cities.City City, ConstructionProject Project) OnTheCrew(WorldState world, Npc npc)
+    {
+        var city = world.FindCity(npc.City)!;
+        if (npc.Employer is { } job) { world.FindWorkplace(job)!.Fire(npc.Id); npc.Fire(); }
+        var project = new ConstructionProject(city.Id, 1, new Dictionary<ResourceType, long>(), 600)
+        { SiteX = city.Location.X + 1, SiteY = city.Location.Y + 1, WorkId = 9_000, OfferPm = 2000, Crew = [npc.Id.Value], Hauls = [new() { Npc = npc.Id.Value, Stage = 1, Resource = Timber.Id, Units = 3 }] };
+        return (city, project);
+    }
+
+    private static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler, new NoSink());
+
+    /// <summary>#151 com #1228: a parida fica duas semanas em casa. A carga que ela deixou ali volta ao largo e outro a leva; antes ela seguia na
+    /// turma, a carga contava como a caminho e ninguém ia no lugar dela.</summary>
+    [Fact]
+    public void Who_gave_birth_leaves_the_crew_and_her_load_goes_back_to_the_square_for_another_to_bring()
+    {
+        var (world, _, _, _) = Loaded();
+        var mother = world.Npcs.Where(n => n is { IsAlive: true, Sex: Sex.Female } && n.AgeYears(world.CurrentDate) is >= 18 and < 40 && n.Household is not null).OrderBy(n => n.Id.Value).First();
+        mother.MoveTo(world.FindHousehold(mother.Household!.Value)!.Location, world.CurrentDate.TotalHours);
+        Assert.True(Hands.PickUp(world, mother, Timber, 3, 3, Hands.Work).IsSuccess);
+        var (city, project) = OnTheCrew(world, mother);
+        Leave(world, mother, ActionType.Buy);
+        Assert.True(Hands.LeftAtHome(world, mother, Timber.Id));
+        long square = city.Stock.GetValueOrDefault(Timber);
+        var recipe = BuildingRecipe.Create(new Dictionary<ResourceType, long> { [Timber] = 3 }, 600, 4).Value!;
+        LivingWorld.Simulation.Cities.Streets.SiteWork.Staff(world, Ctx(world), new LivingWorld.Simulation.Cities.Streets.WorkSite(null, city, project));
+        Assert.Contains(mother.Id.Value, project.Crew); // antes do parto ela segue na obra
+
+        mother.SetReproduction(new LivingWorld.Domain.Population.Body.ReproductiveState(LastBirthTick: world.CurrentDate.TotalHours - 24));
+        LivingWorld.Simulation.Population.Family.HouseholdCare.OnConceived(world, mother);
+        LivingWorld.Simulation.Cities.Streets.SiteWork.Staff(world, Ctx(world), new LivingWorld.Simulation.Cities.Streets.WorkSite(null, city, project));
+        QueueHaul.Tick(world, Ctx(world), city, project, recipe);
+
+        Assert.DoesNotContain(mother.Id.Value, project.Crew);
+        Assert.False(Hands.LeftAtHome(world, mother, Timber.Id));
+        Assert.Equal(square + 3, city.Stock.GetValueOrDefault(Timber));
+        Assert.NotEmpty(project.Crew);
+        Assert.Contains(Assert.Single(project.Hauls!).Npc, project.Crew); // outro já vai buscá-la
+    }
+
+    /// <summary>Quem só tira um dia para cuidar segue na turma: a carga espera pousada em casa e sai com ele no dia seguinte.</summary>
+    [Fact]
+    public void Who_stays_a_day_to_care_for_an_elder_keeps_the_load_at_home_and_brings_it_the_next_working_day()
+    {
+        var (world, _, npc, home) = Loaded();
+        var (city, project) = OnTheCrew(world, npc);
+        var elder = world.Npcs.First(n => n.IsAlive && n.Id != npc.Id);
+        var record = world.HouseholdCareBook.EnsureElder(elder.Id.Value, 0);
+        (record.Dependent, record.Caregiver) = (true, npc.Id.Value);
+        LivingWorld.Simulation.Population.Family.HouseholdCare.Changed(world);
+        long now = world.CurrentDate.TotalHours;
+        long care = Enumerable.Range(0, 60).Select(d => now + d * 24L).First(t => LivingWorld.Simulation.Population.Family.HouseholdCare.KeepsFromWork(world, npc, t));
+        Assert.Contains(Enumerable.Range(1, 10), d => !LivingWorld.Simulation.Population.Family.HouseholdCare.KeepsFromWork(world, npc, care + d * 24L));
+
+        Leave(world, npc, ActionType.Buy); // no dia de cuidar só sai para o que a casa pede
+        LivingWorld.Simulation.Cities.Streets.SiteWork.Staff(world, Ctx(world), new LivingWorld.Simulation.Cities.Streets.WorkSite(null, city, project));
+        QueueHaul.Tick(world, Ctx(world), city, project, BuildingRecipe.Create(new Dictionary<ResourceType, long> { [Timber] = 3 }, 600, 4).Value!);
+        Assert.Contains(npc.Id.Value, project.Crew);
+        Assert.True(Hands.LeftAtHome(world, npc, Timber.Id));
+        Assert.Equal(npc.Id.Value, Assert.Single(project.Hauls!).Npc);
+
+        city.EnqueueConstruction(project);
+        LivingWorld.Simulation.Cities.Streets.SiteWork.Touch(world);
+        npc.MoveTo(home.Location, now);
+        Leave(world, npc, ActionType.Work);
+        Assert.Equal((Timber.Id, 3L), Hands.Of(world, npc));
+    }
+
+    /// <summary>A casa do velho acolhido se desfaz: a despensa vai com ele, e a carga que alguém dali tinha pousado também não se perde.</summary>
+    [Fact]
+    public void House_undone_when_kin_take_the_elder_in_does_not_lose_the_load_left_there()
+    {
+        var care = LivingWorld.Domain.Population.Family.HouseholdCareRules.PreIndustrial with { HostWillingFloor = 1 };
+        var (world, _) = ScenarioRunner.Create(18, costWeights: ScenarioRunner.RegionalCostWeights, inventionRules: Rules(true),
+            familyRules: ScenarioRunner.DefaultFamilyRules with { Care = care });
+        var home = world.Households.Where(h => !h.IsHomeless && h.Members.Count >= 2).OrderBy(h => h.Id.Value).First();
+        var holder = world.FindNpc(home.Members.OrderBy(m => m.Value).First())!;
+        foreach (var id in home.Members) world.HouseholdCareBook.EnsureElder(id.Value, 0).Dependent = true;
+        LivingWorld.Simulation.Population.Family.HouseholdCare.Changed(world);
+        holder.MoveTo(home.Location, world.CurrentDate.TotalHours);
+        Assert.True(Hands.PickUp(world, holder, Timber, 3, 3, Hands.Work).IsSuccess);
+        Leave(world, holder, ActionType.Buy);
+        holder.MoveTo(new CellCoord(home.Location.X + 9, home.Location.Y), world.CurrentDate.TotalHours);
+        Assert.True(Hands.LeftAtHome(world, holder, Timber.Id));
+        var host = world.Npcs.First(n => n.IsAlive && n.City == holder.City && n.Household is { } h && h != home.Id && n.AgeYears(world.CurrentDate) is >= 25 and < 45);
+        foreach (var id in home.Members)
+            world.GetOrCreateRelationship(new LivingWorld.Domain.Population.Family.RelationshipKey(host.Id, id), 0).CopyAxesFrom(LivingWorld.Domain.Population.Family.Relationship.FromAxes(90, 90, 0, 0, 0));
+        long Everywhere() => world.Households.Sum(h => h.Stock.GetValueOrDefault(Timber)) + world.Cities.Sum(c => c.Stock.GetValueOrDefault(Timber)) + world.Invention!.Carried.Where(c => c.ResourceId == Timber.Id).Sum(c => (long)c.Quantity);
+        long before = Everywhere();
+
+        new LivingWorld.Simulation.Population.Family.HouseholdCareSystem().Tick(world, Ctx(world));
+
+        Assert.NotEqual(home.Id, holder.Household);
+        Assert.Null(world.FindHousehold(home.Id));
+        Assert.False(Hands.LeftAtHome(world, holder, Timber.Id));
+        Assert.Equal(before, Everywhere());
+    }
+
+    /// <summary>O frete da cidade é trabalho pesado: quem o largou pela idade ou está de resguardo não é chamado (a encomenda ficava parada nele até vencer
+    /// e voltava para ele).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void City_freight_does_not_call_who_left_heavy_work(bool retired)
+    {
+        var (world, _, holder, _) = Loaded();
+        Hands.Take(world, holder);
+        var city = world.FindCity(holder.City)!;
+        var shop = world.Workplaces.First(w => !w.Closed && w.City == city.Id);
+        foreach (var id in shop.Employees.ToList()) { shop.Fire(id); world.FindNpc(id)!.Fire(); }
+        shop.Deposit(Timber, 5, world.EconomyRules);
+        long Called()
+        {
+            world.Invention!.FreightOrders = null;
+            Freight.Request(world, city, null, Timber, 1, [shop], new LivingWorld.Domain.Shared.Money(1_000_000));
+            return Assert.Single(world.Invention.FreightOrders!).CarrierId;
+        }
+
+        var first = world.FindNpc(new LivingWorld.Domain.Shared.NpcId(Called()))!;
+        if (retired) world.HouseholdCareBook.EnsureElder(first.Id.Value, 0);
+        else
+        {
+            first.SetReproduction(new LivingWorld.Domain.Population.Body.ReproductiveState(LastBirthTick: world.CurrentDate.TotalHours - 24));
+            world.HouseholdCareBook.EnsureMother(first.Id.Value);
+        }
+        LivingWorld.Simulation.Population.Family.HouseholdCare.Changed(world);
+
+        Assert.NotEqual(first.Id.Value, Called());
     }
 }

@@ -96,6 +96,7 @@ internal static class Freight
     }
 
     private static bool CanCarry(WorldState world, Npc npc) => npc is { IsAlive: true, ControllerId: null } && !Health.SickBehavior.IsBedridden(world, npc.Id) && !world.IsHeld(npc.Id)
+        && !Population.Family.HouseholdCare.IsRetired(world, npc.Id) && !Population.Family.HouseholdCare.IsLyingIn(world, npc) // #151: não iriam, e a encomenda ficaria parada neles
         && !Hands.Busy(world, npc) && OrderOf(world, npc.Id.Value) is null && !Cities.Streets.SiteWork.Hauls(world, npc);
 
     /// <summary>O morador que a cidade chama quando a banca não tem empregado: adulto, antes quem não tem emprego, depois o de menor id. Sem ele a

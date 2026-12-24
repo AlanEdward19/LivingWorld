@@ -41,6 +41,8 @@ frete, e o retoma quando sai para o trabalho. O que ficou em casa segue na conta
 oficina o esperam. Obra da fila que acaba devolve ao largo a carga de quem estava no caminho. `CargoRules.SetsLoadDown: false` volta ao jeito de antes.
 Quem troca de casa sai com a carga nas mãos, se está lá e elas estão livres; senão ela fica na despensa (ou no largo, se ninguém mais mora
 ali), e a viagem que a esperava acaba. O corpo que um jogador conduz pega a carga ao sair de casa e a leva para onde for: quem escolhe é ele.
+Quem tira um dia para cuidar de alguém (#151) segue na turma, e a carga espera em casa. A parida, que não sai por duas semanas, deixa a
+turma: a carga dela volta ao largo (ou à despensa) e outro a busca. Quem largou o trabalho pesado ou está de resguardo não é chamado para o frete.
 
 ## Desgaste
 Cada viagem gasta da vida do veículo t·km ÷ `WearTonKm`, mais no piso áspero. Quem na casa sabe fazer o design (ou alguém da cidade, pago)
