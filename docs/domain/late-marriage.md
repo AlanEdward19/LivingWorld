@@ -29,6 +29,8 @@ possa pagar. Entre as que podem, escolhe pela precisão e pelo afeto a quem mand
 - Contrato de um ano: enquanto vale, não namora. Na virada recebe a soldada e decide se fica preso mais um ano ou se dá aviso,
   o que faz quando já juntou metade do que montar casa pede.
 - Quem está preso (#165) não vai servir nem toma criado; a moeda dele não banca a soldada, e o mês preso não rende soldada.
+- Velhice e gravidez (#151): o criado cuida do velho e cobre a gestante da casa, depois da família. Volta para a dele se o pai ou a mãe
+  depende e lá ninguém cuida, e quem já cuida de um velho não vai servir. A casa do dono não conta como casa de parente do criado.
 - Volta para a casa de origem (ou a de um parente) se a casa acaba, muda de cidade ou não paga, se engravida, se os irmãos
   pequenos ficaram sós, ou aos `LeaveAge` anos. Quem casa sai da casa dele, não da do patrão. Quem morre servindo recebe o que
   lhe devem (vai aos herdeiros). O personagem de um jogador nunca é mandado a servir, nem com o dono ausente.

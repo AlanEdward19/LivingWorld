@@ -35,11 +35,16 @@ public sealed class ServiceSystem : ISimulationSystem
             if (npc.Service is not null) (serving ??= []).Add(npc);
             else if (fair && Seeks(world, ctx, npc)) (seeking ??= []).Add(npc);
         }
+        var round = fair && serving is not null ? new MarriageRound() : null; // as casas vagas se contam uma vez, não por criado
         if (serving is not null)
             foreach (var npc in serving)
-                if (WhyEnds(world, npc) is { } why) End(world, ctx, npc, why);
+                if (WhyEnds(world, npc) is { } why)
+                {
+                    End(world, ctx, npc, why);
+                    round?.Clear(); // mudou de casa: a conta de antes não vale
+                }
                 else if (world.IsHeld(npc.Id)) npc.SetService(npc.Service! with { PaidUntilTick = npc.Service.PaidUntilTick + world.Calendar.HoursPerMonth }); // #165: o mês preso não rende soldada
-                else if (fair) Renew(world, ctx, npc);
+                else if (fair) Renew(world, ctx, npc, round!);
         if (seeking is not null) Place(world, ctx, seeking);
     }
 
@@ -52,6 +57,7 @@ public sealed class ServiceSystem : ISimulationSystem
         if (CustomOf(world, npc) is not { Leaning: > 0 } custom) return false;
         int age = npc.AgeYears(world.CurrentDate);
         if (age < custom.FromAge || age > custom.ToAge || !Free(world, npc) || npc.CourtingWith is not null || world.IsHeld(npc.Id)) return false; // #165: preso não procura casa
+        if (world.HouseholdCare?.IsCaregiver(npc.Id.Value) == true) return false; // #151: cuida de um velho da casa: não o larga
         if (npc.Household is not { } id || world.FindHousehold(id) is not { PendingRelocationCity: null } home) return false;
         int kids = 0, grown = 0;
         foreach (var memberId in home.Members)
@@ -177,7 +183,7 @@ public sealed class ServiceSystem : ISimulationSystem
     // ---------------------------------------------------------------- ficar
 
     /// <summary>A virada do contrato: a soldada do ano, e a decisão de ficar mais um ano preso ou ficar livre para namorar.</summary>
-    private static void Renew(WorldState world, TickContext ctx, Npc npc)
+    private static void Renew(WorldState world, TickContext ctx, Npc npc, MarriageRound round)
     {
         bool paid = PayWage(world, ctx, npc);
         if (npc.ControllerId is not null) // #923: largar o serviço ou se prender por mais um ano é de quem conduz
@@ -185,11 +191,14 @@ public sealed class ServiceSystem : ISimulationSystem
             npc.SetService(npc.Service! with { BoundUntilTick = ctx.CurrentTick });
             return;
         }
-        if (!paid) { End(world, ctx, npc, "sem-paga"); return; }
-        var custom = CustomOf(world, npc)!;
-        if (npc.AgeYears(world.CurrentDate) >= custom.LeaveAge) { End(world, ctx, npc, "idade"); return; }
+        if (!paid || npc.AgeYears(world.CurrentDate) >= CustomOf(world, npc)!.LeaveAge)
+        {
+            End(world, ctx, npc, paid ? "idade" : "sem-paga");
+            round.Clear();
+            return;
+        }
         bool ready = npc.PlayerCharacterOf is not null // o costume não prende mais um ano o personagem de um jogador
-                     || (MarriageMeans.Willingness(world, npc) >= world.FamilyRules.CourtshipThreshold && MarriageMeans.HasHalfTheSetup(world, npc));
+                     || (MarriageMeans.Willingness(world, npc, round) >= world.FamilyRules.CourtshipThreshold && MarriageMeans.HasHalfTheSetup(world, npc, round));
         var state = npc.Service!;
         npc.SetService(state with { BoundUntilTick = ready ? ctx.CurrentTick : ctx.CurrentTick + world.Calendar.HoursPerYear });
     }
@@ -227,10 +236,19 @@ public sealed class ServiceSystem : ISimulationSystem
         if (home.IsHomeless) return "casa-acabou";
         if (npc.ControllerId is not null) return null; // #923: o resto é decisão, e a decisão é de quem conduz
         if (npc.PregnantUntil is not null || HasChildHere(world, npc)) return "gravidez";
-        // a casa dele ficou só com crianças: ele é preciso lá
+        // a casa dele ficou só com crianças, ou com o pai ou a mãe que depende e não tem quem cuide: ele é preciso lá
         if (world.FindHousehold(new HouseholdId(npc.Service!.Origin)) is { IsEmpty: false } origin && origin.City == npc.City
-            && !HouseholdRedistribution.HasLivingAdultOrElder(world, origin, world.LifeStageRules, world.CurrentDate)) return "voltou";
+            && (!HouseholdRedistribution.HasLivingAdultOrElder(world, origin, world.LifeStageRules, world.CurrentDate) || ParentNeedsCare(world, npc, origin))) return "voltou";
         return null;
+    }
+
+    /// <summary>#151: o pai ou a mãe de <paramref name="npc"/> mora em <paramref name="origin"/>, depende de cuidado e não tem ninguém.</summary>
+    private static bool ParentNeedsCare(WorldState world, Npc npc, Household origin)
+    {
+        if (world.HouseholdCare is not { Elders.Count: > 0 } book || HouseholdCare.Rules(world) is not { } rules
+            || !HouseholdCare.CanCare(world, rules, npc, world.CurrentDate.TotalHours)) return false;
+        bool Alone(NpcId? id) => id is { } who && origin.Members.Contains(who) && !world.IsHeld(who) && book.ElderOf(who.Value) is { Dependent: true, Caregiver: null };
+        return Alone(npc.MotherId) || Alone(npc.FatherId);
     }
 
     /// <summary>Alguém crescido da própria família da casa (não um criado) mora nela.</summary>
