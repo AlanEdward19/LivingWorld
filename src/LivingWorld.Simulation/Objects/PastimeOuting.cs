@@ -18,13 +18,15 @@ namespace LivingWorld.Simulation.Objects;
 /// <item><c>shop</c>: ir olhar a loja (a de móveis), fora do mapa pelo mesmo caminho, só se ela abre na chegada; volta com o momento do humor que pode virar desejo (a meta <c>moment</c>);</item>
 /// <item><c>square</c>: o largo da cidade, NO mapa: a pessoa anda até lá pela viagem da folga (#242) e fica o que sorteou; lá vale o que já existe (a conversa com quem está ao alcance, a desistência
 /// de quem não vê ninguém, #378); o peso do largo é o do costume que ela lembra (<see cref="SocialOuting.Belief"/>), não a verdade.</item>
+/// <item><c>fair</c> (#1027): passear na feira de rua, numa barraca com quem venda: a pessoa come alguma coisa da banca e vê gente (<see cref="FairSellers"/>).</item>
 /// </list>
 /// A luz do dia e a chuva são o que ela vê da janela. Na volta, os efeitos do dado por hora fora (a diversão, o cansaço, a fome), a prática da habilidade e o momento do humor cujo gatilho é o uso com o id do passatempo.
 /// Só quem o motor decide (como a visita e o mercado): o corpo do jogador anda aonde ele mandar.</summary>
 public static class PastimeOuting
 {
-    public const string Walk = "walk", Shop = "shop", Square = "square";
-    private const string Away = "away", Go = "go", There = "there";
+    public const string Walk = "walk", Shop = "shop", Square = "square", Fair = "fair";
+    internal const string Away = "away";
+    private const string Go = "go", There = "there";
     private const long MinuteMs = 60_000L;
 
     /// <summary>A ida ao largo que não sai de casa nesse prazo (a refeição, a cama, o banheiro vieram antes) se desfaz: a vontade passou.</summary>
@@ -50,6 +52,7 @@ public static class PastimeOuting
         return o.Place switch
         {
             Square => SquareOf(world, npc) is not null && Fits(world, npc, (o.StayMaxMin + 2L * o.WalkMin + slackMin) * MinuteMs, nowMs),
+            Fair => FairSellers.Stroll(world, npc, o, slackMin, o.StayMinMin, nowMs) is not null,
             Shop => StoreOf(world, o) is { } store && ShopTrip.Plan(world, npc, store, o.WalkMin, o.StayMinMin, slackMin, nowMs, onFoot: true) is not null,
             _ => ShopTrip.Plan(world, npc, o.WalkMin * MinuteMs, o.StayMinMin, slackMin, nowMs, 0) is not null,
         };
@@ -73,6 +76,8 @@ public static class PastimeOuting
             return true;
         }
 
+        if (o.Place == Fair) return FairSellers.StartStroll(world, ctx, npc, item.Id, o, slackMin, stay, nowMs);
+
         Workplace? store = null;
         (long AtMs, long BackMs)? plan = o.Place == Shop
             ? (store = StoreOf(world, o)) is { } s ? ShopTrip.Plan(world, npc, s, o.WalkMin, stay, slackMin, nowMs, onFoot: true) : null
@@ -87,10 +92,13 @@ public static class PastimeOuting
     /// <summary>Os eventos da saída fora do mapa: na chegada à loja (<c>oa</c>) nada muda (ela só olha); na volta (<c>ob</c>) entra em casa e sente o que a saída deu. Evento que já não é o da saída dela sai sem efeito.</summary>
     public static void Event(WorldState world, TickContext ctx, Npc npc, long atMs, string stage)
     {
-        if (stage != "ob" || Of(world, npc) is not { Stage: Away } trip || trip.BackMs != atMs) return;
+        if (Of(world, npc) is not { Stage: Away } trip) return;
+        if (stage != "ob") { FairSellers.Event(world, npc, trip, atMs, stage); return; }
+        if (trip.BackMs != atMs) return;
         Remove(world, trip);
         if (!npc.IsAlive) return;
         ShopTrip.Return(world, ctx, npc);
+        if (trip.Place == FairSellers.Selling) { FairSellers.Settle(world, ctx, npc, trip, atMs); return; }
         Settle(world, npc, trip.Item, trip.BackMs - trip.LeftMs, atMs);
     }
 
@@ -166,7 +174,7 @@ public static class PastimeOuting
         return best;
     }
 
-    private static void Add(CareerLedger ledger, OutingState state)
+    internal static void Add(CareerLedger ledger, OutingState state)
     {
         var list = ledger.Outings ??= [];
         int at = 0;
