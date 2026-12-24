@@ -11,9 +11,11 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Economy.Labor.Daily;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Health;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared;
@@ -324,6 +326,37 @@ public sealed class DayLabourTests
         Assert.DoesNotContain(world.DayLabour?.Jobs ?? [], j => j.Kind == DayJobKind.Harvest);
         Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.DayJobEnded && e.Payload.Contains("fim-da-ceifa", StringComparison.Ordinal));
         Assert.Equal(6, free.Count);
+    }
+
+    /// <summary>#165 e #151: quem está preso, quem largou o trabalho pesado porque o corpo não dá e quem ficou para cuidar de um velho da casa
+    /// não pegam trabalho por dia, e o trato que tinham acaba dizendo por quê. Sem nada disso, a mesma pessoa é chamada.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("preso")]
+    [InlineData("corpo")]
+    [InlineData("cuidado")]
+    public void Who_is_held_or_left_work_for_the_body_or_for_care_takes_no_day_job(string? why)
+    {
+        var (world, _, free) = RichHouse();
+        long now = world.CurrentDate.TotalHours;
+        Assert.NotNull(HouseholdCare.Rules(world));
+        var farm = world.Workplaces.First(w => w.LocationType.Id == 1);
+        world.FindCropAt(farm.Location)!.Ripen(now, 1_000_000);
+        var one = free[0];
+        world.DayLabourBook.Add(new DayJob { Npc = one.Id.Value, Kind = DayJobKind.Harvest, Payer = farm.Id.Value, UntilTick = now + Month });
+        if (why == "preso") CourtCustody.Put(world, one, CustodyKind.Sentence, 1, one.CurrentLocation, now + Month, now);
+        if (why == "corpo") world.HouseholdCareBook.EnsureElder(one.Id.Value, now);
+        if (why == "cuidado") world.HouseholdCareBook.EnsureElder(free[1].Id.Value, now).Caregiver = one.Id.Value;
+        if (why is "corpo" or "cuidado") HouseholdCare.Changed(world);
+        var sink = new Sink();
+        System().Tick(world, Ctx(world, sink));
+        Assert.Contains(world.DayLabour!.Jobs, j => j.Kind == DayJobKind.Harvest && j.Npc != one.Id.Value); // os outros são chamados
+        Assert.Equal(why is null, world.DayLabour.JobOf(one.Id.Value) is not null);
+        Assert.DoesNotContain(world.DayLabour.Idle, s => s.Npc == one.Id.Value);
+        if (why is null) return;
+        var end = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.DayJobEnded);
+        Assert.Equal(why, end.Payload.Split('|')[3]);
+        Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.DayJobTaken && e.Payload.StartsWith($"{one.Id.Value}|", StringComparison.Ordinal));
     }
 
     [Theory]

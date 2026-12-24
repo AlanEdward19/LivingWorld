@@ -173,7 +173,7 @@ public sealed partial class CropSystem
         for (int i = workplace.Employees.Count - 1; i >= 0 && hands > 0 && !ag.LandTakesAnotherHand(field.ArableSeed, hands - 1); i--)
         {
             if (world.FindNpc(workplace.Employees[i]) is not { IsAlive: true } npc
-                || world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Adult) continue;
+                || !LivingWorld.Simulation.Population.Family.HouseholdCare.HasShift(world, npc, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)))) continue;
             (released ??= []).Add(npc);
             hands--;
         }

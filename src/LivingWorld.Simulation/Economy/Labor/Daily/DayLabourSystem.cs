@@ -34,12 +34,13 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
         var rules = world.EconomyRules.DayLabour!;
         EndTheDone(world, ctx);
 
+        long now = ctx.CurrentTick;
         List<Npc>? idle = null;
         SortedDictionary<Guid, List<Npc>>? seekers = null;
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (npc.Employer is not null || npc.ControllerId is not null || !DayWork.IsAdult(world, npc)) continue;
-            if (SiteWork.WorkOf(world, npc) is not null || DayWork.JobOf(world, npc) is not null) continue;
+            if (SiteWork.WorkOf(world, npc) is not null || DayWork.JobOf(world, npc) is not null || DayWork.KeptFromIt(world, npc, now) is not null) continue;
             (idle ??= []).Add(npc);
             if (SickBehavior.IsBedridden(world, npc.Id)) continue;
             seekers ??= [];
@@ -55,7 +56,7 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
         Spells(world, ctx, rules, idle);
     }
 
-    /// <summary>Acabam o trato vencido e o de quem morreu, arrumou emprego ou obra, mudou, ou cujo pagador sumiu ou já não tem o serviço.</summary>
+    /// <summary>Acabam o trato vencido e o de quem morreu, arrumou emprego ou obra, foi preso, largou o trabalho pesado ou ficou para cuidar, mudou, ou cujo pagador sumiu ou já não tem o serviço.</summary>
     private static void EndTheDone(WorldState world, TickContext ctx)
     {
         if (world.DayLabour is not { Jobs.Count: > 0 } book) return;
@@ -65,6 +66,7 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
             string? why = npc is not { IsAlive: true } ? "morto"
                 : npc.Employer is not null ? "emprego"
                 : SiteWork.WorkOf(world, npc) is not null ? "obra"
+                : DayWork.KeptFromIt(world, npc, ctx.CurrentTick) is { } kept ? kept
                 : DayWork.PlaceOf(world, job) is not { } place ? "sem-lugar"
                 : job.Kind == DayJobKind.Harvest && world.FindCropAt(place) is not { Status: CropStatus.Mature } ? "fim-da-ceifa"
                 : CityOf(world, job) != npc.City ? "mudou"
@@ -230,7 +232,7 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
         foreach (var memberId in home.Members.OrderBy(m => m.Value))
             if (world.FindNpc(memberId) is { IsAlive: true } member)
             {
-                if (member.Id != npc.Id && member.Employer is not null || member.ControllerId is not null || SickBehavior.IsBedridden(world, member.Id)) return;
+                if (member.Id != npc.Id && member.Employer is not null || member.ControllerId is not null || SickBehavior.IsBedridden(world, member.Id) || world.IsHeld(member.Id)) return; // #165: não se muda sem o preso
                 members.Add(member);
             }
         double dayWage = PavingDecision.DayWage(world), hours = Math.Max(1, world.StreetRules.CrewHoursPerDay);

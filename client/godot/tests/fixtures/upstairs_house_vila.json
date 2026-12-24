@@ -1,0 +1,1577 @@
+{
+  "id": {
+    "value": 18
+  },
+  "city": {
+    "value": "b0735818-f6f1-3fd7-50d3-50fe4f00a23f"
+  },
+  "buildingTypeId": -1,
+  "occupancyModeled": true,
+  "occupants": [],
+  "layout": {
+    "floors": 2,
+    "floorLayouts": [
+      {
+        "level": 0,
+        "cells": [
+          {
+            "cell": {
+              "x": 4,
+              "y": 0
+            },
+            "material": 4
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 2
+            },
+            "material": 2
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 3
+            },
+            "material": 3
+          }
+        ],
+        "walls": [
+          {
+            "a": {
+              "x": 4,
+              "y": 0
+            },
+            "b": {
+              "x": 5,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": -1
+            },
+            "b": {
+              "x": 4,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": 1
+            },
+            "b": {
+              "x": 5,
+              "y": 1
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": 2
+            },
+            "b": {
+              "x": 5,
+              "y": 2
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": 3
+            },
+            "b": {
+              "x": 4,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": 3
+            },
+            "b": {
+              "x": 5,
+              "y": 3
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 3,
+              "y": -1
+            },
+            "b": {
+              "x": 3,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 3,
+              "y": 3
+            },
+            "b": {
+              "x": 3,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 2,
+              "y": -1
+            },
+            "b": {
+              "x": 2,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 2,
+              "y": 3
+            },
+            "b": {
+              "x": 2,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 1,
+              "y": -1
+            },
+            "b": {
+              "x": 1,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 1,
+              "y": 3
+            },
+            "b": {
+              "x": 1,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 0,
+              "y": -1
+            },
+            "b": {
+              "x": 0,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 0
+            },
+            "b": {
+              "x": 0,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 1
+            },
+            "b": {
+              "x": 0,
+              "y": 1
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 0,
+              "y": 3
+            },
+            "b": {
+              "x": 0,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 3
+            },
+            "b": {
+              "x": 0,
+              "y": 3
+            },
+            "material": 1
+          }
+        ],
+        "doors": [
+          {
+            "a": {
+              "x": -1,
+              "y": 2
+            },
+            "b": {
+              "x": 0,
+              "y": 2
+            },
+            "material": 2
+          }
+        ]
+      },
+      {
+        "level": 1,
+        "cells": [
+          {
+            "cell": {
+              "x": 4,
+              "y": 0
+            },
+            "material": 4
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 3
+            },
+            "material": 3
+          }
+        ],
+        "walls": [
+          {
+            "a": {
+              "x": 4,
+              "y": 0
+            },
+            "b": {
+              "x": 5,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": -1
+            },
+            "b": {
+              "x": 4,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": 1
+            },
+            "b": {
+              "x": 5,
+              "y": 1
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": 2
+            },
+            "b": {
+              "x": 5,
+              "y": 2
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": 3
+            },
+            "b": {
+              "x": 4,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": 3
+            },
+            "b": {
+              "x": 5,
+              "y": 3
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 3,
+              "y": -1
+            },
+            "b": {
+              "x": 3,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 3,
+              "y": 3
+            },
+            "b": {
+              "x": 3,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 2,
+              "y": -1
+            },
+            "b": {
+              "x": 2,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 2,
+              "y": 3
+            },
+            "b": {
+              "x": 2,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 1,
+              "y": -1
+            },
+            "b": {
+              "x": 1,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 1,
+              "y": 3
+            },
+            "b": {
+              "x": 1,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 0,
+              "y": -1
+            },
+            "b": {
+              "x": 0,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 0
+            },
+            "b": {
+              "x": 0,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 1
+            },
+            "b": {
+              "x": 0,
+              "y": 1
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 0,
+              "y": 3
+            },
+            "b": {
+              "x": 0,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 3
+            },
+            "b": {
+              "x": 0,
+              "y": 3
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 2
+            },
+            "b": {
+              "x": 0,
+              "y": 2
+            },
+            "material": 1
+          }
+        ],
+        "doors": []
+      }
+    ]
+  },
+  "objects": {
+    "format": 1,
+    "catalog": [
+      {
+        "id": "table",
+        "category": "furniture",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.8,
+              0.4,
+              0.5
+            ],
+            "offset": [
+              0,
+              0.2,
+              0
+            ],
+            "color": "8a6a43",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "eat",
+            "offset": [
+              0,
+              0,
+              0.45
+            ],
+            "facing": 180,
+            "action": 0,
+            "pose": "eat"
+          }
+        ],
+        "rooms": [
+          "cozinha"
+        ]
+      },
+      {
+        "id": "bench",
+        "category": "furniture",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.7,
+              0.25,
+              0.25
+            ],
+            "offset": [
+              0,
+              0.125,
+              0
+            ],
+            "color": "7a5a38",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "sit",
+            "offset": [
+              0,
+              0,
+              0.3
+            ],
+            "facing": 180,
+            "action": 3,
+            "pose": "socialize"
+          }
+        ],
+        "rooms": [
+          "sala"
+        ]
+      },
+      {
+        "id": "crate",
+        "category": "storage",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.4,
+              0.4,
+              0.4
+            ],
+            "offset": [
+              0,
+              0.2,
+              0
+            ],
+            "color": "a27b52",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": []
+      },
+      {
+        "id": "barrel",
+        "category": "storage",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.35,
+              0.5,
+              0.35
+            ],
+            "offset": [
+              0,
+              0.25,
+              0
+            ],
+            "color": "6b4a2b",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "rooms": [
+          "cozinha"
+        ]
+      },
+      {
+        "id": "counter",
+        "category": "furniture",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.9,
+              0.45,
+              0.3
+            ],
+            "offset": [
+              0,
+              0.225,
+              0
+            ],
+            "color": "5c4630",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "serve",
+            "offset": [
+              0,
+              0,
+              -0.35
+            ],
+            "facing": 0,
+            "action": 2,
+            "pose": "work"
+          }
+        ]
+      },
+      {
+        "id": "shelf",
+        "category": "storage",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.7,
+              0.8,
+              0.2
+            ],
+            "offset": [
+              0,
+              0.4,
+              0
+            ],
+            "color": "6f5436",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "rooms": [
+          "cozinha"
+        ]
+      },
+      {
+        "id": "bed",
+        "category": "bed",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.6,
+              0.2,
+              1
+            ],
+            "offset": [
+              0,
+              0.1,
+              0
+            ],
+            "color": "d8cfb8",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "lie",
+            "offset": [
+              0,
+              0.05,
+              0
+            ],
+            "facing": 0,
+            "action": 1,
+            "pose": "sleep"
+          }
+        ]
+      },
+      {
+        "id": "couple-bed",
+        "category": "bed",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.773,
+              0.5,
+              1.3
+            ],
+            "offset": [
+              0,
+              0.25,
+              0
+            ],
+            "color": "d8cfb8",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "lie",
+            "offset": [
+              0,
+              0.05,
+              0
+            ],
+            "facing": 0,
+            "action": 1,
+            "pose": "sleep"
+          }
+        ],
+        "name": "Cama de casal",
+        "uses": [
+          {
+            "id": "sleep",
+            "name": "Dormir",
+            "durationMin": 480,
+            "effects": [],
+            "pose": "sleep",
+            "slot": [
+              0,
+              -0.42
+            ],
+            "facing": 0,
+            "action": 1,
+            "occupies": true,
+            "sleeps": 2
+          }
+        ],
+        "rooms": [
+          "quarto"
+        ],
+        "footprint": [
+          1,
+          2
+        ],
+        "model": {
+          "kind": "bed",
+          "sizeM": [
+            1.16,
+            1.95,
+            0.8
+          ],
+          "style": {
+            "wood": "6b4a2b",
+            "fabric": "d8cfb8",
+            "accent": "8c6f52"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "straw-bed",
+        "category": "bed",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.53,
+              0.13,
+              1.26
+            ],
+            "offset": [
+              0,
+              0.065,
+              0
+            ],
+            "color": "cdb878",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "lie",
+            "offset": [
+              0,
+              0.05,
+              0
+            ],
+            "facing": 0,
+            "action": 1,
+            "pose": "sleep"
+          }
+        ],
+        "name": "Enxerga",
+        "uses": [
+          {
+            "id": "sleep",
+            "name": "Dormir",
+            "durationMin": 480,
+            "effects": [],
+            "pose": "sleep",
+            "slot": [
+              0,
+              0
+            ],
+            "facing": 0,
+            "action": 1,
+            "occupies": true,
+            "sleeps": 1
+          }
+        ],
+        "rooms": [
+          "quarto"
+        ],
+        "footprint": [
+          1,
+          2
+        ],
+        "model": {
+          "kind": "pallet",
+          "sizeM": [
+            0.8,
+            1.9,
+            0.2
+          ],
+          "style": {
+            "fabric": "cdb878",
+            "accent": "9a7f5a"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "chest",
+        "category": "storage",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.5,
+              0.3,
+              0.3
+            ],
+            "offset": [
+              0,
+              0.15,
+              0
+            ],
+            "color": "4f3a26",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "rooms": [
+          "quarto"
+        ]
+      },
+      {
+        "id": "anvil",
+        "category": "tool",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.35,
+              0.3,
+              0.2
+            ],
+            "offset": [
+              0,
+              0.15,
+              0
+            ],
+            "color": "5b6068",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "hammer",
+            "offset": [
+              0,
+              0,
+              0.3
+            ],
+            "facing": 180,
+            "action": 2,
+            "pose": "work"
+          }
+        ]
+      },
+      {
+        "id": "food",
+        "category": "resource",
+        "shape": [
+          {
+            "shape": "sphere",
+            "size": [
+              0.1
+            ],
+            "offset": [
+              0,
+              0.1,
+              0
+            ],
+            "color": "d9b44a",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "effects": [
+          {
+            "target": "hunger",
+            "magnitude": 100
+          }
+        ],
+        "resourceId": 1
+      },
+      {
+        "id": "water",
+        "category": "resource",
+        "shape": [
+          {
+            "shape": "cylinder",
+            "size": [
+              0.06,
+              0.2
+            ],
+            "offset": [
+              0,
+              0.1,
+              0
+            ],
+            "color": "4a90d9",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "effects": [
+          {
+            "target": "thirst",
+            "magnitude": 100
+          }
+        ],
+        "resourceId": 2
+      }
+    ],
+    "furniture": [
+      {
+        "id": "couple-bed",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 3,
+          "y": 0
+        },
+        "facing": 0
+      },
+      {
+        "id": "table",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 1,
+          "y": 1
+        },
+        "facing": 180
+      },
+      {
+        "id": "bench",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 0,
+          "y": 3
+        },
+        "facing": 90
+      },
+      {
+        "id": "barrel",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 2,
+          "y": 1
+        },
+        "facing": 270
+      },
+      {
+        "id": "shelf",
+        "variation": 0,
+        "floor": 1,
+        "cell": {
+          "x": 4,
+          "y": 2
+        },
+        "facing": 270
+      },
+      {
+        "id": "chest",
+        "variation": 0,
+        "floor": 1,
+        "cell": {
+          "x": 1,
+          "y": 3
+        },
+        "facing": 180
+      },
+      {
+        "id": "bench",
+        "variation": 0,
+        "floor": 1,
+        "cell": {
+          "x": 4,
+          "y": 1
+        },
+        "facing": 270
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0
+      }
+    ]
+  },
+  "rooms": [
+    {
+      "rooms": [
+        {
+          "kind": "sala",
+          "cells": [
+            {
+              "x": 0,
+              "y": 2
+            },
+            {
+              "x": 1,
+              "y": 2
+            },
+            {
+              "x": 2,
+              "y": 2
+            },
+            {
+              "x": 0,
+              "y": 3
+            },
+            {
+              "x": 1,
+              "y": 3
+            },
+            {
+              "x": 2,
+              "y": 3
+            }
+          ]
+        },
+        {
+          "kind": "cozinha",
+          "cells": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 0
+            },
+            {
+              "x": 2,
+              "y": 0
+            },
+            {
+              "x": 0,
+              "y": 1
+            },
+            {
+              "x": 1,
+              "y": 1
+            },
+            {
+              "x": 2,
+              "y": 1
+            }
+          ]
+        },
+        {
+          "kind": "quarto",
+          "cells": [
+            {
+              "x": 3,
+              "y": 0
+            },
+            {
+              "x": 4,
+              "y": 0
+            },
+            {
+              "x": 3,
+              "y": 1
+            },
+            {
+              "x": 4,
+              "y": 1
+            },
+            {
+              "x": 3,
+              "y": 2
+            },
+            {
+              "x": 4,
+              "y": 2
+            },
+            {
+              "x": 3,
+              "y": 3
+            },
+            {
+              "x": 4,
+              "y": 3
+            }
+          ]
+        }
+      ],
+      "walls": [
+        {
+          "a": {
+            "x": 1,
+            "y": 1
+          },
+          "b": {
+            "x": 1,
+            "y": 2
+          },
+          "material": 1
+        },
+        {
+          "a": {
+            "x": 2,
+            "y": 1
+          },
+          "b": {
+            "x": 2,
+            "y": 2
+          },
+          "material": 1
+        },
+        {
+          "a": {
+            "x": 2,
+            "y": 3
+          },
+          "b": {
+            "x": 3,
+            "y": 3
+          },
+          "material": 1
+        },
+        {
+          "a": {
+            "x": 2,
+            "y": 0
+          },
+          "b": {
+            "x": 3,
+            "y": 0
+          },
+          "material": 1
+        },
+        {
+          "a": {
+            "x": 2,
+            "y": 1
+          },
+          "b": {
+            "x": 3,
+            "y": 1
+          },
+          "material": 1
+        }
+      ],
+      "doors": [
+        {
+          "a": {
+            "x": 0,
+            "y": 1
+          },
+          "b": {
+            "x": 0,
+            "y": 2
+          },
+          "material": 2
+        },
+        {
+          "a": {
+            "x": 2,
+            "y": 2
+          },
+          "b": {
+            "x": 3,
+            "y": 2
+          },
+          "material": 2
+        }
+      ]
+    },
+    {
+      "rooms": [
+        {
+          "kind": "quarto",
+          "cells": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 0
+            },
+            {
+              "x": 2,
+              "y": 0
+            },
+            {
+              "x": 3,
+              "y": 0
+            },
+            {
+              "x": 4,
+              "y": 0
+            },
+            {
+              "x": 0,
+              "y": 1
+            },
+            {
+              "x": 1,
+              "y": 1
+            },
+            {
+              "x": 2,
+              "y": 1
+            },
+            {
+              "x": 3,
+              "y": 1
+            },
+            {
+              "x": 4,
+              "y": 1
+            },
+            {
+              "x": 0,
+              "y": 2
+            },
+            {
+              "x": 1,
+              "y": 2
+            },
+            {
+              "x": 2,
+              "y": 2
+            },
+            {
+              "x": 3,
+              "y": 2
+            },
+            {
+              "x": 4,
+              "y": 2
+            },
+            {
+              "x": 0,
+              "y": 3
+            },
+            {
+              "x": 1,
+              "y": 3
+            },
+            {
+              "x": 2,
+              "y": 3
+            },
+            {
+              "x": 3,
+              "y": 3
+            },
+            {
+              "x": 4,
+              "y": 3
+            }
+          ]
+        }
+      ],
+      "walls": [],
+      "doors": []
+    }
+  ]
+}

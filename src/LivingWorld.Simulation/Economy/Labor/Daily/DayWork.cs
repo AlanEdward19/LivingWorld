@@ -8,6 +8,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Economy.Labor.Daily;
@@ -137,6 +138,17 @@ internal static class DayWork
     {
         if (world.DayLabour?.JobOf(npc.Id.Value) is { } job)
             PayHours(world, ctx, npc, job, Math.Min(world.StreetRules.CrewHoursPerDay, Math.Max(1, 2 * (ctx.CurrentTick - returnLegStart))));
+    }
+
+    /// <summary>O que tira a pessoa do trabalho por dia, ou nulo: a cadeia, o asilo ou o cativeiro (#165), o corpo que não dá mais para o
+    /// trabalho pesado, o resguardo e o cuidado de um velho ou de uma parida da casa (#151). Também não conta como parado à procura.</summary>
+    internal static string? KeptFromIt(WorldState world, Npc npc, long now)
+    {
+        if (world.IsHeld(npc.Id)) return "preso";
+        if (HouseholdCare.Rules(world) is not { } rules) return null;
+        if (HouseholdCare.IsRetired(world, npc.Id)) return "corpo";
+        return world.HouseholdCare is { } book && (book.IsCaregiver(npc.Id.Value) || book.IsHelper(npc.Id.Value))
+            || HouseholdCare.MotherRestShare(world, rules, npc, now) > 0 ? "cuidado" : null;
     }
 
     internal static bool IsAdult(WorldState world, Npc npc)
