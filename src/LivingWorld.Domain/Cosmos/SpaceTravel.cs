@@ -43,6 +43,9 @@ public sealed record Voyage(string Id, string FromId, string ToId, Vec3 FromLy, 
         return (DistanceLy - down.Ly, down.Speed, down.Gamma, ShipYears - down.Rapidity / a, 2 * aboard * a - down.Rapidity);
     }
 
+    /// <summary>#1181: aos <paramref name="years"/> anos de voo já freia (o motor aponta para o destino)?</summary>
+    internal bool Brakes(double years) => Leg() is var (_, leg, _, speed) && speed > 0 && years >= Years - leg;
+
     /// <summary>A rapidez que a viagem inteira pede: acelerar e frear.</summary>
     internal double Burn => 2 * Leg().Aboard * AccelerationG * LyPerYear2;
 

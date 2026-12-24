@@ -22,7 +22,7 @@ public class PackBlockCoverageTests
         ["Dearth"] = new("""{"Kitchen":{"MealsPerMouth":3},"Theft":{}}"""),
         ["PoolLife"] = new("""{"Families":{"ChildMaxAge":19},"Memories":{"MinAgeYears":9}}"""),
         ["TownHistory"] = new("""{"Events":[{"Milestone":"founded","Weight":0.8}]}""", "\"TownHistory.Events/founded\""),
-        ["Multiverse"] = new("""{"AbandonDays":7,"Travel":{"DriftDays":3},"Artifacts":[{"ResourceId":1,"Consumed":true}]}"""),
+        ["Multiverse"] = new("""{"AbandonDays":7,"Travel":{"DriftDays":3},"Artifacts":[{"ResourceId":1,"Consumed":true}],"Passages":[{"Id":"p","Resources":[1],"Prepare":{"Ms":2000,"Breaks":{"Energy":{}}},"Open":{"Breaks":{"Energy":{}}}}]}"""),
         ["ProfessionIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["CultureIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["LocationTypeIds"] = new("[91]", Invalid: "[\"x\"]"),

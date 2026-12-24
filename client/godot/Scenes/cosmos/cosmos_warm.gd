@@ -9,9 +9,9 @@ const Tone := preload("res://Scenes/cosmos/cosmos_tone.gd")
 const FOLDER := "res://shaders/cosmos/"
 const SIDE := Vector2i(16, 16)
 ## Que malha cada shader desenha na vista: o programa da placa depende dela.
-const PLAIN: Array[String] = ["planet", "rock", "gas", "star", "hole", "sky", "deep", "galaxy", "tail"]
+const PLAIN: Array[String] = ["planet", "rock", "gas", "star", "hole", "sky", "deep", "galaxy", "tail", "craft"]
 const CROWDS := {"stars": [true, true], "nebula": [false, true], "galaxy_stars": [false, false], "rocks": [false, false], "lights": [true, true], "bubble": [true, true]}
-const RIBBONS: Array[String] = ["orbit", "link"]
+const RIBBONS: Array[String] = ["orbit", "link", "craft_path"]
 const SEAMS: Array[String] = ["backdrop", "seam"] ## a costura vive na cena do mapa: aquece diante da câmera dele
 const BAKES: Array[String] = ["sky_bake", "galaxy_bake", "galaxy_soft", "nebula_bake"]
 
