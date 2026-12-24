@@ -28,14 +28,16 @@ public static class MenuWorlds
             var baseRules = off ?? LivingWorld.Domain.Cities.CityLayoutRules.Default;
             off = baseRules with { Streets = baseRules.Streets.WithAd195Mode(ad195) };
         }
-        // #205: LW_205=off|nofelling|noqueue|nofavors|nopaving|noskill; `streets` = o par de mesma semente num teste só. As duas partem do
-        // traçado que o próprio mundo declara, e só a regra pedida muda
+        // `streets` = o par de mesma semente num teste só; #195: LW_195=off = oficina no lote mais perto do largo; #205:
+        // LW_205=off|nofelling|noqueue|nofavors|nopaving|noskill. Partem do traçado que o próprio mundo declara, e só a regra pedida muda
+        bool placesOff = Environment.GetEnvironmentVariable("LW_195") == "off";
         string? labour = Environment.GetEnvironmentVariable("LW_205");
         LivingWorld.Domain.Cities.CityLayoutRules? Patched(LivingWorld.Domain.Cities.CityLayoutRules? own)
         {
-            if (labour is null && streets is null) return off;
-            var rules = off ?? own ?? LivingWorld.Domain.Cities.CityLayoutRules.Default;
-            var patched = labour is null ? rules.Streets : rules.Streets.With205Mode(labour);
+            if (!placesOff && labour is null && streets is null) return off;
+            var rules = off ?? own ?? ScenarioRunner.DefaultCityLayout;
+            var patched = placesOff ? rules.Streets with { Places = null } : rules.Streets;
+            if (labour is not null) patched = patched.With205Mode(labour);
             return rules with { Streets = streets?.Invoke(patched) ?? patched };
         }
         // #68/#202: LW_PRESENCE=on liga todas as mecânicas que já têm encontro e off desliga (pareado no mesmo binário); vazio = o cenário
@@ -45,13 +47,17 @@ public static class MenuWorlds
             "off" => new LivingWorld.Domain.Population.Presence.PresenceRules(),
             _ => null,
         };
-        if (period == "padrao") return ScenarioRunner.Create(seed, cityLayout: Patched(null), presenceRules: presence);
+        // #191: LW_DEARTH=off desliga o socorro da carestia (pareado no mesmo binário); vazio = o cenário
+        var dearth = Environment.GetEnvironmentVariable("LW_DEARTH") == "off" ? new LivingWorld.Domain.Economy.DearthRules() : null;
+        if (period == "padrao") return ScenarioRunner.Create(seed, cityLayout: Patched(null), presenceRules: presence, dearthRules: dearth);
         var root = System.Text.Json.Nodes.JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(period))!;
         root["Seed"] = seed;
         edit?.Invoke(root.AsObject());
         if (presence is not null) root["Presence"] = System.Text.Json.JsonSerializer.SerializeToNode(presence);
+        if (dearth is not null) root.AsObject().Remove("Dearth");
         off = Patched(root["CityLayout"] is { } declared
-            ? System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Cities.CityLayoutRules>(declared) : null);
+            ? System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Cities.CityLayoutRules>(
+                LivingWorld.Simulation.Cities.CityScenarioLoader.OverDefaultStreets(declared.AsObject())) : null);
         if (off is not null) root["CityLayout"] = Declared(off);
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         if (!loaded.IsSuccess) throw new InvalidOperationException($"{period}: {loaded.Error}");

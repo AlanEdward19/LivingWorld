@@ -4,6 +4,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
+using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Multiverse;
@@ -65,7 +66,7 @@ public static class CrossingRoll
     public static void CallOff(WorldState world, TickContext ctx, Npc npc, CrossingPrice paid)
     {
         ExtraordinaryInvocationEngine.Refund(world, ctx, npc, paid.Costs);
-        if (paid.Artifact is { } artifact && npc.AddCarried(artifact, 1, long.MaxValue).IsSuccess) world.RecordResourceProduced(artifact, 1);
+        if (paid.Artifact is { } artifact && Hands.Add(world, npc, artifact, 1, long.MaxValue).IsSuccess) world.RecordResourceProduced(artifact, 1);
         ctx.LogEvent(WorldEventKind.CrossingWentWrong, string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|Refused|0"), sourceSystem: Crossing.SourceSystem);
     }
 

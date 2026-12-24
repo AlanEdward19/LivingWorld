@@ -8,7 +8,7 @@ var available := false ## o mundo aberto liga o bloco Multiverse
 var asked := false
 var universes: Array = []
 var timeline: Dictionary = {}
-var _previews := {} ## chave do pedido -> resposta (o passado não muda; limpa ao recarregar)
+var _previews := {} ## pedido -> resposta (com a tela aberta o mundo está parado e o passado não muda; limpa ao recarregar)
 
 
 func _init(p_api) -> void:
@@ -71,18 +71,33 @@ func preview_universe(id: String, player_id: String) -> Dictionary:
 
 
 func _preview(what: String, player_id: String) -> Dictionary:
-	var path := "/multiverse/preview?" + what + ("&playerId=" + player_id.uri_encode() if player_id != "" else "")
+	return await _kept("/multiverse/preview?" + what + ("&playerId=" + player_id.uri_encode() if player_id != "" else ""), "multiverse-preview", api._player_headers() if player_id != "" else {})
+
+
+func _kept(path: String, shape: String, headers := {}) -> Dictionary:
 	if not _previews.has(path):
-		var response: Dictionary = await api._fetch(path, "multiverse-preview", api._player_headers() if player_id != "" else {})
+		var response: Dictionary = await api._fetch(path, shape, headers)
 		if not response.ok:
 			return response
 		_previews[path] = response
 	return _previews[path]
 
 
+## Duas linhas no último dia que as duas já viveram. Com `player_id`, a resposta marca quem ele conhece.
+func compare(a: String, b: String, player_id: String = "") -> Dictionary:
+	return await _kept("/multiverse/diff?a=%s&b=%s&limit=40" % [a, b] + ("&playerId=" + player_id.uri_encode() if player_id != "" else ""), "multiverse-diff",
+		api._player_headers() if player_id != "" else {})
+
+
+## Apaga uma linha guardada (só quem criou o mundo), mesmo a marcada para ficar se `pinned`. Vazio = apagou; senão, por que não.
+func remove(id: String, pinned: bool = false) -> String:
+	var response: Dictionary = await api.transport.request("DELETE", "/multiverse/universes/" + id + ("?pinned=true" if pinned else ""))
+	return "" if response.status in [200, 204] else refusal(response)
+
+
 ## `as_player`: vai com o meio do próprio corpo (paga e arrisca); senão é ordem de quem criou o mundo. Sem `player_id`, só a câmera vai.
-func jump(at_ms: int, player_id: String, as_player: bool) -> Dictionary:
-	return await _travel("/multiverse/jump", {"toMs": at_ms}, player_id, as_player)
+func jump(at_ms: int, player_id: String, as_player: bool, line_name: String = "") -> Dictionary:
+	return await _travel("/multiverse/jump", {"toMs": at_ms} if line_name == "" else {"toMs": at_ms, "name": line_name}, player_id, as_player)
 
 
 func enter(universe_id: String, player_id: String, as_player: bool) -> Dictionary:

@@ -23,9 +23,10 @@ public static class MultiverseEndpoints
             : multiverse.Timeline(universeId, limit ?? DefaultFacts) is { } timeline ? Results.Ok(timeline)
             : Results.NotFound(new { error = "universeId: universo desconhecido" }));
 
-        group.MapGet("/diff", (Guid? a, Guid b, long? atMs, int? limit) =>
-            limit is < 1 or > MaxFacts ? Results.BadRequest(new { error = $"limit: de 1 a {MaxFacts}" })
-            : Reply(multiverse.Diff(a, b, atMs, limit ?? DefaultFacts), _ => false));
+        group.MapGet("/diff", (Guid? a, Guid b, long? atMs, int? limit, string? playerId, HttpContext http) =>
+            playerId is not null && PlayerEndpoints.Identify(http, tokens, players.Required, playerId) is { } refused ? refused // diz quem ele conhece
+            : limit is < 1 or > MaxFacts ? Results.BadRequest(new { error = $"limit: de 1 a {MaxFacts}" })
+            : Reply(multiverse.Diff(a, b, atMs, limit ?? DefaultFacts, playerId), _ => false));
 
         group.MapGet("/preview", (long? toMs, Guid? universeId, string? playerId, HttpContext http) =>
             playerId is not null && PlayerEndpoints.Identify(http, tokens, players.Required, playerId) is { } refused ? refused // diz quem ele conhece e o que o corpo dele pode
@@ -53,8 +54,8 @@ public static class MultiverseEndpoints
         group.MapPost("/universes", (CreateUniverseRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
             Write(http, config, audit, host, "multiverse.create", $"name={request.Name}", () => Reply(multiverse.CreateForeign(request), _ => false)));
 
-        group.MapDelete("/universes/{id:guid}", (Guid id, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
-            Write(http, config, audit, host, "multiverse.delete", $"universeId={id}", () => Reply(multiverse.Remove(id), _ => false)));
+        group.MapDelete("/universes/{id:guid}", (Guid id, HttpContext http, IConfiguration config, AdminAuditStore audit, bool pinned = false) =>
+            Write(http, config, audit, host, "multiverse.delete", $"universeId={id};pinned={pinned}", () => Reply(multiverse.Remove(id, evenPinned: pinned), _ => false)));
 
         group.MapPost("/collect", (HttpContext http, IConfiguration config, AdminAuditStore audit) =>
             Write(http, config, audit, host, "multiverse.collect", "", () => Reply(multiverse.Collect(), _ => false)));
