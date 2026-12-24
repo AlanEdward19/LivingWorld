@@ -493,6 +493,30 @@ public class PassageTravelTests
         }
     }
 
+    /// <summary>#1158 + #1167: a prévia diz o risco da travessia inteira, e quem leu um risco menor do que o de agora não parte.</summary>
+    [Fact]
+    public void The_preview_tells_the_risk_of_every_stage_and_a_risk_that_rose_refuses()
+    {
+        var rules = Rules();
+        var passage = rules.Passages![0];
+        rules = rules with { Passages = [passage with { Prepare = passage.Prepare with { Costs = ["energy.spend:5"] }, Open = passage.Open with { Costs = ["energy.spend:200"] } }] };
+        var data = Powers("multiverse.jump:3600");
+        using var host = new MultiverseHost(rules: rules, powers: data with
+        {
+            Descriptors = [.. data.Descriptors.Select(d => d with { Costs = ["energy.spend:10"], Energy = new PowerEnergyDescriptor(100, []), Toll = new PowerTollDescriptor(0, 0, 0, 1, 0, []) })],
+        });
+        host.Live(6);
+        var me = Embodied(host);
+        me.SetHealth(90);
+        var shown = host.Service.Preview(3 * DayMs, null, Player).Value!.Passage!;
+        Assert.Equal(["energy.spend:215"], shown.Costs);
+        Assert.Equal((115, 100.0, true), (shown.Price!.Health, shown.Price.DeathPercent, shown.Price.Dangerous));
+        var voyager = host.Service.VoyagerOf(Player)!;
+        Assert.Contains("o risco de morrer subiu para 100%", host.Service.Jump(3 * DayMs, true, null, Player, voyager with { SeenDeathPercent = 0 }).Error, StringComparison.Ordinal);
+        Assert.Null(host.World.Multiverse!.Ongoing);
+        Assert.True(host.Service.Jump(3 * DayMs, true, null, Player, voyager with { SeenDeathPercent = 100 }).Ok);
+    }
+
     /// <summary>#1167: morrer no meio do preparo acaba com a passagem, e quem jogava já não conduz ninguém.</summary>
     [Fact]
     public void Dying_during_the_preparation_ends_the_passage()

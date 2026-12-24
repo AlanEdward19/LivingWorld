@@ -5,9 +5,11 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
@@ -46,10 +48,10 @@ public class PassageTests
         Passages = passages.Length == 0 ? null : passages,
     };
 
-    private static (WorldState World, WorldClock Clock, Npc Carrier) World(MultiverseRules rules, string effect = "multiverse.cross")
+    private static (WorldState World, WorldClock Clock, Npc Carrier) World(MultiverseRules rules, string effect = "multiverse.cross", PowerTollDescriptor? toll = null, string cost = "carrier.health:2")
     {
         var (world, clock) = ScenarioRunner.Create(9, initialPopulation: 8, extraordinary: new ExtraordinaryScenarioData(true,
-            [new PowerDescriptor(Power, "test", [effect], "Active", ["carrier.health:2"], "Guaranteed", [], [], [], [])]));
+            [new PowerDescriptor(Power, "test", [effect], "Active", [cost], "Guaranteed", [], [], [], [], Energy: toll is null ? null : new PowerEnergyDescriptor(1000, []), Toll: toll)]));
         world.UsePlayers(PlayerRules.Default);
         world.UseMultiverse(rules);
         clock.Run(world, 24 * 5 + 10);
@@ -167,6 +169,97 @@ public class PassageTests
         Go(world, clock, 400);
         Assert.Null(world.Multiverse!.Ongoing);
         Assert.Empty(world.Multiverse.Requests);
+    }
+
+    // --- #1158: o preço do corpo e as etapas ---
+
+    private static PowerTollDescriptor Toll(double perMissing = 1, double strain = 0, double percent = 0, params PowerHarmRule[] harms) => new(strain, 0, percent, perMissing, 0, harms);
+
+    private static int Energy(WorldState world, Npc npc) => (int)(PowerEnergy.NowMilli(world, world.CarrierOf(npc.Id)!) / 1000);
+
+    [Fact]
+    public void A_crossing_tires_and_wounds_once_and_each_stage_only_charges_its_own()
+    {
+        var rules = Passage() with { Prepare = new PassageStage { Ms = PrepareMs, Costs = ["energy.spend:5"], Breaks = Breaks(0, refund: true) }, Open = new PassageStage { Ms = OpenMs, Costs = ["energy.spend:7"], Breaks = Breaks(10, refund: false) } };
+        var (world, clock, carrier) = World(Rules(rules with { HurtFrom = 50 }), toll: Toll(1, 10, 1, new PowerHarmRule("wound:9", 1, 0, false, 0)), cost: "energy.spend:10");
+        int before = Energy(world, carrier);
+        Use(world, carrier);
+        Assert.Equal((91, before - 15), (carrier.Health, Energy(world, carrier)));
+        Go(world, clock, PrepareMs + OpenMs);
+        Assert.Equal(PassageStep.Pass, world.Multiverse!.OngoingOf(carrier.Id)!.Step);
+        Assert.Equal((91, before - 15 - 8), (carrier.Health, Energy(world, carrier))); // 7 com 10% do cansaço de um uso, e nenhuma ferida nova
+        Assert.Equal(10, PowerToll.StrainOf(world, world.CarrierOf(carrier.Id)!, world.Extraordinary.Descriptors[0]), 3);
+    }
+
+    [Fact]
+    public void Dying_of_the_price_of_a_stage_ends_the_crossing_unseen()
+    {
+        var rules = Passage(lightM: 50) with { Open = new PassageStage { Ms = OpenMs, LightM = 50, Costs = ["energy.spend:2000"], Breaks = Breaks(10, refund: false) } };
+        var (world, clock, carrier) = World(Rules(rules), toll: Toll(), cost: "energy.spend:1");
+        Use(world, carrier);
+        var sink = new BufferingWorldEventSink(); // só o fim do preparo, com quem lê a história
+        Go(world, clock, PrepareMs - Step);
+        new WorldClock([new PassageSystem()], sink: sink).Tick(world, Step);
+        Assert.False(carrier.IsAlive);
+        Assert.Null(world.Multiverse!.Ongoing);
+        Assert.Empty(world.Multiverse.Requests);
+        Assert.Contains(sink.Pending(), e => e.Kind == WorldEventKind.Death);
+        Assert.DoesNotContain(sink.Pending(), e => e.Kind == WorldEventKind.PassageStage && e.Payload.Contains("|Open|", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_price_of_opening_is_not_an_attack()
+    {
+        var (world, clock, carrier) = World(Rules(Passage() with { HurtFrom = 1 }), toll: Toll(1, 0, 0, new PowerHarmRule("wound:20", 1, 0, false, 0)), cost: "energy.spend:1");
+        Use(world, carrier);
+        Assert.Equal(80, carrier.Health);
+        Go(world, clock, PrepareMs - Step);
+        Assert.Equal(PassageStep.Prepare, world.Multiverse!.OngoingOf(carrier.Id)?.Step);
+        carrier.SetHealth(70); // esta, sim, veio de fora
+        Go(world, clock, Step);
+        Assert.Null(world.Multiverse.Ongoing);
+    }
+
+    [Theory]
+    [InlineData("wound:100", 0)]    // a ferida do uso
+    [InlineData("", 2000)]          // o preço do preparo
+    public void Dying_to_open_leaves_nothing_open(string harm, int prepare)
+    {
+        var rules = Passage() with { Prepare = new PassageStage { Ms = PrepareMs, Costs = prepare == 0 ? [] : [$"energy.spend:{prepare}"], Breaks = Breaks(0, refund: true) } };
+        var (world, clock, carrier) = World(Rules(rules), toll: harm == "" ? Toll() : Toll(1, 0, 0, new PowerHarmRule(harm, 1, 0, false, 0)), cost: "energy.spend:1");
+        var begun = new CrossingMeans(Power, null, null).Begin(world, Context(world), carrier, null, null, null);
+        Assert.False(carrier.IsAlive);
+        Assert.Equal("npcId: o preço do poder matou quem ia atravessar", begun.Error);
+        Assert.Null(world.Multiverse!.Ongoing);
+        Assert.Empty(world.Multiverse.Requests);
+        Go(world, clock, PrepareMs);
+        Assert.Empty(world.Multiverse.Requests);
+    }
+
+    /// <summary>O preço lido é o que a travessia inteira cobra, e o risco de morrer conta todas as etapas.</summary>
+    [Fact]
+    public void The_price_shown_is_what_the_whole_crossing_charges()
+    {
+        var rules = Passage() with
+        {
+            HurtFrom = 100, Prepare = new PassageStage { Ms = PrepareMs, Costs = ["energy.spend:300"] },
+            Open = new PassageStage { Ms = OpenMs, Costs = ["energy.spend:400"] }, Pass = new PassageStage { Ms = PassMs, Costs = ["energy.spend:301"] },
+        };
+        (WorldState, WorldClock, Npc) Fresh() => World(Rules(rules), toll: Toll(1, 10, 1), cost: "energy.spend:20");
+        var (world, clock, carrier) = Fresh();
+        int before = Energy(world, carrier);
+        var price = PowersView.Of(world, Context(world), carrier).Powers[0].Price!;
+        Assert.Equal(["energy.spend:1092"], price.Costs); // 20 + 300 + 440 + 332
+        Assert.Equal((1092 - before, 0.0, true), (price.Health, price.DeathPercent, price.Dangerous));
+        Use(world, carrier);
+        Go(world, clock, PrepareMs + OpenMs + Step);
+        Assert.InRange(100 - carrier.Health, 1, price.Health);
+        Assert.InRange(100 - carrier.Health, price.Health - 1, price.Health);
+
+        (world, _, carrier) = Fresh();
+        carrier.SetHealth(price.Health); // sozinho, o custo do poder não o fere
+        Assert.Equal(100, PowersView.Of(world, Context(world), carrier).Powers[0].Price!.DeathPercent);
+        Assert.Equal(1.0, PowerToll.Gauge(world, carrier, world.Extraordinary.Descriptors[0]).Danger); // e quem decide sozinho também o pesa
     }
 
     [Fact]

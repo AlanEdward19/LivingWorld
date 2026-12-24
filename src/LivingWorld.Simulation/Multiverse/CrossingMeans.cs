@@ -54,6 +54,8 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
     /// <summary>A passagem de <paramref name="npc"/> por este meio (#1166); nulo = ninguém o conduz e o cenário não a declara: atravessa na hora.</summary>
     public PassageRules? PassageIn(WorldState world, Npc npc) => Passages.For(world, npc, PowerId, Artifact?.ResourceId);
 
+    private const string Killed = "npcId: o preço do poder matou quem ia atravessar";
+
     /// <summary>Começa a travessia em etapas com destino escolhido. O poder passa pelo motor de poderes; se falha ali, devolve o resultado e nada começa.
     /// Nulo dentro do sucesso: começou.</summary>
     public Result<CrossingAttempt?> Begin(WorldState world, TickContext ctx, Npc npc, long? toMs, ulong? toSeed, string? lineName)
@@ -68,6 +70,7 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
         var invoked = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, power, npc.Id);
         if (invoked.Error?.StartsWith("resolution:", StringComparison.Ordinal) == true) return Result<CrossingAttempt?>.Ok(Unopened(invoked.Error));
         if (!invoked.IsSuccess) return Result<CrossingAttempt?>.Fail(invoked.Error!);
+        if (!npc.IsAlive) return Result<CrossingAttempt?>.Fail(Killed);
         if (world.Multiverse!.OngoingOf(npc.Id) is { } begun) world.TouchMultiverse().Put(begun with { ToMs = toMs, ToSeed = toSeed, LineName = lineName });
         return Result<CrossingAttempt?>.Ok(null);
     }

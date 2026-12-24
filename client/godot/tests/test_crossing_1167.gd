@@ -462,6 +462,21 @@ func test_the_speed_he_had_comes_back_after_the_passage() -> void:
 	app.queue_free()
 
 
+func test_the_risk_for_the_body_is_read_and_goes_with_the_request() -> void:
+	var transport = _transport()
+	transport.on("POST /multiverse/jump", {"status": 409, "body": {"error": "conflict: seenDeathPercent: o risco de morrer subiu para 60%"}})
+	var app = await _play(transport)
+	var screen = await _choose(app)
+	screen.preview.passage.price = {"costs": [], "strain": 0, "health": 12, "dangerous": true, "deathPercent": 25.0, "harms": [], "wearPerDay": 0}
+	var said := " ".join(PackedStringArray(Words.price(screen.preview.passage)))
+	check("25% de chance de morrer" in said and "tira 12 de saúde" in said and "Custa ao todo" in said, said)
+	screen.hold(0)
+	check(await wait_until(func(): return app.multiverse.stage == null), "o risco subiu: não vai")
+	eq(transport.bodies["POST /multiverse/jump"][0].seenDeathPercent, 25.0)
+	eq(app.toasts.history.back(), "O risco de morrer subiu para 60%.")
+	app.queue_free()
+
+
 # --- frases ---------------------------------------------------------------------
 
 func test_what_happens_is_said_plainly() -> void:

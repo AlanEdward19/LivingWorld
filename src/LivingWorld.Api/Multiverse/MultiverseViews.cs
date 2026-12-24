@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.History.Queries;
 
 namespace LivingWorld.Api.Multiverse;
@@ -62,10 +64,12 @@ public sealed record PreviewPerson(long NpcId, string Name, int AgeYears, bool K
 
 /// <summary>Com o que o corpo do jogador atravessa e o risco. <c>Means</c>: power, object ou none; <c>Refusal</c>: por que não dá (nulo = dá).
 /// As quatro chances somam 1; <c>MayFizzle</c>: o próprio poder pode falhar antes da passagem. <c>Injury</c> é a saúde que a falha custa (a crítica, o
-/// dobro) e <c>DriftDays</c> o quanto a chegada torta erra. <c>Steps</c>: as etapas que a passagem leva (#1167).</summary>
+/// dobro) e <c>DriftDays</c> o quanto a chegada torta erra. <c>Steps</c>: as etapas que a passagem leva (#1167). <c>Costs</c> e <c>Price</c>
+/// (#1158, omitido no poder que não cobra do corpo) são os da travessia inteira.</summary>
 public sealed record PassageView(
     string Means, string? Name, bool Consumed, IReadOnlyList<string> Costs, bool MayFizzle, long? ReachMs, string? Refusal,
-    int Difficulty, double Success, double Partial, double Failure, double Critical, int Injury, int DriftDays, IReadOnlyList<PassageStepView> Steps);
+    int Difficulty, double Success, double Partial, double Failure, double Critical, int Injury, int DriftDays, IReadOnlyList<PassageStepView> Steps,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerPriceView? Price = null);
 
 /// <summary>Andamento de uma travessia ou simulação sob demanda. <c>Done</c> sem <c>Entered</c> e com <c>Partial</c>: o orçamento
 /// acabou antes de chegar a agora; o que foi vivido está gravado, é só pedir de novo. <c>NpcId</c>: quem viaja (na chegada, o corpo de
@@ -84,9 +88,10 @@ public sealed record JumpResponse(
 /// <param name="NpcId">Quem viaja (admin); a rota do jogador usa o corpo que ele conduz.</param>
 /// <param name="AsPlayer">O pedido vale como o do jogador (paga e rola), mesmo vindo com o token de admin: quem joga sozinho tem os dois.</param>
 /// <param name="PowerId">O poder com que quem joga vai (#1167); nulo = o melhor que o corpo tem.</param>
-public sealed record JumpRequest(long ToMs, bool Enter = true, string? Name = null, long? NpcId = null, string? PlayerId = null, bool AsPlayer = false, string? PowerId = null);
+/// <param name="SeenDeathPercent">O <c>price.deathPercent</c> que ele leu (#1158); se o risco já subiu, a recusa é 409.</param>
+public sealed record JumpRequest(long ToMs, bool Enter = true, string? Name = null, long? NpcId = null, string? PlayerId = null, bool AsPlayer = false, string? PowerId = null, double? SeenDeathPercent = null);
 
-public sealed record EnterRequest(Guid UniverseId, long? NpcId = null, string? PlayerId = null, bool AsPlayer = false, string? PowerId = null);
+public sealed record EnterRequest(Guid UniverseId, long? NpcId = null, string? PlayerId = null, bool AsPlayer = false, string? PowerId = null, double? SeenDeathPercent = null);
 
 public sealed record CreateUniverseRequest(string ScenarioJson, string? Name = null, string? PeriodId = null, IReadOnlyList<string>? PackIds = null);
 

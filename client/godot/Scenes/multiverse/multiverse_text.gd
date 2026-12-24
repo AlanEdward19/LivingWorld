@@ -1,6 +1,7 @@
 extends RefCounted
 ## #695: as frases da tela do multiverso (tempo, custo e risco), em português simples. Puro e testável.
 
+const PowerHud := preload("res://Scenes/power/power_hud.gd")
 const COSTS := {"carrier.health": "%d de saúde", "carrier.sleep": "%d de sono", "carrier.hunger": "%d de fome", "carrier.thirst": "%d de sede",
 	"energy.spend": "%d de energia"}
 const OUTCOMES := [["success", "Chega certo", Color("9fe0a8")], ["partial", "Chega torto", Color("ffd27a")],
@@ -65,7 +66,10 @@ static func price(passage: Dictionary) -> Array[String]:
 	for token in passage.get("costs", []):
 		costs[cost(String(token))] = true
 	if not costs.is_empty():
-		lines.append("Custa %s." % " e ".join(PackedStringArray(costs.keys())))
+		lines.append(("Custa ao todo %s." if not (passage.get("steps", []) as Array).is_empty() else "Custa %s.") % " e ".join(PackedStringArray(costs.keys())))
+	var toll: Dictionary = PowerHud.price_of(passage.get("price")) # #1158: o que ela faz ao corpo, contadas todas as etapas
+	if String(toll.get("text", "")) != "":
+		lines.append("Para o seu corpo: %s." % toll.text)
 	if bool(passage.get("consumed", false)):
 		lines.append("O objeto se gasta na passagem.")
 	if int(passage.injury) > 0:

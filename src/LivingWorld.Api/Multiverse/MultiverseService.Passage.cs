@@ -25,6 +25,8 @@ public sealed partial class MultiverseService
         if (toMs is { } to && means.ReachMs is { } reach && world.CurrentDate.TotalMilliseconds - to > reach)
             return Outcome<Prepared>.Refuse(409, "toMs: longe demais para esse poder");
         if (_players.PauseRefusal() is not null) return Outcome<Prepared>.Refuse(409, "O mundo está parado por quem o administra. A passagem só se abre com o tempo correndo.");
+        if (voyager.SeenDeathPercent is { } seen && means.PowerId is { } power && PowerEffects.Find(world, power) is { } used
+            && PowerPriceView.RiskRefusal(PowerPriceView.OfUse(world, _library.ContextOf(world), npc, used), seen) is { } risen) return Outcome<Prepared>.Refuse(409, risen);
         var begun = means.Begin(world, _library.ContextOf(world), npc, toMs, toSeed, string.IsNullOrWhiteSpace(name) ? null : name.Trim());
         if (begun.IsSuccess && voyager.PlayerId is { } player && _simulation.PlayerPaused(world))
             _players.Execute(player, new PlayerCommandRequest(PlayerCommandKind.Speed, Speed: 1)); // parado por ele mesmo: abrir a passagem é soltar o tempo

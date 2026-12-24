@@ -189,7 +189,9 @@ func begin(trip: Dictionary, key: int) -> void:
 	mine.cover_wanted.connect(_carry.bind(trip, before, player))
 	mine.prepare(String(trip.title), trip.passage, key)
 	var power := String(trip.powerId)
-	var request: Callable = data.jump.bind(int(trip.atMs), player, true, "", power) if trip.kind == "jump" else data.enter.bind(String(trip.universeId), player, true, power)
+	var price: Variant = trip.passage.get("price") if trip.get("passage") is Dictionary else null
+	var seen: Variant = price.get("deathPercent") if price is Dictionary else null
+	var request: Callable = data.jump.bind(int(trip.atMs), player, true, "", power, seen) if trip.kind == "jump" else data.enter.bind(String(trip.universeId), player, true, power, seen)
 	var response: Dictionary = await request.call()
 	if not is_instance_valid(mine) or stage != mine:
 		return

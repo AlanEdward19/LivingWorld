@@ -57,13 +57,13 @@ public static class MultiverseEndpoints
 
         group.MapPost("/jump", (JumpRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
             Travel(http, config, audit, host, tokens, players, multiverse, request.NpcId, request.PlayerId, request.AsPlayer, "multiverse.jump", $"toMs={request.ToMs};enter={request.Enter}",
-                (source, voyager) => Reply(multiverse.Jump(request.ToMs, request.Enter, request.Name, source, With(voyager, request.PowerId)), r => r.Job is not null)));
+                (source, voyager) => Reply(multiverse.Jump(request.ToMs, request.Enter, request.Name, source, With(voyager, request.PowerId, request.SeenDeathPercent)), r => r.Job is not null)));
 
         group.MapPost("/enter", (EnterRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
             Travel(http, config, audit, host, tokens, players, multiverse, request.NpcId, request.PlayerId, request.AsPlayer, "multiverse.enter", $"universeId={request.UniverseId}",
                 (_, voyager) => voyager is { ByOrder: false, PlayerId: { } player } && multiverse.KnownLines(player)?.Any(l => l.Id == request.UniverseId) == false
                     ? Results.Json(new { error = "Seu personagem não conhece essa linha." }, statusCode: StatusCodes.Status409Conflict)
-                    : Reply(multiverse.Enter(request.UniverseId, With(voyager, request.PowerId)), job => !job.Done)));
+                    : Reply(multiverse.Enter(request.UniverseId, With(voyager, request.PowerId, request.SeenDeathPercent)), job => !job.Done)));
 
         group.MapPost("/universes", (CreateUniverseRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
             Write(http, config, audit, host, "multiverse.create", $"name={request.Name}", () => Reply(multiverse.CreateForeign(request), _ => false)));
@@ -101,7 +101,7 @@ public static class MultiverseEndpoints
     }
 
     /// <summary>Quem vai por conta própria diz com qual poder; por ordem, não há meio a escolher.</summary>
-    private static Voyager? With(Voyager? voyager, string? powerId) => voyager is { ByOrder: false } ? voyager with { PowerId = powerId } : voyager;
+    private static Voyager? With(Voyager? voyager, string? powerId, double? seen) => voyager is { ByOrder: false } ? voyager with { PowerId = powerId, SeenDeathPercent = seen } : voyager;
 
     /// <summary>O jogador do pedido (sessão ou, onde ela não é exigida, o id que ele diz ser); a recusa, se não dá para saber.</summary>
     private static IResult? PlayerOf(HttpContext http, PlayerSessionTokens tokens, PlayerAuthPolicy policy, string? playerId, out string player)

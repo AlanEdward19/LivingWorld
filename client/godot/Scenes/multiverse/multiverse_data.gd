@@ -97,13 +97,13 @@ func remove(id: String, pinned: bool = false) -> String:
 
 
 ## `as_player`: vai com o meio do próprio corpo (paga e arrisca); senão é ordem de quem criou o mundo. Sem `player_id`, só a câmera vai.
-## `power_id`: o poder (ou `object:<recurso>`) com que quem joga vai (#1167); vazio = o melhor que tiver.
-func jump(at_ms: int, player_id: String, as_player: bool, line_name: String = "", power_id: String = "") -> Dictionary:
-	return await _travel("/multiverse/jump", {"toMs": at_ms} if line_name == "" else {"toMs": at_ms, "name": line_name}, player_id, as_player, power_id)
+## `power_id`: o poder (ou `object:<recurso>`) com que quem joga vai (#1167); vazio = o melhor que tiver. `seen`: o risco de morrer que ele leu, em % (#1158).
+func jump(at_ms: int, player_id: String, as_player: bool, line_name: String = "", power_id: String = "", seen: Variant = null) -> Dictionary:
+	return await _travel("/multiverse/jump", {"toMs": at_ms} if line_name == "" else {"toMs": at_ms, "name": line_name}, player_id, as_player, power_id, seen)
 
 
-func enter(universe_id: String, player_id: String, as_player: bool, power_id: String = "") -> Dictionary:
-	return await _travel("/multiverse/enter", {"universeId": universe_id}, player_id, as_player, power_id)
+func enter(universe_id: String, player_id: String, as_player: bool, power_id: String = "", seen: Variant = null) -> Dictionary:
+	return await _travel("/multiverse/enter", {"universeId": universe_id}, player_id, as_player, power_id, seen)
 
 
 ## #1167: a passagem que o jogador abre, as que ele percebe, se já está sendo levado e se sabe que dia é.
@@ -121,9 +121,11 @@ func known(player_id: String) -> Dictionary:
 	return await api._fetch("/multiverse/known?playerId=" + player_id.uri_encode(), "multiverse-known", api._player_headers())
 
 
-func _travel(path: String, body: Dictionary, player_id: String, as_player: bool, power_id: String) -> Dictionary:
+func _travel(path: String, body: Dictionary, player_id: String, as_player: bool, power_id: String, seen: Variant) -> Dictionary:
 	if power_id != "":
 		body["powerId"] = power_id
+	if seen != null:
+		body["seenDeathPercent"] = seen
 	if player_id != "":
 		body["playerId"] = player_id
 		body["asPlayer"] = as_player
@@ -157,6 +159,7 @@ static func refusal(response: Dictionary) -> String:
 	if error == "":
 		return "A passagem não se abriu (erro %d)." % int(response.status)
 	var cut := error.find(": ")
-	if cut > 0 and not " " in error.substr(0, cut):
+	while cut > 0 and not " " in error.substr(0, cut): # o nome do campo (e o do tipo de recusa) é para quem lê o contrato
 		error = error.substr(cut + 2)
+		cut = error.find(": ")
 	return error[0].to_upper() + error.substr(1) + ("" if error.ends_with(".") else ".")

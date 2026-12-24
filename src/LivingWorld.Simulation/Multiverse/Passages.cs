@@ -60,6 +60,14 @@ public static class Passages
         if (npc.ControllerId is not null) world.SlowRequested = true;
     }
 
+    /// <summary>O uso de <paramref name="power"/> que abriu a passagem acabou de cobrar do corpo (#1158): essa ferida é preço, não agressão. Se matou, ela não começou.</summary>
+    internal static void Paid(WorldState world, NpcId id, string power)
+    {
+        if (world.Multiverse!.OngoingOf(id) is not { PausedMs: null, Step: PassageStep.Prepare } crossing || crossing.Source != power) return;
+        if (world.FindNpc(id) is not { IsAlive: true } npc) End(world, crossing);
+        else if (npc.Health != crossing.Health) world.TouchMultiverse().Put(crossing with { Health = npc.Health });
+    }
+
     /// <summary>Quem a abriu desiste (o jogador larga a tecla). Devolve por que já não dá, ou nulo.</summary>
     public static string? GiveUp(WorldState world, TickContext ctx, Npc npc)
     {
@@ -145,10 +153,15 @@ public static class Passages
         world.TouchMultiverse().Put(crossing);
         if (stage.Costs.Count > 0)
         {
-            var paid = ExtraordinaryInvocationEngine.PayCosts(world, ctx, npc, crossing.Source, stage.Costs);
+            var paid = ExtraordinaryInvocationEngine.PayCosts(world, ctx, npc, crossing.Source, stage.Costs, use: false); // a travessia é um uso só: quem cansa e fere é a abertura
             if (!paid.IsSuccess)
             {
                 Break(world, ctx, npc, crossing, BreakCause.Energy);
+                return;
+            }
+            if (!npc.IsAlive) // o preço da etapa o matou: a travessia acaba aqui, sem etapa nova para ninguém ver
+            {
+                End(world, crossing);
                 return;
             }
             crossing = crossing with { Costs = [.. crossing.Costs ?? [], .. paid.Value!], Health = npc.Health };
