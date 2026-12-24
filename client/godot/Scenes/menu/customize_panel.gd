@@ -232,12 +232,12 @@ func set_plan(index: int, plan: Dictionary, posts: int = 0) -> void:
 		return
 	if plan.is_empty():
 		list[index].erase("Plan")
-		if not list[index].has("MaxVacancies"):
-			list[index]["MaxVacancies"] = 6
 	else:
 		list[index]["Plan"] = plan
-		if posts > 0:
-			list[index].erase("MaxVacancies")
+	if posts > 0 and not plan.is_empty():
+		list[index].erase("MaxVacancies")
+	elif not list[index].has("MaxVacancies"): # sem posto de trabalho na planta, quem diz as vagas é a pessoa
+		list[index]["MaxVacancies"] = 6
 	wizard.edit(WorldEditor.with_workplaces(wizard.draft, list))
 	sync()
 

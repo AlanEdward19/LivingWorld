@@ -41,6 +41,7 @@ var room_pick: OptionButton
 var kind_pick: OptionButton
 var piece_pick: OptionButton
 var facing := 0
+var fresh := "" ## a letra do cômodo novo já escolhido e ainda sem célula pintada
 var level_row: HBoxContainer
 var shelf: TemplateShelf
 var tool_buttons: Dictionary = {}
@@ -177,6 +178,7 @@ func open(plan: Variant) -> void:
 		return
 	draft.open(plan)
 	level = 0
+	fresh = ""
 	changed()
 
 
@@ -208,11 +210,12 @@ func room_letter() -> String:
 
 func _on_room_picked(index: int) -> void:
 	if String(room_pick.get_item_metadata(index)) == "": # "+ Cômodo novo": a letra vale quando a primeira célula for pintada
-		var mark: String = draft.free_letter(level)
-		if mark == "":
+		fresh = draft.free_letter(level)
+		if fresh == "":
+			_sync_rooms() # acabaram as letras: volta a um cômodo que existe
 			return
 		room_pick.set_item_text(index, "Cômodo novo (pinte)")
-		room_pick.set_item_metadata(index, mark)
+		room_pick.set_item_metadata(index, fresh)
 	choose_tool("room")
 	_sync_kind()
 
@@ -232,16 +235,27 @@ func _on_cell(cell: Vector2i, dragging: bool) -> void:
 		"piece":
 			if dragging or not draft.inside(level, cell):
 				return
-			var there: int = draft.piece_at(level, cell)
+			var there := piece_under(cell)
 			if there >= 0:
 				draft.turn_piece(there)
 			elif piece_pick.selected >= 0:
 				draft.add_piece(String(catalog.keys()[piece_pick.selected]), level, cell, facing)
 		"drop":
-			var index: int = draft.piece_at(level, cell)
+			var index := piece_under(cell)
 			if index >= 0:
 				draft.remove_piece(index)
 	changed()
+
+
+## O móvel desenhado sobre a célula, em qualquer parte dele: a cama ocupa duas (-1 = nenhum).
+func piece_under(cell: Vector2i) -> int:
+	var at: int = draft.piece_at(level, cell)
+	var list: Array = draft.furniture()
+	for i in list.size():
+		if at < 0 and int(list[i].Floor) == level and cell in PlanCanvas.Footprint.cells(Vector2i(int(list[i].X), int(list[i].Y)),
+				PlanCanvas.Footprint.size_of(catalog.get(String(list[i].Id), {})), int(list[i].get("Facing", 0))):
+			at = i
+	return at
 
 
 func _on_edge(a: Vector2i, b: Vector2i) -> void:
@@ -305,6 +319,8 @@ func _sync() -> void:
 	width_spin.set_value_no_signal(bounds.x * PeriodArt.Grid.cell_meters)
 	depth_spin.set_value_no_signal(bounds.y * PeriodArt.Grid.cell_meters)
 	level = clampi(level, 0, draft.floors() - 1)
+	if canvas.level != level:
+		fresh = "" # o cômodo por pintar era do outro andar
 	canvas.level = level
 	for child in level_row.get_children():
 		child.queue_free()
@@ -329,9 +345,11 @@ func _sync_rooms() -> void:
 		var kind: String = draft.kind_of(level, marks[i])
 		room_pick.add_item("%d. %s" % [i + 1, kind.capitalize() if kind != "" else "Sem uso certo"])
 		room_pick.set_item_metadata(i, marks[i])
-	room_pick.add_item("+ Cômodo novo")
-	room_pick.set_item_metadata(room_pick.item_count - 1, "")
-	room_pick.select(maxi(marks.find(kept), 0))
+	if fresh in marks:
+		fresh = ""
+	room_pick.add_item("+ Cômodo novo" if fresh == "" else "Cômodo novo (pinte)")
+	room_pick.set_item_metadata(marks.size(), fresh)
+	room_pick.select(marks.size() if fresh != "" and kept == fresh else maxi(marks.find(kept), 0))
 	_sync_kind()
 
 

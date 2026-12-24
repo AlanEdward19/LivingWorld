@@ -70,9 +70,61 @@ func test_painting_opening_and_moving_change_only_the_drawing_they_should() -> v
 
 	draft.resize(3, 8)
 	eq(draft.size(), Vector2i(3, 8), "encolhe e estica")
-	eq(draft.door_cell(), Vector2i(2, 7), "a porta da frente continua na frente")
+	eq(draft.door_cell(), Vector2i(1, 7), "a porta da frente continua na frente, fora do canto (ali o servidor a recusa)")
 	for row in draft.block().Floors[0].Rows:
 		eq(String(row).length(), 3, "linhas do mesmo tamanho")
+
+
+## Mudar o tamanho não troca a porta de parede, não a deixa no canto (o servidor recusa) e não deixa a escada fora do desenho.
+func test_resizing_keeps_the_door_on_its_wall_and_the_stair_on_the_floor() -> void:
+	var draft := PlanDraft.new()
+	for case in [[Vector2i(0, 2), Vector2i(8, 7), Vector2i(0, 2)], [Vector2i(3, 0), Vector2i(8, 7), Vector2i(3, 0)], [Vector2i(5, 2), Vector2i(8, 7), Vector2i(7, 2)],
+			[Vector2i(5, 2), Vector2i(4, 3), Vector2i(3, 1)], [Vector2i(3, 4), Vector2i(8, 7), Vector2i(3, 6)], [Vector2i(3, 4), Vector2i(4, 5), Vector2i(2, 4)]]:
+		draft.open(PlanDraft.blank(6, 5))
+		draft.set_door(case[0])
+		draft.resize(case[1].x, case[1].y)
+		eq(draft.door_cell(), case[2], "porta em %s, planta de %s" % [case[0], case[1]])
+	draft.open(CreatorSteps.HOUSE)
+	draft.resize(4, 4)
+	check(draft.inside(0, draft.stair_cell()) and draft.stair_cell() != draft.door_cell(), "a escada volta para dentro: %s" % draft.stair_cell())
+
+
+## "+ Cômodo novo", o uso dele e só então a primeira célula: o uso fica no cômodo novo, e até lá o desenho segue servindo.
+func test_the_use_of_a_new_room_can_be_chosen_before_painting_it() -> void:
+	var editor := PlanEditor.new()
+	tree.root.add_child(editor)
+	editor.setup(_api(), SCENARIO, {})
+	editor.room_pick.select(1)
+	editor.room_pick.item_selected.emit(1)
+	editor.kind_pick.select(2)
+	editor.kind_pick.item_selected.emit(2)
+	eq(editor.draft.block().Floors[0].Rooms, {"a": "sala"}, "sem célula pintada, o cômodo ainda não vai para o desenho")
+	eq([editor.room_letter(), editor.kind_pick.get_item_text(editor.kind_pick.selected)], ["b", "Quarto"], "e continua escolhido, com o uso dele")
+	editor._on_cell(Vector2i(5, 0), false)
+	eq([editor.draft.letter(0, Vector2i(5, 0)), editor.draft.block().Floors[0].Rooms], ["b", {"a": "sala", "b": "quarto"}], "a primeira célula o põe na planta")
+	eq(editor.room_pick.get_item_text(editor.room_pick.item_count - 1), "+ Cômodo novo", "e dá para pedir outro")
+	editor.room_pick.select(2)
+	editor.room_pick.item_selected.emit(2)
+	editor.draft.add_floor()
+	editor.show_level(1)
+	eq(editor.room_letter(), "a", "o que não foi pintado não passa para o outro andar")
+	editor.free()
+
+
+## A cama ocupa duas células: as ferramentas de móvel valem em qualquer uma.
+func test_a_piece_answers_on_every_cell_it_covers() -> void:
+	var editor := PlanEditor.new()
+	tree.root.add_child(editor)
+	editor.setup(_api(), SCENARIO, {})
+	editor.choose_tool("piece")
+	editor.piece_pick.select(editor.catalog.keys().find("bed"))
+	editor._on_cell(Vector2i(2, 1), false)
+	editor._on_cell(Vector2i(2, 2), false)
+	eq(editor.draft.furniture(), [{"Id": "bed", "Floor": 0, "X": 2, "Y": 1, "Facing": 90}], "o clique nos pés gira a cama, em vez de pôr outra em cima")
+	editor.choose_tool("drop")
+	editor._on_cell(Vector2i(3, 1), false)
+	eq(editor.draft.furniture(), [], "e tira")
+	editor.free()
 
 
 func test_the_plan_survives_the_json_of_the_scenario_without_changing() -> void:
@@ -222,6 +274,27 @@ func test_the_powers_the_world_itself_uses_are_not_for_editing() -> void:
 	eq(editor.powers.size(), 1, "nem por um modelo")
 	editor.remove_power()
 	check("Nenhum poder seu; os de fábrica continuam." in _texts(editor.form), "e a tela diz que os de fábrica ficam")
+	editor.free()
+
+
+## O bloco que os mundos do menu trazem de verdade (#697): nenhum poder dele aparece como da pessoa, e as origens saem iguais.
+func test_the_menu_world_keeps_its_own_powers_whatever_the_player_does() -> void:
+	var menu := FileAccess.get_file_as_string("res://../../scenarios/extraordinary/menu.json")
+	eq(WorldEditor.read_powers(menu), [], "nada do menu é da pessoa")
+	eq(WorldEditor.factory_powers(menu).size(), JSON.parse_string(menu).Extraordinary.Descriptors.size(), "todos são de fábrica")
+	var with_one: String = WorldEditor.with_powers(menu, [{"Id": "Mão", "Source": "dom", "Effects": ["npc.health:+5"], "Mode": "Active"}])
+	var raw := JsonRaw.member(JsonRaw.member(menu, "Extraordinary"), "Origins")
+	check(raw != "" and raw in with_one, "as origens ficam no texto em que vieram")
+	eq(JSON.parse_string(WorldEditor.with_powers(with_one, [])), JSON.parse_string(menu), "tirar o da pessoa volta ao mundo de antes")
+
+
+## Um valor que a lista do servidor não tem (cenário escrito à mão) aparece como está, e não como "(qualquer)".
+func test_a_value_out_of_the_list_of_the_server_stays_in_sight() -> void:
+	var editor := PowerEditor.new()
+	tree.root.add_child(editor)
+	await editor.setup(_api({"error": null}), [{"Id": "Dois", "Source": "dom", "Effects": ["control.possess:Sleep:Work"], "Mode": "Active"}])
+	check("Sleep:Work" in _texts(editor.form), "o valor de duas ações")
+	eq(editor.powers[0].Effects, ["control.possess:Sleep:Work"], "sem trocar nada")
 	editor.free()
 
 
@@ -375,6 +448,9 @@ func test_the_drawn_plan_of_a_workplace_and_of_a_home_go_to_the_scenario() -> vo
 	eq(WorldEditor.emit(workplace.Plan), WorldEditor.emit(CreatorSteps.SHOP), "a planta inteira")
 	check(not workplace.has("MaxVacancies"), "as vagas passam a ser os postos da planta")
 	check(Kit.find_button(wizard.custom.building_rows, "Planta ✎") != null, "a linha mostra que tem planta própria")
+	wizard.custom.set_plan(0, PlanDraft.blank(), 0)
+	eq(WorldEditor.read_workplaces(wizard.draft)[0].get("MaxVacancies"), 6, "redesenhada sem posto de trabalho, as vagas voltam a ser ditas (senão o mundo não nasce)")
+	wizard.custom.set_plan(0, CreatorSteps.SHOP, 3)
 	wizard.custom.set_plan(0, {})
 	check(not WorldEditor.read_workplaces(wizard.draft)[0].has("Plan") and WorldEditor.read_workplaces(wizard.draft)[0].has("MaxVacancies"), "e volta à que o jogo escolhe")
 

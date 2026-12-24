@@ -329,6 +329,7 @@ public class DrawnPlanTests
     [InlineData("""{"Floors":[{"Rows":["aaa","aaa","aaa"]},{"Rows":["aaa","aaa","aa."]}],"Door":[1,2],"Stair":[0,0]}""", "contorno do térreo")]
     [InlineData("""{"Floors":[{"Rows":["aaa","aaa","aaa"],"Rooms":{"z":"sala"}}],"Door":[1,2]}""", "Plan.Floors[0].Rooms.z: não é uma letra desenhada")]
     [InlineData("""{"Floors":[{"Rows":["aaa","aaa","aaa"],"Doors":[[0,0,2,0]]}],"Door":[1,2]}""", "Plan.Floors[0].Doors[0]")]
+    [InlineData("""{"Floors":[{"Rows":["aaa","aaa","aaa"],"Walls":[[-2147483648,0,0,0]]}],"Door":[1,2]}""", "Plan.Floors[0].Walls[0]")]
     [InlineData("""{"Floors":[{"Rows":["aaa","aaa","aaa"]}],"Door":[1,2],"Furniture":[{"Id":"bed","Floor":1,"X":0,"Y":0}]}""", "o andar 1 não existe")]
     [InlineData("""{"Floors":[{"Rows":["aaa","aaa","aaa"]}],"Door":[1,2],"Roof":"flat"}""", "campo desconhecido")]
     [InlineData("""{"Floors":[{"Rows":["aaa","aaa",null]}],"Door":[1,2]}""", "Plan.Floors[0].Rows")]

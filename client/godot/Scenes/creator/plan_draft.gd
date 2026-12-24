@@ -32,9 +32,15 @@ func block() -> Dictionary:
 	var out := {"Floors": [], "Door": data.Door.duplicate()}
 	for floor_data in data.Floors:
 		var clean := {"Rows": floor_data.Rows.duplicate()}
+		var drawn := "".join(PackedStringArray(floor_data.Rows))
 		for key in ["Rooms", "Walls", "Doors"]:
 			if floor_data.has(key) and not floor_data[key].is_empty():
 				clean[key] = floor_data[key].duplicate(true)
+		for mark in clean.get("Rooms", {}).keys(): # o uso escolhido antes de pintar o cômodo ainda não é do desenho
+			if not (mark in drawn):
+				clean.Rooms.erase(mark)
+		if clean.has("Rooms") and clean.Rooms.is_empty():
+			clean.erase("Rooms")
 		out.Floors.append(clean)
 	if data.has("Stair"):
 		out["Stair"] = data.Stair.duplicate()
@@ -123,6 +129,7 @@ func _put(level: int, cell: Vector2i, mark: String) -> void:
 func resize(width: int, depth: int) -> void:
 	width = clampi(width, MIN_SIDE, MAX_SIDE)
 	depth = clampi(depth, MIN_SIDE, MAX_SIDE)
+	var facing := _street_side(door_cell())
 	for floor_data in data.Floors:
 		var rows: Array = []
 		for y in depth:
@@ -131,10 +138,33 @@ func resize(width: int, depth: int) -> void:
 				source += source[source.length() - 1]
 			rows.append(source.substr(0, width))
 		floor_data.Rows = rows
-	data.Door = [clampi(int(data.Door[0]), 0, width - 1), clampi(int(data.Door[1]), 0, depth - 1)]
-	if data.Door[1] < depth - 1 and inside(0, Vector2i(data.Door[0], data.Door[1] + 1)):
-		data.Door[1] = depth - 1 # a porta estava na frente e a frente andou
+	set_door(_door_on(facing, door_cell().clamp(Vector2i.ZERO, Vector2i(width - 1, depth - 1))))
+	if data.has("Stair") and not inside(0, stair_cell()):
+		data.Stair = _corner_for_stair()
 	_prune()
+
+
+## O lado da rua de uma célula do térreo; `ZERO` se ela não dá para fora.
+func _street_side(cell: Vector2i) -> Vector2i:
+	for step in [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.UP, Vector2i.LEFT]:
+		if inside(0, cell) and not inside(0, cell + step):
+			return step
+	return Vector2i.ZERO
+
+
+## A porta na mesma parede, que pode ter andado: a célula mais perto de `cell` que dá para a rua por esse lado só (no canto daria para dois, e o servidor recusa).
+func _door_on(facing: Vector2i, cell: Vector2i) -> Vector2i:
+	if facing == Vector2i.ZERO:
+		return cell
+	while inside(0, cell + facing):
+		cell += facing
+	var along := Vector2i(facing.y, facing.x).abs()
+	for away in MAX_SIDE:
+		for spot: Vector2i in [cell - along * away, cell + along * away]:
+			if inside(0, spot) and not inside(0, spot + facing) and spot != stair_cell() \
+					and inside(0, spot - facing) and inside(0, spot + along) and inside(0, spot - along):
+				return spot
+	return cell
 
 
 func add_floor() -> void:

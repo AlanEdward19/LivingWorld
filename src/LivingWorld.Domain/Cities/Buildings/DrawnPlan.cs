@@ -115,7 +115,7 @@ public sealed class DrawnPlan : IEquatable<DrawnPlan>
         foreach (var (name, edges) in new[] { ("Walls", floor.Walls), ("Doors", floor.Doors) })
             for (int i = 0; i < (edges?.Count ?? 0); i++)
             {
-                if (edges![i] is not { Count: 4 } e || Math.Abs(e[0] - e[2]) + Math.Abs(e[1] - e[3]) != 1) return $"{name}[{i}]: [x, y, x2, y2] de duas células vizinhas";
+                if (edges![i] is not { Count: 4 } e || Math.Abs((long)e[0] - e[2]) + Math.Abs((long)e[1] - e[3]) != 1) return $"{name}[{i}]: [x, y, x2, y2] de duas células vizinhas";
                 if (!Inside(floor, e[0], e[1]) || !Inside(floor, e[2], e[3])) return $"{name}[{i}]: as duas células precisam ser de dentro do prédio";
             }
 

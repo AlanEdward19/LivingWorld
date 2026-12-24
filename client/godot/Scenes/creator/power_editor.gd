@@ -312,6 +312,10 @@ func _field(field: Dictionary, value: String, on_change: Callable) -> Control:
 			pick.set_item_metadata(pick.item_count - 1, String(name))
 			if String(name) == value:
 				pick.select(pick.item_count - 1)
+		if value != "" and not field.values.any(func(name): return String(name) == value): # de um cenário escrito à mão: fica à vista, como está
+			pick.add_item(value)
+			pick.set_item_metadata(pick.item_count - 1, value)
+			pick.select(pick.item_count - 1)
 		pick.item_selected.connect(func(at: int): on_change.call(String(pick.get_item_metadata(at))))
 		return pick
 	var edit := LineEdit.new()
