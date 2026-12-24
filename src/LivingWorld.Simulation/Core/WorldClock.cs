@@ -60,6 +60,7 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
         {
             NpcWakeScheduler.CatchUpOnFineEntry(world); // #594: entrou no passo fino
             LivingWorld.Simulation.Extraordinary.Realtime.PowerWeakness.OnFineEntry(world); // #1155
+            LivingWorld.Simulation.Extraordinary.Realtime.PowerSun.OnFineEntry(world); // #1156
         }
         world.NoteStep(fine); // #771: do mundo, não do relógio: salvo no meio da hora e reaberto, ele não entra de novo
         if (world.OpeningPassMs is { } opening) // #290: a hora em que o mundo começa também tem a sua passada (antes a primeira era a da hora seguinte)

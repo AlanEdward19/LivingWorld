@@ -73,7 +73,7 @@ public sealed class EngineTruthProjectionTests
         var household = world.Households.Where(h => h.Dwelling is not null && h.Members.Count > 0).OrderBy(h => h.Id.Value).First();
         var members = household.Members.Select(m => world.FindNpc(m)!).Where(n => n.IsAlive).ToList();
         long tick = world.CurrentDate.TotalHours;
-        foreach (var npc in members) { npc.MoveTo(household.Location, tick); npc.SetCurrentAction(ActionType.Sleep, tick); }
+        foreach (var npc in members) { npc.ExitBuilding(); npc.MoveTo(household.Location, tick); npc.SetCurrentAction(ActionType.Sleep, tick); } // o corpo sai de onde estava
         bool Lit() => LivingScopeProjector.Build(world, scope).BuildingStates.Single(b => b.BuildingId == household.Dwelling!.Value.Value).Lit;
 
         Assert.True(ObservableProjector.IsNight(world));
