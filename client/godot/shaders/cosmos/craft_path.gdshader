@@ -16,9 +16,13 @@ uniform float marks[6]; // idem, os acontecimentos; negativo = nenhum
 uniform vec2 screen = vec2(1600.0, 900.0);
 uniform vec3 tint = vec3(0.5, 0.8, 1.0);
 uniform float presence = 1.0;
+uniform vec3 ship = vec3(0.0); // a nave, em unidades da cena
+uniform float trail = 4.0; // até que distância dela, em alturas da vista, a fita aparece
 varying float v_side;
 varying float v_t;
 varying float v_far;
+varying vec4 v_at;
+varying vec4 v_ship;
 
 vec3 place(float t) {
 	float gone = t <= 0.0 ? 0.0 : first * pow(whole / first, t);
@@ -37,6 +41,8 @@ void vertex() {
 	dir = normalize(dir + vec2(1e-6, 0.0));
 	a.xy += vec2(-dir.y, dir.x) / screen * 7.0 * UV.x * a.w;
 	POSITION = a;
+	v_at = a;
+	v_ship = PROJECTION_MATRIX * VIEW_MATRIX * vec4(ship, 1.0);
 	v_side = UV.x;
 	v_t = VERTEX.x;
 	v_far = min(a.w, b.w);
@@ -53,5 +59,7 @@ void fragment() {
 			glow += 1.6 * exp(-d * d - v_side * v_side * 5.0);
 		}
 	}
-	ALBEDO = tint * glow * presence * step(0.0, v_far);
+	vec2 off = (v_at.xy / max(v_at.w, 1e-6) - v_ship.xy / max(v_ship.w, 1e-6)) * vec2(screen.x / screen.y, 1.0) * 0.5;
+	float close = trail > 3.9 ? 1.0 : smoothstep(trail, 0.0, length(off)) * step(0.0, v_ship.w);
+	ALBEDO = tint * glow * presence * close * step(0.0, v_far);
 }

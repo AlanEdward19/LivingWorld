@@ -279,6 +279,148 @@ func test_an_order_shows_the_chance_before_and_after() -> void:
 	await _drop(v)
 
 
+## O céu cheio de quem administra: 32 naves, painel aberto, numa tela de 1280×720.
+func _full_sky(level: float) -> Node:
+	var v = await Kit.view(tree)
+	tree.root.size = Vector2i(1280, 720)
+	tree.root.content_scale_size = Vector2i(1280, 720) # a interface também: é o caso mais apertado
+	v.data.give = func(_p: String, _b: Dictionary) -> Dictionary: return {}
+	_send(v, {"timeMs": NOW, "lights": []}, Sample.fleet(NOW, 32))
+	v.hud.oversee(true)
+	Kit.put(v, level)
+	return v
+
+
+func test_with_32_voyages_the_list_scrolls_and_the_orders_stay_in_sight() -> void:
+	var before := [tree.root.size, tree.root.content_scale_size]
+	var v = await _full_sky(Scale.SYSTEM)
+	var orders = v.hud.orders
+	var settle := func() -> void:
+		for _i in 6:
+			v.step(Kit.DT)
+			await tree.process_frame
+	await settle.call()
+	var screen := Rect2(Vector2.ZERO, v.hud.size)
+	eq(v.hud.size, Vector2(1280, 720))
+	for id in ["craft-31", "craft-0", "craft-17"]:
+		v.choose({"kind": "craft", "id": id})
+		orders.said = "Abastecer: a chance de chegar era 11% e agora é 97%. Chega em 7,3 dias. " + id
+		orders.fill()
+		await settle.call()
+		check(screen.encloses(orders.get_global_rect()), "o painel cabe na tela: %s" % orders.get_global_rect())
+		for button in orders._buttons + [orders._hazard, orders._note]:
+			check(screen.encloses(button.get_global_rect()) and button.is_visible_in_tree(), "à vista: %s" % button.get_global_rect())
+		var on: Array = orders._list.get_children().filter(func(b: Button) -> bool: return b.button_pressed)
+		eq([orders.picked, on.size()], [id, 1], "a lista marca a escolhida")
+		check(orders._scroll.get_global_rect().grow(1.0).encloses(on[0].get_global_rect()), "e ela está à vista: %s em %s" % [on[0].get_global_rect(), orders._scroll.get_global_rect()])
+	check(orders._scroll.size.y < orders._list.size.y, "o resto se vê rolando")
+	orders._scroll.scroll_vertical = 0
+	orders.fill()
+	await settle.call()
+	eq(orders._scroll.scroll_vertical, 0, "uma leitura nova não tira a lista de onde se rolou")
+	_send(v, {"timeMs": NOW, "lights": []}, Sample.voyages(NOW))
+	await settle.call()
+	check(orders._scroll.size.y >= orders._list.size.y, "com uma só, nada rola")
+	tree.root.size = before[0]
+	tree.root.content_scale_size = before[1]
+	await _drop(v)
+
+
+func test_only_the_chosen_and_the_pointed_craft_show_the_whole_way() -> void:
+	var before := [tree.root.size, tree.root.content_scale_size]
+	var v = await _full_sky(Scale.SYSTEM)
+	v.hud.orders.pick("craft-3")
+	v.craft.chosen = "craft-5"
+	var whole := func() -> Array:
+		var out: Array = []
+		for id in v.craft._nodes:
+			var path = v.craft._nodes[id].path
+			if path.visible and path.material_override.get_shader_parameter("trail") > 3.9:
+				out.append(id)
+		return out
+	for level in [Scale.PLANET, Scale.SYSTEM, 2.4]:
+		Kit.put(v, level)
+		_run(v, 0.5)
+		eq(whole.call(), ["craft-3", "craft-5"], "nível %.1f" % level)
+		for id in v.craft._nodes:
+			var path = v.craft._nodes[id].path
+			if id in ["craft-3", "craft-5"] or not path.visible:
+				continue
+			check(level > Scale.PLANET, "perto do planeta, o das outras some")
+			check(path.material_override.get_shader_parameter("presence") <= Craft.FAINT, "fraco")
+			eq(path.material_override.get_shader_parameter("trail"), Craft.TRAIL, "e curto")
+	v.craft.chosen = ""
+	_run(v, 0.5)
+	eq(whole.call(), ["craft-3"], "tirou o cursor, volta a um só")
+	tree.root.size = before[0]
+	tree.root.content_scale_size = before[1]
+	await _drop(v)
+
+
+func test_a_craft_behind_the_planet_has_no_name_and_no_click() -> void:
+	var v = await Kit.view(tree)
+	_send(v, Sample.lights(NOW))
+	Kit.put(v, Scale.PLANET)
+	var id: String = v.data.universe.body
+	var way: Vector3 = v.data.crafts[0].way
+	var named := func() -> bool: return v.hud.labels.any(func(l: Dictionary) -> bool: return l.text == "Brilho novo")
+	var planet: Vector3 = v.bodies.on_screen[id].way
+	for side in [1.0, -1.0]: # a luz do outro lado do planeta, e a luz entre ele e a câmera
+		v.data.crafts[0].way = (planet * side + v.camera.basis.x * 0.05).normalized()
+		v.step(Kit.DT)
+		var s: Dictionary = v.craft.seen["light-7"]
+		check(s.at.distance_to(v.bodies.on_screen[id].at) < v.bodies.on_screen[id].px, "na tela, em cima do disco")
+		eq([s.show > 0.2, named.call(), v.pick(s.at).get("kind", "") == "craft"], [side < 0.0, side < 0.0, side < 0.0], "atrás" if side > 0.0 else "na frente")
+	v.data.crafts[0].way = way
+	await _drop(v)
+
+
+func test_a_name_needs_a_light_that_can_be_seen_and_told_apart() -> void:
+	var before := [tree.root.size, tree.root.content_scale_size]
+	var v = await _full_sky(Scale.PLANET)
+	var names := func() -> Array: return v.hud.labels.filter(func(l: Dictionary) -> bool: return l.text.begins_with("Nave de")).map(func(l: Dictionary) -> String: return l.text)
+	eq(names.call(), [], "junto do planeta, as que estão a semanas daqui não têm brilho nem nome")
+	Kit.put(v, Scale.SYSTEM)
+	check(names.call().size() > 3, "no sistema, têm")
+	v.hud.orders.pick("craft-9")
+	Kit.put(v, 2.4)
+	eq(names.call(), [Voyage.label(v.craft_of("craft-9"), v.now_ms)], "das estrelas são um ponto só: fica o nome da escolhida")
+	tree.root.size = before[0]
+	tree.root.content_scale_size = before[1]
+	await _drop(v)
+
+
+func test_names_never_cover_each_other_nor_another_point() -> void:
+	var before := [tree.root.size, tree.root.content_scale_size]
+	var v = await _full_sky(Scale.SYSTEM)
+	var font: Font = v.hud.get_theme_default_font()
+	var box := func(l: Dictionary) -> Rect2: return Rect2(l.at - Vector2(0.0, 14.0), Vector2(font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x, 18.0))
+	for level in [Scale.SYSTEM, 2.2, 2.4]:
+		for id in ["craft-4", "craft-9"]:
+			v.hud.orders.picked = id
+			Kit.put(v, level)
+			var name: String = Voyage.label(v.craft_of(id), v.now_ms)
+			var seen: Dictionary = v.craft.seen.get(id, {"show": 0.0})
+			for a in v.hud.labels.size():
+				var l: Dictionary = v.hud.labels[a]
+				for b in range(a + 1, v.hud.labels.size()):
+					check(not box.call(l).intersects(box.call(v.hud.labels[b])), "%s sobre %s" % [l.text, v.hud.labels[b].text])
+				if l.strong:
+					continue
+				for other in v.craft.seen:
+					if v.craft.seen[other].show >= 0.2 and Voyage.label(v.craft_of(other), v.now_ms) != l.text:
+						check(not box.call(l).has_point(v.craft.seen[other].at), "%s tapa a nave %s" % [l.text, other])
+			if seen.show > 0.2 and Rect2(140, 130, 640, 480).has_point(seen.at):
+				check(v.hud.labels.any(func(l: Dictionary) -> bool: return l.strong and l.text == name), "a escolhida tem nome (%s, nível %.1f)" % [id, level])
+	var first: Array = v.hud.labels.duplicate(true)
+	v.data.crafts.reverse()
+	v.step(0.0)
+	eq(v.hud.labels.map(func(l: Dictionary) -> String: return l.text), first.map(func(l: Dictionary) -> String: return l.text), "a ordem da lista não troca os nomes")
+	tree.root.size = before[0]
+	tree.root.content_scale_size = before[1]
+	await _drop(v)
+
+
 func test_something_that_happens_in_view_is_marked_unless_effects_are_calm() -> void:
 	var v = await Kit.view(tree)
 	v.data.give = func(_p: String, _b: Dictionary) -> Dictionary: return {}

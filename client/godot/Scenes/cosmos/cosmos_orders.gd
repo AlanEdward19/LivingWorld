@@ -10,6 +10,8 @@ var view
 var picked := "" ## a viagem escolhida
 var said := "" ## a resposta da última ordem
 var waiting := false
+var _scroll: ScrollContainer ## só a lista rola: as ordens e a resposta ficam sempre à vista
+var _reveal := 0 ## quadros em que a escolhida ainda é trazida para dentro da lista
 var _list: VBoxContainer
 var _orders: VBoxContainer
 var _hazard: OptionButton
@@ -28,8 +30,12 @@ func _init() -> void:
 	head.text = "Viagens a caminho"
 	head.add_theme_font_size_override("font_size", 19)
 	column.add_child(head)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(_scroll)
 	_list = VBoxContainer.new()
-	column.add_child(_list)
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_list)
 	_orders = VBoxContainer.new()
 	column.add_child(_orders)
 	var row := HBoxContainer.new()
@@ -71,10 +77,35 @@ func craft() -> Dictionary:
 	return {}
 
 
+## Escolhe uma viagem, pela lista ou clicando na nave.
+func pick(id: String) -> void:
+	if id != picked:
+		said = ""
+	picked = id
+	_reveal = 2
+	fill()
+
+
+## A altura que o painel pode ter: a lista fica com o que as ordens e a resposta deixam. Chamado a cada quadro com o painel aberto.
+func fit(room: float) -> void:
+	var others: float = get_combined_minimum_size().y - _scroll.custom_minimum_size.y
+	var tall := clampf(room - others, 60.0, maxf(_list.get_combined_minimum_size().y, 60.0)) if _list.get_child_count() > 0 else 0.0
+	if absf(tall - _scroll.custom_minimum_size.y) > 0.5:
+		_scroll.custom_minimum_size.y = tall
+		_reveal = 2
+		reset_size()
+	elif _reveal > 0:
+		_reveal -= 1
+		for button in _list.get_children():
+			if button.button_pressed:
+				_scroll.ensure_control_visible(button)
+
+
 ## Refaz a lista com o que o servidor disse por último.
 func fill() -> void:
 	if craft().is_empty():
 		picked = view.data.overseen[0].id if not view.data.overseen.is_empty() else ""
+		_reveal = 2
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
@@ -87,10 +118,7 @@ func fill() -> void:
 		button.text = "%s  ·  chance de chegar: %s" % [c.name, Voyage.percent(c.chance)]
 		button.tooltip_text = "Ver e seguir"
 		button.pressed.connect(func() -> void:
-			picked = c.id
-			said = ""
-			view.choose({"kind": "craft", "id": c.id})
-			fill())
+			view.choose({"kind": "craft", "id": c.id})) # e a vista a escolhe aqui (`pick`)
 		_list.add_child(button)
 	if _hazard.item_count != view.data.hazards.size():
 		_hazard.clear()

@@ -244,6 +244,15 @@ func follow_craft(id: String) -> void:
 		camera.keep_with(_craft_at)
 
 
+## A nave escolhida: a que a câmera segue, a da ficha aberta ou a do painel de quem administra; "" = nenhuma.
+func picked_craft() -> String:
+	if not tracking.is_empty():
+		return tracking.id
+	if hud.card.visible and hud.card.shown.get("kind", "") == "craft":
+		return hud.card.shown.id
+	return hud.orders.picked if hud.orders != null and hud.orders.visible else ""
+
+
 func release_craft() -> void:
 	tracking = {}
 	_falling = 0.0
@@ -441,7 +450,8 @@ func draw(window: Vector2, delta: float) -> void:
 	lights.update(model, camera, window, clock, bodies.ground.light)
 	if craft != null:
 		craft.calm = host.calm()
-		craft.update(data.crafts, model, camera, window, now_ms, clock, delta)
+		craft.picked = picked_craft()
+		craft.update(data.crafts, model, camera, bodies, window, now_ms, clock, delta)
 	hud.follow(delta)
 
 
@@ -484,6 +494,8 @@ func choose(what: Dictionary) -> void:
 		return
 	hud.card.show_for(what)
 	go_to(what)
+	if what.get("kind", "") == "craft" and hud.orders != null and hud.orders.visible:
+		hud.orders.pick(what.id)
 	if what.get("kind", "") == "universe":
 		universe_chosen.emit(String(what.id))
 

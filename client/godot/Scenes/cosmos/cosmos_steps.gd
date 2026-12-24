@@ -1,7 +1,7 @@
 extends RefCounted
 ## #689: passos de captura e medida do cosmos (`--steps "cosmos:planeta;shot:..."`). Sem as rotas no servidor, usam o exemplo do contrato.
 ## `cosmos:<lugar>[,chave=valor…]`; lugares: regiao, planeta, noite, sistema, cinturao, estrela, buraco, aneis, estrelas, galaxia, multiverso,
-## cometa, gigante, nave (segue a que estiver a caminho; `anos` = uma de exemplo, a tantos anos de chegar, `luz` = só o que se vê daqui), casa (volta e fecha), viagem (sobe tudo e volta, medindo cada quadro). Chaves: yaw e pitch (graus), nivel, hora, nitidez (1 = prende a
+## cometa, gigante, nave (segue a que estiver a caminho; `anos` = uma de exemplo, a tantos anos de chegar, `luz` = só o que se vê daqui, `naves` = quantas, `painel` = com o de quem administra), casa (volta e fecha), viagem (sobe tudo e volta, medindo cada quadro). Chaves: yaw e pitch (graus), nivel, hora, nitidez (1 = prende a
 ## resolução da janela, 0 = deixa a placa decidir).
 
 const Sample := preload("res://Scenes/cosmos/cosmos_sample.gd")
@@ -113,10 +113,19 @@ static func _craft(app, view, extra: Dictionary) -> void:
 		var now: float = view.host.now_ms()
 		var years: float = extra.get("anos", 0.02)
 		data.lights = Voyage.lights(read, Sample.lights(now, extra.get("luz", 0.0) > 1.5, years))
-		data.overseen = Voyage.voyages(read, Sample.voyages(now, years))
+		data.overseen = Voyage.voyages(read, Sample.fleet(now, int(extra.get("naves", 1.0)), years))
 		data.underway = data.overseen.size()
 		data.overseeing = not extra.has("luz")
 		data._pick_crafts()
+	if extra.has("painel"):
+		view.hud._offer_orders(true)
+		view.hud.oversee(true)
+		data.overseeing = true # também sem o token: a lista é a de exemplo
+		data._pick_crafts()
+	if extra.has("nivel"): # sem seguir nenhuma: o céu cheio, da altura pedida
+		await go(app, view, {"level": extra.nivel, "yaw": extra.get("yaw", 0.0), "pitch": extra.get("pitch", 0.0)})
+		print("cosmos: naves=%d nivel=%.2f draw_calls=%d" % [data.crafts.size(), view.camera.level, view.draw_calls()])
+		return
 	view.choose({"kind": "craft", "id": data.crafts[0].id})
 	view.camera.yaw_goal = deg_to_rad(extra.get("yaw", 0.0))
 	view.camera.pitch_goal = deg_to_rad(extra.get("pitch", 0.0))
