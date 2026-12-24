@@ -564,6 +564,19 @@ public enum WorldEventKind
     /// <summary>#166: por medo da doença, uma casa com doente se fechou — payload: <c>casaId|quemDecidiuId|doenteId|doençaId</c>.</summary>
     HouseholdQuarantined,
 
+    /// <summary>#179: nasceu um animal de tração numa casa — payload: <c>animalId|espécie|casaId|cidadeId</c>.</summary>
+    DraftAnimalBorn,
+
+    /// <summary>#179: morreu um animal de tração — payload: <c>animalId|espécie|casaId|cidadeId|causa (fome, velhice, doenca, solto)</c>.</summary>
+    DraftAnimalDied,
+
+    /// <summary>#179: uma casa vendeu um animal de tração a outra — payload: <c>animalId|espécie|casaVendedoraId|casaCompradoraId|preço</c>.</summary>
+    DraftAnimalSold,
+
+    /// <summary>#115: a cidade ficou anos seguidos longe demais da referência da própria cultura e quem vive nela passou a se
+    /// reconhecer como outro povo — payload: <c>culturaNovaId|cidadeId|culturaMaeId|distancia (pontos)|pessoas</c>.</summary>
+    CultureEmerged,
+
     /// <summary>#151: o corpo não dá mais para o trabalho pesado e a pessoa larga o ofício — payload: <c>npcId|capacidade (0–100)</c>.</summary>
     RetiredFromWork,
 

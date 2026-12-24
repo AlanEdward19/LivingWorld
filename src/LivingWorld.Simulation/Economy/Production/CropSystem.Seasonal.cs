@@ -63,7 +63,7 @@ public sealed partial class CropSystem
                 if (field.LastSeedSown > 0 && field.Development >= ag.DevelopmentToMaturity && month >= ag.EarliestRipeningMonth && month < ag.FailMonth)
                 {
                     double climate = world.ClimateFactorAt(farm.Location, tick) / 1000.0;
-                    field.Ripen(tick, (long)Math.Floor(field.EffectiveSeedMilli / 1000.0 * ag.YieldPerSeed * climate));
+                    field.Ripen(tick, (long)Math.Floor(field.EffectiveSeedMilli / 1000.0 * ag.YieldPerSeed * climate * SoilFactor(world, farm)));
                 }
             }
             else if (field.Status == CropStatus.Mature)
@@ -240,7 +240,8 @@ public sealed partial class CropSystem
         double labor = 0;
         foreach (var npc in workers)
             labor += AttributeMechanic.StrengthMultiplier(world, npc) * BodyMechanic.WorkCapacityMultiplier(world, npc)
-                * world.OntogenyRules.FineMotorWorkFactor(npc.Development); // AD-163: a mão ainda inábil ceifa menos
+                * world.OntogenyRules.FineMotorWorkFactor(npc.Development) // AD-163: a mão ainda inábil ceifa menos
+                * LivingWorld.Simulation.Invention.Transport.ReapingGain(world, workers, npc, farm.Location); // #179: quem tem carro tira o feixe da roça mais depressa
         labor *= ToolMechanic.OutputFactor(world, farm, workers.Count); // sem foice e sega a ceifa anda devagar (AD-144)
         // AD-180: grão molhado não se corta (o que fica em pé debulha); a luz do dia limita a jornada
         labor *= Climate.WeatherNow.CanReap(world, farm.Location) ? Climate.WeatherNow.DaylightFactor(world) : 0;
