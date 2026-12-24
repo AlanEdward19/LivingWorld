@@ -401,7 +401,7 @@ func most_drop() -> float:
 ## A sola acompanha a água do telhado; na ponta do beiral, a da água à frente: reta, o bico do pé entraria nela.
 func tilt() -> Basis:
 	var s := Hull.slope(skin, at.x, at.z)
-	if s == Vector2.ZERO and shuffling():
+	if s == Vector2.ZERO and shuffling() and not skin.stepped: # o degrau da platibanda não é inclinação
 		for k: float in [0.08, 0.16, 0.3]:
 			s = Hull.slope(skin, at.x - _out.x * k, at.z - _out.y * k)
 			if s != Vector2.ZERO:
