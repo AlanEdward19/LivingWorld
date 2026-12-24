@@ -10,6 +10,7 @@ namespace LivingWorld.Simulation.Observation;
 public sealed class TenureTally(WorldState world) : IWorldEventSink
 {
     private readonly SortedDictionary<string, int> _moves = new(StringComparer.Ordinal);
+    private readonly HashSet<long> _onHouse = [], _onLand = []; // empréstimos com casa ou terra em garantia
     public int Openings { get; private set; }
     public int Defaults { get; private set; }
     public int Judged { get; private set; }
@@ -45,6 +46,11 @@ public sealed class TenureTally(WorldState world) : IWorldEventSink
             people += h.Members.Count;
             if (h.IsHomeless) street += h.Members.Count;
         }
+        foreach (var loan in world.Credit?.Loans ?? [])
+        {
+            if (loan.House > 0) _onHouse.Add(loan.Id);
+            if (loan.Parcel > 0) _onLand.Add(loan.Id);
+        }
         PersonYears += people / (double)world.Calendar.MonthsPerYear;
         HomelessDays += street * (double)world.Calendar.DaysPerMonth;
     }
@@ -56,6 +62,6 @@ public sealed class TenureTally(WorldState world) : IWorldEventSink
         var homes = world.Titles?.Homes ?? [];
         int common = homes.Count(t => t.Owner == HomeTitle.Commune), let = homes.Count(t => t.Rent > 0);
         return string.Create(CultureInfo.InvariantCulture,
-            $"posse seed={seed} aberturas={Openings} calotes={Defaults} calotes_pessoa_ano={Defaults / Math.Max(1, PersonYears):0.00000} corte={Judged} dias_sem_teto_pessoa_ano={HomelessDays / Math.Max(1, PersonYears):0.000} terra_particular={mine:0.00} rendas={LandRents} casas={homes.Count} casas_comuna={common} alugadas={let} {string.Join(' ', _moves.Select(m => $"{m.Key}={m.Value}"))}");
+            $"posse seed={seed} aberturas={Openings} garantia_casa={_onHouse.Count} garantia_terra={_onLand.Count} calotes={Defaults} calotes_pessoa_ano={Defaults / Math.Max(1, PersonYears):0.00000} corte={Judged} dias_sem_teto_pessoa_ano={HomelessDays / Math.Max(1, PersonYears):0.000} terra_particular={mine:0.00} rendas={LandRents} casas={homes.Count} casas_comuna={common} alugadas={let} {string.Join(' ', _moves.Select(m => $"{m.Key}={m.Value}"))}");
     }
 }
