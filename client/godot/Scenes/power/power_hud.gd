@@ -32,6 +32,7 @@ var energy_max := 0.0
 var charging := false
 var form_id := ""
 var form_left_ms := -1.0
+var weak := "" ## o que enfraquece o corpo agora, como ele o sente (#1155)
 var selected := 0
 var page := 0
 var held := false ## a tecla dos poderes está segurada: os números estão armados
@@ -86,6 +87,7 @@ func set_view(view: Dictionary) -> void:
 		forms.append({"id": String(raw.id), "name": label_of(raw, String(look.get("name", ""))), "color": form_color(look), "known": bool(raw.get("known", true)),
 			"active": bool(raw.get("active", false)), "usable": bool(raw.get("usable", true)), "ready_ms": float(raw.get("readyInMs", 0)), "why": reason(raw.get("refusal")),
 			"note": _form_note(raw)})
+	weak = weakness(view.get("weakened"))
 	energy_max = float(view.get("energyMax", 0.0))
 	form_left_ms = float(view.formEndsInMs) if view.get("formEndsInMs") != null else -1.0
 	selected = clampi(selected, 0, maxi(powers.size() - 1, 0))
@@ -195,6 +197,17 @@ static func ceiling(effects: Variant) -> float:
 		if String(token).begins_with("movement.ascend:"):
 			top = maxf(top, String(token).get_slice(":", 1).to_float())
 	return top
+
+
+## O que o enfraquece mais agora: "Fraco 60%", com o tipo quando ele já descobriu o que é; "" = nada.
+static func weakness(raw: Variant) -> String:
+	var most := {}
+	for item in raw if raw is Array else []:
+		if most.is_empty() or float(item.get("strength", 0.0)) > float(most.get("strength", 0.0)):
+			most = item
+	if most.is_empty():
+		return ""
+	return "Fraco %d%%%s" % [roundi(float(most.get("strength", 0.0))), " (%s)" % label_of({"id": most.type}).to_lower() if most.get("type") is String else ""]
 
 
 ## O nome que o motor diz (`name`, campo opcional), o do bloco `Presentation` (`known`) ou, na falta dos dois, o id escrito como gente
@@ -338,6 +351,8 @@ func _foot() -> String:
 	if _hint_left > 0.0 and hint != "":
 		return hint
 	var out: Array[String] = []
+	if weak != "":
+		out.append(weak)
 	if not powers.is_empty():
 		out.append("%s+1–%d usar" % [PlayPrefs.label("power"), mini(powers.size() - page * PAGE, PAGE)])
 	if energy_max > 0.0:
@@ -345,7 +360,9 @@ func _foot() -> String:
 	if forms.size() > 1:
 		out.append("%s formas" % PlayPrefs.label("forms"))
 	if flying:
-		return "%s subir   %s descer (segure)" % [PlayPrefs.label("jump"), PlayPrefs.label("descend")]
+		out = ["%s subir   %s descer (segure)" % [PlayPrefs.label("jump"), PlayPrefs.label("descend")]]
+		if weak != "":
+			out.push_front(weak)
 	return "   ".join(out)
 
 
