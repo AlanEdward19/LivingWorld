@@ -120,7 +120,7 @@ public sealed class ServiceSystem : ISimulationSystem
         foreach (var home in world.Households)
         {
             if (home.IsEmpty || home.Dwelling is null || home.PendingRelocationCity is not null) continue;
-            if (world.FindNpc(home.Head) is not { IsAlive: true, Service: null } head || IsChild(world, head)) continue;
+            if (world.FindNpc(home.Head) is not { IsAlive: true, Service: null, ControllerId: null } head || IsChild(world, head)) continue; // #923: tomar criado é de quem conduz
             if (CustomOf(world, head) is not { } custom) continue;
             int kids = 0, hands = 0, frail = 0, serving = 0, living = 0;
             long purse = 0;
@@ -129,7 +129,7 @@ public sealed class ServiceSystem : ISimulationSystem
                 if (world.FindNpc(id) is not { IsAlive: true } m) continue;
                 living++;
                 if (m.Service is not null) { serving++; continue; }
-                purse += m.Wallet.Amount;
+                if (m.ControllerId is null) purse += m.Wallet.Amount; // #923: o dinheiro de quem é conduzido não banca criado novo
                 int age = m.AgeYears(world.CurrentDate);
                 if (age <= childMax) kids++;
                 else if (world.LifeStageRules.LifeStageOf(age) == LifeStage.Elder) frail++;
@@ -177,7 +177,13 @@ public sealed class ServiceSystem : ISimulationSystem
     /// <summary>A virada do contrato: a soldada do ano, e a decisão de ficar mais um ano preso ou ficar livre para namorar.</summary>
     private static void Renew(WorldState world, TickContext ctx, Npc npc)
     {
-        if (!PayWage(world, ctx, npc)) { End(world, ctx, npc, "sem-paga"); return; }
+        bool paid = PayWage(world, ctx, npc);
+        if (npc.ControllerId is not null) // #923: largar o serviço ou se prender por mais um ano é de quem conduz
+        {
+            npc.SetService(npc.Service! with { BoundUntilTick = ctx.CurrentTick });
+            return;
+        }
+        if (!paid) { End(world, ctx, npc, "sem-paga"); return; }
         var custom = CustomOf(world, npc)!;
         if (npc.AgeYears(world.CurrentDate) >= custom.LeaveAge) { End(world, ctx, npc, "idade"); return; }
         bool ready = npc.PlayerCharacterOf is not null // o costume não prende mais um ano o personagem de um jogador
@@ -201,6 +207,7 @@ public sealed class ServiceSystem : ISimulationSystem
         {
             if (paid >= due) break;
             if (world.FindNpc(memberId) is not { IsAlive: true, Service: null } payer || payer.Wallet.Amount <= 0) continue;
+            if (payer.ControllerId is not null && memberId != home.Head) continue; // #923: quem é conduzido só paga o criado que tomou como chefe
             long take = Math.Min(due - paid, payer.Wallet.Amount);
             if (!payer.TryDebitWallet(new Money(take)).IsSuccess) continue;
             npc.CreditWallet(new Money(take));
@@ -216,6 +223,7 @@ public sealed class ServiceSystem : ISimulationSystem
         if (CustomOf(world, npc) is null) return "idade";
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } home || !HasMaster(world, home)) return "casa-acabou";
         if (home.IsHomeless) return "casa-acabou";
+        if (npc.ControllerId is not null) return null; // #923: o resto é decisão, e a decisão é de quem conduz
         if (npc.PregnantUntil is not null || HasChildHere(world, npc)) return "gravidez";
         // a casa dele ficou só com crianças: ele é preciso lá
         if (world.FindHousehold(new HouseholdId(npc.Service!.Origin)) is { IsEmpty: false } origin && origin.City == npc.City

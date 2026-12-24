@@ -100,6 +100,12 @@ public static class ReturnNews
     internal static bool Sees(WorldState world, Npc observer, Npc npc)
     {
         if (observer.CurrentAction == ActionType.Sleep || npc.CurrentAction == ActionType.Sleep) return false;
+        return Near(world, observer, npc);
+    }
+
+    /// <summary>Juntos: no mesmo prédio, ou os dois na rua a até <see cref="PlayerRules.SightCells"/> células.</summary>
+    internal static bool Near(WorldState world, Npc observer, Npc npc)
+    {
         if (observer.Interior is not null || npc.Interior is not null) return observer.Interior?.Building == npc.Interior?.Building;
         var p = observer.CurrentLocation;
         var q = npc.CurrentLocation;

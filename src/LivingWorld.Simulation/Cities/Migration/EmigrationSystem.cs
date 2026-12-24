@@ -60,6 +60,7 @@ public sealed class EmigrationSystem : ISimulationSystem
     /// casa que dependa dele (filho dele na casa, ou casa sem outro adulto com criança).</summary>
     private static bool MayLeave(WorldState world, EmigrationRules rules, Npc npc, WorldDate now)
     {
+        if (npc.ControllerId is not null) return false; // #923: ir embora é de quem conduz
         if (npc.Service is not null || npc.Employer is not null || npc.CourtingWith is not null || npc.PregnantUntil is not null) return false;
         int age = npc.AgeYears(now);
         if (age < rules.MinAgeYears || age > rules.MaxAgeYears) return false;
@@ -109,12 +110,9 @@ public sealed class EmigrationSystem : ISimulationSystem
     private static void MoveTo(WorldState world, TickContext ctx, Npc npc, CityId destination)
     {
         LeaveHome(world, ctx, npc);
-        var household = new Household(world.NextHouseholdIdAndAdvance(), npc.CurrentLocation, npc.Id, [npc.Id], city: npc.City);
-        world.AddHousehold(household);
-        npc.JoinHousehold(household.Id);
-        household.BeginRelocation(destination);
+        SoloHousehold.Found(world, npc).BeginRelocation(destination);
         npc.SetCurrentAction(ActionType.Travel, ctx.CurrentTick);
-        ctx.LogEvent(WorldEventKind.Emigrated, $"{npc.Id.Value}|{destination.Value}", sourceSystem: SystemName);
+        ctx.LogEvent(WorldEventKind.Emigrated, $"{npc.Id.Value}|{destination.Value}|{npc.City.Value}", sourceSystem: SystemName);
     }
 
     /// <summary>Sai do mundo simulado: o dinheiro fica com quem ele deixa (um adulto da casa, senão os herdeiros); o caso
@@ -130,7 +128,7 @@ public sealed class EmigrationSystem : ISimulationSystem
         npc.LeaveWorld(world.CurrentDate);
         world.AliveNpcIndex.OnDied(npc);
         world.ForgetHealthOf(npc.Id);
-        ctx.LogEvent(WorldEventKind.Emigrated, $"{npc.Id.Value}|fora", sourceSystem: SystemName);
+        ctx.LogEvent(WorldEventKind.Emigrated, $"{npc.Id.Value}|fora|{npc.City.Value}", sourceSystem: SystemName);
         if (npc.Household is { } homeId && world.FindHousehold(homeId) is { } home)
         {
             HouseholdHead.Leave(world, home, npc);

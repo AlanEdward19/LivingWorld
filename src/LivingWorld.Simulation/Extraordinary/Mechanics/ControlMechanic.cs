@@ -138,14 +138,7 @@ public sealed class ControlMechanic : ExtraordinaryMechanic
     internal static void ApplyPossessionResistance(WorldState world, TickContext ctx)
     {
         if (!world.Extraordinary.Enabled) return;
-        bool any = false;
-        foreach (var carrier in world.ExtraordinaryCarriers) any |= carrier.PossessedBy is not null;
-        if (!any) return;
-
-        foreach (var hostState in world.ExtraordinaryCarriers
-                     .Where(item => item.PossessedBy is not null)
-                     .OrderBy(item => item.CarrierId.Value)
-                     .ToList())
+        foreach (var hostState in PossessedHosts(world))
         {
             if (world.FindNpc(hostState.CarrierId) is not { IsAlive: true } host) continue;
             if (!IsPossessed(world, host)) continue;
@@ -158,6 +151,16 @@ public sealed class ControlMechanic : ExtraordinaryMechanic
             }
             TryResist(world, hostState, host, ctx);
         }
+    }
+
+    /// <summary>Os possuídos por poder, em ordem de id. Toda hora: sem ninguém possuído não monta a consulta (#765).</summary>
+    private static ExtraordinaryCarrierState[] PossessedHosts(WorldState world)
+    {
+        var carriers = world.ExtraordinaryCarriers;
+        for (int i = 0; i < carriers.Count; i++)
+            if (carriers[i].PossessedBy is not null)
+                return carriers.Where(item => item.PossessedBy is not null).OrderBy(item => item.CarrierId.Value).ToArray();
+        return [];
     }
 
     /// <summary>A pessoa venceu a posse por poder: o corpo volta a ela, o fato fica no cânone.</summary>

@@ -160,6 +160,13 @@ public sealed class MaterializationSystem : ISimulationSystem
         return Result<Npc>.Ok(npc);
     }
 
+    /// <summary>#908: a pessoa volta ao agregado dentro de um dia, pela varredura diária (<see cref="Tick"/>), e um domicílio dela a seguraria aqui? Com as famílias do
+    /// agregado (#212) não segura: a casa volta com ela.</summary>
+    internal static bool ReturnsToPoolToday(WorldState world, Npc npc) =>
+        world.CityRules.Enabled && world.PoolLife?.Families is null && npc is { MaterializedAtTick: { } since, Development: null, ControllerId: null }
+        && world.CurrentDate.TotalHours + world.Calendar.HoursPerDay - since >= world.CityRules.MaterializationIdleTicksBeforeEligible
+        && !HasFormalRole(world, npc.Id);
+
     /// <summary>#212: o que a cidade viveu vira lembrança de quem tinha idade.</summary>
     private static void Remind(WorldState world, City city, IReadOnlyList<Npc> people)
     {
@@ -176,6 +183,7 @@ public sealed class MaterializationSystem : ISimulationSystem
         var npc = world.FindNpc(npcId);
         if (npc is null || !npc.IsAlive) return Result<Unit>.Fail("Npc: não existe ou está morto");
         if (npc.MaterializedAtTick is null) return Result<Unit>.Fail("Npc: não veio do pool agregado, não elegível");
+        if (npc.ControllerId is not null) return Result<Unit>.Fail("Npc: conduzido por um jogador, não elegível"); // #908: a pessoa sumia do mundo com o jogador nela
         if (npc.Development is not null) return Result<Unit>.Fail("Npc: criança em desenvolvimento não vai ao pool agregado (Fase 21)");
         if (npc.Service is not null) return Result<Unit>.Fail("Npc: serve na casa de outra família, não elegível"); // #192: o contrato e a casa ficariam sem ele
         if (world.PoolLife?.Families is not null) return PoolFamilies.Return(world, npc); // #212: a casa volta inteira ou não volta
