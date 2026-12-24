@@ -206,6 +206,25 @@ public sealed class WaterErrandTests
         Assert.NotEqual(called, Assert.Single(world.Encounters!.Items).Actor);
     }
 
+    /// <summary>#187: com a informação a distância, a criança com sede é notada até <c>NoticeRangeM</c>, não só no contato do dia a dia. Com o
+    /// limite do contato, os filhos de quem trabalha longe morriam de sede sem ninguém saber.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_lives_within_the_notice_range_hears_of_the_thirsty_child(bool within)
+    {
+        var (world, _, home, child, _, _) = LoneChild(PresenceRules.Default);
+        long nearest = world.Households.Where(h => h.Id != home.Id && !h.IsEmpty && h.City == home.City)
+            .Select(h => LivingWorld.Simulation.Invention.Messages.Meters(world, home.Location, h.Location)).Min();
+        world.UseInvention(world.InventionRules! with { Signals = new() { ContactM = 0, NoticeRangeM = (int)(within ? nearest : nearest - 1) } });
+        child.SetThirst(3, Now(world));
+
+        WaterErrand.Cry(world, Context(world), child, Now(world));
+
+        Assert.True(nearest > 0, "ninguém mora na mesma célula");
+        Assert.Equal(within ? 1 : 0, world.Encounters?.Items.Count ?? 0);
+    }
+
     /// <summary>A criança chamou, e quem foi chamado já saiu com o cântaro.</summary>
     private static (WorldState World, Household Home, Npc Child, Npc Bearer) OnTheRoad()
     {
