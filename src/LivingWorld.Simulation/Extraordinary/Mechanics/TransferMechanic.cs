@@ -70,7 +70,7 @@ public sealed class TransferMechanic : ExtraordinaryMechanic
             int moved = ExtraordinaryMechanicSupport.ScaledAmount(amount, resolution);
             // ADR-0073: tirar a saúde de alguém é ferir, e só passa adiante o que saiu dele; tirar outra coisa deixa mágoa
             if (fromTarget && stat == NpcStatAccessors.Health && donor.Id != recipient.Id)
-                moved = PowerCombat.Wounds(ctx.World, ctx.Tick, recipient, donor, ctx.DamageType ?? "", moved);
+                moved = PowerCombat.Wounds(ctx.World, ctx.Tick, recipient, donor, ctx.DamageType ?? "", moved, ctx.Invocation.PowerId);
             else
             {
                 stat.SubtractRaw(donor, moved, tick);

@@ -195,7 +195,9 @@ public sealed record EventInvolved(
     string? Outcome = null,
     bool RecordOnly = false,
     string? Motive = null,
-    long? WorkId = null);
+    long? WorkId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    long? WellId = null);
 
 /// <summary>Planta e andares de um prédio (pura do id, tipo e orientação): guardada por chave para não regerar todo tick.</summary>
 /// <summary>#226: <c>GroundWalls</c> são as paredes de fora do térreo (uma por aresta da borda, sem a abertura) e <c>GroundDoors</c> a abertura da porta: a parede

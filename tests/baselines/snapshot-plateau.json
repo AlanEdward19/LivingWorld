@@ -85,6 +85,11 @@
       "SlopePerYear": 2E-05,
       "SlopeError": 0.00046
     },
+    "Diseases": {
+      "BytesPerAlive": 15,
+      "SlopePerYear": 0.00227,
+      "SlopeError": 0.00214
+    },
     "EconomyRules": {
       "BytesPerAlive": 7.4,
       "SlopePerYear": 2E-05,

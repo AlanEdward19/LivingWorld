@@ -31,7 +31,7 @@ internal static class SpareRoom
         if (!world.StreetsOn || !world.StreetRules.VentureIsWork || OpenHouses.RulesOf(world) is not { WorkshopInside: true } rules) return null;
         int need = Math.Max(1, workers) * rules.CellsPerWorker;
         var busy = new HashSet<long>();
-        foreach (var work in world.Ground!.Builds) busy.Add(work.Building);
+        foreach (var work in world.Ground!.Builds) if (!work.IsWater) busy.Add(work.Building); // o poço do quintal (#194) não ocupa a casa
 
         var home = founder.Household is { } h ? world.FindHousehold(h) : null;
         if (home?.Dwelling is { } own && world.FindBuilding(own) is { UnderWork: null, Position: not null } house && !busy.Contains(own.Value)

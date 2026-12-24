@@ -5,6 +5,7 @@ extends Node3D
 ## AD-188: da pessoa selecionada sai também um tracejado até o alvo da ação ou da intenção que o motor diz (`actionTarget`,
 ## `intentTarget` "tipo:id"), com um anel no alvo; sem alvo do motor, nada.
 
+const Grid := preload("res://Scenes/grid.gd")
 const REFRESH := 0.2
 const Y := 0.05
 const COLOR := Color(1.0, 0.97, 0.82, 0.5)
@@ -58,15 +59,15 @@ func rebuild(ids: Array, nodes: Dictionary) -> void:
 			continue
 		var points: PackedVector3Array = actor.walk.remaining(actor.position)
 		for i in points.size() - 1:
-			var a := Vector3(points[i].x, Y, points[i].z)
-			var b := Vector3(points[i + 1].x, Y, points[i + 1].z)
+			var a := Grid.on_ground(points[i], Y)
+			var b := Grid.on_ground(points[i + 1], Y)
 			var length := a.distance_to(b)
 			if length < 0.02:
 				continue
 			var basis := Basis.looking_at((b - a) / length, Vector3.UP) * Basis.from_scale(Vector3(0.06, 0.01, length))
 			transforms.append(Transform3D(basis, (a + b) / 2.0))
 		var end: Vector3 = points[points.size() - 1]
-		transforms.append(Transform3D(Basis.from_scale(Vector3(0.22, 0.012, 0.22)), Vector3(end.x, Y, end.z))) # chegada
+		transforms.append(Transform3D(Basis.from_scale(Vector3(0.22, 0.012, 0.22)), Grid.on_ground(end, Y))) # chegada
 		drawn_for.append(id)
 	var multi := _instance.multimesh
 	if multi.instance_count != transforms.size():
@@ -86,8 +87,8 @@ func _target(transforms: Array, id: int, nodes: Dictionary) -> void:
 	var point: Vector3 = target_of.call(id)
 	if point == Vector3.INF:
 		return
-	var a := Vector3(actor.position.x, Y, actor.position.z)
-	var b := Vector3(point.x, Y, point.z)
+	var a := Grid.on_ground(actor.position, Y)
+	var b := Grid.on_ground(point, Y)
 	var length := a.distance_to(b)
 	if length < 0.3:
 		return

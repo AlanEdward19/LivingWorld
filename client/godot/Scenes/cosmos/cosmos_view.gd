@@ -28,6 +28,10 @@ const Sound := preload("res://Scenes/cosmos/cosmos_sound.gd")
 
 const HANDOVER := 0.14 ## nível em que o 3D do mapa já deu lugar à foto dele no chão do planeta
 const HANDOVER_FROM := 0.07 ## e em que a troca começa; antes disso o planeta é o fundo do mapa
+const CITY_FROM := 1.6 ## #1087: abaixo deste nível, a caminho de casa, a cidade de destino é pedida
+const CITY_HOLD := 0.17 ## e a câmera não desce daqui (uns 3 km, a vila é um ponto) enquanto ela não está montada
+const CITY_PATIENCE_S := 12.0 ## servidor que não responde: depois disto a viagem termina no mapa, como antes
+const CITY_SAY_S := 1.0
 const REFRESH_EVERY_S := 30.0 ## o servidor é relido com a vista aberta
 const WARM_FRAMES := 3 ## quadros desenhados por baixo do mapa, para a placa compilar os shaders antes da passagem
 const PICK_PX := 26.0
@@ -52,6 +56,11 @@ var now_ms := 0.0
 var hour := 12.0
 var hovered := {}
 var to_city := "" ## cidade em que a viagem para casa termina
+var _asked := "" ## #1087: a cidade já pedida para esta descida
+var _arrival := 0 ## 0 = esperando a cidade, 1 = montada, a foto dela sai, 2 = pode descer
+var _waited := 0.0
+var _returning := false ## desistiu da cidade: o mapa do mundo ainda está voltando
+var _map_low := 0.0 ## onde a descida acabava antes de a cidade ser o destino
 var cover := 0.0 ## 0..1: quanto do mapa está coberto
 
 var _port: SubViewport
@@ -219,6 +228,7 @@ func step(delta: float) -> void:
 	if _since_read >= REFRESH_EVERY_S:
 		_since_read = 0.0
 		data.refresh(model.body_id if model.at_home() else "", now_ms)
+	_approach(delta)
 	camera.step(delta, now_ms, hour)
 	if camera.level <= camera.low and camera.goal <= camera.low and model.on_home_body():
 		_land()
@@ -245,6 +255,60 @@ func step(delta: float) -> void:
 	draw(window, delta)
 	ground.follow(shown, cover >= 1.0, bodies.ground.lit, delta, bodies.ground.scene_light)
 	sound.follow(u, model, host.muted(), delta)
+
+
+## #1087: a cidade de destino monta por trás do espaço, enquanto ainda é um ponto no planeta, e a câmera só chega perto com ela pronta. Quem
+## já está baixo demais para esconder a montagem segue como antes.
+func _approach(delta: float) -> void:
+	if _asked != "" and to_city != _asked and (cover >= 1.0 or _arrival < 2): # já à vista e pronta, ela fica: a roda só ajusta a altura
+		_asked = ""
+		_returning = true
+		_waited = 0.0
+		if camera.route.get("level") == camera.low:
+			camera.route["level"] = _map_low
+		camera.low = _map_low
+		host.leave_city()
+	if _returning: # quem desistiu não vê a cidade pela metade: só a descida espera o mapa voltar; subir e girar seguem livres
+		_waited += delta
+		_returning = to_city == "" and not host.map_ready() and _waited < CITY_PATIENCE_S
+		camera.hold = CITY_HOLD if _returning else -INF
+		if _returning and not camera.travelling() and camera.goal < CITY_HOLD:
+			go_home() # a roda pediu para descer: a descida continua sozinha assim que der
+	if to_city == "":
+		return
+	if _asked == "":
+		if cover >= 1.0 and model.on_home_body() and camera.level <= CITY_FROM and camera.level > CITY_HOLD:
+			_asked = to_city
+			_arrival = 0
+			_waited = 0.0
+			_map_low = camera.low
+			camera.hold = CITY_HOLD
+			host.call_city(to_city)
+		return
+	if _arrival == 2:
+		return
+	if _arrival == 0:
+		if host.city_ready(_asked):
+			_arrival = 1
+			host.settle_city()
+			camera.low = model.scale.level_below(host.view_height())
+			camera.route["level"] = camera.low
+			ground.renew(bodies.ground.lit)
+		elif camera.level - CITY_HOLD < 0.01:
+			if _waited < CITY_SAY_S and _waited + delta >= CITY_SAY_S:
+				hud.say("Chegando a %s…" % name_of({"kind": "city", "id": _asked}))
+			_waited += delta
+			if _waited >= CITY_PATIENCE_S:
+				_arrival = 2
+				camera.hold = -INF
+				host.city_late(name_of({"kind": "city", "id": _asked}))
+		return
+	var to: Vector2 = host.map_camera().offset # o mapa passou a olhar a cidade: a vista vai junto, ainda do alto
+	camera.map_offset = camera.map_offset.lerp(to, 1.0 - exp(-6.0 * delta))
+	if camera.map_offset.distance_to(to) < 0.5 and not ground.developing():
+		camera.map_offset = to
+		_arrival = 2
+		camera.hold = -INF
 
 
 func draw(window: Vector2, delta: float) -> void:

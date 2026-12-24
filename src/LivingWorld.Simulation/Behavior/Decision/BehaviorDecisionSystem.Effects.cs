@@ -453,6 +453,7 @@ public sealed partial class BehaviorDecisionSystem
         {
             if (cut > 0) LivingWorld.Simulation.Invention.PersonalCarry.FeltCargoCut(world, npc, household, market.Location, cut, cargoStart - cargo);
             LivingWorld.Simulation.Invention.InventionMarket.NoteTrip(world, household, market.Location, cargoStart, cargo, cut); // AD-153
+            if (cargoStart != long.MaxValue) LivingWorld.Simulation.Invention.Transport.Bought(world, npc, household, market.Location, cargoStart - cargo); // #179: a compra pesa na volta
             if (cut > 0 && world.InventionRules!.MarketTrip.ReturnByLeftUnits)
             {
                 world.Invention!.SetLeftUnitsAtMarket(household.Id.Value, econ.FoodResourceId, leftFood);

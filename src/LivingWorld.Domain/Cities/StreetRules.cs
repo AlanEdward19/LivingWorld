@@ -247,6 +247,7 @@ public sealed partial record StreetRules(
     public static StreetRules Default { get; } = new()
     {
         Places = PlaceRules.Default,
+        Wells = WellRules.Default,
         OpenHouses = new(),
     };
 

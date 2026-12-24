@@ -478,6 +478,13 @@ public sealed partial class PlayerCommandGateway(
         }
     }
 
+    /// <summary>#956: a pose sem comando: não anda, não para e não entra no registro.</summary>
+    public PlayerPose? Pose(string playerId)
+    {
+        lock (library.Gate)
+            return PlayerCommands.ControlledBy(host.Current, playerId) is null ? null : PoseOf(host.Current, playerId);
+    }
+
     /// <summary>#248: a máscara de passos ao redor do corpo (a regra do chão do motor: parede, porta, soleira, canto, entre prédios, borda) e
     /// quantas pessoas a célula comporta: o cliente prevê o passo consultando isto, sem regra própria. <c>x</c>/<c>y</c> é a célula do canto
     /// de cima à esquerda; <c>mask</c>, <c>size</c>×<c>size</c> linha a linha, um bit por vizinha (<c>(dy+1)*3+(dx+1)</c>). Nulo sem corpo.</summary>
