@@ -725,6 +725,10 @@
               "string"
             ]
           },
+          "asPlayer": {
+            "default": false,
+            "type": "boolean"
+          },
           "playerId": {
             "type": [
               "null",
@@ -1851,6 +1855,10 @@
       },
       "StartIncursionRequest": {
         "properties": {
+          "asPlayer": {
+            "default": false,
+            "type": "boolean"
+          },
           "causeId": {
             "type": [
               "null",

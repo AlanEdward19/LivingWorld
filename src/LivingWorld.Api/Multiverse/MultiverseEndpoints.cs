@@ -63,11 +63,11 @@ public static class MultiverseEndpoints
         group.MapGet("/incursions", () => Results.Ok(multiverse.Incursions()));
 
         group.MapPost("/incursions", (StartIncursionRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
-            Travel(http, config, audit, host, tokens, players, multiverse, null, request.PlayerId, asPlayer: false, "multiverse.incursion.start", $"universeId={request.UniverseId};causeId={request.CauseId};force={request.Force}",
+            Travel(http, config, audit, host, tokens, players, multiverse, null, request.PlayerId, request.AsPlayer, "multiverse.incursion.start", $"universeId={request.UniverseId};causeId={request.CauseId};force={request.Force}",
                 (_, voyager) => Reply(multiverse.StartIncursion(request, voyager), _ => false)));
 
         group.MapPost("/incursions/{id}/mend", (string id, MendIncursionRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
-            Travel(http, config, audit, host, tokens, players, multiverse, null, request.PlayerId, asPlayer: false, "multiverse.incursion.mend", $"id={id};amount={request.Amount}",
+            Travel(http, config, audit, host, tokens, players, multiverse, null, request.PlayerId, request.AsPlayer, "multiverse.incursion.mend", $"id={id};amount={request.Amount}",
                 (_, voyager) => Reply(multiverse.MendIncursion(id, request.Amount, voyager), _ => false)));
 
         group.MapPost("/incursions/{id}/end", (string id, EndIncursionRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>

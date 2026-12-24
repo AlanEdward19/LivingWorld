@@ -26,10 +26,12 @@ public sealed record IncursionStageView(string Id, string Name, long AtMs, doubl
 /// <param name="CauseId">A causa declarada no cenário (admin); nulo = a de ordem.</param>
 /// <param name="Force">A força (admin); nula = a da causa.</param>
 /// <param name="PlayerId">Quem joga: rasga com o corpo que conduz.</param>
-public sealed record StartIncursionRequest(Guid? UniverseId = null, string? CauseId = null, double? Force = null, string? PlayerId = null);
+/// <param name="AsPlayer">O pedido vale como o do jogador (paga e rola), mesmo vindo com o token de admin (como em <see cref="JumpRequest"/>).</param>
+public sealed record StartIncursionRequest(Guid? UniverseId = null, string? CauseId = null, double? Force = null, string? PlayerId = null, bool AsPlayer = false);
 
 /// <param name="Amount">Quanto tirar da força (admin); nulo = tudo.</param>
-public sealed record MendIncursionRequest(double? Amount = null, string? PlayerId = null);
+/// <param name="AsPlayer">O pedido vale como o do jogador, com o que ele tem na mão ou no poder, mesmo vindo com o token de admin.</param>
+public sealed record MendIncursionRequest(double? Amount = null, string? PlayerId = null, bool AsPlayer = false);
 
 public sealed record EndIncursionRequest(string OutcomeId);
 

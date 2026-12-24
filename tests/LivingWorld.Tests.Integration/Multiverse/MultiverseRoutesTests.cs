@@ -114,6 +114,9 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await anyone.PostAsJsonAsync("/multiverse/incursions", new { })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await anyone.PostAsJsonAsync("/multiverse/incursions", new { playerId = "sem-corpo" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync("/multiverse/incursions", new { causeId = "nada" })).StatusCode);
+        // #1078: quem joga sozinho tem também o token de admin; o pedido como jogador vale pelo corpo que ele conduz, não pela ordem
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync("/multiverse/incursions", new { playerId = "sem-corpo", asPlayer = true })).StatusCode);
+        Assert.Empty((await Json(await anyone.GetAsync("/multiverse/incursions"))).AsArray());
         var started = await admin.PostAsJsonAsync("/multiverse/incursions", new { });
         Assert.Equal(HttpStatusCode.OK, started.StatusCode);
         var view = await Json(started);
@@ -125,6 +128,7 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await anyone.PostAsJsonAsync($"/multiverse/incursions/{id}/mend", new { })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await anyone.PostAsJsonAsync($"/multiverse/incursions/{id}/end", new { outcomeId = "evitada" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync($"/multiverse/incursions/{id}/end", new { outcomeId = "nada" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync($"/multiverse/incursions/{id}/mend", new { playerId = "sem-corpo", asPlayer = true })).StatusCode);
         var mended = await Json(await admin.PostAsJsonAsync($"/multiverse/incursions/{id}/mend", new { }));
         Assert.Equal(("ended", "averted"), (mended["stage"]!.GetValue<string>(), mended["outcomeKind"]!.GetValue<string>()));
         Contract("multiverse-incursion-ended", mended);
