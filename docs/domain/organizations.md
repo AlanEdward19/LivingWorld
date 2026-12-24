@@ -77,6 +77,20 @@ As magnitudes do preset são suposição declarada. A guilda não fixa preço ne
 não mudam nada que se meça. O ensino muda: quem era criança chega ao fim com 4,3 ± 0,3 pontos a mais no ofício (50,3 → 54,6; 20 de
 20 sementes). O socorro e o aval pesam quando falta tudo, e é isso que os testes com gente arruinada mostram.
 
+**Um século** (20 sementes, a mesma vila com e sem a guilda completa, média das dez décadas ± erro padrão da diferença;
+`OrganizationCenturyReport`):
+
+| | Sem guilda | Com guilda | Diferença |
+| --- | --- | --- | --- |
+| Vivos na vila | 166,7 | 172,9 | +6,2 ± 1,9 (maior em 15/20) |
+| Perícia no ofício | 76,7 | 81,1 | +4,3 ± 0,3 (20/20) |
+| Dias de fome crítica por pessoa-ano | 0,44 | 0,50 | +0,06 ± 0,07 |
+| Dias sem emprego por pessoa-ano | 33,3 | 37,3 | **+4,0 ± 1,7 (pior em 16/20)** |
+| Bolsa | 6.552 | 6.255 | −297 ± 206 |
+
+Toda vila chega ao ano 100 com uma guilda viva, que trocou de líder 6,5 vezes em média (de 3 a 10); nenhuma vila acaba, em nenhum dos
+braços. O desemprego um pouco maior vem junto com mais adultos no ofício (+1,9 ± 0,8); a causa não foi isolada.
+
 ## Ver também
 - [society.md](society.md) — o contexto coletivo
 - [economy.md](economy.md) — a moeda que entra e sai da caixa
