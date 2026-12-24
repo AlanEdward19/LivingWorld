@@ -17,7 +17,13 @@ Toda casa e toda parcela de terra arável têm um dono a cada tick: uma pessoa o
 - **Terra** = renda de um ano × 15. A renda é 10% da última colheita que cabe à parcela.
 
 ## Como a posse muda (`PropertyTransferred`)
-- **Jogador:** a casa de quem é conduzido não compra nem troca de casa sozinha, e ele não compra terra sem ordem.
+- **Jogador:** a família de quem é conduzido não compra nem troca de casa sozinha; a casa e a terra dele não são vendidas
+  nem alugadas sem ele, e ele não compra terra sem ordem.
+- **Preso e sequestrado (#165):** continuam donos, mas não compram, vendem nem alugam até sair. A casa vazia deles espera.
+  O aluguel que já corria continua, a favor ou contra eles.
+- **Velho que vai morar com parente (#760):** leva a despensa e continua dono da casa vazia, que pode vender ou alugar.
+- **Poço, prédio público e rua (#194, #790):** tomam a célula, não a terra: a parcela é demarcada ao lado, com os
+  mesmos hectares e o mesmo dono.
 - **Venda:** quem entra numa casa vazia compra, aluga, ou mora de graça se é parente do dono. Cada família dona pensa
   em trocar uma vez por ano: por casa maior, mais perto do trabalho ou herdada.
 - **Terra:** uma parcela por mês e por cidade. Vende antes quem tem parcela de dívida atrasada, depois a comuna, até
@@ -29,6 +35,8 @@ Toda casa e toda parcela de terra arável têm um dono a cada tick: uma pessoa o
 ## Morar (`HouseOccupied`)
 O aluguel sai da família para o dono todo mês. Com mais de 3 meses de atraso, ou com a casa penhorada, a família tem
 30 dias para achar outra: vazia, de parente, ou de favor na menos cheia. Ninguém fica sem teto ao fim do prazo.
+Quem junta os meses devidos antes dele paga e fica. O jogador vê o aviso, o que deve e os dias que faltam: a mensagem
+quando chega e na última semana, a barra e a lista de metas (`homeNotice` em `GET /players/{id}/time`).
 
 ## Crédito e corte
 - Se a oficina não basta, o fundador dá a casa ou a parcela em garantia: o teto do empréstimo sobe e o medo do credor cai.

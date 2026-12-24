@@ -30,27 +30,33 @@ internal static class HouseMarket
         return false;
     }
 
+    /// <summary>A pessoa pode comprar, vender ou alugar agora: viva, livre (#165: quem está preso ou sequestrado continua dono, mas não negocia) e
+    /// sem jogador que a conduza (a ordem é dele).</summary>
+    private static bool Deals(WorldState world, long npc) =>
+        world.FindNpc(new NpcId(npc)) is { IsAlive: true, ControllerId: null } n && !world.IsHeld(n.Id);
+
     /// <summary>O trato possível desta família com o dono da casa vazia; nulo se não há (o preço e o aluguel não cabem).</summary>
     public static HomeOffer? OfferFor(WorldState world, Household household, Building house, double demand)
     {
         if (world.Titles?.HomeOf(house.Id.Value) is not { } title) return new HomeOffer("", 0, 0, 0);
         string tie = Deeds.TieOf(world, title.Owner, household);
         if (tie.Length > 0) return new HomeOffer(tie, 0, 0, 0);
+        if (Deeds.Alive(world, title.Owner) && !Deals(world, title.Owner)) return null; // a casa espera o dono poder tratar dela
         long price = HousePricing.Of(world, house, demand), rent = HousePricing.RentOf(world, price);
         long means = PavingDecision.MeansOf(world, household.Id.Value) - ReserveOf(world);
-        if (means >= price && Deeds.Alive(world, household.Head.Value) && !Conducted(world, household))
+        if (means >= price && Deals(world, household.Head.Value) && !Conducted(world, household))
             return new HomeOffer("venda", price, 0, price / (double)Math.Max(1, world.StreetRules.PaybackYears));
         if (rent <= world.EconomyRules.Tenure!.MaxRentShare * IncomeOf(world, household) || means >= 12 * rent)
             return new HomeOffer("aluguel", 0, rent, 12 * rent);
         return title.Owner == HomeTitle.Commune && household.Dwelling is null ? new HomeOffer("abrigo", 0, 0, 0) : null;
     }
 
-    /// <summary>O salário do mês de quem trabalha na casa.</summary>
+    /// <summary>O salário de hoje (#170) de quem trabalha na casa; o de quem está preso não conta.</summary>
     public static long IncomeOf(WorldState world, Household household)
     {
         long sum = 0;
         foreach (var id in household.Members)
-            if (world.FindNpc(id) is { IsAlive: true, Employer: not null } npc) sum += world.EconomyRules.WageByProfession.GetValueOrDefault(npc.Profession.Id);
+            if (!world.IsHeld(id) && world.FindNpc(id) is { IsAlive: true, Employer: not null } npc) sum += LivingWorld.Simulation.Economy.Labor.WageMarket.MonthlyOf(world, npc);
         return sum;
     }
 
@@ -73,17 +79,31 @@ internal static class HouseMarket
         foreach (var t in world.TitleBook.Homes)
         {
             if (t.Rent <= 0 || t.Occupant < 0 || world.FindHousehold(new HouseholdId(t.Occupant)) is not { IsEmpty: false } home
-                || world.FindActiveCity(home.City) is not { } city) continue;
-            if (PavingDecision.PayFrom(world, ctx, city, [t.Occupant], t.Rent))
-            {
-                Deeds.PayOwner(world, ctx, t.Owner, t.City, t.Rent);
-                home.PayRent();
-                continue;
-            }
+                || world.FindActiveCity(home.City) is null) continue;
+            if (t.LeaveBy != 0 && home.RentArrearsMonths > 0 ? Settle(world, ctx, t, home, 1) : Pay(world, ctx, t, home, t.Rent)) continue;
             int arrears = home.RecordUnpaidRent();
             ctx.LogEvent(WorldEventKind.RentUnpaid, $"{t.Occupant}|{t.Building}|{t.Rent}|{arrears}", sourceSystem: TenureSystem.SystemName);
             if (arrears > rules.GraceMonths && t.LeaveBy == 0) t.LeaveBy = ctx.CurrentTick + (long)rules.NoticeDays * world.Calendar.HoursPerDay;
         }
+    }
+
+    /// <summary>O que a família com aviso de despejo deve: os meses atrasados.</summary>
+    public static long Owed(HomeTitle title, Household home) => title.Rent * home.RentArrearsMonths;
+
+    private static bool Pay(WorldState world, TickContext ctx, HomeTitle t, Household home, long amount)
+    {
+        if (world.FindActiveCity(home.City) is not { } city || !PavingDecision.PayFrom(world, ctx, city, [home.Id.Value], amount)) return false;
+        Deeds.PayOwner(world, ctx, t.Owner, t.City, amount);
+        home.PayRent();
+        return true;
+    }
+
+    /// <summary>Quem recebeu o aviso por atraso e junta o que deve antes do prazo fica na casa.</summary>
+    private static bool Settle(WorldState world, TickContext ctx, HomeTitle t, Household home, int newMonths = 0)
+    {
+        if (t.Rent <= 0 || home.RentArrearsMonths == 0 || !Pay(world, ctx, t, home, Owed(t, home) + newMonths * t.Rent)) return false;
+        t.LeaveBy = 0;
+        return true;
     }
 
     /// <summary>Quem tem ordem de saída procura casa todo dia: uma vazia com trato possível, a de um parente com vaga. No fim do prazo vai de favor
@@ -95,6 +115,7 @@ internal static class HouseMarket
         {
             if (t.LeaveBy == 0 || t.Occupant < 0 || world.FindHousehold(new HouseholdId(t.Occupant)) is not { IsEmpty: false } home
                 || home.Dwelling?.Value != t.Building) continue;
+            if (Settle(world, ctx, t, home)) continue;
             tenants ??= HousePricing.Tenants(world);
             bool last = ctx.CurrentTick + world.Calendar.HoursPerDay >= t.LeaveBy;
             double demand = HousePricing.Demand(world, home.City, tenants);
@@ -207,7 +228,7 @@ internal static class HouseMarket
                 total++;
                 if (p.Owner == HomeTitle.Commune) continue;
                 owned++;
-                if (offered is null && world.FindNpc(new NpcId(p.Owner)) is not { ControllerId: not null } && Pledges.IsFree(world, 0, p.Id) && world.Credit is { } credit
+                if (offered is null && Deals(world, p.Owner) && Pledges.IsFree(world, 0, p.Id) && world.Credit is { } credit
                     && credit.Loans.Any(l => l.Borrower == p.Owner && l.Missed > 0)) offered = p;
             }
             if (offered is null && owned < (int)(total * rules.MaxPrivateLand))
@@ -217,7 +238,7 @@ internal static class HouseMarket
             double most = 0;
             foreach (var npc in world.AliveNpcIndex.Alive)
             {
-                if (npc.ControllerId is not null || npc.City != city.Id || npc.Id.Value == offered.Owner || npc.Wallet.Amount < price
+                if (npc.ControllerId is not null || world.IsHeld(npc.Id) || npc.City != city.Id || npc.Id.Value == offered.Owner || npc.Wallet.Amount < price
                     || world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child) continue;
                 double free = (npc.Wallet.Amount - VentureCapital.ReserveOf(world, venture, npc)) * (1 - npc.Personality.RiskAversion / 100.0);
                 if (free < price) continue;

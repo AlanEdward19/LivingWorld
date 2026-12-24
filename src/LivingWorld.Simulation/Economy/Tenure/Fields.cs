@@ -48,10 +48,12 @@ internal static class Fields
         if (parcels.Count == 0) return;
         int width = world.Map.Width;
         List<Parcel>? homeless = null;
+        HashSet<int>? wells = null; // #194: o poço aberto na leira toma a célula dela
+        foreach (var well in world.Ground?.Wells ?? []) (wells ??= []).Add(well.Y * width + well.X);
         foreach (var p in parcels)
         {
             bool good = p.Cells.Count > 0;
-            foreach (int c in p.Cells) good &= Free(world, c % width, c / width);
+            foreach (int c in p.Cells) good &= wells?.Contains(c) != true && Free(world, c % width, c / width);
             if (good) continue;
             p.Cells.Clear();
             (homeless ??= []).Add(p);
@@ -67,6 +69,7 @@ internal static class Fields
         var near = ArrayPool<long>.Shared.Rent(count); // distância × células + célula: a ordem e a célula no mesmo número
         for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) open[y * width + x] = Free(world, x, y);
         foreach (int c in taken) open[c] = false;
+        foreach (int c in wells ?? []) open[c] = false;
         long farm = -1;
         var next = new Dictionary<int, int>(); // tamanho → posição em near
         foreach (var p in homeless)

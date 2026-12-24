@@ -1,14 +1,20 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities.Streets;
+using LivingWorld.Simulation.Cities.Wells;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Economy.Credit;
 using LivingWorld.Simulation.Economy.Tenure;
 using LivingWorld.Simulation.Economy.Venture;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -194,6 +200,7 @@ public sealed class TenureTests
         }
         Assert.True(title.LeaveBy > world.CurrentDate.TotalHours);
         long from = title.Building;
+        title.Rent *= 1000; // o salário do mês não cobre o que ela deve (quem junta a dívida antes do prazo fica: teste do jogador)
         clock.Run(world, (world.EconomyRules.Tenure.NoticeDays + 1) * Day);
         Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.Evicted && e.Payload == $"{home.Id.Value}|{from}");
         Assert.True(home.IsEmpty || home.Dwelling is not null, "ficou sem teto");
@@ -231,7 +238,170 @@ public sealed class TenureTests
         Assert.Equal(owner.Id.Value, title.Owner);
     }
 
+    // ---------------------------------------------------------------- preso, velho e jogador
+
+    private static void Jail(WorldState world, Npc npc)
+    {
+        var crime = new CrimeCase { Id = world.Crime!.NextCaseId++, Kind = CrimeKind.Theft, Accused = npc.Id.Value, Offender = npc.Id.Value, Value = 10, City = npc.City.Value, Witnesses = 1 };
+        world.Crime.Cases.Add(crime);
+        long now = world.CurrentDate.TotalHours;
+        CourtCustody.Put(world, npc, CustodyKind.Sentence, crime.Id, npc.CurrentLocation, now + 60 * Day, now);
+        Assert.True(world.IsHeld(npc.Id));
+    }
+
+    /// <summary>#165: quem está na cadeia continua dono, mas não vende, não aluga e não compra; o aluguel que corria continua correndo.</summary>
+    [Fact]
+    public void Who_is_in_jail_stays_the_owner_but_does_not_deal_and_the_rent_goes_on()
+    {
+        var (world, _, sink) = Village();
+        var (title, house, home, owner) = OwnHome(world);
+        var buyer = world.Households.First(h => !h.IsEmpty && h.Id != home.Id && Deeds.TieOf(world, owner.Id.Value, h).Length == 0
+            && world.FindNpc(h.Head) is { IsAlive: true });
+        var rich = world.FindNpc(buyer.Head)!;
+        rich.CreditWallet(new Money(1_000_000));
+        Assert.Equal("venda", HouseMarket.OfferFor(world, buyer, house, 1)?.Kind);
+        Jail(world, owner);
+        Assert.Null(HouseMarket.OfferFor(world, buyer, house, 1)); // nem venda nem aluguel: a casa espera o dono sair
+        Assert.Equal("propria", HouseMarket.OfferFor(world, home, house, 1)?.Kind); // a família dele continua nela
+        Assert.Equal(owner.Id.Value, title.Owner);
+
+        // quem compraria foi preso: não compra casa nem terra
+        var (_, other, _, _) = OwnHome(world, h => h.Id != home.Id && h.Id != buyer.Id && Deeds.TieOf(world, h.Head.Value, buyer).Length == 0);
+        Assert.Equal("venda", HouseMarket.OfferFor(world, buyer, other, 1)?.Kind);
+        Jail(world, rich);
+        Assert.NotEqual("venda", HouseMarket.OfferFor(world, buyer, other, 1)?.Kind);
+        HouseMarket.SellLand(world, Ctx(world, sink));
+        Assert.DoesNotContain(world.Titles!.Parcels, p => p.Owner == rich.Id.Value);
+
+        // a casa do preso já alugada: o inquilino paga a ele, e o preso que é inquilino deve como todos
+        Assert.True(buyer.Dwelling is not null);
+        buyer.MoveIn(house.Id, home.Location);
+        home.Evict(world.CurrentDate.TotalHours);
+        Deeds.Daily(world, Ctx(world, sink));
+        Assert.True(title.Rent > 0);
+        long purse = owner.Wallet.Amount, coin = Coin(world);
+        HouseMarket.CollectRent(world, Ctx(world, sink));
+        Assert.Equal(purse + title.Rent, owner.Wallet.Amount);
+        Assert.Equal(coin, Coin(world));
+        foreach (var id in buyer.Members) world.FindNpc(id)!.TryDebitWallet(world.FindNpc(id)!.Wallet);
+        HouseMarket.CollectRent(world, Ctx(world, sink));
+        Assert.Equal(1, buyer.RentArrearsMonths);
+    }
+
+    /// <summary>#760: o velho que vai morar com o filho leva a despensa e continua dono da casa vazia, que ele pode vender ou alugar.</summary>
+    [Fact]
+    public void An_elder_who_moves_in_with_a_child_keeps_the_deed_and_the_empty_house_can_be_let()
+    {
+        var (world, clock, sink) = Village();
+        var (title, house, home, elder) = OwnHome(world);
+        var target = world.Households.First(h => !h.IsEmpty && h.Id != home.Id && h.Dwelling is not null);
+        foreach (var id in home.Members.ToList()) // o caminho do HouseholdCareSystem: todos os da casa entram na do parente e ela se desfaz
+        {
+            var mover = world.FindNpc(id)!;
+            home.RemoveMember(id);
+            mover.LeaveHousehold(world.CurrentDate);
+            target.AddMember(id);
+            mover.JoinHousehold(target.Id);
+        }
+        HouseholdCleanup.DissolveIfEmpty(world, Ctx(world, sink), home);
+        Deeds.Daily(world, Ctx(world, sink));
+        Assert.Equal((elder.Id.Value, -1L, 0L), (title.Owner, title.Occupant, title.Rent));
+        var family = world.Households.First(h => !h.IsEmpty && h.Id != target.Id && Deeds.TieOf(world, elder.Id.Value, h).Length == 0);
+        world.FindNpc(family.Head)!.CreditWallet(new Money(1_000_000));
+        var offer = HouseMarket.OfferFor(world, family, house, 1);
+        Assert.Equal("venda", offer?.Kind);
+        long purse = elder.Wallet.Amount;
+        HouseMarket.Take(world, Ctx(world, sink), family, house, offer!.Value);
+        Assert.Equal(purse + offer.Value.Price, elder.Wallet.Amount);
+        Assert.Equal(family.Head.Value, title.Owner);
+    }
+
+    /// <summary>#923: a casa de quem um jogador conduz não se vende nem se aluga sem ele, e o aviso de despejo chega à tela com o prazo e a
+    /// dívida; com o dinheiro na bolsa antes do prazo, a família fica.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_player_sees_the_notice_with_the_days_left_and_stays_if_the_debt_is_paid(bool pays)
+    {
+        var (world, clock, sink) = Village();
+        var (title, house, home, head) = OwnHome(world);
+        var stranger = world.Households.First(h => !h.IsEmpty && h.Id != home.Id && Deeds.TieOf(world, head.Id.Value, h).Length == 0);
+        world.FindNpc(stranger.Head)!.CreditWallet(new Money(1_000_000));
+        Assert.True(head.Incarnate("jogador").IsSuccess);
+        Assert.Null(HouseMarket.OfferFor(world, stranger, house, 1));
+
+        var landlord = world.Npcs.First(n => n.IsAlive && Deeds.TieOf(world, n.Id.Value, home).Length == 0);
+        Deeds.Transfer(world, Ctx(world, sink), title, landlord.Id.Value, "venda", 0);
+        Deeds.Daily(world, Ctx(world, sink));
+        Assert.Null(PlayerHome.NoticeOf(world, head));
+        int months = world.EconomyRules.Tenure!.GraceMonths + 1;
+        for (int m = 0; m < months; m++)
+        {
+            foreach (var id in home.Members) world.FindNpc(id)!.TryDebitWallet(world.FindNpc(id)!.Wallet);
+            HouseMarket.CollectRent(world, Ctx(world, sink));
+        }
+        var notice = PlayerHome.NoticeOf(world, head)!;
+        Assert.Equal((title.Building, months * title.Rent), (notice.BuildingId, notice.Owed));
+        Assert.Contains($"faltam {world.EconomyRules.Tenure.NoticeDays} dias", notice.Text);
+        Assert.Contains($"{notice.Owed} moedas", notice.Text);
+        Assert.Contains(PlayerGoals.Of(world, head), g => g.Reason == notice.Text);
+        if (pays)
+        {
+            head.CreditWallet(new Money(notice.Owed));
+            long purse = landlord.Wallet.Amount;
+            HouseMarket.Rehouse(world, Ctx(world, sink));
+            Assert.Equal(purse + notice.Owed, landlord.Wallet.Amount);
+            Assert.Equal((0L, 0, title.Building), (title.LeaveBy, home.RentArrearsMonths, home.Dwelling!.Value.Value));
+            Assert.Null(PlayerHome.NoticeOf(world, head));
+            return;
+        }
+        for (int d = 0; d < world.EconomyRules.Tenure.NoticeDays && home.Dwelling?.Value == title.Building; d++)
+        {
+            foreach (var id in home.Members) world.FindNpc(id)?.TryDebitWallet(world.FindNpc(id)!.Wallet);
+            Assert.NotNull(PlayerHome.NoticeOf(world, head)); // enquanto mora nela, o prazo está na tela
+            world.CurrentDate = world.CurrentDate.AddHours(Day);
+            HouseMarket.Rehouse(world, Ctx(world, sink));
+        }
+        Assert.NotEqual(title.Building, home.Dwelling?.Value);
+        Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.Evicted && e.Payload == $"{home.Id.Value}|{title.Building}");
+    }
+
     // ---------------------------------------------------------------- terra
+
+    /// <summary>#194, #790: o poço, o prédio público e a rua que tomam o chão de uma parcela particular não tiram a terra do dono: ela é demarcada
+    /// de novo ao lado, com os mesmos hectares.</summary>
+    [Theory]
+    [InlineData("poço")]
+    [InlineData("prédio")]
+    [InlineData("calçamento")]
+    public void A_well_or_a_public_work_on_private_land_leaves_the_owner_with_the_same_hectares_beside_it(string work)
+    {
+        var (world, clock, _) = Village();
+        var parcel = world.Titles!.Parcels[0];
+        var owner = world.Npcs.First(n => n.IsAlive);
+        parcel.Owner = owner.Id.Value;
+        double hectares = parcel.Hectares;
+        int size = parcel.Cells.Count, taken = parcel.Cells[size / 2];
+        var cell = new CellCoord(taken % world.Map.Width, taken / world.Map.Width);
+        if (work == "poço")
+        {
+            (world.Ground!.Wells ??= []).Add(new Well { Id = 9_999, City = world.Cities.First().Id.Value, X = cell.X, Y = cell.Y, BuiltTick = world.CurrentDate.TotalHours });
+            world.Ground.BuildsDone++; // o que toda obra pronta faz
+        }
+        else if (work == "prédio")
+        {
+            var model = world.Buildings.First(b => b.Position is not null);
+            world.AddBuilding(new Building(world.NextBuildingIdAndAdvance(), model.City, model.BuildingTypeId, world.CurrentDate.TotalHours, cell, model.Orientation, shape: new BuildingShape(3, 3, 1)));
+        }
+        else
+        {
+            world.Ground!.SetPaving(taken, GroundSurface.Stone, 1000);
+            world.Ground.WorksDone++;
+        }
+        clock.Run(world, 1);
+        Assert.DoesNotContain(world.Titles.Parcels, p => p.Cells.Contains(taken));
+        Assert.Equal((owner.Id.Value, hectares, size), (parcel.Owner, parcel.Hectares, parcel.Cells.Count));
+    }
 
     [Fact]
     public void Common_land_is_bought_and_the_farm_pays_the_years_rent_to_its_owner()
