@@ -97,7 +97,7 @@ static func stages(steps: Array) -> Array[String]:
 
 
 ## O que soltar agora faz, pelo que o motor declara para esta etapa ("" = já não adianta soltar).
-static func letting_go(breaks: Array) -> String:
+static func letting_go(breaks: Array, paid := true) -> String:
 	for entry in breaks:
 		if String(entry.cause) == "giveUp":
 			var parts: Array[String] = []
@@ -107,8 +107,10 @@ static func letting_go(breaks: Array) -> String:
 				parts.append("deixa você tonto por %s" % seconds(float(entry.dazeMs)))
 			if bool(entry.swept):
 				parts.append("a passagem leva você assim mesmo, para o lugar errado")
-			else:
+			elif paid:
 				parts.append("devolve o que pagou" if bool(entry.refund) else "o que pagou se perde")
+			elif parts.is_empty():
+				parts.append("não custa nada")
 			return "Soltar agora: %s." % " e ".join(PackedStringArray(parts))
 	return ""
 
@@ -122,7 +124,7 @@ static func ended(last: Dictionary) -> String:
 	if int(last.injury) > 0:
 		text += " Custou %d de saúde." % int(last.injury)
 	if last.get("cause") != null:
-		text += " O que pagou voltou." if bool(last.refund) else ""
+		text += " O que pagou voltou." if bool(last.refund) and bool(last.get("paid", true)) else ""
 	return text
 
 

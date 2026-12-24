@@ -186,7 +186,7 @@ func hear(body: Dictionary) -> void:
 	else:
 		if mine.get("risk") is Dictionary:
 			risk.show_chances(mine.risk)
-		var lines: Array[String] = [Words.letting_go(mine.breaks)]
+		var lines: Array[String] = [Words.letting_go(mine.breaks, bool(mine.get("paid", true)))]
 		for stage in mine.steps:
 			if String(stage.step) != "prepare" and String(stage.step) != String(mine.step) and not (stage.costs as Array).is_empty():
 				lines.append_array(Words.stages([stage]))

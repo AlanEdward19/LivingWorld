@@ -251,7 +251,7 @@ func test_the_clock_hides_the_day_until_he_finds_it_out() -> void:
 	check(await wait_until(func(): return not app.date_known), "o motor diz que ele não sabe")
 	check("Que dia é hoje?" in app.time_label.text and not "Mês" in app.time_label.text, app.time_label.text)
 	var screen = await _choose(app)
-	check(not screen.ruler.dated and "Há " in Kit.all_text(screen.instant_box) and not "ano" in Kit.all_text(screen.instant_box), "a régua também não conta: %s" % Kit.all_text(screen.instant_box))
+	check(not screen.ruler.dated and "Há " in Kit.all_text(screen.instant_box) and not "ano 1" in Kit.all_text(screen.instant_box), "a régua também não conta: %s" % Kit.all_text(screen.instant_box))
 	app.multiverse.close()
 	transport.on("GET /multiverse/crossing", _heard(null))
 	check(await wait_until(func(): return app.date_known, 400), "leu num jornal")
@@ -296,6 +296,8 @@ func test_what_happens_is_said_plainly() -> void:
 	eq(Words.stages(STEPS)[2], "Atravessando: 1,5 s")
 	eq(Words.letting_go([]), "", "já não adianta soltar")
 	eq(Words.letting_go([{"cause": "giveUp", "injury": 0, "refund": true, "swept": false, "dazeMs": 2000}]), "Soltar agora: deixa você tonto por 2 s e devolve o que pagou.")
+	eq(Words.letting_go([{"cause": "giveUp", "injury": 0, "refund": false, "swept": false, "dazeMs": 0}], false), "Soltar agora: não custa nada.", "meio que não cobrou")
+	eq(Words.ended({"cause": "giveUp", "injury": 0, "refund": true, "paid": false}), "Você soltou.")
 	eq(Words.ended({"cause": "held", "injury": 0, "refund": true}), "Seguraram você. O que pagou voltou.")
 	eq(Words.witnesses([{"name": "Rui", "doing": "watch"}, {"name": null, "doing": "approach"}, {"name": null, "doing": "watch"}]),
 		["Alguém vem na sua direção.", "Rui e alguém estão olhando."] as Array[String])

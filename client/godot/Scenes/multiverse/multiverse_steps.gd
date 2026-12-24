@@ -118,9 +118,7 @@ static func run_step(app: Node, name: String, arg: String, rest: Array) -> bool:
 static func _open_means(app: Node, which: String) -> String:
 	var hud = app.player_hud
 	if which == "object":
-		var answer: Dictionary = await app.api.player_interactions(hud.player_id)
-		var offers: Array = answer.body.get("offers", []) if answer.ok else []
-		var entry: Array = hud.menu_entries(offers.filter(func(o): return o.kind == hud.PASSAGE_KIND), hud.resource_name_of)
+		var entry: Array = (await hud._reach_entries()).filter(func(e): return e.kind == hud.PASSAGE_KIND)
 		if entry.is_empty():
 			return "FALHOU, nada nas mãos atravessa"
 		hud.interact(entry[0])

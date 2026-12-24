@@ -498,6 +498,12 @@
               "string"
             ]
           },
+          "powerId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "universeId": {
             "format": "uuid",
             "type": "string"
@@ -759,6 +765,12 @@
             ]
           },
           "playerId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "powerId": {
             "type": [
               "null",
               "string"
@@ -3483,6 +3495,46 @@
         ]
       }
     },
+    "/multiverse/crossing": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/multiverse/diff": {
       "get": {
         "parameters": [
@@ -3652,6 +3704,27 @@
         ]
       }
     },
+    "/multiverse/known": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/multiverse/preview": {
       "get": {
         "parameters": [
@@ -3678,6 +3751,13 @@
           {
             "in": "query",
             "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "powerId",
             "schema": {
               "type": "string"
             }
@@ -3714,6 +3794,13 @@
                 "integer",
                 "string"
               ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
             }
           }
         ],

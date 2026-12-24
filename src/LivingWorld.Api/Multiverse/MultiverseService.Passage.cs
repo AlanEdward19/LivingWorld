@@ -43,7 +43,7 @@ public sealed partial class MultiverseService
                 [.. (state.Ongoing ?? []).Where(o => Perceives(world, npc, o)).Select(o => NearOf(world, o, o.Witnesses!.First(w => w.Npc == npc.Id)))],
                 [.. (state.Marks ?? []).Where(m => PowerWitness.SeesGround(world, npc, m.Cell)).Select(m => new GroundMarkView(m.Cell.X, m.Cell.Y, m.RadiusM, m.Ease, m.UntilMs))],
                 _library.CurrentId, npc.Id.Value, _leaving == playerId || state.Requests.Any(r => r.Npc == npc.Id), !LostInTime.Is(world, npc.Id),
-                end is null ? null : new PassageEndView(end.AtMs, Name(end.Step), end.Cause is { } cause ? Name(cause) : null, end.Injury, end.Refund));
+                end is null ? null : new PassageEndView(end.AtMs, Name(end.Step), end.Cause is { } cause ? Name(cause) : null, end.Injury, end.Refund, end.Paid));
         }
     }
 
@@ -99,7 +99,7 @@ public sealed partial class MultiverseService
             [.. Enum.GetValues<BreakCause>().Where(c => stage.Breaks.Of(c) is not null).Select(c => (Cause: c, Break: stage.Breaks.Of(c)!))
                 .Select(b => new PassageBreakView(Name(b.Cause), b.Break.Injury, b.Break.Refund, b.Break.Swept, b.Break.DazeMs))],
             [.. (crossing.Witnesses ?? []).Where(w => world.FindNpc(w.Npc) is { } other && PowerWitness.InView(world, npc, other))
-                .Select(w => new PassageWitnessView(w.Npc.Value, known.TryGetValue(w.Npc.Value, out var person) ? person.Name : null, Doing(w)))]);
+                .Select(w => new PassageWitnessView(w.Npc.Value, known.TryGetValue(w.Npc.Value, out var person) ? person.Name : null, Doing(w)))], crossing.Paid);
     }
 
     private static List<PassageStepView> StepsOf(PassageRules rules) =>

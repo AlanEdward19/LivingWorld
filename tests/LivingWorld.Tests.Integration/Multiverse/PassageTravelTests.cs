@@ -116,6 +116,7 @@ public class PassageTravelTests
         Assert.Equal(("prepare", 3 * DayMs), (view.Mine!.Step, view.Mine.ToMs!.Value));
         Assert.Equal(1, view.Mine.Risk!.Success + view.Mine.Risk.Partial + view.Mine.Risk.Failure + view.Mine.Risk.Critical, 6);
         Assert.Equal(["injury", "held", "energy", "giveUp"], view.Mine.Breaks.Select(b => b.Cause));
+        Assert.True(view.Mine.Paid); // o poder cobrou saúde: há o que devolver
         Assert.False(host.Service.Jump(2 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)).Ok); // uma por vez
 
         Go(host, 8500);
@@ -373,6 +374,7 @@ public class PassageTravelTests
         Assert.Equal("object", host.Service.Preview(3 * DayMs, null, Player, CrossingMeans.ObjectId(key)).Value!.Passage!.Means);
         Assert.True(host.Service.Jump(3 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)! with { PowerId = CrossingMeans.ObjectId(key) }).Ok);
         Assert.Equal(CrossingMeans.ObjectId(key), host.World.Multiverse!.OngoingOf(me.Id)!.Source);
+        Assert.False(host.Service.Passages(Player)!.Mine!.Paid); // o objeto fica nas mãos: soltar não tem o que devolver
         Assert.True(host.World.SlowRequested); // e o tempo volta a 1×: a 300× as etapas passariam num piscar
     }
 

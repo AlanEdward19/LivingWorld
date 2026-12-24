@@ -34,11 +34,15 @@ public sealed record OngoingCrossing(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PassageWitness>? Witnesses = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? PausedMs = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? RunMs = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PassageRules? Rules = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PassageRules? Rules = null)
+{
+    /// <summary>Já cobrou algo, que uma interrupção devolve ou faz perder.</summary>
+    [JsonIgnore] public bool Paid => Costs is { Count: > 0 } || Spent is not null;
+}
 
 /// <summary>#1167: como uma travessia acabou deste lado. <paramref name="Cause"/> nulo: foi até o fim da abertura e a história não cedeu.
 /// <paramref name="Injury"/>: a saúde que isso custou.</summary>
-public sealed record PassageEnd(long AtMs, PassageStep Step, BreakCause? Cause, int Injury, bool Refund);
+public sealed record PassageEnd(long AtMs, PassageStep Step, BreakCause? Cause, int Injury, bool Refund, bool Paid);
 
 /// <summary>Quem percebeu e o que faz. <paramref name="Moves"/>: quantas células ainda pode correr por causa disso (0 = já não corre).</summary>
 public sealed record PassageWitness(NpcId Npc, PassageSense Sense, PassageReaction Reaction,

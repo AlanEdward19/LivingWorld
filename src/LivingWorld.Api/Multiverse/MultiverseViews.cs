@@ -110,7 +110,7 @@ public sealed record PassagesView(long AtMs, PassageCrossingView? Mine, IReadOnl
     Guid UniverseId, long NpcId, bool Leaving, bool DateKnown, PassageEndView? Last);
 
 /// <summary><c>Cause</c> (como em <c>PassageBreakView</c>) nulo: foi até o fim e a história não cedeu. <c>Injury</c>: a saúde que isso custou.</summary>
-public sealed record PassageEndView(long AtMs, string Step, string? Cause, int Injury, bool Refund);
+public sealed record PassageEndView(long AtMs, string Step, string? Cause, int Injury, bool Refund, bool Paid);
 
 /// <summary>Resposta de <c>GET /multiverse/known</c>: uma linha que o personagem conhece e o que ele lembra de lá.</summary>
 public sealed record KnownLineView(Guid Id, string Name, bool IsCurrent, bool IsHome, IReadOnlyList<KnownMemoryView> Memories);
@@ -120,10 +120,10 @@ public sealed record KnownMemoryView(string Text, long AgoMs);
 
 /// <summary>A etapa de agora (<c>Step</c>: prepare, open, pass, arrive), de <c>SinceMs</c> a <c>EndsMs</c> do relógio do mundo, com todas as etapas do dado. <c>Risk</c>:
 /// a chance de a passagem ceder no fim da abertura, contada agora (nulo = já cedeu); <c>Breaks</c>: o que acontece se algo a interromper nesta etapa — a
-/// causa que não está na lista não a interrompe.</summary>
+/// causa que não está na lista não a interrompe; <c>Paid</c>: já cobrou algo, que se devolve ou se perde.</summary>
 public sealed record PassageCrossingView(
     string Passage, string Step, long SinceMs, long EndsMs, int X, int Y, long? ToMs, IReadOnlyList<PassageStepView> Steps, PassageRiskView? Risk,
-    IReadOnlyList<PassageBreakView> Breaks, IReadOnlyList<PassageWitnessView> Witnesses);
+    IReadOnlyList<PassageBreakView> Breaks, IReadOnlyList<PassageWitnessView> Witnesses, bool Paid);
 
 public sealed record PassageStepView(string Step, int Ms, IReadOnlyList<string> Costs, double LightM, double SoundM, double TremorM);
 

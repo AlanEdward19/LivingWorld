@@ -182,7 +182,7 @@ public static class Passages
             crossing = crossing with { Spent = CrossingMeans.Spend(world, npc, artifact, attempt.Result)?.Id };
         if (attempt.Opened) return crossing with { Rolled = attempt };
         End(world, crossing);
-        if (npc.ControllerId is not null) world.TouchMultiverse().Tell(npc.Id, new PassageEnd(world.CurrentDate.TotalMilliseconds, crossing.Step, null, attempt.Injury, false));
+        if (npc.ControllerId is not null) world.TouchMultiverse().Tell(npc.Id, new PassageEnd(world.CurrentDate.TotalMilliseconds, crossing.Step, null, attempt.Injury, false, crossing.Paid));
         return null;
     }
 
@@ -253,7 +253,7 @@ public static class Passages
             return true;
         }
         End(world, crossing);
-        if (npc.ControllerId is not null) world.TouchMultiverse().Tell(npc.Id, new PassageEnd(world.CurrentDate.TotalMilliseconds, crossing.Step, cause, injury, result.Refund));
+        if (npc.ControllerId is not null) world.TouchMultiverse().Tell(npc.Id, new PassageEnd(world.CurrentDate.TotalMilliseconds, crossing.Step, cause, injury, result.Refund, crossing.Paid));
         if (result.Refund) CrossingRoll.Refund(world, ctx, npc, new CrossingPrice(crossing.Costs ?? [], crossing.Spent is { } spent ? new Domain.Geography.ResourceType(spent) : null));
         return true;
     }
