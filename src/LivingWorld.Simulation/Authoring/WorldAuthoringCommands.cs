@@ -190,6 +190,10 @@ public sealed class WorldAuthoringService(IWorldEventSink sink)
     public Result<AuthoredWorkplaceCreated> CreateWorkplace(WorldState world, JsonObject body) =>
         WorldAuthoringCommands.CreateWorkplace(world, Context(world, sink), body);
 
+    /// <summary>#1179: ordem numa viagem em curso. Recusada não escreve nada no mundo, como a criação ao vivo.</summary>
+    public Result<LivingWorld.Domain.Cosmos.Castaway> OrderVoyage(WorldState world, LivingWorld.Domain.Cosmos.VoyageOrder order) =>
+        LivingWorld.Simulation.Cosmos.VoyageOrders.Give(world, Context(world, sink), order);
+
     public Result<Unit> ForceAction(WorldState world, NpcId npcId, ActionType action) =>
         Run(world, "action", ctx => WorldAuthoringCommands.ForceAction(world, ctx, npcId, action));
 }
