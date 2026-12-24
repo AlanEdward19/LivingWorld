@@ -23,7 +23,8 @@ const PLAYER_SHORTCUTS: Array[Array] = [
 	["Velocidade do tempo (só com um jogador no mundo)", ""], # #436: montada das velocidades que o motor declara (speed_cell)
 	["Paredes: cortadas, inteiras ou baixas", "V"],
 	["Câmera: 1ª ou 3ª pessoa, zoom", "C · + e −"],
-	["Menu", "Esc"],
+	["Menu do personagem (mochila, metas, carreira, opções, sair)", "P"], # #1189
+	["Pausa", "Esc"],
 ]
 ## #238: "O que dá para fazer": os tipos de oferta que o motor tem (`/reach`), onde cada um acontece e a tecla. A oferta só aparece
 ## com o corpo ao lado do alvo; esta lista diz o que procurar e onde.
