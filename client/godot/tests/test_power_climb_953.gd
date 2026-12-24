@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 const ClimbScene := preload("res://Scenes/dev/climb_scene.gd")
 const Hull := preload("res://Scenes/power/climb_skin.gd")
+const BodyPose := preload("res://Scenes/body_pose.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const CameraRig := preload("res://Scenes/camera_rig.gd")
 const PowerDirector := preload("res://Scenes/power/power_director.gd")
@@ -161,11 +162,19 @@ func test_the_hand_holds_the_edge_at_any_step() -> void:
 		scene.free_all()
 
 
-func _whole_climb(form: String, floors: int) -> void:
+## #592: a perna curta é da criança: as medidas da escalada saem da perna de quem sobe.
+func test_a_child_climbs_on_shorter_legs() -> void:
+	_whole_climb("gable", 1, {"stage": "Child", "age": 9, "sex": "Female", "height_cm": 135})
+
+
+func _whole_climb(form: String, floors: int, body: Dictionary = {}) -> void:
 	NpcActor.frozen = false
 	for wall in _walls():
 		var scene := ClimbScene.new()
 		scene.build(tree, form, floors, SIZE)
+		if not body.is_empty():
+			scene.actor.apply_observable(body)
+			check(scene.actor.hip_y < BodyPose.HIP_Y, "tem a perna curta")
 		var skin := Hull.of(scene.house)
 		var r := {"deep": 0.0, "deep_at": "", "hop": 0.0, "hop_at": "", "off_wall": 0.0, "gap": 0.0, "last": Vector3.INF, "limbs": [], "flick": 0.0, "flick_at": "", "poses": {}, "held": 0, "stood": 0, "hold_at": "", "trace": []}
 		scene.play(wall[0], wall[1], wall[2], func(name: String, i: int, k: int) -> bool:

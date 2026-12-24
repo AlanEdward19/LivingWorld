@@ -10,11 +10,16 @@ const AIRBORNE: Array[String] = ["fly", "hover", "glide", "swing"] ## sem pé no
 const RATE := {"charge": 11.0, "fire": 26.0, "cast": 26.0, "fly": 9.0, "hover": 8.0, "glide": 8.0, "swing": 10.0, "land": 34.0, "dash": 14.0, "climb": 20.0} ## 1/s: a pressa de chegar ao alvo
 const LAND_S := 0.95 ## a aterrissagem inteira: bate, segura, levanta
 const SOLE := Pose.ANKLE_H
+const HIP_Y := Pose.CHILD_HIP_Y ## #592: os alvos abaixo são os do corpo de perna curta; `_on_legs` leva-os à perna de quem faz a pose
 
 
 ## `t` = s na pose; `k` = 0..1 (a carga, ou a velocidade); `turn` = quanto vira (rad/s). Devolve {hip, body (euler), head (euler), hands
 ## [2], feet [2], toes [2] (giro do pé), knees [2] (para onde o joelho aponta)}: mãos e pés já no referencial do boneco.
-static func target(name: String, t: float, k: float, turn: float) -> Dictionary:
+static func target(name: String, t: float, k: float, turn: float, hip_y: float = Pose.HIP_Y) -> Dictionary:
+	return _on_legs(_target(name, t, k, turn), hip_y, name in AIRBORNE)
+
+
+static func _target(name: String, t: float, k: float, turn: float) -> Dictionary:
 	match name:
 		"charge":
 			return _charge(t, k)
@@ -35,9 +40,28 @@ static func target(name: String, t: float, k: float, turn: float) -> Dictionary:
 	return _hover(t)
 
 
+## #592: a mesma pose na perna de quem tem o quadril em `hip_y`: os joelhos dobram o mesmo. No chão, quadril e pés crescem a partir da sola; no
+## ar, o quadril sobe o que a perna cresceu e a cabeça fica à altura de antes. As mãos acompanham o tronco, mais curto; a que apoia no chão
+## (`planted`, 0..1) fica nele.
+static func _on_legs(out: Dictionary, hip_y: float, airborne: bool) -> Dictionary:
+	if is_equal_approx(hip_y, HIP_Y):
+		return out
+	var longer := (hip_y - SOLE) / (HIP_Y - SOLE)
+	var turned := Basis.from_euler(out.body)
+	var from: Vector3 = out.hip
+	var hip := Vector3(from.x, from.y + hip_y - HIP_Y if airborne else SOLE + (from.y - SOLE) * longer, from.z)
+	for i in 2:
+		out.feet[i] = hip + ((out.feet[i] as Vector3) - from) * longer
+		var p: Vector3 = turned.inverse() * ((out.hands[i] as Vector3) - from)
+		var hand := hip + turned * Vector3(p.x, Pose.fit_y(p.y + HIP_Y, hip_y) - hip_y, p.z)
+		out.hands[i] = hand.lerp(out.hands[i], out.planted if i == 1 else 0.0)
+	out.hip = hip
+	return out
+
+
 ## Tronco que gira no quadril: um ponto do tronco (medido em pé) no referencial do boneco.
 static func on_body(out: Dictionary, p: Vector3) -> Vector3:
-	return out.hip + Basis.from_euler(out.body) * (p - Vector3(0, Pose.HIP_Y, 0))
+	return out.hip + Basis.from_euler(out.body) * (p - Vector3(0, HIP_Y, 0))
 
 
 ## A mesma pose pelo outro lado (a mão que lança passa a ser a outra).
@@ -65,7 +89,7 @@ static func face(out: Dictionary, yaw: float) -> Dictionary:
 
 static func _make(hip: Vector3, body: Vector3, head: Vector3) -> Dictionary:
 	return {"hip": hip, "body": body, "head": head, "hands": [Vector3.ZERO, Vector3.ZERO], "feet": [Vector3.ZERO, Vector3.ZERO],
-		"toes": [0.0, 0.0], "knees": [Vector3(-0.15, 0, 1), Vector3(0.15, 0, 1)]}
+		"toes": [0.0, 0.0], "planted": 0.0, "knees": [Vector3(-0.15, 0, 1), Vector3(0.15, 0, 1)]}
 
 
 static func _arms(out: Dictionary, left: Vector3, right: Vector3) -> void:
@@ -73,7 +97,7 @@ static func _arms(out: Dictionary, left: Vector3, right: Vector3) -> void:
 
 
 static func _legs(out: Dictionary, left: Vector3, right: Vector3) -> void: # no ar: do quadril, junto com o tronco
-	var hip := Vector3(0, Pose.HIP_Y, 0)
+	var hip := Vector3(0, HIP_Y, 0)
 	out.feet = [on_body(out, hip + left), on_body(out, hip + right)]
 
 
@@ -162,6 +186,7 @@ static func _land(t: float) -> Dictionary:
 	var out := _make(Vector3(0, lerpf(0.215 - 0.008 * hit, 0.345, up), lerpf(-0.045, 0.0, up)), Vector3(lerpf(0.86, 0.02, up), lerpf(0.22, 0.0, up), 0), Vector3(lerpf(-0.42, 0.0, up) + 0.25 * hit, 0, 0))
 	_arms(out, Vector3(-0.40, 0.78, -0.17).lerp(Vector3(-0.25, 0.53, 0.02), up), Vector3(0.25, 0.53, 0.02))
 	out.hands[1] = Vector3(0.17, 0.052, 0.27).lerp(out.hands[1], up)
+	out.planted = 1.0 - up
 	out.feet = [Vector3(-0.13, SOLE, 0.13).lerp(Vector3(-0.09, SOLE, 0.02), up), Vector3(0.13, SOLE + 0.045 * (1.0 - up), -0.21).lerp(Vector3(0.09, SOLE, 0.0), up)]
 	out.toes = [0.0, 0.75 * (1.0 - up)]
 	out.knees = [Vector3(-0.35, 0.25, 1), Vector3(0.75, 0.45, 1)]

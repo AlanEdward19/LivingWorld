@@ -21,12 +21,12 @@ const NEAR_EAVE := 0.35
 const HOLD := 0.32 ## por fora do beiral, o quanto acima do vão a mão alcança a beira
 const GRASP := 1.05 ## a mão alcança até aqui, dos pés para cima, por fora do beiral
 const ARM := 0.24 ## até aqui o braço chega à parede sem o tronco se inclinar
-const BACK_LEN := 0.46 ## do quadril ao ombro
 const TALL := 1.22 ## dos pés ao alto do cabelo
 const FACE := 0.02 ## u: a moldura e a veneziana saem isto da parede; a mão pousa por cima
-const HIP := 0.33
+const CROUCH := 0.91 ## quanto do comprimento da perna em pé o quadril guarda agarrado (`_tall`); o pé de apoio, REST dele
+const REST := 0.38
 const HAND := Vector3(0.235, 0.92, 0.024) ## x, y e a meia grossura da mão
-const FOOT := Vector3(0.165, 0.15, 0.062)
+const FOOT := Vector2(0.165, 0.062) ## x e a meia grossura do pé
 const STRIDE := 0.24 ## o quanto cada mão e pé avança por ciclo
 const DUTY := 0.62
 const OFF := 0.05 ## a mão que troca de lugar sai isto da parede
@@ -58,6 +58,7 @@ var lot := 0.0 ## #308: a altura do patamar do lote dele
 var yaw := 0.0
 
 var _size := 1.0
+var _hip_y := Pose.HIP_Y ## #592: o quadril em pé de quem escala: a perna do adulto ou a curta da criança
 var _foot := Vector2.ZERO ## o ponto da parede em que está
 var _out := Vector2.ZERO ## para fora dela
 var _lip := {"reach": 0.0, "top": 0.0, "under": 0.0}
@@ -82,6 +83,7 @@ static func building_of(actor) -> int:
 ## Um quadro. `air` = o do motor; `node` = o prédio desenhado. Devolve se é daqui que sai o lugar do corpo.
 func step(actor, air: Dictionary, node, dt: float) -> bool:
 	_size = maxf(actor.scale.y, 0.01)
+	_hip_y = actor.hip_y
 	_basis = actor.basis.orthonormalized()
 	var here: Vector3 = actor.position - Vector3(0, lot, 0)
 	var kind: String = air.get("kind", "")
@@ -412,7 +414,7 @@ func short_step() -> float:
 
 ## O quanto o quadril desce, no máximo, para o pé achar o telhado (u do boneco).
 func most_drop() -> float:
-	return lerpf(0.08, 0.05, minf(_steep() / STEEP, 1.0)) if treading() else INF
+	return lerpf(0.235, 0.147, minf(_steep() / STEEP, 1.0)) * (_hip_y - Pose.ANKLE_H) if treading() else INF
 
 
 ## A sola acompanha a água do telhado; na ponta do beiral, a da água à frente: reta, o bico do pé entraria nela.
@@ -447,9 +449,14 @@ func _stride(was: Vector3, dt: float) -> void:
 		_way = _way.lerp(step_ / length, 1.0 - exp(-9.0 * dt))
 
 
+## A altura a que chega esta parte da perna em pé (0 = o tornozelo no chão, 1 = o quadril), em u do boneco.
+func _tall(part: float) -> float:
+	return Pose.ANKLE_H + (_hip_y - Pose.ANKLE_H) * part
+
+
 ## Agachado, em passos curtos, para trás ou para a frente conforme o corpo anda (o chão de cada pé entra depois: `rise`).
 func shuffle() -> Dictionary:
-	var out := {"hip": Vector3(0, HIP + (0.02 if skin.stepped else -0.03), 0), "body": Vector3(0.38, 0, 0), "head": Vector3(-0.25, 0, 0), "hands": [Vector3(-0.27, 0.42, 0.24), Vector3(0.27, 0.42, 0.24)],
+	var out := {"hip": Vector3(0, _tall(CROUCH + (0.06 if skin.stepped else -0.09)), 0), "body": Vector3(0.38, 0, 0), "head": Vector3(-0.25, 0, 0), "hands": [Vector3(-0.27, 0.42, 0.24), Vector3(0.27, 0.42, 0.24)],
 		"feet": [], "toes": [0.0, 0.0], "knees": [Vector3(-0.3, 0, 1), Vector3(0.3, 0, 1)]}
 	for i in 2:
 		var path := Pose.foot_path(fposmod(_phase + 0.5 * i, 1.0), STRIDE, OFF, DUTY)
@@ -465,7 +472,7 @@ func _depth() -> float: # do eixo do corpo à parede (u)
 func goal(t: float) -> Dictionary:
 	var over := smoothstep(_lip.top - 0.45 * _size, _lip.top - 0.05 * _size, at.y) # debruçado na beira
 	var sway := 0.05 * sin(_phase * TAU) * _pace
-	var out := {"hip": Vector3(sway * 0.3, HIP + 0.004 * sin(t * 1.9) * (1.0 - _pace), 0.0), "body": Vector3(0.05 + 0.42 * over, 0.0, sway),
+	var out := {"hip": Vector3(sway * 0.3, _tall(CROUCH) + 0.004 * sin(t * 1.9) * (1.0 - _pace), 0.0), "body": Vector3(0.05 + 0.42 * over, 0.0, sway),
 		"head": Vector3(-0.30 * clampf(_way.y, -0.5, 1.0) * (1.0 - over), -0.35 * _way.x * _pace, 0.0), "hands": [], "feet": [], "soles": [],
 		"toes": [0.0, 0.0], "knees": [Vector3(-1, 0.35, -0.15), Vector3(1, 0.35, -0.15)]}
 	if at.y + TALL * _size > _lip.under and _lip.reach > FACE: # por baixo do beiral, a caminho de fora: encolhe o que a cabeça passaria dele
@@ -477,15 +484,16 @@ func goal(t: float) -> Dictionary:
 		var hand := _reach(i, 0.0, side, HAND)
 		far = maxf(far, hand.z)
 		out.hands.append(hand if hand.y > 0.3 else Vector3(side * 0.30, 0.56, 0.12)) # a beira já ficou para baixo: solta e equilibra
-		var foot := _reach(i, 0.5, side, FOOT)
+		var foot := _reach(i, 0.5, side, Vector3(FOOT.x, _tall(REST), FOOT.y))
 		out.feet.append(foot)
 		var flat: bool = at.y + foot.y * _size > _lip.top
 		out.soles.append((Basis() if flat else Basis(Vector3.BACK, -side * 0.45) * Basis(Vector3.RIGHT, -1.35)).get_rotation_quaternion())
 	if far > ARM and (_s <= _legs().x + 0.02 and _low() == 0.0 or at.y + 0.75 * _size > _lip.top): # a parede ficou longe (o corpo passa por fora de um toldo): o tronco se debruça até a mão chegar
-		var lean := asin(clampf((far - ARM) / BACK_LEN, 0.0, 0.7))
+		var back := Pose.SHOULDER_Y - _hip_y
+		var lean := asin(clampf((far - ARM) / back, 0.0, 0.7))
 		out.body.x = maxf(out.body.x, lean)
 		for i in 2:
-			out.hands[i].y -= BACK_LEN * (1.0 - cos(lean))
+			out.hands[i].y -= back * (1.0 - cos(lean))
 	return out
 
 

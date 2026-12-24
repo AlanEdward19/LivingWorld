@@ -11,6 +11,7 @@ const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const UseAnchor := preload("res://Scenes/use_anchor.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
+const LOOSE_FLEX := 0.10 ## rad: o cotovelo de quem não usa a mão
 const SHOE := Color("4a3524")
 const BELT := Color("3a2a1c")
 const LEG_X := 0.08
@@ -58,7 +59,9 @@ var _hem_free := Vector3.ZERO ## #612: a escala da saia solta já posta (o porte
 ## assim sem conta nem escrita no nó por quadro
 ## #589: o agachar mais fundo: a coxa na altura do joelho (canela em pé + a grossura da coxa); abaixo disso a coxa, a canela e a saia
 ## entravam no chão (o gesto `reach` descia o quadril a 0,11)
-const SQUAT_HIP := Pose.ANKLE_H + Pose.SHIN + 0.03
+const SQUAT_ROOM := Pose.ANKLE_H + 0.03
+const WAIST_Y := 0.43 ## a cintura (cinto, cós da saia) no corpo de perna curta; `fit_y` a leva à do adulto
+var _waist_y := WAIST_Y
 var _foot_dy: Array[float] = [0.0, 0.0]
 var _foot_dz: Array[float] = [0.0, 0.0]
 var _ik_w: Array[float] = [0.0, 0.0]
@@ -66,6 +69,12 @@ var _ik_target: Array = [null, null]
 var _air := 0.0
 var _tuck := 0.0
 var _stride := 0.3
+var _pace := Vector3(-1.0, 0.0, 0.0) ## a velocidade, a escala e a corrida da passada em uso: ela só é refeita se mudaram
+var _short := 1.0 ## #953: o quanto o passo em uso está encurtado
+var _hip := Pose.HIP_Y ## #592: o quadril, a coxa e a canela de quem o corpo é (`_fit_legs`), lidos a cada quadro
+var _thigh := Pose.THIGH
+var _shin := Pose.SHIN
+var _planted: Array[Vector2] = [Vector2.INF, Vector2.INF] ## #592: onde cada pé pisou (mundo), no chão medido (`_plant`)
 var _lift := 0.05
 var _duty := 0.6
 var sit_w := 0.0 ## #315: peso do assento (0 em pé .. 1 sentado): os pés vão ao lugar do assento e voltam ao chão sem estalo
@@ -85,9 +94,6 @@ func activate(a) -> void:
 		var upper := _uppers[i]
 		upper.scale.y = Pose.UPPER_ARM / 0.34
 		upper.position.y = -Pose.UPPER_ARM / 2.0
-		var leg_upper := _uppers[2 + i]
-		leg_upper.scale.y = Pose.THIGH / 0.36
-		leg_upper.position.y = -Pose.THIGH / 2.0
 		_elbows[i].visible = true
 		_knees[i].visible = true
 	for node in _extras:
@@ -105,8 +111,7 @@ func deactivate(a, free_nodes: bool) -> void:
 	for i in 2:
 		_uppers[i].scale.y = 1.0
 		_uppers[i].position.y = -0.17
-		_uppers[2 + i].scale.y = 1.0
-		_uppers[2 + i].position.y = -0.18
+	a.plain_legs()
 	a._head_mult = Vector3.ONE
 	a._apply_head_scale()
 	if free_nodes:
@@ -155,12 +160,13 @@ func refit(a) -> void:
 	var shape: Dictionary = a.form if not a.form.is_empty() else Look.body_shape(stage, female, float(a.spec.get("age", 30)))
 	var head := Pose.head_factor(stage) * float(shape.head)
 	a._head_mult = Vector3.ONE * head
+	_fit_legs(a)
 	a._apply_head_scale()
 	var style: Dictionary = a._style
 	var skirt: bool = bool(style.get("skirt", female)) and stage != "baby"
 	_hem.visible = active and skirt
 	if skirt:
-		_hem_len = hem_length(String(style.get("outfit", "tunic")), stage, female)
+		_hem_len = _waist_y - Pose.fit_y(WAIST_Y - hem_length(String(style.get("outfit", "tunic")), stage, female), a.hip_y)
 		var waist := 0.168 if female and stage != "child" else 0.15
 		_hem_r = waist + (0.07 if female else 0.05)
 		_hem_waist = waist
@@ -179,12 +185,28 @@ func refit(a) -> void:
 	var leg_girth: float = a._legs[0].get_child(0).scale.x
 	for i in 2:
 		_shins[i].material_override = pants
-		_shins[i].scale = Vector3(leg_girth, 1.0, leg_girth)
+		_shins[i].scale = Vector3(leg_girth, a.shin / Pose.CHILD_SHIN, leg_girth)
 		_forearms[i].scale = Vector3(girth, 1.0, girth)
 		var boot := bool(style.get("boot", true))
 		_feet[i].mesh = NpcMesh.shoe(boot)
 		_feet[i].material_override = a._shared_mat(Color(style.get("shoe", SHOE)))
 	dress_sleeves(a)
+
+
+## #592: a coxa, a canela e a cintura de quem o corpo é (`npc_actor.hip_y`, `thigh`, `shin`): só escala e lugar dos nós, a malha é a comum.
+func _fit_legs(a) -> void:
+	_hip = a.hip_y
+	_thigh = a.thigh
+	_shin = a.shin
+	_pace.x = -1.0
+	_waist_y = Pose.fit_y(WAIST_Y, a.hip_y)
+	_belt.position.y = _waist_y
+	for i in 2:
+		_uppers[2 + i].scale.y = a.thigh / a.LEG_MESH
+		_uppers[2 + i].position.y = -a.thigh / 2.0
+		_knees[i].position.y = -a.thigh
+		_shins[i].position.y = -a.shin / 2.0
+		_ankles[i].position.y = -a.shin
 
 
 ## #454: a barra da roupa: no medieval a mulher usa vestido até a canela e o homem túnica até o joelho (o que o período vestia); o vestido
@@ -236,7 +258,7 @@ func _build(a) -> void:
 	var skin_mat: Material = a._skin_mesh.material_override
 	var pants: Material = a._shared_mat(a._pants_color)
 	var fore_mesh: Mesh = NpcMesh.limb(Pose.FOREARM, 0.042, 0.03)
-	var shin_mesh: Mesh = NpcMesh.limb(Pose.SHIN, 0.05, 0.034)
+	var shin_mesh: Mesh = NpcMesh.limb(Pose.CHILD_SHIN, 0.05, 0.034) # a escala dá o comprimento (`_fit_legs`)
 	for i in 2:
 		var arm: Node3D = a._arms[i]
 		_uppers.append(arm.get_child(0))
@@ -257,25 +279,25 @@ func _build(a) -> void:
 		var leg: Node3D = a._legs[i]
 		_uppers.append(leg.get_child(0))
 		var knee := Node3D.new()
-		knee.position = Vector3(0, -Pose.THIGH, 0)
+		knee.position = Vector3(0, -a.thigh, 0)
 		leg.add_child(knee)
 		_knees.append(knee)
 		_extras.append(knee)
-		_shins.append(_part(a, knee, shin_mesh, pants, Vector3(0, -Pose.SHIN / 2.0, 0), false))
+		_shins.append(_part(a, knee, shin_mesh, pants, Vector3(0, -a.shin / 2.0, 0), false))
 		var ankle := Node3D.new()
-		ankle.position = Vector3(0, -Pose.SHIN, 0)
+		ankle.position = Vector3(0, -a.shin, 0)
 		knee.add_child(ankle)
 		_ankles.append(ankle)
 		_feet.append(_part(a, ankle, NpcMesh.shoe(true), a._shared_mat(SHOE), Vector3.ZERO, false))
-	_pelvis = _part(a, a, NpcMesh.pelvis(), pants, Vector3(0, Pose.HIP_Y, 0), false)
+	_pelvis = _part(a, a, NpcMesh.pelvis(), pants, Vector3(0, a.hip_y, 0), false)
 	_belt = _part(a, a._body, a._shared_mesh("rig_belt", func():
 		var m := CylinderMesh.new()
 		m.top_radius = 0.156
 		m.bottom_radius = 0.156
 		m.height = 0.03
 		m.radial_segments = 12
-		return m), a._shared_mat(BELT), Vector3(0, 0.43, 0), false)
-	_hem = _part(a, a._body, NpcMesh.skirt(0.19, 0.05), a._shirt, Vector3(0, 0.43, 0), false)
+		return m), a._shared_mat(BELT), Vector3(0, _waist_y, 0), false)
+	_hem = _part(a, a._body, NpcMesh.skirt(0.19, 0.05), a._shirt, Vector3(0, _waist_y, 0), false)
 	_hem.visible = false
 	_extras.append_array([_pelvis, _belt, _hem])
 	built = true
@@ -312,42 +334,41 @@ func _move(node: Node3D, parent: Node3D, at: Vector3) -> void:
 ## ---- passada (parte de baixo) e parte de cima ----------------------------------------------------------------------
 
 ## Mede a velocidade desenhada e avança pesos e fase. Chamada a cada pose, com `dt` o tempo acumulado desde a anterior.
-func locomotion(a, dt: float, moving: bool) -> void:
+func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	sit_w = Pose.approach(sit_w, 1.0 if _sit_on else 0.0, 8.0, maxf(dt, 0.0))
 	if sit_w < 0.002:
 		sit_w = 0.0
 	if dt > 0.0001:
 		var v := 0.0
 		if _last != Vector3.INF:
-			v = minf(a.position.distance_to(_last) / dt, 3.0)
+			v = minf(Vector2(a.position.x - _last.x, a.position.z - _last.z).length() / dt, 3.0) # #592: no plano: o corpo que sobe o degrau não alonga o passo com o pé já no chão
 		speed = Pose.approach(speed, v if moving else 0.0, 8.0, dt)
 		gait = Pose.approach(gait, 1.0 if moving else 0.0, 10.0 if moving else 7.0, dt)
 		run = Pose.approach(run, 1.0 if (moving and a.running) else 0.0, 5.0, dt)
 	_last = a.position
-	var stage := String(a.spec.get("stage", "adult"))
-	var gait_now := Pose.gait_params(speed, a.scale.x, stage, run, Grid.cell_meters) # #256: cadência e passada pela velocidade real e pela altura
-	_stride = float(gait_now.stride)
-	_lift = lerpf(0.05, 0.11, run)
-	_duty = float(gait_now.duty)
+	var size: float = a.scale.x
+	var roof: bool = a.probe_now and a.power != null and a.power.climb != null
+	var short: float = a.power.climb.short_step() if roof else 1.0 # #953: no telhado inclinado o passo encurta e apressa
+	if absf(speed - _pace.x) > 0.02 * speed or size != _pace.y or run != _pace.z or short != _short:
+		var gait_now := Pose.gait_params(speed, size, String(a.spec.get("stage", "adult")), run, Grid.cell_meters, _thigh + _shin) # #256: cadência e passada pela velocidade real e pela altura
+		_pace = Vector3(speed, size, run)
+		_short = short
+		_stride = float(gait_now.stride) * short
+		_lift = lerpf(0.05, 0.11, run)
+		_duty = float(gait_now.duty)
 	if gait > 0.004:
-		var cycles := float(gait_now.cycles)
-		if a.probe_now and a.power != null and a.power.climb != null: # #953: no telhado inclinado o passo encurta e apressa
-			var short: float = a.power.climb.short_step()
-			_stride *= short
-			cycles /= sqrt(short)
-		phase = fmod(phase + TAU * cycles * maxf(dt, 0.0), TAU * 64.0)
+		phase = fmod(phase + TAU * speed / maxf(size, 0.01) * _duty * sqrt(_short) / maxf(_stride, 0.0001) * maxf(dt, 0.0), TAU * 64.0)
 	else:
 		gait = 0.0
-	var stoop := float(a.form.get("stoop", 0.0)) # #454: as costas curvam com a idade e a cabeça vai à frente, olhando reto
-	if not a._lies(a._last_effective): # #611: deitado, as costas ficam retas (a curva erguia do chão, em 9 cm, o idoso já pousado nele)
-		a._body.rotation.x += stoop
+	if not lying and not a._lies(a._last_effective): # #592, #611: deitado, as costas ficam retas (a curva do idoso erguia o corpo do colchão e do chão)
+		a._body.rotation.x += float(a.form.get("stoop", 0.0)) # #454: as costas curvam com a idade e a cabeça vai à frente, olhando reto
 		a._head.rotation.x -= float(a.form.get("head_forward", 0.0))
 	if gait <= 0.0:
 		if a.probe_now: # #589: parado no chão medido (a margem): o quadril desce até o pé que pisa mais baixo (o corpo fica no mais alto)
 			var low := 0.0
 			for i in 2:
 				low = maxf(low, -a.foot_ground(0.0, (-1.0 if i == 0 else 1.0) * _leg_x))
-			_drop += low
+			_drop += low * (1.0 - sit_w if _sit_toe != 0.0 else 1.0) # #592: ajoelhado é o joelho que apoia: descer mais o enterrava
 		return
 	var amp := lerpf(0.5, 0.95, run)
 	for i in 2:
@@ -370,17 +391,43 @@ func locomotion(a, dt: float, moving: bool) -> void:
 	var ground_need := 0.0
 	for i in 2:
 		var fp_need := Pose.foot_path(fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0), _stride, _lift, _duty)
-		reach_need = maxf(reach_need, Pose.drop_for_reach(fp_need.x * gait, fp_need.y * gait))
 		var stance := fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0) < _duty
+		var ahead: float = _plant(a, i, fp_need.x * gait, stance) if a.probe_now else fp_need.x * gait
+		reach_need = maxf(reach_need, Pose.drop_for_reach(ahead, fp_need.y * gait, _thigh + _shin))
 		if a.probe_now and (stance or gait < 0.5): # #589: o chão medido (a margem): o quadril desce até o pé que pisa mais baixo, parado
 			# também (o corpo fica no chão mais alto sob ele); soma com a abertura das pernas, que é medida no chão plano
-			ground_need = maxf(ground_need, -a.foot_ground(fp_need.x * gait, (-1.0 if i == 0 else 1.0) * _leg_x))
+			ground_need = maxf(ground_need, -a.foot_ground(ahead, (-1.0 if i == 0 else 1.0) * _leg_x))
 		elif not flat and stance: # #589: o pé de apoio no chão mais baixo (o de trás no degrau)
-			reach_need = maxf(reach_need, -a.foot_ground(fp_need.x * gait) * gait)
+			reach_need = maxf(reach_need, -a.foot_ground(ahead) * gait)
 	var need: float = lerpf(0.012, 0.035, run) * gait + reach_need + ground_need
-	if a.probe_now and a.power != null and a.power.climb != null: # #953: o pé de baixo pisa quando o corpo chega a ele; agachar até lá poria o joelho de trás na água
+	if roof: # #953: o pé de baixo pisa quando o corpo chega a ele; agachar até lá poria o joelho de trás na água
 		need = minf(need, a.power.climb.most_drop())
 	_drop += need
+
+
+## #592: no chão medido, o pé que pisou fica onde pisou até sair (a velocidade que muda no meio do apoio o arrastava milímetros, e na quina do
+## degrau ele perdia o chão): o `tz` do corpo de hoje que dá o mesmo ponto do mundo. Longe demais do passo (parou, virou), larga.
+const PLANT_SLACK := 0.06
+const OFF_EDGE := 0.03
+const EDGE_RISE := 0.015
+func _plant(a, i: int, tz: float, stance: bool) -> float:
+	if not stance or gait < 0.9 or sit_w > 0.0 or (a.power != null and a.power.climb != null): # #953: no telhado o corpo desenhado não está onde o motor o tem
+		_planted[i] = Vector2.INF
+		return tz
+	var fwd: Vector2 = Vector2(sin(a.rotation.y), cos(a.rotation.y)) * a.scale.x
+	var here := Vector2(a.position.x, a.position.z)
+	if _planted[i] != Vector2.INF:
+		var held: float = (_planted[i] - here).dot(fwd) / fwd.length_squared()
+		if absf(held - tz) < PLANT_SLACK:
+			return held
+	var across := (-1.0 if i == 0 else 1.0) * _leg_x
+	var on: float = a.foot_ground(tz, across)
+	for by: float in [-OFF_EDGE, OFF_EDGE]: # só o bico (ou o calcanhar) na quina não apoia, a sola ficava no ar: pisa antes ou depois dela
+		if on - a.foot_ground(tz + by, across) > EDGE_RISE:
+			tz += by
+			break
+	_planted[i] = here + fwd * tz
+	return tz
 
 
 ## #315: sentado neste quadro: o tornozelo vai a `foot_y` (acima do chão) e `foot_z` à frente do quadril; o joelho dobra pelo IK.
@@ -453,7 +500,7 @@ func gesture(a) -> void:
 ## Andando, o agachar é raso (ninguém anda de cócoras): o joelho dobrado com o pé atrás levava a canela ao chão. Vale para o gesto e,
 ## #612, para a esquiva (o corpo desce 10 cm no meio do passo): chamado antes do agachar, o quadril não desce abaixo do que o passo admite.
 func crouch_floor(a) -> void:
-	_squat_floor = maxf(_squat_floor, minf(Pose.HIP_Y + a._body.position.y, lerpf(SQUAT_HIP, Pose.HIP_Y - 0.08, clampf(gait, 0.0, 1.0))))
+	_squat_floor = maxf(_squat_floor, minf(_hip + a._body.position.y, lerpf(SQUAT_ROOM + _shin, _hip - 0.08, clampf(gait, 0.0, 1.0))))
 
 
 func _aim(i: int, target: Vector3, weight: float) -> void:
@@ -468,17 +515,17 @@ func finalize(a, lying: bool) -> void:
 		_drop = 0.0
 	_pelvis.visible = not lying
 	a._body.position.y -= _drop
-	if _squat_floor > -INF and not lying and Pose.HIP_Y + a._body.position.y < _squat_floor:
-		a._body.position.y = _squat_floor - Pose.HIP_Y
-	var hip_y: float = Pose.HIP_Y + a._body.position.y
+	if _squat_floor > -INF and not lying and _hip + a._body.position.y < _squat_floor:
+		a._body.position.y = _squat_floor - _hip
+	var hip_y: float = _hip + a._body.position.y
 	# a coluna gira em torno do quadril, não do chão: a inclinação (passada, reverência, agachar) mantém o tronco sobre as pernas
 	if not lying:
 		var lean := Basis(Vector3.RIGHT, a._body.rotation.x)
-		var pivot := Vector3(0, Pose.HIP_Y, 0)
+		var pivot := Vector3(0, _hip, 0)
 		a._body.position += pivot - lean * pivot
 	var sd := side_x + step_x
 	_pelvis.position = Vector3(sd, hip_y, hip_z)
-	_hem.position.y = 0.43
+	_hem.position.y = _waist_y
 	var flat: bool = a.flat_now
 	if not lying and a.has_use_boxes: # antes da saia: ela assenta já com o tronco inclinado
 		_reach_lean(a)
@@ -494,7 +541,9 @@ func finalize(a, lying: bool) -> void:
 		if sit_w > 0.0: # #315: sentado, o pé sai do chão sob o quadril para a frente do assento
 			_foot_dy[i] += (_sit_foot.x - Pose.ANKLE_H) * sit_w
 			_foot_dz[i] += _sit_foot.y * sit_w
-		var tz := fp.x * g + _foot_dz[i]
+		var tz: float = (_plant(a, i, fp.x * g, u < _duty) if a.probe_now else fp.x * g) + _foot_dz[i]
+		if tz > 0.0 and not a.near_pieces.is_empty() and a.driven and sit_w == 0.0 and g > 0.0: # #592: junto do móvel o último passo sai mais curto
+			tz = minf(tz, a.foot_room((-1.0 if i == 0 else 1.0) * _leg_x))
 		var across := (-1.0 if i == 0 else 1.0) * _leg_x if a.probe_now else 0.0 # no chão medido, o chão sob o próprio pé
 		var ground: float = 0.0 if flat else a.foot_ground(tz, across)
 		if u >= _duty and not flat: # #589: no balanço o pé já vai na altura de onde vai pisar (o degrau à frente): a canela não raspa a quina
@@ -508,7 +557,7 @@ func finalize(a, lying: bool) -> void:
 		if _sit_toe != 0.0 and sit_w > 0.0: # #589: ao ajoelhar, o pé que já gira (a ponta para baixo) sobe o que a malha dele pede
 			y = maxf(y, ground + floor_lift + _ankle_for(foot_pitch))
 		a._legs[i].position = Vector3((-1 if i == 0 else 1) * _leg_x + sd, hip_y + _air, hip_z)
-		var sol := Pose.solve_limb(Vector3(0, y - (hip_y + _air), tz), Pose.THIGH, Pose.SHIN, Vector3(0, 0, 1))
+		var sol := Pose.solve_limb(Vector3(0, y - (hip_y + _air), tz), _thigh, _shin, Vector3(0, 0, 1))
 		a._legs[i].basis = sol.basis
 		_knees[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
 		_ankles[i].basis = (sol.basis * _knees[i].basis).inverse() * Basis(Vector3.RIGHT, foot_pitch)
@@ -521,13 +570,16 @@ func _drape_hem(a, lying: bool, flat: bool) -> void:
 		# a barra solta cabe acima do chão (a roda inclinada com o tronco não desce até ele): fica solta, sem conta nem escrita no nó
 		var byy: float = a._body.transform.basis.y.y
 		var tb: Vector3 = a._torso_base
-		if a._body.position.y + byy * (0.43 - _hem_len) - _hem_r * maxf(tb.x, 0.8 * tb.z) * sqrt(maxf(0.0, 1.0 - byy * byy)) >= 0.02:
+		if a._body.position.y + byy * (_waist_y - _hem_len) - _hem_r * maxf(tb.x, 0.8 * tb.z) * sqrt(maxf(0.0, 1.0 - byy * byy)) >= 0.02:
 			var free := Vector3(tb.x, 1.0, tb.z)
 			if _hem_free != free:
 				_hem.scale = free
+				_hem.rotation.x = 0.0
 				_hem_free = free
 			return
 	_hem_free = Vector3.ZERO
+	if not lying and _hem.rotation.x != 0.0:
+		_hem.rotation.x = 0.0
 	# #612: a conta é feita em números e a escala vai ao nó uma vez, só se mudou (em pé e andando ela não muda: a multidão não reenvia
 	# o transform da saia a cada quadro)
 	var now: Vector3 = _hem.scale
@@ -543,7 +595,7 @@ func _drape_hem(a, lying: bool, flat: bool) -> void:
 			support = maxf(support, maxf(a.foot_ground(reach_r), a.foot_ground(-reach_r)))
 			if a.probe_now: # #611: e dos lados (quem anda rente à água tem a margem subindo de um lado só)
 				support = maxf(support, maxf(a.foot_ground(0.0, reach_r), a.foot_ground(0.0, -reach_r)))
-		var room: float = (a._body.position.y + b.y.y * 0.43 - ring - support - 0.02) / maxf(b.y.y * _hem_len, 0.01)
+		var room: float = (a._body.position.y + b.y.y * _waist_y - ring - support - 0.02) / maxf(b.y.y * _hem_len, 0.01)
 		sy = clampf(room, 0.05, 1.0)
 	# dobrada, a roda também fecha (o pano cai rente ao colo, não fica armado sobre o braço da poltrona); deitada, assenta rente às costas
 	var fold := lerpf(_hem_waist / _hem_r, 1.0, sy)
@@ -554,7 +606,9 @@ func _drape_hem(a, lying: bool, flat: bool) -> void:
 			_hem.scale = want
 		return
 	var torso_back: float = -(a._torso.transform * a._torso.mesh.get_aabb()).position.z
-	_hem.scale = Vector3(sx, sy, minf(a._torso_base.z, torso_back / (_hem_r * 0.8)))
+	var bed: Vector2 = a.hem_on_bed()
+	_hem.rotation.x = bed.x # #1249: na cama a barra acompanha as pernas; o tronco se ergue no travesseiro
+	_hem.scale = Vector3(sx, sy, minf(bed.y, torso_back / (_hem_r * 0.8)))
 	var side_down := absf(a._body.transform.basis.x.y)
 	if side_down > 0.01: # #612: de lado (caído) a roda desce pela lateral: o pano assenta no apoio do tronco, não abaixo dele
 		var inv: Transform3D = a.global_transform.affine_inverse()
@@ -596,7 +650,7 @@ func _reach_lean(a) -> void:
 	if not need or (hip_z >= 0.0 and sit_w < 0.5): # em pé, só quem recuou da peça (o corpo no lugar dele já está onde a pose o pôs);
 		return # sentado, quem come à mesa se debruça sobre o prato
 	var k := Grid.cell_meters * maxf(a.scale.y, 0.01)
-	var pivot := Vector3(0, Pose.HIP_Y, 0)
+	var pivot := Vector3(0, _hip, 0)
 	var start: float = a._body.rotation.x
 	var hip: Vector3 = a._body.position + Basis(Vector3.RIGHT, start) * pivot
 	var probes := _reach_probes(a)
@@ -742,12 +796,17 @@ func _forearm_clear(a, i: int, sol: Dictionary, k: float, skin: float) -> bool:
 	return true
 
 
+## #1249: o cotovelo do braço solto, para medir onde a mão pousa.
+func rest_elbow(i: int) -> void:
+	_elbows[i].basis = Basis(Vector3.RIGHT, LOOSE_FLEX)
+
+
 func _finalize_arms(a) -> void:
 	var inverse: Transform3D = a._body.transform.affine_inverse()
 	for i in 2:
 		var arm: Node3D = a._arms[i]
 		var rx := -arm.rotation.x
-		var flex := clampf(0.10 + 0.32 * maxf(0.0, rx), 0.0, 2.3) + 0.9 * run * gait
+		var flex := clampf(LOOSE_FLEX + 0.32 * maxf(0.0, rx), 0.0, 2.3) + 0.9 * run * gait
 		var weight: float = _ik_w[i]
 		if weight > 0.001 and _ik_target[i] != null:
 			var side := -1.0 if i == 0 else 1.0
