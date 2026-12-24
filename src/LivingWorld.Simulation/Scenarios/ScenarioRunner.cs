@@ -405,6 +405,7 @@ public static partial class ScenarioRunner
         CostWeights? costWeights = null, // AD-197o2: nulo = 1,5 m por célula; RegionalCostWeights = célula de ~250 m (mapa de região, sem planta)
         LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null, // #68: nulo = DefaultPresenceRules; PresenceRules sem mecânica = nenhuma exige encontro
         LivingWorld.Domain.Economy.DearthRules? dearthRules = null, // #191: nulo = DearthRules.Default; DearthRules sem parte nenhuma = sem o socorro
+        LivingWorld.Domain.Cultures.CultureRules? cultureRules = null, // #115: nulo = sem o bloco de cultura (o mundo de antes)
         LivingWorld.Domain.Organizations.OrganizationRules? organizationRules = null, // #116: nulo = sem o bloco de organizações (o mundo de antes)
         ActionCatalog? actionCatalog = null) // #282: nulo = o ritmo pessoal de DefaultActionCatalog (testes trocam o dado do ritmo ou voltam à tabela)
     {
@@ -431,6 +432,7 @@ public static partial class ScenarioRunner
         world.UseCrime(crimeRules ?? LivingWorld.Domain.Crime.CrimeRules.Default); // AD-150
         world.UsePresence(presenceRules ?? DefaultPresenceRules);
         world.UseBrain(LivingWorld.Domain.Cognition.BrainRules.Default); // AD-160b: cérebro ligado no cenário de código
+        world.UseCultures(cultureRules); // #115
         world.UseOrganizations(organizationRules); // #116
         var initialCity = new City(
             world.NextCityId(), DefaultVillageLocation, world.CurrentDate.TotalHours,
@@ -457,9 +459,18 @@ public static partial class ScenarioRunner
         return (world, new WorldClock(DefaultSystems(extraordinary: extraordinary), maxIterationsPerTick));
     }
 
-    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks)
+    /// <summary>#166: a cena do golden em que nenhuma doença nova surge: o mundo é o de antes da doença dinâmica, byte a byte.</summary>
+    public const string DiseaseEvolutionOff = "disease-evolution-off";
+
+    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string scenario = "default")
     {
-        var (world, clock) = Create(seed);
+        var rules = scenario switch
+        {
+            "default" => null,
+            DiseaseEvolutionOff => LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null },
+            _ => throw new ArgumentException($"cena desconhecida: {scenario}"),
+        };
+        var (world, clock) = Create(seed, diseaseRules: rules);
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }

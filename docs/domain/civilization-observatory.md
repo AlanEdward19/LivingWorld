@@ -50,7 +50,11 @@ Só no mundo: `cities_active`, `cities_founded` (fundadas no ano), `cities_merge
 `population_delta`, `net_migration` (= Δpopulação − nascimentos + mortes, resíduo; emigração do pool), e
 `population_unassigned` (vivos fora de cidade ativa; deve ser 0).
 
-Extensão: cultura, governo e crime entram como chaves novas (`metric → valor`), sem migração.
+Com o bloco `CultureValues` (#115), por cidade: `culture` (id da cultura da maioria), `culture_distance` (à referência dela),
+`culture_distance_neighbours` (média até as outras cidades), em pontos de 0 a 100, e `culture_axis_<id>` (o perfil, um por eixo
+do cenário); no mundo: `cultures` (culturas dominantes distintas). Sem o bloco, nenhuma dessas chaves existe.
+
+Extensão: governo e crime entram como chaves novas (`metric → valor`), sem migração.
 
 ## Diversidade de trajetórias
 
