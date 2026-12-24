@@ -545,7 +545,12 @@ public static class WaterFetch
         // o veículo de terra da casa leva um barril se a rota da casa até a fonte o comporta (AD-176)
         // AD-197n: quem puxa o veículo da casa (o jogador que o levou) usa esse; os outros, o melhor da casa, como sempre
         var pulled = world.Invention!.HaulerHeldBy(npc.Id.Value, inv);
-        if (inv.LandVehicles && (pulled.Exists ? pulled : LivingWorld.Simulation.Invention.Gear.HaulerOf(world, npc, home.Id.Value)) is { Exists: true } hauler && hauler.CapacityG > weight
+        if (inv.Haul is not null) // #179: o meio que ele trouxe, no caminho da volta
+        {
+            long means = LivingWorld.Simulation.Invention.Transport.CapacityG(world, npc, npc.CurrentLocation, home.Location, weight);
+            if (means > weight) { volume += (means - weight) * 1000L / Math.Max(1, inv.WaterDensityKgM3); weight = means; lidded = false; }
+        }
+        else if (inv.LandVehicles && (pulled.Exists ? pulled : LivingWorld.Simulation.Invention.Gear.HaulerOf(world, npc, home.Id.Value)) is { Exists: true } hauler && hauler.CapacityG > weight
             && LivingWorld.Simulation.Cities.Streets.StreetRoutes.CartFits(world, home.Location, npc.CurrentLocation))
         {
             weight = hauler.CapacityG;
