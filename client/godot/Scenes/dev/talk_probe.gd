@@ -68,6 +68,10 @@ static func measure(app: Node) -> Dictionary:
 	out.head_in_view = head_at != Vector2.INF and view.has_point(head_at) # o rosto de quem fala (na 1ª pessoa, de perto, o corpo inteiro não cabe)
 	out.head_gap = gap(Rect2(head_at, Vector2.ZERO), panel) if head_at != Vector2.INF else -INF
 	out.body = me
+	out.pair_gap = gap(them, me) if them.size != Vector2.ZERO and me.size != Vector2.ZERO else -INF # #665: os dois corpos sem um tapar o outro
+	out.body_in_view = me.size != Vector2.ZERO and view.encloses(me)
+	out.least_tall = minf(them.size.y, me.size.y)
+	out.arm = app.rig.arm
 	out.body_hits_panel = me.size != Vector2.ZERO and me.intersects(panel)
 	var halo = own.get("_halo") if own != null else null
 	var ring = own.get("_ring") if own != null else null
@@ -82,8 +86,8 @@ static func measure(app: Node) -> Dictionary:
 static func line(m: Dictionary) -> String:
 	if not m.get("open", false):
 		return "talkframe: conversa fechada"
-	return "talkframe: interlocutor_no_quadro=%s desenhado=%s folga_do_painel=%.0f px rosto_no_quadro=%s folga_rosto=%.0f px corpo_sob_painel=%s realce=%s anel=%s andar_visivel=%s andar_sob_painel=%s interlocutor=%s corpo=%s painel=%s tela=%s" % [
-		m.partner_in_view, m.partner_drawn, m.partner_gap, m.head_in_view, m.head_gap, m.body_hits_panel, m.halo, m.ring, m.floor_shown, m.floor_hits_panel, m.partner, m.body, m.panel, m.view]
+	return "talkframe: interlocutor_no_quadro=%s desenhado=%s folga_do_painel=%.0f px rosto_no_quadro=%s folga_rosto=%.0f px corpo_sob_painel=%s realce=%s anel=%s andar_visivel=%s andar_sob_painel=%s interlocutor=%s corpo=%s painel=%s tela=%s folga_do_par=%.0f px menor_altura=%.0f px corpo_no_quadro=%s braco=%.2f" % [
+		m.partner_in_view, m.partner_drawn, m.partner_gap, m.head_in_view, m.head_gap, m.body_hits_panel, m.halo, m.ring, m.floor_shown, m.floor_hits_panel, m.partner, m.body, m.panel, m.view, m.pair_gap, m.least_tall, m.body_in_view, m.arm]
 
 
 ## A figura desenhada da pessoa (a da casa em foco, se ela está lá); o mesmo critério do app (`talk_actor`).

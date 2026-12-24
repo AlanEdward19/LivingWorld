@@ -5,6 +5,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Health;
@@ -44,9 +45,21 @@ internal static class UnwantedPregnancies
         var parts = payload.Split('|');
         if (parts.Length < 3 || !long.TryParse(parts[0], CultureInfo.InvariantCulture, out long child) || !long.TryParse(parts[1], CultureInfo.InvariantCulture, out long mother)
             || !long.TryParse(parts[2], CultureInfo.InvariantCulture, out long father)) return;
-        if (Of(world, mother, 0) is not { } known || known.Father != father) return;
+        var known = Of(world, mother, 0);
+        if (known is null) // o gêmeo que nasce depois vem da mesma gravidez
+        {
+            if (world.Crime.Unwanted.Find(u => u.Mother == mother && u.Father == father && world.FindNpc(new NpcId(u.Child))?.BirthDate == world.FindNpc(new NpcId(child))?.BirthDate) is not { } twin) return;
+            world.Crime.Unwanted.Add(known = new UnwantedConception { Mother = mother, Father = father, Tick = twin.Tick, Shunned = twin.Shunned });
+        }
+        if (known.Father != father) return;
         known.Child = child;
         ctx.ScheduleEvent(ctx.CurrentTick + (long)rules.DecideAfterDays * world.Calendar.HoursPerDay, CrimeSystem.SystemName, $"{ChildPrefix}|{mother}|{child}");
+    }
+
+    /// <summary>A gestação acabou sem criança viva (perda precoce ou natimorto): não há mais o que decidir, e um filho posterior do mesmo casal não é o daquela gravidez.</summary>
+    public static void OnLoss(WorldState world, string payload)
+    {
+        if (long.TryParse(payload.Split('|')[0], CultureInfo.InvariantCulture, out long mother) && Of(world, mother, 0) is { } known) Forget(world, known);
     }
 
     /// <summary>A gravidez apareceu: vergonha na mãe e nos pais dela (no peso da norma), a reação do marido e o casamento que a norma manda.</summary>
@@ -96,7 +109,7 @@ internal static class UnwantedPregnancies
             double trauma = world.NeedsRules.Psyche.Enabled ? PsycheMechanic.Strongest(world, mother, LifeEventKind.SexualAssault, now) / 100.0 : 0.5;
             double reject = rules.RejectChance * (0.5 + trauma) * (0.5 + rules.ShameNorm) * (1.5 - mother.Personality.Agreeableness / 100.0)
                 * (known.Shunned ? 1.5 : 1.0) * (mother.Spouse is null && Violence.KinOf(world, mother).Count == 1 ? 1.3 : 1.0);
-            if (ctx.OneShot($"unwanted-child-{child.Id.Value}").NextDouble() >= Math.Min(0.9, reject))
+            if (ctx.OneShot($"unwanted-child-{mother.Id.Value}-{known.Tick}").NextDouble() >= Math.Min(0.9, reject))
             {
                 Log(ctx, child, mother, "aceita");
                 Forget(world, known);
@@ -106,7 +119,7 @@ internal static class UnwantedPregnancies
         bool nursling = Lactation.Enabled(world) && Lactation.IsNursling(world, child, now);
         var hosts = new List<Npc>(); // de outra casa da cidade; enquanto a criança mama, só quem a possa amamentar
         foreach (var host in world.AliveNpcIndex.Alive)
-            if (host.City == child.City && host.Household is not null && host.Household != child.Household
+            if (host.City == child.City && !world.IsHeld(host.Id) && host.Household is not null && host.Household != child.Household
                 && world.LifeStageRules.LifeStageOf(host.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder
                 && (!nursling || Lactation.CanNurse(world, host, now))) hosts.Add(host);
         hosts.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));

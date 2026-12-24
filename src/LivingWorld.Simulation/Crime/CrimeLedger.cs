@@ -331,8 +331,16 @@ public sealed class CrimeLedger
 
     public CriminalRecord? RecordOf(long npc)
     {
-        int i = Records.BinarySearch(new CriminalRecord { Npc = npc }, RecordOrder.Instance);
-        return i >= 0 ? Records[i] : null;
+        int lo = 0, hi = Records.Count - 1; // à mão: a busca da lista pede um registro de molde, alocado a cada pergunta
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >>> 1;
+            long at = Records[mid].Npc;
+            if (at == npc) return Records[mid];
+            if (at < npc) lo = mid + 1;
+            else hi = mid - 1;
+        }
+        return null;
     }
 
     public CriminalRecord EnsureRecord(long npc)

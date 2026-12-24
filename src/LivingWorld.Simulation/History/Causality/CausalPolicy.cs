@@ -41,6 +41,7 @@ public static class CausalPolicy
         WorldEventKind.FledHome, WorldEventKind.UnwantedPregnancy, WorldEventKind.UnwantedChild, // #164 // #165
         // Família
         WorldEventKind.CourtshipSucceeded, WorldEventKind.Marriage, WorldEventKind.OrphanTakenIn,
+        WorldEventKind.ElderTakenIn, WorldEventKind.RetiredFromWork, // #151: vêm da queda da capacidade
         WorldEventKind.PowerInherited, WorldEventKind.MilestoneRegressed,
         WorldEventKind.UnionEnded, WorldEventKind.AffairDiscovered, WorldEventKind.SupportPaid,
         // Cidade, saúde e tecnologia

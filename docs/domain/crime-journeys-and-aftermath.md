@@ -19,12 +19,14 @@ mundo de antes, com o mesmo hash. Padrões, limites e o que cada número quer di
 ## Depois da violência (`Aftermath`)
 - **Fuga de casa** (`HomeFlight`, evento `FledHome`): o filho a partir de 7 anos, o velho ou outro morador agredido pode sair (0,15 no
   medo médio, teto 0,6; mais quando é grave ou repetida). Vai para parente, depois para quem estima (≥ 40), e a partir dos 16 anos
-  para outro povoado. O cônjuge tem a separação. Em casa sem agressão ninguém foge.
+  para outro povoado. O cônjuge tem a separação. Em casa sem agressão ninguém foge. Quem está preso ou foi levado não abriga
+  ninguém, e na casa de quem joga receber alguém é decisão dele.
 - **Agressividade aprendida** (`Violence.Nurture`): cada agressão sofrida (20) ou vista (10) na infância deixa uma marca de 0 a 100 que
   só pesa no adulto: até dobra a propensão. Não decai, ao contrário da lembrança.
 - **Gravidez que veio de violência** (eventos `UnwantedPregnancy`, `UnwantedChild`): a norma (`ShameNorm`) pesa na vergonha da mãe e na
   mágoa do marido, que aceita ou não; dias depois do parto ela aceita a criança ou a entrega a uma casa que a acolha. Sem quem
-  acolha, fica: nenhuma criança é abandonada sem casa. Só engravida quem a concepção do AD-154 admite.
+  acolha, fica: nenhuma criança é abandonada sem casa. Só engravida quem a concepção do AD-154 admite. Gestação que
+  acaba sem criança viva encerra a pendência; dos gêmeos, a decisão vale para os dois.
 - **União imposta**: só com a norma do cenário (`OffenderMustMarry`, `BrideAbduction`), **desligada no padrão**, e só entre adultos livres:
   menos de 18 anos é erro de validação. A família cede ou não, recebe a indenização, e a união começa com mágoa.
 - **Aborto e infanticídio não existem no motor**: a issue #164 os reserva à decisão do dono.

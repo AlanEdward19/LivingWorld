@@ -446,6 +446,124 @@ public class ConductTests
         Assert.Equal(home.Id, child.Household);
     }
 
+    /// <summary>#165: quem está preso ou foi levado não está em casa para receber ninguém: nem a criança entregue, nem quem foge de apanhar.</summary>
+    [Theory]
+    [InlineData("livre", true)]
+    [InlineData("preso", false)]
+    [InlineData("levado", false)]
+    [InlineData("jogador", false)] // receber alguém na casa de quem joga é decisão dele
+    public void Only_someone_who_is_at_large_takes_in_a_child_or_shelters_who_flees(string host, bool takesIn)
+    {
+        WorldState World(AftermathRules rules, ulong seed, out Npc parent, out Npc aunt, out Household shelter)
+        {
+            var world = New(crime: Rules(aftermath: rules) with { Court = new CourtRules() }, seed: seed);
+            parent = Add(world, Hot, sex: Sex.Female);
+            aunt = Add(world, Honest, wallet: 500, at: new CellCoord(5, 5), sex: Sex.Female, age: 60);
+            shelter = Home(world, new CellCoord(5, 5), aunt);
+            if (host == "preso") CourtCustody.Put(world, aunt, CustodyKind.Sentence, 0, Here, null, 0);
+            if (host == "levado") world.Crime!.Captives = [new Captivity { Victim = aunt.Id.Value, Offender = parent.Id.Value }];
+            if (host == "jogador") Assert.True(aunt.Incarnate("p").IsSuccess);
+            Assert.Equal(host is "preso" or "levado", world.IsHeld(aunt.Id));
+            return world;
+        }
+
+        var given = World(new AftermathRules { RejectChance = 1, ShameNorm = 1 }, 1, out var mother, out _, out var taker);
+        var offender = Add(given, Hot);
+        var own = Home(given, Here, mother);
+        var child = Kid(given, own, mother, offender, 3);
+        given.Crime!.Unwanted = [new UnwantedConception { Mother = mother.Id.Value, Father = offender.Id.Value, Child = child.Id.Value }];
+        var sink = new Sink();
+        UnwantedPregnancies.Decide(given, Ctx(given, sink), mother, child, again: true);
+        Assert.Equal(takesIn ? "entregue" : "sem-quem-acolha", sink.Of(WorldEventKind.UnwantedChild).Single().Payload.Split('|')[2]);
+        Assert.Equal(takesIn ? taker.Id : own.Id, child.Household);
+
+        int fled = 0;
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            var world = World(new AftermathRules { FleeChance = 1, FleeMaxChance = 1 }, seed, out var father, out var aunt, out var shelter);
+            var kid = Kid(world, Home(world, Here, father), null, father, 12);
+            var tie = world.GetOrCreateRelationship(new RelationshipKey(kid.Id, aunt.Id), 0);
+            for (int i = 0; i < 40; i++) tie.ApplyEvent(RelationshipEventType.Help, world.FamilyRules);
+            HomeFlight.Consider(world, Ctx(world, new Sink()), father, kid, "filho", 50, repeated: true, world.Rng.OneShot("f"));
+            if (kid.Household == shelter.Id) fled++;
+        }
+        Assert.Equal(takesIn ? 20 : 0, fled);
+    }
+
+    /// <summary>#164: o crime, a busca e a taverna passam pela mesma porta: quem está de cama, o idoso que depende de cuidado e a parida no resguardo não saem.</summary>
+    [Fact]
+    public void Nobody_bedridden_dependent_or_lying_in_sets_out_on_foot()
+    {
+        bool Leaves(Action<WorldState, Npc>? state, int age = 25)
+        {
+            var world = New(crime: Rules());
+            Assert.NotNull(LivingWorld.Simulation.Population.Family.HouseholdCare.Rules(world));
+            world.CurrentDate = world.CurrentDate.AddHours(100 * Hpd);
+            var thief = Add(world, Criminal, sex: Sex.Female, age: age);
+            Home(world, Here, thief);
+            var there = new CellCoord(6, 1);
+            var victim = Add(world, Average, wallet: 200, at: there);
+            var home = Home(world, there, victim);
+            state?.Invoke(world, thief);
+            bool went = TheftTrip.Go(world, Ctx(world, new Sink()), thief, TheftMotive.Opportunity,
+                new TheftTarget(TheftTargetKind.House, victim, home, null, 0, 0, 50, 50, there), world.Rng.OneShot("go"));
+            Assert.Equal(went, thief.CurrentAction == ActionType.Travel);
+            return went;
+        }
+
+        void Elder(WorldState w, Npc n, bool dependent) => w.HouseholdCareBook.EnsureElder(n.Id.Value, w.CurrentDate.TotalHours).Dependent = dependent;
+        void Birth(WorldState w, Npc n, int daysAgo)
+        {
+            w.HouseholdCareBook.EnsureMother(n.Id.Value);
+            n.SetReproduction(new LivingWorld.Domain.Population.Body.ReproductiveState(LastBirthTick: w.CurrentDate.TotalHours - daysAgo * Hpd));
+        }
+
+        Assert.True(Leaves(null));
+        Assert.False(Leaves((w, n) => w.AddInfection(new LivingWorld.Domain.Health.Infection(n.Id, 1, w.CurrentDate.TotalHours + 500) { Symptomatic = true, Bedridden = true })));
+        Assert.True(Leaves((w, n) => Elder(w, n, dependent: false), age: 70));
+        Assert.False(Leaves((w, n) => Elder(w, n, dependent: true), age: 70));
+        Assert.True(Leaves((w, n) => Birth(w, n, 90)));
+        Assert.False(Leaves((w, n) => Birth(w, n, 1)));
+    }
+
+    /// <summary>#164: a gestação que acaba sem criança viva não deixa pendência: um filho posterior do mesmo casal não é tratado como o daquela gravidez. Dos gêmeos, a decisão vale para os dois.</summary>
+    [Fact]
+    public void A_lost_pregnancy_leaves_nothing_to_decide_and_twins_are_decided_together()
+    {
+        (WorldState World, Npc Mother, Npc Father, Sink Sink, Household Home) Start()
+        {
+            var world = New(crime: Rules(aftermath: new AftermathRules { RejectChance = 1, ShameNorm = 1 }));
+            var father = Add(world, Hot);
+            var mother = Add(world, Hot, sex: Sex.Female);
+            var home = Home(world, Here, mother);
+            Home(world, new CellCoord(5, 5), Add(world, Honest, wallet: 500, at: new CellCoord(5, 5), sex: Sex.Female));
+            world.Crime!.Unwanted = [new UnwantedConception { Mother = mother.Id.Value, Father = father.Id.Value }];
+            return (world, mother, father, new Sink(), home);
+        }
+
+        foreach (string marker in new[] { "", $"|{NatalitySystem.MiscarriageMarker}" })
+        {
+            var lost = Start();
+            var ctx = Ctx(lost.World, lost.Sink);
+            ctx.LogEvent(WorldEventKind.StillBirth, $"{lost.Mother.Id.Value}|{lost.Father.Id.Value}{marker}", sourceSystem: "NatalitySystem");
+            Assert.Null(lost.World.Crime!.Unwanted);
+            var later = Kid(lost.World, lost.Home, lost.Mother, lost.Father, 0);
+            ctx.LogEvent(WorldEventKind.Birth, $"{later.Id.Value}|{lost.Mother.Id.Value}|{lost.Father.Id.Value}", sourceSystem: "NatalitySystem");
+            Run(lost.World, lost.Sink, 12 * Hpd);
+            Assert.Empty(lost.Sink.Of(WorldEventKind.UnwantedChild));
+            Assert.Equal(lost.Home.Id, later.Household);
+        }
+
+        var pair = Start();
+        var twins = new[] { Kid(pair.World, pair.Home, pair.Mother, pair.Father, 3), Kid(pair.World, pair.Home, pair.Mother, pair.Father, 3) };
+        foreach (var twin in twins)
+            Ctx(pair.World, pair.Sink).LogEvent(WorldEventKind.Birth, $"{twin.Id.Value}|{pair.Mother.Id.Value}|{pair.Father.Id.Value}", sourceSystem: "NatalitySystem");
+        Run(pair.World, pair.Sink, 12 * Hpd);
+        Assert.Equal(["entregue", "entregue"], pair.Sink.Of(WorldEventKind.UnwantedChild).Select(e => e.Payload.Split('|')[2]));
+        Assert.All(twins, t => Assert.NotEqual(pair.Home.Id, t.Household));
+        Assert.Null(pair.World.Crime!.Unwanted);
+    }
+
     /// <summary>#1050: quem sai a pé para o furto deixa o cômodo; antes o prédio de onde saiu ia junto.</summary>
     [Fact]
     public void Whoever_sets_out_on_foot_is_no_longer_in_the_room_they_left()

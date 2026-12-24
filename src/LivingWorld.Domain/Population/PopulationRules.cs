@@ -36,9 +36,14 @@ public sealed record PopulationRules(
     /// Antes disso a criança brinca, aprende em casa e ajuda, mas não tem ofício nem trabalha.</summary>
     public const int DefaultTradeMinAgeYears = 12;
 
+    /// <summary>#161: as transições do corpo sobre o corpo padrão. Só vale com <see cref="Reproduction"/> nulo (quem declara o bloco inteiro
+    /// põe as dele lá): assim o mundo gravado leva este bloco pequeno, e não todas as curvas do corpo. Nulo = o corpo de antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ReproductiveTransitionRules? Transitions { get; init; }
+
     /// <summary>Regras de reprodução em vigor.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public ReproductionRules Fertility => Reproduction ?? ReproductionRules.Default;
+    public ReproductionRules Fertility => Reproduction ?? ReproductionRules.WithTransitions(Transitions);
 
     /// <summary>#532 (AD-375): a idade de ofício em vigor. Abaixo dela ninguém (NPC ou jogador) tem ofício nem a ação de trabalho.</summary>
     [System.Text.Json.Serialization.JsonIgnore]

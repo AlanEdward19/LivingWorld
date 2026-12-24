@@ -61,9 +61,9 @@ internal static class HomeFlight
     {
         double Affection(Npc other) => world.Relationships.TryGetValue(new RelationshipKey(victim.Id, other.Id), out var tie) ? tie.Affection : 0;
         Household? Open(Npc? host) =>
-            host is { IsAlive: true, Household: { } h } && h != home.Id && host.City == victim.City
+            host is { IsAlive: true, Household: { } h } && h != home.Id && host.City == victim.City && !world.IsHeld(host.Id) // quem está preso ou levado não abre a porta
             && world.LifeStageRules.LifeStageOf(host.AgeYears(world.CurrentDate)) != LifeStage.Child
-            && world.FindHousehold(h) is { IsHomeless: false, IsEmpty: false } open ? open : null;
+            && world.FindHousehold(h) is { IsHomeless: false, IsEmpty: false } open && !HouseholdCare.IsPlayersHome(world, open) ? open : null; // na casa de quem joga, receber alguém é decisão dele
 
         (Npc, Household)? best = null;
         double most = -1;

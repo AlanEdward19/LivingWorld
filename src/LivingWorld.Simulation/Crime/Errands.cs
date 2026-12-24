@@ -30,11 +30,13 @@ internal static class Errands
         return false;
     }
 
-    /// <summary>Pode sair agora: ninguém conduz o corpo, não está preso, em visita, buscando um móvel, no turno fora do mapa, em viagem nem noutra ida.</summary>
+    /// <summary>Pode sair agora: ninguém conduz o corpo, não está preso, em visita, buscando um móvel, no turno fora do mapa, em viagem nem noutra ida; e o corpo
+    /// deixa: não está de cama nem fica em casa hoje (o idoso dependente, a parida no resguardo, quem está no dia de cuidar).</summary>
     public static bool Free(WorldState world, Npc npc) =>
         npc.IsAlive && npc.ControllerId is null && npc.BodyTask is null && npc.CurrentAction != ActionType.Travel
         && world.Crime is { } ledger && !ledger.Holds(npc.Id.Value) && ledger.ErrandOf(npc.Id.Value) is null
         && !LivingWorld.Simulation.Objects.Visits.Holds(world, npc) && !LivingWorld.Simulation.Objects.HomeHaulTrip.Holds(world, npc)
+        && !LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, npc.Id) && !LivingWorld.Simulation.Population.Family.HouseholdCare.StaysHome(world, npc, world.CurrentDate.TotalHours)
         && !(world.Careers is not null && LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc));
 
     public static long WalkMs(WorldState world, Npc npc, CellCoord to) =>
