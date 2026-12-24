@@ -78,10 +78,17 @@ public static class AdminEntityIndex
             .Concat(world.ColdArchive.AllNpcSummaries.Values.Select(s => (Id: s.Id.Value, s.Name, Born: s.BirthDate.TotalHours)))
             .OrderBy(p => p.Id).Select(p => new AdminEntity("npc", Text(p.Id), p.Name, p.Born));
 
-    /// <summary>Doenças que alguém tem ou de que ainda guarda defesa; a que sumiu do mundo sai da lista. O número é a identidade; o nome mora no cenário.</summary>
-    private static IEnumerable<AdminEntity> Diseases(WorldState world) =>
-        world.Infections.Select(i => i.Disease).Concat(world.Immunities.Select(i => i.Disease)).Distinct().Order()
-            .Select(id => new AdminEntity("disease", Text(id), null, null));
+    /// <summary>Doenças que alguém tem ou de que ainda guarda defesa, e as que nasceram no mundo e ainda circulam (#166); a que sumiu do mundo
+    /// sai da lista. O número é a identidade. A que nasceu aqui traz a data, e o nome quando o povo já a reconheceu; o nome das do cenário mora lá.</summary>
+    private static IEnumerable<AdminEntity> Diseases(WorldState world)
+    {
+        var born = new Dictionary<int, (string? Name, long Tick)>();
+        foreach (var gone in world.Diseases?.Extinct ?? []) born[gone.Id] = (gone.Recognized ? gone.Name : null, gone.BornTick);
+        foreach (var strain in world.Diseases?.Living ?? []) born[strain.Id] = (strain.Recognized ? strain.Profile.Name : null, strain.BornTick);
+        return world.Infections.Select(i => i.Disease).Concat(world.Immunities.Select(i => i.Disease))
+            .Concat((world.Diseases?.Living ?? []).Select(s => s.Id)).Distinct().Order()
+            .Select(id => born.TryGetValue(id, out var b) ? new AdminEntity("disease", Text(id), b.Name, b.Tick) : new AdminEntity("disease", Text(id), null, null));
+    }
 
     private static string? NullIfEmpty(string name) => name.Length == 0 ? null : name;
     private static string Text(long id) => id.ToString(CultureInfo.InvariantCulture);

@@ -412,11 +412,11 @@ func test_the_app_feeds_the_console_the_calendar_and_dates() -> void:
 	app.queue_free()
 
 
-func test_the_pause_label_lives_in_the_top_bar_and_shows_when_paused() -> void:
+func test_the_pause_label_lives_under_the_top_bar_and_shows_when_paused() -> void:
 	var made := await _app(false)
 	var app = made[0]
 
-	check(app.pause_label.get_parent() is HBoxContainer and app.pause_label.is_inside_tree(), "a faixa fica na barra do topo")
+	check(not app.top_bar.is_ancestor_of(app.pause_label) and app.pause_label.is_inside_tree(), "#1225: a faixa fica sob a barra, onde o motivo cabe")
 	app._on_clock_status({"atMs": 6 * 3600000, "ticksPerSecond": 1.0, "isPaused": true, "year": 0})
 	eq(app.pause_label.is_visible_in_tree(), true, "e aparece quando pausado")
 	app.queue_free()

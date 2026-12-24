@@ -277,6 +277,8 @@ func refresh(auto: bool = false) -> void:
 			text = built.text
 			links = built.links
 	links = Describe.merge_links(links, Describe.server_links(body))
+	if kind == Registry.PERSON:
+		links = Describe.without_twin_buildings(links, registry)
 	var recent := Describe.recent_lines(registry, body, date_of)
 	if not recent.is_empty():
 		extra.append("História recente:")

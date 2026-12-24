@@ -7,6 +7,9 @@ const Fx := preload("res://tests/fixtures.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 const ActionMenu := preload("res://Scenes/action_menu.gd")
 const Panels := preload("res://Scenes/panels.gd")
+const Grid := preload("res://Scenes/grid.gd")
+const Underground := preload("res://Scenes/underground.gd")
+const ReliefTest := preload("res://tests/test_relief.gd")
 
 const SCENE_LAYERS := ["xray", "plan", "heat", "labels", "minimap"]
 
@@ -247,3 +250,36 @@ func test_a_refresh_of_the_open_sheet_builds_nothing() -> void:
 		await app.inspector.refresh(true)
 	eq(app.inspector.find_children("*", "", true, false).size(), before, "a ficha aberta não cria nós ao se atualizar")
 	app.queue_free()
+
+
+## #308: o corte do chão (U) e a gruta (G) estão no menu, com a tecla ao lado, só em mundo com relevo; o controle abre pelo menu e sai com B.
+func test_what_is_below_the_ground_is_in_the_menu_only_where_there_is_relief() -> void:
+	var flat = await T.make_app(tree, T.transport())
+	var ids := ActionMenu.ids(flat.observer_menu.entries())
+	check(not "section" in ids and not "cave" in ids, "mundo plano: nada disso no menu")
+	flat.queue_free()
+	await tree.process_frame
+
+	var relief := ReliefTest.new()
+	relief.tree = tree
+	var app = await relief._hilly_app()
+	check(await wait_until(func(): return Grid.hilly() and app.world_view.mines.caves.size() == 1), "o relevo e a gruta chegaram")
+	var keys := {}
+	for entry in app.observer_menu.entries():
+		if entry.has("key"):
+			keys[entry.id] = entry.key
+	eq([keys.get("section"), keys.get("cave")], [KEY_U, KEY_G], "as duas, com a tecla ao lado")
+	await app.observer_menu.choose("section")
+	eq(app.underground.state, Underground.SECTION, "o corte abre")
+	check(app.observer_menu.entries().any(func(e): return e.get("id") == "section" and e.on), "e o menu marca que está aberto")
+	_pad(app, JOY_BUTTON_START)
+	eq([app.underground.is_open(), app.pause_menu.is_open()], [false, false], "o controle sai do corte sem abrir a pausa")
+	await app.observer_menu.choose("cave")
+	eq(app.underground.state, Underground.CAVE, "a gruta abre")
+	await app.observer_menu.choose("cave")
+	eq(app.underground.is_open(), false, "e a mesma entrada sai dela")
+	app.world_view.mines.show_caves([])
+	check(not "cave" in ActionMenu.ids(app.observer_menu.entries()), "relevo sem gruta conhecida: só o corte")
+	app.queue_free()
+	await tree.process_frame
+	Grid.clear_hills()

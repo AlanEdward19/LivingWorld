@@ -26,7 +26,7 @@ public static class ScenarioPackBlocks
     /// <summary>Chaves da raiz do cenário que um pacote não mexe.</summary>
     public static readonly IReadOnlyDictionary<string, string> NotForPacks = Reasons(
         ("é a escolha de quem cria o mundo (mapa, lugares e pessoas)",
-            "Seed Width Height RegionSize Cells Settlements VillageX VillageY InitialPopulation Culture Cities Buildings Portals Workplaces "
+            "Seed Width Height RegionSize Relief Cells Settlements VillageX VillageY InitialPopulation Culture Cities Buildings Portals Workplaces "
             + "CapacityByResourceLocation AuthoredHouseholds CareerStart Tenancies StartHour"),
         ("é o período que escolhe os pacotes; um pacote não liga outro (use requires)", PeriodPacks.Key),
         ("é encanamento do arquivo de cenário", "CatalogExtends objectsFormat BillUses"),
@@ -41,7 +41,7 @@ public static class ScenarioPackBlocks
             + "ContinuityBonus# HomelessSleepEfficiency# StarvationSurvivalHours# MealTimeDeficit# SleepRecoverPerHour# SleepHungerFactor# SleepThirstFactor# "
             + "SleepNightHours[] RestPlaces MaxDurationHours Rhythm DefaultAction= RoutineSlots[]"),
         .. Group(EconomyScenarioLoader.Load, "EconomyEnabled? FoodResourceId# WaterResourceId# PriceSensitivity# SpoilagePerDayByResource WageByProfession PriceFloor "
-            + "PriceCeiling DemandBaselinePerNpc WageTaxRate# PresenceNeedsWork? InitialPantryPerMember# InitialWalletPerNpc# Venture Credit Recipes "
+            + "PriceCeiling DemandBaselinePerNpc WageTaxRate# SurplusDrawShare# PresenceNeedsWork? InitialPantryPerMember# InitialWalletPerNpc# Venture Credit Recipes "
             + "MarketLocationTypeIds[] CraftLocationTypeIds[] LocationTypeByProfession"),
         .. Group(json => CityScenarioLoader.Load(json), "CitiesEnabled? FoodShortageThreshold# HousingShortageThreshold# SecurityShortageThreshold# EmigrationRatePerDeficitUnit# "
             + "MigrationEmploymentWeight# MigrationFoodWeight# MigrationSecurityWeight# MigrationFamilyTiesWeight# FoundingConcentrationThreshold# "

@@ -538,6 +538,24 @@ public class ChemistryTests(ITestOutputHelper output)
     public void The_remedy_for_one_disease_does_nothing_for_another() =>
         Assert.Equal(OutbreakDeaths(1, false, disease: 3), OutbreakDeaths(1, true, disease: 3));
 
+    /// <summary>#166: a doença que nasceu de outra se trata com o preparado da família; a que veio de um bicho, não.</summary>
+    [Theory]
+    [InlineData(Flux, true)]
+    [InlineData(12, false)]
+    public void The_remedy_serves_the_diseases_born_from_the_one_it_was_made_for(int root, bool treated)
+    {
+        var world = World(new ChemistryRules());
+        var (sick, healer) = (Person(world), Person(world));
+        HormonesTests.Home(world, sick, healer);
+        var p = Give(world, Flux, Clay, healer);
+        long now = world.CurrentDate.TotalHours;
+        world.AddStrain(new DiseaseStrain(12, world.DiseaseRules.Find(Flux)! with { Id = 12, Name = "" }, treated ? DiseaseOrigin.Mutation : DiseaseOrigin.Animal,
+            treated ? Flux : null, root, now, default));
+        world.AddInfection(new Infection(sick.Id, 12, now + 7 * 24) { InfectedTick = now, OnsetTick = now });
+        new OutbreakSystem().Tick(world, HormonesTests.Ctx(world));
+        Assert.Equal(treated ? p.Id : 0, world.Infections.Single(i => i.Npc == sick.Id && i.Disease == 12).RemedyId);
+    }
+
     [Fact]
     public void The_sick_buy_from_someone_in_town_and_without_coin_go_untreated()
     {

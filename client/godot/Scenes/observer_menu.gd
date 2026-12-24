@@ -4,6 +4,8 @@ extends RefCounted
 ## não há "voltar ao mapa".
 
 const ActionMenu := preload("res://Scenes/action_menu.gd")
+const Grid := preload("res://Scenes/grid.gd")
+const Underground := preload("res://Scenes/underground.gd")
 const LINE := {"line": true}
 
 var app
@@ -47,6 +49,7 @@ func entries() -> Array:
 	if not out.is_empty():
 		out.append(LINE)
 	out.append({"text": "Camadas do mapa", "items": layers()})
+	out.append_array(below())
 	out.append({"id": "people", "text": "Lista de pessoas", "key": KEY_L, "on": app.list_panel.visible, "run": func(): app.toggle_people(true)})
 	out.append({"id": "next_event", "text": "Próximo acontecimento", "key": KEY_N, "run": func(): app.next_event()})
 	out.append({"id": "watch", "text": "Assistir aos acontecimentos", "key": KEY_V, "on": app.director.watching, "run": func(): app.toggle_watch()})
@@ -66,6 +69,16 @@ func entries() -> Array:
 	if app.admin_enabled:
 		out.append({"id": "console", "text": "Console do mundo", "key": KEY_F8, "run": func(): app._toggle_admin()})
 	out.append({"id": "pause", "text": "Pausa, opções e sair (Esc)", "run": func(): app.pause_menu.open()})
+	return out
+
+
+## #308: embaixo do chão, só em mundo com relevo (e a gruta, só onde o motor conhece alguma). A mesma entrada fecha a vista aberta.
+func below() -> Array:
+	var out: Array = []
+	if Grid.hilly():
+		out.append({"id": "section", "text": "Corte do chão", "key": KEY_U, "on": app.underground.state == Underground.SECTION, "run": func(): app.underground.toggle_section()})
+		if not app.world_view.mines.mouths.is_empty():
+			out.append({"id": "cave", "text": "Gruta por dentro", "key": KEY_G, "on": app.underground.state == Underground.CAVE, "run": func(): app.underground.explore()})
 	return out
 
 
