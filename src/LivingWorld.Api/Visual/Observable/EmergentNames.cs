@@ -25,6 +25,7 @@ public static class EmergentNames
         ["crossing"] = "atravessar a água",
         ["carry"] = "levar coisas consigo",
         ["haul"] = "puxar carga por terra",
+        ["signal"] = "se fazer ouvir de longe",
     };
 
     /// <summary>O que cada categoria de técnica faz; a que não está aqui é dita sem inventar para que serve.</summary>

@@ -12,6 +12,7 @@ using LivingWorld.Simulation.Cultures;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Naming;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.Unit.Naming;
 
@@ -270,6 +271,24 @@ public class EmergentNamingTests
         Assert.Equal("um saber novo", Of("technology:cart:1,2"));
         Assert.Equal(("uma peça inteira para puxar carga por terra", "uma peça de 3 partes", "uma peça inteira"),
             (EmergentNames.Piece("haul", 1), EmergentNames.Piece("weapon", 3), EmergentNames.Piece("flight", 1)));
+    }
+
+    /// <summary>A peça de se fazer ouvir (#187) nasce por outro caminho: também ganha nome de quem a fez, e a quase igual é variação dela.</summary>
+    [Fact]
+    public void A_piece_to_be_heard_is_named_and_its_near_copy_is_a_variation()
+    {
+        var (world, maker, _, _, _) = Discovered(novelty: new());
+        world.UseInvention(world.InventionRules! with { Signals = SignalRules.Default }, world.Invention);
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        var hollow = LivingWorld.Tests.Unit.Invention.MessageTests.Hollow;
+        int first = SignalInvention.CompletePrototype(world, ctx, maker, hollow, DesignOrigin.Derived, 0);
+        int second = SignalInvention.CompletePrototype(world, ctx, maker, [hollow[0] with { WallMm = 32 }], DesignOrigin.Derived, first);
+
+        Assert.True(first != 0 && second != 0 && first != second);
+        Assert.NotNull(world.Denominations!.Find($"design:{first}", maker.Culture.Id));
+        Assert.True(world.Invention!.IsVariation(second));
+        Assert.Equal(first, world.Invention.RootOf(second));
+        Assert.Contains("para se fazer ouvir de longe", EmergentNames.Describe(world, PresentationNames.None, $"design:{first}"));
     }
 
     /// <summary>O jogador lê o nome do tipo do grupo, ou o identificador em palavras, nunca o código.</summary>

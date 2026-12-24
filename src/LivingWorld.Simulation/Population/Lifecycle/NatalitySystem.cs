@@ -385,6 +385,7 @@ public sealed class NatalitySystem : ISimulationSystem
         LivingWorld.Simulation.Invention.ChemistryInvention.OnBirth(world, mother, father); // #177: um filho a mais do que a casa quer
         PostpartumMood(world, ctx, mother, now);
         LivingWorld.Simulation.Health.Lactation.RefreshHousehold(world, mother, now);
+        if (world.IsTakenAway(mother.Id)) LivingWorld.Simulation.Crime.CellNursling.Follow(world, mother, now); // #1258: nascido na cadeia, fica com ela desde já
     }
 
     /// <summary>Tristeza pós-parto (AD-139): parte das mães, pela queda hormonal do parto, fica abatida por meses; pesa como
