@@ -53,7 +53,19 @@ public static partial class SymptomLoader
                 }
             }
 
-            defs.Add(new SymptomDef(id, name, refuse, rest, skip, walk, work, drain));
+            SortedDictionary<string, double>? yields = null;
+            if (d["yields"] is { } yn) // #1147: a fome abaixo da qual o enjoo moderado cede
+            {
+                if (yn is not JsonObject yo) return Fail($"{at}.yields: {{necessidade: nível 0-100}}");
+                yields = new SortedDictionary<string, double>(StringComparer.Ordinal);
+                foreach (var (need, v) in yo.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                {
+                    if (refuse?.ContainsKey(need) != true || !Number(v, out var line) || line is < 0 or > 100) return Fail($"{at}.yields.{need}: necessidade de refuse com nível 0-100");
+                    yields[need] = line;
+                }
+            }
+
+            defs.Add(new SymptomDef(id, name, refuse, rest, skip, walk, work, drain, yields));
         }
 
         if (o["causes"] is not JsonArray causesNode) return Fail($"{Root}.causes: lista de causas obrigatória");

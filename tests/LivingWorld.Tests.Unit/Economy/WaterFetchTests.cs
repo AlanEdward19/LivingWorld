@@ -226,6 +226,24 @@ public sealed class WaterFetchTests
         _ = free;
     }
 
+    /// <summary>#1258: o morador sem emprego que está preso (a cadeia pode ficar a passos de casa) não vai buscar água: quem trabalha não espera por ele.</summary>
+    [Fact]
+    public void The_employed_member_does_not_wait_for_a_free_member_who_is_in_jail()
+    {
+        var (world, _) = NewWorld();
+        var (home, _, other, _) = Scene(world);
+        if (other.Employer is null) { var job = world.Workplaces.First(w => !w.Closed); job.Hire(other.Id); other.Hire(job.Id); }
+        Drain(world, home);
+        home.Deposit(Water(world), home.Members.Count * 1L);
+        Assert.False(WaterFetch.WouldFetch(world, other));
+
+        foreach (var id in home.Members)
+            if (id != other.Id)
+                (world.Crime!.Court ??= new LivingWorld.Simulation.Crime.CourtLedger()).Custody.Add(new LivingWorld.Simulation.Crime.Custody { Npc = id.Value });
+
+        Assert.True(WaterFetch.WouldFetch(world, other));
+    }
+
     [Fact]
     public void At_the_source_the_fetcher_drinks_and_fills_the_jug_but_the_pantry_waits_for_the_walk_home()
     {
