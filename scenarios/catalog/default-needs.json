@@ -55,7 +55,7 @@
           {"State": "Shame", "PerHour": -2},
           {"State": "Retired", "PerHour": 0.6},
           {"State": "Teaching", "PerHour": 0.4},
-          {"Company": "Visit", "Amount": 4}
+          {"Company": "Visit", "Amount": 2}
         ],
         "Places": {"Square": 500, "Friend": 40},
         "Mood": {"Emotion": "Anger", "PerDay": 0.003}
@@ -70,7 +70,7 @@
           {"State": "Grandparent", "PerHour": 0.35},
           {"State": "Teaching", "PerHour": 0.3},
           {"State": "Caregiver", "PerHour": 0.35},
-          {"Company": "Visit", "Amount": 5}
+          {"Company": "Visit", "Amount": 2}
         ],
         "Places": {"Square": 400, "Market": 300},
         "Mood": {"Emotion": "Loneliness", "PerDay": 0.005}

@@ -48,14 +48,14 @@ public sealed class NeedsProbe
             if (needs[i]!["Id"]!.ToString() is var id && (ids.Length == 0 ? !NeedCatalog.IsBody(id) : ids.Contains(id))) needs.RemoveAt(i);
     };
 
-    public static NeedsProbe Run(string period, ulong seed, int days, Action<JsonObject>? edit = null, int warmupDays = 20, Func<Npc, bool>? only = null)
+    public static NeedsProbe Run(string period, ulong seed, int days, Action<JsonObject>? edit = null, int warmupDays = 20, Func<WorldState, Npc, bool>? only = null)
     {
         var (world, clock) = MenuWorlds.Load(period, seed, edit);
         clock.Run(world, warmupDays * world.Calendar.HoursPerDay);
         return Measure(world, clock, days, only);
     }
 
-    public static NeedsProbe Measure(WorldState world, WorldClock clock, int days, Func<Npc, bool>? only = null)
+    public static NeedsProbe Measure(WorldState world, WorldClock clock, int days, Func<WorldState, Npc, bool>? only = null)
     {
         var probe = new NeedsProbe();
         var tables = InnerNeeds.TablesOf(world.NeedsRules);
@@ -69,7 +69,7 @@ public sealed class NeedsProbe
             {
                 clock.Run(world, 1);
                 foreach (var npc in world.AliveNpcIndex.Alive)
-                    if (npc.AgeYears(world.CurrentDate) >= 16 && (only is null || only(npc))) probe.Look(world, npc, hours);
+                    if (npc.AgeYears(world.CurrentDate) >= 16 && (only is null || only(world, npc))) probe.Look(world, npc, hours);
             }
             probe.PersonDays += hours.Count;
             foreach (var row in hours.Values)

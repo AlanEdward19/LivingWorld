@@ -3,6 +3,7 @@ using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Cognition;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Tests.Shared.Behavior;
 using LivingWorld.Tests.Shared.Cities;
 
@@ -19,12 +20,12 @@ public class NeedPairsTests
     private static readonly int First = int.TryParse(Environment.GetEnvironmentVariable("LW_NEEDS_FIRST_SEED"), out int first) && first > 0 ? first : 1;
     private const string Town = "cidade-media";
 
-    private static void Pair(Action<JsonObject> without, Func<NeedsProbe, double> metric, bool rises, Func<Npc, bool>? only = null)
+    private static void Pair(Action<JsonObject> without, Func<NeedsProbe, double> metric, bool rises, Func<WorldState, Npc, bool>? only = null, Action<JsonObject>? with = null)
     {
         var results = new (double Off, double On)[Seeds];
         Parallel.For(0, Seeds * 2, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i =>
         {
-            double value = metric(NeedsProbe.Run(Town, (ulong)(i / 2 + First), Days, i % 2 == 0 ? without : null, only: only));
+            double value = metric(NeedsProbe.Run(Town, (ulong)(i / 2 + First), Days, i % 2 == 0 ? without : with, only: only));
             if (i % 2 == 0) results[i / 2].Off = value; else results[i / 2].On = value;
         });
         int hits = results.Count(r => rises ? r.On > r.Off : r.On < r.Off);
@@ -43,10 +44,12 @@ public class NeedPairsTests
     [Fact]
     public void Who_lacks_esteem_shows_up_at_the_square() => Pair(NeedsProbe.Without("esteem"), p => p.PerDay(p.SquareHours), rises: true);
 
-    /// <summary>O trabalho do dia enche o propósito de quem tem emprego; a falta é de quem não tem, e é nele que o par se mede.</summary>
+    /// <summary>O trabalho do dia enche o propósito de quem tem emprego; a falta é de quem não tem, e é nele que o par se mede. Quem parou porque o corpo não dá mais
+    /// guarda o que já tinha (<see cref="LivingWorld.Domain.Behavior.Needs.NeedState.Retired"/>) e não entra.</summary>
     [Fact]
     public void Who_has_no_job_lacks_purpose_and_leaves_the_house() =>
-        Pair(NeedsProbe.Without("purpose"), p => p.PerDay(p.HomeFreeHours), rises: false, npc => npc.Employer is null);
+        Pair(FewJobs(NeedsProbe.Without("purpose")), p => p.PerDay(p.HomeFreeHours), rises: false,
+            (world, npc) => npc.Employer is null && !LivingWorld.Simulation.Population.Family.HouseholdCare.IsRetired(world, npc.Id), FewJobs(null));
 
     [Fact]
     public void A_tired_body_rests_after_the_shift() => Pair(NeedsProbe.Without("rest"), p => p.AfterWorkIdle / p.AfterWork, rises: true);
@@ -94,7 +97,7 @@ public class NeedPairsTests
             PsycheMechanic.Experience(world, adults[i], LifeEventKind.Robbed, adults[i + 1].Id.Value, world.CurrentDate.TotalHours);
             victims.Add(adults[i].Id.Value);
         }
-        return NeedsProbe.Measure(world, clock, 20, npc => victims.Contains(npc.Id.Value)) is var probe ? probe.HomeFreeHours / probe.FreeHours : 0;
+        return NeedsProbe.Measure(world, clock, 20, (_, npc) => victims.Contains(npc.Id.Value)) is var probe ? probe.HomeFreeHours / probe.FreeHours : 0;
     }
 
     /// <summary>O mundo segue de pé: trabalho, refeição e despensa por pessoa-dia, na média de 20 seeds, dentro da faixa gravada (<c>needs-day.json</c>: a média ± três erros-padrão entre seeds).
@@ -125,6 +128,13 @@ public class NeedPairsTests
         foreach (var (name, values) in measured)
             Assert.True(values.Average() >= (double)range[name]!["Min"]! && values.Average() <= (double)range[name]!["Max"]!, $"{name} {values.Average():F3} fora de {range[name]!.ToJsonString()}");
     }
+
+    /// <summary>A vila do menu com um oitavo dos postos: na cheia sobram postos, e sem emprego ficam só uns quinze velhos e doentes, poucos para medir.</summary>
+    private static Action<JsonObject> FewJobs(Action<JsonObject>? edit) => root =>
+    {
+        foreach (var work in root["Workplaces"]!.AsArray()) work!["MaxVacancies"] = ((int)work["MaxVacancies"]! + 3) / 8;
+        edit?.Invoke(root);
+    };
 
     private static string RepoRoot()
     {
