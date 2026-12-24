@@ -53,7 +53,7 @@ junção (animação: backlog 05 item 11). Nenhum campo novo exposto (o que a so
 
 ## Ainda não (backlog 05, itens 8a–8j)
 Tração animal; terreno e caminho na resistência; velocidade com carga; colheita, obra, frete entre oficinas e
-`Npc.CarriedResourceId`; estabilidade (carrinho de mão, rampa); dividir a carga com quem vai junto; campos da sonda na API;
+`Npc.CarriedResourceId`; estabilidade (carrinho de mão, rampa); dividir a carga com quem vai junto;
 ar; profundidade do vau; desgaste pelo uso.
 
 ## Números
