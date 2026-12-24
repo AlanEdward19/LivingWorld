@@ -23,6 +23,9 @@ sandbox) o emprego é o da carreira e este sistema não roda.
 - A casa em que um jogador conduz alguém não chama, não paga nem se muda sozinha.
 - A casa aceita ter menos folga para chamar quem conhece. O estranho de má fama não é chamado.
 - Na vaga fixa, quem conhece gente do ofício também passa à frente.
+- **Quem não pega** (`DayWork.KeptFromIt`): o preso, o asilado e o cativo (#165); quem largou o trabalho pesado porque o corpo não dá,
+  a gestante do último terço, a parida e quem cuida de um velho ou cobre uma parida da casa (#151). O trato em curso acaba
+  (`preso`, `corpo`, `cuidado`), e a pessoa não conta como parada à procura. A casa não se muda de cidade sem o parente preso.
 
 ## Procurar fora
 Parado há 60 dias, uma vez por mês, o adulto lê as vagas de verdade das outras cidades (oficina que paga e precisa da
@@ -41,4 +44,4 @@ trabalhavam no 12º mês, dias trabalhados por adulto-ano, adultos sem nenhum tr
 Prazos, folga e pesos são estimativas de jogo, com fonte a conferir; todos trocam no cenário (`"DayLabour": {}`).
 
 ## Limites
-- Contratação por entrevista é a #68; o cuidado de velho e doente como ofício é a #151.
+- Contratação por entrevista é a #68. Cuidar de velho ou doente dos outros não é ofício: a #151 trata do cuidado dentro da casa.
