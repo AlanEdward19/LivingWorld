@@ -77,22 +77,30 @@ public static partial class Crossing
     /// se a mesma pessoa vive aqui os dois coexistem, ligados pelo vínculo. A cópia que uma linha fez de um visitante tem a mesma casa que
     /// ele, mas não o corpo: esse espera o original.</summary>
     /// <param name="lost">Recebe o que ela levava, no corpo ou na cabeça, e não existe aqui.</param>
-    public static Npc Arrive(WorldState world, TickContext ctx, TravelerCapsule capsule, List<LeftBehind>? lost = null)
+    /// <param name="crowd">Quem mais chega neste instante: o que é igual para todos se conta uma vez só. Nulo = chega só.</param>
+    public static Npc Arrive(WorldState world, TickContext ctx, TravelerCapsule capsule, List<LeftBehind>? lost = null, ArrivalSpot.StreetCrowd? crowd = null)
     {
         lost ??= [];
         var state = world.TouchMultiverse();
+        if (crowd is null) Prune(world, state);
         NpcId? known = capsule.HomeSeed == world.Seed && capsule.SplitAt is null ? capsule.Home
             : state.Travelers.LastOrDefault(t => t.HomeSeed == capsule.HomeSeed && t.Home == capsule.Home && t.SplitAt == capsule.SplitAt && world.FindNpc(t.Body) is { IsAway: true, DeathDate: null })?.Body;
-        if (known is { } id && world.FindNpc(id) is { IsAway: true, DeathDate: null } own) return Resume(world, ctx, capsule, own, lost);
+        if (known is { } id && world.FindNpc(id) is { IsAway: true, DeathDate: null } own)
+        {
+            var back = Back(world, ctx, capsule, own, lost);
+            crowd?.Add(back);
+            return back;
+        }
 
         var samePerson = SamePerson(world, capsule);
         var body = TravelerBody.Rebuild(world, capsule, world.NextNpcIdAndAdvance(), null, samePerson, lost, out var waiting);
-        body.MoveTo(ArrivalSpot.For(world, body).Cell, ctx.CurrentTick);
+        body.MoveTo(ArrivalSpot.For(world, body, crowd).Cell, ctx.CurrentTick);
         world.AddNpc(body);
+        crowd?.Add(body);
         foreach (var bond in capsule.Bonds)
             if (samePerson(bond.To.Value) is { } to)
                 world.ImportRelationship(new RelationshipKey(body.Id, new NpcId(to)), Moved(bond.Feeling, world, capsule));
-        Remember(world, capsule, body, samePerson);
+        Remember(world, capsule, body, samePerson, []); // corpo novo: nada lembra ainda
         body.MarkArrived(ctx.CurrentTick);
         Settled(world, ctx, body, capsule, null, lost);
 
@@ -116,6 +124,12 @@ public static partial class Crossing
 
     private static Npc Resume(WorldState world, TickContext ctx, TravelerCapsule capsule, Npc own, List<LeftBehind> lost)
     {
+        Prune(world, world.TouchMultiverse());
+        return Back(world, ctx, capsule, own, lost);
+    }
+
+    private static Npc Back(WorldState world, TickContext ctx, TravelerCapsule capsule, Npc own, List<LeftBehind> lost)
+    {
         var state = world.TouchMultiverse();
         var samePerson = SamePerson(world, capsule);
         var body = TravelerBody.Rebuild(world, capsule, own.Id, own, samePerson, lost, out var waiting);
@@ -123,7 +137,7 @@ public static partial class Crossing
         bool outdoors = PowerMobility.LeftOutdoors(world, own, state.Absent.Any(a => a.Home == own.Id && a.InAddedRoom));
         world.ReplaceAwayNpc(body);
         if (outdoors) PowerMobility.ToTheStreet(world, ctx, body);
-        Remember(world, capsule, body, samePerson);
+        Remember(world, capsule, body, samePerson, MemoriesOf(world, body.Id).Select(m => (m.FromSeed, m.FromId)).ToHashSet());
         Settled(world, ctx, body, capsule, own, lost);
         state.CameBack(own.Id);
         if (state.LinkOf(own.Id) is { } link) state.Arrived(link with { CrossingId = capsule.CrossingId, ArrivedAtMs = world.CurrentDate.TotalMilliseconds });
@@ -225,12 +239,16 @@ public static partial class Crossing
         return here.Count == 0 ? null : [.. here.Select(r => new DimensionalPocketEntry(r.Key, r.Value))];
     }
 
-    /// <summary>Uma pessoa só tem uma memória: ficam as que o corpo daqui já tinha e entram as que ele ainda não tem.</summary>
-    private static void Remember(WorldState world, TravelerCapsule capsule, Npc body, Func<long, long?> samePerson)
+    /// <summary>De onde veio uma lembrança que já se apagou não interessa mais. Chegar só acrescenta lembranças: para quem chega junto, uma vez basta.</summary>
+    private static void Prune(WorldState world, MultiverseState state)
+    {
+        if (state.Recollections is { Count: > 0 }) state.Forgot(world.CanonicalMemories.Concat(world.VolatileMemories).Select(m => m.Id).ToHashSet());
+    }
+
+    /// <summary>Uma pessoa só tem uma memória: ficam as que o corpo daqui já tinha (<paramref name="had"/>) e entram as que ele ainda não tem.</summary>
+    private static void Remember(WorldState world, TravelerCapsule capsule, Npc body, Func<long, long?> samePerson, HashSet<(ulong Seed, long Id)> had)
     {
         var state = world.TouchMultiverse();
-        state.Forgot(world.CanonicalMemories.Concat(world.VolatileMemories).Select(m => m.Id).ToHashSet());
-        var had = MemoriesOf(world, body.Id).Select(m => (m.FromSeed, m.FromId)).ToHashSet();
         long hours = WorldMillis.ToHourFloor(world.CurrentDate.TotalMilliseconds - capsule.LeftAtMs);
         bool sameMap = TravelerBody.SameMap(world, capsule);
         NpcId? Who(NpcId id) => id == capsule.FromBody ? body.Id : samePerson(id.Value) is { } same ? new NpcId(same) : null;

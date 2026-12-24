@@ -157,8 +157,12 @@ public sealed partial class SavedWorldLibrary
             if (id == _current) throw new InvalidOperationException("o universo aberto não é lido do disco");
             Open(id).Runner.Adopt(restored);
             ApplyStoredName(id, restored.World);
+            Adopted?.Invoke(id);
         }
     }
+
+    /// <summary>#691: um universo parado foi montado do disco: outra cópia dele que ainda estivesse na memória já não vale. Chamado com o <see cref="Gate"/>.</summary>
+    internal Action<Guid>? Adopted { get; set; }
 
     /// <summary>O mundo gravado de um universo parado, montado à parte.</summary>
     public WorldState LoadDormant(Guid id)
@@ -202,11 +206,19 @@ public sealed partial class SavedWorldLibrary
 
     /// <summary>Troca o universo aberto por <paramref name="world"/>, já montado, vivido até a hora certa e gravado (<see cref="SaveDormant"/>). O de
     /// antes é gravado e sai da memória; pausa e velocidade seguem como estavam (atravessar não é abrir outro save).</summary>
-    public void Switch(Guid id, WorldState world, WorldHost host, WorldClock clock)
+    /// <param name="leaving">#691: o de antes acabou, e quem o faz acabar o grava ao lado: ele não é gravado aqui, e o que viveu desde o último save vai para este buffer.</param>
+    /// <param name="news">O que o novo viveu antes de abrir e ainda não gravou.</param>
+    public void Switch(Guid id, WorldState world, WorldHost host, WorldClock clock, BufferingWorldEventSink? leaving = null, BufferingWorldEventSink? news = null)
     {
         lock (Gate)
         {
-            Save(host.Current);
+            if (leaving is null) Save(host.Current);
+            else
+            {
+                var since = leaving.DrainAll(); // o que ele viveu no fim vem depois do dia que ainda estava por gravar
+                foreach (var evt in _sink.DrainAll().Concat(since)) leaving.Record(evt);
+            }
+            foreach (var evt in news?.DrainAll() ?? []) _sink.Record(evt);
             Open(id);
             _current = id;
             host.Replace(world, clock);
@@ -243,6 +255,24 @@ public sealed partial class SavedWorldLibrary
     internal void KeepOpen(Guid? id) { lock (Gate) _kept = id is { } kept ? _info.GetValueOrDefault(kept)?.Line?.FileId ?? kept : null; }
 
     private Guid? _kept;
+    private HashSet<Guid> _held = [];
+
+    /// <summary>#691: os arquivos destes ficam abertos até a próxima chamada: há mundos deles montados, à espera de abrir ou de acabar.</summary>
+    internal void HoldOpen(params Guid?[] ids) { lock (Gate) _held = [.. ids.OfType<Guid>().Select(id => _info.GetValueOrDefault(id)?.Line?.FileId ?? id)]; }
+
+    /// <summary>#691: espera o save do dia de <paramref name="id"/>, se ainda se codifica, sem prender o <see cref="Gate"/> enquanto isso.</summary>
+    internal void WaitDaySave(Guid id)
+    {
+        while (true)
+        {
+            lock (Gate)
+            {
+                if (_dailySave?.Info.WorldId != id) return;
+                FinishDailySave();
+            }
+            Thread.Sleep(2);
+        }
+    }
 
     /// <summary>Universo parado não segura arquivo aberto: sobra a ficha dele no catálogo.</summary>
     public void CloseIdleFiles()
@@ -251,7 +281,7 @@ public sealed partial class SavedWorldLibrary
         {
             if (_directory is null) return; // em memória o banco É a conexão
             var inUse = _info.GetValueOrDefault(_current)?.Line?.FileId ?? _current;
-            foreach (var (id, entry) in _entries.Where(e => e.Value.Line.Parent is null && e.Key != inUse && e.Key != _kept).ToArray())
+            foreach (var (id, entry) in _entries.Where(e => e.Value.Line.Parent is null && e.Key != inUse && e.Key != _kept && !_held.Contains(e.Key)).ToArray())
             {
                 foreach (var line in _entries.Where(e => ReferenceEquals(e.Value.Context, entry.Context)).Select(e => e.Key).ToArray()) _entries.Remove(line);
                 entry.Context.Dispose();

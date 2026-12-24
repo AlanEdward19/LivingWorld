@@ -42,7 +42,7 @@ public sealed partial class MultiverseService
                 return slice;
             }
             if (Job(jobId) is not { } job) return Outcome<MultiverseJobView>.Refuse(404, "jobId: simulação desconhecida");
-            if (player is not null && player != _jobPlayer && job.Stage != "colliding") return Outcome<MultiverseJobView>.Refuse(403, "Só quem pediu a simulação a cancela.");
+            if (player is not null && player != _jobPlayer) return Outcome<MultiverseJobView>.Refuse(403, "Só quem pediu a simulação a cancela.");
             if (job.Done && _chain != jobId) return Outcome<MultiverseJobView>.Refuse(409, "A simulação já terminou.");
             (_cancel, _cancelled) = (true, jobId);
             return job;
@@ -285,12 +285,13 @@ public sealed partial class MultiverseService
     /// <paramref name="sink"/>) anda com o relógio dele; o parado anda à parte, com relógio próprio, fora do portão. Em qualquer dos dois a virada
     /// do dia atende as travessias, e a do mês grava. Determinística: parar no meio e continuar depois dá o mesmo mundo.</summary>
     /// <paramref name="aside"/>: é uma fatia da #691, vivida ao lado do mundo aberto.
-    private bool Live(MultiverseJobView job, WorldState world, BufferingWorldEventSink? sink, bool aside = false)
+    private bool Live(MultiverseJobView job, WorldState world, BufferingWorldEventSink? sink, bool aside = false, bool stopping = true)
     {
         var clock = sink is null ? _host.Clock : new WorldClock(ScenarioRunner.DefaultSystems(conversationSessions: new ConversationSessionStore(),
             chronicles: new ChronicleGenerationSystem(), extraordinary: world.Extraordinary), sink: sink)
         {
             DayTurned = w => DayTurnedDormant(job.UniverseId, w, sink),
+            HourTurned = w => HourTurnedDormant(job.UniverseId, w, sink),
         };
         bool whole = true; // quem parou no meio de uma hora (alguém jogava lá) a completa no primeiro passo: o tick não passa da hora cheia
         while (world.CurrentDate.TotalMilliseconds < job.ToMs)
@@ -302,7 +303,7 @@ public sealed partial class MultiverseService
             double progress = Math.Round((double)(at - job.FromMs) / Math.Max(1, job.ToMs - job.FromMs), 4);
             if (aside) _slice = job with { AtMs = at, Progress = progress };
             else _job = _job! with { AtMs = at, Progress = progress };
-            if (at < job.ToMs && ((aside ? _sliceStop : _cancel) || (sink is null && _calledAway))) // cancelado, ou quem joga abriu uma passagem no caminho
+            if (at < job.ToMs && ((aside ? _sliceStop && stopping : _cancel) || (sink is null && _calledAway))) // cancelado, ou quem joga abriu uma passagem no caminho
             {
                 whole = false;
                 break;

@@ -33,6 +33,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.DeathNewsHeard] = "A notícia de uma morte chegou a quem esperava",
             [WorldEventKind.IncursionStage] = "Outro universo se aproxima deste",
             [WorldEventKind.IncursionEnded] = "A colisão entre dois universos acabou",
+            [WorldEventKind.RefugeesArrived] = "Uma leva de gente fugiu de um universo que acabou e chegou aqui",
             [WorldEventKind.PossessionExpelled] = "Alguém retomou o próprio corpo",
             [WorldEventKind.PossessionSuspected] = "Alguém comenta que uma pessoa anda estranha",
             [WorldEventKind.PossessionConcluded] = "Alguém acredita que uma pessoa está possuída",

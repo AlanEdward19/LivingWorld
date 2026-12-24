@@ -39,7 +39,7 @@ O tempo cura a fronteira (`RecoverPerYear`). Cada universo tem no máximo uma in
 ## O universo parado
 
 Ele vive o que deve antes do fim, um de cada vez, em fatias durante as etapas e ao lado do mundo aberto (andamento e cancelar em `jobs`). O tamanho
-da fatia é dado: `Debt.SlicePersonDays` dividido pela população mais `Debt.WorldPeople`, até `CatchUpMaxDays`. No prazo ele deve no máximo `Debt.WaitDays` (4); se
+da fatia é dado: `Debt.SlicePersonDays` dividido pela população mais `Debt.WorldPeople`, até `CatchUpMaxDays`. Na véspera vive o que falta até o prazo, até `Debt.WaitDays` (4) dias a mais; se
 não couber, a colisão espera (`waiting`, com `daysLeft` até ela e `owing` enquanto o que ele vive por dia não basta): o céu e o raio ficam, sem queda, fogo nem gente levada.
 O aberto anda mais devagar enquanto a fatia vive ao lado (40 a 160 ms por hora) e só a última hora do dia espera por ela. A virada do dia é gravada uma vez, no save do dia: o
 registro aprende quem atravessou, e a fatia começa, quando esse save entra no banco.
@@ -55,7 +55,11 @@ Quem deve mais que `Debt.MaxDays` só colide se não houver outro par.
 | `destruicao` | origens diferentes: um acaba, parte das famílias escapa |
 | `aniquilacao` | força muito alta: acabam os dois; quem joga acorda numa linha de antes |
 
-Quem tinha alguém na região de contato tem duas chances. As famílias que escapam chegam juntas: ficam na casa vazia, se houver; senão, de favor com quem as aceita (o altruísmo decide, e a gratidão fica); sem ninguém, na rua. Fome e sede são as que traziam.
+Quem tinha alguém na região de contato tem duas chances. As famílias que escapam ficam na casa vazia, se houver; senão, de favor com quem as aceita (o altruísmo decide, e a gratidão fica); sem ninguém, na rua. Fome e sede são as que traziam.
+
+O fim não para o mundo aberto. Na virada do dia do prazo o desfecho é decidido; quem acaba acaba ao lado, e quem escapa chega em levas a partir da virada seguinte:
+`Flight.WavePeople` (40) pessoas a cada `Flight.WaveHours` (1) hora, primeiro quem estava mais perto da fenda. A família nunca se divide; preso, acamado e criança vão na leva da casa
+deles. Cada leva é um fato na história de quem recebe (`RefugeesArrived`), causado pela colisão. Se quem acaba é o aberto, quem joga passa com a casa dele na própria virada, antes das levas.
 
 ## Rotas
 

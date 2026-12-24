@@ -17,10 +17,39 @@ public static class ArrivalSpot
     public const int SearchRadius = 6;
 
     /// <summary>A célula onde <paramref name="npc"/> aparece e o rumo da porta para fora (zero sem porta). <paramref name="npc"/> ainda pode não estar no mundo.</summary>
-    public static (CellCoord Cell, CellCoord Facing) For(WorldState world, Npc npc)
+    /// <param name="crowd">Quem chega junto com muitos traz a conta de quem ocupa o quê, feita uma vez para todos; o lugar é o mesmo.</param>
+    public static (CellCoord Cell, CellCoord Facing) For(WorldState world, Npc npc, StreetCrowd? crowd = null)
     {
         var (anchor, facing) = Anchor(world, npc);
-        return (FreeStreetCell(world, npc, anchor, facing) ?? anchor, facing);
+        return (FreeStreetCell(world, npc, anchor, facing, crowd) ?? anchor, facing);
+    }
+
+    /// <summary>#691: as células em que há alguém no térreo ou na rua, por cidade: a mesma conta de <see cref="PlayerGround.CrowdAt"/>, com uma volta só pelos vivos. Vale enquanto
+    /// ninguém anda (uma leva que chega num instante); quem chega entra por <see cref="Add"/>.</summary>
+    public sealed class StreetCrowd(WorldState world)
+    {
+        private readonly Dictionary<LivingWorld.Domain.Shared.CityId, HashSet<CellCoord>> _taken = [];
+
+        public bool Taken(LivingWorld.Domain.Shared.CityId city, CellCoord cell)
+        {
+            if (!_taken.TryGetValue(city, out var cells))
+            {
+                _taken[city] = cells = [];
+                foreach (var npc in world.AliveNpcIndex.Alive)
+                    if (npc.City == city) Stand(cells, npc);
+            }
+            return cells.Contains(cell);
+        }
+
+        public void Add(Npc arrived)
+        {
+            if (_taken.TryGetValue(arrived.City, out var cells)) Stand(cells, arrived);
+        }
+
+        private void Stand(HashSet<CellCoord> cells, Npc npc)
+        {
+            if (PlayerGround.FloorOf(npc) == 0) cells.Add(PlayerGround.PoseOf(world, npc));
+        }
     }
 
     /// <summary>A soleira do lugar onde a pessoa vai dormir e o rumo para fora da porta; sem prédio, o centro da cidade (rumo zero).</summary>
@@ -68,7 +97,7 @@ public static class ArrivalSpot
     }
 
     /// <summary>A célula de rua livre mais perto de <paramref name="from"/> (anel a anel; no mesmo anel, a mais à frente da porta, depois a ordem fixa).</summary>
-    private static CellCoord? FreeStreetCell(WorldState world, Npc npc, CellCoord from, CellCoord facing)
+    private static CellCoord? FreeStreetCell(WorldState world, Npc npc, CellCoord from, CellCoord facing, StreetCrowd? crowd)
     {
         for (int r = 0; r <= SearchRadius; r++)
         {
@@ -79,7 +108,7 @@ public static class ArrivalSpot
                 {
                     if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
                     var cell = new CellCoord(from.X + dx, from.Y + dy);
-                    if (!Free(world, npc, cell)) continue;
+                    if (!Free(world, npc, cell, crowd)) continue;
                     long ahead = (long)dx * facing.X + (long)dy * facing.Y; // à frente da porta, não colado na parede ao lado
                     if (ahead > bestAhead) { best = cell; bestAhead = ahead; }
                 }
@@ -88,7 +117,7 @@ public static class ArrivalSpot
         return null;
     }
 
-    private static bool Free(WorldState world, Npc npc, CellCoord cell) =>
+    private static bool Free(WorldState world, Npc npc, CellCoord cell, StreetCrowd? crowd) =>
         world.Map.TryGetCell(cell, out _) && PlayerGround.BuildingIdAt(world, cell) is null
-        && PlayerGround.CrowdAt(world, npc, cell, 0, null, out _) == 0;
+        && (crowd is null ? PlayerGround.CrowdAt(world, npc, cell, 0, null, out _) == 0 : !crowd.Taken(npc.City, cell));
 }

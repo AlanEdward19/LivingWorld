@@ -74,7 +74,7 @@ public static class EventPeople
             or WorldEventKind.GhostDeparted or WorldEventKind.PastLifeRecalled
             or WorldEventKind.StrangerFound or WorldEventKind.StrangerRaised or WorldEventKind.RelicFound or WorldEventKind.RelicMade
             or WorldEventKind.PowerAwakened or WorldEventKind.GaleInjury
-            or WorldEventKind.IncursionStage or WorldEventKind.IncursionEnded => First, // #691: a testemunha que conta ("x" = ninguém viu)
+            or WorldEventKind.IncursionStage or WorldEventKind.IncursionEnded or WorldEventKind.RefugeesArrived => First, // #691: a testemunha que conta ("x" = ninguém viu), ou quem vem à frente
         _ => null,
     };
 

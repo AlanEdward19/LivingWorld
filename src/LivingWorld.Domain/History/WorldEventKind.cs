@@ -547,4 +547,8 @@ public enum WorldEventKind
 
     /// <summary>#691 (ADR-0069): a incursão acabou — payload: <c>testemunhaId (ou x)|incursão|tipo do desfecho|desfecho</c>.</summary>
     IncursionEnded,
+
+    /// <summary>#691 (ADR-0069): uma leva de quem fugiu de um universo que acabou chegou a este — payload:
+    /// <c>quem vem à frente|incursão|leva (a partir de 1)|pessoas|famílias|o universo que acabou</c>.</summary>
+    RefugeesArrived,
 }

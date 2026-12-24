@@ -27,39 +27,67 @@ public static partial class Crossing
 
     /// <summary>As famílias chegam: cada corpo pela travessia comum; depois a casa (a vaga, a de quem acolhe ou a rua), o casamento e o que sentem uns pelos outros voltam a valer entre
     /// os que vieram. Repetir não duplica ninguém. Devolve o corpo de cada travessia.</summary>
-    public static IReadOnlyDictionary<string, NpcId> ArriveTogether(WorldState world, TickContext ctx, IReadOnlyList<IReadOnlyList<TravelerCapsule>> families)
+    /// <param name="flight">O povo todo de que estas famílias são uma leva, com quem já chegou e quem ainda vem: o laço com quem veio antes volta a valer agora. Nulo = são todas.</param>
+    public static IReadOnlyDictionary<string, NpcId> ArriveTogether(WorldState world, TickContext ctx, IReadOnlyList<IReadOnlyList<TravelerCapsule>> families,
+        IReadOnlyList<TravelerCapsule>? flight = null)
     {
+        flight ??= [.. families.SelectMany(f => f)];
+        var here = world.TouchMultiverse().Travelers.ToDictionary(t => t.CrossingId, t => t.Body, StringComparer.Ordinal);
+        NpcId? Body(TravelerCapsule capsule) => here.TryGetValue(capsule.CrossingId, out var body) ? body : capsule.HomeSeed == world.Seed ? Here(world, capsule) : null; // quem é daqui não guarda vínculo
         var bodies = new Dictionary<string, NpcId>(StringComparer.Ordinal);
         var moved = new Dictionary<NpcId, NpcId>(); // o corpo de lá e o daqui
-        var fresh = new List<(TravelerCapsule Capsule, Npc Body)>();
-        var guests = new Dictionary<HouseholdId, int>(); // quem já acolheu, e quantas famílias
+        foreach (var capsule in flight)
+            if (Body(capsule) is { } landed) moved[capsule.FromBody] = landed;
+        var guests = Guests(world, moved.Values);
+        var fresh = new HashSet<NpcId>();
+        var crowd = new ArrivalSpot.StreetCrowd(world);
+        Prune(world, world.TouchMultiverse());
         foreach (var family in families)
         {
             var strangers = new List<Npc>();
             foreach (var capsule in family)
             {
-                var known = Here(world, capsule);
-                var body = known is { } id ? world.FindNpc(id)! : Arrive(world, ctx, capsule);
-                bodies[capsule.CrossingId] = body.Id;
-                moved[capsule.FromBody] = body.Id;
-                if (known is not null) continue;
-                fresh.Add((capsule, body));
+                if (moved.TryGetValue(capsule.FromBody, out var known))
+                {
+                    bodies[capsule.CrossingId] = known;
+                    continue;
+                }
+                var body = Arrive(world, ctx, capsule, crowd: crowd);
+                bodies[capsule.CrossingId] = moved[capsule.FromBody] = body.Id;
+                fresh.Add(body.Id);
                 if (body.Household is null) strangers.Add(body);
             }
             if (strangers.Count > 0) Lodge(world, ctx, strangers, guests);
         }
-        foreach (var (capsule, body) in fresh)
+        if (fresh.Count == 0) return bodies;
+        foreach (var capsule in flight)
         {
+            if (!moved.TryGetValue(capsule.FromBody, out var id) || world.FindNpc(id) is not { DeathDate: null } body) continue;
+            bool arriving = fresh.Contains(id); // entre dois que já estavam aqui nada muda: a vida deles seguiu
             foreach (var bond in capsule.Bonds)
-                if (moved.TryGetValue(bond.To, out var to) && to != body.Id) world.ImportRelationship(new RelationshipKey(body.Id, to), Moved(bond.Feeling, world, capsule));
+                if (moved.TryGetValue(bond.To, out var to) && to != id && (arriving || fresh.Contains(to)) && world.FindNpc(to) is { DeathDate: null })
+                    world.ImportRelationship(new RelationshipKey(id, to), Moved(bond.Feeling, world, capsule));
             if (body.Spouse is null && capsule.Body[nameof(Npc.Spouse)]?["Value"] is { } wed && moved.TryGetValue(new NpcId(wed.GetValue<long>()), out var spouse)
-                && spouse != body.Id && world.FindNpc(spouse) is { } other && (other.Spouse is not { } taken || taken == body.Id))
+                && spouse != id && (arriving || fresh.Contains(spouse)) && world.FindNpc(spouse) is { DeathDate: null } other && (other.Spouse is not { } taken || taken == id))
             {
                 body.Marry(spouse);
-                other.Marry(body.Id); // quem partiu por último já não constava como casado na própria cápsula
+                other.Marry(id); // quem partiu por último já não constava como casado na própria cápsula
             }
         }
         return bodies;
+    }
+
+    /// <summary>As casas de quem chegou nesta fuga não acolhem ninguém, e a de quem já acolheu conta quantas famílias tem: lido do mundo, vale depois de salvar e reabrir entre duas levas.</summary>
+    private static Dictionary<HouseholdId, int> Guests(WorldState world, IEnumerable<NpcId> landed)
+    {
+        var guests = new Dictionary<HouseholdId, int>();
+        foreach (var id in landed)
+            if (world.FindNpc(id)?.Household is { } home) guests[home] = int.MaxValue;
+        foreach (var home in guests.Keys.OrderBy(h => h.Value).ToList())
+            if (world.FindHousehold(home) is { Dwelling: { } roof } && world.Ground?.Lodgers.Contains(home.Value) == true
+                && world.HouseholdsIn(roof).FirstOrDefault(h => guests.GetValueOrDefault(h.Id) != int.MaxValue) is { } host)
+                guests[host.Id] = guests.GetValueOrDefault(host.Id) + 1;
+        return guests;
     }
 
     /// <summary>Onde a família que chegou vai morar: a casa vazia da cidade; senão, de favor com quem a aceita (o altruísmo do adulto que atende, menor a cada

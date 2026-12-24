@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using LivingWorld.Api.Packs;
 using LivingWorld.Api.Players;
 using LivingWorld.Api.Visual.Catalogs;
@@ -39,6 +40,7 @@ public sealed partial class MultiverseService
         (_host, _library, _simulation, _players, _packs, _names, _clockFor, _log) = (host, library, simulation, players, packs, names, clockFor, log);
         _store = new MultiverseStore(library.WorldsDirectory);
         library.Saved = OnSaved;
+        library.Adopted = Restored;
         library.Moving = () => Busy || _moving > 0 || Slicing ? BusyError : null;
         library.Waits = () => Busy || _waiting > 0 || Behind(_host.Current);
         library.Settling = Quiet;
@@ -47,6 +49,7 @@ public sealed partial class MultiverseService
         library.Held = HeldBy;
         library.Deleted = OnDeleted;
         host.OnDayTurned(DayTurned);
+        host.OnHourTurned(HourTurned);
         players.LostAbroad = LostAbroad;
         lock (library.Gate) // o processo pode ter caído no meio de uma travessia
             if (Registry() is { } registry && Recover(registry, host.Current, library.ContextOf(host.Current))) library.Save(host.Current);
@@ -124,8 +127,11 @@ public sealed partial class MultiverseService
         if (_turn is { } turn && ReferenceEquals(turn.World, world))
         {
             _turn = null;
+            _saveTookMs = Math.Max(Stopwatch.GetElapsedTime(turn.Began).TotalMilliseconds, _saveTookMs * 0.8);
             turn.Then();
         }
+        if (id == _library.CurrentId) Restored(id); // o que estava pronto para abrir abriu
+        if (id != _library.CurrentId) return; // o último dia de quem acabou, codificado ao lado: o aberto já é outro
         if (Sync(id, world) is not { } registry) return;
         if (!Slicing) Mourn(registry, id, world); // quem sai desta linha já sabe quem ficou nela
         Persist(registry);

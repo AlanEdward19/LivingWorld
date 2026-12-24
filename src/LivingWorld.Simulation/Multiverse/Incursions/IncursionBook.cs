@@ -22,6 +22,7 @@ public sealed record IncursionRider(string PlayerId, NpcId Body, bool Own, bool 
 /// <param name="Pressure">O desgaste dos dois quando começou.</param>
 /// <param name="CauseUniverse">Onde está a causa (nulo = de fora dos mundos).</param>
 /// <param name="Riders">Quem joga e ainda não retomou o corpo no refúgio (nulo = ninguém): é o que se cumpre depois de uma queda.</param>
+/// <param name="SettledElapsedMs">Quando o desfecho foi decidido, com um universo a acabar: dali até <see cref="Over"/> ele acaba ao lado do aberto.</param>
 public sealed record IncursionRecord(
     string Id, IncursionSide A, IncursionSide B, string CauseId, IncursionCauseKind CauseKind, double Force, double Pressure,
     long StartElapsedMs, long DeadlineElapsedMs, IReadOnlyList<IncursionStage> Stages, bool SharedOrigin, long JournalId,
@@ -33,7 +34,8 @@ public sealed record IncursionRecord(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IncursionOutcomeKind? Outcome = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? Lost = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? EndedElapsedMs = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IncursionRider>? Riders = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IncursionRider>? Riders = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? SettledElapsedMs = null)
 {
     /// <summary>O que ainda junta os dois: a causa (enquanto existe) e o desgaste, menos o que foi remendado e aprendido.</summary>
     [JsonIgnore] public double Grip => Math.Max(0, (CauseGone ? 0 : Force) + Pressure - Mended - Studied);

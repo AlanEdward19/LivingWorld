@@ -173,7 +173,7 @@ public class IncursionHostTests
         var families = host.World.Npcs.Where(n => n.IsAlive).Select(n => n.Household).Distinct().Count() + there.Npcs.Where(n => n.IsAlive).Select(n => n.Household).Distinct().Count();
 
         Assert.True(host.Service.EndIncursion(view.Id, "fusao").Ok);
-        host.WaitCollision();
+        host.LiveFlight();
 
         view = Only(host);
         Assert.Equal(("ended", "merged"), (view.Stage, view.OutcomeKind));
@@ -207,7 +207,7 @@ public class IncursionHostTests
         var home = host.Library.CurrentId;
         var line = Sibling(host);
         var me = Embodied(host);
-        var (name, coin, thirst) = (me.Name, me.Wallet.Amount, me.ThirstAt(host.World.CurrentDate.TotalHours));
+        var (name, thirst) = (me.Name, 0);
         var view = Ordered(host);
         // o aberto é o menos estável: é ele que acaba
         host.Service.MendIncursion(view.Id, 0.01);
@@ -216,11 +216,16 @@ public class IncursionHostTests
         var (people, money, ledger) = (Living(host.World) + Living(there), Supply(host.World) + Supply(there), Ledger(host.World) + Ledger(there));
 
         Assert.True(host.Service.EndIncursion(view.Id, "destruicao").Ok);
-        host.WaitCollision();
+        host.LiveWaiting(0, hours: MultiverseHost.Day - 1);
+        Assert.Equal(home, host.Library.CurrentId);
+        var doomed = host.World;
+        host.LiveWaiting(0, hours: 1); // na virada quem joga já está do outro lado, antes de todos
 
         Assert.Equal((home, line), (Only(host).LostUniverseId!.Value, host.Library.CurrentId));
         var mine = Body(host);
-        Assert.Equal((name, coin, thirst, Player), (mine.Name, mine.Wallet.Amount, mine.ThirstAt(host.World.CurrentDate.TotalHours), mine.PlayerCharacterOf)); // a sede atravessa com o corpo
+        thirst = me.ThirstAt(doomed.CurrentDate.TotalHours);
+        Assert.Equal((name, thirst, Player), (mine.Name, mine.ThirstAt(host.World.CurrentDate.TotalHours), mine.PlayerCharacterOf)); // a sede atravessa com o corpo
+        host.LiveFlight();
         var end = host.View(home).Ended!;
         Assert.True(end is { Refugees: > 0, Dead: > 0 } && end.Population == end.Refugees + end.Dead, end.ToString());
         var gone = host.Library.LoadDormant(home);
@@ -269,7 +274,7 @@ public class IncursionHostTests
         int living = Living(host.World);
 
         Assert.True(host.Service.EndIncursion(view.Id, "fusao").Ok);
-        host.WaitCollision();
+        host.LiveFlight();
 
         Assert.Equal((home, line, "merged"), (Only(host).LostUniverseId!.Value, host.Library.CurrentId, Only(host).OutcomeKind));
         var end = host.View(home).Ended!;
@@ -294,7 +299,7 @@ public class IncursionHostTests
         var view = Ordered(host, force: 2);
         Assert.Equal("aniquilacao", view.Outcomes.Single(o => o.Likely).Id);
         Assert.True(host.Service.EndIncursion(view.Id, "aniquilacao").Ok);
-        host.WaitCollision();
+        host.LiveFlight();
 
         Assert.NotNull(host.View(home).Ended);
         Assert.NotNull(host.View(line).Ended);
@@ -389,10 +394,10 @@ public class IncursionHostTests
             Wear(host, home); // o aberto é o que acaba
             host.FailSwitch = true;
             Assert.True(host.Service.EndIncursion(view.Id, outcome).Ok);
-            host.WaitCollision();
+            host.LiveWaiting(1);
             Assert.True(host.Service.CurrentJob is { Failed: true });
             Assert.Equal(home, host.Library.CurrentId);
-            Assert.NotNull(host.View(home).Ended);
+            Assert.True(Only(host) is { Stage: "ended" } over && over.LostUniverseId is not null); // decidido e gravado
 
             host.Dispose();
             host = new MultiverseHost(directory, With(Short));
@@ -403,6 +408,7 @@ public class IncursionHostTests
             Assert.Equal((name, (string?)null, true), (mine.Name, mine.ControllerId, mine.IsAway)); // ninguém está do outro lado ainda: ele espera fora do mundo
             Assert.True(host.Gateway.Embody(Player, mine.Id, PossessionMode.Common));
             Assert.True(mine.IsAlive);
+            host.LiveFlight();
             Assert.Equal(host.View(home).Ended!.Refugees, host.World.Multiverse!.Travelers.Count(t => t.HomeSeed == host.Library.Info(home)!.Seed));
             int universes = host.Service.Universes().Count;
             host.LiveWaiting(2);
@@ -428,7 +434,7 @@ public class IncursionHostTests
         Wear(host, home);
         host.FailSwitch = true;
         host.Service.EndIncursion(view.Id, "fusao");
-        host.WaitCollision();
+        host.LiveWaiting(1);
         Assert.Equal(home, host.Library.CurrentId);
         host.FailSwitch = false;
         host.LiveWaiting(1);
@@ -449,7 +455,7 @@ public class IncursionHostTests
         var view = Ordered(host);
         Wear(host, home);
         host.Service.EndIncursion(view.Id, "destruicao");
-        host.WaitCollision();
+        host.LiveFlight();
         Assert.NotEqual(home, host.Library.CurrentId);
         var mine = Assert.Single(host.World.Npcs, n => n.PlayerCharacterOf == Player);
         Assert.Equal((me.Name, true), (mine.Name, mine.IsAway));
@@ -568,7 +574,7 @@ public class IncursionHostTests
         var view = Ordered(host);
         Wear(host, home);
         host.Service.EndIncursion(view.Id, "fusao");
-        host.WaitCollision();
+        host.LiveFlight();
         Assert.Equal(line, host.Library.CurrentId);
         Assert.True(host.Library.Load(home, host.Host, host.Simulation, host.ClockFor));
         Assert.Equal(home, host.Library.CurrentId);
@@ -738,6 +744,41 @@ public class IncursionHostTests
         }
     }
 
+    /// <summary>No laço a fatia só começa quando o save da virada entra no banco. As horas já andam no passo dela antes disso: senão, no ritmo máximo, o dia acabaria num instante e a
+    /// última hora esperaria a fatia inteira.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Hours_already_keep_pace_with_the_slice_while_the_day_save_is_pending()
+    {
+        using var host = new MultiverseHost(rules: Owing(perDay: 4));
+        var line = Forgotten(host, 60);
+        Ordered(host, with: line);
+        host.LiveWaiting(1, hours: MultiverseHost.Day - 1);
+        host.Library.Settling!();
+        var leaving = host.World.Npcs.Where(n => n is { IsAlive: true, ControllerId: null }).OrderBy(n => n.Id.Value).First().Id;
+        host.World.TouchMultiverse().Request(new CrossingRequest(leaving, host.World.CurrentDate.TotalMilliseconds, "fenda", ToSeed: host.Library.Info(line)!.Seed));
+        lock (host.Library.Gate)
+        {
+            host.LoopTick();
+            var opened = System.Diagnostics.Stopwatch.StartNew();
+            int hours = 0;
+            while (opened.ElapsedMilliseconds < 400) // ninguém confirma o save: a fatia ainda não pode começar
+            {
+                if (host.Library.Waits!()) Thread.Sleep(1);
+                else
+                {
+                    host.LoopTick();
+                    hours++;
+                }
+            }
+            Assert.DoesNotContain(host.Service.Registry()!.Crossings, c => c.Person == leaving);
+            Assert.InRange(hours, 1, 10); // anda, e não corre: uma hora dura ao menos 40 ms
+            host.Library.FinishDailySave(wait: true);
+        }
+        Assert.Contains(host.Service.Registry()!.Crossings, c => c.Person == leaving);
+        host.LiveWaiting(1);
+    }
+
     /// <summary>Fechar, cair no meio da fatia do dia (na virada, ou às dez da manhã depois de um save), ou cair entre gravar o universo e gravar o registro: a colisão vem no mesmo dia, com o mesmo mundo.</summary>
     [Fact]
     [Trait("Speed", "Slow")]
@@ -806,6 +847,119 @@ public class IncursionHostTests
     }
 
     // --- salvar no meio e determinismo ---
+
+    private static MultiverseRules Waves(double escape) => With(Short with
+    {
+        Flight = new() { WavePeople = 5, WaveHours = 2 },
+        Outcomes = [.. Short.Outcomes.Select(o => o.Kind == IncursionOutcomeKind.Destroyed ? o with { Escape = escape } : o)],
+    });
+
+    /// <summary>A cada hora da fuga, com quem chegou, quem está a caminho e quem morreu, a conta de quem vivia no universo que acabou fecha; ninguém está em dois lugares e nenhuma família se
+    /// divide. Salvar e reabrir no meio, ou cair ali, dá a mesma conta e o mesmo mundo.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("Speed", "Slow")]
+    public void Refugee_waves_account_for_everyone_at_every_hour_and_after_reopening_in_the_middle(bool openEnds)
+    {
+        string open = Tell("aberto");
+        foreach (string how in new[] { "salvo", "queda" }) Assert.Equal($"{how}: {open}", $"{how}: {Tell(how)}");
+
+        string Tell(string how)
+        {
+            string directory = Directory.CreateTempSubdirectory("lw-levas-").FullName;
+            var rules = Waves(0.7);
+            var host = new MultiverseHost(directory, rules, population: 30);
+            try
+            {
+                host.Live(3);
+                var line = Sibling(host);
+                var view = Ordered(host);
+                if (openEnds) Wear(host, host.Library.CurrentId);
+                else IncursionActs.Record(host.World, IncursionDeedKind.Wear, 0, "travessias");
+                Assert.True(host.Service.EndIncursion(view.Id, "destruicao").Ok);
+                var arrivals = new SortedDictionary<long, int>();
+                bool reopened = how == "aberto", done = false;
+                for (int hour = 0; hour < 6 * MultiverseHost.Day && !done; hour++)
+                {
+                    host.LiveWaiting(0, hours: 1);
+                    host.Library.Settling!();
+                    var (onTheWay, landed) = Account(host);
+                    if (landed > 0) arrivals[host.World.CurrentDate.TotalHours] = landed;
+                    if (!reopened && onTheWay > 0 && landed > 0 && host.World.CurrentDate.TotalHours % 2 == 1)
+                    {
+                        if (how == "salvo") host.Library.Save(host.World);
+                        host.Dispose();
+                        host = new MultiverseHost(directory, rules);
+                        host.Library.Settling!();
+                        Account(host);
+                        reopened = true;
+                    }
+                    done = Only(host).EndedMs is not null && host.Service.Registry()!.Crossings.All(c => c.Seat is null || c.Waiting is null) && landed > 0;
+                }
+                Assert.True(done && reopened, $"{how}: acabou {done}, reabriu {reopened}");
+                Assert.True(arrivals.Values.Distinct().Count() > 2, "não houve levas");
+                var end = host.View(Only(host).LostUniverseId!.Value).Ended!;
+                Assert.Equal(openEnds, host.Library.CurrentId == line);
+                while (host.World.CurrentDate.TotalHours % MultiverseHost.Day != 0) host.LiveWaiting(0, hours: 1);
+                host.LiveWaiting(1);
+                return $"{end} {WorldSnapshot.CanonicalHash(host.World)}";
+            }
+            finally { host.Dispose(); Directory.Delete(directory, true); }
+        }
+
+        static (int OnTheWay, int Landed) Account(MultiverseHost host)
+        {
+            var registry = host.Service.Registry()!;
+            if (Only(host).LostUniverseId is not { } lost || host.View(lost).Ended is not { } end) return default;
+            Assert.Equal(end.Population, end.Refugees + end.Dead);
+            ulong seed = host.Library.Info(lost)!.Seed;
+            var here = host.World.Multiverse!.Travelers.Where(t => t.HomeSeed == seed).Select(t => t.CrossingId).ToList();
+            var flying = registry.Crossings.Where(c => c is { Seat: not null, Waiting: not null } && !here.Contains(c.Id)).ToList();
+            Assert.Equal(here.Count, here.Distinct().Count());
+            Assert.Equal(end.Refugees, here.Count + flying.Count);
+            Assert.All(registry.Crossings.Where(c => c.Seat is not null).GroupBy(c => (c.Seat!.Wave, c.Seat.Family)), family => Assert.Single(family.Select(c => here.Contains(c.Id)).Distinct()));
+            return (flying.Count, here.Count);
+        }
+    }
+
+    /// <summary>Quem joga passa com a casa dele na própria virada, antes de todos; o que ficou acaba ao lado, e a hora em que cada leva chega sai do dado: nem o ritmo, nem o save ao lado
+    /// do relógio, nem alguém olhando mudam a história.</summary>
+    [Theory]
+    [InlineData(WorldMillis.HourTick)]
+    [InlineData(300_000)]
+    [Trait("Speed", "Slow")]
+    public void Refugee_waves_tell_the_same_story_at_any_pace_and_the_player_household_goes_first(int deltaMs)
+    {
+        string Tell(bool paced = false, bool loop = false, bool watched = false)
+        {
+            using var host = new MultiverseHost(rules: Waves(1), population: 30);
+            host.Live(3);
+            var home = host.Library.CurrentId;
+            var line = Sibling(host);
+            var me = Embodied(host);
+            int household = me.Household is { } h ? host.World.FindHousehold(h)!.Members.Count(m => host.World.FindNpc(m) is { IsAlive: true }) : 1;
+            var view = Ordered(host);
+            Wear(host, home);
+            Assert.True(host.Service.EndIncursion(view.Id, "destruicao").Ok);
+            Action? look = watched ? () => { host.Service.Universes(); host.Service.Incursions(); } : null;
+            host.LiveWaiting(1, look, paced, deltaMs, loop: loop);
+            if (loop) host.Library.FinishDailySave(wait: true);
+            host.WaitCollision();
+            Assert.Equal((line, me.Name), (host.Library.CurrentId, Body(host).Name));
+            Assert.Equal(household, host.World.Multiverse!.Travelers.Count);
+            Assert.Equal(household, host.World.FindHousehold(Body(host).Household!.Value)!.Members.Count);
+            for (int day = 0; day < 3; day++) host.LiveWaiting(1, look, paced, deltaMs, loop: loop);
+            host.Library.Closing!();
+            var facts = host.Lived.Where(e => e.Kind == WorldEventKind.RefugeesArrived).ToList();
+            Assert.True(facts.Count > 2 && facts.All(f => f.CauseEventId is not null), $"{facts.Count} levas");
+            return $"{string.Join(' ', facts.Select(f => $"{f.Tick}:{f.Payload}"))} {host.View(home).Ended} {WorldSnapshot.CanonicalHash(host.World)}";
+        }
+        string story = Tell();
+        Assert.Equal(story, Tell(paced: true));
+        Assert.Equal(story, Tell(watched: true));
+        Assert.Equal(story, Tell(loop: true));
+    }
 
     [Fact]
     [Trait("Speed", "Slow")]

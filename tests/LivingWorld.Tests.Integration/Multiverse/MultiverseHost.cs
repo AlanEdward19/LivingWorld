@@ -114,6 +114,20 @@ internal sealed class MultiverseHost : IDisposable
         }
     }
 
+    /// <summary>#691: vive, hora a hora, até a colisão acabar e a última leva de quem escapou estar aqui e no registro. O que corre ao lado acaba antes de cada hora.</summary>
+    public void LiveFlight(Action? eachHour = null)
+    {
+        for (int hour = 0; hour < 8 * Day; hour++)
+        {
+            LiveWaiting(0, hours: 1);
+            Library.Settling!();
+            eachHour?.Invoke();
+            var registry = Service.Registry()!;
+            if (registry.Incursions!.Records.All(r => r.Over) && !registry.Crossings.Any(c => c is { Seat: not null, Waiting: not null })) return;
+        }
+        Assert.Fail("a colisão não acabou em oito dias");
+    }
+
     public void LoopTick(int deltaMs = WorldMillis.HourTick) => Library.DuringLoop(() =>
     {
         Host.Clock.Tick(World, deltaMs);

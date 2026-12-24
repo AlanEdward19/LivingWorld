@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Multiverse;
@@ -194,24 +195,39 @@ public sealed partial class MultiverseService
         }
     }
 
+    private void HourTurnedDormant(Guid id, WorldState world, BufferingWorldEventSink sink)
+    {
+        lock (_library.Gate)
+            if (_store.Of(id) is { } registry) Land(registry, id, world, ContextOf(world, sink), late: false);
+    }
+
     /// <summary>A virada do dia do universo aberto. O mundo inteiro espera por ela: atravessem quantos atravessarem, vire a etapa que virar, ele é gravado uma vez só (#691).
-    /// No laço, essa gravação é a do dia, que se codifica ao lado do relógio: o registro aprende, e a fatia começa, quando ela entra no banco. O que é urgente (o prazo chegou, um
-    /// jogador vai partir) não espera: grava já.</summary>
+    /// No laço, essa gravação é a do dia, que se codifica ao lado do relógio: o registro aprende, e a fatia começa, quando ela entra no banco. Só o jogador que vai
+    /// partir não espera: grava já.</summary>
     private void Attend(Place place)
     {
         var (registry, _, world, _, save) = place;
         var known = new List<Action>();
         bool changed = Cross(place, known);
-        changed |= Collide(place, out var press);
+        changed |= Collide(place, out var press, turning: true);
+        if (Boarding(registry) is { } last) // este universo acabou: o que a virada dele deve ao registro se quita ao lado, com o fim dele
+        {
+            CallAway(last.Id, () =>
+            {
+                lock (_doors) Board(last.Id, known);
+            });
+            return;
+        }
         if (!changed)
         {
             press?.Invoke();
             return;
         }
-        if (_library.SavesDay && !_calledAway && _colliding is null && registry.Incursions?.Records.Any(r => !r.Over && r.DeadlineElapsedMs <= registry.ElapsedMs) != true)
+        if (_library.SavesDay && !_calledAway)
         {
             _library.SaveDaily(world);
-            _turn = new Turn(world, Then);
+            _turn = new Turn(world, Then, Stopwatch.GetTimestamp(), OwesToday(registry) ? _sliceTookMs : 0);
+            (_hourOpen, _openedAt) = (-1, _turn.Began);
             return;
         }
         save();
@@ -226,8 +242,8 @@ public sealed partial class MultiverseService
     }
 
     /// <summary>O que a virada de hoje ainda deve ao registro, à espera de o mundo dela estar gravado (<see cref="OnSaved"/>). Até lá ela conta como fatia em curso: ninguém mexe no
-    /// registro no meio, e a história não depende de quando o save terminou.</summary>
-    private sealed record Turn(WorldState World, Action Then);
+    /// registro no meio, e a história não depende de quando o save terminou. <paramref name="SliceMs"/> é só para o passo das horas: quanto deve levar a fatia que vem depois dele.</summary>
+    private sealed record Turn(WorldState World, Action Then, long Began, double SliceMs);
 
     private volatile Turn? _turn;
 
@@ -255,13 +271,23 @@ public sealed partial class MultiverseService
     {
         var (registry, id, world, ctx, _) = place;
         bool changed = Recover(registry, world, ctx);
+        long now = world.CurrentDate.TotalMilliseconds;
+        changed |= Land(registry, id, world, ctx, late: true);
+        var flying = registry.Crossings.Where(c => c is { Seat: not null, Waiting: not null } && c.To == id && c.ArrivesAtMs > now).Select(c => c.Seat!.Incursion).ToHashSet(StringComparer.Ordinal);
         foreach (var crossing in registry.Crossings.Where(c => c.To == id).ToArray())
         {
-            if (crossing.Waiting is not { } capsule || crossing.ArrivesAtMs > world.CurrentDate.TotalMilliseconds) continue;
+            if (crossing.Waiting is not { } capsule || crossing.ArrivesAtMs > now) continue;
+            if (crossing.Seat is { } seat && (flying.Contains(seat.Incursion) || StillLeaving(registry, seat.Incursion))) continue; // quem ainda vem precisa saber quem já veio: a fuga se quita inteira
             Receive(world, ctx, capsule);
             known.Add(() => registry.Arrived(crossing.Id));
             changed = true;
         }
+        foreach (var record in registry.Incursions?.Records.Where(r => r is { Over: true, Riders: not null }).ToArray() ?? [])
+            if (ReferenceEquals(world, _host.Current) && record.Riders!.Any(r => world.Multiverse!.Travelers.Any(t => t.CrossingId == r.CrossingId))) // quem joga já retomou o corpo aqui
+            {
+                known.Add(() => registry.Incursions!.Seated(record.Id));
+                changed = true;
+            }
         Mourn(registry, id, world);
         foreach (var request in world.Multiverse!.Requests.ToArray())
         {
@@ -271,6 +297,9 @@ public sealed partial class MultiverseService
         }
         return changed;
     }
+
+    /// <summary>A fuga ainda não acabou de sair: só quem joga chegou, e o universo dele acaba ao lado.</summary>
+    private static bool StillLeaving(MultiverseRegistry registry, string incursion) => registry.Incursions?.Find(incursion) is { Over: false };
 
     /// <summary>Dos viajantes que estão em <paramref name="id"/>, os que morreram; e, dos que tinham morrido, os que um poder trouxe de volta (#217).</summary>
     private static void Mourn(MultiverseRegistry registry, Guid id, WorldState world)

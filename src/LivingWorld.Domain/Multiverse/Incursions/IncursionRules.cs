@@ -46,6 +46,8 @@ public sealed record IncursionRules
 
     public IncursionDebt Debt { get; init; } = new();
 
+    public IncursionFlight Flight { get; init; } = new();
+
     /// <summary>Desfechos. <c>Averted</c> e <c>Scarred</c> valem quando a força acaba antes ou durante a última etapa; no prazo vale o primeiro da
     /// lista (menos <c>Averted</c>) cujas condições batem.</summary>
     public IReadOnlyList<IncursionOutcomeRule> Outcomes { get; init; } =
@@ -95,6 +97,8 @@ public sealed record IncursionRules
         if (Harm.Validate($"{At}.Harm") is { } harm) return harm;
         if (Debt is null) return $"{At}.Debt: objeto obrigatório quando declarado";
         if (Debt.Validate($"{At}.Debt") is { } debt) return debt;
+        if (Flight is null) return $"{At}.Flight: objeto obrigatório quando declarado";
+        if (Flight.Validate($"{At}.Flight") is { } flight) return flight;
         if (Outcomes is not { Count: > 0 }) return $"{At}.Outcomes: lista";
         for (int i = 0; i < Outcomes.Count; i++)
         {
@@ -248,10 +252,35 @@ public sealed record IncursionHarm
     }
 }
 
+/// <summary>Como o povo de um universo que acaba chega ao outro: em levas, na ordem do que é dado, nunca no passo da máquina.</summary>
+public sealed record IncursionFlight
+{
+    /// <summary>Quantas pessoas passam por vez. Família não se divide: a leva fecha com a primeira que não cabe, e uma família maior que isto passa inteira.</summary>
+    public int WavePeople { get; init; } = 40;
+    /// <summary>Horas entre uma leva e a seguinte.</summary>
+    public int WaveHours { get; init; } = 1;
+
+    /// <summary>Em que leva (a partir de 0) passa cada família, dados os tamanhos na ordem em que elas passam.</summary>
+    public IReadOnlyList<int> Waves(IReadOnlyList<int> families)
+    {
+        var waves = new int[families.Count];
+        for (int i = 0, wave = 0, people = 0; i < families.Count; i++)
+        {
+            if (people > 0 && people + families[i] > WavePeople) (wave, people) = (wave + 1, 0);
+            waves[i] = wave;
+            people += families[i];
+        }
+        return waves;
+    }
+
+    internal string? Validate(string at) =>
+        WavePeople is < 1 or > 1_000_000 ? $"{at}.WavePeople: de 1 a 1000000" : WaveHours is < 1 or > 720 ? $"{at}.WaveHours: de 1 a 720" : null;
+}
+
 /// <summary>O tempo que um universo parado deve e tem de viver antes do fim.</summary>
 public sealed record IncursionDebt
 {
-    /// <summary>Dias que ele ainda pode dever quando o prazo chega, vividos ali com o mundo aberto esperando. O que passa disso é vivido em fatias durante as etapas,
+    /// <summary>Dias que ele ainda pode dever quando o prazo chega, vividos na véspera, ao lado do mundo aberto, além da fatia dela. O que passa disso é vivido em fatias durante as etapas,
     /// nunca menores que isto (abrir um mundo do disco custa); se não couber, a colisão espera.</summary>
     public int WaitDays { get; init; } = 4;
     /// <summary>O maior trabalho de um dia de etapa, em dias vezes pessoas (medido: menos de 1 s com 100 e com 1.000). É dado, e não o relógio, para a história

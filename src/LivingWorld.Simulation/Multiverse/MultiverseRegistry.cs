@@ -9,10 +9,14 @@ namespace LivingWorld.Simulation.Multiverse;
 
 /// <summary>Viagem em aberto, vista de fora: alguém de <paramref name="Home"/> está em <paramref name="To"/>. As duas pontas ficam
 /// ancoradas até a volta (ou a morte dele). Com <paramref name="Waiting"/>, ele ainda está no caminho: o destino está parado, e ele
-/// chega quando a história de lá passar por <paramref name="ArrivesAtMs"/>.</summary>
+/// chega quando a história de lá passar por <paramref name="ArrivesAtMs"/>. <paramref name="Seat"/>: ele foge de um universo que acabou, e chega com a leva dele.</summary>
 public sealed record OpenCrossing(string Id, Guid Home, NpcId Person, Guid To,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? Waiting = null, long ArrivesAtMs = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), JsonConverter(typeof(CapsuleOnce))] TravelerCapsule? Waiting = null, long ArrivesAtMs = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FlightSeat? Seat = null);
+
+/// <summary>O lugar de alguém numa fuga (#691): de que incursão, em que leva e com que família.</summary>
+public sealed record FlightSeat(string Incursion, int Wave, int Family);
 
 /// <summary>Quem é de <paramref name="Home"/> e morreu em <paramref name="In"/>: em casa ninguém sabe (consta como sumido), mas o jogador dele sabe.
 /// Com <paramref name="SplitAt"/>, é a cópia que uma linha fez dele, e não ele.</summary>
@@ -155,12 +159,12 @@ public sealed class MultiverseRegistry
         _crossings.Add(crossing);
     }
 
-    /// <summary>Ele chegou. De volta à própria casa a viagem acabou; em qualquer outro lugar ela segue aberta.</summary>
+    /// <summary>Ele chegou. De volta à própria casa, ou sem casa para onde voltar (o universo dela acabou), a viagem acabou; em qualquer outro lugar ela segue aberta.</summary>
     public void Arrived(string crossingId)
     {
         int at = _crossings.FindIndex(c => c.Id == crossingId);
         if (at < 0) return;
-        if (_crossings[at].Home == _crossings[at].To) _crossings.RemoveAt(at);
+        if (_crossings[at].Home == _crossings[at].To || Find(_crossings[at].Home) is { Ended: not null }) _crossings.RemoveAt(at);
         else _crossings[at] = _crossings[at] with { Waiting = null };
     }
 

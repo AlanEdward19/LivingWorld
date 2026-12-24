@@ -4,6 +4,9 @@ using System.Text.Json.Nodes;
 using LivingWorld.Api.Multiverse;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Multiverse.Incursions;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Tests.Integration.Visual;
 using LivingWorld.Tests.Shared;
@@ -108,7 +111,7 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
     {
         var admin = _factory.CreateAdminClient();
         var anyone = _factory.CreateClient();
-        World.UseMultiverse(new MultiverseRules { Incursions = LivingWorld.Domain.Multiverse.Incursions.IncursionRules.Default });
+        World.UseMultiverse(new MultiverseRules { Incursions = IncursionRules.Default with { Relief = new() { Remedies = [new IncursionRemedy(Remedy, 0.1)] } } });
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/multiverse/jump", new { toMs = 0, enter = false })).StatusCode);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await anyone.PostAsJsonAsync("/multiverse/incursions", new { })).StatusCode);
@@ -129,10 +132,43 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await anyone.PostAsJsonAsync($"/multiverse/incursions/{id}/end", new { outcomeId = "evitada" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync($"/multiverse/incursions/{id}/end", new { outcomeId = "nada" })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync($"/multiverse/incursions/{id}/mend", new { playerId = "sem-corpo", asPlayer = true })).StatusCode);
+        await Player_mends_with_what_the_body_holds_and_pays_for_it(admin, id);
         var mended = await Json(await admin.PostAsJsonAsync($"/multiverse/incursions/{id}/mend", new { }));
         Assert.Equal(("ended", "averted"), (mended["stage"]!.GetValue<string>(), mended["outcomeKind"]!.GetValue<string>()));
         Contract("multiverse-incursion-ended", mended);
     }
+
+    /// <summary>#1078: com o token de admin e <c>asPlayer</c>, quem remenda é o corpo conduzido: sem nada na mão, recusa e a fenda fica igual; com o remédio, gasta uma unidade dele. A mesma
+    /// ordem sem <c>asPlayer</c> não toca no corpo.</summary>
+    private async Task Player_mends_with_what_the_body_holds_and_pays_for_it(HttpClient admin, string id)
+    {
+        const string player = "remendao";
+        var gateway = _factory.Services.GetRequiredService<LivingWorld.Api.Players.PlayerCommandGateway>();
+        var npc = World.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.AgeYears(World.CurrentDate) is > 20 and < 50);
+        npc.MarkPlayerCharacter(player);
+        Assert.True(gateway.Embody(player, npc.Id, LivingWorld.Domain.Population.PossessionMode.Common));
+        try
+        {
+            async Task<double> Mended(bool asPlayer, double? amount, HttpStatusCode expected)
+            {
+                var answer = await admin.PostAsJsonAsync($"/multiverse/incursions/{id}/mend", new { playerId = player, asPlayer, amount });
+                Assert.True(expected == answer.StatusCode, $"{answer.StatusCode}: {await answer.Content.ReadAsStringAsync()}");
+                return (await Json(await admin.GetAsync("/multiverse/incursions"))).AsArray().Single(i => i!["id"]!.GetValue<string>() == id)!["relief"]!.GetValue<double>();
+            }
+
+            Hands.Take(World, npc);
+            Assert.Equal(0, await Mended(asPlayer: true, null, HttpStatusCode.Forbidden));
+            Assert.True(Hands.PickUp(World, npc, new ResourceType(Remedy), 2, 2).IsSuccess);
+            long spent = World.ResourceConsumed.GetValueOrDefault(new ResourceType(Remedy));
+            Assert.Equal(0.1, await Mended(asPlayer: true, 5, HttpStatusCode.OK), 4); // o que ele pede não conta: vale o que o remédio pode
+            Assert.Equal((1L, spent + 1), (Hands.Of(World, npc).Quantity, World.ResourceConsumed.GetValueOrDefault(new ResourceType(Remedy))));
+            Assert.Equal(0.15, await Mended(asPlayer: false, 0.05, HttpStatusCode.OK), 4);
+            Assert.Equal(1L, Hands.Of(World, npc).Quantity);
+        }
+        finally { gateway.ReleaseBodiesOnOpen(); }
+    }
+
+    private const int Remedy = 1;
 
     /// <summary>Quem respondia era a pessoa daqui, com o que já se disse aqui: do outro lado da passagem a conversa acabou.</summary>
     [Fact]

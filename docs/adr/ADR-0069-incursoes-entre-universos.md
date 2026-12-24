@@ -46,15 +46,21 @@ acabou (queda antes da troca, ou save dele pelo menu), o hospedeiro leva quem jo
 dia do aberto só vem depois da fatia: a história é a mesma em qualquer máquina. Enquanto ela vive, cada hora do aberto dura um pouco mais, com teto; só a última espera o que sobrar.
 A fatia em curso fica no registro: fechar espera por ela, e depois de uma queda ela é vivida ao reabrir. O que não cabe no prazo adia a colisão (`Debt`).
 
+**O fim ao lado do aberto, e a fuga em levas.** O mundo aberto não espera o outro acabar. A decisão é conta de registro, na virada do dia (`SettledElapsedMs`); mortes, partidas e a ficha
+correm ao lado até a virada seguinte. Se quem acaba é o aberto, só a casa de quem joga passa na hora, para um refúgio que a véspera já deixou montado. Os outros chegam em levas, com tamanho e
+espaço no dado (`Flight`) e a hora fixada na partida: a história não depende da máquina, do ritmo nem de quem olha. Até a fuga inteira estar gravada em quem recebe, o registro guarda todos como
+a caminho: depois de uma queda, a leva se repete, e o id da travessia impede que alguém chegue duas vezes.
+
 **Ligada no mundo normal.** `"Multiverse": {}` já traz as causas padrão. Save anterior à #691 não tem o campo: fica
 desligado e com o mesmo hash. `"Incursions": {"Enabled": false}` desliga.
 
 ## Alternativas rejeitadas
 - **Somar os dois mundos num só**: ids, cidades, economia e histórico em conflito, e contraria a ADR-0008.
 - **Simular os dois juntos durante a colisão**: dobra o custo por tick pelo mês inteiro.
+- **Todos chegarem no mesmo instante**: com mil pessoas, o mundo aberto ficava parado por dezenas de segundos.
 - **Desfecho sorteado no prazo**: tiraria do jogador o efeito do que fez; o par "alguém age / ninguém age" exige conta.
 
 ## Consequências
 - Positivas: um mecanismo só para acúmulo, vilão, artefato, máquina e admin; cenário novo não pede código.
-- Negativas: o desfecho espera o universo de fundo viver até `Debt.WaitDays` dias, com o mundo aberto parado e o andamento à vista em `jobs`. Os prédios e estoques de um universo que acaba não passam: são a perda registrada.
-- Guarda: `IncursionRulesTests`, `IncursionWorldTests`, `IncursionHostTests`, `MultiverseRoutesTests`.
+- Negativas: quem escapa passa até um dia e as horas das levas a caminho, fora dos dois mundos. Os prédios e estoques de um universo que acaba não passam: são a perda registrada.
+- Guarda: `IncursionRulesTests`, `IncursionWorldTests`, `RefugeeWaves691Tests`, `IncursionHostTests`, `MultiverseRoutesTests`.
