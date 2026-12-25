@@ -12,7 +12,7 @@ const ANSWERS := [{"id": "accept", "name": "Aceitar"}, {"id": "decline", "name":
 func _offers() -> Array:
 	return [{"kind": "proposal", "id": 4, "label": VIEW.text, "verbs": ["accept", "decline", "later"], "resources": [], "uses": ANSWERS, "proposal": VIEW},
 		{"kind": "life", "id": 9, "label": "Rita", "verbs": ["court"], "resources": [], "uses": [{"id": "court", "name": "Pedir em namoro"}]},
-		{"kind": "life", "id": 0, "label": "Sua vida", "verbs": ["house-price"], "resources": [], "uses": [{"id": "house-price", "name": "Ver quanto custa uma casa"}]},
+		{"kind": "life", "id": -1, "label": "Sua vida", "verbs": ["house-price"], "resources": [], "uses": [{"id": "house-price", "name": "Ver quanto custa uma casa"}]},
 		{"kind": "water", "id": 2, "label": "", "verbs": ["drink"], "resources": []}]
 
 

@@ -37,7 +37,7 @@ Prazos e intervalos: `Players.Offers` (`AnswerDays`, `UrgentDays`, `QuietDays`, 
 | mudar a família, partir só, acolher órfão | `MigrationSystem`, `EmigrationSystem`, `OrphanCareSystem` |
 | sócio, empréstimo, oficina em garantia | `VentureCapital`, `Lending`, `WorkingCapitalSystem` |
 | emprego, obra por dia, ceifa | `BehaviorDecisionSystem`, `SiteWork`, `DayLabourSystem` |
-| casa vazia, conserto | `BuildWorks`, `RepairWorks` |
+| casa vazia, pensão (só o personagem próprio), conserto | `BuildWorks`, `LodgingSystem`, `RepairWorks` |
 | peixe do vizinho, peça do mercado, material | `FishingOuting`, `InventionMarket`, `DesignWorkshop` |
 | uma ideia de invenção (só o personagem próprio) | `InventionSystem`, `CarryInvention` |
 

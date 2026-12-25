@@ -20,7 +20,7 @@ public static partial class PlayerInteractions
             });
         foreach (var person in offers.Where(o => o.Kind == "person" && o.Unnamed is null && o.Verbs.Contains("talk")).ToList())
             if (world.FindNpc(new NpcId(person.Id)) is { } other) Ask(person.Id, person.Label, new CellCoord(person.X, person.Y), LifeRequests.WithPerson(world, npc, other));
-        Ask(0, "Sua vida", at, LifeRequests.ForSelf(world, npc));
+        Ask(LifeRequests.Self, "Sua vida", at, LifeRequests.ForSelf(world, npc));
 
         void Ask(long id, string label, CellCoord where, List<OfferUse> uses)
         {

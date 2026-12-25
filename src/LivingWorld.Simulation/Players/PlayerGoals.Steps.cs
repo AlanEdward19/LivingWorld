@@ -59,9 +59,9 @@ public static partial class PlayerGoals
         var life = LifeRequests.ForSelf(world, npc);
         var vacant = life.Where(u => u.Id.StartsWith("occupy:", StringComparison.Ordinal)).ToList();
         if (vacant.Count > 0)
-            return new PlayerGoal("home.homeless", $"{who}: há {(vacant.Count == 1 ? "uma casa vazia" : $"{vacant.Count} casas vazias")} para ocupar", 70, new GoalStep("interact", LifeRequests.Kind, 0, vacant[0].Id, vacant[0].Name, c.Pose.X, c.Pose.Y, 0, Here: true));
+            return new PlayerGoal("home.homeless", $"{who}: há {(vacant.Count == 1 ? "uma casa vazia" : $"{vacant.Count} casas vazias")} para ocupar", 70, new GoalStep("interact", LifeRequests.Kind, LifeRequests.Self, vacant[0].Id, vacant[0].Name, c.Pose.X, c.Pose.Y, 0, Here: true));
         if (life.Find(u => u.Id == "house-price") is { } price)
-            return new PlayerGoal("home.homeless", $"{who}: não há casa vazia, mas dá para encomendar uma", 70, new GoalStep("interact", LifeRequests.Kind, 0, price.Id, price.Name, c.Pose.X, c.Pose.Y, 0, Here: true));
+            return new PlayerGoal("home.homeless", $"{who}: não há casa vazia, mas dá para encomendar uma", 70, new GoalStep("interact", LifeRequests.Kind, LifeRequests.Self, price.Id, price.Name, c.Pose.X, c.Pose.Y, 0, Here: true));
         return new PlayerGoal("home.homeless", who, 70, WorkStep(c));
     }
 

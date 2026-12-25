@@ -8,6 +8,7 @@ using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Cities.Works;
@@ -27,7 +28,7 @@ internal static class LifeOfferActs
 {
     internal const string Courtship = "courtship", Marriage = "marriage", Shotgun = "wed-pregnancy", Child = "child", Move = "move-city", Emigrate = "emigrate",
         Orphan = "orphan", Partner = "partner", Lend = "lend", Pawn = "pawn", Job = "job", Site = "site", Day = "day", House = "house", Repair = "repair",
-        Fish = "fish", Piece = "piece", Material = "material", Idea = "idea";
+        Fish = "fish", Piece = "piece", Material = "material", Idea = "idea", Lodging = "lodging";
 
     private const string FoodLoan = "food";
 
@@ -135,6 +136,19 @@ internal static class LifeOfferActs
                 "Vocês se mudam para ela sem pagar nada, e ela passa a ser de vocês.", subject: house.Id.Value);
     }
 
+    /// <summary>Alguém da casa é o personagem próprio de um jogador e espera a ordem dele (#1187)? Onde a família muda de teto, ele responde antes; o corpo
+    /// possuído e quem ligou o cuidado automático seguem como antes.</summary>
+    internal static bool Waiting(WorldState world, Household household) =>
+        world.AliveNpcIndex.Driven.Count > 0 && Adults(world, household).Any(n => BodyCare.Waits(world, n));
+
+    /// <summary>A pensão com vaga: a família sem teto entra se ele quiser, sabendo quanto custa por mês.</summary>
+    internal static void AskLodging(WorldState world, Household household, Building house, long rent)
+    {
+        foreach (var npc in Adults(world, household))
+            LifeOffers.Propose(world, Lodging, npc, null, $"A pensão tem vaga: {Coins(rent)} por mês.",
+                "A sua família dorme lá e o aluguel sai todo mês da carteira de quem chefia a casa. Sem pagar, vocês voltam para a rua.", amount: rent, subject: house.Id.Value);
+    }
+
     internal static void AskRepair(WorldState world, Npc npc, Building building, long cost) => LifeOffers.Propose(world, Repair, npc, null,
         "O seu prédio está danificado.", $"O conserto custa cerca de {Coins(cost)}, que saem da sua carteira conforme a obra anda. Sem ele, o dano fica.",
         amount: cost, subject: building.Id.Value);
@@ -223,6 +237,8 @@ internal static class LifeOfferActs
                 return DayLabourSystem.TakeAsked(world, ctx, npc, offer.Subject);
             case House:
                 return LifeRequests.Occupy(world, ctx, npc, offer.Subject);
+            case Lodging:
+                return npc.Household is { } family && world.FindHousehold(family) is { Dwelling: null } lodger ? LodgingSystem.Lodge(world, lodger, offer.Subject, offer.Amount) : "vocês já têm teto";
             case Repair:
                 return LifeRequests.Mend(world, ctx, npc, offer.Subject);
             case Fish:

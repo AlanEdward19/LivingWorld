@@ -186,12 +186,12 @@ public static class BuildWorks
                 }
             bool conducted = LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household);
             if (!adult && !conducted || household.Dwelling is { } roof && world.FindBuilding(roof) is not null && conducted) continue;
-            if (conducted && BestVacant(world, city, household, tenants, members) is { } vacant) // #1065: a mudança para uma casa vazia é escolha de quem conduz
+            if (LivingWorld.Simulation.Players.LifeOfferActs.Waiting(world, household) && BestVacant(world, city, household, tenants, members) is { } vacant) // #1065: o personagem próprio escolhe
             {
                 LivingWorld.Simulation.Players.LifeOfferActs.AskHouse(world, household, vacant);
                 continue;
             }
-            if (!conducted && TakeVacant(world, city, household, tenants, members)) continue;
+            if (TakeVacant(world, city, household, tenants, members)) continue;
             if (StartHouse(world, ctx, city, household, members)) building.Add(household.Id.Value);
         }
     }

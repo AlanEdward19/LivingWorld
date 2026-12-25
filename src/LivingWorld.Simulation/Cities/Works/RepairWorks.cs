@@ -35,7 +35,7 @@ internal static class RepairWorks
     private static Npc? OtherOf(WorldState world, Building building, Npc conducted) =>
         conducted.Household is { } h && world.FindHousehold(h) is { } home && home.Dwelling == building.Id
             ? home.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive && n.ControllerId is null
-                && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) is not LifeStage.Child).OrderBy(n => n.Id.Value).FirstOrDefault()
+                && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder).OrderBy(n => n.Id.Value).FirstOrDefault()
             : null;
 
     /// <summary>#1065: o conserto que <paramref name="orderer"/> mandou fazer no prédio dele; o motivo, se não cabe.</summary>

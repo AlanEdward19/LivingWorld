@@ -24,8 +24,19 @@ public class LifeOffers955Tests
         return (arm, npc, service);
     }
 
-    private static Npc Single(WorldState w, Sex sex, Npc? not = null) => w.Npcs.Where(n => n.IsAlive && n.Id != not?.Id && n.Sex == sex && n.Spouse is null && n.CourtingWith is null
-        && n.AgeYears(w.CurrentDate) is >= 18 and <= 35 && (not is null || !CourtshipSystem.IsFirstDegreeRelative(n, not))).OrderBy(n => n.Id.Value).First();
+    /// <summary>Alguém solteiro de 18 a 35 anos; na vila de quatro dias todos têm par, então quem o tem passa a ter ficado só (viúvo sem luto).</summary>
+    private static Npc Single(WorldState w, Sex sex, Npc? not = null)
+    {
+        var npc = w.Npcs.Where(n => n.IsAlive && n.Id != not?.Id && n.Id != not?.Spouse && n.Sex == sex
+            && n.AgeYears(w.CurrentDate) is >= 18 and <= 45 && (not is null || !CourtshipSystem.IsFirstDegreeRelative(n, not))).OrderBy(n => n.Id.Value).First();
+        foreach (var one in new[] { npc, npc.Spouse is { } s ? w.FindNpc(s) : null, npc.CourtingWith is { } c ? w.FindNpc(c) : null })
+        {
+            if (one is null) continue;
+            one.EndMarriage();
+            one.EndCourtship();
+        }
+        return npc;
+    }
 
     private static LifeOfferView Only(WorldState w, Npc me, string kind) => Assert.Single(LifeOffers.For(w, me), o => o.Kind == kind);
 
@@ -168,8 +179,9 @@ public class LifeOffers955Tests
         Assert.Contains(life, u => u.Id == "house-price");
         var occupy = Assert.Single(life, u => u.Id == $"occupy:{left.Value}");
         clock.Run(w, 24 * 8);
+        Assert.True(home.Id == me.Household, "a família se desfez sem ordem");
         Assert.True(home.IsHomeless, "a mudança para a casa vazia é só uma proposta");
-        var said = PlayerInteractions.Interact(w, ctx, me, LifeRequests.Kind, 0, occupy.Id);
+        var said = PlayerInteractions.Interact(w, ctx, me, LifeRequests.Kind, LifeRequests.Self, occupy.Id);
         Assert.True(said.IsSuccess, said.Error);
         Assert.Equal(left, home.Dwelling);
     }
@@ -178,7 +190,7 @@ public class LifeOffers955Tests
     public void The_repair_of_the_players_house_waits_for_the_order_and_the_cost()
     {
         var (arm, me, _) = Own(pick: w => w.Npcs.First(n => n.IsAlive && n.Household is { } h && w.FindHousehold(h) is { Dwelling: not null } home && home.Head == n.Id
-            && home.Members.Count(m => w.FindNpc(m) is { IsAlive: true } p && p.AgeYears(w.CurrentDate) >= 14) == 1));
+            && home.Members.Count(m => w.FindNpc(m) is { IsAlive: true } p && w.LifeStageRules.LifeStageOf(p.AgeYears(w.CurrentDate)) is not LifeStage.Child) == 1));
         var w = arm.World;
         if (!w.StreetsOn) return;
         var house = w.FindBuilding(w.FindHousehold(me.Household!.Value)!.Dwelling!.Value)!;

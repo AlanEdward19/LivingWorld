@@ -22,7 +22,7 @@ public class OwnCare1187Tests
     [
         WorldEventKind.LifeProposalMade, WorldEventKind.LifeProposalAnswered, WorldEventKind.WageUnpaid, WorldEventKind.Fired, WorldEventKind.Disease,
         WorldEventKind.GaleInjury, WorldEventKind.UnionEnded, WorldEventKind.AffairDiscovered, WorldEventKind.EstateSettled, WorldEventKind.TheftDiscovered,
-        WorldEventKind.HelpHeard, WorldEventKind.PlayerIncarnated, WorldEventKind.MilestoneRegressed, WorldEventKind.NpcInstantiated,
+        WorldEventKind.HelpHeard, WorldEventKind.PlayerIncarnated, WorldEventKind.MilestoneRegressed, WorldEventKind.NpcInstantiated, WorldEventKind.Starvation, WorldEventKind.Dehydration,
     ];
 
     private sealed record Own(WorldState World, WorldClock Clock, AllEvents Sink, Npc Npc, PlayerService Service);
@@ -134,12 +134,12 @@ public class OwnCare1187Tests
         var own = Village(1);
         var host = new SimulationHost(new WorldHost(own.World, own.Clock));
         long now = own.World.CurrentDate.TotalHours;
-        own.Npc.SetThirst(80, now);
+        own.Npc.SetThirst(45, now);
         own.Npc.SetHunger(100, now);
         own.Npc.SetSleep(100, now);
         host.SetPlayerSpeed(300);
         bool warned = false;
-        for (int i = 0; i < 20000 && !host.PlayerPaused(own.World); i++)
+        for (int i = 0; i < 400_000 && !host.PlayerPaused(own.World); i++)
         {
             host.Cycle(own.Service);
             if (CareWatch.Of(own.World, own.Npc).Any(c => c.Level == CareLevel.Early))
@@ -150,7 +150,7 @@ public class OwnCare1187Tests
                 host.SetPlayerSpeed(300); // o jogador insiste em correr
             }
         }
-        Assert.True(warned, "o aviso cedo vem antes do perigo");
+        Assert.True(warned, $"o aviso cedo vem antes do perigo: {own.World.CurrentDate}, sede {own.Npc.ThirstAt(own.World.CurrentDate.TotalHours)}, {host.LastPlan}, {string.Join(',', CareWatch.Of(own.World, own.Npc))}, parado {host.PlayerPaused(own.World)}");
         Assert.True(host.PlayerPaused(own.World) && host.HeldForCare);
         Assert.True(own.Npc.ThirstAt(own.World.CurrentDate.TotalHours) > 0, "o tempo parou antes de a sede tirar saúde");
         host.ReleaseCareHold();

@@ -64,6 +64,7 @@ public class WorldSnapshotTests
     [
         new PowerDescriptor(
             "sample-power", "sample-source", ["movement:trail"], "Conditional", [], "Guaranteed",
+        world.RestoreLifeOffers(new LivingWorld.Simulation.Players.LifeOfferLedger { NextId = 2 }); // #955: sem proposta some do snapshot
             [], [], [], [], new ExtraordinaryAppearanceDescriptor(1.2, "pallor", "mist"),
             new NeedSubstitutionDescriptor("hunger", new ResourceType(1), 1), 0, "world:is-night"),
     ]);

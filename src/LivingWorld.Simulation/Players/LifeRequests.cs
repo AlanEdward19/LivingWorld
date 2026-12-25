@@ -22,6 +22,9 @@ internal static class LifeRequests
 {
     internal const string Kind = "life";
 
+    /// <summary>O alvo de quem decide por si (há pessoa com id 0).</summary>
+    internal const long Self = -1;
+
     /// <summary>As partes da carteira que a roda sugere emprestar.</summary>
     private static readonly int[] LendParts = [10, 4, 2];
 
@@ -99,7 +102,7 @@ internal static class LifeRequests
     /// <summary>Faz o que o jogador pediu; o erro diz por que não, e o mundo fica como estava.</summary>
     internal static Result<string> Do(WorldState world, TickContext ctx, Npc npc, long target, string verb)
     {
-        var other = target > 0 ? world.FindNpc(new NpcId(target)) : null;
+        var other = target >= 0 ? world.FindNpc(new NpcId(target)) : null;
         if (!(other is null ? ForSelf(world, npc) : WithPerson(world, npc, other)).Exists(u => u.Id == verb)) return No("isto não cabe agora");
         string head = verb.Split(':')[0], arg = verb.Contains(':') ? verb[(head.Length + 1)..] : "";
         switch (head)

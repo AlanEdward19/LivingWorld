@@ -4,6 +4,7 @@ extends RefCounted
 
 const PROPOSAL := "proposal"
 const LIFE := "life"
+const SELF := -1 ## o alvo de quem decide por si (há pessoa com id 0)
 const MENU_VERBS := ["life_menu", "life_person", "life_proposal"]
 
 
@@ -24,12 +25,12 @@ static func root_entries(offers: Array) -> Array:
 		var kind := String(offer.get("kind", ""))
 		if kind == PROPOSAL:
 			asked.append(offer)
-		elif kind == LIFE and int(offer.id) == 0:
+		elif kind == LIFE and int(offer.id) == SELF:
 			own = offer.get("uses", [])
 		elif kind == LIFE:
 			out.append({"text": "%s: pedir ▸" % String(offer.get("label", "")), "kind": LIFE, "id": int(offer.id), "verb": "life_person", "resource": -1, "uses": offer.get("uses", [])})
 	if not own.is_empty() or not asked.is_empty():
-		out.append({"text": "Sua vida%s ▸" % count_text(asked.size()), "kind": LIFE, "id": 0, "verb": "life_menu", "resource": -1, "uses": own, "proposals": asked})
+		out.append({"text": "Sua vida%s ▸" % count_text(asked.size()), "kind": LIFE, "id": SELF, "verb": "life_menu", "resource": -1, "uses": own, "proposals": asked})
 	return out
 
 
