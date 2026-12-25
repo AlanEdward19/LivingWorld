@@ -258,7 +258,7 @@ public sealed class WeatherTests
         me.MarkPlayerCharacter("p1");
         Assert.True(LivingWorld.Simulation.Players.BodyCare.Waits(world, me));
 
-        clock.Run(world, DayHours);
+        clock.Run(world, DayHours - 1); // só a primeira noite: a hora 24 já é a seguinte
         Assert.True(me.IsAlive, "a primeira geada matou sem aviso");
         Assert.Contains(LivingWorld.Simulation.Players.BodyPeril.Of(world, me)!, d => d.Id == "cold");
 

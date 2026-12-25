@@ -210,13 +210,14 @@ public class LifeOffers955Tests
     public void The_repair_of_the_players_house_waits_for_the_order_and_the_cost()
     {
         var (arm, me, _) = Own(pick: w => w.Npcs.First(n => n.IsAlive && n.Household is { } h && w.FindHousehold(h) is { Dwelling: not null } home && home.Head == n.Id
-            && home.Members.Count(m => w.FindNpc(m) is { IsAlive: true } p && w.LifeStageRules.LifeStageOf(p.AgeYears(w.CurrentDate)) is not LifeStage.Child) == 1));
+            && home.Members.Count(m => w.FindNpc(m) is { IsAlive: true } p && w.LifeStageRules.LifeStageOf(p.AgeYears(w.CurrentDate)) is not LifeStage.Child) == 1
+            && w.Ground?.Builds.Exists(b => b.Building == home.Dwelling!.Value.Value) != true)); // sem obra de antes do jogador chegar
         var w = arm.World;
         if (!w.StreetsOn) return;
         var house = w.FindBuilding(w.FindHousehold(me.Household!.Value)!.Dwelling!.Value)!;
         house.TakeDamage(300);
         RepairWorks.Start(w, arm.Ctx);
-        Assert.True(w.Ground!.Builds.All(b => b.Building != house.Id.Value), string.Join("; ", w.Ground.Builds.Where(b => b.Building == house.Id.Value).Select(b => $"{b.Kind} casa {b.Household} dono {b.Owner}, eu {me.Id} da casa {me.Household}")));
+        Assert.True(w.Ground!.Builds.All(b => b.Building != house.Id.Value), string.Join("; ", w.Ground.Builds.Where(b => b.Building == house.Id.Value).Select(b => $"{b.Kind} casa {b.Household} dono {b.Owner}, eu {me.Id} da casa {me.Household}, começou {b.StartTick}, agora {w.CurrentDate.TotalHours}; dono vivo {w.FindNpc(new NpcId(b.Owner))?.IsAlive} casa {w.FindNpc(new NpcId(b.Owner))?.Household}")));
         var asked = Only(w, me, LifeOfferActs.Repair);
         Assert.Contains("carteira", asked.Change, StringComparison.Ordinal);
         Assert.True(Say(arm, me, asked.Id, "accept").IsSuccess);

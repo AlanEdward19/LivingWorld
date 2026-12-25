@@ -110,7 +110,7 @@ public class LivingInteractionSurfaceTests
                 a => a, a => a == ActionType.Sleep ? ConversationCompatibility.Forbidden : ConversationCompatibility.Compatible)).Value!;
         var ctx = new TickContext(world, new WorldRngRegistry(world.Seed), new EventScheduler());
         var sessions = new ConversationSessionStore();
-        var (decision, session) = sessions.StartConversation(npc, ScenarioRunner.DefaultNeedsRules, llmRules, relationshipToInitiator: null, ctx, expireAfterTicks: 100);
+        var (decision, session) = sessions.StartConversation(npc, ScenarioRunner.DefaultNeedsRules, llmRules, hostility: null, ctx, expireAfterTicks: 100);
         Assert.Equal(ConversationStartDecision.Accepted, decision);
 
         // AllowedActions do endpoint real é sempre [] (ConversationEndpoints.cs) — qualquer ação
@@ -138,7 +138,7 @@ public class LivingInteractionSurfaceTests
                 a => a, a => a == ActionType.Sleep ? ConversationCompatibility.Forbidden : ConversationCompatibility.Compatible)).Value!;
         var ctx = new TickContext(world, new WorldRngRegistry(world.Seed), new EventScheduler());
         var sessions = new ConversationSessionStore();
-        var (decision, session) = sessions.StartConversation(npc, ScenarioRunner.DefaultNeedsRules, llmRules, relationshipToInitiator: null, ctx, expireAfterTicks: 100);
+        var (decision, session) = sessions.StartConversation(npc, ScenarioRunner.DefaultNeedsRules, llmRules, hostility: null, ctx, expireAfterTicks: 100);
         Assert.Equal(ConversationStartDecision.Accepted, decision);
 
         var validResponse = new LlmResponse("Bom dia!", "happy", "greet", [], []);
