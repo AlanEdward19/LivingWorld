@@ -98,11 +98,11 @@ public static class MarriageMeans
     }
 
     /// <summary>Moedas que o casal precisa para montar casa: o enxoval e, sem casa dele nem uma vazia que o dono lhe ceda (#171), os dias de trabalho da obra
-    /// e do material (<c>StreetRules.HouseHours</c>) ao jornal do mundo. O que um dos dois já chefia vem montado.</summary>
+    /// e do material (<c>StreetRules.HouseHours</c>) ao jornal do mundo. O que um dos dois já chefia vem montado, e um mundo sem o
+    /// costume não pede nada.</summary>
     internal static long Need(WorldState world, Npc a, Npc b, bool settled, MarriageRound? round)
     {
-        MarriageCustom ca = CustomOf(world, a)!, cb = CustomOf(world, b)!;
-        if (settled) return 0;
+        if (settled || CustomOf(world, a) is not { } ca || CustomOf(world, b) is not { } cb) return 0; // sem o costume declarado, ninguém junta nada antes de casar
         double setup = Math.Max(ca.SetupMonths, cb.SetupMonths) * 2 * HouseholdMeans.MonthlyCostPerPerson(world);
         if ((ca.OwnHome || cb.OwnHome) && world.StreetsOn && world.StreetRules.HouseIsWork && !HasHouse(world, a, b, setup, round))
             setup += (world.StreetRules.HouseHours + world.StreetRules.HouseGatherHours) / WorkdayHours * PavingDecision.DayWage(world);

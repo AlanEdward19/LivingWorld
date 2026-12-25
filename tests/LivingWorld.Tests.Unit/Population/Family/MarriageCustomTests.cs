@@ -412,7 +412,8 @@ public class MarriageCustomTests
     [Fact]
     public void The_scenario_declares_the_custom_of_each_culture_or_none()
     {
-        var rules = ScenarioRunner.DefaultFamilyRules;
+        Assert.Null(ScenarioRunner.DefaultFamilyRules.Marriage); // a vila de código também não
+        var rules = ScenarioRunner.LateMarriageFamilyRules;
         Assert.NotNull(rules.Marriage);
         Assert.Null(MarriageScenarioBlock.Apply("{}", rules).Value!.Marriage); // costume é de cada época: ninguém o herda sem declarar
         Assert.Null(MarriageScenarioBlock.Apply("""{"Marriage": {"Enabled": false}}""", rules).Value!.Marriage);

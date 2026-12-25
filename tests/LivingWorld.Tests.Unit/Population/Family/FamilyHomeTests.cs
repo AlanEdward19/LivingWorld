@@ -173,7 +173,7 @@ public sealed class FamilyHomeTests
     [InlineData(false)]
     public void Who_owns_the_house_marries_into_it_and_the_family_there_stays(bool owns)
     {
-        var world = Village();
+        var world = Village(ScenarioRunner.LateMarriageFamilyRules);
         var homes = Homes(world);
         var home = homes[0];
         var heir = Person(world, Sex.Male, 28, home.Home, coins: 500);
@@ -195,11 +195,23 @@ public sealed class FamilyHomeTests
         Assert.Equal((heir.Id.Value, 0L), (home.Title.Owner, home.Title.Rent)); // a mãe não paga aluguel ao filho
     }
 
+    /// <summary>Um mundo que não declara o costume não pede enxoval nem casa a ninguém.</summary>
+    [Fact]
+    public void Without_the_custom_a_couple_needs_nothing_to_set_up_a_home()
+    {
+        var world = Village();
+        var homes = Homes(world);
+        var him = Person(world, Sex.Male, 28, homes[0].Home);
+        var her = Person(world, Sex.Female, 26, homes[1].Home);
+        Assert.Equal(0, MarriageMeans.Need(world, him, her, settled: false, null));
+        Assert.True(MarriageMeans.CanSetUp(world, him, her));
+    }
+
     /// <summary>Uma casa vazia só poupa a obra ao casal se o dono lha daria: o preso não aluga, o parente deixa morar de graça.</summary>
     [Fact]
     public void An_empty_house_spares_the_couple_the_building_only_if_its_owner_would_let_them_in()
     {
-        var world = Village();
+        var world = Village(ScenarioRunner.LateMarriageFamilyRules);
         var homes = Homes(world);
         var him = Person(world, Sex.Male, 28, homes[0].Home);
         var her = Person(world, Sex.Female, 26, homes[1].Home);

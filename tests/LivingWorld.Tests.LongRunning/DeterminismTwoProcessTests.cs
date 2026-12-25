@@ -156,8 +156,8 @@ public class DeterminismTwoProcessTests
     [Fact]
     public void Same_seed_writes_the_same_thefts_across_two_separate_processes()
     {
-        string a = RunCommand("theft-hash 5 8640");
-        string b = RunCommand("theft-hash 5 8640");
+        string a = RunCommand("theft-hash 5 17280");
+        string b = RunCommand("theft-hash 5 17280");
 
         Assert.Equal(a, b);
         Assert.True(int.Parse(a.Split(';')[1]) > 0, "nenhum furto: o teste não mediu nada"); // AD-150: conta todo furto (o descoberto pede testemunha e é raro)
