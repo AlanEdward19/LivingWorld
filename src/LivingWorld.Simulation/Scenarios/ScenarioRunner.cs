@@ -232,6 +232,39 @@ public static partial class ScenarioRunner
         new(LifeStage.Elder, BedAfterSunsetHours: 2, MinSleepHours: 7, EveningHomeFactor: 0.5),
     ], LongNightHours: 8);
 
+    /// <summary>#149: o turno da roça dos mundos do menu acompanha a luz: dois terços do dia claro, de 6 a 11 h (o Estatuto de 1563 manda trabalhar do
+    /// amanhecer à noite no inverno e das 5 h às 19 h no verão, com as pausas). Na média do ano são as 8 h de antes.</summary>
+    public static readonly RhythmSeason DefaultFieldSeason = new(DaylightShare: 0.66, MinHours: 6, MaxHours: 11);
+
+    /// <summary>#149: o calendário social dos mundos do menu (dado): o sétimo dia sem turno, a feira do dia 15, quatro festas do ano e os três costumes que
+    /// reúnem gente. O cenário de código não tem o bloco (as goldens não mudam).</summary>
+    public static readonly SocialCalendar DefaultSocialCalendar = new()
+    {
+        Days =
+        [
+            new("rest", "Dia de descanso") { Weekdays = [6], Works = false, FromHour = 10, ToHour = 20, Square = 40, Friend = 40, Builders = 12 },
+            new("fair", "Feira do mês") { DaysOfMonth = [15], FromHour = 8, ToHour = 20, Market = 150, Square = 40 },
+            new("spring", "Festa da primavera") { DaysOfMonth = [10], Month = 4, Works = false, FromHour = 10, ToHour = 22, Square = 500 },
+            new("midsummer", "Festa do meio do verão") { DaysOfMonth = [24], Month = 6, Works = false, FromHour = 10, ToHour = 22, Square = 500 },
+            new("harvest", "Festa da colheita") { DaysOfMonth = [29], Month = 9, Works = false, FromHour = 10, ToHour = 22, Square = 500 },
+            new("midwinter", "Festa do meio do inverno") { DaysOfMonth = [25], Month = 12, Works = false, FromHour = 10, ToHour = 20, Square = 500 },
+        ],
+        Customs =
+        [
+            new(CustomKind.Wedding, AfterDays: 2, FromHour: 14, Hours: 5, CustomPlace.Square, MinAffection: 15, NeighborCells: 40, MaxGuests: 60),
+            new(CustomKind.Funeral, AfterDays: 1, FromHour: 10, Hours: 3, CustomPlace.Home, MinAffection: 15, NeighborCells: 25, MaxGuests: 30),
+            new(CustomKind.Christening, AfterDays: 7, FromHour: 15, Hours: 3, CustomPlace.Home, MinAffection: 25, NeighborCells: 15, MaxGuests: 20),
+        ],
+    };
+
+    /// <summary>#149: o ritmo com o ano dentro: a roça segue a luz do dia, e há folga, feira, festa e costume.</summary>
+    public static LivingRhythmRules OfTheYear(LivingRhythmRules rhythm) => rhythm with
+    {
+        Shifts = [.. rhythm.Shifts.Select(s => s.FromSunrise ? s with { Season = DefaultFieldSeason } : s)],
+        Calendar = DefaultSocialCalendar,
+        IdleJoinHours = 2,
+    };
+
     // Durações máximas das ações do cenário medieval. #282: a rotina não é mais uma tabela por hora (RoutineSlots): é o ritmo de cada
     // pessoa (DefaultLivingRhythm); fora do trabalho, da companhia e da cama, Idle (DefaultAction).
     public static readonly ActionCatalog DefaultActionCatalog = (ActionCatalog.Create(

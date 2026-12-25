@@ -254,6 +254,7 @@ public sealed class GaleTests
         Assert.NotEqual(first, Assert.Single(members, n => !Gales.Shelters(v.World, n, now)));
         v.World.Crime!.Court!.Custody.Clear();
         var goes = Assert.Single(members, n => !Gales.Shelters(v.World, n, now));
+        if (goes.CurrentAction == ActionType.Sleep) goes.SetCurrentActionAtMs(ActionType.Idle, v.World.CurrentDate.TotalMilliseconds); // #149: no inverno o turno já acabou e ele cochila; aqui se prova a saída, não o sono
         bool left = false;
         for (int m = 0; m < 120 && !left; m++)
         {

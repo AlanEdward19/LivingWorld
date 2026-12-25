@@ -44,6 +44,7 @@ public static class SignificanceCalculator
             [WorldEventKind.GalePassed] = 0.4,
             [WorldEventKind.GridFailure] = 0.8,
             [WorldEventKind.WorldEnded] = 1.0,
+            [WorldEventKind.CustomCalled] = 0.1, // #149: o fato que fica é o que convocou
             [WorldEventKind.DeadReturned] = 0.95, // #217: um morto de volta marca a cidade mais que uma morte
             [WorldEventKind.EstateReclaimed] = 0.45,
             [WorldEventKind.GhostNoticed] = 0.5,

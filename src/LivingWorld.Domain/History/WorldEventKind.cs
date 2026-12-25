@@ -678,4 +678,8 @@ public enum WorldEventKind
 
     /// <summary>#171: a corte mandou pagar uma dívida em parcelas — payload: <c>emprestimoId|tomadorId|credor|saldo|parcela|decisão</c>.</summary>
     DebtJudged,
+
+    /// <summary>#149: um casamento, uma morte ou um nascimento chamou família e vizinhos — payload:
+    /// <c>npcId (quem recebe)|costume (Wedding, Funeral, Christening)|chamados|tick em que começa|x|y</c>. Vem do fato que o convocou.</summary>
+    CustomCalled,
 }

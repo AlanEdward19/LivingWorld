@@ -61,7 +61,9 @@ public static class BuildWorks
                     WorkEvents.Log(ctx, WorldEventKind.WorkStalled, work.Id, work.City, TypeOf(work), work.X, work.Y,
                         (idle / world.Calendar.HoursPerDay).ToString(System.Globalization.CultureInfo.InvariantCulture), cause: work.StartEventId);
                 }
-                if (rules.HelpersBuild && world.Calendar.WeekdayOf(work.Id + ctx.CurrentTick / world.Calendar.HoursPerDay) == 0) RefreshHelpers(world, work); // quem ajuda se acerta por semana
+                long today = now / world.Calendar.HoursPerDay;
+                // quem ajuda se acerta por semana; #149: e no dia em que o calendário chama mais gente, só por ele
+                if (rules.HelpersBuild && (world.Calendar.WeekdayOf(work.Id + today) == 0 || ExtraHands(world, work, today) != ExtraHands(world, work, today - 1))) RefreshHelpers(world, work);
                 if (rules.WorkDayEvents) WeatherDay(world, ctx, work); // AD-194: uma vez por dia (o sistema é diário; AD-195: antes a hora
                 // da condição nunca caía no passo diário e o evento não saía)
                 SiteWork.Staff(world, ctx, new WorkSite(null, null, null, work));
@@ -520,6 +522,13 @@ public static class BuildWorks
 
     // ---------------------------------------------------------------- quem trabalha
 
+    /// <summary>#149: os ajudantes a mais do dia no calendário social de quem encomenda (0 num dia comum).</summary>
+    private static int ExtraHands(WorldState world, BuildWork work, long day)
+    {
+        if (world.ActionCatalog.Rhythm?.Calendar is null || world.FindHousehold(new HouseholdId(work.Household)) is not { Members: { Count: > 0 } members }) return 0;
+        return world.FindNpc(members[0]) is { } npc ? LivingWorld.Simulation.Behavior.Needs.SocialDays.Builders(world, day, npc.Culture.Id) : 0;
+    }
+
     /// <summary>Os ajudantes sem jornal da obra: os adultos da casa que encomenda (sempre), e até <see cref="StreetRules.HelpersMax"/>
     /// parentes (pais, filhos, irmãos) e vizinhos de afeto da cidade que querem: vontade = (1 o parente, afeto/100 o vizinho) ×
     /// (meio + metade da generosidade) × a parte das horas livres que a ida deixa − metade da necessidade da própria casa (quem
@@ -528,6 +537,7 @@ public static class BuildWorks
     internal static void RefreshHelpers(WorldState world, BuildWork work)
     {
         var rules = world.StreetRules;
+        int most = rules.HelpersMax > 0 ? rules.HelpersMax + ExtraHands(world, work, world.CurrentDate.TotalHours / world.Calendar.HoursPerDay) : 0;
         var cityId = new CityId(work.City);
         var helpers = new List<long>();
         var adults = new List<Npc>();
@@ -538,7 +548,7 @@ public static class BuildWorks
                     adults.Add(npc);
                     if (Free(world, npc, work) && !Nursing(world, npc)) helpers.Add(npc.Id.Value);
                 }
-        if ((adults.Count > 0 || work.ByCity) && rules.HelpersMax > 0)
+        if ((adults.Count > 0 || work.ByCity) && most > 0)
         {
             var site = new CellCoord(work.X, work.Y);
             var willing = new List<(double Value, long Id)>();
@@ -565,13 +575,13 @@ public static class BuildWorks
                 foreach (var (neighbour, bond) in Wells.WellWorks.Users(world, work))
                     if (IsAdult(world, neighbour)) Consider(world, work, neighbour, bond, site, willing);
             willing.Sort((a, b) => a.Value != b.Value ? b.Value.CompareTo(a.Value) : a.Id.CompareTo(b.Id));
-            for (int i = 0; i < willing.Count && i < rules.HelpersMax; i++) helpers.Add(willing[i].Id);
+            for (int i = 0; i < willing.Count && i < most; i++) helpers.Add(willing[i].Id);
             // AD-195: dia de mutirão para a família da casa (a obra é dela) e para quem quer muito (vontade ≥ MutiraoDayMin)
             var strong = new List<long>();
             if (rules.MutiraoDays)
             {
                 foreach (var a in adults) if (helpers.Contains(a.Id.Value)) strong.Add(a.Id.Value);
-                for (int i = 0; i < willing.Count && i < rules.HelpersMax; i++)
+                for (int i = 0; i < willing.Count && i < most; i++)
                     if (willing[i].Value >= rules.MutiraoDayMin) strong.Add(willing[i].Id);
                 strong.Sort();
             }

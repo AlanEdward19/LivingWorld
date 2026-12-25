@@ -52,7 +52,7 @@ public class PackBlockCoverageTests
         ["SleepNightHours"] = new("[[0,0],[100,9]]", "\"SleepNightHours\"", Sandbox: true),
         ["RestPlaces"] = new("""{"Bed":0.9}"""),
         ["MaxDurationHours"] = new("""{"Eat":1}""", "\"MaxDurationHours.Eat\""),
-        ["Rhythm"] = new("""{"Shifts":[{"LocationTypeId":91,"ProfessionId":91,"FromSunrise":false,"StartHour":9,"Hours":6,"FlexHours":1,"RestWeekdays":[]}]}"""),
+        ["Rhythm"] = new("""{"Shifts":[{"LocationTypeId":91,"ProfessionId":91,"FromSunrise":false,"StartHour":9,"Hours":6,"FlexHours":1,"RestWeekdays":[],"Season":{"DaylightShare":0.5,"MinHours":5,"MaxHours":9}}],"Calendar":{"Days":[{"Id":"romaria","Name":"Romaria","DaysOfMonth":[3],"Month":5,"Square":100}]}}"""),
         ["DefaultAction"] = new("\"Socialize\"", "\"DefaultAction\""),
         ["RoutineSlots"] = new("""[{"Stage":"Adult","HourStart":9,"HourEnd":11,"Action":"Socialize"}]""", "\"RoutineSlots\""),
         ["EconomyEnabled"] = new("false", "\"EconomyEnabled\""),

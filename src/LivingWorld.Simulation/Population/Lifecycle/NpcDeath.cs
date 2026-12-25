@@ -33,6 +33,7 @@ public static class NpcDeath
         string id = npc.Id.Value.ToString();
         long deathEvent = ctx.LogEvent(kind, cause.Length == 0 ? id : id + "|" + cause, sourceSystem: "NpcDeath");
         LivingWorld.Simulation.Organizations.OrganizationMechanic.OnDeath(world, ctx, npc, deathEvent); // #116: sai das filiações; se liderava, outro assume
+        LivingWorld.Simulation.Behavior.Needs.Customs.Call(world, ctx, LivingWorld.Domain.Behavior.CustomKind.Funeral, npc, null, npc.Household is { } wake ? world.FindHousehold(wake) : null, deathEvent); // #149
         FactToReportConversionScheduler.OnWitnessDied(npc.Id, world, ctx);
         LivingWorld.Simulation.Health.Lactation.OnDeath(world, npc, ctx.CurrentTick);
         world.ForgetHealthOf(npc.Id); // infecção e imunidade do morto saem dos livros (AD-137)

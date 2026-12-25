@@ -26,12 +26,18 @@ public sealed partial class BehaviorDecisionSystem
         // a ida em curso (ou recém-chegada) de um passeio segue o destino guardado no intento; a viagem por outro motivo que chegou (o posto) decide de novo
         if (npc.CurrentAction == ActionType.Travel && npc.TravelPurpose is ActionType.Socialize or ActionType.Idle)
             return CompanyTargetOf(npc) ?? GaveUpHomeOf(world, npc);
+        if (LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is { } custom) // #149: na hora do costume, lá; quem já chegou fica
+        {
+            if (custom == npc.CurrentLocation) return null;
+            _leisure = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, custom);
+            return custom;
+        }
         if (LivingWorld.Simulation.Objects.SocialOuting.CalledBackSoon(world, npc, world.CurrentDate.TotalMilliseconds)) return null; // #508: a casa o chamaria de volta antes de a saída valer a pena: fica
         if (candidate == ActionType.Socialize && CompanyDestinationOf(world, npc) is { } company) return company;
         // quem quer conversar e já tem gente por perto (os colegas do posto, a família em casa) fica na conversa, na maior parte das vezes: a
         // viagem (de uma hora inteira no passo de hora cheia) comeria a janela da conversa; o resto da gente vai aonde a escolha mandou
         // #378: com a saída para ver gente no dado, "gente por perto" é o que a pessoa vê ao alcance da conversa (o mesmo andar, os dois fora ou no mesmo prédio), não quem está na loja ao lado
-        if (candidate == ActionType.Socialize && world.FamilyRules.Bonds is { } bonds
+        if (candidate == ActionType.Socialize && world.FamilyRules.Bonds is { } bonds && !LivingWorld.Simulation.Behavior.Needs.SocialDays.Now(world, npc).Out // #149: na festa a família sai junto, não fica na sala
             && (LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is null ? SomeoneWithin(world, npc, npc.CurrentLocation, bonds.SocializeRadius) : LivingWorld.Simulation.Objects.SocialInteractions.AnyoneInReach(world, npc))
             && world.Rng.DrawFor("outing-stay", unchecked(npc.Id.Value * 1_000_003L + world.CurrentDate.TotalHours / Math.Max(1, world.StreetRules.OutingBlockHours)))
                < world.StreetRules.OutingStayWithCompany)
@@ -66,6 +72,9 @@ public sealed partial class BehaviorDecisionSystem
     [ThreadStatic] private static bool _onDuty;
 
     [ThreadStatic] private static (WorldState? World, long Npc, long AtMs, CellCoord From, CellCoord? Result) _leisure; // #771: a chave é o instante, não a hora
+
+    /// <summary>#149: num dia que chama ao largo, quem mora longe também vai: até tantas vezes a distância de sempre.</summary>
+    private const int FeastReach = 3;
 
     private enum LeisureKind : byte { Home, Square, Market, Friend, Stroll }
 
@@ -134,28 +143,31 @@ public sealed partial class BehaviorDecisionSystem
 
         Span<(LeisureKind Kind, CellCoord Cell, double Weight)> options = stackalloc (LeisureKind, CellCoord, double)[5];
         int count = 0;
-        if (home is { IsHomeless: false }) options[count++] = (LeisureKind.Home, home.Location, 20 + tired / 2 + (evening ? 30 : 0));
+        var feast = LivingWorld.Simulation.Behavior.Needs.SocialDays.Now(world, npc); // #149: o que o dia do calendário soma a cada destino
+        if (home is { IsHomeless: false }) options[count++] = (LeisureKind.Home, home.Location, 20 + tired / 2 + (evening ? 30 : 0) + feast.Home);
 
-        if (world.FindCity(npc.City) is { } city && Near(city.Location, anchor, maxCells))
-            options[count++] = (LeisureKind.Square, city.Location, (10 + lonely / 2 - (evening ? 6 : 0)) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, city.Location, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, city.Location, now)); // #378: o largo que ela achou vazio a essa hora pesa menos
+        if (world.FindCity(npc.City) is { } city && Near(city.Location, anchor, feast.Square > 0 ? maxCells * FeastReach : maxCells))
+            options[count++] = (LeisureKind.Square, city.Location, (10 + lonely / 2 - (evening ? 6 : 0) + feast.Square) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, city.Location, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, city.Location, now)); // #378: o largo que ela achou vazio a essa hora pesa menos
 
         if (marketIndex.NearestFrom(anchor) is { } market && Near(market.Location, anchor, maxCells) // #495: a casa vazia também (fora da visão do tick)
             && (world.FindCity(npc.City) is not { } c2 || market.Location != c2.Location))
-            options[count++] = (LeisureKind.Market, market.Location, (evening ? 3 : 6 + lonely / 4) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, market.Location, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, market.Location, now));
-
-        if (FriendHome(world, npc, anchor, maxCells) is { } friendHome && friendHome != anchor)
-            options[count++] = (LeisureKind.Friend, friendHome, (10 + lonely / 2 - (evening ? 6 : 0)) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, friendHome, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, friendHome, now)); // #398: a casa que achou vazia a essa hora pesa menos
+            options[count++] = (LeisureKind.Market, market.Location, ((evening ? 3 : 6 + lonely / 4) + feast.Market) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, market.Location, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, market.Location, now));
 
         long key = unchecked(npc.Id.Value * 1_000_003L + now / Math.Max(1, rules.OutingBlockHours));
+        // quem já está num dos lugares de folga (em casa, no largo, na casa do conhecido) fica, na maior parte das vezes, até o bloco virar:
+        // trocar de lugar a cada despertar é andar o dia todo (e, de hora em hora, uma hora de viagem cada).
+        // #149 (custo): o sorteio é o mesmo antes e depois da casa do conhecido e do passeio, então quem fica em casa ou no largo não paga a procura deles
+        bool? stays = null;
+        if (StaysAt(options[..count])) return null;
+
+        if (FriendHome(world, npc, anchor, maxCells) is { } friendHome && friendHome != anchor)
+            options[count++] = (LeisureKind.Friend, friendHome, (10 + lonely / 2 - (evening ? 6 : 0) + feast.Friend) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, friendHome, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, friendHome, now)); // #398: a casa que achou vazia a essa hora pesa menos
+
         if (!evening && StrollTarget(world, npc, anchor, key) is { } stroll)
             options[count++] = (LeisureKind.Stroll, stroll, 6 * outside * KnowledgeMechanic.PlaceAppeal(world, npc, stroll, now)); // #145: onde passou perigo, vai menos
 
         if (count == 0) return null;
-        // quem já está num dos lugares de folga (em casa, no largo, na casa do conhecido) fica, na maior parte das vezes, até o bloco virar:
-        // trocar de lugar a cada despertar é andar o dia todo (e, de hora em hora, uma hora de viagem cada)
-        for (int i = 0; i < count; i++)
-            if (options[i].Cell == npc.CurrentLocation && options[i].Kind != LeisureKind.Stroll
-                && world.Rng.DrawFor("outing-stay2", key) < rules.OutingStayWithCompany) return null;
+        if (StaysAt(options[..count])) return null;
         double total = 0;
         for (int i = 0; i < count; i++) total += options[i].Weight;
         double pick = world.Rng.DrawFor("outing", key) * total;
@@ -165,6 +177,14 @@ public sealed partial class BehaviorDecisionSystem
             if (pick < 0 || i == count - 1) return options[i].Cell;
         }
         return null;
+
+        bool StaysAt(ReadOnlySpan<(LeisureKind Kind, CellCoord Cell, double Weight)> places)
+        {
+            for (int i = 0; i < places.Length; i++)
+                if (places[i].Cell == npc.CurrentLocation && places[i].Kind != LeisureKind.Stroll && !(feast.Out && places[i].Kind == LeisureKind.Home)) // #149: a festa tira de casa
+                    return stays ??= world.Rng.DrawFor("outing-stay2", key) < rules.OutingStayWithCompany;
+            return false;
+        }
     }
 
     /// <summary>#493: a casa, para quem está fora dela (nem na célula nem na planta da casa); nulo para quem já está em casa ou não tem casa.</summary>

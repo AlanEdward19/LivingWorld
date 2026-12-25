@@ -1,5 +1,6 @@
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Tests.Shared.Behavior;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.LongRunning.Cities;
@@ -18,9 +19,13 @@ public class SummerEvening606Tests
         return (12 + world.ClimateRules.Weather!.DaylightHours(day, cal.DaysPerMonth * cal.MonthsPerYear) / 2 - 19) * 120;
     }
 
-    private static (int Windows, int Empty, double Expected, string Where) Evening(ulong seed, bool light)
+    private static (int Windows, int Empty, double Expected, string Where) Evening(ulong seed, bool light, bool season = true)
     {
-        var (world, clock) = MenuWorlds.Load("cidade-media", seed, root => { if (!light) root["Rhythm"]!.AsObject().Remove("Light"); });
+        var (world, clock) = MenuWorlds.Load("cidade-media", seed, root =>
+        {
+            if (!light) root["Rhythm"]!.AsObject().Remove("Light");
+            if (!season) RoutineProbe.WithoutSeason(root);
+        });
         clock.Run(world, 24 * 181);
         while (world.CurrentDate.Hour != 18) clock.Run(world, 1);
         clock.Run(world, 3600, 1000); // uma hora de passo fino antes, para a rua assentar
@@ -51,8 +56,11 @@ public class SummerEvening606Tests
     public void Someone_walks_in_every_half_minute_until_the_sun_sets(ulong seed)
     {
         var (windows, empty, expected, where) = Evening(seed, light: true);
-        var (_, blind, _, _) = Evening(seed, light: false);
+        // #149: a volta do turno longo do verão também enche a rua a esta hora; o par com e sem a luz se mede com o turno de 8 h
+        var (_, alone, _, lit) = Evening(seed, light: true, season: false);
+        var (_, blind, _, _) = Evening(seed, light: false, season: false);
         Assert.True(windows > 20 && Math.Abs(windows - expected) <= 2, $"{windows} janelas de dia depois das 19 h; pela latitude, {expected:F0}");
-        Assert.True(empty == 0 && blind > 0, $"vazias {empty} de {windows}; sem a luz {blind}; {where}");
+        Assert.True(empty == 0, $"vazias {empty} de {windows}; {where}");
+        Assert.True(alone == 0 && blind > 0, $"com o turno de 8 h, vazias {alone} de {windows}; sem a luz {blind}; {lit}");
     }
 }

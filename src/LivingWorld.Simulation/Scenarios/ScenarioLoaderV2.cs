@@ -455,6 +455,7 @@ public static class ScenarioLoaderV2
             foreach (var shift in rhythm.DayLabour is null ? rhythm.Shifts : [.. rhythm.Shifts, rhythm.DayLabour])
                 if (shift.RestWeekdays.Any(d => d >= week))
                     return $"Rhythm.Shifts[{shift.LocationTypeId}].RestWeekdays: fora da semana do calendário ({week} dias)";
+        if (rhythm?.Calendar?.OutOf(calendar) is { } outside) return outside; // #149
         if (careers is not null && careers.Rules.WeekDays != week)
             return $"Careers.rules.weekDays: {careers.Rules.WeekDays}, mas a semana do calendário tem {week} dias (um quarto do mês)";
         return null;

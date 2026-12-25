@@ -819,10 +819,11 @@ public sealed class Npc
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
-        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null)
+        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, LivingWorld.Domain.Behavior.Invitation? invitation = null)
     {
         CultureValues = cultureValues;
         IdenticalTwin = identicalTwin;
+        Invitation = invitation;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         WarnedNeeds = warnedNeeds;
@@ -1792,6 +1793,16 @@ public sealed class Npc
     /// snapshot, snapshot antigo abre com nulo. Só o motor grava (<c>PsycheMechanic</c>); a LLM nunca.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LivingWorld.Domain.Cognition.PsycheState? Psyche { get; private set; }
+
+    /// <summary>#149: o costume a que foi chamada (casamento, velório, batizado). Nulo sem convite (fora do snapshot e do hash).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Behavior.Invitation? Invitation { get; private set; }
+
+    public void Invite(LivingWorld.Domain.Behavior.Invitation? invitation)
+    {
+        Invitation = invitation;
+        TouchCanonical();
+    }
 
     public void SetPsyche(LivingWorld.Domain.Cognition.PsycheState? state)
     {

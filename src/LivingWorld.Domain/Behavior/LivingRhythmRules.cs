@@ -11,7 +11,15 @@ public sealed record RhythmStage(LifeStage Stage, double SleepHours, double Chro
 /// do sol do motor), duração, quanto o cronotipo de quem trabalha ali pode adiantar ou atrasar a chegada (<c>FlexHours</c>) e os dias
 /// da semana em que o lugar não trabalha (AD-293: a semana é do calendário, <see cref="WorldCalendar.DaysPerWeek"/>). <c>ProfessionId</c> diz o ofício que segue este turno sem empregador.</summary>
 public sealed record RhythmShift(
-    int LocationTypeId, int? ProfessionId, bool FromSunrise, double StartHour, int Hours, double FlexHours, IReadOnlyList<int> RestWeekdays);
+    int LocationTypeId, int? ProfessionId, bool FromSunrise, double StartHour, int Hours, double FlexHours, IReadOnlyList<int> RestWeekdays)
+{
+    /// <summary>#149: o turno que acompanha a luz do dia (<see cref="RhythmSeason"/>); nulo, dura sempre <c>Hours</c> (fora do JSON).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RhythmSeason? Season { get; init; }
+
+    /// <summary>As horas do turno num dia de <paramref name="daylightHours"/> horas de luz.</summary>
+    public double HoursIn(double daylightHours) => Season is { } s ? Math.Clamp(daylightHours * s.DaylightShare, s.MinHours, s.MaxHours) : Hours;
+}
 
 /// <summary>#594 (AD-403): a rua perto de casa para quem está na fase <c>Stage</c> e já anda sozinho (<c>MinAgeYears</c> e o marco de viajar).
 /// De dia (a luz do motor) e longe da cama (<c>HomeBeforeBedHours</c>), quem está à toa em casa sai depois de <c>HomeMinMinutes</c>..<c>HomeMaxMinutes</c>
@@ -98,6 +106,14 @@ public sealed record LivingRhythmRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public RhythmLight? Light { get; init; }
 
+    /// <summary>#149: quem está à toa segue à toa até a virada da rotina, se ela vem até tantas horas depois do fim da ação; 0, decide de novo na hora (fora do JSON).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int IdleJoinHours { get; init; }
+
+    /// <summary>#149: os dias de folga, festa e feira e os costumes que reúnem gente (<see cref="SocialCalendar"/>); nulo, não há (fora do JSON).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SocialCalendar? Calendar { get; init; }
+
     /// <summary>A fase da vida pedida, ou a do adulto; nula se o dado não tem nenhuma das duas.</summary>
     public RhythmStage? StageOf(LifeStage stage)
     {
@@ -131,6 +147,8 @@ public sealed record LivingRhythmRules
         foreach (var shift in DayLabour is null ? Shifts : [.. Shifts, DayLabour])
         {
             if (shift.Hours is < 1 or > 16) return Result<LivingRhythmRules>.Fail($"Rhythm.Shifts[{shift.LocationTypeId}].Hours: 1..16");
+            if (shift.Season is { } season && (!(season.DaylightShare is > 0 and <= 1) || season.MinHours < 1 || season.MaxHours < season.MinHours || season.MaxHours > 16))
+                return Result<LivingRhythmRules>.Fail($"Rhythm.Shifts[{shift.LocationTypeId}].Season: DaylightShare acima de 0 até 1, MinHours e MaxHours 1..16 (mín ≤ máx)");
             if (shift.FlexHours is < 0 or > 6) return Result<LivingRhythmRules>.Fail($"Rhythm.Shifts[{shift.LocationTypeId}].FlexHours: 0..6");
             if (shift.StartHour is < -12 or >= 24) return Result<LivingRhythmRules>.Fail($"Rhythm.Shifts[{shift.LocationTypeId}].StartHour: inválido");
             if (shift.RestWeekdays.Any(d => d < 0)) return Result<LivingRhythmRules>.Fail($"Rhythm.Shifts[{shift.LocationTypeId}].RestWeekdays: fora da semana"); // AD-293: o teto é a semana do calendário (ScenarioLoaderV2.WeekCheck)
@@ -143,6 +161,8 @@ public sealed record LivingRhythmRules
         if (Outdoors is { } all && all.Select(o => o.Stage).Distinct().Count() != all.Count) return Result<LivingRhythmRules>.Fail("Rhythm.Outdoors: uma entrada por fase da vida");
         if (Light is { Stages: null }) return Result<LivingRhythmRules>.Fail("Rhythm.Light.Stages: campo obrigatório ausente");
         if (Light?.Problem(this) is { } light) return Result<LivingRhythmRules>.Fail(light);
-        return Result<LivingRhythmRules>.Ok(this);
+        if (IdleJoinHours is < 0 or > 6) return Result<LivingRhythmRules>.Fail("Rhythm.IdleJoinHours: 0..6");
+        if (Calendar?.Problem() is { } problem) return Result<LivingRhythmRules>.Fail(problem);
+        return Result<LivingRhythmRules>.Ok(Calendar is { Days.Count: 0, Customs.Count: 0 } ? this with { Calendar = null } : this); // #149: o calendário vazio é não ter calendário
     }
 }
