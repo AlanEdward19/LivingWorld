@@ -44,8 +44,9 @@ Shaders em `shaders/sky/`; sons sintetizados por `tools/make_audio.gd`. Fogo e p
 
 ## Custo
 Sem nada no céu: nenhum nó, 3 µs a cada olhada (uma por segundo) e 0,3 µs por quadro (medido em 2026-12-24, sem tela). Pareado, desenho por
-software, 5 pares: `stress:500` 1,5 → 1,6 FPS e Vila 1,4 → 1,4. Na serra, a malha da cova se faz uma vez, no
-toque: 5 ms a de 6 m, 20 ms a de um impacto de 30 m ou mais. Em placa de verdade: **a medir** (`bash scripts/client-stress.sh --compare`).
+software, 5 pares: `stress:500` 1,5 → 1,6 FPS e Vila 1,4 → 1,4. Na serra, a malha da cova se faz uma vez, no toque: 5 a 7 ms a de um casco, 25 ms
+a de 200 m. Numa RTX 3050 (2026-12-24, 4 pares): céu vazio 222 → 219 FPS; durante a queda, 224 FPS. O pior quadro da primeira queda da sessão é
+15,0 ms com o cache de programas vazio e 9,6 ms com ele (antes do `sky_warm.gd`, de 60 a 246 ms, e 3 s na primeira vez da máquina); o da cova nascendo na serra, 6,4 ms.
 
 ## Capturas e medida
 Passo `skyfall:<cena>[,chave=valor…]` (a lista completa está no topo de `sky_steps.gd`): `nave`, `pedra`, `impacto`, `ar`, `chuva`, `nada`. `rua` põe o

@@ -84,6 +84,29 @@ func test_the_piece_that_hauls_stays_on_the_ground_behind_who_pulls() -> void:
 	actor.free()
 
 
+## O carro de mão do motor: a tábua no zero e as rodas debaixo dela.
+func _cart(id: int) -> Dictionary:
+	var cart := _design(id, "pull", [0.0, 0.0, 0.75], 0.0)
+	cart.parts = [{"shape": "box", "size": [1.0, 0.04, 0.6], "offset": [0.0, 0.02, 0.0], "axis": "", "material": 1}]
+	for x in [0.47, -0.47]:
+		cart.parts.append({"shape": "cylinder", "size": [0.15, 0.06], "offset": [x, -0.15, 0.0], "axis": "x", "material": 2})
+	return cart
+
+
+func test_the_wheels_under_the_board_touch_the_ground_pulled_or_left() -> void:
+	var actor := _carrier(_cart(9020))
+	check(absf(_box(actor, actor).position.y) < 0.001, "puxado, as rodas no chão: %s" % _box(actor, actor))
+	actor.free()
+	var items := ItemRenderer.new()
+	items.design_of = func(_id: int) -> Variant: return _cart(9020)
+	var lists := {"box": [], "cylinder": [], "sphere": [], "capsule": []}
+	var top := items._measured(9020, Vector3(10.0, 0.0, 10.0), lists)
+	for wheel in lists.cylinder:
+		check(absf((wheel[0] * AABB(Vector3.ONE * -0.5, Vector3.ONE)).position.y) < 0.001, "largado também")
+	check(absf(top - Grid.units(0.34)) < 0.001, "e a altura dele conta a roda: %s" % top)
+	items.free()
+
+
 ## Encosta reta: sobe `rise` metros por metro no sentido x (unidades = metros: célula de 1 m).
 func _slope(rise: float) -> void:
 	var corners := PackedFloat32Array()

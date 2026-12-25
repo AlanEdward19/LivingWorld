@@ -56,4 +56,6 @@ static func placement(design: Dictionary, unit: float) -> Transform3D:
 			place -= Vector3(0.0, box.end.y, box.position.z) * unit
 		WEAR:
 			place += Vector3(0.0, SHOULDER - box.end.y * unit, -BACK)
+		PULL:
+			place.y -= box.position.y * unit # o zero da peça é a tábua: a roda debaixo dela é que toca o chão
 	return Transform3D(turn * Basis.from_scale(Vector3.ONE * unit), place)

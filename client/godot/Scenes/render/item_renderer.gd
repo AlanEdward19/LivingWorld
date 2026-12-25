@@ -66,13 +66,20 @@ func _measured(design_id: int, at: Vector3, lists: Dictionary) -> float:
 		colors[int(look.id)] = Color(String(look.get("color", "#8a6a43")))
 	var unit := Grid.units(1.0)
 	var laid := Transform3D(Grid.laid(Basis.from_scale(Vector3.ONE * unit), at), at) # #308: na encosta a peça se deita nela: nem ponta enterrada, nem ponta no ar
+	var low := INF
+	for part in body.get("parts", []):
+		if lists.has(String(part.shape)):
+			low = minf(low, (part_transform(part) * AABB(Vector3.ONE * -0.5, Vector3.ONE)).position.y)
+	if low == INF:
+		return 0.0
+	laid = laid.translated_local(Vector3(0.0, -low, 0.0)) # pousa no ponto mais baixo: a roda debaixo da tábua não fica enterrada
 	var top := 0.0
 	for part in body.get("parts", []):
 		var shape := String(part.shape)
 		if not lists.has(shape):
 			continue
 		var place := part_transform(part)
-		top = maxf(top, (place * AABB(Vector3.ONE * -0.5, Vector3.ONE)).end.y * unit)
+		top = maxf(top, ((place * AABB(Vector3.ONE * -0.5, Vector3.ONE)).end.y - low) * unit)
 		lists[shape].append([laid * place, colors.get(int(part.material), MATERIAL_PALETTE[0])])
 	return top
 
