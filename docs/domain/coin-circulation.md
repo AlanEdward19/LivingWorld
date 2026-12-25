@@ -24,6 +24,10 @@ que sobrava parava na cidade. As quatro peças moram em `EconomyRules.Circulatio
 - **Preço:** nunca abaixo do que paga a folha e a ferramenta do ano, repartido pelo que a cidade come. Com o caixa
   abaixo da reserva de giro o preço sobe (até o dobro, no caixa vazio); acima dela, desce. Teto e piso do cenário valem.
   O celeiro que não cobre até a próxima colheita encarece o grão **em cima** desse custo, não do piso.
+- **O preço cobre a folha da tabela, não o salário que reagiu (#170):** a fazenda paga acima da tabela só com o caixa na
+  reserva, e enquanto paga acima dela o preço não sobe para repor o caixa. Sem isso os dois se empurravam: o preço de
+  repor o caixa virava salário, o salário esvaziava o caixa, e o preço subia de novo (`PriceRecoversRaises`,
+  `LW_AG=wageloop`, traz o laço de volta para medir).
 - **Grão no salário:** com o caixa curto, até metade do salário vai em grão do celeiro ao preço da venda, até encher a
   despensa da casa (45 dias por morador). Só sai o que passa do que a cidade come até a próxima colheita: na carestia
   ninguém recebe em grão o que falta à ração dos outros. Quem recebe grão não paga imposto sobre ele.

@@ -21,7 +21,8 @@ public sealed class OwnerDrawTests
 
     private static Observed AfterAMonth(double share)
     {
-        var rules = ScenarioRunner.DefaultEconomyRules with { SurplusDrawShare = share };
+        // #168: a retirada é do que passa da reserva; com a moeda do começo repartida, a oficina abre só com a reserva e não há sobra no 1º mês
+        var rules = ScenarioRunner.DefaultEconomyRules with { SurplusDrawShare = share, InitialCoin = null };
         var (world, baseClock) = ScenarioRunner.Create(seed: 5, economyRules: rules);
         var sink = new DrawCounter();
         new WorldClock(baseClock.Systems, baseClock.MaxIterationsPerTick, sink).Run(world, OneMonth + 1);

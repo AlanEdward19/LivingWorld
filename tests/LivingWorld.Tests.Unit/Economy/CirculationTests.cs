@@ -49,6 +49,73 @@ public sealed class CirculationTests
         city.CreditTreasury(new Money(amount));
     }
 
+    // ---------------------------------------------------------------- o preço e o salário da fazenda comum
+
+    /// <summary>Falta gente na terra e o caixa está abaixo da reserva: a fazenda comum sobe até a tabela e para. Com o caixa na reserva, paga
+    /// acima dela. Com o laço ligado, sobe mesmo com o caixa curto, pelo preço que repõe o caixa.</summary>
+    [Theory]
+    [InlineData(false, 5, 1000, 1000)]
+    [InlineData(false, 5, 990, 1000)]
+    [InlineData(false, 13, 1000, 1040)]
+    [InlineData(false, 5, 1200, 1190)]
+    [InlineData(true, 5, 1000, 1040)]
+    public void The_common_farm_pays_above_the_table_only_with_a_full_chest(bool loop, int payrolls, int wageBefore, int wageAfter)
+    {
+        var (world, clock, _) = Create(new CirculationRules { CommonFarm = new() { PriceRecoversRaises = loop } });
+        clock.Run(world, 5 * Day);
+        var farm = world.Workplaces.First(w => w.LocationType.Id == 1);
+        foreach (var id in farm.Employees.Skip(6).ToList())
+        {
+            farm.Fire(id);
+            world.FindNpc(id)!.Fire();
+        }
+        farm.SetPrice(Food, 5); // o preço de quem repõe o caixa: a venda paga a folha com sobra
+        farm.SetWagePm(wageBefore);
+        long payroll = CommonFarm.MonthPayroll(world, farm);
+        Give(world.Cities.Single(), farm, farm.Treasury.Amount - payroll * payrolls);
+        long table = payroll / farm.Employees.Count;
+        Assert.Equal(wageAfter, LivingWorld.Simulation.Economy.Labor.WageMarket.Next(world, new WageRules(), farm, table, idle: 0, payroll));
+    }
+
+    /// <summary>O laço entre a #168 e a #170: o salário segue o preço, esvazia o caixa, e o caixa vazio sobe o preço outra vez. Com
+    /// <c>PriceRecoversRaises</c> os dois se empurram; sem ela, a fazenda paga acima da tabela só com o caixa na reserva.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void The_common_farm_price_and_wage_stop_pushing_each_other_up()
+    {
+        const int Seeds = 20, Years = 12, Last = 4;
+        var arms = ParallelSeeds.Map(1, Seeds, seed =>
+        {
+            (double Price, double Wage) Run(bool loop)
+            {
+                var (world, clock, _) = Create(CirculationRules.Default with { CommonFarm = new CommonFarmRules { PriceRecoversRaises = loop } }, seed, people: 100, coin: new());
+                var farm = world.Workplaces.First(w => w.LocationType.Id == LivingWorld.Simulation.Economy.Production.CropSystem.DefaultFarmLocationTypeId);
+                var food = new ResourceType(world.EconomyRules.FoodResourceId);
+                clock.Run(world, (Years - Last) * 12 * Month);
+                double price = 0, wage = 0;
+                for (int m = 0; m < Last * 12; m++)
+                {
+                    clock.Run(world, Month);
+                    price += farm.Prices[food];
+                    wage += farm.WagePm;
+                }
+                return (price / (Last * 12), wage / (Last * 12));
+            }
+            return (Loop: Run(true), Cut: Run(false));
+        });
+        string seen = string.Join(" ", arms.Select((a, i) => $"{i + 1}:{a.Loop.Price:F1}/{a.Loop.Wage:F0} x {a.Cut.Price:F1}/{a.Cut.Wage:F0}"));
+        // média pareada com intervalo de 95%: em algumas vilas o laço só começa depois do ano 12, e aí os dois lados andam juntos
+        Assert.True(LowerBound([.. arms.Select(a => a.Loop.Wage - a.Cut.Wage)]) > 0, seen);
+        Assert.True(LowerBound([.. arms.Select(a => a.Loop.Price - a.Cut.Price)]) > 0, seen);
+        Assert.True(arms.Average(a => a.Cut.Wage) < 1100, seen); // com o corte o salário para na tabela (1000), sem ele vai ao teto (1600)
+
+        static double LowerBound(double[] d)
+        {
+            double mean = d.Average(), sd = Math.Sqrt(d.Sum(x => (x - mean) * (x - mean)) / (d.Length - 1));
+            return mean - 2.093 * sd / Math.Sqrt(d.Length); // t de Student, 19 graus de liberdade
+        }
+    }
+
     // ---------------------------------------------------------------- o ferro das casas
 
     [Fact]

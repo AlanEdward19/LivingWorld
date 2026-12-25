@@ -7,6 +7,8 @@ quatro peças moram em `EconomyRules.Reactive` (`ReactiveRules`); cada uma nula 
 - Cada oficina paga `Workplace.WagePm` milésimos da tabela (faixa 800 a 1600).
 - **Sobe** até 4% da tabela por mês quando a encomenda ou a terra pede mais gente, ninguém do ofício está sem emprego e
   a mão a mais rende mais do que custa, ao preço de venda. O teto é o que a venda da oficina paga, menos 10% de margem.
+- **Fazenda comum (#168):** até a tabela, a regra acima. Acima dela, só com o caixa na reserva de giro: o preço que repõe o
+  caixa não vira salário. Falta de gente na terra continua a subir o salário, paga do que sobra.
 - **Cai** só 1% por mês (rigidez) quando sobra gente do ofício, a venda não paga a folha ou o caixa não cobre três meses.
 - **Habilidade e gosto:** a folha da oficina se reparte pelo rendimento de cada um (habilidade × gosto pelo ofício) em
   volta da média. O total não muda: o hábil ganha mais e o aprendiz menos.
@@ -41,6 +43,6 @@ e desliga peças: `noreact`, `nowage`, `nocraft`, `nodemand`, `nolayoff`.
 Percentuais e faixas são estimativas de jogo sem fonte firme: calibráveis no cenário (`"Reactive": {}` liga o padrão).
 
 ## Limites
-- A fazenda comum vende o grão perto do piso e a venda não paga a tabela: o salário dela tende ao piso da faixa. Com a
-  conta fechada pela #168 (preço que cobre a folha), ele volta a subir.
+- Sem a #168 a fazenda comum vende o grão perto do piso, a venda não paga a tabela e o salário dela tende ao piso da
+  faixa. Com a conta fechada pela #168, ele fica perto da tabela.
 - Guilda que fixa preço é a #116; comércio entre cidades é a #120.

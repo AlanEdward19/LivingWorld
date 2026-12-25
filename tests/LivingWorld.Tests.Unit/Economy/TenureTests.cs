@@ -36,17 +36,17 @@ public sealed class TenureTests
         public void Record(WorldEvent evt) => Events.Add(evt);
     }
 
-    private static (WorldState World, WorldClock Clock, Sink Sink) Create(TenureRules? rules, ulong seed = 5, int people = 40)
+    private static (WorldState World, WorldClock Clock, Sink Sink) Create(TenureRules? rules, ulong seed = 5, int people = 40, bool savings = true)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: ScenarioRunner.DefaultEconomyRules with { Tenure = rules });
+        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: ScenarioRunner.DefaultEconomyRules with { Tenure = rules, InitialCoin = savings ? ScenarioRunner.DefaultEconomyRules.InitialCoin : null });
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }
 
     /// <summary>A vila já com o livro das posses (um dia andado).</summary>
-    private static (WorldState World, WorldClock Clock, Sink Sink) Village(ulong seed = 5, TenureRules? rules = null, int people = 40)
+    private static (WorldState World, WorldClock Clock, Sink Sink) Village(ulong seed = 5, TenureRules? rules = null, int people = 40, bool savings = true)
     {
-        var made = Create(rules ?? TenureRules.Default, seed, people);
+        var made = Create(rules ?? TenureRules.Default, seed, people, savings);
         made.Clock.Run(made.World, 2 * Day);
         return made;
     }
@@ -546,7 +546,8 @@ public sealed class TenureTests
         {
             int Loans(bool pledge)
             {
-                var (world, _, _) = Village(seed, people: 60);
+                // #168: o teste reparte ele mesmo a poupança, do caixa das oficinas; com a do começo por cima, todo fundador já tem a entrada
+                var (world, _, _) = Village(seed, people: 60, savings: false);
                 var adults = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 20 and < 60).OrderBy(n => n.Id.Value).ToList();
                 // a poupança que a vila tem depois de anos: tirada do caixa das oficinas, metade dos crescidos com mais, metade com menos
                 var shops = world.Workplaces.ToList();
@@ -588,7 +589,8 @@ public sealed class TenureTests
         {
             (int Defaults, int Judged, bool Coin) Run(int courtMonths)
             {
-                var (world, _, _) = Village(seed, TenureRules.Default with { CourtMonths = courtMonths }, people: 60);
+                // #168: o devedor daqui só tem o salário, menor que a parcela; com a poupança do começo ele paga tudo e não há o que julgar
+                var (world, _, _) = Village(seed, TenureRules.Default with { CourtMonths = courtMonths }, people: 60, savings: false);
                 var sink = new Sink();
                 var workers = world.Npcs.Where(n => n.IsAlive && n.Employer is not null).OrderBy(n => n.Id.Value).ToList();
                 var lender = world.Npcs.Where(n => n.IsAlive && n.Employer is null).OrderBy(n => n.Id.Value).First();

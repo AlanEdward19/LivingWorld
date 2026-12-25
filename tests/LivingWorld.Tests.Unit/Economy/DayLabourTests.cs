@@ -36,7 +36,9 @@ public sealed class DayLabourTests
 
     private static (WorldState World, WorldClock Clock, Sink Sink) Create(DayLabourRules? rules, ulong seed = 5, int people = 40)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: ScenarioRunner.DefaultEconomyRules with { DayLabour = rules });
+        // #168: quem paga o dia aqui é o caixa cheio da fazenda, e quem o vende é gente sem poupança; com a moeda do começo repartida, a fazenda
+        // tem só a reserva da folha e a casa espera meses antes de procurar. A regra do dia é a mesma: cada teste dá o caixa que precisa
+        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: ScenarioRunner.DefaultEconomyRules with { DayLabour = rules, InitialCoin = null });
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }
