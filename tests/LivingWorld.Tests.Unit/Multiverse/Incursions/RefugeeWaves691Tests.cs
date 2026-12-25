@@ -94,7 +94,7 @@ public class RefugeeWaves691Tests
         var flying = families.Select(f => (IReadOnlyList<TravelerCapsule>)[.. f.Select(n => Crossing.Leave(from, ctx, n, to.Seed))]).ToList();
         var flight = flying.SelectMany(f => f).ToList();
         Assert.Empty(from.AliveNpcIndex.Alive);
-        var waves = new IncursionFlight { WavePeople = 25 }.Waves([.. flying.Select(f => f.Count)]);
+        var waves = new IncursionFlight { WavePeople = 10 }.Waves([.. flying.Select(f => f.Count)]);
         Assert.True(waves[^1] > 2, $"{waves[^1]} levas");
         int before = to.AliveNpcIndex.Alive.Count, landed = 0;
         for (int wave = 0; wave <= waves[^1]; wave++)

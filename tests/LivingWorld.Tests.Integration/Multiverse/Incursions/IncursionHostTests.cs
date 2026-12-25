@@ -968,8 +968,8 @@ public class IncursionHostTests
             Assert.Equal(household, host.World.FindHousehold(Body(host).Household!.Value)!.Members.Count);
             for (int day = 0; day < 3; day++) host.LiveWaiting(1, look, paced, deltaMs, loop: loop);
             host.Library.Closing!();
-            var facts = host.Lived.Where(e => e.Kind == WorldEventKind.RefugeesArrived).ToList();
-            Assert.True(facts.Count > 2 && facts.All(f => f.CauseEventId is not null), $"{facts.Count} levas");
+            var facts = host.World.Facts.Where(f => f.Kind == WorldEventKind.RefugeesArrived).ToList();
+            Assert.True(facts.Count > 2 && facts.All(f => f.Payload.Split('|')[1] == view.Id), $"{facts.Count} levas");
             return $"{string.Join(' ', facts.Select(f => $"{f.Tick}:{f.Payload}"))} {host.View(home).Ended} {WorldSnapshot.CanonicalHash(host.World)}";
         }
         string story = Tell();

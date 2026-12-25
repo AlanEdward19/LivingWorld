@@ -79,6 +79,18 @@ public class RiftAndPassageTests
     }
 
     /// <summary>O universo acaba: o que resta dele é a ficha.</summary>
+    /// <summary>Anda <paramref name="ms"/> em passos que dividem a hora, os únicos que o relógio aceita.</summary>
+    private static void Advance(MultiverseHost host, int ms)
+    {
+        while (ms > 0)
+        {
+            int step = ms;
+            while (!WorldMillis.IsValidTickDelta(step)) step--;
+            host.Host.Clock.Tick(host.World, step);
+            ms -= step;
+        }
+    }
+
     private static void Finish(MultiverseHost host, Guid id) => host.Service.Registry()!.End(id, new UniverseEnd(0, "x", "x", 0, 0, 0, 0, 0));
 
     /// <summary>Em cima da fenda atravessa na hora, de graça, mesmo com um poder que leva tempo; fora dela, o poder se prepara e cobra.</summary>
@@ -195,6 +207,7 @@ public class RiftAndPassageTests
         }
         Assert.Empty(gone);
         Assert.Null(world.Multiverse.Absent.FirstOrDefault(a => a.InTransit is not null));
+        pair = [.. pair.Select(n => world.FindNpc(n.Id)!)]; // quem volta a si volta num corpo refeito
         Assert.All(pair, n => Assert.True(n.IsAlive && !n.IsAway));
         Assert.Equal(before, pair.Select(n => (n.CurrentLocation, n.Wallet.Amount)));
         Assert.Equal((alive, supply), (world.AliveNpcIndex.Alive.Count, WorldEnding.Coin(world)));
@@ -244,7 +257,7 @@ public class RiftAndPassageTests
         host.Live(4);
         var (home, gone) = (host.Library.CurrentId, Line(host, "Acabado"));
         host.LiveHours(midnight ? 23 : 10);
-        if (midnight) host.Host.Clock.Tick(host.World, WorldMillis.PerHour - 3000);
+        if (midnight) Advance(host, WorldMillis.PerHour - 3000);
         var me = Embodied(host);
         Assert.Equal(MultiverseService.Preparing, host.Service.Enter(gone, host.Service.VoyagerOf(Player)).Value!.Stage);
         Assert.Equal(90 - Price, me.Health);
@@ -396,7 +409,7 @@ public class RiftAndPassageTests
                     host = new MultiverseHost(directory, rules);
                     Assert.Equal(5, host.World.Multiverse!.Absent.Count(a => a.Bound is not null));
                 }
-                host.Host.Clock.Tick(host.World, WorldMillis.PerHour - 200);
+                Advance(host, WorldMillis.PerHour - 200);
                 host.Host.Clock.Tick(host.World);
                 host.Host.Clock.Tick(host.World, 100);
                 var last = host.World.FindNpc(order[^1])!; // o de menor número passa por último, para onde outros três já foram
@@ -404,7 +417,7 @@ public class RiftAndPassageTests
                 Ask(host.World, last.Id, toSeed: owing);
                 host.Host.Clock.Tick(host.World, 100);
                 Assert.True(last.IsAway);
-                host.Host.Clock.Tick(host.World, WorldMillis.PerHour - 200);
+                Advance(host, WorldMillis.PerHour - 200);
                 while (host.World.CurrentDate.Hour != MultiverseHost.Day - 1) host.Host.Clock.Tick(host.World);
             }
         }
@@ -435,7 +448,7 @@ public class RiftAndPassageTests
         host.Host.Clock.Tick(world, 100);
         Assert.All(pair, n => Assert.True(n.IsAway));
         if (!full) Finish(host, gone);
-        host.Host.Clock.Tick(world, WorldMillis.PerHour - 200);
+        Advance(host, WorldMillis.PerHour - 200);
         host.LiveWaiting(0, hours: MultiverseHost.Day - world.CurrentDate.Hour);
         pair = [.. pair.Select(n => world.FindNpc(n.Id)!)];
         Assert.All(pair, n => Assert.True(n.IsAlive && !n.IsAway));
@@ -483,7 +496,7 @@ public class RiftAndPassageTests
         Ask(world, pair[1], SeedOf(host, other));
         host.Host.Clock.Tick(world, 100);
         Assert.Equal(pair, world.Multiverse!.Absent.Where(a => a.Bound is not null).Select(a => a.Home));
-        host.Host.Clock.Tick(world, WorldMillis.PerHour - 200);
+        Advance(host, WorldMillis.PerHour - 200);
         host.LiveFlight();
         host.LiveWaiting(1);
 

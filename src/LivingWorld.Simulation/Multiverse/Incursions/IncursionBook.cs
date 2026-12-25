@@ -169,13 +169,19 @@ public sealed class IncursionBook
     }
 
     /// <summary>Com a fatia de hoje, que o leva até <paramref name="today"/> (na data dele; vivida ou não), e <paramref name="slice"/> dias em cada virada antes do prazo, quem está parado ainda
-    /// chega lá devendo mais do que a colisão aceita: ela esperaria. A resposta não muda quando a fatia de hoje acaba no meio do dia.</summary>
+    /// chega lá devendo mais do que a colisão aceita: ela esperaria. A resposta não muda quando a fatia de hoje acaba no meio do dia. Na véspera a folga já está dentro da fatia de hoje:
+    /// o que ela não alcança ninguém mais vive, e qualquer sobra faz a colisão esperar.</summary>
     public static bool Owing(MultiverseRegistry registry, IncursionRecord record, IncursionRules rules, long dayMs, Func<Guid, long> slice, Func<Guid, long> today)
     {
         if (record.Over) return false;
         long turns = Math.Max(1, (record.DeadlineElapsedMs - registry.ElapsedMs + dayMs - 1) / dayMs) - 1;
         foreach (var side in new[] { record.A.Universe, record.B.Universe })
-            if (side != registry.ActiveId && registry.Find(side) is { Ended: null } parked && record.DeadlineElapsedMs - (Math.Max(parked.SimulatedToMs, today(side)) - parked.OffsetMs) > (rules.Debt.WaitDays + turns * slice(side)) * dayMs) return true;
+        {
+            if (side == registry.ActiveId || registry.Find(side) is not { Ended: null } parked) continue;
+            long lived = Math.Max(parked.SimulatedToMs, today(side));
+            if (turns == 0 ? lived < TurnFrom(record.DeadlineElapsedMs, parked.OffsetMs, dayMs) + parked.OffsetMs
+                : record.DeadlineElapsedMs - (lived - parked.OffsetMs) > (rules.Debt.WaitDays + turns * slice(side)) * dayMs) return true;
+        }
         return false;
     }
 

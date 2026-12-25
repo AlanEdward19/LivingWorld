@@ -205,6 +205,11 @@ public sealed partial class MultiverseService
 
     private bool OwesToday(MultiverseRegistry registry) => registry.Incursions is { } book && (book.Records.Any(r => r is { Over: false, SettledElapsedMs: not null }) || Behindhand(registry, book, RulesHere(), DayMs(_host.Current)) > 0);
 
+    /// <summary>Até que data a fatia de hoje leva um universo parado: a que já se pediu, ou a que se pede assim que o save desta virada entrar no banco.</summary>
+    private long ReachedToday(MultiverseRegistry registry, IncursionRecord record, Guid side, IncursionRules rules, long dayMs) =>
+        _turn is null ? _sliceTo.GetValueOrDefault(side)
+            : GoalToday(registry, record, side, rules, dayMs, SliceOf(registry, registry.Incursions!, rules, dayMs)(side)) ?? 0;
+
     private static IncursionRecord Postpone(MultiverseRegistry registry, IncursionBook book, IncursionRecord record, long dayMs)
     {
         book.Put(record = record with { DeadlineElapsedMs = registry.ElapsedMs + dayMs });
@@ -671,7 +676,7 @@ public sealed partial class MultiverseService
             record.OutcomeId, record.Outcome is { } kind ? Camel(kind.ToString()) : null, record.EndedElapsedMs + viewer, record.Lost,
             Waiting: waiting,
             DaysLeft: IncursionBook.DaysLeft(registry, record, rules, dayMs, SliceOf(registry, registry.Incursions!, rules, dayMs)),
-            Owing: IncursionBook.Owing(registry, record, rules, dayMs, SliceOf(registry, registry.Incursions!, rules, dayMs), id => _sliceTo.GetValueOrDefault(id)));
+            Owing: IncursionBook.Owing(registry, record, rules, dayMs, SliceOf(registry, registry.Incursions!, rules, dayMs), id => ReachedToday(registry, record, id, rules, dayMs)));
     }
 
     private static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];
