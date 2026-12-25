@@ -846,6 +846,7 @@ public class IncursionHostTests
                     }
                 }
                 for (int day = 0; day < 40 && Only(host) is { EndedMs: null }; day++) host.LiveWaiting(1);
+                host.Library.Settling!(); // o desfecho já se sabe, mas o universo que acaba ainda corre ao lado: a ficha dele só está pronta depois
                 var view = Only(host);
                 Assert.NotNull(view.EndedMs);
                 return $"{view.OutcomeKind} {view.EndedMs} {WorldSnapshot.CanonicalHash(host.World)} {string.Join(',', host.Service.Universes().Select(u => $"{u.Seed}:{u.SimulatedToMs}:{u.Ended?.Dead}"))}";
