@@ -81,9 +81,9 @@
       "SlopeError": 0.0005
     },
     "DayLabour": {
-      "BytesPerAlive": 6.6,
-      "SlopePerYear": 0.00189,
-      "SlopeError": 0.00208
+      "BytesPerAlive": 8.4,
+      "SlopePerYear": 0.00262,
+      "SlopeError": 0.00176
     },
     "DiseaseRules": {
       "BytesPerAlive": 39.1,
@@ -96,9 +96,9 @@
       "SlopeError": 0.00214
     },
     "EconomyRules": {
-      "BytesPerAlive": 7.4,
-      "SlopePerYear": 2E-05,
-      "SlopeError": 0.00046
+      "BytesPerAlive": 15.1,
+      "SlopePerYear": -7E-05,
+      "SlopeError": 0.00064
     },
     "FamilyRules": {
       "BytesPerAlive": 20.1,
@@ -116,8 +116,8 @@
       "SlopeError": 0.00046
     },
     "Ground": {
-      "BytesPerAlive": 645.2,
-      "SlopePerYear": 0.00295,
+      "BytesPerAlive": 918.3,
+      "SlopePerYear": 0.00434,
       "SlopeError": 0.00071
     },
     "Honor": {
@@ -200,6 +200,11 @@
       "SlopePerYear": 2E-05,
       "SlopeError": 0.00046
     },
+    "Titles": {
+      "BytesPerAlive": 65.6,
+      "SlopePerYear": 0.00161,
+      "SlopeError": 0.00058
+    },
     "TradeLedger": {
       "BytesPerAlive": 208.2,
       "SlopePerYear": 0.00016,
@@ -216,9 +221,9 @@
       "SlopeError": 0.00047
     },
     "Workplaces": {
-      "BytesPerAlive": 10.6,
-      "SlopePerYear": 0.00165,
-      "SlopeError": 0.00049
+      "BytesPerAlive": 23.2,
+      "SlopePerYear": 0.00017,
+      "SlopeError": 0.00062
     }
   }
 }
