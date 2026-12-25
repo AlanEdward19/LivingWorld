@@ -65,7 +65,8 @@ public class OptimizationEquivalenceTests
     [InlineData("77d084172acf264e9dd01f0bf8c69d40561ebef190a8e0b91bac7c0ad29ca835", "cf35469bf2524b2924467593e410d3e508a3ed08b3a746d3fb94fbabb56a736b", 2UL)]
     public void Without_day_labour_the_village_keeps_the_hashes_from_before_it(string canonical, string volatileHash, ulong seed)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, economyRules: ScenarioRunner.DefaultEconomyRules with { DayLabour = null });
+        var (world, clock) = ScenarioRunner.Create(seed, economyRules: ScenarioRunner.DefaultEconomyRules with { DayLabour = null },
+            hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled); // #189: e sem a regra que veio depois
         clock.Run(world, 90 * 24);
 
         Assert.Equal(canonical, WorldSnapshot.CanonicalHash(world));
