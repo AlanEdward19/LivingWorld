@@ -77,6 +77,10 @@ public sealed record CommonFarmRules
 {
     /// <summary>Quanto o preço de custo sobe (ou desce) com o caixa vazio (ou cheio) em relação à reserva de giro: 1 = até o dobro.</summary>
     public double PriceRecovery { get; init; } = 1.0;
+    /// <summary>O preço também paga o salário acima da tabela (#170). Falso: o preço cobre a folha da tabela, e a fazenda só paga mais com o
+    /// caixa na reserva. Verdadeiro fecha um laço: o salário segue o preço, esvazia o caixa, e o caixa vazio sobe o preço outra vez.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PriceRecoversRaises { get; init; }
     /// <summary>Parte do salário que vai em grão com o caixa vazio (some com o caixa na reserva).</summary>
     public double KindShareMax { get; init; } = 0.5;
     /// <summary>Grão por morador (unidades, ~1 por dia) até onde a despensa recebe salário em espécie.</summary>

@@ -58,10 +58,14 @@ internal static class WageMarket
         int hands = Math.Max(1, workplace.Employees.Count);
         double affordable = MonthlySales(world, workplace) * (1 - rules.OwnerMargin) / Math.Max(1.0, hands * (double)tableWage) * 1000;
         bool canPay = workplace.Treasury.Amount >= payroll * 3 && affordable >= pm;
+        var aboveTable = Circulation.CommonFarm.CanRaiseAboveTable(world, workplace); // #168: acima da tabela, a fazenda comum paga do que sobra no caixa
+        if (aboveTable == true) (canPay, affordable) = (true, double.MaxValue);
+        else if (aboveTable == false && pm > 1000) canPay = false;
         if (wantsHands && idle == 0 && canPay)
         {
             double worth = Math.Min(affordable, MonthlyWorthOfAnotherHand(world, workplace) / Math.Max(1.0, tableWage) * 1000);
             if (worth > pm) pm += (int)Math.Min(rules.RaisePm, Math.Ceiling(worth - pm));
+            if (aboveTable == false) pm = Math.Min(pm, 1000);
         }
         else if (idle >= Math.Max(1, Math.Ceiling(hands * rules.IdleShare)) || !canPay) pm -= rules.CutPm;
         return Math.Clamp(pm, rules.FloorPm, rules.CeilingPm);

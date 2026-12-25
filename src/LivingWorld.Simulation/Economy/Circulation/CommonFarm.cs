@@ -2,6 +2,7 @@ using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Labor;
 using LivingWorld.Simulation.Economy.Production;
 
 namespace LivingWorld.Simulation.Economy.Circulation;
@@ -41,6 +42,11 @@ internal static class CommonFarm
         return reserve <= 0 ? 0 : Math.Clamp((reserve - farm.Treasury.Amount) / reserve, -1, 1);
     }
 
+    /// <summary>#170: a fazenda comum pode pagar acima da tabela? Só com o caixa na reserva: o que o preço cobra a mais para repor o caixa não
+    /// vira salário, senão os dois se empurram. Nulo onde esta regra não vale (a oficina de dono, ou <see cref="CommonFarmRules.PriceRecoversRaises"/>).</summary>
+    public static bool? CanRaiseAboveTable(WorldState world, Workplace farm) =>
+        RulesFor(world, farm) is { PriceRecoversRaises: false } ? CashGap(world, farm) <= 0 : null;
+
     /// <summary>O preço do grão que paga a folha; nulo fora da regra ou sem gente.</summary>
     public static long? CostPrice(WorldState world, Workplace farm)
     {
@@ -57,7 +63,10 @@ internal static class CommonFarm
         if (world.EconomyCatalog.Recipes.TryGetValue(farm.LocationType.Id, out var recipe) && recipe.Tool is { } tool)
             cost += hands * tool.WearPerWorkerYear * ToolPrice(world, farm, new ResourceType(tool.ResourceId));
         double gap = CashGap(world, farm);
-        double price = cost / (residents * (double)Math.Max(1, world.AgricultureRules.HandKeepPerYear)) * (1 + rules.PriceRecovery * gap);
+        double price = cost / (residents * (double)Math.Max(1, world.AgricultureRules.HandKeepPerYear));
+        // o que a fazenda paga acima da tabela sai do caixa dela, não do pão: aí o preço cobre a folha da tabela e não repõe o caixa
+        if (gap > 0 && !rules.PriceRecoversRaises && WageMarket.PmOf(world, farm) > 1000) return (long)Math.Ceiling(price);
+        price *= 1 + rules.PriceRecovery * gap;
         return (long)(gap > 0 ? Math.Ceiling(price) : Math.Floor(price)); // moeda inteira: a falta arredonda para cima, a sobra para baixo
     }
 

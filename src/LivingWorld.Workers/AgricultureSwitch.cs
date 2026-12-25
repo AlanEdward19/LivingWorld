@@ -60,6 +60,7 @@ public static class AgricultureSwitch
         if (keys.Contains("nowares")) { econ = econ with { Circulation = econ.Circulation! with { HomeWares = null } }; changed = true; }
         if (keys.Contains("noore")) { econ = econ with { Circulation = econ.Circulation! with { Ore = null } }; changed = true; }
         if (keys.Contains("nocommonfarm")) { econ = econ with { Circulation = econ.Circulation! with { CommonFarm = null } }; changed = true; }
+        if (keys.Contains("wageloop")) { econ = econ with { Circulation = econ.Circulation! with { CommonFarm = new CommonFarmRules { PriceRecoversRaises = true } } }; changed = true; } // o laço de antes
         if (keys.Contains("nopurse")) { econ = econ with { Circulation = econ.Circulation! with { CityPurse = null } }; changed = true; }
         if (keys.Contains("coin")) { econ = econ with { InitialCoin = new InitialCoinRules() }; changed = true; }
         if (keys.Contains("nocoin")) { econ = econ with { InitialCoin = null }; changed = true; }
