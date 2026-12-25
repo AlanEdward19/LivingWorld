@@ -46,9 +46,11 @@ internal static class Pledges
     }
 
     /// <summary>Executa a garantia do contrato; devolve quanto ela abateu. A posse só passa se ainda é de alguém que não o credor.</summary>
-    public static long Foreclose(WorldState world, TickContext ctx, Loan loan)
+    /// <remarks>#1088: o que passa da dívida sai da carteira do credor; quando um jogador o conduz, só com a ordem dele (<paramref name="ordered"/>).</remarks>
+    public static long Foreclose(WorldState world, TickContext ctx, Loan loan, bool ordered = true, long maxBack = long.MaxValue)
     {
         if (!world.TenureOn || world.Titles is not { } book || loan.Balance <= 0) return 0;
+        if (!ordered && ExcessOf(world, loan) > 0) return 0;
         var home = loan.House > 0 ? book.HomeOf(loan.House) : null;
         var parcel = loan.Parcel > 0 ? book.ParcelOf(loan.Parcel) : null;
         loan.House = 0;
@@ -71,7 +73,7 @@ internal static class Pledges
             var debtor = world.FindNpc(new NpcId(owner))!;
             if (to >= 0)
             {
-                long back = Math.Min(excess, world.FindNpc(new NpcId(to))!.Wallet.Amount);
+                long back = Math.Min(Math.Min(excess, maxBack), world.FindNpc(new NpcId(to))!.Wallet.Amount);
                 if (back > 0 && world.FindNpc(new NpcId(to))!.TryDebitWallet(new Money(back)).IsSuccess) debtor.CreditWallet(new Money(back));
             }
             else if (world.FindActiveCity(new CityId(home?.City ?? parcel!.City)) is { } city)
@@ -91,19 +93,38 @@ internal static class Pledges
         return off;
     }
 
+    /// <summary>Quanto a garantia vale além da dívida: o que o credor devolveria.</summary>
+    internal static long ExcessOf(WorldState world, Loan loan)
+    {
+        if (!world.TenureOn || world.Titles is not { } book) return 0;
+        long value = loan.House > 0 && world.FindBuilding(new BuildingId(loan.House)) is { } house
+            ? HousePricing.Of(world, house, HousePricing.Demand(world, house.City, HousePricing.Tenants(world)))
+            : loan.Parcel > 0 && book.ParcelOf(loan.Parcel) is { } parcel ? HousePricing.OfLand(world, parcel) : 0;
+        return Math.Max(0, value - loan.Balance);
+    }
+
+    /// <summary>A parcela que a corte mandaria pagar; 0 se não é caso.</summary>
+    internal static long CourtInstallment(WorldState world, Loan loan)
+    {
+        if (!world.TenureOn || !world.CrimeOn || world.EconomyRules.Tenure is not { CourtMonths: > 0 } rules || loan.JudgedTick > 0) return 0;
+        if (world.FindNpc(new NpcId(loan.Borrower)) is not { IsAlive: true } debtor || loan.Balance < rules.CourtMinDays * PavingDecision.DayWage(world)) return 0;
+        var lender = loan.FromCity ? null : world.FindNpc(new NpcId(loan.Lender));
+        if (!loan.FromCity && (lender is not { IsAlive: true } || Deeds.Kin(world, loan.Lender, debtor))) return 0;
+        long income = debtor.Household is { } id && world.FindHousehold(id) is { } home ? HouseMarket.IncomeOf(world, home) : 0;
+        long most = (long)(income * rules.CourtIncomeShare);
+        return most <= 0 ? 0 : Math.Min(most, (loan.Balance + rules.CourtMonths - 1) / rules.CourtMonths);
+    }
+
     /// <summary>O credor lesado procura a autoridade: a corte manda pagar em parcelas que cabem na renda da casa do devedor. Devolve falso se não é
     /// caso (sem justiça, dívida pequena, já julgada, parente que perdoa, devedor sem renda).</summary>
     public static bool TakeToCourt(WorldState world, TickContext ctx, Loan loan)
     {
-        if (!world.TenureOn || !world.CrimeOn || world.EconomyRules.Tenure is not { CourtMonths: > 0 } rules || loan.JudgedTick > 0) return false;
-        if (world.FindNpc(new NpcId(loan.Borrower)) is not { IsAlive: true } debtor || loan.Balance < rules.CourtMinDays * PavingDecision.DayWage(world)) return false;
+        if (CourtInstallment(world, loan) is not (> 0 and var installment)) return false;
+        var rules = world.EconomyRules.Tenure!;
+        var debtor = world.FindNpc(new NpcId(loan.Borrower))!;
         var lender = loan.FromCity ? null : world.FindNpc(new NpcId(loan.Lender));
-        if (!loan.FromCity && (lender is not { IsAlive: true } || Deeds.Kin(world, loan.Lender, debtor))) return false;
-        long income = debtor.Household is { } id && world.FindHousehold(id) is { } home ? HouseMarket.IncomeOf(world, home) : 0;
-        long most = (long)(income * rules.CourtIncomeShare);
-        if (most <= 0) return false;
         loan.JudgedTick = ctx.CurrentTick;
-        loan.Installment = Math.Min(most, (loan.Balance + rules.CourtMonths - 1) / rules.CourtMonths);
+        loan.Installment = installment;
         loan.ChargeCap = loan.Charged; // a corte não deixa a dívida crescer
         loan.Workplace = 0;
         loan.Missed = 0;

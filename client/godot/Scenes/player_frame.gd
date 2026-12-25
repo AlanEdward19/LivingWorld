@@ -131,9 +131,12 @@ var will_label: Label ## #268: "U · Livre-arbítrio: ligado" (some sem necessid
 
 
 ## #268: o motor diz se o corpo se cuida sozinho sem ordem (`career.freeWill`); nulo esconde a linha.
-func set_free_will(on: Variant) -> void:
+func set_free_will(on: Variant, own := false) -> void:
 	will_label.visible = on is bool
 	if on is bool:
+		if own: # #1187
+			will_label.text = "U · Cuidado automático: %s" % ("ligado (seu personagem se cuida sem ordem)" if on else "desligado (ele espera a sua ordem)")
+			return
 		will_label.text = "U · Livre-arbítrio: %s" % ("ligado (cuida de si sem precisar de ordem)" if on else "desligado (só o que você manda)")
 
 

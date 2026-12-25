@@ -84,6 +84,11 @@ public static class DesignWorkshop
             if (units > fromHome && market is not null && market.Prices.TryGetValue(resource, out long price) && price > 0)
             {
                 bought = Math.Min(Math.Min(units - fromHome, market.Stock.GetValueOrDefault(resource)), npc.Wallet.Amount / price);
+                if (npc.ControllerId is not null && bought > 0) // #1088: gastar no material é de quem conduz; sem o sim, a pessoa busca na natureza
+                {
+                    LivingWorld.Simulation.Players.LifeOfferActs.AskMaterial(world, npc, resource.Id, bought * price, bought);
+                    bought = 0;
+                }
                 if (bought > 0 && npc.TryDebitWallet(new Money(bought * price)).IsSuccess)
                 {
                     market.Withdraw(resource, bought);
@@ -101,6 +106,32 @@ public static class DesignWorkshop
             world.InventionTally.GatherMinutesSaved += saved;
         }
         return coins;
+    }
+
+    /// <summary>#1088: o material que o jogador aceitou comprar para a encomenda aberta: o que ela ainda buscaria na natureza já vem pronto. O motivo, se já não dá.</summary>
+    internal static string? BuyAgreed(WorldState world, Npc npc, int resourceId, long units, long cost)
+    {
+        var ledger = world.Invention!;
+        if (ledger.OrderIndex(npc.Id.Value) is var at && at < 0 || ledger.FindDesign(ledger.Orders[at].DesignId) is not { } design) return "a peça já não está em obra";
+        var resource = new ResourceType(resourceId);
+        var order = ledger.Orders[at];
+        if (InventionMarket.MarketFor(world, npc) is not { } market || market.Stock.GetValueOrDefault(resource) < units) return "o mercado já não tem o material";
+        if (market.Prices.GetValueOrDefault(resource) * units > cost) return "o preço subiu";
+        cost = market.Prices.GetValueOrDefault(resource) * units;
+        if (!npc.TryDebitWallet(new Money(cost)).IsSuccess) return $"faltam moedas: custa {cost}";
+        market.Withdraw(resource, units);
+        market.CreditTreasury(new Money(cost));
+        var rules = world.InventionRules!;
+        long minutes = order.MinutesLeft;
+        foreach (var (materialId, grams) in PhysicsEvaluator.Recipe(design.Parts, rules))
+        {
+            if (rules.Material(materialId)?.ResourceId != resourceId || grams <= 0) continue;
+            long got = Math.Min(grams, units * rules.UnitGramsOf(resourceId));
+            minutes -= PhysicsEvaluator.GatherMinutes(design.Parts, rules).FirstOrDefault(g => g.MaterialId == materialId).Minutes * got / grams;
+            world.InventionTally.MarketGramsBought += got;
+        }
+        ledger.PutOrder(order with { MinutesLeft = Math.Max(1, minutes), Coins = order.Coins + cost });
+        return null;
     }
 
     /// <summary>Chamado pela <c>ProductionSystem</c> uma vez por dia: cada encomenda anda as horas livres de quem faz.</summary>

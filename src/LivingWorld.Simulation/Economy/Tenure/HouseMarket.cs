@@ -35,18 +35,20 @@ internal static class HouseMarket
     private static bool Deals(WorldState world, long npc) =>
         world.FindNpc(new NpcId(npc)) is { IsAlive: true, ControllerId: null } n && !world.IsHeld(n.Id);
 
-    /// <summary>O trato possível desta família com o dono da casa vazia; nulo se não há (o preço e o aluguel não cabem).</summary>
-    public static HomeOffer? OfferFor(WorldState world, Household household, Building house, double demand)
+    /// <summary>O trato possível desta família com o dono da casa vazia; nulo se não há (o preço e o aluguel não cabem). #1187: onde um jogador conduz
+    /// alguém, compra e aluguel só por ordem dele (<paramref name="orderer"/>); sem ela, só o que não custa nada.</summary>
+    public static HomeOffer? OfferFor(WorldState world, Household household, Building house, double demand, Npc? orderer = null)
     {
         if (world.Titles?.HomeOf(house.Id.Value) is not { } title) return new HomeOffer("", 0, 0, 0);
         string tie = Deeds.TieOf(world, title.Owner, household);
         if (tie.Length > 0) return new HomeOffer(tie, 0, 0, 0);
         if (Deeds.Alive(world, title.Owner) && !Deals(world, title.Owner)) return null; // a casa espera o dono poder tratar dela
         long price = HousePricing.Of(world, house, demand), rent = HousePricing.RentOf(world, price);
-        long means = PavingDecision.MeansOf(world, household.Id.Value) - ReserveOf(world);
-        if (means >= price && Deals(world, household.Head.Value) && !Conducted(world, household))
+        long means = PavingDecision.MeansOf(world, household.Id.Value, orderer?.Id.Value) - ReserveOf(world);
+        bool ordered = orderer is not null && !world.IsHeld(orderer.Id), free = orderer is null && !Conducted(world, household);
+        if (means >= price && (ordered || free && Deals(world, household.Head.Value)))
             return new HomeOffer("venda", price, 0, price / (double)Math.Max(1, world.StreetRules.PaybackYears));
-        if (rent <= world.EconomyRules.Tenure!.MaxRentShare * IncomeOf(world, household) || means >= 12 * rent)
+        if ((ordered || free) && (rent <= world.EconomyRules.Tenure!.MaxRentShare * IncomeOf(world, household) || means >= 12 * rent))
             return new HomeOffer("aluguel", 0, rent, 12 * rent);
         return title.Owner == HomeTitle.Commune && household.Dwelling is null ? new HomeOffer("abrigo", 0, 0, 0) : null;
     }
@@ -62,15 +64,17 @@ internal static class HouseMarket
     }
 
     /// <summary>Fecha o trato: a moeda vai da família ao dono e a casa muda de dono, ou o aluguel fica escrito.</summary>
-    public static void Take(WorldState world, TickContext ctx, Household household, Building house, HomeOffer offer)
+    /// <returns>Falso se o preço não saiu da bolsa: a casa segue do dono.</returns>
+    public static bool Take(WorldState world, TickContext ctx, Household household, Building house, HomeOffer offer, Npc? orderer = null)
     {
-        if (world.Titles?.HomeOf(house.Id.Value) is not { } title) return;
+        if (world.Titles?.HomeOf(house.Id.Value) is not { } title) return true;
         title.LeaveBy = 0;
         title.Rent = offer.Rent;
-        if (offer.Kind != "venda") return;
-        if (world.FindActiveCity(household.City) is not { } city || !PavingDecision.PayFrom(world, ctx, city, [household.Id.Value], offer.Price)) return;
+        if (offer.Kind != "venda") return true;
+        if (world.FindActiveCity(household.City) is not { } city || !PavingDecision.PayFrom(world, ctx, city, [household.Id.Value], offer.Price, orderer?.Id.Value)) return false;
         Deeds.PayOwner(world, ctx, title.Owner, title.City, offer.Price);
-        Deeds.Transfer(world, ctx, title, household.Head.Value, "venda", offer.Price);
+        Deeds.Transfer(world, ctx, title, orderer?.Id.Value ?? household.Head.Value, "venda", offer.Price);
+        return true;
     }
 
     /// <summary>O aluguel do mês, da família ao dono; atrasado além da tolerância, a família recebe o prazo para sair.</summary>
@@ -118,6 +122,7 @@ internal static class HouseMarket
                 || home.Dwelling?.Value != t.Building) continue;
             if (Settle(world, ctx, t, home)) continue;
             tenants ??= HousePricing.Tenants(world);
+            var decider = LivingWorld.Simulation.Players.LifeOfferActs.DeciderOf(world, home); // #1187: até o prazo, quem um jogador conduz escolhe; no fim, só teto sem custo
             bool last = ctx.CurrentTick + world.Calendar.HoursPerDay >= t.LeaveBy;
             double demand = HousePricing.Demand(world, home.City, tenants);
             Building? to = null;
@@ -131,7 +136,7 @@ internal static class HouseMarket
                 int count = tenants.GetValueOrDefault(b.Id);
                 if (count == 0)
                 {
-                    if (OfferFor(world, home, b, demand) is { } o && (deal is not { } d || o.Yearly < d.Yearly)) { to = b; deal = o; }
+                    if (OfferFor(world, home, b, demand, last ? null : decider) is { } o && (deal is not { } d || o.Yearly < d.Yearly)) { to = b; deal = o; }
                     continue;
                 }
                 bool kin = Deeds.TieOf(world, other.Owner, home).Length > 0;
@@ -139,6 +144,11 @@ internal static class HouseMarket
                 if (!last && !(kin && room < 0)) continue;
                 int load = room * 2 - (kin ? 1000 : 0);
                 if (load < hostLoad) { host = b; hostLoad = load; }
+            }
+            if (decider is not null && !last)
+            {
+                if (to is not null) LivingWorld.Simulation.Players.LifeOfferActs.AskHouse(world, decider, to, deal, t.LeaveBy);
+                continue;
             }
             if (to is null && last && Vacant(world, home, tenants) is { } shelter) { to = shelter; deal = new HomeOffer("abrigo", 0, 0, 0); }
             if ((to ?? host) is not { } chosen) { if (last) t.LeaveBy = 0; continue; }

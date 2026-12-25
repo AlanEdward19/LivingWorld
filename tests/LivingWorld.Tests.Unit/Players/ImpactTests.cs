@@ -206,6 +206,43 @@ public class ImpactTests
         Assert.True(a.Service.Walk(a.World, "alan", 1, 0).IsSuccess);
     }
 
+    /// <summary>#1187: largar o corpo no ar ou no chão não prende ninguém. A pessoa possuída cai, levanta e volta à própria vida, e quem o jogador
+    /// passa a conduzir atende na hora.</summary>
+    [Theory]
+    [InlineData("soltar", false)]
+    [InlineData("soltar", true)]
+    [InlineData("sair", false)]
+    [InlineData("sair", true)]
+    [InlineData("trocar", false)]
+    [InlineData("trocar", true)]
+    public void Leaving_the_body_in_the_air_or_on_the_ground_leaves_nobody_stuck(string how, bool landed)
+    {
+        var a = Arena();
+        var o = Clearing(a, 20, 7);
+        var from = new CellCoord(o.X + 2, o.Y + 3);
+        a.ClearOutdoors(from, 60);
+        Place(a.World, a.Hero, from);
+        Place(a.World, a.Other, new CellCoord(o.X, o.Y));
+        a.Hero.SetBody(1.75, 70, 30);
+        a.Fast(0);
+        Push(a, a.Hero, 1, 0, a.Hero.Weight * 7);
+        var thrown = a.Hero.Combat!.Thrown!;
+        a.Fast(landed ? (int)(thrown.LandMs - thrown.StartMs) + 100 : 100);
+        Assert.True(Impacts.Down(a.World, a.Hero));
+        Assert.Equal(landed, a.Hero.Combat!.Thrown!.Landed);
+
+        if (how == "trocar") Assert.True(a.Service.Switch(a.World, a.Other.Id, "alan").IsSuccess);
+        else if (how == "soltar") Assert.True(a.Service.ReleaseDead(a.World, "alan").IsSuccess);
+        else Assert.True(a.Service.Logout(a.World, "alan").IsSuccess);
+        if (how == "trocar") Assert.True(a.Service.Walk(a.World, "alan", 1, 0).IsSuccess);
+        a.Fast((int)(thrown.UpMs - thrown.StartMs) + 500);
+
+        Assert.Null(a.Hero.ControllerId);
+        Assert.Null(a.Hero.Combat?.Thrown);
+        Assert.False(PowerCombat.IsHeld(a.World, a.Hero));
+        Assert.True(a.Hero.IsAlive);
+    }
+
     [Fact]
     public void Who_is_thrown_lets_go_of_sleep_and_of_who_it_held_and_the_thrown_body_knocks_who_is_in_the_way()
     {
@@ -286,6 +323,49 @@ public class ImpactTests
         a.Fast(8000);
         Assert.Null(a.Other.Combat?.Thrown);
         Assert.True(a.Other.Combat!.ReactionUntilMs > 0);
+    }
+
+    /// <summary>Sair do jogo no ar não salva ninguém: o mesmo dano, a mesma morte e o mesmo responsável de quem fica.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Leaving_the_game_in_the_air_ends_the_fall_as_if_the_player_had_stayed(bool lethal)
+    {
+        (PowerArena A, int Harm, int Before, WorldEvent[] Told) Fall(bool leaves)
+        {
+            var a = Arena(rules: new BodyImpactRules { FaintMps = 200 });
+            var o = Clearing(a, 23, 15);
+            var from = new CellCoord(o.X + 8, o.Y + 7);
+            a.ClearOutdoors(from, 40);
+            Place(a.World, a.Hero, from);
+            Place(a.World, a.Other, new CellCoord(from.X - 1, from.Y));
+            a.Fast(0);
+            a.Hero.MarkPlayerCharacter("alan");
+            a.Hero.SetHealth(100);
+            Push(a, a.Hero, 1, 0, a.Hero.Weight * 14, Impacts.Blow, a.Other);
+            a.Fast(200);
+            var thrown = a.Hero.Combat!.Thrown!;
+            Assert.True(!thrown.Landed && thrown.Harm > 1 && PowerMobility.HeightM(a.World, a.Hero) > 0);
+            if (lethal) a.Hero.SetHealth(thrown.Harm);
+            int before = a.Hero.Health;
+            if (leaves) Assert.True(a.Service.Logout(a.World, "alan").IsSuccess);
+            else for (int i = 0; i < 100 && a.Hero.Combat?.Thrown is { Landed: false }; i++) a.Fast(50);
+            return (a, thrown.Harm, before, [.. a.Sink.Events.Where(e => e.Kind is WorldEventKind.BodyThrown or WorldEventKind.Homicide or WorldEventKind.Death)]);
+        }
+
+        var stayed = Fall(leaves: false);
+        var left = Fall(leaves: true);
+        Assert.Equal((stayed.Harm, stayed.Before), (left.Harm, left.Before));
+        Assert.Equal(stayed.Told.Select(e => (e.Kind, e.Payload)), left.Told.Select(e => (e.Kind, e.Payload)));
+        Assert.Equal(PlayerGround.PoseOf(stayed.A.World, stayed.A.Hero), PlayerGround.PoseOf(left.A.World, left.A.Hero));
+        Assert.Equal((!lethal, false), (stayed.A.Hero.IsAlive, stayed.A.Hero.IsAway));
+        Assert.Equal((lethal, !lethal), (left.A.Hero.DeathDate is not null, left.A.Hero.IsAway));
+        Assert.Equal(lethal, left.Told.Any(e => e.Kind == WorldEventKind.Homicide));
+        Assert.Equal(!lethal, left.A.Sink.Events.Any(e => e.Kind == WorldEventKind.PlayerDisappeared)); // quem morreu não sumiu
+        if (lethal) return;
+        Assert.Equal((left.Before - left.Harm, stayed.A.Hero.Health), (left.A.Hero.Health, left.A.Hero.Health));
+        Assert.Null(left.A.Hero.Combat?.Thrown);
+        Assert.False(PowerCombat.IsHeld(left.A.World, left.A.Hero));
     }
 
     [Fact]

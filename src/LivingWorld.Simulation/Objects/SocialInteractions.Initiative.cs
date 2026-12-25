@@ -335,6 +335,7 @@ public static partial class SocialInteractions
                 var (at, level, wish) = wants[k];
                 var def = catalog.Interactions[at];
                 if (def.Initiative is not { } init || (other.ControllerId is not null && !init.ToPlayer) || affection < init.AffectionMin) continue;
+                if (init.FaithMin > 0 && BodyCare.Waits(world, other)) continue; // #1187: rezar é escolha do personagem próprio; ele começa pelo menu
                 double below = init.Below ?? rules.InitiateBelow;
                 bool wished = wish && MoodMechanic.WishesInteraction(world, npc, def.Id, other.Id.Value, now);
                 if (level >= below && !wished) continue;

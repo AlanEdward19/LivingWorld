@@ -3,10 +3,12 @@ using System.Text.RegularExpressions;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Inheritance;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
@@ -253,6 +255,52 @@ public class Faith305Tests
         FaithMechanic.Practiced(world, rafael, "relief", Now(world));
         Beside(rafael, marina, 0);
         Assert.False(SocialGifts.TryInitiate(world, Ctx(world), rafael, SocialInteractions.CatalogOf(world)!, Now(world)));
+    }
+
+    /// <summary>#1187: o Rafael é o personagem próprio de quem joga, está gripado e crê, com quem benze em casa. Esperando a ordem, ninguém o benze nem o chama para rezar, e ele não sai, não dirige o
+    /// carro da casa nem paga nada sozinho; com o cuidado ligado (o controle) a Marina o benze.</summary>
+    [Fact]
+    public void The_own_character_waiting_for_an_order_is_not_blessed_nor_called_to_pray_nor_taken_anywhere()
+    {
+        Run Own(bool cares)
+        {
+            var run = Couple(body: false);
+            Assert.True(run.Service.Incarnate(run.World, run.Rafael.Id, "alan").IsSuccess);
+            run.Rafael.MarkPlayerCharacter("alan");
+            run.Rafael.ChooseCare(cares);
+            Assert.Equal(!cares, BodyCare.Waits(run.World, run.Rafael));
+            FaithMechanic.Practiced(run.World, run.Rafael, "relief", Now(run.World));
+            FaithMechanic.Practiced(run.World, run.Marina, "relief", Now(run.World));
+            return run;
+        }
+
+        bool Blessed(bool cares, int hours)
+        {
+            var run = Own(cares);
+            Assert.True(Illness.Introduce(run.World, run.Rafael, "cold", Now(run.World) - hours * HourMs));
+            Beside(run.Rafael, run.Marina, 0);
+            foreach (var npc in new[] { run.Marina, run.Rafael }) npc.SetCurrentActionAtMs(ActionType.Idle, Now(run.World));
+            return SocialGifts.TryInitiate(run.World, Ctx(run.World), run.Marina, SocialInteractions.CatalogOf(run.World)!, Now(run.World));
+        }
+
+        int willing = Enumerable.Range(24, 12).First(h => Blessed(cares: true, h)); // o sorteio da vontade é por doença: a primeira em que ela quer
+        Assert.False(Blessed(cares: false, willing));
+
+        var (world, clock, _, _, _, rafael) = Own(cares: false);
+        Assert.True(Illness.Introduce(world, rafael, "cold", Now(world) - 24 * HourMs));
+        rafael.SetCurrentActionAtMs(ActionType.Idle, Now(world));
+        var prayers = SocialInteractions.CatalogOf(world)!.Interactions.Where(i => i.Gift is not null || i.Initiative is { FaithMin: > 0 }).Select(i => i.Id).ToHashSet();
+        Assert.NotEmpty(prayers);
+        for (int i = 0; i < 7 * 24 * 12; i++)
+        {
+            LivingWorld.Tests.Unit.Players.OwnCare1187Tests.KeepAlive(world, rafael);
+            clock.Tick(world, 5 * 60_000);
+            Assert.False(rafael.BodyTask is { Use: { } use } && prayers.Contains(use), $"{world.CurrentDate}: {rafael.BodyTask?.Use}");
+            Assert.False(DailyCar.Drives(world, rafael), $"{world.CurrentDate}: saiu com o carro");
+            Assert.True(PastimeOuting.Of(world, rafael) is null && !CareerWork.IsAway(world, rafael), $"{world.CurrentDate}: saiu");
+        }
+
+        Assert.Equal(0, Illness.CaseOf(world, rafael)?.SoughtMs ?? 0);
     }
 
     // ---------------- raro e herdado ----------------

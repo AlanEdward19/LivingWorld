@@ -26,7 +26,7 @@ public static class CriticalNeeds
 
     /// <summary>O botão do livre-arbítrio do corpo está ligado? O padrão é do dado; o livro guarda só quem inverteu o padrão. Só para mostrar o botão e para a reação ao golpe.</summary>
     public static bool FreeWillOn(WorldState world, Npc npc) =>
-        RulesOf(world) is { } rules && (npc.ControllerId is null || rules.FreeWillDefault != (world.Careers?.FreeWillSet.Contains(npc.Id.Value) == true)); // #275: quem ninguém conduz decide e se cuida pelo mesmo caminho do corpo livre, sempre (o botão é do jogador)
+        RulesOf(world) is { } rules && (npc.ControllerId is null || (BodyCare.IsOwn(npc) ? BodyCare.OwnCareOn(world, npc) : rules.FreeWillDefault != (world.Careers?.FreeWillSet.Contains(npc.Id.Value) == true))); // #275: quem ninguém conduz decide e se cuida pelo mesmo caminho do corpo livre, sempre (o botão é do jogador)
 
     /// <summary>#280: o corpo que o jogador conduz mas deixou ao livre-arbítrio, sem ordem em curso: decide e se cuida como quem ninguém conduz (come com o cônjuge, espera por ele). O corpo com ordem do jogador ou
     /// com o livre-arbítrio desligado NÃO é este (uma ordem vence: o playtest 7 quebrava quando o plano puxava o corpo conduzido).</summary>
@@ -35,6 +35,7 @@ public static class CriticalNeeds
 
     public static void SetFreeWill(WorldState world, Npc npc, bool on)
     {
+        if (BodyCare.IsOwn(npc)) { npc.ChooseCare(on); return; } // #1187
         if (RulesOf(world) is not { } rules) return;
         var ledger = world.CareersLedger();
         bool flipped = rules.FreeWillDefault != on;
