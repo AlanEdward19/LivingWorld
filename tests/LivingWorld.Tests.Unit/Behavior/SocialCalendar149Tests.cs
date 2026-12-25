@@ -92,8 +92,8 @@ public class SocialCalendar149Tests
     public void The_shift_in_the_field_follows_the_daylight(double daylight, int hours) =>
         Assert.Equal(hours, Math.Round(ScenarioRunner.DefaultLivingRhythm.Shifts[0] is var shift ? (shift with { Season = ScenarioRunner.DefaultFieldSeason }).HoursIn(daylight) : 0));
 
-    /// <summary>O turno curto do inverno acaba uma vez: no posto, e dali para onde a pessoa vai. Antes ela dava um passo para fora do posto, "ficava mais no trabalho", voltava a ele e só então
-    /// ia para casa (duas decisões e uma rota nova por lavrador por dia). Falha sem o passo guardado e sem a regra do cérebro.</summary>
+    /// <summary>O turno curto do inverno acaba uma vez: no posto, e dali para onde a pessoa vai. Antes ela dava um passo para fora do posto, escolhia "ficar mais no trabalho", voltava a
+    /// ele e, por ter viajado, já não ficava: ia para casa (duas decisões e uma rota nova por lavrador por dia). Falha sem a regra do passo em <c>TryCompleteAction</c>.</summary>
     [Fact]
     public void The_shift_of_the_light_ends_at_the_post_and_nobody_goes_back_to_it()
     {

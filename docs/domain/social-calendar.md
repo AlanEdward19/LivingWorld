@@ -18,7 +18,7 @@ Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte
 
 ## A conta
 - **O trabalho dura o turno**: com `Season`, a ação de trabalhar vai até o fim do turno do dia (5 a 11 h), não as 8 h do catálogo.
-  Ele acaba no posto, sem o passo da lida e sem "ficar mais" (a jornada já é a que a luz dá).
+  Ele acaba no posto, sem o passo da lida: quem escolhe ficar mais fica de fato, e quem sai usa o caminho que já é conhecido.
 - **Sem turno** (`Works: false`): o dia é de folga para todo ofício (`PersonalRhythm.Fill`), com o acordar mais tarde da folga.
 - **A rua chama**: num dia que soma peso a largo, feira ou conhecido, a janela de companhia abre em `FromHour`, também para o idoso; o largo entra na escolha até
   três vezes mais longe que de costume; quem está em casa não fica só porque já está lá, nem porque a família está na sala.
