@@ -18,6 +18,7 @@ const BedRest := preload("res://Scenes/bed_rest.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 const PowerBody := preload("res://Scenes/power/power_body.gd")
+const DesignMesh := preload("res://Scenes/render/design_mesh.gd")
 
 const LEG_X := 0.08
 const SHOE_HALF := 0.05 ## meia largura do sapato
@@ -170,6 +171,8 @@ var site_work := false ## AD-193: no lote de uma obra (alvo `work` do motor): ma
 var _belly: MeshInstance3D
 var _sack: Node3D
 var _held: MeshInstance3D
+var _pulled: Variant = null ## #47: onde a peça puxada fica no plano (Transform3D); null se não puxa nada
+var _held_design: Dictionary = {} ## #47: o design da peça levada, quando o motor diz como ela se leva
 var _face: Node3D
 var _face_expression := "-"
 var _sickbed: Node3D
@@ -811,14 +814,113 @@ func _refresh_held() -> void:
 		_held = Props.held(_arms[0], "cylinder", held_color)
 		if _rig != null and _rig.active:
 			_rig.attach_new_prop(_held, true)
+		if not _held_design.is_empty():
+			_held.mesh = DesignMesh.mesh_of(_held_design)
+			_held.material_override = null
 	if _held != null:
-		_held.material_override = Props.material(held_color)
 		_held.visible = wants and near_detail
+		if _held_design.is_empty():
+			_held.material_override = Props.material(held_color)
+		elif wants:
+			_place_held()
+	if _sack != null: # #47: a carga de quem leva a peça nas costas vai dentro dela, não num saco no mesmo lugar
+		_sack.visible = not (_held != null and _held.visible and held_pose() == DesignMesh.WEAR)
+
+
+## #47: como o corpo leva a peça (`hold`, `wear`, `pull`); vazio = a forma genérica na mão (design ainda não lido, ou motor antigo).
+func held_pose() -> String:
+	return "" if _held_design.is_empty() else String(DesignMesh.carry_point(_held_design).name)
+
+
+func _place_held() -> void:
+	var unit := Grid.units(1.0) / maxf(scale.y, 0.01)
+	if is_equal_approx(float(_held.get_meta("unit", 0.0)), unit): # já no lugar: só muda se a peça troca ou se a pessoa cresce
+		return
+	_held.set_meta("unit", unit)
+	var pose := held_pose()
+	var place := DesignMesh.placement(_held_design, unit)
+	if pose == DesignMesh.HOLD:
+		_held.basis = place.basis
+		_held.set_meta("grip", place.origin)
+		if _rig != null and _rig.active:
+			_rig.attach_new_prop(_held, true)
+		else:
+			_reparent_held(_arms[0])
+			_held.position = Vector3(0, -0.4, 0.06) + place.origin
+		return
+	_reparent_held(_body if pose == DesignMesh.WEAR else self)
+	_held.transform = place
+	_pulled = place if pose == DesignMesh.PULL else null
+	_pulled_box = place * _held.mesh.get_aabb()
+	_trailed_at = null
+	_trail_held()
+
+
+## #47: a peça puxada tem o chão dela, atrás da pessoa: na encosta e na margem ela sobe, desce e se inclina com o que há sob as pontas. Quatro
+## alturas por quadro, só para quem puxa uma peça, está perto da câmera e se mexeu (na margem medida, sempre).
+var _pulled_box := AABB()
+var _trailed_at: Variant = null ## onde a pessoa estava na última conta; null: refazer
+func _trail_held() -> void:
+	if _pulled == null or _held == null or not _held.visible:
+		return
+	var place: Transform3D = _pulled
+	if _footing > 0.0 and (_has_probe or Grid.hilly()):
+		if transform == _trailed_at and not _has_probe:
+			return
+		_trailed_at = transform
+		var box := _pulled_box
+		var mid := box.get_center()
+		var back := _floor_under(Vector3(mid.x, 0.0, box.position.z))
+		var front := _floor_under(Vector3(mid.x, 0.0, box.end.z))
+		var left := _floor_under(Vector3(box.position.x, 0.0, mid.z))
+		var right := _floor_under(Vector3(box.end.x, 0.0, mid.z))
+		var along := (front - back) / maxf(box.size.z, 0.001)
+		var across := (right - left) / maxf(box.size.x, 0.001)
+		for axis in 3:
+			place.basis[axis].y += place.basis[axis].x * across + place.basis[axis].z * along
+		place.origin.y += (front + back) * 0.5 + (place.origin.x - mid.x) * across + (place.origin.z - mid.z) * along
+	else:
+		_trailed_at = null
+	if not _held.transform.is_equal_approx(place):
+		_held.transform = place
+
+
+## A altura do chão num ponto do corpo (`at` nas unidades dele), contada dos pés.
+func _floor_under(at: Vector3) -> float:
+	var point := transform * at
+	var y: Variant = ground_probe.call(point) if _has_probe else NAN
+	var ground := float(y) if y is float and not is_nan(y) else (Grid.lift_at(point.x, point.z) if Grid.hilly() else _on_plane().y)
+	return (ground - position.y) / maxf(scale.y, 0.01)
+
+
+func _reparent_held(parent: Node3D) -> void:
+	if _held.get_parent() != parent:
+		_held.get_parent().remove_child(_held)
+		parent.add_child(_held)
+
+
+## #47 (ADR-0081): a peça levada no tamanho e no lugar que o motor descreve. Sem ponto de uso, fica a forma genérica de `set_held_look`.
+func set_held_design(design: Dictionary) -> void:
+	if not _held_design.is_empty() and int(_held_design.get("id", 0)) == int(design.get("id", 0)):
+		return
+	_held_design = design
+	if _held != null:
+		_held.mesh = DesignMesh.mesh_of(design)
+		_held.material_override = null
+		_held.set_meta("unit", 0.0)
+	_refresh_held()
 
 
 ## Cor e forma do recipiente vindas do design (o renderizador lê `/designs/{id}` uma vez e repassa).
 func set_held_look(shape: String, color: Color) -> void:
 	held_color = color
+	if not _held_design.is_empty(): # trocou de peça: volta para a mão, sem a medida da outra
+		_held_design = {}
+		_pulled = null
+		if _held != null:
+			_held.free()
+			_held = null
+			_refresh_held()
 	if _held != null:
 		_held.mesh = Props.shape_mesh(shape, 0.14)
 	_refresh_held()
@@ -1497,6 +1599,7 @@ func advance_motion(dt: float, plain := false) -> void:
 	if frozen:
 		if _has_probe and (position != _frozen_at or _footing != (0.0 if in_air() else 1.0)): # #611: com o mundo em pausa também se pisa no chão (o mundo nasce pausado)
 			_on_ground()
+			_trail_held()
 			_pose_due = true
 		return
 	if avoid != avoid_goal:
@@ -1516,6 +1619,9 @@ func advance_motion(dt: float, plain := false) -> void:
 		var turning := _draw_at(_route_point(), heading_to if not far_lod and heading_to.length_squared() > 0.0001 else Vector3.ZERO, dt)
 		if _has_probe:
 			_on_ground(dt)
+		if _pulled != null:
+			_trail_held()
+		if _has_probe:
 			if walk.done and not turning:
 				_calm_down()
 		return
@@ -1534,6 +1640,9 @@ func advance_motion(dt: float, plain := false) -> void:
 		position = _carried(position, position + step_aside)
 	if _has_probe:
 		_on_ground(dt)
+	if _pulled != null:
+		_trail_held()
+	if _has_probe:
 		if _t >= 1.0:
 			_calm_down()
 

@@ -27,7 +27,7 @@ dá saída 0/1 estável para os eval gates.
 | `llm-benchmark.sh`, `test-llm-benchmark.sh` | Benchmark da conversa pela conta Claude **do jogador** (#60): conversas sintéticas fixas pelo funil do jogo; latência p50/p95, taxa de reserva e de rejeitadas, tokens. Fora do gate: quem roda é o jogador, com o login dele; o teste usa um servidor falso local (`fake-anthropic.py`, sem rede nem credencial) e entra no verify.sh | `[--base-url URL] [--model ID] [--rounds N] [--json saída] [--no-build]` |
 | `civ-report.sh` | Observatório de civilização (#112): N seeds × X anos em paralelo, sem persistência, série anual em JSON (`docs/domain/civilization-observatory.md`) | `[cenário] [seed-inicial] [seeds] [anos] [saída]` |
 | `refresh-world-hashes.sh` | Regrava explicitamente goldens, pins, `civilization-diversity` e `action-switches` após mudança de comportamento registrada em AD/ADR (~90 s) | — |
-| `world-baselines.sh` | Confere os números exatos da trajetória do mundo que o `verify.sh` de rotina não roda (testes `Baseline=World`, #583; ~50 s); roda em todo PR, no job `integration` | `--no-build` |
+| `world-baselines.sh` | Confere os números exatos da trajetória do mundo que o `verify.sh` de rotina não roda (testes `Baseline=World`, #583; ~3 min); roda em todo PR, no job `integration` | `--no-build` |
 | `verify.sh` | **Gate**: check-docs + build (uma vez) + lint da branch e Unit do gate em paralelo; `--full` roda Unit, Integration e LongRunning em paralelo (logs por suíte) e os testes `Category=Timing` (tempo de relógio) sozinhos no fim | `--full`, `--nightly` (+ Heavy) |
 
 Rode via `bash scripts/<x>.sh` (Git Bash no Windows).

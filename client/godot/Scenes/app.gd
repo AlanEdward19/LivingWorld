@@ -46,6 +46,7 @@ const RoadSync := preload("res://Scenes/road_sync.gd")
 const RoadBook := preload("res://Store/road_book.gd")
 const DeltaPrep := preload("res://Store/delta_prep.gd")
 const CosmosGate := preload("res://Scenes/cosmos/cosmos_gate.gd")
+const SkyWatch := preload("res://Scenes/sky/sky_watch.gd")
 
 var transport
 var api ## WorldReader: a camada única de leitura (todo painel recebe este objeto)
@@ -94,6 +95,7 @@ var technology
 var society ## história da cidade (#125)
 var timeline ## linha do tempo dos acontecimentos (EventTimeline)
 var reading ## CityReading (AD-177): pilha sob o cursor (Tab), raio-x (X) e planta (P)
+var sky_watch ## #904: SkyWatch, o que cai e o que risca o céu, visto do chão
 var cosmos ## #689: CosmosGate, a porta do mapa para o planeta, o sistema, a galáxia e o multiverso
 var road_sync ## RoadSync: relê a camada `Roads` sem recarregar a cena
 var period_id := "" ## período de origem do mundo em andamento (GET /world/info); vazio se desconhecido
@@ -256,6 +258,9 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	if cosmos != null:
 		cosmos.shutdown()
 	cosmos = CosmosGate.new(self) # #689: nada nasce aqui; a visão só existe quando a câmera passa do mapa
+	if sky_watch != null:
+		sky_watch.close()
+	sky_watch = SkyWatch.new(self) # #904: também sem nó: só quando algo cai ou risca o céu
 	size_windows()
 	observer = ScopeObserver.new()
 	observer.api = api
@@ -399,6 +404,8 @@ func refresh_relief() -> void:
 		CavePlaces.use(relief_view)
 		world_view.relief_changed()
 		session.relief_changed()
+		if sky_watch != null: # #904
+			sky_watch.relief_changed()
 
 
 ## #238: a chave do mundo (o nome, ou o período) das preferências locais; #563: o Continuar a espera para achar o corpo lembrado.
@@ -446,6 +453,8 @@ func _on_clock_status(status: Dictionary) -> void:
 	world_view.npcs.clock.set_status(WorldTime.hours_f(status.get("atMs"), -1.0), hours_per_second(status), clock_paused(status),
 		WorldTime.hours_f(status.get("tickDeltaMs"), 0.0))
 	sky_life.paused = clock_paused(status)
+	if sky_watch != null:
+		sky_watch.tick(hours_per_second(status), clock_paused(status)) # #904
 	_update_time_label(status)
 
 
@@ -490,6 +499,21 @@ static func lamp_level(daylight: float, occupied: bool) -> float:
 	if not occupied:
 		return 0.0
 	return clampf((LAMP_OFF_ABOVE - daylight) / (LAMP_OFF_ABOVE - LAMP_FULL_BELOW), 0.0, 1.0)
+
+
+## #926: o ar da vila pelo tempo do motor e a hora da luz: a névoa baixa, a deriva dela e a fumaça das chaminés com o vento.
+func _update_air(delta: float) -> void:
+	var mist = world_view.mist
+	var now: Dictionary = world_view.weather.weather
+	mist.in_city = store.kind == "City"
+	mist.apply(now, day_cycle.hour, day_cycle.sunrise, day_cycle.sunset)
+	var open_house: AABB = world_view.weather.room
+	if mist.visible and open_house == AABB() and rig.mode != rig.ISO: # dentro de casa não há névoa
+		open_house = world_view.house_box_at(rig.camera.global_position)
+	mist.shelter(open_house)
+	mist.step(delta)
+	world_view.buildings.blow(WeatherLook.wind_push(now))
+	world_view.buildings.set_smoke_light(day_cycle.daylight())
 
 
 func _update_house_lights() -> void:
@@ -656,6 +680,8 @@ func _exit_tree() -> void:
 	NpcActor.frozen = false # o estado pausado é do servidor, não deve vazar para o próximo mundo
 	if cosmos != null:
 		cosmos.shutdown()
+	if sky_watch != null:
+		sky_watch.close()
 
 
 ## #243: as árvores cortadas vêm do motor (`GET /world/trees`) a cada TREES_EVERY s (e logo que uma unidade de madeira sai); só reaplica
@@ -704,6 +730,8 @@ func _process(delta: float) -> void:
 	if _soundscape_clock >= Soundscape.EVERY and ambience != null:
 		_soundscape_clock = 0.0
 		ambience.place = Soundscape.read(self) # #540: o rio, as pessoas e a casa em volta do ponto de vista
+		if sky_watch != null: # #904
+			sky_watch.look()
 	if world_view != null and rig != null:
 		world_view.view_center = rig.target
 		world_view.view_radius = rig.zoom_size * 1.5
@@ -712,9 +740,11 @@ func _process(delta: float) -> void:
 		world_view.bubble_zoom = store.kind == "World" and rig.zoom_size > rig.bubble_size
 		world_view.set_lod(WorldView.lod_for(store.kind if not stage.active else "Interior", rig.zoom_size, rig.mode != rig.ISO))
 		var iso_city: bool = store.kind == "City" and rig.mode == rig.ISO and not rig.build_view and not stage.active
-		world_view.terrain.cut_view(rig.target if iso_city else Vector3.INF, rig.zoom_size, rig.yaw, rig.iso_pitch) # #448: copa que tapa o foco
+		var open_wood: bool = iso_city or store.kind == "World" and rig.mode == rig.ISO and sky_watch != null and sky_watch.near(rig.target, rig.zoom_size * 0.35) # #904
+		world_view.terrain.cut_view(rig.target if open_wood else Vector3.INF, rig.zoom_size, rig.yaw, rig.iso_pitch) # #448: copa que tapa o foco
 		world_view.weather.shelter(_open_house_box()) # #540: não chove dentro da casa aberta
 		world_view.weather.set_daylight(day_cycle.daylight())
+		_update_air(delta)
 		world_view.followed_npc = int(director.target.id) if director != null and String(director.target.get("kind", "")) == Registry.PERSON else -1
 	if world_button != null:
 		world_button.visible = store.kind == "City" and not stage.active

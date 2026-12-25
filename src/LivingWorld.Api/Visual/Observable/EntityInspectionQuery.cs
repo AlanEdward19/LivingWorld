@@ -365,7 +365,7 @@ public static class EntityInspectionQuery
                 visual.HeirHouseholdId is { } heir ? Home("heir-household", heir) : null, Person("fetcher", visual.FetcherId),
                 Person("carrier", visual.CarrierId),
                 visual.ItemId is { } item ? new EntityLink("object", "object", item.ToString(), null) : null);
-            return new EntityInspection("leaving", id.ToString(), $"espólio de {NpcName(visual.DeadId)}",
+            return new EntityInspection("leaving", id.ToString(), visual.FellMs is not null ? "caiu do céu" : $"espólio de {NpcName(visual.DeadId)}",
                 new LeavingEntityState(visual, loads), links, Events(e => e.LeavingId == id));
         }
 

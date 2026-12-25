@@ -17,6 +17,7 @@ const RiftStep := preload("res://Scenes/dev/rift_step.gd")
 const ReelSteps := preload("res://Scenes/dev/reel_steps.gd") ## #591: os passos da gravação de gameplay (rec, cut, snap, orbit...)
 const MultiverseSteps := preload("res://Scenes/multiverse/multiverse_steps.gd") ## #695
 const BankScene := preload("res://Scenes/dev/bank_scene.gd") ## #611: gente na beira do rio (captura e varredura)
+const CarryScene := preload("res://Scenes/dev/carry_scene.gd") ## #47: a multidão do `stress` com peças inventadas
 const TalkProbe := preload("res://Scenes/dev/talk_probe.gd") ## #631: a conversa do corpo medida na tela
 
 
@@ -1264,23 +1265,32 @@ static func run(app: Node, steps: Array) -> void:
 					await app.get_tree().process_frame
 				await app.get_tree().create_timer(0.3).timeout
 				print("hover: ", app.hover_text.replace("\n", " | "))
-			"stress", "stress_look":
+			"stress", "stress_look", "stress_carry", "stress_carry_before":
 				if app.banner != null:
 					app.banner.text = "MEDIDA DE DESEMPENHO: pessoas de teste. Isto não é o mundo do jogo."
 					app.banner.visible = true
 				# Carga sintética: N NPCs andando pelo mapa para medir quadros por segundo. `stress_look` dá a cada um
-				# genes de aparência (como um mundo com o bloco Appearance); `stress` mantém o sorteio local de sempre.
+				# genes de aparência (como um mundo com o bloco Appearance); `stress` mantém o sorteio local de sempre. `stress_carry` (#47) dá a cada
+				# um uma peça inventada no tamanho medido, e `stress_carry_before` a mesma peça com a forma genérica de antes.
 				var count := int(arg)
+				var carrying: bool = name.begins_with("stress_carry")
+				if carrying:
+					CarryScene.set_up(app, count, name == "stress_carry_before")
+					await app.get_tree().create_timer(2.0).timeout # a câmera chega e o detalhe de perto liga antes da montagem
 				var mount_clock := FrameClock.new()
 				var rng := RandomNumberGenerator.new()
 				rng.seed = 7
 				for i in count:
 					var cell := Vector2i(rng.randi_range(0, 29), rng.randi_range(0, 29))
+					if carrying:
+						cell = CarryScene.near(cell)
 					var look := {}
 					if name == "stress_look":
 						look = {"skin_tone": rng.randi_range(0, 100), "hair_tone": rng.randi_range(0, 100),
 							"hair_curl": rng.randi_range(0, 100), "build": rng.randi_range(0, 100)}
 					app.store.npcs[100000 + i] = {"id": 100000 + i, "cell": cell, "action": rng.randi_range(0, 7), "city": "", "look": look}
+					if carrying:
+						app.store.npcs[100000 + i]["obs"] = CarryScene.observable(i)
 				app.world_view._rebuild_npcs()
 				# #794: a multidão é montada num quadro só, que pode levar centenas de ms: ele e o primeiro quadro completo dela saem à parte, em
 				# `montagem_ms`. Na média, a montagem parecia queda de FPS (o delta do motor a cortava em 133 ms e a escondia).
@@ -1307,6 +1317,8 @@ static func run(app: Node, steps: Array) -> void:
 							var to_cell := Vector2i(clampi(from_cell.x + rng.randi_range(-1, 1), 0, 29), clampi(from_cell.y + rng.randi_range(-1, 1), 0, 29))
 							app.store.npcs[id].cell = to_cell
 							app.store.npc_changed.emit(id, from_cell, to_cell, app.store.npcs[id].action)
+				if carrying:
+					print("stress_carry: peças levadas à vista=", CarryScene.shown(app), " no chão=", app.store.objects.size())
 				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " pior_quadro_ms=", snappedf(worst * 1000.0, 0.1), " montagem_ms=", snappedf(mount_ms, 0.1), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
 				print("perf[stress]: ", perf_line(stress_times, stress_draws, 0.0, app), " montagem_ms=", snappedf(mount_ms, 0.1)) # #528: média, p1/p5 e draw calls para o client-stress.sh
 			"novsync": # #316: tira o vsync e o teto de quadros (medir `fps`/`stress` acima de 60 sem rodar o `bench`)
@@ -1514,6 +1526,27 @@ static func run(app: Node, steps: Array) -> void:
 					app.store.roads[cell].snow_cm = fake.snow_cm
 				app.store.climate_changed.emit()
 				app.world_view._mark_ground()
+			"air": # só captura (#926): o ar do tempo de agora: `air:VENTO_MS,DE_GRAUS,MOLHADO_PM` (ex.: `air:0,0,700` névoa parada; `air:8,270,0` vento de oeste)
+				var air := arg.split(",")
+				app.store.climate = app.store.climate.duplicate()
+				app.store.climate.weather = (app.store.climate.get("weather", {}) as Dictionary).duplicate()
+				app.store.climate.weather.merge({"wind": float(air[0]), "wind_from": float(air[1]) if air.size() > 1 else 0.0,
+					"wet_pm": int(air[2]) if air.size() > 2 else 0, "drought": false, "heat_wave": false}, true)
+				app.store.climate_changed.emit()
+				await app.get_tree().process_frame
+				print("air: névoa=", app.world_view.mist.level, " fumaça=", app.world_view.buildings.smoke_push)
+			"mist": # só medida (#926): quantos lençóis de névoa se pintam (`mist:1` ou `mist:2`)
+				app.world_view.mist.material.set_shader_parameter("one_sheet", arg != "2")
+			"streeteye": # só captura e medida (#926): `streeteye:X,Z,GRAUS` põe o olho de uma pessoa na rua, na célula X,Z, virado GRAUS (0 = norte)
+				var spot := arg.split(",")
+				var walker: Camera3D = app.get_node_or_null("StreetEye")
+				if walker == null:
+					walker = Camera3D.new()
+					walker.name = "StreetEye"
+					app.add_child(walker)
+				walker.position = Grid.on_ground(Vector3((float(spot[0]) + 0.5) * Grid.CELL, 0.0, (float(spot[1]) + 0.5) * Grid.CELL), 1.65 / Grid.cell_meters)
+				walker.rotation = Vector3(deg_to_rad(-6.0), -deg_to_rad(float(spot[2])), 0)
+				walker.current = true
 			"near": # câmera bem perto de um morador na rua (LOD "perto": ferramenta, objeto e rosto)
 				var id := _street_npc(app)
 				if id >= 0:
@@ -1992,6 +2025,8 @@ static func run(app: Node, steps: Array) -> void:
 				return
 			"cosmos": # #689: `cosmos:planeta`, `cosmos:sistema`, `cosmos:galaxia`, `cosmos:multiverso`… (Scenes/cosmos/cosmos_steps.gd)
 				await preload("res://Scenes/cosmos/cosmos_steps.gd").run(app, arg)
+			"skyfall": # #904: a queda e a chuva vistas do chão (Scenes/sky/sky_steps.gd)
+				await preload("res://Scenes/sky/sky_steps.gd").run(app, arg)
 			"mvopen", "mvpick", "mvfact", "mvask", "mvhome", "mvback", "mvclose", "mvinfo", "mvphoto", "mvcancel", "mvgo", "mvname", "mvtab", "mvline", "mvpin", "mventer", "mvdelete", "mvyes", "mvwalk", "mvdoor", "mvmeans", "mvhold", "mvdiary", "mvplace", "mvother", "mvcollide", "mvmend", "mvswept": # #695: a viagem no tempo
 				if await MultiverseSteps.run_step(app, name, arg, steps.slice(steps.find(step) + 1)):
 					return

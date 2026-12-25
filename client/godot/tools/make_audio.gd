@@ -14,6 +14,7 @@ const SOUNDS := {
 	"crickets": [8.0, true, -27.0], "murmur": [12.0, true, -25.0],
 	"bird_1": [1.6, false, -24.0], "bird_2": [2.2, false, -24.0], "bird_3": [2.6, false, -24.0], "owl": [4.6, false, -24.0],
 	"thunder_near": [6.5, false, -17.0], "thunder_far": [7.5, false, -21.0], "rift": [12.0, true, -18.0],
+	"skyfall_near": [8.0, false, -16.0], "skyfall_far": [9.0, false, -20.0],
 }
 
 var _rng := RandomNumberGenerator.new()
@@ -93,6 +94,8 @@ static func _render(name: String, rng: RandomNumberGenerator) -> PackedFloat32Ar
 		"crickets": _crickets(x, rng)
 		"rift": _rift(x, rng)
 		"murmur": _murmur(x, rng)
+		"skyfall_near": _skyfall(x, rng, true)
+		"skyfall_far": _skyfall(x, rng, false)
 		"bird_1": # chapim: duas notas que se repetem
 			for i in 4:
 				_whistle(x, 0.05 + i * 0.34, 0.11, [5200.0, 5000.0], 0.8)
@@ -312,6 +315,41 @@ static func _hoot(x: PackedFloat32Array, at: float, seconds: float, freq: float,
 
 
 ## Trovão: estrondos sobrepostos de ruído cada vez mais grave; o de perto começa num estalo.
+## #904: o que cai do céu: o estalo duplo da onda de choque (a frente e a cauda), a pancada no chão e o ronco que rola e volta dos morros. De
+## perto, ainda a terra que chove de volta; de longe só passa o grave, sem estalo.
+static func _skyfall(x: PackedFloat32Array, rng: RandomNumberGenerator, near: bool) -> void:
+	var a := 0.0
+	var b := 0.0
+	var c := 0.0
+	var deep := 0.0
+	var hiss := 0.0
+	var echoes: Array = []
+	var at := 0.55
+	for i in 6:
+		echoes.append([at, 0.62 * pow(0.72, i) * rng.randf_range(0.7, 1.2), rng.randf_range(0.5, 1.1)])
+		at += rng.randf_range(0.35, 0.9)
+	for i in x.size():
+		var t := float(i) / RATE
+		var level := minf(t / (0.004 if near else 0.10), 1.0) * exp(-t / (0.55 if near else 1.1))
+		level += (0.9 * minf((t - 0.13) / 0.004, 1.0) * exp(-(t - 0.13) / 0.5)) if near and t > 0.13 else 0.0
+		for echo: Array in echoes:
+			var since := t - float(echo[0])
+			if since > 0.0:
+				level += float(echo[1]) * minf(since / 0.18, 1.0) * exp(-since / float(echo[2]))
+		var n := rng.randf() * 2.0 - 1.0
+		var k := 1.0 - exp(-TAU * ((170.0 + 2600.0 * exp(-t * 7.0)) if near else (120.0 + 60.0 * exp(-t))) / RATE)
+		a += (n - a) * k
+		b += (a - b) * k
+		c += (b - c) * k
+		deep += (b * 0.5 + c - deep) * (1.0 - exp(-TAU * 42.0 / RATE))
+		var thump := sin(TAU * (62.0 * t + 38.0 * (1.0 - exp(-t * 9.0)) / 9.0)) * exp(-t * 5.0) * minf(t / 0.004, 1.0)
+		x[i] = (b * 0.5 + c - deep) * level + thump * (0.10 if near else 0.03)
+		if near and t > 0.5:
+			hiss += (n - hiss) * 0.35
+			var grain := 1.0 if rng.randf() < 0.004 * exp(-(t - 0.5) * 0.9) else 0.0
+			x[i] += (n - hiss) * 0.010 * exp(-(t - 0.5) * 1.1) + grain * (rng.randf() - 0.5) * 0.10
+
+
 static func _thunder(x: PackedFloat32Array, rng: RandomNumberGenerator, near: bool) -> void:
 	var claps: Array = []
 	var at := 0.05
