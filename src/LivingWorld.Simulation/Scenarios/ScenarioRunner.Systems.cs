@@ -134,6 +134,7 @@ public static partial class ScenarioRunner
         new LivingWorld.Simulation.Cognition.DeathNews(), // #144: só por evento agendado
         new LivingWorld.Simulation.Multiverse.PassageSystem(), // #1166: a travessia em etapas (só eventos agendados)
         new PossessionSystem(), // AD-197f: a disputa de vontade da posse comum (só eventos agendados)
+        new ImpactSystem(), // #1191: o corpo que um impacto moveu para, é acudido e se levanta (só eventos agendados)
         new PlayerWalkSystem(), // #248: o corpo conduzido anda a cada tick fino pelo rumo mantido (só eventos agendados)
         new BodyTaskSystem(), // #243: cortar lenha rende unidade a unidade, no instante em que sai (só eventos agendados)
         chronicles ?? new ChronicleGenerationSystem(),

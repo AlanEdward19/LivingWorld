@@ -79,6 +79,9 @@ public class MeasureHarness
         // LW_MEASURE_MULTIVERSE=passages declara também uma travessia em etapas (#1166), sem ninguém atravessando
         if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "passages")
             world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules { Passages = [new LivingWorld.Domain.Multiverse.PassageRules { Id = "medida" }] });
+        // LW_MEASURE_IMPACT=1 liga Players.Impact e Players.Fast (#1191, #1163): mede os blocos presentes sem ninguém ser empurrado
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_IMPACT") == "1")
+            world.UsePlayers(world.Players with { Impact = new LivingWorld.Domain.Population.BodyImpactRules(), Fast = new LivingWorld.Domain.Population.FastBodyRules() });
         // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo
         if (Environment.GetEnvironmentVariable("LW_MEASURE_COSMOS") == "1") world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
         // LW_MEASURE_TRADES=1 liga o nascimento de ofícios (#96)

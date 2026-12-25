@@ -7,6 +7,7 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
+    "Players": {"Impact": {}, "Fast": {}},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [
@@ -33,7 +34,7 @@
             {
               "Id": "vento-fino",
               "EffectId": "vira-vento-fino",
-              "Effects": ["movement.sprint:20", "attribute.reaction-speed:2"],
+              "Effects": ["movement.sprint:20", "time.scale:10:50", "time.scale:18:25", "attribute.reaction-speed:2"],
               "Powers": ["rajada-fina"],
               "Costs": ["energy.spend:12"],
               "Loss": ["asleep", "health:12"],

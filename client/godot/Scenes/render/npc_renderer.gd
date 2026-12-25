@@ -1058,6 +1058,10 @@ const REAP_PER_FRAME := 5
 var _dying: Array = []
 var powers_wanted := Callable() ## #692: cenário sem `Presentation`: cria o diretor na primeira vez que alguém voa
 var powers = null ## #692: `PowerDirector`; null sem o bloco `Presentation`: nenhum custo
+var thrown = null ## #1192: `LoosePeople`: quem um impacto move; null até o primeiro
+var streaks = null ## #1163: `SpeedStreaks`: o rastro de quem corre rápido demais; null até o primeiro
+var streaks_wanted := Callable()
+var thrown_wanted := Callable() ## () -> cria-o
 var powers_on := false ## #692: há alguém com poder à vista (o diretor avisa quando muda): sem ninguém, o quadro não pergunta nada a ele
 const ALL := -1
 var powers_heard := Callable() ## #692: (id, ou ALL num retrato novo) o observável chegou: acorda o painel do corpo do jogador
@@ -1149,6 +1153,12 @@ func apply_observable(id: int) -> void:
 			_apply_held(actor, int(held.design_id))
 	_aim(actor, npc)
 	_apply_body(actor, obs.get("body"))
+	tell_thrown(id, actor, obs.get("thrown", {}))
+	if obs.get("blur", false) or streaks != null:
+		if streaks == null and streaks_wanted.is_valid():
+			streaks_wanted.call()
+		if streaks != null:
+			streaks.observe(id, actor, obs.get("blur", false))
 	_lift(actor, npc) # o retrato novo (`sync`) de quem paira sem rota só passa por aqui
 	if powers == null and powers_wanted.is_valid() and not (npc.get("power", {}).get("air", {}) as Dictionary).is_empty():
 		powers_wanted.call() # reaplica quem está na cena, este corpo também
@@ -1157,6 +1167,15 @@ func apply_observable(id: int) -> void:
 		powers.observe(id, actor, npc.get("power", {}), clock.tick * 3600000.0)
 		if not actor.driven and not (npc.get("power", {}).get("air", {}).get("route", []) as Array).is_empty():
 			_apply_route(actor, npc, true)
+
+
+## #1192: o impacto que move esta pessoa, como o motor o projeta (na rua ou no andar à vista). Sem ele, uma comparação por aviso e nada por quadro.
+func tell_thrown(id: int, actor, path: Dictionary) -> void:
+	if thrown == null:
+		if path.is_empty() or not thrown_wanted.is_valid():
+			return
+		thrown_wanted.call()
+	thrown.observe(id, actor, path, clock.tick * 3600000.0)
 
 
 ## #322/#320: o corpo de quem está na rua como o motor o tem (`body` do observável: vomitando ali mesmo, caído, acudindo): a pose do dado por cima da
@@ -1557,6 +1576,10 @@ func on_removed(id: int) -> void:
 	if actor != null:
 		if powers != null:
 			powers.forget(id)
+		if thrown != null:
+			thrown.forget(id)
+		if streaks != null:
+			streaks.forget(id)
 		if _departing.has(id):
 			_leave(id, _departing[id])
 			_departing.erase(id)
@@ -1663,8 +1686,13 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	clock.leapt = false
 	if not _finishing.is_empty():
 		_settle_finished()
+	if thrown != null and thrown.busy():
+		thrown.step(delta * NpcActor.world_share, clock.tick * 3600000.0)
 	if powers_on and powers != null:
 		powers.step(delta, clock.tick * 3600000.0)
+	if streaks != null and streaks.busy():
+		streaks.step(clock.tick * 3600.0)
+	var share: float = NpcActor.world_share
 	var any_far := false
 	var detail_radius := 6.0
 	var radius_sq := view_radius * view_radius
@@ -1698,17 +1726,17 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 			actor.set_detail(detail)
 		near = near or climbs and not bubble_zoom
 		if not near or actor.far_lod: # a figura de longe não posa (AD-189): só anda
-			actor.tick(delta, false, false)
+			actor.tick(delta * share, false, false)
 			continue
 		# perto da câmera, o corpo do jogador (#222), o selecionado e quem tem esqueleto: pose e animação completas todo quadro
 		if climbs or actor.driven or id == selected or actor.near_detail or frac >= PoseLod.FULL_FRAC:
 			var posed := Time.get_ticks_usec()
-			actor.tick(delta, true, true)
+			actor.tick(delta if actor.driven else delta * share, true, true)
 			actor.posed_frame = _frame
 			full_posed += 1
 			FrameCost.add("npc_pose", posed) # AD-189: diagnóstico do bench (pose refeita)
 			continue
-		var rests: bool = actor.tick(delta, true, false) # anda todo quadro; o tempo da pose se acumula até a vez dela
+		var rests: bool = actor.tick(delta * share, true, false) # anda todo quadro; o tempo da pose se acumula até a vez dela
 		if _frame - actor.posed_frame >= PoseLod.stride_for(frac, not rests and actor.is_moving()):
 			waiting.append(actor)
 	lod_posed = mini(waiting.size(), PoseLod.BUDGET)
