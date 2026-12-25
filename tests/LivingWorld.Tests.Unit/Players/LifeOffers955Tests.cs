@@ -1,0 +1,193 @@
+using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+
+using LivingWorld.Simulation.Cities.Works;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Population.Family;
+using LivingWorld.Tests.Shared.Cities;
+using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
+
+namespace LivingWorld.Tests.Unit.Players;
+
+/// <summary>#955, #1065, #1088: onde o morador decidiria, quem um jogador conduz recebe uma proposta: uma vez, com prazo, e só o sim muda a vida dele.</summary>
+public class LifeOffers955Tests
+{
+    private static (Arm Arm, Npc Me, PlayerService Service) Own(ulong seed = 1, Func<WorldState, Npc>? pick = null)
+    {
+        var (arm, npc, service) = PlayerControlTests.Body(seed, pick, PlayerRules.Default);
+        npc.MarkPlayerCharacter("alan");
+        return (arm, npc, service);
+    }
+
+    private static Npc Single(WorldState w, Sex sex, Npc? not = null) => w.Npcs.Where(n => n.IsAlive && n.Id != not?.Id && n.Sex == sex && n.Spouse is null && n.CourtingWith is null
+        && n.AgeYears(w.CurrentDate) is >= 18 and <= 35 && (not is null || !CourtshipSystem.IsFirstDegreeRelative(n, not))).OrderBy(n => n.Id.Value).First();
+
+    private static LifeOfferView Only(WorldState w, Npc me, string kind) => Assert.Single(LifeOffers.For(w, me), o => o.Kind == kind);
+
+    private static Result<InteractionResult> Say(Arm arm, Npc me, long id, string verb) => PlayerInteractions.Interact(arm.World, arm.Ctx, me, LifeOffers.Kind, id, verb);
+
+    [Fact]
+    public void A_proposal_appears_once_says_the_deadline_and_silence_is_a_refusal()
+    {
+        var (arm, me, _) = Own(pick: w => Single(w, Sex.Male));
+        var her = Single(arm.World, Sex.Female, me);
+        LifeOfferActs.AskCourtship(arm.World, me, her);
+        LifeOfferActs.AskCourtship(arm.World, me, her);
+        var asked = Only(arm.World, me, LifeOfferActs.Courtship);
+        Assert.Contains(her.Name, asked.Text, StringComparison.Ordinal);
+        Assert.Contains("vale a recusa", asked.Deadline, StringComparison.Ordinal);
+        arm.Clock.Run(arm.World, 8 * 24);
+        Assert.DoesNotContain(LifeOffers.For(arm.World, me), o => o.Kind == LifeOfferActs.Courtship);
+        Assert.Null(me.CourtingWith);
+        Assert.Contains(arm.Sink.Events, e => e.Kind == WorldEventKind.LifeProposalAnswered && e.Payload.EndsWith("sem-resposta", StringComparison.Ordinal));
+        LifeOfferActs.AskCourtship(arm.World, me, her); // recusada há pouco: não insiste
+        Assert.DoesNotContain(LifeOffers.For(arm.World, me), o => o.Kind == LifeOfferActs.Courtship);
+    }
+
+    [Fact]
+    public void Courting_and_marrying_wait_for_the_player_and_happen_with_his_yes()
+    {
+        var (arm, me, _) = Own(pick: w => Single(w, Sex.Male));
+        var her = Single(arm.World, Sex.Female, me);
+        LifeOfferActs.AskCourtship(arm.World, me, her);
+        Assert.True(Say(arm, me, Only(arm.World, me, LifeOfferActs.Courtship).Id, "accept").IsSuccess);
+        Assert.Equal(her.Id, me.CourtingWith);
+        LifeOfferActs.AskMarriage(arm.World, me, her, CourtshipSystem.PatienceMonths(arm.World, her));
+        Assert.Null(me.Spouse);
+        var marry = Only(arm.World, me, LifeOfferActs.Marriage);
+        var restored = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(arm.World)); // a proposta de pé atravessa o mundo salvo
+        Assert.Equal(WorldSnapshot.CanonicalHash(arm.World), WorldSnapshot.CanonicalHash(restored));
+        Assert.Equal(marry, Only(restored, restored.FindNpc(me.Id)!, LifeOfferActs.Marriage));
+        var said = Say(arm, me, marry.Id, "accept");
+        Assert.True(said.IsSuccess ? me.Spouse == her.Id : me.CourtingWith is null, said.Error); // a regra do morador decide se eles têm com que viver
+    }
+
+    [Fact]
+    public void Refusing_the_marriage_ends_the_engagement()
+    {
+        var (arm, me, _) = Own(pick: w => Single(w, Sex.Male));
+        var her = Single(arm.World, Sex.Female, me);
+        me.StartCourtship(her.Id);
+        her.StartCourtship(me.Id);
+        LifeOfferActs.AskMarriage(arm.World, me, her, 3);
+        Assert.True(Say(arm, me, Only(arm.World, me, LifeOfferActs.Marriage).Id, "decline").IsSuccess);
+        Assert.True(me.CourtingWith is null && her.CourtingWith is null && me.Spouse is null);
+    }
+
+    [Fact]
+    public void How_long_someone_waits_depends_on_who_they_are()
+    {
+        var w = Village(1).World;
+        Assert.True(w.Npcs.Where(n => n.IsAlive).Select(n => CourtshipSystem.PatienceMonths(w, n)).Distinct().Count() > 1);
+    }
+
+    [Fact]
+    public void A_better_job_is_offered_and_only_the_yes_changes_the_employer()
+    {
+        var (arm, me, _) = Own();
+        var w = arm.World;
+        var before = me.Employer;
+        var other = w.Workplaces.Where(p => p.City == me.City && !p.Closed && p.Id != before).OrderBy(p => p.Id.Value)
+            .First(p => w.EconomyCatalog.LocationTypeByProfession.Values.Contains(p.LocationType.Id));
+        while (other.Employees.Count >= other.MaxVacancies) { var last = w.FindNpc(other.Employees[^1])!; other.Fire(last.Id); last.Fire(); }
+        other.CreditTreasury(new Money(100_000));
+        var trade = new ProfessionType(w.EconomyCatalog.LocationTypeByProfession.First(kv => kv.Value == other.LocationType.Id).Key);
+        LifeOfferActs.AskJob(w, me, other, trade, before is { } b ? w.FindWorkplace(b) : null);
+        Assert.Equal(before, me.Employer);
+        var said = Say(arm, me, Only(w, me, LifeOfferActs.Job).Id, "accept");
+        Assert.True(said.IsSuccess, said.Error);
+        Assert.Equal(other.Id, me.Employer);
+    }
+
+    [Fact]
+    public void A_neighbours_fish_and_a_partnership_take_money_only_with_the_yes()
+    {
+        var (arm, me, _) = Own();
+        var w = arm.World;
+        me.CreditWallet(new Money(500));
+        var founder = w.Npcs.First(n => n.IsAlive && n.Id != me.Id && n.Household != me.Household && n.AgeYears(w.CurrentDate) > 20);
+        long wallet = me.Wallet.Amount;
+        LifeOfferActs.AskPartner(w, me, founder, 100);
+        Assert.Equal(wallet, me.Wallet.Amount);
+        Assert.True(Say(arm, me, Only(w, me, LifeOfferActs.Partner).Id, "accept").IsSuccess);
+        Assert.Equal(wallet, me.Wallet.Amount); // o dinheiro só sai quando a oficina abre
+        Assert.Equal(100, LifeOffers.Agreed(w, me, LifeOfferActs.Partner, founder.Id.Value)?.Amount);
+        LifeOfferActs.AskPartner(w, me, founder, 100_000_000);
+        Assert.True(LifeOffers.For(w, me).All(o => o.Kind != LifeOfferActs.Partner), "o sim que vale não é perguntado de novo");
+    }
+
+    [Fact]
+    public void An_orphan_goes_to_the_player_only_with_the_yes()
+    {
+        var (arm, me, _) = Own();
+        var w = arm.World;
+        var child = w.Npcs.Where(n => n.IsAlive && n.Household is not null && n.Household != me.Household && n.AgeYears(w.CurrentDate) < 8).OrderBy(n => n.Id.Value).First();
+        LifeOfferActs.AskOrphan(w, me, child);
+        Assert.NotEqual(me.Household, child.Household);
+        Assert.True(Say(arm, me, Only(w, me, LifeOfferActs.Orphan).Id, "accept").IsSuccess);
+        Assert.Equal(me.Household, child.Household);
+    }
+
+    [Fact]
+    public void Without_a_player_nothing_is_ever_proposed()
+    {
+        var arm = Village(2);
+        LifeOfferActs.AskCourtship(arm.World, Single(arm.World, Sex.Male), Single(arm.World, Sex.Female));
+        arm.Clock.Run(arm.World, 24 * 60);
+        Assert.Null(arm.World.LifeOffers);
+    }
+
+    [Theory]
+    [InlineData("village")]
+    [InlineData("vila-pequena")]
+    public void On_the_street_the_goal_says_who_is_there_and_the_order_moves_the_family_into_the_empty_house(string which)
+    {
+        WorldState w;
+        WorldClock clock;
+        if (which == "village") (w, clock) = (Village(1).World, new WorldClock(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSystems()));
+        else { (w, clock) = MenuWorlds.Load(which, 1); clock.Run(w, 48); }
+        var me = Pick(w);
+        var sink = new AllEvents();
+        Assert.True(new PlayerService(sink).Incarnate(w, me.Id, "alan").IsSuccess);
+        me.MarkPlayerCharacter("alan");
+        var ctx = new LivingWorld.Simulation.Scheduling.TickContext(w, w.Rng, w.Scheduler, sink);
+        var home = w.FindHousehold(me.Household!.Value)!;
+        var left = home.Dwelling!.Value;
+        home.Evict(w.CurrentDate.TotalHours);
+        foreach (var o in w.Households.Where(h => h.Dwelling == left).ToList()) o.Evict(w.CurrentDate.TotalHours);
+        var goal = PlayerGoals.Of(w, me).SingleOrDefault(g => g.Kind == "home.homeless");
+        Assert.NotNull(goal);
+        Assert.Contains("espera a sua decisão", goal.Reason, StringComparison.Ordinal);
+        if (!w.StreetsOn) return; // sem o bloco das ruas não há obra nem casa vazia a ocupar
+        var life = LifeRequests.ForSelf(w, me);
+        Assert.Contains(life, u => u.Id == "house-price");
+        var occupy = Assert.Single(life, u => u.Id == $"occupy:{left.Value}");
+        clock.Run(w, 24 * 8);
+        Assert.True(home.IsHomeless, "a mudança para a casa vazia é só uma proposta");
+        var said = PlayerInteractions.Interact(w, ctx, me, LifeRequests.Kind, 0, occupy.Id);
+        Assert.True(said.IsSuccess, said.Error);
+        Assert.Equal(left, home.Dwelling);
+    }
+
+    [Fact]
+    public void The_repair_of_the_players_house_waits_for_the_order_and_the_cost()
+    {
+        var (arm, me, _) = Own(pick: w => w.Npcs.First(n => n.IsAlive && n.Household is { } h && w.FindHousehold(h) is { Dwelling: not null } home && home.Head == n.Id
+            && home.Members.Count(m => w.FindNpc(m) is { IsAlive: true } p && p.AgeYears(w.CurrentDate) >= 14) == 1));
+        var w = arm.World;
+        if (!w.StreetsOn) return;
+        var house = w.FindBuilding(w.FindHousehold(me.Household!.Value)!.Dwelling!.Value)!;
+        house.TakeDamage(300);
+        RepairWorks.Start(w, arm.Ctx);
+        Assert.DoesNotContain(w.Ground!.Builds, b => b.Building == house.Id.Value);
+        var asked = Only(w, me, LifeOfferActs.Repair);
+        Assert.Contains("carteira", asked.Change, StringComparison.Ordinal);
+        Assert.True(Say(arm, me, asked.Id, "accept").IsSuccess);
+        Assert.Contains(w.Ground!.Builds, b => b.Building == house.Id.Value && b.Owner == me.Id.Value);
+    }
+}

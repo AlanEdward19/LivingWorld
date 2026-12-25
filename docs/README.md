@@ -13,6 +13,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Tempo real com jogador, ritmo por mundo, passo fino dos NPCs, dormir e acelerar (AD-197c) | [real-time-rhythm.md](domain/real-time-rhythm.md) |
 | Combate do jogador (alcance, recarga, esquiva, bloqueio; #234) e andar (rumo mantido, reconciliação, máscara de chão; #248) | [player-combat.md](domain/player-combat.md) · [player-walk.md](domain/player-walk.md) |
 | Personagem próprio sai do mundo e volta sem envelhecer; vida tomada retoma a vida; espectador; volta tardia (#63) | [player-life.md](domain/player-life.md) |
+| Quem decide pela pessoa do jogador: cuidado automático, aviso, propostas da vida e pedidos (#1187, #955, #1065, #1088) | [player-choices.md](domain/player-choices.md) |
 | Casa de verdade: parede em aresta, cômodos por função como catálogo do cenário, portas e móveis no cômodo certo (#226) | [house-rooms.md](domain/house-rooms.md) |
 | Necessidades e objetos da casa como dado: catálogo embutido, usos que andam até a peça, fila, parceiro que se cuida (#255) | [needs-and-objects.md](domain/needs-and-objects.md) |
 | Interações sociais como catálogo em dados: aceitação por termos, efeitos, par que lembra, iniciativa dos NPCs, relação visível (#259) | [social-interactions.md](domain/social-interactions.md) |

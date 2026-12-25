@@ -1,0 +1,64 @@
+extends "res://tests/test_base.gd"
+## #955, #1187: as propostas da vida na roda e nos avisos, e o personagem próprio que espera a ordem, ditos na tela.
+
+const LifeMenu := preload("res://Scenes/life_menu.gd")
+const Hud := preload("res://Scenes/player_hud.gd")
+const Frame := preload("res://Scenes/player_frame.gd")
+const VIEW := {"id": 4, "kind": "marriage", "text": "Rita quer casar com você.", "change": "Vocês passam a morar juntos.",
+	"deadline": "Faltam 40 dias; sem resposta no prazo, vale a recusa.", "untilMs": 1, "later": false}
+const ANSWERS := [{"id": "accept", "name": "Aceitar"}, {"id": "decline", "name": "Recusar"}, {"id": "later", "name": "Ver depois"}]
+
+
+func _offers() -> Array:
+	return [{"kind": "proposal", "id": 4, "label": VIEW.text, "verbs": ["accept", "decline", "later"], "resources": [], "uses": ANSWERS, "proposal": VIEW},
+		{"kind": "life", "id": 9, "label": "Rita", "verbs": ["court"], "resources": [], "uses": [{"id": "court", "name": "Pedir em namoro"}]},
+		{"kind": "life", "id": 0, "label": "Sua vida", "verbs": ["house-price"], "resources": [], "uses": [{"id": "house-price", "name": "Ver quanto custa uma casa"}]},
+		{"kind": "water", "id": 2, "label": "", "verbs": ["drink"], "resources": []}]
+
+
+func test_life_never_takes_the_place_of_the_main_action_and_everything_is_in_the_wheel() -> void:
+	var list: Array = Hud.menu_entries(_offers())
+	eq(String(list[0].verb), "drink")
+	eq(list.map(func(e): return String(e.text)).slice(1), ["Rita: pedir ▸", "Sua vida (1 proposta) ▸"])
+	var own: Array = LifeMenu.entries(list[2])
+	eq(own.map(func(e): return String(e.text)), ["Rita quer casar com você. ▸", "Ver quanto custa uma casa"])
+	var asked: Array = LifeMenu.entries(own[0])
+	check(String(asked[0].text).contains("morar juntos"), "diz o que muda antes de responder")
+	check(String(asked[1].text).contains("vale a recusa"), "diz o prazo e o que o silêncio faz")
+	eq(asked.slice(2).map(func(e): return [e.kind, e.id, e.verb]), [["proposal", 4, "accept"], ["proposal", 4, "decline"], ["proposal", 4, "later"]])
+	eq(LifeMenu.entries(list[1]).map(func(e): return [e.kind, e.id, e.verb]), [["life", 9, "court"]])
+
+
+func test_a_new_proposal_is_said_once_with_the_deadline() -> void:
+	var said := LifeMenu.notices([VIEW], "P")
+	check(String(said[4]).contains("P: responder") and String(said[4]).contains("40 dias"), str(said))
+	eq(LifeMenu.notices([VIEW.merged({"later": true}, true)], "P"), {})
+	eq(LifeMenu.notices(null, "P"), {})
+
+
+func test_the_own_character_says_it_waits_and_why_time_stopped() -> void:
+	var hud = Hud.new()
+	hud.is_active = true
+	var said: Array = []
+	var held: Array = []
+	var gone: Array = []
+	hud.warning.connect(func(t): said.append(t))
+	hud.held_warning.connect(func(t): held.append(t))
+	hud.warning_gone.connect(func(t): gone.append(t))
+	hud._note_own_care(false, false)
+	hud._note_own_care(false, true)
+	hud._note_own_care(false, true)
+	eq(said.size(), 1)
+	check(String(said[0]).contains("só faz o que você manda"), str(said))
+	eq(held, [Hud.HELD_TEXT])
+	eq(hud.free_will, false)
+	hud._note_own_care(true, false)
+	eq(gone, [Hud.HELD_TEXT])
+	eq(hud.free_will, true)
+	hud.free()
+	var frame = Frame.new()
+	frame.set_free_will(false, true)
+	check(frame.will_label.text.contains("espera a sua ordem"), frame.will_label.text)
+	frame.set_free_will(false)
+	check(frame.will_label.text.contains("Livre-arbítrio"), "o corpo possuído segue como era")
+	frame.free()

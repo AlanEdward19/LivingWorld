@@ -27,7 +27,7 @@ internal static class LifeOfferActs
 {
     internal const string Courtship = "courtship", Marriage = "marriage", Shotgun = "wed-pregnancy", Child = "child", Move = "move-city", Emigrate = "emigrate",
         Orphan = "orphan", Partner = "partner", Lend = "lend", Pawn = "pawn", Job = "job", Site = "site", Day = "day", House = "house", Repair = "repair",
-        Fish = "fish", Piece = "piece", Material = "material";
+        Fish = "fish", Piece = "piece", Material = "material", Idea = "idea";
 
     private const string FoodLoan = "food";
 
@@ -152,6 +152,22 @@ internal static class LifeOfferActs
         $"O mercado tem material para a peça que você está fazendo, por {Coins(cost)}.", "Com ele a peça fica pronta antes. Sem comprar, você busca o material na natureza.",
         amount: cost, subject: resource, place: units > 0 ? units.ToString(CultureInfo.InvariantCulture) : null, urgent: true);
 
+    /// <summary>#1187: o personagem próprio só passa as horas numa invenção se o jogador quis: a ideia vem como proposta e o sim vale para a tentativa seguinte.
+    /// <paramref name="what"/>: 1, um barco; 2, algo para carregar.</summary>
+    internal static bool Tries(WorldState world, Npc npc, bool rolled, int what)
+    {
+        if (!BodyCare.IsOwn(npc)) return rolled;
+        if (LifeOffers.Agreed(world, npc, Idea, null, what) is { } yes)
+        {
+            LifeOffers.Spend(world, yes);
+            return true;
+        }
+        if (rolled)
+            LifeOffers.Propose(world, Idea, npc, null, what == 1 ? "Você teve uma ideia para ir mais longe na água." : "Você teve uma ideia para carregar mais de uma vez.",
+                "Você passa horas na bancada e gasta material. Pode não dar certo.", subject: what);
+        return false;
+    }
+
     // ---------------------------------------------------------------- respostas
 
     /// <summary>O sim: faz o que foi proposto pela função do morador; nulo se deu certo, senão o motivo.</summary>
@@ -217,6 +233,9 @@ internal static class LifeOfferActs
                 if (npc.Wallet.Amount < offer.Amount) return $"faltam moedas: são {offer.Amount}";
                 if (offer.Place is { } units) return DesignWorkshop.BuyAgreed(world, npc, (int)offer.Subject, long.Parse(units, CultureInfo.InvariantCulture), offer.Amount);
                 LifeOffers.Agree(world, npc, Material, null, offer.Subject, offer.Amount, pledge);
+                return null;
+            case Idea:
+                LifeOffers.Agree(world, npc, Idea, null, offer.Subject, 0, now + 2L * world.Calendar.HoursPerMonth);
                 return null;
             default:
                 return "proposta desconhecida";
