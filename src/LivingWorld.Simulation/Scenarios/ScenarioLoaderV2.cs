@@ -192,6 +192,12 @@ public static class ScenarioLoaderV2
                 return Result<(WorldState, WorldClock)>.Fail("Players.Possession.PursuitMinutesValue: deve ficar entre 1 e 60");
             if (players?.Possession.SightingMinutesValue is < 1 or > 1440) // #1059
                 return Result<(WorldState, WorldClock)>.Fail("Players.Possession.SightingMinutesValue: deve ficar entre 1 e 1440");
+            if (players is { Time.EarlyNeedDeficit: { } early } && (early < 1 || early > players.Time.CriticalNeedDeficit)) // #1187
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Time.EarlyNeedDeficit: deve ficar entre 1 e {players.Time.CriticalNeedDeficit} (CriticalNeedDeficit)");
+            if (players?.Time.EarlyColdNightC is { } chill && !(chill >= 0 && chill <= 30)) // #1187
+                return Result<(WorldState, WorldClock)>.Fail("Players.Time.EarlyColdNightC: deve ficar entre 0 e 30 °C");
+            if (players?.Offers?.Problem() is { } unfair) // #955
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Offers.{unfair}");
             if (players?.Impact?.Validate() is { } unfit) // #1191
                 return Result<(WorldState, WorldClock)>.Fail(unfit);
             if (players?.Fast?.Validate(players.Impact is not null) is { } wrong) // #1163

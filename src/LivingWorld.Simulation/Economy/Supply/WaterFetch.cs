@@ -336,6 +336,7 @@ public static class WaterFetch
     internal static bool SipAtHome(WorldState world, Npc npc, ActionType chosen, long nightHours, long now)
     {
         if (!world.NaturalWaterRules.Fetch.DrinkAtMealLine || !On(world)) return false;
+        if (npc.ControlledAction == ActionType.Idle && Players.BodyCare.Waits(world, npc)) return false; // #1187: beber é escolha do jogador
         int thirst = npc.ThirstAt(now);
         bool urgent = 100 - thirst > world.NeedsRules.UrgencyThreshold;
         if (npc.CurrentAction == ActionType.Sleep && chosen == ActionType.Sleep && !(urgent && npc.ExtraNeeds is not null)) return false; // dormindo não bebe; #1141: a sede urgente acorda quem vive com o corpo do catálogo (a fraqueza emendava um sono no outro e a pessoa morria com o pote ao lado)

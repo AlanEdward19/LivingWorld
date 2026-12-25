@@ -857,6 +857,8 @@ static func run(app: Node, steps: Array) -> void:
 			"playermenu": # #1189: abre o menu da pessoa (`playermenu:time` o do relógio)
 				if arg == "time":
 					app.player_menu.open_time()
+				elif arg == "life": # #955: a vida do personagem e as propostas
+					app.player_hud.open_life()
 				else:
 					app.player_menu.open()
 			"ruler": # #535: a régua do tempo como cada modo a mostra (rótulos, degrau marcado, dica); `ruler:open` abre o seletor do observador

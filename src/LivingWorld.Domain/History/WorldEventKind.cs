@@ -686,6 +686,12 @@ public enum WorldEventKind
     /// <summary>#1163: alguém viu passar quem corre rápido demais — payload: <c>quem viu|quem corria (-1 = só viu um rastro)|x|y|velocidade em m/s</c>.</summary>
     StreakSeen,
 
+    /// <summary>#955: a vida propôs algo a quem um jogador conduz — payload: <c>npcId|tipo|quemPropõe (0 = ninguém)|valor</c>.</summary>
+    LifeProposalMade,
+
+    /// <summary>#955: a resposta — payload: <c>npcId|tipo|quemPropôs|aceitou, recusou ou sem-resposta</c>.</summary>
+    LifeProposalAnswered,
+
     /// <summary>#96: uma prática virou ofício (ou um ofício esquecido voltou) — payload: <c>ofícioId|habilidadeId|cidadeId|fundadorId|chave</c>.</summary>
     TradeEmerged,
 

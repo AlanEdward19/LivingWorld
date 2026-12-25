@@ -195,8 +195,13 @@ public static class FishingOuting
         near.Sort((a, b) => a.Days != b.Days ? a.Days.CompareTo(b.Days) : a.Id.CompareTo(b.Id)); // quem tem menos comida em casa primeiro
         foreach (var (_, _, other) in near)
         {
-            if (Grown(world, other, price) is not { } buyer) continue;
+            if ((Grown(world, other, price, free: true) ?? Grown(world, other, price)) is not { } buyer) continue;
             long units = Math.Min(Math.Min(spare, other.Members.Count - other.Stock.GetValueOrDefault(fish)), buyer.Wallet.Amount / price);
+            if (buyer.ControllerId is not null) // #1088: a carteira de quem um jogador conduz só abre se ele quiser: o vizinho oferece
+            {
+                if (units > 0) LivingWorld.Simulation.Players.LifeOfferActs.AskFish(world, buyer, seller, units, units * price);
+                continue;
+            }
             if (units <= 0 || !buyer.TryDebitWallet(new Money(units * price)).IsSuccess) continue;
             seller.CreditWallet(new Money(units * price));
             home.Withdraw(fish, units);
@@ -207,12 +212,27 @@ public static class FishingOuting
         }
     }
 
+    /// <summary>#1088: o peixe que o vizinho ofereceu e o jogador aceitou, pelo preço dito; o motivo, se já não dá.</summary>
+    internal static string? BuyOffered(WorldState world, Npc buyer, Npc seller, long units, long cost)
+    {
+        var fish = new ResourceType(world.InventionRules!.Cargo!.FishResourceId);
+        if (buyer.Household is not { } to || world.FindHousehold(to) is not { } home || seller.Household is not { } from || world.FindHousehold(from) is not { } theirs
+            || theirs.Stock.GetValueOrDefault(fish) < units) return "o vizinho já não tem o peixe";
+        if (!buyer.TryDebitWallet(new Money(cost)).IsSuccess) return $"faltam moedas: custa {cost}";
+        seller.CreditWallet(new Money(cost));
+        theirs.Withdraw(fish, units);
+        home.Deposit(fish, units);
+        world.InventionTally.FishSold += units;
+        world.InventionTally.FishCoins += cost;
+        return null;
+    }
+
     /// <summary>O crescido da casa com mais moeda (empate no menor id), com pelo menos <paramref name="coins"/>.</summary>
-    private static Npc? Grown(WorldState world, Household home, long coins)
+    private static Npc? Grown(WorldState world, Household home, long coins, bool free = false)
     {
         Npc? best = null;
         foreach (var id in home.Members)
-            if (world.FindNpc(id) is { IsAlive: true } npc && npc.Wallet.Amount >= coins
+            if (world.FindNpc(id) is { IsAlive: true } npc && npc.Wallet.Amount >= coins && !(free && npc.ControllerId is not null)
                 && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder
                 && (best is null || npc.Wallet.Amount > best.Wallet.Amount || (npc.Wallet.Amount == best.Wallet.Amount && npc.Id.Value < best.Id.Value)))
                 best = npc;
