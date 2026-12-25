@@ -1,9 +1,6 @@
-using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Players;
@@ -11,7 +8,6 @@ using LivingWorld.Tests.Unit.Extraordinary.Realtime;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerClimbTests;
 using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
-using static LivingWorld.Tests.Unit.Players.PlayerWalkTests;
 
 namespace LivingWorld.Tests.Unit.Players;
 

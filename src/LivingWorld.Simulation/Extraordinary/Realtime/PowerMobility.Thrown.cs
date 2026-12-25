@@ -4,7 +4,6 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 

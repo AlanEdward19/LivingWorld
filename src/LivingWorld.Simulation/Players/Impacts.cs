@@ -201,7 +201,16 @@ public static class Impacts
         if (how != ThrownHow.Step) rest = Math.Max(rest, Math.Max(senseless, lying) - land); // quem já estava no chão não se levanta antes por ter apanhado de novo
         var body = new ThrownBody(how, cause, now, land, land + rest, (long)Math.Round(from.X * FinePose.PerCell), (long)Math.Round(from.Y * FinePose.PerCell), course.Legs)
         {
-            FromCm = Cm(height), WayX = wayX, WayY = wayY, By = by?.Id.Value, Cmps = Cm(mps), Harm = (int)Math.Round(harm), ShockCmps = Cm(worst), Building = building, Defended = defended, Out = faints || senseless > land,
+            FromCm = Cm(height),
+            WayX = wayX,
+            WayY = wayY,
+            By = by?.Id.Value,
+            Cmps = Cm(mps),
+            Harm = (int)Math.Round(harm),
+            ShockCmps = Cm(worst),
+            Building = building,
+            Defended = defended,
+            Out = faints || senseless > land,
         };
         Keep(world, ctx, npc, body);
         if (Math.Round(first) >= 1) Wound(world, ctx, npc, by, body with { Harm = (int)Math.Round(first) });

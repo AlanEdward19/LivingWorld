@@ -3,7 +3,6 @@ using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure;
 using LivingWorld.Infrastructure.Records;
 using LivingWorld.Simulation.Core;
@@ -333,8 +332,14 @@ public class ImpactTests
         Push(a, a.Other, 1, 0, a.Other.Weight * 9, by: a.Hero);
         a.Fast(200);
         var hash = a.Hash();
-        var back = RestoredWorld.Of(new SnapshotBlocks(new WorldSnapshotRecord { Tick = a.World.CurrentDate.TotalHours, Json = WorldSnapshot.Serialize(a.World), CanonicalHash = hash, VolatileHash = "",
-            Binary = binary ? PositionalSnapshot.EncodeFull(a.World, out _) : null }, null, false, [])).World;
+        var back = RestoredWorld.Of(new SnapshotBlocks(new WorldSnapshotRecord
+        {
+            Tick = a.World.CurrentDate.TotalHours,
+            Json = WorldSnapshot.Serialize(a.World),
+            CanonicalHash = hash,
+            VolatileHash = "",
+            Binary = binary ? PositionalSnapshot.EncodeFull(a.World, out _) : null
+        }, null, false, [])).World;
         var raw = binary ? PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(a.World, out _)) : WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(raw)); // a volta completa ainda põe no lugar quem a cena de teste tirou de casa: ali se confere o corpo
         var thrown = back.FindNpc(a.Other.Id)!.Combat!.Thrown!;
