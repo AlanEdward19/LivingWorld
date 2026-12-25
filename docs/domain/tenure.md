@@ -45,10 +45,10 @@ quando chega e na última semana, a barra e a lista de metas (`homeNotice` em `G
   casa, sem acréscimo, e má fama para o devedor. Quem falha de novo dá calote.
 - A reabertura da oficina pode trazer sócio novo; as cotas de antes encolhem na proporção.
 
-**Por que quase ninguém perde a casa por dívida.** Em 20 vilas × 100 anos (23/12/2026) nenhuma foi penhorada, e não é
-defeito: a casa só entra em garantia quando a oficina sozinha não cobre o empréstimo de abrir ou reabrir. Foram 17
-desses em 6.575 empréstimos, e os 17 foram quitados. O resto é comida fiada (6.514) e giro (44), que não levam casa.
-Os 82 calotes não eram de abertura: 38 de quem parou de pagar e 44 de quem morreu devendo. A penhora existe para o caso raro, e o teste
+**Por que quase ninguém perde a casa por dívida.** Em 20 vilas × 100 anos (25/12/2026) nenhuma foi penhorada, e não é
+defeito: a casa só entra em garantia quando a oficina sozinha não cobre o empréstimo de abrir ou reabrir. Foram 36
+desses em 9.323 empréstimos, dois com a casa em garantia, e nenhum a levou. O resto é comida fiada (9.280) e
+giro (7), que não levam casa. A penhora existe para o caso raro, e o teste
 `A_defaulted_pledge_gives_the_house_to_the_lender_and_the_family_is_housed_within_the_notice` a mostra inteira.
 
 ## O que se vê e se mede
