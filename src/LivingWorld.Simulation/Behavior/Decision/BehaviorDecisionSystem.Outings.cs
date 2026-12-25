@@ -29,7 +29,7 @@ public sealed partial class BehaviorDecisionSystem
         if (LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is { } custom) // #149: na hora do costume, lá; quem já chegou fica
         {
             if (custom == npc.CurrentLocation) return null;
-            _leisure = (world, npc.Id.Value, world.CurrentDate.TotalHours, npc.CurrentLocation, custom);
+            _leisure = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, custom);
             return custom;
         }
         if (LivingWorld.Simulation.Objects.SocialOuting.CalledBackSoon(world, npc, world.CurrentDate.TotalMilliseconds)) return null; // #508: a casa o chamaria de volta antes de a saída valer a pena: fica
