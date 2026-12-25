@@ -206,8 +206,8 @@ public class ImpactTests
         Assert.True(a.Service.Walk(a.World, "alan", 1, 0).IsSuccess);
     }
 
-    /// <summary>#1187: largar o corpo no ar ou no chão não prende ninguém. A pessoa possuída cai, levanta e volta à própria vida; o personagem próprio
-    /// sai do mundo com a queda parada e a termina quando volta. Quem o jogador passa a conduzir atende na hora.</summary>
+    /// <summary>#1187: largar o corpo no ar ou no chão não prende ninguém. A pessoa possuída cai, levanta e volta à própria vida, e quem o jogador
+    /// passa a conduzir atende na hora.</summary>
     [Theory]
     [InlineData("soltar", false)]
     [InlineData("soltar", true)]
@@ -215,8 +215,6 @@ public class ImpactTests
     [InlineData("sair", true)]
     [InlineData("trocar", false)]
     [InlineData("trocar", true)]
-    [InlineData("próprio sai", false)]
-    [InlineData("próprio sai", true)]
     public void Leaving_the_body_in_the_air_or_on_the_ground_leaves_nobody_stuck(string how, bool landed)
     {
         var a = Arena();
@@ -226,15 +224,12 @@ public class ImpactTests
         Place(a.World, a.Hero, from);
         Place(a.World, a.Other, new CellCoord(o.X, o.Y));
         a.Hero.SetBody(1.75, 70, 30);
-        bool own = how == "próprio sai";
-        if (own) a.Hero.MarkPlayerCharacter("alan");
         a.Fast(0);
         Push(a, a.Hero, 1, 0, a.Hero.Weight * 7);
         var thrown = a.Hero.Combat!.Thrown!;
         a.Fast(landed ? (int)(thrown.LandMs - thrown.StartMs) + 100 : 100);
         Assert.True(Impacts.Down(a.World, a.Hero));
         Assert.Equal(landed, a.Hero.Combat!.Thrown!.Landed);
-        int health = a.Hero.Health;
 
         if (how == "trocar") Assert.True(a.Service.Switch(a.World, a.Other.Id, "alan").IsSuccess);
         else if (how == "soltar") Assert.True(a.Service.ReleaseDead(a.World, "alan").IsSuccess);
@@ -242,22 +237,10 @@ public class ImpactTests
         if (how == "trocar") Assert.True(a.Service.Walk(a.World, "alan", 1, 0).IsSuccess);
         a.Fast((int)(thrown.UpMs - thrown.StartMs) + 500);
 
-        if (own)
-        {
-            Assert.True(a.Hero is { IsAway: true, IsAlive: true });
-            Assert.Equal((health, landed), (a.Hero.Health, a.Hero.Combat!.Thrown!.Landed)); // fora do mundo nada acontece com ele
-            Assert.True(a.Service.Incarnate(a.World, a.Hero.Id, "alan").IsSuccess);
-            Assert.True(Impacts.Down(a.World, a.Hero));
-            a.Fast((int)(thrown.UpMs - thrown.StartMs) + 500);
-            Assert.True(a.Service.Walk(a.World, "alan", 1, 0).IsSuccess);
-        }
-        else Assert.Null(a.Hero.ControllerId);
+        Assert.Null(a.Hero.ControllerId);
         Assert.Null(a.Hero.Combat?.Thrown);
         Assert.False(PowerCombat.IsHeld(a.World, a.Hero));
         Assert.True(a.Hero.IsAlive);
-        if (!own) return;
-        a.Service.Walk(a.World, "alan", 0, 0);
-        Rests(a, a.Hero);
     }
 
     [Fact]

@@ -266,17 +266,6 @@ public static class Impacts
         ctx.ScheduleEventAtMs(Math.Max(body.UpMs, body.LandMs + 1), ImpactSystem.SystemName, $"up|{npc.Id.Value}|{body.StartMs}");
     }
 
-    /// <summary>#63: o personagem próprio saiu do jogo em pleno impacto: a queda parou com ele (<see cref="ImpactSystem"/>) e continua do mesmo ponto na volta.</summary>
-    internal static void Resume(WorldState world, TickContext ctx, Npc npc, long awayMs)
-    {
-        if (npc.Combat?.Thrown is not { } t || t.UpMs <= world.CurrentDate.TotalMilliseconds - awayMs) return;
-        Keep(world, ctx, npc, t with
-        {
-            StartMs = t.StartMs + awayMs, LandMs = t.LandMs + awayMs, UpMs = t.UpMs + awayMs,
-            Legs = t.Legs.Select(l => l with { EndMs = l.EndMs + awayMs }).ToArray(),
-        });
-    }
-
     // --- onde o corpo está ---
 
     /// <summary>O ponto (células) e a altura (m) do corpo que um impacto está movendo; nulo parado.</summary>
@@ -434,7 +423,7 @@ public sealed class ImpactSystem : ISimulationSystem
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
     {
         if (evt.Payload?.Split('|') is not [var kind, var who, var since, .. var rest] || !long.TryParse(who, out long id) || !long.TryParse(since, out long started)
-            || world.FindNpc(new NpcId(id)) is not { IsAlive: true, IsAway: false } npc) return; // fora do mundo o corpo não anda: a volta retoma a queda
+            || world.FindNpc(new NpcId(id)) is not { IsAlive: true } npc) return;
         if (kind == "land") Impacts.Land(world, ctx, npc, started);
         else if (kind == "up" && npc.Combat?.Thrown is { } t && t.UpMs <= world.CurrentDate.TotalMilliseconds) Impacts.GetUp(world, ctx, npc, started);
         else if (kind == "help" && rest is [var aid] && long.TryParse(aid, out long helperId) && world.FindNpc(new NpcId(helperId)) is { IsAlive: true } helper)
