@@ -122,6 +122,7 @@ public static class SignificanceCalculator
             [WorldEventKind.SupportPaid] = 0.20, // AD-165: sustento mensal de rotina
             [WorldEventKind.Hired] = 0.35,
             [WorldEventKind.Fired] = 0.40,
+            [WorldEventKind.WageChanged] = 0.20, // #170
             [WorldEventKind.Emigrated] = 0.55,
             [WorldEventKind.WageUnpaid] = 0.45,
             [WorldEventKind.LifeProposalMade] = 0.05, // #955: o que aconteceu depois tem o fato próprio (o casamento, a mudança)
@@ -129,7 +130,13 @@ public static class SignificanceCalculator
             [WorldEventKind.DayJobTaken] = 0.15, // #172
             [WorldEventKind.DayJobEnded] = 0.10,
             [WorldEventKind.MovedForWork] = 0.45,
+            [WorldEventKind.PropertyTransferred] = 0.35, // #171
+            [WorldEventKind.HouseOccupied] = 0.20,
+            [WorldEventKind.LandRentPaid] = 0.10,
+            [WorldEventKind.DebtJudged] = 0.45,
             [WorldEventKind.ProfitDrawn] = 0.10, // retirada mensal de rotina (AD-144)
+            [WorldEventKind.HomeWaresBought] = 0.05, // #168: compra de casa
+            [WorldEventKind.CommonsShared] = 0.15,
             [WorldEventKind.VentureFounded] = 0.60, // alguém abriu o próprio negócio (AD-152)
             [WorldEventKind.LoanGranted] = 0.20, // AD-155: empréstimo (o de comida é rotina)
             [WorldEventKind.LoanRepaid] = 0.15,

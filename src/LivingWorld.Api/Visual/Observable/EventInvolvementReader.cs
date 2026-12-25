@@ -81,6 +81,7 @@ public static class EventInvolvementReader
             WorldEventKind.DesignSold => new(SubjectId: L(0), OtherId: L(1), DesignId: (int?)L(2), Amount: L(3)),
             WorldEventKind.LeavingsLeft => new(LeavingId: L(0), SubjectId: L(1), HouseholdId: L(2), Amount: L(6)),
             WorldEventKind.LeavingsCollected => new(LeavingId: L(0), SubjectId: L(1), OtherId: L(2), Amount: L(3), Outcome: S(5)),
+            WorldEventKind.WageChanged => new(WorkplaceId: L(0)), // #170
             WorldEventKind.Hired or WorldEventKind.Fired => new(SubjectId: L(0), WorkplaceId: L(1)),
             WorldEventKind.OutbreakStarted => new(SubjectId: L(1), CityId: S(2)),
             WorldEventKind.OutbreakEnded => new(CityId: S(1)),
@@ -91,6 +92,8 @@ public static class EventInvolvementReader
             WorldEventKind.HouseholdQuarantined => new(HouseholdId: L(0), SubjectId: L(1), OtherId: L(2)),
             WorldEventKind.ProfitDrawn or WorldEventKind.WorkplaceBankrupt => new(WorkplaceId: L(0), SubjectId: L(1), Amount: L(2)),
             WorldEventKind.VentureFounded => new(WorkplaceId: L(0), SubjectId: L(1)),
+            WorldEventKind.HomeWaresBought => new(HouseholdId: L(0), WorkplaceId: L(1), Amount: L(4)), // #168
+            WorldEventKind.CommonsShared => new(CityId: S(0), Amount: L(1)),
             // AD-184: eventos de obra com o id da obra, a cidade e o que ela levanta (a célula vai na posição do evento)
             WorldEventKind.BuildWorkStarted or WorldEventKind.WorkStalled or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialShort
                 => new(WorkId: L(0), CityId: S(1), Outcome: S(2)),
@@ -102,6 +105,10 @@ public static class EventInvolvementReader
             WorldEventKind.BuildWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: S(2), BuildingId: L(5)),
             WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned
                 => new(WellId: L(0), CityId: S(1), Outcome: S(2), Motive: S(5)), // #194
+            WorldEventKind.PropertyTransferred => new(SubjectId: L(3), BuildingId: S(0) == "casa" ? L(1) : null, Outcome: S(4), Amount: L(5), CityId: S(6)), // #171
+            WorldEventKind.HouseOccupied => new(BuildingId: L(0), HouseholdId: L(1), Outcome: S(3), Amount: L(4)),
+            WorldEventKind.LandRentPaid => new(SubjectId: L(1), WorkplaceId: L(2), Outcome: S(5), Amount: L(3)),
+            WorldEventKind.DebtJudged => new(SubjectId: L(1), Outcome: S(5), Amount: L(3)),
             WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: "calcamento"),
             WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded => new(SubjectId: L(0), Outcome: S(1)), // #172
             WorldEventKind.LifeProposalMade or WorldEventKind.LifeProposalAnswered => new(SubjectId: L(0), Outcome: S(3)), // #955

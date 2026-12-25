@@ -920,6 +920,9 @@ func refit_near_posts() -> void:
 func _work_spot(actor, spot: Vector3, offsets: Dictionary) -> Vector3:
 	actor.work_yaw = NAN
 	actor.work_arc = SwingRoom.FULL
+	if actor.driven: # #678: ele confere o golpe a cada rumo da câmera, com os obstáculos daqui
+		actor.street_near = room.obstacles
+		actor.forget_near()
 	if actor._tool_kind == "":
 		return spot
 	var cell: Vector2i = actor.cell

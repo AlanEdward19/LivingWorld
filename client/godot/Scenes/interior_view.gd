@@ -1355,6 +1355,7 @@ func _set_fade(walls: Array, opacity: float) -> void:
 ## O boneco segue filho do mundo e movido por ele; a casa só mexe na altura e nunca o libera (`free`).
 var guided_id := -1
 var _adopted: Node3D = null
+var _guided_use: Dictionary = {} ## #678: a peça que o corpo do jogador usa (`_use_of`)
 
 
 func guide_body(id: int, from_actor: Node3D, level: int) -> Node3D:
@@ -1363,6 +1364,7 @@ func guide_body(id: int, from_actor: Node3D, level: int) -> Node3D:
 	guided_id = id
 	_adopted = from_actor
 	from_actor.driven = true
+	from_actor.house_near = _around_guided # #678
 	from_actor.set_self(true)
 	from_actor.show_if(true)
 	place_guided(level)
@@ -1383,6 +1385,8 @@ func adopt_switched(id: int, actor: Node3D, level: int) -> void:
 func release_guided() -> void:
 	if _adopted != null and is_instance_valid(_adopted):
 		_set_height(_adopted, Grid.lift_at(_adopted.position.x, _adopted.position.z)) # #1243: o da casa já não serve na encosta
+		_adopted.house_near = Callable()
+		_adopted.forget_near()
 	_adopted = null
 	guided_id = -1
 
@@ -1411,6 +1415,8 @@ func set_occupants(occupants: Array) -> void:
 		wanted[id] = occupant
 		if id == guided_id:
 			if _adopted != null and is_instance_valid(_adopted):
+				_guided_use = _use_of(occupant, id, -1 if occupant.get("action") == null else int(occupant.action), _floor_of(occupant), rank)
+				_adopted.forget_near()
 				_apply_thought(_adopted, occupant) # #271: o balão do corpo do jogador também vem do motor
 				if _adopted.has_method("apply_outfit"):
 					_adopted.apply_outfit(occupant.get("outfit")) # #316: a roupa que o corpo do jogador veste (trocou no guarda-roupa: muda aqui)
@@ -1436,6 +1442,8 @@ func set_occupants(occupants: Array) -> void:
 		var entering: bool = actor.use_pose != String(use.pose)
 		if actor.action != action or actor.use_pose != String(use.pose):
 			actor.set_action(action, _labels, String(use.pose))
+		if use.active and actor.base_pose() == "work" and actor._tool_kind != "" and not actor.driven:
+			use.position += _step_aside(actor, level, use)
 		actor.enable_bed(not use.active) # a cama do catálogo substitui a do NPC
 		actor.use_boxes = anchor_boxes(use.position, use.facing) if use.active else [] # #589: senta, deita e se apoia no que a peça mede
 		_apply_thought(actor, occupant)
@@ -1453,7 +1461,7 @@ func set_occupants(occupants: Array) -> void:
 				actor.place(use.position if use.active else Grid.flat(cell, level * Grid.floor_height()))
 				actor.rotation.y = use.facing if use.active else actor.rotation.y
 			actor.rest_yaw = use.facing if use.active else NAN
-			_fit_work(actor, cell, level, use.active)
+			_fit_work(actor, cell, level, use)
 			_apply_social(actor, occupant.get("social"))
 		actor.set_meta("floor", level)
 	bodies.sort_custom(func(a, b): return String(a[1].pose) == "fallen" and String(b[1].pose) != "fallen") # quem caiu primeiro: quem acode mira nele
@@ -1468,31 +1476,66 @@ func set_occupants(occupants: Array) -> void:
 
 
 ## #673: dentro da casa a regra é a da rua: quem trabalha com ferramenta sem peça própria vira (ou dá um passo na célula) para o golpe não
-## entrar em parede nem móvel; na peça do ofício (a bigorna, a bancada) o lugar e o rumo são os dela, e só o arco encurta se a parede está perto.
-func _fit_work(actor, cell: Vector2i, level: int, at_piece: bool) -> void:
+## entrar em parede nem móvel; na peça do ofício (a bigorna, a bancada) o lugar e o rumo são os dela: o arco encurta, ou a ferramenta fica de lado, se a parede ou o móvel
+## vizinho está perto (#678).
+func _fit_work(actor, cell: Vector2i, level: int, use: Dictionary) -> void:
 	actor.work_yaw = NAN
 	actor.work_arc = SwingRoom.FULL
 	if actor.base_pose() != "work" or actor._tool_kind == "":
 		return
 	var here := Vector2(actor.spot().x, actor.spot().z)
-	if at_piece:
-		here = Vector2(actor._to.x, actor._to.z) if actor.is_moving() else here
-	var near := Rect2(here - Vector2(1.5, 1.5), Vector2(3, 3))
-	var rects: Array[Rect2] = []
-	for rect: Rect2 in _panels.get(level, []):
-		if near.intersects(rect):
-			rects.append(rect)
-	if at_piece:
-		actor.work_arc = SwingRoom.BRIEF if SwingRoom.hits(actor.swing().full, here, actor.rest_yaw, actor.scale.x, rects) else SwingRoom.FULL
-		return
-	for rect: Rect2 in furniture_near(here, 1.5, actor.body_top(), level):
-		rects.append(rect)
+	if use.active and actor.is_moving():
+		here = Vector2(actor._to.x, actor._to.z)
+	var rects := _obstacles(here, actor.body_top(), level, use)
 	if rects.is_empty():
+		return
+	if use.active:
+		actor.work_yaw = actor.rest_yaw # só levanta a ferramenta depois de chegar e virar
+		actor.work_arc = SwingRoom.arc_at(actor.swing(), here, actor.rest_yaw, actor.scale.x, rects)
 		return
 	var stance := SwingRoom.stance(actor.swing(), here, wrapf(actor.npc_id * 2.4, -PI, PI), actor.scale.x, rects, SwingRoom.steps_of(cell))
 	actor.work_yaw = stance.yaw
 	actor.work_arc = stance.arc
 	actor.place(Vector3(stance.spot.x, actor.spot().y, stance.spot.y))
+
+
+## #678: na peça do ofício encostada num canto, o passo de lado (poucos centímetros, ainda de frente para ela) em que o golpe maior cabe.
+const ASIDE: Array[float] = [0.0, 0.06, -0.06, 0.12, -0.12]
+func _step_aside(actor, level: int, use: Dictionary) -> Vector3:
+	var here := Vector2(use.position.x, use.position.z)
+	var rects := _obstacles(here, actor.body_top(), level, use)
+	var side := Vector2(cos(use.facing), -sin(use.facing))
+	var best := 0.0
+	var best_arc := SwingRoom.HANDS + 1
+	for step in ASIDE:
+		var at := here + side * step
+		var arc := SwingRoom.arc_at(actor.swing(), at, use.facing, actor.scale.x, rects)
+		if arc < best_arc and (step == 0.0 or not SwingRoom.hits(SwingRoom.BODY, at, use.facing, actor.scale.x, rects)):
+			best = step
+			best_arc = arc
+	return Vector3(side.x, 0.0, side.y) * best
+
+
+## #678: as paredes e os móveis do andar `level` em volta de `here`, menos a peça em uso (`use`): nela a ferramenta bate de propósito.
+func _obstacles(here: Vector2, top: float, level: int, use: Dictionary) -> Array[Rect2]:
+	var near := Rect2(here - Vector2(1.5, 1.5), Vector2(3, 3))
+	var rects: Array[Rect2] = []
+	for rect: Rect2 in _panels.get(level, []):
+		if near.intersects(rect):
+			rects.append(rect)
+	for rect: Rect2 in furniture_near(here, 1.5, top, level):
+		if not (use.get("active", false) and rect.grow(0.01).has_point(Vector2(use.base.x, use.base.z))):
+			rects.append(rect)
+	return rects
+
+
+## #678: o mesmo em volta do corpo do jogador na casa em foco, no chão do mundo (ele segue filho do mundo).
+func _around_guided(at: Vector2) -> Array[Rect2]:
+	var shift := Vector2(global_position.x, global_position.z)
+	var rects := _obstacles(at - shift, _adopted.body_top(), int(_adopted.get_meta("floor", 0)), _guided_use)
+	for i in rects.size():
+		rects[i].position += shift
+	return rects
 
 
 ## #589: as peças perto do lugar do uso `at` (local da casa, no chão do andar) medidas no referencial dele (giro `yaw`, +z à frente de quem
@@ -1763,7 +1806,7 @@ func _floor_of(occupant: Dictionary) -> int:
 ## (sem objeto, sem peça colocada neste andar ou sem ponto de uso) = posição e pose de sempre. #237: o ponto de uso gira com a peça
 ## (o motor a vira para a parede) e o corpo deitado fica centrado nele, sobre a cama.
 func _use_of(occupant: Dictionary, npc_id: int, action: int, level: int, rank: Dictionary) -> Dictionary:
-	var none := {"active": false, "position": Vector3.ZERO, "facing": 0.0, "pose": "", "object": ""}
+	var none := {"active": false, "position": Vector3.ZERO, "facing": 0.0, "pose": "", "object": "", "base": Vector3.ZERO}
 	var object_id = occupant.get("usingObject")
 	if object_id == null or not _use_slots.has(String(object_id)):
 		return none
@@ -1783,7 +1826,7 @@ func _use_of(occupant: Dictionary, npc_id: int, action: int, level: int, rank: D
 	var offset: Array = point.offset
 	var side := _bed_side(String(object_id), order, int(_use_totals.get(npc_id, 1)), 1 if under >= 0 else slots.size())
 	var base: Vector3 = slot.base + Basis(Vector3.UP, float(slot.yaw)) * Vector3(float(offset[0]) + side, float(offset[1]), float(offset[2]))
-	return {"active": true, "position": base, "facing": float(slot.yaw) + deg_to_rad(float(point.get("facing", 0.0))), "pose": point.get("pose", ""), "object": String(object_id)}
+	return {"active": true, "position": base, "facing": float(slot.yaw) + deg_to_rad(float(point.get("facing", 0.0))), "pose": point.get("pose", ""), "object": String(object_id), "base": slot.base}
 
 
 ## #320: o estado do corpo que o motor serve (`body`: {state: fainted|aiding|retching, label, pose: fallen|kneel|retch, with}); {} sem estado ou com pose

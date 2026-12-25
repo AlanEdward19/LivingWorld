@@ -26,7 +26,7 @@ namespace LivingWorld.Simulation.Players;
 /// mesma regra) e o não. O texto diz quem propõe, o que muda e quanto custa.</summary>
 internal static class LifeOfferActs
 {
-    internal const string Courtship = "courtship", Marriage = "marriage", Shotgun = "wed-pregnancy", Child = "child", Move = "move-city", Emigrate = "emigrate",
+    internal const string Debt = "debt", Courtship = "courtship", Marriage = "marriage", Shotgun = "wed-pregnancy", Child = "child", Move = "move-city", Emigrate = "emigrate",
         Orphan = "orphan", Partner = "partner", Lend = "lend", Pawn = "pawn", Job = "job", Site = "site", Day = "day", House = "house", Repair = "repair",
         Fish = "fish", Piece = "piece", Material = "material", Idea = "idea", Lodging = "lodging";
 
@@ -129,11 +129,37 @@ internal static class LifeOfferActs
 
     // ---------------------------------------------------------------- casa
 
-    internal static void AskHouse(WorldState world, Household household, Building house)
+    /// <summary>A casa vazia para quem está na rua, ou (com <paramref name="leaveBy"/>) para quem recebeu ordem de sair: o trato e quanto custa.</summary>
+    internal static void AskHouse(WorldState world, Npc npc, Building house, Economy.Tenure.HomeOffer? deal, long leaveBy = 0) =>
+        LifeOffers.Propose(world, House, npc, null, leaveBy > 0 ? "Há uma casa vazia na cidade, e vocês têm de sair de onde moram." : "Há uma casa vazia na cidade, e a sua família está na rua.",
+            TermsOf(deal), amount: deal is { } d ? d.Price + d.Rent : 0, subject: house.Id.Value, untilTick: leaveBy > 0 ? leaveBy : null);
+
+    /// <summary>#171: o que muda ao entrar na casa, no trato do dono dela.</summary>
+    internal static string TermsOf(Economy.Tenure.HomeOffer? deal) => deal switch
     {
-        foreach (var npc in Adults(world, household))
-            LifeOffers.Propose(world, House, npc, null, "Há uma casa vazia na cidade, e a sua família está na rua.",
-                "Vocês se mudam para ela sem pagar nada, e ela passa a ser de vocês.", subject: house.Id.Value);
+        { Kind: "venda" } sale => $"Vocês compram a casa por {Coins(sale.Price)}, da sua carteira e da família, e ela passa a ser sua.",
+        { Kind: "aluguel" } let => $"Vocês alugam a casa por {Coins(let.Rent)} por mês, que saem da carteira da família. Com o aluguel atrasado, têm de sair.",
+        { Kind: "familia" } => "A casa é de um parente: vocês moram lá sem pagar.",
+        { Kind: "abrigo" } => "A casa é da cidade, que abriga vocês sem cobrar.",
+        { Kind: "propria" } => "A casa já é da sua família: vocês se mudam sem pagar nada.",
+        _ => "Vocês se mudam para ela sem pagar nada, e ela passa a ser de vocês.",
+    };
+
+    /// <summary>Quem responde pela casa quando um jogador conduz alguém dela: o adulto conduzido de menor id; nulo se não há.</summary>
+    internal static Npc? DeciderOf(WorldState world, Household household) =>
+        world.AliveNpcIndex.Driven.Count == 0 ? null : Adults(world, household).OrderBy(n => n.Id.Value).FirstOrDefault();
+
+    /// <summary>#171: quem deve ao jogador deu calote: ele cobra (a garantia, a corte) ou perdoa. Falso se não há o que cobrar: a dívida se perde.</summary>
+    internal static bool AskDebt(WorldState world, Loan loan)
+    {
+        if (!world.TenureOn || world.FindNpc(new NpcId(loan.Lender)) is not { } lender || world.FindNpc(new NpcId(loan.Borrower)) is not { IsAlive: true } debtor) return false;
+        long excess = Economy.Tenure.Pledges.ExcessOf(world, loan), installment = Economy.Tenure.Pledges.CourtInstallment(world, loan);
+        bool pledged = loan.House > 0 || loan.Parcel > 0;
+        if (!pledged && installment <= 0) return false;
+        string gain = pledged ? $"Você fica com a {(loan.House > 0 ? "casa" : "terra")} dada em garantia{(excess > 0 ? $" e devolve até {Coins(excess)} do que ela vale a mais" : "")}."
+            : $"A corte manda pagar {Coins(installment)} por mês, e a amizade esfria.";
+        LifeOffers.Propose(world, Debt, lender, debtor, $"{debtor.Name} não paga o que deve a você: {Coins(loan.Balance)}.", $"{gain} Se recusar, a dívida se perde.", amount: excess, subject: loan.Id);
+        return true;
     }
 
     /// <summary>Alguém da casa é o personagem próprio de um jogador e espera a ordem dele (#1187)? Onde a família muda de teto, ele responde antes; o corpo
@@ -236,7 +262,11 @@ internal static class LifeOfferActs
             case Day:
                 return DayLabourSystem.TakeAsked(world, ctx, npc, offer.Subject);
             case House:
-                return LifeRequests.Occupy(world, ctx, npc, offer.Subject);
+                return LifeRequests.Occupy(world, ctx, npc, offer.Subject, offer.Amount);
+            case Debt:
+                if (world.Credit?.Loans.Find(l => l.Id == offer.Subject && l.Lender == npc.Id.Value) is not { } owed) return "a dívida já acabou";
+                Debts.WriteOff(world, ctx, owed, 0, "cobranca", lenderWill: true, maxBack: offer.Amount); // devolve no máximo o combinado
+                return null;
             case Lodging:
                 return npc.Household is { } family && world.FindHousehold(family) is { Dwelling: null } lodger ? LodgingSystem.Lodge(world, lodger, offer.Subject, offer.Amount) : "vocês já têm teto";
             case Repair:
@@ -264,14 +294,14 @@ internal static class LifeOfferActs
         if (offer.From is not { } id || world.FindNpc(new NpcId(id)) is not { } from) return;
         if (offer.Kind == Marriage) CourtshipSystem.GiveUp(ctx, npc, from);
         else if (offer.Kind == Shotgun) NatalitySystem.Settle(world, ctx, npc, from, yes: false);
+        else if (offer.Kind == Debt && world.Credit?.Loans.Find(l => l.Id == offer.Subject && l.Lender == npc.Id.Value) is { } owed)
+            Debts.WriteOff(world, ctx, owed, 0, "perdao", lenderWill: false);
     }
 
     /// <summary>O jogador largou o corpo com a proposta de pé: a vida volta a decidir por ele, como por qualquer morador.</summary>
     internal static void Released(WorldState world, TickContext ctx, Npc npc, LifeOffer offer)
     {
-        if (offer.Kind == Marriage && offer.From is { } other && npc.CourtingWith?.Value == other)
-            ctx.ScheduleEvent(ctx.CurrentTick + 1, CourtshipSystem.SystemName, string.Create(CultureInfo.InvariantCulture, $"{Math.Min(npc.Id.Value, other)}|{Math.Max(npc.Id.Value, other)}"));
-        else if (offer.Kind == Shotgun) Declined(world, ctx, npc, offer);
+        if (offer.Kind == Shotgun) Declined(world, ctx, npc, offer);
     }
 
     private static string? Marry(WorldState world, TickContext ctx, Npc npc, Npc other)

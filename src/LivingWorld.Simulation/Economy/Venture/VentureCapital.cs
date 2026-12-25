@@ -24,6 +24,9 @@ internal sealed record VentureCapital(
     /// <summary>O contrato do empréstimo, depois de <see cref="Take"/> (a oficina em garantia entra quando nasce).</summary>
     public Credit.Loan? Granted { get; private set; }
 
+    /// <summary>#171: a casa ou a terra que o fundador deu em garantia, quando o empréstimo não saía só com a oficina.</summary>
+    private Tenure.Pledge? Pledged { get; init; }
+
     public static long ReserveOf(WorldState world, VentureRules rules, Npc npc)
     {
         long minWage = world.EconomyRules.WageByProfession.Count == 0 ? 0 : world.EconomyRules.WageByProfession.Values.Min();
@@ -61,6 +64,7 @@ internal sealed record VentureCapital(
         foreach (var f in financiers)
             if (credit is null || plan is null || PrefersPartnership(rules, founder, f, tradeSkill)) TakePartner(f, missing - kept); else later.Add(f);
 
+        Tenure.Pledge? pledge = null;
         Credit.LoanOffer? loan = TryLoan();
         if (loan is null && missing > 0)
         {
@@ -103,7 +107,7 @@ internal sealed record VentureCapital(
             long maxLoan = (long)Math.Floor(needed * credit.MaxLoanShare * Math.Clamp(1.5 - founder.Personality.RiskAversion / 100.0, 0, 1));
             int term = purpose == Credit.LoanPurpose.Founding ? credit.FoundingTermMonths : credit.WorkingTermMonths;
             probe?.Mark("pediram_credito");
-            if (missing > maxLoan) { probe?.Refuse(Credit.LendRefusal.Ceiling); return null; }
+            if (missing > maxLoan && WithPledge() is null) { probe?.Refuse(Credit.LendRefusal.Ceiling); return null; }
             var why = probe is null ? null : new Credit.LendRefusal();
             // AD-159: o que a oficina rende à casa de quem abre é o lucro mais o salário dele mesmo na folha; e o prazo da abertura
             // cresce até o teto se a parcela do prazo curto não cabe
@@ -112,7 +116,18 @@ internal sealed record VentureCapital(
             int maxTerm = purpose == Credit.LoanPurpose.Founding ? Math.Max(term, credit.MaxFoundingTermMonths) : term;
             Credit.LoanOffer? found = null;
             for (int t = term; found is null && t <= maxTerm; t += 12)
-                found = Credit.Lending.Find(world, founder, missing, t, collateral: true, capacity, why);
+                found = missing > maxLoan ? null : Credit.Lending.Find(world, founder, missing, t, collateral: true, capacity, why);
+            if (found is null && WithPledge() is { } given)
+            {
+                for (int t = term; found is null && t <= maxTerm; t += 12)
+                    found = Credit.Lending.Find(world, founder, missing, t, collateral: true, capacity, why, pledged: given.Value);
+                pledge = found is null ? null : given;
+            }
+
+            // o teto da parte que se financia sobe com o que a casa ou a terra cobre
+            Tenure.Pledge? WithPledge() =>
+                founder.ControllerId is null // dar a própria casa ou terra em garantia é de quem conduz
+                && Tenure.Pledges.Of(world, founder, missing) is { } p && missing <= maxLoan + p.Value ? p : null;
             // o credor parente que também põe a parte dele (o cônjuge na parte do casal, o sócio) não empresta a mesma moeda duas
             // vezes: sem carteira para as duas, não há empréstimo (antes a conta passava e o débito da parte falhava na hora)
             if (found?.Lender is { } lender)
@@ -121,6 +136,7 @@ internal sealed record VentureCapital(
                 foreach (var (p, put) in partners) if (p.Id == lender.Id) committed += put;
                 if (spouse is not null && lender.Id == spouse.Id) committed += Math.Max(0, own + kept - founder.Wallet.Amount);
                 if (lender.Wallet.Amount - committed < found.Amount) found = null;
+                if (found is null) pledge = null;
             }
             if (found is not null) { missing = 0; probe?.Mark("credito_concedido"); }
             else if (why is not null) probe!.Refuse(why.Stage);
@@ -131,7 +147,7 @@ internal sealed record VentureCapital(
         if (missing > 0 && allowPartners) // #923, #955: quem um jogador conduz é convidado, com o que falta
             foreach (var invited in Prospects(world, rules, founder, driven: true))
                 Players.LifeOfferActs.AskPartner(world, invited, founder, Math.Min(missing, Math.Max(0, invited.Wallet.Amount - ReserveOf(world, rules, invited))));
-        return missing > 0 ? null : new VentureCapital(needed, founder, household, partners, loan);
+        return missing > 0 ? null : new VentureCapital(needed, founder, household, partners, loan) { Pledged = pledge };
     }
 
     /// <summary>Debita cada parte da carteira de quem a pôs (o empréstimo passa pela carteira do fundador); devolve quanto da parte do
@@ -144,6 +160,7 @@ internal sealed record VentureCapital(
             Granted = Credit.Lending.Grant(world, ctx, offer, Founder, purpose, workplace: 0, log: false);
             int grace = world.EconomyRules.Credit?.FoundingGraceMonths ?? 0; // AD-159: a oficina monta estoque antes da 1ª parcela
             var cal = world.CurrentDate.Calendar;
+            (Granted.House, Granted.Parcel) = (Pledged?.House ?? 0, Pledged?.Parcel ?? 0);
             Granted.FirstDueTick = ctx.CurrentTick + (long)Math.Max(0, grace) * cal.HoursPerDay * cal.DaysPerMonth;
             if (!Founder.TryDebitWallet(new Money(offer.Amount)).IsSuccess)
                 throw new InvalidOperationException("VentureCapital: empréstimo não chegou à carteira");

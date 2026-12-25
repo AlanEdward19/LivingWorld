@@ -36,7 +36,8 @@ public sealed record PlayerTimeView(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BodyLodgingView? Lodging = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? SelfCare = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool HeldForCare = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LifeOfferView>? Proposals = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LifeOfferView>? Proposals = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HomeNoticeView? HomeNotice = null);
 
 /// <summary>A pose do corpo do jogador na resposta de um comando. <c>AirMs</c> (ms no ar) só na resposta do pulo (AD-197u). #248: <c>Seq</c> é o
 /// último número de comando de andar aplicado e <c>AtMs</c> o instante de mundo da pose.</summary>
@@ -365,7 +366,8 @@ public sealed partial class PlayerCommandGateway(
             Danger: body is null ? null : BodyPeril.Of(world, body), Loss: body is null ? BodyPeril.LossOf(world, playerId) : null,
             Lodging: body is null ? null : PlayerHome.LodgingOf(world, body),
             SelfCare: body is not null && BodyCare.IsOwn(body) ? BodyCare.OwnCareOn(world, body) : null, HeldForCare: simulation.HeldForCare && simulation.PlayerPaused(world),
-            Proposals: body is null || LifeOffers.For(world, body) is not { Count: > 0 } asked ? null : asked);
+            Proposals: body is null || LifeOffers.For(world, body) is not { Count: > 0 } asked ? null : asked,
+            HomeNotice: body is null ? null : PlayerHome.NoticeOf(world, body)); // #171: o prazo para sair da casa
     }
 
     /// <summary>Avanço do admin (<c>step</c>, <c>advance-year</c>) pelo registro do jogador (AD-197c): o replay roda os mesmos ticks.</summary>

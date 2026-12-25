@@ -84,7 +84,7 @@ internal static class ExtremeFields
               "TradeMinAgeYears": 10, "StarvationSurvivalHours": 900, "MealTimeDeficit": 40, "SleepRecoverPerHour": 9, "SleepHungerFactor": 0.4, "SleepThirstFactor": 0.4,
               "SleepNightHours": [[0, 0], [100, 9]], "RestPlaces": {"Bed": 1, "Dwelling": 0.8, "Ground": 0.5}, "AbsorptionRingCells": 4,
               "InitialPantryPerMember": 7, "InitialWalletPerNpc": 77, "SurplusDrawShare": 0.1,
-              "Venture": {"LocationTypeIds": [1], "EquipmentResourceId": 3, "EquipmentUnits": 2}, "Credit": {"Enabled": true},
+              "Venture": {"LocationTypeIds": [1], "EquipmentResourceId": 3, "EquipmentUnits": 2}, "Credit": {"Enabled": true, "HiringPayrollMonths": 7},
               "Recipes": {"91": {"Inputs": {"3": 1}, "Outputs": {"91": 3}, "RequiresCellResource": 2, "MaxWorkersPerCycle": 2,
                 "Tool": {"ResourceId": 3, "KitPerWorker": 1, "WearPerWorkerYear": 0.5, "UntooledOutput": 0.5}}},
               "BuildingRecipes": {"91": {"Inputs": {"3": 5}, "TicksToBuild": 10, "HousingCapacityProvided": 2, "Workplace": {"LocationTypeId": 1, "MaxVacancies": 2},

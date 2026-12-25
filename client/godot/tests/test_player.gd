@@ -234,6 +234,33 @@ func test_the_boarding_house_is_told_once_with_the_rent() -> void: # #908
 	hud.free()
 
 
+func test_the_notice_to_leave_the_house_is_told_when_it_comes_and_in_the_last_week_and_stays_on_the_bar() -> void: # #171
+	var transport := _transport()
+	var hud := _hud(transport)
+	var held: Array = []
+	hud.held_warning.connect(func(text: String): held.append(text))
+	await hud.incarnate(7, "Ana")
+	var day := 24.0 * 3600 * 1000
+	var notice := func(days: int) -> Dictionary:
+		return _time({"homeNotice": {"buildingId": 12, "untilMs": 9, "remainingMs": days * day, "progress": 0.5, "owed": 12, "text": "Aviso de despejo: faltam %d dias para sair" % days}})
+
+	transport.on("GET /players/p-1/time", notice.call(20))
+	await hud.refresh_time()
+	await hud.refresh_time()
+	eq(held, ["Aviso de despejo: faltam 20 dias para sair"], "dito uma vez quando chega")
+	eq(String(hud.home_notice.get("text", "")), "Aviso de despejo: faltam 20 dias para sair", "o prazo fica à mão para a barra")
+
+	transport.on("GET /players/p-1/time", notice.call(6))
+	await hud.refresh_time()
+	await hud.refresh_time()
+	eq(held.size(), 2, "de novo na última semana, uma vez")
+
+	transport.on("GET /players/p-1/time", _time({}))
+	await hud.refresh_time()
+	eq([held.size(), hud.home_notice], [2, {}], "a família pagou: o aviso some")
+	hud.free()
+
+
 func test_logout_posts_and_shows_that_the_character_disappeared_without_an_internal_tick() -> void:
 	var transport := _transport()
 	var hud := _hud(transport)

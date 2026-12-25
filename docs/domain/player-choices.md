@@ -41,11 +41,16 @@ Prazos e intervalos: `Players.Offers` (`AnswerDays`, `UrgentDays`, `QuietDays`, 
 | sócio, empréstimo, oficina em garantia | `VentureCapital`, `Lending`, `WorkingCapitalSystem` |
 | emprego, obra por dia, ceifa | `BehaviorDecisionSystem`, `SiteWork`, `DayLabourSystem` |
 | casa vazia, pensão (só o personagem próprio), conserto | `BuildWorks`, `LodgingSystem`, `RepairWorks` |
+| cobrar ou perdoar quem deve ao jogador | `Debts`, `Pledges` |
 | peixe do vizinho, peça do mercado, material | `FishingOuting`, `InventionMarket`, `DesignWorkshop` |
 | uma ideia de invenção (só o personagem próprio) | `InventionSystem`, `CarryInvention` |
 
 - A paciência do noivo varia: `EngagementWaitMonths` × (1 + (lealdade − impulsividade) / 200). O prazo aparece na tela.
 - Sociedade e empréstimo para negócio são promessas (`PledgeDays`): o dinheiro só sai quando a oficina abre.
+- Casa vazia com dono (#171): a proposta diz se é compra, aluguel, de parente ou abrigo, e quanto custa. O sim nunca
+  paga mais que o combinado. Sem ordem, só um teto sem custo; na ordem de despejo, esse teto vem no fim do prazo.
+- O motor não compra nem vende casa ou terra dele, não empenha a casa dele e não mexe no salário nem nas mãos da oficina
+  dele. Herdar é da lei: ele fica dono, e mudar para a casa é ordem dele.
 - O órfão fica com o próximo cuidador enquanto o jogador pensa; o sim o traz, com os irmãos pequenos.
 - Largar o corpo devolve as escolhas em aberto à pessoa.
 

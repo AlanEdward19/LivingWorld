@@ -113,8 +113,11 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.RentUnpaid] = "Um aluguel ficou em atraso",
             [WorldEventKind.Evicted] = "Uma família perdeu a moradia por falta de pagamento",
             [WorldEventKind.Hired] = "Um habitante começou um novo trabalho",
+            [WorldEventKind.WageChanged] = "Uma oficina mudou o salário que paga",
             [WorldEventKind.Fired] = "Um vínculo de trabalho terminou",
             [WorldEventKind.WageUnpaid] = "Um pagamento de salário ficou pendente",
+            [WorldEventKind.HomeWaresBought] = "Uma casa comprou panela, faca ou ferramenta de quintal da oficina",
+            [WorldEventKind.CommonsShared] = "A cidade repartiu entre as casas a sobra do cofre",
             [WorldEventKind.ProfitDrawn] = "O lucro de uma oficina saiu do caixa para o dono ou para a cidade",
             [WorldEventKind.VentureFounded] = "Alguém abriu o próprio negócio com o dinheiro que juntou",
             [WorldEventKind.LoanGranted] = "Alguém tomou dinheiro emprestado",
@@ -132,6 +135,10 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.DraftAnimalDied] = "Morreu um animal de tração",
             [WorldEventKind.DraftAnimalSold] = "Uma casa vendeu um animal de tração",
             [WorldEventKind.LeavingsCollected] = "Alguém recolheu o que outra pessoa deixou no caminho ao morrer",
+            [WorldEventKind.PropertyTransferred] = "Uma casa, uma terra ou uma cota mudou de dono", // #171
+            [WorldEventKind.HouseOccupied] = "Uma família passou a morar numa casa",
+            [WorldEventKind.LandRentPaid] = "A fazenda pagou a renda da terra ao dono dela",
+            [WorldEventKind.DebtJudged] = "A corte mandou pagar uma dívida em parcelas",
             [WorldEventKind.StreetWorkStarted] = "Começou uma obra de calçamento na rua",
             [WorldEventKind.StreetWorkDone] = "Uma rua ficou calçada",
             [WorldEventKind.LifeProposalMade] = "Alguém recebeu uma proposta", // #955

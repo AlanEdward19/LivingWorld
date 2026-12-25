@@ -284,8 +284,12 @@ public static partial class ScenarioRunner
         SurplusDrawShare = 1.0,
         PresenceNeedsWork = true, // AD-144: o lucro acima de 12 folhas sai todo mês; AD-149: só lavra quem trabalha (E1)
         Venture = VentureRules.Default with { LocationTypeIds = [2], EquipmentResourceId = 4, EquipmentUnits = 40 }, // AD-152: o ferreiro abre a forja dele
-        Credit = CreditRules.Default, // AD-155: empréstimo em moeda que existe, capital de giro e falência
+        Credit = CreditRules.Default with { HiringPayrollMonths = 3 }, // AD-155: empréstimo em moeda que existe, capital de giro e falência; #903: contrata com caixa para três meses da folha
+        Circulation = CirculationRules.Default, // #168: ferro das casas, minério, fazenda comum que fecha a conta e o cofre que gasta
         DayLabour = DayLabourRules.Default, // #172: trabalho por dia e volta ao trabalho
+        Reactive = ReactiveRules.Default, // #170: salário, preço e quadro da oficina que reagem ao estado
+        InitialCoin = new InitialCoinRules(), // #168: a mesma soma do começo, repartida entre casas, oficinas e cidade (ADR-0088)
+        Tenure = TenureRules.Default, // #171: dono, venda, aluguel, herança e garantia de casa e terra (ADR-0086)
     };
 
     /// <summary>#202: na vila de código a água entre casas só chega com alguém que a leva. Os cenários JSON escolhem no bloco <c>Presence</c>.</summary>

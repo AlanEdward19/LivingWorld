@@ -1,8 +1,9 @@
 namespace LivingWorld.Simulation.Cities.Works;
 
 /// <summary>O que a obra levanta (AD-184): a casa de uma família ou a oficina de quem empreende. ADR-0073: ou o reparo de um prédio
-/// danificado, que segue de pé e em uso. #194: ou um poço ou um chafariz.</summary>
-public enum BuildKind : byte { House = 0, Workshop = 1, Repair = 2, Well = 3, Fountain = 4 }
+/// danificado, que segue de pé e em uso. #194: ou um poço ou um chafariz. #168: ou a reforma do celeiro da
+/// fazenda comum, que a cidade paga.</summary>
+public enum BuildKind : byte { House = 0, Workshop = 1, Repair = 2, Well = 3, Fountain = 4, Granary = 5 }
 
 /// <summary>AD-195: uma viagem de material de alguém da obra: vai à fonte (a despensa da casa, a banca de quem vende ou a mata), pega
 /// a carga nas mãos e volta ao lote. <see cref="Stage"/> 0 = indo à fonte, 1 = voltando com a carga.</summary>

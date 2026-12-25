@@ -308,6 +308,7 @@ func apply_time(view: Dictionary) -> void:
 	_note_proposals(view.get("proposals"))
 	_note_own_care(view.get("selfCare"), bool(view.get("heldForCare", false)))
 	_note_lodging(view.get("lodging"))
+	_note_home(view.get("homeNotice"))
 	var reason := String(view.get("lastWakeReason", "")) if view.get("lastWakeReason") != null else ""
 	if _wake_status_until_ms > 0 and Time.get_ticks_msec() >= _wake_status_until_ms:
 		_wake_status_until_ms = 0
@@ -415,6 +416,18 @@ func _note_lodging(lodging: Variant) -> void:
 	if id != _lodging_id and id != -1:
 		held_warning.emit(String(lodging.get("text", "")))
 	_lodging_id = id
+
+
+## #171: a família tem de sair da casa: o aviso é dito quando chega e na última semana, e o prazo fica na barra enquanto o corpo está livre.
+func _note_home(notice: Variant) -> void:
+	home_notice = notice if notice is Dictionary and is_active else {}
+	var stage := -1
+	if not home_notice.is_empty():
+		stage = 0 if float(home_notice.get("remainingMs", 0)) > HOME_LAST_WEEK_MS else 1
+	if stage > _home_stage:
+		held_warning.emit(String(home_notice.get("text", "")))
+	_home_stage = stage
+	_show_busy(float(Time.get_ticks_msec()))
 
 
 ## #908: "Ana morreu de sede. Você não controla mais Ana.", pela causa que o motor diz; "" se a morte não é deste corpo.
@@ -2118,7 +2131,8 @@ func _show_busy(now: float) -> void:
 	if busy.active():
 		frame.set_busy(busy.text(now), busy.fraction(now))
 	else:
-		frame.set_busy(String(custody.get("text", "")), float(custody.get("progress", 0.0)))
+		var why := custody if not custody.is_empty() else home_notice # #171: preso vem antes do prazo da casa
+		frame.set_busy(String(why.get("text", "")), float(why.get("progress", 0.0)))
 
 
 func _busy_ended() -> void:
@@ -2218,6 +2232,9 @@ func interrupt() -> void:
 			busy_changed.emit("", 0.0)
 	_stopping = false
 
+const HOME_LAST_WEEK_MS := 7.0 * 24 * 3600 * 1000
+var home_notice := {} ## #171: o aviso de despejo do motor (`text`, `remainingMs`, `progress`); vazio = nenhum
+var _home_stage := -1 ## o que já foi dito dele: -1 nada, 0 que chegou, 1 a última semana
 var custody := {} ## #165: preso, em asilo ou escondido, como o motor disse na pose (`text`, `remainingMs`, `progress`); vazio = livre
 var combat := CombatView.new() ## #234: recarga, guarda, alcance e último golpe recebido, como o motor disse
 var _guard_shown := "" ## a guarda que o app já mostra no corpo (para avisar só quando muda)

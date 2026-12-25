@@ -105,6 +105,29 @@ public class LifeOffers955Tests
         Assert.True(me.CourtingWith is null && her.CourtingWith is null && me.Spouse is null);
     }
 
+    /// <summary>O fim do namoro pergunta uma vez e fica marcado para o mês que vem; se a resposta já o encerrou, essa espera não desfaz o namoro novo de ninguém.</summary>
+    [Fact]
+    public void The_wedding_day_asks_the_player_and_a_wait_already_answered_touches_nobody()
+    {
+        var (arm, me, _) = Own(pick: w => Single(w, Sex.Male));
+        var w = arm.World;
+        var her = Single(w, Sex.Female, me);
+        me.StartCourtship(her.Id);
+        her.StartCourtship(me.Id);
+        var courtship = new CourtshipSystem();
+        string pair = $"{me.Id.Value}|{her.Id.Value}";
+        courtship.HandleEvent(w, arm.Ctx, arm.Ctx.ScheduleEvent(arm.Ctx.CurrentTick, CourtshipSystem.SystemName, pair));
+        Assert.Null(me.Spouse);
+        var wait = Assert.Single(w.Scheduler.Snapshot(), e => e.SystemName == CourtshipSystem.SystemName && e.Payload == pair + "|1");
+        courtship.HandleEvent(w, arm.Ctx, wait);
+        Assert.True(Say(arm, me, Only(w, me, LifeOfferActs.Marriage).Id, "decline").IsSuccess);
+        Assert.Null(me.CourtingWith);
+        var next = w.Npcs.First(n => n.IsAlive && n.Sex == Sex.Male && n.Id != me.Id && n.Id != her.Id);
+        her.StartCourtship(next.Id);
+        courtship.HandleEvent(w, arm.Ctx, wait);
+        Assert.Equal(next.Id, her.CourtingWith);
+    }
+
     [Fact]
     public void How_long_someone_waits_depends_on_who_they_are()
     {

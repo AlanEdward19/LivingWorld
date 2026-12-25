@@ -94,7 +94,7 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
         int wanted = (int)Math.Min(int.MaxValue, field.Standing / Math.Max(1.0, (double)ag.ReapPerWorkerDay * rules.ReapWithinDays) + 1);
         int hands = ToolMechanic.WorkingHands(world, farm) + (world.DayLabour?.Jobs.Count(j => j.Kind == DayJobKind.Harvest && j.Payer == farm.Id.Value) ?? 0);
         long cost = DayWork.DayPay(world) * rules.ContractDays;
-        long payroll = Payroll.Due(world, farm).Sum(d => d.Wage.Amount);
+        long payroll = Payroll.Total(world, farm);
         int affordable = (int)Math.Clamp((farm.Treasury.Amount - payroll) / Math.Max(1, cost), 0, int.MaxValue);
         return Math.Max(0, Math.Min(wanted - hands, affordable));
     }
@@ -250,7 +250,7 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
                 {
                     var trade = new ProfessionType(profession);
                     if (type != shop.LocationType.Id || !world.EconomyRules.WageByProfession.TryGetValue(profession, out long wage) || !Payroll.CanPay(world, shop, trade)) continue;
-                    if (ToolMechanic.NeedsHands(world, shop) && CropSystem.LandNeedsHands(world, shop)) open.Add((shop, trade, wage));
+                    if (ToolMechanic.NeedsHands(world, shop) && CropSystem.LandNeedsHands(world, shop)) open.Add((shop, trade, (long)Math.Round(wage * (WageMarket.PmOf(world, shop) / 1000.0)))); // #170: o que ela paga hoje
                     break;
                 }
             }
@@ -276,7 +276,7 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
         double bestGain = 0;
         foreach (var (shop, trade, wage) in scan.Open)
         {
-            if (shop.City == npc.City) continue;
+            if (shop.City == npc.City || !Payroll.CanTakeOn(world, shop, trade, npc)) continue; // #903: a que não tem caixa para mais um não o tomaria
             double skill = skillsRules.SkillByProfession.TryGetValue(trade.Id, out var type) ? npc.Skills.Get(type) / skillsRules.Cap : 0;
             double fit = trade == npc.Profession ? 1 : (1 + skill) / 2; // ofício novo rende menos até aprender
             double trip = StreetRoutes.CostOf(world, home.Location, shop.Location).Cost / hours * dayWage * members.Count;

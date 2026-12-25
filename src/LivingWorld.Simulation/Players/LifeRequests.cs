@@ -60,8 +60,11 @@ internal static class LifeRequests
         if (world.FindActiveCity(npc.City) is { } city && world.StreetsOn)
         {
             if (home is null || home.IsHomeless || home.Dwelling is null)
-                foreach (var house in BuildWorks.VacantHouses(world, city).Take(5))
-                    Add($"occupy:{house.Id.Value}", $"Ocupar a casa vazia em {house.Position!.Value.X}, {house.Position.Value.Y}");
+                foreach (var house in BuildWorks.VacantHouses(world, city).Where(b => !world.TenureOn || home is null || BuildWorks.DealFor(world, home, b, npc) is not null).Take(5))
+                    Add($"occupy:{house.Id.Value}", $"Ocupar a casa vazia em {house.Position!.Value.X}, {house.Position.Value.Y}{Cost(world, home, house, npc)}");
+            else if (world.TenureOn) // #171: a casa que já é dele (herdada, comprada) e está vazia: mudar é ordem dele
+                foreach (var house in BuildWorks.VacantHouses(world, city).Where(b => world.Titles?.HomeOf(b.Id.Value)?.Owner == npc.Id.Value))
+                    Add($"occupy:{house.Id.Value}", $"Mudar para a sua casa em {house.Position!.Value.X}, {house.Position.Value.Y}");
             if (home is not null && !HasOwnHouse(world, home) && !world.Ground!.Builds.Exists(w => w.Household == home.Id.Value && w.Kind == BuildKind.House))
             {
                 Add("house-price", "Ver quanto custa uma casa");
@@ -76,6 +79,14 @@ internal static class LifeRequests
         if (Venture(world, npc) is { } trade) Add($"venture:{trade.LocationTypeId}", "Abrir um negócio do seu ofício");
         return uses;
     }
+
+    private static string Cost(WorldState world, Household? home, LivingWorld.Domain.Cities.Buildings.Building house, Npc npc) =>
+        home is null || !world.TenureOn ? "" : BuildWorks.DealFor(world, home, house, npc) switch
+        {
+            { Kind: "venda" } sale => $" (compra: {sale.Price} moedas)",
+            { Kind: "aluguel" } let => $" (aluguel: {let.Rent} por mês)",
+            _ => " (sem custo)",
+        };
 
     private static bool HasOwnHouse(WorldState world, Household home) => home.Dwelling is { } d
         && !world.Households.Any(o => o.Id.Value < home.Id.Value && !o.IsEmpty && o.Dwelling == d) && PlayerInteractions.OwnedHome(world, d);
@@ -172,8 +183,8 @@ internal static class LifeRequests
         return null;
     }
 
-    internal static string? Occupy(WorldState world, TickContext ctx, Npc npc, long building) => Ordered(world, ctx, npc, "não se muda",
-        () => BuildWorks.Occupy(world, npc.Household is { } h && world.FindHousehold(h) is { } home ? home : SoloHousehold.Found(world, npc), building));
+    internal static string? Occupy(WorldState world, TickContext ctx, Npc npc, long building, long? most = null) => Ordered(world, ctx, npc, "não se muda",
+        () => BuildWorks.Occupy(world, ctx, npc, npc.Household is { } h && world.FindHousehold(h) is { } home ? home : SoloHousehold.Found(world, npc), building, most));
 
     internal static string? Mend(WorldState world, TickContext ctx, Npc npc, long building) => Ordered(world, ctx, npc, "não conserta a casa",
         () => RepairWorks.Order(world, ctx, npc, building));
