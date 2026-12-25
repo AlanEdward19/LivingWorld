@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Tests.Shared.Performance;
@@ -38,7 +39,10 @@ public static class SnapshotPlateau
     public sealed record Sample(int Year, int Alive, int Dead, int Archived, int Relationships, Dictionary<string, long> SectionBytes);
 
     /// <summary>Nível por pessoa viva, inclinação e erro padrão dela entre as seeds, os dois em parcela do nível por ano.</summary>
-    public sealed record Section(double BytesPerAlive, double SlopePerYear, double SlopeError)
+    /// <param name="FixedBytes">Só na seção de tamanho fixo (mapa, clima, regras): os bytes dela inteira. Ela não acompanha a população, então
+    /// por pessoa viva "crescia" quando a vila encolhia e "emagrecia" quando enchia: nível e inclinação são os do total.</param>
+    public sealed record Section(double BytesPerAlive, double SlopePerYear, double SlopeError,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? FixedBytes = null)
     {
         internal double SteepestAllowed => Math.Max(0, SlopePerYear) + Math.Max(SlopeTolerance, ErrorsAllowed * SlopeError);
     }
@@ -64,11 +68,25 @@ public static class SnapshotPlateau
         foreach (var name in names)
         {
             var trend = Trend(windows, s => (double)s.SectionBytes.GetValueOrDefault(name) / s.Alive);
-            if (trend.BytesPerAlive >= SmallSection) sections[name] = trend;
+            if (trend.BytesPerAlive < SmallSection) continue;
+            if (IsFixed(windows, name))
+            {
+                var whole = Trend(windows, s => s.SectionBytes.GetValueOrDefault(name));
+                trend = whole with { BytesPerAlive = trend.BytesPerAlive, FixedBytes = whole.BytesPerAlive };
+            }
+            sections[name] = trend;
         }
 
         return new Baseline(Trend(windows, s => (double)s.Relationships / s.Alive), sections);
     }
+
+    /// <summary>Tamanho fixo: em nenhuma corrida a seção varia, da primeira à última amostra da janela, mais do que a folga da inclinação deixaria.</summary>
+    private static bool IsFixed(Sample[][] windows, string name) => windows.All(w =>
+    {
+        if (w.Length == 0) return true;
+        long least = w.Min(s => s.SectionBytes.GetValueOrDefault(name)), most = w.Max(s => s.SectionBytes.GetValueOrDefault(name));
+        return least > 0 && most - least <= least * SlopeTolerance * (w[^1].Year - w[0].Year);
+    });
 
     // A inclinação de cada seed é dividida pelo nível médio de todas: uma seed em que a seção quase some não domina a conta.
     private static Section Trend(Sample[][] windows, Func<Sample, double> valueOf)
@@ -97,7 +115,12 @@ public static class SnapshotPlateau
             var before = recorded.Sections.GetValueOrDefault(name) ?? new Section(0, 0, 0);
             if (now.SlopePerYear > before.SteepestAllowed)
                 failures.Add(Text($"{name} cresce com a idade do mundo: {now.SlopePerYear:P2} do nível por ano contra {before.SlopePerYear:P2} gravado, limite {before.SteepestAllowed:P2}. Dê horizonte ou compactação à seção."));
-            if (recorded.Sections.ContainsKey(name) && now.BytesPerAlive > before.BytesPerAlive * (1 + LevelTolerance))
+            if (now.FixedBytes is { } whole && before.FixedBytes is { } wholeBefore)
+            {
+                if (whole > wholeBefore * (1 + LevelTolerance))
+                    failures.Add(Text($"{name} pesa mais: {whole:F0} contra {wholeBefore:F0} bytes gravados no total (seção de tamanho fixo), folga {LevelTolerance:P0}."));
+            }
+            else if (recorded.Sections.ContainsKey(name) && now.BytesPerAlive > before.BytesPerAlive * (1 + LevelTolerance))
                 failures.Add(Text($"{name} pesa mais por pessoa viva: {now.BytesPerAlive:F0} contra {before.BytesPerAlive:F0} bytes gravados, folga {LevelTolerance:P0}."));
         }
 

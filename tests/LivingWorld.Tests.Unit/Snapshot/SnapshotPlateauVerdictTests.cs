@@ -63,4 +63,19 @@ public class SnapshotPlateauVerdictTests
         Assert.Empty(SnapshotPlateau.Verdict(measured, noisy));
         Assert.NotEmpty(SnapshotPlateau.Verdict(measured, quiet));
     }
+
+    /// <summary>Mapa, clima e regras não acompanham a população: a vila que encolhe não faz a seção crescer, nem a vila menor a faz pesar mais.
+    /// O total que sobe reprova.</summary>
+    [Fact]
+    public void A_section_of_fixed_size_is_judged_by_its_whole_and_not_by_person()
+    {
+        var before = SnapshotPlateau.Summarize([Run(year => 200 + year, (_, _) => 40_000)]);
+        var shrinking = SnapshotPlateau.Summarize([Run(year => 200 - year, (_, _) => 40_100)]);
+        var heavier = SnapshotPlateau.Summarize([Run(year => 200 + year, (_, _) => 60_000)]);
+
+        Assert.Equal(40_000, before.Sections["Livro"].FixedBytes);
+        Assert.Empty(SnapshotPlateau.Verdict(shrinking, before));
+        Assert.StartsWith("Livro pesa mais", Assert.Single(SnapshotPlateau.Verdict(heavier, before)));
+        Assert.Null(SnapshotPlateau.Summarize([Run(year => 200 + year, (_, alive) => 50L * alive)]).Sections["Livro"].FixedBytes);
+    }
 }
