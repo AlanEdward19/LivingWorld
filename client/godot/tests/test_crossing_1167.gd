@@ -635,3 +635,18 @@ func test_comfort_options_quiet_the_tremor_of_others_too() -> void:
 	watch._grow(0.2)
 	check(app.rig.shake_amount > 0.0, "ligado, o chão treme perto dela")
 	app.queue_free()
+
+
+func test_who_dies_of_a_fall_when_leaving_reads_why() -> void:
+	var transport = _transport()
+	transport.on("GET /multiverse/crossing", {"status": 404, "body": {"error": "Este mundo não tem linhas do tempo, ou você não conduz ninguém."}})
+	transport.on("GET /multiverse/jobs/current", {"status": 200, "body": {"jobId": "j", "universeId": "mae", "stage": "refused", "fromMs": 0, "atMs": 0, "toMs": 0, "progress": 0,
+		"done": true, "failed": true, "entered": false, "partial": false, "error": "npcId: Bia morreu da queda antes de partir. A passagem se fechou.", "npcId": 7}})
+	var app = await _play(transport)
+	app.multiverse._cover_up()
+	var end: Dictionary = await app.multiverse._await_other_side("filha", "eu")
+	eq(app.multiverse._why(end), "Bia morreu da queda antes de partir. A passagem se fechou.", "o motivo, não o corpo perdido nem um erro qualquer")
+	end.stage = "failed"
+	check("Algo deu errado" in app.multiverse._why(end), "um defeito não se lê a quem joga")
+	app.multiverse.passage.queue_free()
+	app.queue_free()

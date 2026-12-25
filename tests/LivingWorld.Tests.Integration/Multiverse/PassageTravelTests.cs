@@ -531,6 +531,9 @@ public class PassageTravelTests
         me.SetHealth(me.Combat.Thrown!.Harm);
         var gone = host.Service.Jump(3 * DayMs, true, "A volta", "admin", new Voyager(me.Id, Player, ByOrder: true));
         Assert.Equal((false, 409), (gone.Ok, gone.Status));
+        Assert.Equal($"npcId: {me.Name} morreu da queda antes de partir. A passagem se fechou.", gone.Error); // o motivo, não um erro genérico
+        Assert.Equal([home], host.Service.Universes().Select(u => u.Id)); // a linha aberta para ele não fica guardada sem ninguém
+        Assert.Single(host.Library.List());
         Assert.Equal((home, true), (host.Library.CurrentId, ReferenceEquals(world, host.World)));
         Assert.True(me is { IsAway: false, DeathDate: not null });
         Assert.DoesNotContain(world.Multiverse!.Absent, a => a.Home == me.Id);

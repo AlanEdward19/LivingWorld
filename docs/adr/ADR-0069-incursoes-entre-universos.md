@@ -13,7 +13,7 @@ enxerga os outros. A colisão precisa caber nas duas.
 **A incursão é um evento anexado aos dois registros, nunca uma fusão de estados.** O livro dela (`IncursionBook`) mora no
 registro do multiverso; começo, etapas, ato e fim entram no diário por `Append`, com a data de cada lado e a causa. Dois
 snapshots nunca são somados: o desfecho "fusão" é a **travessia de todo o povo** do universo menos estável para o outro,
-pela mesma cápsula de um viajante, e o universo de onde saíram se fecha.
+pela mesma cápsula de um viajante (quem morre de uma queda ao partir fica entre os mortos de lá), e o universo de onde saíram se fecha.
 
 **O que cada mundo sabe.** O hospedeiro põe em cada lado uma cópia do que se vê dali (`WorldIncursion`: causa, nome do
 outro, lugar, etapas). Daí em diante o mundo vive as etapas pela própria data, com os próprios sorteios. O que ele faz com

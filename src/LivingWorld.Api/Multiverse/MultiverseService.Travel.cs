@@ -100,8 +100,23 @@ public sealed partial class MultiverseService
             NpcId? body;
             var lost = new List<LeftBehind>();
             try { body = enter || voyager is not null ? Arrive(registry, world, id, child, voyager, lost) : null; }
-            catch (WorldBusyException e) { return Outcome<JumpResponse>.Refuse(409, e.Message); } // a linha fica; quem ia, não foi, e quem o chamou devolve o que custou
+            catch (WorldBusyException e) // quem ia não foi, e quem o chamou devolve o que custou: a linha que só se abriu para isso não fica guardada à toa
+            {
+                Unopen(registry, id);
+                return Outcome<JumpResponse>.Refuse(409, e.Message);
+            }
             lock (_library.Gate) return new JumpResponse(View(registry, registry.Find(id)!), at, null, Label(attempt.Result), Detail(Detail(attempt), lost), body?.Value);
+        }
+    }
+
+    /// <summary>Desfaz a linha que este pedido abriu e em que ninguém chegou. Se algo já a segura (alguém a caminho, uma marca), ela fica.</summary>
+    private void Unopen(MultiverseRegistry registry, Guid line)
+    {
+        lock (_library.Gate)
+        {
+            if (HeldBy(line) is not null || !_library.DropLine(line)) return;
+            if (registry.Find(line) is { } gone) Collapsed(registry, gone);
+            Persist(registry);
         }
     }
 
@@ -269,6 +284,10 @@ public sealed partial class MultiverseService
                         NpcId = body?.Value ?? _job.NpcId,
                         Detail = Detail(_job.Detail, lost),
                     };
+            }
+            catch (WorldBusyException e) // não foi, e há o que dizer a quem ia: não é defeito
+            {
+                lock (_library.Gate) _job = _job! with { Stage = "refused", Done = true, Failed = true, Error = e.Message };
             }
             catch (Exception e)
             {

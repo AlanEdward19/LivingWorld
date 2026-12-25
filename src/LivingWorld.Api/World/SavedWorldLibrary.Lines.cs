@@ -290,6 +290,12 @@ public sealed partial class SavedWorldLibrary
         }
     }
 
+    /// <summary>Apaga uma linha recém-aberta a que ninguém chegou, no meio da própria travessia (<see cref="Delete"/> a recusaria: há uma em curso).</summary>
+    internal bool DropLine(Guid id)
+    {
+        lock (Gate) return id != _current && _info.GetValueOrDefault(id)?.Line is not null && DeleteLine(id) == 204;
+    }
+
     private int DeleteLine(Guid id)
     {
         if (_info.Values.Any(w => w.Line?.ParentId == id)) return 409; // outra linha saiu desta: a base dela está aqui

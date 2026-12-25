@@ -165,7 +165,7 @@ public sealed partial class MultiverseService
                 mode = npc!.ControlMode ?? PossessionMode.Common;
                 crossings = DepartAll(new Place(registry, from, origin, _library.ContextOf(origin), () => _library.Save(origin)), npc,
                     registry.Find(id)!, world.CurrentDate.TotalMilliseconds, voyager.Request);
-                if (crossings.Count == 0) throw new WorldBusyException("npcId: morreu da queda antes de partir");
+                if (crossings.Count == 0) throw new WorldBusyException($"npcId: {npc!.Name} morreu da queda antes de partir. A passagem se fechou.");
             }
         }
         NpcId? body = null;
@@ -541,15 +541,16 @@ public sealed partial class MultiverseService
                 {
                     var job = Guid.NewGuid();
                     string? refused;
+                    string stage = "refused";
                     try
                     {
                         await before; // o avanço do próprio mundo, se era ele que corria, para nesta virada
                         _calledAway = false;
                         refused = request.ToMs is { } back ? Jump(back, true, request.LineName, request.Source, voyager).Error : await Visit(target!.Id, voyager, job);
                     }
-                    catch (Exception e) { refused = e.Message; }
+                    catch (Exception e) { (refused, stage) = (e.Message, e is WorldBusyException ? "refused" : "failed"); } // um defeito não é um motivo: a tela não o lê a quem joga
                     _leaving = null;
-                    if (!string.IsNullOrEmpty(refused)) CallOff(world, request, voyager, new MultiverseJobView(job, target?.Id ?? id, "refused", request.AtMs, request.AtMs, request.AtMs, 0, true, false, false, true, refused, npc.Id.Value));
+                    if (!string.IsNullOrEmpty(refused)) CallOff(world, request, voyager, new MultiverseJobView(job, target?.Id ?? id, stage, request.AtMs, request.AtMs, request.AtMs, 0, true, false, false, true, refused, npc.Id.Value));
                 }
             });
             return;
@@ -594,7 +595,7 @@ public sealed partial class MultiverseService
                 await Running;
                 lock (_library.Gate)
                 {
-                    if (_job is { Failed: true } failed) return failed.Error;
+                    if (_job is { Failed: true } failed) return failed.Stage == "refused" ? failed.Error : throw new InvalidOperationException(failed.Error);
                     if (!entered.Value!.Partial) return null;
                     if (_cancelled != jobId) continue;
                     _job = _job! with { Stage = "cancelled" };

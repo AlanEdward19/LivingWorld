@@ -326,6 +326,9 @@ func _await_other_side(before: String, player: String) -> Dictionary:
 					sent = true
 					data.cancel(String(job.body.jobId), player)
 		elif heard.status == 404 and bodiless: # duas vezes seguidas: não é a troca de mundo, é o corpo que se foi
+			var why := await _ask(data.job.bind("current")) # morreu ao partir: o motor diz do quê
+			if why.ok and String(why.body.stage) == "refused" and why.body.get("npcId") != null and int(why.body.npcId) == app.player_hud.npc_id and String(why.body.error) != "":
+				return why.body
 			return {"done": true, "entered": false, "error": CrossingStage.LOST}
 		else:
 			passage.wait("O mundo não responde.\nTentando de novo…")
@@ -560,7 +563,7 @@ static func _why(end: Dictionary) -> String:
 		return "O mundo parou de responder, e a passagem se fechou." if bool(end.mute) else "A passagem se fechou antes de abrir. Você ficou onde estava."
 	if String(end.get("stage", "")) == "cancelled":
 		return "Você desistiu e ficou. O que o outro mundo já viveu fica guardado."
-	if bool(end.get("failed", false)):
+	if bool(end.get("failed", false)) and String(end.get("stage", "")) != "refused": # a recusa tem motivo a dizer; o defeito, não
 		push_warning("travessia: %s" % end.get("error", ""))
 		return "Algo deu errado no caminho. Você ficou onde estava, e nada se perdeu."
 	for key in ["detail", "error"]:
