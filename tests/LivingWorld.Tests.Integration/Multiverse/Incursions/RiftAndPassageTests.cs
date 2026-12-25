@@ -143,7 +143,7 @@ public class RiftAndPassageTests
         Assert.True(me.IsAlive && !me.IsAway);
         Assert.True(drifter.IsAway);
         var gone = Assert.Single(host.Service.Registry()!.Crossings, c => c.To == other);
-        Assert.Equal((drifter.Id, health, coin), (gone.Waiting!.FromBody, gone.Waiting.Body.Health, gone.Waiting.Coin));
+        Assert.Equal((drifter.Id, health, coin), (gone.Waiting!.FromBody, (int)gone.Waiting.Body[nameof(Npc.Health)]!, gone.Waiting.Coin));
 
         Ready(world, me, ArrivalSpot.For(world, me).Cell, gifted: true);
         Assert.Equal(MultiverseService.Preparing, host.Service.Enter(other, host.Service.VoyagerOf(Player)).Value!.Stage);
@@ -388,7 +388,7 @@ public class RiftAndPassageTests
                 Assert.Empty(world.Multiverse!.Requests);
                 Assert.Empty(host.Service.Registry()!.Crossings);
                 Assert.Equal(order[..5], world.Multiverse.Absent.Where(a => a.Bound is not null).Select(a => a.Home));
-                Assert.All(world.Multiverse.Absent.Where(a => a.Bound is not null), a => Assert.Equal(90, a.InTransit!.Body.Health)); // ninguém paga de novo
+                Assert.All(world.Multiverse.Absent.Where(a => a.Bound is not null), a => Assert.Equal(90, (int)a.InTransit!.Body[nameof(Npc.Health)]!)); // ninguém paga de novo
                 if (reopen)
                 {
                     host.Library.Save(world);
