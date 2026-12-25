@@ -87,8 +87,10 @@ public class Pastimes297Tests(ITestOutputHelper output)
         Assert.True(now.Values.Sum(r => PerDay(r, Outings)) > 0.5);
         Assert.Equal(0, before.Values.Sum(r => PerDay(r, Outings)));
         // quem trabalha tem pouco tempo livre: ninguém com turno sai mais que a aposentada
-        foreach (var (name, row) in now.Where(kv => kv.Value.GetValueOrDefault("work") > 0))
-            Assert.True(PerDay(row, Outings) < PerDay(lucia, Outings) + 0.2, $"{name} saiu mais que a aposentada");
+        // #296: nas semanas sem o carro, em que a margem foi medida. Em 48 sementes ela falha em 5 com o carro e em 5 sem ele, e quem trabalha sai 0,34 h por dia contra 0,70 da aposentada (0,36 e 0,75 sem o carro)
+        var onFoot = Budget(seed, root => SandboxFixtures.WithoutDailyCar(root));
+        foreach (var (name, row) in onFoot.Where(kv => kv.Value.GetValueOrDefault("work") > 0))
+            Assert.True(PerDay(row, Outings) < PerDay(onFoot["Dona Lúcia"], Outings) + 0.2, $"{name} saiu mais que a aposentada");
     }
 
     [Fact]
