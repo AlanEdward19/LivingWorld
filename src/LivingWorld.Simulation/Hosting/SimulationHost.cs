@@ -188,6 +188,11 @@ public sealed class SimulationHost(WorldHost host)
         _warned.Clear();
     }
 
+    /// <summary>#1163: quanto do tempo de todos (0 a 1) o mundo anda agora porque quem joga corre; nulo = o de sempre. Para a tela.</summary>
+    public double? WorldScale(WorldState world, PlayerService players) =>
+        AutoRhythm && ManualDeltaMs is null && !Accelerated && players.Skip is null && EffectiveSpeed(world) == 1 && world.Players.Time.FineDecisions
+        && HighSpeed.ScalePercent(world) is < 100 and var percent ? percent / 100 : null;
+
     /// <summary>O ritmo agora (ADR-0050, decisão 3): Δ fixado pelo admin; acelerado (admin, ou o pulo de quem joga sozinho): uma
     /// hora por tick; com jogador: tempo real na escala do mundo (<see cref="TimeRules.TimeScale"/>); sem ninguém: o
     /// <see cref="TimeRules.IdleRhythm"/> do mundo (padrão rápido, o ritmo do admin).</summary>
@@ -211,7 +216,8 @@ public sealed class SimulationHost(WorldHost host)
 
         // #535 (AD-391): sem jogador, o degrau do observador anda na mesma régua do jogador (1× = tempo real)
         int speed = alone && ObserverSpeed is > 0 and var chosen ? chosen : EffectiveSpeed(world);
-        var (stepMs, tps) = time.SpeedPlan(Math.Max(1, speed));
+        double scale = !alone && speed == 1 && time.FineDecisions ? HighSpeed.ScalePercent(world) : 100; // #1163: o poder de quem joga sozinho segura o relógio de todos
+        var (stepMs, tps) = scale < 100 ? time.SlowPlan(scale) : time.SpeedPlan(Math.Max(1, speed));
         var real = new RhythmPlan(RhythmMode.RealTime, stepMs, tps);
         if (!alone || ObserverSpeed is > 0) return real;
         return time.IdleRhythm == IdleRhythm.RealTime ? real : new RhythmPlan(RhythmMode.Fast, WorldMillis.HourTick, TicksPerSecond);

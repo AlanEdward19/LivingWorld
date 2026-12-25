@@ -237,14 +237,19 @@ internal static class Gales
 
         double chance = rules.HurtChance(wind);
         if (chance <= 0) return;
-        List<Npc>? dying = null;
+        List<Npc>? dying = null, blown = null;
         foreach (var npc in alive)
         {
             if (!npc.IsAlive || !InTheOpen(world, npc) || world.Rng.DrawFor("gale-hurt", unchecked(npc.Id.Value * 1_000_003L + ctx.CurrentTick)) >= chance) continue;
             ctx.LogEvent(WorldEventKind.GaleInjury, string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{Math.Round(wind * 10)}|{rules.HurtHealth}"), GaleSystem.SystemName);
             if (npc.Health <= rules.HurtHealth) (dying ??= []).Add(npc);
-            else npc.SetHealth(npc.Health - rules.HurtHealth);
+            else
+            {
+                npc.SetHealth(npc.Health - rules.HurtHealth);
+                if (world.Players.Impact is not null) (blown ??= []).Add(npc);
+            }
         }
+        if (blown is not null) foreach (var npc in blown) LivingWorld.Simulation.Players.Impacts.Gust(world, ctx, npc, wind); // #1191: a rajada que feriu foi a que derrubou
         if (dying is null) return;
         foreach (var npc in dying) NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, "vendaval");
     }

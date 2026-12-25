@@ -47,6 +47,8 @@ static var world_tick := 0.0
 ## rearranjo na célula e o desvio andam no tempo do MUNDO. Antes andavam no tempo real com a duração da largada: o motor segurado (a conversa)
 ## ou o ritmo trocado no meio deixavam a pessoa deslizar a 50–1800 m/s de mundo.
 static var world_rate := 0.0
+## #1164: quanto do tempo real o mundo anda para quem corre (1 = o de sempre): o gesto dos outros vai na mesma escala.
+static var world_share := 1.0
 const AVOID_MPS := 0.7 ## #660: o desvio de lado (AD-197r) não muda mais depressa que isto (m/s de mundo; meio passo de quem anda)
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
 var _drawn := false ## #782: já passou um quadro à vista: quem acabou de nascer não tem de onde sumir
@@ -1473,6 +1475,57 @@ func base_position() -> Vector3:
 	return _from.lerp(_to, _t)
 
 
+## #1192: o corpo que um impacto move (`loose_people.gd`). `routed`: a posição é a do trajeto do motor; `loose`: o corpo solto que o desenha; `sway`: o
+## quanto pende de pé (eixo × ângulo, no mundo); `stepping`: dá passos para se equilibrar.
+var routed := false
+var stepping := false
+var loose = null
+var sway := Vector3.ZERO
+
+
+## #1163: corre rápido demais para o olho comum: some, e quem o mostra é o rastro (`speed_streaks.gd`).
+var blurred := false:
+	set(value):
+		if blurred == value:
+			return
+		blurred = value
+		_body.visible = not value
+		for leg in _legs:
+			leg.visible = not value and not far_lod
+
+
+## O trajeto acabou: o corpo fica onde o motor o deixou; só anda se o lugar dele é outro (a célula mudou enquanto ele caía).
+func leave_route() -> void:
+	_calm = false
+	_frozen_at = Vector3.INF
+	_pose_due = true
+	if walk != null or driven:
+		_from = position
+		_to = position
+		_t = 1.0
+		return
+	var home := _place() if not has_use_boxes and get_meta("indoors", false) == false else _to
+	if Vector2(home.x - position.x, home.z - position.z).length() < Grid.CELL:
+		home = position
+	_from = position
+	_to = Vector3(home.x, position.y if not Grid.hilly() else home.y, home.z)
+	_duration = maxf(_from.distance_to(_to) / Grid.units(1.1), 0.05)
+	_rate0 = -1.0
+	_t = 0.0
+
+
+## De pé, o corpo inteiro pende em volta dos pés.
+func _lean_out() -> void:
+	var angle := sway.length()
+	var axis := (basis.orthonormalized().inverse() * sway).normalized()
+	var turn := Basis(axis, angle)
+	_body.transform = Transform3D(turn, Vector3.ZERO) * _body.transform
+	for leg in _legs:
+		leg.transform = Transform3D(turn, Vector3.ZERO) * leg.transform
+	for i in 2: # os braços abrem para se equilibrar
+		_arms[i].rotation.z += (-1.0 if i == 0 else 1.0) * minf(angle * 3.0, 1.1)
+
+
 var driven := false: ## AD-197k: o corpo do jogador anda solto pela posição fina (o delta da grade não o puxa ao centro da célula)
 	set(value):
 		driven = value
@@ -1483,6 +1536,8 @@ var driven := false: ## AD-197k: o corpo do jogador anda solto pela posição fi
 
 ## AD-197k: a posição fina (células, absoluta) do corpo do jogador; vira para onde anda.
 func set_fine(at: Vector2) -> void:
+	if routed:
+		return
 	var plane := _on_plane()
 	var to := _carried(plane, Vector3(at.x * Grid.CELL, plane.y, at.y * Grid.CELL))
 	var heading := Vector3(to.x - position.x, 0.0, to.z - position.z)
@@ -1527,10 +1582,12 @@ func move_to(new_cell: Vector2i, duration: float, real_time := false) -> void:
 ## passo no lugar ou de pernas abertas. O corpo do jogador (`driven`, ou o passo previsto dele, no tempo real) não é segurado.
 const HELD_RATE := 0.1 ## segundos de mundo por segundo real; o passo mais lento do jogo é 1
 func held() -> bool:
-	return world_rate > 0.0 and world_rate * 3600.0 < HELD_RATE and not driven and (walk != null or _rate0 != 0.0)
+	return world_rate > 0.0 and world_rate * 3600.0 < HELD_RATE and world_share >= 1.0 and not driven and (walk != null or _rate0 != 0.0)
 
 
 func is_moving() -> bool:
+	if routed:
+		return stepping
 	return _t < 1.0 or (walk != null and not walk.done) or aside != aside_goal
 
 
@@ -1627,6 +1684,8 @@ func _on_slope(at: Vector3) -> Vector3:
 ## Movimento (posição e rumo): roda todo quadro para todo NPC, assim a caminhada dura exatamente o passo do servidor.
 func advance_motion(dt: float, plain := false) -> void:
 	_drawn = true
+	if routed: # #1192: um impacto o move: quem o põe no lugar é `loose_people.gd`, pelo trajeto do motor
+		return
 	# #1129: parado, assentado e sem nada mudado desde o último quadro: não há conta a refazer (com véu, só quando é ele quem pede)
 	if _calm and (plain or veil == null) and avoid == avoid_goal and _halted() \
 			and transform == _calm_at and _frozen_at == _calm_at.origin and aloft == _calm_aloft:
@@ -1800,6 +1859,10 @@ func spot() -> Vector3:
 
 ## #782: põe o corpo num lugar sem passo (a casa em foco); no pulo, some de onde estava em vez de saltar.
 func place(to: Vector3) -> void:
+	if routed:
+		_from = to
+		_to = to
+		return
 	var was := position
 	position = to
 	_from = to
@@ -2404,6 +2467,8 @@ const WORK_ALIGNED := 0.06 ## #673: quanto falta virar (rad) para o golpe já ca
 
 
 func _animate(dt: float) -> void:
+	if loose != null and loose.weight >= 1.0: # #1192: solto: quem o desenha é o corpo solto
+		return
 	var rig_on: bool = _rig != null and _rig.active
 	if rig_on:
 		probe_now = probing()
@@ -2595,7 +2660,11 @@ func _animate(dt: float) -> void:
 	_drawn_rig = rig_on
 	if rig_on:
 		_rig.finalize(self, effective == "sleep" or UseMotion.lying(effective))
+	if sway != Vector3.ZERO:
+		_lean_out()
 	if power != null: # #692: a pose de poder sai da de sempre e volta a ela
 		power.apply(dt)
+	if loose != null: # #1192: acaba de se levantar: do corpo solto à pose de sempre, sem estalo
+		loose.draw()
 	if _ring != null and (_selected or _hovered):
 		_ring.rotation.y = _clock * 1.5

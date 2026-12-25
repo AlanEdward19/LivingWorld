@@ -124,6 +124,9 @@ var _proposals: Dictionary = {}
 var _held_for_care := false
 var _wake_shown := "" ## #593: o aviso de despertar em tela (some sozinho)
 var time_view: Dictionary = {}
+var world_scale := 1.0 ## #1163: quanto do tempo de todos o mundo anda agora (o poder de quem corre)
+var run_mps := 0.0 ## #1164: m/s de mundo da corrida que o motor deu (0 andando)
+var scale_heard := Callable() ## (escala, instante do motor em ms)
 var world_rate := 0.0 ## #241: ms de mundo por ms real do ritmo em vigor, como o motor o diz no relógio (0 = ainda não sei)
 var hours_per_day := 24
 var rhythm_label: Label
@@ -2032,7 +2035,7 @@ func _search_over() -> void:
 
 func _time_scale() -> float:
 	var base := float(time_view.get("timeScale", 1.0)) if time_view.get("timeScale") != null else 1.0
-	return base * float(maxi(1, speed_now())) # #260: com 2× ou 3× o mundo anda mais por segundo real
+	return base * world_scale * float(maxi(1, speed_now())) # #260: com 2× ou 3× o mundo anda mais por segundo real
 
 
 ## O ritmo do relógio do motor (`hours_per_second` do status): quanto do mundo passa por segundo real agora. O mundo acelera para a
@@ -2260,6 +2263,12 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 		frame.set_ground(pose.get("ground")) # #238: o chão sob o corpo e o que atrasa o passo, como o motor diz
 	if pose.has("fx"):
 		var server := Vector2(float(pose.fx), float(pose.fy))
+		var heard := float(pose.worldScale) if pose.get("worldScale") != null else 1.0
+		if heard != world_scale:
+			world_scale = heard
+			if scale_heard.is_valid():
+				scale_heard.call(heard, float(pose.get("atMs", 0)))
+		run_mps = float(pose.get("speedMps", 0.0)) if pose.get("running") == true else 0.0
 		var scale := _time_scale()
 		_cell_meters = float(pose.get("cellMeters", 1.5))
 		speed_cells = float(pose.get("speedMps", 0.0)) / maxf(_cell_meters, 0.01) * scale

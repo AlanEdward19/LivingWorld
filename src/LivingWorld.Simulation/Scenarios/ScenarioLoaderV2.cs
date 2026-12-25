@@ -198,6 +198,10 @@ public static class ScenarioLoaderV2
                 return Result<(WorldState, WorldClock)>.Fail("Players.Time.EarlyColdNightC: deve ficar entre 0 e 30 °C");
             if (players?.Offers?.Problem() is { } unfair) // #955
                 return Result<(WorldState, WorldClock)>.Fail($"Players.Offers.{unfair}");
+            if (players?.Impact?.Validate() is { } unfit) // #1191
+                return Result<(WorldState, WorldClock)>.Fail(unfit);
+            if (players?.Fast?.Validate(players.Impact is not null) is { } wrong) // #1163
+                return Result<(WorldState, WorldClock)>.Fail(wrong);
             world.UsePlayers(players);
         }
 

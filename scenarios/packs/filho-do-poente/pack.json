@@ -7,6 +7,7 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
+    "Players": {"Impact": {}, "Fast": {}},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [
@@ -66,7 +67,7 @@
         {
           "Id": "passo-do-poente",
           "Source": "sangue do poente",
-          "Effects": ["movement.sprint:28:1"],
+          "Effects": ["movement.sprint:28:1", "time.scale:12:50", "time.scale:24:20"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
           "IntrinsicVulnerabilities": ["caco-do-poente:3"],

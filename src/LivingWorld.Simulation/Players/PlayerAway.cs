@@ -46,6 +46,7 @@ public static class PlayerAway
         world.AliveNpcIndex.OnBorn(npc);
         PowerAbsence.Return(world, ctx, npc, away);
         LivingWorld.Simulation.Multiverse.Passages.Resume(world, ctx, npc);
+        Impacts.Resume(world, ctx, npc, away); // #1191: a queda em que ele saiu
         return away;
     }
 
