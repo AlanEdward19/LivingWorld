@@ -7,6 +7,7 @@ O relógio é lido em `/simulation/status` por uma thread; parada é o tempo ent
 - resposta de erro do status não mata a medida calada: ela segue, conta como falha e reprova.
 
 Uso: incursion-pauses.py <porta> <token> [--people N] [--limit MS]      (medida; sai 1 se passar do limite)
+     incursion-pauses.py <porta> <token> --people N --plain DIAS        (a referência: a vida comum de N pessoas)
      incursion-pauses.py selftest                                       (as três regras, sem API)
 """
 import argparse, json, sys, threading, time, urllib.error, urllib.request
@@ -100,7 +101,7 @@ def selftest():
     return fails
 
 
-def measure(port, token, people, limit_ms):
+def measure(port, token, people, limit_ms, plain=0):
     def call(method, path, body=None):
         data = None if body is None else json.dumps(body).encode("utf-8")
         request = urllib.request.Request(f"http://localhost:{port}{path}", method=method, data=data,
@@ -143,6 +144,13 @@ def measure(port, token, people, limit_ms):
         live(30)
 
     fresh(0)
+    if plain:  # a referência: a vida comum, sem colisão nenhuma, no mesmo passo
+        call("POST", "/simulation/speed", {"ticksPerSecond": 24})
+        call("POST", "/simulation/resume")
+        pauses = watch(clock, lambda: True, after=plain * DAY)
+        call("POST", "/simulation/pause")
+        print(f"{time.strftime('%H:%M:%S')} gente={people} vida comum, {plain} dias: maior parada {pauses.longest * 1000:.0f} ms, mediana {pauses.median * 1000:.0f} ms", flush=True)
+        return 0
     bad = 0
     for outcome in ("cicatriz", "destruicao", "fusao", "aniquilacao"):
         if outcome == "aniquilacao":
@@ -201,5 +209,6 @@ if __name__ == "__main__":
     parser.add_argument("token")
     parser.add_argument("--people", type=int, default=1000)
     parser.add_argument("--limit", type=float, default=250)
+    parser.add_argument("--plain", type=int, default=0, metavar="DIAS", help="só a vida comum, sem colisão: a referência do mesmo número de pessoas")
     options = parser.parse_args()
-    sys.exit(measure(options.port, options.token, options.people, options.limit))
+    sys.exit(measure(options.port, options.token, options.people, options.limit, options.plain))
