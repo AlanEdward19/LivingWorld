@@ -290,13 +290,17 @@ public partial class TravelerTests
 
     private static Npc Wearer(MultiverseHost host)
     {
-        host.Live(3);
+        // o jogador assume assim que o aro dá o poder, e não no terceiro dia: quem o usa pode querer partir por conta própria antes disso (#150)
+        bool Powered() => host.World.PowerOrigins is { Artifacts: [{ BearerId: >= 0 } worn] } && host.World.CarrierOf(new NpcId(worn.BearerId)) is not null;
+        int day = 0;
+        for (; day < 3 && !Powered(); day++) host.Live(1);
         var aro = Assert.Single(host.World.PowerOrigins!.Artifacts);
         var me = host.World.FindNpc(new NpcId(aro.BearerId))!;
         Assert.Equal([JumpPower], host.World.CarrierOf(me.Id)!.PowerIds);
         me.MarkPlayerCharacter(Player);
         Assert.True(host.Gateway.Embody(Player, me.Id, PossessionMode.Common));
-        return me;
+        if (day < 3) host.Live(3 - day);
+        return host.World.FindNpc(me.Id)!;
     }
 
     private static CraftedItem? RingOf(WorldState world, NpcId bearer) =>
