@@ -125,7 +125,7 @@ public sealed class InventionSystem : ISimulationSystem
                 * (0.5 + skill / 100.0);
             // relato vivo de que alguém da cidade já fez funcionar (e se perdeu): sabe-se que dá
             if (rumors.Contains(npc.City)) { chance *= 1 + rules.RumorAttemptBoostPm / 1000.0; world.InventionTally.RumorBoosts++; }
-            if (rng.NextDouble() >= chance) continue;
+            if (!LivingWorld.Simulation.Players.LifeOfferActs.Tries(world, npc, rng.NextDouble() < chance, 1)) continue; // #1187
 
             if (ledger.KnownBy(npc.Id.Value).FirstOrDefault(k => ledger.FunctionOf(k.DesignId) == 0) is { DesignId: > 0 } known)
                 StartBuild(world, npc, known, current, now);
@@ -368,6 +368,7 @@ public sealed class InventionSystem : ISimulationSystem
             last = known.NpcId;
             if (world.FindNpc(new NpcId(known.NpcId)) is not { IsAlive: true } teacher || teacher.Household is not { } home) continue;
             var rng = ctx.OneShot($"teach-{teacher.Id.Value}-{now}");
+            if (LivingWorld.Simulation.Players.BodyCare.IsOwn(teacher)) continue; // #1187: ensinar e construir são ordens dele
             if (rng.NextDouble() < rules.TeachChancePm / 1000.0 && PickLearner(world, teacher, known.DesignId, rng) is { } learner)
                 lessons.Add((learner.Id.Value, teacher.Id.Value, known));
             int mindIndex = ledger.MindIndex(teacher.Id.Value);

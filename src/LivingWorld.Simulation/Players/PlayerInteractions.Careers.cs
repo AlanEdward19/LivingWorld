@@ -21,7 +21,7 @@ public static partial class PlayerInteractions
 
     private static Result<InteractionResult> FreeWillSwitch(WorldState world, Npc npc, string verb)
     {
-        if (verb is not ("freewill:on" or "freewill:off") || Objects.CriticalNeeds.RulesOf(world) is null) return Fail("interact: will só aceita freewill:on ou freewill:off, e só com necessidades críticas no cenário");
+        if (verb is not ("freewill:on" or "freewill:off") || (Objects.CriticalNeeds.RulesOf(world) is null && !BodyCare.IsOwn(npc))) return Fail("interact: will só aceita freewill:on ou freewill:off, e só com necessidades críticas no cenário");
         bool on = verb == "freewill:on";
         Objects.CriticalNeeds.SetFreeWill(world, npc, on);
         return Result<InteractionResult>.Ok(new InteractionResult(WillKind, npc.Id.Value, verb, 0, 0, "done", on ? "Livre-arbítrio ligado: o corpo sem ordem se cuida sozinho" : "Livre-arbítrio desligado: o corpo só faz o que você manda"));

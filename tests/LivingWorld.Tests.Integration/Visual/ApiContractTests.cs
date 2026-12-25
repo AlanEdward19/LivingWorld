@@ -395,6 +395,7 @@ public class ApiContractTests
         var started = ShapeOf(JsonNode.Parse(await start.Content.ReadAsStringAsync()))!;
         long sessionId = JsonNode.Parse(await start.Content.ReadAsStringAsync())!["sessionId"]!.GetValue<long>();
         Optional(started, "sessionId", "number"); // nulo quando o NPC recusa
+        Optional(started, "why", "string"); // #1295: o motivo, só na recusa hostil
         AssertMatchesContract("shape.conversation-start.json", started);
 
         var send = await client.PostAsJsonAsync("/conversations/send", new { sessionId, message = "olá" });

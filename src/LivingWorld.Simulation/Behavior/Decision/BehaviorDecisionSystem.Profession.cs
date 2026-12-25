@@ -3,6 +3,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Skills;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
 using LivingWorld.Simulation.Scheduling;
@@ -34,7 +35,8 @@ public sealed partial class BehaviorDecisionSystem
         if (stage != LifeStage.Adult || !world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate))) return; // #532 (AD-375): nem antes da idade de ofício
         if (LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world) is not null) return; // #285: com o catálogo de carreiras (o sandbox) o emprego é o da carreira (jornal, candidatura): a vaga do prédio não é tomada pela troca de ofício
 
-        if (npc.ControllerId is not null && npc.Employer is not null) return; // #923: largar o emprego é de quem conduz
+        bool asks = npc.ControllerId is not null && (npc.Employer is not null || LivingWorld.Simulation.Players.BodyCare.IsOwn(npc)); // #923, #955: largar o emprego (e, no personagem próprio, tomar um) é de quem conduz
+        if (asks && !world.EconomyRules.Enabled) return;
 
         long now = ctx.CurrentTick;
         long cooldown = (long)JobChangeCooldownDays * world.CurrentDate.Calendar.HoursPerDay;
@@ -96,7 +98,22 @@ public sealed partial class BehaviorDecisionSystem
             return;
         }
 
+        if (asks)
+        {
+            LivingWorld.Simulation.Players.LifeOfferActs.AskJob(world, npc, best, profession, current);
+            return;
+        }
         MoveToJob(ctx, npc, current, best, profession, now);
+    }
+
+    /// <summary>#955: a vaga aceita por quem um jogador conduz: a mesma troca do morador. O motivo, se ela já não está de pé.</summary>
+    internal static string? TakeJob(WorldState world, TickContext ctx, Npc npc, long workplace, int profession)
+    {
+        if (world.FindWorkplace(new WorkplaceId(workplace)) is not { Closed: false } to || to.City != npc.City) return "a oficina já não está lá";
+        if (to.Employees.Count >= to.MaxVacancies) return "a vaga já foi preenchida";
+        if (!LivingWorld.Simulation.Economy.Labor.Payroll.CanPay(world, to, new ProfessionType(profession))) return "a oficina já não tem como pagar";
+        MoveToJob(ctx, npc, npc.Employer is { } id ? world.FindWorkplace(id) : null, to, new ProfessionType(profession), ctx.CurrentTick);
+        return null;
     }
 
     private static void MoveToJob(

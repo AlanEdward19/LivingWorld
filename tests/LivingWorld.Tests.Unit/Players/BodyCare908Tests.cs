@@ -208,6 +208,7 @@ public class BodyCare908Tests(ITestOutputHelper output)
     {
         var (left, city) = Newcomer(scenario, seed);
         var (world, _, npc, _) = left;
+        npc.ChooseCare(true); // #1187: criada pelo jogador, é personagem próprio: só se cuida sozinha com o cuidado automático ligado
 
         Leave(left, TenDays, $"recém-chegada {scenario}/{seed}");
 
