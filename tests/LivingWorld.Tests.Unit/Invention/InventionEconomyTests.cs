@@ -103,6 +103,50 @@ public class InventionEconomyTests
                     && buyer.Wallet.Amount + seller.Wallet.Amount == before && world.InventionTally.Sales == 1);
     }
 
+    /// <summary>#1088: a peça do mercado é uma oferta para quem um jogador conduz; o sim compra pelo preço dito.</summary>
+    [Fact]
+    public void A_driven_buyer_is_offered_the_piece_and_only_the_yes_pays()
+    {
+        var (world, ctx) = NewWorld();
+        world.UsePlayers(PlayerRules.Default);
+        var (_, buyer, listing, market) = Listed(world, 40);
+        Frustrate(world, buyer, 6000);
+        buyer.CreditWallet(new Money(5000));
+        Assert.True(buyer.Incarnate("jogador").IsSuccess);
+        long wallet = buyer.Wallet.Amount;
+
+        InventionMarket.AtMarket(world, ctx, buyer, HomeOf(world, buyer), market);
+
+        Assert.Equal(wallet, buyer.Wallet.Amount);
+        var asked = Assert.Single(LivingWorld.Simulation.Players.LifeOffers.For(world, buyer), o => o.Kind == "piece");
+        Assert.True(LivingWorld.Simulation.Players.LifeOffers.Answer(world, ctx, buyer, asked.Id, "accept").IsSuccess);
+        Assert.Equal(wallet - 40, buyer.Wallet.Amount);
+        Assert.Equal(buyer.Household!.Value.Value, world.Invention!.Items.Single(i => i.Id == listing.Id).HouseholdId);
+    }
+
+    /// <summary>#1088: o material da peça que ele faz também: sem o sim, a carteira fica e a pessoa busca na natureza.</summary>
+    [Fact]
+    public void Material_for_a_driven_maker_is_an_offer_and_the_wallet_waits()
+    {
+        var rules = InventionRules.Default with { Materials = InventionRules.DefaultMaterials.Select(m => m.Id == 1 ? m with { ResourceId = 4 } : m).ToList() };
+        var (world, ctx) = NewWorld(rules);
+        world.UsePlayers(PlayerRules.Default);
+        var npc = Adults(world)[0];
+        var market = InventionMarket.MarketFor(world, npc)!;
+        market.Deposit(new ResourceType(4), 100_000, world.EconomyRules);
+        market.SetPrice(new ResourceType(4), 1);
+        npc.CreditWallet(new Money(50_000));
+        Assert.True(npc.Incarnate("jogador").IsSuccess);
+        long wallet = npc.Wallet.Amount;
+
+        DesignWorkshop.Open(world, npc, InventionWorldTests.GiveCraft(world, npc), 1000, null, 0);
+
+        Assert.Equal(wallet, npc.Wallet.Amount);
+        var asked = Assert.Single(LivingWorld.Simulation.Players.LifeOffers.For(world, npc), o => o.Kind == "material");
+        Assert.True(LivingWorld.Simulation.Players.LifeOffers.Answer(world, ctx, npc, asked.Id, "accept").IsSuccess);
+        Assert.True(npc.Wallet.Amount < wallet);
+    }
+
     [Fact]
     public void Nobody_buys_what_the_crossing_does_not_pay_for()
     {

@@ -1,0 +1,34 @@
+using System.Text.Json.Serialization;
+using LivingWorld.Api.Visual.Observable;
+using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Core;
+
+namespace LivingWorld.Api.Visual.Catalogs;
+
+/// <summary>#1191: um trecho do trajeto do corpo: <c>Kind</c> é <c>air</c>, <c>slide</c> (freia até parar) ou <c>wade</c> (sai dali por si); acaba no instante
+/// <c>EndMs</c> (ms de mundo), no ponto em células do mundo (com fração) e na altura <c>H</c> (m). <c>Apex</c>: o quanto o arco sobe acima da reta (m).
+/// <c>Wall</c>: acaba num choque.</summary>
+public sealed record ThrownLegVisual(string Kind, long EndMs, double X, double Y, double H,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Apex,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Wall);
+
+/// <summary>#1191: o corpo que um impacto está movendo, ou que deixou no chão: como respondeu (<c>stagger</c>, <c>step</c>, <c>fall</c>, <c>throw</c>), a causa, o
+/// rumo (vetor de tamanho 1) e a velocidade (m/s) do impulso, de onde saiu, os trechos do trajeto, quando para (<c>LandMs</c>) e quando se
+/// levanta (<c>UpMs</c>). O cliente só desenha: o corpo acaba no fim do último trecho.</summary>
+public sealed record ThrownVisual(string How, string Cause, long StartMs, long LandMs, long UpMs, double WayX, double WayY, double Speed,
+    double X, double Y, double H, ValueList<ThrownLegVisual> Legs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? By,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Out)
+{
+    /// <summary>Nulo para quem está de pé. Reaproveita o anterior enquanto nada muda (o delta compara por referência).</summary>
+    public static ThrownVisual? Of(WorldState world, Npc npc, ThrownVisual? previous = null)
+    {
+        if (npc.Combat?.Thrown is not { } t || t.UpMs <= world.CurrentDate.TotalMilliseconds) return null;
+        if (previous is not null && previous.StartMs == t.StartMs && previous.UpMs == t.UpMs) return previous;
+        const double cell = FinePose.PerCell;
+        return new ThrownVisual(t.How.ToString().ToLowerInvariant(), t.Cause, t.StartMs, t.LandMs, t.UpMs, t.WayX / 1000.0, t.WayY / 1000.0, t.Cmps / 100.0,
+            t.FromX / cell, t.FromY / cell, t.FromCm / 100.0,
+            ValueList<ThrownLegVisual>.Of(t.Legs.Select(l => new ThrownLegVisual(l.Kind.ToString().ToLowerInvariant(), l.EndMs, l.X / cell, l.Y / cell, l.Cm / 100.0, l.ApexCm / 100.0, l.Wall)).ToList()),
+            t.By, t.Out);
+    }
+}

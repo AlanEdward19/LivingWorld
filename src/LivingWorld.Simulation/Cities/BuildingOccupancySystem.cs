@@ -218,7 +218,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     {
         if (groundOnly || npc.Household is not { } id || world.FindHousehold(id) is not { } household) return null;
         // #516: com a cama de cada um, quem não tem a sua dorme no piso, não na cama de outro
-        if (world.ObjectCatalog is { } catalog && catalog.FamilyBedsFor(building.BuildingTypeId) is not null && household.Dwelling == building.Id)
+        if (world.ObjectCatalog is { } catalog && catalog.FamilyBedsFor(building) is not null && household.Dwelling == building.Id)
             return FloorRank(world, npc, building, catalog, HomeFurniture.BedSpots(building, catalog).Count + (FamilyBeds.FloorTurnOf(world, npc, household, building) ?? 0));
         int rank = 0;
         var members = household.Members;

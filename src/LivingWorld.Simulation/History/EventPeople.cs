@@ -17,6 +17,8 @@ public static class EventPeople
     {
         WorldEventKind.Birth => [2, 0, 1],
         WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded or WorldEventKind.StillBirth
+            or WorldEventKind.BodyThrown // #1191: quem foi derrubado e quem empurrou
+            or WorldEventKind.StreakSeen // #1163: quem viu e quem corria
             or WorldEventKind.PassageWitnessed // #1166: quem reagiu e quem atravessa
             or WorldEventKind.DeathNewsHeard // #144: quem soube e quem morreu
             or WorldEventKind.Pardoned => FirstTwo, // #165: o perdoado e quem julga
@@ -29,6 +31,9 @@ public static class EventPeople
             or WorldEventKind.LoanRepaid or WorldEventKind.LoanDefaulted // empréstimo|tomador
             or WorldEventKind.LeavingsLeft or WorldEventKind.LeavingsCollected // espólio|morto ou quem recolheu
             or WorldEventKind.OrganizationFounded or WorldEventKind.OrganizationJoined or WorldEventKind.OrganizationLeft => Second, // #116: organização|quem fundou, entrou ou saiu
+        WorldEventKind.PropertyTransferred => [2, 3], // #171: bem|id|de quem|para quem (-1 = a comuna, que não é ninguém)
+        WorldEventKind.HouseOccupied => [2], // prédio|família|dono
+        WorldEventKind.LandRentPaid or WorldEventKind.DebtJudged => Second, // parcela|dono; empréstimo|tomador
         WorldEventKind.SettlementFounded => [2], // cidade|mãe|fundador
         WorldEventKind.LoanGranted or WorldEventKind.StructureDamaged => [3], // tomador; autor do dano
         WorldEventKind.WorkMaterialArrived => [7], // quem trouxe a carga
@@ -54,7 +59,9 @@ public static class EventPeople
             or WorldEventKind.CultureEmerged // #115: povos e cidade
             or WorldEventKind.OrganizationDissolved // #116: a organização e a cidade
             or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned // poço (#194)
-            or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
+            or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected
+            or WorldEventKind.HomeWaresBought or WorldEventKind.CommonsShared // #168
+            or WorldEventKind.WageChanged => None, // #170
         WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic or WorldEventKind.DiseaseExtinct => None, // #166: o número é da doença
 
         // o primeiro número é a pessoa de quem o evento fala
@@ -89,7 +96,8 @@ public static class EventPeople
             or WorldEventKind.PowerAwakened or WorldEventKind.PowerWeakened or WorldEventKind.GaleInjury
             or WorldEventKind.OfficeTaken or WorldEventKind.Arrested or WorldEventKind.Released or WorldEventKind.OutlawReturned or WorldEventKind.AsylumTaken // #165
             or WorldEventKind.RetiredFromWork
-            or WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded or WorldEventKind.MovedForWork => First, // #172
+            or WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded or WorldEventKind.MovedForWork // #172
+            or WorldEventKind.LifeProposalMade or WorldEventKind.LifeProposalAnswered => First, // #955
         WorldEventKind.ElderTakenIn => FirstTwo, // #151: o velho e quem o acolheu
         _ => null,
     };
@@ -100,7 +108,8 @@ public static class EventPeople
     /// <summary>O campo com a cidade onde aconteceu, nos eventos que não começam por uma pessoa (#970); -1 = o payload não diz.</summary>
     private static int CityFieldOf(WorldEventKind kind) => kind switch
     {
-        WorldEventKind.SettlementFounded or WorldEventKind.TechnologyDiscovered or WorldEventKind.TechnologyAdopted => 0,
+        WorldEventKind.SettlementFounded or WorldEventKind.TechnologyDiscovered or WorldEventKind.TechnologyAdopted
+            or WorldEventKind.CommonsShared => 0,
         WorldEventKind.OutbreakEnded or WorldEventKind.StructureDamaged or WorldEventKind.AuthoredImmigration
             or WorldEventKind.AuthoredWorkplaceFounded or WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone
             or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed
@@ -110,6 +119,7 @@ public static class EventPeople
         WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed or WorldEventKind.DiseaseIntroduced or WorldEventKind.OrganizationDissolved => 2,
         WorldEventKind.DiseaseEmerged => 5,
         WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied or WorldEventKind.OrganizationFounded => 3,
+        WorldEventKind.PropertyTransferred => 6, // #171
         _ => -1,
     };
 

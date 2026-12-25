@@ -41,8 +41,10 @@ public sealed class EmploymentSystem : ISimulationSystem
         }
 
         // AD-149: passada a ceifa, a fazenda solta as mãos da ceifa que a terra não paga
-        foreach (var workplace in world.Workplaces.OrderBy(w => w.Id.Value))
+        var workplaces = world.Workplaces; // em ordem de id (a lista do mundo cresce por id)
+        for (int i = 0; i < workplaces.Count; i++)
         {
+            var workplace = workplaces[i];
             if (LivingWorld.Simulation.Economy.Production.CropSystem.HandsPastTheHarvest(world, workplace) is not { } released) continue;
             foreach (var npc in released)
             {
@@ -58,6 +60,11 @@ public sealed class EmploymentSystem : ISimulationSystem
         {
             if (WorkplaceThatHires(world, vacancyIndex, npc, needs: needs) is not { } workplace) continue;
             if (LivingWorld.Simulation.Crime.Fame.EmployerRefuses(world, ctx, npc, workplace.Id.Value)) continue; // #165: a má fama
+            if (LivingWorld.Simulation.Players.BodyCare.IsOwn(npc)) // #955: o emprego do personagem próprio é escolha do jogador
+            {
+                LivingWorld.Simulation.Players.LifeOfferActs.AskJob(world, npc, workplace, npc.Profession, null);
+                continue;
+            }
             if (!workplace.Hire(npc.Id).IsSuccess) continue;
             needs.Clear();
             npc.Hire(workplace.Id);
@@ -104,7 +111,7 @@ public sealed class EmploymentSystem : ISimulationSystem
         if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out var locationTypeId)) return null;
         if (world.StreetsOn && world.StreetRules.NearestJob) return NearestThatHires(world, npc, locationTypeId, city ?? npc.City, needs);
         var workplace = vacancyIndex.FirstWorkplaceWithVacancy(locationTypeId, city ?? npc.City);
-        if (workplace is null || !Payroll.CanPay(world, workplace, npc.Profession)) return null;
+        if (workplace is null || !Payroll.CanTakeOn(world, workplace, npc.Profession, npc)) return null;
         return NeedsAnother(world, workplace, needs) ? workplace : null;
     }
 
@@ -125,11 +132,13 @@ public sealed class EmploymentSystem : ISimulationSystem
         var from = npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home ? home.Location : npc.CurrentLocation;
         Workplace? best = null;
         double bestCost = double.MaxValue;
-        foreach (var workplace in world.Workplaces) // em ordem de id (a lista do mundo cresce por id)
+        var workplaces = world.Workplaces; // em ordem de id (a lista do mundo cresce por id)
+        for (int i = 0; i < workplaces.Count; i++)
         {
+            var workplace = workplaces[i];
             if (workplace.Closed || workplace.LocationType.Id != locationTypeId || workplace.City != city
                 || workplace.Employees.Count >= workplace.MaxVacancies) continue;
-            if (!Payroll.CanPay(world, workplace, npc.Profession) || !NeedsAnother(world, workplace, needs)) continue;
+            if (!Payroll.CanTakeOn(world, workplace, npc.Profession, npc) || !NeedsAnother(world, workplace, needs)) continue;
             double cost = LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostOf(world, from, workplace.Location).Cost;
             if (cost < bestCost || (cost == bestCost && best is not null && workplace.Id.Value < best.Id.Value))
             {
@@ -146,12 +155,15 @@ public sealed class EmploymentSystem : ISimulationSystem
     private static void ReleaseTheDead(WorldState world, TickContext ctx)
     {
         List<NpcId>? gone = null;
-        foreach (var workplace in world.Workplaces.OrderBy(w => w.Id.Value))
+        var workplaces = world.Workplaces;
+        for (int w = 0; w < workplaces.Count; w++)
         {
+            var workplace = workplaces[w];
             gone?.Clear();
-            foreach (var employeeId in workplace.Employees)
-                if (world.FindNpc(employeeId) is not { IsAlive: true })
-                    (gone ??= []).Add(employeeId);
+            var employees = workplace.Employees;
+            for (int i = 0; i < employees.Count; i++)
+                if (world.FindNpc(employees[i]) is not { IsAlive: true })
+                    (gone ??= []).Add(employees[i]);
             if (gone is null || gone.Count == 0) continue;
 
             gone.Sort((a, b) => a.Value.CompareTo(b.Value));

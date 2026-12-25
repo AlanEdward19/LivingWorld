@@ -38,6 +38,8 @@ public static class EventInvolvementReader
                 RecordOnly: ChildVictim(1)),
             WorldEventKind.DomesticViolence => new(AuthorId: L(0), VictimId: L(1), Amount: L(4), Outcome: S(5), CaseId: L(7),
                 RecordOnly: true),
+            WorldEventKind.StreakSeen => new(SubjectId: L(0), AuthorId: L(1) is >= 0 and var runner ? runner : null), // #1163
+            WorldEventKind.BodyThrown => new(SubjectId: L(0), AuthorId: L(1) is >= 0 and var by ? by : null, Amount: L(5), Outcome: S(2), Motive: S(3), BuildingId: L(8) is > 0 and var hit ? hit : null), // #1191
             WorldEventKind.SexualAssault => new(AuthorId: L(0), VictimId: L(1), CaseId: L(4), RecordOnly: true),
             WorldEventKind.Kidnapped => new(AuthorId: L(0), VictimId: L(1), Amount: L(4), CaseId: L(6),
                 RecordOnly: S(3) == "crianca" || ChildVictim(1)),
@@ -81,6 +83,7 @@ public static class EventInvolvementReader
             WorldEventKind.DesignSold => new(SubjectId: L(0), OtherId: L(1), DesignId: (int?)L(2), Amount: L(3)),
             WorldEventKind.LeavingsLeft => new(LeavingId: L(0), SubjectId: L(1), HouseholdId: L(2), Amount: L(6)),
             WorldEventKind.LeavingsCollected => new(LeavingId: L(0), SubjectId: L(1), OtherId: L(2), Amount: L(3), Outcome: S(5)),
+            WorldEventKind.WageChanged => new(WorkplaceId: L(0)), // #170
             WorldEventKind.Hired or WorldEventKind.Fired => new(SubjectId: L(0), WorkplaceId: L(1)),
             WorldEventKind.OutbreakStarted => new(SubjectId: L(1), CityId: S(2)),
             WorldEventKind.OutbreakEnded => new(CityId: S(1)),
@@ -91,6 +94,8 @@ public static class EventInvolvementReader
             WorldEventKind.HouseholdQuarantined => new(HouseholdId: L(0), SubjectId: L(1), OtherId: L(2)),
             WorldEventKind.ProfitDrawn or WorldEventKind.WorkplaceBankrupt => new(WorkplaceId: L(0), SubjectId: L(1), Amount: L(2)),
             WorldEventKind.VentureFounded => new(WorkplaceId: L(0), SubjectId: L(1)),
+            WorldEventKind.HomeWaresBought => new(HouseholdId: L(0), WorkplaceId: L(1), Amount: L(4)), // #168
+            WorldEventKind.CommonsShared => new(CityId: S(0), Amount: L(1)),
             // AD-184: eventos de obra com o id da obra, a cidade e o que ela levanta (a célula vai na posição do evento)
             WorldEventKind.BuildWorkStarted or WorldEventKind.WorkStalled or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialShort
                 => new(WorkId: L(0), CityId: S(1), Outcome: S(2)),
@@ -102,8 +107,13 @@ public static class EventInvolvementReader
             WorldEventKind.BuildWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: S(2), BuildingId: L(5)),
             WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned
                 => new(WellId: L(0), CityId: S(1), Outcome: S(2), Motive: S(5)), // #194
+            WorldEventKind.PropertyTransferred => new(SubjectId: L(3), BuildingId: S(0) == "casa" ? L(1) : null, Outcome: S(4), Amount: L(5), CityId: S(6)), // #171
+            WorldEventKind.HouseOccupied => new(BuildingId: L(0), HouseholdId: L(1), Outcome: S(3), Amount: L(4)),
+            WorldEventKind.LandRentPaid => new(SubjectId: L(1), WorkplaceId: L(2), Outcome: S(5), Amount: L(3)),
+            WorldEventKind.DebtJudged => new(SubjectId: L(1), Outcome: S(5), Amount: L(3)),
             WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: "calcamento"),
             WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded => new(SubjectId: L(0), Outcome: S(1)), // #172
+            WorldEventKind.LifeProposalMade or WorldEventKind.LifeProposalAnswered => new(SubjectId: L(0), Outcome: S(3)), // #955
             WorldEventKind.MovedForWork => new(SubjectId: L(0), Outcome: S(1)),
             WorldEventKind.SiteWorkJoined or WorldEventKind.SiteWorkLeft => new(SubjectId: L(0), WorkId: L(1), Outcome: S(2)),
             _ => new(SubjectId: LivingWorld.Simulation.History.EventPeople.Of(evt, world) is [var first, ..] ? first.Value : null), // #969: o primeiro número nem sempre é de gente

@@ -51,8 +51,20 @@ internal static class DayWork
         long means = home is null ? npc.Wallet.Amount : PavingDecision.MeansOf(world, home.Id.Value);
         double need = Math.Clamp(1.0 - (double)means / reserve, 0, 1);
         double comfort = Math.Clamp((double)means / (reserve * Math.Max(1, rules.SiteComfortReserves)), 0, 1);
+        if (comfort > 0 && world.EconomyRules.Circulation?.CityPurse is not null) comfort *= 1 - IdleShare(world, npc); // #168
         double pull = 0.5 * Math.Min(2.0, DayPay(world) / (double)dayWage) * (1 - comfort);
         return rules.SiteOfferMax * Math.Max(need, pull) * share;
+    }
+
+    /// <summary>#168: a repartição do cofre enche as carteiras, e quem tem folga recusaria o dia para sempre. O tempo parado gasta essa
+    /// recusa: 0 no primeiro dia, 1 no prazo em que a pessoa já procuraria vaga em outra cidade.</summary>
+    private static double IdleShare(WorldState world, Npc npc)
+    {
+        if (world.DayLabour is not { } book) return 0;
+        for (int i = 0; i < book.Idle.Count; i++)
+            if (book.Idle[i].Npc == npc.Id.Value)
+                return Math.Clamp((world.CurrentDate.TotalHours - book.Idle[i].Since) / ((double)world.EconomyRules.DayLabour!.SearchAfterDays * world.Calendar.HoursPerDay), 0, 1);
+        return 0;
     }
 
     /// <summary>A jornada acabou ou foi interrompida: paga as horas de quem estava no lugar. Falso se a pessoa não tem trato por dia.</summary>

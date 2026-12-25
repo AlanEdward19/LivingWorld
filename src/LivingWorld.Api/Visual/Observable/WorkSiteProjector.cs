@@ -92,7 +92,7 @@ public static class WorkSiteProjector
         {
             BuildingId = work.IsWater ? null : work.Building, // #194: o poço no quintal não é canteiro da casa
             BuildingTypeId = typeId,
-            TypeName = typeId is { } t ? names.BuildingType(t) : null,
+            TypeName = work.Kind == BuildKind.Granary ? "reforma do celeiro" : typeId is { } t ? names.BuildingType(t) : null, // #168
             Stalled = work.Stalled,
             Halt = HaltOf(world, site, work.Stalled, materialShort: work.MaterialShort),
             Payer = work.Kind == BuildKind.Workshop ? "fundador" : work.Household == BuildWork.CityPays ? "cidade" : "casa",

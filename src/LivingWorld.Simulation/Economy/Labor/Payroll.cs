@@ -18,23 +18,51 @@ internal static class Payroll
         return !workplace.PayrollFailed;
     }
 
+    /// <summary>#903: se o empregador pode tomar <paramref name="npc"/> no ofício: vem pagando (<see cref="CanPay"/>) e, na oficina de dono, o caixa
+    /// cobre <see cref="CreditRules.HiringPayrollMonths"/> meses da folha já com ele. O próprio dono entra sempre: ele não é demitido por falta
+    /// de caixa. A oficina da cidade também, porque a cidade cobre a folha dela.</summary>
+    public static bool CanTakeOn(WorldState world, Workplace workplace, ProfessionType profession, Npc npc)
+    {
+        if (!CanPay(world, workplace, profession)) return false;
+        if (!world.CreditOn || workplace.Owner is not { } owner || owner == npc.Id) return true;
+        double months = world.EconomyRules.Credit!.HiringPayrollMonths;
+        if (months <= 0 || !world.EconomyRules.WageByProfession.TryGetValue(profession.Id, out long payroll)) return true;
+        if (world.EconomyRules.Reactive?.Wage is not null) payroll = (long)Math.Round(payroll * (workplace.WagePm / 1000.0)); // #170: o que esta oficina paga hoje
+        if (workplace.Treasury.Amount < months * payroll) return false;
+        var employees = workplace.Employees;
+        for (int i = 0; i < employees.Count; i++)
+            if (world.FindNpc(employees[i]) is { IsAlive: true } hand && WageOf(world, workplace, hand) is { } wage) payroll += wage;
+        return workplace.Treasury.Amount >= months * payroll;
+    }
+
+    /// <summary>O salário do mês dele (o peso da criação já aplicado); nulo: a folha do mês não paga este.</summary>
+    private static long? WageOf(WorldState world, Workplace workplace, Npc npc)
+    {
+        if (world.Careers is { Jobs.Count: > 0 } careers && careers.JobOf(npc.Id.Value) is not null) return null; // #285: quem tem cargo recebe pelo turno (o livro de carreiras), não a folha do mês do ofício
+        if (!world.EconomyRules.WageByProfession.TryGetValue(npc.Profession.Id, out var wage)) return null;
+        if (world.EconomyRules.Reactive?.Wage is not null) wage = (long)Math.Round(wage * (workplace.WagePm / 1000.0) * workplace.WageShareOf(npc.Id)); // #170
+        return (long)Math.Round(world.FamilyRules.ApplyUpbringingWeight(wage, npc.Upbringing));
+    }
+
     /// <summary>Salário do mês de cada empregado vivo com ofício assalariado, em ordem de id (o peso da criação já aplicado).</summary>
     public static List<(Npc Npc, Money Wage)> Due(WorldState world, Workplace workplace)
     {
-        var rules = world.EconomyRules;
-        var due = new List<(Npc Npc, Money Wage)>();
-        foreach (var employeeId in workplace.Employees.OrderBy(id => id.Value))
-        {
-            var npc = world.FindNpc(employeeId);
-            if (npc is not { IsAlive: true }) continue;
-            if (world.Careers is { Jobs.Count: > 0 } careers && careers.JobOf(npc.Id.Value) is not null) continue; // #285: quem tem cargo recebe pelo turno (o livro de carreiras), não a folha do mês do ofício
-            if (!rules.WageByProfession.TryGetValue(npc.Profession.Id, out var wageAmount)) continue;
-
-            double adjustedAmount = world.FamilyRules.ApplyUpbringingWeight(wageAmount, npc.Upbringing);
-            due.Add((npc, new Money((long)Math.Round(adjustedAmount))));
-        }
-
+        var employees = workplace.Employees;
+        var due = new List<(Npc Npc, Money Wage)>(employees.Count);
+        for (int i = 0; i < employees.Count; i++)
+            if (world.FindNpc(employees[i]) is { IsAlive: true } npc && WageOf(world, workplace, npc) is { } wage) due.Add((npc, new Money(wage)));
+        due.Sort(static (a, b) => a.Npc.Id.Value.CompareTo(b.Npc.Id.Value));
         return due;
+    }
+
+    /// <summary>A folha do mês inteira: a soma de <see cref="Due"/>, sem montar a lista.</summary>
+    public static long Total(WorldState world, Workplace workplace)
+    {
+        long total = 0;
+        var employees = workplace.Employees;
+        for (int i = 0; i < employees.Count; i++)
+            if (world.FindNpc(employees[i]) is { IsAlive: true } npc && WageOf(world, workplace, npc) is { } wage) total += wage;
+        return total;
     }
 
     /// <summary>Preço de uma refeição do empregador na caderneta (AD-151), ou −1 sem contrato que a inclua (ofício sem salário). O
@@ -55,13 +83,12 @@ internal static class Payroll
     public static long WorkingReserve(WorldState world, Workplace workplace)
     {
         var rules = world.EconomyRules;
-        long payroll = 0;
-        foreach (var (_, wage) in Due(world, workplace)) payroll += wage.Amount;
+        long payroll = Total(world, workplace);
 
         long tradeWage = 0;
         foreach (var (profession, type) in world.EconomyCatalog.LocationTypeByProfession)
             if (type == workplace.LocationType.Id && rules.WageByProfession.TryGetValue(profession, out var wage))
-                tradeWage = Math.Max(tradeWage, wage);
+                tradeWage = Math.Max(tradeWage, wage * WageMarket.PmOf(world, workplace) / 1000);
 
         long staff = 0;
         if (tradeWage > 0)

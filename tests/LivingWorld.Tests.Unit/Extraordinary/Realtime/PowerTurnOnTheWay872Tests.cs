@@ -79,6 +79,21 @@ public class PowerTurnOnTheWay872Tests
     }
 
     [Fact]
+    public void Who_is_teleported_midway_pays_the_road_so_far_once()
+    {
+        var (a, start, energy) = Midway();
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        var free = Enumerable.Range(0, a.World.Map.Width).SelectMany(x => Enumerable.Range(0, a.World.Map.Height).Select(y => new CellCoord(x, y)))
+            .First(c => TeleportMechanic.DestinationError(a.World, c) is null);
+        TeleportMechanic.Move(a.World, a.Ctx, a.Hero, free);
+        Assert.Equal((ActionType.Idle, free), (a.Hero.CurrentAction!.Value, a.Hero.CurrentLocation));
+        double road = PerSecond * (now - start) / 1000.0;
+        Assert.Equal(road, energy - a.Energy, 3);
+        TeleportMechanic.Move(a.World, a.Ctx, a.Hero, free);
+        Assert.Equal(road, energy - a.Energy, 3); // uma vez só
+    }
+
+    [Fact]
     public void Who_is_stopped_in_flight_pays_the_flight_once()
     {
         string wings = Power("asas", "\"movement.flight:4\", \"movement.ascend:30:10:5\"", costs: "\"energy.spend:7\"", extra: "\"Energy\": { \"Max\": 1000, \"Start\": 1 }");

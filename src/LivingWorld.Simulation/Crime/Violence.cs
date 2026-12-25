@@ -83,6 +83,9 @@ internal static class Violence
         // perto foge sem parar (AD-150: a vila fugia de um ferido até morrer de sede com água em casa)
         bool lethal = rng.NextDouble() < rules.LethalChance * strength || victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
         Wound(world, ctx, aggressor, victim, motive, harm, lethal, rng, defense);
+        if (world.Players.Impact is not null) // #1191: o golpe também empurra
+            LivingWorld.Simulation.Players.Impacts.Struck(world, ctx, aggressor, victim, harm, LivingWorld.Simulation.Players.Impacts.Blow,
+                defense || LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(victim, aggressor, world.CurrentDate.TotalMilliseconds));
         return (harm, lethal);
     }
 
