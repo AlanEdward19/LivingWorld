@@ -55,8 +55,9 @@ internal static class HouseMarket
     public static long IncomeOf(WorldState world, Household household)
     {
         long sum = 0;
-        foreach (var id in household.Members)
-            if (!world.IsHeld(id) && world.FindNpc(id) is { IsAlive: true, Employer: not null } npc) sum += LivingWorld.Simulation.Economy.Labor.WageMarket.MonthlyOf(world, npc);
+        var members = household.Members;
+        for (int i = 0; i < members.Count; i++) // por índice: sem enumerador alocado
+            if (!world.IsHeld(members[i]) && world.FindNpc(members[i]) is { IsAlive: true, Employer: not null } npc) sum += LivingWorld.Simulation.Economy.Labor.WageMarket.MonthlyOf(world, npc);
         return sum;
     }
 
@@ -169,33 +170,48 @@ internal static class HouseMarket
         foreach (var t in world.TitleBook.Homes)
             if (world.FindBuilding(new BuildingId(t.Building)) is { UnderWork: null, Position: not null } b && tenants.GetValueOrDefault(b.Id) == 0) vacant.Add(b);
         if (vacant.Count == 0) return;
+        var members = new List<Npc>();
         foreach (var home in world.Households.OrderBy(h => h.Id.Value).ToList())
         {
             if (vacant.Count == 0) return;
             if ((home.Id.Value + month) % world.Calendar.MonthsPerYear != 0 || home.IsEmpty || home.PendingRelocationCity is not null
                 || home.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { } house
                 || world.Titles?.HomeOf(dwelling.Value) is not { } title || title.Occupant != home.Id.Value || Conducted(world, home)) continue;
-            var members = home.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive).ToList();
-            if (!members.Any(n => world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Adult)) continue;
+            members.Clear();
+            bool adult = false;
+            for (int i = 0; i < home.Members.Count; i++)
+                if (world.FindNpc(home.Members[i]) is { IsAlive: true } n)
+                {
+                    members.Add(n);
+                    adult |= world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Adult;
+                }
+            if (!adult) continue;
             HomePlaces? places = null;
-            double demand = 0;
+            double demand = 0, here = -1;
             Building? best = null;
             HomeOffer bestDeal = default;
             double gain = 0;
+            double floor = world.StreetRules.OwnHomeDaysPerYear * (double)PavingDecision.DayWage(world);
             foreach (var b in vacant)
             {
                 if (b.City != home.City) continue;
-                if (places is null) { places = HomePlaces.Of(world, home.City, members); demand = HousePricing.Demand(world, home.City, tenants); }
+                if (places is null)
+                {
+                    places = HomePlaces.Of(world, home.City, members);
+                    demand = HousePricing.Demand(world, home.City, tenants);
+                }
                 if (OfferFor(world, home, b, demand) is not { } offer) continue;
-                double better = places.YearlyCost(world, home.Location) - places.YearlyCost(world, b.Position!.Value)
-                    + RoomWorth(world, members.Count, b) - RoomWorth(world, members.Count, house) + 12 * title.Rent - offer.Yearly;
+                if (here < 0) here = places.YearlyCost(world, home.Location);
+                double worth = RoomWorth(world, members.Count, b), was = RoomWorth(world, members.Count, house);
+                if (here + worth - was + 12 * title.Rent - offer.Yearly < Math.Max(gain, floor) - 1) continue; // nem colada no trabalho e na água valeria: sem medir as rotas
+                double better = here - places.YearlyCost(world, b.Position!.Value) + worth - was + 12 * title.Rent - offer.Yearly;
                 if (better <= gain) continue;
                 gain = better;
                 best = b;
                 bestDeal = offer;
             }
             // mudar custa: só vale se paga, no ano, o que vale a casa própria para quem não tem (AD-184)
-            if (best is null || gain < world.StreetRules.OwnHomeDaysPerYear * (double)PavingDecision.DayWage(world)) continue;
+            if (best is null || gain < floor) continue;
             Take(world, ctx, home, best, bestDeal);
             world.MoveHousehold(home, best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
             vacant.Remove(best);
@@ -209,6 +225,12 @@ internal static class HouseMarket
         if (HousePricing.Cells(house) is not (> 0 and var cells)) return 0;
         double fits = cells * 5.0 / world.EconomyRules.Tenure!.ReferenceCells;
         return Math.Min(members, fits) * world.StreetRules.OwnHomeDaysPerYear * PavingDecision.DayWage(world);
+    }
+
+    private static bool Behind(Credit.CreditLedger credit, long npc)
+    {
+        foreach (var l in credit.Loans) if (l.Borrower == npc && l.Missed > 0) return true;
+        return false;
     }
 
     /// <summary>A terra troca de mão uma vez por mês em cada cidade: compra quem tem mais moeda parada (acima da reserva, menos o medo do risco);
@@ -229,7 +251,7 @@ internal static class HouseMarket
                 if (p.Owner == HomeTitle.Commune) continue;
                 owned++;
                 if (offered is null && Deals(world, p.Owner) && Pledges.IsFree(world, 0, p.Id) && world.Credit is { } credit
-                    && credit.Loans.Any(l => l.Borrower == p.Owner && l.Missed > 0)) offered = p;
+                    && Behind(credit, p.Owner)) offered = p;
             }
             if (offered is null && owned < (int)(total * rules.MaxPrivateLand))
                 offered = book.Parcels.FirstOrDefault(p => p.City == city.Id.Value && p.Owner == HomeTitle.Commune);
@@ -243,7 +265,9 @@ internal static class HouseMarket
                 double free = (npc.Wallet.Amount - VentureCapital.ReserveOf(world, venture, npc)) * (1 - npc.Personality.RiskAversion / 100.0);
                 if (free < price) continue;
                 // quem já tem terra pesa menos a próxima: ela não junta toda na mão do mais rico
-                free /= 1 + book.Parcels.Count(p => p.Owner == npc.Id.Value);
+                int mine = 0;
+                foreach (var p in book.Parcels) if (p.Owner == npc.Id.Value) mine++;
+                free /= 1 + mine;
                 if (free <= most) continue;
                 most = free;
                 buyer = npc;

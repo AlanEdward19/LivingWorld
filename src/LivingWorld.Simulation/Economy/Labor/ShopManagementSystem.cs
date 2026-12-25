@@ -38,7 +38,7 @@ public sealed class ShopManagementSystem(SkillsRules skills) : ISimulationSystem
             if (rules.Layoff is { } layoff) LetGoIdleHands(world, ctx, layoff, shop);
             if (rules.Wage is not { } wage || LaborValueIndex.BuildForTick(world).ProfessionAt(shop.LocationType.Id) is not { } profession
                 || !world.EconomyRules.WageByProfession.TryGetValue(profession, out long table) || table <= 0) continue;
-            long payroll = Payroll.Due(world, shop).Sum(d => d.Wage.Amount);
+            long payroll = Payroll.Total(world, shop);
             int before = shop.WagePm;
             int after = WageMarket.Next(world, wage, shop, table, idle!.GetValueOrDefault((shop.City, shop.LocationType.Id)), payroll);
             shop.SetWagePm(after);

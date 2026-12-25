@@ -93,7 +93,7 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
             int wanted = (int)Math.Min(int.MaxValue, field.Standing / Math.Max(1.0, (double)ag.ReapPerWorkerDay * rules.ReapWithinDays) + 1);
             int hands = ToolMechanic.WorkingHands(world, farm) + (world.DayLabour?.Jobs.Count(j => j.Kind == DayJobKind.Harvest && j.Payer == farm.Id.Value) ?? 0);
             long cost = DayWork.DayPay(world) * rules.ContractDays;
-            long payroll = Payroll.Due(world, farm).Sum(d => d.Wage.Amount);
+            long payroll = Payroll.Total(world, farm);
             int affordable = (int)Math.Clamp((farm.Treasury.Amount - payroll) / Math.Max(1, cost), 0, int.MaxValue);
             int missing = Math.Min(wanted - hands, affordable);
             if (missing <= 0) continue;

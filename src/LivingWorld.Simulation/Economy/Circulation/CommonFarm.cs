@@ -19,9 +19,16 @@ internal static class CommonFarm
     private static long WageOf(WorldState world, Workplace farm)
     {
         long wage = 0;
-        foreach (var (profession, type) in world.EconomyCatalog.LocationTypeByProfession)
-            if (type == farm.LocationType.Id && world.EconomyRules.WageByProfession.TryGetValue(profession, out long w)) wage = Math.Max(wage, w);
+        if (world.EconomyCatalog.LocationTypeByProfession is Dictionary<int, int> concrete) // o preço pergunta todo dia: sem enumerador alocado
+        {
+            foreach (var (profession, type) in concrete) wage = Math.Max(wage, Wage(profession, type));
+            return wage;
+        }
+        foreach (var (profession, type) in world.EconomyCatalog.LocationTypeByProfession) wage = Math.Max(wage, Wage(profession, type));
         return wage;
+
+        long Wage(int profession, int type) =>
+            type == farm.LocationType.Id && world.EconomyRules.WageByProfession.TryGetValue(profession, out long w) ? w : 0;
     }
 
     /// <summary>Folha de um mês com a gente de hoje.</summary>
@@ -39,10 +46,12 @@ internal static class CommonFarm
     {
         if (RulesFor(world, farm) is not { } rules || farm.Employees.Count == 0) return null;
         long residents = 0, hands = 0;
-        foreach (var household in world.Households)
-            if (household.City == farm.City) residents += household.Members.Count;
-        foreach (var other in world.Workplaces)
-            if (other.City == farm.City && other.LocationType.Id == farm.LocationType.Id) hands += other.Employees.Count;
+        var households = world.Households;
+        for (int i = 0; i < households.Count; i++) // por índice: a conta é de todo dia, sem enumerador alocado
+            if (households[i].City == farm.City) residents += households[i].Members.Count;
+        var places = world.Workplaces;
+        for (int i = 0; i < places.Count; i++)
+            if (places[i].City == farm.City && places[i].LocationType.Id == farm.LocationType.Id) hands += places[i].Employees.Count;
         if (residents <= 0 || hands <= 0) return null;
         double cost = hands * (double)WageOf(world, farm) * world.Calendar.MonthsPerYear;
         if (world.EconomyCatalog.Recipes.TryGetValue(farm.LocationType.Id, out var recipe) && recipe.Tool is { } tool)
@@ -55,8 +64,9 @@ internal static class CommonFarm
     private static long ToolPrice(WorldState world, Workplace farm, ResourceType tool)
     {
         long best = 0;
-        foreach (var w in world.Workplaces)
-            if (w.City == farm.City && w.Prices.TryGetValue(tool, out long p) && (best == 0 || p < best)) best = p;
+        var places = world.Workplaces;
+        for (int i = 0; i < places.Count; i++)
+            if (places[i].City == farm.City && places[i].Prices.TryGetValue(tool, out long p) && (best == 0 || p < best)) best = p;
         return best;
     }
 

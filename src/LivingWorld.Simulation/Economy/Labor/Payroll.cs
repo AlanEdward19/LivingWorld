@@ -47,15 +47,22 @@ internal static class Payroll
     /// <summary>Salário do mês de cada empregado vivo com ofício assalariado, em ordem de id (o peso da criação já aplicado).</summary>
     public static List<(Npc Npc, Money Wage)> Due(WorldState world, Workplace workplace)
     {
-        var due = new List<(Npc Npc, Money Wage)>();
-        foreach (var employeeId in workplace.Employees.OrderBy(id => id.Value))
-        {
-            var npc = world.FindNpc(employeeId);
-            if (npc is not { IsAlive: true }) continue;
-            if (WageOf(world, workplace, npc) is { } wage) due.Add((npc, new Money(wage)));
-        }
-
+        var employees = workplace.Employees;
+        var due = new List<(Npc Npc, Money Wage)>(employees.Count);
+        for (int i = 0; i < employees.Count; i++)
+            if (world.FindNpc(employees[i]) is { IsAlive: true } npc && WageOf(world, workplace, npc) is { } wage) due.Add((npc, new Money(wage)));
+        due.Sort(static (a, b) => a.Npc.Id.Value.CompareTo(b.Npc.Id.Value));
         return due;
+    }
+
+    /// <summary>A folha do mês inteira: a soma de <see cref="Due"/>, sem montar a lista.</summary>
+    public static long Total(WorldState world, Workplace workplace)
+    {
+        long total = 0;
+        var employees = workplace.Employees;
+        for (int i = 0; i < employees.Count; i++)
+            if (world.FindNpc(employees[i]) is { IsAlive: true } npc && WageOf(world, workplace, npc) is { } wage) total += wage;
+        return total;
     }
 
     /// <summary>Preço de uma refeição do empregador na caderneta (AD-151), ou −1 sem contrato que a inclua (ofício sem salário). O
@@ -76,8 +83,7 @@ internal static class Payroll
     public static long WorkingReserve(WorldState world, Workplace workplace)
     {
         var rules = world.EconomyRules;
-        long payroll = 0;
-        foreach (var (_, wage) in Due(world, workplace)) payroll += wage.Amount;
+        long payroll = Total(world, workplace);
 
         long tradeWage = 0;
         foreach (var (profession, type) in world.EconomyCatalog.LocationTypeByProfession)

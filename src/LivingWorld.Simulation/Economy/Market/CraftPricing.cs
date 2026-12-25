@@ -30,8 +30,7 @@ internal static class CraftPricing
             if (other.Id != shop.Id && other.Stock.GetValueOrDefault(resource) > 0 && other.Prices.TryGetValue(resource, out long p)) cheapest = Math.Min(cheapest, p);
         }
         double monthly = MonthlyOrders(world, shop, resource.Id) / Math.Max(1, makers);
-        long payroll = 0;
-        foreach (var (_, wage) in Payroll.Due(world, shop)) payroll += wage.Amount;
+        long payroll = Payroll.Total(world, shop);
         if (payroll == 0 || monthly <= 0) return null; // ninguém trabalha ou ninguém compra: o preço fica
         double cost = payroll / monthly;
         long orders = ToolMechanic.OrderBook(world, shop.City, resource.Id);

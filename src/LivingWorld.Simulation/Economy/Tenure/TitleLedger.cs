@@ -46,6 +46,8 @@ public sealed class TitleLedger
     /// <summary>Volátil: rascunho da passada diária (não aloca um dicionário por dia).</summary>
     [JsonIgnore] internal Dictionary<BuildingId, Household> Scratch { get; } = [];
 
+    [JsonIgnore] internal Dictionary<BuildingId, int> TenantCount { get; } = [];
+
     public HomeTitle? HomeOf(long building)
     {
         int lo = 0, hi = Homes.Count - 1;

@@ -94,11 +94,13 @@ internal static class ToolMechanic
     /// <summary>Os adultos vivos da folha, em ordem de id.</summary>
     public static IReadOnlyList<LivingWorld.Domain.Population.Npc> Hands(WorldState world, Workplace workplace)
     {
-        var hands = new List<LivingWorld.Domain.Population.Npc>();
-        foreach (var id in workplace.Employees.OrderBy(e => e.Value))
-            if (world.FindNpc(id) is { IsAlive: true } npc
+        var employees = workplace.Employees;
+        var hands = new List<LivingWorld.Domain.Population.Npc>(employees.Count);
+        for (int i = 0; i < employees.Count; i++)
+            if (world.FindNpc(employees[i]) is { IsAlive: true } npc
                 && LivingWorld.Simulation.Population.Family.HouseholdCare.HasShift(world, npc, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate))))
                 hands.Add(npc);
+        hands.Sort(static (a, b) => a.Id.Value.CompareTo(b.Id.Value));
         return hands;
     }
 }

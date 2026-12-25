@@ -46,8 +46,10 @@ public sealed class ProductionSystem : ISimulationSystem
         var rules = world.EconomyRules;
         var vacancyIndex = VacancyIndex.BuildForTick(world);
 
-        foreach (var workplace in world.Workplaces.OrderBy(w => w.Id.Value))
+        var workplaces = world.Workplaces;
+        for (int i = 0; i < workplaces.Count; i++) // em ordem de id (a lista do mundo cresce por id), sem ordenar nem alocar por dia
         {
+            var workplace = workplaces[i];
             if (catalog.Recipes.TryGetValue(workplace.LocationType.Id, out var recipe))
                 Produce(world, ctx, workplace, recipe, rules, _skillsRules, vacancyIndex);
 
@@ -177,8 +179,9 @@ public sealed class ProductionSystem : ISimulationSystem
 
         double sum = 0;
         int mapped = 0;
-        foreach (var npc in presentWorkers)
+        for (int i = 0; i < presentWorkers.Count; i++) // por índice: sem enumerador alocado
         {
+            var npc = presentWorkers[i];
             if (!skillsRules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skillType)) continue;
             // quem trabalha no que combina com ele rende mais (AD-136)
             sum += (1.0 + npc.Skills.Get(skillType) / skillsRules.Cap) * VocationMechanic.OutputFit(skillsRules, npc);

@@ -11,10 +11,11 @@ namespace LivingWorld.Simulation.Economy.Tenure;
 /// procura. Parcela: a renda de um ano × anos de renda.</summary>
 internal static class HousePricing
 {
-    /// <summary>Quantas famílias moram em cada prédio, para uma passada.</summary>
+    /// <summary>Quantas famílias moram em cada prédio, no rascunho do livro: vale para uma passada, até a próxima chamada.</summary>
     public static Dictionary<BuildingId, int> Tenants(WorldState world)
     {
-        var tenants = new Dictionary<BuildingId, int>();
+        var tenants = world.TitleBook.TenantCount;
+        tenants.Clear();
         foreach (var h in world.Households)
             if (!h.IsEmpty && h.Dwelling is { } d) tenants[d] = tenants.GetValueOrDefault(d) + 1;
         return tenants;

@@ -820,7 +820,7 @@ internal sealed class HomePlaces
         var economy = world.EconomyRules;
         var water = new ResourceType(economy.WaterResourceId);
         var food = new ResourceType(economy.FoodResourceId);
-        foreach (var w in world.Workplaces.OrderBy(w => w.Id.Value))
+        foreach (var w in world.Workplaces) // em ordem de id: o livro das oficinas só cresce no fim
         {
             if (w.City != city || w.Closed || !world.EconomyCatalog.MarketLocationTypeIds.Contains(w.LocationType.Id)) continue;
             if (w.Prices.ContainsKey(water)) places._water.Add(w.Location);

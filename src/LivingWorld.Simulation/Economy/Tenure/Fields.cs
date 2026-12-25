@@ -48,28 +48,28 @@ internal static class Fields
         if (parcels.Count == 0) return;
         int width = world.Map.Width;
         List<Parcel>? homeless = null;
-        HashSet<int>? wells = null; // #194: o poço aberto na leira toma a célula dela
-        foreach (var well in world.Ground?.Wells ?? []) (wells ??= []).Add(well.Y * width + well.X);
+        var wells = world.Ground?.Wells; // #194: o poço aberto na leira toma a célula dela
         foreach (var p in parcels)
         {
             bool good = p.Cells.Count > 0;
-            foreach (int c in p.Cells) good &= wells?.Contains(c) != true && Free(world, c % width, c / width);
+            foreach (int c in p.Cells) good &= !HasWell(c) && Free(world, c % width, c / width);
             if (good) continue;
             p.Cells.Clear();
             (homeless ??= []).Add(p);
         }
         if (homeless is null) return;
-        var taken = new HashSet<int>();
-        foreach (var p in parcels) foreach (int c in p.Cells) taken.Add(c);
         // o chão livre lido uma vez, e as células na ordem de distância de cada fazenda: a busca de uma leira continua de onde a anterior
-        // parou (o que não servia continua não servindo), em vez de varrer o mapa a cada parcela
+        // parou (o que não servia continua não servindo), em vez de varrer o mapa a cada parcela. A leira costuma estar perto: ordena só o
+        // que cabe num raio, que dobra enquanto não acha; o raio maior só acrescenta no fim, então a ordem é a do mapa inteiro
         int height = world.Map.Height;
         int count = width * height;
         var open = ArrayPool<bool>.Shared.Rent(count);
-        var near = ArrayPool<long>.Shared.Rent(count); // distância × células + célula: a ordem e a célula no mesmo número
+        long[] near = []; // distância × células + célula: a ordem e a célula no mesmo número
+        int filled = 0, radius = 0;
+        var from = new CellCoord(0, 0);
         for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) open[y * width + x] = Free(world, x, y);
-        foreach (int c in taken) open[c] = false;
-        foreach (int c in wells ?? []) open[c] = false;
+        foreach (var p in parcels) foreach (int c in p.Cells) open[c] = false;
+        for (int i = 0; i < (wells?.Count ?? 0); i++) open[wells![i].Y * width + wells[i].X] = false;
         long farm = -1;
         var next = new Dictionary<int, int>(); // tamanho → posição em near
         foreach (var p in homeless)
@@ -78,24 +78,50 @@ internal static class Fields
             {
                 farm = p.Farm;
                 next.Clear();
-                var from = world.FindWorkplace(new WorkplaceId(farm))?.Location ?? new CellCoord(0, 0);
-                for (int c = 0; c < count; c++)
-                {
-                    long dx = c % width - from.X, dy = c / width - from.Y;
-                    near[c] = (dx * dx + dy * dy) * count + c;
-                }
-                near.AsSpan(0, count).Sort();
+                from = world.FindWorkplace(new WorkplaceId(farm))?.Location ?? new CellCoord(0, 0);
+                radius = FirstRadius / 2;
+                Widen();
             }
             for (int size = world.EconomyRules.Tenure!.ParcelCells; size >= 1 && p.Cells.Count == 0; size /= 2)
             {
                 int at = next.GetValueOrDefault(size);
-                p.Cells = Strip(open, near, ref at, size, width, height);
+                while ((p.Cells = Strip(open, near, filled, ref at, size, width, height)).Count == 0 && filled < count) Widen();
                 next[size] = at;
             }
         }
         ArrayPool<bool>.Shared.Return(open);
-        ArrayPool<long>.Shared.Return(near);
+        if (near.Length > 0) ArrayPool<long>.Shared.Return(near);
+
+        bool HasWell(int cell)
+        {
+            for (int i = 0; i < (wells?.Count ?? 0); i++) if (wells![i].Y * width + wells[i].X == cell) return true;
+            return false;
+        }
+
+        void Widen()
+        {
+            radius *= 2;
+            int left = Math.Max(0, from.X - radius), right = Math.Min(width - 1, from.X + radius);
+            int top = Math.Max(0, from.Y - radius), bottom = Math.Min(height - 1, from.Y + radius);
+            int room = Math.Max(0, right - left + 1) * Math.Max(0, bottom - top + 1);
+            if (near.Length < room)
+            {
+                if (near.Length > 0) ArrayPool<long>.Shared.Return(near);
+                near = ArrayPool<long>.Shared.Rent(room);
+            }
+            filled = 0;
+            for (int y = top; y <= bottom; y++)
+                for (int x = left; x <= right; x++)
+                {
+                    long dx = x - from.X, dy = y - from.Y, away = dx * dx + dy * dy;
+                    if (away <= (long)radius * radius) near[filled++] = away * count + y * width + x;
+                }
+            near.AsSpan(0, filled).Sort();
+        }
     }
+
+    /// <summary>O primeiro raio, em células, em que se procura a leira.</summary>
+    private const int FirstRadius = 16;
 
     public static bool Free(WorldState world, int x, int y)
     {
@@ -105,10 +131,10 @@ internal static class Fields
     }
 
     /// <summary>A leira livre com o meio mais perto da fazenda, com ~<paramref name="size"/> células, já tirada do chão livre.</summary>
-    private static List<int> Strip(bool[] open, long[] near, ref int at, int size, int width, int height)
+    private static List<int> Strip(bool[] open, long[] near, int filled, ref int at, int size, int width, int height)
     {
         int w = Math.Max(1, (int)Math.Sqrt(size / 2.0)), h = size / w;
-        for (int count = width * height; at < count; at++)
+        for (int count = width * height; at < filled; at++)
         {
             int cell = (int)(near[at] % count), left = cell % width - w / 2, top = cell / width - h / 2;
             if (left < 0 || top < 0 || left + w > width || top + h > height) continue;
@@ -134,7 +160,7 @@ internal static class Fields
             var owner = world.FindNpc(new NpcId(p.Owner))!;
             long rent = HousePricing.YearRent(world, p);
             if (rent <= 0) continue;
-            long spare = farm.Treasury.Amount - 2 * Payroll.Due(world, farm).Sum(d => d.Wage.Amount);
+            long spare = farm.Treasury.Amount - 2 * Payroll.Total(world, farm);
             string how = "moeda";
             long units = 0;
             if (spare >= rent && farm.TryDebitTreasury(new Money(rent)).IsSuccess) owner.CreditWallet(new Money(rent));

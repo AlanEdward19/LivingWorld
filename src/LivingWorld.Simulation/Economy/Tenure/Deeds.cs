@@ -98,8 +98,9 @@ internal static class Deeds
     {
         if (owner < 0) return "";
         bool kin = false;
-        foreach (var id in household.Members)
+        for (int i = 0; i < household.Members.Count; i++) // por índice: sem enumerador alocado
         {
+            var id = household.Members[i];
             if (id.Value == owner) return "propria";
             if (world.FindNpc(id) is { IsAlive: true } npc) kin |= Kin(world, owner, npc);
         }

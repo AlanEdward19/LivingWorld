@@ -35,7 +35,7 @@ public sealed class WorkingCapitalSystem(LivingWorld.Domain.Population.Skills.Sk
         foreach (var shop in world.Workplaces.OrderBy(w => w.Id.Value))
         {
             if (shop.Closed || shop.Owner is not { } ownerId || world.FindNpc(ownerId) is not { IsAlive: true } owner) continue;
-            long due = Payroll.Due(world, shop).Sum(d => d.Wage.Amount);
+            long due = Payroll.Total(world, shop);
             long gap = due - shop.Treasury.Amount;
             if (due <= 0 || gap <= 0) continue;
 
