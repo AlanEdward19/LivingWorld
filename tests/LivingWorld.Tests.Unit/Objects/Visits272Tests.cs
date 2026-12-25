@@ -122,8 +122,13 @@ public class Visits272Tests
     {
         var (world, clock, _) = Load();
         var marcos = Who(world, "Marcos");
-        long wallet = marcos.Wallet.Amount;
-        Run(world, clock, 3L * 24 * 3_600_000, 1000);
+        var wallet = new HashSet<long>();
+        for (int half = 0; half < 6; half++)
+        {
+            wallet.Add(marcos.Wallet.Amount);
+            Run(world, clock, 12L * 3_600_000, 1000);
+        }
+
         foreach (var name in new[] { "Helena", "Marcos", "Dona Lúcia" })
         {
             var npc = Who(world, name);
@@ -133,7 +138,7 @@ public class Visits272Tests
         }
 
         Assert.True(world.Careers!.JobOf(marcos.Id.Value)!.Earned > 0); // o emprego é do motor: o salário veio do escritório (#298: a carteira também paga o mercado da casa)
-        Assert.NotEqual(wallet, marcos.Wallet.Amount);
+        Assert.True(wallet.Count > 1, "a carteira do Marcos não se mexeu em três dias"); // a cada meio dia: gasto e salário podem se igualar no fim (#296: 120 moedas no começo e no terceiro dia)
         Assert.True(world.Careers!.JobOf(marcos.Id.Value)!.Shifts >= 2);
     }
 

@@ -177,7 +177,13 @@ public static class DailyCar
     {
         if (home.Edit?.Trip is not { } trip || trip.OutMs != outMs) return;
         long now = world.CurrentDate.TotalMilliseconds, leg = LegMs(trip), foot = FootMs(trip), end = trip.HomeMs + foot;
-        if (now >= (trip.Lost ? trip.HomeMs : end + MinuteMs)) { Park(world, ctx, home); return; }
+        if (now >= (trip.Lost ? trip.HomeMs : end + MinuteMs))
+        {
+            if (world.FindNpc(new NpcId(trip.Driver)) is { } late) End(world, ctx, late); // acelerado, este evento pode vir antes do da volta do mesmo passo: o corpo não fica a meio do caminho
+            if (home.Edit?.Trip is not null) Park(world, ctx, home);
+            return;
+        }
+
         var walk = WalkSpot(trip, now);
         var spot = BodySpot(trip, now);
         if (!trip.Lost && world.FindNpc(new NpcId(trip.Driver)) is { IsAlive: true } driver)

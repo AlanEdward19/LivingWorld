@@ -543,6 +543,30 @@ public class DailyCar296Tests
         Assert.InRange(Now(run.World), trip.HomeMs, trip.HomeMs + 10 * Minute);
     }
 
+    /// <summary>Acelerado, a hora do carro na vaga e a da volta do chamado caem no mesmo passo de 5 min: o marceneiro está no posto dele, e não parado na rua ao lado do carro.</summary>
+    [Theory]
+    [InlineData(275UL)]
+    [InlineData(280UL)]
+    [Trait("Speed", "Slow")]
+    public void Sped_up_the_tradesman_is_back_at_the_post_when_the_call_ends(ulong seed)
+    {
+        var run = Couple(body: false, 7, seed);
+        var world = run.World;
+        var paulo = world.Npcs.Single(n => n.Name == "Paulo");
+        var home = HomeOf(world, paulo);
+        int calls = 0;
+        for (long stop = Now(world) + 14 * Day; Now(world) < stop;)
+        {
+            var trip = home.Edit?.Trip;
+            run.Host.Cycle(run.Service);
+            if (trip?.Foot is null || trip.Driver != paulo.Id.Value || (trip.RestX, trip.RestY) == (HomeFreight.FrontOf(world, home)!.Value.Front.X, HomeFreight.FrontOf(world, home)!.Value.Front.Y) || home.Edit?.Trip is not null) continue;
+            calls++;
+            Assert.Equal(new CellCoord(trip.RestX, trip.RestY), paulo.CurrentLocation);
+        }
+
+        Assert.True(calls >= 2, $"{calls} chamados de carro em 14 dias");
+    }
+
     private const string Jail = "preso", Kidnap = "sequestrado", Gone = "fora do mundo";
     private const string Walking = "a pé até o carro", Road = "na rua", OffMap = "fora do mapa";
 

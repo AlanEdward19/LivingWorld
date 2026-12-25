@@ -260,8 +260,8 @@ public static class SandboxFixtures
     /// <summary>#296: o período sem o carro no dia a dia: ele só busca móvel, como antes (o passeio de carro, sem carro, não sai).</summary>
     public static JsonObject WithoutDailyCar(JsonObject root)
     {
-        Daily296(root);
-        root["Home"]!["haul"]!.AsObject().Remove("daily");
+        if (root["Home"] is null) Daily296(root);
+        root["Home"]!["haul"]?.AsObject().Remove("daily"); // sem reclamar de quem já o tirou
         return root;
     }
 
