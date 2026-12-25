@@ -97,6 +97,8 @@ public sealed class OrphanCareSystem : ISimulationSystem
         }
         target.AddMember(child.Id);
         child.JoinHousehold(target.Id);
+        // #173: o homem da casa que acolheu passa a criar
+        if ((caregiver.Sex == Sex.Male ? caregiver : caregiver.Spouse is { } h ? world.FindNpc(h) : null) is { IsAlive: true } man) Fatherhood.Rear(world, child, man);
         long taken = ctx.LogEvent(
             WorldEventKind.OrphanTakenIn, $"{child.Id.Value}|{caregiver.Id.Value}|{target.Id.Value}|{bond}", sourceSystem: SystemName,
             causeEventId: LivingWorld.Simulation.Cosmos.Strangers.CauseOf(world, child));

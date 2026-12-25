@@ -819,9 +819,10 @@ public sealed class Npc
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
-        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, ServiceState? service = null)
+        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, ServiceState? service = null, SocialFather? socialFather = null)
     {
         Service = service;
+        SocialFather = socialFather;
         CultureValues = cultureValues;
         IdenticalTwin = identicalTwin;
         PlayerCharacterOf = playerCharacterOf;
@@ -1786,6 +1787,16 @@ public sealed class Npc
     /// snapshot, snapshot antigo abre com nulo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ServiceState? Service { get; private set; }
+
+    /// <summary>Quem o cria sem ser o pai de sangue (#173). Nulo = ninguém: omitido do snapshot.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SocialFather? SocialFather { get; private set; }
+
+    public void SetSocialFather(SocialFather? father)
+    {
+        SocialFather = father;
+        TouchCanonical();
+    }
 
     public void SetService(ServiceState? state)
     {

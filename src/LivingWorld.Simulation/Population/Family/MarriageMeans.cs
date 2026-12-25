@@ -119,7 +119,7 @@ public static class MarriageMeans
     internal static long DowryOf(WorldState world, Npc child, MarriageRound? round = null)
     {
         if (round is not null && round.Dowry.TryGetValue(child.Id.Value, out long known)) return known;
-        long sum = GiftOf(world, child, child.MotherId) + (child.FatherId == child.MotherId ? 0 : GiftOf(world, child, child.FatherId));
+        long sum = GiftOf(world, child, child.MotherId) + (child.FatherId == child.MotherId ? 0 : GiftOf(world, child, Fatherhood.Role(world, child)));
         if (round is not null) round.Dowry[child.Id.Value] = sum;
         return sum;
     }
@@ -146,7 +146,7 @@ public static class MarriageMeans
         bool settled = Holdings.HoldsOwnHome(world, a) || Holdings.HoldsOwnHome(world, b);
         long missing = Need(world, a, b, settled, null);
         foreach (var (child, spouse) in new[] { (a, b), (b, a) })
-            foreach (var parentId in new[] { child.FatherId, child.MotherId })
+            foreach (var parentId in new[] { Fatherhood.Role(world, child), child.MotherId })
             {
                 if (missing <= 0) return;
                 long gift = Math.Min(missing, GiftOf(world, child, parentId));

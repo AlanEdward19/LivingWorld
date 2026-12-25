@@ -192,7 +192,7 @@ public sealed class HouseholdCareSystem : ISimulationSystem
 
     private static (double Bond, string Name) BondOf(WorldState world, HouseholdCareRules rules, Npc elder, Npc other)
     {
-        if (other.MotherId == elder.Id || other.FatherId == elder.Id) return (rules.ChildBond, "filho");
+        if (other.MotherId == elder.Id || Fatherhood.Role(world, other) == elder.Id) return (rules.ChildBond, "filho");
         var mother = other.MotherId is { } m ? world.FindNpc(m) : null;
         var father = other.FatherId is { } f ? world.FindNpc(f) : null;
         if (IsChildOf(mother, elder.Id) || IsChildOf(father, elder.Id)) return (rules.GrandchildBond, "neto");

@@ -46,6 +46,8 @@ public static class MarriageSystem
         BringDependents(world, ctx, previousB, spouseB, household);
         SettleWhereTheyCan(world, household, ReferenceEquals(head, spouseA) ? (previousA, homeA) : (previousB, homeB),
             ReferenceEquals(head, spouseA) ? (previousB, homeB) : (previousA, homeA));
+        var (wife, husband) = spouseA.Sex == Sex.Female ? (spouseA, spouseB) : (spouseB, spouseA);
+        Fatherhood.OnMarriage(world, wife, husband, household); // #173: o padrasto cria
         spouseA.Marry(spouseB.Id);
         spouseB.Marry(spouseA.Id);
         LivingWorld.Simulation.Population.Naming.PersonNaming.OnMarriage(world, spouseA, spouseB); // AD-178: costume do nome

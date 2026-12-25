@@ -38,6 +38,20 @@ public sealed class FamilyLifeTally(WorldState world)
     public long AssaultedCouples, EndedAfterAssault;
     private readonly HashSet<(long, long)> _assaulted = [];
     public Dictionary<string, long> AffairOutcomes { get; } = [];
+    private readonly HashSet<long> _hadAffair = [];
+
+    /// <summary>#173: quem casou alguma vez no mundo e quantos deles tiveram um caso na vida, por sexo (a medida das pesquisas).</summary>
+    public (int Ever, int HadAffair) AffairPrevalence(Sex sex)
+    {
+        int ever = 0, had = 0;
+        foreach (long id in _everMarried)
+        {
+            if (world.FindNpc(new NpcId(id)) is not { } npc || npc.Sex != sex) continue;
+            ever++;
+            if (_hadAffair.Contains(id)) had++;
+        }
+        return (ever, had);
+    }
     public long FollowCompared, Followed, HighPressureCompared, HighPressureFollowed, LowPressureCompared, LowPressureFollowed;
     /// <summary>AD-163 (backlog 08 item 8): soma, por jovem comparado, da parte dos adultos com ofício que têm o ofício da casa
     /// naquele mês — quantos seguiriam o ofício da casa por acaso, só pelo mercado de trabalho da vila.</summary>
@@ -110,6 +124,8 @@ public sealed class FamilyLifeTally(WorldState world)
                 return;
             case WorldEventKind.AffairStarted:
                 Affairs++;
+                _hadAffair.Add(Id(p[0]));
+                _hadAffair.Add(Id(p[1]));
                 return;
             case WorldEventKind.AffairDiscovered:
                 AffairsDiscovered++;
@@ -287,7 +303,7 @@ public sealed class FamilyLifeTally(WorldState world)
         double ended = Sum(t => t.UnionsEnded), death = Sum(t => t.EndedByDeath);
         var sb = new StringBuilder();
         sb.AppendLine(inv, $"unioes casamentos={Sum(t => t.Marriages)} recasamentos={Sum(t => t.Remarriages)} ({Pct(Sum(t => t.Remarriages), Sum(t => t.Marriages))}) terminadas={ended} por_morte={Pct(death, ended)} modos: {string.Join(' ', modes)} duracao_media_anos={(ended > 0 ? Sum(t => t.UnionYearsEnded) / ended : 0):F1}");
-        sb.AppendLine(inv, $"casos iniciados={Sum(t => t.Affairs)} descobertos={Sum(t => t.AffairsDiscovered)} desfechos: {string.Join(' ', outcomes)} filhos_de_outro_pai={Sum(t => t.OtherFatherBirths)} ({Pct(Sum(t => t.OtherFatherBirths), Sum(t => t.BirthsToMarried))} dos nascidos de casadas) casais_com_agressao={Sum(t => t.AssaultedCouples)} separados_depois={Sum(t => t.EndedAfterAssault)} ({Pct(Sum(t => t.EndedAfterAssault), Sum(t => t.AssaultedCouples))})");
+        sb.AppendLine(inv, $"casos iniciados={Sum(t => t.Affairs)} descobertos={Sum(t => t.AffairsDiscovered)} ja_tiveram_caso homens={Pct(Sum(t => t.AffairPrevalence(Sex.Male).HadAffair), Sum(t => t.AffairPrevalence(Sex.Male).Ever))} mulheres={Pct(Sum(t => t.AffairPrevalence(Sex.Female).HadAffair), Sum(t => t.AffairPrevalence(Sex.Female).Ever))} desfechos: {string.Join(' ', outcomes)} filhos_de_outro_pai={Sum(t => t.OtherFatherBirths)} ({Pct(Sum(t => t.OtherFatherBirths), Sum(t => t.BirthsToMarried))} dos nascidos de casadas) casais_com_agressao={Sum(t => t.AssaultedCouples)} separados_depois={Sum(t => t.EndedAfterAssault)} ({Pct(Sum(t => t.EndedAfterAssault), Sum(t => t.AssaultedCouples))})");
         sb.AppendLine(inv, $"criancas acompanhadas={Sum(t => t.ChildrenTracked)} em_mais_de_uma_casa={Pct(Sum(t => t.ChildrenInSeveralHomes), Sum(t => t.ChildrenTracked))} com_padrasto_ou_madrasta={Pct(Sum(t => t.Stepchildren), Sum(t => t.ChildrenTracked))} pares_de_irmaos={Sum(t => t.SiblingPairs)} criados_separados(>={ApartMonths}m)={Sum(t => t.SiblingPairsApart)} ({Pct(Sum(t => t.SiblingPairsApart), Sum(t => t.SiblingPairs))}) meios_irmaos={Sum(t => t.HalfSiblingPairs)}");
         sb.AppendLine(inv, $"oficio segue_o_da_casa={Pct(Sum(t => t.Followed), Sum(t => t.FollowCompared))} (n={Sum(t => t.FollowCompared)}) pressao_alta={Pct(Sum(t => t.HighPressureFollowed), Sum(t => t.HighPressureCompared))} (n={Sum(t => t.HighPressureCompared)}) pressao_baixa={Pct(Sum(t => t.LowPressureFollowed), Sum(t => t.LowPressureCompared))} (n={Sum(t => t.LowPressureCompared)}) escolhas={Sum(t => t.VocationChoices)} sob_pressao={Sum(t => t.VocationChoicesPressured)} por_acaso={100.0 * tallies.Sum(t => t.FollowByChance) / Math.Max(1, Sum(t => t.FollowCompared)):F0}%");
         var ages = tallies.SelectMany(t => t.SpouseAges).ToList();

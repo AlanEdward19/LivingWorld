@@ -281,6 +281,21 @@ public class MarriageCustomTests
         Assert.DoesNotContain(world.Npcs, n => n.Service is not null && n.Household!.Value.Value == long.Parse(host[2]));
     }
 
+    /// <summary>#173: a criança acolhida só até o pai ou a mãe sair da prisão fica onde os seus a buscam.</summary>
+    [Fact]
+    public void Who_waits_for_a_parent_in_prison_does_not_go_to_serve()
+    {
+        var sent = Fair(off: false).World.Npcs.First(n => n.Service is not null);
+        var (world, _) = Fair(off: false, before: w =>
+        {
+            var parent = w.Npcs.First(n => n.IsAlive && n.Id != sent.Id && n.Household != sent.Household);
+            Jail(w, parent);
+            w.Crime!.Court!.Wards = [new LivingWorld.Simulation.Crime.Ward { Child = sent.Id.Value, Held = parent.Id.Value, Home = w.FindNpc(sent.Id)!.Household!.Value.Value }];
+        });
+        Assert.Null(world.FindNpc(sent.Id)!.Service);
+        Assert.Contains(world.Npcs, n => n.Service is not null);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

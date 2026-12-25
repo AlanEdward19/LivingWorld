@@ -207,7 +207,8 @@ public sealed class MigrationSystem : ISimulationSystem
         return !bounds.Contains(household.Location);
     }
 
-    private static bool LacksFood(WorldState world, CityRules rules, Household household)
+    /// <summary>A despensa não dá a ração mínima de quem vive na casa (<see cref="CityRules.FoodShortageThreshold"/>).</summary>
+    internal static bool LacksFood(WorldState world, CityRules rules, Household household)
     {
         long aliveMembers = household.Members.Count(id => world.FindNpc(id) is { IsAlive: true });
         return world.EconomyRules.FoodIn(household.Stock) < aliveMembers * (1.0 - rules.FoodShortageThreshold / 100.0);

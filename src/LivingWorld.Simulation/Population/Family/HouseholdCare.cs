@@ -144,10 +144,10 @@ public static class HouseholdCare
         {
             var id = home.Members[i];
             if (id == elder.Id || world.FindNpc(id) is not { } member || !CanCare(world, rules, member, now) || SickBehavior.IsBedridden(world, id)) continue;
-            bool child = member.MotherId == elder.Id || member.FatherId == elder.Id;
+            bool child = member.MotherId == elder.Id || Fatherhood.Role(world, member) == elder.Id; // #173: o filho criado cuida como o de sangue
             bool woman = member.Sex == Sex.Female;
             int rank = child && woman ? 0
-                : woman && member.Spouse is { } husband && world.FindNpc(husband) is { } h && (h.MotherId == elder.Id || h.FatherId == elder.Id) ? 1
+                : woman && member.Spouse is { } husband && world.FindNpc(husband) is { } h && (h.MotherId == elder.Id || Fatherhood.Role(world, h) == elder.Id) ? 1
                 : elder.Spouse == id ? 2 : woman ? 3 : child ? 4 : 5;
             if (member.Service is not null) rank += 6; // #192: o criado, depois da família
             if (IsPlayers(member)) rank += 12; // o jogador só entra na conta quando não há outro
