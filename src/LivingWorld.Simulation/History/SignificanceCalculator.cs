@@ -31,6 +31,9 @@ public static class SignificanceCalculator
             [WorldEventKind.TravelerDeparted] = 0.85, // #690: como um sumiço
             [WorldEventKind.TravelerArrived] = 0.75,
             [WorldEventKind.CrossingWentWrong] = 0.6,
+            [WorldEventKind.PassageStage] = 0.1, // #1166: o que marca é a partida, a chegada ou a interrupção
+            [WorldEventKind.PassageBroken] = 0.5,
+            [WorldEventKind.PassageWitnessed] = 0.2,
             [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
             [WorldEventKind.AsteroidImpact] = 1.0,
             [WorldEventKind.HouseDestroyed] = 0.6,
@@ -121,6 +124,9 @@ public static class SignificanceCalculator
             [WorldEventKind.Fired] = 0.40,
             [WorldEventKind.Emigrated] = 0.55,
             [WorldEventKind.WageUnpaid] = 0.45,
+            [WorldEventKind.DayJobTaken] = 0.15, // #172
+            [WorldEventKind.DayJobEnded] = 0.10,
+            [WorldEventKind.MovedForWork] = 0.45,
             [WorldEventKind.ProfitDrawn] = 0.10, // retirada mensal de rotina (AD-144)
             [WorldEventKind.VentureFounded] = 0.60, // alguém abriu o próprio negócio (AD-152)
             [WorldEventKind.LoanGranted] = 0.20, // AD-155: empréstimo (o de comida é rotina)

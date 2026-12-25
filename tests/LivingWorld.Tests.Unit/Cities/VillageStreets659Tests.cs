@@ -181,7 +181,7 @@ public class VillageStreets659Tests
     [Fact]
     public void The_small_sandbox_still_has_a_lot_for_a_new_house()
     {
-        var root = SandboxFixtures.Parse();
+        var root = SmallMaps.OldNeighborhood(SandboxFixtures.Parse()); // #468: o sandbox de hoje tem 56 × 56; o chão apertado se declara
         root["Seed"] = 275UL;
         var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         Assert.Equal((24, 24, 2), (world.Map.Width, world.Map.Height, world.CityRules.EffectiveLayout().EffectiveRowGap()));
@@ -233,7 +233,7 @@ public class VillageStreets659Tests
         {
             var root = JsonNode.Parse(payload)!;
             root["Seed"] = seed;
-            if (share is { } s) root["CityLayout"]!["SquareMapShare"] = s;
+            if (share is { } s) (root["CityLayout"] ??= new JsonObject())["SquareMapShare"] = s;
             var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
             return (StreetLayoutStats.LotLines(world), [.. world.ActiveCities().SelectMany(c => CityStreets.Of(world, c).Cells)]);
         }

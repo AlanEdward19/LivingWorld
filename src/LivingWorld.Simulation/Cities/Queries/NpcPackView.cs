@@ -33,7 +33,7 @@ public static class NpcPackView
         {
             int i = ledger.CarriedIndex(npc.Id.Value, int.MinValue);
             for (i = i >= 0 ? i : ~i; i < ledger.Carried.Count && ledger.Carried[i].NpcId == npc.Id.Value; i++)
-                if (ledger.Carried[i].Quantity > 0) Add(ledger.Carried[i].ResourceId, ledger.Carried[i].Quantity, inHands: ledger.Carried[i].Owner != Hands.Pack);
+                if (ledger.Carried[i].Quantity > 0 && !Hands.IsLaid(ledger.Carried[i].Owner)) Add(ledger.Carried[i].ResourceId, ledger.Carried[i].Quantity, inHands: ledger.Carried[i].Owner != Hands.Pack);
         }
         if (npc.IsCarrying) Add(npc.CarriedResourceId, npc.CarriedQuantity, inHands: true);
         if (!book) return new NpcPackDto("hands", false, 0, loadG, 0, filledMl, contents);

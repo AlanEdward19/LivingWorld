@@ -1,4 +1,5 @@
 using LivingWorld.Api.Periods;
+using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
@@ -11,6 +12,7 @@ using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared.Cities;
 using LivingWorld.Tests.Unit.Cities;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
@@ -118,8 +120,8 @@ public class HeroPacksTests
         }
     }
 
-    /// <summary>O período pede o pacote dele e o cartão cabe na tela, cada família tem a casa dela, os quatro locais abrem com gente dentro, e o poder vai para
-    /// a primeira pessoa (a que o cartão apresenta), longe do que o enfraquece.</summary>
+    /// <summary>O período pede o pacote dele e o cartão cabe na tela, cada família tem a casa dela, há vaga para todo adulto, o largo está livre, nenhum prédio fica na
+    /// água ou de porta presa, e o poder vai para a primeira pessoa (a que o cartão apresenta), longe do que o enfraquece.</summary>
     [Theory]
     [MemberData(nameof(Worlds))]
     public void Its_own_period_is_ready_to_play(string period, string id)
@@ -130,7 +132,7 @@ public class HeroPacksTests
         Assert.False(card.QuickStart); // cada um tomaria uma linha do título: estes ficam em Novo mundo
         Assert.Equal([id], PeriodPacks.Split(PackFixtures.Read("periods", $"{period}.json")).Value!.Ids);
         Assert.InRange(card.Description.Length, 1, 300);
-        Assert.InRange(card.InitialPopulation, 12, 20);
+        Assert.InRange(card.InitialPopulation, 60, 80);
         var scene = new Scene(Read(id), hours: 2, scenario: text);
         var world = scene.World;
         Assert.Equal(0, scene.Hero.Id.Value); // `player:0` dos passos de cena
@@ -139,8 +141,17 @@ public class HeroPacksTests
         int homes = world.Buildings.Count(b => b.BuildingTypeId == LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId);
         Assert.True(families.Count == homes, $"{homes} casas para {families.Count} famílias: " // ninguém divide a casa por falta de lote
             + string.Join("; ", world.Buildings.Select(b => $"{b.Id.Value} tipo {b.BuildingTypeId} em {b.Position}")));
-        Assert.Equal(4, world.Workplaces.Count);
-        Assert.All(world.Workplaces, w => Assert.NotNull(w.Building));
+        var staffed = world.Workplaces.Where(w => w.MaxVacancies > 0).ToList();
+        Assert.Equal(4, staffed.Count);
+        Assert.All(staffed, w => Assert.NotNull(w.Building));
+        int grown = world.AliveNpcIndex.Alive.Count(n => n.AgeYears(world.CurrentDate) is >= 18 and <= 64);
+        Assert.True(staffed.Sum(w => w.MaxVacancies) >= grown, $"{staffed.Sum(w => w.MaxVacancies)} vagas para {grown} adultos"); // há trabalho para todos
+        var square = world.ActiveCities().First().Location; // o largo de 11 × 11 células fica livre: nenhum prédio dentro dele
+        Assert.Equal(5, world.CityRules.EffectiveLayout().SquareRadiusOn(world.Map.Width, world.Map.Height));
+        Assert.All(world.Buildings, b => Assert.DoesNotContain(BuildingFootprintGenerator.Generate(b), c =>
+            Math.Max(Math.Abs(b.Position!.Value.X + c.Cell.X - square.X), Math.Abs(b.Position.Value.Y + c.Cell.Y - square.Y)) <= 5));
+        var layout = CityLayoutStats.Measure(world); // prédio em cima de prédio, na água ou com a porta presa
+        Assert.True(layout is { Overlapping: 0, OnWater: 0, DoorsBlocked: 0 }, layout.Line(period));
         string steps = File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scripts", "hero-packs-steps.sh")); // a cena acha o mercado pelo nome dele, não pelo número
         string market = System.Text.RegularExpressions.Regex.Match(steps, $"{period}\\) market=\"([^\"]+)\"").Groups[1].Value;
         var descriptors = System.Text.Json.Nodes.JsonNode.Parse(text)!["Descriptors"]!;

@@ -54,6 +54,7 @@ public static class CausalPolicy
         WorldEventKind.WellDried, WorldEventKind.WellRefilled, WorldEventKind.WellAbandoned, // #194: causa = a obra que o ergueu
         WorldEventKind.DesignPrototyped, WorldEventKind.PrototypeFailed, WorldEventKind.DesignLearned,
         WorldEventKind.PrototypeStalled, WorldEventKind.PrototypeResumed, WorldEventKind.PrototypeEnded, // #196: causa = o protótipo aberto
+        WorldEventKind.HelpHeard, // #187: causa = o pedido que saiu
         // AD-168: o espólio no chão vem da morte de quem o levava
         WorldEventKind.LeavingsLeft,
         // Extraordinário e combate (cadeia pela invocação)
@@ -97,8 +98,10 @@ public static class CausalPolicy
         WorldEventKind.OfficeTaken, // #165: a escolha de quem julga e o contrato da guarda não vêm de um evento anterior
         WorldEventKind.OrganizationFounded, WorldEventKind.OrganizationJoined, WorldEventKind.OrganizationLeft, // #116: a vontade de quem funda, entra e muda de vida
         WorldEventKind.StreetWorkStarted, // AD-176: decisão de calçar (quem paga decide pelo uso do trecho)
+        WorldEventKind.DayJobTaken, WorldEventKind.DayJobEnded, WorldEventKind.MovedForWork, // #172
         WorldEventKind.SiteWorkJoined, WorldEventKind.SiteWorkLeft, // AD-179: a decisão do diarista (entrar ou sair da obra)
         WorldEventKind.PieceInvented, WorldEventKind.PieceTrialFailed, WorldEventKind.PieceCopied, // #304: a falta que a pessoa sente
+        WorldEventKind.HelpAsked, // #187: a necessidade da casa
         WorldEventKind.BuildWorkStarted, // AD-184: a decisão de quem encomenda (casa, oficina, a cidade)
         WorldEventKind.PrototypeStarted, // #196: a decisão de quem inventa
         WorldEventKind.ExtraordinaryUseAttempted, WorldEventKind.ExtraordinaryAcquired,
@@ -111,7 +114,7 @@ public static class CausalPolicy
         WorldEventKind.PlayerIncarnated, WorldEventKind.PlayerDisappeared,
         WorldEventKind.CharacterArrived, WorldEventKind.CharacterJoinedFamily, // AD-197t: o criador de personagem é comando externo
         WorldEventKind.Returned, // AD-196: a volta é decisão de quem conduz (o jogador ou o motor que o reassume)
-        WorldEventKind.TravelerDeparted, WorldEventKind.TravelerArrived, WorldEventKind.CrossingWentWrong, // #690: a causa está em outro universo (ou em quem conduz)
+        WorldEventKind.TravelerDeparted, WorldEventKind.TravelerArrived, WorldEventKind.CrossingWentWrong, WorldEventKind.PassageStage, WorldEventKind.PassageBroken, WorldEventKind.PassageWitnessed, // #1166; #690: a causa está em outro universo (ou em quem conduz)
         WorldEventKind.PossessionExpelled, WorldEventKind.PossessionSuspected, WorldEventKind.PossessionConcluded, // AD-197f: a conduta e a vontade
         WorldEventKind.PossessionConfronted,
         WorldEventKind.HouseSold, WorldEventKind.ChildAbandoned, // AD-197d: ordem de quem conduz o corpo

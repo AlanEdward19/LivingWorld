@@ -82,6 +82,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.Household is not { } h || world.FindHousehold(h) is not { } home) return;
         if (npc.TravelPurpose == ActionType.Eat || PersonalCarry.PantryOutOfReach(world, npc, home)) return; // só sai de casa quem está nela
         if (TravelDestinationOf(world, npc, marketIndex) is not { } destination || destination == npc.CurrentLocation) return;
+        if (npc.CurrentLocation == home.Location) Hands.AtTheDoor(world, npc); // #1228
         // AD-157b: o destino e a ida ficam para a conta da chegada logo a seguir (TravelArrivalTick), que os refazia
         // #353: a chegada agendada conta o que a ida ocupa no passo (LegTicks); o lanche, as horas de cima do caminho
         // #469: as horas de cima só entram na conta do lanche: quem fica perto de casa (o normal) nem as calcula. Na ida às compras

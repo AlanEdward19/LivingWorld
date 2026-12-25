@@ -159,11 +159,12 @@ public class LightSwitch322Tests
         // em que a pré-condição acontece (pelo menos uma), com o mesmo limite em cada uma
         // #443 (AD-347): o controle se mede no mundo de hoje (280 e 275; a 11 não vê TV no escuro) e, a mais, no de antes da #443 (as mesmas); no de antes de #289 sem o dado, a agenda da 11 mudou
         // (às 19:55 do dia 2 ela volta à TV: a luz já acesa pela casa antes da decisão), então lá fica só a regra
-        var rule = Across(SmallRealisms289Tests.Before);
+        // #468: e no bairro antigo, o do achado: no de hoje a caminhada muda a noite dessas sementes; a regra de hoje, no bairro de hoje, é a do teste por construção acima
+        var rule = Across(root => { SmallRealisms289Tests.Before(root); SmallMaps.OldNeighborhood(root); });
         Assert.All(rule, r => Assert.True(r.Busy, "no mundo de antes de #289 a regra também a faz seguir"));
 
         // #349: os dois controles de antes da comida de fora (com ela, na 275, a Marina decide outra coisa no mesmo passo); no de hoje o controle é o por construção, acima
-        foreach (var control in new[] { Across(root => { SandboxFixtures.WithoutMealsOut349(root); WithoutGoOn(root); }), Across(root => { SandboxFixtures.WithoutMealsOut349(root); WithoutGoOn(root); EatBeforeCare443Tests.Pre443(root); }) })
+        foreach (var control in new[] { Across(root => { SmallMaps.OldNeighborhood(root); SandboxFixtures.WithoutMealsOut349(root); WithoutGoOn(root); }), Across(root => { SmallMaps.OldNeighborhood(root); SandboxFixtures.WithoutMealsOut349(root); WithoutGoOn(root); EatBeforeCare443Tests.Pre443(root); }) })
         {
             Assert.All(control, r => Assert.True(r.LightOn, "o controle também acende a luz"));
             Assert.All(control, r => Assert.False(r.Busy, "sem o dado, o gesto gasta o despertar: de pé até o próximo checkMin (10 min)")); // é o dado que a faz seguir

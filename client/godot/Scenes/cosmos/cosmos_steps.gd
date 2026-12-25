@@ -1,9 +1,12 @@
 extends RefCounted
 ## #689: passos de captura e medida do cosmos (`--steps "cosmos:planeta;shot:..."`). Sem as rotas no servidor, usam o exemplo do contrato.
 ## `cosmos:<lugar>[,chave=valor…]`; lugares: regiao, planeta, noite, sistema, cinturao, estrela, buraco, aneis, estrelas, galaxia, multiverso,
-## cometa, gigante, casa (volta e fecha), viagem (sobe tudo e volta, medindo cada quadro). Chaves: yaw e pitch (graus), nivel, hora, nitidez (1 = prende a
+## cometa, gigante, nave (segue a que estiver a caminho; `anos` = uma de exemplo, a tantos anos de chegar, `luz` = só o que se vê daqui, `naves` = quantas, `painel` = com o de quem administra), casa (volta e fecha), viagem (sobe tudo e volta, medindo cada quadro). Chaves: yaw e pitch (graus), nivel, hora, nitidez (1 = prende a
 ## resolução da janela, 0 = deixa a placa decidir).
 
+const Sample := preload("res://Scenes/cosmos/cosmos_sample.gd")
+const Voyage := preload("res://Scenes/cosmos/cosmos_voyage.gd")
+const Read := preload("res://Scenes/cosmos/cosmos_read.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 ## `core`: sem nenhum na vizinhança, vale o do centro da galáxia.
 const PLACES := {
@@ -31,6 +34,9 @@ static func run(app, arg: String) -> void:
 	var view = gate.view
 	if place == "viagem":
 		await _tour(app, view)
+		return
+	if place == "nave":
+		await _craft(app, view, extra)
 		return
 	if place == "casa":
 		view.go_home()
@@ -92,6 +98,39 @@ static func go(app, view, look: Dictionary) -> bool:
 	for _i in 12:
 		await app.get_tree().process_frame
 	return true
+
+
+## #1181: segue uma nave. Sem nenhuma a caminho, ou com `anos`, usa a do exemplo, com `luz=1` (a olho nu) ou `luz=2` (observatório) como quem joga a vê.
+static func _craft(app, view, extra: Dictionary) -> void:
+	var data = view.data
+	if data.underway > 0 and not extra.has("anos") and not extra.has("luz"):
+		view.hud.oversee(true)
+		var limit := Time.get_ticks_msec() + 20000
+		while data.overseen.is_empty() and Time.get_ticks_msec() < limit:
+			await app.get_tree().process_frame
+	if data.crafts.is_empty() or extra.has("anos"):
+		var read = Read.new()
+		var now: float = view.host.now_ms()
+		var years: float = extra.get("anos", 0.02)
+		data.lights = Voyage.lights(read, Sample.lights(now, extra.get("luz", 0.0) > 1.5, years))
+		data.overseen = Voyage.voyages(read, Sample.fleet(now, int(extra.get("naves", 1.0)), years))
+		data.underway = data.overseen.size()
+		data.overseeing = not extra.has("luz")
+		data._pick_crafts()
+	if extra.has("painel"):
+		view.hud._offer_orders(true)
+		view.hud.oversee(true)
+		data.overseeing = true # também sem o token: a lista é a de exemplo
+		data._pick_crafts()
+	if extra.has("nivel"): # sem seguir nenhuma: o céu cheio, da altura pedida
+		await go(app, view, {"level": extra.nivel, "yaw": extra.get("yaw", 0.0), "pitch": extra.get("pitch", 0.0)})
+		print("cosmos: naves=%d nivel=%.2f draw_calls=%d" % [data.crafts.size(), view.camera.level, view.draw_calls()])
+		return
+	view.choose({"kind": "craft", "id": data.crafts[0].id})
+	view.camera.yaw_goal = deg_to_rad(extra.get("yaw", 0.0))
+	view.camera.pitch_goal = deg_to_rad(extra.get("pitch", 0.0))
+	await app.get_tree().create_timer(extra.get("s", 9.0)).timeout
+	print("cosmos: nave nivel=%.2f altura=%s geometrias=%d draw_calls=%d erros=%d" % [view.camera.level, view.hud._measure.text, view.draw_count(), view.draw_calls(), data.errors.size()])
 
 
 ## Sobe da casa ao multiverso e volta, com a roda, e imprime o maior salto do quadro e os tempos.

@@ -163,6 +163,7 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
 
             // CurrentLocation identifica quem fundou o cluster; a partir daqui ela se torna a
             // residência estável usada por sono e pelas próximas avaliações de migração.
+            LivingWorld.Simulation.Invention.Hands.HouseMoves(world, household, head.CurrentLocation); // #1228
             household.JoinCity(newCity.Id, head.CurrentLocation);
             foreach (var memberId in household.Members.OrderBy(id => id.Value))
             {
@@ -175,6 +176,7 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
         long left = CityPopulationQuery.Population(world, newCity.Id);
         FoundingDotation.Transfer(motherCity, newCity, left, left + CityPopulationQuery.Population(world, motherCityId));
         if (world.FamilyRules.Names.FounderHonor) Population.Naming.Founders.Record(world, ctx, newCity, motherCity, founder, nameCustom);
+        else History.Towns.TownHistory.Founded(world, ctx, newCity); // #827: sem o feito do fundador, a fundação não vai ao log
     }
 
     /// <summary>AD-176: a causa da fundação é o caminho, não a geometria. O aglomerado que nasceu longe por falta de lote perto só
