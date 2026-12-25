@@ -19,7 +19,7 @@ public sealed class TenureTally(WorldState world) : IWorldEventSink
     public int LandRents { get; private set; }
     public double PersonYears { get; private set; }
     public double HomelessDays { get; private set; }
-    /// <summary>Dias de criança órfã de pai e mãe, e quantos deles sem teto ou sem casa nenhuma (#173).</summary>
+    /// <summary>Dias de criança órfã de pai e mãe (os do registro), e quantos deles sem teto ou sem casa nenhuma (#173).</summary>
     public double OrphanDays { get; private set; }
     public double OrphanStreetDays { get; private set; }
 
@@ -54,7 +54,7 @@ public sealed class TenureTally(WorldState world) : IWorldEventSink
         }
         foreach (var child in world.AliveNpcIndex.Alive)
         {
-            if (world.LifeStageRules.LifeStageOf(child.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Child || Living(child.MotherId) || Living(child.FatherId)) continue;
+            if (world.LifeStageRules.LifeStageOf(child.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Child || child.MotherId is null || Living(child.MotherId) || Living(child.FatherId)) continue;
             OrphanDays += world.Calendar.DaysPerMonth;
             if (child.Household is not { } home || world.FindHousehold(home) is not { IsHomeless: false }) OrphanStreetDays += world.Calendar.DaysPerMonth;
         }

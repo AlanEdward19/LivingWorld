@@ -11,7 +11,7 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Simulation.Population.Family;
 
 /// <summary>Score de atração, gates de elegibilidade e cortejo agendado.</summary>
-[LivingCapability("RELATIONSHIPS")]
+[LivingCapability("RELATIONSHIPS", Events = [WorldEventKind.EngagementStrained])]
 public sealed class CourtshipSystem : ISimulationSystem
 {
     private static readonly AttractionFactor[] AttractionFactors = Enum.GetValues<AttractionFactor>();
