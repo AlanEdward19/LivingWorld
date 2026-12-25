@@ -13,11 +13,13 @@ public class AspirationsCenturyTests
 {
     private sealed class Tally : IWorldEventSink
     {
-        public int Deaths, Starved, Births;
+        public int Deaths, Starved, Births, Left, Weddings;
 
         public void Record(WorldEvent evt)
         {
             if (evt.Kind == WorldEventKind.Birth && evt.SourceSystem == YearEventTally.BirthSource) Births++; // bicho e planta também nascem
+            if (evt.Kind == WorldEventKind.Emigrated) Left++;
+            if (evt.Kind == WorldEventKind.Marriage) Weddings++;
             if (evt.SourceSystem != YearEventTally.DeathSource) return;
             Deaths++;
             if (evt.Kind is WorldEventKind.Starvation or WorldEventKind.Dehydration) Starved++;
@@ -46,7 +48,7 @@ public class AspirationsCenturyTests
             }
             rows[i] = (world.AliveNpcIndex.Alive.Count, low, tally, personYears);
             if (path is not null)
-                lock (gate) File.AppendAllText(path, $"{i + 1} vivos {rows[i].Alive} mínimo {low} nascimentos {tally.Births} mortes {tally.Deaths} fome e sede {tally.Starved} pessoas-ano {personYears}\n");
+                lock (gate) File.AppendAllText(path, $"{i + 1} vivos {rows[i].Alive} mínimo {low} nascimentos {tally.Births} mortes {tally.Deaths} fome e sede {tally.Starved} pessoas-ano {personYears} partiram {tally.Left} casamentos {tally.Weddings}\n");
         });
         Assert.All(rows, r => Assert.True(r.Low > 0));
         Assert.True(rows.Sum(r => r.Tally.Starved) * 1000.0 / rows.Sum(r => r.PersonYears) <= 1, $"{rows.Sum(r => r.Tally.Starved)} mortes de fome e sede");
