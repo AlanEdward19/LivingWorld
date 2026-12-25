@@ -17,6 +17,8 @@ public static class EventPeople
     {
         WorldEventKind.Birth => [2, 0, 1],
         WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded or WorldEventKind.StillBirth
+            or WorldEventKind.BodyThrown // #1191: quem foi derrubado e quem empurrou
+            or WorldEventKind.StreakSeen // #1163: quem viu e quem corria
             or WorldEventKind.PassageWitnessed // #1166: quem reagiu e quem atravessa
             or WorldEventKind.DeathNewsHeard // #144: quem soube e quem morreu
             or WorldEventKind.Pardoned // #165: o perdoado e quem julga

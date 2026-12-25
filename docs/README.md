@@ -12,6 +12,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Tempo em milissegundos, Δ variável, contrato v2 (ADR-0050) | [time-in-milliseconds.md](domain/time-in-milliseconds.md) |
 | Tempo real com jogador, ritmo por mundo, passo fino dos NPCs, dormir e acelerar (AD-197c) | [real-time-rhythm.md](domain/real-time-rhythm.md) |
 | Combate do jogador (alcance, recarga, esquiva, bloqueio; #234) e andar (rumo mantido, reconciliação, máscara de chão; #248) | [player-combat.md](domain/player-combat.md) · [player-walk.md](domain/player-walk.md) |
+| Impulso único (golpe, estouro, batida, vento), corpo lançado e solto, corrida extrema e o tempo de quem corre (#1191, #1192, #1163, #1164) | [impact-and-speed.md](domain/impact-and-speed.md) |
 | Personagem próprio sai do mundo e volta sem envelhecer; vida tomada retoma a vida; espectador; volta tardia (#63) | [player-life.md](domain/player-life.md) |
 | Casa de verdade: parede em aresta, cômodos por função como catálogo do cenário, portas e móveis no cômodo certo (#226) | [house-rooms.md](domain/house-rooms.md) |
 | Necessidades e objetos da casa como dado: catálogo embutido, usos que andam até a peça, fila, parceiro que se cuida (#255) | [needs-and-objects.md](domain/needs-and-objects.md) |
@@ -77,8 +78,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 ### Escopo extra — spec, bloqueado até a Fase 8 fechar
 | Você vai mexer em… | Leia |
 |---|---|
-| Mutantes, magos, poderes, custo e falha de potência | [powers.md](domain/powers.md) |
-| Herança dos poderes (genótipo, Mendel, penetrância, custo) | [powers-genetics.md](domain/powers-genetics.md) |
+| Mutantes, magos, poderes, custo e falha de potência; herança (genótipo, Mendel, penetrância, custo) | [powers.md](domain/powers.md) · [powers-genetics.md](domain/powers-genetics.md) |
 | Deuses, culto, economia de crença, cisma | [divinity-and-belief.md](domain/divinity-and-belief.md) |
 | Viagem no tempo, ramificação, âncora e colapso de branch | [timelines.md](domain/timelines.md) |
 | Planeta e lua como dado: calendário, luz do dia, estação, luar e maré (#309) | [planet-astronomy.md](domain/planet-astronomy.md) |

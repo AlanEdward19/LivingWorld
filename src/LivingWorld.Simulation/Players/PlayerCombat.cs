@@ -44,6 +44,7 @@ public static class PlayerCombat
     /// do cômodo em que está (o lugar da pessoa no mapa é o do prédio inteiro).</summary>
     internal static (double X, double Y) Where(WorldState world, Npc npc)
     {
+        if ((npc.Combat?.Thrown is not null || npc.CarriedBy is not null) && Impacts.Moving(world, npc) is { } moving) return (moving.X, moving.Y); // #1191: no trajeto de um impacto
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.ArcPoint(world, npc) is { } arc) return arc; // ADR-0073: no meio de um salto
         var cell = npc.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin }
             ? new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y)
@@ -236,6 +237,7 @@ public static class PlayerCombat
 
     internal static CombatReaction React(WorldState world, TickContext ctx, Npc victim, Npc aggressor, long now)
     {
+        if (Impacts.Down(world, victim)) return CombatReaction.None; // #1191: reage ao se levantar
         var reaction = Decide(world, ctx, victim, aggressor, now);
         long until;
         switch (reaction)

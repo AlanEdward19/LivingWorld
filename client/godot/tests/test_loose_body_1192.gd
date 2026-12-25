@@ -1,0 +1,154 @@
+extends "res://tests/test_base.gd"
+## #1192: o corpo solto de quem um impacto derruba: acaba onde o motor disse, sem salto, sem membro na parede nem no chão, e cabe no quadro.
+
+const Fall := preload("res://Scenes/dev/fall_scene.gd")
+const Path := preload("res://Scenes/loose/loose_path.gd")
+const Body := preload("res://Scenes/loose/loose_body.gd")
+const People := preload("res://Scenes/loose/loose_people.gd")
+const Grid := preload("res://Scenes/grid.gd")
+
+const FRAME := 1.0 / 60.0
+
+
+func _scene() -> Fall:
+	var scene := Fall.new()
+	scene.build(tree)
+	return scene
+
+
+func _limbs(actor) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for i in 2:
+		out.append(actor._rig._hands[i].global_position)
+		out.append(actor._rig._elbows[i].global_position)
+		out.append(actor._rig._knees[i].global_position)
+		out.append(actor._rig._ankles[i].global_position)
+	out.append(actor._head.global_position)
+	return out
+
+
+func test_the_path_is_the_engines_own_account() -> void:
+	var path := Path.parse({"how": "throw", "startMs": 0, "landMs": 2000, "upMs": 4000, "wayX": 1, "x": 2.5, "y": 3.5, "h": 1.0, "speed": 5,
+		"legs": [{"kind": "air", "endMs": 1000, "x": 4.5, "y": 3.5, "h": 0, "apex": 1.25}, {"kind": "slide", "endMs": 2000, "x": 6.5, "y": 3.5, "h": 0}]})
+	eq(Path.at(path, 500.0).at, Vector2(3.5, 3.5), "no meio do arco")
+	check(is_equal_approx(Path.at(path, 500.0).h, 0.5 + 1.25), "a altura do arco")
+	check(is_equal_approx(Path.at(path, 1500.0).at.x, 4.5 + 2.0 * 0.75), "o deslize freia")
+	eq(Path.at(path, 9000.0).at, Vector2(6.5, 3.5), "e para no fim")
+
+
+func test_the_body_ends_where_the_engine_said_without_a_jump_and_stands_up() -> void:
+	for opts: Dictionary in [{}, {"wall_at": 1.6}, {"how": "fall"}, {"height": 3.0}, {"out": true}]:
+		for yaw in [0.0, 1.6, 3.1]:
+			var scene := _scene()
+			var actor := scene.add(1, Vector2(4.5, 4.5), 175, {}, yaw)
+			if opts.has("wall_at"):
+				scene.walls = [AABB(Vector3((4.5 + 1.6 + 0.3) * Grid.CELL, 0, 0), Vector3(2, 3, 20))]
+			for i in 20:
+				scene.frame()
+			var path := scene.hit(1, Vector2(1, 0.0), 6.0 if opts.get("how", "") != "fall" else 3.0, opts)
+			var last := actor.position
+			var limbs := _limbs(actor)
+			var worst := 0.0
+			var fastest := 0.0
+			var when := ""
+			while scene.clock < path.up + 900.0:
+				scene.frame()
+				var now := _limbs(actor)
+				worst = maxf(worst, last.distance_to(actor.position))
+				for i in now.size():
+					if now[i].distance_to(limbs[i]) > fastest:
+						fastest = now[i].distance_to(limbs[i])
+						when = "membro %d aos %d ms (pouso %d, de pé %d)" % [i, scene.clock - path.start, path.land - path.start, path.up - path.start]
+				last = actor.position
+				limbs = now
+				if scene.clock > path.land + 700.0 and scene.clock < path.up - Body.RISE_MS:
+					for at in now:
+						check(at.y > -0.02, "%s: membro no chão %s" % [opts, at])
+						for box in scene.walls:
+							check(not box.grow(-0.02).has_point(at), "%s: membro na parede %s" % [opts, at])
+					var middle: Vector3 = actor.loose.middle()
+					check(Vector2(middle.x, middle.z).distance_to(Path.ending(path) * Grid.CELL) < 0.03, "%s: o corpo fora do lugar do motor" % opts)
+			var end := Path.ending(path) * Grid.CELL
+			check(Vector2(actor.position.x, actor.position.z).distance_to(end) < 0.05, "%s: parou em %s, o motor disse %s" % [opts, actor.position, end])
+			check(worst < 0.2, "%s: o corpo saltou %.2f u num quadro" % [opts, worst])
+			check(fastest < 0.45, "%s: um membro saltou %.2f u num quadro: %s" % [opts, fastest, when])
+			check(actor.loose == null and not actor.routed and not scene.people.busy(), "%s: de pé e solto" % opts)
+			check(actor._head.global_position.y > 0.7 * actor.scale.y, "%s: de pé" % opts)
+			scene.free_all()
+
+
+func test_bones_keep_their_size() -> void:
+	var scene := _scene()
+	var actor := scene.add(1, Vector2(4.5, 4.5))
+	var path := scene.hit(1, Vector2(0.3, 1), 7.0)
+	while scene.clock < path.up - Body.RISE_MS:
+		scene.frame()
+		if actor.loose == null:
+			continue
+		for bone in actor.loose.bones:
+			var length: float = actor.loose.pts[bone[0]].distance_to(actor.loose.pts[bone[1]])
+			check(length > bone[2] * 0.7 and (bone[3] or length < bone[2] * 1.35), "osso %s com %.3f de %.3f" % [bone, length, bone[2]])
+	scene.free_all()
+
+
+func test_who_staggers_stays_on_the_feet_and_who_steps_arrives() -> void:
+	var scene := _scene()
+	var actor := scene.add(1, Vector2(4.5, 4.5))
+	scene.hit(1, Vector2(1, 0), 1.0, {"how": "stagger"})
+	for i in 60:
+		scene.frame()
+	check(actor.loose == null and not actor.routed and actor.sway == Vector3.ZERO, "balançou e voltou")
+	check(actor.position.distance_to(Vector3(4.5 * Grid.CELL, 0, 4.5 * Grid.CELL)) < 0.01, "sem sair do lugar")
+	var path := scene.hit(1, Vector2(1, 0), 1.8, {"how": "step"})
+	while scene.clock < path.up + 300.0:
+		scene.frame()
+	check(Vector2(actor.position.x, actor.position.z).distance_to(Path.ending(path) * Grid.CELL) < 0.05, "os passos acabam onde o motor disse")
+	scene.free_all()
+
+
+func test_eight_loose_bodies_fit_in_the_frame_and_the_ninth_waits() -> void:
+	var scene := _scene()
+	for i in 10:
+		scene.add(i + 1, Vector2(2.5 + i, 4.5))
+	for i in 10:
+		scene.hit(i + 1, Vector2(0.4, 1), 6.0)
+	scene.frame()
+	eq(scene.people.loose_count(), People.MOST, "o teto")
+	scene.cost.clear()
+	for i in 90:
+		scene.frame()
+	scene.cost.sort()
+	var middle: int = scene.cost[scene.cost.size() / 2]
+	print("  8 corpos soltos: mediana %d us, p95 %d us" % [middle, scene.cost[int(scene.cost.size() * 0.95)]])
+	check(middle < 1000, "8 corpos soltos: %d us por quadro" % middle)
+	scene.free_all()
+
+
+func test_nobody_thrown_costs_nothing() -> void:
+	var scene := _scene()
+	scene.add(1, Vector2(4.5, 4.5))
+	check(not scene.people.busy(), "ninguém")
+	scene.people.observe(1, scene.actors[1], {}, scene.clock)
+	check(not scene.people.busy() and scene.actors[1].loose == null, "de pé não entra")
+	scene.free_all()
+
+
+func test_light_things_near_the_shock_shake_and_return_exactly() -> void:
+	var clatter = preload("res://Scenes/loose/loose_clatter.gd").new()
+	var near := Node3D.new()
+	var far := Node3D.new()
+	for node in [near, far]:
+		tree.root.add_child(node)
+	near.position = Vector3(0.4, 0, 0)
+	far.position = Vector3(9, 0, 0)
+	var before := near.transform
+	clatter.shake(Vector3.ZERO, 1.0, null, [near, far])
+	var moved := 0.0
+	for i in 60:
+		clatter.step(1.0 / 60.0)
+		moved = maxf(moved, near.transform.basis.x.distance_to(before.basis.x))
+	check(moved > 0.01, "a peça perto balança")
+	check(near.transform == before and not clatter.busy(), "e volta exatamente ao lugar")
+	eq(far.transform, Transform3D(Basis(), Vector3(9, 0, 0)), "longe, nada")
+	near.free()
+	far.free()

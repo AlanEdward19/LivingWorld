@@ -28,7 +28,7 @@ public class PowerLandingTests
     private static bool Water(PowerArena a, CellCoord cell) => a.World.Map.TryGetCell(cell, out var ground) && ground.HasWater;
 
     /// <summary>O rio que corta o mapa de oeste a leste: uma célula dele com seis de chão aberto ao sul, e a primeira seca (a margem).</summary>
-    private static (CellCoord River, CellCoord Shore) River(PowerArena a)
+    internal static (CellCoord River, CellCoord Shore) River(PowerArena a)
     {
         bool Open(CellCoord c, bool water) => a.World.Map.TryGetCell(c, out _) && Water(a, c) == water && PowerMobility.ObstacleM(a.World, c) <= 0;
         var river = a.World.Map.Cells.Select(c => c.Coord).First(c => c.X > 50 && Enumerable.Range(-4, 9).All(i => Open(new CellCoord(c.X + i, c.Y), true))

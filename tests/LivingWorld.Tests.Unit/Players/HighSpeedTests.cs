@@ -1,0 +1,292 @@
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Tests.Unit.Extraordinary.Realtime;
+using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
+using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerClimbTests;
+using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
+
+namespace LivingWorld.Tests.Unit.Players;
+
+/// <summary>#1163: quem corre muito acima de uma pessoa: o relógio que ele pede, a freada, o choque, a fome e quem o vê.</summary>
+public class HighSpeedTests
+{
+    private static string Runner(string more = "") => Power("corredor", $"\"movement.sprint:24\", \"time.scale:8:50\", \"time.scale:20:10\"{more}", mode: "Passive");
+
+    private static PowerArena Arena(string? power = null, FastBodyRules? fast = null, bool on = true, int apart = 2) => Of(3, power ?? Runner(), "corredor", apart,
+        rules: r => r with { Impact = on ? new BodyImpactRules() : null, Fast = on ? fast ?? new FastBodyRules() : null });
+
+    /// <summary>O corredor num campo aberto, sem ninguém por perto, já no passo fino.</summary>
+    private static CellCoord Field(PowerArena a, int width = 40, int depth = 9)
+    {
+        var o = Clearing(a, width, depth);
+        var start = new CellCoord(o.X + 1, o.Y + depth / 2);
+        a.ClearOutdoors(start, 200);
+        Place(a.World, a.Other, new CellCoord(1, 1));
+        Place(a.World, a.Hero, start);
+        a.Hero.SetHealth(100);
+        a.Hero.SetBody(1.75, 70, 30);
+        a.Fast(Fine);
+        return start;
+    }
+
+    private static void Run(PowerArena a, int dx, int dy, int ticks)
+    {
+        for (int i = 0; i < ticks && !Impacts.Down(a.World, a.Hero); i++)
+        {
+            a.Service.Walk(a.World, "alan", dx, dy, run: true);
+            a.Fast(Fine);
+        }
+    }
+
+    private static double X(PowerArena a) => PlayerCombat.Where(a.World, a.Hero).X;
+
+    [Fact]
+    public void The_steps_of_the_power_set_the_clock_of_whoever_plays_alone()
+    {
+        var a = Arena();
+        Field(a);
+        var host = new SimulationHost(new WorldHost(a.World, a.Clock));
+        double Rate() => host.Plan(a.World, a.Service) is var p ? p.DeltaMs * p.TicksPerSecond / 1000 : 0;
+        Assert.Equal(1, Rate(), 3);
+        Assert.True(a.Service.Walk(a.World, "alan", 1000, 0, run: false).IsSuccess);
+        Assert.Equal(1, Rate(), 3); // andando, o mundo é o de todos
+        Assert.True(a.Service.Walk(a.World, "alan", 1000, 0, run: true).IsSuccess);
+        Assert.Equal(0.1, Rate(), 3);
+        Assert.Equal(20, host.Plan(a.World, a.Service).TicksPerSecond, 3); // tantos passos por segundo quanto antes: o corpo obedece igual
+        host.SetPlayerSpeed(3);
+        Assert.Equal(3, Rate(), 3); // quem escolheu acelerar manda
+        host.SetPlayerSpeed(1);
+        Assert.True(a.Service.Incarnate(a.World, a.Other.Id, "bia", PossessionMode.Full).IsSuccess);
+        Assert.Equal(1, Rate(), 3); // ADR-0089: com mais alguém jogando, ninguém segura o relógio de todos
+    }
+
+    [Fact]
+    public void A_thing_in_the_air_takes_ten_times_the_real_time_and_the_same_world_time()
+    {
+        (long WorldMs, double RealMs) Fall(bool running)
+        {
+            var a = Arena();
+            var start = Field(a);
+            Place(a.World, a.Other, new CellCoord(start.X, start.Y + 3));
+            a.Other.SetBody(1.75, 70, 30);
+            var host = new SimulationHost(new WorldHost(a.World, a.Clock));
+            a.Service.Walk(a.World, "alan", running ? 1000 : 0, 0, run: running);
+            Impacts.Push(a.World, a.Ctx, a.Other, 0, 1, 70 * 5, Impacts.Blow, null, defended: false);
+            var thrown = a.Other.Combat!.Thrown!;
+            long end = thrown.Legs[0].EndMs;
+            double real = 0;
+            while (a.World.CurrentDate.TotalMilliseconds < end)
+            {
+                var plan = host.Cycle(a.Service);
+                real += 1000 / plan.TicksPerSecond;
+                if (running) Place(a.World, a.Hero, start); // dá voltas no lugar, sem sair do campo
+                a.Service.Walk(a.World, "alan", running ? 1000 : 0, 0, run: running);
+            }
+            return (end - thrown.StartMs, real);
+        }
+        var usual = Fall(running: false);
+        var slowed = Fall(running: true);
+        Assert.Equal(usual.WorldMs, slowed.WorldMs);
+        Assert.InRange(slowed.RealMs / usual.RealMs, 9, 11);
+    }
+
+    [Fact]
+    public void The_scale_never_enters_the_world_the_same_acts_give_the_same_world_tick_by_tick()
+    {
+        var scaled = Arena();
+        var plain = Arena(Power("corredor", "\"movement.sprint:24\"", mode: "Passive")); // o mesmo poder, sem a escala
+        Field(scaled);
+        Field(plain);
+        var host = new SimulationHost(new WorldHost(scaled.World, scaled.Clock));
+        int slow = 0;
+        for (int i = 0; i < 160; i++)
+        {
+            int dx = i % 40 < 30 ? i % 80 < 40 ? 1000 : -1000 : 0;
+            foreach (var a in new[] { scaled, plain }) a.Service.Walk(a.World, "alan", dx, 0, run: true);
+            var plan = host.Cycle(scaled.Service);
+            if (plan.DeltaMs < Fine) slow++;
+            if (plain.World.TickDeltaMs != plan.DeltaMs) plain.Service.SetTickDelta(plain.World, "host", plan.DeltaMs);
+            plain.Clock.Tick(plain.World, plan.DeltaMs);
+            Assert.Equal(scaled.World.CurrentDate.TotalMilliseconds, plain.World.CurrentDate.TotalMilliseconds);
+            Assert.Equal(PlayerCombat.Where(scaled.World, scaled.Hero), PlayerCombat.Where(plain.World, plain.Hero));
+            Assert.Equal(scaled.World.Rng.Snapshot(), plain.World.Rng.Snapshot());
+        }
+        Assert.True(slow > 40, $"{slow} ticks devagar");
+        Assert.Equal(scaled.Sink.Events.Select(e => (e.Tick, e.Kind, e.Payload)), plain.Sink.Events.Select(e => (e.Tick, e.Kind, e.Payload)));
+    }
+
+    [Fact]
+    public void Letting_go_of_the_run_slides_to_a_stop_and_the_body_answers_again()
+    {
+        var a = Arena();
+        Field(a);
+        Run(a, 1000, 0, 5);
+        double at = X(a);
+        a.Service.Walk(a.World, "alan", 0, 0);
+        var skid = a.Hero.Combat!.Thrown!;
+        Assert.Equal((ThrownHow.Step, HighSpeed.Brake), (skid.How, skid.Cause));
+        a.Fast(3000);
+        Assert.InRange((X(a) - at) * a.World.Players.CellM, 4, 9); // v² / 2a = 24² / (2 × 39) = 7,3 m
+        Assert.Equal(100, a.Hero.Health);
+        Assert.Null(a.Hero.Combat?.Thrown);
+        Assert.True(a.Service.Walk(a.World, "alan", 1000, 0).IsSuccess);
+    }
+
+    [Theory]
+    [InlineData(12)]
+    [InlineData(24)]
+    public void Running_into_a_wall_hurts_by_the_speed(int mps)
+    {
+        double Lost(int speed, bool on = true)
+        {
+            var a = Arena(Power("corredor", $"\"movement.sprint:{speed}\"", mode: "Passive"), on: on);
+            var start = Field(a);
+            var wall = Raise(a, new CellCoord(start.X + 12, start.Y - 3), 4, 7, 1);
+            Run(a, 1000, 0, 60);
+            a.Fast(4000);
+            Assert.True(X(a) < start.X + 12, "atravessou a parede");
+            if (on) Assert.True(wall.DamagePm > 0, "a parede também sofre");
+            return a.Hero.IsAlive ? 100 - a.Hero.Health : 100; // a 24 m/s, o choque mata
+        }
+        Assert.Equal(0, Lost(mps, on: false), 1);
+        double hurt = Lost(mps);
+        Assert.True(hurt > 0, $"{hurt}");
+        if (mps == 12) Assert.True(hurt < Lost(16), "mais depressa, pior");
+    }
+
+    [Fact]
+    public void Brushing_along_a_wall_does_not_stop_the_run()
+    {
+        var a = Arena();
+        var start = Field(a);
+        Raise(a, new CellCoord(start.X, start.Y + 1), 24, 3, 1);
+        Run(a, 940, 342, 20);
+        Assert.False(Impacts.Down(a.World, a.Hero));
+        Assert.True(X(a) > start.X + 10);
+    }
+
+    [Theory]
+    [InlineData(940, 342)]
+    [InlineData(766, 643)]
+    public void Letting_go_while_brushing_a_wall_slides_along_it_unhurt(int dx, int dy)
+    {
+        var a = Arena();
+        var start = Field(a);
+        Raise(a, new CellCoord(start.X, start.Y + 1), 30, 3, 1);
+        Run(a, dx, dy, 10);
+        double at = X(a);
+        a.Service.Walk(a.World, "alan", 0, 0);
+        a.Fast(3000);
+        Assert.True(a.Hero.IsAlive);
+        Assert.Equal(100, a.Hero.Health);
+        Assert.True(X(a) > at + 1, $"{at} a {X(a)}");
+        Assert.True(a.Service.Walk(a.World, "alan", 1000, 0).IsSuccess);
+    }
+
+    [Fact]
+    public void Letting_go_at_the_last_moment_never_hurts_more_than_running_into_the_wall()
+    {
+        double Health(bool lets)
+        {
+            var a = Arena(Power("corredor", "\"movement.sprint:18\", \"attribute.reaction-speed:2\"", mode: "Passive"));
+            var start = Field(a);
+            Raise(a, new CellCoord(start.X + 12, start.Y - 3), 4, 7, 1);
+            for (int i = 0; i < 60 && X(a) < start.X + 11 && !Impacts.Down(a.World, a.Hero); i++) Run(a, 1000, 0, 1);
+            if (lets) a.Service.Walk(a.World, "alan", 0, 0);
+            else Run(a, 1000, 0, 60);
+            a.Fast(4000);
+            return a.Hero.IsAlive ? a.Hero.Health : 0;
+        }
+        Assert.InRange(Health(lets: true), Health(lets: false), 100);
+    }
+
+    [Fact]
+    public void Whoever_is_in_the_way_is_run_over_and_so_is_the_runner()
+    {
+        var a = Arena(Power("corredor", "\"movement.sprint:14\"", mode: "Passive"));
+        var start = Field(a);
+        Place(a.World, a.Other, new CellCoord(start.X + 8, start.Y));
+        a.Other.SetHealth(100);
+        a.Other.SetBody(1.75, 70, 30);
+        Run(a, 1000, 0, 60);
+        Assert.True(a.Other.Combat?.Thrown is { How: >= ThrownHow.Fall, Cause: Impacts.Body } t && t.By == a.Hero.Id.Value);
+        Assert.True(Impacts.Down(a.World, a.Hero));
+        Assert.True(a.Other.Health < 100 && a.Hero.Health < 100, $"{a.Other.Health} e {a.Hero.Health}");
+    }
+
+    [Fact]
+    public void The_run_costs_hunger_by_distance_and_speed()
+    {
+        double Spent(double share)
+        {
+            var a = Arena(fast: new FastBodyRules { HungerShare = share });
+            Field(a);
+            long now = a.World.CurrentDate.TotalMilliseconds;
+            a.Hero.SetBuiltinNeedAtMs("hunger", 90, now);
+            HighSpeed.Exert(a.World, a.Hero, 24, 10_000);
+            return 90 - a.Hero.HungerNeed.ValueAtMs(now);
+        }
+        Assert.Equal(0, Spent(0), 6);
+        Assert.InRange(Spent(1), 0.5, 89);
+        Assert.Equal(2, Spent(1) / Spent(0.5), 3);
+    }
+
+    [Fact]
+    public void The_common_eye_sees_a_streak_and_another_runner_sees_who_it_is()
+    {
+        var a = Arena();
+        var start = Field(a);
+        var o = new CellCoord(start.X + 6, start.Y + 3);
+        Place(a.World, a.Other, o);
+        a.Service.Walk(a.World, "alan", 1000, 0, run: true);
+        Assert.False(HighSpeed.Recognizes(a.World, a.Other, a.Hero));
+        Assert.DoesNotContain(PowerWitness.Of(a.World, a.Hero, o, PowerCombat.Motive), n => n.Id == a.Other.Id);
+        a.Service.Walk(a.World, "alan", 1000, 0, run: false);
+        Assert.True(HighSpeed.Recognizes(a.World, a.Other, a.Hero));
+        Assert.Contains(PowerWitness.Of(a.World, a.Hero, o, PowerCombat.Motive), n => n.Id == a.Other.Id);
+
+        var keen = Arena(Runner(", \"attribute.reaction-speed:3\""));
+        Field(keen);
+        Assert.True(HighSpeed.Recognizes(keen.World, keen.Hero, keen.Hero) && LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.ReactionSpeedMultiplier(keen.World, keen.Hero) >= 3);
+    }
+
+    [Fact]
+    public void A_runner_npc_arrives_at_the_speed_of_the_power()
+    {
+        var a = Of(3, Runner(), "corredor", player: false, rules: r => r with { Impact = new BodyImpactRules(), Fast = new FastBodyRules() });
+        var start = Clearing(a, 40, 9);
+        Place(a.World, a.Hero, start);
+        a.Fast(Fine);
+        var goal = new CellCoord(start.X + 30, start.Y);
+        long usual = LivingWorld.Simulation.Emergence.Mobility.TravelMs(a.World, a.Hero, start, goal, 1);
+        long trip = PowerMobility.TripMs(a.World, a.Hero, start, goal);
+        Assert.InRange(trip, 1000, Math.Max(1000, (long)(usual * a.World.Players.WalkMps / 24 * 1.05) + 1));
+    }
+
+    [Fact]
+    public void Passing_by_leaves_a_streak_in_the_memory_of_who_was_on_the_street()
+    {
+        var a = Arena();
+        var start = Field(a);
+        Place(a.World, a.Other, new CellCoord(start.X + 4, start.Y + 3));
+        if (!a.World.NeedsRules.Psyche.Enabled) return; // sem psique ninguém guarda o susto
+        var cells = Enumerable.Range(0, 20).Select(i => new CellCoord(start.X + i, start.Y)).ToList();
+        HighSpeed.Passed(a.World, a.Ctx, a.Hero, cells, 24);
+        HighSpeed.Passed(a.World, a.Ctx, a.Hero, cells, 24);
+        var seen = Assert.Single(a.Sink.Events, e => e.Kind == WorldEventKind.StreakSeen && e.Payload.StartsWith($"{a.Other.Id.Value}|", StringComparison.Ordinal));
+        Assert.StartsWith($"{a.Other.Id.Value}|-1|", seen.Payload, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_edge_refuses_what_makes_no_sense()
+    {
+        Assert.Equal("Players.Fast: precisa de Players.Impact", new FastBodyRules().Validate(impact: false));
+        Assert.StartsWith("Players.Fast.BrakeG", new FastBodyRules { BrakeG = 0 }.Validate(impact: true));
+        Assert.Null(new FastBodyRules().Validate(impact: true));
+        Assert.Contains("time.scale", LoadError(Power("x", "\"time.scale:10:100\"", mode: "Passive")));
+    }
+}

@@ -39,6 +39,9 @@ var sfx_volume := 0.6 ## 0..1: efeitos do jogo (passos, golpes, portas), no barr
 var music_volume := 0.6 ## 0..1: a música do jogo, no barramento Music (#540)
 var shake := true ## tremor leve da câmera no golpe e no pouso forte (#232)
 var reduce_flash := false ## #692: efeitos de poder sem clarão, sem tremor e sem empurrão de câmera
+var speed_lines := 1.0 ## #1164: 0..1: as linhas de vento da corrida extrema
+var speed_view := 1.0 ## #1164: 0..1: o quanto a corrida extrema abre o campo de visão, aproxima e inclina a câmera
+var loose_bodies := true ## #1192: quem um impacto derruba cai com o corpo solto; desligado, a pose de queda simples
 var fight_focus := true ## #929: a interface do jogador se recolhe sozinha na luta
 var full_card := false ## #1189: a ficha do corpo inteira o tempo todo (F2); sem isso ela se recolhe em repouso
 var lessons := {} ## #1189: quantas vezes cada tecla da faixa de dicas foi usada (key_lessons.gd)
@@ -77,6 +80,9 @@ static func load_from(p_path: String = ""):
 	settings.music_volume = clampf(float(file.get_value("sound", "music_volume", 0.6)), 0.0, 1.0)
 	settings.sfx_volume = clampf(float(file.get_value("sound", "sfx_volume", 0.6)), 0.0, 1.0)
 	settings.shake = bool(file.get_value("view", "shake", true))
+	settings.speed_lines = clampf(float(file.get_value("view", "speed_lines", 1.0)), 0.0, 1.0)
+	settings.speed_view = clampf(float(file.get_value("view", "speed_view", 1.0)), 0.0, 1.0)
+	settings.loose_bodies = bool(file.get_value("view", "loose_bodies", true))
 	settings.reduce_flash = bool(file.get_value("view", "reduce_flash", false))
 	settings.fight_focus = bool(file.get_value("view", "fight_focus", true))
 	settings.full_card = bool(file.get_value("view", "full_card", false))
@@ -113,6 +119,9 @@ func save() -> void:
 	file.set_value("sound", "sfx_volume", sfx_volume)
 	file.set_value("sound", "music_volume", music_volume)
 	file.set_value("view", "shake", shake)
+	file.set_value("view", "speed_lines", speed_lines)
+	file.set_value("view", "speed_view", speed_view)
+	file.set_value("view", "loose_bodies", loose_bodies)
 	file.set_value("view", "reduce_flash", reduce_flash)
 	file.set_value("view", "fight_focus", fight_focus)
 	file.set_value("view", "full_card", full_card)

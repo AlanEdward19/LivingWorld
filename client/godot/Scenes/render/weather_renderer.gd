@@ -38,6 +38,7 @@ shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 uniform vec4 tint : source_color = vec4(0.8, 0.87, 0.95, 0.5);
 uniform float glow = 1.0;
+uniform float keep = 1.0; // #1164: quem corre muito vê a chuva de `speed_rain.gd`, e esta some
 uniform vec2 near_fade = vec2(0.0, 0.0);
 uniform vec3 room_min = vec3(0.0);
 uniform vec3 room_max = vec3(0.0);
@@ -54,7 +55,7 @@ void fragment() {
 		seen = 0.0;
 	}
 	ALBEDO = tint.rgb * glow;
-	ALPHA = tint.a * seen;
+	ALPHA = tint.a * seen * keep;
 }
 """
 static var _shader: Shader ## compilado uma vez por execução
@@ -145,6 +146,11 @@ func set_daylight(light: float) -> void:
 	glow = now
 	for made in _materials():
 		made.set_shader_parameter("glow", glow)
+
+
+func keep(share: float) -> void:
+	for made: ShaderMaterial in _materials():
+		made.set_shader_parameter("keep", share)
 
 
 func _materials() -> Array:

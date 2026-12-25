@@ -124,7 +124,8 @@ public static class ScenarioPackBlocks
     {
         try
         {
-            return node.Deserialize<PlayerRules>(PlayersStrict) is null ? Result<object?>.Fail("Players: bloco inválido") : Result<object?>.Ok(null);
+            if (node.Deserialize<PlayerRules>(PlayersStrict) is not { } rules) return Result<object?>.Fail("Players: bloco inválido");
+            return (rules.Impact?.Validate() ?? rules.Fast?.Validate(rules.Impact is not null)) is { } wrong ? Result<object?>.Fail(wrong) : Result<object?>.Ok(null);
         }
         catch (JsonException e)
         {

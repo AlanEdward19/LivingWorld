@@ -238,6 +238,11 @@ public static class ChildCare
         child.CarriedBy is { } id && world.FindNpc(new NpcId(id)) is { IsAlive: true, CurrentAction: ActionType.Travel, Arms: { } arms } carrier
             && arms.Children.Contains(child.Id.Value) && carrier.CurrentLocation == child.CurrentLocation ? carrier : null;
 
+    /// <summary>Quem a tem consigo fora de casa, a caminho ou já lá, ou nulo. Só lê (#1191: o que o derruba leva os dois).</summary>
+    public static Npc? BearerOf(WorldState world, Npc child) =>
+        child.CarriedBy is { } id && world.FindNpc(new NpcId(id)) is { IsAlive: true, Arms: { } arms } carrier
+            && arms.Children.Contains(child.Id.Value) && carrier.CurrentLocation == child.CurrentLocation ? carrier : null;
+
     /// <summary>Desfaz o vínculo dos dois lados: quem a levava deixa de carregar o peso dela, e as que <paramref name="npc"/> levava ficam onde estão.</summary>
     internal static void Release(WorldState world, Npc npc)
     {

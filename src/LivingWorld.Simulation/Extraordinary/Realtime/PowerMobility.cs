@@ -30,6 +30,7 @@ public static partial class PowerMobility
     /// <summary>Altura do corpo agora (m): a do estado no ar; a do cruzeiro de quem viaja voando; 0 no chão.</summary>
     public static double HeightM(WorldState world, Npc npc)
     {
+        if ((npc.Combat?.Thrown is not null || npc.CarriedBy is not null) && Impacts.Moving(world, npc) is { } moving) return moving.H; // #1191
         if (!world.Extraordinary.Enabled || !npc.IsAlive || world.CarrierOf(npc.Id) is not { } carrier) return 0;
         return carrier.Runtime?.Air is { } air ? HeightM(air, world.CurrentDate.TotalMilliseconds) : CruiseM(world, npc);
     }
