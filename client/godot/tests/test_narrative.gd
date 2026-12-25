@@ -235,16 +235,6 @@ func test_only_get_routes_are_used() -> void:
 	window.free()
 
 
-func _find_button(node: Node, text: String) -> Button:
-	for child in node.get_children():
-		if child is Button and child.text == text:
-			return child
-		var found := _find_button(child, text)
-		if found != null:
-			return found
-	return null
-
-
 func _app_transport() -> Object:
 	var transport := _transport()
 	transport.on("GET /visual/catalog/actions", {"status": 200, "body": []})
@@ -264,13 +254,15 @@ func test_app_buttons_and_r_key_open_the_windows_and_esc_closes() -> void:
 	app.day_cycle.set_calendar({"hoursPerDay": 10, "daysPerMonth": 2, "monthsPerYear": 2}) # ano = 40 ticks
 	await app.select_npc(7)
 
-	_find_button(app.npc_panel, "Biografia").pressed.emit()
+	await app.inspector.choose("biography")
 	await tree.process_frame
 	eq(app.narrative.mode, "biography")
 	eq(app.narrative.is_open, true)
 
 	app.city_panel.show_city({"id": "city-a", "name": "Alfa", "indicators": {"population": 1, "wealth": 1, "health": 1, "inequality": 0.1, "economy": 1, "housing": 1}})
-	_find_button(app.city_panel, "Crônica").pressed.emit()
+	app.inspector.current = {"kind": "city", "id": "city-a"}
+	app.inspector.visible = true
+	await app.inspector.choose("chronicle")
 	await tree.process_frame
 	eq(app.narrative.mode, "chronicle")
 	check(transport.calls.any(func(c: String) -> bool: return c.contains("location=city-a&periodStart=37&periodEnd=77")), "usa o tick do relógio e o calendário: " + str(transport.calls))
@@ -311,7 +303,7 @@ func test_chronicle_button_gets_the_city_id_from_both_real_paths() -> void:
 
 	await app.enter_scope("City", "city-b") # snapshot de cidade
 	await app._show_city_summary("city-b") # #222: a ficha da cidade abre pelo clique no nome do topo (não sozinha ao entrar)
-	_find_button(app.city_panel, "Crônica").pressed.emit()
+	await app.inspector.choose("chronicle")
 	await tree.process_frame
 	check(transport.calls.any(func(c: String) -> bool: return c.contains("/narratives/chronicles?location=city-b")), "pelo escopo cidade: " + str(transport.calls))
 	eq(app.narrative.subject_name, "Beta")
@@ -319,7 +311,7 @@ func test_chronicle_button_gets_the_city_id_from_both_real_paths() -> void:
 
 	app.city_panel.show_city({"id": "", "name": "Zeta", "indicators": app.store.city.indicators}) # zera o id
 	await app._show_city_summary("city-c") # resumo pelo mapa-múndi
-	_find_button(app.city_panel, "Crônica").pressed.emit()
+	await app.inspector.choose("chronicle")
 	await tree.process_frame
 	check(transport.calls.any(func(c: String) -> bool: return c.contains("/narratives/chronicles?location=city-c")), "pelo resumo no mundo: " + str(transport.calls))
 	app.queue_free()

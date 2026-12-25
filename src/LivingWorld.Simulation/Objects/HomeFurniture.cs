@@ -70,11 +70,18 @@ public static class HomeFurniture
         var layout = BuildingLayoutCache.BaseOf(building).Layout;
         var rooms = BuildingRooms.BaseOf(building, catalog);
         long seed = building.Id.Value * 31 + building.BuildingTypeId;
-        var furnishing = catalog.FurnishingFor(building.BuildingTypeId);
-        var upper = catalog.UpperFurnishingFor(building.BuildingTypeId);
-        var family = catalog.FamilyBedsFor(building.BuildingTypeId);
+        var furnishing = catalog.FurnishingFor(building);
+        var upper = catalog.UpperFurnishingFor(building);
+        var family = catalog.FamilyBedsFor(building);
         int familyMax = family?.Max ?? 0;
         var result = new List<HomePiece>();
+        if (building.Shape?.Plan is { } drawn) // #46: os móveis onde o jogador os pôs; o interior é o declarado, sem cama de hospedagem a mais
+        {
+            var spots = drawn.SpotsAt(building.Orientation ?? BuildingFootprintGenerator.DerivedOrientation(building.Id, building.BuildingTypeId));
+            for (int slot = 0; slot < furnishing.Count; slot++)
+                result.Add(new HomePiece(furnishing[slot], ObjectVariation.Index(catalog.Find(furnishing[slot])?.VariationSeed ?? 0, slot), spots[slot]));
+            return (result, result.Count, 0, []); // o que o morador mudou entra depois (`Finished`)
+        }
 
         // as camas de hospedagem tomam os primeiros lugares do térreo; a mobília do catálogo fica com o que sobra, e as camas da gente da casa com o fim.
         // #226: cada peça só vai para os cômodos que atendem ao uso dela (o que o catálogo declara), senão para qualquer um
@@ -88,20 +95,25 @@ public static class HomeFurniture
         int remaining = lodgingBeds - ground.Take(lodgingBeds).Count(s => s is not null);
         var familySpots = ground.Skip(lodgingBeds + furnishing.Count).Where(s => s is not null).ToList();
         var upperSpots = new FurnitureSpot?[upper.Count];
+        // #1147: a peça do térreo que não coube nele (o fogão da casa de 4 x 4) sobe também, por último: sem fogão, o arroz da despensa não vira comida e a casa passava fome com o andar de cima vazio
+        var homeless = Enumerable.Range(0, furnishing.Count).Where(i => ground[lodgingBeds + i] is null).ToList();
         var lodgingUp = new List<FurnitureSpot>();
         for (int floor = 1; floor < layout.Floors; floor++)
         {
             int beds = remaining, kin = familyMax - familySpots.Count;
             var left = Enumerable.Range(0, upper.Count).Where(i => upperSpots[i] is null).ToList();
-            if (beds + kin + left.Count == 0) break;
-            var spots = PlanFloor(floor, [.. Enumerable.Repeat("bed", beds), .. left.Select(i => upper[i]), .. Enumerable.Repeat(family?.Object ?? "", kin)], null);
+            if (beds + kin + left.Count + homeless.Count == 0) break;
+            var spots = PlanFloor(floor, [.. Enumerable.Repeat("bed", beds), .. left.Select(i => upper[i]), .. Enumerable.Repeat(family?.Object ?? "", kin), .. homeless.Select(i => furnishing[i])], null);
             for (int i = 0; i < spots.Count; i++)
             {
                 if (spots[i] is not { } spot) continue;
                 if (i < beds) { lodgingUp.Add(spot); remaining--; }
                 else if (i < beds + left.Count) upperSpots[left[i - beds]] = spot;
-                else familySpots.Add(spot);
+                else if (i < beds + left.Count + kin) familySpots.Add(spot);
+                else { int slot = homeless[i - beds - left.Count - kin]; result[slot] = result[slot] with { Spot = spot }; }
             }
+
+            homeless.RemoveAll(slot => result[slot].Spot is not null);
         }
 
         for (int i = 0; i < upper.Count; i++) result.Add(Piece(upper[i], furnishing.Count + i, upperSpots[i]));
@@ -176,11 +188,11 @@ public static class HomeFurniture
 
     /// <summary>Quantas peças do catálogo do tipo de prédio há (as compradas vêm depois delas na mobília); #516: com as dos andares de cima e as camas da gente da casa, postas ou não.</summary>
     public static int BaseCount(Building building, ObjectCatalog catalog) =>
-        FamilyBedStart(building, catalog) + (catalog.FamilyBedsFor(building.BuildingTypeId)?.Max ?? 0);
+        FamilyBedStart(building, catalog) + (catalog.FamilyBedsFor(building)?.Max ?? 0);
 
     /// <summary>#516: o índice da primeira cama da gente da casa na mobília.</summary>
     internal static int FamilyBedStart(Building building, ObjectCatalog catalog) =>
-        catalog.FurnishingFor(building.BuildingTypeId).Count + catalog.UpperFurnishingFor(building.BuildingTypeId).Count;
+        catalog.FurnishingFor(building).Count + catalog.UpperFurnishingFor(building).Count;
 
     /// <summary>As células dos cômodos do andar que atendem a algum uso do objeto (pontos de uso com ação, no catálogo, contra os usos do cômodo); nulo = sem
     /// restrição (objeto sem uso declarado, andar sem divisão ou nenhum cômodo que o atenda). Os cômodos nomeados da peça (<c>rooms</c>) vêm antes; sem

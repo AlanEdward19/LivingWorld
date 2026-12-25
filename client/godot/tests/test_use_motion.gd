@@ -108,7 +108,7 @@ func test_each_use_puts_the_body_in_its_pose_on_the_piece() -> void:
 				UseMotion.SIT:
 					# #589: o quadril assenta no topo MEDIDO do assento desenhado sob ele (não numa altura fixa de 45 cm)
 					var k: float = Grid.cell_meters * actor.scale.y
-					var seat: Dictionary = UseAnchor.top_under(actor.use_boxes, -0.12, 0.12, -0.1, 0.1, BodyPose.HIP_Y * k * 1.6)
+					var seat: Dictionary = UseAnchor.top_under(actor.use_boxes, -0.12, 0.12, -0.1, 0.1, BodyPose.HIP_Y * k * 1.6, UseMotion.SEAT_COVER)
 					check(float(seat.top) > 0.0, tag + ": o assento sob o quadril foi medido na peça")
 					var hip: float = float(seat.top) / k + UseMotion.PELVIS_LOW
 					check(rig.sit_w > 0.9, tag + ": sentado (pés à frente pelo IK)")
@@ -121,7 +121,7 @@ func test_each_use_puts_the_body_in_its_pose_on_the_piece() -> void:
 					var tub_center: Vector3 = view._piece_nodes[0].to_global(view._piece_nodes[0].get_node("Body").position)
 					check(Vector2(hip_world.x - tub_center.x, hip_world.z - tub_center.z).length() < 0.3, tag + ": dentro da banheira")
 				UseMotion.KNEEL: # #322: o vômito ajoelha diante do vaso (lugar e giro do dado do uso)
-					check(absf(rig._pelvis.position.y - UseMotion.KNEEL_HIP) < 0.04, tag + ": de joelhos (%.3f)" % rig._pelvis.position.y)
+					check(absf(rig._pelvis.position.y - UseMotion.kneel_hip(actor)) < 0.04, tag + ": de joelhos (%.3f)" % rig._pelvis.position.y)
 				_:
 					# #589: em pé sobre o chão sob os pés (o piso, o fundo do box): o quadril na altura de quem está de pé ali (o tronco pode
 					# inclinar no quadril para a mão alcançar a peça, mas as pernas seguem em pé)
@@ -246,6 +246,20 @@ func test_a_fainted_body_falls_on_the_floor_where_it_was_not_like_sleeping() -> 
 	view.free()
 
 
+## #600: quem acode ou cai vindo de outro andar aparece no andar do motor: nenhum deslize em linha reta através do piso.
+func test_who_comes_from_another_floor_to_aid_or_falls_does_not_glide_through_the_floor() -> void:
+	var chair: Dictionary = _catalog().filter(func(d): return d.id == "chair")[0]
+	var fallen := _bodied(7, Vector2i(3, 4), "fallen")
+	for pose in ["kneel", "fallen"]:
+		var view := _view(chair, [fallen, _occupant(9, IDLE)])
+		var other = view.occupant_nodes[9]
+		_settle(other, 0.3)
+		other.place(Grid.to_world(Vector2i(14, 14), Grid.floor_height())) # em cima da célula (4, 4) da casa, que começa em (10, 10)
+		view.set_occupants([fallen, _bodied(9, Vector2i(4, 4), pose, 7 if pose == "kneel" else -1)])
+		check(absf(other.position.y) < 0.05, "%s: já no andar de quem caiu (altura %.2f)" % [pose, other.position.y])
+		view.free()
+
+
 func test_who_aids_kneels_beside_the_fallen_facing_them() -> void:
 	var chair: Dictionary = _catalog().filter(func(d): return d.id == "chair")[0]
 	var fallen := _bodied(7, Vector2i(3, 4), "fallen")
@@ -262,7 +276,7 @@ func test_who_aids_kneels_beside_the_fallen_facing_them() -> void:
 	check(absf(flat.length() - UseMotion.KNEEL_REACH * helper.scale.y) < 0.02, "ao lado do peito de quem caiu (%.3f)" % flat.length())
 	check(absf(wrapf(helper.rotation.y - atan2(flat.x, flat.y), -PI, PI)) < 0.05, "virado para quem caiu (`with`)")
 	var rig = helper._rig
-	check(absf(rig._pelvis.position.y - UseMotion.KNEEL_HIP) < 0.03, "quadril baixo, de joelhos (%.3f)" % rig._pelvis.position.y)
+	check(absf(rig._pelvis.position.y - UseMotion.kneel_hip(helper)) < 0.03, "quadril baixo, de joelhos (%.3f)" % rig._pelvis.position.y)
 	for i in 2:
 		var knee: Vector3 = helper.to_local(rig._knees[i].global_position)
 		check(knee.y < 0.07, "o joelho %d no chão (%.3f)" % [i, knee.y])
@@ -297,7 +311,7 @@ func test_who_repairs_kneels_before_the_piece_with_hands_working() -> void:
 	var actor = view.occupant_nodes[7]
 	_settle(actor)
 	eq(actor.pose, "repair", "a pose de consertar na peça")
-	check(absf(actor._rig._pelvis.position.y - UseMotion.KNEEL_HIP) < 0.04, "de joelhos (%.3f)" % actor._rig._pelvis.position.y)
+	check(absf(actor._rig._pelvis.position.y - UseMotion.kneel_hip(actor)) < 0.04, "de joelhos (%.3f)" % actor._rig._pelvis.position.y)
 	var before: Vector3 = actor._rig._hands[1].global_position
 	_settle(actor, 0.2)
 	check(actor._rig._hands[1].global_position.distance_to(before) > 0.004, "a mão da ferramenta mexe")

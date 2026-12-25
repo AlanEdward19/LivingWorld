@@ -75,14 +75,20 @@ public sealed record CityLayoutRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public double? SquareMapShare { get; init; } = 0.25;
 
+    /// <summary>#468: a casa achada pelo caminho a pé também guarda o quintal da frente (e a calçada) entre a porta e a rua. Desligado, essa busca aceitava a porta
+    /// colada na rua, em cima da calçada, quando o lugar ficava mais perto do largo.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PathLotsKeepFrontYard { get; init; }
+
     /// <summary>AD-176: rua de verdade (pisoteio, superfície, rota, calçamento). O traçado acima vira só a reserva de espaço.</summary>
     public StreetRules Streets { get; init; } = StreetRules.Default;
 
     public static CityLayoutRules Default { get; } = new();
 
     /// <summary>#860: a planta de um mundo salvo sem ela. Todo mundo novo grava a sua (<c>WorldState</c>), então o nulo só vem de antes da #659, e
-    /// nasceu com esta. Congelada: quem mudar o padrão de um campo escreve aqui o valor de antes.</summary>
-    public static CityLayoutRules Unsaved { get; } = new(SquareRadiusCells: 3) { LaneWidthCells = null, RowGapCells = null, SquareMapShare = null };
+    /// nasceu com esta. Congelada: quem mudar o padrão de um campo escreve aqui o valor de antes. <c>Streets</c> sem nada: as regras que só
+    /// <see cref="StreetRules.Default"/> liga vieram depois desses mundos.</summary>
+    public static CityLayoutRules Unsaved { get; } = new(SquareRadiusCells: 3) { LaneWidthCells = null, RowGapCells = null, SquareMapShare = null, Streets = new() };
 
     /// <summary>A regra de antes do AD-173, para medir pareado.</summary>
     public static CityLayoutRules Off { get; } = new(Enabled: false);

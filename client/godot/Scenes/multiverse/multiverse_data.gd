@@ -129,9 +129,9 @@ func compare(a: String, b: String, player_id: String = "") -> Dictionary:
 		api._player_headers() if player_id != "" else {})
 
 
-## Apaga uma linha guardada (só quem criou o mundo). Vazio = apagou; senão, por que não.
-func remove(id: String) -> String:
-	var response: Dictionary = await api.transport.request("DELETE", "/multiverse/universes/" + id)
+## Apaga uma linha guardada (só quem criou o mundo), mesmo a marcada para ficar se `pinned`. Vazio = apagou; senão, por que não.
+func remove(id: String, pinned: bool = false) -> String:
+	var response: Dictionary = await api.transport.request("DELETE", "/multiverse/universes/" + id + ("?pinned=true" if pinned else ""))
 	return "" if response.status in [200, 204] else refusal(response)
 
 

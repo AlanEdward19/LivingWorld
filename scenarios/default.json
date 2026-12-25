@@ -1,24 +1,23 @@
 {
-  "Width": 20,
-  "Height": 20,
+  "Width": 120,
+  "Height": 120,
   "Seed": 1,
-  "RegionSize": 5,
+  "RegionSize": 20,
   "TerrainIds": [1, 2, 3],
   "BiomeIds": [1],
   "ResourceIds": [],
   "CostWeights": {
-    "Base": 0.3,
-    "AltitudeWeight": 0.05,
+    "Base": 0.0002976190476190476,
+    "AltitudeWeight": 0.0002976190476190476,
     "TerrainWeight": { "1": 1.0, "2": 1.5, "3": 3.0 }
   },
-  "Settlements": [{ "Name": "vila", "X": 5, "Y": 5 }],
-  "_cityLayoutComment": "#214: mapa autorado de 20x20 (30 m) na planta e na rua de antes; o mundo gerado usa os metros reais",
-  "CityLayout": { "Sizes": null, "StreetWidthCells": 1, "SquareRadiusCells": 1, "MaxStreetCells": 40, "LaneSpacingCells": 13, "FarmerCroftCells": 2, "ArtisanCroftCells": 1 },
+  "Settlements": [{ "Name": "vila", "X": 60, "Y": 60 }],
+  "_cityLayoutComment": "#468: mapa autorado de 120x120 (180 m), com a planta e a rua de 4,5 m do padrão",
 
   "InitialPopulation": 20,
   "Culture": 1,
-  "VillageX": 5,
-  "VillageY": 5,
+  "VillageX": 60,
+  "VillageY": 60,
   "CultureIds": [1],
   "ProfessionIds": [1, 2, 3, 4],
   "LocationTypeIds": [],
@@ -110,8 +109,8 @@
   "Workplaces": [
     {
       "LocationTypeId": 1,
-      "X": 4,
-      "Y": 5,
+      "X": 46,
+      "Y": 62,
       "MaxVacancies": 16,
       "Treasury": 500000,
       "Stock": {},
@@ -119,8 +118,8 @@
     },
     {
       "LocationTypeId": 3,
-      "X": 6,
-      "Y": 5,
+      "X": 74,
+      "Y": 62,
       "MaxVacancies": 6,
       "Treasury": 200000,
       "Stock": { "3": 30 },
@@ -128,8 +127,8 @@
     },
     {
       "LocationTypeId": 4,
-      "X": 5,
-      "Y": 6,
+      "X": 63,
+      "Y": 72,
       "MaxVacancies": 6,
       "Treasury": 200000,
       "Stock": { "5": 20 },
@@ -138,7 +137,19 @@
   ],
 
   "Presence": { "Water": {} },
+  "Dearth": { "Kitchen": {}, "Theft": {} },
   "PoolLife": { "Families": {}, "Memories": {} },
+  "TownHistory": {
+    "Events": [
+      { "Milestone": "founded", "Weight": 0.9 },
+      { "Milestone": "absorbed", "Weight": 0.9 },
+      { "Milestone": "outbreak_started", "Weight": 0.7 },
+      { "Milestone": "technology_discovered", "Weight": 0.6 },
+      { "Milestone": "famine", "Weight": 0.75, "MinPerYear": 3, "MinShare": 0.02 },
+      { "Milestone": "thirst", "Weight": 0.75, "MinPerYear": 3, "MinShare": 0.02 },
+      { "Milestone": "emigration", "Weight": 0.55, "MinPerYear": 3, "MinShare": 0.05 }
+    ]
+  },
   "CitiesEnabled": true,
   "FoodShortageThreshold": 0.1,
   "HousingShortageThreshold": 0.1,
@@ -165,12 +176,12 @@
     }
   },
   "Emergence": { "Enabled": true },
-  "Invention": { "Cargo": {} },
+  "Invention": { "Cargo": {}, "Haul": {} },
   "Cities": [
     {
       "Name": "vila",
-      "X": 5,
-      "Y": 5,
+      "X": 60,
+      "Y": 60,
       "FoundedAtTick": 0,
       "Treasury": 20000,
       "AggregatePool": { "Count": 0, "WealthSum": 0, "HealthSum": 0 }

@@ -6,6 +6,7 @@ extends RefCounted
 const Grid := preload("res://Scenes/grid.gd")
 const Room := preload("res://Scenes/power/power_room.gd")
 const PowerBody := preload("res://Scenes/power/power_body.gd")
+const Climb := preload("res://Scenes/power/power_climb.gd")
 const Transform := preload("res://Scenes/power/kinds/transform.gd")
 const Landing := preload("res://Scenes/power/power_landing.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -74,7 +75,7 @@ func observe(id: int, actor, power: Dictionary, now_ms: float) -> void:
 		if not _shows(power):
 			return
 		state = {"actor": actor, "body": PowerBody.new(actor), "aura": 0, "casts": {}, "change": 0, "fire": "", "fire_left": 0.0, "last": actor.position,
-			"yaw": actor.rotation.y, "speed": 0.0, "fell": 0.0, "rising": false, "leaving": false, "seen_from": Vector3.INF, "upright": 0.0, "wind": 0.0}
+			"yaw": actor.rotation.y, "speed": 0.0, "fell": 0.0, "rising": false, "leaving": false, "seen_from": Vector3.INF, "upright": 0.0, "wind": 0.0, "seen": false}
 		actor.power = state.body
 		_people[id] = state
 		_tell()
@@ -245,7 +246,7 @@ func _thread(state: Dictionary, spec: Dictionary, now_ms: float) -> Variant:
 	var actor = state.actor
 	var wish: Variant = null
 	if air.get("hold") != null:
-		var held := Vector3(air.hold.x * Grid.CELL, Grid.units(air.hold.y) - Room.HOOK_DOWN, air.hold.z * Grid.CELL)
+		var held := Grid.on_ground(Vector3(air.hold.x * Grid.CELL, 0.0, air.hold.z * Grid.CELL), Grid.units(air.hold.y) - Room.HOOK_DOWN) # #308: o motor conta do chão dali
 		spec.normal = (actor.position - held).slide(Vector3.UP).normalized()
 		wish = held + spec.normal * (Room.TRIM + Room.HOOK_OUT)
 	if air.get("anchor", -1) < 0 or not thread_of.is_valid():
@@ -255,7 +256,7 @@ func _thread(state: Dictionary, spec: Dictionary, now_ms: float) -> Variant:
 	for i in THREAD_LOOKS:
 		var t := float(i) / (THREAD_LOOKS - 1)
 		var at: Vector3 = (actor.position as Vector3).lerp(land, t)
-		path.append(Vector3(at.x, Grid.units(height_m(air, lerpf(maxf(now_ms, air.start), air.end, t))) + 0.8 * actor.scale.y, at.z))
+		path.append(Grid.on_ground(at, Grid.units(height_m(air, lerpf(maxf(now_ms, air.start), air.end, t))) + 0.8 * actor.scale.y))
 	var found: Dictionary = thread_of.call(air.anchor, path, wish)
 	if found.is_empty():
 		return wish
@@ -279,8 +280,9 @@ func _aim(cast: Dictionary, kind: String, spec: Dictionary) -> Variant:
 	if stop != null:
 		if cast.target >= 0 and node_of.is_valid():
 			spec.target = node_of.call(cast.target) # o escudo dela responde se o golpe chegou nela
-		var point := Vector3(stop.x * Grid.CELL, 0.0, stop.z * Grid.CELL)
-		point.y = layer.height_under(point) + (0.0 if kind == "ground" else Grid.units(stop.y))
+		var point := Grid.on_ground(Vector3(stop.x * Grid.CELL, 0.0, stop.z * Grid.CELL))
+		var high := Grid.units(stop.y) # a altura do motor já conta o andar
+		point.y = layer.height_under(point + Vector3(0, high, 0)) if kind == "ground" else layer.height_under(point) + high
 		return point
 	if cast.target >= 0 and node_of.is_valid():
 		var other = node_of.call(cast.target)
@@ -291,7 +293,7 @@ func _aim(cast: Dictionary, kind: String, spec: Dictionary) -> Variant:
 			return null
 	if not cast.has_cell:
 		return null
-	var at := Grid.to_world(cast.cell)
+	var at: Vector3 = Grid.flat(cast.cell, Room.at_of(spec.actor).y) # quem mira no andar de cima mira no piso dele
 	at.y = layer.height_under(at) + (Grid.units(TETHER_UP_M) if kind == "tether" else (0.0 if kind == "ground" else 0.6))
 	return at
 
@@ -300,6 +302,8 @@ var open_side := Callable() ## () -> bool: a câmera do jogador mostra o lado de
 var node_of := Callable() ## (id) -> o boneco daquela pessoa
 var thread_of := Callable() ## (id, caminho, ponto do motor) -> {at, solids, normal, room}: onde o fio prende na borda do prédio (`power_room.thread`)
 var solids_of := Callable() ## (Vector3, alcance) -> o que está de pé em volta (`power_room.gd`)
+var building_at := Callable() ## #953: (id) -> o prédio desenhado que a pessoa escala
+var roof_at := Callable() ## #953: (Vector3) -> a altura do telhado sob o ponto; NAN = nenhum
 
 
 ## Veste a forma que o motor diz. Com uma transformação em curso, quem chama espera o instante em que ela estoura.
@@ -355,7 +359,7 @@ func _mark(arc: Dictionary) -> void:
 	if landing == null or not is_instance_valid(landing):
 		landing = Landing.new()
 		layer.add_child(landing)
-	landing.mark(arc.to, arc.get("to_height", 0.0), layer.height_under)
+	landing.mark(arc.to, arc.get("to_height", 0.0), layer.height_under, roof_at)
 
 
 func _advance(state: Dictionary, delta: float, now_ms: float) -> void:
@@ -383,8 +387,9 @@ func _advance(state: Dictionary, delta: float, now_ms: float) -> void:
 	if state.wind <= 0.0 and state.fire_left <= 0.0:
 		body.aim = null
 	_climb(state, delta, now_ms)
+	state.seen = true
 	_look_around(state, delta)
-	if body.pose == "land":
+	if body.pose == "land" and not body.on_wall():
 		body.step(delta)
 		return
 	var next := _pose_of(state)
@@ -413,7 +418,13 @@ func _look_around(state: Dictionary, delta: float) -> void:
 		state.seen_from = Vector3.INF
 	elif state.seen_from.distance_to(state.actor.position) > RELOOK_U:
 		state.seen_from = state.actor.position
-		body.solids = solids_of.call(state.actor.position, REACH_U)
+		var at := Room.at_of(state.actor)
+		body.solids = solids_of.call(at, REACH_U)
+		var mine: Variant = building_at.call(body.climb.id) if body.climb != null and body.climb.mode != "" and building_at.is_valid() else null
+		if mine != null: # #953: do prédio em que está agarrado cuida a escalada
+			var own: Array = Room.solids_of(mine)
+			body.solids = body.solids.filter(func(solid: Array) -> bool: return not own.any(func(one: Array) -> bool: return is_same(one, solid)))
+		body.solids = body.solids.map(Room._raised.bind(state.actor.position.y - at.y)) # #308: o corpo se mede no plano em que foi posto
 
 
 ## A transformação: o corpo carrega até ela estourar, e nesse quadro sai na forma nova.
@@ -435,18 +446,27 @@ static func height_m(air: Dictionary, now_ms: float) -> float:
 	if air.kind == "flight" or air.end <= air.start:
 		return air.height
 	var t := clampf((now_ms - air.start) / (air.end - air.start), 0.0, 1.0)
-	return air.get("from_height", 0.0) * (1.0 - t) + 4.0 * air.apex * t * (1.0 - t)
+	return air.get("from_height", 0.0) * (1.0 - t) + air.get("to_height", 0.0) * t + 4.0 * air.apex * t * (1.0 - t)
 
 
 ## A altura do motor, desenhada sem degrau; do voo ao chão o corpo desce acelerado e bate.
 func _climb(state: Dictionary, delta: float, now_ms: float) -> void:
 	var body = state.body
 	var air: Dictionary = state.power.air
+	if (body.climb != null or air.get("kind", "") in Climb.KINDS) and _scale(state, delta):
+		return
 	var metres := height_m(air, now_ms)
-	body.high = maxf(state.actor.position.y, 0.0) / maxf(state.actor.scale.y, 0.01) if not air.get("route", []).is_empty() else 0.0
+	var body_at := Room.at_of(state.actor)
+	body.high = maxf(body_at.y - Grid.lift_at(body_at.x, body_at.z), 0.0) / maxf(state.actor.scale.y, 0.01) if not air.get("route", []).is_empty() else 0.0
 	if not air.get("route", []).is_empty(): # a viagem de um NPC: a rota desenhada já traz a altura (`npc_renderer._apply_route`)
 		metres = 0.0
 	var goal: float = Grid.units(metres) / maxf(state.actor.scale.y, 0.01) if metres > AIR_M else 0.0
+	if goal > 0.0 and air.get("from_height", 0.0) + air.get("to_height", 0.0) > 0.0 and roof_at.is_valid(): # #953: sai de um telhado ou pousa nele: a água pode ser mais alta que a parede
+		var tread: float = roof_at.call(state.actor.position)
+		if not is_nan(tread):
+			var low: float = (tread - state.actor.position.y) / maxf(state.actor.scale.y, 0.01)
+			goal = maxf(goal, low)
+			body.lift = maxf(body.lift, low)
 	state.rising = goal > body.lift + 0.001
 	if goal == body.lift:
 		return
@@ -461,17 +481,48 @@ func _climb(state: Dictionary, delta: float, now_ms: float) -> void:
 	body.lift = maxf(0.0, body.lift - maxf(FALL_MIN_U, body.lift * CLIMB) * delta)
 	if body.lift == 0.0 and state.fell > 0.3:
 		body.strike_pose("land", true)
-		layer.thump(state.actor.position, clampf(state.fell * 0.06, 0.12, 0.6))
+		layer.thump(Room.at_of(state.actor), clampf(state.fell * 0.06, 0.12, 0.6))
 		state.fell = 0.0
+
+
+## #953: na parede e no telhado o lugar do corpo sai do prédio desenhado. Devolve se já está posto; falso = a altura é a do motor.
+func _scale(state: Dictionary, delta: float) -> bool:
+	var body = state.body
+	var air: Dictionary = state.power.air
+	if body.climb == null:
+		body.climb = Climb.new()
+	var mode: String = body.climb.mode
+	if mode == "" and state.seen: # estava à vista: sai do ponto em que foi desenhado
+		body.climb.start_at(body.drawn_at())
+	var held: bool = body.climb.step(state.actor, air, building_at.call(air.anchor) if building_at.is_valid() and air.has("anchor") else null, delta)
+	body.carry = body.climb.carry(state.actor.position)
+	if body.climb.mode != mode:
+		state.seen_from = Vector3.INF # o prédio dela deixa de contar entre o que está em volta, ou volta a contar
+	if not held:
+		if body.climb.done() and (body.lift == 0.0 or not air.is_empty()):
+			body.climb = null
+		return false
+	body.lift = maxf((body.climb.drawn().y - state.actor.position.y) / maxf(state.actor.scale.y, 0.01), 0.0)
+	state.rising = false
+	if state.fell > 0.0 and air.kind == "roof": # veio pelo ar
+		body.strike_pose("land", true)
+		layer.thump(body.climb.drawn(), clampf((state.fell - body.lift) * 0.06, 0.12, 0.6))
+	state.fell = 0.0
+	return true
 
 
 func _pose_of(state: Dictionary) -> String:
 	var power: Dictionary = state.power
+	var climb = state.body.climb
+	if climb != null and (climb.mode == climb.WALL or climb.shuffling()):
+		return "climb"
+	if climb != null and climb.treading() and state.actor.lies_down(): # dorme ou caiu no telhado: agachado, que não há onde deitar
+		return "climb"
 	if state.fire_left > 0.0 and state.fire != "":
 		return state.fire
 	if state.change != 0 or power.charge > 0.0 or state.wind > 0.0:
 		return "charge"
-	if maxf(state.body.lift, state.body.high) > 0.02:
+	if maxf(state.body.lift, state.body.high) > 0.02 and not (climb != null and (climb.treading() or power.air.is_empty())): # quem acaba de largar a parede não paira
 		if power.air.get("kind") == "tether":
 			return "swing"
 		if power.air.get("kind") == "leap":

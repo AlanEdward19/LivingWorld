@@ -17,8 +17,7 @@
     },
     {
      "below": 8,
-     "target": "health",
-     "perHour": -1
+     "target": "sickness"
     }
    ],
    "variation": {
@@ -71,8 +70,7 @@
     },
     {
      "below": 6,
-     "target": "health",
-     "perHour": -2
+     "target": "sickness"
     }
    ],
    "water": {"from": "thirst", "dryShare": 0.3, "sleepFactor": 0.4},
@@ -1715,6 +1713,8 @@
      "when": [{"kind": "stock", "id": "3", "max": 0}, {"kind": "stock", "id": "1", "min": 4}, {"kind": "need", "id": "hunger", "below": 75, "above": 35}]},
     {"id": "garden", "use": "water", "afterSession": true, "weight": 3, "oncePerDay": true, "taste": {"traits": {"agreeableness": 2, "riskaversion": 2}, "aspirations": {"comfort": 3, "creativity": 3}, "skill": 9, "perSkill": 0.3},
      "when": [{"kind": "owns", "id": "plant", "min": 1}]},
+    {"id": "fair-stroll", "kind": "outing", "afterSession": true, "name": "passear na feira", "weight": 45, "need": "social", "perDeficit": 0.5, "oncePerDay": true, "when": [],
+     "outing": {"place": "fair", "store": 7, "stayMin": [25, 50], "effects": [{"need": "fun", "perHour": 15}, {"need": "social", "perHour": 10}], "daylight": true, "dry": true}},
     {"id": "walk", "kind": "outing", "afterSession": true, "name": "caminhar pelo bairro", "weight": 3, "need": "fun", "perDeficit": 0.2, "oncePerDay": true, "taste": {"traits": {"conscientiousness": 2, "extroversion": 1}, "aspirations": {"comfort": 2}, "skill": 8, "perSkill": 0.4},
      "outing": {"place": "walk", "walkMin": 5, "stayMin": [20, 45], "effects": [{"need": "fun", "perHour": 25}, {"need": "sleep", "perHour": -6}, {"need": "hunger", "perHour": -4}], "practice": [{"skill": 8, "perHour": 3}]},
      "when": [{"kind": "need", "id": "sleep", "above": 45}]},
@@ -1783,7 +1783,7 @@
  },
  "Symptoms": {
   "defs": [
-   {"id": "nausea", "name": "Náusea", "refuse": {"hunger": 40}},
+   {"id": "nausea", "name": "Náusea", "refuse": {"hunger": 40}, "yields": {"hunger": 45}},
    {"id": "fever", "name": "Febre", "restAbove": 40, "skipShiftAbove": 45, "workLoss": 0.4},
    {"id": "dizziness", "name": "Tontura", "walkLoss": 0.5, "workLoss": 0.2},
    {"id": "pain", "name": "Dor", "restAbove": 70, "workLoss": 0.3},
@@ -1803,6 +1803,7 @@
    {"id": "ill-migraine", "riseMin": 60, "holdMin": 240, "fallMin": 240, "peak": {"pain": 75, "nausea": 40, "dizziness": 20}},
    {"id": "ill-allergy", "riseMin": 30, "holdMin": 720, "fallMin": 720, "peak": {"weakness": 15, "pain": 10}},
    {"id": "ill-pneumonia", "riseMin": 720, "holdMin": 7200, "fallMin": 7200, "peak": {"fever": 75, "weakness": 80, "pain": 45, "dizziness": 25}},
+   {"id": "ill-urinary", "riseMin": 480, "holdMin": 4560, "fallMin": 1440, "peak": {"pain": 45, "fever": 15, "weakness": 20}},
    {"id": "ill-relief", "riseMin": 30, "holdMin": 240, "fallMin": 180, "peak": {"fever": -20, "pain": -35}},
    {"id": "heat", "riseMin": 30, "holdMin": 90, "fallMin": 120, "peak": {"weakness": 50, "dizziness": 45, "pain": 35, "nausea": 30, "palpitation": 40, "fever": 25}},
    {"id": "exertion", "riseMin": 0, "holdMin": 60, "fallMin": 240, "peak": {"pain": 45, "weakness": 40}},
@@ -1880,12 +1881,15 @@
    "minuteCost": 0.75, "shelfWear": 0.1,
    "stores": [
     {"locationType": 6, "walkMin": 22, "shelfWear": 0.1},
-    {"locationType": 7, "walkMin": 0, "freshOnly": true, "fair": {"nearMin": 15, "belowDays": 3, "targetDays": 5, "stayMin": 30, "stalls": 4}}]},
+    {"locationType": 7, "walkMin": 0, "freshOnly": true, "fair": {"nearMin": 15, "belowDays": 4, "targetDays": 5, "stayMin": 30, "stalls": 4,
+     "sellers": {"minAgeYears": 18, "chance": 0.4, "jobless": 0.5, "cut": 0.5, "homesPerStall": 5, "perStall": 30, "setupMin": 15, "minHours": 2, "pauseHours": 2, "snack": 12,
+      "pauseGains": [{"need": "thirst", "amount": 30}, {"need": "bladder", "amount": 60}],
+      "effects": [{"need": "social", "perHour": 5}, {"need": "fun", "perHour": 2}, {"need": "sleep", "perHour": -1}]}}}]},
   "mealsOut": {"resource": 3, "hungerBelow": 65, "cookMin": 60, "slackMin": 10, "tiredBelow": 40, "tiredEveryHours": 72, "pointCoins": 0.15, "takeaway": true, "takeawayHoldMin": 120, "choresWait": true,
    "places": [
     {"locationType": 8, "walkMin": 5, "stayMin": 20, "diet": 0.35, "gains": [{"need": "hunger", "amount": 45}, {"need": "thirst", "amount": 15}, {"need": "fun", "amount": 5}]},
     {"locationType": 9, "walkMin": 10, "stayMin": 45, "diet": 0.75, "gains": [{"need": "hunger", "amount": 60}, {"need": "thirst", "amount": 20}, {"need": "fun", "amount": 14}, {"need": "social", "amount": 8}]}],
-   "lunch": {"box": [{"resource": 3, "share": 1}, {"resource": 1, "share": 0.9}], "packMin": 30}},
+   "lunch": {"box": [{"resource": 3, "share": 1}, {"resource": 1, "share": 0.9}, {"resource": 4, "share": 0.9}], "packMin": 30, "plate": 60}},
   "supply": [
    {"locationType": 6, "resource": 1, "keep": 300, "everyDays": 2, "unitCost": 1, "hour": 6},
    {"locationType": 7, "resource": 1, "keep": 120, "everyDays": 1, "unitCost": 1, "hour": 6},
@@ -1923,6 +1927,8 @@
     "accept": {"base": 0.35, "altruism": 0.25, "affection": 0.4, "trust": 0.3, "favor": 0.3, "kin": 0.4},
     "graceDays": 14, "gratitude": 4, "debt": 10, "repaidTrust": 5, "lateTrust": -10, "answerHours": 3}},
   "texts": {
+   "goSell": "{who} foi vender na feira.",
+   "sold": "{who} voltou da feira: +{coins} pelas vendas.",
    "goFair": "{who} saiu para a feira: é dia dela, e o fresco sai mais barato.",
    "goStore": "{who} saiu para a compra da semana: {place}.",
    "storedFrom": "{who} voltou da compra ({place}) com {n} de comida ({coins} moedas) e guardou tudo.",
@@ -1957,15 +1963,16 @@
   "profiles": [
    {"id": "cold", "name": "Resfriado", "cause": "ill-cold", "incubationH": [24, 72], "contagiousBeforeH": 24, "contagiousAfterH": 96,
     "contact": {"home": 0.001, "talk": 0.003, "visit": 0.03, "work": 0.02, "shop": 0.01}, "ambient": [[0, 2.2], [60, 1.5]],
-    "season": [0.7, 0.7, 0.9, 1.1, 1.3, 1.4, 1.4, 1.3, 1.1, 0.9, 0.7, 0.5], "immunityDays": 30, "severity": [0.6, 1.3]},
+    "season": [0.7, 0.7, 0.9, 1.1, 1.3, 1.4, 1.4, 1.3, 1.1, 0.9, 0.7, 0.5], "immunityDays": 30, "severity": [0.6, 1.3], "neglect": {"hygiene": 0.6}},
    {"id": "flu", "name": "Gripe", "cause": "ill-flu", "incubationH": [24, 48], "contagiousBeforeH": 24, "contagiousAfterH": 120,
     "contact": {"home": 0.0015, "talk": 0.006, "visit": 0.05, "work": 0.03, "shop": 0.02}, "ambient": [[0, 0.08], [60, 0.12]],
     "season": [0.3, 0.3, 0.5, 1.0, 1.8, 2.4, 2.4, 1.6, 0.8, 0.4, 0.3, 0.2], "immunityDays": 365, "severity": [0.7, 1.2], "doctorShorten": 0.2},
    {"id": "gastro", "name": "Virose (gastroenterite)", "cause": "ill-gastro", "incubationH": [12, 48], "contagiousBeforeH": 0, "contagiousAfterH": 72,
-    "contact": {"home": 0.003, "talk": 0.004, "visit": 0.03, "work": 0.01, "shop": 0.005}, "ambient": [[0, 0.3]], "immunityDays": 180, "severity": [0.7, 1.2]},
+    "contact": {"home": 0.003, "talk": 0.004, "visit": 0.03, "work": 0.01, "shop": 0.005}, "ambient": [[0, 0.3]], "immunityDays": 180, "severity": [0.7, 1.2], "neglect": {"hygiene": 0.13}},
    {"id": "migraine", "name": "Enxaqueca", "cause": "ill-migraine", "incubationH": [0, 0], "ambient": [[0, 0], [16, 1.0], [50, 0.5]], "severity": [0.8, 1.2]},
    {"id": "allergy", "name": "Crise alérgica", "cause": "ill-allergy", "incubationH": [0, 0], "ambient": [[0, 0.8]],
     "season": [0.6, 0.5, 0.5, 0.5, 0.5, 0.6, 0.8, 1.2, 2.4, 2.4, 1.6, 0.8], "severity": [0.7, 1.3]},
+   {"id": "urinary", "name": "Infecção urinária", "cause": "ill-urinary", "incubationH": [24, 72], "ambient": [[0, 0]], "severity": [0.7, 1.2], "doctorShorten": 0.4, "neglect": {"bladder": 0.8}},
    {"id": "pneumonia", "name": "Pneumonia", "cause": "ill-pneumonia", "incubationH": [48, 96], "contagiousBeforeH": 0, "contagiousAfterH": 48,
     "contact": {"home": 0.0002, "talk": 0.0005}, "ambient": [[0, 0.003], [60, 0.012]], "immunityDays": 60, "severity": [0.8, 1.2], "doctorShorten": 0.5, "seeDoctor": true}
   ],
@@ -2021,7 +2028,7 @@
  },
  "NeedCritical": {
   "payBills": true,
-  "eatByUse": true,
+  "eatByUse": true, "washWork": {"minutes": 60, "minAgeYears": 12, "sleepAbove": 35, "label": "Ajudando na banca em troca de um banho"},
   "retryMin": 6,
   "said": {"care": "{who} cuidou de si: {use}.", "careBeforeBed": "{who} cuidou de si antes de deitar: {use}."},
   "goalTexts": {"hunger": {"mild": "Você está com fome", "critical": "Você está faminto", "criticalFemale": "Você está faminta"}, "thirst": {"mild": "Você está com sede", "critical": "Você está desidratado", "criticalFemale": "Você está desidratada"}, "sleep": {"mild": "Você está cansado", "critical": "Você está exausto", "mildFemale": "Você está cansada", "criticalFemale": "Você está exausta"}, "social": {"mild": "Você está sozinho", "critical": "Você está sozinho há muito tempo", "mildFemale": "Você está sozinha", "criticalFemale": "Você está sozinha há muito tempo"}},
@@ -2033,7 +2040,8 @@
    "labels": {"Eat": "a refeição", "Travel": "a caminhada", "Socialize": "a conversa", "Visit": "a visita", "Away": "o que fazia fora"},
    "away": {"bladder": "toilet"},
    "resume": true,
-   "backToSleep": true
+   "backToSleep": true,
+   "midHour": true
   },
   "below": {
    "bladder": 14,

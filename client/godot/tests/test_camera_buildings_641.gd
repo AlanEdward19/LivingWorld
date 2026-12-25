@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 ## #641/#655: a câmera de seguir (3ª pessoa do observador e de quem joga, e a chegada animada) nunca entra em prédio do mundo (paredes
 ## nem volume do telhado); a peça que tapa o corpo é recortada com a janela e a porta presas nela (nada de quadro de luz no ar).
 
+const Towns := preload("res://tests/test_party_walls_845.gd")
 const T := preload("res://tests/test_inspector.gd")
 const O := preload("res://tests/observable_fixtures.gd")
 const CameraRig := preload("res://Scenes/camera_rig.gd")
@@ -12,6 +13,7 @@ const FrameCost := preload("res://Contract/frame_cost.gd")
 const WorldStore := preload("res://Store/world_store.gd")
 const InteriorView := preload("res://Scenes/interior_view.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
+const PowerBody := preload("res://Scenes/power/power_body.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 
 
@@ -629,6 +631,29 @@ func test_at_night_no_lit_window_floats_in_front_of_the_followed_body_641() -> v
 	app.queue_free()
 
 
+## #308/#953: o morador da casa aberta é filho dela, e ela fica no patamar do lote: o recorte mira onde ele está no mundo, voando ou não.
+func test_the_cut_aims_at_the_followed_body_of_a_house_on_a_high_lot() -> void:
+	var app = await T.make_app(tree, O.transport())
+	await app.enter_scope("City", "city-a")
+	app.set_process(false)
+	var lot := Node3D.new()
+	lot.position.y = 7.0
+	app.add_child(lot)
+	var body = NpcActor.new()
+	lot.add_child(body)
+	body.position = Vector3(3.0, 0.0, 4.0)
+	app.rig.set_mode(app.rig.THIRD)
+	app.rig.follow(body)
+	var chest := Vector3(0, app.rig.eye_height() * 0.55, 0)
+	app._cover_followed()
+	check((app.world_view.buildings._cover[1] as Vector3).distance_to(Vector3(3.0, 7.0, 4.0) + chest) < 0.001, "no patamar: %s" % app.world_view.buildings._cover[1])
+	body.power = PowerBody.new(body)
+	body.power.lift = 2.0
+	app._cover_followed()
+	check((app.world_view.buildings._cover[1] as Vector3).distance_to(Vector3(3.0, 7.0 + 2.0 * body.scale.y, 4.0) + chest) < 0.001, "voando: %s" % app.world_view.buildings._cover[1])
+	app.queue_free()
+
+
 ## #641: para quem joga e para quem observa o recorte leva o tempo do quadro: a câmera passa por uma quina num quadro e a fachada não volta.
 func test_the_cut_facade_holds_for_the_player_and_the_observer_641() -> void:
 	for playing in [false, true]:
@@ -666,11 +691,20 @@ func test_the_cut_facade_holds_for_the_player_and_the_observer_641() -> void:
 
 
 ## #641 com a #540: a casa em que o corpo está fica sem telhado e sem empena: a janela do sótão, a chaminé e o tirante saem com eles (as
-## janelas acesas da empena ficavam no ar, por cima da parede).
+## janelas acesas da empena ficavam no ar, por cima da parede). #965: também com uma casa mais baixa colada na empena.
 func test_the_open_house_keeps_no_attic_window_in_the_air_641() -> void:
 	var attic := 0
-	for id in range(1, 25):
-		var renderer := _lit_house(true, {"function": "dwelling", "type_name": "Casa", "lit": true, "residents": [1]}, id)
+	var shared := 0 # as da empena colada à vizinha
+	for turn in range(2, 50):
+		var id := turn / 2
+		var beside := turn % 2 == 1
+		var home := {"function": "dwelling", "type_name": "Casa", "lit": true, "residents": [1]}
+		var renderer := _lit_house(true, home, id)
+		if beside: # de um andar, 2x3: o lado baixo do telhado dela é que dá para a empena
+			renderer._store.buildings[100] = Towns._house(100, Vector2i(3, 0), Vector2i(2, 3), 1, Vector2i(1, 0), 1, 1, -1)
+			renderer._store.building_states[100] = home
+			renderer.rebuild(renderer._store)
+			renderer.batches.flush()
 		var box: AABB = renderer.nodes[id].get_meta("box")
 		var body := Vector3(box.get_center().x, 0.3, box.get_center().z)
 		renderer.set_faded({id: true})
@@ -684,10 +718,12 @@ func test_the_open_house_keeps_no_attic_window_in_the_air_641() -> void:
 				check(held, "casa %d: %s no ar em %s" % [id, BuildingRenderer.part_name(piece), _at(piece).get_center()])
 			elif BuildingRenderer.part_name(piece).begins_with("Window"):
 				attic += 1
+				shared += int(beside and absf(_at(piece).end.x - 3.0) < 0.05)
 		renderer.set_opened({})
 		check(not pieces.any(func(p): return p.transparency > 0.999), "casa %d: fechada, volta inteira" % id)
 		renderer.queue_free()
 	check(attic > 0, "alguma das 24 casas tem janela no sótão (%d)" % attic)
+	check(shared > 0, "e alguma na empena da vizinha baixa (%d)" % shared)
 
 
 ## #641: no prédio que fica translúcido inteiro (vista de cima, raio-x), o vidro e o globo do lampião pesam um quarto da parede: acesos, com

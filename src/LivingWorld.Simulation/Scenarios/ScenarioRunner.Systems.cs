@@ -66,6 +66,7 @@ public static partial class ScenarioRunner
         new OutbreakSystem(),
         new TechDiscoverySystem(),
         new LivingWorld.Simulation.Invention.InventionSystem(),
+        new LivingWorld.Simulation.History.Towns.TownHistorySystem(), // #827: a fome do ano, contada uma vez
         new FactToReportConversionScheduler(),
         new BookRediscoverySystem(),
         new ColdArchiveSystem(),
@@ -74,14 +75,17 @@ public static partial class ScenarioRunner
         new NatalitySystem(),
         new LivingWorld.Simulation.Ontogeny.MilestoneProgressSystem(),
         new OrphanCareSystem(),
+        new HouseholdCareSystem(), // #151: quem cobre a gestante e quem cuida do velho
         new NeedsDecaySystem(),
         new PhysiologySystem(),
         new LivingWorld.Simulation.Population.Body.GrowthSystem(),
+        new GaleSystem(), // #317: o vendaval acorda quem está na rua antes da decisão da hora
         new BehaviorDecisionSystem(DefaultSkillsRules),
         new TradeLedgerSystem(),
         new BuildingOccupancySystem(),
         new ResourceProcessSystem(),
         new EmploymentSystem(),
+        new LivingWorld.Simulation.Economy.Labor.Daily.DayLabourSystem(DefaultSkillsRules), // #172: por dia, a busca fora e o tempo parado
         new RelationshipSystem(),
         new MutualAidSystem(),
         new SkillPracticeSystem(DefaultSkillsRules),
@@ -103,6 +107,7 @@ public static partial class ScenarioRunner
         new LivingWorld.Simulation.Cities.Streets.StreetGroundSystem(), // AD-176: pisoteio, superfície e decisão de calçar
         new LivingWorld.Simulation.Cities.Streets.PavingWorksSystem(), // AD-176: a obra de calçamento
         new LivingWorld.Simulation.Cities.Works.BuildWorksSystem(), // AD-184: casa e oficina são obra
+        new LivingWorld.Simulation.Cities.Wells.WellSystem(), // #194: poço e chafariz: água, desgaste, conserto e a decisão da próxima obra
         new LivingWorld.Simulation.Cities.Works.WorkHaulSystem(), // AD-195: quem traz o material anda de verdade
         new LodgingSystem(),
         new CityGrowthSystem(),
@@ -115,7 +120,11 @@ public static partial class ScenarioRunner
         new MaterializationSystem(),
         new SettlementFoundingSystem(),
         new SpatialSettlementFoundingSystem(),
+        new LivingWorld.Simulation.Cultures.CultureSystem(), // #115: a virada do ano da cultura, com cidades e casas do ano já no lugar
+        new LivingWorld.Simulation.Organizations.OrganizationSystem(), // #116: o mês das organizações, com laços, casas e cidades do mês já no lugar
         new PlayerSearchSystem(),
+        new LivingWorld.Simulation.Cognition.DeathNews(), // #144: só por evento agendado
+        new LivingWorld.Simulation.Multiverse.PassageSystem(), // #1166: a travessia em etapas (só eventos agendados)
         new PossessionSystem(), // AD-197f: a disputa de vontade da posse comum (só eventos agendados)
         new PlayerWalkSystem(), // #248: o corpo conduzido anda a cada tick fino pelo rumo mantido (só eventos agendados)
         new BodyTaskSystem(), // #243: cortar lenha rende unidade a unidade, no instante em que sai (só eventos agendados)

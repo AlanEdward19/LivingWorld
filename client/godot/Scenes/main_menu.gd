@@ -21,7 +21,7 @@ const SavedWorldsMenu := preload("res://Scenes/saved_worlds_menu.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const LocalServer := preload("res://Contract/local_server.gd")
 const WORLD_TOUCHUP := "res://Scenes/world_touchup.gd" ## #546: o editor de retoques e o de famílias (~0,2 s) são lidos depois do título
-const FAMILY_BUILDER := "res://Scenes/family_builder.gd" ## na tela (boot.gd, `WARM`) ou ao abrir
+const FAMILY_BUILDER := "res://Scenes/family_builder.gd" ## na tela (`menu/warm_reader.gd`) ou ao abrir
 const WorldEditor := preload("res://Scenes/world_editor.gd")
 
 const START_TIMEOUT := 90 ## segundos esperando o mundo ligado pelo próprio cliente
@@ -99,6 +99,8 @@ func _ready() -> void:
 	wizard.created.connect(_on_created)
 	wizard.map_previewed.connect(func(body: Dictionary): backdrop.show_map(body, wizard.wardrobe))
 	wizard.family_requested.connect(show_family_builder)
+	wizard.plan_requested.connect(show_plan_editor)
+	wizard.powers_requested.connect(show_power_editor)
 	loading = LoadingScreen.new()
 	add_child(loading)
 	options = OptionsScreen.new()
@@ -565,12 +567,57 @@ func show_family_builder() -> void:
 	var settlement_names: Array[String] = []
 	for settlement in WorldEditor.read(wizard.draft).settlements:
 		settlement_names.append(settlement.name)
+	family_builder.api = api
+	family_builder.scenario = wizard.draft
 	add_child(family_builder)
 	family_builder.setup(WorldEditor.read_households(wizard.draft), wizard.professions, settlement_names, wizard.skills)
 	family_builder.done.connect(func(families: Array):
 		wizard.draft = WorldEditor.with_households(wizard.draft, families)
 		_close_family_builder())
 	family_builder.cancelled.connect(_close_family_builder)
+
+
+const PLAN_EDITOR := "res://Scenes/creator/plan_editor.gd" ## #46: lidos só quando a pessoa abre (a abertura do jogo não paga)
+const POWER_EDITOR := "res://Scenes/creator/power_editor.gd"
+var creator_screen: Control ## o editor aberto por cima do assistente (planta ou poderes)
+
+
+## #46: desenhar o prédio do local de trabalho `index` do rascunho.
+func show_plan_editor(index: int) -> void:
+	var workplaces: Array = WorldEditor.read_workplaces(wizard.draft)
+	if index >= workplaces.size():
+		return
+	var plan = workplaces[index].get("Plan")
+	_open_creator(PLAN_EDITOR)
+	creator_screen.setup(api, wizard.draft, plan if plan is Dictionary else {}, "A planta de %s" % wizard.workplace_name(int(workplaces[index].get("LocationTypeId", 0))).to_lower())
+	creator_screen.done.connect(func(drawn: Dictionary):
+		var posts: int = creator_screen.posts
+		_close_creator(func(): wizard.custom.set_plan(index, drawn, posts)))
+	creator_screen.cleared.connect(func(): _close_creator(func(): wizard.custom.set_plan(index, {})))
+
+
+func show_power_editor() -> void:
+	_open_creator(POWER_EDITOR)
+	creator_screen.done.connect(func(powers: Array): _close_creator(func(): wizard.edit(WorldEditor.with_powers(wizard.draft, powers))))
+	creator_screen.others = WorldEditor.powers_from(wizard.draft, wizard.pack_picker.names_with("Extraordinary"))
+	creator_screen.taken = WorldEditor.factory_powers(wizard.draft).map(func(p): return String(p.Id))
+	creator_screen.setup(api, WorldEditor.read_powers(wizard.draft))
+
+
+func _open_creator(path: String) -> void:
+	wizard.visible = false
+	creator_screen = load(path).new()
+	add_child(creator_screen)
+	creator_screen.cancelled.connect(_close_creator)
+
+
+func _close_creator(apply: Callable = Callable()) -> void:
+	creator_screen.queue_free()
+	creator_screen = null
+	_switch(wizard)
+	if apply.is_valid():
+		apply.call()
+	wizard.custom.sync()
 
 
 func _close_family_builder() -> void:

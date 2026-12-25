@@ -1,4 +1,6 @@
 using LivingWorld.Domain.History;
+using LivingWorld.Simulation.History.Towns;
+using LivingWorld.Simulation.History.Trajectory;
 
 namespace LivingWorld.Api.Visual.Catalogs;
 
@@ -20,16 +22,26 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.SearchGaveUp] = "A procura por uma pessoa desaparecida chegou ao fim",
             [WorldEventKind.PresumedDead] = "Uma pessoa desaparecida foi dada como morta",
             [WorldEventKind.Returned] = "Uma pessoa desaparecida voltou para casa",
+            [WorldEventKind.CultureEmerged] = "Uma cidade passou a se reconhecer como um povo com cultura própria",
+            [WorldEventKind.OrganizationFounded] = "Gente que confia entre si fundou uma organização",
+            [WorldEventKind.OrganizationJoined] = "Alguém entrou numa organização",
+            [WorldEventKind.OrganizationLeft] = "Alguém deixou uma organização",
+            [WorldEventKind.OrganizationLeaderChanged] = "Uma organização tem novo líder",
+            [WorldEventKind.OrganizationDissolved] = "Uma organização acabou",
             [WorldEventKind.LearnedAlive] = "Alguém soube que uma pessoa desaparecida está viva",
             [WorldEventKind.TravelerDeparted] = "Alguém partiu para outro universo",
             [WorldEventKind.TravelerArrived] = "Alguém chegou de outro universo",
             [WorldEventKind.CrossingWentWrong] = "Uma travessia entre universos deu errado",
+            [WorldEventKind.PassageStage] = "Uma passagem entre universos está se formando",
+            [WorldEventKind.PassageBroken] = "Uma passagem entre universos foi interrompida",
+            [WorldEventKind.PassageWitnessed] = "Alguém reagiu a uma passagem que se abria",
             [WorldEventKind.DeadReturned] = "Uma pessoa morta voltou à vida",
             [WorldEventKind.EstateReclaimed] = "Um herdeiro prestou contas a quem voltou da morte",
             [WorldEventKind.GhostNoticed] = "Alguém percebeu um fantasma",
             [WorldEventKind.HouseAbandoned] = "Uma família deixou uma casa assombrada",
             [WorldEventKind.GhostDeparted] = "Um fantasma partiu",
             [WorldEventKind.PastLifeRecalled] = "Uma criança reconheceu algo de outra vida",
+            [WorldEventKind.DeathNewsHeard] = "A notícia de uma morte chegou a quem esperava",
             [WorldEventKind.PossessionExpelled] = "Alguém retomou o próprio corpo",
             [WorldEventKind.PossessionSuspected] = "Alguém comenta que uma pessoa anda estranha",
             [WorldEventKind.PossessionConcluded] = "Alguém acredita que uma pessoa está possuída",
@@ -45,6 +57,11 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.Disease] = "Uma doença causou uma morte",
             [WorldEventKind.OutbreakStarted] = "Um surto de doença começou na cidade",
             [WorldEventKind.OutbreakEnded] = "Um surto de doença acabou na cidade",
+            [WorldEventKind.DiseaseEmerged] = "Uma doença que ninguém conhecia apareceu",
+            [WorldEventKind.DiseaseBecameEndemic] = "Uma doença nova passou a ser da terra",
+            [WorldEventKind.DiseaseExtinct] = "Uma doença deixou de existir",
+            [WorldEventKind.DiseaseIntroduced] = "Uma doença foi solta no mundo",
+            [WorldEventKind.HouseholdQuarantined] = "Uma família se fechou em casa com medo da doença",
             [WorldEventKind.Accident] = "Um acidente causou uma morte",
             [WorldEventKind.OldAge] = "Alguém morreu de velhice",
             [WorldEventKind.TheftDiscovered] = "Um furto foi descoberto",
@@ -55,6 +72,12 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.Verdict] = "Houve um julgamento",
             [WorldEventKind.Executed] = "Houve um enforcamento por sentença",
             [WorldEventKind.Banished] = "Alguém deixou a vila pela justiça",
+            [WorldEventKind.OfficeTaken] = "Alguém assumiu um ofício da cidade",
+            [WorldEventKind.Arrested] = "Alguém foi preso até a corte",
+            [WorldEventKind.Released] = "Alguém deixou a prisão",
+            [WorldEventKind.Pardoned] = "Quem julga concedeu um perdão",
+            [WorldEventKind.OutlawReturned] = "Um banido voltou escondido",
+            [WorldEventKind.AsylumTaken] = "Um acusado buscou asilo",
             [WorldEventKind.InheritanceDisputed] = "Herdeiros brigaram pela herança",
             [WorldEventKind.DomesticViolence] = "Houve uma agressão dentro de casa",
             [WorldEventKind.Kidnapped] = "Houve um sequestro",
@@ -63,6 +86,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.TechnologyDiscovered] = "Um povo descobriu um novo jeito de se deslocar",
             [WorldEventKind.AuthoredImmigration] = "Uma família chegou à cidade",
             [WorldEventKind.AuthoredWorkplaceFounded] = "Um novo local de trabalho foi fundado",
+            [WorldEventKind.RetiredFromWork] = "Alguém largou o trabalho pesado porque o corpo não dá mais",
+            [WorldEventKind.ElderTakenIn] = "Um idoso que precisa de cuidado foi morar com quem cuide dele",
             [WorldEventKind.OrphanTakenIn] = "Uma criança sem família foi acolhida por um adulto",
             [WorldEventKind.UnionEnded] = "Um casal se separou",
             [WorldEventKind.AffairStarted] = "Uma pessoa casada começou um caso",
@@ -74,6 +99,11 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PrototypeStalled] = "Uma peça nova ficou parada, sem ninguém na bancada",
             [WorldEventKind.PrototypeResumed] = "Quem fazia uma peça nova voltou à bancada",
             [WorldEventKind.PrototypeEnded] = "O trabalho numa peça nova acabou",
+            [WorldEventKind.PieceInvented] = "Alguém inventou uma peça que não existia",
+            [WorldEventKind.PieceTrialFailed] = "Um protótipo não deu certo",
+            [WorldEventKind.PieceCopied] = "Alguém aprendeu a fazer a peça de outra pessoa",
+            [WorldEventKind.HelpAsked] = "Uma casa mandou pedir socorro a quem mora longe",
+            [WorldEventKind.HelpHeard] = "Um pedido de socorro chegou a quem mora longe",
             [WorldEventKind.DesignLearned] = "Alguém aprendeu a fazer o que outro sabia",
             [WorldEventKind.UnwedPregnancy] = "Uma moça solteira apareceu grávida",
             [WorldEventKind.DesignSold] = "Alguém comprou uma coisa que outro fez",
@@ -98,9 +128,15 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.AidGiven] = "Alguém ajudou uma família em necessidade",
             [WorldEventKind.SupportPaid] = "Um pai ou mãe separado mandou sustento para a casa do filho",
             [WorldEventKind.LeavingsLeft] = "O que alguém levava ao morrer ficou onde caiu",
+            [WorldEventKind.DraftAnimalBorn] = "Nasceu um animal de tração",
+            [WorldEventKind.DraftAnimalDied] = "Morreu um animal de tração",
+            [WorldEventKind.DraftAnimalSold] = "Uma casa vendeu um animal de tração",
             [WorldEventKind.LeavingsCollected] = "Alguém recolheu o que outra pessoa deixou no caminho ao morrer",
             [WorldEventKind.StreetWorkStarted] = "Começou uma obra de calçamento na rua",
             [WorldEventKind.StreetWorkDone] = "Uma rua ficou calçada",
+            [WorldEventKind.DayJobTaken] = "Alguém sem emprego foi chamado para trabalhar por dia", // #172
+            [WorldEventKind.DayJobEnded] = "Um trato de trabalho por dia acabou",
+            [WorldEventKind.MovedForWork] = "Uma família partiu atrás de trabalho em outra cidade",
             [WorldEventKind.SiteWorkJoined] = "Alguém foi trabalhar de diarista numa obra",
             [WorldEventKind.SiteWorkLeft] = "Um diarista deixou a obra",
             [WorldEventKind.BuildWorkStarted] = "Começou uma obra: uma casa, uma oficina ou um prédio da cidade",
@@ -111,6 +147,9 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.WorkMaterialArrived] = "Chegou ao lote uma carga de material da obra",
             [WorldEventKind.WorkWeatherLost] = "Uma obra perdeu o dia pelo tempo (chuva forte, neve ou chão congelado)",
             [WorldEventKind.WorkMaterialShort] = "Uma obra parou: falta material no lote e não há de onde trazer",
+            [WorldEventKind.WellDried] = "Um poço ficou sem água",
+            [WorldEventKind.WellRefilled] = "Um poço que tinha secado voltou a dar água",
+            [WorldEventKind.WellAbandoned] = "Um poço que ninguém cuidava desabou",
             [WorldEventKind.CourtshipStarted] = "Um cortejo começou",
             [WorldEventKind.CourtshipRejected] = "Um cortejo não foi correspondido",
             [WorldEventKind.CourtshipSucceeded] = "Um cortejo foi correspondido",
@@ -157,6 +196,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PowerFormLearned] = "Um habitante aprendeu uma forma nova",
             [WorldEventKind.StructureDamaged] = "Um prédio foi danificado",
             [WorldEventKind.WindStorm] = "O vento forte danificou prédios",
+            [WorldEventKind.GaleBegan] = "Vendaval: todos correm para debaixo de teto",
+            [WorldEventKind.GaleInjury] = "O vendaval feriu alguém na rua",
             [WorldEventKind.DistantWorldEnded] = "Um mundo distante acabou, e alguém conseguiu fugir dele",
             [WorldEventKind.StrangerFell] = "Alguma coisa caiu do céu perto daqui",
             [WorldEventKind.StrangerFound] = "Alguém foi achado onde a coisa caiu",
@@ -166,10 +207,25 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.RelicFound] = "Alguém levou para casa uma coisa que veio de fora",
             [WorldEventKind.RelicMade] = "Alguém fez um objeto de uma matéria estranha",
             [WorldEventKind.PowerAwakened] = "Uma capacidade extraordinária despertou em alguém",
+            [WorldEventKind.GaleWarning] = "O céu fecha no horizonte: vem vendaval",
+            [WorldEventKind.GalePassed] = "O vendaval passou: a rua volta a encher",
+            [WorldEventKind.PowerWeakened] = "Alguma coisa enfraqueceu quem tem uma capacidade extraordinária",
         };
 
     public static string Describe(WorldEventKind kind) =>
         Labels.GetValueOrDefault(kind, "Um acontecimento foi registrado");
+
+    public static string Describe(Fact fact) => Describe(fact.Kind, TownHistory.SeriesOf(fact));
+
+    /// <summary>O fato que resume o ano de uma cidade (#827) fala de muita gente; o do dia, de uma pessoa. Sem a contagem: ela é a verdadeira.</summary>
+    public static string Describe(WorldEventKind kind, string? milestone) => milestone switch
+    {
+        SocietyMilestones.Famine => "A fome matou várias pessoas no mesmo ano",
+        SocietyMilestones.Thirst => "A sede matou várias pessoas no mesmo ano",
+        SocietyMilestones.Emigration => "Várias pessoas foram embora no mesmo ano",
+        SocietyMilestones.Arrival => "Várias pessoas chegaram no mesmo ano",
+        _ => Describe(kind),
+    };
 
     public static IReadOnlyCollection<WorldEventKind> MappedKinds { get; } = [.. Labels.Keys];
 }

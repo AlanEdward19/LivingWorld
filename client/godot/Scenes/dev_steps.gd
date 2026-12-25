@@ -16,6 +16,7 @@ const SocialMenu := preload("res://Scenes/social_menu.gd")
 const ReelSteps := preload("res://Scenes/dev/reel_steps.gd") ## #591: os passos da gravação de gameplay (rec, cut, snap, orbit...)
 const MultiverseSteps := preload("res://Scenes/multiverse/multiverse_steps.gd") ## #695
 const BankScene := preload("res://Scenes/dev/bank_scene.gd") ## #611: gente na beira do rio (captura e varredura)
+const CarryScene := preload("res://Scenes/dev/carry_scene.gd") ## #47: a multidão do `stress` com peças inventadas
 const TalkProbe := preload("res://Scenes/dev/talk_probe.gd") ## #631: a conversa do corpo medida na tela
 
 
@@ -147,7 +148,7 @@ static func run(app: Node, steps: Array) -> void:
 				var view: Vector2 = app.get_viewport().get_visible_rect().size
 				var rects: Dictionary = {}
 				var named := {"card": frame.card, "busy": frame.busy_panel, "relation": frame.relation, "hints": frame.hints, "prompt": frame.prompt,
-					"guard": frame.guard_label, "cooldown": frame.cooldown, "clock": frame.clock_label, "goal": frame.goal_label, "speed": frame.speed_box}
+					"guard": frame.guard_label, "cooldown": frame.cooldown, "clock": frame.clock_label, "goal": frame.goal_label, "speed": frame.top_box}
 				for key in named:
 					if named[key] != null and named[key].is_visible_in_tree() and named[key].size.x > 0.0:
 						rects[key] = named[key].get_global_rect()
@@ -195,6 +196,20 @@ static func run(app: Node, steps: Array) -> void:
 						dup += 1
 				print("talklines: jogador=%d respostas=%d repetidas=%d %s" % [app.conversation.lines.filter(func(l): return l.who == "Você").size(),
 					app.conversation.lines.filter(func(l): return l.who != "Você").size(), dup, app.conversation.lines.map(func(l): return "%s: %s" % [l.who, l.text])])
+			"aside": # #1225: `aside:X,Y` move a câmera até a pessoa escolhida ficar no ponto X,Y da tela (px lógicos); `aside:-60` = a 60 px da ficha
+				var who: Node3D = app.director.person_node(app.selected_npc)
+				if who != null:
+					var xy: PackedStringArray = arg.split(",")
+					var spot: Vector2 = Vector2(float(xy[0]), float(xy[1])) if xy.size() > 1 else app.inspector.get_global_rect().position + Vector2(float(arg), 120)
+					var eye: Camera3D = app.rig.camera
+					var ray := eye.project_ray_origin(spot)
+					var toward := eye.project_ray_normal(spot)
+					var ground := ray + toward * ((who.global_position.y - ray.y) / toward.y)
+					app.rig.focus(app.rig.target + who.global_position - ground)
+			"controls": # #1190: `controls[:rótulo]` conta os botões à vista na barra do topo e na ficha de quem observa
+				var seen := func(root: Node) -> Array:
+					return root.find_children("*", "BaseButton", true, false).filter(func(b): return b.is_visible_in_tree()).map(func(b): return b.text.strip_edges())
+				print("controls %s: barra=%s ficha=%s tela=%d" % [arg, seen.call(app.top_bar), seen.call(app.inspector), seen.call(app._ui).size()])
 			"city": # `city:<id>` entra nessa cidade (AD-193: a fumaça escolhe a que tem obra); sem id, a primeira
 				var ids: Array = app.store.cities.keys()
 				if arg != "":
@@ -831,12 +846,25 @@ static func run(app: Node, steps: Array) -> void:
 					print("rooms: cômodo ", Vector2(box.position.x, box.position.z) / cell_size, " tam=", Vector2(box.size.x, box.size.z) / cell_size)
 				if arg == "cam":
 					print("rooms: braço=", snappedf(app.rig.arm, 0.01), " inclinação=", snappedf(rad_to_deg(app.rig.view_pitch), 0.1), " corpo=", app.player_hud.fine)
+			"quietui": # #1189: a tela de quem joga como no jogo de verdade (as medidas correm sem preferências); `quietui:known` com as teclas já aprendidas
+				var quiet = preload("res://Scenes/menu/game_settings.gd").new()
+				quiet.path = "user://quietui.cfg"
+				if arg == "known":
+					for lesson in app.AppUi.KeyLessons.TAUGHT.values() + ["show_all"]:
+						quiet.lessons[lesson] = 9
+				app.AppUi.quiet_player(app, quiet)
+				app.player_frame.focus.refresh()
+			"playermenu": # #1189: abre o menu da pessoa (`playermenu:time` o do relógio)
+				if arg == "time":
+					app.player_menu.open_time()
+				else:
+					app.player_menu.open()
 			"ruler": # #535: a régua do tempo como cada modo a mostra (rótulos, degrau marcado, dica); `ruler:open` abre o seletor do observador
 				var picker: OptionButton = app.clock_panel.speed_picker
 				var watched: Array = []
 				for ri in picker.item_count:
 					watched.append(picker.get_item_text(ri))
-				var played: Array = app.player_frame.speed_buttons.map(func(b): return String(b.text)) if app.player_frame != null else []
+				var played: Array = app.player_frame.speed_values.map(func(v): return app.player_frame.speed_text(int(v))) if app.player_frame != null else []
 				print("ruler: observador=", watched, " marcado=", picker.get_item_text(picker.selected) if picker.selected >= 0 else "", " dica=", picker.tooltip_text.replace("
 ", " "),
 					" | jogador=", played, " marcado=", app.player_frame.speed_now if app.player_frame != null else "", " visível=", app.player_frame.speed_box.visible if app.player_frame != null else false)
@@ -1111,9 +1139,27 @@ static func run(app: Node, steps: Array) -> void:
 				print("guide: ", guide.steps.size(), " passos; passo ", guide.index + 1, ": ", guide.steps[guide.index].text if guide.visible else "(fechado)")
 			"xray": # AD-177: raio-x, planta, ficha da rua mais usada e do lote com quintal, contagem do chão
 				app.reading.toggle_xray()
+			"clean": # #308: só captura: some com os painéis (`clean:0` os traz de volta)
+				app._ui.visible = arg == "0"
+				app.toasts.visible = arg == "0"
 			"focuscell": # #243: só captura: `focuscell:x,y` põe a câmera na célula (sem corpo), para fotografar a árvore cortada e o toco
 				var cell_xy := arg.split(",")
 				app.focus_point(Vector3((float(cell_xy[0]) + 0.5) * Grid.CELL, 0.0, (float(cell_xy[1]) + 0.5) * Grid.CELL))
+			"underground": # #308: `underground:section[,linha]` abre o corte do chão, `underground:cave[,boca]` entra na gruta, `underground:walk,<s>` anda para a frente nela, `underground:off` fecha
+				match arg.get_slice(",", 0):
+					"section":
+						await app.underground.toggle_section(int(arg.get_slice(",", 1)) if arg.contains(",") else Grid.to_cell(app.rig.target).y)
+					"cave":
+						app.underground.explore(int(arg.get_slice(",", 1)) if arg.contains(",") else -1)
+					"walk":
+						for _i in int(float(arg.get_slice(",", 1)) * 20.0):
+							app.underground.walk(Vector2(0, -1), 0.05)
+					_:
+						app.underground.close()
+				print("underground: estado=", app.underground.state, " linha=", app.underground.row, " celula=", app.underground.at, " galeria=", app.underground.cells.size())
+			"hills": # #308: quantos blocos de relevo, e os triângulos que a placa desenhou no quadro (o nível de detalhe por distância)
+				print("hills: blocos=", app.world_view.terrain.ground_mesh.get_child_count(), " triangulos=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+					" chamadas=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 			"focuswork": # AD-193: câmera e ficha na primeira obra do escopo (captura da fumaça)
 				for work_id in app.store.works:
 					app.focus_point(app.point_of({"kind": "work", "id": int(work_id)}))
@@ -1216,23 +1262,32 @@ static func run(app: Node, steps: Array) -> void:
 					await app.get_tree().process_frame
 				await app.get_tree().create_timer(0.3).timeout
 				print("hover: ", app.hover_text.replace("\n", " | "))
-			"stress", "stress_look":
+			"stress", "stress_look", "stress_carry", "stress_carry_before":
 				if app.banner != null:
 					app.banner.text = "MEDIDA DE DESEMPENHO: pessoas de teste. Isto não é o mundo do jogo."
 					app.banner.visible = true
 				# Carga sintética: N NPCs andando pelo mapa para medir quadros por segundo. `stress_look` dá a cada um
-				# genes de aparência (como um mundo com o bloco Appearance); `stress` mantém o sorteio local de sempre.
+				# genes de aparência (como um mundo com o bloco Appearance); `stress` mantém o sorteio local de sempre. `stress_carry` (#47) dá a cada
+				# um uma peça inventada no tamanho medido, e `stress_carry_before` a mesma peça com a forma genérica de antes.
 				var count := int(arg)
+				var carrying: bool = name.begins_with("stress_carry")
+				if carrying:
+					CarryScene.set_up(app, count, name == "stress_carry_before")
+					await app.get_tree().create_timer(2.0).timeout # a câmera chega e o detalhe de perto liga antes da montagem
 				var mount_clock := FrameClock.new()
 				var rng := RandomNumberGenerator.new()
 				rng.seed = 7
 				for i in count:
 					var cell := Vector2i(rng.randi_range(0, 29), rng.randi_range(0, 29))
+					if carrying:
+						cell = CarryScene.near(cell)
 					var look := {}
 					if name == "stress_look":
 						look = {"skin_tone": rng.randi_range(0, 100), "hair_tone": rng.randi_range(0, 100),
 							"hair_curl": rng.randi_range(0, 100), "build": rng.randi_range(0, 100)}
 					app.store.npcs[100000 + i] = {"id": 100000 + i, "cell": cell, "action": rng.randi_range(0, 7), "city": "", "look": look}
+					if carrying:
+						app.store.npcs[100000 + i]["obs"] = CarryScene.observable(i)
 				app.world_view._rebuild_npcs()
 				# #794: a multidão é montada num quadro só, que pode levar centenas de ms: ele e o primeiro quadro completo dela saem à parte, em
 				# `montagem_ms`. Na média, a montagem parecia queda de FPS (o delta do motor a cortava em 133 ms e a escondia).
@@ -1259,6 +1314,8 @@ static func run(app: Node, steps: Array) -> void:
 							var to_cell := Vector2i(clampi(from_cell.x + rng.randi_range(-1, 1), 0, 29), clampi(from_cell.y + rng.randi_range(-1, 1), 0, 29))
 							app.store.npcs[id].cell = to_cell
 							app.store.npc_changed.emit(id, from_cell, to_cell, app.store.npcs[id].action)
+				if carrying:
+					print("stress_carry: peças levadas à vista=", CarryScene.shown(app), " no chão=", app.store.objects.size())
 				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " pior_quadro_ms=", snappedf(worst * 1000.0, 0.1), " montagem_ms=", snappedf(mount_ms, 0.1), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
 				print("perf[stress]: ", perf_line(stress_times, stress_draws, 0.0, app), " montagem_ms=", snappedf(mount_ms, 0.1)) # #528: média, p1/p5 e draw calls para o client-stress.sh
 			"novsync": # #316: tira o vsync e o teto de quadros (medir `fps`/`stress` acima de 60 sem rodar o `bench`)
@@ -1466,6 +1523,27 @@ static func run(app: Node, steps: Array) -> void:
 					app.store.roads[cell].snow_cm = fake.snow_cm
 				app.store.climate_changed.emit()
 				app.world_view._mark_ground()
+			"air": # só captura (#926): o ar do tempo de agora: `air:VENTO_MS,DE_GRAUS,MOLHADO_PM` (ex.: `air:0,0,700` névoa parada; `air:8,270,0` vento de oeste)
+				var air := arg.split(",")
+				app.store.climate = app.store.climate.duplicate()
+				app.store.climate.weather = (app.store.climate.get("weather", {}) as Dictionary).duplicate()
+				app.store.climate.weather.merge({"wind": float(air[0]), "wind_from": float(air[1]) if air.size() > 1 else 0.0,
+					"wet_pm": int(air[2]) if air.size() > 2 else 0, "drought": false, "heat_wave": false}, true)
+				app.store.climate_changed.emit()
+				await app.get_tree().process_frame
+				print("air: névoa=", app.world_view.mist.level, " fumaça=", app.world_view.buildings.smoke_push)
+			"mist": # só medida (#926): quantos lençóis de névoa se pintam (`mist:1` ou `mist:2`)
+				app.world_view.mist.material.set_shader_parameter("one_sheet", arg != "2")
+			"streeteye": # só captura e medida (#926): `streeteye:X,Z,GRAUS` põe o olho de uma pessoa na rua, na célula X,Z, virado GRAUS (0 = norte)
+				var spot := arg.split(",")
+				var walker: Camera3D = app.get_node_or_null("StreetEye")
+				if walker == null:
+					walker = Camera3D.new()
+					walker.name = "StreetEye"
+					app.add_child(walker)
+				walker.position = Grid.on_ground(Vector3((float(spot[0]) + 0.5) * Grid.CELL, 0.0, (float(spot[1]) + 0.5) * Grid.CELL), 1.65 / Grid.cell_meters)
+				walker.rotation = Vector3(deg_to_rad(-6.0), -deg_to_rad(float(spot[2])), 0)
+				walker.current = true
 			"near": # câmera bem perto de um morador na rua (LOD "perto": ferramenta, objeto e rosto)
 				var id := _street_npc(app)
 				if id >= 0:
@@ -1944,6 +2022,8 @@ static func run(app: Node, steps: Array) -> void:
 				return
 			"cosmos": # #689: `cosmos:planeta`, `cosmos:sistema`, `cosmos:galaxia`, `cosmos:multiverso`… (Scenes/cosmos/cosmos_steps.gd)
 				await preload("res://Scenes/cosmos/cosmos_steps.gd").run(app, arg)
+			"skyfall": # #904: a queda e a chuva vistas do chão (Scenes/sky/sky_steps.gd)
+				await preload("res://Scenes/sky/sky_steps.gd").run(app, arg)
 			"mvopen", "mvpick", "mvfact", "mvask", "mvhome", "mvback", "mvclose", "mvinfo", "mvphoto", "mvcancel", "mvgo", "mvname", "mvtab", "mvline", "mvpin", "mventer", "mvdelete", "mvyes", "mvwalk", "mvdoor", "mvcollide", "mvmend", "mvswept": # #695: a viagem no tempo
 				if await MultiverseSteps.run_step(app, name, arg, steps.slice(steps.find(step) + 1)):
 					return

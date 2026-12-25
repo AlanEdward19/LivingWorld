@@ -28,6 +28,9 @@ public sealed partial class WorldState
     {
         _cities.Add(city);
         _cityById[city.Id] = city;
+        // #115: quem funda leva o jeito de viver da cidade-mãe
+        if (city.Culture.Values is null && city.FoundedFromCityId is { } from && FindCity(from)?.Culture is { Values: { } values } mother)
+            city.SetCulture(mother with { Values = [.. values], YearsApart = 0 });
     }
 
     public void AddBuilding(Building building)
@@ -42,6 +45,9 @@ public sealed partial class WorldState
 
     /// <summary>#496 (custo): a foto do índice de células de prédio (<see cref="LivingWorld.Simulation.Cities.BuildingGroundIndex"/>). Derivada, fora do estado canônico; trocada inteira (quem lê em paralelo não trava).</summary>
     internal LivingWorld.Simulation.Cities.BuildingGroundIndex.Snapshot? GroundCover;
+
+    /// <summary>#1059 (custo): os caminhos guardados de quem persegue um corpo possuído. Derivados, fora do estado canônico; nulo enquanto ninguém persegue.</summary>
+    internal LivingWorld.Simulation.Players.PursuitPaths? PursuitPaths;
 
     private CityBuildings? _buildingsByCity;
 
@@ -91,6 +97,12 @@ public sealed partial class WorldState
     /// permanece em <c>AdoptedBy</c>; <c>OriginCity</c> segue apontando a filha (história).</summary>
     internal IReadOnlyList<int> MergeCityInto(City daughter, City mother)
     {
+        History.Towns.TownHistory.BeforeMerge(this, daughter.Id);
+        if (daughter.Culture.Values is { } theirs && mother.Culture.Values is { } ours) // #115: média pela população das duas
+        {
+            long a = Math.Max(1, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(this, mother.Id)), b = LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(this, daughter.Id);
+            mother.SetCulture(mother.Culture with { Values = [.. ours.Select((v, i) => (int)((v * a + theirs[i] * b) / (a + b)))] });
+        }
         foreach (var building in _buildings.Where(building => building.City == daughter.Id).OrderBy(building => building.Id.Value))
             building.JoinCity(mother.Id);
         foreach (var workplace in _workplaces.Where(workplace => workplace.City == daughter.Id).OrderBy(workplace => workplace.Id.Value))
@@ -113,6 +125,8 @@ public sealed partial class WorldState
         {
             foreach (var work in ground.Builds) // AD-184: a obra encomendada segue a cidade
                 if (work.City == daughter.Id.Value) work.City = mother.Id.Value;
+            foreach (var well in ground.Wells ?? []) // #194: o poço também
+                if (well.City == daughter.Id.Value) well.City = mother.Id.Value;
             ground.SiteIndex = null;
         }
 

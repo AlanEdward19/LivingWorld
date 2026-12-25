@@ -54,10 +54,13 @@ public class CommuteLead409Tests
 
     /// <summary>O mundo salvo antes da #409 com alguém a caminho do posto uma hora antes do turno: reaberto, a pessoa chega na hora da perna gravada, não fica presa no caminho e trabalha quando o turno começa.</summary>
     [Theory]
-    [InlineData(275UL)]
-    [InlineData(11UL)]
-    [InlineData(4UL)]
-    public void Who_was_saved_on_the_way_an_hour_early_arrives_and_works_the_shift(ulong seed)
+    [InlineData(275UL, false)]
+    [InlineData(11UL, false)]
+    [InlineData(4UL, false)]
+    [InlineData(275UL, true)]
+    [InlineData(11UL, true)]
+    [InlineData(4UL, true)]
+    public void Who_was_saved_on_the_way_an_hour_early_arrives_and_works_the_shift(ulong seed, bool positional)
     {
         const long Minute = 60_000L;
         var run = Couple(body: false, 7, seed);
@@ -88,6 +91,7 @@ public class CommuteLead409Tests
         Assert.NotNull(early);
 
         var world = WorldSnapshot.Deserialize(Saved!);
+        if (positional) world = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(world, out _)); // o formato binário das gravações do servidor
         var clock = run.Clock;
         var walker = world.FindNpc(early.Id)!;
         var post = walker.TravelLegTo!.Value;
@@ -119,6 +123,7 @@ public class CommuteLead409Tests
         while (world.CurrentDate.Hour != 1) clock.Run(world, 1);
         var npc = world.Npcs.First(n => n.IsAlive && n.Employer is not null && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Adult);
         var work = world.FindWorkplace(npc.Employer!.Value)!.Location;
+        npc.ExitBuilding(); // o corpo sai do prédio antes de ir para longe: a viagem parte de onde ele está (#614)
         npc.MoveTo(new CellCoord(work.X + 28, work.Y + 28), world.CurrentDate.TotalHours);
         world.TickDeltaMs = 300_000;
         long path = BehaviorDecisionSystem.CommuteLeadMs(world, npc, ActionType.Work);

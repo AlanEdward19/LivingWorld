@@ -59,6 +59,7 @@ public static class PlayerCommands
         if (!own && mode == PossessionMode.Full) npc.SetPossession(PossessionMode.Full, ctx.CurrentTick); // AD-197e: a pessoa fica presa
         else if (!own) PossessionContest.Begin(world, ctx, npc); // AD-197f: a disputa de vontade começa
         StopOnPossession(world, npc);
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopCharge(world, ctx, npc); // #958: a carga que ele fazia sozinho não é ordem do jogador
         PlayerSettle.OutOfTheWall(world, ctx, npc); // #227: nunca preso na parede de um prédio (só o corpo conduzido; o sumiço não passa por aqui)
         PlayerSettle.FineToBody(world, npc); // #225: a pose fina de quando foi solto não vale mais: o corpo está onde o motor o pôs
         LivingWorld.Simulation.Objects.MoodMechanic.Hourly(world, npc, world.CurrentDate.TotalMilliseconds); // #262: quem o jogador conduz já nasce com os desejos do momento (a troca de corpo passa por aqui)
@@ -110,7 +111,10 @@ public static class PlayerCommands
         if (npc is null || npc.ControllerId != playerId) return Result<Unit>.Fail($"{NotFound} jogador não controla este NPC");
         if (ActRefusal(world, npc, action, powerId) is { } refused) return refused;
         if (action == ActionType.Work && PossessorLore.WorkRefusal(world, npc) is { } unknown) return Result<Unit>.Fail(unknown);
+        bool caring = action != npc.CurrentAction && BodyCare.Underway(world, npc);
         npc.SetControlledAction(action, powerId);
+        if (action == ActionType.Idle) BodyCare.Yield(world, npc); // #908: parar é parar: nem o cuidado segue, nem a refeição ou o sono ordenados viram cuidado
+        else if (caring) BodyCare.Stop(world, npc); // #908: a ordem para na hora o que o corpo fazia por conta própria
         WakeNow(world, npc); // AD-197c: o corpo conduzido obedece no próximo tick fino, não na hora cheia
         return Result<Unit>.Ok(Unit.Value);
     }
@@ -215,7 +219,7 @@ public static class PlayerCommands
     public static long PaceMs(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord from, LivingWorld.Domain.Geography.CellCoord to)
     {
         long ms = LivingWorld.Simulation.Emergence.Mobility.TravelMs(world, npc, from, to,
-            LivingWorld.Simulation.Behavior.Needs.BodyMechanic.MovementCostMultiplier(world, npc), LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, from, out _) && PlayerGround.Sheltered(world, from, to)); // só confere o teto quando o tempo atrasaria o passo
+            LivingWorld.Simulation.Behavior.Needs.BodyMechanic.MovementCostMultiplier(world, npc), LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, from, out _) && PlayerGround.Sheltered(world, from, to), step: true); // só confere o teto quando o tempo atrasaria o passo
         double sleep = npc.SleepAt(world.CurrentDate.TotalHours);
         double tired = 1 + Math.Max(0, world.Players.Tired - sleep) / Math.Max(1, world.Players.Tired) * 0.5;
         return (long)Math.Ceiling(ms * tired / LivingWorld.Simulation.Objects.BodySymptoms.WalkFactor(world, npc, world.CurrentDate.TotalMilliseconds)); // #320: a tontura deixa o passo mais lento
@@ -226,6 +230,7 @@ public static class PlayerCommands
     /// fica à toa em vez de o motor o mandar de volta para a rota.</summary>
     internal static void TakeTheWheel(WorldState world, Npc npc)
     {
+        var road = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.RoadOf(world, npc);
         PowerMobility.StopFlight(world, null, npc); // ADR-0073: quem viajava voando desce de onde está, nunca para dentro do prédio de baixo
         var pose = PlayerGround.PoseOf(world, npc);
         if (npc.CurrentAction == ActionType.Travel)
@@ -233,6 +238,8 @@ public static class PlayerCommands
         if (pose != npc.CurrentLocation) npc.MoveTo(pose, world.CurrentDate.TotalHours);
         if (npc.Interior is { Floor.Value: 0 }) npc.ExitBuilding();
         if (npc.ControlledAction is null) npc.SetControlledAction(ActionType.Idle);
+        LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.PayRoad(world, null, npc, road); // #872: o que já andou da ida
+        LivingWorld.Simulation.Invention.Hands.OnTheWayOut(world, npc); // #1228
     }
 
     /// <summary>AD-197e: golpe no alvo ao alcance (a mesma célula ou a vizinha) pelo mesmo caminho da briga de qualquer NPC

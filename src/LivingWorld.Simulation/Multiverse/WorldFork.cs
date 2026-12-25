@@ -22,7 +22,8 @@ public static class WorldFork
         tree[nameof(WorldState.Seed)] = JsonValue.Create(seed);
         tree[nameof(WorldState.BranchId)] = JsonSerializer.SerializeToNode(branch, WorldSnapshot.SnapshotJsonOptions);
         var child = new MultiverseState(parent.Rules, lineage, parent.Travelers.Select(Split).ToList(),
-            parent.Absent.Select(a => a with { InTransit = null }).ToList(), nextCrossing: parent.NextCrossing, recollections: parent.Recollections);
+            parent.Absent.Select(a => a with { InTransit = null }).ToList(), nextCrossing: parent.NextCrossing, recollections: parent.Recollections, waiting: parent.Waiting,
+            marks: parent.Marks); // a travessia em curso é da mãe, como a pedida: na filha a pessoa segue onde estava
         tree[nameof(WorldState.Multiverse)] = JsonSerializer.SerializeToNode(child, WorldSnapshot.SnapshotJsonOptions);
 
         // o visitante presente passa a ser dois, e o daqui é a cópia; do que já partiu fica só o corpo, à espera de quem o deixou

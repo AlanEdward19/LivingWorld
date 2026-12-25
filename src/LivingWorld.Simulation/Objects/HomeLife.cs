@@ -1,8 +1,11 @@
 using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Supply;
 
 namespace LivingWorld.Simulation.Objects;
 
@@ -100,16 +103,36 @@ public static class HomeLife
     public static void Kidney(WorldState world, Npc npc, long ms)
     {
         if (npc.ExtraNeeds is not { } extra || Catalog(world) is not { HasWater: true } catalog) return;
-        bool asleep = npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Sleep && npc.SleepNeed.DecayRatePerHour < 0;
+        bool asleep = Asleep(npc);
         foreach (var def in catalog.Needs)
         {
             if (def.Water is not { } water || !extra.TryGetValue(def.Id, out var need)) continue;
-            double hydration = Math.Clamp(Value(world, npc, water.From, ms) ?? 100, 0, 100) / 100.0;
-            double rate = def.DecayPerHour * TraitFactor(npc, def) * (water.DryShare + (1 - water.DryShare) * hydration) * (asleep ? water.SleepFactor : 1)
-                + BodySymptoms.DrainPerHour(world, npc, def.Id, ms); // #368: a diarreia apressa a bexiga aos poucos (antes tirava o bloco da hora de uma vez)
-            if (npc.Reproduction?.Pregnancy is not null) rate *= PregnancyBody.Factor(world, npc, def.Id, ms); // #323: a gravidez aperta a bexiga (no começo e no fim)
+            double rate = KidneyRate(world, npc, def, water, asleep, ms);
             if (Math.Abs(rate - need.DecayRatePerHour) > 1e-9) npc.SetExtraNeed(def.Id, need.WithDecayRateAtMs(rate, ms));
         }
+    }
+
+    private static bool Asleep(Npc npc) => npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Sleep && npc.SleepNeed.DecayRatePerHour < 0;
+
+    private static double KidneyRate(WorldState world, Npc npc, NeedDef def, NeedWater water, bool asleep, long ms)
+    {
+        double hydration = Math.Clamp(Value(world, npc, water.From, ms) ?? 100, 0, 100) / 100.0;
+        double rate = def.DecayPerHour * TraitFactor(npc, def) * (water.DryShare + (1 - water.DryShare) * hydration) * (asleep ? water.SleepFactor : 1)
+            + BodySymptoms.DrainPerHour(world, npc, def.Id, ms); // #368: a diarreia apressa a bexiga aos poucos (antes tirava o bloco da hora de uma vez)
+        if (npc.Reproduction?.Pregnancy is not null) rate *= PregnancyBody.Factor(world, npc, def.Id, ms); // #323: a gravidez aperta a bexiga (no começo e no fim)
+        return rate;
+    }
+
+    /// <summary>#1027: a queda por hora de <paramref name="need"/> com a pessoa de pé, ainda que agora durma: a fome e a sede sem o fator do sono (<see cref="Npc.AwakeDecayRate"/>) e a bexiga sem o dela.</summary>
+    internal static double AwakeRate(WorldState world, Npc npc, string need, double currentRate) =>
+        Asleep(npc) && Catalog(world)?.Find(need) is { Water: { } water } def ? KidneyRate(world, npc, def, water, asleep: false, world.CurrentDate.TotalMilliseconds) : npc.AwakeDecayRate(need, currentRate);
+
+    /// <summary>#1027: o nível em <paramref name="ms"/> se a pessoa se levanta agora: para quem dorme, a queda é a da vigília; para quem está de pé, o de sempre (<see cref="Value"/>).</summary>
+    internal static double? AwakeValue(WorldState world, Npc npc, string id, long ms)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (!Asleep(npc) || ms <= now || CriticalNeeds.LazyOf(npc, id) is not { } lazy) return Value(world, npc, id, ms);
+        return Math.Clamp(lazy.ValueAtMs(now) - AwakeRate(world, npc, id, lazy.DecayRatePerHour) * (ms - now) / WorldMillis.PerHour, 0, 100);
     }
 
     /// <summary>O nível (0–100) de uma necessidade, de sempre ou do catálogo, em <paramref name="ms"/>; nulo se o id não existe.</summary>
@@ -125,6 +148,7 @@ public static class HomeLife
     {
         if (Value(world, npc, id, ms) is not { } now) return;
         double next = Math.Clamp(now + delta, 0, 100);
+        if (delta > 0 && npc.WarnedNeeds is not null) CriticalNeeds.Rose(world, npc, id, next); // #958
         if (NeedIds.IsBuiltin(id))
         {
             npc.SetBuiltinNeedAtMs(id, next, ms);
@@ -190,11 +214,11 @@ public static class HomeLife
     }
 
     /// <summary>#495: uma necessidade do catálogo abaixo do limite que a casa atende agora (<see cref="HomeCannotServe"/>): a que chama quem está fora para casa.</summary>
-    public static bool UrgentHomeServes(WorldState world, Npc npc, long ms)
+    public static bool UrgentHomeServes(WorldState world, Npc npc, long ms, bool awake = false)
     {
         if (Catalog(world) is not { } catalog) return false;
         foreach (var def in catalog.Needs)
-            if ((Value(world, npc, def.Id, ms) ?? def.Start) < def.UrgentBelow && !HomeCannotServe(world, npc, def.Id)) return true;
+            if (((awake ? AwakeValue(world, npc, def.Id, ms) : Value(world, npc, def.Id, ms)) ?? def.Start) < def.UrgentBelow && !HomeCannotServe(world, npc, def.Id)) return true;
         return false;
     }
 
@@ -219,6 +243,17 @@ public static class HomeLife
         return any;
     }
 
+    /// <summary>#908: a casa da pessoa tem um uso que sobe <paramref name="need"/> e ele não está parado. Sem casa, ou sem a peça, falso.</summary>
+    internal static bool HomeServes(WorldState world, Npc npc, string need)
+    {
+        if (world.ObjectCatalog is not { } catalog || HomeOf(world, npc) is not { } home) return false;
+        foreach (var piece in HomeFurniture.Of(home, catalog))
+            if (piece.Spot is not null && catalog.Find(piece.Id) is { Uses: { } uses })
+                foreach (var use in uses)
+                    if (use is { Action: null, Hidden: false } && Raises(use, need)) return !HomeCannotServe(world, npc, need);
+        return false;
+    }
+
     private static bool Raises(ObjectUseDef use, string need)
     {
         foreach (var e in use.Effects)
@@ -235,7 +270,7 @@ public static class HomeLife
         if (HomeOf(world, npc) is { } building)
         {
             // #246 (6º teste): o objeto que MAIS atende (a TV para a diversão, não o fogão que dá +6 ao cozinhar); empate fica com o primeiro da casa
-            foreach (var id in catalog.FurnishingFor(building.BuildingTypeId))
+            foreach (var id in catalog.FurnishingFor(building))
             {
                 if (catalog.Find(id) is not { Uses: { } uses } descriptor) continue;
                 foreach (var use in uses)
@@ -264,9 +299,12 @@ public static class HomeLife
         if (npc.ExtraNeeds is null || Catalog(world) is not { } catalog) return;
         Kidney(world, npc, nowMs); // #301: a hidratação caiu um pouco nesta hora (e quem deitou ou levantou por outro caminho entra no fator do sono)
         Wardrobe.Sweat(world, npc, nowMs); // #316: a roupa vestida que sujou apressa a higiene
+        CriticalNeeds.MidHour(world, npc, nowMs); // #1150: no passo de uma hora, a ida curta ao vaso
+        var home = npc.Household is { } h ? world.FindHousehold(h) : null;
         foreach (var def in catalog.Needs)
         {
             if (def.Effects is not { } effects) continue;
+            if (home is { IsHomeless: true }) CareOutdoors(world, npc, home, def, nowMs);
             double v = Value(world, npc, def.Id, nowMs) ?? def.Start;
             foreach (var effect in effects)
             {
@@ -278,6 +316,68 @@ public static class HomeLife
             }
         }
     }
+
+    /// <summary>#908: quem não tem teto não tem vaso nem chuveiro, e a necessidade que tira saúde ficava no zero para sempre: a saúde ia a 0 em dois dias. Ele se atende na rua
+    /// só quando não dá mais para segurar (a linha do próprio dado em que ela tira saúde): até lá paga o que o catálogo já cobra de quem está apertado ou sujo (o humor, a vergonha, o laço), e o
+    /// banheiro do lugar onde está (<c>interrupt.away</c>), que vale antes dessa linha, vem primeiro. Gasta o que o uso da casa gastaria (<see cref="ObjectUseDef.Consumes"/>): a água do rio ou da
+    /// fonte a pé (a mesma distância de quem enche a despensa nela); sem ela, a que a pessoa tem, menos a de beber do dia; sem nenhuma, segue sujo.</summary>
+    private static void CareOutdoors(WorldState world, Npc npc, Household onStreet, NeedDef def, long nowMs)
+    {
+        double level = Value(world, npc, def.Id, nowMs) ?? def.Start;
+        bool hurts = def.Effects!.Any(e => NeedEffectTargets.Harms(e) && level < e.Below);
+        bool early = !hurts && WashWork.RuleOf(world) is not null && level < WashLine(world, def) && !WaterAtHand(world, npc); // #1223: quem carrega a água do banho não espera a sujeira fazer mal, senão a bebe antes (a do rio não acaba: vale a #908)
+        if (!hurts && !early || world.ObjectCatalog is not { } catalog) return;
+        foreach (var piece in catalog.Objects)
+            foreach (var use in piece.Uses ?? [])
+            {
+                if (use.UntilFull != def.Id || use.Hidden || early && use.Consumes?.Any(c => c.Resource == world.EconomyRules.WaterResourceId) != true || SpentOutdoors(world, npc, onStreet, use) is not { } spent) continue;
+                foreach (var c in spent) onStreet.Withdraw(new ResourceType(c.Resource), c.Quantity);
+                Add(world, npc, def.Id, 100, nowMs);
+                if (WashWork.RuleOf(world) is not null) Wardrobe.RinseWorn(world, npc, def.Id, nowMs); // #1223
+                return;
+            }
+    }
+
+    /// <summary>#908: o que o uso gastaria do que a pessoa sem teto carrega (o rio a pé dá a água), guardando a de beber do dia; nulo se não dá.</summary>
+    private static List<UseConsume>? SpentOutdoors(WorldState world, Npc npc, Household onStreet, ObjectUseDef use)
+    {
+        var spent = (use.Consumes ?? []).Where(c => c.Resource != world.EconomyRules.WaterResourceId || !WaterAtHand(world, npc)).ToList();
+        return spent.Any(c => onStreet.Stock.GetValueOrDefault(new ResourceType(c.Resource)) < c.Quantity + onStreet.Members.Count) ? null : spent;
+    }
+
+    private static bool WaterAtHand(WorldState world, Npc npc) => world.NaturalWaterRules is { Enabled: true } rules
+        && NaturalWaterSystem.WalkToWater(world, npc.CurrentLocation, rules.SearchRadiusCells) <= rules.MaxWalkTicks;
+
+    /// <summary>#908: sem teto, já precisando de banho (a linha de urgência do próprio dado) e sem a água dele: vale ir buscá-la na banca ou no poço, como quem tem casa vai ao chuveiro.</summary>
+    internal static bool LacksWashWater(WorldState world, Npc npc)
+    {
+        if (npc.ExtraNeeds is null || npc.Household is not { } id || world.FindHousehold(id) is not { IsHomeless: true } onStreet) return false;
+        if (Catalog(world) is not { } needs || world.ObjectCatalog is not { } catalog) return false;
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        foreach (var def in needs.Needs)
+        {
+            if (def.Effects?.Any(NeedEffectTargets.Harms) != true || (Value(world, npc, def.Id, nowMs) ?? def.Start) >= WashLine(world, def)) continue;
+            var uses = catalog.Objects.SelectMany(o => o.Uses ?? []).Where(u => u.UntilFull == def.Id && !u.Hidden).ToList();
+            if (uses.Count > 0 && uses.All(u => SpentOutdoors(world, npc, onStreet, u) is null)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>#1223: com o serviço em troca do banho no dado, quem não tem teto procura se lavar na mesma linha de quem tem casa (<c>seekBelow</c>); sem ele, só na urgência, como antes.</summary>
+    private static double WashLine(WorldState world, NeedDef def) => WashWork.RuleOf(world) is null ? def.UrgentBelow : Math.Max(def.UrgentBelow, def.SeekBelow ?? 0);
+
+    /// <summary>#958: o nível abaixo do qual a necessidade tira saúde: a linha do próprio dado, ou o zero da fome, da sede e do sono (o motor mata quem fica nele). Nulo: não tira.</summary>
+    internal static double? HealthLine(WorldState world, string need)
+    {
+        if (need is "hunger" or "thirst" or "sleep") return AtZero;
+        double line = 0;
+        if (Catalog(world)?.Find(need)?.Effects is { } effects)
+            foreach (var effect in effects)
+                if (NeedEffectTargets.Harms(effect)) line = Math.Max(line, effect.Below);
+        return line > 0 ? line : null;
+    }
+
+    private const double AtZero = 1e-9;
 
     /// <summary>Quando a pessoa precisa redecidir por causa do catálogo: o fim do uso de objeto em curso, ou o instante em que a necessidade que ainda decai cruza o
     /// limite de urgência (se já cruzou, uma hora depois: o NPC que não achou como atendê-la tenta de novo sem acordar a cada tick). <c>long.MaxValue</c>: nada.</summary>

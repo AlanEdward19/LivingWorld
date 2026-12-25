@@ -10,6 +10,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Cosmos;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 
 namespace LivingWorld.Api.Visual.Observable;
@@ -37,7 +38,8 @@ public sealed class ObservableContext
                 _infections[infection.Npc.Value] = infection;
         if (world.Invention is not { } ledger) return;
         foreach (var load in ledger.Carried)
-            (_carried.TryGetValue(load.NpcId, out var list) ? list : _carried[load.NpcId] = []).Add(load);
+            if (load.Owner < LivingWorld.Simulation.Invention.Hands.Laid) // #1228: o que ficou pousado em casa não se vê com a pessoa
+                (_carried.TryGetValue(load.NpcId, out var list) ? list : _carried[load.NpcId] = []).Add(load);
         if (ledger.Held is { } held)
             foreach (var h in held)
             {
@@ -74,6 +76,10 @@ public static class ObservableProjector
 
     public static NpcObservable Npc(ObservableContext ctx, Npc npc) => Npc(ctx, npc, null);
 
+    /// <summary>#47: só na troca de peça (a mesma peça reaproveita a anterior): o design é imutável, a pose também.</summary>
+    private static HeldObjectVisual HeldVisual(WorldState world, long item, int design) =>
+        new(item, design, LivingWorld.Simulation.Invention.DesignObjects.Of(world, design)?.UsePoints[0].Name);
+
     /// <summary>AD-172: com o observável do tick anterior, devolve o mesmo registro quando nada visível mudou (e reaproveita as
     /// partes que não mudaram): sem alocar por NPC parado e o diff compara por referência.</summary>
     public static NpcObservable Npc(ObservableContext ctx, Npc npc, NpcObservable? previous)
@@ -91,7 +97,7 @@ public static class ObservableProjector
         HeldObjectVisual? held = ctx.HeldOf(npc.Id.Value) is { } itemId
             ? previous?.Held is { } h && h.ItemId == itemId && h.DesignId == (ctx.Item(itemId)?.DesignId ?? 0)
                 ? h
-                : new HeldObjectVisual(itemId, ctx.Item(itemId)?.DesignId ?? 0)
+                : HeldVisual(world, itemId, ctx.Item(itemId)?.DesignId ?? 0)
             : null;
         IllnessVisual? illness = ctx.InfectionOf(npc.Id.Value) is { } infection
             ? previous?.Illness is { } i && i.DiseaseId == infection.Disease && i.Symptomatic == infection.Symptomatic
@@ -479,7 +485,7 @@ public static class ObservableProjector
 
     public static IReadOnlyList<LeavingVisual> Leavings(ObservableContext ctx, Func<CellCoord, bool> inScope) =>
         ctx.World.Invention?.Leavings is { } leavings
-            ? leavings.Where(l => inScope(new CellCoord(l.X, l.Y))).Select(l => Leaving(ctx, l)).ToList()
+            ? leavings.Where(l => inScope(new CellCoord(l.X, l.Y)) || Landings.FellMs(ctx.World, l.Id) is not null).Select(l => Leaving(ctx, l)).ToList()
             : [];
 
     public static LeavingVisual Leaving(ObservableContext ctx, Leaving l)
@@ -489,7 +495,8 @@ public static class ObservableProjector
             l.Id, new CellCoord(l.X, l.Y), l.DeadId, l.HouseholdId >= 0 ? l.HouseholdId : null,
             l.HeirHouseholdId >= 0 ? l.HeirHouseholdId : null, l.Tick, units,
             l.ItemId != 0 ? l.ItemId : null, l.ItemId != 0 ? ctx.Item(l.ItemId)?.DesignId : null,
-            l.FetcherId >= 0 ? l.FetcherId : null, l.CarrierId >= 0 ? l.CarrierId : null);
+            l.FetcherId >= 0 ? l.FetcherId : null, l.CarrierId >= 0 ? l.CarrierId : null)
+        { FellMs = Landings.FellMs(ctx.World, l.Id) };
     }
 
     /// <summary>Peças inventadas da cidade em uso ou posse (não vencidas).</summary>

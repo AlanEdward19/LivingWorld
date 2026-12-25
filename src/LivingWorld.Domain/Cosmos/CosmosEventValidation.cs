@@ -114,7 +114,38 @@ public static partial class CosmosValidation
         ?? (x.Capsule?.Any(p => !Enum.IsDefined(p.Shape) || p.LengthMm < 1 || p.WidthMm < 1 || p.HeightMm < 1 || p.WallMm < 0) == true ? "Events.Exodus.Capsule: forma ou medida inválida" : null)
         ?? (x.Capsule is { Count: 0 or > Design.MaxParts } ? $"Events.Exodus.Capsule: de 1 a {Design.MaxParts} peças" : null) ?? In("Events.Exodus.RescueBond", x.RescueBond, 0, 100)
         ?? In("Events.Exodus.MuscleByGravity", x.MuscleByGravity, 0, 1) ?? In("Events.Exodus.HeightByGravity", x.HeightByGravity, -0.5, 0)
-        ?? In("Events.Exodus.Interfertility", x.Interfertility, 0, 1);
+        ?? In("Events.Exodus.Interfertility", x.Interfertility, 0, 1) ?? (x.Craft is { } craft ? Craft(craft) : null);
+
+    private static string? Craft(CraftRules c)
+    {
+        const string At = "Events.Exodus.Craft";
+        if ((In($"{At}.ExhaustVelocityC", c.ExhaustVelocityC, 0.1, 1) ?? In($"{At}.FuelMargin", c.FuelMargin, 0, 100) ?? In($"{At}.SupportMargin", c.SupportMargin, 0, 1000)
+            ?? In($"{At}.BuildDays", c.BuildDays, 1e-3, 1e6) ?? In($"{At}.RadiationSvPerYear", c.RadiationSvPerYear, 0, 1000) ?? In($"{At}.Shielding", c.Shielding, 0, 1)
+            ?? In($"{At}.HealthPerSv", c.HealthPerSv, 0, 10) ?? In($"{At}.StretchLy", c.StretchLy, 0.01, 1e5) ?? In($"{At}.FoundPerYear", c.FoundPerYear, 0, 1000)
+            ?? In($"{At}.DriftYears", c.DriftYears, 0, 200) ?? Ids($"{At}.Hazards", c.Hazards, h => h.Id)) is { } bad) return bad;
+        for (int i = 0; i < c.Hazards.Count; i++)
+        {
+            var h = c.Hazards[i];
+            string at = $"{At}.Hazards[{i}]";
+            if ((In($"{at}.PerLy", h.PerLy, 0, 10) ?? In($"{at}.PerYear", h.PerYear, 0, 100) ?? In($"{at}.NearStarLy", h.NearStarLy ?? 1, 1e-6, 5)
+                ?? In($"{at}.ByQuality", h.ByQuality, 0, 1) ?? In($"{at}.Hull", h.Hull, 0, 10) ?? In($"{at}.Fuel", h.Fuel, 0, 1) ?? In($"{at}.Support", h.Support, 0, 1)
+                ?? In($"{at}.Health", h.Health, 0, 10) ?? In($"{at}.DelayDays", h.DelayDays, 0, 36525) ?? In($"{at}.OffKm", h.OffKm, 0, 1e6)
+                ?? (h.NearStarLy is not null && (h.PerLy > 0 || h.PerYear > 0) ? $"{at}.NearStarLy: não se junta a PerLy nem PerYear" : null)) is { } wrong) return wrong;
+        }
+        return c.Glow is { } glow ? Glow(glow) : null;
+    }
+
+    private static string? Glow(GlowRules g)
+    {
+        const string At = "Events.Exodus.Craft.Glow";
+        if ((In($"{At}.DryKg", g.DryKg, 1, 1e15) ?? In($"{At}.Share", g.Share, 0, 1) ?? In($"{At}.BeamDeg", g.BeamDeg, 0.01, 180)) is { } bad) return bad;
+        for (int i = 0; i < g.Aids.Count; i++)
+        {
+            if (g.Aids[i].LocationType <= 0) return $"{At}.Aids[{i}].LocationType: diga o tipo de local que é o observatório";
+            if (In($"{At}.Aids[{i}].Magnitude", g.Aids[i].Magnitude, -30, 60) is { } wrong) return wrong;
+        }
+        return null;
+    }
 
     private static string? Falls(FallRules x) =>
         In("Events.Falls.SeenKm", x.SeenKm, 0, 1000) ?? In("Events.Falls.NoticeKm", x.NoticeKm, 0, 1000) ?? In("Events.Falls.GoChance", x.GoChance, 0, 1)

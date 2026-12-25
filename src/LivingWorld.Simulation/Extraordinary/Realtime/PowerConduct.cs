@@ -22,7 +22,7 @@ public static class PowerConduct
 
     /// <summary>As oportunidades de poder deste corpo mudam sem que a decisão perceba (recarga, forma, quem está olhando)?</summary>
     internal static bool Shifts(WorldState world, Npc npc) =>
-        world.Extraordinary.Enabled && world.CarrierOf(npc.Id) is { } carrier && (carrier.Runtime is not null || PowerWitness.Reacts(world));
+        world.Extraordinary.Enabled && world.CarrierOf(npc.Id) is { } carrier && (carrier.Runtime is not null || PowerWitness.Reacts(world) || PowerEffects.Tolled(world, carrier));
 
     /// <summary>Esconde o que porta: o que a cultura dele faz com quem o mostra, a má fama e a cautela pesam mais que a vontade de aparecer.</summary>
     public static bool Hides(WorldState world, Npc npc)
@@ -61,7 +61,7 @@ public static class PowerConduct
                 || npc.CurrentAction == ActionType.Sleep || npc.Combat is { RetaliateAtMs: > 0 } || PowerCombat.IsHeld(world, npc)
                 || !Armed(world, state) || !Near(world, npc, victim) || !Protects(world, npc, victim)
                 || PossessionWill.CareFor(world, npc, aggressor) > PossessionWill.CareFor(world, npc, victim)) continue;
-            PlayerCombat.ScheduleRetaliation(world, npc, aggressor, world.CurrentDate.TotalMilliseconds);
+            PlayerCombat.ScheduleRetaliation(world, npc, aggressor, world.CurrentDate.TotalMilliseconds, victim);
         }
         _ = ctx;
     }
@@ -88,52 +88,59 @@ public static class PowerConduct
 
     /// <summary>A hora do revide (ou de acudir): assume a forma que ajuda e usa o melhor poder que alcança. Falso = luta como qualquer um
     /// (não tem, não alcança, está em recarga ou prefere não mostrar).</summary>
-    internal static bool Answer(WorldState world, TickContext ctx, Npc npc, Npc target)
+    internal static bool Answer(WorldState world, TickContext ctx, Npc npc, Npc target, long defends = 0)
     {
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier || !Armed(world, carrier)) return false;
         if (npc.Health > DesperateHealth && Hides(world, npc) && PowerWitness.AnyoneSees(world, npc, target.Id)) return false;
         long now = world.CurrentDate.TotalMilliseconds;
         bool started = PowerCombat.Started(npc, target, now); // quem começou não se defende de quem devolveu
         npc.SetCombat((npc.Combat ?? new CombatState()) with { AnswersTo = started ? 0 : target.Id.Value, AnswersUntilMs = started ? 0 : now + PowerCombat.DefenseMs(world) });
-        Transform(world, ctx, npc);
-        return Choose(world, ctx, npc, target) is { } power && PowerCommands.Use(world, ctx, npc, power, target.Id, null) is { IsSuccess: true, Value.Applied: true };
+        var loved = defends > 0 ? world.FindNpc(new NpcId(defends)) : null; // #1158: por quem ele vai
+        Transform(world, ctx, npc, loved);
+        return npc.IsAlive && Choose(world, ctx, npc, target, loved) is { } power && PowerCommands.Use(world, ctx, npc, power, target.Id, null) is { IsSuccess: true, Value.Applied: true };
     }
 
     /// <summary>A melhor forma que sabe e pode assumir agora: a de mais reserva e tamanho; sem ganho, fica como está.</summary>
-    private static void Transform(WorldState world, TickContext ctx, Npc npc)
+    private static void Transform(WorldState world, TickContext ctx, Npc npc, Npc? loved)
     {
         var carrier = world.CarrierOf(npc.Id)!;
         static double Worth(PowerFormDescriptor? form) => form is null ? 1 : form.EnergyFactor * form.Scale + form.Powers.Count + form.Effects.Count;
         double best = Worth(PowerEffects.ActiveForm(world, carrier));
         string? chosen = null;
-        foreach (var (_, form) in PowerForms.All(world, carrier))
-            if (Worth(form) > best && PowerForms.Refusal(world, ctx, npc, form.Id) is null) (best, chosen) = (Worth(form), form.Id);
+        foreach (var (power, form) in PowerForms.All(world, carrier))
+            if (Worth(form) > best && PowerForms.Refusal(world, ctx, npc, form.Id) is null && PowerToll.Accepts(world, ctx, npc, power, form.Costs, loved) > 0) (best, chosen) = (Worth(form), form.Id);
         if (chosen is not null) PowerForms.Switch(world, ctx, npc, chosen);
     }
 
     /// <summary>O poder para este alvo: quem tem dó prende em vez de ferir; senão o de mais dano que alcança, sem explosão com gente perto.</summary>
-    private static string? Choose(WorldState world, TickContext ctx, Npc npc, Npc target)
+    private static string? Choose(WorldState world, TickContext ctx, Npc npc, Npc target, Npc? loved)
     {
         bool gentle = npc.Personality.Agreeableness >= 60 || target.Health <= MercyHealth;
         string? best = null;
         double most = 0;
-        foreach (var power in PowerEffects.Powers(world, world.CarrierOf(npc.Id)!))
+        var carrier = world.CarrierOf(npc.Id)!;
+        foreach (var power in PowerEffects.Powers(world, carrier))
         {
-            if (!Fights(power) || PowerCommands.UseRefusal(world, ctx, npc, power.Id) is not null) continue;
+            if (!Fights(power) || PowerCommands.UseRefusal(world, ctx, npc, power.Id) is not null || PowerToll.Accepts(world, ctx, npc, power, power.Costs, loved) is not (> 0 and var worthIt)) continue;
             double worth = 0;
-            foreach (string effect in power.Effects)
+            foreach (string effect in PowerEffects.Effects(world, carrier, power, power.Effects))
             {
                 if (GrabMechanic.Grab.TryParse(effect, out var grab))
                     worth = PowerCombat.GrabRefusal(world, npc, target, grab) is null && !PowerCombat.IsHeld(world, target) ? Math.Max(worth, gentle ? 1000 : 1) : -1;
                 else if (PowerShots.TryRead(effect, out var shot))
                     worth = PowerShots.Refusal(world, npc, target, null, shot) is null && !(shot.Kind == PowerShotKind.Burst && Bystanders(world, npc, target, shot.RadiusM))
                         && PowerShots.WouldStrike(world, npc, target, null, shot) is [var only] && only.Id == target.Id // a parede ou outra pessoa no caminho: não atira
-                        ? Math.Max(worth, shot.Damage) : -1;
+                        ? Math.Max(worth, shot.Damage * Edge(shot.Type)) : -1;
                 else if (PowerCombat.ContactDamage(effect) is > 0 and var damage)
-                    worth = PowerCombat.ReachRefusal(world, npc, target) is null ? Math.Max(worth, damage) : -1;
+                    worth = PowerCombat.ReachRefusal(world, npc, target) is null
+                        ? Math.Max(worth, damage * Edge(ExtraordinaryMechanicSupport.TrySplitTypedMagnitude(effect, out _, out string type) ? type : "")) : -1;
                 if (worth < 0) break;
             }
-            if (worth > most && (worth >= 1000 || target.Health > MercyHealth)) (most, best) = (worth, power.Id);
+            worth *= worthIt; // #1158: entre dois que servem, o que cobra menos do corpo
+            if (worth > most && (worth >= 1000 * worthIt || target.Health > MercyHealth)) (most, best) = (worth, power.Id);
+
+            // #1155: contra a fraqueza que ele acredita que o alvo tem, o mesmo dano vale o dobro (o que uma vulnerabilidade de costume dá)
+            int Edge(string type) => PowerWeakness.Exploits(world, npc, target, power, type) ? 2 : 1;
         }
         return best;
     }
@@ -155,7 +162,8 @@ public static class PowerConduct
         foreach (var power in PowerEffects.Powers(world, carrier))
             foreach (string effect in power.Effects)
             {
-                if (!PowerRealtimeLoader.IsWilled(effect) || PowerCommands.UseRefusal(world, ctx, npc, power.Id) is not null) continue;
+                if (!PowerRealtimeLoader.IsWilled(effect) || PowerCommands.UseRefusal(world, ctx, npc, power.Id) is not null
+                    || PowerToll.Accepts(world, ctx, npc, power, power.Costs, null) <= 0) continue;
                 if (AscendMechanic.Ascend.TryParse(effect, out var ascend))
                 {
                     if (PowerMobility.AirOf(world, npc) is null && PowerMobility.PlanAscent(world, npc, power.Id, ascend, ascend.MaxM).IsSuccess)

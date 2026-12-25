@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LivingWorld.Domain.Multiverse;
 
 /// <summary>Regras do multiverso (bloco opcional <c>Multiverse</c> do cenário; ausente = desligado). Todo número é dado validado na
@@ -24,6 +26,36 @@ public sealed record MultiverseRules
     /// <summary>Recursos que, carregados por alguém, valem como meio de travessia (e o consomem, se o dado diz).</summary>
     public IReadOnlyList<TravelArtifact> Artifacts { get; init; } = [];
 
+    /// <summary>A correspondência deste mundo com os outros (#756); nulo = entre períodos diferentes nada se traduz.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CatalogWords? Words { get; init; }
+
+    /// <summary>#1166: as travessias que levam tempo, por meio; nulo = todas são na hora.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PassageRules>? Passages { get; init; }
+
+    /// <summary>A passagem deste meio: a que o nomeia, senão a que vale para qualquer um; nulo = atravessa na hora.</summary>
+    public PassageRules? PassageOf(string? power, int? resource)
+    {
+        PassageRules? any = null;
+        foreach (var passage in Passages ?? [])
+        {
+            if (power is not null && passage.Powers.Contains(power, StringComparer.Ordinal) || resource is { } id && passage.Resources.Contains(id)) return passage;
+            if (passage.Powers.Count == 0 && passage.Resources.Count == 0) any = passage;
+        }
+        return any;
+    }
+
+    /// <summary>A passagem que nomeia um poder fora de <paramref name="powers"/>, com o campo; nulo = nenhuma.</summary>
+    public string? UnknownPower(IEnumerable<string> powers)
+    {
+        var known = powers.ToHashSet(StringComparer.Ordinal);
+        for (int i = 0; i < (Passages?.Count ?? 0); i++)
+            for (int j = 0; j < Passages![i].Powers.Count; j++)
+                if (!known.Contains(Passages[i].Powers[j])) return $"Multiverse.Passages[{i}].Powers[{j}]: poder desconhecido '{Passages[i].Powers[j]}'";
+        return null;
+    }
+
     public string? Validate()
     {
         if (MaxUniverses is < 1 or > 256) return "Multiverse.MaxUniverses: de 1 a 256";
@@ -42,6 +74,30 @@ public sealed record MultiverseRules
             if (!artifact.Jump && !artifact.Cross) return $"Multiverse.Artifacts[{i}]: Jump ou Cross precisa ser true";
             if (Artifacts.Take(i).Any(other => other.ResourceId == artifact.ResourceId))
                 return $"Multiverse.Artifacts[{i}].ResourceId: repetido";
+        }
+        return Words?.Validate() ?? ValidatePassages();
+    }
+
+    private string? ValidatePassages()
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var powers = new HashSet<string>(StringComparer.Ordinal);
+        var resources = new HashSet<int>();
+        bool any = false;
+        for (int i = 0; i < (Passages?.Count ?? 0); i++)
+        {
+            string at = $"Multiverse.Passages[{i}]";
+            if (Passages![i] is not { } passage) return $"{at}: objeto";
+            if (passage.Validate(at) is { } error) return error;
+            if (!ids.Add(passage.Id)) return $"{at}.Id: repetido";
+            foreach (string power in passage.Powers)
+                if (!powers.Add(power)) return $"{at}.Powers: {power} já tem passagem";
+            foreach (int resource in passage.Resources)
+                if (!resources.Add(resource)) return $"{at}.Resources: {resource} já tem passagem";
+                else if (Artifacts.All(a => a.ResourceId != resource)) return $"{at}.Resources: {resource} não está em Multiverse.Artifacts";
+            if (passage.Powers.Count > 0 || passage.Resources.Count > 0) continue;
+            if (any) return $"{at}: só uma passagem pode valer para qualquer meio (sem Powers nem Resources)";
+            any = true;
         }
         return null;
     }

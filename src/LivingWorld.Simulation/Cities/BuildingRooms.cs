@@ -28,9 +28,14 @@ internal sealed class CachedRooms
     /// <summary>O cômodo da célula no andar, ou nulo se a célula não é da planta.</summary>
     public Room? RoomAt(int floor, CellCoord cell)
     {
-        foreach (var room in Floors[floor].Rooms)
-            foreach (var c in room.Cells)
-                if (c == cell) return room;
+        var rooms = Floors[floor].Rooms; // por índice: a busca de lugar pergunta isto a cada célula, e o enumerador da interface aloca
+        for (int r = 0; r < rooms.Count; r++)
+        {
+            var cells = rooms[r].Cells;
+            for (int i = 0; i < cells.Count; i++)
+                if (cells[i] == cell) return rooms[r];
+        }
+
         return null;
     }
 }
@@ -78,6 +83,12 @@ internal static class BuildingRooms
         var floors = new FloorRooms[layout.FloorLayouts.Count];
         for (int level = 0; level < floors.Length; level++)
         {
+            if (building.Shape?.Plan is { } drawn) // #46: os cômodos que o jogador desenhou
+            {
+                floors[level] = drawn.RoomsAt(level, building.Orientation ?? BuildingFootprintGenerator.DerivedOrientation(building.Id, building.BuildingTypeId), wall);
+                continue;
+            }
+
             var cells = layout.FloorLayouts[level].Cells;
             var all = cells.Select(c => c.Cell).ToArray();
             var plan = catalog?.PlanFor(building.BuildingTypeId, level) ?? [];

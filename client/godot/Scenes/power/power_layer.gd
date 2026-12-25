@@ -6,11 +6,13 @@ extends Node3D
 ## fica sem desenho) e, cheia, sai o mais longe da câmera. O do corpo do jogador nunca sai e desenha inteiro, tirando do mais longe.
 ## Sem efeito vivo não há processo por quadro nem nó criado.
 
+const Grid := preload("res://Scenes/grid.gd")
 const Fx := preload("res://Scenes/power/power_fx.gd")
 const Kit := preload("res://Scenes/power/fx_kit.gd")
 const Presentation := preload("res://Scenes/power/presentation.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const Room := preload("res://Scenes/power/power_room.gd")
+const WallPanels := preload("res://Scenes/wall_panels.gd")
 ## Um interpretador por `kind`. Efeito novo é só dado; `kind` novo é um arquivo a mais aqui.
 const NATURAL_MS := {"aura": 4000.0, "beam": 1600.0, "projectile": 900.0, "burst": 1600.0, "trail": 2000.0, "tether": 1500.0,
 	"transform": 2200.0, "shield": 4000.0, "eyes": 4000.0, "ground": 6000.0, "sky": 8000.0, "portal": 4000.0}
@@ -30,6 +32,11 @@ const SHAKE_FULL_U := 8.0 ## até aqui o tremor chega inteiro; some em SHAKE_GON
 const SHAKE_GONE_U := 40.0
 const NEAR_TIE_U := 0.5 ## dois efeitos a esta diferença de distância estão "igualmente longe": sai o golpe mais velho
 const NEXT_TO_U := 1.6 ## u: o alvo a mais que isto do ponto do impacto não foi atingido
+const ACROSS := ["beam", "projectile", "tether"] ## vão de um ponto a outro: o espaço deles é o das duas pontas
+const UNDER_SKY := ["sky"] ## #722: é do céu da cidade: não cabe num cômodo
+const WALL_FRONT := WallPanels.THICKNESS + Kit.ROOM_FADE ## u: o golpe para a isto do limite do cômodo: na frente da parede, sem que o recorte o apague
+const STUB := 0.05 ## u: quem dispara colado na parede ainda tem um risco de golpe
+const FLOOR_DIP := 0.5 ## u: o que se deita no piso não é cortado por ele
 const FOV_BACK := 5.0 ## por segundo: a volta do campo de visão
 
 signal sounded(fx, stage: String, at: Vector3) ## o som liga aqui: stage = charge, fire, impact, loop
@@ -37,6 +44,9 @@ signal landed(at: Vector3, strength: float) ## alguém pousou com força
 
 var catalog = Presentation.new()
 var ground_at := Callable() ## (Vector3) -> altura do chão ou NAN
+var floor_at := Callable() ## #722: (Vector3) -> o piso do andar dele na casa aberta, ou NAN
+var room_of := Callable() ## #722: (Vector3) -> {} na rua, {box, shut} dentro de casa (`power_indoors.gd`)
+var walls_to := Callable() ## #722: (Vector3) -> paredes entre o ponto e quem ouve
 var eye := Callable() ## () -> Vector3: onde está a câmera (tremor, som e detalhe pela distância)
 var shake_cb := Callable()
 var fov_cb := Callable() ## (graus)
@@ -124,6 +134,7 @@ func play_data(data: Dictionary, spec: Dictionary = {}) -> int:
 	fx.charge = float(spec.get("charge", 0.0))
 	fx.from = spec.get("from", Vector3.ZERO)
 	fx.to = spec.get("to", fx.from + Vector3(0, 0, 4))
+	fx.aim = fx.to
 	fx.memory.fixed_to = spec.has("to")
 	fx.solids = spec.get("solids", [])
 	fx.normal = spec.get("normal", Vector3.ZERO)
@@ -133,6 +144,7 @@ func play_data(data: Dictionary, spec: Dictionary = {}) -> int:
 	if spec.has("plan") and clock_ms.is_valid() and float(spec.plan.hit) > float(spec.plan.start):
 		fx.plan = spec.plan
 	_anchor(fx)
+	_settle(fx)
 	if _live.size() >= MAX_EFFECTS:
 		var out = _least(fx)
 		if out == fx:
@@ -209,7 +221,8 @@ func _match_sky() -> void:
 	var day := daylight_now()
 	if absf(day - _day) > 0.03:
 		_day = day
-		Kit.material("puff").set_shader_parameter("day", day)
+		for inside in [false, true]:
+			Kit.material("puff", inside).set_shader_parameter("day", day)
 
 
 ## O baque de quem pousa: o chão treme conforme a queda e a distância.
@@ -256,6 +269,8 @@ func advance(delta: float) -> void:
 			_drop(fx)
 			continue
 		_anchor(fx)
+		if fx.had_actor and room_of.is_valid() and _spot(fx.from) != fx.spot:
+			_move_in(fx)
 		if not fx.solids.is_empty() and Room.blocked(fx.from, fx.to, fx.solids):
 			_drop(fx) # na hora: apagando aos poucos, cruzaria a parede nesse tempo
 			continue
@@ -284,14 +299,30 @@ func _anchor(fx) -> void:
 		var unit := body.scale.y
 		fx.tall = 1.15 * unit
 		var lift: float = body.power.lift * unit if body.get("power") != null and fx.data.kind != "ground" else 0.0 # quem voa leva a aura junto; a marca fica no chão
-		fx.feet = body.position + Vector3(0, lift, 0)
-		fx.from = body.position + _socket(body, String(fx.kind.SOCKET)) if fx.kind.SOCKET != "" else fx.feet
+		var at := Room.at_of(body)
+		fx.feet = at + Vector3(0, lift, 0)
+		fx.from = at + _socket(body, String(fx.kind.SOCKET)) if fx.kind.SOCKET != "" else fx.feet
 	elif fx.age == 0.0:
 		fx.feet = Vector3(fx.from.x, height_under(fx.from), fx.from.z)
 	if fx.target != null and is_instance_valid(fx.target) and not fx.memory.fixed_to:
-		fx.to = fx.target.position + Vector3(0, 0.68 * fx.target.scale.y, 0)
+		fx.aim = Room.at_of(fx.target) + Vector3(0, 0.68 * fx.target.scale.y, 0)
 	elif fx.age == 0.0 and not fx.memory.fixed_to and fx.actor != null and is_instance_valid(fx.actor):
-		fx.to = fx.from + Vector3(sin(fx.actor.rotation.y), 0, cos(fx.actor.rotation.y)) * 4.0
+		fx.aim = fx.from + Vector3(sin(fx.actor.rotation.y), 0, cos(fx.actor.rotation.y)) * 4.0
+	fx.to = _this_side(fx)
+
+
+## #722: a ponta do que vai de um lugar a outro, até a parede do cômodo: o impacto fica do lado de quem golpeou, não dentro nem atrás dela.
+static func _this_side(fx) -> Vector3:
+	if fx.indoors.is_empty() or not fx.data.kind in ACROSS:
+		return fx.aim
+	var box: AABB = fx.indoors.box
+	var line: Vector3 = fx.aim - fx.from
+	var part := 1.0
+	for axis in [Vector3.AXIS_X, Vector3.AXIS_Z]:
+		if line[axis] != 0.0:
+			var wall: float = box.end[axis] - WALL_FRONT if line[axis] > 0.0 else box.position[axis] + WALL_FRONT
+			part = minf(part, (wall - fx.from[axis]) / line[axis])
+	return fx.aim if part >= 1.0 else fx.from + line * maxf(part, minf(STUB / line.length(), 1.0))
 
 
 ## Ponto do corpo no mundo, relativo aos pés: o próprio ator diz onde está a mão ou o olho (a pose mexe), senão as proporções de sempre.
@@ -302,12 +333,66 @@ static func _socket(body: Node3D, socket: String) -> Vector3:
 	return body.basis * at
 
 
+## A célula e o andar do ponto, contado do chão dali (#308: todo o lote de uma casa está no patamar dela).
+static func _spot(at: Vector3) -> Vector3i:
+	var cell := Room.Grid.to_cell(at)
+	return Vector3i(cell.x, floori((at.y - Room.Grid.lift_of(cell)) / Room.Grid.floor_height() + 0.02), cell.y)
+
+
+## #722: em que cômodo o efeito está agora. O que vai de um ponto a outro ocupa os cômodos das duas pontas; o que estoura longe, o de lá.
+func _settle(fx) -> void:
+	fx.spot = _spot(fx.from)
+	fx.indoors = {}
+	if not room_of.is_valid() or fx.data.kind in UNDER_SKY:
+		return
+	var away_: bool = fx.memory.fixed_to or fx.had_target
+	fx.indoors = room_of.call(fx.aim if away_ and fx.kind.HITS_AT_START else fx.from)
+	if away_ and fx.data.kind in ACROSS and not fx.indoors.is_empty():
+		var there: Dictionary = room_of.call(fx.aim)
+		if not there.is_empty() and there.house == fx.indoors.house: # a casa vizinha não é outro cômodo desta
+			fx.indoors = {"box": (fx.indoors.box as AABB).merge(there.box), "shut": fx.indoors.shut, "house": there.house, "rooms": [fx.indoors.box, there.box]}
+	fx.to = _this_side(fx)
+
+
+## Quem anda com o efeito trocou de célula: se trocou de espaço, as peças e a luz acompanham.
+func _move_in(fx) -> void:
+	var before: Dictionary = fx.indoors
+	_settle(fx)
+	if fx.indoors.hash() != before.hash():
+		_house(fx)
+		_shade(fx)
+
+
+## As peças do efeito no material do cômodo (ou no da rua).
+func _house(fx) -> void:
+	for i in fx.parts.size():
+		if fx.programs[i] == "":
+			continue
+		var node: MeshInstance3D = fx.parts[i]
+		node.material_override = Kit.material(fx.programs[i], not fx.indoors.is_empty())
+		if not fx.indoors.is_empty():
+			var box: AABB = fx.indoors.box
+			var wall := Vector3(WallPanels.THICKNESS, 0, WallPanels.THICKNESS) # a vista corta a parede baixa: sem isto ele aparecia por cima dela
+			node.set_instance_shader_parameter("room_lo", box.position + wall - Vector3(0, FLOOR_DIP, 0))
+			node.set_instance_shader_parameter("room_hi", box.end - wall)
+
+
+## Da casa fechada nenhuma luz sai para a rua; na aberta, ela fica no cômodo (`PowerFx._light_indoors`).
+func _shade(fx) -> void:
+	if not fx.indoors.is_empty() and fx.indoors.shut:
+		_put_out(fx)
+
+
 func height_under(at: Vector3) -> float:
+	if floor_at.is_valid():
+		var storey: float = floor_at.call(at)
+		if not is_nan(storey):
+			return storey
 	if ground_at.is_valid():
 		var y: Variant = ground_at.call(at)
 		if y is float and not is_nan(y):
 			return y
-	return 0.0
+	return Grid.lift_at(at.x, at.z)
 
 
 func _borrow(fx) -> void:
@@ -338,6 +423,9 @@ func _borrow(fx) -> void:
 		node.set_instance_shader_parameter("misc", Vector4(fx.width(), float(fx.data.noise), fx.seed_value, fx.size()))
 		node.set_instance_shader_parameter("p1", Vector4.ZERO)
 		fx.parts.append(node)
+		fx.programs.append(spec[0] if spec.size() <= 2 else "")
+	if not fx.indoors.is_empty():
+		_house(fx)
 	_used += count
 	if fx.mine and float(fx.data.light) > 0.0 and _free_lights.is_empty() and _lights.size() >= MAX_LIGHTS:
 		_free_light()
@@ -346,6 +434,7 @@ func _borrow(fx) -> void:
 		fx.light.light_color = fx.color(0).lerp(Color.WHITE, 0.15)
 		fx.light.light_energy = 0.0
 		fx.light.visible = true
+		_shade(fx)
 
 
 static func _paint(fx) -> Array:

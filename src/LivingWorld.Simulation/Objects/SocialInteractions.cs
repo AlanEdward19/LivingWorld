@@ -183,7 +183,10 @@ public static partial class SocialInteractions
 
     /// <summary>#261: <paramref name="b"/> aparece para <paramref name="a"/> no menu social: mesma cidade, andar e prédio (ou os dois fora), a até
     /// <see cref="SocialRules.ApproachM"/> metros e sem parede no caminho em linha reta (a regra do chão do passo, <see cref="PlayerGround.TerrainRefusal"/>) ou com uma porta no caminho (rota curta).</summary>
-    public static bool InSight(WorldState world, SocialCatalog catalog, Npc a, Npc b)
+    public static bool InSight(WorldState world, SocialCatalog catalog, Npc a, Npc b) => InSight(world, catalog, a, b, null);
+
+    /// <summary>#583: com <paramref name="ground"/>, o chão já lido no andar de <paramref name="a"/> serve para as outras pessoas que ele olha no mesmo instante.</summary>
+    private static bool InSight(WorldState world, SocialCatalog catalog, Npc a, Npc b, Dictionary<CellCoord, PlayerGround.Spot?>? ground)
     {
         if (a.City != b.City || !PlayerGround.SameLevel(a, b) || PlayerGround.InsideBuilding(world, a) != PlayerGround.InsideBuilding(world, b)) return false;
         var (ax, ay) = FineOf(world, a);
@@ -193,7 +196,7 @@ public static partial class SocialInteractions
         if (len > catalog.Rules.ApproachM * perM) return false;
         int floor = PlayerGround.FloorOf(a);
         var own = a.Interior?.Building;
-        var cache = new Dictionary<CellCoord, PlayerGround.Spot?>();
+        var cache = ground ?? [];
         PlayerGround.Spot? At(CellCoord c)
         {
             if (!cache.TryGetValue(c, out var spot)) cache[c] = spot = PlayerGround.At(world, c, floor);
@@ -225,21 +228,37 @@ public static partial class SocialInteractions
     /// <summary>O motivo de a interação não valer agora entre <paramref name="actor"/> e <paramref name="target"/>; nulo se vale. Não sorteia nada.</summary>
     public static string? Unavailable(WorldState world, SocialCatalog catalog, SocialInteractionDef def, Npc actor, Npc target, long nowMs)
     {
-        if (!actor.IsAlive || !target.IsAlive || actor.Id == target.Id) return Text(catalog, "far", actor, target, "indisponível");
-        if (!InSight(world, catalog, actor, target)) return Text(catalog, "far", actor, target, "longe demais");
-        if (Occupied(world, actor, nowMs, starts: true)) return Text(catalog, "actorBusy", actor, target, "você está no meio de outra coisa"); // #534: sem gênero na frase
-        if (target.CurrentAction == ActionType.Sleep && PlayerTasks.Of(world, target) is null) return Text(catalog, "targetAsleep", actor, target, "{target} está dormindo");
-        if (Occupied(world, target, nowMs)) return Text(catalog, "targetBusy", actor, target, "{target} não está disponível agora");
+        if ((PairRefusal(world, catalog, actor, target, nowMs) ?? DefRefusal(world, catalog, def, actor, target, nowMs)) is not { } no) return null;
+        return no.Reason ?? Text(catalog, no.Key, actor, target, no.Fallback);
+    }
+
+    /// <summary>Uma recusa sem o texto montado: a frase própria da interação ou a chave do texto do catálogo.</summary>
+    private readonly record struct Refusal(string Key, string Fallback, string? Reason = null);
+
+    /// <summary>#583: o que barra o par em qualquer interação (longe, sem visão, ocupado, dormindo): uma conta por par, não por interação.</summary>
+    private static Refusal? PairRefusal(WorldState world, SocialCatalog catalog, Npc actor, Npc target, long nowMs, Dictionary<CellCoord, PlayerGround.Spot?>? ground = null)
+    {
+        if (!actor.IsAlive || !target.IsAlive || actor.Id == target.Id) return new("far", "indisponível");
+        if (!InSight(world, catalog, actor, target, ground)) return new("far", "longe demais");
+        if (Occupied(world, actor, nowMs, starts: true)) return new("actorBusy", "você está no meio de outra coisa"); // #534: sem gênero na frase
+        if (target.CurrentAction == ActionType.Sleep && PlayerTasks.Of(world, target) is null) return new("targetAsleep", "{target} está dormindo");
+        if (Occupied(world, target, nowMs)) return new("targetBusy", "{target} não está disponível agora");
+        return null;
+    }
+
+    /// <summary>O que barra só esta interação, com o par já livre (<see cref="PairRefusal"/>).</summary>
+    private static Refusal? DefRefusal(WorldState world, SocialCatalog catalog, SocialInteractionDef def, Npc actor, Npc target, long nowMs)
+    {
         // #261: o alvo sentado ou usando um móvel só conversa o que o catálogo declara compatível com o uso (quem começa levanta sozinho, como no Sims)
-        if (!def.CompatibleWithUse && Sitting(world, target, nowMs) && !Joins(def, target)) return Text(catalog, "targetUsing", actor, target, "{target} está usando um móvel agora");
+        if (!def.CompatibleWithUse && Sitting(world, target, nowMs) && !Joins(def, target)) return new("targetUsing", "{target} está usando um móvel agora");
         var req = def.Requires;
-        if (req.AdultsOnly && !(Adult(world, catalog, actor) && Adult(world, catalog, target))) return req.Reason ?? Text(catalog, "adults", actor, target, "só entre adultos");
+        if (req.AdultsOnly && !(Adult(world, catalog, actor) && Adult(world, catalog, target))) return new("adults", "só entre adultos", req.Reason);
         var theirs = Rel(world, target, actor);
         if (req.States is { Count: > 0 } states && (StateOf(world, catalog, target, actor) is not { } state || !states.Contains(state.Id)))
-            return req.Reason ?? Text(catalog, "state", actor, target, "a relação de vocês não chega a isso");
-        if ((theirs?.Affection ?? 0) < req.AffectionMin) return req.Reason ?? Text(catalog, "affection", actor, target, "falta afeição");
-        if ((theirs?.Trust ?? 0) < req.TrustMin) return req.Reason ?? Text(catalog, "trust", actor, target, "falta confiança");
-        if (def.Joint is { } joint && FindJoint(world, catalog, joint, actor, target) is null) return Text(catalog, "noPlace", actor, target, "não há onde");
+            return new("state", "a relação de vocês não chega a isso", req.Reason);
+        if ((theirs?.Affection ?? 0) < req.AffectionMin) return new("affection", "falta afeição", req.Reason);
+        if ((theirs?.Trust ?? 0) < req.TrustMin) return new("trust", "falta confiança", req.Reason);
+        if (def.Joint is { } joint && FindJoint(world, catalog, joint, actor, target) is null) return new("noPlace", "não há onde");
         return null;
     }
 
@@ -477,7 +496,7 @@ public static partial class SocialInteractions
         if (partner.Interior is { } inside)
         {
             var spot = SideCell(world, npc, partner, inside) ?? inside.LocalCell; // playtest 11: ao lado, numa célula livre (nunca dentro do chuveiro ou em cima do outro); sem lugar, a mesma
-            if (npc.Interior is { } own && own.Building == inside.Building) npc.MoveWithinBuilding(spot);
+            if (npc.Interior is { } own && own.Building == inside.Building) npc.ChangeFloor(inside.Floor, spot); // #600: ao lado é no andar do outro
             else npc.EnterBuilding(inside.Building, inside.Floor, spot);
         }
         else if (npc.Interior is { Floor.Value: 0 } own && world.FindBuilding(own.Building) is { Position: { } origin } && PlayerGround.InsideBuilding(world, partner) == own.Building.Value)

@@ -11,8 +11,9 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Api.Multiverse;
 
 /// <summary>Quem atravessa com o pedido. <paramref name="PlayerId"/> assume o corpo que chega; <paramref name="ByOrder"/> (admin) não
-/// precisa de meio nem rola; <paramref name="Paid"/>: o poder já foi invocado dentro do mundo, falta só a história ceder.</summary>
-public sealed record Voyager(NpcId Npc, string? PlayerId = null, bool ByOrder = false, bool Paid = false);
+/// precisa de meio nem rola; <paramref name="Paid"/>: o poder já foi invocado dentro do mundo, falta só a história ceder.
+/// <paramref name="Request"/>: o pedido que uma travessia em etapas deixou (#1166): a história já respondeu, e ele diz quem vai junto.</summary>
+public sealed record Voyager(NpcId Npc, string? PlayerId = null, bool ByOrder = false, bool Paid = false, CrossingRequest? Request = null);
 
 // Parte de MultiverseService: a pessoa que atravessa (o corpo, a cápsula, a chegada) e as travessias que o próprio mundo pediu.
 public sealed partial class MultiverseService
@@ -39,6 +40,7 @@ public sealed partial class MultiverseService
     private Outcome<Rolled> Try(WorldState world, Npc npc, Voyager voyager, long? toMs)
     {
         if (voyager.ByOrder) return new Rolled(new CrossingAttempt(ResolutionResult.Success, toMs, 0), null);
+        if (voyager.Request?.Rolled is { } rolled) return new Rolled(rolled, null);
         var ctx = _library.ContextOf(world);
         if (voyager.Paid) return new Rolled(CrossingRoll.Attempt(world, ctx, npc, toMs), null); // quem devolve é CallOff, com o pedido
         if (CrossingMeans.Of(world, npc, jump: toMs is not null) is not { } means)
@@ -73,6 +75,10 @@ public sealed partial class MultiverseService
         _ => null,
     };
 
+    /// <summary>O que dizer a quem chegou: como a passagem saiu e o que não passou por ela.</summary>
+    private static string? Detail(string? passage, List<LeftBehind> lost) =>
+        LeftBehind.Tell(lost) is { } left ? passage is null ? left : $"{passage} {left}" : passage;
+
     private static TickContext ContextOf(WorldState world, BufferingWorldEventSink sink) => new(world, world.Rng, world.Scheduler, sink);
 
     /// <summary>Um universo com o que é preciso para mexer nele: aberto ou parado, a conta é a mesma.</summary>
@@ -80,10 +86,10 @@ public sealed partial class MultiverseService
 
     /// <summary>Tira a pessoa do universo e a põe a caminho de <paramref name="to"/>. A ordem de gravação é a que não perde nem
     /// duplica ninguém numa queda: a origem com a cápsula, o registro com ela a caminho, a origem quitada.</summary>
-    private OpenCrossing Depart(Place origin, Npc npc, UniverseRecord to, long arrivesAtMs)
+    private OpenCrossing Depart(Place origin, Npc npc, UniverseRecord to, long arrivesAtMs, CrossingRequest? request = null)
     {
         var (registry, from, world, ctx, save) = origin;
-        var capsule = Crossing.Leave(world, ctx, npc, to.Seed);
+        var capsule = Crossing.Leave(world, ctx, npc, to.Seed, request);
         save();
         var home = registry.Universes.FirstOrDefault(u => u.Seed == capsule.HomeSeed)?.Id ?? from;
         var crossing = new OpenCrossing(capsule.CrossingId, home, capsule.Home, to.Id, capsule, arrivesAtMs, capsule.SplitAt);
@@ -94,16 +100,26 @@ public sealed partial class MultiverseService
         return crossing;
     }
 
+    /// <summary>Parte quem abriu a passagem e, logo atrás, quem passou junto (#1166), cada um na sua travessia.</summary>
+    private List<OpenCrossing> DepartAll(Place origin, Npc npc, UniverseRecord to, long arrivesAtMs, CrossingRequest? request)
+    {
+        var gone = new List<OpenCrossing> { Depart(origin, npc, to, arrivesAtMs, request) };
+        foreach (var id in request?.With ?? [])
+            if (origin.World.FindNpc(id) is { IsAlive: true, ControllerId: null } other) gone.Add(Depart(origin, other, to, arrivesAtMs, request));
+        return gone;
+    }
+
     /// <summary>Quem estava a caminho chega. Repetir não duplica: quem já está, está.</summary>
-    private static NpcId Receive(WorldState world, TickContext ctx, TravelerCapsule capsule) => Crossing.Here(world, capsule) ?? Crossing.Arrive(world, ctx, capsule).Id;
+    private static NpcId Receive(WorldState world, TickContext ctx, TravelerCapsule capsule, List<LeftBehind>? lost = null) =>
+        Crossing.Here(world, capsule) ?? Crossing.Arrive(world, ctx, capsule, lost).Id;
 
     /// <summary>Troca o universo aberto, com <paramref name="voyager"/> se alguém atravessa. Quem conduz outro corpo aqui o solta pela
     /// regra da saída (o corpo segue a vida dele); a velocidade e a pausa continuam como estavam. Devolve o corpo de quem chegou.
     /// O portão é preso duas vezes, cada uma pelo tempo de uma gravação: na partida e na troca.</summary>
-    private NpcId? Arrive(MultiverseRegistry registry, WorldState origin, Guid id, WorldState world, Voyager? voyager)
+    private NpcId? Arrive(MultiverseRegistry registry, WorldState origin, Guid id, WorldState world, Voyager? voyager, List<LeftBehind>? lost = null)
     {
         Guid from;
-        OpenCrossing? crossing = null;
+        List<OpenCrossing> crossings = [];
         bool own = false;
         var mode = PossessionMode.Common;
         lock (_library.Gate)
@@ -115,15 +131,19 @@ public sealed partial class MultiverseService
                 if (Unfit(origin, voyager, out var npc, out _) is { } unfit) throw new WorldBusyException(unfit);
                 own = voyager.PlayerId is not null && npc!.PlayerCharacterOf == voyager.PlayerId;
                 mode = npc!.ControlMode ?? PossessionMode.Common;
-                crossing = Depart(new Place(registry, from, origin, _library.ContextOf(origin), () => _library.Save(origin)), npc,
-                    registry.Find(id)!, world.CurrentDate.TotalMilliseconds);
+                crossings = DepartAll(new Place(registry, from, origin, _library.ContextOf(origin), () => _library.Save(origin)), npc,
+                    registry.Find(id)!, world.CurrentDate.TotalMilliseconds, voyager.Request);
             }
         }
         NpcId? body = null;
-        if (crossing?.Waiting is { } capsule)
+        if (crossings.Count > 0)
         {
             var sink = new BufferingWorldEventSink();
-            body = Receive(world, ContextOf(world, sink), capsule);
+            foreach (var crossing in crossings)
+            {
+                var arrived = Receive(world, ContextOf(world, sink), crossing.Waiting!, body is null ? lost : null);
+                body ??= arrived; // o primeiro é quem abriu
+            }
             _library.SaveDormant(id, world, sink); // o que aconteceu ao chegar é da história de lá
         }
         lock (_library.Gate)
@@ -131,7 +151,7 @@ public sealed partial class MultiverseService
             SameWorld(origin);
             _players.ReleaseBodiesOnOpen();
             _library.Switch(id, world, _host, _clockFor(world));
-            if (crossing is not null) registry.Arrived(crossing.Id);
+            foreach (var crossing in crossings) registry.Arrived(crossing.Id);
             if (body is { } arrived && voyager!.PlayerId is { } self) _players.Supersede(self, arrived, own); // o outro eu dele, conduzido no save, segue a vida
             _players.ReleaseBodiesOnOpen(); // o save pode ter vindo com alguém conduzido
             if (body is { } mine && voyager!.PlayerId is { } player)
@@ -167,6 +187,12 @@ public sealed partial class MultiverseService
     private void Attend(Place place)
     {
         var (registry, id, world, ctx, save) = place;
+        if (world.CurrentDate is not { Hour: 0, MillisecondOfHour: 0 }) // #1166: no meio do dia, só quem já passou por uma passagem em etapas
+        {
+            Answer(place, world.Multiverse!.Requests.Where(r => r.Rolled is not null));
+            save();
+            return;
+        }
         bool changed = Recover(registry, world, ctx);
         foreach (var crossing in registry.Crossings.Where(c => c.To == id).ToArray())
         {
@@ -180,13 +206,19 @@ public sealed partial class MultiverseService
             }
         }
         Mourn(registry, id, world);
-        foreach (var request in world.Multiverse!.Requests.ToArray())
+        changed |= Answer(place, world.Multiverse!.Requests);
+        if (changed) save();
+    }
+
+    private bool Answer(Place place, IEnumerable<CrossingRequest> requests)
+    {
+        var asked = requests.ToArray();
+        foreach (var request in asked)
         {
-            world.TouchMultiverse().Answered(request);
-            changed = true;
+            place.World.TouchMultiverse().Answered(request);
             Grant(place, request);
         }
-        if (changed) save();
+        return asked.Length > 0;
     }
 
     /// <summary>Dos viajantes que estão em <paramref name="id"/>, os que morreram; e, dos que tinham morrido, os que um poder trouxe de volta (#217).</summary>
@@ -230,7 +262,8 @@ public sealed partial class MultiverseService
     {
         var (registry, id, world, ctx, save) = place;
         if (world.FindNpc(request.Npc) is not { IsAlive: true } npc) return;
-        var target = request.ToMs is null ? Nearest(registry, id, world, npc) : null;
+        var target = request.ToMs is not null ? null
+            : request.ToSeed is { } seed ? registry.Universes.FirstOrDefault(u => u.Seed == seed && u.Id != id) : Nearest(registry, id, world, npc);
         if (request.ToMs is null ? target is null : Full(registry, world.Multiverse!.Rules) is not null)
         {
             CrossingRoll.Fizzle(world, ctx, npc);
@@ -238,7 +271,7 @@ public sealed partial class MultiverseService
         }
         if (npc.ControllerId is { } player && ReferenceEquals(world, _host.Current))
         {
-            var voyager = new Voyager(npc.Id, player, Paid: true);
+            var voyager = new Voyager(npc.Id, player, Paid: true, Request: request);
             var hold = Hold(waits: true);
             var before = Running;
             _calledAway = true;
@@ -252,7 +285,7 @@ public sealed partial class MultiverseService
                     {
                         await before; // o avanço do próprio mundo, se era ele que corria, para nesta virada
                         _calledAway = false;
-                        refused = request.ToMs is { } back ? Jump(back, true, null, request.Source, voyager).Error : await Visit(target!.Id, voyager, job);
+                        refused = request.ToMs is { } back ? Jump(back, true, request.LineName, request.Source, voyager).Error : await Visit(target!.Id, voyager, job);
                     }
                     catch (Exception e) { refused = e.Message; }
                     if (!string.IsNullOrEmpty(refused)) CallOff(world, request, voyager, new MultiverseJobView(job, target?.Id ?? id, "refused", request.AtMs, request.AtMs, request.AtMs, 0, true, false, false, true, refused, npc.Id.Value));
@@ -260,12 +293,12 @@ public sealed partial class MultiverseService
             });
             return;
         }
-        var attempt = CrossingRoll.Attempt(world, ctx, npc, request.ToMs);
+        var attempt = request.Rolled ?? CrossingRoll.Attempt(world, ctx, npc, request.ToMs);
         if (!attempt.Opened) return;
         long now = world.CurrentDate.TotalMilliseconds;
         if (target is not null)
         {
-            Depart(place, npc, target, MultiverseRegistry.Across(registry.Find(id)!, now, target));
+            DepartAll(place, npc, target, MultiverseRegistry.Across(registry.Find(id)!, now, target), request);
             return;
         }
         // a hora é a da grade e o nome sai de quem, onde e quando: a mesma linha, viva este mundo aberto ou parado
@@ -273,7 +306,7 @@ public sealed partial class MultiverseService
             registry.Find(id)!.DivergeMs / WorldMillis.PerHour);
         var opened = OpenBranch(registry, id, world, save, aim * WorldMillis.PerHour, null,
             string.Create(CultureInfo.InvariantCulture, $"{request.Source}-{npc.Id.Value}-{world.Seed:x}-{now}"), numbered: false);
-        if (opened.Ok) Depart(place, npc, registry.Find(opened.Value!.Id)!, opened.Value.AtMs);
+        if (opened.Ok) DepartAll(place, npc, registry.Find(opened.Value!.Id)!, opened.Value.AtMs, request);
         else CrossingRoll.Fizzle(world, ctx, npc);
     }
 
@@ -312,7 +345,7 @@ public sealed partial class MultiverseService
         lock (_library.Gate)
         {
             (_job, _jobPlayer) = (job, voyager.PlayerId);
-            GiveBack(world, voyager, new CrossingPrice(request.Costs ?? []));
+            GiveBack(world, voyager, request.Paid);
         }
     }
 

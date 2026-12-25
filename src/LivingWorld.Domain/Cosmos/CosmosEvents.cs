@@ -28,7 +28,8 @@ public sealed class CosmosEvents
 
     /// <summary>Os eventos que tocam a janela [<paramref name="from"/>, <paramref name="to"/>), do que começa antes para o que começa depois.</summary>
     /// <param name="wanted">Filtro por tipo: o que ficar de fora nem é calculado. Nulo = todos.</param>
-    public IReadOnlyList<CosmosEvent> Window(long from, long to, Predicate<CosmosEventKind>? wanted = null)
+    /// <param name="orders">#1179: as ordens dadas às viagens neste mundo.</param>
+    public IReadOnlyList<CosmosEvent> Window(long from, long to, Predicate<CosmosEventKind>? wanted = null, IReadOnlyList<VoyageOrder>? orders = null)
     {
         var found = new List<CosmosEvent>();
         if (to <= from) return found;
@@ -40,7 +41,7 @@ public sealed class CosmosEvents
         if (On(CosmosEventKind.SolarStorm)) Storms(from, to, found);
         if (On(CosmosEventKind.Supernova)) Supernovae(from, to, found);
         if (On(CosmosEventKind.WorldEnd)) Ends(from, to, found);
-        if (On(CosmosEventKind.Arrival)) Arrivals(from, to, found);
+        if (On(CosmosEventKind.Arrival)) Arrivals(from, to, found, orders);
         found.RemoveAll(e => !On(e.Kind) || e.EndMs < from || e.StartMs >= to);
         found.Sort((a, b) => a.StartMs != b.StartMs ? a.StartMs.CompareTo(b.StartMs) : string.CompareOrdinal(a.Id, b.Id));
         return found;
@@ -349,22 +350,52 @@ public sealed class CosmosEvents
     // ---- quem foge ----
 
     /// <summary>#697: quem chega ao planeta do mundo em [<paramref name="from"/>, <paramref name="to"/>) fugindo de um mundo que acabou. O fim pode
-    /// ser de séculos antes: a viagem leva o tempo que a distância pede.</summary>
-    public IReadOnlyList<Castaway> Castaways(long from, long to)
+    /// ser de séculos antes: a viagem leva o tempo que a distância pede. #1179: com nave, só quem o caminho e as ordens dadas deixam chegar.</summary>
+    public IReadOnlyList<Castaway> Castaways(long from, long to, IReadOnlyList<VoyageOrder>? orders = null)
     {
-        if (_rules.Flight.PerEnd <= 0 || to <= from) return [];
+        var found = Fleeing(from, to, orders);
+        found.RemoveAll(c => !c.Arrives || c.EndMs < from || c.EndMs >= to);
+        found.Sort((a, b) => a.EndMs != b.EndMs ? a.EndMs.CompareTo(b.EndMs) : string.CompareOrdinal(a.Id, b.Id));
+        return found;
+    }
+
+    /// <summary>#1179: as viagens em curso no instante, cheguem ou não, na ordem da partida.</summary>
+    public IReadOnlyList<Castaway> Underway(long ms, IReadOnlyList<VoyageOrder>? orders = null)
+    {
+        var found = Fleeing(ms, ms + 1, orders);
+        found.RemoveAll(c => c.Voyage.DepartMs > ms || c.EndMs <= ms);
+        found.Sort((a, b) => a.Voyage.DepartMs != b.Voyage.DepartMs ? a.Voyage.DepartMs.CompareTo(b.Voyage.DepartMs) : string.CompareOrdinal(a.Id, b.Id));
+        return found;
+    }
+
+    /// <summary>Todos os que podem estar no caminho ou chegar na janela. Viagem com ordem se procura pelo fim de que fugiu: a ordem pode a ter
+    /// estendido além de qualquer prazo.</summary>
+    private List<Castaway> Fleeing(long from, long to, IReadOnlyList<VoyageOrder>? orders)
+    {
         var found = new List<Castaway>();
+        if (_rules.Flight.PerEnd <= 0 || to <= from) return found;
         foreach (var d in _rules.Ends.Declared)
             if (Target(d.Target) is { } lost)
-                found.AddRange(Exodus.Flee(_world, End($"end-{d.Id}", lost.System, lost.Body, d.Cause, Day(d.AtDay), d.WarningDays * _world.DayMs), lost.System, lost.Body));
+                foreach (var c in Exodus.Flee(_world, End($"end-{d.Id}", lost.System, lost.Body, d.Cause, Day(d.AtDay), d.WarningDays * _world.DayMs), lost.System, lost.Body))
+                    found.Add(Exodus.Fly(_world, c));
         if (_rules.Ends.PerCentury > 0)
         {
             // quem parte no primeiro aviso pode chegar antes do fim do mundo dele
             long last = FloorDiv(to + (long)(_rules.Ends.MaxWarningDays * DayMs), CenturyMs);
             for (long century = FloorDiv(from - Exodus.LongestMs(_world), CenturyMs); century <= last; century++) found.AddRange(Fled(century));
         }
-        found.RemoveAll(c => c.Voyage.ArriveMs < from || c.Voyage.ArriveMs >= to);
-        found.Sort((a, b) => a.Voyage.ArriveMs != b.Voyage.ArriveMs ? a.Voyage.ArriveMs.CompareTo(b.Voyage.ArriveMs) : string.CompareOrdinal(a.Id, b.Id));
+        if (_rules.Flight.Craft is null) return found;
+        foreach (var order in orders ?? [])
+        {
+            int at = found.FindIndex(c => c.Id == order.Voyage);
+            if (at < 0)
+            {
+                if (_rules.Ends.PerCentury <= 0 || Fled(FloorDiv(order.EndMs, CenturyMs)).FirstOrDefault(c => c.Id == order.Voyage) is not { } far) continue;
+                at = found.Count;
+                found.Add(far);
+            }
+            if (!found[at].Ordered) found[at] = Exodus.Fly(_world, found[at], orders);
+        }
         return found;
     }
 
@@ -375,7 +406,8 @@ public sealed class CosmosEvents
         {
             if (_fled.TryGetValue(century, out var known)) return known;
             var all = new List<Castaway>();
-            foreach (var (end, system, body) in Lost(century * CenturyMs, (century + 1) * CenturyMs)) all.AddRange(Exodus.Flee(_world, end, system, body));
+            foreach (var (end, system, body) in Lost(century * CenturyMs, (century + 1) * CenturyMs))
+                foreach (var c in Exodus.Flee(_world, end, system, body)) all.Add(Exodus.Fly(_world, c));
             return _fled[century] = all;
         }
     }
@@ -425,13 +457,13 @@ public sealed class CosmosEvents
 
     // ---- chegadas ----
 
-    private void Arrivals(long from, long to, List<CosmosEvent> into)
+    private void Arrivals(long from, long to, List<CosmosEvent> into, IReadOnlyList<VoyageOrder>? orders)
     {
         // onde cai quem foge só se sabe no dia: vai para onde houver gente
-        foreach (var c in Castaways(from, to))
+        foreach (var c in Castaways(from, to, orders))
         {
             var e = Arrival(c.Voyage);
-            into.Add(e with { Lat = null, Lon = null, Data = e.Data with { Type = c.End.Data.Type, DiameterM = SizeM(_rules.Flight.Capsule) } });
+            into.Add(e with { StartMs = c.EndMs, EndMs = c.EndMs, Lat = null, Lon = null, Data = e.Data with { PeakMs = c.EndMs, WarningMs = _rules.Flight.Craft?.Glow is { } glow ? c.Passage!.SeenFromMs(glow, _rules.NakedEyeMagnitude) : null, ShipYears = c.AboardYears, Type = c.End.Data.Type, DiameterM = SizeM(_rules.Flight.Capsule), CraterKm = PitKm(SizeM(_rules.Flight.Capsule), ImpactPhysics.HullKgM3, braked: true) } });
         }
         foreach (var v in _rules.Voyages)
             if (Plan(v) is { } voyage) into.Add(Arrival(voyage, v.Name, v.Lat, v.Lon));
@@ -444,6 +476,10 @@ public sealed class CosmosEvents
         foreach (var p in parts ?? []) most = Math.Max(most, Math.Max(p.LengthMm, Math.Max(p.SpanY, p.SpanZ)) / 1000.0);
         return most > 0 ? most : null;
     }
+
+    /// <summary>#904: a cova (km) que uma coisa deste tamanho abre neste planeta; nulo sem tamanho.</summary>
+    public double? PitKm(double? sizeM, double? densityKgM3 = null, bool braked = false) =>
+        sizeM is { } d ? ImpactPhysics.PitKm(d, densityKgM3 ?? _rules.Impacts.DensityKgM3, _world.World.GravityMs2, braked) : null;
 
     public Voyage? Plan(VoyageSpec v)
     {

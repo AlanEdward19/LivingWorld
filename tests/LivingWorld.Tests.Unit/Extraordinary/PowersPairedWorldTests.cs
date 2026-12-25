@@ -106,9 +106,17 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
     private static Dictionary<NpcId, string> People(WorldState world, long tick) => world.Npcs.ToDictionary(n => n.Id, n =>
         $"{n.IsAlive}|{n.Health}|{n.HungerAt(tick)}|{n.ThirstAt(tick)}|{n.SleepAt(tick)}|{n.SocialAt(tick)}|{n.CurrentLocation}|{n.Wallet.Amount}|{n.Personality}");
 
-    /// <summary>Uma pessoa, campo a campo, como ela é gravada.</summary>
-    private static Dictionary<string, string> Traits(Npc npc) =>
-        JsonSerializer.SerializeToNode(npc, WorldSnapshot.SnapshotJsonOptions)!.AsObject().ToDictionary(f => f.Key, f => f.Value?.ToJsonString() ?? "");
+    private static readonly string BlankMind = JsonSerializer.SerializeToNode(LivingWorld.Domain.Cognition.PsycheState.Empty, WorldSnapshot.SnapshotJsonOptions)!.ToJsonString();
+
+    /// <summary>Uma pessoa, campo a campo, como ela é gravada. O que ela sabe que aconteceu (#144) fica de fora: a volta de um morto ou uma briga é
+    /// história que quem viu tem para contar, e não obra da primitiva na mente dela.</summary>
+    private static Dictionary<string, string> Traits(Npc npc)
+    {
+        var saved = JsonSerializer.SerializeToNode(npc, WorldSnapshot.SnapshotJsonOptions)!.AsObject();
+        (saved["Psyche"] as System.Text.Json.Nodes.JsonObject)?.Remove("Heard");
+        if (saved["Psyche"]?.ToJsonString() == BlankMind) saved.Remove("Psyche");
+        return saved.ToDictionary(f => f.Key, f => f.Value?.ToJsonString() ?? "");
+    }
 
     private static string Changed(Dictionary<string, string> before, Dictionary<string, string> after) =>
         string.Join(",", after.Where(f => before.GetValueOrDefault(f.Key) != f.Value).Select(f => f.Key).Order(StringComparer.Ordinal));
@@ -242,8 +250,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             var ctx = new TickContext(world, world.Rng, world.Scheduler);
             var field = OpenField(world, wall: Catalog[i].Prefix == ClimbMechanic.Key); // escalar pede uma parede ao lado
             carrier.ExitBuilding();
-            TeleportMechanic.Move(carrier, field, tick);
-            TeleportMechanic.Move(target, new CellCoord(field.X + 1, field.Y), tick);
+            TeleportMechanic.Move(world, ctx, carrier, field);
+            TeleportMechanic.Move(world, ctx, target, new CellCoord(field.X + 1, field.Y));
             Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, carrier.Id, id).IsSuccess, token);
             if (token.StartsWith("bond.", StringComparison.Ordinal)) // o vínculo pede um par: quem usa cumpre o juramento, o outro o quebra
             {
@@ -343,7 +351,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
         Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, user.Id, id).IsSuccess);
         NpcDeath.Apply(world, ctx, dead, WorldEventKind.Accident);
-        TeleportMechanic.Move(dead, user.CurrentLocation, tick);
+        TeleportMechanic.Move(world, ctx, dead, user.CurrentLocation);
         var before = Traits(user);
 
         var result = ExtraordinaryInvocationEngine.Invoke(world, ctx, new ExtraordinaryInvocation(1, user.Id, id, dead.Id));

@@ -58,8 +58,9 @@ esperam em disco e vivem o que faltou quando alguém os visita. O passado gravad
 | `timeline` | instantes a que dá para voltar, ramos, fatos notáveis e o que atravessou |
 | `jump` | volta a um instante gravado e abre a linha; para a frente, vive o tempo que falta |
 | `enter` | vai a outro universo, simulando antes o que ele deve (andamento em `jobs/{id}` ou `jobs/current`; `DELETE` cancela) |
-| `DELETE universes/{id}`, `collect` | apaga uma linha, ou todas as que nada segura (admin) |
-| `diff`, `preview` | duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado (`playerId`: marca os conhecidos dele); o que se acha num instante, o custo e o risco de ir |
+| `DELETE universes/{id}`, `collect` | apaga uma linha (`?pinned=true`: mesmo fixada), ou todas as que nada segura (admin) |
+| `/admin/events/{id}/rewrite` | reescreve um fato (#62): linha nova antes dele, com quem mandou, quando e qual fato; nasce fixada; `/admin/rewrites` lista |
+| `diff`, `preview` | duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado (`playerId`: marca os conhecidos dele); `/admin/diff` traz também os fatos mais marcantes que só um lado viveu; o que se acha num instante, o custo e o risco de ir |
 
 O viajante chega como um corpo novo, com vínculo para quem ele é lá; em casa consta como sumido e, na volta, retoma
 o próprio corpo. Quem conduz um personagem precisa de um poder ou de um artefato; o admin manda sem rolar. Ramificar uma
@@ -83,16 +84,14 @@ Enquanto a pessoa está fora, o corpo dela em casa não pode ser assumido, e nen
 
 O viajante carrega conhecimento e objetos entre linhas, e é a única testemunha de um mundo
 que ninguém mais viveu. Dá para **visitar** a linha que se abandonou e ver no que deu. A
-perda é permanente: sem fusão de branches, o que ficou para trás ficou.
-
-E o passado continua não sendo confiável — dentro de cada linha, a história segue se
+perda é permanente: sem fusão de branches, o que ficou para trás ficou. E o passado continua não sendo confiável — dentro de cada linha, a história segue se
 degradando em relato. Um viajante que volta a uma linha 50 anos depois encontra livros que
 contradizem a própria memória, e não tem como provar nada.
 
-Conquistadores que operam entre linhas, artefatos que ramificam ao serem usados e cultos
-que veneram uma linha perdida saem tudo do mesmo mecanismo.
+Conquistadores entre linhas, artefatos que ramificam ao serem usados e cultos de uma linha perdida saem do mesmo mecanismo.
 
 ## Ver também
+- [timelines-words.md](timelines-words.md) — quem vem de outro período · [timelines-passages.md](timelines-passages.md) — a travessia que leva tempo
 - [historical-memory.md](historical-memory.md) — inércia histórica e degradação do passado
 - [powers.md](powers.md) — custo, rolagem e falha valem para qualquer potência
 - [time-and-ticks.md](time-and-ticks.md) — relógio, snapshot e agendamento

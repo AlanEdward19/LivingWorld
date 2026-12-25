@@ -2,7 +2,12 @@ namespace LivingWorld.Domain.Invention;
 
 /// <summary>Por que um design não cumpre a sonda: inválido (a natureza não dá a peça), afunda, vira, quebra ou não anda (travessia);
 /// pesado demais para levar ou oco pequeno demais para guardar uma unidade de nada (conter e carregar, AD-147).</summary>
-public enum FailureMode : byte { None = 0, Invalid = 1, Sinks = 2, Capsizes = 3, Breaks = 4, TooSlow = 5, TooHeavy = 6, TooSmall = 7 }
+public enum FailureMode : byte
+{
+    None = 0, Invalid = 1, Sinks = 2, Capsizes = 3, Breaks = 4, TooSlow = 5, TooHeavy = 6, TooSmall = 7, NoEffect = 8, Poisons = 9,
+    /// <summary>#187: não se ouve além da voz.</summary>
+    Faint = 10
+}
 
 /// <summary>O que o avaliador mediu de um design com uma pessoa a bordo (volátil: recomputável do design).</summary>
 public readonly record struct Performance(
@@ -153,6 +158,11 @@ public static partial class PhysicsEvaluator
         var failure = lo * 1000 < (long)rules.SmallestUnitMl() * rules.WaterDensityKgM3 ? FailureMode.Breaks : FailureMode.None;
         return new Containment(failure, innerMl, tightMl, massG, lo, worn, buildMinutes, closedMm3 / 1000);
     }
+
+    /// <summary>#1155: a parte oca <paramref name="i"/> fecha o que está dentro dela? Com a tampa de costume: a resposta não depende do cenário.</summary>
+    public static bool Closes(IReadOnlyList<DesignPart> parts, int i) => parts[i].IsHollow && IsClosed(parts, i, UsualLidCoverPm);
+
+    private static readonly int UsualLidCoverPm = new CargoRules().LidCoverPm;
 
     /// <summary>#176: o oco da parte <paramref name="i"/> fica fechado? O redondo (cabaça, odre, ânfora) já nasce de boca estreita; a caixa
     /// é aberta em cima e só fecha com uma tampa.</summary>

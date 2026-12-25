@@ -48,10 +48,12 @@ internal sealed class PowerArena
     /// <summary>A vila depois de quatro dias, com duas pessoas de casas diferentes em chão aberto (a segunda <paramref name="apart"/> células a leste) e
     /// o poder <paramref name="power"/> na primeira.</summary>
     public static PowerArena Of(ulong seed, string descriptors, string power, int apart = 2, bool player = true, Func<PlayerRules, PlayerRules>? rules = null,
-        LivingWorld.Domain.Cities.CityLayoutRules? layout = null, string block = "")
+        LivingWorld.Domain.Cities.CityLayoutRules? layout = null, string block = "", LivingWorld.Domain.Objects.ObjectCatalog? objects = null, LivingWorld.Domain.History.HistoryRules? history = null,
+        LivingWorld.Domain.Climate.ClimateRules? climate = null, LivingWorld.Domain.Cosmos.CosmosRules? cosmos = null)
     {
         var data = Load(descriptors, block);
-        var (world, _) = ScenarioRunner.Create(seed, 40, extraordinary: data, cityLayout: layout);
+        var (world, _) = ScenarioRunner.Create(seed, 40, extraordinary: data, cityLayout: layout, objectCatalog: objects, historyRules: history, climateRules: climate);
+        if (cosmos is not null) world.UseCosmos(cosmos);
         world.UsePlayers((rules ?? (r => r))(NoPace));
         var sink = new AllEvents();
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: data), sink: sink);
@@ -77,6 +79,18 @@ internal sealed class PowerArena
     {
         if (World.TickDeltaMs != Fine) Assert.True(Service.SetTickDelta(World, "admin", Fine).IsSuccess);
         for (int i = 0; i < ms / Fine; i++) Clock.Tick(World, Fine);
+    }
+
+    /// <summary>Tira de perto de <paramref name="at"/> quem está ao ar livre e não é da cena: quem trabalha no campo tem o corpo no posto dele, e ali um
+    /// estouro o pega (#722).</summary>
+    public void ClearOutdoors(CellCoord at, double meters, params Npc[] keep)
+    {
+        foreach (var npc in World.Npcs.Where(n => n.IsAlive && n.Id != Hero.Id && n.Id != Other.Id && !keep.Contains(n) && PlayerGround.InsideBuilding(World, n) is null).ToList())
+        {
+            var pose = PlayerGround.PoseOf(World, npc);
+            double dx = pose.X - at.X, dy = pose.Y - at.Y;
+            if (Math.Sqrt(dx * dx + dy * dy) * World.Players.CellM <= meters) Place(World, npc, new CellCoord(1, 1));
+        }
     }
 
     public string Hash() => WorldSnapshot.CanonicalHash(World);

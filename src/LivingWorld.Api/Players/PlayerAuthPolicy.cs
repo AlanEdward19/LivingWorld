@@ -20,6 +20,10 @@ public sealed class PlayerAuthPolicy(string? configured, IServer server)
         _ => _public ??= IsPublic(server.Features.Get<IServerAddressesFeature>()?.Addresses ?? []),
     };
 
+    /// <summary>#46: outra máquina pode chegar aqui, então o que grava em disco sem ser de um jogador pede o token de admin. <c>PLAYER_AUTH=local</c>
+    /// afrouxa a sessão do jogador, não isto.</summary>
+    public bool Exposed => configured == "required" || (_public ??= IsPublic(server.Features.Get<IServerAddressesFeature>()?.Addresses ?? []));
+
     /// <summary>Algum endereço de escuta fora de loopback.</summary>
     public static bool IsPublic(IEnumerable<string> addresses) => addresses.Any(address => !IsLoopback(address));
 

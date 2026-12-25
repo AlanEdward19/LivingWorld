@@ -35,8 +35,20 @@ static func solids_of(node: Node) -> Array:
 			out.append([wall.grow(TRIM), SQUARE, wall, []])
 		for tile in roof.tiles:
 			out.append(_roof(tile[0], tile[1], walls))
+		out = out.map(_raised.bind(float(node.get_meta("level", 0.0))))
 	node.set_meta("power_solids", out)
 	return out
+
+
+## #308: a planta guardada no nó é a do plano; o prédio está no patamar do lote dele.
+static func _raised(solid: Array, level: float) -> Array:
+	if level == 0.0:
+		return solid
+	var up := Vector3(0, level, 0)
+	var box: AABB = solid[0]
+	var core: AABB = solid[2]
+	return [AABB(box.position + up, box.size), solid[1], AABB(core.position + up, core.size),
+		solid[3].map(func(water: Plane) -> Plane: return Plane(water.normal, water.d + water.normal.y * level))]
 
 
 static func _roof(mesh: Mesh, at: Transform3D, walls: Array[AABB]) -> Array:
@@ -91,6 +103,11 @@ static func strips(cells: Dictionary) -> Array[Rect2i]:
 	return out
 
 
+## #308: onde o corpo está no mundo. O da casa aberta é filho dela, e ela fica no patamar do lote: a posição dele só vale lá dentro.
+static func at_of(body: Node3D) -> Vector3:
+	return body.global_position if body.is_inside_tree() else body.position
+
+
 ## O que está de pé a até `reach` (u) de `at`: prédios, cercas e postes.
 static func around(at: Vector3, reach: float, buildings: Dictionary, room = null) -> Array:
 	var out: Array = []
@@ -119,8 +136,37 @@ static func around(at: Vector3, reach: float, buildings: Dictionary, room = null
 	return out
 
 
+## #722: o maior retângulo de células livres em volta de `cell`, crescendo um lado de cada vez enquanto `same` valer na fileira inteira.
+static func free_rect(cell: Vector2i, same: Callable) -> Rect2i:
+	var lo := cell
+	var hi := cell
+	var growing := true
+	while growing:
+		growing = false
+		for way: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+			var row: Array = []
+			for i in range(lo.y, hi.y + 1) if way.x != 0 else range(lo.x, hi.x + 1):
+				row.append(Vector2i(hi.x + 1 if way.x > 0 else lo.x - 1, i) if way.x != 0 else Vector2i(i, hi.y + 1 if way.y > 0 else lo.y - 1))
+			if row.all(same):
+				growing = true
+				hi += way if way.x + way.y > 0 else Vector2i.ZERO
+				lo += way if way.x + way.y < 0 else Vector2i.ZERO
+	return Rect2i(lo, hi - lo + Vector2i.ONE)
+
+
+## As células como espaço do mundo, do piso `base` até `top`.
+static func space(cells: Rect2i, base: float, top: float) -> AABB:
+	return AABB(Vector3(cells.position.x * Grid.CELL, base, cells.position.y * Grid.CELL), Vector3(cells.size.x * Grid.CELL, top - base, cells.size.y * Grid.CELL))
+
+
+## As paredes de dentro de uma casa, no formato dos sólidos da rua.
+static func panels(boxes: Array) -> Array:
+	return boxes.map(func(box: AABB) -> Array: return [box.grow(TRIM), SQUARE, box, []])
+
+
 static func _standing(rect: Rect2, height: float) -> Array:
-	var box := AABB(Vector3(rect.position.x, 0, rect.position.y), Vector3(rect.size.x, height, rect.size.y))
+	var center := rect.get_center()
+	var box := AABB(Vector3(rect.position.x, Grid.lift_at(center.x, center.y), rect.position.y), Vector3(rect.size.x, height, rect.size.y))
 	return [box, SQUARE, box, []]
 
 
@@ -278,7 +324,7 @@ static func face_at(node: Node, at: Vector3) -> Dictionary:
 			var away := absf(normal.dot(gap)) + over
 			if away < best - 0.001:
 				best = away
-				var tall := Vector2(maxf(box.end.y - at.y, 0.0), at.y) if solid[1] == SQUARE else Vector2(0.03, 0.06)
+				var tall := Vector2(maxf(box.end.y - at.y, 0.0), at.y - box.position.y) if solid[1] == SQUARE else Vector2(0.03, 0.06)
 				out = {"normal": normal, "room": Vector4(maxf(half + side.dot(gap), 0.0), maxf(half - side.dot(gap), 0.0), tall.x, tall.y)}
 	return out
 
@@ -287,7 +333,7 @@ static func face_at(node: Node, at: Vector3) -> Dictionary:
 static func _edges(node: Node, wish: Variant) -> Array:
 	var roof: Dictionary = node.get_meta("roof")
 	var out: Array = []
-	var high: float = roof.base - HOOK_DOWN
+	var high: float = roof.base - HOOK_DOWN + float(node.get_meta("level", 0.0))
 	if wish != null:
 		high = minf(high, wish.y)
 	for solid in solids_of(node):

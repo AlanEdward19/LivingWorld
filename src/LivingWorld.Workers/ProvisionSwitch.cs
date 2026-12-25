@@ -22,6 +22,8 @@ public static class ProvisionSwitch
         if (raw.Contains("-haul", StringComparison.Ordinal)) { rules = rules with { LandVehicles = false }; changed = true; }
         // #176: +cargo liga a carga como coisa física (peça num lugar só, tampa, material, peixe)
         if (raw.Contains("+cargo", StringComparison.Ordinal)) { rules = new LivingWorld.Domain.Invention.CargoRules().ApplyTo(rules); changed = true; }
+        // #179: +haul liga a carga puxada (piso, tração animal, frete e desgaste); pede +cargo
+        if (raw.Contains("+haul", StringComparison.Ordinal) && rules.Cargo is not null) { rules = rules with { Haul = new LivingWorld.Domain.Invention.HaulRules() }; changed = true; }
         // AD-165 (correções #13): LW_PULL=N troca a força humana sustentada puxando
         if (int.TryParse(Environment.GetEnvironmentVariable("LW_PULL"), System.Globalization.CultureInfo.InvariantCulture, out int pull))
         { rules = rules with { HumanPullN = pull }; changed = true; }
@@ -50,6 +52,16 @@ public static class ProvisionSwitch
             };
             changed = true;
         }
+        // #177: LW_CHEMISTRY=on liga a química (remédio e contraceptivo); um número é a aceitação (‰) de não querer filhos
+        if (Environment.GetEnvironmentVariable("LW_CHEMISTRY") is { Length: > 0 } chemistry && chemistry != "off")
+        {
+            var c = new LivingWorld.Domain.Invention.ChemistryRules();
+            if (int.TryParse(chemistry, System.Globalization.CultureInfo.InvariantCulture, out int acceptance)) c = c with { AcceptancePm = acceptance };
+            rules = rules with { Chemistry = c };
+            changed = true;
+        }
+        // #187: LW_SIGNALS=on liga a informação à distância (o recado viaja), para o pareado
+        if (Environment.GetEnvironmentVariable("LW_SIGNALS") == "on") { rules = rules with { Signals = LivingWorld.Domain.Invention.SignalRules.Default }; changed = true; }
         return changed ? rules : null;
     }
 

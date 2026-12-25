@@ -176,7 +176,10 @@ public class EconomyDepthScenarioTests
     /// (AD-128). O efeito real é mais fraco que o artefato: 16 de 20 seeds, limiar em 15 (acaso: 2%).
     /// AD-132: o poço fraco passou de 3 para 2 de água por trabalhador. Com habilidade por idade e uso, o lavrador do
     /// início sabe ~50–70 (não ~100 em um ano), a fazenda do controle já não enche o estoque de água e o preço mal se
-    /// distingue com 3 (5/20 seeds); o ofício também prende quem sabe outra coisa. Com 2 o sinal volta a mover gente.</summary>
+    /// distingue com 3 (5/20 seeds); o ofício também prende quem sabe outra coisa. Com 2 o sinal volta a mover gente.
+    /// #468: 55 pessoas nos dois braços (eram 40). No mapa em metros a ida ao trabalho leva minutos, não horas: o lavrador passa 7,6 h por dia no posto
+    /// (eram 5,0) e tira 50% mais água, e com 40 pessoas o poço de 2 quase não falta (37 de 39 vivos; eram 22). Com 55 ele volta a ser fraco (38 de 54
+    /// vivos, água a 4,2) e a fatia cresce em 20 de 20 seeds. A fazenda está cheia nos dois mapas: a fatia sobe porque ela se mantém com menos gente.</summary>
     [Fact]
     public void A_weak_well_raises_the_share_of_people_working_the_farm_above_the_control()
     {
@@ -195,8 +198,8 @@ public class EconomyDepthScenarioTests
                 node["Theft"] = new JsonObject { ["Enabled"] = false };
                 node["Crime"] = new JsonObject { ["Enabled"] = false };
             }
-            var (control, controlClock) = LoadWith(seed, population: 40, Dry);
-            var (dry, dryClock) = LoadWith(seed, population: 40, node =>
+            var (control, controlClock) = LoadWith(seed, population: 55, Dry);
+            var (dry, dryClock) = LoadWith(seed, population: 55, node =>
             {
                 Dry(node);
                 node["Recipes"]!["1"]!["Outputs"] = new JsonObject { ["1"] = 10, ["2"] = 2 }; // AD-132: era 3

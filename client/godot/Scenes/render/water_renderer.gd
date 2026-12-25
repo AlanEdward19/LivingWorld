@@ -32,6 +32,7 @@ const THRESHOLD := 0.75 ## campo acima disto é água: a célula sozinha vira um
 const EDGE := 1.0 / SUB ## dentro da célula seca, o teto do campo cai do limiar (na divisa) a zero nesta distância
 const CHAMFER := 0.4 ## tamanho do chanfro de canto (soma das distâncias ao canto) numa célula seca entre duas vizinhas molhadas
 const LEVEL := -0.05 ## altura da superfície (o chão em volta fica em 0; o leito desce até `-BED`)
+const PRIORITY := -9 ## #926: a água é pintada antes de todo o resto que é transparente: a névoa baixa (`dawn_mist.gd`) passa por cima dela
 const BED := 0.22 ## quanto o leito desce sob a água (a margem desce até ele)
 
 const SHADER := """
@@ -424,6 +425,7 @@ func _water_material(colors: Dictionary) -> ShaderMaterial:
 		_shader.code = SHADER
 	var made := ShaderMaterial.new()
 	made.shader = _shader
+	made.render_priority = PRIORITY
 	made.set_shader_parameter("ice_amount", ice)
 	for key: String in colors:
 		made.set_shader_parameter(key, Palette.muted(colors[key]))
@@ -433,6 +435,11 @@ func _water_material(colors: Dictionary) -> ShaderMaterial:
 func _instance(name_of: String, data: Dictionary, with_material: Material, lift: float) -> MeshInstance3D:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
+	if Grid.hilly(): # #308: a água corre na altura do leito do motor
+		var raised: PackedVector3Array = data.vertices
+		for i in raised.size():
+			raised[i].y += Grid.lift_at(raised[i].x, raised[i].z)
+		data.vertices = raised
 	arrays[Mesh.ARRAY_VERTEX] = data.vertices
 	var normals := PackedVector3Array()
 	normals.resize(data.vertices.size())

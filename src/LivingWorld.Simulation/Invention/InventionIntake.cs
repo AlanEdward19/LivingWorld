@@ -114,6 +114,7 @@ public static class InventionIntake
             if (kind == WorldEventKind.Starvation) world.InventionTally.StarvedAway++; else world.InventionTally.DehydratedAway++;
         }
         Forget(world, dead, tick);
+        ChemistryInvention.Forget(world, dead, tick); // #177
         PersonalCarry.Forget(world, dead, ctx, eventId); // AD-147: o que levava fica com a casa; AD-168: longe dela, no chão
     }
 
@@ -123,6 +124,7 @@ public static class InventionIntake
         var ledger = world.Invention!;
         int mind = ledger.MindIndex(npcId);
         if (mind >= 0) ledger.Minds.RemoveAt(mind);
+        Messages.Forget(world, npcId); // #187
         var forgotten = new List<int>();
         for (int i = ledger.Known.Count - 1; i >= 0; i--)
             if (ledger.Known[i].NpcId == npcId) { forgotten.Add(ledger.Known[i].DesignId); ledger.Known.RemoveAt(i); }

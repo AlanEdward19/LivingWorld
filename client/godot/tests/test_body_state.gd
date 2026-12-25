@@ -160,7 +160,7 @@ func test_vomiting_kneels_in_front_of_the_toilet_facing_it_and_medicine_drinks_a
 	check(absf(wrapf(actor.rotation.y - seat_yaw - PI, -PI, PI)) < 0.05, "de frente para o vaso")
 	var ahead := Vector3(sin(seat_yaw), 0, cos(seat_yaw))
 	check((actor.position - seat).dot(ahead) > Grid.units(0.3), "ajoelhado diante do vaso, não sentado nele")
-	check(absf(actor._rig._pelvis.position.y - UseMotion.KNEEL_HIP) < 0.04, "de joelhos (%.3f)" % actor._rig._pelvis.position.y)
+	check(absf(actor._rig._pelvis.position.y - UseMotion.kneel_hip(actor)) < 0.04, "de joelhos (%.3f)" % actor._rig._pelvis.position.y)
 	check(actor._body.rotation.x > 0.7, "debruçado sobre o vaso")
 	view.free()
 	# o corpo do jogador: o motor manda a pose do uso (`busy.pose`) e o lugar; o cliente só desenha
@@ -171,7 +171,7 @@ func test_vomiting_kneels_in_front_of_the_toilet_facing_it_and_medicine_drinks_a
 	body.set_detail(true)
 	body.set_use_motion(UseMotion.for_kind("use:vomit"))
 	_settle(body)
-	check(absf(body._rig._pelvis.position.y - UseMotion.KNEEL_HIP) < 0.04, "o corpo do jogador de joelhos (%.3f)" % body._rig._pelvis.position.y)
+	check(absf(body._rig._pelvis.position.y - UseMotion.kneel_hip(body)) < 0.04, "o corpo do jogador de joelhos (%.3f)" % body._rig._pelvis.position.y)
 	body.free()
 	var sink := _view([[home.sink, Vector2i(2, 2)]], [_occupant(8, null, "sink", "medicine")])
 	var taker = sink.occupant_nodes[8]
