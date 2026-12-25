@@ -179,6 +179,15 @@ public static partial class PowerMobility
                 if (Barred(nx, ny, 0))
                 {
                     double t = (v0 - speed) / brake;
+                    if (brakeG is not null && Along(nx, ny) is var (wx, wy)) // #1163: quem freia raspando na parede segue ao longo dela, como corria
+                    {
+                        if (t > 0) End(ThrownLegKind.Slide, t);
+                        (v0, done) = (speed * Math.Abs(wx + wy), 0);
+                        (ux, uy) = (Math.Sign(wx), Math.Sign(wy));
+                        total = v0 * v0 / (2 * brake);
+                        continue;
+                    }
+                    if (brakeG is not null) speed /= Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc)); // o mesmo que a batida de frente (HighSpeed.Hit)
                     hit = inside ?? BuildingGroundIndex.Covering(world, CellOf(nx, ny)) ?? Touching(nx, ny);
                     Shock(speed, hit, null, t);
                     End(ThrownLegKind.Slide, Math.Max(0.05, t), wall: true);
@@ -199,6 +208,11 @@ public static partial class PowerMobility
             }
             if (total > 0) End(ThrownLegKind.Slide, v0 / brake);
         }
+
+        // barrado na diagonal: o lado em que ainda se passa, se o rumo ia bastante para lá
+        (double X, double Y)? Along(double nx, double ny) =>
+            ux != 0 && uy != 0 && !HighSpeed.HeadOn((int)(ux * 1000)) && !Barred(nx, y, 0) ? (ux, 0)
+            : ux != 0 && uy != 0 && !HighSpeed.HeadOn((int)(uy * 1000)) && !Barred(x, ny, 0) ? (0, uy) : null;
 
         Building? Touching(double nx, double ny)
         {

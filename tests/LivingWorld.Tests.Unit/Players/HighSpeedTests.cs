@@ -169,6 +169,41 @@ public class HighSpeedTests
         Assert.True(X(a) > start.X + 10);
     }
 
+    [Theory]
+    [InlineData(940, 342)]
+    [InlineData(766, 643)]
+    public void Letting_go_while_brushing_a_wall_slides_along_it_unhurt(int dx, int dy)
+    {
+        var a = Arena();
+        var start = Field(a);
+        Raise(a, new CellCoord(start.X, start.Y + 1), 30, 3, 1);
+        Run(a, dx, dy, 10);
+        double at = X(a);
+        a.Service.Walk(a.World, "alan", 0, 0);
+        a.Fast(3000);
+        Assert.True(a.Hero.IsAlive);
+        Assert.Equal(100, a.Hero.Health);
+        Assert.True(X(a) > at + 1, $"{at} a {X(a)}");
+        Assert.True(a.Service.Walk(a.World, "alan", 1000, 0).IsSuccess);
+    }
+
+    [Fact]
+    public void Letting_go_at_the_last_moment_never_hurts_more_than_running_into_the_wall()
+    {
+        double Health(bool lets)
+        {
+            var a = Arena(Power("corredor", "\"movement.sprint:18\", \"attribute.reaction-speed:2\"", mode: "Passive"));
+            var start = Field(a);
+            Raise(a, new CellCoord(start.X + 12, start.Y - 3), 4, 7, 1);
+            for (int i = 0; i < 60 && X(a) < start.X + 11 && !Impacts.Down(a.World, a.Hero); i++) Run(a, 1000, 0, 1);
+            if (lets) a.Service.Walk(a.World, "alan", 0, 0);
+            else Run(a, 1000, 0, 60);
+            a.Fast(4000);
+            return a.Hero.IsAlive ? a.Hero.Health : 0;
+        }
+        Assert.InRange(Health(lets: true), Health(lets: false), 100);
+    }
+
     [Fact]
     public void Whoever_is_in_the_way_is_run_over_and_so_is_the_runner()
     {
