@@ -44,7 +44,7 @@ passa fome; o ano médio tem 9% menos gente, porque quem quer o ofício ou a ofi
 
 ## O peso da família e o corpo conduzido
 `FamilyWeight` é 0,5 (0 é cada um por si, 1 é a casa mandar): decidido pela orquestração, por delegação do dono, reversível. Enquanto alguém conduz o corpo, a vontade
-não casa, não parte nem abre negócio; ao largar, volta a valer. Vê-la e trocá-la na tela é issue própria. A aspiração coletiva é das issues #116 e #117.
+não casa, não parte nem abre negócio; ao largar, volta a valer. Vê-la e trocá-la na tela é da #1272. A aspiração coletiva é das issues #116 e #117.
 
 ## Testes
 `Aspirations148Tests` (desligado e vazio, gravação, recusas, corpo antes da meta, turno mais longo, fim com lembrança e biografia, nada fora do despertar) e
