@@ -27,7 +27,7 @@ public static class CareWatch
         Add("thirst", ByDeficit(100 - npc.ThirstAt(hours), time));
         Add("hunger", ByDeficit(100 - npc.HungerAt(hours), time));
         if (npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep) Add("sleep", ByDeficit(100 - npc.SleepAt(hours), time));
-        if (WeatherSystem.RoughNightC(world, npc) is < 0) Add("cold", CareLevel.Danger);
+        if (WeatherSystem.RoughNightC(world, npc) is { } night && night < time.EarlyColdC) Add("cold", night < 0 ? CareLevel.Danger : CareLevel.Early);
         if (npc.ExtraNeeds is not null)
             foreach (var (id, value, _) in CriticalNeeds.Now(world, npc, ms)) // o catálogo: abaixo da linha avisa; na que tira saúde, é perigo
                 if (id is not ("thirst" or "hunger" or "sleep")) Add(id, value < HomeLife.HealthLine(world, id) ? CareLevel.Danger : CareLevel.Early);

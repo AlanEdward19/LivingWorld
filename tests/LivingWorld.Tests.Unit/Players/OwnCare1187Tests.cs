@@ -159,6 +159,7 @@ public class OwnCare1187Tests
 
     [Theory]
     [InlineData("{\"Time\":{\"EarlyNeedDeficit\":0}}", "Players.Time.EarlyNeedDeficit")]
+    [InlineData("{\"Time\":{\"EarlyColdNightC\":-1}}", "Players.Time.EarlyColdNightC")]
     [InlineData("{\"Offers\":{\"AnswerDays\":0}}", "Players.Offers.AnswerDays")]
     [InlineData("{\"Offers\":{\"QuietDays\":-1}}", "Players.Offers.QuietDays")]
     public void A_wrong_value_in_the_scenario_is_refused_with_the_name_of_the_field(string players, string field)

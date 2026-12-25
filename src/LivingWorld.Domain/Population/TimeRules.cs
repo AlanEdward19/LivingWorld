@@ -43,6 +43,13 @@ public sealed record TimeRules
 
     [System.Text.Json.Serialization.JsonIgnore] public int EarlyDeficit => EarlyNeedDeficit ?? Math.Min(60, CriticalNeedDeficit);
 
+    /// <summary>#1187: sensação (°C) da noite ao relento abaixo da qual o personagem próprio sem teto ouve o primeiro aviso do frio, antes da geada
+    /// que mata (abaixo de 0). Nulo = 8.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? EarlyColdNightC { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public double EarlyColdC => EarlyColdNightC ?? 8;
+
     /// <summary>#1187: com um jogador sozinho, o tempo volta a 1× no primeiro aviso e para no perigo do corpo que espera a ordem. Nulo = sim.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? HoldOnDanger { get; init; }

@@ -40,6 +40,7 @@ public static class BodyPeril
         ("thirst", true) => "Você está com sede. Beba água logo.",
         ("hunger", true) => "Você está com fome. Coma logo.",
         ("sleep", true) => "Você está com sono. Procure uma cama.",
+        ("cold", true) => "A noite vai esfriar e você não tem casa. Procure um teto ou um agasalho.",
         ("sleep", false) => "Perigo: o seu corpo está no limite do sono. Durma já.",
         _ => null,
     };

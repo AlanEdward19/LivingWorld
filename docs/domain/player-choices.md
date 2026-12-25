@@ -23,6 +23,9 @@ e **perigo**. O aviso cedo vem em `danger` (com `early`) no `GET /players/{id}/t
 - no aviso cedo, o tempo volta a 1× (quem dorme segue dormindo);
 - no perigo, o pulo e o sono acabam e o tempo para (`heldForCare`); uma ordem, ou mexer no tempo, o solta.
 
+O frio avisa cedo quando a noite ao relento cai abaixo de `Players.Time.EarlyColdNightC` (8 °C). A geada é sorteada e
+age na mesma hora: a primeira sem aviso na véspera só enfraquece o personagem próprio; a seguinte já pode matar.
+
 Cada degrau age uma vez; depois de melhorar, volta a contar. Com mais de um jogador o tempo é de todos: só avisa.
 
 ## Propostas da vida
