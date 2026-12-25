@@ -21,6 +21,7 @@ nome do campo. A vila de código e os mundos do menu ligam. Com o bloco, a cidad
   a encomenda média do mês: contrata no frio e esvazia no verão, sem trocar de gente a cada geada. O pátio já abre com turma.
   O preço segue a procura do dia contra o estoque. A mata é comum: o que o caixa junta acima da reserva é dividido entre a turma do
   mês, não vai ao tesouro da cidade.
+  O lenheiro segue contando como gente da terra: o pátio não dá casa nova a ninguém (a vila crescia 25% a mais quando dava).
 - **Quem o jogador comanda** não é mandado à mata nem paga a lenha.
 - **Render**: com lenha para menos de `RationBelowDays`, a casa queima só parte do que o frio pede.
 

@@ -14,6 +14,9 @@ public static class HearthWorkshop
     /// <summary>A lenha é feita por encomenda (como a ferramenta do ferreiro).</summary>
     public static bool IsFuel(WorldState world, int resourceId) => world.HearthRules is { } rules && rules.FuelResourceId == resourceId;
 
+    /// <summary>O pátio de lenha: serviço de inverno de quem vive da terra, não um ofício que sustenta casa nova.</summary>
+    public static bool IsYard(WorldState world, Workplace workplace) => world.HearthRules is { } rules && workplace.LocationType.Id == rules.Yard.LocationTypeId;
+
     /// <summary>A encomenda de lenha com que a cidade conta nesta estação: a que decide quantos lenheiros há (o corte segue a de hoje).</summary>
     public static long OrderBook(WorldState world, CityId city) => (world.Hearth?.City(city.Value)?.SeasonOrderMilli ?? 0) / 1000;
 
@@ -61,7 +64,7 @@ public static class HearthWorkshop
     /// cidade chegou a guardar um terço da moeda da vila. Falso quando não é um pátio ou não há turma: aí segue o caminho das outras.</summary>
     internal static bool PayCrew(WorldState world, Workplace workplace, long surplus)
     {
-        if (world.HearthRules is not { } rules || workplace.Owner is not null || workplace.LocationType.Id != rules.Yard.LocationTypeId) return false;
+        if (workplace.Owner is not null || !IsYard(world, workplace)) return false;
         var crew = new List<LivingWorld.Domain.Population.Npc>();
         foreach (var id in workplace.Employees)
             if (world.FindNpc(id) is { IsAlive: true } npc) crew.Add(npc);

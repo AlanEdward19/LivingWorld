@@ -152,6 +152,24 @@ public sealed class HearthYardTests
         Assert.DoesNotContain(sent, s => kept.Contains(s.Npc) || alone.Contains(s.House));
     }
 
+    /// <summary>O lenheiro é gente do campo no frio: o pátio não conta como ofício que sustenta uma casa sem terra, e a forja conta.</summary>
+    [Theory]
+    [InlineData(3, false)]
+    [InlineData(2, true)]
+    public void Cutting_wood_in_the_cold_is_not_a_trade_to_marry_on(int trade, bool craft)
+    {
+        var world = ScenarioRunner.Create(1).World;
+        var hand = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) is > 20 and < 40);
+        if (hand.Employer is { } old) world.Workplaces.First(w => w.Id == old).Fire(hand.Id);
+        hand.Fire();
+        var shop = world.Workplaces.First(w => w.LocationType.Id == trade);
+        Assert.True(shop.Hire(hand.Id).IsSuccess);
+        hand.Hire(shop.Id);
+        hand.ChangeTrade(new LivingWorld.Domain.Population.ProfessionType(trade), world.CurrentDate.TotalHours);
+
+        Assert.Equal(craft, LivingWorld.Simulation.Population.Family.Holdings.HasCraft(world, hand));
+    }
+
     /// <summary>A mata é comum: o que o pátio junta acima da reserva é de quem cortou. Sem turma, ou em outra oficina da cidade, vai para o tesouro.</summary>
     [Theory]
     [InlineData(true, true)]
