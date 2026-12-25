@@ -107,6 +107,13 @@ public static class MarriageSystem
             world.MoveHousehold(household, own.Dwelling, own.Location); // a casa ficou vazia: é deles
             return;
         }
+        // #171: quem é dono da casa em que mora casa e fica nela; a mãe viúva e os irmãos que moram com ele ficam também
+        foreach (var (_, home) in new[] { first, second })
+            if (world.FamilyRules.Marriage is not null && home is { } h && world.Titles?.HomeOf(h.Dwelling.Value) is { } title && members.Any(m => m.Id.Value == title.Owner))
+            {
+                world.MoveHousehold(household, h.Dwelling, h.Location);
+                return;
+            }
         if (world.StreetRules.LodgeWithParents && Best(vacated: false) is { } favor)
         {
             world.MoveHousehold(household, favor.Dwelling, favor.Location); // de favor com a família de onde saiu

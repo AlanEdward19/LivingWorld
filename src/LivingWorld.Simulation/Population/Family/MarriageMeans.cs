@@ -6,6 +6,7 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Tenure;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Population.Family;
@@ -15,7 +16,7 @@ namespace LivingWorld.Simulation.Population.Family;
 public sealed class MarriageRound
 {
     internal Dictionary<CityId, int> Land { get; } = [];
-    internal Dictionary<CityId, bool> VacantHouse { get; } = [];
+    internal Dictionary<CityId, List<(HomeTitle? Title, long Rent)>> VacantHouses { get; } = [];
     internal Dictionary<CityId, double> Barn { get; } = [];
     internal Dictionary<long, long> Dowry { get; } = [];
     internal Dictionary<long, double> Willingness { get; } = [];
@@ -23,7 +24,7 @@ public sealed class MarriageRound
     internal void Clear()
     {
         Land.Clear();
-        VacantHouse.Clear();
+        VacantHouses.Clear();
         Barn.Clear();
         Dowry.Clear();
         Willingness.Clear();
@@ -87,30 +88,57 @@ public static class MarriageMeans
         return have >= need || have + DowryOf(world, a, round) + DowryOf(world, b, round) >= need;
     }
 
-    /// <summary>Moedas que o casal precisa para montar casa: o enxoval e, sem casa dele nem vaga na cidade, os dias de trabalho da obra
+    /// <summary>Moedas que o casal precisa para montar casa: o enxoval e, sem casa dele nem uma vazia que o dono lhe ceda (#171), os dias de trabalho da obra
     /// e do material (<c>StreetRules.HouseHours</c>) ao jornal do mundo. O que um dos dois já chefia vem montado.</summary>
     internal static long Need(WorldState world, Npc a, Npc b, bool settled, MarriageRound? round)
     {
         MarriageCustom ca = CustomOf(world, a)!, cb = CustomOf(world, b)!;
         if (settled) return 0;
         double setup = Math.Max(ca.SetupMonths, cb.SetupMonths) * 2 * HouseholdMeans.MonthlyCostPerPerson(world);
-        if ((ca.OwnHome || cb.OwnHome) && world.StreetsOn && world.StreetRules.HouseIsWork && !HasVacantHouse(world, a.City, round))
+        if ((ca.OwnHome || cb.OwnHome) && world.StreetsOn && world.StreetRules.HouseIsWork && !HasHouse(world, a, b, setup, round))
             setup += (world.StreetRules.HouseHours + world.StreetRules.HouseGatherHours) / WorkdayHours * PavingDecision.DayWage(world);
         return (long)setup;
     }
 
-    private static bool HasVacantHouse(WorldState world, CityId city, MarriageRound? round)
+    /// <summary>O casal tem onde montar casa sem obra: um dos dois é dono da casa em que mora (#171), ou há na cidade uma casa vazia e o dono dela
+    /// (um deles, um parente, a comuna ou outro que a alugue pelo que os dois ganham) a cede.</summary>
+    private static bool HasHouse(WorldState world, Npc a, Npc b, double setup, MarriageRound? round)
     {
-        if (round is not null && round.VacantHouse.TryGetValue(city, out bool known)) return known;
+        if (OwnsWhereTheyLive(world, a) || OwnsWhereTheyLive(world, b)) return true;
+        var vacant = VacantHouses(world, a.City, round);
+        if (!world.TenureOn) return vacant.Count > 0;
+        long spare = a.Wallet.Amount + (b.Id == a.Id ? 0 : b.Wallet.Amount) - (long)setup;
+        foreach (var (title, rent) in vacant)
+            if (title is null || HouseMarket.OpenTo(world, title, rent, a, b, spare)) return true;
+        return false;
+    }
+
+    /// <summary>A casa em que <paramref name="npc"/> mora é dele, pelo livro das posses.</summary>
+    internal static bool OwnsWhereTheyLive(WorldState world, Npc npc) => npc.Service is null && npc.Household is { } id
+        && world.FindHousehold(id)?.Dwelling is { } dwelling && world.Titles?.HomeOf(dwelling.Value)?.Owner == npc.Id.Value;
+
+    /// <summary>A família de quem casou mora na casa de um dos dois (#171): não sai dela nem levanta outra; quem morava com o dono fica.</summary>
+    internal static bool OwnsItsHouse(WorldState world, Household household)
+    {
+        if (world.FamilyRules.Marriage is null || household.Dwelling is not { } dwelling || world.Titles?.HomeOf(dwelling.Value) is not { Owner: >= 0 } title) return false;
+        return world.FindNpc(new NpcId(title.Owner)) is { IsAlive: true, Service: null } owner && owner.Household == household.Id;
+    }
+
+    /// <summary>As casas prontas e vazias da cidade, com o dono e o aluguel de hoje.</summary>
+    private static List<(HomeTitle? Title, long Rent)> VacantHouses(WorldState world, CityId city, MarriageRound? round)
+    {
+        if (round is not null && round.VacantHouses.TryGetValue(city, out var known)) return known;
         var tenants = DwellingCapacity.TenantsByBuilding(world);
-        bool vacant = false;
+        var vacant = new List<(HomeTitle?, long)>();
+        double demand = 0;
         foreach (var b in world.Buildings)
-            if (b.City == city && b.UnderWork is null && b.Position is not null && !tenants.ContainsKey(b.Id) && BuildWorks.IsHouseType(world, b.BuildingTypeId))
-            {
-                vacant = true;
-                break;
-            }
-        if (round is not null) round.VacantHouse[city] = vacant;
+        {
+            if (b.City != city || b.UnderWork is not null || b.Position is null || tenants.ContainsKey(b.Id) || !BuildWorks.IsHouseType(world, b.BuildingTypeId)) continue;
+            var title = world.TenureOn ? world.Titles?.HomeOf(b.Id.Value) : null;
+            if (title is not null && demand == 0) demand = HousePricing.Demand(world, city, tenants);
+            vacant.Add((title, title is null ? 0 : HousePricing.RentOf(world, HousePricing.Of(world, b, demand))));
+        }
+        if (round is not null) round.VacantHouses[city] = vacant;
         return vacant;
     }
 

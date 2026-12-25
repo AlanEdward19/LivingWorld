@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Economy.Tenure;
@@ -33,12 +34,25 @@ internal static class Deeds
             {
                 foreach (var w in world.Ground?.Builds ?? []) if (w.Id == workId && Alive(world, w.Owner)) owner = w.Owner;
             }
-            else if (homes.TryGetValue(b.Id, out var home) && Alive(world, home.Head.Value)) owner = home.Head.Value;
+            else if (homes.TryGetValue(b.Id, out var home) && Alive(world, home.Head.Value)) owner = HolderOf(world, home).Value;
             book.Add(new HomeTitle { Building = b.Id.Value, City = b.City.Value, Owner = owner });
             if (!founding) Log(world, ctx, "casa", b.Id.Value, HomeTitle.Commune, owner, "obra", 0, b.City.Value);
         }
         book.Homes.RemoveAll(t => world.FindBuilding(new BuildingId(t.Building)) is null);
     }
+
+    /// <summary>Quem fica com a casa em nome da família: o chefe. #173: se o chefe é uma criança que mora com adultos (na vila que começa, a casa era
+    /// dela aos quatro anos), o adulto da família de menor id.</summary>
+    internal static NpcId HolderOf(WorldState world, Household home)
+    {
+        if (world.FamilyRules.Kin is null || world.FindNpc(home.Head) is not { } head || Grown(world, head)) return home.Head;
+        NpcId? first = null;
+        for (int i = 0; i < home.Members.Count; i++)
+            if ((first is not { } best || home.Members[i].Value < best.Value) && world.FindNpc(home.Members[i]) is { IsAlive: true, Service: null } npc && Grown(world, npc)) first = npc.Id;
+        return first ?? home.Head;
+    }
+
+    internal static bool Grown(WorldState world, Npc npc) => world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != Domain.Population.Body.LifeStage.Child;
 
     /// <summary>A família mais antiga de cada prédio, no dicionário de rascunho do livro (vale até a próxima chamada).</summary>
     public static Dictionary<BuildingId, Household> FirstHouseholds(WorldState world)
@@ -90,10 +104,12 @@ internal static class Deeds
         if (owner == other.Id.Value || other.Spouse?.Value == owner) return true;
         if (world.FindNpc(new NpcId(owner)) is not { } o) return false;
         return o.MotherId == other.Id || o.FatherId == other.Id || other.MotherId == o.Id || other.FatherId == o.Id
-            || (o.MotherId is { } m && other.MotherId == m) || (o.FatherId is { } f && other.FatherId == f);
+            || (o.MotherId is { } m && other.MotherId == m) || (o.FatherId is { } f && other.FatherId == f)
+            || Fatherhood.Role(world, o) == other.Id || Fatherhood.Role(world, other) == o.Id; // #173: o pai que criou é família para a casa
     }
 
-    /// <summary>O dono mora nela, é parente de quem mora, ou nenhum dos dois.</summary>
+    /// <summary>O dono mora nela, é parente de quem mora, ou nenhum dos dois. O criado (#192) não é da família da casa em que serve: nem a casa
+    /// dele passa a ser dela, nem o parentesco dele a deixa morar de graça.</summary>
     public static string TieOf(WorldState world, long owner, Household household)
     {
         if (owner < 0) return "";
@@ -101,6 +117,7 @@ internal static class Deeds
         for (int i = 0; i < household.Members.Count; i++) // por índice: sem enumerador alocado
         {
             var id = household.Members[i];
+            if (world.FindNpc(id) is { Service: not null } servant && servant.Id != household.Head) continue;
             if (id.Value == owner) return "propria";
             if (world.FindNpc(id) is { IsAlive: true } npc) kin |= Kin(world, owner, npc);
         }

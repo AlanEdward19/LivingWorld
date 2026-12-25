@@ -200,6 +200,7 @@ public static class BuildWorks
     {
         if (household.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { } house) return true;
         if (host.GetValueOrDefault(dwelling, household.Id.Value) == household.Id.Value) return false;
+        if (LivingWorld.Simulation.Population.Family.MarriageMeans.OwnsItsHouse(world, household)) return false; // #171: a casa é deles, mesmo que os pais, mais antigos nela, fiquem
         int count = tenants.GetValueOrDefault(dwelling);
         if (count > DwellingCapacity.Of(world, house)) return true;
         // o casal que foi morar de favor com a família de onde saiu (não quem já morava no seu andar de uma casa de vários)

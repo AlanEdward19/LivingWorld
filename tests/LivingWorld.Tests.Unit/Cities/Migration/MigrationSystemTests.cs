@@ -66,15 +66,16 @@ public class MigrationSystemTests
     /// grande demais pra ficar escasso sem centenas de prédios) — <paramref name="width"/>/<paramref
     /// name="height"/> controlam se o mapa fica totalmente ocupado (== bounding box do footprint)
     /// ou com margem livre (maior que a bounding box).</summary>
-    private static WorldState MakeWorldWithTinyMap(CityRules rules, int width, int height, ulong seed, bool kin = false)
+    private static WorldState MakeWorldWithTinyMap(CityRules rules, int width, int height, ulong seed, bool tenure = false)
     {
         var economyRules = EconomyRules.Create(
-            enabled: false, foodResourceId: 1, waterResourceId: 2,
+            enabled: tenure, foodResourceId: 1, waterResourceId: 2,
             capacityByResourceLocation: new Dictionary<(int, int), long>(),
             spoilagePerDayByResource: new Dictionary<int, double>(),
             wageByProfession: new Dictionary<int, long>(),
             priceFloor: new Dictionary<int, long>(), priceCeiling: new Dictionary<int, long>(),
             priceSensitivity: 0.1, demandBaselinePerNpc: new Dictionary<int, double>()).Value!;
+        if (tenure) economyRules = economyRules with { Tenure = TenureRules.Default };
         var map = MapGenerator.Generate(seed, width, height, Math.Max(width, height), TinyCatalog, TinyCostWeights, [])
             .Value ?? throw new InvalidOperationException("mapa de teste inválido — bug no teste, não no gerador");
 
@@ -82,8 +83,7 @@ public class MigrationSystemTests
             ScenarioRunner.DefaultCalendar, seed, map,
             ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules,
             ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules,
-            economyRules: economyRules, cityRules: rules,
-            familyRules: kin ? ScenarioRunner.DefaultFamilyRules : null);
+            economyRules: economyRules, cityRules: rules);
     }
 
     private static void CompletePendingMigrations(WorldState world, int maxHours = 300)
@@ -386,26 +386,31 @@ public class MigrationSystemTests
         Assert.Null(household.PendingRelocationCity);
     }
 
-    /// <summary>#173: com o mapa cheio, todas as vilas estão sem terra; quem já tem casa não muda por isso (mudava todo dia, de lá para cá).
-    /// Sem casa, e com a regra desligada, segue como era.</summary>
+    /// <summary>#171: a casa vazia da outra vila só é teto se o dono a daria a esta família: a da comuna abriga quem não tem casa; a de quem um
+    /// jogador conduz espera por ele, e ninguém pega a estrada por ela.</summary>
     [Theory]
-    [InlineData(true, true, false)]
-    [InlineData(true, false, true)]
-    [InlineData(false, true, true)]
-    public void With_the_kin_rule_who_has_a_house_does_not_leave_a_town_only_because_its_land_ran_out(bool kin, bool housed, bool leaves)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_empty_house_whose_owner_does_not_let_it_is_no_roof_to_move_for(bool conducted)
     {
         int w = ScarcityProbeShape.Max(c => c.X) + 1, h = ScarcityProbeShape.Max(c => c.Y) + 1;
-        var world = MakeWorldWithTinyMap(MakeRules(foodWeight: 1), width: w, height: h, seed: 701, kin: kin);
+        var world = MakeWorldWithTinyMap(MakeRules(foodWeight: 1), width: w, height: h, seed: 701, tenure: true);
         var (origin, destination) = MakeTwoCities(world);
-        world.AddBuilding(new Building(
-            new BuildingId(1), origin.Id, buildingTypeId: 1, completedAtTick: 0,
-            position: new CellCoord(0, 0), orientation: 0));
+        var house = new BuildingId(1);
+        world.AddBuilding(new Building(house, destination.Id, LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId,
+            completedAtTick: 0, position: new CellCoord(0, 0), orientation: 0));
         var (_, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 1000, destinationFood: 0);
-        if (housed) household.LiveIn(new BuildingId(1));
+        var owner = world.Npcs.First(n => n.City == destination.Id);
+        if (conducted) Assert.True(owner.Incarnate("jogador").IsSuccess);
+        world.TitleBook.Add(new LivingWorld.Simulation.Economy.Tenure.HomeTitle
+        {
+            Building = house.Value, City = destination.Id.Value,
+            Owner = conducted ? owner.Id.Value : LivingWorld.Simulation.Economy.Tenure.HomeTitle.Commune,
+        });
 
         new MigrationSystem().Tick(world, MakeCtx(world));
 
-        Assert.Equal(leaves ? destination.Id : null, household.PendingRelocationCity);
+        Assert.Equal(conducted ? null : destination.Id, household.PendingRelocationCity);
     }
 
     [Fact]

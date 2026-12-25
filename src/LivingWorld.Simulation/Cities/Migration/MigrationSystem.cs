@@ -79,7 +79,8 @@ public sealed class MigrationSystem : ISimulationSystem
         // cidade não repetem o scan de mapa inteiro; cachear entre ticks só se aparecer no profiling.
         var scarcityCache = new Dictionary<CityId, bool>();
         var outlook = new MigrationOutlook(world);
-        Dictionary<CityId, int>? emptyHomes = null;
+        Dictionary<CityId, List<Building>>? emptyHomes = null;
+        Dictionary<BuildingId, int>? tenants = null;
         IReadOnlyList<CellCoord>? probe = null;
         bool IsLandScarce(CityId cityId)
         {
@@ -89,7 +90,18 @@ public sealed class MigrationSystem : ISimulationSystem
             scarcityCache[cityId] = scarce;
             return scarce;
         }
-        bool HasRoof(CityId cityId) => (emptyHomes ??= EmptyHomes(world)).GetValueOrDefault(cityId) > outlook.HomesComingTo(cityId);
+        // #171: casa vazia tem dono: só é teto para esta casa a que ele lhe daria (de parente, da comuna, comprada ou alugada)
+        bool HasRoof(CityId cityId, Household household)
+        {
+            if (!(emptyHomes ??= EmptyHomes(world)).TryGetValue(cityId, out var empty)) return false;
+            int open = empty.Count, coming = outlook.HomesComingTo(cityId);
+            if (open <= coming || !world.TenureOn) return open > coming;
+            double demand = Economy.Tenure.HousePricing.Demand(world, cityId, tenants ??= DwellingCapacity.TenantsByBuilding(world));
+            open = 0;
+            foreach (var b in empty)
+                if (Economy.Tenure.HouseMarket.OfferFor(world, household, b, demand) is not null && ++open > coming) return true;
+            return false;
+        }
 
         SafetyCache? safetyCache = null;
         var grownBounds = new Dictionary<CityId, (long Population, CityBounds Bounds)>();
@@ -108,7 +120,7 @@ public sealed class MigrationSystem : ISimulationSystem
 
             // Sem casa e sem chão para fazer uma em lugar nenhum, só uma casa vazia muda a vida dela: se a cidade não tem nenhuma e outra tem
             // (além das que esperam quem já está a caminho), ela vai para lá. Sem casa vazia no mapa, compara as cidades como as outras.
-            bool roofElsewhere = landScarce && !HasRoof(currentCity) && activeCities.Any(c => c.Id != currentCity && HasRoof(c.Id));
+            bool roofElsewhere = landScarce && !HasRoof(currentCity, household) && activeCities.Any(c => c.Id != currentCity && HasRoof(c.Id, household));
 
             City? bestCity = null;
             var safety = safetyCache ??= new SafetyCache();
@@ -119,7 +131,7 @@ public sealed class MigrationSystem : ISimulationSystem
                 ? outlook.FoodLevel(currentCity, household) : 0;
             foreach (var candidate in activeCities)
             {
-                if (candidate.Id == currentCity || (roofElsewhere && !HasRoof(candidate.Id))) continue;
+                if (candidate.Id == currentCity || (roofElsewhere && !HasRoof(candidate.Id, household))) continue;
                 if (leastFood > 0 && outlook.FoodLevel(candidate.Id, household) < leastFood) continue;
                 double score = ScoreOf(world, rules, household, candidate.Id, safety, outlook);
                 // Hysteresis: a candidate must beat bestScore by more than HysteresisMargin
@@ -150,9 +162,9 @@ public sealed class MigrationSystem : ISimulationSystem
     }
 
     /// <summary>Casas prontas e sem ninguém, dentro de cada cidade: as que <c>BuildWorks</c> dá a quem está sem casa.</summary>
-    private static Dictionary<CityId, int> EmptyHomes(WorldState world)
+    private static Dictionary<CityId, List<Building>> EmptyHomes(WorldState world)
     {
-        var empty = new Dictionary<CityId, int>();
+        var empty = new Dictionary<CityId, List<Building>>();
         var bounds = new Dictionary<CityId, CityBounds>();
         foreach (var b in world.Buildings)
         {
@@ -161,7 +173,9 @@ public sealed class MigrationSystem : ISimulationSystem
             if (world.HouseholdsIn(b.Id).Any(h => !h.IsEmpty) || world.FindActiveCity(b.City) is not { } city) continue;
             if (!bounds.TryGetValue(city.Id, out var limits))
                 bounds[city.Id] = limits = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
-            if (limits.Contains(at)) empty[city.Id] = empty.GetValueOrDefault(city.Id) + 1;
+            if (!limits.Contains(at) || LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id)) continue;
+            if (!empty.TryGetValue(city.Id, out var list)) empty[city.Id] = list = [];
+            list.Add(b);
         }
         return empty;
     }
