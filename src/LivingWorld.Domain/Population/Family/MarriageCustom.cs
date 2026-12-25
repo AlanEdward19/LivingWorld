@@ -114,14 +114,15 @@ public sealed record ServiceCustom
     /// <summary>Idade em que quem ainda serve volta à casa dele.</summary>
     public int LeaveAge { get; init; } = 30;
 
-    /// <summary>Chance por ano de o jovem de temperamento médio, de casa cheia e sem trabalho, procurar uma casa para servir.</summary>
-    public double Leaning { get; init; } = 0.7;
+    /// <summary>Chance por ano de o jovem de temperamento médio, de casa cheia e sem trabalho, procurar uma casa para servir. Com ela, perto de
+    /// 60% dos 15 aos 24 anos servem (Kussmaul 1981).</summary>
+    public double Leaning { get; init; } = 0.2;
 
     /// <summary>Soldada: parte do menor salário do mundo, além de cama e comida.</summary>
     public double WageShare { get; init; } = 0.35;
 
-    /// <summary>Criados que uma casa toma, no máximo.</summary>
-    public int MaxPerHouse { get; init; } = 2;
+    /// <summary>Criados que uma casa de muita precisão toma, no máximo; a de pouca toma um.</summary>
+    public int MaxPerHouse { get; init; } = 4;
 
     public static ServiceCustom Default { get; } = new();
 

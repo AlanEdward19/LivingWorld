@@ -246,6 +246,33 @@ public class MarriageCustomTests
         Assert.Equal(WorldSnapshot.Serialize(world), WorldSnapshot.Serialize(reopened));
     }
 
+    /// <summary>Onde há criado costuma haver mais de um (Laslett: perto de 2 por casa que tem): a casa de muita precisão toma quantos sustenta, até
+    /// o limite do costume; a de pouca, um só, também no ano seguinte.</summary>
+    [Fact]
+    public void The_house_in_great_need_takes_several_servants_and_the_one_in_little_need_only_one()
+    {
+        var world = World(new MarriageCustom { Service = new ServiceCustom { Leaning = 1, MaxPerHouse = 3 } });
+        int childMax = world.LifeStageRules.ChildMaxAge;
+        int Kids(Household h) => h.Members.Count(id => world.FindNpc(id)!.AgeYears(world.CurrentDate) <= childMax);
+        var plain = Homes(world).Where(h => h.Dwelling is not null && !world.Workplaces.Any(w => w.Owner == h.Head)
+            && h.Members.All(id => world.FindNpc(id) is { } m && (id == h.Head || world.FindNpc(h.Head)!.Spouse == id || m.AgeYears(world.CurrentDate) <= childMax))).ToList();
+        var little = plain.First(h => Kids(h) <= 1 && h.Members.All(id => world.LifeStageRules.LifeStageOf(world.FindNpc(id)!.AgeYears(world.CurrentDate) + 2) != LivingWorld.Domain.Population.Body.LifeStage.Elder));
+        var great = plain.First(h => h.Id != little.Id);
+        while (Kids(little) < 1) Person(world, Sex.Male, 4, little);
+        while (Kids(great) < 3) Person(world, Sex.Male, 4, great);
+        foreach (var home in new[] { little, great }) world.FindNpc(home.Head)!.CreditWallet(new Money(500_000));
+        var full = Homes(world).First(h => h.Id != little.Id && h.Id != great.Id);
+        for (int i = 0; i < 40; i++) Person(world, i % 2 == 0 ? Sex.Female : Sex.Male, 15 + i % 4, full);
+        int Serving(Household h) => h.Members.Count(id => world.FindNpc(id) is { IsAlive: true, Service: not null });
+
+        for (int year = 0; year < 2; year++)
+        {
+            world.CurrentDate = world.CurrentDate.AddYears(1);
+            new ServiceSystem().Tick(world, Ctx(world));
+            Assert.Equal((3, 1), (Serving(great), Serving(little)));
+        }
+    }
+
     private static void Jail(WorldState world, Npc npc) => LivingWorld.Simulation.Crime.CourtCustody.Put(
         world, npc, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, npc.CurrentLocation, null, world.CurrentDate.TotalHours);
 

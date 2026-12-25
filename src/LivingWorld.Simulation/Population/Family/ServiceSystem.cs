@@ -119,7 +119,7 @@ public sealed class ServiceSystem : ISimulationSystem
     {
         public Household Home { get; } = home;
         public Npc Head { get; } = head;
-        public double Need { get; set; } = need;
+        public double Need { get; } = need;
         public int Room { get; set; } = room;
     }
 
@@ -139,7 +139,6 @@ public sealed class ServiceSystem : ISimulationSystem
             }
             if (best is null) continue;
             best.Room--;
-            best.Need *= 0.5;
             Begin(world, ctx, npc, best.Home, best.Head);
         }
     }
@@ -170,13 +169,13 @@ public sealed class ServiceSystem : ISimulationSystem
                 else if (world.LifeStageRules.LifeStageOf(age) == LifeStage.Elder) frail++;
                 else if (m.Id != head.Id && m.Id != head.Spouse && !held) hands++;
             }
-            double need = 0.3 * Math.Min(3, kids) + 0.4 * Math.Min(2, frail) + (hands == 0 ? 0.4 : 0) - 0.4 * serving;
+            double need = 0.3 * Math.Min(3, kids) + 0.4 * Math.Min(2, frail) + (hands == 0 ? 0.4 : 0);
             if (hands == 0 && owners?.Contains(head.Id) == true) need += 0.4; // #173: mestre sem aprendiz
             if (need < 0.5) continue;
             double year = months * (board + Wage(world, custom));
             double spare = purse - HostReserveMonths * board * living - serving * year;
-            int room = (int)Math.Min(custom.MaxPerHouse - serving, Math.Floor(spare / year));
-            if (room > 0) hosts.Add(new Host(home, head, need, need >= 1 ? room : 1));
+            int room = (int)Math.Min((need >= 1 ? custom.MaxPerHouse : 1) - serving, Math.Floor(spare / year)); // pouca precisão, um só; muita, quantos a casa sustenta: onde há criado costuma haver mais de um
+            if (room > 0) hosts.Add(new Host(home, head, need, room));
         }
         hosts.Sort((a, b) => a.Home.Id.Value.CompareTo(b.Home.Id.Value));
         return hosts;
