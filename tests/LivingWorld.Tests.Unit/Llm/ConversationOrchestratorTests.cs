@@ -35,7 +35,7 @@ public class ConversationOrchestratorTests
         continuityBonus: 0, homelessSleepEfficiency: 0.5).Value!;
 
     private static LlmRules MakeLlmRules() => LlmRules.Create(
-        hostileTrustThreshold: 20,
+        hostileGrudge: 20,
         actionCompatibility: Enum.GetValues<ActionType>().ToDictionary(a => a, _ => ConversationCompatibility.Compatible)).Value!;
 
     private static (WorldState World, TickContext Ctx, Npc Npc, ConversationSessionStore Store, ConversationSession Session) Build()

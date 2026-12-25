@@ -102,7 +102,7 @@ public class FishingOutingTests
         var others = world.Npcs.Where(n => n.IsAlive && n.Household is { } h && h != home.Id).ToList();
         foreach (var other in others)
         {
-            other.CreditWallet(new Money(500)); // todos podem pagar: só a condução muda a cena
+            other.CreditWallet(new LivingWorld.Domain.Shared.Money(500)); // todos podem pagar: só a condução muda a cena
             Assert.True(other.Incarnate($"jogador-{other.Id.Value}").IsSuccess);
         }
         var before = others.ToDictionary(n => n.Id, n => n.Wallet.Amount);

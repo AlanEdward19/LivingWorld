@@ -60,7 +60,7 @@ public class OwnCare1187Tests
         if (own.Npc.SleepAt(now) < 5) own.Npc.SetSleep(15, now);
         if (own.Npc.ExtraNeeds is { } extra)
             foreach (var (id, need) in extra.ToList())
-                if (need.ValueAtMs(ms) < 5) own.Npc.SetExtraNeed(id, new LazyNeed(15, need.DecayRatePerHour, now));
+                if (need.ValueAtMs(ms) < 5) own.Npc.SetExtraNeed(id, new LazyNeed(15, ms, need.DecayRatePerHour));
         if (own.Npc.Health < 50) own.Npc.SetHealth(50);
     }
 
@@ -146,7 +146,7 @@ public class OwnCare1187Tests
             {
                 if (!warned) Assert.Equal(1, host.EffectiveSpeed(own.World)); // o primeiro aviso traz o tempo a 1×
                 warned = true;
-                Assert.Contains(BodyPeril.Of(own.World, own.Npc), d => d.Early);
+                Assert.Contains(BodyPeril.Of(own.World, own.Npc) ?? [], d => d.Early);
                 host.SetPlayerSpeed(300); // o jogador insiste em correr
             }
         }

@@ -105,7 +105,7 @@ public class LivingInteractionSurfaceTests
     {
         var (world, npc, _) = TwoNpcs();
         var llmRules = LlmRules.Create(
-            hostileTrustThreshold: 10,
+            hostileGrudge: 20,
             actionCompatibility: Enum.GetValues<ActionType>().ToDictionary(
                 a => a, a => a == ActionType.Sleep ? ConversationCompatibility.Forbidden : ConversationCompatibility.Compatible)).Value!;
         var ctx = new TickContext(world, new WorldRngRegistry(world.Seed), new EventScheduler());
@@ -133,7 +133,7 @@ public class LivingInteractionSurfaceTests
     {
         var (world, npc, _) = TwoNpcs();
         var llmRules = LlmRules.Create(
-            hostileTrustThreshold: 10,
+            hostileGrudge: 20,
             actionCompatibility: Enum.GetValues<ActionType>().ToDictionary(
                 a => a, a => a == ActionType.Sleep ? ConversationCompatibility.Forbidden : ConversationCompatibility.Compatible)).Value!;
         var ctx = new TickContext(world, new WorldRngRegistry(world.Seed), new EventScheduler());
