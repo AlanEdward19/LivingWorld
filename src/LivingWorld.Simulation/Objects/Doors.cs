@@ -297,8 +297,7 @@ internal static class Doors
     {
         if (Rules(world) is not { } rules || task.Use is not { } use || !rules.PrivateUses.Contains(use) || world.DoorStates is not { } ledger) return;
         long now = world.CurrentDate.TotalMilliseconds;
-        foreach (var mark in ledger.Marks.ToList())
-            if (mark.Building == task.Building && mark.Who == npc.Id.Value && mark.Why == WhyPrivacy)
+        foreach (var mark in ledger.Marks.FindAll(m => m.Building == task.Building && m.Who == npc.Id.Value && m.Why == WhyPrivacy))
                 Set(world, rules, mark.Building, mark.Floor, new WallEdge(new CellCoord(mark.Ax, mark.Ay), new CellCoord(mark.Bx, mark.By)), false, Open, npc.Id.Value, WhyPass, now);
     }
 

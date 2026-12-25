@@ -116,4 +116,34 @@ public static partial class PlayerWalk
 
     [ThreadStatic] private static Dictionary<CellCoord, CellCoord>? _previous;
     [ThreadStatic] private static Queue<CellCoord>? _queue;
+
+    /// <summary>O caminho de <c>Route</c> até <paramref name="to"/> existe e cabe em <paramref name="maxM"/> metros? A mesma busca, sem
+    /// abrir as células de onde a volta já passaria disso (quem está atrás de uma parede fazia a busca varrer a rua toda).</summary>
+    internal static bool Reaches(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, double maxM)
+    {
+        double cellM = Math.Max(0.1, world.Players.CellM);
+        if (from == to) return true;
+        if (Math.Max(Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y)) * cellM > maxM) return false;
+        var own = npc.Interior?.Building;
+        var seen = new HashSet<CellCoord> { from };
+        var queue = new Queue<(CellCoord Cell, int Steps)>();
+        queue.Enqueue((from, 0));
+        while (queue.Count > 0 && seen.Count < 4000)
+        {
+            var (cell, steps) = queue.Dequeue();
+            if (++steps * cellM > maxM) return false; // a fila sai por distância: daqui em diante tudo é longe
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (dx == 0 && dy == 0) continue;
+                    var next = new CellCoord(cell.X + dx, cell.Y + dy);
+                    if (seen.Contains(next) || PlayerGround.TerrainRefusal(world, floor, own, cell, next, at) is not null) continue;
+                    if (next == to) return true;
+                    seen.Add(next);
+                    queue.Enqueue((next, steps));
+                }
+        }
+
+        return false;
+    }
 }

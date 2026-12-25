@@ -35,9 +35,10 @@ public static class BedQuality
         int best = -1;
         double value = 0;
         var pieces = HomeFurniture.Of(home, catalog);
-        for (int i = 0; i < pieces.Count; i++)
+        var beds = PieceIndex.Of(pieces, catalog).Beds;
+        if (beds.Length == 1) return beds[0]; // a única cama é a melhor
+        foreach (int i in beds)
         {
-            if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { } descriptor || !descriptor.UsePoints.Any(p => p.Action == (int)ActionType.Sleep)) continue;
             double v = Value(world, home, i, catalog);
             if (best < 0 || v > value) (best, value) = (i, v);
         }
