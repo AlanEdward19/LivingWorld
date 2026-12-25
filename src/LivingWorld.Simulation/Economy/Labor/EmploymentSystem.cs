@@ -60,6 +60,11 @@ public sealed class EmploymentSystem : ISimulationSystem
         {
             if (WorkplaceThatHires(world, vacancyIndex, npc, needs: needs) is not { } workplace) continue;
             if (LivingWorld.Simulation.Crime.Fame.EmployerRefuses(world, ctx, npc, workplace.Id.Value)) continue; // #165: a má fama
+            if (LivingWorld.Simulation.Players.BodyCare.IsOwn(npc)) // #955: o emprego do personagem próprio é escolha do jogador
+            {
+                LivingWorld.Simulation.Players.LifeOfferActs.AskJob(world, npc, workplace, npc.Profession, null);
+                continue;
+            }
             if (!workplace.Hire(npc.Id).IsSuccess) continue;
             needs.Clear();
             npc.Hire(workplace.Id);

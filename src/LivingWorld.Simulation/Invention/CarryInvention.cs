@@ -79,7 +79,7 @@ internal static class CarryInvention
                 * (0.5 + npc.Personality.Openness / 100.0)
                 * InventionSystem.FreeHours(npc, rules) / 4.0
                 * (0.5 + skill / 100.0);
-            if (rng.NextDouble() >= chance) continue;
+            if (!LivingWorld.Simulation.Players.LifeOfferActs.Tries(world, npc, rng.NextDouble() < chance, 2)) continue; // #1187
 
             if (improveOn > 0 && current.NeedsClosed && FirstKnown(world, npc.Id.Value, rules, closed: true) is { } lidded)
                 InventionSystem.StartBuild(world, npc, lidded, current, now, onCarryMind: true); // já sabe fazer um que fecha
@@ -336,6 +336,7 @@ internal static class CarryInvention
             last = known.NpcId;
             if (world.FindNpc(new NpcId(known.NpcId)) is not { IsAlive: true } teacher || teacher.Household is not { } home) continue;
             var rng = ctx.OneShot($"teach-carry-{teacher.Id.Value}-{now}");
+            if (LivingWorld.Simulation.Players.BodyCare.IsOwn(teacher)) continue; // #1187: ensinar e construir são ordens dele
             if (rng.NextDouble() < rules.TeachChancePm / 1000.0 && InventionSystem.PickLearner(world, teacher, known.DesignId, rng) is { } learner)
                 lessons.Add((learner.Id.Value, teacher.Id.Value, known));
             int mindIndex = ledger.CarryMindIndex(teacher.Id.Value);

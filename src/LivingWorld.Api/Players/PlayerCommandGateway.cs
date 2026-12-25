@@ -34,6 +34,9 @@ public sealed record PlayerTimeView(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<BodyDangerView>? Danger = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BodyLossView? Loss = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BodyLodgingView? Lodging = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? SelfCare = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool HeldForCare = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LifeOfferView>? Proposals = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HomeNoticeView? HomeNotice = null);
 
 /// <summary>A pose do corpo do jogador na resposta de um comando. <c>AirMs</c> (ms no ar) só na resposta do pulo (AD-197u). #248: <c>Seq</c> é o
@@ -275,6 +278,7 @@ public sealed partial class PlayerCommandGateway(
             if (reply.Ok
                 && command.Kind is PlayerCommandKind.Incarnate or PlayerCommandKind.Switch or PlayerCommandKind.Create or PlayerCommandKind.Character)
                 simulation.AdoptRhythm(players);
+            if (reply.Ok && PlayerService.IsOrder(command.Kind, command.Dx != 0 || command.Dy != 0)) simulation.ReleaseCareHold(); // #1187: agiu, o tempo volta
             if (players.Log.Last is { } accepted && !ReferenceEquals(accepted, before)) AppendSince(before);
             if (reply.Ok && command.Kind is (PlayerCommandKind.Incarnate or PlayerCommandKind.Switch or PlayerCommandKind.Logout)) Mind.Forget(playerId);
             if (captive is { } held && reply.Ok) AfterOrder(world, playerId, command, held); // #207: a pessoa presa pensa sobre a ordem
@@ -362,6 +366,8 @@ public sealed partial class PlayerCommandGateway(
             body is null ? null : PlayerBody.GrowthOf(world, body, canSkip, skip is not null), skip?.Grow == true, simulation.SkipHoursPerSecond(world),
             Danger: body is null ? null : BodyPeril.Of(world, body), Loss: body is null ? BodyPeril.LossOf(world, playerId) : null,
             Lodging: body is null ? null : PlayerHome.LodgingOf(world, body),
+            SelfCare: body is not null && BodyCare.IsOwn(body) ? BodyCare.OwnCareOn(world, body) : null, HeldForCare: simulation.HeldForCare && simulation.PlayerPaused(world),
+            Proposals: body is null || LifeOffers.For(world, body) is not { Count: > 0 } asked ? null : asked,
             HomeNotice: body is null ? null : PlayerHome.NoticeOf(world, body)); // #171: o prazo para sair da casa
     }
 
@@ -450,6 +456,15 @@ public sealed partial class PlayerCommandGateway(
         var ahead = hx == 0 && hy == 0 ? new LivingWorld.Domain.Geography.CellCoord(at.X + 1, at.Y)
             : new LivingWorld.Domain.Geography.CellCoord(at.X + hx, at.Y + hy);
         return npc.Interior is null && world.Map.TryGetCell(ahead, out _) ? LivingWorld.Simulation.Players.PlayerWalk.DragOf(world, npc, at, ahead) : null;
+    }
+
+    /// <summary>#1295: por que <paramref name="npcId"/> não quer conversa com quem o jogador conduz; nulo se não há motivo.</summary>
+    public string? HostilityOf(string playerId, long npcId)
+    {
+        lock (library.Gate)
+            return PlayerCommands.ControlledBy(host.Current, playerId) is { } me && host.Current.FindNpc(new NpcId(npcId)) is { } other
+                ? LivingWorld.Simulation.Llm.Hostility.Against(host.Current, other, me, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules)
+                : null;
     }
 
     /// <summary>AD-197d: o que a interação fez, a pose depois dela e, na conversa aceita, a sessão aberta para o chat de sempre.</summary>

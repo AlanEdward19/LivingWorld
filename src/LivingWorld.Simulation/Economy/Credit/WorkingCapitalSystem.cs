@@ -66,13 +66,23 @@ public sealed class WorkingCapitalSystem(LivingWorld.Domain.Population.Skills.Sk
     /// ao caixa. Devolve quanto da falta ele cobriu.</summary>
     private long Borrow(WorldState world, TickContext ctx, CreditRules rules, VentureRules venture, Npc owner, Workplace shop, long due)
     {
-        if (owner.ControllerId is not null) return 0; // #923: empenhar a oficina é de quem conduz; o credor a tomaria no calote
         if (world.Credit?.Loans.Any(l => l.Workplace == shop.Id.Value && l.Purpose == LoanPurpose.Working) == true) return 0;
         if (VentureTrade.Of(world, skillsRules, shop.LocationType.Id) is not { } trade) return 0;
         var plan = VenturePlan.For(world, venture, trade, shop.City, self: shop);
         long capacity = plan.MonthlySales - due;
         long amount = Math.Max(due - shop.Treasury.Amount, (long)Math.Ceiling(rules.WorkingLoanPayrollMonths * due) - shop.Treasury.Amount);
-        if (capacity <= 0 || Lending.Find(world, owner, amount, rules.WorkingTermMonths, collateral: true, capacity) is not { } offer) return 0;
+        if (capacity <= 0 || Lending.Find(world, owner, amount, rules.WorkingTermMonths, collateral: true, capacity, purpose: LoanPurpose.Working) is not { } offer) return 0;
+        if (owner.ControllerId is not null) // #923, #955: empenhar a oficina é de quem conduz; o credor a tomaria no calote
+        {
+            Players.LifeOfferActs.AskPledge(world, owner, shop, offer, capacity);
+            return 0;
+        }
+        return Pledge(world, ctx, owner, shop, offer);
+    }
+
+    /// <summary>Fecha o empréstimo de giro com a oficina em garantia: o que entra vai ao caixa dela.</summary>
+    internal static long Pledge(WorldState world, TickContext ctx, Npc owner, Workplace shop, LoanOffer offer)
+    {
         Lending.Grant(world, ctx, offer, owner, LoanPurpose.Working, shop.Id.Value);
         if (!owner.TryDebitWallet(new Money(offer.Amount)).IsSuccess) return 0;
         shop.CreditTreasury(new Money(offer.Amount));
