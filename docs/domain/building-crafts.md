@@ -5,7 +5,7 @@ Regra: `StreetRules.Crafts` (`BuildingCraftRules`). Nula, ou em mundo sem emerg�
 Código: `src/LivingWorld.Simulation/Cities/Crafts/`.
 
 ## Do começo ao fim
-1. **Partes** são dado do cenário (`Parts`): parede, telhado, abertura, fogo e escoamento no padrão. Cada nível diz quanto abriga do frio e do
+1. **Partes** são dado do cenário (`Parts`): parede, telhado, janela, fogo e escoamento no padrão. Cada nível diz quanto abriga do frio e do
    calor, quanto limpa o ar, quantos andares aguenta e quanto custa. Outro mundo declara outras partes; o motor não conhece nenhuma pelo nome.
 2. **Ideia** (`BuildingCraftSystem`, uma vez por ano por cidade): a chance cresce com o número de pessoas hábeis e com o que a parte vale para
    a casa que mais precisa, e cai com o quadrado do nível. Só se inventa o nível seguinte ao que a cidade já tem.

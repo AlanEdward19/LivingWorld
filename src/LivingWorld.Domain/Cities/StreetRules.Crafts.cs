@@ -19,7 +19,7 @@ public sealed record BuildingCraftRules
     [
         new("parede", "wall", 80, 20, 1, 320, 14),
         new("telhado", "roof", 100, 40, 0, 200, 10),
-        new("abertura", "window", 40, 80, 0, 96, 5),
+        new("janela", "window", 40, 80, 0, 96, 5),
         new("fogo", "hearth", 90, 90, 0, 160, 8),
         new("escoamento", "drain", 0, 150, 0, 160, 6),
     ];
