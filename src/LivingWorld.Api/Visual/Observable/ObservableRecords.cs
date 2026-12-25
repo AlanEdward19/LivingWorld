@@ -51,8 +51,10 @@ public sealed record EmotionsVisual(double Grief, double Fear, double Anger, dou
 /// <summary>Carga pessoal (AD-147): recurso e unidades.</summary>
 public sealed record CarriedVisual(int ResourceId, int Quantity, string? ResourceName = null);
 
-/// <summary>Recipiente que a pessoa levou de casa (AD-157): a peça e o design (forma e material em <c>/designs/{id}</c>).</summary>
-public sealed record HeldObjectVisual(long ItemId, int DesignId);
+/// <summary>Peça que a pessoa levou de casa (AD-157): a peça e o design (forma e material em <c>/designs/{id}</c>). #47 (ADR-0081): <c>Pose</c> é como o
+/// corpo a leva, o nome do ponto de uso (<c>hold</c> na mão, <c>wear</c> nas costas, <c>pull</c> puxada, <c>ride</c> dentro); ausente se não funciona.</summary>
+public sealed record HeldObjectVisual(long ItemId, int DesignId,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Pose = null);
 
 /// <summary>Densidade de uma cidade no escopo Mundo: quantos materializados estão dentro dos limites, quantos ainda são pool, as
 /// ações mais comuns e a temperatura do lugar. O mapa-múndi vê a cidade viva sem receber cada morador. #242: <c>Inside</c> conta quem está dentro dos
@@ -101,7 +103,12 @@ public sealed record FaunaGroupVisual(string Species, int RegionId, int Count, C
 /// <summary>Espólio no chão (AD-168): onde, de quem era, de que casa, unidades, o recipiente e quem foi buscar ou leva.</summary>
 public sealed record LeavingVisual(
     long Id, CellCoord Location, long DeadId, long? HouseholdId, long? HeirHouseholdId, long Tick, long Units,
-    long? ItemId, int? DesignId, long? FetcherId, long? CarrierId);
+    long? ItemId, int? DesignId, long? FetcherId, long? CarrierId)
+{
+    /// <summary>#904: a hora em que caiu do céu; ausente = não veio de lá. Este é mandado também fora do recorte da cidade: a cova se vê de longe.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? FellMs { get; init; }
+}
 
 /// <summary>Objeto inventado (peça feita de um design): casa dona, quem o leva agora, onde está, se está à venda; forma e material
 /// da peça raiz aqui e o resto em <c>/designs/{id}</c>.</summary>

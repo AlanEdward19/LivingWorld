@@ -23,6 +23,16 @@ const NIGHT_DROP := 0.38 ## o brilho da gota de noite (de dia, 1): sem luz próp
 
 ## A gota e o floco: cor lisa, que some rente ao olho e que nunca fica entre a câmera e a casa aberta (o raio que sai do olho, passa pela
 ## gota e entra na caixa da casa: a gota não se desenha).
+const ROOM_RAY := """
+bool enters_room(vec3 from, vec3 ray, vec3 lo, vec3 hi) {
+	vec3 inv = 1.0 / (ray + vec3(1e-6));
+	vec3 a = (lo - from) * inv;
+	vec3 b = (hi - from) * inv;
+	vec3 low = min(a, b);
+	vec3 high = max(a, b);
+	return min(min(high.x, high.y), high.z) >= max(max(max(low.x, low.y), low.z), 0.0);
+}
+"""
 const SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
@@ -33,6 +43,7 @@ uniform vec2 near_fade = vec2(0.0, 0.0);
 uniform vec3 room_min = vec3(0.0);
 uniform vec3 room_max = vec3(0.0);
 varying vec3 wpos;
+ROOM_RAY
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -40,15 +51,8 @@ void fragment() {
 	bool flat_view = PROJECTION_MATRIX[3][3] > 0.5;
 	vec3 ray = flat_view ? -INV_VIEW_MATRIX[2].xyz : normalize(wpos - INV_VIEW_MATRIX[3].xyz);
 	float seen = flat_view || near_fade.y <= 0.0 ? 1.0 : smoothstep(near_fade.x, near_fade.y, -VERTEX.z);
-	if (room_max.y > room_min.y) {
-		vec3 inv = 1.0 / (ray + vec3(1e-6));
-		vec3 a = (room_min - wpos) * inv;
-		vec3 b = (room_max - wpos) * inv;
-		vec3 low = min(a, b);
-		vec3 high = max(a, b);
-		if (min(min(high.x, high.y), high.z) >= max(max(max(low.x, low.y), low.z), 0.0)) {
-			seen = 0.0;
-		}
+	if (room_max.y > room_min.y && enters_room(wpos, ray, room_min, room_max)) {
+		seen = 0.0;
 	}
 	ALBEDO = tint.rgb * glow;
 	ALPHA = tint.a * seen * keep;
@@ -244,7 +248,7 @@ static func _flake_mesh() -> Mesh:
 static func _unshaded(color: Color) -> ShaderMaterial:
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER
+		_shader.code = SHADER.replace("ROOM_RAY", ROOM_RAY)
 	var material := ShaderMaterial.new()
 	material.shader = _shader
 	material.set_shader_parameter("tint", color)
