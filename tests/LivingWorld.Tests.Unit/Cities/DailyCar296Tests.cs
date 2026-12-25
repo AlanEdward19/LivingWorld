@@ -497,6 +497,20 @@ public class DailyCar296Tests
     }
 
     [Fact]
+    public void While_one_is_out_with_the_car_the_other_walks_to_the_market_for_the_empty_pantry()
+    {
+        var (run, home, trip) = Out(hour: 9);
+        var (world, marina, rafael) = (run.World, run.Marina, run.Rafael);
+        var house = world.FindHousehold(marina.Household!.Value)!;
+        foreach (var (resource, held) in house.Stock.ToList()) house.Withdraw(resource, held);
+        rafael.SetHunger(15, world.CurrentDate.TotalHours);
+        Until(run, () => world.Food?.Of(house.Id.Value)?.Trip is not null, 6);
+        Assert.Equal(rafael.Id.Value, world.Food!.Of(house.Id.Value)!.Trip!.Npc);
+        Assert.True(Now(world) < trip.HomeMs, "só foi depois que o carro voltou");
+        Assert.Equal(marina.Id.Value, home.Edit!.Trip!.Driver); // o carro segue com ela: ele foi a pé
+    }
+
+    [Fact]
     public void The_player_of_the_house_is_told_who_took_the_car_and_reads_when_a_trip_is_by_car()
     {
         var run = Couple(body: true, 18, 275);
@@ -795,7 +809,7 @@ public class DailyCar296Tests
         var run = Couple(body: false, 7, 275);
         var (world, npc) = (run.World, run.Marina);
         var home = HomeOf(world, npc);
-        var shop = HomeCommands.Shop(world, home)!;
+        var shop = HomeCommands.Shop(world, world.ObjectCatalog!.Home!)!;
         CellCoord from = HomeFreight.FrontOf(world, home)!.Value.Park, to = HomeFreight.ShopFront(world, shop).Park;
 
         var before = DailyCar.Road(world, npc, from, to, [])!;
@@ -805,9 +819,7 @@ public class DailyCar296Tests
         Assert.Equal(HomeFreight.Path(world, npc, from, to, car), DailyCar.Road(world, npc, from, to, car)); // com um carro parado no meio, a rua é outra
         Assert.DoesNotContain(car.Single(), DailyCar.Road(world, npc, from, to, car)!);
 
-        var wall = world.Buildings.First(b => b.Id != home.Id && b.Id != shop.Building && b.Position is not null);
-        wall.RecordLot(before[before.Count / 2], 0, 0);
-        world.TouchBuildings();
+        world.AddBuilding(new Building(world.NextBuildingIdAndAdvance(), home.City, home.BuildingTypeId, world.CurrentDate.TotalHours, before[before.Count / 2], home.Orientation, shape: home.Shape)); // uma casa nova no meio da rua
         var after = DailyCar.Road(world, npc, from, to, []);
         Assert.NotEqual(before, after);
         Assert.Equal(HomeFreight.Path(world, npc, from, to), after);
