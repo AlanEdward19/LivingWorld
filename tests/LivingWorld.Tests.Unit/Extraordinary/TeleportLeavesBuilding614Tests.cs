@@ -2,6 +2,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.Unit.Extraordinary;
 
@@ -19,7 +20,7 @@ public class TeleportLeavesBuilding614Tests
             .First(c => TeleportMechanic.DestinationError(world, c) is null);
         foreach (var npc in inside)
         {
-            TeleportMechanic.Move(world, npc, free, world.CurrentDate.TotalHours);
+            TeleportMechanic.Move(world, new TickContext(world, world.Rng, world.Scheduler), npc, free);
             Assert.Null(npc.Interior);
             Assert.Equal((free, free), (npc.CurrentLocation, PlayerGround.PoseOf(world, npc)));
         }

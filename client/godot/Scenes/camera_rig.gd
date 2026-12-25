@@ -877,7 +877,7 @@ func _process(delta: float) -> void:
 		# no modo do jogador a câmera cola no corpo (o corpo já anda suave pela previsão); na isométrica, segue devagar
 		var aim := _spot(following)
 		if fx_lifts and following.get("power") != null: # #692: quem voa leva a câmera junto
-			aim.y += following.power.lift * following.scale.y
+			aim += following.power.drawn_at() - following.position # a altura da casa no lote (#308) mais a do poder
 		if scene_framing and framing_with != null and is_instance_valid(framing_with) and framing_with != following:
 			aim = aim.lerp(_spot(framing_with), 0.5) # #246: os dois corpos da interação no quadro
 		target = aim if mode != ISO else target.lerp(aim, clampf(delta * 6.0, 0.0, 1.0))
@@ -943,6 +943,8 @@ func _spring_arm(delta: float) -> void:
 	if now_indoor and not _indoor: # #250: entrou na casa: o olhar de dentro nasce da planta e o braço é refeito com ele
 		_indoor_pitch = float(plan.pitch)
 		plan = plan_third(eye, view_yaw, scene_pitch(), cap, boxes, body_scale(), _in_room, _swing_goal, _talk_limit)
+	if fx_lifts and following != null and following.get("power") != null and following.power.climb != null: # #953
+		plan = following.power.climb.clear_arm(plan, eye, view_yaw, view_pitch, boxes)
 	if now_indoor != _indoor:
 		_trans = INDOOR_TRANSITION_S
 	_in_room = bool(plan.get("room", false))

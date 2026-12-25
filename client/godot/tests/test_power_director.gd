@@ -426,6 +426,33 @@ func test_the_camera_keeps_whoever_flies_in_the_picture() -> void:
 		_end()
 
 
+## #308 com #692: quem a casa em foco desenha está no espaço dela, no patamar do lote. A câmera soma as duas alturas, a do lote e a do voo.
+func test_the_camera_adds_the_lot_height_to_whoever_flies_indoors() -> void:
+	const CameraRig := preload("res://Scenes/camera_rig.gd")
+	for lot in [-1.26, 0.0, 2.4]:
+		_setup()
+		var house := Node3D.new()
+		tree.root.add_child(house)
+		house.position.y = lot
+		actor.reparent(house, false)
+		var rig := CameraRig.new()
+		tree.root.add_child(rig)
+		rig.set_mode(CameraRig.THIRD)
+		rig.follow(actor)
+		rig.fx_lifts = true
+		director.observe(1, actor, _power({"air": {"kind": "flight", "height": 6.0}}), 0.0)
+		for i in 200:
+			director.step(1.0 / 60.0, i * 16.0)
+			actor.advance(1.0 / 60.0)
+			rig._process(1.0 / 60.0)
+		var drawn: Vector3 = house.to_global(actor.power.drawn_at())
+		check(actor.power.lift > 0.5, "o corpo voa dentro da casa (%.2f)" % actor.power.lift)
+		check(rig.target.distance_to(drawn) < 0.01, "lote a %.2f: a câmera mira o corpo (%s, corpo em %s)" % [lot, rig.target, drawn])
+		rig.free()
+		_end()
+		house.free()
+
+
 ## Revisão do #698, D8: num mundo com voo e sem `Presentation` o corpo é desenhado na altura do motor, sem efeito nem pose de forma.
 func test_without_the_block_whoever_flies_is_still_drawn_in_the_air() -> void:
 	_setup()

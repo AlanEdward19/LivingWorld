@@ -103,7 +103,7 @@ public sealed class DimensionMechanic : ExtraordinaryMechanic
                     && other.CurrentLocation == dest
                     && start.GetValueOrDefault(other.Id) != dest);
                 if (occupied) continue;
-                TeleportMechanic.Move(world, npc, dest, ctx.CurrentTick);
+                TeleportMechanic.Move(world, ctx, npc, dest);
             }
         }
     }

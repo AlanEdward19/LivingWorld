@@ -491,7 +491,7 @@ public class ChildCareTests
         Leave(world, mother, far, stay: 9);
         Arrive(world, mother, far);
         var there = new CellCoord(far.X + 6, far.Y + 2);
-        LivingWorld.Simulation.Extraordinary.Mechanics.TeleportMechanic.Move(world, mother, there, world.CurrentDate.TotalHours);
+        LivingWorld.Simulation.Extraordinary.Mechanics.TeleportMechanic.Move(world, Ctx(world), mother, there);
         Assert.Equal((there, mother.Id.Value), (child.CurrentLocation, child.CarriedBy!.Value));
     }
 
