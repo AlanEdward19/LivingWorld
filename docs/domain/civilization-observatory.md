@@ -71,6 +71,9 @@ alguma cidade tenha gente, que ninguém passe da longevidade máxima e que a moe
 `Reference` do mesmo baseline. São ~40 min de CPU por seed, então só a noite da CI roda, em sete shards de até três seeds
 (`reference-seeds`), e o job `reference` lê os arquivos.
 
+Nenhuma oficina dali tem dono, e o lucro vai à cidade. Com `Circulation.CityPurse` (#168) ela o reparte entre as casas. Sem isso o cofre junta
+97% da moeda em 50 anos, o adulto do meio fica com ~50 moedas, ninguém junta para casar (#192) e 6 das 20 vilas acabam entre 246 e 300 anos.
+
 - Rodar uma parte aqui: `LW_REFERENCE_SHARD=0/20 LW_REFERENCE_DIR=<pasta> bash scripts/verify.sh --nightly --only reference` (seed 1).
 - Conferir as 20 corridas de uma pasta: o mesmo comando, só com `LW_REFERENCE_DIR`.
 - Mudou o mundo de propósito: baixe os artefatos `reference-runs-*` de uma noite na branch e rode `bash scripts/refresh-reference.sh <pasta>`.
