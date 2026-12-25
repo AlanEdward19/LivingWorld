@@ -50,7 +50,7 @@ public static class DefaultVillageCentury
 
     /// <summary>#172: trabalho no século: dias por adulto-ano, parte dos adultos sem um dia de trabalho no ano, demitidos e os que voltaram em
     /// 12 meses, e as jornadas contratadas.</summary>
-    public sealed record LaborCentury(double WorkDays, double Idle, int Dismissed, int Returned, int DayJobs);
+    public sealed record LaborCentury(double WorkDays, double Idle, int Dismissed, int Returned, int DayJobs, double[] FreeHandsByYear, int[] DayJobsByYear);
 
     /// <summary>AD-167: o século é simulado neste processo (o <c>verify.sh --full</c> liga <c>LW_PREWARM_SHARED_RUNS</c>). Aí os
     /// leitores fora da categoria Century (<see cref="SkillByAgeScenarioTests"/>, seeds 1..5 no ano 35, e
@@ -241,7 +241,7 @@ public static class DefaultVillageCentury
             Coin = coin.Samples.ToArray(),
             HomeWaresUnits = real.PurchaseTally.HomeWaresUnits,
             Labor = new LaborCentury(labor.WorkDays / Math.Max(1, labor.CountedAdults), labor.IdleAdultYears / (double)Math.Max(1, labor.CountedAdults),
-                labor.Dismissed, labor.Returned, labor.DayJobs),
+                labor.Dismissed, labor.Returned, labor.DayJobs, [.. labor.FreeHandsByYear], [.. labor.DayJobsByYear]),
             Market = new MarketCentury(coin.Samples.ToArray(), wages.PeerSkillPayCorrelation, labor.MobilityCorrelation,
                 labor.OwnersBornIn(poor: true).Children, labor.OwnersBornIn(poor: true).Owners, labor.OwnersBornIn(poor: false).Children, labor.OwnersBornIn(poor: false).Owners),
         };
