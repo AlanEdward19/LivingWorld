@@ -654,6 +654,31 @@ public enum WorldEventKind
     /// <summary>#172: parado há muito, alguém achou vaga em outra cidade e partiu com a casa — payload: <c>npcId|cidadeId|oficinaId|moradores</c>.</summary>
     MovedForWork,
 
+    /// <summary>#168: a casa comprou peças de ferro (faca, panela, ferramenta de quintal) da oficina — payload:
+    /// <c>casaId|oficinaId|recursoId|unidades|moeda</c>.</summary>
+    HomeWaresBought,
+
+    /// <summary>#168: a cidade repartiu parte do que passa da reserva do cofre entre as casas — payload: <c>cidadeId|moeda|moradores|porMorador</c>.</summary>
+    CommonsShared,
+
+    /// <summary>#170: o salário de uma oficina passou por um décimo da tabela do ofício — payload: <c>oficinaId|ofícioId|antesPm|depoisPm</c>
+    /// (milésimos da tabela).</summary>
+    WageChanged,
+
+    /// <summary>#171: uma casa, uma parcela de terra ou uma cota de sócio mudou de dono — payload: <c>bem (casa, terra, cota)|id|deId|paraId|como
+    /// (obra, venda, heranca, partida, penhora)|preço (na cota, a parte em décimos de milésimo)|cidadeId</c>; −1 = a comuna.</summary>
+    PropertyTransferred,
+
+    /// <summary>#171: uma família passou a morar numa casa, ou o trato dela mudou — payload: <c>prédioId|famíliaId|donoId|trato (propria, familia,
+    /// aluguel, abrigo)|aluguel</c>.</summary>
+    HouseOccupied,
+
+    /// <summary>#171: a fazenda pagou a renda do ano ao dono da parcela — payload: <c>parcelaId|donoId|fazendaId|moeda|grão|como</c>.</summary>
+    LandRentPaid,
+
+    /// <summary>#171: a corte mandou pagar uma dívida em parcelas — payload: <c>emprestimoId|tomadorId|credor|saldo|parcela|decisão</c>.</summary>
+    DebtJudged,
+
     /// <summary>#148: alguém passou a querer algo da vida — payload: <c>npcId|tipo|meta|causa (trait:Nome, home, envy, lived:Tipo, chance)|deQuemId (-1 = ninguém)</c>.</summary>
     AspirationFormed,
 

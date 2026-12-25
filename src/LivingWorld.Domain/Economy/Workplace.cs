@@ -92,6 +92,48 @@ public sealed class Workplace
 
     public void SetRationedSale(bool rationed) => RationedSale = rationed;
 
+    /// <summary>#168: quando o celeiro daqui foi reformado pela obra da cidade (guarda melhor o grão até se gastar); 0 = nunca, fora do
+    /// snapshot.</summary>
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long GranaryTick { get; private set; }
+
+    public void RenewGranary(long tick) => GranaryTick = Math.Max(1, tick);
+
+    /// <summary>#170: o que a oficina paga, em milésimos do salário da tabela (1000 = a tabela).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int WagePm => 1000 + WageOffPm;
+
+    /// <summary>A distância da tabela, que é o que o snapshot guarda (0 fica fora dele).</summary>
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int WageOffPm { get; private set; }
+
+    public void SetWagePm(int pm) => WageOffPm = pm - 1000;
+
+    /// <summary>#170: a parte de cada empregado na folha, em volta de 1, pela habilidade e pelo gosto; nulo = todos iguais.</summary>
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SortedDictionary<long, double>? WageShares { get; private set; }
+
+    public double WageShareOf(NpcId npc) => WageShares is { } shares && shares.TryGetValue(npc.Value, out double share) ? share : 1;
+    public void SetWageShare(NpcId npc, double share) => (WageShares ??= [])[npc.Value] = share;
+    public void ClearWageShares() => WageShares = null;
+
+    /// <summary>#170: meses seguidos com mais mãos do que a encomenda paga.</summary>
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int SlackMonths { get; private set; }
+
+    public void SetSlackMonths(int months) => SlackMonths = months;
+
+    /// <summary>#170: o preço da comida a que a freguesia desta venda está acostumada (0 = ainda nenhum).</summary>
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public double UsualFoodPrice { get; private set; }
+
+    public void SetUsualFoodPrice(double price) => UsualFoodPrice = price;
+
     public void SetClosed(bool closed)
     {
         Closed = closed;

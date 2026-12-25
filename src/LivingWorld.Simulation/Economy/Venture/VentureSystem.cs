@@ -71,7 +71,7 @@ public sealed class VentureSystem(SkillsRules skillsRules) : ISimulationSystem
     {
         bool needsWork = npc.Employer is not { } employer || world.FindWorkplace(employer) is not { } job
             || job.PayrollFailed || job.LocationType.Id != trade.LocationTypeId;
-        double opportunity = Math.Min(1.0, plan.Margin * (needsWork && !VenturePlan.HasPaidVacancy(world, trade, npc.City) ? 2 : 1));
+        double opportunity = Math.Min(1.0, plan.Margin * (needsWork && !VenturePlan.HasPaidVacancy(world, trade, npc) ? 2 : 1));
         var p = npc.Personality;
         return rules.MonthlyChance * opportunity * (p.Ambition / 100.0) * (1 - p.RiskAversion / 100.0)
             * LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Push(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Workshop); // #148
