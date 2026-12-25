@@ -211,10 +211,16 @@ public class LifeOffers955Tests
     {
         var (arm, me, _) = Own(pick: w => w.Npcs.First(n => n.IsAlive && n.Household is { } h && w.FindHousehold(h) is { Dwelling: not null } home && home.Head == n.Id
             && w.LifeStageRules.LifeStageOf(n.AgeYears(w.CurrentDate)) is not LifeStage.Child
-            && home.Members.Count(m => w.FindNpc(m) is { IsAlive: true } p && w.LifeStageRules.LifeStageOf(p.AgeYears(w.CurrentDate)) is not LifeStage.Child) == 1
             && w.Ground?.Builds.Exists(b => b.Building == home.Dwelling!.Value.Value) != true)); // sem obra de antes do jogador chegar
         var w = arm.World;
         if (!w.StreetsOn) return;
+        // na vila toda casa tem mais de um adulto, e outro adulto livre pode encomendar: aqui só o personagem decide
+        var mine = w.FindHousehold(me.Household!.Value)!;
+        foreach (var other in mine.Members.Where(m => m != me.Id).Select(m => w.FindNpc(m)!).ToList())
+        {
+            mine.RemoveMember(other.Id);
+            other.LeaveHousehold(w.CurrentDate);
+        }
         var house = w.FindBuilding(w.FindHousehold(me.Household!.Value)!.Dwelling!.Value)!;
         house.TakeDamage(300);
         RepairWorks.Start(w, arm.Ctx);

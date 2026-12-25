@@ -203,6 +203,16 @@ public class MeasureHarness
         File.WriteAllText(Environment.GetEnvironmentVariable("LW_MEASURE_OUT") ?? Path.Combine(Path.GetTempPath(), "lw-measure.txt"), line + Environment.NewLine);
     }
 
+    /// <summary>LW_MEASURE_PLAYER=1 põe um personagem próprio de jogador no mundo (#1187, #955): mede a espera, os avisos e as propostas.</summary>
+    private static void MaybePlayer(WorldState world)
+    {
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_PLAYER") != "1") return;
+        var me = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 20 and <= 40);
+        var service = new LivingWorld.Simulation.Players.PlayerService(new LivingWorld.Infrastructure.EventLog.BufferingWorldEventSink());
+        Assert.True(service.Incarnate(world, me.Id, "p1").IsSuccess);
+        me.MarkPlayerCharacter("p1");
+    }
+
     [Fact]
     public void Measure()
     {
@@ -215,6 +225,7 @@ public class MeasureHarness
             var (world, clock) = ScaleScenarioFixture.CreateWorld(42, population, objectCatalog: MeasuredCatalog(), climateRules: MeasuredClimate(42), extraordinary: MeasuredPowers());
             MaybeBrain(world);
             GrantPowers(world);
+            MaybePlayer(world);
             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
             long alive = 0, before = GC.GetTotalAllocatedBytes(true);
             var cpuBefore = Process.GetCurrentProcess().TotalProcessorTime; // AD-160b: CPU do processo, menos sensível à máquina cheia
