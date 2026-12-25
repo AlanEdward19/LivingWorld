@@ -128,7 +128,7 @@ public sealed class CourtshipSystem : ISimulationSystem
         // #955: a espera de um namoro que a resposta do jogador já encerrou: não mexe no namoro novo de ninguém
         if (parts.Length > 2 && a.CourtingWith != b.Id && b.CourtingWith != a.Id) return;
 
-        if (a is not { IsAlive: true } || b is not { IsAlive: true })
+        if (!(a.IsAlive || a.IsAway) || !(b.IsAlive || b.IsAway)) // #691: quem está fora do mundo não morreu: a espera por ele é logo abaixo
         {
             if (a.IsAlive) a.EndCourtship();
             if (b.IsAlive) b.EndCourtship();

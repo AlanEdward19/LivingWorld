@@ -195,6 +195,50 @@ public sealed partial class MultiverseService
             if (record.DeadlineElapsedMs - registry.ElapsedMs <= dayMs) eves.Add(record.Id);
         }
         if (slices.Count + endings.Count + eves.Count > 0) CallSlices(registry, slices, endings, eves);
+        else if (!Nearing(registry, rules, dayMs)) Stand(_ending, forget: true);
+        else MountLead(registry, book, rules, dayMs);
+    }
+
+    private void MountLead(MultiverseRegistry registry, IncursionBook book, IncursionRules rules, long dayMs) =>
+        Mount(registry, [.. book.Records.Where(r => InLead(registry, r, rules, dayMs)).SelectMany(r => Parked(registry, r)).Distinct().Where(side => ReadyOf(side) is null).Take(MaxReady)]);
+
+    /// <summary>Na reta final: os mundos parados dela ficam montados até o fim.</summary>
+    private static bool InLead(MultiverseRegistry registry, IncursionRecord record, IncursionRules rules, long dayMs) =>
+        !record.Over && record.SettledElapsedMs is null && record.DeadlineElapsedMs - registry.ElapsedMs < (rules.Debt.LeadDays + 1) * dayMs; // o fim pedido à tarde vem LeadDays dias depois da próxima virada
+
+    /// <summary>Alguma incursão ainda precisa do que está montado.</summary>
+    private static bool Nearing(MultiverseRegistry registry, IncursionRules rules, long dayMs) =>
+        registry.Incursions?.Records.Any(r => r is { Over: false, SettledElapsedMs: not null } || InLead(registry, r, rules, dayMs)) == true;
+
+    private Task _mounting = Task.CompletedTask;
+
+    /// <summary>Monta, ao lado do relógio, os mundos parados que a reta final vai usar: é quase metade de uma fatia, e nada do que ele faz entra na história. Por isso a virada do dia não o
+    /// espera; só a fatia seguinte. Se falhar, ela monta o seu.</summary>
+    private void Mount(MultiverseRegistry registry, Guid[] sides)
+    {
+        if (sides.Length == 0 || !_mounting.IsCompleted) return;
+        _mounting = Task.Factory.StartNew(() =>
+        {
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+            foreach (var side in sides)
+                try
+                {
+                    SnapshotBlocks? blocks;
+                    lock (_library.Gate) blocks = side == _library.CurrentId ? null : _library.ReadBlocks(side);
+                    if (blocks is null) continue;
+                    var restored = RestoredWorld.Of(blocks);
+                    lock (_library.Gate)
+                    {
+                        if (side == _library.CurrentId || registry.Find(side) is not { Ended: null }) continue;
+                        _library.AdoptDormant(side, restored);
+                        Ready(new Near(side, restored.World, new BufferingWorldEventSink()));
+                    }
+                }
+                catch (Exception e)
+                {
+                    _log?.LogError(e, "O universo {Universe} não pôde ser montado antes da hora", side);
+                }
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     /// <summary>O tamanho da fatia de cada universo parado. O trabalho do dia é um só: os que devem demais o dividem por igual.</summary>
@@ -237,10 +281,11 @@ public sealed partial class MultiverseService
         if (_turn is not null)
             lock (_library.Gate) Settle();
         _slicing.Wait();
+        _mounting.Wait();
     }
 
-    /// <summary>O mundo aberto anda mais devagar enquanto a fatia vive ao lado, e nunca trava: cada hora dele dura ao menos a parte do que a fatia ainda deve levar, entre
-    /// <see cref="HourMinMs"/> e <see cref="HourMaxMs"/>. Só a última hora do dia espera o que sobrar. Só regula o passo: o que o parado viveu chega ao registro na virada do dia,
+    /// <summary>O mundo aberto anda mais devagar enquanto a fatia vive ao lado, e nunca trava: cada hora dele dura ao menos <see cref="HourMs"/>. Se ao meio-dia ela está atrasada (a
+    /// primeira do processo, uma máquina lenta), as horas que faltam esperam cada uma a sua parte, até <see cref="HourLateMs"/>. Só a última hora do dia espera o que sobrar. Só regula o passo: o que o parado viveu chega ao registro na virada do dia,
     /// seja qual for a máquina.</summary>
     private bool Behind(WorldState world)
     {
@@ -248,7 +293,7 @@ public sealed partial class MultiverseService
         long hours = world.Calendar.HoursPerDay, total = world.CurrentDate.TotalHours, hour = total % hours;
         if (hour == hours - 1) return true;
         if (_hourOpen == total) return false;
-        if (Stopwatch.GetElapsedTime(_openedAt).TotalMilliseconds < Math.Clamp(LeftMs(hours) * Slack / (hours - 1 - hour), HourMinMs, HourMaxMs)) return true;
+        if (Stopwatch.GetElapsedTime(_openedAt).TotalMilliseconds < (hour * 2 < hours ? HourMs : Math.Clamp(LeftMs(hours) * Slack / (hours - 1 - hour), HourMs, HourLateMs))) return true;
         (_hourOpen, _openedAt) = (total, Stopwatch.GetTimestamp());
         return false;
     }
@@ -258,11 +303,11 @@ public sealed partial class MultiverseService
     {
         if (_turn is { } turn) return Math.Max(0, _saveTookMs - Stopwatch.GetElapsedTime(turn.Began).TotalMilliseconds) + turn.SliceMs;
         double spent = Stopwatch.GetElapsedTime(_sliceBegan).TotalMilliseconds, lived = Interlocked.Read(ref _sliceLived) / (double)Math.Max(1, _sliceDays * hours);
-        return Math.Max(0, Math.Max(_sliceTookMs, lived > 0 ? spent / lived : 0) - spent);
+        return Math.Max(0, (lived > 0 ? spent / lived : Math.Max(_sliceTookMs, spent * 2)) - spent);
     }
 
     private const double Slack = 1.5; // folga: a fatia que demora mais do que a anterior acaba antes da última hora; a que acaba cedo solta as horas que faltam
-    private const double HourMinMs = 40, HourMaxMs = 120; // quanto uma hora do mundo aberto dura, no mínimo, com uma fatia ao lado: abaixo do que se sente como travada
+    private const double HourMs = 40, HourLateMs = 120; // quanto uma hora do mundo aberto dura, no mínimo, com uma fatia ao lado, e com uma atrasada: abaixo do que se sente como travada
     private double _saveTookMs = 250; // quanto a última virada esperou o save do dia
     private double _sliceTookMs = 2500; // quanto levou a última fatia; a primeira, sem medida, conta como longa
     private long _sliceBegan, _openedAt, _hourOpen;
@@ -317,6 +362,7 @@ public sealed partial class MultiverseService
         {
             Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
             int lived = 0;
+            _mounting.Wait(); // o que a virada de ontem começou a montar é desta fatia
             try
             {
                 foreach (string incursion in endings) Perish(registry, incursion);
@@ -327,8 +373,8 @@ public sealed partial class MultiverseService
                 }
                 if (lived == slices.Count)
                     foreach (string incursion in eves) PrepareRefuge(registry, incursion);
-                if (eves.Count == 0)
-                    lock (_library.Gate) Stand(_ending, forget: true); // amanhã ninguém precisa dele: a memória é do mundo aberto
+                lock (_library.Gate)
+                    if (eves.Count == 0 && !Nearing(registry, RulesHere(), dayMs)) Stand(_ending, forget: true); // amanhã ninguém precisa dele: a memória é do mundo aberto
                 lock (_library.Gate) // vivida ou cancelada: nada fica por refazer. Se falhou, ela continua gravada
                 {
                     registry.Slicing(null);
@@ -617,7 +663,7 @@ public sealed partial class MultiverseService
         }
     }
 
-    /// <summary>Traz o prazo para a primeira virada com um dia inteiro antes dela, com o desfecho pedido (só admin, para teste): daí em diante é a mesma colisão do prazo. O que ela pede
+    /// <summary>Traz o prazo para a primeira virada com a reta final inteira antes dela (<see cref="IncursionDebt.LeadDays"/>), com o desfecho pedido (só admin, para teste): daí em diante é a mesma colisão do prazo. O que ela pede
     /// ao lado do mundo começa numa virada, como sempre: pedido às dez da noite para aquela meia-noite, o mundo pararia à espera.</summary>
     public Outcome<IncursionView> EndIncursion(string id, string outcomeId)
     {
@@ -630,8 +676,9 @@ public sealed partial class MultiverseService
             if (record.Over || record.SettledElapsedMs is not null) return Outcome<IncursionView>.Refuse(409, "Esta incursão já acabou.");
             if (rules.Outcomes.FirstOrDefault(o => o.Id == outcomeId) is not { } outcome) return Outcome<IncursionView>.Refuse(404, "outcomeId: desfecho que este mundo não declara");
             _library.FinishDailySave(wait: true); // o registro não passa à frente do mundo
-            book.Put(record with { OutcomeId = outcome.Id, Outcome = outcome.Kind, DeadlineElapsedMs = IncursionBook.TurnFrom(registry.ElapsedMs + DayMs(place.World), registry.Find(place.Id)!.OffsetMs, DayMs(place.World)) });
+            book.Put(record with { OutcomeId = outcome.Id, Outcome = outcome.Kind, DeadlineElapsedMs = IncursionBook.TurnFrom(registry.ElapsedMs + rules.Debt.LeadDays * DayMs(place.World), registry.Find(place.Id)!.OffsetMs, DayMs(place.World)) });
             Persist(registry);
+            if (!Slicing) MountLead(registry, book, rules, DayMs(place.World)); // não espera a virada: montar não entra na história
             if (!TurnsDay(place.World)) return View(registry, book.Find(id)!);
             Press(registry, book, rules, DayMs(place.World));
             return View(registry, book.Find(id)!);

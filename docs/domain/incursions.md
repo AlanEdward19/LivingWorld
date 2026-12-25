@@ -43,7 +43,8 @@ O tempo cura a fronteira (`RecoverPerYear`). Cada universo tem no máximo uma in
 Ele vive o que deve antes do fim, um de cada vez, em fatias durante as etapas e ao lado do mundo aberto (andamento e cancelar em `jobs`). O tamanho
 da fatia é dado: `Debt.SlicePersonDays` dividido pela população mais `Debt.WorldPeople`, até `CatchUpMaxDays`. Na véspera vive o que falta até o prazo, até `Debt.WaitDays` (4) dias a mais; se
 não couber, a colisão espera (`waiting`, com `daysLeft` até ela e `owing` enquanto o que ele vive por dia não basta): o céu e o raio ficam, sem queda, fogo nem gente levada.
-O aberto anda mais devagar enquanto a fatia vive ao lado (40 a 120 ms por hora) e só a última hora do dia espera por ela. A virada do dia é gravada uma vez, no save do dia: o
+Nos últimos `Debt.LeadDays` (4) dias, a reta final, ele é montado antes de ter o que viver, sem que a virada espere, e fica montado (até 2 mundos); em que dia vive cada fatia não muda. É também o prazo de um fim pedido.
+O aberto anda mais devagar enquanto a fatia vive ao lado (40 ms por hora; da metade do dia em diante, até 120 se ela estiver atrasada) e só a última hora do dia espera por ela. A virada do dia é gravada uma vez, no save do dia: o
 registro aprende quem atravessou, e a fatia começa, quando esse save entra no banco.
 Quem deve mais que `Debt.MaxDays` só colide se não houver outro par.
 

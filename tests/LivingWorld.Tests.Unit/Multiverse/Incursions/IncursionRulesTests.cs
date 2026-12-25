@@ -170,10 +170,11 @@ public class IncursionRulesTests
     }
 
     [Theory]
-    [InlineData(0, 10, "WaitDays")]
-    [InlineData(10, -1, "MaxDays")]
-    public void Debt_out_of_range_is_refused_by_name(int wait, int max, string field) =>
-        Assert.Contains($"Debt.{field}", (IncursionRules.Default with { Debt = new() { WaitDays = wait, MaxDays = max } }).Validate(), StringComparison.Ordinal);
+    [InlineData(0, 10, 4, "WaitDays")]
+    [InlineData(10, -1, 4, "MaxDays")]
+    [InlineData(10, 10, 0, "LeadDays")]
+    public void Debt_out_of_range_is_refused_by_name(int wait, int max, int lead, string field) =>
+        Assert.Contains($"Debt.{field}", (IncursionRules.Default with { Debt = new() { WaitDays = wait, MaxDays = max, LeadDays = lead } }).Validate(), StringComparison.Ordinal);
 
     /// <summary>O hospedeiro só decide na virada do dia do universo aberto: a hora da colisão é a primeira virada a partir do prazo, na data de lá.</summary>
     [Theory]

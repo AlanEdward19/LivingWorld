@@ -288,6 +288,9 @@ public sealed record IncursionDebt
     public int SlicePersonDays { get; init; } = 7_000;
     /// <summary>Quantas pessoas a mais custa um mundo, seja qual for o tamanho dele (o clima, o campo, os bichos).</summary>
     public int WorldPeople { get; init; } = 170;
+    /// <summary>Quantos dias antes do prazo começa a reta final: o mundo parado é montado antes de ter o que viver e fica montado até o fim, sem mudar em que dia vive cada fatia. É
+    /// também o prazo de um fim pedido.</summary>
+    public int LeadDays { get; init; } = 4;
     /// <summary>Quem deve mais dias que isto só colide se não houver outro par.</summary>
     public int MaxDays { get; init; } = 360;
 
@@ -297,7 +300,7 @@ public sealed record IncursionDebt
     public long SliceDays(long people, long ceiling, int sharing = 1) => Math.Max(2, Math.Min(ceiling, SlicePersonDays / Math.Max(1, sharing) / Math.Max(1, people + WorldPeople)));
 
     internal string? Validate(string at) =>
-        WaitDays is < 1 or > 3600 ? $"{at}.WaitDays: de 1 a 3600" : SlicePersonDays is < 1 or > 1_000_000_000 ? $"{at}.SlicePersonDays: de 1 a 1000000000" : WorldPeople is < 0 or > 1_000_000 ? $"{at}.WorldPeople: de 0 a 1000000" : MaxDays is < 0 or > 3_600_000 ? $"{at}.MaxDays: de 0 a 3600000" : null;
+        WaitDays is < 1 or > 3600 ? $"{at}.WaitDays: de 1 a 3600" : SlicePersonDays is < 1 or > 1_000_000_000 ? $"{at}.SlicePersonDays: de 1 a 1000000000" : WorldPeople is < 0 or > 1_000_000 ? $"{at}.WorldPeople: de 0 a 1000000" : LeadDays is < 1 or > 360 ? $"{at}.LeadDays: de 1 a 360" : MaxDays is < 0 or > 3_600_000 ? $"{at}.MaxDays: de 0 a 3600000" : null;
 }
 
 /// <summary><see cref="Averted"/>: afastados sem dano. <see cref="Scarred"/>: afastados com cicatriz. <see cref="Merged"/>: a gente do menos estável passa toda

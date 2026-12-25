@@ -44,6 +44,7 @@ acabou (queda antes da troca, ou save dele pelo menu), o hospedeiro leva quem jo
 
 **A dívida do universo parado.** Vive-se em fatias durante as etapas, em segundo plano. O tamanho é dado (dias vezes pessoas), nunca o relógio, e a virada do
 dia do aberto só vem depois da fatia: a história é a mesma em qualquer máquina. Enquanto ela vive, cada hora do aberto dura um pouco mais, com teto; só a última espera o que sobrar.
+Nos últimos `Debt.LeadDays` dias o mundo parado é montado antes (nada disso entra na história, e a virada não espera). Repartir por outros dias o que ele vive foi testado e recusado: quem passa de lá para cá chegaria noutra data.
 A fatia em curso fica no registro: fechar espera por ela, e depois de uma queda ela é vivida ao reabrir. O que não cabe no prazo adia a colisão (`Debt`).
 
 **O fim ao lado do aberto, e a fuga em levas.** O mundo aberto não espera o outro acabar. A decisão é conta de registro, na virada do dia (`SettledElapsedMs`); mortes, partidas e a ficha

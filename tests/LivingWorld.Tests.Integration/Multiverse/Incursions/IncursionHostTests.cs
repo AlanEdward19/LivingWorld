@@ -29,6 +29,7 @@ public class IncursionHostTests
         Causes = [.. IncursionRules.Default.Causes.Select(c => c.Kind == IncursionCauseKind.Being ? c with { UsePerYear = 0 } : c)],
         Stages = [.. IncursionRules.Default.Stages.Select(s => s with { Days = 3, Fall = 0, Burn = 0, CrossPerDay = 0 })],
         Relief = new() { StudyPerPersonDay = 0 },
+        Debt = new() { LeadDays = 1 }, // o fim pedido vem na véspera; a reta final tem os testes dela
     };
 
     internal static MultiverseRules With(IncursionRules rules) => new()
@@ -530,7 +531,7 @@ public class IncursionHostTests
     }
 
     private static MultiverseRules Owing(int perDay, int waitDays = 2) =>
-        With(Short with { Debt = new() { WaitDays = waitDays } }) with { CatchUpMaxDays = perDay };
+        With(Short with { Debt = new() { WaitDays = waitDays, LeadDays = 1 } }) with { CatchUpMaxDays = perDay };
 
     /// <summary>Uma linha aberta no segundo dia e nunca mais visitada: nasce sem dever nada (o "agora" dela é o instante em que divergiu) e passa a dever um dia por dia vivido aqui.</summary>
     private static Guid Forgotten(MultiverseHost host, int days)
@@ -607,7 +608,7 @@ public class IncursionHostTests
     [Trait("Speed", "Slow")]
     public void Two_universes_in_debt_share_the_work_of_the_day()
     {
-        using var host = new MultiverseHost(rules: With(Short with { Debt = new() { WaitDays = 2, SlicePersonDays = 8 * 12, WorldPeople = 0 } }));
+        using var host = new MultiverseHost(rules: With(Short with { Debt = new() { WaitDays = 2, SlicePersonDays = 8 * 12, WorldPeople = 0, LeadDays = 1 } }));
         var home = host.Library.CurrentId;
         var line = Forgotten(host, 60);
         var third = host.Service.Jump(DayMs, enter: false, "terceira", "admin").Value!.Universe!.Id;
@@ -717,7 +718,7 @@ public class IncursionHostTests
     [Trait("Speed", "Slow")]
     public void People_crossing_every_day_tell_the_same_story_with_the_save_beside_the_clock()
     {
-        var walked = Short with { Stages = [.. Short.Stages.Select(s => s with { Days = 6, CrossPerDay = 1 })], Debt = new() { WaitDays = 1 } };
+        var walked = Short with { Stages = [.. Short.Stages.Select(s => s with { Days = 6, CrossPerDay = 1 })], Debt = new() { WaitDays = 1, LeadDays = 1 } };
         string Tell(bool loop)
         {
             using var host = new MultiverseHost(rules: With(walked), population: 30);
