@@ -30,7 +30,7 @@ public sealed class WellSystem : ISimulationSystem
         if (WellSources.Any(world))
         {
             Water(world, ctx);
-            if (month) Care(world, ctx);
+            if (month && WellSources.Any(world)) Care(world, ctx); // o último pode ter caído agora mesmo
         }
         if (month && world.Technologies.Count > 0) WellDecision.Monthly(world, ctx);
     }

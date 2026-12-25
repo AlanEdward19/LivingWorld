@@ -332,6 +332,26 @@ public class WellTests
         Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.WellAbandoned && e.Payload.StartsWith($"{well.Id}|", StringComparison.Ordinal));
     }
 
+    /// <summary>O último poço do mundo podia cair no próprio dia do mês em que os donos cuidam deles, e o mundo parava com erro.</summary>
+    [Fact]
+    public void The_last_well_may_collapse_on_the_day_of_the_month_the_owners_look_after_them()
+    {
+        var (world, clock, sink) = Village(streets: r => r with { Wells = r.Wells! with { WellDecayPmPerYear = 360_000 } });
+        clock.Run(world, 24);
+        long day = world.Calendar.HoursPerDay;
+        while (world.CurrentDate.TotalHours / day % world.Calendar.DaysPerMonth != world.Calendar.DaysPerMonth - 1) clock.Run(world, day);
+        var city = Town(world);
+        var well = Dig(world, city, new CellCoord(Homes(world, city)[0].Location.X, Homes(world, city)[0].Location.Y + 1), null);
+        Assert.Single(world.Ground!.Wells!);
+        well.Condition = 1;
+
+        clock.Run(world, 2 * day);
+
+        var fell = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.WellAbandoned);
+        Assert.Equal(0, fell.Tick / day % world.Calendar.DaysPerMonth);
+        Assert.Null(world.Ground.Wells);
+    }
+
     [Fact]
     public void The_city_mends_its_worn_well_and_the_flow_comes_back()
     {
