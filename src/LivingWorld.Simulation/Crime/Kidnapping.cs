@@ -147,6 +147,8 @@ internal static class Kidnapping
             Ransom = ransom,
             CaseId = outcome.CaseId,
         });
+        LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, victim);
+        LivingWorld.Simulation.Population.Family.ChildCare.Release(world, victim); // #201: tirada do colo, ou obrigado a largar quem levava
         Put(victim, home.Location, now);
         victim.SetCurrentAction(ActionType.Sleep, now);
         LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, victim, now); // #1258

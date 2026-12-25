@@ -27,6 +27,7 @@ public static class Disappearance
         var rules = world.Players;
         var bonds = CloseBonds(world, npc, rules);
         PlayerCommands.StopOnPossession(world, npc); // #222: quem some para o que fazia (igual à posse: o sumiço segue byte a byte o do jogador)
+        LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201
         npc.Disappear(ctx.CurrentTick);
         ReleaseJob(world, ctx, npc);
         ReleaseHome(world, ctx, npc);
@@ -72,7 +73,7 @@ public static class Disappearance
     {
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return;
 
-        household.RemoveMember(npc.Id);
+        HouseholdHead.Leave(world, household, npc);
         npc.LeaveHousehold(world.CurrentDate);
         if (!household.IsEmpty
             && !HouseholdRedistribution.HasLivingAdultOrElder(world, household, world.LifeStageRules, world.CurrentDate))

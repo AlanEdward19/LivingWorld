@@ -653,4 +653,15 @@ public enum WorldEventKind
 
     /// <summary>#172: parado há muito, alguém achou vaga em outra cidade e partiu com a casa — payload: <c>npcId|cidadeId|oficinaId|moradores</c>.</summary>
     MovedForWork,
+
+    /// <summary>#192: um jovem foi servir na casa de outra família (cama, comida e soldada, contrato de um ano) — payload:
+    /// <c>jovemId|chefeId|casaId|casaDeOrigemId</c>.</summary>
+    ServiceBegan,
+
+    /// <summary>#192: o serviço acabou — payload: <c>jovemId|casaId|anosDeServiço|motivo</c> (motivo: casou, idade, voltou, gravidez,
+    /// sem-paga, casa-acabou, mudanca, partiu, morte).</summary>
+    ServiceEnded,
+
+    /// <summary>#192: os pais deram o dote no casamento — payload: <c>quemDáId|filhoId|cônjugeId|moedas</c>.</summary>
+    DowryPaid,
 }

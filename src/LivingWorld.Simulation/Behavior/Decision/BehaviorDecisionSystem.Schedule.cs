@@ -105,7 +105,7 @@ public sealed partial class BehaviorDecisionSystem
     {
         var economy = world.EconomyRules;
         if (!duringWork && FetchesWashWater(world, npc, marketIndex)) return true;
-        if (!economy.Enabled || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)) return false; // #298: a casa do sandbox vai ao mercado pela lista dela
+        if (!economy.Enabled || npc.Wallet.Amount < 1 || npc.Service is not null /* #192: quem serve come da casa, não a abastece do bolso */ || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)) return false; // #298: a casa do sandbox vai ao mercado pela lista dela
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return false;
         var provisioning = world.NeedsRules.Provisioning;
 
@@ -669,8 +669,10 @@ public sealed partial class BehaviorDecisionSystem
         {
             npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
             long tick = nowMs / LivingWorld.Domain.Shared.WorldMillis.PerHour;
+            var from = npc.CurrentLocation;
             if (occupancy is null) npc.MoveTo(road.Here, tick);
             else MoveTracked(npc, road.Here, tick, occupancy);
+            if (npc.Arms is not null && road.Here != from) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, from, road.Here, tick, occupancy); // #201: a do colo para com quem a leva
         }
         PayRoad(world, ctx, npc, road);
         return true;

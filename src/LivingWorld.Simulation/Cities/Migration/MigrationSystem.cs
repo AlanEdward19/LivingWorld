@@ -126,6 +126,7 @@ public sealed class MigrationSystem : ISimulationSystem
 
             if (bestCity is null) continue;
 
+            LivingWorld.Simulation.Population.Family.ServiceSystem.Dismiss(world, ctx, household, "mudanca"); // #192: o criado não vai com a casa
             household.BeginRelocation(bestCity.Id);
             foreach (var memberId in household.Members)
             {
@@ -134,6 +135,7 @@ public sealed class MigrationSystem : ISimulationSystem
                 member.JoinHousehold(household.Id);
                 member.SetCurrentAction(ActionType.Travel, ctx.CurrentTick);
             }
+            LivingWorld.Simulation.Population.Family.ChildCare.HouseLeaves(world, household, ctx.CurrentTick); // #201
         }
     }
 

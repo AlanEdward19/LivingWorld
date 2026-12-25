@@ -441,6 +441,7 @@ internal static class Justice
             LivingWorld.Simulation.Players.PossessionContest.End(world, npc, ctx.CurrentTick);
             npc.ReleaseController();
         }
+        LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201
         npc.LeaveWorld(world.CurrentDate);
         long bundle = world.CrimeRules!.Justice.BanishBundleCoin ?? world.TheftRules.MaxCoinTaken;
         var keeper = Keeper(world, npc);
@@ -452,7 +453,7 @@ internal static class Justice
         if (world.CrimeRules.CourtOn is not null) CourtSession.OnBanished(world, npc, crime, ctx.CurrentTick);
         if (npc.Household is { } homeId && world.FindHousehold(homeId) is { } home)
         {
-            home.RemoveMember(npc.Id);
+            HouseholdHead.Leave(world, home, npc);
             if (home.IsEmpty) EstateSystem.ForfeitPantry(world, home, keeper, npc.City); // morava só: a despensa segue os outros bens
             HouseholdCleanup.DissolveIfEmpty(world, ctx, home);
         }

@@ -68,9 +68,11 @@ public sealed class TeleportMechanic : ExtraordinaryMechanic
     {
         var road = BehaviorDecisionSystem.RoadOf(world, npc);
         PowerMobility.Land(world, ctx, npc);
+        var from = npc.CurrentLocation; // depois do pouso, que já leva o que está no colo
         if (world.FineTime && npc.CurrentAction == ActionType.Travel) npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
         if (npc.Interior is not null) npc.ExitBuilding();
         npc.MoveTo(destination, ctx.CurrentTick);
+        LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, from, ctx.CurrentTick); // #201: o que está no colo vai junto
         BehaviorDecisionSystem.PayRoad(world, ctx, npc, road);
     }
 }

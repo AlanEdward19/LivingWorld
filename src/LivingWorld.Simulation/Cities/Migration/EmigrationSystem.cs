@@ -74,7 +74,7 @@ public sealed class EmigrationSystem : ISimulationSystem
     private static bool MayLeave(WorldState world, EmigrationRules rules, Npc npc, WorldDate now)
     {
         if (npc.ControllerId is not null) return false; // #923: ir embora é de quem conduz
-        if (npc.Employer is not null || npc.CourtingWith is not null || npc.PregnantUntil is not null) return false;
+        if (npc.Service is not null || npc.Employer is not null || npc.CourtingWith is not null || npc.PregnantUntil is not null) return false;
         int age = npc.AgeYears(now);
         if (age < rules.MinAgeYears || age > rules.MaxAgeYears) return false;
         if (world.LifeStageRules.LifeStageOf(age) != LifeStage.Adult) return false;
@@ -138,13 +138,14 @@ public sealed class EmigrationSystem : ISimulationSystem
         if (npc.Union?.AffairWith is { } lover && world.FindNpc(new NpcId(lover)) is { Union: { } theirs } other && theirs.AffairWith == npc.Id.Value)
             other.SetUnion(theirs with { AffairWith = null });
 
+        LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201
         npc.LeaveWorld(world.CurrentDate);
         world.AliveNpcIndex.OnDied(npc);
         world.ForgetHealthOf(npc.Id);
         ctx.LogEvent(WorldEventKind.Emigrated, $"{npc.Id.Value}|fora|{npc.City.Value}", sourceSystem: SystemName);
         if (npc.Household is { } homeId && world.FindHousehold(homeId) is { } home)
         {
-            home.RemoveMember(npc.Id);
+            HouseholdHead.Leave(world, home, npc);
             HouseholdCleanup.DissolveIfEmpty(world, ctx, home);
         }
     }
@@ -163,7 +164,7 @@ public sealed class EmigrationSystem : ISimulationSystem
     private static void LeaveHome(WorldState world, TickContext ctx, Npc npc)
     {
         if (npc.Household is not { } homeId || world.FindHousehold(homeId) is not { } home) return;
-        home.RemoveMember(npc.Id);
+        HouseholdHead.Leave(world, home, npc);
         npc.LeaveHousehold(world.CurrentDate);
         HouseholdCleanup.DissolveIfEmpty(world, ctx, home);
     }

@@ -112,8 +112,9 @@ public sealed partial class BehaviorDecisionSystem
         if (LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != here)
             return LivingWorld.Simulation.Cosmos.Landings.Target(world, npc) is { } fallen ? fallen : LivingWorld.Simulation.Population.Presence.Encounters.Bound(world, npc) is { } bound
                 ? bound.Person >= 0 ? Key("npc", bound.Person) : Key("household", bound.House) : CellKey("water", meeting);
-        if (RelocationDestinationOf(world, npc) is not null)
-            return world.FindHousehold(npc.Household!.Value)?.PendingRelocationCity is { } city ? "city:" + city.Value.ToString() : null;
+        if (RelocationDestinationOf(world, npc) is { } moving)
+            return HomeOf(world, npc) is { } old && old.Location == moving ? Key("household", old.Id.Value) // #201: passa em casa para buscar a pequena
+                : world.FindHousehold(npc.Household!.Value)?.PendingRelocationCity is { } city ? "city:" + city.Value.ToString() : null;
         if (IsOutingPurpose(world, npc.TravelPurpose) && !OffShiftFarFromPantry(world, npc))
             return OutingDestinationOf(world, npc, ActionType.Socialize, marketIndex) is { } visit && visit != here ? CompanyKey(world, npc, visit) : null;
         string? purpose = npc.TravelPurpose switch
@@ -374,8 +375,8 @@ public sealed partial class BehaviorDecisionSystem
 
     private static CellCoord? RelocationDestinationOf(WorldState world, Npc npc) =>
         npc.Household is { } householdId
-        && world.FindHousehold(householdId) is { PendingRelocationCity: { } cityId }
+        && world.FindHousehold(householdId) is { PendingRelocationCity: { } cityId } home
         && world.FindCity(cityId) is { } city
-            ? city.Location
+            ? LivingWorld.Simulation.Population.Family.ChildCare.MovingTo(world, npc, home, city.Location) // #201: com criança pequena, alguém a leva
             : null;
 }

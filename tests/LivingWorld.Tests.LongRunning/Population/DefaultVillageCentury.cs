@@ -29,7 +29,7 @@ public static class DefaultVillageCentury
         ulong Seed, int[] Alive, double[] VitalityCv, int[] LaborMoves,
         double GateVitalityDifference, double GateOpennessDifference, string GateHash, double CenturySelfDifference, double CenturyOpennessSelfDifference,
         FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60,
-        WorldDiseaseCount Diseases, CareHours Care)
+        WorldDiseaseCount Diseases, CareHours Care, NuptialityTally? Nuptiality = null)
     {
         /// <summary>#156: o tamanho de cada seção do snapshot a cada <see cref="SnapshotPlateau.SampleYears"/> anos.</summary>
         public SnapshotPlateau.Sample[] Snapshot { get; init; } = [];
@@ -155,8 +155,10 @@ public static class DefaultVillageCentury
         var familySink = tally is null ? null : new FamilyLifeScenarioTests.Sink(real, tally);
         FamilyLifeScenarioTests.Observed? familyLife = null;
         var care = new CareHoursTally(real); // #151: horas de trabalho nos GateYears primeiros anos
+        var nuptiality = new NuptialityTally(); // #192: natalidade, casamento e celibato do século
+        var marriages = new NuptialitySink(real, nuptiality);
         var labor = new LaborTally(real); // #172
-        var counters = new BothSinks(new BothSinks(counter, care), labor);
+        IWorldEventSink counters = new BothSinks(new BothSinks(new BothSinks(counter, care), marriages), labor);
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: familySink is null ? counters : new BothSinks(counters, familySink));
         bool sampling = true;
         CareHours? careHours = null;
@@ -196,6 +198,7 @@ public static class DefaultVillageCentury
             alive[year] = real.Npcs.Count(n => n.IsAlive);
             cv[year] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
             moves[year] = counter.Moves;
+            marriages.EndOfYear(year);
             if (year % SnapshotPlateau.SampleYears == 0) snapshot.Add(SnapshotPlateau.Observe(real, year));
             if (year == SkillByAgeScenarioTests.Years && seed <= SkillByAgeScenarioTests.Seeds)
                 skill = SkillByAgeScenarioTests.CurveOf(real, start);
@@ -219,7 +222,7 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60, WorldDiseaseCount.Of(real), careHours!)
+            skill, children60, employed60, WorldDiseaseCount.Of(real), careHours!, nuptiality)
         {
             Snapshot = snapshot.ToArray(),
             Labor = new LaborCentury(labor.WorkDays / Math.Max(1, labor.CountedAdults), labor.IdleAdultYears / (double)Math.Max(1, labor.CountedAdults),

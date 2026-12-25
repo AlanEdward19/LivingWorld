@@ -70,6 +70,7 @@ public static partial class ScenarioRunner
         new FactToReportConversionScheduler(),
         new BookRediscoverySystem(),
         new ColdArchiveSystem(),
+        new ServiceSystem(), // #192: a feira de contratar vem antes do namoro do ano
         new CourtshipSystem(),
         new UnionSystem(),
         new NatalitySystem(),

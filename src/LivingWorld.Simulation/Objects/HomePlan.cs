@@ -950,7 +950,7 @@ public static class HomePlan
         long house = 0;
         if (npc.Household is { } hid && world.FindHousehold(hid) is { } household)
             foreach (var m in household.Members)
-                if (world.FindNpc(m) is { IsAlive: true } member) house += member.Wallet.Amount;
+                if (world.FindNpc(m) is { IsAlive: true, Service: null } member) house += member.Wallet.Amount; // #192: sem a bolsa do criado
         return Math.Max(house, npc.Wallet.Amount);
     }
 

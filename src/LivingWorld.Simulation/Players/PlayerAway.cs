@@ -25,6 +25,7 @@ public static class PlayerAway
         var bonds = Disappearance.CloseBonds(world, npc, rules);
         PlayerCommands.StopOnPossession(world, npc); // para o que fazia, como no sumiço
         PossessionContest.End(world, npc, ctx.CurrentTick);
+        LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201: sai do jogo ou atravessa: a pequena fica com alguém
         npc.LeaveWorld(world.CurrentDate.TotalMilliseconds, ctx.CurrentTick);
         world.AliveNpcIndex.OnDied(npc);
         PowerAbsence.Leave(world, npc);
@@ -63,7 +64,7 @@ public static class PlayerAway
     {
         LivingWorld.Simulation.Multiverse.Passages.Drop(world, npc.Id);
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } household) return;
-        household.RemoveMember(npc.Id);
+        HouseholdHead.Leave(world, household, npc);
         npc.LeaveHousehold(world.CurrentDate);
         if (!household.IsEmpty && !HouseholdRedistribution.HasLivingAdultOrElder(world, household, world.LifeStageRules, world.CurrentDate))
             HouseholdRedistribution.HandleOrphaned(world, ctx, household, world.LifeStageRules, world.CurrentDate);

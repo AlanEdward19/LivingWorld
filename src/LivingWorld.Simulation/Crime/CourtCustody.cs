@@ -113,13 +113,14 @@ internal static class CourtCustody
     {
         if (world.FindActiveCity(npc.City) is not { } city || world.Crime!.CaptivityOf(npc.Id.Value) is not null) return false;
         Put(world, npc, CustodyKind.Awaiting, caseId, city.Location, null, ctx.CurrentTick);
+        LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201: a pequena que ele levava não fica na rua
         ctx.LogEvent(WorldEventKind.Arrested, $"{npc.Id.Value}|{caseId}|{crime}|{how}", Theft.SourceName);
         return true;
     }
 
     public static void Release(WorldState world, TickContext ctx, Custody held, string how, long bail = 0, bool silent = false)
     {
-        if (world.FindNpc(new NpcId(held.Npc)) is { } leaving) CellNursling.GoHome(world, leaving, ctx.CurrentTick);
+        if (world.FindNpc(new NpcId(held.Npc)) is { } leaving) CellNursling.GoHome(world, leaving, ctx.CurrentTick, freed: true);
         world.Crime!.Court!.Custody.Remove(held);
         if (world.FindNpc(new NpcId(held.Npc)) is not { IsAlive: true } npc) return;
         LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, npc, ctx.CurrentTick);
@@ -290,7 +291,7 @@ internal static class CourtCustody
             if (held is not { IsAlive: true, Household: { } homeId } || world.FindHousehold(homeId) is not { } home
                 || world.FindNpc(new NpcId(ward.Child)) is not { IsAlive: true, Household: { } hostId } child || hostId.Value != ward.Home
                 || world.LifeStageRules.LifeStageOf(child.AgeYears(world.CurrentDate)) != LifeStage.Child || hostId == homeId) continue;
-            world.FindHousehold(hostId)?.RemoveMember(child.Id);
+            if (world.FindHousehold(hostId) is { } host) LivingWorld.Simulation.Population.Family.HouseholdHead.Leave(world, host, child);
             child.LeaveHousehold(world.CurrentDate);
             home.AddMember(child.Id);
             child.JoinHousehold(homeId);

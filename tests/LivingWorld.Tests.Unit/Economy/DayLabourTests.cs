@@ -329,12 +329,13 @@ public sealed class DayLabourTests
     }
 
     /// <summary>#165 e #151: quem está preso, quem largou o trabalho pesado porque o corpo não dá e quem ficou para cuidar de um velho da casa
-    /// não pegam trabalho por dia, e o trato que tinham acaba dizendo por quê. Sem nada disso, a mesma pessoa é chamada.</summary>
+    /// e quem serve em casa alheia (#192) não pegam trabalho por dia, e o trato que tinham acaba dizendo por quê. Sem nada disso, a mesma pessoa é chamada.</summary>
     [Theory]
     [InlineData(null)]
     [InlineData("preso")]
     [InlineData("corpo")]
     [InlineData("cuidado")]
+    [InlineData("servico")]
     public void Who_is_held_or_left_work_for_the_body_or_for_care_takes_no_day_job(string? why)
     {
         var (world, _, free) = RichHouse();
@@ -348,6 +349,7 @@ public sealed class DayLabourTests
         if (why == "corpo") world.HouseholdCareBook.EnsureElder(one.Id.Value, now);
         if (why == "cuidado") world.HouseholdCareBook.EnsureElder(free[1].Id.Value, now).Caregiver = one.Id.Value;
         if (why is "corpo" or "cuidado") HouseholdCare.Changed(world);
+        if (why == "servico") one.SetService(new ServiceState(one.Household!.Value.Value, now, now + Year, now));
         var sink = new Sink();
         System().Tick(world, Ctx(world, sink));
         Assert.Contains(world.DayLabour!.Jobs, j => j.Kind == DayJobKind.Harvest && j.Npc != one.Id.Value); // os outros são chamados
@@ -407,10 +409,12 @@ public sealed class DayLabourTests
         Assert.DoesNotContain(world.DayLabour.Idle, i => i.Npc == nurse.Id.Value || i.Npc == mother.Id.Value);
     }
 
+    /// <summary><paramref name="served"/> (#192): o criado, mesmo com emprego, não prende a casa do patrão nem vai com ela: volta para a sua.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Idle_for_months_weighs_on_the_mind_and_sends_the_household_to_a_vacancy_in_another_city(bool conducted)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Idle_for_months_weighs_on_the_mind_and_sends_the_household_to_a_vacancy_in_another_city(bool conducted, bool served)
     {
         var rules = DayLabourRules.Default with { HouseComfort = 1_000 }; // ninguém chama por dia: só o tempo parado
         var (world, clock, sink) = Create(rules);
@@ -432,6 +436,26 @@ public sealed class DayLabourTests
         if (conducted) // em cada casa um jogador conduz alguém: nenhuma se muda sem ordem
             foreach (var house in world.Households.Where(h => !h.IsEmpty))
                 Assert.True(world.FindNpc(house.Members.FirstOrDefault(m => Alive(world, m).Household == house.Id && !gone.Contains(m), house.Members[0]))!.Incarnate($"jogador-{house.Id.Value}").IsSuccess);
+        var servants = new List<(Npc Servant, HouseholdId Host)>();
+        if (served)
+            foreach (var seeker in free.DistinctBy(n => n.Household))
+                if (world.Npcs.FirstOrDefault(n => n.IsAlive && n.Employer is not null && n.Service is null && n.Spouse is null && world.FindHousehold(n.Household!.Value)!.Members.Count > 1
+                    && free.All(f => f.Household != n.Household)) is { } young)
+                {
+                    ServiceSystem.Begin(world, Ctx(world, sink), young, world.FindHousehold(seeker.Household!.Value)!, seeker);
+                    servants.Add((young, seeker.Household.Value));
+                }
+        Assert.Equal(served, servants.Count > 0);
+        foreach (var house in free.Select(n => world.FindHousehold(n.Household!.Value)!).Distinct()) // #201: em cada uma, uma pequena que anda no colo
+        {
+            var parent = free.First(n => n.Household == house.Id);
+            var small = new Npc(world.NextNpcIdAndAdvance(), "Lia", Sex.Female, world.CurrentDate.AddYears(-1), parent.Culture, house.Location, null, null, household: null,
+                health: 100, personality: parent.Personality, profession: parent.Profession, currentLocation: house.Location, city: parent.City);
+            world.AddNpc(small);
+            house.AddMember(small.Id);
+            small.JoinHousehold(house.Id);
+            parent.MoveTo(house.Location, world.CurrentDate.TotalHours);
+        }
         int remembered = free.Sum(n => n.Psyche?.Memories.Count(m => m.Kind == LivingWorld.Domain.Cognition.LifeEventKind.Fired) ?? 0);
         for (int d = 0; d < 100; d++)
         {
@@ -449,6 +473,10 @@ public sealed class DayLabourTests
         Assert.All(moved, e => Assert.Equal(away.Id.Value.ToString(), e.Payload.Split('|')[1]));
         var first = Alive(world, new NpcId(long.Parse(moved[0].Payload.Split('|')[0], global::System.Globalization.CultureInfo.InvariantCulture)));
         Assert.Equal(away.Id, world.FindHousehold(first.Household!.Value)!.PendingRelocationCity);
+        Assert.NotNull(world.FindNpc(world.FindHousehold(first.Household!.Value)!.Members.First(m => world.FindNpc(m)!.Name == "Lia"))!.CarriedBy); // #201: já sai nos braços de alguém
+        var left = servants.Where(s => world.FindHousehold(s.Host)?.PendingRelocationCity is not null).ToList();
+        Assert.Equal(served, left.Count > 0);
+        Assert.All(left, s => Assert.Equal((true, false), (s.Servant.Service is null, s.Servant.Household == s.Host)));
         Assert.True(free.Sum(n => n.Psyche?.Memories.Count(m => m.Kind == LivingWorld.Domain.Cognition.LifeEventKind.Fired && m.Tick >= world.CurrentDate.TotalHours - 40 * Day) ?? 0) > 0
             || free.Sum(n => n.Psyche?.Memories.Count(m => m.Kind == LivingWorld.Domain.Cognition.LifeEventKind.Fired) ?? 0) > remembered);
     }

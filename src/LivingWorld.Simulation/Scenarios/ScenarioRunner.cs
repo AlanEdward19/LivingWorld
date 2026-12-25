@@ -134,6 +134,8 @@ public static partial class ScenarioRunner
         {
             Pressure = PopulationPressureRules.Measured, // AD-148: freios preventivos ligados (backlog 08, item 38)
             Care = HouseholdCareRules.PreIndustrial, // #151: gestação, resguardo e velhice na rotina da casa
+            Marriage = MarriageCustomRules.Default, // #192: o costume do casamento
+            SmallChild = SmallChildRules.Default, // #201: criança pequena não fica só
         }
         : throw new InvalidOperationException("family rules default inválida — bug no cenário, não no gerador");
 
@@ -466,6 +468,15 @@ public static partial class ScenarioRunner
         return (world, new WorldClock(DefaultSystems(extraordinary: extraordinary), maxIterationsPerTick));
     }
 
+    /// <summary>As regras de família da vila sem uma das opcionais, pelo nome dela em <see cref="FamilyRules"/>: o controle de
+    /// <c>tests/golden/rule-off-hashes.json</c>, que cobra que desligar a regra devolva o mundo de antes dela.</summary>
+    public static FamilyRules FamilyRulesWithout(string rule) => rule switch
+    {
+        nameof(FamilyRules.Marriage) => DefaultFamilyRules with { Marriage = null, SmallChild = null }, // #201 vem depois: sem as duas, o mundo é o de antes da #192
+        nameof(FamilyRules.SmallChild) => DefaultFamilyRules with { SmallChild = null },
+        _ => throw new ArgumentException($"regra sem controle desligado: '{rule}'", nameof(rule)),
+    };
+
     /// <summary>#166: a cena do golden em que nenhuma doença nova surge: o mundo é o de antes da doença dinâmica, byte a byte.</summary>
     public const string DiseaseEvolutionOff = "disease-evolution-off";
 
@@ -475,14 +486,16 @@ public static partial class ScenarioRunner
     /// <summary>#151: a cena do golden sem gestação, resguardo e velhice na rotina: o mundo de antes, byte a byte.</summary>
     public const string HouseholdCareOff = "household-care-off";
 
+    /// <summary><paramref name="scenario"/>: <c>default</c>, uma das cenas acima ou o nome de uma regra opcional de família desligada
+    /// (<see cref="FamilyRulesWithout"/>).</summary>
     public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string scenario = "default")
     {
-        if (scenario is not ("default" or DiseaseEvolutionOff or ReproductionExtrasOff or HouseholdCareOff)) throw new ArgumentException($"cena desconhecida: {scenario}");
+        bool before192 = scenario is DiseaseEvolutionOff or ReproductionExtrasOff or HouseholdCareOff; // o mundo de antes do casamento tardio
         // cada cena desligada desliga também a regra que veio depois da dela: o hash gravado segue provando o mundo de antes dela
         var (world, clock) = Create(seed,
             diseaseRules: scenario == DiseaseEvolutionOff ? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null } : null,
             populationRules: scenario is ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultPopulationRules with { Transitions = null } : null,
-            familyRules: scenario is HouseholdCareOff or ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultFamilyRules with { Care = null } : null);
+            familyRules: before192 ? DefaultFamilyRules with { Care = null, Marriage = null, SmallChild = null } : scenario == "default" ? null : FamilyRulesWithout(scenario)); // recusa a cena desconhecida
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }

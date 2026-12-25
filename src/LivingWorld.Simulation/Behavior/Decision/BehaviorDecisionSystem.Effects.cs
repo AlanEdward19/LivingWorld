@@ -120,7 +120,7 @@ public sealed partial class BehaviorDecisionSystem
         if (missing > 0) npc.SetSleep(before + (int)(missing * Math.Min(1, share)), tick);
     }
 
-    private static void ApplySleep(WorldState world, Npc npc, long tick)
+    internal static void ApplySleep(WorldState world, Npc npc, long tick)
     {
         var rest = RestPlaceResolver.Resolve(world, npc);
         if (rest.Location != npc.CurrentLocation) return;
@@ -261,6 +261,7 @@ public sealed partial class BehaviorDecisionSystem
             if (!packed && !rationed) world.InventionTally.CriticalAwayFromPack++;
             return packed || rationed;
         }
+        if (household is not null && !justBought && !LivingWorld.Simulation.Population.Family.ChildCare.SomeoneServes(world, household, npc, tick)) return false; // #201: a pequena não se serve sozinha
         bool fed = false;
         var meal = household is null ? new ResourceType(econ.FoodResourceId) : FoodResolver.ResolveMeal(world, household);
         // AD-157b: com a despensa em casa (e a hora da refeição), quem foi só beber não come a ração inteira sem fome; antes a sede,
@@ -316,7 +317,7 @@ public sealed partial class BehaviorDecisionSystem
     /// AD-151: a comida é parte do pagamento (salário "com comida"): vai à caderneta do local ao preço da venda e sai do próximo
     /// salário (<see cref="Economy.Labor.WagePaymentSystem"/>); sem salário no ofício ou com a caderneta no teto, não há refeição. A
     /// água do poço da propriedade segue livre, como o poço da aldeia (<c>DrawFromWell</c>).</summary>
-    private static bool TryRation(WorldState world, Npc npc, ResourceType resource)
+    internal static bool TryRation(WorldState world, Npc npc, ResourceType resource)
     {
         if (npc.Employer is not { } employerId || world.FindWorkplace(employerId) is not { } workplace) return false;
         if (workplace.Location != npc.CurrentLocation) return false;

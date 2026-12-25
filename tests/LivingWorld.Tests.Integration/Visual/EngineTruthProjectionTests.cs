@@ -148,6 +148,7 @@ public sealed class EngineTruthProjectionTests
             foreach (var visual in state.Npcs.Where(n => n.Route is { Count: > 0 }))
             {
                 var npc = world.FindNpc(visual.Id)!;
+                npc = LivingWorld.Simulation.Population.Family.ChildCare.OnTheWayWith(world, npc) ?? npc; // #201: a pequena no colo faz o caminho de quem a leva
                 Assert.NotNull(visual.IntentTarget);
                 Assert.Matches("^(workplace|household|building|npc|city|water|site|leaving):.+$", visual.IntentTarget!);
                 Assert.Equal(BehaviorDecisionSystem.TravelIntentTargetFor(world, npc, markets), visual.IntentTarget);
