@@ -270,7 +270,7 @@ public static class HomeLife
         if (HomeOf(world, npc) is { } building)
         {
             // #246 (6º teste): o objeto que MAIS atende (a TV para a diversão, não o fogão que dá +6 ao cozinhar); empate fica com o primeiro da casa
-            foreach (var id in catalog.FurnishingFor(building.BuildingTypeId))
+            foreach (var id in catalog.FurnishingFor(building))
             {
                 if (catalog.Find(id) is not { Uses: { } uses } descriptor) continue;
                 foreach (var use in uses)

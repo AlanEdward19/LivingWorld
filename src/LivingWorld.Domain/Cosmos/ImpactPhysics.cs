@@ -27,6 +27,15 @@ public static class ImpactPhysics
         return simple < complex ? simple : 1.17 * CosmosMath.Pow(transient, 1.13) / CosmosMath.Pow(complex, 0.13);
     }
 
+    /// <summary>#904: a cova (km) do que chega ao chão já sem a velocidade do espaço: a pedra pequena, freada pelo ar, cai à velocidade limite
+    /// (esfera, ar ao nível do mar); quem vem com motor, a <see cref="BrakedKmS"/>.</summary>
+    public static double PitKm(double diameterM, double densityKgM3, double gravity, bool braked = false) =>
+        CraterKm(diameterM, densityKgM3, braked ? BrakedKmS : Math.Sqrt(4 * diameterM * densityKgM3 * gravity / (3 * SphereDrag * AirKgM3)) / 1000, gravity);
+
+    /// <summary>Um pouso duro: 30 m/s. E a densidade de um casco oco, com o vazio de dentro.</summary>
+    private const double BrakedKmS = 0.03, SphereDrag = 0.47, AirKgM3 = 1.225;
+    public const double HullKgM3 = 400;
+
     /// <summary>Sobrepressão do pico (kPa) no chão a <paramref name="distanceKm"/>, para uma explosão na superfície.</summary>
     public static double PressureKPa(double energyMt, double distanceKm)
     {

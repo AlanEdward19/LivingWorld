@@ -55,7 +55,6 @@ public sealed class PresentationNameResolver(IServiceScopeFactory scopes)
     private readonly object _gate = new();
     private string? _periodId;
     private PresentationNames _names = PresentationNames.None;
-
     private (PresentationNames Period, WorldNames Own, PresentationNames Names)? _own;
 
     /// <summary>#732: os nomes do período com os que o cenário deste mundo declara por cima. Sem nenhum, os do período, a mesma instância.</summary>
