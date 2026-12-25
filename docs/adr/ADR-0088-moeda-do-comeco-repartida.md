@@ -7,7 +7,7 @@
 ## Contexto
 O cenário de código declara 1.005.000 moedas e as punha quase todas em dois caixas, o da fazenda e o da ferraria, metade em cada um.
 O primeiro dono da ferraria retirava o dele como lucro, e uma pessoa ficava com perto de metade da moeda da vila. Daí vinha o pico de
-desigualdade dos anos 10 a 30 (#168). Uma vila que já existe tem famílias com alguma reserva, não dois cofres cheios.
+desigualdade do ano 10 (#168). Uma vila que já existe tem famílias com alguma reserva, não dois cofres cheios.
 
 ## Decisão
 - **A soma é dado do cenário e não muda.** O que muda é em que mãos ela começa: `EconomyRules.InitialCoin`, uma regra com três números.
@@ -19,9 +19,11 @@ desigualdade dos anos 10 a 30 (#168). Uma vila que já existe tem famílias com 
 ## Alternativas consideradas
 - Baixar o caixa à reserva da oficina e tirar o resto do mundo: menos moeda na vila, e a fome piorou (AD-144).
 - Trocar os caixas declarados no cenário: muda o contrato e some com a soma auditável num lugar só.
-- Deixar como estava: o pico continua, e a #168 não fecha.
+- Deixar como estava: o pico do ano 10 continua.
 
 ## Consequências
-- **Positivas**: a soma do começo é auditável, e a riqueza inicial é de muitas casas.
+- **Positivas**: a soma do começo é auditável, e a riqueza inicial é de muitas casas. Em 20 vilas, o Gini do ano 10 cai 0,125 ± 0,074
+  contra a `main` e o do ano 20 empata.
+- **Não resolve** o ano 30: lá o Gini segue 0,089 ± 0,059 acima da `main`. A sobra fica na #168.
 - **Negativas / trade-offs**: o mundo padrão muda (hashes regravados na PR #770). Os três números são estimativa, com fonte a conferir.
 - **Follow-ups**: os cenários JSON ligam a regra na #162. Regra em `docs/domain/coin-circulation.md`.
