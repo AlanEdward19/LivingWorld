@@ -125,7 +125,7 @@ public static class ScenarioLoaderV2
             // Mesmos padrões de ScenarioRunner.Create (#112 D): sem eles o mundo carregado por JSON caía em FamilyRules.Disabled
             // (sem risco de parto nem pisos de concepção), PerfRules.Default implícito e ecologia vazia.
             familyRules: familyRules.Value!, perfRules: ScenarioRunner.DefaultPerfRules,
-            animalSpeciesRules: ScenarioRunner.DefaultAnimalSpeciesRules,
+            animalSpeciesRules: definition.Wildlife is { } wild ? wild.Life ?? ScenarioRunner.WildAnimalSpeciesRules : ScenarioRunner.DefaultAnimalSpeciesRules,
             plantSpeciesRules: ScenarioRunner.DefaultPlantSpeciesRules,
             biomeSeasonTemperatureRules: ScenarioRunner.DefaultBiomeSeasonTemperatureRules,
             diseaseRules: definition.Disease, climateRules: climateRules, theftRules: definition.Theft,
@@ -142,13 +142,15 @@ public static class ScenarioLoaderV2
             objectCatalog: definition.Objects,
             // #258: lavoura de ano agrícola ligada por padrão; o bloco opcional {"CropYear": {"Enabled": false}} a desliga (o mercado do bairro é abastecido
             // pelo trabalho da receita do local, o lote diário de antes, não por uma safra por ano)
+            // #167: o bloco opcional Granary liga a decisão de guardar ou vender
             agricultureRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["CropYear"]?["Enabled"]?.GetValue<bool>() == false
-                ? LivingWorld.Domain.Economy.AgricultureRules.Disabled : LivingWorld.Domain.Economy.AgricultureRules.Default,
+                ? LivingWorld.Domain.Economy.AgricultureRules.Disabled : LivingWorld.Domain.Economy.AgricultureRules.Default with { Granary = definition.Granary },
             // AD-135: água de rio e fonte ligada por padrão; o bloco opcional {"NaturalWater": {"Enabled": false}} desliga
             naturalWaterRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["NaturalWater"]?["Enabled"]?.GetValue<bool>() == false
                 ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
         world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
         world.UseDearth(dearth.Value); // #191: bloco opcional Dearth
+        world.UseWildlife(definition.Wildlife?.Rules); // #167: bloco opcional Wildlife, ausente = sem animais
         if (names is not null) world.DeclareNames(names(PeriodCatalog.From(definition)));
         var invention = InventionScenarioReader.Read(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"],
             definition.Disease ?? LivingWorld.Domain.Health.DiseaseRules.Disabled); // AD-141, #176, #177, #179, #187
@@ -376,6 +378,7 @@ public static class ScenarioLoaderV2
                 return Result<(WorldState, WorldClock)>.Fail($"Workplaces[].Owner: NPC {owner.Value} não existe no cenário");
         LivingWorld.Simulation.Economy.WorkplaceOwnership.AssignFoundingMasters(world, definition.Economy.CraftLocationTypeIds);
 
+        LivingWorld.Simulation.Ecology.EcologyScenarioSeeder.SeedDeclared(world); // #167
         ExtraordinaryPrevalenceSeeder.Seed(world);
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Problem(world) is { } artifacts) return Result<(WorldState, WorldClock)>.Fail(artifacts);
         if (world.Extraordinary.Enabled) // depois da genética: quem o cenário dotou também herda o que os genes dele dão

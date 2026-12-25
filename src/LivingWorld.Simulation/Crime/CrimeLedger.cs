@@ -14,6 +14,9 @@ public enum CrimeKind : byte
 
     /// <summary>#1166: a fuga da cadeia ou do asilo, quando o caso que o prendeu já não está nos autos. Só na ficha do fora da lei.</summary>
     Escape = 8,
+
+    /// <summary>#167: caçar onde a caça é do senhor. Sem vítima; vai à corte como o furto pequeno, e a multa é da cidade.</summary>
+    Poaching = 9,
 }
 
 /// <summary>Um cativeiro em curso (AD-154): quem está preso, por quem, por quê, desde quando, onde (a casa do sequestrador

@@ -126,6 +126,25 @@ func test_building_body_follows_function_and_windows_follow_the_engine_light() -
 	app.queue_free()
 
 
+func test_animals_show_size_and_activity_from_the_engine() -> void:
+	var app = await S.city_app(tree)
+	var fauna = app.world_view.fauna
+	var animal := func(size: float, activity: String, young: bool) -> Dictionary:
+		return {"id": 90, "species": "rabbit", "position": {"x": 1, "y": 5}, "energy": 60, "carriesDisease": false,
+			"size": size, "young": young, "activity": activity}
+	var shape := func() -> Vector3:
+		return fauna._slots[90][2].get_scale()
+	app.stream.delta_applied.emit(O.delta({"animalUpserts": [animal.call(1.0, "Hunt", false)]}))
+	var adult: Vector3 = shape.call()
+	app.stream.delta_applied.emit(O.delta({"animalUpserts": [animal.call(0.2, "Hunt", true)]}))
+	check(shape.call().z < adult.z * 0.7, "o filhote é menor")
+	app.stream.delta_applied.emit(O.delta({"animalUpserts": [animal.call(1.0, "Sleep", false)]}))
+	check(shape.call().y < adult.y * 0.7, "quem dorme deita")
+	var text: String = load("res://Scenes/inspector_describe.gd").animal(app.store, 90).text
+	check(text.contains("Adulto, dormindo"), "a ficha diz idade e atividade: %s" % text)
+	app.queue_free()
+
+
 func test_animals_glide_between_deltas_instead_of_jumping() -> void:
 	var app = await S.city_app(tree)
 	var fauna = app.world_view.fauna

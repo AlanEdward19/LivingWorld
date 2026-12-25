@@ -73,11 +73,15 @@ public sealed class MarketPricingSystem : ISimulationSystem
         if (residents <= 0) return null;
         var cal = world.CurrentDate.Calendar;
         double perDay = ag.HandKeepPerYear / (double)(cal.DaysPerMonth * cal.MonthsPerYear);
-        double need = residents * perDay * (CropSystem.DaysToNextHarvest(world, ag, field) * (1 + ag.BarnPriceMargin)
-            + ag.BarnReserveYears * cal.DaysPerMonth * cal.MonthsPerYear);
+        double days = CropSystem.DaysToNextHarvest(world, ag, field);
+        // #167: a reserva segura contra a safra que ainda não veio; com quem guarda decidindo, ela encolhe conforme a ceifa chega
+        double reserve = ag.BarnReserveYears * (ag.Granary is null ? cal.DaysPerMonth * cal.MonthsPerYear : days);
+        double need = residents * perDay * (days * (1 + ag.BarnPriceMargin) + reserve);
         double cover = stores / need;
         if (cover >= 1) return null;
         double factor = DeterministicMath.Exp(ag.BarnPriceExponent * DeterministicMath.Log(1.0 / Math.Max(0.05, cover)));
-        return (long)Math.Ceiling(Math.Max(1, floor) * factor);
+        double price = Math.Max(1, floor) * factor;
+        // #167: o dono conta com um grão um pouco mais caro no fim do ano; em moeda inteira, o teto fazia desse pouco o dobro do preço
+        return (long)(ag.Granary is null ? Math.Ceiling(price) : Math.Round(price, MidpointRounding.AwayFromZero));
     }
 }

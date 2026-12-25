@@ -653,4 +653,13 @@ public enum WorldEventKind
 
     /// <summary>#172: parado há muito, alguém achou vaga em outra cidade e partiu com a casa — payload: <c>npcId|cidadeId|oficinaId|moradores</c>.</summary>
     MovedForWork,
+
+    /// <summary>#167: um animal foi caçado por gente — payload: <c>animalId|caçadorId|espécie|unidadesDeCarne</c>.</summary>
+    AnimalHunted,
+
+    /// <summary>#167: quem caçava voltou ferido — payload: <c>caçadorId|saúdePerdida</c>.</summary>
+    HuntingAccident,
+
+    /// <summary>#167: o dono do celeiro vendeu o que não valia guardar — payload: <c>fazendaId|anosGuardadosMilli|celeiro|àsCasas|raçãoECerveja</c>.</summary>
+    GranarySale,
 }

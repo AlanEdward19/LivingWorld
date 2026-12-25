@@ -16,7 +16,7 @@ namespace LivingWorld.Simulation.Economy.Production;
 /// agrícola em <see cref="CropSystem"/> (parcial <c>Seasonal</c>): semeadura no outono, grau-dia, colheita de verão,
 /// semente separada e celeiro que abastece a venda até a próxima safra. Desligado, vale o lote diário antigo
 /// <c>plant→water→mature→harvest</c>.</summary>
-[LivingCapability("CROPS", Consumers = ["map.crop", "economy.market-stock", "behavior.eat"])]
+[LivingCapability("CROPS", Events = [WorldEventKind.GranarySale], Consumers = ["map.crop", "economy.market-stock", "behavior.eat"])]
 public sealed partial class CropSystem : ISimulationSystem
 {
     private readonly SkillsRules? _skillsRules;

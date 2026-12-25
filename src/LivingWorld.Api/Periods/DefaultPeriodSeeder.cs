@@ -196,6 +196,17 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
+            // #167: o preset gravado sem a mata, sem a decisão do celeiro ou sem o relento no contágio ganha os blocos e o nome da carne (versão nova)
+            bool tame = !stored.ContainsKey("Wildlife");
+            if (tame)
+            {
+                stored["Wildlife"] = On();
+                stored["Granary"] = On();
+                if (stored["Climate"] is JsonObject sky && sky["Weather"] is JsonObject weather)
+                    foreach (var (key, value) in BodyInWinter) if (!weather.ContainsKey(key)) weather[key] = value;
+                if (stored["Descriptors"] is JsonObject names && names["Resource"] is JsonArray goods && !goods.OfType<JsonObject>().Any(g => (int?)g["Id"] == Meat))
+                    goods.Add(MeatName());
+            }
             bool incomplete = !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
@@ -209,7 +220,7 @@ public static class DefaultPeriodSeeder
             var completed = WithUniverse(stored);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
             if (skyless) stored = completed;
-            if (!allKnowing && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
+            if (!tame && !allKnowing && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
@@ -328,6 +339,9 @@ public static class DefaultPeriodSeeder
     private static JsonObject ClimateOf(bool planet = true)
     {
         var d = LivingWorld.Domain.Climate.ClimateRules.Default;
+        var weather = new JsonObject { ["Enabled"] = true };
+        foreach (var (key, value) in BodyInWinter) weather[key] = value;
+        if (planet) weather["Planet"] = PlanetOf();
         return new()
         {
             ["Enabled"] = true,
@@ -337,9 +351,17 @@ public static class DefaultPeriodSeeder
             ["StdDevMilli"] = d.StdDevMilli,
             ["Persistence"] = d.Persistence,
             ["SharedShare"] = d.SharedShare,
-            ["Weather"] = planet ? new JsonObject { ["Enabled"] = true, ["Planet"] = PlanetOf() } : new JsonObject { ["Enabled"] = true },
+            ["Weather"] = weather,
         };
     }
+
+    /// <summary>#167: o relento e a estação no corpo, a mata com caça e a decisão do celeiro ligados nos mundos do menu, com os números do padrão.</summary>
+    private static readonly (string Key, double Value)[] BodyInWinter =
+        [(nameof(LivingWorld.Domain.Climate.WeatherRules.RoughSleepContagion), 3), (nameof(LivingWorld.Domain.Climate.WeatherRules.SeasonDeathPerC), 0.0215),
+         (nameof(LivingWorld.Domain.Climate.WeatherRules.IndoorContagionPerC), 0.043)];
+    private static readonly int Meat = new LivingWorld.Domain.Ecology.HuntingRules().MeatResourceId;
+    private static JsonObject On() => new() { ["Enabled"] = true };
+    private static JsonObject MeatName() => new() { ["Id"] = Meat, ["Name"] = "Carne" };
 
     /// <summary>#222: os nomes dos recursos que a vila produz (comida e água da lavoura, ferramentas da oficina), para a banca, a
     /// despensa e o jogador dizerem "Comprar comida" e não "recurso 1". Só descritivo: o motor nunca decide por eles.</summary>
@@ -348,7 +370,8 @@ public static class DefaultPeriodSeeder
         ["Resource"] = new JsonArray(
             new JsonObject { ["Id"] = 1, ["Name"] = "Comida" },
             new JsonObject { ["Id"] = 2, ["Name"] = "Água" },
-            new JsonObject { ["Id"] = 4, ["Name"] = "Ferramentas" }),
+            new JsonObject { ["Id"] = 4, ["Name"] = "Ferramentas" },
+            MeatName()),
         // #225: o nome de cada tipo de local de trabalho (o motor decide só pelo id): 1 é a lavoura (CropSystem.DefaultFarmLocationTypeId,
         // a do lavrador), 2 é a forja do artesão, que faz e vende ferramentas. Antes o assistente e as fichas diziam "tipo 1/2".
         ["LocationType"] = LocationTypesOf(),
@@ -490,6 +513,8 @@ public static class DefaultPeriodSeeder
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
             [ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey), // #697: de onde um poder pode vir; "Enabled": false desliga
+            ["Wildlife"] = On(),
+            ["Granary"] = On(),
             [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
             [DearthKey] = DearthOf(), // #191: na carestia o celeiro serve comida, e o furto procura o que compensa
             [PoolLifeKey] = PoolLifeOf(), // #212: quem sai do agregado traz a casa e o que a cidade viveu

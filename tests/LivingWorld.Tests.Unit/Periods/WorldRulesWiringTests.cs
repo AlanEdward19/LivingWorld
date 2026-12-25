@@ -34,7 +34,8 @@ public class WorldRulesWiringTests
         var root = Default();
         Assert.True(root.Remove("Invention")); // o cenário padrão declara Invention.Cargo (#176); sem o bloco, a regra é a do código
         var json = Load(root);
-        var created = ScenarioRunner.Create(1).World;
+        var created = ScenarioRunner.Create(1, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
+            agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default).World; // #167: o JSON não traz os blocos Wildlife e Granary
 
         var rules = typeof(WorldState).GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => (p.Name.EndsWith("Rules") || p.Name.EndsWith("Catalog")) && !DeclaredByScenarioOrState.Contains(p.Name))

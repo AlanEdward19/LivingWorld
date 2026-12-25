@@ -172,6 +172,7 @@
     "livingState": {
       "animals": [
         {
+          "activity?": "null",
           "carriesDisease": "boolean",
           "energy": "number",
           "id": "number",
@@ -180,7 +181,9 @@
             "y": "number"
           },
           "predatorOf?": "string",
-          "species": "string"
+          "size?": "null",
+          "species": "string",
+          "young?": "null"
         }
       ],
       "bodyReach": "number",

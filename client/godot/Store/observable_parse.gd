@@ -188,7 +188,9 @@ static func crop(raw: Dictionary) -> Dictionary:
 static func animal(raw: Dictionary) -> Dictionary:
 	return {"id": int(raw.id), "species": _s(raw, "species", ""), "cell": cell_of(raw.get("position")),
 		"energy": _i(raw, "energy", 0), "disease": _b(raw, "carriesDisease", false),
-		"predator_of": _s(raw, "predatorOf", "") if raw.get("predatorOf") != null else ""}
+		"predator_of": _s(raw, "predatorOf", "") if raw.get("predatorOf") != null else "",
+		"size": clampf(_f(raw, "size", 1.0), 0.0, 2.0) if raw.get("size") != null else 1.0, # #167: décimos do adulto; sem a regra, adulto
+		"young": _b(raw, "young", false), "activity": _s(raw, "activity", "") if raw.get("activity") != null else ""}
 
 
 static func fauna_key(raw: Dictionary) -> String:

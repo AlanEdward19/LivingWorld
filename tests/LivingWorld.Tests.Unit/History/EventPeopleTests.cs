@@ -118,6 +118,7 @@ public class EventPeopleTests
     [InlineData(WorldEventKind.SettlementFounded, "1|2|-1|novo")] // -1 = ninguém fundou
     [InlineData(WorldEventKind.ProfitDrawn, "1|city-2|3")]
     [InlineData(WorldEventKind.WindStorm, "1|2")]
+    [InlineData(WorldEventKind.GranarySale, "1|2|3|4|5")]
     [InlineData(WorldEventKind.DistantWorldEnded, "1|2|3|4|5|6|7")]
     [InlineData(WorldEventKind.StrangerFell, "1|2|3|4|5|6|7|8|9")]
     [InlineData(WorldEventKind.StrangerLost, "1|died")]
@@ -202,7 +203,7 @@ public class EventPeopleTests
         "npcId", "npcIds", "npcAId", "spouseAId", "pretendenteId", "candidatoId", "fundadorId", "attackerId", "defenderId", "childId", "hostId", "ajudanteId",
         "compradorId", "mortoId", "pacienteZeroId", "ladraoId", "criancaId", "quemSaiuId", "infielId", "traidoId", "aprendizId", "maeId", "donoId",
         "autorId", "agressorId", "denuncianteId", "acusadoId", "herdeiroId", "vitimaId", "tomadorId", "pagadorId", "quemId", "quem", "observadorId",
-        "quemVoltouId", "fantasmaId", "criançaId", "vendedorId", "paiId", "quemSoubeId", "quemAtravessaId", "spouseBId", "npcBId", "quemDecidiuId", "doenteId",
+        "quemVoltouId", "fantasmaId", "criançaId", "vendedorId", "paiId", "quemSoubeId", "quemAtravessaId", "spouseBId", "npcBId", "caçadorId", "quemDecidiuId", "doenteId",
         "liderId", "novoLiderId", "antigoLiderId", "juizId", "idosoId", "acolhedorId",
         "quemPede", "quemOuviu",
     ];
@@ -211,7 +212,7 @@ public class EventPeopleTests
     [
         "poçoId", "motivo", "reportId", "bookId", "correctsFactId", "cidadeId", "encounterId", "plantId", "doençaId", "domicilioId", "localId", "oficinaId",
         "viagemId", "fall", "casaId", "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId", "ventoEmDécimosDeMetroPorSegundo", "animalId",
-        "culturaNovaId", "organizacaoId",
+        "fazendaId", "culturaNovaId", "organizacaoId",
     ];
 
     private static IEnumerable<(WorldEventKind Kind, string[] Fields)> DocumentedPayloads()

@@ -475,13 +475,49 @@ internal static class Justice
         CrimeKind.DomesticAssault => "violencia_domestica",
         CrimeKind.Kidnapping => "sequestro",
         CrimeKind.SexualAssault => "violencia_sexual",
+        CrimeKind.Poaching => "caca_proibida",
         CrimeKind.Damage => "dano",
         CrimeKind.Escape => "fuga",
         _ => "homicidio",
     };
 
-    /// <summary>Crime contra o que é dos outros: mancha a fama sem a tornar violenta, e a pena repõe o valor.</summary>
-    public static bool IsProperty(CrimeKind kind) => kind is CrimeKind.Theft or CrimeKind.Damage;
+    /// <summary>Crime contra o que é dos outros: mancha a fama sem a tornar violenta, e a pena repõe o valor. #167: a caça do senhor também.</summary>
+    public static bool IsProperty(CrimeKind kind) => kind is CrimeKind.Theft or CrimeKind.Damage or CrimeKind.Poaching;
+
+    /// <summary>#167: o guarda da cidade pegou quem caçava a caça do senhor: o caso já nasce denunciado, em flagrante, e vai à corte do dia
+    /// dela. Sem autoridade ou sem guarda vivo na cidade, ninguém pega. Verdadeiro se o caso abriu.</summary>
+    public static bool CaughtPoaching(WorldState world, TickContext ctx, Npc hunter, long value)
+    {
+        if (!world.CrimeOn || world.CrimeRules!.Justice is not { Enabled: true } rules || rules.Authority == JusticeAuthority.None) return false;
+        Npc? warden = null;
+        foreach (var npc in world.AliveNpcIndex.Alive)
+            if (npc.Profession.Id == world.TheftRules.GuardProfessionId && npc.City == hunter.City && npc.Id != hunter.Id
+                && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Adult
+                && (warden is null || npc.Id.Value < warden.Id.Value)) warden = npc;
+        if (warden is null) return false;
+        var ledger = world.Crime!;
+        var crime = new CrimeCase
+        {
+            Id = ledger.NextCaseId++,
+            Kind = CrimeKind.Poaching,
+            Offender = hunter.Id.Value,
+            Victim = -1,
+            Tick = ctx.CurrentTick,
+            City = hunter.City.Value,
+            Value = value,
+            Good = "caca",
+            Motive = "fome",
+            Accused = hunter.Id.Value,
+            Witnesses = 1,
+            Caught = true,
+            ReportedBy = warden.Id.Value,
+            Knowers = [new CaseKnower { Npc = warden.Id.Value, Accused = hunter.Id.Value, Value = value }],
+        };
+        ledger.Cases.Add(crime);
+        AddInfamy(world, hunter.Id.Value, Math.Max(1, rules.InfamyPerCrime / 10), violent: false, ctx.CurrentTick); // caçar para comer mancha pouco
+        ctx.LogEvent(WorldEventKind.CrimeReported, $"{warden.Id.Value}|{hunter.Id.Value}|{crime.Id}|{KindName(crime.Kind)}|1", Theft.SourceName);
+        return true;
+    }
 
     /// <summary>Crime contra a pessoa em que a vítima conhece o autor e decide ela mesma (ou quem fala por ela) se denuncia.</summary>
     public static bool IsPersonal(CrimeKind kind) => kind is CrimeKind.DomesticAssault or CrimeKind.Kidnapping or CrimeKind.SexualAssault;

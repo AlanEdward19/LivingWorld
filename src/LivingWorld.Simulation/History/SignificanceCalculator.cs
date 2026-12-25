@@ -28,6 +28,9 @@ public static class SignificanceCalculator
             [WorldEventKind.OrganizationLeaderChanged] = 0.45,
             [WorldEventKind.OrganizationDissolved] = 0.5,
             [WorldEventKind.LearnedAlive] = 0.6, // #63
+            [WorldEventKind.AnimalHunted] = 0.05, // #167
+            [WorldEventKind.HuntingAccident] = 0.3,
+            [WorldEventKind.GranarySale] = 0.2,
             [WorldEventKind.TravelerDeparted] = 0.85, // #690: como um sumiço
             [WorldEventKind.TravelerArrived] = 0.75,
             [WorldEventKind.CrossingWentWrong] = 0.6,

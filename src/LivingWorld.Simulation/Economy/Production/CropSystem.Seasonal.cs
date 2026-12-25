@@ -86,6 +86,9 @@ public sealed partial class CropSystem
             if (monthStart)
                 SpoilStores(ctx, ag, farm, field, food);
         }
+
+        if (ag.Granary is not null && monthStart && month == (ag.SowEndMonth + 1) % world.Calendar.MonthsPerYear)
+            Granary.KeepOrSell(world, ctx, ag, farms, residents); // #167: semente na terra, o dono olha o que sobra
     }
 
     /// <summary>Fazendas em ordem de id, cada uma com o seu campo (criado em pousio na primeira vez).</summary>

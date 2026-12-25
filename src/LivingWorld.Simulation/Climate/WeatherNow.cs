@@ -178,6 +178,34 @@ public static class WeatherNow
         return row.SnowMm < r.CartStopSnowCm && Ground(r, row) != GroundWeather.HeavyMud;
     }
 
+    /// <summary>#167: quantos °C o mês de costume fica abaixo da média do ano (negativo no verão). O ano mais frio que o costume já pesa em
+    /// <see cref="Hazard"/> e no desvio do dia que a doença lê.</summary>
+    private static double SeasonColdC(WorldState world, long tick)
+    {
+        var r = world.ClimateRules.Weather!;
+        var cal = world.Calendar;
+        long month = tick / cal.HoursPerMonth % cal.MonthsPerYear;
+        if (month < 0) month += cal.MonthsPerYear;
+        double year = 0, here = 0;
+        for (int m = 0; m < cal.MonthsPerYear; m++)
+        {
+            double t = r.MeanTempAt((m + 0.5) * cal.DaysPerMonth, cal.DaysPerMonth, cal.MonthsPerYear);
+            year += t;
+            if (m == month) here = t;
+        }
+        return year / cal.MonthsPerYear - here;
+    }
+
+    /// <summary>#167: quanto a estação do mês pesa na morte sem doença nomeada: acima de 1 no frio, abaixo no calor, 1 na média do ano e com a
+    /// regra desligada.</summary>
+    public static double SeasonHazard(WorldState world, long tick) =>
+        world.WeatherOn && world.ClimateRules.Weather!.SeasonDeathPerC is { } perC ? Math.Max(0, 1 + perC * SeasonColdC(world, tick)) : 1;
+
+    /// <summary>#167: quanto a doença que o frio favorece passa mais neste mês, com a gente junta dentro de casa; 1 nos meses mais quentes que a
+    /// média do ano e com a regra desligada.</summary>
+    public static double IndoorContagion(WorldState world, long tick) =>
+        world.WeatherOn && world.ClimateRules.Weather!.IndoorContagionPerC is { } perC ? 1 + perC * Math.Max(0, SeasonColdC(world, tick)) : 1;
+
     /// <summary>Excesso de risco de morte do mês que passou (frio abaixo do normal na estação fria; calor das máximas para criança
     /// pequena e velho), e a parte dele que é do calor. 1 sem efeito.</summary>
     public static (double Multiplier, double HeatShare) Hazard(WorldState world, CellCoord cell, double ageYears)

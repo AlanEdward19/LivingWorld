@@ -11,6 +11,7 @@ const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, 
 
 const FUNCTION_NAMES := {"dwelling": "moradia", "lodging": "hospedagem", "workplace": "local de trabalho", "structure": "estrutura"}
 const Style := preload("res://Scenes/render/street_style.gd")
+const ACTIVITY_NAMES := {"Rest": "descansando", "Sleep": "dormindo", "Graze": "pastando", "Hunt": "caçando", "Flee": "fugindo"} ## #167
 
 
 static func _person(label: String, id: int) -> Array:
@@ -82,6 +83,9 @@ static func animal(store, id: int) -> Dictionary:
 	if animal == null:
 		return {"text": "Este animal saiu do escopo (ou morreu).", "links": []}
 	var lines: Array[String] = ["%s · energia %d" % [Registry.species_name(String(animal.species)), int(animal.energy)]]
+	var doing := String(ACTIVITY_NAMES.get(String(animal.get("activity", "")), ""))
+	if doing != "": # #167: porte e atividade do motor
+		lines.append("%s%s" % ["Filhote, " if bool(animal.get("young", false)) else "Adulto, ", doing])
 	if bool(animal.disease):
 		lines.append("Carrega doença")
 	if String(animal.predator_of) != "":

@@ -37,8 +37,10 @@ public sealed class SpeciesRulesTests
     public void ScenarioRunner_Create_wires_default_species_and_biome_season_rules()
     {
         var (world, _) = ScenarioRunner.Create(seed: 3, initialPopulation: 0);
+        var (tame, _) = ScenarioRunner.Create(seed: 3, initialPopulation: 0, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled);
 
-        Assert.Equal(ScenarioRunner.DefaultAnimalSpeciesRules, world.AnimalSpeciesRules);
+        Assert.Equal(ScenarioRunner.WildAnimalSpeciesRules, world.AnimalSpeciesRules); // #167
+        Assert.Equal(ScenarioRunner.DefaultAnimalSpeciesRules, tame.AnimalSpeciesRules);
         Assert.Equal(ScenarioRunner.DefaultPlantSpeciesRules, world.PlantSpeciesRules);
         Assert.Equal(ScenarioRunner.DefaultBiomeSeasonTemperatureRules, world.BiomeSeasonTemperatureRules);
         Assert.Contains(world.AnimalSpeciesRules, r => r.Species == "wolf" && r.PredatorOf == "rabbit");

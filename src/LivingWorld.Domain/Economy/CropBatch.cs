@@ -45,6 +45,16 @@ public sealed class CropBatch
     /// sem limite (mundo e snapshot antigos, cenário JSON).</summary>
     public long ArableSeed { get; private set; }
 
+    /// <summary>#167: as últimas safras de que o lugar se lembra (milésimos do que a cidade come num ano), da mais antiga à mais nova.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<int>? HarvestMemory { get; set; }
+
+    public void RememberHarvest(int milli, int years)
+    {
+        (HarvestMemory ??= []).Add(milli);
+        if (HarvestMemory.Count > years) HarvestMemory.RemoveRange(0, HarvestMemory.Count - years);
+    }
+
     public CropBatch(
         CropBatchId id, int cropResourceId, CellCoord plot, long plantedAtTick, long matureAtTick,
         long waterRequired, long waterDelivered = 0, CropStatus status = CropStatus.Growing,

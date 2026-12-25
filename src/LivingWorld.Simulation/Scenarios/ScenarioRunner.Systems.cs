@@ -94,6 +94,7 @@ public static partial class ScenarioRunner
         new InputSupplySystem(),
         new ProductionSystem(DefaultSkillsRules),
         new FaunaLifecycleSystem(),
+        new LivingWorld.Simulation.Wildlife.HuntingSystem(), // #167: a carne na panela e a caça do dia, com a fauna do dia
         new FloraLifecycleSystem(),
         new TemperatureSeasonSystem(),
         new CropSystem(DefaultSkillsRules),

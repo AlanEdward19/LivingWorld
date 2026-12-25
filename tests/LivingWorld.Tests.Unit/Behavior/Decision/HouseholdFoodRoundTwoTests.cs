@@ -170,7 +170,8 @@ public sealed class HouseholdFoodRoundTwoTests
     private static (WorldState World, LivingWorld.Domain.Population.Family.Household Home, Npc Elder, Npc Earner, LivingWorld.Simulation.Core.WorldClock Clock) ElderAndEarnerRunning(bool rule)
     {
         var needs = ScenarioRunner.DefaultNeedsRules;
-        var (world, clock) = ScenarioRunner.Create(7, needsRules: needs with { Provisioning = needs.Provisioning with { DependentHungerSendsShopper = rule } });
+        var (world, clock) = ScenarioRunner.Create(7, needsRules: needs with { Provisioning = needs.Provisioning with { DependentHungerSendsShopper = rule } },
+            wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled, agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default); // #167: sem a venda do celeiro, que mata parte da fome do controle
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
         long now = world.CurrentDate.TotalHours;
         var home = world.Households.Where(h => !h.IsEmpty && !h.IsHomeless).OrderBy(h => h.Id.Value).First(h =>
