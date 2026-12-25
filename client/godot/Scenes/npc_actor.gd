@@ -1113,6 +1113,8 @@ func probing() -> bool:
 
 
 func foot_ground(ahead: float, across: float = 0.0) -> float:
+	if power != null and power.climb != null and power.climb.mode != "": # #953
+		return power.climb.rise(Vector3(across, 0.0, ahead))
 	var raw := 0.0
 	var route: bool = walk != null and not walk.done
 	var d: float = walk.fraction(world_tick) * walk.total if route else 0.0
@@ -1927,6 +1929,10 @@ func animate(dt: float) -> void:
 		return
 	_clock += dt
 	if not far_lod and not bubble:
+		if power != null and power.climb != null: # #953
+			dt = power.due(dt)
+			if dt == 0.0:
+				return
 		_animate(dt)
 		_pose_due = false
 
@@ -2338,6 +2344,11 @@ func hem_on_bed() -> Vector2:
 	return _lie.hem if not bare_floor and _lie.has("hem") and _lies(_last_effective) else Vector2(0.0, _torso_base.z)
 
 
+## A pose que o motor pede é de deitado?
+func lies_down() -> bool:
+	return String(spec.get("sick_pose", "")) == "bed" or _lies(base_pose())
+
+
 static func _lies(key: String) -> bool:
 	return key == "sleep" or UseMotion.lying(key)
 
@@ -2356,9 +2367,15 @@ func _animate(dt: float) -> void:
 	if rig_on:
 		probe_now = probing()
 		flat_now = not probe_now and _route_flat()
+		if power != null and power.climb != null and power.climb.mode != "": # #953: agarrado na parede ou no telhado (`aloft`): no lugar da sonda, a água em que pisa
+			probe_now = power.climb.treading()
+			flat_now = not probe_now
 	var phase := _clock * 7.0 + float(npc_id)
 	var lying: bool = String(spec.get("sick_pose", "")) == "bed"
 	var still := base_pose()
+	if power != null and power.climb != null and power.climb.mode != "" and (lying or _lies(still)): # #953: na parede e no telhado não há cama: fica agachado (`power_director`)
+		lying = false
+		still = "idle"
 	var moving := is_moving() and still != "sleep" and not lying
 	var effective := ("idle" if held() or (walk != null and walk.waiting and aside == aside_goal) else "walk") if moving else ("sleep" if lying else still) # segura no meio do passo: de pé, sem golpear a ferramenta fora do lugar
 	if effective == "work" and aside != Vector3.ZERO: # #653: fora do lugar, a dar passagem: a ferramenta não acertaria a peça

@@ -1077,15 +1077,25 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 ## #692: o que está de pé para o corpo em voo, o fio e as feridas, tirado do que foi desenhado: até onde a parede sobe e as peças do telhado.
 static func _tops(root: Node3D, cells: Dictionary, height: float, roof: Material, walls: Array) -> Dictionary:
 	var tiles: Array = []
+	var stacks: Array = [] # #953: a chaminé e o que mais há acima da parede: quem anda no telhado dá a volta
+	var fronts: Array = [] # e o que está encostado na fachada: quem sobe por ela passa por fora
 	var base := 0.0
-	for child in root.get_children():
+	var dress := root.get_node_or_null("Dress")
+	for child in root.get_children() + (dress.get_children() if dress != null else []):
 		if not child is MeshInstance3D:
 			continue
 		if child.material_override == roof and not child.mesh is BoxMesh: # pelo material: o Godot troca o nome das peças repetidas
 			tiles.append([child.mesh, child.transform])
 		elif child.material_override in walls and child.mesh is BoxMesh:
 			base = maxf(base, (child.transform * child.get_aabb()).end.y)
-	return {"cells": cells, "base": base if base > 0.0 else height, "tiles": tiles}
+		elif child.material_override in walls:
+			continue # a empena
+		elif cells.has(Vector2i(floori(child.position.x), floori(child.position.z))):
+			if child.position.y > height * 0.5:
+				stacks.append(child.transform * child.get_aabb())
+		elif child.get_parent() == dress:
+			fronts.append(child.transform * child.get_aabb())
+	return {"cells": cells, "base": base if base > 0.0 else height, "tiles": tiles, "top": height, "stacks": stacks, "fronts": fronts}
 
 
 ## #226: a parede de fora desenhada onde o motor diz (uma por aresta da borda, painel fino rente à borda por dentro) e a porta no vão que o motor

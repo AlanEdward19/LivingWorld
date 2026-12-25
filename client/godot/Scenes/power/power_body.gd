@@ -43,6 +43,9 @@ var lift := 0.0 ## u acima do chão (voo, salto): só o desenho sobe
 var high := 0.0 ## u acima do chão que já vêm na posição do corpo (a viagem voando de um NPC)
 var heat := 0.0 ## 0..1: a energia que o corpo junta antes da troca (o efeito `transform` manda)
 
+var climb = null ## #953: `PowerClimb` de quem escala uma parede ou está num telhado; nulo em todos os outros
+var carry := Vector3.ZERO ## #953: o quanto o desenho está ao lado do lugar do motor (encostado na parede, por fora do beiral), no mundo
+
 var solids: Array = [] ## o que está de pé por perto (`power_room.gd`), no mundo; vazio em campo aberto
 
 var _shift := Vector3.ZERO ## o quanto o desenho saiu do lugar do motor para não entrar em nada (mundo)
@@ -71,7 +74,11 @@ func _init(actor) -> void:
 
 ## Nada mais a mostrar: o dono pode soltar.
 func idle() -> bool:
-	return form.is_empty() and pose == "" and _now.is_empty() and heat == 0.0 and _flash <= 0.0 and _swap >= 1.0 and lift == 0.0
+	return form.is_empty() and pose == "" and _now.is_empty() and heat == 0.0 and _flash <= 0.0 and _swap >= 1.0 and lift == 0.0 and climb == null and _ends.is_empty()
+
+
+func on_wall() -> bool:
+	return climb != null and climb.mode == climb.WALL
 
 
 ## ---- forma --------------------------------------------------------------------------------------------------------------
@@ -162,6 +169,10 @@ func remove() -> void:
 	pose = ""
 	_now = {}
 	lift = 0.0
+	climb = null
+	carry = Vector3.ZERO
+	_ends = []
+	_open_palms()
 	_shift = Vector3.ZERO
 	_flash = 0.0
 	heat = 0.0
@@ -343,25 +354,360 @@ func apply(dt: float) -> void:
 	a._hair_mesh.rotation = Vector3(sin(_pulse * 23.0) * 0.045 - 0.03, 0, sin(_pulse * 17.0 + 1.0) * 0.05) * blown
 	if pose == "land" and _clock >= Poses.LAND_S:
 		strike_pose("")
+	_face_house()
+	if climb != null:
+		climb.turned(a.basis)
+		if _ends.is_empty() and _rigged(): # começou agora: o membro parte de onde a pose de sempre o tem
+			_ends = [0, 1, 2, 3].map(_read_limb)
+			_drawn = Transform3D(a.basis, drawn_at())
 	if pose != "" or not _now.is_empty():
 		_pose(dt)
-	elif lift > 0.0:
+	elif lift > 0.0 or carry != Vector3.ZERO:
 		_raise(lift)
+	if climb != null or not _ends.is_empty():
+		if climb != null and climb.treading() and not pose in Poses.AIRBORNE:
+			_tilt_soles(climb.tilt())
+		_clear_house(dt)
 	if not _parts.is_empty():
 		_hang(dt)
+	_held_off = _off_now()
+
+
+const CLIMB_HZ := 60.0
+const FAR_HZ := 20.0 ## sem as juntas de perto
+const TURNED := 0.05 ## rad: virou mais que isto: o pé já está noutro ponto da água
+var _held := false ## #953: já escalava no quadro anterior
+var _held_s := 0.0 ## #953: s desde que a pose de quem escala foi refeita
+var _beat := 0.0
+var _held_yaw := 0.0
+var _touch: Array = [] ## as pontas das mãos e dos pés nela, vistas do corpo: [ponto, grossura]
+var _held_off := Vector3.ZERO ## o lugar do corpo nela
+
+
+## #953: com mais de 60 quadros por segundo a pose de quem escala, que confere cada membro contra a casa, é refeita 60 vezes por segundo; nos quadros
+## do meio o corpo inteiro acompanha o caminho. De longe bastam 20. Quem vira, ou
+## vai pôr a mão ou o pé dentro da casa, refaz na hora. Devolve o tempo que a pose tem de andar; 0 = este quadro só acompanha.
+func due(dt: float) -> float:
+	if climb == null or climb.mode == "":
+		_held = false
+		return dt
+	_held_s = _held_s + dt if _held else dt
+	var every := 1.0 / (CLIMB_HZ if _rigged() else FAR_HZ)
+	_beat = _beat + dt if _held else every
+	if _beat < every - 0.0005 and absf(angle_difference(climb.yaw, _held_yaw)) < TURNED and not climb.touches(_touch):
+		_follow()
+		return 0.0
+	dt = _held_s
+	_held_s = 0.0
+	_held_yaw = climb.yaw
+	_beat = clampf(_beat - every, 0.0, every) # o que passou conta para a próxima: a 75 quadros por segundo são 60 poses, não 37
+	_held = true
+	return dt
+
+
+func _face_house() -> void:
+	if climb != null and climb.mode in [climb.WALL, climb.BACK]: # #953: de frente para a parede, vá para onde for
+		_actor.rotation.y = climb.yaw
+
+
+func _off_now() -> Vector3:
+	return Vector3(0, lift, 0) + _actor.basis.inverse() * carry
+
+
+func _follow() -> void:
+	_face_house()
+	var by := _off_now() - _held_off
+	_held_off += by
+	_actor._body.position += by
+	for leg in _actor._legs:
+		leg.position += by
+	if _rigged():
+		_actor._rig._pelvis.position += by
 
 
 ## Onde o corpo é desenhado: a posição do motor com a altura do voo.
 func drawn_at() -> Vector3:
-	return _actor.position + Vector3(0, lift * _actor.scale.y, 0)
+	return _actor.position + carry + Vector3(0, lift * _actor.scale.y, 0)
 
 
 func _raise(by: float) -> void: # o corpo inteiro sobe, na pose em que está
-	_actor._body.position.y += by
+	var off: Vector3 = Vector3(0, by, 0) + _actor.basis.inverse() * carry
+	_actor._body.position += off
 	for leg in _actor._legs:
-		leg.position.y += by
+		leg.position += off
 	if _rigged():
-		_actor._rig._pelvis.position.y += by
+		_actor._rig._pelvis.position += off
+
+
+const SHOE_AT: Array = [[Vector3(0, 0, 0.12), 0.014], [Vector3(0, 0, -0.03), 0.014], [Vector3(-0.036, -0.012, 0.0), 0.014], [Vector3(0.036, -0.012, 0.0), 0.014],
+	[Vector3(-0.03, -0.012, 0.09), 0.014], [Vector3(0.03, -0.012, 0.09), 0.014], [Vector3(-0.025, -0.012, -0.022), 0.014], [Vector3(0.025, -0.012, -0.022), 0.014]]
+const SHOE_TOUCH: Array = [[Vector3(0, 0, 0.12), 0.014], [Vector3(0, 0, -0.03), 0.014], [Vector3(0, -0.012, 0.09), 0.014], [Vector3(0, -0.012, -0.022), 0.014]]
+const PALM_TOUCH: Array = [[Vector3(0, -0.085, 0), 0.016]]
+const TOUCH_SLACK := 0.012 ## u: o encosto que não conta
+const STEADY := 0.09 ## u por quadro (a 60 por segundo): a mão e o pé não andam mais que isto em volta do corpo quando a pose troca
+const LEG_AT: Array = [[-0.5, 0.06], [0.0, 0.05], [0.35, 0.045], [0.65, 0.035]] ## o que da perna não entra na casa: [onde (-1 raiz, 0 junta, 1 ponta), grossura]
+const ARM_AT: Array = [[0.0, 0.055], [0.5, 0.05], [0.9, 0.035]]
+const PALM_AT: Array = [[Vector3.ZERO, 0.035], [Vector3(0, -0.04, 0), 0.03], [Vector3(0, -0.085, 0), 0.016]]
+
+const SWING := 0.35 ## rad por quadro (a 60 por segundo): o joelho e o cotovelo não giram mais que isto em volta do membro
+const JOINT := 0.13 ## u por quadro: nem andam mais que isto
+const FOLD := Vector2(0.47, 0.645) ## do comprimento deles: a perna e o braço que trocam de lugar não se fecham mais que isto (a junta rodopiaria)
+
+var _ends: Array = [] ## #953: como as duas pernas e os dois braços ficaram no quadro anterior, vistos do corpo ([ponta, eixo, para onde a junta aponta, junta]); vazio em quem não escala
+var _drawn := Transform3D() ## o corpo como foi desenhado no quadro anterior
+var _loose := 0.0 ## s desde que largou a casa: o limite do passo do membro afrouxa até sumir
+
+
+## #953: com a pose posta, o que entraria na casa sai dela (a junta gira para fora, e só depois a ponta anda) e o membro que trocou de alvo vai até ele
+## sem pular; a barra da saia sobe.
+func _clear_house(dt: float) -> void:
+	if not _rigged() or pose in Poses.AIRBORNE:
+		_ends = []
+		_touch.clear()
+		return
+	var rig = _actor._rig
+	var off: Vector3 = Vector3(0, lift, 0) + _actor.basis.inverse() * carry
+	var held: bool = climb != null and climb.mode != ""
+	_loose = 0.0 if held else _loose + dt
+	var most := STEADY * clampf(dt * 60.0, 0.5, 3.0) * (1.0 + 12.0 * _loose)
+	var was := _ends
+	var late := false
+	_ends = []
+	_touch.clear()
+	var now := Transform3D(_actor.basis, drawn_at())
+	var moved := now.affine_inverse() * _drawn # do corpo de antes ao de agora: onde a mão e o pé ficariam se não saíssem do lugar
+	_drawn = now
+	for n in 4:
+		var limb := _limb(n, off)
+		var tip: Node3D = rig._hands[n % 2] if n > 1 else rig._ankles[n % 2]
+		var frame: Basis = (limb.frame as Transform3D).basis
+		limb["tips"] = PALM_AT if n > 1 else SHOE_AT
+		limb["bones"] = ARM_AT if n > 1 else LEG_AT
+		limb["turn"] = frame * limb.node.basis * limb.joint.basis * tip.basis
+		var end := _end_of(limb)
+		var last: Vector3 = was[n][0] if n < was.size() else end
+		if n < was.size():
+			var goal := _pole(limb)
+			var pole := _swung(was[n], _axis(limb), goal, SWING * most / STEADY)
+			if pole != goal:
+				late = late or pole.angle_to(goal) > 0.02
+				_bend(limb, end, pole)
+		if held:
+			end = _free(limb, last)
+		if end.distance_to(last) > most:
+			late = true
+			var next := last + (end - last).limit_length(most)
+			var root: Vector3 = (limb.frame as Transform3D) * (limb.node as Node3D).position - off
+			var fold: float = (FOLD.y if n > 1 else FOLD.x) * (limb.upper + limb.lower)
+			if next.distance_to(root) < fold and end.distance_to(root) > next.distance_to(root):
+				next = root + (next - root).normalized() * fold
+			_bend(limb, next, _pole(limb))
+			if held:
+				var got := _free(limb, last) - next
+				if n < 2 and climb.treading() and Vector2(got.x, got.z).length() > 0.015: # a platibanda ou a beira no caminho do pé: primeiro ele sobe
+					_bend(limb, moved * last + Vector3(0, most, 0), _pole(limb)) # de onde estava no mundo, não no corpo que anda
+					_free(limb, last)
+		if n < was.size() and _joint_of(limb).distance_to(was[n][3]) > JOINT * most / STEADY:
+			late = true
+			_ease_joint(limb, was[n], JOINT * most / STEADY)
+		if held and n < was.size():
+			_settle(limb, was[n], moved, most / STEADY)
+		tip.basis = (frame * limb.node.basis * limb.joint.basis).inverse() * (limb.turn as Basis)
+		if held:
+			for t: Array in PALM_TOUCH if n > 1 else SHOE_TOUCH:
+				_touch.append([_end_of(limb) + (limb.turn as Basis) * (t[0] as Vector3), t[1] - TOUCH_SLACK])
+		_ends.append([_end_of(limb), _axis(limb), _pole(limb), _joint_of(limb)])
+	if held and rig._hem.visible:
+		_clear_hem(rig, off)
+	if climb == null and not late: # tudo já no lugar da pose de sempre
+		_ends = []
+
+
+## A perna (0, 1) ou o braço (2, 3) em números; `off` = o quanto o corpo está fora do lugar do motor.
+func _limb(n: int, off: Vector3) -> Dictionary:
+	var rig = _actor._rig
+	var i := n % 2
+	if n > 1:
+		return {"frame": _actor._body.transform, "node": _actor._arms[i], "joint": rig._elbows[i], "upper": Pose.UPPER_ARM, "lower": Pose.FOREARM, "off": off}
+	return {"frame": Transform3D(), "node": _actor._legs[i], "joint": rig._knees[i], "upper": _actor.thigh, "lower": _actor.shin, "off": off}
+
+
+## Para onde a junta aponta, a partir de onde apontava (`was`), sem girar mais que `most` rad: o eixo do membro mudou e ela vai com ele.
+static func _swung(was: Array, axis: Vector3, goal: Vector3, most: float) -> Vector3:
+	var from: Vector3 = was[2]
+	var old: Vector3 = was[1]
+	if old.dot(axis) > -0.99:
+		from = Quaternion(old, axis) * from
+	from = (from - axis * from.dot(axis)).normalized()
+	var angle := from.signed_angle_to(goal, axis)
+	return goal if from == Vector3.ZERO or absf(angle) <= most else from.rotated(axis, signf(angle) * most)
+
+
+## A ponta do membro (tornozelo, punho) vista do corpo, sem a altura dele.
+func _end_of(limb: Dictionary) -> Vector3:
+	var node: Node3D = limb.node
+	var joint: Node3D = limb.joint
+	return (limb.frame as Transform3D) * (node.position + node.basis * (Vector3(0, -limb.upper, 0) + joint.basis * Vector3(0, -limb.lower, 0))) - limb.off
+
+
+## O joelho ou o cotovelo, no mesmo referencial.
+func _joint_of(limb: Dictionary) -> Vector3:
+	var node: Node3D = limb.node
+	return (limb.frame as Transform3D) * (node.position + node.basis * Vector3(0, -limb.upper, 0)) - limb.off
+
+
+## A junta gira de volta, com a ponta no lugar, até não ter andado mais que `most` desde `was`.
+func _ease_joint(limb: Dictionary, was: Array, most: float) -> void:
+	var end := _end_of(limb)
+	var axis := _axis(limb)
+	var goal := _pole(limb)
+	for k in 5:
+		_bend(limb, end, _swung(was, axis, goal, SWING * (4 - k) * 0.5))
+		if _joint_of(limb).distance_to(was[3]) <= most:
+			return
+
+
+const FAULT := 0.008 ## u: até aqui o membro conta como fora da casa (a sola pisada já toca a água nisto)
+const OVER_EDGE := 0.3 ## passando a beira o quadril quase não desce atrás do pé mais baixo: as coxas passam por cima dela
+const GOOD := 0.004 ## o erro que ainda serve, para não procurar mais
+const LEAP := 0.13 ## u por quadro: nem a ponta nem a junta andam mais que isto em volta do corpo
+const LIFTS: Array[float] = [0.0, 0.025, 0.09]
+const TURNS: Array[float] = [0.0, 0.4, -0.4, 1.0, -1.0]
+
+
+## O quanto a posição do membro erra: o que entra na casa e o que passa do passo de um quadro. 0 = serve.
+func _fault(limb: Dictionary, was: Array, pace: float) -> float:
+	var end := _end_of(limb)
+	var joint := _joint_of(limb)
+	var over := maxf(end.distance_to(was[0]) - LEAP * pace, 0.0) + maxf(joint.distance_to(was[3]) - LEAP * pace, 0.0)
+	if limb.get("clear", false): # `_free` acabou de conferir esta mesma posição
+		return over
+	return over + maxf(maxf(_tips_need(limb, end).length(), _bones_need(limb, end, joint).length()) - FAULT, 0.0)
+
+
+## Sair da casa e andar pouco brigam na beira do telhado. Quando não coube, a ponta fica onde está e a junta gira ou se ergue da água; se ainda não
+## cabe, vale a posição do quadro anterior (que estava fora da casa), parada no mundo ou um pouco acima.
+func _settle(limb: Dictionary, was: Array, moved: Transform3D, pace: float) -> void:
+	var best := _fault(limb, was, pace)
+	if best <= 0.0:
+		return
+	var root: Vector3 = (limb.frame as Transform3D) * (limb.node as Node3D).position - (limb.off as Vector3)
+	var kept := moved * (was[0] as Vector3)
+	var joint := moved * (was[3] as Vector3) - root
+	var end := _end_of(limb)
+	var pole := _pole(limb)
+	var clear: Vector3 = climb.tilt() * Vector3.UP if climb.treading() else Vector3.FORWARD # para longe da água, ou da parede
+	for from: Vector3 in [end, kept]:
+		for up in LIFTS:
+			var to := from + Vector3(0, up, 0)
+			var axis := (to - root).normalized()
+			var side := joint - axis * joint.dot(axis)
+			side = side.normalized() if side.length() > 0.005 else (pole - axis * pole.dot(axis)).normalized()
+			var ways: Array = TURNS.map(func(turned: float) -> Vector3: return side.rotated(axis, turned))
+			ways.append((side + clear * 1.5).normalized())
+			ways.append(clear)
+			for way: Vector3 in ways:
+				_bend(limb, to, way)
+				var fault := _fault(limb, was, pace)
+				if fault < best - 0.0005:
+					best = fault
+					end = _end_of(limb)
+					pole = _pole(limb)
+					if best <= 0.0:
+						return
+			if best <= GOOD: # não vale procurar mais: abaixo da folga de contato
+				_bend(limb, end, pole)
+				return
+	_bend(limb, end, pole)
+
+
+## Da raiz à ponta do membro (unitário), visto do corpo.
+func _axis(limb: Dictionary) -> Vector3:
+	return (_end_of(limb) + limb.off - (limb.frame as Transform3D) * (limb.node as Node3D).position).normalized()
+
+
+## Para onde a junta (joelho, cotovelo) aponta agora (unitário, perpendicular ao eixo), visto do corpo.
+func _pole(limb: Dictionary) -> Vector3:
+	var node: Node3D = limb.node
+	var turn: Basis = (limb.frame as Transform3D).basis * node.basis
+	var axis := _axis(limb)
+	var knee: Vector3 = turn * Vector3(0, -limb.upper, 0)
+	var side: Vector3 = knee - axis * knee.dot(axis)
+	if side.length() < 0.005: # esticado
+		side = turn.z - axis * turn.z.dot(axis)
+	return side.normalized()
+
+
+func _bend(limb: Dictionary, end: Vector3, pole: Vector3) -> void:
+	var node: Node3D = limb.node
+	var back: Transform3D = (limb.frame as Transform3D).affine_inverse()
+	var sol := Pose.solve_limb(back * (end + limb.off) - node.position, limb.upper, limb.lower, back.basis * pole)
+	node.basis = sol.basis
+	limb.joint.basis = Basis(Vector3.RIGHT, float(sol.flex))
+	limb["clear"] = false
+
+
+## Tira o membro da casa, para o lugar livre mais perto de `last`; devolve onde a ponta ficou.
+func _free(limb: Dictionary, last: Vector3) -> Vector3:
+	for n in 10:
+		var now := _end_of(limb)
+		var back := last - now if n < 6 else Vector3.ZERO # não coube daquele lado: a saída mais curta
+		var need := _tips_need(limb, now, back)
+		var bent := _bones_need(limb, now, _joint_of(limb), back)
+		if maxf(need.length(), bent.length()) < 0.001:
+			limb["clear"] = true
+			break
+		if n > 4: # girar a junta não bastou: a ponta anda também
+			need += bent * 0.4
+		_bend(limb, now + need, _pole(limb) * 0.1 + bent)
+	return _end_of(limb)
+
+
+## De quanto a mão ou o pé, e o braço ou a perna, precisam andar para sair da casa: o maior entre os seus pontos.
+func _tips_need(limb: Dictionary, end: Vector3, back: Vector3 = Vector3.ZERO) -> Vector3:
+	return climb.push(limb.tips, end, limb.turn, back)
+
+
+func _bones_need(limb: Dictionary, end: Vector3, joint: Vector3, back: Vector3 = Vector3.ZERO) -> Vector3:
+	var root: Vector3 = (limb.frame as Transform3D) * (limb.node as Node3D).position - (limb.off as Vector3)
+	var points: Array = []
+	for b: Array in limb.bones:
+		points.append([joint.lerp(end, b[0]) if b[0] >= 0.0 else joint.lerp(root, -b[0]), b[1]])
+	return climb.push(points, Vector3.ZERO, Basis(), back)
+
+
+func _clear_hem(rig, off: Vector3) -> void:
+	var body: Transform3D = _actor._body.transform
+	var full: Vector3 = rig._hem.scale
+	for part in [1.0, 0.8, 0.6, 0.45, 0.3, 0.2, 0.1]:
+		var fold: float = lerpf(rig._hem_waist / rig._hem_r, 1.0, part)
+		rig._hem.scale = Vector3(full.x * fold, full.y * part, full.z * fold)
+		var points: Array = []
+		for k in 12:
+			var around: Vector2 = Vector2.from_angle(TAU * k / 12.0) * rig._hem_r
+			points.append([body * (rig._hem.transform * Vector3(around.x, -rig._hem_len, around.y * 0.8)) - off, 0.02])
+		if climb.push(points, Vector3.ZERO, Basis(), Vector3.ZERO).length() < 0.012:
+			break
+	rig._hem_free = Vector3.ZERO # a pose de sempre refaz a dela
+
+
+## #953: no telhado inclinado a sola acompanha a água.
+func _tilt_soles(to: Basis) -> void:
+	if not _rigged():
+		return
+	for i in 2:
+		var shin: Basis = _actor._legs[i].basis * _actor._rig._knees[i].basis
+		_actor._rig._ankles[i].basis = shin.inverse() * to * shin * _actor._rig._ankles[i].basis
+
+
+var _palm := 0.0 ## #953: 0..1: o quanto a mão se espalma na parede
+
+
+func _open_palms() -> void:
+	if _palm > 0.0 and _actor._rig != null:
+		for hand in _actor._rig._hands:
+			hand.basis = Basis()
+	_palm = 0.0
 
 
 func _pose(dt: float) -> void:
@@ -379,7 +725,8 @@ func _pose(dt: float) -> void:
 		if _out >= EXIT_S:
 			_now = {}
 			_shift = Vector3.ZERO
-			if lift > 0.0:
+			_open_palms()
+			if lift > 0.0 or carry != Vector3.ZERO:
 				_raise(lift)
 			return
 		_mix(base, clampf(dt / maxf(EXIT_S - _out + dt, dt), 0.0, 1.0))
@@ -387,17 +734,30 @@ func _pose(dt: float) -> void:
 
 
 func _goal(name: String, t: float, turning: float) -> Dictionary:
-	var goal := Poses.target(name, t, power, turning, _actor.hip_y)
+	if name == "climb" and climb != null and not climb.treading():
+		return climb.goal(t)
+	var goal: Dictionary = climb.shuffle() if name == "climb" and climb != null else Poses.target(name, t, power, turning, _actor.hip_y)
 	if other_hand and name in SIDED:
 		goal = Poses.mirror(goal)
 	if aim != null and name in AIMED:
 		var to: Vector3 = (aim - _actor.position) * Vector3(1, 0, 1)
 		if to.length() > AIM_MIN_U:
 			goal = Poses.face(goal, angle_difference(_actor.rotation.y, atan2(to.x, to.z)))
+	if climb != null and climb.treading() and not name in Poses.AIRBORNE: # #953: o quadril desce até o pé mais baixo na água do telhado (cada pé acha a dele em `_draw`)
+		var down := minf(0.0, minf(climb.rise(goal.feet[0]), climb.rise(goal.feet[1])))
+		goal.hip.y += down * (OVER_EDGE if climb.shuffling() else 1.0)
+		for i in 2:
+			if goal.hands[i].y < 0.2: # o punho do pouso
+				goal.hands[i].y += climb.rise(goal.hands[i])
 	return goal
 
 
 ## O que o corpo desenha agora, em alvos (para sair dele e voltar a ele sem estalo).
+func _read_limb(n: int) -> Array:
+	var limb := _limb(n, Vector3.ZERO)
+	return [_end_of(limb), _axis(limb), _pole(limb), _joint_of(limb)]
+
+
 func _read() -> Dictionary:
 	var a = _actor
 	var body: Transform3D = a._body.transform
@@ -415,6 +775,8 @@ func _read() -> Dictionary:
 			out.hands.append(arm * Vector3(0, -0.31, 0))
 			out.feet.append(leg * Vector3(0, Pose.ANKLE_H - _actor.hip_y, 0))
 			out.soles.append(Quaternion.IDENTITY)
+		if a.probe_now and _rigged(): # o chão sob cada pé entra em `_draw`: aqui ele sai, para não contar duas vezes na volta à pose de sempre
+			out.feet[i].y -= a.foot_ground(out.feet[i].z, out.feet[i].x)
 	return out
 
 
@@ -422,6 +784,8 @@ func _read() -> Dictionary:
 func _grip(goal: Dictionary) -> void:
 	goal.body = Quaternion.from_euler(goal.body)
 	goal.head = Quaternion.from_euler(goal.head)
+	if goal.has("soles"):
+		return
 	goal.soles = []
 	for i in 2:
 		var sole := Quaternion.from_euler(Vector3(goal.toes[i], goal.get("yaw", 0.0), 0))
@@ -439,7 +803,7 @@ func _mix(goal: Dictionary, w: float) -> void:
 
 ## O ponto do boneco (o alvo da pose) no mundo, já com a altura do voo.
 func _world(p: Vector3, off: Vector3 = Vector3.ZERO) -> Vector3:
-	return _actor.position + _actor.basis * (p + Vector3(0, lift, 0)) + off
+	return _actor.position + carry + _actor.basis * (p + Vector3(0, lift, 0)) + off
 
 
 ## O tronco (do quadril ao alto da cabeça) e as pernas daquela pose, em trechos no mundo.
@@ -542,7 +906,13 @@ func _settle_joints(a, rig, hip: Vector3) -> Vector3:
 func _draw(a, dt: float) -> void:
 	var rig = a._rig if _rigged() else null
 	var hands := _fit(dt)
-	var off: Vector3 = Vector3(0, lift, 0) + a.basis.inverse() * _shift
+	var walled := on_wall()
+	var roofed: bool = climb != null and climb.treading()
+	if _palm > 0.0 and climb == null: # largou a parede: a mão volta ao de sempre
+		_open_palms()
+	elif climb != null:
+		_palm = move_toward(_palm, 1.0 if walled else 0.0, dt * 6.0)
+	var off: Vector3 = Vector3(0, lift, 0) + a.basis.inverse() * (_shift + carry)
 	var turned := Basis(_now.body as Quaternion)
 	var hip: Vector3 = _now.hip + off
 	var leg_x: float = rig._leg_x if rig != null else a.LEG_X
@@ -555,8 +925,10 @@ func _draw(a, dt: float) -> void:
 		var hand: Vector3 = a._body.transform.affine_inverse() * (hands[i] + off) - arm.position
 		var root: Vector3 = hip + turned * Vector3(side * leg_x, 0, 0)
 		var foot: Vector3 = _now.feet[i] + off
-		foot.y = maxf(foot.y, _sole_need(Basis(_now.soles[i] as Quaternion)))
-		if rig != null and a.probe_now: # #611: na margem cada pé da pose acha o chão dele
+		foot.y = maxf(foot.y, (lift if roofed else 0.0) + _sole_need(Basis(_now.soles[i] as Quaternion)))
+		if roofed: # #953: e no telhado, a água dele
+			foot.y += climb.rise(_now.feet[i], true)
+		elif rig != null and a.probe_now: # #611: na margem cada pé da pose acha o chão dele
 			foot.y += a.foot_ground(foot.z, foot.x)
 		var leg: Node3D = a._legs[i]
 		leg.position = root
@@ -567,6 +939,9 @@ func _draw(a, dt: float) -> void:
 		var sol := _elbow(i, arm.position, hand)
 		arm.basis = sol.basis
 		rig._elbows[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
+		if climb != null:
+			var bare: Basis = (turned * (sol.basis as Basis) * rig._elbows[i].basis).orthonormalized()
+			rig._hands[i].basis = Basis(Quaternion.IDENTITY.slerp((bare.inverse() * climb.palm(i)).get_rotation_quaternion(), _palm))
 		sol = Pose.solve_limb(foot - root, _actor.thigh, _actor.shin, turned * (_now.knees[i] as Vector3) if pose in Poses.AIRBORNE else _now.knees[i])
 		leg.basis = sol.basis
 		var knee := Basis(Vector3.RIGHT, float(sol.flex))
