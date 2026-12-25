@@ -691,7 +691,17 @@ public class ChildCareTests
         home.MoveIn(new BuildingId(0), outside);
         mother.MoveTo(outside, world.CurrentDate.TotalHours);
         child.MoveTo(outside, world.CurrentDate.TotalHours);
-        world.AddCity(new LivingWorld.Domain.Cities.City(world.NextCityId(), new CellCoord(now.Location.X + 30, now.Location.Y), 0, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty));
+        // #141: só muda para onde fica melhor: aqui a comida acabou, o pai mora lá e as rações da casa vão junto
+        foreach (var h in world.Households)
+            foreach (var (resource, amount) in h.Stock.ToList()) h.Withdraw(resource, amount);
+        foreach (var w in world.Workplaces)
+            foreach (var (resource, amount) in w.Stock.ToList()) w.Withdraw(resource, amount);
+        home.Deposit(new ResourceType(world.EconomyRules.FoodResourceId), 3);
+        var there = new LivingWorld.Domain.Cities.City(world.NextCityId(), new CellCoord(now.Location.X + 30, now.Location.Y), 0, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty);
+        world.AddCity(there);
+        var father = Person(world, Sex.Male, 32, null, there.Location);
+        father.JoinCity(there.Id);
+        child.RecordParent(Sex.Male, father.Id);
 
         new LivingWorld.Simulation.Cities.Migration.MigrationSystem().Tick(world, Ctx(world));
 

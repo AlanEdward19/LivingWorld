@@ -3,6 +3,7 @@ using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Cultures;
@@ -98,7 +99,7 @@ public static class EngagementPatience
 
         // #115: onde a cidade aceita mal que um casal se desfaça, aceita mal que a promessa se desfaça
         double norm = Math.Clamp(CultureMechanic.CityFactor(world, m => m.Separation, self), MinNorm, MaxNorm);
-        double months = world.FamilyRules.Unions.EngagementWaitMonths * Math.Exp(sum) / norm;
+        double months = world.FamilyRules.Unions.EngagementWaitMonths * DeterministicMath.Exp(sum) / norm;
         return Math.Clamp(months, rules.MinMonths, rules.MaxMonths) * world.Calendar.DaysPerMonth;
     }
 

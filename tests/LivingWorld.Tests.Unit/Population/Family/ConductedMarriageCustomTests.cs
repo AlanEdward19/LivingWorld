@@ -153,8 +153,9 @@ public class ConductedMarriageCustomTests
         string pair = $"{him.Id.Value}|{her.Id.Value}";
         Assert.Equal($"{pair}|0|1", Next(pair).Payload); // sem renda: espera juntar
         Assert.True(her.Incarnate("j").IsSuccess);
-        Assert.Equal($"{pair}|1|1", Next($"{pair}|0|1").Payload);
+        Assert.Equal($"{pair}|0|1", Next($"{pair}|0|1").Payload); // #1186: a espera por ela é dele, e não conta no noivado
+        Assert.Equal(her.Id.Value, him.Engagement!.With);
         her.ReleaseController();
-        Assert.Equal($"{pair}|1|2", Next($"{pair}|1|1").Payload);
+        Assert.Equal($"{pair}|0|2", Next($"{pair}|0|1").Payload);
     }
 }
