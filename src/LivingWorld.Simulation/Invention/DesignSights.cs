@@ -39,8 +39,9 @@ internal static class DesignSights
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
         if (designId <= 0 || npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) return;
-        long now = world.CurrentDate.TotalHours;
         int salience = rules.Cargo!.SightSalience;
+        if (salience <= 0) return; // a vista não marca ninguém: nem lembrança, nem design guardado para copiar
+        long now = world.CurrentDate.TotalHours;
         // vista de novo há pouco: a lembrança ainda está fresca, nada a gravar
         if (PsycheMechanic.Strongest(world, npc, LifeEventKind.SawDesign, now, -designId) < salience / 2.0)
         {

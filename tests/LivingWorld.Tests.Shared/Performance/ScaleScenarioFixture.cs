@@ -114,10 +114,15 @@ public static class ScaleScenarioFixture
             { Streets = (rules ?? LivingWorld.Domain.Cities.CityLayoutRules.Default).Streets.WithAd192Mode(mode) }
             : rules;
 
-    /// <summary>#172: LW_MEASURE_DAY_LABOUR=1 liga a regra no mundo de escala, que tem economia própria; sem ela a medida não passa pelo código novo.</summary>
-    private static EconomyRules MeasuredEconomy => Environment.GetEnvironmentVariable("LW_MEASURE_DAY_LABOUR") == "1"
-        ? ScaleEconomyRules with { DayLabour = DayLabourRules.Default }
-        : ScaleEconomyRules;
+    /// <summary>Ligam a regra no mundo de escala, que tem economia própria; sem elas a medida não passa pelo código novo:
+    /// LW_MEASURE_DAY_LABOUR=1 (#172), LW_MEASURE_CIRCULATION=1 (#168), LW_MEASURE_REACTIVE=1 (#170) e LW_MEASURE_TENURE=1 (#171).</summary>
+    private static EconomyRules MeasuredEconomy => ScaleEconomyRules with
+    {
+        DayLabour = Environment.GetEnvironmentVariable("LW_MEASURE_DAY_LABOUR") == "1" ? DayLabourRules.Default : null,
+        Circulation = Environment.GetEnvironmentVariable("LW_MEASURE_CIRCULATION") == "1" ? CirculationRules.Default : null,
+        Reactive = Environment.GetEnvironmentVariable("LW_MEASURE_REACTIVE") == "1" ? ReactiveRules.Default : null,
+        Tenure = Environment.GetEnvironmentVariable("LW_MEASURE_TENURE") == "1" ? TenureRules.Default : null,
+    };
 
     private static bool Ad185Off => Environment.GetEnvironmentVariable("LW_AD185") == "off";
 

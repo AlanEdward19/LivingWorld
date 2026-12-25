@@ -340,7 +340,7 @@ public class ObjectResourceTests
     public void Smaller_meals_keep_the_money_and_stock_accounting_closed_every_day()
     {
         var (world, clock) = World(9, Catalog(foodEffect: "hunger:70", waterEffect: "thirst:70"), population: 40);
-        long Total() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount);
+        long Total() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount) + (world.Ground?.Builds.Sum(b => b.Escrow) ?? 0); // #168: e o jornal guardado na obra da cidade
         long initialTotal = Total() - (world.MoneyMinted.Amount - world.MoneyDestroyed.Amount);
 
         for (int day = 0; day < 90; day++)

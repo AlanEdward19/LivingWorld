@@ -71,6 +71,12 @@ internal static class Justice
     internal static bool LineageWeighed(WorldState world, long npc, long now) =>
         world.FamilyRules.Names.LineageInfamySpill > 0 && ReputationOf(world, npc, now) > InfamyOf(world, npc, now).All;
 
+    /// <summary>#171: a cobrança na corte é pública: fica na fama do devedor.</summary>
+    internal static void Shame(WorldState world, long npc, int amount, long now)
+    {
+        if (world.Crime is not null) AddInfamy(world, npc, amount, false, now);
+    }
+
     internal static void AddInfamy(WorldState world, long npc, int amount, bool violent, long now)
     {
         if (npc < 0 || amount <= 0) return;

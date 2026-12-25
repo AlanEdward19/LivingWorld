@@ -36,7 +36,9 @@ public sealed class DayLabourTests
 
     private static (WorldState World, WorldClock Clock, Sink Sink) Create(DayLabourRules? rules, ulong seed = 5, int people = 40)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: ScenarioRunner.DefaultEconomyRules with { DayLabour = rules });
+        // #168: quem paga o dia aqui é o caixa cheio da fazenda, e quem o vende é gente sem poupança; com a moeda do começo repartida, a fazenda
+        // tem só a reserva da folha e a casa espera meses antes de procurar. A regra do dia é a mesma: cada teste dá o caixa que precisa
+        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: ScenarioRunner.DefaultEconomyRules with { DayLabour = rules, InitialCoin = null });
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }
@@ -408,9 +410,10 @@ public sealed class DayLabourTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Idle_for_months_weighs_on_the_mind_and_sends_the_household_to_a_vacancy_in_another_city(bool conducted)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)] // #903: a oficina de dono sem caixa para três meses da folha não o tomaria: ninguém se muda por ela
+    public void Idle_for_months_weighs_on_the_mind_and_sends_the_household_to_a_vacancy_in_another_city(bool conducted, bool poor)
     {
         var rules = DayLabourRules.Default with { HouseComfort = 1_000 }; // ninguém chama por dia: só o tempo parado
         var (world, clock, sink) = Create(rules);
@@ -424,8 +427,10 @@ public sealed class DayLabourTests
         world.AddCity(away);
         var here = world.Workplaces.First(w => w.LocationType.Id == 1);
         var shop = new Workplace(new WorkplaceId(900), here.LocationType, away.Location, 20, [], new Dictionary<ResourceType, long>(), Money.Zero, here.Prices, away.Id);
-        Assert.True(here.TryDebitTreasury(new Money(100_000)).IsSuccess);
-        shop.CreditTreasury(new Money(100_000));
+        long coin = poor ? 2 * world.EconomyRules.WageByProfession.Values.Min() : 100_000;
+        Assert.True(here.TryDebitTreasury(new Money(coin)).IsSuccess);
+        shop.CreditTreasury(new Money(coin));
+        if (poor) shop.AssignOwner(world.Npcs.First(n => n.IsAlive && n.Employer is not null).Id);
         world.AddWorkplace(shop);
         var system = System();
         var free = gone.Select(id => Alive(world, id)).ToList();
@@ -439,7 +444,7 @@ public sealed class DayLabourTests
             new WorldClock([]).Run(world, Day);
         }
         var moved = sink.Events.Where(e => e.Kind == WorldEventKind.MovedForWork).ToList();
-        if (conducted)
+        if (conducted || poor)
         {
             Assert.Empty(moved);
             Assert.All(world.Households, h => Assert.Null(h.PendingRelocationCity));
@@ -451,6 +456,39 @@ public sealed class DayLabourTests
         Assert.Equal(away.Id, world.FindHousehold(first.Household!.Value)!.PendingRelocationCity);
         Assert.True(free.Sum(n => n.Psyche?.Memories.Count(m => m.Kind == LivingWorld.Domain.Cognition.LifeEventKind.Fired && m.Tick >= world.CurrentDate.TotalHours - 40 * Day) ?? 0) > 0
             || free.Sum(n => n.Psyche?.Memories.Count(m => m.Kind == LivingWorld.Domain.Cognition.LifeEventKind.Fired) ?? 0) > remembered);
+    }
+
+    /// <summary>#170: de duas vagas iguais noutra cidade, a busca leva à que paga mais hoje, não à de menor id.</summary>
+    [Fact]
+    public void Of_two_vacancies_away_the_one_that_pays_more_today_is_chosen()
+    {
+        var (world, clock, sink) = Create(DayLabourRules.Default with { HouseComfort = 1_000 });
+        clock.Run(world, 5 * Day);
+        (world, _) = DismissFromAFullVillage(world, 6);
+        var node = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        node["CityRules"]!["Enabled"] = true;
+        world = WorldSnapshot.Deserialize(node.ToJsonString());
+        var home = world.Cities.First();
+        var away = new City(world.NextCityId(), new CellCoord(home.Location.X + 3, home.Location.Y), 0, null, AggregatePopulationPool.Empty);
+        world.AddCity(away);
+        var here = world.Workplaces.First(w => w.LocationType.Id == 1);
+        foreach (long id in new[] { 900L, 901L })
+        {
+            var shop = new Workplace(new WorkplaceId(id), here.LocationType, away.Location, 20, [], new Dictionary<ResourceType, long>(), Money.Zero, here.Prices, away.Id);
+            Assert.True(here.TryDebitTreasury(new Money(20_000)).IsSuccess);
+            shop.CreditTreasury(new Money(20_000));
+            shop.SetWagePm(id == 901 ? 1_200 : 1_000);
+            world.AddWorkplace(shop);
+        }
+        var system = System();
+        for (int d = 0; d < 100; d++)
+        {
+            system.Tick(world, Ctx(world, sink));
+            new WorldClock([]).Run(world, Day);
+        }
+        var moved = sink.Events.Where(e => e.Kind == WorldEventKind.MovedForWork).ToList();
+        Assert.NotEmpty(moved);
+        Assert.All(moved, e => Assert.Equal("901", e.Payload.Split('|')[2]));
     }
 
     [Fact]
