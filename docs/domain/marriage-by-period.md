@@ -6,8 +6,8 @@ número pesa: [late-marriage.md](late-marriage.md).
 
 | Cenário | Mulher / homem | Casa própria | Renda, enxoval, dote | Serviço |
 |---|---|---|---|---|
-| `medieval`, `creatures`, presets do menu, `default`, `test-living-village`, `test-civilization` | 25 / 27 | sim | sim | sim |
-| `modern`, `futuristic`, `sandbox-casal` | 28 / 30 | sim | renda e enxoval, sem dote | não |
+| `medieval`, `creatures`, `test-living-village`, `test-civilization` e a vila padrão de código | 25 / 27 | sim | sim | sim |
+| `modern`, `futuristic` | 28 / 30 | sim | renda e enxoval, sem dote | não |
 | `prehistoric` | 16 / 20 | não | não | não |
 
 A idade é a que a vizinhança acha usual, não uma trava: quem quer muito casa antes, e por isso a mediana medida fica abaixo dela.

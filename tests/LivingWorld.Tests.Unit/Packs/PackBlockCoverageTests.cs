@@ -71,6 +71,7 @@ public class PackBlockCoverageTests
         ["InitialWalletPerNpc"] = new("77"),
         ["Venture"] = new("""{"LocationTypeIds":[1]}"""),
         ["Credit"] = new("""{"Enabled":true,"HiringPayrollMonths":2}"""),
+        ["Circulation"] = new("""{"CityPurse":{"ShareOutPerMonth":0.2}}""", "\"Circulation.CityPurse.ShareOutPerMonth\""),
         ["Recipes"] = new("""{"91":{"Inputs":{},"Outputs":{"91":3},"RequiresCellResource":null,"MaxWorkersPerCycle":2}}"""),
         ["MarketLocationTypeIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["CraftLocationTypeIds"] = new("[4]", Invalid: "[\"x\"]"),

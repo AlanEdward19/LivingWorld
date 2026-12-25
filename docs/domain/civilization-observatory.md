@@ -72,7 +72,10 @@ alguma cidade tenha gente, que ninguém passe da longevidade máxima e que a moe
 (`reference-seeds`), e o job `reference` lê os arquivos.
 
 Nenhuma oficina dali tem dono, e o lucro vai à cidade. Com `Circulation.CityPurse` (#168) ela o reparte entre as casas. Sem isso o cofre junta
-97% da moeda em 50 anos, o adulto do meio fica com ~50 moedas, ninguém junta para casar (#192) e 6 das 20 vilas acabam entre 246 e 300 anos.
+97% da moeda em 50 anos, o adulto do meio fica com ~50 moedas, ninguém junta para casar (#192) e 5 das 20 vilas acabam antes do ano 300.
+
+A lavoura tem vagas contadas: perto de 250 pessoas um ano ruim vira fome. Quem trabalha na própria cidade não a larga por outra que também passa
+falta (`MigrationSystem`); sem essa regra a semente 10 se mudava inteira de uma vila faminta para outra e morria em oito anos.
 
 - Rodar uma parte aqui: `LW_REFERENCE_SHARD=0/20 LW_REFERENCE_DIR=<pasta> bash scripts/verify.sh --nightly --only reference` (seed 1).
 - Conferir as 20 corridas de uma pasta: o mesmo comando, só com `LW_REFERENCE_DIR`.

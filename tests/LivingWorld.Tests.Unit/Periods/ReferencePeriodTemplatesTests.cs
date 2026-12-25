@@ -40,7 +40,6 @@ public class ReferencePeriodTemplatesTests
     [InlineData("creatures", 25, 27, true, true)]
     [InlineData("modern", 28, 30, false, true)]
     [InlineData("futuristic", 28, 30, false, true)]
-    [InlineData("sandbox-casal", 28, 30, false, true)]
     public void Each_period_declares_the_marriage_custom_of_its_time(string periodName, int women, int men, bool service, bool ownHome)
     {
         var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(FindRepoRoot(), "scenarios", "periods", $"{periodName}.json")))!.AsObject();

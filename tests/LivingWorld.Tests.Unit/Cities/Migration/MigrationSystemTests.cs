@@ -883,6 +883,28 @@ public class MigrationSystemTests
     private static readonly ProfessionType Farmer = new(ScenarioRunner.DefaultEconomyCatalog.LocationTypeByProfession.Keys.Min());
     private static readonly int FieldType = ScenarioRunner.DefaultEconomyCatalog.LocationTypeByProfession[Farmer.Id];
 
+    /// <summary>#141: as duas cidades passam falta. Quem trabalha na lavoura daqui fica nela, por mais que lá haja uma fração de ração a mais; quem não tem
+    /// trabalho tenta a sorte. Havendo lá comida para todos, os dois vão.</summary>
+    [Theory]
+    [InlineData(true, 6, false)]
+    [InlineData(false, 6, true)]
+    [InlineData(true, 10, true)]
+    public void Who_works_here_does_not_leave_for_a_city_that_is_also_short_of_food(bool employed, int foodThere, bool leaves)
+    {
+        var world = MakeWorld(MakeRules(foodWeight: 1), economy: true);
+        var (origin, destination) = MakeTwoCities(world);
+        var (npc, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 0, destinationFood: foodThere);
+        long nextId = 100;
+        AddFillerPopulation(world, origin.Id, 8, ref nextId);
+        AddFillerPopulation(world, destination.Id, 8, ref nextId);
+        AddShop(world, 50, origin, type: 1, vacancies: 1, food: 0);
+        if (employed) npc.Hire(new WorkplaceId(50));
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+
+        Assert.Equal(leaves ? destination.Id : null, household.PendingRelocationCity);
+    }
+
     private static void AddShop(WorldState world, long id, City city, int type, int vacancies, long food) =>
         world.AddWorkplace(new Workplace(
             new WorkplaceId(id), new LocationType(type), city.Location, vacancies, [], new Dictionary<ResourceType, long> { [Food] = food },

@@ -30,7 +30,7 @@ public class KinCenturyTests
 }
 
 /// <summary>#173: o mundo pequeno (<c>scenarios/default.json</c>, 20 pessoas) partia no primeiro ano em "cidades" de três a sete moradores, que
-/// logo voltavam à mãe ou ficavam vazias. Com 100 pessoas o mesmo mundo funda, e a vila nasce com gente que a sustente.</summary>
+/// logo voltavam à mãe ou ficavam vazias.</summary>
 public class KinFoundingScenarioTests
 {
     private static int[] DaughtersOfTheFirstYear(ulong seed, bool rule, int? people = null)
@@ -62,14 +62,15 @@ public class KinFoundingScenarioTests
         Assert.Contains(seeds, seed => DaughtersOfTheFirstYear(seed, rule: false).Any(size => size < min));
         Assert.All(seeds, seed => Assert.DoesNotContain(DaughtersOfTheFirstYear(seed, rule: true), size => size < min));
     }
-    /// <summary>A regra não pode acabar com as vilas novas: já no primeiro ano o mundo de 100 pessoas funda, e nenhuma nasce abaixo do mínimo.</summary>
+
+    /// <summary>Com 100 pessoas é igual: hoje as casas cabem perto da rua e ninguém mora no aglomerado de fora, que é só de oficinas. Sem a regra ele vira uma
+    /// "cidade" de ninguém no segundo mês. Que a vila nasce quando há famílias morando longe está em <c>KinRulesTests</c>.</summary>
     [Fact]
     [Trait("Category", "Scenario")]
-    public void A_world_of_a_hundred_people_still_founds_towns_and_each_is_born_with_people_enough()
+    public void Workshops_out_of_town_do_not_become_a_town_nobody_lives_in()
     {
         ulong[] seeds = [3, 8, 16, 18];
-        var born = seeds.Select(seed => DaughtersOfTheFirstYear(seed, rule: true, people: 100)).ToList();
-        Assert.True(born.Count(sizes => sizes.Length > 0) >= 3, $"fundaram {born.Count(sizes => sizes.Length > 0)} de {seeds.Length} mundos");
-        Assert.All(born.SelectMany(sizes => sizes), size => Assert.True(size >= KinRules.Default.FoundingPeople, $"vila nasceu com {size}"));
+        Assert.All(seeds, seed => Assert.Contains(DaughtersOfTheFirstYear(seed, rule: false, people: 100), size => size < KinRules.Default.FoundingPeople));
+        Assert.All(seeds, seed => Assert.DoesNotContain(DaughtersOfTheFirstYear(seed, rule: true, people: 100), size => size < KinRules.Default.FoundingPeople));
     }
 }

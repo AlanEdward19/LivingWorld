@@ -127,8 +127,11 @@ public sealed class MigrationSystem : ISimulationSystem
             double bestScore = roofElsewhere ? double.NegativeInfinity : ScoreOf(world, rules, household, currentCity, safety, outlook);
 
             // #1197: na carestia, a casa sem comida não troca a cidade da panela por uma com menos comida (nem por emprego: não haveria o que comprar)
-            double leastFood = !roofElsewhere && !household.IsHomeless && Economy.Relief.DearthKitchen.AnyOpen(world) && LacksFood(world, rules, household)
-                ? outlook.FoodLevel(currentCity, household) : 0;
+            // #141: e quem tem trabalho não o larga por uma cidade que também passa falta. Antes ia por uma fração de ração a mais, que era a despensa
+            // dos que chegavam: a vila inteira mudava-se em cinco dias para outra faminta, a lavoura ficava sem ninguém e o mundo morria na estrada.
+            double leastFood = roofElsewhere || household.IsHomeless || !LacksFood(world, rules, household) ? 0
+                : Economy.Relief.DearthKitchen.AnyOpen(world) ? outlook.FoodLevel(currentCity, household)
+                : head.Employer is null ? 0 : 1.0 - rules.FoodShortageThreshold / 100.0;
             foreach (var candidate in activeCities)
             {
                 if (candidate.Id == currentCity || (roofElsewhere && !HasRoof(candidate.Id, household))) continue;

@@ -320,11 +320,10 @@ public class DefaultPeriodSeederTests
         Assert.Equal(1, repository.FindLatestVersion(FirstPresetId())!.Version);
     }
 
-    /// <summary>#688, #202 e #192: todo mundo do menu tem o universo padrão, a presença e o costume do casamento da época dele; o preset gravado antes dele ganha uma versão nova, com o resto intacto.</summary>
+    /// <summary>#688: todo mundo do menu tem o universo padrão; o preset gravado antes dele ganha uma versão nova, com o resto intacto.</summary>
     [Theory]
     [InlineData("Cosmos")]
     [InlineData("Presence")]
-    [InlineData("Marriage")]
     [InlineData("Dearth")]
     [InlineData("PoolLife")]
     [InlineData("Extraordinary")] // #697
