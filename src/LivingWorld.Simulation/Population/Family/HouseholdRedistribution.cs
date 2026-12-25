@@ -24,7 +24,7 @@ public static class HouseholdRedistribution
 
         foreach (var child in survivors)
         {
-            household.RemoveMember(child.Id);
+            HouseholdHead.Leave(world, household, child);
             if (LeastBurdenedRelativeHousehold(world, child, lifeStageRules, now) is { } targetId)
             {
                 var target = world.FindHousehold(targetId)!;
@@ -58,7 +58,7 @@ public static class HouseholdRedistribution
         Household? best = null;
         foreach (var relativeId in CandidateRelativeIds(child, world, lifeStageRules, now))
         {
-            if (world.FindNpc(relativeId) is not { IsAlive: true, ControllerId: null, Household: { } householdId }) continue; // #923: acolher é de quem conduz
+            if (world.FindNpc(relativeId) is not { IsAlive: true, ControllerId: null, Service: null, Household: { } householdId }) continue; // #923: acolher é de quem conduz; #192: a casa em que o irmão serve não é da família
             if (world.Crime?.Court?.AwayFromHome(relativeId.Value) ?? false) continue; // #165: quem está preso não acolhe
             if (world.FindHousehold(householdId) is not { } home) continue;
             if (best is null || home.Members.Count < best.Members.Count) best = home;

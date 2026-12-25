@@ -35,16 +35,19 @@ public static class HouseholdMeans
     }
 
     /// <summary>Quanto da vontade de casar com <paramref name="partner"/> sobra a <paramref name="evaluator"/> depois de pesar os
-    /// meios do casal (1 = nada tira). Sem do que viver (posse de terra vaga, ofício fora da lavoura ou casa própria, AD-158) não sobra nada.</summary>
+    /// meios do casal (1 = nada tira). Sem do que viver (posse de terra vaga, ofício fora da lavoura ou casa própria, AD-158),
+    /// ou sem o que o costume pede para montar casa (#192), não sobra nada.</summary>
     public static double MarriageReadiness(WorldState world, Npc evaluator, Npc partner,
-        Dictionary<LivingWorld.Domain.Shared.CityId, int>? vacantMemo = null)
+        MarriageRound? round = null)
     {
-        if (!Holdings.HasLivelihood(world, evaluator, partner, vacantMemo)) return 0;
+        if (!Holdings.HasLivelihood(world, evaluator, partner, round?.Land)) return 0;
+        double willing = MarriageMeans.Willingness(world, evaluator, round); // #192: a idade e o gosto; 1 sem costume declarado
+        if (willing <= 0 || !MarriageMeans.CanSetUp(world, evaluator, partner, round)) return 0;
         double weight = world.FamilyRules.Pressure?.MarriageMeansWeight ?? 0;
-        if (weight <= 0 || !world.EconomyRules.Enabled) return 1;
+        if (weight <= 0 || !world.EconomyRules.Enabled) return willing;
         double means = OfCouple(world, evaluator, partner);
-        if (means >= 1) return 1;
-        return 1 - weight * Prudence(world, evaluator, world.CurrentDate.TotalHours) * (1 - means);
+        if (means >= 1) return willing;
+        return willing * (1 - weight * Prudence(world, evaluator, world.CurrentDate.TotalHours) * (1 - means));
     }
 
     /// <summary>Multiplicador da concepção do primeiro filho do casal: sem ninguém trabalhando e com a despensa curta, o casal

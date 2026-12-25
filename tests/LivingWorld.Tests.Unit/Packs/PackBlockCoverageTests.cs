@@ -88,6 +88,7 @@ public class PackBlockCoverageTests
         ["Ontogeny"] = new("""{"Enabled":false}"""),
         ["Appearance"] = new("""{"Heritability":0.5}"""),
         ["Naming"] = new("""{"Cultures":[{"Culture":1,"Lineage":"Matrilineal"}]}"""),
+        ["Marriage"] = new("""{"Common":{"UsualAgeWomen":19}}""", "\"Marriage.Common.UsualAgeWomen\""),
         ["Disease"] = new("""{"Enabled":true,"Diseases":[{"Id":91,"ContagionPerContactDay":0.2,"Lethality":0.1,"DurationDays":5,"ImmunityDays":10}]}"""),
         ["Climate"] = new("""{"Enabled":true,"Weather":{"Planet":{"DayHours":30}}}"""),
         ["Theft"] = new("""{"Enabled":false}"""),

@@ -137,6 +137,7 @@ internal static class PoolFamilies
                 if (npc.MaterializedAtTick is null) return "Npc: não veio do pool agregado, não elegível";
                 if (npc.Development is not null) return "Npc: criança em desenvolvimento não vai ao pool agregado (Fase 21)";
                 if (npc.ControllerId is not null) return "Npc: tem jogador, não elegível";
+                if (npc.Service is not null) return "Npc: serve na casa de outra família, não elegível"; // #192: nem ele nem a casa que o tem
                 if (npc.PregnantUntil is not null) return "Npc: espera um filho, não elegível";
                 if (npc.City != group[0].City || world.FindCity(npc.City) is null) return "City: não existe";
                 if (_roles.Contains(npc.Id) && !(own?.Head == npc.Id && !HasOtherRole(world, npc.Id))) return "Npc: ocupa papel formal, não elegível";

@@ -90,6 +90,16 @@ public sealed class FamilyLifeTally(WorldState world)
                 if (world.FindNpc(new NpcId(Id(p[0])))?.BirthDate is { } born)
                     EmigrantAges.Add((evt.Tick - born.TotalHours) / (double)world.Calendar.HoursPerYear);
                 return;
+            case WorldEventKind.ServiceEnded:
+                if (evt.Tick < MeasureFromTick) return;
+                ServiceEnds++;
+                ServiceYears += double.Parse(p[2], CultureInfo.InvariantCulture);
+                return;
+            case WorldEventKind.DowryPaid:
+                if (evt.Tick < MeasureFromTick) return;
+                Dowries++;
+                DowryCoins += Id(p[3]);
+                return;
             case WorldEventKind.UnionEnded:
                 if (p[2] != "morte" && _openUnions.ContainsKey(Key(Id(p[0]), Id(p[1]))) && _assaulted.Contains(Key(Id(p[0]), Id(p[1]))))
                     EndedAfterAssault++;
@@ -137,6 +147,25 @@ public sealed class FamilyLifeTally(WorldState world)
         (npc.Sex == Sex.Female ? FirstMarriageAgeWomen : FirstMarriageAgeMen).Add(age);
     }
 
+    /// <summary>Serviço em casa alheia (#192): jovens de 15 a 24 anos vistos por mês, quantos deles servindo, casas vistas e quantas com
+    /// criado, e quem chegou aos 25 tendo servido.</summary>
+    public long YouthMonths, YouthServingMonths, HouseMonths, HouseWithServantMonths, ServiceEnds, Dowries;
+    public double ServiceYears, DowryCoins;
+
+    private void SampleService(WorldDate now)
+    {
+        HashSet<long>? houses = null;
+        foreach (var npc in world.AliveNpcIndex.Alive)
+        {
+            if (npc.Service is not null && npc.Household is { } h) (houses ??= []).Add(h.Value);
+            if (npc.AgeYears(now) is < 15 or > 24) continue;
+            YouthMonths++;
+            if (npc.Service is not null) YouthServingMonths++;
+        }
+        HouseMonths += world.Households.Count;
+        HouseWithServantMonths += houses?.Count ?? 0;
+    }
+
     private void Close((long, long) key, long tick, string mode)
     {
         if (!_openUnions.Remove(key, out long since)) return;
@@ -151,6 +180,7 @@ public sealed class FamilyLifeTally(WorldState world)
     {
         var now = world.CurrentDate;
         int childMax = world.LifeStageRules.ChildMaxAge;
+        if (now.TotalHours >= MeasureFromTick) SampleService(now);
         var byMother = new Dictionary<long, List<Npc>>();
         var byFather = new Dictionary<long, List<Npc>>();
         _professionShare.Clear();
@@ -266,6 +296,7 @@ public sealed class FamilyLifeTally(WorldState world)
         var men = tallies.SelectMany(t => t.FirstMarriageAgeMen).OrderBy(x => x).ToList();
         string Median(List<double> xs) => (xs.Count > 0 ? xs[xs.Count / 2] : 0).ToString("F1", inv);
         sb.AppendLine(inv, $"primeiro_casamento mulher media={(women.Count > 0 ? women.Average() : 0):F1} mediana={Median(women)} (n={women.Count}) homem media={(men.Count > 0 ? men.Average() : 0):F1} mediana={Median(men)} (n={men.Count}) nunca_casados_aos_{CelibacyAge} mulheres={Pct(Sum(t => t.WomenNeverMarried), Sum(t => t.WomenAtCelibacyAge))} (n={Sum(t => t.WomenAtCelibacyAge)}) homens={Pct(Sum(t => t.MenNeverMarried), Sum(t => t.MenAtCelibacyAge))} (n={Sum(t => t.MenAtCelibacyAge)})");
+        sb.AppendLine(inv, $"servico jovens_15_24_servindo={Pct(Sum(t => t.YouthServingMonths), Sum(t => t.YouthMonths))} casas_com_criado={Pct(Sum(t => t.HouseWithServantMonths), Sum(t => t.HouseMonths))} contratos_terminados={Sum(t => t.ServiceEnds)} anos_medios={(Sum(t => t.ServiceEnds) > 0 ? Sum(t => t.ServiceYears) / Sum(t => t.ServiceEnds) : 0):F1} dotes={Sum(t => t.Dowries)} dote_medio={(Sum(t => t.Dowries) > 0 ? Sum(t => t.DowryCoins) / Sum(t => t.Dowries) : 0):F0}");
         var emigrantAges = tallies.SelectMany(t => t.EmigrantAges).ToList();
         sb.AppendLine(inv, $"emigrantes para_fora={Sum(t => t.EmigratedOut)} para_outra_cidade={Sum(t => t.EmigratedToCity)} idade_media={(emigrantAges.Count > 0 ? emigrantAges.Average() : 0):F1}");
         sb.AppendLine(inv, $"casal correlacao_idade={Pearson(ages):F2} correlacao_criacao={Pearson(upbringing):F2} idade_media_marido={(ages.Count > 0 ? ages.Average(x => x.Husband) : 0):F1} esposa={(ages.Count > 0 ? ages.Average(x => x.Wife) : 0):F1}");

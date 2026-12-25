@@ -14,6 +14,7 @@
   "Settlements": [{ "Name": "vila", "X": 60, "Y": 60 }],
   "_cityLayoutComment": "#468: mapa autorado de 120x120 (180 m), com a planta e a rua de 4,5 m do padrão",
 
+  "Marriage": { "Common": { "UsualAgeWomen": 25, "UsualAgeMen": 27 } },
   "InitialPopulation": 20,
   "Culture": 1,
   "VillageX": 60,
