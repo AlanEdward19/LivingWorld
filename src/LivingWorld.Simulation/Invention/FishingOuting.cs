@@ -199,7 +199,6 @@ public static class FishingOuting
         }
     }
 
-    /// <summary>O crescido da casa com mais moeda (empate no menor id), com pelo menos <paramref name="coins"/>.</summary>
     /// <summary>#1088: o peixe que o vizinho ofereceu e o jogador aceitou, pelo preço dito; o motivo, se já não dá.</summary>
     internal static string? BuyOffered(WorldState world, Npc buyer, Npc seller, long units, long cost)
     {
@@ -215,6 +214,7 @@ public static class FishingOuting
         return null;
     }
 
+    /// <summary>O crescido da casa com mais moeda (empate no menor id), com pelo menos <paramref name="coins"/>.</summary>
     private static Npc? Grown(WorldState world, Household home, long coins, bool free = false)
     {
         Npc? best = null;

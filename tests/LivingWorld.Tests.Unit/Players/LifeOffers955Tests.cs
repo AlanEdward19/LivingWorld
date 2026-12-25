@@ -190,4 +190,42 @@ public class LifeOffers955Tests
         Assert.True(Say(arm, me, asked.Id, "accept").IsSuccess);
         Assert.Contains(w.Ground!.Builds, b => b.Building == house.Id.Value && b.Owner == me.Id.Value);
     }
+
+    /// <summary>O que o jogador pede só aparece quando cabe, e a outra pessoa responde pela regra dela.</summary>
+    [Fact]
+    public void The_player_can_ask_and_the_answer_is_the_residents_rule()
+    {
+        var (arm, me, _) = Own(pick: w => Single(w, Sex.Male));
+        var w = arm.World;
+        var her = Single(w, Sex.Female, me);
+        Beside(me, her, w.CurrentDate.TotalHours);
+        Assert.Contains(LifeRequests.WithPerson(w, me, her), u => u.Id == "court");
+        Assert.DoesNotContain(LifeRequests.WithPerson(w, me, her), u => u.Id is "marry" or "separate" or "child");
+        var said = LifeRequests.Do(w, arm.Ctx, me, her.Id.Value, "court");
+        Assert.True(said.IsSuccess, said.Error);
+        Assert.Equal(said.Value!.StartsWith("done|", StringComparison.Ordinal), me.CourtingWith == her.Id); // recusar também é resposta, com motivo
+        Assert.False(LifeRequests.Do(w, arm.Ctx, me, her.Id.Value, "separate").IsSuccess);
+    }
+
+    [Fact]
+    public void Separating_ends_the_union_only_by_the_players_word()
+    {
+        var (arm, me, _) = Own(pick: w => w.Npcs.Where(n => n.IsAlive && n.Spouse is { } s && w.FindNpc(s) is { IsAlive: true }).OrderBy(n => n.Id.Value).First());
+        var spouse = arm.World.FindNpc(me.Spouse!.Value)!;
+        Assert.Contains(LifeRequests.WithPerson(arm.World, me, spouse), u => u.Id == "separate");
+        var said = LifeRequests.Do(arm.World, arm.Ctx, me, spouse.Id.Value, "separate");
+        Assert.True(said.IsSuccess, said.Error);
+        Assert.True(me.Spouse is null && spouse.Spouse is null);
+    }
+
+    /// <summary>Largado o corpo, as propostas saem da mesa e a pessoa volta a decidir por si.</summary>
+    [Fact]
+    public void Letting_the_body_go_takes_the_open_proposals_away()
+    {
+        var (arm, me, _) = Own(pick: w => Single(w, Sex.Male));
+        LifeOfferActs.AskCourtship(arm.World, me, Single(arm.World, Sex.Female, me));
+        me.ReleaseController();
+        arm.Clock.Run(arm.World, 2);
+        Assert.True(arm.World.LifeOffers is null or { Open.Count: 0 });
+    }
 }
