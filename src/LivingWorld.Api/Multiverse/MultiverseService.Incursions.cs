@@ -322,13 +322,13 @@ public sealed partial class MultiverseService
                 foreach (string incursion in endings) Perish(registry, incursion);
                 foreach (var (universe, to) in slices)
                 {
-                    if (!PayDebt(registry, universe, to)) break;
+                    if (PayDebt(registry, universe, to) is null) break;
                     lived++;
                 }
                 if (lived == slices.Count)
                     foreach (string incursion in eves) PrepareRefuge(registry, incursion);
                 if (eves.Count == 0)
-                    lock (_library.Gate) Stand(null, _ending); // amanhã ninguém precisa dele: a memória é do mundo aberto
+                    lock (_library.Gate) Stand(_ending, forget: true); // amanhã ninguém precisa dele: a memória é do mundo aberto
                 lock (_library.Gate) // vivida ou cancelada: nada fica por refazer. Se falhou, ela continua gravada
                 {
                     registry.Slicing(null);
@@ -340,7 +340,7 @@ public sealed partial class MultiverseService
                 _log?.LogError(e, "O que corria ao lado do universo aberto falhou ({Slices} fatias, {Endings} fins)", slices.Count, endings.Count);
                 lock (_library.Gate)
                 {
-                    Stand(null, null); // o que ficou pela metade só na memória se refaz do disco
+                    Stand(null, forget: true); // o que ficou pela metade só na memória se refaz do disco
                     _slice = new MultiverseJobView(Guid.NewGuid(), lived < slices.Count ? slices[lived].Universe : _library.CurrentId, "failed", 0, 0, 0, 0, true, false, false, true, e.Message);
                 }
             }
@@ -419,33 +419,35 @@ public sealed partial class MultiverseService
         lock (_doors) Board(boarding, []);
     }
 
-    /// <summary>O universo parado vive até <paramref name="toMs"/> (data dele, em horas cheias), fora do portão e com o andamento à vista. Falso se pararam antes: o que foi vivido
-    /// está gravado. Vivido até o fim, ele fica montado (<see cref="_ready"/>). Sem <paramref name="stopping"/>, ninguém o para no meio.</summary>
-    private bool PayDebt(MultiverseRegistry registry, Guid id, long toMs, bool stopping = true)
+    /// <summary>O universo parado vive até <paramref name="toMs"/> (data dele, em horas cheias), fora do portão e com o andamento à vista. Nulo se pararam antes: o que foi vivido
+    /// está gravado. Vivido até o fim, ele fica montado (<see cref="_ready"/>), e é dele que se segue da próxima vez, sem reler o disco. Sem <paramref name="stopping"/>, ninguém o para no meio.</summary>
+    private Near? PayDebt(MultiverseRegistry registry, Guid id, long toMs, bool stopping = true)
     {
-        SnapshotBlocks blocks;
+        Near? near;
+        SnapshotBlocks? blocks = null;
         lock (_library.Gate)
         {
-            blocks = _library.ReadBlocks(id) ?? throw new InvalidDataException("este universo não tem instante gravado");
+            if (!_ready.TryGetValue(id, out near)) blocks = _library.ReadBlocks(id) ?? throw new InvalidDataException("este universo não tem instante gravado");
             _library.KeepOpen(id);
+            Forget(id); // enquanto vive, ninguém abre este mundo pela metade
         }
         try
         {
-            var restored = RestoredWorld.Of(blocks);
-            var world = restored.World;
-            var sink = new BufferingWorldEventSink();
+            var restored = blocks is null ? null : RestoredWorld.Of(blocks);
+            near ??= new Near(id, restored!.World, new BufferingWorldEventSink());
+            var (_, world, sink) = near;
             MultiverseJobView job;
             lock (_library.Gate)
             {
-                _library.AdoptDormant(id, restored);
+                if (restored is not null) _library.AdoptDormant(id, restored);
                 if (Recover(registry, world, ContextOf(world, sink))) _library.SaveDormant(id, world, sink);
                 long from = world.CurrentDate.TotalMilliseconds, to = toMs / WorldMillis.PerHour * WorldMillis.PerHour;
                 if (to <= from) // já vivido, e uma queda impediu o registro de saber
                 {
                     registry.Simulated(id, from);
                     Persist(registry);
-                    Stand(new Near(id, world, sink), _ending);
-                    return true;
+                    Ready(near);
+                    return near;
                 }
                 job = new MultiverseJobView(Guid.NewGuid(), id, "catchingUp", from, from, to, 0, false, false, false, false, "");
                 _slice = job;
@@ -453,7 +455,7 @@ public sealed partial class MultiverseService
             bool whole = false;
             try
             {
-                return whole = Live(job, world, sink, aside: true, stopping);
+                return (whole = Live(job, world, sink, aside: true, stopping)) ? near : null;
             }
             finally
             {
@@ -462,7 +464,7 @@ public sealed partial class MultiverseService
                     var last = _slice! with { Stage = whole ? "done" : "cancelled", Done = true, Partial = !whole, AtMs = world.CurrentDate.TotalMilliseconds };
                     if (whole) last = last with { Progress = 1 };
                     _slice = last;
-                    if (whole) Stand(new Near(id, world, sink), _ending);
+                    if (whole) Ready(near);
                 }
             }
         }
@@ -506,10 +508,11 @@ public sealed partial class MultiverseService
         string source = $"refugio-{incursionId}";
         if (ShelterOf(registry, incursionId) is { } already) return Open(registry, already.Id);
         long before = startElapsedMs + registry.Find(from.Id)!.OffsetMs - 1;
-        var opened = OpenBranch(registry, from.Id, from.World, from.Save, Math.Max(0, before), null, source, numbered: false);
+        var opened = OpenBranch(registry, from.Id, from.World, from.Save, Math.Max(0, before), null, source, numbered: false, ready: true);
         if (!opened.Ok) throw new InvalidDataException(opened.Error);
         var (id, world, _) = opened.Value!;
-        var sink = new BufferingWorldEventSink();
+        BufferingWorldEventSink sink;
+        lock (_library.Gate) sink = _ready.GetValueOrDefault(id)?.Sink ?? new BufferingWorldEventSink();
         return new Place(registry, id, world, ContextOf(world, sink), () => SaveDormant(id, world, sink));
     }
 

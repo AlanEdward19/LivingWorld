@@ -175,6 +175,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
             var renamed = info with { Name = name };
             if (_directory is not null) WriteAtomic(Path.Combine(_directory, $"{id:D}.json"), JsonSerializer.Serialize(renamed));
             _info[id] = renamed;
+            if (id != _current) Adopted?.Invoke(id); // a cópia montada ainda leva o nome de antes
             return RenameOutcome.Renamed;
         }
     }

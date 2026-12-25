@@ -125,7 +125,7 @@ public sealed partial class MultiverseService
     /// <summary>Abre a linha a partir do último instante que <paramref name="here"/> tem gravado até <paramref name="toMs"/> e a registra, sem ir para
     /// ela. Lê e grava com o portão preso; montar, que é o que demora, fica fora dele.</summary>
     private Outcome<Branch> OpenBranch(MultiverseRegistry registry, Guid here, WorldState world, Action save, long toMs, string? name, string source, bool numbered = true,
-        FactRewrite? rewrite = null)
+        FactRewrite? rewrite = null, bool ready = false)
     {
         try
         {
@@ -159,6 +159,7 @@ public sealed partial class MultiverseService
                     }
                     registry.Append("branched", [plan.Owner, info.WorldId], info.Name, [at, at]);
                     Persist(registry);
+                    if (ready) Ready(new Near(info.WorldId, built.World, new BufferingWorldEventSink()));
                     return new Branch(info.WorldId, built.World, at);
                 }
             }

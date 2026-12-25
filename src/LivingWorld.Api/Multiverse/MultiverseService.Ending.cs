@@ -22,20 +22,30 @@ public sealed partial class MultiverseService
     /// <summary>O universo que era o aberto e acaba ao lado do refúgio. <paramref name="Known"/>: o que a última virada dele ainda deve ao registro.</summary>
     private sealed record Leaving(Guid Id, WorldState World, BufferingWorldEventSink Sink, List<Action> Known);
 
-    private Near? _ready;
+    private readonly Dictionary<Guid, Near> _ready = [];
     private Leaving? _ending;
 
-    private void Stand(Near? ready, Leaving? leaving)
+    /// <summary>Mais um pronto: quem precisar dele segue deste mesmo mundo. Montar outro do disco só daria à coleta de memória mais mil pessoas para copiar, com todos parados.</summary>
+    private void Ready(Near near)
     {
-        (_ready, _ending) = (ready, leaving);
-        _library.HoldOpen(ready?.Id, leaving?.Id); // o arquivo deles não fecha: é nele que o fim se grava
+        _ready[near.Id] = near;
+        Stand(_ending);
+    }
+
+    private void Forget(Guid id)
+    {
+        if (_ready.Remove(id)) Stand(_ending);
+    }
+
+    private void Stand(Leaving? leaving, bool forget = false)
+    {
+        if (forget) _ready.Clear();
+        _ending = leaving;
+        _library.HoldOpen([.. _ready.Keys, leaving?.Id]); // o arquivo deles não fecha: é nele que o fim se grava
     }
 
     /// <summary>Outro mundo foi montado do disco para <paramref name="id"/>, ou ele abriu: o que estava pronto já não é o de agora.</summary>
-    private void Restored(Guid id)
-    {
-        if (_ready?.Id == id) Stand(null, _ending);
-    }
+    private void Restored(Guid id) => Forget(id);
 
     /// <summary>A primeira virada de dia em <paramref name="ms"/> ou depois, no calendário de quem tem essa data.</summary>
     private static long Midnight(long ms, long dayMs) => (ms + dayMs - 1) / dayMs * dayMs;
@@ -139,15 +149,11 @@ public sealed partial class MultiverseService
             if (Registry() is not { } registry || Boarding(registry) is not { } record || record.Id != incursionId) return;
             var (from, world, rules, book) = (registry.ActiveId, _host.Current, RulesHere(), registry.Incursions!);
             var to = Both(record) ? ShelterOf(registry, record.Id)!.Id : record.Other(from);
-            if (_ready?.Id != to) // o processo caiu depois da véspera: monta de novo o que ela tinha deixado pronto
-            {
-                var sink = new BufferingWorldEventSink();
-                Stand(new Near(to, _library.LoadDormant(to), sink), null);
-            }
-            var (_, refuge, news) = _ready!;
+            if (!_ready.ContainsKey(to)) Ready(new Near(to, _library.LoadDormant(to), new BufferingWorldEventSink())); // o processo caiu depois da véspera: monta de novo o que ela tinha deixado pronto
+            var (_, refuge, news) = _ready[to];
             var clock = _clockFor(refuge); // antes de alguém partir: se falhar, nada mudou
             var old = new Leaving(from, world, new BufferingWorldEventSink(), known);
-            Stand(_ready, old);
+            Stand(old);
             var ctx = ContextOf(world, old.Sink);
             WorldEnding.Recall(world, ctx);
             book.Put(record = record with { Riders = RidersOf(world, record.Riders) });
@@ -156,7 +162,7 @@ public sealed partial class MultiverseService
                 IncursionSystem.Finish(refuge, ContextOf(refuge, news), rules, theirs, OutcomeOf(rules, record));
             Land(registry, to, refuge, ContextOf(refuge, news), late: true);
             _library.Switch(to, refuge, _host, clock, old.Sink, news);
-            Stand(null, old);
+            Forget(to);
             registry.Append("entered", [from, to], "");
             if (record.Riders is null) _players.ReleaseBodiesOnOpen(); // o save pode ter vindo com alguém conduzido
             else Seat(registry, record, keep: false);
@@ -246,7 +252,7 @@ public sealed partial class MultiverseService
         lock (_library.Gate)
         {
             registry.Incursions!.End(registry, rules, registry.Incursions.Find(record.Id)!, outcome, record.SettledElapsedMs ?? registry.ElapsedMs);
-            Stand(null, null);
+            Stand(null, forget: true);
             Persist(registry);
         }
     }
@@ -264,13 +270,9 @@ public sealed partial class MultiverseService
         }
         else
         {
-            if (_ready?.Id != id)
-            {
-                long settled;
-                lock (_library.Gate) settled = Math.Max(registry.Find(id)!.SimulatedToMs, (record.SettledElapsedMs ?? 0) + registry.Find(id)!.OffsetMs);
-                PayDebt(registry, id, settled, stopping: false); // depois de uma queda, o último dia é vivido de novo
-            }
-            (_, world, sink) = _ready!;
+            long settled;
+            lock (_library.Gate) settled = Math.Max(registry.Find(id)!.SimulatedToMs, (record.SettledElapsedMs ?? 0) + registry.Find(id)!.OffsetMs);
+            (_, world, sink) = PayDebt(registry, id, settled, stopping: false)!; // o que falta até a hora em que se decidiu; depois de uma queda, o último dia é vivido de novo
         }
         var ctx = ContextOf(world, sink);
         void Save() => SaveDormant(id, world, sink);
@@ -362,9 +364,12 @@ public sealed partial class MultiverseService
             here = Open(registry, registry.ActiveId);
         }
         to ??= Shelter(registry, incursionId, fate.StartElapsedMs, here).Id;
-        if (_ready?.Id == to) return;
         long until;
-        lock (_library.Gate) until = Midnight(registry.Find(to.Value)!.SimulatedToMs, DayMs(here.World));
+        lock (_library.Gate)
+        {
+            until = Midnight(registry.Find(to.Value)!.SimulatedToMs, DayMs(here.World));
+            if (_ready.TryGetValue(to.Value, out var near) && near.World.CurrentDate.TotalMilliseconds >= until) return;
+        }
         PayDebt(registry, to.Value, until, stopping: false);
     }
 }
