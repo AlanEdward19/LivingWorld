@@ -121,7 +121,8 @@ public sealed class InventionSystem : ISimulationSystem
                 * Math.Min(3.0, frustration / (double)rules.FrustrationThresholdMinutes)
                 * (0.5 + npc.Personality.Openness / 100.0)
                 * FreeHours(npc, rules) / 4.0
-                * (0.5 + skill / 100.0);
+                * (0.5 + skill / 100.0)
+                * LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Push(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Invention); // #148
             // relato vivo de que alguém da cidade já fez funcionar (e se perdeu): sabe-se que dá
             if (rumors.Contains(npc.City)) { chance *= 1 + rules.RumorAttemptBoostPm / 1000.0; world.InventionTally.RumorBoosts++; }
             if (rng.NextDouble() >= chance) continue;

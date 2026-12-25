@@ -1,5 +1,7 @@
 # Humor, momentos, aspirações e desejos como dado (#262, épico #246)
 
+Humor do modo sandbox. O que cada pessoa do mundo quer da vida (ofício, oficina, família, partir) é outra coisa: [life-aspirations.md](life-aspirations.md).
+
 Feliz, irritado, "Banho tomado", "Brigou com Marina", a aspiração de vida e o desejo "Abraçar Marina": **nada disto está no código**. O motor só conhece
 mecanismos genéricos (gatilho, peso, duração, empilhar, efeito, condição de desejo); o que cada coisa é vem de `scenarios/catalog/moods.json`,
 estendido pelo período (`CatalogExtends: [..., "moods"]`). Reaproveita o que já existe: necessidades do catálogo, interações sociais, psique e metas.

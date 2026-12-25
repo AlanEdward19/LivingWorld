@@ -39,13 +39,16 @@ public sealed class EmigrationSystem : ISimulationSystem
         var fears = world.DiseaseRules.Evolution is { FlightPerFear: > 0 } && world.Infections.Count > 0 ? new Dictionary<CityId, double>() : null;
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
-            if (!MayLeave(world, rules, npc, now)) continue;
+            bool wants = LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Wants(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Move); // #148
+            if (!MayLeave(world, rules, npc, now, wants)) continue;
             vacancies ??= VacancyIndex.BuildForTick(world);
             // AD-149: só conta a vaga que o contrataria (ofício dele, folha paga, a encomenda ou a terra pedem a mão); antes
             // qualquer vaga aberta segurava, e a forja de 40 vagas que só contrata pela encomenda segurava todo mundo
+            // #148: quem quer viver noutro lugar parte também empregado ou com vaga aqui: para a cidade do mundo que o contrata ou, sem nenhuma, para fora dele
             double fear = FearIn(world, fears, npc.City); // #166: foge da doença temida quem não tem o que o prenda
-            if (fear <= 0 && EmploymentSystem.WorkplaceThatHires(world, vacancies, npc) is not null) continue; // há lugar: a vida está aqui
-            double chance = rules.DecisionPerYear / now.Calendar.MonthsPerYear * Drive(world, rules, npc);
+            if (!wants && fear <= 0 && EmploymentSystem.WorkplaceThatHires(world, vacancies, npc) is not null) continue; // há lugar: a vida está aqui
+            double chance = rules.DecisionPerYear / now.Calendar.MonthsPerYear * Drive(world, rules, npc)
+                * LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Push(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Move);
             if (fear > 0) chance *= 1 + world.DiseaseRules.Evolution!.FlightPerFear * fear;
             if (ctx.DrawFor("emigration", unchecked(npc.Id.Value * 1_000_003L + ctx.CurrentTick)) >= chance) continue;
             (leaving ??= []).Add(npc);
@@ -71,10 +74,10 @@ public sealed class EmigrationSystem : ISimulationSystem
 
     /// <summary>Solteiro sem cônjuge vivo, sem cortejo nem gravidez, na idade de partir, adulto, sem trabalho, e sem ninguém da
     /// casa que dependa dele (filho dele na casa, ou casa sem outro adulto com criança).</summary>
-    private static bool MayLeave(WorldState world, EmigrationRules rules, Npc npc, WorldDate now)
+    private static bool MayLeave(WorldState world, EmigrationRules rules, Npc npc, WorldDate now, bool leavesJob)
     {
         if (npc.ControllerId is not null) return false; // #923: ir embora é de quem conduz
-        if (npc.Employer is not null || npc.CourtingWith is not null || npc.PregnantUntil is not null) return false;
+        if ((npc.Employer is not null && !leavesJob) || npc.CourtingWith is not null || npc.PregnantUntil is not null) return false;
         int age = npc.AgeYears(now);
         if (age < rules.MinAgeYears || age > rules.MaxAgeYears) return false;
         if (world.LifeStageRules.LifeStageOf(age) != LifeStage.Adult) return false;
@@ -122,6 +125,7 @@ public sealed class EmigrationSystem : ISimulationSystem
     /// <summary>Parte para outra cidade do mundo: casa própria de um só, levando o dinheiro, e a viagem da migração.</summary>
     private static void MoveTo(WorldState world, TickContext ctx, Npc npc, CityId destination)
     {
+        QuitJob(world, npc);
         LeaveHome(world, ctx, npc);
         SoloHousehold.Found(world, npc).BeginRelocation(destination);
         npc.SetCurrentAction(ActionType.Travel, ctx.CurrentTick);
@@ -132,6 +136,8 @@ public sealed class EmigrationSystem : ISimulationSystem
     /// que tivesse com alguém acaba; a vaga na casa se fecha. A moeda do mundo não muda.</summary>
     private static void LeaveWorld(WorldState world, TickContext ctx, Npc npc)
     {
+        QuitJob(world, npc);
+        LivingWorld.Simulation.Cognition.Aspirations.Aspirations.OnLeavingWorld(world, ctx, npc); // #148
         long savings = npc.Wallet.Amount;
         if (savings > 0 && Keeper(world, npc) is { } keeper && npc.TryDebitWallet(new Money(savings)).IsSuccess)
             keeper.CreditWallet(new Money(savings));
@@ -147,6 +153,14 @@ public sealed class EmigrationSystem : ISimulationSystem
             home.RemoveMember(npc.Id);
             HouseholdCleanup.DissolveIfEmpty(world, ctx, home);
         }
+    }
+
+    /// <summary>#148: larga o emprego para partir (só quem queria viver noutro lugar tem um).</summary>
+    private static void QuitJob(WorldState world, Npc npc)
+    {
+        if (npc.Employer is not { } job) return;
+        world.FindWorkplace(job)?.Fire(npc.Id);
+        npc.Fire();
     }
 
     /// <summary>Com quem fica o dinheiro: o adulto da casa de menor id; sem ninguém, o primeiro herdeiro da ordem do espólio.</summary>

@@ -53,6 +53,8 @@ public sealed partial class BehaviorDecisionSystem
             : PersonalValue(npc, rules, catalog, labor, current) * PayPull(world, current);
         // E20 (AD-155): o dono não larga a própria oficina enquanto ela paga: a oficina é dele, não um emprego a trocar
         if (currentValue > 0 && current!.Owner == npc.Id && world.EconomyRules.Venture is { OwnerKeepsShop: true }) return;
+        // #148: quem quer dominar o ofício não o larga por um salário melhor enquanto ele paga
+        if (currentValue > 0 && LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Wants(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Mastery)) return;
 
         Workplace? best = null;
         double bestValue = 0, bestCost = double.NaN;

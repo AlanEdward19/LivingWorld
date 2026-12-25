@@ -205,7 +205,10 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (npc.ControllerId is not null) LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopFullCharge(world, ctx, npc); // #958: em qualquer mundo, com ou sem o catálogo de necessidades
             bool possessed = ControlMechanic.IsPossessed(world, npc);
             if (!possessed)
+            {
+                LivingWorld.Simulation.Cognition.Aspirations.Aspirations.OnWake(world, ctx, npc, stage, _skillsRules, now); // #148: de tempos em tempos pesa o que quer da vida
                 EvaluateProfessionSwitch(world, ctx, npc, laborIndex, stage);
+            }
 
             long startedBefore = npc.ActionStartedAtTick;
             var actionBefore = npc.CurrentAction;

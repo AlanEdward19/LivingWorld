@@ -67,6 +67,10 @@ public sealed record NeedsRules(
     /// <see cref="LivingWorld.Domain.Cognition.PsycheRules.Disabled"/> desliga.</summary>
     public LivingWorld.Domain.Cognition.PsycheRules Psyche { get; init; } = LivingWorld.Domain.Cognition.PsycheRules.Default;
 
+    /// <summary>#148: o que as pessoas podem querer da vida (<c>Aspirations</c>). Nulo ou sem tipos = ninguém aspira a nada (fora do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Cognition.Aspirations.AspirationCatalog? Aspirations { get; init; }
+
     /// <summary>Como a casa se abastece no mercado (AD-148). Snapshot ou cenário sem o campo herda o padrão;
     /// <see cref="ProvisioningRules.Legacy"/> volta ao jeito antigo.</summary>
     public ProvisioningRules Provisioning { get; init; } = ProvisioningRules.Default;

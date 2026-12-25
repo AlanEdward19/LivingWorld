@@ -85,6 +85,11 @@ public enum LifeEventKind : byte
 
     /// <summary>#217: foi reconhecido por uma criança que diz tê-lo conhecido noutra vida, ou reconheceu alguém assim.</summary>
     PastLifeMet = 46,
+
+    /// <summary>#148: alcançou o que queria da vida (orgulho). 47 e 48 são da #718.</summary>
+    AspirationAchieved = 49,
+    /// <summary>#148: desistiu do que queria da vida (frustração).</summary>
+    AspirationAbandoned = 50,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),

@@ -28,6 +28,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.OrganizationLeft] = "Alguém deixou uma organização",
             [WorldEventKind.OrganizationLeaderChanged] = "Uma organização tem novo líder",
             [WorldEventKind.OrganizationDissolved] = "Uma organização acabou",
+            [WorldEventKind.AspirationFormed] = "Alguém passou a querer algo da vida",
+            [WorldEventKind.AspirationEnded] = "Chegou ao fim o que alguém queria da vida",
             [WorldEventKind.LearnedAlive] = "Alguém soube que uma pessoa desaparecida está viva",
             [WorldEventKind.TravelerDeparted] = "Alguém partiu para outro universo",
             [WorldEventKind.TravelerArrived] = "Alguém chegou de outro universo",

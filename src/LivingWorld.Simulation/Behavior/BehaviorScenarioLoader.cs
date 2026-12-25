@@ -108,7 +108,13 @@ public static class BehaviorScenarioLoader
             starvationHours);
         if (created.IsSuccess && company != created.Value!.Psyche.SeekCompanyMaxCells)
             created = Result<NeedsRules>.Ok(created.Value! with { Psyche = created.Value!.Psyche with { SeekCompanyMaxCells = company } });
-        return created.IsSuccess && (mealDeficit > 0 || recover > 0 || sleepHunger > 0 || sleepThirst > 0) ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit, SleepRecoverPerHour = recover, SleepHungerFactor = sleepHunger, SleepThirstFactor = sleepThirst, SleepNightHours = night }) : created;
+        var rules = created.IsSuccess && (mealDeficit > 0 || recover > 0 || sleepHunger > 0 || sleepThirst > 0) ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit, SleepRecoverPerHour = recover, SleepHungerFactor = sleepHunger, SleepThirstFactor = sleepThirst, SleepNightHours = night }) : created;
+        if (rules.IsSuccess && root.ContainsKey(LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block)) // #148: opcional
+        {
+            var aspirations = LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Parse(root[LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block]);
+            return aspirations.IsSuccess ? Result<NeedsRules>.Ok(rules.Value! with { Aspirations = aspirations.Value!.Types.Count > 0 ? aspirations.Value : null }) : Result<NeedsRules>.Fail(aspirations.Error!);
+        }
+        return rules;
     }
 
     /// <summary>#288: a curva da noite: ao menos dois pares, o primeiro [0, 0], pontos crescentes até 100 e horas crescentes até 24.</summary>

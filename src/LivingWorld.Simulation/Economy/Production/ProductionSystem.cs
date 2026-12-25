@@ -128,7 +128,7 @@ public sealed class ProductionSystem : ISimulationSystem
             world.RecordResourceConsumed(new ResourceType(resourceId), perWorker * scale);
         }
 
-        double skillMultiplier = SkillMultiplierOf(presentWorkers, skillsRules);
+        double skillMultiplier = SkillMultiplierOf(world, presentWorkers, skillsRules);
         double strengthMultiplier = StrengthMultiplierOf(world, presentWorkers, scale);
         double workCapacityMultiplier = WorkCapacityMultiplierOf(world, presentWorkers, scale);
 
@@ -173,7 +173,7 @@ public sealed class ProductionSystem : ISimulationSystem
     /// <summary>1.0 (neutro, byte-idêntico ao comportamento sem skills) sem <see cref="SkillsRules"/>
     /// ou sem nenhum trabalhador presente com profissão mapeada; senão
     /// <c>1 + habilidadeMédia/Cap</c> — dono melhor produz mais, nunca menos que o baseline.</summary>
-    private static double SkillMultiplierOf(IReadOnlyList<Npc> presentWorkers, SkillsRules? skillsRules)
+    private static double SkillMultiplierOf(WorldState world, IReadOnlyList<Npc> presentWorkers, SkillsRules? skillsRules)
     {
         if (skillsRules is null) return 1.0;
 
@@ -184,7 +184,8 @@ public sealed class ProductionSystem : ISimulationSystem
             var npc = presentWorkers[i];
             if (!skillsRules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skillType)) continue;
             // quem trabalha no que combina com ele rende mais (AD-136)
-            sum += (1.0 + npc.Skills.Get(skillType) / skillsRules.Cap) * VocationMechanic.OutputFit(skillsRules, npc);
+            sum += (1.0 + npc.Skills.Get(skillType) / skillsRules.Cap) * VocationMechanic.OutputFit(skillsRules, npc)
+                * LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.LongerDay(world, npc); // #148
             mapped++;
         }
         if (mapped == 0) return 1.0;

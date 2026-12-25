@@ -164,6 +164,9 @@ public static class ScaleScenarioFixture
             plantSpeciesRules: ScalePlantSpeciesRules,
             objectCatalog: objectCatalog,
             extraordinary: extraordinary,
+            // #148: LW_MEASURE_ASPIRATIONS=1 mede com as aspirações dos mundos do menu
+            needsRules: Environment.GetEnvironmentVariable("LW_MEASURE_ASPIRATIONS") == "1"
+                ? LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.ApplyTo(ScenarioRunner.DefaultNeedsRules) : null,
             // #606: LW_MEASURE_LIGHT=1 mede com a cama seguindo o sol, como nos mundos do menu
             actionCatalog: Environment.GetEnvironmentVariable("LW_MEASURE_LIGHT") == "1"
                 ? ScenarioRunner.DefaultActionCatalog with { Rhythm = ScenarioRunner.DefaultLivingRhythm with { Light = ScenarioRunner.DefaultLight } } : null,

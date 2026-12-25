@@ -223,7 +223,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
     /// dinheiro) pra treinar a habilidade da própria profissão. Sem saldo, sem emprego ou sem profissão mapeada — sem-op.</summary>
     private void GainFromDeliberateTraining(WorldState world, Npc npc, double aptitude)
     {
-        if (npc.CurrentAction != ActionType.Idle) return;
+        if (npc.CurrentAction != ActionType.Idle || LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Wants(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Savings)) return; // #148: quem junta não gasta com isto
         if (!_rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skillType)) return;
         if (npc.Employer is not { } employerId) return;
         if (world.FindWorkplace(employerId) is not { } workplace) return;
