@@ -32,6 +32,9 @@ vec3 heat(float h) {
 
 // 0..1: some macio onde a peça chega perto do que já está desenhado (chão, parede, corpo), em vez de ser cortada por ele numa linha.
 float soft_touch(float raw, vec2 screen, mat4 inv_proj, float z, float reach) {
+	#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	raw = raw * 2.0 - 1.0; // no OpenGL a profundidade da tela vai de -1 a 1: sem isto a nuvem sumia
+	#endif
 	vec4 back = inv_proj * vec4(screen * 2.0 - 1.0, raw, 1.0);
 	return smoothstep(0.0, reach, z - back.z / back.w);
 }
