@@ -32,11 +32,12 @@ public class ReferenceCivilizationTests
         return oldest.Npc is not null && oldest.Age > max ? $"npc {oldest.Npc.Id.Value} vivo com {oldest.Age} anos (máx {max})" : null;
     }
 
-    /// <summary>Moeda total (carteiras, oficinas, cofres das cidades e riqueza dos pools) menos o saldo cunhado e destruído
+    /// <summary>Moeda total (carteiras, oficinas, cofres das cidades, obras pagas e riqueza dos pools) menos o saldo cunhado e destruído
     /// deve ser o total do início.</summary>
     internal static long NetCoin(WorldState world) =>
         world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount)
         + world.Cities.Sum(c => c.Treasury.Amount + c.AggregatePool.WealthSum)
+        + (world.Ground?.Builds.Sum(b => b.Escrow) ?? 0) // AD-184: o que a cidade (o celeiro) ou o fundador guardou na obra
         - (world.MoneyMinted.Amount - world.MoneyDestroyed.Amount);
 
     internal static string? CoinViolation(WorldState world, long initialNetCoin) =>
