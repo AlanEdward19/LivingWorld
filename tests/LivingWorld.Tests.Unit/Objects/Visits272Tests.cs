@@ -146,12 +146,14 @@ public class Visits272Tests
     [InlineData(false)]
     public void With_the_house_meal_about_to_start_the_neighbor_eats_before_visiting(bool rule)
     {
-        var (world, clock, _) = Load(rule ? root => SandboxFixtures.WithoutTradesman(root) : root => // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
+        var (world, clock, _) = Load(root => // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
         {
             SandboxFixtures.WithoutTradesman(root);
-            var social = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.AsObject();
-            social["rules"]!["visits"]!["custom"]!.AsObject().Remove("afterMeal");
-            root["Social"] = social.DeepClone();
+            CustomVisit(root, custom =>
+            {
+                custom["darkFactor"] = 1; // o jantar chega ao anoitecer: o costume do escuro (#281, #297) sortearia a ida, e a medida aqui é a refeição
+                if (!rule) custom.Remove("afterMeal");
+            });
         });
         RunToHour(world, clock, 15);
         var lucia = Who(world, "Dona Lúcia");
@@ -175,6 +177,38 @@ public class Visits272Tests
         RunUntil(world, clock, () => Visit(world, lucia) is not null, 6 * 3_600_000L);
         Assert.NotNull(Visit(world, lucia)); // depois de comer, vai
         Assert.False(HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds), "saiu antes de comer");
+    }
+
+    private static void CustomVisit(JsonObject root, Action<JsonObject> edit)
+    {
+        var social = (root["Social"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"])!.DeepClone();
+        edit(social["rules"]!["visits"]!["custom"]!.AsObject());
+        root["Social"] = social;
+    }
+
+    /// <summary>#277, #296: sem ninguém que receba, a vontade de visitar não se gasta nem vira desistência: quando um vizinho volta para casa, a pessoa vai.</summary>
+    [Fact]
+    public void With_nobody_to_open_the_door_the_wish_to_visit_waits_for_someone_to_come_home()
+    {
+        var (world, clock, _) = Load();
+        RunToHour(world, clock, 15);
+        var lucia = Who(world, "Dona Lúcia");
+        RunUntil(world, clock, () => Visit(world, lucia) is null && lucia.BodyTask is not { Auto: false } && !HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds), 2 * 3_600_000L);
+        lucia.SetSocial(45, world.CurrentDate.TotalHours);
+        Home(world, lucia);
+        foreach (var npc in world.Npcs.Where(n => n.Household != lucia.Household))
+        {
+            npc.ExitBuilding();
+            npc.SetFine(null);
+            npc.MoveTo(new(0, 0), 0);
+        }
+
+        Assert.False(Visits.TryDecide(world, Ctx(world), lucia, planned: true));
+        Assert.DoesNotContain(world.Careers?.VisitIntents ?? [], i => i.Visitor == lucia.Id.Value && i.GaveUpMs != 0);
+        Assert.Equal(45, lucia.SocialNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds), 1);
+        Home(world, Who(world, "Seu Joaquim"));
+        Assert.True(Visits.TryDecide(world, Ctx(world), lucia, planned: true));
+        Assert.Equal(Who(world, "Seu Joaquim").Id.Value, Visit(world, lucia)!.Host);
     }
 
     [Fact]
