@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Cities;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Economy;
@@ -439,6 +440,22 @@ public sealed class TenureTests
         Fields.PayRent(world, Ctx(world, sink));
         Assert.Equal(purse + rent, buyer.Wallet.Amount);
         Assert.Equal(coin, Coin(world));
+    }
+
+    /// <summary>O cenário pode desligar a rua de verdade: a posse segue (dono, aluguel, terra), só a troca por casa melhor situada não acontece.</summary>
+    [Fact]
+    public void A_village_without_drawn_streets_keeps_its_deeds_for_a_year()
+    {
+        var (world, clock) = ScenarioRunner.Create(2, initialPopulation: 40,
+            cityLayout: CityLayoutRules.Default with { Streets = StreetRules.Off });
+        long coin = Coin(world);
+        var empty = world.Households.First(h => !h.IsEmpty && h.Dwelling is not null);
+        clock.Run(world, 24);
+        empty.Evict(world.CurrentDate.TotalHours); // uma casa vazia: há o que trocar
+        clock.Run(world, world.Calendar.HoursPerYear);
+        Assert.Equal(coin, Coin(world));
+        Assert.NotEmpty(world.Titles!.Homes);
+        Assert.All(world.Titles.Homes, t => Assert.True(t.Owner == HomeTitle.Commune || world.FindNpc(new NpcId(t.Owner)) is { IsAlive: true }));
     }
 
     /// <summary>O mais rico da vila não compra a terra toda: a família para no lote dela e as outras parcelas vão para outras famílias.</summary>

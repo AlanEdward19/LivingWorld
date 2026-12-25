@@ -6,7 +6,7 @@ namespace LivingWorld.Tests.LongRunning.Economy;
 
 /// <summary>#168: onde a moeda fica por 100 anos na vila padrão (20 seeds, a corrida compartilhada do século). A parte de cada lugar e o
 /// Gini dos adultos ficam, década a década, na faixa gravada em <c>tests/baselines/coin-distribution.json</c> (o menor e o maior valor das
-/// 20 seeds na medição da #168): as dez seeds do meio têm de caber nela, porque uma ou outra seed na ponta é acaso; a soma não muda, nenhuma vila some e a ferraria vende às casas.</summary>
+/// 20 seeds com a #168, a #170 e a #171 ligadas): as dez seeds do meio têm de caber nela, porque uma ou outra seed na ponta é acaso; a soma não muda, nenhuma vila some e a ferraria vende às casas.</summary>
 [Trait("Category", "Century")]
 [Trait("Category", "Scenario")]
 public class CoinDistributionTests

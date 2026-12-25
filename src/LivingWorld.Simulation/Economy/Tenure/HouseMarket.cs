@@ -165,6 +165,7 @@ internal static class HouseMarket
     /// vez por ano. A casa de antes continua do dono, para vender ou alugar.</summary>
     public static void Swap(WorldState world, TickContext ctx, long month)
     {
+        if (!world.StreetsOn) return; // sem a rua de verdade não há rota com que comparar os lugares
         var tenants = HousePricing.Tenants(world);
         var vacant = new List<Building>();
         foreach (var t in world.TitleBook.Homes)
