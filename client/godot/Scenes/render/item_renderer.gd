@@ -19,6 +19,7 @@ var design_of: Callable = func(_id: int) -> Variant: return null
 var request_design: Callable = func(_id: int) -> void: pass
 var ground_at := Callable() ## #611: (ponto do mundo) -> altura do chão desenhado ou NAN (o plano); o world_view liga
 var positions: Dictionary = {} ## "leaving:id" | "item:id" -> Vector3 (seleção)
+var built := 0 ## #1192: quantas vezes a lista foi refeita (quem guarda um índice sabe que ele caducou)
 var landed := {} ## id do que caiu do céu e já tocou o chão -> true
 var _multis: Dictionary = {}
 
@@ -138,6 +139,7 @@ func _put_landed(id: int) -> void:
 
 func rebuild() -> void:
 	positions.clear()
+	built += 1
 	var lists: Dictionary = {}
 	for shape in SHAPES:
 		lists[shape] = []

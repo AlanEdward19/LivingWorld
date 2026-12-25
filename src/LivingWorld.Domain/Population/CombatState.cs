@@ -68,4 +68,7 @@ public sealed record CombatState
 
     /// <summary>#958: até quando o corpo conduzido ainda está na luta (golpe dado ou recebido há pouco). Só o corpo do jogador guarda.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long FightUntilMs { get; init; }
+
+    /// <summary>#1191: o impacto que está movendo o corpo, ou que o deixou no chão; nulo de pé.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ThrownBody? Thrown { get; init; }
 }
