@@ -155,6 +155,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     /// alcança (<paramref name="needs"/>: andar, conversar, trabalhar...) é recusado pela regra de todo NPC (<see cref="PlayerBody"/>).</summary>
     private static string? AwayRefusal(WorldState world, Npc npc, ActionType? needs = null)
     {
+        if (Impacts.Refusal(world, npc) is { } down) return down; // #1191
         if (needs is { } action && PlayerBody.Refusal(world, npc, action) is { } young) return young;
         if (needs is not (null or ActionType.Travel or ActionType.UsePower) && LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, npc))
             return $"{PlayerCommands.Conflict} {npc.Name} está no ar: pouse antes"; // ADR-0073

@@ -341,7 +341,7 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	if dt > 0.0001:
 		var v := 0.0
 		if _last != Vector3.INF:
-			v = minf(Vector2(a.position.x - _last.x, a.position.z - _last.z).length() / dt, 3.0) # #592: no plano: o corpo que sobe o degrau não alonga o passo com o pé já no chão
+			v = minf(Vector2(a.position.x - _last.x, a.position.z - _last.z).length() / dt, 6.0 if a.running else 3.0) # #1164: quem corre muito mexe as pernas mais depressa; #592: no plano: o corpo que sobe o degrau não alonga o passo com o pé já no chão
 		speed = Pose.approach(speed, v if moving else 0.0, 8.0, dt)
 		gait = Pose.approach(gait, 1.0 if moving else 0.0, 10.0 if moving else 7.0, dt)
 		run = Pose.approach(run, 1.0 if (moving and a.running) else 0.0, 5.0, dt)
@@ -513,7 +513,7 @@ func _aim(i: int, target: Vector3, weight: float) -> void:
 func finalize(a, lying: bool) -> void:
 	if lying:
 		_drop = 0.0
-	_pelvis.visible = not lying
+	_pelvis.visible = not lying and not a.blurred
 	a._body.position.y -= _drop
 	if _squat_floor > -INF and not lying and _hip + a._body.position.y < _squat_floor:
 		a._body.position.y = _squat_floor - _hip
