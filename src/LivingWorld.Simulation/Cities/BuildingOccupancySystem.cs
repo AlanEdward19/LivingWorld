@@ -9,6 +9,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cities;
@@ -88,7 +89,10 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
                 var picked = WorkStands.Pick(cells, crowd, WorkStands.LimitOf(world, workplace), ref from);
                 _taken[cells] = from;
                 if (picked is { } stand && InteriorEntry.TryStand(world, npc, target.Value.Building.Id, stand).IsSuccess)
+                {
                     crowd[stand] = crowd.GetValueOrDefault(stand) + 1;
+                    BodyPoint.WalkToPost(world, npc, stand); // #615
+                }
                 else if (npc.Interior is not null)
                     npc.ExitBuilding(); // sem vaga em nenhum posto: espera fora, não se empilha
                 continue;

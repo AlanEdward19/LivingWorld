@@ -1750,13 +1750,21 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#615: a pessoa anda da entrada até o posto em que acabou de entrar; sem posto, nada muda.</summary>
+    public void WalkToPost(PostWalk walk)
+    {
+        if (Interior is not { } current) return;
+        Interior = current with { Walk = walk };
+        TouchCanonical();
+    }
+
     /// <summary>Move dentro do mesmo prédio, mesmo andar — exige estar dentro
     /// de um prédio (exclusividade de escopo: não existe "mover" sem "estar dentro").</summary>
     public void MoveWithinBuilding(CellCoord localCell)
     {
         if (Interior is not { } current)
             throw new InvalidOperationException($"NPC {Id} não está dentro de um prédio");
-        Interior = current with { LocalCell = localCell };
+        Interior = current with { LocalCell = localCell, Walk = null };
         InteriorObserver?.Invoke(this, current.Building); // #496: mesmo prédio, outra célula
         TouchCanonical();
     }
@@ -1768,7 +1776,7 @@ public sealed class Npc
     {
         if (Interior is not { } current)
             throw new InvalidOperationException($"NPC {Id} não está dentro de um prédio");
-        Interior = current with { Floor = floor, LocalCell = localCell };
+        Interior = current with { Floor = floor, LocalCell = localCell, Walk = null };
         InteriorObserver?.Invoke(this, current.Building); // #496: mesmo prédio, outro andar
         TouchCanonical();
     }

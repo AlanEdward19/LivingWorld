@@ -180,6 +180,7 @@ public class ApiContractTests
                 IntentTarget = "workplace:1",
                 Route = [cell, cell], RouteArrivalAtMs = 5 * 3_600_000L, // AD-176: a rota de quem viaja (#597: em ms)
                 PostRoute = [cell, cell], // #653: o caminho da entrada ao posto
+                PostDepartedAtMs = 4 * 3_600_000L, PostArrivalAtMs = 5 * 3_600_000L, // #615: de quando a quando anda por ele
             }],
             // AD-176: rua com calçamento e obra em curso
             Roads = [new LivingWorld.Simulation.Cities.StreetCellView(city, cell, LivingWorld.Simulation.Cities.StreetSurface.Gravel, 40, true, true)

@@ -165,9 +165,10 @@ public static class LivingScopeProjector
         var power = PowerVisual.Of(frame.World, npc.Id);
         var stand = StandOf(frame.World, npc);
         var postRoute = PostRouteOf(frame.World, npc, stand);
-        if (postRoute is { Count: 0 }) (stand, postRoute) = (npc.CurrentLocation, null); // #653: posto sem caminho a pé: fica na entrada, não atravessa parede
+        if (postRoute is { Count: 0 }) postRoute = null; // #653: sem caminho a pé (o posto assim já fica na entrada: BodyPoint.StandOf)
+        var walk = postRoute is null ? null : npc.Interior?.Walk; // #615
         if (previous is not null && frame.WeatherAsBefore && ReferenceEquals(previous.Observable, observable) && ReferenceEquals(previous.ActionTarget, target)
-            && previous.Location == stand && ReferenceEquals(previous.PostRoute, postRoute) && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City
+            && previous.Location == stand && ReferenceEquals(previous.PostRoute, postRoute) && previous.PostArrivalAtMs == walk?.EndMs && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City
             && previous.RelocationDestination == scoped.Relocation && Equals(previous.Extraordinary, extraordinary) && Equals(previous.Power, power)
             && Equals(previous.Appearance, npc.Appearance) && previous.ActionStartedAtTick == npc.ActionStartedAtTick
             && previous.Intent == npc.CurrentIntent && previous.IntentKey == npc.IntentTarget)
@@ -181,6 +182,8 @@ public static class LivingScopeProjector
             RouteDepartedAtMs = route is null ? null : npc.ActionStartedAtMs, // AD-185: a saída da viagem, explícita (#597: com a fase da hora)
             RouteOver = over,
             PostRoute = postRoute,
+            PostDepartedAtMs = walk?.StartMs,
+            PostArrivalAtMs = walk?.EndMs,
             Observable = observable,
             Power = power,
             ActionStartedAtTick = npc.ActionStartedAtTick,
@@ -197,10 +200,8 @@ public static class LivingScopeProjector
     /// uma célula e meia da entrada; vazio sem caminho a pé.</summary>
     private static IReadOnlyList<CellCoord>? PostRouteOf(WorldState world, Npc npc, CellCoord stand)
     {
-        int dx = stand.X - npc.CurrentLocation.X, dy = stand.Y - npc.CurrentLocation.Y;
-        if (dx * dx + dy * dy <= 2) return null;
-        var path = LivingWorld.Simulation.Behavior.Decision.TravelPose.PathOf(world, npc.CurrentLocation, stand);
-        return CornersOf.GetValue(LivingWorld.Simulation.Cities.Streets.StreetRoutes.AroundBuildings(world, path), Corners);
+        if (LivingWorld.Simulation.Players.BodyPoint.Beside(npc.CurrentLocation, stand)) return null;
+        return CornersOf.GetValue(LivingWorld.Simulation.Players.BodyPoint.PostPath(world, npc, stand), Corners);
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<CellCoord>, IReadOnlyList<CellCoord>> CornersOf = new();
@@ -269,10 +270,7 @@ public static class LivingScopeProjector
     /// obra como alvo (<c>work:id</c>); senão o alvo de sempre. O registro anterior é reaproveitado quando o alvo não mudou.</summary>
     /// <summary>#223: onde o corpo fica desenhado. Quem trabalha no prédio do ofício fica no posto que o motor lhe deu (a célula do campo
     /// ou do piso, com lotação por célula) em vez de no ladrilho do prédio inteiro; o resto, no lugar de sempre.</summary>
-    private static CellCoord StandOf(WorldState world, Npc npc) =>
-        npc is { CurrentAction: ActionType.Work, Interior: { Floor.Value: 0 } inside } && world.FindBuilding(inside.Building) is { Position: { } origin }
-            ? new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y)
-            : LivingWorld.Simulation.Objects.FairGround.StallOf(world, npc)?.Cell ?? npc.CurrentLocation; // #788: na barraca da feira
+    private static CellCoord StandOf(WorldState world, Npc npc) => LivingWorld.Simulation.Players.BodyPoint.StandOf(world, npc);
 
     private static NpcActionTargetDto? TargetOf(WorldState world, Npc npc, NpcVisual? previous)
     {

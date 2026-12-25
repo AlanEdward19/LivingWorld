@@ -112,6 +112,12 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 			Input.parse_input_event(release)
 		"pace":
 			await _pace(app, arg)
+		"observerspeed": # #615: `observerspeed:<n>`: o degrau da régua de quem observa, sem o ritmo da gravação (`pace`)
+			await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": int(arg)})
+			await resume(app)
+			await app.clock_panel.refresh()
+		"bodies": # #615: `bodies:<s>[,rótulo]`: a distância entre onde cada um está desenhado e onde o motor o tem
+			await preload("res://Scenes/dev/body_probe.gd").run(app, arg)
 		"creatorlook": # `creatorlook:<semente>`: o "Tudo aleatório" do criador com o sorteio semeado (a mesma pessoa em toda gravação)
 			var designer = app.creator.designer
 			designer._rng.seed = int(arg)

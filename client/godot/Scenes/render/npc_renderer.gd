@@ -357,6 +357,8 @@ func _fit(actor, goal: Vector3, lead: float, react: float) -> Vector3:
 
 ## #653: `actor` não cabe ao lado de `standing`, `along` células à frente: pede passagem e, perto dele, espera.
 func _make_room(actor, standing, along: float, react: float) -> void:
+	if _world_rate() * 3600.0 > MEET_MAX_X: # #615: a 60× a espera de uma olhada são 36 s de mundo e o corpo passa num quadro: esperar só o deixava dezenas de metros atrás do motor
+		return
 	if standing != null:
 		var its = standing.walk if standing.walk != null and not standing.walk.done else null
 		if its == null:
@@ -1101,7 +1103,7 @@ func spawn(info: Dictionary) -> void:
 	if store.names.has(info.id):
 		actor.set_display_name(store.names[info.id])
 	nodes[info.id] = actor
-	if not _apply_route(actor, info):
+	if not _apply_route(actor, info) and not _apply_post_walk(actor, info):
 		actor.post_way = info.get("post_route", []) # #653: quem abre o mundo já no posto aparece nele e sai por este caminho
 		_join(int(info.id), info.cell)
 		if actor.has_meta("in_cave"): # #308: aparece já no piso da gruta, sem descer pela pedra
@@ -1327,8 +1329,11 @@ func _go(id: int, actor, was, to_cell: Vector2i) -> void:
 			length += Vector2(way[i] - way[i - 1]).length()
 		var hours := length * Grid.cell_meters / float(_pace.get(id, WALK_MPS)) / 3600.0
 		actor.walk = was # a perna que ele ainda andava: acaba-a, ou volta por ela
-		if actor.set_route(way, clock.tick, clock.tick + hours):
-			actor.walk.own = true
+		var timed: bool = way == post and _post_timed(store.npcs[id]) # #615: a caminhada até o posto é do motor, com hora de saída e de chegada
+		if actor.set_route(way, store.npcs[id].post_departed, store.npcs[id].post_arrival) if timed else actor.set_route(way, clock.tick, clock.tick + hours):
+			actor.walk.own = not timed
+			if timed:
+				actor.walk.hold(clock.tick)
 			actor.cell = to_cell
 			actor.post_way = post
 			_finishing[id] = to_cell
@@ -1336,6 +1341,23 @@ func _go(id: int, actor, was, to_cell: Vector2i) -> void:
 	actor.walk = null
 	actor.move_to(to_cell, walk_seconds(actor, to_cell))
 	actor.post_way = post
+
+
+static func _post_timed(npc: Dictionary) -> bool:
+	return float(npc.get("post_departed", -1.0)) >= 0.0 and float(npc.get("post_arrival", -1.0)) > float(npc.post_departed)
+
+
+## #615: quem aparece (a cidade aberta, a volta ao escopo) no meio da caminhada até o posto está no ponto dela em que o motor o tem.
+func _apply_post_walk(actor, info: Dictionary) -> bool:
+	if not _post_timed(info) or clock.tick >= float(info.post_arrival) or info.get("post_route", []).size() < 2 or _world_rate() * 3600.0 > STEER_MAX_X:
+		return false
+	actor.position = Grid.to_world(info.post_route[0]) # nasceu na célula do posto: a caminhada começa na entrada
+	if not actor.set_route(info.post_route, info.post_departed, info.post_arrival):
+		return false
+	actor.post_way = info.post_route
+	_join(int(info.id), info.cell)
+	_finishing[int(info.id)] = info.cell
+	return true
 
 
 ## #653: as células até `to_cell`: da entrada do trabalho ao posto (`post`, do motor), de volta à entrada por onde veio, ou a direito.
@@ -1433,6 +1455,10 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 		placed[1] = flight_heights(air.route_heights)
 	else:
 		placed = CavePlaces.route(cells, over_heights(cells, info.get("route_over", [])))
+	if not hold: # #615: quem aparece no meio da ida: a rota começa de onde o motor saiu (o posto, #614), não da célula do lugar
+		actor.position = Grid.to_world(placed[0][0], float(placed[1].get(0, 0.0)))
+	elif not flies:
+		_from_inside(actor, placed[0][0])
 	if not actor.set_route(placed[0], start, arrival, placed[1]):
 		return false
 	_lift(actor, info)
@@ -1443,6 +1469,14 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 		note_leaving(actor, start, not placed[1].is_empty())
 	_pace[int(info.id)] = actor.walk.pace_mps()
 	return true
+
+
+## #615: quem estava dentro do prédio fechado (o boneco espera na entrada, coberto) sai de onde o motor o tem lá dentro (a cama, a bancada): ir da
+## entrada até lá e voltar deixava-o atrás do motor a ida toda.
+func _from_inside(actor, start: Vector2i) -> void:
+	var building := int(room.walls.get(start, -1))
+	if building >= 0 and actor.walk == null and start != actor.cell and int(room.walls.get(actor.cell, -1)) == building and actor.post_way.is_empty():
+		actor.position = Grid.to_world(start)
 
 
 ## #653: no ar ou no chão, como o motor diz agora, com rota nova ou não.

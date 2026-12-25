@@ -71,6 +71,13 @@ public sealed record NpcVisual(
     /// cliente anda por elas ao chegar e volta por elas ao sair: sem isto, ia em linha reta por dentro de prédio e de gente.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<CellCoord>? PostRoute { get; init; }
+
+    /// <summary>#615: de quando a quando (ms de mundo) a pessoa anda por <see cref="PostRoute"/> até o posto; ausentes = já estava nele ou o passo
+    /// é de hora em hora. Depois da chegada seguem iguais: quem abre a cidade no meio da caminhada a vê onde o motor a tem.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? PostDepartedAtMs { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? PostArrivalAtMs { get; init; }
 }
 public sealed record CityVisual(
     CityId Id, string Name, CellCoord Location, long Population, CellBounds Bounds,

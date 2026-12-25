@@ -388,6 +388,8 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 	npc.departed = WorldTime.hours_f(visual.get("routeDepartedAtMs"), -1.0) if not npc.route.is_empty() else -1.0
 	npc.route_over = Parse.route_over(visual.get("routeOver"), npc.route.size())
 	npc.post_route = Parse.post_route(visual.get("postRoute")) # #653: da entrada do trabalho ao posto
+	npc.post_departed = WorldTime.hours_f(visual.get("postDepartedAtMs"), -1.0) # #615: de quando a quando o motor o leva por ele (-1 = já estava lá)
+	npc.post_arrival = WorldTime.hours_f(visual.get("postArrivalAtMs"), -1.0)
 	if npc.obs.has("name") and String(npc.obs.name) != "":
 		names[int(npc.id)] = String(npc.obs.name)
 	return npc.obs != before or npc.target != before_target or npc.get("power", {}) != before_power
