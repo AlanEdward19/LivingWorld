@@ -141,7 +141,7 @@ public class PromptInjectionSecurityTests
             urgencyThreshold: 70, maxActionSelectionSteps: 10, hysteresisEnabled: false,
             continuityBonus: 0, homelessSleepEfficiency: 0.5).Value!;
         var llmRules = LlmRules.Create(
-            hostileTrustThreshold: 20,
+            hostileGrudge: 20,
             actionCompatibility: Enum.GetValues<ActionType>().ToDictionary(a => a, _ => ConversationCompatibility.Compatible)).Value!;
 
         var map = ScenarioRunner.DefaultMap(seed: 1);

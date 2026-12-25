@@ -83,6 +83,14 @@ internal sealed record VentureCapital(
         void TakePartner(Npc partner, long cap)
         {
             if (partners.Count >= rules.MaxPartners || missing <= 0 || cap <= 0) return;
+            if (partner.ControllerId is not null) // #955: ele já disse quanto põe
+            {
+                long pledged = Math.Min(Math.Min(partner.Wallet.Amount, Players.LifeOffers.Agreed(world, partner, Players.LifeOfferActs.Partner, founder.Id.Value)?.Amount ?? 0), Math.Min(missing, cap));
+                if (pledged <= 0) return;
+                partners.Add((partner, pledged));
+                missing -= pledged;
+                return;
+            }
             long offer = (long)Math.Floor(Math.Max(0, partner.Wallet.Amount - ReserveOf(world, rules, partner))
                 * (1 - partner.Personality.RiskAversion / 100.0));
             long put = Math.Min(offer, Math.Min(missing, cap));
@@ -112,13 +120,14 @@ internal sealed record VentureCapital(
             if (found is null && WithPledge() is { } given)
             {
                 for (int t = term; found is null && t <= maxTerm; t += 12)
-                    found = Credit.Lending.Find(world, founder, missing, t, collateral: true, capacity, why, given.Value);
+                    found = Credit.Lending.Find(world, founder, missing, t, collateral: true, capacity, why, pledged: given.Value);
                 pledge = found is null ? null : given;
             }
 
             // o teto da parte que se financia sobe com o que a casa ou a terra cobre
             Tenure.Pledge? WithPledge() =>
-                Tenure.Pledges.Of(world, founder, missing) is { } p && missing <= maxLoan + p.Value ? p : null;
+                founder.ControllerId is null // dar a própria casa ou terra em garantia é de quem conduz
+                && Tenure.Pledges.Of(world, founder, missing) is { } p && missing <= maxLoan + p.Value ? p : null;
             // o credor parente que também põe a parte dele (o cônjuge na parte do casal, o sócio) não empresta a mesma moeda duas
             // vezes: sem carteira para as duas, não há empréstimo (antes a conta passava e o débito da parte falhava na hora)
             if (found?.Lender is { } lender)
@@ -135,6 +144,9 @@ internal sealed record VentureCapital(
         }
 
         if (partners.Count > 0) probe?.Mark("tiveram_socio");
+        if (missing > 0 && allowPartners) // #923, #955: quem um jogador conduz é convidado, com o que falta
+            foreach (var invited in Prospects(world, rules, founder, driven: true))
+                Players.LifeOfferActs.AskPartner(world, invited, founder, Math.Min(missing, Math.Max(0, invited.Wallet.Amount - ReserveOf(world, rules, invited))));
         return missing > 0 ? null : new VentureCapital(needed, founder, household, partners, loan) { Pledged = pledge };
     }
 
@@ -156,6 +168,7 @@ internal sealed record VentureCapital(
 
         foreach (var (npc, amount) in Household.Concat(Partners))
         {
+            if (Players.LifeOffers.Agreed(world, npc, Players.LifeOfferActs.Partner, Founder.Id.Value) is { } yes) Players.LifeOffers.Spend(world, yes);
             if (!npc.TryDebitWallet(new Money(amount)).IsSuccess)
                 throw new InvalidOperationException("VentureCapital: carteira mudou entre a conta e o débito");
         }
@@ -186,10 +199,20 @@ internal sealed record VentureCapital(
     /// confiança dele no amigo e do amigo nele acima do mínimo.</summary>
     private static IEnumerable<Npc> PartnersOf(WorldState world, VentureRules rules, Npc founder)
     {
+        foreach (var npc in Prospects(world, rules, founder, driven: false)) yield return npc;
+        if (world.LifeOffers is null) yield break;
+        foreach (var npc in Prospects(world, rules, founder, driven: true))
+            if (Players.LifeOffers.Agreed(world, npc, Players.LifeOfferActs.Partner, founder.Id.Value) is not null) yield return npc;
+    }
+
+    /// <summary>Quem ele chamaria para sócio: os que ninguém conduz ou (<paramref name="driven"/>, #955) os que um jogador conduz.</summary>
+    private static IEnumerable<Npc> Prospects(WorldState world, VentureRules rules, Npc founder, bool driven)
+    {
+        if (driven && Players.LifeOfferActs.DrivenOf(world).Count == 0) yield break;
         var kin = new List<Npc>();
         foreach (var npc in world.Npcs)
         {
-            if (!npc.IsAlive || npc.ControllerId is not null || npc.Id == founder.Id || npc.Id == founder.Spouse || !Grown(world, npc)) continue;
+            if (!npc.IsAlive || npc.ControllerId is not null != driven || npc.Id == founder.Id || npc.Id == founder.Spouse || !Grown(world, npc)) continue;
             bool parent = founder.MotherId == npc.Id || founder.FatherId == npc.Id;
             bool child = npc.MotherId == founder.Id || npc.FatherId == founder.Id;
             bool sibling = (founder.MotherId is { } m && npc.MotherId == m) || (founder.FatherId is { } f && npc.FatherId == f);
@@ -206,7 +229,7 @@ internal sealed record VentureCapital(
         for (int i = 0; i < targets.Count; i++)
         {
             if (relations[i].Trust < rules.MinPartnerTrust) continue;
-            if (world.FindNpc(targets[i]) is not { IsAlive: true, ControllerId: null } friend || kin.Contains(friend) || friend.Id == founder.Spouse) continue;
+            if (world.FindNpc(targets[i]) is not { IsAlive: true } friend || friend.ControllerId is not null != driven || kin.Contains(friend) || friend.Id == founder.Spouse) continue;
             if (!Grown(world, friend)) continue;
             if (!world.Relationships.TryGetValue(new RelationshipKey(friend.Id, founder.Id), out var back) || back.Trust < rules.MinPartnerTrust) continue;
             (friends ??= []).Add(friend);

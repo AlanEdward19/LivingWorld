@@ -61,6 +61,10 @@ public sealed record PlayerRules
     /// <summary>AD-197f: as regras da posse comum como disputa de vontade, do estranhamento e da reação. Nulo = o padrão.</summary>
     public PossessionRules Possession { get; init; } = PossessionRules.Default;
 
+    /// <summary>#955: os prazos das propostas da vida a quem um jogador conduz. Nulo = o padrão (e fora do snapshot).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LifeOfferRules? Offers { get; init; }
+
     /// <summary>AD-197c: ritmo do relógio com e sem jogador, passo fino e sono acelerado. Nulo = o padrão.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public TimeRules Time { get; init; } = TimeRules.Default;
@@ -80,6 +84,11 @@ public sealed record PlayerRules
     /// <summary>Falso desliga a cadência do passo pelo corpo (o passo vale na hora, como na AD-197d).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? BodyPace { get; init; }
+
+    /// <summary>#1187: o personagem próprio se cuida sozinho sem ordem, enquanto o jogador não escolhe? Nulo = não: toda decisão é do jogador, e
+    /// ligar o cuidado é escolha dele (<c>Npc.CareChoice</c>). A pessoa possuída segue a regra da posse, com ou sem este campo.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? OwnCharacterCare { get; init; }
 
     /// <summary>#246 (5º teste, AD-237): sair do personagem devolve a pessoa à vontade do motor, na casa e no trabalho dela, em vez de
     /// fazê-la desaparecer. #63 (AD-366, decisão do dono): com <see cref="Enabled"/> isso vale para toda pessoa possuída (ela retoma a

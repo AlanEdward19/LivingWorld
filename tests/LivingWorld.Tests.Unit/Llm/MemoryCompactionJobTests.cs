@@ -19,7 +19,7 @@ public class MemoryCompactionJobTests
     private const int Threshold = 50;
 
     private static readonly LlmRules Rules = LlmRules.Create(
-        hostileTrustThreshold: 20,
+        hostileGrudge: 20,
         actionCompatibility: Enum.GetValues<ActionType>().ToDictionary(a => a, _ => ConversationCompatibility.Compatible),
         canonicalMemoryImportanceThreshold: Threshold).Value!;
 

@@ -415,6 +415,9 @@ public static class WorldSnapshot
         rehydrated.RestoreReturnNews( // #63: ausente = nenhuma notícia de volta corre
             node.TryGetPropertyValue("ReturnNews", out var returnNewsNode) && returnNewsNode is not null
                 ? returnNewsNode.Deserialize<LivingWorld.Simulation.Players.ReturnNewsLedger>(JsonOptions) : null);
+        rehydrated.RestoreLifeOffers( // #955: ausente = nenhuma proposta a quem um jogador conduz
+            node.TryGetPropertyValue("LifeOffers", out var lifeOffersNode) && lifeOffersNode is not null
+                ? lifeOffersNode.Deserialize<LivingWorld.Simulation.Players.LifeOfferLedger>(JsonOptions) : null);
         rehydrated.RestoreDeathNews( // #144: ausente = ninguém espera notícia de morte
             node.TryGetPropertyValue("DeathNews", out var deathNewsNode) && deathNewsNode is not null
                 ? deathNewsNode.Deserialize<LivingWorld.Simulation.Cognition.DeathNewsLedger>(JsonOptions) : null);

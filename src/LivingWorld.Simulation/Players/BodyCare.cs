@@ -25,9 +25,18 @@ public static class BodyCare
     public static bool Applies(WorldState world, Npc npc) =>
         LeftAlone(world, npc) && (IsCare(npc.CurrentAction) || !PlayerStance.Holds(world, npc) || PlayerStance.Deadly(world, npc).Count > 0);
 
+    /// <summary>#1187: o corpo é o personagem próprio de quem o conduz: toda decisão é do jogador. Quem possui a vida de outra pessoa segue a regra da posse.</summary>
+    public static bool IsOwn(Npc npc) => npc.ControllerId is { } player && npc.PlayerCharacterOf == player;
+
+    /// <summary>O personagem próprio se cuida sozinho? Só se o jogador escolheu (ou o mundo diz que sim enquanto ele não escolhe).</summary>
+    public static bool OwnCareOn(WorldState world, Npc npc) => npc.CareChoice ?? world.Players.OwnCharacterCare ?? false;
+
+    /// <summary>#1187: sem ordem, este corpo espera o jogador onde está: nem o cuidado, nem o livre-arbítrio o movem.</summary>
+    public static bool Waits(WorldState world, Npc npc) => IsOwn(npc) && !OwnCareOn(world, npc);
+
     /// <summary>O corpo é conduzido, está sem ordem, e ninguém mais cuida dele (nem o catálogo, nem outra vontade por poder).</summary>
     private static bool LeftAlone(WorldState world, Npc npc) =>
-        npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle && !CatalogCares(world, npc) && !ControlMechanic.IsPossessed(world, npc);
+        npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle && !Waits(world, npc) && !CatalogCares(world, npc) && !ControlMechanic.IsPossessed(world, npc);
 
     /// <summary>O catálogo cuida deste corpo? O livre-arbítrio dele só usa os móveis da própria casa: sem casa, sem a peça que mata a sede e a fome (ou com ela cortada), ou longe
     /// dela com uma necessidade do corpo crítica e sem ir a lugar nenhum, ninguém o atendia e ele morria de sede (ou ficava dias na rua, sem dormir nem ir ao vaso, com a saúde em 0). Com o livre-arbítrio desligado, quem decide é o jogador

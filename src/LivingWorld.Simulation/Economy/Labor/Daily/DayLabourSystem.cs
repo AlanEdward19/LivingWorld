@@ -53,7 +53,50 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
             CallReapers(world, ctx, rules, seekers);
             CallServants(world, ctx, rules, seekers);
         }
+        AskDriven(world, rules);
         Spells(world, ctx, rules, idle);
+    }
+
+    /// <summary>#955: o dia de trabalho que sobrou depois de os moradores aceitarem é oferecido a quem um jogador conduz e está sem emprego.</summary>
+    private static void AskDriven(WorldState world, DayLabourRules rules)
+    {
+        foreach (var npc in LivingWorld.Simulation.Players.LifeOfferActs.DrivenOf(world))
+        {
+            if (!MayTake(world, npc)) continue;
+            foreach (var farm in world.Workplaces.OrderBy(w => w.Id.Value))
+                if (farm.City == npc.City && Shortage(world, rules, farm) > 0)
+                {
+                    LivingWorld.Simulation.Players.LifeOfferActs.AskDayJob(world, npc, DayJobKind.Harvest, farm.Id.Value, rules.ContractDays);
+                    break;
+                }
+        }
+    }
+
+    private static bool MayTake(WorldState world, Npc npc) => npc.Employer is null && DayWork.IsAdult(world, npc) && SiteWork.WorkOf(world, npc) is null
+        && DayWork.JobOf(world, npc) is null && DayWork.KeptFromIt(world, npc, world.CurrentDate.TotalHours) is null && !SickBehavior.IsBedridden(world, npc.Id);
+
+    /// <summary>#955: quem um jogador conduz aceitou o trabalho por dia; o motivo, se já não há.</summary>
+    internal static string? TakeAsked(WorldState world, TickContext ctx, Npc npc, long farmId)
+    {
+        if (!world.DayLabourOn || !MayTake(world, npc)) return "agora você não pode trabalhar por dia";
+        var rules = world.EconomyRules.DayLabour!;
+        if (world.FindWorkplace(new WorkplaceId(farmId)) is not { } farm || Shortage(world, rules, farm) <= 0) return "a fazenda já não precisa de mais gente";
+        Take(world, ctx, rules, npc, DayJobKind.Harvest, farmId, []);
+        return null;
+    }
+
+    /// <summary>Quantos braços por dia a fazenda madura ainda quer e o caixa paga; 0 se nenhum.</summary>
+    private static int Shortage(WorldState world, DayLabourRules rules, Workplace farm)
+    {
+        var ag = world.AgricultureRules;
+        if (!ag.Enabled || farm.Closed || farm.LocationType.Id != CropSystem.DefaultFarmLocationTypeId) return 0;
+        if (world.FindCropAt(farm.Location) is not { Status: CropStatus.Mature, Standing: > 0 } field) return 0;
+        int wanted = (int)Math.Min(int.MaxValue, field.Standing / Math.Max(1.0, (double)ag.ReapPerWorkerDay * rules.ReapWithinDays) + 1);
+        int hands = ToolMechanic.WorkingHands(world, farm) + (world.DayLabour?.Jobs.Count(j => j.Kind == DayJobKind.Harvest && j.Payer == farm.Id.Value) ?? 0);
+        long cost = DayWork.DayPay(world) * rules.ContractDays;
+        long payroll = Payroll.Total(world, farm);
+        int affordable = (int)Math.Clamp((farm.Treasury.Amount - payroll) / Math.Max(1, cost), 0, int.MaxValue);
+        return Math.Max(0, Math.Min(wanted - hands, affordable));
     }
 
     /// <summary>Acabam o trato vencido e o de quem morreu, arrumou emprego ou obra, foi preso, largou o trabalho pesado ou ficou para cuidar, mudou, ou cujo pagador sumiu ou já não tem o serviço.</summary>
@@ -84,18 +127,11 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
     /// <summary>A fazenda madura com menos braço do que ceifa o grão no prazo toma por dia o que falta e o caixa paga.</summary>
     private static void CallReapers(WorldState world, TickContext ctx, DayLabourRules rules, SortedDictionary<Guid, List<Npc>> seekers)
     {
-        var ag = world.AgricultureRules;
-        if (!ag.Enabled) return;
+        if (!world.AgricultureRules.Enabled) return;
         foreach (var farm in world.Workplaces.OrderBy(w => w.Id.Value))
         {
             if (farm.Closed || farm.LocationType.Id != CropSystem.DefaultFarmLocationTypeId || !seekers.TryGetValue(farm.City.Value, out var free) || free.Count == 0) continue;
-            if (world.FindCropAt(farm.Location) is not { Status: CropStatus.Mature, Standing: > 0 } field) continue;
-            int wanted = (int)Math.Min(int.MaxValue, field.Standing / Math.Max(1.0, (double)ag.ReapPerWorkerDay * rules.ReapWithinDays) + 1);
-            int hands = ToolMechanic.WorkingHands(world, farm) + (world.DayLabour?.Jobs.Count(j => j.Kind == DayJobKind.Harvest && j.Payer == farm.Id.Value) ?? 0);
-            long cost = DayWork.DayPay(world) * rules.ContractDays;
-            long payroll = Payroll.Total(world, farm);
-            int affordable = (int)Math.Clamp((farm.Treasury.Amount - payroll) / Math.Max(1, cost), 0, int.MaxValue);
-            int missing = Math.Min(wanted - hands, affordable);
+            int missing = Shortage(world, rules, farm);
             if (missing <= 0) continue;
             foreach (var npc in Ranked(world, rules, free, farm.Location, n => Acquaintance.OfShop(world, farm, n)).Take(missing).ToList())
                 Take(world, ctx, rules, npc, DayJobKind.Harvest, farm.Id.Value, free);
