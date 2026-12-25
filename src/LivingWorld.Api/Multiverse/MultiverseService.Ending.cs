@@ -174,7 +174,8 @@ public sealed partial class MultiverseService
         {
             if (world.FindNpc(rider.Body) is not { IsAlive: true } body || !taken.Add(body.Id)) continue;
             var home = body.Household is { } h && world.FindHousehold(h) is { } household ? household.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive && (n.Id == body.Id || taken.Add(n.Id))) : [body];
-            families.Add([.. home.OrderByDescending(n => n.BirthDate.TotalMilliseconds).ThenBy(n => n.Id.Value).ToList().Select(n => Crossing.Leave(world, ctx, n, toSeed))]);
+            var ready = home.OrderByDescending(n => n.BirthDate.TotalMilliseconds).ThenBy(n => n.Id.Value).ToList().Where(n => Crossing.Ready(world, ctx, n)).ToList(); // quem morre da queda em que vinha fica aqui
+            if (ready.Count > 0) families.Add([.. ready.Select(n => Crossing.Leave(world, ctx, n, toSeed))]);
         }
         Depart(registry, record.Id, from, to, families, _ => (0, arrivesAtMs));
         record = record with { Riders = record.Riders?.Select(r => families.SelectMany(f => f).FirstOrDefault(c => c.FromBody == r.Body) is { } mine ? r with { CrossingId = mine.CrossingId } : r).ToArray() };
@@ -313,10 +314,11 @@ public sealed partial class MultiverseService
             }
         }
         var families = Exodus.InOrder(WorldEnding.Escapees(world, ctx, rift, record.Id, outcome.Escape), rift);
+        if (to is not null) families = [.. families.Select(f => (IReadOnlyList<Npc>)[.. f.Where(n => Crossing.Ready(world, ctx, n))]).Where(f => f.Count > 0)]; // antes da conta: quem morre da queda em que vinha morreu aqui
         int population = world.AliveNpcIndex.Alive.Count + aboard, escaped = aboard;
         if (to is { } shelter)
         {
-            foreach (var family in families) capsules.Add([.. family.Where(n => n.IsAlive).ToList().Select(n => Crossing.Leave(world, ctx, n, toSeed))]);
+            foreach (var family in families) capsules.Add([.. family.Select(n => Crossing.Leave(world, ctx, n, toSeed))]);
             foreach (var capsule in capsules.SelectMany(c => c)) CapsuleOnce.Prepare(capsule);
             escaped += capsules.Sum(c => c.Count);
             Save(); // a origem com as cápsulas; o registro com todos a caminho; e só então a origem quitada

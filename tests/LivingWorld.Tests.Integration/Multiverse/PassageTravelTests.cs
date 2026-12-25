@@ -517,6 +517,27 @@ public class PassageTravelTests
     }
 
     /// <summary>#1167: morrer no meio do preparo acaba com a passagem, e quem jogava já não conduz ninguém.</summary>
+    /// <summary>#691 com #1191: quem é levado embora no ar e morre da queda morre aqui: o universo aberto continua sendo este, e ninguém fica a caminho.</summary>
+    [Fact]
+    public void Being_taken_away_during_a_deadly_fall_kills_here_and_nobody_travels()
+    {
+        using var host = new MultiverseHost(rules: Rules(), powers: Powers("multiverse.jump:3600"));
+        host.Live(6);
+        var me = Embodied(host);
+        var (world, home) = (host.World, host.Library.CurrentId);
+        world.UsePlayers(world.Players with { Impact = new BodyImpactRules { FaintMps = 200 } });
+        Impacts.Push(world, Context(world), me, 1, 0, Impacts.MassKg(world, me) * 14, Impacts.Blow, Adult(world, 1), defended: false);
+        Assert.True(me.Combat!.Thrown is { Landed: false, Harm: > 0 });
+        me.SetHealth(me.Combat.Thrown!.Harm);
+        var gone = host.Service.Jump(3 * DayMs, true, "A volta", "admin", new Voyager(me.Id, Player, ByOrder: true));
+        Assert.Equal((false, 409), (gone.Ok, gone.Status));
+        Assert.Equal((home, true), (host.Library.CurrentId, ReferenceEquals(world, host.World)));
+        Assert.True(me is { IsAway: false, DeathDate: not null });
+        Assert.DoesNotContain(world.Multiverse!.Absent, a => a.Home == me.Id);
+        Assert.Null(PlayerCommands.ControlledBy(world, Player));
+        host.LiveHours(2); // o mundo segue
+    }
+
     [Fact]
     public void Dying_during_the_preparation_ends_the_passage()
     {

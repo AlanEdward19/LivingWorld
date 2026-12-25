@@ -95,12 +95,13 @@ public sealed partial class MultiverseService
     }
 
     /// <summary>Sai quem abriu a passagem e, logo atrás, quem passou junto (#1166), cada um na sua travessia, ainda sem gravar nada. O que entra em <paramref name="known"/> é o que o registro
-    /// fica sabendo, e só pode saber depois de a origem estar gravada.</summary>
+    /// fica sabendo, e só pode saber depois de a origem estar gravada. Vazia: quem abriu a passagem morreu da queda em que vinha, e ninguém vai.</summary>
     private static List<OpenCrossing> LeaveAll(Place origin, Npc npc, UniverseRecord to, long arrivesAtMs, CrossingRequest? request, List<Action> known)
     {
+        if (!Crossing.Ready(origin.World, origin.Context, npc)) return [];
         var gone = new List<OpenCrossing> { Leave(origin, npc, to, arrivesAtMs, request, known) };
         foreach (var id in request?.With ?? [])
-            if (origin.World.FindNpc(id) is { IsAlive: true, ControllerId: null } other) gone.Add(Leave(origin, other, to, arrivesAtMs, request, known));
+            if (origin.World.FindNpc(id) is { IsAlive: true, ControllerId: null } other && Crossing.Ready(origin.World, origin.Context, other)) gone.Add(Leave(origin, other, to, arrivesAtMs, request, known));
         return gone;
     }
 
@@ -164,6 +165,7 @@ public sealed partial class MultiverseService
                 mode = npc!.ControlMode ?? PossessionMode.Common;
                 crossings = DepartAll(new Place(registry, from, origin, _library.ContextOf(origin), () => _library.Save(origin)), npc,
                     registry.Find(id)!, world.CurrentDate.TotalMilliseconds, voyager.Request);
+                if (crossings.Count == 0) throw new WorldBusyException("npcId: morreu da queda antes de partir");
             }
         }
         NpcId? body = null;
@@ -237,9 +239,9 @@ public sealed partial class MultiverseService
                 continue;
             }
             world.TouchMultiverse().Answered(request);
-            if (!request.Rolled!.Value.Opened) continue;
+            if (!request.Rolled!.Value.Opened || world.FindNpc(request.Npc) is not { } opener || !Crossing.Ready(world, ctx, opener)) continue; // sem quem a abriu, ninguém vai (como em Grant)
             foreach (var npc in new[] { request.Npc }.Concat(request.With ?? []).Select(world.FindNpc).OfType<Npc>().Where(n => n is { IsAlive: true, ControllerId: null }).ToArray())
-                Crossing.LeaveBound(world, ctx, npc, request);
+                if (Crossing.Ready(world, ctx, npc)) Crossing.LeaveBound(world, ctx, npc, request);
         }
         return still;
     }
@@ -552,6 +554,7 @@ public sealed partial class MultiverseService
             });
             return;
         }
+        if (!Crossing.Ready(world, ctx, npc)) return; // antes de abrir linha para quem não vai
         var attempt = request.Rolled ?? CrossingRoll.Attempt(world, ctx, npc, request.ToMs);
         if (!attempt.Opened) return;
         long now = world.CurrentDate.TotalMilliseconds;

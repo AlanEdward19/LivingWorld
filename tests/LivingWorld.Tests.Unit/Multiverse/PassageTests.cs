@@ -197,10 +197,11 @@ public class PassageTests
         Go(world, clock, 200);
         var thrown = carrier.Combat!.Thrown!;
         Assert.True(!thrown.Landed && PowerMobility.HeightM(world, carrier) > 0);
-        int before = carrier.Health;
+        carrier.SetHealth(100);
+        Assert.True(thrown.Harm > 0);
         Crossing.Leave(world, Context(world), carrier, 5);
         Assert.Null(carrier.Combat?.Thrown);
-        Assert.InRange(carrier.Health, 1, before - thrown.Harm);
+        Assert.Equal(100 - thrown.Harm, carrier.Health); // o choque que o esperava, inteiro
         Go(world, clock, 2000);
         var back = Crossing.Undo(world, Context(world), world.Multiverse!.Absent.Single(a => a.Home == carrier.Id));
         Assert.Equal((true, false), (back.IsAlive, PowerCombat.IsHeld(world, back)));
@@ -208,6 +209,27 @@ public class PassageTests
         Assert.Equal(0, PowerMobility.HeightM(world, back));
         Assert.Equal(back.CurrentLocation, PlayerGround.PoseOf(world, back));
         Assert.True(world.Map.TryGetCell(back.CurrentLocation, out var ground) && !ground.HasWater);
+    }
+
+    /// <summary>#691 com #1191: partir não salva de uma queda que mata: ele morre aqui, com quem responde por ela, e não há quem parta.</summary>
+    [Fact]
+    public void Leaving_in_mid_air_does_not_save_from_a_deadly_fall()
+    {
+        var (world, clock, carrier) = World(Rules(Passage()));
+        world.UsePlayers(PlayerRules.Default with { Impact = new BodyImpactRules { FaintMps = 200 } });
+        var by = Adult(world, 1);
+        Throw(world, carrier, by, mps: 14);
+        Go(world, clock, 200);
+        carrier.SetHealth(carrier.Combat!.Thrown!.Harm);
+        var said = new BufferingWorldEventSink();
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, said);
+        Assert.False(Crossing.Ready(world, ctx, carrier));
+        Assert.Throws<InvalidOperationException>(() => Crossing.Leave(world, ctx, carrier, 5));
+        Assert.True(carrier is { IsAway: false, DeathDate: not null });
+        Assert.DoesNotContain(world.Multiverse!.Absent, a => a.Home == carrier.Id);
+        Assert.Single(said.Pending(), e => e.Kind is WorldEventKind.Homicide or WorldEventKind.Death);
+        Assert.Contains(said.Pending(), e => e.Kind == WorldEventKind.BodyThrown && e.Payload.StartsWith($"{carrier.Id.Value}|{by.Id.Value}|", StringComparison.Ordinal));
+        Assert.DoesNotContain(said.Pending(), e => e.Kind is WorldEventKind.TravelerDeparted or WorldEventKind.PlayerDisappeared);
     }
 
     [Fact]

@@ -30,14 +30,20 @@ public static partial class Crossing
 {
     public const string SourceSystem = "Multiverse";
 
+    /// <summary>#691 com #1191: ninguém parte no ar. Se um impacto ainda o move, o que o trajeto lhe reservava vale agora, inclusive a morte. Falso: morreu aqui, e não há quem parta.</summary>
+    public static bool Ready(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (npc.IsAlive) Impacts.CutShort(world, ctx, npc);
+        return npc.IsAlive;
+    }
+
     /// <summary>Tira <paramref name="npc"/> deste universo. A cápsula fica também aqui (<see cref="AbsentPerson.InTransit"/>) até
     /// <see cref="Settle"/>: se a chegada nunca for registrada, <see cref="Undo"/> o devolve.</summary>
     /// <param name="request">O pedido que o leva, se veio de uma passagem em etapas (#1166): ela marca o chão e arrasta o que está em volta.</param>
     public static TravelerCapsule Leave(WorldState world, TickContext ctx, Npc npc, ulong toSeed, CrossingRequest? request = null)
     {
-        if (!npc.IsAlive) throw new InvalidOperationException("Multiverse: só quem está vivo e presente atravessa");
+        if (!Ready(world, ctx, npc)) throw new InvalidOperationException("Multiverse: só quem está vivo e presente atravessa");
         CourtCustody.Vanished(world, ctx, npc); // #165: a cela fica vazia, e a corte sabe
-        Impacts.CutShort(world, ctx, npc); // #1191: ninguém parte no ar
         PowerMobility.StepDown(world, ctx, npc); // #984: a volta é para a célula de onde saiu: que ela não seja um telhado
         bool inAddedRoom = PowerMobility.InAddedRoom(world, npc); // antes de ir: sair larga a planta em que o motor o pôs
         var state = world.TouchMultiverse();
