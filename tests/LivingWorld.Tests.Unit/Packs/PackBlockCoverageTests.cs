@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Packs;
+using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Unit.Cities;
 
 namespace LivingWorld.Tests.Unit.Packs;
@@ -65,7 +66,7 @@ public class PackBlockCoverageTests
         ["PriceCeiling"] = new("""{"91":20}"""),
         ["DemandBaselinePerNpc"] = new("""{"91":0.1}"""),
         ["WageTaxRate"] = new("0.1", "\"WageTaxRate\""),
-        ["SurplusDrawShare"] = new("0.5"),
+        ["SurplusDrawShare"] = new("0.5", "\"SurplusDrawShare\""),
         ["PresenceNeedsWork"] = new("true"),
         ["InitialPantryPerMember"] = new("7"),
         ["InitialWalletPerNpc"] = new("77"),
@@ -96,6 +97,8 @@ public class PackBlockCoverageTests
         ["Brain"] = new("""{"Enabled":false}"""),
         ["NaturalWater"] = new("""{"Enabled":false}"""),
         ["CropYear"] = new("""{"Enabled":false}"""),
+        ["Family"] = new("""{"MaternalDeathRisk":0.03}"""),
+        ["Unions"] = new("""{"WidowMourningMonths":5}"""),
         ["Players"] = new("""{"DeclareDeadAfterDays":99}"""),
         ["Presentation"] = new("""{"effects":[{"id":"brilho","kind":"aura","colors":["ffcc00"]}]}"""),
         ["Objects"] = new("""[{"id":"banco-pequeno","category":"seat","shape":[{"shape":"box","size":[0.4,0.4,0.4],"color":"8a6a43"}]}]""", Sandbox: true),
@@ -205,14 +208,19 @@ public class PackBlockCoverageTests
         : id == "RoutineSlots" ? PackFixtures.Edit(PackFixtures.Village, r => { r.Remove("Rhythm"); r["RoutineSlots"] = new JsonArray(); }) // a grade de horas só vale sem Rhythm
         : PackFixtures.Village;
 
+    /// <summary>A vila, o sandbox e, #183, todo período que se declara inteiro (<c>Epoch</c>): cada campo que uma época escreve tem de ter leitor.</summary>
+    public static TheoryData<string> ShippedScenarios() => ["default.json", "periods/sandbox-casal.json",
+        .. Directory.GetFiles(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "periods"), "*.json").Order(StringComparer.Ordinal)
+            .Where(f => Epochs.Declared(JsonNode.Parse(File.ReadAllText(f)))).Select(f => "periods/" + Path.GetFileName(f))];
+
     /// <summary>O contrário do teste acima: nada do que os cenários do jogo escrevem é tomado por campo desconhecido quando vem num pacote.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [MemberData(nameof(ShippedScenarios))]
     [Trait("Speed", "Slow")]
-    public void Every_field_the_shipped_scenarios_write_is_accepted_from_a_pack(bool sandbox)
+    public void Every_field_the_shipped_scenarios_write_is_accepted_from_a_pack(string file)
     {
-        var root = JsonNode.Parse(sandbox ? PackFixtures.Sandbox : PackFixtures.Village)!.AsObject();
+        var root = JsonNode.Parse(PackFixtures.Read(file.Split('/')))!.AsObject();
+        root.Remove(Epochs.Key); // o bloco de um pacote entra um a um; a época inteira é conferida na carga
         Assert.True(LivingWorld.Simulation.Objects.HomeLifeLoader.Extend(root).IsSuccess);
         root.Remove("Presentation"); // o nome, o texto e o guarda-roupa do menu são do cenário; efeitos e formas têm os testes deles
         var refused = new System.Collections.Concurrent.ConcurrentBag<string>();

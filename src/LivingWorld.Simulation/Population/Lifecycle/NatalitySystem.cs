@@ -188,7 +188,7 @@ public sealed class NatalitySystem : ISimulationSystem
     }
 
     /// <summary>Proteção da contracepção (AD-139): só se a cidade dela adotou uma tecnologia da categoria do cenário (alguém
-    /// a inventou), ela é usuária (sorteio fixo contra a norma) e já tem os filhos que quer. Sem tecnologia: 0, sem custo.</summary>
+    /// a inventou), ela é usuária (sorteio fixo contra a norma) e já tem os filhos que quer ou ainda adia o primeiro. Sem tecnologia: 0, sem custo.</summary>
     public static double ContraceptiveProtection(WorldState world, Npc woman)
     {
         // #177: com a química no mundo vale o que ela mesma usa e o efeito medido, nunca uma categoria de tecnologia
@@ -196,7 +196,8 @@ public sealed class NatalitySystem : ISimulationSystem
             return LivingWorld.Simulation.Invention.ChemistryInvention.Protection(world, chemistry, woman);
         if (world.Technologies.Count == 0) return 0;
         var rules = world.PopulationRules.Fertility.Contraception;
-        if ((woman.Reproduction?.Parity ?? 0) < rules.DesiredChildren) return 0;
+        bool postpones = rules.PostponeUntilAgeYears is { } until && woman.AgeYears(world.CurrentDate) < until; // #183: adia o primeiro filho
+        if (!postpones && (woman.Reproduction?.Parity ?? 0) < rules.DesiredChildren) return 0;
         double best = 0;
         foreach (var tech in world.Technologies)
         {

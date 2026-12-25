@@ -1,0 +1,13 @@
+{
+  "_how": "Faixas de referência por época do catálogo (#183): 20 sementes x 100 anos, os 10 primeiros anos fora da conta. As faixas saem das fontes, nunca do que o mundo deu; não alargar para passar.",
+  "acampamento": {
+    "LifeExpectancy": { "Min": 21, "Max": 37, "Source": "Gurven & Kaplan 2007, Longevity Among Hunter-Gatherers: e0 de caçadores-coletores tradicionais varia de 21 a 37 anos" },
+    "AgeAtFirstBirth": { "Min": 17, "Max": 20, "Source": "Média observada: Ache 17,5 anos (Hill & Hurtado); !Kung 18,8 (Howell 1979). Meio ano de folga abaixo e pouco mais de um acima" },
+    "BirthsPer1000": { "Min": 37, "Max": 56, "Source": "Hadza 46,7 por mil (Blurton Jones et al. 1992), com 20% de folga para os dois lados: é uma população só" }
+  },
+  "bairro": {
+    "LifeExpectancy": { "Min": 70, "Max": 84, "Source": "ONU, World Population Prospects 2024: média mundial 73,3 anos em 2024; o teto é o dos países de vida mais longa" },
+    "AgeAtFirstBirth": { "Min": 26, "Max": 30, "Source": "OCDE, Society at a Glance 2024: média de 26,4 (2000) a 29,5 (2022)" },
+    "BirthsPer1000": { "Min": 9.7, "Max": 17.8, "Source": "Banco Mundial SP.DYN.CBRT.IN, 2024: OCDE 9,7; mundo 16,3; países de renda baixa e média 17,8" }
+  }
+}

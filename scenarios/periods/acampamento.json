@@ -1,0 +1,570 @@
+{
+ "Epoch": {},
+ "TownHistory": {},
+ "Presentation": { "Name": "Acampamento", "Era": "Pré-história: coleta, caça e pedra", "Description": "Umas poucas famílias que vivem do que a terra dá. Ninguém planta, ninguém manda, e a briga se resolve entre parentes.", "Technology": "Fogo e pedra lascada. O resto alguém ainda vai inventar." },
+ "Descriptors": {
+  "Resource": [
+   { "Id": 1, "Name": "Comida" },
+   { "Id": 2, "Name": "Água" },
+   { "Id": 4, "Name": "Pedra lascada" }
+  ],
+  "LocationType": [
+   { "Id": 1, "Name": "Campo de coleta" },
+   { "Id": 2, "Name": "Pedreira" }
+  ]
+ },
+ "Dynamics": {
+  "ProfessionBiases": [
+   { "ProfessionId": 1, "Weight": 4.0, "Name": "Coletor", "NameFemale": "Coletora" },
+   { "ProfessionId": 2, "Weight": 1.0, "Name": "Lascador", "NameFemale": "Lascadora" }
+  ],
+  "SkillBiases": [
+   { "SkillId": 0, "Weight": 1.0, "Name": "Coleta e caça" },
+   { "SkillId": 7, "Weight": 1.0, "Name": "Pedra lascada" }
+  ]
+ },
+ "MaxLongevityYears": 90,
+ "LifeTableBrackets": [
+  { "MinAgeYears": 0, "MaxAgeYears": 0, "BaseAnnualMortality": 0.2 },
+  { "MinAgeYears": 1, "MaxAgeYears": 4, "BaseAnnualMortality": 0.052 },
+  { "MinAgeYears": 5, "MaxAgeYears": 9, "BaseAnnualMortality": 0.013 },
+  { "MinAgeYears": 10, "MaxAgeYears": 14, "BaseAnnualMortality": 0.008 },
+  { "MinAgeYears": 15, "MaxAgeYears": 29, "BaseAnnualMortality": 0.011 },
+  { "MinAgeYears": 30, "MaxAgeYears": 39, "BaseAnnualMortality": 0.013 },
+  { "MinAgeYears": 40, "MaxAgeYears": 49, "BaseAnnualMortality": 0.018 },
+  { "MinAgeYears": 50, "MaxAgeYears": 59, "BaseAnnualMortality": 0.03 },
+  { "MinAgeYears": 60, "MaxAgeYears": 69, "BaseAnnualMortality": 0.055 },
+  { "MinAgeYears": 70, "MaxAgeYears": 74, "BaseAnnualMortality": 0.1 },
+  { "MinAgeYears": 75, "MaxAgeYears": 79, "BaseAnnualMortality": 0.15 },
+  { "MinAgeYears": 80, "MaxAgeYears": 84, "BaseAnnualMortality": 0.23 },
+  { "MinAgeYears": 85, "MaxAgeYears": 89, "BaseAnnualMortality": 0.35 }
+ ],
+ "ConditionalInitialMortality": true,
+ "Reproduction": {
+  "PostpartumInfecundMeanDays": 720,
+  "PostpartumInfecundStdDevDays": 150,
+  "Endocrine": { "FemalePubertyMeanYears": 15.5 }
+ },
+ "TradeMinAgeYears": 12,
+ "Family": {
+  "MaternalDeathRisk": 0.008,
+  "InfantDeathRisk": 0.04,
+  "CourtshipDurationDays": 60,
+  "MarriageInitialStock": { "1": 20, "2": 20 }
+ },
+ "Unions": {
+  "SeparationPerYear": 0.4,
+  "DivorceShare": 0.0,
+  "AnnulmentShare": 0.0,
+  "AbandonmentShare": 0.2,
+  "RemarryYearsAfterSeparation": 0,
+  "RemarryYearsAfterAbandonment": 1,
+  "WidowerMourningMonths": 2,
+  "WidowMourningMonths": 4,
+  "Intimacy": { "CasualPerMonth": 0.02, "ForcedMarriageShare": 0.4, "ParentShameScale": 0.2 }
+ },
+ "Naming": {
+  "Cultures": [
+   { "Culture": 1, "Lineage": "Matrilineal", "SpouseTakesName": false, "AncestorNameChance": 0.3, "DaughterCity": "New" }
+  ]
+ },
+ "Crime": {
+  "Enabled": true,
+  "Violence": { "QuarrelPerYear": 0.016, "LethalChance": 0.04 },
+  "Justice": { "Authority": "None" },
+  "Court": { "Enabled": false },
+  "Inheritance": { "SpouseShare": 0.5, "WorkplaceToEldestSon": false, "DisputeChance": 0.1 }
+ },
+ "Theft": { "Enabled": true, "DiscoveryChance": 0.6 },
+ "Disease": {
+  "Enabled": true,
+  "OutbreakPopulationThreshold": 200,
+  "OutbreakDailyChance": 0.0,
+  "CommunityContactsPerDay": 3,
+  "CareLevel": 0.0,
+  "BaselineShareByAge": {
+   "Points": [
+    { "Age": 0, "Value": 0.35 },
+    { "Age": 5, "Value": 0.25 },
+    { "Age": 15, "Value": 0.15 },
+    { "Age": 90, "Value": 0.15 }
+   ]
+  },
+  "Diseases": [
+   {
+    "Id": 1,
+    "Name": "Febre com diarreia",
+    "Route": "WaterFood",
+    "ContagionPerContactDay": 0.002,
+    "Lethality": 0.006,
+    "DurationDays": 7,
+    "ImmunityDays": 60,
+    "BedriddenShare": 0.4,
+    "MalnutritionLethalityFactor": 2.0,
+    "EnvironmentalIncidenceByAge": {
+     "Points": [
+      { "Age": 0, "Value": 1.2 },
+      { "Age": 5, "Value": 0.5 },
+      { "Age": 15, "Value": 0.2 },
+      { "Age": 90, "Value": 0.2 }
+     ]
+    },
+    "LethalityByAge": {
+     "Points": [
+      { "Age": 0, "Value": 4 },
+      { "Age": 2, "Value": 2 },
+      { "Age": 5, "Value": 0.6 },
+      { "Age": 40, "Value": 0.6 },
+      { "Age": 70, "Value": 2 }
+     ]
+    },
+    "SeasonByMonth": [0.5, 0.5, 0.6, 0.8, 1.0, 1.4, 1.8, 1.8, 1.4, 1.0, 0.7, 0.5]
+   },
+   {
+    "Id": 2,
+    "Name": "Peito cheio",
+    "Route": "Respiratory",
+    "ContagionPerContactDay": 0.01,
+    "Lethality": 0.008,
+    "DurationDays": 10,
+    "ImmunityDays": 120,
+    "BedriddenShare": 0.4,
+    "MalnutritionLethalityFactor": 2.0,
+    "EnvironmentalIncidenceByAge": {
+     "Points": [
+      { "Age": 0, "Value": 0.5 },
+      { "Age": 5, "Value": 0.25 },
+      { "Age": 15, "Value": 0.12 },
+      { "Age": 90, "Value": 0.25 }
+     ]
+    },
+    "LethalityByAge": {
+     "Points": [
+      { "Age": 0, "Value": 4 },
+      { "Age": 2, "Value": 2 },
+      { "Age": 5, "Value": 0.6 },
+      { "Age": 40, "Value": 0.8 },
+      { "Age": 70, "Value": 4 }
+     ]
+    },
+    "SeasonByMonth": [1.8, 1.7, 1.4, 1.0, 0.7, 0.5, 0.4, 0.4, 0.6, 0.9, 1.2, 1.4]
+   }
+  ]
+ },
+ "Climate": {
+  "Enabled": true,
+  "MinMilli": 250,
+  "MaxMilli": 1500,
+  "MeanMilli": 1000,
+  "StdDevMilli": 200,
+  "Persistence": 0.3,
+  "SharedShare": 0.7,
+  "Weather": { "Enabled": true }
+ },
+ "NaturalWater": { "Enabled": true },
+ "CropYear": { "Enabled": false },
+ "Invention": { "Enabled": true },
+ "Emergence": { "Enabled": true },
+ "Rhythm": {
+  "ChronoTraits": { "conscientiousness": -1, "impulsivity": 0.6, "extroversion": 0.4 },
+  "ChronoSpreadHours": 2.5,
+  "ChronoDrawHours": 0.67,
+  "WakeAfterSunriseHours": 1,
+  "FallbackSunriseHour": 6,
+  "FallbackSunsetHour": 18,
+  "Stages": [
+   { "Stage": "Child", "SleepHours": 10, "ChronoScale": 0.3, "ShiftHours": -0.5 },
+   { "Stage": "Adult", "SleepHours": 8, "ChronoScale": 1, "ShiftHours": 0 },
+   { "Stage": "Elder", "SleepHours": 8, "ChronoScale": 0.6, "ShiftHours": -1 }
+  ],
+  "SpouseShare": 0.4,
+  "PrepHours": 1,
+  "BedAfterSunsetHours": 4,
+  "MaxExtraSleepHours": 2,
+  "TiredBelow": 30,
+  "TiredPullHours": 2,
+  "SocialBeforeBedHours": 0,
+  "SocialHours": 4,
+  "SocialExtroversionHours": 1.5,
+  "RestDaySocialAfterWakeHours": 4,
+  "RestDayLaterHours": 1.5,
+  "DarkOutingFactor": 0.15,
+  "HomewardBeforeBedHours": 3,
+  "Shifts": [
+   {
+    "LocationTypeId": 1,
+    "ProfessionId": 1,
+    "FromSunrise": true,
+    "StartHour": 0.5,
+    "Hours": 8,
+    "FlexHours": 1.5,
+    "RestWeekdays": []
+   },
+   {
+    "LocationTypeId": 2,
+    "ProfessionId": 2,
+    "FromSunrise": false,
+    "StartHour": 7,
+    "Hours": 8,
+    "FlexHours": 1,
+    "RestWeekdays": [6]
+   }
+  ],
+  "Outdoors": [
+   {
+    "Stage": "Child",
+    "MinAgeYears": 4,
+    "RadiusCells": 12,
+    "PauseMinSeconds": 10,
+    "PauseMaxSeconds": 60,
+    "HomeMinMinutes": 10,
+    "HomeMaxMinutes": 40,
+    "HomeShare": 0.1,
+    "HomeBeforeBedHours": 1,
+    "LeisureShare": 0
+   },
+   {
+    "Stage": "Adult",
+    "MinAgeYears": 0,
+    "RadiusCells": 20,
+    "PauseMinSeconds": 30,
+    "PauseMaxSeconds": 180,
+    "HomeMinMinutes": 5,
+    "HomeMaxMinutes": 45,
+    "HomeShare": 0.5,
+    "HomeBeforeBedHours": 1,
+    "LeisureShare": 0.5
+   },
+   {
+    "Stage": "Elder",
+    "MinAgeYears": 0,
+    "RadiusCells": 10,
+    "PauseMinSeconds": 60,
+    "PauseMaxSeconds": 300,
+    "HomeMinMinutes": 10,
+    "HomeMaxMinutes": 60,
+    "HomeShare": 0.5,
+    "HomeBeforeBedHours": 1,
+    "LeisureShare": 0.33
+   }
+  ]
+ },
+ "Cosmos": {},
+ "StartHour": "Sunrise",
+ "Width": 55,
+ "Height": 55,
+ "Seed": 4,
+ "RegionSize": 8,
+ "TerrainIds": [1, 2, 3],
+ "BiomeIds": [1],
+ "ResourceIds": [],
+ "CostWeights": {
+  "Base": 0.0002976190476190476,
+  "AltitudeWeight": 0.0002976190476190476,
+  "TerrainWeight": { "1": 1, "2": 1.5, "3": 3 }
+ },
+ "Settlements": [
+  { "Name": "vila", "X": 27, "Y": 27 }
+ ],
+ "InitialPopulation": 80,
+ "Culture": 1,
+ "VillageX": 27,
+ "VillageY": 27,
+ "CultureIds": [1],
+ "ProfessionIds": [1, 2],
+ "LocationTypeIds": [],
+ "Appearance": { "Heritability": 0.6 },
+ "FertilityMinAge": 16,
+ "FertilityMaxAge": 45,
+ "AnnualConceptionChance": 0.25,
+ "GestationDays": 270,
+ "MaxBytesPerNpcPerYear": 4000,
+ "HungerDecayPerHour": 2,
+ "ThirstDecayPerHour": 3,
+ "SleepDecayPerHour": 1.5,
+ "SocialDecayPerHour": 1,
+ "UrgencyThreshold": 70,
+ "MaxActionSelectionSteps": 10,
+ "HysteresisEnabled": true,
+ "ContinuityBonus": 5,
+ "HomelessSleepEfficiency": 0.5,
+ "MaxDurationHours": {
+  "Eat": 2,
+  "Sleep": 8,
+  "Work": 8,
+  "Socialize": 3,
+  "Travel": 4,
+  "Idle": 2,
+  "Buy": 2,
+  "UsePower": 1
+ },
+ "DefaultAction": "Idle",
+ "EconomyEnabled": true,
+ "FoodResourceId": 1,
+ "WaterResourceId": 2,
+ "PriceSensitivity": 0.2,
+ "WageTaxRate": 0.05,
+ "SurplusDrawShare": 1,
+ "PresenceNeedsWork": true,
+ "Credit": { "Enabled": false },
+ "CapacityByResourceLocation": { "1,1": 1000, "2,1": 1000, "4,2": 1000 },
+ "SpoilagePerDayByResource": { "1": 0.02 },
+ "WageByProfession": { "1": 90, "2": 90 },
+ "PriceFloor": { "1": 1, "2": 1, "4": 1 },
+ "PriceCeiling": { "1": 20, "2": 15, "4": 80 },
+ "DemandBaselinePerNpc": { "1": 0.5, "2": 0.3 },
+ "Recipes": {
+  "1": {
+   "Inputs": {},
+   "Outputs": { "1": 6, "2": 6 },
+   "RequiresCellResource": null,
+   "MaxWorkersPerCycle": 80,
+   "Tool": { "ResourceId": 4, "KitPerWorker": 2.0, "WearPerWorkerYear": 6.0, "UntooledOutput": 0.6 }
+  },
+  "2": {
+   "Inputs": {},
+   "Outputs": { "4": 5 },
+   "RequiresCellResource": null,
+   "MaxWorkersPerCycle": 20
+  }
+ },
+ "MarketLocationTypeIds": [1, 2],
+ "LocationTypeByProfession": { "1": 1, "2": 2 },
+ "CraftLocationTypeIds": [2],
+ "Workplaces": [
+  {
+   "LocationTypeId": 1,
+   "X": 27,
+   "Y": 27,
+   "MaxVacancies": 160,
+   "Treasury": 500000,
+   "Stock": {},
+   "Prices": { "1": 5, "2": 5 }
+  },
+  {
+   "LocationTypeId": 2,
+   "X": 27,
+   "Y": 27,
+   "MaxVacancies": 40,
+   "Treasury": 500000,
+   "Stock": {},
+   "Prices": { "4": 20 }
+  }
+ ],
+ "CitiesEnabled": true,
+ "CityLayout": {
+  "Sizes": { "HouseholdsPerHouse": 1, "ChainCellsPerSqrtPerson": 3.5 }
+ },
+ "FoodShortageThreshold": 0.1,
+ "HousingShortageThreshold": 0.1,
+ "SecurityShortageThreshold": 0.1,
+ "EmigrationRatePerDeficitUnit": 0.1,
+ "MigrationEmploymentWeight": 0.1,
+ "MigrationFoodWeight": 0.1,
+ "MigrationSecurityWeight": 0.1,
+ "MigrationFamilyTiesWeight": 0.1,
+ "FoundingConcentrationThreshold": 0.1,
+ "FoundingResourceThreshold": 0.1,
+ "FoundingRouteThreshold": 0.1,
+ "FoundingDefensibilityThreshold": 0.1,
+ "FoundingLeadershipThreshold": 0.1,
+ "OrganizationTicks": 1,
+ "MaterializationIdleTicksBeforeEligible": 1,
+ "BuildingRecipes": {},
+ "Cities": [],
+ "Rooms": {
+  "kinds": [
+   {
+    "id": "abrigo",
+    "uses": [0, 1, 3],
+    "weight": 3,
+    "minCells": 4,
+    "minSide": 2
+   },
+   {
+    "id": "terreiro",
+    "uses": [2],
+    "weight": 3,
+    "minCells": 3
+   }
+  ],
+  "plans": {
+   "default": ["abrigo"],
+   "default@up": ["abrigo"],
+   "1": ["terreiro"],
+   "2": ["terreiro"],
+   "4": ["terreiro"]
+  }
+ },
+ "objectsFormat": 1,
+ "Objects": [
+  {
+   "id": "hide_bed",
+   "category": "bed",
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "box",
+     "size": [0.7, 0.08, 1.7],
+     "offset": [0.0, 0.04, 0.0],
+     "color": "9a7b56"
+    }
+   ],
+   "usePoints": [
+    {
+     "name": "lie",
+     "offset": [0.0, 0.05, 0.0],
+     "facing": 0.0,
+     "action": 1,
+     "pose": "sleep"
+    }
+   ],
+   "rooms": ["abrigo"]
+  },
+  {
+   "id": "hearth",
+   "category": "furniture",
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "box",
+     "size": [0.8, 0.15, 0.8],
+     "offset": [0.0, 0.075, 0.0],
+     "color": "5a5450"
+    }
+   ],
+   "usePoints": [
+    {
+     "name": "eat",
+     "offset": [0.0, 0.0, 0.7],
+     "facing": 180.0,
+     "action": 0,
+     "pose": "eat"
+    }
+   ],
+   "rooms": ["abrigo"]
+  },
+  {
+   "id": "log_seat",
+   "category": "furniture",
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "box",
+     "size": [1.1, 0.3, 0.32],
+     "offset": [0.0, 0.15, 0.0],
+     "color": "6e5234"
+    }
+   ],
+   "usePoints": [
+    {
+     "name": "sit",
+     "offset": [0.0, 0.0, 0.35],
+     "facing": 180.0,
+     "action": 3,
+     "pose": "socialize"
+    }
+   ],
+   "rooms": ["abrigo"]
+  },
+  {
+   "id": "basket",
+   "category": "storage",
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "box",
+     "size": [0.45, 0.4, 0.45],
+     "offset": [0.0, 0.2, 0.0],
+     "color": "a98a57"
+    }
+   ],
+   "usePoints": [],
+   "rooms": ["abrigo"]
+  },
+  {
+   "id": "knapping_stone",
+   "category": "tool",
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "box",
+     "size": [0.6, 0.4, 0.5],
+     "offset": [0.0, 0.2, 0.0],
+     "color": "8b8a86"
+    }
+   ],
+   "usePoints": [
+    {
+     "name": "work",
+     "offset": [0.0, 0.0, 0.5],
+     "facing": 180.0,
+     "action": 2,
+     "pose": "work"
+    }
+   ],
+   "rooms": ["terreiro"]
+  },
+  {
+   "id": "food",
+   "category": "resource",
+   "resourceId": 1,
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "sphere",
+     "size": [0.1],
+     "offset": [0.0, 0.1, 0.0],
+     "color": "d9b44a"
+    }
+   ],
+   "effects": [
+    "hunger:100"
+   ]
+  },
+  {
+   "id": "water",
+   "category": "resource",
+   "resourceId": 2,
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "cylinder",
+     "size": [0.06, 0.2],
+     "offset": [0.0, 0.1, 0.0],
+     "color": "4a90d9"
+    }
+   ],
+   "effects": [
+    "thirst:100"
+   ]
+  }
+ ],
+ "Furnishings": {
+  "default": [
+   "hide_bed",
+   "hearth",
+   "log_seat",
+   "basket"
+  ],
+  "1": [
+   "knapping_stone",
+   "basket"
+  ],
+  "2": [
+   "knapping_stone",
+   "basket"
+  ],
+  "4": [
+   "knapping_stone",
+   "basket"
+  ],
+  "-1": [
+   "hide_bed",
+   "hide_bed",
+   "hearth",
+   "log_seat",
+   "basket"
+  ]
+ }
+}

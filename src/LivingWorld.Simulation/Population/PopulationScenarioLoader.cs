@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
@@ -95,20 +94,11 @@ public static class PopulationScenarioLoader
         rulesResult = Result<PopulationRules>.Ok(rulesResult.Value! with { Transitions = ReproductiveTransitionRules.PreIndustrial });
         if (root["Reproduction"] is JsonObject reproductionNode)
         {
-            ReproductionRules? reproduction;
-            try
-            {
-                reproduction = reproductionNode.Deserialize<ReproductionRules>();
-            }
-            catch (System.Text.Json.JsonException ex)
-            {
-                return Result<PopulationScenarioData>.Fail($"Reproduction: {ex.Message}");
-            }
-
-            if (reproduction is null)
-                return Result<PopulationScenarioData>.Fail("Reproduction: objeto vazio");
-            if (!reproductionNode.ContainsKey(nameof(ReproductionRules.Transitions)))
-                reproduction = reproduction with { Transitions = ReproductiveTransitionRules.PreIndustrial };
+            // #183: por cima do padrão, como os outros blocos: o período diz só o que muda (o bloco inteiro continua valendo; as transições da #161 são parte do padrão)
+            var declared = LivingWorld.Simulation.Scenarios.RuleBlock.Over(
+                reproductionNode, "Reproduction", ReproductionRules.PreIndustrial, LivingWorld.Simulation.Scenarios.Epochs.Declared(root));
+            if (!declared.IsSuccess) return Result<PopulationScenarioData>.Fail(declared.Error!);
+            var reproduction = declared.Value!;
             var valid = reproduction.Validate();
             if (!valid.IsSuccess)
                 return Result<PopulationScenarioData>.Fail($"Reproduction.{valid.Error}");
