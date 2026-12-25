@@ -17,6 +17,8 @@ const Registry := preload("res://Store/entity_registry.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const DEV_CATALOG := "res://tests/fixtures/power_presentation.json" ## só para os passos `fx:` de desenvolvimento
+const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd")
+const AIM_HELP := 0.14 ## da altura da tela
 const AIM_M := 14.0 ## sem ninguém sob a mira, o poder vai para a célula a esta distância à frente
 
 
@@ -155,8 +157,27 @@ static func aim_of(app, power: Dictionary = {}) -> Dictionary:
 	if not hit.is_empty() and String(hit.kind) == Registry.PERSON and int(hit.id) != hud.npc_id:
 		var other = Indoors.body_of(app, int(hit.id))
 		return aim_at(body.position, look, power, int(hit.id), other.position if other != null else null)
+	if hud.run_mps > SpeedFeel.FAST_MPS and hud.world_scale >= 1.0: # #1163 (ADR-0088): corre muito e o mundo não desacelera
+		var closest := near_aim(app.rig.camera, at, app.world_view.npc_nodes, hud.npc_id)
+		if closest >= 0:
+			return aim_at(body.position, look, power, closest, app.world_view.npc_nodes[closest].position)
 	var ground: Dictionary = {} if app.stage != null and app.stage.active else app.selection.raycast(at)
 	return aim_at(body.position, look, power, -1, ground.get("position"))
+
+
+## A pessoa à vista mais perto da mira, até AIM_HELP da altura da tela; -1 = nenhuma.
+static func near_aim(camera: Camera3D, at: Vector2, nodes: Dictionary, me: int) -> int:
+	var best := -1
+	var far: float = camera.get_viewport().get_visible_rect().size.y * AIM_HELP
+	for id in nodes:
+		var node = nodes[id]
+		if id == me or not is_instance_valid(node) or not node.is_visible_in_tree() or camera.is_position_behind(node.global_position):
+			continue
+		var apart := camera.unproject_position(node.global_position + Vector3(0, 0.6, 0)).distance_to(at)
+		if apart < far:
+			far = apart
+			best = int(id)
+	return best
 
 
 ## `point`: onde está a pessoa `npc` (ou o ponto do chão, sem ela) sob a mira; nulo = nada ali. O motor diz em que o poder mira (`aim`: npc,

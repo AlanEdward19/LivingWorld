@@ -513,7 +513,7 @@ func _aim(i: int, target: Vector3, weight: float) -> void:
 func finalize(a, lying: bool) -> void:
 	if lying:
 		_drop = 0.0
-	_pelvis.visible = not lying
+	_pelvis.visible = not lying and not a.blurred
 	a._body.position.y -= _drop
 	if _squat_floor > -INF and not lying and _hip + a._body.position.y < _squat_floor:
 		a._body.position.y = _squat_floor - _hip

@@ -43,6 +43,7 @@ uniform vec4 sky : source_color = vec4(0.74, 0.85, 0.93, 1.0);
 uniform vec4 ice : source_color = vec4(0.84, 0.89, 0.93, 1.0);
 uniform float ice_amount = 0.0;
 uniform vec2 flow = vec2(0.0);
+uniform float lag = 0.0; // #1164: segundos que a água deixou de andar enquanto o mundo esteve devagar
 uniform vec4 map_rect = vec4(-100000.0, -100000.0, 200000.0, 200000.0);
 varying vec3 wpos;
 varying float depth;
@@ -53,9 +54,10 @@ void vertex() {
 	depth = UV.x;
 }
 void fragment() {
-	vec2 p = wpos.xz - flow * TIME;
-	float a = p.x * 2.3 + p.y * 1.1 + TIME * 1.3;
-	float b = p.y * 2.9 - p.x * 0.7 - TIME * 1.1;
+	float now = TIME - lag;
+	vec2 p = wpos.xz - flow * now;
+	float a = p.x * 2.3 + p.y * 1.1 + now * 1.3;
+	float b = p.y * 2.9 - p.x * 0.7 - now * 1.1;
 	float wave = (sin(a) + sin(b)) * 0.25 + 0.5;
 	float still = 1.0 - ice_amount;
 	vec3 n = normalize(vec3((cos(a) * 2.3 - cos(b) * 0.7) * 0.03 * still, 1.0, (cos(a) * 1.1 + cos(b) * 2.9) * 0.03 * still));
@@ -73,6 +75,7 @@ void fragment() {
 """
 
 var mesh_instance: MeshInstance3D
+var lag := 0.0 ## #1164: fica depois da corrida: a onda segue de onde estava
 var material: ShaderMaterial
 var spring_mesh: MeshInstance3D ## #537: as fontes (trechos pequenos), uma malha só
 var rim_mesh: MeshInstance3D ## #537: a margem das fontes, uma malha só

@@ -12,6 +12,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Tempo em milissegundos, Δ variável, contrato v2 (ADR-0050) | [time-in-milliseconds.md](domain/time-in-milliseconds.md) |
 | Tempo real com jogador, ritmo por mundo, passo fino dos NPCs, dormir e acelerar (AD-197c) | [real-time-rhythm.md](domain/real-time-rhythm.md) |
 | Combate do jogador (alcance, recarga, esquiva, bloqueio; #234) e andar (rumo mantido, reconciliação, máscara de chão; #248) | [player-combat.md](domain/player-combat.md) · [player-walk.md](domain/player-walk.md) |
+| Impulso único (golpe, estouro, batida, vento), corpo lançado e solto, corrida extrema e o tempo de quem corre (#1191, #1192, #1163, #1164) | [impact-and-speed.md](domain/impact-and-speed.md) |
 | Personagem próprio sai do mundo e volta sem envelhecer; vida tomada retoma a vida; espectador; volta tardia (#63) | [player-life.md](domain/player-life.md) |
 | Casa de verdade: parede em aresta, cômodos por função como catálogo do cenário, portas e móveis no cômodo certo (#226) | [house-rooms.md](domain/house-rooms.md) |
 | Necessidades e objetos da casa como dado: catálogo embutido, usos que andam até a peça, fila, parceiro que se cuida (#255) | [needs-and-objects.md](domain/needs-and-objects.md) |

@@ -117,6 +117,7 @@ var _daylight := -1.0
 var _wet: Dictionary = {} ## #306: células locais do andar em construção com piso de azulejo
 var _room_cells := {} ## #722: por andar, célula absoluta -> número do cômodo do motor (0 no andar sem cômodos)
 var _spaces := {} ## #722: célula com o andar -> o espaço livre em volta dela (feito na primeira pergunta)
+var thrown_told := Callable() ## #1192: (id, boneco, `thrown` do motor): quem um impacto move nesta casa
 var powers_told := Callable() ## #722: (id, boneco ou null, `power` do motor ou null): quem está à vista nesta casa; sem o bloco `Presentation`, ninguém liga
 var immersive := false ## #227: o jogador está na casa: nada de corte de maquete, as paredes ficam na altura inteira
 
@@ -1883,6 +1884,26 @@ func _apply_occupant_visibility() -> void:
 	for actor in occupant_nodes.values():
 		actor.show_if(int(actor.get_meta("floor", 0)) == current_floor)
 	tell_powers()
+	for occupant in _occupants:
+		if thrown_told.is_valid() and (occupant.get("thrown") != null or _thrown_ids.has(_id_of(occupant))):
+			_tell_thrown(_id_of(occupant), occupant.get("thrown"))
+
+
+var _thrown_ids: Dictionary = {}
+static func _id_of(occupant: Dictionary) -> int:
+	return int(occupant.npc.value) if occupant.npc is Dictionary else int(occupant.npc)
+
+
+func _tell_thrown(id: int, raw: Variant) -> void:
+	var actor = occupant_nodes.get(id)
+	if actor == null or id == guided_id:
+		return
+	if raw == null:
+		_thrown_ids.erase(id)
+	else:
+		_thrown_ids[id] = true
+	actor.set_meta("indoors", true)
+	thrown_told.call(id, actor, raw)
 
 
 ## #722: o poder de cada ocupante no andar à vista, pelo mesmo caminho de quem está na rua; o corpo do jogador é o da rua e já veio por lá.

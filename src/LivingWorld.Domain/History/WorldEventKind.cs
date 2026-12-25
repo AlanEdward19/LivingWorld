@@ -653,4 +653,11 @@ public enum WorldEventKind
 
     /// <summary>#172: parado há muito, alguém achou vaga em outra cidade e partiu com a casa — payload: <c>npcId|cidadeId|oficinaId|moradores</c>.</summary>
     MovedForWork,
+
+    /// <summary>#1191: um impacto derrubou ou lançou alguém — payload: <c>npcId|quem empurrou (-1 = ninguém)|caido ou lancado|causa (golpe, disparo, estouro, corpo,
+    /// veiculo, vento, desabamento)|velocidade em cm/s|dano do choque|x|y|prédio em que bateu (-1 = nenhum)|1 se desmaiou</c>.</summary>
+    BodyThrown,
+
+    /// <summary>#1163: alguém viu passar quem corre rápido demais — payload: <c>quem viu|quem corria (-1 = só viu um rastro)|x|y|velocidade em m/s</c>.</summary>
+    StreakSeen,
 }
