@@ -18,6 +18,8 @@ nova entrava. Com a decisão, 5,3 meses (12 seeds × 12 anos) e nenhuma morte de
 
 Com o bloco, a margem do preço de carestia (AD-191) encolhe conforme a ceifa chega. Sem isso, o celeiro enxuto de junho punha
 o pão a 10–20 vezes o preço, e 6 crianças de casa pobre morriam de fome com grão na loja.
+O preço é em moeda inteira e agora arredonda para o mais próximo: arredondado para cima, faltar 1% dobrava o pão em 9% a 15% dos
+dias, e a moeda das casas ia parar no tesouro da cidade.
 
 A moeda se conserva: o que a casa paga entra no caixa da fazenda.
 

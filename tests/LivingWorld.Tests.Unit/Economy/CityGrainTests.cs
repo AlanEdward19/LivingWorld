@@ -86,6 +86,19 @@ public sealed class BarnPriceTests
         Assert.InRange(price, 5, 7); // 2^2,5 ≈ 5,7: metade da cobertura, quase seis vezes o piso
     }
 
+    /// <summary>#167: o dono que decide guarda contando com um grão um pouco mais caro no fim do ano. Em moeda inteira, esse pouco não pode dobrar o
+    /// preço: a comida cara esvaziava os bolsos e enchia o tesouro da cidade.</summary>
+    [Theory]
+    [InlineData(true, 0.95, 1)]
+    [InlineData(false, 0.95, 2)]
+    [InlineData(true, 0.75, 2)]
+    public void A_barn_a_little_short_of_the_plan_does_not_double_the_price_of_bread(bool granary, double cover, long expected)
+    {
+        var (world, farm, field, need) = Village(AgricultureRules.Default with { Granary = granary ? new() : null });
+        field.StoreBarn((long)(need * cover));
+        Assert.Equal(expected, LivingWorld.Simulation.Economy.Market.MarketPricingSystem.BarnScarcityPrice(world, farm, 1));
+    }
+
     [Fact]
     public void Without_the_rule_the_barn_does_not_price()
     {

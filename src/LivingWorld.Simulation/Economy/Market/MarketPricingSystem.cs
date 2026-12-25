@@ -80,6 +80,8 @@ public sealed class MarketPricingSystem : ISimulationSystem
         double cover = stores / need;
         if (cover >= 1) return null;
         double factor = DeterministicMath.Exp(ag.BarnPriceExponent * DeterministicMath.Log(1.0 / Math.Max(0.05, cover)));
-        return (long)Math.Ceiling(Math.Max(1, floor) * factor);
+        double price = Math.Max(1, floor) * factor;
+        // #167: o dono conta com um grão um pouco mais caro no fim do ano; em moeda inteira, o teto fazia desse pouco o dobro do preço
+        return (long)(ag.Granary is null ? Math.Ceiling(price) : Math.Round(price, MidpointRounding.AwayFromZero));
     }
 }
