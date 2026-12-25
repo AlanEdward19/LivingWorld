@@ -7,14 +7,15 @@ using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Cities.Wells;
 
-/// <summary>#194: o chão do poço, dos dois lados. Onde ele pode nascer: terra seca em que se constrói, fora de mina, gruta, rua, largo, prédio, passagem da porta até a rua e
-/// quintal alheio, de qualquer cidade. E o que ele toma: o prédio novo não sobe sobre poço nem sobre a obra de um
+/// <summary>#194: o chão do poço, dos dois lados. Onde ele pode nascer: terra seca em que se constrói, fora de mina, gruta, rua, largo, prédio, passagem da porta até a rua, caminho da
+/// porta até a trilha mais perto e quintal alheio, de qualquer cidade. E o que ele toma: o prédio novo não sobe sobre poço nem sobre a obra de um
 /// (<see cref="With"/>, no chão da busca de quem grava a posição; prédio que já existe nunca muda de lugar por causa dele).</summary>
 internal sealed class WellGround
 {
     private readonly WorldState _world;
     private (StreetNetwork Streets, CityGround Ground)[]? _cities;
     private Dictionary<CellCoord, int> _crofts = [];
+    private HashSet<CellCoord> _doorPaths = [];
 
     /// <summary>O chão de agora; vale enquanto nada é construído. Só lê as cidades quando alguém pergunta por uma célula.</summary>
     public WellGround(WorldState world) => _world = world;
@@ -22,6 +23,10 @@ internal sealed class WellGround
     private (StreetNetwork Streets, CityGround Ground)[] Read()
     {
         _crofts = CroftsOf(_world);
+        // a passagem reservada vai à rua do traçado; quem sai de casa vai à trilha mais perto, que pode ser outra e cortar o próprio quintal
+        _doorPaths = [];
+        foreach (var building in _world.Buildings)
+            if (StreetRoutes.AccessGeometryOf(_world, building) is { } access) _doorPaths.UnionWith(access.Cells);
         return [.. _world.ActiveCities().OrderBy(c => c.Id.Value).Select(c => (CityStreets.Of(_world, c), CityStreets.GroundOf(_world, c)))];
     }
 
@@ -33,7 +38,7 @@ internal sealed class WellGround
         if (HillGround.Takes(_world, cell) || _world.Mines?.KeepsClear(cell) == true) return false; // boca e leito de gruta, mina e a volta dela
         _cities ??= Read();
         var state = StreetRoutes.StateOf(_world);
-        if (state.Owner[cell.Y * state.W + cell.X] != 0 || _crofts.GetValueOrDefault(cell) > yards) return false;
+        if (state.Owner[cell.Y * state.W + cell.X] != 0 || _crofts.GetValueOrDefault(cell) > yards || _doorPaths.Contains(cell)) return false;
         if (_world.StreetRules.LotsAvoidTrodden && _world.Ground!.SurfaceAt(cell) != GroundSurface.None) return false; // o caminho de todos
         foreach (var (streets, land) in _cities)
             if (streets.Contains(cell) || land.Occupied.Contains(cell) || land.Passages.Contains(cell) || (yards == 0 && land.Crofts.Contains(cell))) return false;
