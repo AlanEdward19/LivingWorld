@@ -130,7 +130,7 @@ public class LeadDaysTests(Xunit.Abstractions.ITestOutputHelper output)
 
     /// <summary>Uma máquina lenta: a fatia não cabe no dia. A espera vem em pedaços, hora a hora, e não inteira na última; e enquanto se espera o servidor responde.</summary>
     [Theory]
-    [InlineData(28, 700)] // uns três segundos ao lado de um dia que correria em um: cabe repartido
+    [InlineData(45, 450)] // uns três segundos ao lado de um dia que correria em um: repartida, a maior parada medida foi 209 ms; inteira no fim do dia, 690
     [InlineData(90, int.MaxValue)] // nem repartido cabe: a última hora espera, mas ninguém fica sem resposta
     [Trait("Speed", "Slow")]
     public void A_slice_slower_than_the_day_is_waited_in_pieces_and_the_server_answers_meanwhile(int hourAsideMs, int longestMs)
