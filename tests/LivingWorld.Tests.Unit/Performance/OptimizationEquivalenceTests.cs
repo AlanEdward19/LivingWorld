@@ -46,10 +46,12 @@ public class OptimizationEquivalenceTests
     // #771: só o volátil regravado, e só pelo estado novo (`LaborOfDay`, o valor do trabalho de hoje, agora vai no mundo salvo): sem o campo os hashes das sementes 1 e 2 são os de antes, byte a byte; o canônico é o mesmo
     // #165: canônico e volátil regravados de propósito: a corte é presidida por alguém da cidade, a guarda é ofício pago, a pena é proporcional (`CrimeRules.Court`, ligada no padrão);
     // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte (conferido de novo sobre os poços do #194)
-    [InlineData(1UL, "733f9ab01c245dea6ef35385ff3b0719d6228a1e191ce1fe26343b0c63cc98f6", "ccafc1e6d7b413dfd27292dd54cdecc4c88aafcb9367c7640574dbebd9e641f9")]
+    [InlineData(1UL, "fcb490717863c499e5e1c8eb93d37d8ae6b30a81dffb064b431f77c78e5ba09f", "f05bacd9584dc8261c4885cb97b32d802f7fc8a9aa98868b6e69786eb1c82299")]
     // #172: só o canônico regravado de propósito: a vila padrão liga o trabalho por dia; sem a regra os hashes são os de antes (o teste logo abaixo)
+    // Fatia Economia (#903, #168, #170, #171; ADR-0086): canônico e volátil regravados uma vez só, de propósito: a vila padrão liga a contratação com três meses de folha, o destino da moeda da cidade,
+    // o salário e o preço que reagem e a posse de casa e terra; sem as quatro os hashes são os de antes (o teste logo abaixo)
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "45b1c028e81cf2a6486f3a7588b4c0fce09e4fd7313c328dbf96dc761f55365f", "cf35469bf2524b2924467593e410d3e508a3ed08b3a746d3fb94fbabb56a736b")]
+    [InlineData(2UL, "37508a85d4dba13d74fb4d2a54655ccc89a855429f866e1e60e07c40f3ccb5a4", "a536c5db2b281f347bde4d54e4340ea9da3867809acc8a7f2858792c24b37bc7")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
