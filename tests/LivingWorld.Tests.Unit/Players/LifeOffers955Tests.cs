@@ -38,6 +38,21 @@ public class LifeOffers955Tests
         return npc;
     }
 
+    /// <summary>Os últimos fatos em que a pessoa ou a casa aparece, para a falha dizer quem agiu.</summary>
+    private static string Told(AllEvents sink, Npc me, long home) => string.Join("; ", sink.Events
+        .Where(e => e.Payload.Split('|').Any(f => f == $"{me.Id.Value}" || f == $"{home}")).TakeLast(25).Select(e => $"{e.Tick}:{e.Kind} {e.Payload}"));
+
+    /// <summary>O personagem próprio não bebe nem come sem ordem (#1187): quem anda dias sem mandar nada precisa mantê-lo vivo.</summary>
+    private static void Days(WorldState w, WorldClock clock, Npc me, int days)
+    {
+        for (int h = 0; h < days * 24; h++)
+        {
+            OwnCare1187Tests.KeepAlive(w, me);
+            clock.Run(w, 1);
+        }
+        Assert.True(me.IsAlive);
+    }
+
     private static LifeOfferView Only(WorldState w, Npc me, string kind) => Assert.Single(LifeOffers.For(w, me), o => o.Kind == kind);
 
     private static Result<InteractionResult> Say(Arm arm, Npc me, long id, string verb) => PlayerInteractions.Interact(arm.World, arm.Ctx, me, LifeOffers.Kind, id, verb);
@@ -52,10 +67,10 @@ public class LifeOffers955Tests
         var asked = Only(arm.World, me, LifeOfferActs.Courtship);
         Assert.Contains(her.Name, asked.Text, StringComparison.Ordinal);
         Assert.Contains("vale a recusa", asked.Deadline, StringComparison.Ordinal);
-        arm.Clock.Run(arm.World, 8 * 24);
+        Days(arm.World, arm.Clock, me, 8);
         Assert.DoesNotContain(LifeOffers.For(arm.World, me), o => o.Kind == LifeOfferActs.Courtship);
         Assert.Null(me.CourtingWith);
-        Assert.Contains(arm.Sink.Events, e => e.Kind == WorldEventKind.LifeProposalAnswered && e.Payload.EndsWith("sem-resposta", StringComparison.Ordinal));
+        Assert.True(arm.Sink.Events.Any(e => e.Kind == WorldEventKind.LifeProposalAnswered && e.Payload.EndsWith("sem-resposta", StringComparison.Ordinal)), Told(arm.Sink, me, -1));
         LifeOfferActs.AskCourtship(arm.World, me, her); // recusada há pouco: não insiste
         Assert.DoesNotContain(LifeOffers.For(arm.World, me), o => o.Kind == LifeOfferActs.Courtship);
     }
@@ -160,10 +175,15 @@ public class LifeOffers955Tests
     {
         WorldState w;
         WorldClock clock;
-        if (which == "village") (w, clock) = (Village(1).World, new WorldClock(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSystems()));
-        else { (w, clock) = MenuWorlds.Load(which, 1); clock.Run(w, 48); }
-        var me = Pick(w);
         var sink = new AllEvents();
+        if (which == "village") (w, clock) = (Village(1).World, new WorldClock(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSystems(), sink: sink));
+        else
+        {
+            (w, clock) = MenuWorlds.Load(which, 1);
+            clock = new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink);
+            clock.Run(w, 48);
+        }
+        var me = Pick(w);
         Assert.True(new PlayerService(sink).Incarnate(w, me.Id, "alan").IsSuccess);
         me.MarkPlayerCharacter("alan");
         var ctx = new LivingWorld.Simulation.Scheduling.TickContext(w, w.Rng, w.Scheduler, sink);
@@ -178,9 +198,9 @@ public class LifeOffers955Tests
         var life = LifeRequests.ForSelf(w, me);
         Assert.Contains(life, u => u.Id == "house-price");
         var occupy = Assert.Single(life, u => u.Id == $"occupy:{left.Value}");
-        clock.Run(w, 24 * 8);
-        Assert.True(home.Id == me.Household, "a família se desfez sem ordem");
-        Assert.True(home.IsHomeless, "a mudança para a casa vazia é só uma proposta");
+        Days(w, clock, me, 8);
+        Assert.True(home.Id == me.Household, $"a família se desfez sem ordem: {Told(sink, me, home.Id.Value)}");
+        Assert.True(home.IsHomeless, $"a mudança é só uma proposta: casa {home.Dwelling}, era {left}; {Told(sink, me, home.Id.Value)}");
         var said = PlayerInteractions.Interact(w, ctx, me, LifeRequests.Kind, LifeRequests.Self, occupy.Id);
         Assert.True(said.IsSuccess, said.Error);
         Assert.Equal(left, home.Dwelling);
@@ -196,7 +216,7 @@ public class LifeOffers955Tests
         var house = w.FindBuilding(w.FindHousehold(me.Household!.Value)!.Dwelling!.Value)!;
         house.TakeDamage(300);
         RepairWorks.Start(w, arm.Ctx);
-        Assert.DoesNotContain(w.Ground!.Builds, b => b.Building == house.Id.Value);
+        Assert.True(w.Ground!.Builds.All(b => b.Building != house.Id.Value), string.Join("; ", w.Ground.Builds.Where(b => b.Building == house.Id.Value).Select(b => $"{b.Kind} casa {b.Household} dono {b.Owner}, eu {me.Id} da casa {me.Household}")));
         var asked = Only(w, me, LifeOfferActs.Repair);
         Assert.Contains("carteira", asked.Change, StringComparison.Ordinal);
         Assert.True(Say(arm, me, asked.Id, "accept").IsSuccess);

@@ -52,16 +52,16 @@ public class OwnCare1187Tests
     }
 
     /// <summary>Só o bastante para não morrer: a necessidade fica urgente o tempo todo, que é quando o cuidado agiria.</summary>
-    private static void KeepAlive(Own own)
+    internal static void KeepAlive(WorldState world, Npc npc)
     {
-        long now = own.World.CurrentDate.TotalHours, ms = own.World.CurrentDate.TotalMilliseconds;
-        if (own.Npc.ThirstAt(now) < 5) own.Npc.SetThirst(15, now);
-        if (own.Npc.HungerAt(now) < 5) own.Npc.SetHunger(15, now);
-        if (own.Npc.SleepAt(now) < 5) own.Npc.SetSleep(15, now);
-        if (own.Npc.ExtraNeeds is { } extra)
+        long now = world.CurrentDate.TotalHours, ms = world.CurrentDate.TotalMilliseconds;
+        if (npc.ThirstAt(now) < 5) npc.SetThirst(15, now);
+        if (npc.HungerAt(now) < 5) npc.SetHunger(15, now);
+        if (npc.SleepAt(now) < 5) npc.SetSleep(15, now);
+        if (npc.ExtraNeeds is { } extra)
             foreach (var (id, need) in extra.ToList())
-                if (need.ValueAtMs(ms) < 5) own.Npc.SetExtraNeed(id, new LazyNeed(15, ms, need.DecayRatePerHour));
-        if (own.Npc.Health < 50) own.Npc.SetHealth(50);
+                if (need.ValueAtMs(ms) < 5) npc.SetExtraNeed(id, new LazyNeed(15, ms, need.DecayRatePerHour));
+        if (npc.Health < 50) npc.SetHealth(50);
     }
 
     [Theory]
@@ -76,7 +76,7 @@ public class OwnCare1187Tests
         var at = PlayerGround.PoseOf(world, npc);
         for (int h = 0; h < 30 * 24 && npc.IsAlive; h++)
         {
-            KeepAlive(own);
+            KeepAlive(world, npc);
             clock.Run(world, 1);
             Assert.True(npc.CurrentAction is null or ActionType.Idle, $"hora {h}: {npc.CurrentAction}");
             Assert.Equal(at, PlayerGround.PoseOf(world, npc));
