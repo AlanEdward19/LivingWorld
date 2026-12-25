@@ -117,6 +117,7 @@ const TASK_WAKE_TEXT := {"golpe": "Um golpe interrompeu o tempo acelerado.", "fo
 var body_sex: Variant = null ## #593: o sexo do corpo conduzido, como a ficha do motor o diz (0 mulher, 1 homem); nulo até a primeira leitura
 const LifeMenu := preload("res://Scenes/life_menu.gd")
 const OWN_WAITS := "Seu personagem só faz o que você manda. %s liga o cuidado automático."
+const LIFE_EMPTY := "Agora não há proposta para responder nem nada para pedir. Quando houver, aparece aqui."
 const HELD_TEXT := "O tempo parou: "
 const HELD_WHY := "seu personagem precisa de você."
 const HELD_THEN := " Dê uma ordem ou solte o tempo."
@@ -416,11 +417,16 @@ func _worst_danger() -> String:
 
 ## #955: a roda com as propostas e o que dá para pedir à própria vida (menu do personagem).
 func open_life() -> void:
+	if _busy:
+		return # outro pedido ainda sem resposta: não dá para dizer que não há nada
 	await _reach_entries()
 	for entry in LifeMenu.root_entries(offers):
 		if String(entry.verb) == "life_menu" and frame != null:
 			frame.show_menu(LifeMenu.entries(entry))
 			menu_toggled.emit(true)
+			return
+	if is_active:
+		warning.emit(LIFE_EMPTY)
 
 
 ## #908: a pensão que acolheu o corpo, dita uma vez ao mudar para lá (ou ao tomar o corpo): onde mora e quanto paga. Depois fica nas metas (J).

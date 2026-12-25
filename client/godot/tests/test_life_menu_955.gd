@@ -65,3 +65,20 @@ func test_the_own_character_says_it_waits_and_why_time_stopped() -> void:
 	frame.set_free_will(false)
 	check(frame.will_label.text.contains("Livre-arbítrio"), "o corpo possuído segue como era")
 	frame.free()
+
+
+class NothingInReach extends RefCounted:
+	func player_reach(_player: String) -> Dictionary:
+		return {"ok": true, "status": 200, "body": {"offers": []}}
+
+
+## O item do menu nunca fica mudo: sem proposta nem pedido possível, diz isso.
+func test_with_nothing_to_ask_the_life_menu_says_so() -> void:
+	var hud = Hud.new()
+	hud.api = NothingInReach.new()
+	hud.is_active = true
+	var said: Array = []
+	hud.warning.connect(func(t): said.append(t))
+	await hud.open_life()
+	eq(said, [Hud.LIFE_EMPTY])
+	hud.free()
