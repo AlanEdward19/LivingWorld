@@ -398,6 +398,7 @@
         "carrierId?": "number",
         "deadId": "number",
         "designId?": "number",
+        "fellMs?": "number",
         "fetcherId?": "number",
         "heirHouseholdId?": "number",
         "householdId?": "number",
@@ -499,7 +500,8 @@
           "heightCm": "number",
           "held?": {
             "designId": "number",
-            "itemId": "number"
+            "itemId": "number",
+            "pose?": "string"
           },
           "illness?": {
             "bedridden": "boolean",

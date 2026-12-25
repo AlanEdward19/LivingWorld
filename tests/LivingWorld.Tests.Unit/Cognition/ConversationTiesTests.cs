@@ -25,20 +25,28 @@ public class ConversationTiesTests
         return ties.Final!;
     }));
 
-    /// <summary>10 anos, 20 sementes: a parte dos vínculos entre quem nunca dividiu casa nem oficina é a gravada, e sem a conversa com
-    /// alvo ela cai.</summary>
+    /// <summary>10 anos, 20 sementes: os vínculos por adulto e a parte deles entre quem nunca dividiu casa nem oficina são os gravados.</summary>
+    [Fact]
+    [Trait("Category", "Scenario")]
+    [Trait("Baseline", "World")] // #583: conferido em todo PR (scripts/world-baselines.sh)
+    public void Ties_of_the_village_are_the_recorded_ones() => BaselineFixture.AssertMatches(BaselinesDir, "conversation-ties", Measured());
+
+    /// <summary>10 anos, 20 sementes: sem a conversa com alvo, a parte dos vínculos entre quem nunca dividiu casa nem oficina cai.</summary>
     [Fact]
     [Trait("Category", "Scenario")]
     public void Ties_outside_home_and_work_come_from_talking()
     {
         var actual = Measured();
-        BaselineFixture.AssertMatches(BaselinesDir, "conversation-ties", actual);
         int fewer = actual.Count(p => WithoutPartner.Value[p.Key - 1].OutsidePerThousand < p.Value.OutsidePerThousand);
         Assert.True(fewer >= 18, $"{fewer}/20: {string.Join(" ", actual.Select(p => $"{p.Value.OutsidePerThousand}>{WithoutPartner.Value[p.Key - 1].OutsidePerThousand}"))}");
     }
 
-    [Fact(Skip = "regrava tests/baselines/conversation-ties.json — rode à mão quando o comportamento mudar de propósito")]
-    public void Record_conversation_ties_baseline() => BaselineFixture.Record(BaselinesDir, "conversation-ties", Measured());
+    /// <summary>Regrava só com <c>LW_RECORD_VILLAGE_DECADE=1</c> (<c>scripts/refresh-world-hashes.sh</c>).</summary>
+    [Fact, Trait("Category", "Scenario")]
+    public void Record_village_decade_ties_when_explicitly_requested()
+    {
+        if (Environment.GetEnvironmentVariable("LW_RECORD_VILLAGE_DECADE") == "1") BaselineFixture.Record(BaselinesDir, "conversation-ties", Measured());
+    }
 
     private static Dictionary<int, TieWatch.Ties> Measured() => DefaultVillageDecade.Runs.ToDictionary(r => (int)r.Seed, r => r.Ties);
 

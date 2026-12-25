@@ -216,8 +216,12 @@ func off_home(way: Vector3, gone: float, t_ms: float, u: float) -> PackedFloat64
 
 ## Giro do planeta da casa: ao meio-dia do mapa o sol passa no meridiano do mapa.
 func _home_spin(axis: Basis, at: PackedFloat64Array, hour: float) -> float:
+	return spin_at(axis, at, site(), hour)
+
+
+static func spin_at(axis: Basis, at: PackedFloat64Array, place: Vector2, hour: float) -> float:
 	var sun := axis.inverse() * -M.to3(M.mul(at, 1.0 / maxf(M.length(at), 1.0)))
-	return atan2(-sun.z, sun.x) - (site().y - (hour - 12.0) / 24.0 * TAU)
+	return atan2(-sun.z, sun.x) - (place.y - (hour - 12.0) / 24.0 * TAU)
 
 
 ## Centro da galáxia em foco, a partir da estrela em foco (m, na eclíptica).

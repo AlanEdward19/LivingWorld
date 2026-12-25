@@ -41,7 +41,7 @@ jobs:
           dotnet-version: 10.0.x
       - run: bash scripts/build.sh
       - run: bash scripts/test.sh --project integration --no-build
-      # #583: os baselines exatos do mundo que só a noite conferia (~1 min): o PR que muda o mundo fica vermelho nele mesmo.
+      # #583: os baselines exatos do mundo que só a noite conferia (~3 min): o PR que muda o mundo fica vermelho nele mesmo.
       - if: ${{ !cancelled() }}
         run: bash scripts/world-baselines.sh --no-build
 
