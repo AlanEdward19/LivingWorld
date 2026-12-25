@@ -344,6 +344,25 @@ func test_a_jailed_body_shows_why_and_how_long_and_can_still_walk() -> void:
 	_free(made)
 
 
+## #171: o prazo do despejo fica na barra enquanto o corpo está livre; a prisão vem antes dele.
+func test_the_notice_to_leave_the_house_stays_on_the_bar_with_the_days_left() -> void:
+	var made: Array = await _hud()
+	var hud = made[0]
+	hud.is_active = true
+	hud._note_home({"text": "Aviso de despejo: faltam 20 dias para sair", "remainingMs": 20.0 * 24 * 3600 * 1000, "progress": 0.25})
+	check(hud.frame.busy_panel.visible, "a barra aparece")
+	eq(hud.frame.busy_label.text, "Aviso de despejo: faltam 20 dias para sair", "o prazo do motor")
+	eq(hud.frame.busy_bar.value, 0.25, "o quanto do prazo já passou")
+	var jailed := FREE.duplicate()
+	jailed["custody"] = {"kind": "sentence", "text": "Preso por furto — faltam 12 dias de pena", "untilMs": 9, "remainingMs": 5, "progress": 0.5}
+	hud._note_busy(jailed)
+	eq(hud.frame.busy_label.text, "Preso por furto — faltam 12 dias de pena", "preso: a pena primeiro")
+	hud._note_busy(FREE)
+	hud._note_home(null)
+	check(not hud.frame.busy_panel.visible, "sem aviso, a barra some")
+	_free(made)
+
+
 func test_the_requests_to_the_court_are_lines_of_the_wheel() -> void:
 	var lines: Array = PlayerHud.menu_entries([{"kind": "custody", "id": 7, "label": "Preso por furto", "verbs": ["bail", "appeal"], "x": 1, "y": 1, "resources": [],
 		"uses": [{"id": "bail", "name": "Pagar a fiança (40 moedas)", "minutes": 0, "need": null, "busy": false},

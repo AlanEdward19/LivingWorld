@@ -297,6 +297,7 @@ func apply_time(view: Dictionary) -> void:
 	growth_row.apply(view, is_active)
 	_note_dangers(view.get("danger"))
 	_note_lodging(view.get("lodging"))
+	_note_home(view.get("homeNotice"))
 	var reason := String(view.get("lastWakeReason", "")) if view.get("lastWakeReason") != null else ""
 	if _wake_status_until_ms > 0 and Time.get_ticks_msec() >= _wake_status_until_ms:
 		_wake_status_until_ms = 0
@@ -363,6 +364,18 @@ func _note_lodging(lodging: Variant) -> void:
 	if id != _lodging_id and id != -1:
 		held_warning.emit(String(lodging.get("text", "")))
 	_lodging_id = id
+
+
+## #171: a família tem de sair da casa: o aviso é dito quando chega e na última semana, e o prazo fica na barra enquanto o corpo está livre.
+func _note_home(notice: Variant) -> void:
+	home_notice = notice if notice is Dictionary and is_active else {}
+	var stage := -1
+	if not home_notice.is_empty():
+		stage = 0 if float(home_notice.get("remainingMs", 0)) > HOME_LAST_WEEK_MS else 1
+	if stage > _home_stage:
+		held_warning.emit(String(home_notice.get("text", "")))
+	_home_stage = stage
+	_show_busy(float(Time.get_ticks_msec()))
 
 
 ## #908: "Ana morreu de sede. Você não controla mais Ana.", pela causa que o motor diz; "" se a morte não é deste corpo.
@@ -790,6 +803,7 @@ func _became(id: int, name: String) -> void:
 	notice_closed = false # #633: o aviso de "Sem personagem" é de cada saída
 	_notice_until_ms = 0
 	ground = null # #248: o chão é o do corpo novo
+	scale_house({}, false)
 	body.ground = null
 	_inputs.clear()
 	current_action = ""
@@ -1759,6 +1773,7 @@ func _fetch_ground() -> void:
 		if grid.is_valid():
 			ground = grid
 			body.ground = grid
+			scale_house(_house, _on_top)
 
 
 ## #229: a vizinhança do corpo (paredes e gente por perto) só é relida a cada NEIGHBORHOOD_EVERY s ou ao mudar de célula.
@@ -1771,7 +1786,22 @@ func _refresh_neighborhood(delta: float) -> void:
 	_near_clock = 0.0
 	var near: Array = neighborhood.call(body.pos)
 	body.set_neighborhood(near[0], near[1])
-	body.furniture.assign(near[2] if near.size() > 2 else [])
+	body.furniture.assign(near[2] if near.size() > 2 and _house.is_empty() else [])
+
+
+## #953: a casa que o corpo escala (as células dela) e se está de pé no telhado; {} = nenhuma. Quem chama é a chegada do observável, não o quadro.
+func scale_house(cells: Dictionary, on_top: bool) -> void:
+	if not cells.is_empty():
+		body.furniture.clear() # os móveis são os de dentro, lá embaixo
+	_house = cells
+	_on_top = on_top
+	if ground != null:
+		ground.over = cells
+		ground.on_top = on_top
+
+
+var _house: Dictionary = {}
+var _on_top := false
 
 
 var _walk_run := false
@@ -2064,7 +2094,8 @@ func _show_busy(now: float) -> void:
 	if busy.active():
 		frame.set_busy(busy.text(now), busy.fraction(now))
 	else:
-		frame.set_busy(String(custody.get("text", "")), float(custody.get("progress", 0.0)))
+		var why := custody if not custody.is_empty() else home_notice # #171: preso vem antes do prazo da casa
+		frame.set_busy(String(why.get("text", "")), float(why.get("progress", 0.0)))
 
 
 func _busy_ended() -> void:
@@ -2164,6 +2195,9 @@ func interrupt() -> void:
 			busy_changed.emit("", 0.0)
 	_stopping = false
 
+const HOME_LAST_WEEK_MS := 7.0 * 24 * 3600 * 1000
+var home_notice := {} ## #171: o aviso de despejo do motor (`text`, `remainingMs`, `progress`); vazio = nenhum
+var _home_stage := -1 ## o que já foi dito dele: -1 nada, 0 que chegou, 1 a última semana
 var custody := {} ## #165: preso, em asilo ou escondido, como o motor disse na pose (`text`, `remainingMs`, `progress`); vazio = livre
 var combat := CombatView.new() ## #234: recarga, guarda, alcance e último golpe recebido, como o motor disse
 var _guard_shown := "" ## a guarda que o app já mostra no corpo (para avisar só quando muda)

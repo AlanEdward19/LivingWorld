@@ -166,6 +166,13 @@ static func fits(tool: Rect2, spot: Vector2, yaw: float, scale: float, rects: Ar
 	return not hits(tool, spot, yaw, scale, rects) and not hits(BODY, spot, yaw, scale, rects)
 
 
+## #678: o golpe que cabe com o corpo parado em `spot` e virado para `yaw` (na peça do ofício e no corpo do jogador o rumo já está dado).
+static func arc_at(swing: Dictionary, spot: Vector2, yaw: float, scale: float, rects: Array[Rect2]) -> int:
+	if rects.is_empty() or not hits(swing.full, spot, yaw, scale, rects):
+		return FULL
+	return HANDS if hits(swing.brief, spot, yaw, scale, rects) else BRIEF
+
+
 ## Onde e para onde trabalhar: {spot, yaw, arc}. Prefere o lugar `home` e o rumo `prefer`; depois vira, depois dá um passo (`steps`: os
 ## lugares da célula a que pode ir; vazio = não sai do lugar, o corpo do jogador), por fim o golpe curto. `others`: quem divide a célula.
 static func stance(swing: Dictionary, home: Vector2, prefer: float, scale: float, rects: Array[Rect2], steps: Array = [], others: Array = []) -> Dictionary:

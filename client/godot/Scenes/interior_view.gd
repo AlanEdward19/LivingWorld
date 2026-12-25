@@ -24,6 +24,7 @@ const UseAnchor := preload("res://Scenes/use_anchor.gd")
 const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
 const HomeFoodMarks := preload("res://Scenes/render/home_food_marks.gd")
 const HomeWearMarks := preload("res://Scenes/render/home_wear_marks.gd")
+const PowerRoom := preload("res://Scenes/power/power_room.gd")
 const ClotheslineRack := preload("res://Scenes/render/clothesline_rack.gd")
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)] ## a mesma ordem da fachada (building_renderer.gd): a janela de dentro é a de fora
 const WET_KINDS := ["shower", "bathtub", "toilet", "sink", "stove", "fridge", "freezer"] ## #306: cômodo com uma destas peças (o motor as pôs ali) tem piso de azulejo
@@ -114,6 +115,9 @@ var _materials: Dictionary = {} ## #306: material por cor e superfície, compart
 var _pane_material: StandardMaterial3D ## #306: a janela por dentro: o céu do dia ou da noite que o relógio do motor dá
 var _daylight := -1.0
 var _wet: Dictionary = {} ## #306: células locais do andar em construção com piso de azulejo
+var _room_cells := {} ## #722: por andar, célula absoluta -> número do cômodo do motor (0 no andar sem cômodos)
+var _spaces := {} ## #722: célula com o andar -> o espaço livre em volta dela (feito na primeira pergunta)
+var powers_told := Callable() ## #722: (id, boneco ou null, `power` do motor ou null): quem está à vista nesta casa; sem o bloco `Presentation`, ninguém liga
 var immersive := false ## #227: o jogador está na casa: nada de corte de maquete, as paredes ficam na altura inteira
 
 
@@ -512,6 +516,8 @@ func _add_cell(parent: Node3D, entry: Dictionary, level: int) -> void:
 ## #268: os cômodos de cada andar como retângulos de células absolutas (o motor diz as células; o retângulo é o que as cobre).
 func _read_rooms(info: Dictionary) -> void:
 	_room_rects = {}
+	_room_cells = {}
+	_spaces = {}
 	for level in floor_count:
 		var rects: Array = []
 		for room in _rooms_of(info, level).get("rooms", []):
@@ -523,6 +529,12 @@ func _read_rooms(info: Dictionary) -> void:
 			if lo.x <= hi.x:
 				rects.append(Rect2(Vector2(origin) + lo, hi - lo + Vector2.ONE))
 		_room_rects[level] = rects
+		var cells := {}
+		var rooms: Array = _rooms_of(info, level).get("rooms", [])
+		for i in rooms.size():
+			for cell in rooms[i].get("cells", []):
+				cells[origin + Vector2i(int(cell.x), int(cell.y))] = i
+		_room_cells[level] = cells
 
 
 ## #226: o piso de cada cômodo ganha um tom pelo tipo que o motor deu (o mesmo tipo, o mesmo tom); sem cômodos, o piso de sempre.
@@ -859,6 +871,62 @@ func room_boxes() -> Array:
 	return out
 
 
+## #722: o andar da casa em que o ponto (do mundo) está, ou -1 fora dela. O térreo fica no patamar do lote (#308), não na altura zero.
+func level_at(at: Vector3) -> int:
+	var level := floori((at.y - position.y) / Grid.floor_height() + 0.02)
+	return level if covers(Grid.to_cell(at), level) else -1
+
+
+## O piso debaixo do ponto (u), ou NAN fora da casa.
+func floor_under(at: Vector3) -> float:
+	var level := level_at(at)
+	return position.y + level * Grid.floor_height() if level >= 0 else NAN
+
+
+## O espaço livre do cômodo em volta do ponto, do piso ao forro (vazio fora da casa).
+func room_at(at: Vector3) -> AABB:
+	var level := level_at(at)
+	if level < 0:
+		return AABB()
+	var cell := Grid.to_cell(at)
+	var key := Vector3i(cell.x, level, cell.y)
+	if not _spaces.has(key):
+		var rooms: Dictionary = _room_cells.get(level, {})
+		var mine: int = rooms.get(cell, 0)
+		var base := position.y + level * Grid.floor_height()
+		_spaces[key] = PowerRoom.space(PowerRoom.free_rect(cell, func(c: Vector2i) -> bool: return covers(c, level) and rooms.get(c, 0) == mine), base, base + wall_height())
+	return _spaces[key]
+
+
+## As paredes do andar do ponto a até `reach` (u) dele.
+func panels_near(at: Vector3, reach: float) -> Array:
+	var level := level_at(at)
+	var area := Rect2(Vector2(at.x, at.z) - Vector2.ONE * reach, Vector2.ONE * reach * 2.0)
+	return _level_walls(level).filter(func(box: AABB) -> bool: return area.intersects(Rect2(box.position.x, box.position.z, box.size.x, box.size.z)))
+
+
+func _level_walls(level: int) -> Array:
+	var base := position.y + level * Grid.floor_height()
+	return _panels.get(level, []).map(func(rect: Rect2) -> AABB:
+		return AABB(Vector3(rect.position.x * Grid.CELL, base, rect.position.y * Grid.CELL), Vector3(rect.size.x * Grid.CELL, wall_height(), rect.size.y * Grid.CELL)))
+
+
+## Quantas paredes e lajes o som atravessa de um ponto ao outro; pelo vão da porta, nenhuma.
+func walls_between(ear: Vector3, at: Vector3) -> int:
+	var from := level_at(ear)
+	var to := level_at(at)
+	if from < 0 and to < 0:
+		return 0
+	var level := from if from >= 0 else to
+	var flat := Vector3(at.x, ear.y, at.z) if from >= 0 else at
+	var start := ear if from >= 0 else Vector3(ear.x, at.y, ear.z)
+	var count := absi(from - to) if from >= 0 and to >= 0 else 0
+	for box: AABB in _level_walls(level):
+		if box.intersects_segment(start, flat) != null:
+			count += 1
+	return count
+
+
 func wall_boxes() -> Array:
 	var out: Array = []
 	var base := position.y + current_floor * Grid.floor_height()
@@ -913,6 +981,8 @@ static func surface_material(color: Color, surface: String = "") -> StandardMate
 
 
 func _clear() -> void:
+	for id in occupant_nodes:
+		_untell(id)
 	object_points.clear()
 	_use_slots.clear()
 	_use_points.clear()
@@ -1285,6 +1355,7 @@ func _set_fade(walls: Array, opacity: float) -> void:
 ## O boneco segue filho do mundo e movido por ele; a casa só mexe na altura e nunca o libera (`free`).
 var guided_id := -1
 var _adopted: Node3D = null
+var _guided_use: Dictionary = {} ## #678: a peça que o corpo do jogador usa (`_use_of`)
 
 
 func guide_body(id: int, from_actor: Node3D, level: int) -> Node3D:
@@ -1293,6 +1364,7 @@ func guide_body(id: int, from_actor: Node3D, level: int) -> Node3D:
 	guided_id = id
 	_adopted = from_actor
 	from_actor.driven = true
+	from_actor.house_near = _around_guided # #678
 	from_actor.set_self(true)
 	from_actor.show_if(true)
 	place_guided(level)
@@ -1303,6 +1375,7 @@ func guide_body(id: int, from_actor: Node3D, level: int) -> Node3D:
 ## a casa não sabe onde o corpo está (as paredes do lado da câmera não baixam e o corpo novo fica atrás de parede).
 func adopt_switched(id: int, actor: Node3D, level: int) -> void:
 	if occupant_nodes.has(id):
+		_untell(id)
 		occupant_nodes[id].free()
 		occupant_nodes.erase(id)
 	guide_body(id, actor, level)
@@ -1312,6 +1385,8 @@ func adopt_switched(id: int, actor: Node3D, level: int) -> void:
 func release_guided() -> void:
 	if _adopted != null and is_instance_valid(_adopted):
 		_set_height(_adopted, Grid.lift_at(_adopted.position.x, _adopted.position.z)) # #1243: o da casa já não serve na encosta
+		_adopted.house_near = Callable()
+		_adopted.forget_near()
 	_adopted = null
 	guided_id = -1
 
@@ -1340,6 +1415,8 @@ func set_occupants(occupants: Array) -> void:
 		wanted[id] = occupant
 		if id == guided_id:
 			if _adopted != null and is_instance_valid(_adopted):
+				_guided_use = _use_of(occupant, id, -1 if occupant.get("action") == null else int(occupant.action), _floor_of(occupant), rank)
+				_adopted.forget_near()
 				_apply_thought(_adopted, occupant) # #271: o balão do corpo do jogador também vem do motor
 				if _adopted.has_method("apply_outfit"):
 					_adopted.apply_outfit(occupant.get("outfit")) # #316: a roupa que o corpo do jogador veste (trocou no guarda-roupa: muda aqui)
@@ -1365,6 +1442,8 @@ func set_occupants(occupants: Array) -> void:
 		var entering: bool = actor.use_pose != String(use.pose)
 		if actor.action != action or actor.use_pose != String(use.pose):
 			actor.set_action(action, _labels, String(use.pose))
+		if use.active and actor.base_pose() == "work" and actor._tool_kind != "" and not actor.driven:
+			use.position += _step_aside(actor, level, use)
 		actor.enable_bed(not use.active) # a cama do catálogo substitui a do NPC
 		actor.use_boxes = anchor_boxes(use.position, use.facing) if use.active else [] # #589: senta, deita e se apoia no que a peça mede
 		_apply_thought(actor, occupant)
@@ -1382,7 +1461,7 @@ func set_occupants(occupants: Array) -> void:
 				actor.place(use.position if use.active else Grid.flat(cell, level * Grid.floor_height()))
 				actor.rotation.y = use.facing if use.active else actor.rotation.y
 			actor.rest_yaw = use.facing if use.active else NAN
-			_fit_work(actor, cell, level, use.active)
+			_fit_work(actor, cell, level, use)
 			_apply_social(actor, occupant.get("social"))
 		actor.set_meta("floor", level)
 	bodies.sort_custom(func(a, b): return String(a[1].pose) == "fallen" and String(b[1].pose) != "fallen") # quem caiu primeiro: quem acode mira nele
@@ -1390,37 +1469,73 @@ func set_occupants(occupants: Array) -> void:
 		_place_body(entry[0], entry[1], entry[2], entry[3], entry[4])
 	for id in occupant_nodes.keys():
 		if not wanted.has(id):
+			_untell(id)
 			occupant_nodes[id].free()
 			occupant_nodes.erase(id)
 	_apply_occupant_visibility()
 
 
 ## #673: dentro da casa a regra é a da rua: quem trabalha com ferramenta sem peça própria vira (ou dá um passo na célula) para o golpe não
-## entrar em parede nem móvel; na peça do ofício (a bigorna, a bancada) o lugar e o rumo são os dela, e só o arco encurta se a parede está perto.
-func _fit_work(actor, cell: Vector2i, level: int, at_piece: bool) -> void:
+## entrar em parede nem móvel; na peça do ofício (a bigorna, a bancada) o lugar e o rumo são os dela: o arco encurta, ou a ferramenta fica de lado, se a parede ou o móvel
+## vizinho está perto (#678).
+func _fit_work(actor, cell: Vector2i, level: int, use: Dictionary) -> void:
 	actor.work_yaw = NAN
 	actor.work_arc = SwingRoom.FULL
 	if actor.base_pose() != "work" or actor._tool_kind == "":
 		return
 	var here := Vector2(actor.spot().x, actor.spot().z)
-	if at_piece:
-		here = Vector2(actor._to.x, actor._to.z) if actor.is_moving() else here
-	var near := Rect2(here - Vector2(1.5, 1.5), Vector2(3, 3))
-	var rects: Array[Rect2] = []
-	for rect: Rect2 in _panels.get(level, []):
-		if near.intersects(rect):
-			rects.append(rect)
-	if at_piece:
-		actor.work_arc = SwingRoom.BRIEF if SwingRoom.hits(actor.swing().full, here, actor.rest_yaw, actor.scale.x, rects) else SwingRoom.FULL
-		return
-	for rect: Rect2 in furniture_near(here, 1.5, actor.body_top(), level):
-		rects.append(rect)
+	if use.active and actor.is_moving():
+		here = Vector2(actor._to.x, actor._to.z)
+	var rects := _obstacles(here, actor.body_top(), level, use)
 	if rects.is_empty():
+		return
+	if use.active:
+		actor.work_yaw = actor.rest_yaw # só levanta a ferramenta depois de chegar e virar
+		actor.work_arc = SwingRoom.arc_at(actor.swing(), here, actor.rest_yaw, actor.scale.x, rects)
 		return
 	var stance := SwingRoom.stance(actor.swing(), here, wrapf(actor.npc_id * 2.4, -PI, PI), actor.scale.x, rects, SwingRoom.steps_of(cell))
 	actor.work_yaw = stance.yaw
 	actor.work_arc = stance.arc
 	actor.place(Vector3(stance.spot.x, actor.spot().y, stance.spot.y))
+
+
+## #678: na peça do ofício encostada num canto, o passo de lado (poucos centímetros, ainda de frente para ela) em que o golpe maior cabe.
+const ASIDE: Array[float] = [0.0, 0.06, -0.06, 0.12, -0.12]
+func _step_aside(actor, level: int, use: Dictionary) -> Vector3:
+	var here := Vector2(use.position.x, use.position.z)
+	var rects := _obstacles(here, actor.body_top(), level, use)
+	var side := Vector2(cos(use.facing), -sin(use.facing))
+	var best := 0.0
+	var best_arc := SwingRoom.HANDS + 1
+	for step in ASIDE:
+		var at := here + side * step
+		var arc := SwingRoom.arc_at(actor.swing(), at, use.facing, actor.scale.x, rects)
+		if arc < best_arc and (step == 0.0 or not SwingRoom.hits(SwingRoom.BODY, at, use.facing, actor.scale.x, rects)):
+			best = step
+			best_arc = arc
+	return Vector3(side.x, 0.0, side.y) * best
+
+
+## #678: as paredes e os móveis do andar `level` em volta de `here`, menos a peça em uso (`use`): nela a ferramenta bate de propósito.
+func _obstacles(here: Vector2, top: float, level: int, use: Dictionary) -> Array[Rect2]:
+	var near := Rect2(here - Vector2(1.5, 1.5), Vector2(3, 3))
+	var rects: Array[Rect2] = []
+	for rect: Rect2 in _panels.get(level, []):
+		if near.intersects(rect):
+			rects.append(rect)
+	for rect: Rect2 in furniture_near(here, 1.5, top, level):
+		if not (use.get("active", false) and rect.grow(0.01).has_point(Vector2(use.base.x, use.base.z))):
+			rects.append(rect)
+	return rects
+
+
+## #678: o mesmo em volta do corpo do jogador na casa em foco, no chão do mundo (ele segue filho do mundo).
+func _around_guided(at: Vector2) -> Array[Rect2]:
+	var shift := Vector2(global_position.x, global_position.z)
+	var rects := _obstacles(at - shift, _adopted.body_top(), int(_adopted.get_meta("floor", 0)), _guided_use)
+	for i in rects.size():
+		rects[i].position += shift
+	return rects
 
 
 ## #589: as peças perto do lugar do uso `at` (local da casa, no chão do andar) medidas no referencial dele (giro `yaw`, +z à frente de quem
@@ -1691,7 +1806,7 @@ func _floor_of(occupant: Dictionary) -> int:
 ## (sem objeto, sem peça colocada neste andar ou sem ponto de uso) = posição e pose de sempre. #237: o ponto de uso gira com a peça
 ## (o motor a vira para a parede) e o corpo deitado fica centrado nele, sobre a cama.
 func _use_of(occupant: Dictionary, npc_id: int, action: int, level: int, rank: Dictionary) -> Dictionary:
-	var none := {"active": false, "position": Vector3.ZERO, "facing": 0.0, "pose": "", "object": ""}
+	var none := {"active": false, "position": Vector3.ZERO, "facing": 0.0, "pose": "", "object": "", "base": Vector3.ZERO}
 	var object_id = occupant.get("usingObject")
 	if object_id == null or not _use_slots.has(String(object_id)):
 		return none
@@ -1711,7 +1826,7 @@ func _use_of(occupant: Dictionary, npc_id: int, action: int, level: int, rank: D
 	var offset: Array = point.offset
 	var side := _bed_side(String(object_id), order, int(_use_totals.get(npc_id, 1)), 1 if under >= 0 else slots.size())
 	var base: Vector3 = slot.base + Basis(Vector3.UP, float(slot.yaw)) * Vector3(float(offset[0]) + side, float(offset[1]), float(offset[2]))
-	return {"active": true, "position": base, "facing": float(slot.yaw) + deg_to_rad(float(point.get("facing", 0.0))), "pose": point.get("pose", ""), "object": String(object_id)}
+	return {"active": true, "position": base, "facing": float(slot.yaw) + deg_to_rad(float(point.get("facing", 0.0))), "pose": point.get("pose", ""), "object": String(object_id), "base": slot.base}
 
 
 ## #320: o estado do corpo que o motor serve (`body`: {state: fainted|aiding|retching, label, pose: fallen|kneel|retch, with}); {} sem estado ou com pose
@@ -1810,6 +1925,23 @@ func _use_point(object_id: String, action: int) -> Dictionary:
 func _apply_occupant_visibility() -> void:
 	for actor in occupant_nodes.values():
 		actor.show_if(int(actor.get_meta("floor", 0)) == current_floor)
+	tell_powers()
+
+
+## #722: o poder de cada ocupante no andar à vista, pelo mesmo caminho de quem está na rua; o corpo do jogador é o da rua e já veio por lá.
+func tell_powers() -> void:
+	if not powers_told.is_valid():
+		return
+	for occupant in _occupants:
+		var id: int = int(occupant.npc.value) if occupant.npc is Dictionary else int(occupant.npc)
+		var actor = occupant_nodes.get(id)
+		if actor != null and id != guided_id:
+			powers_told.call(id, actor, occupant.get("power") if actor.wanted else null) # `wanted`: quem o pulo (#782) tirou do desenho por um instante não perde o poder
+
+
+func _untell(id: int) -> void:
+	if powers_told.is_valid():
+		powers_told.call(id, null, null)
 
 
 func visible_occupant_ids() -> Array:

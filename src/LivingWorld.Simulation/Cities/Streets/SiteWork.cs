@@ -275,8 +275,7 @@ public static class SiteWork
     internal static double WageDayOf(WorldState world, Npc npc)
     {
         if (npc.Employer is not { } id || world.FindWorkplace(id) is not { } place || place.PayrollFailed) return 0;
-        return world.EconomyRules.WageByProfession.TryGetValue(npc.Profession.Id, out long wage)
-            ? wage / (double)Math.Max(1, world.Calendar.DaysPerMonth) : 0;
+        return LivingWorld.Simulation.Economy.Labor.WageMarket.MonthlyOf(world, npc) / (double)Math.Max(1, world.Calendar.DaysPerMonth); // #170: o que a oficina dele paga
     }
 
     /// <summary>A oferta da obra em que o NPC trabalha, ou a melhor das que contratam na cidade dele, para o contexto da decisão.</summary>
@@ -340,7 +339,7 @@ public static class SiteWork
     {
         if (site.Build is { } build)
         {
-            if (build.Kind == BuildKind.Workshop) return Math.Max(0, build.Escrow - build.Reserve);
+            if (build.Kind is BuildKind.Workshop or BuildKind.Granary) return Math.Max(0, build.Escrow - build.Reserve); // #168: a cidade também guarda o jornal
             if (build.Household == BuildWork.CityPays) return WorkMaterial.MeansOf(world, build); // ADR-0073: o reparo do que é da cidade
             // a casa guarda a reserva de cada morador e põe na obra metade do que passa dela (o resto é a vida que segue)
             int members = world.FindHousehold(new HouseholdId(build.Household))?.Members.Count ?? 1;

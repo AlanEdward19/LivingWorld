@@ -70,6 +70,7 @@ var _air := 0.0
 var _tuck := 0.0
 var _stride := 0.3
 var _pace := Vector3(-1.0, 0.0, 0.0) ## a velocidade, a escala e a corrida da passada em uso: ela só é refeita se mudaram
+var _short := 1.0 ## #953: o quanto o passo em uso está encurtado
 var _hip := Pose.HIP_Y ## #592: o quadril, a coxa e a canela de quem o corpo é (`_fit_legs`), lidos a cada quadro
 var _thigh := Pose.THIGH
 var _shin := Pose.SHIN
@@ -314,13 +315,13 @@ func _part(a, parent: Node3D, mesh: Mesh, material: Material, at: Vector3, is_sk
 func _attach_props(a, to_hands: bool) -> void:
 	if a._tool != null:
 		_move(a._tool, _hands[1] if to_hands else a._arms[1], Vector3(0, Pose.UPPER_ARM + Pose.FOREARM, 0) if to_hands else Vector3.ZERO)
-	if a._held != null:
-		_move(a._held, _hands[0] if to_hands else a._arms[0], Vector3(0, -0.09, 0.06) if to_hands else Vector3(0, -0.4, 0.06))
+	if a._held != null and a.held_pose() in ["", "hold"]: # #47: a peça nas costas ou puxada não vai na mão
+		_move(a._held, _hands[0] if to_hands else a._arms[0], (Vector3(0, -0.09, 0.06) if to_hands else Vector3(0, -0.4, 0.06)) + a._held.get_meta("grip", Vector3.ZERO))
 
 
 func attach_new_prop(node: Node3D, left: bool) -> void:
 	if active:
-		_move(node, _hands[0 if left else 1], Vector3(0, -0.09, 0.06) if left else Vector3(0, Pose.UPPER_ARM + Pose.FOREARM, 0))
+		_move(node, _hands[0 if left else 1], Vector3(0, -0.09, 0.06) + node.get_meta("grip", Vector3.ZERO) if left else Vector3(0, Pose.UPPER_ARM + Pose.FOREARM, 0))
 
 
 func _move(node: Node3D, parent: Node3D, at: Vector3) -> void:
@@ -346,14 +347,17 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 		run = Pose.approach(run, 1.0 if (moving and a.running) else 0.0, 5.0, dt)
 	_last = a.position
 	var size: float = a.scale.x
-	if absf(speed - _pace.x) > 0.02 * speed or size != _pace.y or run != _pace.z:
+	var roof: bool = a.probe_now and a.power != null and a.power.climb != null
+	var short: float = a.power.climb.short_step() if roof else 1.0 # #953: no telhado inclinado o passo encurta e apressa
+	if absf(speed - _pace.x) > 0.02 * speed or size != _pace.y or run != _pace.z or short != _short:
 		var gait_now := Pose.gait_params(speed, size, String(a.spec.get("stage", "adult")), run, Grid.cell_meters, _thigh + _shin) # #256: cadência e passada pela velocidade real e pela altura
 		_pace = Vector3(speed, size, run)
-		_stride = float(gait_now.stride)
+		_short = short
+		_stride = float(gait_now.stride) * short
 		_lift = lerpf(0.05, 0.11, run)
 		_duty = float(gait_now.duty)
 	if gait > 0.004:
-		phase = fmod(phase + TAU * speed / maxf(size, 0.01) * _duty / maxf(_stride, 0.0001) * maxf(dt, 0.0), TAU * 64.0)
+		phase = fmod(phase + TAU * speed / maxf(size, 0.01) * _duty * sqrt(_short) / maxf(_stride, 0.0001) * maxf(dt, 0.0), TAU * 64.0)
 	else:
 		gait = 0.0
 	if not lying and not a._lies(a._last_effective): # #592, #611: deitado, as costas ficam retas (a curva do idoso erguia o corpo do colchão e do chão)
@@ -395,7 +399,10 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 			ground_need = maxf(ground_need, -a.foot_ground(ahead, (-1.0 if i == 0 else 1.0) * _leg_x))
 		elif not flat and stance: # #589: o pé de apoio no chão mais baixo (o de trás no degrau)
 			reach_need = maxf(reach_need, -a.foot_ground(ahead) * gait)
-	_drop += (lerpf(0.012, 0.035, run) * gait + reach_need + ground_need)
+	var need: float = lerpf(0.012, 0.035, run) * gait + reach_need + ground_need
+	if roof: # #953: o pé de baixo pisa quando o corpo chega a ele; agachar até lá poria o joelho de trás na água
+		need = minf(need, a.power.climb.most_drop())
+	_drop += need
 
 
 ## #592: no chão medido, o pé que pisou fica onde pisou até sair (a velocidade que muda no meio do apoio o arrastava milímetros, e na quina do
@@ -404,7 +411,7 @@ const PLANT_SLACK := 0.06
 const OFF_EDGE := 0.03
 const EDGE_RISE := 0.015
 func _plant(a, i: int, tz: float, stance: bool) -> float:
-	if not stance or gait < 0.9 or sit_w > 0.0:
+	if not stance or gait < 0.9 or sit_w > 0.0 or (a.power != null and a.power.climb != null): # #953: no telhado o corpo desenhado não está onde o motor o tem
 		_planted[i] = Vector2.INF
 		return tz
 	var fwd: Vector2 = Vector2(sin(a.rotation.y), cos(a.rotation.y)) * a.scale.x
