@@ -8,7 +8,8 @@ using LivingWorld.Simulation.Objects;
 namespace LivingWorld.Simulation.Players;
 
 /// <summary>#908: um perigo de vida do corpo conduzido, agora: <c>thirst</c>, <c>hunger</c> ou <c>cold</c>, com a frase que o cliente mostra.</summary>
-public sealed record BodyDangerView(string Id, string Text);
+public sealed record BodyDangerView(string Id, string Text,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Early = false);
 
 /// <summary>#908: a morte do corpo que o jogador conduzia: quem, por quê (o id da causa e a frase, "morreu de sede") e quando.</summary>
 public sealed record BodyLossView(long NpcId, string Cause, string Text, long AtMs);
@@ -29,8 +30,20 @@ public static class BodyPeril
             (list ??= []).Add(new("hunger", "Perigo: você está morrendo de fome. Coma já."));
         if (WeatherSystem.RoughNightC(world, npc) is < 0)
             (list ??= []).Add(new("cold", "Perigo de frio: a noite está abaixo de zero e você não tem casa. Dormir ao relento assim pode matar."));
+        foreach (var (id, level) in CareWatch.Of(world, npc)) // #1187: o corpo que espera a ordem é avisado antes do perigo
+            if (Heads(id, level == CareLevel.Early) is { } text && !CatalogWarns(world, npc, id) && list?.Any(d => d.Id == id) != true) (list ??= []).Add(new(id, text, level == CareLevel.Early));
         return list;
     }
+
+    private static string? Heads(string id, bool early) => (id, early) switch
+    {
+        ("thirst", true) => "Você está com sede. Beba água logo.",
+        ("hunger", true) => "Você está com fome. Coma logo.",
+        ("sleep", true) => "Você está com sono. Procure uma cama.",
+        ("cold", true) => "A noite vai esfriar e você não tem casa. Procure um teto ou um agasalho.",
+        ("sleep", false) => "Perigo: o seu corpo está no limite do sono. Durma já.",
+        _ => null,
+    };
 
     private static bool CatalogWarns(WorldState world, Npc npc, string need) =>
         npc.ExtraNeeds is not null && world.Careers is not null && CriticalNeeds.RulesOf(world) is { } rules && rules.Below.ContainsKey(need);

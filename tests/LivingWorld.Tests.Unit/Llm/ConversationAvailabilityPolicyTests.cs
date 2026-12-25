@@ -2,7 +2,6 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Llm;
 
@@ -25,14 +24,14 @@ public class ConversationAvailabilityPolicyTests
         continuityBonus: 0, homelessSleepEfficiency: 0.5).Value!;
 
     private static LlmRules MakeLlmRules(
-        double hostileTrustThreshold = 20,
+        double hostileGrudge = 20,
         ActionType forbiddenAction = ActionType.Sleep,
         ActionType pausedAction = ActionType.Work)
     {
         var compatibility = Enum.GetValues<ActionType>().ToDictionary(a => a, _ => ConversationCompatibility.Compatible);
         compatibility[forbiddenAction] = ConversationCompatibility.Forbidden;
         compatibility[pausedAction] = ConversationCompatibility.RequiresPause;
-        return LlmRules.Create(hostileTrustThreshold, compatibility).Value!;
+        return LlmRules.Create(hostileGrudge, compatibility).Value!;
     }
 
     private static Npc MakeNpc(ActionType? currentAction, int hunger = 100, int thirst = 100, int sleep = 100, int social = 100)
@@ -106,25 +105,14 @@ public class ConversationAvailabilityPolicyTests
     }
 
     [Fact]
-    public void Hostile_relationship_rejects_regardless_of_current_action()
-    {
-        var npc = MakeNpc(currentAction: null);
-        var hostile = Relationship.Initial(firstContactTick: 0); // Trust = 0 (piso)
-
-        var decision = ConversationAvailabilityPolicy.Evaluate(
-            npc, MakeNeedsRules(), MakeLlmRules(hostileTrustThreshold: 10), hostile, now: 0);
-
-        Assert.Equal(ConversationStartDecision.RejectedHostile, decision.Result);
-    }
-
-    [Fact]
-    public void No_relationship_record_is_never_treated_as_hostile()
+    public void A_reason_not_to_talk_rejects_whatever_the_current_action_and_says_why()
     {
         var npc = MakeNpc(currentAction: null);
 
         var decision = ConversationAvailabilityPolicy.Evaluate(
-            npc, MakeNeedsRules(), MakeLlmRules(hostileTrustThreshold: 10), relationshipToInitiator: null, now: 0);
+            npc, MakeNeedsRules(), MakeLlmRules(), "tem medo de você", now: 0);
 
-        Assert.Equal(ConversationStartDecision.Accepted, decision.Result);
+        Assert.Equal((ConversationStartDecision.RejectedHostile, "tem medo de você"), (decision.Result, decision.Why));
     }
+
 }
