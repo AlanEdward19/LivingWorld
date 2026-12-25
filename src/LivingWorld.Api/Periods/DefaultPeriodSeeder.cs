@@ -196,7 +196,11 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
+            // #147: o preset gravado só com as quatro necessidades ganha o catálogo (versão nova)
+            bool bodyOnly = !stored.ContainsKey(LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.Block);
+            LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.AddTo(stored);
             bool incomplete = !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
+            incomplete |= bodyOnly;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
             if (!stored.ContainsKey("Descriptors")) stored["Descriptors"] = DescriptorsOf(); // #222: o nome do que se compra e se guarda
@@ -553,10 +557,6 @@ public static class DefaultPeriodSeeder
             ["GestationDays"] = 270,
             ["MaxBytesPerNpcPerYear"] = 4000,
 
-            ["HungerDecayPerHour"] = 2.0,
-            ["ThirstDecayPerHour"] = 3.0,
-            ["SleepDecayPerHour"] = 1.5,
-            ["SocialDecayPerHour"] = 1.0,
             ["UrgencyThreshold"] = 70,
             ["MaxActionSelectionSteps"] = 10,
             ["HysteresisEnabled"] = true,
@@ -643,6 +643,8 @@ public static class DefaultPeriodSeeder
 
         // Mobília como dado de cenário (#47 fatia 1, ADR-0034): o interior sai do catálogo do mundo, não do assets.json do cliente.
         LivingWorld.Simulation.Objects.DefaultObjects.AddTo(root);
+        // #147: as necessidades são dado do cenário: as do corpo (fome, sede, sono, convívio) e as de dentro (segurança, pertencer, estima, propósito, descanso, lazer)
+        LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.AddTo(root);
         return root;
     }
 }

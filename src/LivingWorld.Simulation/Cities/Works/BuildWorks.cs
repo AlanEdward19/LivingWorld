@@ -152,6 +152,10 @@ public static class BuildWorks
 
     // ---------------------------------------------------------------- casa nova
 
+    // #147 (custo): as duas tabelas do dia, por thread, esvaziadas a cada uso: nascer e crescer de novo todo dia era 5% dos bytes por tick
+    [ThreadStatic] private static Dictionary<BuildingId, int>? _tenants;
+    [ThreadStatic] private static Dictionary<BuildingId, long>? _hosts;
+
     /// <summary>Casas que precisam de moradia, em ordem de id, uma vez por semana cada (pelo id e pelo dia): muda para uma casa vazia
     /// da cidade se houver; senão abre a obra. #923: a casa onde mora um adulto conduzido por um jogador não troca de teto nem encomenda casa sozinha;
     /// a família que está sem teto, ou ele só, ocupa uma casa vazia como qualquer outra (#908), sem pagar nada. A obra só abre se outro adulto a encomenda e paga (<see cref="OrdererOf"/>).</summary>
@@ -166,8 +170,10 @@ public static class BuildWorks
             if (world.Calendar.WeekdayOf(household.Id.Value + day) != 0 || household.IsEmpty || household.PendingRelocationCity is not null) continue;
             if (tenants is null)
             {
-                tenants = DwellingCapacity.TenantsByBuilding(world);
-                host = [];
+                (tenants, host) = (_tenants ??= [], _hosts ??= []);
+                tenants.Clear();
+                host.Clear();
+                DwellingCapacity.TenantsByBuilding(world, tenants);
                 foreach (var h in world.Households)
                     if (h.Dwelling is { } d && !h.IsEmpty && (!host.TryGetValue(d, out long first) || h.Id.Value < first)) host[d] = h.Id.Value;
                 building = [];

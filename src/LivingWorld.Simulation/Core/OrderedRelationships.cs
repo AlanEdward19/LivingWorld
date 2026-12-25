@@ -62,6 +62,25 @@ internal sealed class OrderedRelationships : IReadOnlyDictionary<RelationshipKey
 
     public long VersionOf(NpcId from) => _owners.TryGetValue(from, out var owner) ? owner.Stamp.Version : 0;
 
+    /// <summary>#147: a relação de maior afeto (acima de zero, empate pelo menor id), varrida só quando a guardada deixou de valer.</summary>
+    public Relationship? DearestOf(NpcId from)
+    {
+        if (!_owners.TryGetValue(from, out var owner)) return null;
+        if (owner.Stamp.DearestKnown) return owner.Stamp.Dearest;
+        Relationship? best = null;
+        foreach (var value in owner.Values)
+            if (value.Affection > (best?.Affection ?? 0)) best = value; // em ordem de id: no empate fica o primeiro
+        owner.Stamp.SetDearest(best);
+        return best;
+    }
+
+    /// <summary>#147: a linha de <paramref name="id"/> saiu do mundo e pode voltar com o mesmo id: ninguém segue apontando para o objeto antigo.</summary>
+    public void ForgetPerson(NpcId id)
+    {
+        foreach (var owner in _owners.Values)
+            if (owner.IndexOf(id) is >= 0 and var index) owner.Values[index].Other = null;
+    }
+
     private ref (RelationshipKey Key, Relationship? Value) At(int slot) => ref _blocks[slot >> BlockBits][slot & (BlockSize - 1)];
 
     /// <summary>Acrescenta o par, se ainda não existe, e liga a relação ao carimbo do dono.</summary>
@@ -73,7 +92,10 @@ internal sealed class OrderedRelationships : IReadOnlyDictionary<RelationshipKey
         owner.Targets.Insert(~index, key.To);
         owner.Values.Insert(~index, value);
         value.OwnerStamp = owner.Stamp;
+        value.To = key.To;
+        value.Other = null;
         owner.Stamp.Touch();
+        owner.Stamp.ListChanged(value);
         if (_length >> BlockBits == _blocks.Count) _blocks.Add(new (RelationshipKey, Relationship?)[BlockSize]);
         value.OrderSlot = _length;
         At(_length++) = (key, value);
@@ -103,6 +125,7 @@ internal sealed class OrderedRelationships : IReadOnlyDictionary<RelationshipKey
     {
         if (owner.IndexOf(to) is not (>= 0 and var index)) return false;
         At(owner.Values[index].OrderSlot) = default;
+        owner.Stamp.ListChanged(owner.Values[index]);
         owner.Targets.RemoveAt(index);
         owner.Values.RemoveAt(index);
         owner.Stamp.Touch();

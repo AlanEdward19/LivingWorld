@@ -264,7 +264,7 @@ public sealed class AliveNpcIndex
             _placedStamp = long.MinValue;
             foreach (var npc in _alive)
             {
-                npc.InteriorObserver = OnInteriorChanged;
+                npc.InteriorObserver = _onInterior ??= OnInteriorChanged;
                 if (npc.Interior is { } inside) AddInterior(inside.Building.Value, npc);
             }
             // #496: quem está fora de prédio, por célula (o aviso de entrar e sair de prédio vale daqui em diante)
@@ -315,14 +315,14 @@ public sealed class AliveNpcIndex
             var ready = new List<Npc>();
             foreach (var npc in _alive)
                 if (npc.ControllerId is not null) ready.Add(npc);
-            foreach (var npc in _alive) npc.ControllerObserver = OnControllerChanged;
+            foreach (var npc in _alive) npc.ControllerObserver = _onController ??= OnControllerChanged;
             return _driven = ready;
         }
     }
 
     private void TrackController(Npc npc)
     {
-        npc.ControllerObserver = _driven is null ? null : OnControllerChanged; // um índice anterior (reconstruído) não segue avisando este NPC
+        npc.ControllerObserver = _driven is null ? null : (_onController ??= OnControllerChanged); // um índice anterior (reconstruído) não segue avisando este NPC
         if (npc.ControllerId is not null) _driven?.Add(npc);
     }
 
@@ -351,6 +351,13 @@ public sealed class AliveNpcIndex
     }
 
     private Action<Npc, CityId>? _onCityChanged;
+
+    // #147 (custo): um aviso de cada tipo por índice, dividido por todas as pessoas: um objeto por pessoa era uma ida fria à memória a cada aviso
+    private Action<Npc, BuildingId?>? _onInterior;
+    private Action<Npc>? _onController, _onTravel;
+    private Action<Npc, CellCoord>? _onMoved;
+    private Action<Npc, int>? _onHealth;
+    private Action<Npc, LivingWorld.Domain.Behavior.ActionType?>? _onAction;
 
     /// <summary>#1143: muda a cada vivo que troca de cidade; com <see cref="Version"/>, a marca da população de cada cidade.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -424,7 +431,7 @@ public sealed class AliveNpcIndex
         _inside.Clear();
         foreach (var npc in _alive)
         {
-            npc.InteriorObserver = OnInteriorChanged;
+            npc.InteriorObserver = _onInterior ??= OnInteriorChanged;
             if (npc.Interior is { } inside) AddInside(inside.Building.Value, npc);
         }
     }
@@ -520,7 +527,7 @@ public sealed class AliveNpcIndex
                 _travellers.Clear();
                 foreach (var npc in _alive)
                 {
-                    npc.TravelObserver = OnTravelChanged;
+                    npc.TravelObserver = _onTravel ??= OnTravelChanged;
                     if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel) _travellers[npc.Id.Value] = npc;
                 }
             }
@@ -595,21 +602,21 @@ public sealed class AliveNpcIndex
     private void Track(Npc npc)
     {
         AddToBucket(npc, npc.CurrentLocation);
-        npc.LocationObserver = OnMoved;
+        npc.LocationObserver = _onMoved ??= OnMoved;
         npc.HouseholdObserver = _onHouseholdChanged;
         TrackCity(npc);
         TrackController(npc);
         if (_tracking)
         {
-            npc.TravelObserver = OnTravelChanged;
+            npc.TravelObserver = _onTravel ??= OnTravelChanged;
             if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel) _travellers[npc.Id.Value] = npc;
         }
         else npc.TravelObserver = null;
-        npc.HealthObserver = OnHealthChanged;
-        npc.ActionObserver = OnActionChanged;
+        npc.HealthObserver = _onHealth ??= OnHealthChanged;
+        npc.ActionObserver = _onAction ??= OnActionChanged;
         if (_trackingInside || _trackingInterior || ConditionObserver is not null)
         {
-            npc.InteriorObserver = OnInteriorChanged;
+            npc.InteriorObserver = _onInterior ??= OnInteriorChanged;
             if (_trackingInside && npc.Interior is { } inside) AddInside(inside.Building.Value, npc);
             if (_trackingInterior && npc.Interior is { } entered) AddInterior(entered.Building.Value, npc);
         }

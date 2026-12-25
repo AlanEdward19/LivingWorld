@@ -43,6 +43,9 @@ public enum UtilityTerm : byte
 
     /// <summary>#115: os valores da pessoa (o que o povo dela acha certo) puxam ou seguram a ação.</summary>
     Culture,
+
+    /// <summary>#147: o que as necessidades de dentro que estão baixas (segurança, pertencer, estima, propósito, descanso, lazer) puxam.</summary>
+    InnerNeed,
 }
 
 /// <summary>Quanto um termo somou (ou tirou) da utilidade de uma ação.</summary>
@@ -137,7 +140,9 @@ public sealed partial class BehaviorDecisionSystem
         where TLens : struct, IBrainLens
     {
         lens.Begin(action);
-        double baseValue = BaseTermOf(ctx, action, economy, eligibility, sink is not null || knockout is not null, out var baseTerm);
+        double baseValue = BaseTermOf(
+            ctx, action, economy, eligibility, sink is not null || knockout is not null || rules.BodyWeights is not null, out var baseTerm);
+        if (rules.BodyWeights is { } bodyWeights) baseValue *= BodyWeightOf(bodyWeights, baseTerm); // #147: o peso declarado no catálogo
         if (knockout is { } k && k == baseTerm) baseValue = 0;
         lens.Credit(UtilityGroup.Base, baseValue);
         Note(sink, action, baseTerm, baseValue, ref lens, UtilityGroup.Base);
@@ -176,6 +181,12 @@ public sealed partial class BehaviorDecisionSystem
 
         score += InnerLifeTerms(ctx, action, rules.Psyche, economy, baseValue, sink, knockout, ref lens);
         score += HormoneTerms(ctx, action, baseValue, sink, knockout, ref lens);
+        if (ctx.Inner?.NeedPulls is { } pulls && pulls[(int)action] is not 0 and var pull && knockout != UtilityTerm.InnerNeed)
+        {
+            score += pull;
+            lens.Credit(UtilityGroup.Pressure, pull);
+            Note(sink, action, UtilityTerm.InnerNeed, pull, ref lens, UtilityGroup.Pressure);
+        }
         if (action == ActionType.Work && ctx.SiteOffer > 0 && knockout != UtilityTerm.SiteWork)
         {
             // AD-179: a obra que paga quem precisa puxa para o trabalho, como a necessidade de renda (grupo Pressão)
@@ -270,6 +281,15 @@ public sealed partial class BehaviorDecisionSystem
         };
         return value;
     }
+
+    private static double BodyWeightOf(BodyNeedWeights weights, UtilityTerm term) => term switch
+    {
+        UtilityTerm.Hunger => weights.Hunger,
+        UtilityTerm.Thirst => weights.Thirst,
+        UtilityTerm.Sleep => weights.Sleep,
+        UtilityTerm.Social => weights.Social,
+        _ => 1,
+    };
 
     private static UtilityTerm EatTermOf(DecisionContext ctx, EconomyRules economy)
     {

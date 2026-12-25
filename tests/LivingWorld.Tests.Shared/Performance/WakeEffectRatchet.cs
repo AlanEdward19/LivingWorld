@@ -22,12 +22,15 @@ public static class WakeEffectRatchet
     private const long OneMonthTicks = 30 * 24;
     private const ulong Seed = 42;
 
-    public static double Measure(int initialPopulation)
+    public static double Measure(int initialPopulation) => Count(initialPopulation).WithoutEffect;
+
+    /// <summary>Despertares por tick e a fração sem efeito, com as necessidades pedidas (nulo: as da vila de código).</summary>
+    public static (double PerTick, double WithoutEffect) Count(int initialPopulation, LivingWorld.Domain.Behavior.NeedsRules? needs = null)
     {
-        var (world, clock) = ScaleScenarioFixture.CreateWorld(Seed, initialPopulation);
+        var (world, clock) = ScaleScenarioFixture.CreateWorld(Seed, initialPopulation, needsRules: needs);
         world.WakeCounters.Reset();
         for (long t = 0; t < OneMonthTicks; t++) clock.Tick(world);
-        return (double)world.WakeCounters.WakesWithoutEffect / Math.Max(1, world.WakeCounters.Wakes);
+        return ((double)world.WakeCounters.Wakes / OneMonthTicks, (double)world.WakeCounters.WakesWithoutEffect / Math.Max(1, world.WakeCounters.Wakes));
     }
 
     /// <summary><c>null</c> dentro da folga; senão, o motivo da reprovação.</summary>

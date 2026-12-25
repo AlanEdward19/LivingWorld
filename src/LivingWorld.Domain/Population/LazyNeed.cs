@@ -68,6 +68,12 @@ public readonly struct LazyNeed : IEquatable<LazyNeed>
         return Math.Max(0, WorldMillis.ToHourFloor(WorldMillis.FromHours(tick) - zeroMs));
     }
 
+    /// <summary>Uma hora antes da qual <see cref="ValueAt"/> é com certeza maior que zero (com uma hora de folga); 0 se já zerou.</summary>
+    [JsonIgnore]
+    public long PositiveBefore => ValueAtLastEvent <= 0 ? 0
+        : DecayRatePerHour <= 0 ? long.MaxValue
+        : _anchorHour + (long)Math.Min(ValueAtLastEvent / DecayRatePerHour, 1e12) - 1;
+
     public LazyNeed WithValue(double value, long tick) => WithValueAtMs(value, WorldMillis.FromHours(tick));
 
     public LazyNeed WithValueAtMs(double value, long ms) =>

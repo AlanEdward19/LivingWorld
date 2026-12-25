@@ -175,6 +175,41 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
+    /// <summary>#147: o preset gravado só com as quatro necessidades soltas ganha o catálogo numa versão nova, com as quedas que ele tinha; o resto fica intacto.</summary>
+    [Fact]
+    public void SeedIfEmpty_gives_a_preset_stored_with_the_four_needs_the_catalog_as_a_new_version()
+    {
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(SeededPayloads()[0])!.AsObject();
+        old.Remove("NeedCatalog");
+        (old["HungerDecayPerHour"], old["ThirstDecayPerHour"], old["SleepDecayPerHour"], old["SocialDecayPerHour"]) = (2.5, 3.0, 1.5, 1.0);
+        string periodId = FirstPresetId();
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = periodId,
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(periodId)!;
+        Assert.Equal(2, latest.Version);
+        var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
+        var needs = upgraded["NeedCatalog"]!["Needs"]!.AsArray();
+        Assert.Contains(needs, n => n!["Id"]!.ToString() == "leisure");
+        Assert.Equal(2.5, (double)needs.Single(n => n!["Id"]!.ToString() == "hunger")!["DecayPerHour"]!);
+        foreach (var key in new[] { "NeedCatalog", "HungerDecayPerHour", "ThirstDecayPerHour", "SleepDecayPerHour", "SocialDecayPerHour" })
+        {
+            upgraded.Remove(key);
+            old.Remove(key);
+        }
+        Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
+    }
+
     /// <summary>#251 (AD-368): o preset gravado antes (duas famílias por casa, cômodos sem cozinha) ganha uma versão nova com a casa de uma
     /// família (<c>CityLayout</c>) e o catálogo de cômodos e mobília de agora; o resto do payload fica intacto.</summary>
     [Fact]

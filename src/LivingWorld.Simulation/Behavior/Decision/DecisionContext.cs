@@ -163,12 +163,19 @@ public sealed record InnerLifeSnapshot(
     public double FamineMemory { get => _famineMemory; init => _famineMemory = value; }
     public LivingWorld.Simulation.Population.Body.HormonalSnapshot Hormones { get => _hormones; init => _hormones = value; }
 
+    /// <summary>#147: pontos por ação das necessidades de dentro que estão baixas; nulo = nenhuma.</summary>
+    public double[]? NeedPulls { get; internal set; }
+
+    /// <summary>#147: a casa de <see cref="NeedPulls"/> da instância reaproveitada (uma por decisor).</summary>
+    internal double[] PullBuffer => field ??= new double[LivingWorld.Domain.Behavior.Needs.NeedTables.ActionCount];
+
     internal InnerLifeSnapshot Reset(LivingWorld.Domain.Cognition.Affect mood, double famineMemory,
         LivingWorld.Simulation.Population.Body.HormonalSnapshot hormones)
     {
         _mood = mood;
         _famineMemory = famineMemory;
         _hormones = hormones;
+        NeedPulls = null;
         return this;
     }
 }

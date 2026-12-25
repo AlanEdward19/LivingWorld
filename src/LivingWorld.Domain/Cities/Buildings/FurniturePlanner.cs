@@ -208,9 +208,10 @@ public static class FurniturePlanner
     public static CellCoord? StartOf(IReadOnlyDictionary<CellCoord, BuildingMaterial> materials, int floor)
     {
         var wanted = floor == 0 ? BuildingMaterial.Door : BuildingMaterial.Stair;
-        foreach (var kv in materials.OrderBy(kv => kv.Key.Y).ThenBy(kv => kv.Key.X))
-            if (kv.Value == wanted) return kv.Key;
-        return null;
+        CellCoord? first = null; // a primeira por linha e coluna, sem ordenar a planta
+        foreach (var (cell, material) in materials)
+            if (material == wanted && (first is not { } known || cell.Y < known.Y || cell.Y == known.Y && cell.X < known.X)) first = cell;
+        return first;
     }
 
     /// <summary>Giro (graus) que põe o fundo da peça (-z) numa parede da célula (norte, oeste, leste, sul, nessa ordem); nulo se nenhum lado tem parede.</summary>

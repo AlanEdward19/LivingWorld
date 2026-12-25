@@ -10,7 +10,8 @@ namespace LivingWorld.Tests.Shared.Cities;
 /// gravado antes), reabre (pelo JSON e pelo bloco posicional) e compara o JSON canônico inteiro (o que entra no hash; os contadores voláteis não voltam de um mundo gravado).</summary>
 public static class SavedBefore
 {
-    /// <param name="fields">Nomes dos campos novos; saem de qualquer nível do retrato.</param>
+    /// <param name="fields">Nomes dos campos novos; saem de qualquer nível do retrato, menos do catálogo de necessidades (#147), onde <c>Places</c> é
+    /// outra coisa.</param>
     /// <returns>Quantos campos saíram, se o retrato reaberto é igual ao gravado, e o mundo reaberto.</returns>
     public static (int Removed, bool Same, WorldState Reopened) Reopen(WorldState world, params string[] fields)
     {
@@ -43,7 +44,7 @@ public static class SavedBefore
         if (node is JsonObject o)
         {
             foreach (var field in fields) if (o.Remove(field)) removed++;
-            foreach (var (_, child) in o) removed += Strip(child, fields);
+            foreach (var (name, child) in o) if (name != "NeedCatalog" && name != "Catalog") removed += Strip(child, fields);
         }
         else if (node is JsonArray a)
             foreach (var child in a) removed += Strip(child, fields);

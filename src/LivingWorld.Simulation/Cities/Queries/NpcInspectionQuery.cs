@@ -91,8 +91,8 @@ public static class NpcInspectionQuery
                 : null,
             Money: npc.Wallet.Amount,
             Carrying: LivingWorld.Simulation.Invention.Hands.Of(world, npc) is { Quantity: > 0 } hands ? new NpcCarryDto(hands.ResourceId, hands.Quantity) : null,
-            CatalogNeeds: LivingWorld.Simulation.Objects.HomeLife.Readings(world, npc, nowMs) is { Count: > 0 } readings ? readings : null,
-            NeedHint: LivingWorld.Simulation.Objects.HomeLife.Hint(world, npc, nowMs),
+            CatalogNeeds: LivingWorld.Simulation.Objects.HomeLife.Readings(world, npc, nowMs) is { Count: > 0 } readings ? readings : LivingWorld.Simulation.Behavior.Needs.InnerNeeds.Readings(world, npc, nowMs), // #147: o que falta por dentro
+            NeedHint: LivingWorld.Simulation.Objects.HomeLife.Hint(world, npc, nowMs) ?? LivingWorld.Simulation.Behavior.Needs.InnerNeeds.Hint(world, npc, nowMs),
             NeedRates: world.ObjectCatalog?.Needs is not null ? LivingWorld.Simulation.Objects.HomeLife.Rates(world, npc) : null,
             SocialNote: LivingWorld.Simulation.Objects.SocialInteractions.LastFor(world, npc, 5 * 60_000),
             SocialBusy: LivingWorld.Simulation.Objects.SocialInteractions.Active(npc),

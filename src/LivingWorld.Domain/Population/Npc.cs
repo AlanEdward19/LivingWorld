@@ -144,9 +144,9 @@ public sealed class Npc
     public WorldDate? DeathDate { get; private set; }
 
     // Necessidades lazy — canônicas no snapshot.
-    public LazyNeed HungerNeed { get; private set; }
-    public LazyNeed ThirstNeed { get; private set; }
-    public LazyNeed SleepNeed { get; private set; }
+    public LazyNeed HungerNeed { get; private set { field = value; _bodyHoldsBefore = 0; } }
+    public LazyNeed ThirstNeed { get; private set { field = value; _bodyHoldsBefore = 0; } }
+    public LazyNeed SleepNeed { get; private set { field = value; _bodyHoldsBefore = 0; } }
     public LazyNeed SocialNeed { get; private set; }
     public Personality Personality { get; private set; }
     public ProfessionType Profession { get; private set; }
@@ -343,6 +343,7 @@ public sealed class Npc
             SocialNeed = Frozen(SocialNeed, since, nowMs);
             if (ExtraNeeds is { } extra)
                 foreach (var key in extra.Keys.ToList()) extra[key] = Frozen(extra[key], since, nowMs);
+            if (InnerNeeds is { } inner) (inner.SettledMs, inner.MoodMs) = (inner.SettledMs + away, inner.MoodMs + away); // #147: o tempo fora não gasta nem enche, nem pesa
             if (PregnantUntil is { } due) PregnantUntil = due.AddMilliseconds(away);
             long hours = away / LivingWorld.Domain.Shared.WorldMillis.PerHour;
             if (hours > 0 && Reproduction?.Pregnancy is { } pregnancy)
@@ -819,8 +820,10 @@ public sealed class Npc
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
-        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null)
+        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null,
+        LivingWorld.Domain.Behavior.Needs.NeedLevels? innerNeeds = null)
     {
+        InnerNeeds = innerNeeds;
         CultureValues = cultureValues;
         IdenticalTwin = identicalTwin;
         PlayerCharacterOf = playerCharacterOf;
@@ -1046,6 +1049,7 @@ public sealed class Npc
         if (deathDate < BirthDate)
             throw new ArgumentOutOfRangeException(nameof(deathDate), deathDate, "DeathDate não pode ser anterior a BirthDate");
         DeathDate = deathDate;
+        Memo = null; // o que a simulação guardava do dia de quem vivia
         LivingWorld.Domain.Population.Family.Household.TouchResidents();
         TouchCanonical();
     }
@@ -1369,6 +1373,24 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#147 (custo): o que a simulação já calculou desta pessoa e segue valendo; derivado, fora do snapshot e do hash.</summary>
+    [JsonIgnore]
+    public object? Memo { get; set; }
+
+    /// <summary>#147: os níveis das necessidades de dentro (segurança, pertencer, estima...) do catálogo do cenário (<c>NeedCatalog</c>), acertados quando a
+    /// pessoa desperta. Nulo sem catálogo ou antes da idade (fora do snapshot e do hash).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Behavior.Needs.NeedLevels? InnerNeeds { get; private set; }
+
+    public void SetInnerNeeds(LivingWorld.Domain.Behavior.Needs.NeedLevels? levels)
+    {
+        InnerNeeds = levels;
+        TouchCanonical();
+    }
+
+    /// <summary>#147: os níveis foram reescritos no lugar (o acerto não aloca): avisa quem guarda o hash.</summary>
+    public void InnerNeedsSettled() => TouchCanonical();
+
     /// <summary>#262: momentos vivos, desejos ativos e pontos de satisfação (catálogo de humor do cenário). Nulo enquanto nada aconteceu (fora do snapshot e do hash).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LivingWorld.Domain.Objects.MoodState? Moods { get; private set; }
@@ -1568,6 +1590,19 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    // #147 (custo): antes desta hora nem fome, nem sede, nem sono chegam a zero, e não há fome zerada por encerrar. Derivado das três: qualquer escrita nelas o zera
+    private long _bodyHoldsBefore;
+
+    /// <summary>Na hora <paramref name="tick"/> a fome, a sede e o sono estão com certeza acima de zero (e não há fome zerada aberta): quem confere a falta de
+    /// cada um, de hora em hora, não refaz as três contas. Falso não quer dizer que algo zerou, só que é preciso olhar.</summary>
+    public bool BodyHolds(long tick)
+    {
+        if (tick < _bodyHoldsBefore) return true;
+        if (HungerZeroSinceTick is not null) return false;
+        _bodyHoldsBefore = Math.Min(HungerNeed.PositiveBefore, Math.Min(ThirstNeed.PositiveBefore, SleepNeed.PositiveBefore));
+        return tick < _bodyHoldsBefore;
+    }
+
     public void MarkHungerZeroSince(long tick)
     {
         HungerZeroSinceTick = tick;
@@ -1733,9 +1768,20 @@ public sealed class Npc
     public void EnterBuilding(BuildingId building, FloorLevel floor, CellCoord localCell)
     {
         var before = Interior?.Building;
-        Interior = new InteriorOccupancy(building, floor, localCell);
+        Interior = Inside(building, floor, localCell);
         InteriorObserver?.Invoke(this, before); // #496: no mesmo prédio, o anterior é ele (mudou de célula)
         TouchCanonical();
+    }
+
+    // #147 (custo): os dois últimos lugares de dentro (quase sempre a cama e o posto). O registro é imutável: quem volta ao mesmo lugar usa o mesmo, em vez de criar outro igual a cada entrada.
+    private InteriorOccupancy? _lastInside, _insideBefore;
+
+    private InteriorOccupancy Inside(BuildingId building, FloorLevel floor, CellCoord cell)
+    {
+        if (_lastInside is { } last && last.Building == building && last.Floor == floor && last.LocalCell == cell) return last;
+        var found = _insideBefore is { } before && before.Building == building && before.Floor == floor && before.LocalCell == cell ? before : new InteriorOccupancy(building, floor, cell);
+        (_insideBefore, _lastInside) = (_lastInside, found);
+        return found;
     }
 
     /// <summary>Move dentro do mesmo prédio, mesmo andar — exige estar dentro
@@ -1744,7 +1790,7 @@ public sealed class Npc
     {
         if (Interior is not { } current)
             throw new InvalidOperationException($"NPC {Id} não está dentro de um prédio");
-        Interior = current with { LocalCell = localCell };
+        Interior = Inside(current.Building, current.Floor, localCell);
         InteriorObserver?.Invoke(this, current.Building); // #496: mesmo prédio, outra célula
         TouchCanonical();
     }
@@ -1756,7 +1802,7 @@ public sealed class Npc
     {
         if (Interior is not { } current)
             throw new InvalidOperationException($"NPC {Id} não está dentro de um prédio");
-        Interior = current with { Floor = floor, LocalCell = localCell };
+        Interior = Inside(current.Building, floor, localCell);
         InteriorObserver?.Invoke(this, current.Building); // #496: mesmo prédio, outro andar
         TouchCanonical();
     }

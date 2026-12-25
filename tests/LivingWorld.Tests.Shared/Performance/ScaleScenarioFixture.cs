@@ -123,7 +123,7 @@ public static class ScaleScenarioFixture
 
     public static (WorldState World, WorldClock Clock) CreateWorld(
         ulong seed, int initialPopulation, HistoryRules? historyRules = null, LivingWorld.Domain.Objects.ObjectCatalog? objectCatalog = null,
-        LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null,
+        LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null, LivingWorld.Domain.Behavior.NeedsRules? needsRules = null,
         LivingWorld.Domain.Climate.ClimateRules? climateRules = null)
     {
         int vacancyMult = Math.Max(1, initialPopulation / 100);
@@ -158,6 +158,9 @@ public static class ScaleScenarioFixture
             animalSpeciesRules: ScaleAnimalSpeciesRules,
             plantSpeciesRules: ScalePlantSpeciesRules,
             objectCatalog: objectCatalog,
+            // #147: LW_MEASURE_NEEDS=1 mede com o catálogo de necessidades dos mundos do menu
+            needsRules: needsRules ?? (Environment.GetEnvironmentVariable("LW_MEASURE_NEEDS") == "1"
+                ? LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.ApplyTo(ScenarioRunner.DefaultNeedsRules) : null),
             extraordinary: extraordinary,
             // #606: LW_MEASURE_LIGHT=1 mede com a cama seguindo o sol, como nos mundos do menu
             actionCatalog: Environment.GetEnvironmentVariable("LW_MEASURE_LIGHT") == "1"

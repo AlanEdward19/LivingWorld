@@ -177,7 +177,7 @@ public sealed partial class BehaviorDecisionSystem
         long? best = null;
         double bestAffection = 0;
         for (int i = 0; i < targets.Count; i++)
-            if (owned![i].Affection > bestAffection && world.FindNpc(targets[i]) is { IsAlive: true, Household: { } fh }
+            if (owned![i].Affection > bestAffection && world.OtherOf(owned[i]) is { IsAlive: true, Household: { } fh }
                 && world.FindHousehold(fh) is { IsHomeless: false } friendHome && friendHome.Location == visit)
                 (best, bestAffection) = (fh.Value, owned[i].Affection);
         if (best is { } household) return Key("household", household);
@@ -307,7 +307,7 @@ public sealed partial class BehaviorDecisionSystem
         {
             double affection = owned![i].Affection;
             if (affection <= 0 || affection < bestAffection || (affection == bestAffection && targets[i].Value > bestId)) continue;
-            if (world.FindNpc(targets[i]) is not { IsAlive: true } friend || friend.City != npc.City) continue;
+            if (world.OtherOf(owned[i]) is not { IsAlive: true } friend || friend.City != npc.City) continue;
             // a visita é na casa do conhecido: o destino não foge durante a ida. #398: de casa ela não vê se ele está lá; não vai se lembra a casa vazia a essa hora
             // (sem a regra, pela verdade: só quando ele está lá agora)
             if (friend.Household is not { } fh || world.FindHousehold(fh) is not { IsHomeless: false } friendHome
@@ -341,7 +341,7 @@ public sealed partial class BehaviorDecisionSystem
         var owned = world.RelationshipsFrom(npc.Id);
         bool byBelief = LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is not null; // #398: vai à casa dele, não aonde ele está
         for (int i = 0; i < targets.Count; i++)
-            if (world.FindNpc(targets[i]) is { IsAlive: true } friend && owned![i].Affection > bestAffection
+            if (owned![i].Affection > bestAffection && world.OtherOf(owned[i]) is { IsAlive: true } friend
                 && (byBelief ? friend.Household is { } fh && world.FindHousehold(fh) is { IsHomeless: false } fhome && fhome.Location == cell : friend.CurrentLocation == cell))
                 (best, bestAffection) = (friend.Id.Value, owned[i].Affection);
         return best;

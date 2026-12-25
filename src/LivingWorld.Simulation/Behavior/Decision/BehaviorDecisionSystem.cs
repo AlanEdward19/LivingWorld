@@ -123,6 +123,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         cityPopulationCache.Clear();
         cityBoundsCache.Clear();
 
+        var innerNeeds = InnerNeeds.TablesOf(rules); // #147: nulo sem catálogo: nada abaixo lê ou escreve estado novo
+
         // AD-142: cérebro (experimento atrás de flag); desligado, nada abaixo lê ou escreve estado novo
         bool brainOn = world.BrainOn;
         var brainGroups = _brainGroups;
@@ -165,6 +167,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (world.Crime is { AnyHeld: true } && !(world.Multiverse?.Ongoing is not null && LivingWorld.Simulation.Multiverse.Passages.Holds(world, npc.Id)) // #1166: quem foge por uma passagem não se deita
                 && (LivingWorld.Simulation.Crime.Kidnapping.Hold(world, npc, now) || LivingWorld.Simulation.Crime.CourtCustody.Hold(world, npc, now)))
             {
+                if (innerNeeds is not null) InnerNeeds.Settle(world, innerNeeds, npc, nowMs); // #147: na cela a falta corre, e não tira ninguém de lá
                 NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
@@ -207,6 +210,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (!possessed)
                 EvaluateProfessionSwitch(world, ctx, npc, laborIndex, stage);
 
+            if (innerNeeds is not null) InnerNeeds.Settle(world, innerNeeds, npc, nowMs); // #147: antes de a ação acabar e o corpo sair do lugar
             long startedBefore = npc.ActionStartedAtTick;
             var actionBefore = npc.CurrentAction;
             bool justCompleted = TryCompleteAction(
@@ -368,6 +372,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     if (workHour) { diag.NonUrgentAtWork++; if (candidate == ActionType.Buy) diag.RestockAtWork++; }
                     var beforeMood = candidate;
                     candidate = MoodShapesRoutine(world, ctx, npc, candidate, now); // AD-138: luto e vergonha recolhem
+                    // #147: quem o luto ou a vergonha recolheu fica recolhido; fora disso, a necessidade baixa escolhe o tempo livre
+                    if (innerNeeds is not null && candidate == beforeMood) candidate = InnerNeeds.ShapeRoutine(world, innerNeeds, ctx, npc, candidate, justCompleted, now);
                     if (candidate is ActionType.Sleep && SupperBeforeSleep(world, npc, catalog, now)) candidate = ActionType.Eat; // AD-157b
                     if (workHour && candidate != beforeMood) diag.MoodAtWork++;
                     if (brainOn) candidate = BrainWeighsRoutine(world, npc, candidate, now, justCompleted, catalog, stage); // AD-160b: tempo livre

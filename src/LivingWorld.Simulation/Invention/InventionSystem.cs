@@ -488,9 +488,7 @@ public sealed class InventionSystem : ISimulationSystem
     internal static double Skill(Npc npc, InventionRules rules)
     {
         double craft = npc.Skills.Get(new SkillType(rules.CraftSkillId));
-        double best = 0;
-        foreach (var value in npc.Skills.Values.Values) if (value > best) best = value;
-        return Math.Clamp(Math.Max(craft, best / 2), 0, 100);
+        return Math.Clamp(Math.Max(craft, npc.Skills.Best() / 2), 0, 100);
     }
 
     internal static int FreeHours(Npc npc, InventionRules rules) => npc.Employer is null ? rules.FreeHoursIdle : rules.FreeHoursEmployed;

@@ -95,11 +95,21 @@ public static class DecisionContextBuilder
         // AD-139: os hormônios entram pelo mesmo caminho; nada a pesar, nada alocado
         var hormones = LivingWorld.Simulation.Population.Body.Endocrine.SnapshotOf(world, npc, tick);
         bool neutral = hormones == default;
-        if (npc.Psyche is null) return neutral ? null : reuse?.Reset(default, 0, hormones) ?? new InnerLifeSnapshot(default, 0, hormones);
-        var mood = LivingWorld.Simulation.Cognition.PsycheMechanic.AffectOf(world, npc, tick);
-        double famine = LivingWorld.Simulation.Cognition.PsycheMechanic.Strongest(
-            world, npc, LivingWorld.Domain.Cognition.LifeEventKind.Famine, tick);
-        return mood.IsCalm && famine <= 0 && neutral ? null : reuse?.Reset(mood, famine, hormones) ?? new InnerLifeSnapshot(mood, famine, hormones);
+        InnerLifeSnapshot? inner;
+        if (npc.Psyche is null) inner = neutral ? null : reuse?.Reset(default, 0, hormones) ?? new InnerLifeSnapshot(default, 0, hormones);
+        else
+        {
+            var mood = LivingWorld.Simulation.Cognition.PsycheMechanic.AffectOf(world, npc, tick);
+            double famine = LivingWorld.Simulation.Cognition.PsycheMechanic.Strongest(
+                world, npc, LivingWorld.Domain.Cognition.LifeEventKind.Famine, tick);
+            inner = mood.IsCalm && famine <= 0 && neutral ? null : reuse?.Reset(mood, famine, hormones) ?? new InnerLifeSnapshot(mood, famine, hormones);
+        }
+        if (npc.InnerNeeds is not { Low: not 0 }) return inner;
+        // #147: o que as necessidades de dentro baixas puxam (a mesma instância reaproveitada; com rastro, uma nova)
+        var target = inner ?? reuse?.Reset(default, 0, hormones) ?? new InnerLifeSnapshot(default, 0, hormones);
+        if (!InnerNeeds.FillPulls(world, npc, target.PullBuffer)) return inner;
+        target.NeedPulls = target.PullBuffer;
+        return target;
     }
 
     internal static BodySnapshot BuildBodySlice(WorldState world, Npc npc) =>

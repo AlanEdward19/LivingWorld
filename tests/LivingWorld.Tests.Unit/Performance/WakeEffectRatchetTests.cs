@@ -1,3 +1,5 @@
+using LivingWorld.Simulation.Behavior.Needs;
+using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared.Performance;
 
 namespace LivingWorld.Tests.Unit.Performance;
@@ -9,6 +11,18 @@ public class WakeEffectRatchetTests
     [Fact]
     public void The_fraction_of_wakes_without_effect_stays_on_the_ratchet_at_one_thousand() =>
         WakeEffectRatchet.AssertWithinRatchet(ScaleScenarioFixture.PopulationSmall);
+
+    /// <summary>#147: as seis necessidades dos mundos do menu são acertadas nos despertares que a pessoa já teria. À toa ninguém acorda mais do que o registrado; no total sobe
+    /// 0,7% (seeds 42 a 49), porque quem sente falta de algo sai mais de casa e cada chegada é uma decisão. O teto aqui é 1% sobre o mesmo mundo sem elas.</summary>
+    [Fact]
+    public void The_needs_of_the_menu_worlds_wake_nobody_for_nothing()
+    {
+        const int people = ScaleScenarioFixture.PopulationSmall;
+        var without = WakeEffectRatchet.Count(people);
+        var with = WakeEffectRatchet.Count(people, DefaultNeeds.ApplyTo(ScenarioRunner.DefaultNeedsRules));
+        Assert.True(with.WithoutEffect <= WakeEffectRatchet.Recorded(people), $"{with.WithoutEffect:P2} à toa contra {WakeEffectRatchet.Recorded(people):P2}");
+        Assert.True(with.PerTick <= without.PerTick * 1.01, $"{with.PerTick:F1} despertares por tick contra {without.PerTick:F1}");
+    }
 
     [Fact]
     public void The_ratchet_fails_a_rise_asks_to_re_record_a_drop_and_lets_the_band_pass()

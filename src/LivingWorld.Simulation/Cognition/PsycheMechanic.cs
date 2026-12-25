@@ -167,6 +167,7 @@ public static class PsycheMechanic
         Remember(world, npc, kind, other, tick, salience, place);
         Feel(world, npc, tick, impact, scale);
         Imprint(rules, npc, kind, impact, salience);
+        LivingWorld.Simulation.Behavior.Needs.InnerNeeds.Lived(npc); // #147: o que ela viveu entra logo no que enche e gasta
         LivingWorld.Simulation.Objects.MoodMechanic.OnLife(world, npc, kind, other); // #262: o fato da vida também pode dar um momento do catálogo
     }
 
@@ -348,7 +349,8 @@ public static class PsycheMechanic
     public static double HoardFactor(WorldState world, Npc npc, long tick)
     {
         double famine = Strongest(world, npc, LifeEventKind.Famine, tick);
-        return famine <= 0 ? 1.0 : 1.0 + world.NeedsRules.Psyche.HoardGain * famine / 100.0;
+        double factor = famine <= 0 ? 1.0 : 1.0 + world.NeedsRules.Psyche.HoardGain * famine / 100.0;
+        return factor + LivingWorld.Simulation.Behavior.Needs.InnerNeeds.Hoard(world, npc); // #147: quem não se sente seguro também guarda mais
     }
 
     /// <summary>Recolhimento (0..0,9): fração do trabalho que luto e vergonha tiram.</summary>

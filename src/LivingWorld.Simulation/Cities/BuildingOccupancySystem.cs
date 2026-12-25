@@ -32,6 +32,9 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     // canteiros ocupados a cada um que chega. Só vale enquanto a lotação só cresce: quem esvazia um posto zera a marca
     private readonly Dictionary<CellCoord[], int> _taken = [];
 
+    private WorldState? _seenWorld;
+    private long _seenBuildings;
+
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Hourly;
 
@@ -43,6 +46,8 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
         var npcs = arrivalsOnly ? world.NpcWakeBatch : world.Npcs;
         Dictionary<CellCoord, int>? crowd = null; // quantos em cada célula do chão (mundo); só montado se alguém entra para trabalhar
         _taken.Clear();
+        bool sameBuildings = ReferenceEquals(_seenWorld, world) && _seenBuildings == world.BuildingsStamp; // nenhum prédio mudou desde a última volta: quem está num segue num que existe
+        (_seenWorld, _seenBuildings) = (world, world.BuildingsStamp);
         for (int i = 0; i < npcs.Count; i++)
         {
             var npc = npcs[i];
@@ -54,6 +59,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
             if (npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle && npc.Interior is { Floor.Value: > 0 }
                 && !LivingWorld.Simulation.Players.BodyCare.Underway(world, npc)) continue; // #908: quem se cuida sem ordem deita e sai como qualquer morador
 
+            if (sameBuildings && AlreadyThere(world, npc)) continue; // #147 (custo): a noite inteira na mesma cama, o turno no mesmo posto
             var target = TargetBuilding(world, npc);
             if (target is null)
             {
@@ -134,6 +140,20 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
         if (!crowd.TryGetValue(at, out int count)) return;
         crowd[at] = Math.Max(0, count - 1);
         if (count <= 1) _taken.Clear(); // um posto vagou: a marca de "todos ocupados até aqui" deixa de valer
+    }
+
+    /// <summary>Já está no prédio em que dorme ou trabalha: o mesmo que <see cref="TargetBuilding"/> diria, sem buscar o prédio.</summary>
+    private static bool AlreadyThere(WorldState world, Npc npc)
+    {
+        if (npc.Interior is not { } inside || !npc.IsAlive) return false;
+        return npc.CurrentAction switch
+        {
+            ActionType.Sleep => npc.ExtraNeeds is null && npc.Household is { } home && world.FindHousehold(home) is { Dwelling: { } dwelling } household
+                && dwelling == inside.Building && npc.CurrentLocation == household.Location,
+            ActionType.Work => npc.Employer is { } employer && world.FindWorkplace(employer) is { Building: { } building } workplace
+                && building == inside.Building && npc.CurrentLocation == workplace.Location,
+            _ => false,
+        };
     }
 
     private static (Building Building, bool GroundOnly, Workplace? Workplace)? TargetBuilding(WorldState world, Npc npc)
@@ -278,12 +298,11 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
             for (int level = 0; level < layout.FloorLayouts.Count; level++)
                 foreach (var cell in HomeFurniture.CellsOf(furniture, catalog, level)) taken.Add((level, cell));
         var free = new List<FurnitureSpot>();
-        foreach (var floor in layout.FloorLayouts)
+        for (int level = 0; level < layout.FloorLayouts.Count; level++)
         {
-            var materials = floor.Cells.ToDictionary(c => c.Cell, c => c.Material);
-            var start = FurniturePlanner.StartOf(materials, floor.Level);
-            var entry = start is { } from ? FurniturePlanner.EntryOf(materials, from, floor.Level) : null;
-            foreach (var cell in floor.Cells.OrderBy(c => c.Cell.Y).ThenBy(c => c.Cell.X))
+            var floor = layout.FloorLayouts[level];
+            var entry = EntryOf(building, layout, level);
+            foreach (var cell in RowMajor(floor.Cells))
                 if (cell.Material == BuildingMaterial.Floor && entry != cell.Cell && !taken.Contains((floor.Level, cell.Cell)))
                     free.Add(new FurnitureSpot(floor.Level, cell.Cell, 0));
         }
@@ -315,33 +334,56 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
         var furniture = catalog is null ? [] : HomeFurniture.Of(building, catalog);
         if (catalog is not null && HomeFurniture.BedSpots(building, catalog) is { Count: > 0 } beds) return [.. beds];
 
-        var taken = furniture.Where(p => p.Spot is not null).Select(p => p.Spot!.Value).Select(s => (s.Floor, s.Cell)).ToHashSet();
-        var free = new List<FurnitureSpot>();
-        var entries = new List<FurnitureSpot>();
-        var furnished = new List<FurnitureSpot>();
-        var stairs = new List<FurnitureSpot>();
-        var doors = new List<FurnitureSpot>();
-        foreach (var floor in layout.FloorLayouts)
+        var taken = new HashSet<(int, CellCoord)>();
+        foreach (var piece in furniture) if (piece.Spot is { } at) taken.Add((at.Floor, at.Cell));
+        // do melhor ao pior: piso livre, entrada, piso com mobília, escada, porta; conta antes e só monta a lista da faixa escolhida (#147, custo)
+        Span<int> count = stackalloc int[Tiers];
+        count.Clear();
+        for (int level = 0; level < layout.FloorLayouts.Count; level++)
         {
-            var materials = floor.Cells.ToDictionary(c => c.Cell, c => c.Material);
-            var start = FurniturePlanner.StartOf(materials, floor.Level);
-            var entry = start is { } from ? FurniturePlanner.EntryOf(materials, from, floor.Level) : null;
-            foreach (var cell in floor.Cells.OrderBy(c => c.Cell.Y).ThenBy(c => c.Cell.X))
-            {
-                var spot = new FurnitureSpot(floor.Level, cell.Cell, 0);
-                switch (cell.Material)
-                {
-                    case BuildingMaterial.Floor when taken.Contains((floor.Level, cell.Cell)): furnished.Add(spot); break;
-                    case BuildingMaterial.Floor when entry == cell.Cell: entries.Add(spot); break;
-                    case BuildingMaterial.Floor: free.Add(spot); break;
-                    case BuildingMaterial.Stair: stairs.Add(spot); break;
-                    case BuildingMaterial.Door: doors.Add(spot); break;
-                }
-            }
+            var entry = EntryOf(building, layout, level);
+            foreach (var cell in layout.FloorLayouts[level].Cells)
+                if (TierOf(cell, layout.FloorLayouts[level].Level, entry, taken) is var tier and >= 0) count[tier]++;
         }
+        int best = 0;
+        while (best < Tiers && count[best] == 0) best++;
+        if (best == Tiers) return [];
+        var spots = new List<FurnitureSpot>(count[best]);
+        for (int level = 0; level < layout.FloorLayouts.Count; level++)
+        {
+            var floor = layout.FloorLayouts[level];
+            var entry = EntryOf(building, layout, level);
+            foreach (var cell in RowMajor(floor.Cells))
+                if (TierOf(cell, floor.Level, entry, taken) == best) spots.Add(new FurnitureSpot(floor.Level, cell.Cell, 0));
+        }
+        return spots;
+    }
 
-        foreach (var tier in new[] { free, entries, furnished, stairs, doors })
-            if (tier.Count > 0) return tier;
-        return [];
+    private const int Tiers = 5;
+
+    private static int TierOf(FootprintCell cell, int floor, CellCoord? entry, HashSet<(int, CellCoord)> taken) => cell.Material switch
+    {
+        BuildingMaterial.Floor when taken.Contains((floor, cell.Cell)) => 2,
+        BuildingMaterial.Floor when entry == cell.Cell => 1,
+        BuildingMaterial.Floor => 0,
+        BuildingMaterial.Stair => 3,
+        BuildingMaterial.Door => 4,
+        _ => -1,
+    };
+
+    private static CellCoord? EntryOf(Building building, BuildingLayout layout, int level)
+    {
+        var materials = BuildingLayoutCache.Of(building).MaterialsOf(level);
+        int floor = layout.FloorLayouts[level].Level;
+        return FurniturePlanner.StartOf(materials, floor) is { } from ? FurniturePlanner.EntryOf(materials, from, floor) : null;
+    }
+
+    /// <summary>As células por linha e coluna; a planta que já vem assim passa direto.</summary>
+    private static IEnumerable<FootprintCell> RowMajor(IReadOnlyList<FootprintCell> cells)
+    {
+        for (int i = 1; i < cells.Count; i++)
+            if (cells[i].Cell.Y < cells[i - 1].Cell.Y || cells[i].Cell.Y == cells[i - 1].Cell.Y && cells[i].Cell.X < cells[i - 1].Cell.X)
+                return cells.OrderBy(c => c.Cell.Y).ThenBy(c => c.Cell.X);
+        return cells;
     }
 }
