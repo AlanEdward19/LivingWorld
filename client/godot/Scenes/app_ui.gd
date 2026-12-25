@@ -249,7 +249,10 @@ static func _top_bar(app, ui: Control) -> void:
 	backing.content_margin_top = 2
 	backing.content_margin_bottom = 3
 	notices.resized.connect(func(): for notice: Label in notices.get_children(): notice.queue_redraw())
-	for notice: Label in [app.pause_label, app.spectator_banner, app.banner]:
+	app.clash_banner = Label.new() # #695
+	app.clash_banner.visible = false
+	app.clash_banner.add_theme_color_override("font_color", Color("ff9d7a"))
+	for notice: Label in [app.pause_label, app.spectator_banner, app.clash_banner, app.banner]:
 		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		notice.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

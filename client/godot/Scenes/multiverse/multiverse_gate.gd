@@ -69,7 +69,7 @@ func hear_sky(list: Array, universes: Array) -> void:
 		_tell_collision(data.collision())
 
 
-## Diz cada etapa uma vez. Quem conduz alguém só ouve o que se vê no céu: o nome do outro mundo e o prazo são de quem administra.
+## Diz cada etapa uma vez. Quem conduz alguém só ouve o que se vê no céu: o nome do outro mundo e o prazo são de quem administra, com a contagem numa faixa sob a barra.
 func _tell_collision(now: Dictionary) -> void:
 	if not now.is_empty() and String(now.stage) != String(_seen.get("stage", "")):
 		var stage_said: String = "%s." % now.get("stageName", "") if app.player_hud.is_active else Collision.deadline(now, calendar())
@@ -79,6 +79,9 @@ func _tell_collision(now: Dictionary) -> void:
 			if incursion.id == _seen.id and incursion.get("endedMs") != null:
 				app.toasts.push(Words.upper(Collision.ended(incursion, _other(incursion, _here), _here)))
 	_seen = now
+	app.clash_banner.visible = not now.is_empty() and not app.player_hud.is_active
+	if app.clash_banner.visible:
+		app.clash_banner.text = "%s vem vindo · choque: %s (F6)" % [Words.upper(_other(now, _here)), Collision.days(int(now.daysLeft))]
 
 
 func _other(incursion: Dictionary, here: String) -> String:
@@ -92,6 +95,7 @@ func _swept(before: String) -> void:
 		if incursion.get("endedMs") != null and before in incursion.universes:
 			why = Words.upper(Collision.ended(incursion, _other(incursion, before), before))
 			break
+	app.clash_banner.visible = false
 	shut_door()
 	var player: String = app.player_hud.player_id if app.player_hud.is_active else ""
 	_cover_up()

@@ -87,6 +87,7 @@ var creator ## AD-197q: criador de personagem pelo motor
 var spectating := false ## #63 (Fase 25 task 6): só assistir: nenhuma superfície de escrita no mundo (nada vai a /players/*)
 var observer_menu ## #1190: Scenes/observer_menu.gd, o ☰ da barra
 var spectator_banner: Label
+var clash_banner: Label ## #695: outro universo vem vindo, e quanto falta
 const SPECTATOR_TEXT := "Modo espectador: você vê o mundo como ele é (a verdade, não o que alguém acredita). Nada aqui age no mundo."
 var admin_window
 var family_builder

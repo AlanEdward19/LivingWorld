@@ -129,8 +129,10 @@ func test_play_hears_each_stage_once_from_what_the_sky_read() -> void:
 	gate.hear_sky([_incursion()], _universes)
 	var said: Array = app.toasts.history.filter(func(t): return "A outra vem na direção deste mundo. Contato. O choque é" in t)
 	eq(said.size(), 1, str(app.toasts.history))
+	eq([app.clash_banner.visible, app.clash_banner.text], [true, "A outra vem vindo · choque: faltam 20 dias (F6)"])
 	gate.hear_sky([_incursion({"endedMs": 95 * DAY, "outcomeKind": "averted"})], _universes)
 	check("A outra passou perto e se afastou." in app.toasts.history, str(app.toasts.history))
+	check(not app.clash_banner.visible, "passou: o aviso some")
 	app.queue_free()
 
 
@@ -140,6 +142,7 @@ func test_who_plays_hears_only_what_the_sky_shows() -> void:
 	app.multiverse.close()
 	app.multiverse.hear_sky([_incursion()], _universes)
 	check("O outro universo vem na direção deste mundo. Contato." in app.toasts.history, "sem o nome do outro mundo nem o prazo: %s" % str(app.toasts.history))
+	check(not app.clash_banner.visible, "a contagem é de quem administra")
 	app.queue_free()
 
 
