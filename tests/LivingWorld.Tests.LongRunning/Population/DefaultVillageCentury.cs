@@ -44,7 +44,7 @@ public static class DefaultVillageCentury
         public MarketCentury? Market { get; init; }
     }
 
-    /// <summary>#170: salário, preço e mobilidade no século: a moeda por década, a correlação da habilidade com o salário e a do berço com a
+    /// <summary>#170: salário, preço e mobilidade no século: a moeda por década, a correlação da habilidade com o salário entre colegas da mesma oficina no mesmo ano e a do berço com a
     /// riqueza aos 40, os donos de oficina nascidos na metade pobre e na rica.</summary>
     public sealed record MarketCentury(EconomyTally.Sample[] Coin, double SkillPay, double Mobility, int PoorBorn, int PoorOwners, int RichBorn, int RichOwners);
 
@@ -242,7 +242,7 @@ public static class DefaultVillageCentury
             HomeWaresUnits = real.PurchaseTally.HomeWaresUnits,
             Labor = new LaborCentury(labor.WorkDays / Math.Max(1, labor.CountedAdults), labor.IdleAdultYears / (double)Math.Max(1, labor.CountedAdults),
                 labor.Dismissed, labor.Returned, labor.DayJobs),
-            Market = new MarketCentury(coin.Samples.ToArray(), wages.SkillPayCorrelation, labor.MobilityCorrelation,
+            Market = new MarketCentury(coin.Samples.ToArray(), wages.PeerSkillPayCorrelation, labor.MobilityCorrelation,
                 labor.OwnersBornIn(poor: true).Children, labor.OwnersBornIn(poor: true).Owners, labor.OwnersBornIn(poor: false).Children, labor.OwnersBornIn(poor: false).Owners),
         };
     }

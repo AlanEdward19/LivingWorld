@@ -102,13 +102,13 @@ public sealed class ReactiveMarketTests
                 {
                     if (shortage)
                     {
-                        // a ferramenta da fazenda quebra e só o mestre fica na forja: encomenda para muitos, gente para um
+                        // a ferramenta da fazenda quebra e ninguém mais é ferreiro. O mestre também larga a forja: nesta vila de 40, um só já dá conta da encomenda, e aí não há falta
                         var farm = Farm(world);
                         farm.Withdraw(Iron, farm.Stock.GetValueOrDefault(Iron));
                         forge.Withdraw(Iron, forge.Stock.GetValueOrDefault(Iron));
                         long now = world.CurrentDate.TotalHours;
-                        foreach (var id in forge.Employees.Where(e => e != forge.Owner).ToList()) { forge.Fire(id); world.FindNpc(id)!.Fire(); }
-                        foreach (var npc in world.Npcs.Where(n => n.IsAlive && n.Id != forge.Owner && n.Profession.Id == 2)) npc.ChangeTrade(new ProfessionType(1), now);
+                        foreach (var id in forge.Employees.ToList()) { forge.Fire(id); world.FindNpc(id)!.Fire(); }
+                        foreach (var npc in world.Npcs.Where(n => n.IsAlive && n.Profession.Id == 2)) npc.ChangeTrade(new ProfessionType(1), now);
                     }
                     Manager().Tick(world, Ctx(world));
                     clock.Run(world, 5 * Day);

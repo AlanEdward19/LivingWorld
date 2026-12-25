@@ -33,6 +33,9 @@ public sealed record TenureRules
     public double LandYears { get; init; } = 15;
     /// <summary>Até que parte da terra da cidade pode deixar de ser comum.</summary>
     public double MaxPrivateLand { get; init; } = 0.5;
+    /// <summary>Hectares que uma família junta comprando da comuna ou de quem vende (a herança e a penhora não olham isto): por volta de uma
+    /// <i>virgate</i>, o lote de uma família camponesa inteira na Inglaterra medieval (~12 ha), a conferir.</summary>
+    public double MaxHoldingHectares { get; init; } = 14;
 
     /// <summary>Confiança que a casa ou a terra em garantia dá ao credor, e quanto do medo dele ela tira (0 a 1).</summary>
     public double PledgeTrust { get; init; } = 20;
@@ -65,6 +68,7 @@ public sealed record TenureRules
         : !(LandRentShare is > 0 and < 1) ? nameof(LandRentShare)
         : !(LandYears > 0) ? nameof(LandYears)
         : !(MaxPrivateLand is >= 0 and <= 1) ? nameof(MaxPrivateLand)
+        : !(MaxHoldingHectares >= 0) ? nameof(MaxHoldingHectares)
         : !(PledgeTrust >= 0) ? nameof(PledgeTrust)
         : !(PledgeEase is >= 0 and <= 1) ? nameof(PledgeEase)
         : CourtMinDays < 0 ? nameof(CourtMinDays)

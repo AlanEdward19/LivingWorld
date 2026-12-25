@@ -27,7 +27,8 @@ Toda casa e toda parcela de terra arável têm um dono a cada tick: uma pessoa o
 - **Venda:** quem entra numa casa vazia compra, aluga, ou mora de graça se é parente do dono. Cada família dona pensa
   em trocar uma vez por ano: por casa maior, mais perto do trabalho ou herdada.
 - **Terra:** uma parcela por mês e por cidade. Vende antes quem tem parcela de dívida atrasada, depois a comuna, até
-  metade da terra. Compra quem tem mais moeda parada; quem já tem terra pesa menos.
+  metade da terra. Compra quem tem mais moeda parada, até ~14 ha por família (`MaxHoldingHectares`, perto de uma
+  *virgate* inglesa). Sem isso, na vila 10 o mais rico comprou as 20 parcelas à venda antes do ano 5.
 - **Herança:** pela norma do cenário (AD-150). A casa fica com quem já mora nela. A cota de sócio se divide no espólio.
   Sem herdeiro, a casa e a terra voltam à comuna.
 - **Penhora:** a garantia passa ao credor pelo preço do dia; o que passa da dívida ele devolve até onde tem moeda.

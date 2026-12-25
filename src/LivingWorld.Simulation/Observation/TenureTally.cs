@@ -61,9 +61,10 @@ public sealed class TenureTally(WorldState world) : IWorldEventSink
     {
         var land = world.Titles?.Parcels ?? [];
         double mine = land.Count == 0 ? 0 : land.Count(p => p.Owner != HomeTitle.Commune) / (double)land.Count;
+        double most = land.Where(p => p.Owner != HomeTitle.Commune).GroupBy(p => p.Owner).Select(g => g.Sum(p => p.Hectares)).DefaultIfEmpty(0).Max(); // o maior dono
         var homes = world.Titles?.Homes ?? [];
         int common = homes.Count(t => t.Owner == HomeTitle.Commune), let = homes.Count(t => t.Rent > 0);
         return string.Create(CultureInfo.InvariantCulture,
-            $"posse seed={seed} aberturas={Openings} garantia_casa={_onHouse.Count} garantia_terra={_onLand.Count} calotes={Defaults} calotes_pessoa_ano={Defaults / Math.Max(1, PersonYears):0.00000} corte={Judged} dias_sem_teto_pessoa_ano={HomelessDays / Math.Max(1, PersonYears):0.000} terra_particular={mine:0.00} rendas={LandRents} casas={homes.Count} casas_comuna={common} alugadas={let} {string.Join(' ', _moves.Select(m => $"{m.Key}={m.Value}"))}");
+            $"posse seed={seed} aberturas={Openings} garantia_casa={_onHouse.Count} garantia_terra={_onLand.Count} calotes={Defaults} calotes_pessoa_ano={Defaults / Math.Max(1, PersonYears):0.00000} corte={Judged} dias_sem_teto_pessoa_ano={HomelessDays / Math.Max(1, PersonYears):0.000} terra_particular={mine:0.00} maior_dono_ha={most:0.0} rendas={LandRents} casas={homes.Count} casas_comuna={common} alugadas={let} {string.Join(' ', _moves.Select(m => $"{m.Key}={m.Value}"))}");
     }
 }

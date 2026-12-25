@@ -32,7 +32,9 @@ quatro peças moram em `EconomyRules.Reactive` (`ReactiveRules`); cada uma nula 
   (AD-149).
 
 ## O que se mede
-`demography-report` escreve por seed `salario …` (salário e preço por ano, correlação entre habilidade e salário) e
+`demography-report` escreve por seed `salario …` (salário e preço por ano, correlação entre habilidade e salário:
+`corr_colegas` compara colegas da mesma oficina no mesmo ano; `corr_habilidade` junta o século e mistura a época de
+salário alto e gente nova com a de salário baixo e gente hábil) e
 `trabalho …` (demitidos, volta ao trabalho e **mobilidade social**: filho de casa pobre que chega a dono). `LW_AG` liga
 e desliga peças: `noreact`, `nowage`, `nocraft`, `nodemand`, `nolayoff`.
 

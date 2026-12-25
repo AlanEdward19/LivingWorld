@@ -441,6 +441,28 @@ public sealed class TenureTests
         Assert.Equal(coin, Coin(world));
     }
 
+    /// <summary>O mais rico da vila não compra a terra toda: a família para no lote dela e as outras parcelas vão para outras famílias.</summary>
+    [Fact]
+    public void The_richest_family_stops_buying_land_at_its_holding_and_others_buy_the_rest()
+    {
+        var (world, _, sink) = Village();
+        var field = world.FindCropAt(world.Workplaces.First(w => w.LocationType.Id == 1).Location)!;
+        field.Ripen(world.CurrentDate.TotalHours, 200_000);
+        field.Reap(200_000);
+        var heads = world.Households.Where(h => !h.IsEmpty && world.FindNpc(h.Head) is { IsAlive: true, ControllerId: null } n && n.AgeYears(world.CurrentDate) >= 20)
+            .Take(8).ToList();
+        for (int i = 0; i < heads.Count; i++) world.FindNpc(heads[i].Head)!.CreditWallet(new Money(i == 0 ? 50_000_000 : 1_000_000));
+        long coin = Coin(world);
+        var land = world.Titles!.Parcels;
+        int forSale = (int)(land.Count * TenureRules.Default.MaxPrivateLand);
+        for (int i = 0; i < forSale; i++) HouseMarket.SellLand(world, Ctx(world, sink));
+        double Held(Household h) => land.Where(p => p.Owner >= 0 && h.Members.Contains(new NpcId(p.Owner))).Sum(p => p.Hectares);
+        Assert.True(Held(heads[0]) > land[0].Hectares); // comprou mais de uma
+        Assert.All(world.Households, h => Assert.True(Held(h) <= TenureRules.Default.MaxHoldingHectares + 1e-6));
+        Assert.True(land.Where(p => p.Owner != HomeTitle.Commune).Select(p => p.Owner).Distinct().Count() >= 4);
+        Assert.Equal(coin, Coin(world));
+    }
+
     // ---------------------------------------------------------------- espólio
 
     [Fact]

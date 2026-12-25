@@ -264,9 +264,16 @@ internal static class HouseMarket
                     || world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child) continue;
                 double free = (npc.Wallet.Amount - VentureCapital.ReserveOf(world, venture, npc)) * (1 - npc.Personality.RiskAversion / 100.0);
                 if (free < price) continue;
-                // quem já tem terra pesa menos a próxima: ela não junta toda na mão do mais rico
+                // a família compra até o lote que uma família lavra, e quem já tem terra pesa menos a próxima: ela não junta toda na mão do mais rico
+                var home = npc.Household is { } h ? world.FindHousehold(h) : null;
                 int mine = 0;
-                foreach (var p in book.Parcels) if (p.Owner == npc.Id.Value) mine++;
+                double held = offered.Hectares;
+                foreach (var p in book.Parcels)
+                {
+                    if (p.Owner == npc.Id.Value) mine++;
+                    if (p.Owner == npc.Id.Value || (home is not null && p.Owner >= 0 && home.Members.Contains(new NpcId(p.Owner)))) held += p.Hectares;
+                }
+                if (held > offered.Hectares && held > rules.MaxHoldingHectares + 1e-9) continue; // a primeira parcela, sempre
                 free /= 1 + mine;
                 if (free <= most) continue;
                 most = free;
