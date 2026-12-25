@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
@@ -340,7 +341,9 @@ public sealed partial class MultiverseService
             if (sink is not null)
             {
                 clock.Tick(world, ms);
-                if (aside) Interlocked.Increment(ref _sliceLived);
+                if (!aside) return;
+                if (Interlocked.Increment(ref _sliceLived) == 1) Interlocked.Exchange(ref _livingBegan, Stopwatch.GetTimestamp());
+                HourAside?.Invoke();
                 return;
             }
             if (LastHour(world)) Quiet(); // #691: a virada do dia espera a fatia, como no laço

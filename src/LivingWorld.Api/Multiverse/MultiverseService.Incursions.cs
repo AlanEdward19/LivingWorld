@@ -284,8 +284,9 @@ public sealed partial class MultiverseService
         _mounting.Wait();
     }
 
-    /// <summary>O mundo aberto anda mais devagar enquanto a fatia vive ao lado, e nunca trava: cada hora dele dura ao menos <see cref="HourMs"/>. Se ao meio-dia ela está atrasada (a
-    /// primeira do processo, uma máquina lenta), as horas que faltam esperam cada uma a sua parte, até <see cref="HourLateMs"/>. Só a última hora do dia espera o que sobrar. Só regula o passo: o que o parado viveu chega ao registro na virada do dia,
+    /// <summary>O mundo aberto anda mais devagar enquanto a fatia vive ao lado, e nunca trava: cada hora dele dura ao menos <see cref="HourMs"/>. Se ao meio-dia ela ainda corre, as horas que
+    /// faltam esperam cada uma a sua parte, até <see cref="HourLateMs"/>. Se nem assim ela cabe no dia (uma máquina lenta), a espera se reparte desde já por todas as horas, até
+    /// <see cref="HourSlowMs"/>: vem em pedaços, e não inteira na última hora, que só espera o que ainda sobrar. Só regula o passo: o que o parado viveu chega ao registro na virada do dia,
     /// seja qual for a máquina.</summary>
     private bool Behind(WorldState world)
     {
@@ -293,24 +294,32 @@ public sealed partial class MultiverseService
         long hours = world.Calendar.HoursPerDay, total = world.CurrentDate.TotalHours, hour = total % hours;
         if (hour == hours - 1) return true;
         if (_hourOpen == total) return false;
-        if (Stopwatch.GetElapsedTime(_openedAt).TotalMilliseconds < (hour * 2 < hours ? HourMs : Math.Clamp(LeftMs(hours) * Slack / (hours - 1 - hour), HourMs, HourLateMs))) return true;
+        if (Stopwatch.GetElapsedTime(_openedAt).TotalMilliseconds < HourFor(LeftMs(hours) / (hours - 1 - hour), early: hour * 2 < hours)) return true;
         (_hourOpen, _openedAt) = (total, Stopwatch.GetTimestamp());
         return false;
     }
+
+    /// <summary>Quanto dura esta hora, com <paramref name="share"/> ms do que falta para cada hora que resta.</summary>
+    private static double HourFor(double share, bool early) =>
+        share > HourLateMs ? Math.Min(share, HourSlowMs) : early ? HourMs : Math.Clamp(share * Slack, HourMs, HourLateMs);
 
     /// <summary>Quanto ainda falta, em tempo real, do que a virada de hoje pôs ao lado do mundo: o save dela e a fatia que só começa depois dele, ou o resto da fatia.</summary>
     private double LeftMs(long hours)
     {
         if (_turn is { } turn) return Math.Max(0, _saveTookMs - Stopwatch.GetElapsedTime(turn.Began).TotalMilliseconds) + turn.SliceMs;
         double spent = Stopwatch.GetElapsedTime(_sliceBegan).TotalMilliseconds, lived = Interlocked.Read(ref _sliceLived) / (double)Math.Max(1, _sliceDays * hours);
-        return Math.Max(0, (lived > 0 ? spent / lived : Math.Max(_sliceTookMs, spent * 2)) - spent);
+        if (lived < 0.1) return Math.Max(0, Math.Max(_sliceTookMs, spent * 2) - spent); // cedo demais para medir o passo dela: vale o que a anterior levou
+        return Stopwatch.GetElapsedTime(Interlocked.Read(ref _livingBegan)).TotalMilliseconds * Math.Max(0, 1 - lived) / lived; // montar o mundo não conta como passo
     }
 
     private const double Slack = 1.5; // folga: a fatia que demora mais do que a anterior acaba antes da última hora; a que acaba cedo solta as horas que faltam
-    private const double HourMs = 40, HourLateMs = 120; // quanto uma hora do mundo aberto dura, no mínimo, com uma fatia ao lado, e com uma atrasada: abaixo do que se sente como travada
+    private const double HourMs = 40, HourLateMs = 120, HourSlowMs = 200; // quanto uma hora do mundo aberto dura, no mínimo, com uma fatia ao lado, com uma atrasada e com uma que não cabe no dia: abaixo do que se sente como travada
     private double _saveTookMs = 250; // quanto a última virada esperou o save do dia
     private double _sliceTookMs = 2500; // quanto levou a última fatia; a primeira, sem medida, conta como longa
-    private long _sliceBegan, _openedAt, _hourOpen;
+    private long _sliceBegan, _livingBegan, _openedAt, _hourOpen;
+
+    /// <summary>A cada hora vivida ao lado, para os testes: uma máquina lenta.</summary>
+    public Action? HourAside { get; set; }
 
     /// <summary>O processo caiu no meio de uma fatia: ela é vivida até onde ia, antes da próxima virada, como se nada tivesse acontecido.</summary>
     private void Resume()
