@@ -128,6 +128,8 @@ static func with_households(text: String, families: Array) -> String:
 		var head := '"Members":[%s]' % ",".join(members)
 		if String(family.get("settlement", "")) != "":
 			head = '"Settlement":%s,%s' % [JSON.stringify(String(family.settlement)), head]
+		if family.get("plan") is Dictionary: # #46: a casa desenhada
+			head += ',"Plan":' + emit(family.plan)
 		family_items.append("{" + head + "}")
 	var out := JsonRaw.set_member(text, "AuthoredHouseholds", "[" + ",".join(family_items) + "]")
 	if wants_appearance and JsonRaw.member(out, "Appearance") == "":
@@ -163,6 +165,8 @@ static func household_body(family: Dictionary) -> Dictionary:
 	var body := {"Members": members}
 	if String(family.get("settlement", "")) != "":
 		body["Settlement"] = String(family.settlement)
+	if family.get("plan") is Dictionary:
+		body["Plan"] = family.plan
 	return body
 
 
@@ -199,7 +203,10 @@ static func read_households(text: String) -> Array:
 				"personality": personality, "spouse": int(person.get("Spouse", -1)),
 				"mother": int(person.get("Mother", -1)), "father": int(person.get("Father", -1)),
 			})
-		families.append({"settlement": String(item.get("Settlement", "")), "members": members})
+		var family := {"settlement": String(item.get("Settlement", "")), "members": members}
+		if item.get("Plan") is Dictionary:
+			family["plan"] = item.Plan
+		families.append(family)
 	return families
 
 
@@ -288,7 +295,7 @@ static func with_trade(text: String, trade: Dictionary, known_skills: Array = []
 	for key in ["ProfessionBiases", "SkillBiases", "TransformationRules"]:
 		if not (dynamics.get(key) is Array):
 			dynamics[key] = []
-	var ids: Array = _int_list(text, "ProfessionIds")
+	var ids: Array = _whole_numbers(text, "ProfessionIds")
 	var id := int(trade.get("id", -1))
 	if id < 0:
 		id = 1
@@ -300,22 +307,22 @@ static func with_trade(text: String, trade: Dictionary, known_skills: Array = []
 		for other in known_skills + dynamics.SkillBiases.map(func(b): return int(b.get("SkillId", 0))):
 			skill = maxi(skill, int(other) + 1)
 
-	var bias := _entry(dynamics.ProfessionBiases, "ProfessionId", id)
+	var bias := _bias_of(dynamics.ProfessionBiases, "ProfessionId", id)
 	bias.merge({"Name": String(trade.name), "SkillId": skill}, true)
 	if String(trade.get("name_female", "")) != "":
 		bias.NameFemale = String(trade.name_female)
 	else:
 		bias.erase("NameFemale")
 	if String(trade.get("skill_name", "")) != "":
-		_entry(dynamics.SkillBiases, "SkillId", skill).merge({"Name": String(trade.skill_name), "Physical": bool(trade.get("physical", true)),
+		_bias_of(dynamics.SkillBiases, "SkillId", skill).merge({"Name": String(trade.skill_name), "Physical": bool(trade.get("physical", true)),
 			"LearnRate": float(trade.get("learn_rate", 1.0))}, true)
 	if not ids.has(id):
 		ids.append(id)
 	var out := JsonRaw.set_member(text, "ProfessionIds", emit(ids))
 	out = JsonRaw.set_member(out, "Dynamics", emit(dynamics))
 	if int(trade.get("location", 0)) > 0:
-		out = _with_entry(out, "LocationTypeByProfession", id, int(trade.location))
-	return _with_entry(out, "WageByProfession", id, int(trade.get("wage", 0)))
+		out = _with_number(out, "LocationTypeByProfession", id, int(trade.location))
+	return _with_number(out, "WageByProfession", id, int(trade.get("wage", 0)))
 
 
 ## Tira um ofício próprio e a habilidade dele, se nenhum outro ofício a usa.
@@ -330,7 +337,7 @@ static func without_trade(text: String, id: int) -> String:
 	dynamics.ProfessionBiases = dynamics.get("ProfessionBiases", []).filter(func(b): return int(b.ProfessionId) != id)
 	if not dynamics.ProfessionBiases.any(func(b): return int(b.get("SkillId", -1)) == skill):
 		dynamics.SkillBiases = dynamics.get("SkillBiases", []).filter(func(b): return int(b.SkillId) != skill or not b.has("LearnRate"))
-	var out := JsonRaw.set_member(text, "ProfessionIds", emit(_int_list(text, "ProfessionIds").filter(func(i): return i != id)))
+	var out := JsonRaw.set_member(text, "ProfessionIds", emit(_whole_numbers(text, "ProfessionIds").filter(func(i): return i != id)))
 	out = JsonRaw.set_member(out, "Dynamics", emit(dynamics))
 	for key in ["LocationTypeByProfession", "WageByProfession"]:
 		var map = _parse(out, key)
@@ -356,12 +363,212 @@ static func with_emergent_trades(text: String, on: bool) -> String:
 	return JsonRaw.set_member(text, "EmergentTrades", emit(block))
 
 
-static func _int_list(text: String, key: String) -> Array:
+const NEW_BUILDING_SIDE := 8 ## o lado que se guarda para o prédio novo: cabe a planta em branco e folga para crescer
+
+
+## O canto de um lugar para um prédio novo: perto da primeira vila, fora do largo dela (#659: a praça não recebe prédio) e longe dos outros locais.
+## Água e rua quem confere é o servidor. Num mapa apertado demais, o canto do mapa.
+static func free_spot(text: String) -> Vector2i:
+	var values := read(text)
+	var layout = _parse(text, "CityLayout")
+	var square := int(layout.get("SquareRadiusCells", 5)) if layout is Dictionary else 5
+	var towns: Array = values.settlements.map(func(s): return Vector2i(int(s.x), int(s.y)))
+	var center: Vector2i = towns[0] if not towns.is_empty() else Vector2i(values.width, values.height) / 2
+	var taken: Array = read_workplaces(text).map(func(w): return Rect2i(int(w.get("X", 0)), int(w.get("Y", 0)), NEW_BUILDING_SIDE, NEW_BUILDING_SIDE))
+	for town in towns:
+		taken.append(Rect2i(town, Vector2i.ONE).grow(square + 1))
+	for distance in range(square + 2, maxi(values.width, values.height)):
+		for step in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+			var spot := Rect2i(center + step * distance, Vector2i(NEW_BUILDING_SIDE, NEW_BUILDING_SIDE))
+			if Rect2i(1, 1, values.width - 2, values.height - 2).encloses(spot) and not taken.any(func(other): return other.intersects(spot)):
+				return spot.position
+	return Vector2i.ZERO
+
+
+# --- modelos do criador (#46) ------------------------------------------------------
+
+## O bloco de uma família, o mesmo texto que `with_households` põe no cenário (é o que o modelo guarda). Sem o assentamento: ele é do mundo, não da família.
+static func family_block(family: Dictionary) -> String:
+	var alone := family.duplicate()
+	alone["settlement"] = ""
+	var list := JsonRaw.member(with_households("{}", [alone]), "AuthoredHouseholds")
+	return list.substr(1, list.length() - 2)
+
+
+## A família de um modelo, no formato de `with_households`; vazio se o texto não é uma família.
+static func family_from_block(block: String) -> Dictionary:
+	var families := read_households('{"AuthoredHouseholds":[%s]}' % block)
+	return families[0] if families.size() == 1 else {}
+
+
+# --- poderes próprios (#46): `Extraordinary.Descriptors` do cenário -----------------
+
+## Os poderes que a pessoa pode mexer: os de fábrica (`factory_powers`) ficam de fora.
+static func read_powers(text: String) -> Array:
+	return _powers(text).own
+
+
+## Os poderes que o próprio mundo usa: as origens (`Extraordinary.Origins`: corpo, exposição, objeto, treino) os citam pelo nome. Tirar ou renomear um
+## deixaria a origem apontando para o vazio, e o mundo não abriria.
+static func factory_powers(text: String) -> Array:
+	return _powers(text).factory
+
+
+static func _powers(text: String) -> Dictionary:
+	var block = _parse(text, "Extraordinary")
+	var out := {"factory": [], "own": []}
+	if block is Dictionary:
+		var cited := {}
+		_cited(block.get("Origins"), cited)
+		for power in block.get("Descriptors", []):
+			out["factory" if cited.has(String(power.Id)) else "own"].append(power)
+	return out
+
+
+## Todo nome sob "Power" ou "Powers", em qualquer profundidade.
+static func _cited(node: Variant, into: Dictionary) -> void:
+	if node is Array:
+		for item in node:
+			_cited(item, into)
+	elif node is Dictionary:
+		for key in node:
+			if key == "Power":
+				into[String(node[key])] = true
+			elif key == "Powers":
+				for id in node[key]:
+					into[String(id)] = true
+			else:
+				_cited(node[key], into)
+
+
+## Troca os poderes da pessoa; os de fábrica e o resto do bloco ficam como estavam, no texto em que vieram. O bloco nasce ligado com o primeiro poder
+## e sai com o último: `Enabled: false` escrito aqui brigaria com um pacote que traz poderes. Sem mudança, o texto volta igual.
+static func with_powers(text: String, powers: Array) -> String:
+	var now := _powers(text)
+	if emit(powers) == emit(now.own):
+		return text
+	var all: Array = now.factory + powers
+	var raw := JsonRaw.member(text, "Extraordinary")
+	if raw == "":
+		return JsonRaw.set_member(text, "Extraordinary", emit({"Enabled": true, "Descriptors": all}))
+	if all.is_empty() and _parse(text, "Extraordinary").keys().all(func(key): return key in ["Enabled", "Descriptors"]):
+		return JsonRaw.remove_member(text, "Extraordinary")
+	raw = JsonRaw.set_member(raw, "Descriptors", emit(all))
+	if not all.is_empty():
+		raw = JsonRaw.set_member(raw, "Enabled", "true")
+	return JsonRaw.replace_member(text, "Extraordinary", raw)
+
+
+## De onde vêm os poderes que não são da pessoa, para a tela: "fábrica", os pacotes escolhidos, ou vazio.
+static func powers_from(text: String, packs: String) -> String:
+	return ", ".join(PackedStringArray((["fábrica"] if not factory_powers(text).is_empty() else []) + ([packs] if packs != "" else [])))
+
+
+# --- tipos de prédio próprios (#46) -------------------------------------------------
+
+const FIRST_OWN_TYPE := 100 ## acima dos tipos que os cenários de fábrica usam
+
+
+## [{id, name, furnishings: [móvel], rooms: [cômodo], recipe: {o que produz}}]
+static func read_building_types(text: String) -> Array:
+	var own: Array = _place_names(text).filter(func(item): return int(item.Id) >= FIRST_OWN_TYPE)
+	var furnishings = _parse(text, "Furnishings")
+	var rooms = _parse(text, "Rooms")
+	var plans: Dictionary = rooms.get("plans", {}) if rooms is Dictionary else {}
+	var recipes := read_recipes(text)
+	var out: Array = []
+	for item in own:
+		var key := str(int(item.Id))
+		out.append({"id": int(item.Id), "name": String(item.Name),
+			"furnishings": furnishings.get(key, []) if furnishings is Dictionary else [], "rooms": plans.get(key, []), "recipe": recipes.get(key, {})})
+	return out
+
+
+## O que cada tipo de local produz (`Recipes`), pelo número do tipo em texto. Local sem receita não dá renda, e ninguém o prefere a outro emprego.
+static func read_recipes(text: String) -> Dictionary:
+	var parsed = _parse(text, "Recipes")
+	return parsed if parsed is Dictionary else {}
+
+
+## Os nomes de tipo de local que o cenário declara (`Descriptors.LocationType`), os de fábrica e os da pessoa.
+static func _place_names(text: String) -> Array:
+	var names = _parse(text, "Descriptors")
+	var places = names.get("LocationType") if names is Dictionary else null
+	return places if places is Array else []
+
+
+static func _with_place_names(text: String, places: Array) -> String:
+	var names := JsonRaw.member(text, "Descriptors")
+	if names == "":
+		return JsonRaw.set_member(text, "Descriptors", emit({"LocationType": places}))
+	return JsonRaw.replace_member(text, "Descriptors", JsonRaw.set_member(names, "LocationType", emit(places)))
+
+
+## Põe ou troca um tipo (`id` < 0 = novo): o nome em `Descriptors.LocationType`, a mobília em `Furnishings` e os cômodos em `Rooms.plans`, os blocos que o motor já lê.
+static func with_building_type(text: String, type: Dictionary) -> String:
+	var ids: Array = _whole_numbers(text, "LocationTypeIds")
+	var id := int(type.get("id", -1))
+	if id < 0:
+		id = FIRST_OWN_TYPE
+		for other in Array(building_types(text)) + read_building_types(text).map(func(t): return t.id):
+			id = maxi(id, int(other) + 1)
+	# lista vazia quer dizer "qualquer tipo": pôr só este nela proibiria todos os outros
+	if not ids.is_empty() and not (id in ids):
+		ids.append(id)
+	var out := JsonRaw.set_member(text, "LocationTypeIds", emit(ids))
+	var places: Array = _place_names(text)
+	var at := places.find_custom(func(item): return int(item.Id) == id)
+	if at < 0:
+		places.append({"Id": id, "Name": String(type.name)})
+	else:
+		places[at].Name = String(type.name)
+	out = _with_place_names(out, places)
+	out = _with_entry(out, "Furnishings", "", str(id), type.get("furnishings", []))
+	out = _with_entry(out, "Recipes", "", str(id), type.get("recipe", {}))
+	return _with_entry(out, "Rooms", "plans", str(id), type.get("rooms", []))
+
+
+static func without_building_type(text: String, id: int) -> String:
+	var ids: Array = _whole_numbers(text, "LocationTypeIds")
+	var kept := ids.filter(func(other): return int(other) != id)
+	var out := JsonRaw.set_member(text, "LocationTypeIds", emit(ids if kept.is_empty() else kept)) # vazia passaria a valer "qualquer tipo"
+	out = _with_place_names(out, _place_names(text).filter(func(item): return int(item.Id) != id))
+	out = _with_entry(out, "Furnishings", "", str(id), null)
+	out = _with_entry(out, "Recipes", "", str(id), null)
+	return _with_entry(out, "Rooms", "plans", str(id), null)
+
+
+## O bloco de um tipo de prédio, como o modelo o guarda.
+static func building_type_block(type: Dictionary) -> String:
+	var block := {"Name": String(type.name), "Furnishings": type.get("furnishings", []), "Rooms": type.get("rooms", [])}
+	if not type.get("recipe", {}).is_empty():
+		block["Recipe"] = type.recipe
+	return emit(block)
+
+
+## Uma entrada de tabela do cenário (`Furnishings["100"]`, `Rooms.plans["100"]`); lista vazia ou nula tira a entrada (vale a padrão do lugar).
+static func _with_entry(text: String, block: String, table: String, key: String, value: Variant) -> String:
+	var root = _parse(text, block)
+	if not (root is Dictionary):
+		root = {}
+	var entries: Dictionary = root if table == "" else root.get(table, {})
+	if (value is Array or value is Dictionary) and not value.is_empty():
+		entries[key] = value
+	elif entries.has(key):
+		entries.erase(key)
+	else:
+		return text
+	if table != "":
+		root[table] = entries
+	return JsonRaw.set_member(text, block, emit(root))
+
+
+static func _whole_numbers(text: String, key: String) -> Array:
 	var parsed = _parse(text, key)
 	return parsed.map(func(v): return int(v)) if parsed is Array else []
 
 
-static func _entry(list: Array, key: String, id: int) -> Dictionary:
+static func _bias_of(list: Array, key: String, id: int) -> Dictionary:
 	for item in list:
 		if int(item.get(key, -1)) == id:
 			return item
@@ -370,9 +577,67 @@ static func _entry(list: Array, key: String, id: int) -> Dictionary:
 	return fresh
 
 
-static func _with_entry(text: String, key: String, id: int, value: int) -> String:
+static func _with_number(text: String, key: String, id: int, value: int) -> String:
 	var map = _parse(text, key)
 	if not (map is Dictionary):
 		map = {}
 	map[str(id)] = value
 	return JsonRaw.set_member(text, key, emit(map))
+
+
+# --- catálogo do lugar, para os editores (#46) ---------------------------------------
+
+## Quem trabalha num tipo de prédio: os ofícios de `LocationTypeByProfession`.
+static func trades_at(text: String, type_id: int) -> Array[int]:
+	var out: Array[int] = []
+	var by_trade = _parse(text, "LocationTypeByProfession")
+	for id in by_trade if by_trade is Dictionary else {}:
+		if int(by_trade[id]) == type_id:
+			out.append(int(id))
+	return out
+
+
+static func trade_place(text: String, profession: int) -> int:
+	var by_trade = _parse(text, "LocationTypeByProfession")
+	return int(by_trade.get(str(profession), -1)) if by_trade is Dictionary else -1
+
+
+static func with_trade_place(text: String, profession: int, type_id: int) -> String:
+	var by_trade = _parse(text, "LocationTypeByProfession")
+	if not (by_trade is Dictionary):
+		return text
+	by_trade[str(profession)] = type_id
+	return JsonRaw.set_member(text, "LocationTypeByProfession", emit(by_trade))
+
+
+## Os móveis do rascunho: id -> descritor. Só o que se põe numa casa (o que tem ponto de uso ou aparece na mobília de algum tipo).
+static func furniture(text: String) -> Dictionary:
+	var placed := {}
+	var furnishings = _parse(text, "Furnishings")
+	if furnishings is Dictionary:
+		for list in furnishings.values():
+			for id in list if list is Array else []:
+				placed[String(id)] = true
+	var out := {}
+	var objects = _parse(text, "Objects")
+	for descriptor in objects if objects is Array else []:
+		if placed.has(String(descriptor.get("id", ""))) or not (descriptor.get("usePoints", []) as Array).is_empty():
+			out[String(descriptor.id)] = descriptor
+	return out
+
+
+const OBJECT_TEXT := {"table": "Mesa", "bench": "Banco", "crate": "Caixote", "barrel": "Barril", "counter": "Balcão", "shelf": "Prateleira",
+	"bed": "Cama", "chest": "Baú", "anvil": "Bigorna"} ## os do catálogo mais simples, que não trazem nome
+
+
+static func piece_name(catalog: Dictionary, id: String) -> String:
+	return String(catalog.get(id, {}).get("name", OBJECT_TEXT.get(id, id)))
+
+
+## Os tipos de cômodo do rascunho.
+static func room_kinds(text: String) -> Array[String]:
+	var out: Array[String] = []
+	var rooms = _parse(text, "Rooms")
+	for kind in rooms.get("kinds", []) if rooms is Dictionary else []:
+		out.append(String(kind.id))
+	return out

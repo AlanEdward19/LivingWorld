@@ -2,7 +2,7 @@ extends RefCounted
 ## Roteiro de capturas do MENU (o `--steps` comum pula o menu e vai ao mundo). Começa com `menu`:
 ##   godot --path client/godot -- --steps "menu;wait:2;shot:/tmp/titulo.png;new;wait:2;step:3;wait:2;shot:/tmp/mapa.png;quit"
 ## Passos: menu · wait:s · shot:caminho · size:LxA · new (Novo mundo) · step:N (passo do Novo mundo) · surprise · period:id (#529) · pack:id (#106, escolhe um pacote) ·
-##         custom (Personalizar) · trade[:Nome] (#96: um ofício próprio nele) · worlds (Meus mundos) · options[:aba] · volume:N e prefs (#587) · offline (tela sem mundo ligado) · loading ·
+##         custom (Personalizar) · trade[:Nome] (#96: um ofício próprio nele) · creator-* (#46: os editores do criador, ver dev/creator_steps.gd) · worlds (Meus mundos) · options[:aba] · volume:N e prefs (#587) · offline (tela sem mundo ligado) · loading ·
 ##         opened (#546: ms do motor até o menu montado e até o 1º quadro desenhado) ·
 ##         novsync · perf:S[,rótulo] (#575: quadros do menu por S s, pelo relógio) ·
 ##         play (entra no mundo; os passos seguintes são do jogo, ver dev_steps.gd) · quit.
@@ -14,6 +14,7 @@ extends RefCounted
 
 ## #546: lidos só no passo que os usa: assim `menu;opened` mede a mesma partida do jogador.
 const DEV_STEPS := "res://Scenes/dev_steps.gd"
+const CREATOR_STEPS := "res://Scenes/dev/creator_steps.gd" ## #46: family, plan, powers e os cliques dos editores
 const REEL_STEPS := "res://Scenes/dev/reel_steps.gd" ## #591: rec, cut, snap e createplay da gravação de gameplay
 static var reel: Callable = func(): return load(REEL_STEPS) ## os testes trocam
 
@@ -183,7 +184,9 @@ static func run(boot: Node, steps: Array) -> void:
 			"quit":
 				boot.quit_gracefully() # #542: o botão Sair do menu (desliga a API só se este cliente a ligou)
 			_: # #591: os passos da gravação; `createplay` abre o jogo e o resto do roteiro segue nele
-				if await reel.call().run_menu_step(boot, name, arg):
+				if name.begins_with("creator-"):
+					await load(CREATOR_STEPS).run(boot, name.trim_prefix("creator-"), arg)
+				elif await reel.call().run_menu_step(boot, name, arg):
 					_hand_meter(boot)
 					await load(DEV_STEPS).run(boot.app, steps.slice(i + 1))
 					return

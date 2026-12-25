@@ -100,3 +100,35 @@ func test_a_trade_someone_of_the_family_has_is_not_removed() -> void:
 	check(not wizard.professions.has(3) and not wizard.skills.has(21), "e os nomes dele também")
 	await tree.process_frame # os pedidos do último quadro terminam antes de a tela ir embora
 	wizard.free()
+
+
+## #46 e #96 escrevem o mesmo mapa (`LocationTypeByProfession`): o que um painel muda, o outro vê, e a próxima edição não desfaz.
+func test_a_trade_moved_to_an_own_building_type_stays_there() -> void:
+	var made: Array = await _panel()
+	var wizard = made[0]
+	var panel = made[1]
+	var types = wizard.custom.building_types
+	panel.add_trade()
+	types.add_type()
+	await tree.process_frame
+	var row: Node = panel.rows.get_child(0)
+	var place: OptionButton = panel._places[0][1]
+	check(place.get_item_index(100) >= 0, "o tipo novo entra na lista de lugares do ofício")
+	types.move_trade(3, 100)
+	eq(place.get_item_id(place.selected), 100, "a linha do ofício mostra o lugar novo")
+	var name_edit: LineEdit = row.find_child("name", true, false)
+	name_edit.text = "Oleiro"
+	name_edit.text_submitted.emit("Oleiro")
+	eq(WorldEditor.trade_place(wizard.draft, 3), 100, "trocar o nome depois não o tira de lá")
+	await tree.process_frame
+	check(Kit.find_button(types.rows, "Oleiro ✕") != null, "e o tipo de prédio mostra o nome novo")
+	types.remove_type(100)
+	name_edit.text = "Vidreiro"
+	name_edit.text_submitted.emit("Vidreiro")
+	check(WorldEditor.trade_place(wizard.draft, 3) in WorldEditor.building_types(wizard.draft), "nem o prende a um tipo que saiu: o mundo não nasceria")
+	eq(place.get_item_index(100), -1, "que também sai da lista")
+	await tree.process_frame
+	panel.remove_trade(3)
+	await tree.process_frame
+	eq(types.rows.get_child_count(), 0, "sem tipo próprio, sem linha")
+	wizard.free()

@@ -5,11 +5,14 @@ extends VBoxContainer
 ## motor), cada local de trabalho com o nome do seu tipo (nunca "tipo 1") e as vagas escritas por inteiro.
 
 signal family_requested()
+signal plan_requested(workplace: int) ## #46
+signal powers_requested()
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const WorldEditor := preload("res://Scenes/world_editor.gd")
 const PeriodArt := preload("res://Scenes/menu/period_art.gd")
 const TradesPanel := preload("res://Scenes/menu/trades_panel.gd") ## #96
+const BuildingTypesPanel := preload("res://Scenes/creator/building_types_panel.gd")
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 var wizard ## NewWorldWizard: dono do rascunho (draft, edit, refresh_preview)
@@ -22,6 +25,8 @@ var longevity_spin: SpinBox
 var settlement_rows: VBoxContainer
 var building_rows: VBoxContainer
 var trades: TradesPanel
+var building_types: BuildingTypesPanel ## #46
+var power_label: Label
 var family_label: Label
 var preview_rect: TextureRect
 var touchup_check: CheckButton
@@ -53,8 +58,13 @@ func _ready() -> void:
 	trades = TradesPanel.new()
 	trades.wizard = wizard
 	left.add_child(trades)
+	building_types = BuildingTypesPanel.new()
+	building_types.wizard = wizard
+	left.add_child(building_types)
 	family_label = Kit.text("", left, 14)
 	Kit.button("Criar famílias e pessoas…", left, func(): family_requested.emit())
+	power_label = Kit.text("", left, 14)
+	Kit.button("Criar poderes…", left, func(): powers_requested.emit())
 	preview_rect = TextureRect.new()
 	preview_rect.custom_minimum_size = Vector2(320, 240)
 	preview_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -125,8 +135,13 @@ func sync() -> void:
 	selected_settlement = clampi(selected_settlement, 0, maxi(values.settlements.size() - 1, 0))
 	for i in values.settlements.size():
 		_settlement_row(i, values.settlements[i], values)
+	building_types.sync()
 	_sync_buildings(values)
 	trades.sync()
+	var powers: int = WorldEditor.read_powers(wizard.draft).size()
+	var others: String = WorldEditor.powers_from(wizard.draft, wizard.pack_picker.names_with("Extraordinary"))
+	power_label.text = "Este mundo nasce sem poderes." if powers == 0 and others == "" else \
+		" ".join([NumText.count(powers, "poder criado por você.", "poderes criados por você.") if powers > 0 else "", "Já vêm os poderes de %s." % others if others != "" else ""]).strip_edges()
 	var family_count: int = WorldEditor.read_households(wizard.draft).size()
 	family_label.text = "%s por você; as sorteadas continuam (zere as pessoas do começo para ficar só com as suas)." % NumText.count(family_count, "família criada", "famílias criadas") if family_count > 0 else ""
 	touchup_check.set_pressed_no_signal(wizard.touchup_after)
@@ -161,6 +176,11 @@ func _settlement_row(index: int, entry: Dictionary, values: Dictionary) -> void:
 	row.add_child(remove)
 
 
+## Só a lista dos locais de trabalho (um tipo de prédio mudou de nome, nasceu ou saiu).
+func sync_buildings() -> void:
+	_sync_buildings(WorldEditor.read(wizard.draft))
+
+
 func _sync_buildings(values: Dictionary) -> void:
 	for child in building_rows.get_children():
 		child.queue_free()
@@ -181,7 +201,15 @@ func _sync_buildings(values: Dictionary) -> void:
 			spin.set_value_no_signal(PeriodArt.meters(int(list[i].get(axis, 0))))
 			spin.value_changed.connect(func(v: float): _change_building(i, {axis: cells_of(v)}))
 			row.add_child(spin)
+		var drawn: bool = list[i].get("Plan") is Dictionary
+		var plan := Button.new()
+		plan.text = "Planta ✎" if drawn else "Planta…"
+		plan.tooltip_text = "Planta desenhada por você; as vagas são os postos de trabalho dela" if drawn else "Desenhar o prédio por dentro"
+		plan.disabled = list[i].get("NoBuilding", false) == true # a feira na rua não tem prédio para desenhar
+		plan.pressed.connect(func(): plan_requested.emit(i))
+		row.add_child(plan)
 		var vacancies := SpinBox.new()
+		vacancies.visible = not drawn or list[i].has("MaxVacancies") # na planta com postos de trabalho, as vagas são os postos
 		vacancies.min_value = 1
 		vacancies.max_value = 500
 		vacancies.suffix = "vagas"
@@ -203,15 +231,33 @@ func _change_building(index: int, changes: Dictionary) -> void:
 		wizard.edit(WorldEditor.with_workplaces(wizard.draft, list))
 
 
+## #46: põe a planta desenhada no local de trabalho (vazia = volta à que o jogo escolhe). Com postos de trabalho na planta, as vagas são eles.
+func set_plan(index: int, plan: Dictionary, posts: int = 0) -> void:
+	var list: Array = WorldEditor.read_workplaces(wizard.draft)
+	if index >= list.size():
+		return
+	if plan.is_empty():
+		list[index].erase("Plan")
+	else:
+		list[index]["Plan"] = plan
+	if posts > 0 and not plan.is_empty():
+		list[index].erase("MaxVacancies")
+	elif not list[index].has("MaxVacancies"): # sem posto de trabalho na planta, quem diz as vagas é a pessoa
+		list[index]["MaxVacancies"] = 6
+	wizard.edit(WorldEditor.with_workplaces(wizard.draft, list))
+	sync()
+
+
 func _add_building() -> void:
 	var list: Array = WorldEditor.read_workplaces(wizard.draft)
-	var values: Dictionary = WorldEditor.read(wizard.draft)
 	var types: Array[int] = WorldEditor.building_types(wizard.draft)
 	if types.is_empty():
 		wizard.show_error("Este cenário não tem tipos de local de trabalho.")
 		return
 	var clone: Dictionary = (list[0] as Dictionary).duplicate(true) if not list.is_empty() else {"Treasury": 100000, "Stock": {}, "Prices": {}}
-	clone.merge({"LocationTypeId": types[0], "X": values.width / 2, "Y": values.height / 2, "MaxVacancies": 6}, true)
+	clone.erase("Plan")
+	var spot: Vector2i = WorldEditor.free_spot(wizard.draft)
+	clone.merge({"LocationTypeId": types[0], "X": spot.x, "Y": spot.y, "MaxVacancies": 6}, true)
 	list.append(clone)
 	wizard.edit(WorldEditor.with_workplaces(wizard.draft, list))
 	sync()

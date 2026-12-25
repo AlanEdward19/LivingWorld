@@ -19,7 +19,8 @@ public sealed record DesignListing(int Id, bool Lost, bool Works, int Knowers, i
 public sealed record MaterialLookView(int Id, string Color, double Finish, double Grain, double Conductivity);
 
 /// <summary>Contrato de <c>GET /designs/{id}</c> (AD-141): partes, materiais e o que o avaliador mediu; lápide = só a proveniência e
-/// (AD-143) <c>Accounts</c>, quantos fatos e relatos da história falavam dele quando se perdeu, e <c>LostTick</c>.</summary>
+/// (AD-143) <c>Accounts</c>, quantos fatos e relatos da história falavam dele quando se perdeu, e <c>LostTick</c>. #47 (ADR-0081):
+/// <c>UsePoints</c> e <c>Measures</c> são a descrição de <see cref="DesignObjects"/>; ausentes se o design não funciona ou é lápide.</summary>
 /// <param name="Name">#61: como o povo que a descobriu a chama; nulo sem o bloco <c>EmergentNames</c>.</param>
 /// <param name="VariationOf">#61: a invenção de que esta é variação; 0 = é uma invenção própria.</param>
 public sealed record DesignView(
@@ -28,7 +29,11 @@ public sealed record DesignView(
     bool Works, string Failure, int SpeedMmS, long PayloadKg, int DraftMm, int MetacentricMm, int Knowers, int Items,
     int Accounts = 0, long LostTick = 0, string Function = "crossing", HoldsView? Holds = null, PreparationView? Preparation = null,
     long AudibleM = 0, IReadOnlyList<DesignAncestorView>? Lineage = null,
-    string? Name = null, int VariationOf = 0);
+    string? Name = null, int VariationOf = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<LivingWorld.Domain.Objects.ObjectUsePoint>? UsePoints = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<LivingWorld.Domain.Objects.ObjectEffect>? Measures = null);
 
 /// <summary>#187: um elo da cadeia de invenções: a peça, quem a concebeu, quando, a partir de qual (0 = de nenhuma) e o que ela resolve.</summary>
 public sealed record DesignAncestorView(int Id, long InventorId, long Tick, int ParentId, string Function);
@@ -77,18 +82,15 @@ public static class DesignQuery
         }
 
         var perf = ledger.PerformanceOf(design, rules);
-        var parts = design.Parts.Select(View).ToList();
-        var materials = design.Parts.SelectMany(p => new[] { (int)p.Material, p.Coating }).Where(m => m > 0).Distinct().Order()
-            .Select(m => rules.Material(m)).OfType<MaterialSpec>()
-            .Select(m => new MaterialLookView(m.Id, string.Create(CultureInfo.InvariantCulture, $"#{m.ColorRgb:x6}"),
-                m.FinishPm / 1000.0, m.GrainPm / 1000.0, m.ConductivityPm / 1000.0))
-            .ToList();
+        var parts = PartsOf(design);
+        var materials = LooksOf(design, rules);
         int knowers = ledger.Known.Count(k => k.DesignId == id && world.FindNpc(new NpcId(k.NpcId)) is { IsAlive: true });
         int items = ledger.Items.Count(i => i.DesignId == id);
         bool carry = ledger.FunctionOf(id) == CarryInvention.Function;
         bool haul = ledger.FunctionOf(id) == HaulInvention.Function;
         Sounding? sound = ledger.FunctionOf(id) == SignalInvention.Function && rules.Signals is { } signals ? PhysicsEvaluator.Sound(design.Parts, rules, signals) : null;
         var held = carry ? ledger.ContainmentOf(design, rules) : default;
+        var described = DesignObjects.Describe(design, ledger.FunctionOf(id), rules);
         var failure = haul ? ledger.HaulageOf(design, rules).Failure : carry ? held.Failure
             : sound is { } heard ? heard.Failure : perf.Failure;
         return Result<DesignView>.Ok(new DesignView(
@@ -97,7 +99,8 @@ public static class DesignQuery
             perf.DraftMm, perf.MetacentricMm, knowers, items, Function: FunctionName(ledger.FunctionOf(id)),
             Holds: carry ? new HoldsView(held.InnerMl, held.WatertightMl, held.MassG, held.CapacityG, held.Worn) : null,
             AudibleM: sound?.RangeM ?? 0, Lineage: Lineage(ledger, design),
-            VariationOf: ledger.IsVariation(id) ? ledger.RootOf(id) : 0));
+            VariationOf: ledger.IsVariation(id) ? ledger.RootOf(id) : 0,
+            UsePoints: described?.UsePoints, Measures: described?.Effects));
     }
 
     /// <summary>#187: a cadeia de quem veio de quem, da peça até a primeira que ainda se conhece (ou a sua lápide); nula se não veio de outra.</summary>
@@ -116,6 +119,17 @@ public static class DesignQuery
         return chain;
     }
 
+    /// <summary>As partes do design para desenhar, na ordem dele.</summary>
+    internal static IReadOnlyList<DesignPartView> PartsOf(Design design) => design.Parts.Select(View).ToList();
+
+    /// <summary>A aparência de cada material (e revestimento) que o design usa, por id.</summary>
+    internal static IReadOnlyList<MaterialLookView> LooksOf(Design design, InventionRules rules) =>
+        design.Parts.SelectMany(p => new[] { (int)p.Material, p.Coating }).Where(m => m > 0).Distinct().Order()
+            .Select(m => rules.Material(m)).OfType<MaterialSpec>()
+            .Select(m => new MaterialLookView(m.Id, string.Create(CultureInfo.InvariantCulture, $"#{m.ColorRgb:x6}"),
+                m.FinishPm / 1000.0, m.GrainPm / 1000.0, m.ConductivityPm / 1000.0))
+            .ToList();
+
     private static string FunctionName(Preparation p) => p.Target == ChemistryRules.Fertility ? "contraceptive" : "remedy";
 
     private static DesignView Of(WorldState world, ChemistryLedger ledger, Preparation p, ChemistryRules rules)
@@ -129,7 +143,7 @@ public static class DesignQuery
                 effect.EfficacyPm / 1000.0, effect.ToxicityPm / 1000.0, effect.Minutes, ledger.Users.Count(u => u.PreparationId == p.Id), p.ConfirmedTick is not null));
     }
 
-    private static string FunctionName(byte function) =>
+    internal static string FunctionName(byte function) =>
         function == SignalInvention.Function ? "signal" : function == HaulInvention.Function ? "haul" : function == CarryInvention.Function ? "carry" : "crossing";
 
     /// <summary>Funciona pela sonda da sua função: travessia, conter (AD-147) ou terra (AD-153).</summary>

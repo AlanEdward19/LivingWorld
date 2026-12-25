@@ -1077,15 +1077,25 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 ## #692: o que está de pé para o corpo em voo, o fio e as feridas, tirado do que foi desenhado: até onde a parede sobe e as peças do telhado.
 static func _tops(root: Node3D, cells: Dictionary, height: float, roof: Material, walls: Array) -> Dictionary:
 	var tiles: Array = []
+	var stacks: Array = [] # #953: a chaminé e o que mais há acima da parede: quem anda no telhado dá a volta
+	var fronts: Array = [] # e o que está encostado na fachada: quem sobe por ela passa por fora
 	var base := 0.0
-	for child in root.get_children():
+	var dress := root.get_node_or_null("Dress")
+	for child in root.get_children() + (dress.get_children() if dress != null else []):
 		if not child is MeshInstance3D:
 			continue
 		if child.material_override == roof and not child.mesh is BoxMesh: # pelo material: o Godot troca o nome das peças repetidas
 			tiles.append([child.mesh, child.transform])
 		elif child.material_override in walls and child.mesh is BoxMesh:
 			base = maxf(base, (child.transform * child.get_aabb()).end.y)
-	return {"cells": cells, "base": base if base > 0.0 else height, "tiles": tiles}
+		elif child.material_override in walls:
+			continue # a empena
+		elif cells.has(Vector2i(floori(child.position.x), floori(child.position.z))):
+			if child.position.y > height * 0.5:
+				stacks.append(child.transform * child.get_aabb())
+		elif child.get_parent() == dress:
+			fronts.append(child.transform * child.get_aabb())
+	return {"cells": cells, "base": base if base > 0.0 else height, "tiles": tiles, "top": height, "stacks": stacks, "fronts": fronts}
 
 
 ## #226: a parede de fora desenhada onde o motor diz (uma por aresta da borda, painel fino rente à borda por dentro) e a porta no vão que o motor
@@ -1311,7 +1321,7 @@ static func _smoke_at(points: PackedVector3Array) -> GPUParticles3D:
 	process.emission_point_texture = ImageTexture.create_from_image(image)
 	process.emission_point_count = points.size()
 	particles.process_material = process
-	particles.visibility_aabb = AABB(box.position - Vector3(1.5, 0.5, 1.5), box.size + Vector3(3.0, 5.0, 3.0))
+	particles.visibility_aabb = AABB(box.position - Vector3(6.0, 0.5, 6.0), box.size + Vector3(12.0, 5.0, 12.0)) # #926: o vento forte leva a fumaça a ~6 unidades
 	return particles
 
 
@@ -1328,11 +1338,11 @@ static func _smoke_process() -> ParticleProcessMaterial:
 	var shared: ParticleProcessMaterial = _smoke_shared.get_ref() if _smoke_shared != null else null
 	if shared == null:
 		var process := ParticleProcessMaterial.new()
-		process.direction = Vector3(0.3, 1, 0.1)
+		process.direction = Vector3.UP # #926: sem vento a fumaça sobe reta; `blow` a inclina pelo vento do motor
 		process.spread = 12.0
 		process.initial_velocity_min = 0.25
 		process.initial_velocity_max = 0.45
-		process.gravity = Vector3(0.12, 0.05, 0)
+		process.gravity = Vector3(0, SMOKE_LIFT, 0)
 		process.scale_min = 0.5
 		process.scale_max = 1.1
 		var curve := Curve.new()
@@ -1350,6 +1360,33 @@ static func _smoke_process() -> ParticleProcessMaterial:
 		_smoke_shared = weakref(process)
 		shared = process
 	return shared
+
+
+const SMOKE_LIFT := 0.05
+const SMOKE_NIGHT := 0.35 ## o brilho da fumaça à noite (de dia, 1): ela não tem luz própria
+var smoke_push := Vector2.ZERO ## testável: para onde o vento do motor leva a fumaça (`Look.wind_push`)
+
+
+## #926: o vento do motor na fumaça de todas as chaminés: ela sai inclinada e é levada. Só uniformes; nada é refeito.
+func blow(push: Vector2) -> void:
+	if push.is_equal_approx(smoke_push):
+		return
+	smoke_push = push
+	for process: ParticleProcessMaterial in [_smoke_process()] + batches.smoke_processes():
+		lean(process, push)
+
+
+static func lean(process: ParticleProcessMaterial, push: Vector2) -> void:
+	process.direction = Vector3(push.x * 2.0, 1.0, push.y * 2.0).normalized()
+	process.gravity = Vector3(push.x, SMOKE_LIFT, push.y)
+
+
+## A luz do dia (0 a 1): a fumaça escurece com a rua.
+func set_smoke_light(light: float) -> void:
+	var puff_material := _smoke_puff().material as StandardMaterial3D
+	var now := snappedf(lerpf(SMOKE_NIGHT, 1.0, clampf(light * 2.0, 0.0, 1.0)), 0.02)
+	if not is_equal_approx(puff_material.albedo_color.r, now):
+		puff_material.albedo_color = Color(now, now, now)
 
 
 static func _smoke_puff() -> SphereMesh:

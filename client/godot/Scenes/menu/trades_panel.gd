@@ -12,6 +12,7 @@ const MAX_WAGE := 10000
 var wizard ## NewWorldWizard: dono do rascunho e dos nomes de ofício, habilidade e local
 var emerge_check: CheckButton
 var rows: VBoxContainer
+var _places: Array = [] ## [ofício da linha, seletor de lugar dela]
 
 
 func _ready() -> void:
@@ -34,10 +35,27 @@ func sync() -> void:
 	emerge_check.set_pressed_no_signal(WorldEditor.trades_emerge(wizard.draft))
 	for child in rows.get_children():
 		child.queue_free()
+	_places.clear()
 	for trade in WorldEditor.read_trades(wizard.draft):
 		wizard.professions[trade.id] = trade.name # a família criada à mão já pode ter este ofício
 		wizard.skills[trade.skill] = trade.skill_name if trade.skill_name != "" else wizard.skills.get(trade.skill, "")
 		_row(trade)
+
+
+## Os tipos de prédio mudaram (#46: nasceu, saiu, trocou de nome ou recebeu um ofício): relê onde cada um trabalha, sem refazer as linhas.
+## Sem isto a próxima edição da linha gravaria o lugar de antes.
+func sync_places() -> void:
+	for entry in _places:
+		entry[0].location = maxi(WorldEditor.trade_place(wizard.draft, int(entry[0].id)), 0)
+		_fill_place(entry[1], int(entry[0].location))
+
+
+func _fill_place(place: OptionButton, location: int) -> void:
+	place.clear()
+	for type_id in WorldEditor.building_types(wizard.draft):
+		place.add_item(wizard.workplace_name(type_id), type_id)
+	if place.item_count > 0:
+		place.select(maxi(place.get_item_index(location), 0))
 
 
 func add_trade() -> void:
@@ -51,6 +69,7 @@ func add_trade() -> void:
 func apply(trade: Dictionary) -> void:
 	wizard.edit(WorldEditor.with_trade(wizard.draft, trade, wizard.skills.keys()))
 	sync()
+	wizard.custom.building_types.sync()
 
 
 func remove_trade(id: int) -> void:
@@ -68,6 +87,7 @@ func remove_trade(id: int) -> void:
 	if skill >= WorldEditor.FIRST_OWN_SKILL and not WorldEditor.read_trades(wizard.draft).any(func(t): return t.skill == skill):
 		wizard.skills.erase(skill)
 	sync()
+	wizard.custom.building_types.sync()
 
 
 ## O salário do meio dos ofícios do lugar, para o novo não nascer nem rico nem pobre.
@@ -86,11 +106,9 @@ func _row(trade: Dictionary) -> void:
 	_text_field(first, trade, "name", "Ferreiro", "Nome do ofício")
 	_text_field(first, trade, "name_female", "Ferreira", "O nome quando é uma mulher (vazio: o jogo escreve)")
 	var place := OptionButton.new()
-	for type_id in WorldEditor.building_types(wizard.draft):
-		place.add_item(wizard.workplace_name(type_id), type_id)
+	_fill_place(place, int(trade.location))
+	_places.append([trade, place])
 	place.tooltip_text = "Onde este ofício trabalha"
-	if place.item_count > 0:
-		place.select(maxi(place.get_item_index(trade.location), 0))
 	place.item_selected.connect(func(index: int): _change(trade, {"location": place.get_item_id(index)}))
 	first.add_child(place)
 	var wage := SpinBox.new()
@@ -179,5 +197,9 @@ func _change(trade: Dictionary, changes: Dictionary) -> void:
 		return
 	wizard.edit(WorldEditor.with_trade(wizard.draft, trade, wizard.skills.keys()))
 	wizard.professions[trade.id] = trade.name
+	if changes.has("location"):
+		wizard.custom.building_types.sync()
+	elif changes.has("name"):
+		wizard.custom.building_types.rename_trade(int(trade.id))
 	if trade.skill_name != "":
 		wizard.skills[trade.skill] = trade.skill_name

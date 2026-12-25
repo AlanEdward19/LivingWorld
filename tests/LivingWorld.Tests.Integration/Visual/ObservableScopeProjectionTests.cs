@@ -118,6 +118,33 @@ public class ObservableScopeProjectionTests
         Assert.Equal((1, 3, 77), (seen.Carried.Single().ResourceId, seen.Carried.Single().Quantity, seen.Held!.DesignId));
     }
 
+    /// <summary>#47 (ADR-0081): a peça levada diz como o corpo a leva, e o design diz o ponto de uso e o que a sonda mediu; sem função que ande, os campos não saem.</summary>
+    [Fact]
+    public void The_held_piece_says_how_it_is_carried_and_the_design_what_it_measures()
+    {
+        var (world, scope, npc) = CityWorld();
+        if (world.Invention is null) world.UseInvention(InventionRules.Default);
+        var rules = world.InventionRules!;
+        var part = rules.Materials.Where(m => !m.CoatingOnly && m.ImpermeabilityPm >= rules.WatertightPm)
+            .Select(m => LivingWorld.Simulation.Invention.CarryInvention.NeedSized(m, 3000)).OfType<DesignPart>().First(p => PhysicsEvaluator.Contain([p], rules).Works);
+        var pot = Design.Create([part], npc.Id.Value, 1, 0, 0, DesignOrigin.Invented);
+        var broken = Design.Create([part with { WallMm = 0 }], npc.Id.Value, 1, 0, 0, DesignOrigin.Invented);
+        var ledger = world.Invention!;
+        ledger.Designs.AddRange([pot, broken]);
+        ledger.CarryDesigns.Add(pot.Id);
+        ledger.Items.Add(new CraftedItem(9, pot.Id, npc.Household!.Value.Value, npc.City, 0, long.MaxValue, 900));
+        ledger.Held = [new HeldItem(npc.Id.Value, 9)];
+        ledger.Touch();
+
+        Assert.Equal("hold", ObservableOf(world, scope, npc.Id).Held!.Pose);
+        var view = LivingWorld.Simulation.Invention.DesignQuery.Of(world, pot.Id).Value!;
+        Assert.Equal("hold", Assert.Single(view.UsePoints!).Name);
+        Assert.Contains(view.Measures!, m => m is { Target: "payload-kg", Magnitude: > 0 });
+        string none = System.Text.Json.JsonSerializer.Serialize(LivingWorld.Simulation.Invention.DesignQuery.Of(world, broken.Id).Value);
+        Assert.DoesNotContain("UsePoints", none);
+        Assert.DoesNotContain("Measures", none);
+    }
+
     [Fact]
     public void Unchanged_world_yields_no_npc_upserts_in_the_delta()
     {
