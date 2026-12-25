@@ -30,11 +30,7 @@ public class MealsOut349Tests
     /// <summary>14 dias do sandbox; <paramref name="before"/>: o controle, sem a #349.</summary>
     private static Fortnight Live14(ulong seed, bool before = false) => Lived.GetOrAdd((seed, before), k => new Lazy<Fortnight>(() =>
     {
-        var run = Couple(body: false, 7, k.Item1, r =>
-        {
-            SandboxFixtures.WithoutFaith(r); // #305: quem vai à feira muda com a manhã de cada semente; em 48 sementes, 3,96 idas sem a fé e 3,79 com ela
-            if (k.Item2) SandboxFixtures.WithoutMealsOut349(r);
-        });
+        var run = Couple(body: false, 7, k.Item1, k.Item2 ? r => SandboxFixtures.WithoutMealsOut349(r) : null);
         var world = run.World;
         var trips = new List<Trip>();
         var seen = new HashSet<(long, long)>();
@@ -99,7 +95,7 @@ public class MealsOut349Tests
     [Fact]
     public void The_same_seed_lives_the_same_fortnight()
     {
-        var again = Couple(body: false, 7, 11, r => SandboxFixtures.WithoutFaith(r));
+        var again = Couple(body: false, 7, 11);
         Live(again, 14);
         Assert.Equal(WorldSnapshot.CanonicalHash(Live14(11).World), WorldSnapshot.CanonicalHash(again.World));
     }

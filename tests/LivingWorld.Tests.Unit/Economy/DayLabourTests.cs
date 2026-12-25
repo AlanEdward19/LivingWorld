@@ -359,6 +359,22 @@ public sealed class DayLabourTests
         Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.DayJobTaken && e.Payload.StartsWith($"{one.Id.Value}|", StringComparison.Ordinal));
     }
 
+    /// <summary>#208: quem está num ritual (trata, chamou ou é tratado) não é chamado por dia; acabado o ritual, sim.</summary>
+    [Fact]
+    public void Who_is_in_a_rite_is_not_called_until_it_ends()
+    {
+        var (world, _, free) = RichHouse();
+        var farm = world.Workplaces.First(w => w.LocationType.Id == 1);
+        world.FindCropAt(farm.Location)!.Ripen(world.CurrentDate.TotalHours, 1_000_000);
+        long ms = world.CurrentDate.TotalMilliseconds;
+        foreach (var npc in free) npc.SetBodyTask(new BodyTask(LivingWorld.Simulation.Players.PossessionTreatment.Action, ms, ms + 3 * WorldMillis.PerHour));
+        System().Tick(world, Ctx(world, new Sink()));
+        Assert.DoesNotContain(world.DayLabour?.Jobs ?? [], j => free.Any(n => n.Id.Value == j.Npc));
+        foreach (var npc in free) npc.SetBodyTask(null);
+        System().Tick(world, Ctx(world, new Sink()));
+        Assert.Contains(world.DayLabour!.Jobs, j => free.Any(n => n.Id.Value == j.Npc));
+    }
+
     /// <summary>#1258: a mãe presa não pega trabalho por dia, com o bebê na cela ou não; a mulher da casa que dá o peito ao bebê dela também não.
     /// Com a mãe em casa, ou com o bebê na cela, a outra segue livre para trabalhar.</summary>
     [Theory]

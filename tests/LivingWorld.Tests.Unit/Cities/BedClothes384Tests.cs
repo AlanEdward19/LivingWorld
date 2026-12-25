@@ -113,8 +113,11 @@ public class BedClothes384Tests
         {
             var run = Couple(body: false, 13, 275);
             var marcos = run.World.Npcs.Single(n => n.Name == "Marcos");
-            Assert.Equal(21, HomePlan.NextCommitment(run.World, marcos, Now(run))!.Value.Leave / WorldMillis.PerHour % 24);
-            long ready = Now(run) + 6 * WorldMillis.PerHour; // o varal deste dia
+            long Ready() => Now(run) + 6 * WorldMillis.PerHour; // o varal de um dia seco
+            bool TurnToday() => marcos.CurrentAction != ActionType.Sleep && HomePlan.NextCommitment(run.World, marcos, Now(run))!.Value.Leave == Now(run) + 8 * WorldMillis.PerHour; // de pé, e sai às 21 h de hoje
+            for (int day = 0; day < 14 && !(TurnToday() && Wardrobe.ReadyAt(run.World, marcos, Wardrobe.Rules(run.World)!, Now(run)) == Ready()); day++) Live(run, 1, _ => { });
+            Assert.True(TurnToday());
+            long ready = Ready();
             Assert.True(marcos.SetBuiltinNeedAtMs("sleep", 100, Now(run)));
             double fall = 100 - marcos.SleepNeed.ValueAtMs(ready);
             Assert.True(marcos.SetBuiltinNeedAtMs("sleep", Rhythm.Rules(run.World)!.Bed.NeverAbove + above + fall, Now(run)));

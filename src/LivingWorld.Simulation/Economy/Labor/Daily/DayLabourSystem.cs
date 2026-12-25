@@ -42,7 +42,7 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
             if (npc.Employer is not null || npc.ControllerId is not null || !DayWork.IsAdult(world, npc)) continue;
             if (SiteWork.WorkOf(world, npc) is not null || DayWork.JobOf(world, npc) is not null || DayWork.KeptFromIt(world, npc, now) is not null) continue;
             (idle ??= []).Add(npc);
-            if (SickBehavior.IsBedridden(world, npc.Id)) continue;
+            if (SickBehavior.IsBedridden(world, npc.Id) || npc.BodyTask is { Action: Players.PossessionTreatment.Action }) continue; // #208: no meio de um ritual ninguém o chama
             seekers ??= [];
             if (!seekers.TryGetValue(npc.City.Value, out var list)) seekers[npc.City.Value] = list = [];
             list.Add(npc);

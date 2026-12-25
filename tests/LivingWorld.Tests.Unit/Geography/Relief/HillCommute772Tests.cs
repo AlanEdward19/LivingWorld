@@ -1,6 +1,5 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Simulation.Behavior.Decision;
-using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Economy.Mining;
 

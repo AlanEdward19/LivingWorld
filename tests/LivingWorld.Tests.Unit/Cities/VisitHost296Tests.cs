@@ -75,13 +75,25 @@ public class VisitHost296Tests
     [Fact]
     public void Who_has_a_visit_does_not_go_out_for_a_stroll()
     {
-        var (run, visit, host) = Until("inside");
+        var run = Couple(body: false, 7, 275);
         var world = run.World;
         var plan = HomePlan.Of(world)!.Pastimes!;
-        bool CanGoOut() => plan.Items.Any(i => i.Outing is not null && PastimeOuting.Can(world, host, i, plan.LeaveSlackMin, Now(world)));
-        Assert.True(Visits.Receives(world, host));
-        Assert.False(CanGoOut());
-        world.Careers!.Visits!.Remove(visit);
-        Assert.True(CanGoOut(), "controle: sem a visita, na mesma hora, sairia");
+        int stayed = 0;
+        for (long stop = Now(world) + 7 * 24 * Hour; stayed < 5 && Now(world) < stop;)
+        {
+            run.Clock.Tick(world, 60_000);
+            foreach (var visit in world.Careers?.Visits?.Where(v => v.Stage == "inside").ToList() ?? [])
+            {
+                var host = world.FindNpc(new NpcId(visit.Host))!;
+                bool CanGoOut() => plan.Items.Any(i => i.Outing is not null && PastimeOuting.Can(world, host, i, plan.LeaveSlackMin, Now(world)));
+                Assert.True(Visits.Receives(world, host));
+                Assert.False(CanGoOut());
+                world.Careers!.Visits!.Remove(visit);
+                if (CanGoOut()) stayed++; // controle: sem a visita, neste mesmo minuto, sairia
+                world.Careers.Visits.Add(visit);
+            }
+        }
+
+        Assert.Equal(5, stayed);
     }
 }
