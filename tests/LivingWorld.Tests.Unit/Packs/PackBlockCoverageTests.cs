@@ -44,6 +44,7 @@ public class PackBlockCoverageTests
         ["ContinuityBonus"] = new("6", "\"ContinuityBonus\""),
         ["HomelessSleepEfficiency"] = new("0.6", "\"HomelessSleepEfficiency\""),
         ["StarvationSurvivalHours"] = new("900"),
+        ["SeekCompanyMaxCells"] = new("36"),
         ["MealTimeDeficit"] = new("36"),
         ["SleepRecoverPerHour"] = new("9"),
         ["SleepHungerFactor"] = new("0.4"),
@@ -182,6 +183,17 @@ public class PackBlockCoverageTests
         var error = PackFixtures.Refusal(PackFixtures.Village, PackFixtures.Pack("errado", """{"Invention":{"Chemistry":{"campoErrado":1}}}"""));
         Assert.StartsWith("pacote 'errado': ", error);
         Assert.Contains("Invention.Chemistry", error);
+        Assert.Contains("campoErrado", error);
+    }
+
+    [Fact]
+    public void A_pack_brings_the_optional_signals_of_invention()
+    {
+        var world = PackFixtures.World(PackFixtures.Village, PackFixtures.Pack("amostra", """{"Invention":{"Signals":{}}}""")).World;
+        Assert.NotNull(world.InventionRules!.Signals);
+        var error = PackFixtures.Refusal(PackFixtures.Village, PackFixtures.Pack("errado", """{"Invention":{"Signals":{"campoErrado":1}}}"""));
+        Assert.StartsWith("pacote 'errado': ", error);
+        Assert.Contains("Invention.Signals", error);
         Assert.Contains("campoErrado", error);
     }
 

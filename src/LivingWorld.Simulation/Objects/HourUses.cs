@@ -40,6 +40,18 @@ internal sealed class HourUses
             if (piece == task.Piece && mine.Use.Occupies && other.Use.Occupies || Doors.PrivateTogether(world, mine, other)) start = endMs;
         }
 
+        // #468: o uso de quem ainda não foi atendido neste tick (acaba dentro da hora, mas só entra na lista quando a vez dele chegar)
+        if (npc.Household is not { } h || world.FindHousehold(h) is not { } home) return start;
+        foreach (var id in home.Members)
+        {
+            if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true, BodyTask: { Action: ObjectUsage.Action, Doing: true, Use: { } use } open } || open.Building != task.Building || open.UntilMs <= start || open.UntilMs > now)
+                continue;
+            mine ??= ObjectUsage.Resolve(world, task.Building, task.Piece, useId).Value;
+            if (mine is null) return start;
+            if (ObjectUsage.Resolve(world, open.Building, open.Piece, use) is not { IsSuccess: true, Value: { } other }) continue;
+            if (open.Piece == task.Piece && mine.Use.Occupies && other.Use.Occupies || Doors.PrivateTogether(world, mine, other)) start = open.UntilMs;
+        }
+
         return start;
     }
 }

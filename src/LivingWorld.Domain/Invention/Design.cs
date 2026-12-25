@@ -11,7 +11,12 @@ public enum PartShape : byte { Box = 0, Cylinder = 1, Sphere = 2, Capsule = 3 }
 public enum JointKind : byte { Fixed = 0, Axle = 1, Hinge = 2, Slider = 3, Flexible = 4 }
 
 /// <summary>Como a pessoa chegou a conhecer um design.</summary>
-public enum DesignOrigin : byte { Invented = 0, Taught = 1, Copied = 2, ReverseEngineered = 3 }
+public enum DesignOrigin : byte
+{
+    Invented = 0, Taught = 1, Copied = 2, ReverseEngineered = 3,
+    /// <summary>#187: partiu de outra peça conhecida para outra necessidade, ou para superá-la (o pai diz qual).</summary>
+    Derived = 4
+}
 
 /// <summary>Uma parte primitiva (ADR-0045). Medidas em mm: <see cref="LengthMm"/> no eixo X; caixa usa largura (Y) e altura (Z);
 /// cilindro e cápsula têm diâmetro = <see cref="WidthMm"/>; esfera tem diâmetro = <see cref="LengthMm"/>. <see cref="WallMm"/> 0 =

@@ -167,6 +167,7 @@ public class PowerCombatTests
         var others = a.World.Npcs.Where(n => n.IsAlive && n.Id != a.Hero.Id && n.Id != a.Other.Id && n.AgeYears(a.World.CurrentDate) >= 18).Take(2).ToList();
         Place(a.World, others[0], new CellCoord(center.X, center.Y + 3)); // 4,5 m
         Place(a.World, others[1], new CellCoord(center.X, center.Y + 5)); // 7,5 m
+        a.ClearOutdoors(center, 9, others[0], others[1]); // sem a gente da lavoura ali: cada ferido a mais assusta a casa de quem dispara, e alguém dela reage
         others[0].SetHealth(100);
         others[1].SetHealth(100);
         Fire(a, "estouro", null, center);

@@ -1,7 +1,11 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Mechanics;
 
@@ -41,7 +45,7 @@ public sealed class TeleportMechanic : ExtraordinaryMechanic
         if (blocked is not null) return Result<PreparedMutation?>.Fail(blocked);
 
         return Result<PreparedMutation?>.Ok(new PreparedMutation(
-            declaration, _ => Move(target, destination, ctx.Tick.CurrentTick)));
+            declaration, _ => Move(world, ctx.Tick, target, destination)));
     }
 
     internal static string? DestinationError(WorldState world, CellCoord destination, Npc? occupantIgnore = null)
@@ -57,9 +61,16 @@ public sealed class TeleportMechanic : ExtraordinaryMechanic
         return null;
     }
 
-    internal static void Move(Npc npc, CellCoord destination, long tick)
+    /// <summary>O destino é sempre chão aberto (<see cref="DestinationError"/>): quem estava num prédio sai dele. #722: sem isso o corpo continuava no cômodo de
+    /// onde partiu para o alcance, a linha do disparo e o desenho. Quem estava no ar ou num telhado chega de pé no chão, e a viagem em curso acaba: a
+    /// altura e o arco eram do lugar de onde saiu. O trecho que já andou, paga (#872).</summary>
+    internal static void Move(WorldState world, TickContext ctx, Npc npc, CellCoord destination)
     {
-        if (npc.Interior is not null) npc.ExitBuilding(); // #614: o destino nunca é um prédio; sem sair, o corpo seguia lá dentro e a próxima viagem partia de lá
-        npc.MoveTo(destination, tick);
+        var road = BehaviorDecisionSystem.RoadOf(world, npc);
+        PowerMobility.Land(world, ctx, npc);
+        if (world.FineTime && npc.CurrentAction == ActionType.Travel) npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+        if (npc.Interior is not null) npc.ExitBuilding();
+        npc.MoveTo(destination, ctx.CurrentTick);
+        BehaviorDecisionSystem.PayRoad(world, ctx, npc, road);
     }
 }

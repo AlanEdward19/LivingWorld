@@ -102,6 +102,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PieceInvented] = "Alguém inventou uma peça que não existia",
             [WorldEventKind.PieceTrialFailed] = "Um protótipo não deu certo",
             [WorldEventKind.PieceCopied] = "Alguém aprendeu a fazer a peça de outra pessoa",
+            [WorldEventKind.HelpAsked] = "Uma casa mandou pedir socorro a quem mora longe",
+            [WorldEventKind.HelpHeard] = "Um pedido de socorro chegou a quem mora longe",
             [WorldEventKind.DesignLearned] = "Alguém aprendeu a fazer o que outro sabia",
             [WorldEventKind.UnwedPregnancy] = "Uma moça solteira apareceu grávida",
             [WorldEventKind.DesignSold] = "Alguém comprou uma coisa que outro fez",
@@ -132,6 +134,9 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.LeavingsCollected] = "Alguém recolheu o que outra pessoa deixou no caminho ao morrer",
             [WorldEventKind.StreetWorkStarted] = "Começou uma obra de calçamento na rua",
             [WorldEventKind.StreetWorkDone] = "Uma rua ficou calçada",
+            [WorldEventKind.DayJobTaken] = "Alguém sem emprego foi chamado para trabalhar por dia", // #172
+            [WorldEventKind.DayJobEnded] = "Um trato de trabalho por dia acabou",
+            [WorldEventKind.MovedForWork] = "Uma família partiu atrás de trabalho em outra cidade",
             [WorldEventKind.SiteWorkJoined] = "Alguém foi trabalhar de diarista numa obra",
             [WorldEventKind.SiteWorkLeft] = "Um diarista deixou a obra",
             [WorldEventKind.BuildWorkStarted] = "Começou uma obra: uma casa, uma oficina ou um prédio da cidade",
