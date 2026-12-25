@@ -38,9 +38,13 @@ para entrar na biografia; o começo fica no histórico da pessoa.
 ## Custo
 Fora da revisão, uma comparação de número por despertar. Nenhum despertar novo. A escolha olha a casa e os conhecidos uma vez por `ReviewDays`.
 
-## O que o dono decide
-O peso da família está em 0,5 (`FamilyWeight`: 0 é cada um por si, 1 é a casa mandar). O corpo do jogador aspira como qualquer um; vê-la e trocá-la na tela não
-está feito. A aspiração coletiva é das issues #116 e #117.
+## A vila com aspirações (medido)
+Em 80 vilas nunca usadas (seeds 301–380), dez anos: as vidas ficam mais diferentes em 76, e em 60 contando só quem ficou. Em 20 pares de cem anos ninguém some nem
+passa fome; o ano médio tem 9% menos gente, porque quem quer o ofício ou a oficina antes casa depois: 10% menos casamentos e nascimentos. Partir não aumenta no século.
+
+## O peso da família e o corpo conduzido
+`FamilyWeight` é 0,5 (0 é cada um por si, 1 é a casa mandar): decidido pela orquestração, por delegação do dono, reversível. Enquanto alguém conduz o corpo, a vontade
+não casa, não parte nem abre negócio; ao largar, volta a valer. Vê-la e trocá-la na tela é issue própria. A aspiração coletiva é das issues #116 e #117.
 
 ## Testes
 `Aspirations148Tests` (desligado e vazio, gravação, recusas, corpo antes da meta, turno mais longo, fim com lembrança e biografia, nada fora do despertar) e
