@@ -23,7 +23,7 @@ public static class WorkplacePlacer
         if (workplace.Plan is { } drawn)
         {
             if (raised is not null) return OpenIn(world, workplace, raised, drawn);
-            var risen = RaiseDrawn(world, workplace);
+            var risen = RaiseDrawn(world, workplace, settled: true);
             return risen.IsSuccess ? OpenIn(world, workplace, risen.Value!, drawn) : Result<Workplace>.Fail(risen.Error!);
         }
 
@@ -99,7 +99,8 @@ public static class WorkplacePlacer
 
     /// <summary>#46: ergue o prédio desenhado na célula e no giro pedidos, ou o recusa com o motivo; nulo sem planta. O cenário ergue os desenhados antes de
     /// colocar os outros locais: quem não tem planta pode ir para um lote vizinho, e não pode tomar o lugar do desenho.</summary>
-    internal static Result<Building?> RaiseDrawn(WorldState world, InitialWorkplace workplace)
+    /// <param name="settled">A gente da cidade já está no mundo: dá para dizer se o limite dela chega ao lugar. Na criação quem confere é o fim da carga.</param>
+    internal static Result<Building?> RaiseDrawn(WorldState world, InitialWorkplace workplace, bool settled = false)
     {
         if (workplace.Plan is not { } plan) return Result<Building?>.Ok(null);
         const string At = "Workplaces[].Plan";
@@ -111,13 +112,16 @@ public static class WorkplacePlacer
         // #308: a casa da mina, desenhada ou não, vai para junto do veio; sem chão que sirva lá, vale a célula pedida
         var footprint = BuildingFootprintGenerator.Generate(id, workplace.LocationType.Id, workplace.Orientation, plan.Shape).Select(c => c.Cell).ToList();
         if (MineSite.Near(world, world.EconomyCatalog.Recipes.GetValueOrDefault(workplace.LocationType.Id), workplace.Location, footprint) is { } vein
-            && DrawnPlanRules.SiteError(world, city, plan, vein, workplace.Orientation, id) is null)
+            && Refused(vein) is null)
             workplace = workplace with { Location = vein };
-        if (DrawnPlanRules.SiteError(world, city, plan, workplace.Location, workplace.Orientation, id) is { } site) return Result<Building?>.Fail($"{At}: {site}");
+        if (Refused(workplace.Location) is { } site) return Result<Building?>.Fail($"{At}: {site}");
         var building = new Building(
             world.NextBuildingIdAndAdvance(), city.Id, workplace.LocationType.Id, completedAtTick: 0, workplace.Location, workplace.Orientation, shape: plan.Shape);
         world.AddBuilding(building);
         return Result<Building?>.Ok(building);
+
+        string? Refused(CellCoord at) => DrawnPlanRules.SiteError(world, city, plan, at, workplace.Orientation, id)
+            ?? (settled ? DrawnPlanRules.ReachError(world, city, plan, at, workplace.Orientation, id) : null);
     }
 
     private static int PostsOf(WorldState world, DrawnPlan plan) => DrawnPlanRules.CountsOf(plan, world.ObjectCatalog).Posts;

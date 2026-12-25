@@ -110,6 +110,16 @@ public static class DrawnPlanRules
         return ReachesStreet(world, city, front, own, built) ? null : $"a porta não alcança a rua: não há caminho a partir de ({front.X}, {front.Y})";
     }
 
+    /// <summary>Por que a cidade não alcança o prédio desenhado (ou nulo): longe demais das casas, o limite dela não chega até ele e o jogador nunca o veria.
+    /// Vale com a gente da cidade já no mundo: a população é que diz até onde o limite vai.</summary>
+    public static string? ReachError(WorldState world, City city, DrawnPlan plan, CellCoord at, int orientation, BuildingId placing)
+    {
+        var cells = BuildingFootprintGenerator.Generate(placing, 0, orientation, plan.Shape)
+            .Select(part => new CellCoord(at.X + part.Cell.X, at.Y + part.Cell.Y)).ToList();
+        return CityOccupancy.Holds(world, city, Queries.CityPopulationQuery.Population(world, city.Id), cells) ? null
+            : $"({at.X}, {at.Y}) fica longe demais de '{city.Name}': o limite da cidade não chega até lá; escolha um ponto mais perto das casas";
+    }
+
     private static Dictionary<CellCoord, BuildingId> BuiltCells(WorldState world)
     {
         var built = new Dictionary<CellCoord, BuildingId>();

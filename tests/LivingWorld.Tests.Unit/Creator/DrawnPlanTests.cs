@@ -240,7 +240,8 @@ public class DrawnPlanTests
     {
         var drawn = DrawnPlanRules.Read(JsonNode.Parse(plan), "Plan").Value!;
         return Enumerable.Range(0, world.Map.Width * world.Map.Height).Select(i => (X: i % world.Map.Width, Y: i / world.Map.Width))
-            .First(c => DrawnPlanRules.SiteError(world, world.Cities[0], drawn, new CellCoord(c.X, c.Y), 0, new(9999)) is null);
+            .First(c => DrawnPlanRules.SiteError(world, world.Cities[0], drawn, new CellCoord(c.X, c.Y), 0, new(9999)) is null
+                && DrawnPlanRules.ReachError(world, world.Cities[0], drawn, new CellCoord(c.X, c.Y), 0, new(9999)) is null);
     }
 
     // ---------------- recusas, uma regra por vez ----------------
@@ -268,6 +269,20 @@ public class DrawnPlanTests
 
         Assert.Equal($"há água em ({wet.X}, {wet.Y}): ali não se constrói", DrawnPlanRules.SiteError(world, city, plan, wet, 0, new(9999)));
         Assert.Contains("sai do mapa", DrawnPlanRules.SiteError(world, city, plan, new CellCoord(world.Map.Width - 2, 0), 0, new(9999)));
+    }
+
+    /// <summary>Longe da vila o motor abria a loja e a cidade não chegava até ela: gente empregada num prédio que ninguém via.</summary>
+    [Fact]
+    public void A_plan_the_city_does_not_reach_is_refused_when_the_world_is_made_and_in_the_live_world()
+    {
+        string error = RefusalOf(root => root["Workplaces"]!.AsArray().Add(Workplace(Shop, x: 1, y: 1)));
+        Assert.Contains("Workplaces[].Plan: (1, 1) fica longe demais de 'living-village'", error);
+
+        var world = Load();
+        string before = WorldSnapshot.CanonicalHash(world);
+        var live = WorldAuthoringCommands.CreateWorkplace(world, new TickContext(world, world.Rng, world.Scheduler), Workplace(Shop, x: 1, y: 1));
+        Assert.Contains("Workplaces[].Plan: (1, 1) fica longe demais de 'living-village'", live.Error);
+        Assert.Equal(before, WorldSnapshot.CanonicalHash(world)); // recusado não deixa rastro
     }
 
     /// <summary>#659 (AD-421): o largo é de todos. O local sem planta sai de lá sozinho; o desenhado é recusado, porque quem desenhou escolheu o lugar.</summary>
