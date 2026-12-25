@@ -18,6 +18,7 @@ const BedRest := preload("res://Scenes/bed_rest.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 const PowerBody := preload("res://Scenes/power/power_body.gd")
+const DesignMesh := preload("res://Scenes/render/design_mesh.gd")
 
 const LEG_X := 0.08
 const SHOE_HALF := 0.05 ## meia largura do sapato
@@ -163,12 +164,21 @@ var _skin_color := Color("e0ac7e")
 var _tool_kind := "hammer"
 var work_yaw := NAN ## #673: para onde quem trabalha junto de cerca ou parede vira antes do golpe (o NpcRenderer e a casa dizem); NAN = livre
 var work_arc := SwingRoom.FULL ## #673: sem espaço nem virando: golpe curto (BRIEF); sem lugar nem para ele, só as mãos (HANDS)
+var street_near := Callable() ## #678: (célula) -> Array[Rect2] do que está em volta do corpo do jogador que trabalha na rua; `house_near`, (lugar) dentro da casa
+var house_near := Callable()
+var aimed := false ## #678: a câmera manda no rumo do corpo (1ª pessoa)
+var _near: Array[Rect2] = [] ## #678: os obstáculos já lidos em volta de `_near_at`
+var _near_at := Vector2.INF
+var _fit_key := Vector3.INF ## #678: lugar e rumo da última conta: parado, nada se refaz
+var _arc_top := SwingRoom.ARM_HIGH ## até onde o braço do jogador sobe agora: do golpe inteiro ao curto sem salto
 var _tool_ready := true ## #673: a ferramenta só está na mão com o corpo no lugar, virado e o braço acima do chão que ela alcança
 var _swing: Dictionary = {} ## #673: o alcance do golpe da ferramenta de agora (`SwingRoom.measure`), refeito quando ela ou a postura muda
 var site_work := false ## AD-193: no lote de uma obra (alvo `work` do motor): martelo na mão, seja qual for o ofício
 var _belly: MeshInstance3D
 var _sack: Node3D
 var _held: MeshInstance3D
+var _pulled: Variant = null ## #47: onde a peça puxada fica no plano (Transform3D); null se não puxa nada
+var _held_design: Dictionary = {} ## #47: o design da peça levada, quando o motor diz como ela se leva
 var _face: Node3D
 var _face_expression := "-"
 var _sickbed: Node3D
@@ -448,12 +458,44 @@ func swing() -> Dictionary:
 ## lança), em qualquer lugar, só com o braço já acima do ponto em que ela tocaria o chão.
 func _ready_tool(working: bool) -> void:
 	var low := float(swing().low)
-	var ready := is_nan(work_yaw) and low >= SwingRoom.ARM_LOW
+	var ready := is_nan(work_yaw) and low >= SwingRoom.ARM_LOW and not (driven and not _near.is_empty())
 	if not ready:
-		ready = working and work_arc != SwingRoom.HANDS and _arms[1].rotation.x <= low + 0.02
+		ready = working and work_arc != SwingRoom.HANDS and _arms[1].rotation.x <= low + 0.02 \
+			and (work_arc == SwingRoom.FULL or _arms[1].rotation.x >= low - SwingRoom.SHORT_ARC - 0.02) # #678: o braço do jogador ainda desce do golpe inteiro
 	if ready != _tool_ready:
 		_tool_ready = ready
 		_sync_props()
+
+
+## #678: o corpo do jogador não espera virar nem escolhe o rumo (em 1ª pessoa ele é o da câmera): a cada lugar ou rumo novo, o golpe que
+## cabe ali (inteiro, curto ou a ferramenta de lado). Parado com a câmera parada, só compara.
+func refit_swing() -> void:
+	if not driven or pose != "work" or _tool_kind == "":
+		return
+	var at := Vector2(position.x, position.z)
+	if at.distance_to(_near_at) > 0.25:
+		_near_at = at
+		_near = house_near.call(at) if house_near.is_valid() else (street_near.call(Grid.to_cell(position)) if street_near.is_valid() else _near)
+		_fit_key = Vector3.INF
+	var key := Vector3(at.x, at.y, rotation.y)
+	if key == _fit_key:
+		return
+	_fit_key = key
+	work_arc = SwingRoom.arc_at(swing(), at, rotation.y, scale.x, _near)
+	if _tool != null:
+		_ready_tool(_last_effective == "work")
+
+
+## #678: os obstáculos em volta mudaram (cerca nova, móvel, entrou ou saiu da casa): lê de novo no próximo quadro.
+func forget_near() -> void:
+	_near_at = Vector2.INF
+
+
+## #678: a câmera em 1ª pessoa aponta o corpo; a ferramenta já sai no quadro com o golpe que cabe.
+func aim(yaw: float) -> void:
+	aimed = true
+	rotation.y = yaw
+	refit_swing()
 
 
 ## Troca a ferramenta pelo ofício (de perto, na mão durante o trabalho).
@@ -810,14 +852,113 @@ func _refresh_held() -> void:
 		_held = Props.held(_arms[0], "cylinder", held_color)
 		if _rig != null and _rig.active:
 			_rig.attach_new_prop(_held, true)
+		if not _held_design.is_empty():
+			_held.mesh = DesignMesh.mesh_of(_held_design)
+			_held.material_override = null
 	if _held != null:
-		_held.material_override = Props.material(held_color)
 		_held.visible = wants and near_detail
+		if _held_design.is_empty():
+			_held.material_override = Props.material(held_color)
+		elif wants:
+			_place_held()
+	if _sack != null: # #47: a carga de quem leva a peça nas costas vai dentro dela, não num saco no mesmo lugar
+		_sack.visible = not (_held != null and _held.visible and held_pose() == DesignMesh.WEAR)
+
+
+## #47: como o corpo leva a peça (`hold`, `wear`, `pull`); vazio = a forma genérica na mão (design ainda não lido, ou motor antigo).
+func held_pose() -> String:
+	return "" if _held_design.is_empty() else String(DesignMesh.carry_point(_held_design).name)
+
+
+func _place_held() -> void:
+	var unit := Grid.units(1.0) / maxf(scale.y, 0.01)
+	if is_equal_approx(float(_held.get_meta("unit", 0.0)), unit): # já no lugar: só muda se a peça troca ou se a pessoa cresce
+		return
+	_held.set_meta("unit", unit)
+	var pose := held_pose()
+	var place := DesignMesh.placement(_held_design, unit)
+	if pose == DesignMesh.HOLD:
+		_held.basis = place.basis
+		_held.set_meta("grip", place.origin)
+		if _rig != null and _rig.active:
+			_rig.attach_new_prop(_held, true)
+		else:
+			_reparent_held(_arms[0])
+			_held.position = Vector3(0, -0.4, 0.06) + place.origin
+		return
+	_reparent_held(_body if pose == DesignMesh.WEAR else self)
+	_held.transform = place
+	_pulled = place if pose == DesignMesh.PULL else null
+	_pulled_box = place * _held.mesh.get_aabb()
+	_trailed_at = null
+	_trail_held()
+
+
+## #47: a peça puxada tem o chão dela, atrás da pessoa: na encosta e na margem ela sobe, desce e se inclina com o que há sob as pontas. Quatro
+## alturas por quadro, só para quem puxa uma peça, está perto da câmera e se mexeu (na margem medida, sempre).
+var _pulled_box := AABB()
+var _trailed_at: Variant = null ## onde a pessoa estava na última conta; null: refazer
+func _trail_held() -> void:
+	if _pulled == null or _held == null or not _held.visible:
+		return
+	var place: Transform3D = _pulled
+	if _footing > 0.0 and (_has_probe or Grid.hilly()):
+		if transform == _trailed_at and not _has_probe:
+			return
+		_trailed_at = transform
+		var box := _pulled_box
+		var mid := box.get_center()
+		var back := _floor_under(Vector3(mid.x, 0.0, box.position.z))
+		var front := _floor_under(Vector3(mid.x, 0.0, box.end.z))
+		var left := _floor_under(Vector3(box.position.x, 0.0, mid.z))
+		var right := _floor_under(Vector3(box.end.x, 0.0, mid.z))
+		var along := (front - back) / maxf(box.size.z, 0.001)
+		var across := (right - left) / maxf(box.size.x, 0.001)
+		for axis in 3:
+			place.basis[axis].y += place.basis[axis].x * across + place.basis[axis].z * along
+		place.origin.y += (front + back) * 0.5 + (place.origin.x - mid.x) * across + (place.origin.z - mid.z) * along
+	else:
+		_trailed_at = null
+	if not _held.transform.is_equal_approx(place):
+		_held.transform = place
+
+
+## A altura do chão num ponto do corpo (`at` nas unidades dele), contada dos pés.
+func _floor_under(at: Vector3) -> float:
+	var point := transform * at
+	var y: Variant = ground_probe.call(point) if _has_probe else NAN
+	var ground := float(y) if y is float and not is_nan(y) else (Grid.lift_at(point.x, point.z) if Grid.hilly() else _on_plane().y)
+	return (ground - position.y) / maxf(scale.y, 0.01)
+
+
+func _reparent_held(parent: Node3D) -> void:
+	if _held.get_parent() != parent:
+		_held.get_parent().remove_child(_held)
+		parent.add_child(_held)
+
+
+## #47 (ADR-0081): a peça levada no tamanho e no lugar que o motor descreve. Sem ponto de uso, fica a forma genérica de `set_held_look`.
+func set_held_design(design: Dictionary) -> void:
+	if not _held_design.is_empty() and int(_held_design.get("id", 0)) == int(design.get("id", 0)):
+		return
+	_held_design = design
+	if _held != null:
+		_held.mesh = DesignMesh.mesh_of(design)
+		_held.material_override = null
+		_held.set_meta("unit", 0.0)
+	_refresh_held()
 
 
 ## Cor e forma do recipiente vindas do design (o renderizador lê `/designs/{id}` uma vez e repassa).
 func set_held_look(shape: String, color: Color) -> void:
 	held_color = color
+	if not _held_design.is_empty(): # trocou de peça: volta para a mão, sem a medida da outra
+		_held_design = {}
+		_pulled = null
+		if _held != null:
+			_held.free()
+			_held = null
+			_refresh_held()
 	if _held != null:
 		_held.mesh = Props.shape_mesh(shape, 0.14)
 	_refresh_held()
@@ -1011,6 +1152,8 @@ func probing() -> bool:
 
 
 func foot_ground(ahead: float, across: float = 0.0) -> float:
+	if power != null and power.climb != null and power.climb.mode != "": # #953
+		return power.climb.rise(Vector3(across, 0.0, ahead))
 	var raw := 0.0
 	var route: bool = walk != null and not walk.done
 	var d: float = walk.fraction(world_tick) * walk.total if route else 0.0
@@ -1333,6 +1476,8 @@ func base_position() -> Vector3:
 var driven := false: ## AD-197k: o corpo do jogador anda solto pela posição fina (o delta da grade não o puxa ao centro da célula)
 	set(value):
 		driven = value
+		aimed = false
+		forget_near()
 		_sync_rig() # #230: o corpo do jogador é sempre articulado
 
 
@@ -1494,6 +1639,7 @@ func advance_motion(dt: float, plain := false) -> void:
 	if frozen:
 		if _has_probe and (position != _frozen_at or _footing != (0.0 if in_air() else 1.0)): # #611: com o mundo em pausa também se pisa no chão (o mundo nasce pausado)
 			_on_ground()
+			_trail_held()
 			_pose_due = true
 		return
 	if avoid != avoid_goal:
@@ -1513,6 +1659,9 @@ func advance_motion(dt: float, plain := false) -> void:
 		var turning := _draw_at(_route_point(), heading_to if not far_lod and heading_to.length_squared() > 0.0001 else Vector3.ZERO, dt)
 		if _has_probe:
 			_on_ground(dt)
+		if _pulled != null:
+			_trail_held()
+		if _has_probe:
 			if walk.done and not turning:
 				_calm_down()
 		return
@@ -1531,6 +1680,9 @@ func advance_motion(dt: float, plain := false) -> void:
 		position = _carried(position, position + step_aside)
 	if _has_probe:
 		_on_ground(dt)
+	if _pulled != null:
+		_trail_held()
+	if _has_probe:
 		if _t >= 1.0:
 			_calm_down()
 
@@ -1818,6 +1970,10 @@ func animate(dt: float) -> void:
 		return
 	_clock += dt
 	if not far_lod and not bubble:
+		if power != null and power.climb != null: # #953
+			dt = power.due(dt)
+			if dt == 0.0:
+				return
 		_animate(dt)
 		_pose_due = false
 
@@ -2229,6 +2385,11 @@ func hem_on_bed() -> Vector2:
 	return _lie.hem if not bare_floor and _lie.has("hem") and _lies(_last_effective) else Vector2(0.0, _torso_base.z)
 
 
+## A pose que o motor pede é de deitado?
+func lies_down() -> bool:
+	return String(spec.get("sick_pose", "")) == "bed" or _lies(base_pose())
+
+
 static func _lies(key: String) -> bool:
 	return key == "sleep" or UseMotion.lying(key)
 
@@ -2247,23 +2408,33 @@ func _animate(dt: float) -> void:
 	if rig_on:
 		probe_now = probing()
 		flat_now = not probe_now and _route_flat()
+		if power != null and power.climb != null and power.climb.mode != "": # #953: agarrado na parede ou no telhado (`aloft`): no lugar da sonda, a água em que pisa
+			probe_now = power.climb.treading()
+			flat_now = not probe_now
 	var phase := _clock * 7.0 + float(npc_id)
 	var lying: bool = String(spec.get("sick_pose", "")) == "bed"
 	var still := base_pose()
+	if power != null and power.climb != null and power.climb.mode != "" and (lying or _lies(still)): # #953: na parede e no telhado não há cama: fica agachado (`power_director`)
+		lying = false
+		still = "idle"
 	var moving := is_moving() and still != "sleep" and not lying
 	var effective := ("idle" if held() or (walk != null and walk.waiting and aside == aside_goal) else "walk") if moving else ("sleep" if lying else still) # segura no meio do passo: de pé, sem golpear a ferramenta fora do lugar
 	if effective == "work" and aside != Vector3.ZERO: # #653: fora do lugar, a dar passagem: a ferramenta não acertaria a peça
 		effective = "idle"
 	if not is_moving() and not is_nan(rest_yaw): # #315: parou no lugar do uso: vira para onde a peça manda
 		rotation.y = lerp_angle(rotation.y, rest_yaw, 1.0 - exp(-10.0 * maxf(dt, 0.0)))
+		if effective == "work" and not is_nan(work_yaw) and absf(angle_difference(rotation.y, work_yaw)) > WORK_ALIGNED and not driven:
+			effective = "idle" # #678: na bigorna junto da parede também: vira primeiro
 	elif effective == "work" and not is_nan(work_yaw): # #673: junto da cerca ou da parede, vira primeiro e só então levanta a ferramenta
-		rotation.y = lerp_angle(rotation.y, work_yaw, 1.0 - exp(-8.0 * maxf(dt, 0.0)))
+		if not aimed:
+			rotation.y = lerp_angle(rotation.y, work_yaw, 1.0 - exp(-8.0 * maxf(dt, 0.0)))
 		if absf(angle_difference(rotation.y, work_yaw)) > WORK_ALIGNED and not driven: # o rumo do jogador é da câmera (1ª pessoa): ele não espera
 			effective = "idle"
 	elif not is_moving() and face_point != Vector3.INF and effective != "sleep":
 		var to := face_point - position
 		if to.length() > 0.2:
 			rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 0.25)
+	refit_swing()
 	var key := "idle" if (rig_on and effective == "walk") else effective
 	if key != _last_effective:
 		if _last_effective != "": # guarda o desenho do quadro anterior (ainda não zerado) para misturar com a pose nova
@@ -2300,7 +2471,9 @@ func _animate(dt: float) -> void:
 			_torso.scale.y = 1.0 + sin(_clock * 1.6) * 0.03
 		"work":
 			var low := float(swing().low) # #673: a vara comprida para antes do chão; o golpe curto fica no fim do arco
-			_arms[1].rotation.x = lerpf(SwingRoom.ARM_HIGH if work_arc == SwingRoom.FULL else low - SwingRoom.SHORT_ARC, low, 0.5 + 0.5 * sin(phase * 1.1))
+			var top := SwingRoom.ARM_HIGH if work_arc == SwingRoom.FULL else low - SwingRoom.SHORT_ARC
+			_arc_top = move_toward(_arc_top, top, maxf(dt, 0.0) * 6.0) if driven else top
+			_arms[1].rotation.x = lerpf(_arc_top, low, 0.5 + 0.5 * sin(phase * 1.1))
 			_arms[0].rotation.x = -0.5
 			_body.rotation.x = 0.15 + sin(phase * 1.1) * 0.05
 			_legs[0].rotation.x = 0.1

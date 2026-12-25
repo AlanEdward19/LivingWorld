@@ -10,7 +10,7 @@
 | `power_layer.gd` · `power_fx.gd` · `kinds/*.gd` | camada única com orçamento e reaproveitamento; um efeito vivo; um desenho por `kind` |
 | `power_body.gd` · `power_poses.gd` · `form_mesh.gd` | forma vestida no corpo; poses com IK; cabelos e peças gerados |
 | `power_director.gd` | traduz `NpcVisual.power` em efeito, forma e pose; um por mundo |
-| `power_landing.gd` | o anel no chão de onde o corpo do jogador vai pousar (`air.toCell`), só durante o arco |
+| `power_landing.gd` | o anel no chão, ou deitado na água do telhado, de onde o corpo do jogador vai pousar (`air.toCell`), só durante o arco |
 | `power_room.gd` | paredes, telhados, cercas e postes em volta: corpo e fio não entram neles |
 | `structure_damage.gd` | o prédio ferido (`damagePm`): trincas, reboco caído, rombos e entulho |
 | `power_synth.gd` · `power_sound.gd` | gera as camadas de som do dado; toca no lugar do efeito |
@@ -37,6 +37,15 @@ Rotas lidas: `GET /extraordinary/presentation` (o bloco), `GET /players/{id}/pow
 - `casts[]`: preparo até `releaseMs`; o golpe chega em `hitMs` no ponto `hitAt {x, y, h}`, pelo relógio do mundo. Sem esses campos, tudo o que
   bate (projétil, explosão, marca no chão, feixe) chega no fim do uso, no alvo. Som, tremor e queda por distância saem do ponto do estouro.
 - Junto de parede o corpo se afasta só no desenho e dobra braço e cotovelo; sem espaço para o corpo deitado, paira.
+
+## Dentro de casa (#722, `power_indoors.gd`)
+
+O ocupante traz o mesmo `power` de quem está na rua, e a casa aberta o entrega ao diretor quando muda, nunca por quadro. O efeito fica no
+cômodo: as peças usam a variante do programa presa à caixa dele (a da rua não muda), e o que vai de um ponto a outro ocupa os cômodos das
+duas pontas (só da mesma casa). O golpe e a luz param na parede, do lado de quem golpeou. A luz não tem sombra (uma só
+custava 5% do quadro): alcança até a parede mais próxima e, perto de uma, recua até 1 m para o meio do cômodo. O som
+perde volume e agudo a cada parede ou laje até o corpo do jogador; pelo vão da porta passa inteiro. Na casa fechada nada aparece na rua, nenhuma luz sai e o som chega abafado. O rastro não é cortado.
+No relevo (#308), andar, piso e paredes contam do patamar do lote, e o boneco da casa aberta entra na conta pela posição no mundo.
 
 ## Teclas (só com poder no corpo; trocáveis em Opções > Controles)
 

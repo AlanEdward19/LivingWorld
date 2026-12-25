@@ -23,6 +23,7 @@ const SideRoom := preload("res://Scenes/render/side_room.gd")
 const GiveWay := preload("res://Scenes/render/give_way.gd")
 const CavePlaces := preload("res://Scenes/cave_places.gd")
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
+const DesignMesh := preload("res://Scenes/render/design_mesh.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
 const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a posição, o cliente só interpola
@@ -919,6 +920,9 @@ func refit_near_posts() -> void:
 func _work_spot(actor, spot: Vector3, offsets: Dictionary) -> Vector3:
 	actor.work_yaw = NAN
 	actor.work_arc = SwingRoom.FULL
+	if actor.driven: # #678: ele confere o golpe a cada rumo da câmera, com os obstáculos daqui
+		actor.street_near = room.obstacles
+		actor.forget_near()
 	if actor._tool_kind == "":
 		return spot
 	var cell: Vector2i = actor.cell
@@ -1042,6 +1046,8 @@ func set_interior_hidden(ids: Dictionary) -> void:
 	for id in before:
 		if not ids.has(id) and nodes.has(id):
 			nodes[id].show_if(true)
+			if powers != null: # #722: saiu da casa aberta: o poder dela volta a ser deste boneco
+				apply_observable(id)
 	for id in ids:
 		if nodes.has(id):
 			nodes[id].show_if(false)
@@ -1147,7 +1153,7 @@ func apply_observable(id: int) -> void:
 	if powers == null and powers_wanted.is_valid() and not (npc.get("power", {}).get("air", {}) as Dictionary).is_empty():
 		powers_wanted.call() # reaplica quem está na cena, este corpo também
 		return
-	if powers != null: # #692: forma, efeitos e pose de poder (só existe com o bloco `Presentation` no cenário)
+	if powers != null and not interior_hidden.has(id): # #692: forma, efeitos e pose de poder (só existe com o bloco `Presentation` no cenário)
 		powers.observe(id, actor, npc.get("power", {}), clock.tick * 3600000.0)
 		if not actor.driven and not (npc.get("power", {}).get("air", {}).get("route", []) as Array).is_empty():
 			_apply_route(actor, npc, true)
@@ -1192,6 +1198,9 @@ func _aim(actor, npc: Dictionary) -> void:
 func _apply_held(actor, design_id: int) -> void:
 	var body = design_of.call(design_id)
 	if body is Dictionary:
+		if not DesignMesh.carry_point(body).is_empty():
+			actor.set_held_design(body)
+			return
 		var parts: Array = body.get("parts", [])
 		var materials: Array = body.get("materials", [])
 		var shape := String(parts[0].get("shape", "cylinder")) if not parts.is_empty() else "cylinder"
@@ -1668,7 +1677,10 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		# a figura de longe da isométrica e a bolha não posam: nem medem a tela (a cidade de longe fica no custo de antes)
 		var frac: float = 0.0 if far_iso or bubble_zoom else pose_lod.screen_frac(at, actor.scale.y)
 		var far_now := far_iso
-		if person_view: # fora da tela fica como está (girar a câmera não refaz a multidão de uma vez)
+		var climbs: bool = powers_on and actor.power != null and actor.power.climb != null # #953: na parede ou no telhado o corpo só está no lugar com a pose
+		if climbs:
+			far_now = false
+		elif person_view: # fora da tela fica como está (girar a câmera não refaz a multidão de uma vez)
 			far_now = actor.far_lod if frac <= 0.0 else (crowded and not actor.driven and PoseLod.far_for(frac, actor.far_lod))
 		# AD-189: os setters só quando o estado muda (500 chamadas a menos de cada por quadro)
 		if actor.far_lod != far_now:
@@ -1684,11 +1696,12 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		var detail: bool = detail_zoom and distance_sq <= detail_sq
 		if actor.near_detail != detail:
 			actor.set_detail(detail)
+		near = near or climbs and not bubble_zoom
 		if not near or actor.far_lod: # a figura de longe não posa (AD-189): só anda
 			actor.tick(delta, false, false)
 			continue
 		# perto da câmera, o corpo do jogador (#222), o selecionado e quem tem esqueleto: pose e animação completas todo quadro
-		if actor.driven or id == selected or actor.near_detail or frac >= PoseLod.FULL_FRAC:
+		if climbs or actor.driven or id == selected or actor.near_detail or frac >= PoseLod.FULL_FRAC:
 			var posed := Time.get_ticks_usec()
 			actor.tick(delta, true, true)
 			actor.posed_frame = _frame
