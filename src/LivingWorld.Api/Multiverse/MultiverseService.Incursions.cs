@@ -21,7 +21,7 @@ public sealed partial class MultiverseService
 
     private IncursionRules RulesHere() => IncursionActs.RulesOf(_host.Current) ?? IncursionRules.Default;
 
-    /// <summary>A virada do dia de um universo, na conta das colisões.</summary>
+    /// <summary>O universo aberto na conta das colisões, fora da virada do dia.</summary>
     private void Collide(Place place, bool keep = false)
     {
         if (Collide(place, out var press) || keep) Keep(place);
@@ -30,18 +30,12 @@ public sealed partial class MultiverseService
         press();
     }
 
-    /// <summary>Grava o mundo e depois o registro. O aberto se grava ao lado do relógio (com mil pessoas o save inteiro o parava 0,45 s) e o registro vem quando ele entra no banco
+    /// <summary>Grava o mundo aberto e depois o registro. Ele se grava ao lado do relógio (com mil pessoas o save inteiro o parava 0,45 s) e o registro vem quando ele entra no banco
     /// (<see cref="OnSaved"/>, a cada ciclo do laço, também em pausa).</summary>
     private void Keep(Place place)
     {
-        if (ReferenceEquals(place.World, _host.Current))
-        {
-            _library.FinishDailySave(wait: true); // o que ainda se grava pode ser desta mesma hora, de antes da mudança
-            _library.SaveDaily(place.World);
-            return;
-        }
-        place.Save();
-        Persist(place.Registry);
+        _library.FinishDailySave(wait: true); // o que ainda se grava pode ser desta mesma hora, de antes da mudança
+        _library.SaveDaily(place.World);
     }
 
     /// <summary>A mesma conta, sem gravar. Verdadeiro se o mundo e o registro mudaram; <paramref name="press"/> é o que vem depois de gravar (a fatia do dia, o universo que acaba).
@@ -268,7 +262,7 @@ public sealed partial class MultiverseService
     }
 
     private const double Slack = 1.5; // folga: a fatia que demora mais do que a anterior acaba antes da última hora; a que acaba cedo solta as horas que faltam
-    private const double HourMinMs = 40, HourMaxMs = 160; // quanto uma hora do mundo aberto dura, no mínimo, com uma fatia ao lado: abaixo do que se sente como travada
+    private const double HourMinMs = 40, HourMaxMs = 120; // quanto uma hora do mundo aberto dura, no mínimo, com uma fatia ao lado: abaixo do que se sente como travada
     private double _saveTookMs = 250; // quanto a última virada esperou o save do dia
     private double _sliceTookMs = 2500; // quanto levou a última fatia; a primeira, sem medida, conta como longa
     private long _sliceBegan, _openedAt, _hourOpen;

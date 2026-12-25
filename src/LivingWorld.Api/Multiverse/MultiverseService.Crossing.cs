@@ -328,20 +328,30 @@ public sealed partial class MultiverseService
         {
             Learn(place.Registry, known);
             if (!midnight) return;
-            Collide(place);
+            bool collided = Collide(place, out _);
             Unmake(place, known);
-            Learn(place.Registry, known);
+            if (!collided)
+            {
+                Learn(place.Registry, known);
+                return;
+            }
+            _behindWorld = true;
         }
+        KeepAside(place, () => Learn(place.Registry, known));
     }
 
     private void HourTurnedDormant(Guid id, WorldState world, BufferingWorldEventSink sink)
     {
+        Place place;
         lock (_library.Gate)
-            if (_store.Of(id) is { } registry)
-            {
-                Land(registry, id, world, ContextOf(world, sink), late: false);
-                if (Touched(world)) Collide(new Place(registry, id, world, ContextOf(world, sink), () => SaveDormant(id, world, sink)));
-            }
+        {
+            if (_store.Of(id) is not { } registry) return;
+            place = new Place(registry, id, world, ContextOf(world, sink), () => SaveDormant(id, world, sink));
+            Land(registry, id, world, place.Context, late: false);
+            if (!Touched(world) || !Collide(place, out _)) return;
+            _behindWorld = true;
+        }
+        KeepAside(place);
     }
 
     /// <summary>Alguém rasgou a fronteira ou fechou a fenda nesta hora? Vale já na hora cheia, sem esperar a virada do dia (#695).</summary>

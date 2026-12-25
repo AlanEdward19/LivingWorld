@@ -43,7 +43,7 @@ O tempo cura a fronteira (`RecoverPerYear`). Cada universo tem no máximo uma in
 Ele vive o que deve antes do fim, um de cada vez, em fatias durante as etapas e ao lado do mundo aberto (andamento e cancelar em `jobs`). O tamanho
 da fatia é dado: `Debt.SlicePersonDays` dividido pela população mais `Debt.WorldPeople`, até `CatchUpMaxDays`. Na véspera vive o que falta até o prazo, até `Debt.WaitDays` (4) dias a mais; se
 não couber, a colisão espera (`waiting`, com `daysLeft` até ela e `owing` enquanto o que ele vive por dia não basta): o céu e o raio ficam, sem queda, fogo nem gente levada.
-O aberto anda mais devagar enquanto a fatia vive ao lado (40 a 160 ms por hora) e só a última hora do dia espera por ela. A virada do dia é gravada uma vez, no save do dia: o
+O aberto anda mais devagar enquanto a fatia vive ao lado (40 a 120 ms por hora) e só a última hora do dia espera por ela. A virada do dia é gravada uma vez, no save do dia: o
 registro aprende quem atravessou, e a fatia começa, quando esse save entra no banco.
 Quem deve mais que `Debt.MaxDays` só colide se não houver outro par.
 
@@ -70,7 +70,7 @@ deles. Cada leva é um fato na história de quem recebe (`RefugeesArrived`), cau
 | `GET incursions` | causa, etapa, progresso, contato, prazo, desfechos (o provável marcado) e força que sobra |
 | `POST incursions` | admin: começa (`universeId`, `causeId`, `force`); jogador (`playerId`): rasga com o que tem |
 | `POST incursions/{id}/mend` | admin tira força; jogador remenda com poder ou remédio |
-| `POST incursions/{id}/end` | admin encerra já com o desfecho pedido |
+| `POST incursions/{id}/end` | admin encerra com o desfecho pedido, na primeira virada com um dia inteiro antes dela |
 
 Ninguém mais entra num universo que acabou nem volta ao passado dele. Quem abria passagem para lá quando o prazo venceu fica onde está, com o preço de volta.
 Quem termina uma passagem em etapas no meio de um dia de colisão some daqui na hora, como em qualquer dia. Se ninguém o conduz, o registro só o conhece na virada seguinte, para a ordem da história

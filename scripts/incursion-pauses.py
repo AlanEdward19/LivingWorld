@@ -139,7 +139,7 @@ def measure(port, token, people, limit_ms, plain=0):
 
     def fresh(number):
         scenario["Seed"] = 691000 + people + number
-        call("POST", "/worlds/create", {"scenarioJson": json.dumps(scenario), "name": f"Paradas {people} {number}", "periodId": "medieval"})
+        patient("POST", "/worlds/create", {"scenarioJson": json.dumps(scenario), "name": f"Paradas {people} {number}", "periodId": "medieval"})
         call("POST", "/simulation/tick-delta", {"deltaMs": HOUR})
         live(30)
 

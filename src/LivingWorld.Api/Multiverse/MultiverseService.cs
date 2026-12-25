@@ -84,7 +84,7 @@ public sealed partial class MultiverseService
     /// <summary>Grava o registro e, no cartão da raiz, os números já usados (o que não pode se perder com ele).</summary>
     private void Persist(MultiverseRegistry registry)
     {
-        if (_gathering)
+        if (_gathering || _behindWorld)
         {
             _gathered = registry;
             return;
@@ -94,7 +94,35 @@ public sealed partial class MultiverseService
     }
 
     private bool _gathering; // o que o save do dia solta (OnSaved) muda o registro várias vezes: ele se grava uma, no fim. Só com o portão
+    private bool _behindWorld; // um parado se grava fora do portão, e o registro já sabe do dia dele: ninguém o grava antes (KeepAside). Só com o portão
     private MultiverseRegistry? _gathered;
+
+    private void Flush()
+    {
+        if (_gathered is not { } registry || _gathering || _behindWorld) return;
+        _gathered = null;
+        Persist(registry);
+    }
+
+    /// <summary>Grava um parado que mudou, sem o portão (com mil pessoas são 0,1 a 0,4 s, e o mundo aberto anda enquanto isso), e só depois o registro. Quem chama já pôs
+    /// <see cref="_behindWorld"/>, no mesmo portão em que mudou o registro.</summary>
+    private void KeepAside(Place place, Action? then = null)
+    {
+        try { place.Save(); }
+        finally
+        {
+            lock (_library.Gate)
+            {
+                _behindWorld = false;
+                Flush();
+            }
+        }
+        lock (_library.Gate)
+        {
+            Persist(place.Registry);
+            then?.Invoke();
+        }
+    }
 
     /// <summary>O registro do multiverso do mundo aberto, com o relógio acertado; nulo com o bloco desligado.</summary>
     public MultiverseRegistry? Registry()
@@ -144,8 +172,7 @@ public sealed partial class MultiverseService
         finally
         {
             _gathering = false;
-            if (_gathered is { } registry) Persist(registry);
-            _gathered = null;
+            Flush();
         }
     }
 
