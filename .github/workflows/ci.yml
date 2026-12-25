@@ -165,10 +165,77 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  reference-seeds:
+    # O cenário de referência (20 seeds × 300 anos, #141): ~40 min de CPU por seed, então cada runner simula até 3 e grava as corridas, como o século (AD-371).
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: nightly (reference seeds ${{ matrix.shard }}/7)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120 # a seed mais cara gastou 66 min de CPU na máquina local
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6]
+    env:
+      LW_REFERENCE_SHARD: ${{ matrix.shard }}/7
+      LW_REFERENCE_DIR: ${{ github.workspace }}/reference-runs
+      LW_VERIFY_LOGS: ${{ github.workspace }}/nightly-out/logs
+      LW_TEST_TRX_DIR: ${{ github.workspace }}/nightly-out/trx
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: bash scripts/verify.sh --nightly --only reference
+      - uses: actions/upload-artifact@v7
+        with:
+          name: reference-runs-${{ matrix.shard }}
+          path: reference-runs/
+          if-no-files-found: error
+          retention-days: 3
+      - name: Guarda o log e o .trx
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-reference-seeds-${{ matrix.shard }}
+          path: nightly-out/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  reference:
+    # Lê as 20 corridas dos shards, cobra as propriedades de cada ano e a diversidade gravada em tests/baselines.
+    needs: reference-seeds
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: nightly (reference)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LW_REFERENCE_DIR: ${{ github.workspace }}/reference-runs
+      LW_VERIFY_LOGS: ${{ github.workspace }}/nightly-out/logs
+      LW_TEST_TRX_DIR: ${{ github.workspace }}/nightly-out/trx
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: reference-runs-*
+          path: reference-runs/
+          merge-multiple: true
+      - run: bash scripts/verify.sh --nightly --only reference
+      - name: Guarda o log e o .trx
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-reference
+          path: nightly-out/
+          if-no-files-found: ignore
+          retention-days: 14
+
   nightly-alert:
     # Noite vermelha (falha ou cancelada por tempo em qualquer job) abre/comenta a issue `nightly-red`; verde fecha a aberta
     # (#521). Fora da main (dispatch numa branch) só lê e imprime o que faria.
-    needs: [nightly, century-seeds, century]
+    needs: [nightly, century-seeds, century, reference-seeds, reference]
     if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 5

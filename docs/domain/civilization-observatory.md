@@ -63,4 +63,15 @@ Gini, tesouro per capita, tecnologias) cada série é dividida pela média absol
 (escala relativa); a distância entre duas seeds é a média, por ano, de `|a − b|`; o índice da métrica é a
 média sobre os pares de seeds, e o índice geral, a média das métricas. Mundo congelado dá 0; séries
 embaralhadas dão > 0. Baseline do gate em `tests/baselines/civilization-diversity.json` (20 seeds × 10 anos
-do cenário padrão), regravado só por `scripts/refresh-world-hashes.sh` e conferido em todo PR (`scripts/world-baselines.sh`, #583); o cenário de referência de séculos é a fatia D.
+do cenário padrão), regravado só por `scripts/refresh-world-hashes.sh` e conferido em todo PR (`scripts/world-baselines.sh`, #583).
+
+## O cenário de referência de séculos (#141)
+`scenarios/test-civilization.json`: 100 pessoas em três vilas, 20 seeds × 300 anos. `ReferenceCivilizationTests` cobra a cada ano que
+alguma cidade tenha gente, que ninguém passe da longevidade máxima e que a moeda se conserve, e compara a diversidade com o bloco
+`Reference` do mesmo baseline. São ~40 min de CPU por seed, então só a noite da CI roda, em sete shards de até três seeds
+(`reference-seeds`), e o job `reference` lê os arquivos.
+
+- Rodar uma parte aqui: `LW_REFERENCE_SHARD=0/20 LW_REFERENCE_DIR=<pasta> bash scripts/verify.sh --nightly --only reference` (seed 1).
+- Conferir as 20 corridas de uma pasta: o mesmo comando, só com `LW_REFERENCE_DIR`.
+- Mudou o mundo de propósito: baixe os artefatos `reference-runs-*` de uma noite na branch e rode `bash scripts/refresh-reference.sh <pasta>`.
+  O script só aceita um mundo em que as propriedades passam. Diga no PR por que mudou.
