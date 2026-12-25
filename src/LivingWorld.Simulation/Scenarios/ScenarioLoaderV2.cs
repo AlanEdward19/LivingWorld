@@ -386,7 +386,7 @@ public static class ScenarioLoaderV2
                 return Result<(WorldState, WorldClock)>.Fail($"Workplaces[].Owner: NPC {owner.Value} não existe no cenário");
         foreach (var drawn in raised.Values) // #46: só com as casas e a gente no lugar se sabe até onde a cidade vai
             if (LivingWorld.Simulation.Cities.DrawnPlanRules.ReachError(
-                    world, world.FindActiveCity(drawn.City)!, drawn.Shape!.Plan!, drawn.Position!.Value, drawn.Orientation, drawn.Id) is { } far)
+                    world, world.FindActiveCity(drawn.City)!, drawn.Shape!.Value.Plan!, drawn.Position!.Value, drawn.Orientation ?? 0, drawn.Id) is { } far)
                 return Result<(WorldState, WorldClock)>.Fail($"Workplaces[].Plan: {far}");
         LivingWorld.Simulation.Economy.WorkplaceOwnership.AssignFoundingMasters(world, definition.Economy.CraftLocationTypeIds);
 

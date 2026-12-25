@@ -275,13 +275,16 @@ public class DrawnPlanTests
     [Fact]
     public void A_plan_the_city_does_not_reach_is_refused_when_the_world_is_made_and_in_the_live_world()
     {
-        string error = RefusalOf(root => root["Workplaces"]!.AsArray().Add(Workplace(Shop, x: 1, y: 1)));
-        Assert.Contains("Workplaces[].Plan: (1, 1) fica longe demais de 'living-village'", error);
-
         var world = Load();
+        var plan = DrawnPlanRules.Read(JsonNode.Parse(Shop), "Plan").Value!;
+        var (x, y) = world.Map.Cells.Select(c => c.Coord).First(c => DrawnPlanRules.SiteError(world, world.Cities[0], plan, c, 0, new(9999)) is null
+            && DrawnPlanRules.ReachError(world, world.Cities[0], plan, c, 0, new(9999)) is not null); // o chão serve, a vila é que não chega
+        string far = $"Workplaces[].Plan: ({x}, {y}) fica longe demais de 'living-village'";
+        Assert.Contains(far, RefusalOf(root => root["Workplaces"]!.AsArray().Add(Workplace(Shop, x, y))));
+
         string before = WorldSnapshot.CanonicalHash(world);
-        var live = WorldAuthoringCommands.CreateWorkplace(world, new TickContext(world, world.Rng, world.Scheduler), Workplace(Shop, x: 1, y: 1));
-        Assert.Contains("Workplaces[].Plan: (1, 1) fica longe demais de 'living-village'", live.Error);
+        var live = WorldAuthoringCommands.CreateWorkplace(world, new TickContext(world, world.Rng, world.Scheduler), Workplace(Shop, x, y));
+        Assert.Contains(far, live.Error);
         Assert.Equal(before, WorldSnapshot.CanonicalHash(world)); // recusado não deixa rastro
     }
 

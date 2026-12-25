@@ -46,7 +46,10 @@ public class DrawnPlanOnHillsTests
     private static List<CellCoord> Ground(CellCoord at) => BuildingFootprintGenerator.Generate(new BuildingId(1), 0, 0, Shop().Shape)
         .Select(c => new CellCoord(at.X + c.Cell.X, at.Y + c.Cell.Y)).ToList();
 
-    private static string? SiteError(WorldState world, CellCoord at) => DrawnPlanRules.SiteError(world, world.Cities.First(), Shop(), at, 0, new BuildingId(world.NextBuildingId));
+    /// <summary>O motivo de o desenho não ficar ali: o chão, ou a vila que não chega até lá.</summary>
+    private static string? SiteError(WorldState world, CellCoord at) =>
+        DrawnPlanRules.SiteError(world, world.Cities.First(), Shop(), at, 0, new BuildingId(world.NextBuildingId))
+        ?? DrawnPlanRules.ReachError(world, world.Cities.First(), Shop(), at, 0, new BuildingId(world.NextBuildingId));
 
     [Fact]
     public void A_building_drawn_on_the_hillside_stands_level_on_its_lot()
