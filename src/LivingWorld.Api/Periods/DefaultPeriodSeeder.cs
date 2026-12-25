@@ -244,6 +244,7 @@ public static class DefaultPeriodSeeder
     private const string PresenceKey = "Presence";
     private const string DearthKey = "Dearth";
     private const string PoolLifeKey = "PoolLife";
+    private const string TownHistoryKey = LivingWorld.Simulation.History.Towns.TownHistoryScenarioBlock.Key;
 
     private const string ExtraordinaryKey = "Extraordinary";
 
@@ -263,9 +264,9 @@ public static class DefaultPeriodSeeder
         var full = stored.DeepClone().AsObject();
         if (full[CosmosKey] is null || FormerSky(full[CosmosKey])) full[CosmosKey] = CosmosOf();
         if (!full.ContainsKey(PresenceKey)) full[PresenceKey] = PresenceOf(); // #202
-        // #1197: o preset gravado nas horas em que o menu teve o socorro da carestia (#191) perde o bloco; o que alguém escreveu fica
-        if (JsonNode.DeepEquals(full[DearthKey], FormerDearth())) full.Remove(DearthKey);
+        if (!full.ContainsKey(DearthKey)) full[DearthKey] = DearthOf(); // #191
         if (!full.ContainsKey(PoolLifeKey)) full[PoolLifeKey] = PoolLifeOf(); // #212
+        if (!full.ContainsKey(TownHistoryKey)) full[TownHistoryKey] = new JsonObject(); // #827: com os números padrão de TownHistoryRules
         if (!full.ContainsKey(ExtraordinaryKey)) full[ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey); // #697
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
         if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"] is JsonObject air && !air.ContainsKey("Storms")) air["Storms"] = StormsOf(); // #317
@@ -283,9 +284,8 @@ public static class DefaultPeriodSeeder
 
     /// <summary>#202: a ajuda de água entre casas com os números padrão de <c>WaterAidRules</c>.</summary>
     private static JsonObject PresenceOf() => new() { ["Water"] = new JsonObject() };
-    /// <summary>#1197: a cozinha do celeiro e o furto que compensa (#191), como o menu os teve. Ficam de fora até o conserto: num ano muito ruim, a
-    /// <c>vila-pequena</c> perdia mais gente de fome com eles do que sem.</summary>
-    private static JsonObject FormerDearth() => new() { ["Kitchen"] = new JsonObject(), ["Theft"] = new JsonObject() };
+    /// <summary>#191: a cozinha do celeiro e o furto que compensa, com os números padrão de <c>DearthRules</c>.</summary>
+    private static JsonObject DearthOf() => new() { ["Kitchen"] = new JsonObject(), ["Theft"] = new JsonObject() };
     /// <summary>#212: famílias e lembranças do agregado com os números padrão de <c>PoolLifeRules</c>.</summary>
     private static JsonObject PoolLifeOf() => new() { ["Families"] = new JsonObject(), ["Memories"] = new JsonObject() };
 
@@ -460,13 +460,16 @@ public static class DefaultPeriodSeeder
         return JsonNode.Parse(stream)![block]!.DeepClone();
     }
 
-    /// <summary>Os universos que o preset já teve: o primeiro (vazio, tudo da semente), o de antes de alguém poder vir de fora (#697) e o de antes de a
-    /// nave poder falhar (#1179).</summary>
+    /// <summary>Os universos que o preset já teve: o primeiro (vazio, tudo da semente), o de antes de alguém poder vir de fora (#697), o de antes de a
+    /// nave poder falhar (#1179) e o de antes de se ver a luz dela (#1181).</summary>
     private static bool FormerSky(JsonNode? sky)
     {
         if (sky is JsonObject { Count: 0 }) return true;
         var before = CosmosOf().AsObject();
-        before["Events"]!["Exodus"]!.AsObject().Remove("Craft");
+        var flight = before["Events"]!["Exodus"]!.AsObject();
+        flight["Craft"]!.AsObject().Remove("Glow");
+        if (JsonNode.DeepEquals(before, sky)) return true;
+        flight.Remove("Craft");
         if (JsonNode.DeepEquals(before, sky)) return true;
         before.Remove("Events");
         return JsonNode.DeepEquals(before, sky);
@@ -488,7 +491,9 @@ public static class DefaultPeriodSeeder
             ["Climate"] = ClimateOf(),
             [ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey), // #697: de onde um poder pode vir; "Enabled": false desliga
             [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
+            [DearthKey] = DearthOf(), // #191: na carestia o celeiro serve comida, e o furto procura o que compensa
             [PoolLifeKey] = PoolLifeOf(), // #212: quem sai do agregado traz a casa e o que a cidade viveu
+            [TownHistoryKey] = new JsonObject(), // #827: os moradores contam a fundação, a fome e o surto da cidade
             [CosmosKey] = CosmosOf(),
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),
@@ -583,6 +588,7 @@ public static class DefaultPeriodSeeder
             ["PresenceNeedsWork"] = true,
             ["Venture"] = new JsonObject { ["LocationTypeIds"] = new JsonArray(2), ["EquipmentResourceId"] = 4, ["EquipmentUnits"] = 40 },
             ["Credit"] = new JsonObject { ["Enabled"] = true },
+            ["DayLabour"] = new JsonObject(), // #172: trabalho por dia, com o padrão do motor
             ["CapacityByResourceLocation"] = new JsonObject { ["1,1"] = 1000, ["2,1"] = 1000, ["4,2"] = 1000 },
             ["SpoilagePerDayByResource"] = new JsonObject { ["1"] = 0.00045 },
             ["WageByProfession"] = new JsonObject { ["1"] = 90, ["2"] = 110 },

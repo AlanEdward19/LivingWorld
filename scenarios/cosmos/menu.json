@@ -45,6 +45,7 @@
           "FuelMargin": {"Min": 1.3, "Max": 2},
           "SupportMargin": {"Min": 1.2, "Max": 2},
           "FoundPerYear": 0.1,
+          "Glow": {"DryKg": 5000, "Share": 0.05},
           "Hazards": [
             {"Id": "dust", "Name": "Nuvem de poeira", "PerLy": 0.004, "ByQuality": 0.5, "BySpeed": true, "Hull": {"Min": 0.02, "Max": 0.2}, "Fuel": {"Min": 0, "Max": 0.05}},
             {"Id": "rock", "Name": "Choque com uma rocha", "PerLy": 0.0004, "ByQuality": 0.3, "BySpeed": true, "Hull": {"Min": 0.3, "Max": 1.5}, "Fuel": {"Min": 0, "Max": 0.5}, "Support": {"Min": 0, "Max": 0.5}, "Health": {"Min": 0, "Max": 0.4}, "OffKm": {"Min": 0, "Max": 5}},

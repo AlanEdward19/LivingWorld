@@ -221,8 +221,9 @@ public sealed partial class WorldState
     /// <summary>#894: a família vai morar em <paramref name="building"/>. Se já mora outra lá e o dado dá a cada um a sua cama, fica gravado desde quando: quem chegou depois fica com o que sobra.</summary>
     internal void MoveHousehold(Household household, BuildingId building, LivingWorld.Domain.Geography.CellCoord interior)
     {
-        bool joins = FindBuilding(building) is { } home && ObjectCatalog?.FamilyBedsFor(home.BuildingTypeId) is not null
+        bool joins = FindBuilding(building) is { } home && ObjectCatalog?.FamilyBedsFor(home) is not null
             && _households.Any(h => h.Dwelling == building && h.Id != household.Id && !h.IsEmpty);
+        LivingWorld.Simulation.Invention.Hands.HouseMoves(this, household, interior); // #1228
         household.MoveIn(building, interior);
         if (!joins) return;
         household.JoinedHomeAtTick = CurrentDate.TotalHours;
@@ -278,6 +279,7 @@ public sealed partial class WorldState
     {
         Invention?.ForgetArchived(id.Value);
         if (Invention is not null) LivingWorld.Simulation.Invention.ChemistryInvention.Forget(this, id.Value, CurrentDate.TotalHours); // #177: o que o emigrado sabia preparar e tomava
+        LivingWorld.Simulation.Invention.Messages.Forget(this, id.Value); // #187: quem foi embora não espera mais resposta
         if (Crime?.RecordOf(id.Value) is { } record)
         {
             Crime.Records.Remove(record);

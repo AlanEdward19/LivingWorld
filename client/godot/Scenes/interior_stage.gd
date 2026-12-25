@@ -28,7 +28,7 @@ func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	interior_view = InteriorView.new()
 	interior_view.beside_of = func(id: int) -> Dictionary: # #913: da store, que já tem a cidade quando o desenho dela ainda está chegando
-		return PartyWalls.near(id, world.store.buildings) if world != null and is_instance_valid(world) and "store" in world and world.store != null else {}
+		return PartyWalls.blind_in(id, world.store) if world != null and is_instance_valid(world) and "store" in world and world.store != null else {}
 	add_child(interior_view)
 	floor_label = Label.new()
 	floor_label.visible = false

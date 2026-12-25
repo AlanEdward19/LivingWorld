@@ -291,6 +291,7 @@
           ],
           "subjectId?": "number",
           "victimId?": "number",
+          "wellId?": "number",
           "workId?": "number",
           "workplaceId?": "number"
         },
@@ -363,6 +364,7 @@
         "carrierId?": "number",
         "deadId": "number",
         "designId?": "number",
+        "fellMs?": "number",
         "fetcherId?": "number",
         "heirHouseholdId?": "number",
         "householdId?": "number",
@@ -464,7 +466,8 @@
           "heightCm": "number",
           "held?": {
             "designId": "number",
-            "itemId": "number"
+            "itemId": "number",
+            "pose?": "string"
           },
           "illness?": {
             "bedridden": "boolean",
@@ -489,6 +492,12 @@
           "professionName?": "string",
           "sex": "string"
         },
+        "postRoute?": [
+          {
+            "x": "number",
+            "y": "number"
+          }
+        ],
         "power?": {
           "air?": {
             "anchor?": {
@@ -645,6 +654,29 @@
           "workId": "number",
           "workerIds": "[]"
         }
+      }
+    ],
+    "wellRemoved?": [
+      "number"
+    ],
+    "wellUpserts?": [
+      {
+        "access": "string",
+        "buildingId?": "number",
+        "builtAtMs": "number",
+        "cityId": "string",
+        "condition": "number",
+        "depthM": "number",
+        "dry": "boolean",
+        "fill": "number",
+        "householdId?": "number",
+        "id": "number",
+        "kind": "string",
+        "location": {
+          "x": "number",
+          "y": "number"
+        },
+        "price": "number"
       }
     ],
     "workRemoved": [

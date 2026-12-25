@@ -39,8 +39,10 @@ public sealed record PowerTraining(string Power, int Skill, double Level);
 /// <param name="Hours"><c>made</c>: quanto tempo a peça de origem está na casa antes de alguém saber o que fazer dela.</param>
 public sealed record PowerArrival(string From, double Share, double PerKm2Year, double SeenKm, int Skill, double Level, long Hours);
 
-/// <summary>A gravidade (em g) e a luz da estrela (1 = a de costume) do lugar.</summary>
-public sealed record PowerEnvironment(double GravityG, double Star)
+/// <summary>A gravidade (em g) e a luz da estrela (1 = a de costume) do lugar. <see cref="StarK"/> (#1156) é a temperatura dela, que lhe dá a cor;
+/// nula = a da estrela do cosmo ou, sem ele, a do nosso Sol.</summary>
+public sealed record PowerEnvironment(
+    double GravityG, double Star, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? StarK = null)
 {
     public static PowerEnvironment Usual { get; } = new(1, 1);
 }

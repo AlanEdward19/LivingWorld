@@ -49,12 +49,14 @@ internal static class PowerWeakness
         if (npc.IsAway) return had; // fora do mundo o corpo está parado
         long now = world.CurrentDate.TotalMilliseconds;
         List<PowerWeakened>? next = null;
+        bool stars = rules is not null && PowerEffects.FeelsStars(world, carrier);
         int had0 = had?.Count ?? 0, kept = 0; // quantas de had seguem iguais, na mesma ordem: a lista só se monta na primeira diferença
         for (int i = 0; i < (rules?.Count ?? 0); i++)
         {
             var rule = rules![i];
             var old = Find(had, rule.Type);
             int near = PowerEmissions.NearPm(world, cell, rule, located);
+            if (near < Full && stars) near = Math.Max(near, PowerSun.SickPm(world, npc, carrier, rule)); // #1156
             if (near == 0 && old is null) continue;
             bool subject = Subject(world, npc, carrier, rule);
             Keep(Step(rule, old, subject ? near : 0, subject, now));
@@ -183,9 +185,9 @@ internal static class PowerWeakness
         return (int)Math.Round(Full * Math.Clamp(sum == PowerWeaknessRule.Multiply ? 1 - left : cut, 0, 1));
     }
 
-    /// <summary>Uma fraqueza com regra cala este poder por inteiro, do jeito que está gravado: quem usa sozinho ou no dia a dia não o usa.</summary>
+    /// <summary>Uma fraqueza, com regra ou sem (#1209), cala este poder por inteiro, do jeito que está gravado: quem usa sozinho ou no dia a dia não o usa.</summary>
     internal static bool Silences(WorldState world, ExtraordinaryCarrierState carrier, string powerId) =>
-        carrier.Runtime is { Weakened: not null } && CutPm(world, carrier, powerId) >= Full;
+        CutPm(world, carrier, powerId) >= Full;
 
     private static bool Cuts(PowerWeaknessRule rule, string powerId) => rule.Powers.Count == 0 || rule.Powers.Contains(powerId, StringComparer.Ordinal);
 
@@ -426,11 +428,12 @@ internal static class PowerWeakness
         });
     }
 
-    private static void Hurt(WorldState world, TickContext ctx, Npc npc, long points)
+    /// <summary>Tira saúde; quem não tem o bastante morre, com a causa no registro.</summary>
+    internal static void Hurt(WorldState world, TickContext ctx, Npc npc, long points, string cause = DeathCause)
     {
         if (NpcStatAccessors.Health.Read(npc, ctx.CurrentTick) - points <= AliveNpcIndex.EndangeredHealth)
         {
-            NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, DeathCause);
+            NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, cause);
             return;
         }
         NpcStatAccessors.Health.SubtractRaw(npc, (int)points, ctx.CurrentTick);

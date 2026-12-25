@@ -1,0 +1,5659 @@
+{
+  "id": {
+    "value": 4
+  },
+  "city": {
+    "value": "b0735818-f6f1-3fd7-50d3-50fe4f00a23f"
+  },
+  "buildingTypeId": -1,
+  "occupancyModeled": true,
+  "occupants": [],
+  "layout": {
+    "floors": 3,
+    "floorLayouts": [
+      {
+        "level": 0,
+        "cells": [
+          {
+            "cell": {
+              "x": 6,
+              "y": 5
+            },
+            "material": 4
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 6,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 6,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 6,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 6,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 6,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 0
+            },
+            "material": 2
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 0
+            },
+            "material": 3
+          }
+        ],
+        "walls": [
+          {
+            "a": {
+              "x": 6,
+              "y": 5
+            },
+            "b": {
+              "x": 6,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 5
+            },
+            "b": {
+              "x": 7,
+              "y": 5
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 5,
+              "y": 5
+            },
+            "b": {
+              "x": 5,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": 5
+            },
+            "b": {
+              "x": 4,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 3,
+              "y": 5
+            },
+            "b": {
+              "x": 3,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 2,
+              "y": 5
+            },
+            "b": {
+              "x": 2,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 1,
+              "y": 5
+            },
+            "b": {
+              "x": 1,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 0,
+              "y": 5
+            },
+            "b": {
+              "x": 0,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 5
+            },
+            "b": {
+              "x": 0,
+              "y": 5
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 4
+            },
+            "b": {
+              "x": 7,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 4
+            },
+            "b": {
+              "x": 0,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 3
+            },
+            "b": {
+              "x": 7,
+              "y": 3
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 3
+            },
+            "b": {
+              "x": 0,
+              "y": 3
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 2
+            },
+            "b": {
+              "x": 7,
+              "y": 2
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 2
+            },
+            "b": {
+              "x": 0,
+              "y": 2
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 1
+            },
+            "b": {
+              "x": 7,
+              "y": 1
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 1
+            },
+            "b": {
+              "x": 0,
+              "y": 1
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 0
+            },
+            "b": {
+              "x": 7,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": -1
+            },
+            "b": {
+              "x": 6,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 5,
+              "y": -1
+            },
+            "b": {
+              "x": 5,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": -1
+            },
+            "b": {
+              "x": 4,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 2,
+              "y": -1
+            },
+            "b": {
+              "x": 2,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 1,
+              "y": -1
+            },
+            "b": {
+              "x": 1,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 0,
+              "y": -1
+            },
+            "b": {
+              "x": 0,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 0
+            },
+            "b": {
+              "x": 0,
+              "y": 0
+            },
+            "material": 1
+          }
+        ],
+        "doors": [
+          {
+            "a": {
+              "x": 3,
+              "y": -1
+            },
+            "b": {
+              "x": 3,
+              "y": 0
+            },
+            "material": 2
+          }
+        ]
+      },
+      {
+        "level": 1,
+        "cells": [
+          {
+            "cell": {
+              "x": 6,
+              "y": 5
+            },
+            "material": 4
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 6,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 6,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 6,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 6,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 6,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 0
+            },
+            "material": 3
+          }
+        ],
+        "walls": [
+          {
+            "a": {
+              "x": 6,
+              "y": 5
+            },
+            "b": {
+              "x": 6,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 5
+            },
+            "b": {
+              "x": 7,
+              "y": 5
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 5,
+              "y": 5
+            },
+            "b": {
+              "x": 5,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": 5
+            },
+            "b": {
+              "x": 4,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 3,
+              "y": 5
+            },
+            "b": {
+              "x": 3,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 2,
+              "y": 5
+            },
+            "b": {
+              "x": 2,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 1,
+              "y": 5
+            },
+            "b": {
+              "x": 1,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 0,
+              "y": 5
+            },
+            "b": {
+              "x": 0,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 5
+            },
+            "b": {
+              "x": 0,
+              "y": 5
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 4
+            },
+            "b": {
+              "x": 7,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 4
+            },
+            "b": {
+              "x": 0,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 3
+            },
+            "b": {
+              "x": 7,
+              "y": 3
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 3
+            },
+            "b": {
+              "x": 0,
+              "y": 3
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 2
+            },
+            "b": {
+              "x": 7,
+              "y": 2
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 2
+            },
+            "b": {
+              "x": 0,
+              "y": 2
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 1
+            },
+            "b": {
+              "x": 7,
+              "y": 1
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 1
+            },
+            "b": {
+              "x": 0,
+              "y": 1
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 0
+            },
+            "b": {
+              "x": 7,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": -1
+            },
+            "b": {
+              "x": 6,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 5,
+              "y": -1
+            },
+            "b": {
+              "x": 5,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": -1
+            },
+            "b": {
+              "x": 4,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 2,
+              "y": -1
+            },
+            "b": {
+              "x": 2,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 1,
+              "y": -1
+            },
+            "b": {
+              "x": 1,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 0,
+              "y": -1
+            },
+            "b": {
+              "x": 0,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 0
+            },
+            "b": {
+              "x": 0,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 3,
+              "y": -1
+            },
+            "b": {
+              "x": 3,
+              "y": 0
+            },
+            "material": 1
+          }
+        ],
+        "doors": []
+      },
+      {
+        "level": 2,
+        "cells": [
+          {
+            "cell": {
+              "x": 6,
+              "y": 5
+            },
+            "material": 4
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 5
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 6,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 4
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 6,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 3
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 6,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 2
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 6,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 1
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 6,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 5,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 4,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 3,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 2,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 1,
+              "y": 0
+            },
+            "material": 3
+          },
+          {
+            "cell": {
+              "x": 0,
+              "y": 0
+            },
+            "material": 3
+          }
+        ],
+        "walls": [
+          {
+            "a": {
+              "x": 6,
+              "y": 5
+            },
+            "b": {
+              "x": 6,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 5
+            },
+            "b": {
+              "x": 7,
+              "y": 5
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 5,
+              "y": 5
+            },
+            "b": {
+              "x": 5,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": 5
+            },
+            "b": {
+              "x": 4,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 3,
+              "y": 5
+            },
+            "b": {
+              "x": 3,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 2,
+              "y": 5
+            },
+            "b": {
+              "x": 2,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 1,
+              "y": 5
+            },
+            "b": {
+              "x": 1,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 0,
+              "y": 5
+            },
+            "b": {
+              "x": 0,
+              "y": 6
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 5
+            },
+            "b": {
+              "x": 0,
+              "y": 5
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 4
+            },
+            "b": {
+              "x": 7,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 4
+            },
+            "b": {
+              "x": 0,
+              "y": 4
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 3
+            },
+            "b": {
+              "x": 7,
+              "y": 3
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 3
+            },
+            "b": {
+              "x": 0,
+              "y": 3
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 2
+            },
+            "b": {
+              "x": 7,
+              "y": 2
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 2
+            },
+            "b": {
+              "x": 0,
+              "y": 2
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 1
+            },
+            "b": {
+              "x": 7,
+              "y": 1
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 1
+            },
+            "b": {
+              "x": 0,
+              "y": 1
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": 0
+            },
+            "b": {
+              "x": 7,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 6,
+              "y": -1
+            },
+            "b": {
+              "x": 6,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 5,
+              "y": -1
+            },
+            "b": {
+              "x": 5,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 4,
+              "y": -1
+            },
+            "b": {
+              "x": 4,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 2,
+              "y": -1
+            },
+            "b": {
+              "x": 2,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 1,
+              "y": -1
+            },
+            "b": {
+              "x": 1,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 0,
+              "y": -1
+            },
+            "b": {
+              "x": 0,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": -1,
+              "y": 0
+            },
+            "b": {
+              "x": 0,
+              "y": 0
+            },
+            "material": 1
+          },
+          {
+            "a": {
+              "x": 3,
+              "y": -1
+            },
+            "b": {
+              "x": 3,
+              "y": 0
+            },
+            "material": 1
+          }
+        ],
+        "doors": []
+      }
+    ]
+  },
+  "objects": {
+    "format": 1,
+    "catalog": [
+      {
+        "id": "bed",
+        "category": "bed",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.773,
+              0.7,
+              1.333
+            ],
+            "offset": [
+              0,
+              0.35,
+              0
+            ],
+            "color": "8a6a43",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "deitar",
+            "offset": [
+              0,
+              0.05,
+              0
+            ],
+            "facing": 0,
+            "action": 1,
+            "pose": "sleep"
+          }
+        ],
+        "name": "Cama de casal",
+        "uses": [
+          {
+            "id": "sleep",
+            "name": "Dormir",
+            "durationMin": 480,
+            "effects": [],
+            "pose": "sleep",
+            "slot": [
+              0,
+              -0.42
+            ],
+            "facing": 0,
+            "action": 1,
+            "occupies": true,
+            "sleeps": 2
+          },
+          {
+            "id": "cuddle-left",
+            "name": "Deitar juntos",
+            "durationMin": 45,
+            "effects": [
+              {
+                "need": "sleep",
+                "perHour": 3
+              },
+              {
+                "need": "social",
+                "perHour": 30
+              },
+              {
+                "need": "fun",
+                "perHour": 6
+              }
+            ],
+            "pose": "cuddle",
+            "slot": [
+              -0.3,
+              -0.42
+            ],
+            "facing": 0,
+            "occupies": false,
+            "poseFallback": "sleep",
+            "hidden": true
+          },
+          {
+            "id": "cuddle-right",
+            "name": "Deitar juntos",
+            "durationMin": 45,
+            "effects": [
+              {
+                "need": "sleep",
+                "perHour": 3
+              },
+              {
+                "need": "social",
+                "perHour": 30
+              },
+              {
+                "need": "fun",
+                "perHour": 6
+              }
+            ],
+            "pose": "cuddle",
+            "slot": [
+              0.3,
+              -0.42
+            ],
+            "facing": 0,
+            "occupies": false,
+            "poseFallback": "sleep",
+            "hidden": true
+          },
+          {
+            "id": "tidy",
+            "name": "Arrumar a casa",
+            "durationMin": 25,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 14
+              },
+              {
+                "need": "sleep",
+                "perHour": -4
+              }
+            ],
+            "pose": "tidy",
+            "slot": [
+              0,
+              0.6
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "idle"
+          }
+        ],
+        "rooms": [
+          "quarto"
+        ],
+        "footprint": [
+          1,
+          2
+        ],
+        "model": {
+          "kind": "bed",
+          "sizeM": [
+            1.16,
+            2,
+            1.05
+          ],
+          "style": {
+            "wood": "8a6a43",
+            "fabric": "efe8d8",
+            "accent": "6f8fb5"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "bed-deluxe",
+        "category": "bed",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.82,
+              0.74,
+              1.4
+            ],
+            "offset": [
+              0,
+              0.35,
+              0
+            ],
+            "color": "5a3d2b",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "deitar",
+            "offset": [
+              0,
+              0.05,
+              0
+            ],
+            "facing": 0,
+            "action": 1,
+            "pose": "sleep"
+          }
+        ],
+        "effects": [
+          {
+            "target": "sleep",
+            "magnitude": 0.4
+          }
+        ],
+        "name": "Cama de casal premium",
+        "uses": [
+          {
+            "id": "sleep",
+            "name": "Dormir",
+            "durationMin": 480,
+            "effects": [],
+            "pose": "sleep",
+            "slot": [
+              0,
+              -0.42
+            ],
+            "facing": 0,
+            "action": 1,
+            "occupies": true,
+            "sleeps": 2
+          },
+          {
+            "id": "cuddle-left",
+            "name": "Deitar juntos",
+            "durationMin": 45,
+            "effects": [
+              {
+                "need": "sleep",
+                "perHour": 3
+              },
+              {
+                "need": "social",
+                "perHour": 30
+              },
+              {
+                "need": "fun",
+                "perHour": 6
+              }
+            ],
+            "pose": "cuddle",
+            "slot": [
+              -0.3,
+              -0.42
+            ],
+            "facing": 0,
+            "occupies": false,
+            "poseFallback": "sleep",
+            "hidden": true
+          },
+          {
+            "id": "cuddle-right",
+            "name": "Deitar juntos",
+            "durationMin": 45,
+            "effects": [
+              {
+                "need": "sleep",
+                "perHour": 3
+              },
+              {
+                "need": "social",
+                "perHour": 30
+              },
+              {
+                "need": "fun",
+                "perHour": 6
+              }
+            ],
+            "pose": "cuddle",
+            "slot": [
+              0.3,
+              -0.42
+            ],
+            "facing": 0,
+            "occupies": false,
+            "poseFallback": "sleep",
+            "hidden": true
+          },
+          {
+            "id": "tidy",
+            "name": "Arrumar a casa",
+            "durationMin": 25,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 14
+              },
+              {
+                "need": "sleep",
+                "perHour": -4
+              }
+            ],
+            "pose": "tidy",
+            "slot": [
+              0,
+              0.6
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "idle"
+          }
+        ],
+        "rooms": [
+          "quarto"
+        ],
+        "footprint": [
+          1,
+          2
+        ],
+        "model": {
+          "kind": "bed",
+          "sizeM": [
+            1.16,
+            2.04,
+            1.1
+          ],
+          "style": {
+            "wood": "4a3122",
+            "fabric": "e6edf7",
+            "accent": "b58a3c"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "table",
+        "category": "furniture",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.767,
+              0.507,
+              0.6
+            ],
+            "offset": [
+              0,
+              0.253,
+              0
+            ],
+            "color": "8a6a43",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "comer",
+            "offset": [
+              0,
+              0,
+              0.55
+            ],
+            "facing": 180,
+            "action": 0,
+            "pose": "eat"
+          }
+        ],
+        "name": "Mesa",
+        "uses": [
+          {
+            "id": "meal",
+            "name": "Comer \u00E0 mesa",
+            "durationMin": 30,
+            "effects": [
+              {
+                "need": "hunger",
+                "perHour": 300
+              },
+              {
+                "need": "thirst",
+                "perHour": 80
+              },
+              {
+                "need": "fun",
+                "perHour": 14
+              }
+            ],
+            "consumes": [
+              {
+                "resource": 3,
+                "quantity": 1
+              },
+              {
+                "resource": 2,
+                "quantity": 1
+              }
+            ],
+            "pose": "eat",
+            "slot": [
+              0,
+              0.55
+            ],
+            "facing": 180,
+            "untilFull": "hunger",
+            "occupies": true,
+            "resumes": true
+          }
+        ],
+        "rooms": [
+          "cozinha"
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "table",
+          "sizeM": [
+            1.15,
+            0.9,
+            0.76
+          ],
+          "style": {
+            "wood": "8a6a43"
+          },
+          "align": "center"
+        }
+      },
+      {
+        "id": "chair",
+        "category": "furniture",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.3,
+              0.6,
+              0.3
+            ],
+            "offset": [
+              0,
+              0.3,
+              0
+            ],
+            "color": "7a5a38",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "sentar",
+            "offset": [
+              0,
+              0,
+              0
+            ],
+            "facing": 0,
+            "action": 0,
+            "pose": "eat"
+          }
+        ],
+        "name": "Cadeira",
+        "uses": [
+          {
+            "id": "meal",
+            "name": "Sentar e comer",
+            "durationMin": 30,
+            "effects": [
+              {
+                "need": "hunger",
+                "perHour": 200
+              },
+              {
+                "need": "thirst",
+                "perHour": 80
+              }
+            ],
+            "consumes": [
+              {
+                "resource": 1,
+                "quantity": 1
+              },
+              {
+                "resource": 2,
+                "quantity": 1
+              }
+            ],
+            "pose": "dine",
+            "slot": [
+              0,
+              0
+            ],
+            "facing": 0,
+            "untilFull": "hunger",
+            "occupies": true,
+            "poseFallback": "eat",
+            "resumes": true
+          },
+          {
+            "id": "meal-together",
+            "name": "Comer juntos",
+            "durationMin": 30,
+            "effects": [
+              {
+                "need": "hunger",
+                "perHour": 200
+              },
+              {
+                "need": "thirst",
+                "perHour": 80
+              }
+            ],
+            "consumes": [
+              {
+                "resource": 1,
+                "quantity": 1
+              },
+              {
+                "resource": 2,
+                "quantity": 1
+              }
+            ],
+            "pose": "dine",
+            "slot": [
+              0,
+              0
+            ],
+            "facing": 0,
+            "untilFull": "hunger",
+            "occupies": true,
+            "poseFallback": "eat",
+            "hidden": true,
+            "rare": "o casal come junto pelo h\u00E1bito da refei\u00E7\u00E3o a dois (cada um na sua cadeira); o convite para comer \u00E9 de quem tem fome e est\u00E1 sozinho fora da hora da refei\u00E7\u00E3o",
+            "resumes": true
+          }
+        ],
+        "rooms": [
+          "cozinha"
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "near": [
+          "table"
+        ],
+        "model": {
+          "kind": "chair",
+          "sizeM": [
+            0.45,
+            0.45,
+            0.9
+          ],
+          "style": {
+            "wood": "7a5a38",
+            "fabric": "b8895a"
+          },
+          "align": "center"
+        }
+      },
+      {
+        "id": "sofa",
+        "category": "furniture",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              1.333,
+              0.567,
+              0.6
+            ],
+            "offset": [
+              0,
+              0.283,
+              0
+            ],
+            "color": "4d5f78",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "sentar",
+            "offset": [
+              0,
+              0,
+              0
+            ],
+            "facing": 0,
+            "action": 3,
+            "pose": "socialize"
+          }
+        ],
+        "name": "Sof\u00E1",
+        "uses": [
+          {
+            "id": "relax",
+            "name": "Sentar e relaxar",
+            "durationMin": 20,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 40
+              },
+              {
+                "need": "sleep",
+                "perHour": 3
+              }
+            ],
+            "pose": "lounge",
+            "slot": [
+              0,
+              0
+            ],
+            "facing": 0,
+            "occupies": true,
+            "poseFallback": "socialize",
+            "sleeps": 1
+          },
+          {
+            "id": "chat",
+            "name": "Sentar para conversar",
+            "durationMin": 20,
+            "effects": [
+              {
+                "need": "social",
+                "perHour": 30
+              },
+              {
+                "need": "fun",
+                "perHour": 15
+              }
+            ],
+            "pose": "sit-talk",
+            "slot": [
+              0,
+              0
+            ],
+            "facing": 0,
+            "occupies": true,
+            "poseFallback": "socialize",
+            "rare": "escolha de quem conduz o corpo, ao lado de algu\u00E9m; por vontade a pessoa conversa pela iniciativa social (talk) onde estiver e se junta no sof\u00E1 pela atividade conjunta (tv-together)"
+          },
+          {
+            "id": "together-left",
+            "name": "Ver TV juntos",
+            "durationMin": 30,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 60
+              },
+              {
+                "need": "social",
+                "perHour": 40
+              }
+            ],
+            "pose": "lounge",
+            "slot": [
+              -0.35,
+              0
+            ],
+            "facing": 0,
+            "occupies": false,
+            "poseFallback": "socialize",
+            "hidden": true
+          },
+          {
+            "id": "together-right",
+            "name": "Ver TV juntos",
+            "durationMin": 30,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 60
+              },
+              {
+                "need": "social",
+                "perHour": 40
+              }
+            ],
+            "pose": "lounge",
+            "slot": [
+              0.35,
+              0
+            ],
+            "facing": 0,
+            "occupies": false,
+            "poseFallback": "socialize",
+            "hidden": true
+          }
+        ],
+        "rooms": [
+          "sala"
+        ],
+        "footprint": [
+          2,
+          1
+        ],
+        "model": {
+          "kind": "sofa",
+          "sizeM": [
+            2,
+            0.9,
+            0.85
+          ],
+          "style": {
+            "fabric": "4d5f78",
+            "accent": "5b6f8a",
+            "wood": "3a2c22"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "stove",
+        "category": "appliance",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.413,
+              0.613,
+              0.433
+            ],
+            "offset": [
+              0,
+              0.307,
+              0
+            ],
+            "color": "c9ccd1",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "cozinhar",
+            "offset": [
+              0,
+              0,
+              0.5
+            ],
+            "facing": 180,
+            "action": 0,
+            "pose": "eat"
+          }
+        ],
+        "name": "Fog\u00E3o",
+        "uses": [
+          {
+            "id": "cook",
+            "name": "Cozinhar",
+            "durationMin": 10,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 6
+              }
+            ],
+            "consumes": [
+              {
+                "resource": 1,
+                "quantity": 2
+              }
+            ],
+            "pose": "cook",
+            "slot": [
+              0,
+              0.3
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "produces": [
+              {
+                "resource": 3,
+                "quantity": 2
+              }
+            ]
+          },
+          {
+            "id": "bake",
+            "name": "Cozinhar com capricho",
+            "durationMin": 50,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 30
+              },
+              {
+                "need": "sleep",
+                "perHour": -3
+              }
+            ],
+            "consumes": [
+              {
+                "resource": 1,
+                "quantity": 2
+              }
+            ],
+            "pose": "cook",
+            "slot": [
+              0,
+              0.3
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "produces": [
+              {
+                "resource": 3,
+                "quantity": 2
+              }
+            ],
+            "practice": [
+              {
+                "skill": 10,
+                "perHour": 3
+              }
+            ],
+            "rare": "passatempo de quem gosta de cozinhar (o gosto pelo car\u00E1ter e pela aspira\u00E7\u00E3o), uma vez no dia e s\u00F3 sem comida pronta, com cru na despensa e a fome no meio: h\u00E1 semanas sem"
+          },
+          {
+            "id": "repair",
+            "name": "Consertar",
+            "durationMin": 60,
+            "effects": [
+              {
+                "need": "hygiene",
+                "perHour": -4
+              }
+            ],
+            "pose": "repair",
+            "slot": [
+              0,
+              0.3
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "hidden": true
+          }
+        ],
+        "rooms": [
+          "cozinha"
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "stove",
+          "sizeM": [
+            0.62,
+            0.65,
+            0.92
+          ],
+          "style": {
+            "metal": "c9ccd1",
+            "accent": "2b2e33"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "stove-pro",
+        "category": "appliance",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.413,
+              0.613,
+              0.433
+            ],
+            "offset": [
+              0,
+              0.307,
+              0
+            ],
+            "color": "3b3f46",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "cozinhar",
+            "offset": [
+              0,
+              0,
+              0.5
+            ],
+            "facing": 180,
+            "action": 0,
+            "pose": "eat"
+          }
+        ],
+        "name": "Fog\u00E3o profissional",
+        "uses": [
+          {
+            "id": "cook",
+            "name": "Cozinhar",
+            "durationMin": 7,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 10
+              }
+            ],
+            "consumes": [
+              {
+                "resource": 1,
+                "quantity": 2
+              }
+            ],
+            "pose": "cook",
+            "slot": [
+              0,
+              0.3
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "produces": [
+              {
+                "resource": 3,
+                "quantity": 3
+              }
+            ]
+          },
+          {
+            "id": "bake",
+            "name": "Cozinhar com capricho",
+            "durationMin": 40,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 30
+              },
+              {
+                "need": "sleep",
+                "perHour": -3
+              }
+            ],
+            "consumes": [
+              {
+                "resource": 1,
+                "quantity": 2
+              }
+            ],
+            "pose": "cook",
+            "slot": [
+              0,
+              0.3
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "produces": [
+              {
+                "resource": 3,
+                "quantity": 3
+              }
+            ],
+            "practice": [
+              {
+                "skill": 10,
+                "perHour": 3
+              }
+            ],
+            "rare": "passatempo de quem gosta de cozinhar (o gosto pelo car\u00E1ter e pela aspira\u00E7\u00E3o), uma vez no dia e s\u00F3 sem comida pronta, com cru na despensa e a fome no meio: h\u00E1 semanas sem"
+          },
+          {
+            "id": "repair",
+            "name": "Consertar",
+            "durationMin": 60,
+            "effects": [
+              {
+                "need": "hygiene",
+                "perHour": -4
+              }
+            ],
+            "pose": "repair",
+            "slot": [
+              0,
+              0.3
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "hidden": true
+          }
+        ],
+        "rooms": [
+          "cozinha"
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "stove",
+          "sizeM": [
+            0.62,
+            0.65,
+            0.92
+          ],
+          "style": {
+            "metal": "3b3f46",
+            "accent": "d9a441"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "freezer",
+        "category": "appliance",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.6,
+              0.6,
+              0.433
+            ],
+            "offset": [
+              0,
+              0.3,
+              0
+            ],
+            "color": "f2f4f6",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Freezer",
+        "uses": [
+          {
+            "id": "repair",
+            "name": "Consertar",
+            "durationMin": 60,
+            "effects": [
+              {
+                "need": "hygiene",
+                "perHour": -4
+              }
+            ],
+            "pose": "repair",
+            "facing": 0,
+            "occupies": true,
+            "poseFallback": "work",
+            "hidden": true
+          }
+        ],
+        "rooms": [
+          "cozinha"
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "freezer",
+          "sizeM": [
+            0.9,
+            0.65,
+            0.85
+          ],
+          "style": {
+            "metal": "f2f4f6",
+            "accent": "9aa3ad"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "fridge",
+        "category": "appliance",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.467,
+              1.2,
+              0.467
+            ],
+            "offset": [
+              0,
+              0.6,
+              0
+            ],
+            "color": "e4e7ea",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "pegar comida",
+            "offset": [
+              0,
+              0,
+              0.55
+            ],
+            "facing": 180,
+            "action": 0,
+            "pose": "eat"
+          }
+        ],
+        "name": "Geladeira",
+        "uses": [
+          {
+            "id": "snack",
+            "name": "Pegar um lanche",
+            "durationMin": 3,
+            "effects": [
+              {
+                "need": "hunger",
+                "perHour": 800
+              }
+            ],
+            "consumes": [
+              {
+                "resource": 1,
+                "quantity": 1
+              }
+            ],
+            "pose": "fridge",
+            "slot": [
+              0,
+              0.45
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "eat",
+            "resumes": true
+          },
+          {
+            "id": "repair",
+            "name": "Consertar",
+            "durationMin": 60,
+            "effects": [
+              {
+                "need": "hygiene",
+                "perHour": -4
+              }
+            ],
+            "pose": "repair",
+            "slot": [
+              0,
+              0.45
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "hidden": true
+          }
+        ],
+        "rooms": [
+          "cozinha"
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "fridge",
+          "sizeM": [
+            0.7,
+            0.7,
+            1.8
+          ],
+          "style": {
+            "metal": "e4e7ea",
+            "accent": "b9bec4"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "sink",
+        "category": "appliance",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.433,
+              0.587,
+              0.333
+            ],
+            "offset": [
+              0,
+              0.293,
+              0
+            ],
+            "color": "f1f1ee",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Pia",
+        "uses": [
+          {
+            "id": "wash",
+            "name": "Lavar o rosto e as m\u00E3os",
+            "durationMin": 2,
+            "effects": [
+              {
+                "need": "hygiene",
+                "perHour": 450
+              }
+            ],
+            "pose": "wash",
+            "slot": [
+              0,
+              0.15
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work"
+          },
+          {
+            "id": "dishes",
+            "name": "Lavar a lou\u00E7a",
+            "durationMin": 25,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": -6
+              }
+            ],
+            "pose": "dishes",
+            "slot": [
+              0,
+              0.15
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work"
+          },
+          {
+            "id": "handwash",
+            "name": "Lavar roupa no tanque",
+            "durationMin": 25,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": -6
+              }
+            ],
+            "pose": "wash",
+            "slot": [
+              0,
+              0.5
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "rare": "lavar roupa \u00E0 m\u00E3o \u00E9 s\u00F3 de quem n\u00E3o tem m\u00E1quina ou a tem ocupada; a casa com m\u00E1quina lava nela"
+          },
+          {
+            "id": "drink",
+            "name": "Beber \u00E1gua",
+            "durationMin": 1,
+            "effects": [
+              {
+                "need": "thirst",
+                "perHour": 3600
+              }
+            ],
+            "consumes": [
+              {
+                "resource": 2,
+                "quantity": 1
+              }
+            ],
+            "pose": "drink",
+            "slot": [
+              0,
+              0.15
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "eat",
+            "resumes": true
+          },
+          {
+            "id": "medicine",
+            "name": "Tomar rem\u00E9dio",
+            "durationMin": 1,
+            "effects": [],
+            "consumes": [
+              {
+                "resource": 60,
+                "quantity": 1
+              }
+            ],
+            "pose": "drink",
+            "slot": [
+              0,
+              0.15
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "eat",
+            "remedy": true,
+            "rare": "s\u00F3 quem est\u00E1 doente toma o rem\u00E9dio (Illness.medicine); a casa sadia passa semanas sem"
+          },
+          {
+            "id": "repair",
+            "name": "Consertar",
+            "durationMin": 60,
+            "effects": [
+              {
+                "need": "hygiene",
+                "perHour": -4
+              }
+            ],
+            "pose": "repair",
+            "slot": [
+              0,
+              0.15
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "hidden": true
+          }
+        ],
+        "rooms": [
+          "banheiro"
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "sink",
+          "sizeM": [
+            0.65,
+            0.5,
+            0.88
+          ],
+          "style": {
+            "ceramic": "f1f1ee",
+            "wood": "b9a58a",
+            "metal": "c9ccd1"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "shower",
+        "category": "appliance",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.6,
+              1.4,
+              0.6
+            ],
+            "offset": [
+              0,
+              0.7,
+              0
+            ],
+            "color": "cfe3ee",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Chuveiro",
+        "uses": [
+          {
+            "id": "shower",
+            "name": "Tomar banho",
+            "durationMin": 15,
+            "effects": [
+              {
+                "need": "hygiene",
+                "perHour": 300
+              }
+            ],
+            "consumes": [
+              {
+                "resource": 2,
+                "quantity": 2
+              }
+            ],
+            "pose": "shower",
+            "slot": [
+              0,
+              0.1
+            ],
+            "facing": 180,
+            "untilFull": "hygiene",
+            "occupies": true,
+            "poseFallback": "work"
+          },
+          {
+            "id": "handwash",
+            "name": "Lavar roupa \u00E0 m\u00E3o no chuveiro",
+            "durationMin": 30,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": -6
+              }
+            ],
+            "consumes": [
+              {
+                "resource": 2,
+                "quantity": 2
+              }
+            ],
+            "pose": "wash",
+            "slot": [
+              0,
+              0.1
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "rare": "lavar roupa \u00E0 m\u00E3o \u00E9 s\u00F3 de quem n\u00E3o tem m\u00E1quina ou a tem ocupada; a casa com m\u00E1quina lava nela"
+          },
+          {
+            "id": "repair",
+            "name": "Consertar",
+            "durationMin": 60,
+            "effects": [
+              {
+                "need": "hygiene",
+                "perHour": -4
+              }
+            ],
+            "pose": "repair",
+            "slot": [
+              0,
+              0.1
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "hidden": true
+          }
+        ],
+        "rooms": [
+          "banheiro"
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "shower",
+          "sizeM": [
+            0.9,
+            0.9,
+            2.1
+          ],
+          "style": {
+            "glass": "cfe3ee",
+            "metal": "c9ccd1",
+            "ceramic": "f1f1ee"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "toilet",
+        "category": "appliance",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.267,
+              0.533,
+              0.467
+            ],
+            "offset": [
+              0,
+              0.267,
+              0
+            ],
+            "color": "f1f1ee",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Vaso",
+        "uses": [
+          {
+            "id": "toilet",
+            "name": "Usar o vaso",
+            "durationMin": 5,
+            "effects": [
+              {
+                "need": "bladder",
+                "perHour": 900
+              }
+            ],
+            "pose": "toilet",
+            "slot": [
+              0,
+              0.05
+            ],
+            "facing": 0,
+            "untilFull": "bladder",
+            "occupies": true,
+            "poseFallback": "eat"
+          },
+          {
+            "id": "vomit",
+            "name": "Vomitar",
+            "durationMin": 4,
+            "effects": [
+              {
+                "need": "thirst",
+                "perHour": -150
+              },
+              {
+                "need": "hygiene",
+                "perHour": -90
+              }
+            ],
+            "pose": "vomit",
+            "slot": [
+              0,
+              0.4
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "eat",
+            "hidden": true,
+            "rare": "s\u00F3 quem passa mal (doen\u00E7a, Illness) vomita; a casa sadia passa semanas sem"
+          },
+          {
+            "id": "repair",
+            "name": "Consertar",
+            "durationMin": 60,
+            "effects": [
+              {
+                "need": "hygiene",
+                "perHour": -4
+              }
+            ],
+            "pose": "repair",
+            "slot": [
+              0,
+              0.05
+            ],
+            "facing": 0,
+            "occupies": true,
+            "poseFallback": "work",
+            "hidden": true
+          }
+        ],
+        "rooms": [
+          "banheiro"
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "toilet",
+          "sizeM": [
+            0.4,
+            0.7,
+            0.8
+          ],
+          "style": {
+            "ceramic": "f1f1ee"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "bathtub",
+        "category": "appliance",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.733,
+              0.5,
+              0.4
+            ],
+            "offset": [
+              0,
+              0.25,
+              0
+            ],
+            "color": "f1f1ee",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Banheira",
+        "uses": [
+          {
+            "id": "bath",
+            "name": "Tomar banho de banheira",
+            "durationMin": 40,
+            "effects": [
+              {
+                "need": "hygiene",
+                "perHour": 160
+              },
+              {
+                "need": "fun",
+                "perHour": 30
+              }
+            ],
+            "consumes": [
+              {
+                "resource": 2,
+                "quantity": 6
+              }
+            ],
+            "pose": "bathe",
+            "slot": [
+              0,
+              0.3
+            ],
+            "facing": 180,
+            "untilFull": "hygiene",
+            "occupies": true,
+            "poseFallback": "work"
+          }
+        ],
+        "rooms": [
+          "banheiro"
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "bathtub",
+          "sizeM": [
+            1.1,
+            0.7,
+            0.55
+          ],
+          "style": {
+            "ceramic": "f1f1ee",
+            "metal": "c9ccd1",
+            "water": "8fc3df"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "tv",
+        "category": "appliance",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.733,
+              0.7,
+              0.28
+            ],
+            "offset": [
+              0,
+              0.35,
+              0
+            ],
+            "color": "1a1c20",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Televis\u00E3o",
+        "uses": [
+          {
+            "id": "watch",
+            "name": "Assistir TV",
+            "durationMin": 30,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 90
+              }
+            ],
+            "pose": "watch",
+            "slot": [
+              0,
+              0.9
+            ],
+            "facing": 180,
+            "untilFull": "fun",
+            "occupies": true,
+            "poseFallback": "idle"
+          },
+          {
+            "id": "repair",
+            "name": "Consertar",
+            "durationMin": 60,
+            "effects": [
+              {
+                "need": "hygiene",
+                "perHour": -4
+              }
+            ],
+            "pose": "repair",
+            "slot": [
+              0,
+              0.9
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "hidden": true
+          }
+        ],
+        "rooms": [
+          "sala"
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "tv",
+          "sizeM": [
+            1.1,
+            0.42,
+            1.05
+          ],
+          "style": {
+            "screen": "1a1c20",
+            "wood": "3b3d42"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "lamp",
+        "category": "decor",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.3,
+              0.667,
+              0.3
+            ],
+            "offset": [
+              0,
+              0.333,
+              0
+            ],
+            "color": "4a3f35",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Abajur",
+        "uses": [
+          {
+            "id": "on",
+            "name": "Ligar",
+            "durationMin": 1,
+            "effects": [],
+            "pose": "switch",
+            "slot": [
+              0,
+              0.2
+            ],
+            "facing": 180,
+            "occupies": false,
+            "poseFallback": "idle",
+            "toggle": "light:on"
+          },
+          {
+            "id": "off",
+            "name": "Desligar",
+            "durationMin": 1,
+            "effects": [],
+            "pose": "switch",
+            "slot": [
+              0,
+              0.2
+            ],
+            "facing": 180,
+            "occupies": false,
+            "poseFallback": "idle",
+            "toggle": "light:off"
+          },
+          {
+            "id": "repair",
+            "name": "Consertar",
+            "durationMin": 60,
+            "effects": [
+              {
+                "need": "hygiene",
+                "perHour": -4
+              }
+            ],
+            "pose": "switch",
+            "slot": [
+              0,
+              0.2
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "hidden": true
+          }
+        ],
+        "rooms": [
+          "sala"
+        ],
+        "light": {
+          "color": "ffd9a0",
+          "rangeM": 7,
+          "energy": 1.6,
+          "heightM": 1.3
+        },
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "lamp",
+          "sizeM": [
+            0.45,
+            0.45,
+            1
+          ],
+          "style": {
+            "wood": "4a3f35",
+            "fabric": "f3dca0"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "bedside",
+        "category": "decor",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.3,
+              0.667,
+              0.3
+            ],
+            "offset": [
+              0,
+              0.333,
+              0
+            ],
+            "color": "4a3f35",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Lumin\u00E1ria",
+        "uses": [
+          {
+            "id": "on",
+            "name": "Ligar",
+            "durationMin": 1,
+            "effects": [],
+            "pose": "switch",
+            "slot": [
+              0,
+              0.2
+            ],
+            "facing": 180,
+            "occupies": false,
+            "poseFallback": "idle",
+            "toggle": "light:on"
+          },
+          {
+            "id": "off",
+            "name": "Desligar",
+            "durationMin": 1,
+            "effects": [],
+            "pose": "switch",
+            "slot": [
+              0,
+              0.2
+            ],
+            "facing": 180,
+            "occupies": false,
+            "poseFallback": "idle",
+            "toggle": "light:off"
+          },
+          {
+            "id": "repair",
+            "name": "Consertar",
+            "durationMin": 60,
+            "effects": [
+              {
+                "need": "hygiene",
+                "perHour": -4
+              }
+            ],
+            "pose": "switch",
+            "slot": [
+              0,
+              0.2
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "hidden": true
+          }
+        ],
+        "rooms": [
+          "quarto"
+        ],
+        "light": {
+          "color": "ffd9a0",
+          "rangeM": 7,
+          "energy": 1.6,
+          "heightM": 1.3
+        },
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "lamp",
+          "sizeM": [
+            0.45,
+            0.45,
+            1
+          ],
+          "style": {
+            "wood": "4a3f35",
+            "fabric": "f3dca0"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "food",
+        "category": "resource",
+        "shape": [
+          {
+            "shape": "sphere",
+            "size": [
+              0.1
+            ],
+            "offset": [
+              0,
+              0.1,
+              0
+            ],
+            "color": "d9b44a",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "effects": [
+          {
+            "target": "hunger",
+            "magnitude": 60
+          }
+        ],
+        "resourceId": 1,
+        "name": "Comida"
+      },
+      {
+        "id": "water",
+        "category": "resource",
+        "shape": [
+          {
+            "shape": "sphere",
+            "size": [
+              0.1
+            ],
+            "offset": [
+              0,
+              0.1,
+              0
+            ],
+            "color": "4a90d9",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "effects": [
+          {
+            "target": "thirst",
+            "magnitude": 100
+          }
+        ],
+        "resourceId": 2,
+        "name": "\u00C1gua"
+      },
+      {
+        "id": "meal",
+        "category": "resource",
+        "shape": [
+          {
+            "shape": "sphere",
+            "size": [
+              0.1
+            ],
+            "offset": [
+              0,
+              0.1,
+              0
+            ],
+            "color": "c8693a",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "effects": [
+          {
+            "target": "hunger",
+            "magnitude": 100
+          }
+        ],
+        "resourceId": 3,
+        "name": "Refei\u00E7\u00E3o"
+      },
+      {
+        "id": "basic",
+        "category": "resource",
+        "shape": [
+          {
+            "shape": "sphere",
+            "size": [
+              0.1
+            ],
+            "offset": [
+              0,
+              0.1,
+              0
+            ],
+            "color": "e8dcc0",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "effects": [
+          {
+            "target": "hunger",
+            "magnitude": 100
+          }
+        ],
+        "resourceId": 4,
+        "name": "Arroz e feij\u00E3o"
+      },
+      {
+        "id": "newspaper",
+        "category": "furniture",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.6,
+              0.05,
+              0.45
+            ],
+            "offset": [
+              0,
+              0.75,
+              0
+            ],
+            "color": "d8d2c0",
+            "symmetry": "none"
+          },
+          {
+            "shape": "box",
+            "size": [
+              0.7,
+              0.7,
+              0.5
+            ],
+            "offset": [
+              0,
+              0.35,
+              0
+            ],
+            "color": "8a6a43",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Jornal de vagas",
+        "uses": [
+          {
+            "id": "search-job",
+            "name": "Procurar emprego",
+            "durationMin": 30,
+            "effects": [],
+            "pose": "read",
+            "slot": [
+              0,
+              0.6
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "idle",
+            "toggle": "job:search",
+            "rare": "s\u00F3 quem est\u00E1 sem emprego procura vaga (o passatempo search-job pede unemployed); o casal empregado n\u00E3o l\u00EA os classificados"
+          }
+        ],
+        "rooms": [
+          "sala"
+        ]
+      },
+      {
+        "id": "armchair",
+        "category": "furniture",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.567,
+              0.567,
+              0.567
+            ],
+            "offset": [
+              0,
+              0.283,
+              0
+            ],
+            "color": "774b38",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "sentar",
+            "offset": [
+              0,
+              0,
+              0
+            ],
+            "facing": 0,
+            "action": 3,
+            "pose": "socialize"
+          }
+        ],
+        "name": "Poltrona",
+        "uses": [
+          {
+            "id": "relax",
+            "name": "Sentar e relaxar",
+            "durationMin": 20,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 35
+              },
+              {
+                "need": "sleep",
+                "perHour": 8
+              }
+            ],
+            "pose": "lounge",
+            "slot": [
+              0,
+              0
+            ],
+            "facing": 0,
+            "occupies": true,
+            "poseFallback": "socialize",
+            "sleeps": 1
+          }
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "armchair",
+          "sizeM": [
+            0.85,
+            0.85,
+            0.85
+          ],
+          "style": {
+            "fabric": "774b38",
+            "accent": "8a5a44",
+            "wood": "3a2c22"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "plant",
+        "category": "decor",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.367,
+              0.733,
+              0.367
+            ],
+            "offset": [
+              0,
+              0.367,
+              0
+            ],
+            "color": "3f7d3a",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Planta",
+        "uses": [
+          {
+            "id": "water",
+            "name": "Cuidar das plantas",
+            "durationMin": 15,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 24
+              }
+            ],
+            "pose": "water",
+            "slot": [
+              0,
+              0.45
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "idle",
+            "practice": [
+              {
+                "skill": 9,
+                "perHour": 2
+              }
+            ]
+          }
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "plant",
+          "sizeM": [
+            0.55,
+            0.55,
+            1.1
+          ],
+          "style": {
+            "leaf": "3f7d3a",
+            "pot": "9a5b3c"
+          },
+          "align": "center"
+        }
+      },
+      {
+        "id": "painting",
+        "category": "decor",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.6,
+              1.2,
+              0.053
+            ],
+            "offset": [
+              0,
+              0.6,
+              0
+            ],
+            "color": "4d7ea8",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Quadro",
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "painting",
+          "sizeM": [
+            0.9,
+            0.08,
+            1.8
+          ],
+          "style": {
+            "wood": "5a4630",
+            "accent": "4d7ea8"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "bookshelf",
+        "category": "furniture",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.733,
+              1.2,
+              0.233
+            ],
+            "offset": [
+              0,
+              0.6,
+              0
+            ],
+            "color": "6b4a2c",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "ler",
+            "offset": [
+              0,
+              0,
+              0.2
+            ],
+            "facing": 180,
+            "action": 3,
+            "pose": "idle"
+          }
+        ],
+        "name": "Estante",
+        "uses": [
+          {
+            "id": "read",
+            "name": "Ler um livro",
+            "durationMin": 30,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 35
+              }
+            ],
+            "pose": "read",
+            "slot": [
+              0,
+              0.25
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "idle",
+            "practice": [
+              {
+                "skill": 2,
+                "perHour": 2.5
+              }
+            ]
+          }
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "bookshelf",
+          "sizeM": [
+            1.1,
+            0.35,
+            1.8
+          ],
+          "style": {
+            "wood": "6b4a2c",
+            "accent": "b5523f"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "rug",
+        "category": "decor",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.767,
+              0.013,
+              0.767
+            ],
+            "offset": [
+              0,
+              0.007,
+              0
+            ],
+            "color": "d9b88f",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Tapete",
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "rug",
+          "sizeM": [
+            1.15,
+            1.15,
+            0.02
+          ],
+          "style": {
+            "fabric": "a85a4a",
+            "accent": "d9b88f"
+          },
+          "align": "center"
+        }
+      },
+      {
+        "id": "floorlamp",
+        "category": "decor",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.267,
+              1.1,
+              0.267
+            ],
+            "offset": [
+              0,
+              0.55,
+              0
+            ],
+            "color": "2f2f35",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Lumin\u00E1ria de ch\u00E3o",
+        "uses": [
+          {
+            "id": "on",
+            "name": "Ligar",
+            "durationMin": 1,
+            "effects": [],
+            "pose": "switch",
+            "slot": [
+              0,
+              0.42
+            ],
+            "facing": 180,
+            "occupies": false,
+            "poseFallback": "idle",
+            "toggle": "light:on"
+          },
+          {
+            "id": "off",
+            "name": "Desligar",
+            "durationMin": 1,
+            "effects": [],
+            "pose": "switch",
+            "slot": [
+              0,
+              0.42
+            ],
+            "facing": 180,
+            "occupies": false,
+            "poseFallback": "idle",
+            "toggle": "light:off"
+          }
+        ],
+        "light": {
+          "color": "ffd9a0",
+          "rangeM": 7,
+          "energy": 1.6,
+          "heightM": 1.3
+        },
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "floorlamp",
+          "sizeM": [
+            0.4,
+            0.4,
+            1.65
+          ],
+          "style": {
+            "metal": "2f2f35",
+            "fabric": "f6e6b4"
+          },
+          "align": "center"
+        }
+      },
+      {
+        "id": "pouf",
+        "category": "furniture",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.4,
+              0.4,
+              0.4
+            ],
+            "offset": [
+              0,
+              0.2,
+              0
+            ],
+            "color": "b5523f",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "sentar",
+            "offset": [
+              0,
+              0,
+              0
+            ],
+            "facing": 0,
+            "action": 3,
+            "pose": "socialize"
+          }
+        ],
+        "name": "Pufe",
+        "uses": [
+          {
+            "id": "relax",
+            "name": "Sentar no pufe",
+            "durationMin": 15,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 28
+              },
+              {
+                "need": "sleep",
+                "perHour": 4
+              }
+            ],
+            "pose": "sit",
+            "slot": [
+              0,
+              0
+            ],
+            "facing": 0,
+            "occupies": true,
+            "poseFallback": "socialize"
+          }
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "armchair",
+          "sizeM": [
+            0.6,
+            0.6,
+            0.5
+          ],
+          "style": {
+            "fabric": "b5523f",
+            "accent": "c9703a",
+            "wood": "3a2c22"
+          },
+          "align": "center"
+        }
+      },
+      {
+        "id": "cactus",
+        "category": "decor",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.25,
+              0.35,
+              0.25
+            ],
+            "offset": [
+              0,
+              0.175,
+              0
+            ],
+            "color": "5a8a4a",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Cacto",
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "plant",
+          "sizeM": [
+            0.35,
+            0.35,
+            0.5
+          ],
+          "style": {
+            "leaf": "5a8a4a",
+            "pot": "c2a27a"
+          },
+          "align": "center"
+        }
+      },
+      {
+        "id": "palm",
+        "category": "decor",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.5,
+              1.1,
+              0.5
+            ],
+            "offset": [
+              0,
+              0.55,
+              0
+            ],
+            "color": "2f6a35",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Palmeira",
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "plant",
+          "sizeM": [
+            0.8,
+            0.8,
+            1.7
+          ],
+          "style": {
+            "leaf": "2f6a35",
+            "pot": "6e5a48"
+          },
+          "align": "center"
+        }
+      },
+      {
+        "id": "bigpainting",
+        "category": "decor",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.9,
+              1,
+              0.053
+            ],
+            "offset": [
+              0,
+              0.5,
+              0
+            ],
+            "color": "c9703a",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Quadro grande",
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "painting",
+          "sizeM": [
+            1.1,
+            0.08,
+            1.1
+          ],
+          "style": {
+            "wood": "3a2c22",
+            "accent": "c9703a"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "computer",
+        "category": "appliance",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.733,
+              0.5,
+              0.4
+            ],
+            "offset": [
+              0,
+              0.25,
+              0
+            ],
+            "color": "3a3d44",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Computador",
+        "uses": [
+          {
+            "id": "browse",
+            "name": "Navegar na internet",
+            "durationMin": 30,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 45
+              }
+            ],
+            "pose": "type",
+            "slot": [
+              0,
+              0.25
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work"
+          },
+          {
+            "id": "study",
+            "name": "Estudar no computador",
+            "durationMin": 60,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 8
+              }
+            ],
+            "pose": "type",
+            "slot": [
+              0,
+              0.25
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "practice": [
+              {
+                "skill": 1,
+                "perHour": 4
+              }
+            ]
+          }
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "computer",
+          "sizeM": [
+            1.1,
+            0.6,
+            1.25
+          ],
+          "style": {
+            "desk": "b9a58a",
+            "case": "3a3d44",
+            "screen": "1a1c20",
+            "accent": "5fa3d9"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "wardrobe",
+        "category": "furniture",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.733,
+              1.4,
+              0.4
+            ],
+            "offset": [
+              0,
+              0.7,
+              0
+            ],
+            "color": "7a5a3a",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "Guarda-roupa",
+        "uses": [
+          {
+            "id": "dress",
+            "name": "Trocar de roupa",
+            "durationMin": 4,
+            "effects": [],
+            "pose": "dress",
+            "slot": [
+              0,
+              0.55
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "idle"
+          },
+          {
+            "id": "coat",
+            "name": "P\u00F4r ou tirar o agasalho",
+            "durationMin": 1,
+            "effects": [],
+            "pose": "dress",
+            "slot": [
+              0,
+              0.55
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "idle",
+            "rare": "comando do jogador: quem decide sozinho p\u00F5e o agasalho na porta e o pendura em casa (Wardrobe.Door/AtHome), sem o uso"
+          }
+        ],
+        "rooms": [
+          "quarto"
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "wardrobe",
+          "sizeM": [
+            1.1,
+            0.55,
+            1.95
+          ],
+          "style": {
+            "wood": "7a5a3a",
+            "metal": "c9ccd1"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "washer",
+        "category": "appliance",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.433,
+              0.6,
+              0.433
+            ],
+            "offset": [
+              0,
+              0.3,
+              0
+            ],
+            "color": "eef0f2",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [],
+        "name": "M\u00E1quina de lavar",
+        "uses": [
+          {
+            "id": "laundry",
+            "name": "Lavar roupa na m\u00E1quina",
+            "durationMin": 15,
+            "effects": [],
+            "pose": "wash",
+            "slot": [
+              0,
+              0.55
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work"
+          },
+          {
+            "id": "repair",
+            "name": "Consertar",
+            "durationMin": 60,
+            "effects": [
+              {
+                "need": "hygiene",
+                "perHour": -4
+              }
+            ],
+            "pose": "repair",
+            "slot": [
+              0,
+              0.55
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "work",
+            "hidden": true
+          }
+        ],
+        "rooms": [
+          "cozinha",
+          "banheiro"
+        ],
+        "footprint": [
+          1,
+          1
+        ],
+        "model": {
+          "kind": "washer",
+          "sizeM": [
+            0.6,
+            0.6,
+            0.85
+          ],
+          "style": {
+            "metal": "eef0f2",
+            "accent": "9aa3ad"
+          },
+          "align": "back"
+        }
+      }
+    ],
+    "furniture": [
+      {
+        "id": "bed",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 0,
+          "y": 1
+        },
+        "facing": 90
+      },
+      {
+        "id": "bed",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 0,
+          "y": 3
+        },
+        "facing": 90
+      },
+      {
+        "id": "fridge",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 5,
+          "y": 5
+        },
+        "facing": 180
+      },
+      {
+        "id": "stove",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 5,
+          "y": 3
+        },
+        "facing": 0
+      },
+      {
+        "id": "table",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 6,
+          "y": 3
+        },
+        "facing": 0
+      },
+      {
+        "id": "chair",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 4,
+          "y": 3
+        },
+        "facing": 0
+      },
+      {
+        "id": "chair",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 4,
+          "y": 5
+        },
+        "facing": 180
+      },
+      {
+        "id": "sofa",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 5,
+          "y": 0
+        },
+        "facing": 0
+      },
+      {
+        "id": "tv",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 6,
+          "y": 2
+        },
+        "facing": 270
+      },
+      {
+        "id": "shower",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 1,
+          "y": 4
+        },
+        "facing": 0
+      },
+      {
+        "id": "toilet",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 2,
+          "y": 4
+        },
+        "facing": 0
+      },
+      {
+        "id": "sink",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 0,
+          "y": 4
+        },
+        "facing": 0
+      },
+      {
+        "id": "lamp",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 5,
+          "y": 2
+        },
+        "facing": 180
+      },
+      {
+        "id": "bedside",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 0,
+          "y": 0
+        },
+        "facing": 0
+      },
+      {
+        "id": "newspaper",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 4,
+          "y": 0
+        },
+        "facing": 0
+      },
+      {
+        "id": "wardrobe",
+        "variation": 0,
+        "floor": 0,
+        "cell": {
+          "x": 0,
+          "y": 2
+        },
+        "facing": 90
+      },
+      {
+        "id": "washer",
+        "variation": 0,
+        "floor": 1,
+        "cell": {
+          "x": 5,
+          "y": 5
+        },
+        "facing": 180
+      }
+    ]
+  },
+  "rooms": [
+    {
+      "rooms": [
+        {
+          "kind": "sala",
+          "cells": [
+            {
+              "x": 3,
+              "y": 0
+            },
+            {
+              "x": 4,
+              "y": 0
+            },
+            {
+              "x": 5,
+              "y": 0
+            },
+            {
+              "x": 6,
+              "y": 0
+            },
+            {
+              "x": 3,
+              "y": 1
+            },
+            {
+              "x": 4,
+              "y": 1
+            },
+            {
+              "x": 5,
+              "y": 1
+            },
+            {
+              "x": 6,
+              "y": 1
+            },
+            {
+              "x": 3,
+              "y": 2
+            },
+            {
+              "x": 4,
+              "y": 2
+            },
+            {
+              "x": 5,
+              "y": 2
+            },
+            {
+              "x": 6,
+              "y": 2
+            }
+          ]
+        },
+        {
+          "kind": "cozinha",
+          "cells": [
+            {
+              "x": 3,
+              "y": 3
+            },
+            {
+              "x": 4,
+              "y": 3
+            },
+            {
+              "x": 5,
+              "y": 3
+            },
+            {
+              "x": 6,
+              "y": 3
+            },
+            {
+              "x": 3,
+              "y": 4
+            },
+            {
+              "x": 4,
+              "y": 4
+            },
+            {
+              "x": 5,
+              "y": 4
+            },
+            {
+              "x": 6,
+              "y": 4
+            },
+            {
+              "x": 3,
+              "y": 5
+            },
+            {
+              "x": 4,
+              "y": 5
+            },
+            {
+              "x": 5,
+              "y": 5
+            },
+            {
+              "x": 6,
+              "y": 5
+            }
+          ]
+        },
+        {
+          "kind": "quarto",
+          "cells": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 0
+            },
+            {
+              "x": 2,
+              "y": 0
+            },
+            {
+              "x": 0,
+              "y": 1
+            },
+            {
+              "x": 1,
+              "y": 1
+            },
+            {
+              "x": 2,
+              "y": 1
+            },
+            {
+              "x": 0,
+              "y": 2
+            },
+            {
+              "x": 1,
+              "y": 2
+            },
+            {
+              "x": 2,
+              "y": 2
+            },
+            {
+              "x": 0,
+              "y": 3
+            },
+            {
+              "x": 1,
+              "y": 3
+            },
+            {
+              "x": 2,
+              "y": 3
+            }
+          ]
+        },
+        {
+          "kind": "banheiro",
+          "cells": [
+            {
+              "x": 0,
+              "y": 4
+            },
+            {
+              "x": 1,
+              "y": 4
+            },
+            {
+              "x": 2,
+              "y": 4
+            },
+            {
+              "x": 0,
+              "y": 5
+            },
+            {
+              "x": 1,
+              "y": 5
+            },
+            {
+              "x": 2,
+              "y": 5
+            }
+          ]
+        }
+      ],
+      "walls": [
+        {
+          "a": {
+            "x": 4,
+            "y": 2
+          },
+          "b": {
+            "x": 4,
+            "y": 3
+          },
+          "material": 1
+        },
+        {
+          "a": {
+            "x": 5,
+            "y": 2
+          },
+          "b": {
+            "x": 5,
+            "y": 3
+          },
+          "material": 1
+        },
+        {
+          "a": {
+            "x": 6,
+            "y": 2
+          },
+          "b": {
+            "x": 6,
+            "y": 3
+          },
+          "material": 1
+        },
+        {
+          "a": {
+            "x": 2,
+            "y": 0
+          },
+          "b": {
+            "x": 3,
+            "y": 0
+          },
+          "material": 1
+        },
+        {
+          "a": {
+            "x": 2,
+            "y": 1
+          },
+          "b": {
+            "x": 3,
+            "y": 1
+          },
+          "material": 1
+        },
+        {
+          "a": {
+            "x": 2,
+            "y": 3
+          },
+          "b": {
+            "x": 3,
+            "y": 3
+          },
+          "material": 1
+        },
+        {
+          "a": {
+            "x": 2,
+            "y": 4
+          },
+          "b": {
+            "x": 3,
+            "y": 4
+          },
+          "material": 1
+        },
+        {
+          "a": {
+            "x": 0,
+            "y": 3
+          },
+          "b": {
+            "x": 0,
+            "y": 4
+          },
+          "material": 1
+        },
+        {
+          "a": {
+            "x": 1,
+            "y": 3
+          },
+          "b": {
+            "x": 1,
+            "y": 4
+          },
+          "material": 1
+        },
+        {
+          "a": {
+            "x": 2,
+            "y": 3
+          },
+          "b": {
+            "x": 2,
+            "y": 4
+          },
+          "material": 1
+        }
+      ],
+      "doors": [
+        {
+          "a": {
+            "x": 3,
+            "y": 2
+          },
+          "b": {
+            "x": 3,
+            "y": 3
+          },
+          "material": 2
+        },
+        {
+          "a": {
+            "x": 2,
+            "y": 2
+          },
+          "b": {
+            "x": 3,
+            "y": 2
+          },
+          "material": 2
+        },
+        {
+          "a": {
+            "x": 2,
+            "y": 5
+          },
+          "b": {
+            "x": 3,
+            "y": 5
+          },
+          "material": 2
+        }
+      ]
+    },
+    {
+      "rooms": [
+        {
+          "kind": "quarto",
+          "cells": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 0
+            },
+            {
+              "x": 2,
+              "y": 0
+            },
+            {
+              "x": 3,
+              "y": 0
+            },
+            {
+              "x": 4,
+              "y": 0
+            },
+            {
+              "x": 5,
+              "y": 0
+            },
+            {
+              "x": 6,
+              "y": 0
+            },
+            {
+              "x": 0,
+              "y": 1
+            },
+            {
+              "x": 1,
+              "y": 1
+            },
+            {
+              "x": 2,
+              "y": 1
+            },
+            {
+              "x": 3,
+              "y": 1
+            },
+            {
+              "x": 4,
+              "y": 1
+            },
+            {
+              "x": 5,
+              "y": 1
+            },
+            {
+              "x": 6,
+              "y": 1
+            },
+            {
+              "x": 0,
+              "y": 2
+            },
+            {
+              "x": 1,
+              "y": 2
+            },
+            {
+              "x": 2,
+              "y": 2
+            },
+            {
+              "x": 3,
+              "y": 2
+            },
+            {
+              "x": 4,
+              "y": 2
+            },
+            {
+              "x": 5,
+              "y": 2
+            },
+            {
+              "x": 6,
+              "y": 2
+            },
+            {
+              "x": 0,
+              "y": 3
+            },
+            {
+              "x": 1,
+              "y": 3
+            },
+            {
+              "x": 2,
+              "y": 3
+            },
+            {
+              "x": 3,
+              "y": 3
+            },
+            {
+              "x": 4,
+              "y": 3
+            },
+            {
+              "x": 5,
+              "y": 3
+            },
+            {
+              "x": 6,
+              "y": 3
+            },
+            {
+              "x": 0,
+              "y": 4
+            },
+            {
+              "x": 1,
+              "y": 4
+            },
+            {
+              "x": 2,
+              "y": 4
+            },
+            {
+              "x": 3,
+              "y": 4
+            },
+            {
+              "x": 4,
+              "y": 4
+            },
+            {
+              "x": 5,
+              "y": 4
+            },
+            {
+              "x": 6,
+              "y": 4
+            },
+            {
+              "x": 0,
+              "y": 5
+            },
+            {
+              "x": 1,
+              "y": 5
+            },
+            {
+              "x": 2,
+              "y": 5
+            },
+            {
+              "x": 3,
+              "y": 5
+            },
+            {
+              "x": 4,
+              "y": 5
+            },
+            {
+              "x": 5,
+              "y": 5
+            },
+            {
+              "x": 6,
+              "y": 5
+            }
+          ]
+        }
+      ],
+      "walls": [],
+      "doors": []
+    },
+    {
+      "rooms": [
+        {
+          "kind": "quarto",
+          "cells": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 0
+            },
+            {
+              "x": 2,
+              "y": 0
+            },
+            {
+              "x": 3,
+              "y": 0
+            },
+            {
+              "x": 4,
+              "y": 0
+            },
+            {
+              "x": 5,
+              "y": 0
+            },
+            {
+              "x": 6,
+              "y": 0
+            },
+            {
+              "x": 0,
+              "y": 1
+            },
+            {
+              "x": 1,
+              "y": 1
+            },
+            {
+              "x": 2,
+              "y": 1
+            },
+            {
+              "x": 3,
+              "y": 1
+            },
+            {
+              "x": 4,
+              "y": 1
+            },
+            {
+              "x": 5,
+              "y": 1
+            },
+            {
+              "x": 6,
+              "y": 1
+            },
+            {
+              "x": 0,
+              "y": 2
+            },
+            {
+              "x": 1,
+              "y": 2
+            },
+            {
+              "x": 2,
+              "y": 2
+            },
+            {
+              "x": 3,
+              "y": 2
+            },
+            {
+              "x": 4,
+              "y": 2
+            },
+            {
+              "x": 5,
+              "y": 2
+            },
+            {
+              "x": 6,
+              "y": 2
+            },
+            {
+              "x": 0,
+              "y": 3
+            },
+            {
+              "x": 1,
+              "y": 3
+            },
+            {
+              "x": 2,
+              "y": 3
+            },
+            {
+              "x": 3,
+              "y": 3
+            },
+            {
+              "x": 4,
+              "y": 3
+            },
+            {
+              "x": 5,
+              "y": 3
+            },
+            {
+              "x": 6,
+              "y": 3
+            },
+            {
+              "x": 0,
+              "y": 4
+            },
+            {
+              "x": 1,
+              "y": 4
+            },
+            {
+              "x": 2,
+              "y": 4
+            },
+            {
+              "x": 3,
+              "y": 4
+            },
+            {
+              "x": 4,
+              "y": 4
+            },
+            {
+              "x": 5,
+              "y": 4
+            },
+            {
+              "x": 6,
+              "y": 4
+            },
+            {
+              "x": 0,
+              "y": 5
+            },
+            {
+              "x": 1,
+              "y": 5
+            },
+            {
+              "x": 2,
+              "y": 5
+            },
+            {
+              "x": 3,
+              "y": 5
+            },
+            {
+              "x": 4,
+              "y": 5
+            },
+            {
+              "x": 5,
+              "y": 5
+            },
+            {
+              "x": 6,
+              "y": 5
+            }
+          ]
+        }
+      ],
+      "walls": [],
+      "doors": []
+    }
+  ],
+  "doors": [
+    {
+      "floor": 0,
+      "a": {
+        "x": 3,
+        "y": -1
+      },
+      "b": {
+        "x": 3,
+        "y": 0
+      },
+      "front": true,
+      "state": "closed",
+      "why": null
+    },
+    {
+      "floor": 0,
+      "a": {
+        "x": 3,
+        "y": 2
+      },
+      "b": {
+        "x": 3,
+        "y": 3
+      },
+      "front": false,
+      "state": "open",
+      "why": null
+    },
+    {
+      "floor": 0,
+      "a": {
+        "x": 2,
+        "y": 2
+      },
+      "b": {
+        "x": 3,
+        "y": 2
+      },
+      "front": false,
+      "state": "open",
+      "why": null
+    },
+    {
+      "floor": 0,
+      "a": {
+        "x": 2,
+        "y": 5
+      },
+      "b": {
+        "x": 3,
+        "y": 5
+      },
+      "front": false,
+      "state": "open",
+      "why": null
+    }
+  ]
+}

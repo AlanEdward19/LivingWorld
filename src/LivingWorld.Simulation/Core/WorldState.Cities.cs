@@ -97,6 +97,7 @@ public sealed partial class WorldState
     /// permanece em <c>AdoptedBy</c>; <c>OriginCity</c> segue apontando a filha (história).</summary>
     internal IReadOnlyList<int> MergeCityInto(City daughter, City mother)
     {
+        History.Towns.TownHistory.BeforeMerge(this, daughter.Id);
         if (daughter.Culture.Values is { } theirs && mother.Culture.Values is { } ours) // #115: média pela população das duas
         {
             long a = Math.Max(1, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(this, mother.Id)), b = LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(this, daughter.Id);
@@ -124,6 +125,8 @@ public sealed partial class WorldState
         {
             foreach (var work in ground.Builds) // AD-184: a obra encomendada segue a cidade
                 if (work.City == daughter.Id.Value) work.City = mother.Id.Value;
+            foreach (var well in ground.Wells ?? []) // #194: o poço também
+                if (well.City == daughter.Id.Value) well.City = mother.Id.Value;
             ground.SiteIndex = null;
         }
 

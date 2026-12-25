@@ -93,6 +93,13 @@ public static class Landings
         return leaving;
     }
 
+    /// <summary>#904: quando este objeto do chão caiu do céu; nulo = não veio de lá.</summary>
+    public static long? FellMs(WorldState world, long leavingId)
+    {
+        foreach (var f in world.Sky?.Falls ?? []) if (f.Leaving == leavingId) return f.AtMs;
+        return null;
+    }
+
     /// <summary>Isto não se leva: o casco não sai do lugar, e a pedra só vai com quem tem casa onde a guardar.</summary>
     internal static bool StaysPut(WorldState world, long leavingId, Npc npc)
     {
@@ -296,6 +303,11 @@ public static class Landings
 
     // ---- quem olha de fora ----
 
+    /// <summary>#1181: o que alguém deste mundo sabe do céu: quem vem de outro mundo ninguém espera; a chegada só se conhece depois da queda. O que
+    /// se vê antes é a luz (<see cref="CraftSights"/>).</summary>
+    public static IReadOnlyList<CosmosEvent> Known(IReadOnlyList<CosmosEvent> events, long nowMs) =>
+        [.. events.Where(e => e.Kind != CosmosEventKind.Arrival || e.StartMs <= nowMs)];
+
     /// <summary>A mesma janela de <see cref="CosmosEvents.Window"/>, com o que só o mundo sabe: onde cai, o que ficou no chão e as pedras.</summary>
     public static IReadOnlyList<CosmosEvent> Window(WorldState world, long from, long to, Predicate<CosmosEventKind>? wanted)
     {
@@ -314,10 +326,12 @@ public static class Landings
             if (f.Kind != CosmosEventKind.Fall || f.AtMs < from || f.AtMs >= to) continue;
             var (azimuth, altitude) = cosmos.Events.Entry(f.Id);
             var (lat, lon) = SkyDamage.At(world, SkyDamage.Site(world), cosmos.World.RadiusKm, new CellCoord(f.X, f.Y));
+            double? size = CosmosEvents.SizeM(world.Extraordinary.Origins?.Artifacts.FirstOrDefault(a => a.Id == f.Artifact)?.Parts);
             events.Add(new CosmosEvent(f.Id, f.Kind, cosmos.WorldBodyId, f.AtMs, f.AtMs, lat, lon, 0, new CosmosEventData
             {
                 PeakMs = f.AtMs,
-                DiameterM = CosmosEvents.SizeM(world.Extraordinary.Origins?.Artifacts.FirstOrDefault(a => a.Id == f.Artifact)?.Parts),
+                DiameterM = size,
+                CraterKm = cosmos.Events.PitKm(size),
                 EntryAzimuthDeg = azimuth,
                 EntryAltitudeDeg = altitude,
                 Cell = [f.X, f.Y],

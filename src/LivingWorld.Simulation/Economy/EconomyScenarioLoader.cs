@@ -37,6 +37,10 @@ public sealed record InitialWorkplace(
 
     /// <summary>#349: o lugar não tem prédio no mapa (a feira na rua, a loja fora do recorte do bairro); X e Y são o ponto do mapa por onde se vai a ele.</summary>
     public bool NoBuilding { get; init; }
+
+    /// <summary>#46: o prédio que o autor desenhou, na célula pedida (ali ou recusado); nulo = o do tipo. Com ele, <see cref="MaxVacancies"/> 0 (o campo ausente)
+    /// quer dizer "os postos de trabalho da planta".</summary>
+    public LivingWorld.Domain.Cities.Buildings.DrawnPlan? Plan { get; init; }
 }
 
 /// <summary>Carrega <see cref="EconomyRules"/>/<see cref="EconomyCatalog"/>/<see
@@ -86,7 +90,7 @@ public static class EconomyScenarioLoader
         });
     }
 
-    private static Result<EconomyRules> ParseRules(JsonObject root)
+    internal static Result<EconomyRules> ParseRules(JsonObject root)
     {
         if (!TryGetBool(root, "EconomyEnabled", out var enabled))
             return Result<EconomyRules>.Fail("EconomyEnabled: campo obrigatório ausente ou inválido");
@@ -169,6 +173,14 @@ public static class EconomyScenarioLoader
                 return Result<EconomyRules>.Fail("Credit.Enabled: deve ser booleano");
             if (credit["Enabled"]?.GetValue<bool>() != false) rules = rules with { Credit = CreditRules.Default };
         }
+        // #172: "DayLabour": {} liga o trabalho por dia; um campo dela troca só esse número
+        if (root["DayLabour"] is { } dayNode)
+        {
+            var parsed = Overlay(dayNode, DayLabourRules.Default, "DayLabour");
+            if (!parsed.IsSuccess) return Result<EconomyRules>.Fail(parsed.Error!);
+            if (parsed.Value!.Invalid() is { } bad) return Result<EconomyRules>.Fail($"DayLabour.{bad}: valor fora do domínio");
+            rules = rules with { DayLabour = parsed.Value };
+        }
         return Result<EconomyRules>.Ok(rules);
     }
 
@@ -191,44 +203,9 @@ public static class EconomyScenarioLoader
             if (node is not JsonObject recipeNode)
                 return Result<EconomyCatalog>.Fail($"Recipes[{key}]: item inválido");
 
-            if (!TryGetIntLongMap(recipeNode, "Inputs", out var inputs))
-                return Result<EconomyCatalog>.Fail($"Recipes[{key}].Inputs: campo obrigatório ausente ou inválido");
-            if (!TryGetIntLongMap(recipeNode, "Outputs", out var outputs))
-                return Result<EconomyCatalog>.Fail($"Recipes[{key}].Outputs: campo obrigatório ausente ou inválido");
-            if (!TryGetInt(recipeNode, "MaxWorkersPerCycle", out var maxWorkers))
-                return Result<EconomyCatalog>.Fail($"Recipes[{key}].MaxWorkersPerCycle: campo obrigatório ausente ou inválido");
-
-            int? requiresCellResource = null;
-            if (recipeNode["RequiresCellResource"] is JsonValue reqNode && reqNode.TryGetValue<int>(out var reqValue))
-                requiresCellResource = reqValue;
-
-            var recipeResult = ProductionRecipe.Create(inputs, outputs, requiresCellResource, maxWorkers);
-            if (!recipeResult.IsSuccess)
-                return Result<EconomyCatalog>.Fail($"Recipes[{key}]: {recipeResult.Error}");
-
-            var recipe = recipeResult.Value!;
-            if (recipeNode["Tool"] is { } toolNode) // ferramenta de ofício (AD-144), opcional
-            {
-                if (toolNode is not JsonObject tool || !TryGetInt(tool, "ResourceId", out var toolResource)
-                    || !TryGetDouble(tool, "KitPerWorker", out var kit) || !TryGetDouble(tool, "WearPerWorkerYear", out var wear)
-                    || !TryGetDouble(tool, "UntooledOutput", out var untooled))
-                    return Result<EconomyCatalog>.Fail($"Recipes[{key}].Tool: ResourceId, KitPerWorker, WearPerWorkerYear e UntooledOutput são obrigatórios");
-                var toolResult = ToolUse.Create(toolResource, kit, wear, untooled);
-                if (!toolResult.IsSuccess) return Result<EconomyCatalog>.Fail($"Recipes[{key}].{toolResult.Error}");
-                recipe = recipe with { Tool = toolResult.Value };
-            }
-
-            if (recipeNode["Mine"] is { } mineNode) // #308: o ofício que cava o subsolo, opcional
-            {
-                MiningRules? mine;
-                try { mine = System.Text.Json.JsonSerializer.Deserialize<MiningRules>(mineNode, MineJson); }
-                catch (System.Text.Json.JsonException e) { return Result<EconomyCatalog>.Fail($"Recipes[{key}].Mine{e.Path?.TrimStart('$')}: {e.Message}"); }
-                if (mine is null) return Result<EconomyCatalog>.Fail($"Recipes[{key}].Mine: bloco inválido");
-                if (MiningRules.Validate(mine) is { } mineError) return Result<EconomyCatalog>.Fail($"Recipes[{key}].Mine.{mineError}");
-                recipe = recipe with { Mine = mine };
-            }
-
-            recipes[locationTypeId] = recipe;
+            var recipe = LoadRecipe($"Recipes[{key}]", recipeNode);
+            if (!recipe.IsSuccess) return Result<EconomyCatalog>.Fail(recipe.Error!);
+            recipes[locationTypeId] = recipe.Value!;
         }
 
         if (root["MarketLocationTypeIds"] is not JsonArray marketNode)
@@ -248,6 +225,49 @@ public static class EconomyScenarioLoader
         return Result<EconomyCatalog>.Ok(new EconomyCatalog(recipes, marketIds, locationByProfession));
     }
 
+    /// <summary>Uma receita de <c>Recipes</c>; é o que o cenário e o modelo de tipo de prédio (#46) validam. O erro começa por <paramref name="at"/>.</summary>
+    public static Result<ProductionRecipe> LoadRecipe(string at, JsonObject recipeNode)
+    {
+        if (!TryGetIntLongMap(recipeNode, "Inputs", out var inputs))
+            return Result<ProductionRecipe>.Fail($"{at}.Inputs: campo obrigatório ausente ou inválido");
+        if (!TryGetIntLongMap(recipeNode, "Outputs", out var outputs))
+            return Result<ProductionRecipe>.Fail($"{at}.Outputs: campo obrigatório ausente ou inválido");
+        if (!TryGetInt(recipeNode, "MaxWorkersPerCycle", out var maxWorkers))
+            return Result<ProductionRecipe>.Fail($"{at}.MaxWorkersPerCycle: campo obrigatório ausente ou inválido");
+
+        int? requiresCellResource = null;
+        if (recipeNode["RequiresCellResource"] is JsonValue reqNode && reqNode.TryGetValue<int>(out var reqValue))
+            requiresCellResource = reqValue;
+
+        var recipeResult = ProductionRecipe.Create(inputs, outputs, requiresCellResource, maxWorkers);
+        if (!recipeResult.IsSuccess)
+            return Result<ProductionRecipe>.Fail($"{at}: {recipeResult.Error}");
+
+        var recipe = recipeResult.Value!;
+        if (recipeNode["Tool"] is { } toolNode) // ferramenta de ofício (AD-144), opcional
+        {
+            if (toolNode is not JsonObject tool || !TryGetInt(tool, "ResourceId", out var toolResource)
+                || !TryGetDouble(tool, "KitPerWorker", out var kit) || !TryGetDouble(tool, "WearPerWorkerYear", out var wear)
+                || !TryGetDouble(tool, "UntooledOutput", out var untooled))
+                return Result<ProductionRecipe>.Fail($"{at}.Tool: ResourceId, KitPerWorker, WearPerWorkerYear e UntooledOutput são obrigatórios");
+            var toolResult = ToolUse.Create(toolResource, kit, wear, untooled);
+            if (!toolResult.IsSuccess) return Result<ProductionRecipe>.Fail($"{at}.{toolResult.Error}");
+            recipe = recipe with { Tool = toolResult.Value };
+        }
+
+        if (recipeNode["Mine"] is { } mineNode) // #308: o ofício que cava o subsolo, opcional
+        {
+            MiningRules? mine;
+            try { mine = System.Text.Json.JsonSerializer.Deserialize<MiningRules>(mineNode, MineJson); }
+            catch (System.Text.Json.JsonException e) { return Result<ProductionRecipe>.Fail($"{at}.Mine{e.Path?.TrimStart('$')}: {e.Message}"); }
+            if (mine is null) return Result<ProductionRecipe>.Fail($"{at}.Mine: bloco inválido");
+            if (MiningRules.Validate(mine) is { } mineError) return Result<ProductionRecipe>.Fail($"{at}.Mine.{mineError}");
+            recipe = recipe with { Mine = mine };
+        }
+
+        return Result<ProductionRecipe>.Ok(recipe);
+    }
+
     /// <summary>Um item de <c>Workplaces[]</c>; é o que o cenário e a rota ao vivo (#46 fatia 4) validam.</summary>
     public static Result<InitialWorkplace> LoadWorkplace(JsonNode? node)
     {
@@ -260,7 +280,9 @@ public static class EconomyScenarioLoader
             return Result<InitialWorkplace>.Fail("Workplaces[].X: campo obrigatório ausente ou inválido");
         if (!TryGetInt(wp, "Y", out var y))
             return Result<InitialWorkplace>.Fail("Workplaces[].Y: campo obrigatório ausente ou inválido");
-        if (!TryGetInt(wp, "MaxVacancies", out var maxVacancies))
+        var plan = LivingWorld.Simulation.Cities.DrawnPlanRules.Read(wp["Plan"], "Workplaces[].Plan");
+        if (!plan.IsSuccess) return Result<InitialWorkplace>.Fail(plan.Error!);
+        if (!TryGetInt(wp, "MaxVacancies", out var maxVacancies) && (plan.Value is null || wp["MaxVacancies"] is not null))
             return Result<InitialWorkplace>.Fail("Workplaces[].MaxVacancies: campo obrigatório ausente ou inválido");
         if (!TryGetLong(wp, "Treasury", out var treasury))
             return Result<InitialWorkplace>.Fail("Workplaces[].Treasury: campo obrigatório ausente ou inválido");
@@ -288,10 +310,12 @@ public static class EconomyScenarioLoader
             return Result<InitialWorkplace>.Fail("Workplaces[].NoBuilding: verdadeiro ou falso");
         if (noBuilding && maxVacancies != 0)
             return Result<InitialWorkplace>.Fail("Workplaces[].NoBuilding: exige MaxVacancies 0 (sem prédio não há posto onde trabalhar)");
+        if (noBuilding && plan.Value is not null)
+            return Result<InitialWorkplace>.Fail("Workplaces[].NoBuilding: um lugar com planta desenhada tem prédio");
 
         return Result<InitialWorkplace>.Ok(new InitialWorkplace(
             new LocationType(locationTypeId), new CellCoord(x, y), maxVacancies, stock, new Money(treasury), prices)
-        { Owner = owner, Orientation = orientation, NoBuilding = noBuilding });
+        { Owner = owner, Orientation = orientation, NoBuilding = noBuilding, Plan = plan.Value });
     }
 
     private static Result<IReadOnlyList<InitialWorkplace>> ParseWorkplaces(JsonObject root)
@@ -399,5 +423,24 @@ public static class EconomyScenarioLoader
             value[(resourceId, locationTypeId)] = amount;
         }
         return true;
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions OverlayOptions = new() { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
+
+    /// <summary>Os números do padrão com os que o cenário troca por cima (objeto dentro de objeto também); campo desconhecido é erro.</summary>
+    private static Result<T> Overlay<T>(JsonNode node, T defaults, string name) where T : class
+    {
+        if (node is not JsonObject given) return Result<T>.Fail($"{name}: objeto inválido");
+        var merged = System.Text.Json.JsonSerializer.SerializeToNode(defaults)!.AsObject();
+        Merge(merged, given);
+        try { return Result<T>.Ok(System.Text.Json.JsonSerializer.Deserialize<T>(merged, OverlayOptions)!); }
+        catch (System.Text.Json.JsonException e) { return Result<T>.Fail($"{name}: {e.Path ?? "campo"} inválido"); }
+    }
+
+    private static void Merge(JsonObject into, JsonObject given)
+    {
+        foreach (var (key, value) in given)
+            if (value is JsonObject inner && into[key] is JsonObject target) Merge(target, inner);
+            else into[key] = value?.DeepClone();
     }
 }

@@ -173,9 +173,9 @@ public class Sandbox258Tests
     {
         var (world, _, service, body) = Playing(full: true);
         var market = Market(world);
-        var doorstep = PlayerGround.DoorOf(world.FindBuilding(market.Building!.Value)!)!.Value.Doorstep;
-        body.MoveTo(doorstep, 0);
-        body.SetFine(new FinePose(doorstep.X * FinePose.PerCell + 500, doorstep.Y * FinePose.PerCell + 500, 0, 0, world.CurrentDate.TotalMilliseconds));
+        var counter = PlayerGround.DoorOf(world.FindBuilding(market.Building!.Value)!)!.Value.Door; // #468: a loja tem 7,5 × 9 m: compra-se dentro dela
+        body.MoveTo(counter, 0);
+        body.SetFine(new FinePose(counter.X * FinePose.PerCell + 500, counter.Y * FinePose.PerCell + 500, 0, 0, world.CurrentDate.TotalMilliseconds));
         var home = world.Households.First();
         long cash = Coins(world), food = Total(world, Food), price = market.Prices[Food];
         long wallet = body.Wallet.Amount, pantry = home.Stock.GetValueOrDefault(Food), stock = market.Stock.GetValueOrDefault(Food), till = market.Treasury.Amount;
@@ -198,9 +198,9 @@ public class Sandbox258Tests
     {
         var (world, _, service, body) = Playing(full: true);
         var market = Market(world);
-        var doorstep = PlayerGround.DoorOf(world.FindBuilding(market.Building!.Value)!)!.Value.Doorstep;
-        body.MoveTo(doorstep, 0);
-        body.SetFine(new FinePose(doorstep.X * FinePose.PerCell + 500, doorstep.Y * FinePose.PerCell + 500, 0, 0, world.CurrentDate.TotalMilliseconds));
+        var counter = PlayerGround.DoorOf(world.FindBuilding(market.Building!.Value)!)!.Value.Door; // #468: a loja tem 7,5 × 9 m: compra-se dentro dela
+        body.MoveTo(counter, 0);
+        body.SetFine(new FinePose(counter.X * FinePose.PerCell + 500, counter.Y * FinePose.PerCell + 500, 0, 0, world.CurrentDate.TotalMilliseconds));
         body.TryDebitWallet(new LivingWorld.Domain.Shared.Money(body.Wallet.Amount));
         long food = Total(world, Food);
         var stall = PlayerService.Reach(world, "alan")!.Single(o => o.Kind == "stall");
@@ -333,7 +333,7 @@ public class Sandbox258Tests
             if (ground.PavingAt(i) == GroundSurface.Gravel) sidewalk++;
         Assert.True(sidewalk >= 20, $"calçada pequena: {sidewalk}");
         var roads = StreetViews.ByCity(world).Values.Single();
-        Assert.Contains(roads, r => r.Surface == StreetSurface.Paved && r.Cell.Y == 12);
+        Assert.Contains(roads, r => r.Surface == StreetSurface.Paved && r.Cell.Y == world.ActiveCities().Single().Location.Y);
 
         var (bare, _) = Load(r => r["CityLayout"]!["Streets"] = new JsonObject());
         var plain = bare.Ground!;

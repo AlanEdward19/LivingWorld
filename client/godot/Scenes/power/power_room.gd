@@ -103,6 +103,11 @@ static func strips(cells: Dictionary) -> Array[Rect2i]:
 	return out
 
 
+## #308: onde o corpo está no mundo. O da casa aberta é filho dela, e ela fica no patamar do lote: a posição dele só vale lá dentro.
+static func at_of(body: Node3D) -> Vector3:
+	return body.global_position if body.is_inside_tree() else body.position
+
+
 ## O que está de pé a até `reach` (u) de `at`: prédios, cercas e postes.
 static func around(at: Vector3, reach: float, buildings: Dictionary, room = null) -> Array:
 	var out: Array = []
@@ -129,6 +134,34 @@ static func around(at: Vector3, reach: float, buildings: Dictionary, room = null
 		for post: Vector2 in room.posts.around(Vector2(at.x, at.z), reach):
 			out.append(_standing(Rect2(post - half, half * 2.0), Grid.units(POST_H_M)))
 	return out
+
+
+## #722: o maior retângulo de células livres em volta de `cell`, crescendo um lado de cada vez enquanto `same` valer na fileira inteira.
+static func free_rect(cell: Vector2i, same: Callable) -> Rect2i:
+	var lo := cell
+	var hi := cell
+	var growing := true
+	while growing:
+		growing = false
+		for way: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+			var row: Array = []
+			for i in range(lo.y, hi.y + 1) if way.x != 0 else range(lo.x, hi.x + 1):
+				row.append(Vector2i(hi.x + 1 if way.x > 0 else lo.x - 1, i) if way.x != 0 else Vector2i(i, hi.y + 1 if way.y > 0 else lo.y - 1))
+			if row.all(same):
+				growing = true
+				hi += way if way.x + way.y > 0 else Vector2i.ZERO
+				lo += way if way.x + way.y < 0 else Vector2i.ZERO
+	return Rect2i(lo, hi - lo + Vector2i.ONE)
+
+
+## As células como espaço do mundo, do piso `base` até `top`.
+static func space(cells: Rect2i, base: float, top: float) -> AABB:
+	return AABB(Vector3(cells.position.x * Grid.CELL, base, cells.position.y * Grid.CELL), Vector3(cells.size.x * Grid.CELL, top - base, cells.size.y * Grid.CELL))
+
+
+## As paredes de dentro de uma casa, no formato dos sólidos da rua.
+static func panels(boxes: Array) -> Array:
+	return boxes.map(func(box: AABB) -> Array: return [box.grow(TRIM), SQUARE, box, []])
 
 
 static func _standing(rect: Rect2, height: float) -> Array:

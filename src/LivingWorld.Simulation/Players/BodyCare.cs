@@ -56,7 +56,7 @@ public static class BodyCare
     {
         if (npc.ExtraNeeds is not { } extra || HomeLife.Catalog(world) is not { } catalog) return false;
         foreach (var def in catalog.Needs)
-            if (extra.TryGetValue(def.Id, out var need) && LongBelow(need, rules, def.Id, nowMs) && def.Effects?.Any(e => e.Target == NeedEffectTargets.Health) == true
+            if (extra.TryGetValue(def.Id, out var need) && LongBelow(need, rules, def.Id, nowMs) && def.Effects?.Any(NeedEffectTargets.Harms) == true
                 && HomeLife.HomeServes(world, npc, def.Id)) return true;
         return false;
     }

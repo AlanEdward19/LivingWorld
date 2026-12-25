@@ -42,6 +42,18 @@ static func route(list: Variant) -> Array:
 	return out if out.size() >= 2 else []
 
 
+## `npc.postRoute` (#653): o caminho a pé da entrada do lugar de trabalho ao posto. Vêm só os cantos: entre dois, anda-se reto ou na diagonal.
+static func post_route(list: Variant) -> Array:
+	var corners := route(list)
+	var out: Array = corners.slice(0, 1)
+	for i in range(1, corners.size()):
+		var go: Vector2i = corners[i] - corners[i - 1]
+		var one := Vector2i(signi(go.x), signi(go.y))
+		for k in maxi(absi(go.x), absi(go.y)):
+			out.append(corners[i - 1] + one * (k + 1))
+	return out
+
+
 ## `npc.routeOver` (AD-185): índices de `route` que passam por cima (escada, laje, telhado); fora da rota é descartado.
 static func route_over(list: Variant, size: int) -> Array:
 	var out: Array = []
@@ -87,7 +99,8 @@ static func observable(raw: Variant) -> Dictionary:
 		"dominant": _s(raw, "dominantEmotion", "") if raw.get("dominantEmotion") != null else "",
 		"mourning": _b(raw, "mourning", false), "carried": carried,
 		"combat": _s(raw, "combat", "") if raw.get("combat") != null else "", # #234: reação de briga em curso (omitida sem briga)
-		"held": {"item_id": _i(held, "itemId", 0), "design_id": _i(held, "designId", 0)} if held is Dictionary else {},
+		"held": {"item_id": _i(held, "itemId", 0), "design_id": _i(held, "designId", 0),
+			"pose": _s(held, "pose", "") if held.get("pose") != null else ""} if held is Dictionary else {},
 		"outfit": raw.get("outfit") if raw.get("outfit") is Dictionary else null, # #316: a roupa vestida {kind, name, color?, dirt, condition, outer?} (#361: `outer` = o agasalho por cima, mesma forma; o dicionário vai inteiro; omitida sem o catálogo de roupa)
 		"body": raw.get("body") if raw.get("body") is Dictionary else null, # #322/#320: o corpo como o motor o tem {state, label, pose, with} (vomitando na rua, caído, acudindo; omitido fora disso)
 	}
@@ -193,7 +206,7 @@ static func leaving(raw: Dictionary) -> Dictionary:
 		"household_id": _int_or(raw.get("householdId")), "heir_household_id": _int_or(raw.get("heirHouseholdId")),
 		"tick": WorldTime.hours_of(raw, "atMs"), "units": _i(raw, "units", 0), "item_id": _int_or(raw.get("itemId")),
 		"design_id": _int_or(raw.get("designId")), "fetcher_id": _int_or(raw.get("fetcherId")),
-		"carrier_id": _int_or(raw.get("carrierId"))}
+		"carrier_id": _int_or(raw.get("carrierId")), "fell_ms": float(raw.fellMs) if raw.get("fellMs") != null else -1.0}
 
 
 ## Peça inventada: casa dona, quem leva, onde está, à venda; forma e material da peça raiz (o resto em /designs/{id}).

@@ -36,6 +36,20 @@ public static class PowerWitness
         return false;
     }
 
+    /// <summary>Enxerga <paramref name="npc"/> agora, seja ele quem for (até alguém da própria casa).</summary>
+    internal static bool InView(WorldState world, Npc observer, Npc npc) =>
+        InView(world, observer, npc, PlayerGround.PoseOf(world, npc), PlayerGround.InsideBuilding(world, npc), Sight(world), SeeThroughMechanic.Exists(world));
+
+    /// <summary>Enxerga o chão de <paramref name="cell"/> agora: acordado, perto e sem parede no meio.</summary>
+    internal static bool SeesGround(WorldState world, Npc observer, CellCoord cell)
+    {
+        if (!observer.IsAlive || observer.CurrentAction == ActionType.Sleep) return false;
+        var from = PlayerGround.PoseOf(world, observer);
+        int sight = Sight(world);
+        return Math.Abs(from.X - cell.X) <= sight && Math.Abs(from.Y - cell.Y) <= sight
+            && SamePlace(world, observer, from, BuildingGroundIndex.Covering(world, cell)?.Id.Value);
+    }
+
     /// <summary>Quem vê o portador agora: acordado, perto, no mesmo lugar (rua ou o mesmo prédio) e de outra casa.</summary>
     internal static bool Sees(WorldState world, Npc observer, Npc npc) =>
         !SameHome(observer, npc) && InView(world, observer, npc, PlayerGround.PoseOf(world, npc), PlayerGround.InsideBuilding(world, npc), Sight(world), SeeThroughMechanic.Exists(world));
@@ -44,10 +58,11 @@ public static class PowerWitness
 
     /// <summary>Enxerga <paramref name="npc"/>, seja quem for. O que vale para todos vem já lido (quem varre os vivos o lê uma vez): onde ele está, o alcance
     /// da vista e se há no cenário quem veja através de parede.</summary>
-    private static bool InView(WorldState world, Npc observer, Npc npc, CellCoord here, long? inside, int sight, bool through)
+    internal static bool InView(WorldState world, Npc observer, Npc npc, CellCoord here, long? inside, int sight, bool through)
     {
         if (observer.Id == npc.Id || !observer.IsAlive || observer.City != npc.City || observer.CurrentAction == ActionType.Sleep) return false;
         if (!through && observer.Interior is { } within && (inside is { } building ? within.Building.Value != building : within.Floor.Value > 0)) return false;
+        if (observer.Harms is not null) sight = sight * observer.Left(BodyHarm.Sight) / 100; // #1158
         var from = PlayerGround.PoseOf(world, observer);
         if (Math.Abs(from.X - here.X) > sight || Math.Abs(from.Y - here.Y) > sight) return false;
         return SamePlace(world, observer, from, inside) || through && SeeThroughMechanic.Reaches(world, observer, from, here);
@@ -101,7 +116,7 @@ public static class PowerWitness
 
     /// <summary>Quem pode estar a até <paramref name="sight"/> células de <paramref name="here"/>, com sobra e repetição, sem percorrer os vivos do mundo: quem está
     /// parado sai do índice por bloco; quem viaja e quem está dentro de prédio têm a pose noutra célula, e vêm das listas deles.</summary>
-    private static IEnumerable<Npc> Around(WorldState world, CellCoord here, int sight)
+    internal static IEnumerable<Npc> Around(WorldState world, CellCoord here, int sight)
     {
         var index = world.AliveNpcIndex;
         int x0 = AliveNpcIndex.BlockOf(here.X - sight), x1 = AliveNpcIndex.BlockOf(here.X + sight);

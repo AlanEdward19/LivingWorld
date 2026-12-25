@@ -470,7 +470,7 @@ public static class ObjectUsage
     {
         if (world.FineTime || npc.ControllerId is not null || npc.ExtraNeeds is null || npc.CurrentAction != ActionType.Idle || npc.ActionStartedAtMs >= now
             || CriticalNeeds.RulesOf(world) is not { Bedtime.Chain: true } || !CriticalNeeds.AtHomeNow(world, npc)) return null;
-        bool pressing = false;
+        bool pressing = CriticalNeeds.HungryNow(world, npc, now); // quem já procura comida não espera a hora do vaso, a do banho e a da roupa
         foreach (var c in CriticalNeeds.Now(world, npc, now)) pressing |= c.Id != "sleep";
         return pressing ? Math.Max(npc.StepReadyAtMs, Math.Max(npc.ActionStartedAtMs, now - WorldMillis.PerHour + 1)) : null;
     }

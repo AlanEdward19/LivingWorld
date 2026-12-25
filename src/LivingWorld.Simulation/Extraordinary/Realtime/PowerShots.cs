@@ -44,6 +44,7 @@ public static class PowerShots
         if (PowerCombat.IsHeld(world, npc) && shot.Kind == PowerShotKind.Projectile) return "npcId: quem está preso não arremessa";
         if (Aim(world, npc, target, cell) is not { } aim) return shot.Kind == PowerShotKind.Burst ? null : "npcId, x, y: diga em quem ou onde";
         double meters = Meters(world, Muzzle(world, npc), aim);
+        if (npc.Harms is not null && meters > shot.RangeM * npc.Left(BodyHarm.Sight) / 100) return "npcId, x, y: longe demais para a vista que resta"; // #1158
         return meters <= shot.RangeM ? null
             : string.Create(CultureInfo.InvariantCulture, $"npcId, x, y: longe demais (a {meters:0.0} m; alcança {shot.RangeM:0.0} m)");
     }
@@ -206,22 +207,22 @@ public static class PowerShots
         return Struck(world, npc, target.Id.Value, shot, from, FirstStop(world, npc, shot, from, Reach(world, from, aim ?? from, shot)));
     }
 
-    /// <summary>Nada de pé entre os dois: nem prédio nem construção de um poder.</summary>
+    /// <summary>Nada de pé entre os dois: nem prédio, parede, porta fechada ou laje, nem construção de um poder.</summary>
     internal static bool InSight(WorldState world, Npc a, Npc b) => Clear(world, Muzzle(world, a), Muzzle(world, b));
 
-    private static bool Clear(WorldState world, ShotPoint from, ShotPoint to) => Trace(world, from, to).Stop == to; // a construção de um poder barra sem ser prédio
+    internal static bool Clear(WorldState world, ShotPoint from, ShotPoint to) => Trace(world, from, to).Stop == to; // a construção de um poder barra sem ser prédio
 
     // --- geometria ---
 
-    private static ShotPoint Muzzle(WorldState world, Npc npc)
+    internal static ShotPoint Muzzle(WorldState world, Npc npc)
     {
         var (x, y) = PlayerCombat.Where(world, npc);
-        return new ShotPoint(x, y, PowerMobility.HeightM(world, npc) + MuzzleM);
+        return new ShotPoint(x, y, PowerMobility.HeightM(world, npc) + PowerIndoors.StoreyM(npc) + MuzzleM);
     }
 
     /// <summary>Onde mira: a pessoa, senão a célula; nulo sem nenhuma das duas.</summary>
     private static ShotPoint? Aim(WorldState world, Npc npc, Npc target, CellCoord? cell) =>
-        target.Id != npc.Id ? Muzzle(world, target) : cell is { } at ? new ShotPoint(at.X + 0.5, at.Y + 0.5, MuzzleM) : null;
+        target.Id != npc.Id ? Muzzle(world, target) : cell is { } at ? new ShotPoint(at.X + 0.5, at.Y + 0.5, PowerIndoors.StoreyM(world, npc, at) + MuzzleM) : null;
 
     /// <summary>Distância em metros entre dois pontos.</summary>
     internal static double Meters(WorldState world, ShotPoint a, ShotPoint b)
@@ -233,7 +234,7 @@ public static class PowerShots
     private static long FlightMs(WorldState world, PowerShot shot, ShotPoint from, ShotPoint to) =>
         shot.Mps <= 0 ? 0 : (long)Math.Round(Meters(world, from, to) / shot.Mps * 1000);
 
-    private static ShotPoint Lerp(ShotPoint a, ShotPoint b, double t) => new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.H + (b.H - a.H) * t);
+    internal static ShotPoint Lerp(ShotPoint a, ShotPoint b, double t) => new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.H + (b.H - a.H) * t);
 
     /// <summary>Até onde vai: o feixe segue pelo alcance todo (até o chão); o resto para na mira, ou no alcance se o alvo se afastou.</summary>
     private static ShotPoint Reach(WorldState world, ShotPoint from, ShotPoint aim, PowerShot shot)
@@ -245,10 +246,12 @@ public static class PowerShots
         return Lerp(from, aim, t);
     }
 
-    /// <summary>Segue a linha a cada quarto de célula: para na primeira parede mais alta que ela; de dentro de um prédio, na parede dele.</summary>
+    /// <summary>Segue a linha a cada quarto de célula: para na primeira parede mais alta que ela; de dentro de um prédio, na parede de fora dele, na de um
+    /// cômodo, na porta fechada ou na laje (<see cref="PowerIndoors"/>).</summary>
     internal static (ShotPoint Stop, Building? Wall) Trace(WorldState world, ShotPoint from, ShotPoint to)
     {
         var inside = Covering(world, from);
+        var rooms = inside is null ? null : BuildingRooms.Of(inside, world.ObjectCatalog);
         double cells = Math.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Y - from.Y) * (to.Y - from.Y));
         int steps = Math.Max(1, (int)Math.Ceiling(cells * 4));
         var clear = from;
@@ -259,7 +262,7 @@ public static class PowerShots
             if (!world.Map.TryGetCell(cell, out _)) return (clear, null);
             if (inside is not null)
             {
-                if (Covering(world, at)?.Id != inside.Id) return (clear, inside);
+                if (Covering(world, at)?.Id != inside.Id || PowerIndoors.Stops(world, inside, rooms!, clear, at)) return (clear, inside);
             }
             else if (PowerMobility.ObstacleM(world, cell) >= at.H) return (clear, Covering(world, at));
             clear = at;
@@ -282,7 +285,7 @@ public static class PowerShots
             if (body.Id == shooter.Id) continue;
             var at = Muzzle(world, body);
             var near = shot.Kind == PowerShotKind.Beam ? Closest(world, from, to, at) : to;
-            if (Meters(world, near, at) > radius || shot.Kind == PowerShotKind.Burst && !Clear(world, to, at)) continue; // a parede abriga da explosão
+            if (Meters(world, near, at) > radius || !Clear(world, near, at)) continue; // a parede abriga: do estouro e do disparo que bate do outro lado dela
             found.Add((Meters(world, from, at), body));
         }
         return found.OrderBy(f => f.Meters).ThenBy(f => f.Npc.Id.Value).Select(f => f.Npc).ToList();
@@ -299,7 +302,7 @@ public static class PowerShots
             var at = Muzzle(world, body);
             var on = Closest(world, from, to, at);
             double along = Meters(world, from, on);
-            if (along < BodyM || along >= nearest || Meters(world, on, at) > PathM) continue;
+            if (along < BodyM || along >= nearest || Meters(world, on, at) > PathM || !Clear(world, on, at)) continue;
             (first, nearest) = ((body, on), along);
         }
         return first;

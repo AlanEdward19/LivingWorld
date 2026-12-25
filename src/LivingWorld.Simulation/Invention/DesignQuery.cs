@@ -19,12 +19,21 @@ public sealed record DesignListing(int Id, bool Lost, bool Works, int Knowers, i
 public sealed record MaterialLookView(int Id, string Color, double Finish, double Grain, double Conductivity);
 
 /// <summary>Contrato de <c>GET /designs/{id}</c> (AD-141): partes, materiais e o que o avaliador mediu; lápide = só a proveniência e
-/// (AD-143) <c>Accounts</c>, quantos fatos e relatos da história falavam dele quando se perdeu, e <c>LostTick</c>.</summary>
+/// (AD-143) <c>Accounts</c>, quantos fatos e relatos da história falavam dele quando se perdeu, e <c>LostTick</c>. #47 (ADR-0081):
+/// <c>UsePoints</c> e <c>Measures</c> são a descrição de <see cref="DesignObjects"/>; ausentes se o design não funciona ou é lápide.</summary>
 public sealed record DesignView(
     int Id, bool Lost, long InventorId, long Tick, int ParentId, int SecondParentId, string Origin,
     IReadOnlyList<DesignPartView> Parts, IReadOnlyList<MaterialLookView> Materials,
     bool Works, string Failure, int SpeedMmS, long PayloadKg, int DraftMm, int MetacentricMm, int Knowers, int Items,
-    int Accounts = 0, long LostTick = 0, string Function = "crossing", HoldsView? Holds = null, PreparationView? Preparation = null);
+    int Accounts = 0, long LostTick = 0, string Function = "crossing", HoldsView? Holds = null, PreparationView? Preparation = null,
+    long AudibleM = 0, IReadOnlyList<DesignAncestorView>? Lineage = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<LivingWorld.Domain.Objects.ObjectUsePoint>? UsePoints = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<LivingWorld.Domain.Objects.ObjectEffect>? Measures = null);
+
+/// <summary>#187: um elo da cadeia de invenções: a peça, quem a concebeu, quando, a partir de qual (0 = de nenhuma) e o que ela resolve.</summary>
+public sealed record DesignAncestorView(int Id, long InventorId, long Tick, int ParentId, string Function);
 
 /// <summary>#177: o que um preparado (função "remedy" ou "contraceptive") é e o que o avaliador mediu: a doença que trata (0 = não
 /// engravidar), a mistura (substância e doses), a parte dos casos que evita e a toxicidade (0..1), quem usa agora e se alguém já confirmou o que era suspeita.</summary>
@@ -70,24 +79,52 @@ public static class DesignQuery
         }
 
         var perf = ledger.PerformanceOf(design, rules);
-        var parts = design.Parts.Select(View).ToList();
-        var materials = design.Parts.SelectMany(p => new[] { (int)p.Material, p.Coating }).Where(m => m > 0).Distinct().Order()
-            .Select(m => rules.Material(m)).OfType<MaterialSpec>()
-            .Select(m => new MaterialLookView(m.Id, string.Create(CultureInfo.InvariantCulture, $"#{m.ColorRgb:x6}"),
-                m.FinishPm / 1000.0, m.GrainPm / 1000.0, m.ConductivityPm / 1000.0))
-            .ToList();
+        var parts = PartsOf(design);
+        var materials = LooksOf(design, rules);
         int knowers = ledger.Known.Count(k => k.DesignId == id && world.FindNpc(new NpcId(k.NpcId)) is { IsAlive: true });
         int items = ledger.Items.Count(i => i.DesignId == id);
         bool carry = ledger.FunctionOf(id) == CarryInvention.Function;
         bool haul = ledger.FunctionOf(id) == HaulInvention.Function;
+        Sounding? sound = ledger.FunctionOf(id) == SignalInvention.Function && rules.Signals is { } signals ? PhysicsEvaluator.Sound(design.Parts, rules, signals) : null;
         var held = carry ? ledger.ContainmentOf(design, rules) : default;
-        var failure = haul ? ledger.HaulageOf(design, rules).Failure : carry ? held.Failure : perf.Failure;
+        var described = DesignObjects.Describe(design, ledger.FunctionOf(id), rules);
+        var failure = haul ? ledger.HaulageOf(design, rules).Failure : carry ? held.Failure
+            : sound is { } heard ? heard.Failure : perf.Failure;
         return Result<DesignView>.Ok(new DesignView(
             design.Id, false, design.InventorId, design.Tick, design.ParentId, design.SecondParentId, design.Origin.ToString(),
             parts, materials, Works(ledger, design, rules), failure.ToString(), perf.SpeedMmS, perf.PayloadG / 1000,
             perf.DraftMm, perf.MetacentricMm, knowers, items, Function: FunctionName(ledger.FunctionOf(id)),
-            Holds: carry ? new HoldsView(held.InnerMl, held.WatertightMl, held.MassG, held.CapacityG, held.Worn) : null));
+            Holds: carry ? new HoldsView(held.InnerMl, held.WatertightMl, held.MassG, held.CapacityG, held.Worn) : null,
+            AudibleM: sound?.RangeM ?? 0, Lineage: Lineage(ledger, design),
+            UsePoints: described?.UsePoints, Measures: described?.Effects));
     }
+
+    /// <summary>#187: a cadeia de quem veio de quem, da peça até a primeira que ainda se conhece (ou a sua lápide); nula se não veio de outra.</summary>
+    internal static IReadOnlyList<DesignAncestorView>? Lineage(InventionLedger ledger, Design design)
+    {
+        if (design.ParentId == 0) return null;
+        var chain = new List<DesignAncestorView>();
+        var seen = new HashSet<int>();
+        for (var d = design; d is not null && seen.Add(d.Id); d = ledger.FindDesign(d.ParentId))
+        {
+            chain.Add(new DesignAncestorView(d.Id, d.InventorId, d.Tick, d.ParentId, FunctionName(ledger.FunctionOf(d.Id))));
+            if (d.ParentId == 0 || ledger.FindDesign(d.ParentId) is not null) continue;
+            foreach (var t in ledger.Tombstones) // a peça de onde veio já se perdeu: a lápide ainda diz quem e quando
+                if (t.DesignId == d.ParentId) { chain.Add(new DesignAncestorView(t.DesignId, t.InventorId, t.InventedTick, 0, "")); break; }
+        }
+        return chain;
+    }
+
+    /// <summary>As partes do design para desenhar, na ordem dele.</summary>
+    internal static IReadOnlyList<DesignPartView> PartsOf(Design design) => design.Parts.Select(View).ToList();
+
+    /// <summary>A aparência de cada material (e revestimento) que o design usa, por id.</summary>
+    internal static IReadOnlyList<MaterialLookView> LooksOf(Design design, InventionRules rules) =>
+        design.Parts.SelectMany(p => new[] { (int)p.Material, p.Coating }).Where(m => m > 0).Distinct().Order()
+            .Select(m => rules.Material(m)).OfType<MaterialSpec>()
+            .Select(m => new MaterialLookView(m.Id, string.Create(CultureInfo.InvariantCulture, $"#{m.ColorRgb:x6}"),
+                m.FinishPm / 1000.0, m.GrainPm / 1000.0, m.ConductivityPm / 1000.0))
+            .ToList();
 
     private static string FunctionName(Preparation p) => p.Target == ChemistryRules.Fertility ? "contraceptive" : "remedy";
 
@@ -102,14 +139,15 @@ public static class DesignQuery
                 effect.EfficacyPm / 1000.0, effect.ToxicityPm / 1000.0, effect.Minutes, ledger.Users.Count(u => u.PreparationId == p.Id), p.ConfirmedTick is not null));
     }
 
-    private static string FunctionName(byte function) =>
-        function == HaulInvention.Function ? "haul" : function == CarryInvention.Function ? "carry" : "crossing";
+    internal static string FunctionName(byte function) =>
+        function == SignalInvention.Function ? "signal" : function == HaulInvention.Function ? "haul" : function == CarryInvention.Function ? "carry" : "crossing";
 
     /// <summary>Funciona pela sonda da sua função: travessia, conter (AD-147) ou terra (AD-153).</summary>
     private static bool Works(InventionLedger ledger, Design design, InventionRules rules) => ledger.FunctionOf(design.Id) switch
     {
         HaulInvention.Function => ledger.HaulageOf(design, rules).Works,
         CarryInvention.Function => ledger.ContainmentOf(design, rules).Works,
+        SignalInvention.Function => rules.Signals is { } signals && PhysicsEvaluator.Sound(design.Parts, rules, signals).Works,
         _ => ledger.PerformanceOf(design, rules).Works,
     };
 

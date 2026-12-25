@@ -25,12 +25,14 @@ public static class NpcDeath
     public static void Apply(WorldState world, TickContext ctx, Npc npc, WorldEventKind kind, string cause = "", NpcId? killer = null)
     {
         NpcInstantiationMechanic.OnCarrierDeath(world, ctx, npc, killer);
+        LivingWorld.Simulation.Crime.CellNursling.GoHome(world, npc, ctx.CurrentTick); // #1258: morta na cela, o filho volta para casa
         npc.Die(world.CurrentDate);
         EstateSystem.Settle(world, ctx, npc);
         SoulMechanic.OnCarrierDeath(world, ctx, npc);
         world.AliveNpcIndex.OnDied(npc);
         string id = npc.Id.Value.ToString();
-        ctx.LogEvent(kind, cause.Length == 0 ? id : id + "|" + cause, sourceSystem: "NpcDeath");
+        long deathEvent = ctx.LogEvent(kind, cause.Length == 0 ? id : id + "|" + cause, sourceSystem: "NpcDeath");
+        LivingWorld.Simulation.Organizations.OrganizationMechanic.OnDeath(world, ctx, npc, deathEvent); // #116: sai das filiações; se liderava, outro assume
         FactToReportConversionScheduler.OnWitnessDied(npc.Id, world, ctx);
         LivingWorld.Simulation.Health.Lactation.OnDeath(world, npc, ctx.CurrentTick);
         world.ForgetHealthOf(npc.Id); // infecção e imunidade do morto saem dos livros (AD-137)

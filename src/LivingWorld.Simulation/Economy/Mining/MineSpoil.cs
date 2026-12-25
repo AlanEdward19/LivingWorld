@@ -77,7 +77,8 @@ internal static class MineSpoil
 
     private static bool Beside(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y)) <= 1;
 
-    /// <summary>O chão das cidades em que há prédio sem lote gravado: a posição dele é achada a cada vez, e a mina não pode tomá-la.</summary>
+    /// <summary>O chão que a mina não pode tomar além do prédio de lote gravado: o das cidades em que há prédio sem lote (a posição dele é achada a cada
+    /// vez) e o dos poços de água.</summary>
     internal static HashSet<CellCoord> Unlotted(WorldState world)
     {
         var cells = new HashSet<CellCoord>();
@@ -87,6 +88,7 @@ internal static class MineSpoil
             var bounds = CityOccupancy.ResolveGrownBounds(world, city, Cities.Queries.CityPopulationQuery.Population(world, city.Id)).Bounds;
             cells.UnionWith(CityOccupancy.OccupiedCellsOfCity(world, city, bounds, new BuildingId(long.MaxValue)));
         }
+        cells.UnionWith(Cities.Wells.WellGround.CellsOf(world)); // #194: nem o poço de água nem a cova dele
         return cells;
     }
 

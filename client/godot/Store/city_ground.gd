@@ -8,6 +8,7 @@ extends RefCounted
 
 const KNOWN_ROAD_KEYS := ["city", "cell", "surface", "users", "main", "square", "wear", "useBand", "planned", "condition", "work",
 	"ground", "snowCm", "wetPm"]
+const READY := "_ready" ## #1092: o registro da atualização já interpretado fora do quadro (`delta_prep.gd`), ao lado do bruto
 const KNOWN_WORK_KEYS := ["surface", "progressPct", "repair", "payer"]
 
 

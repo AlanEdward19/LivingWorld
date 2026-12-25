@@ -17,9 +17,21 @@ public static class PowerEffects
         /// <summary>#1155: o que resta dos efeitos, pelo corte de cada poder: montado uma vez por combinação.</summary>
         public ConcurrentDictionary<string, string[]> Left { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>#1158: algum cobra do corpo.</summary>
+        public bool Tolled { get; } = Powers.Any(power => power.Toll is not null);
+
         /// <summary>Os poderes com que se voa.</summary>
         public PowerDescriptor[] Flying { get; } = [.. Powers.Where(power => power.Effects.Any(e => MovementEffectMechanic.Flight.TryParse(e, out _)
             || GravityMechanic.TryParseSelf(e, out double weight) && weight == GravityMechanic.FlightThreshold))];
+
+        /// <summary>A reserva do corpo: a do poder de maior <see cref="PowerEnergyDescriptor.Max"/>; no empate, o primeiro.</summary>
+        public PowerEnergyDescriptor? Energy { get; } = Powers.Select(power => power.Energy).Where(energy => energy is not null).MaxBy(energy => energy!.Max);
+
+        /// <summary>#1156: algum destes poderes muda com a estrela daqui ou com a reserva abaixo de <see cref="WeakBelow"/>; e a luz de alguma estrela adoece.</summary>
+        public bool Varies { get; } = Powers.Any(PowerSun.Varies);
+        public bool Starred { get; } = Powers.Any(PowerSun.VariesByStar);
+        public double WeakBelow { get; } = Powers.Max(power => power.Energy?.WeakBelow) ?? 0;
+        public bool Sickens { get; } = Powers.Any(power => power.Energy?.Sun?.Stars.Any(star => star.Sickens is not null) == true);
     }
 
     private static readonly ConditionalWeakTable<IReadOnlyList<string>, Sheet> Sheets = [];
@@ -76,21 +88,38 @@ public static class PowerEffects
     /// <summary>Os descritores que valem agora, em ordem de id.</summary>
     public static PowerDescriptor[] Powers(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Powers;
 
+    /// <summary>A reserva do corpo e a forma ativa, que a estica.</summary>
+    internal static (PowerEnergyDescriptor? Energy, PowerFormDescriptor? Form) Held(WorldState world, ExtraordinaryCarrierState carrier) =>
+        SheetOf(world, carrier) is var sheet ? (sheet.Energy, sheet.Form) : default;
+
     /// <summary>Os tokens de efeito que valem agora: os dos poderes, em ordem de id, e por último os da forma ativa. O que enfraquece o portador
     /// cala tudo que age sozinho.</summary>
     public static string[] Of(WorldState world, ExtraordinaryCarrierState carrier) =>
-        carrier.Runtime is not { } runtime ? SheetOf(world, carrier).Effects
-            : runtime.WeakenedBy is not null ? [] : runtime.Weakened is { } weakened ? Dampened(world, carrier, weakened) : SheetOf(world, carrier).Effects;
+        carrier.Runtime?.WeakenedBy is not null ? [] : SheetOf(world, carrier) is var sheet && !sheet.Varies && carrier.Runtime?.Weakened is null ? sheet.Effects
+            : Dampened(world, carrier, sheet);
 
     /// <summary>Os mesmos tokens de <see cref="Of"/> como o dado os declara, sem o que uma fraqueza corta.</summary>
     internal static string[] Declared(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Effects;
 
-    /// <summary>#1155: o que uma fraqueza com regra deixa dos efeitos.</summary>
-    private static string[] Dampened(WorldState world, ExtraordinaryCarrierState carrier, IReadOnlyList<PowerWeakened> weakened)
+    /// <summary>A luz de alguma estrela adoece este corpo?</summary>
+    internal static bool FeelsStars(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Sickens;
+
+    /// <summary>O que fica dos efeitos com uma fraqueza com regra (#1155), sob a estrela daqui e com a reserva de agora (#1156).</summary>
+    private static string[] Dampened(WorldState world, ExtraordinaryCarrierState carrier, Sheet sheet)
     {
-        var sheet = SheetOf(world, carrier);
-        Span<char> cuts = sheet.Powers.Length <= 64 ? stackalloc char[sheet.Powers.Length] : new char[sheet.Powers.Length];
-        for (int i = 0; i < cuts.Length; i++) cuts[i] = (char)PowerWeakness.CutPm(world, weakened, sheet.Powers[i].Id); // 0 a 1000
+        double full = sheet.Energy is null ? 100 : PowerEnergy.Percent(PowerEnergy.Reserve(world, carrier, sheet.Energy, sheet.Form));
+        if (carrier.Runtime?.Weakened is null && !sheet.Starred && full >= sheet.WeakBelow) return sheet.Effects;
+        int each = sheet.Varies ? 3 : 1, size = sheet.Powers.Length * each;
+        Span<char> cuts = size <= 64 ? stackalloc char[size] : new char[size];
+        for (int i = 0; i < sheet.Powers.Length; i++)
+        {
+            var power = sheet.Powers[i];
+            var (own, gift) = PowerSun.Cuts(world, power, full);
+            cuts[i * each] = (char)Both(world, carrier, power, own); // 0 a 1000
+            if (!sheet.Varies) continue;
+            cuts[i * each + 1] = (char)Both(world, carrier, power, gift);
+            cuts[i * each + 2] = (char)(power.Energy?.Sun is { } sun ? PowerSun.BandAt(world, sun) + 1 : 0);
+        }
         if (!cuts.ContainsAnyExcept('\0')) return sheet.Effects;
         return sheet.Left.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(cuts, out string[]? effects) ? effects
             : sheet.Left[new string(cuts)] = Damp(world, carrier, sheet);
@@ -99,19 +128,42 @@ public static class PowerEffects
     private static string[] Damp(WorldState world, ExtraordinaryCarrierState carrier, Sheet sheet)
     {
         var left = new List<string>(sheet.Effects.Length);
-        foreach (var power in sheet.Powers) left.AddRange(Effects(world, carrier, power, power.Effects));
+        foreach (var power in sheet.Powers)
+        {
+            left.AddRange(Effects(world, carrier, power, power.Effects));
+            if (power.Energy?.Sun is { } sun && PowerSun.BandAt(world, sun) is >= 0 and var band) // #1156: o que o corpo só tem sob esta estrela
+                left.AddRange(Left(world, carrier, sun.Stars[band].Effects, GiftCutPm(world, carrier, power)));
+        }
         if (sheet.Form is { } form) left.AddRange(Effects(world, carrier, sheet.Powers.First(p => p.Forms?.Contains(form) == true), form.Effects));
         return [.. left];
     }
 
-    /// <summary>O que uma fraqueza com regra deixa agora destes efeitos do poder: todos, menores ou nenhum.</summary>
+    /// <summary>Quanto dos efeitos do poder falta agora, pela fraqueza com regra, pela estrela e pela reserva (milésimos).</summary>
+    private static int CutPm(WorldState world, ExtraordinaryCarrierState carrier, PowerDescriptor power) =>
+        Both(world, carrier, power, power.Energy is null ? 0 : PowerSun.CutPm(world, carrier, power));
+
+    private static int GiftCutPm(WorldState world, ExtraordinaryCarrierState carrier, PowerDescriptor power) =>
+        Both(world, carrier, power, PowerSun.Cuts(world, power, PowerEnergy.Percent(PowerEnergy.Reserve(world, carrier))).Gift);
+
+    private static int Both(WorldState world, ExtraordinaryCarrierState carrier, PowerDescriptor power, int sky)
+    {
+        int weak = carrier.Runtime is { Weakened: not null } ? PowerWeakness.CutPm(world, carrier, power.Id) : 0;
+        return sky == 0 ? weak : 1000 - (1000 - weak) * (1000 - sky) / 1000;
+    }
+
+    /// <summary>O que uma fraqueza com regra, a estrela e a reserva deixam agora destes efeitos do poder: todos, menores ou nenhum.</summary>
     internal static IReadOnlyList<string> Effects(WorldState world, ExtraordinaryCarrierState carrier, PowerDescriptor power, IReadOnlyList<string> effects) =>
-        carrier.Runtime is not { Weakened: not null } ? effects : PowerWeakness.CutPm(world, carrier, power.Id) switch
-        {
-            0 => effects,
-            >= 1000 => [],
-            var cut => PowerDamping.Of(world, carrier, effects, 1 - cut / 1000.0),
-        };
+        Left(world, carrier, effects, CutPm(world, carrier, power));
+
+    private static IReadOnlyList<string> Left(WorldState world, ExtraordinaryCarrierState carrier, IReadOnlyList<string> effects, int cutPm) => cutPm switch
+    {
+        0 => effects,
+        >= 1000 => [],
+        var cut => PowerDamping.Of(world, carrier, effects, 1 - cut / 1000.0),
+    };
+
+    /// <summary>#1158: algum poder de agora cobra do corpo?</summary>
+    internal static bool Tolled(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Tolled;
 
     /// <summary>Os poderes de agora com que ele voa.</summary>
     internal static PowerDescriptor[] Flying(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Flying;

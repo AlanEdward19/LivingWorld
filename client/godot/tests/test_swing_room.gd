@@ -264,6 +264,36 @@ func test_a_fence_that_appears_turns_who_is_already_working_and_the_player_keeps
 	view.free()
 
 
+## #653/#660: o mundo seguro (a conversa) não tira do lugar nem vira quem já trabalha junto da cerca; quem ainda ia para o lugar espera em
+## pé, sem a ferramenta no ar, e chega quando o mundo volta a andar.
+func test_with_the_world_held_who_works_stays_put_and_turned() -> void:
+	NpcActor.frozen = false
+	var one_x := 1.0 / 3600.0
+	var view := _view([Vector2i(7, 3)], "Lavrador", BODIES[0], Vector3(0, 0, 1))
+	var actor = view.npcs.nodes[20]
+	actor.set_detail(true)
+	NpcActor.world_rate = one_x * 0.001
+	actor.set_spread(actor.spread + Vector3(0.2, 0, 0), 1.0) # um passo dentro da célula ainda por andar
+	for i in 30:
+		actor.advance(1.0 / 60.0) # direto no boneco: o LOD da pose do renderizador depende da câmera que houver
+	check(actor.is_moving(), "o passo ficou no meio")
+	eq(actor._last_effective, "idle", "no meio do passo: de pé, sem golpear fora do lugar")
+	NpcActor.world_rate = one_x
+	view.npcs._respread(actor.cell)
+	for i in 300:
+		actor.advance(1.0 / 60.0)
+	check(not actor.is_moving() and actor._last_effective == "work", "o mundo anda: chegou e trabalha (%s)" % actor._last_effective)
+	NpcActor.world_rate = one_x * 0.001
+	var at: Vector3 = actor.position
+	for i in 120:
+		actor.advance(1.0 / 60.0)
+	eq(actor.position, at, "mundo seguro: não sai do lugar")
+	eq(actor._last_effective, "work", "e segue no trabalho")
+	check(not is_nan(actor.work_yaw) and absf(angle_difference(actor.rotation.y, actor.work_yaw)) < NpcActor.WORK_ALIGNED, "virado para onde o golpe cabe (%.2f / %.2f)" % [actor.rotation.y, actor.work_yaw])
+	NpcActor.world_rate = 0.0
+	view.free()
+
+
 ## #673/#669: a bigorna, os tonéis e os caixotes encostados na fachada também são obstáculo; e o ferreiro e o taverneiro, ao lado dos
 ## deles, seguem com a ferramenta na mão. O ofício do prédio chega depois da planta (as fatias da entrada): quem já trabalha confere de novo.
 func test_no_tool_enters_a_facade_prop_and_the_owner_beside_it_keeps_the_tool() -> void:
@@ -324,3 +354,26 @@ func test_no_tool_enters_a_facade_prop_and_the_owner_beside_it_keeps_the_tool() 
 			view.free()
 	check(float(past[0]) < 0.005, "a ferramenta entra %.1f cm no enfeite ou na parede: %s" % [float(past[0]) * 100.0, past[1]])
 	check(stale > 0.1, "o enfeite que chega depois da planta muda a posição de alguém (%.2f)" % stale)
+
+
+## #592: o tronco da criança gira no quadril dela, mais baixo que o do adulto: o alcance medido é o da ferramenta desenhada na mão de cada um.
+func test_the_measured_reach_is_the_one_of_the_drawn_tool_in_the_adult_and_in_the_child() -> void:
+	NpcActor.frozen = false
+	for stage in ["adult", "child"]:
+		var actor := NpcActor.new()
+		actor.setup(3, Vector2i.ZERO, 2, ActionLabels.new()) # trabalhando
+		actor.spec = {"stage": stage, "female": false, "tool": "hoe"}
+		tree.root.add_child(actor)
+		actor._apply_style()
+		actor.set_detail(true)
+		actor._set_tool_kind("hoe")
+		var ahead := 0.0
+		for i in 80:
+			actor.advance(0.05)
+			var into: Transform3D = actor.global_transform.affine_inverse()
+			for part in actor._tool.get_children() if actor._tool != null and actor._tool.visible else []:
+				for p: Vector3 in _corners(part.mesh):
+					ahead = maxf(ahead, (into * part.global_transform * p).z)
+		check(ahead > 0.2, "%s: a enxada foi à frente (%.2f)" % [stage, ahead])
+		check(absf(actor.swing().full.end.y - ahead) < 0.012, "%s: medido %.3f, desenhado %.3f" % [stage, actor.swing().full.end.y, ahead])
+		actor.free()

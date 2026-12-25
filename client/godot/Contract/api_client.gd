@@ -353,6 +353,12 @@ func player_walk(player_id: String, dx: int, dy: int, run: bool = false, wseq: i
 	return _checked("/players/walk", {"status": response.status, "body": response.body}, "")
 
 
+## #956: a pose do corpo sem mandar nada: o motor não anda, não para e não registra.
+func player_pose(player_id: String) -> Dictionary:
+	var response: Dictionary = await _player_command({"command": "pose"}, "GET", "/players/%s/pose" % player_id.uri_encode(), null)
+	return _checked("/players/pose", {"status": response.status, "body": response.body}, "")
+
+
 ## #248: a máscara de passos ao redor do corpo (a regra do chão do motor): `x`/`y` do canto, `size`, `floor`, `buildingId`, `crowdLimit`, `mask`.
 func player_ground(player_id: String, radius: int = 8) -> Dictionary:
 	var response: Dictionary = await _player_command({"command": "ground", "r": radius}, "GET", "/players/%s/ground?r=%d" % [player_id.uri_encode(), radius], null)
@@ -628,6 +634,36 @@ func packs() -> Dictionary:
 	return await _fetch("/packs", "packs")
 
 
+## #46: os modelos do criador (`kind`: family, plan, power, building), guardados no servidor.
+func creator_templates(kind: String) -> Dictionary:
+	return await _fetch("/creator/templates?kind=%s" % kind, "creator-templates")
+
+
+func save_creator_template(kind: String, template_name: String, block: String) -> Dictionary:
+	return _said(await transport.request("POST", "/creator/templates", {"kind": kind, "name": template_name, "block": block}))
+
+
+func delete_creator_template(id: String) -> Dictionary:
+	return _said(await transport.request("DELETE", "/creator/templates/%s" % id.uri_encode()))
+
+
+## Se um bloco serve (`body.error` nulo) e, de uma planta, os leitos, as vagas e os pontos de uso dela. Não guarda nada.
+func check_creator_block(kind: String, block: String, scenario: String = "") -> Dictionary:
+	return _said(await transport.request("POST", "/creator/check", {"kind": kind, "block": block, "scenarioJson": scenario if scenario != "" else null}))
+
+
+## Tudo o que um poder em dado pode usar: efeitos, custos e os campos da genética (#64).
+func power_primitives() -> Dictionary:
+	return await _fetch("/authoring/extraordinary/primitives", "extraordinary-primitives")
+
+
+static func _said(response: Dictionary) -> Dictionary:
+	var ok: bool = response.status >= 200 and response.status < 300
+	var body = response.body
+	var error := "" if ok else (String(body.get("error", "")) if body is Dictionary else "")
+	return {"ok": ok, "status": response.status, "body": body, "error": error if ok or error != "" else "O mundo não respondeu."}
+
+
 ## `pack_ids` (#732): o catálogo com estes pacotes no lugar dos que o período traz; nulo = o do período como ele é.
 func period_catalog(period_id: String, pack_ids: Variant = null) -> Dictionary:
 	return await _fetch("/periods/%s/catalog" % period_id.uri_encode() + ("" if pack_ids == null else "?packs=" + ",".join(pack_ids).uri_encode()))
@@ -698,8 +734,10 @@ func player_powers(player_id: String) -> Dictionary:
 	return _checked("/players/powers", await transport.request("GET", "/players/%s/powers" % player_id.uri_encode(), null, _player_headers()), "")
 
 
-func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0) -> Dictionary:
+func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0) -> Dictionary:
 	var body := {"powerId": power_id}
+	if risk >= 0.0:
+		body["seenDeathPercent"] = risk # #1158: o risco que o jogador leu; se já subiu, o motor recusa
 	if height >= 0.0:
 		body["z"] = height
 	if npc_id >= 0:
@@ -714,8 +752,11 @@ func player_power_charge(player_id: String, on: bool) -> Dictionary:
 	return await _power_command("charge", "charge", player_id, {"on": on})
 
 
-func player_power_form(player_id: String, form_id: String) -> Dictionary:
-	return await _power_command("form", "form", player_id, {"formId": form_id} if form_id != "" else {})
+func player_power_form(player_id: String, form_id: String, risk: float = -1.0) -> Dictionary:
+	var body := {"formId": form_id} if form_id != "" else {}
+	if risk >= 0.0:
+		body["seenDeathPercent"] = risk
+	return await _power_command("form", "form", player_id, body)
 
 
 func _power_command(command: String, route: String, player_id: String, body: Dictionary) -> Dictionary:

@@ -263,7 +263,8 @@ public static partial class SocialInteractions
         // Interior): "dentro" é o prédio de cada um (a regra do InSight), para jogador e NPC. Antes, entre dois NPCs valia o campo Interior e o casal na mesma sala não se falava
         // #431: e os dois sem Interior quando um deles está no posto (quem trabalha no balcão da loja está no prédio pela célula, sem cômodo): o ofício na loja ao lado do largo não é companhia
         // de quem espera na rua
-        if ((o.Interior is null) != (npc.Interior is null) || o.Interior is null && (o.CurrentAction == ActionType.Work || npc.CurrentAction == ActionType.Work))
+        // #468: no passo fino, sempre: quem está em casa, no térreo, a até 3 células do largo não é companhia através da parede (as casas do bairro antigo ficavam longe dele)
+        if ((o.Interior is null) != (npc.Interior is null) || o.Interior is null && (world.FineTime || o.CurrentAction == ActionType.Work || npc.CurrentAction == ActionType.Work))
         {
             if (!insideKnown) (inside, insideKnown) = (PlayerGround.InsideBuilding(world, npc), true);
             if (PlayerGround.InsideBuilding(world, o) != inside) return false;
@@ -290,11 +291,24 @@ public static partial class SocialInteractions
         var rules = catalog.Rules;
         bool lonely = (HomeLife.Value(world, npc, rules.InitiateNeed, now) ?? 100) < rules.InitiateBelow;
         if (!lonely && !MoodMechanic.HasSocialWish(world, npc, now)) return null; // #279 (15c): todos agem pelo que querem (um desejo aberto de abraçar, elogiar, conversar), não só por solidão: o ranking do plano e a iniciativa leem o mesmo
+        // #583: a vontade é da pessoa, não do par: só as interações de que ela tem falta (ou desejo) agora entram na conta de cada candidato
+        int many = catalog.Interactions.Count, wanted = 0;
+        Span<(int At, double Level, bool Wish)> wants = many <= 64 ? stackalloc (int, double, bool)[many] : new (int, double, bool)[many];
+        for (int k = 0; k < many; k++)
+        {
+            if (catalog.Interactions[k] is not { Initiative: { } init } def) continue;
+            double below = init.Below ?? rules.InitiateBelow, level = HomeLife.Value(world, npc, init.Need ?? rules.InitiateNeed, now) ?? below;
+            bool wish = MoodMechanic.WishesInteraction(world, npc, def.Id, null, now);
+            if (level < below || wish) wants[wanted++] = (k, level, wish);
+        }
+
+        if (wanted == 0) return null;
         var candidates = Around(world, npc);
         if (candidates.Count == 0) return null;
 
         var rng = ctx.OneShot($"social-pick-{npc.Id.Value}-{now}");
         Dictionary<string, double>? biases = null; // #262: o peso do humor por categoria, uma conta por categoria e não por par
+        Dictionary<LivingWorld.Domain.Geography.CellCoord, PlayerGround.Spot?>? ground = null; // #583: o chão em volta é o mesmo para todos os candidatos
         SocialInteractionDef? best = null;
         Npc? bestWith = null;
         double bestScore = 0;
@@ -303,12 +317,17 @@ public static partial class SocialInteractions
             var mine = Rel(world, npc, other);
             if (mine?.LastSocial is not null && now - mine.LastSocialMs < rules.CooldownMin * 60_000L) continue;
             double affection = mine?.Affection ?? 0;
-            foreach (var def in catalog.Interactions)
+            bool? free = null; // #583: a visão e a ocupação são do par: uma conta por candidato, e só se alguma interação chega a precisar dela
+            for (int k = 0; k < wanted; k++)
             {
+                var (at, level, wish) = wants[k];
+                var def = catalog.Interactions[at];
                 if (def.Initiative is not { } init || (other.ControllerId is not null && !init.ToPlayer) || affection < init.AffectionMin) continue;
-                double below = init.Below ?? rules.InitiateBelow, level = HomeLife.Value(world, npc, init.Need ?? rules.InitiateNeed, now) ?? below;
-                bool wished = MoodMechanic.WishesInteraction(world, npc, def.Id, other.Id.Value, now);
-                if (level >= below && !wished || Unavailable(world, catalog, def, npc, other, now) is not null) continue;
+                double below = init.Below ?? rules.InitiateBelow;
+                bool wished = wish && MoodMechanic.WishesInteraction(world, npc, def.Id, other.Id.Value, now);
+                if (level >= below && !wished) continue;
+                if (!(free ??= PairRefusal(world, catalog, npc, other, now, ground ??= []) is null)) break;
+                if (DefRefusal(world, catalog, def, npc, other, now) is not null) continue;
                 double score = init.Weight * (1 + affection / 100.0) * (1 + Math.Max(0, below - level) / Math.Max(1, below)) * Bias(world, npc, def.Category, now, ref biases) * (wished ? 3 : 1) + rng.NextDouble() * 0.25; // #262: o humor muda o que ele puxa
                 if (score > bestScore) (bestScore, best, bestWith) = (score, def, other);
             }

@@ -50,26 +50,62 @@ internal static class DearthKitchen
         foreach (var home in world.Households)
             if (home.City == city && !home.IsEmpty && InNeed(world, home))
                 foreach (var id in home.Members)
-                    if (world.FindNpc(id) is { IsAlive: true } m) mouths.Add(m);
+                    if (world.FindNpc(id) is { IsAlive: true } m && !Jailed(world, m)) mouths.Add(m);
         foreach (var npc in world.AliveNpcIndex.Alive)
-            if (npc.Household is null && npc.City == city && InNeed(world, npc)) mouths.Add(npc);
+            if (npc.Household is null && npc.City == city && InNeed(world, npc) && !Jailed(world, npc)) mouths.Add(npc);
         return mouths;
     }
 
-    /// <summary>O que ainda está em pé dá a semente que falta e a mesa de todos até o fim da ceifa: só então se come antes de guardar a semente.</summary>
-    internal static bool Covers(WorldState world, CropBatch field, long seedMissing, long residents, long harvestDays) =>
-        On(world) && field.Standing >= seedMissing + (long)Math.Ceiling(residents * world.DearthRules!.Kitchen!.MealsPerMouth) * harvestDays;
+    /// <summary>#165: o preso e o asilado não vêm à panela nem estão em casa para receber o prato: comem de quem os guarda, e sem ninguém que os
+    /// sustente saem sob palavra (<c>CourtCustody</c>). Contá-los deixaria uma refeição parada por dia.</summary>
+    private static bool Jailed(WorldState world, Npc npc) => world.Crime?.Court?.AwayFromHome(npc.Id.Value) ?? false;
+
+    /// <summary>O que ainda está em pé nesta fazenda dá a semente que falta e a parte dela da mesa da cidade até o fim da ceifa: só então se come
+    /// antes de guardar a semente.</summary>
+    private static bool Covers(WorldState world, CropBatch field, long seedMissing, long residents, int farms, long harvestDays) =>
+        field.Standing >= seedMissing + (long)Math.Ceiling(residents * world.DearthRules!.Kitchen!.MealsPerMouth / Math.Max(1, farms)) * harvestDays;
+
+    /// <summary>O grão dos celeiros da cidade e quantas fazendas o guardam: a mesa é uma só, e qualquer cozinha serve do celeiro das outras.</summary>
+    private static (long Barn, int Farms) Barns(WorldState world, CityId city)
+    {
+        long barn = 0;
+        int farms = 0;
+        foreach (var w in world.Workplaces)
+            if (w.City == city && world.FindCropAt(w.Location) is { } field)
+            {
+                barn += field.Barn;
+                farms++;
+            }
+        return (barn, farms);
+    }
 
     /// <summary>Do grão ceifado hoje, o que fica para a panela de quem não tem o que comer, antes de encher a semente. Sem isso a primeira parte da
-    /// ceifa ia inteira para a semente, a panela fechava com o trigo maduro no campo, e quem ceifava em jejum deixava metade dele cair.</summary>
+    /// ceifa ia inteira para a semente, a panela fechava com o trigo maduro no campo, e quem ceifava em jejum deixava metade dele cair.
+    /// Se o campo não dá a semente toda e a mesa, a mesa fica com <c>TableShareOfReaping</c> do que se cortou (#1197): com nada, a vila morria
+    /// inteira de fome no meio da ceifa e deixava a semente guardada para ninguém.</summary>
     internal static long FromTheReaping(WorldState world, Workplace farm, CropBatch field, long reaped, long seedMissing, long residents, long harvestDays)
     {
-        if (seedMissing <= 0 || !Covers(world, field, seedMissing, residents, harvestDays)) return 0;
+        if (seedMissing <= 0 || !On(world)) return 0;
         var rules = world.DearthRules!.Kitchen!;
-        if (field.Barn >= residents * rules.MealsPerMouth / rules.ShareOfRation) return 0; // já há a comida do dia
+        var (barn, farms) = Barns(world, farm.City);
+        bool covers = Covers(world, field, seedMissing, residents, farms, harvestDays);
+        if (!covers && rules.TableShare <= 0 || !OneDayAtMost(rules, barn, residents)) return 0; // já há a comida do dia
         long table = (long)Math.Ceiling(Mouths(world, farm.City).Count * rules.MealsPerMouth / rules.ShareOfRation);
-        return Math.Min(reaped, Math.Max(0, table - field.Barn));
+        long most = covers ? reaped : (long)Math.Floor(reaped * rules.TableShare);
+        return Math.Min(most, Math.Max(0, table - barn));
     }
+
+    /// <summary>Na ceifa, a panela serve o prato do dia inteiro, sem esticar o grão até a colheita (ela é esta): quando o campo dá para tudo, ou
+    /// quando o que há nos celeiros da cidade é só a comida de hoje, separada do que se cortou.</summary>
+    internal static bool ServesTheReaping(WorldState world, Workplace farm, CropBatch field, long seedMissing, long residents, long harvestDays)
+    {
+        if (!On(world)) return false;
+        var rules = world.DearthRules!.Kitchen!;
+        var (barn, farms) = Barns(world, farm.City);
+        return Covers(world, field, seedMissing, residents, farms, harvestDays) || rules.TableShare > 0 && OneDayAtMost(rules, barn, residents);
+    }
+
+    private static bool OneDayAtMost(DearthKitchenRules rules, long barn, long residents) => barn <= (long)Math.Ceiling(residents * rules.MealsPerMouth / rules.ShareOfRation);
 
     /// <summary>O rol do dia. Com panela para todas as bocas não há rol. Quando não dá, chama tantas quantas refeições há, a começar por quem
     /// está há mais tempo sem comer dela (quem nunca comeu, primeiro): sem isso, quem mora ao lado comeria todo dia a parte de quem mora longe.
@@ -124,6 +160,32 @@ internal static class DearthKitchen
         return open;
     }
 
+    /// <summary>Há cozinha de carestia aberta em algum lugar.</summary>
+    internal static bool AnyOpen(WorldState world) => world.Dearth is { Kitchens.Count: > 0 } && On(world);
+
+    /// <summary>Na carestia, por quantos dos dias que faltam para a ceifa esta cidade tem comida (0 a 1): a despensa, em dias por morador, mais a parte
+    /// das bocas que a cozinha serve por dia. A ração já é a que dura até a ceifa, sem a semente: celeiro quase vazio, ou que não serve ninguém, dá
+    /// quase nada. A casa que come da panela nunca tem despensa, e pesadas só por ela as famílias largavam a cidade do celeiro por outra sem comida.</summary>
+    internal static double FoodUntilHarvest(WorldState world, CityId city, long residents)
+    {
+        double perDay = world.DearthRules!.Kitchen!.MealsPerMouth;
+        long days = 1, meals = 0;
+        foreach (var k in world.Dearth!.Kitchens)
+            if (world.FindWorkplace(new WorkplaceId(k.Workplace)) is { Closed: false } farm && world.FindCropAt(farm.Location) is { } field)
+            {
+                days = Math.Max(days, Production.CropSystem.DaysToNextHarvest(world, world.AgricultureRules, field));
+                if (farm.City == city) meals += k.Budget;
+            }
+        double level = meals > 0 ? meals / Math.Max(1, Mouths(world, city).Count * perDay) : 0;
+        if (residents > 0)
+        {
+            long pantries = 0;
+            foreach (var home in world.Households) if (home.City == city) pantries += world.EconomyRules.FoodIn(home.Stock);
+            level += pantries / (residents * perDay * days);
+        }
+        return Math.Min(1, level);
+    }
+
     /// <summary>As casas socorridas há mais tempo que a memória da regra saem do livro, e com elas quem já não leva a refeição da panela.</summary>
     private static void Forget(WorldState world)
     {
@@ -148,8 +210,10 @@ internal static class DearthKitchen
 
     private static long Carried(WorldState world, Npc npc) => world.Invention?.CarriedQuantity(npc.Id.Value, Food(world).Id) ?? 0;
 
-    /// <summary>Pode ir sozinho ao celeiro: a mesma régua de quem vai sozinho à fonte (idade, já anda fora de casa, não está de cama).</summary>
-    internal static bool CanGo(WorldState world, Npc npc) => Supply.WaterFetch.CanFetch(world, npc);
+    /// <summary>Pode ir sozinho ao celeiro: a mesma régua de quem vai sozinho à fonte (idade, já anda fora de casa, não está de cama), e ninguém o
+    /// prende (#165). O banido escondido em casa não sai: alguém da casa vai por ele.</summary>
+    internal static bool CanGo(WorldState world, Npc npc) =>
+        Supply.WaterFetch.CanFetch(world, npc) && world.Crime?.Court?.CustodyOf(npc.Id.Value) is null;
 
     private static bool InNeed(WorldState world, Npc npc) =>
         Carried(world, npc) < 1

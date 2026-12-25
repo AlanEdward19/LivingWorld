@@ -225,6 +225,7 @@ done
   echo "e o ritmo (\`k\`: tempo de vídeo por tempo real; o motor andou o mesmo k)."
   echo "#637/#640: \`agua_trechos\` (trechos de água separados que o motor diz: riacho, lago, cada fonte), \`celulas_fonte\`,"
   echo "\`pisando_fonte\` (pessoas com o centro dentro da água desenhada de uma fonte em algum quadro) e \`feixe_max_m\` (a linha de conversa mais longa)."
+  echo "#653: \`relogio_volta\`/\`volta_max_s\` (quadros em que o relógio do mundo voltou ao motor e a maior volta, em s de mundo: só ao baixar o ritmo com o aviso atrasado; quem está na tela não recua, \`teleportes\` 0)."
   echo "Em \`pular\` o motor corre minutos de mundo por tick (é o pulo do tempo): quem saltaria some e volta no lugar (#782), e \`teleportes\` tem de dar 0."
   echo "#638: \`colados_2s\` (pares de corpos a menos de 0,3 m por mais de 2 s de vídeo) e \`maior_aglomerado\` (o maior grupo encadeado a"
   echo "menos de 0,3 m num quadro; 1 = ninguém colado). #632: \`reel-motor: trabalho\` traz a hora, quem trabalha, os lavradores trabalhando e"

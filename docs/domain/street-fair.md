@@ -26,6 +26,7 @@ Sem `fair.sellers` no dado a feira abre sozinha, como antes, com o mesmo hash.
   tem fome.
 - Quem chega vai para a barraca com menos gente e troca umas palavras com quem vende, pela regra do balcão (`Social.rules.work`).
 - O jogador compra do mesmo jeito, e metade do que paga é de quem vende. Sem ninguém vendendo, a feira não aparece na roda.
+  A barraca se encosta numa parede: de dentro daquele prédio não se compra através dela (`MealsOut349Tests`).
 
 ## Medido (sábado, 8 moradores)
 Em 12 sementes sempre houve quem vendesse a manhã toda, com 1 a 6 idas de fregueses, em horas diferentes. Das 12 às 13 h quase não

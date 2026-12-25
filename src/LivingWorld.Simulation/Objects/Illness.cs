@@ -150,6 +150,7 @@ public static class Illness
     {
         if (RulesOf(world) is not { } rules || npc.ExtraNeeds is null || !npc.IsAlive) return;
         if (ms % DayMs(world) < HourMs) Ambient(world, ctx, rules, npc, ms);
+        Neglect(world, ctx, rules, npc, ms);
         if (CaseOf(world, npc) is not { } c) return;
         var profile = rules.Find(c.Profile);
         if (profile is null || ms >= c.EndMs) { Recover(world, rules, npc, c, profile, ms); return; }
@@ -179,6 +180,26 @@ public static class Illness
             if (roll >= rate || world.Illness?.IsImmune(npc.Id.Value, profile.Id, ms) == true) continue;
             Infect(world, npc, profile, "ambient", null, ms, rng);
             return;
+        }
+    }
+
+    /// <summary>#1150: o descuido (a bexiga presa, o corpo sem banho): cada hora com a necessidade abaixo da linha do efeito <c>sickness</c> corre a fração horária dos casos a mais por ano do perfil. Quem se
+    /// aperta uma tarde quase nunca adoece; quem vive assim adoece mais. Sem estado novo: o tempo exposto é a própria soma das horas.</summary>
+    private static void Neglect(WorldState world, TickContext ctx, IllnessRules rules, Npc npc, long ms)
+    {
+        if (HomeLife.Catalog(world) is not { } catalog) return;
+        foreach (var need in catalog.Needs)
+        {
+            if (need.Effects is not { } effects) continue;
+            double line = 0;
+            foreach (var e in effects) if (e.Target == NeedEffectTargets.Sickness) line = Math.Max(line, e.Below);
+            if (line <= 0 || (HomeLife.Value(world, npc, need.Id, ms) ?? 100) >= line) continue;
+            foreach (var profile in rules.Profiles)
+            {
+                if (profile.Neglect is not { } neglect || !neglect.TryGetValue(need.Id, out var perYear) || perYear <= 0 || !Susceptible(world, npc, profile, ms)) continue;
+                var rng = ctx.OneShot($"ill-neglect-{need.Id}-{profile.Id}-{npc.Id.Value}-{ms}");
+                if (rng.NextDouble() < perYear / world.Calendar.HoursPerYear && Infect(world, npc, profile, "neglect", null, ms, rng)) return;
+            }
         }
     }
 
@@ -318,10 +339,14 @@ public static class Illness
         Groceries.RulesOf(world)?.Groceries is { } g && (HomeLife.Value(world, npc, "hunger", ms) ?? 100) < g.LeaveHungerAbove && npc.Household is { } hid && world.FindHousehold(hid) is { } household
         && Groceries.DaysOf(world, g, household, ms) >= Groceries.EmptyDays && BodySymptoms.Refusing(world, npc, "hunger", ms) is null;
 
+    /// <summary>#1147: com fome e a despensa vazia, a consulta espera a comida do dia (<see cref="Groceries.FoodFirst"/>): o mal-estar é a fome.</summary>
+    private static bool FoodBeforeFee(WorldState world, Npc npc, long fee, long ms) =>
+        CriticalNeeds.HungryNow(world, npc, ms) && Groceries.FoodFirst(world, npc, fee, Groceries.EmptyDays, ms);
+
     /// <summary>A consulta: no horário do posto (a chegada e o fim da consulta dentro dele, num dia de atendimento) e com dinheiro para pagar. O próprio doente vai (deitado de dia, levanta).</summary>
     private static bool TryDoctor(WorldState world, TickContext ctx, IllnessRules rules, IllnessDoctor doctor, Npc npc, long ms, bool urgent)
     {
-        if (!Able(world, rules, npc, ms, resting: true, urgent) || npc.Wallet.Amount < doctor.Fee || EatsFirst(world, npc, ms)) return false;
+        if (!Able(world, rules, npc, ms, resting: true, urgent) || npc.Wallet.Amount < doctor.Fee || EatsFirst(world, npc, ms) || FoodBeforeFee(world, npc, doctor.Fee, ms)) return false;
         long travel = doctor.TravelMin * MinuteMs, at = ms + travel, done = at + doctor.ConsultMin * MinuteMs;
         long day = DayMs(world), dayStart = at / day * day;
         if (at < dayStart + doctor.OpenHour * HourMs || done > dayStart + doctor.CloseHour * HourMs) return false;

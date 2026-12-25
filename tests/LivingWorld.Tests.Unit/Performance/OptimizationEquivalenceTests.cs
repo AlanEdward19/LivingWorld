@@ -44,9 +44,12 @@ public class OptimizationEquivalenceTests
     // #431 (AD-352): regravados de propósito: quem está no posto (no prédio pela célula, sem cômodo) não é companhia de quem está na rua (`SocialInteractions.InReach`); com a regra antiga os hashes são os de antes, byte a byte;
     // vila 90 d, sementes 1–6: vivos, mortos e social médio iguais; fome e parte de cada ação iguais (semente 3: fome 72,2 → 72,1, trabalho 21,8 → 21,9%, conversa 12,6 → 12,5%, comer 7,0 → 6,9%)
     // #771: só o volátil regravado, e só pelo estado novo (`LaborOfDay`, o valor do trabalho de hoje, agora vai no mundo salvo): sem o campo os hashes das sementes 1 e 2 são os de antes, byte a byte; o canônico é o mesmo
-    [InlineData(1UL, "dafc06e9670a5e89eb72e770809a1e59ef982e3c31596ca37556956e65fa1ba8", "b6562c9e2cf48e174638d120b8db1d7749ae56c24a239e13d96190c90413c803")]
+    // #165: canônico e volátil regravados de propósito: a corte é presidida por alguém da cidade, a guarda é ofício pago, a pena é proporcional (`CrimeRules.Court`, ligada no padrão);
+    // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte (conferido de novo sobre os poços do #194)
+    [InlineData(1UL, "733f9ab01c245dea6ef35385ff3b0719d6228a1e191ce1fe26343b0c63cc98f6", "ccafc1e6d7b413dfd27292dd54cdecc4c88aafcb9367c7640574dbebd9e641f9")]
+    // #172: só o canônico regravado de propósito: a vila padrão liga o trabalho por dia; sem a regra os hashes são os de antes (o teste logo abaixo)
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "936db6701097c05c0d816f44f81206e27518e1f48a1f7583832e234383f3c7c8", "591e7a7123cd5dd0f7257ad82d5c5b387d391b17ff6e952c752b5a282b67c990")]
+    [InlineData(2UL, "45b1c028e81cf2a6486f3a7588b4c0fce09e4fd7313c328dbf96dc761f55365f", "cf35469bf2524b2924467593e410d3e508a3ed08b3a746d3fb94fbabb56a736b")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -54,6 +57,19 @@ public class OptimizationEquivalenceTests
 
         Assert.Equal(canonical, actualCanonical);
         Assert.Equal(volatileHash, actualVolatile);
+    }
+
+    /// <summary>#172: com <c>DayLabour = null</c> a vila é a de antes da regra, byte a byte: os hashes são os que a <c>main</c> tinha sem ela.</summary>
+    [Theory]
+    [InlineData("086d9762700b21d22fdc3b607462b1193bac166152dbae07a8a3c0ca0a7ef280", "ccafc1e6d7b413dfd27292dd54cdecc4c88aafcb9367c7640574dbebd9e641f9", 1UL)]
+    [InlineData("77d084172acf264e9dd01f0bf8c69d40561ebef190a8e0b91bac7c0ad29ca835", "cf35469bf2524b2924467593e410d3e508a3ed08b3a746d3fb94fbabb56a736b", 2UL)]
+    public void Without_day_labour_the_village_keeps_the_hashes_from_before_it(string canonical, string volatileHash, ulong seed)
+    {
+        var (world, clock) = ScenarioRunner.Create(seed, economyRules: ScenarioRunner.DefaultEconomyRules with { DayLabour = null });
+        clock.Run(world, 90 * 24);
+
+        Assert.Equal(canonical, WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(volatileHash, WorldSnapshot.VolatileHash(world));
     }
 
     // --- Hash de stream sem alocação ---
@@ -359,7 +375,9 @@ public class OptimizationEquivalenceTests
             otherNpc = true;
             if (other.Health <= 1) threat = true;
         }
-        if (threat) return ActionType.Travel;
+        if (threat) // #1214: o trabalho segue, e ninguém foge da própria casa
+            return candidate == ActionType.Work || npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home && home.Location == npc.CurrentLocation
+                ? candidate : ActionType.Travel;
         if (otherNpc && radius > 1) return ActionType.Socialize;
         return candidate;
     }

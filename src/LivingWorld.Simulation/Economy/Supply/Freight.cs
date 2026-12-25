@@ -95,7 +95,8 @@ internal static class Freight
         return best;
     }
 
-    private static bool CanCarry(WorldState world, Npc npc) => npc is { IsAlive: true, ControllerId: null } && !Health.SickBehavior.IsBedridden(world, npc.Id)
+    private static bool CanCarry(WorldState world, Npc npc) => npc is { IsAlive: true, ControllerId: null } && !Health.SickBehavior.IsBedridden(world, npc.Id) && !world.IsHeld(npc.Id)
+        && !Population.Family.HouseholdCare.IsRetired(world, npc.Id) && !Population.Family.HouseholdCare.IsLyingIn(world, npc) // #151: não iriam, e a encomenda ficaria parada neles
         && !Hands.Busy(world, npc) && OrderOf(world, npc.Id.Value) is null && !Cities.Streets.SiteWork.Hauls(world, npc);
 
     /// <summary>O morador que a cidade chama quando a banca não tem empregado: adulto, antes quem não tem emprego, depois o de menor id. Sem ele a
@@ -131,13 +132,15 @@ internal static class Freight
         {
             var npc = world.FindNpc(new NpcId(o.CarrierId));
             bool employed = npc is { IsAlive: true } && (o.To == City ? npc.City == o.City : npc.Employer is { } e && (e.Value == o.From || e.Value == o.To));
-            bool holds = npc is { IsAlive: true } && Hands.Of(world, npc) is var (held, units) && units > 0 && held == o.ResourceId;
+            bool holds = npc is { IsAlive: true } && Hands.Of(world, npc) is var (held, units) && units > 0 && held == o.ResourceId
+                || npc is { IsAlive: true } && Hands.LeftAtHome(world, npc, o.ResourceId, Hands.Freight); // #1228: a que ficou em casa segue sendo a do frete
+            if (employed && !o.Loaded && world.IsHeld(npc!.Id)) employed = false; // #165: preso antes de pegar a carga: outro vai
             if (employed && TargetOf(world, npc!) is { } target && (!o.Loaded || holds) && world.CurrentDate.TotalHours - o.Tick <= patience * (o.Loaded ? 3 : 1))
             {
                 if (npc!.CurrentLocation == target) Arrived(world, npc, target);
                 continue;
             }
-            if (o.Loaded && holds && npc!.Household is { } h && world.FindHousehold(h) is { } home) Hands.GiveTo(world, npc, home); // largou o posto com a carga na mão: ficou com ela
+            if (o.Loaded && holds && npc!.Household is { } h && world.FindHousehold(h) is { } home) home.Deposit(new ResourceType(o.ResourceId), Hands.TakeBack(world, npc, o.ResourceId, Hands.Freight)); // largou o posto com a carga na mão: ficou com ela
             orders.RemoveAll(x => x.Id == o.Id);
             world.InventionTally.FreightDropped++;
         }
@@ -194,6 +197,7 @@ internal static class Freight
     private static bool Deliver(WorldState world, Npc npc, FreightOrder o)
     {
         var resource = new ResourceType(o.ResourceId);
+        if (Hands.LeftAtHome(world, npc, o.ResourceId, Hands.Freight)) return false; // #1228: vem na próxima saída
         var (held, units) = Hands.Of(world, npc);
         if (held != o.ResourceId || units <= 0) { Replace(world, o, null); return false; }
         long room = units;

@@ -49,11 +49,20 @@ animal de tiro no mundo: quem puxa é a pessoa que foi ao mercado.
 ## Aparência
 `GET /designs` e `GET /designs/{id}` trazem partes, materiais e formas como sempre; `function` ganha o valor `"haul"`. Rodas são
 cilindros deitados ao longo de X presos por `axle`: o cliente já desenha a malha; o sentido do giro é derivável da forma e da
-junção (animação: backlog 05 item 11). Nenhum campo novo exposto (o que a sonda mede fica para aprovação, backlog 05 item 8g).
+junção (animação: backlog 05 item 11). O que a sonda mede sai em `measures` (abaixo).
+
+## A invenção como objeto (#47)
+`DesignObjects.Of(world, id)` descreve um design que funciona no vocabulário dos objetos do catálogo: partes, materiais, o ponto de uso e o que a sonda mediu (`water-speed-mps`, `payload-kg`, `volume-l`, `watertight-l`).
+- **Ponto de uso** pela função medida: atravessar água, dentro da peça (`ride`, pose `work`); conter, atrás dela ou preso às costas (`hold`, `wear`, pose `walk`); ouvir-se longe, ao lado dela (`strike`, pose `work`); puxar, à frente, no sentido em que ela resiste
+  menos (`pull`, pose `walk`). Só poses de `ObjectPoses`.
+- **Volátil** (ADR-0014): função pura do design e das regras, fora do snapshot e do hash. O design é o canônico: enquanto houver peça ou quem saiba fazê-la, a descrição se refaz igual; com a lápide, acaba.
+- **No cliente** (ADR-0081): `GET /designs/{id}` traz `usePoints` e `measures`, e a peça levada (`held`) traz `pose`, todos opcionais. `design_mesh.gd` desenha a peça no tamanho medido: na mão pela borda
+  de cima, nas costas no lugar do saco, ou no chão atrás de quem puxa.
+- Só descreve. Quem aplica velocidade, carga e volume é o motor da invenção, uma vez só. Conferência entre processos: `design-objects-digest <semente> <ticks>` (Workers).
 
 ## Ainda não (backlog 05, itens 8a–8j)
 Tração animal; terreno e caminho na resistência; velocidade com carga; colheita, obra, frete entre oficinas e
-`Npc.CarriedResourceId`; estabilidade (carrinho de mão, rampa); dividir a carga com quem vai junto; campos da sonda na API;
+`Npc.CarriedResourceId`; estabilidade (carrinho de mão, rampa); dividir a carga com quem vai junto;
 ar; profundidade do vau; desgaste pelo uso.
 
 ## Números

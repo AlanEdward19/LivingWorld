@@ -76,7 +76,7 @@ func test_the_mist_drifts_without_a_jump_when_the_drift_starts_over() -> void:
 	var mist := Mist.new()
 	mist.in_city = true
 	mist.apply(CALM, 6.0, 6.0, 18.0)
-	check("drift * (1.0 + layer * LAYER_DRIFT)" in Mist.SHADER and not "LAYER_DRIFT" in mist.material.shader.code, "a placa usa o mesmo passo do lençol de cima")
+	check("drift * (1.0 + of * LAYER_DRIFT)" in Mist.SHADER and not "LAYER_DRIFT" in mist.material.shader.code, "a placa usa o mesmo passo do lençol de cima")
 	var before := Vector2.ZERO
 	var moved := 0.0
 	var starts_over := 0
@@ -241,6 +241,17 @@ func test_the_terrain_hands_the_mist_its_mesh_and_a_flat_world_goes_back_to_the_
 	made.root.free()
 	mist.free()
 	terrain.free()
+
+
+## Um lençol só, na rua e de cima: o segundo dobrava os pontos com leitura de sombra. E onde não há névoa sai antes de ler o que está atrás.
+func test_the_mist_paints_one_sheet_in_every_view() -> void:
+	var mist := Mist.new()
+	var code: String = mist.material.shader.code
+	check(mist.material.get_shader_parameter("one_sheet"), "um só")
+	check("if (one_sheet) {" in code, "a vista de cima também")
+	check("body += density(wpos.xz, 1.0)" in code, "e nela a névoa do outro continua")
+	check(code.find("discard") < code.find("textureLod(depth"), "o ponto sem névoa não paga a profundidade")
+	mist.free()
 
 
 ## A névoa rala onde encosta em parede, tronco ou gente (a imagem é provada por `tools/mist_proof.tscn`, que precisa de placa).

@@ -322,6 +322,9 @@ internal static class PavingDecision
             .Select(h => h.Id.Value).OrderBy(id => id).ToList();
     }
 
+    /// <summary>A casa gasta por conta própria, sem encomenda de ninguém: a carteira de quem um jogador conduz fica de fora.</summary>
+    internal const long NobodyOrdered = -1;
+
     /// <summary>#923: numa obra encomendada por <paramref name="orderer"/>, o dinheiro de quem um jogador conduz só entra se foi ele que a encomendou; nulo: todas as carteiras.</summary>
     private static bool Spends(Npc npc, long? orderer) => orderer is null || npc.ControllerId is null || npc.Id.Value == orderer;
 
@@ -329,8 +332,9 @@ internal static class PavingDecision
     {
         if (world.FindHousehold(new HouseholdId(household)) is not { } home) return 0;
         long sum = 0;
-        foreach (var member in home.Members)
-            if (world.FindNpc(member) is { IsAlive: true } npc && Spends(npc, orderer)) sum += npc.Wallet.Amount;
+        var members = home.Members; // por índice: a conta roda a cada pergunta pela fonte de água, e o enumerador da interface aloca
+        for (int i = 0; i < members.Count; i++)
+            if (world.FindNpc(members[i]) is { IsAlive: true } npc && Spends(npc, orderer)) sum += npc.Wallet.Amount;
         return sum;
     }
 }

@@ -53,11 +53,21 @@ public class MeasureHarness
         if (Brain is { } brain) world.UseBrain(brain);
         // #115: LW_MEASURE_CULTURE=1 liga a cultura do preset (o custo dela na mesma árvore)
         if (Environment.GetEnvironmentVariable("LW_MEASURE_CULTURE") == "1") world.UseCultures(new LivingWorld.Domain.Cultures.CultureRules());
+        // #116: LW_MEASURE_ORGANIZATIONS=1 liga as organizações do preset (o custo delas na mesma árvore); "plain", as mesmas sem aval nem ensino (#786)
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_ORGANIZATIONS") is "1" or "plain")
+        {
+            var preset = new LivingWorld.Domain.Organizations.OrganizationRules();
+            world.UseOrganizations(Environment.GetEnvironmentVariable("LW_MEASURE_ORGANIZATIONS") == "1" ? preset
+                : preset with { Types = [.. preset.Types.Select(t => t with { Guarantee = null, Teaching = 0 })] });
+        }
         // LW_MEASURE_NO_INVENTION=1 desliga a invenção (AD-143): mede o custo dela na mesma árvore, com o mesmo código
         if (Environment.GetEnvironmentVariable("LW_MEASURE_NO_INVENTION") == "1") world.UseInvention(null);
         // LW_MEASURE_CHEMISTRY=1 liga o bloco opcional Invention.Chemistry (#177): mede o custo dele ligado
         if (Environment.GetEnvironmentVariable("LW_MEASURE_CHEMISTRY") == "1")
             world.UseInvention((world.InventionRules ?? LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultInventionRules) with { Chemistry = new LivingWorld.Domain.Invention.ChemistryRules() });
+        // LW_MEASURE_SIGNALS=1 liga o bloco opcional Invention.Signals (#187): mede o custo dele ligado
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_SIGNALS") == "1")
+            world.UseInvention((world.InventionRules ?? LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultInventionRules) with { Signals = LivingWorld.Domain.Invention.SignalRules.Default });
         // LW_MEASURE_CARGO=1 liga a carga como coisa física (#176): peça num lugar só, tampa, material, peixe e vista
         if (Environment.GetEnvironmentVariable("LW_MEASURE_CARGO") == "1" && world.InventionRules is { } invention)
             world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(invention));
@@ -66,6 +76,9 @@ public class MeasureHarness
             world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(hauled) with { Haul = new LivingWorld.Domain.Invention.HaulRules() });
         // LW_MEASURE_MULTIVERSE=1 liga o bloco Multiverse (#690): mede o custo dele na mesma árvore
         if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "1") world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules());
+        // LW_MEASURE_MULTIVERSE=passages declara também uma travessia em etapas (#1166), sem ninguém atravessando
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "passages")
+            world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules { Passages = [new LivingWorld.Domain.Multiverse.PassageRules { Id = "medida" }] });
         // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo
         if (Environment.GetEnvironmentVariable("LW_MEASURE_COSMOS") == "1") world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
     }
@@ -73,7 +86,9 @@ public class MeasureHarness
     /// <summary>ADR-0073: LW_MEASURE_POWERS=plain mede com um poder antigo em 1 de cada 20 pessoas; =realtime dá às mesmas o poder com energia, formas,
     /// golpe, reação da cidade e origens. Os dois braços comparados separam o custo dos blocos novos do custo de ter poderes. O sufixo
     /// <c>-none</c> declara o mesmo dado sem ninguém com poder; <c>-sight</c> soma ver através de parede e o bloco <c>Conduct</c> (#825);
-    /// <c>-mineral</c> põe o que o enfraquece em 20 m no meio da cidade; <c>-weakness</c> dá a ele uma regra própria (#1155); <c>-weakness-town</c>, na cidade inteira.</summary>
+    /// <c>-mineral</c> põe o que o enfraquece em 20 m no meio da cidade; <c>-weakness</c> dá a ele uma regra própria (#1155); <c>-weakness-town</c>, na cidade inteira.
+    /// <c>-daily</c> troca o golpe por um efeito que o NPC usa no dia a dia e que cobra; <c>-toll</c> é o mesmo com o preço no corpo (#1158);
+    /// <c>-sun</c> dá à energia dele o bloco do céu (#1156).</summary>
     private static string? Powers => Environment.GetEnvironmentVariable("LW_MEASURE_POWERS") is { Length: > 0 } mode ? mode : null;
 
     private static LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? MeasuredPowers(string? asked = null)
@@ -82,10 +97,13 @@ public class MeasureHarness
         bool real = mode.StartsWith("realtime", StringComparison.Ordinal);
         string blocks = real
             ? """
-              , "Energy": { "Max": 100, "Start": 0.5, "Regen": ["rest:5", "sun:3"], "ChargePerSecond": 1, "MasteryPerUse": 0.1 },
+              , "Energy": { "Max": 100, "Start": 0.5, "Regen": ["rest:5", "sun:3"], "ChargePerSecond": 1, "MasteryPerUse": 0.1@SUN },
               "Forms": [{ "Id": "alta", "Effects": ["attribute.strength:3"], "Scale": 1.5, "DrainPerSecond": 0.01, "Loss": ["asleep", "weakness"], "Learn": ["training:5"] }],
               "Cast": { "DurationMs": 500, "CooldownMs": 2000 }
-              """ : "";
+              """.Replace("@SUN", mode.EndsWith("-sun", StringComparison.Ordinal) ? """
+              , "WeakBelow": 40, "Sun": { "Height": 100, "Eclipse": true, "Weather": { "Rain": 40, "Snow": 40, "Storm": 10 }, "PerKm": 10,
+                "Stars": [{ "FromK": 5000, "ToK": 6500, "Percent": 120, "Name": "amarela" }], "Store": { "Max": 200, "Keep": 10, "PerHour": 2 } }
+              """ : "", StringComparison.Ordinal) : "";
         bool everywhere = mode.EndsWith("-weakness-town", StringComparison.Ordinal), weak = everywhere || mode.EndsWith("-weakness", StringComparison.Ordinal);
         bool near = weak || mode.EndsWith("-mineral", StringComparison.Ordinal);
         string mineral = near ? $$""", { "Id": "veio", "Type": "brasa-viva", "Source": "near:town:0", "RadiusM": {{(everywhere ? 200 : 20)}} }""" : "";
@@ -99,13 +117,19 @@ public class MeasureHarness
               , "Origins": { "Emitters": [{ "Id": "pedra", "Type": "brasa", "Source": "place:5:5", "RadiusM": 30, "DosePerHour": 1 }{{mineral}}]{{rules}},
               "Exposures": [{ "Type": "brasa", "Threshold": 1000, "Powers": ["medido"], "DecayPerDay": 10 }] }
               """ : "";
+        bool toll = mode.EndsWith("-toll", StringComparison.Ordinal), daily = toll || mode.EndsWith("-daily", StringComparison.Ordinal);
+        if (toll)
+            blocks += """
+                , "Toll": { "StrainPerUse": 5, "RestPerHour": 1, "CostPercentPerStrain": 1, "HealthPerMissing": 0.1, "WearPerDay": 0.01,
+                  "Harms": [{ "Harm": "sight:1", "Chance": 0.01, "CareDays": 5 }, { "Harm": "wound:5", "Chance": 0.05, "AboveStrain": 20 }] }
+                """;
         bool sight = mode.EndsWith("-sight", StringComparison.Ordinal);
         if (sight) origins += """, "Conduct": { "SightM": 100, "DefenseSeconds": 90, "SeenStrikes": true }""";
-        string effects = (real ? "\"attribute.strength:2\", \"combat.beam:luz:40:10\"" : "\"attribute.strength:2\"") + (sight ? ", \"perception.see-through:30\"" : "");
+        string effects = (real && !daily ? "\"attribute.strength:2\", \"combat.beam:luz:40:10\"" : "\"attribute.strength:2\"") + (sight ? ", \"perception.see-through:30\"" : "");
         string reaction = real ? ", \"Reaction\": \"fear:40\"" : "";
         var loaded = LivingWorld.Simulation.Extraordinary.Culture.ExtraordinaryScenarioLoader.Load($$"""
             { "Extraordinary": { "Enabled": true, "Descriptors": [{ "Id": "medido", "Source": "medida", "Mode": "Active", "Reliability": "Guaranteed",
-              "Effects": [{{effects}}], "Costs": [], "IntrinsicVulnerabilities": ["brasa"{{(near ? ", \"brasa-viva\"" : "")}}], "Manifestations": ["brilho"]{{blocks}} }],
+              "Effects": [{{effects}}], "Costs": [{{(daily ? "\"energy.spend:2\"" : "")}}], "IntrinsicVulnerabilities": ["brasa"{{(near ? ", \"brasa-viva\"" : "")}}], "Manifestations": ["brilho"]{{blocks}} }],
               "CulturalResponses": [{ "CultureId": 1, "Manifestation": "brilho", "Response": "costume"{{reaction}} }]{{origins}} } }
             """);
         Assert.True(loaded.IsSuccess, loaded.Error);

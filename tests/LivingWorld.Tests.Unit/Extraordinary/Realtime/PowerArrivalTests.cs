@@ -106,6 +106,7 @@ public sealed class PowerArrivalTests
         Assert.True(coming.StartMs - world.CurrentDate.TotalMilliseconds >= 23 * WorldMillis.PerHour);
         Assert.Null(coming.Data.LeavingId);
         Assert.InRange(coming.Data.DiameterM!.Value, 0.089, 0.091);
+        Assert.InRange(coming.Data.CraterKm!.Value * 1000, 0.3, 1.5); // a pedra de 9 cm, à velocidade limite, abre uma cova de um passo
         Assert.InRange(coming.Data.EntryAzimuthDeg!.Value, 0, 360);
         Assert.InRange(coming.Data.EntryAltitudeDeg!.Value, 0, 90);
 
@@ -116,6 +117,9 @@ public sealed class PowerArrivalTests
         Assert.Equal(coming.StartMs, Next(coming.StartMs)!.StartMs);
         Assert.Equal(coming.Data.EntryAzimuthDeg, Next(coming.StartMs)!.Data.EntryAzimuthDeg);
         if (fall.Stage != SkyFallStage.Done) Assert.Contains(world.Invention!.Leavings!, l => l.Id == Next(coming.StartMs)!.Data.LeavingId);
+        // #904: o que caiu do céu sai com a hora da queda, mesmo com a cidade aberta longe dali; o que alguém largou, só no recorte
+        var seen = LivingWorld.Api.Visual.Observable.ObservableProjector.Leavings(new(world), _ => false);
+        Assert.Equal(world.Invention!.Leavings!.Where(l => l.Id == fall.Leaving).Select(l => (l.Id, (long?)coming.StartMs)), seen.Select(l => (l.Id, l.FellMs)));
     }
 
     [Theory]

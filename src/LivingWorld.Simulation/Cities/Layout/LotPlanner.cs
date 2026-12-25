@@ -17,6 +17,9 @@ internal sealed class CityGround
     /// cai ali (rua de verdade e quintal entre as fileiras, não beco).</summary>
     public HashSet<CellCoord> Clearance { get; } = [];
 
+    /// <summary>#194: as células de poço, que o caminho da porta até a rua contorna.</summary>
+    public IReadOnlyList<CellCoord> Wells { get; init; } = [];
+
     /// <summary>AD-192 (08d 166, 182): onde o lote novo não pode cair nem dar a porta (o caminho pisado, o chão de outra cidade); nulo
     /// no chão de sempre. Só no chão da busca de quem grava a posição, nunca no plano das posições derivadas.</summary>
     public LotBar? Bar { get; private init; }
@@ -27,6 +30,14 @@ internal sealed class CityGround
     private readonly CityGround? _source;
     private LotGrid? _grid;
 
+    /// <summary>#194: o mesmo chão com mais estas células tomadas (os poços); copia só as plantas, e a grade dele é própria.</summary>
+    public CityGround WithOccupied(IEnumerable<CellCoord> taken)
+    {
+        var occupied = new HashSet<CellCoord>(Occupied);
+        occupied.UnionWith(taken);
+        return new(this, occupied) { Bar = Bar };
+    }
+
     public CityGround() { }
 
     private CityGround(CityGround source)
@@ -36,6 +47,14 @@ internal sealed class CityGround
         Crofts = source.Crofts;
         Clearance = source.Clearance;
         _source = source._source ?? source;
+    }
+
+    private CityGround(CityGround source, HashSet<CellCoord> occupied)
+    {
+        Occupied = occupied;
+        Passages = source.Passages;
+        Crofts = source.Crofts;
+        Clearance = source.Clearance;
     }
 
     /// <summary>#525: o chão em grade densa, montado na primeira busca de lote e mantido por <see cref="Add"/>. Quem barra
@@ -84,7 +103,7 @@ internal sealed class CityGround
             run.Add(cell);
         }
         if (reached) Take(Passages, run, LotGrid.Passage);
-        else if (LotPlanner.PathToStreet(this, network, map, run[0], rules.PathCells, croft.ToHashSet()) is { } path) Take(Passages, path, LotGrid.Passage);
+        else if (LotPlanner.PathToStreet(this, network, map, run[0], rules.PathCells, [.. croft, .. Wells]) is { } path) Take(Passages, path, LotGrid.Passage);
         else Take(Passages, [run[0]], LotGrid.Passage); // sem rua nem caminho, ao menos a soleira fica livre
 
         Take(Crofts, croft, LotGrid.Croft);
@@ -299,7 +318,8 @@ internal static class LotPlanner
             var own = new HashSet<CellCoord>();
             foreach (var c in shape.Cells) own.Add(new CellCoord(c.X + origin.X, c.Y + origin.Y));
             foreach (var c in shape.Croft) own.Add(new CellCoord(c.X + origin.X, c.Y + origin.Y));
-            if (PathToStreet(ground, network, map, doorstep, rules.PathCells, own) is null) continue;
+            if (PathToStreet(ground, network, map, doorstep, rules.PathCells, own) is not { } path) continue;
+            if (rules.PathLotsKeepFrontYard && path.Count < terms.FrontYard) continue; // #468: a porta não cola na rua nem cobre a calçada
             found = i;
             firm = Math.Min(firm, i);
             return (origin, terms.Croft, options[option].Orientation);
