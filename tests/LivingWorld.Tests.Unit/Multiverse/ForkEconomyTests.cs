@@ -6,7 +6,6 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Tenure;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.Unit.Multiverse;
 
