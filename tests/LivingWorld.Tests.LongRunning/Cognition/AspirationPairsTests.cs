@@ -7,11 +7,13 @@ using LivingWorld.Tests.Shared.Cognition;
 namespace LivingWorld.Tests.LongRunning.Cognition;
 
 /// <summary>#148: a aspiração muda a vida de quem a tem: a mesma vila do menu, na mesma seed, com e sem ela. Uma meta que ninguém lê reprova o seu par.
-/// <c>LW_ASPIRATION_FIRST_SEED=21</c> confere os pares em seeds que não serviram para acertar os pesos do catálogo.</summary>
+/// <c>LW_ASPIRATION_FIRST_SEED=301 LW_ASPIRATION_SEEDS=80</c> confere em seeds que não serviram para acertar os pesos do catálogo (o limite segue 9 em 10);
+/// <c>LW_ASPIRATION_OUT=arquivo</c> grava uma linha por seed dos dez anos.</summary>
 [Trait("Category", "Scenario")]
 public class AspirationPairsTests
 {
-    private const int Seeds = 20, Wins = 18;
+    private static readonly int Seeds = int.TryParse(Environment.GetEnvironmentVariable("LW_ASPIRATION_SEEDS"), out int seeds) && seeds >= 20 ? seeds : 20;
+    private static readonly int Wins = (Seeds * 9 + 9) / 10; // 18 de 20, 72 de 80
     private const string Town = "cidade-media";
     private static readonly int First = int.TryParse(Environment.GetEnvironmentVariable("LW_ASPIRATION_FIRST_SEED"), out int first) && first > 0 ? first : 1;
 
@@ -95,6 +97,9 @@ public class AspirationPairsTests
     public void Ten_years_of_wishes_make_different_lives_and_not_everybody_gets_theirs()
     {
         var pairs = Pairs(10, null);
+        if (Environment.GetEnvironmentVariable("LW_ASPIRATION_OUT") is { Length: > 0 } path)
+            File.WriteAllLines(path, pairs.Select((p, i) => FormattableString.Invariant(
+                $"{First + i} vidas {Lives(p.Off):F4} {Lives(p.On):F4} ficou {Lives(p.Off, false):F4} {Lives(p.On, false):F4} partiram {Left(p.Off)} {Left(p.On)} vivos {p.Off.World.AliveNpcIndex.Alive.Count} {p.On.World.AliveNpcIndex.Alive.Count}")));
         Rises(pairs.Select(p => (Lives(p.Off), Lives(p.On))));
 
         int starvedOff = pairs.Sum(p => p.Off.Count(WorldEventKind.Starvation) + p.Off.Count(WorldEventKind.Dehydration));
@@ -110,6 +115,8 @@ public class AspirationPairsTests
     }
 
     /// <summary>A trajetória de quem viveu até o fim: ofício, cidade e estado civil. Quem partiu conta, nos dois braços, com "fora" por cidade: ir embora também é onde a vida deu.</summary>
-    private static double Lives(AspirationProbe p) => Entropy(p.World.Npcs.Where(n => (n.IsAlive || n.Emigrated) && n.AgeYears(p.World.CurrentDate) >= 16)
+    private static double Lives(AspirationProbe p, bool withGone = true) => Entropy(p.World.Npcs.Where(n => (n.IsAlive || withGone && n.Emigrated) && n.AgeYears(p.World.CurrentDate) >= 16)
         .Select(n => (n.Profession.Id, n.Emigrated ? default : n.City, n.Spouse is not null)));
+
+    private static int Left(AspirationProbe p) => p.World.Npcs.Count(n => n.Emigrated);
 }
