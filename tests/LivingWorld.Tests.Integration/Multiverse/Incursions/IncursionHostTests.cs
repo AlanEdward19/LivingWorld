@@ -70,6 +70,18 @@ public class IncursionHostTests
         return started.Value!;
     }
 
+    /// <summary>O disco como uma queda neste instante o deixaria.</summary>
+    private static void Copy(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (string file in Directory.GetFiles(from).Where(f => !f.EndsWith("-shm", StringComparison.Ordinal))) // memória do SQLite, refeita ao abrir
+        {
+            using var source = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var copy = File.Create(Path.Combine(to, Path.GetFileName(file)));
+            source.CopyTo(copy);
+        }
+    }
+
     private static IncursionView Only(MultiverseHost host) => Assert.Single(host.Service.Incursions());
 
     private static long Supply(WorldState world) => WorldEnding.Coin(world);
@@ -373,6 +385,39 @@ public class IncursionHostTests
         Assert.NotNull(IncursionActs.Ongoing(host.World));
     }
 
+    /// <summary>O mesmo rasgo no laço do mundo: ele se grava ao lado do relógio, e uma queda antes de o save entrar no banco reabre sem o rasgo e sem a colisão, os dois juntos.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_tear_in_the_loop_is_saved_beside_the_clock_with_the_registry_behind_it(bool saved)
+    {
+        string directory = Directory.CreateTempSubdirectory("lw-rasgo-").FullName, crashed = directory + "-queda";
+        var host = new MultiverseHost(directory, With(Short), powers: Powers("multiverse.tear:60"));
+        try
+        {
+            host.Live(3);
+            Sibling(host);
+            host.LiveHours(5, wait: true);
+            var tearer = host.World.Npcs.First(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) is >= 16 and < 70);
+            Give(host.World, tearer);
+            host.Library.Save(host.World);
+            Assert.True(IncursionActs.Tear(host.World, new(host.World, host.World.Rng, host.World.Scheduler), tearer).Value);
+            host.LiveWaiting(0, hours: 1, loop: true);
+            Assert.Equal("rasgador", Only(host).CauseId);
+            if (saved) host.Library.FinishDailySave(wait: true);
+            Copy(directory, crashed);
+            using var reopened = new MultiverseHost(crashed, With(Short), powers: Powers("multiverse.tear:60"));
+            Assert.Equal(saved ? 1 : 0, reopened.Service.Incursions().Count);
+            Assert.Equal(saved, IncursionActs.Ongoing(reopened.World) is not null);
+        }
+        finally
+        {
+            host.Dispose();
+            Directory.Delete(directory, recursive: true);
+            if (Directory.Exists(crashed)) Directory.Delete(crashed, recursive: true);
+        }
+    }
+
     [Fact]
     public void Mending_before_the_overlap_averts_it_and_the_strain_is_spent()
     {
@@ -620,6 +665,53 @@ public class IncursionHostTests
         Assert.Equal(story, Tell(paced: false, loop: true)); // e o save do dia ao lado do relógio, só a hora real em que a fatia começa
     }
 
+    /// <summary>A colisão pedida à tarde e o fim pedido às dez da noite: o que eles põem ao lado do mundo começa na virada, com o dia inteiro pela frente, e a última hora daquele dia não
+    /// espera nada. A história é a mesma em qualquer ritmo, com o save ao lado do relógio e reabrindo no meio.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void An_end_asked_late_in_the_day_waits_for_a_whole_day_and_tells_the_same_story()
+    {
+        string Tell(bool paced = false, bool loop = false, bool restart = false)
+        {
+            string directory = Directory.CreateTempSubdirectory("lw-tarde-").FullName;
+            var host = new MultiverseHost(directory, With(Short));
+            try
+            {
+                host.Live(3);
+                var line = Sibling(host);
+                host.LiveWaiting(0, hours: 14, paced: paced, loop: loop);
+                Ordered(host, with: line);
+                host.LiveWaiting(0, hours: 8, paced: paced, loop: loop);
+                Assert.True(host.Service.EndIncursion(Only(host).Id, "aniquilacao").Ok);
+                long asked = host.World.CurrentDate.TotalMilliseconds;
+                Assert.Equal(asked + 26L * WorldMillis.PerHour, Only(host).DeadlineMs);
+                host.LiveWaiting(0, hours: 1, paced: paced, loop: loop);
+                if (loop) host.Library.FinishDailySave(wait: true);
+                Assert.False(host.Library.Waits!()); // 23h: nada ao lado, nada a esperar
+                if (restart)
+                {
+                    host.Library.Save(host.World);
+                    host.Dispose();
+                    host = new MultiverseHost(directory, With(Short));
+                }
+                host.LiveWaiting(4, hours: 1, paced: paced, loop: loop);
+                host.Library.Closing!();
+                var view = Only(host);
+                Assert.Equal("ended", view.Stage);
+                return $"{view.OutcomeId} {view.EndedMs} {host.Library.CurrentId == line} {WorldSnapshot.CanonicalHash(host.World)}";
+            }
+            finally
+            {
+                host.Dispose();
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+        string story = Tell();
+        Assert.Equal(story, Tell(paced: true));
+        Assert.Equal(story, Tell(loop: true));
+        Assert.Equal(story, Tell(restart: true));
+    }
+
     /// <summary>Com gente passando pela fenda todo dia, para lá e para cá: esperar cada save ou deixá-lo correr ao lado dá o mesmo mundo, os mesmos viajantes e o mesmo diário.</summary>
     [Fact]
     [Trait("Speed", "Slow")]
@@ -712,16 +804,6 @@ public class IncursionHostTests
             foreach (string folder in new[] { directory, crashed, later }) if (Directory.Exists(folder)) Directory.Delete(folder, true);
         }
 
-        static void Copy(string from, string to) // o disco como uma queda neste instante o deixaria
-        {
-            Directory.CreateDirectory(to);
-            foreach (string file in Directory.GetFiles(from).Where(f => !f.EndsWith("-shm", StringComparison.Ordinal))) // memória do SQLite, refeita ao abrir
-            {
-                using var source = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                using var copy = File.Create(Path.Combine(to, Path.GetFileName(file)));
-                source.CopyTo(copy);
-            }
-        }
     }
 
     /// <summary>O outro universo parou de andar: o aberto segue hora a hora, mais devagar, e só a última hora do dia espera por ele.</summary>

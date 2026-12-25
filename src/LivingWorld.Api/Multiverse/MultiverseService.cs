@@ -84,9 +84,17 @@ public sealed partial class MultiverseService
     /// <summary>Grava o registro e, no cartão da raiz, os números já usados (o que não pode se perder com ele).</summary>
     private void Persist(MultiverseRegistry registry)
     {
+        if (_gathering)
+        {
+            _gathered = registry;
+            return;
+        }
         _library.Mark(registry.RootId, registry.NextFork - 1, registry.NextEvent - 1);
         _store.Save(registry);
     }
+
+    private bool _gathering; // o que o save do dia solta (OnSaved) muda o registro várias vezes: ele se grava uma, no fim. Só com o portão
+    private MultiverseRegistry? _gathered;
 
     /// <summary>O registro do multiverso do mundo aberto, com o relógio acertado; nulo com o bloco desligado.</summary>
     public MultiverseRegistry? Registry()
@@ -125,6 +133,23 @@ public sealed partial class MultiverseService
     }
 
     private void OnSaved(Guid id, WorldState world)
+    {
+        if (_gathering) // dentro de outra: ela grava
+        {
+            Told(id, world);
+            return;
+        }
+        _gathering = true;
+        try { Told(id, world); }
+        finally
+        {
+            _gathering = false;
+            if (_gathered is { } registry) Persist(registry);
+            _gathered = null;
+        }
+    }
+
+    private void Told(Guid id, WorldState world)
     {
         if (_turn is { } turn && ReferenceEquals(turn.World, world))
         {

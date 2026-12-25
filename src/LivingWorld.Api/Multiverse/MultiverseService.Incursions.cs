@@ -22,14 +22,26 @@ public sealed partial class MultiverseService
     private IncursionRules RulesHere() => IncursionActs.RulesOf(_host.Current) ?? IncursionRules.Default;
 
     /// <summary>A virada do dia de um universo, na conta das colisões.</summary>
-    private void Collide(Place place)
+    private void Collide(Place place, bool keep = false)
     {
-        if (Collide(place, out var press))
+        if (Collide(place, out var press) || keep) Keep(place);
+        if (press is null || !TurnsDay(place.World)) return; // fora da virada faltam horas para a fatia caber no dia: espera a próxima
+        _library.FinishDailySave(wait: true); // a fatia grava o registro, que não passa à frente do mundo
+        press();
+    }
+
+    /// <summary>Grava o mundo e depois o registro. O aberto se grava ao lado do relógio (com mil pessoas o save inteiro o parava 0,45 s) e o registro vem quando ele entra no banco
+    /// (<see cref="OnSaved"/>, a cada ciclo do laço, também em pausa).</summary>
+    private void Keep(Place place)
+    {
+        if (ReferenceEquals(place.World, _host.Current))
         {
-            place.Save();
-            Persist(place.Registry);
+            _library.FinishDailySave(wait: true); // o que ainda se grava pode ser desta mesma hora, de antes da mudança
+            _library.SaveDaily(place.World);
+            return;
         }
-        press?.Invoke();
+        place.Save();
+        Persist(place.Registry);
     }
 
     /// <summary>A mesma conta, sem gravar. Verdadeiro se o mundo e o registro mudaram; <paramref name="press"/> é o que vem depois de gravar (a fatia do dia, o universo que acaba).
@@ -299,7 +311,7 @@ public sealed partial class MultiverseService
     private void CallSlices(MultiverseRegistry registry, IReadOnlyList<UniverseSlice> slices, IReadOnlyList<string> endings, IReadOnlyList<string> eves)
     {
         long dayMs = DayMs(_host.Current);
-        (_sliceLived, _sliceDays) = (0, slices.Sum(s => Math.Max(0, s.ToMs - registry.Find(s.Universe)!.SimulatedToMs) / dayMs) + endings.Count * EndDays);
+        (_sliceLived, _sliceDays) = (0, slices.Sum(s => Math.Max(0, s.ToMs - registry.Find(s.Universe)!.SimulatedToMs) / dayMs) + (endings.Count + eves.Count(NeedsShelter)) * EndDays);
         registry.Slicing(slices.Count > 0 ? slices : null);
         Persist(registry);
         _sliceStop = false;
@@ -348,6 +360,10 @@ public sealed partial class MultiverseService
             }
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
+
+    /// <summary>Hoje se abre o refúgio de quem joga: é o que mais pesa numa véspera, e o passo das horas conta com isso.</summary>
+    private bool NeedsShelter(string incursionId) => Registry() is { Incursions: { } book } registry && book.Find(incursionId) is { Over: false } record
+        && Fate(registry, RulesHere(), record) is var fate && Both(fate) && Homeless(fate, registry.ActiveId) && ShelterOf(registry, incursionId) is null;
 
     /// <summary>O universo aberto acabou: ele espera nesta virada só o tempo de quem joga passar para o refúgio.</summary>
     private void CallAway(string incursionId, Action leave)
@@ -568,9 +584,7 @@ public sealed partial class MultiverseService
                 if (request.UniverseId is not null && other is null) return Outcome<IncursionView>.Refuse(404, "universeId: universo desconhecido");
                 if (other is null || other.Id == place.Id || other.Ended is not null || book.OngoingOf(other.Id) is not null) return Outcome<IncursionView>.Refuse(409, NoPartner);
                 book.Start(registry, rules, place.Id, other.Id, cause, registry.ElapsedMs, DayMs(place.World), request.Force ?? (cause.Force > 0 ? cause.Force : rules.Threshold));
-                Collide(place);
-                place.Save();
-                Persist(registry);
+                Collide(place, keep: true);
             }
             return book.OngoingOf(place.Id) is { } started ? View(registry, started) : Outcome<IncursionView>.Refuse(409, NoPartner);
         }
@@ -601,14 +615,13 @@ public sealed partial class MultiverseService
                 book.Put(record with { Mended = record.Mended + (amount ?? record.Grip) });
                 registry.Append("incursion.mended", [record.A.Universe, record.B.Universe], $"{record.Id}|", causeId: record.JournalId);
             }
-            Collide(place);
-            place.Save();
-            Persist(registry);
+            Collide(place, keep: true);
             return View(registry, book.Find(id)!);
         }
     }
 
-    /// <summary>Traz o prazo para a próxima virada do dia, com o desfecho pedido (só admin, para teste): daí em diante é a mesma colisão do prazo.</summary>
+    /// <summary>Traz o prazo para a primeira virada com um dia inteiro antes dela, com o desfecho pedido (só admin, para teste): daí em diante é a mesma colisão do prazo. O que ela pede
+    /// ao lado do mundo começa numa virada, como sempre: pedido às dez da noite para aquela meia-noite, o mundo pararia à espera.</summary>
     public Outcome<IncursionView> EndIncursion(string id, string outcomeId)
     {
         Quiet();
@@ -619,8 +632,10 @@ public sealed partial class MultiverseService
             if (book.Find(id) is not { } record) return Outcome<IncursionView>.Refuse(404, "incursão desconhecida");
             if (record.Over || record.SettledElapsedMs is not null) return Outcome<IncursionView>.Refuse(409, "Esta incursão já acabou.");
             if (rules.Outcomes.FirstOrDefault(o => o.Id == outcomeId) is not { } outcome) return Outcome<IncursionView>.Refuse(404, "outcomeId: desfecho que este mundo não declara");
-            book.Put(record with { OutcomeId = outcome.Id, Outcome = outcome.Kind, DeadlineElapsedMs = IncursionBook.TurnFrom(registry.ElapsedMs + 1, registry.Find(place.Id)!.OffsetMs, DayMs(place.World)) });
+            _library.FinishDailySave(wait: true); // o registro não passa à frente do mundo
+            book.Put(record with { OutcomeId = outcome.Id, Outcome = outcome.Kind, DeadlineElapsedMs = IncursionBook.TurnFrom(registry.ElapsedMs + DayMs(place.World), registry.Find(place.Id)!.OffsetMs, DayMs(place.World)) });
             Persist(registry);
+            if (!TurnsDay(place.World)) return View(registry, book.Find(id)!);
             Press(registry, book, rules, DayMs(place.World));
             return View(registry, book.Find(id)!);
         }

@@ -10,17 +10,21 @@ namespace LivingWorld.Api.Players;
 /// snapshot do mundo antes do primeiro comando aceito desde que o mundo foi aberto, e <c>{mundo}.players.log</c> tem um comando
 /// por linha (JSON), gravado e descarregado no disco antes da resposta. Reaplicar base + registro até o tick do save reproduz o
 /// hash do mundo salvo, também depois de reiniciar o hospedeiro (<see cref="PlayerReplay"/>). Sem pasta (mundo em memória), só
-/// guarda em memória. Não é estado do mundo: fora do snapshot e do hash. Chamado sob a trava do mundo.</summary>
+/// guarda em memória. A base se copia na hora e se escreve ao lado (com mil pessoas eram 0,9 s de mundo parado, #691): até ela
+/// chegar ao disco não há arquivo de base, e nunca o de antes com o registro novo. Não é estado do mundo: fora do snapshot e do hash. Chamado sob a trava do mundo.</summary>
 public sealed class PlayerLogStore(string? directory)
 {
     private static readonly JsonSerializerOptions Json = new() { Converters = { new JsonStringEnumConverter() } };
 
     private string? _worldKey;
     private WorldState? _world;
-    private string? _base;
+    private Task<string>? _base;
     private readonly List<PlayerCommandRecord> _records = [];
 
-    public string? BaseSnapshot => _base;
+    public string? BaseSnapshot => _base?.GetAwaiter().GetResult();
+
+    /// <summary>Espera a base chegar ao disco: o processo vai fechar, ou alguém vai ler os arquivos. Se ela falhou, quem a pede (<see cref="BaseSnapshot"/>) recebe a falha.</summary>
+    public void Settle() => (_base as IAsyncResult)?.AsyncWaitHandle.WaitOne();
 
     public IReadOnlyList<PlayerCommandRecord> Records => _records;
 
@@ -30,15 +34,25 @@ public sealed class PlayerLogStore(string? directory)
     public void BeforeCommand(string worldKey, WorldState world, int tickDeltaMs = WorldMillis.HourTick)
     {
         if (_worldKey == worldKey && ReferenceEquals(_world, world) && _base is not null) return;
+        Settle(); // a do mundo anterior, se ainda se escreve
         _worldKey = worldKey;
         _world = world;
-        _base = WorldSnapshot.Serialize(world);
         _records.Clear();
-        if (directory is not null)
+        string? path = directory is null ? null : BasePath(worldKey);
+        if (path is not null)
         {
-            File.WriteAllText(BasePath(worldKey), _base);
+            File.Delete(path);
             File.WriteAllText(LogPath(worldKey), "");
         }
+        var write = WorldSnapshot.SerializeAside(world);
+        _base = Task.Run(() =>
+        {
+            string text = write();
+            if (path is null) return text;
+            File.WriteAllText(path + ".tmp", text);
+            File.Move(path + ".tmp", path, overwrite: true);
+            return text;
+        });
         if (tickDeltaMs != WorldMillis.HourTick)
             Append(new PlayerCommandRecord(world.CurrentDate.TotalMilliseconds, -1, "host", PlayerCommandKind.TickDelta, DeltaMs: tickDeltaMs));
     }

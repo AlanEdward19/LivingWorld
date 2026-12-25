@@ -41,6 +41,7 @@ public class PlayerLogStoreTests
             long saved = world.CurrentDate.TotalMilliseconds;
             string hash = WorldSnapshot.CanonicalHash(world);
 
+            store.Settle();
             // reinício: nada em memória, só os arquivos
             var (baseJson, records) = PlayerLogStore.Read(dir, "mundo")!.Value;
             var replayed = PlayerReplay.Run(baseJson, records, new WorldClock(ScenarioRunner.DefaultSystems(), sink: new BufferingWorldEventSink()),

@@ -42,8 +42,8 @@ class Pauses:
         return gaps[len(gaps) // 2] if gaps else 0.0
 
 
-def watch(read, over, now=time.time, sleep=time.sleep, limit=300.0):
-    """Lê o relógio até `over()` e mais um avanço dele, ou até `limit` segundos."""
+def watch(read, over, now=time.time, sleep=time.sleep, limit=300.0, after=1):
+    """Lê o relógio até `over()` e mais `after` dele (as levas de quem fugiu chegam depois do fim), ou até `limit` segundos."""
     start = now()
     pauses, early, ended_at = None, [], None
     while now() - start < limit:
@@ -53,7 +53,7 @@ def watch(read, over, now=time.time, sleep=time.sleep, limit=300.0):
                 pauses = Pauses(at, now())
                 pauses.failures += early
             pauses.saw(at, now())
-            if ended_at is not None and at != ended_at:
+            if ended_at is not None and at >= ended_at + after:
                 return pauses
             if ended_at is None and over():
                 ended_at = at
@@ -134,18 +134,35 @@ def measure(port, token, people, limit_ms):
         call("POST", "/simulation/pause")
 
     scenario = json.loads((Path(__file__).resolve().parent.parent / "scenarios/periods/medieval.json").read_text(encoding="utf-8"))
-    scenario["Seed"], scenario["InitialPopulation"], scenario["Multiverse"] = 691000 + people, people, {"Incursions": {}}
-    call("POST", "/worlds/create", {"scenarioJson": json.dumps(scenario), "name": f"Paradas {people}", "periodId": "medieval"})
-    call("POST", "/simulation/tick-delta", {"deltaMs": HOUR})
-    live(30)
+    scenario["InitialPopulation"], scenario["Multiverse"] = people, {"Incursions": {}}
+
+    def fresh(number):
+        scenario["Seed"] = 691000 + people + number
+        call("POST", "/worlds/create", {"scenarioJson": json.dumps(scenario), "name": f"Paradas {people} {number}", "periodId": "medieval"})
+        call("POST", "/simulation/tick-delta", {"deltaMs": HOUR})
+        live(30)
+
+    fresh(0)
     bad = 0
-    for outcome in ("cicatriz", "destruicao", "fusao"):
+    for outcome in ("cicatriz", "destruicao", "fusao", "aniquilacao"):
+        if outcome == "aniquilacao":
+            fresh(1)  # depois da fusão o mundo tem gente em dobro: a conta é por mil pessoas
         line = patient("POST", "/multiverse/jump", {"toMs": clock() - DAY, "enter": False})["universe"]["id"]
         live(3)
         rift = patient("POST", "/multiverse/incursions", {"universeId": line})["id"]
         call("POST", "/simulation/speed", {"ticksPerSecond": 24})
         call("POST", "/simulation/resume")
         ended, broke = threading.Event(), []
+        if outcome == "aniquilacao":  # os dois acabam: o chão de quem joga some, e ele passa ao refúgio
+            player = call("POST", "/sessions")["playerId"]
+            for npc in range(1, people + 1):
+                try:
+                    call("POST", f"/players/{npc}/incarnate", {"playerId": player})
+                    break
+                except RuntimeError:
+                    continue
+            else:
+                raise RuntimeError("ninguém aceitou ser conduzido")
 
         def finish(rift=rift, outcome=outcome, ended=ended, broke=broke):
             try:
@@ -158,8 +175,13 @@ def measure(port, token, people, limit_ms):
                 broke.append(str(error))
 
         threading.Thread(target=finish, daemon=True).start()
-        pauses = watch(clock, ended.is_set)
+        pauses = watch(clock, ended.is_set, after=3 * DAY)
         call("POST", "/simulation/pause")
+        if outcome == "aniquilacao":
+            try:
+                call("GET", f"/players/{player}/pose")
+            except RuntimeError as error:
+                broke.append(f"quem joga ficou sem corpo: {error}")
         errors = pauses.failures + broke
         late = pauses.longest * 1000 > limit_ms or not ended.is_set() or bool(errors)
         bad += late
