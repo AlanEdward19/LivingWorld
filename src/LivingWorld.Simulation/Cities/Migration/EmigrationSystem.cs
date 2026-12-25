@@ -40,6 +40,13 @@ public sealed class EmigrationSystem : ISimulationSystem
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (!MayLeave(world, rules, npc, now)) continue;
+            if (npc.ControllerId is not null) // #923, #955: ir embora é de quem conduz: se há trabalho para ele noutra cidade, é uma proposta
+            {
+                vacancies ??= VacancyIndex.BuildForTick(world);
+                if (EmploymentSystem.WorkplaceThatHires(world, vacancies, npc) is null && DestinationFor(world, npc, vacancies) is { } there)
+                    LivingWorld.Simulation.Players.LifeOfferActs.AskEmigrate(world, npc, there);
+                continue;
+            }
             vacancies ??= VacancyIndex.BuildForTick(world);
             // AD-149: só conta a vaga que o contrataria (ofício dele, folha paga, a encomenda ou a terra pedem a mão); antes
             // qualquer vaga aberta segurava, e a forja de 40 vagas que só contrata pela encomenda segurava todo mundo
@@ -71,9 +78,8 @@ public sealed class EmigrationSystem : ISimulationSystem
 
     /// <summary>Solteiro sem cônjuge vivo, sem cortejo nem gravidez, na idade de partir, adulto, sem trabalho, e sem ninguém da
     /// casa que dependa dele (filho dele na casa, ou casa sem outro adulto com criança).</summary>
-    private static bool MayLeave(WorldState world, EmigrationRules rules, Npc npc, WorldDate now)
+    internal static bool MayLeave(WorldState world, EmigrationRules rules, Npc npc, WorldDate now)
     {
-        if (npc.ControllerId is not null) return false; // #923: ir embora é de quem conduz
         if (npc.Service is not null || npc.Employer is not null || npc.CourtingWith is not null || npc.PregnantUntil is not null) return false;
         int age = npc.AgeYears(now);
         if (age < rules.MinAgeYears || age > rules.MaxAgeYears) return false;
@@ -120,7 +126,7 @@ public sealed class EmigrationSystem : ISimulationSystem
     }
 
     /// <summary>Parte para outra cidade do mundo: casa própria de um só, levando o dinheiro, e a viagem da migração.</summary>
-    private static void MoveTo(WorldState world, TickContext ctx, Npc npc, CityId destination)
+    internal static void MoveTo(WorldState world, TickContext ctx, Npc npc, CityId destination)
     {
         LeaveHome(world, ctx, npc);
         SoloHousehold.Found(world, npc).BeginRelocation(destination);

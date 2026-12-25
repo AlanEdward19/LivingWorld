@@ -321,7 +321,8 @@ public static class Impacts
     // --- parar, levantar, acudir ---
 
     /// <summary>O corpo parou: está onde o trajeto acaba, e o que os choques fizeram vale agora.</summary>
-    internal static void Land(WorldState world, TickContext ctx, Npc npc, long started)
+    /// <param name="leaves">Ele sai do mundo neste instante: não há a quem acudir.</param>
+    internal static void Land(WorldState world, TickContext ctx, Npc npc, long started, bool leaves = false)
     {
         if (npc.Combat?.Thrown is not { Landed: false, How: not ThrownHow.Stagger } t || t.StartMs != started) return;
         var borne = t is { Harm: > 0, How: >= ThrownHow.Fall } ? BorneBy(world, npc) : []; // antes de parar: em casa a pequena desce do colo
@@ -344,7 +345,18 @@ public static class Impacts
         }
         foreach (var other in borne) Wound(world, ctx, other, by, t);
         if (t.Harm > 0 && npc.IsAlive) Wound(world, ctx, npc, by, t);
-        if (npc.IsAlive && t.Out) CallHelp(world, ctx, npc, by, t);
+        if (npc.IsAlive && t.Out && !leaves) CallHelp(world, ctx, npc, by, t);
+    }
+
+    /// <summary>Quem o joga sai do jogo, ou ele deixa este mundo, com o corpo ainda movido por um impacto: o desfecho que o trajeto já tinha vale agora, inteiro (o lugar, o
+    /// dano, a morte e quem responde por ela). Sair não salva ninguém de uma queda, e quem volta não se acha parado no ar. Quem chama confere se ele está vivo.</summary>
+    internal static void CutShort(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (npc.Combat?.Thrown is not { } t) return;
+        Land(world, ctx, npc, t.StartMs, leaves: true);
+        if (!npc.IsAlive) return;
+        var combat = npc.Combat! with { Thrown = null };
+        npc.SetCombat(combat.HeldBy == npc.Id.Value ? combat with { HeldUntilMs = 0, HeldBy = 0 } : combat);
     }
 
     private static void Put(WorldState world, TickContext ctx, Npc npc, ThrownLeg end)

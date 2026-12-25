@@ -110,7 +110,7 @@ public sealed class MigrationSystem : ISimulationSystem
             if (household.PendingRelocationCity is not null || SoloHousehold.IsConductedAlone(world, household)) continue;
             var head = world.FindNpc(household.Head);
             if (head is not { IsAlive: true }) continue; // só household materializado decide
-            if (HasConductedAdult(world, household)) continue; // #923: a mudança levaria junto quem é conduzido
+            bool conducted = HasConductedAdult(world, household); // #923, #955: a mudança levaria junto quem é conduzido: vira proposta a ele
 
             var currentCity = head.City;
             // #141: a falta de chão é do mapa inteiro, igual em toda cidade: quem já tem casa não ganha nada em sair dela. Antes, com o
@@ -147,18 +147,27 @@ public sealed class MigrationSystem : ISimulationSystem
 
             if (bestCity is null) continue;
 
-            LivingWorld.Simulation.Population.Family.ServiceSystem.Dismiss(world, ctx, household, "mudanca"); // #192: o criado não vai com a casa
-            household.BeginRelocation(bestCity.Id);
-            outlook.SetOut(household, bestCity.Id);
-            foreach (var memberId in household.Members)
+            if (conducted) LivingWorld.Simulation.Players.LifeOfferActs.AskMove(world, household, head, bestCity);
+            else
             {
-                var member = world.FindNpc(memberId);
-                if (member is not { IsAlive: true } || member.City != currentCity) continue;
-                member.JoinHousehold(household.Id);
-                member.SetCurrentAction(ActionType.Travel, ctx.CurrentTick);
+                Relocate(world, ctx, household, currentCity, bestCity.Id);
+                outlook.SetOut(household, bestCity.Id);
             }
-            LivingWorld.Simulation.Population.Family.ChildCare.HouseLeaves(world, household, ctx.CurrentTick); // #201
         }
+    }
+
+    internal static void Relocate(WorldState world, TickContext ctx, Household household, CityId from, CityId to)
+    {
+        LivingWorld.Simulation.Population.Family.ServiceSystem.Dismiss(world, ctx, household, "mudanca"); // #192: o criado não vai com a casa
+        household.BeginRelocation(to);
+        foreach (var memberId in household.Members)
+        {
+            var member = world.FindNpc(memberId);
+            if (member is not { IsAlive: true } || member.City != from) continue;
+            member.JoinHousehold(household.Id);
+            member.SetCurrentAction(ActionType.Travel, ctx.CurrentTick);
+        }
+        LivingWorld.Simulation.Population.Family.ChildCare.HouseLeaves(world, household, ctx.CurrentTick); // #201
     }
 
     /// <summary>Casas prontas e sem ninguém, dentro de cada cidade: as que <c>BuildWorks</c> dá a quem está sem casa.</summary>

@@ -65,6 +65,53 @@ public sealed class CourtshipSystem : ISimulationSystem
 
             TryStartOrReject(world, ctx, seeker, best, populationRules, now, familyRules, _lineage, _round);
         }
+
+        AskDriven(world, acquaintances);
+    }
+
+    /// <summary>#955: a corte a quem um jogador conduz é uma proposta: de quem mais o quer entre os livres que sabem dele, pela régua de qualquer corte.</summary>
+    private static void AskDriven(WorldState world, Dictionary<NpcId, HashSet<NpcId>>? acquaintances)
+    {
+        MarriageRound? round = null; // terra, casas vagas e vontade contadas uma vez para todos os pretendentes (#192)
+        foreach (var driven in LivingWorld.Simulation.Players.LifeOfferActs.DrivenOf(world))
+        {
+            if (!IsAdult(driven, world.LifeStageRules, world.CurrentDate) || !MayCourt(driven, world, world.CurrentDate)) continue;
+            acquaintances ??= IndexAcquaintances(world);
+            Npc? best = null;
+            double most = 0;
+            foreach (var suitor in CollectCandidates(world, driven.Id, world.LifeStageRules, world.CurrentDate, acquaintances))
+                if (Wish(world, suitor, driven, round ??= new()) is var (want, no) && no is null && want > most) (best, most) = (suitor, want);
+            if (best is not null) LivingWorld.Simulation.Players.LifeOfferActs.AskCourtship(world, driven, best);
+        }
+    }
+
+    /// <summary>#955: quanto <paramref name="who"/> quer <paramref name="other"/> e, se não aceita namorar, por quê (a régua de <see cref="TryStartOrReject"/>, só o lado dele).</summary>
+    internal static (double Want, CourtshipRejectionReason? No) Wish(WorldState world, Npc who, Npc other, MarriageRound? round = null)
+    {
+        var now = world.CurrentDate;
+        var lineage = new Dictionary<long, HashSet<long>>();
+        if (Reject(world, who, other, now, world.PopulationRules, lineage) is { } veto) return (0, veto);
+        double want = Preference(who, other, world.Relationships.GetValueOrDefault(new RelationshipKey(who.Id, other.Id)), world.FamilyRules, world.PopulationRules, now)
+            * RegardSignal(world, other, now.TotalHours);
+        double threshold = ThresholdOf(world, who);
+        if (want < threshold) return (want, CourtshipRejectionReason.SemAfinidade);
+        if (world.FamilyRules.Names.NameSignalOnAcceptance) want *= NameSignal(world, who, other, world.FamilyRules, lineage);
+        if (want < threshold) return (want, CourtshipRejectionReason.MesmoNome);
+        if (want * HouseholdMeans.MarriageReadiness(world, who, other, round) >= threshold) return (want, null);
+        return (want, world.FamilyRules.Marriage is not null && MarriageMeans.CanSetUp(world, who, other, round) && MarriageMeans.Willingness(world, who, round) < 1
+            ? CourtshipRejectionReason.NaoQuerCasar : CourtshipRejectionReason.SemMeios);
+    }
+
+    /// <summary>#955: o namoro aceito por quem um jogador conduz (ou pedido por ele): começa como qualquer outro. O motivo, se já não pode.</summary>
+    internal static string? Begin(WorldState world, TickContext ctx, Npc driven, Npc other)
+    {
+        foreach (var person in new[] { driven, other })
+            if (!person.IsAlive || !IsAdult(person, world.LifeStageRules, world.CurrentDate) || !MayCourt(person, world, world.CurrentDate))
+                return "um dos dois já não está livre para namorar";
+        if (Reject(world, driven, other, world.CurrentDate, world.PopulationRules, []) is { } veto)
+            return veto == CourtshipRejectionReason.Incesto ? "vocês são parentes próximos demais" : "a idade não permite";
+        StartCourtship(world, ctx, driven, other, world.FamilyRules);
+        return null;
     }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
@@ -81,6 +128,9 @@ public sealed class CourtshipSystem : ISimulationSystem
             b?.EndCourtship();
             return;
         }
+
+        // #955: a espera de um namoro que a resposta do jogador já encerrou: não mexe no namoro novo de ninguém
+        if (parts.Length > 2 && a.CourtingWith != b.Id && b.CourtingWith != a.Id) return;
 
         if (a is not { IsAlive: true } || b is not { IsAlive: true })
         {
@@ -103,51 +153,49 @@ public sealed class CourtshipSystem : ISimulationSystem
             return;
         }
 
-        // #923: o namoro já vinha quando um jogador assumiu um dos dois: o casamento espera, mês a mês, até ele soltar o corpo; quem ninguém conduz
-        // desiste quando a paciência dele acaba (#1186), contada só enquanto há um lado livre esperando
+        // #923, #955: casar é de quem conduz: ele recebe a proposta, e o casamento espera a resposta dele ou que ele solte o corpo. Quem ninguém conduz desiste
+        // quando a paciência dele acaba (#1186, <see cref="EngagementPatience"/>), contada só enquanto há um lado livre esperando; é ela que dá o prazo da proposta
         if (a.ControllerId is not null || b.ControllerId is not null)
         {
             int waited = parts.Length > 2 ? int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0;
             var waiting = a.ControllerId is null ? a : b.ControllerId is null ? b : null;
-            var patience = world.FamilyRules.Engagement ?? EngagementRules.Default;
-            if (patience.Enabled)
+            var patience = PatienceOf(world);
+            long next = patience.Enabled ? (long)patience.ReviewDays * world.Calendar.HoursPerDay : world.Calendar.HoursPerMonth;
+            long until;
+            if (waiting is null)
             {
-                if (waiting is null) { EngagementPatience.Pause(a); EngagementPatience.Pause(b); }
-                else if (EngagementPatience.Review(world, ctx, patience, waiting, waiting == a ? b : a, waited * world.Calendar.DaysPerMonth))
+                EngagementPatience.Pause(a);
+                EngagementPatience.Pause(b);
+                until = ctx.CurrentTick + (long)Math.Min(PatienceMonths(world, a, b), PatienceMonths(world, b, a)) * world.Calendar.HoursPerMonth;
+            }
+            else
+            {
+                var driven = waiting == a ? b : a;
+                bool over = patience.Enabled ? EngagementPatience.Review(world, ctx, patience, waiting, driven, waited * world.Calendar.DaysPerMonth)
+                    : waited >= PatienceMonths(world, waiting, driven);
+                if (over)
                 {
+                    LivingWorld.Simulation.Players.LifeOfferActs.MarriageLapsed(world, ctx, driven, waiting);
+                    if (!patience.Enabled) GiveUp(world, ctx, driven, waiting);
                     a.EndCourtship();
                     b.EndCourtship();
                     return;
                 }
-                ctx.ScheduleEvent(ctx.CurrentTick + (long)patience.ReviewDays * world.Calendar.HoursPerDay, Name, evt.Payload);
-                return;
+                until = patience.Enabled ? EngagementPatience.EndOf(world, patience, waiting, driven)
+                    : ctx.CurrentTick + (PatienceMonths(world, waiting, driven) - waited) * (long)world.Calendar.HoursPerMonth;
             }
-            if (waiting is null || waited < world.FamilyRules.Unions.EngagementWaitMonths)
-            {
-                ctx.ScheduleEvent(ctx.CurrentTick + world.Calendar.HoursPerMonth, Name, FormattableString.Invariant($"{parts[0]}|{parts[1]}|{(waiting is null ? waited : waited + 1)}") + (parts.Length > 3 ? "|" + parts[3] : ""));
-                return;
-            }
-            var absent = waiting == a ? b : a;
-            ctx.LogEvent(WorldEventKind.CourtshipRejected,
-                $"{CourtshipRejectionReason.SemResposta}|{waiting.Id.Value}|{absent.Id.Value}", sourceSystem: "CourtshipSystem");
-            a.EndCourtship();
-            b.EndCourtship();
-            return;
-        }
-
-        // AD-158: no fim do namoro a posse vaga pode ter ido a outro casal; sem do que viver, não casam
-        if (!Holdings.HasLivelihood(world, a, b))
-        {
-            ctx.LogEvent(WorldEventKind.CourtshipRejected,
-                $"{CourtshipRejectionReason.SemMeios}|{a.Id.Value}|{b.Id.Value}", sourceSystem: "CourtshipSystem");
-            a.EndCourtship();
-            b.EndCourtship();
+            // o terceiro campo conta os meses de quem espera calado e marca o evento como espera; com a paciência, o tempo fica em quem espera
+            ctx.ScheduleEvent(ctx.CurrentTick + next, Name, FormattableString.Invariant($"{parts[0]}|{parts[1]}|{(waiting is null || patience.Enabled ? waited : waited + 1)}")
+                + (parts.Length > 3 ? "|" + parts[3] : ""));
+            // com os dois conduzidos não há paciência de ninguém para refazer: vale o prazo do primeiro pedido
+            if (a.ControllerId is not null) LivingWorld.Simulation.Players.LifeOfferActs.AskMarriage(world, a, b, until, moves: waiting is not null);
+            if (b.ControllerId is not null) LivingWorld.Simulation.Players.LifeOfferActs.AskMarriage(world, b, a, until, moves: waiting is not null);
             return;
         }
 
         // #192: prometidos sem casa ou sem renda esperam juntar, até o que o costume tolera de noivado. Conta à parte (o quarto campo) dos
         // meses que esperaram por quem um jogador conduz: uma espera não gasta a outra
-        if (!MarriageMeans.CanSetUp(world, a, b))
+        if (Holdings.HasLivelihood(world, a, b) && !MarriageMeans.CanSetUp(world, a, b))
         {
             int waited = parts.Length > 3 ? int.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture) + 1 : 1;
             int days = world.FamilyRules.CourtshipDurationDays;
@@ -157,11 +205,45 @@ public sealed class CourtshipSystem : ISimulationSystem
                     string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{parts[0]}|{parts[1]}|{(parts.Length > 2 ? parts[2] : "0")}|{waited}"));
                 return;
             }
+        }
+
+        Conclude(world, ctx, a, b);
+    }
+
+    private static EngagementRules PatienceOf(WorldState world) => world.FamilyRules.Engagement ?? EngagementRules.Default;
+
+    /// <summary>#955: por quantos meses alguém espera a resposta de quem ama. Uma conta só: a de <see cref="EngagementPatience"/> (#1186); com ela desligada, a norma,
+    /// mais em quem é leal e menos em quem é impulsivo.</summary>
+    internal static int PatienceMonths(WorldState world, Npc npc, Npc? other = null)
+    {
+        var rules = PatienceOf(world);
+        double months = rules.Enabled ? EngagementPatience.DaysOf(world, rules, npc, other, npc.Engagement is { Over: false } wait ? wait.Hurt : 0, out _) / world.Calendar.DaysPerMonth
+            : world.FamilyRules.Unions.EngagementWaitMonths * (1 + (npc.Personality.Loyalty - npc.Personality.Impulsivity) / 200.0);
+        return Math.Max(1, (int)Math.Round(months, MidpointRounding.AwayFromZero));
+    }
+
+    /// <summary>#955: quem um jogador conduz não casou (recusou, ou os dois conduzidos deixaram o prazo passar): o namoro termina, e quem ouviu o não se magoa (#1186).</summary>
+    internal static void GiveUp(WorldState world, TickContext ctx, Npc driven, Npc other)
+    {
+        if (driven.CourtingWith != other.Id || other.CourtingWith != driven.Id) return;
+        ctx.LogEvent(WorldEventKind.CourtshipRejected,
+            $"{CourtshipRejectionReason.SemResposta}|{other.Id.Value}|{driven.Id.Value}", sourceSystem: "CourtshipSystem");
+        if (PatienceOf(world) is { Enabled: true } rules) EngagementPatience.TurnedDown(world, ctx, rules, driven, other);
+        driven.EndCourtship();
+        other.EndCourtship();
+    }
+
+    /// <summary>O fim do namoro com os dois de acordo: casam, se ainda têm do que viver e se a família não desfaz o noivado.</summary>
+    internal static bool Conclude(WorldState world, TickContext ctx, Npc a, Npc b)
+    {
+        // AD-158: no fim do namoro a posse vaga pode ter ido a outro casal; sem do que viver, não casam. #192: nem sem ter juntado para a casa no tempo de noivado
+        if (!Holdings.HasLivelihood(world, a, b) || !MarriageMeans.CanSetUp(world, a, b))
+        {
             ctx.LogEvent(WorldEventKind.CourtshipRejected,
                 $"{CourtshipRejectionReason.SemMeios}|{a.Id.Value}|{b.Id.Value}", sourceSystem: "CourtshipSystem");
             a.EndCourtship();
             b.EndCourtship();
-            return;
+            return false;
         }
 
         // #165: a família do outro desfaz o noivado de quem tem má fama, uma vez só, na hora do casamento (o furto, a violência)
@@ -171,13 +253,14 @@ public sealed class CourtshipSystem : ISimulationSystem
                 $"{CourtshipRejectionReason.MaFama}|{a.Id.Value}|{b.Id.Value}", sourceSystem: "CourtshipSystem");
             a.EndCourtship();
             b.EndCourtship();
-            return;
+            return false;
         }
 
         ctx.LogEvent(WorldEventKind.CourtshipSucceeded, OrderedPairPayload(a.Id, b.Id), sourceSystem: "CourtshipSystem");
         MarriageSystem.Marry(world, ctx, a, b);
         a.EndCourtship();
         b.EndCourtship();
+        return true;
     }
 
     public static CourtshipRejectionReason? Reject(

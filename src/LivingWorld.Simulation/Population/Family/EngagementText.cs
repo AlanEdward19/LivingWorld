@@ -61,7 +61,7 @@ public static class EngagementText
         if (body.Engagement is not { Stage: EngagementStage.WasLeft } end
             || world.CurrentDate.TotalHours - end.StageTick > (long)NewsDays * world.Calendar.HoursPerDay) return null;
         string name = NameOf(world, end.With);
-        return new EngagementNoticeView(end.With, name, end.Stage.ToString(), $"{name} desistiu do casamento: {Reason(end.Motive)}");
+        return new EngagementNoticeView(end.With, name, end.Stage.ToString(), end.Motive is null ? $"{name} não quis casar com você" : $"{name} desistiu do casamento: {Reason(end.Motive)}");
     }
 
     /// <summary>O fato no registro; nulo para o que não é da espera.</summary>

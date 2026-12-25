@@ -8,7 +8,7 @@ namespace LivingWorld.Domain.Population.Family;
 /// que não é gravado. Os pesos são escolha do modelo, sem medida publicada: <c>docs/domain/engagement.md</c>.</summary>
 public sealed record EngagementRules
 {
-    /// <summary>Falso = todos esperam o mesmo tempo e desistem calados (o que era antes).</summary>
+    /// <summary>Falso = só a norma, mais em quem é leal e menos em quem é impulsivo (#955), e todos desistem calados.</summary>
     public bool Enabled { get; init; } = true;
 
     /// <summary>Dias entre uma revisão e outra de quem espera.</summary>

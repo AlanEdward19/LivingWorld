@@ -88,6 +88,15 @@ public static class MarriageMeans
         return have >= need || have + DowryOf(world, a, round) + DowryOf(world, b, round) >= need;
     }
 
+    /// <summary>O que falta ao casal para montar casa, dito a quem um jogador conduz; nulo se não falta nada (ou se não há do que viver, que é outra recusa).</summary>
+    internal static string? WhatIsMissing(WorldState world, Npc a, Npc b)
+    {
+        if (!Holdings.HasLivelihood(world, a, b) || CanSetUp(world, a, b)) return null;
+        bool settled = Holdings.HoldsOwnHome(world, a) || Holdings.HoldsOwnHome(world, b);
+        long missing = Need(world, a, b, settled, null) - a.Wallet.Amount - b.Wallet.Amount - DowryOf(world, a) - DowryOf(world, b);
+        return missing > 0 ? $"vocês ainda não têm com que montar casa: faltam {missing} moedas" : "para montar casa, um de vocês precisa de trabalho";
+    }
+
     /// <summary>Moedas que o casal precisa para montar casa: o enxoval e, sem casa dele nem uma vazia que o dono lhe ceda (#171), os dias de trabalho da obra
     /// e do material (<c>StreetRules.HouseHours</c>) ao jornal do mundo. O que um dos dois já chefia vem montado.</summary>
     internal static long Need(WorldState world, Npc a, Npc b, bool settled, MarriageRound? round)

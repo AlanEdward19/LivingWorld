@@ -35,6 +35,7 @@ public sealed class ServiceSystem : ISimulationSystem
             if (npc.Service is not null) (serving ??= []).Add(npc);
             else if (fair && Seeks(world, ctx, npc)) (seeking ??= []).Add(npc);
         }
+        var driven = fair ? LivingWorld.Simulation.Players.LifeOfferActs.DrivenOf(world) : [];
         var round = fair && serving is not null ? new MarriageRound() : null; // as casas vagas se contam uma vez, não por criado
         if (serving is not null)
             foreach (var npc in serving)
@@ -45,7 +46,7 @@ public sealed class ServiceSystem : ISimulationSystem
                 }
                 else if (world.IsHeld(npc.Id)) npc.SetService(npc.Service! with { PaidUntilTick = npc.Service.PaidUntilTick + world.Calendar.HoursPerMonth }); // #165: o mês preso não rende soldada
                 else if (fair) Renew(world, ctx, npc, round!);
-        if (seeking is not null) Place(world, ctx, seeking);
+        if (seeking is not null || driven.Count > 0) Place(world, ctx, seeking ?? [], driven);
     }
 
     private static ServiceCustom? CustomOf(WorldState world, Npc npc) => MarriageMeans.CustomOf(world, npc)?.Service;
@@ -54,35 +55,41 @@ public sealed class ServiceSystem : ISimulationSystem
 
     private static bool Seeks(WorldState world, TickContext ctx, Npc npc)
     {
-        if (CustomOf(world, npc) is not { Leaning: > 0 } custom) return false;
+        if (npc.ControllerId is not null || Push(world, npc) is not { } push) return false; // #923, #955: quem é conduzido recebe a proposta
+        double temper = 0.5 + (npc.Personality.Openness + npc.Personality.Ambition) / 200.0;
+        return ctx.DrawFor("service-leave", unchecked(npc.Id.Value * 1_000_003L + ctx.CurrentTick)) < CustomOf(world, npc)!.Leaning * push * temper;
+    }
+
+    /// <summary>Quanto a casa dele e a falta de trabalho o empurram a servir; nulo se não pode ir.</summary>
+    private static double? Push(WorldState world, Npc npc)
+    {
+        if (CustomOf(world, npc) is not { Leaning: > 0 } custom) return null;
         int age = npc.AgeYears(world.CurrentDate);
-        if (age < FromAge(world, custom) || age > custom.ToAge || !Free(world, npc) || npc.CourtingWith is not null || world.IsHeld(npc.Id)) return false; // #165: preso não procura casa
-        if (world.HouseholdCare?.IsCaregiver(npc.Id.Value) == true) return false; // #151: cuida de um velho da casa: não o larga
-        if (npc.Household is not { } id || world.FindHousehold(id) is not { PendingRelocationCity: null } home) return false;
-        if (world.Crime?.Court?.Wards?.Exists(w => w.Child == npc.Id.Value) == true) return false; // #165: espera o pai ou a mãe sair da prisão com quem o acolheu
+        if (age < FromAge(world, custom) || age > custom.ToAge || !Free(world, npc) || npc.CourtingWith is not null || world.IsHeld(npc.Id)) return null; // #165: preso não procura casa
+        if (world.HouseholdCare?.IsCaregiver(npc.Id.Value) == true) return null; // #151: cuida de um velho da casa: não o larga
+        if (npc.Household is not { } id || world.FindHousehold(id) is not { PendingRelocationCity: null } home) return null;
+        if (world.Crime?.Court?.Wards?.Exists(w => w.Child == npc.Id.Value) == true) return null; // #165: espera o pai ou a mãe sair da prisão com quem o acolheu
         int kids = 0, grown = 0;
         foreach (var memberId in home.Members)
         {
             if (memberId == npc.Id || world.FindNpc(memberId) is not { IsAlive: true } m) continue;
             if (IsChild(world, m)) kids++; else if (!world.IsHeld(memberId)) grown++; // #165: quem está preso não cuida
         }
-        if (grown == 0 && kids > 0) return false; // a casa depende dele
+        if (grown == 0 && kids > 0) return null; // a casa depende dele
         double crowd = Math.Min(1, (kids + grown) / 6.0);
         double push = grown == 0 ? 1 : 0.2 + 0.4 * crowd + (npc.Employer is null ? 0.4 : 0);
         if (world.FamilyRules.Kin is not null) push += 0.4 * Want(world, home); // #173: a casa que tem pouco que comer manda os filhos servir
-        double temper = 0.5 + (npc.Personality.Openness + npc.Personality.Ambition) / 200.0;
-        return ctx.DrawFor("service-leave", unchecked(npc.Id.Value * 1_000_003L + ctx.CurrentTick)) < custom.Leaning * push * temper;
+        return push;
     }
 
     /// <summary>Idade de ir servir: a do costume, ou a menor que a criação fora de casa permite (#173).</summary>
     private static int FromAge(WorldState world, ServiceCustom custom) =>
         world.FamilyRules.Kin is { } kin ? Math.Min(custom.FromAge, kin.ServeFromAge) : custom.FromAge;
 
-    /// <summary>Solteiro, sem gravidez e sem filho a criar. O personagem de um jogador não entra: conduzido ou não, quem muda a vida
-    /// dele é o dono.</summary>
+    /// <summary>Solteiro, sem gravidez e sem filho a criar. O personagem próprio de um jogador ausente não entra: quem muda a vida dele é o dono.</summary>
     private static bool Free(WorldState world, Npc npc)
     {
-        if (npc.ControllerId is not null || npc.PlayerCharacterOf is not null || npc.PregnantUntil is not null || npc.Spouse is not null || (npc.Union?.Unions ?? 0) > 0) return false;
+        if ((npc.PlayerCharacterOf is not null && npc.ControllerId is null) || npc.PregnantUntil is not null || npc.Spouse is not null || (npc.Union?.Unions ?? 0) > 0) return false;
         return !HasChildHere(world, npc);
     }
 
@@ -123,28 +130,55 @@ public sealed class ServiceSystem : ISimulationSystem
         public int Room { get; set; } = room;
     }
 
-    private static void Place(WorldState world, TickContext ctx, List<Npc> seeking)
+    private static void Place(WorldState world, TickContext ctx, List<Npc> seeking, IReadOnlyList<Npc> driven)
     {
-        var hosts = Hosts(world);
+        var hosts = Hosts(world, driven);
         if (hosts.Count == 0) return;
         foreach (var npc in seeking)
         {
-            Host? best = null;
-            double bestScore = 0;
-            foreach (var host in hosts)
+            if (Best(world, hosts, npc, conducted: false) is not { } best)
             {
-                if (host.Room <= 0 || host.Home.City != npc.City || host.Home.Id == npc.Household) continue;
-                double score = host.Need * (0.5 + Liking(world, npc, host.Head));
-                if (score > bestScore) (best, bestScore) = (host, score);
+                // nenhuma casa livre o quis: bate à porta da que um jogador chefia, que responde (#955)
+                if (driven.Count > 0 && Best(world, hosts, npc, conducted: true) is { } asked)
+                    LivingWorld.Simulation.Players.LifeOfferActs.AskServant(world, asked.Head, npc, YearWage(world, asked.Head));
+                continue;
             }
-            if (best is null) continue;
             best.Room--;
             Begin(world, ctx, npc, best.Home, best.Head);
         }
+        foreach (var npc in driven)
+            if (npc.Service is null && Push(world, npc) is not null && Best(world, hosts, npc, conducted: false) is { } host)
+                LivingWorld.Simulation.Players.LifeOfferActs.AskServe(world, npc, host.Head, host.Home, YearWage(world, npc));
     }
 
-    /// <summary>Casas que tomam criado: com chefe crescido que não serve, moradia, precisão de braço e moeda para o ano dele.</summary>
-    private static List<Host> Hosts(WorldState world)
+    private static Host? Best(WorldState world, List<Host> hosts, Npc npc, bool conducted)
+    {
+        Host? best = null;
+        double bestScore = 0;
+        foreach (var host in hosts)
+        {
+            if (host.Room <= 0 || host.Home.City != npc.City || host.Home.Id == npc.Household || host.Head.ControllerId is not null != conducted) continue;
+            double score = host.Need * (0.5 + Liking(world, npc, host.Head));
+            if (score > bestScore) (best, bestScore) = (host, score);
+        }
+        return best;
+    }
+
+    private static long YearWage(WorldState world, Npc npc) => CustomOf(world, npc) is { } custom ? (long)(world.Calendar.MonthsPerYear * Wage(world, custom)) : 0;
+
+    /// <summary>#955: o sim de quem um jogador conduz, como criado ou como dono da casa. O motivo, se o trato já não cabe.</summary>
+    internal static string? TakeAsked(WorldState world, TickContext ctx, Npc youth, Npc head, long house)
+    {
+        if (youth.Service is not null || Push(world, youth) is null) return "quem ia servir já não pode ir";
+        if (Hosts(world, LivingWorld.Simulation.Players.LifeOfferActs.DrivenOf(world)).Find(h => h.Home.Id.Value == house && h.Head.Id == head.Id) is not { } host || host.Home.City != youth.City
+            || host.Home.Id == youth.Household) return "a casa já não precisa de criado, ou não tem com que pagar";
+        Begin(world, ctx, youth, host.Home, head);
+        return null;
+    }
+
+    /// <summary>Casas que tomam criado: com chefe crescido que não serve, moradia, precisão de braço e moeda para o ano dele. Entram as chefiadas por alguém de
+    /// <paramref name="driven"/>, que só tomam criado se ele disser sim.</summary>
+    private static List<Host> Hosts(WorldState world, IReadOnlyList<Npc> driven)
     {
         var hosts = new List<Host>();
         double board = HouseholdMeans.MonthlyCostPerPerson(world);
@@ -153,7 +187,7 @@ public sealed class ServiceSystem : ISimulationSystem
         foreach (var home in world.Households)
         {
             if (home.IsEmpty || home.Dwelling is null || home.PendingRelocationCity is not null) continue;
-            if (world.FindNpc(home.Head) is not { IsAlive: true, Service: null, ControllerId: null } head || IsChild(world, head) || world.IsHeld(home.Head)) continue; // #923: tomar criado é de quem conduz; #165: preso não toma
+            if (world.FindNpc(home.Head) is not { IsAlive: true, Service: null } head || (head.ControllerId is not null && !driven.Contains(head)) || IsChild(world, head) || world.IsHeld(home.Head)) continue; // #923: tomar criado é de quem conduz; #165: preso não toma
             if (CustomOf(world, head) is not { } custom) continue;
             int kids = 0, hands = 0, frail = 0, serving = 0, living = 0;
             long purse = 0;
@@ -163,7 +197,7 @@ public sealed class ServiceSystem : ISimulationSystem
                 living++;
                 if (m.Service is not null) { serving++; continue; }
                 bool held = world.IsHeld(id); // #165: a boca conta, a moeda e o braço de quem está preso não
-                if (m.ControllerId is null && !held) purse += m.Wallet.Amount; // #923: o dinheiro de quem é conduzido não banca criado novo
+                if ((m.ControllerId is null || m.Id == head.Id) && !held) purse += m.Wallet.Amount; // #923: o dinheiro de quem é conduzido só banca criado que ele mesmo tomar como chefe
                 int age = m.AgeYears(world.CurrentDate);
                 if (age <= childMax) kids++;
                 else if (world.LifeStageRules.LifeStageOf(age) == LifeStage.Elder) frail++;

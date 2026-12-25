@@ -8,6 +8,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Llm;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -307,20 +308,96 @@ public class EngagementPatienceTests
         Assert.Equal([60, 40, 20], new[] { 0, 0.5, 1 }.Select(Esteem));
     }
 
-    /// <summary>Desligada, a regra é a de antes: todos esperam os mesmos meses, calados.</summary>
+    /// <summary>Desligada, a regra é a da #955: a norma, mais em quem é leal e menos em quem é impulsivo, e ninguém reclama.</summary>
     [Fact]
-    public void With_the_rule_off_everyone_waits_the_same_months_in_silence()
+    public void With_the_rule_off_only_loyalty_and_impulse_count_and_nobody_complains()
     {
         var world = World(new() { Enabled = false }, months: 3);
         var hasty = Betrothed(world, Traits(impulsivity: 100), 0, player: "a").Bride;
         var loyal = Betrothed(world, Traits(loyalty: 100), 100, player: "b").Bride;
-        var sink = Run(world, 80);
+        Assert.Equal((2, 4), (CourtshipSystem.PatienceMonths(world, hasty), CourtshipSystem.PatienceMonths(world, loyal)));
+        var sink = Run(world, 50);
         Assert.NotNull(hasty.CourtingWith);
         Run(world, 40);
         Assert.Null(hasty.CourtingWith);
+        Assert.NotNull(loyal.CourtingWith);
+        Run(world, 40);
         Assert.Null(loyal.CourtingWith);
         Assert.Null(hasty.Engagement);
         Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.EngagementStrained);
+    }
+
+    // ---------------------------------------------------------------- a proposta de casamento (#955)
+
+    private static LifeOfferView? Asked(WorldState world, Npc groom) =>
+        LifeOffers.For(world, groom).SingleOrDefault(o => o.Kind == LifeOfferActs.Marriage);
+
+    private static long Until(WorldState world, Npc groom) => world.LifeOffers!.Open.Single(o => o.To == groom.Id.Value && o.Kind == LifeOfferActs.Marriage).UntilTick;
+
+    private static TickContext Ctx(WorldState world, Sink sink) => new(world, world.Rng, world.Scheduler, sink);
+
+    /// <summary>Uma regra de espera só: o pedido na tela vale enquanto ela tem paciência, o prazo anda com o que ela sente, e cai quando ela desiste.</summary>
+    [Fact]
+    public void The_proposal_stands_exactly_while_the_patience_lasts()
+    {
+        var world = World();
+        var (bride, groom) = Betrothed(world);
+        var sink = new Sink();
+        var clock = new WorldClock([new CourtshipSystem(), new LifeOfferSystem()], sink: sink);
+        clock.Run(world, 2 * Calendar.HoursPerDay);
+        long cold = Until(world, groom);
+        Feel(world, bride, groom, 100);
+        clock.Run(world, 7L * Calendar.HoursPerDay);
+        Assert.True(Until(world, groom) > cold + 30L * Calendar.HoursPerDay, "o amor voltou e o prazo na tela não andou");
+        Feel(world, bride, groom, 0);
+        for (int day = 0; day < 3 * Year && bride.CourtingWith is not null; day++)
+        {
+            Assert.NotNull(Asked(world, groom)); // nunca some antes de ela desistir
+            clock.Run(world, Calendar.HoursPerDay);
+        }
+        Assert.Equal((EngagementStage.GaveUp, EngagementStage.WasLeft), (bride.Engagement!.Stage, groom.Engagement!.Stage));
+        Assert.Null(Asked(world, groom));
+        Assert.Single(sink.Events, e => e.Kind == WorldEventKind.LifeProposalAnswered && e.Payload.EndsWith("sem-resposta", StringComparison.Ordinal));
+        string end = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.CourtshipRejected).Payload;
+        Assert.Equal(bride.Engagement.Motive.ToString(), end.Split('|')[3]); // quem desistiu foi ela, com o motivo dela, e uma vez só
+    }
+
+    [Fact]
+    public void The_no_of_the_player_hurts_the_one_who_waited_and_costs_him_the_esteem_of_her_family()
+    {
+        var world = World();
+        var (bride, groom) = Betrothed(world);
+        var sister = Person(world, Sex.Female, 30);
+        world.FindHousehold(bride.Household!.Value)!.AddMember(sister.Id);
+        sister.JoinHousehold(bride.Household.Value);
+        Feel(world, sister, groom, 50);
+        var sink = new Sink();
+        new WorldClock([new CourtshipSystem()], sink: sink).Run(world, 40L * Calendar.HoursPerDay);
+        int waited = bride.Engagement!.WaitedDays;
+        double trust = world.Relationships[new RelationshipKey(sister.Id, groom.Id)].Trust;
+
+        Assert.True(LifeOffers.Answer(world, Ctx(world, sink), groom, Asked(world, groom)!.Id, LifeOffers.DeclineVerb).IsSuccess);
+
+        Assert.Equal((null, null), (bride.CourtingWith, groom.CourtingWith));
+        Assert.Equal((EngagementStage.WasLeft, groom.Id.Value, waited), (bride.Engagement!.Stage, bride.Engagement.With, bride.Engagement.WaitedDays));
+        Assert.True(waited > 0 && bride.Engagement.Hurt > 0);
+        Assert.True(world.Relationships[new RelationshipKey(sister.Id, groom.Id)].Trust < trust);
+        Assert.Equal("O nosso noivado acabou. Foi você quem desistiu.", EngagementText.Said(world, bride, groom.Id.Value));
+    }
+
+    [Fact]
+    public void Two_players_who_never_answer_lose_the_engagement_at_the_first_deadline()
+    {
+        var world = World();
+        var (bride, groom) = Betrothed(world);
+        Assert.True(bride.Incarnate("bia").IsSuccess);
+        var clock = new WorldClock([new CourtshipSystem(), new LifeOfferSystem()]);
+        clock.Run(world, 2 * Calendar.HoursPerDay);
+        long until = Until(world, groom);
+        clock.Run(world, 30L * Calendar.HoursPerDay);
+        Assert.Equal(until, Until(world, groom)); // ninguém livre espera: o prazo do pedido não anda
+        clock.Run(world, until - world.CurrentDate.TotalHours + 48);
+        Assert.Equal((null, null), (bride.CourtingWith, groom.CourtingWith));
     }
 
     /// <summary>Aceite 4: sem jogador a regra não existe: a vila anda igual com ela no padrão, no extremo ou desligada, e nada dela é gravado.</summary>

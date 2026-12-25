@@ -36,6 +36,26 @@ public sealed record TimeRules
     /// sobrevivência deixa de competir como preferência na decisão (<c>BehaviorDecisionSystem.CriticalDeficit</c>).</summary>
     public int CriticalNeedDeficit { get; init; } = 80;
 
+    /// <summary>#1187: déficit (0–100) de sede, fome ou sono em que o personagem próprio que espera a ordem ouve o primeiro aviso, antes do perigo
+    /// (<see cref="CriticalNeedDeficit"/>). Nulo = 60.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? EarlyNeedDeficit { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public int EarlyDeficit => EarlyNeedDeficit ?? Math.Min(60, CriticalNeedDeficit);
+
+    /// <summary>#1187: sensação (°C) da noite ao relento abaixo da qual o personagem próprio sem teto ouve o primeiro aviso do frio, antes da geada
+    /// que mata (abaixo de 0). Nulo = 8.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? EarlyColdNightC { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public double EarlyColdC => EarlyColdNightC ?? 8;
+
+    /// <summary>#1187: com um jogador sozinho, o tempo volta a 1× no primeiro aviso e para no perigo do corpo que espera a ordem. Nulo = sim.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HoldOnDanger { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public bool HoldsOnDanger => HoldOnDanger ?? true;
+
     /// <summary>Temperatura do lugar (°C) a partir da qual quem dorme acorda queimando: o motor ainda não tem incêndio, só o calor
     /// do lugar (clima, poder de temperatura). 50 °C queima a pele em minutos (escolha do modelo).</summary>
     public double BurnTemperatureC { get; init; } = 50;

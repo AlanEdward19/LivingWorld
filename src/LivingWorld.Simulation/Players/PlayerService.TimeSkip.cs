@@ -32,6 +32,19 @@ public sealed partial class PlayerService
         return count;
     }
 
+    /// <summary>#1187: o corpo do único jogador do mundo; nulo sem nenhum ou com mais de um.</summary>
+    internal static Npc? SoleBody(WorldState world)
+    {
+        Npc? sole = null;
+        foreach (var npc in world.AliveNpcIndex.Driven)
+        {
+            if (!npc.IsAlive) continue;
+            if (sole is not null) return null;
+            sole = npc;
+        }
+        return sole;
+    }
+
     /// <summary>O jogador pode pular o tempo: ele conduz um corpo vivo e é o único no mundo (com dois ou mais, ninguém pula).</summary>
     public static bool CanSkip(WorldState world, string playerId) =>
         world.Players.Time.FineDecisions && PlayerCommands.ControlledBy(world, playerId) is not null && PlayersPresent(world) == 1;

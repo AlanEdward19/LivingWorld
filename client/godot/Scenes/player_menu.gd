@@ -7,6 +7,7 @@ extends RefCounted
 const ActionMenu := preload("res://Scenes/action_menu.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const TimeRuler := preload("res://Scenes/time_ruler.gd")
+const LifeMenu := preload("res://Scenes/life_menu.gd")
 const LINE := {"line": true}
 
 var app
@@ -63,6 +64,7 @@ func entries() -> Array:
 	var frame = app.player_frame
 	var out: Array = [
 		_item("backpack", "Mochila", "backpack", func(): hud.toggle_inventory()),
+		{"id": "life", "text": "Sua vida e propostas%s" % LifeMenu.count_text(hud.proposal_count), "run": func(): hud.open_life()},
 		_item("goals", "Metas e diário", "goals", func(): hud.toggle_goals()),
 		_item("career", "Carreira e contas", "career", func(): hud.toggle_career()),
 		_item("card", "Ficha completa na tela", "show_all", func(): frame.focus.toggle()).merged({"on": frame.focus.card_open()}),

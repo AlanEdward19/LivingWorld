@@ -42,7 +42,7 @@ internal static class FoodCredit
             long need = month - cash;
             if (need <= 0) continue;
             if (world.Credit?.Loans.Any(l => l.Borrower == earner.Id.Value && l.Purpose == LoanPurpose.Food) == true) continue;
-            if (Lending.Find(world, earner, need, rules.FoodTermMonths, collateral: false, wage) is not { } offer) continue;
+            if (Lending.Find(world, earner, need, rules.FoodTermMonths, collateral: false, wage, purpose: LoanPurpose.Food) is not { } offer) continue;
             Lending.Grant(world, ctx, offer, earner, LoanPurpose.Food, workplace: 0);
         }
     }

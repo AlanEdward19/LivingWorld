@@ -3,6 +3,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -81,6 +82,109 @@ public class ConductedMarriageCustomTests
         int free = HouseholdsThatHire(_ => { });
         int conducted = HouseholdsThatHire(head => Assert.True(head.Incarnate($"j{head.Id.Value}").IsSuccess));
         Assert.Equal((true, 0), (free > 0, conducted));
+    }
+
+    // ---------------------------------------------------------------- as propostas (#955)
+
+    /// <summary>A feira de contratar, com casas ricas e jovens que podem servir; <paramref name="conduct"/> age antes dela.</summary>
+    private static (WorldState World, List<Household> Homes, List<Npc> Young, Sink Sink) Fair(Action<List<Household>, List<Npc>, WorldState> conduct)
+    {
+        var world = World();
+        var homes = Homes(world);
+        foreach (var home in homes) world.FindNpc(home.Head)!.CreditWallet(new Money(50_000));
+        var young = Enumerable.Range(0, 12).Select(i => Person(world, i % 2 == 0 ? Sex.Female : Sex.Male, 17 + i % 4, homes[i % 3])).ToList();
+        world.CurrentDate = world.CurrentDate.AddYears(1);
+        conduct(homes, young, world);
+        var sink = new Sink();
+        new ServiceSystem().Tick(world, Ctx(world, sink));
+        return (world, homes, young, sink);
+    }
+
+    private static LifeOffer Offer(WorldState world, Npc to, string kind) => Assert.Single(world.LifeOffers?.Open ?? [], o => o.To == to.Id.Value && o.Kind == kind);
+
+    [Fact]
+    public void A_conducted_youth_is_asked_to_serve_and_only_the_yes_moves_her()
+    {
+        Npc her = null!;
+        var (world, homes, _, sink) = Fair((_, young, _) => Assert.True((her = young[0]).Incarnate("j").IsSuccess));
+        Assert.Null(her.Service);
+        Assert.Equal(homes[0].Id, her.Household);
+        var offer = Offer(world, her, LifeOfferActs.Serve);
+        Assert.True(offer.Amount > 0, "a soldada do ano aparece na proposta");
+
+        Assert.True(LifeOffers.Answer(world, Ctx(world, sink), her, offer.Id, LifeOffers.AcceptVerb).IsSuccess);
+        Assert.NotNull(her.Service);
+        Assert.Equal(offer.Subject, her.Household!.Value.Value);
+
+        Assert.Contains(LifeRequests.ForSelf(world, her), u => u.Id == "quit-service"); // sair antes também é dela
+        Assert.True(LifeRequests.Do(world, Ctx(world, sink), her, LifeRequests.Self, "quit-service").IsSuccess);
+        Assert.Null(her.Service);
+        Assert.Equal(homes[0].Id, her.Household);
+    }
+
+    [Fact]
+    public void A_conducted_head_is_asked_before_a_servant_moves_in()
+    {
+        var heads = new List<Npc>();
+        var (world, _, _, sink) = Fair((homes, _, w) =>
+        {
+            foreach (var home in homes) { heads.Add(w.FindNpc(home.Head)!); Assert.True(heads[^1].Incarnate($"j{home.Id.Value}").IsSuccess); }
+        });
+        Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.ServiceBegan);
+        var offers = world.LifeOffers!.Open.Where(o => o.Kind == LifeOfferActs.Servant).ToList();
+        Assert.NotEmpty(offers);
+        var offer = offers[0];
+        var head = heads.Single(h => h.Id.Value == offer.To);
+        var youth = world.FindNpc(new NpcId(offer.From!.Value))!;
+        Assert.Null(youth.Service);
+
+        Assert.True(LifeOffers.Answer(world, Ctx(world, sink), head, offer.Id, LifeOffers.AcceptVerb).IsSuccess);
+        Assert.NotNull(youth.Service);
+        Assert.Equal(head.Household, youth.Household);
+    }
+
+    /// <summary>#955 com #192: o pedido aceito sem com que montar casa diz o que falta e segue de pé; com as moedas, casam.</summary>
+    [Fact]
+    public void Saying_yes_without_the_means_tells_what_is_missing_and_the_proposal_stands()
+    {
+        var world = World();
+        var homes = Homes(world);
+        var him = Person(world, Sex.Male, 28, homes[0], job: true);
+        var her = Person(world, Sex.Female, 26, homes[1]);
+        him.StartCourtship(her.Id);
+        her.StartCourtship(him.Id);
+        Assert.True(him.Incarnate("j").IsSuccess);
+        var ctx = Ctx(world);
+        new CourtshipSystem().HandleEvent(world, ctx, ctx.ScheduleEvent(ctx.CurrentTick, CourtshipSystem.SystemName, $"{him.Id.Value}|{her.Id.Value}"));
+        var offer = Offer(world, him, LifeOfferActs.Marriage);
+
+        var said = LifeOffers.Answer(world, ctx, him, offer.Id, LifeOffers.AcceptVerb);
+        Assert.False(said.IsSuccess);
+        Assert.Contains("faltam", said.Error, StringComparison.Ordinal);
+        Assert.Equal(her.Id, him.CourtingWith);
+        Assert.Equal(offer.Id, Offer(world, him, LifeOfferActs.Marriage).Id);
+
+        him.CreditWallet(new Money(50_000));
+        Assert.True(LifeOffers.Answer(world, ctx, him, offer.Id, LifeOffers.AcceptVerb).IsSuccess);
+        Assert.Equal(her.Id, him.Spouse);
+    }
+
+    /// <summary>#955 com #192: a família que parte porque o jogador mandou não leva o criado, como a que parte sozinha.</summary>
+    [Fact]
+    public void The_servant_stays_behind_when_the_player_takes_the_family_away()
+    {
+        var world = World();
+        var homes = Homes(world);
+        var youth = Person(world, Sex.Male, 18, homes[0]);
+        var head = world.FindNpc(homes[1].Head)!;
+        ServiceSystem.Begin(world, Ctx(world), youth, homes[1], head);
+        Assert.True(head.Incarnate("j").IsSuccess);
+
+        LivingWorld.Simulation.Cities.Migration.MigrationSystem.Relocate(world, Ctx(world), homes[1], homes[1].City, new CityId(new Guid(1, 0, 0, new byte[8])));
+
+        Assert.Null(youth.Service);
+        Assert.Equal(homes[0].Id, youth.Household);
+        Assert.DoesNotContain(youth.Id, homes[1].Members);
     }
 
     [Fact]

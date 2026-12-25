@@ -686,12 +686,18 @@ public enum WorldEventKind
     /// <summary>#1163: alguém viu passar quem corre rápido demais — payload: <c>quem viu|quem corria (-1 = só viu um rastro)|x|y|velocidade em m/s</c>.</summary>
     StreakSeen,
 
+    /// <summary>#955: a vida propôs algo a quem um jogador conduz — payload: <c>npcId|tipo|quemPropõe (0 = ninguém)|valor</c>.</summary>
+    LifeProposalMade,
+
+    /// <summary>#955: a resposta — payload: <c>npcId|tipo|quemPropôs|aceitou, recusou ou sem-resposta</c>.</summary>
+    LifeProposalAnswered,
+
     /// <summary>#192: um jovem foi servir na casa de outra família (cama, comida e soldada, contrato de um ano) — payload:
     /// <c>jovemId|chefeId|casaId|casaDeOrigemId</c>.</summary>
     ServiceBegan,
 
     /// <summary>#192: o serviço acabou — payload: <c>jovemId|casaId|anosDeServiço|motivo</c> (motivo: casou, idade, voltou, gravidez,
-    /// sem-paga, casa-acabou, mudanca, partiu, morte).</summary>
+    /// sem-paga, casa-acabou, mudanca, partiu, morte, saiu).</summary>
     ServiceEnded,
 
     /// <summary>#192: os pais deram o dote no casamento — payload: <c>quemDáId|filhoId|cônjugeId|moedas</c>.</summary>

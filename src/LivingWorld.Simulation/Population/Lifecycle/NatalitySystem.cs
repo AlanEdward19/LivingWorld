@@ -48,14 +48,14 @@ public sealed class NatalitySystem : ISimulationSystem
         {
             var mother = alive[i];
             if (mother.Sex != Sex.Female || mother.PregnantUntil is not null) continue;
-            if (mother.ControllerId is not null) continue; // #923: ter um filho é de quem conduz (no casamento, a escolha é a #955)
+            if (mother.ControllerId is not null && !LivingWorld.Simulation.Players.LifeOfferActs.TriesForChild(world, mother, FindLivingSpouse(world, mother))) continue; // #923, #955: ter um filho é de quem conduz
             if (mother.Reproduction is { } history && history.InfecundUntilTick > now) continue;
 
             // AD-139: casada concebe pelo ciclo (sexo regular); quem não é casada, só no mês em que houve sexo
             var spouse = FindLivingSpouse(world, mother);
             double sexChance = 1.0;
             var partner = spouse ?? (intimacy.Enabled ? NonMaritalPartner(world, mother, intimacy, now, out sexChance) : null);
-            if (partner is null or { ControllerId: not null }) continue; // #923: o pai conduzido também
+            if (partner is null || (partner.ControllerId is not null && !LivingWorld.Simulation.Players.LifeOfferActs.TriesForChild(world, partner, spouse is null ? null : mother))) continue; // #923: o pai conduzido também
 
             // Mesmo teto de população viva usado por split-on-death (fase 16.4).
             if (populationRules.RemainingAliveSlots(alive.Count) <= 0) return;
@@ -415,11 +415,17 @@ public sealed class NatalitySystem : ISimulationSystem
         if (father is { IsAlive: true })
         {
             outcome = "abandono";
-            bool free = father.ControllerId is null && mother.ControllerId is null // #923: quem é conduzido não é casado à força pelo motor
-                && FindLivingSpouse(world, father) is null && (father.Union?.CourtFromTick ?? 0) <= ctx.CurrentTick
+            bool free = FindLivingSpouse(world, father) is null && (father.Union?.CourtFromTick ?? 0) <= ctx.CurrentTick
                 && (father.CourtingWith is null || father.CourtingWith == mother.Id) && !Kinship.IsTaboo(world, mother, father);
             double accept = rules.ForcedMarriageShare * (0.5 + father.Personality.Loyalty / 100.0);
-            if (free && ctx.OneShot($"natality-shows-{mother.Id.Value}-{evt.Id}").NextDouble() < accept)
+            bool asks = free && ctx.OneShot($"natality-shows-{mother.Id.Value}-{evt.Id}").NextDouble() < accept;
+            if (free && (father.ControllerId is not null || mother.ControllerId is not null)) // #923, #955: quem é conduzido não é casado à força: a família (ou ele, se quer) propõe
+            {
+                if (father.ControllerId is not null) LivingWorld.Simulation.Players.LifeOfferActs.AskShotgun(world, father, mother);
+                else if (asks) LivingWorld.Simulation.Players.LifeOfferActs.AskShotgun(world, mother, father);
+                if (father.ControllerId is not null || asks) return; // o desfecho sai com a resposta
+            }
+            else if (asks)
             {
                 mother.EndCourtship();
                 father.EndCourtship();
@@ -428,6 +434,22 @@ public sealed class NatalitySystem : ISimulationSystem
             }
         }
         ctx.LogEvent(WorldEventKind.UnwedPregnancy, $"{mother.Id.Value}|{fatherId}|{outcome}", sourceSystem: SystemName);
+    }
+
+    /// <summary>#955: a resposta ao casamento por gravidez; o desfecho entra na história como o dos outros.</summary>
+    internal static string? Settle(WorldState world, TickContext ctx, Npc driven, Npc other, bool yes)
+    {
+        var (mother, father) = driven.Sex == Sex.Female ? (driven, other) : (other, driven);
+        bool can = mother.IsAlive && father.IsAlive && FindLivingSpouse(world, mother) is null && FindLivingSpouse(world, father) is null && !Kinship.IsTaboo(world, mother, father);
+        if (yes && !can) return "um dos dois já não pode casar";
+        if (yes)
+        {
+            mother.EndCourtship();
+            father.EndCourtship();
+            MarriageSystem.Marry(world, ctx, mother, father);
+        }
+        ctx.LogEvent(WorldEventKind.UnwedPregnancy, $"{mother.Id.Value}|{father.Id.Value}|{(yes ? "casamento" : "abandono")}", sourceSystem: SystemName);
+        return null;
     }
 
     /// <summary>O parto gasta reserva (hemorragia, anemia) na proporção do risco obstétrico; a fisiologia diária recupera.</summary>

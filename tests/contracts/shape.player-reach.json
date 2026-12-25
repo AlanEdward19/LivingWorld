@@ -4,11 +4,29 @@
       "id": "number",
       "kind": "string",
       "label": "string",
+      "proposal?": {
+        "change": "string",
+        "deadline": "string",
+        "id": "number",
+        "kind": "string",
+        "later": "boolean",
+        "text": "string",
+        "untilMs": "number"
+      },
       "resources": [
         {
           "price": "number",
           "quantity": "number",
           "resourceId": "number"
+        }
+      ],
+      "uses?": [
+        {
+          "busy": "boolean",
+          "id": "string",
+          "minutes": "number",
+          "name": "string",
+          "need": "null"
         }
       ],
       "verbs": "[]",

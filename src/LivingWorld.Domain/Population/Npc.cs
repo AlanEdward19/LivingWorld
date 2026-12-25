@@ -319,6 +319,17 @@ public sealed class Npc
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PlayerCharacterOf { get; private set; }
 
+    /// <summary>#1187: o jogador escolheu se o personagem próprio se cuida sozinho sem ordem. Nulo (omitido) = vale o padrão do mundo
+    /// (<c>Players.OwnCharacterCare</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CareChoice { get; private set; }
+
+    public void ChooseCare(bool on)
+    {
+        CareChoice = on;
+        TouchCanonical();
+    }
+
     /// <summary>#63 (AD-366): desde quando (ms) o personagem próprio está fora do mundo: nenhum sistema o vê (<see cref="IsAlive"/> é
     /// falso), ele não envelhece e as necessidades não andam; volta no mesmo lugar. Omitido enquanto nulo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -841,13 +852,14 @@ public sealed class Npc
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
         IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, ServiceState? service = null, SocialFather? socialFather = null,
-        EngagementState? engagement = null)
+        EngagementState? engagement = null, bool? careChoice = null)
     {
         Engagement = engagement;
         Service = service;
         SocialFather = socialFather;
         CultureValues = cultureValues;
         IdenticalTwin = identicalTwin;
+        CareChoice = careChoice;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         WarnedNeeds = warnedNeeds;

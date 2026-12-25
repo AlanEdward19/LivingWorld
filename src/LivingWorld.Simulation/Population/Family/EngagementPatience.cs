@@ -70,11 +70,11 @@ public static class EngagementPatience
 
     /// <summary>Quantos dias <paramref name="self"/> espera por <paramref name="other"/>, pelo que é, sente e vive agora; <paramref
     /// name="motive"/> é o que mais encurta a espera.</summary>
-    public static double DaysOf(WorldState world, EngagementRules rules, Npc self, Npc other, double hurt, out EngagementMotive motive)
+    public static double DaysOf(WorldState world, EngagementRules rules, Npc self, Npc? other, double hurt, out EngagementMotive motive)
     {
         var p = self.Personality;
         long tick = world.CurrentDate.TotalHours;
-        double affection = world.Relationships.TryGetValue(new RelationshipKey(self.Id, other.Id), out var felt) ? felt.Affection : 0;
+        double affection = other is not null && world.Relationships.TryGetValue(new RelationshipKey(self.Id, other.Id), out var felt) ? felt.Affection : 0;
         double worst = MotiveFrom, sum = 0;
         var why = EngagementMotive.Cansaco;
         void Weigh(double value, EngagementMotive reason)
@@ -89,7 +89,7 @@ public static class EngagementPatience
         Weigh(-rules.AmbitionWeight * Centered(p.Ambition), EngagementMotive.Ambicao);
         Weigh(-rules.AgeWeight * Math.Clamp((self.AgeYears(world.CurrentDate) - rules.AgeFrom) / (double)rules.AgeSpanYears, 0, 1), EngagementMotive.Idade);
         if (self.PregnantUntil is not null) Weigh(-rules.PregnancyWeight, EngagementMotive.Gravidez);
-        else if (other.PregnantUntil is not null) Weigh(rules.PregnancyWeight, EngagementMotive.Gravidez);
+        else if (other?.PregnantUntil is not null) Weigh(rules.PregnancyWeight, EngagementMotive.Gravidez);
         if (UnionSystem.IsPoor(world, self)) Weigh(-rules.PovertyWeight, EngagementMotive.Aperto);
         if (LivesWithParent(world, self)) Weigh(-rules.ParentsWeight, EngagementMotive.Familia);
         Weigh(-rules.HurtWeight * hurt / Full, EngagementMotive.Magoa);
@@ -103,6 +103,27 @@ public static class EngagementPatience
         return Math.Clamp(months, rules.MinMonths, rules.MaxMonths) * world.Calendar.DaysPerMonth;
     }
 
+    /// <summary>Até quando <paramref name="self"/> espera, se nada mudar: o resto da paciência, e nunca antes de passar pelos degraus que faltam e pelo prazo do
+    /// ultimato. É o prazo da proposta que quem é conduzido vê (#955); cada revisão o refaz.</summary>
+    internal static long EndOf(WorldState world, EngagementRules rules, Npc self, Npc other)
+    {
+        if (self.Engagement is not { } state) return world.CurrentDate.TotalHours;
+        double left = DaysOf(world, rules, self, other, state.Hurt, out _) - state.WaitedDays;
+        double notice = state.Stage == EngagementStage.Ultimatum
+            ? rules.UltimatumDays - (world.CurrentDate.TotalHours - state.StageTick) / (double)world.Calendar.HoursPerDay
+            : (EngagementStage.Ultimatum - state.Stage) * rules.ReviewDays + rules.UltimatumDays;
+        long reviews = (long)Math.Ceiling(Math.Max(Math.Max(left, notice), 1) / rules.ReviewDays); // só desiste numa revisão
+        return world.CurrentDate.TotalHours + reviews * rules.ReviewDays * world.Calendar.HoursPerDay + 1;
+    }
+
+    /// <summary>#955: quem é conduzido disse não a <paramref name="other"/>, que esperava: a mágoa fica, e a família dele estima menos quem rompeu.</summary>
+    internal static void TurnedDown(WorldState world, TickContext ctx, EngagementRules rules, Npc driven, Npc other)
+    {
+        int waited = other.Engagement is { Over: false } wait && wait.With == driven.Id.Value ? wait.WaitedDays : 0;
+        other.SetEngagement(new EngagementState(driven.Id.Value, waited, rules.HurtBlow, EngagementStage.WasLeft, ctx.CurrentTick));
+        Resent(world, rules, driven, other);
+    }
+
     private static void GiveUp(
         WorldState world, TickContext ctx, EngagementRules rules, Npc self, Npc other, EngagementState state, EngagementMotive motive)
     {
@@ -112,8 +133,12 @@ public static class EngagementPatience
         Log(ctx, self, other, EngagementStage.GaveUp, state.WaitedDays, motive);
         self.SetEngagement(state with { Stage = EngagementStage.GaveUp, StageTick = now, SeenTick = 0, Motive = motive });
         other.SetEngagement(new EngagementState(self.Id.Value, state.WaitedDays, rules.HurtBlow, EngagementStage.WasLeft, now, Motive: motive));
+        Resent(world, rules, self, other);
+    }
 
-        // romper tem custo: a família de quem foi deixado confia menos e respeita menos quem rompeu, na medida em que a promessa é sagrada
+    /// <summary>Romper tem custo: a família de quem foi deixado confia menos e respeita menos quem rompeu, na medida em que a promessa é sagrada.</summary>
+    private static void Resent(WorldState world, EngagementRules rules, Npc self, Npc other)
+    {
         var custom = rules.Of(self.Culture.Id);
         double cost = custom.BreakCost * custom.Sacred;
         if (cost <= 0 || other.Household is not { } home || world.FindHousehold(home) is not { } house) return;

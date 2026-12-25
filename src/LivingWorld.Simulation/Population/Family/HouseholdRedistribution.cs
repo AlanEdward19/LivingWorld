@@ -58,8 +58,13 @@ public static class HouseholdRedistribution
         Household? best = null;
         foreach (var relativeId in CandidateRelativeIds(child, world, lifeStageRules, now))
         {
-            if (world.FindNpc(relativeId) is not { IsAlive: true, ControllerId: null, Service: null, Household: { } householdId }) continue; // #923: acolher é de quem conduz; #192: a casa em que o irmão serve não é da família
+            if (world.FindNpc(relativeId) is not { IsAlive: true, Service: null, Household: { } householdId } relative) continue; // #192: a casa em que o irmão serve não é da família
             if (world.Crime?.Court?.AwayFromHome(relativeId.Value) ?? false) continue; // #165: quem está preso não acolhe
+            if (relative.ControllerId is not null) // #923, #955: acolher é de quem conduz
+            {
+                LivingWorld.Simulation.Players.LifeOfferActs.AskOrphan(world, relative, child);
+                continue;
+            }
             if (world.FindHousehold(householdId) is not { } home) continue;
             if (best is null || home.Members.Count < best.Members.Count) best = home;
         }

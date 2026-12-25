@@ -174,8 +174,31 @@ public static class InventionMarket
         bool affordable = buyer.Wallet.Amount - listing.Price >= foodReserve;
         if (worth < listing.Price || !affordable) { ledger.Want(household.Id.Value, household.City, false, function); return; }
 
+        if (buyer.ControllerId is not null) // #1088: a compra é de quem conduz
+        {
+            LivingWorld.Simulation.Players.LifeOfferActs.AskPiece(world, buyer, listing.Id, listing.Price);
+            return;
+        }
+        Purchase(world, ctx, buyer, household, market, best, function);
+    }
+
+    /// <summary>#1088: a peça exposta que o jogador aceitou comprar; o motivo, se já não dá.</summary>
+    internal static string? BuyListed(WorldState world, TickContext ctx, Npc buyer, long itemId, long price)
+    {
+        var ledger = world.Invention!;
+        int index = ledger.Items.FindIndex(i => i.Id == itemId);
+        if (index < 0 || ledger.Items[index] is not { MarketId: { } at } item || world.FindWorkplace(new WorkplaceId(at)) is not { } market
+            || buyer.Household is not { } home || world.FindHousehold(home) is not { } household) return "a peça já foi vendida";
+        if (item.Price > price) return $"o preço subiu para {item.Price}";
+        return Purchase(world, ctx, buyer, household, market, index, ledger.FunctionOf(item.DesignId)) ? null : $"faltam moedas: custa {item.Price}";
+    }
+
+    private static bool Purchase(WorldState world, TickContext ctx, Npc buyer, Household household, Workplace market, int best, byte function)
+    {
+        var ledger = world.Invention!;
+        var listing = ledger.Items[best];
         var price = new Money(listing.Price);
-        if (!buyer.TryDebitWallet(price).IsSuccess) return;
+        if (!buyer.TryDebitWallet(price).IsSuccess) return false;
         PaySeller(world, listing, market, price);
         ledger.Items[best] = listing with { HouseholdId = household.Id.Value, City = household.City, SellerId = 0, MarketId = null, Price = 0 };
         ledger.Touch();
@@ -186,6 +209,7 @@ public static class InventionMarket
         world.InventionTally.SaleCoins += listing.Price;
         ctx.LogEvent(WorldEventKind.DesignSold, string.Create(CultureInfo.InvariantCulture,
             $"{buyer.Id.Value}|{listing.SellerId}|{listing.DesignId}|{listing.Price}"), SourceSystem);
+        return true;
     }
 
     /// <summary>Quem fez recebe; se morreu, alguém vivo da casa dele; sem ninguém, o caixa do mercado (a moeda não some).</summary>

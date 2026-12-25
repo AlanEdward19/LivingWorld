@@ -1,6 +1,7 @@
 # A paciência dos noivos (#1186)
 
-Quando um jogador conduz um dos noivos, o casamento não acontece na data: ninguém casa por ele (#923). O outro espera, cada um o seu
+Quando um jogador conduz um dos noivos, o casamento não acontece na data: ele recebe o pedido ([propostas](player-choices.md), #955) e
+ninguém casa por ele (#923). O outro espera, cada um o seu
 tempo, avisa antes de desistir e diz por quê. Nada é sorteado: a espera é refeita a cada revisão. Motor: `EngagementPatience`, no
 evento do namoro (`CourtshipSystem`). Mundo sem jogador nunca passa por aqui, e tem o hash de antes.
 
@@ -25,8 +26,13 @@ Uma revisão por semana (`ReviewDays`), um degrau de cada vez, pela parte da pac
 | ultimato | 85% | no mínimo 14 dias antes do fim |
 | desiste | 100% | os dois ficam livres, e tristes |
 
+O pedido na tela dura o mesmo que a paciência: a cada revisão o prazo é refeito, e nunca acaba antes do ultimato. Aceitar casa; sem com
+que montar casa, a resposta diz o que falta e o pedido segue de pé enquanto o outro espera. Recusar acaba o noivado na hora, magoa quem
+esperava e tem o custo de romper.
+
 Se algo melhora (o afeto volta, a criança nasce, o aperto passa), a espera cresce e a pessoa desce de degrau. Se o jogador solta o
-corpo a tempo, os dois casam na revisão seguinte. Com os dois conduzidos ninguém espera: o tempo para de contar.
+corpo a tempo, os dois casam na revisão seguinte. Com os dois conduzidos ninguém espera: a conta para, e vale o
+prazo do primeiro pedido.
 - **Conversa:** quem espera, ou desistiu, fala disso a quem o deixou esperando e, em terceira pessoa, aos outros (`Betrothal` no
   estado que vai a quem fala por ela, com ou sem LLM).
 - **Tela:** `engagement` em `GET /players/{id}/time`. O cliente diz cada degrau uma vez, e o fim, com o motivo.
@@ -38,11 +44,11 @@ corpo a tempo, os dois casam na revisão seguinte. Com os dois conduzidos ningu�
 
 ## No cenário
 `{"Engagement": {"WaitMonths": 6, "LoyaltyWeight": 0.7, "Cultures": [{"Culture": 2, "Sacred": 1, "BreakCost": 60}]}}`. Bloco ausente = o
-padrão, que não é gravado no mundo. `"Enabled": false` = todos esperam os mesmos meses, calados. Erro cita o campo e recusa a carga.
+padrão, que não é gravado no mundo. `"Enabled": false` = `WaitMonths` × (1 + (lealdade − impulsividade) / 200), sem aviso nenhum. Erro cita o campo e recusa a carga.
 
 ## O que é escolha do modelo
 Os pesos, os degraus e o custo de romper não têm fonte medida: são estimativas de jogo. O centro de 6 meses vem do luto do viúvo.
 Medido em 200 noivados simulados (`EngagementPatienceTests`): de semanas a mais de dois anos.
 
 **Fora daqui:** o noivado de dois moradores livres, que espera casa e renda, segue `BetrothalMonths` do
-[casamento tardio](late-marriage.md); o jogador pedir ou aceitar o casamento é a #955.
+[casamento tardio](late-marriage.md).
