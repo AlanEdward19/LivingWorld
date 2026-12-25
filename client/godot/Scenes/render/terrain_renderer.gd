@@ -9,6 +9,7 @@ const Surface := preload("res://Scenes/render/terrain_surface.gd")
 const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const HillMesh := preload("res://Scenes/render/hill_mesh.gd")
+const MistSheets := preload("res://Scenes/render/mist_sheets.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const TERRAIN_COLORS: Array[Color] = [
@@ -200,6 +201,8 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		made_scenery.build(cells, rivers, rects, no_trees, hill_width if not no_trees.is_empty() else 0)
 		var land := Backdrop.land_of(data.colors, data.nx, data.ny) if not data.is_empty() else {} # #540: a borda do horizonte, fora do fio principal
 		land["skirt"] = reach
+		if not blocks.is_empty(): # #926: a névoa baixa segue a encosta
+			land["mist"] = MistSheets.build(Rect2(Vector2.ZERO, Vector2(data.nx - 1, data.ny - 1) * Grid.CELL))
 		return {"root": root, "ground": ground, "data": data, "material": made_material, "water": made_water, "scenery": made_scenery, "land": land, "blocks": blocks}
 
 

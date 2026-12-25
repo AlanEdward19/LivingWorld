@@ -99,7 +99,8 @@ static func observable(raw: Variant) -> Dictionary:
 		"dominant": _s(raw, "dominantEmotion", "") if raw.get("dominantEmotion") != null else "",
 		"mourning": _b(raw, "mourning", false), "carried": carried,
 		"combat": _s(raw, "combat", "") if raw.get("combat") != null else "", # #234: reação de briga em curso (omitida sem briga)
-		"held": {"item_id": _i(held, "itemId", 0), "design_id": _i(held, "designId", 0)} if held is Dictionary else {},
+		"held": {"item_id": _i(held, "itemId", 0), "design_id": _i(held, "designId", 0),
+			"pose": _s(held, "pose", "") if held.get("pose") != null else ""} if held is Dictionary else {},
 		"outfit": raw.get("outfit") if raw.get("outfit") is Dictionary else null, # #316: a roupa vestida {kind, name, color?, dirt, condition, outer?} (#361: `outer` = o agasalho por cima, mesma forma; o dicionário vai inteiro; omitida sem o catálogo de roupa)
 		"body": raw.get("body") if raw.get("body") is Dictionary else null, # #322/#320: o corpo como o motor o tem {state, label, pose, with} (vomitando na rua, caído, acudindo; omitido fora disso)
 	}
@@ -205,7 +206,7 @@ static func leaving(raw: Dictionary) -> Dictionary:
 		"household_id": _int_or(raw.get("householdId")), "heir_household_id": _int_or(raw.get("heirHouseholdId")),
 		"tick": WorldTime.hours_of(raw, "atMs"), "units": _i(raw, "units", 0), "item_id": _int_or(raw.get("itemId")),
 		"design_id": _int_or(raw.get("designId")), "fetcher_id": _int_or(raw.get("fetcherId")),
-		"carrier_id": _int_or(raw.get("carrierId"))}
+		"carrier_id": _int_or(raw.get("carrierId")), "fell_ms": float(raw.fellMs) if raw.get("fellMs") != null else -1.0}
 
 
 ## Peça inventada: casa dona, quem leva, onde está, à venda; forma e material da peça raiz (o resto em /designs/{id}).

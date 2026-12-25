@@ -117,7 +117,7 @@ func test_nothing_falls_between_the_camera_and_the_open_room() -> void:
 	for falling in [weather.rain, weather.snow]:
 		var made: ShaderMaterial = falling.draw_pass_1.material
 		eq([made.get_shader_parameter("room_min"), made.get_shader_parameter("room_max")], [box.position, box.end], "%s sabe onde é o cômodo" % falling.name)
-		check("room_max - wpos" in made.shader.code, "e a conta do raio está na placa")
+		check("enters_room(wpos, ray, room_min, room_max)" in made.shader.code, "e a conta do raio está na placa")
 	weather.shelter(AABB())
 	eq(weather.rain.draw_pass_1.material.get_shader_parameter("room_max"), Vector3.ZERO, "casa fechada: a chuva volta inteira")
 	app.queue_free()

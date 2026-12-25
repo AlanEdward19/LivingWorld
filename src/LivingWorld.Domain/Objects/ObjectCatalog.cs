@@ -134,6 +134,10 @@ public sealed record ObjectCatalog(
             : Array.Empty<string>();
     }
 
+    /// <summary>A mobília de partida do prédio: a da planta desenhada (#46), senão a do tipo.</summary>
+    public IReadOnlyList<string> FurnishingFor(LivingWorld.Domain.Cities.Buildings.Building building) =>
+        building.Shape?.Plan?.FurnitureIds ?? FurnishingFor(building.BuildingTypeId);
+
     /// <summary>#516: a mobília dos andares de cima (chave <c>"&lt;tipo&gt;@up"</c> ou <c>"default@up"</c>, como o plano dos cômodos); vazia sem ela.</summary>
     public IReadOnlyList<string> UpperFurnishingFor(int buildingTypeId)
     {
@@ -145,6 +149,14 @@ public sealed record ObjectCatalog(
 
     /// <summary>#516: a regra das camas pela gente da casa para o tipo de prédio; nula = só as camas da mobília.</summary>
     public FamilyBedRule? FamilyBedsFor(int buildingTypeId) => FamilyBeds is null ? null : IndexOf(this).Beds.GetValueOrDefault(buildingTypeId);
+
+    /// <summary>#46: a planta desenhada diz todos os móveis de todos os andares: não ganha os dos andares de cima do tipo.</summary>
+    public IReadOnlyList<string> UpperFurnishingFor(LivingWorld.Domain.Cities.Buildings.Building building) =>
+        building.Shape?.Plan is null ? UpperFurnishingFor(building.BuildingTypeId) : Array.Empty<string>();
+
+    /// <summary>#46: na planta desenhada as camas são as que o jogador pôs, e não uma por pessoa da casa.</summary>
+    public FamilyBedRule? FamilyBedsFor(LivingWorld.Domain.Cities.Buildings.Building building) =>
+        building.Shape?.Plan is null ? FamilyBedsFor(building.BuildingTypeId) : null;
 
     // Índices derivados fora do record (a igualdade de record compararia campos privados): o motor consulta o catálogo a cada
     // decisão de dormir/comer, então busca por id e por tipo de prédio não pode alocar nem varrer texto.

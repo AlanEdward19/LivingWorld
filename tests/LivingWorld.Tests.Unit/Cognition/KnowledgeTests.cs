@@ -533,6 +533,7 @@ public class KnowledgeTests
     /// <summary>Mundo sem jogador, 10 anos, 20 sementes: os adultos lembram, dentro do teto, e a distribuição é a gravada.</summary>
     [Fact]
     [Trait("Category", "Scenario")]
+    [Trait("Baseline", "World")] // #583: conferido em todo PR (scripts/world-baselines.sh)
     public void Adults_of_a_world_without_players_remember_within_the_budget()
     {
         var actual = Measured();
@@ -545,8 +546,12 @@ public class KnowledgeTests
         BaselineFixture.AssertMatches(BaselinesDir, "episodic-memory", actual);
     }
 
-    [Fact(Skip = "regrava tests/baselines/episodic-memory.json — rode à mão quando o comportamento mudar de propósito")]
-    public void Record_episodic_memory_baseline() => BaselineFixture.Record(BaselinesDir, "episodic-memory", Measured());
+    /// <summary>Regrava só com <c>LW_RECORD_VILLAGE_DECADE=1</c> (<c>scripts/refresh-world-hashes.sh</c>).</summary>
+    [Fact, Trait("Category", "Scenario")]
+    public void Record_village_decade_memories_when_explicitly_requested()
+    {
+        if (Environment.GetEnvironmentVariable("LW_RECORD_VILLAGE_DECADE") == "1") BaselineFixture.Record(BaselinesDir, "episodic-memory", Measured());
+    }
 
     private static Dictionary<int, DefaultVillageDecade.Memories> Measured() =>
         DefaultVillageDecade.Runs.ToDictionary(r => (int)r.Seed, r => r.Remembered);

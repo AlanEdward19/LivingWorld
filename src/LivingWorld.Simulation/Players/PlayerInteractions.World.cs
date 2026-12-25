@@ -110,7 +110,7 @@ public static partial class PlayerInteractions
         if (world.ObjectCatalog is not { } catalog || inside is not { } here || world.FindBuilding(here) is not { } building) return;
         bool mine = household?.Dwelling == here || (npc.Employer is { } e && world.FindWorkplace(e)?.Building == here);
         if (!mine) return;
-        var baseFurnishing = catalog.FurnishingFor(building.BuildingTypeId);
+        var baseFurnishing = catalog.FurnishingFor(building);
         // #252: cada móvel oferecido no lugar onde o motor o pôs (a mira e a roda escolhem pelo que está à frente e mais perto), do mais perto
         // do corpo ao mais longe; sem lugar (a peça não coube), na célula do corpo como antes
         var pieces = building.Position is not null ? Objects.HomeFurniture.Of(building, catalog) : [];
