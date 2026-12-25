@@ -51,7 +51,7 @@ public class Playtest15Tests
     internal static string Format(IEnumerable<Entry> entries) =>
         string.Join('\n', entries.Select(e => $"{Clock(e.Ms)}  {e.Who,-7} {e.What,-34} fome {e.Hunger,3} bexiga {e.Bladder,3} diversao {e.Fun,3} sono {e.Sleep,3}"));
 
-    private static readonly HashSet<string> Meals = ["Comer à mesa", "Sentar e comer", "Pegar um lanche", "Eat", "Cozinhar"];
+    private static readonly HashSet<string> Meals = ["Comer à mesa", "Comer juntos", "Sentar e comer", "Pegar um lanche", "Eat", "Cozinhar"];
 
     private static double HourOf(long ms) => ms % (24L * WorldMillis.PerHour) / (double)WorldMillis.PerHour;
 
@@ -81,7 +81,7 @@ public class Playtest15Tests
             foreach (var who in new[] { "Marina", "Rafael" })
             {
                 Assert.True(Ate(today, who, 4.5, 10), $"{who} sem café da manhã no dia {day}");
-                Assert.True(Ate(today, who, 17.5, 21.75), $"{who} sem jantar no dia {day}");
+                Assert.True(Ate(today, who, 17.5, 21.75), $"{who} sem jantar no dia {day}: {string.Join("; ", diary.Where(e => e.Who == who).Where(e => e.Ms / (24L * WorldMillis.PerHour) == day).Select(e => $"{Clock(e.Ms)} {e.What} fome {e.Hunger}"))}");
                 Assert.False(AteLateAwake(diary, today, who) || Ate(today, who, 0, 3.5), $"{who} comeu de madrugada no dia {day}"); // antes: jantava à 00:30
             }
         }

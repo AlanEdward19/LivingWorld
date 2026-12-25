@@ -155,7 +155,8 @@ public class Visits272Tests
         });
         RunToHour(world, clock, 15);
         var lucia = Who(world, "Dona Lúcia");
-        for (int i = 0; i < 40_000 && (!HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds) || Visit(world, lucia) is not null); i++)
+        // #468: e com as mãos livres: na agenda de hoje, no primeiro instante com o jantar à mão, é ela quem o cozinha, e quem cozinha não decide visita
+        for (int i = 0; i < 40_000 && (!HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds) || Visit(world, lucia) is not null || lucia.BodyTask is { Auto: false }); i++)
         {
             if (Visit(world, lucia) is null) Home(world, lucia); // a visita da tarde, se houve, termina antes
             clock.Tick(world, Step);

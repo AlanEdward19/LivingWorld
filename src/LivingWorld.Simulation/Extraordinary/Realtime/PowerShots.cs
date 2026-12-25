@@ -44,6 +44,7 @@ public static class PowerShots
         if (PowerCombat.IsHeld(world, npc) && shot.Kind == PowerShotKind.Projectile) return "npcId: quem está preso não arremessa";
         if (Aim(world, npc, target, cell) is not { } aim) return shot.Kind == PowerShotKind.Burst ? null : "npcId, x, y: diga em quem ou onde";
         double meters = Meters(world, Muzzle(world, npc), aim);
+        if (npc.Harms is not null && meters > shot.RangeM * npc.Left(BodyHarm.Sight) / 100) return "npcId, x, y: longe demais para a vista que resta"; // #1158
         return meters <= shot.RangeM ? null
             : string.Create(CultureInfo.InvariantCulture, $"npcId, x, y: longe demais (a {meters:0.0} m; alcança {shot.RangeM:0.0} m)");
     }
@@ -183,7 +184,7 @@ public static class PowerShots
         long now = world.CurrentDate.TotalMilliseconds;
         var bodies = Struck(world, npc, targetId, shot, from, stop);
         foreach (var body in bodies)
-            PowerCombat.Hit(world, ctx, npc, body, shot.Type, shot.Damage * Falloff(world, shot, stop, body), now, sinceMs: use.StartMs);
+            PowerCombat.Hit(world, ctx, npc, body, shot.Type, shot.Damage * Falloff(world, shot, stop, body), now, sinceMs: use.StartMs, powerId: use.PowerId);
         if (targetId != npc.Id.Value && bodies.TrueForAll(b => b.Id.Value != targetId) && world.FindNpc(new NpcId(targetId)) is { IsAlive: true } missed)
             PlayerCombat.NoteIncoming(missed, CombatOutcome.Missed, 0, npc.Id.Value, now);
         if (shot.Kind == PowerShotKind.Burst) StructureDamage.Blast(world, ctx, npc, stop, shot);

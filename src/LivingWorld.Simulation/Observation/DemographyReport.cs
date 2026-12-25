@@ -120,6 +120,8 @@ public static class DemographyReport
         public long HomelessHouseMonths { get; init; }
         public long LodgerHouseMonths { get; init; }
         public int MeasuredYears { get; init; }
+        /// <summary>#168/#170/#172: volta ao trabalho, dias trabalhados e mobilidade social.</summary>
+        public LaborTally? Labor { get; init; }
     }
 
     private sealed class BothSinks(IWorldEventSink a, IWorldEventSink b) : IWorldEventSink
@@ -140,11 +142,12 @@ public static class DemographyReport
         LivingWorld.Domain.Ontogeny.OntogenyRules? ontogenyRules = null, LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null,
         LivingWorld.Domain.Climate.ClimateRules? climateRules = null,
         LivingWorld.Domain.Economy.NaturalWaterRules? naturalWaterRules = null,
-        LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null)
+        LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null,
+        LivingWorld.Domain.Economy.DearthRules? dearthRules = null)
     {
         var (world, baseClock) = ScenarioRunner.Create(seed, familyRules: familyRules, needsRules: needsRules, inventionRules: inventionRules,
             agricultureRules: agricultureRules, economyRules: economyRules, crimeRules: crimeRules, extraordinary: extraordinary, ontogenyRules: ontogenyRules,
-            cityLayout: cityLayout, climateRules: climateRules, naturalWaterRules: naturalWaterRules, presenceRules: presenceRules);
+            cityLayout: cityLayout, climateRules: climateRules, naturalWaterRules: naturalWaterRules, presenceRules: presenceRules, dearthRules: dearthRules);
         if (brain is not null) world.UseBrain(brain); // AD-160b: nulo = o do cenário (ligado); BrainRules.Off desliga
         var extra = observe?.Invoke(world);
         var tally = new DemographyTally(world) { MeasureFromTick = warmupYears * world.Calendar.HoursPerYear };
@@ -161,10 +164,11 @@ public static class DemographyReport
         world.VentureProbe = ventures.Decisions; // AD-159: só observa
         var credit = new CreditTally(world); // AD-155
         var distress = new NeedDistressTally(world) { MeasureFromTick = tally.MeasureFromTick }; // AD-157
+        var labor = new LaborTally(world); // #168
         var reference = new ReferenceTally(world) { MeasureFromTick = tally.MeasureFromTick }; // AD-163
         reference.Attach();
         var domestic = new DomesticHungerProbe(world) { MeasureFromTick = tally.MeasureFromTick }; // AD-164
-        IWorldEventSink sinks = new BothSinks(new BothSinks(new BothSinks(new BothSinks(new BothSinks(new BothSinks(tally, food), decades), ventures), credit), distress), new BothSinks(reference, domestic));
+        IWorldEventSink sinks = new BothSinks(new BothSinks(new BothSinks(new BothSinks(new BothSinks(new BothSinks(tally, food), decades), ventures), credit), distress), new BothSinks(new BothSinks(reference, labor), domestic));
         if (extra is not null) sinks = new BothSinks(sinks, extra);
         // AD-163: só para medir (item 8): troca um sistema do relógio por outro com regras diferentes
         var systems = swapSystem is null ? baseClock.Systems : baseClock.Systems.Select(swapSystem).ToList();
@@ -181,6 +185,7 @@ public static class DemographyReport
                 {
                     clock.Run(world, 1);
                     workday.SampleHour(); // AD-148: o dia do adulto
+                    labor.SampleHour();
                     distress.SampleHour(); // AD-157: horas com fome ou sede crítica
                     domestic.SampleHour(); // AD-164: de onde vem a fome depois da agressão
                 }
@@ -202,9 +207,10 @@ public static class DemographyReport
             decades.SampleMonth(world.CurrentDate.TotalHours);
             ventures.SampleMonth();
             credit.SampleMonth();
+            labor.SampleMonth();
             reference.SampleMonth();
             domestic.SampleMonth();
-            if ((m + 1) % world.Calendar.MonthsPerYear == 0) reference.SampleYear();
+            if ((m + 1) % world.Calendar.MonthsPerYear == 0) { reference.SampleYear(); labor.SampleYear(); }
             afterMonth?.Invoke(world, m);
             minAlive = Math.Min(minAlive, world.AliveNpcIndex.Alive.Count);
             if (world.AliveNpcIndex.Alive.Count == 0) break;
@@ -220,6 +226,7 @@ public static class DemographyReport
             HomelessHouseMonths = homelessMonths,
             LodgerHouseMonths = lodgerMonths,
             MeasuredYears = Math.Max(0, years - warmupYears),
+            Labor = labor,
         };
     }
 
@@ -312,6 +319,8 @@ public static class DemographyReport
         sb.Append(InventionSummary.Summarize(runs.Where(r => r.Invention is not null).Select(r => r.Invention!).ToList()));
         sb.Append(NeedDistressTally.Summarize(runs.Where(r => r.Distress is not null).Select(r => (r.Seed, r.Distress!)).ToList(), hoursPerYear));
         foreach (var r in runs) sb.AppendLine(MeasureLine(r, hoursPerYear, followUpEnd));
+        foreach (var r in runs) if (r.Economy is { } money) sb.AppendLine(money.Line(r.Seed));
+        foreach (var r in runs) if (r.Labor is { } labor) sb.AppendLine(labor.Line(r.Seed));
         return sb.ToString();
     }
 

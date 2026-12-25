@@ -12,6 +12,10 @@ public class SquareOutingTurnedBack493Tests
     /// <summary>O pior dia (chegadas e saídas do largo) do Seu Tomás em <paramref name="days"/> dias do sandbox.</summary>
     internal static int WorstDay(ulong seed, int days, Action<System.Text.Json.Nodes.JsonObject>? edit = null) => Square(seed, days, edit).WorstDay;
 
+    /// <summary>#468: quem estava no meio do largo e dá até três células para falar com alguém (a conversa de dez minutos) segue no largo: não é ida nem volta. O largo de hoje tem 13,5 m, não uma célula.</summary>
+    internal static CellCoord StillAt(CellCoord square, CellCoord before, CellCoord here) =>
+        before == square && Math.Max(Math.Abs(here.X - square.X), Math.Abs(here.Y - square.Y)) <= 3 ? square : here;
+
     /// <summary>O pior dia e, no período todo, quantas vezes ele chegou ao largo e já saiu em até 20 min (a volta que não valeu a ida, #508).</summary>
     internal static (int WorstDay, int QuickReturns) Square(ulong seed, int days, Action<System.Text.Json.Nodes.JsonObject>? edit = null)
     {
@@ -19,12 +23,12 @@ public class SquareOutingTurnedBack493Tests
         long arrivedMs = -1;
         var run = Couple(body: false, 7, seed, edit);
         var tomas = run.World.Npcs.Single(n => n.Name == "Seu Tomás");
-        var square = new CellCoord(12, 12);
+        var square = run.World.Cities.First().Location; // #468: o largo de cada mapa (era a célula fixa do antigo)
         var perDay = new Dictionary<long, int>();
         var prev = tomas.CurrentLocation;
         Live(run, days, world =>
         {
-            var at = tomas.CurrentLocation;
+            var at = StillAt(square, prev, tomas.CurrentLocation);
             if (at != prev && (at == square || prev == square))
             {
                 long day = world.CurrentDate.TotalMilliseconds / WorldMillis.PerHour / 24;

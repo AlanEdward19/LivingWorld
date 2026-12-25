@@ -1,0 +1,105 @@
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Objects;
+using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Climate;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Objects;
+
+namespace LivingWorld.Simulation.Players;
+
+/// <summary>#908: um perigo de vida do corpo conduzido, agora: <c>thirst</c>, <c>hunger</c> ou <c>cold</c>, com a frase que o cliente mostra.</summary>
+public sealed record BodyDangerView(string Id, string Text);
+
+/// <summary>#908: a morte do corpo que o jogador conduzia: quem, por quê (o id da causa e a frase, "morreu de sede") e quando.</summary>
+public sealed record BodyLossView(long NpcId, string Cause, string Text, long AtMs);
+
+/// <summary>#908: o que ameaça e o que matou o corpo do jogador, lidos do estado do motor (só leitura, só quando o cliente pergunta).</summary>
+public static class BodyPeril
+{
+    /// <summary>Os perigos de agora, a linha da sede e da fome é a que já acorda quem dorme acelerado (<c>TimeRules.CriticalNeedDeficit</c>); o frio é a noite ao
+    /// relento que pode matar (<see cref="WeatherSystem"/>). O que o catálogo de necessidades já avisa não se repete. Nulo sem perigo.</summary>
+    public static IReadOnlyList<BodyDangerView>? Of(WorldState world, Npc npc)
+    {
+        long now = world.CurrentDate.TotalHours;
+        int line = world.Players.Time.CriticalNeedDeficit;
+        List<BodyDangerView>? list = null;
+        if (100 - npc.ThirstAt(now) >= line && !CatalogWarns(world, npc, "thirst"))
+            (list ??= []).Add(new("thirst", "Perigo: você está morrendo de sede. Beba água já."));
+        if (100 - npc.HungerAt(now) >= line && !CatalogWarns(world, npc, "hunger"))
+            (list ??= []).Add(new("hunger", "Perigo: você está morrendo de fome. Coma já."));
+        if (WeatherSystem.RoughNightC(world, npc) is < 0)
+            (list ??= []).Add(new("cold", "Perigo de frio: a noite está abaixo de zero e você não tem casa. Dormir ao relento assim pode matar."));
+        return list;
+    }
+
+    private static bool CatalogWarns(WorldState world, Npc npc, string need) =>
+        npc.ExtraNeeds is not null && world.Careers is not null && CriticalNeeds.RulesOf(world) is { } rules && rules.Below.ContainsKey(need);
+
+    /// <summary>A morte do último corpo de <paramref name="playerId"/>; nulo se ele conduz alguém vivo ou não perdeu ninguém.</summary>
+    public static BodyLossView? LossOf(WorldState world, string playerId)
+    {
+        Npc? lost = null;
+        foreach (var npc in world.Npcs)
+        {
+            if (npc.ControllerId != playerId || npc.Emigrated) continue;
+            if (npc.DeathDate is not { } died) return null; // conduz alguém (ou o personagem dele está fora do mundo)
+            if (lost is null || died > lost.DeathDate!.Value) lost = npc;
+        }
+        if (lost is null) return null;
+        var (cause, text) = CauseOf(world, lost);
+        return new BodyLossView(lost.Id.Value, cause, text, lost.DeathDate!.Value.TotalMilliseconds);
+    }
+
+    /// <summary>A causa pelo fato da morte; no mundo cuja história não guarda essa morte (limiar alto), pelo que o corpo tinha: a sede ou a fome no zero.</summary>
+    internal static (string Id, string Text) CauseOf(WorldState world, Npc dead)
+    {
+        long tick = dead.DeathDate!.Value.TotalHours;
+        foreach (var id in world.HistoryIndex.ByEntity(dead.Id).Reverse()) // só os dele: a lista do mundo não está na ordem do tempo (#827, o fato do ano)
+            if (world.FindFact(id) is { } fact && fact.Tick >= tick && Told(dead, fact.Kind, fact.Payload) is { } told) return told;
+        if (dead.ThirstNeed.ValueAt(tick) <= 0) return Told(dead, WorldEventKind.Dehydration, "")!.Value;
+        if (dead.HungerZeroSinceTick is not null) return Told(dead, WorldEventKind.Starvation, "")!.Value;
+        return ("unknown", "morreu");
+    }
+
+    private static (string Id, string Text)? Told(Npc dead, WorldEventKind kind, string payload)
+    {
+        string Gender(string him, string her) => Gendered.Pick(him, her, dead.Sex);
+        string id = kind.ToString();
+        return kind switch
+        {
+            WorldEventKind.Dehydration => (id, "morreu de sede"),
+            WorldEventKind.Starvation => (id, "morreu de fome"),
+            WorldEventKind.Exhaustion => (id, "morreu de exaustão"),
+            WorldEventKind.Disease => (id, "morreu de doença"),
+            WorldEventKind.MaternalDeath => (id, "morreu no parto"),
+            WorldEventKind.Accident => (id, "morreu em um acidente"),
+            WorldEventKind.OldAge => (id, "morreu de velhice"),
+            WorldEventKind.Homicide => (id, Gender("foi morto por alguém", "foi morta por alguém")),
+            WorldEventKind.Executed => (id, Gender("foi executado", "foi executada")),
+            WorldEventKind.PresumedDead => (id, Gender("foi dado como morto", "foi dada como morta")),
+            WorldEventKind.Death when payload.IndexOf('|') is var bar && bar >= 0 => (payload[(bar + 1)..], Named(payload[(bar + 1)..])),
+            WorldEventKind.Death => ("unknown", "morreu"),
+            _ => null,
+        };
+    }
+
+    /// <summary>O nome que a morte leva no payload (AD-164, AD-180, #688) em português corrente; nome que ninguém traduziu fica só "morreu".</summary>
+    private static string Named(string label) => label switch
+    {
+        "frio" => "morreu de frio",
+        "calor" => "morreu de calor",
+        "combate" => "morreu em combate",
+        "fraqueza" => "morreu do que o enfraquecia",
+        Extraordinary.Realtime.PowerToll.UseCause => "morreu por usar o próprio poder",
+        Extraordinary.Realtime.PowerToll.WearCause => "morreu do desgaste do poder que portava",
+        "impacto" => "morreu no impacto",
+        "fim-do-mundo" => "morreu no fim do mundo",
+        "debilidade" => "morreu de debilidade",
+        "convulsoes" => "morreu de convulsões",
+        "denticao" => "morreu na dentição",
+        "lombrigas" => "morreu de lombrigas",
+        "hidropisia" => "morreu de hidropisia",
+        "apoplexia" => "morreu de apoplexia",
+        _ => "morreu",
+    };
+}

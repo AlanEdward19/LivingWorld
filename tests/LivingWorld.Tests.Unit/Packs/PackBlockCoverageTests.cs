@@ -19,8 +19,10 @@ public class PackBlockCoverageTests
         ["CostWeights"] = new("""{"AltitudeWeight":0.09}""", "\"CostWeights.AltitudeWeight\""),
         ["Cosmos"] = new("""{"UniverseId":"teste","Systems":[{"Id":"vizinha","Name":"Vizinha","PositionLy":[4,0,0]}]}"""),
         ["Presence"] = new("""{"Water":{"MaxWalkHours":5}}"""),
+        ["Dearth"] = new("""{"Kitchen":{"MealsPerMouth":3},"Theft":{}}"""),
         ["PoolLife"] = new("""{"Families":{"ChildMaxAge":19},"Memories":{"MinAgeYears":9}}"""),
-        ["Multiverse"] = new("""{"AbandonDays":7,"Travel":{"DriftDays":3},"Artifacts":[{"ResourceId":1,"Consumed":true}]}"""),
+        ["TownHistory"] = new("""{"Events":[{"Milestone":"founded","Weight":0.8}]}""", "\"TownHistory.Events/founded\""),
+        ["Multiverse"] = new("""{"AbandonDays":7,"Travel":{"DriftDays":3},"Artifacts":[{"ResourceId":1,"Consumed":true}],"Passages":[{"Id":"p","Resources":[1],"Prepare":{"Ms":2000,"Breaks":{"Energy":{}}},"Open":{"Breaks":{"Energy":{}}}}]}"""),
         ["ProfessionIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["CultureIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["LocationTypeIds"] = new("[91]", Invalid: "[\"x\"]"),
@@ -42,6 +44,7 @@ public class PackBlockCoverageTests
         ["ContinuityBonus"] = new("6", "\"ContinuityBonus\""),
         ["HomelessSleepEfficiency"] = new("0.6", "\"HomelessSleepEfficiency\""),
         ["StarvationSurvivalHours"] = new("900"),
+        ["SeekCompanyMaxCells"] = new("36"),
         ["MealTimeDeficit"] = new("36"),
         ["SleepRecoverPerHour"] = new("9"),
         ["SleepHungerFactor"] = new("0.4"),
@@ -62,6 +65,7 @@ public class PackBlockCoverageTests
         ["PriceCeiling"] = new("""{"91":20}"""),
         ["DemandBaselinePerNpc"] = new("""{"91":0.1}"""),
         ["WageTaxRate"] = new("0.1", "\"WageTaxRate\""),
+        ["SurplusDrawShare"] = new("0.5"),
         ["PresenceNeedsWork"] = new("true"),
         ["InitialPantryPerMember"] = new("7"),
         ["InitialWalletPerNpc"] = new("77"),
@@ -87,8 +91,8 @@ public class PackBlockCoverageTests
         ["Disease"] = new("""{"Enabled":true,"Diseases":[{"Id":91,"ContagionPerContactDay":0.2,"Lethality":0.1,"DurationDays":5,"ImmunityDays":10}]}"""),
         ["Climate"] = new("""{"Enabled":true,"Weather":{"Planet":{"DayHours":30}}}"""),
         ["Theft"] = new("""{"Enabled":false}"""),
-        ["Invention"] = new("""{"Enabled":false,"Cargo":{}}""", "\"Invention.Cargo\""),
-        ["Crime"] = new("""{"Enabled":false}"""),
+        ["Invention"] = new("""{"Enabled":false,"Cargo":{},"Haul":{}}""", "\"Invention.Cargo\",\"Invention.Haul\""),
+        ["Crime"] = new("""{"Court":{"JailDaysMin":2}}"""),
         ["Brain"] = new("""{"Enabled":false}"""),
         ["NaturalWater"] = new("""{"Enabled":false}"""),
         ["CropYear"] = new("""{"Enabled":false}"""),
@@ -113,6 +117,7 @@ public class PackBlockCoverageTests
         ["Home"] = new("""{"paints":[{"id":"ambar","name":"Âmbar","color":"d9a441","kind":"wall"}]}""", Sandbox: true),
         ["Spoilage"] = new("""{"eatFirst":2}""", "\"Spoilage.eatFirst\"", Sandbox: true),
         ["Shopping"] = new("""{"groceries":{"perMemberPerDay":4}}""", "\"Shopping.groceries.perMemberPerDay\"", Sandbox: true),
+        ["Making"] = new("""{"wish":{"chance":9}}""", "\"Making.wish.chance\"", Sandbox: true),
         ["Illness"] = new("""{"carerFactor":3}""", "\"Illness.carerFactor\"", Sandbox: true),
         ["Pregnancy"] = new("""{"weekOffset":3}""", "\"Pregnancy.weekOffset\"", Sandbox: true),
         ["Wear"] = new("""{"items":[{"object":"shower","name":"a resistência do chuveiro","uses":["shower"],"lifeHours":40,"wornAt":1,"startAge":1,"breakPerHour":0.05,"broken":{"slow":0.5,"moment":"cold-shower"},"repair":{"hours":18,"cost":8,"to":0}}]}""", "\"Wear.items/shower\"", Sandbox: true),
@@ -178,6 +183,17 @@ public class PackBlockCoverageTests
         var error = PackFixtures.Refusal(PackFixtures.Village, PackFixtures.Pack("errado", """{"Invention":{"Chemistry":{"campoErrado":1}}}"""));
         Assert.StartsWith("pacote 'errado': ", error);
         Assert.Contains("Invention.Chemistry", error);
+        Assert.Contains("campoErrado", error);
+    }
+
+    [Fact]
+    public void A_pack_brings_the_optional_signals_of_invention()
+    {
+        var world = PackFixtures.World(PackFixtures.Village, PackFixtures.Pack("amostra", """{"Invention":{"Signals":{}}}""")).World;
+        Assert.NotNull(world.InventionRules!.Signals);
+        var error = PackFixtures.Refusal(PackFixtures.Village, PackFixtures.Pack("errado", """{"Invention":{"Signals":{"campoErrado":1}}}"""));
+        Assert.StartsWith("pacote 'errado': ", error);
+        Assert.Contains("Invention.Signals", error);
         Assert.Contains("campoErrado", error);
     }
 

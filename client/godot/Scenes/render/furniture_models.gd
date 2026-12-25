@@ -12,7 +12,7 @@ const WALL_HALF := 0.11 ## unidades: meia espessura da parede (wall_panels.gd TH
 const WALL_GAP_M := 0.012 ## folga em metros entre o fundo do móvel e a parede
 const DETAIL_RANGE := 11.0 ## unidades: as peças pequenas (livros, botões, almofadas) somem de longe; o corpo fica (LOD barato)
 const LIT_SHADE_GLOW := 2.4 ## #306: a cúpula acesa brilha (o motor diz se a luz está ligada; apagada fica com o brilho baixo de sempre)
-const KINDS := ["bed", "pallet", "sofa", "armchair", "table", "chair", "fridge", "freezer", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub", "wardrobe", "washer"]
+const KINDS := ["bed", "pallet", "sofa", "armchair", "table", "chair", "fridge", "freezer", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub", "wardrobe", "washer", "ride"]
 
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
@@ -39,6 +39,24 @@ static func build(descriptor: Dictionary, variation: int = 0) -> Node3D:
 	if String(model.get("align", "back")) == "back":
 		body.position.z = (-float(footprint.y) / 2.0 + WALL_HALF) + (WALL_GAP_M + size.z / 2.0) / cell_m
 	root.add_child(body)
+	_generate(body, model, size, descriptor, variation)
+	# #304: a peça inventada leva outras (`with`): cada uma em cima da anterior, no meio
+	var top := size.y
+	for extra in model.get("with", []) if model.get("with") is Array else []:
+		if not supports({"model": extra}):
+			continue
+		var on := Node3D.new()
+		var hangs := String(extra.kind) in ["painting", "rug"] # o quadro já vem na altura da parede e o tapete, no chão
+		on.position.y = 0.0 if hangs else top
+		body.add_child(on)
+		var extra_size := Vector3(float(extra.sizeM[0]), float(extra.sizeM[2]), float(extra.sizeM[1]))
+		_generate(on, extra, extra_size, descriptor, variation)
+		if not hangs:
+			top += extra_size.y
+	return root
+
+
+static func _generate(body: Node3D, model: Dictionary, size: Vector3, descriptor: Dictionary, variation: int) -> void:
 	var style: Dictionary = model.get("style", {}) if model.get("style") is Dictionary else {}
 	match String(model.kind):
 		"bed": _bed(body, size, style, variation)
@@ -63,7 +81,7 @@ static func build(descriptor: Dictionary, variation: int = 0) -> Node3D:
 		"bathtub": _bathtub(body, size, style, variation)
 		"wardrobe": _wardrobe(body, size, style, variation)
 		"washer": _washer(body, size, style, variation)
-	return root
+		"ride": _ride(body, size, style)
 
 
 ## #315: onde fica o assento de quem usa a peça (z em metros no referencial do `Body`): o lugar do primeiro uso do catálogo (`slot`, metros a
@@ -272,6 +290,24 @@ static func _mat(kind: String, color: Color, glow: float = 0.0) -> Material:
 
 # ---------- geradores (medidas em metros; x largura, y altura, z profundidade; fundo em -z) ----------
 
+## #304: o veículo que alguém inventou, pelas medidas que o motor deu: as rodas (`wheels`, `diameter`), a trave e o assento.
+static func _ride(b: Node3D, s: Vector3, st: Dictionary) -> void:
+	var wood := _mat("wood", _color(st, "wood", "8a6239"))
+	var dark := _mat("wood", _color(st, "wood", "8a6239").darkened(0.2))
+	var r := maxf(float(st.get("diameter", "0.5")) / 2.0, 0.05)
+	var wheels := clampi(int(st.get("wheels", "2")), 2, 4)
+	var reach := maxf(s.z / 2.0 - r, 0.05)
+	var side := s.x / 2.0 - 0.05
+	var spots: Array = [Vector2(0, -reach), Vector2(0, reach)] if wheels == 2 else [Vector2(-side, -reach), Vector2(side, -reach), Vector2(0, reach)]
+	if wheels == 4:
+		spots = [Vector2(-side, -reach), Vector2(side, -reach), Vector2(-side, reach), Vector2(side, reach)]
+	for at in spots:
+		_cyl(b, r, r, 0.05, Vector3(at.x, r, at.y), dark, Vector3(0, 0, 90))
+	_box(b, Vector3(0.12, 0.07, reach * 2.0), Vector3(0, r + 0.06, 0), wood, 0.015)
+	_box(b, Vector3(0.24, 0.06, 0.28), Vector3(0, maxf(s.y - 0.03, r + 0.12), -reach * 0.3), wood, 0.02)
+	_box(b, Vector3(minf(s.x, 0.44), 0.04, 0.04), Vector3(0, s.y - 0.02, reach * 0.7), dark, 0.01)
+
+
 static func _bed(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	var wood := _mat("wood", _color(st, "wood", "8a6a43"))
 	var dark := _mat("wood", _color(st, "wood", "8a6a43").darkened(0.18))
@@ -315,6 +351,9 @@ static func _sofa(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	var base := _mat("fabric", _color(st, "fabric", "4d5f78", v))
 	var cushion := _mat("fabric", _color(st, "accent", "5b6f8a", v))
 	var pillow := _mat("fabric", _color(st, "accent", "5b6f8a", v).lightened(0.28))
+	if s.y < SEAT_WITH_BACK_M: # #600: baixo demais para ter encosto (o pufe): só o estofado, sem braço nem costas
+		_pouf(b, s, wood, base, cushion)
+		return
 	var w := s.x
 	var d := s.z
 	var arm := 0.2
@@ -337,6 +376,20 @@ static func _sofa(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 			_box(b, Vector3(0.30, 0.30, 0.10), Vector3(sx * (span / 2.0 - 0.20), 0.60, -d / 2.0 + 0.40), pillow, 0.05, Vector3(-18, sx * 22, sx * 6), true)
 
 
+const SEAT_WITH_BACK_M := 0.6 ## altura mínima da peça com encosto (m): abaixo dela só há o assento
+
+
+## #600: o pufe na altura declarada: pés, estofado, o assento macio por cima e o botão do meio. Desenhado como poltrona, tinha encosto de
+## 80 cm numa peça de 50 cm e um vão de 18 cm entre os braços: ninguém cabia sentado (a pelve ia parar em cima do encosto).
+static func _pouf(b: Node3D, s: Vector3, wood: Material, base: Material, cushion: Material) -> void:
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_cyl(b, 0.022, 0.016, 0.06, Vector3(sx * (s.x / 2.0 - 0.09), 0.03, sz * (s.z / 2.0 - 0.09)), wood)
+	_box(b, Vector3(s.x, s.y - 0.20, s.z), Vector3(0, 0.06 + (s.y - 0.20) / 2.0, 0), base, 0.06)
+	_box(b, Vector3(s.x - 0.03, 0.14, s.z - 0.03), Vector3(0, s.y - 0.09, 0), cushion, 0.055)
+	_cyl(b, 0.025, 0.025, 0.012, Vector3(0, s.y - 0.018, 0), base, Vector3.ZERO, Vector3.ONE, true)
+
+
 static func _table(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	var wood := _mat("wood", _color(st, "wood", "8a6a43"))
 	var dark := _mat("wood", _color(st, "wood", "8a6a43").darkened(0.16))
@@ -357,10 +410,10 @@ static func _chair(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	var d := s.z
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
-			_box(b, Vector3(0.036, 0.42, 0.036), Vector3(sx * (w / 2.0 - 0.03), 0.21, sz * (d / 2.0 - 0.03)), wood, 0.006)
-		_box(b, Vector3(0.036, 0.46, 0.036), Vector3(sx * (w / 2.0 - 0.03), 0.67, -d / 2.0 + 0.03), wood, 0.006, Vector3(-5, 0, 0))
-	_box(b, Vector3(w, 0.04, d), Vector3(0, 0.44, 0), wood, 0.01)
-	_box(b, Vector3(w - 0.04, 0.045, d - 0.04), Vector3(0, 0.485, 0.0), cushion, 0.018, Vector3.ZERO, true)
+			_box(b, Vector3(0.036, 0.37, 0.036), Vector3(sx * (w / 2.0 - 0.03), 0.185, sz * (d / 2.0 - 0.03)), wood, 0.006)
+		_box(b, Vector3(0.036, 0.51, 0.036), Vector3(sx * (w / 2.0 - 0.03), 0.645, -d / 2.0 + 0.03), wood, 0.006, Vector3(-5, 0, 0))
+	_box(b, Vector3(w, 0.04, d), Vector3(0, 0.385, 0), wood, 0.01) # #592: o topo do estofado a 0,45 m (era 0,51, acima do joelho de quase todo mundo)
+	_box(b, Vector3(w - 0.04, 0.045, d - 0.04), Vector3(0, 0.4275, 0.0), cushion, 0.018, Vector3.ZERO, true)
 	_box(b, Vector3(w - 0.05, 0.10, 0.03), Vector3(0, 0.80, -d / 2.0 + 0.012), wood, 0.008, Vector3(-5, 0, 0))
 	_box(b, Vector3(w - 0.05, 0.09, 0.03), Vector3(0, 0.64, -d / 2.0 + 0.026), wood, 0.008, Vector3(-5, 0, 0), true)
 
@@ -491,9 +544,9 @@ static func _toilet(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	_box(b, Vector3(w + 0.012, 0.02, 0.20), Vector3(0, 0.77, -d / 2.0 + 0.10), seat, 0.008)
 	_cyl(b, 0.028, 0.028, 0.012, Vector3(0.0, 0.786, -d / 2.0 + 0.10), metal, Vector3.ZERO, Vector3.ONE, true)
 	_box(b, Vector3(0.20, 0.22, 0.30), Vector3(0, 0.11, -0.03), ceramic, 0.03)
-	_cyl(b, 0.185, 0.16, 0.22, Vector3(0, 0.32, 0.055), ceramic, Vector3.ZERO, Vector3(1, 1, 1.4))
-	_cyl(b, 0.19, 0.19, 0.03, Vector3(0, 0.44, 0.055), seat, Vector3.ZERO, Vector3(1, 1, 1.4))
-	_cyl(b, 0.115, 0.115, 0.006, Vector3(0, 0.458, 0.075), water, Vector3.ZERO, Vector3(1, 1, 1.3), true).set_meta("liquid", true) # #589: a água não apoia o corpo
+	_cyl(b, 0.185, 0.16, 0.17, Vector3(0, 0.29, 0.055), ceramic, Vector3.ZERO, Vector3(1, 1, 1.4))
+	_cyl(b, 0.19, 0.19, 0.03, Vector3(0, 0.385, 0.055), seat, Vector3.ZERO, Vector3(1, 1, 1.4)) # #592: o assento a 0,40 m, como o do vaso comum
+	_cyl(b, 0.115, 0.115, 0.006, Vector3(0, 0.403, 0.075), water, Vector3.ZERO, Vector3(1, 1, 1.3), true).set_meta("liquid", true) # #589: a água não apoia o corpo
 
 
 static func _tv(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
@@ -527,7 +580,7 @@ static func _computer(b: Node3D, s: Vector3, st: Dictionary, v: int, seat_z: flo
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			_box(b, Vector3(0.05, top - 0.04, 0.05), Vector3(sx * (w / 2.0 - 0.05), (top - 0.04) / 2.0, sz * (d / 2.0 - 0.05)), wood, 0.006)
-	_box(b, Vector3(w - 0.12, 0.03, d - 0.1), Vector3(0, top - 0.17, 0), wood, 0.006, Vector3.ZERO, true)
+	_box(b, Vector3(w - 0.12, 0.03, d - 0.1), Vector3(0, top - 0.08, 0), wood, 0.006, Vector3.ZERO, true)
 	_box(b, Vector3(0.22, 0.4, 0.42), Vector3(w / 2.0 - 0.2, 0.2, 0.0), case_m, 0.012)
 	_box(b, Vector3(0.04, 0.012, 0.01), Vector3(w / 2.0 - 0.2, 0.34, 0.215), glow, 0.002, Vector3.ZERO, true)
 	_box(b, Vector3(0.62, 0.36, 0.03), Vector3(-0.08, top + 0.32, -d / 2.0 + 0.12), case_m, 0.01)
@@ -537,13 +590,15 @@ static func _computer(b: Node3D, s: Vector3, st: Dictionary, v: int, seat_z: flo
 	_box(b, Vector3(0.20, 0.012, 0.12), Vector3(-0.08, top + 0.006, -d / 2.0 + 0.12), case_m, 0.004)
 	_box(b, Vector3(0.42, 0.018, 0.14), Vector3(-0.08, top + 0.009, d / 2.0 - 0.12), case_m, 0.006, Vector3.ZERO, true) # #315: o teclado na beira da mesa, ao alcance de quem senta
 	_box(b, Vector3(0.06, 0.012, 0.09), Vector3(0.28, top + 0.006, d / 2.0 - 0.12), case_m, 0.004, Vector3.ZERO, true)
-	## #315: a cadeira da mesa, no lugar do uso (quem navega ou estuda senta nela): pé central, assento a 0,45 m e encosto de trás
+	## #315: a cadeira da mesa, no lugar do uso (quem navega ou estuda senta nela): pé central, assento e encosto de trás. #592: a 0,40 m e um
+	## palmo afastada da mesa: o corpo não cabe mais à frente (o tampo), então é a borda do assento que fica junto do quadril de quem digita
 	var chair := _mat("fabric", _color(st, "case", "3a3d44").lightened(0.08))
-	_cyl(b, 0.025, 0.025, 0.36, Vector3(0, 0.22, seat_z), case_m)
-	_box(b, Vector3(0.42, 0.03, 0.06), Vector3(0, 0.03, seat_z), case_m, 0.006)
-	_box(b, Vector3(0.06, 0.03, 0.42), Vector3(0, 0.03, seat_z), case_m, 0.006)
-	_box(b, Vector3(0.44, 0.06, 0.42), Vector3(0, 0.42, seat_z), chair, 0.02)
-	_box(b, Vector3(0.40, 0.36, 0.05), Vector3(0, 0.66, seat_z + 0.22), chair, 0.02, Vector3(8, 0, 0))
+	var at := seat_z + 0.13
+	_cyl(b, 0.025, 0.025, 0.31, Vector3(0, 0.195, at), case_m)
+	_box(b, Vector3(0.42, 0.03, 0.06), Vector3(0, 0.03, at), case_m, 0.006)
+	_box(b, Vector3(0.06, 0.03, 0.36), Vector3(0, 0.03, at), case_m, 0.006)
+	_box(b, Vector3(0.44, 0.06, 0.34), Vector3(0, 0.37, at), chair, 0.02)
+	_box(b, Vector3(0.40, 0.40, 0.05), Vector3(0, 0.62, at + 0.15), chair, 0.02, Vector3(8, 0, 0))
 
 
 static func _bathtub(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:

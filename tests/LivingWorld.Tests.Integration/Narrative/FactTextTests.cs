@@ -25,6 +25,18 @@ public class FactTextTests
         Assert.EndsWith($": {Died} ({person.Name})", FactText.Of(world, fact));
     }
 
+    /// <summary>#827: a crônica fala da fome do ano como de muita gente, sem a contagem; a morte de uma pessoa segue sendo de uma.</summary>
+    [Fact]
+    public void The_bad_year_of_a_town_is_told_as_of_many_and_without_the_count()
+    {
+        var (world, _) = ScenarioRunner.Create(125, initialPopulation: 4);
+        var town = world.Npcs[0].City;
+        string ofTheYear = FactText.Of(world, new Fact(new FactId(1), 0, WorldEventKind.Starvation, [], town, 0.9, $"famine|{town.Value}|37|0|0"));
+        Assert.EndsWith(": A fome matou várias pessoas no mesmo ano", ofTheYear);
+        Assert.DoesNotContain("37", ofTheYear);
+        Assert.Contains("A fome causou uma morte", FactText.Of(world, new Fact(new FactId(2), 0, WorldEventKind.Starvation, [world.Npcs[0].Id], town, 0.9, $"{world.Npcs[0].Id.Value}|fome|{town.Value}")));
+    }
+
     /// <summary>Quem já foi para o arquivo frio continua com nome na crônica.</summary>
     [Fact]
     public void The_archived_dead_keep_their_names_in_the_chronicle()

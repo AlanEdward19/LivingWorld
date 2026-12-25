@@ -6,6 +6,7 @@ signal furniture_outdated ## #516: alguém se deitou numa cama que o motor pôs 
 
 const Grid := preload("res://Scenes/grid.gd")
 const WallPanels := preload("res://Scenes/wall_panels.gd")
+const InteriorCamera := preload("res://Scenes/interior_camera.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 const NpcFigure := preload("res://Scenes/npc_figure.gd")
@@ -34,6 +35,8 @@ const IDLE_ACTION := 5 ## #271: `ActionType.Idle` no contrato do motor: à toa n
 const BED_SIDE_M := 0.27 ## #315: dois na mesma cama de casal: cada um deita no seu lado (o de menor id à esquerda), a esta distância do meio
 const ANCHOR_REACH := 1.2 ## #589: unidades além da meia diagonal da peça: até onde as peças contam para o corpo em uso (a mesa da cadeira, o vaso ao lado)
 const WALK_MPS := 1.4 ## #627: o passo de referência do motor (`WorldScale.ReferenceWalkMps`), sem o relógio do NpcRenderer
+const FLOOR_TOP := 0.004 ## #592: o topo do piso desenhado (células): no plano em que o corpo pisa e o móvel assenta (estava 6 cm acima e comia as solas e o tapete)
+const FLOOR_SLAB := 0.04 ## espessura do piso (células)
 const USE_EDGE := 0.04 ## células: o lugar do uso fica dentro da pegada da peça com esta folga (a mesma conta do motor, ObjectUsage)
 const SOCIAL_SIDE := 0.6 ## células: quanto o corpo que ninguém conduz fica ao lado do outro quando os dois caem na mesma célula (0,9 m)
 
@@ -84,7 +87,7 @@ var _span := 0.0
 var _plans: Dictionary = {} ## nível -> {célula local: material} (a planta do motor, para saber se uma célula é parede)
 var _panels: Dictionary = {} ## nível -> [Rect2] painéis finos de parede (células absolutas) para a colisão do corpo (#226)
 var _view_dir := Vector3.ZERO
-var beside_of: Callable = func(_id: int) -> Dictionary: return {} ## #913: o palco liga: as células de outros prédios em volta deste (absolutas)
+var beside_of: Callable = func(_id: int) -> Dictionary: return {} ## #913: o palco liga: as janelas que os prédios colados tapam (`party_walls.gd`, `blind`: (célula absoluta, lado) -> primeiro andar livre)
 var _beside: Dictionary = {} ## as da casa aberta, lidas uma vez ao abrir
 var _tint: Dictionary = {} ## célula local -> cor do piso do cômodo (#226: só apresentação: o cômodo e o tipo são do motor)
 var _paint_floor: Dictionary = {} ## #264: "andar|x|y" -> cor que o morador deu ao piso (o motor diz; o cliente só pinta)
@@ -126,6 +129,9 @@ func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: 
 	_clear()
 	visible = true
 	origin = p_origin
+	position.y = Grid.lift_of(p_origin) # #308: a casa em foco é montada no plano e fica no patamar do lote
+	if _adopted != null and is_instance_valid(_adopted): # #1243: o corpo é adotado antes de a casa ter a altura dela: sobe ou desce com ela
+		place_guided(int(_adopted.get_meta("floor", 0)))
 	_beside = beside_of.call(int(info.get("building", -1)))
 	_labels = labels
 	floor_count = int(info.floors)
@@ -163,7 +169,7 @@ func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: 
 		mesh.size = Vector3(Grid.CELL, 0.1, Grid.CELL)
 		slab.mesh = mesh
 		slab.material_override = _material(Color("8a4b3c"))
-		slab.position = Grid.to_world(cell)
+		slab.position = Grid.flat(cell)
 		roof.add_child(slab)
 		var lid := MeshInstance3D.new()
 		var lid_mesh := BoxMesh.new()
@@ -171,7 +177,7 @@ func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: 
 		lid.mesh = lid_mesh
 		lid.material_override = _material(Color("c8bba2"))
 		lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # o forro não escurece a casa: o sol segue o do mundo
-		lid.position = Grid.to_world(cell)
+		lid.position = Grid.flat(cell)
 		ceiling.add_child(lid)
 	add_child(roof)
 	add_child(ceiling)
@@ -303,7 +309,7 @@ func _footprint_center(factory, piece_id: String, yaw: float) -> Vector2:
 func _add_object(factory, piece_id: String, variation: int, cell: Vector2i, parent: Node3D, yaw: float = 0.0) -> Node3D:
 	var node: Node3D = factory.build(piece_id, variation)
 	var center := _footprint_center(factory, piece_id, yaw)
-	node.position += Grid.to_world(cell) + Vector3(center.x, 0.0, center.y) * Grid.CELL
+	node.position += Grid.flat(cell) + Vector3(center.x, 0.0, center.y) * Grid.CELL
 	node.rotation.y = yaw
 	parent.add_child(node)
 	var light: Dictionary = factory.light_of(piece_id)
@@ -430,7 +436,7 @@ static func _relative(node: Node, root: Node) -> Transform3D:
 
 func _register_point(piece_id: String, cell: Vector2i, parent: Node3D, center: Vector2 = Vector2.ZERO) -> void:
 	var level := int(parent.get_parent().position.y / Grid.floor_height()) if parent.get_parent() is Node3D else 0
-	object_points.append({"id": piece_id, "level": level, "position": Grid.to_world(cell, level * Grid.floor_height() + 0.35) + Vector3(center.x, 0.0, center.y) * Grid.CELL})
+	object_points.append({"id": piece_id, "level": level, "position": Grid.flat(cell, position.y + level * Grid.floor_height() + 0.35) + Vector3(center.x, 0.0, center.y) * Grid.CELL})
 
 
 ## Peças do andar visível (para a seleção): [{id, level, position}].
@@ -448,7 +454,7 @@ func _register_slot(piece_id: String, cell: Vector2i, yaw: float, level: int, ce
 	if not _use_slots.has(piece_id):
 		_use_slots[piece_id] = []
 	# #266: o ponto de uso é medido a partir do centro da pegada (o corpo deita no meio da cama de duas células)
-	_use_slots[piece_id].append({"base": Grid.to_world(cell, level * Grid.floor_height()) + Vector3(center.x, 0.0, center.y) * Grid.CELL, "yaw": yaw, "level": level, "fx": fx,
+	_use_slots[piece_id].append({"base": Grid.flat(cell, level * Grid.floor_height()) + Vector3(center.x, 0.0, center.y) * Grid.CELL, "yaw": yaw, "level": level, "fx": fx,
 		"cells": FurnitureFootprint.cells(cell, _footprints.get(piece_id, Vector2i(1, 1)), roundi(rad_to_deg(yaw))) if planned else []}) # #516: só a peça que o motor pôs diz quem está nela
 
 
@@ -461,7 +467,7 @@ func _add_piece(piece_id: String, cell: Vector2i, parent: Node3D) -> void:
 	mesh.size = Vector3(size[0], size[1], size[2])
 	node.mesh = mesh
 	node.material_override = _material(Color(String(spec.color)))
-	node.position = Grid.to_world(cell, size[1] / 2.0)
+	node.position = Grid.flat(cell, size[1] / 2.0)
 	parent.add_child(node)
 	_register_point(piece_id, cell, parent)
 	_register_piece(node)
@@ -474,13 +480,13 @@ func _add_cell(parent: Node3D, entry: Dictionary, level: int) -> void:
 	var mesh := BoxMesh.new()
 	match material:
 		WALL_STONE, WALL_WOOD: # #226: a parede é painel fino (ver _add_panels); a célula dela é piso útil, como o resto do cômodo
-			mesh.size = Vector3(Grid.CELL, 0.08, Grid.CELL)
+			mesh.size = Vector3(Grid.CELL, FLOOR_SLAB, Grid.CELL)
 			node.material_override = _floor_material(Vector2i(int(entry.cell.x), int(entry.cell.y)), level)
-			node.position = Grid.to_world(cell, 0.0)
+			node.position = Grid.flat(cell, FLOOR_TOP - FLOOR_SLAB / 2.0)
 		STAIR: # #222: degraus que sobem até o andar de cima (antes um bloco chato)
-			mesh.size = Vector3(Grid.CELL, 0.06, Grid.CELL)
+			mesh.size = Vector3(Grid.CELL, FLOOR_SLAB, Grid.CELL)
 			node.material_override = _material(Color("c9b896"), "planks")
-			node.position = Grid.to_world(cell, 0.0)
+			node.position = Grid.flat(cell, FLOOR_TOP - FLOOR_SLAB / 2.0)
 			var steps := 6
 			for k in steps:
 				var step := MeshInstance3D.new()
@@ -489,16 +495,16 @@ func _add_cell(parent: Node3D, entry: Dictionary, level: int) -> void:
 				box.size = Vector3(Grid.CELL * 0.85, rise * (k + 1), Grid.CELL / float(steps))
 				step.mesh = box
 				step.material_override = _material(Color("b08a5a"), "wood")
-				step.position = Grid.to_world(cell, rise * (k + 1) / 2.0) + Vector3(0, 0, -Grid.CELL / 2.0 + Grid.CELL / float(steps) * (k + 0.5))
+				step.position = Grid.flat(cell, rise * (k + 1) / 2.0) + Vector3(0, 0, -Grid.CELL / 2.0 + Grid.CELL / float(steps) * (k + 0.5))
 				parent.add_child(step)
 		DOOR: # #226: a célula da porta é piso inteiro (a abertura e a verga ficam na aresta, ver _add_panels)
-			mesh.size = Vector3(Grid.CELL, 0.06, Grid.CELL)
+			mesh.size = Vector3(Grid.CELL, FLOOR_SLAB, Grid.CELL)
 			node.material_override = _material(Color("8a6a43"), "planks")
-			node.position = Grid.to_world(cell, 0.0)
+			node.position = Grid.flat(cell, FLOOR_TOP - FLOOR_SLAB / 2.0)
 		_:
-			mesh.size = Vector3(Grid.CELL, 0.08, Grid.CELL)
+			mesh.size = Vector3(Grid.CELL, FLOOR_SLAB, Grid.CELL)
 			node.material_override = _floor_material(Vector2i(int(entry.cell.x), int(entry.cell.y)), level)
-			node.position = Grid.to_world(cell, 0.0)
+			node.position = Grid.flat(cell, FLOOR_TOP - FLOOR_SLAB / 2.0)
 	node.mesh = mesh
 	parent.add_child(node)
 
@@ -644,7 +650,7 @@ func _add_panels(parent: Node3D, plan: Dictionary, level: int, walls: Array, doo
 		lintel.layers = 1 | LAMP_SHADOW_LAYER
 		parent.add_child(lintel)
 		var lintel_cell: Vector2i = origin + Vector2i(opening.cell)
-		_walls.append({"node": lintel, "mesh": top, "cell": lintel_cell, "lintel": true})
+		_walls.append({"node": lintel, "mesh": top, "cell": lintel_cell, "lintel": true, "level": level})
 	for panel in WallPanels.panels(walls, plan):
 		var rect: Rect2 = panel.rect
 		var absolute := Rect2(Vector2(origin) + rect.position, rect.size)
@@ -670,17 +676,18 @@ func _add_panels(parent: Node3D, plan: Dictionary, level: int, walls: Array, doo
 		trim.position = Vector3(node.position.x, trim_box.size.y / 2.0, node.position.z)
 		parent.add_child(trim)
 		var panes := _add_window(parent, panel, level, center, box.size)
-		_walls.append({"node": node, "mesh": box, "cell": cell, "edge": node.position - Grid.to_world(cell, wall_height() / 2.0), "trim": trim, "panes": panes})
+		_walls.append({"node": node, "mesh": box, "cell": cell, "edge": node.position - Grid.flat(cell, wall_height() / 2.0), "trim": trim, "panes": panes, "level": level})
 	_panels[level] = rects
 
 
 ## #306: a janela vista de dentro, na parede de fora, no mesmo lugar da fachada (mesma regra de building_renderer.gd: célula, andar e lado): o vidro
-## mostra o céu da hora do motor (`set_daylight`). #913: a parede colada a outro prédio é cega, como na fachada. Devolve o vidro e o peitoril (somem com a parede baixa, ficam translúcidos com ela).
+## mostra o céu da hora do motor (`set_daylight`). #913, #965: onde o prédio colado cobre a janela não há nenhuma, como na fachada. Devolve o vidro e o peitoril (somem com a parede baixa, ficam translúcidos com ela).
 func _add_window(parent: Node3D, panel: Dictionary, level: int, center: Vector2, size: Vector3) -> Array:
 	var outward: Vector2i = panel.get("outward", Vector2i.ZERO)
 	if outward == Vector2i.ZERO or Scenery.cell_hash(origin + Vector2i(panel.cell), level * 4 + DIRS.find(outward) + 11) >= 0.5:
 		return []
-	if _beside.has(origin + Vector2i(panel.cell) + outward):
+	var cell := origin + Vector2i(panel.cell)
+	if level < int(_beside.get(Vector4i(cell.x, cell.y, outward.x, outward.y), 0)):
 		return []
 	var pane := Grid.units(Grid.window_meters)
 	var thickness: float = size.x if outward.x != 0 else size.z
@@ -838,7 +845,7 @@ func open_direction(from: Vector2, heading: Vector2) -> Vector2:
 
 ## #227: a caixa do andar visível no mundo (a câmera do jogador não sai dela) e as caixas dos painéis finos desse andar.
 func floor_box() -> AABB:
-	var base := current_floor * Grid.floor_height()
+	var base := position.y + current_floor * Grid.floor_height()
 	return AABB(Vector3(_bounds.position.x * Grid.CELL, base, _bounds.position.y * Grid.CELL),
 		Vector3(_bounds.size.x * Grid.CELL, Grid.floor_height(), _bounds.size.y * Grid.CELL))
 
@@ -846,7 +853,7 @@ func floor_box() -> AABB:
 ## #268: as caixas dos cômodos do andar visível (a planta do motor: o retângulo que cobre as células de cada um), no mesmo espaço de `floor_box`.
 func room_boxes() -> Array:
 	var out: Array = []
-	var base := current_floor * Grid.floor_height()
+	var base := position.y + current_floor * Grid.floor_height()
 	for rect: Rect2 in _room_rects.get(current_floor, []):
 		out.append(AABB(Vector3(rect.position.x * Grid.CELL, base, rect.position.y * Grid.CELL), Vector3(rect.size.x * Grid.CELL, Grid.floor_height(), rect.size.y * Grid.CELL)))
 	return out
@@ -854,7 +861,7 @@ func room_boxes() -> Array:
 
 func wall_boxes() -> Array:
 	var out: Array = []
-	var base := current_floor * Grid.floor_height()
+	var base := position.y + current_floor * Grid.floor_height()
 	for rect: Rect2 in _panels.get(current_floor, []):
 		out.append(AABB(Vector3(rect.position.x * Grid.CELL, base, rect.position.y * Grid.CELL), Vector3(rect.size.x * Grid.CELL, wall_height(), rect.size.y * Grid.CELL)))
 	return out
@@ -966,7 +973,7 @@ func set_floor(level: int) -> void:
 ## #227: o forro aparece só com o jogador dentro e a câmera abaixo dele; de cima (maquete ou câmera alta) some e a casa se vê aberta.
 func update_ceiling(camera_y: float) -> void:
 	if ceiling != null:
-		ceiling.visible = immersive and camera_y < ceiling.position.y
+		ceiling.visible = immersive and camera_y < position.y + ceiling.position.y # #308: a câmera vem em altura do mundo; a casa, no patamar do lote
 
 
 const FADE_WALL_NEAR := 0.5 ## unidades: parede mais perto que isto da câmera some; some por inteiro e volta opaca até FADE_WALL_FAR
@@ -980,6 +987,8 @@ const WALL_MODE_TEXT := ["Paredes: cortadas do lado da câmera", "Paredes: intei
 var wall_mode := WALLS_CUT
 var _last_fade_at := Vector3(INF, INF, INF)
 var _last_chest := Vector3(INF, INF, INF)
+var also_seen: Node3D = null ## #665: quem conversa com o corpo: parede e móvel entre a câmera e ele também ficam translúcidos
+var _last_also := Vector3.INF
 const WALL_BETWEEN := 0.88 ## `transparency` da parede entre a câmera e o corpo
 const CUT_BEHIND_COS := -0.35 ## #453: no corte, a parede fica inteira só se o ponto dela mais perto do corpo está atrás dele (cosseno corpo→parede × corpo→câmera abaixo disto)
 const CUT_HYSTERESIS := 0.12 ## e a parede que já caiu só volta inteira com esta folga a mais (andar rente a ela não a faz piscar)
@@ -1005,7 +1014,32 @@ func wall_is_low(at: Vector3, chest: Vector3, wall: Dictionary, was_low: bool = 
 	var side := _cut_cos(at, chest, wall)
 	if is_nan(side):
 		return false
+	if _cut_room.size != Vector2.ZERO and int(wall.get("level", -1)) == current_floor and not _edges_room(wall, _cut_room):
+		return true
 	return side > CUT_BEHIND_COS - (CUT_HYSTERESIS if was_low else 0.0)
+
+
+## #517: o cômodo do corpo (planta em unidades; vazio na casa de um cômodo só, que não tem vizinho). A parede de pé é a dele: a do cômodo vizinho, vista
+## por cima da parede do fundo, tapava até metade da tela numa casa de cômodos de 3 m.
+var _cut_room := Rect2()
+const ROOM_EDGE := 0.2 ## unidades: a parede do cômodo fica a até isto da caixa dele (painel no meio da aresta)
+const ROOM_SHARE := 0.4 ## e corre ao lado dele por mais que isto (a do vizinho só encosta a ponta)
+
+
+func _room_of(chest: Vector3) -> Rect2:
+	var rooms := room_boxes()
+	if chest == Vector3.INF or rooms.size() < 2:
+		return Rect2()
+	var room := InteriorCamera.focus(chest, [-1, rooms[0], rooms[0], [], true, rooms])
+	return Rect2(room.position.x, room.position.z, room.size.x, room.size.z)
+
+
+static func _edges_room(wall: Dictionary, room: Rect2) -> bool:
+	var node: Node3D = wall.node
+	var size: Vector3 = (wall.mesh as BoxMesh).size
+	var plan := Rect2(node.position.x - size.x * 0.5, node.position.z - size.z * 0.5, size.x, size.z)
+	var shared := plan.intersection(room.grow(ROOM_EDGE))
+	return maxf(shared.size.x, shared.size.y) > ROOM_SHARE
 
 
 ## #453: cosseno (no plano do chão) entre corpo→câmera e corpo→ponto da parede mais perto dele, com a componente pela espessura da parede de no
@@ -1082,12 +1116,19 @@ func update_near(camera_pos: Vector3) -> void:
 	if _adopted != null and is_instance_valid(_adopted) and _adopted.is_inside_tree():
 		chest = to_local(_adopted.global_position) + Vector3(0, wall_height() * 0.55, 0)
 	var feet := chest - Vector3(0, wall_height() * 0.5, 0) if chest != Vector3.INF else Vector3.INF
+	var also := Vector3.INF
+	if chest != Vector3.INF and is_instance_valid(also_seen) and also_seen.is_inside_tree():
+		also = to_local(also_seen.global_position) + Vector3(0, wall_height() * 0.55, 0)
+	var also_feet := also - Vector3(0, wall_height() * 0.5, 0) if also != Vector3.INF else Vector3.INF
+	var same_also: bool = also == _last_also or (also != Vector3.INF and _last_also != Vector3.INF and also.distance_to(_last_also) < 0.01)
 	var same_chest: bool = (chest == Vector3.INF and _last_chest == Vector3.INF) \
 		or (chest != Vector3.INF and _last_chest != Vector3.INF and _last_chest.distance_to(chest) < 0.01)
-	if same_chest and _last_fade_at.distance_to(at) < 0.01:
+	if same_chest and same_also and _last_fade_at.distance_to(at) < 0.01:
 		return
 	_last_fade_at = at
 	_last_chest = chest
+	_cut_room = _room_of(chest)
+	_last_also = also
 	for wall in _walls:
 		var node: MeshInstance3D = wall.node
 		if wall.get("lintel", false):
@@ -1097,17 +1138,20 @@ func update_near(camera_pos: Vector3) -> void:
 		_set_wall_low(wall, low)
 		var half: Vector3 = (wall.mesh as BoxMesh).size * 0.5
 		if low: # baixa e opaca: lê-se a planta e vê-se por cima; #453: só translúcida se ainda tapa os pés do corpo encostado nela
-			_wall_fade(wall, WALL_BETWEEN if feet != Vector3.INF and _segment_hits_box(at, feet, node.position, half) else 0.0)
+			_wall_fade(wall, WALL_BETWEEN if (feet != Vector3.INF and _segment_hits_box(at, feet, node.position, half))
+				or (also != Vector3.INF and _segment_hits_box(at, also_feet, node.position, half)) else 0.0)
 			continue
 		var closest := Vector3(clampf(at.x, node.position.x - half.x, node.position.x + half.x), clampf(at.y, node.position.y - half.y, node.position.y + half.y),
 			clampf(at.z, node.position.z - half.z, node.position.z + half.z))
 		var fade := 1.0 - smoothstep(FADE_WALL_NEAR, FADE_WALL_FAR, closest.distance_to(at))
 		if chest != Vector3.INF and (_segment_hits_box(at, chest, node.position, half) or _segment_hits_box(at, feet, node.position, half)):
 			fade = maxf(fade, WALL_BETWEEN) # entre a câmera e o corpo: translúcida (não some: ainda se lê a planta)
+		if also != Vector3.INF and (_segment_hits_box(at, also, node.position, half) or _segment_hits_box(at, also_feet, node.position, half)):
+			fade = maxf(fade, WALL_BETWEEN)
 		if chest != Vector3.INF:
 			fade = maxf(fade, WALL_BETWEEN * _camera_side(at, chest, node.position))
 		_wall_fade(wall, fade)
-	_fade_pieces(at, chest)
+	_fade_pieces(at, chest, also)
 	if ceiling != null:
 		for lid in ceiling.get_children():
 			var node := lid as MeshInstance3D
@@ -1149,7 +1193,7 @@ static func _camera_side(at: Vector3, chest: Vector3, wall: Vector3) -> float:
 
 
 ## #250: móvel entre a câmera e o corpo (ou colado na câmera) fica translúcido como a parede; nada opaco cobre a tela.
-func _fade_pieces(at: Vector3, chest: Vector3) -> void:
+func _fade_pieces(at: Vector3, chest: Vector3, also: Vector3 = Vector3.INF) -> void:
 	for piece in _pieces:
 		var node: Node3D = piece.node
 		if not is_instance_valid(node):
@@ -1159,7 +1203,7 @@ func _fade_pieces(at: Vector3, chest: Vector3) -> void:
 		var local_at := inverse * at
 		var closest := Vector3(clampf(local_at.x, box.position.x, box.end.x), clampf(local_at.y, box.position.y, box.end.y), clampf(local_at.z, box.position.z, box.end.z))
 		var fade := 1.0 - smoothstep(FADE_WALL_NEAR, FADE_WALL_FAR, ((piece.xf as Transform3D) * closest).distance_to(at))
-		if chest != Vector3.INF and box.intersects_segment(local_at, inverse * chest) != null:
+		if (chest != Vector3.INF and box.intersects_segment(local_at, inverse * chest) != null) or (also != Vector3.INF and box.intersects_segment(local_at, inverse * also) != null):
 			fade = maxf(fade, WALL_BETWEEN)
 		if absf(fade - float(piece.fade)) > 0.01:
 			piece.fade = fade
@@ -1264,10 +1308,10 @@ func adopt_switched(id: int, actor: Node3D, level: int) -> void:
 	guide_body(id, actor, level)
 
 
-## O corpo adotado volta a ser só do mundo: ao chão do térreo (a altura que a casa deu some com ela).
+## O corpo adotado volta a ser só do mundo: ao chão de onde ele está (a altura que a casa deu some com ela).
 func release_guided() -> void:
 	if _adopted != null and is_instance_valid(_adopted):
-		_set_height(_adopted, 0.0)
+		_set_height(_adopted, Grid.lift_at(_adopted.position.x, _adopted.position.z)) # #1243: o da casa já não serve na encosta
 	_adopted = null
 	guided_id = -1
 
@@ -1275,7 +1319,7 @@ func release_guided() -> void:
 func place_guided(level: int) -> void:
 	if _adopted == null or not is_instance_valid(_adopted):
 		return
-	_set_height(_adopted, level * Grid.floor_height())
+	_set_height(_adopted, position.y + level * Grid.floor_height())
 	_adopted.set_meta("floor", level)
 
 
@@ -1311,6 +1355,8 @@ func set_occupants(occupants: Array) -> void:
 		var fresh: bool = actor == null
 		if actor == null:
 			actor = NpcFigure.create(self, id, cell, action, _labels, WorldStore.look_of(occupant.get("appearance")), figure_context)
+			actor.on_hills = false # #308: a casa já está no patamar do lote; dentro dela o chão é o piso
+			actor.position = Grid.flat(cell)
 			actor.set_detail(true) # #315: dentro da casa o corpo é o de perto (joelhos, cotovelos, rosto): sentar, deitar e as mãos no móvel
 			occupant_nodes[id] = actor
 		elif actor.spec.is_empty(): # o dado do motor chegou depois do boneco
@@ -1325,15 +1371,15 @@ func set_occupants(occupants: Array) -> void:
 		if actor.driven: # #226: o corpo do jogador anda pela posição fina (colisão nos painéis); a célula do motor só corrige o andar
 			actor.position.y = level * Grid.floor_height()
 		elif not body.is_empty():
-			bodies.append([actor, body, Grid.to_world(cell, level * Grid.floor_height()), fresh, entering])
+			bodies.append([actor, body, Grid.flat(cell, level * Grid.floor_height()), fresh, entering])
 		else:
-			var arriving: bool = use.active and not fresh and is_nan(actor.rest_yaw) and actor.position.distance_to(use.position) < 2.5
+			var arriving: bool = use.active and not fresh and is_nan(actor.rest_yaw) and actor.position.distance_to(use.position) < 2.5 and _same_level(actor, use.position)
 			# #627: ainda a caminho da mesma peça (o retrato da casa chegou de novo no meio da ida): segue andando, não aparece nela
 			var on_the_way: bool = use.active and actor.is_moving() and actor._to.distance_to(use.position) < 0.02
 			if arriving: # #315: entra no uso andando até a peça; ao parar vira para onde ela manda e a pose mistura (sentar, deitar)
 				actor.glide_to(use.position, pace_seconds.call(id, actor.position, use.position))
 			elif not on_the_way:
-				actor.place(use.position if use.active else Grid.to_world(cell, level * Grid.floor_height()))
+				actor.place(use.position if use.active else Grid.flat(cell, level * Grid.floor_height()))
 				actor.rotation.y = use.facing if use.active else actor.rotation.y
 			actor.rest_yaw = use.facing if use.active else NAN
 			_fit_work(actor, cell, level, use.active)
@@ -1677,11 +1723,16 @@ func _body_of(occupant: Dictionary) -> Dictionary:
 	return {"pose": String(body.pose), "with": int(body.with) if body.get("with") != null else -1}
 
 
+## #600: o corpo está no andar do ponto `at`? De outro andar ele não desliza até lá (atravessaria o piso): aparece no andar dele.
+static func _same_level(actor: Node3D, at: Vector3) -> bool:
+	return absf(actor.position.y - at.y) < Grid.floor_height() * 0.5
+
+
 ## #320: quem caiu fica no chão onde estava (sem saltar para o meio da célula, virado como vinha); quem acode se ajoelha ao lado do peito de
 ## quem caiu (pelo lado em que chegou), de frente para ele, e chega andando. Sem o caído à vista, ajoelha na própria célula.
 func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, entering: bool) -> void:
 	if body.pose != "kneel":
-		if fresh or Vector2(actor.spot().x - spot.x, actor.spot().z - spot.z).length() > 0.75:
+		if fresh or not _same_level(actor, spot) or Vector2(actor.spot().x - spot.x, actor.spot().z - spot.z).length() > 0.75:
 			actor.place(spot)
 		if entering or fresh:
 			actor.glide_to(actor.spot(), 0.05) # para onde está (a passada em curso não continua)
@@ -1690,7 +1741,7 @@ func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, en
 	var other: Node3D = occupant_nodes.get(int(body.with))
 	if other == null and int(body.with) == guided_id:
 		other = _adopted
-	if other == null or not is_instance_valid(other) or absf(other.position.y - spot.y) > 0.5:
+	if other == null or not is_instance_valid(other) or absf(to_local(other.global_position).y - spot.y) > 0.5: # #1243: o corpo do jogador é do mundo; o lugar, da casa
 		if fresh:
 			actor.place(spot)
 		actor.rest_yaw = actor.rotation.y if is_nan(actor.rest_yaw) else actor.rest_yaw
@@ -1703,7 +1754,7 @@ func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, en
 	actor.rest_yaw = atan2(chest.x - at.x, chest.z - at.z)
 	if actor.spot().distance_to(at) < 0.02 or (actor.is_moving() and actor._to.distance_to(at) < 0.02):
 		return
-	if not fresh and actor.veil == null and actor.position.distance_to(at) < 2.5:
+	if not fresh and actor.veil == null and actor.position.distance_to(at) < 2.5 and _same_level(actor, at):
 		actor.glide_to(at, pace_seconds.call(actor.npc_id, actor.position, at)) # vai acudir no passo dele
 	else:
 		actor.place(at)
@@ -1812,7 +1863,7 @@ func set_view_direction(direction: Vector3) -> void:
 	_view_dir = flat
 	for wall in _walls:
 		var cell: Vector2i = wall.cell
-		var offset := Grid.to_world(cell) + Vector3(wall.get("edge", Vector3.ZERO)) * 2.0 - _center
+		var offset := Grid.flat(cell) + Vector3(wall.get("edge", Vector3.ZERO)) * 2.0 - _center
 		var near: bool = not immersive and offset.dot(flat) > 0.4
 		var wall_node: Node3D = wall.node
 		if wall.get("lintel", false): # a verga some no lado cortado (a parede ali está na altura do joelho)

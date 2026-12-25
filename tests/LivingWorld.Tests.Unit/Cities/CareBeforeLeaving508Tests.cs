@@ -51,7 +51,7 @@ public class CareBeforeLeaving508Tests
     {
         var run = Couple(body: false, 7, seed, edit);
         var tomas = run.World.Npcs.Single(n => n.Name == "Seu Tomás");
-        var square = new CellCoord(12, 12);
+        var square = run.World.Cities.First().Location; // #468: o largo de cada mapa (era a célula fixa do antigo)
         var perDay = new Dictionary<long, int>();
         var at = new Dictionary<NpcId, CellCoord>();
         var arrived = new Dictionary<NpcId, long>();
@@ -62,8 +62,8 @@ public class CareBeforeLeaving508Tests
             foreach (var npc in world.Npcs)
             {
                 if (!npc.IsAlive) continue;
-                var here = npc.CurrentLocation;
                 bool known = at.TryGetValue(npc.Id, out var before);
+                var here = SquareOutingTurnedBack493Tests.StillAt(square, before, npc.CurrentLocation);
                 at[npc.Id] = here;
                 if (!known || before == here) continue;
                 if (npc == tomas && (here == square || before == square))
@@ -101,7 +101,7 @@ public class CareBeforeLeaving508Tests
             (i % 2 == 0 ? with : without)[k] = Square(seeds[k % n], r =>
             {
                 if (i % 2 != 0) WithoutWorth(r);
-                if (k >= n) SandboxFixtures.WithoutMealsOut349(r);
+                if (k >= n) SandboxFixtures.WithoutMaking304(SandboxFixtures.WithoutMealsOut349(r)); // #304: o mundo em que foi medido também não inventava
                 SandboxFixtures.WithoutFoodKinds505(r);
             });
         });
@@ -121,13 +121,16 @@ public class CareBeforeLeaving508Tests
         int with = 0, without = 0;
         foreach (ulong seed in new[] { 99UL, 275UL, 11UL, 279UL })
         {
-            var kept = SquareOutingTurnedBack493Tests.Square(seed, 56, r => SandboxFixtures.WithoutFoodKinds505(r));
-            var free = SquareOutingTurnedBack493Tests.Square(seed, 56, r => { WithoutWorth(r); SandboxFixtures.WithoutFoodKinds505(r); });
+            var kept = SquareOutingTurnedBack493Tests.Square(seed, 56, r => Scene(r));
+            var free = SquareOutingTurnedBack493Tests.Square(seed, 56, r => { WithoutWorth(r); Scene(r); });
             Assert.True(kept.WorstDay <= 4, $"com o dado, pior dia da semente {seed}: {kept.WorstDay} idas e voltas ao largo");
             with += kept.QuickReturns;
             without += free.QuickReturns;
         }
 
         Assert.True(without > with, $"sem o dado o vaivém do vaso e do café volta: {without} contra {with}"); // controle: é o worthMin que segura a saída
+
+        // #1027: sem quem venda na feira nem o passeio nela, o mundo em que o controle foi achado (a manhã de sábado passa a ter outra saída)
+        static void Scene(JsonObject root) { SandboxFixtures.WithoutFoodKinds505(root); SandboxFixtures.WithoutFairSellers(root); }
     }
 }

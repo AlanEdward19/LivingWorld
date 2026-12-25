@@ -358,6 +358,28 @@ public class SpatialSettlementFoundingSystemTests
             LivingWorld.Simulation.Population.Naming.Honor.OwnOf(world, head.Id.Value, world.CurrentDate.TotalHours), 3);
     }
 
+    /// <summary>#827: sem o feito do fundador a fundação não vai ao log, e a cidade a conta assim mesmo.</summary>
+    [Fact]
+    public void HandleEvent_lets_the_new_city_tell_its_founding_even_when_the_log_does_not_have_it()
+    {
+        var map = MapGenerator.Generate(912, width: 300, height: 300, regionSize: 300, TinyCatalog, TinyCostWeights, []).Value!;
+        var world = new WorldState(
+            ScenarioRunner.DefaultCalendar, 912, map, ScenarioRunner.DefaultPopulationCatalog,
+            ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules,
+            ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules, cityRules: MakeRules(), historyRules: HistoryRules.Default);
+        var (motherCity, overflow) = SeedOneOverflowBuilding(world);
+        world.AddNpc(MakeNpc(world, 1, overflow.Position!.Value));
+        var system = new SpatialSettlementFoundingSystem();
+        system.Tick(world, MakeCtx(world));
+        var sink = new RecordingSink();
+
+        system.HandleEvent(world, new TickContext(world, world.Rng, world.Scheduler, sink), Assert.Single(world.PendingEvents));
+
+        Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.SettlementFounded);
+        var fact = Assert.Single(world.Facts, f => f.Kind == WorldEventKind.SettlementFounded);
+        Assert.Equal(world.Cities.Single(c => c.Id != motherCity.Id).Id, fact.Location);
+    }
+
     /// <summary>Repro da fundação a partir de overflow: a posição corrente identifica a família
     /// fundadora mesmo quando sua residência ainda aponta para a cidade-mãe. Ao fundar, residência
     /// e workplace contidos no cluster precisam acompanhar a família para não puxá-la de volta.</summary>

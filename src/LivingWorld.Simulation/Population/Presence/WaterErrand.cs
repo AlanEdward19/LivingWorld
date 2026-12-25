@@ -174,7 +174,8 @@ internal static class WaterErrand
         return Among(dry: false) ?? Among(dry: true);
 
         (Household, Npc)? Among(bool dry) => near.First(at,
-            other => !other.IsEmpty && !other.IsHomeless && (other.Id != home.Id || outside) && Spare(world, other) <= 0 == dry,
+            other => !other.IsEmpty && !other.IsHomeless && (other.Id != home.Id || outside) && Spare(world, other) <= 0 == dry
+                && LivingWorld.Simulation.Invention.Messages.Notices(world, at, other.Location), // #187: quem mora longe demais não nota a criança ou o doente com sede
             from => HasWaterToGive(world, from) && BearerOf(world, from, except: passed) is { } bearer && Hours(world, from.Location, at) <= reach
                 ? (from, bearer) : ((Household, Npc)?)null);
     }

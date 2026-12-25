@@ -19,7 +19,7 @@ public readonly record struct InventionMind(
 /// <summary>Tudo o que a invenção guarda no mundo (canônico, ADR-0014): designs vivos em ordem de nascimento, lápides, quem sabe o
 /// quê (ordenado por pessoa e design), instâncias e as mentes ocupadas com o problema (ordenadas por pessoa). Sem nada no tick 0:
 /// o cenário não tem bloco de designs. Os índices são derivados e reconstruídos ao mudar.</summary>
-public sealed class InventionLedger
+public sealed partial class InventionLedger
 {
     public List<Design> Designs { get; init; } = [];
     public List<DesignTombstone> Tombstones { get; init; } = [];
@@ -145,6 +145,9 @@ public sealed class InventionLedger
     public List<PrototypeWork>? Prototypes { get; set; }
 
     internal void TouchPrototypes() => Version++;
+    /// <summary>#187: recados, códigos e quem espera. Nulo até o primeiro recado.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SignalLedger? Signals { get; set; }
 
     /// <summary>AD-185: quem saiu para buscar água (ordenado por pessoa): a casa, a fonte, quando saiu e se já volta carregado. Nulo
     /// enquanto ninguém foi: o snapshot antigo abre igual.</summary>
@@ -461,7 +464,8 @@ public sealed class InventionLedger
     internal byte FunctionOf(int designId)
     {
         if (HaulDesigns is { Count: > 0 } haul && haul.BinarySearch(designId) >= 0) return 2;
-        return CarryDesigns.Count > 0 && CarryDesigns.BinarySearch(designId) >= 0 ? (byte)1 : (byte)0;
+        if (CarryDesigns.Count > 0 && CarryDesigns.BinarySearch(designId) >= 0) return 1;
+        return Signals is { Designs.Count: > 0 } signals && signals.Designs.BinarySearch(designId) >= 0 ? SignalInvention.Function : (byte)0; // #187
     }
 
     internal void MarkHaulDesign(int designId)
@@ -804,7 +808,7 @@ public sealed class InventionLedger
         Version++;
     }
 
-    /// <summary>#176: o material guardado de uma casa que acabou passa para <paramref name="to"/>; sem ninguém (0), perde-se. Devolve
+    /// <summary>#176: o material guardado de uma casa que acabou passa para <paramref name="to"/>; sem ninguém (-1), perde-se. Devolve
     /// os gramas perdidos.</summary>
     internal long MoveStored(long from, long to)
     {
@@ -812,7 +816,7 @@ public sealed class InventionLedger
         foreach (var row in Stored.Where(r => r.HouseholdId == from).ToList())
         {
             Store(from, row.MaterialId, -row.Grams);
-            if (to > 0) Store(to, row.MaterialId, row.Grams);
+            if (to >= 0) Store(to, row.MaterialId, row.Grams);
             else lost += row.Grams;
         }
         return lost;
@@ -900,7 +904,16 @@ public sealed class InventionLedger
     {
         int i = CarriedIndex(npcId, int.MinValue);
         for (i = i >= 0 ? i : ~i; i < Carried.Count && Carried[i].NpcId == npcId; i++)
-            if (Carried[i].Owner != Hands.Pack) return i;
+            if (Carried[i].Owner != Hands.Pack && !Hands.IsLaid(Carried[i].Owner)) return i;
+        return -1;
+    }
+
+    /// <summary>#1228: a primeira linha do que a pessoa deixou pousado em casa, ou -1.</summary>
+    internal int LaidIndex(long npcId)
+    {
+        int i = CarriedIndex(npcId, int.MinValue);
+        for (i = i >= 0 ? i : ~i; i < Carried.Count && Carried[i].NpcId == npcId; i++)
+            if (Hands.IsLaid(Carried[i].Owner)) return i;
         return -1;
     }
 
@@ -929,7 +942,7 @@ public sealed class InventionLedger
         long grams = 0;
         var span = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(Carried);
         for (; i < span.Length && span[i].NpcId == npcId; i++)
-            grams += (long)span[i].Quantity * rules.UnitGramsOf(span[i].ResourceId);
+            if (!Hands.IsLaid(span[i].Owner)) grams += (long)span[i].Quantity * rules.UnitGramsOf(span[i].ResourceId);
         return grams;
     }
 
@@ -944,7 +957,7 @@ public sealed class InventionLedger
     public long CarriedTotal(int resourceId)
     {
         long total = 0;
-        foreach (var load in Carried) if (load.ResourceId == resourceId && load.Owner != Hands.Work) total += load.Quantity; // o material de obra já saiu da conta ao ser pego
+        foreach (var load in Carried) if (load.ResourceId == resourceId && Hands.Kind(load.Owner) != Hands.Work) total += load.Quantity; // o material de obra já saiu da conta ao ser pego
         return total;
     }
 
@@ -1113,8 +1126,16 @@ public sealed class InventionTally
     public long AloneAway, AloneContent, AloneNotLonely, AloneNowhere;
     // AD-185: buscar água andando (idas, chegadas em casa com água, unidades trazidas, goles na fonte, idas pela sede urgente,
     // idas de quem tem emprego, socorro de água a casa sem quem busque e unidades dele)
+    /// <summary>#194: horas de rota (ida e volta) das idas de água que chegaram em casa.</summary>
+    public double WaterRouteHours;
     public long WaterTrips, WaterTripsHome, WaterUnitsHome, DrankAtSource, WaterTripsByThirst, WaterTripsByEmployed;
     public long WaterAidGiven, WaterAidUnits;
     // #196: horas de gente na bancada, protótipos largados (morte, mudança, meses sem hora) e quem viu a peça sendo feita
     public long BenchHours, BenchesAbandoned, BenchSightings;
+    // #179: saídas de casa por meio (carro à mão, animal de carga, carro com animal), g × km levados com um meio, frete, rebanho e conserto
+    public long HandcartTrips, PackAnimalTrips, TeamTrips, MeansKmGrams;
+    public long FreightOrdered, FreightTrips, FreightUnits, FreightNoCarrier, FreightDropped;
+    public long AnimalsBorn, AnimalsDied, AnimalsStarved, AnimalsSold, VehicleRepairs;
+    // #187: recados a pé e por peça, e a invenção do meio
+    public long MessagesOnFoot, MessagesByDesign, SignalAttempts, SignalFailures, SignalInventions, SignalTaught, SignalNoBase, SignalChain;
 }

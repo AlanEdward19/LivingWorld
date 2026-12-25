@@ -10,8 +10,8 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   numa peça fina, ex.: o vidro do box); o macio (`kind` `fabric`/`leaf`: assento, colchão, folhagem) cede até **5 cm**. A água
   (`liquid`) não é sólida.
 - `clip_watch.gd` + passo `clipwatch:S[,rótulo[,pasta]]` do `--steps`: confere todo corpo de perto a cada quadro, imprime os casos
-  e captura o 1º quadro de cada um (na casa aberta, também os moradores que o mundo desenha no modo jogador). O jogo normal
-  nunca chama o detector.
+  e captura o 1º quadro de cada um (na casa aberta, também os moradores que o mundo desenha no modo jogador). O jogo normal não o chama.
+  Também acusa o corpo **sentado no ar** (`rest_gap`, #600): mais de 5 cm entre quem senta ou deita e o topo da peça sob o quadril.
 - Testes headless em `tests/test_no_clipping.gd` (falham na `main` antes do #589):
   - toda pose do catálogo × a peça em que ela se ancora × 4 corpos (adulto, adulta, idoso, criança);
   - andar e gestos na rua (nada abaixo do chão);
@@ -28,12 +28,14 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
 
 - `use_anchor.gd` mede as partes desenhadas perto do lugar do uso (`interior_view.anchor_boxes`, no referencial do uso:
   +z para a peça, metros). O ator guarda em `use_boxes`; o jogador recebe o mesmo no uso (`app._anchor_player`).
-- **Sentar** (`UseMotion._sit`): a pelve no topo medido do assento (o macio afunda `SINK_M`); o quadril avança o que falta para o
-  joelho passar da borda; as costas ficam fora do encosto (`_clear_back`). A canela pende: a perna do boneco é curta para móvel de
-  altura real (o pé só toca o chão onde alcança).
-- **Deitar** (`lie`): o eixo do corpo no colchão medido, o travesseiro inclina a cabeça, a cabeceira empurra o corpo. A cama
-  própria do NPC e a de doente são medidas do mesmo jeito (`UseAnchor.measure_own`; colchão e travesseiro são tecido, a coberta
-  por cima do corpo não é onde ele deita).
+- **Sentar** (`UseMotion._sit`): a pelve no topo medido do assento (o que cobre 25% do quadril, `SEAT_COVER`: a almofada solta não; o macio afunda `SINK_M`); o quadril avança o que falta para o
+  joelho passar da borda; as costas ficam fora do encosto (`_clear_back`). A sola fica no chão (#592): a perna
+  adulta tem a proporção real (coxa + canela = metade da altura) e, se o assento é alto para ela, o quadril vem para a beira e a coxa
+  desce até o pé pousar (`_perch`). A criança pequena fica com o pé pendurado.
+- **Deitar** (`bed_rest.gd`, #1249): quadril, ombros (até 2 cm), nuca, coxa, pé e mão (até 3) encostam no que está sob cada um. O
+  tronco fica no plano do colchão (até 8 graus) e quem dobra é o pescoço, até uns 25: na cabeça grande o travesseiro cede até 10 cm.
+  O corpo escorrega para os pés se os ombros caem num vão ou a cabeceira empurra. Na cama, sem chapéu e com o cabelo recolhido. A
+  cama própria e a de doente são medidas igual (`UseAnchor.measure_own`; a coberta por cima do corpo não é onde ele deita).
 - **Caído** (`_rest_on_floor`): o tronco girado encosta no piso pela malha; a nuca e o cabelo (maiores que as costas na criança)
   giram o mínimo no pescoço até pousar; de lado, a roda da saia assenta no apoio do tronco. **Dormir no chão** (#612): a mesma
   regra da cabeça (`UseMotion.rest_head`) e do tronco, guardada por ator até mudar a forma (`npc_actor.lying_rest`). **Ajoelhado**: o pé que gira ao ajoelhar sobe o que a malha do sapato pede já na transição.
@@ -53,6 +55,7 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
 
 ## Chão
 
+- O piso da casa é desenhado no plano em que o corpo pisa (`InteriorView.FLOOR_TOP`, #592); estava 6 cm acima e comia as solas.
 - Quando o rig (o corpo de perto) liga ou desliga, o desenho do outro esqueleto não fica até o LOD da pose (#564) posar de novo:
   a pelve baixa do rig sobre as pernas simples enfiava a coxa no chão por alguns quadros (`npc_actor._sync_rig`).
 - Com `ground_probe` (o chão medido), o corpo vai na altura média do chão entre os pés, o pé acha o mais alto do calcanhar à ponta,
@@ -94,7 +97,3 @@ Tudo é por corpo em uso ou por corpo andando com sonda: nada por NPC da cidade.
 rota sem desnível) o rig pula as consultas extras de chão do pé e da barra, e a saia só se assenta em quem a veste; em pé e andando
 no plano a saia solta não é recalculada nem reescrita no nó (#612), e a sonda e o uso são guardados na troca: a pose da multidão custa
 o de antes. Medida em `client-stress.sh --compare` (praça, Vila, Cidade, casa, stress) e no PR do #589.
-
-## Limites conhecidos
-
-- A perna curta do boneco não alcança o chão sentada em cadeira de altura real (o pé pende; não atravessa): #592.

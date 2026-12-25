@@ -7,13 +7,12 @@ python3 - <<'PY'
 import json, re, subprocess
 from pathlib import Path
 worker = Path('src/LivingWorld.Workers/bin/Release/net10.0/LivingWorld.Workers.dll')
-def hashes(seed, ticks):
-    return subprocess.check_output(['dotnet', str(worker), 'hash', str(seed), str(ticks)], text=True, encoding='utf-8').strip().split(';')
+def hashes(seed, ticks, scenario='default'):
+    return subprocess.check_output(['dotnet', str(worker), 'hash', str(seed), str(ticks), scenario], text=True, encoding='utf-8').strip().split(';')
 p = Path('tests/golden/world-hashes.json')
 entries = json.loads(p.read_text(encoding='utf-8'))
 for entry in entries:
-    assert entry['Scenario'] == 'default'
-    entry['CanonicalHash'] = hashes(entry['Seed'], entry['Ticks'])[0]
+    entry['CanonicalHash'] = hashes(entry['Seed'], entry['Ticks'], entry['Scenario'])[0]
 with open(p, 'w', encoding='utf-8', newline='\n') as fh: fh.write(json.dumps(entries, indent=2) + '\n')
 p = Path('tests/LivingWorld.Tests.Unit/Performance/OptimizationEquivalenceTests.cs')
 s = p.read_text(encoding='utf-8')
@@ -40,5 +39,7 @@ with open(p, 'w', encoding='utf-8', newline='\n') as fh: fh.write(json.dumps(bas
 PY
 # As trocas de ação por dia (20 sementes) são gravadas pelo próprio teste.
 LW_RECORD_ACTION_SWITCHES=1 bash scripts/test.sh --project longrunning --no-build --filter "FullyQualifiedName~Record_action_switches_baseline"
+# A taxa de colapso da história também: um evento novo de rotina já a muda.
+LW_RECORD_HISTORY_COLLAPSE=1 bash scripts/test.sh --scenarios --no-build --filter "FullyQualifiedName~Record_history_collapse_when_explicitly_requested"
 git --no-pager diff --stat -- tests/golden tests/baselines tests/LivingWorld.Tests.Unit/Performance/OptimizationEquivalenceTests.cs
 echo "Regravado. Explique no PR por que o mundo mudou (rules/tests.md) e confira: bash scripts/world-baselines.sh --no-build"

@@ -30,6 +30,9 @@ internal enum TheftTargetKind : byte
 
     /// <summary>Um objeto que dá poder, da casa de outra família (ADR-0073).</summary>
     Artifact = 6,
+
+    /// <summary>A comida que a cozinha do celeiro pôs para fora hoje, com a banca vazia (#191).</summary>
+    Barn = 7,
 }
 
 /// <summary>O que um furto pode levar: de quem (pessoa, casa, banca ou caixa de oficina, espólio no chão), o quê e quanto, e onde
@@ -216,6 +219,9 @@ internal static class Theft
             return new TheftTarget(TheftTargetKind.Stall, null, null, stall, foodId, units, 0, units * price, stall.Location);
         }
 
+        if (world.DearthRules?.Theft is { } worth && foodId == world.EconomyRules.FoodResourceId)
+            return WorthyFood(world, thief, worth, food, want, price); // #191
+
         var origin = HomeCell(world, thief);
         Household? house = null;
         int bestDistance = int.MaxValue;
@@ -228,6 +234,34 @@ internal static class Theft
         if (house is null) return null;
         long taken = Math.Min(want, house.Stock.GetValueOrDefault(food));
         return new TheftTarget(TheftTargetKind.House, world.FindNpc(house.Head), house, null, foodId, taken, 0, taken * price, house.Location);
+    }
+
+    /// <summary>#191: com a banca vazia, o furto que compensa: a despensa com folga (mais dias por morador que o limite da regra) ou a cozinha do celeiro,
+    /// pelo que se leva e pela distância. A casa tão pobre quanto a do ladrão não é alvo; sem nada que valha, não há furto.</summary>
+    private static TheftTarget? WorthyFood(WorldState world, Npc thief, DearthTheftRules rules, ResourceType food, long want, long price)
+    {
+        var origin = HomeCell(world, thief);
+        TheftTarget? best = null;
+        double bestScore = 0;
+        foreach (var h in world.Households)
+        {
+            if (h.City != thief.City || h.Id == thief.Household || h.IsEmpty) continue;
+            long stock = h.Stock.GetValueOrDefault(food);
+            if (stock < 1 || stock <= rules.WorthDays * h.Members.Count) continue;
+            long units = Math.Min(want, stock);
+            double score = units / (1.0 + Distance(origin, h.Location) / 20.0);
+            if (score > bestScore)
+                (best, bestScore) = (new TheftTarget(TheftTargetKind.House, world.FindNpc(h.Head), h, null, food.Id, units, 0, units * price, h.Location), score);
+        }
+        // o grão guardado fica trancado (quem o levasse comeria o que dura até a colheita); ao alcance está a comida que a cozinha põe para fora no dia
+        foreach (var farm in LivingWorld.Simulation.Economy.Relief.DearthKitchen.WithFoodOut(world, thief.City))
+        {
+            long units = Math.Min(Math.Min(want, rules.GranaryReach), LivingWorld.Simulation.Economy.Relief.DearthKitchen.FoodOut(world, farm));
+            double score = units * rules.GranaryAppeal / (1.0 + Distance(origin, farm.Location) / 20.0);
+            if (score > bestScore)
+                (best, bestScore) = (new TheftTarget(TheftTargetKind.Barn, null, null, farm, food.Id, units, 0, units * price, farm.Location), score);
+        }
+        return best;
     }
 
     /// <summary>A moeda guardada em casa: a casa (de outra família) cujo membro mais rico tem mais moeda, descontada a distância.</summary>
@@ -318,7 +352,8 @@ internal static class Theft
     {
         var rules = world.TheftRules;
         long tick = ctx.CurrentTick;
-        double success = rules.BaseSuccess * Math.Max(0.0, 1.0 - GuardsIn(world, thief.City) * rules.GuardEffect);
+        double success = rules.BaseSuccess * Math.Max(0.0, 1.0 - GuardsIn(world, thief.City) * rules.GuardEffect)
+            * (1.0 - CityWatch.TheftEffect(world, thief.City)); // #165: a guarda da cidade
         bool took = rng.NextDouble() < success;
         long qty = 0, value = 0;
         if (took) (qty, value) = Move(world, ctx, thief, target);
@@ -341,9 +376,13 @@ internal static class Theft
                 && (target.ResourceId == economy.FoodResourceId || target.ResourceId == economy.WaterResourceId)
                 && target.Kind != TheftTargetKind.Person && target.Coin == 0)
                 judged = Math.Min(value, (took ? qty : target.Units) * Math.Max(1, economy.PriceFloor.GetValueOrDefault(target.ResourceId, 1)));
+            bool fromRelieved = target.Kind == TheftTargetKind.House && LivingWorld.Simulation.Economy.Relief.DearthKitchen.RelievedLately(world, target.House, tick);
+            if (fromRelieved) judged = (long)Math.Ceiling(judged * world.DearthRules!.Theft!.ReliefTheftGravity); // #191: furtar de quem acabou de ser socorrido
             var outcome = Justice.OnCrime(world, ctx, CrimeKind.Theft, thief, victim, target.VictimId, target.Where, judged, good,
                 MotiveName(motive), caught: !took, rng);
             caseId = outcome.CaseId; seers = outcome.Seers; accused = outcome.Accused;
+            if (fromRelieved && victim is { IsAlive: true } && accused >= 0 && accused != victim.Id.Value && world.CrimeRules.Violence.Enabled)
+                Violence.AddGrudge(world, victim.Id.Value, accused, "traicao", world.CrimeRules.Violence.BetrayalTheftGrudge, tick);
         }
         else if (!took || rng.NextDouble() < rules.DiscoveryChance)
         {
@@ -387,6 +426,7 @@ internal static class Theft
         TheftTargetKind.Stall => "banca",
         TheftTargetKind.Ground => "espolio",
         TheftTargetKind.Artifact => "artefato",
+        TheftTargetKind.Barn => "celeiro",
         _ => "caixa",
     };
 
@@ -425,6 +465,7 @@ internal static class Theft
         var resource = new ResourceType(target.ResourceId);
         var withdrawn = target.Kind == TheftTargetKind.House
             ? target.House!.Withdraw(resource, target.Units)
+            : target.Kind == TheftTargetKind.Barn ? Result<long>.Ok(LivingWorld.Simulation.Economy.Relief.DearthKitchen.Rob(world, target.Shop!, target.Units))
             : target.Shop!.Withdraw(resource, target.Units);
         long units = withdrawn.IsSuccess ? withdrawn.Value : 0;
         if (units <= 0) return (0, 0);

@@ -260,7 +260,7 @@ public sealed class MindMechanic : ExtraordinaryMechanic
         return (npcId, key[(separator + 1)..]);
     }
 
-    private static bool TryCanonicalTrait(string token, out string traitName)
+    internal static bool TryCanonicalTrait(string token, out string traitName)
     {
         string normalized = token.Replace("-", "", StringComparison.Ordinal).ToLowerInvariant();
         traitName = normalized switch
@@ -301,6 +301,29 @@ public sealed class MindMechanic : ExtraordinaryMechanic
 
     private static PersonalityValues WithTraitDelta(Personality personality, string traitName, int delta) =>
         ReplaceTrait(ToValues(personality), traitName, Math.Clamp(ReadTrait(personality, traitName) + delta, 0, 100));
+
+    /// <summary>#1155: desvia o traço sem registro (quem o causa já o tem) e devolve quanto mudou de fato: ele para em 0 e em 100.</summary>
+    internal static int Shift(Npc npc, string traitName, int delta)
+    {
+        var p = npc.Personality;
+        int before = ReadTrait(p, traitName), after = Math.Clamp(before + delta, 0, 100);
+        if (after == before) return 0;
+        npc.RewritePersonality(Personality.Create(Of("extroversion", p.Extroversion), Of("agreeableness", p.Agreeableness),
+            Of("conscientiousness", p.Conscientiousness), Of("emotional-stability", p.EmotionalStability), Of("openness", p.Openness),
+            Of("ambition", p.Ambition), Of("loyalty", p.Loyalty), Of("altruism", p.Altruism), Of("impulsivity", p.Impulsivity),
+            Of("risk-aversion", p.RiskAversion)).Value!);
+        return after - before;
+
+        int Of(string name, int value) => name == traitName ? after : value;
+    }
+
+    /// <summary>Tira o desvio <paramref name="old"/> e põe <paramref name="delta"/> numa vez só; devolve quanto o traço fica desviado do que era.</summary>
+    internal static int Reshift(Npc npc, string traitName, int old, int delta)
+    {
+        int now = ReadTrait(npc.Personality, traitName), was = now - old, next = Math.Clamp(was + delta, 0, 100);
+        Shift(npc, traitName, next - now);
+        return next - was;
+    }
 
     private static PersonalityValues ReplaceTrait(PersonalityValues values, string traitName, int value) =>
         traitName switch

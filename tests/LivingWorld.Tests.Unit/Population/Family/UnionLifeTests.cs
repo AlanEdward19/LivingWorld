@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
@@ -7,6 +8,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Population.Family;
 
@@ -220,6 +222,34 @@ public class UnionLifeTests
         Assert.False(SeparationSupport.Pay(world, ctx, wife)); // quem cria o filho não deve sustento a si mesma
     }
 
+    /// <summary>#165: a moeda do avô que mora com a criança dispensa o sustento; com ele preso, ela não compra o pão da casa e o pai paga.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_coin_of_a_prisoner_in_the_childs_home_does_not_spare_the_support(bool jailed)
+    {
+        var world = World(UnionRules.Medieval with { SupportChildUntilAge = 12 });
+        var husband = Person(world, Sex.Male, 35);
+        var wife = Person(world, Sex.Female, 32);
+        var home = Home(world, husband, wife, Person(world, Sex.Female, 3, wife, husband));
+        home.Withdraw(new ResourceType(1), 120); // quem sai não leva nada
+        home.Withdraw(new ResourceType(2), 60);
+        Wed(husband, wife);
+        var ctx = Ctx(world, new Sink());
+        UnionDissolution.Separate(world, ctx, wife, husband, UnionEndMode.Separation);
+        home.Deposit(new ResourceType(1), 400);
+        husband.CreditWallet(new Money(500));
+        var grandfather = Person(world, Sex.Male, 62);
+        grandfather.CreditWallet(new Money(50_000));
+        var carerHome = world.FindHousehold(wife.Household!.Value)!;
+        carerHome.AddMember(grandfather.Id);
+        grandfather.JoinHousehold(carerHome.Id);
+        if (world.Crime is null) world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        if (jailed) LivingWorld.Simulation.Crime.CourtCustody.Put(world, grandfather, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, grandfather.CurrentLocation, null, world.CurrentDate.TotalHours);
+
+        Assert.Equal(jailed, SeparationSupport.Pay(world, ctx, husband));
+    }
+
     [Fact]
     public void After_a_separation_the_person_courts_again_only_when_the_norm_allows()
     {
@@ -332,5 +362,275 @@ public class UnionLifeTests
         }
 
         Assert.Equal((true, 0), (Separations(UnionRules.Medieval) > 0, Separations(UnionRules.Disabled with { SeparationPerYear = 6 })));
+    }
+
+    /// <summary>#923: quem é conduzido não corteja nem é cortejado pelo motor.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A_conducted_single_neither_courts_nor_is_courted(int conducted)
+    {
+        var world = World();
+        var pair = new[] { Person(world, Sex.Female, 25), Person(world, Sex.Male, 27) };
+        foreach (var p in pair) Home(world, p);
+        if (conducted >= 0) Assert.True(pair[conducted].Incarnate("alan").IsSuccess);
+        var sink = new Sink();
+
+        new CourtshipSystem().Tick(world, Ctx(world, sink));
+
+        bool courted = pair[0].CourtingWith is not null || sink.Events.Any(e => e.Kind is WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipRejected);
+        Assert.Equal(conducted < 0, courted);
+    }
+
+    /// <summary>#923: o jogador assumiu quem já namorava: o casamento marcado espera, e acontece quando o corpo é solto.</summary>
+    [Fact]
+    public void The_wedding_of_a_conducted_person_waits_until_the_player_lets_go()
+    {
+        var world = World();
+        var bride = Person(world, Sex.Female, 20);
+        var groom = Person(world, Sex.Male, 23);
+        Home(world, bride);
+        Home(world, groom);
+        bride.StartCourtship(groom.Id);
+        groom.StartCourtship(bride.Id);
+        Assert.True(groom.Incarnate("alan").IsSuccess);
+        var ctx = Ctx(world);
+        var due = ctx.ScheduleEvent(ctx.CurrentTick, CourtshipSystem.SystemName, $"{bride.Id.Value}|{groom.Id.Value}");
+
+        new CourtshipSystem().HandleEvent(world, ctx, due);
+
+        Assert.Equal(((NpcId?)null, (NpcId?)groom.Id), (bride.Spouse, bride.CourtingWith));
+        var again = Assert.Single(world.Scheduler.Snapshot(), e => e.Id != due.Id && e.Payload!.StartsWith(due.Payload!, StringComparison.Ordinal));
+        groom.ReleaseController();
+        new CourtshipSystem().HandleEvent(world, ctx, again);
+        Assert.Equal(((NpcId?)groom.Id, (NpcId?)bride.Id), (bride.Spouse, groom.Spouse));
+    }
+
+    /// <summary>#923: deixar o casamento é de quem conduz; o cônjuge que o motor decide ainda pode deixá-lo.</summary>
+    [Fact]
+    public void A_conducted_spouse_does_not_leave_but_can_be_left()
+    {
+        int Separations(params int[] conducted)
+        {
+            var world = World(UnionRules.Medieval with { SeparationPerYear = 6, AffairPerYear = 0 });
+            var sink = new Sink();
+            for (int i = 0; i < 20; i++)
+            {
+                var pair = new[] { Person(world, Sex.Female, 28), Person(world, Sex.Male, 30) };
+                Home(world, pair);
+                Wed(pair[0], pair[1]);
+                foreach (int c in conducted) Assert.True(pair[c].Incarnate($"j{i}-{c}").IsSuccess);
+            }
+            for (int m = 0; m < 12; m++)
+            {
+                world.CurrentDate = world.CurrentDate.AddHours(Calendar.HoursPerMonth);
+                new UnionSystem().Tick(world, Ctx(world, sink));
+            }
+            return sink.Events.Count(e => e.Kind == WorldEventKind.UnionEnded);
+        }
+
+        Assert.Equal((true, true, 0), (Separations() > 0, Separations(0) > 0, Separations(0, 1)));
+    }
+
+    /// <summary>#923: ter um caso, começando ou aceitando, é de quem conduz.</summary>
+    [Theory]
+    [InlineData("ninguém", true)]
+    [InlineData("quem trai", false)]
+    [InlineData("o amante", false)]
+    public void A_conducted_person_neither_starts_nor_accepts_an_affair(string conducted, bool starts)
+    {
+        var fickle = Mid with { Impulsivity = 100, Loyalty = 0 };
+        var world = World(UnionRules.Medieval with { AffairPerYear = 1_000, SeparationPerYear = 0 });
+        var wife = Person(world, Sex.Female, 28);
+        var husband = Person(world, Sex.Male, 30, p: fickle);
+        var lover = Person(world, Sex.Female, 27, p: fickle);
+        Home(world, wife, husband);
+        Home(world, lover);
+        Wed(wife, husband);
+        foreach (var (from, to) in new[] { (husband, lover), (lover, husband) })
+            world.GetOrCreateRelationship(new RelationshipKey(from.Id, to.Id), 0).CopyAxesFrom(Relationship.FromAxes(90, 90, 50, 0, 0));
+        if (conducted == "quem trai") Assert.True(husband.Incarnate("alan").IsSuccess);
+        if (conducted == "o amante") Assert.True(lover.Incarnate("alan").IsSuccess);
+
+        new UnionSystem().Tick(world, Ctx(world));
+
+        Assert.Equal(starts ? lover.Id.Value : (long?)null, husband.Union!.AffairWith);
+    }
+
+    /// <summary>#923: o traído conduzido sente a mágoa, mas bater e separar-se são dele.</summary>
+    [Theory]
+    [InlineData(false, "|violencia_separacao")]
+    [InlineData(true, "|perdao")]
+    public void A_conducted_betrayed_spouse_neither_strikes_nor_separates_on_their_own(bool conducted, string outcome)
+    {
+        var world = World(UnionRules.Medieval with { DiscoveryPerMonth = 1.0, AdulterySeparation = 100, ViolenceChance = 1_000, SeparationPerYear = 0 });
+        var wife = Person(world, Sex.Female, 28);
+        var husband = Person(world, Sex.Male, 30);
+        var lover = Person(world, Sex.Female, 27);
+        Home(world, wife, husband);
+        Home(world, lover);
+        Wed(wife, husband);
+        husband.SetUnion(husband.Union! with { AffairWith = lover.Id.Value });
+        lover.SetUnion(new UnionState(AffairWith: husband.Id.Value));
+        if (conducted) Assert.True(wife.Incarnate("alan").IsSuccess);
+        var sink = new Sink();
+
+        new UnionSystem().Tick(world, Ctx(world, sink));
+
+        Assert.EndsWith(outcome, Assert.Single(sink.Events, e => e.Kind == WorldEventKind.AffairDiscovered).Payload);
+        Assert.Equal((conducted, conducted, conducted), (wife.Spouse == husband.Id, husband.Health == 100, wife.Union!.Grievance > 0)); // a separação zera a mágoa: só quem continua casada a guarda
+    }
+
+    /// <summary>#923: meses conduzido não empilham casamentos vencidos: há sempre um só marcado, à frente, e solto o corpo ele acontece dentro de um mês.</summary>
+    [Fact]
+    public void After_months_conducted_one_wedding_is_pending_and_it_happens_within_a_month_of_letting_go()
+    {
+        var world = World();
+        var bride = Person(world, Sex.Female, 20);
+        var groom = Person(world, Sex.Male, 23);
+        Home(world, bride);
+        Home(world, groom);
+        bride.StartCourtship(groom.Id);
+        groom.StartCourtship(bride.Id);
+        Assert.True(groom.Incarnate("alan").IsSuccess);
+        var ctx = Ctx(world);
+        ctx.ScheduleEvent(ctx.CurrentTick + 240, CourtshipSystem.SystemName, $"{bride.Id.Value}|{groom.Id.Value}");
+        var clock = new WorldClock([new CourtshipSystem()]);
+
+        clock.Run(world, 5 * Calendar.HoursPerMonth);
+
+        Assert.Null(bride.Spouse);
+        var pending = Assert.Single(world.Scheduler.Snapshot(), e => e.SystemName == CourtshipSystem.SystemName);
+        Assert.InRange(pending.TargetTick, world.CurrentDate.TotalHours, world.CurrentDate.TotalHours + Calendar.HoursPerMonth);
+        groom.ReleaseController();
+        Assert.Null(bride.Spouse); // soltar não casa ninguém na hora
+        clock.Run(world, Calendar.HoursPerMonth);
+        Assert.Equal((NpcId?)groom.Id, bride.Spouse);
+        Assert.DoesNotContain(world.Scheduler.Snapshot(), e => e.SystemName == CourtshipSystem.SystemName);
+    }
+
+    /// <summary>#923: o noivo de quem um jogador conduz não fica preso para sempre: passados os meses do dado depois da data, desiste, triste, e volta a poder namorar.
+    /// Com os dois conduzidos ninguém desiste por eles.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_fiance_of_a_conducted_person_waits_some_months_and_then_gives_up_in_sorrow(bool both)
+    {
+        var world = World(UnionRules.Medieval with { EngagementWaitMonthsValue = 3 });
+        var bride = Person(world, Sex.Female, 20);
+        var groom = Person(world, Sex.Male, 23);
+        Home(world, bride);
+        Home(world, groom);
+        bride.StartCourtship(groom.Id);
+        groom.StartCourtship(bride.Id);
+        Assert.True(groom.Incarnate("alan").IsSuccess);
+        if (both) Assert.True(bride.Incarnate("bia").IsSuccess);
+        var ctx = Ctx(world);
+        ctx.ScheduleEvent(ctx.CurrentTick + 24, CourtshipSystem.SystemName, $"{bride.Id.Value}|{groom.Id.Value}");
+        var sink = new Sink();
+        var clock = new WorldClock([new CourtshipSystem()], sink: sink);
+
+        clock.Run(world, 2 * Calendar.HoursPerMonth);
+        Assert.Equal((NpcId?)groom.Id, bride.CourtingWith); // ainda espera
+
+        clock.Run(world, 2 * Calendar.HoursPerMonth);
+
+        Assert.Equal(both ? ((NpcId?)groom.Id, (NpcId?)bride.Id) : (null, null), (bride.CourtingWith, groom.CourtingWith));
+        Assert.Equal(both ? 0 : 1, sink.Events.Count(e => e.Kind == WorldEventKind.CourtshipRejected && e.Payload == $"SemResposta|{bride.Id.Value}|{groom.Id.Value}"));
+        Assert.Equal(!both, bride.Psyche?.Memories.Any(m => m.Kind == LifeEventKind.Separated && m.Other == groom.Id.Value) == true);
+    }
+
+    /// <summary>#923: a espera só existe com alguém conduzido. Dois noivos livres casam na data, com qualquer prazo no dado, e nenhum casamento fica remarcado.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(99)]
+    public void Two_free_fiances_marry_on_the_date_whatever_the_waiting_months_say(int? months)
+    {
+        var world = World(UnionRules.Medieval with { EngagementWaitMonthsValue = months });
+        var bride = Person(world, Sex.Female, 20);
+        var groom = Person(world, Sex.Male, 23);
+        Home(world, bride);
+        Home(world, groom);
+        bride.StartCourtship(groom.Id);
+        groom.StartCourtship(bride.Id);
+        var ctx = Ctx(world);
+        ctx.ScheduleEvent(ctx.CurrentTick + 24, CourtshipSystem.SystemName, $"{bride.Id.Value}|{groom.Id.Value}");
+
+        new WorldClock([new CourtshipSystem()]).Run(world, 48);
+
+        Assert.Equal((NpcId?)groom.Id, bride.Spouse);
+        Assert.DoesNotContain(world.Scheduler.Snapshot(), e => e.SystemName == CourtshipSystem.SystemName);
+    }
+
+    /// <summary>#923: sem o prazo no dado nada é gravado (o mundo salvo antes reabre com o hash que tinha); com ele, volta igual nas duas formas de gravar.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(3)]
+    public void The_waiting_months_are_only_saved_when_the_data_declares_them(int? months)
+    {
+        var world = World(UnionRules.Medieval with { EngagementWaitMonthsValue = months });
+        string json = WorldSnapshot.Serialize(world), hash = WorldSnapshot.CanonicalHash(world);
+
+        Assert.Equal(months is not null, json.Contains("EngagementWaitMonths", StringComparison.OrdinalIgnoreCase));
+        foreach (var reopened in new[] { WorldSnapshot.Deserialize(json), PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)) })
+        {
+            Assert.Equal(months, reopened.FamilyRules.Unions.EngagementWaitMonthsValue);
+            Assert.Equal(hash, WorldSnapshot.CanonicalHash(reopened));
+        }
+    }
+
+    /// <summary>#923: com os dois conduzidos ninguém está esperando: os meses do noivo só contam a partir de quando um dos dois é solto.</summary>
+    [Fact]
+    public void The_months_when_both_fiances_are_conducted_do_not_count_as_waiting()
+    {
+        var world = World(UnionRules.Medieval with { EngagementWaitMonthsValue = 3 });
+        var bride = Person(world, Sex.Female, 20);
+        var groom = Person(world, Sex.Male, 23);
+        Home(world, bride);
+        Home(world, groom);
+        bride.StartCourtship(groom.Id);
+        groom.StartCourtship(bride.Id);
+        Assert.True(groom.Incarnate("alan").IsSuccess);
+        Assert.True(bride.Incarnate("bia").IsSuccess);
+        var ctx = Ctx(world);
+        ctx.ScheduleEvent(ctx.CurrentTick + 24, CourtshipSystem.SystemName, $"{bride.Id.Value}|{groom.Id.Value}");
+        var clock = new WorldClock([new CourtshipSystem()]);
+
+        clock.Run(world, 5 * Calendar.HoursPerMonth);
+        bride.ReleaseController();
+        clock.Run(world, 2 * Calendar.HoursPerMonth);
+        Assert.Equal((NpcId?)groom.Id, bride.CourtingWith); // sete meses depois da data, mas só dois de espera
+
+        clock.Run(world, 2 * Calendar.HoursPerMonth);
+        Assert.Null(bride.CourtingWith);
+    }
+
+    /// <summary>#923: o encontro casual não escolhe quem é conduzido, e o amante conduzido não vira pai sozinho.</summary>
+    [Fact]
+    public void A_conducted_man_is_neither_the_casual_partner_nor_the_father_by_affair()
+    {
+        var world = World(UnionRules.Medieval with { AffairPaternityShare = 1.0 });
+        var woman = Person(world, Sex.Female, 25);
+        var favourite = Person(world, Sex.Male, 27);
+        var second = Person(world, Sex.Male, 28);
+        foreach (var (man, affection) in new[] { (favourite, 95), (second, 85) })
+            foreach (var (from, to) in new[] { (woman, man), (man, woman) })
+                world.GetOrCreateRelationship(new RelationshipKey(from.Id, to.Id), 0).CopyAxesFrom(Relationship.FromAxes(affection, affection, 50, 0, 0));
+        Npc? Casual() => LivingWorld.Simulation.Population.Lifecycle.NatalitySystem.NonMaritalPartner(world, woman, IntimacyRules.Medieval, world.CurrentDate.TotalHours, out _);
+        Assert.Same(favourite, Casual());
+        woman.SetUnion(new UnionState(Unions: 1, AffairWith: favourite.Id.Value));
+        favourite.SetUnion(new UnionState(AffairWith: woman.Id.Value));
+        Assert.Same(favourite, UnionSystem.BiologicalFather(world, Ctx(world), woman, second));
+
+        Assert.True(favourite.Incarnate("alan").IsSuccess);
+
+        Assert.Same(second, UnionSystem.BiologicalFather(world, Ctx(world), woman, second));
+        woman.SetUnion(null);
+        favourite.SetUnion(null);
+        Assert.Same(second, Casual());
+        Assert.True(woman.Incarnate("bia").IsSuccess);
+        Assert.Null(Casual());
     }
 }

@@ -86,7 +86,7 @@ public static class EconomyScenarioLoader
         });
     }
 
-    private static Result<EconomyRules> ParseRules(JsonObject root)
+    internal static Result<EconomyRules> ParseRules(JsonObject root)
     {
         if (!TryGetBool(root, "EconomyEnabled", out var enabled))
             return Result<EconomyRules>.Fail("EconomyEnabled: campo obrigatório ausente ou inválido");
@@ -169,8 +169,22 @@ public static class EconomyScenarioLoader
                 return Result<EconomyRules>.Fail("Credit.Enabled: deve ser booleano");
             if (credit["Enabled"]?.GetValue<bool>() != false) rules = rules with { Credit = CreditRules.Default };
         }
+        // #172: "DayLabour": {} liga o trabalho por dia; um campo dela troca só esse número
+        if (root["DayLabour"] is { } dayNode)
+        {
+            var parsed = Overlay(dayNode, DayLabourRules.Default, "DayLabour");
+            if (!parsed.IsSuccess) return Result<EconomyRules>.Fail(parsed.Error!);
+            if (parsed.Value!.Invalid() is { } bad) return Result<EconomyRules>.Fail($"DayLabour.{bad}: valor fora do domínio");
+            rules = rules with { DayLabour = parsed.Value };
+        }
         return Result<EconomyRules>.Ok(rules);
     }
+
+    private static readonly System.Text.Json.JsonSerializerOptions MineJson = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+    };
 
     private static Result<EconomyCatalog> ParseCatalog(JsonObject root)
     {
@@ -210,6 +224,16 @@ public static class EconomyScenarioLoader
                 var toolResult = ToolUse.Create(toolResource, kit, wear, untooled);
                 if (!toolResult.IsSuccess) return Result<EconomyCatalog>.Fail($"Recipes[{key}].{toolResult.Error}");
                 recipe = recipe with { Tool = toolResult.Value };
+            }
+
+            if (recipeNode["Mine"] is { } mineNode) // #308: o ofício que cava o subsolo, opcional
+            {
+                MiningRules? mine;
+                try { mine = System.Text.Json.JsonSerializer.Deserialize<MiningRules>(mineNode, MineJson); }
+                catch (System.Text.Json.JsonException e) { return Result<EconomyCatalog>.Fail($"Recipes[{key}].Mine{e.Path?.TrimStart('$')}: {e.Message}"); }
+                if (mine is null) return Result<EconomyCatalog>.Fail($"Recipes[{key}].Mine: bloco inválido");
+                if (MiningRules.Validate(mine) is { } mineError) return Result<EconomyCatalog>.Fail($"Recipes[{key}].Mine.{mineError}");
+                recipe = recipe with { Mine = mine };
             }
 
             recipes[locationTypeId] = recipe;
@@ -383,5 +407,24 @@ public static class EconomyScenarioLoader
             value[(resourceId, locationTypeId)] = amount;
         }
         return true;
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions OverlayOptions = new() { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
+
+    /// <summary>Os números do padrão com os que o cenário troca por cima (objeto dentro de objeto também); campo desconhecido é erro.</summary>
+    private static Result<T> Overlay<T>(JsonNode node, T defaults, string name) where T : class
+    {
+        if (node is not JsonObject given) return Result<T>.Fail($"{name}: objeto inválido");
+        var merged = System.Text.Json.JsonSerializer.SerializeToNode(defaults)!.AsObject();
+        Merge(merged, given);
+        try { return Result<T>.Ok(System.Text.Json.JsonSerializer.Deserialize<T>(merged, OverlayOptions)!); }
+        catch (System.Text.Json.JsonException e) { return Result<T>.Fail($"{name}: {e.Path ?? "campo"} inválido"); }
+    }
+
+    private static void Merge(JsonObject into, JsonObject given)
+    {
+        foreach (var (key, value) in given)
+            if (value is JsonObject inner && into[key] is JsonObject target) Merge(target, inner);
+            else into[key] = value?.DeepClone();
     }
 }

@@ -106,6 +106,9 @@ public sealed partial record InventionRules
     public int? BenchIndoorEndHourOverride { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public int BenchIndoorEndHour => BenchIndoorEndHourOverride ?? 21;
+    /// <summary>#187: a informação à distância (recado, toque, código combinado). Nulo (padrão) = todos sabem de tudo na hora, como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SignalRules? Signals { get; init; }
 
     /// <summary>Habilidade de ofício usada para julgar e construir.</summary>
     public int CraftSkillId { get; init; } = 7;
@@ -244,6 +247,11 @@ public sealed partial record InventionRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CargoRules? Cargo { get; init; }
 
+    /// <summary>#179: levar carga como trabalho (<see cref="HaulRules"/>: piso, passo, tração animal, frete, desgaste), dado do cenário. Nulo = o
+    /// mundo de antes; não entra no snapshot.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public HaulRules? Haul { get; init; }
+
     public int UnitGramsOf(int resourceId) => UnitGrams.TryGetValue(resourceId, out int g) && g > 0 ? g : DefaultUnitGrams;
 
     public int UnitMlOf(int resourceId) => UnitMl.TryGetValue(resourceId, out int ml) && ml > 0 ? ml : DefaultUnitMl;
@@ -296,6 +304,8 @@ public sealed partial record InventionRules
         if (VariantsPerAttempt <= 0 || FrustrationThresholdMinutes <= 0) return "busca ou limiar inválidos";
         if (HandsVolumeMl < 0 || DefaultUnitMl <= 0) return "HandsVolumeMl/DefaultUnitMl inválidos";
         if (Cargo?.Validate(this) is { } cargo) return cargo;
+        if (Haul is not null && Cargo is null) return "Haul: pede o bloco Cargo (a peça num lugar só)";
+        if (Haul?.Validate() is { } haul) return haul;
         return null;
     }
 }
