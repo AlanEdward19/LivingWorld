@@ -199,6 +199,10 @@ public class WorldSnapshotTests
         world.RestoreCredit(credit);
         // #172: um trato por dia, para o mutador ter folha em DayLabour.
         world.RestoreDayLabour(new LivingWorld.Simulation.Economy.Labor.Daily.DayLabourLedger { Jobs = [new() { Npc = 1, Payer = 2, UntilTick = 3 }] });
+        // #171: uma casa com dono, para o mutador ter folha em Titles.
+        var titles = new LivingWorld.Simulation.Economy.Tenure.TitleLedger();
+        titles.Add(new LivingWorld.Simulation.Economy.Tenure.HomeTitle { Building = 1, City = new Guid("00000000-0000-0000-0000-000000000001"), Owner = 1 });
+        world.RestoreTitles(titles);
         world.AssignPacks([new LivingWorld.Simulation.Packs.AppliedPack("exemplo", 1, "Exemplo")]); // #106: sem pacote some do snapshot
         world.DeclareNames(new LivingWorld.Domain.Naming.WorldNames(Professions: new Dictionary<int, string> { [91] = "Faroleiro" })); // #732: sem nome próprio some do snapshot
         world.UsePresentation(new LivingWorld.Simulation.Packs.Presentation.WorldPresentation([], [new("forma", "Forma", 1, null, null, null, null, null, [], null)])); // #106: sem o bloco some do snapshot

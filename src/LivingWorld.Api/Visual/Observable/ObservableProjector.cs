@@ -340,18 +340,20 @@ public static class ObservableProjector
             string? typeName = ctx.Names.BuildingType(building.BuildingTypeId);
             string? locationName = workplace is null ? null : ctx.Names.LocationType(workplace.LocationType.Id);
             bool closed = workplace?.Closed ?? false;
+            // #171: a casa de família mostra o dono dela; −1 (a comuna) sai sem dono
+            long? ownerId = workplace?.Owner?.Value ?? (world.Titles?.HomeOf(building.Id.Value) is { Owner: >= 0 } title ? title.Owner : null);
             bool lit = night && (LivingWorld.Simulation.Objects.RoomLighting.LampOn(world, building) ?? LivingWorld.Simulation.Objects.RoomLighting.SomeoneAwakeIn(world, building));
             result[index] = previous is not null && ReferenceEquals(previous.HouseholdIds, households)
                 && ReferenceEquals(previous.ResidentIds, people) && ReferenceEquals(previous.WorkerIds, staff)
                 && ReferenceEquals(previous.Stock, lines) && previous.BuildingId == building.Id.Value
                 && previous.BuildingTypeId == building.BuildingTypeId && previous.TypeName == typeName && previous.Function == function
                 && previous.WorkplaceId == workplace?.Id.Value && previous.LocationTypeId == workplace?.LocationType.Id
-                && previous.LocationTypeName == locationName && previous.OwnerId == workplace?.Owner?.Value
+                && previous.LocationTypeName == locationName && previous.OwnerId == ownerId
                 && previous.PantryUnits == pantry && previous.Closed == closed && previous.Lit == lit
                 ? previous
                 : new BuildingStateVisual(
                     building.Id.Value, building.BuildingTypeId, typeName, function,
-                    workplace?.Id.Value, workplace?.LocationType.Id, locationName, workplace?.Owner?.Value,
+                    workplace?.Id.Value, workplace?.LocationType.Id, locationName, ownerId,
                     households, people, staff, lines, pantry, closed, lit);
         }
 

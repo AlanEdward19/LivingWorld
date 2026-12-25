@@ -19,6 +19,7 @@ namespace LivingWorld.Simulation.Economy.Credit;
 /// a parcela que o <see cref="CreditSystem"/> cobra e o desempregado que procura trabalho (<see cref="EmploymentSystem"/>).</summary>
 [LivingCapability("CREDIT", Events = [WorldEventKind.LoanGranted], Consumers = ["timeline.wages", "inspector.employment"])]
 [RunsAfter(typeof(MarketPricingSystem))]
+[RunsAfter(typeof(ShopManagementSystem))] // #170: a mão que a encomenda não paga sai antes de faltar caixa
 public sealed class WorkingCapitalSystem(LivingWorld.Domain.Population.Skills.SkillsRules skillsRules) : ISimulationSystem
 {
     public const string SystemName = "economy-working-capital";
@@ -34,7 +35,7 @@ public sealed class WorkingCapitalSystem(LivingWorld.Domain.Population.Skills.Sk
         foreach (var shop in world.Workplaces.OrderBy(w => w.Id.Value))
         {
             if (shop.Closed || shop.Owner is not { } ownerId || world.FindNpc(ownerId) is not { IsAlive: true } owner) continue;
-            long due = Payroll.Due(world, shop).Sum(d => d.Wage.Amount);
+            long due = Payroll.Total(world, shop);
             long gap = due - shop.Treasury.Amount;
             if (due <= 0 || gap <= 0) continue;
 
