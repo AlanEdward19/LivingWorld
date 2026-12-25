@@ -26,8 +26,37 @@ public sealed partial class MultiverseService
     {
         if (Collide(place, out var press) || keep) Keep(place);
         if (press is null || !TurnsDay(place.World)) return; // fora da virada faltam horas para a fatia caber no dia: espera a próxima
+        if (_library is { LoopRuns: true, SavesDay: false })
+        {
+            Defer(place.Registry, press);
+            return;
+        }
         _library.FinishDailySave(wait: true); // a fatia grava o registro, que não passa à frente do mundo
         press();
+    }
+
+    /// <summary>O que um pedido solta numa virada do dia vem quando o save que ele começou entrar no banco, como em <see cref="Attend"/>: o mundo não para à espera dele.</summary>
+    private void Defer(MultiverseRegistry registry, Action press)
+    {
+        _turn = new Turn(_host.Current, () =>
+        {
+            Persist(registry);
+            press();
+        }, Stopwatch.GetTimestamp(), OwesToday(registry) ? _sliceTookMs : 0);
+        (_hourOpen, _openedAt) = (-1, _turn.Began);
+    }
+
+    /// <summary>Atende um pedido com o portão, sem parar o relógio: o save em curso é esperado antes, com o portão livre. Se o mundo correr tanto que sempre haja outro começando, o último é
+    /// esperado aqui mesmo.</summary>
+    private T Calm<T>(Func<T> ask)
+    {
+        for (int left = 50; ; left--)
+        {
+            Quiet();
+            if (!Monitor.IsEntered(_library.Gate)) _library.WaitDaySave();
+            lock (_library.Gate)
+                if (left == 0 || !(_library.SavingDay || Slicing)) return ask();
+        }
     }
 
     /// <summary>Grava o mundo aberto e depois o registro. Ele se grava ao lado do relógio (com mil pessoas o save inteiro o parava 0,45 s) e o registro vem quando ele entra no banco
@@ -279,7 +308,10 @@ public sealed partial class MultiverseService
     {
         if (Monitor.IsEntered(_library.Gate)) return;
         if (_turn is not null)
+        {
+            _library.WaitDaySave();
             lock (_library.Gate) Settle();
+        }
         _slicing.Wait();
         _mounting.Wait();
     }
@@ -610,88 +642,82 @@ public sealed partial class MultiverseService
     // --- o que se pede de fora ---
 
     /// <summary>Começa uma incursão. O admin manda (com a causa que quiser, a de ordem por padrão); o jogador rasga com o poder ou o artefato do corpo que conduz.</summary>
-    public Outcome<IncursionView> StartIncursion(StartIncursionRequest request, Voyager? voyager = null)
+    public Outcome<IncursionView> StartIncursion(StartIncursionRequest request, Voyager? voyager = null) => Calm(() => Start(request, voyager));
+
+    private Outcome<IncursionView> Start(StartIncursionRequest request, Voyager? voyager)
     {
-        Quiet();
-        lock (_library.Gate)
+        if (Ready(out var registry, out var refused) is not { } place) return refused;
+        var (rules, book) = (RulesHere(), registry!.UseIncursions());
+        if (book.OngoingOf(place.Id) is not null) return Outcome<IncursionView>.Refuse(409, "Este universo já está em rota de colisão.");
+        if (voyager is { ByOrder: false })
         {
-            if (Ready(out var registry, out var refused) is not { } place) return refused;
-            var (rules, book) = (RulesHere(), registry!.UseIncursions());
-            if (book.OngoingOf(place.Id) is not null) return Outcome<IncursionView>.Refuse(409, "Este universo já está em rota de colisão.");
-            if (voyager is { ByOrder: false })
-            {
-                if (Unfit(place.World, voyager with { ByOrder = true }, out var npc, out int status) is { } unfit) return Outcome<IncursionView>.Refuse(status, unfit);
-                if (book.Nearest(registry, place.Id, rules, DayMs(place.World)) is null) return Outcome<IncursionView>.Refuse(409, NoPartner);
-                var torn = IncursionActs.Tear(place.World, place.Context, npc!);
-                if (!torn.IsSuccess) return Outcome<IncursionView>.Refuse(403, torn.Error!);
-                if (!torn.Value) return Outcome<IncursionView>.Refuse(409, "O rasgo se desfez em quem o abriu.");
-                Collide(place);
-            }
-            else
-            {
-                var cause = request.CauseId is { } wanted ? rules.CauseOf(wanted) : rules.Causes.FirstOrDefault(c => c.Kind == IncursionCauseKind.Order);
-                if (cause is null) return Outcome<IncursionView>.Refuse(404, "causeId: causa que este mundo não declara");
-                if (request.Force is { } force && !(force is > 0 and <= 5)) return Outcome<IncursionView>.Refuse(400, "force: maior que 0, até 5");
-                var other = request.UniverseId is { } id ? registry.Find(id) : book.Nearest(registry, place.Id, rules, DayMs(place.World));
-                if (request.UniverseId is not null && other is null) return Outcome<IncursionView>.Refuse(404, "universeId: universo desconhecido");
-                if (other is null || other.Id == place.Id || other.Ended is not null || book.OngoingOf(other.Id) is not null) return Outcome<IncursionView>.Refuse(409, NoPartner);
-                book.Start(registry, rules, place.Id, other.Id, cause, registry.ElapsedMs, DayMs(place.World), request.Force ?? (cause.Force > 0 ? cause.Force : rules.Threshold));
-                Collide(place, keep: true);
-            }
-            return book.OngoingOf(place.Id) is { } started ? View(registry, started) : Outcome<IncursionView>.Refuse(409, NoPartner);
+            if (Unfit(place.World, voyager with { ByOrder = true }, out var npc, out int status) is { } unfit) return Outcome<IncursionView>.Refuse(status, unfit);
+            if (book.Nearest(registry, place.Id, rules, DayMs(place.World)) is null) return Outcome<IncursionView>.Refuse(409, NoPartner);
+            var torn = IncursionActs.Tear(place.World, place.Context, npc!);
+            if (!torn.IsSuccess) return Outcome<IncursionView>.Refuse(403, torn.Error!);
+            if (!torn.Value) return Outcome<IncursionView>.Refuse(409, "O rasgo se desfez em quem o abriu.");
+            Collide(place);
         }
+        else
+        {
+            var cause = request.CauseId is { } wanted ? rules.CauseOf(wanted) : rules.Causes.FirstOrDefault(c => c.Kind == IncursionCauseKind.Order);
+            if (cause is null) return Outcome<IncursionView>.Refuse(404, "causeId: causa que este mundo não declara");
+            if (request.Force is { } force && !(force is > 0 and <= 5)) return Outcome<IncursionView>.Refuse(400, "force: maior que 0, até 5");
+            var other = request.UniverseId is { } id ? registry.Find(id) : book.Nearest(registry, place.Id, rules, DayMs(place.World));
+            if (request.UniverseId is not null && other is null) return Outcome<IncursionView>.Refuse(404, "universeId: universo desconhecido");
+            if (other is null || other.Id == place.Id || other.Ended is not null || book.OngoingOf(other.Id) is not null) return Outcome<IncursionView>.Refuse(409, NoPartner);
+            book.Start(registry, rules, place.Id, other.Id, cause, registry.ElapsedMs, DayMs(place.World), request.Force ?? (cause.Force > 0 ? cause.Force : rules.Threshold));
+            Collide(place, keep: true);
+        }
+        return book.OngoingOf(place.Id) is { } started ? View(registry, started) : Outcome<IncursionView>.Refuse(409, NoPartner);
     }
 
     private const string NoPartner = "Não há outro universo livre com que este possa colidir.";
 
     /// <summary>Tira força de uma incursão. O admin tira o que quiser (tudo, por padrão); o jogador usa o poder ou o remédio do corpo que conduz.</summary>
-    public Outcome<IncursionView> MendIncursion(string id, double? amount, Voyager? voyager = null)
+    public Outcome<IncursionView> MendIncursion(string id, double? amount, Voyager? voyager = null) => Calm(() => Mend(id, amount, voyager));
+
+    private Outcome<IncursionView> Mend(string id, double? amount, Voyager? voyager)
     {
-        Quiet();
-        lock (_library.Gate)
+        if (Ready(out var registry, out var refused) is not { } place) return refused;
+        var book = registry!.UseIncursions();
+        if (book.Find(id) is not { } record) return Outcome<IncursionView>.Refuse(404, "incursão desconhecida");
+        if (record.Over || record.SettledElapsedMs is not null) return Outcome<IncursionView>.Refuse(409, "Esta incursão já acabou.");
+        if (voyager is { ByOrder: false })
         {
-            if (Ready(out var registry, out var refused) is not { } place) return refused;
-            var book = registry!.UseIncursions();
-            if (book.Find(id) is not { } record) return Outcome<IncursionView>.Refuse(404, "incursão desconhecida");
-            if (record.Over || record.SettledElapsedMs is not null) return Outcome<IncursionView>.Refuse(409, "Esta incursão já acabou.");
-            if (voyager is { ByOrder: false })
-            {
-                if (Unfit(place.World, voyager with { ByOrder = true }, out var npc, out int status) is { } unfit) return Outcome<IncursionView>.Refuse(status, unfit);
-                if (!record.Involves(place.Id)) return Outcome<IncursionView>.Refuse(409, "Esta incursão não é deste universo.");
-                var mended = IncursionActs.Mend(place.World, place.Context, npc!);
-                if (!mended.IsSuccess) return Outcome<IncursionView>.Refuse(403, mended.Error!);
-            }
-            else
-            {
-                if (amount is { } asked && !(asked is > 0 and <= 5)) return Outcome<IncursionView>.Refuse(400, "amount: maior que 0, até 5");
-                book.Put(record with { Mended = record.Mended + (amount ?? record.Grip) });
-                registry.Append("incursion.mended", [record.A.Universe, record.B.Universe], $"{record.Id}|", causeId: record.JournalId);
-            }
-            Collide(place, keep: true);
-            return View(registry, book.Find(id)!);
+            if (Unfit(place.World, voyager with { ByOrder = true }, out var npc, out int status) is { } unfit) return Outcome<IncursionView>.Refuse(status, unfit);
+            if (!record.Involves(place.Id)) return Outcome<IncursionView>.Refuse(409, "Esta incursão não é deste universo.");
+            var mended = IncursionActs.Mend(place.World, place.Context, npc!);
+            if (!mended.IsSuccess) return Outcome<IncursionView>.Refuse(403, mended.Error!);
         }
+        else
+        {
+            if (amount is { } asked && !(asked is > 0 and <= 5)) return Outcome<IncursionView>.Refuse(400, "amount: maior que 0, até 5");
+            book.Put(record with { Mended = record.Mended + (amount ?? record.Grip) });
+            registry.Append("incursion.mended", [record.A.Universe, record.B.Universe], $"{record.Id}|", causeId: record.JournalId);
+        }
+        Collide(place, keep: true);
+        return View(registry, book.Find(id)!);
     }
 
     /// <summary>Traz o prazo para a primeira virada com a reta final inteira antes dela (<see cref="IncursionDebt.LeadDays"/>), com o desfecho pedido (só admin, para teste): daí em diante é a mesma colisão do prazo. O que ela pede
     /// ao lado do mundo começa numa virada, como sempre: pedido às dez da noite para aquela meia-noite, o mundo pararia à espera.</summary>
-    public Outcome<IncursionView> EndIncursion(string id, string outcomeId)
+    public Outcome<IncursionView> EndIncursion(string id, string outcomeId) => Calm(() => End(id, outcomeId));
+
+    private Outcome<IncursionView> End(string id, string outcomeId)
     {
-        Quiet();
-        lock (_library.Gate)
-        {
-            if (Ready(out var registry, out var refused) is not { } place) return refused;
-            var (rules, book) = (RulesHere(), registry!.UseIncursions());
-            if (book.Find(id) is not { } record) return Outcome<IncursionView>.Refuse(404, "incursão desconhecida");
-            if (record.Over || record.SettledElapsedMs is not null) return Outcome<IncursionView>.Refuse(409, "Esta incursão já acabou.");
-            if (rules.Outcomes.FirstOrDefault(o => o.Id == outcomeId) is not { } outcome) return Outcome<IncursionView>.Refuse(404, "outcomeId: desfecho que este mundo não declara");
-            _library.FinishDailySave(wait: true); // o registro não passa à frente do mundo
-            book.Put(record with { OutcomeId = outcome.Id, Outcome = outcome.Kind, DeadlineElapsedMs = IncursionBook.TurnFrom(registry.ElapsedMs + rules.Debt.LeadDays * DayMs(place.World), registry.Find(place.Id)!.OffsetMs, DayMs(place.World)) });
-            Persist(registry);
-            if (!Slicing) MountLead(registry, book, rules, DayMs(place.World)); // não espera a virada: montar não entra na história
-            if (!TurnsDay(place.World)) return View(registry, book.Find(id)!);
-            Press(registry, book, rules, DayMs(place.World));
-            return View(registry, book.Find(id)!);
-        }
+        if (Ready(out var registry, out var refused) is not { } place) return refused;
+        var (rules, book) = (RulesHere(), registry!.UseIncursions());
+        if (book.Find(id) is not { } record) return Outcome<IncursionView>.Refuse(404, "incursão desconhecida");
+        if (record.Over || record.SettledElapsedMs is not null) return Outcome<IncursionView>.Refuse(409, "Esta incursão já acabou.");
+        if (rules.Outcomes.FirstOrDefault(o => o.Id == outcomeId) is not { } outcome) return Outcome<IncursionView>.Refuse(404, "outcomeId: desfecho que este mundo não declara");
+        _library.FinishDailySave(wait: true); // o registro não passa à frente do mundo
+        book.Put(record with { OutcomeId = outcome.Id, Outcome = outcome.Kind, DeadlineElapsedMs = IncursionBook.TurnFrom(registry.ElapsedMs + rules.Debt.LeadDays * DayMs(place.World), registry.Find(place.Id)!.OffsetMs, DayMs(place.World)) });
+        Persist(registry);
+        if (!Slicing) MountLead(registry, book, rules, DayMs(place.World)); // não espera a virada: montar não entra na história
+        if (!TurnsDay(place.World)) return View(registry, book.Find(id)!);
+        Press(registry, book, rules, DayMs(place.World));
+        return View(registry, book.Find(id)!);
     }
 
     private Place? Ready(out MultiverseRegistry? registry, out Outcome<IncursionView> refused)

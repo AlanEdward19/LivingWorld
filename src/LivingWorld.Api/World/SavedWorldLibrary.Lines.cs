@@ -266,14 +266,14 @@ public sealed partial class SavedWorldLibrary
     /// <summary>#691: os arquivos destes ficam abertos até a próxima chamada: há mundos deles montados, à espera de abrir ou de acabar.</summary>
     internal void HoldOpen(params Guid?[] ids) { lock (Gate) _held = [.. ids.OfType<Guid>().Select(id => _info.GetValueOrDefault(id)?.Line?.FileId ?? id)]; }
 
-    /// <summary>#691: espera o save do dia de <paramref name="id"/>, se ainda se codifica, sem prender o <see cref="Gate"/> enquanto isso.</summary>
-    internal void WaitDaySave(Guid id)
+    /// <summary>#691: espera o save do dia de <paramref name="id"/> (nulo = de qualquer mundo), se ainda se codifica, sem prender o <see cref="Gate"/> enquanto isso.</summary>
+    internal void WaitDaySave(Guid? id = null)
     {
         while (true)
         {
             lock (Gate)
             {
-                if (_dailySave?.Info.WorldId != id) return;
+                if (_dailySave is not { } save || (id is { } only && save.Info.WorldId != only)) return;
                 FinishDailySave();
             }
             Thread.Sleep(2);

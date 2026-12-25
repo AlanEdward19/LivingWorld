@@ -46,6 +46,7 @@ não couber, a colisão espera (`waiting`, com `daysLeft` até ela e `owing` enq
 Nos últimos `Debt.LeadDays` (4) dias, a reta final, ele é montado antes de ter o que viver, sem que a virada espere, e fica montado (até 2 mundos); em que dia vive cada fatia não muda. É também o prazo de um fim pedido.
 O aberto anda mais devagar enquanto a fatia vive ao lado (40 ms por hora; da metade do dia em diante, até 120 se ela ainda corre; numa máquina em que ela não cabe no dia, até 200 em todas) e só a última hora do dia espera por ela. A virada do dia é gravada uma vez, no save do dia: o
 registro aprende quem atravessou, e a fatia começa, quando esse save entra no banco.
+Pedir o começo, o remendo ou o fim de uma colisão espera o save em curso sem parar o relógio. Se o banco recusar um save, o mundo se grava de novo em dois segundos: o que se pediu não se perde.
 Quem deve mais que `Debt.MaxDays` só colide se não houver outro par.
 
 ## Como acaba

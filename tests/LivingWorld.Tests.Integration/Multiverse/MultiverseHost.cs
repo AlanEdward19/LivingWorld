@@ -147,6 +147,19 @@ internal sealed class MultiverseHost : IDisposable
         return job;
     }
 
+    /// <summary>Guarda o que o laço pôs no log.</summary>
+    public sealed class Heard<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<Exception?> Errors { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel level) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel level, Microsoft.Extensions.Logging.EventId id, TState state, Exception? error, Func<TState, Exception?, string> text) => Errors.Enqueue(error);
+    }
+
+    /// <summary>O laço de verdade deste mundo, parado: <c>StartAsync</c> o põe no ar.</summary>
+    public LivingWorld.Api.Simulation.TickLoopService Loop(Microsoft.Extensions.Logging.ILogger<LivingWorld.Api.Simulation.TickLoopService>? log = null) => new(Host, Simulation, new LivingWorld.Api.Realtime.RealtimeGateway(() => World.CurrentDate.TotalHours), Library, _sink,
+        new PresentationNameResolver(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>()), Players, Gateway, log);
+
     public void WaitCollision() => Service.Following.GetAwaiter().GetResult();
 
     /// <summary>Quem joga começou uma passagem: o mundo anda até ela o levar, falhar ou ser desfeita, e o hospedeiro acabar. <paramref name="until"/>: para antes.</summary>

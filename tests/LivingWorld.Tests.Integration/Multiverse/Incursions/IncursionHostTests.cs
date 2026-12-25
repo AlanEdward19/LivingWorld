@@ -419,6 +419,82 @@ public class IncursionHostTests
         }
     }
 
+    /// <summary>Com o laço no ar, quem rasga a fronteira ouve que valeu antes de o save entrar no banco. Se o banco o recusa, o laço segue, o mundo se grava de novo, e a colisão está lá depois
+    /// de uma queda: no mundo e no registro, ou em nenhum dos dois.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_started_incursion_survives_a_save_the_disk_refuses(bool midnight)
+    {
+        string directory = Directory.CreateTempSubdirectory("lw-recusa-").FullName, crashed = directory + "-queda", later = directory + "-depois";
+        var host = new MultiverseHost(directory, With(Short));
+        var heard = new MultiverseHost.Heard<LivingWorld.Api.Simulation.TickLoopService>();
+        var loop = host.Loop(heard);
+        try
+        {
+            host.Live(3, wait: true);
+            var line = Sibling(host);
+            host.LiveHours(midnight ? MultiverseHost.Day : 5, wait: true);
+            host.Library.Save(host.World);
+            var root = host.Service.Registry()!.RootId;
+            foreach (string write in new[] { "INSERT", "UPDATE" }) // o instante de uma hora já gravada se reescreve
+                Sql(directory, root, $"CREATE TRIGGER recusa{write} BEFORE {write} ON Snapshots BEGIN SELECT RAISE(ABORT, 'disco cheio'); END");
+            host.Library.RefusedWait = TimeSpan.FromMilliseconds(50);
+            host.Simulation.Pause();
+            await loop.StartAsync(default);
+
+            Assert.True(host.Service.StartIncursion(new StartIncursionRequest(line)).Ok);
+            await Until(() => heard.Errors.Count > 1, "o banco não recusou");
+            lock (host.Library.Gate) Copy(directory, crashed);
+            host.Simulation.SetSpeed(100);
+            host.Simulation.Resume();
+            long before = host.World.CurrentDate.TotalHours;
+            await Until(() => host.World.CurrentDate.TotalHours > before + 5, "o laço parou com a recusa");
+            host.Simulation.Pause();
+            Allow(directory);
+            await Until(() =>
+            {
+                lock (host.Library.Gate) return host.Library.Info(host.Library.CurrentId)!.CurrentDate == host.World.CurrentDate.TotalHours;
+            }, "o mundo não se gravou de novo");
+            await loop.StopAsync(default);
+            host.Library.Settling!();
+            lock (host.Library.Gate) Copy(directory, later);
+
+            void Allow(string where) => Sql(where, root, "DROP TRIGGER IF EXISTS recusaINSERT; DROP TRIGGER IF EXISTS recusaUPDATE");
+            foreach (var (where, kept) in new[] { (crashed, false), (later, true) })
+            {
+                Allow(where);
+                using var reopened = new MultiverseHost(where, With(Short));
+                Assert.Equal((kept ? 1 : 0, kept), (reopened.Service.Incursions().Count, IncursionActs.Ongoing(reopened.World) is not null));
+            }
+        }
+        finally
+        {
+            await loop.StopAsync(default);
+            host.Dispose();
+            foreach (string where in new[] { directory, crashed, later })
+                if (Directory.Exists(where)) Directory.Delete(where, recursive: true);
+        }
+
+        async Task Until(Func<bool> done, string why)
+        {
+            for (int left = 1000; !done(); left--)
+            {
+                Assert.True(left > 0, $"{why}; {heard.Errors.Count} recusas, a última: {heard.Errors.LastOrDefault()}");
+                await Task.Delay(10);
+            }
+        }
+
+        static void Sql(string directory, Guid root, string text)
+        {
+            using var other = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(directory, $"{root:D}.db")};Pooling=False");
+            other.Open();
+            using var command = other.CreateCommand();
+            command.CommandText = text;
+            command.ExecuteNonQuery();
+        }
+    }
+
     [Fact]
     public void Mending_before_the_overlap_averts_it_and_the_strain_is_spent()
     {

@@ -416,7 +416,8 @@ public sealed partial class MultiverseService
     /// <summary>Espera o save da virada, se ainda falta. Se ele não entrou no banco, o registro não aprende nada e as travessias se desfazem (<see cref="Recover"/>). Só com o portão.</summary>
     private void Settle()
     {
-        if (_turn is null) return;
+        if (_turn is not { } turn) return;
+        if (!_library.SavingDay) _library.SaveDaily(turn.World); // o banco recusou aquele save: o que se deve ao registro espera o próximo, e não se perde
         _library.FinishDailySave(wait: true);
         _turn = null;
     }
