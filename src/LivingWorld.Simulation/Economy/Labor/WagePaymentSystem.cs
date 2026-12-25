@@ -34,6 +34,8 @@ public sealed class WagePaymentSystem : ISimulationSystem
             // Salários devidos neste mês, em ordem de id (determinístico).
             var due = Payroll.Due(world, workplace);
             long totalDue = due.Sum(d => d.Wage.Amount);
+            var kind = Circulation.CommonFarm.PlanKind(world, workplace, due); // #168: a parte que a fazenda comum paga em grão
+            if (kind is not null) totalDue -= kind.Sum();
             // Folha que não fecha marca o empregador; a marca cai quando o caixa volta a cobrir a folha (ou, sem ninguém na
             // folha, quando há caixa para um salário: é o que deixa a oficina falida recontratar depois de se recuperar).
             long needed = totalDue > 0 ? totalDue : rules.WageByProfession.Count == 0 ? 0 : rules.WageByProfession.Values.Min();
@@ -42,9 +44,13 @@ public sealed class WagePaymentSystem : ISimulationSystem
 
             // Caixa curto: todos recebem a mesma fração do que lhes é devido (empregador que não fecha a folha
             // atrasa e parcela para todos), em vez de os primeiros por id levarem tudo e os últimos nada.
+            var taxCity = rules.WageTaxRate > 0 ? world.FindCity(workplace.City) : null;
+            double taxRate = taxCity is null ? 0 : Circulation.CityPurseSystem.TaxRate(world, taxCity); // #168: cofre cheio não cobra
             double fraction = workplace.Treasury.Amount >= totalDue ? 1.0 : (double)workplace.Treasury.Amount / totalDue;
-            foreach (var (npc, wage) in due)
+            for (int i = 0; i < due.Count; i++)
             {
+                var (npc, wage) = due[i];
+                if (kind is { } grain && grain[i] > 0) wage = new Money(wage.Amount - Circulation.CommonFarm.PayKind(world, workplace, npc, grain[i]));
                 var pay = fraction >= 1.0 ? wage : new Money((long)Math.Floor(wage.Amount * fraction));
                 if (pay.Amount < wage.Amount)
                 {
@@ -56,8 +62,8 @@ public sealed class WagePaymentSystem : ISimulationSystem
 
                 // A cidade do empregador retém a alíquota do que o empregador pagou: o líquido vai ao empregado e o resto ao
                 // tesouro da cidade, então a moeda total não muda. Oficina sem cidade não retém.
-                long tax = rules.WageTaxRate > 0 && world.FindCity(workplace.City) is { } city
-                    ? (long)Math.Floor(pay.Amount * rules.WageTaxRate)
+                long tax = rules.WageTaxRate > 0 && taxCity is not null
+                    ? (long)Math.Floor(pay.Amount * taxRate)
                     : 0;
                 // AD-151: as refeições da caderneta saem do líquido (até BoardMaxWageShare dele) e ficam no caixa, onde a comida já
                 // saiu do estoque; o que passa disso a oficina paga em espécie (a refeição é parte do salário, não dívida)

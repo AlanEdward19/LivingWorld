@@ -44,6 +44,9 @@ public static class PlayerOrders
     public static Result<long> SellHouse(WorldState world, TickContext ctx, Npc seller, Household home, Building house)
     {
         if (home.Dwelling != house.Id) return Result<long>.Fail($"{PlayerCommands.Conflict} a casa não é dela");
+        var title = world.TenureOn ? world.Titles?.HomeOf(house.Id.Value) : null; // #171: só o dono vende, e quem compra fica dono
+        if (title is not null && LivingWorld.Simulation.Economy.Tenure.Deeds.TieOf(world, title.Owner, home) != "propria")
+            return Result<long>.Fail($"{PlayerCommands.Conflict} a casa é de outra pessoa");
         var harm = SaleHarm(world, seller, home);
         if (Refusal(world, ctx, seller, harm, "não vende a casa") is { } no) return Result<long>.Fail(no);
 
@@ -53,6 +56,7 @@ public static class PlayerOrders
             return Result<long>.Fail($"{PlayerCommands.Conflict} quem compra não tem o preço");
         seller.CreditWallet(new Money(price));
         world.MoveHousehold(buyer, house.Id, home.Location);
+        if (title is not null) LivingWorld.Simulation.Economy.Tenure.Deeds.Transfer(world, ctx, title, buyer.Head.Value, "venda", price);
         home.Evict(ctx.CurrentTick); // sem teto, como no despejo: dorme onde estiver até achar vaga
         Objection(world, ctx, seller, harm);
         ctx.LogEvent(WorldEventKind.HouseSold, string.Create(CultureInfo.InvariantCulture,
@@ -109,6 +113,9 @@ public static class PlayerOrders
         if (world.FindCity(house.City) is { } city
             && world.CityCatalog.BuildingRecipes.TryGetValue(house.BuildingTypeId, out var recipe) && recipe.Pricing is not null)
             listed = BuildingValuation.ValueOf(new ValuationContext(world, city), house, recipe);
+        if (world.TenureOn) // #171: o preço do mundo (obra, tamanho, estado e procura), o mesmo de quem não é jogador
+            listed = LivingWorld.Simulation.Economy.Tenure.HousePricing.Of(world, house,
+                LivingWorld.Simulation.Economy.Tenure.HousePricing.Demand(world, house.City, LivingWorld.Simulation.Economy.Tenure.HousePricing.Tenants(world)));
         Household? best = null;
         long bestWallet = 0;
         price = 0;

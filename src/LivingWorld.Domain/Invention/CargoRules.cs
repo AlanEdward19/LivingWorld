@@ -70,7 +70,8 @@ public sealed record CargoRules
     /// <summary>De que distância (células) quem chega à beira d'água vê a peça de quem pesca (20 células de 1,5 m = 30 m).</summary>
     public int ShoreSightCells { get; init; } = 20;
 
-    /// <summary>Quão marcante é ver uma peça que não se conhecia (0 a 100): abaixo de qualquer acontecimento da vida da família.</summary>
+    /// <summary>Quão marcante é ver uma peça que não se conhecia (0 a 100): abaixo de qualquer acontecimento da vida da família. 0 desliga: o que se vê não
+    /// fica nem como lembrança nem como design a copiar.</summary>
     public int SightSalience { get; init; } = 20;
 
     /// <summary>A economia com o peixe: a comida fresca do mundo, com a taxa de estrago dela.</summary>

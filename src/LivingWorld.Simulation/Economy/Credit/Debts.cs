@@ -104,6 +104,12 @@ internal static class Debts
     /// (traição, confiança a zero) e, com a justiça ligada, guarda mágoa (a dívida vira motivo de briga).</summary>
     public static void WriteOff(WorldState world, TickContext ctx, Loan loan, long seized, string how, bool markDebtor = true)
     {
+        if (world.TenureOn) // #171: antes de perder o resto, a casa ou a terra em garantia e a corte
+        {
+            seized += Tenure.Pledges.Foreclose(world, ctx, loan);
+            if (loan.Balance <= 0) { Repaid(world, ctx, loan); return; }
+            if (markDebtor && Tenure.Pledges.TakeToCourt(world, ctx, loan)) return;
+        }
         var rules = world.EconomyRules.Credit!;
         var book = world.CreditBook;
         long vouched = Organizations.OrganizationMechanic.DrawGuarantee(world, loan.Guarantor, Math.Max(0, loan.Balance)); // #786

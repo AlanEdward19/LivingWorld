@@ -171,7 +171,12 @@ public static class EconomyScenarioLoader
             if (creditNode is not JsonObject credit) return Result<EconomyRules>.Fail("Credit: objeto inválido");
             if (!(credit["Enabled"] is null || credit["Enabled"] is JsonValue cv && cv.TryGetValue<bool>(out _)))
                 return Result<EconomyRules>.Fail("Credit.Enabled: deve ser booleano");
-            if (credit["Enabled"]?.GetValue<bool>() != false) rules = rules with { Credit = CreditRules.Default };
+            // #903: quantos meses da folha nova o caixa paga antes de contratar; ausente = 0, sem olhar o caixa
+            double hiring = 0;
+            if (credit["HiringPayrollMonths"] is { } hiringNode
+                && (hiringNode is not JsonValue hv || !hv.TryGetValue(out hiring) || !double.IsFinite(hiring) || hiring < 0))
+                return Result<EconomyRules>.Fail("Credit.HiringPayrollMonths: deve ser um número >= 0");
+            if (credit["Enabled"]?.GetValue<bool>() != false) rules = rules with { Credit = CreditRules.Default with { HiringPayrollMonths = hiring } };
         }
         // #172: "DayLabour": {} liga o trabalho por dia; um campo dela troca só esse número
         if (root["DayLabour"] is { } dayNode)
@@ -180,6 +185,38 @@ public static class EconomyScenarioLoader
             if (!parsed.IsSuccess) return Result<EconomyRules>.Fail(parsed.Error!);
             if (parsed.Value!.Invalid() is { } bad) return Result<EconomyRules>.Fail($"DayLabour.{bad}: valor fora do domínio");
             rules = rules with { DayLabour = parsed.Value };
+        }
+        // #168: "Circulation": {} liga tudo com o padrão; uma peça nula a desliga; um campo dela troca só esse número
+        if (root["Circulation"] is { } circulationNode)
+        {
+            var parsed = Overlay(circulationNode, CirculationRules.Default, "Circulation");
+            if (!parsed.IsSuccess) return Result<EconomyRules>.Fail(parsed.Error!);
+            if (parsed.Value!.Invalid() is { } bad) return Result<EconomyRules>.Fail($"Circulation.{bad}: valor fora do domínio");
+            rules = rules with { Circulation = parsed.Value };
+        }
+        if (root["InitialCoin"] is { } coinNode)
+        {
+            var parsed = Overlay(coinNode, new InitialCoinRules(), "InitialCoin");
+            if (!parsed.IsSuccess) return Result<EconomyRules>.Fail(parsed.Error!);
+            var c = parsed.Value!;
+            if (!(c.WorkshopPayrollMonths >= 0 && c.CityShare is >= 0 and <= 1 && c.HomeSpread is >= 0 and <= 3)) return Result<EconomyRules>.Fail("InitialCoin: valor fora do domínio");
+            rules = rules with { InitialCoin = c };
+        }
+        // #170: "Reactive": {} liga salário, preço e quadro que reagem; uma peça nula a desliga; um campo dela troca só esse número
+        if (root["Reactive"] is { } reactiveNode)
+        {
+            var parsed = Overlay(reactiveNode, ReactiveRules.Default, "Reactive");
+            if (!parsed.IsSuccess) return Result<EconomyRules>.Fail(parsed.Error!);
+            if (parsed.Value!.Invalid() is { } bad) return Result<EconomyRules>.Fail($"Reactive.{bad}: valor fora do domínio");
+            rules = rules with { Reactive = parsed.Value };
+        }
+        // #171: "Tenure": {} dá dono à casa e à terra; um campo dela troca só esse número
+        if (root["Tenure"] is { } tenureNode)
+        {
+            var parsed = Overlay(tenureNode, TenureRules.Default, "Tenure");
+            if (!parsed.IsSuccess) return Result<EconomyRules>.Fail(parsed.Error!);
+            if (parsed.Value!.Invalid() is { } bad) return Result<EconomyRules>.Fail($"Tenure.{bad}: valor fora do domínio");
+            rules = rules with { Tenure = parsed.Value };
         }
         return Result<EconomyRules>.Ok(rules);
     }
