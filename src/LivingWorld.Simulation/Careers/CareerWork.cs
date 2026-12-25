@@ -285,6 +285,7 @@ public static class CareerWork
         if (job.ReturnMs > 0) return "já está no trabalho";
         if (Fainting.Down(npc)) return "sem sentidos"; // #320; #593: sem gênero
         if (Crime.Seizure.Holds(world, npc)) return Held(npc); // #1264
+        if (PossessionTreatment.Busy(npc)) return "está num ritual"; // #208
         if (world.Illness is { Errands.Count: > 0 } illness && illness.ErrandOf(npc.Id.Value) is not null) return "foi à loja ou ao médico"; // #321
         long day = DayOf(world, nowMs);
         if (!IsWorkday(world, catalog, r.Level, day)) return "hoje não é dia de trabalho";
@@ -387,7 +388,7 @@ public static class CareerWork
     /// em curso (o café, o banho) termina; do começo em diante o afazer é largado. Quem dorme é do despertador; a necessidade crítica (a bexiga) vem antes.</summary>
     private static void LeaveForPost(WorldState world, TickContext ctx, Npc npc, CareerLevel level, int hod, long nowMs)
     {
-        if (Fainting.Holds(npc)) return; // #320: caído, ou acudindo quem caiu
+        if (Fainting.Holds(npc) || PossessionTreatment.Busy(npc)) return; // #320: caído, ou acudindo quem caiu; #208: num ritual
         if (npc.CurrentAction is ActionType.Sleep or ActionType.Work || npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Work) return;
         if (npc.ExtraNeeds is not null && (ObjectUsage.HasCriticalNeed(world, npc, nowMs) || CriticalNeeds.InCare(world, npc, nowMs))) return; // #368: nem desmancha o cuidado já começado
         bool busy = npc.BodyTask is not null || npc.UseQueue is { Count: > 0 };
@@ -749,6 +750,7 @@ public static class CareerWork
     internal static void EnterHome(WorldState world, TickContext ctx, Npc npc)
     {
         if (Crime.Seizure.Holds(world, npc)) return; // #1264: preso ou sequestrado, ninguém o põe em casa
+        if (DailyCar.LeftElsewhere(world, ctx, npc)) return; // #296: veio com o carro da casa que deixou
         if (npc.Household is not { } h || world.FindHousehold(h)?.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { Position: { } origin } home
             || PlayerGround.DoorOf(home) is not { } door) return;
         var inner = new CellCoord(door.Door.X + (door.Door.X - door.Doorstep.X), door.Door.Y + (door.Door.Y - door.Doorstep.Y));
@@ -1084,7 +1086,7 @@ public static class CareerWork
     internal static void LeaveToApply(WorldState world, TickContext ctx, Npc npc, long leaveMs)
     {
         if (world.Careers?.SearchOf(npc.Id.Value) is not { PendingCareer: not null } search || search.LeaveMs != leaveMs || search.Out) return;
-        if (npc.ControllerId is not null || npc.CurrentAction == ActionType.Sleep || Crime.Seizure.Holds(world, npc) || IsAway(world, npc) || world.Careers.JobOf(npc.Id.Value) is not null || world.FindWorkplace(new WorkplaceId(search.PendingEmployer)) is not { } employer)
+        if (npc.ControllerId is not null || npc.CurrentAction == ActionType.Sleep || Crime.Seizure.Holds(world, npc) || PossessionTreatment.Busy(npc) || IsAway(world, npc) || world.Careers.JobOf(npc.Id.Value) is not null || world.FindWorkplace(new WorkplaceId(search.PendingEmployer)) is not { } employer)
         {
             CancelTrip(world, search);
             return;

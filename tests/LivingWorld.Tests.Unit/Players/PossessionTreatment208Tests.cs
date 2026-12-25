@@ -311,6 +311,99 @@ public class PossessionTreatment208Tests(ITestOutputHelper output)
         Assert.DoesNotContain(world.Npcs, n => n.BodyTask?.Action == PossessionTreatment.Action);
     }
 
+    /// <summary>Quem chama e quem trata estão a caminho do corpo agora.</summary>
+    private static RiteCase OnTheWay(Town t)
+    {
+        Possess(t);
+        for (int h = 0; h < 48; h++)
+        {
+            if (t.World.Possession?.Rites?.SingleOrDefault() is { } rite)
+            {
+                if (rite.Stage == RiteStage.Waiting && rite.How is null)
+                    PossessionTreatment.Call(t.World, t.Ctx, t.World.Players.Possession.Rite!, rite, t.World.FindNpc(new NpcId(rite.Seeker))!, t.Bodies[0], t.World.CurrentDate.TotalMilliseconds);
+                if (rite.Stage == RiteStage.Going) return rite;
+            }
+
+            t.Clock.Run(t.World, 1);
+        }
+
+        throw new Xunit.Sdk.XunitException("ninguém saiu para tratar em 48 h");
+    }
+
+    private const string ByPlayer = "um jogador tomou o corpo", ByPower = "seguro por um poder", OnShift = "saiu para o turno", Fainted = "desmaiou", Thrown = "arremessado";
+
+    private static void Stop(Town t, Npc npc, string how)
+    {
+        var (world, now) = (t.World, t.World.CurrentDate.TotalMilliseconds);
+        long until = now + 6 * WorldMillis.PerHour;
+        switch (how)
+        {
+            case ByPlayer: Assert.True(PlayerCommands.Incarnate(world, t.Ctx, npc.Id, "outro").IsSuccess); break;
+            case ByPower: npc.SetCombat((npc.Combat ?? new CombatState()) with { HeldUntilMs = until, HeldBy = t.Bodies[0].Id.Value }); break;
+            case OnShift: world.CareersLedger().AddJob(new LivingWorld.Simulation.Careers.CareerJob { Npc = npc.Id.Value, Career = "x", ReturnMs = until }); break;
+            case Fainted: npc.SetBodyTask(new BodyTask(LivingWorld.Simulation.Objects.Fainting.FaintAction, now, until)); break;
+            default: npc.SetCombat((npc.Combat ?? new CombatState()) with { Thrown = new ThrownBody(ThrownHow.Fall, Impacts.Body, now, now + 1000, until, 0, 0, []) }); break;
+        }
+    }
+
+    /// <summary>Quem trata ou quem chamou deixou de poder no caminho: o ritual não começa, ninguém fica preso nele e nada é cobrado.</summary>
+    [Theory]
+    [InlineData(ByPlayer, true)]
+    [InlineData(ByPlayer, false)]
+    [InlineData(ByPower, true)]
+    [InlineData(ByPower, false)]
+    [InlineData(OnShift, true)]
+    [InlineData(OnShift, false)]
+    [InlineData(Fainted, true)]
+    [InlineData(Fainted, false)]
+    [InlineData(Thrown, true)]
+    [InlineData(Thrown, false)]
+    public void The_rite_does_not_begin_nor_charge_when_who_treats_or_who_called_no_longer_can(string how, bool healer)
+    {
+        var t = Build(2, Rite with { Fee = 300 });
+        var rite = OnTheWay(t);
+        var seeker = t.World.FindNpc(new NpcId(rite.Seeker))!;
+        Assert.NotEqual(t.Healer.Id, seeker.Id);
+        var stopped = healer ? t.Healer : seeker;
+        Stop(t, stopped, how);
+        Assert.Equal(how != ByPlayer, PossessionTreatment.Held(t.World, stopped));
+        long paid = seeker.Wallet.Amount, got = t.Healer.Wallet.Amount;
+
+        PossessionTreatment.OnEvent(t.World, t.Ctx, $"{rite.Body}|{rite.AtMs}");
+
+        Assert.Equal(RiteStage.Waiting, rite.Stage);
+        Assert.Equal((paid, got), (seeker.Wallet.Amount, t.Healer.Wallet.Amount));
+        Assert.DoesNotContain(t.World.Npcs, n => n.BodyTask?.Action == PossessionTreatment.Action);
+        Assert.Equal(0, t.Count(WorldEventKind.RiteHeld));
+    }
+
+    /// <summary>Quem trata é tirado do ritual já pago: ele não vale como feito, e a tarefa que o tirou segue.</summary>
+    [Theory]
+    [InlineData(ByPlayer)]
+    [InlineData(ByPower)]
+    [InlineData(Fainted)]
+    public void A_healer_taken_from_the_rite_in_the_middle_does_not_finish_it(string how)
+    {
+        var t = Build(2, Rite with { SuccessBase = 1 });
+        OnTheWay(t);
+        Until(t, () => Holding(t));
+        Stop(t, t.Healer, how);
+        var rite = t.World.Possession!.Rites!.Single();
+        PossessionTreatment.OnEvent(t.World, t.Ctx, $"{rite.Body}|{rite.AtMs}");
+        Assert.Equal(PossessionTreatment.Stopped, Assert.Single(t.Of(WorldEventKind.RiteHeld))[3]);
+    }
+
+    /// <summary>Quem aprendeu o ofício e vive de outro também trata.</summary>
+    [Fact]
+    public void Who_knows_the_trade_treats_even_living_from_another_one()
+    {
+        var t = Build(2, Rite);
+        t.Healer.SwitchProfession(new ProfessionType(1));
+        Possess(t);
+        Until(t, () => Holding(t));
+        Assert.Equal(t.Healer.Id.Value, t.World.Possession!.Rites!.Single().Healer);
+    }
+
     private static InteractionResult Say(Town t, Npc npc, long id, string verb)
     {
         var said = PlayerInteractions.Interact(t.World, t.Ctx, npc, PlayerRite.Kind, id, verb);

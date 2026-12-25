@@ -53,7 +53,7 @@ public static class PlayerRite
 
         if (verb != SeekVerb || known.Suspicions.Find(s => s.Observer == npc.Id.Value && s.Body == id) is not { } belief || Suspect(world, npc, belief) is not { } body) return gone;
         string name = PossessorLore.NameFor(world, npc, body);
-        if (PossessionTreatment.Held(world, body)) return Say("refused", $"{name} está {Gendered.Pick("preso", "presa", body.Sex)}: ninguém entra para tratar");
+        if (PossessionTreatment.Jailed(world, body)) return Say("refused", $"{name} está {Gendered.Pick("preso", "presa", body.Sex)}: ninguém entra para tratar");
         var open = known.CaseOf(id);
         if (open is { Stage: not RiteStage.Waiting }) return Say("refused", $"Já há quem trate {name}");
         if (open is { How: not null } last && last.SinceMs + rules.EveryHours * WorldMillis.PerHour is var again && again > now)

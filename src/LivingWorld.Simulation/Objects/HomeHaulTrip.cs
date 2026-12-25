@@ -29,6 +29,9 @@ public static class HomeHaulTrip
     public const string EventKind = "pw";
 
     private const string Go = "go", Back = "back", DriveGo = "drive-go", DriveBack = "drive-back";
+    /// <summary>#296: o <c>Use</c> de quem vai buscar o carro que ficou na rua sem ninguém (<see cref="DailyCar"/>): nenhum pedido, e o passo é o do carro.</summary>
+    internal const string FetchCar = "car";
+
     private const string Board = "board", Alight = "alight"; // #296: da porta ao carro na vaga e dele à porta, a pé, quem dirige e a carona
 
     /// <summary>#296: o corpo está dentro do carro da busca (e não andando até ele ou dele até a porta).</summary>
@@ -48,6 +51,7 @@ public static class HomeHaulTrip
     /// <summary>O que o balão diz de quem busca o móvel ("Buscar Tapete na loja", "Levar Tapete para casa") e para onde o corpo anda (em células); nulo fora da ida.</summary>
     public static (string Label, double Fx, double Fy)? ViewOf(WorldState world, BodyTask task)
     {
+        if (task is { Action: WalkAction, Use: FetchCar }) return ("Buscar o carro", task.CellX + 0.5, task.CellY + 0.5);
         if (task is not ({ Action: WalkAction or RideAction } or { Action: HomeFreight.DriveAction, Use: DriveGo or DriveBack }) || world.FindBuilding(new BuildingId(task.Building)) is not { } home
             || HomeFreight.Find(home, (int)task.Units) is not { } parcel || world.ObjectCatalog is not { } catalog) return null;
         string name = HomeFreight.Name(catalog, parcel.Id);

@@ -38,7 +38,7 @@ as constantes do cenário, só as faz variar por povo.
 | `norm.vocation-pressure` | cidade | quanto a casa cobra que o filho siga o ofício |
 | `norm.separation` | cidade | chance de quem deixou de amar sair |
 | `norm.spouse-share` | cidade | parte da viúva na herança |
-| `belief.possession` | pessoa | o quanto crê que alguém possa ser possuído: concluir, procurar ritual e fazê-lo (#208); a fé de cada um (`faith.md`) multiplica |
+| `belief.possession` | pessoa | o quanto crê que alguém possa ser possuído: concluir, procurar ritual e fazê-lo (#208); a fé de cada um (`faith.md`) multiplica. Ligado no sandbox (Dona Lúcia, benzedeira) e nos mundos de antes da indústria (curandeiro, xamã): `Players.Possession.Rite`, o ofício e um eixo `crenca`; nos outros mundos o ritual não existe |
 
 A migração lê a **dissonância** (distância da casa ao perfil da cidade): passa a procurar outra cidade quando ela supera a tolerância,
 e a nota de cada cidade vale `1 ÷ (1 + peso × dissonância)`.

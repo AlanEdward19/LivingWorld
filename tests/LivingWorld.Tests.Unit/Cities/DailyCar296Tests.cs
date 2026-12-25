@@ -548,13 +548,177 @@ public class DailyCar296Tests
         Assert.Equal(sheltered ? Wardrobe.Rules(world)!.Moments.IndoorC : 0, Wardrobe.FeltC(world, marina)!.Value - street, 6);
     }
 
+    /// <summary>O carro que ficou sem ninguém: parado em <paramref name="at"/>, sem motorista no retrato, até alguém da casa andar até ele e trazê-lo; só anda com quem o buscou nele.</summary>
+    private static void BroughtBack(Run run, Building home, long seconds = 48 * 3600)
+    {
+        var world = run.World;
+        var at = HomeFreight.CarCell(world, home);
+        run.Host.SetAccelerated(false);
+        long stop = Now(world) + seconds * 1000;
+        bool walked = false, drove = false;
+        while (home.Edit?.Trip is { } trip)
+        {
+            Assert.True(Now(world) < stop, "ninguém o buscou");
+            if (trip.Fetch)
+            {
+                run.Host.SetManualDelta(500);
+                var who = world.FindNpc(new NpcId(trip.Driver))!;
+                bool moving = DailyCar.PointOf(trip, Now(world)) is not null;
+                Assert.Equal(DailyCar.BodySpot(trip, Now(world)), who.CurrentLocation);
+                Assert.True(DailyCar.OnRoad(world, who) && who.Interior is null);
+                walked |= !moving && who.CurrentLocation == at;
+                drove |= moving;
+                if (!moving) Assert.Equal(at, HomeFreight.CarCell(world, home));
+            }
+            else
+            {
+                run.Host.SetManualDelta((int)Minute);
+                Assert.True(trip.Lost && DailyCar.PointOf(trip, Now(world)) is null);
+                Assert.Equal(at, HomeFreight.CarCell(world, home));
+            }
+
+            run.Host.Cycle(run.Service);
+        }
+
+        Assert.True(walked && drove, "o carro voltou sem quem o trouxesse");
+        Assert.Equal(HomeFreight.FrontOf(world, home)!.Value.Park, HomeFreight.CarCell(world, home));
+        Assert.Null(DailyCar.Out(world, home));
+    }
+
     [Fact]
-    public void The_car_comes_home_even_if_the_driver_does_not()
+    public void Who_dies_at_the_wheel_leaves_the_car_there_and_someone_of_the_house_brings_it_home()
     {
         var (run, home, trip) = Out();
+        run.Host.SetAccelerated(false);
+        run.Host.SetManualDelta(500);
+        Until(run, () => Now(run.World) >= trip.OutMs + (trip.Route.Count - 1) * trip.CellMs / 2);
         run.Marina.Die(run.World.CurrentDate);
-        Until(run, () => home.Edit?.Trip is null, 4);
-        Assert.InRange(Now(run.World), trip.HomeMs, trip.HomeMs + 10 * Minute);
+        run.Host.Cycle(run.Service);
+        run.Host.Cycle(run.Service);
+        Assert.Contains(HomeFreight.CarCell(run.World, home), trip.Route.Skip(1).SkipLast(1));
+        BroughtBack(run, home);
+        Assert.True(Now(run.World) >= trip.HomeMs); // a casa só dá pela falta dele na hora da volta
+    }
+
+    /// <summary>Numa casa em que só há o corpo do jogador, o motor não o manda buscar o carro: o que ficou fora do mapa aparece na entrada do bairro, e o jogador o dirige para casa.</summary>
+    [Fact]
+    public void Nobody_moves_the_players_body_to_the_car_and_the_player_can_drive_it_home()
+    {
+        var (run, home, trip) = Out();
+        var (world, marina, rafael) = (run.World, run.Marina, run.Rafael);
+        Until(run, () => Now(world) > trip.OutMs + trip.Route.Count * trip.CellMs);
+        marina.Die(world.CurrentDate);
+        Assert.True(PlayerCommands.Incarnate(world, Ctx(world), rafael.Id, "p1").IsSuccess);
+        Until(run, () => home.Edit?.Trip is { Lost: true, Off: false }, 48);
+        Assert.False(HomeHaulTrip.IsAway(rafael) || DailyCar.Drives(world, rafael));
+        rafael.SetBodyTask(null);
+        Assert.Contains("longe", HomeCommands.Check(world, rafael, home.Id.Value, "drive:home").Error);
+        rafael.ExitBuilding();
+        rafael.SetFine(null);
+        rafael.MoveTo(home.Edit!.Trip!.Route[^1], world.CurrentDate.TotalHours);
+        var drive = HomeCommands.Apply(world, Ctx(world), rafael, home.Id.Value, "drive:home");
+        Assert.True(drive.IsSuccess, drive.Error);
+        Assert.Null(home.Edit.Trip);
+        run.Host.SetAccelerated(false);
+        run.Host.SetManualDelta(500);
+        Until(run, () => home.Edit.Car is null, 1);
+        Assert.Equal(HomeFreight.FrontOf(world, home)!.Value.Park, HomeFreight.CarCell(world, home));
+    }
+
+    // ------------------------------------------------------------------------------------------------ quem muda de casa com o carro na rua
+
+    /// <summary>Quem dirige deixa a casa no meio da ida: separa-se (só ela muda) ou a família toda se muda.</summary>
+    private static Building Moved(Run run, bool alone)
+    {
+        var world = run.World;
+        var lucia = HomeOf(world, world.Npcs.Single(n => n.Name == "Dona Lúcia"));
+        var house = world.FindHousehold(run.Marina.Household!.Value)!;
+        if (alone)
+        {
+            LivingWorld.Simulation.Population.Family.UnionDissolution.Separate(world, Ctx(world), run.Marina, run.Rafael, LivingWorld.Domain.Population.Family.UnionEndMode.Separation);
+            house = world.FindHousehold(run.Marina.Household!.Value)!;
+        }
+
+        world.MoveHousehold(house, lucia.Id, new CellCoord(0, 0));
+        Assert.Equal(lucia.Id, HomeOf(world, run.Marina).Id);
+        return lucia;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_leaves_the_house_during_the_trip_brings_its_car_back_to_it_and_walks_to_the_new_one(bool alone)
+    {
+        var (run, home, trip) = Out();
+        var (world, marina) = (run.World, run.Marina);
+        Until(run, () => Now(world) > trip.OutMs + trip.Route.Count * trip.CellMs);
+        var fresh = Moved(run, alone);
+        Assert.True(DailyCar.Drives(world, marina));
+        run.Host.SetAccelerated(false);
+        bool seen = false;
+        while (home.Edit?.Trip is { } now)
+        {
+            Assert.True(Now(world) < trip.HomeMs + 10 * Minute, "o carro não voltou");
+            run.Host.SetManualDelta(Now(world) + Minute < trip.HomeMs - trip.Route.Count * trip.CellMs ? (int)Minute : 500);
+            if (DailyCar.BodySpot(now, Now(world)) is { } spot)
+            {
+                seen = true;
+                Assert.Equal(spot, marina.CurrentLocation);
+                Assert.Null(marina.Interior);
+            }
+
+            run.Host.Cycle(run.Service);
+        }
+
+        Assert.True(seen && !DailyCar.Drives(world, marina));
+        Assert.Equal(HomeFreight.FrontOf(world, home)!.Value.Park, HomeFreight.CarCell(world, home)); // o carro é da casa que ela deixou
+        Assert.True(fresh.Edit is null or { Trip: null, Car: null });
+        Assert.True(marina.Interior is null && marina.CurrentLocation == new CellCoord(trip.RestX, trip.RestY), $"{marina.CurrentLocation}");
+        Until(run, () => marina.Interior?.Building == fresh.Id, 24);
+    }
+
+    [Theory]
+    [InlineData(Jail)]
+    [InlineData(Kidnap)]
+    public void Who_moved_out_during_the_trip_and_was_then_taken_is_not_pulled_from_there_by_the_car(string how)
+    {
+        var (run, home, trip) = Out();
+        var (world, marina) = (run.World, run.Marina);
+        Until(run, () => Now(world) > trip.OutMs + trip.Route.Count * trip.CellMs);
+        Moved(run, alone: true);
+        var cell = Taken(run, marina, how);
+        Assert.False(DailyCar.Drives(world, marina));
+        run.Host.SetAccelerated(false);
+        while (Now(world) < trip.HomeMs + 2 * Minute)
+        {
+            run.Host.SetManualDelta(Now(world) + Minute < trip.HomeMs - trip.Route.Count * trip.CellMs ? (int)Minute : 500);
+            run.Host.Cycle(run.Service);
+            Assert.Equal(cell, marina.CurrentLocation);
+        }
+
+        if (home.Edit?.Trip is not null) BroughtBack(run, home); // o Rafael, que ficou
+    }
+
+    /// <summary>O passo do carro nunca mexe em quem não pode dirigir, mesmo que ninguém tenha encerrado a ida: o carro para onde está.</summary>
+    [Theory]
+    [InlineData("caída")]
+    [InlineData("arremessada")]
+    [InlineData("num prédio")]
+    public void The_car_never_moves_a_body_that_cannot_drive_and_stops_without_it(string how)
+    {
+        var (run, home, trip) = Out();
+        var (world, marina) = (run.World, run.Marina);
+        run.Host.SetAccelerated(false);
+        run.Host.SetManualDelta(500);
+        Until(run, () => Now(world) >= trip.OutMs + (trip.Route.Count - 1) * trip.CellMs / 2);
+        if (how == "caída") marina.SetBodyTask(new BodyTask(Fainting.FaintAction, Now(world), Now(world) + 30 * Minute));
+        else if (how == "arremessada") marina.SetCombat((marina.Combat ?? new CombatState()) with { Thrown = new ThrownBody(ThrownHow.Fall, Impacts.Body, Now(world), Now(world) + 1000, Now(world) + 30 * Minute, 0, 0, []) });
+        else Assert.True(LivingWorld.Simulation.Cities.InteriorEntry.TryEnter(world, marina, home.Id, new LivingWorld.Domain.Geography.Spatial.FloorLevel(0), new CellCoord(1, 1)).IsSuccess);
+        var cell = marina.CurrentLocation;
+        DailyCar.Step(world, Ctx(world), home, trip.OutMs);
+        Assert.Equal(cell, marina.CurrentLocation);
+        Assert.True(home.Edit!.Trip is { Lost: true });
+        Assert.False(DailyCar.Drives(world, marina));
     }
 
     private const string Jail = "preso", Kidnap = "sequestrado", Gone = "fora do mundo";
@@ -572,7 +736,7 @@ public class DailyCar296Tests
         return npc.CurrentLocation;
     }
 
-    /// <summary>Quem dirige é levado no meio da ida: o carro não mexe mais no corpo, ninguém o desenha ao volante, e o carro está na vaga na hora marcada. No passo fino e no de hora.</summary>
+    /// <summary>Quem dirige é levado no meio da ida: o carro não mexe mais no corpo, ninguém se senta ao volante (nem a pessoa de id 0), e ele fica parado ali até alguém da casa o buscar. No passo fino e no de hora.</summary>
     [Theory]
     [InlineData(Jail, Walking, false)]
     [InlineData(Jail, Road, false)]
@@ -583,7 +747,7 @@ public class DailyCar296Tests
     [InlineData(Kidnap, OffMap, true)]
     [InlineData(Gone, Road, false)]
     [InlineData(Gone, OffMap, true)]
-    public void Who_is_taken_in_the_middle_of_the_trip_stays_where_they_were_taken_and_the_car_comes_home(string how, string when, bool hourly)
+    public void Who_is_taken_in_the_middle_of_the_trip_stays_where_they_were_taken_and_so_does_the_car_until_someone_fetches_it(string how, string when, bool hourly)
     {
         var (run, home, trip) = Out();
         var (world, marina) = (run.World, run.Marina);
@@ -599,8 +763,10 @@ public class DailyCar296Tests
         if (when == Walking) Assert.True(home.Edit!.Trip is null && DailyCar.Out(world, home) is null); // o carro nem saiu da vaga
         else
         {
-            Assert.Contains("o carro saiu com Marina: volta", DailyCar.Out(world, home)); // só o que a casa sabe
-            Assert.Equal(0, CarProjector.InCity(world, home.City).Single(c => c.Id == home.Id.Value).Trip!.Driver);
+            if (when == OffMap) Assert.Contains("o carro saiu com Marina: volta", DailyCar.Out(world, home)); // só o que a casa sabe
+            Assert.Equal(0, marina.Id.Value); // os ids começam em 0: ninguém é -1
+            Assert.Equal(CarProjector.NoDriver, CarProjector.InCity(world, home.City).Single(c => c.Id == home.Id.Value).Trip!.Driver);
+            Assert.True(HomeView.Of(world, run.Rafael)!.Haul!.Car is { Driving: false, Driver: < 0 }, "sem ninguém ao volante");
         }
 
         var copy = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(world, out _));
@@ -618,11 +784,12 @@ public class DailyCar296Tests
             Assert.Equal(cell, marina.CurrentLocation); // nem o carro nem a volta do passeio (#1264)
         }
 
-        Assert.Null(home.Edit!.Trip);
-        Assert.Null(DailyCar.Out(world, home));
+        if (when == Walking) Assert.Null(home.Edit!.Trip);
+        else if (home.Edit!.Trip is { Lost: true } or { Fetch: true }) BroughtBack(run, home);
+        else Assert.True(hourly && home.Edit.Trip is null); // na hora cheia da volta o Rafael já o trouxe
     }
 
-    /// <summary>#1264: agarrado por um poder com o carro na rua: a ida acaba ali, o corpo não anda mais e o carro volta sozinho.</summary>
+    /// <summary>#1264: agarrado por um poder com o carro na rua: a ida acaba ali, o corpo não anda mais e o carro fica parado até alguém o buscar.</summary>
     [Fact]
     public void Who_is_grabbed_at_the_wheel_is_not_driven_on_by_the_car()
     {
@@ -642,7 +809,7 @@ public class DailyCar296Tests
             run.Host.Cycle(run.Service);
         }
 
-        Until(run, () => home.Edit?.Trip is null, 6);
+        BroughtBack(run, home);
     }
 
     /// <summary>Solto antes da hora da volta: está onde foi solto, e o carro, que segue o combinado, não o puxa para a rua.</summary>
@@ -658,8 +825,7 @@ public class DailyCar296Tests
         DailyCar.Step(world, Ctx(world), home, trip.OutMs);
         DailyCar.End(world, Ctx(world), marina);
         Assert.Equal(cell, marina.CurrentLocation);
-        Until(run, () => home.Edit?.Trip is null, 4);
-        Assert.InRange(Now(world), trip.HomeMs, trip.HomeMs + 10 * Minute);
+        BroughtBack(run, home);
     }
 
     /// <summary>O marceneiro preso no meio do chamado: nem a hora cheia nem o carro o põem de volta no posto antes da hora da volta.</summary>
@@ -685,7 +851,7 @@ public class DailyCar296Tests
             Assert.True(paulo.Interior is null && paulo.CurrentLocation == cell, $"{paulo.CurrentLocation} e não {cell}");
         }
 
-        Assert.Null(home.Edit!.Trip);
+        Assert.True(home.Edit!.Trip is null or { Lost: true } or { Fetch: true }); // só o Seu Joaquim o traz
     }
 
     /// <summary>O carro do turno é de quem pode ir: com o morador do emprego longe preso, o outro usa o carro na hora dele.</summary>

@@ -356,6 +356,7 @@ public static class HomeFreight
         if (!commit) return HomeCommands.Ok(0, 0, to == "shop" ? $"Dirigir o {car.Name.ToLowerInvariant()} até a loja" : $"Dirigir o {car.Name.ToLowerInvariant()} para casa");
 
         long now = world.CurrentDate.TotalMilliseconds;
+        DailyCar.TakeOver(world, building); // #296: o que ficou na rua sem ninguém
         PlayerCommands.TakeTheWheel(world, npc);
         npc.SetFine(new FinePose(carCell.X * FinePose.PerCell + 500, carCell.Y * FinePose.PerCell + 500, 0, 0, now)); // entra no carro: o corpo vai para onde ele está
         if (PlayerGround.PoseOf(world, npc) != carCell) npc.MoveTo(carCell, world.CurrentDate.TotalHours);

@@ -17,7 +17,7 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Simulation.Players;
 
 /// <summary>Tratar quem se crê possuído (#208), pela regra <see cref="PossessionRite"/> do cenário. Quem concluiu, se importa e crê o
-/// bastante vai atrás de quem saiba (o ofício, na mesma cidade, e que também creia); os dois andam até o corpo e ficam com ele o
+/// bastante vai atrás de quem saiba (quem aprendeu o ofício, na mesma cidade, e que também creia); os dois andam até o corpo e ficam com ele o
 /// tempo do ritual, que gasta a paga e o material. Dando certo, a resistência da pessoa sobe e a força de quem a possui cai por um
 /// tempo: quem expulsa segue sendo ela, pela disputa de sempre (<see cref="PossessionContest"/>). Dando errado, ela perde saúde e
 /// resistência. Quem possui pode levar o corpo embora antes do fim. Uma pessoa por vez num caso por corpo; só eventos agendados,
@@ -68,13 +68,13 @@ public static class PossessionTreatment
             case RiteStage.Going: Begin(world, ctx, rules, rite, seeker, body, now); break;
             case RiteStage.Holding: Finish(world, ctx, rules, rite, seeker, body, now); break;
             default:
-                if (Held(world, body)) { Wait(world, ctx, rite, now + rules.EveryHours * WorldMillis.PerHour); break; }
-                if (!(rite.Asked && seeker is { IsAlive: true } && seeker.City == body.City && !Held(world, seeker)))
+                if (Jailed(world, body)) { Wait(world, ctx, rite, now + rules.EveryHours * WorldMillis.PerHour); break; }
+                if (!(rite.Asked && seeker is { IsAlive: true } && seeker.City == body.City && !Jailed(world, seeker)))
                 {
                     rite.Asked = false;
                     bool cares = seeker is not null && Cares(world, rules, seeker, body);
-                    bool later = cares && Held(world, seeker!) || now < rite.CutUntilMs; // sai da prisão e volta a procurar; o que o último ritual tirou ainda vale
-                    if (!cares || Held(world, seeker!)) seeker = NextSeeker(world, rules, book, body);
+                    bool later = cares && Jailed(world, seeker!) || now < rite.CutUntilMs; // sai da prisão e volta a procurar; o que o último ritual tirou ainda vale
+                    if (!cares || Jailed(world, seeker!)) seeker = NextSeeker(world, rules, book, body);
                     if (seeker is null)
                     {
                         if (later) Wait(world, ctx, rite, now + rules.EveryHours * WorldMillis.PerHour);
@@ -89,7 +89,17 @@ public static class PossessionTreatment
     }
 
     /// <summary>Na cadeia, no asilo, no esconderijo ou num cativeiro: não sai dali, nem alguém entra para tratar.</summary>
-    internal static bool Held(WorldState world, Npc npc) => world.Crime is { AnyHeld: true } crime && crime.Holds(npc.Id.Value);
+    internal static bool Jailed(WorldState world, Npc npc) => world.Crime is { AnyHeld: true } crime && crime.Holds(npc.Id.Value);
+
+    /// <summary>Não está ali para tratar, chamar nem ser tratado agora: preso, seguro por um poder, fora (no turno, numa ida, do mundo), desmaiado ou no chão por um impacto.</summary>
+    internal static bool Held(WorldState world, Npc npc) =>
+        Jailed(world, npc) || Crime.Seizure.Holds(world, npc) || npc.IsAway || CareerWork.IsAway(world, npc) || Fainting.Down(npc) || Impacts.Down(world, npc);
+
+    /// <summary>No meio de um ritual (a caminho dele ou nele): o emprego e o trabalho por dia não a tiram dali.</summary>
+    internal static bool Busy(Npc npc) => npc.BodyTask is { Action: Action };
+
+    /// <summary>A decisão o deixa no ritual até o evento que o encerra, que num passo grande vem no mesmo tick, depois dela: sem isso ia lavar a louça com quem chamou à espera.</summary>
+    internal static bool Holds(Npc npc, long nowMs) => npc.BodyTask is { Action: Action } task && nowMs <= task.UntilMs + WorldMillis.PerHour;
 
     internal static bool Possessed(WorldState world, Npc body) =>
         body.ControllerId is not null || Extraordinary.Mechanics.ControlMechanic.PossessingPower(world, body) is not null;
@@ -103,16 +113,22 @@ public static class PossessionTreatment
     private static Npc? NextSeeker(WorldState world, PossessionRite rules, PossessionLedger book, Npc body)
     {
         foreach (var s in book.Suspicions)
-            if (s.Body == body.Id.Value && s.Concluded && world.FindNpc(new NpcId(s.Observer)) is { } other && Cares(world, rules, other, body) && !Held(world, other)) return other;
+            if (s.Body == body.Id.Value && s.Concluded && world.FindNpc(new NpcId(s.Observer)) is { } other && Cares(world, rules, other, body) && !Jailed(world, other)) return other;
         return null;
     }
 
-    /// <summary>Pode largar o que faz agora: acordado, no mapa, sem tarefa do corpo que o prenda e dono de si e solto.</summary>
-    private static bool Free(WorldState world, Npc npc) =>
-        npc.IsAlive && npc.ControllerId is null && npc.CurrentAction is not (ActionType.Sleep or ActionType.Travel) && npc.BodyTask is null or { Auto: true }
-        && !CareerWork.IsAway(world, npc) && !Visits.Holds(world, npc) && !Extraordinary.Mechanics.ControlMechanic.IsPossessed(world, npc) && !Held(world, npc);
+    /// <summary>Pode largar o que faz agora: acordado, no mapa, sem tarefa do corpo que o prenda (a louça e a TV ele larga, como quem ouve a campainha), sem turno antes do fim do ritual, dono de si e solto.</summary>
+    private static bool Free(WorldState world, PossessionRite rules, Npc npc) =>
+        Visits.DropsWhatItDoes(world, npc) && Own(world, npc) && world.CurrentDate.TotalMilliseconds is var now && now + (rules.Hours + 1) * WorldMillis.PerHour is var until
+        && !CareerWork.ShiftLeavesBefore(world, npc, now, until) && (HomePlan.NextCommitment(world, npc, now) is not { } next || next.Leave > until);
 
-    /// <summary>Quem mais sabe tratar na cidade e está livre agora; <c>Known</c>: há alguém que saiba, livre ou não.</summary>
+    /// <summary>Ainda está no ritual a que veio, e por vontade própria.</summary>
+    private static bool Came(WorldState world, Npc npc, Npc body) => npc.BodyTask is { Action: Action } task && task.Partner == body.Id.Value && Own(world, npc);
+
+    private static bool Own(WorldState world, Npc npc) =>
+        npc.IsAlive && npc.ControllerId is null && npc.CurrentAction is not (ActionType.Sleep or ActionType.Travel) && !Visits.Holds(world, npc) && !Extraordinary.Mechanics.ControlMechanic.IsPossessed(world, npc) && !Held(world, npc);
+
+    /// <summary>Quem mais sabe tratar na cidade e está livre agora, também quem aprendeu o ofício e vive de outro (a curandeira que lavra); <c>Known</c>: há alguém que saiba, livre ou não.</summary>
     internal static (Npc? Healer, bool Known) FindHealer(WorldState world, PossessionRite rules, Npc body)
     {
         var skill = new SkillType(rules.Skill);
@@ -120,10 +136,10 @@ public static class PossessionTreatment
         bool known = false;
         foreach (var other in world.AliveNpcIndex.Alive) // em ordem de id: empate fica com o menor
         {
-            if (other.Profession.Id != rules.Profession || other.City != body.City || other.Id == body.Id || other.Skills.Get(skill) < rules.MinSkill
-                || !Believes(world, rules, other)) continue;
+            if (other.City != body.City || other.Id == body.Id || other.Skills.Get(skill) < rules.MinSkill
+                || world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) == LifeStage.Child || !Believes(world, rules, other)) continue;
             known = true;
-            if (Free(world, other) && !Population.Family.HouseholdCare.StaysHome(world, other, world.CurrentDate.TotalHours) // #760: o dia é de cuidar do idoso, ou do resguardo
+            if (Free(world, rules, other) && !Population.Family.HouseholdCare.StaysHome(world, other, world.CurrentDate.TotalHours) // #760: o dia é de cuidar do idoso, ou do resguardo
                 && (healer is null || other.Skills.Get(skill) > healer.Skills.Get(skill))) healer = other;
         }
         return (healer, known);
@@ -139,7 +155,7 @@ public static class PossessionTreatment
             return;
         }
 
-        if (healer is null || !rite.Asked && !Free(world, seeker)) { Wait(world, ctx, rite, now + WorldMillis.PerHour); return; } // de noite, em viagem: tenta na hora seguinte
+        if (healer is null || Held(world, body) || (rite.Asked && seeker.ControllerId is not null ? Held(world, seeker) : !Free(world, rules, seeker))) { Wait(world, ctx, rite, now + WorldMillis.PerHour); return; } // de noite, em viagem: tenta na hora seguinte
         if (rite.Healer != healer.Id.Value) Sought(ctx, rite, healer.Id.Value);
         if (Short(world, rules, seeker, healer) is { } lacking) { End(world, ctx, rules, rite, lacking, now); return; }
 
@@ -151,11 +167,11 @@ public static class PossessionTreatment
         Schedule(ctx, rite, arrive);
     }
 
-    /// <summary>Chegaram: gasta a paga e o material e começa. O corpo que ninguém ordena fica; o do jogador só fica se ele deixar.</summary>
+    /// <summary>Chegaram: confere de novo quem trata e quem chamou (no caminho um jogador pode ter tomado o corpo de um deles), gasta a paga e o material e começa. O corpo que ninguém ordena fica; o do jogador só fica se ele deixar.</summary>
     private static void Begin(WorldState world, TickContext ctx, PossessionRite rules, RiteCase rite, Npc? seeker, Npc body, long now)
     {
-        if (world.FindNpc(new NpcId(rite.Healer)) is not { IsAlive: true } healer || seeker is not { IsAlive: true } || healer.City != body.City
-            || Held(world, healer) || Held(world, seeker) || Held(world, body)) // preso no caminho: não chega
+        if (world.FindNpc(new NpcId(rite.Healer)) is not { IsAlive: true } healer || seeker is not { IsAlive: true } || healer.City != body.City || Held(world, body)
+            || !Came(world, healer, body) || seeker.Id != healer.Id && !(rite.Asked && seeker.ControllerId is not null ? !Held(world, seeker) : Came(world, seeker, body)))
         {
             Release(world, rite, now);
             Wait(world, ctx, rite, now + WorldMillis.PerHour);
@@ -181,7 +197,7 @@ public static class PossessionTreatment
     private static void Finish(WorldState world, TickContext ctx, PossessionRite rules, RiteCase rite, Npc? seeker, Npc body, long now)
     {
         var healer = world.FindNpc(new NpcId(rite.Healer));
-        if (healer is not { IsAlive: true } || Held(world, healer) || Held(world, body)) { End(world, ctx, rules, rite, Stopped, now); return; }
+        if (healer is null || !Came(world, healer, body) || Held(world, body)) { End(world, ctx, rules, rite, Stopped, now); return; }
         if (!Beside(world, healer, body)) { End(world, ctx, rules, rite, Escaped, now); return; }
 
         var skill = new SkillType(rules.Skill);

@@ -72,6 +72,25 @@ func test_the_driver_sits_in_the_car_on_the_route_and_gets_out_when_it_leaves_th
 	eq(layer.get_child_count(), 0, "alguém o dirige na busca do móvel: quem desenha é o transporte")
 
 
+func test_a_car_nobody_drives_stands_where_it_stopped_and_nobody_sits_in_it() -> void: # os ids começam em 0: a pessoa 0 não é "ninguém"
+	var app = await Sites.city_app(tree)
+	var layer = app.world_view.cars
+	var actor = app.world_view.npc_nodes[DRIVER]
+	layer.people = {0: actor, DRIVER: actor}
+	var stray := car(true, false)
+	stray.trip.driver = -1
+	app.stream.delta_applied.emit(Sites.delta(10, {"carUpserts": [stray]}))
+	var node := layer.get_child(0) as MeshInstance3D
+	for hour in [10.2, 11.5, 12.8, 14.0]:
+		layer.step(app.store.cars, hour, 0.1)
+		check(node.visible and not actor.seated, "às %.1f h: à vista e vazio" % hour)
+		eq(Vector2(node.position.x, node.position.z), Vector2(6.5, 2.5) * Grid.CELL, "às %.1f h: parado onde ficou" % hour)
+	stray.trip.driver = 0
+	app.stream.delta_applied.emit(Sites.delta(11, {"carUpserts": [stray]}))
+	layer.step(app.store.cars, 10.2, 0.1)
+	check(actor.seated, "a pessoa de id 0 dirige como qualquer uma")
+
+
 ## O ponto mais alto do que se vê da figura (m do chão), vértice a vértice: a caixa de uma cabeça inclinada mente.
 static func _top_m(actor: Node3D) -> float:
 	var top := -INF

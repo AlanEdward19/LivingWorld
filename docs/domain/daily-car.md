@@ -41,9 +41,14 @@ rua continua igual. Quem sai de casa anda da porta até o lado do carro, à vist
 até a borda da cidade. A rota desvia da vaga e do carro parado das outras casas (a pegada de `sizeM`); quem só vai deixar o bairro e
 teria de dar a volta nele sai pelo outro lado. A busca do móvel usa o mesmo desvio e
 a mesma caminhada: quem dirige e quem vai junto andam até o carro e, na volta, até a porta.
-Se quem dirigia não volta (morreu, mudou de casa), o carro está na vaga um minuto depois da hora marcada. Preso, sequestrado ou
-fora do mundo no meio da ida (`CarTrip.Lost`), o corpo deixa de ser dela, mesmo solto antes da volta: o carro volta sozinho na hora
-marcada, e a casa só lê com quem ele saiu. Preso não é candidato ao carro do turno: o outro morador pode usá-lo.
+A ida é de quem dirige (`DailyCar.TripOf` a acha pelo motorista) e o carro é da casa de onde saiu. Quem se muda no meio dela traz o
+carro à casa antiga e vai a pé para a nova.
+
+**Carro sem ninguém** (`CarTrip.Lost`): quem dirigia morreu, foi preso, sequestrado, seguro, caiu ou saiu do mundo. O carro fica
+parado onde a pessoa foi pega, sem motorista (`CarProjector.NoDriver`, -1: os ids de gente começam em 0) e sem ruído, e o corpo deixa
+de ser da ida, mesmo solto antes da volta. A casa só dá pela falta na hora marcada: aí alguém livre dela anda até ele e o traz
+(`CarTrip.Fetch`), com nova tentativa a cada hora. Se só há o corpo de um jogador, o motor não o manda: o carro perdido fora do mapa
+aparece na entrada do bairro, e o jogador o dirige pela roda. Preso não é candidato ao carro do turno: o outro morador pode usá-lo.
 
 - Quem dirige chega seco na chuva; a cabine abriga do frio como um prédio, também na busca do móvel.
 - O jogador lê na roda se a ida é "min de carro" ou "min a pé" e, na casa dele, quem levou o carro e quando volta.

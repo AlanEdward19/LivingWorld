@@ -53,6 +53,10 @@ public static class Visits
     private static bool CannotAnswer(Npc npc, VisitRules rules) =>
         rules.CannotAnswer is { Count: > 0 } list && npc.BodyTask is { Action: ObjectUsage.Action, Use: { } use } && list.Contains(use);
 
+    /// <summary>#208: está à toa ou num uso que larga quando o chamam, pela mesma regra da campainha (larga a louça e a TV, não o banho).</summary>
+    internal static bool DropsWhatItDoes(WorldState world, Npc npc) =>
+        npc.BodyTask is null or { Auto: true } || npc.BodyTask is { Action: ObjectUsage.Action } && RulesOf(world) is { } rules && !CannotAnswer(npc, rules);
+
     /// <summary>Quem atende a porta de <paramref name="home"/> sem ser o jogador: o primeiro adulto acordado em casa que ninguém conduz, menor id).</summary>
     internal static Npc? Answerer(WorldState world, Household home)
     {

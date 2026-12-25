@@ -29,7 +29,7 @@ internal static class Seizure
         Groceries.CutTrip(world, ctx, npc);
         HomeRepair.CutTrip(world, ctx, npc);
         PastimeOuting.Cut(world, ctx, npc);
-        DailyCar.Lose(world, npc); // #296
+        DailyCar.Lose(world, ctx, npc); // #296
     }
 
     /// <summary>Larga o que o corpo fazia no mapa. O desmaio e quem o acode seguem com o evento deles.</summary>

@@ -116,7 +116,7 @@ func _apply_car(data: Variant) -> void:
 	car.set_meta("data", data) # o rumo do estacionamento pode mudar sem o desenho mudar
 	car.set_meta("target", Vector2(float(data.x), float(data.y)))
 	car.set_meta("driving", bool(data.get("driving", false)))
-	car.set_meta("driver", int(data.get("driver", 0)))
+	car.set_meta("driver", int(data.get("driver", -1)))
 	car.set_meta("away", bool(data.get("away", false)))
 
 
@@ -140,7 +140,7 @@ func _step_car() -> void:
 	if not car.visible:
 		return
 	var target: Vector2 = car.get_meta("target", Vector2.ZERO)
-	var driver_node: Node3D = _driver_actor.call(int(car.get_meta("driver", 0))) if _driver_actor.is_valid() and bool(car.get_meta("driving", false)) else null
+	var driver_node: Node3D = _driver_actor.call(int(car.get_meta("driver", -1))) if _driver_actor.is_valid() and bool(car.get_meta("driving", false)) else null
 	var at := Grid.on_ground(Vector3(target.x * Grid.CELL, 0.0, target.y * Grid.CELL))
 	if bool(car.get_meta("driving", false)) and driver_node != null and is_instance_valid(driver_node):
 		at = Grid.on_ground(driver_node.global_position) # dirigindo, o carro anda com a figura do corpo

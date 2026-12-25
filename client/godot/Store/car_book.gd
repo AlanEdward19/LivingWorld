@@ -11,7 +11,7 @@ static func parse(raw: Dictionary) -> Dictionary:
 		"look": {"color": String(raw.get("color", "")), "sizeM": raw.get("sizeM", []), "style": raw.get("style") if raw.get("style") is Dictionary else {}}, "trip": {}}
 	var trip: Variant = raw.get("trip")
 	if trip is Dictionary and trip.get("route") is Array and not (trip.route as Array).is_empty():
-		car.trip = {"driver": int(trip.get("driver", 0)), "out": WorldTime.hours_f(trip.get("outMs"), 0.0), "home": WorldTime.hours_f(trip.get("homeMs"), 0.0),
+		car.trip = {"driver": int(trip.get("driver", -1)), "out": WorldTime.hours_f(trip.get("outMs"), 0.0), "home": WorldTime.hours_f(trip.get("homeMs"), 0.0),
 			"cell_h": maxf(WorldTime.hours_f(trip.get("cellMs"), 0.0), 0.000001), "off": bool(trip.get("off", false)), "route": (trip.route as Array).map(_cell)}
 	return car
 
@@ -29,6 +29,9 @@ static func at(car: Dictionary, now: float) -> Dictionary:
 	var last: int = trip.route.size() - 1
 	var out: float = (now - trip.out) / trip.cell_h
 	var back: float = (trip.home - now) / trip.cell_h
+	if trip.driver < 0: # ninguém ao volante: parado no fim da rota, onde quem dirigia foi pego
+		var tail: Vector2i = trip.route[last]
+		return {"at": Vector2(tail) + Vector2(0.5, 0.5), "head": Vector2(tail - trip.route[last - 1]) if last > 0 else Vector2(car.head), "moving": false, "away": trip.off}
 	var going := out < float(last)
 	if last < 1 or not going and back > float(last):
 		return {"at": Vector2(car.cell) + Vector2(0.5, 0.5), "head": Vector2(car.head), "moving": false, "away": trip.off}
