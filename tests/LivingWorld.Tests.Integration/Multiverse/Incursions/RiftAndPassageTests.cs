@@ -262,6 +262,8 @@ public class RiftAndPassageTests
         Assert.Equal(MultiverseService.Preparing, host.Service.Enter(gone, host.Service.VoyagerOf(Player)).Value!.Stage);
         Assert.Equal(90 - Price, me.Health);
         Finish(host, gone);
+        var body = host.World.NeedsRules.Physiology;
+        int slept = midnight && body.Enabled ? Math.Max(1, (int)Math.Round(body.RecoveryPerDayByAge.At(me.AgeYears(host.World.CurrentDate)))) : 0; // a virada do dia também sara
         if (midnight)
         {
             for (int at = 0; at < 3000; at += 100) host.Host.Clock.Tick(host.World, 100);
@@ -272,7 +274,7 @@ public class RiftAndPassageTests
         Assert.Empty(host.World.Multiverse.Requests);
         Assert.Equal(home, host.Library.CurrentId);
         Assert.Same(me, PlayerCommands.ControlledBy(host.World, Player));
-        Assert.Equal(90, me.Health);
+        Assert.Equal(90 + slept, me.Health);
         Assert.Contains(PlayerDiary.Of(host.World, me, Player, null, null), e => e.Text?.EndsWith(CrossingRoll.Tell(CrossingRefusal.Gone), StringComparison.Ordinal) == true);
         Assert.Single(host.Service.Timeline(home, 50, Player)!.Events, e => e.Kind == "crossing.refused");
     }

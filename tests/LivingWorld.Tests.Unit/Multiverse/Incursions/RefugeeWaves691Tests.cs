@@ -91,6 +91,9 @@ public class RefugeeWaves691Tests
         var (to, there, log) = Village(7);
         var rift = Rift(to);
         var families = Exodus.InOrder(Crossing.Families(from, ctx), Rift(from)).ToList();
+        var (nearest, farthest) = (families[0][0], families[^1][0]); // dois amigos de casas que partem em levas diferentes: a vila nova só tem laços de família
+        from.GetOrCreateRelationship(new RelationshipKey(nearest.Id, farthest.Id), ctx.CurrentTick);
+        from.GetOrCreateRelationship(new RelationshipKey(farthest.Id, nearest.Id), ctx.CurrentTick);
         var flying = families.Select(f => (IReadOnlyList<TravelerCapsule>)[.. f.Select(n => Crossing.Leave(from, ctx, n, to.Seed))]).ToList();
         var flight = flying.SelectMany(f => f).ToList();
         Assert.Empty(from.AliveNpcIndex.Alive);

@@ -950,7 +950,7 @@ public class IncursionHostTests
     {
         string Tell(bool paced = false, bool loop = false, bool watched = false)
         {
-            using var host = new MultiverseHost(rules: Waves(1), population: 30);
+            using var host = new MultiverseHost(rules: Waves(1), population: 30, history: HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 }); // o corte dos mundos criados pelo menu
             host.Live(3);
             var home = host.Library.CurrentId;
             var line = Sibling(host);
