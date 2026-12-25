@@ -36,6 +36,7 @@ public static class Passages
     /// (<paramref name="price"/>); nulo = pode.</summary>
     internal static string? Refusal(WorldState world, TickContext ctx, Npc npc, PassageRules passage, string source, IReadOnlyList<string> price) =>
         world.Multiverse!.OngoingOf(npc.Id) is not null || world.Multiverse.Requests.Any(r => r.Npc == npc.Id) ? "Multiverse: já há uma travessia aberta"
+        : Impacts.Down(world, npc) ? "Multiverse: quem foi derrubado não abre passagem: espere levantar"
         : PowerCombat.IsHeld(world, npc) ? "Multiverse: quem está seguro por alguém não abre passagem"
         : ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, source, [.. price, .. passage.Prepare.Costs]);
 
@@ -243,12 +244,13 @@ public static class Passages
         return Leaves(world, ctx, npc, crossing, rules) && Break(world, ctx, npc, crossing, BreakCause.GiveUp);
     }
 
-    /// <summary>Alguém acabou de segurar quem atravessa: não espera a próxima olhada. Verdadeiro se isso a interrompeu.</summary>
+    /// <summary>Alguém acabou de segurar ou de derrubar (#1191) quem atravessa: não espera a próxima olhada. Verdadeiro se isso a interrompeu.</summary>
     internal static bool OnHeld(WorldState world, TickContext ctx, Npc npc) =>
         world.Multiverse?.Ongoing is not null && world.Multiverse.OngoingOf(npc.Id) is { PausedMs: null } crossing && HeldByOther(world, npc)
             && Break(world, ctx, npc, crossing, BreakCause.Held);
 
-    private static bool HeldByOther(WorldState world, Npc npc) => PowerCombat.IsHeld(world, npc) && npc.Combat!.HeldBy != npc.Id.Value;
+    /// <summary>Seguro por alguém, ou arrancado do lugar por um impacto (#1191): não é ele que desiste.</summary>
+    private static bool HeldByOther(WorldState world, Npc npc) => PowerCombat.IsHeld(world, npc) && npc.Combat!.HeldBy != npc.Id.Value || Impacts.Down(world, npc);
 
     /// <summary>Sem forças (dormiu, desmaiou) ou, enquanto a passagem ainda se faz, sem o poder ou o objeto que a abre.</summary>
     private static bool Drained(WorldState world, Npc npc, OngoingCrossing crossing) =>
@@ -269,7 +271,7 @@ public static class Passages
         if (injury > 0) npc.SetHealth(npc.Health - injury);
         if (result.DazeMs > 0) Daze(world, npc, world.CurrentDate.TotalMilliseconds + result.DazeMs);
         ctx.LogEvent(WorldEventKind.PassageBroken, string.Create(CultureInfo.InvariantCulture,
-            $"{npc.Id.Value}|{cause}|{crossing.Step}|{injury}|{(result.Swept ? 1 : 0)}|{(cause == BreakCause.Held ? npc.Combat?.HeldBy ?? 0 : 0)}"), sourceSystem: Crossing.SourceSystem);
+            $"{npc.Id.Value}|{cause}|{crossing.Step}|{injury}|{(result.Swept ? 1 : 0)}|{(cause == BreakCause.Held ? HolderOf(npc) : 0)}"), sourceSystem: Crossing.SourceSystem);
         if (result.Swept)
         {
             Ask(world, npc, crossing, crooked: true, []);
@@ -280,6 +282,8 @@ public static class Passages
         if (result.Refund) CrossingRoll.Refund(world, ctx, npc, new CrossingPrice(crossing.Costs ?? [], crossing.Spent is { } spent ? new Domain.Geography.ResourceType(spent) : null));
         return true;
     }
+
+    private static long HolderOf(Npc npc) => npc.Combat is not { } combat ? 0 : combat.HeldBy != npc.Id.Value ? combat.HeldBy : combat.Thrown?.By ?? 0;
 
     /// <summary>Tonto: não sai do lugar até <paramref name="untilMs"/> (quem o prende é ele mesmo).</summary>
     private static void Daze(WorldState world, Npc npc, long untilMs)

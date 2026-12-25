@@ -42,6 +42,8 @@ public static class SignificanceCalculator
             [WorldEventKind.HouseDestroyed] = 0.6,
             [WorldEventKind.WindStorm] = 0.6,
             [WorldEventKind.GaleBegan] = 0.5,
+            [WorldEventKind.BodyThrown] = 0.2,
+            [WorldEventKind.StreakSeen] = 0.2,
             [WorldEventKind.GaleInjury] = 0.5,
             [WorldEventKind.GaleWarning] = 0.4,
             [WorldEventKind.GalePassed] = 0.4,

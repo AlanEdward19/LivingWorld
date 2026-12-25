@@ -31,7 +31,8 @@ public sealed record SimulationStatusResponse(
     bool IsPaused, double TicksPerSecond, long AtMs, long Year, int TickDeltaMs,
     string? PausedBy = null, string? PauseReason = null, long? PausedAtTick = null, long? PauseMaxTicks = null,
     string? Rhythm = null, double? LoopTicksPerSecond = null, double? TimeScale = null, int? PlayersPresent = null, bool? Accelerated = null, int? PlayerSpeed = null,
-    IReadOnlyList<int>? Speeds = null, int? Speed = null, double? SkipHoursPerSecond = null, bool? Incursion = null);
+    IReadOnlyList<int>? Speeds = null, int? Speed = null, double? SkipHoursPerSecond = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? WorldScale = null, bool? Incursion = null);
 
 /// <summary>Tradução fina de <see cref="SimulationHost"/> sobre HTTP. Pausa, retomada, velocidade, passo e avanço de ano
 /// mexem no relógio de todo o branch, então são exclusivos do admin (ADR-0015): exigem <c>X-Admin-Token</c>, vão para a
@@ -195,6 +196,7 @@ public static class SimulationControlEndpoints
                 world.Players.Time.SpeedList,
                 host.Rung(world, players),
                 host.SkipHoursPerSecond(world),
+                host.WorldScale(world, players),
                 InCollision(world) ? true : null));
         });
     }

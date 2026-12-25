@@ -198,6 +198,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["luck.capacity-bonus:"] = ("ExtraordinaryInvocationEngine e o combate: a chance de acertar", typeof(LuckMechanicTests)),
         ["movement.flight"] = ("ExtraordinaryLocomotion: a viagem sem estrada", typeof(ExtraordinaryLocomotionTests)),
         ["movement.speed-multiplier"] = ("ExtraordinaryLocomotion: a velocidade da viagem", typeof(ExtraordinaryLocomotionTests)),
+        ["time.scale"] = ("SimulationHost: o ritmo do relógio de quem joga sozinho", typeof(LivingWorld.Tests.Unit.Players.HighSpeedTests)),
         ["movement.sprint"] = ("PowerMobility e PlayerWalk: a corrida", typeof(PowerMobilityTests)),
         ["npc.reincarnate"] = ("NpcDeath e NatalitySystem: volta num recém-nascido", typeof(NpcInstantiationMechanicTests)),
         ["npc.split-on-death"] = ("NpcDeath: quem morre vira cópias", typeof(NpcInstantiationMechanicTests)),

@@ -1,0 +1,47 @@
+# Impacto e alta velocidade
+
+Dois blocos de `Players`, os dois ausentes por padrão (mesmo mundo, mesmo save, mesmo custo). Código: `Players/Impacts.cs`,
+`Extraordinary/Realtime/PowerMobility.Thrown.cs` e `Players/HighSpeed.cs`.
+
+## `Players.Impact` (#1191): o que empurra um corpo
+
+Tudo entra por uma conta só, `Impacts.Push`: um impulso (kg·m/s) num rumo. Dividido pela massa dá a velocidade; dividida pela firmeza (músculo, força do
+poder, defesa, gravidez, corrida) dá a resposta: balança, dá passos, cai ou é lançado.
+
+| Vem de | Como vira impulso |
+|---|---|
+| soco e projétil | `MomentumPerHarm` × o dano que passou |
+| explosão | `BlastMomentumPerHarm` × o dano; cai com a distância até `BlastReach` raios; parede no meio protege |
+| corpo lançado ou correndo | massa × velocidade, repartidas com quem é atingido |
+| vendaval | a força do vento no corpo por `GustSeconds` |
+| desabamento | `RubbleKg` caindo de um andar |
+
+O carro que atropela usa `Impacts.Rammed`, mas nenhum veículo do motor anda hoje depressa o bastante para isso.
+
+- **Trajeto**: arco, telhado, parede, água, gente e deslize, calculados uma vez, com o instante de cada trecho. Quem lê a posição pergunta a `Impacts.Moving`.
+- **Choque**: acima de `SafeMps` fere pela energia; a resistência a `impacto` protege; o prédio atingido também sofre. Acima de `FaintMps` pode desmaiar, e
+  quem está perto acode.
+- **Quem é lançado larga o que fazia.** Quem está preso leva junto o peso de quem o segura; no colo, quem o leva é que sente; a gestante firma menos.
+- **Fica à espera**: `CombatState.Thrown` até levantar. O jogador ouve «espere levantar».
+- **Na tela**: `thrown` do observável, com `how`, `cause`, instantes e `legs`. O cliente solta o corpo em volta desse trajeto (`Scenes/loose/`).
+
+## `Players.Fast` (#1163): quem corre acima de uma pessoa
+
+Precisa de `Impact`. Vale acima de `RunMaxMps`, para jogador e NPC.
+
+| Campo | Efeito |
+|---|---|
+| `BlurMps` | a partir daqui o olho comum só vê um rastro: não reconhece, não testemunha o autor. Quem reage N vezes mais rápido vê até N vezes isto |
+| `BrakeG` | soltou a corrida, desliza até parar |
+| `HungerShare` | a fome pela distância e pela velocidade |
+
+De frente contra a parede, o corpo bate com o que não conseguiu frear (a reação divide a velocidade); de lado, raspa e segue. Quem está no caminho é
+atropelado, e os dois se ferem.
+
+## `time.scale:<m/s>:<% do mundo>`: o relógio de quem corre
+
+Um token por degrau no poder. Quem joga sozinho e corre a essa velocidade vê o mundo inteiro andar devagar; o mundo que sai é o mesmo
+([ADR-0089](../adr/ADR-0089-tempo-de-quem-corre.md)). O cliente recebe a escala em `worldScale` da pose e do status.
+
+Na tela (`Scenes/speed/`, #1164): a chuva, a água e o gesto dos outros na escala do motor; túnel nas gotas, poeira, linhas de vento, som abafado e
+câmera, com duas opções para reduzir. Outro corredor aparece como rastro (`blur` do observável). Nasce ao correr muito e se desfaz ao parar.

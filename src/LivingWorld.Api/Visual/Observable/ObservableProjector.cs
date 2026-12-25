@@ -116,7 +116,9 @@ public static class ObservableProjector
         string? dominant = Dominant(emotions) ?? LivingWorld.Simulation.Objects.MoodMechanic.FaceOf(world, npc, world.CurrentDate.TotalMilliseconds); // #262: sem emoção da psique, o rosto vem do humor
         var outfit = OutfitOf(world, npc, previous?.Outfit);
         var body = BodyOf(world, npc, previous?.Body);
-        if (previous is not null && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
+        var thrown = LivingWorld.Api.Visual.Catalogs.ThrownVisual.Of(world, npc, previous?.Thrown); // #1191
+        bool? blur = LivingWorld.Simulation.Players.HighSpeed.Blurred(world, npc) ? true : null; // #1163
+        if (previous is not null && previous.Blur == blur && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && ReferenceEquals(previous.Thrown, thrown) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
             && ReferenceEquals(previous.Held, held) && ReferenceEquals(previous.Illness, illness)
             && ReferenceEquals(previous.Pregnancy, pregnancy) && previous.AgeYears == age && previous.HeightCm == heightCm
             && previous.GrowthFraction == growth && previous.ProfessionId == npc.Profession.Id && previous.Name == npc.Name
@@ -124,7 +126,7 @@ public static class ObservableProjector
             return previous;
         return new NpcObservable(
             npc.Name, sex, age, lifeStage, npc.Profession.Id, profession, heightCm, growth,
-            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit, body);
+            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit, body, thrown, blur);
     }
 
     /// <summary>#322/#320: o corpo de quem está na rua como o motor o tem (vomitando ali mesmo, caído, acudindo), o mesmo <c>body</c> do ocupante do interior; nulo fora disso

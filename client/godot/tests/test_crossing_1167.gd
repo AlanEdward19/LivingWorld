@@ -548,7 +548,7 @@ func test_what_happens_is_said_plainly() -> void:
 	eq(Words.letting_go([{"cause": "giveUp", "injury": 0, "refund": true, "swept": false, "dazeMs": 2000}]), "Soltar agora: deixa você tonto por 2 s e devolve o que pagou.")
 	eq(Words.letting_go([{"cause": "giveUp", "injury": 0, "refund": false, "swept": false, "dazeMs": 0}], false), "Soltar agora: não custa nada.", "meio que não cobrou")
 	eq(Words.ended({"cause": "giveUp", "injury": 0, "refund": true, "paid": false}), "Você soltou.")
-	eq(Words.ended({"cause": "held", "injury": 0, "refund": true}), "Seguraram você. O que pagou voltou.")
+	eq(Words.ended({"cause": "held", "injury": 0, "refund": true}), "Seguraram ou derrubaram você. O que pagou voltou.")
 	eq(Words.witnesses([{"name": "Rui", "doing": "watch"}, {"name": null, "doing": "approach"}, {"name": null, "doing": "watch"}]),
 		["Alguém vem na sua direção.", "Rui e alguém estão olhando."] as Array[String])
 

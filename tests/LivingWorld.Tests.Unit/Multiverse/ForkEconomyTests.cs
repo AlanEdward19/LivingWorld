@@ -1,11 +1,16 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Tenure;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Multiverse;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.Unit.Multiverse;
 
@@ -53,6 +58,46 @@ public class ForkEconomyTests
         clock.Run(world, days * world.Calendar.HoursPerDay);
         new WorldClock(ScenarioRunner.DefaultSystems()).Run(copy, days * world.Calendar.HoursPerDay);
         Assert.Equal(Owned(world), Owned(copy));
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(copy));
+    }
+
+    /// <summary>Com #1191: um corpo no ar no instante da cópia segue o mesmo trajeto na linha nova e cai no mesmo lugar; com a identidade de volta, tudo anda igual.</summary>
+    [Fact]
+    public void Line_opened_with_a_body_in_the_air_lands_it_in_the_same_place()
+    {
+        const int step = 100;
+        var (world, clock) = ScenarioRunner.Create(691, initialPopulation: 20);
+        world.UseMultiverse(new MultiverseRules());
+        world.UsePlayers(PlayerRules.Default with { Impact = new BodyImpactRules() });
+        clock.Run(world, 5 * world.Calendar.HoursPerDay + 10);
+        clock.Tick(world, step);
+        var grown = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) is > 20 and < 60).Take(2).ToList();
+        var (thrown, by) = (grown[0], grown[1]);
+        if (thrown.Interior is not null) thrown.ExitBuilding();
+        thrown.MoveTo(ArrivalSpot.For(world, thrown).Cell, world.CurrentDate.TotalHours);
+        thrown.SetHealth(100);
+        Impacts.Push(world, new TickContext(world, world.Rng, world.Scheduler), thrown, 1, 0, Impacts.MassKg(world, thrown) * 12, Impacts.Blow, by, defended: false);
+        clock.Tick(world, step);
+        Assert.True(PowerMobility.HeightM(world, thrown) > 0);
+
+        var mother = JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
+        var tree = mother.DeepClone().AsObject();
+        WorldFork.Rewrite(tree, new BranchId(1), "teste");
+        var child = WorldSnapshot.Deserialize(tree.ToJsonString());
+        foreach (string key in Identity) tree[key] = mother[key]?.DeepClone();
+        var copy = WorldSnapshot.Deserialize(tree.ToJsonString());
+        Assert.Equal(PlayerCombat.Where(world, thrown), PlayerCombat.Where(child, child.FindNpc(thrown.Id)!));
+
+        long land = thrown.Combat!.Thrown!.LandMs, up = thrown.Combat.Thrown.UpMs;
+        void Walk(WorldState line, WorldClock own, long until) { while (line.CurrentDate.TotalMilliseconds < until) own.Tick(line, step); }
+        var (childClock, copyClock) = (new WorldClock(ScenarioRunner.DefaultSystems()), new WorldClock(ScenarioRunner.DefaultSystems()));
+        Walk(world, clock, land);
+        Walk(child, childClock, land);
+        Assert.True(thrown.Combat!.Thrown!.Landed);
+        Assert.Equal((thrown.CurrentLocation, thrown.Health), (child.FindNpc(thrown.Id)!.CurrentLocation, child.FindNpc(thrown.Id)!.Health));
+        Walk(world, clock, up + 1000);
+        Walk(copy, copyClock, up + 1000);
+        Assert.Null(thrown.Combat?.Thrown);
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(copy));
     }
 

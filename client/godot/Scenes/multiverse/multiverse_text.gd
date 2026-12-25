@@ -86,7 +86,7 @@ static func price(passage: Dictionary) -> Array[String]:
 
 
 const STEPS := {"prepare": "Concentração", "open": "A passagem se abre", "pass": "Atravessando", "arrive": "Chegada"}
-const BROKE := {"injury": "O golpe quebrou a sua concentração", "held": "Seguraram você", "energy": "As forças acabaram", "giveUp": "Você soltou"}
+const BROKE := {"injury": "O golpe quebrou a sua concentração", "held": "Seguraram ou derrubaram você", "energy": "As forças acabaram", "giveUp": "Você soltou"}
 const DOING := {"watch": ["%s está olhando", "%s estão olhando"], "flee": ["%s foge", "%s fogem"], "approach": ["%s vem na sua direção", "%s vêm na sua direção"]}
 
 

@@ -159,6 +159,57 @@ public class PassageTests
         Assert.Equal((people, true, false), (world.Npcs.Count(n => n.Id == carrier.Id), carrier.IsAlive, carrier.IsAway));
     }
 
+    private static void Throw(WorldState world, Npc npc, Npc by, double mps = 8) =>
+        Impacts.Push(world, Context(world), npc, 1, 0, Impacts.MassKg(world, npc) * mps, Impacts.Blow, by, defended: false);
+
+    /// <summary>#691 com #1191: quem é lançado no meio da passagem não desistiu dela: vale o que o dado diz de quem é seguro, na hora, e o fato diz quem o lançou.</summary>
+    [Theory]
+    [InlineData((int)PassageStep.Prepare)]
+    [InlineData((int)PassageStep.Open)]
+    [InlineData((int)PassageStep.Pass)]
+    public void Being_thrown_breaks_the_passage_as_being_held_and_not_as_giving_up(int during)
+    {
+        var (world, clock, carrier) = World(Rules(Passage()));
+        world.UsePlayers(PlayerRules.Default with { Impact = new BodyImpactRules { HarmPerEnergy = 0, FaintMps = 200 } });
+        var by = Adult(world, 1);
+        Use(world, carrier);
+        Go(world, clock, (PassageStep)during switch { PassageStep.Prepare => 500, PassageStep.Open => PrepareMs + 500, _ => PrepareMs + OpenMs + 300 });
+        Assert.Equal((PassageStep)during, world.Multiverse!.OngoingOf(carrier.Id)!.Step);
+        int before = carrier.Health;
+        var said = new BufferingWorldEventSink();
+        Impacts.Push(world, new TickContext(world, world.Rng, world.Scheduler, said), carrier, 1, 0, Impacts.MassKg(world, carrier) * 8, Impacts.Blow, by, defended: false);
+        Assert.Null(world.Multiverse!.Ongoing);
+        var broken = Assert.Single(said.Pending(), e => e.Kind == WorldEventKind.PassageBroken);
+        Assert.StartsWith($"{carrier.Id.Value}|{BreakCause.Held}|", broken.Payload);
+        Assert.EndsWith($"|{by.Id.Value}", broken.Payload);
+        var held = Passage().Stage((PassageStep)during).Breaks.Held!;
+        Assert.Equal(before - held.Injury + (held.Refund ? 2 : 0), carrier.Health);
+        Assert.True(Impacts.Down(world, carrier)); // segue no ar: a passagem que se fecha não o põe de pé
+    }
+
+    /// <summary>#691 com #1191: quem parte com o corpo no ar deixa aqui um corpo em chão firme; se a travessia volta atrás, ele não fica preso no ar.</summary>
+    [Fact]
+    public void Leaving_in_mid_air_leaves_no_body_hanging()
+    {
+        var (world, clock, carrier) = World(Rules(Passage()));
+        world.UsePlayers(PlayerRules.Default with { Impact = new BodyImpactRules { FaintMps = 200 } });
+        Throw(world, carrier, Adult(world, 1), mps: 14);
+        Go(world, clock, 200);
+        var thrown = carrier.Combat!.Thrown!;
+        Assert.True(!thrown.Landed && PowerMobility.HeightM(world, carrier) > 0);
+        int before = carrier.Health;
+        Crossing.Leave(world, Context(world), carrier, 5);
+        Assert.Null(carrier.Combat?.Thrown);
+        Assert.InRange(carrier.Health, 1, before - thrown.Harm);
+        Go(world, clock, 2000);
+        var back = Crossing.Undo(world, Context(world), world.Multiverse!.Absent.Single(a => a.Home == carrier.Id));
+        Assert.Equal((true, false), (back.IsAlive, PowerCombat.IsHeld(world, back)));
+        Assert.Null(back.Combat?.Thrown);
+        Assert.Equal(0, PowerMobility.HeightM(world, back));
+        Assert.Equal(back.CurrentLocation, PlayerGround.PoseOf(world, back));
+        Assert.True(world.Map.TryGetCell(back.CurrentLocation, out var ground) && !ground.HasWater);
+    }
+
     [Fact]
     public void Walking_away_gives_up_and_a_cause_without_consequence_changes_nothing()
     {

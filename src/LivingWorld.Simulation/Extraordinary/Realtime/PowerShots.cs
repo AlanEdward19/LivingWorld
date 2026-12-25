@@ -183,8 +183,15 @@ public static class PowerShots
     {
         long now = world.CurrentDate.TotalMilliseconds;
         var bodies = Struck(world, npc, targetId, shot, from, stop);
+        bool burst = shot.Kind == PowerShotKind.Burst;
+        List<long>? dodged = null;
         foreach (var body in bodies)
-            PowerCombat.Hit(world, ctx, npc, body, shot.Type, shot.Damage * Falloff(world, shot, stop, body), now, sinceMs: use.StartMs, powerId: use.PowerId);
+        {
+            PowerCombat.Hit(world, ctx, npc, body, shot.Type, shot.Damage * Falloff(world, shot, stop, body), now, sinceMs: use.StartMs, powerId: use.PowerId,
+                impact: burst ? null : Impacts.Shot, from: (from.X, from.Y));
+            if (burst && body.Combat is { LastIncoming: CombatOutcome.Dodged } c && c.LastIncomingAtMs == now) (dodged ??= []).Add(body.Id.Value);
+        }
+        if (burst) Impacts.Burst(world, ctx, npc, stop, shot.RadiusM, shot.Damage, dodged ?? []); // #1191: empurra também quem o dano não alcança
         if (targetId != npc.Id.Value && bodies.TrueForAll(b => b.Id.Value != targetId) && world.FindNpc(new NpcId(targetId)) is { IsAlive: true } missed)
             PlayerCombat.NoteIncoming(missed, CombatOutcome.Missed, 0, npc.Id.Value, now);
         if (shot.Kind == PowerShotKind.Burst) StructureDamage.Blast(world, ctx, npc, stop, shot);

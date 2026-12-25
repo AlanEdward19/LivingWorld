@@ -37,6 +37,7 @@ public static partial class Crossing
     {
         if (!npc.IsAlive) throw new InvalidOperationException("Multiverse: só quem está vivo e presente atravessa");
         CourtCustody.Vanished(world, ctx, npc); // #165: a cela fica vazia, e a corte sabe
+        Impacts.CutShort(world, ctx, npc); // #1191: ninguém parte no ar
         PowerMobility.StepDown(world, ctx, npc); // #984: a volta é para a célula de onde saiu: que ela não seja um telhado
         bool inAddedRoom = PowerMobility.InAddedRoom(world, npc); // antes de ir: sair larga a planta em que o motor o pôs
         var state = world.TouchMultiverse();
