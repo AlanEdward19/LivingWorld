@@ -41,7 +41,7 @@ atropelado, e os dois se ferem.
 ## `time.scale:<m/s>:<% do mundo>`: o relógio de quem corre
 
 Um token por degrau no poder. Quem joga sozinho e corre a essa velocidade vê o mundo inteiro andar devagar; o mundo que sai é o mesmo
-([ADR-0088](../adr/ADR-0088-tempo-de-quem-corre.md)). O cliente recebe a escala em `worldScale` da pose e do status.
+([ADR-0089](../adr/ADR-0089-tempo-de-quem-corre.md)). O cliente recebe a escala em `worldScale` da pose e do status.
 
 Na tela (`Scenes/speed/`, #1164): a chuva, a água e o gesto dos outros na escala do motor; túnel nas gotas, poeira, linhas de vento, som abafado e
 câmera, com duas opções para reduzir. Outro corredor aparece como rastro (`blur` do observável). Nasce ao correr muito e se desfaz ao parar.

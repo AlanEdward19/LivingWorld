@@ -65,7 +65,7 @@ public class HighSpeedTests
         Assert.Equal(3, Rate(), 3); // quem escolheu acelerar manda
         host.SetPlayerSpeed(1);
         Assert.True(a.Service.Incarnate(a.World, a.Other.Id, "bia", PossessionMode.Full).IsSuccess);
-        Assert.Equal(1, Rate(), 3); // ADR-0088: com mais alguém jogando, ninguém segura o relógio de todos
+        Assert.Equal(1, Rate(), 3); // ADR-0089: com mais alguém jogando, ninguém segura o relógio de todos
     }
 
     [Fact]

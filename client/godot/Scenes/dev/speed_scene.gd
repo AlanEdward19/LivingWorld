@@ -10,6 +10,8 @@ const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const Feel := preload("res://Scenes/speed/speed_feel.gd")
 const Streaks := preload("res://Scenes/speed/speed_streaks.gd")
 
+const IDLE := 5 ## a ação «parado» do motor
+
 
 class World extends Node3D:
 	var npc_nodes := {}
@@ -62,7 +64,7 @@ func build(tree: SceneTree, rain := "heavy") -> void:
 func add(id: int, at: Vector2) -> Node3D:
 	var actor := NpcActor.new()
 	world_view.add_child(actor)
-	actor.setup(id, Vector2i(at.floor()), 0, ActionLabels.new(), {})
+	actor.setup(id, Vector2i(at.floor()), IDLE, ActionLabels.new(), {})
 	actor.apply_observable({"stage": "Adult", "age": 30, "sex": "Female" if id % 2 == 0 else "Male", "height_cm": 175})
 	actor.place(Vector3(at.x * Grid.CELL, 0, at.y * Grid.CELL))
 	actor.set_detail(true)
@@ -78,9 +80,10 @@ func run(way: Vector2, mps: float, scale: float, dt := 1.0 / 60.0) -> void:
 	if speed_feel == null and Feel.wanted(self):
 		speed_feel = Feel.new(self)
 	var share: float = speed_feel.share if speed_feel != null else 1.0
-	actor.position += Vector3(way.x, 0, way.y) * Grid.units(mps) * share * dt
+	actor.driven = true # como no jogo: o corpo vai pela posição fina, e as pernas pela velocidade desenhada
+	actor.running = player_hud.run_mps > 0.0 and way != Vector2.ZERO
 	if way != Vector2.ZERO:
-		actor.rotation.y = atan2(way.x, way.y)
+		actor.set_fine(Vector2(actor.position.x, actor.position.z) / Grid.CELL + way * Grid.units(mps) / Grid.CELL * share * dt)
 	if speed_feel != null:
 		speed_feel.step(dt)
 	for id in world_view.npc_nodes:

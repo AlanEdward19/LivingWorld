@@ -26,7 +26,7 @@ public static class HighSpeed
     // --- o relógio ---
 
     /// <summary>Quantos por cento do tempo de todos o mundo anda agora: o degrau do poder para a velocidade de quem joga sozinho. 100 = o de sempre, e sempre que há
-    /// mais de um jogador (ADR-0088).</summary>
+    /// mais de um jogador (ADR-0089).</summary>
     public static double ScalePercent(WorldState world)
     {
         if (!world.Extraordinary.Enabled || !TimeScaleMechanic.Exists(world) || PlayerService.PlayersPresent(world) != 1) return 100;

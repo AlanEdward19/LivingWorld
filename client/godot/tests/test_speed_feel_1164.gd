@@ -28,6 +28,14 @@ func test_rain_and_people_follow_the_scale_of_the_engine_and_come_back_without_a
 		scene.run(Vector2.RIGHT, 24.0, 0.1)
 	check(is_equal_approx(rain.speed_scale, 0.1), "a chuva na escala do motor: %.3f" % rain.speed_scale)
 	check(is_equal_approx(NpcActor.world_share, 0.1), "o gesto dos outros também")
+	var runner = scene.world_view.npc_nodes[1]
+	var phase: float = runner._rig.phase
+	var swing := 0.0
+	for i in 30: # meio segundo de tela
+		scene.run(Vector2.RIGHT, 24.0, 0.1)
+		swing = maxf(swing, absf(runner._arms[0].rotation.x - runner._arms[1].rotation.x))
+	var cycles: float = (runner._rig.phase - phase) / TAU * 2.0
+	check(cycles > 2.4 and cycles < 7.0 and swing > 0.5, "quem corre mexe as pernas no ritmo dele, não no do mundo lento: %.1f passadas/s, braços %.2f" % [cycles, swing])
 	check(scene.rig.speed_fov > 8.0, "a câmera abre: %.1f" % scene.rig.speed_fov)
 	var last := rain.speed_scale
 	for i in 60:

@@ -30,7 +30,7 @@ func build(tree: SceneTree) -> void:
 func add(id: int, at: Vector2, height_cm := 175, look := {}, yaw := 0.0) -> Node3D:
 	var actor := NpcActor.new()
 	holder.add_child(actor)
-	actor.setup(id, Vector2i(at.floor()), 0, ActionLabels.new(), look)
+	actor.setup(id, Vector2i(at.floor()), 5, ActionLabels.new(), look)
 	actor.apply_observable({"stage": "Child" if height_cm < 140 else "Adult", "age": 9 if height_cm < 140 else 30, "sex": "Female" if id % 2 == 0 else "Male", "height_cm": height_cm})
 	actor.place(Vector3(at.x * Grid.CELL, 0, at.y * Grid.CELL))
 	actor.rotation.y = yaw

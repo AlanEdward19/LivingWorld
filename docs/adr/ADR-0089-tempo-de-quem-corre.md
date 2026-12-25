@@ -1,4 +1,4 @@
-# ADR-0088: O mundo só desacelera para quem corre quando ele joga sozinho
+# ADR-0089: O mundo só desacelera para quem corre quando ele joga sozinho
 
 - **Status**: aceito
 - **Data**: 2026-12-25

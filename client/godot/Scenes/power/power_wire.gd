@@ -157,7 +157,7 @@ static func aim_of(app, power: Dictionary = {}) -> Dictionary:
 	if not hit.is_empty() and String(hit.kind) == Registry.PERSON and int(hit.id) != hud.npc_id:
 		var other = Indoors.body_of(app, int(hit.id))
 		return aim_at(body.position, look, power, int(hit.id), other.position if other != null else null)
-	if hud.run_mps > SpeedFeel.FAST_MPS and hud.world_scale >= 1.0: # #1163 (ADR-0088): corre muito e o mundo não desacelera
+	if hud.run_mps > SpeedFeel.FAST_MPS and hud.world_scale >= 1.0: # #1163 (ADR-0089): corre muito e o mundo não desacelera
 		var closest := near_aim(app.rig.camera, at, app.world_view.npc_nodes, hud.npc_id)
 		if closest >= 0:
 			return aim_at(body.position, look, power, closest, app.world_view.npc_nodes[closest].position)
