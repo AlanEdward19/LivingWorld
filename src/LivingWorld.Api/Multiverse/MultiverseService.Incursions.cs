@@ -642,7 +642,7 @@ public sealed partial class MultiverseService
 
     private IncursionView View(MultiverseRegistry registry, IncursionRecord record)
     {
-        if (record is { Over: false, SettledElapsedMs: { } settled }) record = record with { Over = true, EndedElapsedMs = settled }; // já se sabe como acabou; o que falta corre ao lado
+        if (record is { Over: false, SettledElapsedMs: { } settled }) record = record with { EndedElapsedMs = settled }; // já se sabe como acabou; o que falta corre ao lado
         var rules = RulesHere();
         long dayMs = DayMs(_host.Current), at = record.EndedElapsedMs ?? registry.ElapsedMs, viewer = registry.Find(registry.ActiveId)?.OffsetMs ?? 0;
         bool waiting = !record.Over && (record.OutcomeId is not null || record.DeadlineElapsedMs > record.StartElapsedMs + IncursionTimes.LengthMs(record.Stages, dayMs));

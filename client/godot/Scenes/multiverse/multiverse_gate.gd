@@ -72,7 +72,7 @@ func hear_sky(list: Array, universes: Array) -> void:
 ## Diz cada etapa uma vez. Quem conduz alguém só ouve o que se vê no céu: o nome do outro mundo e o prazo são de quem administra.
 func _tell_collision(now: Dictionary) -> void:
 	if not now.is_empty() and String(now.stage) != String(_seen.get("stage", "")):
-		var stage_said: String = "%s." % now.stageName if app.player_hud.is_active else Collision.deadline(now, calendar())
+		var stage_said: String = "%s." % now.get("stageName", "") if app.player_hud.is_active else Collision.deadline(now, calendar())
 		app.toasts.push("%s vem na direção deste mundo. %s" % [Words.upper(_other(now, _here)), stage_said])
 	elif now.is_empty() and not _seen.is_empty():
 		for incursion in data.incursions:

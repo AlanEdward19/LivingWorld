@@ -12,7 +12,7 @@ const ENDED := {"averted": "%s passou perto e se afastou", "scarred": "%s se sol
 static func deadline(incursion: Dictionary, calendar: Dictionary) -> String:
 	if bool(incursion.get("waiting", false)):
 		return "O prazo passou. O choque espera o outro mundo viver o tempo que deve: %s." % days(int(incursion.daysLeft))
-	return "%s. O choque é no %s: %s." % [incursion.stageName, Span.date(int(incursion.deadlineMs), calendar), days(int(incursion.daysLeft))]
+	return "%s. O choque é no %s: %s." % [incursion.get("stageName", ""), Span.date(int(incursion.get("deadlineMs", 0)), calendar), days(int(incursion.get("daysLeft", 0)))]
 
 
 static func days(count: int) -> String:
@@ -50,7 +50,7 @@ static func other(incursion: Dictionary, here: String, universes: Array) -> Stri
 		if String(id) != here:
 			for universe in universes:
 				if universe.id == id:
-					return String(universe.name)
+					return String(universe.get("name", "Outro universo"))
 	return "Outro universo"
 
 
