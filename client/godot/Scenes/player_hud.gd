@@ -117,7 +117,9 @@ const TASK_WAKE_TEXT := {"golpe": "Um golpe interrompeu o tempo acelerado.", "fo
 var body_sex: Variant = null ## #593: o sexo do corpo conduzido, como a ficha do motor o diz (0 mulher, 1 homem); nulo até a primeira leitura
 const LifeMenu := preload("res://Scenes/life_menu.gd")
 const OWN_WAITS := "Seu personagem só faz o que você manda. %s liga o cuidado automático."
-const HELD_TEXT := "O tempo parou: seu personagem precisa de você. Dê uma ordem ou solte o tempo."
+const HELD_TEXT := "O tempo parou: "
+const HELD_WHY := "seu personagem precisa de você."
+const HELD_THEN := " Dê uma ordem ou solte o tempo."
 var own_care: Variant = null ## #1187: o cuidado automático do personagem próprio (nulo: corpo possuído ou sem corpo)
 var proposal_count := 0
 var _proposals: Dictionary = {}
@@ -399,9 +401,17 @@ func _note_own_care(care: Variant, held: bool) -> void:
 	if held != _held_for_care:
 		_held_for_care = held
 		if held:
-			held_warning.emit(HELD_TEXT)
+			held_warning.emit(HELD_TEXT + _worst_danger() + HELD_THEN)
 		else:
 			warning_gone.emit(HELD_TEXT)
+
+
+## O perigo que parou o tempo, na frase do motor: antes o que já é perigo, depois o aviso cedo.
+func _worst_danger() -> String:
+	for text in _dangers.values():
+		if String(text).begins_with("Perigo"):
+			return text
+	return HELD_WHY if _dangers.is_empty() else String(_dangers.values()[0])
 
 
 ## #955: a roda com as propostas e o que dá para pedir à própria vida (menu do personagem).
