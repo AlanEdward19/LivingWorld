@@ -120,7 +120,7 @@ public static partial class PlayerGoals
                 $"O aluguel está atrasado há {home.RentArrearsMonths} {(home.RentArrearsMonths == 1 ? "mês" : "meses")}",
                 Math.Min(95, 50 + 15 * home.RentArrearsMonths), WorkStep(c)));
         if (c.Household is null || c.Household.IsHomeless)
-            goals.Add(new PlayerGoal("home.homeless", "Você está sem teto", 70, WorkStep(c)));
+            goals.Add(Homeless(c)); // #1065
         if (PlayerHome.LodgingOf(world, npc) is { } lodging)
             goals.Add(new PlayerGoal("home.lodging", lodging.Text, 10, null)); // #908: a pensão o acolheu: onde mora e quanto paga
         if (adult && npc.Wallet.Amount == 0 && world.EconomyRules.Enabled)

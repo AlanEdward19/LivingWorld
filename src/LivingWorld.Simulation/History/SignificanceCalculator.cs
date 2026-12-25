@@ -124,6 +124,8 @@ public static class SignificanceCalculator
             [WorldEventKind.Fired] = 0.40,
             [WorldEventKind.Emigrated] = 0.55,
             [WorldEventKind.WageUnpaid] = 0.45,
+            [WorldEventKind.LifeProposalMade] = 0.05, // #955: o que aconteceu depois tem o fato próprio (o casamento, a mudança)
+            [WorldEventKind.LifeProposalAnswered] = 0.05,
             [WorldEventKind.DayJobTaken] = 0.15, // #172
             [WorldEventKind.DayJobEnded] = 0.10,
             [WorldEventKind.MovedForWork] = 0.45,

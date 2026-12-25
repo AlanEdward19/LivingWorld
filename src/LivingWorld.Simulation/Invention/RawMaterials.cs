@@ -141,7 +141,15 @@ internal static class RawMaterials
         if (food <= 0) food = InventionMarket.MarketFor(world, npc)?.Prices.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) ?? 1;
         long spare = npc.Wallet.Amount - home.Members.Count * InventionMarket.FoodReserveDays * Math.Max(1, food);
         long bought = Math.Min(Math.Min(units, seller.Stock.GetValueOrDefault(resource)), Math.Max(0, spare) / price);
+        LivingWorld.Simulation.Players.LifeAnswer? agreed = null;
+        if (npc.ControllerId is not null && bought > 0) // #1088: gastar no material é de quem conduz: ele diz até quanto
+        {
+            agreed = LivingWorld.Simulation.Players.LifeOffers.Agreed(world, npc, LivingWorld.Simulation.Players.LifeOfferActs.Material, null, resource.Id);
+            if (agreed is null) LivingWorld.Simulation.Players.LifeOfferActs.AskMaterial(world, npc, resource.Id, bought * price);
+            bought = Math.Min(bought, (agreed?.Amount ?? 0) / price);
+        }
         if (bought <= 0 || !npc.TryDebitWallet(new Money(bought * price)).IsSuccess) return 0;
+        if (agreed is not null) LivingWorld.Simulation.Players.LifeOffers.Spend(world, agreed);
         seller.Withdraw(resource, bought);
         seller.CreditTreasury(new Money(bought * price));
         coins += bought * price;

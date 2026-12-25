@@ -112,6 +112,10 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         });
     }
 
+    /// <summary>#1187: o comando aceito é o jogador mandando no corpo (<see cref="BodyCare.IsOrder"/>), dormir e acelerar também.</summary>
+    public static bool IsOrder(PlayerCommandKind kind, bool moved) =>
+        kind is PlayerCommandKind.Sleep or PlayerCommandKind.Accelerate || (kind == PlayerCommandKind.Walk ? moved : BodyCare.IsOrder(kind, null));
+
     public Result<Unit> Incarnate(WorldState world, NpcId npcId, string playerId, PossessionMode mode = PossessionMode.Common)
     {
         var result = PlayerCommands.Incarnate(world, Context(world), npcId, playerId, mode);

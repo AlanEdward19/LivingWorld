@@ -131,7 +131,8 @@ public static class BuildWorks
         if (work.Kind == BuildKind.Workshop) return world.FindNpc(new NpcId(work.Owner)) is not { IsAlive: true };
         if (work.ByCity) return false; // #194: a cidade encomenda
         if (MovedAway(world, work)) return true;
-        return world.FindHousehold(new HouseholdId(work.Household)) is not { } home || !CanOrder(world, home, elders: work.Kind == BuildKind.Repair);
+        return world.FindHousehold(new HouseholdId(work.Household)) is not { } home
+            || !CanOrder(world, home, elders: work.Kind == BuildKind.Repair || world.FindNpc(new NpcId(work.Owner)) is { PlayerCharacterOf: not null } or { ControllerId: not null }); // #1065: o idoso que um jogador conduz também encomenda
     }
 
     /// <summary>#194: a família que abria o poço no quintal já não mora naquela casa: a obra não é mais dela.</summary>
@@ -183,8 +184,14 @@ public static class BuildWorks
                     members.Add(npc);
                     adult |= IsAdult(world, npc);
                 }
-            if (!adult || household.Dwelling is { } roof && world.FindBuilding(roof) is not null && LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household)) continue;
-            if (TakeVacant(world, city, household, tenants, members)) continue;
+            bool conducted = LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household);
+            if (!adult && !conducted || household.Dwelling is { } roof && world.FindBuilding(roof) is not null && conducted) continue;
+            if (conducted && BestVacant(world, city, household, tenants, members) is { } vacant) // #1065: a mudança para uma casa vazia é escolha de quem conduz
+            {
+                LivingWorld.Simulation.Players.LifeOfferActs.AskHouse(world, household, vacant);
+                continue;
+            }
+            if (!conducted && TakeVacant(world, city, household, tenants, members)) continue;
             if (StartHouse(world, ctx, city, household, members)) building.Add(household.Id.Value);
         }
     }
@@ -214,6 +221,43 @@ public static class BuildWorks
     /// <summary>Uma casa pronta e vazia da cidade (a do falecido, a que alguém deixou): a família muda para ela sem obra.</summary>
     private static bool TakeVacant(WorldState world, City city, Household household, Dictionary<BuildingId, int> tenants, List<Npc> members)
     {
+        if (BestVacant(world, city, household, tenants, members) is not { } best) return false;
+        if (household.Dwelling is { } old) tenants[old] = Math.Max(0, tenants.GetValueOrDefault(old) - 1);
+        MoveInto(world, household, best);
+        tenants[best.Id] = 1;
+        return true;
+    }
+
+    private static void MoveInto(WorldState world, Household household, Building house)
+    {
+        world.MoveHousehold(household, house.Id, DwellingCapacity.InteriorCellOf(house, house.Position!.Value));
+        Founding.FounderHouse.MovedIn(world, household, house.Id); // #195
+    }
+
+    /// <summary>#1065: as casas prontas e vazias da cidade que a família pode ocupar, em ordem de id.</summary>
+    internal static List<Building> VacantHouses(WorldState world, City city)
+    {
+        var tenants = DwellingCapacity.TenantsByBuilding(world);
+        var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
+        return world.Buildings.Where(b => IsVacant(world, city, b, tenants, bounds)).OrderBy(b => b.Id.Value).ToList();
+    }
+
+    private static bool IsVacant(WorldState world, City city, Building b, Dictionary<BuildingId, int> tenants, LivingWorld.Domain.Cities.Spatial.CityBounds bounds) =>
+        b.City == city.Id && b.UnderWork is null && b.Position is { } at && (!world.CityRules.Enabled || bounds.Contains(at)) && IsHouseType(world, b.BuildingTypeId)
+        && tenants.GetValueOrDefault(b.Id) == 0 && !LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id);
+
+    /// <summary>#1065: quem um jogador conduz leva a família para a casa vazia, sem pagar nada, como qualquer morador; o motivo, se ela já não está livre.</summary>
+    internal static string? Occupy(WorldState world, Household household, long building)
+    {
+        if (world.FindActiveCity(household.City) is not { } city) return "a cidade já não existe";
+        if (VacantHouses(world, city).Find(b => b.Id.Value == building) is not { } house) return "a casa já não está vazia";
+        MoveInto(world, household, house);
+        return null;
+    }
+
+    /// <summary>A casa vazia mais conveniente para esta família; nula se não há, ou se não compensa mudar.</summary>
+    private static Building? BestVacant(WorldState world, City city, Household household, Dictionary<BuildingId, int> tenants, List<Npc> members)
+    {
         // a mais conveniente das vazias para quem vai morar (água, mercado, trabalho de cada um), não a primeira
         Building? best = null;
         double bestCost = double.MaxValue;
@@ -223,22 +267,23 @@ public static class BuildWorks
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
         foreach (var b in world.Buildings.OrderBy(b => b.Id.Value))
         {
-            if (b.City != city.Id || b.UnderWork is not null || b.Position is not { } at || (world.CityRules.Enabled && !bounds.Contains(at))
-                || !IsHouseType(world, b.BuildingTypeId)) continue;
-            if (tenants.GetValueOrDefault(b.Id) > 0 || LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id)) continue;
+            if (!IsVacant(world, city, b, tenants, bounds)) continue;
             places ??= HomePlaces.Of(world, city.Id, members);
             quarter ??= QuarterYearly(world, city, bounds, members);
-            double cost = places.YearlyCost(world, b.Position.Value) + quarter.Value * Quarter.PlaceSqualor(world, b) + WorkPlaces.NuisanceYearly(world, b.Position.Value); // #195
+            double cost = places.YearlyCost(world, b.Position!.Value) + quarter.Value * Quarter.PlaceSqualor(world, b) + WorkPlaces.NuisanceYearly(world, b.Position.Value); // #195
             if (cost >= bestCost) continue;
             best = b;
             bestCost = cost;
         }
-        if (best is null || !WorthMoving(world, household, places!, bestCost, quarter ?? 0)) return false;
-        if (household.Dwelling is { } old) tenants[old] = Math.Max(0, tenants.GetValueOrDefault(old) - 1);
-        world.MoveHousehold(household, best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
-        Founding.FounderHouse.MovedIn(world, household, best.Id); // #195
-        tenants[best.Id] = 1;
-        return true;
+        return best is null || !WorthMoving(world, household, places!, bestCost, quarter ?? 0) ? null : best;
+    }
+
+    /// <summary>#1065: o que a casa encomendada custaria a esta família: o lote, o foro do quintal e o que ela tem.</summary>
+    internal sealed class HouseQuote
+    {
+        public LivingWorld.Domain.Geography.CellCoord? At { get; set; }
+        public long Fee { get; set; }
+        public long Means { get; set; }
     }
 
     private static bool IsHouseType(WorldState world, int typeId) =>
@@ -262,7 +307,7 @@ public static class BuildWorks
     }
 
     /// <summary>#923: o preço de uma casa na cidade: as horas dela na diária de hoje e o material de quem vende mais barato (sem quem venda, busca-se na natureza).</summary>
-    private static long PriceOf(WorldState world, City city)
+    internal static long PriceOf(WorldState world, City city)
     {
         var resource = new ResourceType(world.StreetRules.HouseMaterialResourceId);
         long unit = !world.StreetRules.MaterialOnSite ? 0 : world.Workplaces.Where(w => w.City == city.Id && !w.Closed && w.Stock.GetValueOrDefault(resource) > 0)
@@ -273,9 +318,9 @@ public static class BuildWorks
     /// <summary>Abre a obra da casa: o lote pelo perfil da família (ofício, tamanho, meios), o quintal só se ela pode pagar o foro da
     /// terra dele (senão o lote sem quintal), o material comprado se alguém vende e ela pode pagar (senão buscado na natureza) e as
     /// horas = casa + quintal + material. O canteiro ocupa o lote desde já.</summary>
-    internal static bool StartHouse(WorldState world, TickContext ctx, City city, Household household, List<Npc> members)
+    internal static bool StartHouse(WorldState world, TickContext ctx, City city, Household household, List<Npc> members, long? by = null, HouseQuote? quote = null)
     {
-        if (OrdererOf(world, household, members) is not { } orderer) return false;
+        if ((by ?? OrdererOf(world, household, members)) is not { } orderer) return false;
         var rules = world.StreetRules;
         long now = ctx.CurrentTick;
         int typeId = HouseTypeOf(world);
@@ -287,7 +332,7 @@ public static class BuildWorks
         long dayWage = PavingDecision.DayWage(world);
         long means = PavingDecision.MeansOf(world, household.Id.Value, orderer);
         long budget = Math.Max(0, means - dayWage * rules.SiteReserveDays);
-        if (LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household))
+        if (by is null && LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household))
         {
             // #923: sem o dinheiro de quem é conduzido, os outros precisam cobrir a casa inteira; o que sobra do preço é o que o quintal pode custar
             long left = means - PriceOf(world, city);
@@ -329,8 +374,13 @@ public static class BuildWorks
                     fee = lotFee;
                 }
         }
+        if (quote is not null) // #1065: só a conta, sem abrir nada
+        {
+            (quote.At, quote.Fee, quote.Means) = (chosen?.Position, fee, means);
+            return chosen is not null;
+        }
         if (chosen is null) return false; // sem lote de rua que a casa possa ter: segue apertada
-        if (!WorthMoving(world, household, places, (best - fee) / Math.Max(1, rules.PaybackYears), quarter)) return false; // longe demais: vale mais seguir apertada onde está
+        if (by is null && !WorthMoving(world, household, places, (best - fee) / Math.Max(1, rules.PaybackYears), quarter)) return false; // longe demais: vale mais seguir apertada onde está
         if (fee > 0 && PavingDecision.PayFrom(world, ctx, city, [household.Id.Value], fee, orderer))
         {
             city.CreditTreasury(new Money(fee));

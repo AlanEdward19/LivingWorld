@@ -99,6 +99,7 @@ func test_no_refusal_shows_an_internal_code_or_the_raw_target() -> void:
 		said[BodyBusy.human_error("conflict: conversa recusada: " + code.get_string())] = true
 	eq(said.size(), codes.size(), "uma frase para cada um: %s" % [said.keys()])
 	eq(BodyBusy.human_error("conflict: conversa recusada: RejectedHostile"), "Essa pessoa não quer falar com você.")
+	eq(BodyBusy.human_error("conflict: conversa recusada: RejectedHostile: tem medo de você"), "Essa pessoa não quer falar com você: tem medo de você.", "#1295: o motivo aparece")
 	eq(BodyBusy.human_error("conflict: conversa recusada: RejectedAmanha"), "Essa pessoa não pode conversar agora.", "código novo não aparece cru")
 	eq(BodyBusy.human_error("conflict: interact: person 12 talk fora do alcance ou indisponível agora"), "Fora do alcance ou indisponível agora.")
 	eq(BodyBusy.human_error("conflict: interact: person 12 social:bate-papo fora do alcance ou indisponível agora"), "Fora do alcance ou indisponível agora.")

@@ -653,4 +653,10 @@ public enum WorldEventKind
 
     /// <summary>#172: parado há muito, alguém achou vaga em outra cidade e partiu com a casa — payload: <c>npcId|cidadeId|oficinaId|moradores</c>.</summary>
     MovedForWork,
+
+    /// <summary>#955: a vida propôs algo a quem um jogador conduz — payload: <c>npcId|tipo|quemPropõe (0 = ninguém)|valor</c>.</summary>
+    LifeProposalMade,
+
+    /// <summary>#955: a resposta — payload: <c>npcId|tipo|quemPropôs|aceitou, recusou ou sem-resposta</c>.</summary>
+    LifeProposalAnswered,
 }

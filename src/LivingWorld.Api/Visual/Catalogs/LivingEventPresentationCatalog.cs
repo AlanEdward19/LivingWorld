@@ -134,6 +134,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.LeavingsCollected] = "Alguém recolheu o que outra pessoa deixou no caminho ao morrer",
             [WorldEventKind.StreetWorkStarted] = "Começou uma obra de calçamento na rua",
             [WorldEventKind.StreetWorkDone] = "Uma rua ficou calçada",
+            [WorldEventKind.LifeProposalMade] = "Alguém recebeu uma proposta", // #955
+            [WorldEventKind.LifeProposalAnswered] = "Uma proposta teve resposta",
             [WorldEventKind.DayJobTaken] = "Alguém sem emprego foi chamado para trabalhar por dia", // #172
             [WorldEventKind.DayJobEnded] = "Um trato de trabalho por dia acabou",
             [WorldEventKind.MovedForWork] = "Uma família partiu atrás de trabalho em outra cidade",
