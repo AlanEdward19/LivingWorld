@@ -13,6 +13,7 @@ const FrameCost := preload("res://Contract/frame_cost.gd")
 const WorldStore := preload("res://Store/world_store.gd")
 const InteriorView := preload("res://Scenes/interior_view.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
+const PowerBody := preload("res://Scenes/power/power_body.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 
 
@@ -627,6 +628,29 @@ func test_at_night_no_lit_window_floats_in_front_of_the_followed_body_641() -> v
 			check(not walls.any(func(w): return _at(w).grow(BuildingRenderer.MOUNT_GROW).has_point(_at(window).get_center())), "do lado %s a janela acesa tem parede" % out)
 		check(pieces.any(func(p): return p.transparency > 0.999 and p.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF) == false, "o que some não deixa sombra")
 	check(cut > 0, "alguma janela some com a parede (%d)" % cut)
+	app.queue_free()
+
+
+## #308/#953: o morador da casa aberta é filho dela, e ela fica no patamar do lote: o recorte mira onde ele está no mundo, voando ou não.
+func test_the_cut_aims_at_the_followed_body_of_a_house_on_a_high_lot() -> void:
+	var app = await T.make_app(tree, O.transport())
+	await app.enter_scope("City", "city-a")
+	app.set_process(false)
+	var lot := Node3D.new()
+	lot.position.y = 7.0
+	app.add_child(lot)
+	var body = NpcActor.new()
+	lot.add_child(body)
+	body.position = Vector3(3.0, 0.0, 4.0)
+	app.rig.set_mode(app.rig.THIRD)
+	app.rig.follow(body)
+	var chest := Vector3(0, app.rig.eye_height() * 0.55, 0)
+	app._cover_followed()
+	check((app.world_view.buildings._cover[1] as Vector3).distance_to(Vector3(3.0, 7.0, 4.0) + chest) < 0.001, "no patamar: %s" % app.world_view.buildings._cover[1])
+	body.power = PowerBody.new(body)
+	body.power.lift = 2.0
+	app._cover_followed()
+	check((app.world_view.buildings._cover[1] as Vector3).distance_to(Vector3(3.0, 7.0 + 2.0 * body.scale.y, 4.0) + chest) < 0.001, "voando: %s" % app.world_view.buildings._cover[1])
 	app.queue_free()
 
 
