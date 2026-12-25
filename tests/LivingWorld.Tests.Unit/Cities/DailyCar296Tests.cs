@@ -790,6 +790,30 @@ public class DailyCar296Tests
     }
 
     [Fact]
+    public void The_kept_street_is_the_one_a_new_search_finds_also_after_a_building_goes_up_on_it()
+    {
+        var run = Couple(body: false, 7, 275);
+        var (world, npc) = (run.World, run.Marina);
+        var home = HomeOf(world, npc);
+        var shop = HomeCommands.Shop(world, home)!;
+        CellCoord from = HomeFreight.FrontOf(world, home)!.Value.Park, to = HomeFreight.ShopFront(world, shop).Park;
+
+        var before = DailyCar.Road(world, npc, from, to, [])!;
+        Assert.Equal(HomeFreight.Path(world, npc, from, to), before);
+        Assert.Same(before, DailyCar.Road(world, npc, from, to, [])); // a segunda ida não procura de novo
+        var car = new HashSet<CellCoord> { before[before.Count / 2] };
+        Assert.Equal(HomeFreight.Path(world, npc, from, to, car), DailyCar.Road(world, npc, from, to, car)); // com um carro parado no meio, a rua é outra
+        Assert.DoesNotContain(car.Single(), DailyCar.Road(world, npc, from, to, car)!);
+
+        var wall = world.Buildings.First(b => b.Id != home.Id && b.Id != shop.Building && b.Position is not null);
+        wall.RecordLot(before[before.Count / 2], 0, 0);
+        world.TouchBuildings();
+        var after = DailyCar.Road(world, npc, from, to, []);
+        Assert.NotEqual(before, after);
+        Assert.Equal(HomeFreight.Path(world, npc, from, to), after);
+    }
+
+    [Fact]
     public void The_daily_car_needs_a_car()
     {
         var root = SandboxFixtures.Parse();

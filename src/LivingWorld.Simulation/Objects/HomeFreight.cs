@@ -495,15 +495,22 @@ public static class HomeFreight
     public static List<CellCoord>? Path(WorldState world, Npc walker, CellCoord from, CellCoord to, IReadOnlySet<CellCoord>? blocked = null)
     {
         if (from == to) return [];
-        var cache = new Dictionary<CellCoord, PlayerGround.Spot?>();
+        var cache = _spots ?? []; // a tabela é a da busca anterior, vazia
+        _spots = null;
+        cache.Clear();
         PlayerGround.Spot? At(CellCoord c)
         {
             if (!cache.TryGetValue(c, out var spot)) cache[c] = spot = PlayerGround.At(world, c, 0);
             return spot;
         }
 
-        return blocked is null ? PlayerWalk.Route(world, walker, 0, from, to, At) : PlayerWalk.Route(world, walker, 0, from, to, At, blocked);
+        var path = blocked is null ? PlayerWalk.Route(world, walker, 0, from, to, At) : PlayerWalk.Route(world, walker, 0, from, to, At, blocked);
+        cache.Clear(); // não segura os prédios do mundo que acabou
+        _spots = cache;
+        return path;
     }
+
+    [ThreadStatic] private static Dictionary<CellCoord, PlayerGround.Spot?>? _spots;
 
     /// <summary>O primeiro instante a partir de <paramref name="at"/> em que a loja <paramref name="shop"/> despacha (#281: o horário e os dias do tipo de lugar dela, em <c>Careers.places</c>; sem horário no dado, a qualquer hora).</summary>
     public static long NextDeparture(WorldState world, Workplace shop, long at) =>

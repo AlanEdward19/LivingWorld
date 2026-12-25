@@ -80,28 +80,40 @@ public static partial class PlayerWalk
     internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked)
     {
         var own = npc.Interior?.Building;
-        var previous = new Dictionary<CellCoord, CellCoord> { [from] = from };
-        var queue = new Queue<CellCoord>();
+        var (previous, queue) = (_previous ?? [], _queue ?? new()); // #296 (custo): a busca corre em cada saída de carro: as tabelas são as da busca anterior
+        (_previous, _queue) = (null, null);
+        previous.Clear();
+        queue.Clear();
+        previous[from] = from;
         queue.Enqueue(from);
-        while (queue.Count > 0 && previous.Count < 4000)
+        bool found = from == to;
+        while (!found && queue.Count > 0 && previous.Count < 4000)
         {
             var cell = queue.Dequeue();
-            if (cell == to) break;
-            for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1 && !found; dy++)
+                for (int dx = -1; dx <= 1 && !found; dx++)
                 {
                     if (dx == 0 && dy == 0) continue;
                     var next = new CellCoord(cell.X + dx, cell.Y + dy);
                     if (previous.ContainsKey(next) || blocked?.Contains(next) == true || PlayerGround.TerrainRefusal(world, floor, own, cell, next, at) is not null) continue;
                     previous[next] = cell;
                     queue.Enqueue(next);
+                    found = next == to; // quem chega primeiro a uma célula fica com ela: o caminho já é este
                 }
         }
 
-        if (!previous.ContainsKey(to)) return null;
-        var path = new List<CellCoord>();
-        for (var c = to; c != from; c = previous[c]) path.Add(c);
-        path.Reverse();
+        List<CellCoord>? path = null;
+        if (found)
+        {
+            path = [];
+            for (var c = to; c != from; c = previous[c]) path.Add(c);
+            path.Reverse();
+        }
+
+        (_previous, _queue) = (previous, queue);
         return path;
     }
+
+    [ThreadStatic] private static Dictionary<CellCoord, CellCoord>? _previous;
+    [ThreadStatic] private static Queue<CellCoord>? _queue;
 }

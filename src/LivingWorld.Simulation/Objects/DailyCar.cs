@@ -212,7 +212,7 @@ public static class DailyCar
         {
             var goal = to.Building is null ? to.Location : HomeFreight.ShopFront(world, to).Park;
             int far = Math.Max(Math.Abs(goal.X - park.X), Math.Abs(goal.Y - park.Y));
-            if (far is > 0 and <= RouteCells && HomeFreight.Path(world, npc, park, goal, parked) is { Count: > 0 } path && (to.Building is not null || path.Count <= 2 * far)) // quem só deixa o mapa não dá a volta no bairro: sai por outro lado
+            if (far is > 0 and <= RouteCells && Road(world, npc, park, goal, parked) is { Count: > 0 } path && (to.Building is not null || path.Count <= 2 * far)) // quem só deixa o mapa não dá a volta no bairro: sai por outro lado
                 return to.Building is null ? (InSight([park, .. path]), true) : ([park, .. path], false);
         }
 
@@ -235,6 +235,29 @@ public static class DailyCar
             while (seen < route.Count && bounds.Contains(route[seen])) seen++;
             return seen > 1 ? route[..seen] : route;
         }
+    }
+
+    /// <summary>As ruas já achadas com os prédios desta foto (<see cref="Cities.BuildingGroundIndex"/>): o carro da casa faz quase sempre as mesmas idas. Fora do estado do mundo: a busca daria a mesma resposta.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Cities.BuildingGroundIndex.Snapshot, List<(CellCoord From, CellCoord To, HashSet<CellCoord> Parked, List<CellCoord>? Path)>> Roads = new();
+
+    private const int RoadsKept = 64;
+
+    internal static List<CellCoord>? Road(WorldState world, Npc npc, CellCoord from, CellCoord to, HashSet<CellCoord> parked)
+    {
+        Cities.BuildingGroundIndex.Covering(world, from); // confere a foto dos prédios
+        if (world.GroundCover is not { } cover || world.Mines is not null) return HomeFreight.Path(world, npc, from, to, parked); // a mina muda o chão sem mudar a foto
+        var known = Roads.GetValue(cover, static _ => []);
+        lock (known)
+            foreach (var road in known)
+                if (road.From == from && road.To == to && road.Parked.SetEquals(parked)) return road.Path;
+        var path = HomeFreight.Path(world, npc, from, to, parked);
+        lock (known)
+        {
+            if (known.Count >= RoadsKept) known.Clear();
+            known.Add((from, to, parked, path));
+        }
+
+        return path;
     }
 
     /// <summary>Os carros parados no caminho de quem dirige agora (a busca do móvel, #422; o corpo do jogador ao volante, #265); nulo para quem anda a pé e sem o bloco no dado, em que o carro dos outros não aparece.</summary>
