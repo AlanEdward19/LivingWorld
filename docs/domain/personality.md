@@ -49,7 +49,7 @@ Muitos traços pesam na mesma escolha; cada um tem ao menos um desfecho seu (`Tr
 | Aversão ao risco | guarda mais dias de comida |
 
 ## Fontes
-**Direção conferida no resumo publicado** (os pontos por idade não foram conferidos no texto completo):
+**Direção conferida em resumos e resenhas achados por busca** (os artigos não foram lidos inteiros, nem os pontos por idade conferidos):
 - Roberts, Walton e Viechtbauer 2006: disciplina e estabilidade sobem pela vida adulta; a abertura cede depois dos 50.
 - Srivastava et al. 2003: disciplina e amabilidade sobem dos 21 aos 60. O desvio de 18 pontos ao nascer não aparece no resumo.
 - Josef et al. 2016: o gosto pelo risco cai com a idade, com trajetória diferente em cada pessoa.
