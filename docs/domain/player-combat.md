@@ -7,6 +7,8 @@ Tudo é do motor: o cliente só anima o que o motor devolve. Código: `Simulatio
 - **Alcance**: distância em metros entre os corpos (pose fina de quem anda solto, senão o centro da
   célula de 1,5 m) até `StrikeReachMeters` (2,2 m: toda célula vizinha, até a diagonal). Fora, 400 com a
   distância e o alcance na mensagem.
+- **Dentro de um prédio** (#722): contam a célula do cômodo e o andar de cada um; parede, porta fechada ou laje no caminho recusam o golpe, e
+  o revide erra. A janela conta como parede (o motor não tem janela que abre); pela porta da rua aberta o golpe passa. Entre duas pessoas na rua vale só a distância.
 - **Recarga**: `StrikeCooldownMs` (900 ms) dividido pela capacidade de força do corpo (0,8 a 1,2).
   Antes dela, 409 "ainda se recupera do golpe (faltam N ms)". Recusa não entra no registro.
 - Fere pelo caminho da briga (`Violence.Fight`: dano pela força, ferida ou morte, testemunha, mágoa,

@@ -2166,6 +2166,8 @@ func _reconcile_placement() -> void:
 
 
 const BodyScope := preload("res://Scenes/body_scope.gd")
+const PowerClimb := preload("res://Scenes/power/power_climb.gd")
+const ClimbSkin := preload("res://Scenes/power/climb_skin.gd")
 var body_scope := BodyScope.new() ## #237: ponto de apoio da câmera e o escopo que a posição do corpo pede
 var _last_body_height := 0.0
 var _last_body_scale := Vector3.ONE
@@ -2263,7 +2265,10 @@ func _cover_followed() -> void:
 ## do recorte não vale, e a fachada pisca quando a câmera passa por uma quina.
 func _cover_body(body: Node3D) -> void:
 	if body != null and rig.camera.is_inside_tree():
-		world_view.buildings.set_cover_segment(rig.camera.global_position, body.position + Vector3(0, rig.eye_height() * 0.55, 0), maxf(get_process_delta_time(), 0.001))
+		var at := body.global_position if body.is_inside_tree() else body.position # #308: o morador da casa aberta é filho dela, que fica no patamar do lote
+		if body.get("power") != null:
+			at += body.power.drawn_at() - body.position
+		world_view.buildings.set_cover_segment(rig.camera.global_position, at + Vector3(0, rig.eye_height() * 0.55, 0), maxf(get_process_delta_time(), 0.001))
 	else:
 		world_view.buildings.clear_cover_segment()
 
@@ -2356,10 +2361,11 @@ func _near_buildings() -> Array:
 	var near: Vector3 = rig.target
 	var covered: int = stage.covered_building if stage != null and stage.active else -2
 	var slack: float = Grid.units(NEAR_SLACK_M)
-	if _near_key.size() == 3 and int(_near_key[0]) == world_view.buildings.revision and int(_near_key[1]) == covered \
+	var climbed: int = PowerClimb.building_of(rig.following) if rig.fx_lifts else -1 # #953
+	if _near_key.size() == 4 and int(_near_key[0]) == world_view.buildings.revision and int(_near_key[1]) == covered and int(_near_key[3]) == climbed \
 			and near.distance_to(_near_key[2]) < slack:
 		return _near_list
-	_near_key = [world_view.buildings.revision, covered, near]
+	_near_key = [world_view.buildings.revision, covered, near, climbed]
 	_near_list = []
 	for id in world_view.buildings.nodes:
 		if id == covered:
@@ -2371,6 +2377,10 @@ func _near_buildings() -> Array:
 		var center := box.get_center()
 		var reach: float = rig.third_distance() * rig.THIRD_SCALE_MAX + box.size.length() * 0.5 + 1.0 + slack
 		if absf(center.x - near.x) > reach or absf(center.z - near.z) > reach:
+			continue
+		if id == climbed: # quem está agarrado nele ou no telhado está fora dele: contam a parede e as águas, não a caixa até a cumeeira
+			for slab in ClimbSkin.slabs(ClimbSkin.of(node)):
+				_near_list.append([id, slab, slab, []])
 			continue
 		_near_list.append([id, box, node.get_meta("shell", box.grow(Grid.units(0.3))), node.get_meta("walls", [])]) # AD-197s: [id, caixa (onde o corpo está), casca (o que a câmera não toca), paredes (AD-197s2)]
 	return _near_list
