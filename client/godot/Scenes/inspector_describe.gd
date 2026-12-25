@@ -52,6 +52,10 @@ static func building_state(store, registry, id: int) -> Dictionary:
 			String(line.name) if String(line.name) != "" else String(registry.resources.get(int(line.resource_id), "recurso %d" % int(line.resource_id)))])))
 	if int(state.pantry) > 0:
 		lines.append("Despensa da casa: %d unidades" % int(state.pantry))
+	if int(state.get("firewood", -1)) >= 0: # #189
+		lines.append("Lenha: %s · fogo %s" % [NumText.count(int(state.firewood), "feixe", "feixes") if int(state.firewood) > 0 else "nenhuma",
+			"aceso" if bool(state.get("heated", true)) else "apagado"])
+		lines.append("Sebo para a candeia: %s" % (NumText.count(int(state.lamp_fuel), "unidade", "unidades") if int(state.lamp_fuel) > 0 else "nenhum"))
 	return {"lines": lines, "links": links}
 
 

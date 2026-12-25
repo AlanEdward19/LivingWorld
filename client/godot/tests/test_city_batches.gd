@@ -93,6 +93,26 @@ func test_the_engine_lights_and_darkens_the_windows_of_the_lot() -> void:
 	renderer.queue_free()
 
 
+## #189: quem está com o fogo apagado (dado do motor) não fuma; acender e apagar não refaz malha nenhuma.
+func test_only_the_chimneys_with_a_fire_burning_smoke_and_no_mesh_is_rebuilt() -> void:
+	var store := _store(2)
+	store.building_states[2]["heated"] = false
+	var renderer := _renderer(store)
+	renderer.batches.flush()
+	var chunk: Node3D = renderer.batches.get_child(0)
+	eq((chunk.get_node("Smoke").get_meta("chimneys") as PackedVector3Array).size(), 1, "duas casas, um fogo aceso: uma chaminé fuma")
+	var rebuilds: int = renderer.batches.rebuilds
+	renderer.set_heated(2, true)
+	renderer.batches.flush()
+	eq((chunk.get_node("Smoke").get_meta("chimneys") as PackedVector3Array).size(), 2, "acendeu a outra")
+	renderer.set_heated(1, false)
+	renderer.set_heated(2, false)
+	renderer.batches.flush()
+	check(chunk.get_node_or_null("Smoke") == null, "nenhum fogo: nenhuma fumaça")
+	eq(renderer.batches.rebuilds, rebuilds, "só a fumaça mudou: nenhuma malha refeita")
+	renderer.queue_free()
+
+
 func test_a_building_that_turns_translucent_leaves_the_lot_and_comes_back_opaque() -> void:
 	var renderer := _renderer(_store(3))
 	var solid := renderer.batches.get_child(0).get_node("Solid") as MeshInstance3D

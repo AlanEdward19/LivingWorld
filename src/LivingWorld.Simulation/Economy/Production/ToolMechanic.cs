@@ -37,6 +37,7 @@ internal static class ToolMechanic
     /// estoque que o artesão mantém pronto; além disso ele não faz (não há comprador).</summary>
     public static long OrderBook(WorldState world, CityId city, int resourceId)
     {
+        if (LivingWorld.Simulation.Hearth.HearthWorkshop.IsFuel(world, resourceId)) return LivingWorld.Simulation.Hearth.HearthWorkshop.OrderBook(world, city); // #189
         long book = 0;
         var workplaces = world.Workplaces;
         for (int i = 0; i < workplaces.Count; i++) // por índice: sem enumerador alocado (chamado em cada avaliação de emprego)
@@ -61,7 +62,7 @@ internal static class ToolMechanic
         bool makesTools = false;
         foreach (var (resourceId, perWorker) in recipe.Outputs)
         {
-            if (!world.EconomyCatalog.IsTool(resourceId) || perWorker <= 0) continue;
+            if (!IsMadeToOrder(world, resourceId) || perWorker <= 0) continue;
             makesTools = true;
             double dailyOrders = (double)OrderBook(world, workplace.City, resourceId) / world.CurrentDate.Calendar.DaysPerMonth;
             if (dailyOrders > WorkingHands(world, workplace) * perWorker) return true;
@@ -87,9 +88,13 @@ internal static class ToolMechanic
     public static bool MakesToOrder(WorldState world, ProductionRecipe recipe)
     {
         foreach (var resourceId in recipe.Outputs.Keys)
-            if (world.EconomyCatalog.IsTool(resourceId)) return true;
+            if (IsMadeToOrder(world, resourceId)) return true;
         return false;
     }
+
+    /// <summary>Feito por encomenda da cidade: a ferramenta de um ofício (AD-144) e a lenha das casas (#189).</summary>
+    public static bool IsMadeToOrder(WorldState world, int resourceId) =>
+        world.EconomyCatalog.IsTool(resourceId) || LivingWorld.Simulation.Hearth.HearthWorkshop.IsFuel(world, resourceId);
 
     /// <summary>Os adultos vivos da folha, em ordem de id.</summary>
     public static IReadOnlyList<LivingWorld.Domain.Population.Npc> Hands(WorldState world, Workplace workplace)

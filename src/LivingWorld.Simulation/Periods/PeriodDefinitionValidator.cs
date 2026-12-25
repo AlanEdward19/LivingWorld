@@ -36,7 +36,8 @@ public sealed record PeriodDefinition(
     LivingWorld.Domain.Climate.ClimateRules? Climate = null,
     LivingWorld.Domain.Crime.TheftRules? Theft = null,
     LivingWorld.Domain.Crime.CrimeRules? Crime = null,
-    LivingWorld.Simulation.Packs.Presentation.WorldPresentation? Presentation = null);
+    LivingWorld.Simulation.Packs.Presentation.WorldPresentation? Presentation = null,
+    LivingWorld.Domain.Hearth.HearthRules? Hearth = null);
 
 /// <summary>Orquestra a validação de um <c>periodDefinition</c>: encadeia
 /// <see cref="MapScenarioLoader"/>, <see cref="PopulationScenarioLoader"/>,
@@ -122,6 +123,9 @@ public static class PeriodDefinitionValidator
         var presentationResult = LivingWorld.Simulation.Packs.Presentation.PresentationLoader.Load(System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject()); // #106: efeitos e formas, com ou sem pacote
         if (!presentationResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(presentationResult.Error!);
+        var hearthResult = LivingWorld.Simulation.Hearth.HearthScenarioLoader.Load(json, economyResult.Value!); // #189
+        if (!hearthResult.IsSuccess)
+            return Result<PeriodDefinition>.Fail(hearthResult.Error!);
 
         var population = populationResult.Value!;
         var dynamics = dynamicsResult.Value!;
@@ -134,7 +138,7 @@ public static class PeriodDefinitionValidator
             mapResult.Value!, population, behaviorResult.Value!, economyResult.Value!, cityResult.Value!, dynamics,
             descriptorsResult.Value!, resourcesResult.Value!.Catalog, resourcesResult.Value!.Recipes,
             extraordinaryResult.Value!, emergenceResult.Value!, ontogenyResult.Value!, appearanceResult.Value, objectsResult.Value,
-            diseaseResult.Value, climateResult.Value, theftResult.Value, crimeResult.Value, presentationResult.Value));
+            diseaseResult.Value, climateResult.Value, theftResult.Value, crimeResult.Value, presentationResult.Value, hearthResult.Value));
     }
 
     private static Result<LivingWorld.Domain.Population.AppearanceRules?> ParseAppearance(string json) =>

@@ -25,7 +25,7 @@ public class WorldRulesWiringTests
         "PopulationRules", "NeedsRules", "ActionCatalog", "LifeStageRules", "EconomyRules", "EconomyCatalog", "CityRules",
         "CityCatalog", "RestPlaceCatalog", "HistoryRules", "Extraordinary", "EmergenceRules", "OntogenyRules", "AppearanceRules",
         "ObjectCatalog", "PopulationCatalog", "Map", "Calendar", "ResourceCatalog", "ProcessRecipes", "DiseaseRules",
-        "ClimateRules", "TheftRules",
+        "ClimateRules", "TheftRules", "HearthRules", // #189: o bloco Hearth é opcional; ausente = mundo sem ela
     ];
 
     [Fact]

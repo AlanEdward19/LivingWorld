@@ -61,6 +61,7 @@ public static partial class ScenarioRunner
         new ClimateYearSystem(),
         new LivingWorld.Simulation.Cosmos.CosmosSystem(), // #688: agenda o que vem do céu (sem o bloco Cosmos, sai na primeira linha)
         new WeatherSystem(), // AD-180: o tempo do dia antes de quem o lê
+        new LivingWorld.Simulation.Hearth.HearthSystem(), // #189: lenha, roupa de inverno e luz de cada casa, com o tempo do dia
         new NaturalWaterSystem(), // antes da natalidade: a despensa de água já cheia no dia
         new MortalitySystem(),
         new OutbreakSystem(),

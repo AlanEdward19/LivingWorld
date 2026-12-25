@@ -65,10 +65,11 @@ public static class Holdings
         return (int)Math.Floor((arable - LandInUse(world, city, rules)) / SeedPerHolding(world, rules));
     }
 
-    /// <summary>Ofício fora da lavoura que paga salário: o artesão monta casa sem terra.</summary>
+    /// <summary>Ofício fora da lavoura que paga salário: o artesão monta casa sem terra. O lenheiro não (#189): é gente do campo no frio, e a família segue na terra.</summary>
     public static bool HasCraft(WorldState world, Npc npc) =>
         npc.Employer is { } employer && world.FindWorkplace(employer) is { } workplace
         && world.FindCropAt(workplace.Location) is null
+        && !LivingWorld.Simulation.Hearth.HearthWorkshop.IsYard(world, workplace)
         && world.EconomyRules.WageByProfession.GetValueOrDefault(npc.Profession.Id) > 0;
 
     /// <summary>O casal tem do que viver: ofício fora da lavoura, a casa que um dos dois chefia (e deixa, levando os

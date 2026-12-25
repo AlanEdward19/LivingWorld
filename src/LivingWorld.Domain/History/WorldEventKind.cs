@@ -653,4 +653,10 @@ public enum WorldEventKind
 
     /// <summary>#172: parado há muito, alguém achou vaga em outra cidade e partiu com a casa — payload: <c>npcId|cidadeId|oficinaId|moradores</c>.</summary>
     MovedForWork,
+
+    /// <summary>#189: a casa amanheceu com frio e sem lenha nenhuma para queimar — payload: <c>casaId|grausAbaixoDoConforto×100</c>.</summary>
+    HouseWentCold,
+
+    /// <summary>#189: alguém da casa acabou uma roupa de inverno — payload: <c>quemFezId|paraQuemId|recursoDoMaterial</c>.</summary>
+    WinterGarmentMade,
 }

@@ -47,7 +47,7 @@ internal sealed record VenturePlan(double Margin, long MonthlySales, long Monthl
             prices[resource] = price;
 
             long units;
-            if (world.EconomyCatalog.IsTool(resourceId)) units = ToolMechanic.OrderBook(world, city, resourceId);
+            if (ToolMechanic.IsMadeToOrder(world, resourceId)) units = ToolMechanic.OrderBook(world, city, resourceId);
             else if (economy.DemandBaselinePerNpc.TryGetValue(resourceId, out var perPerson))
             {
                 if (population < 0) population = CityPopulationQuery.Population(world, city);

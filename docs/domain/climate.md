@@ -89,6 +89,5 @@ DP 289 sem persistência (5,6% dos anos < 600 e 3,3% no piso, contra 2,1%) e a c
 `weather-diag world <seed>` (Workers) imprimem índice da safra e o ano por mês contra a fonte.
 
 ## Não entregue (dívida, 08d)
-Lenha, roupa e fogo (a casa é o único abrigo; madeira só existe como insumo de obra); horário da rotina e do sono pela luz (a rotina
-é tabela fixa por hora); nível d'água de rio e poço (a chuva não enche: só a seca reduz a fonte); geada sobre a lavoura no estágio
+(Lenha, roupa de inverno e luz da casa: entregues no #189, `heated-home.md`.) Nível d'água de rio e poço (a chuva não enche: só a seca reduz a fonte); geada sobre a lavoura no estágio
 (só a geada tardia no índice do ano); continentalidade e distância da água na amplitude.

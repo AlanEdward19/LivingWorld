@@ -176,6 +176,7 @@ public sealed class VentureTests
         int basis = shop.Partners![0].Basis;
         shop.TryDebitTreasury(shop.Treasury);
         shop.CreditTreasury(new Money(Payroll.WorkingReserve(v.World, shop) + 10_000));
+        foreach (var other in v.World.Workplaces.Where(w => w != shop)) other.TryDebitTreasury(other.Treasury); // #189: o sócio pode ser lenheiro, e a sobra do pátio também o paga
         long parentBefore = parent.Wallet.Amount;
 
         new OwnerDrawSystem().Tick(v.World, v.Ctx);

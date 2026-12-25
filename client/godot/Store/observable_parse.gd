@@ -168,6 +168,9 @@ static func building_state(raw: Dictionary) -> Dictionary:
 		"owner_id": _int_or(raw.get("ownerId")), "households": _ids(raw.get("householdIds")),
 		"residents": _ids(raw.get("residentIds")), "workers": _ids(raw.get("workerIds")), "stock": stock,
 		"pantry": _i(raw, "pantryUnits", 0), "closed": _b(raw, "closed", false),
+		# #189: o fogo da casa ardeu hoje (fumaça na chaminé); mundo sem a regra não manda o campo e a chaminé fuma como sempre
+		"heated": raw.get("heated") == null or bool(raw.heated),
+		"firewood": _int_or(raw.get("firewoodUnits")), "lamp_fuel": _int_or(raw.get("lampUnits")),
 		"lit": _b(raw, "lit", false), # AD-189: gente acordada dentro depois do pôr do sol (o motor diz)
 	}
 

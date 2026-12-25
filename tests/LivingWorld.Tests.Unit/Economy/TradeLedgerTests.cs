@@ -186,6 +186,38 @@ public class TradeLedgerTests
         Assert.Empty(world.TradesOf(shop.Id, 0, 100)); // o que virou mes nao volta como dia
     }
 
+    /// <summary>#189: a lenha é a compra mais repetida do mundo. O livro guarda dela os dias que a janela de economia mostra e um ano de meses;
+    /// o trigo segue com a janela e a história de sempre, e sem a casa aquecida a lenha é um recurso como os outros.</summary>
+    [Fact]
+    public void The_routine_firewood_keeps_thirty_days_and_a_year_of_months_and_the_wheat_keeps_what_it_had()
+    {
+        var hearth = LivingWorld.Domain.Hearth.HearthRules.Default;
+        var fuel = new ResourceType(hearth.FuelResourceId);
+        (int Days, int Months, int WheatDays, int WheatMonths) Run(bool on)
+        {
+            var (world, shop) = BuildWorld();
+            world.UseHearth(on ? hearth : null);
+            int year = (int)(world.Calendar.DaysPerMonth * world.Calendar.MonthsPerYear);
+            for (int day = 0; day < 3 * year; day++)
+            {
+                world.RecordTrade(shop.Id, fuel, day, 1, 3);
+                world.RecordTrade(shop.Id, Wheat, day, 2, 8);
+                world.CompactTradeLedger(day);
+            }
+            Assert.Equal(WorldState.HouseTradeDetailDays, world.TradesOf(shop.Id, 3 * year - WorldState.HouseTradeDetailDays, 3 * year).Count(e => e.ResourceId == fuel.Id));
+            int Rows(int id, bool monthly) => world.TradeLedger.Count(e => e.ResourceId == id && e.Monthly == monthly);
+            return (Rows(fuel.Id, false), Rows(fuel.Id, true), Rows(Wheat.Id, false), Rows(Wheat.Id, true));
+        }
+
+        var with = Run(true);
+        var without = Run(false);
+
+        Assert.Equal(WorldState.HouseTradeDetailDays, with.Days);
+        Assert.InRange(with.Months, 11, 13);
+        Assert.Equal((without.WheatDays, without.WheatMonths), (with.WheatDays, with.WheatMonths));
+        Assert.Equal((without.WheatDays, without.WheatMonths), (without.Days, without.Months));
+    }
+
     [Fact]
     public void The_ledger_survives_a_snapshot_round_trip_and_two_equal_runs_write_the_same_ledger()
     {

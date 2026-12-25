@@ -186,7 +186,7 @@ public sealed class LaborValueIndex
                 foreach (var (resourceId, perWorker) in recipe.Outputs)
                 {
                     if (plantsFeedFood && resourceId == rules.FoodResourceId) continue;
-                    if (catalog.IsTool(resourceId))
+                    if (LivingWorld.Simulation.Economy.Production.ToolMechanic.IsMadeToOrder(world, resourceId))
                     {
                         _toolOutputs ??= [];
                         if (!_toolOutputs.TryGetValue(workplace.Id, out var tools)) _toolOutputs[workplace.Id] = tools = [];

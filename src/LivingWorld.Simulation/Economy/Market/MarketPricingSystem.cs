@@ -34,10 +34,13 @@ public sealed class MarketPricingSystem : ISimulationSystem
 
             foreach (var (resource, currentPrice) in workplace.Prices.ToList())
             {
-                if (!rules.DemandBaselinePerNpc.TryGetValue(resource.Id, out var demandBaseline)) continue;
+                // #189: a procura de lenha é a das casas da cidade nesta estação, não uma por pessoa e fixa
+                bool fuel = LivingWorld.Simulation.Hearth.HearthWorkshop.IsFuel(world, resource.Id);
+                double demandBaseline = 0;
+                if (!fuel && !rules.DemandBaselinePerNpc.TryGetValue(resource.Id, out demandBaseline)) continue;
 
                 long supplyOffered = workplace.Stock.GetValueOrDefault(resource);
-                double demand = Math.Max(demandBaseline * populationInRegion, 0.0001);
+                double demand = Math.Max(fuel ? LivingWorld.Simulation.Hearth.HearthWorkshop.DemandAt(world, workplace) : demandBaseline * populationInRegion, 0.0001);
                 double ratio = supplyOffered / demand;
                 double factor = 1 + rules.PriceSensitivity * (1 - ratio);
 

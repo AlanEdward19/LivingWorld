@@ -60,7 +60,8 @@ public sealed record ActionCount(ActionType? Action, int Count);
 
 /// <summary>Função legível e ocupação de um prédio (só o que muda; planta e andares ficam em <c>BuildingVisual</c>). AD-189:
 /// <see cref="Lit"/> = no escuro, há luz ligada no prédio (onde o catálogo modela a luz) ou gente acordada dentro; casa com todos dormindo
-/// ou vazia fica escura.</summary>
+/// ou vazia fica escura; na casa sem candeia nem fogo, também (#189). <see cref="Heated"/> = o fogo da casa ardeu hoje (a fumaça da chaminé);
+/// <see cref="FirewoodUnits"/> e <see cref="LampUnits"/> = lenha e luz no estoque dela. Nulos no prédio sem casa e no mundo sem a regra.</summary>
 public sealed record BuildingStateVisual(
     long BuildingId,
     int BuildingTypeId,
@@ -76,7 +77,10 @@ public sealed record BuildingStateVisual(
     IReadOnlyList<StockLine> Stock,
     long PantryUnits,
     bool Closed,
-    bool Lit = false);
+    bool Lit = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? Heated = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? FirewoodUnits = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? LampUnits = null);
 
 /// <summary>Uma linha de estoque resumido: até 10 unidades exato, acima disso dois algarismos significativos.</summary>
 public sealed record StockLine(int ResourceId, long Quantity, string? ResourceName = null);

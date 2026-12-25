@@ -31,7 +31,8 @@ public class ApiContractTests
             1, 2, 3, 4, [5L], 6, 7, 8, 9, 10, 11, "city", 12, "levou", true)
         { WellId = 13 };
         public static readonly LivingWorld.Api.Visual.Observable.BuildingStateVisual BuildingState = new(
-            7, -1, "casa", "dwelling,workplace", 1, 2, "fazenda", 3, [4L], [5L], [6L], [new(1, 20, "trigo")], 40, false);
+            7, -1, "casa", "dwelling,workplace", 1, 2, "fazenda", 3, [4L], [5L], [6L], [new(1, 20, "trigo")], 40, false,
+            Heated: true, FirewoodUnits: 12, LampUnits: 3); // #189
         public static readonly LivingWorld.Api.Visual.Observable.CropVisual Crop = new(
             3, Cell, 1, "Growing", "growing", 0.4, false, 1.2, 2.5, 0, "trigo", 1, 2, 300);
         public static readonly LivingWorld.Api.Visual.Observable.AnimalVisual Animal = new(5, "wolf", Cell, 80, false, "deer");

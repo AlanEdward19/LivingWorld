@@ -44,6 +44,7 @@ public sealed class GaleTests
         root["Seed"] = 7;
         root["Multiverse"] = new JsonObject(); // para a linha do tempo filha
         root["Dearth"] = new JsonObject { ["Kitchen"] = new JsonObject(), ["Theft"] = new JsonObject() }; // a vila comida, e não a que passa fome: o menu não traz mais o socorro (#1197, #1211)
+        root.AsObject().Remove("Hearth"); // #189: a vila de antes da lenha; com ela a rua também está vazia quando o vento chega, mas outra pessoa ainda anda para casa na hora anterior
         root["Climate"]!["Weather"]!["LatitudeDeg"] = 21;
         var planet = root["Climate"]!["Weather"]!["Planet"]!;
         planet["Tectonics"]!["SiteLongitudeDeg"] = 120;

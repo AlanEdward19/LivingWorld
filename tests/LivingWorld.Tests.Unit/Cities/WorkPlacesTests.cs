@@ -25,7 +25,7 @@ public class WorkPlacesTests
 
     private static (CellCoord At, WorldState World, City City) Place(ulong seed, int type, bool on, Func<PlaceRules, PlaceRules>? change = null, int crew = 4)
     {
-        var (world, _) = MenuWorlds.Load("cidade-media", seed, streets: r => r with { Places = on ? (change ?? (p => p))(r.Places!) : null });
+        var (world, _) = MenuWorlds.Load("cidade-media", seed, r => r.Remove("Hearth"), streets: r => r with { Places = on ? (change ?? (p => p))(r.Places!) : null });
         return (Choose(world, type, crew).Lot, world, world.ActiveCities().OrderBy(c => c.Id.Value).First());
     }
 

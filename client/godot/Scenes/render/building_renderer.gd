@@ -87,6 +87,7 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 			_unplotted.append(id)
 		else:
 			set_lit(int(id), bool(store.building_states.get(id, {}).get("lit", false)))
+			set_heated(int(id), bool(store.building_states.get(id, {}).get("heated", true)))
 			_hurt(int(id), store.buildings[id])
 	if center != Vector3.INF:
 		_pending = Grid.nearest_first(_pending, store.buildings, Vector2(center.x, center.z))
@@ -225,6 +226,7 @@ func restyle(info: Dictionary, state: Dictionary) -> void:
 		redraw(info, state)
 	else:
 		set_lit(int(info.id), bool(state.get("lit", false)))
+		set_heated(int(info.id), bool(state.get("heated", true)))
 
 
 ## #692: o dano de agora no prédio já desenhado; a ferida nova nasce tão translúcida quanto a peça que ela cobre.
@@ -242,6 +244,12 @@ func set_lit(id: int, lit: bool) -> void:
 	node.set_meta("lit", lit)
 	_light_windows(node, lit)
 	batches.set_lit(id, lit)
+
+
+## #189: a chaminé só fuma na casa com o fogo aceso (`heated` do motor); troca a fumaça do quadrado, sem redesenhar o prédio.
+func set_heated(id: int, heated: bool) -> void:
+	if nodes.has(id):
+		batches.set_smoking(id, heated)
 
 
 func _light_windows(node: Node3D, lit: bool) -> void:
@@ -313,6 +321,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	posts.put(int(info.id), node.get_meta("lamp_posts", PackedVector2Array()), node.get_meta("props", []), node.get_meta("door_out", Vector3(0, 0, 1)))
 	if not parts.is_empty():
 		batches.put(int(info.id), node, parts, node.get_meta("chimneys", PackedVector3Array()), bool(node.get_meta("lit", false)))
+		batches.set_smoking(int(info.id), bool(state.get("heated", true)))
 	return node
 
 
@@ -1033,7 +1042,7 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 		_box(root, Vector3(Dress.u(0.22), Dress.u(0.7), Dress.u(0.22)), Grid.flat(chimney_cell, foot + Dress.u(0.25)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1)), _shared_flat(Color("7a6a5c")), 0, "Chimney")
 		var chimney_top := Grid.flat(chimney_cell, foot + Dress.u(0.65)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1))
 		root.set_meta("chimneys", PackedVector3Array([chimney_top])) # #527: mesclado, a fumaça é a do lote do quadrado
-		if not merged:
+		if not merged and bool(state.get("heated", true)):
 			root.add_child(_smoke(chimney_top))
 	if not state.is_empty():
 		var center := Vector3(min_cell.x + span.x / 2.0, height, min_cell.y + span.y / 2.0)

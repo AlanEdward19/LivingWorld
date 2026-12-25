@@ -254,12 +254,16 @@ public sealed class OutbreakSystem : ISimulationSystem
             var rng = ctx.StreamFor("disease-spread", DiseaseEvolution.Key(unchecked(source.Npc.Value * 1_000_003L + day), source.Disease));
 
             if (sick.Household is { } householdId && world.FindHousehold(householdId) is { } household)
+            {
+                // #189: na casa sem fogo a doença que o frio favorece passa mais
+                double home = profile.Household * season * (profile.ColdSensitivityPerC > 0 ? LivingWorld.Simulation.Hearth.HearthNow.ContagionFactor(world, household) : 1.0);
                 foreach (var member in household.Members)
                 {
                     if (member == sick.Id) continue;
-                    double rate = profile.Household * season * (source.Caregiver == member ? rules.CaregiverExposureMultiplier : 1.0);
+                    double rate = home * (source.Caregiver == member ? rules.CaregiverExposureMultiplier : 1.0);
                     TryInfect(world, rules, profile, source, member, rate, rng, now);
                 }
+            }
 
             if (!inBed && !closed && profile.Crew > 0 && sick.Employer is { } employer && world.FindWorkplace(employer) is { } workplace)
             {

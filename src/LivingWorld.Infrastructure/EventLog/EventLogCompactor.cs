@@ -6,7 +6,7 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Infrastructure.EventLog;
 
 /// <summary>Compactação do event log na fronteira de snapshot (event-log-size-budget): os eventos de ruído (perda de
-/// recurso, salário não pago, planta madura) viram um agregado por mês e tipo dentro do lote, com a contagem e a soma do último
+/// recurso, salário não pago, planta madura, roupa de inverno pronta) viram um agregado por mês e tipo dentro do lote, com a contagem e a soma do último
 /// campo numérico do payload; o resto (história, morte, contratação, nascimento, espólio...) passa byte a byte igual e na
 /// mesma ordem. O agregado é gravado como um evento a mais, sem <c>UPDATE</c>: o mesmo tipo do ruído, <c>SourceSystem</c>
 /// igual a <see cref="AggregateSource"/> e payload <c>contagem|soma</c>. Determinístico: depende só dos eventos do lote e do
@@ -18,6 +18,7 @@ public static class EventLogCompactor
     private static readonly HashSet<WorldEventKind> NoiseKinds =
     [
         WorldEventKind.ResourceLost, WorldEventKind.WageUnpaid, WorldEventKind.PlantMatured,
+        WorldEventKind.WinterGarmentMade, // #189: quem fez fica na própria peça
     ];
 
     /// <summary>Eventos que viram agregado, no tipo dado.</summary>

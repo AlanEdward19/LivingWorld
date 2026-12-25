@@ -11,6 +11,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Hearth;
 
 namespace LivingWorld.Api.Visual.Observable;
 
@@ -315,11 +316,19 @@ public static class ObservableProjector
             residents.Clear();
             workers.Clear();
             long pantry = 0;
+            bool? heated = null;
+            long? firewood = null, lampUnits = null;
             for (int i = 0; i < homeCount; i++)
             {
                 householdIds.Add(homes[i].Id.Value);
                 foreach (var member in homes[i].Members) residents.Add(member.Value);
-                foreach (var units in homes[i].Stock.Values) pantry += units;
+                foreach (var (resource, units) in homes[i].Stock)
+                    if (!HearthNow.IsHearthResource(world, resource.Id)) pantry += units; // #189: lenha, fibra e sebo não são comida
+                if (!world.HearthOn) continue;
+                var (wood, tallow) = HearthNow.StockOf(world, homes[i]);
+                firewood = (firewood ?? 0) + wood;
+                lampUnits = (lampUnits ?? 0) + tallow;
+                heated = heated == true || HearthNow.Heated(world, homes[i].Id);
             }
 
             residents.Sort();
@@ -335,7 +344,8 @@ public static class ObservableProjector
             string? typeName = ctx.Names.BuildingType(building.BuildingTypeId);
             string? locationName = workplace is null ? null : ctx.Names.LocationType(workplace.LocationType.Id);
             bool closed = workplace?.Closed ?? false;
-            bool lit = night && (LivingWorld.Simulation.Objects.RoomLighting.LampOn(world, building) ?? LivingWorld.Simulation.Objects.RoomLighting.SomeoneAwakeIn(world, building));
+            bool lit = night && (LivingWorld.Simulation.Objects.RoomLighting.LampOn(world, building) ?? LivingWorld.Simulation.Objects.RoomLighting.SomeoneAwakeIn(world, building)
+                && (homeCount == 0 || workplace is not null || HearthNow.AnyLight(world, homes))); // #189: sem candeia nem fogo, escuro
             result[index] = previous is not null && ReferenceEquals(previous.HouseholdIds, households)
                 && ReferenceEquals(previous.ResidentIds, people) && ReferenceEquals(previous.WorkerIds, staff)
                 && ReferenceEquals(previous.Stock, lines) && previous.BuildingId == building.Id.Value
@@ -343,11 +353,12 @@ public static class ObservableProjector
                 && previous.WorkplaceId == workplace?.Id.Value && previous.LocationTypeId == workplace?.LocationType.Id
                 && previous.LocationTypeName == locationName && previous.OwnerId == workplace?.Owner?.Value
                 && previous.PantryUnits == pantry && previous.Closed == closed && previous.Lit == lit
+                && previous.Heated == heated && previous.FirewoodUnits == firewood && previous.LampUnits == lampUnits
                 ? previous
                 : new BuildingStateVisual(
                     building.Id.Value, building.BuildingTypeId, typeName, function,
                     workplace?.Id.Value, workplace?.LocationType.Id, locationName, workplace?.Owner?.Value,
-                    households, people, staff, lines, pantry, closed, lit);
+                    households, people, staff, lines, pantry, closed, lit, heated, firewood, lampUnits);
         }
 
         return result;

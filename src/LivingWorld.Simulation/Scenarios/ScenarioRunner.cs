@@ -410,6 +410,7 @@ public static partial class ScenarioRunner
         LivingWorld.Domain.Crime.CrimeRules? crimeRules = null, LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null,
         LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null, // AD-173: nulo = DefaultCityLayout (ruas e lotes)
         CostWeights? costWeights = null, // AD-197o2: nulo = 1,5 m por célula; RegionalCostWeights = célula de ~250 m (mapa de região, sem planta)
+        LivingWorld.Domain.Hearth.HearthRules? hearthRules = null, // #189: nulo = a casa aquecida ligada; HearthRules.Disabled = o mundo de antes
         LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null, // #68: nulo = DefaultPresenceRules; PresenceRules sem mecânica = nenhuma exige encontro
         LivingWorld.Domain.Economy.DearthRules? dearthRules = null, // #191: nulo = DearthRules.Default; DearthRules sem parte nenhuma = sem o socorro
         LivingWorld.Domain.Cultures.CultureRules? cultureRules = null, // #115: nulo = sem o bloco de cultura (o mundo de antes)
@@ -422,9 +423,19 @@ public static partial class ScenarioRunner
         var population = populationRules ?? DefaultPopulationRules;
         var catalog = economyCatalog ?? DefaultEconomyCatalog;
         var history = historyRules ?? HistoryRules.Disabled;
+        var people = DefaultPopulationCatalog;
+        var actions = actionCatalog ?? DefaultActionCatalog;
+        var hearth = hearthRules ?? LivingWorld.Domain.Hearth.HearthRules.Default;
+        if (LivingWorld.Simulation.Hearth.HearthSetup.Applies(hearth, rules)) // #189: o lenheiro, a lenha e o turno dele
+        {
+            rules = LivingWorld.Simulation.Hearth.HearthSetup.Extend(rules, hearth);
+            catalog = LivingWorld.Simulation.Hearth.HearthSetup.Extend(catalog, hearth);
+            people = LivingWorld.Simulation.Hearth.HearthSetup.Extend(people, hearth);
+            actions = LivingWorld.Simulation.Hearth.HearthSetup.Extend(actions, hearth);
+        }
         var world = new WorldState(
-            DefaultCalendar, seed, InitialMap(seed, initialPopulation, costWeights), DefaultPopulationCatalog, population,
-            needsRules ?? DefaultNeedsRules, actionCatalog ?? DefaultActionCatalog, DefaultLifeStageRules,
+            DefaultCalendar, seed, InitialMap(seed, initialPopulation, costWeights), people, population,
+            needsRules ?? DefaultNeedsRules, actions, DefaultLifeStageRules,
             economyRules: rules, economyCatalog: catalog, familyRules: family, perfRules: perf,
             historyRules: history, processRecipes: DefaultProcessRecipes,
             animalSpeciesRules: animalSpeciesRules ?? DefaultAnimalSpeciesRules,
@@ -434,6 +445,7 @@ public static partial class ScenarioRunner
             appearanceRules: appearanceRules, objectCatalog: objectCatalog, agricultureRules: agricultureRules ?? AgricultureRules.Default,
             naturalWaterRules: naturalWaterRules ?? NaturalWaterRules.Default, extraordinary: extraordinary,
             cityRules: LivingWorld.Domain.Cities.CityRules.Disabled with { Layout = cityLayout ?? DefaultCityLayout });
+        world.UseHearth(LivingWorld.Simulation.Hearth.HearthSetup.Applies(hearth, rules) ? hearth : null); // #189
         world.UseInvention(inventionRules ?? DefaultInventionRules); // AD-141
         world.UseDearth(dearthRules ?? LivingWorld.Domain.Economy.DearthRules.Default); // #191: os cenários JSON escolhem no bloco Dearth
         world.UseCrime(crimeRules ?? LivingWorld.Domain.Crime.CrimeRules.Default); // AD-150
@@ -455,6 +467,7 @@ public static partial class ScenarioRunner
                 world, initialPopulation, DefaultCulture, DefaultVillageLocation, initialCity.Id);
             SeedInitialEconomyBuffer(world);
             LivingWorld.Simulation.Economy.WorkplaceOwnership.AssignFoundingMasters(world, DefaultCraftLocationTypeIds);
+            LivingWorld.Simulation.Hearth.HearthSetup.SeedStart(world); // #189
             if (initialPopulation == DefaultInitialPopulation)
                 EcologyScenarioSeeder.SeedDefault(world);
         }
@@ -482,7 +495,8 @@ public static partial class ScenarioRunner
         var (world, clock) = Create(seed,
             diseaseRules: scenario == DiseaseEvolutionOff ? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null } : null,
             populationRules: scenario is ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultPopulationRules with { Transitions = null } : null,
-            familyRules: scenario is HouseholdCareOff or ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultFamilyRules with { Care = null } : null);
+            familyRules: scenario is HouseholdCareOff or ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultFamilyRules with { Care = null } : null,
+            hearthRules: scenario == "default" ? null : LivingWorld.Domain.Hearth.HearthRules.Disabled); // #189
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }

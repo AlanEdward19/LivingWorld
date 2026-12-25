@@ -188,6 +188,13 @@ public class WorldSnapshotTests
         var crime = new LivingWorld.Simulation.Crime.CrimeLedger();
         crime.InsertGrudge(new LivingWorld.Simulation.Crime.Grudge { Holder = 1, Target = 2, Motive = "ofensa", Intensity = 40, Tick = 3 });
         world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default, crime);
+        // #189: uma casa com lenha, uma peça de roupa e uma mata, para o mutador ter folha em Hearth e HearthRules.
+        world.UseHearth(LivingWorld.Domain.Hearth.HearthRules.Default, new LivingWorld.Simulation.Hearth.HearthLedger
+        {
+            Houses = [new LivingWorld.Simulation.Hearth.HouseHearth { Household = 1, EmberMilli = 300, ChillCenti = 150 }],
+            Garments = [new LivingWorld.Simulation.Hearth.WinterGarment { Npc = 1, Material = 7 }],
+            Cities = [new LivingWorld.Simulation.Hearth.CityWoods { City = Guid.Empty, Hectares = 3, StandingMilli = 4000 }],
+        });
         // AD-155: um empréstimo no livro do crédito, para o mutador ter folha em Credit.
         var credit = new LivingWorld.Simulation.Economy.Credit.CreditLedger();
         credit.Add(new LivingWorld.Simulation.Economy.Credit.Loan { Lender = 1, Borrower = 2, Principal = 10, Balance = 11, Installment = 1 });

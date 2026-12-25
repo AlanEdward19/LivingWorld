@@ -196,6 +196,13 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
+            // #189: o preset gravado sem a casa aquecida ganha o bloco, o ofício e os nomes (versão nova)
+            bool coldHouses = !stored.ContainsKey("Hearth");
+            if (coldHouses)
+            {
+                var fresh = BuildPayloadNode(preset);
+                foreach (var key in new[] { "Hearth", "ProfessionIds", "Descriptors", "Dynamics" }) stored[key] = fresh[key]!.DeepClone();
+            }
             bool incomplete = !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
@@ -209,7 +216,7 @@ public static class DefaultPeriodSeeder
             var completed = WithUniverse(stored);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
             if (skyless) stored = completed;
-            if (!allKnowing && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
+            if (!coldHouses && !allKnowing && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
@@ -341,6 +348,9 @@ public static class DefaultPeriodSeeder
         };
     }
 
+    /// <summary>#189: lenha, roupa de inverno e luz da casa ligadas nos mundos do menu, com os números do padrão.</summary>
+    private static JsonObject HearthOf() => new() { ["Enabled"] = true };
+
     /// <summary>#222: os nomes dos recursos que a vila produz (comida e água da lavoura, ferramentas da oficina), para a banca, a
     /// despensa e o jogador dizerem "Comprar comida" e não "recurso 1". Só descritivo: o motor nunca decide por eles.</summary>
     private static JsonObject DescriptorsOf() => new()
@@ -348,7 +358,11 @@ public static class DefaultPeriodSeeder
         ["Resource"] = new JsonArray(
             new JsonObject { ["Id"] = 1, ["Name"] = "Comida" },
             new JsonObject { ["Id"] = 2, ["Name"] = "Água" },
-            new JsonObject { ["Id"] = 4, ["Name"] = "Ferramentas" }),
+            new JsonObject { ["Id"] = 4, ["Name"] = "Ferramentas" },
+            // #189: o que a casa queima, veste e acende
+            new JsonObject { ["Id"] = Hearth.FuelResourceId, ["Name"] = "Lenha" },
+            new JsonObject { ["Id"] = Hearth.FibreResourceId, ["Name"] = "Fibra" },
+            new JsonObject { ["Id"] = Hearth.LampResourceId, ["Name"] = "Sebo" }),
         // #225: o nome de cada tipo de local de trabalho (o motor decide só pelo id): 1 é a lavoura (CropSystem.DefaultFarmLocationTypeId,
         // a do lavrador), 2 é a forja do artesão, que faz e vende ferramentas. Antes o assistente e as fichas diziam "tipo 1/2".
         ["LocationType"] = LocationTypesOf(),
@@ -356,7 +370,10 @@ public static class DefaultPeriodSeeder
 
     private static JsonArray LocationTypesOf() => new(
         new JsonObject { ["Id"] = LivingWorld.Simulation.Economy.Production.CropSystem.DefaultFarmLocationTypeId, ["Name"] = "Lavoura" },
-        new JsonObject { ["Id"] = 2, ["Name"] = "Ferraria" });
+        new JsonObject { ["Id"] = 2, ["Name"] = "Ferraria" },
+        new JsonObject { ["Id"] = Hearth.Yard.LocationTypeId, ["Name"] = "Lenheiro" });
+
+    private static LivingWorld.Domain.Hearth.HearthRules Hearth => LivingWorld.Domain.Hearth.HearthRules.Default;
 
     /// <summary>#282 (ADR-0065): o ritmo pessoal dos mundos do menu, o mesmo da vila de código, sem o turno do diarista (os períodos do menu
     /// nunca tiveram trabalho para o adulto sem ofício).</summary>
@@ -490,6 +507,7 @@ public static class DefaultPeriodSeeder
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
             [ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey), // #697: de onde um poder pode vir; "Enabled": false desliga
+            ["Hearth"] = HearthOf(),
             [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
             [DearthKey] = DearthOf(), // #191: na carestia o celeiro serve comida, e o furto procura o que compensa
             [PoolLifeKey] = PoolLifeOf(), // #212: quem sai do agregado traz a casa e o que a cidade viveu
@@ -522,7 +540,7 @@ public static class DefaultPeriodSeeder
             ["VillageX"] = SideOf(preset) / 2,
             ["VillageY"] = SideOf(preset) / 2,
             ["CultureIds"] = new JsonArray(1),
-            ["ProfessionIds"] = new JsonArray(1, 2),
+            ["ProfessionIds"] = new JsonArray(1, 2, Hearth.Yard.ProfessionId),
             ["LocationTypeIds"] = new JsonArray(),
             // Nomes são só rótulo para o cliente (GET /periods/{id}/catalog). Peso 1.0 = o mesmo
             // sorteio uniforme de antes (hash do mundo não muda). Habilidades 0 e 7 são as que
@@ -532,7 +550,8 @@ public static class DefaultPeriodSeeder
                 ["ProfessionBiases"] = new JsonArray(
                     // #646 (AD-414): Outfit é o traje do ofício (índice de Appearance.OutfitNames): 0 Camponês, 1 Artesão
                     new JsonObject { ["ProfessionId"] = 1, ["Weight"] = 1.0, ["Name"] = "Lavrador", ["NameFemale"] = "Lavradora", ["Outfit"] = 0 },
-                    new JsonObject { ["ProfessionId"] = 2, ["Weight"] = 1.0, ["Name"] = "Artesão", ["NameFemale"] = "Artesã", ["Outfit"] = 1 }),
+                    new JsonObject { ["ProfessionId"] = 2, ["Weight"] = 1.0, ["Name"] = "Artesão", ["NameFemale"] = "Artesã", ["Outfit"] = 1 },
+                    new JsonObject { ["ProfessionId"] = Hearth.Yard.ProfessionId, ["Weight"] = Hearth.Yard.InitialWeight, ["Name"] = "Lenhador", ["NameFemale"] = "Lenhadora", ["Outfit"] = 0 }),
                 ["SkillBiases"] = new JsonArray(
                     new JsonObject { ["SkillId"] = 0, ["Weight"] = 1.0, ["Name"] = "Agricultura" },
                     new JsonObject { ["SkillId"] = 7, ["Weight"] = 1.0, ["Name"] = "Artesanato" }),

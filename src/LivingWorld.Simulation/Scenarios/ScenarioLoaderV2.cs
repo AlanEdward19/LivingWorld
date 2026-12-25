@@ -101,6 +101,18 @@ public static class ScenarioLoaderV2
         if (week is not null) return Result<(WorldState, WorldClock)>.Fail(week);
         var dearth = LivingWorld.Simulation.Economy.Relief.DearthScenarioBlock.Read(json);
         if (!dearth.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(dearth.Error!);
+        // #189: lenha, roupa de inverno e luz da casa; bloco opcional Hearth, ausente = o mundo de antes
+        var hearth = definition.Hearth;
+        var actions = definition.Behavior.ActionCatalog;
+        var economyRules = definition.Economy.Rules;
+        var economyCatalog = definition.Economy.Catalog;
+        if (hearth is not null)
+        {
+            catalog = LivingWorld.Simulation.Hearth.HearthSetup.Extend(catalog, hearth);
+            actions = LivingWorld.Simulation.Hearth.HearthSetup.Extend(actions, hearth);
+            economyRules = LivingWorld.Simulation.Hearth.HearthSetup.Extend(economyRules, hearth);
+            economyCatalog = LivingWorld.Simulation.Hearth.HearthSetup.Extend(economyCatalog, hearth);
+        }
         // #311: com atmosfera no planeta, a climatologia da cidade é a do lugar dela no globo; sem, a escrita no cenário. A planta (LoadPlan)
         // não roda o tempo: não paga por ela
         var writtenWeather = System.Text.Json.Nodes.JsonNode.Parse(json)?["Climate"]?["Weather"] as System.Text.Json.Nodes.JsonObject;
@@ -119,9 +131,9 @@ public static class ScenarioLoaderV2
         var world = new WorldState(
             calendar, definition.Map.Seed, definition.Map,
             catalog, population.Rules,
-            definition.Behavior.NeedsRules, definition.Behavior.ActionCatalog,
+            definition.Behavior.NeedsRules, actions,
             ScenarioRunner.DefaultLifeStageRules,
-            economyRules: definition.Economy.Rules, economyCatalog: definition.Economy.Catalog,
+            economyRules: economyRules, economyCatalog: economyCatalog,
             // Mesmos padrões de ScenarioRunner.Create (#112 D): sem eles o mundo carregado por JSON caía em FamilyRules.Disabled
             // (sem risco de parto nem pisos de concepção), PerfRules.Default implícito e ecologia vazia.
             familyRules: familyRules.Value!, perfRules: ScenarioRunner.DefaultPerfRules,
@@ -154,6 +166,7 @@ public static class ScenarioLoaderV2
             definition.Disease ?? LivingWorld.Domain.Health.DiseaseRules.Disabled); // AD-141, #176, #177, #179, #187
         if (!invention.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(invention.Error!);
         world.UseInvention(invention.Value);
+        world.UseHearth(hearth); // #189
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
         // (cada sub-bloco, como Justice ou Court, muda só os campos que traz; o validador do período já recusou o campo errado pelo nome)
         world.UseCrime(definition.Crime);
@@ -290,6 +303,8 @@ public static class ScenarioLoaderV2
             if (!placed.IsSuccess)
                 return Result<(WorldState, WorldClock)>.Fail(placed.Error!);
         }
+        var yards = LivingWorld.Simulation.Hearth.HearthScenarioLoader.PlaceYards(world, population.InitialPopulation); // #189
+        if (!yards.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(yards.Error!);
         if (stopAfterWorkplaces) return Result<(WorldState, WorldClock)>.Ok((world, null!)); // LoadPlan: só o mundo, sem relógio
 
         progress?.Invoke(ScenarioLoadStages.Families);
@@ -376,6 +391,7 @@ public static class ScenarioLoaderV2
                 return Result<(WorldState, WorldClock)>.Fail($"Workplaces[].Owner: NPC {owner.Value} não existe no cenário");
         LivingWorld.Simulation.Economy.WorkplaceOwnership.AssignFoundingMasters(world, definition.Economy.CraftLocationTypeIds);
 
+        LivingWorld.Simulation.Hearth.HearthSetup.SeedStart(world); // #189
         ExtraordinaryPrevalenceSeeder.Seed(world);
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Problem(world) is { } artifacts) return Result<(WorldState, WorldClock)>.Fail(artifacts);
         if (world.Extraordinary.Enabled) // depois da genética: quem o cenário dotou também herda o que os genes dele dão

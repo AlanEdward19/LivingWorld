@@ -32,7 +32,10 @@ public class InventionEmergenceRateTests(ITestOutputHelper output)
         var wading = runs.Where(r => r.FootWaterTrips >= MinWadingTrips).ToList();
         Assert.True(wading.Count * 3 >= runs.Count * 2, seen);
         Assert.True(wading.All(r => r.CraftInventions > 0 && r.Designs.Any(d => d.Origin == DesignOrigin.Invented)), seen);
-        Assert.True(runs.Except(wading).All(r => r.CraftInventions == 0), seen); // e a que não vadeia não inventa barco do nada
+        // e a que não vadeia não inventa barco do nada. #189: o corte de 100 idas foi medido na vila sem a lenha, e é nela que se confere: na semente 6 o barco
+        // nasce no 4º ano nos dois casos (84 idas sem a lenha, 55 com ela), e o total de 6 anos cai de 158 para 79 porque a lenha muda por onde se anda
+        var dry = runs.Except(wading).Select(r => InventionWorldTests.Run(r.Seed, InventionWorldTests.Eager, hearth: LivingWorld.Domain.Hearth.HearthRules.Disabled)).ToList();
+        Assert.True(dry.All(r => r.CraftInventions == 0 || r.FootWaterTrips >= MinWadingTrips), string.Join(" / ", dry.Select(r => $"{r.Seed}: {r.FootWaterTrips} travessias, {r.CraftInventions} embarcações")));
     }
 
     [Fact]

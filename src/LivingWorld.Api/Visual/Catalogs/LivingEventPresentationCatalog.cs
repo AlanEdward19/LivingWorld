@@ -29,6 +29,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.OrganizationLeaderChanged] = "Uma organização tem novo líder",
             [WorldEventKind.OrganizationDissolved] = "Uma organização acabou",
             [WorldEventKind.LearnedAlive] = "Alguém soube que uma pessoa desaparecida está viva",
+            [WorldEventKind.HouseWentCold] = "Uma casa ficou sem lenha num dia frio",
+            [WorldEventKind.WinterGarmentMade] = "Alguém acabou uma roupa de inverno",
             [WorldEventKind.TravelerDeparted] = "Alguém partiu para outro universo",
             [WorldEventKind.TravelerArrived] = "Alguém chegou de outro universo",
             [WorldEventKind.CrossingWentWrong] = "Uma travessia entre universos deu errado",

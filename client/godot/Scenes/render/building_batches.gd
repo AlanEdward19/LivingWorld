@@ -25,7 +25,8 @@ var _dirty: Dictionary = {} ## quadrado -> "all" (refazer tudo) ou "glass" (só 
 var rebuilds := 0 ## quantos quadrados foram refeitos (medida)
 ## #536: no jogo, o lote do `flush` é montado numa tarefa em segundo plano (juntar os vértices e empacotar a malha custava 20–40 ms
 ## num quadro ao entrar na cidade) e entra num quadro seguinte; refazer já (`_rebuild`, sair do lote) deixa velho o que estava montando.
-var _jobs: Dictionary = {} ## quadrado -> {task, box, what, used, chimneys, gen}
+var _smoky: Dictionary = {} ## #189: quadrados em que um fogo acendeu ou apagou: só a fumaça muda
+var _jobs: Dictionary = {} ## quadrado -> {task, box, what, used, gen}
 var _gen: Dictionary = {} ## quadrado -> geração do lote (cada refação conta uma)
 var _orphans: Array = [] ## tarefas cujo resultado não serve mais (só esperam terminar)
 
@@ -39,7 +40,7 @@ static func key_of(box: AABB) -> Vector2i:
 func put(id: int, node: Node3D, parts: Dictionary, chimneys: PackedVector3Array, lit: bool) -> void:
 	drop(id)
 	var key := key_of(node.get_meta("box", AABB()))
-	_entries[id] = {"key": key, "parts": parts, "chimneys": chimneys, "lit": lit, "alone": false, "piecewise": false,
+	_entries[id] = {"key": key, "parts": parts, "chimneys": chimneys, "smoking": true, "lit": lit, "alone": false, "piecewise": false,
 		"hidden": not node.visible, "batched": false, "node": node}
 	if not _members.has(key):
 		_members[key] = {}
@@ -106,6 +107,33 @@ func set_lit(id: int, lit: bool) -> void:
 		_dirty[entry.key] = "glass"
 
 
+## #189: a casa com o fogo apagado sai da fumaça do quadrado; nenhuma malha é refeita.
+func set_smoking(id: int, smoking: bool) -> void:
+	var entry: Dictionary = _entries.get(id, {})
+	if entry.is_empty() or entry.smoking == smoking:
+		return
+	entry.smoking = smoking
+	if not entry.chimneys.is_empty():
+		_smoky[entry.key] = true
+
+
+## As chaminés acesas do quadrado, em ordem de inscrição.
+func _smoking(key: Vector2i) -> PackedVector3Array:
+	var chimneys := PackedVector3Array()
+	for id in _members.get(key, {}):
+		if not _entries[id].hidden and _entries[id].smoking:
+			chimneys.append_array(_entries[id].chimneys)
+	return chimneys
+
+
+## Refaz só a fumaça dos quadrados em que um fogo acendeu ou apagou (o quadrado que vai ser refeito inteiro já a troca).
+func _flush_smoke() -> void:
+	for key in _smoky:
+		if _chunks.has(key) and _dirty.get(key, "") != "all" and not (_jobs.has(key) and String(_jobs[key].what) == "all"):
+			_smoke(_chunks[key], _smoking(key))
+	_smoky.clear()
+
+
 func _on_visibility(id: int) -> void:
 	var entry: Dictionary = _entries.get(id, {})
 	if entry.is_empty() or not is_instance_valid(entry.node):
@@ -123,6 +151,7 @@ func _on_visibility(id: int) -> void:
 ## No jogo (com limite), cada quadrado é montado em segundo plano (#536) e entra quando a tarefa termina; nos testes, na hora.
 func flush(budget_ms: float = -1.0) -> void:
 	var started := Time.get_ticks_usec()
+	_flush_smoke()
 	if budget_ms < 0.0 or FrameCost.unbounded_slices or not is_inside_tree():
 		while not _dirty.is_empty():
 			var key: Vector2i = _dirty.keys()[0]
@@ -159,13 +188,10 @@ func _start(key: Vector2i, what: String) -> void:
 	var dark: Array = []
 	var lamps: Array = []
 	var used := {}
-	var chimneys := PackedVector3Array()
 	for id in _members.get(key, {}):
 		var entry: Dictionary = _entries[id]
 		var inside: bool = not entry.hidden and not entry.alone
 		used[id] = inside
-		if not entry.hidden:
-			chimneys.append_array(entry.chimneys)
 		if not inside:
 			continue
 		if what == "all":
@@ -184,7 +210,7 @@ func _start(key: Vector2i, what: String) -> void:
 		if meshes:
 			box[0] = _mesh(box[0]) if box[0] != null else null
 			box[1] = _mesh(box[1]))
-	_jobs[key] = {"task": task, "box": box, "what": what, "used": used, "chimneys": chimneys, "gen": gen}
+	_jobs[key] = {"task": task, "box": box, "what": what, "used": used, "gen": gen}
 	FrameCost.add("batch_start", started)
 
 
@@ -208,7 +234,7 @@ func _finish(key: Vector2i) -> void:
 		solid_mesh = _mesh(solid_mesh)
 	if glass_mesh is Array:
 		glass_mesh = _mesh(glass_mesh)
-	_apply(key, String(job.what), solid_mesh, glass_mesh, job.chimneys, job.used)
+	_apply(key, String(job.what), solid_mesh, glass_mesh, job.used)
 	FrameCost.add("batch_place", started)
 
 
@@ -272,14 +298,11 @@ func _rebuild(key: Vector2i, what: String) -> void:
 	var lit := _arrays()
 	var dark := _arrays()
 	var lamps := _arrays()
-	var chimneys := PackedVector3Array()
 	var used := {}
 	for id in _members.get(key, {}):
 		var entry: Dictionary = _entries[id]
 		var inside: bool = not entry.hidden and not entry.alone
 		used[id] = inside
-		if not entry.hidden:
-			chimneys.append_array(entry.chimneys)
 		if not inside:
 			continue
 		if what == "all":
@@ -289,12 +312,12 @@ func _rebuild(key: Vector2i, what: String) -> void:
 		_add(lamps, entry.parts.get(Merge.LAMPS))
 	var solid_mesh := _mesh([[solid, Merge.body_material()]]) if what == "all" else null
 	var glass_mesh := _mesh([[lit, window_material], [dark, dark_window_material], [lamps, lamp_material]])
-	_apply(key, what, solid_mesh, glass_mesh, chimneys, used)
+	_apply(key, what, solid_mesh, glass_mesh, used)
 	FrameCost.add("batch_" + what, started)
 
 
 ## Põe as malhas do quadrado e, no mesmo quadro, troca as malhas próprias de quem entrou ou saiu do lote.
-func _apply(key: Vector2i, what: String, solid_mesh: ArrayMesh, glass_mesh: ArrayMesh, chimneys: PackedVector3Array, used: Dictionary) -> void:
+func _apply(key: Vector2i, what: String, solid_mesh: ArrayMesh, glass_mesh: ArrayMesh, used: Dictionary) -> void:
 	var members: Dictionary = _members.get(key, {})
 	var chunk: Node3D = _chunks.get(key)
 	if chunk == null and not members.is_empty():
@@ -305,7 +328,7 @@ func _apply(key: Vector2i, what: String, solid_mesh: ArrayMesh, glass_mesh: Arra
 	if chunk != null:
 		if what == "all":
 			_place(chunk, "Solid", solid_mesh, true)
-			_smoke(chunk, chimneys)
+			_smoke(chunk, _smoking(key)) # a de agora: um fogo pode ter acendido enquanto a malha era montada
 		_place(chunk, "Glass", glass_mesh, false)
 	for id in used: # no mesmo quadro em que o lote passa a desenhar o prédio (ou deixa de), as malhas próprias trocam
 		var entry: Dictionary = _entries.get(id, {})

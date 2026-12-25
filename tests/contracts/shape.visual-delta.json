@@ -35,10 +35,13 @@
         "buildingId": "number",
         "buildingTypeId": "number",
         "closed": "boolean",
+        "firewoodUnits?": "number",
         "function": "string",
+        "heated?": "boolean",
         "householdIds": [
           "number"
         ],
+        "lampUnits?": "number",
         "lit": "boolean",
         "locationTypeId?": "number",
         "locationTypeName?": "string",

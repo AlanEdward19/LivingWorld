@@ -66,6 +66,31 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.Parse(latest.PayloadJson)!["EconomyEnabled"]!.GetValue<bool>());
     }
 
+    /// <summary>#189: o preset gravado antes da casa aquecida ganha o bloco e o ofício numa versão nova, uma vez só.</summary>
+    [Fact]
+    public void SeedIfEmpty_gives_the_heated_house_to_a_preset_stored_without_it()
+    {
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(SeededPayloads()[0])!.AsObject();
+        old.Remove("Hearth");
+        string periodId = FirstPresetId();
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = periodId,
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(periodId)!;
+        Assert.Equal(2, latest.Version);
+        Assert.True(ScenarioLoaderV2.LoadWorld(latest.PayloadJson).Value.World.HearthOn);
+    }
+
     [Fact]
     public void SeedIfEmpty_names_every_profession_and_skill_of_every_builtin_preset()
     {
@@ -596,7 +621,7 @@ public class DefaultPeriodSeederTests
         var latest = repository.FindLatestVersion(periodId)!;
         Assert.Equal(2, latest.Version);
         var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
-        Assert.Equal(2, upgraded["Descriptors"]!["LocationType"]!.AsArray().Count);
+        Assert.Equal(3, upgraded["Descriptors"]!["LocationType"]!.AsArray().Count); // lavoura, ferraria e lenheiro (#189)
         upgraded["Descriptors"]!.AsObject().Remove("LocationType");
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
