@@ -91,12 +91,14 @@ public sealed class OrphanCareSystem : ISimulationSystem
         if (detach && child.Household is { } oldId && world.FindHousehold(oldId) is { } old)
         {
             if (world.Crime?.Court is { Custody.Count: > 0 }) LivingWorld.Simulation.Crime.CourtCustody.Entrust(world, child, old, target.Id); // #165: volta quando quem cuidava dela sair
-            old.RemoveMember(child.Id);
+            HouseholdHead.Leave(world, old, child);
             child.LeaveHousehold(now);
             HouseholdCleanup.DissolveIfEmpty(world, ctx, old);
         }
         target.AddMember(child.Id);
         child.JoinHousehold(target.Id);
+        // #173: o homem da casa que acolheu passa a criar
+        if ((caregiver.Sex == Sex.Male ? caregiver : caregiver.Spouse is { } h ? world.FindNpc(h) : null) is { IsAlive: true } man) Fatherhood.Rear(world, child, man);
         long taken = ctx.LogEvent(
             WorldEventKind.OrphanTakenIn, $"{child.Id.Value}|{caregiver.Id.Value}|{target.Id.Value}|{bond}", sourceSystem: SystemName,
             causeEventId: LivingWorld.Simulation.Cosmos.Strangers.CauseOf(world, child));
@@ -139,7 +141,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
         foreach (var adult in adults)
         {
             if (adult.ControllerId is not null) continue; // #923: acolher uma criança é de quem conduz
-            if (groupIds.Contains(adult.Id.Value) || !adult.IsAlive || adult.Household is not { } hid) continue;
+            if (groupIds.Contains(adult.Id.Value) || !adult.IsAlive || adult.Service is not null || adult.Household is not { } hid) continue; // #192: criado não acolhe na casa alheia
             if (world.FindHousehold(hid) is not { IsHomeless: false } home || group.Any(g => g.Household == hid)) continue;
             double bond;
             string name;
@@ -148,7 +150,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
             else continue;
             long wealth = brought;
             foreach (var m in home.Members)
-                if (world.FindNpc(m) is { IsAlive: true } member) wealth += member.Wallet.Amount;
+                if (world.FindNpc(m) is { IsAlive: true, Service: null } member) wealth += member.Wallet.Amount;
             int mouths = home.Members.Count + group.Count;
             double perMouth = wealth / (double)Math.Max(1, mouths);
             double means = perMouth / (perMouth + half);
@@ -187,7 +189,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
     {
         // 1. Parentes: avós e irmãos adultos (como na morte dos pais) e, agora, tios.
         foreach (var relativeId in KinIds(world, child))
-            if (world.FindNpc(relativeId) is { IsAlive: true, Household: not null, ControllerId: null } relative // #923
+            if (world.FindNpc(relativeId) is { IsAlive: true, Household: not null, ControllerId: null, Service: null } relative // #923
                 && rules.LifeStageOf(relative.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder
                 && world.FindHousehold(relative.Household!.Value) is not null)
                 return (relative, "parente");
@@ -196,12 +198,12 @@ public sealed class OrphanCareSystem : ISimulationSystem
         foreach (var contactId in world.RelationshipTargetsOf(child.Id).OrderBy(c => c.Value))
             if (world.Relationships.TryGetValue(new RelationshipKey(child.Id, contactId), out var relation)
                 && relation.Affection >= MinimumAffection
-                && adults.FirstOrDefault(a => a.Id == contactId) is { ControllerId: null } friend)
+                && adults.FirstOrDefault(a => a.Id == contactId) is { ControllerId: null, Service: null } friend)
                 return (friend, "afeto");
 
         // 3. A comunidade: o adulto mais generoso da cidade, com a casa menos cheia (desempate por id).
         var community = adults
-            .Where(a => a.ControllerId is null && a.City == child.City && a.Id != child.Id)
+            .Where(a => a.ControllerId is null && a.Service is null && a.City == child.City && a.Id != child.Id)
             .OrderBy(a => world.FindHousehold(a.Household!.Value)?.Members.Count ?? int.MaxValue)
             .ThenByDescending(a => a.Personality.Altruism)
             .FirstOrDefault();

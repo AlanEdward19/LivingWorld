@@ -39,8 +39,8 @@ public class PreventiveCheckTests
         public void Record(WorldEvent evt) => Events.Add(evt);
     }
 
-    /// <summary>A configuração medida no AD-145 (o padrão do cenário deixa tudo desligado).</summary>
-    private static readonly FamilyRules Measured = ScenarioRunner.DefaultFamilyRules with { Pressure = PopulationPressureRules.Measured };
+    /// <summary>A configuração medida no AD-145, sem o costume do casamento (#192), que tem os próprios testes.</summary>
+    private static readonly FamilyRules Measured = ScenarioRunner.DefaultFamilyRules with { Pressure = PopulationPressureRules.Measured, Marriage = null };
 
     private static WorldState World(FamilyRules? family = null, CityRules? cities = null,
         LivingWorld.Domain.Ontogeny.OntogenyRules? ontogeny = null, DiseaseRules? disease = null, ulong seed = 3)
@@ -102,7 +102,7 @@ public class PreventiveCheckTests
     [Fact]
     public void Without_the_rule_means_do_not_matter()
     {
-        var world = World(ScenarioRunner.DefaultFamilyRules with { Pressure = null }); // desligado (o cenário de código liga desde o AD-148)
+        var world = World(ScenarioRunner.DefaultFamilyRules with { Pressure = null, Marriage = null }); // desligado (o cenário de código liga desde o AD-148)
         var him = Person(world, Sex.Male, 28, Prudent);
         var her = Person(world, Sex.Female, 24, Prudent);
 

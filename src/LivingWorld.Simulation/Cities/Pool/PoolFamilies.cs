@@ -132,6 +132,7 @@ internal static class PoolFamilies
         public string? Refuses(WorldState world, List<Npc> group)
         {
             var own = group[0].Household is { } id ? world.FindHousehold(id) : null;
+            if (group.Any(npc => npc.Service is not null)) return "Npc: serve na casa de outra família, não elegível"; // #192: nem ele nem a casa que o tem
             foreach (var npc in group)
             {
                 if (npc.MaterializedAtTick is null) return "Npc: não veio do pool agregado, não elegível";

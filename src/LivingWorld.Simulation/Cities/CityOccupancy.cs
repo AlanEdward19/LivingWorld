@@ -280,6 +280,27 @@ public static class CityOccupancy
             chainReachCells: ChainReach(world, population), anchorLoneBuilding: AnchorLone(world, city), absorbAll: absorbAll);
     }
 
+    /// <summary>#173: a folga que ficaria entre a cidade e uma filha fundada em <paramref name="at"/> com os prédios <paramref name="leaving"/>
+    /// e <paramref name="people"/> moradores: a conta de <see cref="ResolveGrownBounds(WorldState, City, long)"/> das duas, antes de fundar.</summary>
+    internal static int GapAfterLeaving(WorldState world, City mother, CellCoord at, IReadOnlyList<Building> leaving, long people)
+    {
+        long population = CityPopulationQuery.Population(world, mother.Id), left = Math.Max(0, population - people);
+        var ids = leaving.Select(b => b.Id).ToHashSet();
+        var boxes = OwnedBuildingFootprintBoxesWithOwners(
+            world, mother, SpatialBoundsResolver.ResolveCity(mother, population, world.Map.Width, world.Map.Height).Bounds);
+        var going = boxes.Where(p => ids.Contains(p.Building.Id)).Select(p => p.Box).ToList();
+        var staying = boxes.Where(p => !ids.Contains(p.Building.Id)).Select(p => p.Box).ToList();
+        var daughter = new City(default, at, 0, mother.Id, AggregatePopulationPool.Empty);
+        var others = world.ActiveCities().Where(c => c.Id != mother.Id).Select(c => OwnGrowthBoundsIgnoringOtherCities(world, c).Bounds).ToList();
+
+        CityBounds Grown(City city, long count, List<CityBounds> own, List<CityBounds> avoid) => SpatialBoundsResolver.ResolveCity(
+            city, count, world.Map.Width, world.Map.Height, own, Ring(world), avoid,
+            chainReachCells: ChainReach(world, count), anchorLoneBuilding: AnchorLone(world, city), absorbAll: AbsorbAll(world)).Bounds;
+        return OverflowClusterFinder.ChebyshevGap(
+            Grown(mother, left, staying, [.. others, Grown(daughter, people, going, [])]),
+            Grown(daughter, people, going, [.. others, Grown(mother, left, staying, [])]));
+    }
+
     /// <summary>dynamic-city-growth post-ship fix: one non-recursive level of a city's own growth
     /// (population box ∪ its own overflow boxes), with no cross-city clamp applied -- the building
     /// block <see cref="ResolveGrownBounds"/> uses to approximate a NEIGHBOR's extent without

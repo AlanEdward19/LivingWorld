@@ -46,7 +46,7 @@ public static class LateReturn
         if (spouse.Household is not { } homeId || world.FindHousehold(homeId) is not { } home || npc.Household == homeId) return;
 
         var from = npc.Household is { } fromId ? world.FindHousehold(fromId) : null;
-        from?.RemoveMember(npc.Id);
+        if (from is not null) HouseholdHead.Leave(world, from, npc);
         home.AddMember(npc.Id);
         npc.JoinHousehold(home.Id);
         if (npc.City != spouse.City) npc.JoinCity(spouse.City);

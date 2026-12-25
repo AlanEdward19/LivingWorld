@@ -59,6 +59,16 @@ public sealed record FamilyRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PopulationPressureRules? Pressure { get; init; }
 
+    /// <summary>Costume do casamento por cultura (#192): idade usual, casa e renda, dote e serviço antes de casar. Nulo =
+    /// desligado (omitido do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MarriageCustomRules? Marriage { get; init; }
+
+    /// <summary>Criação fora de casa, pai social, endogamia, abandono e fundação (#173). Nulo = desligado (omitido do snapshot e do
+    /// hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public KinRules? Kin { get; init; }
+
     /// <summary>Gestação, resguardo e velhice na rotina da casa (#151). Nulo = desligado (padrão; omitido do snapshot e do hash).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public HouseholdCareRules? Care { get; init; }

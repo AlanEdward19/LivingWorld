@@ -95,7 +95,9 @@ public sealed class MigrationSystem : ISimulationSystem
             if (HasConductedAdult(world, household)) continue; // #923: a mudança levaria junto quem é conduzido
 
             var currentCity = head.City;
-            bool landScarce = IsLandScarce(currentCity);
+            // #173: a falta de chão é do mapa inteiro, igual em toda cidade: quem já tem casa não ganha nada em sair dela. Sem isto, com o mapa
+            // cheio, todas as casas trocavam de cidade todo dia a partir da primeira cidade-filha, e a vila morria na estrada.
+            bool landScarce = (world.FamilyRules.Kin is null || household.Dwelling is null) && IsLandScarce(currentCity);
             if (!NeedsMigration(world, rules, household, head, landScarce, activeCities, grownBounds)) continue;
 
             City? bestCity = null;
@@ -126,6 +128,7 @@ public sealed class MigrationSystem : ISimulationSystem
 
             if (bestCity is null) continue;
 
+            LivingWorld.Simulation.Population.Family.ServiceSystem.Dismiss(world, ctx, household, "mudanca"); // #192: o criado não vai com a casa
             household.BeginRelocation(bestCity.Id);
             foreach (var memberId in household.Members)
             {
@@ -179,7 +182,8 @@ public sealed class MigrationSystem : ISimulationSystem
         return !bounds.Contains(household.Location);
     }
 
-    private static bool LacksFood(WorldState world, CityRules rules, Household household)
+    /// <summary>A despensa não dá a ração mínima de quem vive na casa (<see cref="CityRules.FoodShortageThreshold"/>).</summary>
+    internal static bool LacksFood(WorldState world, CityRules rules, Household household)
     {
         long aliveMembers = household.Members.Count(id => world.FindNpc(id) is { IsAlive: true });
         return world.EconomyRules.FoodIn(household.Stock) < aliveMembers * (1.0 - rules.FoodShortageThreshold / 100.0);

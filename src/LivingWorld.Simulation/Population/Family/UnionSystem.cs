@@ -146,7 +146,7 @@ public sealed class UnionSystem : ISimulationSystem
 
         if (self.ControllerId is not null) return false; // #923: começar um caso é de quem conduz
         double lovelessness = Math.Clamp(2 * (1 - Love(world, self, spouse) / Scale), 0, 2);
-        double chance = rules.AffairPerYear / world.Calendar.MonthsPerYear * Propensity(self.Personality) * lovelessness;
+        double chance = (world.FamilyRules.Kin?.AffairPerYear ?? rules.AffairPerYear) / world.Calendar.MonthsPerYear * Propensity(self.Personality) * lovelessness;
         if (rng.NextDouble() >= chance) return false;
         if (FindLover(world, rules, self, spouse, rng) is not { } partner) return false;
 

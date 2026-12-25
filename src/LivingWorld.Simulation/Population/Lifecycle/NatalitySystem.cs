@@ -437,6 +437,14 @@ public sealed class NatalitySystem : ISimulationSystem
         mother.SetHealth(Math.Max(physiology.HealthFloor, mother.Health - (int)Math.Round(physiology.DeliveryHealthLoss * risk)));
     }
 
+    /// <summary>#173: a vitalidade que o parentesco dos pais tira do filho (F = metade do coeficiente de Wright entre eles).</summary>
+    internal static double InbreedingDepression(WorldState world, Npc mother, Npc? father, double vitality)
+    {
+        if (world.FamilyRules.Kin is not { InbreedingVitalityLoss: > 0 } kin || father is null) return vitality;
+        double inbreeding = Kinship.Relatedness(world, mother, father, world.FamilyRules.Unions.KinshipDepth) / 2;
+        return inbreeding <= 0 ? vitality : Math.Max(0, vitality - kin.InbreedingVitalityLoss * inbreeding);
+    }
+
     private static Npc Deliver(
         WorldState world, TickContext ctx, ScheduledEvent evt, Npc mother, Npc? father, NpcId fatherId, Household household,
         Sex sex, int gestationDays, long conceptionStock, Npc? identicalTwin)
@@ -462,6 +470,7 @@ public sealed class NatalitySystem : ISimulationSystem
         double vitality = identicalTwin is not null ? identicalTwin.Vitality : HeredityService.InheritVitality(
             mother.Vitality, father?.Vitality ?? mother.Vitality, familyRules, genetics,
             ctx.StreamFor("vitality", babyId.Value));
+        if (identicalTwin is null) vitality = InbreedingDepression(world, mother, father, vitality); // a do gêmeo idêntico já vem com a perda
         double upbringing = HeredityService.DeriveUpbringingFromConceptionStock(conceptionStock, familyRules);
         var body = world.BodyRules;
         double height = BodyGeneration.RollHeight(ctx.StreamFor("height", babyId.Value), body);
@@ -476,6 +485,7 @@ public sealed class NatalitySystem : ISimulationSystem
             rateGene: rateGene, vitality: vitality, upbringing: upbringing,
             height: height, weight: weight, muscleMass: muscleMass, appearance: appearance);
         baby.SetGestationAtBirth(gestationDays);
+        Fatherhood.OnBirth(world, baby, mother, fatherId); // #173
         // AD-142: ganhos sinápticos herdados (só com o cérebro ligado; desligado o stream nem é aberto)
         if (world.BrainRules is { Enabled: true } brainRules)
             baby.SetBrain(LivingWorld.Simulation.Cognition.BrainMechanic.Inherit(

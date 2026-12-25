@@ -98,6 +98,10 @@ public static class UnionDissolution
             foreach (var kin in KinHomes(world, leaver))
                 if (kin.Id != home?.Id && kin.City == leaver.City) return kin;
 
+        // #173: sem outro povoado, quem abandona procura teto na mesma vila: um parente, senão quem mais gosta dele e tem casa
+        if (mode == UnionEndMode.Abandonment && alone && world.FamilyRules.Kin is { AbandonmentFindsShelter: true }
+            && !world.ActiveCities().Any(c => c.Id != leaver.City) && Shelter(world, leaver, home) is { } shelter) return shelter;
+
         var household = new Household(world.NextHouseholdIdAndAdvance(), home?.Location ?? leaver.CurrentLocation, leaver.Id,
             [leaver.Id], city: leaver.City);
         world.AddHousehold(household);
@@ -121,24 +125,50 @@ public static class UnionDissolution
         return household;
     }
 
-    private static IEnumerable<Household> KinHomes(WorldState world, Npc npc)
+    /// <summary>Afeto (0–100) a partir do qual alguém abre a casa a quem fugiu da família. Escolha do modelo.</summary>
+    private const double ShelterAffection = 50;
+
+    /// <summary>Quem recebe na vila quem abandonou a família: parente, senão a casa de quem mais gosta dele (nunca a que ele deixou).</summary>
+    private static Household? Shelter(WorldState world, Npc leaver, Household? left)
     {
-        foreach (var parentId in new[] { npc.MotherId, npc.FatherId })
-            if (parentId is { } pid && world.FindNpc(pid) is { IsAlive: true, Household: { } h } && world.FindHousehold(h) is { } home)
+        foreach (var kin in KinHomes(world, leaver))
+            if (kin.Id != left?.Id && kin.City == leaver.City && Opens(kin)) return kin;
+        Household? best = null;
+        double bestAffection = 0;
+        foreach (var friend in world.AliveNpcIndex.Alive)
+        {
+            if (friend.Id == leaver.Id || friend.City != leaver.City || friend.Household is not { } hid || hid == left?.Id) continue;
+            if (friend.Service is not null || friend.ControllerId is not null || world.IsHeld(friend.Id)) continue; // #923: abrir a casa é de quem conduz; #165: o preso não abre
+            if (!world.Relationships.TryGetValue(new RelationshipKey(friend.Id, leaver.Id), out var tie)) continue;
+            if (tie.Affection < ShelterAffection || tie.Affection <= bestAffection) continue;
+            if (world.LifeStageRules.LifeStageOf(friend.AgeYears(world.CurrentDate)) == LifeStage.Child) continue;
+            if (world.FindHousehold(hid) is { } home && Opens(home)) (best, bestAffection) = (home, tie.Affection);
+        }
+        return best;
+
+        // #923: na casa de quem é conduzido, só ele recebe alguém
+        bool Opens(Household home) => home is { IsHomeless: false, PendingRelocationCity: null } && world.FindNpc(home.Head) is not { ControllerId: not null }
+            && home.Members.Any(m => world.FindNpc(m) is { IsAlive: true } && !world.IsHeld(m)); // #165: alguém solto que abra a porta
+    }
+
+    internal static IEnumerable<Household> KinHomes(WorldState world, Npc npc)
+    {
+        foreach (var parentId in new[] { npc.MotherId, Fatherhood.Role(world, npc) })
+            if (parentId is { } pid && world.FindNpc(pid) is { IsAlive: true, Service: null, Household: { } h } && world.FindHousehold(h) is { } home)
                 yield return home;
         foreach (var sibling in world.AliveNpcIndex.Alive)
         {
-            if (sibling.Id == npc.Id || sibling.Household is not { } h) continue;
+            if (sibling.Id == npc.Id || sibling.Household is not { } h || sibling.Service is not null) continue; // #192: a casa de quem serve é a do dono
             bool same = (npc.MotherId is { } m && sibling.MotherId == m) || (npc.FatherId is { } f && sibling.FatherId == f);
             if (!same || world.LifeStageRules.LifeStageOf(sibling.AgeYears(world.CurrentDate)) == LifeStage.Child) continue;
             if (world.FindHousehold(h) is { } home) yield return home;
         }
     }
 
-    private static void Move(WorldState world, TickContext ctx, Npc npc, Household? from, Household to)
+    internal static void Move(WorldState world, TickContext ctx, Npc npc, Household? from, Household to)
     {
         if (from is not null && from.Id == to.Id) return;
-        from?.RemoveMember(npc.Id);
+        if (from is not null) HouseholdHead.Leave(world, from, npc);
         to.AddMember(npc.Id);
         npc.JoinHousehold(to.Id);
         if (from is not null) HouseholdCleanup.DissolveIfEmpty(world, ctx, from);

@@ -61,6 +61,20 @@ public class GoldenHashesTests
         AssertHashMatches(entry);
     }
 
+    public sealed record RuleOffEntry(string Without, ulong Seed, long Ticks, string CanonicalHash);
+
+    public static IEnumerable<object[]> RuleOffEntries() =>
+        JsonSerializer.Deserialize<List<RuleOffEntry>>(File.ReadAllText(Path.Combine(FindRepoRoot(), "tests", "golden", "rule-off-hashes.json")))!
+            .Select(e => new object[] { e });
+
+    /// <summary>#192 e #173: desligada, a regra opcional não deixa rastro. Os hashes de cada uma entraram copiados do
+    /// <c>world-hashes.json</c> anterior a ela, não gerados com ela.</summary>
+    [Theory]
+    [MemberData(nameof(RuleOffEntries))]
+    [Trait("Baseline", "World")]
+    public void With_the_rule_off_the_world_is_the_one_from_before_the_rule(RuleOffEntry entry) =>
+        Assert.Equal(entry.CanonicalHash, ScenarioRunner.RunAndHash(entry.Seed, entry.Ticks, entry.Without).CanonicalHash);
+
     private static void AssertHashMatches(GoldenEntry entry)
     {
         var (canonical, _) = ScenarioRunner.RunAndHash(entry.Seed, entry.Ticks, entry.Scenario);
