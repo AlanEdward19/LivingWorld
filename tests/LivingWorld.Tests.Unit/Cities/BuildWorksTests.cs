@@ -124,6 +124,37 @@ public class BuildWorksTests
         Assert.True(chosen <= options.Min(o => places.YearlyCost(world, o.Origin)) + 1e-6, "o melhor dos que ela podia ter");
     }
 
+    /// <summary>#691: as famílias apertadas perguntam uma atrás da outra; o que a cidade não comporta fica sabido entre elas, e nenhuma resposta muda por isso.</summary>
+    [Fact]
+    public void What_the_city_has_no_room_for_is_remembered_and_no_answer_changes()
+    {
+        var (world, clock, _) = World();
+        clock.Run(world, 24);
+        var city = world.ActiveCities().First();
+        var bounds = LivingWorld.Simulation.Cities.CityOccupancy.ResolveGrownBounds(world, city,
+            LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(world, city.Id)).Bounds;
+        var barren = new HashSet<(CityId City, ulong Plan)>();
+        int full = 0, room = 0;
+        foreach (var home in world.Households.Where(h => !h.IsEmpty).Take(12))
+        {
+            var members = home.Members.Select(world.FindNpc).Where(n => n is { IsAlive: true }).Cast<Npc>().ToList();
+            var profile = LivingWorld.Simulation.Cities.Layout.LotProfiles.ForHousehold(world, city.Id, members);
+            var anchors = HomePlaces.Of(world, city.Id, members).Anchors(world);
+            var wanted = LivingWorld.Simulation.Cities.BuildingSizes.For(world, new BuildingId(world.NextBuildingId), -1, profile);
+            foreach (var shape in new[] { wanted, new LivingWorld.Domain.Cities.Buildings.BuildingShape(60, 60, 1) }) // a que cabe, e a que não cabe em lugar nenhum
+                for (int level = 0; level <= 1; level++)
+                {
+                    List<(LivingWorld.Domain.Geography.CellCoord Origin, int Croft, int Orientation)> Ask(HashSet<(CityId City, ulong Plan)>? known) =>
+                        LivingWorld.Simulation.Cities.CityOccupancy.CandidateLots(world, city, bounds, new BuildingId(world.NextBuildingId), -1, 0, profile, level, 8, anchors, shape, known);
+                    var lots = Ask(null);
+                    Assert.Equal(lots, Ask(barren));
+                    if (lots.Count == 0) full++;
+                    else room++;
+                }
+        }
+        Assert.True(full > barren.Count && barren.Count > 0 && room > 0, $"{full} sem lote, {barren.Count} guardadas, {room} com lote");
+    }
+
     /// <summary>Quem mora (de favor, apertado) só muda se a casa nova não custa em idas mais que o que vale ter casa própria; quem não
     /// tem casa nenhuma muda sempre.</summary>
     [Fact]

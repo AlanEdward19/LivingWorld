@@ -161,6 +161,7 @@ public static class BuildWorks
         Dictionary<BuildingId, int>? tenants = null;
         Dictionary<BuildingId, long>? host = null;
         HashSet<long>? building = null;
+        var barren = new HashSet<(CityId City, ulong Plan)>(); // o que a cidade já não comporta, até o chão mudar
         foreach (var household in world.Households)
         {
             if (world.Calendar.WeekdayOf(household.Id.Value + day) != 0 || household.IsEmpty || household.PendingRelocationCity is not null) continue;
@@ -185,7 +186,9 @@ public static class BuildWorks
                 }
             if (!adult || household.Dwelling is { } roof && world.FindBuilding(roof) is not null && LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household)) continue;
             if (TakeVacant(world, city, household, tenants, members)) continue;
-            if (StartHouse(world, ctx, city, household, members)) building.Add(household.Id.Value);
+            if (!StartHouse(world, ctx, city, household, members, barren)) continue;
+            building.Add(household.Id.Value);
+            barren.Clear();
         }
     }
 
@@ -273,7 +276,7 @@ public static class BuildWorks
     /// <summary>Abre a obra da casa: o lote pelo perfil da família (ofício, tamanho, meios), o quintal só se ela pode pagar o foro da
     /// terra dele (senão o lote sem quintal), o material comprado se alguém vende e ela pode pagar (senão buscado na natureza) e as
     /// horas = casa + quintal + material. O canteiro ocupa o lote desde já.</summary>
-    internal static bool StartHouse(WorldState world, TickContext ctx, City city, Household household, List<Npc> members)
+    internal static bool StartHouse(WorldState world, TickContext ctx, City city, Household household, List<Npc> members, HashSet<(CityId City, ulong Plan)>? barren = null)
     {
         if (OrdererOf(world, household, members) is not { } orderer) return false;
         var rules = world.StreetRules;
@@ -311,7 +314,7 @@ public static class BuildWorks
             shape = option;
             candidate = new Building(candidate.Id, city.Id, typeId, now, shape: shape);
             for (int level = 0; level <= 1; level++)
-                foreach (var lot in CityOccupancy.CandidateLots(world, city, bounds, candidate.Id, typeId, 0, profile, level, rules.LotChoices, places.Anchors(world), shape))
+                foreach (var lot in CityOccupancy.CandidateLots(world, city, bounds, candidate.Id, typeId, 0, profile, level, rules.LotChoices, places.Anchors(world), shape, barren))
                 {
                     int area = CroftArea(candidate, lot.Orientation, lot.Croft);
                     long lotFee = rules.CroftFeeDaysPerCell * dayWage * area;

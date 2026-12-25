@@ -312,7 +312,7 @@ public sealed partial class MultiverseService
         _slice = null;
         _sliceTo.Clear();
         foreach (var (universe, to) in slices) _sliceTo[universe] = to;
-        (_sliceBegan, _hourOpen) = (_openedAt = Stopwatch.GetTimestamp(), -1);
+        _sliceBegan = Stopwatch.GetTimestamp(); // a hora que já espera (desde a virada) não recomeça a contar
         _slicing = Task.Factory.StartNew(() =>
         {
             Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
