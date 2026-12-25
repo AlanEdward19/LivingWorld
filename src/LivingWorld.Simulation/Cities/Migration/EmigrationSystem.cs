@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
+using LivingWorld.Simulation.Health;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
@@ -35,6 +36,7 @@ public sealed class EmigrationSystem : ISimulationSystem
         var now = world.CurrentDate;
         List<Npc>? leaving = null;
         VacancyIndex? vacancies = null;
+        var fears = world.DiseaseRules.Evolution is { FlightPerFear: > 0 } && world.Infections.Count > 0 ? new Dictionary<CityId, double>() : null;
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             bool wants = LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Wants(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Move); // #148
@@ -43,9 +45,11 @@ public sealed class EmigrationSystem : ISimulationSystem
             // AD-149: só conta a vaga que o contrataria (ofício dele, folha paga, a encomenda ou a terra pedem a mão); antes
             // qualquer vaga aberta segurava, e a forja de 40 vagas que só contrata pela encomenda segurava todo mundo
             // #148: quem quer viver noutro lugar parte também empregado ou com vaga aqui: para a cidade do mundo que o contrata ou, sem nenhuma, para fora dele
-            if (!wants && (npc.Employer is not null || EmploymentSystem.WorkplaceThatHires(world, vacancies, npc) is not null)) continue; // há lugar: a vida está aqui
+            double fear = FearIn(world, fears, npc.City); // #166: foge da doença temida quem não tem o que o prenda
+            if (!wants && fear <= 0 && EmploymentSystem.WorkplaceThatHires(world, vacancies, npc) is not null) continue; // há lugar: a vida está aqui
             double chance = rules.DecisionPerYear / now.Calendar.MonthsPerYear * Drive(world, rules, npc)
                 * LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Push(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Move);
+            if (fear > 0) chance *= 1 + world.DiseaseRules.Evolution!.FlightPerFear * fear;
             if (ctx.DrawFor("emigration", unchecked(npc.Id.Value * 1_000_003L + ctx.CurrentTick)) >= chance) continue;
             (leaving ??= []).Add(npc);
         }
@@ -59,10 +63,20 @@ public sealed class EmigrationSystem : ISimulationSystem
         }
     }
 
+    /// <summary>O medo de doença na cidade, uma conta por cidade no mês; abaixo do ponto em que a casa se fecharia, ninguém foge (0).</summary>
+    private static double FearIn(WorldState world, Dictionary<CityId, double>? fears, CityId city)
+    {
+        if (fears is null) return 0;
+        if (fears.TryGetValue(city, out double known)) return known;
+        double fear = DiseaseEvolution.CityFear(world, city);
+        return fears[city] = fear >= world.DiseaseRules.Evolution!.QuarantineFear ? fear : 0;
+    }
+
     /// <summary>Solteiro sem cônjuge vivo, sem cortejo nem gravidez, na idade de partir, adulto, sem trabalho, e sem ninguém da
     /// casa que dependa dele (filho dele na casa, ou casa sem outro adulto com criança).</summary>
     private static bool MayLeave(WorldState world, EmigrationRules rules, Npc npc, WorldDate now, bool leavesJob)
     {
+        if (npc.ControllerId is not null) return false; // #923: ir embora é de quem conduz
         if ((npc.Employer is not null && !leavesJob) || npc.CourtingWith is not null || npc.PregnantUntil is not null) return false;
         int age = npc.AgeYears(now);
         if (age < rules.MinAgeYears || age > rules.MaxAgeYears) return false;
@@ -113,10 +127,7 @@ public sealed class EmigrationSystem : ISimulationSystem
     {
         QuitJob(world, npc);
         LeaveHome(world, ctx, npc);
-        var household = new Household(world.NextHouseholdIdAndAdvance(), npc.CurrentLocation, npc.Id, [npc.Id], city: npc.City);
-        world.AddHousehold(household);
-        npc.JoinHousehold(household.Id);
-        household.BeginRelocation(destination);
+        SoloHousehold.Found(world, npc).BeginRelocation(destination);
         npc.SetCurrentAction(ActionType.Travel, ctx.CurrentTick);
         ctx.LogEvent(WorldEventKind.Emigrated, $"{npc.Id.Value}|{destination.Value}|{npc.City.Value}", sourceSystem: SystemName);
     }

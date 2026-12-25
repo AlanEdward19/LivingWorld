@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Cognition.Aspirations;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition.Aspirations;
@@ -205,6 +206,50 @@ public class Aspirations148Tests
             Assert.Equal(outcome == "achieved", person.Personality.Ambition > before[who.Value]);
             Assert.Contains(NpcBiographyQuery.Timeline(probe.World, who).Value!, fact => fact.Kind == WorldEventKind.AspirationEnded && fact.Payload.Contains(f[3]));
         }
+    }
+
+    /// <summary>Enquanto alguém conduz o corpo, a vontade dele não decide nada: não apressa nem adia o casamento, não o faz partir nem abrir negócio, e não muda sozinha.
+    /// Solto, volta a valer a mesma.</summary>
+    [Theory]
+    [InlineData("family", AspirationGoal.Family)]
+    [InlineData("leave-town", AspirationGoal.Move)]
+    [InlineData("own-shop", AspirationGoal.Workshop)]
+    public void A_driven_body_does_not_act_on_what_it_wants(string id, AspirationGoal goal)
+    {
+        var probe = AspirationProbe.Load(Village, 5, EveryoneWants(id, t => { t["Push"] = 10; t["MarryLater"] = 1; t["GiveUpYears"] = 100; }));
+        probe.Clock.Run(probe.World, 35 * probe.World.Calendar.HoursPerDay);
+        var world = probe.World;
+        // metade da vila conduzida, a outra metade serve de controle
+        var wanting = world.AliveNpcIndex.Alive.Where(n => n.Aspiration?.Id == id && n.Spouse is null && n.CourtingWith is null).ToList();
+        if (goal != AspirationGoal.Family) wanting = world.AliveNpcIndex.Alive.Where(n => n.Aspiration?.Id == id).ToList();
+        Assert.True(wanting.Count >= 2, $"{wanting.Count} querem {id}");
+        var driven = wanting.Where((_, i) => i % 2 == 0).ToList();
+        foreach (var npc in driven)
+        {
+            Assert.True(Aspirations.Wants(world, npc, goal) && Aspirations.Push(world, npc, goal) == 11 && Aspirations.PutsOffMarriage(world, npc));
+            Assert.True(npc.Incarnate("quem-conduz").IsSuccess);
+            Assert.False(Aspirations.Wants(world, npc, goal) || Aspirations.PutsOffMarriage(world, npc));
+            Assert.Equal(1, Aspirations.Push(world, npc, goal));
+        }
+
+        var ids = driven.Select(n => n.Id.Value).ToHashSet();
+        var spouses = driven.ToDictionary(n => n.Id.Value, n => n.Spouse);
+        int from = probe.Events.Count;
+        probe.Clock.Run(world, 90 * world.Calendar.HoursPerDay);
+
+        Assert.DoesNotContain(probe.Events.Skip(from), e =>
+            e.Kind is WorldEventKind.AspirationFormed or WorldEventKind.AspirationEnded or WorldEventKind.Emigrated or WorldEventKind.VentureFounded
+            && ids.Contains(long.Parse(e.Payload.Split('|')[0])));
+        Assert.All(driven.Where(n => n.IsAlive), n =>
+        {
+            Assert.Equal(id, n.Aspiration?.Id);
+            Assert.False(n.Spouse is { } now && now != spouses[n.Id.Value]);
+        });
+
+        var free = driven.First(n => n.IsAlive);
+        free.ReleaseController();
+        Assert.True(Aspirations.Wants(world, free, goal));
+        Assert.Equal(11, Aspirations.Push(world, free, goal));
     }
 
     /// <summary>Ninguém pesa a vida fora do despertar que já teria: quem não desperta segue com a data da revisão vencida, sem estado novo.</summary>

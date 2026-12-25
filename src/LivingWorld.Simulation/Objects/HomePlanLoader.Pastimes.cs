@@ -6,7 +6,7 @@ namespace LivingWorld.Simulation.Objects;
 // Parte de HomePlanLoader — #297 (AD-326): o gosto pelo passatempo (caráter, aspiração, prática), a saída de casa e o nome das habilidades que só os passatempos exercitam.
 public static partial class HomePlanLoader
 {
-    private static readonly string[] OutingPlaces = [PastimeOuting.Walk, PastimeOuting.Shop, PastimeOuting.Square];
+    private static readonly string[] OutingPlaces = [PastimeOuting.Walk, PastimeOuting.Shop, PastimeOuting.Square, PastimeOuting.Fair];
 
     /// <summary><c>taste: {traits?: {traço: peso -20..20}, aspirations?: {id: pontos 0..100}, skill?: id, perSkill?: 0..10}</c>; ausente, nulo.</summary>
     private static bool ParseTaste(JsonNode? node, string at, out PlanTaste? taste, out string? error)
@@ -45,7 +45,7 @@ public static partial class HomePlanLoader
         return true;
     }
 
-    /// <summary><c>outing: {place: walk|shop|square, stayMin: [mín, máx], effects[], practice[]?, walkMin?, store? (shop), daylight?, dry?}</c>.</summary>
+    /// <summary><c>outing: {place: walk|shop|square|fair, stayMin: [mín, máx], effects[], practice[]?, walkMin?, store? (shop), daylight?, dry?}</c>.</summary>
     private static bool ParseOuting(JsonNode? node, string at, Func<string, bool> knownNeed, out PlanOuting? outing, out string? error)
     {
         outing = null;
@@ -79,6 +79,7 @@ public static partial class HomePlanLoader
 
         double walk = 10, store = 0;
         if (!Opt(o, "walkMin", 1, 120, ref walk, $"{at}.walkMin: minutos de 1 a 120", out error) || !Opt(o, "store", 0, 10_000, ref store, $"{at}.store: tipo de lugar da loja", out error)) return false;
+        if (place == PastimeOuting.Fair && store <= 0) { error = $"{at}.store: a feira (tipo de lugar) em que a pessoa vai passear"; return false; }
         if (place == PastimeOuting.Shop && store <= 0) { error = $"{at}.store: a loja (tipo de lugar) que a pessoa vai olhar"; return false; }
         bool daylight = true, dry = true;
         if (o["daylight"] is not null && (o["daylight"] is not JsonValue dv || !dv.TryGetValue(out daylight))) { error = $"{at}.daylight: verdadeiro ou falso"; return false; }

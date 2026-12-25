@@ -270,6 +270,34 @@ public class DefaultPeriodSeederTests
         if (version == 2) Assert.True(JsonNode.DeepEquals(current, JsonNode.Parse(latest.PayloadJson)));
     }
 
+    /// <summary>#195: o preset gravado sem o incômodo da ferraria ganha o do dado, numa versão nova; com o traçado editado, fica como está.</summary>
+    [Theory]
+    [InlineData(null, 2)]
+    [InlineData(9, 1)]
+    public void SeedIfEmpty_gives_the_forge_nuisance_only_to_a_stored_layout_nobody_edited(int? square, int version)
+    {
+        var (repository, _) = EmptyRepository();
+        var current = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!;
+        var old = current.DeepClone();
+        old["CityLayout"]!.AsObject().Remove("Streets");
+        if (square is { } cells) old["CityLayout"]!["SquareRadiusCells"] = cells;
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(version, latest.Version);
+        if (version == 2) Assert.True(JsonNode.DeepEquals(current, JsonNode.Parse(latest.PayloadJson)));
+    }
+
     /// <summary>#516: a mobília que alguém editou não é trocada pela do código para ganhar as camas.</summary>
     [Fact]
     public void SeedIfEmpty_does_not_replace_the_furniture_someone_edited_to_give_the_family_beds()
@@ -296,6 +324,7 @@ public class DefaultPeriodSeederTests
     [Theory]
     [InlineData("Cosmos")]
     [InlineData("Presence")]
+    [InlineData("Dearth")]
     [InlineData("PoolLife")]
     [InlineData("Extraordinary")] // #697
     public void SeedIfEmpty_gives_every_preset_the_new_block_and_upgrades_a_stored_one_without_it(string block)
@@ -414,17 +443,22 @@ public class DefaultPeriodSeederTests
 
     /// <summary>#317: o preset gravado com o planeta de antes das tempestades (ou só do vendaval) ganha as regras numa versão nova, só se ninguém o editou.</summary>
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void SeedIfEmpty_gives_the_storm_rules_to_a_stored_planet_only_if_nobody_edited_it(bool edited, bool hadWindDamage)
+    [InlineData(false, "nada")]
+    [InlineData(false, "vento")]
+    [InlineData(false, "vendaval")]
+    [InlineData(true, "nada")]
+    [InlineData(true, "vento")]
+    [InlineData(true, "vendaval")]
+    public void SeedIfEmpty_gives_the_storm_rules_to_a_stored_planet_only_if_nobody_edited_it(bool edited, string had)
     {
         var (repository, _) = EmptyRepository();
         var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
         var old = today.DeepClone().AsObject();
         var air = old["Climate"]!["Weather"]!["Planet"]!["Atmosphere"]!.AsObject();
-        Assert.True(hadWindDamage ? air["Storms"]!.AsObject().Remove("Gale") : air.Remove("Storms"), "o preset de hoje liga a regra");
+        Assert.NotEmpty(air["Storms"]!["Gale"]!.AsObject()); // o preset de hoje liga a regra
+        if (had == "nada") air.Remove("Storms");
+        else if (had == "vento") air["Storms"]!.AsObject().Remove("Gale");
+        else air["Storms"]!["Gale"] = new JsonObject(); // #317, antes do vento do ciclone e do aviso (#966)
         if (edited) old["Climate"]!["Weather"]!["LatitudeDeg"] = 25;
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {
@@ -450,7 +484,7 @@ public class DefaultPeriodSeederTests
         var (repository, _) = EmptyRepository();
         var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
         var old = today.DeepClone().AsObject();
-        Assert.True(old.Remove("Cosmos") && old.Remove("Presence") && old.Remove("PoolLife") && old.Remove("Extraordinary") && old["Climate"]!["Weather"]!.AsObject().Remove("Planet"), "o preset de hoje traz todos");
+        Assert.True(old.Remove("Cosmos") && old.Remove("Presence") && old.Remove("Dearth") && old.Remove("PoolLife") && old.Remove("Extraordinary") && old["Climate"]!["Weather"]!.AsObject().Remove("Planet"), "o preset de hoje traz todos");
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {
             PeriodId = FirstPresetId(),
@@ -473,6 +507,8 @@ public class DefaultPeriodSeederTests
     [Theory]
     [InlineData("{}", true)]
     [InlineData("sem Events", true)] // o de antes da #697
+    [InlineData("sem Glow", true)] // o de antes da #1181
+    [InlineData("sem Craft", true)] // o de antes da #1179: quem fugia sempre chegava
     [InlineData("""{"Seed":9}""", false)]
     public void SeedIfEmpty_changes_the_first_universe_only_if_nobody_edited_it(string stored, bool changes)
     {
@@ -480,6 +516,8 @@ public class DefaultPeriodSeederTests
         var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
         var old = today.DeepClone().AsObject();
         if (stored == "sem Events") Assert.True(old["Cosmos"]!.AsObject().Remove("Events"));
+        else if (stored == "sem Glow") Assert.True(old["Cosmos"]!["Events"]!["Exodus"]!["Craft"]!.AsObject().Remove("Glow"));
+        else if (stored == "sem Craft") Assert.True(old["Cosmos"]!["Events"]!["Exodus"]!.AsObject().Remove("Craft"));
         else old["Cosmos"] = JsonNode.Parse(stored);
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {
@@ -502,6 +540,7 @@ public class DefaultPeriodSeederTests
     [Theory]
     [InlineData("Cosmos")]
     [InlineData("Presence")]
+    [InlineData("Dearth")]
     [InlineData("PoolLife")]
     public void SeedIfEmpty_does_not_give_the_new_block_to_a_preset_someone_edited(string block)
     {

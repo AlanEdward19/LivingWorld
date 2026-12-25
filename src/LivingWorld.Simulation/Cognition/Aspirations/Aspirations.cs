@@ -26,7 +26,9 @@ internal static partial class Aspirations
                 npc.SetAspiration(new AspirationState(now + 1 + (long)(world.Rng.DrawFor("aspiration-first", npc.Id.Value) * Period(world, catalog))));
             return;
         }
-        if (now >= state.NextReviewTick) Review(world, ctx, catalog, npc, state, stage, skills, now);
+        if (now < state.NextReviewTick) return;
+        if (npc.ControllerId is not null) npc.SetAspiration(state with { NextReviewTick = now + Period(world, catalog) }); // o que ela quer é de quem conduz; solta, vale de novo
+        else Review(world, ctx, catalog, npc, state, stage, skills, now);
     }
 
     private static long Period(WorldState world, AspirationCatalog catalog) => (long)catalog.ReviewDays * world.Calendar.HoursPerDay;
@@ -100,8 +102,9 @@ internal static partial class Aspirations
         return null;
     }
 
+    /// <summary>O corpo conduzido não decide nada pela vontade: casar, partir e abrir negócio são de quem conduz.</summary>
     private static AspirationType? TypeOf(WorldState world, Npc npc) =>
-        npc.Aspiration?.Id is { } id && world.NeedsRules.Aspirations is { } catalog ? Find(catalog, id) : null;
+        npc.ControllerId is null && npc.Aspiration?.Id is { } id && world.NeedsRules.Aspirations is { } catalog ? Find(catalog, id) : null;
 
     /// <summary>É isto que ela persegue agora?</summary>
     public static bool Wants(WorldState world, Npc npc, AspirationGoal goal) => TypeOf(world, npc) is { } type && type.Goal == goal;

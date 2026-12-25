@@ -90,7 +90,8 @@ public static partial class PlayerGoals
         bool spouse = false;
         foreach (var member in FamilyOf(c))
         {
-            if (member.Health >= SickBelow || (sick is not null && member.Health >= sick.Health)) continue;
+            // #1158: quem perdeu saúde máxima e está inteiro no que lhe resta não está doente
+            if (member.Health * 100 >= SickBelow * member.HealthCeiling() || (sick is not null && member.Health >= sick.Health)) continue;
             (sick, spouse) = (member, npc.Spouse == member.Id);
         }
         if (sick is not null)
@@ -120,6 +121,8 @@ public static partial class PlayerGoals
                 Math.Min(95, 50 + 15 * home.RentArrearsMonths), WorkStep(c)));
         if (c.Household is null || c.Household.IsHomeless)
             goals.Add(new PlayerGoal("home.homeless", "Você está sem teto", 70, WorkStep(c)));
+        if (PlayerHome.LodgingOf(world, npc) is { } lodging)
+            goals.Add(new PlayerGoal("home.lodging", lodging.Text, 10, null)); // #908: a pensão o acolheu: onde mora e quanto paga
         if (adult && npc.Wallet.Amount == 0 && world.EconomyRules.Enabled)
             goals.Add(new PlayerGoal("money.broke", "Você está sem dinheiro", 45, WorkStep(c)));
         if (adult && !working && npc.Employer is not null && c.Workplace is not null)

@@ -125,6 +125,7 @@ internal static class WorkHaul
                         }
                     }
                     if (work.CutStock < trip.Units && (working || work.CutStock <= 0)) continue;
+                    if (LivingWorld.Simulation.Invention.Hands.Busy(world, npc)) { work.Hauls.RemoveAt(i); continue; } // a pilha fica na mata para outro
                     trip.Units = Math.Min(trip.Units, work.CutStock);
                     work.CutStock -= trip.Units;
                 }
@@ -135,6 +136,7 @@ internal static class WorkHaul
             }
             else if (trip.Stage == 1 && npc.CurrentLocation == site)
             {
+                if (LivingWorld.Simulation.Invention.Hands.LeftAtHome(world, npc, resource.Id)) continue; // #1228: a carga ficou em casa, vem na próxima saída
                 var (res, units) = LivingWorld.Simulation.Invention.Hands.Take(world, npc);
                 work.Hauls.RemoveAt(i);
                 if (res != work.MaterialResource || units <= 0) continue;
@@ -166,12 +168,13 @@ internal static class WorkHaul
         foreach (var list in (ReadOnlySpan<List<long>>)[work.Crew, work.Helpers])
         {
             foreach (long id in list)
-                if (!Hauling(work, id) && world.FindNpc(new NpcId(id)) is { IsAlive: true } npc && !LivingWorld.Simulation.Invention.Hands.Busy(world, npc) && npc.City.Value == work.City)
+                if (!Hauling(work, id) && world.FindNpc(new NpcId(id)) is { IsAlive: true } npc && !LivingWorld.Simulation.Invention.Hands.Busy(world, npc) && npc.City.Value == work.City
+                    && LivingWorld.Simulation.Economy.Supply.Freight.OrderOf(world, id) is null) // #179: quem já vai buscar um frete não tem mãos para isto
                 { who = npc; break; }
             if (who is not null) break;
         }
         if (who is null) return;
-        long units = Math.Min(missing, CapacityUnits(world, who, resource));
+        long units = Math.Min(missing, CapacityUnits(world, who, resource, new CellCoord(work.X, work.Y)));
         var trip = Plan(world, city, work, who, resource, units);
         if (trip is null)
         {
@@ -268,7 +271,8 @@ internal static class WorkHaul
     /// <summary>Pega a carga na fonte: tira da despensa, compra da banca (paga quem encomenda) ou corta na mata; devolve o que pegou.</summary>
     private static long Take(WorldState world, TickContext ctx, LivingWorld.Domain.Cities.City city, BuildWork work, HaulTrip trip, Npc npc, ResourceType resource)
     {
-        long units = Math.Min(trip.Units, CapacityUnits(world, npc, resource));
+        if (LivingWorld.Simulation.Invention.Hands.Busy(world, npc)) return 0; // antes de pagar: de mãos cheias não leva, e a compra sumiria
+        long units = Math.Min(trip.Units, CapacityUnits(world, npc, resource, new CellCoord(work.X, work.Y)));
         switch (trip.Source)
         {
             case "casa":
@@ -311,7 +315,7 @@ internal static class WorkHaul
 
     /// <summary>Quanto do material a pessoa aguenta numa viagem: o teto de carga dela e o peso que ainda deixa andar
     /// (<c>CarryMaxKg</c>); ao menos uma unidade.</summary>
-    internal static long CapacityUnits(WorldState world, Npc npc, ResourceType resource)
+    internal static long CapacityUnits(WorldState world, Npc npc, ResourceType resource, CellCoord? to = null)
     {
         var rules = world.StreetRules;
         double grams = world.InventionRules?.UnitGramsOf(resource.Id) is { } g && g > 0
@@ -320,6 +324,9 @@ internal static class WorkHaul
         // #176: o que já vai no recipiente pesa no mesmo corpo
         double pack = world.InventionRules is { Cargo: not null } inv && world.Invention is { } ledger ? ledger.PackGrams(npc.Id.Value, inv) : 0;
         long byWeight = (long)Math.Floor(Math.Max(0, rules.CarryMaxKg * 1000.0 - pack) / Math.Max(1, grams));
+        // #179: com o veículo ou o animal que trouxe de casa, o que ele leva; quem ainda está em casa conta com o que pode levar
+        if (LivingWorld.Simulation.Invention.Transport.WorkCapacityG(world, npc, to) is > 0 and var means)
+            return Math.Max(1, Math.Max(byWeight, (long)(means / Math.Max(1, grams))));
         long byHands = npc.CarryCapacity > 0 ? npc.CarryCapacity : Npc.DefaultCarryCapacity;
         return Math.Max(1, Math.Min(byHands, byWeight));
     }
@@ -338,7 +345,7 @@ internal static class WorkHaul
                 {
                     if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
                     var tree = new CellCoord(site.X + dx, site.Y + dy);
-                    if (PlayerNature.TreeAt(world, tree) is null || PlayerNature.Left(world, tree, now) <= 0) continue;
+                    if (PlayerNature.TreeAt(world, tree) is null || PlayerNature.Left(world, tree, now) <= 0 || HillGround.Takes(world, tree)) continue;
                     tried++;
                     if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(map, site, tree)) return tree;
                 }
@@ -350,7 +357,7 @@ internal static class WorkHaul
                 {
                     if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
                     var cell = new CellCoord(site.X + dx, site.Y + dy);
-                    if (!map.TryGetCell(cell, out var mapCell) || !mapCell.Resources.Contains(resource)) continue;
+                    if (!map.TryGetCell(cell, out var mapCell) || !mapCell.Resources.Contains(resource) || HillGround.Takes(world, cell)) continue;
                     tried++;
                     if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(map, site, cell)) return cell;
                     if (tried >= 6) break;
@@ -373,10 +380,11 @@ internal static class WorkHaul
         foreach (var (_, raw) in options.OrderBy(o => o.Distance).ThenBy(o => o.Cell.X).ThenBy(o => o.Cell.Y))
         {
             var cell = new CellCoord(Math.Clamp(raw.X, 0, world.Map.Width - 1), Math.Clamp(raw.Y, 0, world.Map.Height - 1));
+            if (HillGround.Takes(world, cell)) continue;
             first ??= cell;
             if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(world.Map, site, cell)) return cell;
         }
-        return first!.Value;
+        return first ?? site;
     }
 
     private static long HomeOf(WorldState world, BuildWork work) =>
@@ -385,9 +393,10 @@ internal static class WorkHaul
     /// <summary>Quem sai da obra com a carga a leva para a despensa de casa (ou a segura, sem casa).</summary>
     private static void KeepLoad(WorldState world, Npc npc, ResourceType resource)
     {
-        var (held, units) = LivingWorld.Simulation.Invention.Hands.Of(world, npc);
-        if (held != resource.Id || npc.Household is not { } h || world.FindHousehold(h) is not { } home) return;
-        LivingWorld.Simulation.Invention.Hands.GiveTo(world, npc, home);
+        if (npc.Household is not { } h || world.FindHousehold(h) is not { } home) return;
+        long units = LivingWorld.Simulation.Invention.Hands.TakeBack(world, npc, resource.Id); // #1228: a que ficou pousada em casa também
+        if (units <= 0) return;
+        home.Deposit(resource, units);
         world.RecordResourceProduced(resource, units); // AD-195: o que era da obra volta à despensa
     }
 

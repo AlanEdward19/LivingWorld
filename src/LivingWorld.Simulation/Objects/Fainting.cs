@@ -82,7 +82,7 @@ public static class Fainting
         foreach (var other in world.AliveNpcIndex.Alive.OrderBy(n => n.Id.Value).ToList())
         {
             if (other.Id == npc.Id || !CallingHelp.CanHelp(world, other) || PlayerGround.InsideBuilding(world, other) != building || !PlayerGround.SameLevel(other, npc)) continue; // #320: o vizinho em visita também acode
-            CallingHelp.Come(world, ctx, other, npc, now, aidUntil);
+            if (!Groceries.FetchesFor(world, ctx, other, npc, now)) CallingHelp.Come(world, ctx, other, npc, now, aidUntil);
             Tell(world, npc, now, "aided", faint.Texts?.GetValueOrDefault("aided"), other);
         }
     }
@@ -131,7 +131,7 @@ public static class Fainting
     /// <summary>A leitura do corpo caído ou de quem acode, para o cliente; nula fora disso.</summary>
     public static BodyView? ViewOf(WorldState world, Npc npc)
     {
-        if (npc.BodyTask is not { Action: FaintAction or AidAction or RetchAction } task) return PregnancyBody.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds); // #323: a gestante com as mãos nas costas
+        if (npc.BodyTask is not { Action: FaintAction or AidAction or RetchAction } task) return npc.BodyTask is { } other && WashWork.ViewOf(world, other) is { } service ? service : PregnancyBody.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds); // #323: a gestante com as mãos nas costas
         if (task.Action == RetchAction) return new BodyView("retching", BodySymptoms.RulesOf(world)?.Vomit?.Texts?.GetValueOrDefault("label") ?? "Vomitando", "retch", null);
         var faint = BodySymptoms.RulesOf(world)?.Faint;
         string state = task.Action == FaintAction ? "fainted" : "aiding";

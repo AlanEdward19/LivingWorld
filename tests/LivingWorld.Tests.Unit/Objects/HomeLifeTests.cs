@@ -305,12 +305,19 @@ public class HomeLifeTests
     [Fact]
     public void A_low_catalog_need_hurts_health_and_a_dirty_speaker_weighs_on_the_bond()
     {
-        var (world, clock, _) = Sandbox();
+        var (world, clock, _) = Sandbox(root => // #1150: no catálogo de hoje a bexiga é risco de adoecer; o alvo health segue valendo para quem o declara
+        {
+            var bladder = JsonNode.Parse(File.ReadAllText(Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Needs"]!.AsArray()
+                .Single(n => (string)n!["id"]! == "bladder")!.DeepClone().AsObject();
+            bladder["effects"] = JsonNode.Parse("""[{ "below": 6, "target": "health", "perHour": -2 }]""");
+            root["Needs"]!.AsArray().Add(bladder);
+        });
         var marina = Marina(world);
         long now = world.CurrentDate.TotalMilliseconds;
         HomeLife.Add(world, marina, "hygiene", -70, now);
         Assert.True(HomeLife.BondPenalty(world, marina, now) < 0);
         int health = marina.Health;
+        marina.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Sleep, now); // acordada em casa, iria ao vaso no meio da hora (#1150)
         HomeLife.Add(world, marina, "bladder", -100, now);
         for (int h = 0; h < 3; h++) HomeLife.Hourly(world, marina, now);
         Assert.True(marina.Health < health);
@@ -319,6 +326,56 @@ public class HomeLifeTests
         Assert.Equal("Você está com a bexiga cheia", hint.Alert);
         Assert.Equal("Vaso", hint.Object);
         _ = clock;
+    }
+
+    /// <summary>#908: sem teto não há vaso nem chuveiro: a pessoa segura até a linha em que o dado tira saúde (antes dela, só o aperto e a vergonha), então se alivia na rua, e se lava no rio a pé
+    /// ou com a água que sobra da de beber. Com casa, nada muda.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Who_has_no_roof_holds_on_ashamed_then_relieves_outdoors_and_washes_in_the_river_or_with_spare_water(bool river)
+    {
+        var root = Cities.SandboxFixtures.Parse();
+        if (river) root["Cells"]!.AsArray().Single(c => c!["X"]!.GetValue<int>() == 0 && c["Y"]!.GetValue<int>() == 0)!["Water"] = true;
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        var world = loaded.Value.World;
+        var marina = Marina(world);
+        var home = world.FindHousehold(marina.Household!.Value)!;
+        var water = new ResourceType(world.EconomyRules.WaterResourceId);
+        long now = world.CurrentDate.TotalMilliseconds;
+        double Level(string need) => Math.Round(HomeLife.Value(world, marina, need, now)!.Value, 6);
+        void Set(string need, double level) => HomeLife.Add(world, marina, need, level - Level(need), now);
+
+        marina.MoveTo(new CellCoord(1, 0), world.CurrentDate.TotalHours);
+        Set("bladder", 0);
+        Set("hygiene", 0);
+        HomeLife.Hourly(world, marina, now);
+        Assert.Equal((0.0, 0.0), (Level("bladder"), Level("hygiene"))); // com casa, é o vaso e o chuveiro dela
+
+        home.Evict(world.CurrentDate.TotalHours);
+        home.Withdraw(water, home.Stock.GetValueOrDefault(water));
+        Set("bladder", 10);
+        Set("hygiene", 10);
+        int health = marina.Health;
+        HomeLife.Hourly(world, marina, now);
+        Assert.Equal((10.0, 10.0), (Level("bladder"), Level("hygiene"))); // segura
+        Assert.True(MoodMechanic.HasMoment(world, marina, "smelly", now) && MoodMechanic.HasMoment(world, marina, "desperate", now));
+        Assert.True(HomeLife.BondPenalty(world, marina, now) < 0);
+        Assert.Equal(health, marina.Health);
+
+        Set("bladder", 0);
+        Set("hygiene", 0);
+        HomeLife.Hourly(world, marina, now);
+        Assert.Equal((100.0, river ? 100.0 : 0.0), (Level("bladder"), Level("hygiene")));
+        Assert.Equal(health, marina.Health); // #1150: sem rio nem água segue sujo, e a sujeira é risco de adoecer, não saúde perdida na hora
+        if (river) return;
+
+        home.Deposit(water, home.Members.Count + 2);
+        HomeLife.Hourly(world, marina, now);
+        Assert.Equal(100.0, Level("hygiene"));
+        Assert.Equal(home.Members.Count, home.Stock.GetValueOrDefault(water)); // a de beber fica
+        Assert.Equal(health, marina.Health);
     }
 
     [Fact]
