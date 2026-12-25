@@ -4,6 +4,7 @@ extends RefCounted
 
 const PortalDoor := preload("res://Scenes/multiverse/portal_door.gd")
 const Presentation := preload("res://Scenes/power/presentation.gd")
+const Room := preload("res://Scenes/power/power_room.gd")
 const ClockState := preload("res://Scenes/clock_state.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const AURA := {"id": "concentracao", "kind": "aura", "colors": ["#ffd27a", "#5b7fff", "#fff3d6"], "scale": 1.0, "intensity": 1.0, "noise": 0.4, "light": 1.2,
@@ -63,11 +64,15 @@ func dress(actor, step: String, force: float) -> void:
 ## Onde a passagem se abre: à frente do corpo até onde a parede deixa; sem espaço ali, para o lado com mais. Olha a vizinhança uma vez só.
 func spot(actor) -> Vector3:
 	var from := Vector2(actor.position.x, actor.position.z) / Grid.CELL
-	var walls: Array = app.player_neighborhood(from)[0].map(func(entry): return (entry[0] as Rect2).grow(Grid.units(GAP_M)))
+	var roof: Callable = app.world_view.npcs.powers.roof_at if actor.power != null and actor.power.climb != null and actor.power.climb.treading() else Callable()
+	var walls: Array = [] if roof.is_valid() else app.player_neighborhood(from)[0].map(func(entry): return (entry[0] as Rect2).grow(Grid.units(GAP_M)))
 	var ground = app.player_hud.body.ground if actor == app.player_actor() else null
-	var height := func(at: Vector2) -> float: # o andar da casa é plano
+	var height := func(at: Vector2) -> float: # o andar da casa é plano, no patamar do lote dela (#308)
 		if app.stage != null and app.stage.active:
-			return actor.position.y
+			return Room.at_of(actor).y
+		var tread: float = roof.call(Vector3(at.x, 0, at.y) * Grid.CELL) if roof.is_valid() else NAN # #953: de pé no telhado
+		if not is_nan(tread):
+			return tread
 		var y: float = app.world_view.ground_at(Vector3(at.x, 0, at.y) * Grid.CELL)
 		return Grid.lift_at(at.x * Grid.CELL, at.y * Grid.CELL) if is_nan(y) else y
 	var heading := Vector2(sin(actor.rotation.y), cos(actor.rotation.y))
