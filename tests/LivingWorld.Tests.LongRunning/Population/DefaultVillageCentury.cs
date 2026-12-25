@@ -194,7 +194,8 @@ public static class DefaultVillageCentury
                     Advance(1);
                     labor.SampleHour();
                 }
-                sick[m] += real.Infections.Where(i => i.Symptomatic).Select(i => i.Npc).Distinct().Count();
+                // #167: o que o frio favorece (o perfil da doença diz), também nas cepas novas; a diarreia de verão tem a estação dela
+                sick[m] += real.Infections.Where(i => i.Symptomatic && real.FindDisease(i.Disease) is { ColdSensitivityPerC: > 0 }).Select(i => i.Npc).Distinct().Count();
                 if (observed) tally!.SampleMonth();
                 labor.SampleMonth();
             }

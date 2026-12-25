@@ -29,14 +29,14 @@ public class DefaultVillageCenturyTests
         Assert.All(DefaultVillageCentury.Runs, r => Assert.Equal(DefaultVillageCentury.CenturyYears + 1, r.Alive.Length));
     }
 
-    /// <summary>#167: no frio morre e adoece mais gente que no calor, por qualquer causa (diferença pareada por seed, 95%), e a vila não paga
+    /// <summary>#167: no frio morre mais gente que no calor, por qualquer causa, e adoece mais do que o frio favorece (diferença pareada por seed, 95%), e a vila não paga
     /// com fome.</summary>
     [Fact]
     public void Winter_kills_and_sickens_more_than_summer_and_almost_nobody_starves()
     {
         var runs = DefaultVillageCentury.Runs;
         long personYears = runs.Sum(r => r.Alive.Sum(a => (long)a));
-        string all = $"mortes por mês {ByMonth(r => r.DeathsByMonth!)}; doentes por mês {ByMonth(r => r.SickByMonth!)}; fome {runs.Sum(r => r.Starved)} em {personYears} pessoas-ano";
+        string all = $"mortes por mês {ByMonth(r => r.DeathsByMonth!)}; doentes do frio por mês {ByMonth(r => r.SickByMonth!)}; fome {runs.Sum(r => r.Starved)} em {personYears} pessoas-ano";
         Assert.True(Surplus(r => r.DeathsByMonth!) > 0, all);
         Assert.True(Surplus(r => r.SickByMonth!) > 0, all);
         Assert.All(runs, r => Assert.True(r.Alive.Min() > 0, all)); // nenhuma vila some
