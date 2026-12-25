@@ -492,7 +492,7 @@ public static class HomeFreight
     public static long TravelMs(WorldState world, HomeHaul haul, int cells) => Math.Max(1000, (long)(cells * world.Players.CellM / haul.Delivery.Mps * 1000));
 
     /// <summary>A rota do entregador de uma soleira a outra pela regra do chão do passo do jogador (a mesma busca do <c>Approach</c>); nula sem caminho.</summary>
-    public static List<CellCoord>? Path(WorldState world, Npc walker, CellCoord from, CellCoord to, IReadOnlySet<CellCoord>? blocked = null)
+    public static List<CellCoord>? Path(WorldState world, Npc walker, CellCoord from, CellCoord to, IReadOnlySet<CellCoord>? blocked = null, int maxSteps = int.MaxValue)
     {
         if (from == to) return [];
         var cache = new Dictionary<CellCoord, PlayerGround.Spot?>();
@@ -502,7 +502,7 @@ public static class HomeFreight
             return spot;
         }
 
-        return blocked is null ? PlayerWalk.Route(world, walker, 0, from, to, At) : PlayerWalk.Route(world, walker, 0, from, to, At, blocked);
+        return blocked is null && maxSteps == int.MaxValue ? PlayerWalk.Route(world, walker, 0, from, to, At) : PlayerWalk.Route(world, walker, 0, from, to, At, blocked, maxSteps);
     }
 
     /// <summary>O primeiro instante a partir de <paramref name="at"/> em que a loja <paramref name="shop"/> despacha (#281: o horário e os dias do tipo de lugar dela, em <c>Careers.places</c>; sem horário no dado, a qualquer hora).</summary>
