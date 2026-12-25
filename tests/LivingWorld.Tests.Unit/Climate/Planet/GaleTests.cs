@@ -135,6 +135,7 @@ public sealed class GaleTests
             while (BuildingGroundIndex.Covered(v.World, street)) street = new CellCoord(street.X + 1, street.Y);
             npc.ExitBuilding();
             npc.MoveTo(street, v.World.CurrentDate.TotalHours);
+            Assert.True(npc.Incarnate($"fora-{npc.Id.Value}").IsSuccess); // conduzida de verdade: sem isso ela acorda, decide e pode voltar para casa
             npc.SetControlledAction(ActionType.Idle);
         }
         v.Clock.Run(v.World, 1);

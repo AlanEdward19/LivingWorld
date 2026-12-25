@@ -162,7 +162,8 @@ public class CityPopulationQueryTests
     [Fact]
     public void Inequality_is_zero_when_every_materialized_wallet_is_equal()
     {
-        var world = ScenarioRunner.Create(seed: 5, initialPopulation: 2).World;
+        // #168: a moeda do começo difere de casa para casa; o teste precisa de bolsos iguais
+        var world = ScenarioRunner.Create(seed: 5, initialPopulation: 2, economyRules: ScenarioRunner.DefaultEconomyRules with { InitialCoin = null }).World;
         var city = new City(world.NextCityId(), new CellCoord(1, 1), 0, null, AggregatePopulationPool.Empty);
         world.AddCity(city);
         foreach (var npc in world.Npcs)

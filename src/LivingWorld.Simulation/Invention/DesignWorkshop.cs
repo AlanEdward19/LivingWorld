@@ -78,7 +78,7 @@ public static class DesignWorkshop
             var resource = new ResourceType(m.ResourceId);
             int unit = rules.UnitGramsOf(m.ResourceId);
             long units = (grams + unit - 1) / unit;
-            long fromHome = Math.Min(units, home.Stock.GetValueOrDefault(resource));
+            long fromHome = Math.Min(units, LivingWorld.Simulation.Economy.Circulation.HomeWaresSystem.SpareOf(world, home, resource));
             if (fromHome > 0) home.Withdraw(resource, fromHome);
             long bought = 0;
             if (units > fromHome && market is not null && market.Prices.TryGetValue(resource, out long price) && price > 0)

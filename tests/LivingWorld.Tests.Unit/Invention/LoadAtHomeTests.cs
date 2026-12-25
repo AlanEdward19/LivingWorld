@@ -33,7 +33,9 @@ public class LoadAtHomeTests
     /// <summary>Um adulto em casa, a casa longe da fonte, com três unidades do material de uma obra nas mãos.</summary>
     private static (WorldState World, WorldClock Clock, Npc Npc, Household Home) Loaded(bool setsDown = true)
     {
-        var (world, clock) = ScenarioRunner.Create(18, costWeights: ScenarioRunner.RegionalCostWeights, inventionRules: Rules(setsDown));
+        // #168: o jornal da obra atrai menos quem tem reserva em casa; com a moeda do começo repartida, esta gente tem poupança e não entra na turma
+        var (world, clock) = ScenarioRunner.Create(18, costWeights: ScenarioRunner.RegionalCostWeights, inventionRules: Rules(setsDown),
+            economyRules: ScenarioRunner.DefaultEconomyRules with { InitialCoin = null });
         var npc = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 20 && n.Household is { } h
                 && world.FindHousehold(h) is { IsHomeless: false } home && WaterFetch.SourceFor(world, home.Location) is { } s && s.Cell != home.Location)
             .OrderBy(n => n.Id.Value).First();

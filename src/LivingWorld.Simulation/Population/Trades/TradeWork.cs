@@ -44,7 +44,8 @@ internal static class TradeWork
     public static long? PaidHere(WorldState world, ProfessionType trade, Workplace shop) =>
         world.Trades is { } own && own.Trades.Any(t => t.ProfessionId == trade.Id)
             && world.EconomyCatalog.LocationTypeByProfession.TryGetValue(trade.Id, out int type) && type == shop.LocationType.Id
-            && world.EconomyRules.WageByProfession.TryGetValue(trade.Id, out long wage) ? wage : null;
+            && world.EconomyRules.WageByProfession.TryGetValue(trade.Id, out long wage)
+            ? (long)Math.Round(wage * (LivingWorld.Simulation.Economy.Labor.WageMarket.PmOf(world, shop) / 1000.0)) : null; // #170: o que ela paga hoje
 
     /// <summary>A pessoa vive da obra ou da água: fez dela as horas do mês no último mês contado ou neste.</summary>
     public static bool Sustains(WorldState world, Npc npc)
