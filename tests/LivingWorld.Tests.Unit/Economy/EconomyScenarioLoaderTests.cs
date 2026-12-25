@@ -113,6 +113,24 @@ public class EconomyScenarioLoaderTests
         Assert.Contains("Workplaces", result.Error);
     }
 
+    // #903
+    [Theory]
+    [InlineData("""{"Enabled":true}""", 0.0)]
+    [InlineData("""{"Enabled":true,"HiringPayrollMonths":2.5}""", 2.5)]
+    [InlineData("""{"Enabled":true,"HiringPayrollMonths":-1}""", null)]
+    [InlineData("""{"Enabled":true,"HiringPayrollMonths":"tres"}""", null)]
+    public void The_scenario_chooses_how_many_months_of_payroll_the_cash_must_pay_to_hire(string credit, double? months)
+    {
+        var root = ValidRoot();
+        root["Credit"] = JsonNode.Parse(credit);
+
+        var loaded = EconomyScenarioLoader.Load(root.ToJsonString());
+
+        Assert.Equal(months is not null, loaded.IsSuccess);
+        if (months is { } expected) Assert.Equal(expected, loaded.Value!.Rules.Credit!.HiringPayrollMonths);
+        else Assert.Contains("Credit.HiringPayrollMonths", loaded.Error);
+    }
+
     // AD-144: dono, ferramenta e regra de ofício são opcionais; sem eles o cenário carrega como antes.
     [Fact]
     public void Owner_tool_and_craft_rule_are_read_when_declared()

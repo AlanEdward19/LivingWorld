@@ -298,7 +298,7 @@ public sealed partial class BehaviorDecisionSystem
         if (candidate is not (ActionType.Work or ActionType.Idle or ActionType.Socialize) || !world.EconomyRules.Enabled
             || world.NeedsRules.Provisioning is { ChildHungerSendsShopper: false, DependentHungerSendsShopper: false } || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)
             || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home
-            || world.EconomyRules.FoodIn(home.Stock) >= 1) return false;
+            || world.EconomyRules.FoodIn(home.Stock) >= 1 || !KnowsHowToBuy(world, npc)) return false;
         var stages = world.LifeStageRules;
         if (stages.LifeStageOf(npc.AgeYears(world.CurrentDate)) is LivingWorld.Domain.Population.Body.LifeStage.Child) return false;
         var provisioning = world.NeedsRules.Provisioning;
@@ -310,12 +310,15 @@ public sealed partial class BehaviorDecisionSystem
             hungry = provisioning.ChildHungerSendsShopper && m.CurrentLocation == home.Location
                     && stages.LifeStageOf(m.AgeYears(world.CurrentDate)) is LivingWorld.Domain.Population.Body.LifeStage.Child
                 || provisioning.DependentHungerSendsShopper != false && (LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, m.Id) || world.Crime?.Court?.CustodyOf(m.Id.Value) is not null // #165: o preso come da despensa da casa e não vai à banca
-                    || !LivingWorld.Simulation.Crime.Theft.CanBuy(world, m, world.EconomyRules.FoodResourceId));
+                    || !KnowsHowToBuy(world, m) || !LivingWorld.Simulation.Crime.Theft.CanBuy(world, m, world.EconomyRules.FoodResourceId));
         }
 
         // só se há banca com comida que a carteira paga (sem ela, largar o trabalho não traz pão e a cidade parava de colher)
         return hungry && !HouseholdShopperOut(world, npc, home) && LivingWorld.Simulation.Crime.Theft.CanBuy(world, npc, world.EconomyRules.FoodResourceId);
     }
+
+    /// <summary>#168: o desenvolvimento dela alcança a compra? Sem ele, a carteira cheia não traz pão: a pessoa depende da casa como quem não tem moeda.</summary>
+    private static bool KnowsHowToBuy(WorldState world, Npc npc) => ConstrainByDevelopment(world, npc, ActionType.Buy) == ActionType.Buy;
 
     /// <summary>Alguém da casa (fora o próprio) está no mercado ou a caminho dele para comprar (AD-148).</summary>
     internal static bool HouseholdShopperOut(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household household)

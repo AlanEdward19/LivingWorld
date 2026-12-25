@@ -119,6 +119,15 @@ public sealed record TimeRules
         return (delta, Math.Max(1000.0 / Math.Max(1, FineTickRealMs), worldMsPerRealSecond / delta));
     }
 
+    /// <summary>#1163: o plano do tick com o mundo a <paramref name="percent"/>% do tempo: o mesmo número de ticks por segundo real, cada um com menos mundo, para
+    /// quem corre continuar a dirigir o corpo em cada curva.</summary>
+    public (int DeltaMs, double TicksPerSecond) SlowPlan(double percent)
+    {
+        double share = Math.Clamp(percent, 1, 100) / 100;
+        int delta = DivisorNear(FineTickRealMs * TimeScale * share, MaxStepMs);
+        return (delta, 1000.0 * TimeScale * share / delta);
+    }
+
     public static readonly TimeRules Default = new();
 
     /// <summary>O Δ de mundo do tick fino: <see cref="FineTickRealMs"/> × <see cref="TimeScale"/>, ajustado ao divisor da hora mais
@@ -131,7 +140,12 @@ public sealed record TimeRules
     /// <summary>#261: o Δ da velocidade, nunca acima de <paramref name="maxMs"/> (ainda um divisor da hora).</summary>
     public int FineDeltaMs(double speed, int maxMs)
     {
-        double wanted = Math.Clamp(FineTickRealMs * TimeScale * Math.Max(1.0, speed), 1, Math.Min(maxMs, WorldMillis.PerHour));
+        return DivisorNear(FineTickRealMs * TimeScale * Math.Max(1.0, speed), maxMs);
+    }
+
+    private static int DivisorNear(double ms, int maxMs)
+    {
+        double wanted = Math.Clamp(ms, 1, Math.Min(maxMs, WorldMillis.PerHour));
         int best = 1;
         double bestGap = double.MaxValue;
         for (int d = 1; (long)d * d <= WorldMillis.PerHour; d++)

@@ -70,7 +70,7 @@ public class PackBlockCoverageTests
         ["InitialPantryPerMember"] = new("7"),
         ["InitialWalletPerNpc"] = new("77"),
         ["Venture"] = new("""{"LocationTypeIds":[1]}"""),
-        ["Credit"] = new("""{"Enabled":true}"""),
+        ["Credit"] = new("""{"Enabled":true,"HiringPayrollMonths":2}"""),
         ["Recipes"] = new("""{"91":{"Inputs":{},"Outputs":{"91":3},"RequiresCellResource":null,"MaxWorkersPerCycle":2}}"""),
         ["MarketLocationTypeIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["CraftLocationTypeIds"] = new("[4]", Invalid: "[\"x\"]"),

@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Realtime;
@@ -136,6 +137,12 @@ public static partial class PowerMobility
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is null) return;
         if (ExtraordinaryLocomotion.Resolve(world, npc).HasModifier) ExtraordinaryLocomotion.TryPayMovementCosts(world, npc, ctx.CurrentTick, ctx);
         PaySprint(world, ctx, npc, tripMs);
+        if (world.Players.Fast is null || SprintOf(world, npc) is not { } sprint || tripMs <= 0) return; // #1163
+        double meters = sprint.Mps * tripMs / 1000;
+        HighSpeed.Exert(world, npc, sprint.Mps, meters);
+        if (npc.TravelLegTo is not { } to || FlightPlan(world, npc, npc.TravelOrigin, to) is not null) return;
+        var cells = TripCells(world, npc, npc.TravelOrigin, to);
+        HighSpeed.Passed(world, ctx, npc, cells.Take((int)Math.Ceiling(meters / world.Players.CellM) + 1).ToList(), sprint.Mps);
     }
 
     /// <summary>A altura agora (m) de quem viaja voando: a do ponto do caminho em que está.</summary>

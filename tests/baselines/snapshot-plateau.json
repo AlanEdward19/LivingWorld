@@ -80,6 +80,11 @@
       "SlopePerYear": 0.00069,
       "SlopeError": 0.0005
     },
+    "DayLabour": {
+      "BytesPerAlive": 6.6,
+      "SlopePerYear": 0.00189,
+      "SlopeError": 0.00208
+    },
     "DiseaseRules": {
       "BytesPerAlive": 39.1,
       "SlopePerYear": 2E-05,

@@ -115,6 +115,9 @@ const TASK_WAKE_TEXT := {"golpe": "Um golpe interrompeu o tempo acelerado.", "fo
 var body_sex: Variant = null ## #593: o sexo do corpo conduzido, como a ficha do motor o diz (0 mulher, 1 homem); nulo até a primeira leitura
 var _wake_shown := "" ## #593: o aviso de despertar em tela (some sozinho)
 var time_view: Dictionary = {}
+var world_scale := 1.0 ## #1163: quanto do tempo de todos o mundo anda agora (o poder de quem corre)
+var run_mps := 0.0 ## #1164: m/s de mundo da corrida que o motor deu (0 andando)
+var scale_heard := Callable() ## (escala, instante do motor em ms)
 var world_rate := 0.0 ## #241: ms de mundo por ms real do ritmo em vigor, como o motor o diz no relógio (0 = ainda não sei)
 var hours_per_day := 24
 var rhythm_label: Label
@@ -297,6 +300,7 @@ func apply_time(view: Dictionary) -> void:
 	growth_row.apply(view, is_active)
 	_note_dangers(view.get("danger"))
 	_note_lodging(view.get("lodging"))
+	_note_home(view.get("homeNotice"))
 	var reason := String(view.get("lastWakeReason", "")) if view.get("lastWakeReason") != null else ""
 	if _wake_status_until_ms > 0 and Time.get_ticks_msec() >= _wake_status_until_ms:
 		_wake_status_until_ms = 0
@@ -363,6 +367,18 @@ func _note_lodging(lodging: Variant) -> void:
 	if id != _lodging_id and id != -1:
 		held_warning.emit(String(lodging.get("text", "")))
 	_lodging_id = id
+
+
+## #171: a família tem de sair da casa: o aviso é dito quando chega e na última semana, e o prazo fica na barra enquanto o corpo está livre.
+func _note_home(notice: Variant) -> void:
+	home_notice = notice if notice is Dictionary and is_active else {}
+	var stage := -1
+	if not home_notice.is_empty():
+		stage = 0 if float(home_notice.get("remainingMs", 0)) > HOME_LAST_WEEK_MS else 1
+	if stage > _home_stage:
+		held_warning.emit(String(home_notice.get("text", "")))
+	_home_stage = stage
+	_show_busy(float(Time.get_ticks_msec()))
 
 
 ## #908: "Ana morreu de sede. Você não controla mais Ana.", pela causa que o motor diz; "" se a morte não é deste corpo.
@@ -1982,7 +1998,7 @@ func _search_over() -> void:
 
 func _time_scale() -> float:
 	var base := float(time_view.get("timeScale", 1.0)) if time_view.get("timeScale") != null else 1.0
-	return base * float(maxi(1, speed_now())) # #260: com 2× ou 3× o mundo anda mais por segundo real
+	return base * world_scale * float(maxi(1, speed_now())) # #260: com 2× ou 3× o mundo anda mais por segundo real
 
 
 ## O ritmo do relógio do motor (`hours_per_second` do status): quanto do mundo passa por segundo real agora. O mundo acelera para a
@@ -2081,7 +2097,8 @@ func _show_busy(now: float) -> void:
 	if busy.active():
 		frame.set_busy(busy.text(now), busy.fraction(now))
 	else:
-		frame.set_busy(String(custody.get("text", "")), float(custody.get("progress", 0.0)))
+		var why := custody if not custody.is_empty() else home_notice # #171: preso vem antes do prazo da casa
+		frame.set_busy(String(why.get("text", "")), float(why.get("progress", 0.0)))
 
 
 func _busy_ended() -> void:
@@ -2181,6 +2198,9 @@ func interrupt() -> void:
 			busy_changed.emit("", 0.0)
 	_stopping = false
 
+const HOME_LAST_WEEK_MS := 7.0 * 24 * 3600 * 1000
+var home_notice := {} ## #171: o aviso de despejo do motor (`text`, `remainingMs`, `progress`); vazio = nenhum
+var _home_stage := -1 ## o que já foi dito dele: -1 nada, 0 que chegou, 1 a última semana
 var custody := {} ## #165: preso, em asilo ou escondido, como o motor disse na pose (`text`, `remainingMs`, `progress`); vazio = livre
 var combat := CombatView.new() ## #234: recarga, guarda, alcance e último golpe recebido, como o motor disse
 var _guard_shown := "" ## a guarda que o app já mostra no corpo (para avisar só quando muda)
@@ -2206,6 +2226,12 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 		frame.set_ground(pose.get("ground")) # #238: o chão sob o corpo e o que atrasa o passo, como o motor diz
 	if pose.has("fx"):
 		var server := Vector2(float(pose.fx), float(pose.fy))
+		var heard := float(pose.worldScale) if pose.get("worldScale") != null else 1.0
+		if heard != world_scale:
+			world_scale = heard
+			if scale_heard.is_valid():
+				scale_heard.call(heard, float(pose.get("atMs", 0)))
+		run_mps = float(pose.get("speedMps", 0.0)) if pose.get("running") == true else 0.0
 		var scale := _time_scale()
 		_cell_meters = float(pose.get("cellMeters", 1.5))
 		speed_cells = float(pose.get("speedMps", 0.0)) / maxf(_cell_meters, 0.01) * scale
