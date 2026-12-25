@@ -91,6 +91,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.OrphanTakenIn] = "Uma criança sem família foi acolhida por um adulto",
             [WorldEventKind.ServiceBegan] = "Um jovem foi servir na casa de outra família",
             [WorldEventKind.ServiceEnded] = "Um jovem deixou a casa em que servia",
+            [WorldEventKind.EngagementStrained] = "Alguém cobrou o casamento que não chega",
             [WorldEventKind.DowryPaid] = "Os pais deram o dote do casamento",
             [WorldEventKind.UnionEnded] = "Um casal se separou",
             [WorldEventKind.AffairStarted] = "Uma pessoa casada começou um caso",
@@ -225,7 +226,8 @@ public static class LivingEventPresentationCatalog
     public static string Describe(WorldEventKind kind) =>
         Labels.GetValueOrDefault(kind, "Um acontecimento foi registrado");
 
-    public static string Describe(Fact fact) => Describe(fact.Kind, TownHistory.SeriesOf(fact));
+    public static string Describe(Fact fact) =>
+        LivingWorld.Simulation.Population.Family.EngagementText.OfEvent(fact.Kind, fact.Payload) ?? Describe(fact.Kind, TownHistory.SeriesOf(fact));
 
     /// <summary>O fato que resume o ano de uma cidade (#827) fala de muita gente; o do dia, de uma pessoa. Sem a contagem: ela é a verdadeira.</summary>
     public static string Describe(WorldEventKind kind, string? milestone) => milestone switch

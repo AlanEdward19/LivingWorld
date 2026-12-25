@@ -91,6 +91,7 @@ public static class CausalPolicy
         WorldEventKind.CourtshipStarted, WorldEventKind.CourtshipRejected,
         WorldEventKind.DiseaseEmerged, WorldEventKind.DiseaseIntroduced, // #166: a mudança sorteada e a mão de quem solta
         WorldEventKind.AffairStarted, WorldEventKind.VocationChosen, WorldEventKind.UnwedPregnancy,
+        WorldEventKind.EngagementStrained, // #1186: a paciência de quem espera
         WorldEventKind.ServiceBegan, // #192: a decisão do jovem de servir em outra casa
         WorldEventKind.ResourceLost, WorldEventKind.Minted, WorldEventKind.Destroyed,
         WorldEventKind.Trade, WorldEventKind.BookLost, WorldEventKind.DesignSold, WorldEventKind.ProfitDrawn, WorldEventKind.VentureFounded,

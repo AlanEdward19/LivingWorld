@@ -298,6 +298,7 @@ func apply_time(view: Dictionary) -> void:
 	_note_dangers(view.get("danger"))
 	_note_lodging(view.get("lodging"))
 	_note_home(view.get("homeNotice"))
+	_note_engagement(view.get("engagement"))
 	var reason := String(view.get("lastWakeReason", "")) if view.get("lastWakeReason") != null else ""
 	if _wake_status_until_ms > 0 and Time.get_ticks_msec() >= _wake_status_until_ms:
 		_wake_status_until_ms = 0
@@ -376,6 +377,14 @@ func _note_home(notice: Variant) -> void:
 		held_warning.emit(String(home_notice.get("text", "")))
 	_home_stage = stage
 	_show_busy(float(Time.get_ticks_msec()))
+
+
+## #1186: quem espera o casamento pergunta, cobra, se magoa, dá o ultimato e desiste: cada degrau é dito uma vez, quando chega.
+func _note_engagement(notice: Variant) -> void:
+	var said := "%s %s" % [notice.get("npcId", 0), notice.get("stage", "")] if notice is Dictionary and is_active else ""
+	if said != "" and said != _engagement_said:
+		held_warning.emit(String(notice.get("text", "")))
+	_engagement_said = said
 
 
 ## #908: "Ana morreu de sede. Você não controla mais Ana.", pela causa que o motor diz; "" se a morte não é deste corpo.
@@ -2183,6 +2192,7 @@ func interrupt() -> void:
 const HOME_LAST_WEEK_MS := 7.0 * 24 * 3600 * 1000
 var home_notice := {} ## #171: o aviso de despejo do motor (`text`, `remainingMs`, `progress`); vazio = nenhum
 var _home_stage := -1 ## o que já foi dito dele: -1 nada, 0 que chegou, 1 a última semana
+var _engagement_said := "" # #1186: o último degrau já dito de quem espera o casamento
 var custody := {} ## #165: preso, em asilo ou escondido, como o motor disse na pose (`text`, `remainingMs`, `progress`); vazio = livre
 var combat := CombatView.new() ## #234: recarga, guarda, alcance e último golpe recebido, como o motor disse
 var _guard_shown := "" ## a guarda que o app já mostra no corpo (para avisar só quando muda)

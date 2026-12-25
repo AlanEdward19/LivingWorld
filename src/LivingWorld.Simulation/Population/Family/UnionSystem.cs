@@ -97,7 +97,7 @@ public sealed class UnionSystem : ISimulationSystem
         if (clamped != self.Union.Grievance) self.SetUnion(self.Union with { Grievance = clamped });
     }
 
-    private static bool IsPoor(WorldState world, Npc member)
+    internal static bool IsPoor(WorldState world, Npc member)
     {
         if (member.Household is not { } id || world.FindHousehold(id) is not { } home) return true;
         long floor = world.FamilyRules.ConceptionResourceFloor.GetValueOrDefault(world.EconomyRules.FoodResourceId);

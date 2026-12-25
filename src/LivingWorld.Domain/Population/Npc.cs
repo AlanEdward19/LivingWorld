@@ -840,8 +840,10 @@ public sealed class Npc
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
-        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, ServiceState? service = null, SocialFather? socialFather = null)
+        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, ServiceState? service = null, SocialFather? socialFather = null,
+        EngagementState? engagement = null)
     {
+        Engagement = engagement;
         Service = service;
         SocialFather = socialFather;
         CultureValues = cultureValues;
@@ -1814,6 +1816,17 @@ public sealed class Npc
     /// <summary>Quem o cria sem ser o pai de sangue (#173). Nulo = ninguém: omitido do snapshot.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SocialFather? SocialFather { get; private set; }
+
+    /// <summary>A espera pelo casamento com quem um jogador conduz, e como acabou (#1186). Nulo = nunca esperou: omitido do snapshot.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EngagementState? Engagement { get; private set; }
+
+    public void SetEngagement(EngagementState? state)
+    {
+        if (ReferenceEquals(Engagement, state)) return;
+        Engagement = state;
+        TouchCanonical();
+    }
 
     public void SetSocialFather(SocialFather? father)
     {

@@ -494,6 +494,7 @@ public class UnionLifeTests
         Home(world, groom);
         bride.StartCourtship(groom.Id);
         groom.StartCourtship(bride.Id);
+        world.GetOrCreateRelationship(new RelationshipKey(bride.Id, groom.Id), 0).CopyAxesFrom(Relationship.FromAxes(80, 80, 50, 0, 0)); // #1186: ama, e por isso espera
         Assert.True(groom.Incarnate("alan").IsSuccess);
         var ctx = Ctx(world);
         ctx.ScheduleEvent(ctx.CurrentTick + 240, CourtshipSystem.SystemName, $"{bride.Id.Value}|{groom.Id.Value}");
@@ -526,6 +527,7 @@ public class UnionLifeTests
         bride.StartCourtship(groom.Id);
         groom.StartCourtship(bride.Id);
         Assert.True(groom.Incarnate("alan").IsSuccess);
+        world.GetOrCreateRelationship(new RelationshipKey(bride.Id, groom.Id), 0).CopyAxesFrom(Relationship.FromAxes(50, 50, 50, 0, 0)); // #1186: gosta o bastante para a espera ficar no centro da faixa
         if (both) Assert.True(bride.Incarnate("bia").IsSuccess);
         var ctx = Ctx(world);
         ctx.ScheduleEvent(ctx.CurrentTick + 24, CourtshipSystem.SystemName, $"{bride.Id.Value}|{groom.Id.Value}");
@@ -538,7 +540,7 @@ public class UnionLifeTests
         clock.Run(world, 2 * Calendar.HoursPerMonth);
 
         Assert.Equal(both ? ((NpcId?)groom.Id, (NpcId?)bride.Id) : (null, null), (bride.CourtingWith, groom.CourtingWith));
-        Assert.Equal(both ? 0 : 1, sink.Events.Count(e => e.Kind == WorldEventKind.CourtshipRejected && e.Payload == $"SemResposta|{bride.Id.Value}|{groom.Id.Value}"));
+        Assert.Equal(both ? 0 : 1, sink.Events.Count(e => e.Kind == WorldEventKind.CourtshipRejected && e.Payload == $"SemResposta|{bride.Id.Value}|{groom.Id.Value}|{bride.Engagement?.Motive}"));
         Assert.Equal(!both, bride.Psyche?.Memories.Any(m => m.Kind == LifeEventKind.Separated && m.Other == groom.Id.Value) == true);
     }
 
@@ -593,6 +595,7 @@ public class UnionLifeTests
         Home(world, groom);
         bride.StartCourtship(groom.Id);
         groom.StartCourtship(bride.Id);
+        world.GetOrCreateRelationship(new RelationshipKey(bride.Id, groom.Id), 0).CopyAxesFrom(Relationship.FromAxes(50, 50, 50, 0, 0));
         Assert.True(groom.Incarnate("alan").IsSuccess);
         Assert.True(bride.Incarnate("bia").IsSuccess);
         var ctx = Ctx(world);

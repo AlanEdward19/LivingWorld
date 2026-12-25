@@ -689,4 +689,8 @@ public enum WorldEventKind
 
     /// <summary>#192: os pais deram o dote no casamento — payload: <c>quemDáId|filhoId|cônjugeId|moedas</c>.</summary>
     DowryPaid,
+
+    /// <summary>#1186: quem espera o casamento perguntou, cobrou, magoou-se, deu o ultimato ou desistiu — payload:
+    /// <c>quemEsperaId|quemNãoRespondeId|degrau (EngagementStage)|diasEsperados</c>, e na desistência o motivo (EngagementMotive).</summary>
+    EngagementStrained,
 }

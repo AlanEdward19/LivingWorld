@@ -91,6 +91,7 @@ public class PackBlockCoverageTests
         ["Marriage"] = new("""{"Common":{"UsualAgeWomen":19}}""", "\"Marriage.Common.UsualAgeWomen\""),
         ["Kin"] = new("""{"ServeFromAge":10}"""),
         ["SmallChild"] = new("""{"UntilAgeYears":4}"""),
+        ["Engagement"] = new("""{"LoyaltyWeight":0.4}"""),
         ["Disease"] = new("""{"Enabled":true,"Diseases":[{"Id":91,"ContagionPerContactDay":0.2,"Lethality":0.1,"DurationDays":5,"ImmunityDays":10}]}"""),
         ["Climate"] = new("""{"Enabled":true,"Weather":{"Planet":{"DayHours":30}}}"""),
         ["Theft"] = new("""{"Enabled":false}"""),

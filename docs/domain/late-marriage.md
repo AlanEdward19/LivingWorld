@@ -19,7 +19,7 @@ Tudo em `MarriageCustom` (`FamilyRules.Marriage`; nulo = desligado, mundo idênt
 - **Ano ruim** (`LeanYearWeight`): o celeiro comum curto tira vontade de casar. Ver "O estoque comum".
 
 O casal que se quer mas ainda não pode espera prometido até `BetrothalMonths`; depois desiste (`CourtshipRejected`, `SemMeios` ou
-`NaoQuerCasar`). A gravidez que obriga a casar passa por cima, como antes (AD-139).
+`NaoQuerCasar`). Quem espera por uma pessoa conduzida por jogador tem [paciência própria](engagement.md). A gravidez que obriga a casar passa por cima, como antes (AD-139).
 
 ## Serviço em casa alheia
 `ServiceSystem` (mensal; a contratação é uma feira por ano, antes do namoro). O jovem solteiro que a casa cheia, a falta de

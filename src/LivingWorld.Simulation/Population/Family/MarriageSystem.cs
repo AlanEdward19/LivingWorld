@@ -17,6 +17,7 @@ public static class MarriageSystem
         MarriageMeans.PayDowries(world, ctx, spouseA, spouseB); // #192
         foreach (var spouse in new[] { spouseA, spouseB })
         {
+            spouse.SetEngagement(null); // #1186: a espera acabou
             ServiceSystem.End(world, ctx, spouse, "casou"); // sai da casa em que servia pela dele: a despensa de lá não é sua
             if (spouse.Household is { } own && world.FindHousehold(own) is { } left) ServiceSystem.Dismiss(world, ctx, left, "casa-acabou", spouse.Id);
         }

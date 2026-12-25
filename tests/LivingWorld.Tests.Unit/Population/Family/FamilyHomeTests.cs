@@ -1,12 +1,10 @@
 using LivingWorld.Domain.Cities.Buildings;
-using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Economy.Circulation;
 using LivingWorld.Simulation.Economy.Tenure;
 using LivingWorld.Simulation.Population.Family;

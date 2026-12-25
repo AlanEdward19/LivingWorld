@@ -67,16 +67,18 @@ public static class LlmContextAssembler
 
         var p = npc.Personality;
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
+        var (relation, speaker) = SpeakerRelation(world, npc);
         return new NpcDialogueState(
             npc.Health, worst.Level <= UrgentSatisfaction ? worst.Name : null,
             affection, trust, p.Agreeableness, p.Extroversion, p.Altruism,
-            SpeakerRelation(world, npc), world.CurrentDate.Hour, world.CurrentDate.Calendar.HoursPerDay,
+            relation, world.CurrentDate.Hour, world.CurrentDate.Calendar.HoursPerDay,
             Activity: npc.CurrentAction?.ToString(),
             Mood: LivingWorld.Simulation.Objects.MoodMechanic.EmotionOf(world, npc, world.CurrentDate.TotalMilliseconds)?.Name,
             Illness: IllnessOf(world, npc),
             HasHome: home is not null,
             AtHome: home is not null && home.Location == npc.CurrentLocation,
-            Symptoms: SymptomsOf(world, npc, world.CurrentDate.TotalMilliseconds));
+            Symptoms: SymptomsOf(world, npc, world.CurrentDate.TotalMilliseconds),
+            Betrothal: LivingWorld.Simulation.Population.Family.EngagementText.Said(world, npc, speaker));
     }
 
     /// <summary>#320: abaixo disto o sintoma quase não se sente e não entra na fala; daqui a <see cref="StrongSymptom"/>, leve; daí a
@@ -117,19 +119,21 @@ public static class LlmContextAssembler
         return felt;
     }
 
-    /// <summary>#260: o laço de quem fala com o NPC. Quem fala é um jogador, que conduz um corpo (<see cref="Npc.ControllerId"/>): cônjuge, pai ou mãe,
-    /// filho ou filha, lidos do estado da família; nulo se o corpo de quem fala não é da família do NPC.</summary>
-    private static string? SpeakerRelation(WorldState world, Npc npc)
+    /// <summary>#260: o laço de quem fala com o NPC. Quem fala é um jogador, que conduz um corpo (<see cref="Npc.ControllerId"/>): cônjuge, noivo (#1186), pai ou mãe,
+    /// filho ou filha, lidos do estado da família, e que corpo é; nulo se o corpo de quem fala não é da família do NPC.</summary>
+    private static (string? Relation, long? Body) SpeakerRelation(WorldState world, Npc npc)
     {
         foreach (var other in world.Npcs)
         {
             if (!other.IsAlive || other.ControllerId is null || other.Id == npc.Id) continue;
-            if (npc.Spouse == other.Id) return "spouse";
-            if (npc.MotherId == other.Id || npc.FatherId == other.Id) return "parent";
-            if (other.MotherId == npc.Id || other.FatherId == npc.Id) return "child";
+            if (npc.Spouse == other.Id) return ("spouse", other.Id.Value);
+            if (npc.CourtingWith == other.Id) return ("betrothed", other.Id.Value);
+            if (npc.Engagement is { Over: true } past && past.With == other.Id.Value) return (null, other.Id.Value);
+            if (npc.MotherId == other.Id || npc.FatherId == other.Id) return ("parent", other.Id.Value);
+            if (other.MotherId == npc.Id || other.FatherId == npc.Id) return ("child", other.Id.Value);
         }
 
-        return null;
+        return (null, null);
     }
 
     /// <summary>Mesmo funil, para o caso de uso de narrativa — a LLM só

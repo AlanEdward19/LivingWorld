@@ -404,7 +404,8 @@ public class MigrationSystemTests
         if (conducted) Assert.True(owner.Incarnate("jogador").IsSuccess);
         world.TitleBook.Add(new LivingWorld.Simulation.Economy.Tenure.HomeTitle
         {
-            Building = house.Value, City = destination.Id.Value,
+            Building = house.Value,
+            City = destination.Id.Value,
             Owner = conducted ? owner.Id.Value : LivingWorld.Simulation.Economy.Tenure.HomeTitle.Commune,
         });
 

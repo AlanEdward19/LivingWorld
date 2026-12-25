@@ -73,6 +73,10 @@ public sealed record FamilyRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public KinRules? Kin { get; init; }
 
+    /// <summary>A paciência de quem espera o casamento (#1186). Nulo = o padrão (<see cref="EngagementRules.Default"/>), que não é gravado.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public EngagementRules? Engagement { get; init; }
+
     /// <summary>Gestação, resguardo e velhice na rotina da casa (#151). Nulo = desligado (padrão; omitido do snapshot e do hash).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public HouseholdCareRules? Care { get; init; }

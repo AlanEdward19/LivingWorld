@@ -104,11 +104,24 @@ public sealed class CourtshipSystem : ISimulationSystem
         }
 
         // #923: o namoro já vinha quando um jogador assumiu um dos dois: o casamento espera, mês a mês, até ele soltar o corpo; quem ninguém conduz
-        // desiste depois de alguns meses, contados só enquanto há um lado livre esperando. Os meses de espera vão no próprio evento (o terceiro campo), sem estado novo na pessoa
+        // desiste quando a paciência dele acaba (#1186), contada só enquanto há um lado livre esperando
         if (a.ControllerId is not null || b.ControllerId is not null)
         {
             int waited = parts.Length > 2 ? int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0;
             var waiting = a.ControllerId is null ? a : b.ControllerId is null ? b : null;
+            var patience = world.FamilyRules.Engagement ?? EngagementRules.Default;
+            if (patience.Enabled)
+            {
+                if (waiting is null) { EngagementPatience.Pause(a); EngagementPatience.Pause(b); }
+                else if (EngagementPatience.Review(world, ctx, patience, waiting, waiting == a ? b : a, waited * world.Calendar.DaysPerMonth))
+                {
+                    a.EndCourtship();
+                    b.EndCourtship();
+                    return;
+                }
+                ctx.ScheduleEvent(ctx.CurrentTick + (long)patience.ReviewDays * world.Calendar.HoursPerDay, Name, evt.Payload);
+                return;
+            }
             if (waiting is null || waited < world.FamilyRules.Unions.EngagementWaitMonths)
             {
                 ctx.ScheduleEvent(ctx.CurrentTick + world.Calendar.HoursPerMonth, Name, FormattableString.Invariant($"{parts[0]}|{parts[1]}|{(waiting is null ? waited : waited + 1)}") + (parts.Length > 3 ? "|" + parts[3] : ""));
