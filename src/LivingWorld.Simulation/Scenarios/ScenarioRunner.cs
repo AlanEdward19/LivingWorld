@@ -497,7 +497,10 @@ public static partial class ScenarioRunner
         var (world, clock) = Create(seed,
             diseaseRules: scenario == DiseaseEvolutionOff ? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null } : null,
             populationRules: scenario is ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultPopulationRules with { Transitions = null } : null,
-            familyRules: scenario is HouseholdCareOff or ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultFamilyRules with { Care = null } : null);
+            familyRules: scenario is HouseholdCareOff or ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultFamilyRules with { Care = null } : null,
+            climateRules: scenario == "default" ? null : LivingWorld.Domain.Climate.ClimateRules.Default,
+            wildlifeRules: scenario == "default" ? null : LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
+            agricultureRules: scenario == "default" ? null : LivingWorld.Domain.Economy.AgricultureRules.Default); // #167
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }
