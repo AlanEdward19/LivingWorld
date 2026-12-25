@@ -264,6 +264,14 @@ public sealed record PlayerRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? RetaliateWindupMsValue { get; init; }
 
+    /// <summary>#1191: o impacto move o corpo; nulo (o padrão, fora do JSON) = o golpe só tira saúde.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BodyImpactRules? Impact { get; init; }
+
+    /// <summary>#1163: a física e a percepção de quem corre muito acima de uma pessoa; nulo (o padrão, fora do JSON) = a corrida por poder de antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public FastBodyRules? Fast { get; init; }
+
     [System.Text.Json.Serialization.JsonIgnore] public bool CombatOn => Enabled && (CombatTiming ?? true);
     [System.Text.Json.Serialization.JsonIgnore] public double StrikeReachM => StrikeReachMeters ?? 2.2;
     [System.Text.Json.Serialization.JsonIgnore] public int StrikeCooldownMs => StrikeCooldownMsValue ?? 900;

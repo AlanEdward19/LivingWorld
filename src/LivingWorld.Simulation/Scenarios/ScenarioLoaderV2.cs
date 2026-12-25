@@ -200,6 +200,10 @@ public static class ScenarioLoaderV2
                 return Result<(WorldState, WorldClock)>.Fail("Players.Possession.PursuitMinutesValue: deve ficar entre 1 e 60");
             if (players?.Possession.SightingMinutesValue is < 1 or > 1440) // #1059
                 return Result<(WorldState, WorldClock)>.Fail("Players.Possession.SightingMinutesValue: deve ficar entre 1 e 1440");
+            if (players?.Impact?.Validate() is { } unfit) // #1191
+                return Result<(WorldState, WorldClock)>.Fail(unfit);
+            if (players?.Fast?.Validate(players.Impact is not null) is { } wrong) // #1163
+                return Result<(WorldState, WorldClock)>.Fail(wrong);
             world.UsePlayers(players);
         }
 

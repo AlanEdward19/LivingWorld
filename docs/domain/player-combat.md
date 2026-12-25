@@ -75,3 +75,4 @@ Campo **opcional** (omitido sem briga, sem custo no delta): `retaliate`, `flee`,
   próprio e nenhum número; recusa só o som neutro e o motivo do motor em aviso discreto.
 - **HUD**: barra fina de recarga sob a mira, palavra "Guarda", anel de alcance (`reach_ring.gd`) quando a mira está numa pessoa.
 
+- **Impulso e queda** (golpe forte, estouro, batida, vento): [impact-and-speed.md](impact-and-speed.md).

@@ -91,6 +91,9 @@ public static class PossessionTreatment
     /// <summary>Na cadeia, no asilo, no esconderijo ou num cativeiro: não sai dali, nem alguém entra para tratar.</summary>
     internal static bool Held(WorldState world, Npc npc) => world.Crime is { AnyHeld: true } crime && crime.Holds(npc.Id.Value);
 
+    /// <summary>Sem sentidos ou no chão por um impacto (#1191): o ritual não o põe de pé.</summary>
+    private static bool Down(WorldState world, Npc npc) => Fainting.Down(npc) || Impacts.Down(world, npc);
+
     internal static bool Possessed(WorldState world, Npc body) =>
         body.ControllerId is not null || Extraordinary.Mechanics.ControlMechanic.PossessingPower(world, body) is not null;
 
@@ -110,7 +113,7 @@ public static class PossessionTreatment
     /// <summary>Pode largar o que faz agora: acordado, no mapa, sem tarefa do corpo que o prenda e dono de si e solto.</summary>
     private static bool Free(WorldState world, Npc npc) =>
         npc.IsAlive && npc.ControllerId is null && npc.CurrentAction is not (ActionType.Sleep or ActionType.Travel) && npc.BodyTask is null or { Auto: true }
-        && !CareerWork.IsAway(world, npc) && !Visits.Holds(world, npc) && !Extraordinary.Mechanics.ControlMechanic.IsPossessed(world, npc) && !Held(world, npc);
+        && !CareerWork.IsAway(world, npc) && !Visits.Holds(world, npc) && !Extraordinary.Mechanics.ControlMechanic.IsPossessed(world, npc) && !Held(world, npc) && !Impacts.Down(world, npc);
 
     /// <summary>Quem mais sabe tratar na cidade e está livre agora; <c>Known</c>: há alguém que saiba, livre ou não.</summary>
     internal static (Npc? Healer, bool Known) FindHealer(WorldState world, PossessionRite rules, Npc body)
@@ -154,7 +157,9 @@ public static class PossessionTreatment
     private static void Begin(WorldState world, TickContext ctx, PossessionRite rules, RiteCase rite, Npc? seeker, Npc body, long now)
     {
         if (world.FindNpc(new NpcId(rite.Healer)) is not { IsAlive: true } healer || seeker is not { IsAlive: true } || healer.City != body.City
-            || Held(world, healer) || Held(world, seeker) || Held(world, body)) // preso no caminho: não chega
+            || Held(world, healer) || Held(world, seeker) || Held(world, body) // preso no caminho: não chega
+            || healer.BodyTask?.Action != Action || seeker.ControllerId is null && seeker.BodyTask?.Action != Action // caiu, foi arremessado ou largou: também não
+            || Down(world, seeker) || Down(world, body))
         {
             Release(world, rite, now);
             Wait(world, ctx, rite, now + WorldMillis.PerHour);
@@ -180,7 +185,7 @@ public static class PossessionTreatment
     private static void Finish(WorldState world, TickContext ctx, PossessionRite rules, RiteCase rite, Npc? seeker, Npc body, long now)
     {
         var healer = world.FindNpc(new NpcId(rite.Healer));
-        if (healer is not { IsAlive: true } || Held(world, healer) || Held(world, body)) { End(world, ctx, rules, rite, Stopped, now); return; }
+        if (healer is not { IsAlive: true, BodyTask.Action: Action } || Held(world, healer) || Held(world, body)) { End(world, ctx, rules, rite, Stopped, now); return; }
         if (!Beside(world, healer, body)) { End(world, ctx, rules, rite, Escaped, now); return; }
 
         var skill = new SkillType(rules.Skill);

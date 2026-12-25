@@ -679,12 +679,19 @@ public enum WorldEventKind
     /// <summary>#171: a corte mandou pagar uma dívida em parcelas — payload: <c>emprestimoId|tomadorId|credor|saldo|parcela|decisão</c>.</summary>
     DebtJudged,
 
+    /// <summary>#1191: um impacto derrubou ou lançou alguém — payload: <c>npcId|quem empurrou (-1 = ninguém)|caido ou lancado|causa (golpe, disparo, estouro, corpo,
+    /// veiculo, vento, desabamento)|velocidade em cm/s|dano do choque|x|y|prédio em que bateu (-1 = nenhum)|1 se desmaiou</c>.</summary>
+    BodyThrown,
+
+    /// <summary>#1163: alguém viu passar quem corre rápido demais — payload: <c>quem viu|quem corria (-1 = só viu um rastro)|x|y|velocidade em m/s</c>.</summary>
+    StreakSeen,
+
     /// <summary>#208: quem concluiu possessão foi atrás de quem saiba tratar — payload: <c>quemProcuraId|corpoId|quemTrataId (-1 = a
     /// cidade não tem ninguém que saiba)</c>.</summary>
     RiteSought,
 
     /// <summary>#208: um ritual sobre quem se crê possuído acabou — payload: <c>quemTrataId|corpoId|quemChamouId|como</c> (como: fortaleceu,
     /// falhou, escapou = o corpo não ficou, material = não havia, paga = quem chamou não tinha, recusou = o jogador que conduz o corpo não quis,
-    /// interrompido = quem trata ou o corpo foi preso, ou quem trata morreu).</summary>
+    /// interrompido = quem trata ou o corpo foi preso, ou quem trata caiu ou morreu).</summary>
     RiteHeld,
 }
