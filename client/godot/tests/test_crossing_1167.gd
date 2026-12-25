@@ -13,6 +13,7 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const Glow := preload("res://Scenes/multiverse/passage_glow.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const Climb := preload("res://Scenes/power/power_climb.gd")
 const DAY := 86400000
 const MEANS := {"id": "fio-das-horas", "name": "Fio das horas", "jump": true, "cross": true}
 const STEPS := [{"step": "prepare", "ms": 8000, "costs": ["carrier.sleep:5"], "lightM": 12, "soundM": 0, "tremorM": 0},
@@ -358,6 +359,36 @@ func test_the_portal_opens_where_he_can_walk_in_and_not_up_the_bank() -> void:
 		check(far >= Glow.LEAST_M and absf(at.y - Grid.lift_at(at.x, at.z)) < 0.01, "a %.1f m e no chão" % far)
 		eq(absf(at.x - actor.position.x) < 0.01 and at.z > actor.position.z, rise < 1.0, "só a rampa deixa abrir à frente")
 	Grid.clear_hills()
+	app.queue_free()
+
+
+## Na casa de um lote alto o boneco é filho dela, e a altura dele é a do piso dela; no telhado, o chão é a telha, e além da beira não se entra andando.
+func test_the_portal_opens_on_the_floor_he_stands_on() -> void:
+	var app = await _play(_transport())
+	var actor = app.player_actor()
+	var glow := Glow.new(app)
+	var lot := Node3D.new()
+	app.add_child(lot)
+	lot.position.y = 2.5
+	actor.reparent(lot, false)
+	actor.position = Vector3(1.5, 0.2, 1.5) * Grid.CELL
+	actor.rotation.y = 0.0 # olha para +z
+	app.stage.active = true
+	eq(snappedf(glow.spot(actor).y, 0.001), snappedf(2.5 + 0.2 * Grid.CELL, 0.001), "dentro de casa, no piso do patamar dela")
+	app.stage.active = false
+	actor.reparent(app.world_view, false)
+	actor.position = Vector3(1.5, 0, 1.5) * Grid.CELL
+	Glow.PortalDoor.layer_of(app) # liga os poderes à cena
+	var powers = app.world_view.npcs.powers
+	powers.roof_at = func(at: Vector3) -> float: return 3.0 if at.z < 1.6 * Grid.CELL else NAN
+	eq(glow.spot(actor).y, 0.0, "ao lado da casa, no chão")
+	powers.brace(actor, 0.05)
+	actor.power.climb = Climb.new()
+	actor.power.climb.mode = Climb.ROOF
+	var at: Vector3 = glow.spot(actor)
+	eq(at.y, 3.0, "no telhado, na telha")
+	check(at.z < 1.6 * Grid.CELL and Vector2(at.x - actor.position.x, at.z - actor.position.z).length() / Grid.CELL * Grid.cell_meters >= Glow.LEAST_M, "sem passar da beira: %s" % at)
+	actor.power.climb = null
 	app.queue_free()
 
 
