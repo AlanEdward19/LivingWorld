@@ -157,8 +157,8 @@ public class Visits272Tests
         });
         RunToHour(world, clock, 15);
         var lucia = Who(world, "Dona Lúcia");
-        // #468: e com as mãos livres: na agenda de hoje, no primeiro instante com o jantar à mão, é ela quem o cozinha, e quem cozinha não decide visita
-        for (int i = 0; i < 40_000 && (!HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds) || Visit(world, lucia) is not null || lucia.BodyTask is { Auto: false }); i++)
+        // #468: e com as mãos livres: na agenda de hoje, no primeiro instante com o jantar à mão, é ela quem o cozinha, e quem cozinha não decide visita. #297: e já de volta do passeio da tarde, que pode acabar depois de o jantar ficar pronto
+        for (int i = 0; i < 40_000 && (!HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds) || Visit(world, lucia) is not null || lucia.BodyTask is { Auto: false } || LivingWorld.Simulation.Careers.CareerWork.IsAway(world, lucia)); i++)
         {
             if (Visit(world, lucia) is null) Home(world, lucia); // a visita da tarde, se houve, termina antes
             clock.Tick(world, Step);
@@ -166,6 +166,7 @@ public class Visits272Tests
 
         Assert.True(HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds), $"o jantar não chegou: hora {Hour(world)}");
         Assert.Null(Visit(world, lucia)); // a cena: em casa, sem visita em curso
+        Assert.False(LivingWorld.Simulation.Careers.CareerWork.IsAway(world, lucia), "ainda no passeio");
         lucia.SetSocial(45, world.CurrentDate.TotalHours);
         Home(world, lucia);
         bool went = Visits.TryDecide(world, Ctx(world), lucia, planned: true);
@@ -193,7 +194,7 @@ public class Visits272Tests
         var (world, clock, _) = Load();
         RunToHour(world, clock, 15);
         var lucia = Who(world, "Dona Lúcia");
-        RunUntil(world, clock, () => Visit(world, lucia) is null && lucia.BodyTask is not { Auto: false } && !HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds), 2 * 3_600_000L);
+        RunUntil(world, clock, () => Visit(world, lucia) is null && !LivingWorld.Simulation.Careers.CareerWork.IsAway(world, lucia) && lucia.BodyTask is not { Auto: false } && !HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds), 2 * 3_600_000L);
         lucia.SetSocial(45, world.CurrentDate.TotalHours);
         Home(world, lucia);
         foreach (var npc in world.Npcs.Where(n => n.Household != lucia.Household))
