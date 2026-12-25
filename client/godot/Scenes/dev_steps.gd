@@ -951,7 +951,7 @@ static func run(app: Node, steps: Array) -> void:
 						app.store.climate.weather = dressed
 					if light_args.size() > 2 and light_args[2] == "clear": # céu limpo e chão seco, nascer 6 h e pôr 18 h (mesma cena antes/depois)
 						var clear_sky: Dictionary = (app.store.climate.get("weather", {}) as Dictionary).duplicate()
-						clear_sky.merge({"now_c": 18.0}) # mundo cujo clima ainda não chegou
+						clear_sky.merge({"now_c": 18.0, "feels_c": 18.0, "min_c": 12.0, "max_c": 22.0, "mm": 0.0, "wind": 0.0, "daylight": 12.0, "wet_pm": 0, "lost_days": 0}) # mundo cujo clima ainda não chegou
 						clear_sky.merge({"precipitation": "none", "intensity": "", "storm": false, "ground": "dry", "snow_cm": 0.0, "frost": false, "sunrise": 6.0, "sunset": 18.0}, true)
 						app.store.climate.weather = clear_sky
 						app.store.climate_regions = []
