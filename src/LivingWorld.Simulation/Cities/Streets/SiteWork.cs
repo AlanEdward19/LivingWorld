@@ -387,7 +387,7 @@ public static class SiteWork
         for (int i = crew.Count - 1; i >= 0; i--)
         {
             var npc = world.FindNpc(new NpcId(crew[i]));
-            if (npc is { IsAlive: true } && npc.Employer is null && OfferValue(world, npc, site) >= rules.SiteJoinMin / 2.0) continue;
+            if (npc is { IsAlive: true } && npc.Employer is null && (LivingWorld.Simulation.Players.BodyCare.IsOwn(npc) || OfferValue(world, npc, site) >= rules.SiteJoinMin / 2.0)) continue; // #955: o personagem próprio só sai se o jogador quer
             string why = npc is not { IsAlive: true } ? "morto" : npc.Employer is not null ? "emprego" : "saiu";
             ctx.LogEvent(WorldEventKind.SiteWorkLeft, $"{crew[i]}|{site.Label}|{why}", sourceSystem: SourceSystem);
             crew.RemoveAt(i);
@@ -408,9 +408,41 @@ public static class SiteWork
                     ctx.LogEvent(WorldEventKind.SiteWorkJoined, $"{npc.Id.Value}|{site.Label}|{(long)Math.Round(value * 100)}", sourceSystem: SourceSystem);
                 }
             }
-            if (crew.Count < target) Raise(world, ctx, site);
+            if (crew.Count < target)
+            {
+                foreach (var driven in LivingWorld.Simulation.Players.LifeOfferActs.DrivenOf(world))
+                    if (Tempts(world, driven, site)) LivingWorld.Simulation.Players.LifeOfferActs.AskSite(world, driven, site);
+                Raise(world, ctx, site);
+            }
         }
         if (changed) Touch(world);
+    }
+
+    /// <summary>#955: a obra tentaria este conduzido, se ele fosse um morador (paga mais que o emprego dele, ou ele está sem emprego)?</summary>
+    private static bool Tempts(WorldState world, Npc npc, WorkSite site)
+    {
+        var rules = world.StreetRules;
+        if (npc.City != new CityId(site.CityId) || WorkOf(world, npc) is not null || !Economy.Labor.Daily.DayWork.IsAdult(world, npc)) return false;
+        double offerDay = rules.WageBidding ? PavingDecision.DayWage(world) * site.OfferPm / 1000.0 : 0;
+        if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay)) return false;
+        return OfferValue(world, npc, site) >= rules.SiteJoinMin;
+    }
+
+    /// <summary>#955: quem um jogador conduz entra na obra que aceitou; o motivo, se ela já não o quer.</summary>
+    internal static string? Join(WorldState world, TickContext ctx, Npc npc, string label)
+    {
+        foreach (var site in Sites(world))
+        {
+            if (site.Label != label || site.CityId != npc.City.Value) continue;
+            if (site.Crew.Count >= CrewTarget(world, site)) return "a obra já tem gente bastante";
+            if (WorkOf(world, npc) is not null) return "você já trabalha numa obra";
+            if (npc.Employer is { } employer) Quit(world, ctx, npc, employer, site);
+            site.Crew.Add(npc.Id.Value);
+            Touch(world);
+            ctx.LogEvent(WorldEventKind.SiteWorkJoined, $"{npc.Id.Value}|{site.Label}|0", sourceSystem: SourceSystem);
+            return null;
+        }
+        return "a obra já acabou";
     }
 
     /// <summary>Quem da cidade aceita hoje o jornal desta obra e não está noutra; nulo se ninguém.</summary>
@@ -424,7 +456,7 @@ public static class SiteWork
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (npc.City != cityId || index.ContainsKey(npc.Id.Value) || index.ContainsKey(-npc.Id.Value - 1)) continue;
-            if (npc.ControllerId is not null && npc.Employer is not null) continue; // #923: largar o emprego pela obra é de quem conduz
+            if (npc.ControllerId is not null && (npc.Employer is not null || LivingWorld.Simulation.Players.BodyCare.IsOwn(npc))) continue; // #923, #955: largar o emprego pela obra é de quem conduz (e, no personagem próprio, entrar nela)
             if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay)) continue;
             double value = OfferValue(world, npc, site);
             if (value >= rules.SiteJoinMin) (willing ??= []).Add((value, npc));

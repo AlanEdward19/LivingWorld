@@ -192,6 +192,7 @@ public sealed partial class MultiverseService
                 if (own) world.FindNpc(mine)!.MarkPlayerCharacter(player);
                 _players.Embody(player, mine, mode);
             }
+            _simulation.ReleaseCareHold(); // #1187: atravessar é uma ordem. Se o corpo chega em perigo, o mundo novo avisa e para de novo
             registry.Append("entered", [from, id], "");
             Persist(registry);
             return body;

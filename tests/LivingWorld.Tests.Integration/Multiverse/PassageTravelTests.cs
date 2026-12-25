@@ -145,6 +145,35 @@ public class PassageTravelTests
         Assert.Null(host.World.Multiverse!.Ongoing);
     }
 
+    /// <summary>#1187 com #1166: o perigo do corpo para o tempo no meio da passagem. Ela espera onde estava, o tempo solto a leva até o fim, e do outro lado ninguém chega num mundo parado.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Time_held_for_the_body_in_danger_neither_loses_nor_locks_the_passage(bool ordered)
+    {
+        using var host = new MultiverseHost(rules: Rules(), powers: Powers("multiverse.jump:3600"));
+        host.Live(6);
+        var me = Embodied(host);
+        var home = host.Library.CurrentId;
+        Assert.True(host.Service.Jump(3 * DayMs, true, "A volta", Player, host.Service.VoyagerOf(Player)).Ok);
+        Go(host, 1000);
+        me.SetThirst(3, host.World.CurrentDate.TotalHours);
+        host.Simulation.Cycle(host.Players);
+        Assert.True(host.Simulation.HeldForCare && host.Simulation.PlayerPaused(host.World));
+        Assert.Equal("prepare", host.Service.Passages(Player)!.Mine!.Step);
+        if (ordered)
+        {
+            Assert.True(host.Gateway.Execute(Player, new PlayerCommandRequest(PlayerCommandKind.Speed, Speed: 1)).Ok);
+            Assert.False(host.Simulation.PlayerPaused(host.World));
+            Assert.Equal("prepare", host.Service.Passages(Player)!.Mine!.Step); // soltar o tempo não a interrompe
+        }
+        Go(host, 15_000);
+        Assert.NotEqual(home, host.Library.CurrentId);
+        Assert.False(host.Simulation.HeldForCare || host.Simulation.PlayerPaused(host.World));
+        host.Simulation.Cycle(host.Players);
+        Assert.True(host.Simulation.HeldForCare); // a sede veio junto: o mundo novo avisa por si
+    }
+
     [Fact]
     public void Player_goes_through_to_the_universe_they_chose()
     {

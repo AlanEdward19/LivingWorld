@@ -189,7 +189,7 @@ public sealed class MutualAidSystem : ISimulationSystem
         {
             long missing = target - recipient.Wallet.Amount;
             if (missing <= 0) return;
-            if (donor.Id == recipient.Id) continue;
+            if (donor.Id == recipient.Id || donor.ControllerId is not null) continue; // #1088: a carteira de quem um jogador conduz só abre por ordem dele
 
             // quem não sabe comprar não guarda reserva para si (AD-191): a moeda só alimenta na mão de quem compra
             long keep = IsGrown(world, donor) && !(keepNothingIfCannotBuy && !CanBuy(world, donor)) ? dailyCostPerPerson * NeedyWalletDays : 0;
@@ -251,7 +251,7 @@ public sealed class MutualAidSystem : ISimulationSystem
         {
             if ((deficit <= 0 && (moneyBuysFood || foodNeed <= 0)) || considered >= MaxCandidatesPerHousehold) break;
             if (memberIds.Contains(helperId)) continue;
-            if (world.FindNpc(helperId) is not { IsAlive: true } helper) continue;
+            if (world.FindNpc(helperId) is not { IsAlive: true, ControllerId: null } helper) continue; // #1088: dar é escolha de quem conduz ("Emprestar", a despensa)
             var stage = world.LifeStageRules.LifeStageOf(helper.AgeYears(world.CurrentDate));
             bool kin = kinAid ? IsKinOf(world, helper, members) : ClosenessTo(world, helper, members) >= 1.0;
             // parente idoso (avô, avó) também socorre a casa dos seus; quem não é parente, só o adulto
@@ -347,7 +347,7 @@ public sealed class MutualAidSystem : ISimulationSystem
             var house = near[i].House;
             Npc? helper = null;
             foreach (var id in house.Members.OrderBy(m => m.Value))
-                if (!memberIds.Contains(id) && world.FindNpc(id) is { IsAlive: true } m && IsGrown(world, m)) { helper = m; break; }
+                if (!memberIds.Contains(id) && world.FindNpc(id) is { IsAlive: true } m && IsGrown(world, m) && !LivingWorld.Simulation.Players.BodyCare.IsOwn(m)) { helper = m; break; }
             if (helper is null || (only is not null && helper != only)) continue; // #187: só quem acabou de ouvir
             if (!LivingWorld.Simulation.Invention.Messages.Knows(world, ctx, household, recipient, helper, out long? heard)) continue; // #187: o vizinho longe também precisa ser avisado
             long spare = house.Stock.GetValueOrDefault(food) - Math.Max(1, house.Members.Count) * (long)reserveDays;
@@ -381,7 +381,7 @@ public sealed class MutualAidSystem : ISimulationSystem
         {
             if (need <= 0) break;
             if (only is not null && helperId != only.Id) continue; // #187: quem acabou de ouvir
-            if (memberIds.Contains(helperId) || world.FindNpc(helperId) is not { IsAlive: true } helper || !IsGrown(world, helper)) continue;
+            if (memberIds.Contains(helperId) || world.FindNpc(helperId) is not { IsAlive: true } helper || !IsGrown(world, helper) || LivingWorld.Simulation.Players.BodyCare.IsOwn(helper)) continue;
             if (helper.Household is not { } origin || origin == household.Id || asked.Contains(origin)
                 || world.FindHousehold(origin) is not { IsHomeless: false } from) continue;
             double closeness = IsKinOf(world, helper, members) ? 1.0 : ClosenessTo(world, helper, members);
@@ -421,7 +421,7 @@ public sealed class MutualAidSystem : ISimulationSystem
         {
             if (need <= 0) break;
             if (only is not null && helperId != only.Id) continue; // #187: quem acabou de ouvir
-            if (memberIds.Contains(helperId) || world.FindNpc(helperId) is not { IsAlive: true } helper || !IsGrown(world, helper)) continue;
+            if (memberIds.Contains(helperId) || world.FindNpc(helperId) is not { IsAlive: true } helper || !IsGrown(world, helper) || LivingWorld.Simulation.Players.BodyCare.IsOwn(helper)) continue;
             if (helper.Household is not { } origin || origin == household.Id || !sentFrom.Add(origin)
                 || world.FindHousehold(origin) is not { } from) { continue; }
             long spare = from.Stock.GetValueOrDefault(water) - Math.Max(1, from.Members.Count) * (long)WaterAidReserveDays;

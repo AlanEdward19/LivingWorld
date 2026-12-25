@@ -122,6 +122,7 @@ public static class CausalPolicy
         WorldEventKind.IncursionStage, WorldEventKind.IncursionEnded, WorldEventKind.RefugeesArrived, // #691: a causa está no registro do multiverso
         WorldEventKind.PossessionExpelled, WorldEventKind.PossessionSuspected, WorldEventKind.PossessionConcluded, // AD-197f: a conduta e a vontade
         WorldEventKind.PossessionConfronted,
+        WorldEventKind.LifeProposalMade, WorldEventKind.LifeProposalAnswered, // #955: a pergunta a quem conduz e a resposta dele
         WorldEventKind.HouseSold, WorldEventKind.ChildAbandoned, // AD-197d: ordem de quem conduz o corpo
     ];
 

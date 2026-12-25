@@ -71,6 +71,7 @@ public static partial class Crossing
         }
 
         Passages.Drop(world, npc.Id); // #1166: levado no meio dela, não a retoma quando voltar; só quem sai do jogo a deixa esperando
+        LifeOffers.Left(world, ctx, npc); // #955: quem propôs, ou quem ia responder, fica para trás
         PlayerAway.Leave(world, ctx, npc);
         state.CameBack(npc.Id); // uma ausência antiga da mesma pessoa já não diz nada
         state.Left(new AbsentPerson(npc.Id, crossing, toSeed, capsule.LeftAtMs, capsule.Coin, capsule, inAddedRoom));

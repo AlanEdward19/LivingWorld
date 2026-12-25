@@ -27,6 +27,7 @@ public sealed class PersistentWorldRunner(
     private long _inheritedLimit, _lastBlock; // #690: base da mãe vale até o diff passar de metade dela; 0 = base própria
     private IReadOnlySet<long>? _inheritedCold;
     private Frozen? _pending;
+    private long? _savedTick; // o instante que este objeto deixou ou leu por último no banco; nulo = nenhum, ou a gravação falhou
     private IReadOnlyList<WorldEvent> _unsaved = []; // de uma gravação que o banco recusou: vão na próxima
 
     /// <summary>Uma gravação congelada numa fronteira: o bloco, os hashes e o arquivo frio ainda sendo codificados, e tudo o mais que a
@@ -174,6 +175,7 @@ public sealed class PersistentWorldRunner(
     private void Refused(IReadOnlyList<WorldEvent> events)
     {
         _base = null;
+        _savedTick = null;
         _unsaved = events;
     }
 
@@ -195,6 +197,7 @@ public sealed class PersistentWorldRunner(
                 Refused(ready.Events);
                 throw;
             }
+            _savedTick = ready.Tick;
             LastEventBytes = ready.EventBytes;
             if (ready.Cold is { } cold) coldTier!.Write(cold);
             if (line is not null && ready.Instants is { } rules && InstantGrid.IsMonthTurn(ready.Calendar, ready.Tick))
@@ -229,6 +232,12 @@ public sealed class PersistentWorldRunner(
         }
     }
 
+    /// <summary>O último instante no banco é o de <paramref name="tick"/> e foi este objeto que o deixou ou leu? Falso se a gravação falhou ou se outra, mais nova, chegou lá.</summary>
+    public bool IsAt(long tick)
+    {
+        lock (_repositoryGate) return _pending is null && _savedTick == tick && line?.Repository.LatestTick(branch) == tick;
+    }
+
     /// <summary>As próximas gravações deste ramo continuam a partir de <paramref name="restored"/>.</summary>
     public WorldState Adopt(RestoredWorld restored)
     {
@@ -237,6 +246,7 @@ public sealed class PersistentWorldRunner(
             CommitPending();
             _unsaved = []; // o mundo volta ao que está no disco
             _diffsSinceBase = 0;
+            _savedTick = restored.World.CurrentDate.TotalHours;
             _base = restored.Base;
             _inheritedLimit = restored.InheritedLimit;
             _lastBlock = restored.LastBlock;

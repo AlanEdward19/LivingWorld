@@ -22,26 +22,42 @@ public sealed partial class MultiverseService
     /// <summary>O universo que era o aberto e acaba ao lado do refúgio. <paramref name="Known"/>: o que a última virada dele ainda deve ao registro.</summary>
     private sealed record Leaving(Guid Id, WorldState World, BufferingWorldEventSink Sink, List<Action> Known);
 
-    private readonly Dictionary<Guid, Near> _ready = [];
+    private const int MaxReady = 2; // o outro lado da colisão e o refúgio: é o que o fim de um universo usa. Cada um pesa como o mundo aberto
+
+    private readonly List<Near> _ready = []; // do mais antigo ao mais novo
     private Leaving? _ending;
 
     /// <summary>Mais um pronto: quem precisar dele segue deste mesmo mundo. Montar outro do disco só daria à coleta de memória mais mil pessoas para copiar, com todos parados.</summary>
     private void Ready(Near near)
     {
-        _ready[near.Id] = near;
+        _ready.RemoveAll(n => n.Id == near.Id);
+        if (_ready.Count == MaxReady) _ready.RemoveAt(0); // o que está pronto há mais tempo sai: relido do disco, é o mesmo
+        _ready.Add(near);
         Stand(_ending);
     }
 
+    /// <summary>Os que estão montados agora, para os testes.</summary>
+    public IReadOnlyList<(Guid Id, WorldState World)> Mounted { get { lock (_library.Gate) return [.. _ready.Select(n => (n.Id, n.World))]; } }
+
     private void Forget(Guid id)
     {
-        if (_ready.Remove(id)) Stand(_ending);
+        if (_ready.RemoveAll(n => n.Id == id) > 0) Stand(_ending);
+    }
+
+    /// <summary>O pronto de <paramref name="id"/>, se ainda é o que está salvo: com a gravação falhada, ou outra mais nova no disco, vale o disco. Nulo = monte-o.</summary>
+    private Near? ReadyOf(Guid id)
+    {
+        if (_ready.Find(n => n.Id == id) is not { } near) return null;
+        if (_library.IsSaved(id, near.World)) return near;
+        Forget(id);
+        return null;
     }
 
     private void Stand(Leaving? leaving, bool forget = false)
     {
         if (forget) _ready.Clear();
         _ending = leaving;
-        _library.HoldOpen([.. _ready.Keys, leaving?.Id]); // o arquivo deles não fecha: é nele que o fim se grava
+        _library.HoldOpen([.. _ready.Select(n => (Guid?)n.Id), leaving?.Id]); // o arquivo deles não fecha: é nele que o fim se grava
     }
 
     /// <summary>Outro mundo foi montado do disco para <paramref name="id"/>, ou ele abriu: o que estava pronto já não é o de agora.</summary>
@@ -149,8 +165,8 @@ public sealed partial class MultiverseService
             if (Registry() is not { } registry || Boarding(registry) is not { } record || record.Id != incursionId) return;
             var (from, world, rules, book) = (registry.ActiveId, _host.Current, RulesHere(), registry.Incursions!);
             var to = Both(record) ? ShelterOf(registry, record.Id)!.Id : record.Other(from);
-            if (!_ready.ContainsKey(to)) Ready(new Near(to, _library.LoadDormant(to), new BufferingWorldEventSink())); // o processo caiu depois da véspera: monta de novo o que ela tinha deixado pronto
-            var (_, refuge, news) = _ready[to];
+            if (ReadyOf(to) is null) Ready(new Near(to, _library.LoadDormant(to), new BufferingWorldEventSink())); // o processo caiu depois da véspera: monta de novo o que ela tinha deixado pronto
+            var (_, refuge, news) = ReadyOf(to)!;
             var clock = _clockFor(refuge); // antes de alguém partir: se falhar, nada mudou
             var old = new Leaving(from, world, new BufferingWorldEventSink(), known);
             Stand(old);
@@ -368,7 +384,7 @@ public sealed partial class MultiverseService
         lock (_library.Gate)
         {
             until = Midnight(registry.Find(to.Value)!.SimulatedToMs, DayMs(here.World));
-            if (_ready.TryGetValue(to.Value, out var near) && near.World.CurrentDate.TotalMilliseconds >= until) return;
+            if (ReadyOf(to.Value) is { } near && near.World.CurrentDate.TotalMilliseconds >= until) return;
         }
         PayDebt(registry, to.Value, until, stopping: false);
     }

@@ -164,6 +164,12 @@ public sealed partial class SavedWorldLibrary
     /// <summary>#691: um universo parado foi montado do disco: outra cópia dele que ainda estivesse na memória já não vale. Chamado com o <see cref="Gate"/>.</summary>
     internal Action<Guid>? Adopted { get; set; }
 
+    /// <summary>#691: <paramref name="world"/>, montado na memória, ainda é o que está salvo de <paramref name="id"/>?</summary>
+    public bool IsSaved(Guid id, WorldState world)
+    {
+        lock (Gate) return id != _current && _info.ContainsKey(id) && Open(id).Runner.IsAt(world.CurrentDate.TotalHours);
+    }
+
     /// <summary>O mundo gravado de um universo parado, montado à parte.</summary>
     public WorldState LoadDormant(Guid id)
     {

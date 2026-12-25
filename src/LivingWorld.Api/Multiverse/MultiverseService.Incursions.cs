@@ -427,7 +427,7 @@ public sealed partial class MultiverseService
         SnapshotBlocks? blocks = null;
         lock (_library.Gate)
         {
-            if (!_ready.TryGetValue(id, out near)) blocks = _library.ReadBlocks(id) ?? throw new InvalidDataException("este universo não tem instante gravado");
+            if ((near = ReadyOf(id)) is null) blocks = _library.ReadBlocks(id) ?? throw new InvalidDataException("este universo não tem instante gravado");
             _library.KeepOpen(id);
             Forget(id); // enquanto vive, ninguém abre este mundo pela metade
         }
@@ -512,7 +512,7 @@ public sealed partial class MultiverseService
         if (!opened.Ok) throw new InvalidDataException(opened.Error);
         var (id, world, _) = opened.Value!;
         BufferingWorldEventSink sink;
-        lock (_library.Gate) sink = _ready.GetValueOrDefault(id)?.Sink ?? new BufferingWorldEventSink();
+        lock (_library.Gate) sink = ReadyOf(id)?.Sink ?? new BufferingWorldEventSink();
         return new Place(registry, id, world, ContextOf(world, sink), () => SaveDormant(id, world, sink));
     }
 

@@ -206,6 +206,43 @@ public class ImpactTests
         Assert.True(a.Service.Walk(a.World, "alan", 1, 0).IsSuccess);
     }
 
+    /// <summary>#1187: largar o corpo no ar ou no chão não prende ninguém. A pessoa possuída cai, levanta e volta à própria vida, e quem o jogador
+    /// passa a conduzir atende na hora.</summary>
+    [Theory]
+    [InlineData("soltar", false)]
+    [InlineData("soltar", true)]
+    [InlineData("sair", false)]
+    [InlineData("sair", true)]
+    [InlineData("trocar", false)]
+    [InlineData("trocar", true)]
+    public void Leaving_the_body_in_the_air_or_on_the_ground_leaves_nobody_stuck(string how, bool landed)
+    {
+        var a = Arena();
+        var o = Clearing(a, 20, 7);
+        var from = new CellCoord(o.X + 2, o.Y + 3);
+        a.ClearOutdoors(from, 60);
+        Place(a.World, a.Hero, from);
+        Place(a.World, a.Other, new CellCoord(o.X, o.Y));
+        a.Hero.SetBody(1.75, 70, 30);
+        a.Fast(0);
+        Push(a, a.Hero, 1, 0, a.Hero.Weight * 7);
+        var thrown = a.Hero.Combat!.Thrown!;
+        a.Fast(landed ? (int)(thrown.LandMs - thrown.StartMs) + 100 : 100);
+        Assert.True(Impacts.Down(a.World, a.Hero));
+        Assert.Equal(landed, a.Hero.Combat!.Thrown!.Landed);
+
+        if (how == "trocar") Assert.True(a.Service.Switch(a.World, a.Other.Id, "alan").IsSuccess);
+        else if (how == "soltar") Assert.True(a.Service.ReleaseDead(a.World, "alan").IsSuccess);
+        else Assert.True(a.Service.Logout(a.World, "alan").IsSuccess);
+        if (how == "trocar") Assert.True(a.Service.Walk(a.World, "alan", 1, 0).IsSuccess);
+        a.Fast((int)(thrown.UpMs - thrown.StartMs) + 500);
+
+        Assert.Null(a.Hero.ControllerId);
+        Assert.Null(a.Hero.Combat?.Thrown);
+        Assert.False(PowerCombat.IsHeld(a.World, a.Hero));
+        Assert.True(a.Hero.IsAlive);
+    }
+
     [Fact]
     public void Who_is_thrown_lets_go_of_sleep_and_of_who_it_held_and_the_thrown_body_knocks_who_is_in_the_way()
     {
