@@ -7,7 +7,7 @@ const Pose := preload("res://Scenes/body_pose.gd")
 
 const NAMES: Array[String] = ["charge", "fire", "cast", "fly", "hover", "glide", "swing", "land", "dash"]
 const AIRBORNE: Array[String] = ["fly", "hover", "glide", "swing"] ## sem pé no chão: as pernas seguem o tronco
-const RATE := {"charge": 11.0, "fire": 26.0, "cast": 26.0, "fly": 9.0, "hover": 8.0, "glide": 8.0, "swing": 10.0, "land": 34.0, "dash": 14.0} ## 1/s: a pressa de chegar ao alvo
+const RATE := {"charge": 11.0, "fire": 26.0, "cast": 26.0, "fly": 9.0, "hover": 8.0, "glide": 8.0, "swing": 10.0, "land": 34.0, "dash": 14.0, "climb": 20.0} ## 1/s: a pressa de chegar ao alvo
 const LAND_S := 0.95 ## a aterrissagem inteira: bate, segura, levanta
 const SOLE := Pose.ANKLE_H
 const HIP_Y := Pose.CHILD_HIP_Y ## #592: os alvos abaixo são os do corpo de perna curta; `_on_legs` leva-os à perna de quem faz a pose

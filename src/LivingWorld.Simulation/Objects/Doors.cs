@@ -45,6 +45,14 @@ internal static class Doors
 
     public static int StateOf(WorldState world, PlanDoors rules, long building, int floor, WallEdge edge, bool front) => MarkOf(world, building, floor, edge)?.State ?? StartOf(rules, front);
 
+    /// <summary>#722: a porta de dentro está fechada (ou trancada) agora; sem a regra de portas no cenário, aberta até alguém a marcar.</summary>
+    public static bool InnerIsShut(WorldState world, long building, int floor, WallEdge edge) =>
+        (MarkOf(world, building, floor, edge)?.State ?? (Rules(world) is { } rules ? StartOf(rules, front: false) : Open)) != Open;
+
+    /// <summary>#722: a porta da rua está fechada (ou trancada) agora; sem a regra de portas no cenário, aberta até alguém a marcar.</summary>
+    public static bool FrontIsShut(WorldState world, Building building) =>
+        FrontOf(building) is not { } front || (MarkOf(world, building.Id.Value, 0, front)?.State ?? (Rules(world) is { } rules ? StartOf(rules, front: true) : Open)) != Open;
+
     private static bool Set(WorldState world, PlanDoors rules, long building, int floor, WallEdge edge, bool front, int state, long who, string why, long nowMs) =>
         world.SetDoor(new DoorMark { Building = building, Floor = floor, Ax = edge.A.X, Ay = edge.A.Y, Bx = edge.B.X, By = edge.B.Y, State = state, Who = who, Why = why, SinceMs = nowMs }, StartOf(rules, front));
 
