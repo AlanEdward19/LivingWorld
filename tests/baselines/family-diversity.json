@@ -8,161 +8,161 @@
       "Seed": 1,
       "VitalityDifference": -0.013111174985044716,
       "OpennessDifference": -0.036478591624398815,
-      "MinimumVitalityCv": 0.25713185703046887,
-      "MinimumAlive": 98,
-      "FinalAlive": 188
+      "MinimumVitalityCv": 0.2715497220293772,
+      "MinimumAlive": 97,
+      "FinalAlive": 177
     },
     {
       "Seed": 2,
       "VitalityDifference": 0.022300828026979302,
       "OpennessDifference": 0.0037405555012648417,
-      "MinimumVitalityCv": 0.30501011991603566,
+      "MinimumVitalityCv": 0.2911762030818047,
       "MinimumAlive": 98,
-      "FinalAlive": 191
+      "FinalAlive": 183
     },
     {
       "Seed": 3,
       "VitalityDifference": 0.004682265714800016,
       "OpennessDifference": 0.0036931393413872637,
-      "MinimumVitalityCv": 0.2669179802951396,
-      "MinimumAlive": 88,
-      "FinalAlive": 205
+      "MinimumVitalityCv": 0.26483202787012594,
+      "MinimumAlive": 53,
+      "FinalAlive": 57
     },
     {
       "Seed": 4,
       "VitalityDifference": -0.010946162733447118,
       "OpennessDifference": 0.0051337031577413095,
-      "MinimumVitalityCv": 0.28223585368105897,
-      "MinimumAlive": 84,
-      "FinalAlive": 180
+      "MinimumVitalityCv": 0.26383345845362227,
+      "MinimumAlive": 76,
+      "FinalAlive": 100
     },
     {
       "Seed": 5,
       "VitalityDifference": -0.029508733793076336,
       "OpennessDifference": 0.02379168847595492,
-      "MinimumVitalityCv": 0.28451440414850565,
-      "MinimumAlive": 94,
-      "FinalAlive": 199
+      "MinimumVitalityCv": 0.29311630528839416,
+      "MinimumAlive": 90,
+      "FinalAlive": 175
     },
     {
       "Seed": 6,
       "VitalityDifference": 0.01254239192141482,
       "OpennessDifference": -0.002447956406396945,
-      "MinimumVitalityCv": 0.25721951377426433,
-      "MinimumAlive": 97,
-      "FinalAlive": 190
+      "MinimumVitalityCv": 0.30118944185217505,
+      "MinimumAlive": 93,
+      "FinalAlive": 96
     },
     {
       "Seed": 7,
       "VitalityDifference": 0.0071784155464182375,
       "OpennessDifference": -0.03014912154925764,
-      "MinimumVitalityCv": 0.2961440664667477,
-      "MinimumAlive": 90,
-      "FinalAlive": 216
+      "MinimumVitalityCv": 0.31614344769703245,
+      "MinimumAlive": 49,
+      "FinalAlive": 49
     },
     {
       "Seed": 8,
       "VitalityDifference": -0.02936995159788497,
       "OpennessDifference": -0.04070761816560142,
-      "MinimumVitalityCv": 0.27737350416781587,
-      "MinimumAlive": 95,
-      "FinalAlive": 196
+      "MinimumVitalityCv": 0.24054837728077103,
+      "MinimumAlive": 76,
+      "FinalAlive": 120
     },
     {
       "Seed": 9,
       "VitalityDifference": 0.0027167783136978763,
       "OpennessDifference": 0.00040417781459756164,
-      "MinimumVitalityCv": 0.31869458943506657,
-      "MinimumAlive": 93,
-      "FinalAlive": 209
+      "MinimumVitalityCv": 0.25094036078582277,
+      "MinimumAlive": 83,
+      "FinalAlive": 121
     },
     {
       "Seed": 10,
       "VitalityDifference": -0.0048328337036005475,
       "OpennessDifference": -0.02750273127918129,
-      "MinimumVitalityCv": 0.31278117923922805,
-      "MinimumAlive": 94,
-      "FinalAlive": 201
+      "MinimumVitalityCv": 0.29087903446206725,
+      "MinimumAlive": 92,
+      "FinalAlive": 211
     },
     {
       "Seed": 11,
       "VitalityDifference": 0.0008181294752979684,
       "OpennessDifference": -0.008957199021651707,
-      "MinimumVitalityCv": 0.3086839727461151,
-      "MinimumAlive": 94,
-      "FinalAlive": 202
+      "MinimumVitalityCv": 0.3028414740982238,
+      "MinimumAlive": 93,
+      "FinalAlive": 191
     },
     {
       "Seed": 12,
       "VitalityDifference": -0.009231671230098493,
       "OpennessDifference": 0.03259343555274696,
-      "MinimumVitalityCv": 0.2901348839707504,
-      "MinimumAlive": 99,
-      "FinalAlive": 207
+      "MinimumVitalityCv": 0.28840948235527863,
+      "MinimumAlive": 97,
+      "FinalAlive": 161
     },
     {
       "Seed": 13,
       "VitalityDifference": 0.039200692072829835,
       "OpennessDifference": -0.019479270590304743,
-      "MinimumVitalityCv": 0.3383368104596129,
-      "MinimumAlive": 98,
-      "FinalAlive": 180
+      "MinimumVitalityCv": 0.3176400732886393,
+      "MinimumAlive": 99,
+      "FinalAlive": 161
     },
     {
       "Seed": 14,
       "VitalityDifference": -0.012112760105234766,
       "OpennessDifference": 0.030680004278631046,
-      "MinimumVitalityCv": 0.31768083070541997,
-      "MinimumAlive": 92,
-      "FinalAlive": 186
+      "MinimumVitalityCv": 0.2679871646159746,
+      "MinimumAlive": 83,
+      "FinalAlive": 153
     },
     {
       "Seed": 15,
       "VitalityDifference": 0.017115365279048222,
       "OpennessDifference": 0.0013531666432557987,
-      "MinimumVitalityCv": 0.25479184420594253,
-      "MinimumAlive": 65,
-      "FinalAlive": 189
+      "MinimumVitalityCv": 0.22422156265731244,
+      "MinimumAlive": 63,
+      "FinalAlive": 87
     },
     {
       "Seed": 16,
       "VitalityDifference": 0.01483340031602881,
       "OpennessDifference": 0.0036822196120289696,
-      "MinimumVitalityCv": 0.289028280565036,
-      "MinimumAlive": 90,
-      "FinalAlive": 198
+      "MinimumVitalityCv": 0.2918272810298634,
+      "MinimumAlive": 80,
+      "FinalAlive": 136
     },
     {
       "Seed": 17,
       "VitalityDifference": 0.0033160603156233703,
       "OpennessDifference": 0.021960753987557258,
-      "MinimumVitalityCv": 0.2822393297427798,
-      "MinimumAlive": 96,
-      "FinalAlive": 196
+      "MinimumVitalityCv": 0.308622445633609,
+      "MinimumAlive": 95,
+      "FinalAlive": 150
     },
     {
       "Seed": 18,
       "VitalityDifference": -0.014274195922012678,
       "OpennessDifference": 0.0012694836628568407,
-      "MinimumVitalityCv": 0.22489854590181266,
-      "MinimumAlive": 37,
-      "FinalAlive": 160
+      "MinimumVitalityCv": 0.29254243096615945,
+      "MinimumAlive": 75,
+      "FinalAlive": 121
     },
     {
       "Seed": 19,
       "VitalityDifference": 0.013774175665369426,
       "OpennessDifference": 0.018128737953494234,
-      "MinimumVitalityCv": 0.27454694147106534,
+      "MinimumVitalityCv": 0.3008469639830073,
       "MinimumAlive": 94,
-      "FinalAlive": 184
+      "FinalAlive": 156
     },
     {
       "Seed": 20,
       "VitalityDifference": -0.005402990201969826,
       "OpennessDifference": 0.024326963969341198,
-      "MinimumVitalityCv": 0.3120350208000362,
-      "MinimumAlive": 97,
-      "FinalAlive": 171
+      "MinimumVitalityCv": 0.30640359461004524,
+      "MinimumAlive": 91,
+      "FinalAlive": 133
     }
   ]
 }
