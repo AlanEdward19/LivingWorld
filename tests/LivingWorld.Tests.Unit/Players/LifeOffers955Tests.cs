@@ -1,8 +1,6 @@
-using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
-using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 
 using LivingWorld.Simulation.Cities.Works;

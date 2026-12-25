@@ -1,4 +1,3 @@
-using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Population;
@@ -152,8 +151,14 @@ public sealed class OwnTenureTests
         s.Me.CreditWallet(new Money(price));
         var loan = s.World.CreditBook.Add(new Loan
         {
-            Lender = s.Me.Id.Value, Borrower = debtor.Id.Value, Principal = price / 2, Balance = price / 2, Installment = 10, Purpose = LoanPurpose.Founding,
-            StartTick = s.World.CurrentDate.TotalHours, House = house.Id.Value,
+            Lender = s.Me.Id.Value,
+            Borrower = debtor.Id.Value,
+            Principal = price / 2,
+            Balance = price / 2,
+            Installment = 10,
+            Purpose = LoanPurpose.Founding,
+            StartTick = s.World.CurrentDate.TotalHours,
+            House = house.Id.Value,
         });
         long purse = s.Me.Wallet.Amount;
         Debts.WriteOff(s.World, s.Ctx, loan, 0, "penhora");

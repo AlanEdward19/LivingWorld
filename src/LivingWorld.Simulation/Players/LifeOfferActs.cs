@@ -11,7 +11,6 @@ using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Cities.Streets;
-using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Credit;
 using LivingWorld.Simulation.Economy.Labor.Daily;

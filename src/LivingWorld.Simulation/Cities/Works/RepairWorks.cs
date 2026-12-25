@@ -51,27 +51,27 @@ internal static class RepairWorks
 
     private static bool Open(WorldState world, TickContext ctx, LivingWorld.Domain.Cities.City city, Building building, long household, long owner)
     {
-            int pm = building.DamagePm;
-            long hours = HoursOf(world, pm);
-            var work = new BuildWork
-            {
-                City = city.Id.Value,
-                Kind = BuildKind.Repair,
-                Building = building.Id.Value,
-                X = building.Position!.Value.X,
-                Y = building.Position.Value.Y,
-                Household = household,
-                Owner = owner,
-                HoursTotal = hours,
-                HoursLeft = hours,
-                RepairPm = pm,
-                StartTick = ctx.CurrentTick,
-                LastProgressTick = ctx.CurrentTick,
-            };
-            if (BuildWorks.OwnerGone(world, work)) return false; // casa só de crianças: espera alguém que possa encomendar, sem abrir e desfazer todo dia
-            work.Id = world.Ground!.NextWorkId++;
-            BuildWorks.Register(world, ctx, work, $"{household}|{hours}|0|0");
-            return true;
+        int pm = building.DamagePm;
+        long hours = HoursOf(world, pm);
+        var work = new BuildWork
+        {
+            City = city.Id.Value,
+            Kind = BuildKind.Repair,
+            Building = building.Id.Value,
+            X = building.Position!.Value.X,
+            Y = building.Position.Value.Y,
+            Household = household,
+            Owner = owner,
+            HoursTotal = hours,
+            HoursLeft = hours,
+            RepairPm = pm,
+            StartTick = ctx.CurrentTick,
+            LastProgressTick = ctx.CurrentTick,
+        };
+        if (BuildWorks.OwnerGone(world, work)) return false; // casa só de crianças: espera alguém que possa encomendar, sem abrir e desfazer todo dia
+        work.Id = world.Ground!.NextWorkId++;
+        BuildWorks.Register(world, ctx, work, $"{household}|{hours}|0|0");
+        return true;
     }
 
     /// <summary>O dano que esta obra cobriu está reposto.</summary>

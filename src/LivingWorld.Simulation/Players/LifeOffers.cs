@@ -37,7 +37,11 @@ public static class LifeOffers
         long until = untilTick ?? now + (long)(urgent ? rules.UrgentDays : rules.AnswerDays) * world.Calendar.HoursPerDay;
         book.Open.Add(new LifeOffer(book.NextId++, kind, to.Id.Value, text, change, now, until)
         {
-            From = from?.Id.Value, Subject = subject, Place = place, Amount = amount, Months = months,
+            From = from?.Id.Value,
+            Subject = subject,
+            Place = place,
+            Amount = amount,
+            Months = months,
         });
     }
 
