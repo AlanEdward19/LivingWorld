@@ -281,6 +281,13 @@ public sealed record PlayerRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public FastBodyRules? Fast { get; init; }
 
+    /// <summary>#1188: quanto tempo o corpo de quem morreu fica no chão; nulo (fora do JSON) = o padrão.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LyingDeadRules? Dead { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public LyingDeadRules DeadRules => Dead ?? StandardDead;
+    private static readonly LyingDeadRules StandardDead = new();
+
     [System.Text.Json.Serialization.JsonIgnore] public bool CombatOn => Enabled && (CombatTiming ?? true);
     [System.Text.Json.Serialization.JsonIgnore] public double StrikeReachM => StrikeReachMeters ?? 2.2;
     [System.Text.Json.Serialization.JsonIgnore] public int StrikeCooldownMs => StrikeCooldownMsValue ?? 900;

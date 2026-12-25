@@ -46,6 +46,8 @@ public sealed record ScopeTickDelta(
     public IReadOnlyList<string> FaunaGroupRemoved { get; init; } = [];
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.LeavingVisual> LeavingUpserts { get; init; } = [];
     public IReadOnlyList<long> LeavingRemoved { get; init; } = [];
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.LyingVisual> LyingUpserts { get; init; } = [];
+    public IReadOnlyList<long> LyingRemoved { get; init; } = [];
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.ObjectVisual> ObjectUpserts { get; init; } = [];
     public IReadOnlyList<long> ObjectRemoved { get; init; } = [];
     public LivingWorld.Api.Visual.Observable.ScopeClimateVisual? Climate { get; init; }

@@ -12,6 +12,7 @@ const FrameCost := preload("res://Contract/frame_cost.gd")
 
 class FakeStore:
 	var npcs := {}
+	var lying := {}
 	var last_tick := 0
 
 

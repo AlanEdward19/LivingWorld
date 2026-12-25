@@ -38,6 +38,7 @@ var lead := 0.0 ## quanto o relógio pode ficar longe de `server_at` (horas): o 
 var jumped := 0.0 ## #653: horas que o relógio andou de uma vez no mesmo mundo (negativo = voltou; -INF = outro mundo ou o fim do pulo, todos vão com ele) desde que o renderizador leu e zerou
 var leapt := false ## #782: a hora pulou mais que LEAP_S desde a última vez que o desenho olhou (ele apaga): quem anda não atravessa a rua com ela
 var _since := 0.0 ## segundos andando desde a última leitura do status
+var _skipped := false ## #615: o mundo vinha no pulo e o relógio ainda não se juntou ao motor
 var _pace_ref := 0.0 ## #653: a medida de "longe" do FAR_S: o maior ritmo declarado desde que o relógio esteve junto do motor (a pausa declara 0 e não conta; o pulo não passa dele)
 
 
@@ -63,6 +64,7 @@ func observe(server: int) -> void:
 
 ## O status do motor: `server` é o instante em horas (com a fração; < 0 = não veio), `step_hours` o Δ do tick em vigor.
 func set_status(server: float, ticks_per_second: float, is_paused: bool, step_hours: float = 0.0) -> void:
+	_skipped = _skipped or (told and nominal > SkipVeil.SKIP_RATE)
 	told = true
 	var declared := maxf(ticks_per_second, 0.0)
 	var same_pace := absf(declared - nominal) <= declared * 0.01 and not paused and not is_paused
@@ -85,12 +87,14 @@ func set_status(server: float, ticks_per_second: float, is_paused: bool, step_ho
 	_since = 0.0
 	observe(floori(server))
 	var ahead := tick - server
-	if other or ahead > maxf(lead, _pace_ref * FAR_S): # outro mundo, ou o fim do pulo: todos para onde o motor diz
+	var landed := _skipped and declared <= SkipVeil.SKIP_RATE # #615: o pulo acabou agora, com o véu ainda na tela
+	if other or ahead > maxf(lead, _pace_ref * FAR_S) or (landed and absf(ahead) > lead): # outro mundo, ou o fim do pulo: todos para onde o motor diz
 		_leap(server)
 		jumped = -INF
 	elif ahead < -lead or (paused and ahead < 0.0) or ahead > lead + declared * (1.0 - AHEAD_MIN) * SLOW_S: # longe, no mesmo mundo
 		_leap(server)
 		jumped -= ahead
+	_skipped = _skipped and not landed
 	if declared > 0.0 and tick - server <= lead: # junto do motor de novo: a distância passa a ser a do ritmo de agora
 		_pace_ref = declared
 

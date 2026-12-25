@@ -8,6 +8,7 @@ extends Node3D
 ## (`clock`); enquanto anda, sai do espalhamento da célula de partida e entra no da chegada quando o motor o move.
 
 const NpcActor := preload("res://Scenes/npc_actor.gd")
+const LyingPeople := preload("res://Scenes/render/lying_people.gd")
 const NpcFigure := preload("res://Scenes/npc_figure.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const RouteClock := preload("res://Scenes/route_clock.gd")
@@ -975,6 +976,9 @@ func rebuild() -> void:
 	nodes.clear()
 	cell_members.clear()
 	_hovered = -1
+	if lying != null:
+		lying.clear()
+	sync_lying()
 	for id in store.npcs:
 		spawn(store.npcs[id])
 	if powers_heard.is_valid():
@@ -989,6 +993,7 @@ func sync(center: Vector3 = Vector3.INF) -> void:
 		if not store.npcs.has(id):
 			on_removed(id) # (o corpo do jogador atravessa a troca de escopo na mesma figura: `on_removed` o guarda)
 	_hovered = -1
+	sync_lying()
 	_spawn_queue.clear()
 	for id in store.npcs:
 		var info: Dictionary = store.npcs[id]
@@ -1061,6 +1066,7 @@ var _dying: Array = []
 var powers_wanted := Callable() ## #692: cenário sem `Presentation`: cria o diretor na primeira vez que alguém voa
 var powers = null ## #692: `PowerDirector`; null sem o bloco `Presentation`: nenhum custo
 var thrown = null ## #1192: `LoosePeople`: quem um impacto move; null até o primeiro
+var lying = null ## #1188: `LyingPeople`: os corpos no chão; null até o primeiro
 var streaks = null ## #1163: `SpeedStreaks`: o rastro de quem corre rápido demais; null até o primeiro
 var streaks_wanted := Callable()
 var thrown_wanted := Callable() ## () -> cria-o
@@ -1169,6 +1175,25 @@ func apply_observable(id: int) -> void:
 		powers.observe(id, actor, npc.get("power", {}), clock.tick * 3600000.0)
 		if not actor.driven and not (npc.get("power", {}).get("air", {}).get("route", []) as Array).is_empty():
 			_apply_route(actor, npc, true)
+
+
+## #1188: os corpos no chão mudaram (alguém morreu, ou levaram um). Sem nenhum, uma comparação por aviso e nada por quadro.
+func sync_lying() -> void:
+	if lying == null and store.lying.is_empty():
+		return
+	_lying_people().sync(store.lying, nodes, labels)
+
+
+func _lying_people():
+	if lying == null:
+		lying = LyingPeople.new()
+		lying.layer = self
+		if thrown == null and thrown_wanted.is_valid():
+			thrown_wanted.call()
+		if thrown != null:
+			lying.ground_of = thrown.ground_of
+			lying.solids_of = thrown.solids_of
+	return lying
 
 
 ## #1192: o impacto que move esta pessoa, como o motor o projeta (na rua ou no andar à vista). Sem ele, uma comparação por aviso e nada por quadro.
@@ -1610,10 +1635,22 @@ func on_removed(id: int) -> void:
 	if actor != null:
 		if powers != null:
 			powers.forget(id)
+		var died: Dictionary = store.lying.get(id, {})
+		var loose = null
 		if thrown != null:
+			loose = thrown.hand_over(id) if not died.is_empty() else null
 			thrown.forget(id)
 		if streaks != null:
 			streaks.forget(id)
+		if not died.is_empty() and int(died.building) < 0: # #1188: morreu: o boneco dele fica, caído
+			_lying_people().take(id, died, actor, loose)
+			nodes.erase(id)
+			_departing.erase(id)
+			_finishing.erase(id)
+			_pace.erase(id)
+			if actor.walk == null:
+				_leave(id, actor.cell)
+			return
 		if _departing.has(id):
 			_leave(id, _departing[id])
 			_departing.erase(id)
@@ -1724,6 +1761,8 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		thrown.step(delta * NpcActor.world_share, clock.tick * 3600000.0)
 	if powers_on and powers != null:
 		powers.step(delta, clock.tick * 3600000.0)
+	if lying != null and lying.busy():
+		lying.step(delta * NpcActor.world_share)
 	if streaks != null and streaks.busy():
 		streaks.step(clock.tick * 3600.0)
 	var share: float = NpcActor.world_share

@@ -146,6 +146,7 @@ public static class LivingScopeProjector
             Animals = focusedCity is not null ? ObservableProjector.Animals(observable, InScope) : [],
             FaunaGroups = isWorld ? frame.FaunaGroups : [],
             Leavings = ObservableProjector.Leavings(observable, InScope),
+            Lying = LivingWorld.Api.Visual.Observable.LyingVisual.In(observable, InScope),
             Objects = focusedCity is { } objectCity ? ObservableProjector.Objects(observable, objectCity) : [],
             Climate = ObservableProjector.Climate(world, climateCell),
             Roads = RoadsOf(world, focusedCity, isWorld),

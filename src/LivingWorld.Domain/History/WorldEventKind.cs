@@ -691,4 +691,7 @@ public enum WorldEventKind
 
     /// <summary>#955: a resposta — payload: <c>npcId|tipo|quemPropôs|aceitou, recusou ou sem-resposta</c>.</summary>
     LifeProposalAnswered,
+
+    /// <summary>#1188: alguém levou o corpo de quem morreu — payload: <c>mortoId|quemId|1 se era da família|x|y|prédio (-1 = na rua)</c>.</summary>
+    BodyTaken,
 }

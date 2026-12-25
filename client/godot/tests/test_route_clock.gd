@@ -37,6 +37,23 @@ func test_route_clock_after_skip_behind_jumps_to_the_engine_instant() -> void:
 	check(absf(clock.tick - engine) * 3600.0 < 3.0, "a 1×, não fica 50 min atrás: %.0f s" % ((clock.tick - engine) * 3600.0))
 
 
+## #615: o pulo parou com o relógio 15 s à frente (menos que FAR_S): todos vão para onde o motor os tem, ainda sob o véu do pulo. Antes, quem estava
+## à vista ficava 15 s (21 m) adiante. De 60× para 1×, sem véu, quem está à vista continua no lugar.
+func test_the_end_of_a_skip_puts_everybody_where_the_engine_has_them_and_a_speed_change_does_not() -> void:
+	for skip in [true, false]:
+		var clock := RouteClock.new()
+		clock.set_status(100.0, 8.0 if skip else 60.0 * ONE_X, false)
+		clock.observe(100)
+		clock.tick = 100.0 + 15.0 * ONE_X
+		clock.set_status(100.0, ONE_X, false)
+		check(absf(clock.tick - 100.0) < 0.001 * ONE_X, "o relógio volta ao motor")
+		eq(clock.jumped == -INF, skip, "todos com o motor" if skip else "controle: quem está à vista fica (%.1f s)" % (clock.jumped * 3600.0))
+		clock.jumped = 0.0
+		clock.tick += 15.0 * ONE_X
+		clock.set_status(100.0, ONE_X, false)
+		check(clock.jumped > -1.0, "depois do pulo, a regra de sempre")
+
+
 func test_route_clock_small_error_converges_without_a_jump() -> void:
 	var clock := RouteClock.new()
 	clock.set_status(10.0, ONE_X, false)

@@ -23,7 +23,8 @@ namespace LivingWorld.Simulation.Multiverse;
 internal static class PassageWitnesses
 {
     /// <summary>Quantas células corre quem foge, e até quantos metros alguém corre até a passagem.</summary>
-    private const int FleeCells = 10, RunToM = 40;
+    private const int FleeCells = 10;
+    internal const int RunToM = 40;
 
     /// <summary>Cada pessoa percebe uma vez a mesma travessia, no primeiro sinal que a alcança.</summary>
     internal static void Notice(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, PassageStage stage, long atMs)
@@ -121,7 +122,7 @@ internal static class PassageWitnesses
         && PlayerCombat.MetersBetween(world, other, npc) <= RunToM;
 
     /// <summary>Dono do próprio corpo e do próprio tempo.</summary>
-    private static bool Free(WorldState world, Npc npc) =>
+    internal static bool Free(WorldState world, Npc npc) =>
         npc.IsAlive && npc.ControllerId is null && npc.ControlledAction is null && npc.BodyTask is null && npc.CurrentAction != ActionType.Sleep
         && !PowerCombat.IsHeld(world, npc) && !world.IsHeld(npc.Id) && PowerMobility.AirOf(world, npc) is null
         && !Objects.Visits.Holds(world, npc) && !Objects.HomeHaulTrip.Holds(world, npc);

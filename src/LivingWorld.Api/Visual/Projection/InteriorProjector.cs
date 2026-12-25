@@ -94,8 +94,18 @@ public static class InteriorProjector
         return world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(plan, interior))
             .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n)))
+            .Concat(Dead(world, buildingId))
             .ToArray();
     }
+
+    /// <summary>#1188: quem morreu aqui dentro e ainda não foi levado: no chão, na célula em que caiu.</summary>
+    private static IEnumerable<InteriorOccupant> Dead(WorldState world, BuildingId buildingId) =>
+        from body in world.LyingDead ?? []
+        where body.Inside?.Building == buildingId
+        let npc = world.FindNpc(new NpcId(body.NpcId))
+        where npc is not null
+        select new InteriorOccupant(npc.Id, body.Inside!.Floor, body.Inside.LocalCell, null, npc.Appearance,
+            Body: new LivingWorld.Simulation.Objects.BodyView("dead", LivingWorld.Domain.Objects.Gendered.Pick("Morto", "Morta", npc.Sex), "fallen", null), Outfit: InteriorOutfit.Of(world, npc));
 
     /// <summary>#223: quem trabalha no campo em volta do prédio (posto fora da planta) não é ocupante do interior.</summary>
     private static bool IsInside(BuildingLayout layout, LivingWorld.Domain.Population.InteriorOccupancy interior) =>
@@ -111,6 +121,7 @@ public static class InteriorProjector
         var occupants = world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(layout, interior))
             .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n)))
+            .Concat(Dead(world, buildingId))
             .ToArray();
 
         return Result<InteriorSnapshot>.Ok(new InteriorSnapshot(building.Id, building.City, building.BuildingTypeId, OccupancyModeled: true, occupants,

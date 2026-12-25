@@ -40,6 +40,7 @@ public static class SignificanceCalculator
             [WorldEventKind.WindStorm] = 0.6,
             [WorldEventKind.GaleBegan] = 0.5,
             [WorldEventKind.BodyThrown] = 0.2,
+            [WorldEventKind.BodyTaken] = 0.1, // #1188: o fato é a morte
             [WorldEventKind.StreakSeen] = 0.2,
             [WorldEventKind.GaleInjury] = 0.5,
             [WorldEventKind.GaleWarning] = 0.4,

@@ -198,6 +198,7 @@ func bind(p_store, p_labels) -> void:
 	store.climate_changed.connect(_apply_climate)
 	store.npc_changed.connect(npcs.on_changed)
 	store.npc_removed.connect(npcs.on_removed)
+	store.lying_changed.connect(npcs.sync_lying)
 	store.cities_changed.connect(func(): # #536: o retrato do mundo já refez as cidades no redesenho; só o que mudou de lá para cá
 		if not staging and _layer_changed("cities", [store.kind, store.cities]): # na troca de escopo, a etapa das cidades refaz
 			_rebuild_cities())
