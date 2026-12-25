@@ -179,6 +179,9 @@ public class MessageTests
         var struck = Build(Signals, Far);
         var design = Own(struck.World, struck.Needy);
         Assert.True(PhysicsEvaluator.Sound(design.Parts, struck.World.InventionRules!, Signals).RangeM > 0);
+        var view = DesignQuery.Of(struck.World, design.Id).Value!; // #47: a ficha da peça diz como se usa e o mesmo alcance
+        Assert.Equal(("signal", "strike"), (view.Function, view.UsePoints!.Single().Name));
+        Assert.Equal((double)view.AudibleM, view.Measures!.Single().Magnitude);
         var loud = Signals with { AudiblePwM2 = 200 }; // noite quieta: o toque passa dos 2 km
         struck = Build(loud, Far);
         design = Own(struck.World, struck.Needy);

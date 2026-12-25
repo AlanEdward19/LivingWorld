@@ -10,6 +10,8 @@ signal created(touchup: bool) ## o servidor criou o mundo
 signal create_failed()
 signal map_previewed(body: Dictionary) ## mapa real para o fundo 3D do menu
 signal family_requested()
+signal plan_requested(workplace: int) ## #46: desenhar a planta do local de trabalho dado
+signal powers_requested()
 signal creation_progress(index: int, count: int, text: String) ## etapa real da criação, dita pelo servidor
 
 const JsonRaw := preload("res://Contract/json_raw.gd")
@@ -115,6 +117,8 @@ func _ready() -> void:
 	custom.wizard = self
 	custom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	custom.family_requested.connect(func(): family_requested.emit())
+	custom.plan_requested.connect(func(workplace: int): plan_requested.emit(workplace))
+	custom.powers_requested.connect(func(): powers_requested.emit())
 	custom.minimum_size_changed.connect(fit_custom)
 	custom_scroll.add_child(custom)
 	pages_box.add_child(custom_page)
@@ -263,6 +267,12 @@ func clear_errors() -> void:
 
 func show_error(text: String) -> void:
 	message_label.text = text
+
+
+## #46: o que os editores do criador têm a dizer (modelo guardado, recusa do servidor).
+func say(text: String, good: bool) -> void:
+	message_label.text = text
+	message_label.add_theme_color_override("font_color", Kit.OK if good else Kit.ERROR)
 
 
 func roll_name() -> void:

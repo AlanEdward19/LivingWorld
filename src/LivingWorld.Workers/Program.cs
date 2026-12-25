@@ -286,6 +286,13 @@ if (args.Length == 3 && args[0] == "emergence-hash")
     return 0;
 }
 
+// #47: a descrição de objeto de cada invenção de uma vila que inventa cedo: o teste de dois processos exige a mesma. `dotnet <dll> design-objects-digest <seed> <ticks>`.
+if (args.Length == 3 && args[0] == "design-objects-digest")
+{
+    Console.WriteLine(DesignObjectsDigestCommand.Run(ulong.Parse(args[1]), long.Parse(args[2])));
+    return 0;
+}
+
 // Hash canônico de uma vila com aparência herdada ligada: o teste de dois processos exige o mesmo hash. Imprime também quantos
 // nascidos têm genes de aparência. `dotnet <dll> appearance-hash <seed> <ticks>`.
 if (args.Length == 3 && args[0] == "appearance-hash")

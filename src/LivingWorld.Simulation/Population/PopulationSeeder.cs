@@ -61,15 +61,17 @@ public static class PopulationSeeder
     /// <summary>Famílias autoradas: mesma colocação de casa e mesma agenda de óbito/despertar da população
     /// sorteada. Cada família mora na cidade do seu assentamento (ou na da vila inicial).</summary>
     public static void SeedAuthored(
-        WorldState world, AuthoredHousehold household, CultureId culture, CellCoord villageLocation, City city)
+        WorldState world, AuthoredHousehold household, CultureId culture, CellCoord villageLocation, City city,
+        (CellCoord Position, int Orientation, int Croft)? drawnLot = null)
     {
         var rng = world.Rng.Stream("population-authored");
         var houseIds = new List<BuildingId>();
         IReadOnlyList<IReadOnlyList<Npc>>? composition = null;
         var generated = PopulationGenerator.GenerateAuthored(
             rng, world.CurrentDate, [household], culture, villageLocation, world.NextNpcId, world.NextHouseholdId, city.Id,
-            householdLocationsFactory: householdCount => PlaceHouseholdBuildings(
-                world, city, household.Members.Count, householdCount, houseIds, composition),
+            householdLocationsFactory: householdCount => household.Plan is { } drawn && drawnLot is { } lot
+                ? [PlaceDrawnHome(world, city, drawn, lot, houseIds)] // #46: a casa que o autor desenhou, no lote já escolhido
+                : PlaceHouseholdBuildings(world, city, household.Members.Count, householdCount, houseIds, composition),
             bodyRules: world.BodyRules, appearanceRules: world.AppearanceRules,
             householdsComposed: groups => composition = groups, tradeMinAgeYears: world.PopulationRules.TradeAge); // #532 (AD-375)
         Register(world, generated, houseIds);
@@ -249,6 +251,16 @@ public static class PopulationSeeder
             locations.Add(DwellingCapacity.InteriorCellOf(house, position));
         }
         return locations;
+    }
+
+    private static CellCoord PlaceDrawnHome(
+        WorldState world, City city, DrawnPlan plan, (CellCoord Position, int Orientation, int Croft) lot, List<BuildingId> houseIds)
+    {
+        var house = new Building(world.NextBuildingIdAndAdvance(), city.Id, InitialHouseBuildingTypeId, world.CurrentDate.TotalHours,
+            lot.Position, lot.Orientation, croftCells: lot.Croft, shape: plan.Shape);
+        world.AddBuilding(house);
+        houseIds.Add(house.Id);
+        return DwellingCapacity.InteriorCellOf(house, lot.Position);
     }
 
     /// <summary>Último recurso da semeadura: o anel legado ignora o mapa, então a origem é puxada para que o
