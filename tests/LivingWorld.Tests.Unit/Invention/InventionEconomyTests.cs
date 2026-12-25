@@ -133,7 +133,7 @@ public class InventionEconomyTests
         world.UsePlayers(PlayerRules.Default);
         var npc = Adults(world)[0];
         var market = InventionMarket.MarketFor(world, npc)!;
-        market.Deposit(new ResourceType(4), 100_000);
+        market.Deposit(new ResourceType(4), 100_000, world.EconomyRules);
         market.SetPrice(new ResourceType(4), 1);
         npc.CreditWallet(new Money(50_000));
         Assert.True(npc.Incarnate("jogador").IsSuccess);
