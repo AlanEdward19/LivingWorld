@@ -153,6 +153,7 @@ public class PositionalSnapshotTests
         world.AssignPacks([new LivingWorld.Simulation.Packs.AppliedPack("exemplo", 1, "Exemplo")]); // #106: sem pacote some do snapshot
         world.DeclareNames(new LivingWorld.Domain.Naming.WorldNames(Professions: new Dictionary<int, string> { [91] = "Faroleiro" })); // #732: sem nome próprio some do snapshot
         world.UsePresentation(new LivingWorld.Simulation.Packs.Presentation.WorldPresentation([], [new("forma", "Forma", 1, null, null, null, null, null, [], null)])); // #106: sem o bloco some do snapshot
+        world.RestoreLifeOffers(new LivingWorld.Simulation.Players.LifeOfferLedger { NextId = 2 }); // #955: sem proposta some do snapshot
         world.CreditBook.AddArrear(1, 2, 3); // AD-155: livro do crédito vazio some do snapshot
         world.RestoreDayLabour(new LivingWorld.Simulation.Economy.Labor.Daily.DayLabourLedger { Jobs = [new() { Npc = 1, Payer = 2, UntilTick = 3 }] }); // #172: livro sem tratos some do snapshot
         world.TitleBook.Add(new LivingWorld.Simulation.Economy.Tenure.HomeTitle { Building = 1, City = new Guid("00000000-0000-0000-0000-000000000001"), Owner = 1 }); // #171: livro de posses vazio some do snapshot

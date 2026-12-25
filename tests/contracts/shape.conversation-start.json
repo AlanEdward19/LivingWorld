@@ -1,4 +1,5 @@
 {
   "decision": "string",
-  "sessionId?": "number"
+  "sessionId?": "number",
+  "why?": "string"
 }

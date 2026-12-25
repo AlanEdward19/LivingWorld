@@ -20,7 +20,7 @@ public class MemoryRecallTests
     private static readonly CellCoord SomeLocation = new(0, 0);
 
     private static LlmRules RulesWithThreshold(int threshold) => LlmRules.Create(
-        hostileTrustThreshold: 20,
+        hostileGrudge: 20,
         actionCompatibility: Enum.GetValues<ActionType>().ToDictionary(a => a, _ => ConversationCompatibility.Compatible),
         canonicalMemoryImportanceThreshold: threshold).Value!;
 

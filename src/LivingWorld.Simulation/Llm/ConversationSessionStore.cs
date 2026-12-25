@@ -1,7 +1,6 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
@@ -57,10 +56,10 @@ public sealed class ConversationSessionStore : ISimulationSystem
     /// cref="ConversationAvailabilityPolicy"/>) e, só se aceito, abre a sessão e
     /// agenda a expiração <paramref name="expireAfterTicks"/> à frente.</summary>
     public (ConversationStartDecision Decision, ConversationSession? Session) StartConversation(
-        Npc npc, NeedsRules needsRules, LlmRules llmRules, Relationship? relationshipToInitiator,
+        Npc npc, NeedsRules needsRules, LlmRules llmRules, string? hostility,
         TickContext ctx, long expireAfterTicks)
     {
-        var decision = ConversationAvailabilityPolicy.Evaluate(npc, needsRules, llmRules, relationshipToInitiator, ctx.CurrentTick);
+        var decision = ConversationAvailabilityPolicy.Evaluate(npc, needsRules, llmRules, hostility, ctx.CurrentTick);
         if (decision.Result != ConversationStartDecision.Accepted)
             return (decision.Result, null);
 

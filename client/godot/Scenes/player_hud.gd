@@ -108,11 +108,23 @@ const RHYTHM_TEXT := {"Fast": "Tempo rápido", "Accelerated": "Tempo acelerado",
 ## #593: sem pronome que suponha o gênero ("A fome acordou você"); a única palavra que concorda tem as duas formas ([homem, mulher]).
 const WAKE_TEXT := {"golpe": "Você acordou com um golpe.", "fogo": "Você acordou com o calor do fogo.", "fome": "A fome acordou você.",
 	"sede": "A sede acordou você.", "chamado": "Alguém chamou você.", "hora": "Chegou a hora marcada.",
-	"descansado": ["Você acordou descansado.", "Você acordou descansada."], "outro jogador": "Outro jogador chegou: o tempo voltou ao normal."}
+	"descansado": ["Você acordou descansado.", "Você acordou descansada."], "outro jogador": "Outro jogador chegou: o tempo voltou ao normal.",
+	"aviso": "Seu personagem começa a precisar de cuidado: o tempo voltou ao normal.", "perigo": "Seu personagem está em perigo e acordou."}
 const TASK_WAKE_TEXT := {"golpe": "Um golpe interrompeu o tempo acelerado.", "fogo": "O calor do fogo trouxe o tempo ao normal.",
 	"fome": "A fome trouxe o tempo ao normal.", "sede": "A sede trouxe o tempo ao normal.", "chamado": "Alguém chamou você: o tempo voltou ao normal.",
-	"outro jogador": "Outro jogador chegou: o tempo voltou ao normal."}
+	"outro jogador": "Outro jogador chegou: o tempo voltou ao normal.", "aviso": "Seu personagem começa a precisar de cuidado: o tempo voltou ao normal.",
+	"perigo": "Seu personagem está em perigo: o tempo parou."}
 var body_sex: Variant = null ## #593: o sexo do corpo conduzido, como a ficha do motor o diz (0 mulher, 1 homem); nulo até a primeira leitura
+const LifeMenu := preload("res://Scenes/life_menu.gd")
+const OWN_WAITS := "Seu personagem só faz o que você manda. %s liga o cuidado automático."
+const LIFE_EMPTY := "Agora não há proposta para responder nem nada para pedir. Quando houver, aparece aqui."
+const HELD_TEXT := "O tempo parou: "
+const HELD_WHY := "seu personagem precisa de você."
+const HELD_THEN := " Dê uma ordem ou solte o tempo."
+var own_care: Variant = null ## #1187: o cuidado automático do personagem próprio (nulo: corpo possuído ou sem corpo)
+var proposal_count := 0
+var _proposals: Dictionary = {}
+var _held_for_care := false
 var _wake_shown := "" ## #593: o aviso de despertar em tela (some sozinho)
 var time_view: Dictionary = {}
 var world_scale := 1.0 ## #1163: quanto do tempo de todos o mundo anda agora (o poder de quem corre)
@@ -299,6 +311,8 @@ func apply_time(view: Dictionary) -> void:
 	wake_button.text = "Acordar" if bool(view.get("sleeping", false)) else ("Parar de crescer" if bool(view.get("growing", false)) else "Parar de acelerar")
 	growth_row.apply(view, is_active)
 	_note_dangers(view.get("danger"))
+	_note_proposals(view.get("proposals"))
+	_note_own_care(view.get("selfCare"), bool(view.get("heldForCare", false)))
 	_note_lodging(view.get("lodging"))
 	_note_home(view.get("homeNotice"))
 	var reason := String(view.get("lastWakeReason", "")) if view.get("lastWakeReason") != null else ""
@@ -359,6 +373,60 @@ func _note_dangers(list: Variant) -> void:
 		if not _dangers.has(id):
 			held_warning.emit(now[id])
 	_dangers = now
+
+
+## #955: cada proposta nova é dita uma vez, com o prazo; a respondida ou vencida sai da tela.
+func _note_proposals(list: Variant) -> void:
+	proposal_count = list.size() if list is Array and is_active else 0
+	var now := LifeMenu.notices(list if is_active else null, PlayPrefs.label("person_menu"))
+	for id in _proposals:
+		if not now.has(id):
+			warning_gone.emit(_proposals[id])
+	for id in now:
+		if not _proposals.has(id):
+			held_warning.emit(now[id])
+		elif _proposals[id] != now[id]:
+			now[id] = _proposals[id] # o prazo anda; o aviso que está na tela é o mesmo
+	_proposals = now
+
+
+## #1187: o personagem próprio espera a ordem: diz isso ao tomar o corpo, e por que o tempo parou.
+func _note_own_care(care: Variant, held: bool) -> void:
+	if care is bool:
+		if own_care == null and not care:
+			warning.emit(OWN_WAITS % PlayPrefs.label("free_will"))
+		free_will = care
+		if frame != null:
+			frame.set_free_will(care, true)
+	own_care = care if care is bool else null
+	if held != _held_for_care:
+		_held_for_care = held
+		if held:
+			held_warning.emit(HELD_TEXT + _worst_danger() + HELD_THEN)
+		else:
+			warning_gone.emit(HELD_TEXT)
+
+
+## O perigo que parou o tempo, na frase do motor: antes o que já é perigo, depois o aviso cedo.
+func _worst_danger() -> String:
+	for text in _dangers.values():
+		if String(text).begins_with("Perigo"):
+			return text
+	return HELD_WHY if _dangers.is_empty() else String(_dangers.values()[0])
+
+
+## #955: a roda com as propostas e o que dá para pedir à própria vida (menu do personagem).
+func open_life() -> void:
+	if _busy:
+		return # outro pedido ainda sem resposta: não dá para dizer que não há nada
+	await _reach_entries()
+	for entry in LifeMenu.root_entries(offers):
+		if String(entry.verb) == "life_menu" and frame != null:
+			frame.show_menu(LifeMenu.entries(entry))
+			menu_toggled.emit(true)
+			return
+	if is_active:
+		warning.emit(LIFE_EMPTY)
 
 
 ## #908: a pensão que acolheu o corpo, dita uma vez ao mudar para lá (ou ao tomar o corpo): onde mora e quanto paga. Depois fica nas metas (J).
@@ -1356,9 +1424,9 @@ func _note_career(view: Variant) -> void:
 	var was_primed := _career_primed
 	var someone_returned := false
 	var read_the_paper := false
-	free_will = view.get("freeWill") if view.get("freeWill") is bool else null
+	free_will = own_care if own_care is bool else (view.get("freeWill") if view.get("freeWill") is bool else null)
 	if frame != null:
-		frame.set_free_will(free_will)
+		frame.set_free_will(free_will, own_care is bool)
 	stop_kinds = view.get("stopKinds", []) if view.get("stopKinds") is Array else []
 	var hold_kinds: Array = view.get("holdKinds", []) if view.get("holdKinds") is Array else []
 	for notice in CareerPanel.all_notices(view): # #298: os da pessoa e os da casa que caíram para outro morador, pela ordem do motor
@@ -2668,6 +2736,8 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 	var leave: Array = [] ## #298: "Sair ▸" vai por último: sair de casa é escolha, nunca a ação principal do E
 	for offer in from:
 		var kind := String(offer.get("kind", ""))
+		if LifeMenu.is_life(kind): # #955: no fim da roda, num item só
+			continue
 		if kind == ERRANDS_KIND and offer.get("uses") is Array and not (offer.uses as Array).is_empty():
 			leave.append({"text": "%s ▸" % (String(offer.get("label", "")) if String(offer.get("label", "")) != "" else "Sair"), "kind": kind, "id": int(offer.id), "verb": "errands_menu",
 				"resource": -1, "uses": offer.uses, "shelf": (offer.resources as Array)[0] if offer.get("resources") is Array and not (offer.resources as Array).is_empty() else {}})
@@ -2704,7 +2774,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			var social := SocialMenu.main_entry(offer, title)
 			if not social.is_empty():
 				entries.append(social)
-	return entries + leave
+	return entries + leave + LifeMenu.root_entries(from)
 
 
 const ERRANDS_KIND := "errands" ## #298: a oferta de sair de casa (o motor: `PlayerInteractions.Errands`)
@@ -2832,6 +2902,10 @@ func interact(entry: Dictionary) -> void:
 	if String(entry.get("verb", "")) == "menu": # #255: o objeto abre os usos dele numa segunda roda
 		if frame != null:
 			frame.show_menu(use_entries(entry, busy.active() or frame.queue_size() > 0))
+		return
+	if LifeMenu.opens(entry): # #955
+		if frame != null:
+			frame.show_menu(LifeMenu.entries(entry))
 		return
 	if (String(entry.get("verb", "")).begins_with("use:") or String(entry.get("verb", "")).begins_with("queue:")) and String(entry.get("name", "")) != "":
 		_use_needs[String(entry.name)] = String(entry.get("need", "")) # #260: para o aviso de fim

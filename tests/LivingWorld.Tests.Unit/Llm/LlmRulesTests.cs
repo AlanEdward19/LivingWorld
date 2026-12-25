@@ -17,18 +17,18 @@ public class LlmRulesTests
         var result = LlmRules.Create(30, FullCompatibility());
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(30, result.Value!.HostileTrustThreshold);
+        Assert.Equal(30, result.Value!.HostileGrudge);
     }
 
     [Theory]
     [InlineData(-1.0)]
     [InlineData(101.0)]
-    public void Create_fails_naming_hostile_trust_threshold_out_of_range(double invalid)
+    public void Create_fails_naming_hostile_grudge_out_of_range(double invalid)
     {
         var result = LlmRules.Create(invalid, FullCompatibility());
 
         Assert.False(result.IsSuccess);
-        Assert.Contains("HostileTrustThreshold", result.Error);
+        Assert.Contains("HostileGrudge", result.Error);
     }
 
     [Fact]
