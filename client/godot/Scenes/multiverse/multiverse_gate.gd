@@ -64,7 +64,7 @@ func look_out() -> void:
 		_tell_collision(data.collision())
 
 
-## Diz cada etapa uma vez, e a barra conta os dias.
+## Diz cada etapa uma vez, e o aviso sob a barra conta os dias.
 func _tell_collision(now: Dictionary) -> void:
 	var here := String(data.current().get("id", ""))
 	if not now.is_empty() and String(now.stage) != String(_seen.get("stage", "")):
@@ -74,7 +74,9 @@ func _tell_collision(now: Dictionary) -> void:
 			if incursion.id == _seen.id:
 				app.toasts.push(Words.upper(Collision.ended(incursion, _other(incursion, here), here)))
 	_seen = now
-	button.text = "Tempo ⟲" if now.is_empty() else "Tempo ⟲ · choque: %s" % Collision.days(int(now.daysLeft))
+	app.clash_banner.visible = not now.is_empty()
+	if not now.is_empty():
+		app.clash_banner.text = "%s vem vindo · choque: %s (F6)" % [_other(now, here), Collision.days(int(now.daysLeft))]
 	_watch.wait_time = CALM_S if now.is_empty() else NEAR_S
 
 

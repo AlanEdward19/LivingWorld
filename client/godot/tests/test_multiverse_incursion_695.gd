@@ -104,7 +104,7 @@ func test_endings_speak_plainly() -> void:
 	eq(Said.strength(_incursion({"relief": 0.0})), "A força que junta os dois está inteira.")
 
 
-func test_play_hears_each_stage_once_and_the_bar_counts_the_days() -> void:
+func test_play_hears_each_stage_once_and_a_notice_counts_the_days() -> void:
 	var list: Array = []
 	var opened := await _with(list)
 	var gate = opened[0].multiverse
@@ -116,12 +116,12 @@ func test_play_hears_each_stage_once_and_the_bar_counts_the_days() -> void:
 	await gate.look_out()
 	var said: Array = opened[0].toasts.history.filter(func(t): return "A outra vem na direção deste mundo. Contato." in t)
 	eq(said.size(), 1, str(opened[0].toasts.history))
-	eq(gate.button.text, "Tempo ⟲ · choque: faltam 20 dias")
+	eq([opened[0].clash_banner.visible, opened[0].clash_banner.text], [true, "A outra vem vindo · choque: faltam 20 dias (F6)"])
 	eq(gate._watch.wait_time, gate.NEAR_S)
 	list[0] = _incursion({"endedMs": 95 * DAY, "outcomeKind": "averted"})
 	await gate.look_out()
 	check("A outra passou perto e se afastou." in opened[0].toasts.history, str(opened[0].toasts.history))
-	eq(gate.button.text, "Tempo ⟲")
+	check(not opened[0].clash_banner.visible, "passou: o aviso some")
 	opened[0].queue_free()
 
 

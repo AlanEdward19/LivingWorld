@@ -16,7 +16,7 @@
 7. A aba **As linhas do tempo** mostra a árvore (traço cheio: já vivido; pontilhado: falta viver) e compara duas linhas no último dia que
    as duas viveram: "Aqui Ana não morreu", "Só aqui nasceu Rui", e o primeiro fato só de cada lado. **Fixar para comparar** troca o lado
    esquerdo; **Ir para esta linha** atravessa; **Apagar esta linha** (só quem criou o mundo) pergunta antes e diz o que a segura.
-8. **Colisão** (#691): quando outro universo vem na direção deste, um aviso diz a etapa, a barra conta os dias e a tela já abre nesta aba:
+8. **Colisão** (#691): quando outro universo vem na direção deste, um aviso diz a etapa, a faixa sob a barra conta os dias e a tela já abre nesta aba:
    as etapas, o prazo, quem causou, como acaba se nada mudar e como impedir. **Remendar a fenda** usa o poder ou o remédio de quem se
    conduz; quem criou o mundo também pode **Fechar a fenda de vez** ou **Fazer colidir** com o universo que escolher; **Rasgar a
    fronteira** é de quem tem com que. Se o mundo acaba, a passagem cobre a troca e o jogo segue no refúgio.
