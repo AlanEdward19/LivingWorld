@@ -205,6 +205,7 @@ internal static class LifeRequests
     private static Result<string> LendTo(WorldState world, TickContext ctx, Npc npc, Npc other, long amount)
     {
         var rules = world.EconomyRules.Credit!;
+        if (LifeOfferActs.OwesFood(world, other)) return Said("refused", $"{other.Name} ainda deve um empréstimo e não quer outro antes de pagar.");
         long wage = other.Employer is null ? 0 : world.EconomyRules.WageByProfession.GetValueOrDefault(other.Profession.Id);
         if (other.Wallet.Amount >= VentureCapital.ReserveOf(world, world.EconomyRules.Venture!, other)) return Said("refused", $"{other.Name} agradece, mas não precisa.");
         var terms = Lending.TermsBetween(world, npc, other, amount, rules.FoodTermMonths);

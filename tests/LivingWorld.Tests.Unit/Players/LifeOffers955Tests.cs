@@ -5,6 +5,7 @@ using LivingWorld.Domain.Shared;
 
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Tests.Shared.Cities;
@@ -277,6 +278,94 @@ public class LifeOffers955Tests
         var said = LifeRequests.Do(arm.World, arm.Ctx, me, spouse.Id.Value, "separate");
         Assert.True(said.IsSuccess, said.Error);
         Assert.True(me.Spouse is null && spouse.Spouse is null);
+    }
+
+    /// <summary>#165: prende <paramref name="me"/> onde ele está, pela corte ou por um sequestrador.</summary>
+    private static void Lock(WorldState w, Npc me, bool kidnapped)
+    {
+        var at = me.CurrentLocation;
+        if (kidnapped)
+        {
+            w.Crime!.AddCaptivity(new Captivity { Victim = me.Id.Value, Offender = w.Npcs.First(n => n.Id != me.Id).Id.Value, HoldX = at.X, HoldY = at.Y });
+            return;
+        }
+        var crime = new CrimeCase { Id = w.Crime!.NextCaseId++, Kind = CrimeKind.Theft, Accused = me.Id.Value, Offender = me.Id.Value, Value = 100, City = me.City.Value, Witnesses = 1 };
+        w.Crime.Cases.Add(crime);
+        long now = w.CurrentDate.TotalHours;
+        CourtCustody.Put(w, me, CustodyKind.Sentence, crime.Id, at, now + 20 * w.Calendar.HoursPerDay, now);
+    }
+
+    [Theory]
+    [InlineData(false, "pres")]
+    [InlineData(true, "sequestrad")]
+    public void In_a_cell_the_player_still_answers_and_a_yes_that_needs_the_street_says_why(bool kidnapped, string word)
+    {
+        var (arm, me, service) = Own(pick: w => Single(w, Sex.Male));
+        var w = arm.World;
+        var her = Single(w, Sex.Female, me);
+        var before = me.Employer;
+        var shop = w.Workplaces.Where(p => p.City == me.City && !p.Closed && p.Id != before).OrderBy(p => p.Id.Value)
+            .First(p => w.EconomyCatalog.LocationTypeByProfession.Values.Contains(p.LocationType.Id));
+        LifeOfferActs.AskJob(w, me, shop, new ProfessionType(w.EconomyCatalog.LocationTypeByProfession.First(kv => kv.Value == shop.LocationType.Id).Key), null);
+        LifeOfferActs.AskCourtship(w, me, her);
+        Lock(w, me, kidnapped);
+        long job = Only(w, me, LifeOfferActs.Job).Id, love = Only(w, me, LifeOfferActs.Courtship).Id;
+
+        var reach = PlayerInteractions.Offers(w, me);
+        Assert.Equal(2, reach.Count(o => o.Kind == LifeOffers.Kind)); // o menu mostra o que o aviso anuncia
+        Assert.DoesNotContain(reach, o => o.Kind == LifeRequests.Kind);
+
+        var yes = service.Interact(w, "alan", LifeOffers.Kind, job, "accept");
+        Assert.False(yes.IsSuccess);
+        Assert.StartsWith(PlayerCommands.Conflict, yes.Error, StringComparison.Ordinal);
+        Assert.Contains(word, yes.Error, StringComparison.Ordinal);
+        Assert.Contains("você não tem como trabalhar", yes.Error, StringComparison.Ordinal);
+        Assert.Equal((before, job), (me.Employer, Only(w, me, LifeOfferActs.Job).Id)); // segue em aberto
+
+        Assert.True(service.Interact(w, "alan", LifeOffers.Kind, job, "later").IsSuccess);
+        Assert.True(service.Interact(w, "alan", LifeOffers.Kind, job, "decline").IsSuccess);
+        Assert.DoesNotContain(LifeOffers.For(w, me), o => o.Kind == LifeOfferActs.Job);
+        var promised = service.Interact(w, "alan", LifeOffers.Kind, love, "accept"); // a palavra dada cabe numa cela
+        Assert.True(promised.IsSuccess, promised.Error);
+        Assert.Equal(her.Id, me.CourtingWith);
+    }
+
+    /// <summary>Preso, ele não pode dizer sim a um teto: a família com outro adulto livre não espera a pena acabar; quem é só ele, espera.</summary>
+    [Fact]
+    public void The_family_of_a_jailed_player_does_not_wait_for_him_to_find_a_roof()
+    {
+        var (arm, me, _) = Own(pick: w => w.Npcs.Where(n => n.IsAlive && n.Spouse is { } s && w.FindNpc(s) is { IsAlive: true } other && other.Household == n.Household
+            && n.Household is { } h && w.FindHousehold(h)!.Head != n.Id).OrderBy(n => n.Id.Value).First());
+        var w = arm.World;
+        var home = w.FindHousehold(me.Household!.Value)!;
+        Assert.True(LifeOfferActs.Waiting(w, home) && LifeOfferActs.DeciderOf(w, home) == me);
+        Lock(w, me, kidnapped: false);
+        Assert.True(!LifeOfferActs.Waiting(w, home) && LifeOfferActs.DeciderOf(w, home) is null);
+        foreach (var other in home.Members.Where(m => m != me.Id).ToList()) home.RemoveMember(other);
+        Assert.True(LifeOfferActs.Waiting(w, home) && LifeOfferActs.DeciderOf(w, home) == me);
+    }
+
+    [Fact]
+    public void Someone_who_still_owes_the_player_refuses_a_second_loan_and_no_coin_leaves()
+    {
+        var (arm, me, _) = Own();
+        var w = arm.World;
+        Assert.True(w.CreditOn);
+        Assert.True(me.TryDebitWallet(me.Wallet).IsSuccess);
+        me.CreditWallet(new Money(8));
+        var other = w.Npcs.Where(n => n.IsAlive && n.Id != me.Id && n.Employer is not null && w.EconomyRules.WageByProfession.GetValueOrDefault(n.Profession.Id) > 0
+            && n.AgeYears(w.CurrentDate) > 20).OrderBy(n => n.Id.Value).First();
+        Assert.True(other.TryDebitWallet(other.Wallet).IsSuccess);
+        string Least() => LifeRequests.WithPerson(w, me, other).Where(u => u.Id.StartsWith("lend:", StringComparison.Ordinal)).MinBy(u => long.Parse(u.Id[5..], System.Globalization.CultureInfo.InvariantCulture))!.Id;
+        var first = LifeRequests.Do(w, arm.Ctx, me, other.Id.Value, Least());
+        Assert.True(first.IsSuccess, first.Error);
+        Assert.StartsWith("done|", first.Value, StringComparison.Ordinal);
+        long mine = me.Wallet.Amount, hers = other.Wallet.Amount;
+        var second = LifeRequests.Do(w, arm.Ctx, me, other.Id.Value, Least());
+        Assert.StartsWith("refused|", second.Value, StringComparison.Ordinal);
+        Assert.Contains("ainda deve um empréstimo", second.Value, StringComparison.Ordinal);
+        Assert.Equal((mine, hers), (me.Wallet.Amount, other.Wallet.Amount));
+        Assert.Single(w.Credit!.Loans, l => l.Lender == me.Id.Value && l.Borrower == other.Id.Value);
     }
 
     /// <summary>Largado o corpo, as propostas saem da mesa e a pessoa volta a decidir por si.</summary>

@@ -146,7 +146,7 @@ internal static class LifeOfferActs
 
     /// <summary>Quem responde pela casa quando um jogador conduz alguém dela: o adulto conduzido de menor id; nulo se não há.</summary>
     internal static Npc? DeciderOf(WorldState world, Household household) =>
-        world.AliveNpcIndex.Driven.Count == 0 ? null : Adults(world, household).OrderBy(n => n.Id.Value).FirstOrDefault();
+        world.AliveNpcIndex.Driven.Count == 0 ? null : Adults(world, household).Where(n => !LeavesToFamily(world, household, n)).OrderBy(n => n.Id.Value).FirstOrDefault();
 
     /// <summary>#171: quem deve ao jogador deu calote: ele cobra (a garantia, a corte) ou perdoa. Falso se não há o que cobrar: a dívida se perde.</summary>
     internal static bool AskDebt(WorldState world, Loan loan)
@@ -164,7 +164,12 @@ internal static class LifeOfferActs
     /// <summary>Alguém da casa é o personagem próprio de um jogador e espera a ordem dele (#1187)? Onde a família muda de teto, ele responde antes; o corpo
     /// possuído e quem ligou o cuidado automático seguem como antes.</summary>
     internal static bool Waiting(WorldState world, Household household) =>
-        world.AliveNpcIndex.Driven.Count > 0 && Adults(world, household).Any(n => BodyCare.Waits(world, n));
+        world.AliveNpcIndex.Driven.Count > 0 && Adults(world, household).Any(n => BodyCare.Waits(world, n) && (n.Id == household.Head || !LeavesToFamily(world, household, n)));
+
+    /// <summary>#165: preso, ele não tem como dizer sim a um teto; havendo outro adulto livre em casa, a família acha o dela sem esperar a pena acabar (só o que não
+    /// custa nada). A pensão sai da carteira de quem chefia: essa continua à espera dele.</summary>
+    private static bool LeavesToFamily(WorldState world, Household household, Npc held) => world.IsHeld(held.Id) && household.Members.Any(m => m != held.Id && !world.IsHeld(m)
+        && world.FindNpc(m) is { IsAlive: true, ControllerId: null } free && world.LifeStageRules.LifeStageOf(free.AgeYears(world.CurrentDate)) is not LifeStage.Child);
 
     /// <summary>A pensão com vaga: a família sem teto entra se ele quiser, sabendo quanto custa por mês.</summary>
     internal static void AskLodging(WorldState world, Household household, Building house, long rent)
@@ -214,6 +219,7 @@ internal static class LifeOfferActs
     {
         var from = offer.From is { } id ? world.FindNpc(new NpcId(id)) : null;
         if (offer.From is not null && from is not { IsAlive: true }) return "quem propôs já não está aqui";
+        if (OutOfCell(offer.Kind) is { } outside && PlayerCustody.WordOf(world, npc) is { } held) return $"{held}, {outside}";
         long now = ctx.CurrentTick;
         var rules = LifeOffers.RulesOf(world);
         long pledge = now + (long)rules.PledgeDays * world.Calendar.HoursPerDay;
@@ -246,7 +252,7 @@ internal static class LifeOfferActs
                     LifeOffers.Agree(world, npc, Lend, offer.From, 0, offer.Amount, pledge);
                     return null;
                 }
-                if (world.Credit?.Loans.Any(l => l.Borrower == from!.Id.Value && l.Purpose == LoanPurpose.Food) == true) return "outra pessoa já emprestou";
+                if (OwesFood(world, from!)) return "outra pessoa já emprestou";
                 Lending.Grant(world, ctx, Lending.TermsBetween(world, npc, from!, offer.Amount, offer.Months), from!, LoanPurpose.Food, workplace: 0);
                 return null;
             case Pawn:
@@ -287,6 +293,23 @@ internal static class LifeOfferActs
         }
     }
 
+    /// <summary>#165: o sim que pede sair, trabalhar ou cuidar de alguém, e que quem está preso ou sequestrado não tem como cumprir: o motivo. Nulo no que cabe numa
+    /// cela (a palavra dada e a moeda combinada). A proposta segue aberta: recusar e ver depois valem sempre.</summary>
+    private static string? OutOfCell(string kind) => kind switch
+    {
+        Job or Site or Day => "você não tem como trabalhar",
+        House or Lodging => "você não tem como se mudar",
+        Move or Emigrate => "você não viaja",
+        Repair => "você não tem como cuidar da obra",
+        Orphan => "você não tem como cuidar de ninguém",
+        Fish or Piece or Material => "você não tem como buscar a compra",
+        Idea => "você não tem como ir à bancada",
+        _ => null,
+    };
+
+    /// <summary>Quem já deve um empréstimo de comida não toma outro.</summary>
+    internal static bool OwesFood(WorldState world, Npc npc) => world.Credit?.Loans.Any(l => l.Borrower == npc.Id.Value && l.Purpose == LoanPurpose.Food) == true;
+
     /// <summary>O não (ou o prazo que passou): só o que ficou à espera da resposta precisa de um fim.</summary>
     internal static void Declined(WorldState world, TickContext ctx, Npc npc, LifeOffer offer)
     {
@@ -319,7 +342,7 @@ internal static class LifeOfferActs
     internal static string? MoveFamily(WorldState world, TickContext ctx, Npc npc, Household home, City? to)
     {
         if (to is null || to.Id == npc.City) return "a cidade já não recebe ninguém";
-        if (world.IsHeld(npc.Id)) return "preso, você não viaja";
+        if (PlayerCustody.WordOf(world, npc) is { } held) return $"{held}, você não viaja";
         if (LivingWorld.Simulation.Climate.Gales.HoldsDepartures(world)) return "com este vendaval ninguém viaja";
         MigrationSystem.Relocate(world, ctx, home, npc.City, to.Id);
         return null;
@@ -328,7 +351,7 @@ internal static class LifeOfferActs
     internal static string? Leave(WorldState world, TickContext ctx, Npc npc, City? to)
     {
         if (to is null || to.Id == npc.City) return "a cidade já não recebe ninguém";
-        if (world.IsHeld(npc.Id)) return "preso, você não viaja";
+        if (PlayerCustody.WordOf(world, npc) is { } held) return $"{held}, você não viaja";
         if (LivingWorld.Simulation.Climate.Gales.HoldsDepartures(world)) return "com este vendaval ninguém viaja";
         if (!EmigrationSystem.MayLeave(world, world.FamilyRules.Pressure?.Emigration ?? EmigrationRules.Default, npc, world.CurrentDate))
             return "para partir só, você precisa estar sem emprego, sem namoro e sem ninguém que dependa de você";

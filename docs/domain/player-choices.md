@@ -52,6 +52,8 @@ Prazos e intervalos: `Players.Offers` (`AnswerDays`, `UrgentDays`, `QuietDays`, 
 - O motor não compra nem vende casa ou terra dele, não empenha a casa dele e não mexe no salário nem nas mãos da oficina
   dele. Herdar é da lei: ele fica dono, e mudar para a casa é ordem dele.
 - O órfão fica com o próximo cuidador enquanto o jogador pensa; o sim o traz, com os irmãos pequenos.
+- Preso ou sequestrado, ele responde às propostas da cela: recusar e ver depois sempre; o sim que pede sair ou trabalhar
+  diz o motivo e fica em aberto. Um teto de graça, a família solta aceita sem esperar por ele.
 - Largar o corpo devolve as escolhas em aberto à pessoa.
 
 ## O que o jogador pede
