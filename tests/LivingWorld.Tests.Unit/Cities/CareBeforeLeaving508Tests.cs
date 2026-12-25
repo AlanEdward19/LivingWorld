@@ -66,13 +66,14 @@ public class CareBeforeLeaving508Tests
                 bool known = at.TryGetValue(npc.Id, out var before);
                 at[npc.Id] = here;
                 if (!known || before == here) continue;
-                if (npc == tomas && (here == square || before == square))
+                var home = npc.Household is { } hid ? world.FindHousehold(hid)?.Location : null;
+                // #150: só casa ↔ largo, o vaivém da issue; o passo do largo a um canto vizinho e de volta, na mesma saída, também contava (6 num dia de uma saída só, das 6:20 às 8:20)
+                if (npc == tomas && (here == square && before == home || before == square && here == home))
                 {
                     long day = now / WorldMillis.PerHour / 24;
                     perDay[day] = perDay.GetValueOrDefault(day) + 1;
                 }
 
-                var home = npc.Household is { } hid ? world.FindHousehold(hid)?.Location : null;
                 if (here == square && before == home) arrived[npc.Id] = now;
                 else if (before == square && arrived.Remove(npc.Id, out long since) && here == home && now - since < soonMin * 60_000L) turnedBack++;
             }

@@ -134,14 +134,17 @@ public sealed class HouseholdFoodRoundTwoTests
     [Trait("Speed", "Slow")]
     public void The_elder_eats_even_when_the_only_earner_would_rather_work()
     {
-        var (with, without) = (HungryHours(true), HungryHours(false));
-        Assert.True(with == 0, $"horas de fome crítica do velho: {with} (sem a regra {without})");
-        Assert.True(without > 24, $"o controle tem de passar fome: {without}");
+        // #150: dezesseis casas, e não a da semente 7: sem a regra o velho só passa fome em parte delas (9 de 16 antes da personalidade viva, 4 de 16 com ela), e com a regra em nenhuma
+        var houses = Enumerable.Range(1, 16).Select(i => (ulong)i).ToArray();
+        var with = houses.AsParallel().AsOrdered().Select(seed => HungryHours(true, seed)).ToList();
+        var without = houses.AsParallel().AsOrdered().Select(seed => HungryHours(false, seed)).ToList();
+        Assert.True(with.All(h => h == 0), $"horas de fome crítica do velho: {string.Join(" ", with)} (sem a regra {string.Join(" ", without)})");
+        Assert.True(without.Count(h => h > 24) >= 2, $"o controle tem de passar fome: {string.Join(" ", without)}");
     }
 
-    private static int HungryHours(bool rule)
+    private static int HungryHours(bool rule, ulong seed)
     {
-        var (world, home, elder, earner, clock) = ElderAndEarnerRunning(rule);
+        var (world, home, elder, earner, clock) = ElderAndEarnerRunning(rule, seed);
         var gains = new short[LivingWorld.Domain.Cognition.BrainState.Actions * LivingWorld.Domain.Cognition.BrainState.Groups];
         for (int g = 0; g < LivingWorld.Domain.Cognition.BrainState.Groups; g++) gains[(int)LivingWorld.Domain.Behavior.ActionType.Work * LivingWorld.Domain.Cognition.BrainState.Groups + g] = 900;
         foreach (var id in home.Members.Where(m => m != elder.Id && m != earner.Id).ToList()) // a casa é só dos dois
@@ -167,10 +170,10 @@ public sealed class HouseholdFoodRoundTwoTests
     private static (WorldState World, LivingWorld.Domain.Population.Family.Household Home, Npc Elder, Npc Earner) ElderAndEarner(bool rule) =>
         ElderAndEarnerRunning(rule) is var (world, home, elder, earner, _) ? (world, home, elder, earner) : default;
 
-    private static (WorldState World, LivingWorld.Domain.Population.Family.Household Home, Npc Elder, Npc Earner, LivingWorld.Simulation.Core.WorldClock Clock) ElderAndEarnerRunning(bool rule)
+    private static (WorldState World, LivingWorld.Domain.Population.Family.Household Home, Npc Elder, Npc Earner, LivingWorld.Simulation.Core.WorldClock Clock) ElderAndEarnerRunning(bool rule, ulong seed = 7)
     {
         var needs = ScenarioRunner.DefaultNeedsRules;
-        var (world, clock) = ScenarioRunner.Create(7, needsRules: needs with { Provisioning = needs.Provisioning with { DependentHungerSendsShopper = rule } });
+        var (world, clock) = ScenarioRunner.Create(seed, needsRules: needs with { Provisioning = needs.Provisioning with { DependentHungerSendsShopper = rule } });
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
         long now = world.CurrentDate.TotalHours;
         var home = world.Households.Where(h => !h.IsEmpty && !h.IsHomeless).OrderBy(h => h.Id.Value).First(h =>

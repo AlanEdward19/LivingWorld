@@ -341,10 +341,17 @@ public class PersonalCarryTests
     [InlineData(false)]
     public void A_household_with_a_hand_held_container_still_short_of_room_comes_to_tie_it_to_the_body(bool improve)
     {
+        // #150: oito vilas, e não a da semente 1: em três anos nem toda casa chega lá (11 de 16 antes da personalidade viva, 9 de 16 com ela). Sem a regra, nenhuma chega
+        int tied = Enumerable.Range(1, 8).AsParallel().Count(seed => TiesItToTheBody(improve, (ulong)seed));
+        Assert.True(improve ? tied >= 4 : tied == 0, $"{tied} de 8 casas prenderam o recipiente ao corpo");
+    }
+
+    private static bool TiesItToTheBody(bool improve, ulong seed)
+    {
         // AD-153: só recipientes (com o veículo de terra a casa pode superar o oco puxando a carga em vez de amarrá-lo ao corpo)
         var eager = Rules with { BaseAttemptChancePm = 1000, FrustrationThresholdMinutes = 30, ManufacturingNoisePm = 0, ImproveCarrier = improve, LandVehicles = false };
         // AD-185: sem a ida à água (o cântaro da casa leva a água; aqui só a compra cortada move o problema de carregar)
-        var (world, clock) = ScenarioRunner.Create(1, costWeights: ScenarioRunner.RegionalCostWeights, inventionRules: eager,
+        var (world, clock) = ScenarioRunner.Create(seed, costWeights: ScenarioRunner.RegionalCostWeights, inventionRules: eager,
             naturalWaterRules: LivingWorld.Domain.Economy.NaturalWaterRules.Default with { Fetch = LivingWorld.Domain.Economy.WaterFetchRules.Off });
         var npc = Adults(world)[0];
         var home = npc.Household!.Value.Value;
@@ -360,7 +367,7 @@ public class PersonalCarryTests
             clock.Run(world, world.Calendar.HoursPerMonth);
         }
 
-        Assert.Equal(improve, world.Invention.BestCarrier(home, eager).Worn);
+        return world.Invention.BestCarrier(home, eager).Worn;
     }
 
     [Fact]
