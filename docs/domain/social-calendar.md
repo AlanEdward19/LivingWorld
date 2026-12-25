@@ -38,8 +38,9 @@ Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte
 Nenhum despertar novo: os limites do dia entram nas bordas do plano que a pessoa já faz. A lista dos dias de hoje é calculada uma vez por dia; a busca de
 convidados corre só no fato que convoca.
 
-## O que o dono decide
-O calendário é do período. `CultureIds` já deixa um dia valer só para uma cultura, sem mudar formato. Religião como sistema fica fora: aqui há data e costume.
+## De quem é o calendário
+Decidido pela orquestração, por delegação do dono, reversível: o calendário é do período, e a cultura pode ter dias próprios (`CultureIds`); o povo que se separa
+leva o dele. A religião entra aqui só como data e costume. A jornada de verão vai até 11 h.
 
 ## Testes
 `SocialCalendar149Tests` (desligado = igual, cada parte muda o hash, folga, cultura, datas, recusas, velório, gravação, mutirão) e `RoutineYearTests` (um ano, 20
