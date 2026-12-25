@@ -66,6 +66,7 @@ public static partial class ScenarioRunner
         new OutbreakSystem(),
         new TechDiscoverySystem(),
         new LivingWorld.Simulation.Invention.InventionSystem(),
+        new LivingWorld.Simulation.History.Towns.TownHistorySystem(), // #827: a fome do ano, contada uma vez
         new FactToReportConversionScheduler(),
         new BookRediscoverySystem(),
         new ColdArchiveSystem(),
@@ -84,6 +85,7 @@ public static partial class ScenarioRunner
         new BuildingOccupancySystem(),
         new ResourceProcessSystem(),
         new EmploymentSystem(),
+        new LivingWorld.Simulation.Economy.Labor.Daily.DayLabourSystem(DefaultSkillsRules), // #172: por dia, a busca fora e o tempo parado
         new RelationshipSystem(),
         new MutualAidSystem(),
         new SkillPracticeSystem(DefaultSkillsRules),

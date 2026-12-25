@@ -74,6 +74,9 @@ public static class EventInvolvementReader
             WorldEventKind.PieceInvented => new(SubjectId: L(0), Outcome: S(2), Motive: S(3)), // #304
             WorldEventKind.PieceTrialFailed => new(SubjectId: L(0), Outcome: S(1), Motive: S(3)),
             WorldEventKind.PieceCopied => new(SubjectId: L(0), OtherId: L(1), Outcome: S(3)),
+            // #187: o recado (a célula da casa que pede vai na posição do evento)
+            WorldEventKind.HelpAsked => new(SubjectId: L(0), OtherId: L(1), CityId: S(2), Outcome: S(3), DesignId: L(6) is > 0 ? (int?)L(6) : null),
+            WorldEventKind.HelpHeard => new(SubjectId: L(0), OtherId: L(1), Outcome: S(2), DesignId: L(3) is > 0 ? (int?)L(3) : null),
             WorldEventKind.DesignLearned => new(SubjectId: L(0), OtherId: L(1), DesignId: (int?)L(2)),
             WorldEventKind.DesignSold => new(SubjectId: L(0), OtherId: L(1), DesignId: (int?)L(2), Amount: L(3)),
             WorldEventKind.LeavingsLeft => new(LeavingId: L(0), SubjectId: L(1), HouseholdId: L(2), Amount: L(6)),
@@ -100,6 +103,8 @@ public static class EventInvolvementReader
             WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned
                 => new(WellId: L(0), CityId: S(1), Outcome: S(2), Motive: S(5)), // #194
             WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: "calcamento"),
+            WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded => new(SubjectId: L(0), Outcome: S(1)), // #172
+            WorldEventKind.MovedForWork => new(SubjectId: L(0), Outcome: S(1)),
             WorldEventKind.SiteWorkJoined or WorldEventKind.SiteWorkLeft => new(SubjectId: L(0), WorkId: L(1), Outcome: S(2)),
             _ => new(SubjectId: LivingWorld.Simulation.History.EventPeople.Of(evt, world) is [var first, ..] ? first.Value : null), // #969: o primeiro número nem sempre é de gente
         };
@@ -139,6 +144,7 @@ public static class EventInvolvementReader
                 or WorldEventKind.WorkMaterialShort or WorldEventKind.PrototypeStarted or WorldEventKind.PrototypeStalled
                 or WorldEventKind.PrototypeResumed or WorldEventKind.PrototypeEnded
                 or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned => (3, 4),
+            WorldEventKind.HelpAsked => (4, 5), // #187: a casa que pede
             WorldEventKind.StreetWorkStarted => (7, 8),
             WorldEventKind.StreetWorkDone => (6, 7),
             WorldEventKind.StrangerFell => (5, 6), // #697: onde caiu

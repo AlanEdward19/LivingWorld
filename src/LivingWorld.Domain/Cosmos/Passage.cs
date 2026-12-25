@@ -22,7 +22,7 @@ public sealed record Outlook(long SinceMs, ulong? Salt);
 
 /// <summary>#1179: uma viagem do começo ao fim, com o que acontece no caminho: função pura da semente, do dado e das ordens dadas. Nada
 /// anda por tick: o estado num instante se refaz da última mudança antes dele.</summary>
-public sealed class Passage
+public sealed partial class Passage
 {
     private readonly Castaway _who;
     private readonly PassagePilot.Fixed _fixed;
@@ -50,13 +50,18 @@ public sealed class Passage
 
     public PassageState At(long ms)
     {
-        double years = Math.Max(0, (Math.Min(ms, EndMs) - _who.Voyage.DepartMs) / Voyage.YearMs);
-        int i = _turns.Count - 1;
-        while (i > 0 && _turns[i].Now > years) i--;
-        var craft = _turns[i].Until(_fixed, years);
+        var craft = Leg(ms);
         var status = ms >= EndMs ? End == PassageEnd.Arrived ? PassageStatus.Arrived : PassageStatus.Lost : craft.Route is null ? PassageStatus.Adrift : PassageStatus.Underway;
         return new PassageState(status, craft.Place, (_who.Voyage.ToLy - craft.Place).Length, craft.Speed, craft.Fuel / _fixed.TripFuel, Math.Clamp(craft.Hull, 0, 1),
             Math.Max(0, craft.Support), Math.Clamp(craft.Health, 0, 1), craft.Aboard);
+    }
+
+    private CraftLeg Leg(long ms)
+    {
+        double years = Math.Max(0, (Math.Min(ms, EndMs) - _who.Voyage.DepartMs) / Voyage.YearMs);
+        int i = _turns.Count - 1;
+        while (i > 0 && _turns[i].Now > years) i--;
+        return _turns[i].Until(_fixed, years);
     }
 
     public static Passage Of(CosmosWorld world, Castaway who, IReadOnlyList<VoyageOrder>? orders = null, Outlook? outlook = null) =>

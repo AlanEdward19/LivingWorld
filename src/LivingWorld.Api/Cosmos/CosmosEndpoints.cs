@@ -1,3 +1,4 @@
+using LivingWorld.Api.Admin;
 using LivingWorld.Domain.Cosmos;
 using LivingWorld.Simulation.Hosting;
 
@@ -28,8 +29,9 @@ public static class CosmosEndpoints
             host.Current.Cosmos is not { } cosmos ? Off()
                 : cosmos.FindSystem(id) is { } system ? Results.Ok(CosmosView.System(cosmos, system)) : Results.NotFound(new { error = "sistema não existe neste universo" }));
 
-        // a janela [fromMs, toMs) em ms do mundo; sem ela, os próximos 365 dias
-        app.MapGet("/cosmos/events", (long? fromMs, long? toMs, string? kinds) =>
+        // a janela [fromMs, toMs) em ms do mundo; sem ela, os próximos 365 dias. #1181: quem vem de outro mundo ninguém daqui espera: sem o token
+        // de admin, uma chegada só sai depois de acontecer (o que se vê antes é a luz, em /cosmos/voyages)
+        app.MapGet("/cosmos/events", (long? fromMs, long? toMs, string? kinds, HttpContext http, IConfiguration config) =>
         {
             if (host.Current is not { Cosmos: { } cosmos } world) return Off();
             double most = cosmos.Rules.Events.MaxWindowDays;
@@ -40,7 +42,10 @@ public static class CosmosEndpoints
             foreach (string kind in (kinds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 if (char.IsLetter(kind[0]) && Enum.TryParse<CosmosEventKind>(kind, ignoreCase: true, out var known)) wanted.Add(known);
                 else return Results.BadRequest(new { error = $"kinds: não existe '{kind}'" });
-            return Results.Ok(CosmosView.Events(cosmos, LivingWorld.Simulation.Cosmos.Landings.Window(world, from, to, wanted.Count == 0 ? null : wanted.Contains), from, to));
+            var events = LivingWorld.Simulation.Cosmos.Landings.Window(world, from, to, wanted.Count == 0 ? null : wanted.Contains);
+            if (AdminEndpoints.Authorize(http, config) is null)
+                events = LivingWorld.Simulation.Cosmos.Landings.Known(events, world.CurrentDate.TotalMilliseconds);
+            return Results.Ok(CosmosView.Events(cosmos, events, from, to));
         });
     }
 

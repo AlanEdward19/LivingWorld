@@ -136,7 +136,8 @@ public class CitySceneCostTests(ITestOutputHelper output)
     [Fact]
     public void The_scene_and_the_cards_do_not_grow_with_the_people_of_other_cities()
     {
-        var world = Playtest13Tests.Couple(body: false, 22, 11).World;
+        // #468: no chão de antes: as vizinhas ficam fora do mapa e, no bairro de 56 células, a borda corta o limite delas em cima do da primeira cidade
+        var world = Playtest13Tests.Couple(body: false, 22, 11, root => SmallMaps.OldNeighborhood(root)).World;
         var home = world.ActiveCities().First();
         Neighbours(world, 0);
         var ctx = new ObservableContext(world);

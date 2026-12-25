@@ -424,7 +424,9 @@ public class GossipTests
     private static Dictionary<int, string> WithoutGossip() => new[] { 1, 2, 3 }.ToDictionary(seed => seed, seed =>
     {
         var needs = ScenarioRunner.DefaultNeedsRules;
-        var (world, clock) = ScenarioRunner.Create((ulong)seed, historyRules: HistoryRules.Default, crimeRules: CrimeRules.Default with { Court = null },
+        var (world, clock) = ScenarioRunner.Create((ulong)seed, historyRules: HistoryRules.Default with { Towns = null }, // a história das cidades (#827) veio depois
+            crimeRules: CrimeRules.Default with { Court = null },
+            economyRules: ScenarioRunner.DefaultEconomyRules with { DayLabour = null }, // #172: nem o trabalho por dia
             needsRules: needs with
             {
                 Psyche = needs.Psyche with { Gossip = GossipRules.Disabled },
