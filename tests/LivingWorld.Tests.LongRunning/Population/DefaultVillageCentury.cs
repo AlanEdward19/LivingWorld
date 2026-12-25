@@ -10,7 +10,8 @@ using LivingWorld.Tests.Shared.Population;
 
 namespace LivingWorld.Tests.LongRunning.Population;
 
-/// <summary>Uma corrida compartilhada (ADR-0044): a vila padrão (<c>ScenarioRunner.Create(seed)</c>, regras de família padrão)
+/// <summary>Uma corrida compartilhada (ADR-0044): a vila padrão com o costume de casar tarde
+/// declarado (#192, <c>ScenarioRunner.LateMarriageFamilyRules</c>)
 /// nas seeds 1..20 por 100 anos, simulada uma vez por processo e lida por vários testes que antes a recomputavam:
 /// o século e o braço real de 10 anos de <see cref="FamilyDiversityCalibrationTests"/>, a população do ano 10 de
 /// <see cref="FamilyPairedScenarioTests"/> e de <see cref="LaborAllocationVillageTests"/>, as trocas de emprego dos anos 1–3 e,
@@ -157,7 +158,7 @@ public static class DefaultVillageCentury
 
     private static Run Simulate(ulong seed)
     {
-        var (real, _) = ScenarioRunner.Create(seed);
+        var (real, _) = ScenarioRunner.Create(seed, familyRules: ScenarioRunner.LateMarriageFamilyRules);
         var counter = new LaborMoveCounter();
         // Todas as seeds: a observação de famílias (amostra mensal), lida no ano 60 por FamilyLifeScenarioTests (seeds 1..4) e no ano 100 pela #173.
         var tally = new FamilyLifeTally(real);
@@ -176,7 +177,7 @@ public static class DefaultVillageCentury
             if (!sampling) { clock.Run(real, hours); return; }
             for (long done = 0; done < hours; done += 3) { clock.Run(real, Math.Min(3, hours - done)); care.Sample(); }
         }
-        var control = NeutralDriftScenarioHarness.Create(seed, true);
+        var control = NeutralDriftScenarioHarness.Create(seed, true, rules: ScenarioRunner.LateMarriageFamilyRules);
         long start = real.CurrentDate.TotalHours;
         var coin = new EconomyTally(real);
         coin.SampleYear(0);

@@ -134,11 +134,13 @@ public static partial class ScenarioRunner
         {
             Pressure = PopulationPressureRules.Measured, // AD-148: freios preventivos ligados (backlog 08, item 38)
             Care = HouseholdCareRules.PreIndustrial, // #151: gestação, resguardo e velhice na rotina da casa
-            Marriage = MarriageCustomRules.Default, // #192: o costume do casamento
             Kin = KinRules.Default, // #173: criação e parentesco
             SmallChild = SmallChildRules.Default, // #201: criança pequena não fica só
         }
         : throw new InvalidOperationException("family rules default inválida — bug no cenário, não no gerador");
+
+    /// <summary>#192: as regras padrão mais o costume de casar tarde. Como num arquivo de cenário, o costume só existe no mundo que o declara.</summary>
+    public static readonly FamilyRules LateMarriageFamilyRules = DefaultFamilyRules with { Marriage = MarriageCustomRules.Default };
 
     private static Dictionary<(RelationshipEventType, RelationshipAxis), double> BuildDefaultRelationshipDeltas()
     {
@@ -492,6 +494,9 @@ public static partial class ScenarioRunner
     /// <summary>#151: a cena do golden sem gestação, resguardo e velhice na rotina: o mundo de antes, byte a byte.</summary>
     public const string HouseholdCareOff = "household-care-off";
 
+    /// <summary>#192: a cena do golden com o costume de casar tarde declarado (<see cref="LateMarriageFamilyRules"/>), a das corridas de século.</summary>
+    public const string LateMarriage = "late-marriage";
+
     /// <summary><paramref name="scenario"/>: <c>default</c>, uma das cenas acima ou o nome de uma regra opcional de família desligada
     /// (<see cref="FamilyRulesWithout"/>).</summary>
     public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string scenario = "default")
@@ -501,7 +506,7 @@ public static partial class ScenarioRunner
         var (world, clock) = Create(seed,
             diseaseRules: scenario == DiseaseEvolutionOff ? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null } : null,
             populationRules: scenario is ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultPopulationRules with { Transitions = null } : null,
-            familyRules: before192 ? DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null } : scenario == "default" ? null : FamilyRulesWithout(scenario)); // recusa a cena desconhecida
+            familyRules: before192 ? DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null } : scenario switch { "default" => null, LateMarriage => LateMarriageFamilyRules, _ => FamilyRulesWithout(scenario) }); // recusa a cena desconhecida
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }

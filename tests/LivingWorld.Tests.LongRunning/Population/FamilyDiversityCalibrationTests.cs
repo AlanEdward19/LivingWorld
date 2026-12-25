@@ -124,10 +124,10 @@ public class FamilyDiversityCalibrationTests
         ParallelSeeds.ForEach(1, (ulong)count, s =>
         {
             int seed = (int)s;
-            var rules = ScenarioRunner.DefaultFamilyRules;
+            var rules = ScenarioRunner.LateMarriageFamilyRules; // o mesmo mundo do século compartilhado
             if (mortalityWeight is { } weight) rules = rules with { VitalityMortalityWeight = weight };
             var (real, clock) = ScenarioRunner.Create((ulong)seed, familyRules: rules);
-            var controlWorld = paired ? NeutralDriftScenarioHarness.Create((ulong)seed, true) : default;
+            var controlWorld = paired ? NeutralDriftScenarioHarness.Create((ulong)seed, true, rules: ScenarioRunner.LateMarriageFamilyRules) : default;
             double minimum = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
             int minimumAlive = real.Npcs.Count(n => n.IsAlive);
             for (int year = 1; year <= years; year++)

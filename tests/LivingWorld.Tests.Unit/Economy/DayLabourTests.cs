@@ -34,11 +34,12 @@ public sealed class DayLabourTests
         public void Record(WorldEvent evt) => Events.Add(evt);
     }
 
-    private static (WorldState World, WorldClock Clock, Sink Sink) Create(DayLabourRules? rules, ulong seed = 5, int people = 40)
+    private static (WorldState World, WorldClock Clock, Sink Sink) Create(DayLabourRules? rules, ulong seed = 5, int people = 40, bool serves = false)
     {
         // #168: quem paga o dia aqui é o caixa cheio da fazenda, e quem o vende é gente sem poupança; com a moeda do começo repartida, a fazenda
         // tem só a reserva da folha e a casa espera meses antes de procurar. A regra do dia é a mesma: cada teste dá o caixa que precisa
-        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: ScenarioRunner.DefaultEconomyRules with { DayLabour = rules, InitialCoin = null });
+        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: ScenarioRunner.DefaultEconomyRules with { DayLabour = rules, InitialCoin = null },
+            familyRules: serves ? ScenarioRunner.LateMarriageFamilyRules : null); // #192: servir em casa alheia vem do costume declarado
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }
@@ -420,7 +421,7 @@ public sealed class DayLabourTests
     public void Idle_for_months_weighs_on_the_mind_and_sends_the_household_to_a_vacancy_in_another_city(bool conducted, bool poor, bool served)
     {
         var rules = DayLabourRules.Default with { HouseComfort = 1_000 }; // ninguém chama por dia: só o tempo parado
-        var (world, clock, sink) = Create(rules);
+        var (world, clock, sink) = Create(rules, serves: served);
         clock.Run(world, 5 * Day);
         (world, var gone) = DismissFromAFullVillage(world, 6);
         var node = JsonNode.Parse(WorldSnapshot.Serialize(world))!;

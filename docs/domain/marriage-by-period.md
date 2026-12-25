@@ -2,11 +2,16 @@
 
 Casar tarde e servir em casa alheia é do noroeste europeu pré-industrial, não de todo mundo. Cada cenário declara o bloco
 `Marriage` da época dele; quem não declara (o mundo alienígena de teste, um cenário novo) não tem costume nenhum. Como cada
-número pesa: [late-marriage.md](late-marriage.md).
+número pesa: [late-marriage.md](late-marriage.md). O mesmo vale para a vila de código: `ScenarioRunner.Create(seed)` não tem o costume, e as corridas
+de século o declaram com `LateMarriageFamilyRules`.
+
+**Mundos do menu, `default.json` e `sandbox-casal` não o declaram.** Ligá-lo num mundo ao vivo é decisão do dono (#162). O que mudaria, vivos com
+o costume / sem ele: `vila-pequena` (40 pessoas) no ano 100, sementes 1 a 3: 119/105, 77/82, 51/82; no primeiro decênio a semente 7 cai de 40 para 34.
+O `default.json` (20 pessoas), cinco sementes: 2/34, 13/11, 7/24, 32/60, 8/15. Vila de 20 pessoas tem poucos pares possíveis, e esperar a encolhe.
 
 | Cenário | Mulher / homem | Casa própria | Renda, enxoval, dote | Serviço |
 |---|---|---|---|---|
-| `medieval`, `creatures`, `test-living-village`, `test-civilization` e a vila padrão de código | 25 / 27 | sim | sim | sim |
+| `medieval`, `creatures`, `test-living-village`, `test-civilization` e `ScenarioRunner.LateMarriageFamilyRules` | 25 / 27 | sim | sim | sim |
 | `modern`, `futuristic` | 28 / 30 | sim | renda e enxoval, sem dote | não |
 | `prehistoric` | 16 / 20 | não | não | não |
 

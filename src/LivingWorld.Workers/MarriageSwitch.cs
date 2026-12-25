@@ -4,8 +4,8 @@ using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Workers;
 
-/// <summary>Medição do costume do casamento (#192), só para os relatórios: <c>LW_MARRIAGE</c> vazio = padrão (ligado); <c>off</c> =
-/// desligado (o de antes); ou uma lista com vírgula do que tirar, uma coisa por braço: <c>-age</c> (idade usual), <c>-home</c> (casa
+/// <summary>Medição do costume do casamento (#192), só para os relatórios: <c>LW_MARRIAGE</c> vazio = o do mundo (a vila padrão não o
+/// declara); <c>off</c> = desligado; <c>on</c> = o costume padrão; ou uma lista com vírgula do que tirar, uma coisa por braço: <c>-age</c> (idade usual), <c>-home</c> (casa
 /// própria), <c>-setup</c> (enxoval), <c>-income</c> (renda), <c>-dowry</c>, <c>-single</c> (gosto pela vida a dois), <c>-service</c>.
 /// <c>Campo=valor</c> troca um número (UsualAgeWomen, UsualAgeMen, AgeNormWeight, SetupMonths, DowryShare, SingleLifeWeight, LeanYearWeight, Leaning).</summary>
 public static class MarriageSwitch
@@ -23,6 +23,7 @@ public static class MarriageSwitch
             double v = pair.Length > 1 ? double.Parse(pair[1], CultureInfo.InvariantCulture) : 0;
             c = pair[0] switch
             {
+                "on" => c,
                 "-age" => c with { AgeNormWeight = 0 },
                 "-home" => c with { OwnHome = false },
                 "-setup" => c with { SetupMonths = 0 },

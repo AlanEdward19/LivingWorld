@@ -34,7 +34,7 @@ public class SnapshotPlateauTests
     {
         const int from = 20, to = 50;
         var shared = DefaultVillageCentury.Runs[0];
-        var (world, _) = ScenarioRunner.Create(shared.Seed);
+        var (world, _) = ScenarioRunner.Create(shared.Seed, familyRules: ScenarioRunner.LateMarriageFamilyRules);
         var clock = new WorldClock(ScenarioRunner.DefaultSystems().Where(system => system is not ColdArchiveSystem).ToArray());
         var samples = new List<SnapshotPlateau.Sample>();
         for (int year = SnapshotPlateau.SampleYears; year <= to; year += SnapshotPlateau.SampleYears)
