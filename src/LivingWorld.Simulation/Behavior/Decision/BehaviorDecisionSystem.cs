@@ -766,7 +766,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         }
         else if (action is ActionType.Idle or ActionType.Socialize
             || (action == ActionType.Work && npc.Employer is not null && !LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
-                && !LivingWorld.Simulation.Invention.FishingOuting.AtShore(world, npc)))
+                && !LivingWorld.Simulation.Invention.FishingOuting.AtShore(world, npc)
+                && !LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.FollowsTheLight(world, npc))) // #149: o turno da luz acaba no posto, de onde todos saem pelo mesmo caminho (o passo dava a cada um uma rota nova)
             MoveOneAmbientStep(world, npc, ctx, now, action, occupancy, cityPopulationCache, cityBoundsCache);
 
         // AD-142: a ação que a utilidade escolheu e o cérebro guardou ensina pelo alívio que deu

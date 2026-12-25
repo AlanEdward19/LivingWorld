@@ -139,11 +139,14 @@ internal static class PersonalRhythm
         return (best, FloorHour(best) == hour ? Classify(plan, best) : AtMs(world, npc, r, profession, stage, best));
     }
 
+    /// <summary>#149: o turno da pessoa acompanha a luz do dia (<see cref="RhythmSeason"/>).</summary>
+    public static bool FollowsTheLight(WorldState world, Npc npc) => world.ActionCatalog.Rhythm is { } r && ShiftOf(world, npc, r, npc.Profession) is { Season: not null };
+
     /// <summary>#149: quanto dura (ms) o trabalho em curso de quem tem o turno do tamanho do dia dela: até o fim do turno. Nulo: vale a duração do catálogo. Sem isto, a ação de 8 h
     /// passava do turno curto (metade da turma seguia lavrando) e acabava antes do longo (um despertar a mais, só para continuar).</summary>
     public static long? WorkMs(WorldState world, Npc npc)
     {
-        if (world.ActionCatalog.Rhythm is not { } r || ShiftOf(world, npc, r, npc.Profession) is not { Season: not null }) return null;
+        if (world.ActionCatalog.Rhythm is not { } r || !FollowsTheLight(world, npc)) return null;
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
         ref var plan = ref PlanOf(world, npc, r, profession, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)), world.CurrentDate.TotalHours);
         long start = world.FineTime ? npc.ActionStartedAtMs : npc.ActionStartedAtTick * H;

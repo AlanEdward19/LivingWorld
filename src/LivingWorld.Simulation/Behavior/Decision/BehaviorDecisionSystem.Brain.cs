@@ -102,8 +102,10 @@ public sealed partial class BehaviorDecisionSystem
         Span<double> bestGroups = stackalloc double[BrainState.Groups];
         bool bedSoon = rules.LeisureEarlyBed && BedtimeWithin(world, npc, catalog, stage, EarlyBedHours);
         // fica mais no trabalho só quem não está com fome nem sede (longe da despensa a sede chega ao crítico antes de voltar)
+        // #149: o turno que segue a luz já é a lida que o dia dá: acabou, acabou. Quem escolhia ficar estava a uma célula do posto, "voltava" a ele e na chegada já não estava no trabalho: ia para casa com duas decisões a mais
         bool atWork = rules.LeisureStaysAtWork && npc.CurrentAction == ActionType.Work && npc.Employer is not null
-            && npc.HungerAt(now) >= StayAwayNeedFloor && npc.ThirstAt(now) >= StayAwayNeedFloor;
+            && npc.HungerAt(now) >= StayAwayNeedFloor && npc.ThirstAt(now) >= StayAwayNeedFloor
+            && !LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.FollowsTheLight(world, npc);
         foreach (var action in LeisureChoices)
         {
             if (action == ActionType.Sleep && !bedSoon || action == ActionType.Work && !atWork) continue;

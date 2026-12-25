@@ -92,6 +92,22 @@ public class SocialCalendar149Tests
     public void The_shift_in_the_field_follows_the_daylight(double daylight, int hours) =>
         Assert.Equal(hours, Math.Round(ScenarioRunner.DefaultLivingRhythm.Shifts[0] is var shift ? (shift with { Season = ScenarioRunner.DefaultFieldSeason }).HoursIn(daylight) : 0));
 
+    /// <summary>O turno curto do inverno acaba uma vez: no posto, e dali para onde a pessoa vai. Antes ela dava um passo para fora do posto, "ficava mais no trabalho", voltava a ele e só então
+    /// ia para casa (duas decisões e uma rota nova por lavrador por dia). Falha sem o passo guardado e sem a regra do cérebro.</summary>
+    [Fact]
+    public void The_shift_of_the_light_ends_at_the_post_and_nobody_goes_back_to_it()
+    {
+        var (world, clock) = ScenarioRunner.Create(42, initialPopulation: 300, actionCatalog: ScenarioRunner.DefaultActionCatalog with { Rhythm = ScenarioRunner.OfTheYear(ScenarioRunner.DefaultLivingRhythm) });
+        world.WakeCounters.TrackTransitions();
+        clock.Run(world, 20 * 24);
+        long ended = Wakes(ActionType.Work, null), turnedBack = Wakes(ActionType.Travel, ActionType.Travel);
+        Assert.True(ended > 300, $"{ended} fins de turno");
+        Assert.True(turnedBack < ended / 20, $"{turnedBack} chegadas que saíram de novo na mesma hora, em {ended} fins de turno");
+
+        long Wakes(ActionType before, ActionType? after) => world.WakeCounters.Transitions
+            .Where(t => t.Key.Before == before && (after is { } a ? t.Key.After == a : t.Key.After != before)).Sum(t => t.Value);
+    }
+
     [Fact]
     public void Dates_fall_on_their_month_and_year()
     {
