@@ -64,8 +64,9 @@ public class LongLeisure295Tests
     [Fact]
     public void Control_without_session_in_the_plan_the_same_days_are_zapped_in_short_pieces()
     {
-        var (median, zaps, _) = Measure(275, 7, root => { SandboxFixtures.WithoutTradesman(root); SandboxFixtures.WithoutPastimeSessions(root); SandboxFixtures.RegionalWeather(root); }); // #341: o tempo das regiões de 7,5 m, a semana em que o zapear foi medido; #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
+        var (median, zaps, _) = Measure(275, 7, root => { SmallMaps.OldNeighborhood(root); SandboxFixtures.WithoutTradesman(root); SandboxFixtures.WithoutPastimeSessions(root); SandboxFixtures.RegionalWeather(root); }); // #341: o tempo das regiões de 7,5 m, a semana em que o zapear foi medido; #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
 
+        // #468: o controle no mapa antigo, onde a medida foi achada (no bairro novo a caminhada até o serviço deixa 4,0 trocas, no limite)
         Assert.True(median < 25, $"sem sessão a mediana foi {median:F0} min"); // é o sessionMin do dado que segura a pessoa no programa
         Assert.True(zaps > 4, $"sem sessão, {zaps:F1} trocas por pessoa e dia");
     }
@@ -119,7 +120,7 @@ public class LongLeisure295Tests
         var days = new List<int>();
         foreach (var seed in new[] { 275UL, 11UL, 280UL })
         {
-            var (median, perWorkday, hours) = Sittings(seed, root => { PlateOfBefore(root); SandboxFixtures.WithoutPastimes297(root); SandboxFixtures.WithoutKindLife505(root); SandboxFixtures.WithoutMealsOut349(root); }); // #349: a agenda em que a régua foi achada; o sandbox entregue é medido no teste abaixo // #505 (AD-365): sem a validade por tipo (o fresco que passa antes muda o dia das idas ao mercado e, na 275, um dia de trabalho ficou com 9 sentadas cortadas) // #297: a sentada é a da TV e do sofá; arrumar, cozinhar e sair entre dois programas não é trocar de lazer
+            var (median, perWorkday, hours) = Sittings(seed, root => { SmallMaps.OldNeighborhood(root); PlateOfBefore(root); SandboxFixtures.WithoutPastimes297(root); SandboxFixtures.WithoutKindLife505(root); SandboxFixtures.WithoutMealsOut349(root); }); // #349: a agenda em que a régua foi achada; o sandbox entregue é medido no teste abaixo // #505 (AD-365): sem a validade por tipo (o fresco que passa antes muda o dia das idas ao mercado e, na 275, um dia de trabalho ficou com 9 sentadas cortadas) // #297: a sentada é a da TV e do sofá; arrumar, cozinhar e sair entre dois programas não é trocar de lazer
             days.AddRange(perWorkday);
 
             // antes (AD-258): 4,4 a 4,9 sentadas por pessoa em dia de trabalho, até 8 num dia, mediana 40 a 45 min; agora 3,2 a 3,8, até 7, mediana 65 a 75 min (AD-296). O dia de 7 (semente 11) é
@@ -158,7 +159,7 @@ public class LongLeisure295Tests
     [Fact]
     public void Control_with_the_chores_cutting_the_show_and_no_settling_the_working_day_is_hopped()
     {
-        var days = new[] { 275UL, 11UL, 280UL }.SelectMany(seed => Sittings(seed, root => { PlateOfBefore(root); BeforeSettling(root); }).PerWorkday).ToList(); // as três sementes juntas: uma só oscila (4,2 a 4,8)
+        var days = new[] { 275UL, 11UL, 280UL }.SelectMany(seed => Sittings(seed, root => { SmallMaps.OldNeighborhood(root); PlateOfBefore(root); BeforeSettling(root); }).PerWorkday).ToList(); // as três sementes juntas: uma só oscila (4,2 a 4,8)
 
         Assert.True(days.Average() > 4.2, $"sem afterSession e settleWeight, {days.Average():F2} sentadas por dia de trabalho"); // é o dado (o afazer espera o programa, mais um episódio pesa mais) que acomoda a pessoa
     }

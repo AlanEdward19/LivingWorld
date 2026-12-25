@@ -77,14 +77,16 @@ public sealed class EmploymentSystem : ISimulationSystem
             if (!LivingWorld.Simulation.Population.Family.HouseholdCare.CanBeHired(world, npc, world.LifeStageRules.LifeStageOf(age)) || !world.PopulationRules.IsTradeAge(age)) continue; // #532 (AD-375)
             seekers.Add(npc);
         }
+        double referral = world.EconomyRules.DayLabour?.ReferralWeight ?? 0; // #172: quem tem conhecido no ofício é indicado
         bool names = world.FamilyRules.Names.ReputationHiringOrder && (world.Honor is not null || world.CrimeOn);
-        if (seekers.Count < 2 || (!names && world.Organizations is null)) return seekers;
+        if (seekers.Count < 2 || (!names && referral <= 0 && world.Organizations is null)) return seekers;
         long now = world.CurrentDate.TotalHours;
         var regard = new double[seekers.Count];
         bool any = false;
         for (int i = 0; i < seekers.Count; i++)
         {
-            regard[i] = names ? LivingWorld.Simulation.Population.Naming.Honor.RegardOf(world, seekers[i], now) : 0;
+            regard[i] = (names ? LivingWorld.Simulation.Population.Naming.Honor.RegardOf(world, seekers[i], now) : 0)
+                + (referral > 0 ? referral * Daily.Acquaintance.InTrade(world, seekers[i]) : 0);
             // #116: o membro leva o nome da organização dele
             if (world.Organizations is not null) regard[i] += LivingWorld.Simulation.Organizations.OrganizationMechanic.HiringRegard(world, seekers[i]);
             any |= regard[i] != 0;
