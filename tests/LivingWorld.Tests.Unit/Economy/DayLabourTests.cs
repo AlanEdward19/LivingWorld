@@ -451,6 +451,16 @@ public sealed class DayLabourTests
                     servants.Add((young, seeker.Household.Value));
                 }
         Assert.Equal(served, servants.Count > 0);
+        foreach (var house in free.Select(n => world.FindHousehold(n.Household!.Value)!).Distinct()) // #201: em cada uma, uma pequena que anda no colo
+        {
+            var parent = free.First(n => n.Household == house.Id);
+            var small = new Npc(world.NextNpcIdAndAdvance(), "Lia", Sex.Female, world.CurrentDate.AddYears(-1), parent.Culture, house.Location, null, null, household: null,
+                health: 100, personality: parent.Personality, profession: parent.Profession, currentLocation: house.Location, city: parent.City);
+            world.AddNpc(small);
+            house.AddMember(small.Id);
+            small.JoinHousehold(house.Id);
+            parent.MoveTo(house.Location, world.CurrentDate.TotalHours);
+        }
         int remembered = free.Sum(n => n.Psyche?.Memories.Count(m => m.Kind == LivingWorld.Domain.Cognition.LifeEventKind.Fired) ?? 0);
         for (int d = 0; d < 100; d++)
         {
@@ -468,6 +478,7 @@ public sealed class DayLabourTests
         Assert.All(moved, e => Assert.Equal(away.Id.Value.ToString(), e.Payload.Split('|')[1]));
         var first = Alive(world, new NpcId(long.Parse(moved[0].Payload.Split('|')[0], global::System.Globalization.CultureInfo.InvariantCulture)));
         Assert.Equal(away.Id, world.FindHousehold(first.Household!.Value)!.PendingRelocationCity);
+        Assert.NotNull(world.FindNpc(world.FindHousehold(first.Household!.Value)!.Members.First(m => world.FindNpc(m)!.Name == "Lia"))!.CarriedBy); // #201: já sai nos braços de alguém
         var left = servants.Where(s => world.FindHousehold(s.Host)?.PendingRelocationCity is not null).ToList();
         Assert.Equal(served, left.Count > 0);
         Assert.All(left, s => Assert.Equal((true, false), (s.Servant.Service is null, s.Servant.Household == s.Host)));

@@ -145,6 +145,7 @@ public sealed class MigrationSystem : ISimulationSystem
                 member.JoinHousehold(household.Id);
                 member.SetCurrentAction(ActionType.Travel, ctx.CurrentTick);
             }
+            LivingWorld.Simulation.Population.Family.ChildCare.HouseLeaves(world, household, ctx.CurrentTick); // #201
         }
     }
 

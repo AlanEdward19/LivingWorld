@@ -61,6 +61,7 @@ public static class ScenarioPackBlocks
         .. Group(json => NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Naming"),
         .. Group(json => MarriageScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Marriage"),
         .. Group(json => KinScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Kin"),
+        .. Group(json => SmallChildScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "SmallChild"),
         .. Group(json => AppearanceScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Appearance"),
         .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter "
             + "NeedStartCurve NeedCritical AutoLight DayPlan Symptoms Clothes Social Moods Careers Home Spoilage Shopping Illness Pregnancy Wear Repair Making"),

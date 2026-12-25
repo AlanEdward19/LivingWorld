@@ -105,6 +105,12 @@ METRICS += [
     ("dv_motivo_fome_%", lambda r: g(r, "dv_motivo_fome"), lambda r: g(r, "dv_agressoes"), 100),
     ("sustento_pagamentos_por_mil_pa", lambda r: g(r, "dv_sustento"), lambda r: g(r, "pa"), 1000),  # AD-165
 ]
+# #201: horas críticas das crianças por cem horas vividas
+for band, hours in (("5", "mc_h5"), ("14", "mc_h14")):
+    METRICS.append((f"sede_crit_<{band}_%_horas", lambda r, b=band: g(r, "mc_sede" + b), lambda r, h=hours: g(r, h), 100))
+    METRICS.append((f"fome_crit_<{band}_%_horas", lambda r, b=band: g(r, "mc_fome" + b), lambda r, h=hours: g(r, h), 100))
+METRICS.append(("pequena_sem_crescido_%_horas", lambda r: g(r, "mc_so"), lambda r: g(r, "mc_h5"), 100))
+METRICS.append(("pequena_fora_de_casa_%_horas", lambda r: g(r, "mc_fora"), lambda r: g(r, "mc_h5"), 100))
 for i in range(10):
     METRICS.append((f"fome_dec{i * 10}_por_mil_pa", lambda r, i=i: r.get("fome_dec", [0] * 10)[i],
                     lambda r, i=i: r.get("pa_dec", [0] * 10)[i], 1000))

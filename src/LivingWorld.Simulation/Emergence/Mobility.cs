@@ -184,6 +184,7 @@ public static class Mobility
     {
         if (!world.StreetsOn || world.InventionRules is not { } rules) return 1.0;
         long grams = world.Invention?.CarriedGrams(npc.Id.Value, rules) ?? 0;
+        if (npc.Arms is { } arms) grams += arms.Grams; // #201: a criança no colo pesa no passo
         if (npc.CarriedQuantity > 0) grams += npc.CarriedQuantity * rules.UnitGramsOf(npc.CarriedResourceId);
         if (grams <= 0) return 1.0;
         return LoadFactorOfKg(world.StreetRules, grams / 1000.0);

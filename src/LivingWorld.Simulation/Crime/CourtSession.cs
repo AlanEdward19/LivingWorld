@@ -141,6 +141,7 @@ internal static class CourtSession
         if (refuge is null) return false;
         long now = ctx.CurrentTick;
         CourtCustody.Put(world, accused, CustodyKind.Asylum, crime.Id, refuge.Location, now + (long)rules.AsylumDays * world.Calendar.HoursPerDay, now);
+        LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, accused); // #201
         ctx.LogEvent(WorldEventKind.AsylumTaken, $"{accused.Id.Value}|{crime.Id}|{Justice.KindName(crime.Kind)}", Theft.SourceName);
         return true;
     }
@@ -303,6 +304,7 @@ internal static class CourtSession
             : Math.Clamp((gravity - rules.JailFrom) / Math.Max(0.01, rules.FlogFrom - rules.JailFrom), 0, 1);
         int days = rules.JailDaysMin + (int)Math.Round((rules.JailDaysMax - rules.JailDaysMin) * share);
         CourtCustody.Put(world, npc, CustodyKind.Sentence, crime.Id, city.Location, ctx.CurrentTick + (long)days * world.Calendar.HoursPerDay, ctx.CurrentTick);
+        LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201
         if (npc.Employer is not { } employer) return;
         world.FindWorkplace(employer)?.Fire(npc.Id); // o patrão não espera
         npc.Fire();

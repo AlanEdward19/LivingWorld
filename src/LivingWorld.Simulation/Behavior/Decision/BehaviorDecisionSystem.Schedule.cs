@@ -672,8 +672,10 @@ public sealed partial class BehaviorDecisionSystem
         {
             npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
             long tick = nowMs / LivingWorld.Domain.Shared.WorldMillis.PerHour;
+            var from = npc.CurrentLocation;
             if (occupancy is null) npc.MoveTo(road.Here, tick);
             else MoveTracked(npc, road.Here, tick, occupancy);
+            if (npc.Arms is not null && road.Here != from) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, from, road.Here, tick, occupancy); // #201: a do colo para com quem a leva
         }
         PayRoad(world, ctx, npc, road);
         return true;

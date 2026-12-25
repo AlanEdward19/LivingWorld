@@ -170,8 +170,21 @@ public sealed class OrphanCareSystem : ISimulationSystem
         return true;
     }
 
+    /// <summary>#201: <paramref name="gone"/> era quem cuidava das crianças de <paramref name="home"/> e já não está: vão juntas para quem as
+    /// acolhe, no mesmo dia. Sem ninguém, ficam na casa.</summary>
+    internal static void TakeInTogether(WorldState world, TickContext ctx, Household home, Npc gone)
+    {
+        var group = new List<Npc>();
+        foreach (var id in home.Members)
+            if (id != gone.Id && !world.IsHeld(id) && world.FindNpc(id) is { IsAlive: true, IsAway: false } child
+                && LivingWorld.Simulation.Crime.CellNursling.CellOf(world, child, world.CurrentDate.TotalHours) is null // #1258: está na cela com a mãe
+                && world.LifeStageRules.LifeStageOf(child.AgeYears(world.CurrentDate)) == LifeStage.Child) group.Add(child);
+        if (group.Count == 0 || CaregiverFor(world, group[0], group: group) is not var (caregiver, bond)) return;
+        foreach (var child in group) Move(world, ctx, child, caregiver, bond, detach: true);
+    }
+
     /// <summary>Quem acolheria <paramref name="child"/> hoje, e por que laço; nulo = ninguém.</summary>
-    internal static (Npc Caregiver, string Bond)? CaregiverFor(WorldState world, Npc child, List<Npc>? adults = null)
+    internal static (Npc Caregiver, string Bond)? CaregiverFor(WorldState world, Npc child, List<Npc>? adults = null, List<Npc>? group = null)
     {
         if (!world.OntogenyRules.OrphanCare) return null;
         var rules = world.LifeStageRules;
@@ -181,7 +194,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
                 && !(world.Crime?.Court?.AwayFromHome(n.Id.Value) ?? false)) // #165: quem está preso não acolhe
             .OrderBy(n => n.Id.Value)
             .ToList();
-        return world.OntogenyRules.OrphanCareLegacy ? FindCaregiver(world, child, adults, rules, now) : Choose(world, [child], adults, rules, now);
+        return world.OntogenyRules.OrphanCareLegacy ? FindCaregiver(world, child, adults, rules, now) : Choose(world, group ?? [child], adults, rules, now);
     }
 
     private static (Npc Caregiver, string Bond)? FindCaregiver(

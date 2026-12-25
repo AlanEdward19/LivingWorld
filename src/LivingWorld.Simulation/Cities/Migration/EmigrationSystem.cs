@@ -138,6 +138,7 @@ public sealed class EmigrationSystem : ISimulationSystem
         if (npc.Union?.AffairWith is { } lover && world.FindNpc(new NpcId(lover)) is { Union: { } theirs } other && theirs.AffairWith == npc.Id.Value)
             other.SetUnion(theirs with { AffairWith = null });
 
+        LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201
         npc.LeaveWorld(world.CurrentDate);
         world.AliveNpcIndex.OnDied(npc);
         world.ForgetHealthOf(npc.Id);

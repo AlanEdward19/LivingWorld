@@ -136,6 +136,7 @@ public static partial class ScenarioRunner
             Care = HouseholdCareRules.PreIndustrial, // #151: gestação, resguardo e velhice na rotina da casa
             Marriage = MarriageCustomRules.Default, // #192: o costume do casamento
             Kin = KinRules.Default, // #173: criação e parentesco
+            SmallChild = SmallChildRules.Default, // #201: criança pequena não fica só
         }
         : throw new InvalidOperationException("family rules default inválida — bug no cenário, não no gerador");
 
@@ -476,8 +477,9 @@ public static partial class ScenarioRunner
     /// <c>tests/golden/rule-off-hashes.json</c>, que cobra que desligar a regra devolva o mundo de antes dela.</summary>
     public static FamilyRules FamilyRulesWithout(string rule) => rule switch
     {
-        nameof(FamilyRules.Marriage) => DefaultFamilyRules with { Marriage = null, Kin = null }, // #173 vem depois: sem as duas, o mundo é o de antes da #192
+        nameof(FamilyRules.Marriage) => DefaultFamilyRules with { Marriage = null, Kin = null, SmallChild = null }, // #173 e #201 vêm depois: sem as três, o mundo é o de antes da #192
         nameof(FamilyRules.Kin) => DefaultFamilyRules with { Kin = null },
+        nameof(FamilyRules.SmallChild) => DefaultFamilyRules with { SmallChild = null },
         _ => throw new ArgumentException($"regra sem controle desligado: '{rule}'", nameof(rule)),
     };
 
@@ -499,7 +501,7 @@ public static partial class ScenarioRunner
         var (world, clock) = Create(seed,
             diseaseRules: scenario == DiseaseEvolutionOff ? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null } : null,
             populationRules: scenario is ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultPopulationRules with { Transitions = null } : null,
-            familyRules: before192 ? DefaultFamilyRules with { Care = null, Marriage = null, Kin = null } : scenario == "default" ? null : FamilyRulesWithout(scenario)); // recusa a cena desconhecida
+            familyRules: before192 ? DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null } : scenario == "default" ? null : FamilyRulesWithout(scenario)); // recusa a cena desconhecida
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }

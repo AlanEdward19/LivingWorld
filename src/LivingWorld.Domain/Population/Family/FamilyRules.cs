@@ -59,6 +59,10 @@ public sealed record FamilyRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PopulationPressureRules? Pressure { get; init; }
 
+    /// <summary>A criança pequena e quem cuida dela (#201). Nulo = desligado (omitido do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SmallChildRules? SmallChild { get; init; }
+
     /// <summary>Costume do casamento por cultura (#192): idade usual, casa e renda, dote e serviço antes de casar. Nulo =
     /// desligado (omitido do snapshot e do hash).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

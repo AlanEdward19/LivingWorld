@@ -253,6 +253,7 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
         home.BeginRelocation(to.Shop.City);
         foreach (var member in members)
             if (member.City == npc.City) member.SetCurrentAction(LivingWorld.Domain.Behavior.ActionType.Travel, ctx.CurrentTick);
+        LivingWorld.Simulation.Population.Family.ChildCare.HouseLeaves(world, home, ctx.CurrentTick); // #201
         ctx.LogEvent(WorldEventKind.MovedForWork, $"{npc.Id.Value}|{to.Shop.City.Value}|{to.Shop.Id.Value}|{members.Count}", sourceSystem: DayWork.SourceSystem);
     }
 }

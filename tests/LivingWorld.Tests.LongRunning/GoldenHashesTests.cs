@@ -67,7 +67,7 @@ public class GoldenHashesTests
         JsonSerializer.Deserialize<List<RuleOffEntry>>(File.ReadAllText(Path.Combine(FindRepoRoot(), "tests", "golden", "rule-off-hashes.json")))!
             .Select(e => new object[] { e });
 
-    /// <summary>#192 e #173: desligada, a regra opcional não deixa rastro. Os hashes de cada uma entraram copiados do
+    /// <summary>#192, #173 e #201: desligada, a regra opcional não deixa rastro. Os hashes de cada uma entraram copiados do
     /// <c>world-hashes.json</c> anterior a ela, não gerados com ela.</summary>
     [Theory]
     [MemberData(nameof(RuleOffEntries))]

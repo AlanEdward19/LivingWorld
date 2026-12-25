@@ -187,7 +187,10 @@ public sealed class StrangerTests(ITestOutputHelper output)
         var found = v.Log.One(WorldEventKind.StrangerFound).Payload.Split('|');
         Assert.Equal(seeker.Id.Value.ToString(), found[1]);
         var child = v.World.FindNpc(new NpcId(long.Parse(found[0])))!;
-        Assert.Equal(v.World.FindHousehold(child.Household!.Value)!.Location, child.CurrentLocation);
+        var house = v.World.FindHousehold(child.Household!.Value)!;
+        // em casa ou, se quem mora lá já saiu, nos braços dele (#201: a pequena não fica só)
+        if (child.CarriedBy is { } carrier) Assert.Contains(new NpcId(carrier), house.Members);
+        else Assert.Equal(house.Location, child.CurrentLocation);
 
         // o casco fica lá, ninguém o leva, e continua depois de salvar e abrir
         var hull = Assert.Single(v.World.Invention!.Leavings!, l => l.Id == Fall().Leaving);
