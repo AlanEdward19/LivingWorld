@@ -24,7 +24,8 @@ O casal que se quer mas ainda não pode espera prometido até `BetrothalMonths`;
 ## Serviço em casa alheia
 `ServiceSystem` (mensal; a contratação é uma feira por ano, antes do namoro). O jovem solteiro que a casa cheia, a falta de
 trabalho ou o temperamento empurram procura uma casa que precise de braço (criança pequena, velho, nenhum filho crescido) e que
-possa pagar. Entre as que podem, escolhe pela precisão e pelo afeto a quem manda nela.
+possa pagar. Entre as que podem, escolhe pela precisão e pelo afeto a quem manda nela. A casa de pouca precisão toma um só; a de muita,
+quantos sustenta, até `MaxPerHouse`: na fonte, a casa que tinha criado tinha perto de dois.
 - Muda-se para lá de verdade: dorme, come da despensa e anda a partir dela. A bolsa dele não é a da casa.
 - Contrato de um ano: enquanto vale, não namora. Na virada recebe a soldada e decide se fica preso mais um ano ou se dá aviso,
   o que faz quando já juntou metade do que montar casa pede.
@@ -57,17 +58,19 @@ valor do noroeste europeu; cultura sem costume próprio usa o comum; erro cita o
 | Mulher casa a ~25 anos, desvio de ~6 | Flinn 1981, 54 estudos de aldeia, via Levine | alta |
 | Mediana de 22,8 (mulher) e 25,5 (homem) | Licenças de Canterbury, 1619–1660 | média: uma diocese |
 | Nunca casam: ~10%; menos de 10% a quase 20% na Inglaterra | Levine; Cressy | média: varia por século |
-| ~60% dos 15 aos 24 anos em serviço | Kussmaul 1981, via Cambridge Group | média: lida em resumo |
+| ~60% dos 15 aos 24 anos em serviço (13,4% da população, 63 listagens, 1574–1821) | Kussmaul 1981 | média: lida em resumo |
+| 28,5% das casas com criado (100 comunidades, 1574–1821) | Laslett 1972, via *Annales de démographie historique* 2009 | média: citação |
 | Contrato anual com cama e comida | Kussmaul 1981 | alta |
 
-**Escolha do modelo, sem fonte medida**: `AgeNormWeight`, `SingleLifeWeight`, `SetupMonths`, `DowryShare`, `DowryReserveMonths`,
+**Escolha do modelo, sem fonte medida** (`Leaning` e `MaxPerHouse` foram postos para o resultado bater com as duas últimas de serviço): `AgeNormWeight`, `SingleLifeWeight`, `SetupMonths`, `DowryShare`, `DowryReserveMonths`,
 `BetrothalMonths`, `LeanYearWeight`, `Leaning`, `WageShare`, `MaxPerHouse` e a precisão de braço de cada casa.
 
 ## Medida
-Vila padrão, 20 sementes × 100 anos: natalidade **37,8‰**; mortalidade 31,3‰; vivos no fim 149,6 (de 57 a 224), nenhuma extinta;
-mediana do 1º casamento da mulher **22,2** anos; nunca casadas aos 50 **8,7%** (homens 19,6%); dos 15 aos 24 anos, 61,5% em serviço.
-Com `AgeNormWeight` em 0,85: 38,1‰, 145,2 vivos e mediana de 22,0, no limite do aceite; por isso o padrão é 0,95, mais perto dos 22,8
-de Canterbury. Sem o costume, num motor anterior: 44,3‰, 18,2 anos e 0,1% de nunca casadas.
+Vila padrão com a [criação fora de casa](kin-and-rearing.md), 20 sementes × 100 anos: natalidade **37,9‰**; mortalidade 32,9‰; vivos no
+fim 136,9 (de 49 a 211), nenhuma extinta; mediana do 1º casamento da mulher **22,1** anos; nunca casadas aos 50 **10,7%** (homens 19,2%);
+dos 15 aos 24 anos, **57,1%** em serviço; casas com criado, **28,8%**.
+Num motor anterior, com `AgeNormWeight` em 0,85: 38,1‰, 145,2 vivos e mediana de 22,0, no limite do aceite; por isso o padrão é 0,95, mais perto dos 22,8
+de Canterbury. Sem o costume: 44,3‰, 18,2 anos e 0,1% de nunca casadas.
 
 Quanto cada freio tira (pareado, 8 sementes × 60 anos, com 0,85: natalidade com tudo ligado sobre a de sem aquele freio, IC90):
 

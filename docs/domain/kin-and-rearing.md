@@ -19,7 +19,7 @@
 - Consumidores: herança (`EstateSystem`: do marido presumido pai sempre; do padrasto só com `StepchildrenInherit`), luto e memória
   (`LifeEventIntake`), a pressão pelo ofício do pai (`VocationMechanic`), o acolhimento do órfão, o dote e a volta à casa dos pais.
 - Pai que mora em outra casa ainda pesa na escolha do ofício, com parte da força (`AbsentFatherPressure`).
-- Filhos de outro pai entre os nascidos de casadas: 0,8% no mundo medido, com 0,5 a 1,6% nas genealogias dos Países Baixos em 500
+- Filhos de outro pai entre os nascidos de casadas: 0,4% a 0,8% nas medidas do mundo, com 0,5 a 1,6% nas genealogias dos Países Baixos em 500
   anos (Larmuseau e outros 2019).
 
 ## Casos extraconjugais (`AffairPerYear`)
@@ -48,8 +48,9 @@ inclusive). Sem ninguém, segue só e sem teto, como antes. Com outro povoado, v
 - Teto onde mora um adulto conduzido por jogador fica com a mãe (#923); teto de onde alguém está preso também fica (#165).
 
 ## Medida
-Vila padrão, 20 sementes × 100 anos (sem a regra → com ela, ainda com casos a 0,05): irmãos criados separados por 12 meses ou mais 6,2 →
-**61,8%**; natalidade 38,1 → 39,0‰; mortalidade 32,3 → 32,5‰; vida ao nascer 31,1 → 30,8 anos; vivos no fim 143,8 → 154,9; nenhuma extinta.
+Vila padrão, 20 sementes × 100 anos: irmãos criados separados por 12 meses ou mais, 6,2% sem a regra → **34,8%** com ela; nenhuma vila
+extinta. Ao lado, as medidas com fonte: 57,1% dos jovens de 15 a 24 anos servindo (Kussmaul 1981: ~60%) e 28,8% das casas com criado
+(Laslett 1972: 28,5%). A primeira medida dava 61,8% de irmãos separados porque servia gente demais (78,5% dos jovens, 56,6% das casas).
 A faixa do teste está em `tests/baselines/siblings-apart.json`.
 
 Mundo de 100 pessoas (`default.json` com `InitialPopulation` 100), 20 sementes × 10 anos (sem a regra → com ela): vilas novas 157 → 26,
