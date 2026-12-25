@@ -87,7 +87,7 @@ public sealed class WeatherSystem : ISimulationSystem
         var planetDay = PlanetStorms.DayOf(world, day, doy); // #311: nulo sem planeta com atmosfera
         double dustCooling = world.DustCoolingC(ctx.CurrentMs); // #688: 0 sem impacto
         var windRules = WindDamage.RulesOf(world);
-        var unwarned = Unwarned(world); // #1187: lido antes de o tempo de hoje entrar
+        var unwarned = Unwarned(world, first); // #1187: lido antes de o tempo de hoje entrar
         Dictionary<int, int>? hurt = null; // #317: só no dia em que o vento passa do limiar
         int strongest = 0;
         foreach (var row in ledger.Regions)
@@ -136,12 +136,13 @@ public sealed class WeatherSystem : ISimulationSystem
     }
 
     /// <summary>#1187: os personagens próprios que esperam a ordem e que o tempo de ontem não avisou do frio (<see cref="Players.CareWatch"/>). A geada
-    /// é sorteada e age no mesmo tique: a primeira só os enfraquece e avisa; a seguinte já pode matar. Nulo sem jogador.</summary>
-    private static HashSet<NpcId>? Unwarned(WorldState world)
+    /// é sorteada e age no mesmo tique: a primeira só os enfraquece e avisa; a seguinte já pode matar. No primeiro dia
+    /// do tempo as linhas ainda estão vazias e não avisaram ninguém. Nulo sem jogador.</summary>
+    private static HashSet<NpcId>? Unwarned(WorldState world, bool first)
     {
         HashSet<NpcId>? list = null;
         foreach (var npc in world.AliveNpcIndex.Driven)
-            if (Players.BodyCare.Waits(world, npc) && !(RoughNightC(world, npc) < world.Players.Time.EarlyColdC)) (list ??= []).Add(npc.Id);
+            if (Players.BodyCare.Waits(world, npc) && (first || !(RoughNightC(world, npc) < world.Players.Time.EarlyColdC))) (list ??= []).Add(npc.Id);
         return list;
     }
 

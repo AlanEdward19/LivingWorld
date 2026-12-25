@@ -210,6 +210,7 @@ public class LifeOffers955Tests
     public void The_repair_of_the_players_house_waits_for_the_order_and_the_cost()
     {
         var (arm, me, _) = Own(pick: w => w.Npcs.First(n => n.IsAlive && n.Household is { } h && w.FindHousehold(h) is { Dwelling: not null } home && home.Head == n.Id
+            && w.LifeStageRules.LifeStageOf(n.AgeYears(w.CurrentDate)) is not LifeStage.Child
             && home.Members.Count(m => w.FindNpc(m) is { IsAlive: true } p && w.LifeStageRules.LifeStageOf(p.AgeYears(w.CurrentDate)) is not LifeStage.Child) == 1
             && w.Ground?.Builds.Exists(b => b.Building == home.Dwelling!.Value.Value) != true)); // sem obra de antes do jogador chegar
         var w = arm.World;
