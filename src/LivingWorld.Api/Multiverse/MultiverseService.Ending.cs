@@ -6,7 +6,6 @@ using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Multiverse.Incursions;
-using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 using CrossingStages = LivingWorld.Simulation.Multiverse.Passages;
 

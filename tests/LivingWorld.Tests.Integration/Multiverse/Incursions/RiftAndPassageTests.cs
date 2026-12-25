@@ -11,7 +11,6 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Multiverse.Incursions;
 using LivingWorld.Simulation.Players;
-using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Integration.Multiverse.Incursions;
 
