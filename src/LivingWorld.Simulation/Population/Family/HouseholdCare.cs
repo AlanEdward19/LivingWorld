@@ -135,7 +135,7 @@ public static class HouseholdCare
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.HouseholdCare));
     }
 
-    /// <summary>Quem da casa cuida do velho: filha, nora, cônjuge, outra mulher, quem tiver idade; ninguém que também dependa nem de cama.</summary>
+    /// <summary>Quem da casa cuida do velho: filha, nora, cônjuge, outra mulher, quem tiver idade, o criado; ninguém que também dependa nem de cama.</summary>
     internal static NpcId? ChooseCaregiver(WorldState world, HouseholdCareRules rules, Npc elder, Household home, long now)
     {
         NpcId? best = null;
@@ -149,7 +149,8 @@ public static class HouseholdCare
             int rank = child && woman ? 0
                 : woman && member.Spouse is { } husband && world.FindNpc(husband) is { } h && (h.MotherId == elder.Id || h.FatherId == elder.Id) ? 1
                 : elder.Spouse == id ? 2 : woman ? 3 : child ? 4 : 5;
-            if (IsPlayers(member)) rank += 6; // o jogador só entra na conta quando não há outro
+            if (member.Service is not null) rank += 6; // #192: o criado, depois da família
+            if (IsPlayers(member)) rank += 12; // o jogador só entra na conta quando não há outro
             if (rank < bestRank || (rank == bestRank && id.Value < best!.Value.Value)) (best, bestRank) = (id, rank);
         }
         return best;
@@ -168,7 +169,7 @@ public static class HouseholdCare
                 || MotherRestShare(world, rules, member, now) > 0) continue;
             int rank = (member.Employer is null ? 0 : 4)
                 + (mother.MotherId == id ? 0 : mother.Spouse == id ? 1 : member.Sex == Sex.Female ? 2 : 3)
-                + (IsPlayers(member) ? 8 : 0);
+                + (member.Service is not null ? 8 : 0) + (IsPlayers(member) ? 16 : 0); // #192: o criado cobre depois da família
             if (rank < bestRank || (rank == bestRank && id.Value < best!.Value.Value)) (best, bestRank) = (id, rank);
         }
         return best;

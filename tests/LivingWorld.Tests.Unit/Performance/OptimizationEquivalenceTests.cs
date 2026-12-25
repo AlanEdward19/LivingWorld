@@ -87,7 +87,7 @@ public class OptimizationEquivalenceTests
 
     private static void AssertNinetyDays(LivingWorld.Domain.Economy.EconomyRules economy, string canonical, string volatileHash, ulong seed)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, economyRules: economy);
+        var (world, clock) = ScenarioRunner.Create(seed, economyRules: economy, familyRules: ScenarioRunner.DefaultFamilyRules with { Marriage = null }); // #192 veio depois: os hashes são de antes dela
         clock.Run(world, 90 * 24);
 
         Assert.Equal(canonical, WorldSnapshot.CanonicalHash(world));

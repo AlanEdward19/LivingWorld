@@ -19,7 +19,9 @@ public static class EventPeople
         WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded or WorldEventKind.StillBirth
             or WorldEventKind.PassageWitnessed // #1166: quem reagiu e quem atravessa
             or WorldEventKind.DeathNewsHeard // #144: quem soube e quem morreu
-            or WorldEventKind.Pardoned => FirstTwo, // #165: o perdoado e quem julga
+            or WorldEventKind.Pardoned // #165: o perdoado e quem julga
+            or WorldEventKind.ServiceBegan => FirstTwo, // #192: quem foi servir e o chefe da casa
+        WorldEventKind.DowryPaid => [0, 1, 2], // #192: quem deu, o filho e com quem ele casou
         WorldEventKind.CourtshipRejected or WorldEventKind.CombatEncounterStarted
             or WorldEventKind.OrganizationLeaderChanged => [1, 2], // #116: o novo líder e o antigo
 
@@ -91,7 +93,7 @@ public static class EventPeople
             or WorldEventKind.CrossingWentWrong or WorldEventKind.PassageStage or WorldEventKind.PassageBroken or WorldEventKind.DeadReturned or WorldEventKind.EstateReclaimed or WorldEventKind.GhostNoticed
             or WorldEventKind.GhostDeparted or WorldEventKind.PastLifeRecalled
             or WorldEventKind.StrangerFound or WorldEventKind.StrangerRaised or WorldEventKind.RelicFound or WorldEventKind.RelicMade
-            or WorldEventKind.PowerAwakened or WorldEventKind.PowerWeakened or WorldEventKind.GaleInjury
+            or WorldEventKind.PowerAwakened or WorldEventKind.PowerWeakened or WorldEventKind.GaleInjury or WorldEventKind.ServiceEnded
             or WorldEventKind.OfficeTaken or WorldEventKind.Arrested or WorldEventKind.Released or WorldEventKind.OutlawReturned or WorldEventKind.AsylumTaken // #165
             or WorldEventKind.RetiredFromWork
             or WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded or WorldEventKind.MovedForWork => First, // #172

@@ -121,24 +121,24 @@ public static class UnionDissolution
         return household;
     }
 
-    private static IEnumerable<Household> KinHomes(WorldState world, Npc npc)
+    internal static IEnumerable<Household> KinHomes(WorldState world, Npc npc)
     {
         foreach (var parentId in new[] { npc.MotherId, npc.FatherId })
-            if (parentId is { } pid && world.FindNpc(pid) is { IsAlive: true, Household: { } h } && world.FindHousehold(h) is { } home)
+            if (parentId is { } pid && world.FindNpc(pid) is { IsAlive: true, Service: null, Household: { } h } && world.FindHousehold(h) is { } home)
                 yield return home;
         foreach (var sibling in world.AliveNpcIndex.Alive)
         {
-            if (sibling.Id == npc.Id || sibling.Household is not { } h) continue;
+            if (sibling.Id == npc.Id || sibling.Household is not { } h || sibling.Service is not null) continue; // #192: a casa de quem serve é a do dono
             bool same = (npc.MotherId is { } m && sibling.MotherId == m) || (npc.FatherId is { } f && sibling.FatherId == f);
             if (!same || world.LifeStageRules.LifeStageOf(sibling.AgeYears(world.CurrentDate)) == LifeStage.Child) continue;
             if (world.FindHousehold(h) is { } home) yield return home;
         }
     }
 
-    private static void Move(WorldState world, TickContext ctx, Npc npc, Household? from, Household to)
+    internal static void Move(WorldState world, TickContext ctx, Npc npc, Household? from, Household to)
     {
         if (from is not null && from.Id == to.Id) return;
-        from?.RemoveMember(npc.Id);
+        if (from is not null) HouseholdHead.Leave(world, from, npc);
         to.AddMember(npc.Id);
         npc.JoinHousehold(to.Id);
         if (from is not null) HouseholdCleanup.DissolveIfEmpty(world, ctx, from);

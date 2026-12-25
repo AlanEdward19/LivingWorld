@@ -51,8 +51,8 @@ public sealed class LaborTally(WorldState world) : IWorldEventSink
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (npc.CurrentAction != ActionType.Work) continue;
-            // sem emprego nem trato, "trabalhar" é ficar parado: não conta
-            if (npc.Employer is null && LivingWorld.Simulation.Cities.Streets.SiteWork.WorkOf(world, npc) is null && LivingWorld.Simulation.Economy.Labor.Daily.DayWork.JobOf(world, npc) is null) continue;
+            // sem emprego nem trato, "trabalhar" é ficar parado: não conta (quem serve em casa alheia trabalha nela, #192)
+            if (npc.Employer is null && npc.Service is null && LivingWorld.Simulation.Cities.Streets.SiteWork.WorkOf(world, npc) is null && LivingWorld.Simulation.Economy.Labor.Daily.DayWork.JobOf(world, npc) is null) continue;
             _hoursThisYear[npc.Id.Value] = _hoursThisYear.GetValueOrDefault(npc.Id.Value) + 1;
             _hoursEver[npc.Id.Value] = _hoursEver.GetValueOrDefault(npc.Id.Value) + 1;
         }
@@ -85,7 +85,7 @@ public sealed class LaborTally(WorldState world) : IWorldEventSink
         {
             long sum = 0; int members = 0;
             foreach (var id in h.Members)
-                if (world.FindNpc(id) is { IsAlive: true } m) { sum += m.Wallet.Amount; members++; }
+                if (world.FindNpc(id) is { IsAlive: true } m) { if (m.Service is null) sum += m.Wallet.Amount; members++; } // #192: a soldada do criado é dele
             if (members > 0) wealth.Add((h.Id.Value, sum));
         }
         wealth.Sort((a, b) => a.Coins != b.Coins ? a.Coins.CompareTo(b.Coins) : a.Id.CompareTo(b.Id));
@@ -102,7 +102,7 @@ public sealed class LaborTally(WorldState world) : IWorldEventSink
                 WorkDays += hours / (double)DayHours;
                 if (hours == 0) IdleAdultYears++;
             }
-            if (npc.Household is not { } home || !rank.TryGetValue(home.Value, out double r)) continue;
+            if (npc.Household is not { } home || !rank.TryGetValue(npc.Service?.Origin ?? home.Value, out double r)) continue; // #192: a casa de quem serve é a de onde veio
             if (age == 15 && npc.BirthDate.TotalHours > 0) _rankAt15.TryAdd(npc.Id.Value, r);
             else if (age == 40 && _rankAt15.TryGetValue(npc.Id.Value, out double child)) _pairs.Add((child, r));
         }

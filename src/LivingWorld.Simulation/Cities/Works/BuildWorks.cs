@@ -257,7 +257,7 @@ public static class BuildWorks
         return true;
     }
 
-    private static bool IsHouseType(WorldState world, int typeId) =>
+    internal static bool IsHouseType(WorldState world, int typeId) =>
         typeId == LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId
         || (world.CityCatalog.BuildingRecipes.TryGetValue(typeId, out var r) && r.HousingCapacityProvided > 0 && r.Workplace is null
             && r.Lodging is null);

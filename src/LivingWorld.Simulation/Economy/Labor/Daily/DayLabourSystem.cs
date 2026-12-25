@@ -73,7 +73,7 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
                 : job.Kind == DayJobKind.Service && world.FindHousehold(new HouseholdId(job.Payer)) is { } payer && DayWork.Conducted(world, payer) ? "casa-conduzida"
                 : ctx.CurrentTick >= job.UntilTick ? "fim" : null;
             // quem vem da fonte com a água da casa entrega antes de o trato acabar
-            if (why is "emprego" or "obra" or "fim" or "casa-conduzida" && WaterFetch.CarryingTo(world, npc!, job.Payer)) continue;
+            if (why is "emprego" or "obra" or "fim" or "casa-conduzida" or "servico" && WaterFetch.CarryingTo(world, npc!, job.Payer)) continue;
             if (why is not null) DayWork.End(world, ctx, job, why);
         }
     }
@@ -232,8 +232,8 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
         foreach (var memberId in home.Members.OrderBy(m => m.Value))
             if (world.FindNpc(memberId) is { IsAlive: true } member)
             {
-                if (member.Id != npc.Id && member.Employer is not null || member.ControllerId is not null || SickBehavior.IsBedridden(world, member.Id) || world.IsHeld(member.Id)) return; // #165: não se muda sem o preso
-                members.Add(member);
+                if (member.Id != npc.Id && member.Service is null && member.Employer is not null || member.ControllerId is not null || SickBehavior.IsBedridden(world, member.Id) || world.IsHeld(member.Id)) return; // #165: não se muda sem o preso
+                if (member.Service is null) members.Add(member); // #192: o criado não vai com a casa
             }
         double dayWage = PavingDecision.DayWage(world), hours = Math.Max(1, world.StreetRules.CrewHoursPerDay);
         (Workplace Shop, ProfessionType Trade)? best = null;
@@ -249,6 +249,7 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
         }
         if (best is not { } to) return;
         if (to.Trade != npc.Profession) npc.ChangeTrade(to.Trade, ctx.CurrentTick);
+        LivingWorld.Simulation.Population.Family.ServiceSystem.Dismiss(world, ctx, home, "mudanca"); // #192
         home.BeginRelocation(to.Shop.City);
         foreach (var member in members)
             if (member.City == npc.City) member.SetCurrentAction(LivingWorld.Domain.Behavior.ActionType.Travel, ctx.CurrentTick);

@@ -186,6 +186,7 @@ public sealed class MaterializationSystem : ISimulationSystem
         if (npc.MaterializedAtTick is null) return Result<Unit>.Fail("Npc: não veio do pool agregado, não elegível");
         if (npc.ControllerId is not null) return Result<Unit>.Fail("Npc: conduzido por um jogador, não elegível"); // #908: a pessoa sumia do mundo com o jogador nela
         if (npc.Development is not null) return Result<Unit>.Fail("Npc: criança em desenvolvimento não vai ao pool agregado (Fase 21)");
+        if (npc.Service is not null) return Result<Unit>.Fail("Npc: serve na casa de outra família, não elegível"); // #192: o contrato e a casa ficariam sem ele
         if (world.PoolLife?.Families is not null) return PoolFamilies.Return(world, npc); // #212: a casa volta inteira ou não volta
         if (HasFormalRole(world, npcId)) return Result<Unit>.Fail("Npc: ocupa papel formal, não elegível");
 
