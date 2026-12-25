@@ -33,7 +33,8 @@ public sealed record PlayerTimeView(
     bool Growing = false, double SkipHoursPerSecond = 8,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<BodyDangerView>? Danger = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BodyLossView? Loss = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BodyLodgingView? Lodging = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BodyLodgingView? Lodging = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HomeNoticeView? HomeNotice = null);
 
 /// <summary>A pose do corpo do jogador na resposta de um comando. <c>AirMs</c> (ms no ar) só na resposta do pulo (AD-197u). #248: <c>Seq</c> é o
 /// último número de comando de andar aplicado e <c>AtMs</c> o instante de mundo da pose.</summary>
@@ -370,7 +371,8 @@ public sealed partial class PlayerCommandGateway(
             simulation.EffectiveSpeed(world), world.Players.Time.MaxPlayerSpeed, world.Players.Time.SpeedList, world.Players.Time.WalkMaxSpeed,
             body is null ? null : PlayerBody.GrowthOf(world, body, canSkip, skip is not null), skip?.Grow == true, simulation.SkipHoursPerSecond(world),
             Danger: body is null ? null : BodyPeril.Of(world, body), Loss: body is null ? BodyPeril.LossOf(world, playerId) : null,
-            Lodging: body is null ? null : PlayerHome.LodgingOf(world, body));
+            Lodging: body is null ? null : PlayerHome.LodgingOf(world, body),
+            HomeNotice: body is null ? null : PlayerHome.NoticeOf(world, body)); // #171: o prazo para sair da casa
     }
 
     /// <summary>Avanço do admin (<c>step</c>, <c>advance-year</c>) pelo registro do jogador (AD-197c): o replay roda os mesmos ticks.</summary>

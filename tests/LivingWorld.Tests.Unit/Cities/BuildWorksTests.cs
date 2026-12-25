@@ -28,7 +28,8 @@ public class BuildWorksTests
 
     private static (WorldState World, WorldClock Clock, Sink Sink) World(ulong seed = 3, StreetRules? streets = null)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, cityLayout: streets is null ? null : CityLayoutRules.Default with { Streets = streets });
+        var (world, clock) = ScenarioRunner.Create(seed, cityLayout: streets is null ? null : CityLayoutRules.Default with { Streets = streets },
+            economyRules: ScenarioRunner.DefaultEconomyRules with { InitialCoin = null }); // #168: com a poupança do começo, quem está sem emprego não precisa do jornal da obra ("sem-necessidade")
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }

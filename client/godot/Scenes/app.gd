@@ -2355,7 +2355,9 @@ func _player_view_effects() -> void:
 			_eye_hidden[id] = true
 	if own != null: # #224: em 1ª pessoa o corpo olha para onde a câmera olha (as mãos entram no quadro); correr vem do motor
 		if rig.mode == rig.FIRST:
-			own.rotation.y = rig.yaw + PI
+			own.aim(rig.yaw + PI)
+		else:
+			own.aimed = false
 		own.running = player_hud.running and own.is_moving()
 	_cover_body(own if not inside and rig.mode == rig.THIRD else null) # #227: a translucidez só no que fica entre a câmera e o corpo
 	if own != null: # #268: visto de cima (câmera alta ou dentro de casa) o corpo conduzido leva o realce, com tamanho aparente mínimo

@@ -414,6 +414,9 @@ public static class WorldSnapshot
         rehydrated.RestoreDayLabour( // #172: ausente = ninguém por dia nem parado
             node.TryGetPropertyValue("DayLabour", out var dayLabourNode) && dayLabourNode is not null
                 ? dayLabourNode.Deserialize<LivingWorld.Simulation.Economy.Labor.Daily.DayLabourLedger>(JsonOptions) : null);
+        rehydrated.RestoreTitles( // #171: ausente = ninguém é dono de casa nem de terra
+            node.TryGetPropertyValue("Titles", out var titlesNode) && titlesNode is not null
+                ? titlesNode.Deserialize<LivingWorld.Simulation.Economy.Tenure.TitleLedger>(JsonOptions) : null);
         rehydrated.RestorePossession( // AD-197f: ausente = ninguém estranhou ninguém
             node.TryGetPropertyValue("Possession", out var possessionNode) && possessionNode is not null
                 ? possessionNode.Deserialize<LivingWorld.Simulation.Players.PossessionLedger>(JsonOptions) : null);

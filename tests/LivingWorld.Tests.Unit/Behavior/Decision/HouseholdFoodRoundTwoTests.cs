@@ -78,6 +78,7 @@ public sealed class HouseholdFoodRoundTwoTests
         home.Withdraw(food, home.Stock.GetValueOrDefault(food));
         child.MoveTo(home.Location, now);
         child.SetHunger(5, now);
+        child.CreditWallet(new Money(500)); // #168: a moeda do começo fica com os crescidos; a fome de quem não pode pagar é de outra regra (DependentHungerSendsShopper)
         grown.CreditWallet(new Money(500));
         world.Workplaces.First(w => w.City == grown.City).Deposit(food, 50, world.EconomyRules); // uma banca com comida
         Assert.True(LivingWorld.Simulation.Crime.Theft.CanBuy(world, grown, food.Id));
@@ -161,6 +162,25 @@ public sealed class HouseholdFoodRoundTwoTests
         }
 
         return hungry;
+    }
+
+    /// <summary>#168, vila 16, ano 79: um homem de 19 anos com 2.264 moedas morreu de fome com comida na banca e um irmão que podia comprar. O
+    /// raciocínio dele não alcançava a compra, e a carteira cheia fazia a casa achar que ele se virava. E quem não sabe comprar não é mandado à banca.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_never_learned_to_buy_depends_on_the_house_even_with_coin(bool learned)
+    {
+        var (world, _, dependent, earner) = ElderAndEarner(rule: true);
+        long now = world.CurrentDate.TotalHours;
+        dependent.CreditWallet(new Money(2_264));
+        var slow = new LivingWorld.Domain.Ontogeny.DevelopmentState(1, 0.92, 0.99, 0.81, 0.79, learned ? 1 : 0.47);
+        dependent.SetDevelopment(slow);
+        Assert.True(LivingWorld.Simulation.Crime.Theft.CanBuy(world, dependent, world.EconomyRules.FoodResourceId));
+        Assert.Equal(!learned, BehaviorDecisionSystem.HouseHungerSendsShopper(world, earner, LivingWorld.Domain.Behavior.ActionType.Work, now));
+
+        earner.SetDevelopment(slow with { Abstraction = 0.47 });
+        Assert.False(BehaviorDecisionSystem.HouseHungerSendsShopper(world, earner, LivingWorld.Domain.Behavior.ActionType.Work, now));
     }
 
     /// <summary>A casa de um velho sem moeda (com a despensa vazia e fome) e de um crescido que pode pagar, com uma banca com comida.</summary>

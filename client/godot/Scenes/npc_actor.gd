@@ -165,6 +165,13 @@ var _skin_color := Color("e0ac7e")
 var _tool_kind := "hammer"
 var work_yaw := NAN ## #673: para onde quem trabalha junto de cerca ou parede vira antes do golpe (o NpcRenderer e a casa dizem); NAN = livre
 var work_arc := SwingRoom.FULL ## #673: sem espaço nem virando: golpe curto (BRIEF); sem lugar nem para ele, só as mãos (HANDS)
+var street_near := Callable() ## #678: (célula) -> Array[Rect2] do que está em volta do corpo do jogador que trabalha na rua; `house_near`, (lugar) dentro da casa
+var house_near := Callable()
+var aimed := false ## #678: a câmera manda no rumo do corpo (1ª pessoa)
+var _near: Array[Rect2] = [] ## #678: os obstáculos já lidos em volta de `_near_at`
+var _near_at := Vector2.INF
+var _fit_key := Vector3.INF ## #678: lugar e rumo da última conta: parado, nada se refaz
+var _arc_top := SwingRoom.ARM_HIGH ## até onde o braço do jogador sobe agora: do golpe inteiro ao curto sem salto
 var _tool_ready := true ## #673: a ferramenta só está na mão com o corpo no lugar, virado e o braço acima do chão que ela alcança
 var _swing: Dictionary = {} ## #673: o alcance do golpe da ferramenta de agora (`SwingRoom.measure`), refeito quando ela ou a postura muda
 var site_work := false ## AD-193: no lote de uma obra (alvo `work` do motor): martelo na mão, seja qual for o ofício
@@ -452,12 +459,44 @@ func swing() -> Dictionary:
 ## lança), em qualquer lugar, só com o braço já acima do ponto em que ela tocaria o chão.
 func _ready_tool(working: bool) -> void:
 	var low := float(swing().low)
-	var ready := is_nan(work_yaw) and low >= SwingRoom.ARM_LOW
+	var ready := is_nan(work_yaw) and low >= SwingRoom.ARM_LOW and not (driven and not _near.is_empty())
 	if not ready:
-		ready = working and work_arc != SwingRoom.HANDS and _arms[1].rotation.x <= low + 0.02
+		ready = working and work_arc != SwingRoom.HANDS and _arms[1].rotation.x <= low + 0.02 \
+			and (work_arc == SwingRoom.FULL or _arms[1].rotation.x >= low - SwingRoom.SHORT_ARC - 0.02) # #678: o braço do jogador ainda desce do golpe inteiro
 	if ready != _tool_ready:
 		_tool_ready = ready
 		_sync_props()
+
+
+## #678: o corpo do jogador não espera virar nem escolhe o rumo (em 1ª pessoa ele é o da câmera): a cada lugar ou rumo novo, o golpe que
+## cabe ali (inteiro, curto ou a ferramenta de lado). Parado com a câmera parada, só compara.
+func refit_swing() -> void:
+	if not driven or pose != "work" or _tool_kind == "":
+		return
+	var at := Vector2(position.x, position.z)
+	if at.distance_to(_near_at) > 0.25:
+		_near_at = at
+		_near = house_near.call(at) if house_near.is_valid() else (street_near.call(Grid.to_cell(position)) if street_near.is_valid() else _near)
+		_fit_key = Vector3.INF
+	var key := Vector3(at.x, at.y, rotation.y)
+	if key == _fit_key:
+		return
+	_fit_key = key
+	work_arc = SwingRoom.arc_at(swing(), at, rotation.y, scale.x, _near)
+	if _tool != null:
+		_ready_tool(_last_effective == "work")
+
+
+## #678: os obstáculos em volta mudaram (cerca nova, móvel, entrou ou saiu da casa): lê de novo no próximo quadro.
+func forget_near() -> void:
+	_near_at = Vector2.INF
+
+
+## #678: a câmera em 1ª pessoa aponta o corpo; a ferramenta já sai no quadro com o golpe que cabe.
+func aim(yaw: float) -> void:
+	aimed = true
+	rotation.y = yaw
+	refit_swing()
 
 
 ## Troca a ferramenta pelo ofício (de perto, na mão durante o trabalho).
@@ -1438,6 +1477,8 @@ func base_position() -> Vector3:
 var driven := false: ## AD-197k: o corpo do jogador anda solto pela posição fina (o delta da grade não o puxa ao centro da célula)
 	set(value):
 		driven = value
+		aimed = false
+		forget_near()
 		_sync_rig() # #230: o corpo do jogador é sempre articulado
 
 
@@ -2410,14 +2451,18 @@ func _animate(dt: float) -> void:
 		effective = "idle"
 	if not is_moving() and not is_nan(rest_yaw): # #315: parou no lugar do uso: vira para onde a peça manda
 		rotation.y = lerp_angle(rotation.y, rest_yaw, 1.0 - exp(-10.0 * maxf(dt, 0.0)))
+		if effective == "work" and not is_nan(work_yaw) and absf(angle_difference(rotation.y, work_yaw)) > WORK_ALIGNED and not driven:
+			effective = "idle" # #678: na bigorna junto da parede também: vira primeiro
 	elif effective == "work" and not is_nan(work_yaw): # #673: junto da cerca ou da parede, vira primeiro e só então levanta a ferramenta
-		rotation.y = lerp_angle(rotation.y, work_yaw, 1.0 - exp(-8.0 * maxf(dt, 0.0)))
+		if not aimed:
+			rotation.y = lerp_angle(rotation.y, work_yaw, 1.0 - exp(-8.0 * maxf(dt, 0.0)))
 		if absf(angle_difference(rotation.y, work_yaw)) > WORK_ALIGNED and not driven: # o rumo do jogador é da câmera (1ª pessoa): ele não espera
 			effective = "idle"
 	elif not is_moving() and face_point != Vector3.INF and effective != "sleep":
 		var to := face_point - position
 		if to.length() > 0.2:
 			rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 0.25)
+	refit_swing()
 	var key := "idle" if (rig_on and effective == "walk") else effective
 	if key != _last_effective:
 		if _last_effective != "": # guarda o desenho do quadro anterior (ainda não zerado) para misturar com a pose nova
@@ -2454,7 +2499,9 @@ func _animate(dt: float) -> void:
 			_torso.scale.y = 1.0 + sin(_clock * 1.6) * 0.03
 		"work":
 			var low := float(swing().low) # #673: a vara comprida para antes do chão; o golpe curto fica no fim do arco
-			_arms[1].rotation.x = lerpf(SwingRoom.ARM_HIGH if work_arc == SwingRoom.FULL else low - SwingRoom.SHORT_ARC, low, 0.5 + 0.5 * sin(phase * 1.1))
+			var top := SwingRoom.ARM_HIGH if work_arc == SwingRoom.FULL else low - SwingRoom.SHORT_ARC
+			_arc_top = move_toward(_arc_top, top, maxf(dt, 0.0) * 6.0) if driven else top
+			_arms[1].rotation.x = lerpf(_arc_top, low, 0.5 + 0.5 * sin(phase * 1.1))
 			_arms[0].rotation.x = -0.5
 			_body.rotation.x = 0.15 + sin(phase * 1.1) * 0.05
 			_legs[0].rotation.x = 0.1

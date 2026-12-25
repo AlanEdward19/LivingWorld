@@ -1,6 +1,6 @@
 # Empréstimo, capital de giro e falência (AD-155)
 
-Backlog 04, fatias 6 e 7, em cima de [venture](venture.md). Antes, ninguém emprestava (a ajuda mútua é doação), a oficina que
+Backlog 04, fatias 6 e 7, em cima de [venture](venture.md). Garantia de casa e terra, penhora e corte: [tenure](tenure.md) (#171). Antes, ninguém emprestava (a ajuda mútua é doação), a oficina que
 não fechava a folha só parava e nunca fechava (sobra E19), e o dono largava a própria oficina por um emprego 25% melhor (E20).
 Agora há crédito em moeda que existe: a moeda sai da carteira de quem empresta e volta em parcelas; nada é criado.
 Regras em `CreditRules` (`EconomyRules.Credit`; nulo = desligado; ligado no cenário de código, fora dos cenários JSON).
@@ -39,6 +39,13 @@ dos judeus ingleses (2 dinheiros por libra por semana, ~43% ao ano) como o caro 
 - **Capital de giro** (`WorkingCapitalSystem`, mensal, antes da folha): na oficina de dono cujo caixa não cobre a folha, o dono
   põe primeiro o que o casal tem acima da reserva; depois, se a venda que a conta promete passa da folha, pede 3 meses de folha
   (um empréstimo de giro por vez); o que ainda falta ele corta: **demite os últimos contratados**, nunca ele mesmo.
+- **Contratar só com caixa** (#903, `HiringPayrollMonths`, 3): a oficina de dono só toma mais uma mão se o caixa paga três meses da
+  folha já com ela (`Payroll.CanTakeOn`). Antes bastava a última folha ter fechado: ela contratava, demitia no fim do mês e
+  contratava outro (86% dos demitidos por caixa estavam lá havia menos de 60 dias). O dono entra sempre; a oficina da cidade
+  também contrata, porque a cidade cobre a folha. Valem a mesma pergunta a troca de emprego, a vocação e a conta de quem
+  pensa em abrir. Quem volta de uma obra não é mão nova: retoma a vaga se a última folha fechou (`CanPay`). O número é do cenário (`Credit.HiringPayrollMonths`); ausente ou
+  zero desliga, e é o que um mundo salvo antes traz. Três meses é o giro que o dono pede emprestado (`WorkingLoanPayrollMonths`) e metade do
+  caixa com que a oficina abre, que por isso já paga a primeira pessoa além do dono. **Sem fonte histórica: a conferir.**
 - **Comida no aperto** (`FoodCredit`, no mesmo sistema): a casa com menos de 7 dias de comida por pessoa e sem dinheiro para
   15 dias pede a falta a parente ou conhecido (sem garantia), em nome de quem tem salário; a parcela (12 meses) cabe na metade dele.
 
