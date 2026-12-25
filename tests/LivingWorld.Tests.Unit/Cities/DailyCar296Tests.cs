@@ -499,7 +499,7 @@ public class DailyCar296Tests
     [Fact]
     public void While_one_is_out_with_the_car_the_other_walks_to_the_market_for_the_empty_pantry()
     {
-        var (run, home, trip) = Out(hour: 9);
+        var (run, home, trip) = Out(); // fora do turno dele
         var (world, marina, rafael) = (run.World, run.Marina, run.Rafael);
         var house = world.FindHousehold(marina.Household!.Value)!;
         foreach (var (resource, held) in house.Stock.ToList()) house.Withdraw(resource, held);
