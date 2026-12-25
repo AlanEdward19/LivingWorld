@@ -288,6 +288,7 @@ public static partial class ScenarioRunner
         Circulation = CirculationRules.Default, // #168: ferro das casas, minério, fazenda comum que fecha a conta e o cofre que gasta
         DayLabour = DayLabourRules.Default, // #172: trabalho por dia e volta ao trabalho
         Reactive = ReactiveRules.Default, // #170: salário, preço e quadro da oficina que reagem ao estado
+        InitialCoin = new InitialCoinRules(), // #168: a mesma soma do começo, repartida entre casas, oficinas e cidade (ADR-0088)
         Tenure = TenureRules.Default, // #171: dono, venda, aluguel, herança e garantia de casa e terra (ADR-0086)
     };
 

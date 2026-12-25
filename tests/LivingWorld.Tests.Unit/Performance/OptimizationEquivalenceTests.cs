@@ -66,6 +66,7 @@ public class OptimizationEquivalenceTests
     {
         Credit = LivingWorld.Domain.Economy.CreditRules.Default,
         Circulation = null,
+        InitialCoin = null,
         Reactive = null,
         Tenure = null,
     };

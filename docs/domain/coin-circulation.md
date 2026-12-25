@@ -43,13 +43,14 @@ essa recusa: some em 60 dias, o prazo em que a pessoa já procura vaga fora ([da
 
 Poço, ponte e prédio com função própria são da #124.
 
-## Moeda do começo (`EconomyRules.InitialCoin`, desligada)
+## Moeda do começo (`EconomyRules.InitialCoin`, [ADR-0088](../adr/ADR-0088-moeda-do-comeco-repartida.md))
 Reparte a soma que o cenário já declara: 12 meses de folha em cada oficina, 15% do resto na cidade e o que sobra nas
-casas, desigual (lognormal, semente do mundo). Muda o contrato do cenário: espera decisão do dono do projeto.
+casas, desigual (lognormal, semente do mundo). Só age na criação do mundo. Vem ligada na vila padrão; `LW_AG=nocoin`
+deixa a moeda nos caixas declarados.
 
 ## Como medir
 `demography-report` escreve por seed `moeda …` (parte de cada lugar e Gini por década) e `circulacao …` (ferro vendido
 às casas, minério, grão no salário, socorros, partilha, celeiros). `LW_AG` liga e desliga peças: `nocirc`, `nowares`,
-`noore`, `nocommonfarm`, `nopurse`, `coin`. A faixa por década fica em `tests/baselines/coin-distribution.json`.
+`noore`, `nocommonfarm`, `nopurse`, `nocoin`. A faixa por década fica em `tests/baselines/coin-distribution.json`.
 
 Números de jogo de ferro, minério, reserva e reforma são ordens de grandeza sem fonte firme: calibráveis no cenário.

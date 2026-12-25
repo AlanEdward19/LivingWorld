@@ -426,7 +426,7 @@ public class GossipTests
         var needs = ScenarioRunner.DefaultNeedsRules;
         var (world, clock) = ScenarioRunner.Create((ulong)seed, historyRules: HistoryRules.Default with { Towns = null }, // a história das cidades (#827) veio depois
             crimeRules: CrimeRules.Default with { Court = null },
-            economyRules: ScenarioRunner.DefaultEconomyRules with { Circulation = null, DayLabour = null, Reactive = null, Tenure = null, Credit = LivingWorld.Domain.Economy.CreditRules.Default }, // #170: nem o salário e o preço que reagem; #168: nem o destino da moeda; #172: nem o trabalho por dia; #903: a oficina de antes contratava sem olhar o caixa
+            economyRules: ScenarioRunner.DefaultEconomyRules with { Circulation = null, InitialCoin = null, DayLabour = null, Reactive = null, Tenure = null, Credit = LivingWorld.Domain.Economy.CreditRules.Default }, // #170: nem o salário e o preço que reagem; #168: nem o destino da moeda; #172: nem o trabalho por dia; #903: a oficina de antes contratava sem olhar o caixa
             needsRules: needs with
             {
                 Psyche = needs.Psyche with { Gossip = GossipRules.Disabled },

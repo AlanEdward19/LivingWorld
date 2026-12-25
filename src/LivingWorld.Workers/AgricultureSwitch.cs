@@ -54,7 +54,7 @@ public static class AgricultureSwitch
         if (keys.Contains("noownerkeeps")) { econ = econ with { Venture = econ.Venture! with { OwnerKeepsShop = false } }; changed = true; }
         if (Number("hire") is { } hire && econ.Credit is { } credit) { econ = econ with { Credit = credit with { HiringPayrollMonths = hire } }; changed = true; } // #903: hire=0 desliga
         if (keys.Contains("nocredit")) { econ = econ with { Credit = null }; changed = true; }
-        // #168: circ liga o destino da moeda (nocirc desliga); nowares, noore, nocommonfarm e nopurse tiram uma peça; coin reparte a moeda inicial
+        // #168: circ liga o destino da moeda (nocirc desliga); nowares, noore, nocommonfarm e nopurse tiram uma peça; coin reparte a moeda inicial (nocoin a deixa nos caixas)
         if (keys.Contains("circ")) { econ = econ with { Circulation = CirculationRules.Default }; changed = true; }
         if (keys.Contains("nocirc")) { econ = econ with { Circulation = null }; changed = true; }
         if (keys.Contains("nowares")) { econ = econ with { Circulation = econ.Circulation! with { HomeWares = null } }; changed = true; }
@@ -62,6 +62,7 @@ public static class AgricultureSwitch
         if (keys.Contains("nocommonfarm")) { econ = econ with { Circulation = econ.Circulation! with { CommonFarm = null } }; changed = true; }
         if (keys.Contains("nopurse")) { econ = econ with { Circulation = econ.Circulation! with { CityPurse = null } }; changed = true; }
         if (keys.Contains("coin")) { econ = econ with { InitialCoin = new InitialCoinRules() }; changed = true; }
+        if (keys.Contains("nocoin")) { econ = econ with { InitialCoin = null }; changed = true; }
         if (keys.Contains("noday")) { econ = econ with { DayLabour = null }; changed = true; } // #172: sem trabalho por dia nem busca
         // #170: react liga salário, preço e quadro que reagem (noreact desliga); nowage, nocraft, nodemand e nolayoff tiram uma peça
         if (keys.Contains("react")) { econ = econ with { Reactive = ReactiveRules.Default }; changed = true; }
