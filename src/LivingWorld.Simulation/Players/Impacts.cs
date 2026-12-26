@@ -391,10 +391,10 @@ public static class Impacts
     }
 
     /// <summary>Um passo de quem corre para acudir. Chegou: fica ao lado, e o caído volta a si na metade do tempo que faltava.</summary>
-    internal static void Help(WorldState world, TickContext ctx, Npc npc, long started, Npc helper)
+    /// <param name="now">O instante do passo: num tick grande cabem vários.</param>
+    internal static void Help(WorldState world, TickContext ctx, Npc npc, long started, Npc helper, long now)
     {
         if (npc.Combat?.Thrown is not { } t || t.StartMs != started || !PassageWitnesses.Reaches(world, npc, helper)) return;
-        long now = world.CurrentDate.TotalMilliseconds;
         if (!PassageWitnesses.IsBeside(world, npc, helper))
         {
             if (PassageWitnesses.StepToward(world, ctx, helper, PlayerGround.PoseOf(world, npc)))
@@ -439,7 +439,7 @@ public sealed class ImpactSystem : ISimulationSystem
         if (kind == "land") Impacts.Land(world, ctx, npc, started);
         else if (kind == "up" && npc.Combat?.Thrown is { } t && t.UpMs <= world.CurrentDate.TotalMilliseconds) Impacts.GetUp(world, ctx, npc, started);
         else if (kind == "help" && rest is [var aid] && long.TryParse(aid, out long helperId) && world.FindNpc(new NpcId(helperId)) is { IsAlive: true } helper)
-            Impacts.Help(world, ctx, npc, started, helper);
+            Impacts.Help(world, ctx, npc, started, helper, evt.TargetMs);
         else if (kind == "bump" && rest is [var by, var dx, var dy, var given, var shock] && long.TryParse(by, out long thrownId) && world.FindNpc(new NpcId(thrownId)) is { } thrown
             && long.TryParse(dx, out long x) && long.TryParse(dy, out long y) && long.TryParse(given, out long force) && long.TryParse(shock, out long cmps))
             Impacts.Bump(world, ctx, npc, started, thrown, x, y, force, cmps / 100.0);

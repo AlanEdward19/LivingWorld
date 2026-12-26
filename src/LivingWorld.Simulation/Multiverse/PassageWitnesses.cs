@@ -140,7 +140,7 @@ internal static class PassageWitnesses
         for (int i = 0; i < witnesses.Length; i++)
         {
             if (witnesses[i].Moves == 0) continue;
-            witnesses[i] = Moved(world, ctx, npc, crossing, witnesses[i]);
+            witnesses[i] = Moved(world, ctx, npc, crossing, witnesses[i], atMs);
             if (witnesses[i] is not { Moves: 0, Reaction: PassageReaction.Stop } || world.FindNpc(witnesses[i].Npc) is not { } other || !IsBeside(world, npc, other)) continue;
             Keep();
             if (Seize(world, ctx, npc, other, crossing)) return; // quem a alcança pode acabar com ela
@@ -148,12 +148,12 @@ internal static class PassageWitnesses
         Keep();
     }
 
-    private static PassageWitness Moved(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, PassageWitness witness)
+    private static PassageWitness Moved(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, PassageWitness witness, long atMs)
     {
         var gaveUp = witness with { Reaction = PassageReaction.Remember, Moves = 0 };
         if (world.FindNpc(witness.Npc) is not { } other || !Free(world, other) || crossing.Step == PassageStep.Arrive && witness.Reaction != PassageReaction.Flee) return gaveUp;
         if (witness.Reaction == PassageReaction.Flee) PlayerCombat.StepAway(world, ctx, other, npc, 1);
-        else if (IsBeside(world, npc, other)) return witness with { Moves = 0, BesideMs = world.CurrentDate.TotalMilliseconds }; // chegou: quem vai junto espera ali
+        else if (IsBeside(world, npc, other)) return witness with { Moves = 0, BesideMs = atMs }; // chegou: quem vai junto espera ali
         else if (witness.Moves == 1 || !StepToward(world, ctx, other, crossing.Cell)) return gaveUp;
         return witness with { Moves = witness.Moves - 1 };
     }

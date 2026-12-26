@@ -206,6 +206,31 @@ public class PassageTravelTests
         Assert.Empty(host.World.Multiverse.Requests);
     }
 
+    /// <summary>Cabe um só: vai quem chegou primeiro ao lado, e não quem tem o menor número.</summary>
+    [Fact]
+    public void With_room_for_one_the_first_to_arrive_goes_along()
+    {
+        using var host = new MultiverseHost(rules: Rules(follow: 5), powers: Powers("multiverse.jump:3"));
+        host.Live(6);
+        host.LiveHours(10);
+        host.Host.Clock.Tick(host.World, Step);
+        var world = host.World;
+        var (one, late, first) = (Adult(world), Adult(world, 1), Adult(world, 2));
+        Assert.True(late.Id.Value < first.Id.Value);
+        var cell = ArrivalSpot.For(world, one).Cell;
+        Ready(world, one, cell, gifted: true);
+        Ready(world, late, ArrivalSpot.Near(world, late, new CellCoord(cell.X + 5, cell.Y + 2))!.Value, gifted: false);
+        Ready(world, first, ArrivalSpot.Near(world, first, new CellCoord(cell.X + 2, cell.Y + 2))!.Value, gifted: false);
+        Assert.True(ExtraordinaryInvocationEngine.InvokeAuthored(world, Context(world), one.Id, Power, one.Id).IsSuccess);
+        Go(host, 5000);
+        var witnesses = world.Multiverse!.OngoingOf(one.Id)!.Witnesses!;
+        long? Beside(Npc npc) => witnesses.Single(w => w.Npc == npc.Id && w.Reaction == PassageReaction.Follow).BesideMs;
+        Assert.True(Beside(first) < Beside(late), $"{Beside(first)} {Beside(late)}"); // os dois chegaram
+        Go(host, 4500);
+        Assert.True(one.IsAway && first.IsAway);
+        Assert.False(late.IsAway);
+    }
+
     /// <summary>Levado no meio do preparo por ordem do admin, não parte de novo sozinho quando volta.</summary>
     [Fact]
     public void Being_taken_away_in_the_middle_of_the_preparation_ends_it()

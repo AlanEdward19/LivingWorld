@@ -77,9 +77,9 @@ public static class LyingBodies
     }
 
     /// <summary>Alguém perto, livre e adulto se dispõe a levá-lo: da família antes de estranho, depois o mais próximo.</summary>
-    internal static void Take(WorldState world, TickContext ctx, LyingBody body, Npc dead)
+    /// <param name="now">O instante do evento, e não o do fim do tick: num tick grande a ida inteira cabe nele, passo a passo.</param>
+    internal static void Take(WorldState world, TickContext ctx, LyingBody body, Npc dead, long now)
     {
-        long now = world.CurrentDate.TotalMilliseconds;
         Npc? taker = null;
         bool family = false;
         double most = PassageWitnesses.RunToM;
@@ -107,9 +107,8 @@ public static class LyingBodies
     }
 
     /// <summary>Um passo de quem vai buscá-lo; ao lado dele, leva-o.</summary>
-    internal static void Go(WorldState world, TickContext ctx, LyingBody body, Npc dead, int steps)
+    internal static void Go(WorldState world, TickContext ctx, LyingBody body, Npc dead, int steps, long now)
     {
-        long now = world.CurrentDate.TotalMilliseconds;
         var at = CellOf(body);
         if (body.Taker is { } id && world.FindNpc(new NpcId(id)) is { } taker && CanGo(world, body, taker))
         {
@@ -181,7 +180,7 @@ public sealed class LyingBodySystem : ISimulationSystem
         if (evt.Payload?.Split('|') is not [var kind, var who, var since, .. var rest] || !long.TryParse(who, out long id) || !long.TryParse(since, out long died)
             || world.LyingDead?.FirstOrDefault(b => b.NpcId == id && b.DiedMs == died) is not { } body) return;
         if (kind == "end" || world.FindNpc(new NpcId(id)) is not { IsAlive: false } dead) LyingBodies.Forget(world, id);
-        else if (kind == "take") LyingBodies.Take(world, ctx, body, dead);
-        else if (kind == "go" && rest is [var count] && int.TryParse(count, out int steps)) LyingBodies.Go(world, ctx, body, dead, steps);
+        else if (kind == "take") LyingBodies.Take(world, ctx, body, dead, evt.TargetMs);
+        else if (kind == "go" && rest is [var count] && int.TryParse(count, out int steps)) LyingBodies.Go(world, ctx, body, dead, steps, evt.TargetMs);
     }
 }

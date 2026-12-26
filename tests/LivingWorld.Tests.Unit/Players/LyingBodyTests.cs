@@ -21,9 +21,9 @@ public class LyingBodyTests
     private static PowerArena Arena(LyingDeadRules? rules = null) =>
         Of(3, Power("nada"), "nada", 2, rules: r => r with { Dead = rules });
 
-    private static CellCoord Kill(PowerArena a)
+    private static CellCoord Kill(PowerArena a, int width = 15)
     {
-        var o = Clearing(a, 15, 7);
+        var o = Clearing(a, width, 7);
         a.ClearOutdoors(o, 90);
         Place(a.World, a.Hero, new CellCoord(o.X + 1, o.Y + 3));
         Place(a.World, a.Other, new CellCoord(o.X + 3, o.Y + 3));
@@ -65,14 +65,14 @@ public class LyingBodyTests
     /// <summary>Não decide sozinho até o corpo ser buscado: quem o move é só a busca.</summary>
     private static void Still(PowerArena a, Npc npc) => a.World.ReplaceNpcWakeAtMs(npc.Id.Value, a.World.CurrentDate.TotalMilliseconds + 20 * 60_000);
 
-    /// <summary>Avança em passos de meio segundo até o corpo sair do chão, ou <paramref name="minutes"/>. Devolve por onde quem foi buscá-lo passou.</summary>
+    /// <summary>Avança em passos de um quarto de segundo (menos que uma passada) até o corpo sair do chão, ou <paramref name="minutes"/>. Devolve por onde quem foi buscá-lo passou.</summary>
     private static List<CellCoord> Fetch(PowerArena a, Npc? who = null, int minutes = 3)
     {
-        Assert.True(a.Service.SetTickDelta(a.World, "admin", 500).IsSuccess);
+        Assert.True(a.Service.SetTickDelta(a.World, "admin", 250).IsSuccess);
         var path = new List<CellCoord>();
-        for (int i = 0; i < minutes * 120 && a.World.LyingDead is not null; i++)
+        for (int i = 0; i < minutes * 240 && a.World.LyingDead is not null; i++)
         {
-            a.Clock.Tick(a.World, 500);
+            a.Clock.Tick(a.World, 250);
             if (who is not null && a.World.LyingDead?[0].Taker == who.Id.Value) path.Add(PlayerGround.PoseOf(a.World, who));
         }
         return path;
@@ -230,6 +230,25 @@ public class LyingBodyTests
         Assert.InRange(Math.Max(Math.Abs(at.X - down.X), Math.Abs(at.Y - down.Y)), 0, 1);
     }
 
+    [Fact]
+    public void At_a_two_second_tick_who_runs_to_help_arrives_in_world_time()
+    {
+        var a = Of(3, Power("nada"), "nada", 2, rules: r => r with { Impact = new BodyImpactRules { FaintMps = 1, FaintSeconds = 60 } });
+        var o = Clearing(a, 20, 7);
+        var from = new CellCoord(o.X + 2, o.Y + 3);
+        a.ClearOutdoors(from, 90);
+        Place(a.World, a.Hero, new CellCoord(o.X, o.Y));
+        Place(a.World, a.Other, from);
+        a.Fast(0);
+        var helper = Near(a, from, 13);
+        Impacts.Push(a.World, a.Ctx, a.Other, 1, 0, a.Other.Weight * 9, Impacts.Body, a.Hero, defended: false);
+        long start = a.World.CurrentDate.TotalMilliseconds;
+        Assert.True(a.Service.SetTickDelta(a.World, "admin", 2_000).IsSuccess);
+        for (int i = 0; i < 30 && helper.BodyTask is null; i++) a.Clock.Tick(a.World, 2_000);
+        Assert.Equal(a.Other.Id.Value, helper.BodyTask?.Partner);
+        Assert.InRange(a.World.CurrentDate.TotalMilliseconds - start, 1, 10_000);
+    }
+
     [Theory]
     [InlineData("turno")]
     [InlineData("jogador")]
@@ -285,6 +304,31 @@ public class LyingBodyTests
         Assert.Null(Assert.Single(a.World.LyingDead!).Inside);
     }
 
+    /// <summary>A 60× o tick é de 2 s e no pulo do tempo é de 5 min: a ida segue o relógio do mundo, e não o número de ticks.</summary>
+    [Theory]
+    [InlineData(2_000)]
+    [InlineData(300_000)]
+    public void With_a_big_tick_the_way_takes_the_same_world_time_and_no_trip_is_dropped_halfway(int delta)
+    {
+        var a = Arena(Soon);
+        var cell = Kill(a, 30);
+        var near = Near(a, cell, 23); // 34,5 m
+        long died = a.World.LyingDead![0].DiedMs;
+        Assert.True(a.Service.SetTickDelta(a.World, "admin", delta).IsSuccess);
+        for (int i = 0; i < 100 && a.World.LyingDead is { } left; i++)
+        {
+            if (left[0].Taker is not null) Assert.Equal(ActionType.Idle, near.CurrentAction); // nada o fez decidir outra coisa no caminho
+            a.Clock.Tick(a.World, delta);
+        }
+        Assert.True(a.World.FineTime);
+        Assert.Equal(near.Id.Value.ToString(), Taken(a)![1]);
+        long took = a.World.CurrentDate.TotalMilliseconds - died;
+        if (delta == 2_000) Assert.InRange(took, 64_000, 74_000); // 60 s de velório e 22 células a correr
+        else Assert.InRange(took, 1, delta);
+        var at = PlayerGround.PoseOf(a.World, near);
+        Assert.InRange(Math.Max(Math.Abs(at.X - cell.X), Math.Abs(at.Y - cell.Y)), 0, 1);
+    }
+
     /// <summary>De hora em hora a ida (menos de um minuto a pé) cabe na hora: o corpo é levado sem tirar ninguém do lugar nem do que faz.</summary>
     [Fact]
     public void Hour_by_hour_the_body_is_taken_within_the_hour_and_nobody_is_moved_a_cell_an_hour()
@@ -295,7 +339,7 @@ public class LyingBodyTests
         Assert.True(a.Service.SetTickDelta(a.World, "admin", 3_600_000).IsSuccess);
         Assert.False(a.World.FineTime);
         var body = a.World.LyingDead![0];
-        LyingBodies.Take(a.World, a.Ctx, body, a.Other);
+        LyingBodies.Take(a.World, a.Ctx, body, a.Other, a.World.CurrentDate.TotalMilliseconds);
         Assert.Null(a.World.LyingDead);
         Assert.Equal(near.Id.Value.ToString(), Taken(a)![1]);
         Assert.Equal(new CellCoord(cell.X + 6, cell.Y), PlayerGround.PoseOf(a.World, near));
