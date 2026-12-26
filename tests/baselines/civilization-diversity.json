@@ -19,13 +19,13 @@
     "Seeds": 20,
     "Years": 300,
     "Diversity": {
-      "Index": 0.2980787549810235,
+      "Index": 0.2708995738226926,
       "ByMetric": {
         "cities_active": 0,
-        "gini": 0.08411674791809498,
-        "population": 0.19954925906610005,
-        "technologies": 0.10343655418992588,
-        "treasury_per_capita": 1.1032912137309965
+        "gini": 0.07426582305085104,
+        "population": 0.22046905396996935,
+        "technologies": 0.025451533158090414,
+        "treasury_per_capita": 1.0343114589345521
       }
     }
   }
