@@ -1847,6 +1847,7 @@ static func _same_level(actor: Node3D, at: Vector3) -> bool:
 ## #320: quem caiu fica no chão onde estava (sem saltar para o meio da célula, virado como vinha); quem acode se ajoelha ao lado do peito de
 ## quem caiu (pelo lado em que chegou), de frente para ele, e chega andando. Sem o caído à vista, ajoelha na própria célula.
 func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, entering: bool) -> void:
+	actor.breathless = String(body.get("state", "")) == "dead" # #1188
 	if body.pose != "kneel":
 		if fresh or not _same_level(actor, spot) or Vector2(actor.spot().x - spot.x, actor.spot().z - spot.z).length() > 0.75:
 			actor.place(spot)

@@ -712,6 +712,9 @@ public enum WorldEventKind
     /// <c>quem vem à frente|incursão|leva (a partir de 1)|pessoas|famílias|o universo que acabou</c>.</summary>
     RefugeesArrived,
 
+    /// <summary>#1188: alguém levou o corpo de quem morreu — payload: <c>mortoId|quemId|1 se era da família|x|y|prédio (-1 = na rua)</c>.</summary>
+    BodyTaken,
+
     /// <summary>#96: uma prática virou ofício (ou um ofício esquecido voltou) — payload: <c>ofícioId|habilidadeId|cidadeId|fundadorId|chave</c>.</summary>
     TradeEmerged,
 

@@ -39,6 +39,7 @@ public static class EventInvolvementReader
             WorldEventKind.DomesticViolence => new(AuthorId: L(0), VictimId: L(1), Amount: L(4), Outcome: S(5), CaseId: L(7),
                 RecordOnly: true),
             WorldEventKind.StreakSeen => new(SubjectId: L(0), AuthorId: L(1) is >= 0 and var runner ? runner : null), // #1163
+            WorldEventKind.BodyTaken => new(SubjectId: L(0), OtherId: L(1), BuildingId: L(5) is >= 0 and var home ? home : null), // #1188
             WorldEventKind.BodyThrown => new(SubjectId: L(0), AuthorId: L(1) is >= 0 and var by ? by : null, Amount: L(5), Outcome: S(2), Motive: S(3), BuildingId: L(8) is > 0 and var hit ? hit : null), // #1191
             WorldEventKind.SexualAssault => new(AuthorId: L(0), VictimId: L(1), CaseId: L(4), RecordOnly: true),
             WorldEventKind.Kidnapped => new(AuthorId: L(0), VictimId: L(1), Amount: L(4), CaseId: L(6),

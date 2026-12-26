@@ -112,6 +112,14 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 			Input.parse_input_event(release)
 		"pace":
 			await _pace(app, arg)
+		"observerspeed": # #615: `observerspeed:<n>`: o degrau da régua de quem observa, sem o ritmo da gravação (`pace`)
+			await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": int(arg)})
+			await resume(app)
+			await app.clock_panel.refresh()
+		"bodies": # #615: `bodies:<s>[,rótulo]`: a distância entre onde cada um está desenhado e onde o motor o tem
+			await preload("res://Scenes/dev/body_probe.gd").run(app, arg)
+		"slowwalk": # #615: `slowwalk:<s>[,rótulo]`: quanto tempo alguém anda a menos de 0,8 m/s, e por quê
+			await preload("res://Scenes/dev/body_probe.gd").slow(app, arg)
 		"creatorlook": # `creatorlook:<semente>`: o "Tudo aleatório" do criador com o sorteio semeado (a mesma pessoa em toda gravação)
 			var designer = app.creator.designer
 			designer._rng.seed = int(arg)
@@ -297,7 +305,11 @@ static func choose_period(boot: Node, id: String) -> bool:
 			break
 		await boot.get_tree().create_timer(0.1).timeout
 	if id in wizard.period_ids:
-		await wizard.select_period(id)
+		for _i in 10: # #615: a escolha do 1º período, ainda à espera do rascunho, podia terminar por cima desta: pede de novo
+			await wizard.select_period(id)
+			if wizard.selected_period == id and wizard.draft != "":
+				break
+			await boot.get_tree().create_timer(0.5).timeout
 	return period_ok(boot)
 
 

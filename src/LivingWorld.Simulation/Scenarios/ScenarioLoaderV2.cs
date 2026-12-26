@@ -210,6 +210,8 @@ public static class ScenarioLoaderV2
                 return Result<(WorldState, WorldClock)>.Fail(unfit);
             if (players?.Fast?.Validate(players.Impact is not null) is { } wrong) // #1163
                 return Result<(WorldState, WorldClock)>.Fail(wrong);
+            if (players?.Dead?.Validate() is { } unburied) // #1188
+                return Result<(WorldState, WorldClock)>.Fail(unburied);
             world.UsePlayers(players);
         }
 

@@ -18,6 +18,7 @@ signal npc_observed(id: int) ## sinais visíveis do NPC (corpo, roupa, carga, em
 signal building_states_changed(ids: Array) ## função, dono, moradores, estoque
 signal crops_changed()
 signal fauna_changed() ## animais (cidade) ou bandos (mundo)
+signal lying_changed() ## #1188: um corpo caiu ou foi levado
 signal items_changed() ## espólio no chão e objetos inventados
 signal climate_changed()
 signal cars_changed ## #296: um carro saiu, voltou ou mudou de vaga
@@ -58,6 +59,7 @@ var building_states: Dictionary = {} ## id do prédio -> {function, type_name, o
 var crops: Dictionary = {} ## id -> lavoura (Parse.crop)
 var animals: Dictionary = {} ## id -> animal (escopo Cidade)
 var fauna_groups: Dictionary = {} ## "espécie:região" -> bando (escopo Mundo)
+var lying: Dictionary = {} ## #1188: id -> o corpo de quem morreu, no chão
 var leavings: Dictionary = {} ## id -> espólio no chão
 var objects: Dictionary = {} ## id -> peça inventada
 var cars: Dictionary = {} ## #296: casa -> o carro dela (Cars.parse), só no escopo Cidade
@@ -192,6 +194,7 @@ func _adopt(draft, scope: String) -> void:
 	animals = draft.animals
 	fauna_groups = draft.fauna_groups
 	leavings = draft.leavings
+	lying = draft.lying
 	objects = draft.objects
 	works = draft.works
 	wells = draft.wells
@@ -308,7 +311,7 @@ func _load_processes(living: Variant) -> void:
 
 
 func _clear_observable() -> void:
-	for bag in [building_states, crops, animals, fauna_groups, leavings, objects, works, wells, fairs, cars]:
+	for bag in [building_states, crops, animals, fauna_groups, leavings, lying, objects, works, wells, fairs, cars]:
 		bag.clear()
 	climate = {}
 
@@ -329,6 +332,8 @@ func _load_observable(state: Dictionary) -> void:
 		fauna_groups[group.key] = group
 	for raw in _list(state, "leavings"):
 		leavings[int(raw.id)] = Parse.leaving(raw)
+	for raw in _list(state, "lying"):
+		lying[int(raw.id)] = ScopeDelta.lying(self, raw)
 	for raw in _list(state, "objects"):
 		objects[int(raw.id)] = Parse.object(raw)
 	climate = Parse.climate(state.get("climate"))
@@ -469,6 +474,7 @@ func apply_delta(envelope: Dictionary) -> void:
 	if delta.has("entered"): # delta de interior
 		_apply_interior_delta(delta)
 		return
+	ScopeDelta.apply_lying(self, delta) # #1188: antes de quem sai: o boneco de quem morreu passa a ser o corpo dele
 	var upserted := {}
 	# AD-172: id em `npcRemoved` e em `npcUpserts` no mesmo delta = recomeço; o que se sabia é descartado e o upsert vale inteiro
 	var reset := {}
