@@ -1,4 +1,6 @@
 using System.Globalization;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
@@ -35,9 +37,22 @@ public static class LyingBodies
         {
             WayX = (int)Milli(wx),
             WayY = (int)Milli(wy),
-            Inside = PlayerGround.InsideBuilding(world, npc) is { } building && npc.Interior is { } inside && inside.Building.Value == building ? inside : null,
+            Inside = InsideAt(world, npc),
         };
     }
+
+    /// <summary>O prédio, o andar e a célula da planta em que ele está; quem está acordado em casa sem peça marcada está no térreo dela.</summary>
+    private static InteriorOccupancy? InsideAt(WorldState world, Npc npc)
+    {
+        if (PassageWitnesses.RoofOf(world, npc) is not { } id) return null;
+        if (npc.Interior is { } inside) return inside;
+        if (world.FindBuilding(new BuildingId(id)) is not { Position: { } origin } building) return null;
+        var at = PlayerGround.PoseOf(world, npc);
+        return new InteriorOccupancy(building.Id, new FloorLevel(0), new CellCoord(at.X - origin.X, at.Y - origin.Y));
+    }
+
+    /// <summary>Onde o corpo está dentro de um prédio; nulo na rua, ou se o prédio já não existe.</summary>
+    public static InteriorOccupancy? InsideOf(WorldState world, LyingBody body) => body.Inside is { } inside && world.FindBuilding(inside.Building) is not null ? inside : null;
 
     internal static void Lay(WorldState world, TickContext ctx, LyingBody body)
     {
@@ -47,10 +62,18 @@ public static class LyingBodies
         if (first < body.UntilMs) ctx.ScheduleEventAtMs(first, LyingBodySystem.SystemName, Payload("take", body));
     }
 
-    /// <summary>O corpo saiu do chão: levado, no fim do prazo, ou de pé outra vez.</summary>
+    /// <summary>O corpo saiu do chão: levado, no fim do prazo, ou de pé outra vez. Quem vinha buscá-lo volta à vida dele.</summary>
     internal static void Forget(WorldState world, long npc)
     {
-        if (world.LyingDead is { } bodies && bodies.Any(b => b.NpcId == npc)) world.SetLyingDead(bodies.Where(b => b.NpcId != npc).ToList());
+        if (world.LyingDead?.FirstOrDefault(b => b.NpcId == npc) is not { } body) return;
+        world.SetLyingDead(world.LyingDead.Where(b => b.NpcId != npc).ToList());
+        Release(world, body);
+    }
+
+    /// <summary>Quem foi chamado decide de novo. Se outra coisa já tomou o corpo dele (o sono, o desmaio, um jogador), é ela que o acorda.</summary>
+    private static void Release(WorldState world, LyingBody body)
+    {
+        if (body.Taker is { } id && world.FindNpc(new NpcId(id)) is { } taker && PassageWitnesses.Free(world, taker)) PlayerCommands.WakeNow(world, taker);
     }
 
     /// <summary>Alguém perto, livre e adulto se dispõe a levá-lo: da família antes de estranho, depois o mais próximo.</summary>
@@ -62,7 +85,8 @@ public static class LyingBodies
         double most = PassageWitnesses.RunToM;
         foreach (var other in world.AliveNpcIndex.Alive)
         {
-            if (Meters(world, body, other) is var meters && meters > PassageWitnesses.RunToM || !CanGo(world, body, other)) continue;
+            if (Meters(world, body, other) is var meters && meters > PassageWitnesses.RunToM || !CanGo(world, body, other)
+                || world.LyingDead!.Any(b => b.Taker == other.Id.Value)) continue; // já vai buscar outro
             bool kin = IsKin(dead, other);
             if (taker is null || kin && !family || kin == family && (meters < most || meters == most && other.Id.Value < taker.Id.Value)) (taker, family, most) = (other, kin, meters);
         }
@@ -71,8 +95,15 @@ public static class LyingBodies
             if (now + RetryMs < body.UntilMs) ctx.ScheduleEventAtMs(now + RetryMs, LyingBodySystem.SystemName, Payload("take", body));
             return;
         }
+        if (!world.FineTime)
+        {
+            Carry(world, ctx, body, dead, taker);
+            return;
+        }
+        long stride = PassageWitnesses.StrideMs(world);
         Put(world, body with { Taker = taker.Id.Value });
-        ctx.ScheduleEventAtMs(now + PassageWitnesses.StrideMs(world), LyingBodySystem.SystemName, Payload("go", body) + "|0");
+        world.ReplaceNpcWakeAtMs(taker.Id.Value, now + (MostSteps + 2) * stride); // vai buscá-lo: não decide outra coisa até chegar ou desistir
+        ctx.ScheduleEventAtMs(now + stride, LyingBodySystem.SystemName, Payload("go", body) + "|0");
     }
 
     /// <summary>Um passo de quem vai buscá-lo; ao lado dele, leva-o.</summary>
@@ -83,11 +114,9 @@ public static class LyingBodies
         if (body.Taker is { } id && world.FindNpc(new NpcId(id)) is { } taker && CanGo(world, body, taker))
         {
             var here = PlayerGround.PoseOf(world, taker);
-            if (Math.Abs(here.X - at.X) <= 1 && Math.Abs(here.Y - at.Y) <= 1)
+            if (!world.FineTime || Math.Abs(here.X - at.X) <= 1 && Math.Abs(here.Y - at.Y) <= 1)
             {
-                Forget(world, body.NpcId);
-                ctx.LogEvent(WorldEventKind.BodyTaken, string.Create(CultureInfo.InvariantCulture,
-                    $"{body.NpcId}|{id}|{(IsKin(dead, taker) ? 1 : 0)}|{at.X}|{at.Y}|{body.Inside?.Building.Value ?? -1}"), LyingBodySystem.SystemName);
+                Carry(world, ctx, body, dead, taker);
                 return;
             }
             if (steps < MostSteps && PassageWitnesses.StepToward(world, ctx, taker, at))
@@ -96,15 +125,26 @@ public static class LyingBodies
                 return;
             }
         }
+        Release(world, body);
         Put(world, body with { Taker = null });
         if (now + RetryMs < body.UntilMs) ctx.ScheduleEventAtMs(now + RetryMs, LyingBodySystem.SystemName, Payload("take", body));
+    }
+
+    /// <summary>Leva-o. De hora em hora é aqui que a ida acaba: 40 m a pé são menos de um minuto, então dentro da hora a pessoa foi, levou o corpo e voltou
+    /// ao que fazia. Nada do que ela faz na hora muda, nem o lugar dela.</summary>
+    private static void Carry(WorldState world, TickContext ctx, LyingBody body, Npc dead, Npc taker)
+    {
+        var at = CellOf(body);
+        ctx.LogEvent(WorldEventKind.BodyTaken, string.Create(CultureInfo.InvariantCulture,
+            $"{body.NpcId}|{taker.Id.Value}|{(IsKin(dead, taker) ? 1 : 0)}|{at.X}|{at.Y}|{InsideOf(world, body)?.Building.Value ?? -1}"), LyingBodySystem.SystemName);
+        Forget(world, body.NpcId);
     }
 
     private static void Put(WorldState world, LyingBody body) => world.SetLyingDead(world.LyingDead!.Select(b => b.NpcId == body.NpcId ? body : b).ToList());
 
     private static bool CanGo(WorldState world, LyingBody body, Npc other) =>
-        PassageWitnesses.Free(world, other) && !other.IsAway && world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
-        && PlayerGround.InsideBuilding(world, other) == body.Inside?.Building.Value && PlayerGround.FloorOf(other) == (body.Inside?.Floor.Value ?? 0);
+        PassageWitnesses.Free(world, other) && world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
+        && InsideOf(world, body) is var inside && PassageWitnesses.RoofOf(world, other) == inside?.Building.Value && PlayerGround.FloorOf(other) == (inside?.Floor.Value ?? 0);
 
     private static bool IsKin(Npc dead, Npc other) =>
         dead.Spouse == other.Id || dead.MotherId == other.Id || dead.FatherId == other.Id || other.MotherId == dead.Id || other.FatherId == dead.Id
@@ -112,11 +152,12 @@ public static class LyingBodies
 
     private static double Meters(WorldState world, LyingBody body, Npc other)
     {
-        double dx = other.CurrentLocation.X + 0.5 - body.X / 1000.0, dy = other.CurrentLocation.Y + 0.5 - body.Y / 1000.0;
+        var (x, y) = PlayerCombat.Where(world, other); // quem viaja, onde está na rota
+        double dx = x - body.X / 1000.0, dy = y - body.Y / 1000.0;
         return Math.Sqrt(dx * dx + dy * dy) * world.Players.CellM;
     }
 
-    internal static LivingWorld.Domain.Geography.CellCoord CellOf(LyingBody body) => new((int)Math.Floor(body.X / 1000.0), (int)Math.Floor(body.Y / 1000.0));
+    internal static CellCoord CellOf(LyingBody body) => new((int)Math.Floor(body.X / 1000.0), (int)Math.Floor(body.Y / 1000.0));
 
     private static long Milli(double value) => (long)Math.Round(value * 1000);
 

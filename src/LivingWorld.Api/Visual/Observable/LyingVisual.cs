@@ -19,7 +19,7 @@ public sealed record LyingVisual(long Id, double X, double Y, double WayX, doubl
         foreach (var body in bodies)
             if (inScope(LyingBodies.CellOf(body)) && ctx.World.FindNpc(new NpcId(body.NpcId)) is { } npc)
                 list.Add(new LyingVisual(body.NpcId, body.X / 1000.0, body.Y / 1000.0, body.WayX / 1000.0, body.WayY / 1000.0, body.DiedMs, body.UntilMs,
-                    npc.Appearance, ObservableProjector.Npc(ctx, npc), body.Inside?.Building.Value));
+                    npc.Appearance, ObservableProjector.Npc(ctx, npc), LyingBodies.InsideOf(ctx.World, body)?.Building.Value));
         list.Sort((a, b) => a.Id.CompareTo(b.Id));
         return list;
     }

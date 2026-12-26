@@ -1628,25 +1628,28 @@ func on_removed(id: int) -> void:
 		if streaks != null:
 			streaks.forget(id)
 		if not died.is_empty() and int(died.building) < 0: # #1188: morreu: o boneco dele fica, caído
+			_leave_place(id, actor)
 			_lying_people().take(id, died, actor, loose)
 			nodes.erase(id)
-			_departing.erase(id)
 			_finishing.erase(id)
 			_pace.erase(id)
-			if actor.walk == null:
-				_leave(id, actor.cell)
 			return
-		if _departing.has(id):
-			_leave(id, _departing[id])
-			_departing.erase(id)
-		elif actor.walk == null or _finishing.has(id):
-			_leave(id, actor.cell)
+		_leave_place(id, actor)
 		if actor.is_visible_in_tree():
 			_left[id] = actor.position
 		_dispose(actor)
 		nodes.erase(id)
 	_finishing.erase(id)
 	_pace.erase(id)
+
+
+## Quem sai do desenho deixa a célula em que ainda conta (a da saída, se espera a vez de andar; quem já vai pelo caminho não conta em nenhuma).
+func _leave_place(id: int, actor) -> void:
+	if _departing.has(id):
+		_leave(id, _departing[id])
+		_departing.erase(id)
+	elif actor.walk == null or _finishing.has(id):
+		_leave(id, actor.cell)
 
 
 func highlight(id: int) -> void:

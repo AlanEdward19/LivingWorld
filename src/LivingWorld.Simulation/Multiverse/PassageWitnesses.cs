@@ -118,12 +118,17 @@ internal static class PassageWitnesses
 
     /// <summary>Dá para correr até lá: no mesmo chão, a uma corrida de distância e livre para ir.</summary>
     internal static bool Reaches(WorldState world, Npc npc, Npc other) =>
-        Free(world, other) && PlayerGround.InsideBuilding(world, other) == PlayerGround.InsideBuilding(world, npc) && PlayerGround.FloorOf(other) == PlayerGround.FloorOf(npc)
+        Free(world, other) && RoofOf(world, other) == RoofOf(world, npc) && PlayerGround.FloorOf(other) == PlayerGround.FloorOf(npc)
         && PlayerCombat.MetersBetween(world, other, npc) <= RunToM;
 
-    /// <summary>Dono do próprio corpo e do próprio tempo.</summary>
+    /// <summary>O prédio em que o corpo está agora; nulo na rua. Quem viaja guarda a origem como lugar até chegar: o que vale é o ponto da rota.</summary>
+    internal static long? RoofOf(WorldState world, Npc npc) =>
+        npc.Interior is null && npc.CurrentAction == ActionType.Travel && world.FineTime && PowerMobility.AirOf(world, npc) is null
+            ? PlayerGround.BuildingIdAt(world, PlayerGround.PoseOf(world, npc)) : PlayerGround.InsideBuilding(world, npc);
+
+    /// <summary>Dono do próprio corpo e do próprio tempo, e neste mapa: quem está no turno ou na loja de fora não vê nem acode.</summary>
     internal static bool Free(WorldState world, Npc npc) =>
-        npc.IsAlive && npc.ControllerId is null && npc.ControlledAction is null && npc.BodyTask is null && npc.CurrentAction != ActionType.Sleep
+        Impacts.CanBeMoved(world, npc) && npc.ControllerId is null && npc.ControlledAction is null && npc.BodyTask is null && npc.CurrentAction != ActionType.Sleep
         && !PowerCombat.IsHeld(world, npc) && !world.IsHeld(npc.Id) && PowerMobility.AirOf(world, npc) is null
         && !Objects.Visits.Holds(world, npc) && !Objects.HomeHaulTrip.Holds(world, npc);
 
@@ -153,12 +158,24 @@ internal static class PassageWitnesses
         return witness with { Moves = witness.Moves - 1 };
     }
 
+    /// <summary>Um passo a caminho de <paramref name="to"/>, de onde o corpo está. Dentro de um prédio ele anda na planta; quem estava no posto do
+    /// campo, ou passa da porta, fica na rua (#615: só o lugar mudava, e quem tinha posto ou cama não saía dele).</summary>
+    /// <returns>Falso sem caminho reto.</returns>
     internal static bool StepToward(WorldState world, TickContext ctx, Npc who, CellCoord to)
     {
         var from = PlayerGround.PoseOf(world, who);
         if (PlayerGround.OpenNeighbour(world, who, from, to) is not { } next || Distance(next, to) >= Distance(from, to)) return false; // sem caminho reto
+        var road = Behavior.Decision.BehaviorDecisionSystem.RoadOf(world, who);
         if (who.CurrentAction == ActionType.Travel) who.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+        if (who.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin }
+            && PlayerGround.InsideBuilding(world, who) is { } here && (inside.Floor.Value > 0 || PlayerGround.BuildingIdAt(world, next) == here))
+        {
+            who.MoveWithinBuilding(new CellCoord(next.X - origin.X, next.Y - origin.Y));
+            return true;
+        }
+        if (who.Interior is not null) who.ExitBuilding();
         who.MoveTo(next, ctx.CurrentTick);
+        Behavior.Decision.BehaviorDecisionSystem.PayRoad(world, ctx, who, road); // quem largou a viagem paga o que andou
         return true;
     }
 

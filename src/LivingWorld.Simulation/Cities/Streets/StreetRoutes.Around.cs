@@ -15,8 +15,8 @@ public static partial class StreetRoutes
     /// <summary>#653: a rota <paramref name="path"/> (a de <see cref="PathOf"/>) sem passar por dentro de prédio que não é o da saída nem o da
     /// chegada. A rota só conta o prédio novo na virada do mês, e fora das ruas cobra a volta do solto (<see cref="Line"/>) com as células da
     /// reta: aqui valem os prédios de pé agora (<see cref="BuildingGroundIndex"/>, os da tela). Do último chão antes do primeiro prédio ao
-    /// primeiro chão depois do último, o trecho é refeito por uma volta curta, achada uma vez por rota e planta. Para o desenho e o ponto
-    /// exato do corpo (#615); o tempo e a célula da viagem são os da rota, menos na ida ao posto de trabalho (#772): nela valem os da volta. A mesma lista se nada a cruza; vazia se não há volta (pátio fechado).</summary>
+    /// primeiro chão depois do último, o trecho é refeito por uma volta curta, achada uma vez por rota e planta. Vale para a
+    /// ida ao posto de trabalho (#772: o desenho, a pose e o tempo) e para o caminho da entrada ao posto; as outras viagens seguem a rota. A mesma lista se nada a cruza; vazia se não há volta (pátio fechado).</summary>
     internal static IReadOnlyList<CellCoord> AroundBuildings(WorldState world, IReadOnlyList<CellCoord> path)
     {
         return AroundOf(world, path)?.Cells ?? path;

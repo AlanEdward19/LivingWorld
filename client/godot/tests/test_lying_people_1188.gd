@@ -41,6 +41,22 @@ func test_who_dies_stays_on_the_ground_until_the_engine_takes_the_body() -> void
 	app.queue_free()
 
 
+func test_who_dies_no_longer_counts_in_the_cell_they_left() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	npcs.clock.set_status(11.0, 1.0 / 3600.0, false)
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [{"id": {"value": 62}, "location": {"x": 6, "y": 13}, "currentAction": 0, "city": {"value": "city-a"}}]}))
+	_run(npcs, 0.2)
+	var cell: Vector2i = npcs.nodes[62].cell
+	npcs._departing[62] = cell # vai sair a pé: até partir, conta na célula de onde sai
+	check(npcs.cell_members[cell].has(62), "conta na célula")
+	app.stream.delta_applied.emit(S.delta(11, {"npcRemoved": [{"value": 62}], "lyingUpserts": [_body(62, Vector2(6.5, 13.5))]}))
+	for at in npcs.cell_members:
+		check(not npcs.cell_members[at].has(62), "o morto não conta mais em %s" % at)
+	check(not npcs._departing.has(62), "nem espera a vez de sair")
+	app.queue_free()
+
+
 func test_without_the_word_of_the_engine_nobody_is_kept() -> void:
 	var app = await S.city_app(tree)
 	var npcs = app.world_view.npcs
