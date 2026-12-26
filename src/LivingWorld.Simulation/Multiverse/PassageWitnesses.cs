@@ -153,7 +153,7 @@ internal static class PassageWitnesses
         var gaveUp = witness with { Reaction = PassageReaction.Remember, Moves = 0 };
         if (world.FindNpc(witness.Npc) is not { } other || !Free(world, other) || crossing.Step == PassageStep.Arrive && witness.Reaction != PassageReaction.Flee) return gaveUp;
         if (witness.Reaction == PassageReaction.Flee) PlayerCombat.StepAway(world, ctx, other, npc, 1);
-        else if (IsBeside(world, npc, other)) return witness with { Moves = 0 }; // chegou: quem vai junto espera ali
+        else if (IsBeside(world, npc, other)) return witness with { Moves = 0, BesideMs = world.CurrentDate.TotalMilliseconds }; // chegou: quem vai junto espera ali
         else if (witness.Moves == 1 || !StepToward(world, ctx, other, crossing.Cell)) return gaveUp;
         return witness with { Moves = witness.Moves - 1 };
     }
@@ -197,8 +197,8 @@ internal static class PassageWitnesses
         return Passages.OnHeld(world, ctx, npc);
     }
 
-    /// <summary>Quem está ao lado e quis ir junto, na ordem em que percebeu.</summary>
+    /// <summary>Quem está ao lado e quis ir junto, na ordem em que chegou; os que chegaram juntos, na ordem em que perceberam.</summary>
     internal static IReadOnlyList<NpcId> Beside(WorldState world, Npc npc, OngoingCrossing crossing) =>
         [.. (crossing.Witnesses ?? []).Where(w => w.Reaction == PassageReaction.Follow && world.FindNpc(w.Npc) is { } other && Free(world, other) && IsBeside(world, npc, other))
-            .Take(Passages.RulesOf(world, crossing).Reactions.MaxFollowers).Select(w => w.Npc)];
+            .OrderBy(w => w.BesideMs ?? (w.Moves > 0 ? long.MaxValue : 0)).Take(Passages.RulesOf(world, crossing).Reactions.MaxFollowers).Select(w => w.Npc)];
 }
