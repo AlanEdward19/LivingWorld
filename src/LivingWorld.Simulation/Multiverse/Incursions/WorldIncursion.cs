@@ -41,10 +41,12 @@ public sealed record WorldIncursion(
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum IncursionDeedKind { Wear, Tear, Mend, Study, CauseGone }
 
-/// <summary>Um ato deste mundo sobre a fronteira, à espera do hospedeiro. <paramref name="AlsoSeed"/>: o outro universo que ele também desgasta.</summary>
+/// <summary>Um ato deste mundo sobre a fronteira, à espera do hospedeiro. <paramref name="AlsoSeed"/>: o outro universo que ele também desgasta.
+/// <paramref name="Number"/>: a ordem dele entre os atos deste mundo, para que um dia revivido não o conte de novo.</summary>
 public sealed record IncursionDeed(
     IncursionDeedKind Kind, double Amount, long AtMs,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CauseId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? IncursionId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NpcId? Npc = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? AlsoSeed = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? AlsoSeed = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Number = 0);

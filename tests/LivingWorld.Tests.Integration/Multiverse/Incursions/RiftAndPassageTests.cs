@@ -145,7 +145,10 @@ public class RiftAndPassageTests
         var world = host.World;
         var (drifter, seed) = (Adults(world)[0], SeedOf(host, other));
         (int health, long coin) = (drifter.Health, drifter.Wallet.Amount);
-        foreach (var id in new[] { me.Id, drifter.Id }) world.TouchMultiverse().Request(new CrossingRequest(id, world.CurrentDate.TotalMilliseconds, "fenda", RiftTo: seed));
+        var jailed = Adults(world).First(n => n != drifter && n != me); // preso entre o pedido e a virada: a fenda não o tira da cela
+        var custody = new LivingWorld.Simulation.Crime.Custody { Npc = jailed.Id.Value, X = jailed.CurrentLocation.X, Y = jailed.CurrentLocation.Y, UntilTick = world.CurrentDate.TotalHours + 240 };
+        (world.Crime!.Court ??= new()).Custody.Add(custody);
+        foreach (var id in new[] { me.Id, drifter.Id, jailed.Id }) world.TouchMultiverse().Request(new CrossingRequest(id, world.CurrentDate.TotalMilliseconds, "fenda", RiftTo: seed));
         host.LiveHours(1);
         host.WaitCollision();
 
@@ -153,6 +156,9 @@ public class RiftAndPassageTests
         Assert.Empty(world.Multiverse!.Requests);
         Assert.True(me.IsAlive && !me.IsAway);
         Assert.True(drifter.IsAway);
+        Assert.False(jailed.IsAway);
+        Assert.Same(custody, world.Crime!.Court!.CustodyOf(jailed.Id.Value));
+        Assert.Null(world.Crime.Court.OutlawOf(jailed.Id.Value));
         var gone = Assert.Single(host.Service.Registry()!.Crossings, c => c.To == other);
         Assert.Equal((drifter.Id, health, coin), (gone.Waiting!.FromBody, (int)gone.Waiting.Body[nameof(Npc.Health)]!, gone.Waiting.Coin));
 
@@ -276,6 +282,47 @@ public class RiftAndPassageTests
         Assert.Equal(90 + slept, me.Health);
         Assert.Contains(PlayerDiary.Of(host.World, me, Player, null, null), e => e.Text?.EndsWith(CrossingRoll.Tell(CrossingRefusal.Gone), StringComparison.Ordinal) == true);
         Assert.Single(host.Service.Timeline(home, 50, Player)!.Events, e => e.Kind == "crossing.refused");
+    }
+
+    /// <summary>Num universo parado, a passagem para quem acabou se desfaz na virada e isso se grava já: se o que vem depois se perde e o dia é revivido, a história não a conta duas vezes.</summary>
+    [Fact]
+    public void Passage_undone_in_a_parked_universe_is_told_once_even_if_the_next_days_are_lived_again()
+    {
+        string directory = Directory.CreateTempSubdirectory("lw-desfeita-").FullName;
+        var host = new MultiverseHost(directory, Rules);
+        try
+        {
+            host.Live(4, wait: true);
+            var (home, line, gone) = (host.Library.CurrentId, Line(host, "Irmã"), Line(host, "Acabado", 3 * DayMs));
+            host.Enter(line);
+            host.LiveHours(23, wait: true);
+            var world = host.World;
+            var opener = Adults(world)[0];
+            Ready(world, opener, opener.CurrentLocation);
+            long now = world.CurrentDate.TotalMilliseconds;
+            world.TouchMultiverse().Put(new OngoingCrossing(opener.Id, 1, "fenda", "teste", PassageStep.Prepare, now, now + 2 * WorldMillis.PerHour, opener.CurrentLocation, opener.Health, ToSeed: SeedOf(host, gone)));
+            host.Library.Save(world);
+            host.Enter(home);
+            Finish(host, gone);
+            host.LiveHours(4 * MultiverseHost.Day, wait: true);
+
+            host.Refuse(directory, line, after: (now + WorldMillis.PerHour) / WorldMillis.PerHour);
+            Assert.True(host.Service.Enter(line).Ok);
+            host.Wait();
+            Assert.True(host.Service.CurrentJob is { Failed: true }, "o banco não recusou");
+            Assert.Equal(1, Told());
+            host.Accept(directory);
+            host.Enter(line);
+            Assert.Null(host.World.Multiverse!.Ongoing);
+            Assert.Equal(1, Told());
+
+            int Told() => host.Service.Registry()!.Journal.Count(e => e.Kind == "crossing.refused");
+        }
+        finally
+        {
+            host.Dispose();
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     /// <summary>#691 com a #1167: quem joga lê por que a passagem dele não o levou, na linha aberta e, depois, na que deixou; o que houve com um desconhecido, não.</summary>

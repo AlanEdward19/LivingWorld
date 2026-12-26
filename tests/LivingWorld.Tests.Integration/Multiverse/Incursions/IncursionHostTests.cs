@@ -437,8 +437,7 @@ public class IncursionHostTests
             host.LiveHours(midnight ? MultiverseHost.Day : 5, wait: true);
             host.Library.Save(host.World);
             var root = host.Service.Registry()!.RootId;
-            foreach (string write in new[] { "INSERT", "UPDATE" }) // o instante de uma hora já gravada se reescreve
-                Sql(directory, root, $"CREATE TRIGGER recusa{write} BEFORE {write} ON Snapshots BEGIN SELECT RAISE(ABORT, 'disco cheio'); END");
+            host.Refuse(directory, root);
             host.Library.RefusedWait = TimeSpan.FromMilliseconds(50);
             host.Simulation.Pause();
             await loop.StartAsync(default);
@@ -451,7 +450,7 @@ public class IncursionHostTests
             long before = host.World.CurrentDate.TotalHours;
             await Until(() => host.World.CurrentDate.TotalHours > before + 5, "o laço parou com a recusa");
             host.Simulation.Pause();
-            Allow(directory);
+            MultiverseHost.Accept(directory, root);
             await Until(() =>
             {
                 lock (host.Library.Gate) return host.Library.Info(host.Library.CurrentId)!.CurrentDate > before; // um save tirado com o mundo ainda andando também serve: é depois do pedido
@@ -460,10 +459,9 @@ public class IncursionHostTests
             host.Library.Settling!();
             lock (host.Library.Gate) Copy(directory, later);
 
-            void Allow(string where) => Sql(where, root, "DROP TRIGGER IF EXISTS recusaINSERT; DROP TRIGGER IF EXISTS recusaUPDATE");
             foreach (var (where, kept) in new[] { (crashed, false), (later, true) })
             {
-                Allow(where);
+                MultiverseHost.Accept(where, root);
                 using var reopened = new MultiverseHost(where, With(Short));
                 Assert.Equal((kept ? 1 : 0, kept), (reopened.Service.Incursions().Count, IncursionActs.Ongoing(reopened.World) is not null));
             }
@@ -484,14 +482,56 @@ public class IncursionHostTests
                 await Task.Delay(10);
             }
         }
+    }
 
-        static void Sql(string directory, Guid root, string text)
+    /// <summary>O banco recusa uma vez o save do universo parado, no dia em que alguém de lá remendou a fenda: o dia se refaz do disco, e o remendo conta uma vez, como se nada tivesse falhado.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void An_act_of_a_day_lived_again_after_a_refused_save_counts_once()
+    {
+        var rules = Short with
         {
-            using var other = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(directory, $"{root:D}.db")};Pooling=False");
-            other.Open();
-            using var command = other.CreateCommand();
-            command.CommandText = text;
-            command.ExecuteNonQuery();
+            Stages = [.. Short.Stages.Select(s => s with { Days = 6 })],
+            Relief = new() { StudyPerPersonDay = 0, MendPerDay = 1 },
+            Debt = new() { WaitDays = 1, LeadDays = 1 },
+        };
+        var (sound, failed) = (Tell(refused: false), Tell(refused: true));
+        Assert.True(sound.Mended > 0);
+        Assert.Equal(sound, failed);
+
+        (double Mended, int Told, long LivedToMs, string Hash) Tell(bool refused)
+        {
+            string directory = Directory.CreateTempSubdirectory("lw-ato-").FullName;
+            var host = new MultiverseHost(directory, With(rules), powers: Powers("multiverse.mend:1"));
+            try
+            {
+                foreach (var npc in host.World.Npcs.Where(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) > 20)) Give(host.World, npc);
+                host.Live(3, wait: true);
+                var line = Sibling(host);
+                Ordered(host, force: 9, with: line);
+                Calm(4);
+                if (refused)
+                {
+                    double before = Only(host).Mended;
+                    host.Refuse(directory, line);
+                    Calm(1);
+                    Assert.True(host.Service.CurrentJob is { Failed: true }, "o banco não recusou");
+                    Assert.True(host.Service.Registry()!.Incursions!.Weighed!.Any(w => w.Universe == line && w.Through > 0));
+                    host.Accept(directory);
+                    Calm(6);
+                }
+                else Calm(7);
+                var record = host.Service.Registry()!.Incursions!.Records.Single();
+                host.Enter(line);
+                return (Math.Round(record.Mended, 6), host.Service.Registry()!.Journal.Count(e => e.Kind == "incursion.mended"), host.World.CurrentDate.TotalMilliseconds, WorldSnapshot.CanonicalHash(host.World));
+            }
+            finally
+            {
+                host.Dispose();
+                Directory.Delete(directory, recursive: true);
+            }
+
+            void Calm(int days) => host.LiveWaiting(days, () => host.Service.Remove(Guid.NewGuid())); // cada fatia acaba antes do dia seguinte
         }
     }
 

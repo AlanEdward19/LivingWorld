@@ -63,13 +63,13 @@ public sealed partial class BehaviorDecisionSystem
     }
 
     /// <summary>#242: a rotina da hora é trabalho (o à toa veio de humor, corpo ou cuidado): não sai a passear. Posto por quem decide, só na escolha.</summary>
-    [ThreadStatic] private static bool _onDuty;
+    [ThreadStatic] internal static bool _onDuty;
 
     [ThreadStatic] private static (WorldState? World, long Npc, long AtMs, CellCoord From, CellCoord? Result) _leisure; // #771: a chave é o instante, não a hora
 
     private enum LeisureKind : byte { Home, Square, Market, Friend, Stroll }
 
-    private static CellCoord? LeisureDestinationOf(WorldState world, Npc npc, MarketIndex marketIndex)
+    internal static CellCoord? LeisureDestinationOf(WorldState world, Npc npc, MarketIndex marketIndex)
     {
         var rules = world.StreetRules;
         long now = world.CurrentDate.TotalHours;
@@ -81,13 +81,13 @@ public sealed partial class BehaviorDecisionSystem
             _leisure = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, giveUpHome.Location); // a saída guarda o destino no intento (PinCompanyTarget)
             return giveUpHome.Location;
         }
-        // #691: a fenda entre dois universos: o medroso sai da região (e não volta na folga), o curioso vai olhar
+        if (_onDuty) return null;
+        // #691: a fenda entre dois universos: na folga, o medroso sai da região (e não volta) e o curioso vai olhar
         if (world.Multiverse?.Incursions is not null && LivingWorld.Simulation.Multiverse.Incursions.IncursionReaction.Decides(world, npc, out var rift))
         {
             _leisure = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, rift); // a saída guarda este destino no intento
             return rift;
         }
-        if (_onDuty) return null;
         if (world.Extraordinary.Enabled && LivingWorld.Simulation.Extraordinary.Realtime.PowerSunSeeking.Spot(world, npc) is { } sunny) // #1156: quem vive do sol
         {
             _leisure = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, sunny);

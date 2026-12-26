@@ -86,7 +86,13 @@ public sealed partial class MultiverseService
         bool open = ReferenceEquals(world, _host.Current), changed = false;
 
         if (world.Multiverse!.Deeds is { Count: > 0 })
-            foreach (var deed in world.TouchMultiverse().TakeDeeds()) changed |= Weigh(place, book, rules, deed, elapsed);
+            foreach (var deed in world.TouchMultiverse().TakeDeeds())
+            {
+                if (open || !book.Counted(id, deed)) changed |= Weigh(place, book, rules, deed, elapsed);
+                else changed |= Again(place, book, deed);
+                book.Count(id, deed.Number);
+            }
+        if (open) book.Count(id, world.Multiverse.Acts); // quem abriu um save anterior recomeça a contar dele
         if (open)
         {
             book.Catch(registry, rules, (long)world.Calendar.HoursPerYear * WorldMillis.PerHour);
@@ -136,6 +142,14 @@ public sealed partial class MultiverseService
             default:
                 return false;
         }
+    }
+
+    /// <summary>Um ato que o livro já contou, num dia revivido porque o save do parado falhou: o livro fica como está, e o mundo refaz a parte dele.</summary>
+    private static bool Again(Place place, IncursionBook book, IncursionDeed deed)
+    {
+        if (deed.Kind == IncursionDeedKind.Tear && deed.Npc is { } who && book.OngoingOf(place.Id) is null && place.World.FindNpc(who) is { IsAlive: true } npc)
+            CrossingRoll.Fizzle(place.World, place.Context, npc, CrossingRefusal.Nowhere); // rasgara para lugar nenhum
+        return deed.Kind is IncursionDeedKind.Tear or IncursionDeedKind.Mend or IncursionDeedKind.CauseGone;
     }
 
     private static UniverseRecord? Partner(Place place, IncursionBook book, IncursionRules rules, ulong? seed) =>

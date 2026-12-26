@@ -176,6 +176,27 @@ internal sealed class MultiverseHost : IDisposable
         Assert.Fail("a passagem não acabou");
     }
 
+    /// <summary>O banco deste universo recusa gravar, do instante <paramref name="after"/> (em horas) em diante, até <see cref="Accept"/>.</summary>
+    public void Refuse(string directory, Guid universe, long after = 0)
+    {
+        int branch = Library.Info(universe)!.Line?.Branch ?? 0;
+        foreach (string write in new[] { "INSERT", "UPDATE" }) // o instante de uma hora já gravada se reescreve
+            Sql(directory, Service.Registry()!.RootId, $"CREATE TRIGGER recusa{write} BEFORE {write} ON Snapshots WHEN NEW.BranchId = {branch} AND NEW.Tick > {after} BEGIN SELECT RAISE(ABORT, 'disco cheio'); END");
+    }
+
+    public void Accept(string directory) => Accept(directory, Service.Registry()!.RootId);
+
+    public static void Accept(string directory, Guid root) => Sql(directory, root, "DROP TRIGGER IF EXISTS recusaINSERT; DROP TRIGGER IF EXISTS recusaUPDATE");
+
+    private static void Sql(string directory, Guid root, string text)
+    {
+        using var other = new SqliteConnection($"Data Source={Path.Combine(directory, $"{root:D}.db")};Pooling=False");
+        other.Open();
+        using var command = other.CreateCommand();
+        command.CommandText = text;
+        command.ExecuteNonQuery();
+    }
+
     public void Wait() => Service.Running.GetAwaiter().GetResult();
 
     public UniverseView View(Guid id) => Service.Universes().Single(u => u.Id == id);

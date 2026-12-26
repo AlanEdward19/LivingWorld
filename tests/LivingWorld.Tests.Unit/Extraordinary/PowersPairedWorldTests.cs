@@ -398,7 +398,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             : MultiverseMechanic.Mend.TryParse(token, out int relief) ? new IncursionDeed(IncursionDeedKind.Mend, relief / 100.0, now, null, rift.Id, carrier, null) : null;
         if (asked is not null)
         {
-            if (!deeds.SequenceEqual([asked])) yield return $"{token} deixou [{string.Join("; ", deeds)}]; o declarado é {asked}";
+            if (!deeds.Select(d => d with { Number = 0 }).SequenceEqual([asked])) yield return $"{token} deixou [{string.Join("; ", deeds)}]; o declarado é {asked}";
             if (crossings.Count != 0) yield return $"{token} pediu uma travessia";
             yield break;
         }

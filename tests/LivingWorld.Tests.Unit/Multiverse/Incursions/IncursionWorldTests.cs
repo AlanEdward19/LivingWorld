@@ -313,6 +313,67 @@ public class IncursionWorldTests
         Assert.True(with.Inside < without.Inside, $"com medo, na região, de {afraid.Count} horas de gente: {with.Inside} ({with.Doing}) contra {without.Inside} ({without.Doing})");
     }
 
+    /// <summary>Com medo de sobra em todos, só foge na folga quem é livre: não a criança, nem quem cuida de alguém, nem quem está no turno.</summary>
+    [Fact]
+    public void Flight_is_for_the_free_hours_of_who_has_nobody_in_their_care()
+    {
+        var rules = Rules() with { Harm = new() { FleeBelow = 1, InvestigateFrom = 2 }, Stages = [.. IncursionRules.Default.Stages.Select(s => s with { Fall = 0, Burn = 0, CrossPerDay = 0, Radius = 30 })] };
+        var (world, clock, _) = Village(rules, people: 60);
+        Days(world, clock, 3);
+        Collide(world, rules);
+        bool Leaves(Npc n) => IncursionReaction.Decides(world, n, out var to) && to is not null;
+        var free = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) is > 20 and < 50 && Leaves(n));
+        var children = world.Npcs.Where(n => n.IsAlive && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Child).ToList();
+        Assert.NotEmpty(children);
+        Assert.DoesNotContain(children, Leaves);
+
+        var market = LivingWorld.Simulation.Economy.Market.MarketIndex.Build(world);
+        var refuge = BehaviorDecisionSystem.LeisureDestinationOf(world, free, market);
+        Assert.True(IncursionReaction.Decides(world, free, out var chosen));
+        Assert.Equal(chosen, refuge);
+        BehaviorDecisionSystem._onDuty = true;
+        try { Assert.Null(BehaviorDecisionSystem.LeisureDestinationOf(world, free, market)); }
+        finally { BehaviorDecisionSystem._onDuty = false; }
+
+        // sozinho com a criança da casa, ele fica com ela
+        var child = children.First(c => c.Household is { } hh && world.FindHousehold(hh)!.Members.Count(m => m != c.Id && world.FindNpc(m) is { IsAlive: true } a && world.LifeStageRules.LifeStageOf(a.AgeYears(world.CurrentDate)) != LifeStage.Child) >= 2);
+        var adults = world.FindHousehold(child.Household!.Value)!.Members.Select(m => world.FindNpc(m)!).Where(a => a.IsAlive && world.LifeStageRules.LifeStageOf(a.AgeYears(world.CurrentDate)) != LifeStage.Child).ToList();
+        var parent = adults.First(Leaves);
+        foreach (var other in adults.Where(a => a != parent)) LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Context(world), other, WorldEventKind.Death, "teste");
+        Assert.False(Leaves(parent));
+
+        // o doente de cama tem quem cuide dele: esse também fica
+        var sick = world.Npcs.First(n => n.IsAlive && n != free && n.Household == free.Household && n.Id != free.Id);
+        world.AddInfection(new LivingWorld.Domain.Health.Infection(sick.Id, 0, world.CurrentDate.TotalHours + 240) { Symptomatic = true, Bedridden = true });
+        var carer = world.Npcs.First(n => n.IsAlive && world.IsCaregiver(n.Id));
+        Assert.False(Leaves(carer));
+    }
+
+    /// <summary>A fenda leva quem entra nela andando: não tira o preso da cela nem o doente da cama.</summary>
+    [Theory]
+    [InlineData("solto", true)]
+    [InlineData("preso", false)]
+    [InlineData("cativo", false)]
+    [InlineData("caído", false)]
+    [InlineData("desmaiado", false)]
+    [InlineData("acamado", false)]
+    public void Rift_takes_who_walks_and_not_who_is_held_down_or_sick(string how, bool taken)
+    {
+        var (world, clock, _) = Village(Rules());
+        Days(world, clock, 1);
+        var npc = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) > 20 && IncursionSystem.Drifts(world, n));
+        long now = world.CurrentDate.TotalMilliseconds;
+        switch (how)
+        {
+            case "preso": (world.Crime!.Court ??= new LivingWorld.Simulation.Crime.CourtLedger()).Custody.Add(new LivingWorld.Simulation.Crime.Custody { Npc = npc.Id.Value }); break;
+            case "cativo": world.Crime!.AddCaptivity(new LivingWorld.Simulation.Crime.Captivity { Victim = npc.Id.Value, Offender = Adult(world, 5).Id.Value }); break;
+            case "caído": npc.SetCombat((npc.Combat ?? new CombatState()) with { Thrown = new ThrownBody(ThrownHow.Fall, Impacts.Body, now, now + 1000, now + 5000, 0, 0, []) }); break;
+            case "desmaiado": npc.SetBodyTask(new BodyTask(LivingWorld.Simulation.Objects.Fainting.FaintAction, now, now + 60_000)); break;
+            case "acamado": world.AddInfection(new LivingWorld.Domain.Health.Infection(npc.Id, 0, world.CurrentDate.TotalHours + 240) { Symptomatic = true, Bedridden = true }); break;
+        }
+        Assert.Equal((taken, taken), (IncursionSystem.Walks(world, npc), IncursionSystem.Drifts(world, npc)));
+    }
+
     /// <summary>O ponto de contato fica onde gente pisa: nunca na água, mesmo com um rio passando pelo centro.</summary>
     [Fact]
     public void Worlds_touch_on_firm_ground()
@@ -372,7 +433,7 @@ public class IncursionWorldTests
         var (old, oldClock, _) = Village(null);
         Days(old, oldClock, 5);
         string saved = WorldSnapshot.Serialize(old);
-        foreach (string field in new[] { nameof(MultiverseRules.Incursions), nameof(MultiverseState.Deeds), nameof(MultiverseState.Stays), nameof(AbsentPerson.Bound), nameof(CrossingRequest.RiftTo), nameof(CrossingRequest.ToSeed), nameof(UniverseRecord.Ended) })
+        foreach (string field in new[] { nameof(MultiverseRules.Incursions), nameof(MultiverseState.Deeds), nameof(MultiverseState.Acts), nameof(MultiverseState.Stays), nameof(AbsentPerson.Bound), nameof(CrossingRequest.RiftTo), nameof(CrossingRequest.ToSeed), nameof(UniverseRecord.Ended) })
             Assert.DoesNotContain($"\"{field}\"", JsonNode.Parse(saved)!["Multiverse"]!.ToJsonString(), StringComparison.Ordinal);
         string hash = WorldSnapshot.CanonicalHash(old);
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(saved)));

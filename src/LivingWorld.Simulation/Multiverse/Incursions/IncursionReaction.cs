@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Spatial;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
@@ -8,11 +9,13 @@ using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Family;
 
 namespace LivingWorld.Simulation.Multiverse.Incursions;
 
 /// <summary>Aonde vai, na folga, quem vive perto da fenda: o medroso sai da região e fica fora dela, o curioso vai olhar. Coragem é abertura contra
-/// aversão ao risco, menos o medo que a pessoa sente agora; fora da região e do bloco, ninguém passa por aqui.</summary>
+/// aversão ao risco, menos o medo que a pessoa sente agora; fora da região e do bloco, ninguém passa por aqui.
+/// A criança não vai sozinha, e quem cuida de alguém não o larga: a folga deles é a de sempre.</summary>
 public static class IncursionReaction
 {
     private const double FearWeight = 0.4;
@@ -52,6 +55,7 @@ public static class IncursionReaction
             if (radius <= 0) continue;
             var rift = all[i];
             bool inside = rift.Covers(npc.CurrentLocation, radius);
+            if (Tied(world, npc, tick)) return false;
             bool lives = npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } home && rift.Covers(home.Location, radius);
             if (Investigates(world, rules, npc, tick))
             {
@@ -62,13 +66,18 @@ public static class IncursionReaction
                 to = edge == npc.CurrentLocation ? null : edge;
                 return true;
             }
-            if (!inside && !lives || Courage(world, npc, tick) >= rules.Harm.FleeBelow) return false;
+            if (!inside && !lives || Courage(world, npc, tick) >= rules.Harm.FleeBelow || IncursionSystem.AloneWithChild(world, npc)) return false;
             if (!inside) return true; // já saiu: não volta para dentro na folga
             to = Refuge(world, npc, rift, radius);
             return to is not null;
         }
         return false;
     }
+
+    /// <summary>Não sai por medo nem por curiosidade: a criança, quem ainda não anda, quem tem um doente ou um idoso a seu cargo e quem o cuidado da casa prende nela.</summary>
+    private static bool Tied(WorldState world, Npc npc, long tick) =>
+        world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child || !world.OntogenyRules.IsEligible(npc.Development, ActionType.Travel)
+        || world.IsCaregiver(npc.Id) || world.HouseholdCare?.IsCaregiver(npc.Id.Value) == true || HouseholdCare.StaysHome(world, npc, tick);
 
     /// <summary>A rua logo fora da região, do lado em que a pessoa está.</summary>
     private static CellCoord? Refuge(WorldState world, Npc npc, WorldIncursion rift, int radius)

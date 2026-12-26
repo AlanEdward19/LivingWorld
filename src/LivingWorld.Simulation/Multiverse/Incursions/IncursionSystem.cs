@@ -10,7 +10,11 @@ using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Cosmos;
+using LivingWorld.Simulation.Crime;
+using LivingWorld.Simulation.Health;
 using LivingWorld.Simulation.Invention;
+using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
@@ -219,19 +223,31 @@ public sealed class IncursionSystem : ISimulationSystem
         if (rules.Relief.StudyPerPersonDay > 0) IncursionActs.Record(world, IncursionDeedKind.Study, lookers.Count * rules.Relief.StudyPerPersonDay, incursion: incursion.Id);
     }
 
+    /// <summary>Está de pé e é dono do próprio passo: nem preso, cativo ou contido, nem caído, desmaiado ou de cama, nem nos braços de alguém, nem com alguém nos seus. A fenda só leva quem
+    /// entra nela andando: senão tiraria o preso da cela, e a corte o daria por fugido.</summary>
+    public static bool Walks(WorldState world, Npc npc) =>
+        npc.IsAlive && !Seizure.Holds(world, npc) && !Impacts.Down(world, npc) && !Fainting.Down(npc) && !SickBehavior.IsBedridden(world, npc.Id)
+        && !Landings.Holds(world, npc) && Landings.CarriedBy(world, npc) is null;
+
     /// <summary>A fenda leva quem anda sozinho; não o corpo de um jogador (ele escolhe) nem o único adulto de uma casa com criança.</summary>
-    private static bool Drifts(WorldState world, Npc npc)
+    internal static bool Drifts(WorldState world, Npc npc)
     {
+        if (!Walks(world, npc)) return false;
         if (npc.ControllerId is not null || npc.PlayerCharacterOf is not null || npc.AgeYears(world.CurrentDate) < WandersFromYears) return false;
-        if (world.Multiverse!.Requests.Any(r => r.Npc == npc.Id)) return false;
-        if (npc.Household is not { } id || world.FindHousehold(id) is not { } home) return true;
+        return !world.Multiverse!.Requests.Any(r => r.Npc == npc.Id) && !AloneWithChild(world, npc);
+    }
+
+    /// <summary>É o único adulto de uma casa com criança: ir embora a deixaria sozinha.</summary>
+    internal static bool AloneWithChild(WorldState world, Npc npc)
+    {
+        if (npc.Household is not { } id || world.FindHousehold(id) is not { } home) return false;
         bool child = false, otherAdult = false;
         foreach (var member in home.Members)
         {
             if (member == npc.Id || world.FindNpc(member) is not { IsAlive: true } other) continue;
             if (world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) == LifeStage.Child) child = true; else otherAdult = true;
         }
-        return !child || otherAdult;
+        return child && !otherAdult;
     }
 
     private static void Buried(WorldState world, TickContext ctx, IncursionRules rules, WorldIncursion incursion, Npc npc)

@@ -139,6 +139,7 @@ public sealed partial class MultiverseService
         if (turning || (!Slicing && (registry.Slices is null || registry.ActiveId != id))) registry.Sync(id, world.CurrentDate.TotalMilliseconds);
         registry.Rename(id, world.Name);
         registry.Describe(id, world);
+        registry.Incursions?.Count(id, world.Multiverse.Acts - (world.Multiverse.Deeds?.Count ?? 0)); // o aberto pode ser um save anterior: o que ele ainda vai fazer não foi contado
         Prune(registry, keep: id);
         return registry;
     }

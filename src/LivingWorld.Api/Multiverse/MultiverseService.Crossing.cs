@@ -331,9 +331,9 @@ public sealed partial class MultiverseService
         {
             Learn(place.Registry, known);
             if (!midnight) return;
-            bool collided = Collide(place, out _);
-            Unmake(place, known);
-            if (!collided)
+            bool lived = Collide(place, out _);
+            lived |= Unmake(place, known); // a passagem que se desfez também se grava: senão o dia revivido a desfaria, e contaria, outra vez
+            if (!lived)
             {
                 Learn(place.Registry, known);
                 return;
@@ -516,9 +516,9 @@ public sealed partial class MultiverseService
     {
         var (registry, id, world, ctx, _) = place;
         if (world.FindNpc(request.Npc) is not { IsAlive: true } npc) return;
-        if (request.RiftTo is { } through) // #691: a fenda o levou, sem meio nem preço; quem alguém conduz, nunca
+        if (request.RiftTo is { } through) // #691: a fenda o levou, sem meio nem preço; quem alguém conduz, nunca, nem quem foi preso ou caiu entre o pedido e esta virada
         {
-            if (npc.ControllerId is null && registry.Universes.FirstOrDefault(u => u.Seed == through && Stands(registry, u)) is { } beyond)
+            if (npc.ControllerId is null && IncursionSystem.Walks(world, npc) && registry.Universes.FirstOrDefault(u => u.Seed == through && Stands(registry, u)) is { } beyond)
                 LeaveAll(place, npc, beyond, MultiverseRegistry.Across(registry.Find(id)!, world.CurrentDate.TotalMilliseconds, beyond), null, known);
             return;
         }

@@ -28,7 +28,7 @@ public sealed class MultiverseState
         IReadOnlyList<AbsentPerson>? absent = null, IReadOnlyList<CrossingRequest>? requests = null, long nextCrossing = 0,
         IReadOnlyList<Recollection>? recollections = null, IReadOnlyList<WaitingKnowledge>? waiting = null,
         IReadOnlyList<OngoingCrossing>? ongoing = null, IReadOnlyList<GroundMark>? marks = null, IReadOnlyList<NpcId>? undated = null,
-        IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null, IReadOnlyList<StayedBehind>? stays = null)
+        IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null, IReadOnlyList<StayedBehind>? stays = null, long acts = 0)
     {
         Rules = rules;
         Lineage = lineage;
@@ -42,6 +42,7 @@ public sealed class MultiverseState
         _undated = [.. undated ?? []];
         _stays = [.. stays ?? []];
         NextCrossing = nextCrossing;
+        Acts = acts;
         _incursions = incursions is { Count: > 0 } ? [.. incursions] : null;
         _deeds = deeds is { Count: > 0 } ? [.. deeds] : null;
     }
@@ -116,6 +117,10 @@ public sealed class MultiverseState
     /// <summary>O que se fez aqui com a fronteira e o hospedeiro ainda não levou ao registro (na próxima virada de dia).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<IncursionDeed>? Deeds => _deeds;
+
+    /// <summary>Quantos atos sobre a fronteira já se fizeram aqui: o número do último (<see cref="IncursionDeed.Number"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long Acts { get; private set; }
 
     /// <summary>De onde é o corpo <paramref name="body"/>, se veio de fora.</summary>
     public TravelerLink? LinkOf(NpcId body) => _travelers.Find(t => t.Body == body);
@@ -199,7 +204,7 @@ public sealed class MultiverseState
 
     internal void Faded(long nowMs) => _marks.RemoveAll(m => m.UntilMs <= nowMs);
     internal void Answered(CrossingRequest request) => _requests.Remove(request);
-    internal void Deed(IncursionDeed deed) => (_deeds ??= []).Add(deed);
+    internal void Deed(IncursionDeed deed) => (_deeds ??= []).Add(deed with { Number = ++Acts });
     internal IReadOnlyList<IncursionDeed> TakeDeeds()
     {
         var taken = _deeds ?? [];
