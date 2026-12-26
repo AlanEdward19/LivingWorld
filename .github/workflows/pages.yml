@@ -1,0 +1,51 @@
+name: pages
+
+# #1305: site do projeto (GitHub Pages). PR que mexe no site só gera e confere (links, imagens, par de idiomas); a main publica.
+# Uma vez só, em Settings > Pages, a origem tem de ser "GitHub Actions".
+on:
+  push:
+    branches: [main]
+    paths: &site
+      - .github/workflows/pages.yml
+      - scripts/site.sh
+      - scripts/build-site.py
+      - site/**
+      - docs/media/**
+      - client/godot/Scenes/menu/title_still.webp
+  pull_request:
+    paths: *site
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/site.sh
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: artifacts/site
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
