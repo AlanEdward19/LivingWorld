@@ -4126,6 +4126,18 @@
         ]
       }
     },
+    "/names": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/narratives/biographies/{npcId}": {
       "get": {
         "parameters": [
@@ -6285,6 +6297,18 @@
       }
     },
     "/world/calendar": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/world/catalog": {
       "get": {
         "responses": {
           "200": {

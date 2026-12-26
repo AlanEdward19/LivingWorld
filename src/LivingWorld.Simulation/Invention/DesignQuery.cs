@@ -21,12 +21,15 @@ public sealed record MaterialLookView(int Id, string Color, double Finish, doubl
 /// <summary>Contrato de <c>GET /designs/{id}</c> (AD-141): partes, materiais e o que o avaliador mediu; lápide = só a proveniência e
 /// (AD-143) <c>Accounts</c>, quantos fatos e relatos da história falavam dele quando se perdeu, e <c>LostTick</c>. #47 (ADR-0081):
 /// <c>UsePoints</c> e <c>Measures</c> são a descrição de <see cref="DesignObjects"/>; ausentes se o design não funciona ou é lápide.</summary>
+/// <param name="Name">#61: como o povo que a descobriu a chama; nulo sem o bloco <c>EmergentNames</c>.</param>
+/// <param name="VariationOf">#61: a invenção de que esta é variação; 0 = é uma invenção própria.</param>
 public sealed record DesignView(
     int Id, bool Lost, long InventorId, long Tick, int ParentId, int SecondParentId, string Origin,
     IReadOnlyList<DesignPartView> Parts, IReadOnlyList<MaterialLookView> Materials,
     bool Works, string Failure, int SpeedMmS, long PayloadKg, int DraftMm, int MetacentricMm, int Knowers, int Items,
     int Accounts = 0, long LostTick = 0, string Function = "crossing", HoldsView? Holds = null, PreparationView? Preparation = null,
     long AudibleM = 0, IReadOnlyList<DesignAncestorView>? Lineage = null,
+    string? Name = null, int VariationOf = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<LivingWorld.Domain.Objects.ObjectUsePoint>? UsePoints = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -96,6 +99,7 @@ public static class DesignQuery
             perf.DraftMm, perf.MetacentricMm, knowers, items, Function: FunctionName(ledger.FunctionOf(id)),
             Holds: carry ? new HoldsView(held.InnerMl, held.WatertightMl, held.MassG, held.CapacityG, held.Worn) : null,
             AudibleM: sound?.RangeM ?? 0, Lineage: Lineage(ledger, design),
+            VariationOf: ledger.IsVariation(id) ? ledger.RootOf(id) : 0,
             UsePoints: described?.UsePoints, Measures: described?.Effects));
     }
 

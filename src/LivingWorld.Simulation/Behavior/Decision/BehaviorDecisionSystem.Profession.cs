@@ -31,7 +31,7 @@ public sealed partial class BehaviorDecisionSystem
     private void EvaluateProfessionSwitch(
         WorldState world, TickContext ctx, Npc npc, LaborValueIndex labor, LifeStage stage)
     {
-        if (_skillsRules is not { } rules) return;
+        if (_skillsRules is not { } basis) return;
         if (stage != LifeStage.Adult || !world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate))) return; // #532 (AD-375): nem antes da idade de ofício
         if (LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world) is not null) return; // #285: com o catálogo de carreiras (o sandbox) o emprego é o da carreira (jornal, candidatura): a vaga do prédio não é tomada pela troca de ofício
 
@@ -45,6 +45,7 @@ public sealed partial class BehaviorDecisionSystem
         // Quem já tem emprego repensa o ofício a cada 6 h (escalonado por id), não a cada despertar.
         if (npc.Employer is not null && (now + npc.Id.Value) % EmployedReviewEveryHours != 0) return;
 
+        var rules = world.SkillsFor(basis); // #96: com os ofícios do mundo
         var catalog = world.EconomyCatalog;
         if (catalog.LocationTypeByProfession.Count == 0) return;
 

@@ -25,7 +25,7 @@ public sealed class WageTally(WorldState world, SkillsRules skills)
             if (shop.Prices.TryGetValue(new ResourceType(farm ? world.EconomyRules.FoodResourceId : 4), out long price)) (farm ? _food : _tool).Add(price);
             foreach (var id in shop.Employees)
                 if (world.FindNpc(id) is { IsAlive: true } npc && world.EconomyRules.WageByProfession.TryGetValue(npc.Profession.Id, out long table) && table > 0
-                    && skills.SkillByProfession.TryGetValue(npc.Profession.Id, out var skill))
+                    && world.SkillsFor(skills).SkillByProfession.TryGetValue(npc.Profession.Id, out var skill))
                     _pairs.Add((npc.Skills.Get(skill), WageMarket.MonthlyOf(world, npc) / (double)table));
             // os colegas do mesmo ano e da mesma oficina, cada um em volta da média deles: o salário geral da época não entra na conta
             int hands = _pairs.Count - start;

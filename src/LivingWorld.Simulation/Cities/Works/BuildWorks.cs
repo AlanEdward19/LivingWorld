@@ -725,7 +725,8 @@ public static class BuildWorks
     internal static void Progress(WorldState world, TickContext ctx, BuildWork work, Npc npc, long hours, long paid, long now, bool atSite = true)
     {
         if (hours <= 0 || !world.Ground!.Builds.Contains(work)) return;
-        long done = (long)Math.Round(hours * LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, npc), MidpointRounding.AwayFromZero);
+        long done = (long)Math.Round(hours * LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, npc)
+            * LivingWorld.Simulation.Population.Trades.TradeWork.Output(world, npc, LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork), MidpointRounding.AwayFromZero);
         // AD-194: a parede só sobe com material no lote; AD-195: as horas de quem estava na fonte da viagem não sobem parede
         done = atSite ? WorkMaterial.Spend(world, ctx, work, npc, done) : 0;
         work.HoursLeft -= done;

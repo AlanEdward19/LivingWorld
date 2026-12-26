@@ -23,19 +23,21 @@ public static class EventPeople
             or WorldEventKind.DeathNewsHeard // #144: quem soube e quem morreu
             or WorldEventKind.Pardoned => FirstTwo, // #165: o perdoado e quem julga
         WorldEventKind.CourtshipRejected or WorldEventKind.CombatEncounterStarted
-            or WorldEventKind.OrganizationLeaderChanged => [1, 2], // #116: o novo líder e o antigo
+            or WorldEventKind.OrganizationLeaderChanged // #116: o novo líder e o antigo
+            or WorldEventKind.IdeologyAdopted => [1, 2], // #61: quem aderiu e de quem a ouviu
 
         // o primeiro número é de outra coisa, e a pessoa vem depois
         WorldEventKind.OutbreakStarted // doença|paciente zero
             or WorldEventKind.ProfitDrawn or WorldEventKind.VentureFounded or WorldEventKind.WorkplaceBankrupt // oficina|dono
             or WorldEventKind.LoanRepaid or WorldEventKind.LoanDefaulted // empréstimo|tomador
             or WorldEventKind.LeavingsLeft or WorldEventKind.LeavingsCollected // espólio|morto ou quem recolheu
-            or WorldEventKind.OrganizationFounded or WorldEventKind.OrganizationJoined or WorldEventKind.OrganizationLeft => Second, // #116: organização|quem fundou, entrou ou saiu
+            or WorldEventKind.OrganizationFounded or WorldEventKind.OrganizationJoined or WorldEventKind.OrganizationLeft // #116: organização|quem fundou, entrou ou saiu
+            or WorldEventKind.IdeologyFounded => Second, // #61: ideologia|quem a fundou
         WorldEventKind.PropertyTransferred => [2, 3], // #171: bem|id|de quem|para quem (-1 = a comuna, que não é ninguém)
         WorldEventKind.HouseOccupied => [2], // prédio|família|dono
         WorldEventKind.LandRentPaid or WorldEventKind.DebtJudged => Second, // parcela|dono; empréstimo|tomador
         WorldEventKind.SettlementFounded => [2], // cidade|mãe|fundador
-        WorldEventKind.LoanGranted or WorldEventKind.StructureDamaged => [3], // tomador; autor do dano
+        WorldEventKind.LoanGranted or WorldEventKind.StructureDamaged or WorldEventKind.TradeEmerged => [3], // tomador; autor do dano; #96: quem primeiro viveu do ofício
         WorldEventKind.RiteSought or WorldEventKind.RiteHeld => [0, 1, 2], // #208: quem procura ou trata, o corpo, e quem trata ou chamou (-1 = ninguém)
         WorldEventKind.WorkMaterialArrived => [7], // quem trouxe a carga
         WorldEventKind.AuthoredImmigration => [2], // a lista de quem chegou
@@ -58,6 +60,8 @@ public static class EventPeople
             or WorldEventKind.RelicFell or WorldEventKind.WindStorm or WorldEventKind.GaleBegan or WorldEventKind.GaleWarning or WorldEventKind.GalePassed
             or WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied or WorldEventKind.DraftAnimalSold // animal e casa (#179)
             or WorldEventKind.CultureEmerged // #115: povos e cidade
+            or WorldEventKind.TradeForgotten // #96: o ofício que ninguém mais sabe
+            or WorldEventKind.LineageSplit or WorldEventKind.IdeologyFaded // #61: a linhagem ou a ideologia, e a cidade
             or WorldEventKind.OrganizationDissolved // #116: a organização e a cidade
             or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned // poço (#194)
             or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected
@@ -98,7 +102,8 @@ public static class EventPeople
             or WorldEventKind.OfficeTaken or WorldEventKind.Arrested or WorldEventKind.Released or WorldEventKind.OutlawReturned or WorldEventKind.AsylumTaken // #165
             or WorldEventKind.RetiredFromWork
             or WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded or WorldEventKind.MovedForWork // #172
-            or WorldEventKind.LifeProposalMade or WorldEventKind.LifeProposalAnswered => First, // #955
+            or WorldEventKind.LifeProposalMade or WorldEventKind.LifeProposalAnswered // #955
+            or WorldEventKind.ThingNamed => First, // #61: quem deu o nome (-1 = ninguém em particular)
         WorldEventKind.ElderTakenIn => FirstTwo, // #151: o velho e quem o acolheu
         _ => null,
     };
@@ -115,9 +120,10 @@ public static class EventPeople
             or WorldEventKind.AuthoredWorkplaceFounded or WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone
             or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed
             or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
-            or WorldEventKind.WorkMaterialShort or WorldEventKind.CultureEmerged
+            or WorldEventKind.WorkMaterialShort or WorldEventKind.CultureEmerged or WorldEventKind.IdeologyFaded
             or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned => 1,
-        WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed or WorldEventKind.DiseaseIntroduced or WorldEventKind.OrganizationDissolved => 2,
+        WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed or WorldEventKind.DiseaseIntroduced or WorldEventKind.OrganizationDissolved
+            or WorldEventKind.TradeEmerged or WorldEventKind.TradeForgotten or WorldEventKind.LineageSplit or WorldEventKind.IdeologyFounded => 2,
         WorldEventKind.DiseaseEmerged => 5,
         WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied or WorldEventKind.OrganizationFounded => 3,
         WorldEventKind.PropertyTransferred => 6, // #171

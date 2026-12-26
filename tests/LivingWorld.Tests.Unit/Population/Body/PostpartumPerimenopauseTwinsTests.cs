@@ -316,7 +316,7 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
 
     private sealed record Pair(Npc First, Npc Second);
 
-    private static (List<Pair> Pairs, ReproductionRules Rules) TwinBirths(bool share, int births = 500)
+    private static (List<Pair> Pairs, ReproductionRules Rules) TwinBirths(bool share, int births = 500, bool lineages = false)
     {
         var rules = ReproductionRules.Default with
         {
@@ -331,6 +331,7 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
         var power = new PowerDescriptor("power-a", "genetica", ["npc.health:1"], "Active", [], "Guaranteed", [], [], [], []);
         var world = HormonesTests.World(rules, extraordinary: new ExtraordinaryScenarioData(true, [power],
             inheritanceRules: new PowerInheritanceRules(new PowerGenetics(MutationRate: 0))));
+        if (lineages) world.UseLineages(new() { ClimateLossPm = 0 });
         var mothers = new List<Npc>();
         for (int i = 0; i < births; i++)
         {
@@ -341,6 +342,7 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
                 parent.SetGestationAtBirth(268); // nascido no mundo: o genótipo guardado vale
                 parent.SetGenome(0x5); // portador nos dois primeiros loci
                 parent.SetPowerGenome(1);
+                if (lineages) parent.SetLineage(0x5555555555555555UL, 0); // um alelo de cada em todo locus
             }
             HormonesTests.Home(world, wife, husband);
             HormonesTests.Wed(wife, husband);
@@ -384,6 +386,15 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
         double Character(List<Pair> of) => of.Average(p => Math.Abs(p.First.Personality.Openness - p.Second.Personality.Openness));
         Assert.True(Height(identical) > 0 && Height(identical) < 0.8 * Height(fraternal), $"{Height(identical)} {Height(fraternal)}");
         Assert.True(Character(identical) > 0 && Character(identical) < 0.9 * Character(fraternal), $"{Character(identical)} {Character(fraternal)}");
+    }
+
+    /// <summary>#61: os genes que contam de que povo a pessoa vem também são os mesmos nos dois.</summary>
+    [Fact]
+    public void Identical_twins_share_the_genes_of_their_people_and_fraternal_ones_do_not()
+    {
+        var pairs = TwinBirths(share: true, lineages: true).Pairs;
+        Assert.Contains(pairs, p => p.First.IdenticalTwin is not null);
+        Assert.All(pairs, p => Assert.Equal(p.First.IdenticalTwin is not null, p.First.LineageGenome == p.Second.LineageGenome));
     }
 
     [Fact]

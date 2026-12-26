@@ -132,6 +132,22 @@ public static class LlmContextAssembler
         return null;
     }
 
+    /// <summary>#96: a pergunta de como o povo de alguém chama o ofício novo dele: só o nome da pessoa, o trabalho dela e como já o dizem.</summary>
+    public static LlmContext AssembleForNaming(string? speaker, string work, string calledNow, int maxWords) =>
+        new(
+            NpcKnowledgeSummary: $"{speaker ?? "alguém da vila"}, que há anos vive de {work.ToLowerInvariant()}",
+            PlayerUtterance: $"Na sua terra, quem vive disso já tem um ofício só dele. Por ora dizem \"{calledNow.ToLowerInvariant()}\". "
+                + $"Que nome curto o seu povo dá a esse ofício? Responda só o nome, de uma a {maxWords} palavras, entre aspas.",
+            AllowedIntents: ["answer"]);
+
+    /// <summary>#61: o mesmo para uma coisa que alguém inventou ou descobriu: só o que ela é e como já a chamam.</summary>
+    public static LlmContext AssembleForThingNaming(string? speaker, string what, string calledNow, int maxWords) =>
+        new(
+            NpcKnowledgeSummary: $"{speaker ?? "alguém da vila"}, que conhece {what}",
+            PlayerUtterance: $"Por ora chamam essa novidade de \"{calledNow}\". "
+                + $"Que nome curto o seu povo dá a ela? Responda só o nome, de uma a {maxWords} palavras, entre aspas.",
+            AllowedIntents: ["answer"]);
+
     /// <summary>Mesmo funil, para o caso de uso de narrativa — a LLM só
     /// reescreve a prosa dos claims já aprovados (ancorados em evento), sem sessão de NPC nem
     /// crença/memória envolvidas.</summary>

@@ -210,6 +210,7 @@ public static class ChemistryInvention
         var made = Preparation.Create(targetId, mix, npc.Id.Value, now, parent);
         ledger.Add(made);
         ledger.Learn(new KnownPreparation(npc.Id.Value, made.Id, 1000, DesignOrigin.Invented, now, hopePm, lost * rules.HarmWeightPm));
+        Naming.Denominating.AtBirth(world, ctx, Naming.Denominating.OfRemedy(made.Id), npc.Culture.Id, npc.Id.Value); // #61
         ledger.PutMind(mind with { LastTried = null });
         world.InventionTally.Chemistry.Suspicions++;
     }
@@ -309,6 +310,7 @@ public static class ChemistryInvention
             int fidelity = (int)Math.Clamp((long)from.FidelityPm * physical.TeachFidelityPm / 1000
                 * (850 + 3 * (int)InventionSystem.Skill(learner, physical) / 2) / 1000, 100, 1000);
             ledger.Learn(new KnownPreparation(learner.Id.Value, from.DesignId, (short)fidelity, DesignOrigin.Taught, now, from.PerceivedPm, from.HarmPm, Confirmed: true)); // acredita no que lhe contaram
+            Naming.Denominating.AtBirth(world, ctx, Naming.Denominating.OfRemedy(from.DesignId), learner.Culture.Id, learner.Id.Value); // #61
             world.InventionTally.Chemistry.Taught++;
             ctx.LogEvent(WorldEventKind.DesignLearned, string.Create(CultureInfo.InvariantCulture,
                 $"{learner.Id.Value}|{from.NpcId}|{from.DesignId}|{(int)DesignOrigin.Taught}|{fidelity}"), InventionSystem.SystemName);

@@ -13,6 +13,10 @@ public class PackBlockCoverageTests
 
     private static readonly Dictionary<string, Sample> Samples = new()
     {
+        ["EmergentTrades"] = new("""{"MinPractitioners":3}""", Invalid: """{"MinPractitioners":0}"""),
+        ["EmergentNames"] = new("""{"NoWordLossPm":250}""", Invalid: """{"NoWordLossPm":-1}"""),
+        ["Lineages"] = new("""{"CrossFertilityPm":0}""", Invalid: """{"MinMembers":1}"""),
+        ["Novelty"] = new("""{"Measure":"Parts","MinParts":3}""", Invalid: """{"Measure":"Olho"}"""),
         ["TerrainIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["BiomeIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["ResourceIds"] = new("[91]", Invalid: "[\"x\"]"),

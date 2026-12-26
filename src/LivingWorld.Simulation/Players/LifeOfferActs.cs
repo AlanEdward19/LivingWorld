@@ -118,9 +118,9 @@ internal static class LifeOfferActs
     }
 
     internal static void AskSite(WorldState world, Npc npc, WorkSite site) => LifeOffers.Propose(world, Site, npc, null,
-        $"Uma obra na cidade paga {Coins(PavingDecision.DayWage(world) * site.OfferPm / 1000)} por dia de trabalho.",
+        $"Uma obra na cidade paga {Coins(SiteWork.DayPayFor(world, npc, site))} por dia de trabalho.",
         npc.Employer is null ? "Você recebe pelas horas que trabalhar nela." : "Você larga o emprego de agora e recebe pelas horas que trabalhar nela.",
-        amount: PavingDecision.DayWage(world) * site.OfferPm / 1000, place: site.Label, urgent: true);
+        amount: SiteWork.DayPayFor(world, npc, site), place: site.Label, urgent: true);
 
     internal static void AskDayJob(WorldState world, Npc npc, DayJobKind kind, long payer, int days) => LifeOffers.Propose(world, Day, npc, null,
         $"Uma fazenda chama você para a ceifa: {Coins(DayWork.DayPay(world))} por dia.", $"O trato vale por {days} dias; você recebe pelas horas que estiver lá.",

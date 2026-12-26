@@ -91,6 +91,9 @@ public static partial class ScenarioRunner
         new SkillPracticeSystem(DefaultSkillsRules),
         new SkillTeachingSystem(DefaultSkillsRules, DefaultLifeStageRules),
         new WorkHardeningSystem(),
+        new LivingWorld.Simulation.Population.Trades.TradeEmergenceSystem(DefaultSkillsRules), // #96: o ofício que nasce da prática (só com o bloco EmergentTrades)
+        new LivingWorld.Simulation.Population.Lineages.LineageSystem(), // #61: povo isolado que vira linhagem própria (só com o bloco Lineages)
+        new LivingWorld.Simulation.Naming.EmergentNamingSystem(), // #61: cada cultura dá nome ao que nasceu no mundo (só com o bloco EmergentNames)
         new InputSupplySystem(),
         new ProductionSystem(DefaultSkillsRules),
         new FaunaLifecycleSystem(),
@@ -124,6 +127,7 @@ public static partial class ScenarioRunner
         new MaterializationSystem(),
         new SettlementFoundingSystem(),
         new SpatialSettlementFoundingSystem(),
+        new LivingWorld.Simulation.Cultures.IdeologySystem(), // #61: lê o ano que a cultura vai virar logo a seguir (só com CultureValues.Ideologies)
         new LivingWorld.Simulation.Cultures.CultureSystem(), // #115: a virada do ano da cultura, com cidades e casas do ano já no lugar
         new LivingWorld.Simulation.Organizations.OrganizationSystem(), // #116: o mês das organizações, com laços, casas e cidades do mês já no lugar
         new PlayerSearchSystem(),

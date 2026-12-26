@@ -70,6 +70,8 @@ public static class VocationMechanic
         var rules = skills.Vocation;
         var state = youth.Vocation ?? NewTaste(world, ctx, youth, rules, chosen: false);
         var professions = world.PopulationCatalog.ProfessionIds.OrderBy(i => i).ToList();
+        if (world.TradeBook is not null) // #96: o ofício que nasceu no mundo só se escolhe onde alguém o exerce
+            professions.RemoveAll(id => !LivingWorld.Simulation.Population.Trades.TradeEmergenceSystem.KnownIn(world, youth.City, id));
         if (professions.Count == 0) return;
 
         var (house, force) = HouseOf(world, youth, rules, stages);

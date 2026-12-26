@@ -24,9 +24,11 @@ public sealed partial class WorldState
     private (SkillsRules Basis, PossessionRite Rite, SkillsRules All)? _trades;
 
     /// <summary>#208: as habilidades de ofício deste mundo: as de <paramref name="basis"/> e, onde se trata possessão, a do ofício de
-    /// quem trata — aprendida em casa, com um mestre, na prática e esquecida como as outras. Sem a regra, <paramref name="basis"/>.</summary>
+    /// quem trata — aprendida em casa, com um mestre, na prática e esquecida como as outras. Sem a regra, <paramref name="basis"/>. Já com os
+    /// ofícios próprios e nascidos do mundo (<see cref="SkillsFor"/>, #96).</summary>
     internal SkillsRules TradesOf(SkillsRules basis)
     {
+        basis = SkillsFor(basis);
         if (CultureModel is null || Players.Possession.Rite is not { } rite) return basis;
         if (_trades is not { } known || !ReferenceEquals(known.Basis, basis) || known.Rite != rite)
             _trades = known = (basis, rite, basis.WithTrade(rite.Profession, new SkillType(rite.Skill)));

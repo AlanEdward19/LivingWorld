@@ -26,6 +26,16 @@ public class SystemProfileHarness
         // LW_MEASURE_BRAIN=0 desliga o cérebro (ou uma variante dele), como no MeasureHarness: custo do cérebro na mesma árvore (AD-167)
         if (Environment.GetEnvironmentVariable("LW_MEASURE_BRAIN") is { Length: > 0 } brain)
             world.UseBrain(LivingWorld.Domain.Cognition.BrainRules.Variant(brain));
+        // LW_MEASURE_TRADES=1 liga o nascimento de ofícios (#96), como no MeasureHarness; o perfil mostra o sistema mesmo barato
+        bool trades = Environment.GetEnvironmentVariable("LW_MEASURE_TRADES") == "1";
+        if (trades) world.UseTrades(null, new LivingWorld.Domain.Population.Trades.EmergentTradeRules());
+        // LW_MEASURE_NAMES=1 liga nomes por cultura, limiar de novidade e linhagens (#61)
+        bool names = Environment.GetEnvironmentVariable("LW_MEASURE_NAMES") == "1";
+        if (names)
+        {
+            world.UseEmergentNames(new LivingWorld.Domain.Naming.EmergentNameRules(), new LivingWorld.Domain.Invention.NoveltyRules());
+            world.UseLineages(new LivingWorld.Domain.Population.Lineages.LineageRules());
+        }
         if (villageYears > 0) clock.Run(world, (villageYears - 1) * world.Calendar.HoursPerYear);
         // LW_MEASURE_NO_INVENTION=1 desliga a invenção (AD-143), para comparar o perfil com e sem ela na mesma árvore
         if (Environment.GetEnvironmentVariable("LW_MEASURE_NO_INVENTION") == "1") world.UseInvention(null);
@@ -38,7 +48,7 @@ public class SystemProfileHarness
         long computed0 = world.RouteState?.Computed ?? 0;
         var report = SystemProfiler.Measure(world, clock, warmupTicks: ReadInt("LW_PROFILE_WARMUP", 240) is var w && Environment.GetEnvironmentVariable("LW_PROFILE_WARMUP") == "0" ? 0 : w, ticks, transitions: true); // AD-185: LW_PROFILE_WARMUP=0 mede o começo do mundo (o cache de rotas frio)
 
-        string text = $"pop={(villageYears > 0 ? $"vila-padrao-{villageYears}a" : population)}\n{report.Format()}{report.FormatTransitions(ReadInt("LW_PROFILE_TRANSITIONS", 8))}"
+        string text = $"pop={(villageYears > 0 ? $"vila-padrao-{villageYears}a" : population)}\n{report.Format(trades || names ? 1000 : 12)}{report.FormatTransitions(ReadInt("LW_PROFILE_TRANSITIONS", 8))}"
             + $"rotas calculadas={(world.RouteState?.Computed ?? 0) - computed0} idas de água={world.InventionTally.WaterTrips - tally0.Item1} por sede={world.InventionTally.WaterTripsByThirst - tally0.Item2}\n";
         File.WriteAllText(Environment.GetEnvironmentVariable("LW_PROFILE_OUT") ?? Path.Combine(Path.GetTempPath(), "lw-profile.txt"), text);
         Assert.True(report.Systems.Count > 0);

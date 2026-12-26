@@ -19,6 +19,32 @@ public static class CultureMechanic
     internal static int[] ValuesOf(WorldState world, CultureModel model, Npc npc) =>
         npc.CultureValues ?? ProfileOf(world, model, npc.City, npc.Culture.Id);
 
+    /// <summary>Os valores com que a pessoa decide: os dela e, em quem segue uma ideologia (#61), o que ela prega pesando <c>Zeal</c> vezes mais; quem ainda
+    /// pensa o contrário decide como antes, até ela o levar para o lado dela. A lista
+    /// dos adeptos só é refeita quando a virada do ano muda alguém; sem ideologia no mundo, é uma comparação com nulo.</summary>
+    internal static int[] ActingValuesOf(WorldState world, CultureModel model, Npc npc)
+    {
+        if (world.Cultures is not { Ideologies: { } all } ledger || model.Rules.Ideologies is not { } rules) return ValuesOf(world, model, npc);
+        if (ledger.Acting is not { } acting)
+        {
+            acting = [];
+            foreach (var ideology in all)
+                foreach (var follower in ideology.Followers)
+                    if (world.FindNpc(new NpcId(follower.Npc)) is { CultureValues: { } own })
+                    {
+                        var values = (int[])own.Clone();
+                        for (int i = 0; i < ideology.Axes.Length; i++)
+                        {
+                            int axis = ideology.Axes[i], norm = model.Norm[axis];
+                            if (Math.Sign(own[axis] - norm) == Math.Sign(ideology.Values[i] - norm)) values[axis] = (int)Math.Round(norm + (own[axis] - norm) * rules.Zeal);
+                        }
+                        acting[follower.Npc] = values;
+                    }
+            ledger.Acting = acting;
+        }
+        return acting.GetValueOrDefault(npc.Id.Value) ?? ValuesOf(world, model, npc);
+    }
+
     /// <summary>O perfil da cidade; antes da primeira virada de ano, o declarado da cultura.</summary>
     internal static int[] ProfileOf(WorldState world, CultureModel model, CityId city, int fallbackCulture)
     {

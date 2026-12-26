@@ -328,6 +328,14 @@ playerGateway.Mind.Budget = llm.Budget;
 app.MapNarrativeEndpoints(worldHost, chronicles, savedWorlds.Gate);
 app.MapHistoryEndpoints(worldHost, savedWorlds.Gate);
 app.MapPeriodsEndpoints(packLibrary);
+app.MapNameEndpoints(worldHost); // #61: como cada povo chama o que nasceu no mundo
+app.MapWorldCatalogEndpoints(worldHost); // #96: o catálogo do mundo aberto, com os ofícios que nasceram nele
+if (LivingWorld.Api.Naming.EmergentNamingService.Proposes(llm.Name))
+{
+    var naming = new LivingWorld.Api.Naming.EmergentNamingService(worldHost, savedWorlds,
+        app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), llm.Provider, llm.Name, llm.Budget, app.Logger);
+    app.Lifetime.ApplicationStarted.Register(() => _ = naming.RunAsync(app.Lifetime.ApplicationStopping));
+}
 app.MapWorldStartEndpoints(packLibrary);
 app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary, new HostedSystems(sessions, chronicles));
 WorldClock ClockFor(WorldState restored) => new(

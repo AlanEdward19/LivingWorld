@@ -93,6 +93,16 @@ func test_city_founder_and_brain_motives() -> void:
 	panel.free()
 
 
+func test_an_invented_item_shows_the_name_its_people_gave_it() -> void:
+	var store := {"objects": {}}
+	var design := {"parts": [1, 2], "function": "crossing", "works": true, "name": "Tarina", "variationOf": 0}
+	eq(Describe.item(store, 3, design).text.split("\n")[0], "Tarina")
+	design["variationOf"] = 77
+	eq(Describe.item(store, 3, design).text.split("\n")[0], "Tarina (uma variação)")
+	design["name"] = null # mundo sem o bloco EmergentNames: a ficha é a de antes
+	check(Describe.item(store, 3, design).text.begins_with("Design: 2 partes"), "sem nome, sem linha vazia")
+
+
 func test_selected_person_gets_a_dashed_line_to_the_engine_target() -> void:
 	var app = await S.city_app(tree)
 	app.world_view.highlight_npc(7)

@@ -76,6 +76,7 @@ public sealed class NatalitySystem : ISimulationSystem
                     * Genome.FertilityMultiplier(world, mother) * Genome.FertilityMultiplier(world, partner)
                     * PowerGeneticsMechanic.FertilityMultiplier(world, mother) * PowerGeneticsMechanic.FertilityMultiplier(world, partner)
                     * (1 - ContraceptiveProtection(world, mother));
+            if (chance > 0 && world.LineageRules is not null) chance *= Lineages.LineageGenes.FertilityMultiplier(world, mother, partner); // #61
             // AD-145: o casal sem trabalho e sem despensa adia o primeiro filho, no tanto em que é prudente
             if (chance > 0 && spouse is not null && (mother.Reproduction?.Parity ?? 0) == 0)
             {
@@ -152,6 +153,7 @@ public sealed class NatalitySystem : ISimulationSystem
         if (chance > 0 && fertility.Endocrine.Enabled)
             chance *= (Endocrine.IsPubertal(world, mother, now) && Endocrine.IsPubertal(world, father, now) ? 1.0 : 0.0)
                 * Genome.FertilityMultiplier(world, mother) * Genome.FertilityMultiplier(world, father);
+        if (chance > 0) chance *= Lineages.LineageGenes.FertilityMultiplier(world, mother, father); // #61
         if (chance <= 0 || rng.NextDouble() >= chance) return false;
         if (mother.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return false;
         Conceive(world, ctx, mother, father, household, motherAge, rng, now, outOfUnion: false);
@@ -510,6 +512,7 @@ public sealed class NatalitySystem : ISimulationSystem
             identicalTwin.SetIdenticalTwin(baby.Id);
         }
         LivingWorld.Simulation.Cosmos.Strangers.OnBirth(world, babyId, mother, father); // #697: antes do corpo, que lê de onde vem a linhagem
+        Lineages.LineageGenes.OnBirth(world, baby, mother, father, identicalTwin); // #61: só com o bloco Lineages
         // AD-134: tamanho de recém-nascido (menor se prematuro) e estatura herdada dos dois pais
         LivingWorld.Simulation.Population.Body.BodyGrowth.InitializeNewborn(world, baby, mother, father, identicalTwin);
 

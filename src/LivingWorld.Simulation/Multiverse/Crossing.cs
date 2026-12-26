@@ -46,7 +46,7 @@ public static class Crossing
         bool counted = Hands.OwnerOf(world, npc) != Hands.Work; // o material de obra saiu da conta ao ser pego
         if (!npc.IsCarrying && Hands.Take(world, npc) is { Quantity: > 0 } held) npc.PickUp(new ResourceType(held.ResourceId), held.Quantity, held.Quantity); // vai no corpo, qualquer que seja o inventário daqui (#176)
         var capsule = new TravelerCapsule(crossing, link?.HomeSeed ?? world.Seed, link?.Home ?? npc.Id, world.Seed, npc.Id, world.PeriodId,
-            world.CurrentDate.TotalMilliseconds, npc.Wallet.Amount, TravelerBody.Of(npc), MemoriesOf(world, npc.Id), BondsOf(world, npc.Id), PowerAbsence.Leaving(world, npc.Id),
+            world.CurrentDate.TotalMilliseconds, npc.Wallet.Amount, TravelerBody.Leaving(world, npc), MemoriesOf(world, npc.Id), BondsOf(world, npc.Id), PowerAbsence.Leaving(world, npc.Id),
             link is null ? state.Lineage : link.HomeLineage, state.Lineage, link?.SplitAt, powers, state.Rules.Words, state.WaitingOf(npc.Id),
             PassageGround.Depart(world, ctx, npc, request));
 

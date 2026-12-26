@@ -514,6 +514,23 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#61: 32 loci que contam de que povo ela vem (2 bits cada), guardados só por quem nasceu no mundo; do fundador, lidos da semente por
+    /// <c>LineageGenes.Of</c>. Ausente do snapshot quando 0.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ulong LineageGenome { get; private set; }
+
+    /// <summary>#61: a linhagem que se separou a que ela pertence; 0 = a de todos (ausente do snapshot).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Lineage { get; private set; }
+
+    public void SetLineage(ulong genome, int lineage)
+    {
+        if (LineageGenome == genome && Lineage == lineage) return;
+        LineageGenome = genome;
+        Lineage = lineage;
+        TouchCanonical();
+    }
+
     /// <summary>#161: o gêmeo do mesmo óvulo (mesmo sexo e mesmo genótipo). Ausente do snapshot de quem não tem.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? IdenticalTwin { get; private set; }
@@ -833,7 +850,7 @@ public sealed class Npc
         VocationState? vocation = null, UnionState? union = null,
         LivingWorld.Domain.Cognition.PsycheState? psyche = null,
         LivingWorld.Domain.Cognition.BrainState? brain = null,
-        long? pubertyTick = null, uint genome = 0, bool emigrated = false, long inheritance = 0, ulong powerGenome = 0,
+        long? pubertyTick = null, uint genome = 0, bool emigrated = false, long inheritance = 0, ulong powerGenome = 0, ulong lineageGenome = 0, int lineage = 0,
         string? controlledPowerId = null, long? presumedDeadAtTick = null,
         PossessionMode? controlMode = null, CaptiveMind? captive = null, WillContest? will = null, int actionPhaseMs = 0,
         long travelLegEndMs = 0, CellCoord? travelLegTo = null, int travelCarryMs = 0, CellCoord? travelFrom = null, long? arrivedAtTick = null,
@@ -928,6 +945,8 @@ public sealed class Npc
         PubertyTick = pubertyTick;
         Genome = genome;
         PowerGenome = powerGenome;
+        LineageGenome = lineageGenome;
+        Lineage = lineage;
         Emigrated = emigrated;
         Inheritance = Math.Max(0, inheritance);
         IsGhost = isGhost;

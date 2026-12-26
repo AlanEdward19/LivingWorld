@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Naming;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Invention;
@@ -274,6 +275,7 @@ public sealed class InventionSystem : ISimulationSystem
         var design = Design.Create(built, npc.Id.Value, now, parent, secondParent, origin);
         bool isNew = ledger.FindDesign(design.Id) is null;
         ledger.AddDesign(design);
+        if (isNew) DesignNovelty.Register(world, design);
         ledger.Learn(new KnownDesign(npc.Id.Value, design.Id, 1000, origin, now));
         AddItem(world, npc, design, skill, now);
         ledger.PutMind(mind with { FrustrationMinutes = 0, LastTried = null, LastFailure = FailureMode.None });
@@ -282,6 +284,7 @@ public sealed class InventionSystem : ISimulationSystem
         if (origin == DesignOrigin.ReverseEngineered) world.InventionTally.ReverseEngineered++;
         ctx.LogEvent(WorldEventKind.DesignPrototyped,
             string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{design.Id}|{(int)origin}|{parent}|{secondParent}"), SystemName);
+        Denominating.AtBirth(world, ctx, Denominating.OfDesign(world, design.Id), npc.Culture.Id, npc.Id.Value);
         return design.Id;
     }
 
@@ -388,10 +391,12 @@ public sealed class InventionSystem : ISimulationSystem
             // a perda fica na fidelidade: aparece como erro na hora de construir, não como design novo que ninguém provou
             int fidelity = (int)Math.Clamp((long)from.FidelityPm * rules.TeachFidelityPm / 1000 * (700 + 3 * (int)Skill(learner, rules)) / 1000, 100, 1000);
             int learnedId = design.Id;
+            if (world.FindNpc(new NpcId(teacherId)) is { } teacher) fidelity = Math.Max(100, fidelity * Denominating.UnderstoodPm(world, teacher, learner, learnedId) / 1000);
             ledger.Learn(new KnownDesign(learnerId, learnedId, (short)fidelity, DesignOrigin.Taught, now));
             world.InventionTally.Taught++;
             ctx.LogEvent(WorldEventKind.DesignLearned,
                 string.Create(CultureInfo.InvariantCulture, $"{learnerId}|{teacherId}|{learnedId}|{(int)DesignOrigin.Taught}|{fidelity}"), SystemName);
+            Denominating.AtBirth(world, ctx, Denominating.OfDesign(world, learnedId), learner.Culture.Id, learnerId);
         }
 
         foreach (var (npc, known, market) in builders)

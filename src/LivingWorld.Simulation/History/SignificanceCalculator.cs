@@ -22,6 +22,13 @@ public static class SignificanceCalculator
             [WorldEventKind.PresumedDead] = 0.85, // AD-196: pesa como uma morte
             [WorldEventKind.Returned] = 0.75,
             [WorldEventKind.CultureEmerged] = 0.95, // #115: um povo novo
+            [WorldEventKind.TradeEmerged] = 0.7, // #96: um ofício que não existia
+            [WorldEventKind.TradeForgotten] = 0.5,
+            [WorldEventKind.ThingNamed] = 0.2, // #61
+            [WorldEventKind.LineageSplit] = 0.95,
+            [WorldEventKind.IdeologyFounded] = 0.7,
+            [WorldEventKind.IdeologyAdopted] = 0.15,
+            [WorldEventKind.IdeologyFaded] = 0.5,
             [WorldEventKind.OrganizationFounded] = 0.55, // #116
             [WorldEventKind.OrganizationJoined] = 0.15,
             [WorldEventKind.OrganizationLeft] = 0.15,
@@ -178,7 +185,8 @@ public static class SignificanceCalculator
 
     /// <summary>#166: o que acontece ao povo inteiro e não a alguém: pesa por si, sem contar gente.</summary>
     private static bool IsCollective(WorldEventKind kind) => kind is WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic
-        or WorldEventKind.DiseaseExtinct or WorldEventKind.DiseaseIntroduced;
+        or WorldEventKind.DiseaseExtinct or WorldEventKind.DiseaseIntroduced or WorldEventKind.TradeForgotten // #96: a cidade perdeu um ofício
+        or WorldEventKind.LineageSplit or WorldEventKind.IdeologyFaded; // #61
 
     private static double Weigh(WorldEventKind kind, int people, bool anyoneAlive)
     {

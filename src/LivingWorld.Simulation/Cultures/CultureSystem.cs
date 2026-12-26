@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Founding;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Naming;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cultures;
@@ -17,6 +18,7 @@ namespace LivingWorld.Simulation.Cultures;
 [LivingCapability("CULTURE", Events = [WorldEventKind.CultureEmerged],
     Consumers = ["behavior.decision", "family.mutual-aid", "map.migration", "population.vocation", "family.separation", "family.inheritance"])]
 [RunsAfter(typeof(SpatialSettlementFoundingSystem))]
+[RunsAfter(typeof(IdeologySystem))]
 public sealed class CultureSystem : ISimulationSystem
 {
     public const string SystemName = "culture";
@@ -39,6 +41,7 @@ public sealed class CultureSystem : ISimulationSystem
                     if (npc.CultureValues is null && IsChild(world, npc) == children) GiveFirstValues(world, ctx, model, ledger, npc, children);
         MovePeople(world, model, ledger, cities, residents);
         ledger.Year.Clear();
+        ledger.Acting = null; // os valores do ano novo
         MoveCities(world, model, cities, residents);
         MoveReferences(model, ledger, cities, residents);
         foreach (var city in cities) Split(world, ctx, model, ledger, city, residents[city.Id]);
@@ -124,9 +127,15 @@ public sealed class CultureSystem : ISimulationSystem
     private static void RememberTheMark(CultureLedger ledger, City city, int people)
     {
         if (people == 0 || ledger.Year.Find(e => e.City == city.Id.Value) is not { } year) return;
-        int each = (int)Math.Round(year.PeoplePush * 100.0 / people);
-        var (evt, push) = each > year.WholePush ? (year.PeopleEvent, each) : (year.WholeEvent, year.WholePush);
+        var (evt, push) = MarkOf(year, people);
         if (push > city.Culture.MarkPush) city.SetCulture(city.Culture with { MarkEvent = evt, MarkPush = push });
+    }
+
+    /// <summary>O evento que mais marcou o ano da cidade e quanto empurrou.</summary>
+    internal static (long Event, int Push) MarkOf(CityExperience year, int people)
+    {
+        int each = people == 0 ? 0 : (int)Math.Round(year.PeoplePush * 100.0 / people);
+        return each > year.WholePush ? (year.PeopleEvent, each) : (year.WholeEvent, year.WholePush);
     }
 
     private static void MoveCities(WorldState world, CultureModel model, List<City> cities, Dictionary<CityId, List<Npc>> residents)
@@ -214,6 +223,7 @@ public sealed class CultureSystem : ISimulationSystem
             if (npc.NativeLanguage is null && npc.Development is null) npc.SetNativeLanguage(npc.Culture);
             npc.AdoptCulture(new CultureId(id));
         }
+        Denominating.AtBirth(world, ctx, Denominating.OfCulture(id), id, null);
         long? cause = city.Culture.MarkEvent;
         city.SetCulture(city.Culture with { Dominant = id, YearsApart = 0, MarkEvent = null, MarkPush = 0 });
         ctx.LogEvent(WorldEventKind.CultureEmerged,
@@ -248,7 +258,7 @@ public sealed class CultureSystem : ISimulationSystem
         return Mean(peers, world.CultureModel!.AxisCount);
     }
 
-    private static bool IsChild(WorldState world, Npc npc) =>
+    internal static bool IsChild(WorldState world, Npc npc) =>
         world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child;
 
     /// <summary>Média por eixo; as somas são de inteiros, então a ordem de quem soma não muda o resultado.</summary>

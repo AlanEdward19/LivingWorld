@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LivingWorld.Domain.Organizations;
 
 /// <summary>Regras de organização do cenário (#116, bloco <c>Organizations</c>). Sem o bloco nada roda e nada entra no snapshot. Os
@@ -48,6 +50,10 @@ public sealed record OrganizationRules
 public sealed record OrganizationType
 {
     public string Id { get; init; } = "";
+
+    /// <summary>Como o jogador lê o tipo ("irmandade dos padeiros"). Nulo = o próprio <see cref="Id"/>; o motor não o lê.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
     public bool SameProfession { get; init; }
     public IReadOnlyList<int> Professions { get; init; } = [];
 
