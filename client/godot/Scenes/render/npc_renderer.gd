@@ -1109,7 +1109,7 @@ func spawn(info: Dictionary) -> void:
 	if store.names.has(info.id):
 		actor.set_display_name(store.names[info.id])
 	nodes[info.id] = actor
-	if not _apply_route(actor, info) and not _apply_post_walk(actor, info):
+	if not _apply_route(actor, info):
 		actor.post_way = info.get("post_route", []) # #653: quem abre o mundo já no posto aparece nele e sai por este caminho
 		_join(int(info.id), info.cell)
 		if actor.has_meta("in_cave"): # #308: aparece já no piso da gruta, sem descer pela pedra
@@ -1356,11 +1356,8 @@ func _go(id: int, actor, was, to_cell: Vector2i) -> void:
 			length += Vector2(way[i] - way[i - 1]).length()
 		var hours := length * Grid.cell_meters / float(_pace.get(id, WALK_MPS)) / 3600.0
 		actor.walk = was # a perna que ele ainda andava: acaba-a, ou volta por ela
-		var timed: bool = way == post and _post_timed(store.npcs[id]) # #615: a caminhada até o posto é do motor, com hora de saída e de chegada
-		if actor.set_route(way, store.npcs[id].post_departed, store.npcs[id].post_arrival) if timed else actor.set_route(way, clock.tick, clock.tick + hours):
-			actor.walk.own = not timed
-			if timed:
-				actor.walk.hold(clock.tick)
+		if actor.set_route(way, clock.tick, clock.tick + hours):
+			actor.walk.own = true
 			actor.cell = to_cell
 			actor.post_way = post
 			_finishing[id] = to_cell
@@ -1368,23 +1365,6 @@ func _go(id: int, actor, was, to_cell: Vector2i) -> void:
 	actor.walk = null
 	actor.move_to(to_cell, walk_seconds(actor, to_cell))
 	actor.post_way = post
-
-
-static func _post_timed(npc: Dictionary) -> bool:
-	return float(npc.get("post_departed", -1.0)) >= 0.0 and float(npc.get("post_arrival", -1.0)) > float(npc.post_departed)
-
-
-## #615: quem aparece (a cidade aberta, a volta ao escopo) no meio da caminhada até o posto está no ponto dela em que o motor o tem.
-func _apply_post_walk(actor, info: Dictionary) -> bool:
-	if not _post_timed(info) or clock.tick >= float(info.post_arrival) or info.get("post_route", []).size() < 2 or _world_rate() * 3600.0 > STEER_MAX_X:
-		return false
-	actor.position = Grid.to_world(info.post_route[0]) # nasceu na célula do posto: a caminhada começa na entrada
-	if not actor.set_route(info.post_route, info.post_departed, info.post_arrival):
-		return false
-	actor.post_way = info.post_route
-	_join(int(info.id), info.cell)
-	_finishing[int(info.id)] = info.cell
-	return true
 
 
 ## #653: as células até `to_cell`: da entrada do trabalho ao posto (`post`, do motor), de volta à entrada por onde veio, ou a direito.

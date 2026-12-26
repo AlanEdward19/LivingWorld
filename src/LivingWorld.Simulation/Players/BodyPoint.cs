@@ -2,37 +2,20 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Behavior.Decision;
-using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Emergence;
 
 namespace LivingWorld.Simulation.Players;
 
-/// <summary>#615: o ponto exato (em células, com a fração) de quem está a pé no passo fino: na rota da viagem, ou da entrada do lugar de
-/// trabalho ao posto. É a conta que a tela faz com a mesma rota e as mesmas horas (fração do tempo ao longo do comprimento, a diagonal mais
+/// <summary>#615: o ponto exato (em células, com a fração) de quem está a pé no passo fino: na rota da viagem, que acaba no posto de
+/// quem vai ao trabalho (#772). É a conta que a tela faz com a mesma rota e as mesmas horas (fração do tempo ao longo do comprimento, a diagonal mais
 /// longa que a reta): o golpe alcança quem se vê ao lado. A célula da pose (<see cref="TravelPose"/>) segue a de sempre.</summary>
 internal static class BodyPoint
 {
     /// <summary>Onde está quem anda agora, ou nulo para quem está parado (ou fora do passo fino).</summary>
-    public static (double X, double Y)? OnTheWay(WorldState world, Npc npc)
-    {
-        long now = world.CurrentDate.TotalMilliseconds;
-        if (npc.Interior is { } inside)
-            return inside.Walk is { } walk && now < walk.EndMs && PostOf(world, inside) is { } post
-                ? Along(PostPath(world, npc, post), walk.StartMs, walk.EndMs, now) : null;
-        return world.FineTime && npc.CurrentAction == ActionType.Travel && npc.TravelLegTo is { } to && to != npc.CurrentLocation
-            ? Along(TravelPose.TripPath(world, npc, to), npc.ActionStartedAtMs, npc.TravelLegEndMs, now) : null;
-    }
-
-    /// <summary>Quem acaba de entrar no posto <paramref name="stand"/> anda até ele desde a entrada, no passo do corpo dele. De hora em hora, junto
-    /// da entrada ou sem caminho a pé, nada a andar.</summary>
-    public static void WalkToPost(WorldState world, Npc npc, CellCoord stand)
-    {
-        if (!world.FineTime || Beside(npc.CurrentLocation, stand) || PostPath(world, npc, stand).Count < 2) return;
-        long now = world.CurrentDate.TotalMilliseconds;
-        npc.WalkToPost(new PostWalk(now, now + Mobility.TravelMs(world, npc, npc.CurrentLocation, stand, BodyMechanic.MovementCostMultiplier(world, npc))));
-    }
+    public static (double X, double Y)? OnTheWay(WorldState world, Npc npc) =>
+        npc.Interior is null && world.FineTime && npc.CurrentAction == ActionType.Travel && npc.TravelLegTo is { } to && to != npc.CurrentLocation
+            ? Along(TravelPose.TripPath(world, npc, to), npc.ActionStartedAtMs, npc.TravelLegEndMs, world.CurrentDate.TotalMilliseconds) : null;
 
     /// <summary>O caminho a pé da entrada do lugar até o posto, com a volta nos prédios de pé; vazio se não há.</summary>
     public static IReadOnlyList<CellCoord> PostPath(WorldState world, Npc npc, CellCoord stand) =>

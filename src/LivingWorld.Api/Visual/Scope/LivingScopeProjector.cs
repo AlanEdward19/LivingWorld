@@ -168,9 +168,8 @@ public static class LivingScopeProjector
         var stand = StandOf(frame.World, npc);
         var postRoute = PostRouteOf(frame.World, npc, stand);
         if (postRoute is { Count: 0 }) postRoute = null; // #653: sem caminho a pé (o posto assim já fica na entrada: BodyPoint.StandOf)
-        var walk = postRoute is null ? null : npc.Interior?.Walk; // #615
         if (previous is not null && frame.WeatherAsBefore && ReferenceEquals(previous.Observable, observable) && ReferenceEquals(previous.ActionTarget, target)
-            && previous.Location == stand && ReferenceEquals(previous.PostRoute, postRoute) && previous.PostArrivalAtMs == walk?.EndMs && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City
+            && previous.Location == stand && ReferenceEquals(previous.PostRoute, postRoute) && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City
             && previous.RelocationDestination == scoped.Relocation && Equals(previous.Extraordinary, extraordinary) && Equals(previous.Power, power)
             && Equals(previous.Appearance, npc.Appearance) && previous.ActionStartedAtTick == npc.ActionStartedAtTick
             && previous.Intent == npc.CurrentIntent && previous.IntentKey == npc.IntentTarget)
@@ -184,8 +183,6 @@ public static class LivingScopeProjector
             RouteDepartedAtMs = route is null ? null : npc.ActionStartedAtMs, // AD-185: a saída da viagem, explícita (#597: com a fase da hora)
             RouteOver = over,
             PostRoute = postRoute,
-            PostDepartedAtMs = walk?.StartMs,
-            PostArrivalAtMs = walk?.EndMs,
             Observable = observable,
             Power = power,
             ActionStartedAtTick = npc.ActionStartedAtTick,

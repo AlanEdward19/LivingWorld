@@ -609,8 +609,6 @@
             "professionName?": "string",
             "sex": "string"
           },
-          "postArrivalAtMs?": "number",
-          "postDepartedAtMs?": "number",
           "postRoute?": [
             {
               "x": "number",

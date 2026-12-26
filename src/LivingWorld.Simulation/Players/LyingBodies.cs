@@ -35,7 +35,7 @@ public static class LyingBodies
         {
             WayX = (int)Milli(wx),
             WayY = (int)Milli(wy),
-            Inside = PlayerGround.InsideBuilding(world, npc) is { } building && npc.Interior is { } inside && inside.Building.Value == building ? inside with { Walk = null } : null,
+            Inside = PlayerGround.InsideBuilding(world, npc) is { } building && npc.Interior is { } inside && inside.Building.Value == building ? inside : null,
         };
     }
 

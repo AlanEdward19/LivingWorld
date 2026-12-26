@@ -50,8 +50,8 @@ o registro do jogador (`TickDelta`), como na AD-197b. `/simulation/status` traz 
   Quem larga a ida (o sono, o chamado do turno, a volta para casa) passa a estar na célula da rua em que o corpo está, e o que escolheu
   começa dali (#872, `TurnOnTheWay872Tests`). Ao virar ou largar ela paga o trecho andado, como na chegada: a energia de quem corre por
   poder, o desgaste do veículo, o que derramou, o vau e o pisoteio (`BehaviorDecisionSystem.PayRoad`).
-- **Da entrada ao posto também se anda** (#615): quem chega leva o tempo do caminho até a bancada ou o campo (`InteriorOccupancy.Walk`). `BodyPoint` diz a
-  todos (golpe, conversa, projeção) o mesmo ponto; a tela recebe as horas da ida e recupera o atraso num passo mais vivo, sem salto. Quem está à vista
+- **A tela no ponto do motor** (#615): `BodyPoint` diz a todos (golpe, conversa, projeção) o mesmo ponto da rota, até o posto (#772), e o posto de quem ficou
+  nele. A tela recupera o atraso num passo mais vivo (até 30% a mais e ~2,1 m/s), sem corrida nem salto. Quem está à vista
   mais de 2 s à frente do motor (o relógio voltou) para de pé até ele a alcançar.
 - **Agendador**: evento que vence dentro da hora fica numa árvore por (instante, Id) da sua hora (O(log k)); o da hora cheia segue na
   lista. A fila de despertar guarda o piso do instante mais cedo fora da hora cheia de cada balde.
