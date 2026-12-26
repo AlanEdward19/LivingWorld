@@ -48,8 +48,8 @@ inclusive). Sem ninguém, segue só e sem teto, como antes. Com outro povoado, v
 - Teto onde mora um adulto conduzido por jogador fica com a mãe (#923); teto de onde alguém está preso também fica (#165).
 
 ## Medida
-Vila padrão, 20 sementes × 100 anos: irmãos criados separados por 12 meses ou mais, 6,2% sem a regra → **34,8%** com ela; nenhuma vila
-extinta. Ao lado, as medidas com fonte: 57,1% dos jovens de 15 a 24 anos servindo (Kussmaul 1981: ~60%) e 28,8% das casas com criado
+Vila padrão, 20 sementes × 100 anos: irmãos criados separados por 12 meses ou mais, 6,2% sem a regra → **35,0%** com ela; nenhuma vila
+extinta. Ao lado, as medidas com fonte: 57,0% dos jovens de 15 a 24 anos servindo (Kussmaul 1981: ~60%) e 28,5% das casas com criado
 (Laslett 1972: 28,5%). A primeira medida dava 61,8% de irmãos separados porque servia gente demais (78,5% dos jovens, 56,6% das casas).
 A faixa do teste está em `tests/baselines/siblings-apart.json`.
 

@@ -71,9 +71,9 @@ valor do noroeste europeu; cultura sem costume próprio usa o comum; erro cita o
 `BetrothalMonths`, `LeanYearWeight`, `Leaning`, `WageShare`, `MaxPerHouse` e a precisão de braço de cada casa.
 
 ## Medida
-Vila padrão com a [criação fora de casa](kin-and-rearing.md), 20 sementes × 100 anos: natalidade **37,9‰**; mortalidade 32,9‰; vivos no
-fim 136,9 (de 49 a 211), nenhuma extinta; mediana do 1º casamento da mulher **22,1** anos; nunca casadas aos 50 **10,7%** (homens 19,2%);
-dos 15 aos 24 anos, **57,1%** em serviço; casas com criado, **28,8%**.
+Vila padrão com a [criação fora de casa](kin-and-rearing.md), 20 sementes × 100 anos: natalidade **37,6‰**; mortalidade 31,6‰; vivos no
+fim 141,7 (de 39 a 230), nenhuma extinta; mediana do 1º casamento da mulher **22,3** anos; nunca casadas aos 50 **5,5%** (homens 16,7%);
+dos 15 aos 24 anos, **57,0%** em serviço; casas com criado, **28,5%**.
 Num motor anterior, com `AgeNormWeight` em 0,85: 38,1‰, 145,2 vivos e mediana de 22,0, no limite do aceite; por isso o padrão é 0,95, mais perto dos 22,8
 de Canterbury. Sem o costume: 44,3‰, 18,2 anos e 0,1% de nunca casadas.
 
