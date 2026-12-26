@@ -61,6 +61,21 @@ public class WellGroundTests
         }
     }
 
+    /// <summary>#583: depois de um mês de gente andando, o caminho de cada porta até a trilha mais perto (o que a tela desenha) está fora do
+    /// chão do poço, mesmo onde ele corta o quintal da própria casa.</summary>
+    [Theory]
+    [InlineData("vila-pequena", 4)]
+    [InlineData("cidade-media", 2)]
+    public void No_well_fits_on_the_path_from_a_door_to_the_nearest_trail(string period, ulong seed)
+    {
+        var (world, clock) = MenuWorlds.Load(period, seed);
+        clock.Run(world, 24 * 30);
+        var ground = new WellGround(world);
+        var paths = world.Buildings.SelectMany(b => StreetRoutes.AccessGeometryOf(world, b)?.Cells ?? []).Distinct().ToList();
+        Assert.True(paths.Count > 20, "sem caminho de porta o teste não mede nada");
+        Assert.DoesNotContain(paths, cell => ground.Free(cell, yards: 1));
+    }
+
     /// <summary>O lote que a casa nova escolheria deixa de servir quando há um poço, ou a obra de um, em cima dele; sem poço, é o mesmo.</summary>
     [Theory]
     [InlineData(1, false)]
