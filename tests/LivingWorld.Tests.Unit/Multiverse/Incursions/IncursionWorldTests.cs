@@ -6,7 +6,9 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Multiverse.Incursions;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Mining;
 using LivingWorld.Simulation.Extraordinary.Engine;
@@ -327,7 +329,7 @@ public class IncursionWorldTests
         Assert.NotEmpty(children);
         Assert.DoesNotContain(children, Leaves);
 
-        var market = LivingWorld.Simulation.Economy.Market.MarketIndex.Build(world);
+        var market = LivingWorld.Simulation.Economy.Market.MarketIndex.BuildForTick(world);
         var refuge = BehaviorDecisionSystem.LeisureDestinationOf(world, free, market);
         Assert.True(IncursionReaction.Decides(world, free, out var chosen));
         Assert.Equal(chosen, refuge);
@@ -342,10 +344,11 @@ public class IncursionWorldTests
         foreach (var other in adults.Where(a => a != parent)) LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Context(world), other, WorldEventKind.Death, "teste");
         Assert.False(Leaves(parent));
 
-        // o doente de cama tem quem cuide dele: esse também fica
-        var sick = world.Npcs.First(n => n.IsAlive && n != free && n.Household == free.Household && n.Id != free.Id);
-        world.AddInfection(new LivingWorld.Domain.Health.Infection(sick.Id, 0, world.CurrentDate.TotalHours + 240) { Symptomatic = true, Bedridden = true });
-        var carer = world.Npcs.First(n => n.IsAlive && world.IsCaregiver(n.Id));
+        // quem tem um doente de cama a seu cargo também fica
+        var carer = world.Npcs.First(n => n.IsAlive && Leaves(n));
+        var sick = world.Npcs.First(n => n.IsAlive && n != carer);
+        world.AddInfection(new LivingWorld.Domain.Health.Infection(sick.Id, 0, world.CurrentDate.TotalHours + 240) { Symptomatic = true, Bedridden = true, Caregiver = carer.Id });
+        Assert.True(world.IsCaregiver(carer.Id));
         Assert.False(Leaves(carer));
     }
 

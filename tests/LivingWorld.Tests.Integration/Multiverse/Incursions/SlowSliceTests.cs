@@ -29,18 +29,21 @@ public class SlowSliceTests(Xunit.Abstractions.ITestOutputHelper output)
         var id = host.Service.StartIncursion(new StartIncursionRequest(line)).Value!.Id;
         using var stuck = new ManualResetEventSlim();
         using var free = new ManualResetEventSlim();
+        bool asked = false;
         host.Service.HourAside = () =>
         {
+            if (!Volatile.Read(ref asked)) return; // o começo pedido na virada já chamou uma fatia, e pedir o fim espera que ela acabe
             stuck.Set();
             free.Wait();
         };
         try
         {
             Assert.True(host.Service.EndIncursion(id, "cicatriz").Ok);
+            Volatile.Write(ref asked, true);
             int turns = 0, answers = 0;
             await Task.Run(() =>
             {
-                while (!stuck.IsSet || host.World.CurrentDate.TotalHours % MultiverseHost.Day != MultiverseHost.Day - 1) // até a última hora, a única que espera
+                while (!free.IsSet && (!stuck.IsSet || host.World.CurrentDate.TotalHours % MultiverseHost.Day != MultiverseHost.Day - 1)) // até a última hora, a única que espera
                 {
                     Turn();
                     host.Service.Incursions();
@@ -55,7 +58,11 @@ public class SlowSliceTests(Xunit.Abstractions.ITestOutputHelper output)
             }).WaitAsync(TimeSpan.FromSeconds(30));
             Assert.Equal((50, 50), (turns, answers));
         }
-        finally { free.Set(); }
+        finally
+        {
+            Volatile.Write(ref asked, false);
+            free.Set();
+        }
 
         bool Turn() // uma volta do laço: verdadeiro se o mundo andou
         {

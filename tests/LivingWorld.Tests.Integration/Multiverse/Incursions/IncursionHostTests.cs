@@ -508,19 +508,18 @@ public class IncursionHostTests
                 foreach (var npc in host.World.Npcs.Where(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) > 20)) Give(host.World, npc);
                 host.Live(3, wait: true);
                 var line = Sibling(host);
-                Ordered(host, force: 9, with: line);
+                Ordered(host, force: 5, with: line);
                 Calm(4);
+                long lived = host.View(line).SimulatedToMs;
+                if (refused) host.Refuse(directory, line);
+                Calm(1);
+                Assert.Equal(refused, host.View(line).SimulatedToMs == lived); // o dia recusado ficou por viver
                 if (refused)
                 {
-                    double before = Only(host).Mended;
-                    host.Refuse(directory, line);
-                    Calm(1);
-                    Assert.True(host.Service.CurrentJob is { Failed: true }, "o banco não recusou");
-                    Assert.True(host.Service.Registry()!.Incursions!.Weighed!.Any(w => w.Universe == line && w.Through > 0));
+                    Assert.Contains(host.Service.Registry()!.Incursions!.Weighed!, w => w.Universe == line && w.Through > 0);
                     host.Accept(directory);
-                    Calm(6);
                 }
-                else Calm(7);
+                Calm(6);
                 var record = host.Service.Registry()!.Incursions!.Records.Single();
                 host.Enter(line);
                 return (Math.Round(record.Mended, 6), host.Service.Registry()!.Journal.Count(e => e.Kind == "incursion.mended"), host.World.CurrentDate.TotalMilliseconds, WorldSnapshot.CanonicalHash(host.World));

@@ -24,10 +24,10 @@ O tempo cura a fronteira (`RecoverPerYear`). Cada universo tem no máximo uma in
 | Contato | 10 | uma região se sobrepõe: casas caem, alguém acorda do outro lado |
 | Sobreposição | 10 | a região cresce, há incêndio; soltar agora deixa cicatriz |
 
-- O medroso sai da região na folga e não volta; o curioso vai olhar, e o que ele aprende tira um pouco da força.
+- O medroso sai da região na folga e não volta; o curioso vai olhar, e o que ele aprende tira um pouco da força. A criança não vai sozinha, e quem cuida de um doente, de um idoso ou, sozinho, de uma criança fica com ele.
 - Casa que cai usa a mesma regra do impacto e do terremoto do céu: ferido, morto e sem-teto são de verdade.
 - Quem está no contato pode passar a pé para o outro universo, sem poder e sem rolagem. Isso vem antes de qualquer [passagem em etapas](timelines-passages.md): em cima da
-  fenda não se prepara nem se paga. A fenda também leva gente, uma de cada vez; nunca quem alguém conduz.
+  fenda não se prepara nem se paga. A fenda também leva gente, uma de cada vez: quem entra nela andando, nunca quem alguém conduz, o preso, o cativo, o caído ou o acamado.
 - Os mundos se tocam em chão firme perto do centro: nunca na água, numa encosta ou numa mina.
 
 ![O céu da rua em cada etapa, de dia, à tarde e à noite, e os três fins](../media/incursion-sky.webp)
@@ -46,7 +46,8 @@ não couber, a colisão espera (`waiting`, com `daysLeft` até ela e `owing` enq
 Nos últimos `Debt.LeadDays` (4) dias, a reta final, ele é montado antes de ter o que viver, sem que a virada espere, e fica montado (até 2 mundos); em que dia vive cada fatia não muda. É também o prazo de um fim pedido.
 O aberto anda mais devagar enquanto a fatia vive ao lado (40 ms por hora; da metade do dia em diante, até 120 se ela ainda corre; numa máquina em que ela não cabe no dia, até 200 em todas) e só a última hora do dia espera por ela. A virada do dia é gravada uma vez, no save do dia: o
 registro aprende quem atravessou, e a fatia começa, quando esse save entra no banco.
-Pedir o começo, o remendo ou o fim de uma colisão espera o save em curso sem parar o relógio. Se o banco recusar um save, o mundo se grava de novo em dois segundos: o que se pediu não se perde.
+Pedir o começo, o remendo ou o fim de uma colisão espera o save em curso sem parar o relógio. Se o banco recusar um save, o mundo se grava de novo em dois segundos: o que se pediu não se perde. O parado
+que não se gravou revive o dia: cada ato sobre a fronteira tem número (`Acts`), e o registro (`Weighed`) o conta uma vez só.
 Quem deve mais que `Debt.MaxDays` só colide se não houver outro par.
 
 ## Como acaba
