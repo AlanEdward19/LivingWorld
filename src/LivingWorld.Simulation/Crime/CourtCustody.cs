@@ -135,7 +135,11 @@ internal static class CourtCustody
     internal static void Vanished(WorldState world, TickContext ctx, Npc npc)
     {
         if (world.Crime is not { AnyHeld: true } ledger) return;
-        if (ledger.CaptivityOf(npc.Id.Value) is { } captive) Kidnapping.Escape(world, ctx, captive, npc);
+        if (ledger.CaptivityOf(npc.Id.Value) is { } captive)
+        {
+            captive.Wards = null; // #201: ele escapou para longe, e não para casa: a criança fica com quem a acolheu
+            Kidnapping.Escape(world, ctx, captive, npc);
+        }
         if (ledger.Court is not { } court || court.CustodyOf(npc.Id.Value) is not { } held) return;
         if (held.Kind == CustodyKind.Hidden)
         {

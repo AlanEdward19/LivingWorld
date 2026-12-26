@@ -127,6 +127,24 @@ public static class ChildCare
             PickUp(world, finder, [.. finder.Arms?.Children ?? [], child.Id.Value], (finder.Arms?.Grams ?? 0) + GramsOf(world, rules, child), now);
     }
 
+    /// <summary>Uma família chega junta a um lugar que não é a casa dela (outro universo, #691): a que ainda não anda vai nos braços de quem pode levá-la. Sem
+    /// ninguém que possa, fica só ali, até alguém achar.</summary>
+    internal static void Regroup(WorldState world, IReadOnlyList<Npc> family, long now)
+    {
+        if (RulesOf(world) is not { } rules) return;
+        foreach (var child in family)
+        {
+            if (!child.IsAlive || child.CarriedBy is not null || child.AgeYears(world.CurrentDate) >= rules.WalksFromAgeYears || HomeOf(world, child) is not { IsHomeless: false } || IsHome(world, child)) continue;
+            Npc? best = null;
+            foreach (var npc in family)
+                if (npc.Id != child.Id && npc.IsAlive && npc.Household == child.Household && npc.AgeYears(world.CurrentDate) >= rules.CarrierFromAgeYears && npc.ControlledAction is null
+                    && (npc.Arms?.Children.Count ?? 0) < rules.MaxPerCarrier && !HouseholdCare.IsDependent(world, npc.Id) && !SickBehavior.IsBedridden(world, npc.Id)
+                    && (best is null || (npc.Arms?.Grams ?? 0) < (best.Arms?.Grams ?? 0))) best = npc;
+            if (best is not null) Lift(world, best, child, now);
+            else StrandedChildren.Open(world, child, (family.FirstOrDefault(n => n.Id != child.Id) ?? child).Id.Value, now);
+        }
+    }
+
     /// <summary>Põe no chão só esta: o peso dela sai dos braços.</summary>
     internal static void SetDown(WorldState world, Npc carrier, Npc child)
     {

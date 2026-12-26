@@ -163,6 +163,8 @@ public sealed class CourtshipSystem : ISimulationSystem
             var patience = PatienceOf(world);
             long next = patience.Enabled ? (long)patience.ReviewDays * world.Calendar.HoursPerDay : world.Calendar.HoursPerMonth;
             long until;
+            if (a.IsAway) EngagementPatience.Pause(a); // o relógio de quem está fora não anda
+            if (b.IsAway) EngagementPatience.Pause(b);
             if (waiting is null)
             {
                 EngagementPatience.Pause(a);

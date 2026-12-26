@@ -121,6 +121,7 @@ public class LifeOffers955Tests
         LifeOffers.Agree(w, me, LifeOfferActs.Child, her.Id.Value, 0, 0, arm.Ctx.CurrentTick + 9999);
         var proposal = w.LifeOffers!.Open.First(o => o.Kind == LifeOfferActs.Marriage);
         var gone = asked ? me : her;
+        gone.SetEngagement(new(asked ? her.Id.Value : me.Id.Value, SeenTick: arm.Ctx.CurrentTick)); // esperava quando partiu
         LivingWorld.Simulation.Multiverse.Crossing.Leave(w, arm.Ctx, gone, 77);
 
         Assert.Empty(w.LifeOffers!.Open);
@@ -134,6 +135,7 @@ public class LifeOffers955Tests
         courtship.HandleEvent(w, arm.Ctx, arm.Ctx.ScheduleEvent(arm.Ctx.CurrentTick, CourtshipSystem.SystemName, pair));
         Assert.True(me.Spouse is null && her.Spouse is null);
         Assert.Equal(gone.Id, (asked ? her : me).CourtingWith); // ainda espera
+        Assert.Equal(0, gone.Engagement!.SeenTick); // para quem está fora o tempo de espera não corre
         var patience = LivingWorld.Domain.Population.Family.EngagementRules.Default; // #1186: a mesma paciência, degrau por degrau, sem perguntar nada a quem não está
         for (int days = 0; me.CourtingWith is not null && days < (patience.MaxMonths + 6) * w.Calendar.DaysPerMonth; days += patience.ReviewDays)
         {

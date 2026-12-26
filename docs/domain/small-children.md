@@ -33,6 +33,9 @@
   pergunta antes, 24 h (`StrangerHours`). Sem adulto, a casa que já acolheu os irmãos, ou quem a acolheria hoje; senão, o teto de quem
   achou. Ela só muda de família ao chegar; até lá, a regra dos órfãos não a toca. Quando a mãe volta da cadeia ou
   do cativeiro, vai buscá-la e a traz nos braços (ou alguém por perto a leva).
+- **Outro universo (#691).** Quem parte deixa a que levava com alguém da casa; a que ele achou na rua fica ali, à espera de outro. A família que
+  foge junta chega com ela nos braços de um dos seus até a casa nova. A fenda não leva quem tem uma criança nos braços, nem o único adulto que
+  está de fato em casa. Quem escapa do cativeiro por uma passagem não tira a criança de quem a acolheu.
 - **O jogador** vê "Criança sozinha" ao alcance da mão e escolhe levá-la, e na casa dela escolhe entregá-la. Enquanto não sabe
   de quem ela é, "Entregar" aparece em qualquer casa alheia e diz por que ainda não pode. Quem ia buscá-la e passa a ser
   conduzido já não vai, e outro pode ir; se já a levava, ela segue nos braços dele.

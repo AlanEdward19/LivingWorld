@@ -21,7 +21,7 @@ internal static class TravelerBody
     [
         nameof(Npc.Household), nameof(Npc.HomelessSince), nameof(Npc.Spouse), nameof(Npc.CourtingWith), nameof(Npc.Union), nameof(Npc.Employer),
         nameof(Npc.Mentor), nameof(Npc.LastJobChangeTick), nameof(Npc.PlayerCharacterOf), nameof(Npc.PresumedDeadAtTick), nameof(Npc.Inheritance),
-        nameof(Npc.MaterializedAtTick),
+        nameof(Npc.MaterializedAtTick), nameof(Npc.Service), nameof(Npc.Engagement),
     ];
 
     /// <summary>O instante que ele vivia: ação, trajeto, combate e quem o conduzia.</summary>
@@ -32,6 +32,7 @@ internal static class TravelerBody
         nameof(Npc.StepReadyAtMs), nameof(Npc.Fine), nameof(Npc.JumpUntilMs), nameof(Npc.Combat), nameof(Npc.BodyTask), nameof(Npc.UseQueue),
         nameof(Npc.Interior), nameof(Npc.ControllerId), nameof(Npc.ControlledAction), nameof(Npc.ControlledPowerId), nameof(Npc.ControlMode),
         nameof(Npc.Captive), nameof(Npc.Will), nameof(Npc.DisappearedAtTick), nameof(Npc.AwaySinceMs), nameof(Npc.ArrivedAtTick), nameof(Npc.Wallet),
+        nameof(Npc.Arms), nameof(Npc.CarriedBy),
     ];
 
     internal static JsonObject Of(Npc npc) => JsonSerializer.SerializeToNode(npc, WorldSnapshot.SnapshotJsonOptions)!.AsObject();
@@ -67,6 +68,13 @@ internal static class TravelerBody
         {
             var known = left?[parent] ?? (body[parent]?["Value"] is { } id && samePerson(id.GetValue<long>()) is { } same ? Json(new NpcId(same)) : null);
             body[parent] = known?.DeepClone();
+        }
+        var rearedBy = left?[nameof(Npc.SocialFather)] ?? body[nameof(Npc.SocialFather)]; // #173: quem o cria, pela mesma conta
+        body.Remove(nameof(Npc.SocialFather));
+        if (rearedBy?.DeepClone() is JsonObject reared && (left?[nameof(Npc.SocialFather)] is not null ? reared["Father"]!.GetValue<long>() : samePerson(reared["Father"]!.GetValue<long>())) is { } raises)
+        {
+            reared["Father"] = raises;
+            body[nameof(Npc.SocialFather)] = reared;
         }
         if (body["Reproduction"]?["Pregnancy"] is JsonObject pregnancy && pregnancy["FatherId"] is { } father)
             pregnancy["FatherId"] = samePerson(father.GetValue<long>()) ?? Nobody;

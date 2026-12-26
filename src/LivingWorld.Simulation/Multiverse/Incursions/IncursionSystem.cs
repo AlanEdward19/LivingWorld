@@ -233,11 +233,11 @@ public sealed class IncursionSystem : ISimulationSystem
     internal static bool Drifts(WorldState world, Npc npc)
     {
         if (!Walks(world, npc)) return false;
-        if (npc.ControllerId is not null || npc.PlayerCharacterOf is not null || npc.AgeYears(world.CurrentDate) < WandersFromYears) return false;
+        if (npc.ControllerId is not null || npc.PlayerCharacterOf is not null || npc.Arms is not null || npc.AgeYears(world.CurrentDate) < WandersFromYears) return false; // #201: nem quem tem uma criança nos braços
         return !world.Multiverse!.Requests.Any(r => r.Npc == npc.Id) && !AloneWithChild(world, npc);
     }
 
-    /// <summary>É o único adulto de uma casa com criança: ir embora a deixaria sozinha.</summary>
+    /// <summary>É o único adulto de uma casa com criança: ir embora a deixaria sozinha. Quem está preso ou em cativeiro não está lá para ficar com ela.</summary>
     internal static bool AloneWithChild(WorldState world, Npc npc)
     {
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } home) return false;
@@ -245,7 +245,7 @@ public sealed class IncursionSystem : ISimulationSystem
         foreach (var member in home.Members)
         {
             if (member == npc.Id || world.FindNpc(member) is not { IsAlive: true } other) continue;
-            if (world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) == LifeStage.Child) child = true; else otherAdult = true;
+            if (world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) == LifeStage.Child) child = true; else otherAdult |= !world.IsTakenAway(member);
         }
         return child && !otherAdult;
     }

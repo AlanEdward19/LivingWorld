@@ -380,6 +380,12 @@ public sealed class ServiceSystem : ISimulationSystem
         if (!home.IsEmpty) Dismiss(world, ctx, home, "casa-acabou");
     }
 
+    /// <summary>Voltou ao mundo: os meses fora não rendem soldada, como os de quem está preso.</summary>
+    internal static void SkipAway(Npc npc, long now, long awayMs)
+    {
+        if (npc.Service is { } state) npc.SetService(state with { PaidUntilTick = Math.Min(now, state.PaidUntilTick + awayMs / WorldMillis.PerHour) });
+    }
+
     /// <summary>Encerra o contrato sem mudar ninguém de casa (quem casa ou parte já tem para onde ir).</summary>
     internal static void Close(WorldState world, TickContext ctx, Npc npc, string why)
     {

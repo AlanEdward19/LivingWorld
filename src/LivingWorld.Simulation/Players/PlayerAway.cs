@@ -29,6 +29,8 @@ public static class PlayerAway
         PlayerCommands.StopOnPossession(world, npc); // para o que fazia, como no sumiço
         PossessionContest.End(world, npc, ctx.CurrentTick);
         LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201: sai do jogo ou atravessa: a pequena fica com alguém
+        if (npc.CarriedBy is not null) LivingWorld.Simulation.Population.Family.ChildCare.Release(world, npc); // e a que atravessa já não pesa a quem a levava
+        if (world.Stranded is not null) LivingWorld.Simulation.Population.Family.StrandedChildren.Forget(world, npc); // nem é procurada aqui
         Objects.DailyCar.Lose(world, ctx, npc); // #296: o carro fica onde ele o deixou
         npc.LeaveWorld(world.CurrentDate.TotalMilliseconds, ctx.CurrentTick);
         world.AliveNpcIndex.OnDied(npc);
@@ -49,8 +51,7 @@ public static class PlayerAway
     {
         long away = npc.ReturnToWorld(world.CurrentDate.TotalMilliseconds);
         world.AliveNpcIndex.OnBorn(npc);
-        if (npc.Service is { } service) // #192: os meses fora não rendem soldada, como os de quem está preso
-            npc.SetService(service with { PaidUntilTick = Math.Min(ctx.CurrentTick, service.PaidUntilTick + away / LivingWorld.Domain.Shared.WorldMillis.PerHour) });
+        LivingWorld.Simulation.Population.Family.ServiceSystem.SkipAway(npc, ctx.CurrentTick, away); // #192
         PowerAbsence.Return(world, ctx, npc, away);
         LivingWorld.Simulation.Multiverse.Passages.Resume(world, ctx, npc);
         LivingWorld.Simulation.Multiverse.LostInTime.LiveADay(world, ctx, npc); // #1167: o dia que faltava viver aqui recomeça
