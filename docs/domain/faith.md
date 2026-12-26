@@ -8,8 +8,9 @@
 ## A fé de cada um (`Faith`, 0 a 100)
 `base` + o caráter (`traits`: peso × (traço − 50)/50) + a idade (`perYear` acima de `fromAge`) + um sorteio fixo da
 pessoa (`jitter`) + o que ela viveu. O vivido (`practices`: uso, passatempo ou interação → pontos; `witness`: ver um dom;
-`relief`: ser aliviada por um) volta `driftPerDay` pontos por dia ao que o caráter pede. `levels` dá o nome de cada faixa
-na tela. O salvo guarda só o deslocamento (`Faith.Shifts`) e a conta das práticas (`Faith.Tally`); a volta é lida, sem custo por tick.
+`relief`: ser aliviada por um) volta `driftPerDay` pontos por dia ao que o caráter pede, e cada prática rende menos quanto mais a
+pessoa já se deslocou no mesmo sentido, até nada em `shiftMax` (15): rezar todo dia mantém a fé, não leva todos ao teto. `levels` dá o nome de cada faixa
+na tela. O salvo guarda só o deslocamento (`Faith.Shifts`) e a conta das práticas (`Faith.Tally`); a volta é lida, sem custo por tick. Quem morre sai dos deslocamentos.
 
 ## O que a fé muda (consumidores)
 | Onde | Como |
@@ -29,17 +30,19 @@ da semana) e `hour` (`above` até antes de `below`).
 pelo mesmo caminho do posto de saúde (uma vez por doença), pede o corpo do outro ao alcance do braço, custa sono e fome de
 quem benze e descansa 12 h. Não substitui o médico nem o remédio. Usado em quem está são, falha sem cobrar.
 - **Raro e herdado**: alelo dominante, 1% na população. Quem o cenário dota (`AuthoredHouseholds[].Members[].Powers`: Marina e
-  Dona Lúcia) recebe o genótipo que o explica e o passa a cerca de metade dos filhos.
+  Dona Lúcia) recebe o genótipo que o explica e o passa a cerca de metade dos filhos. O poder que vem de um objeto não muda os genes.
 - **`gift`** numa interação social: `power`, `by` (`actor` oferece, `target` é procurado), `will` (a vontade de quem começa, nos
   termos da aceitação, sorteada uma vez por doença e par), `feltAbove` (o peso do sintoma), `visitM` e `texts` (os motivos).
 - **Oferecer** (`bless`): quem tem o dom e vê um doente ao alcance. **Pedir** (`ask-blessing`): o doente em casa que quer sai
-  para a casa de quem o tem, a até `visitM` metros, como visita com motivo; quem atende é quem ele procura.
+  para a casa de quem o tem, a até `visitM` metros, como visita com motivo; quem atende é quem ele procura. Recebida a bênção (ou sem ela),
+  o doente vai embora: não faz sala nem fica para a conversa de visita.
 
 ## O jogador
 A mesma regra e o mesmo menu: "Benzer" e "Pedir a bênção" só aparecem quando um dos dois tem o dom, com o motivo quando não
 vale ("não está doente", "ainda se recupera", "está sem forças"). Vale também o painel de poderes, mirando a pessoa. "Rezar"
 está no menu da cadeira. A ficha do NPC e o painel de metas mostram a fé e o dom com a recarga (`faith` nas duas respostas).
-Ninguém gasta o dom do corpo que um jogador conduz: a campainha diz a que a visita veio, e é ele quem escolhe.
+O corpo conduzido só benze por ordem do jogador: a campainha diz a que a visita veio, e é ele quem escolhe (a visita espera
+`ringWaitMin`). No corpo possuído com o livre-arbítrio ligado, o motor o faz benzer como a qualquer NPC; o personagem próprio, nunca.
 
 A mesma conta (`FaithMechanic.AweOf`, de 0,5 a 1,5) pesa na admiração por um dom e na crença em possessão (`PossessionWitness.Belief`, #208).
 

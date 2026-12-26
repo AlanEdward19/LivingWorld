@@ -214,14 +214,14 @@ public static class HomeFreight
             if (p.Where != "shop" || p.ReadyAtMs > world.CurrentDate.TotalMilliseconds) return HomeCommands.Refuse(p.Where == "shop" ? "a loja ainda está fazendo esse móvel" : "esse móvel não está na loja");
             if (HomeCommands.Shop(world, home) is not { } shop || !AtShop(world, npc, shop, haul)) return HomeCommands.Refuse("chegue até a loja para levar o móvel");
             var name = Name(catalog, p.Id);
-            var hands = building.Edit!.Parcels.Any(o => o.Where == "hands" && (o.Carrier == npc.Id.Value || o.Helper == npc.Id.Value));
+            var hands = building.Edit!.Parcels.Any(o => o.CarriedBy(npc.Id.Value));
             if (hands) return HomeCommands.Refuse("as mãos já estão ocupadas com outro móvel");
             var (kg, liters) = Heft(haul, p);
             Npc? helper = null;
             if (helped)
             {
                 helper = world.AliveNpcIndex.Alive.Where(o => o.Id != npc.Id && o.Household == npc.Household && o.AgeYears(world.CurrentDate) >= HelperMinAge && AtShop(world, o, shop, haul)
-                    && !building.Edit.Parcels.Any(x => x.Where == "hands" && (x.Carrier == o.Id.Value || x.Helper == o.Id.Value))).OrderBy(o => o.Id.Value).FirstOrDefault();
+                    && !building.Edit.Parcels.Any(x => x.CarriedBy(o.Id.Value))).OrderBy(o => o.Id.Value).FirstOrDefault();
                 if (helper is null) return HomeCommands.Refuse("ninguém da casa está na loja para ajudar a carregar");
             }
 
@@ -229,18 +229,18 @@ public static class HomeFreight
             if (kg > haul.Hands.MaxKg * factor || liters > haul.Hands.MaxLiters * factor)
                 return HomeCommands.Refuse(string.Create(CultureInfo.InvariantCulture, $"{name} pesa {kg:0.#} kg e ocupa {liters:0} L: nas mãos só vão {haul.Hands.MaxKg * factor:0.#} kg e {haul.Hands.MaxLiters * factor:0} L; leve de carro{(helped ? "" : ", com ajuda")} ou peça a entrega"));
             if (!commit) return HomeCommands.Ok(0, 0, helped ? $"Levar {name} com {helper!.Name}" : $"Levar {name} nas mãos");
-            Update(world, building, p, p with { Where = "hands", Carrier = npc.Id.Value, Helper = helper?.Id.Value ?? 0 });
+            Update(world, building, p, p with { Where = "hands", Carrier = npc.Id.Value, Helper = helper?.Id.Value ?? 0, HelperZero = helper is { Id.Value: 0 } ? true : null });
             return HomeCommands.Ok(0, 0, helped ? $"{name} nas mãos de vocês dois: levem até em casa" : $"{name} nas mãos: leve até em casa");
         });
 
     private static Result<HomeOutcome> Drop(WorldState world, Npc npc, Building building, ObjectCatalog catalog, HomeHaul haul, int seq, bool commit) =>
         WithParcel(building, seq, p =>
         {
-            if (p.Where != "hands" || (p.Carrier != npc.Id.Value && p.Helper != npc.Id.Value)) return HomeCommands.Refuse("você não está levando esse móvel");
+            if (!p.CarriedBy(npc.Id.Value)) return HomeCommands.Refuse("você não está levando esse móvel");
             if (!AtHome(world, npc, building, haul)) return HomeCommands.Refuse("deixe o móvel em casa: ainda não chegou");
-            if (p.Helper > 0 && world.FindNpc(new NpcId(p.Helper == npc.Id.Value ? p.Carrier : p.Helper)) is { } other && !AtHome(world, other, building, haul)) return HomeCommands.Refuse($"{other.Name} ainda não chegou em casa com o móvel");
+            if (p.HelperId is { } helper && world.FindNpc(new NpcId(helper == npc.Id.Value ? p.Carrier : helper)) is { } other && !AtHome(world, other, building, haul)) return HomeCommands.Refuse($"{other.Name} ainda não chegou em casa com o móvel");
             if (!commit) return HomeCommands.Ok(0, 0, $"Deixar {Name(catalog, p.Id)} no depósito");
-            Update(world, building, p, p with { Where = "depot", Carrier = 0, Helper = 0 });
+            Update(world, building, p, p with { Where = "depot", Carrier = 0, Helper = 0, HelperZero = null });
             return HomeCommands.Ok(0, 0, $"{Name(catalog, p.Id)} no depósito da casa");
         });
 
@@ -273,7 +273,7 @@ public static class HomeFreight
     private static bool CanLift(WorldState world, Npc o, Npc npc, Building building) =>
         o.Id != npc.Id && o.IsAlive && o.ControllerId is null && o.AgeYears(world.CurrentDate) >= HelperMinAge && o.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep && !Fainting.Holds(o)
         && (o.BodyTask is null or { Auto: true } || o.BodyTask is { Action: HomeHaulTrip.RideAction } ride && ride.Building == building.Id.Value)
-        && !building.Edit!.Parcels.Any(x => x.Where == "hands" && (x.Carrier == o.Id.Value || x.Helper == o.Id.Value));
+        && !building.Edit!.Parcels.Any(x => x.CarriedBy(o.Id.Value));
 
     /// <summary>#503: o ajudante de quem carrega o carro na loja: alguém da casa ali (primeiro a carona desta ida), senão um empregado da loja ali (o vendedor). Em casa (<paramref name="shop"/> nulo), só alguém da casa:
     /// o vendedor não sai da loja para descarregar na casa do freguês.</summary>
@@ -347,7 +347,7 @@ public static class HomeFreight
         if (HomeCommands.Shop(world, home) is not { } shop) return HomeCommands.Refuse("não há loja de móveis no bairro");
         var carCell = CarCell(world, building);
         if (Cheb(PlayerGround.PoseOf(world, npc), carCell) > ReachCells(world, haul)) return HomeCommands.Refuse("o carro está longe de você");
-        if (building.Edit?.Parcels.Any(o => o.Where == "hands" && (o.Carrier == npc.Id.Value || o.Helper == npc.Id.Value)) == true) return HomeCommands.Refuse("guarde o móvel no porta-malas antes de dirigir");
+        if (building.Edit?.Parcels.Any(o => o.CarriedBy(npc.Id.Value)) == true) return HomeCommands.Refuse("guarde o móvel no porta-malas antes de dirigir");
         CellCoord target;
         if (to == "shop") target = ShopFront(world, shop).Park;
         else if (to == "home" && FrontOf(world, building) is { } front) target = front.Park;
@@ -432,9 +432,9 @@ public static class HomeFreight
         if (world.ObjectCatalog?.Home?.Haul is not { } haul || npc.Household is not { } h || world.FindHousehold(h)?.Dwelling is not { } dwelling
             || world.FindBuilding(dwelling)?.Edit is not { Parcels.Count: > 0 } edit) return 1.0;
         foreach (var p in edit.Parcels)
-            if (p.Where == "hands" && (p.Carrier == npc.Id.Value || p.Helper == npc.Id.Value))
+            if (p.CarriedBy(npc.Id.Value))
             {
-                double share = Heft(haul, p).Kg / (p.Helper > 0 ? 2 : 1);
+                double share = Heft(haul, p).Kg / (p.HelperId is null ? 1 : 2);
                 return 1.0 + haul.Hands.SlowPercent / 100.0 * Math.Min(1.0, share / haul.Hands.MaxKg);
             }
 
@@ -493,7 +493,7 @@ public static class HomeFreight
     public static long TravelMs(WorldState world, HomeHaul haul, int cells) => Math.Max(1000, (long)(cells * world.Players.CellM / haul.Delivery.Mps * 1000));
 
     /// <summary>A rota do entregador de uma soleira a outra pela regra do chão do passo do jogador (a mesma busca do <c>Approach</c>); nula sem caminho.</summary>
-    public static List<CellCoord>? Path(WorldState world, Npc walker, CellCoord from, CellCoord to, IReadOnlySet<CellCoord>? blocked = null)
+    public static List<CellCoord>? Path(WorldState world, Npc walker, CellCoord from, CellCoord to, IReadOnlySet<CellCoord>? blocked = null, int maxSteps = int.MaxValue)
     {
         if (from == to) return [];
         var cache = _spots ?? []; // a tabela é a da busca anterior, vazia
@@ -505,7 +505,7 @@ public static class HomeFreight
             return spot;
         }
 
-        var path = blocked is null ? PlayerWalk.Route(world, walker, 0, from, to, At) : PlayerWalk.Route(world, walker, 0, from, to, At, blocked);
+        var path = blocked is null && maxSteps == int.MaxValue ? PlayerWalk.Route(world, walker, 0, from, to, At) : PlayerWalk.Route(world, walker, 0, from, to, At, blocked, maxSteps);
         cache.Clear(); // não segura os prédios do mundo que acabou
         _spots = cache;
         return path;
