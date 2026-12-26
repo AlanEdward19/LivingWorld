@@ -44,6 +44,8 @@ está no menu da cadeira. A ficha do NPC e o painel de metas mostram a fé e o d
 O corpo conduzido só benze por ordem do jogador: a campainha diz a que a visita veio, e é ele quem escolhe (a visita espera
 `ringWaitMin`). Com o livre-arbítrio ligado, o motor o faz benzer como a qualquer NPC.
 
+A mesma conta (`FaithMechanic.AweOf`, de 0,5 a 1,5) pesa na admiração por um dom e na crença em possessão (`PossessionWitness.Belief`, #208).
+
 ## Catálogo que acrescenta
 - `ObjectUses` (objeto → usos): soma usos a um móvel que o mundo já tem, sem redeclará-lo; sem o móvel, nada.
 - `Extraordinary` num catálogo de `CatalogExtends`: sem bloco no cenário vale o do catálogo; com ele, entram só os poderes e as

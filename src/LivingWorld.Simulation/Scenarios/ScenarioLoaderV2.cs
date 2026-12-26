@@ -28,6 +28,9 @@ public static class ScenarioLoaderV2
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };
 
+    private static System.Text.Json.Nodes.JsonNode? Named(System.Text.Json.Nodes.JsonNode? node, string key) => // o bloco Players não distingue maiúsculas
+        (node as System.Text.Json.Nodes.JsonObject)?.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase)).Value;
+
     /// <param name="progress">AD-175: avisado com cada etapa de <see cref="ScenarioLoadStages"/> ao começá-la; só informa
     /// (a tela de carregamento do cliente), não muda nada no mundo nem na ordem do que é montado.</param>
     /// <param name="names">#732: recebe os nomes que o cenário declara e diz quais o mundo guarda (os que o período dele não tem). Nulo: não guarda nenhum.</param>
@@ -182,16 +185,31 @@ public static class ScenarioLoaderV2
         if (System.Text.Json.Nodes.JsonNode.Parse(json)?["Players"] is { } playersNode)
         {
             var players = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.PlayerRules>(playersNode, PlayersJson);
+            // #208: a crença saiu daqui para a cultura; o número antigo não some calado
+            if (Named(Named(playersNode, "Possession"), "Belief") is not null)
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Possession.Belief: não existe mais; declare a crença em CultureValues (alvo {LivingWorld.Domain.Cultures.CultureTargets.PossessionBelief})");
             if (players is { Possession: null })
                 return Result<(WorldState, WorldClock)>.Fail("Players.Possession: não pode ser nulo; tire o campo para o padrão");
             if (players?.Possession.Knowledge?.Validate() is { IsSuccess: false } invalid) // #209
                 return Result<(WorldState, WorldClock)>.Fail(invalid.Error!);
             if (players?.Possession.Mind?.Validate() is { IsSuccess: false } mute) // #207
                 return Result<(WorldState, WorldClock)>.Fail(mute.Error!);
+            if (players?.Possession.Rite?.Validate(id => world.PopulationCatalog.IsValidProfession(new LivingWorld.Domain.Population.ProfessionType(id)), id => world.Map.Catalog.IsValidResource(new LivingWorld.Domain.Geography.ResourceType(id)), ScenarioRunner.DefaultSkillsRules.Cap) is { } badRite)
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Possession.Rite.{badRite}");
             if (players?.Possession.PursuitMinutesValue is < 1 or > 60) // #954
                 return Result<(WorldState, WorldClock)>.Fail("Players.Possession.PursuitMinutesValue: deve ficar entre 1 e 60");
             if (players?.Possession.SightingMinutesValue is < 1 or > 1440) // #1059
                 return Result<(WorldState, WorldClock)>.Fail("Players.Possession.SightingMinutesValue: deve ficar entre 1 e 1440");
+            if (players is { Time.EarlyNeedDeficit: { } early } && (early < 1 || early > players.Time.CriticalNeedDeficit)) // #1187
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Time.EarlyNeedDeficit: deve ficar entre 1 e {players.Time.CriticalNeedDeficit} (CriticalNeedDeficit)");
+            if (players?.Time.EarlyColdNightC is { } chill && !(chill >= 0 && chill <= 30)) // #1187
+                return Result<(WorldState, WorldClock)>.Fail("Players.Time.EarlyColdNightC: deve ficar entre 0 e 30 °C");
+            if (players?.Offers?.Problem() is { } unfair) // #955
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Offers.{unfair}");
+            if (players?.Impact?.Validate() is { } unfit) // #1191
+                return Result<(WorldState, WorldClock)>.Fail(unfit);
+            if (players?.Fast?.Validate(players.Impact is not null) is { } wrong) // #1163
+                return Result<(WorldState, WorldClock)>.Fail(wrong);
             world.UsePlayers(players);
         }
 
@@ -284,9 +302,16 @@ public static class ScenarioLoaderV2
 
         // As oficinas autoradas ocupam o terreno ANTES das casas semeadas: com a população já assentada o mapa pequeno
         // (presets 10x10 e 20x20) não tinha mais célula livre e o cenário falhava com "nenhuma célula livre".
+        var raised = new Dictionary<InitialWorkplace, Building>(ReferenceEqualityComparer.Instance);
+        foreach (var workplace in definition.Economy.Workplaces.Where(w => w.Plan is not null)) // #46: o desenho tem o lugar dele antes de os outros procurarem o seu
+        {
+            var building = WorkplacePlacer.RaiseDrawn(world, workplace);
+            if (!building.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(building.Error!);
+            raised[workplace] = building.Value!;
+        }
         foreach (var workplace in definition.Economy.Workplaces)
         {
-            var placed = WorkplacePlacer.Place(world, workplace);
+            var placed = WorkplacePlacer.Place(world, workplace, raised.GetValueOrDefault(workplace));
             if (!placed.IsSuccess)
                 return Result<(WorldState, WorldClock)>.Fail(placed.Error!);
         }
@@ -337,6 +362,7 @@ public static class ScenarioLoaderV2
             powerIds: definition.Extraordinary.Descriptors.Select(d => d.Id).ToList());
         if (!authoredResult.IsSuccess)
             return Result<(WorldState, WorldClock)>.Fail(authoredResult.Error!);
+        int authoredIndex = 0;
         var gifted = new List<(NpcId Id, IReadOnlyList<string> Powers)>(); // #825
         foreach (var family in authoredResult.Value!)
         {
@@ -346,8 +372,10 @@ public static class ScenarioLoaderV2
             if (home is null)
                 return Result<(WorldState, WorldClock)>.Fail(
                     $"AuthoredHouseholds: o assentamento '{family.Settlement ?? "inicial"}' não tem cidade no cenário");
+            var drawnLot = DrawnPlanRules.HomeLot(world, home, family, $"AuthoredHouseholds[{authoredIndex++}]"); // #46
+            if (!drawnLot.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(drawnLot.Error!);
             long firstId = world.NextNpcId;
-            PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home);
+            PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home, drawnLot.Value);
             for (int i = 0; i < family.Members.Count; i++) // os ids seguem a ordem da lista
                 if (family.Members[i].Powers is { Count: > 0 } powers) gifted.Add((new NpcId(firstId + i), powers));
             // #258: quem o cenário põe já empregado (o comerciante do mercado) começa na folha do local; os outros procuram emprego
@@ -374,6 +402,10 @@ public static class ScenarioLoaderV2
         foreach (var workplace in world.Workplaces)
             if (workplace.Owner is { } owner && world.FindNpc(owner) is null)
                 return Result<(WorldState, WorldClock)>.Fail($"Workplaces[].Owner: NPC {owner.Value} não existe no cenário");
+        foreach (var drawn in raised.Values) // #46: só com as casas e a gente no lugar se sabe até onde a cidade vai
+            if (LivingWorld.Simulation.Cities.DrawnPlanRules.ReachError(
+                    world, world.FindActiveCity(drawn.City)!, drawn.Shape!.Value.Plan!, drawn.Position!.Value, drawn.Orientation ?? 0, drawn.Id) is { } far)
+                return Result<(WorldState, WorldClock)>.Fail($"Workplaces[].Plan: {far}");
         LivingWorld.Simulation.Economy.WorkplaceOwnership.AssignFoundingMasters(world, definition.Economy.CraftLocationTypeIds);
 
         ExtraordinaryPrevalenceSeeder.Seed(world);

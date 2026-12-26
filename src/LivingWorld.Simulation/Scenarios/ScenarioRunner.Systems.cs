@@ -98,11 +98,14 @@ public static partial class ScenarioRunner
         new TemperatureSeasonSystem(),
         new CropSystem(DefaultSkillsRules),
         new MarketPricingSystem(),
+        new ShopManagementSystem(DefaultSkillsRules), // #170: demissão por encomenda em queda e o salário do mês, antes do giro
         new LivingWorld.Simulation.Economy.Credit.WorkingCapitalSystem(DefaultSkillsRules), // AD-155: giro antes da folha
         new WagePaymentSystem(),
+        new LivingWorld.Simulation.Economy.Circulation.HomeWaresSystem(), // #168: a casa repõe a faca, a panela e a ferramenta de quintal
         new LivingWorld.Simulation.Careers.CareerSystem(), // #263: o turno, o salário do empregador e as contas da casa (só com o bloco Careers e gente no livro)
         new LivingWorld.Simulation.Economy.Credit.CreditSystem(), // AD-155: parcela, calote e falência antes do lucro
         new OwnerDrawSystem(),
+        new LivingWorld.Simulation.Economy.Circulation.CityPurseSystem(), // #168: obra, imposto e partilha do cofre da cidade
         new LivingWorld.Simulation.Economy.Venture.VentureSystem(DefaultSkillsRules), // AD-152: quem abre o próprio negócio
         new LivingWorld.Simulation.Cities.Streets.StreetGroundSystem(), // AD-176: pisoteio, superfície e decisão de calçar
         new LivingWorld.Simulation.Cities.Streets.PavingWorksSystem(), // AD-176: a obra de calçamento
@@ -113,6 +116,7 @@ public static partial class ScenarioRunner
         new CityGrowthSystem(),
         new ConstructionDemandSystem(),
         new ConstructionSystem(),
+        new LivingWorld.Simulation.Economy.Tenure.TenureSystem(), // #171: dono de casa e terra, aluguel, venda e renda
         new MigrationSystem(),
         new EmigrationSystem(), // AD-145: quem não tem lugar vai embora
         new LivingWorld.Simulation.Crime.CrimeSystem(), // AD-150: furto planejado, briga, boato, denúncia e corte
@@ -126,6 +130,8 @@ public static partial class ScenarioRunner
         new LivingWorld.Simulation.Cognition.DeathNews(), // #144: só por evento agendado
         new LivingWorld.Simulation.Multiverse.PassageSystem(), // #1166: a travessia em etapas (só eventos agendados)
         new PossessionSystem(), // AD-197f: a disputa de vontade da posse comum (só eventos agendados)
+        new ImpactSystem(), // #1191: o corpo que um impacto moveu para, é acudido e se levanta (só eventos agendados)
+        new LifeOfferSystem(), // #955: as propostas da vida a quem um jogador conduz (sem jogador, não há livro e nada roda)
         new PlayerWalkSystem(), // #248: o corpo conduzido anda a cada tick fino pelo rumo mantido (só eventos agendados)
         new BodyTaskSystem(), // #243: cortar lenha rende unidade a unidade, no instante em que sai (só eventos agendados)
         chronicles ?? new ChronicleGenerationSystem(),

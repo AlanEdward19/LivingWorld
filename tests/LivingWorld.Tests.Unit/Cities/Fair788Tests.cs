@@ -62,7 +62,7 @@ public class Fair788Tests
                 Assert.Contains(CityProjector.Build(world, npc.City).Value!.Residents, r => r.Id == npc.Id && fair.Stalls.Any(s => s.Cell == r.Location));
             }
 
-            foreach (var npc in world.Npcs.Where(n => n.IsAlive && CareerWork.IsAway(world, n) && !there.Contains(n))) Assert.DoesNotContain(state.Npcs, n => n.Id == npc.Id); // no turno, a caminho ou em outra loja
+            foreach (var npc in world.Npcs.Where(n => n.IsAlive && CareerWork.IsAway(world, n) && !there.Contains(n) && !DailyCar.OnRoad(world, n))) Assert.DoesNotContain(state.Npcs, n => n.Id == npc.Id); // no turno (ao volante na rua, a #296 o mostra), a caminho ou em outra loja
         });
         Assert.True(open > 0 && eight);
         Assert.NotEmpty(seen);

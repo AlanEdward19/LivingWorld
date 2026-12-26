@@ -16,6 +16,7 @@ const SocialMenu := preload("res://Scenes/social_menu.gd")
 const ReelSteps := preload("res://Scenes/dev/reel_steps.gd") ## #591: os passos da gravação de gameplay (rec, cut, snap, orbit...)
 const MultiverseSteps := preload("res://Scenes/multiverse/multiverse_steps.gd") ## #695
 const BankScene := preload("res://Scenes/dev/bank_scene.gd") ## #611: gente na beira do rio (captura e varredura)
+const CarryScene := preload("res://Scenes/dev/carry_scene.gd") ## #47: a multidão do `stress` com peças inventadas
 const TalkProbe := preload("res://Scenes/dev/talk_probe.gd") ## #631: a conversa do corpo medida na tela
 
 
@@ -258,6 +259,64 @@ static func run(app: Node, steps: Array) -> void:
 					eye.look_at_from_position(pose * Vector3(away * 0.35, 1.9, away), pose * Vector3(0, 1.1, 0.2))
 					eye.current = true
 					print("fairview: ", stalls, " compradores=", app.store.npcs.values().filter(func(n): return n.get("target") is Dictionary and n.target.get("kind") == "stall").map(func(n): return [n.get("name"), n.cell]))
+			"streetcar": # #296: `streetcar[:casa[,distância]|wait|go|back]` põe uma câmera (só captura) que segue o carro da casa (sem casa, o 1º que estiver na rua); imprime os carros. `streetcar:off` os esconde (contar desenhos)
+				if arg in ["on", "off"]:
+					app.world_view.cars.visible = arg == "on"
+				elif arg == "go": # o corpo sai de carro para as compras, pela ordem do menu "Sair ▸" (para o `perf` da saída)
+					var trips: Array = (await app.player_hud._reach_entries()).filter(func(e): return e.get("verb") == "errands_menu")
+					var rides: Array = app.player_hud.errand_entries(trips[0]).filter(func(e): return "de carro" in String(e.text)) if not trips.is_empty() else []
+					print("streetcar: ", rides[0].text if not rides.is_empty() else "nenhuma ida de carro", " -> ", await HouseScene.use(app, rides[0]) if not rides.is_empty() else "FALHOU")
+				elif arg == "back": # corre a 60× até perto de um minuto antes de um carro chegar, e volta a 1× (para o `perf` da volta)
+					await app.player_hud.set_speed(60)
+					for i in 6000:
+						if app.store.cars.values().any(func(c): return not c.trip.is_empty() and c.trip.home > app.world_view.npcs.clock.tick and c.trip.home - app.world_view.npcs.clock.tick < 0.025):
+							break
+						await app.get_tree().create_timer(0.05).timeout
+					await app.player_hud.set_speed(1)
+					print("streetcar: volta em (min): ", app.store.cars.values().filter(func(c): return not c.trip.is_empty()).map(func(c): return snappedf((c.trip.home - app.world_view.npcs.clock.tick) * 60.0, 0.1)))
+				else:
+					var layer: Node3D = app.world_view.cars
+					if arg == "wait": # espera (até 5 min reais) um carro andar na rua
+						var clock = app.world_view.npcs.clock
+						for i in 1200: # o admin salta até um carro sair, e de novo aos poucos até perto da volta dele; dali em diante, tempo real
+							var homes: Array = app.store.cars.values().filter(func(c): return not c.trip.is_empty() and c.trip.home > clock.tick).map(func(c): return c.trip.home - clock.tick)
+							if not homes.is_empty() and homes.min() < 0.35:
+								break
+							await app.api.transport.request("POST", "/simulation/accelerate", {"on": true})
+							await app.get_tree().create_timer(0.05).timeout
+							await app.api.transport.request("POST", "/simulation/accelerate", {"on": false})
+							await app.get_tree().create_timer(0.2).timeout
+						print("streetcar: ", app.player_frame.clock_label.text, " voltas em (min): ", app.store.cars.values().filter(func(c): return not c.trip.is_empty()).map(func(c): return snappedf((c.trip.home - clock.tick) * 60.0, 0.1)))
+						await app.player_hud.set_speed(10)
+						for i in 3000:
+							if app.store.cars.values().any(func(c): return not c.trip.is_empty() and c.trip.home > clock.tick and c.trip.home - clock.tick < 0.1): # poucos minutos para a volta (um quadro lento a 10× anda minutos)
+								break
+							await app.get_tree().create_timer(0.05).timeout
+						await app.player_hud.set_speed(1) # a 1× a volta na rua dura uns segundos
+						for i in 3000:
+							if app.store.cars.values().any(func(c): return layer.CarBook.at(c, clock.tick).moving):
+								break
+							await app.get_tree().create_timer(0.05).timeout
+						app.get_tree().create_timer(1.5).timeout.connect(func(): app.get_tree().paused = true) # o desenho para com o carro onde está (só captura)
+						arg = ""
+					var picked := int(arg.get_slice(",", 0)) if arg != "" else -1
+					for id in app.store.cars:
+						var spot: Dictionary = layer.CarBook.at(app.store.cars[id], app.world_view.npcs.clock.tick)
+						print("streetcar: casa %d em %s andando=%s fora=%s ida=%s" % [id, spot.at, spot.moving, spot.away, app.store.cars[id].trip.get("driver", "-")])
+						if picked < 0 and spot.moving:
+							picked = id
+					var car: Node3D = layer.get_node_or_null("Car%d" % picked)
+					if car == null:
+						print("streetcar: nenhum carro na rua")
+					else:
+						var near := float(arg.get_slice(",", 1)) if arg.contains(",") else 3.0
+						var follow: Camera3D = car.get_node_or_null("CarEye")
+						if follow == null:
+							follow = Camera3D.new()
+							follow.name = "CarEye"
+							car.add_child(follow)
+						follow.look_at_from_position(car.to_global(Vector3(near * 0.8, 1.7, -near)), car.to_global(Vector3(0, 0.9, 0)))
+						follow.current = true
 			"zoom":
 				app.rig.zoom_by(float(arg))
 			"yaw":
@@ -856,6 +915,8 @@ static func run(app: Node, steps: Array) -> void:
 			"playermenu": # #1189: abre o menu da pessoa (`playermenu:time` o do relógio)
 				if arg == "time":
 					app.player_menu.open_time()
+				elif arg == "life": # #955: a vida do personagem e as propostas
+					app.player_hud.open_life()
 				else:
 					app.player_menu.open()
 			"ruler": # #535: a régua do tempo como cada modo a mostra (rótulos, degrau marcado, dica); `ruler:open` abre o seletor do observador
@@ -1261,23 +1322,32 @@ static func run(app: Node, steps: Array) -> void:
 					await app.get_tree().process_frame
 				await app.get_tree().create_timer(0.3).timeout
 				print("hover: ", app.hover_text.replace("\n", " | "))
-			"stress", "stress_look":
+			"stress", "stress_look", "stress_carry", "stress_carry_before":
 				if app.banner != null:
 					app.banner.text = "MEDIDA DE DESEMPENHO: pessoas de teste. Isto não é o mundo do jogo."
 					app.banner.visible = true
 				# Carga sintética: N NPCs andando pelo mapa para medir quadros por segundo. `stress_look` dá a cada um
-				# genes de aparência (como um mundo com o bloco Appearance); `stress` mantém o sorteio local de sempre.
+				# genes de aparência (como um mundo com o bloco Appearance); `stress` mantém o sorteio local de sempre. `stress_carry` (#47) dá a cada
+				# um uma peça inventada no tamanho medido, e `stress_carry_before` a mesma peça com a forma genérica de antes.
 				var count := int(arg)
+				var carrying: bool = name.begins_with("stress_carry")
+				if carrying:
+					CarryScene.set_up(app, count, name == "stress_carry_before")
+					await app.get_tree().create_timer(2.0).timeout # a câmera chega e o detalhe de perto liga antes da montagem
 				var mount_clock := FrameClock.new()
 				var rng := RandomNumberGenerator.new()
 				rng.seed = 7
 				for i in count:
 					var cell := Vector2i(rng.randi_range(0, 29), rng.randi_range(0, 29))
+					if carrying:
+						cell = CarryScene.near(cell)
 					var look := {}
 					if name == "stress_look":
 						look = {"skin_tone": rng.randi_range(0, 100), "hair_tone": rng.randi_range(0, 100),
 							"hair_curl": rng.randi_range(0, 100), "build": rng.randi_range(0, 100)}
 					app.store.npcs[100000 + i] = {"id": 100000 + i, "cell": cell, "action": rng.randi_range(0, 7), "city": "", "look": look}
+					if carrying:
+						app.store.npcs[100000 + i]["obs"] = CarryScene.observable(i)
 				app.world_view._rebuild_npcs()
 				# #794: a multidão é montada num quadro só, que pode levar centenas de ms: ele e o primeiro quadro completo dela saem à parte, em
 				# `montagem_ms`. Na média, a montagem parecia queda de FPS (o delta do motor a cortava em 133 ms e a escondia).
@@ -1304,6 +1374,8 @@ static func run(app: Node, steps: Array) -> void:
 							var to_cell := Vector2i(clampi(from_cell.x + rng.randi_range(-1, 1), 0, 29), clampi(from_cell.y + rng.randi_range(-1, 1), 0, 29))
 							app.store.npcs[id].cell = to_cell
 							app.store.npc_changed.emit(id, from_cell, to_cell, app.store.npcs[id].action)
+				if carrying:
+					print("stress_carry: peças levadas à vista=", CarryScene.shown(app), " no chão=", app.store.objects.size())
 				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " pior_quadro_ms=", snappedf(worst * 1000.0, 0.1), " montagem_ms=", snappedf(mount_ms, 0.1), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
 				print("perf[stress]: ", perf_line(stress_times, stress_draws, 0.0, app), " montagem_ms=", snappedf(mount_ms, 0.1)) # #528: média, p1/p5 e draw calls para o client-stress.sh
 			"novsync": # #316: tira o vsync e o teto de quadros (medir `fps`/`stress` acima de 60 sem rodar o `bench`)
@@ -1511,6 +1583,27 @@ static func run(app: Node, steps: Array) -> void:
 					app.store.roads[cell].snow_cm = fake.snow_cm
 				app.store.climate_changed.emit()
 				app.world_view._mark_ground()
+			"air": # só captura (#926): o ar do tempo de agora: `air:VENTO_MS,DE_GRAUS,MOLHADO_PM` (ex.: `air:0,0,700` névoa parada; `air:8,270,0` vento de oeste)
+				var air := arg.split(",")
+				app.store.climate = app.store.climate.duplicate()
+				app.store.climate.weather = (app.store.climate.get("weather", {}) as Dictionary).duplicate()
+				app.store.climate.weather.merge({"wind": float(air[0]), "wind_from": float(air[1]) if air.size() > 1 else 0.0,
+					"wet_pm": int(air[2]) if air.size() > 2 else 0, "drought": false, "heat_wave": false}, true)
+				app.store.climate_changed.emit()
+				await app.get_tree().process_frame
+				print("air: névoa=", app.world_view.mist.level, " fumaça=", app.world_view.buildings.smoke_push)
+			"mist": # só medida (#926): quantos lençóis de névoa se pintam (`mist:1` ou `mist:2`)
+				app.world_view.mist.material.set_shader_parameter("one_sheet", arg != "2")
+			"streeteye": # só captura e medida (#926): `streeteye:X,Z,GRAUS` põe o olho de uma pessoa na rua, na célula X,Z, virado GRAUS (0 = norte)
+				var spot := arg.split(",")
+				var walker: Camera3D = app.get_node_or_null("StreetEye")
+				if walker == null:
+					walker = Camera3D.new()
+					walker.name = "StreetEye"
+					app.add_child(walker)
+				walker.position = Grid.on_ground(Vector3((float(spot[0]) + 0.5) * Grid.CELL, 0.0, (float(spot[1]) + 0.5) * Grid.CELL), 1.65 / Grid.cell_meters)
+				walker.rotation = Vector3(deg_to_rad(-6.0), -deg_to_rad(float(spot[2])), 0)
+				walker.current = true
 			"near": # câmera bem perto de um morador na rua (LOD "perto": ferramenta, objeto e rosto)
 				var id := _street_npc(app)
 				if id >= 0:
@@ -1989,6 +2082,8 @@ static func run(app: Node, steps: Array) -> void:
 				return
 			"cosmos": # #689: `cosmos:planeta`, `cosmos:sistema`, `cosmos:galaxia`, `cosmos:multiverso`… (Scenes/cosmos/cosmos_steps.gd)
 				await preload("res://Scenes/cosmos/cosmos_steps.gd").run(app, arg)
+			"skyfall": # #904: a queda e a chuva vistas do chão (Scenes/sky/sky_steps.gd)
+				await preload("res://Scenes/sky/sky_steps.gd").run(app, arg)
 			"mvopen", "mvpick", "mvfact", "mvask", "mvhome", "mvback", "mvclose", "mvinfo", "mvphoto", "mvcancel", "mvgo", "mvname", "mvtab", "mvline", "mvpin", "mventer", "mvdelete", "mvyes", "mvwalk", "mvdoor": # #695: a viagem no tempo
 				if await MultiverseSteps.run_step(app, name, arg, steps.slice(steps.find(step) + 1)):
 					return

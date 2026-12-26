@@ -317,6 +317,37 @@
           }
         }
       ],
+      "cars?": [
+        {
+          "color": "string",
+          "headX": "number",
+          "headY": "number",
+          "id": "number",
+          "location": {
+            "x": "number",
+            "y": "number"
+          },
+          "sizeM": [
+            "number"
+          ],
+          "style?": {
+            "glass": "string"
+          },
+          "trip?": {
+            "cellMs": "number",
+            "driver": "number",
+            "homeMs": "number",
+            "off": "boolean",
+            "outMs": "number",
+            "route": [
+              {
+                "x": "number",
+                "y": "number"
+              }
+            ]
+          }
+        }
+      ],
       "cities": [
         {
           "bounds": {
@@ -499,6 +530,7 @@
           "carrierId?": "number",
           "deadId": "number",
           "designId?": "number",
+          "fellMs?": "number",
           "fetcherId?": "number",
           "heirHouseholdId?": "number",
           "householdId?": "number",
@@ -584,7 +616,8 @@
             "heightCm": "number",
             "held?": {
               "designId": "number",
-              "itemId": "number"
+              "itemId": "number",
+              "pose?": "string"
             },
             "illness?": {
               "bedridden": "boolean",

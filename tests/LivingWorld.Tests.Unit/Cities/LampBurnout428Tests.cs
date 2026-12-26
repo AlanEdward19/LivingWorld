@@ -140,7 +140,7 @@ public class LampBurnout428Tests(ITestOutputHelper output)
     [Fact]
     public void The_household_replaces_the_burnt_lamp_itself_with_a_bulb_bought_at_the_market()
     {
-        var run = Awake(hour: 9);
+        var run = Awake(hour: 9, edit: SandboxFixtures.WithoutDailyCar); // #296: o caixa do mercado em dois dias é o da lâmpada; a compra e o salário do mundo com o carro caem em outra hora
         var world = run.World;
         var home = HomeOf(world, run.Rafael);
         int piece = PieceOf(world, home, "lamp");

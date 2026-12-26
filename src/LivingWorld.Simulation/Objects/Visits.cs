@@ -53,6 +53,10 @@ public static class Visits
     private static bool CannotAnswer(Npc npc, VisitRules rules) =>
         rules.CannotAnswer is { Count: > 0 } list && npc.BodyTask is { Action: ObjectUsage.Action, Use: { } use } && list.Contains(use);
 
+    /// <summary>#208: está à toa ou num uso que larga quando o chamam, pela mesma regra da campainha (larga a louça e a TV, não o banho).</summary>
+    internal static bool DropsWhatItDoes(WorldState world, Npc npc) =>
+        npc.BodyTask is null or { Auto: true } || npc.BodyTask is { Action: ObjectUsage.Action } && RulesOf(world) is { } rules && !CannotAnswer(npc, rules);
+
     /// <summary>Quem atende a porta de <paramref name="home"/> sem ser o jogador: o primeiro adulto acordado em casa que ninguém conduz, menor id).</summary>
     internal static Npc? Answerer(WorldState world, Household home)
     {
@@ -141,11 +145,12 @@ public static class Visits
     }
 
     /// <summary>#305: <paramref name="npc"/> (em casa e livre: quem chama já viu) sai para a casa de <paramref name="host"/> por um motivo do catálogo (<paramref name="purpose"/>), a até <paramref name="maxM"/> metros porta a
-    /// porta, pelas regras de toda visita: de dia, com <paramref name="host"/> em casa, acordado e de pé há tempo, e com a ida inteira cabendo antes do compromisso dos dois. Verdadeiro se saiu.</summary>
+    /// porta, pelas regras de toda visita: de dia, com os dois de pé há tempo, <paramref name="host"/> em casa e acordado, e com a ida inteira cabendo antes do compromisso dos dois. Verdadeiro se saiu.</summary>
     internal static bool SeekOut(WorldState world, TickContext ctx, Npc npc, Npc host, string purpose, double maxM, long now)
     {
         if (RulesOf(world) is not { } rules || !world.FineTime || SocialInteractions.CatalogOf(world) is not { } catalog || HomeTending.IsDarkAt(world, now)) return false;
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { Dwelling: { } dwelling } || world.FindBuilding(dwelling) is not { Position: not null } mine || PlayerGround.DoorOf(mine) is not { } mineDoor) return false;
+        if (JustUp(world, rules, npc, now)) return false; // #289: nem pela bênção se sai de casa logo ao acordar
         if (host.Household is not { } theirs || world.FindHousehold(theirs) is not { Dwelling: { } there } home || world.FindBuilding(there) is not { Position: not null } house || PlayerGround.DoorOf(house) is not { } door) return false;
         int cells = Math.Max(Math.Abs(door.Doorstep.X - mineDoor.Doorstep.X), Math.Abs(door.Doorstep.Y - mineDoor.Doorstep.Y));
         if (cells * Math.Max(0.1, world.Players.CellM) > maxM || !Awake(world, host, catalog) || CannotAnswer(host, rules) || !InHome(world, host, there) || JustUp(world, rules, host, now) || !Fits(world, rules, npc, host, cells, now)) return false;
@@ -165,7 +170,7 @@ public static class Visits
 
     /// <summary>#289 (AD-320): a pessoa está de pé há menos de <c>custom.awakeMin</c> do dado (o acordar do ritmo dela): não visita nem é visitada. Sem o dado ou sem o ritmo, nada muda.</summary>
     internal static bool JustUp(WorldState world, VisitRules rules, Npc who, long now) =>
-        rules.Custom is { AwakeMin: > 0 } custom && Rhythm.Applies(world, who) && now - Rhythm.AnchorMs(world, who, now) < custom.AwakeMin * MinuteMs;
+        rules.Custom is { AwakeMin: > 0 } custom && Rhythm.Applies(world, who) && now - Rhythm.UpSinceMs(world, who, now) < custom.AwakeMin * MinuteMs;
 
     private static bool Free(WorldState world, Npc who, long now, long untilMs) =>
         !CareerWork.ShiftLeavesBefore(world, who, now, untilMs) && (HomePlan.NextCommitment(world, who, now) is not { } next || next.Leave > untilMs);
@@ -348,6 +353,12 @@ public static class Visits
                     state.Host = partner.Id.Value;
                     Decide(world, ctx, npc, partner, state, rules);
                 }
+                else if (state.Asker is null && host is not null && !AtTheDoor(world, host, state)) // nos segundos da campainha ele saiu (de carro, para a rua): abre outro da casa, ou ninguém
+                {
+                    if (Partner(world, state) is not { } other) { GiveUp(world, ctx, npc, state, rules, host); return; }
+                    state.Host = other.Id.Value;
+                    Decide(world, ctx, npc, other, state, rules);
+                }
                 else if (state.Asker is not null || host is null) GiveUp(world, ctx, npc, state, rules, host);
                 else Decide(world, ctx, npc, host, state, rules);
                 return;
@@ -406,6 +417,19 @@ public static class Visits
             string why = state.Purpose is { } p && SocialInteractions.CatalogOf(world)?.Find(p) is { } def ? $" ({def.Name.ToLower(System.Globalization.CultureInfo.InvariantCulture)})" : ""; // #305: a que veio
             Notify(world, asker, DoorbellKind, Text(rules, "doorbell", npc, asker, "{actor} está à porta") + why, "answer");
         }
+    }
+
+    /// <summary>#296: quem ia abrir a porta ainda está em casa e acordado? Antes a visita entrava numa casa de onde ele já tinha saído, e ficava lá sozinha.</summary>
+    private static bool AtTheDoor(WorldState world, Npc host, VisitState state) =>
+        SocialInteractions.CatalogOf(world) is { } catalog && Awake(world, host, catalog) && InHome(world, host, new BuildingId(state.Building));
+
+    /// <summary>#296: a pessoa recebe uma visita agora (à porta ou dentro de casa)? Então não sai a passeio.</summary>
+    internal static bool Receives(WorldState world, Npc npc)
+    {
+        if (world.Careers?.Visits is not { Count: > 0 } list) return false;
+        foreach (var v in list)
+            if (v.Host == npc.Id.Value && v.Stage is "ring" or "inside") return true;
+        return false;
     }
 
     private static void Decide(WorldState world, TickContext ctx, Npc visitor, Npc host, VisitState state, VisitRules rules)
@@ -576,6 +600,14 @@ public static class Visits
         if (npc.Household is { } hid && world.FindHousehold(hid) is { IsHomeless: false } home && npc.IsAlive) npc.MoveTo(home.Location, ctx.CurrentTick);
         npc.SetBodyTask(null);
         npc.Step(now, 0, now);
+        Forget(world, state);
+    }
+
+    /// <summary>#1264: pega a caminho da visita ou nela: a visita acaba ali, sem a volta para casa.</summary>
+    internal static void Cut(WorldState world, Npc npc)
+    {
+        if (Of(world, npc.Id.Value) is not { } state) return;
+        if (npc.BodyTask is { Action: Action }) npc.SetBodyTask(null);
         Forget(world, state);
     }
 

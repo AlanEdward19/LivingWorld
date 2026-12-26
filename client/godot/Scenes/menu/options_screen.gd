@@ -34,6 +34,9 @@ var music_label: Label
 var sfx_label: Label ## #539: o efeito diz a porcentagem como o volume
 var shake_check: CheckButton
 var flash_check: CheckButton ## #692
+var loose_check: CheckButton ## #1192
+var speed_lines_slider: Range ## #1164
+var speed_view_slider: Range
 var fight_check: CheckButton ## #929
 var fullscreen_check: CheckButton
 var vsync_check: CheckButton
@@ -124,6 +127,15 @@ func _build_general(page: VBoxContainer) -> void:
 	flash_check = _check(settings.reduce_flash, func(on: bool): settings.reduce_flash = on; _changed())
 	flash_check.tooltip_text = "Efeitos de poder sem clarão nem tremor (sensibilidade à luz)"
 	_line(page, "Reduzir clarões", flash_check)
+	var lines := _slider(round(settings.speed_lines * 100), 0, 100, func(v: float): settings.speed_lines = v / 100.0; _changed())
+	speed_lines_slider = lines[0]
+	_line(page, "Linhas de vento ao correr muito", lines[2])
+	var opening := _slider(round(settings.speed_view * 100), 0, 100, func(v: float): settings.speed_view = v / 100.0; _changed())
+	speed_view_slider = opening[0]
+	_line(page, "Movimento da câmera ao correr muito", opening[2])
+	loose_check = _check(settings.loose_bodies, func(on: bool): settings.loose_bodies = on; _changed())
+	loose_check.tooltip_text = "Quem um golpe ou uma explosão derruba cai com o corpo solto; desligado, a queda é uma pose só (mais leve)"
+	_line(page, "Quedas com o corpo solto", loose_check)
 	fight_check = _check(settings.fight_focus, func(on: bool): settings.fight_focus = on; _changed())
 	fight_check.tooltip_text = "Durante a luta ficam só a saúde, os poderes, o relógio e os avisos; %s mostra tudo" % PlayPrefs.label("show_all")
 	_line(page, "Recolher a interface na luta", fight_check)

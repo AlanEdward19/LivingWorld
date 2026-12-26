@@ -32,6 +32,7 @@ const THRESHOLD := 0.75 ## campo acima disto é água: a célula sozinha vira um
 const EDGE := 1.0 / SUB ## dentro da célula seca, o teto do campo cai do limiar (na divisa) a zero nesta distância
 const CHAMFER := 0.4 ## tamanho do chanfro de canto (soma das distâncias ao canto) numa célula seca entre duas vizinhas molhadas
 const LEVEL := -0.05 ## altura da superfície (o chão em volta fica em 0; o leito desce até `-BED`)
+const PRIORITY := -9 ## #926: a água é pintada antes de todo o resto que é transparente: a névoa baixa (`dawn_mist.gd`) passa por cima dela
 const BED := 0.22 ## quanto o leito desce sob a água (a margem desce até ele)
 
 const SHADER := """
@@ -43,6 +44,7 @@ uniform vec4 sky : source_color = vec4(0.74, 0.85, 0.93, 1.0);
 uniform vec4 ice : source_color = vec4(0.84, 0.89, 0.93, 1.0);
 uniform float ice_amount = 0.0;
 uniform vec2 flow = vec2(0.0);
+uniform float lag = 0.0; // #1164: segundos que a água deixou de andar enquanto o mundo esteve devagar
 uniform vec4 map_rect = vec4(-100000.0, -100000.0, 200000.0, 200000.0);
 varying vec3 wpos;
 varying float depth;
@@ -53,9 +55,10 @@ void vertex() {
 	depth = UV.x;
 }
 void fragment() {
-	vec2 p = wpos.xz - flow * TIME;
-	float a = p.x * 2.3 + p.y * 1.1 + TIME * 1.3;
-	float b = p.y * 2.9 - p.x * 0.7 - TIME * 1.1;
+	float now = TIME - lag;
+	vec2 p = wpos.xz - flow * now;
+	float a = p.x * 2.3 + p.y * 1.1 + now * 1.3;
+	float b = p.y * 2.9 - p.x * 0.7 - now * 1.1;
 	float wave = (sin(a) + sin(b)) * 0.25 + 0.5;
 	float still = 1.0 - ice_amount;
 	vec3 n = normalize(vec3((cos(a) * 2.3 - cos(b) * 0.7) * 0.03 * still, 1.0, (cos(a) * 1.1 + cos(b) * 2.9) * 0.03 * still));
@@ -73,6 +76,7 @@ void fragment() {
 """
 
 var mesh_instance: MeshInstance3D
+var lag := 0.0 ## #1164: fica depois da corrida: a onda segue de onde estava
 var material: ShaderMaterial
 var spring_mesh: MeshInstance3D ## #537: as fontes (trechos pequenos), uma malha só
 var rim_mesh: MeshInstance3D ## #537: a margem das fontes, uma malha só
@@ -424,6 +428,7 @@ func _water_material(colors: Dictionary) -> ShaderMaterial:
 		_shader.code = SHADER
 	var made := ShaderMaterial.new()
 	made.shader = _shader
+	made.render_priority = PRIORITY
 	made.set_shader_parameter("ice_amount", ice)
 	for key: String in colors:
 		made.set_shader_parameter(key, Palette.muted(colors[key]))

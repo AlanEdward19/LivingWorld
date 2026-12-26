@@ -109,6 +109,19 @@ public sealed class LaborTally(WorldState world) : IWorldEventSink
         _hoursThisYear.Clear();
     }
 
+    /// <summary>A posição da casa aos 15 contra a posição aos 40: 0 = o berço não decide nada; 1 = decide tudo.</summary>
+    public double MobilityCorrelation => Correlation(_pairs);
+    public int MobilityPairs => _pairs.Count;
+
+    /// <summary>De quem nasceu na metade pobre (ou na rica), quantos foram donos de oficina na vida.</summary>
+    public (int Children, int Owners) OwnersBornIn(bool poor)
+    {
+        int n = 0, owners = 0;
+        foreach (var (id, r) in _rankAt15)
+            if (r < 0.5 == poor) { n++; if (_everOwner.Contains(id)) owners++; }
+        return (n, owners);
+    }
+
     /// <summary>Linha <c>trabalho seed=...</c>, chave=valor, para parear braços por seed.</summary>
     public string Line(ulong seed)
     {

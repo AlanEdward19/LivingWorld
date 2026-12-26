@@ -315,13 +315,13 @@ func _part(a, parent: Node3D, mesh: Mesh, material: Material, at: Vector3, is_sk
 func _attach_props(a, to_hands: bool) -> void:
 	if a._tool != null:
 		_move(a._tool, _hands[1] if to_hands else a._arms[1], Vector3(0, Pose.UPPER_ARM + Pose.FOREARM, 0) if to_hands else Vector3.ZERO)
-	if a._held != null:
-		_move(a._held, _hands[0] if to_hands else a._arms[0], Vector3(0, -0.09, 0.06) if to_hands else Vector3(0, -0.4, 0.06))
+	if a._held != null and a.held_pose() in ["", "hold"]: # #47: a peça nas costas ou puxada não vai na mão
+		_move(a._held, _hands[0] if to_hands else a._arms[0], (Vector3(0, -0.09, 0.06) if to_hands else Vector3(0, -0.4, 0.06)) + a._held.get_meta("grip", Vector3.ZERO))
 
 
 func attach_new_prop(node: Node3D, left: bool) -> void:
 	if active:
-		_move(node, _hands[0 if left else 1], Vector3(0, -0.09, 0.06) if left else Vector3(0, Pose.UPPER_ARM + Pose.FOREARM, 0))
+		_move(node, _hands[0 if left else 1], Vector3(0, -0.09, 0.06) + node.get_meta("grip", Vector3.ZERO) if left else Vector3(0, Pose.UPPER_ARM + Pose.FOREARM, 0))
 
 
 func _move(node: Node3D, parent: Node3D, at: Vector3) -> void:
@@ -341,7 +341,7 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	if dt > 0.0001:
 		var v := 0.0
 		if _last != Vector3.INF:
-			v = minf(Vector2(a.position.x - _last.x, a.position.z - _last.z).length() / dt, 3.0) # #592: no plano: o corpo que sobe o degrau não alonga o passo com o pé já no chão
+			v = minf(Vector2(a.position.x - _last.x, a.position.z - _last.z).length() / dt, 6.0 if a.running else 3.0) # #1164: quem corre muito mexe as pernas mais depressa; #592: no plano: o corpo que sobe o degrau não alonga o passo com o pé já no chão
 		speed = Pose.approach(speed, v if moving else 0.0, 8.0, dt)
 		gait = Pose.approach(gait, 1.0 if moving else 0.0, 10.0 if moving else 7.0, dt)
 		run = Pose.approach(run, 1.0 if (moving and a.running) else 0.0, 5.0, dt)
@@ -513,7 +513,7 @@ func _aim(i: int, target: Vector3, weight: float) -> void:
 func finalize(a, lying: bool) -> void:
 	if lying:
 		_drop = 0.0
-	_pelvis.visible = not lying
+	_pelvis.visible = not lying and not a.blurred
 	a._body.position.y -= _drop
 	if _squat_floor > -INF and not lying and _hip + a._body.position.y < _squat_floor:
 		a._body.position.y = _squat_floor - _hip

@@ -27,8 +27,9 @@ internal static class SmallMaps
     }
 
     /// <summary>O bairro do sandbox de antes da #468 (24×24 células, ruas de 1,5 m, planta antiga). É o mundo dos controles "sem o dado" achados na semana de uma semente dele: em metros reais
-    /// a pessoa anda mais e a mesma semente tem outra semana. O comportamento com o dado se mede no bairro de hoje. É também o de antes da fé (#305), que ocupa parte da semana.</summary>
-    public static JsonObject OldNeighborhood(JsonObject root) => SandboxFixtures.WithoutFaith(OldMap(root));
+    /// a pessoa anda mais e a mesma semente tem outra semana. O comportamento com o dado se mede no bairro de hoje. É também o de antes do carro no dia a dia (#296) e da fé (#305): os dois
+    /// ocupam parte da semana, e a cena achada nela cai noutra hora.</summary>
+    public static JsonObject OldNeighborhood(JsonObject root) => SandboxFixtures.WithoutFaith(SandboxFixtures.WithoutDailyCar(OldMap(root)));
 
     /// <summary>Só o chão do bairro de antes da #468, com o que o sandbox tem hoje.</summary>
     public static JsonObject OldMap(JsonObject root)

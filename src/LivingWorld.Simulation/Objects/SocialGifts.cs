@@ -4,6 +4,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Objects;
@@ -65,7 +66,8 @@ internal static class SocialGifts
         return PowerCommands.Use(world, ctx, bearer, gift.Power, sick.Id, null) is { IsSuccess: true, Value.Applied: true };
     }
 
-    /// <summary>Quem ninguém conduz, com um doente e um dom ao alcance: quem o tem oferece, quem está doente pede (ao corpo conduzido, só com o livre-arbítrio ligado: sem ele é o jogador que escolhe usar). A vontade (<c>Will</c>) é decidida uma vez por doença e par; recusado, não insiste no dia.
+    /// <summary>Quem ninguém conduz, com um doente e um dom ao alcance: quem o tem oferece, quem está doente pede (ao corpo conduzido, só com o livre-arbítrio ligado: sem ele é o jogador que escolhe usar; e o personagem
+    /// próprio que espera a ordem também não é benzido sem pedir, #1187). A vontade (<c>Will</c>) é decidida uma vez por doença e par; recusado, não insiste no dia.
     /// Sem doença no mundo, ou sem interação de dom no catálogo, custa a leitura de uma lista vazia.</summary>
     internal static bool TryInitiate(WorldState world, TickContext ctx, Npc npc, SocialCatalog catalog, long nowMs)
     {
@@ -83,7 +85,7 @@ internal static class SocialGifts
                 if (def.Gift is not { } gift || felt < gift.FeltAbove) continue;
                 if (gift.By == SocialGift.Actor)
                 {
-                    if (sick.Id != npc.Id && Carries(world, npc, gift.Power) && Ask(world, ctx, catalog, def, gift, npc, sick, c, nowMs)) return true;
+                    if (sick.Id != npc.Id && !BodyCare.Waits(world, sick) && Carries(world, npc, gift.Power) && Ask(world, ctx, catalog, def, gift, npc, sick, c, nowMs)) return true;
                 }
                 else if (sick.Id == npc.Id)
                     foreach (var carrier in world.ExtraordinaryCarriers)

@@ -134,7 +134,7 @@ public class LongLeisure295Tests
         Assert.True(days.Average() <= 4, $"{days.Average():F2} sentadas de lazer por pessoa em dia de trabalho [{string.Join(",", days)}]");
     }
 
-    /// <summary>#349: a mesma régua no sandbox entregue, sem tirar nada dele, em 24 sementes: a comida de fora (a marmita, o café na rua, a feira) não corta o lazer. Um dia isolado passa de 7 com ou sem ela (2 dias em
+    /// <summary>#349: a mesma régua no sandbox entregue, menos o carro da #296, em 24 sementes: a comida de fora (a marmita, o café na rua, a feira) não corta o lazer. Um dia isolado passa de 7 com ou sem ela (2 dias em
     /// 430 nos dois braços; o que corta também é igual: o banheiro, a refeição, a conversa), por isso a conta é da soma, contra o controle sem a #349, e a média tem o limite de sempre.
     /// #1027: às 24 sementes somam-se as 101 a 148, com os mesmos limites. A diferença de uma semente varia 0,41, e em 24 o limite de 0,15 fica a menos de dois erros padrão: elas deram +0,20 ± 0,06, e em 96 sementes
     /// declaradas antes de rodar (101 a 196) deram −0,03 ± 0,04 (3,48 sem a comida de fora, 3,45 com ela). Em 72 o limite fica a três erros padrão.</summary>
@@ -147,7 +147,9 @@ public class LongLeisure295Tests
         var control = new (double MedianMin, List<int> PerWorkday, double Hours)[seeds.Length];
         Parallel.For(0, seeds.Length * 2, i => (i % 2 == 0 ? shipped : control)[i / 2] = Sittings(seeds[i / 2], root =>
         {
-            if (i % 2 == 1) SandboxFixtures.WithoutMealsOut349(root);
+            SandboxFixtures.WithoutDailyCar(root); // #296: os dois braços sem o carro (a régua é a da comida de fora); com ele, em 48 sementes, 3,42 sentadas por dia contra 3,43 e 2 dias acima de 7 em 861 nos dois
+            SandboxFixtures.WithoutFaith(root); // #305: os dois braços sem a fé (a régua é a da comida de fora). Com ela, em 96 sementes, a média é 3,40 (3,48 sem) e os dias acima de 7 são 9 em 1.724 (4 em 1.725)
+            if (i % 2 != 0) SandboxFixtures.WithoutMealsOut349(root);
         }));
         List<int> days = shipped.SelectMany(s => s.PerWorkday).ToList(), before = control.SelectMany(s => s.PerWorkday).ToList();
         int over = days.Count(d => d > 7), overBefore = before.Count(d => d > 7);

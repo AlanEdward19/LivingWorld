@@ -21,7 +21,7 @@ public class MealsOut349Tests
     private static readonly ResourceType Food = new(1), Meal = new(3);
     private const int Market = 5, Super = 6, Fair = 7, Snack = 8, Restaurant = 9;
 
-    private sealed record Trip(long Ms, long House, long Npc, int Store, bool Big, bool AtFair, string? Meal, double Hunger);
+    private sealed record Trip(long Ms, long House, long Npc, int Store, bool Big, bool AtFair, string? Meal, double Hunger, bool Driving);
 
     private sealed record Fortnight(WorldState World, List<Trip> Trips, double MinHunger, long Spent, long Eaten, long Wasted, bool AllAlive);
 
@@ -30,11 +30,7 @@ public class MealsOut349Tests
     /// <summary>14 dias do sandbox; <paramref name="before"/>: o controle, sem a #349.</summary>
     private static Fortnight Live14(ulong seed, bool before = false) => Lived.GetOrAdd((seed, before), k => new Lazy<Fortnight>(() =>
     {
-        var run = Couple(body: false, 7, k.Item1, r =>
-        {
-            SandboxFixtures.WithoutFaith(r); // #305: quem vai à feira muda com a manhã de cada semente; em 48 sementes, 3,96 idas sem a fé e 3,79 com ela
-            if (k.Item2) SandboxFixtures.WithoutMealsOut349(r);
-        });
+        var run = Couple(body: false, 7, k.Item1, k.Item2 ? r => SandboxFixtures.WithoutMealsOut349(r) : null);
         var world = run.World;
         var trips = new List<Trip>();
         var seen = new HashSet<(long, long)>();
@@ -45,7 +41,7 @@ public class MealsOut349Tests
             foreach (var n in w.Npcs) if (n.IsAlive) min = Math.Min(min, HomeLife.Value(w, n, "hunger", now) ?? 100);
             foreach (var h in w.Households)
                 if (w.Food?.Of(h.Id.Value)?.Trip is { Delivery: false } t && seen.Add((h.Id.Value, t.AtMs)))
-                    trips.Add(new Trip(now, h.Id.Value, t.Npc, w.FindWorkplace(new WorkplaceId(t.Store))!.LocationType.Id, t.Big, t.Fair, t.Meal, HomeLife.Value(w, w.FindNpc(new NpcId(t.Npc))!, "hunger", now) ?? 100));
+                    trips.Add(new Trip(now, h.Id.Value, t.Npc, w.FindWorkplace(new WorkplaceId(t.Store))!.LocationType.Id, t.Big, t.Fair, t.Meal, HomeLife.Value(w, w.FindNpc(new NpcId(t.Npc))!, "hunger", now) ?? 100, DailyCar.OnRoad(w, w.FindNpc(new NpcId(t.Npc))!)));
         });
         var books = world.Households.Select(h => world.Food?.Of(h.Id.Value)).OfType<HouseFood>().ToList();
         return new Fortnight(world, trips, min, books.Sum(b => b.BoughtCoins + b.MealsOutCoins), books.Sum(b => b.Eaten), books.Sum(b => b.Wasted), world.Npcs.All(n => n.IsAlive));
@@ -77,7 +73,7 @@ public class MealsOut349Tests
         var runs = life.Trips.Where(t => t.Meal is null && !t.AtFair).ToList();
         Assert.Contains(runs, t => t.Store == Super && t.Big); // a lista grande paga a caminhada
         Assert.Contains(runs, t => t.Store == Market);
-        Assert.DoesNotContain(runs, t => t.Store == Super && !t.Big); // a passada pelo fresco não
+        Assert.DoesNotContain(runs, t => t.Store == Super && !t.Big && !t.Driving); // a passada pelo fresco não. #296: de carro (na chuva ou com a lista cheia) o supermercado fica perto; a pé, nenhuma em 48 sementes
         Assert.True(world.Households.Sum(h => world.Food?.Of(h.Id.Value)?.Lunchboxes ?? 0) > 20, "o turno come da marmita");
     }
 
@@ -99,7 +95,7 @@ public class MealsOut349Tests
     [Fact]
     public void The_same_seed_lives_the_same_fortnight()
     {
-        var again = Couple(body: false, 7, 11, r => SandboxFixtures.WithoutFaith(r));
+        var again = Couple(body: false, 7, 11);
         Live(again, 14);
         Assert.Equal(WorldSnapshot.CanonicalHash(Live14(11).World), WorldSnapshot.CanonicalHash(again.World));
     }

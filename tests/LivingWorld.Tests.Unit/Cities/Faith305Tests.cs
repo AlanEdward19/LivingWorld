@@ -3,10 +3,12 @@ using System.Text.RegularExpressions;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Inheritance;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
@@ -31,6 +33,23 @@ public class Faith305Tests
     private static long Tally(WorldState world, string key) => world.Faith?.Tally.GetValueOrDefault(key) ?? 0;
 
     private static bool AtService(WorldState world, Npc npc) => world.Careers?.Outings?.Any(o => o.Npc == npc.Id.Value && o.Item == "service") == true;
+
+    /// <summary>#208, #305: uma conta só de crença: a fé de cada um pesa no quanto ele crê em possessão, e sem o bloco <c>Faith</c> a crença é a de antes.</summary>
+    [Fact]
+    public void The_faith_of_each_one_weighs_in_the_belief_in_possession()
+    {
+        static double Belief(int faith)
+        {
+            var run = Couple(body: false, edit: r => r["Faith"] = Block(f => { f["base"] = faith; f["jitter"] = 0; f["perYear"] = 0; f["traits"] = new JsonObject(); }));
+            return LivingWorld.Simulation.Players.PossessionWitness.Belief(run.World, run.Marina);
+        }
+
+        var before = Couple(body: false, edit: r => SandboxFixtures.WithoutFaith(r));
+        double plain = LivingWorld.Simulation.Players.PossessionWitness.Belief(before.World, before.Marina);
+        Assert.Equal(before.World.Extraordinary.Enabled ? 1 : 0.5, plain);
+        double none = Belief(0), some = Belief(40);
+        Assert.True(none < some && none < 1, $"{none} {some}");
+    }
 
     // ---------------- 30 dias: decisões, não rótulo ----------------
 
@@ -114,6 +133,37 @@ public class Faith305Tests
         Assert.True(relieved.Count >= 3, $"foi aliviada: {table}");
         Assert.True(relieved.Count(k => devout[k].Sought > 0 && devout[k].Eased - devout[k].Sought is >= 0 and < 3 * HourMs) >= 2, $"foi procurar e foi aliviada na visita: {table}");
         Assert.All(relieved, k => Assert.True(devout[k].End < skeptic[k].End, table));
+    }
+
+    /// <summary>#289 com #305: a ida pela bênção segue o costume de toda visita: quem levantou há meia hora não sai de casa; na mesma hora, de pé há cinco, sai.</summary>
+    [Fact]
+    public void Who_just_woke_does_not_leave_to_ask_for_the_blessing()
+    {
+        var run = Couple(body: false, startHour: 9);
+        var world = run.World;
+        var lucia = Who(world, "Dona Lúcia");
+        var marina = Who(world, "Marina");
+        world.Careers!.RemoveJob(marina.Id.Value);
+        bool Leaves(double awakeHours)
+        {
+            foreach (var (npc, hours) in new[] { (marina, 5.0), (lucia, awakeHours) })
+            {
+                var rhythm = world.CareersLedger().RhythmFor(npc.Id.Value);
+                (rhythm.Asleep, rhythm.WokeMs) = (false, Now(world) - (long)(hours * HourMs));
+            }
+
+            return Visits.SeekOut(world, Ctx(world), lucia, marina, "ask-blessing", 60, Now(world));
+        }
+
+        bool left = false;
+        for (long stop = Now(world) + 6 * HourMs; !left && Now(world) < stop; run.Host.Cycle(run.Service))
+        {
+            Assert.False(Leaves(0.5), "saiu de casa meia hora depois de acordar");
+            left = Leaves(5);
+        }
+
+        Assert.True(left, "de pé há cinco horas, sai");
+        Assert.Equal("ask-blessing", Visits.Of(world, lucia.Id.Value)?.Purpose);
     }
 
     private static JsonObject Block(Action<JsonObject> edit)
@@ -306,6 +356,52 @@ public class Faith305Tests
         Assert.Equal([rafael.Id.Value], world.Faith!.Shifts.Select(s => s.Npc));
         Assert.Equal(2, Tally(world, "pray"));
         Assert.NotEqual(before, WorldSnapshot.CanonicalHash(world));
+    }
+
+    /// <summary>#1187: o Rafael é o personagem próprio de quem joga, está gripado e crê, com quem benze em casa. Esperando a ordem, ninguém o benze nem o chama para rezar, e ele não sai, não dirige o
+    /// carro da casa nem paga nada sozinho; com o cuidado ligado (o controle) a Marina o benze.</summary>
+    [Fact]
+    public void The_own_character_waiting_for_an_order_is_not_blessed_nor_called_to_pray_nor_taken_anywhere()
+    {
+        Run Own(bool cares)
+        {
+            var run = Couple(body: false);
+            Assert.True(run.Service.Incarnate(run.World, run.Rafael.Id, "alan").IsSuccess);
+            run.Rafael.MarkPlayerCharacter("alan");
+            run.Rafael.ChooseCare(cares);
+            Assert.Equal(!cares, BodyCare.Waits(run.World, run.Rafael));
+            FaithMechanic.Practiced(run.World, run.Rafael, "relief", Now(run.World));
+            FaithMechanic.Practiced(run.World, run.Marina, "relief", Now(run.World));
+            return run;
+        }
+
+        bool Blessed(bool cares, int hours)
+        {
+            var run = Own(cares);
+            Assert.True(Illness.Introduce(run.World, run.Rafael, "cold", Now(run.World) - hours * HourMs));
+            Beside(run.Rafael, run.Marina, 0);
+            foreach (var npc in new[] { run.Marina, run.Rafael }) npc.SetCurrentActionAtMs(ActionType.Idle, Now(run.World));
+            return SocialGifts.TryInitiate(run.World, Ctx(run.World), run.Marina, SocialInteractions.CatalogOf(run.World)!, Now(run.World));
+        }
+
+        int willing = Enumerable.Range(24, 12).First(h => Blessed(cares: true, h)); // o sorteio da vontade é por doença: a primeira em que ela quer
+        Assert.False(Blessed(cares: false, willing));
+
+        var (world, clock, _, _, _, rafael) = Own(cares: false);
+        Assert.True(Illness.Introduce(world, rafael, "cold", Now(world) - 24 * HourMs));
+        rafael.SetCurrentActionAtMs(ActionType.Idle, Now(world));
+        var prayers = SocialInteractions.CatalogOf(world)!.Interactions.Where(i => i.Gift is not null || i.Initiative is { FaithMin: > 0 }).Select(i => i.Id).ToHashSet();
+        Assert.NotEmpty(prayers);
+        for (int i = 0; i < 7 * 24 * 12; i++)
+        {
+            LivingWorld.Tests.Unit.Players.OwnCare1187Tests.KeepAlive(world, rafael);
+            clock.Tick(world, 5 * 60_000);
+            Assert.False(rafael.BodyTask is { Use: { } use } && prayers.Contains(use), $"{world.CurrentDate}: {rafael.BodyTask?.Use}");
+            Assert.False(DailyCar.Drives(world, rafael), $"{world.CurrentDate}: saiu com o carro");
+            Assert.True(PastimeOuting.Of(world, rafael) is null && !CareerWork.IsAway(world, rafael), $"{world.CurrentDate}: saiu");
+        }
+
+        Assert.Equal(0, Illness.CaseOf(world, rafael)?.SoughtMs ?? 0);
     }
 
     // ---------------- raro e herdado ----------------

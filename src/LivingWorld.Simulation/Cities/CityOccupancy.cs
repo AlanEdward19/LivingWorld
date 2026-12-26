@@ -256,10 +256,22 @@ public static class CityOccupancy
     public static CityBounds ResolveCoreBounds(WorldState world, City city, long population) =>
         ResolveGrownBounds(world, city, population, absorbAll: false).Bounds;
 
-    private static (CityBounds Bounds, bool IsDerived) ResolveGrownBounds(WorldState world, City city, long population, bool absorbAll)
+    /// <summary>#46: o limite da cidade, contado com o prédio de <paramref name="cells"/>, chega até ele? Fora do limite o prédio não entra no escopo da
+    /// cidade: existe no motor e ninguém o vê.</summary>
+    internal static bool Holds(WorldState world, City city, long population, IReadOnlyCollection<CellCoord> cells)
+    {
+        int x = cells.Min(c => c.X), y = cells.Min(c => c.Y);
+        var box = new CityBounds(new CellCoord(x, y), cells.Max(c => c.X) - x + 1, cells.Max(c => c.Y) - y + 1);
+        var bounds = ResolveGrownBounds(world, city, population, AbsorbAll(world), box).Bounds;
+        return cells.All(bounds.Contains);
+    }
+
+    private static (CityBounds Bounds, bool IsDerived) ResolveGrownBounds(
+        WorldState world, City city, long population, bool absorbAll, CityBounds? newcomer = null)
     {
         var (populationBounds, _) = SpatialBoundsResolver.ResolveCity(city, population, world.Map.Width, world.Map.Height);
         var boxes = OwnedBuildingFootprintBoxes(world, city, populationBounds);
+        if (newcomer is { } box) boxes = [.. boxes, box];
 
         // Post-ship fix (cross-city bounds clamp): each other city's OWN un-clamped growth
         // (population box unioned with ITS OWN overflow boxes only, via OwnGrowthBoundsIgnoringOtherCities

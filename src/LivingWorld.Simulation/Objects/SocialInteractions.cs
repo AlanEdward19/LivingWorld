@@ -215,8 +215,7 @@ public static partial class SocialInteractions
                 // parede no meio da reta: ainda aparece se a pessoa está ao alcance POR UMA PORTA (a rota do corpo até ela, em metros, cabe em 1,6× o alcance)
                 var goal = new CellCoord((int)Math.Floor(bx / (double)FinePose.PerCell), (int)Math.Floor(by / (double)FinePose.PerCell));
                 var start = new CellCoord((int)Math.Floor(ax / (double)FinePose.PerCell), (int)Math.Floor(ay / (double)FinePose.PerCell));
-                var route = PlayerWalk.Route(world, a, floor, start, goal, At);
-                return route is not null && route.Count * Math.Max(0.1, world.Players.CellM) <= catalog.Rules.ApproachM * 1.6;
+                return PlayerWalk.Reaches(world, a, floor, start, goal, At, catalog.Rules.ApproachM * 1.6);
             }
 
             prev = cell;

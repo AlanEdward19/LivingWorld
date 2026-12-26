@@ -87,6 +87,7 @@ public sealed class WeatherSystem : ISimulationSystem
         var planetDay = PlanetStorms.DayOf(world, day, doy); // #311: nulo sem planeta com atmosfera
         double dustCooling = world.DustCoolingC(ctx.CurrentMs); // #688: 0 sem impacto
         var windRules = WindDamage.RulesOf(world);
+        var unwarned = Unwarned(world, first); // #1187: lido antes de o tempo de hoje entrar
         Dictionary<int, int>? hurt = null; // #317: só no dia em que o vento passa do limiar
         int strongest = 0;
         foreach (var row in ledger.Regions)
@@ -109,7 +110,7 @@ public sealed class WeatherSystem : ISimulationSystem
         ledger.DaylightMinutes = (int)Math.Round(daylight * 60);
         world.TouchWeather();
         if (hurt is not null) WindDamage.Strike(world, ctx, hurt, strongest);
-        Exposure(world, ctx, rules, ledger, day);
+        Exposure(world, ctx, rules, ledger, day, unwarned);
     }
 
     /// <summary>Uma linha por região do mapa, em ordem de id (região nova entra com o regime do ano em zero).</summary>
@@ -134,10 +135,21 @@ public sealed class WeatherSystem : ISimulationSystem
             ? WeatherNow.ApparentC(row.MinCenti / 100.0, row) + LivingWorld.Simulation.Objects.Wardrobe.BestWarmthC(world, npc) : null;
     }
 
+    /// <summary>#1187: os personagens próprios que esperam a ordem e que o tempo de ontem não avisou do frio (<see cref="Players.CareWatch"/>). A geada
+    /// é sorteada e age no mesmo tique: a primeira só os enfraquece e avisa; a seguinte já pode matar. No primeiro dia
+    /// do tempo as linhas ainda estão vazias e não avisaram ninguém. Nulo sem jogador.</summary>
+    private static HashSet<NpcId>? Unwarned(WorldState world, bool first)
+    {
+        HashSet<NpcId>? list = null;
+        foreach (var npc in world.AliveNpcIndex.Driven)
+            if (Players.BodyCare.Waits(world, npc) && (first || !(RoughNightC(world, npc) < world.Players.Time.EarlyColdC))) (list ??= []).Add(npc.Id);
+        return list;
+    }
+
     /// <summary>A noite ao relento (AD-180): quem não tem casa dorme onde está; numa noite abaixo de zero (sensação, com o vento) o
     /// risco de morrer de frio cresce com os graus abaixo de zero, maior para criança pequena e velho. Só nas noites de geada, e só
     /// quem não tem teto: a casa (sem lenha nem roupa no motor) é o abrigo.</summary>
-    private static void Exposure(WorldState world, TickContext ctx, Domain.Climate.WeatherRules rules, WeatherLedger ledger, long day)
+    private static void Exposure(WorldState world, TickContext ctx, Domain.Climate.WeatherRules rules, WeatherLedger ledger, long day, HashSet<NpcId>? unwarned)
     {
         if (rules.RoughSleepDeathPerDegNight <= 0) return;
         bool anyFrost = false;
@@ -152,7 +164,7 @@ public sealed class WeatherSystem : ISimulationSystem
             if (RoughNightC(world, npc) is not { } night || night >= 0) continue;
             double age = Math.Max(0, ctx.CurrentTick - npc.BirthDate.TotalHours) / (double)world.Calendar.HoursPerYear;
             double p = rules.RoughSleepDeathPerDegNight * -night * (age < 5 || age >= 60 ? rules.RoughSleepVulnerableFactor : 1);
-            if (world.Rng.DrawFor("weather-exposure", unchecked(npc.Id.Value * 1_000_003L + day)) < p) (dying ??= []).Add(npc);
+            if (world.Rng.DrawFor("weather-exposure", unchecked(npc.Id.Value * 1_000_003L + day)) < p && unwarned?.Contains(npc.Id) != true) (dying ??= []).Add(npc);
             // quem passa a noite gelada e não morre acorda mais fraco (a saúde dinâmica do AD-134 recupera com comida e sono)
             else if (rules.RoughSleepHealthPerDegNight > 0)
                 npc.SetHealth(npc.Health - (int)Math.Ceiling(rules.RoughSleepHealthPerDegNight * -night));

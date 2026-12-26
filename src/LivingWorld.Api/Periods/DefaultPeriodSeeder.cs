@@ -195,7 +195,7 @@ public static class DefaultPeriodSeeder
                 && trades.OfType<JsonObject>().Any(t => codeTrades.OfType<JsonObject>().Any(c => (int?)c["ProfessionId"] == (int?)t["ProfessionId"]
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
-                ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
+                ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = HasHealer(stored) ? codeTrades!.DeepClone() : Without(codeTrades!, "ProfessionId", Healer); // o curandeiro que falta entra abaixo, com o ritual
             bool incomplete = !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
@@ -203,18 +203,44 @@ public static class DefaultPeriodSeeder
             if (!stored.ContainsKey("Climate") || oldClimate) stored["Climate"] = ClimateOf(planet: false); // AD-180: o tempo do lugar (versão nova); o planeta entra abaixo
             // #209: o preset gravado sem o bloco do jogador ganha o que o possuidor não sabe (versão nova)
             bool allKnowing = !stored.ContainsKey("Players");
-            if (allKnowing) stored["Players"] = PlayersOf();
+            if (allKnowing) stored["Players"] = PlayersOf(rite: HasHealer(stored));
+            // #208: o preset gravado sem o curandeiro ganha o ofício, a crença e o ritual (versão nova), só se os ofícios e o bloco do jogador forem os do código
+            bool riteless = UneditedButForTheRite(stored);
+            if (riteless)
+            {
+                var code = BuildPayloadNode(preset);
+                foreach (var key in new[] { "Players", "ProfessionIds", "Dynamics", CultureKey }) stored[key] = code[key]!.DeepClone();
+            }
             // #688 e #311: o preset gravado sem o universo (ou com um que ele já teve) ou sem o planeta com clima ganha o de hoje (versão nova), só se for o do código sem uma
             // vírgula mudada: o que alguém editou fica como está. Mundo já criado tem a cópia dele e também não muda.
             var completed = WithUniverse(stored);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
             if (skyless) stored = completed;
-            if (!allKnowing && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
+            if (!allKnowing && !riteless && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
 
     private const string FamilyBedsKey = "FamilyBeds";
+    private const string CultureKey = "CultureValues";
+
+    /// <summary>#208: o ofício de quem trata possessão e a habilidade dele nos mundos do menu.</summary>
+    private const int Healer = 3, Healing = 9;
+
+    /// <summary>#208: os ofícios, os nomes e o bloco do jogador gravados são os do código de antes do curandeiro.</summary>
+    private static bool UneditedButForTheRite(JsonObject stored)
+    {
+        var before = DynamicsOf();
+        before["ProfessionBiases"] = Without((JsonArray)before["ProfessionBiases"]!, "ProfessionId", Healer);
+        before["SkillBiases"] = Without((JsonArray)before["SkillBiases"]!, "SkillId", Healing);
+        return !stored.ContainsKey(CultureKey) && Same(stored["Players"], PlayersOf(rite: false)) && Same(stored["ProfessionIds"], new JsonArray(1, 2)) && Same(stored["Dynamics"], before);
+
+        static bool Same(JsonNode? stored, JsonNode code) => JsonNode.DeepEquals(stored, JsonNode.Parse(code.ToJsonString()));
+    }
+
+    private static bool HasHealer(JsonObject stored) => stored["ProfessionIds"] is JsonArray ids && ids.Any(id => (int?)id == Healer);
+
+    private static JsonArray Without(JsonArray list, string field, int id) => new([.. list.Where(o => (int?)o![field] != id).Select(o => o!.DeepClone())]);
 
     /// <summary>A mobília da casa de família do catálogo padrão antes da #516: por ela se reconhece o preset que ninguém editou.</summary>
     private static readonly JsonArray FamilyHouseOfBefore = ["bed", "table", "bench", "chest", "barrel", "shelf"];
@@ -478,13 +504,45 @@ public static class DefaultPeriodSeeder
     private static string BuildPayload(Preset preset) => BuildPayloadNode(preset).ToJsonString();
 
     /// <summary>#209: quem possui não sabe o nome, a casa nem o ofício da pessoa; pesos e textos são os padrões da regra.</summary>
-    private static JsonObject PlayersOf() => new() { ["Possession"] = new JsonObject { ["Knowledge"] = new JsonObject() } };
+    private static JsonObject PlayersOf(bool rite = true)
+    {
+        var possession = new JsonObject { ["Knowledge"] = new JsonObject() };
+        if (rite) possession["Rite"] = new JsonObject { ["Profession"] = Healer, ["Skill"] = Healing, ["SeekBelief"] = 0.9 }; // #208
+        return new JsonObject { ["Possession"] = possession };
+    }
+
+    /// <summary>#208: numa aldeia de antes da indústria quase todos creem em possessão, uns mais e outros menos. Um eixo só, com um só efeito: nada mais do mundo o lê.</summary>
+    private static JsonObject CultureOf() => new()
+    {
+        ["Axes"] = new JsonArray(new JsonObject { ["Id"] = "crenca" }),
+        ["Cultures"] = new JsonArray(new JsonObject { ["Culture"] = 1, ["Values"] = new JsonObject { ["crenca"] = 60 } }),
+        ["Effects"] = new JsonArray(new JsonObject { ["Target"] = LivingWorld.Domain.Cultures.CultureTargets.PossessionBelief, ["Axis"] = "crenca", ["Weight"] = 1 }),
+        ["Experiences"] = new JsonArray(),
+        ["TemperamentShift"] = 0,
+        ["PersonalSpread"] = 20,
+        ["SplitDistance"] = 100, // uma crença só não faz um povo novo
+    };
+
+    private static JsonObject DynamicsOf() => new()
+    {
+        ["ProfessionBiases"] = new JsonArray(
+            // #646 (AD-414): Outfit é o traje do ofício (índice de Appearance.OutfitNames): 0 Camponês, 1 Artesão
+            new JsonObject { ["ProfessionId"] = 1, ["Weight"] = 1.0, ["Name"] = "Lavrador", ["NameFemale"] = "Lavradora", ["Outfit"] = 0 },
+            new JsonObject { ["ProfessionId"] = 2, ["Weight"] = 1.0, ["Name"] = "Artesão", ["NameFemale"] = "Artesã", ["Outfit"] = 1 },
+            // #208: uns 5 em cada 100; sem lugar de trabalho dele, tira o sustento da lavoura ou da oficina, como os outros
+            new JsonObject { ["ProfessionId"] = Healer, ["Weight"] = 0.1, ["Name"] = "Curandeiro", ["NameFemale"] = "Curandeira", ["Outfit"] = 0 }),
+        ["SkillBiases"] = new JsonArray(
+            new JsonObject { ["SkillId"] = 0, ["Weight"] = 1.0, ["Name"] = "Agricultura" },
+            new JsonObject { ["SkillId"] = 7, ["Weight"] = 1.0, ["Name"] = "Artesanato" },
+            new JsonObject { ["SkillId"] = Healing, ["Weight"] = 1.0, ["Name"] = "Curandeirismo" }),
+    };
 
     private static JsonObject BuildPayloadNode(Preset preset)
     {
         var root = new JsonObject
         {
             ["Players"] = PlayersOf(),
+            [CultureKey] = CultureOf(),
             // AD-175: o cartão do menu (só apresentação; nenhum sistema lê)
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
@@ -522,21 +580,12 @@ public static class DefaultPeriodSeeder
             ["VillageX"] = SideOf(preset) / 2,
             ["VillageY"] = SideOf(preset) / 2,
             ["CultureIds"] = new JsonArray(1),
-            ["ProfessionIds"] = new JsonArray(1, 2),
+            ["ProfessionIds"] = new JsonArray(1, 2, Healer),
             ["LocationTypeIds"] = new JsonArray(),
             // Nomes são só rótulo para o cliente (GET /periods/{id}/catalog). Peso 1.0 = o mesmo
             // sorteio uniforme de antes (hash do mundo não muda). Habilidades 0 e 7 são as que
             // ScenarioRunner liga às profissões 1 e 2.
-            ["Dynamics"] = new JsonObject
-            {
-                ["ProfessionBiases"] = new JsonArray(
-                    // #646 (AD-414): Outfit é o traje do ofício (índice de Appearance.OutfitNames): 0 Camponês, 1 Artesão
-                    new JsonObject { ["ProfessionId"] = 1, ["Weight"] = 1.0, ["Name"] = "Lavrador", ["NameFemale"] = "Lavradora", ["Outfit"] = 0 },
-                    new JsonObject { ["ProfessionId"] = 2, ["Weight"] = 1.0, ["Name"] = "Artesão", ["NameFemale"] = "Artesã", ["Outfit"] = 1 }),
-                ["SkillBiases"] = new JsonArray(
-                    new JsonObject { ["SkillId"] = 0, ["Weight"] = 1.0, ["Name"] = "Agricultura" },
-                    new JsonObject { ["SkillId"] = 7, ["Weight"] = 1.0, ["Name"] = "Artesanato" }),
-            },
+            ["Dynamics"] = DynamicsOf(),
             // Aparência herdada dos pais (#46 fatia 2, ADR-0032): os mundos criados pelo menu já nascem com genes de aparência.
             ["Appearance"] = new JsonObject { ["Heritability"] = 0.6 },
             ["MaxLongevityYears"] = 90,
@@ -587,8 +636,10 @@ public static class DefaultPeriodSeeder
             ["SurplusDrawShare"] = 1.0,
             ["PresenceNeedsWork"] = true,
             ["Venture"] = new JsonObject { ["LocationTypeIds"] = new JsonArray(2), ["EquipmentResourceId"] = 4, ["EquipmentUnits"] = 40 },
-            ["Credit"] = new JsonObject { ["Enabled"] = true },
+            ["Credit"] = new JsonObject { ["Enabled"] = true, ["HiringPayrollMonths"] = 3 }, // #903
+            ["Circulation"] = new JsonObject(), // #168: o destino da moeda, com o padrão do motor
             ["DayLabour"] = new JsonObject(), // #172: trabalho por dia, com o padrão do motor
+            ["Reactive"] = new JsonObject(), // #170: salário, preço e quadro que reagem, com o padrão do motor
             ["CapacityByResourceLocation"] = new JsonObject { ["1,1"] = 1000, ["2,1"] = 1000, ["4,2"] = 1000 },
             ["SpoilagePerDayByResource"] = new JsonObject { ["1"] = 0.00045 },
             ["WageByProfession"] = new JsonObject { ["1"] = 90, ["2"] = 110 },

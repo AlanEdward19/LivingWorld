@@ -306,10 +306,12 @@ public static partial class SocialInteractions
         for (int k = 0; k < many; k++)
         {
             if (catalog.Interactions[k] is not { Initiative: { } init } def) continue;
-            if (init.OncePerDay && world.Careers?.HabitDoneOf(npc.Id.Value, def.InvitedKey)?.Day == now / DayMs(world)) continue; // #305: já chamou hoje
             double below = init.Below ?? rules.InitiateBelow, level = HomeLife.Value(world, npc, init.Need ?? rules.InitiateNeed, now) ?? below;
             bool wish = MoodMechanic.WishesInteraction(world, npc, def.Id, null, now);
-            if ((level < below || wish) && (init.FaithMin <= 0 || (faith ??= FaithMechanic.LevelOf(world, npc, now) ?? 0) >= init.FaithMin)) wants[wanted++] = (k, level, wish); // #305: só quem crê chama para rezar
+            if (level >= below && !wish) continue;
+            if (init.FaithMin > 0 && (faith ??= FaithMechanic.LevelOf(world, npc, now) ?? 0) < init.FaithMin // #305: só quem crê chama para rezar
+                || init.OncePerDay && world.Careers?.HabitDoneOf(npc.Id.Value, def.InvitedKey)?.Day == now / DayMs(world)) continue;
+            wants[wanted++] = (k, level, wish);
         }
 
         if (wanted == 0) return null;
@@ -333,6 +335,7 @@ public static partial class SocialInteractions
                 var (at, level, wish) = wants[k];
                 var def = catalog.Interactions[at];
                 if (def.Initiative is not { } init || (other.ControllerId is not null && !init.ToPlayer) || affection < init.AffectionMin) continue;
+                if (init.FaithMin > 0 && BodyCare.Waits(world, other)) continue; // #1187: rezar é escolha do personagem próprio; ele começa pelo menu
                 double below = init.Below ?? rules.InitiateBelow;
                 bool wished = wish && MoodMechanic.WishesInteraction(world, npc, def.Id, other.Id.Value, now);
                 if (level >= below && !wished) continue;

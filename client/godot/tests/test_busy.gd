@@ -344,9 +344,47 @@ func test_a_jailed_body_shows_why_and_how_long_and_can_still_walk() -> void:
 	_free(made)
 
 
+## #171: o prazo do despejo fica na barra enquanto o corpo está livre; a prisão vem antes dele.
+func test_the_notice_to_leave_the_house_stays_on_the_bar_with_the_days_left() -> void:
+	var made: Array = await _hud()
+	var hud = made[0]
+	hud.is_active = true
+	hud._note_home({"text": "Aviso de despejo: faltam 20 dias para sair", "remainingMs": 20.0 * 24 * 3600 * 1000, "progress": 0.25})
+	check(hud.frame.busy_panel.visible, "a barra aparece")
+	eq(hud.frame.busy_label.text, "Aviso de despejo: faltam 20 dias para sair", "o prazo do motor")
+	eq(hud.frame.busy_bar.value, 0.25, "o quanto do prazo já passou")
+	var jailed := FREE.duplicate()
+	jailed["custody"] = {"kind": "sentence", "text": "Preso por furto — faltam 12 dias de pena", "untilMs": 9, "remainingMs": 5, "progress": 0.5}
+	hud._note_busy(jailed)
+	eq(hud.frame.busy_label.text, "Preso por furto — faltam 12 dias de pena", "preso: a pena primeiro")
+	hud._note_busy(FREE)
+	hud._note_home(null)
+	check(not hud.frame.busy_panel.visible, "sem aviso, a barra some")
+	_free(made)
+
+
 func test_the_requests_to_the_court_are_lines_of_the_wheel() -> void:
 	var lines: Array = PlayerHud.menu_entries([{"kind": "custody", "id": 7, "label": "Preso por furto", "verbs": ["bail", "appeal"], "x": 1, "y": 1, "resources": [],
 		"uses": [{"id": "bail", "name": "Pagar a fiança (40 moedas)", "minutes": 0, "need": null, "busy": false},
 			{"id": "appeal", "name": "Avisar que vai apelar", "minutes": 0, "need": null, "busy": false}]}])
 	eq(lines.map(func(l): return l.text), ["Pagar a fiança (40 moedas)", "Avisar que vai apelar"], "o texto do motor")
 	eq(lines.map(func(l): return l.verb), ["bail", "appeal"], "o verbo que volta ao motor")
+
+
+## #208: o aviso do ritual diz uma vez cada mudança, com o motivo do motor; o que a resposta do pedido já disse não se repete.
+func test_the_rite_over_the_body_is_told_once_with_the_reason() -> void:
+	var made: Array = await _hud()
+	var hud = made[0]
+	var said: Array = []
+	hud.warning.connect(func(text): said.append(text))
+	hud._note_rite(null)
+	hud._note_rite({"text": "Ana começou o ritual por Rui", "atMs": 10})
+	hud._note_rite({"text": "Ana começou o ritual por Rui", "atMs": 10})
+	hud._note_rite({"text": "O ritual de Ana falhou: a prática não bastou, e Rui perdeu saúde e vontade", "atMs": 20, "outcome": "falhou"})
+	hud._rite_said = "Rui recusou o ritual de Ana"
+	hud._note_rite({"text": "Rui recusou o ritual de Ana", "atMs": 30, "outcome": "recusou"})
+	eq(said, ["Ana começou o ritual por Rui", "O ritual de Ana falhou: a prática não bastou, e Rui perdeu saúde e vontade"], "uma vez por mudança")
+	var lines: Array = PlayerHud.menu_entries([{"kind": "rite", "id": 7, "label": "Ritual", "verbs": ["refuse"], "x": 1, "y": 1, "resources": [],
+		"uses": [{"id": "refuse", "name": "Recusar o ritual de Ana", "minutes": 0, "need": null, "busy": false}]}])
+	eq(lines.map(func(l): return [l.text, l.verb]), [["Recusar o ritual de Ana", "refuse"]], "a linha da roda é do motor")
+	_free(made)

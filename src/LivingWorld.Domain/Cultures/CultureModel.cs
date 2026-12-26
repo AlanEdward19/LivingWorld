@@ -50,6 +50,7 @@ public sealed class CultureModel
     public CultureTarget? VocationPressure { get; }
     public CultureTarget? Separation { get; }
     public CultureTarget? SpouseShare { get; }
+    public CultureTarget? PossessionBelief { get; }
 
     /// <summary>Teto do empurrão da experiência por eixo por ano, em unidades internas.</summary>
     public int MaxExperience => (int)Math.Round(Rules.MaxExperiencePerYear * PerPoint);
@@ -93,6 +94,7 @@ public sealed class CultureModel
         VocationPressure = TargetOf(CultureTargets.VocationPressure);
         Separation = TargetOf(CultureTargets.Separation);
         SpouseShare = TargetOf(CultureTargets.SpouseShare);
+        PossessionBelief = TargetOf(CultureTargets.PossessionBelief);
 
         _shocks = new CultureShock?[Enum.GetValues<WorldEventKind>().Length];
         foreach (var e in rules.Experiences)

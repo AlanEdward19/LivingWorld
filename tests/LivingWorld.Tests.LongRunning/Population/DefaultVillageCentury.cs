@@ -34,9 +34,19 @@ public static class DefaultVillageCentury
         /// <summary>#156: o tamanho de cada seção do snapshot a cada <see cref="SnapshotPlateau.SampleYears"/> anos.</summary>
         public SnapshotPlateau.Sample[] Snapshot { get; init; } = [];
 
+        /// <summary>#168: onde está a moeda, por década.</summary>
+        public EconomyTally.Sample[] Coin { get; init; } = [];
+        /// <summary>#168: peças de ferro que a ferraria vendeu às casas.</summary>
+        public long HomeWaresUnits { get; init; }
         /// <summary>#172: ver <see cref="LaborCentury"/>.</summary>
         public LaborCentury? Labor { get; init; }
+        /// <summary>#170: ver <see cref="MarketCentury"/>.</summary>
+        public MarketCentury? Market { get; init; }
     }
+
+    /// <summary>#170: salário, preço e mobilidade no século: a moeda por década, a correlação da habilidade com o salário entre colegas da mesma oficina no mesmo ano e a do berço com a
+    /// riqueza aos 40, os donos de oficina nascidos na metade pobre e na rica.</summary>
+    public sealed record MarketCentury(EconomyTally.Sample[] Coin, double SkillPay, double Mobility, int PoorBorn, int PoorOwners, int RichBorn, int RichOwners);
 
     /// <summary>#172: trabalho no século: dias por adulto-ano, parte dos adultos sem um dia de trabalho no ano, demitidos e os que voltaram em
     /// 12 meses, e as jornadas contratadas.</summary>
@@ -167,6 +177,9 @@ public static class DefaultVillageCentury
         }
         var control = NeutralDriftScenarioHarness.Create(seed, true);
         long start = real.CurrentDate.TotalHours;
+        var coin = new EconomyTally(real);
+        coin.SampleYear(0);
+        var wages = new WageTally(real, ScenarioRunner.DefaultSkillsRules);
         SkillByAgeScenarioTests.Curve? skill = null;
         int children60 = 0, employed60 = 0;
         var alive = new int[CenturyYears + 1];
@@ -191,8 +204,11 @@ public static class DefaultVillageCentury
                 labor.SampleMonth();
             }
             if (observed && year == FamilyLifeScenarioTests.Years) familyLife = FamilyLifeScenarioTests.Collect(real, tally!, familySink!);
+            coin.SampleYear(year);
             labor.SampleYear();
+            wages.SampleYear();
             if (year <= GateYears) control.Clock.Run(control.World, control.World.Calendar.HoursPerYear);
+            coin.SampleYear(year);
             alive[year] = real.Npcs.Count(n => n.IsAlive);
             cv[year] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
             moves[year] = counter.Moves;
@@ -222,8 +238,12 @@ public static class DefaultVillageCentury
             skill, children60, employed60, WorldDiseaseCount.Of(real), careHours!)
         {
             Snapshot = snapshot.ToArray(),
+            Coin = coin.Samples.ToArray(),
+            HomeWaresUnits = real.PurchaseTally.HomeWaresUnits,
             Labor = new LaborCentury(labor.WorkDays / Math.Max(1, labor.CountedAdults), labor.IdleAdultYears / (double)Math.Max(1, labor.CountedAdults),
                 labor.Dismissed, labor.Returned, labor.DayJobs),
+            Market = new MarketCentury(coin.Samples.ToArray(), wages.PeerSkillPayCorrelation, labor.MobilityCorrelation,
+                labor.OwnersBornIn(poor: true).Children, labor.OwnersBornIn(poor: true).Owners, labor.OwnersBornIn(poor: false).Children, labor.OwnersBornIn(poor: false).Owners),
         };
     }
 

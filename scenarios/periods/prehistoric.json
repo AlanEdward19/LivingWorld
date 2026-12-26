@@ -1,5 +1,14 @@
 {
-  "Players": { "Possession": { "Knowledge": {} } },
+  "Players": { "Possession": { "Knowledge": {}, "Rite": { "Profession": 3, "Skill": 9, "SeekBelief": 0.9 } } },
+  "CultureValues": {
+    "Axes": [{ "Id": "crenca" }],
+    "Cultures": [{ "Culture": 1, "Values": { "crenca": 60 } }],
+    "Effects": [{ "Target": "belief.possession", "Axis": "crenca", "Weight": 1 }],
+    "Experiences": [],
+    "TemperamentShift": 0,
+    "PersonalSpread": 20,
+    "SplitDistance": 100
+  },
   "Width": 10,
   "Height": 10,
   "Seed": 101,
@@ -38,7 +47,8 @@
   ],
   "ProfessionIds": [
     1,
-    2
+    2,
+    3
   ],
   "LocationTypeIds": [],
   "MaxLongevityYears": 90,
@@ -154,6 +164,11 @@
       {
         "ProfessionId": 2,
         "Weight": 1.5
+      },
+      {
+        "ProfessionId": 3,
+        "Weight": 0.1,
+        "Name": "Xamã"
       }
     ],
     "SkillBiases": [
