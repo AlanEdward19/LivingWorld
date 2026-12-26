@@ -41,7 +41,7 @@ public class KinFoundingScenarioTests
         int min = KinRules.Default.FoundingPeople;
         var tiny = Seeds.AsParallel().AsOrdered().Select(seed => (Seed: seed, Without: DaughtersOfTheFirstYear(seed, false, people).Count(n => n < min), With: DaughtersOfTheFirstYear(seed, true, people).Count(n => n < min))).ToList();
         string all = string.Join(' ', tiny.Select(t => $"{t.Seed}:{t.Without}->{t.With}"));
-        Assert.True(tiny.Sum(t => t.Without) > 0, $"sem a regra nada se partiu: a prova ficou vazia. {all}");
+        Assert.True(tiny.All(t => t.Without > 0), $"sem a regra, em alguma semente nada se partiu: ali a prova ficou vazia. {all}");
         Assert.True(tiny.All(t => t.With == 0), all);
     }
 

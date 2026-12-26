@@ -60,7 +60,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
 
         var adults = world.Npcs
             .Where(n => n.IsAlive && n.Household is not null && rules.LifeStageOf(n.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder
-                && !(world.Crime?.Court?.AwayFromHome(n.Id.Value) ?? false)) // #165: quem está preso não acolhe
+                && !world.IsTakenAway(n.Id)) // #165: quem está preso não acolhe, nem quem está em cativeiro
             .OrderBy(n => n.Id.Value)
             .ToList();
 
@@ -91,7 +91,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
         var target = world.FindHousehold(caregiver.Household!.Value)!;
         if (detach && child.Household is { } oldId && world.FindHousehold(oldId) is { } old)
         {
-            if (world.Crime?.Court is { Custody.Count: > 0 }) LivingWorld.Simulation.Crime.CourtCustody.Entrust(world, child, old, target.Id); // #165: volta quando quem cuidava dela sair
+            if (world.Crime is { AnyHeld: true }) LivingWorld.Simulation.Crime.CourtCustody.Entrust(world, child, old, target.Id); // #165: volta quando quem cuidava dela sair
             HouseholdHead.Leave(world, old, child);
             child.LeaveHousehold(now);
             HouseholdCleanup.DissolveIfEmpty(world, ctx, old);
@@ -197,7 +197,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
         var now = world.CurrentDate;
         adults ??= world.Npcs
             .Where(n => n.IsAlive && n.Household is not null && rules.LifeStageOf(n.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder
-                && !(world.Crime?.Court?.AwayFromHome(n.Id.Value) ?? false)) // #165: quem está preso não acolhe
+                && !world.IsTakenAway(n.Id)) // #165: quem está preso não acolhe, nem quem está em cativeiro
             .OrderBy(n => n.Id.Value)
             .ToList();
         return world.OntogenyRules.OrphanCareLegacy ? FindCaregiver(world, child, adults, rules, now) : Choose(world, group ?? [child], adults, rules, now);

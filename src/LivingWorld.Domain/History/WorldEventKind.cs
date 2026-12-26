@@ -716,7 +716,7 @@ public enum WorldEventKind
     /// <c>quemEsperaId|quemNãoRespondeId|degrau (EngagementStage)|diasEsperados</c>, e na desistência o motivo (EngagementMotive).</summary>
     EngagementStrained,
 
-    /// <summary>#201: a pequena que ainda não anda ficou só fora de casa — payload: <c>criançaId|quemId|x|y</c>; a causa é a morte de quem a levava, se morreu.</summary>
+    /// <summary>#201: a pequena que ainda não anda ficou só fora de casa — payload: <c>criançaId|quemId|x|y</c>; a causa é a morte, o sequestro ou o sumiço de quem a levava, se foi isso.</summary>
     ChildStranded,
 
     /// <summary>#201: alguém achou a pequena que estava só e a tomou nos braços — payload: <c>criançaId|quemId|x|y|horasSó</c>.</summary>

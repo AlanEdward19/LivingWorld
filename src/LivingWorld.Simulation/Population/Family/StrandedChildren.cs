@@ -48,8 +48,8 @@ public static class StrandedChildren
     /// <summary>Está só, ou nos braços de quem a achou, e ainda não chegou a uma casa: ninguém a muda de família à distância.</summary>
     internal static bool Holds(WorldState world, Npc npc) => Of(world, npc.Id) is not null;
 
-    /// <summary>Está no chão, só, fora de casa: a noite gelada a alcança, tenha a família casa ou não.</summary>
-    internal static bool LiesOut(WorldState world, Npc npc) => Of(world, npc.Id) is { Carried: false };
+    /// <summary>Está no chão, só, na rua: a noite gelada a alcança, tenha a família casa ou não. A que ficou dentro de um prédio (a oficina) tem teto.</summary>
+    internal static bool LiesOut(WorldState world, Npc npc) => Of(world, npc.Id) is { Carried: false } && Players.PlayerGround.InsideBuilding(world, npc) is null;
 
     /// <summary>Quem a leva é quem a achou, e não alguém da casa dela.</summary>
     internal static bool RescuedBy(WorldState world, Npc carrier, Npc child) => Of(world, child.Id) is { Carried: true } e && e.Seeker == carrier.Id.Value;
@@ -121,7 +121,7 @@ public static class StrandedChildren
         world.TrimStranded();
     }
 
-    /// <summary>Morreu: a espera acaba, e quem ia já não tem aonde ir.</summary>
+    /// <summary>Morreu, ou a sequestraram: a espera acaba, e quem ia ou a levava já não tem aonde ir.</summary>
     internal static void Forget(WorldState world, Npc npc)
     {
         if (Of(world, npc.Id) is { } e) Close(world, e);
@@ -297,10 +297,20 @@ public static class StrandedChildren
         else if (child.CarriedBy == npc.Id.Value && ctx.CurrentTick >= e.NotBeforeTick) Deliver(world, ctx, e, child, npc);
     }
 
-    /// <summary>A que <paramref name="npc"/> leva e pode deixar aqui: está na casa para onde ela vai; nulo = nenhuma.</summary>
-    internal static StrandedChild? HandOverAt(WorldState world, Npc npc) =>
-        SoughtBy(world, npc.Id) is { Carried: true, House: { } id } e && world.CurrentDate.TotalHours >= e.NotBeforeTick
-            && world.FindHousehold(new HouseholdId(id)) is { IsEmpty: false } home && ChildCare.IsAt(world, npc, home) ? e : null;
+    /// <summary>A que <paramref name="npc"/> tem nos braços e pode querer deixar aqui; nulo = nenhuma. É a casa para onde ela vai; enquanto ele não sabe
+    /// qual é, qualquer casa alheia, com o motivo de não poder (<paramref name="why"/>): assim a oferta não conta de quem ela é.</summary>
+    internal static StrandedChild? HandOverAt(WorldState world, Npc npc, out string? why)
+    {
+        why = null;
+        if (SoughtBy(world, npc.Id) is not { Carried: true } e || world.FindNpc(new NpcId(e.Child)) is not { IsAlive: true } child || child.CarriedBy != npc.Id.Value) return null;
+        long wait = e.NotBeforeTick - world.CurrentDate.TotalHours;
+        if (wait <= 0) return HouseFor(world, e, child) is { } home && ChildCare.IsAt(world, npc, home) ? e : null;
+        why = e.House is null ? "ninguém da cidade pode ficar com ela agora"
+            : string.Create(CultureInfo.InvariantCulture, $"você ainda não sabe de quem ela é; perguntando por aí, descobre em {wait} h");
+        foreach (var other in world.Households)
+            if (!other.IsEmpty && other.Id != npc.Household && ChildCare.IsAt(world, npc, other)) return e;
+        return null;
+    }
 
     /// <summary>O jogador a entrega. Falso = não havia em casa quem a recebesse: ela segue nos braços.</summary>
     internal static bool GiveBack(WorldState world, TickContext ctx, StrandedChild e, Npc npc)
@@ -314,8 +324,10 @@ public static class StrandedChildren
     {
         if (world.Stranded is not { } book || ChildCare.RulesOf(world) is not { } rules || npc.AgeYears(world.CurrentDate) < rules.CarrierFromAgeYears
             || (npc.Arms?.Children.Count ?? 0) >= rules.MaxPerCarrier || SoughtBy(world, npc.Id) is { Carried: true }) return null;
+        long? inside = Players.PlayerGround.InsideBuilding(world, npc);
         foreach (var e in book.Children)
-            if (!e.Carried && world.FindNpc(new NpcId(e.Child)) is { IsAlive: true, CurrentLocation: var cell } && Math.Max(Math.Abs(cell.X - at.X), Math.Abs(cell.Y - at.Y)) <= 1) return e;
+            if (!e.Carried && world.FindNpc(new NpcId(e.Child)) is { IsAlive: true, CurrentLocation: var cell } child && Math.Max(Math.Abs(cell.X - at.X), Math.Abs(cell.Y - at.Y)) <= 1
+                && Players.PlayerGround.SameLevel(npc, child) && (inside is null || inside == Players.PlayerGround.InsideBuilding(world, child))) return e; // de dentro da oficina, a que está nela
         return null;
     }
 
@@ -349,21 +361,38 @@ public static class StrandedChildren
             return;
         }
         var own = finder.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } roof ? roof : null;
-        if ((finder.ControllerId is not null && own is not null ? (finder, "afeto") : WithSiblings(world, child) ?? OrphanCareSystem.CaregiverFor(world, child)) is var (caregiver, bond))
+        if ((finder.ControllerId is not null && own is not null ? (finder, "afeto") : WithSiblings(world, child) ?? OrphanCareSystem.CaregiverFor(world, child)) is var (caregiver, bond)
+            && !world.IsTakenAway(caregiver.Id))
             (e.House, e.Caregiver, e.Bond) = (caregiver.Household!.Value.Value, caregiver.Id.Value, bond);
         else e.House = own?.Id.Value;
         e.NotBeforeTick = now + (e.House is null ? RetryHours : 0);
     }
 
-    private static Household? FamilyOf(WorldState world, Npc child) =>
-        child.Household is { } h && world.FindHousehold(h) is { } home && HouseholdRedistribution.HasLivingAdultOrElder(world, home, world.LifeStageRules, world.CurrentDate) ? home : null;
+    /// <summary>A casa dela, se há ali um adulto que a possa receber: quem está preso ou em cativeiro não está lá.</summary>
+    private static Household? FamilyOf(WorldState world, Npc child)
+    {
+        if (child.Household is not { } h || world.FindHousehold(h) is not { } home) return null;
+        foreach (var id in home.Members)
+            if (id != child.Id && !world.IsTakenAway(id) && world.FindNpc(id) is { IsAlive: true } npc
+                && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder) return home;
+        return null;
+    }
+
+    /// <summary>A casa para onde ela vai, se ainda serve: a família, enquanto houver quem a receba lá; senão, a de quem a acolhe e pode ficar com ela.</summary>
+    private static Household? HouseFor(WorldState world, StrandedChild e, Npc child)
+    {
+        if (e.House is not { } id || world.FindHousehold(new HouseholdId(id)) is not { IsEmpty: false } home) return null;
+        if (FamilyOf(world, child) is { } family) return family.Id == home.Id ? home : null;
+        if (e.Caregiver is not { } raises) return child.Household == home.Id ? null : home;
+        return world.FindNpc(new NpcId(raises)) is { IsAlive: true } caregiver && caregiver.Household == home.Id && !world.IsTakenAway(caregiver.Id) ? home : null;
+    }
 
     private static (Npc, string)? WithSiblings(WorldState world, Npc child)
     {
         if (child.MotherId is not { } mother) return null;
         foreach (var npc in world.AliveNpcIndex.Alive)
             if (npc.IsAlive && npc.Id != child.Id && npc.MotherId == mother && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child
-                && FamilyOf(world, npc) is { IsHomeless: false } home && world.FindNpc(home.Head) is { IsAlive: true, ControllerId: null } head
+                && FamilyOf(world, npc) is { IsHomeless: false } home && world.FindNpc(home.Head) is { IsAlive: true, ControllerId: null } head && !world.IsTakenAway(head.Id)
                 && world.LifeStageRules.LifeStageOf(head.AgeYears(world.CurrentDate)) != LifeStage.Child) return (head, "irmaos");
         return null;
     }
@@ -379,17 +408,16 @@ public static class StrandedChildren
     /// <summary>À porta: entrega a quem está em casa; sem ninguém, volta mais tarde com ela nos braços; se a casa já não serve, escolhe outra.</summary>
     private static void Deliver(WorldState world, TickContext ctx, StrandedChild e, Npc child, Npc finder, bool ordered = false)
     {
-        var caregiver = e.Caregiver is { } raises ? world.FindNpc(new NpcId(raises)) : null;
-        if (e.House is not { } id || world.FindHousehold(new HouseholdId(id)) is not { IsEmpty: false } home
-            || (e.Caregiver is null ? child.Household == home.Id && FamilyOf(world, child) is null : caregiver is not { IsAlive: true } || caregiver.Household != home.Id))
+        if (HouseFor(world, e, child) is not { } home)
         {
             Destine(world, e, child, finder, ctx.CurrentTick);
             return;
         }
         if (finder.ControllerId is not null && !ordered || !ChildCare.IsAt(world, finder, home)) return;
         world.StrandedBook();
-        if (caregiver is not null)
+        if (e.Caregiver is { } raises)
         {
+            var caregiver = world.FindNpc(new NpcId(raises))!;
             ChildCare.SetDown(world, finder, child);
             Close(world, e);
             OrphanCareSystem.Move(world, ctx, child, caregiver, e.Bond!, detach: true, cause: e.FoundEvent);

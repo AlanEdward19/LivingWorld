@@ -22,17 +22,18 @@
 
 ## Só fora de casa (`StrandedChildren`)
 - Até os 3 anos ela não anda para casa: fica na célula onde quem a levava caiu, foi sequestrado ou sumiu (no meio do caminho, se foi no
-  caminho). Sede, fome e doença contam como sempre, a noite gelada a atinge como a quem não tem teto, e ela pode morrer ali. Não há prazo nem sorteio que a salve. Dos 3 em diante age por conta própria.
+  caminho). Sede, fome e doença contam como sempre, na rua a noite gelada a atinge como a quem não tem teto (dentro de um prédio, não), e ela pode morrer ali. Não há prazo nem sorteio que a salve. Dos 3 em diante age por conta própria.
 - **Quem pode saber**: quem está ou passa a até 60 m dela acordada (o choro) ou 15 m dela dormindo; quem se separou dela no caminho; e
   o parente da casa a quem a notícia da morte já chegou. O bebê não conta como testemunha. Sem notícia, sem a regra dela
   (`GossipRules.DeathNews`), ou se quem a levava foi sequestrado ou sumiu, a casa só sabe ao dar por falta, em 24 h; quem sai a procurar o
   morto (#144) vai até lá. De longe, ninguém sabe.
 - **Quem vai**: o choro que puxa, o laço e a generosidade, contra a cautela, os nervos e o medo do momento. Vai quem passa de zero, o
   de mais vontade e mais perto primeiro; quem não quer passa reto. Quem desiste ou não chega em 12 h libera a vaga.
-- **Para onde a leva**: a casa dela, se tem quem a crie (se quem achou não conhece a família, pergunta antes, 24 h: `StrangerHours`); senão a que já
-  acolheu os irmãos, ou quem a acolheria hoje; senão, o teto de quem achou. Ela só muda de família ao chegar; até lá, a regra
-  dos órfãos não a toca.
-- **O jogador** vê "Criança sozinha" ao alcance da mão e escolhe levá-la, e na casa dela escolhe entregá-la. Quem ia buscá-la e passa a ser
+- **Para onde a leva**: a casa dela, se há ali um adulto (quem está preso ou em cativeiro não conta). Se quem achou não conhece a família,
+  pergunta antes, 24 h (`StrangerHours`). Sem adulto, a casa que já acolheu os irmãos, ou quem a acolheria hoje; senão, o teto de quem
+  achou. Ela só muda de família ao chegar; até lá, a regra dos órfãos não a toca. Quando a mãe volta da cadeia ou do cativeiro, ela volta também.
+- **O jogador** vê "Criança sozinha" ao alcance da mão e escolhe levá-la, e na casa dela escolhe entregá-la. Enquanto não sabe
+  de quem ela é, "Entregar" aparece em qualquer casa alheia e diz por que ainda não pode. Quem ia buscá-la e passa a ser
   conduzido já não vai, e outro pode ir; se já a levava, ela segue nos braços dele.
 - Eventos: `ChildStranded` (causa: a morte, o sequestro ou o sumiço) → `ChildFound` → `OrphanTakenIn`, se for o caso. O estado (`Stranded`) só existe
   enquanto há alguém assim.

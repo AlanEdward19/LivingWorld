@@ -147,9 +147,11 @@ internal static class Kidnapping
             Ransom = ransom,
             CaseId = outcome.CaseId,
         });
+        var road = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.RoadOf(world, victim); // #872: antes de parar o corpo no caminho
         bool leavesChild = LivingWorld.Simulation.Population.Family.StrandedChildren.Fall(world, ctx, victim); // #201: a que ele levava fica ali, até alguém achar
         LivingWorld.Simulation.Population.Family.ChildCare.Release(world, victim); // e ele mesmo, se ia no colo, é tirado dele
-        Seizure.Take(world, victim, home.Location, now); // #296, #1264
+        if (world.Stranded is not null) LivingWorld.Simulation.Population.Family.StrandedChildren.Forget(world, victim); // e se estava só, ou com quem a achou, já não é procurada
+        Seizure.Take(world, victim, home.Location, now, road); // #296, #1264
         LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, victim, now); // #1258
         long taken = ctx.LogEvent(WorldEventKind.Kidnapped,
             $"{offender.Id.Value}|{victim.Id.Value}|{motive}|{category}|{ransom}|{outcome.Seers}|{outcome.CaseId}", Theft.SourceName);
@@ -292,6 +294,7 @@ internal static class Kidnapping
             victim.SetCurrentAction(ActionType.Idle, now);
             LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, victim, now); // #1258
         }
+        if (alive && held.Wards is { } wards) foreach (var ward in wards) CourtCustody.GoBack(world, ward); // #201: e as crianças que outro acolheu
 
         // a família sabe quem foi quando a vítima volta ou quando alguém viu o sequestro
         var known = caseId >= 0 ? ledger.Cases.Find(c => c.Id == caseId) : null;

@@ -2793,7 +2793,8 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 						" (%d)" % price if price > 0 else ""] # #241: "Cortar lenha · Árvore" (a madeira é implícita)
 					entries.append({"text": line, "kind": kind, "id": int(offer.id), "verb": String(verb), "resource": int(item.resourceId)})
 			else:
-				entries.append({"text": "%s: %s" % [title, VERB_TEXT.get(String(verb), String(verb))], "kind": kind,
+				var act := String(VERB_TEXT.get(String(verb), String(verb)))
+				entries.append({"text": act if String(verb) == "handover" else "%s: %s" % [title, act], "kind": kind, # #201: quem ela é, ele já sabe: está nos braços dele
 					"id": int(offer.id), "verb": String(verb), "resource": -1})
 		if kind == "person": # #259: o menu social da pessoa ("Interagir ▸"), junto do Conversar de sempre
 			var social := SocialMenu.main_entry(offer, title)

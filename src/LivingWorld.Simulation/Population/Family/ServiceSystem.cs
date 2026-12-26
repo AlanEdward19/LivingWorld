@@ -69,7 +69,7 @@ public sealed class ServiceSystem : ISimulationSystem
         if (age < FromAge(world, custom) || age > custom.ToAge || !Free(world, npc) || npc.CourtingWith is not null || world.IsHeld(npc.Id)) return null; // #165: preso não procura casa
         if (world.HouseholdCare?.IsCaregiver(npc.Id.Value) == true) return null; // #151: cuida de um velho da casa: não o larga
         if (npc.Household is not { } id || world.FindHousehold(id) is not { PendingRelocationCity: null } home) return null;
-        if (world.Crime?.Court?.Wards?.Exists(w => w.Child == npc.Id.Value) == true) return null; // #165: espera o pai ou a mãe sair da prisão com quem o acolheu
+        if (world.Crime?.WardOf(npc.Id.Value) is not null) return null; // #165: espera o pai ou a mãe sair da prisão ou do cativeiro com quem o acolheu
         int kids = 0, grown = 0;
         foreach (var memberId in home.Members)
         {

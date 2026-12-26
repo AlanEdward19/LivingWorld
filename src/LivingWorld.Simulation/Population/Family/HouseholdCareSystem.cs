@@ -153,7 +153,7 @@ public sealed class HouseholdCareSystem : ISimulationSystem
             }
             target.AddMember(mover.Id);
             mover.JoinHousehold(target.Id);
-            if (world.Crime?.Court?.Wards?.Find(w => w.Child == mover.Id.Value) is { } ward) ward.Home = target.Id.Value; // #165: a criança acolhida segue com quem a acolheu
+            if (world.Crime?.WardOf(mover.Id.Value) is { } ward) ward.Home = target.Id.Value; // #165: a criança acolhida segue com quem a acolheu
         }
         if (old is not null)
         {

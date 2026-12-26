@@ -102,9 +102,9 @@ public static partial class PlayerInteractions
         if (inside is null && Cosmos.Landings.Within(world, npc, at) is { Npc: { } fallen } && world.FindNpc(new NpcId(fallen)) is { } child)
             offers.Add(Offer(FallenKind, fallen, "", ["carry"], child.CurrentLocation));
         // #201: a pequena que ficou só fora de casa: o mesmo gesto, e a escolha é dele
-        if (inside is null && StrandedChildren.Within(world, npc, at) is { } lone)
+        if (StrandedChildren.Within(world, npc, at) is { } lone)
             offers.Add(Offer(StrandedChildren.OfferKind, lone.Child, "", ["carry"], world.FindNpc(new NpcId(lone.Child))!.CurrentLocation));
-        if (world.Stranded is not null && StrandedChildren.HandOverAt(world, npc) is { } held)
+        if (world.Stranded is not null && StrandedChildren.HandOverAt(world, npc, out _) is { } held)
             offers.Add(Offer(StrandedChildren.OfferKind, held.Child, "", ["handover"], npc.CurrentLocation));
     }
 
@@ -374,7 +374,8 @@ public static partial class PlayerInteractions
     {
         if (offer.Verbs.Contains("handover"))
         {
-            if (StrandedChildren.HandOverAt(world, npc) is not { } held) return Fail($"{PlayerCommands.Conflict} interact: não é esta a casa dela");
+            if (StrandedChildren.HandOverAt(world, npc, out var why) is not { } held) return Fail($"{PlayerCommands.Conflict} interact: não é esta a casa dela");
+            if (why is not null) return Fail($"{PlayerCommands.Conflict} interact: {why}");
             return StrandedChildren.GiveBack(world, ctx, held, npc) ? Done(offer, "handover", 1, 0) : Fail($"{PlayerCommands.Conflict} interact: não há ninguém em casa que a receba agora");
         }
         if (offer.Kind == StrandedChildren.OfferKind)
