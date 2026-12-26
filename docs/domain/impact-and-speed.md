@@ -45,3 +45,17 @@ Um token por degrau no poder. Quem joga sozinho e corre a essa velocidade vê o 
 
 Na tela (`Scenes/speed/`, #1164): a chuva, a água e o gesto dos outros na escala do motor; túnel nas gotas, poeira, linhas de vento, som abafado e
 câmera, com duas opções para reduzir. Outro corredor aparece como rastro (`blur` do observável). Nasce ao correr muito e se desfaz ao parar.
+
+## `Players.Dead` (#1188): o corpo de quem morreu
+
+Vale em todo cenário, no passo fino (com alguém olhando). Ausente, os números abaixo.
+
+| Campo | Efeito |
+|---|---|
+| `Hours` (24) | o prazo: ninguém o levou, o corpo sai; 0 = some na hora |
+| `TakeAfterMinutes` (60) | o velório: antes disso ninguém se dispõe a levá-lo |
+
+- **Onde**: no ponto em que o motor tinha a pessoa ao morrer (`WorldState.LyingDead`), virada pelo golpe ou pelo voo. Dentro de casa, no andar e na célula.
+- **Quem leva**: um adulto livre a até 40 m, da família primeiro. Ele anda até o corpo (`BodyTaken` no registro); sem ninguém, tenta de novo a cada meia hora.
+- **Custo**: só eventos agendados; nada por NPC nem por tick. Quem volta à vida deixa de ser corpo.
+- **Na tela**: `lying` do escopo. Quem morre à vista cai da pose em que estava e descansa; assentado, sai do quadro (`Scenes/render/lying_people.gd`).

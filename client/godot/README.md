@@ -52,6 +52,7 @@ Clique: ver · duplo clique: entrar · botão direito: mover · roda: zoom · **
 | Medições por entrega (antes/depois, FPS) | [docs/desempenho-por-pr.md](docs/desempenho-por-pr.md) |
 | Medições por entrega, continuação (#527 em diante) | [docs/desempenho-por-pr-2.md](docs/desempenho-por-pr-2.md) |
 | Medições por entrega, continuação (#574 em diante; FPS por opção de Gráficos) | [docs/desempenho-por-pr-3.md](docs/desempenho-por-pr-3.md) |
+| Medições por entrega, continuação (#615 em diante) | [docs/desempenho-por-pr-4.md](docs/desempenho-por-pr-4.md) |
 | Troca de vista e painéis sem quadro parado (#536) | [docs/desempenho-troca-de-vista.md](docs/desempenho-troca-de-vista.md) |
 | Quadros residuais da troca de vista e da entrada (#561) | [docs/desempenho-quadros-residuais.md](docs/desempenho-quadros-residuais.md) |
 | Multidão de perto: pose pelo tamanho na tela (#564) | [docs/desempenho-multidao.md](docs/desempenho-multidao.md) |
@@ -63,7 +64,7 @@ que os presets de exportação usam. A janela usa o mesmo ícone (`config/icon`,
 
 Testes do cliente: `bash scripts/client-test.sh [--filter arquivo::teste]` (com `GODOT_BIN` definido se o Godot não estiver no
 lugar padrão), com `user://` isolado (#587: capturas por `scripts/godot-dev.sh`, ver [estrutura](docs/estrutura.md)). Regra do projeto: nenhuma melhoria pode custar FPS; meça antes e depois (`--steps "stress:500"`) e registre em
-[docs/desempenho-por-pr-3.md](docs/desempenho-por-pr-3.md).
+[docs/desempenho-por-pr-4.md](docs/desempenho-por-pr-4.md).
 
 **FPS pareado contra a main (#457, #528)**: `bash scripts/client-stress.sh --compare` (ou `--compare <ref>`; padrão `origin/main`) sobe uma
 API própria (build Release do ramo, porta `LW_STRESS_PORT` 5293, banco temporário: a API e o `api.state` do jogador não são tocados), cria um

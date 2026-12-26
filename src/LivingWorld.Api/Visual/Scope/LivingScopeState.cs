@@ -140,6 +140,9 @@ public sealed record LivingScopeState(
     public IReadOnlyList<FaunaGroupVisual> FaunaGroups { get; init; } = [];
     public IReadOnlyList<LeavingVisual> Leavings { get; init; } = [];
     public IReadOnlyList<ObjectVisual> Objects { get; init; } = [];
+
+    /// <summary>#1188: os corpos de quem morreu, no chão do escopo, até alguém os levar.</summary>
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.LyingVisual> Lying { get; init; } = [];
     public ScopeClimateVisual? Climate { get; init; }
 
     /// <summary>AD-176: as ruas de verdade do escopo (Cidade: as dela; Mundo: todas), as mesmas da camada <c>Roads</c>.</summary>
@@ -181,6 +184,7 @@ public sealed record LivingScopeState(
         && FaunaGroups.SequenceEqual(other.FaunaGroups)
         && Leavings.SequenceEqual(other.Leavings)
         && Objects.SequenceEqual(other.Objects)
+        && Lying.SequenceEqual(other.Lying)
         && Roads.SequenceEqual(other.Roads)
         && Works.SequenceEqual(other.Works)
         && Wells.SequenceEqual(other.Wells)
@@ -203,6 +207,7 @@ public sealed record LivingScopeState(
         AddRange(ref hash, FaunaGroups);
         AddRange(ref hash, Leavings);
         AddRange(ref hash, Objects);
+        AddRange(ref hash, Lying);
         AddRange(ref hash, Roads);
         AddRange(ref hash, Works);
         AddRange(ref hash, Wells);

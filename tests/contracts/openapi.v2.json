@@ -2400,6 +2400,18 @@
         ]
       }
     },
+    "/admin/bodies": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/admin/cosmos/voyages": {
       "get": {
         "responses": {
