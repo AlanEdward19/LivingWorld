@@ -26,7 +26,9 @@ public static class NpcDeath
     {
         NpcInstantiationMechanic.OnCarrierDeath(world, ctx, npc, killer);
         LivingWorld.Simulation.Crime.CellNursling.GoHome(world, npc, ctx.CurrentTick); // #1258: morta na cela, o filho volta para casa
+        var body = LivingWorld.Simulation.Players.LyingBodies.Fall(world, npc, killer is { } hand ? world.FindNpc(hand) : null); // #1188
         npc.Die(world.CurrentDate);
+        if (body is not null) LivingWorld.Simulation.Players.LyingBodies.Lay(world, ctx, body);
         EstateSystem.Settle(world, ctx, npc);
         SoulMechanic.OnCarrierDeath(world, ctx, npc);
         world.AliveNpcIndex.OnDied(npc);

@@ -73,6 +73,7 @@ var _eye_color: Variant = null ## cor da íris do criador (eye_tone); sem ela, a
 var _style: Dictionary = {} ## #254: corte de cabelo, barba, roupa do período e cores por semente (Look.style_of)
 var form: Dictionary = {} ## #454: forma do corpo por fase, sexo e idade (Look.body_shape): ombro, quadril, membros, mãos, curvatura
 var _hair_base := Color("2b1b12") ## #454: a cor do cabelo do motor (gene) antes dos fios brancos da idade
+var breathless := false ## #1188: morto
 var _beard: MeshInstance3D
 var _blink := 1.0 ## abertura dos olhos (1 aberto, ~0,1 piscando)
 var _blend := 1.0 ## #254: mistura da pose anterior com a nova (0 = pose velha, 1 = nova): troca suave
@@ -2399,6 +2400,12 @@ func _blink_eyes(asleep: bool) -> void:
 		eye.scale.y = float(eye.get_meta("open", 1.0)) * open
 
 
+## #1188: os olhos fechados de quem morreu, e sem respirar (`breathless`).
+func shut_eyes() -> void:
+	breathless = true
+	_blink_eyes(true)
+
+
 func _apply_defense() -> void:
 	var t := (_clock - _defense_from) / float(DEFENSE_TIME[_defense])
 	var k := sin(clampf(t, 0.0, 1.0) * PI)
@@ -2620,7 +2627,7 @@ func _animate(dt: float) -> void:
 		_rig.step_x = 0.0
 	if not UseMotion.lying(effective):
 		_apply_posture(effective)
-	var breath := sin(_clock * 1.7 + float(npc_id))
+	var breath := 0.0 if breathless else sin(_clock * 1.7 + float(npc_id))
 	_torso.scale *= Vector3(1.0 + 0.008 * breath, 1.0 + 0.014 * breath, 1.0 + 0.012 * breath) # respiração
 	if rig_on:
 		_rig.locomotion(self, dt, moving, effective == "sleep" or UseMotion.lying(effective))

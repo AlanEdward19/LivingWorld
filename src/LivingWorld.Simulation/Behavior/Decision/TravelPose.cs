@@ -54,7 +54,7 @@ public static class TravelPose
 
     /// <summary>As células da viagem em curso: a gravada de hora em hora (<see cref="HourlyLeg"/>) segue a pé pela escada de antes, mesmo que um
     /// poder apareça no meio dela (#660); as outras, as do voo ou as do chão (ADR-0073: quem voa vai por cima).</summary>
-    private static IReadOnlyList<CellCoord> TripPath(WorldState world, Npc npc, CellCoord to) => HourlyLeg(npc)
+    internal static IReadOnlyList<CellCoord> TripPath(WorldState world, Npc npc, CellCoord to) => HourlyLeg(npc)
         ? PathOf(world, npc.TravelOrigin, to, stairs: true)
         : LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripCells(world, npc, npc.TravelOrigin, to);
 

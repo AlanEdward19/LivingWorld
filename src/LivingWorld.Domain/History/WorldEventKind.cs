@@ -700,4 +700,7 @@ public enum WorldEventKind
     /// falhou, escapou = o corpo não ficou, material = não havia, paga = quem chamou não tinha, recusou = o jogador que conduz o corpo não quis,
     /// interrompido = quem trata ou o corpo foi preso, ou quem trata caiu ou morreu).</summary>
     RiteHeld,
+
+    /// <summary>#1188: alguém levou o corpo de quem morreu — payload: <c>mortoId|quemId|1 se era da família|x|y|prédio (-1 = na rua)</c>.</summary>
+    BodyTaken,
 }

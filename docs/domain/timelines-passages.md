@@ -33,7 +33,7 @@ Campo fora da faixa, custo que não existe ou poder que o cenário não tem são
 |---|---|---|
 | `Prepare` | a pessoa se concentra, parada | começa a abrir |
 | `Open` | o caminho se forma | a história cede ou não (`CrossingRoll`); o objeto que se gasta se gasta aqui |
-| `Pass` | está aberto | ela vai, com quem estiver ao lado e quis ir |
+| `Pass` | está aberto | ela vai, com quem estiver ao lado e quis ir (até `MaxFollowers`, por ordem de chegada) |
 | `Arrive` | já do outro lado, tonta | anda de novo |
 
 `Costs` é cobrado no começo da etapa, na mesma linguagem dos custos de um poder, além do que o próprio poder cobra ao ser usado.

@@ -8,6 +8,7 @@ extends Node3D
 ## (`clock`); enquanto anda, sai do espalhamento da célula de partida e entra no da chegada quando o motor o move.
 
 const NpcActor := preload("res://Scenes/npc_actor.gd")
+const LyingPeople := preload("res://Scenes/render/lying_people.gd")
 const NpcFigure := preload("res://Scenes/npc_figure.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const RouteClock := preload("res://Scenes/route_clock.gd")
@@ -357,6 +358,8 @@ func _fit(actor, goal: Vector3, lead: float, react: float) -> Vector3:
 
 ## #653: `actor` não cabe ao lado de `standing`, `along` células à frente: pede passagem e, perto dele, espera.
 func _make_room(actor, standing, along: float, react: float) -> void:
+	if _world_rate() * 3600.0 > MEET_MAX_X: # #615: a 60× a espera de uma olhada são 36 s de mundo e o corpo passa num quadro: esperar só o deixava dezenas de metros atrás do motor
+		return
 	if standing != null:
 		var its = standing.walk if standing.walk != null and not standing.walk.done else null
 		if its == null:
@@ -973,6 +976,9 @@ func rebuild() -> void:
 	nodes.clear()
 	cell_members.clear()
 	_hovered = -1
+	if lying != null:
+		lying.clear()
+	sync_lying()
 	for id in store.npcs:
 		spawn(store.npcs[id])
 	if powers_heard.is_valid():
@@ -987,6 +993,7 @@ func sync(center: Vector3 = Vector3.INF) -> void:
 		if not store.npcs.has(id):
 			on_removed(id) # (o corpo do jogador atravessa a troca de escopo na mesma figura: `on_removed` o guarda)
 	_hovered = -1
+	sync_lying()
 	_spawn_queue.clear()
 	for id in store.npcs:
 		var info: Dictionary = store.npcs[id]
@@ -1059,6 +1066,7 @@ var _dying: Array = []
 var powers_wanted := Callable() ## #692: cenário sem `Presentation`: cria o diretor na primeira vez que alguém voa
 var powers = null ## #692: `PowerDirector`; null sem o bloco `Presentation`: nenhum custo
 var thrown = null ## #1192: `LoosePeople`: quem um impacto move; null até o primeiro
+var lying = null ## #1188: `LyingPeople`: os corpos no chão; null até o primeiro
 var streaks = null ## #1163: `SpeedStreaks`: o rastro de quem corre rápido demais; null até o primeiro
 var streaks_wanted := Callable()
 var thrown_wanted := Callable() ## () -> cria-o
@@ -1167,6 +1175,25 @@ func apply_observable(id: int) -> void:
 		powers.observe(id, actor, npc.get("power", {}), clock.tick * 3600000.0)
 		if not actor.driven and not (npc.get("power", {}).get("air", {}).get("route", []) as Array).is_empty():
 			_apply_route(actor, npc, true)
+
+
+## #1188: os corpos no chão mudaram (alguém morreu, ou levaram um). Sem nenhum, uma comparação por aviso e nada por quadro.
+func sync_lying() -> void:
+	if lying == null and store.lying.is_empty():
+		return
+	_lying_people().sync(store.lying, nodes, labels)
+
+
+func _lying_people():
+	if lying == null:
+		lying = LyingPeople.new()
+		lying.layer = self
+		if thrown == null and thrown_wanted.is_valid():
+			thrown_wanted.call()
+		if thrown != null:
+			lying.ground_of = thrown.ground_of
+			lying.solids_of = thrown.solids_of
+	return lying
 
 
 ## #1192: o impacto que move esta pessoa, como o motor o projeta (na rua ou no andar à vista). Sem ele, uma comparação por aviso e nada por quadro.
@@ -1435,6 +1462,10 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 		placed[1] = flight_heights(air.route_heights)
 	else:
 		placed = CavePlaces.route(cells, over_heights(cells, info.get("route_over", [])))
+	if not hold: # #615: quem aparece no meio da ida: a rota começa de onde o motor saiu (o posto, #614), não da célula do lugar
+		actor.position = Grid.to_world(placed[0][0], float(placed[1].get(0, 0.0)))
+	elif not flies:
+		_from_inside(actor, placed[0][0])
 	if not actor.set_route(placed[0], start, arrival, placed[1]):
 		return false
 	_lift(actor, info)
@@ -1445,6 +1476,14 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 		note_leaving(actor, start, not placed[1].is_empty())
 	_pace[int(info.id)] = actor.walk.pace_mps()
 	return true
+
+
+## #615: quem estava dentro do prédio fechado (o boneco espera na entrada, coberto) sai de onde o motor o tem lá dentro (a cama, a bancada): ir da
+## entrada até lá e voltar deixava-o atrás do motor a ida toda.
+func _from_inside(actor, start: Vector2i) -> void:
+	var building := int(room.walls.get(start, -1))
+	if building >= 0 and actor.walk == null and start != actor.cell and int(room.walls.get(actor.cell, -1)) == building and actor.post_way.is_empty():
+		actor.position = Grid.to_world(start)
 
 
 ## #653: no ar ou no chão, como o motor diz agora, com rota nova ou não.
@@ -1504,6 +1543,9 @@ func _keep_place(by: float, seen: Callable) -> void:
 			var spent := minf(walk.early, by)
 			walk.from_tick += spent
 			walk.early -= spent
+			walk._last_tick += spent # #615: o salto do relógio não é tempo de pé: contava duas vezes e puxava para trás quem esperava
+			if spent > 0.0: # #615: o motor já o alcançou nesse tanto: a espera encurta
+				walk.halt = minf(walk.halt, maxf(walk.due - walk.from_tick, 0.0))
 		elif seen.call(nodes[id]):
 			walk.from_tick += by
 			walk.early -= by
@@ -1578,21 +1620,36 @@ func on_removed(id: int) -> void:
 	if actor != null:
 		if powers != null:
 			powers.forget(id)
+		var died: Dictionary = store.lying.get(id, {})
+		var loose = null
 		if thrown != null:
+			loose = thrown.hand_over(id) if not died.is_empty() else null
 			thrown.forget(id)
 		if streaks != null:
 			streaks.forget(id)
-		if _departing.has(id):
-			_leave(id, _departing[id])
-			_departing.erase(id)
-		elif actor.walk == null or _finishing.has(id):
-			_leave(id, actor.cell)
+		if not died.is_empty() and int(died.building) < 0: # #1188: morreu: o boneco dele fica, caído
+			_leave_place(id, actor)
+			_lying_people().take(id, died, actor, loose)
+			nodes.erase(id)
+			_finishing.erase(id)
+			_pace.erase(id)
+			return
+		_leave_place(id, actor)
 		if actor.is_visible_in_tree():
 			_left[id] = actor.position
 		_dispose(actor)
 		nodes.erase(id)
 	_finishing.erase(id)
 	_pace.erase(id)
+
+
+## Quem sai do desenho deixa a célula em que ainda conta (a da saída, se espera a vez de andar; quem já vai pelo caminho não conta em nenhuma).
+func _leave_place(id: int, actor) -> void:
+	if _departing.has(id):
+		_leave(id, _departing[id])
+		_departing.erase(id)
+	elif actor.walk == null or _finishing.has(id):
+		_leave(id, actor.cell)
 
 
 func highlight(id: int) -> void:
@@ -1692,6 +1749,8 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		thrown.step(delta * NpcActor.world_share, clock.tick * 3600000.0)
 	if powers_on and powers != null:
 		powers.step(delta, clock.tick * 3600000.0)
+	if lying != null and lying.busy():
+		lying.step(delta * NpcActor.world_share)
 	if streaks != null and streaks.busy():
 		streaks.step(clock.tick * 3600.0)
 	var share: float = NpcActor.world_share

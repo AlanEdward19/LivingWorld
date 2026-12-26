@@ -46,9 +46,10 @@ public static class PlayerCombat
     {
         if (npc.Combat?.Thrown is not null && Impacts.Moving(world, npc) is { } moving) return (moving.X, moving.Y); // #1191: no trajeto de um impacto
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.ArcPoint(world, npc) is { } arc) return arc; // ADR-0073: no meio de um salto
-        var cell = npc.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin }
+        if ((npc.Fine is null || npc.ControllerId is null) && BodyPoint.OnTheWay(world, npc) is { } way) return way; // #615: a pé, entre duas células
+        var cell = BodyPoint.AtPost(world, npc) ? BodyPoint.StandOf(world, npc) : npc.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin }
             ? new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y)
-            : world.AliveNpcIndex.PoseOf(npc) ?? npc.CurrentLocation; // a mesma pose do alcance em células (TravelPose.Reach)
+            : world.AliveNpcIndex.PoseOf(npc) ?? BodyPoint.StandOf(world, npc); // a mesma pose do alcance em células (TravelPose.Reach); #615: na feira, na barraca
         if (npc.Fine is { } fine && fine.CellX == cell.X && fine.CellY == cell.Y)
             return (fine.X / (double)FinePose.PerCell, fine.Y / (double)FinePose.PerCell);
         return (cell.X + 0.5, cell.Y + 0.5);

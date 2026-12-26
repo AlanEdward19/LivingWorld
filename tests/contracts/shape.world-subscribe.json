@@ -509,6 +509,7 @@
           "units": "number"
         }
       ],
+      "lying?": "[]",
       "npcs": [
         {
           "actionStartedAtMs": "number",

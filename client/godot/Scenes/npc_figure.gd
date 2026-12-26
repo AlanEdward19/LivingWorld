@@ -24,6 +24,8 @@ static func dress(actor, id: int, ctx: Dictionary) -> void:
 	var store = ctx.get("store")
 	var catalog = ctx.get("catalog")
 	var npc = store.npcs.get(id) if store != null else null
+	if npc == null and store != null:
+		npc = store.lying.get(id) # #1188: quem morreu dentro de casa segue com o corpo que tinha
 	var obs: Dictionary = npc.get("obs", {}) if npc != null else {}
 	if not obs.is_empty():
 		actor.apply_observable(obs, catalog)

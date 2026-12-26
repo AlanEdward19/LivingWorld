@@ -92,6 +92,16 @@ func forget(id: int) -> void:
 		state.actor.sway = Vector3.ZERO
 
 
+## #1188: quem morreu no meio da queda: o corpo solto dele, para quem o leva dali em diante (nulo se não estava solto).
+func hand_over(id: int) -> Variant:
+	var state: Variant = _people.get(id)
+	if state == null or state.body == null or state.body.rising():
+		return null
+	var body = state.body
+	state.body = null
+	return body
+
+
 func clear() -> void:
 	for id in _people.keys():
 		forget(id)

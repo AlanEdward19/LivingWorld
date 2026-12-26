@@ -49,6 +49,16 @@ var meeting := false ## ... e se vinha alguém
 const MEET_LEGS := 24 ## trechos, dos dois juntos, que `closest` olha no máximo
 const FACING := -0.3 ## cosseno entre os rumos: abaixo disto, um vem de frente para o outro
 var early := 0.0 ## #653: horas que anda à frente do motor, porque estava à vista quando o relógio voltou a ele (`npc_renderer._keep_place`)
+var due := 0.0 ## #615: a hora de saída que o põe onde o motor o tem agora (descontado o trecho até a rota; na fila, atrás de quem vai na frente)
+const CATCH := 0.10 ## #615: quanto do passo a mais (ou a menos, se está adiantado) para voltar ao ponto do motor: um passo vivo, sem corrida nem salto
+const HURRY := 0.3 ## ... enquanto deve o que esperou por alguém: aperta o passo, como quem se atrasou
+const BRISK_MPS := 2.1 ## ... sem passar disto (m/s de mundo): quem já anda depressa só anda vivo (`CATCH`), ninguém corre para se acertar com o motor
+const EASE := 0.4 ## ... e quanto do passo deixa de andar quem está adiantado (o relógio voltou com ele à vista): anda devagar, ainda um passo de gente
+const AHEAD_S := 2.0 ## ... mais adiantado que isto (segundos de mundo), para de pé até o motor o alcançar, em vez de arrastar o passo
+var owed := 0.0 ## horas de mundo que perdeu a esperar e a ceder e ainda não recuperou
+const SLACK := 0.3 ## unidades: a menos disto do ponto do motor ninguém corrige o passo
+const CLEAR_S := 4.0 ## segundos de mundo sem esperar nem ceder a ninguém, antes de recuperar: senão encostava de novo em quem deixou passar
+var _crowded := -INF ## o tick em que esperou ou cedeu pela última vez
 var _last_tick := INF
 var own := false ## #653: a perna nasceu no cliente (`npc_renderer._go`: da entrada ao posto), na hora do desenho: a hora do motor não diz nada dela
 var _walked := 0.0 ## #653: quanto já andou (unidades), no último `step`
@@ -92,6 +102,7 @@ func setup(route_cells: Array, start: float, arrival: float, from: Vector3, heig
 	pace = (total - lead) / (arrival - start)
 	if pace <= 0.0: # rota sem comprimento (células repetidas): o trecho de chegada no tempo da perna
 		pace = total / (arrival - start)
+	due = start - lead / pace if pace > 0.0 else start
 	start_offset = offset if first == 0 else Vector3.ZERO
 	position = from
 	centre = from
@@ -127,6 +138,7 @@ func leave_after(ahead: RefCounted, gap: float) -> void:
 		pace = ahead.pace
 		done_at = INF
 	from_tick = maxf(from_tick, ahead.from_tick + gap / minf(ahead.pace, pace))
+	due = maxf(due, ahead.due + gap / minf(ahead.pace, pace))
 
 
 func same(route_cells: Array, start: float, arrival: float) -> bool:
@@ -146,6 +158,9 @@ func step(tick: float) -> void:
 		lane = move_toward(lane, lane_goal, maxf(tick - _last_tick, 0.0) * 3600.0 * LANE_MPS / Grid.cell_meters)
 	if halt > 0.0 or give > 0.0: # quem anda sozinho não espera nem cede
 		_fall_back(tick)
+		_crowded = tick
+	elif from_tick != due and not own and tick > maxf(_last_tick, from_tick) and tick > _crowded + CLEAR_S / 3600.0:
+		_catch_up(tick - maxf(_last_tick, from_tick))
 	_last_tick = tick
 	waiting = tick < from_tick or halt > 0.0
 	var d := clampf((tick - from_tick) * pace, 0.0, total)
@@ -176,17 +191,41 @@ func step(tick: float) -> void:
 	done_at = tick if done else INF
 
 
+## #615: o atraso (o delta que chegou tarde, o trecho até a rota, a espera) some aos poucos num passo mais vivo, e a dianteira num passo mais
+## calmo. Antes ficava até o fim da rota: a pessoa era desenhada dezenas de metros atrás de onde o motor a tem.
+func _catch_up(passed: float) -> void:
+	var was := from_tick
+	if (due - from_tick) * 3600.0 > AHEAD_S:
+		stand(0.0)
+		waiting = true
+		return
+	var goal := clampf(from_tick, due - SLACK / pace, due + SLACK / pace)
+	from_tick = move_toward(from_tick, goal, passed * (EASE if goal > from_tick else (_hurry() if owed > 0.0 else CATCH)))
+	owed = 0.0 if from_tick == goal else maxf(0.0, owed - absf(from_tick - was))
+	if early > 0.0:
+		early = maxf(0.0, early - maxf(from_tick - was, 0.0))
+
+
+## #615: quanto do passo a mais anda quem deve uma espera.
+func _hurry() -> float:
+	return clampf(BRISK_MPS * 3600.0 / (Grid.cell_meters * pace) - 1.0, CATCH, HURRY)
+
+
 ## #653: o que a espera (`halt`) e a passagem (`give`) atrasam desde o último quadro.
 func _fall_back(tick: float) -> void:
 	var passed := tick - maxf(_last_tick, from_tick)
 	if halt > 0.0 and passed > 0.0:
 		var stood := minf(halt, passed)
+		var over := maxf(due - from_tick, 0.0) # o que a espera devolve ao motor não é atraso
 		from_tick += stood
+		owed += maxf(stood - over, 0.0)
+		early = maxf(0.0, early - stood)
 		halt -= stood
 		passed -= stood
 	if give > 0.0 and passed > 0.0:
 		var late := minf(give, passed * YIELD)
 		from_tick += late
+		owed += late
 		give -= late
 
 
@@ -239,14 +278,18 @@ func _side(i: int, by := 0) -> Vector3:
 
 ## #653: não cabe ao lado de quem está parado à frente: fica de pé mais `hours`. Não atravessa ninguém: espera enquanto a olhada seguinte pedir.
 func stand(hours: float) -> void:
-	halt = hours
+	var over := 0.0 if own else due - from_tick # #615: quem está adiantado fica de pé até o motor o alcançar
+	halt = maxf(hours, over if over * 3600.0 > AHEAD_S else 0.0)
 
 
 ## #653: o relógio voltou e esta pessoa vai com ele: o trecho em que está é procurado de novo desde o começo.
 func rewind() -> void:
 	cursor = 0
 	done_at = INF
-	from_tick += early # estava adiantada porque alguém a via: sai de novo na hora do motor
+	from_tick = due # adiantada porque alguém a via, ou presa à hora de antes (`hold` com o relógio à frente: esperava dezenas de segundos de pé): sai na hora do motor
+	halt = 0.0
+	give = 0.0
+	owed = 0.0
 	early = 0.0
 
 
@@ -257,6 +300,8 @@ func resume(now: float) -> void:
 	from_tick += shift
 	start_tick += shift
 	end_tick += shift
+	due += shift
+	_crowded = -INF
 	early = 0.0
 
 

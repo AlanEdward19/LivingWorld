@@ -1,0 +1,91 @@
+using LivingWorld.Api.Visual.Scope;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Tests.Shared.Cities;
+using Xunit.Abstractions;
+
+namespace LivingWorld.Tests.Unit.Players;
+
+/// <summary>#615: onde o motor tem o corpo é onde a tela o desenha: quem viaja, no ponto da rota (a ida ao trabalho acaba no posto, #772), e quem fica
+/// no posto depois do turno, nele, não na porta.</summary>
+public class BodyPoint615Tests(ITestOutputHelper output)
+{
+    private const int StepMs = 2_000;
+    private const double CellM = 1.5;
+
+    private static double Meters((double X, double Y) a, (double X, double Y) b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y)) * CellM;
+
+    [Fact]
+    public void Who_goes_to_work_reaches_the_post_without_a_jump_of_the_body()
+    {
+        var (world, clock) = MenuWorlds.Load("cidade-media", 4242);
+        long until = world.CurrentDate.TotalMilliseconds + 2 * 3_600_000L;
+        var last = new Dictionary<long, (double X, double Y)>(); // só de quem ia a um posto no passo de antes
+        int arrived = 0;
+        double worst = 0;
+        while (world.CurrentDate.TotalMilliseconds < until)
+        {
+            clock.Tick(world, StepMs);
+            foreach (var npc in world.AliveNpcIndex.Alive)
+            {
+                long id = npc.Id.Value;
+                var at = PlayerCombat.Where(world, npc);
+                if (last.Remove(id, out var before))
+                {
+                    worst = Math.Max(worst, Meters(before, at));
+                    if (npc.TravelStand is null && npc.Interior is not null) arrived++;
+                }
+                if (npc.TravelStand is not null) last[id] = at;
+            }
+        }
+        output.WriteLine($"{arrived} pessoas chegaram ao posto; o maior passo em 2 s: {worst:F2} m");
+        Assert.True(arrived > 10, $"só {arrived} chegaram a um posto: o caso não prova nada");
+        Assert.InRange(worst, 0.5, 6.0); // antes: até 44 células de uma vez
+    }
+
+    [Fact]
+    public void The_screen_is_told_the_same_place_and_the_same_hours_as_the_engine()
+    {
+        var (world, clock) = MenuWorlds.Load("cidade-media", 4242);
+        var scope = new VisualScope(VisualScopeKind.City, world.ActiveCities().First().Id.Value.ToString());
+        int walking = 0, standing = 0, lingering = 0;
+        double worst = 0;
+        long until = world.CurrentDate.TotalMilliseconds + 24 * 3_600_000L;
+        for (int n = 0; world.CurrentDate.TotalMilliseconds < until; n++)
+        {
+            clock.Tick(world, StepMs);
+            bool stays = n % 10 == 0 && world.AliveNpcIndex.Alive.Any(who => who.Interior is not null && who.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Work && PlayerGround.InsideBuilding(world, who) is null);
+            if (n % 150 != 0 && !stays) continue; // de 5 em 5 minutos, e quando alguém fica no posto depois do turno
+            long now = world.CurrentDate.TotalMilliseconds;
+            foreach (var visual in LivingScopeProjector.Build(world, scope).Npcs)
+            {
+                var npc = world.FindNpc(visual.Id)!;
+                if (visual.Route is null && PlayerGround.InsideBuilding(world, npc) is not null && npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Work) continue;
+                (double X, double Y) drawn = (visual.Location.X + 0.5, visual.Location.Y + 0.5);
+                if (visual is { Route: { } route, RouteArrivalAtMs: { } end })
+                {
+                    drawn = BodyPoint.Along(route, visual.RouteDepartedAtMs!.Value, end, now)!.Value;
+                    walking++;
+                }
+                else standing++;
+                if (npc.Interior is not null && npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Work) lingering++;
+                worst = Math.Max(worst, Meters(drawn, PlayerCombat.Where(world, npc)));
+            }
+        }
+        output.WriteLine($"a caminho {walking}, parados {standing} ({lingering} no posto fora do turno); a maior distância: {worst:F2} m");
+        Assert.True(walking > 0 && standing > 100 && lingering > 0, $"o caso não prova nada: {walking}, {standing}, {lingering}");
+        Assert.True(worst < 1.0, $"a tela e o motor a {worst:F2} m"); // antes: 5–7 m parados
+    }
+
+    [Fact]
+    public void The_point_goes_by_length_and_not_by_the_number_of_cells()
+    {
+        CellCoord[] path = [new(0, 0), new(1, 0), new(2, 0), new(3, 1), new(4, 2)]; // 2 retas e 2 diagonais: 4,83 de comprimento
+        var half = BodyPoint.Along(path, 0, 1000, 500)!.Value;
+        Assert.Equal(2.5 + (Math.Sqrt(2) - 1) / Math.Sqrt(2), half.X, 6);
+        Assert.Equal((0.5, 0.5), BodyPoint.Along(path, 0, 1000, -5)!.Value);
+        var end = BodyPoint.Along(path, 0, 1000, 5000)!.Value;
+        Assert.Equal(4.5, end.X, 6);
+        Assert.Equal(2.5, end.Y, 6);
+    }
+}
