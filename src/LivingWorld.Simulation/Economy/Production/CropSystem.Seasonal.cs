@@ -33,7 +33,8 @@ public sealed partial class CropSystem
         var temperature = EnvironmentTemperatureMechanic.FieldAt(world, tick);
         var residents = ResidentsByCity(world);
         var farmsPerCity = new Dictionary<CityId, int>();
-        foreach (var (farm, _) in farms) farmsPerCity[farm.City] = farmsPerCity.GetValueOrDefault(farm.City) + 1;
+        foreach (var (farm, field) in farms)
+            if (CanSow(farm, field, farms)) farmsPerCity[farm.City] = farmsPerCity.GetValueOrDefault(farm.City) + 1;
         var dearthBoost = DearthSowBoost(ag, farms, residents);
 
         foreach (var (farm, field) in farms)
@@ -110,6 +111,18 @@ public sealed partial class CropSystem
         created.LayFallow();
         world.AddCropBatch(created);
         return created;
+    }
+
+    /// <summary>#141: a roça que entra na divisão das bocas é a que pode semear: tem quem lavre, e grão nela ou noutra roça da cidade dela. Antes a
+    /// abandonada e a do povoado sem grão levavam a parte delas e não a semeavam: a vila encolhida plantava um quarto a menos do que comia, ano após
+    /// ano, até a fome acabar com ela.</summary>
+    private static bool CanSow(Workplace farm, CropBatch field, List<(Workplace Farm, CropBatch Field)> farms)
+    {
+        if (farm.Employees.Count == 0) return false;
+        if (field.LastSeedSown > 0) return true;
+        foreach (var (other, its) in farms)
+            if (other.City == farm.City && its.Barn + its.SeedReserve > 0) return true;
+        return false;
     }
 
     /// <summary>Semente que o campo quer: o bastante para as bocas do mundo repartidas entre as fazendas (povoado sem fazenda
@@ -316,6 +329,10 @@ public sealed partial class CropSystem
         // AD-182 (08c item 148): a venda sabe que o celeiro está racionando (o vendedor reparte a compra; ver DearthSaleDays)
         farm.SetRationedSale(ag.DearthSaleDays > 0 && missing > ration);
         long pot = Relief.DearthKitchen.Open(world, farm, missing > ration, cityBarn, seedMissing, plenty ? 1 : days); // #191: a parte da ração do dia que vira refeição
+        // #192: com o campo já semeado, o que sobrou da semente volta ao celeiro e entra na ração de amanhã. Trancada até o outono seguinte, a vila de
+        // quarenta pessoas morria até a última com 1.700 grãos guardados ao lado
+        if (pot > 0 && field.SeedReserve > 0 && field.Status == CropStatus.Growing && field.LastSeedSown > 0 && !ag.IsSowingMonth(world.SeasonDate().Month))
+            field.StoreBarn(field.TakeSeed(field.SeedReserve));
         missing = Math.Min(missing, Math.Max(0, ration - pot));
         if (missing <= 0) return;
 

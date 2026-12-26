@@ -28,7 +28,9 @@ public static class EventInvolvementReader
             WorldEventKind.AidGiven => new(SubjectId: L(0), OtherId: L(1), Amount: L(2), Motive: S(4)),
             // AD-183: os motivos do nome que o motor grava no evento
             WorldEventKind.CourtshipRejected => new(SubjectId: L(1), OtherId: L(2), Outcome: S(0),
-                Motive: S(0) == "MesmoNome" ? "mesmo-nome" : null),
+                Motive: S(0) == "MesmoNome" ? "mesmo-nome" : S(3)), // #1186: por que quem esperava desistiu
+            WorldEventKind.ChildStranded or WorldEventKind.ChildFound => new(SubjectId: L(0), OtherId: L(1)),
+            WorldEventKind.EngagementStrained => new(SubjectId: L(0), OtherId: L(1), Outcome: S(2), Motive: S(4)),
             WorldEventKind.EstateSettled => new(SubjectId: L(0), OtherId: L(5), Amount: L(6), Motive: L(5) is null ? null : "xara"),
             WorldEventKind.SettlementFounded => new(SubjectId: L(2), CityId: S(0), Outcome: S(3), Motive: L(2) is null ? null : "fundador"),
             WorldEventKind.TheftCommitted => new(AuthorId: L(0), VictimId: L(1), Amount: L(6), Outcome: S(7), CaseId: L(9),
@@ -64,6 +66,9 @@ public static class EventInvolvementReader
             WorldEventKind.RetiredFromWork => new(SubjectId: L(0), Amount: L(1)),
             WorldEventKind.ElderTakenIn => new(SubjectId: L(0), OtherId: L(1), HouseholdId: L(2), Motive: S(3)),
             WorldEventKind.UnionEnded => new(SubjectId: L(0), OtherId: L(1), Outcome: S(2), HouseholdId: L(3)),
+            WorldEventKind.ServiceBegan => new(SubjectId: L(0), OtherId: L(1), HouseholdId: L(2)),
+            WorldEventKind.ServiceEnded => new(SubjectId: L(0), HouseholdId: L(1), Outcome: S(3)),
+            WorldEventKind.DowryPaid => new(SubjectId: L(0), OtherId: L(1), Amount: L(3)),
             WorldEventKind.RentUnpaid => new(HouseholdId: L(0), BuildingId: L(1), Amount: L(2)),
             WorldEventKind.Evicted => new(HouseholdId: L(0), BuildingId: L(1)),
             WorldEventKind.Trade => new(SubjectId: L(0), OtherId: L(1), WorkplaceId: L(2), Amount: L(4)),

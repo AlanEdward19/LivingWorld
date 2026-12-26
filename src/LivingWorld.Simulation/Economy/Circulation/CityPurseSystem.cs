@@ -132,13 +132,13 @@ public sealed class CityPurseSystem : ISimulationSystem
         ctx.LogEvent(WorldEventKind.CommonsShared, $"{city.Id.Value}|{each * heads}|{heads}|{each}", sourceSystem: SystemName);
     }
 
-    /// <summary>Quem recebe pela casa: o chefe, ou o primeiro crescido dela; a casa só de crianças não recebe (quem as cria recebe).</summary>
-    private static Npc? KeeperOf(WorldState world, Domain.Population.Family.Household home)
+    /// <summary>Quem recebe pela casa: o chefe, ou o primeiro crescido dela que não seja criado (#192); a casa só de crianças não recebe (quem as cria recebe).</summary>
+    internal static Npc? KeeperOf(WorldState world, Domain.Population.Family.Household home)
     {
         if (world.FindNpc(home.Head) is { IsAlive: true } head && Grown(world, head)) return head;
         Npc? first = null;
         foreach (var id in home.Members)
-            if (world.FindNpc(id) is { IsAlive: true } npc && Grown(world, npc) && (first is null || npc.Id.Value < first.Id.Value)) first = npc;
+            if (world.FindNpc(id) is { IsAlive: true, Service: null } npc && Grown(world, npc) && (first is null || npc.Id.Value < first.Id.Value)) first = npc;
         return first;
     }
 

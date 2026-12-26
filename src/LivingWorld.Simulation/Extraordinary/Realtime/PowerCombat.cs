@@ -247,7 +247,9 @@ public static class PowerCombat
         {
             var here = PlayerGround.PoseOf(world, target);
             target.SetCurrentActionAtMs(ActionType.Idle, now);
+            var left = target.CurrentLocation;
             target.MoveTo(here, ctx.CurrentTick);
+            LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, target, left, ctx.CurrentTick); // #201
         }
         LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.PayRoad(world, ctx, target, road); // #872: o que já andou da ida
         if (target.Fine is { } pose) target.SetFine(pose with { HeadingX = 0, HeadingY = 0, Run = false, AtMs = now });

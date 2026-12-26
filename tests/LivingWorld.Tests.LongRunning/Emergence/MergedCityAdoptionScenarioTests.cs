@@ -29,6 +29,7 @@ public class MergedCityAdoptionScenarioTests
     {
         var node = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "default.json")))!.AsObject();
         node["Seed"] = seed;
+        node["Kin"] = new JsonObject { ["Enabled"] = false }; // #173: com ela a vila de oficinas sem morador não nasce, e era essa a que se fundia aqui; a lápide é que se mede
         var loaded = ScenarioLoaderV2.LoadWorld(node.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);
         var world = loaded.Value.World;

@@ -151,6 +151,9 @@ public static class SignificanceCalculator
             [WorldEventKind.ResourceLost] = 0.25,
             [WorldEventKind.CourtshipStarted] = 0.20,
             [WorldEventKind.CourtshipRejected] = 0.15,
+            [WorldEventKind.ChildStranded] = 0.7, // #201
+            [WorldEventKind.ChildFound] = 0.6,
+            [WorldEventKind.EngagementStrained] = 0.65, // #1186: só há com jogador; fica no registro e no diário dele
             [WorldEventKind.FactRecorded] = 1.0,
             [WorldEventKind.ReportConverted] = 0.5,
             [WorldEventKind.CompensatingCorrection] = 1.0,

@@ -211,9 +211,9 @@ public static class DefaultPeriodSeeder
                 var code = BuildPayloadNode(preset);
                 foreach (var key in new[] { "Players", "ProfessionIds", "Dynamics", CultureKey }) stored[key] = code[key]!.DeepClone();
             }
-            // #688 e #311: o preset gravado sem o universo (ou com um que ele já teve) ou sem o planeta com clima ganha o de hoje (versão nova), só se for o do código sem uma
+            // #688, #311 e #192: o preset gravado sem o universo (ou com um que ele já teve), sem o planeta com clima ou sem o costume do casamento ganha o de hoje (versão nova), só se for o do código sem uma
             // vírgula mudada: o que alguém editou fica como está. Mundo já criado tem a cópia dele e também não muda.
-            var completed = WithUniverse(stored);
+            var completed = WithUniverse(stored, preset);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
             if (skyless) stored = completed;
             if (!allKnowing && !riteless && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
@@ -276,6 +276,15 @@ public static class DefaultPeriodSeeder
 
     private const int OldRegionCells = 5;
 
+    /// <summary>#192: a aldeia agrícola antes da indústria casa tarde e serve antes (fontes em docs/domain/marriage-by-period.md); o resto do
+    /// costume é o padrão do bloco. A vila de 40 pessoas tem poucos pares possíveis: o costume pesa menos, ou ela encolhe já no primeiro decênio.</summary>
+    private static JsonObject MarriageOf(Preset preset) => new()
+    {
+        ["Common"] = preset.InitialPopulation < 100
+            ? new JsonObject { ["UsualAgeWomen"] = 24, ["UsualAgeMen"] = 27, ["AgeNormWeight"] = 0.6, ["SingleLifeWeight"] = 0.2 }
+            : new JsonObject { ["UsualAgeWomen"] = 25, ["UsualAgeMen"] = 27 },
+    };
+
     private static bool UneditedButForTheFloor(JsonObject stored)
     {
         var code = new JsonObject();
@@ -285,7 +294,7 @@ public static class DefaultPeriodSeeder
     }
 
     /// <summary>A cópia com o universo, o planeta e os blocos que vieram depois nos lugares em que faltam ou são os de antes; o que alguém escreveu não muda.</summary>
-    private static JsonObject WithUniverse(JsonObject stored)
+    private static JsonObject WithUniverse(JsonObject stored, Preset preset)
     {
         var full = stored.DeepClone().AsObject();
         if (full[CosmosKey] is null || FormerSky(full[CosmosKey])) full[CosmosKey] = CosmosOf();
@@ -295,6 +304,7 @@ public static class DefaultPeriodSeeder
         if (!full.ContainsKey(TownHistoryKey)) full[TownHistoryKey] = new JsonObject(); // #827: com os números padrão de TownHistoryRules
         if (!full.ContainsKey(ExtraordinaryKey)) full[ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey); // #697
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
+        if (!full.ContainsKey("Marriage")) full["Marriage"] = MarriageOf(preset); // #192
         if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"] is JsonObject air && !air.ContainsKey("Storms")) air["Storms"] = StormsOf(); // #317
         if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"]?["Storms"] is JsonObject storms && (!storms.ContainsKey("Gale") || storms["Gale"] is JsonObject { Count: 0 })) storms["Gale"] = GaleOf(); // #317, #966
         return full;
@@ -588,6 +598,7 @@ public static class DefaultPeriodSeeder
             ["Dynamics"] = DynamicsOf(),
             // Aparência herdada dos pais (#46 fatia 2, ADR-0032): os mundos criados pelo menu já nascem com genes de aparência.
             ["Appearance"] = new JsonObject { ["Heritability"] = 0.6 },
+            ["Marriage"] = MarriageOf(preset),
             ["MaxLongevityYears"] = 90,
             ["LifeTableBrackets"] = new JsonArray(
                 new JsonObject { ["MinAgeYears"] = 0, ["MaxAgeYears"] = 1, ["BaseAnnualMortality"] = 0.08 },

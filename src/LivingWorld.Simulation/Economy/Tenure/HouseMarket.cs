@@ -35,6 +35,22 @@ internal static class HouseMarket
     private static bool Deals(WorldState world, long npc) =>
         world.FindNpc(new NpcId(npc)) is { IsAlive: true, ControllerId: null } n && !world.IsHeld(n.Id);
 
+    /// <summary>A casa é de uma criança (#173: a que herdou dos pais e foi morar com quem a acolheu): fica dela até crescer. Pode ser alugada, e o
+    /// aluguel é dela; vendida, não.</summary>
+    private static bool IsWards(WorldState world, HomeTitle title) => world.FamilyRules.Kin is not null && world.FindNpc(new NpcId(title.Owner)) is { IsAlive: true } owner && !Deeds.Grown(world, owner);
+
+    /// <summary>O casal que ainda não montou casa (#192) teria trato com o dono desta casa vazia: é de um deles ou de parente, o aluguel cabe no que os
+    /// dois ganham, ou <paramref name="spare"/> (o que sobra do enxoval) paga um ano dele. É a conta de <see cref="OfferFor"/> antes de haver família.</summary>
+    internal static bool OpenTo(WorldState world, HomeTitle title, long rent, Npc a, Npc b, long spare)
+    {
+        if (Deeds.Kin(world, title.Owner, a) || Deeds.Kin(world, title.Owner, b)) return true;
+        if (Deeds.Alive(world, title.Owner) && !Deals(world, title.Owner)) return false;
+        return rent <= world.EconomyRules.Tenure!.MaxRentShare * (WageOf(world, a) + WageOf(world, b)) || spare >= 12 * rent;
+    }
+
+    private static long WageOf(WorldState world, Npc npc) =>
+        npc.Employer is null || world.IsHeld(npc.Id) ? 0 : LivingWorld.Simulation.Economy.Labor.WageMarket.MonthlyOf(world, npc);
+
     /// <summary>O trato possível desta família com o dono da casa vazia; nulo se não há (o preço e o aluguel não cabem). #1187: onde um jogador conduz
     /// alguém, compra e aluguel só por ordem dele (<paramref name="orderer"/>); sem ela, só o que não custa nada.</summary>
     public static HomeOffer? OfferFor(WorldState world, Household household, Building house, double demand, Npc? orderer = null)
@@ -46,20 +62,20 @@ internal static class HouseMarket
         long price = HousePricing.Of(world, house, demand), rent = HousePricing.RentOf(world, price);
         long means = PavingDecision.MeansOf(world, household.Id.Value, orderer?.Id.Value) - ReserveOf(world);
         bool ordered = orderer is not null && !world.IsHeld(orderer.Id), free = orderer is null && !Conducted(world, household);
-        if (means >= price && (ordered || free && Deals(world, household.Head.Value)))
+        if (means >= price && !IsWards(world, title) && (ordered || free && Deals(world, household.Head.Value)))
             return new HomeOffer("venda", price, 0, price / (double)Math.Max(1, world.StreetRules.PaybackYears));
         if ((ordered || free) && (rent <= world.EconomyRules.Tenure!.MaxRentShare * IncomeOf(world, household) || means >= 12 * rent))
             return new HomeOffer("aluguel", 0, rent, 12 * rent);
         return title.Owner == HomeTitle.Commune && household.Dwelling is null ? new HomeOffer("abrigo", 0, 0, 0) : null;
     }
 
-    /// <summary>O salário de hoje (#170) de quem trabalha na casa; o de quem está preso não conta.</summary>
+    /// <summary>O salário de hoje (#170) de quem trabalha na casa; o de quem está preso não conta, nem o do criado (#192), que é dele.</summary>
     public static long IncomeOf(WorldState world, Household household)
     {
         long sum = 0;
         var members = household.Members;
         for (int i = 0; i < members.Count; i++) // por índice: sem enumerador alocado
-            if (!world.IsHeld(members[i]) && world.FindNpc(members[i]) is { IsAlive: true, Employer: not null } npc) sum += LivingWorld.Simulation.Economy.Labor.WageMarket.MonthlyOf(world, npc);
+            if (!world.IsHeld(members[i]) && world.FindNpc(members[i]) is { IsAlive: true, Employer: not null, Service: null } npc) sum += LivingWorld.Simulation.Economy.Labor.WageMarket.MonthlyOf(world, npc);
         return sum;
     }
 
@@ -73,7 +89,7 @@ internal static class HouseMarket
         if (offer.Kind != "venda") return true;
         if (world.FindActiveCity(household.City) is not { } city || !PavingDecision.PayFrom(world, ctx, city, [household.Id.Value], offer.Price, orderer?.Id.Value)) return false;
         Deeds.PayOwner(world, ctx, title.Owner, title.City, offer.Price);
-        Deeds.Transfer(world, ctx, title, orderer?.Id.Value ?? household.Head.Value, "venda", offer.Price);
+        Deeds.Transfer(world, ctx, title, orderer?.Id.Value ?? Deeds.HolderOf(world, household).Value, "venda", offer.Price);
         return true;
     }
 
@@ -282,7 +298,8 @@ internal static class HouseMarket
                 foreach (var p in book.Parcels)
                 {
                     if (p.Owner == npc.Id.Value) mine++;
-                    if (p.Owner == npc.Id.Value || (home is not null && p.Owner >= 0 && home.Members.Contains(new NpcId(p.Owner)))) held += p.Hectares;
+                    if (p.Owner == npc.Id.Value || (home is not null && p.Owner >= 0 && home.Members.Contains(new NpcId(p.Owner))
+                        && world.FindNpc(new NpcId(p.Owner)) is not { Service: not null })) held += p.Hectares;
                 }
                 if (held > offered.Hectares && held > rules.MaxHoldingHectares + 1e-9) continue; // a primeira parcela, sempre
                 free /= 1 + mine;

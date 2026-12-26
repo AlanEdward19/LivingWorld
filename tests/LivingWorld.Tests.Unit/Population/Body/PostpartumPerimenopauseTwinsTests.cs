@@ -316,7 +316,7 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
 
     private sealed record Pair(Npc First, Npc Second);
 
-    private static (List<Pair> Pairs, ReproductionRules Rules) TwinBirths(bool share, int births = 500)
+    private static (List<Pair> Pairs, ReproductionRules Rules) TwinBirths(bool share, int births = 500, bool siblings = false)
     {
         var rules = ReproductionRules.Default with
         {
@@ -334,8 +334,9 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
         var mothers = new List<Npc>();
         for (int i = 0; i < births; i++)
         {
-            var wife = HormonesTests.Person(world, Sex.Female, 25);
-            var husband = HormonesTests.Person(world, Sex.Male, 27);
+            var both = siblings ? HormonesTests.Person(world, Sex.Female, 60) : null;
+            var wife = HormonesTests.Person(world, Sex.Female, 25, mother: both);
+            var husband = HormonesTests.Person(world, Sex.Male, 27, mother: both);
             foreach (var parent in new[] { wife, husband })
             {
                 parent.SetGestationAtBirth(268); // nascido no mundo: o genótipo guardado vale
@@ -384,6 +385,17 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
         double Character(List<Pair> of) => of.Average(p => Math.Abs(p.First.Personality.Openness - p.Second.Personality.Openness));
         Assert.True(Height(identical) > 0 && Height(identical) < 0.8 * Height(fraternal), $"{Height(identical)} {Height(fraternal)}");
         Assert.True(Character(identical) > 0 && Character(identical) < 0.9 * Character(fraternal), $"{Character(identical)} {Character(fraternal)}");
+    }
+
+    /// <summary>#173: filhos de parentes perdem vitalidade uma vez só. A do gêmeo idêntico é a do irmão, que já teve a perda.</summary>
+    [Fact]
+    public void Identical_twins_of_kin_lose_vitality_once()
+    {
+        var identical = TwinBirths(share: true, births: 120, siblings: true).Pairs.Where(p => p.Second.IdenticalTwin is not null).ToList();
+        Assert.NotEmpty(identical);
+        Assert.All(identical, p => Assert.Equal(p.First.Vitality, p.Second.Vitality));
+        var strangers = TwinBirths(share: true, births: 120).Pairs.Where(p => p.Second.IdenticalTwin is not null); // controle: a perda existe
+        Assert.True(identical.Average(p => p.First.Vitality) < strangers.Average(p => p.First.Vitality) - 10);
     }
 
     [Fact]

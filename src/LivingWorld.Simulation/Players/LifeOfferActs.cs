@@ -27,7 +27,8 @@ internal static class LifeOfferActs
 {
     internal const string Debt = "debt", Courtship = "courtship", Marriage = "marriage", Shotgun = "wed-pregnancy", Child = "child", Move = "move-city", Emigrate = "emigrate",
         Orphan = "orphan", Partner = "partner", Lend = "lend", Pawn = "pawn", Job = "job", Site = "site", Day = "day", House = "house", Repair = "repair",
-        Fish = "fish", Piece = "piece", Material = "material", Idea = "idea", Lodging = "lodging";
+        Fish = "fish", Piece = "piece", Material = "material", Idea = "idea", Lodging = "lodging",
+        Serve = "serve", Servant = "servant";
 
     private const string FoodLoan = "food";
 
@@ -47,9 +48,36 @@ internal static class LifeOfferActs
     internal static void AskCourtship(WorldState world, Npc to, Npc from) => LifeOffers.Propose(world, Courtship, to, from,
         "{who} quer namorar você.", string.Create(CultureInfo.InvariantCulture, $"Vocês namoram por {world.FamilyRules.CourtshipDurationDays} dias; depois, a escolha de casar é sua."));
 
-    internal static void AskMarriage(WorldState world, Npc to, Npc from, int months) => LifeOffers.Propose(world, Marriage, to, from,
-        "{who} quer casar com você.", $"Vocês passam a morar juntos e a dividir a casa. {By(from, "Ele", "Ela")} espera a sua resposta só até o prazo; depois desiste e o namoro acaba.",
-        untilTick: world.CurrentDate.TotalHours + (long)months * world.Calendar.HoursPerMonth);
+    internal static void AskMarriage(WorldState world, Npc to, Npc from, int months) =>
+        AskMarriage(world, to, from, world.CurrentDate.TotalHours + (long)months * world.Calendar.HoursPerMonth);
+
+    /// <summary>O pedido vale até a paciência de quem espera acabar (#1186): ela muda com o que ele vive, e o prazo do pedido de pé muda junto.</summary>
+    internal static void AskMarriage(WorldState world, Npc to, Npc from, long untilTick, bool moves = true)
+    {
+        if (LifeOffers.OpenOf(world, to, Marriage, from.Id.Value) is { } open)
+        {
+            if (moves) LifeOffers.Until(world, open, untilTick);
+        }
+        else LifeOffers.Propose(world, Marriage, to, from, "{who} quer casar com você.", $"Vocês passam a morar juntos e a dividir a casa. {By(from, "Ele", "Ela")} espera a sua resposta só até o prazo; depois desiste e o namoro acaba.",
+            untilTick: untilTick);
+    }
+
+    /// <summary>Quem esperava <paramref name="driven"/> desistiu: o pedido cai sem outra recusa.</summary>
+    internal static void MarriageLapsed(WorldState world, TickContext ctx, Npc driven, Npc from)
+    {
+        if (LifeOffers.OpenOf(world, driven, Marriage, from.Id.Value) is { } open) LifeOffers.Lapse(world, ctx, open);
+    }
+
+    /// <summary>#192: a casa que precisa de braço chama quem um jogador conduz para servir nela por um ano.</summary>
+    internal static void AskServe(WorldState world, Npc to, Npc head, Household host, long yearWage) => LifeOffers.Propose(world, Serve, to, head,
+        "{who} chama você para servir na casa dela por um ano.".Replace("dela", By(head, "dele", "dela"), StringComparison.Ordinal),
+        $"Você muda para lá: cama, comida e {Coins(yearWage)} no fim do ano. No primeiro ano o contrato não deixa namorar; sair antes é escolha sua.",
+        amount: yearWage, subject: host.Id.Value);
+
+    /// <summary>#192: um jovem pede para servir na casa que um jogador chefia.</summary>
+    internal static void AskServant(WorldState world, Npc head, Npc youth, long yearWage) => LifeOffers.Propose(world, Servant, head, youth,
+        "{who} quer servir na sua casa por um ano.",
+        $"{By(youth, "Ele", "Ela")} mora com vocês, come da despensa e ajuda no que precisa. No fim do ano você paga {Coins(yearWage)}.", amount: yearWage);
 
     internal static void AskShotgun(WorldState world, Npc to, Npc from) => LifeOffers.Propose(world, Shotgun, to, from,
         to.Sex == Sex.Male ? "{who} está grávida de você, e a família dela pede o casamento." : "{who}, pai da criança que você espera, quer casar com você.",
@@ -231,6 +259,10 @@ internal static class LifeOfferActs
                 return Marry(world, ctx, npc, from!);
             case Shotgun:
                 return NatalitySystem.Settle(world, ctx, npc, from!, yes: true);
+            case Serve:
+                return ServiceSystem.TakeAsked(world, ctx, npc, from!, offer.Subject);
+            case Servant:
+                return ServiceSystem.TakeAsked(world, ctx, from!, npc, npc.Household?.Value ?? 0);
             case Child:
                 LifeOffers.Agree(world, npc, Child, from!.Id.Value, 0, 0, now + (long)rules.ChildMonths * world.Calendar.HoursPerMonth);
                 return null;
@@ -302,6 +334,7 @@ internal static class LifeOfferActs
         Move or Emigrate => "você não viaja",
         Repair => "você não tem como cuidar da obra",
         Orphan => "você não tem como cuidar de ninguém",
+        Serve or Servant => "o serviço espera você sair",
         Fish or Piece or Material => "você não tem como buscar a compra",
         Idea => "você não tem como ir à bancada",
         _ => null,
@@ -314,7 +347,7 @@ internal static class LifeOfferActs
     internal static void Declined(WorldState world, TickContext ctx, Npc npc, LifeOffer offer)
     {
         if (offer.From is not { } id || world.FindNpc(new NpcId(id)) is not { } from) return;
-        if (offer.Kind == Marriage) CourtshipSystem.GiveUp(ctx, npc, from);
+        if (offer.Kind == Marriage) CourtshipSystem.GiveUp(world, ctx, npc, from);
         else if (offer.Kind == Shotgun) NatalitySystem.Settle(world, ctx, npc, from, yes: false);
         else if (offer.Kind == Debt && world.Credit?.Loans.Find(l => l.Id == offer.Subject && l.Lender == npc.Id.Value) is { } owed)
             Debts.WriteOff(world, ctx, owed, 0, "perdao", lenderWill: false);
@@ -334,6 +367,7 @@ internal static class LifeOfferActs
             LifeOffers.Agree(world, npc, Marriage, other.Id.Value, 0, 0, ctx.CurrentTick + world.Calendar.HoursPerMonth);
             return null;
         }
+        if (MarriageMeans.WhatIsMissing(world, npc, other) is { } missing) return missing; // #192: o pedido segue de pé enquanto juntam
         return CourtshipSystem.Conclude(world, ctx, npc, other) ? null : "o casamento não saiu: falta com que viver, ou a família não quis";
     }
 
@@ -354,7 +388,7 @@ internal static class LifeOfferActs
         if (PlayerCustody.WordOf(world, npc) is { } held) return $"{held}, você não viaja";
         if (LivingWorld.Simulation.Climate.Gales.HoldsDepartures(world)) return "com este vendaval ninguém viaja";
         if (!EmigrationSystem.MayLeave(world, world.FamilyRules.Pressure?.Emigration ?? EmigrationRules.Default, npc, world.CurrentDate))
-            return "para partir só, você precisa estar sem emprego, sem namoro e sem ninguém que dependa de você";
+            return "para partir só, você precisa estar sem emprego nem serviço, sem namoro e sem ninguém que dependa de você";
         EmigrationSystem.MoveTo(world, ctx, npc, to.Id);
         return null;
     }

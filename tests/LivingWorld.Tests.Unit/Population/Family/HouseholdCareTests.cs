@@ -333,6 +333,116 @@ public class HouseholdCareTests
         Assert.Equal((12, 2, 2), (old.Stock[Food], old.Members.Count, sons.Members.Count));
     }
 
+    /// <summary>#192: o neto que serve noutra casa não leva a avó para a casa do dono; e, quando a casa dela se desfaz, o criado que
+    /// ela tinha volta para a família dele em vez de se mudar com ela.</summary>
+    [Fact]
+    public void A_servant_has_no_home_to_offer_and_does_not_move_with_the_elder()
+    {
+        var world = World(Rules);
+        world.FamilyRules = world.FamilyRules with { Marriage = MarriageCustomRules.Default };
+        var elder = Person(world, Sex.Female, 75);
+        var old = House(world, elder);
+        var son = Person(world, Sex.Male, 40, altruism: 100, mother: elder.Id);
+        var masters = House(world, Person(world, Sex.Male, 45), son);
+        var maid = Person(world, Sex.Female, 12); // nova demais para cuidar da velha
+        var origin = House(world, Person(world, Sex.Male, 41), maid);
+        void Serve(Npc npc, Household from, Household to)
+        {
+            if (npc.Household == from.Id && from != to) { from.RemoveMember(npc.Id); npc.LeaveHousehold(world.CurrentDate); to.AddMember(npc.Id); npc.JoinHousehold(to.Id); }
+            long now = world.CurrentDate.TotalHours;
+            npc.SetService(new ServiceState(from.Id.Value, now, now + world.Calendar.HoursPerYear, now));
+        }
+        Serve(son, masters, masters);
+        Serve(maid, origin, old);
+        Month(world, elder, 0.40);
+        var sink = new Sink();
+        void Days(int count)
+        {
+            for (int day = 0; day < count && elder.Household == old.Id; day++)
+            {
+                Day(world, sink);
+                world.CurrentDate = world.CurrentDate.AddHours(24);
+            }
+        }
+        Days(400);
+        Assert.Equal((old.Id, old.Id), (elder.Household!.Value, maid.Household!.Value));
+
+        son.SetService(null); // controle: dono da vida dele, acolhe a mãe
+        Days(400);
+        Assert.Equal(masters.Id, elder.Household);
+        Assert.Null(maid.Service);
+        Assert.Equal(origin.Id, maid.Household);
+        Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.ServiceEnded && e.Payload.StartsWith($"{maid.Id.Value}|", StringComparison.Ordinal));
+    }
+
+    /// <summary>#192: o contrato não deixa a mãe sozinha: quem serve volta quando ela depende e ninguém de lá cuida, e fica enquanto cuida.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_servant_goes_back_when_a_parent_at_home_has_nobody_to_care(bool someoneCares)
+    {
+        var world = World(Rules);
+        world.FamilyRules = world.FamilyRules with { Marriage = MarriageCustomRules.Default };
+        var mother = Person(world, Sex.Female, 75);
+        var son = Person(world, Sex.Male, 20, mother: mother.Id);
+        var home = House(world, mother, Person(world, Sex.Male, someoneCares ? 40 : 10));
+        var masters = House(world, Person(world, Sex.Male, 45), son);
+        long now = world.CurrentDate.TotalHours;
+        son.SetService(new ServiceState(home.Id.Value, now, now + world.Calendar.HoursPerYear, now));
+        Month(world, mother, 0.40);
+        Day(world);
+        world.CurrentDate = world.CurrentDate.AddDays(world.Calendar.DaysPerMonth);
+        new ServiceSystem().Tick(world, Ctx(world));
+        Assert.Equal(someoneCares ? masters.Id : home.Id, son.Household);
+        Assert.Equal(someoneCares, son.Service is not null);
+        Day(world);
+        Assert.NotNull(world.HouseholdCare!.ElderOf(mother.Id.Value)!.Caregiver);
+    }
+
+    /// <summary>#192: a casa com velho ou criança pequena tomou o criado para isso: ele cuida e cobre a gestante, depois da família.</summary>
+    [Fact]
+    public void The_servant_cares_and_covers_after_the_family()
+    {
+        var world = World(Rules);
+        var elder = Person(world, Sex.Female, 75);
+        var maid = Person(world, Sex.Female, 20);
+        long now = world.CurrentDate.TotalHours;
+        maid.SetService(new ServiceState(0, now, now + world.Calendar.HoursPerYear, now));
+        var man = Person(world, Sex.Male, 30);
+        var home = House(world, elder, maid, man);
+        Assert.Equal(man.Id, HouseholdCare.ChooseCaregiver(world, Rules, elder, home, now));
+        Assert.Equal(man.Id, HouseholdCare.ChooseHelper(world, Rules, elder, home, now));
+        home.RemoveMember(man.Id);
+        Assert.Equal(maid.Id, HouseholdCare.ChooseCaregiver(world, Rules, elder, home, now));
+        Assert.Equal(maid.Id, HouseholdCare.ChooseHelper(world, Rules, elder, home, now));
+    }
+
+    /// <summary>#173: o homem que criou o enteado é o pai dele: na velhice, é o enteado quem cuida e quem o acolhe.</summary>
+    [Fact]
+    public void The_stepson_looks_after_the_man_who_raised_him()
+    {
+        foreach (bool raised in new[] { true, false })
+        {
+            var world = World(Rules);
+            var elder = Person(world, Sex.Male, 75);
+            var lodger = Person(world, Sex.Male, 30);
+            var stepson = Person(world, Sex.Male, 30);
+            if (raised) stepson.SetSocialFather(new SocialFather(elder.Id.Value, 0, ByMarriage: true));
+            var home = House(world, elder, lodger, stepson);
+            Assert.Equal(raised ? stepson.Id : lodger.Id, HouseholdCare.ChooseCaregiver(world, Rules, elder, home, world.CurrentDate.TotalHours));
+
+            home.RemoveMember(lodger.Id);
+            home.RemoveMember(stepson.Id);
+            House(world, stepson);
+            elder.SetBody(1.65, 60, world.BodyRules.Growth.MuscleTarget(Sex.Male, 30, 60, 0.5));
+            elder.SetHealth(40);
+            HouseholdCareSystem.OnMonthlyBody(world, Ctx(world), Rules, elder, world.CurrentDate.TotalHours);
+            var sink = new Sink();
+            Day(world, sink);
+            Assert.Equal(raised ? "filho" : null, sink.Events.SingleOrDefault(e => e.Kind == WorldEventKind.ElderTakenIn)?.Payload.Split('|')[3]);
+        }
+    }
+
     [Fact]
     public void The_weights_of_who_takes_the_elder_in_are_scenario_data()
     {

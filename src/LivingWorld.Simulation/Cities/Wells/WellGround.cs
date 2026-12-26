@@ -38,7 +38,29 @@ internal sealed class WellGround
         foreach (var (streets, land) in _cities)
             if (streets.Contains(cell) || land.Occupied.Contains(cell) || land.Passages.Contains(cell) || (yards == 0 && land.Crofts.Contains(cell))) return false;
         foreach (var taken in CellsOf(_world)) if (taken == cell) return false;
-        return true;
+        return !DoorWaysOf(_world).Contains(cell);
+    }
+
+    private sealed class DoorWayMemo
+    {
+        public (long Routes, long Layout, int Buildings) At = (-1, -1, -1);
+        public readonly HashSet<CellCoord> Cells = [];
+    }
+
+    private static readonly ConditionalWeakTable<WorldState, DoorWayMemo> DoorWays = new();
+
+    /// <summary>Por onde se entra em cada prédio de fato (AD-185): da porta ao caminho mais perto, que muda com o pisoteio e nem sempre é a passagem
+    /// reservada até a rua. Refeito só quando as rotas ou os prédios mudam.</summary>
+    private static HashSet<CellCoord> DoorWaysOf(WorldState world)
+    {
+        var memo = DoorWays.GetOrCreateValue(world);
+        var now = (StreetRoutes.StateOf(world).AccessStamp, Building.LayoutVersion, world.Buildings.Count);
+        if (memo.At == now) return memo.Cells;
+        memo.At = now;
+        memo.Cells.Clear();
+        foreach (var building in world.Buildings)
+            if (StreetRoutes.AccessGeometryOf(world, building) is { } way) memo.Cells.UnionWith(way.Cells);
+        return memo.Cells;
     }
 
     private sealed class CroftMemo

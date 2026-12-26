@@ -97,6 +97,7 @@ public static class PlayerCommands
     internal static void StopOnPossession(WorldState world, Npc npc)
     {
         TakeTheWheel(world, npc);
+        if (world.Stranded is not null) LivingWorld.Simulation.Population.Family.StrandedChildren.CallOff(world, npc); // #201
         if (npc.CurrentAction != ActionType.Idle)
             npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
         npc.SetControlledAction(ActionType.Idle);
@@ -204,7 +205,9 @@ public static class PlayerCommands
         long pace = rules.PaceOn ? PaceMs(world, npc, from, to) : 0;
         TakeTheWheel(world, npc);
         if (PowerMobility.AirOf(world, npc) is not null) return Result<Unit>.Ok(Unit.Value); // ADR-0073: tomou o corpo em pleno voo: antes do passo, desce
+        var left = npc.CurrentLocation;
         npc.MoveTo(to, ctx.CurrentTick);
+        LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, left, ctx.CurrentTick); // #201: a que já está no colo segue com ele até em casa
         if (npc.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin })
             npc.MoveWithinBuilding(new LivingWorld.Domain.Geography.CellCoord(to.X - origin.X, to.Y - origin.Y));
         LivingWorld.Simulation.Objects.Doors.Step(world, ctx, npc, from, to); // #325: cruzou uma porta: a abre (ou fecha atrás de si) e os passos soam
@@ -235,7 +238,9 @@ public static class PlayerCommands
         var pose = PlayerGround.PoseOf(world, npc);
         if (npc.CurrentAction == ActionType.Travel)
             npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
-        if (pose != npc.CurrentLocation) npc.MoveTo(pose, world.CurrentDate.TotalHours);
+        var left = npc.CurrentLocation;
+        if (pose != left) npc.MoveTo(pose, world.CurrentDate.TotalHours);
+        LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, left, world.CurrentDate.TotalHours); // #201
         if (npc.Interior is { Floor.Value: 0 }) npc.ExitBuilding();
         if (npc.ControlledAction is null) npc.SetControlledAction(ActionType.Idle);
         LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.PayRoad(world, null, npc, road); // #872: o que já andou da ida

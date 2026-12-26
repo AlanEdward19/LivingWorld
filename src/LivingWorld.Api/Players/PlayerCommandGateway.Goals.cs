@@ -161,6 +161,8 @@ public sealed partial class PlayerCommandGateway
         ["return"] = "Devolveu o que levava",
         ["home"] = "Tentou entrar em casa",
         ["make"] = "Escolheu o serviço no trabalho",
+        ["carry"] = "Levou alguém nos braços",
+        ["handover"] = "Entregou a criança em casa",
     };
 
     /// <summary>#272: o nome do uso do catálogo ("Navegar na internet") quando o verbo é <c>use:id</c> (ou na fila); nulo senão.</summary>

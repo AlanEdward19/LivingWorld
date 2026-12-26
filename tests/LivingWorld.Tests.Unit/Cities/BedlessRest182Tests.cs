@@ -136,7 +136,7 @@ public class BedlessRest182Tests
             var son = world.FindNpc(family.Members.Where(m => m != family.Head && m != world.FindNpc(family.Head)!.Spouse).MinBy(m => m.Value))!;
             family.RemoveMember(son.Id); // sai o que tinha a cama
             Check();
-            var guest = world.Households.First(h => !h.IsEmpty && h.Id != family.Id && h.Members.Count <= 2);
+            var guest = world.Households.Where(h => !h.IsEmpty && h.Id != family.Id).OrderBy(h => h.Members.Count).ThenBy(h => h.Id.Value).First();
             world.MoveHousehold(guest, home.Id, family.Location); // chega uma família de favor
             Check();
             family.AddMember(son.Id); // e ele volta

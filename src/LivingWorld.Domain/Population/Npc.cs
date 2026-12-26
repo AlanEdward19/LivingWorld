@@ -217,6 +217,27 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#201: quem leva esta criança pequena agora (id), e as pequenas que esta pessoa leva. Nulos: ninguém leva ninguém.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? CarriedBy { get; private set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Family.ArmsLoad? Arms { get; private set; }
+
+    public void SetCarriedBy(long? carrier)
+    {
+        if (CarriedBy == carrier) return;
+        CarriedBy = carrier;
+        TouchCanonical();
+    }
+
+    public void SetArms(Family.ArmsLoad? arms)
+    {
+        if (Arms == arms) return;
+        Arms = arms;
+        TouchCanonical();
+    }
+
     /// <summary>Instante (ms) em que a ação em curso começou.</summary>
     [JsonIgnore]
     public long ActionStartedAtMs => ActionStartedAtTick * LivingWorld.Domain.Shared.WorldMillis.PerHour + ActionPhaseMs;
@@ -836,14 +857,18 @@ public sealed class Npc
         long? pubertyTick = null, uint genome = 0, bool emigrated = false, long inheritance = 0, ulong powerGenome = 0,
         string? controlledPowerId = null, long? presumedDeadAtTick = null,
         PossessionMode? controlMode = null, CaptiveMind? captive = null, WillContest? will = null, int actionPhaseMs = 0,
-        long travelLegEndMs = 0, CellCoord? travelLegTo = null, int travelCarryMs = 0, CellCoord? travelFrom = null, long? arrivedAtTick = null,
+        long travelLegEndMs = 0, CellCoord? travelLegTo = null, int travelCarryMs = 0, CellCoord? travelFrom = null, long? carriedBy = null, Family.ArmsLoad? arms = null, long? arrivedAtTick = null,
         long stepReadyAtMs = 0, FinePose? fine = null, long jumpUntilMs = 0, CombatState? combat = null, BodyTask? bodyTask = null,
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
-        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, bool? careChoice = null, CellCoord? travelStand = null)
+        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, ServiceState? service = null, SocialFather? socialFather = null,
+        EngagementState? engagement = null, bool? careChoice = null, CellCoord? travelStand = null)
     {
+        Engagement = engagement;
+        Service = service;
+        SocialFather = socialFather;
         TravelStand = travelStand;
         CultureValues = cultureValues;
         IdenticalTwin = identicalTwin;
@@ -889,6 +914,8 @@ public sealed class Npc
         TravelLegTo = travelLegTo;
         TravelCarryMs = travelCarryMs;
         TravelFrom = travelFrom;
+        CarriedBy = carriedBy;
+        Arms = arms;
         StepReadyAtMs = stepReadyAtMs;
         Fine = fine;
         JumpUntilMs = jumpUntilMs;
@@ -1806,6 +1833,39 @@ public sealed class Npc
     /// <summary>Estado conjugal (AD-136): mágoa com o cônjuge, caso em curso e o fim da última união. Nulo = nunca casou.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public UnionState? Union { get; private set; }
+
+    /// <summary>Serve na casa de outra família antes de casar (#192). Nulo = mora na própria casa ou na dos pais: omitido do
+    /// snapshot, snapshot antigo abre com nulo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ServiceState? Service { get; private set; }
+
+    /// <summary>Quem o cria sem ser o pai de sangue (#173). Nulo = ninguém: omitido do snapshot.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SocialFather? SocialFather { get; private set; }
+
+    /// <summary>A espera pelo casamento com quem um jogador conduz, e como acabou (#1186). Nulo = nunca esperou: omitido do snapshot.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EngagementState? Engagement { get; private set; }
+
+    public void SetEngagement(EngagementState? state)
+    {
+        if (ReferenceEquals(Engagement, state)) return;
+        Engagement = state;
+        TouchCanonical();
+    }
+
+    public void SetSocialFather(SocialFather? father)
+    {
+        SocialFather = father;
+        TouchCanonical();
+    }
+
+    public void SetService(ServiceState? state)
+    {
+        if (ReferenceEquals(Service, state)) return;
+        Service = state;
+        TouchCanonical();
+    }
 
     public void SetVocation(VocationState? state)
     {

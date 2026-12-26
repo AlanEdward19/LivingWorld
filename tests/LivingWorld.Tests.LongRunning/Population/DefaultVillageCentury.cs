@@ -10,7 +10,8 @@ using LivingWorld.Tests.Shared.Population;
 
 namespace LivingWorld.Tests.LongRunning.Population;
 
-/// <summary>Uma corrida compartilhada (ADR-0044): a vila padrão (<c>ScenarioRunner.Create(seed)</c>, regras de família padrão)
+/// <summary>Uma corrida compartilhada (ADR-0044): a vila padrão com o costume de casar tarde
+/// declarado (#192, <c>ScenarioRunner.LateMarriageFamilyRules</c>)
 /// nas seeds 1..20 por 100 anos, simulada uma vez por processo e lida por vários testes que antes a recomputavam:
 /// o século e o braço real de 10 anos de <see cref="FamilyDiversityCalibrationTests"/>, a população do ano 10 de
 /// <see cref="FamilyPairedScenarioTests"/> e de <see cref="LaborAllocationVillageTests"/>, as trocas de emprego dos anos 1–3 e,
@@ -29,7 +30,7 @@ public static class DefaultVillageCentury
         ulong Seed, int[] Alive, double[] VitalityCv, int[] LaborMoves,
         double GateVitalityDifference, double GateOpennessDifference, string GateHash, double CenturySelfDifference, double CenturyOpennessSelfDifference,
         FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60,
-        WorldDiseaseCount Diseases, CareHours Care)
+        WorldDiseaseCount Diseases, CareHours Care, NuptialityTally? Nuptiality = null, KinTally? Kin = null)
     {
         /// <summary>#156: o tamanho de cada seção do snapshot a cada <see cref="SnapshotPlateau.SampleYears"/> anos.</summary>
         public SnapshotPlateau.Sample[] Snapshot { get; init; } = [];
@@ -42,7 +43,12 @@ public static class DefaultVillageCentury
         public LaborCentury? Labor { get; init; }
         /// <summary>#170: ver <see cref="MarketCentury"/>.</summary>
         public MarketCentury? Market { get; init; }
+        /// <summary>#192: o mesmo século na vila que não declara o costume de casar tarde (é como nasce um mundo sem o bloco <c>Marriage</c>).</summary>
+        public PlainCentury? Plain { get; init; }
     }
+
+    /// <summary>A vila sem o costume: quantos vivos no fim de cada ano (0 = criação), e casamentos e nascimentos do século.</summary>
+    public sealed record PlainCentury(int[] Alive, NuptialityTally Nuptiality);
 
     /// <summary>#170: salário, preço e mobilidade no século: a moeda por década, a correlação da habilidade com o salário entre colegas da mesma oficina no mesmo ano e a do berço com a
     /// riqueza aos 40, os donos de oficina nascidos na metade pobre e na rica.</summary>
@@ -50,7 +56,7 @@ public static class DefaultVillageCentury
 
     /// <summary>#172: trabalho no século: dias por adulto-ano, parte dos adultos sem um dia de trabalho no ano, demitidos e os que voltaram em
     /// 12 meses, e as jornadas contratadas.</summary>
-    public sealed record LaborCentury(double WorkDays, double Idle, int Dismissed, int Returned, int DayJobs);
+    public sealed record LaborCentury(double WorkDays, double Idle, int Dismissed, int Returned, int DayJobs, double[] FreeHandsByYear, int[] DayJobsByYear);
 
     /// <summary>AD-167: o século é simulado neste processo (o <c>verify.sh --full</c> liga <c>LW_PREWARM_SHARED_RUNS</c>). Aí os
     /// leitores fora da categoria Century (<see cref="SkillByAgeScenarioTests"/>, seeds 1..5 no ano 35, e
@@ -156,19 +162,37 @@ public static class DefaultVillageCentury
         public void Record(WorldEvent evt) { a.Record(evt); b.Record(evt); }
     }
 
+    private static PlainCentury SimulatePlain(ulong seed)
+    {
+        var (world, _) = ScenarioRunner.Create(seed);
+        var nuptiality = new NuptialityTally();
+        var marriages = new NuptialitySink(world, nuptiality);
+        var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: marriages);
+        var alive = new int[CenturyYears + 1];
+        alive[0] = world.Npcs.Count(n => n.IsAlive);
+        for (int year = 1; year <= CenturyYears; year++)
+        {
+            clock.Run(world, world.Calendar.HoursPerYear);
+            marriages.EndOfYear(year);
+            alive[year] = world.Npcs.Count(n => n.IsAlive);
+        }
+        return new PlainCentury(alive, nuptiality);
+    }
+
     private static Run Simulate(ulong seed)
     {
-        var (real, _) = ScenarioRunner.Create(seed);
+        var (real, _) = ScenarioRunner.Create(seed, familyRules: ScenarioRunner.LateMarriageFamilyRules);
         var counter = new LaborMoveCounter();
-        // Seeds 1..4: a observação de FamilyLifeScenarioTests (sink de famílias e amostra mensal) nos 60 primeiros anos.
-        bool family = seed <= FamilyLifeScenarioTests.Seeds;
-        var tally = family ? new FamilyLifeTally(real) : null;
-        var familySink = tally is null ? null : new FamilyLifeScenarioTests.Sink(real, tally);
+        // Todas as seeds: a observação de famílias (amostra mensal), lida no ano 60 por FamilyLifeScenarioTests (seeds 1..4) e no ano 100 pela #173.
+        var tally = new FamilyLifeTally(real);
+        var familySink = new FamilyLifeScenarioTests.Sink(real, tally);
         FamilyLifeScenarioTests.Observed? familyLife = null;
         var care = new CareHoursTally(real); // #151: horas de trabalho nos GateYears primeiros anos
+        var nuptiality = new NuptialityTally(); // #192: natalidade, casamento e celibato do século
+        var marriages = new NuptialitySink(real, nuptiality);
         var labor = new LaborTally(real); // #172
-        var counters = new BothSinks(new BothSinks(counter, care), labor);
-        var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: familySink is null ? counters : new BothSinks(counters, familySink));
+        IWorldEventSink counters = new BothSinks(new BothSinks(new BothSinks(counter, care), marriages), labor);
+        var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: new BothSinks(counters, familySink));
         bool sampling = true;
         CareHours? careHours = null;
         void Advance(long hours)
@@ -176,7 +200,7 @@ public static class DefaultVillageCentury
             if (!sampling) { clock.Run(real, hours); return; }
             for (long done = 0; done < hours; done += 3) { clock.Run(real, Math.Min(3, hours - done)); care.Sample(); }
         }
-        var control = NeutralDriftScenarioHarness.Create(seed, true);
+        var control = NeutralDriftScenarioHarness.Create(seed, true, rules: ScenarioRunner.LateMarriageFamilyRules);
         long start = real.CurrentDate.TotalHours;
         var coin = new EconomyTally(real);
         coin.SampleYear(0);
@@ -193,7 +217,6 @@ public static class DefaultVillageCentury
         string gateHash = "";
         for (int year = 1; year <= CenturyYears; year++)
         {
-            bool observed = tally is not null && year <= FamilyLifeScenarioTests.Years;
             for (int m = 0; m < real.Calendar.MonthsPerYear; m++)
             {
                 for (int h = 0; h < real.Calendar.HoursPerMonth; h++)
@@ -201,17 +224,18 @@ public static class DefaultVillageCentury
                     Advance(1);
                     labor.SampleHour();
                 }
-                if (observed) tally!.SampleMonth();
+                tally.SampleMonth();
                 labor.SampleMonth();
             }
-            if (observed && year == FamilyLifeScenarioTests.Years) familyLife = FamilyLifeScenarioTests.Collect(real, tally!, familySink!);
-            coin.SampleYear(year);
+            if (year == FamilyLifeScenarioTests.Years && seed <= FamilyLifeScenarioTests.Seeds) familyLife = FamilyLifeScenarioTests.Collect(real, tally, familySink);
             labor.SampleYear();
             wages.SampleYear();
             if (year <= GateYears) control.Clock.Run(control.World, control.World.Calendar.HoursPerYear);
+            coin.SampleYear(year);
             alive[year] = real.Npcs.Count(n => n.IsAlive);
             cv[year] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
             moves[year] = counter.Moves;
+            marriages.EndOfYear(year);
             if (year % SnapshotPlateau.SampleYears == 0) snapshot.Add(SnapshotPlateau.Observe(real, year));
             if (year == SkillByAgeScenarioTests.Years && seed <= SkillByAgeScenarioTests.Seeds)
                 skill = SkillByAgeScenarioTests.CurveOf(real, start);
@@ -235,13 +259,14 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60, WorldDiseaseCount.Of(real), careHours!)
+            skill, children60, employed60, WorldDiseaseCount.Of(real), careHours!, nuptiality, new KinTally(tally.SiblingPairs, tally.SiblingPairsApart))
         {
+            Plain = SimulatePlain(seed),
             Snapshot = snapshot.ToArray(),
             Coin = coin.Samples.ToArray(),
             HomeWaresUnits = real.PurchaseTally.HomeWaresUnits,
             Labor = new LaborCentury(labor.WorkDays / Math.Max(1, labor.CountedAdults), labor.IdleAdultYears / (double)Math.Max(1, labor.CountedAdults),
-                labor.Dismissed, labor.Returned, labor.DayJobs),
+                labor.Dismissed, labor.Returned, labor.DayJobs, [.. labor.FreeHandsByYear], [.. labor.DayJobsByYear]),
             Market = new MarketCentury(coin.Samples.ToArray(), wages.PeerSkillPayCorrelation, labor.MobilityCorrelation,
                 labor.OwnersBornIn(poor: true).Children, labor.OwnersBornIn(poor: true).Owners, labor.OwnersBornIn(poor: false).Children, labor.OwnersBornIn(poor: false).Owners),
         };

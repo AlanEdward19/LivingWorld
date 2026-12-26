@@ -48,7 +48,25 @@ public static class Impacts
     {
         double scale = world.Extraordinary.Enabled ? Math.Max(0.1, world.CarrierOf(npc.Id)?.Appearance?.ScaleMultiplier ?? 1) : 1;
         double own = Math.Max(2, npc.Weight) * scale * scale * scale;
+        if (npc.Arms is { } arms) own += arms.Grams / 1000.0; // #201: a pequena no colo
         return Landings.CarriedBy(world, npc) is { } carried ? own + Math.Max(2, carried.Weight) : own;
+    }
+
+    /// <summary>Quem tem esta pessoa nos braços (a tirada do que caiu do céu, a criança pequena da #201), ou nulo: quem a leva sente, e os dois vão juntos.</summary>
+    internal static Npc? BearerOf(WorldState world, Npc npc) =>
+        npc.CarriedBy is not null && Population.Family.ChildCare.BearerOf(world, npc) is { } carer ? carer
+        : Landings.CarrierOf(world, npc) is { IsAlive: true } carrier ? carrier : null;
+
+    /// <summary>Quem está nos braços desta pessoa agora, por id.</summary>
+    private static List<Npc> BorneBy(WorldState world, Npc npc)
+    {
+        var borne = new List<Npc>();
+        if (Landings.CarriedBy(world, npc) is { IsAlive: true } carried) borne.Add(carried);
+        if (npc.Arms is { } arms)
+            foreach (long id in arms.Children)
+                if (world.FindNpc(new NpcId(id)) is { IsAlive: true } child && Population.Family.ChildCare.BearerOf(world, child)?.Id == npc.Id) borne.Add(child);
+        borne.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
+        return borne;
     }
 
     /// <summary>O quanto o corpo se firma: 1 é um adulto comum de pé e parado. Força e músculo firmam; correr, subir, a gravidez avançada, a doença e o
@@ -85,7 +103,7 @@ public static class Impacts
         var caught = new List<(Npc Npc, double Meters, double X, double Y)>();
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
-            if (npc.Id == by?.Id || dodged.Contains(npc.Id.Value) || !CanBeMoved(world, npc)) continue;
+            if (npc.Id == by?.Id || dodged.Contains(npc.Id.Value) || !CanBeMoved(world, npc) || BearerOf(world, npc) is not null) continue; // nos braços: vai com quem o leva
             var at = PowerShots.Muzzle(world, npc);
             double meters = PowerShots.Meters(world, center, at);
             if (meters < reach && PowerShots.Clear(world, center, at)) caught.Add((npc, meters, at.X, at.Y));
@@ -116,6 +134,7 @@ public static class Impacts
     internal static double Rammed(WorldState world, TickContext ctx, Npc victim, double ux, double uy, double massKg, double mps, string cause, Npc? by, bool defended = false)
     {
         if (world.Players.Impact is not { } rules || mps <= 0 || !CanBeMoved(world, victim)) return 0;
+        victim = BearerOf(world, victim) ?? victim;
         double mass = MassKg(world, victim), common = mps * massKg / (massKg + mass);
         Push(world, ctx, victim, ux, uy, common * mass, cause, by, defended, shockMps: common);
         return mps - common;
@@ -137,7 +156,7 @@ public static class Impacts
     {
         if (world.Players.Impact is not { } rules) return;
         double fall = Math.Sqrt(2 * 9.81 * WorldScale.FloorMeters);
-        foreach (var npc in world.AliveNpcIndex.Alive.Where(n => PlayerGround.InsideBuilding(world, n) == building.Id.Value).OrderBy(n => n.Id.Value).ToList())
+        foreach (var npc in world.AliveNpcIndex.Alive.Where(n => PlayerGround.InsideBuilding(world, n) == building.Id.Value && BearerOf(world, n) is null).OrderBy(n => n.Id.Value).ToList())
         {
             double turns = ctx.OneShot($"rubble-{building.Id.Value}-{npc.Id.Value}-{ctx.CurrentMs}").NextDouble();
             Rammed(world, ctx, npc, DeterministicMath.CosTurns(turns), DeterministicMath.SinTurns(turns), rules.RubbleKg, fall, Rubble, by);
@@ -152,7 +171,7 @@ public static class Impacts
     internal static void Push(WorldState world, TickContext ctx, Npc npc, double dx, double dy, double newtonSeconds, string cause, Npc? by, bool defended, double shockMps = 0, double? brake = null, long? beside = null)
     {
         if (world.Players.Impact is not { } rules || !(newtonSeconds > 0) || !CanBeMoved(world, npc)) return;
-        if (Landings.CarrierOf(world, npc) is { IsAlive: true } carrier) npc = carrier; // no colo: quem o leva sente, e os dois vão juntos
+        npc = BearerOf(world, npc) ?? npc;
         long now = world.CurrentDate.TotalMilliseconds;
         var was = npc.Combat?.Thrown;
         if (was is { Landed: false } && was.How != ThrownHow.Stagger && now >= was.LandMs) Land(world, ctx, npc, was.StartMs);
@@ -213,7 +232,11 @@ public static class Impacts
             Out = faints || senseless > land,
         };
         Keep(world, ctx, npc, body);
-        if (Math.Round(first) >= 1) Wound(world, ctx, npc, by, body with { Harm = (int)Math.Round(first) });
+        if (Math.Round(first) >= 1)
+        {
+            foreach (var borne in BorneBy(world, npc)) Wound(world, ctx, borne, by, body with { Harm = (int)Math.Round(first) });
+            Wound(world, ctx, npc, by, body with { Harm = (int)Math.Round(first) });
+        }
         if (!npc.IsAlive) return;
         foreach (var shock in course.Shocks)
         {
@@ -243,7 +266,9 @@ public static class Impacts
         Fainting.Drop(world, ctx, npc, now);
         PowerMobility.Snatch(world, ctx, npc);
         if (npc.Interior is not null && PlayerGround.InsideBuilding(world, npc) is null) npc.ExitBuilding(); // no canteiro, a pessoa está onde o corpo está
-        if (npc.Interior is null && (travels || here != npc.CurrentLocation)) npc.MoveTo(here, ctx.CurrentTick);
+        var left = npc.CurrentLocation;
+        if (npc.Interior is null && (travels || here != left)) npc.MoveTo(here, ctx.CurrentTick);
+        Population.Family.ChildCare.Follow(world, npc, left, ctx.CurrentTick); // #201
         BehaviorDecisionSystem.PayRoad(world, ctx, npc, road);
         foreach (var other in world.AliveNpcIndex.Alive)
             if (other.Combat is { } c && c.HeldBy == npc.Id.Value && c.HeldUntilMs > now && other.Id != npc.Id)
@@ -268,9 +293,13 @@ public static class Impacts
 
     // --- onde o corpo está ---
 
-    /// <summary>O ponto (células) e a altura (m) do corpo que um impacto está movendo; nulo parado.</summary>
+    /// <summary>O ponto (células) e a altura (m) do corpo que um impacto está movendo, ou de quem está no colo dele; nulo parado.</summary>
     internal static (double X, double Y, double H)? Moving(WorldState world, Npc npc) =>
-        npc.Combat?.Thrown is { Landed: false, How: not ThrownHow.Stagger } t ? At(t, world.CurrentDate.TotalMilliseconds) : null;
+        ThrownOf(world, npc) is { Landed: false, How: not ThrownHow.Stagger } t ? At(t, world.CurrentDate.TotalMilliseconds) : null;
+
+    /// <summary>O impacto que move esta pessoa: o dela ou, no colo (#201), o de quem a leva.</summary>
+    public static ThrownBody? ThrownOf(WorldState world, Npc npc) =>
+        npc.Combat?.Thrown ?? (npc.CarriedBy is null ? null : Population.Family.ChildCare.BearerOf(world, npc)?.Combat?.Thrown);
 
     internal static (double X, double Y, double H) At(ThrownBody t, long now)
     {
@@ -296,7 +325,10 @@ public static class Impacts
     internal static void Land(WorldState world, TickContext ctx, Npc npc, long started, bool leaves = false)
     {
         if (npc.Combat?.Thrown is not { Landed: false, How: not ThrownHow.Stagger } t || t.StartMs != started) return;
+        var borne = t is { Harm: > 0, How: >= ThrownHow.Fall } ? BorneBy(world, npc) : []; // antes de parar: em casa a pequena desce do colo
+        var left = npc.CurrentLocation;
         if (t.Legs.Count > 0) Put(world, ctx, npc, t.Legs[^1]);
+        Population.Family.ChildCare.Follow(world, npc, left, ctx.CurrentTick); // #201: a do colo vai junto
         npc.SetCombat(npc.Combat! with { Thrown = t with { Landed = true } });
         Landings.WalkedBy(world, ctx, npc); // quem ele leva nos braços vai junto
         var by = t.By is { } id ? world.FindNpc(new NpcId(id)) : null;
@@ -311,7 +343,7 @@ public static class Impacts
             double damage = t.Harm * MassKg(world, npc) / 70;
             StructureDamage.Strike(world, ctx, t.Defended ? null : by, building, damage);
         }
-        if (t.Harm > 0 && t.How >= ThrownHow.Fall && Landings.CarriedBy(world, npc) is { IsAlive: true } carried) Wound(world, ctx, carried, by, t);
+        foreach (var other in borne) Wound(world, ctx, other, by, t);
         if (t.Harm > 0 && npc.IsAlive) Wound(world, ctx, npc, by, t);
         if (npc.IsAlive && t.Out && !leaves) CallHelp(world, ctx, npc, by, t);
     }

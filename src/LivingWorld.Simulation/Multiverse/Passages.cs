@@ -263,9 +263,10 @@ public static class Passages
         long now = world.CurrentDate.TotalMilliseconds;
         if (npc.CurrentAction == ActionType.Travel)
         {
-            var here = PlayerGround.PoseOf(world, npc);
+            var (here, left) = (PlayerGround.PoseOf(world, npc), npc.CurrentLocation);
             npc.SetCurrentActionAtMs(ActionType.Idle, now);
             npc.MoveTo(here, ctx.CurrentTick);
+            LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, left, ctx.CurrentTick); // #201
         }
         if (npc.Fine is { } pose) npc.SetFine(pose with { HeadingX = 0, HeadingY = 0, Run = false, AtMs = now });
     }

@@ -3,6 +3,7 @@ using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Cities.Spatial;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
@@ -42,9 +43,14 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
             {
                 if (cluster.Buildings.Any(b => b.ClusterFoundingScheduledAtTick is not null))
                     continue; // já agendado (mesmo cluster ou um que o sobrepõe), não reagenda
-                if (!FoundingConcentration.ClearsThreshold(cluster.Population, rules))
+                // #173: com a regra conta quem mora no aglomerado, não quem está de passagem na hora da conta
+                var settled = world.FamilyRules.Kin is null ? null
+                    : FoundingParty.Settled(world, city.Id, cluster.Buildings.Select(b => b.Id).ToHashSet(), cluster.Bounds);
+                if (!FoundingConcentration.ClearsThreshold(settled is null ? cluster.Population : PeopleOf(world, settled).Count, rules))
                     continue; // prédios sem (ou com poucos) residentes reais nunca fundam nada
-                if (!FarByRoad(world, city, cluster))
+                if (settled is not null && !FoundingParty.Sustains(world, settled, world.FamilyRules.Kin!))
+                    continue; // #173: gente solta não funda; o aglomerado espera juntar famílias
+                if (!FarByRoad(world, city, cluster, settled))
                     continue; // AD-176: perto pelo caminho do trabalho e do mercado, o aglomerado continua parte da mãe
 
                 string payload = $"{city.Id.Value}|{string.Join(",", cluster.Buildings.Select(b => b.Id.Value))}";
@@ -67,6 +73,11 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
         var motherCityId = new CityId(Guid.Parse(parts[0]));
         var capturedBuildingIds = parts[1].Split(',').Select(long.Parse).ToHashSet();
 
+        // #173: a tentativa acabou: se a cidade não nascer agora, o mesmo aglomerado pode tentar de novo quando juntar gente
+        if (world.FamilyRules.Kin is not null)
+            foreach (var building in world.Buildings)
+                if (capturedBuildingIds.Contains(building.Id.Value)) building.ClearClusterFoundingScheduled();
+
         var motherCity = world.FindCity(motherCityId);
         if (motherCity is null || motherCity.MergedIntoCityId is not null) return;
 
@@ -85,9 +96,23 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
         if (ownedBoxes.Count == 0) return;
 
         var clusterBounds = OverflowClusterFinder.UnionBounds(ownedBoxes);
-        long population = world.Npcs.Count(npc => npc.IsAlive && clusterBounds.Contains(npc.CurrentLocation));
+        List<Household>? settled = null;
+        if (world.FamilyRules.Kin is not null)
+        {
+            settled = FoundingParty.Settled(world, motherCityId, capturedBuildingIds.Select(id => new BuildingId(id)).ToHashSet(), clusterBounds);
+        }
+        long population = settled is not null ? PeopleOf(world, settled).Count
+            : world.Npcs.Count(npc => npc.IsAlive && clusterBounds.Contains(npc.CurrentLocation));
         if (!FoundingConcentration.ClearsThreshold(population, world.CityRules))
             return; // cluster esvaziou durante a espera — dropado silenciosamente, nunca força uma cidade injustificada
+
+        // #173: cada casa decide se vai; se as que vão não se sustentam, a cidade não nasce
+        List<Household>? going = null;
+        if (settled is not null)
+        {
+            going = FoundingParty.Willing(world, ctx, settled);
+            if (!FoundingParty.Sustains(world, going, world.FamilyRules.Kin!)) return;
+        }
 
         // Post-ship fix (Fix 2, 2026-08-23): a distância de absorção só era checada no AGENDAMENTO
         // (Tick, via OverflowClusterFinder), nunca reverificada aqui no disparo -- se outra cidade
@@ -115,18 +140,23 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
 
         // AD-183: quem lidera a saída funda; o costume da cultura decide se a cidade leva o nome dele
         var founder = world.FamilyRules.Names.FounderHonor
-            ? Population.Naming.Founders.Pick(world, Population.Naming.Founders.Leaving(world, motherCityId, clusterBounds), ctx.CurrentTick) : null;
+            ? Population.Naming.Founders.Pick(world, going ?? Population.Naming.Founders.Leaving(world, motherCityId, clusterBounds), ctx.CurrentTick) : null;
         var (cityName, nameCustom) = world.FamilyRules.Names.FounderHonor
             ? CityNameGenerator.GenerateDaughter(world, CityNameGenerator.FoundingCulture(world, motherCity), motherCity, founder)
             : (CityNameGenerator.Generate(world, CityNameGenerator.FoundingCulture(world, motherCity), motherCity), "");
         // #195: o largo se abre na porta de quem funda, se houver chão para ele ali
         var founderHouse = FounderHouse.Of(world, buildings, founder);
         var center = founderHouse is null ? centroid : FounderHouse.SquareAt(world, motherCity, founderHouse, centroid) ?? centroid;
+        // #173: a casa de quem fica segue da mãe
+        var leaving = buildings.Where(b => going is null || !world.Households.Any(h => h.Dwelling == b.Id && !going.Contains(h))).ToList();
+        // #173: encostada na mãe, a vila seria unida a ela no mês seguinte (ScheduleAdjacentDaughterMerges): o aglomerado continua parte dela
+        if (going is not null && CityOccupancy.GapAfterLeaving(world, motherCity, center, leaving, PeopleOf(world, going).Count) <= CityOccupancy.Ring(world))
+            return;
         var newCity = new City(
             world.NextCityId(), center, ctx.CurrentTick, motherCityId, AggregatePopulationPool.Empty,
             name: cityName, founderId: founder?.Id.Value, founderHouse: founderHouse?.Id.Value);
         world.AddCity(newCity);
-        foreach (var building in buildings)
+        foreach (var building in leaving)
             building.JoinCity(newCity.Id);
 
         // Locais de trabalho fisicamente contidos no cluster passam a pertencer ao novo
@@ -155,16 +185,18 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
         // monthly re-scan just because its head happened to be standing in this cluster's
         // footprint at this exact tick. Only households that were genuinely part of motherCityId
         // (the cluster's real origin) may be reassigned.
-        foreach (var household in world.Households.OrderBy(household => household.Id.Value))
+        foreach (var household in going ?? (IEnumerable<Household>)world.Households.OrderBy(household => household.Id.Value))
         {
             if (household.City != motherCityId) continue;
             if (world.FindNpc(household.Head) is not { IsAlive: true } head) continue;
-            if (!clusterBounds.Contains(head.CurrentLocation)) continue;
+            if (going is null && !clusterBounds.Contains(head.CurrentLocation)) continue;
+            if (going is not null) Population.Family.ServiceSystem.Dismiss(world, ctx, household, "mudanca"); // #192: o criado não vai com a casa
 
             // CurrentLocation identifica quem fundou o cluster; a partir daqui ela se torna a
-            // residência estável usada por sono e pelas próximas avaliações de migração.
-            LivingWorld.Simulation.Invention.Hands.HouseMoves(world, household, head.CurrentLocation); // #1228
-            household.JoinCity(newCity.Id, head.CurrentLocation);
+            // residência estável usada por sono e pelas próximas avaliações de migração. Quem já mora ali (#173) segue na sua casa.
+            var place = going is null ? head.CurrentLocation : FoundingParty.PlaceOf(world, household);
+            LivingWorld.Simulation.Invention.Hands.HouseMoves(world, household, place); // #1228
+            household.JoinCity(newCity.Id, place);
             foreach (var memberId in household.Members.OrderBy(id => id.Value))
             {
                 var member = world.FindNpc(memberId);
@@ -184,7 +216,7 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
     /// menos <see cref="StreetRules.FoundingCommuteHours"/> para chegar ao que a mãe dá — o largo (feira, poço, igreja) ou o
     /// mercado mais perto, o que for mais perto — mais o trabalho, se ele fica fora do aglomerado. Sem a rua de verdade, vale só a
     /// geometria de antes.</summary>
-    internal static bool FarByRoad(WorldState world, City mother, OverflowClusterFinder.Cluster cluster)
+    internal static bool FarByRoad(WorldState world, City mother, OverflowClusterFinder.Cluster cluster, IReadOnlyList<Household>? settled = null)
     {
         if (!world.StreetsOn) return true;
         var markets = Economy.Market.MarketIndex.BuildForTick(world);
@@ -192,10 +224,11 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
         var water = new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.WaterResourceId);
         double total = 0;
         int people = 0;
-        foreach (var npc in world.AliveNpcIndex.Alive.OrderBy(n => n.Id.Value))
+        // quem está no aglomerado agora (a casa gravada pode ser a de antes); com a #173, quem mora nele, a partir da casa
+        var from = settled is not null ? PeopleOf(world, settled) : world.AliveNpcIndex.Alive.OrderBy(n => n.Id.Value)
+            .Where(n => cluster.Bounds.Contains(n.CurrentLocation)).Select(n => (Npc: n, At: n.CurrentLocation)).ToList();
+        foreach (var (npc, at) in from)
         {
-            if (!cluster.Bounds.Contains(npc.CurrentLocation)) continue;
-            var at = npc.CurrentLocation; // quem está no aglomerado agora (a casa gravada pode ser a de antes)
             double services = Streets.StreetRoutes.CostOf(world, at, mother.Location).Cost;
             if (markets.NearestSelling(at, food, water) is { } market && !cluster.Bounds.Contains(market.Location))
                 services = Math.Min(services, Streets.StreetRoutes.CostOf(world, at, market.Location).Cost);
@@ -205,6 +238,19 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
             people++;
         }
         return people > 0 && total / people >= world.StreetRules.FoundingCommuteHours;
+    }
+
+    /// <summary>Os vivos destas casas, cada um a partir de onde a casa vive.</summary>
+    private static List<(LivingWorld.Domain.Population.Npc Npc, CellCoord At)> PeopleOf(WorldState world, IReadOnlyList<Household> homes)
+    {
+        var people = new List<(LivingWorld.Domain.Population.Npc, CellCoord)>();
+        foreach (var home in homes)
+        {
+            var at = FoundingParty.PlaceOf(world, home);
+            foreach (var id in home.Members)
+                if (world.FindNpc(id) is { IsAlive: true } npc) people.Add((npc, at));
+        }
+        return people;
     }
 
     private static void ScheduleAdjacentDaughterMerges(WorldState world, TickContext ctx, CityRules rules)

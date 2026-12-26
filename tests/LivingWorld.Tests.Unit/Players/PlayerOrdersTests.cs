@@ -94,9 +94,10 @@ public class PlayerOrdersTests
             return false;
         }
         Assert.NotEqual(child.Household, npc.Household);
-        // AD-197j: quem abandona vai para outro povoado ou fica sem teto, nunca para uma "casa nova" na mesma célula
+        // AD-197j: quem abandona vai para outro povoado ou fica sem teto, nunca para uma "casa nova" na mesma célula; #173: sem outro
+        // povoado, mora com quem já tem casa na vila e o recebeu
         var gone = arm.World.FindHousehold(npc.Household!.Value)!;
-        Assert.True(gone.IsHomeless || gone.PendingRelocationCity is not null);
+        Assert.True(gone.IsHomeless || gone.PendingRelocationCity is not null || gone.Members.Any(m => m != npc.Id && arm.World.FindNpc(m)!.IsAlive));
         Assert.Contains(arm.Sink.Events, e => e.Kind == WorldEventKind.ChildAbandoned);
         return true;
     }

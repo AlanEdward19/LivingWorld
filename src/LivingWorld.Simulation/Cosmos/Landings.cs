@@ -10,6 +10,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Presence;
 using LivingWorld.Simulation.Scheduling;
 
@@ -180,9 +181,11 @@ public static class Landings
     private static double Will(Personality p) => (p.Openness + p.Altruism - p.RiskAversion - (100 - p.EmotionalStability)) / 200.0;
 
     /// <summary>Pode decidir ir agora: crescido, acordado, de pé, dono do próprio corpo e do próprio tempo. O corpo que o jogador conduz só vai se ele for.</summary>
-    private static bool Free(WorldState world, Npc npc, long now) =>
+    /// <param name="onTheWay">Quem está a caminho de outra coisa também pode.</param>
+    /// <param name="asleep">Quem dorme também: levanta para isso.</param>
+    internal static bool Free(WorldState world, Npc npc, long now, bool onTheWay = false, bool asleep = false) =>
         npc.IsAlive && Present(npc) && npc.ControllerId is null && npc.ControlledAction is null && npc.BodyTask is null
-        && npc.CurrentAction is not (ActionType.Sleep or ActionType.Travel)
+        && (asleep || npc.CurrentAction != ActionType.Sleep) && (onTheWay || npc.CurrentAction != ActionType.Travel)
         && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LifeStage.Child
         && 100 - Math.Min(npc.HungerAt(now), npc.ThirstAt(now)) < world.NeedsRules.UrgencyThreshold
         && WaterFetch.CanFetch(world, npc)
@@ -190,7 +193,7 @@ public static class Landings
         && !Extraordinary.Realtime.PowerCombat.IsHeld(world, npc)
         && !(world.Careers is not null && Careers.CareerWork.IsAway(world, npc))
         && !Objects.Visits.Holds(world, npc) && !Objects.HomeHaulTrip.Holds(world, npc)
-        && !Encounters.Carries(world, npc.Id.Value) && Of(world, npc.Id.Value) is null;
+        && !Encounters.Carries(world, npc.Id.Value) && Of(world, npc.Id.Value) is null && StrandedChildren.Heading(world, npc) is null;
 
     private static void Wake(WorldState world, Npc npc)
     {
@@ -225,13 +228,13 @@ public static class Landings
     /// <summary>Para onde esta pessoa vai por causa de uma queda; nulo = nenhuma a leva a lugar nenhum.</summary>
     internal static CellCoord? Heading(WorldState world, Npc npc)
     {
-        if (Of(world, npc.Id.Value) is not { } fall) return null;
+        if (Of(world, npc.Id.Value) is not { } fall) return StrandedChildren.Heading(world, npc); // #201: ou por causa de uma pequena que ficou só
         if (fall.Stage == SkyFallStage.Waiting) return fall.Seeker == npc.Id.Value ? PlaceOf(world, fall) : null;
         return fall.House is { } house ? world.FindHousehold(new HouseholdId(house))?.Location : null;
     }
 
     /// <summary>O alvo da ida, para a intenção que o cliente mostra: o que caiu, ou a casa.</summary>
-    internal static string? Target(WorldState world, Npc npc) => Of(world, npc.Id.Value) is not { } fall ? null
+    internal static string? Target(WorldState world, Npc npc) => Of(world, npc.Id.Value) is not { } fall ? StrandedChildren.Target(world, npc)
         : fall is { Stage: SkyFallStage.Carried, House: { } house } ? string.Create(CultureInfo.InvariantCulture, $"household:{house}")
         : fall.Leaving is { } leaving ? string.Create(CultureInfo.InvariantCulture, $"leaving:{leaving}")
         : string.Create(CultureInfo.InvariantCulture, $"site:{fall.X},{fall.Y}");
@@ -256,6 +259,7 @@ public static class Landings
     /// <summary>A cada chegada e a cada despertar de quem vai: se já está lá, acontece.</summary>
     internal static void Settle(WorldState world, TickContext ctx, Npc npc)
     {
+        if (world.Stranded is not null) StrandedChildren.Settle(world, ctx, npc); // #201
         if (Of(world, npc.Id.Value) is not { } fall || fall.Seeker != npc.Id.Value) return;
         if (Heading(world, npc) is not { } to)
         {
@@ -306,6 +310,7 @@ public static class Landings
     /// <summary>O jogador andou: quem ele leva nos braços vai junto, e à porta de casa entra.</summary>
     internal static void WalkedBy(WorldState world, TickContext ctx, Npc npc)
     {
+        if (world.Stranded is not null) StrandedChildren.Settle(world, ctx, npc); // #201: a pequena que ele achou, que já foi com ele
         if (Of(world, npc.Id.Value) is not { Stage: SkyFallStage.Carried, Npc: { } carried } fall || fall.Seeker != npc.Id.Value) return;
         world.FindNpc(new NpcId(carried))!.MoveTo(npc.CurrentLocation, ctx.CurrentTick);
         Settle(world, ctx, npc);

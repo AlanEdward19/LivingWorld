@@ -70,9 +70,13 @@ Antes: o `verify.sh --nightly` inteiro num runner (4 núcleos) passava dos 60 mi
 | longrunning (sem século e sem `Timing`) · heavy | 9,9 · 10,4 min | 60 |
 | unit · longrunning-performance | 10,9 · 11,8 min | 60 |
 | unit-scenarios | 18,0 min | 60 |
+| chemistry (120 sementes; 23,5 min aqui, com a máquina dividida) | a medir no runner | 60 |
 | century seeds 0/1/2/3 (5 seeds cada) | 15,2 / 10,0 / 9,4 / 14,5 min | 60 |
 | century (lê as 20 corridas, 22 leitores) | 7,7 min | 30 |
 | **Noite inteira (caminho crítico: shards + century)** | **23,4 min** | — |
+
+O cenário de referência (20 seeds × 300 anos, #141) entra do mesmo jeito: `reference-seeds` em 7 shards (`LW_REFERENCE_SHARD=k/7`, até 3
+seeds, ~40 min de CPU cada na máquina local dividida; tempo no runner ainda não medido) e o leitor `reference`.
 
 O limite de 60 min por job é ~3x o pior medido (folga para runner lento sem esconder travamento); o `century` só lê
 arquivo, por isso 30. O custo por NPC-tick do século não regrediu (20 anos, seeds 1–3, máquina local com outros agentes:

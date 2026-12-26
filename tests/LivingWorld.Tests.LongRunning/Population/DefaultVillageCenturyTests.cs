@@ -13,7 +13,7 @@ public class DefaultVillageCenturyTests
     [Trait("Category", "Scenario")]
     public void Shared_run_matches_an_isolated_run_of_the_same_seed_at_year_ten()
     {
-        var (world, clock) = ScenarioRunner.Create(1);
+        var (world, clock) = ScenarioRunner.Create(1, familyRules: ScenarioRunner.LateMarriageFamilyRules);
         clock.Run(world, DefaultVillageCentury.GateYears * world.Calendar.HoursPerYear);
 
         var shared = DefaultVillageCentury.Runs[0];

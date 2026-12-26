@@ -166,20 +166,22 @@ public static class LivingScopeProjector
         var power = PowerVisual.Of(frame.World, npc.Id);
         var stand = StandOf(frame.World, npc);
         var postRoute = PostRouteOf(frame.World, npc, stand);
+        var carrier = npc.CarriedBy is null ? null : LivingWorld.Simulation.Population.Family.ChildCare.OnTheWayWith(frame.World, npc); // #201: no colo, faz o caminho de quem a leva
         if (postRoute is { Count: 0 }) (stand, postRoute) = (npc.CurrentLocation, null); // #653: posto sem caminho a pé: fica na entrada, não atravessa parede
         if (previous is not null && frame.WeatherAsBefore && ReferenceEquals(previous.Observable, observable) && ReferenceEquals(previous.ActionTarget, target)
             && previous.Location == stand && ReferenceEquals(previous.PostRoute, postRoute) && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City
             && previous.RelocationDestination == scoped.Relocation && Equals(previous.Extraordinary, extraordinary) && Equals(previous.Power, power)
             && Equals(previous.Appearance, npc.Appearance) && previous.ActionStartedAtTick == npc.ActionStartedAtTick
-            && previous.Intent == npc.CurrentIntent && previous.IntentKey == npc.IntentTarget)
+            && previous.Intent == npc.CurrentIntent && previous.IntentKey == npc.IntentTarget
+            && (npc.CurrentAction == ActionType.Travel || previous.RouteDepartedAtMs == carrier?.ActionStartedAtMs))
             return previous; // AD-172: nada visível mudou desde o tick anterior
-        var (route, arrival, over, intentTarget) = RouteOf(frame, npc, previous);
+        var (route, arrival, over, intentTarget) = RouteOf(frame, carrier ?? npc, carrier is null ? previous : null);
         return new NpcVisual(
             npc.Id, stand, npc.CurrentAction, npc.City, scoped.Relocation, extraordinary, npc.Appearance)
         {
             Route = route,
             RouteArrivalAtMs = arrival,
-            RouteDepartedAtMs = route is null ? null : npc.ActionStartedAtMs, // AD-185: a saída da viagem, explícita (#597: com a fase da hora)
+            RouteDepartedAtMs = route is null ? null : (carrier ?? npc).ActionStartedAtMs, // AD-185: a saída da viagem, explícita (#597: com a fase da hora)
             RouteOver = over,
             PostRoute = postRoute,
             Observable = observable,
@@ -187,7 +189,7 @@ public static class LivingScopeProjector
             ActionStartedAtTick = npc.ActionStartedAtTick,
             ActionTarget = target,
             Intent = npc.CurrentIntent,
-            IntentTarget = intentTarget,
+            IntentTarget = intentTarget, // #201: o da pequena no colo é o de quem a leva: onde a rota acaba
             IntentKey = npc.IntentTarget,
         };
     }
@@ -272,7 +274,8 @@ public static class LivingScopeProjector
     /// <summary>#223: onde o corpo fica desenhado. Quem trabalha no prédio do ofício fica no posto que o motor lhe deu (a célula do campo
     /// ou do piso, com lotação por célula) em vez de no ladrilho do prédio inteiro; o resto, no lugar de sempre.</summary>
     private static CellCoord StandOf(WorldState world, Npc npc) =>
-        npc is { CurrentAction: ActionType.Work, Interior: { Floor.Value: 0 } inside } && world.FindBuilding(inside.Building) is { Position: { } origin }
+        npc.CarriedBy is not null && LivingWorld.Simulation.Population.Family.ChildCare.BearerOf(world, npc) is { } bearer ? StandOf(world, bearer) // #201: a pequena fica com quem a tem
+        : npc is { CurrentAction: ActionType.Work, Interior: { Floor.Value: 0 } inside } && world.FindBuilding(inside.Building) is { Position: { } origin }
             ? new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y)
             : LivingWorld.Simulation.Objects.FairGround.StallOf(world, npc)?.Cell ?? npc.CurrentLocation; // #788: na barraca da feira
 

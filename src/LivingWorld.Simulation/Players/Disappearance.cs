@@ -27,6 +27,7 @@ public static class Disappearance
         var rules = world.Players;
         var bonds = CloseBonds(world, npc, rules);
         PlayerCommands.StopOnPossession(world, npc); // #222: quem some para o que fazia (igual à posse: o sumiço segue byte a byte o do jogador)
+        bool leavesChild = StrandedChildren.Fall(world, ctx, npc); // #201: a que levava nos braços fica onde ele estava, até alguém achar
         npc.Disappear(ctx.CurrentTick);
         ReleaseJob(world, ctx, npc);
         ReleaseHome(world, ctx, npc);
@@ -36,8 +37,9 @@ public static class Disappearance
         PlayerSearchSystem.ScheduleAbandonment(ctx, world, npc);
         // AD-196: o mundo não sabe quem conduzia; o jogador fica no registro de sessões do hospedeiro (PlayerSessionLog)
         string who = rules.Enabled ? "" : playerId ?? "";
-        ctx.LogEvent(
+        long gone = ctx.LogEvent(
             WorldEventKind.PlayerDisappeared, $"{npc.Id.Value}|{who}|{npc.City.Value}|{bonds.Count}", sourceSystem: SourceSystem);
+        if (leavesChild) StrandedChildren.CausedBy(world, npc, gone);
     }
 
     /// <summary>Quem tinha vínculo dá pela falta: a lembrança do sumiço e (AD-196) luto e medo na psique na medida do vínculo. O
@@ -72,7 +74,8 @@ public static class Disappearance
     {
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return;
 
-        household.RemoveMember(npc.Id);
+        HouseholdHead.Leave(world, household, npc);
+        ServiceSystem.AfterLeaving(world, ctx, household, null, npc.City);
         npc.LeaveHousehold(world.CurrentDate);
         if (!household.IsEmpty
             && !HouseholdRedistribution.HasLivingAdultOrElder(world, household, world.LifeStageRules, world.CurrentDate))

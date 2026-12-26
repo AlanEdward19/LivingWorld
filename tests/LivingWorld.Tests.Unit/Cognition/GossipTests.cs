@@ -435,7 +435,7 @@ public class GossipTests
             },
             diseaseRules: LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null }, // #166: a vila de antes também não tinha doença que muda
             populationRules: ScenarioRunner.DefaultPopulationRules with { Transitions = null }, // #161: nem a tristeza no cuidado, nem o ciclo que falha, nem os gêmeos do mesmo óvulo
-            familyRules: ScenarioRunner.DefaultFamilyRules with { Care = null }, // #151: nem o cuidado de gestante e idoso
+            familyRules: ScenarioRunner.DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null }, // #151, #192, #173 e #201: nem o cuidado de gestante e idoso, nem o casamento tardio, nem a criação fora de casa, nem a criança no colo
             cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { Places = null, Wells = null } },
             dearthRules: new LivingWorld.Domain.Economy.DearthRules());
         clock.Run(world, 90 * Day);

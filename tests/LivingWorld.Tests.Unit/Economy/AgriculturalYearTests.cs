@@ -74,6 +74,39 @@ public sealed class AgriculturalYearTests
         Assert.True(field.Barn > 0);
     }
 
+    /// <summary>#141: a roça sem quem lavre e a do povoado sem grão não semeiam nada, então a parte das bocas é de quem semeia. Antes elas levavam a parte
+    /// delas: a vila 16 da referência, encolhida, plantou um quarto a menos do que comia por dez anos e morreu de fome no ano 286.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_field_nobody_can_sow_does_not_take_a_share_of_the_seed(bool inAnotherTown)
+    {
+        long Sown(bool idle)
+        {
+            var (world, clock) = ScenarioRunner.Create(11, initialPopulation: 60);
+            var farm = world.Workplaces.First(w => w.LocationType.Id == CropSystem.DefaultFarmLocationTypeId);
+            if (idle)
+            {
+                var place = new CellCoord(farm.Location.X + 9, farm.Location.Y + 9);
+                var town = farm.City;
+                if (inAnotherTown)
+                {
+                    var village = new LivingWorld.Domain.Cities.City(world.NextCityId(), place, 0, farm.City, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty);
+                    world.AddCity(village);
+                    town = village.Id;
+                }
+                world.AddWorkplace(new Workplace(world.NextWorkplaceIdAndAdvance(), farm.LocationType, place, inAnotherTown ? 3 : 0,
+                    inAnotherTown ? [world.Npcs.First(n => n.AgeYears(world.CurrentDate) is > 25 and < 40).Id] : [],
+                    new Dictionary<ResourceType, long>(), LivingWorld.Domain.Shared.Money.Zero, farm.Prices, town));
+            }
+            clock.Run(world, 11L * HoursPerMonth); // passa a semeadura de outono
+            Assert.True(!idle || world.FindCropAt(new CellCoord(farm.Location.X + 9, farm.Location.Y + 9)) is { LastSeedSown: 0 });
+            return world.FindCropAt(farm.Location)!.LastSeedSown;
+        }
+        long alone = Sown(false), beside = Sown(true);
+        Assert.True(beside > alone * 0.85, $"com a roça parada ao lado: {beside} de {alone}");
+    }
+
     [Trait("Speed", "Slow")]
     [Fact]
     public void Skilled_farmers_sow_a_field_with_more_yield_potential_than_unskilled_ones()

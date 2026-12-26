@@ -14,6 +14,13 @@ public static class MarriageSystem
 {
     public static void Marry(WorldState world, TickContext ctx, Npc spouseA, Npc spouseB)
     {
+        MarriageMeans.PayDowries(world, ctx, spouseA, spouseB); // #192
+        foreach (var spouse in new[] { spouseA, spouseB })
+        {
+            spouse.SetEngagement(null); // #1186: a espera acabou
+            ServiceSystem.End(world, ctx, spouse, "casou"); // sai da casa em que servia pela dele: a despensa de lá não é sua
+            if (spouse.Household is { } own && world.FindHousehold(own) is { } left) ServiceSystem.Dismiss(world, ctx, left, "casa-acabou", spouse.Id);
+        }
         var previousA = spouseA.Household;
         var previousB = spouseB.Household;
         // AD-184: onde cada um morava (a casa e a célula), para o casal morar onde dá até a casa nova ficar pronta
@@ -40,6 +47,8 @@ public static class MarriageSystem
         BringDependents(world, ctx, previousB, spouseB, household);
         SettleWhereTheyCan(world, household, ReferenceEquals(head, spouseA) ? (previousA, homeA) : (previousB, homeB),
             ReferenceEquals(head, spouseA) ? (previousB, homeB) : (previousA, homeA));
+        var (wife, husband) = spouseA.Sex == Sex.Female ? (spouseA, spouseB) : (spouseB, spouseA);
+        Fatherhood.OnMarriage(world, wife, husband, household); // #173: o padrasto cria
         spouseA.Marry(spouseB.Id);
         spouseB.Marry(spouseA.Id);
         LivingWorld.Simulation.Population.Naming.PersonNaming.OnMarriage(world, spouseA, spouseB); // AD-178: costume do nome
@@ -99,6 +108,13 @@ public static class MarriageSystem
             world.MoveHousehold(household, own.Dwelling, own.Location); // a casa ficou vazia: é deles
             return;
         }
+        // #171: quem é dono da casa em que mora casa e fica nela; a mãe viúva e os irmãos que moram com ele ficam também
+        foreach (var (_, home) in new[] { first, second })
+            if (world.FamilyRules.Marriage is not null && home is { } h && world.Titles?.HomeOf(h.Dwelling.Value) is { } title && members.Any(m => m.Id.Value == title.Owner))
+            {
+                world.MoveHousehold(household, h.Dwelling, h.Location);
+                return;
+            }
         if (world.StreetRules.LodgeWithParents && Best(vacated: false) is { } favor)
         {
             world.MoveHousehold(household, favor.Dwelling, favor.Location); // de favor com a família de onde saiu
@@ -140,7 +156,7 @@ public static class MarriageSystem
             .ToList();
         foreach (var kid in kids)
         {
-            previous.RemoveMember(kid.Id);
+            HouseholdHead.Leave(world, previous, kid);
             destination.AddMember(kid.Id);
             kid.JoinHousehold(destination.Id);
         }
@@ -156,7 +172,7 @@ public static class MarriageSystem
         if (npc.Household is not { } householdId) return;
 
         var household = world.FindHousehold(householdId);
-        household?.RemoveMember(npc.Id);
+        if (household is not null) HouseholdHead.Leave(world, household, npc);
         npc.LeaveHousehold(world.CurrentDate);
         if (household is not null)
             HouseholdCleanup.DissolveIfEmpty(world, ctx, household);

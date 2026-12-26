@@ -315,7 +315,7 @@ public sealed class TenureTests
         long purse = elder.Wallet.Amount;
         HouseMarket.Take(world, Ctx(world, sink), family, house, offer!.Value);
         Assert.Equal(purse + offer.Value.Price, elder.Wallet.Amount);
-        Assert.Equal(family.Head.Value, title.Owner);
+        Assert.Equal(Deeds.HolderOf(world, family).Value, title.Owner);
     }
 
     /// <summary>#923: a casa de quem um jogador conduz não se vende nem se aluga sem ele, e o aviso de despejo chega à tela com o prazo e a

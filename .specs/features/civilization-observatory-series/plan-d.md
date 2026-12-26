@@ -84,11 +84,8 @@ estoque com adulto presente (fome/sede ~1/ano e ~metade das mortes infantis; tam
 | cofre das cidades devolvido + casar na cidade | extinta entre 75 e 150 (fome segue) |
 | casa sempre abastecida + casar na cidade | 4 de 4 vivas no 200, crescendo (263 a 778; sem teto) |
 
-## Pendente (para destravar a fatia D; acompanhado na issue #141)
-
-- Decisão do dono: candidatos a casamento por convívio na cidade (rever AD-061) e acesso doméstico à comida/água (laço de
-  compra ou reabastecimento da casa). O crescimento sem teto do último contrafactual pede um freio (terra, moradia).
-- Fome do ano 1 (~20%): buffer inicial de um mês fixo no código; mesma raiz do acesso doméstico à comida.
-- Heavy verde: remover o `Skip` de `ReferenceCivilizationTests`; gravar `Reference.Diversity` no baseline (hoje só
-  `Scenario/FirstSeed/Seeds/Years`); documentar o uso em `docs/domain/civilization-observatory.md`.
-- Ecologia inicial: `EcologyScenarioSeeder` (fauna e flora) não é semeada por JSON; o `Create` a semeia.
+## Pendente
+A extinção vinha das mudanças de casa diárias com o mapa cheio, da escala antiga do mapa e das casas que migravam juntas para a vila
+vazia (#141). O teste roda sem `Skip` na noite, em shards. Como rodar: `docs/domain/civilization-observatory.md`. Segue aberto:
+- Ecologia inicial: `EcologyScenarioSeeder` (fauna e flora) não é semeada por JSON; o `Create` a semeia (#162).
+- Casar tarde e a moeda parada no cofre da cidade em mundos de séculos (#983).

@@ -117,6 +117,8 @@ public sealed class SkillTeachingSystem : ISimulationSystem
                     GainFromSchool(npc, aptitude);
                     GainFromHousehold(world, npc, aptitude);
                 }
+                else if (npc.Service is not null && world.FamilyRules.Kin is { ServiceTeaches: true })
+                    GainFromHousehold(world, npc, aptitude); // #173: quem serve aprende o que a casa sabe
                 GainFromObservation(world, npc, aptitude);
                 GainFromTutoring(world, npc, aptitude);
             }

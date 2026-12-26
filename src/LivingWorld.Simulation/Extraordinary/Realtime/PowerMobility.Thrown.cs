@@ -265,7 +265,7 @@ public static partial class PowerMobility
         double reach = meters / world.Players.CellM + 1;
         foreach (var other in world.AliveNpcIndex.Alive)
         {
-            if (other.Id == npc.Id || other.Id.Value == pusher || !Impacts.CanBeMoved(world, other)) continue;
+            if (other.Id == npc.Id || other.Id.Value == pusher || !Impacts.CanBeMoved(world, other) || Impacts.BearerOf(world, other) is not null) continue; // no colo: quem o leva é que está no caminho
             var (x, y) = PlayerCombat.Where(world, other);
             if (Squared(x, y, from.X, from.Y) > reach * reach || PlayerGround.InsideBuilding(world, other) != inside?.Id.Value || inside is not null && PlayerGround.FloorOf(other) != floor) continue;
             near.Add((other, x, y, HeightM(world, other)));

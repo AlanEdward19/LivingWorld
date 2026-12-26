@@ -157,7 +157,9 @@ internal static class PassageWitnesses
         var from = PlayerGround.PoseOf(world, who);
         if (PlayerGround.OpenNeighbour(world, who, from, to) is not { } next || Distance(next, to) >= Distance(from, to)) return false; // sem caminho reto
         if (who.CurrentAction == ActionType.Travel) who.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+        var left = who.CurrentLocation;
         who.MoveTo(next, ctx.CurrentTick);
+        LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, who, left, ctx.CurrentTick); // #201
         return true;
     }
 

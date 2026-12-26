@@ -117,7 +117,7 @@ public class LifeOffers955Tests
         string pair = $"{me.Id.Value}|{her.Id.Value}";
         courtship.HandleEvent(w, arm.Ctx, arm.Ctx.ScheduleEvent(arm.Ctx.CurrentTick, CourtshipSystem.SystemName, pair));
         Assert.Null(me.Spouse);
-        var wait = Assert.Single(w.Scheduler.Snapshot(), e => e.SystemName == CourtshipSystem.SystemName && e.Payload == pair + "|1");
+        var wait = Assert.Single(w.Scheduler.Snapshot(), e => e.SystemName == CourtshipSystem.SystemName && e.Payload == pair + "|0"); // #1186: o tempo que ela esperou fica nela, não no evento
         courtship.HandleEvent(w, arm.Ctx, wait);
         Assert.True(Say(arm, me, Only(w, me, LifeOfferActs.Marriage).Id, "decline").IsSuccess);
         Assert.Null(me.CourtingWith);

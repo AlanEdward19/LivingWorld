@@ -67,6 +67,21 @@ public static class LifeOffers
         if (untilTick > world.CurrentDate.TotalHours) book.Answers.Add(new LifeAnswer(npc, key, yes, amount, untilTick));
     }
 
+    /// <summary>O prazo de uma proposta de pé mudou: quem propôs espera mais, ou menos.</summary>
+    internal static void Until(WorldState world, LifeOffer offer, long untilTick)
+    {
+        if (offer.UntilTick == untilTick) return;
+        var book = world.LifeOfferBook();
+        book.Open[book.Open.FindIndex(o => o.Id == offer.Id)] = offer with { UntilTick = untilTick };
+    }
+
+    /// <summary>Quem propôs desistiu de esperar: a proposta cai como sem resposta, e o que vinha com ela já foi resolvido por quem desistiu.</summary>
+    internal static void Lapse(WorldState world, TickContext ctx, LifeOffer offer)
+    {
+        world.LifeOfferBook().Open.RemoveAll(o => o.Id == offer.Id);
+        Log(ctx, WorldEventKind.LifeProposalAnswered, offer, "sem-resposta");
+    }
+
     internal static LifeOffer? OpenOf(WorldState world, Npc npc, string kind, long? from = null) =>
         world.LifeOffers?.Open.Find(o => o.To == npc.Id.Value && o.Kind == kind && (from is null || o.From == from));
 

@@ -19,12 +19,13 @@ public static class HouseholdRedistribution
             .Where(n => n is { IsAlive: true })
             .Cast<Npc>()
             .Where(n => !(world.Crime?.Court?.AwayFromHome(n.Id.Value) ?? false)
-                && LivingWorld.Simulation.Crime.CellNursling.CellOf(world, n, now.TotalHours) is null) // #165: o preso segue dono da casa; #1258: e o lactente está com ela
+                && LivingWorld.Simulation.Crime.CellNursling.CellOf(world, n, now.TotalHours) is null // #165: o preso segue dono da casa; #1258: e o lactente está com ela
+                && !StrandedChildren.Holds(world, n)) // #201: a que ficou só na rua espera ser achada
             .ToList();
 
         foreach (var child in survivors)
         {
-            household.RemoveMember(child.Id);
+            HouseholdHead.Leave(world, household, child);
             if (LeastBurdenedRelativeHousehold(world, child, lifeStageRules, now) is { } targetId)
             {
                 var target = world.FindHousehold(targetId)!;
@@ -58,7 +59,7 @@ public static class HouseholdRedistribution
         Household? best = null;
         foreach (var relativeId in CandidateRelativeIds(child, world, lifeStageRules, now))
         {
-            if (world.FindNpc(relativeId) is not { IsAlive: true, Household: { } householdId } relative) continue;
+            if (world.FindNpc(relativeId) is not { IsAlive: true, Service: null, Household: { } householdId } relative) continue; // #192: a casa em que o irmão serve não é da família
             if (world.Crime?.Court?.AwayFromHome(relativeId.Value) ?? false) continue; // #165: quem está preso não acolhe
             if (relative.ControllerId is not null) // #923, #955: acolher é de quem conduz
             {

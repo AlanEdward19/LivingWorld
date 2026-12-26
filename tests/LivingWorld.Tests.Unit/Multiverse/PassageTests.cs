@@ -5,6 +5,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Cities;
@@ -483,6 +484,39 @@ public class PassageTests
                 Assert.Equal(began, Apart());
                 break;
         }
+    }
+
+    /// <summary>#201: a criança no colo vai com quem a leva: quem corre até a passagem, e quem para no meio do caminho para abri-la.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_child_in_arms_stays_with_who_runs_or_stops_for_the_passage(bool runs)
+    {
+        var (world, clock, carrier) = World(Rules(Passage(new PassageReactions { Flee = 0, Stop = 0, Follow = runs ? 5 : 0 }, lightM: 11) with { Prepare = new PassageStage { Ms = 20_000, LightM = 11, Breaks = Breaks(0, true) } }));
+        var adult = runs ? Adult(world, 1) : carrier;
+        if (runs) Beside(world, carrier, adult, 5);
+        var began = adult.CurrentLocation;
+        var child = new Npc(world.NextNpcIdAndAdvance(), "filho", Sex.Male, world.CurrentDate.AddYears(-1), new CultureId(1), began, adult.Id, null,
+            household: null, health: 100, personality: adult.Personality, profession: new ProfessionType(1), currentLocation: began, city: adult.City);
+        child.SetBody(0.8, 12, 4);
+        world.AddNpc(child);
+        world.FindHousehold(adult.Household!.Value)!.AddMember(child.Id);
+        child.JoinHousehold(adult.Household.Value);
+        child.SetCarriedBy(adult.Id.Value);
+        adult.SetArms(new ArmsLoad([child.Id.Value], 12_000));
+        if (!runs)
+        {
+            long now = world.CurrentDate.TotalMilliseconds;
+            adult.SetCurrentActionAtMs(ActionType.Travel, now - 20_000);
+            var far = world.Households.Select(h => h.Location).MaxBy(at => Math.Abs(at.X - began.X) + Math.Abs(at.Y - began.Y));
+            adult.SetTravelLeg(far, now + 20_000); // metade do caminho
+            Assert.NotEqual(began, PlayerGround.PoseOf(world, adult));
+        }
+        Use(world, carrier);
+        Go(world, clock, 10_000);
+        Assert.NotEqual(began, adult.CurrentLocation);
+        Assert.Equal(adult.CurrentLocation, child.CurrentLocation);
+        Assert.Equal(adult.Id.Value, child.CarriedBy);
     }
 
     [Fact]

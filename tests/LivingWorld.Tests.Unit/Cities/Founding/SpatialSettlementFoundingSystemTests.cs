@@ -337,7 +337,7 @@ public class SpatialSettlementFoundingSystemTests
             ScenarioRunner.DefaultCalendar, 911, map, ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules,
             ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules, cityRules: rules,
-            familyRules: ScenarioRunner.DefaultFamilyRules);
+            familyRules: ScenarioRunner.DefaultFamilyRules with { Kin = null }); // um fundador só: o grupo mínimo (#173) tem teste próprio
         var (motherCity, overflow) = SeedOneOverflowBuilding(world);
         var head = new Npc(new NpcId(1), "Tor Galmor", Sex.Male, world.CurrentDate.AddYears(-35), ScenarioRunner.DefaultCulture,
             overflow.Position!.Value, motherId: null, fatherId: null, household: null, health: 80, personality: NeutralPersonality,

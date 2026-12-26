@@ -28,7 +28,7 @@ public class CitySceneSameWorldTests
     /// <summary>Três cidades sem prédio, e uma vila de 200 pessoas com casas e noite, em todas as horas do dia: a cena inteira de cada uma, montada só com a gente e o limite dela, é a mesma da leitura de todos (a forma antiga), e cada prédio
     /// tem as casas, os moradores e a janela que as varreduras do mundo dão.</summary>
     [Theory]
-    [InlineData("test-civilization.json", 60, 0)]
+    [InlineData("test-civilization.json", 360, 0)] // #173: quem tem casa deixou de trocar de cidade todo dia, e a mesma prova (mil pessoas à vista) pede mais dias
     [InlineData("test-living-village.json", 15, 100)]
     public void The_whole_scene_of_each_city_is_the_one_read_from_everyone(string scenario, int days, int windows)
     {

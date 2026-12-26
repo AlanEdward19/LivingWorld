@@ -18,9 +18,12 @@ public enum CourtshipRejectionReason
     /// (AD-183; <c>NameBondRules.SameFamilyCourtshipFactor</c>).</summary>
     MesmoNome,
 
-    /// <summary>#923: o noivado parou porque um jogador conduz um dos dois e não o solta; quem esperava desistiu (<c>UnionRules.EngagementWaitMonths</c>).</summary>
+    /// <summary>#923: o noivado parou porque um jogador conduz um dos dois e não o solta; quem esperava desistiu (<see cref="EngagementRules"/>, #1186).</summary>
     SemResposta,
 
     /// <summary>#165: o noivado se desfez pela má fama de um dos dois (<c>CourtRules.MarriageRefusal</c>).</summary>
     MaFama,
+
+    /// <summary>Os dois se querem e têm meios, mas um deles é novo demais para o costume, ou prefere a vida de solteiro (#192).</summary>
+    NaoQuerCasar,
 }

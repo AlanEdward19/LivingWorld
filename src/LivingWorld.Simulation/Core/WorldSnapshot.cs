@@ -421,6 +421,9 @@ public static class WorldSnapshot
         rehydrated.RestoreDeathNews( // #144: ausente = ninguém espera notícia de morte
             node.TryGetPropertyValue("DeathNews", out var deathNewsNode) && deathNewsNode is not null
                 ? deathNewsNode.Deserialize<LivingWorld.Simulation.Cognition.DeathNewsLedger>(JsonOptions) : null);
+        rehydrated.RestoreStranded( // #201: ausente = nenhuma pequena só na rua
+            node.TryGetPropertyValue("Stranded", out var strandedNode) && strandedNode is not null
+                ? strandedNode.Deserialize<LivingWorld.Simulation.Population.Family.StrandedLedger>(JsonOptions) : null);
         rehydrated.RestoreTrees( // #243: ausente = nenhuma árvore foi cortada
             node.TryGetPropertyValue("Trees", out var treesNode) && treesNode is not null
                 ? treesNode.Deserialize<LivingWorld.Simulation.Players.TreeLedger>(JsonOptions) : null);

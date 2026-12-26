@@ -74,6 +74,15 @@ public sealed class MarketPricingSystem : ISimulationSystem
     /// elevada a −<see cref="AgricultureRules.BarnPriceExponent"/>; nulo com o celeiro cobrindo, fora da fazenda ou com a regra desligada.</summary>
     internal static long? BarnScarcityPrice(WorldState world, Workplace farm, double floor)
     {
+        if (BarnCover(world, farm) is not { } cover || cover >= 1) return null;
+        double factor = DeterministicMath.Exp(world.AgricultureRules.BarnPriceExponent * DeterministicMath.Log(1.0 / Math.Max(0.05, cover)));
+        return (long)Math.Ceiling(Math.Max(1, floor) * factor);
+    }
+
+    /// <summary>Quanto o celeiro e a banca das fazendas da cidade cobrem do que os moradores comem até a próxima colheita mais a reserva
+    /// (1 = tudo); nulo fora da fazenda ou com a regra desligada. Lido pelo preço do grão e pela vontade de casar (#192).</summary>
+    internal static double? BarnCover(WorldState world, Workplace farm)
+    {
         var ag = world.AgricultureRules;
         if (!ag.Enabled || ag.BarnReserveYears <= 0 || farm.LocationType.Id != CropSystem.DefaultFarmLocationTypeId) return null;
         if (world.FindCropAt(farm.Location) is not { } field) return null;
@@ -91,9 +100,6 @@ public sealed class MarketPricingSystem : ISimulationSystem
         double perDay = ag.HandKeepPerYear / (double)(cal.DaysPerMonth * cal.MonthsPerYear);
         double need = residents * perDay * (CropSystem.DaysToNextHarvest(world, ag, field) * (1 + ag.BarnPriceMargin)
             + ag.BarnReserveYears * cal.DaysPerMonth * cal.MonthsPerYear);
-        double cover = stores / need;
-        if (cover >= 1) return null;
-        double factor = DeterministicMath.Exp(ag.BarnPriceExponent * DeterministicMath.Log(1.0 / Math.Max(0.05, cover)));
-        return (long)Math.Ceiling(Math.Max(1, floor) * factor);
+        return stores / need;
     }
 }

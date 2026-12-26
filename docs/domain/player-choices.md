@@ -37,6 +37,7 @@ Prazos e intervalos: `Players.Offers` (`AnswerDays`, `UrgentDays`, `QuietDays`, 
 | Tipo | De onde vem |
 |---|---|
 | namoro, casamento, casamento pela gravidez, filho | `CourtshipSystem`, `NatalitySystem` |
+| servir em outra casa; receber criado na casa que ele chefia (#192) | `ServiceSystem`, na feira de contratar |
 | mudar a família, partir só, acolher órfão | `MigrationSystem`, `EmigrationSystem`, `OrphanCareSystem` |
 | sócio, empréstimo, oficina em garantia | `VentureCapital`, `Lending`, `WorkingCapitalSystem` |
 | emprego, obra por dia, ceifa | `BehaviorDecisionSystem`, `SiteWork`, `DayLabourSystem` |
@@ -45,7 +46,7 @@ Prazos e intervalos: `Players.Offers` (`AnswerDays`, `UrgentDays`, `QuietDays`, 
 | peixe do vizinho, peça do mercado, material | `FishingOuting`, `InventionMarket`, `DesignWorkshop` |
 | uma ideia de invenção (só o personagem próprio) | `InventionSystem`, `CarryInvention` |
 
-- A paciência do noivo varia: `EngagementWaitMonths` × (1 + (lealdade − impulsividade) / 200). O prazo aparece na tela.
+- O pedido de casamento vale enquanto dura a [paciência do noivo](engagement.md), e o prazo na tela anda com ela.
 - Sociedade e empréstimo para negócio são promessas (`PledgeDays`): o dinheiro só sai quando a oficina abre.
 - Casa vazia com dono (#171): a proposta diz se é compra, aluguel, de parente ou abrigo, e quanto custa. O sim nunca
   paga mais que o combinado. Sem ordem, só um teto sem custo; na ordem de despejo, esse teto vem no fim do prazo.
@@ -58,7 +59,7 @@ Prazos e intervalos: `Players.Offers` (`AnswerDays`, `UrgentDays`, `QuietDays`, 
 
 ## O que o jogador pede
 Oferta `life` em `GET /players/{id}/reach` (`LifeRequests`). A quem está ao lado: namorar, casar, separar-se, ter um
-filho, acolher, emprestar. De si: mudar de cidade, abrir negócio do ofício, ocupar casa vazia (com a lista), ver o
+filho, acolher, emprestar. De si: deixar o serviço, mudar de cidade, abrir negócio do ofício, ocupar casa vazia (com a lista), ver o
 preço e encomendar casa, consertar a sua. Casa, mudança para casa vazia e conserto passam pela vontade de quem é
 possuído. A outra pessoa responde pela regra do morador, e a recusa diz por quê.
 

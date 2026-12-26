@@ -54,6 +54,22 @@ public class PowerTurnOnTheWay872Tests
         Assert.InRange(energy - a.Energy, both - 1, both + 0.1); // e a segunda, na chegada (o motor a vê até 0,5 s depois)
     }
 
+    /// <summary>#201: com uma pequena nos braços, o sequestro para o corpo antes de o levar; o caminho andado até ali é pago do mesmo jeito.</summary>
+    [Fact]
+    public void Who_is_kidnapped_with_a_child_in_the_arms_pays_the_road_so_far()
+    {
+        var (a, start, energy) = Midway();
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        var child = a.World.Npcs.First(n => n.IsAlive && n.Id != a.Hero.Id && n.Id != a.Other.Id && n.AgeYears(a.World.CurrentDate) < 12);
+        child.MoveTo(a.Hero.CurrentLocation, a.World.CurrentDate.TotalHours);
+        LivingWorld.Simulation.Population.Family.ChildCare.Lift(a.World, a.Hero, child, a.World.CurrentDate.TotalHours);
+        a.World.UseCrime(CrimeRules.Default with { Kidnapping = new KidnappingRules() });
+        Kidnapping.Abduct(a.World, a.Ctx, a.Other, a.Hero, "posse", 0, a.World.Rng.OneShot("k"));
+        Assert.True(a.World.IsHeld(a.Hero.Id));
+        Assert.Null(child.CarriedBy);
+        Assert.Equal(PerSecond * (now - start) / 1000.0, energy - a.Energy, 3);
+    }
+
     public enum Drop { AnotherAction, TheWheel, Grabbed, Jailed, Kidnapped }
 
     [Theory]

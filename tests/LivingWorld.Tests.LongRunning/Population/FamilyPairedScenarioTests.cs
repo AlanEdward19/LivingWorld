@@ -191,7 +191,7 @@ public class FamilyPairedScenarioTests
         double average = Enumerable.Range(1, 20)
             .Select(seed =>
             {
-                var (world, clock) = ScenarioRunner.Create((ulong)seed);
+                var (world, clock) = ScenarioRunner.Create((ulong)seed, familyRules: ScenarioRunner.LateMarriageFamilyRules);
                 clock.Run(world, HorizonHours);
                 return world.Npcs.Count(n => n.IsAlive);
             })

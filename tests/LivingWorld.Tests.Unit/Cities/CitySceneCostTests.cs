@@ -87,11 +87,15 @@ public class CitySceneCostTests(ITestOutputHelper output)
         string json = File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "test-civilization.json"));
         var (watched, clock) = ScenarioLoaderV2.LoadWorld(json).Value;
         var (alone, other) = ScenarioLoaderV2.LoadWorld(json).Value;
-        int born = watched.Npcs.Count;
         var home = watched.Npcs.ToDictionary(n => n.Id, n => n.City);
-        bool died = false, moved = false;
-        for (int day = 0; day < 365; day++)
+        bool born = false, died = false, moved = false;
+        for (int day = 0; day < 365 || (!born && day < 730); day++) // a vila abre sem grávida e, com o costume (#192), com menos casais: pode passar um ano sem nascer ninguém
         {
+            if (day == 30) // #141: sem a corrida para a vila vazia, neste ano ninguém se muda por conta própria
+            {
+                SendToAnotherCity(watched);
+                SendToAnotherCity(alone);
+            }
             clock.Run(watched, 24);
             other.Run(alone, 24);
             foreach (var city in watched.ActiveCities())
@@ -106,13 +110,25 @@ public class CitySceneCostTests(ITestOutputHelper output)
                 Assert.Equal(people, CityPopulationQuery.Population(watched, city.Id));
                 Assert.Equal(CityOccupancy.ResolveGrownBounds(alone, twin, people), CityOccupancy.ResolveGrownBounds(watched, city, people));
             }
+            born |= watched.Npcs.Any(n => !home.ContainsKey(n.Id)); // por quem é, não pela conta: o morto sai da lista
             died |= watched.Npcs.Any(n => !n.IsAlive);
             foreach (var npc in watched.Npcs) moved |= home.TryGetValue(npc.Id, out var first) && first != npc.City;
         }
 
         Assert.Equal(WorldSnapshot.CanonicalHash(alone), WorldSnapshot.CanonicalHash(watched));
         Assert.Equal(WorldJsonCapture.VolatileHashOf(alone), WorldJsonCapture.VolatileHashOf(watched));
-        Assert.True(watched.Npcs.Count > born && died && moved, $"pouca prova: nasceu {watched.Npcs.Count > born}, morreu {died}, mudou de cidade {moved}");
+        Assert.True(born && died && moved, $"pouca prova: nasceu {born}, morreu {died}, mudou de cidade {moved}");
+    }
+
+    /// <summary>A primeira casa com gente parte para outra cidade, como a migração a manda.</summary>
+    private static void SendToAnotherCity(WorldState world)
+    {
+        var home = world.Households.OrderBy(h => h.Id.Value).First(h => h.PendingRelocationCity is null && world.FindNpc(h.Head) is { IsAlive: true });
+        var from = world.FindNpc(home.Head)!.City;
+        home.BeginRelocation(world.ActiveCities().OrderBy(c => c.Id.Value).First(c => c.Id != from).Id);
+        foreach (var id in home.Members)
+            if (world.FindNpc(id) is { IsAlive: true } member && member.City == from)
+                member.SetCurrentAction(ActionType.Travel, world.CurrentDate.TotalHours);
     }
 
     /// <summary>A noite de uma cidade entre nove vizinhas vazias e entre as mesmas nove com 27 mil pessoas acordadas: a mesma janela em cada prédio, a mesma alocação e, folgado,

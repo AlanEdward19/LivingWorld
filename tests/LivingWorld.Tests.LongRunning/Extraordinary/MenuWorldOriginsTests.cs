@@ -2,12 +2,13 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Inheritance;
+using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.LongRunning.Extraordinary;
 
 /// <summary>#697 (ADR-0076): as origens acontecem num mundo que o jogador cria pelo menu, sem pacote nem dado do teste, e cada elo fica no registro de
-/// fatos. A do ofício é uma semente que a tem cedo; a pedra e quem vem de fora se procuram; a frequência em 20 sementes está em <c>docs/domain/power-arrivals.md</c>.</summary>
+/// fatos. A da pedra, a do ofício e a de quem vem de fora se procuram; a frequência em 20 sementes está em <c>docs/domain/power-arrivals.md</c>.</summary>
 public sealed class MenuWorldOriginsTests
 {
     private static bool Fact(WorldState world, WorldEventKind kind, string part) => world.Facts.Any(f => f.Kind == kind && f.Payload.Contains(part, StringComparison.Ordinal));
@@ -46,7 +47,11 @@ public sealed class MenuWorldOriginsTests
     [Fact]
     public void A_life_of_work_awakens_what_the_family_carries()
     {
-        var (world, clock) = MenuWorlds.Load("vila-pequena", 12);
+        // a primeira semente em que dois jovens de 10 a 20 anos levam o traço: o despertar pede uns trinta anos de lavoura, e a morte de um só não decide
+        const string power = "mao-de-mestre";
+        ulong seed = Enumerable.Range(1, 200).Select(s => (ulong)s).First(s => MenuWorlds.Load("vila-pequena", s).World is var born
+            && born.Npcs.Count(n => n.AgeYears(born.CurrentDate) is >= 10 and <= 20 && ExtraordinaryStateSystem.PassesGenotypeGate(born, n, power)) >= 2);
+        var (world, clock) = MenuWorlds.Load("vila-pequena", seed);
         clock.Run(world, 38 * world.Calendar.HoursPerYear);
         Assert.True(Fact(world, WorldEventKind.PowerAwakened, "|mao-de-mestre|training:"));
     }

@@ -51,6 +51,10 @@ public class DrawnPlanOnHillsTests
         DrawnPlanRules.SiteError(world, world.Cities.First(), Shop(), at, 0, new BuildingId(world.NextBuildingId))
         ?? DrawnPlanRules.ReachError(world, world.Cities.First(), Shop(), at, 0, new BuildingId(world.NextBuildingId));
 
+    /// <summary>O mundo aberto com o prédio ali o aceita? Na beirada nem sempre: as casas se arrumam em volta dele e a última pode ficar mais longe.</summary>
+    private static bool Accepts(CellCoord at) =>
+        ScenarioLoaderV2.LoadWorld(Scenario(root => root["Workplaces"]!.AsArray().Add(Workplace(1, at, DrawnPlanTests.Shop)))).IsSuccess;
+
     [Fact]
     public void A_building_drawn_on_the_hillside_stands_level_on_its_lot()
     {
@@ -59,7 +63,7 @@ public class DrawnPlanOnHillsTests
         double Fall(CellCoord at) => Ground(at).Max(c => g.HeightM(c)) - Ground(at).Min(c => g.HeightM(c));
         var slope = bare.Map.Cells.Select(c => c.Coord)
             .Where(c => Ground(c).All(p => bare.Map.TryGetCell(p, out var cell) && bare.Map.IsBuildable(cell) && !g.IsTerrace(p)) && Fall(c) > 0.5)
-            .OrderByDescending(Fall).First(c => SiteError(bare, c) is null);
+            .OrderByDescending(Fall).First(c => SiteError(bare, c) is null && Accepts(c));
 
         var world = Load(root => root["Workplaces"]!.AsArray().Add(Workplace(1, slope, DrawnPlanTests.Shop)));
 
@@ -138,7 +142,7 @@ public class DrawnPlanOnHillsTests
     public void A_mountain_world_with_a_drawn_building_reopens_and_goes_on_the_same()
     {
         var bare = Load();
-        var free = bare.Map.Cells.Select(c => c.Coord).First(c => !bare.Map.Geology!.IsTerrace(c) && SiteError(bare, c) is null);
+        var free = bare.Map.Cells.Select(c => c.Coord).First(c => !bare.Map.Geology!.IsTerrace(c) && SiteError(bare, c) is null && Accepts(c));
         var loaded = ScenarioLoaderV2.LoadWorld(Scenario(root =>
         {
             root["Invention"] = JsonNode.Parse("""{"Cargo":{},"Haul":{}}""");

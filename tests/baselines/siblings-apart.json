@@ -1,0 +1,6 @@
+{
+  "_comment": "#173: pares de irmãos criados separados por 12 meses ou mais, vila padrão, 20 sementes × 100 anos. Before = a regra Kin desligada; Measured = com ela, com 57% dos jovens de 15 a 24 anos servindo (Kussmaul 1981: perto de 60%) e 29% das casas com criado (Laslett 1972: 28,5%); a faixa é a medida com folga de 10 pontos.",
+  "Before": { "Share": 0.0622, "Apart": 761, "Pairs": 12231 },
+  "Measured": { "Share": 0.3480, "Apart": 3778, "Pairs": 10855 },
+  "Band": { "Low": 0.25, "High": 0.45 }
+}

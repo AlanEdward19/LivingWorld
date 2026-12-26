@@ -315,6 +315,7 @@ func apply_time(view: Dictionary) -> void:
 	_note_own_care(view.get("selfCare"), bool(view.get("heldForCare", false)))
 	_note_lodging(view.get("lodging"))
 	_note_home(view.get("homeNotice"))
+	_note_engagement(view.get("engagement"))
 	var reason := String(view.get("lastWakeReason", "")) if view.get("lastWakeReason") != null else ""
 	if _wake_status_until_ms > 0 and Time.get_ticks_msec() >= _wake_status_until_ms:
 		_wake_status_until_ms = 0
@@ -447,6 +448,14 @@ func _note_home(notice: Variant) -> void:
 		held_warning.emit(String(home_notice.get("text", "")))
 	_home_stage = stage
 	_show_busy(float(Time.get_ticks_msec()))
+
+
+## #1186: quem espera o casamento pergunta, cobra, se magoa, dá o ultimato e desiste: cada degrau é dito uma vez, quando chega.
+func _note_engagement(notice: Variant) -> void:
+	var said := "%s %s" % [notice.get("npcId", 0), notice.get("stage", "")] if notice is Dictionary and is_active else ""
+	if said != "" and said != _engagement_said:
+		held_warning.emit(String(notice.get("text", "")))
+	_engagement_said = said
 
 
 ## #908: "Ana morreu de sede. Você não controla mais Ana.", pela causa que o motor diz; "" se a morte não é deste corpo.
@@ -2269,6 +2278,7 @@ func interrupt() -> void:
 const HOME_LAST_WEEK_MS := 7.0 * 24 * 3600 * 1000
 var home_notice := {} ## #171: o aviso de despejo do motor (`text`, `remainingMs`, `progress`); vazio = nenhum
 var _home_stage := -1 ## o que já foi dito dele: -1 nada, 0 que chegou, 1 a última semana
+var _engagement_said := "" # #1186: o último degrau já dito de quem espera o casamento
 var custody := {} ## #165: preso, em asilo ou escondido, como o motor disse na pose (`text`, `remainingMs`, `progress`); vazio = livre
 var combat := CombatView.new() ## #234: recarga, guarda, alcance e último golpe recebido, como o motor disse
 var _guard_shown := "" ## a guarda que o app já mostra no corpo (para avisar só quando muda)
@@ -2497,10 +2507,10 @@ func latency_median_ms() -> float:
 const OBJECT_TEXT := {"table": "Mesa", "bench": "Banco", "crate": "Caixote", "barrel": "Barril", "counter": "Balcão", "shelf": "Prateleira",
 	"bed": "Cama", "chest": "Baú", "anvil": "Bigorna"}
 const KIND_TEXT := {"counter": "Balcão", "door": "Porta", "stock": "Despensa", "stall": "Banca", "bed": "Cama", "person": "", "house": "Sua casa",
-	"stairs": "Escada", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "visit": "Visita", "loan": "Empréstimo", "fallen": "Quem caiu do céu"}
+	"stairs": "Escada", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "visit": "Visita", "loan": "Empréstimo", "fallen": "Quem caiu do céu", "lone-child": "Criança sozinha"}
 const VERB_TEXT := {"enter": "Entrar", "exit": "Sair", "take": "Pegar", "deposit": "Guardar o que leva", "buy": "Comprar",
 	"sell": "Vender", "sleep": "Dormir", "talk": "Conversar", "strike": "Bater", "abandon": "Abandonar", "up": "Subir",
-	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "carry": "Levar nos braços", "gather": "Cortar lenha", "steal": "Furtar", "return": "Devolver", "eat": "Comer",
+	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "carry": "Levar nos braços", "gather": "Cortar lenha", "steal": "Furtar", "handover": "Entregar", "return": "Devolver", "eat": "Comer",
 	"socialize": "Conversar", "idle": "Descansar", "home": "Entrar como quem mora aqui", "make": "Fazer"} # #209: a porta e o serviço para quem não sabe a vida da pessoa
 
 
@@ -2783,7 +2793,8 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 						" (%d)" % price if price > 0 else ""] # #241: "Cortar lenha · Árvore" (a madeira é implícita)
 					entries.append({"text": line, "kind": kind, "id": int(offer.id), "verb": String(verb), "resource": int(item.resourceId)})
 			else:
-				entries.append({"text": "%s: %s" % [title, VERB_TEXT.get(String(verb), String(verb))], "kind": kind,
+				var act := String(VERB_TEXT.get(String(verb), String(verb)))
+				entries.append({"text": act if String(verb) == "handover" else "%s: %s" % [title, act], "kind": kind, # #201: quem ela é, ele já sabe: está nos braços dele
 					"id": int(offer.id), "verb": String(verb), "resource": -1})
 		if kind == "person": # #259: o menu social da pessoa ("Interagir ▸"), junto do Conversar de sempre
 			var social := SocialMenu.main_entry(offer, title)

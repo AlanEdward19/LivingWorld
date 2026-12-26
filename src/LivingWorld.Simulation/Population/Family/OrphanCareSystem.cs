@@ -15,7 +15,7 @@ namespace LivingWorld.Simulation.Population.Family;
 /// parente próximo no momento da morte; sem ele a criança ficava num domicílio unitário e morria de sede. Consumidor causal: o domicílio
 /// acolhedor passa a alimentá-la e a ser o cuidador de <see cref="ExposureAccumulator"/> (idioma e desenvolvimento). AD-186: diário,
 /// irmãos juntos e quem acolhe escolhido por laço, meios e generosidade (<see cref="Choose"/>).</summary>
-[LivingCapability("FAMILY", Events = [WorldEventKind.OrphanTakenIn], Consumers = ["inspector.npc.household", "timeline.family"])]
+[LivingCapability("FAMILY", Events = [WorldEventKind.OrphanTakenIn, WorldEventKind.ChildStranded, WorldEventKind.ChildFound], Consumers = ["inspector.npc.household", "timeline.family"])]
 [RunsAfter(typeof(NatalitySystem))]
 public sealed class OrphanCareSystem : ISimulationSystem
 {
@@ -52,6 +52,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
             bool covered = npc.Household is { } id && world.FindHousehold(id) is { } home
                 && HouseholdRedistribution.HasLivingAdultOrElder(world, home, rules, now);
             if (!covered && LivingWorld.Simulation.Crime.CellNursling.CellOf(world, npc, now.TotalHours) is null // #1258: está na cela com a mãe
+                && !StrandedChildren.Holds(world, npc) // #201: e quem ficou só na rua também
                 && !LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc)) (orphans ??= []).Add(npc); // #697: quem caiu espera ser achado
         }
         if (orphans is null) return;
@@ -59,7 +60,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
 
         var adults = world.Npcs
             .Where(n => n.IsAlive && n.Household is not null && rules.LifeStageOf(n.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder
-                && !(world.Crime?.Court?.AwayFromHome(n.Id.Value) ?? false)) // #165: quem está preso não acolhe
+                && !world.IsTakenAway(n.Id)) // #165: quem está preso não acolhe, nem quem está em cativeiro
             .OrderBy(n => n.Id.Value)
             .ToList();
 
@@ -84,22 +85,24 @@ public sealed class OrphanCareSystem : ISimulationSystem
         }
     }
 
-    internal static void Move(WorldState world, TickContext ctx, Npc child, Npc caregiver, string bond, bool detach)
+    internal static void Move(WorldState world, TickContext ctx, Npc child, Npc caregiver, string bond, bool detach, long? cause = null)
     {
         var now = world.CurrentDate;
         var target = world.FindHousehold(caregiver.Household!.Value)!;
         if (detach && child.Household is { } oldId && world.FindHousehold(oldId) is { } old)
         {
-            if (world.Crime?.Court is { Custody.Count: > 0 }) LivingWorld.Simulation.Crime.CourtCustody.Entrust(world, child, old, target.Id); // #165: volta quando quem cuidava dela sair
-            old.RemoveMember(child.Id);
+            if (world.Crime is { AnyHeld: true }) LivingWorld.Simulation.Crime.CourtCustody.Entrust(world, child, old, target.Id); // #165: volta quando quem cuidava dela sair
+            HouseholdHead.Leave(world, old, child);
             child.LeaveHousehold(now);
             HouseholdCleanup.DissolveIfEmpty(world, ctx, old);
         }
         target.AddMember(child.Id);
         child.JoinHousehold(target.Id);
+        // #173: o homem da casa que acolheu passa a criar
+        if ((caregiver.Sex == Sex.Male ? caregiver : caregiver.Spouse is { } h ? world.FindNpc(h) : null) is { IsAlive: true } man) Fatherhood.Rear(world, child, man);
         long taken = ctx.LogEvent(
             WorldEventKind.OrphanTakenIn, $"{child.Id.Value}|{caregiver.Id.Value}|{target.Id.Value}|{bond}", sourceSystem: SystemName,
-            causeEventId: LivingWorld.Simulation.Cosmos.Strangers.CauseOf(world, child));
+            causeEventId: cause ?? LivingWorld.Simulation.Cosmos.Strangers.CauseOf(world, child));
         LivingWorld.Simulation.Cosmos.Strangers.OnTakenIn(world, ctx, child, caregiver, bond, taken); // #697
     }
 
@@ -138,7 +141,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
         double bestScore = 0, askedScore = 0;
         foreach (var adult in adults)
         {
-            if (groupIds.Contains(adult.Id.Value) || !adult.IsAlive || adult.Household is not { } hid) continue;
+            if (groupIds.Contains(adult.Id.Value) || !adult.IsAlive || adult.Service is not null || adult.Household is not { } hid) continue; // #192: criado não acolhe na casa alheia
             if (world.FindHousehold(hid) is not { IsHomeless: false } home || group.Any(g => g.Household == hid)) continue;
             double bond;
             string name;
@@ -147,7 +150,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
             else continue;
             long wealth = brought;
             foreach (var m in home.Members)
-                if (world.FindNpc(m) is { IsAlive: true } member) wealth += member.Wallet.Amount;
+                if (world.FindNpc(m) is { IsAlive: true, Service: null } member) wealth += member.Wallet.Amount;
             int mouths = home.Members.Count + group.Count;
             double perMouth = wealth / (double)Math.Max(1, mouths);
             double means = perMouth / (perMouth + half);
@@ -173,18 +176,31 @@ public sealed class OrphanCareSystem : ISimulationSystem
         return true;
     }
 
+    /// <summary>#201: <paramref name="gone"/> era quem cuidava das crianças de <paramref name="home"/> e já não está: vão juntas para quem as
+    /// acolhe, no mesmo dia. Sem ninguém, ficam na casa.</summary>
+    internal static void TakeInTogether(WorldState world, TickContext ctx, Household home, Npc gone)
+    {
+        var group = new List<Npc>();
+        foreach (var id in home.Members)
+            if (id != gone.Id && !world.IsHeld(id) && StrandedChildren.Of(world, id) is null && world.FindNpc(id) is { IsAlive: true, IsAway: false } child
+                && LivingWorld.Simulation.Crime.CellNursling.CellOf(world, child, world.CurrentDate.TotalHours) is null // #1258: está na cela com a mãe
+                && world.LifeStageRules.LifeStageOf(child.AgeYears(world.CurrentDate)) == LifeStage.Child) group.Add(child);
+        if (group.Count == 0 || CaregiverFor(world, group[0], group: group) is not var (caregiver, bond)) return;
+        foreach (var child in group) Move(world, ctx, child, caregiver, bond, detach: true);
+    }
+
     /// <summary>Quem acolheria <paramref name="child"/> hoje, e por que laço; nulo = ninguém.</summary>
-    internal static (Npc Caregiver, string Bond)? CaregiverFor(WorldState world, Npc child, List<Npc>? adults = null)
+    internal static (Npc Caregiver, string Bond)? CaregiverFor(WorldState world, Npc child, List<Npc>? adults = null, List<Npc>? group = null)
     {
         if (!world.OntogenyRules.OrphanCare) return null;
         var rules = world.LifeStageRules;
         var now = world.CurrentDate;
         adults ??= world.Npcs
             .Where(n => n.IsAlive && n.Household is not null && rules.LifeStageOf(n.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder
-                && !(world.Crime?.Court?.AwayFromHome(n.Id.Value) ?? false)) // #165: quem está preso não acolhe
+                && !world.IsTakenAway(n.Id)) // #165: quem está preso não acolhe, nem quem está em cativeiro
             .OrderBy(n => n.Id.Value)
             .ToList();
-        return world.OntogenyRules.OrphanCareLegacy ? FindCaregiver(world, child, adults, rules, now) : Choose(world, [child], adults, rules, now);
+        return world.OntogenyRules.OrphanCareLegacy ? FindCaregiver(world, child, adults, rules, now) : Choose(world, group ?? [child], adults, rules, now);
     }
 
     private static (Npc Caregiver, string Bond)? FindCaregiver(
@@ -192,7 +208,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
     {
         // 1. Parentes: avós e irmãos adultos (como na morte dos pais) e, agora, tios.
         foreach (var relativeId in KinIds(world, child))
-            if (world.FindNpc(relativeId) is { IsAlive: true, Household: not null, ControllerId: null } relative // #923
+            if (world.FindNpc(relativeId) is { IsAlive: true, Household: not null, ControllerId: null, Service: null } relative // #923
                 && rules.LifeStageOf(relative.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder
                 && world.FindHousehold(relative.Household!.Value) is not null)
                 return (relative, "parente");
@@ -201,12 +217,12 @@ public sealed class OrphanCareSystem : ISimulationSystem
         foreach (var contactId in world.RelationshipTargetsOf(child.Id).OrderBy(c => c.Value))
             if (world.Relationships.TryGetValue(new RelationshipKey(child.Id, contactId), out var relation)
                 && relation.Affection >= MinimumAffection
-                && adults.FirstOrDefault(a => a.Id == contactId) is { ControllerId: null } friend)
+                && adults.FirstOrDefault(a => a.Id == contactId) is { ControllerId: null, Service: null } friend)
                 return (friend, "afeto");
 
         // 3. A comunidade: o adulto mais generoso da cidade, com a casa menos cheia (desempate por id).
         var community = adults
-            .Where(a => a.ControllerId is null && a.City == child.City && a.Id != child.Id)
+            .Where(a => a.ControllerId is null && a.Service is null && a.City == child.City && a.Id != child.Id)
             .OrderBy(a => world.FindHousehold(a.Household!.Value)?.Members.Count ?? int.MaxValue)
             .ThenByDescending(a => a.Personality.Altruism)
             .FirstOrDefault();
